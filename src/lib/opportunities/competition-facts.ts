@@ -126,6 +126,57 @@ const clean = (s: unknown): string | null => {
 };
 const sentence = (s: string) => s.charAt(0) + s.slice(1).toLowerCase();
 
+/** Short set-aside label from the award record's own value (the same vocabulary as the stored set_aside_type). */
+export function setAsideLabelFromRecord(raw: string | null | undefined): string | null {
+  const s = (raw || '').trim();
+  if (!s) return null;
+  if (/no set.?aside used/i.test(s)) return 'Full & Open (no set-aside)';
+  if (/8\s*\(?a\)?\s*sole source/i.test(s)) return '8(a) Sole Source';
+  if (/8\s*\(?a\)?/i.test(s)) return '8(a)';
+  if (/service[- ]disabled/i.test(s)) return 'SDVOSB';
+  if (/hubzone/i.test(s)) return 'HUBZone';
+  if (/economically disadvantaged wom/i.test(s)) return 'EDWOSB';
+  if (/wom[ae]n/i.test(s)) return 'WOSB';
+  if (/partial small business/i.test(s)) return 'SB-Partial';
+  if (/small business set.?aside\s*-\s*total|total small business/i.test(s)) return 'SB-Total';
+  if (/veteran/i.test(s)) return 'VOSB';
+  return s;
+}
+
+/**
+ * The compact competition summary carried on a list item (find_opportunities Coming back, chat evidence). The full
+ * facts are too large for a 25-row result inside the chat's evidence budget, but dropping offers / set-aside / option
+ * end left list rows saying "offers not checked" for awards that WERE looked up (Agent 4 D1, 2026-11-28).
+ * Each null = not reported on the award record (or not read), never zero.
+ */
+export interface CompactCompetition {
+  class: CompetitionClass;
+  label: string;
+  offers: number | null;
+  /** usaspending_parent_idv = offers on the parent VEHICLE, not this order. */
+  offers_source: CompetitionFacts['offers_source'];
+  /** Short label from the award record, e.g. "SDVOSB", "SB-Total", "Full & Open (no set-aside)". */
+  set_aside: string | null;
+  set_aside_source: CompetitionFacts['set_aside_source'];
+  /** Current period end per the award record (base + exercised options). */
+  current_end: string | null;
+  /** End if every option is exercised. Later than current_end = options remain. */
+  potential_end: string | null;
+}
+
+export function compactCompetition(f: CompetitionFacts): CompactCompetition {
+  return {
+    class: f.class,
+    label: f.label,
+    offers: f.offers_received ?? null,
+    offers_source: f.offers_source ?? null,
+    set_aside: setAsideLabelFromRecord(f.set_aside_reported),
+    set_aside_source: f.set_aside_reported ? (f.set_aside_source ?? 'usaspending_award') : null,
+    current_end: f.award_record?.period_current_end ?? null,
+    potential_end: f.award_record?.period_potential_end ?? null,
+  };
+}
+
 /** Pure. Classifies one award's competition from its own record. */
 export function classifyCompetition(f: AwardCompetitionFields | null | undefined): CompetitionFacts {
   if (!f) return UNKNOWN;

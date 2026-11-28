@@ -7,7 +7,7 @@
 import { gatherMarketEvidence, publishMarketReport, type MarketReportInput, type MarketReportResult } from '@/mcp/tools/market-report';
 import { competitionFactsFor, type CompetitionLookup } from '@/lib/opportunities/competition-facts';
 import { findOpportunities, type FindOpportunitiesResult } from '@/lib/opportunities/find-opportunities';
-import { checkRecords, resolveWorkCodes, type CandidateRecord, type CustomerEligibility, type RecordCheck } from './evidence-checks';
+import { checkRecords, enrichRecordsWithCompetition, resolveWorkCodes, type CandidateRecord, type CustomerEligibility, type RecordCheck } from './evidence-checks';
 import { runAnalyst, buildAnalystPrompt, type AnalystDecision, type AnalystInput } from './analyst';
 import { evaluateDecision, type Evaluation } from './evaluator';
 import { cleanReportForPublish, reportIntegrity, type IntegrityFinding } from './report-integrity';
@@ -378,6 +378,8 @@ export async function runIntelligenceGate(args: {
   }
   progress(GATE_PROGRESS.check);
   const comp = await timed('competition', () => competitionFactsFor(recompetes.map((r) => r.contract_id), args.competitionLookup, { budgetMs: 8000 }));
+  // The looked-up award facts (set-aside, offers, option end) reach the checks AND the analyst, not just the class.
+  recs.splice(0, recs.length, ...enrichRecordsWithCompetition(recs, comp));
   const checks = checkRecords(recs, scope, eligibility, comp);
   timings.records = recs.length;
 

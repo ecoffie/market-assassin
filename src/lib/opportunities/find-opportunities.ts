@@ -82,7 +82,7 @@ import {
 } from '@/lib/opportunities/match-evidence';
 // IMI Workstream C (2026-09-22): region (multi-state) + acquisition-stage intent.
 import { normalizeStateCode } from '@/lib/utils/us-states';
-import { competitionFactsFor, competitionCounts, orderCompetedFirst, usaspendingCompetitionLookup, type CompetitionLookup, type CompetitionClass, type CompetitionFacts } from './competition-facts';
+import { competitionFactsFor, competitionCounts, orderCompetedFirst, compactCompetition, usaspendingCompetitionLookup, type CompetitionLookup, type CompetitionClass, type CompetitionFacts } from './competition-facts';
 import {
   parseStageGroup,
   stageOrExpr,
@@ -1263,12 +1263,12 @@ async function queryComingBack(
     let competitionCountsOut: Record<CompetitionClass, number> | null = null;
     if (competitionLookup && items.length) {
       const facts = await competitionFactsFor(items.map((i) => String(i.contract_id || '')), competitionLookup);
-      // Compact on the item ({class, label}): the full facts would push a 25-row result past the chat's
+      // Compact on the item (compactCompetition: class, label, offers, set_aside, current/potential end): the full facts would push a 25-row result past the chat's
       // 60K evidence budget (measured: FL janitorial 51K → 63K, Coming back cut from 25 rows to 12).
       const all: CompetitionFacts[] = [];
       for (const it of items) {
         const f = facts.get(String(it.contract_id || ''));
-        if (f) { it.competition = { class: f.class, label: f.label }; all.push(f); }
+        if (f) { it.competition = compactCompetition(f); all.push(f); }
       }
       competitionCountsOut = competitionCounts(all);
       // Within each evidence class, rows whose current award was competed (or not established) come before
@@ -1297,7 +1297,7 @@ async function queryComingBack(
       error: null,
       allowed_handoffs: BACK_HANDOFFS,
       semantics_note: note + ' DIRECT_MATCH requires buy-side evidence (description / PSC / NAICS). HOLDER_SIGNAL rows matched only on the holder\'s name.' + orderNote
-        + (competitionCountsOut ? ' competition {class,label} = how the CURRENT award was made, from its USASpending record (source_url): not_competed covers AbilityOne mandatory-source and 8(a) sole-source awards; unknown = not established, never assume competed. It does not decide how the follow-on will be bought.' : ''),
+        + (competitionCountsOut ? ' competition {class,label,offers,set_aside,current_end,potential_end} = how the CURRENT award was made, from its USASpending record (source_url); offers/set_aside null = not reported on the record (never zero); potential_end later than current_end = options remain, so current_end is not the contract\'s end: not_competed covers AbilityOne mandatory-source and 8(a) sole-source awards; unknown = not established, never assume competed. It does not decide how the follow-on will be bought.' : ''),
       evidence_counts,
       orders_excluded: ordersExcluded === null ? null : ordersExcluded + ordersDroppedInJs,
       ...(competitionCountsOut ? { competition_counts: competitionCountsOut } : {}),
