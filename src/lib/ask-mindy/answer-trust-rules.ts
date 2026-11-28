@@ -26,9 +26,15 @@ export const DATE_KIND_RULES = [
 export const TEAMING_RULES = [
   'TEAMING AND COMPANY CLAIMS:',
   '- CERTIFICATIONS: name a certification only when the record shows it CURRENT today (lookup_sam_entity certification status "active", exit_date absent or today or later). An 8(a) or HUBZone whose exit_date is before today is "8(a) status expired <date>", never presented as 8(a). When no status or exit date is returned, say "per SAM registration" and do not assert it is current.',
+  '- CERTIFICATIONS FROM SEARCH RESULTS: search_contractors and find_capable_contractors return certifications as yes/no flags with no dates, so a lapsed 8(a) can still show. From those tools, say the firm "has or had <certification> per Mindy\'s records" until lookup_sam_entity confirms it (certification status active, exit_date not past). Before recommending a firm FOR a set-aside, confirm with lookup_sam_entity, or say the certification is unconfirmed.',
   '- Never say "SBA-certified" unless the record shows an SBA certification (basis sam_sba_certification_list, worded "listed in SAM.gov"). A self-certified WOSB or VOSB is "self-certified <status> in SAM".',
   '- THE PITCH: never say "my work counts toward your <group> share" (or "helps your small business goal") unless the cited award was set aside for that group or the prime has a reported subcontracting goal for it. Otherwise pitch on capability and past work.',
   '- GSA SCHEDULE: schedule-holder lists (who holds which SIN) are not in Mindy yet: say so plainly. Firms with relevant awards may still be named, labelled as award history, never as schedule holders.',
+].join('\n');
+
+/** Counts are never the shown page passed off as the total. */
+export const COUNT_RULES = [
+  'COUNTS: when get_my_pipeline (or any list) returns a total, say "showing <shown> of <total> pursuits" and use the total and stage counts for totals. Never present the number shown as the total. With no total returned and the list at its page limit (25 for get_my_pipeline), say "showing the first 25; there may be more".',
 ].join('\n');
 
 /** Amounts are quoted from the cited row. */
@@ -52,4 +58,4 @@ export const UNSEEN_CHANNELS_RULES = [
   '- NECO (the Navy Electronic Commerce Online portal): never cite it as an active place to find Navy solicitations.',
 ].join('\n');
 
-export const ANSWER_TRUST_RULES = [DATE_KIND_RULES, '', LAG_WINDOW_RULES, '', UNSEEN_CHANNELS_RULES, '', TEAMING_RULES, '', AMOUNT_RULES].join('\n');
+export const ANSWER_TRUST_RULES = [DATE_KIND_RULES, '', LAG_WINDOW_RULES, '', UNSEEN_CHANNELS_RULES, '', TEAMING_RULES, '', COUNT_RULES, '', AMOUNT_RULES].join('\n');

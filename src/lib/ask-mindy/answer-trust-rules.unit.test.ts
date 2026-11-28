@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ANSWER_TRUST_RULES, DATE_KIND_RULES, LAG_WINDOW_RULES, UNSEEN_CHANNELS_RULES, TEAMING_RULES, AMOUNT_RULES } from './answer-trust-rules';
+import { ANSWER_TRUST_RULES, DATE_KIND_RULES, LAG_WINDOW_RULES, UNSEEN_CHANNELS_RULES, TEAMING_RULES, AMOUNT_RULES, COUNT_RULES } from './answer-trust-rules';
 import { COMPETITION_ANSWER_RULES } from './competition-playbook';
 import { RESEARCH_INSTRUCTIONS } from './research-mode';
 import { NO_DATA_DATES, DEFENSE_LAG_LINE } from './outreach-rules';
@@ -80,7 +80,18 @@ describe('production re-check fixes (2026-11-28)', () => {
   });
   it('4. fair opportunity: a competed vehicle whose order was issued without competition among holders says so (#2593 fields)', () => {
     expect(COMPETITION_ANSWER_RULES).toMatch(/when a row's competition\.order_competed_among_holders is false.* say "competed vehicle; this order was issued without competition among holders \(exception: <order_fair_opportunity>\)", quoting order_fair_opportunity verbatim/);
-    expect(COMPETITION_ANSWER_RULES).toMatch(/Never call such an order competed or count it as one offer\. order_competed_among_holders null means NOT REPORTED, never false/);
+    expect(COMPETITION_ANSWER_RULES).toMatch(/Never call such an order competed or low-competition, or count it as one offer\. order_competed_among_holders null means NOT REPORTED, never false/);
+  });
+  it('5a. certifications from search results are "has or had … per Mindy\'s records" until lookup_sam_entity confirms; confirm before recommending for a set-aside', () => {
+    expect(TEAMING_RULES).toMatch(/search_contractors and find_capable_contractors return certifications as yes\/no flags with no dates/);
+    expect(TEAMING_RULES).toMatch(/say the firm "has or had <certification> per Mindy's records" until lookup_sam_entity confirms it \(certification status active, exit_date not past\)/);
+    expect(TEAMING_RULES).toMatch(/Before recommending a firm FOR a set-aside, confirm with lookup_sam_entity, or say the certification is unconfirmed/);
+  });
+  it('5b. counts: "showing N of TOTAL"; the shown count is never the total; a full page without a total says there may be more', () => {
+    expect(COUNT_RULES).toMatch(/say "showing <shown> of <total> pursuits"/);
+    expect(COUNT_RULES).toMatch(/Never present the number shown as the total/);
+    expect(COUNT_RULES).toMatch(/With no total returned and the list at its page limit \(25 for get_my_pipeline\), say "showing the first 25; there may be more"/);
+    expect(ANSWER_TRUST_RULES).toContain(COUNT_RULES);
   });
   it('the new blocks ride in ANSWER_TRUST_RULES (both engines)', () => {
     expect(ANSWER_TRUST_RULES).toContain(TEAMING_RULES);
