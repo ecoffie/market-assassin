@@ -47,11 +47,11 @@ describe('proposeAppActionToolDef', () => {
     expect((params.properties as { name: { enum: string[] } }).name.enum).toEqual(actionNamesFor('map'));
     for (const n of actionNamesFor('map')) expect(def.function.description).toContain(n);
   });
-  it('the app surface has exactly app.navigate (Phase A); the Map keeps its own actions', () => {
-    expect(actionNamesFor('app')).toEqual(['app.navigate']);
+  it('the app surface has app.navigate (Phase A) and the settings writes (Phase B); the Map keeps its own actions', () => {
+    expect(actionNamesFor('app')).toEqual(['app.navigate', 'settings.set_alerts', 'settings.set_briefings', 'settings.stop_emails']);
     expect(actionNamesFor('map')).not.toContain('app.navigate');
     const def = proposeAppActionToolDef('app');
-    expect((def.function.parameters as { properties: { name: { enum: string[] } } }).properties.name.enum).toEqual(['app.navigate']);
+    expect((def.function.parameters as { properties: { name: { enum: string[] } } }).properties.name.enum).toEqual(['app.navigate', 'settings.set_alerts', 'settings.set_briefings', 'settings.stop_emails']);
     expect(def.function.description).toContain('app.navigate');
   });
 });
@@ -119,9 +119,9 @@ describe('createAppActionProposer', () => {
 });
 
 describe('pending writes are worded as waiting, never as done (prod: "I\'ve sent … to your pursuits" before Add)', () => {
-  it('every registered write has a hint, and its button matches the Map client\'s ACT_WRITES label', () => {
-    const writes = Object.entries(ACTIONS).filter(([, d]) => d.needsConfirm).map(([n]) => n).sort();
-    expect(Object.keys(WRITE_CONFIRM_HINTS).sort()).toEqual(writes);
+  it('every registered write has a hint, and each MAP write\'s button matches the Map client\'s ACT_WRITES label', () => {
+    expect(Object.keys(WRITE_CONFIRM_HINTS).sort()).toEqual(Object.entries(ACTIONS).filter(([, d]) => d.needsConfirm).map(([n]) => n).sort());
+    const writes = Object.entries(ACTIONS).filter(([, d]) => d.needsConfirm && d.surfaces.includes('map')).map(([n]) => n).sort();
     const mapSrc = readFileSync(join(process.cwd(), 'src/app/opportunity-map/route.ts'), 'utf8');
     const m = mapSrc.match(/var ACT_WRITES=(\{[^}]*\});/);
     expect(m).not.toBeNull();
@@ -240,6 +240,51 @@ describe('app.navigate: "take me to ..." (Phase A, approved for Mindy Day 2026-1
 describe('the saved-search deny-list follows the surface (only where the confirmed actions exist)', () => {
   it('Map: deny-listed; /app (app.navigate only): not deny-listed, so chat there can still create alerts', () => {
     expect(actionOwnedWriteToolsFor('map')).toBe(ACTION_OWNED_WRITE_TOOLS);
+    expect(actionOwnedWriteToolsFor('app')).toBeNull();
+  });
+});
+
+describe('Phase B: settings writes in /app (tasks/ask-mindy-operates-mindy-plan.md)', () => {
+  const app = () => mk({ surface: 'app' });
+  it('alerts: a valid change is a confirmed write with a specific "click to" sentence', () => {
+    const { p, sent } = app();
+    const r = p.propose({ name: 'settings.set_alerts', args: { frequency: 'weekly' } });
+    expect(r).toMatchObject({ status: 'proposed' });
+    expect(String(r.note)).toContain('Say exactly: "Click Change to send your opportunity alert emails weekly."');
+    expect(String(r.note)).toMatch(/^NOT DONE YET/);
+    expect(sent[0]).toMatchObject({ name: 'settings.set_alerts', args: { frequency: 'weekly' }, needs_confirm: true });
+  });
+  it('alerts: Mon/Wed/Fri, pause and turn back on read plainly', () => {
+    const say = (args: Record<string, unknown>) => String(app().p.propose({ name: 'settings.set_alerts', args }).note);
+    expect(say({ frequency: 'mwf' })).toContain('"Click Change to send your opportunity alert emails on Monday, Wednesday and Friday."');
+    expect(say({ enabled: false })).toContain('"Click Change to pause your opportunity alert emails."');
+    expect(say({ enabled: true })).toContain('"Click Change to turn your opportunity alert emails back on."');
+  });
+  it('briefings and stop-emails: the paid plan is never changed, and the sentence says so', () => {
+    expect(String(app().p.propose({ name: 'settings.set_briefings', args: { frequency: 'daily' } }).note)).toContain('"Click Change to send your briefing emails daily."');
+    const r = app().p.propose({ name: 'settings.stop_emails', args: { scope: 'all' } });
+    expect(String(r.note)).toContain('"Click Stop emails to stop all Mindy emails (your paid plan is not changed)."');
+  });
+  it('refuses bad values, empty args, a contradiction (off + daily), unknown args and the Map surface', () => {
+    const { p, sent } = app();
+    expect(p.propose({ name: 'settings.set_alerts', args: { frequency: 'hourly' } })).toMatchObject({ status: 'rejected', reason: 'frequency' });
+    expect(p.propose({ name: 'settings.set_alerts', args: {} })).toMatchObject({ status: 'rejected', reason: 'empty' });
+    expect(p.propose({ name: 'settings.set_alerts', args: { enabled: false, frequency: 'daily' } })).toMatchObject({ status: 'rejected', reason: 'conflict' });
+    expect(p.propose({ name: 'settings.set_briefings', args: { frequency: 'weekdays' } })).toMatchObject({ status: 'rejected', reason: 'frequency' });
+    expect(p.propose({ name: 'settings.stop_emails', args: { scope: 'plan' } })).toMatchObject({ status: 'rejected', reason: 'scope' });
+    expect(p.propose({ name: 'settings.set_alerts', args: { frequency: 'weekly', email: 'x@y.com' } })).toMatchObject({ status: 'rejected', reason: 'arg:email' });
+    expect(sent).toEqual([]);
+    expect(mk({ surface: 'map' }).p.propose({ name: 'settings.set_alerts', args: { frequency: 'weekly' } })).toMatchObject({ status: 'rejected', reason: 'surface' });
+  });
+  it('frequency values are exactly what POST /api/alerts/preferences accepts', () => {
+    const src = readFileSync(join(process.cwd(), 'src/app/api/alerts/preferences/route.ts'), 'utf8');
+    expect(src).toContain("const valid = ['daily', 'weekdays', 'weekends', 'mwf', 'tth', 'weekly', 'paused'];");
+    expect(src).toContain("['daily', 'weekly', 'paused'].includes(briefingFrequency)");
+  });
+  it('the system note teaches the settings writes, the click rule and that the plan is never changed', () => {
+    expect(APP_ACTIONS_NOTE).toMatch(/propose settings\.set_alerts, settings\.set_briefings or settings\.stop_emails: each shows a confirm button and nothing changes until they click it\. Stopping emails never changes the paid plan/);
+  });
+  it('/app still keeps the direct saved-search tools (no confirmed save action there)', () => {
     expect(actionOwnedWriteToolsFor('app')).toBeNull();
   });
 });

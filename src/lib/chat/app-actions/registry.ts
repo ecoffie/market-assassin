@@ -58,6 +58,9 @@ const PLAIN_PATTERN = "^[A-Za-z0-9 ,.&()'/:_-]+$";
 const UUID_PATTERN = '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$';
 const NOTICE_PATTERN = '^[A-Za-z0-9_-]{6,64}$';
 const FREQUENCIES = ['daily', 'weekly', 'off'];
+/** The values POST /api/alerts/preferences accepts (frequency / briefingFrequency). */
+export const ALERT_FREQUENCIES = ['daily', 'weekdays', 'weekends', 'mwf', 'tth', 'weekly', 'paused'] as const;
+export const BRIEFING_FREQUENCIES = ['daily', 'weekly', 'paused'] as const;
 const str = (maxLength: number, extra: JsonSchema = {}): JsonSchema => ({ type: 'string', minLength: 1, maxLength, pattern: PLAIN_PATTERN, ...extra });
 const HORIZON_PROPS = { open: { type: 'boolean' }, recompete: { type: 'boolean' }, forecast: { type: 'boolean' } };
 
@@ -111,6 +114,27 @@ export const ACTIONS: Record<string, ActionDef> = {
     argsSchema: { type: 'object', additionalProperties: false, required: ['destination'], properties: { destination: { type: 'string', enum: [...NAV_DESTINATION_IDS] } } },
   },
   // ── Write actions (slice 2): always the one-line inline confirm; executed by POST /api/app/mindy-actions (Agent 3).
+  // ── Phase B (tasks/ask-mindy-operates-mindy-plan.md): settings writes in /app. Always the one-line confirm; the client
+  // re-reads current settings at click time and writes ONLY the touched field through the existing
+  // POST /api/alerts/preferences (the route the Settings page uses). Own account only at launch.
+  'settings.set_alerts': {
+    surfaces: ['app'], kind: 'write', needsConfirm: true, gate: 'signed_in',
+    description: 'Change the customer\'s opportunity alert emails: how often (daily, weekdays, weekends, mwf = Mon/Wed/Fri, tth = Tue/Thu, weekly, paused) and/or turn them on or off. Only when they ask to change their alerts.',
+    args: ['frequency', 'enabled'],
+    argsSchema: { type: 'object', additionalProperties: false, properties: { frequency: { type: 'string', enum: [...ALERT_FREQUENCIES] }, enabled: { type: 'boolean' } }, minProperties: 1 },
+  },
+  'settings.set_briefings': {
+    surfaces: ['app'], kind: 'write', needsConfirm: true, gate: 'signed_in',
+    description: 'Change the customer\'s briefing emails: daily, weekly or paused, and/or turn them on or off. Only when they ask to change their briefings.',
+    args: ['frequency', 'enabled'],
+    argsSchema: { type: 'object', additionalProperties: false, properties: { frequency: { type: 'string', enum: [...BRIEFING_FREQUENCIES] }, enabled: { type: 'boolean' } }, minProperties: 1 },
+  },
+  'settings.stop_emails': {
+    surfaces: ['app'], kind: 'write', needsConfirm: true, gate: 'signed_in',
+    description: 'Stop Mindy emails: opportunity alerts, briefings, or all of them. This never changes the paid plan. Only when they ask to stop or unsubscribe from emails.',
+    args: ['scope'],
+    argsSchema: { type: 'object', additionalProperties: false, required: ['scope'], properties: { scope: { type: 'string', enum: ['alerts', 'briefings', 'all'] } } },
+  },
   'map.save_search': {
     surfaces: ['map'], kind: 'write', needsConfirm: true, gate: 'signed_in',
     description: 'Save the map view the customer is looking at as a saved search, with alerts. The client saves exactly what is on screen; give only a short name and the alert frequency.',
@@ -234,6 +258,16 @@ export function validateAction(evt: unknown, surface: ActionSurface): ActionChec
   } else if (name === 'app.navigate') {
     if (!(NAV_DESTINATION_IDS as readonly string[]).includes(raw.destination as string)) return { ok: false, reason: 'destination' };
     args.destination = raw.destination;
+  } else if (name === 'settings.set_alerts' || name === 'settings.set_briefings') {
+    const allowed: readonly string[] = name === 'settings.set_alerts' ? ALERT_FREQUENCIES : BRIEFING_FREQUENCIES;
+    if (raw.frequency != null) { if (!allowed.includes(raw.frequency as string)) return { ok: false, reason: 'frequency' }; args.frequency = raw.frequency; }
+    if (raw.enabled != null) { if (typeof raw.enabled !== 'boolean') return { ok: false, reason: 'enabled' }; args.enabled = raw.enabled; }
+    if (!Object.keys(args).length) return { ok: false, reason: 'empty' };
+    // "Turn alerts off" and "make them daily" in one write contradict each other: refuse rather than guess.
+    if (args.enabled === false && args.frequency != null && args.frequency !== 'paused') return { ok: false, reason: 'conflict' };
+  } else if (name === 'settings.stop_emails') {
+    if (!['alerts', 'briefings', 'all'].includes(raw.scope as string)) return { ok: false, reason: 'scope' };
+    args.scope = raw.scope;
   } else if (name === 'map.save_search') {
     const n = plain(raw.name, 80);
     if (n == null) return { ok: false, reason: 'name' };
