@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { LAZY_CONTRACTORS_BLUEPRINT as EVENT, LCB_CLAIM_QUESTIONS as Q, LCB_GHL_FIELDS, lazyBlueprintClaimState } from '@/lib/events/lazy-contractors-blueprint';
-import { addContactNote, changeContactTags, findContactByEmail, updateContactFields } from '@/lib/ghl/event-registration';
+import { addContactNote, changeContactTags, findContactByEmail, registerContactForEvent, updateContactFields } from '@/lib/ghl/event-registration';
 import { applyCreditOnce } from '@/lib/mcp/credits';
 import { resolveMcpEmail } from '@/lib/mcp/session-identity';
 
@@ -10,9 +10,9 @@ export const dynamic = 'force-dynamic';
  * POST /api/events/lazy-contractors-blueprint/claim
  * Live attendees claim EVENT.claimCredits (1,000) free Mindy credits, added to their balance on submit.
  * Requires a signed-in Mindy session: the email comes from the verified session, never
- * from the request body. Only during the live window, only for emails registered for
- * the event in GHL,
- * once per email (the credit key `lcb-2026-claim:<email>` is idempotent in Postgres).
+ * from the request body. Only during the live window. Open to ANY signed-in Mindy account
+ * (owner, 2026-11-28): event registration is no longer required. Once per email (the credit
+ * key `lcb-2026-claim:<email>` is idempotent in Postgres).
  */
 export async function POST(req: NextRequest) {
   let body: Record<string, unknown>;
@@ -37,13 +37,9 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const contact = await findContactByEmail(email);
-    if (!contact || !contact.tags.includes(EVENT.ghlTag.toLowerCase())) {
-      return NextResponse.json(
-        { success: false, notRegistered: true, email, error: `${email} isn't registered for the event. Sign in with the email you registered with.` },
-        { status: 404 },
-      );
-    }
+    // GHL contact for the survey answers. Not a gate: a signed-in account that never registered
+    // still claims; a contact is created for it below (claim tag only, so no event workflows fire).
+    const contact = await findContactByEmail(email).catch(() => null);
 
     const str = (v: unknown, max = 200) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
     const one = (v: unknown, allowed: readonly string[]) => (allowed.includes(str(v)) ? str(v) : '');
@@ -86,15 +82,23 @@ export async function POST(req: NextRequest) {
         ...(revenue ? [{ id: LCB_GHL_FIELDS.revenue, field_value: revenue }] : []),
         ...(stage ? [{ id: LCB_GHL_FIELDS.support, field_value: stage.support }] : []),
       ];
-      await updateContactFields(contact.id, fields).catch((err) =>
-        console.error('[lazy-blueprint-claim] fields failed', err instanceof Error ? err.message : err),
-      );
-      await addContactNote(contact.id, note).catch((err) =>
-        console.error('[lazy-blueprint-claim] note failed', err instanceof Error ? err.message : err),
-      );
-      await changeContactTags(contact.id, [EVENT.claimTag], 'add').catch((err) =>
-        console.error('[lazy-blueprint-claim] tag failed', err instanceof Error ? err.message : err),
-      );
+      if (contact) {
+        await updateContactFields(contact.id, fields).catch((err) =>
+          console.error('[lazy-blueprint-claim] fields failed', err instanceof Error ? err.message : err),
+        );
+        await addContactNote(contact.id, note).catch((err) =>
+          console.error('[lazy-blueprint-claim] note failed', err instanceof Error ? err.message : err),
+        );
+        await changeContactTags(contact.id, [EVENT.claimTag], 'add').catch((err) =>
+          console.error('[lazy-blueprint-claim] tag failed', err instanceof Error ? err.message : err),
+        );
+      } else {
+        const [firstName, ...rest] = fullName.split(/\s+/);
+        await registerContactForEvent(
+          { firstName, lastName: rest.join(' ') || undefined, email, smsConsent: false },
+          { tags: [EVENT.claimTag], source: EVENT.title, note, customFields: fields },
+        ).catch((err) => console.error('[lazy-blueprint-claim] contact create failed', err instanceof Error ? err.message : err));
+      }
     }
     return NextResponse.json({
       success: true,
