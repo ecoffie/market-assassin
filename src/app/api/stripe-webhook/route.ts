@@ -24,6 +24,7 @@ import { getOrCreateProfile, updateAccessFlags } from '@/lib/supabase/user-profi
 import { recordAccessGrant } from '@/lib/access/grant-audit';
 import { grantBriefingsAccess, revokeBriefingsAccessBothSides } from '@/lib/briefings/access';
 import { endAppAccessIfNoOtherSource, isMindyAppSubscription, isTerminalStatus } from '@/lib/billing/app-subscription-end';
+import { cancelIfDuplicateTrial } from '@/lib/billing/duplicate-trial-guard';
 import { isAdvocateAccount } from '@/lib/mindy/advocate-accounts';
 import { ensureNotificationSettings } from '@/lib/onboarding/ensure-notification-settings';
 import { grantPaidBriefingClassification } from '@/lib/billing/grant-briefing-classification';
@@ -162,6 +163,38 @@ export async function POST(request: NextRequest) {
     }
 
     console.log(`Checkout completed: ${email}, tier: ${tier}, bundle: ${bundle}`);
+
+    // Duplicate free trial? (Same email already has an older live Mindy app subscription.) Cancel
+    // the new one while it is still in trial, so nothing is charged, and stop here: the person
+    // already has access and their welcome email from the first checkout. Fails safe: on any
+    // lookup error the checkout is processed as normal.
+    if (session.mode === 'subscription' && session.subscription) {
+      try {
+        const subId = typeof session.subscription === 'string' ? session.subscription : session.subscription.id;
+        const newSub = await stripe.subscriptions.retrieve(subId);
+        const dup = await cancelIfDuplicateTrial(email, newSub, {
+          async listSubscriptionsForEmail(e) {
+            const out: Stripe.Subscription[] = [];
+            const customers = await stripe.customers.list({ email: e, limit: 20 });
+            for (const c of customers.data) {
+              for await (const s of stripe.subscriptions.list({ customer: c.id, status: 'all', limit: 100 })) out.push(s);
+            }
+            if (!out.some((s) => s.id === newSub.id)) out.push(newSub);
+            return out;
+          },
+          async cancelSubscription(id, comment) {
+            await stripe.subscriptions.cancel(id, { cancellation_details: { comment } });
+          },
+        });
+        if (dup.action === 'cancelled') {
+          console.log(`[stripe-webhook] duplicate trial ${dup.cancelledId} cancelled for ${email}; kept ${dup.keptId}`);
+          return NextResponse.json({ received: true, duplicate_trial_cancelled: dup.cancelledId, kept: dup.keptId });
+        }
+        if (dup.action === 'check_failed') console.error('[stripe-webhook] duplicate-trial check failed (processing normally):', dup.detail);
+      } catch (dupErr) {
+        console.error('[stripe-webhook] duplicate-trial check threw (processing normally):', dupErr);
+      }
+    }
 
     // Get line items for product_id
     const lineItems = await stripe.checkout.sessions.listLineItems(session.id);
