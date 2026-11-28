@@ -78,6 +78,10 @@ describe('production re-check fixes (2026-11-28)', () => {
     expect(AMOUNT_RULES).toMatch(/quote the cited row's dollar amount exactly\. If you round, say "about" and never round up/);
     expect(AMOUNT_RULES).toMatch(/never "\$49,000" or "about \$42,000"/);
   });
+  it('4. fair opportunity: a competed vehicle whose order was issued without competition among holders says so (#2593 fields)', () => {
+    expect(COMPETITION_ANSWER_RULES).toMatch(/when a row's competition\.order_competed_among_holders is false.* say "competed vehicle; this order was issued without competition among holders \(exception: <order_fair_opportunity>\)", quoting order_fair_opportunity verbatim/);
+    expect(COMPETITION_ANSWER_RULES).toMatch(/Never call such an order competed or count it as one offer\. order_competed_among_holders null means NOT REPORTED, never false/);
+  });
   it('the new blocks ride in ANSWER_TRUST_RULES (both engines)', () => {
     expect(ANSWER_TRUST_RULES).toContain(TEAMING_RULES);
     expect(ANSWER_TRUST_RULES).toContain(AMOUNT_RULES);
