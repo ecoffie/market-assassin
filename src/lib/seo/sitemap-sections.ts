@@ -119,6 +119,9 @@ export function staticEntries(): SitemapEntry[] {
     // /pricing — primary conversion surface. Mirrors the SoftwareApplication
     // offers in JSON-LD so Google can surface price in rich snippets.
     { url: `${SITE_URL}/pricing`,               changeFrequency: 'monthly', priority: 0.8 },
+    // Data trust (public since 2026-11-28; /app/trust redirects here). Prospects and security reviewers search for it.
+    { url: `${SITE_URL}/trust`,                 changeFrequency: 'monthly', priority: 0.6 },
+    { url: `${SITE_URL}/trust/enterprise`,      changeFrequency: 'monthly', priority: 0.5 },
     // /bd-assist removed 2026-09-21 — it 307-redirects to /briefings (an app route).
     // Glossary index — definition-intent SEO surface. Per-term pages
     // are emitted below as their own block so Google sees the full
