@@ -65,3 +65,37 @@ describe('identity marker and group counts in the analyst prompt', () => {
     expect(buildAnalystPrompt(base)).toContain('GROUP COUNTS (use exactly): Coming back: 1 checked, 1 passing, 0 excluded');
   });
 });
+
+describe('D1: offers and option end are stated on COMING BACK lines', () => {
+  const base = { question: 'q', profile: null, market: { subject: 's', sizeLine: null, topAgencies: [], topCompetitors: [], forecastsLine: 'f' } };
+  const chk = (id: string) => [{ contract_id: id, verdict: 'pursue' as const, exclusions: [], barriers: [], actions: [] }];
+  it('states offers (and a parent-vehicle source) and an option end later than the current period', () => {
+    const rec = { contract_id: 'B', description: 'HVAC', period_of_performance_current_end: '2027-09-29', period_of_performance_potential_end: '2029-09-29', set_aside_type: 'SDVOSB', number_of_offers: 2 };
+    const p = buildAnalystPrompt({ ...base, records: [rec], checks: chk('B') });
+    expect(p).toContain('options run to 2029-09-29');
+    expect(p).toContain('offers 2');
+    const vehicle = buildAnalystPrompt({ ...base, records: [{ ...rec, number_of_offers_source: 'usaspending_parent_idv' }], checks: chk('B') });
+    expect(vehicle).toContain('offers 2 (on the parent vehicle, not this order)');
+  });
+  it('a record that was NOT looked up says "not checked" — never "not reported"', () => {
+    const p = buildAnalystPrompt({ ...base, records: [{ contract_id: 'C', description: 'x', period_of_performance_current_end: '2027-01-01', award_record_checked: false }], checks: chk('C') });
+    expect(p).toContain('offers not checked');
+    expect(p).toContain('option end not checked');
+    expect(p).not.toContain('not reported');
+    expect(p).not.toContain('options run to');
+    // Enrichment never ran (no flag at all): also "not checked".
+    const none = buildAnalystPrompt({ ...base, records: [{ contract_id: 'C', description: 'x' }], checks: chk('C') });
+    expect(none).toContain('offers not checked');
+  });
+  it('a record that WAS read with no count / no option end says "not reported on the award record"', () => {
+    const p = buildAnalystPrompt({ ...base, records: [{ contract_id: 'D', description: 'x', period_of_performance_current_end: '2027-01-01', award_record_checked: true }], checks: chk('D') });
+    expect(p).toContain('offers not reported on the award record');
+    expect(p).toContain('option end not reported on the award record');
+  });
+  it('an option end equal to the current end adds no clause', () => {
+    const p = buildAnalystPrompt({ ...base, records: [{ contract_id: 'E', description: 'x', period_of_performance_current_end: '2027-01-01', period_of_performance_potential_end: '2027-01-01', award_record_checked: true, number_of_offers: 1 }], checks: chk('E') });
+    expect(p).not.toContain('option end');
+    expect(p).not.toContain('options run to');
+  });
+});
+

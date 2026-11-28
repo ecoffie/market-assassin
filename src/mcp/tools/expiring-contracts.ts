@@ -17,6 +17,7 @@ import { mcpFlags } from '@/lib/mcp/flags';
 import { normalizeStateCode } from '@/lib/utils/us-states';
 import type { IgnoredArg } from '@/lib/mcp/result-contract';
 import {
+  setAsideLabelFromRecord,
   competitionFactsFor,
   competitionCounts,
   usaspendingCompetitionLookup,
@@ -58,22 +59,7 @@ export type WithCompetition = {
   place_of_performance_source?: 'stored' | 'usaspending_award' | null;
 };
 
-/** Short set-aside label from the award record's own value (the same vocabulary as the stored set_aside_type). */
-export function setAsideLabelFromRecord(raw: string | null | undefined): string | null {
-  const s = (raw || '').trim();
-  if (!s) return null;
-  if (/no set.?aside used/i.test(s)) return 'Full & Open (no set-aside)';
-  if (/8\s*\(?a\)?\s*sole source/i.test(s)) return '8(a) Sole Source';
-  if (/8\s*\(?a\)?/i.test(s)) return '8(a)';
-  if (/service[- ]disabled/i.test(s)) return 'SDVOSB';
-  if (/hubzone/i.test(s)) return 'HUBZone';
-  if (/economically disadvantaged wom/i.test(s)) return 'EDWOSB';
-  if (/wom[ae]n/i.test(s)) return 'WOSB';
-  if (/partial small business/i.test(s)) return 'SB-Partial';
-  if (/small business set.?aside\s*-\s*total|total small business/i.test(s)) return 'SB-Total';
-  if (/veteran/i.test(s)) return 'VOSB';
-  return s;
-}
+export { setAsideLabelFromRecord } from '@/lib/opportunities/competition-facts';
 
 /**
  * Fill the stored row's empty competition columns from the award record that was looked up (unknown stays null).
