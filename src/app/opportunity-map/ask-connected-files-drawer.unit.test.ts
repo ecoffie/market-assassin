@@ -26,7 +26,7 @@ type Reply = { status: number; json: Record<string, unknown> };
 type Conn = { id: string; provider: 'google' | 'microsoft'; connected_email: string; status: string; granted_scopes?: string[] };
 const DRIVE_FILE = 'https://www.googleapis.com/auth/drive.file';
 
-function boot(opts: { caps?: boolean; list?: Reply; pickerToken?: Reply; selections?: Reply; browse?: Reply; start?: Reply; pickedId?: string } = {}) {
+function boot(opts: { caps?: boolean; list?: Reply; pickerToken?: Reply; selections?: Reply; browse?: Reply; start?: Reply; pickedId?: string; holdPicker?: boolean } = {}) {
   const dom = new JSDOM(
     '<!doctype html><html><body><div id="amkOv"></div><aside id="amk" aria-hidden="true"><div class="amk-hd"><div id="amkCtx"></div><button id="amkX"></button></div>'
     + '<div id="amkBody"></div><div class="amk-foot"><div class="amk-in"><textarea id="amkIn"></textarea><button id="amkSend"></button></div></div></aside></body></html>',
@@ -39,12 +39,18 @@ function boot(opts: { caps?: boolean; list?: Reply; pickerToken?: Reply; selecti
   w.__mindyViewCtx = () => ({ count: 3, scope: 'all' });
   // Google's Picker, stubbed: building it and making it visible "picks" the configured file.
   let pickerCb: ((d: Record<string, unknown>) => void) | null = null;
-  const G = { Response: { ACTION: 'action', DOCUMENTS: 'docs' }, Action: { PICKED: 'picked' }, Document: { ID: 'id' }, ViewId: { DOCS: 'docs' } };
+  const G = { Response: { ACTION: 'action', DOCUMENTS: 'docs' }, Action: { PICKED: 'picked', CANCEL: 'cancel' }, Document: { ID: 'id' }, ViewId: { DOCS: 'docs' } };
   class DocsView { setIncludeFolders() { return this; } setMimeTypes() { return this; } }
   class PickerBuilder {
     addView() { return this; } setOAuthToken() { return this; } setDeveloperKey() { return this; } setAppId() { return this; } setTitle() { return this; }
     setCallback(cb: (d: Record<string, unknown>) => void) { pickerCb = cb; return this; }
-    build() { return { setVisible: () => { pickerCb?.({ action: 'picked', docs: [{ id: opts.pickedId ?? 'gfile-1' }] }); } }; }
+    build() { return { setVisible: () => {
+      // Google builds its dialog in the page with a low z-index of its own.
+      const bg = w.document.createElement('div'); bg.className = 'picker-dialog-bg'; bg.style.zIndex = '1000';
+      const dlg = w.document.createElement('div'); dlg.className = 'picker-dialog'; dlg.style.zIndex = '1001';
+      w.document.body.appendChild(bg); w.document.body.appendChild(dlg);
+      if (!opts.holdPicker) pickerCb?.({ action: 'picked', docs: [{ id: opts.pickedId ?? 'gfile-1' }] });
+    } }; }
   }
   (w as unknown as { gapi: unknown }).gapi = { load: (_l: string, cb: () => void) => cb() };
   (w as unknown as { google: unknown }).google = { picker: { ...G, DocsView, PickerBuilder } };
@@ -78,7 +84,8 @@ function boot(opts: { caps?: boolean; list?: Reply; pickerToken?: Reply; selecti
   const q = (sel: string) => doc.querySelector(sel) as HTMLElement | null;
   const ask = async (text: string) => { (doc.getElementById('amkIn') as HTMLTextAreaElement).value = text; (doc.getElementById('amkSend') as HTMLButtonElement).click(); await settle(); };
   const chatBodies = () => calls.filter((c) => c.url === '/api/app/chat' && c.method === 'POST').map((c) => c.body!);
-  return { w, doc, q, calls, settle, ask, chatBodies };
+  const finishPicker = (action: 'picked' | 'cancel') => pickerCb?.(action === 'picked' ? { action, docs: [{ id: opts.pickedId ?? 'gfile-1' }] } : { action });
+  return { w, doc, q, calls, settle, ask, chatBodies, finishPicker };
 }
 const listWith = (connections: Conn[]): Reply => ({ status: 200, json: { connections, providers: [{ provider: 'google', available: true }, { provider: 'microsoft', available: true }] } });
 const google = (scopes: string[] = [DRIVE_FILE], status = 'connected'): Conn => ({ id: 'c-g', provider: 'google', connected_email: 'pat@acme.example.com', status, granted_scopes: scopes });
@@ -215,6 +222,46 @@ describe('Map drawer: Drive / OneDrive', () => {
     expect(t.q('[data-testid="amk-drive-file"]')).toBeNull();
     await t.ask('Fresh question');
     expect(t.chatBodies().at(-1)!.connectedFiles).toBeUndefined();
+  });
+
+  it('the Google picker sits above the drawer, and clicks or Esc while it is open never close Ask Mindy', async () => {
+    const t = boot({ list: listWith([google()]), holdPicker: true });
+    await open(t);
+    const drawer = t.doc.getElementById('amk')!;
+    expect(drawer.classList.contains('show')).toBe(true);
+    t.q('[data-testid="amk-drive-open"]')!.click();
+    t.q('[data-testid="amk-drive-pick-google"]')!.click();
+    await t.settle();
+    // Lifted above the drawer (2601) and its overlay (2600).
+    expect(Number((t.doc.querySelector('.picker-dialog') as HTMLElement).style.zIndex)).toBeGreaterThan(2601);
+    expect(Number((t.doc.querySelector('.picker-dialog-bg') as HTMLElement).style.zIndex)).toBeGreaterThan(2600);
+    // A click that reaches the overlay, or Esc, while the picker is open: the drawer stays.
+    t.doc.getElementById('amkOv')!.click();
+    t.doc.dispatchEvent(new t.w.KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(drawer.classList.contains('show')).toBe(true);
+    // The pick lands; the file is attached and the drawer is still open.
+    t.finishPicker('picked');
+    await t.settle();
+    expect(t.q('[data-testid="amk-drive-file"]')).toBeTruthy();
+    expect(drawer.classList.contains('show')).toBe(true);
+    // Picker closed: the overlay closes the drawer again, as before.
+    t.doc.getElementById('amkOv')!.click();
+    expect(drawer.classList.contains('show')).toBe(false);
+  });
+
+  it('cancelling the picker also gives the overlay and Esc back to the drawer', async () => {
+    const t = boot({ list: listWith([google()]), holdPicker: true });
+    await open(t);
+    t.q('[data-testid="amk-drive-open"]')!.click();
+    t.q('[data-testid="amk-drive-pick-google"]')!.click();
+    await t.settle();
+    t.finishPicker('cancel');
+    t.doc.dispatchEvent(new t.w.KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(t.doc.getElementById('amk')!.classList.contains('show')).toBe(false);
+  });
+
+  it('the stylesheet lifts Google\'s picker dialog above the drawer', () => {
+    expect(MAP).toContain('.picker-dialog-bg{z-index:2700!important}.picker-dialog,.picker.modal-dialog{z-index:2701!important}');
   });
 
   it('never stores picks in the browser and never reveals timers (ES5, no JS reveal)', () => {
