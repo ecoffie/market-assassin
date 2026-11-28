@@ -42,14 +42,63 @@ function getSupabase() {
   return _supabase;
 }
 
-// Verified certs (SBA/VA-vetted) weight higher than self-certified ones.
-// Which certifications in our data come from the SBA-CERTIFIED field
-// (vetted) vs. the self-certified business-type field. Verified 2026-06-04:
-// only 8(a) and HUBZone are sourced from SAM's certified-programs field;
-// WOSB/SDVOSB/VOSB are self-certified business types. The rubric weights
+// Certifications we can CONFIRM from SBA's certified-programs field weight higher than ones only listed in SAM.
+// Verified 2026-06-04: only 8(a) and HUBZone are sourced from SAM's certified-programs field. WOSB/SDVOSB/VOSB come
+// from SAM business types. SBA does certify them (WOSB/EDWOSB since 2020, SDVOSB/VOSB via VetCert since 2023), but
+// this data cannot confirm that certification — so they are "listed in SAM, not confirmed", never "self-certified"
+// and never "SBA-certified" without a record (Agent 4, 2026-11-28). The rubric weights
 // the vetted ones higher (a CO trusts a certified cert more than a
 // self-attestation), and the memo footnotes the distinction.
 const VERIFIED_CERTS = new Set(['8(a)', 'HUBZone']);
+
+/** One certification's currency as this tool can establish it. */
+export interface CertCurrency {
+  program: string;
+  /**
+   * current / expired = the SBA record carries an expiry date, compared with TODAY (the stored status was computed at
+   * backfill time and goes stale: Access Communications' 8(a) expired 2026-09-11, after the 2026-08-24 backfill).
+   * unknown = no dated SBA record (89% of HUBZone tokens carry no date; or not backfilled). not_confirmed = listed
+   * in SAM as a business type (WOSB / EDWOSB / SDVOSB / VOSB): SBA may well certify it, but this data cannot confirm it.
+   */
+  status: 'current' | 'expired' | 'unknown' | 'not_confirmed';
+  expires_on: string | null;
+  /** The exact wording to use for this certification. */
+  note: string;
+}
+
+/**
+ * Pure. Currency for each asserted certification (Agent 4 D3, 2026-11-28: G3 showed an 8(a) that had expired and a
+ * SAM-listed WOSB as "SBA-certified"). `certifications[]` only records that a program was ASSERTED.
+ */
+export function certificationCurrency(
+  certifications: string[],
+  records: EntityRow['certification_records'],
+  now: Date = new Date(),
+): { current: string[]; expired: string[]; status: CertCurrency[] } {
+  const today = now.toISOString().slice(0, 10);
+  const status: CertCurrency[] = [];
+  for (const program of [...new Set(certifications || [])]) {
+    if (!VERIFIED_CERTS.has(program)) {
+      status.push({ program, status: 'not_confirmed', expires_on: null, note: `listed in SAM as ${program}; SBA certification not confirmed here` });
+      continue;
+    }
+    const dates = (Array.isArray(records) ? records : [])
+      .filter((r) => r?.certification_type === program)
+      .map((r) => (typeof r.certification_expires_on === 'string' ? r.certification_expires_on.slice(0, 10) : null))
+      .filter((d): d is string => !!d && /^\d{4}-\d{2}-\d{2}$/.test(d))
+      .sort();
+    const latest = dates.length ? dates[dates.length - 1] : null;
+    const st: CertCurrency['status'] = latest ? (latest < today ? 'expired' : 'current') : 'unknown';
+    status.push({
+      program, status: st, expires_on: latest,
+      note: st === 'current' ? `SBA-certified ${program} (record valid through ${latest})`
+        : st === 'expired' ? `${program} certification expired ${latest} (not held)`
+        : `listed in SAM as ${program}; no dated SBA record, certification not confirmed here`,
+    });
+  }
+  const expired = status.filter((c) => c.status === 'expired').map((c) => c.program);
+  return { current: (certifications || []).filter((c) => !expired.includes(c)), expired, status };
+}
 
 export type Tier = 'active_performer' | 'capable' | 'emerging' | 'registered_only';
 
@@ -66,7 +115,12 @@ export interface ScoredEntity {
   samUrl: string | null;
   /** Government business POC NAME only — present on ~49% of records. Never an email. */
   pocName: string | null;
+  /** Asserted certifications MINUS any whose SBA record has expired (see certificationStatus for each one's basis). */
   certifications: string[];
+  /** SBA certifications whose record has expired as of today — the firm HAD them; never present as held. */
+  certificationsExpired?: string[];
+  /** Per-certification currency: current / expired (dated SBA record vs today), unknown (no dated record), not_confirmed (listed in SAM only). */
+  certificationStatus?: CertCurrency[];
   primaryNaics: string | null;
   registrationStatus: string | null;
   registrationExpiry: string | null;
@@ -250,6 +304,8 @@ interface EntityRow {
   sam_url: string | null;
   points_of_contact: { name?: string; type?: string }[] | null;
   certifications: string[];
+  /** Per-program SBA certification records from the SAM extract (certification-dates.ts). null = not backfilled. */
+  certification_records?: Array<{ certification_type?: string; certification_expires_on?: string | null; certification_status?: string }> | null;
   primary_naics: string | null;
   naics_codes: string[];
   /** P0-3: SAM's per-NAICS size representation, {"561720":"Y"|"N"}. Missing key = not stated. */
@@ -486,7 +542,7 @@ async function computeMarketResearch(params: MarketResearchParams): Promise<Mark
   // the SCORE decide who surfaces — rather than letting an arbitrary DB page
   // decide before scoring ever runs. New entrants are still never dropped
   // (the fairness rule above); they simply stop crowding out the performers.
-  const select = 'uei, legal_business_name, cage_code, physical_state, physical_city, sam_url, points_of_contact, certifications, primary_naics, naics_codes, registration_status, registration_expiry, naics_small_business, small_business_naics, naics_sb_source';
+  const select = 'uei, legal_business_name, cage_code, physical_state, physical_city, sam_url, points_of_contact, certifications, certification_records, primary_naics, naics_codes, registration_status, registration_expiry, naics_small_business, small_business_naics, naics_sb_source';
   // P0-3 (2026-08-24): SIZE and SOCIOECONOMIC PROGRAM are different questions and are now
   // filtered from different columns.
   //
@@ -689,8 +745,10 @@ const GENERAL_SMALL_BUSINESS = new Set(['small business', 'sba', 'sb', 'small'])
   // 3) Score + tier.
   const scored: ScoredEntity[] = rows.map((r: EntityRow) => {
     const act = activity.get(r.uei) || null;
+    // An EXPIRED SBA certification neither scores nor shows as held (certificationCurrency).
+    const certs = certificationCurrency(r.certifications || [], r.certification_records);
     const { score, tier } = scoreEntity(
-      r.certifications || [], r.primary_naics, r.naics_codes || [],
+      certs.current, r.primary_naics, r.naics_codes || [],
       params.naics, params.setAside, act,
     );
     const sizeStatus = sizeStatusForNaics(r.naics_small_business, params.naics);
@@ -702,7 +760,9 @@ const GENERAL_SMALL_BUSINESS = new Set(['small business', 'sba', 'sb', 'small'])
       samUrl: r.sam_url,
       pocName: pickPocName(r.points_of_contact),
       state: r.physical_state,
-      certifications: r.certifications || [],
+      certifications: certs.current,
+      certificationsExpired: certs.expired,
+      certificationStatus: certs.status,
       primaryNaics: r.primary_naics,
       registrationStatus: r.registration_status,
       registrationExpiry: r.registration_expiry,
@@ -856,7 +916,7 @@ const GENERAL_SMALL_BUSINESS = new Set(['small business', 'sba', 'sb', 'small'])
 
   const caveats = [
     'Counts reflect SAM-registered, active entities as of the sync date below.',
-    'Certification source matters: 8(a) and HUBZone come from SAM’s SBA-certified field (vetted). WOSB, SDVOSB, and VOSB are self-certified business types in SAM (not independently vetted here). The rubric weights vetted certifications higher; verify self-certified status before a set-aside determination.',
+    'Certification source matters: 8(a) and HUBZone come from SAM’s SBA-certified field (vetted); certificationStatus says whether each is current or expired (dated record vs today) or unknown (no dated record — say "not confirmed", never "certified"). An expired one is listed in certificationsExpired and is NOT held. WOSB, EDWOSB, SDVOSB and VOSB are listed in SAM as business types: SBA may certify them, but this data cannot confirm it — use certificationStatus[].note ("listed in SAM as <type>; SBA certification not confirmed here"); never say "self-certified", and never "SBA-certified" without a record. The rubric weights confirmed certifications higher; verify certification with SBA before a set-aside determination.',
     'Activity (award history, revenue) is sourced from USASpending. "Registered Only" firms have no relevant award history and are shown separately — they do not count toward the Rule-of-Two depth.',
   ];
   // P0-3: state the field lineage in the output. The earlier false zero was hard to spot
