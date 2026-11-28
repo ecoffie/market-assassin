@@ -3,9 +3,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   appActionsEnabledFor, parseActionSurface, actionNamesFor, proposeAppActionToolDef, createAppActionProposer,
-  PROPOSE_APP_ACTION, APP_ACTIONS_NOTE, ACTION_OWNED_WRITE_TOOLS, actionOwnedWriteToolsFor, WRITE_CONFIRM_HINTS, pendingWriteNote, type ActionEvent,
+  PROPOSE_APP_ACTION, APP_ACTIONS_NOTE, ACTION_OWNED_WRITE_TOOLS, actionOwnedWriteToolsFor, WRITE_CONFIRM_HINTS, pendingWriteNote, SOURCED_ID_ACTIONS, type ActionEvent,
 } from './propose';
-import { ACTIONS, MAX_ACTIONS_PER_TURN } from './registry';
+import { ACTIONS, MAX_ACTIONS_PER_TURN, RECORD_ACTION_ROUTES, PURSUIT_STAGES } from './registry';
 
 const mk = (o: { surface?: 'map' | 'app'; hasPro?: boolean } = {}) => {
   const sent: ActionEvent[] = [];
@@ -48,10 +48,10 @@ describe('proposeAppActionToolDef', () => {
     for (const n of actionNamesFor('map')) expect(def.function.description).toContain(n);
   });
   it('the app surface has app.navigate (Phase A) and the settings writes (Phase B); the Map keeps its own actions', () => {
-    expect(actionNamesFor('app')).toEqual(['app.navigate', 'settings.set_alerts', 'settings.set_briefings', 'settings.stop_emails']);
+    expect(actionNamesFor('app')).toEqual(['app.navigate', 'settings.set_alerts', 'settings.set_briefings', 'settings.stop_emails', 'pursuits.add', 'pursuits.set_stage', 'pursuits.remove', 'opportunities.save']);
     expect(actionNamesFor('map')).not.toContain('app.navigate');
     const def = proposeAppActionToolDef('app');
-    expect((def.function.parameters as { properties: { name: { enum: string[] } } }).properties.name.enum).toEqual(['app.navigate', 'settings.set_alerts', 'settings.set_briefings', 'settings.stop_emails']);
+    expect((def.function.parameters as { properties: { name: { enum: string[] } } }).properties.name.enum).toEqual(['app.navigate', 'settings.set_alerts', 'settings.set_briefings', 'settings.stop_emails', 'pursuits.add', 'pursuits.set_stage', 'pursuits.remove', 'opportunities.save']);
     expect(def.function.description).toContain('app.navigate');
   });
 });
@@ -286,5 +286,54 @@ describe('Phase B: settings writes in /app (tasks/ask-mindy-operates-mindy-plan.
   });
   it('/app still keeps the direct saved-search tools (no confirmed save action there)', () => {
     expect(actionOwnedWriteToolsFor('app')).toBeNull();
+  });
+});
+
+describe('Phase C: records writes in /app (pursuits, stage, saved opportunity)', () => {
+  const PID = '1b2c3d4e-0000-4000-8000-00000000abcd';
+  const NID = 'abc123def456';
+  const seen = (content: string) => { const m = mk({ surface: 'app' }); m.p.observeToolResult('get_my_pipeline', content); return m; };
+  it('each is an /app confirmed write, signed-in gate', () => {
+    for (const n of SOURCED_ID_ACTIONS) expect(ACTIONS[n]).toMatchObject({ surfaces: ['app'], kind: 'write', needsConfirm: true, gate: 'signed_in' });
+  });
+  it('add / stage / remove / save: proposed with NOT DONE YET and a specific "click to" sentence', () => {
+    const { p, sent } = seen(JSON.stringify({ items: [{ id: PID, notice_id: NID }] }));
+    expect(String(p.propose({ name: 'pursuits.add', args: { kind: 'opportunity', notice_id: NID } }).note)).toContain('Say exactly: "Click Add to add it to My Pursuits."');
+    expect(String(p.propose({ name: 'pursuits.set_stage', args: { pursuit_id: PID, stage: 'bidding' } }).note)).toContain('Say exactly: "Click Move to move that pursuit to bidding."');
+    expect(String(p.propose({ name: 'opportunities.save', args: { notice_id: NID } }).note)).toMatch(/^NOT DONE YET[\s\S]*"Click Save to save it to your saved opportunities\."/);
+    expect(sent.map((e) => [e.name, e.needs_confirm])).toEqual([['pursuits.add', true], ['pursuits.set_stage', true], ['opportunities.save', true]]);
+    const r = seen(PID).p.propose({ name: 'pursuits.remove', args: { pursuit_id: PID } });
+    expect(String(r.note)).toContain('"Click Remove to remove it from My Pursuits."');
+  });
+  it('refuses an id no tool returned in this answer (typed from memory or injected)', () => {
+    const { p, sent } = seen(JSON.stringify({ items: [{ id: PID }] }));
+    expect(p.propose({ name: 'pursuits.add', args: { kind: 'opportunity', notice_id: NID } })).toMatchObject({ status: 'rejected', reason: 'unsourced' });
+    expect(p.propose({ name: 'pursuits.set_stage', args: { pursuit_id: '1b2c3d4e-0000-4000-8000-00000000ffff', stage: 'won' } })).toMatchObject({ status: 'rejected', reason: 'unsourced' });
+    expect(p.propose({ name: 'opportunities.save', args: { notice_id: NID } })).toMatchObject({ status: 'rejected', reason: 'unsourced' });
+    expect(p.propose({ name: 'pursuits.add', args: { kind: 'recompete', contract_id: 'W912DY-20-C-0001' } })).toMatchObject({ status: 'rejected', reason: 'unsourced' });
+    expect(sent).toEqual([]);
+  });
+  it('refuses bad stage (archived stays a page action), mixed targets, unknown args and the Map surface', () => {
+    const { p } = seen(`${PID} ${NID}`);
+    expect(p.propose({ name: 'pursuits.set_stage', args: { pursuit_id: PID, stage: 'archived' } })).toMatchObject({ status: 'rejected', reason: 'stage' });
+    expect(p.propose({ name: 'pursuits.set_stage', args: { pursuit_id: 'not-a-uuid', stage: 'won' } })).toMatchObject({ status: 'rejected', reason: 'pursuit_id' });
+    expect(p.propose({ name: 'pursuits.remove', args: { pursuit_id: PID, notice_id: NID } })).toMatchObject({ status: 'rejected', reason: 'target' });
+    expect(p.propose({ name: 'pursuits.add', args: { kind: 'opportunity', notice_id: NID, contract_id: 'X1' } })).toMatchObject({ status: 'rejected', reason: 'target' });
+    expect(p.propose({ name: 'opportunities.save', args: { notice_id: NID, email: 'x@y.com' } })).toMatchObject({ status: 'rejected', reason: 'arg:email' });
+    expect(mk({ surface: 'map' }).p.propose({ name: 'pursuits.add', args: { kind: 'opportunity', notice_id: NID } })).toMatchObject({ status: 'rejected', reason: 'surface' });
+  });
+  it('stages are exactly the /api/pipeline PATCH stages minus archived, and the chat pipeline filter', () => {
+    const src = readFileSync(join(process.cwd(), 'src/app/api/pipeline/route.ts'), 'utf8');
+    expect(src).toContain("stage?: 'tracking' | 'pursuing' | 'bidding' | 'submitted' | 'won' | 'lost' | 'archived';");
+    expect([...PURSUIT_STAGES]).toEqual(['tracking', 'pursuing', 'bidding', 'submitted', 'won', 'lost']);
+  });
+  it('route table: every records write has a route, and mindy-actions names are ones its parser accepts', () => {
+    expect(Object.keys(RECORD_ACTION_ROUTES).sort()).toEqual([...SOURCED_ID_ACTIONS].sort());
+    const parser = readFileSync(join(process.cwd(), 'src/lib/mindy-actions/write-actions.ts'), 'utf8');
+    for (const r of Object.values(RECORD_ACTION_ROUTES)) if ('name' in r) expect(parser).toContain(`case '${r.name}':`);
+    for (const r of Object.values(RECORD_ACTION_ROUTES)) expect(readFileSync(join(process.cwd(), `src/app${r.path}/route.ts`), 'utf8')).toContain(`export async function ${r.method}(`);
+  });
+  it('the system note teaches the records writes and the look-it-up-first rule', () => {
+    expect(APP_ACTIONS_NOTE).toMatch(/pursuits\.add, pursuits\.set_stage, pursuits\.remove or opportunities\.save, only with an id from a tool result in this answer \(call get_my_pipeline first/);
   });
 });
