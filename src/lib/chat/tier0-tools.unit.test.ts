@@ -91,8 +91,7 @@ describe('get_my_pipeline — scoped to the bound email', () => {
     expect(captured.table).toBe('user_pipeline');
     // The ONLY user_email filter applied is the bound owner — never the smuggled one.
     const emailFilters = captured.filters.filter(([c]) => c === 'user_email').map(([, v]) => v);
-    // Two reads (items + total/stage count), each scoped to the bound owner only.
-    expect(emailFilters).toEqual(['owner@x.com', 'owner@x.com']);
+    expect(emailFilters).toEqual(['owner@x.com']);
     expect(emailFilters).not.toContain('victim@y.com');
   });
 
@@ -178,38 +177,14 @@ describe('execute — unknown tool is never a silent success', () => {
   });
 });
 
-describe('get_my_pipeline — total and stage counts are never the item cap (28 pursuits read "25", 2026-11-28)', () => {
-  const STAGES = [...Array(16).fill('tracking'), 'bidding', ...Array(6).fill('won'), ...Array(3).fill('lost'), ...Array(2).fill('archived')]; // 28
-  function countingDb(itemRows: unknown[], stageRows: Array<{ stage: string }>, count: number | null, countErr = false): Tier0Db {
-    const filters: Array<[string, string]> = [];
-    return {
-      from() {
-        return {
-          select: (_c: string, opts?: { count?: string }) => {
-            const chain: Record<string, unknown> = {};
-            chain.eq = (c: string, v: string) => { filters.push([c, v]); return chain; };
-            chain.order = () => chain;
-            chain.limit = async () => (opts?.count
-              ? (countErr ? { data: null, error: { message: 'x' }, count: null } : { data: stageRows, error: null, count })
-              : { data: itemRows, error: null });
-            return chain;
-          },
-        };
-      },
-    } as unknown as Tier0Db;
-  }
-  const items = Array.from({ length: 25 }, (_, i) => ({ title: `P${i}`, stage: 'tracking' }));
-  it('28 rows → total 28, showing 25, stage counts, active vs completed', async () => {
-    const r = await makeTier0Tools(countingDb(items, STAGES.map((stage) => ({ stage })), 28), 'owner@x.com').execute('get_my_pipeline', {}) as Record<string, unknown>;
-    expect(r).toMatchObject({ total: 28, showing: 25, count: 25, truncated: true, active_total: 17, completed_total: 11 });
-    expect(r.stage_counts).toEqual({ tracking: 16, bidding: 1, won: 6, lost: 3, archived: 2 });
-    expect(String(r.count_note)).toMatch(/Showing 25 of 28 pursuits/);
-  });
-  it('a failed count → total null when the list was capped (never 25, never 0); exact when the list was not capped', async () => {
-    const capped = await makeTier0Tools(countingDb(items, [], null, true), 'owner@x.com').execute('get_my_pipeline', {}) as Record<string, unknown>;
-    expect(capped).toMatchObject({ total: null, showing: 25, truncated: true, stage_counts: null, active_total: null });
-    const small = await makeTier0Tools(countingDb(items.slice(0, 3), [], null, true), 'owner@x.com').execute('get_my_pipeline', {}) as Record<string, unknown>;
-    expect(small).toMatchObject({ total: 3, showing: 3, truncated: false });
+describe('get_my_pipeline — no total until the Pipeline page\'s visibility filter is shared (prod 83 vs 28, 2026-11-28)', () => {
+  it('reports no total, no stage counts, and tells the model not to state them', async () => {
+    const captured = { filters: [] as Array<[string, string]> };
+    const rows = Array.from({ length: 25 }, (_, i) => ({ title: `P${i}`, stage: 'tracking' }));
+    const r = await makeTier0Tools(stubDb(rows, captured), 'owner@x.com').execute('get_my_pipeline', {}) as Record<string, unknown>;
+    expect(r).toMatchObject({ count: 25, showing: 25, total: null, truncated: null, stage_counts: null, active_total: null, completed_total: null });
+    expect(String(r.count_note)).toMatch(/do not state a total/);
+    const small = await makeTier0Tools(stubDb(rows.slice(0, 3), { filters: [] }), 'owner@x.com').execute('get_my_pipeline', {}) as Record<string, unknown>;
+    expect(small).toMatchObject({ showing: 3, total: null, stage_counts: null });
   });
 });
-
