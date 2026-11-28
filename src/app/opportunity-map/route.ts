@@ -10957,6 +10957,7 @@ const ASK_MINDY_CSS =
   + '.amk-drive{margin-bottom:6px;position:relative}.amk-drive-files{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:4px}.amk-drive-files:empty{display:none}.amk-drive-bar{display:flex;align-items:center;gap:8px}'
   + '.amk-drive-menu{position:absolute;bottom:100%;left:0;z-index:5;width:min(300px,100%);margin-bottom:4px;border:1px solid #dde3ec;border-radius:9px;background:#fff;box-shadow:0 6px 18px rgba(15,23,42,.12);padding:4px}.amk-drive-menu[hidden]{display:none}'
   + '.amk-drive-item{display:block;width:100%;text-align:left;border:0;background:none;border-radius:6px;padding:6px 8px;font:500 12px Inter,system-ui,sans-serif;color:#111c26;cursor:pointer;text-decoration:none}.amk-drive-item:hover{background:#f1f5f9}'
+  + '.picker-dialog-bg{z-index:2700!important}.picker-dialog,.picker.modal-dialog{z-index:2701!important}'
   + '.amk-drive-consent{margin-top:6px;border:1px solid #bcd3fb;background:#f5f9ff;border-radius:9px;padding:8px;font:500 12px Inter,system-ui,sans-serif;color:#111c26}.amk-drive-consent[hidden]{display:none}.amk-drive-consent p{margin:0 0 6px}.amk-drive-consent-bar{display:flex;gap:6px}'
   + '.amk-drive-msg{font:500 11.5px Inter,system-ui,sans-serif;color:#b45309;margin-top:4px}.amk-drive-msg:empty{display:none}.amk-card .amk-drive{display:none}'
   + '.amk-drive-od{margin-top:6px;border:1px solid #dde3ec;border-radius:9px;padding:6px;background:#fff}.amk-drive-od[hidden]{display:none}.amk-od-hd{display:flex;justify-content:space-between;align-items:center;font:600 12px Inter,system-ui,sans-serif;color:#111c26;margin-bottom:4px}.amk-od-x{border:0;background:none;cursor:pointer;color:#6b7787;font:600 14px Inter}'
@@ -11342,8 +11343,10 @@ const ASK_MINDY_JS = `<script>(function(){
     tools.children[1].onclick=newChat;
     hd.insertBefore(tools,x||null);
   })();
-  ov.onclick=function(){ setOpen(false); };
-  document.addEventListener('keydown',function(e){ if(e.key==='Escape'&&drawer.classList.contains('show')){ if(repIsOpen()){ repHide(true); return; } setOpen(false); } });
+  // While Google's file picker is open (drawer Drive control), a click or Esc belongs to the picker: it never closes the
+  // drawer (production 2026-11-28: the first click in the picker closed Ask Mindy).
+  ov.onclick=function(){ if(drivePickerOpen) return; setOpen(false); };
+  document.addEventListener('keydown',function(e){ if(e.key==='Escape'&&drawer.classList.contains('show')){ if(drivePickerOpen) return; if(repIsOpen()){ repHide(true); return; } setOpen(false); } });
   // Auto-grow the textarea + Enter-to-send (Shift+Enter = newline).
   if(input){ input.addEventListener('input',function(){ input.style.height='auto'; input.style.height=Math.min(input.scrollHeight,120)+'px'; });
     input.addEventListener('keydown',function(e){ if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); ask(input.value); } }); }
@@ -11399,7 +11402,7 @@ const ASK_MINDY_JS = `<script>(function(){
   // is reconnected HERE (POST /start, the access note first, then the provider; it returns to the Map). Picks become
   // removable chips and ride with each question as connectedFiles handles; they belong to THIS conversation (a new
   // chat or a reopened one starts empty) and are never stored in the browser. Card chat never sends them.
-  var amkDrive=null;
+  var amkDrive=null, drivePickerOpen=false;
   var DRIVE_LABEL={google:'Google Drive',microsoft:'OneDrive'};
   var DRIVE_FILE_SCOPE={google:'https://www.googleapis.com/auth/drive.file',microsoft:'files.read'};
   var DRIVE_PICK_ERR={unsupported_type:'Mindy can read PDF, Word, Excel, text, Google Docs and Google Sheets files.',too_large:'That file is larger than 15 MB.',reauth_needed:'Please reconnect this account, then pick the file again.',picker_not_configured:'The Google file picker is not set up yet.',file_permission_needed:'Mindy does not have permission to open files in this account. Choose "Reconnect to allow file access" in this menu.',no_access:'Mindy does not have permission to open files in this account. Choose "Reconnect to allow file access" in this menu.'};
@@ -11412,6 +11415,10 @@ const ASK_MINDY_JS = `<script>(function(){
     drivePickerLoad=new Promise(function(res,rej){ function done(){ window.gapi.load('picker',function(){ res(); }); }
       if(window.gapi){ done(); return; } var s=document.createElement('script'); s.src='https://apis.google.com/js/api.js'; s.async=true; s.onload=done; s.onerror=function(){ drivePickerLoad=null; rej(new Error('picker_script')); }; document.head.appendChild(s); });
     return drivePickerLoad; }
+  // Google's Picker renders its own dialog in the page with a low z-index: lift it above the drawer (2601) and its
+  // overlay (2600). The CSS rule is the fix; this one pass right after setVisible (which builds the dialog) is a backstop.
+  function driveRaisePicker(){ var els=document.querySelectorAll('.picker-dialog-bg,.picker-dialog,.picker.modal-dialog');
+    for(var i=0;i<els.length;i++){ els[i].style.zIndex=String(/bg/.test(els[i].className)?2700:2701); } }
   function buildDrive(conns){
     var foot=drawer.querySelector('.amk-foot'); if(!foot||amkDrive) return;
     var row=document.createElement('div'); row.className='amk-drive'; row.setAttribute('data-testid','amk-drive');
@@ -11452,9 +11459,11 @@ const ASK_MINDY_JS = `<script>(function(){
         return driveLoadPicker().then(function(){ var g=window.google.picker;
           var view=new g.DocsView(g.ViewId.DOCS).setIncludeFolders(false).setMimeTypes(DRIVE_MIME);
           var picker=new g.PickerBuilder().addView(view).setOAuthToken(t.j.access_token).setDeveloperKey(t.j.developer_key).setAppId(t.j.app_id).setTitle('Pick a file for Mindy to read')
-            .setCallback(function(data){ if(data[g.Response.ACTION]!==g.Action.PICKED) return; var d=data[g.Response.DOCUMENTS]&&data[g.Response.DOCUMENTS][0]; if(!d) return;
+            .setCallback(function(data){ var act=data[g.Response.ACTION];
+              if(act===g.Action.PICKED||act===g.Action.CANCEL) drivePickerOpen=false;
+              if(act!==g.Action.PICKED) return; var d=data[g.Response.DOCUMENTS]&&data[g.Response.DOCUMENTS][0]; if(!d) return;
               select(c,d[g.Document.ID],'google'); }).build();
-          picker.setVisible(true); });
+          drivePickerOpen=true; picker.setVisible(true); driveRaisePicker(); });
       }).catch(function(){ say('The file picker could not open.'); }).then(function(){ busyOn(false); }); }
     function select(c,fileId,provider){ busyOn(true);
       return post('/api/app/connected-apps/selections',{connection_id:c.id,file_id:fileId}).then(function(s){
