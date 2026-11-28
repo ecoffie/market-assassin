@@ -13,6 +13,19 @@
  * contract_id, award_id, notice_id; lookup_sam_entity certification_status[].basis = sam_sba_certification_list.
  */
 
+type Env = Record<string, string | undefined>;
+
+/**
+ * Beta gate (Agent 4 / Claude Local, 2026-11-28): the chat log keeps no tool results, so the firing rate cannot be
+ * replayed. The check runs only for allowlisted users (ASK_MINDY_CLAIM_GUARD='true' + ASK_MINDY_CLAIM_GUARD_ALLOWLIST,
+ * default off), and every firing is written to the turn trace so the rate can be read before it goes wider.
+ */
+export function claimGuardEnabledFor(email: string | null | undefined, env: Env = process.env): boolean {
+  if (env.ASK_MINDY_CLAIM_GUARD !== 'true' || !email) return false;
+  const list = (env.ASK_MINDY_CLAIM_GUARD_ALLOWLIST || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+  return list.includes('*') || list.includes(email.trim().toLowerCase());
+}
+
 export type SetAsideGroup = 'SDVOSB' | 'VOSB' | 'WOSB' | 'EDWOSB' | '8(a)' | 'HUBZone' | 'small business';
 
 export interface ContractFacts {
@@ -28,6 +41,8 @@ export interface ClaimIssue {
   id?: string;
   /** One plain sentence: what the record shows. Used in the rewrite note and the correction line. */
   correction: string;
+  /** The answer's own words that fired (trimmed), for the trace. */
+  sentence?: string;
 }
 
 const ID_KEYS = ['piid', 'contract_id', 'award_id', 'award_id_piid', 'notice_id', 'solicitation_number', 'contract_number'];
@@ -144,6 +159,7 @@ export function checkClaims(text: string, evidence: string[], today: string): Cl
           issues.push({
             kind: isShare ? 'share_claim_mismatch' : 'set_aside_mismatch', id,
             correction: `${id} was not set aside for ${group}: its record shows "${shown}".`,
+            sentence: s.slice(0, 240),
           });
         }
       }
@@ -151,21 +167,21 @@ export function checkClaims(text: string, evidence: string[], today: string): Cl
     if (CURRENT_HOLDER.test(s)) {
       for (const id of idsIn(s)) {
         const f = facts.get(id);
-        if (f?.end && f.end < today) issues.push({ kind: 'ended_contract_as_current', id, correction: `${id} ended ${f.end}; its holder is not the current holder.` });
+        if (f?.end && f.end < today) issues.push({ kind: 'ended_contract_as_current', id, correction: `${id} ended ${f.end}; its holder is not the current holder.`, sentence: s.slice(0, 240) });
       }
     }
   }
 
   // "SBA-certified" with no SBA certification in any tool result.
   if (/\bSBA[- ]certified\b/i.test(text) && !/sam_sba_certification_list|SBA[- ]certified|SBA certification/i.test(ev)) {
-    issues.push({ kind: 'sba_certified_unsupported', correction: 'No tool result shows an SBA certification; say "self-certified in SAM" or "per SAM registration" instead of "SBA-certified".' });
+    issues.push({ kind: 'sba_certified_unsupported', sentence: (sents.find((x) => /\bSBA[- ]certified\b/i.test(x)) ?? '').slice(0, 240), correction: 'No tool result shows an SBA certification; say "self-certified in SAM" or "per SAM registration" instead of "SBA-certified".' });
   }
 
   // A blanket coverage claim next to a row (in the answer) that says the count is missing.
   const blanket = /\b(?:every (?:one|contract|row|award)|all (?:of them|\d+|the contracts|of these))\b[^.]{0,40}\b(?:reported|had|has|show(?:s|ed)?)\b[^.]{0,20}\b(?:bid|offer)s?\b(?: counts?)?/i;
   const missing = /\b(?:bid|offer)s?(?: counts?)? (?:is |was |are |were )?(?:not (?:established|reported|available)|unknown)\b|\bnot reported\b/i;
   if (blanket.test(text) && missing.test(text)) {
-    issues.push({ kind: 'coverage_contradiction', correction: 'The answer says every contract reported a bid count, but at least one row says its count is not reported. State the real coverage ("offers reported on X of Y").' });
+    issues.push({ kind: 'coverage_contradiction', sentence: (sents.find((x) => blanket.test(x)) ?? '').slice(0, 240), correction: 'The answer says every contract reported a bid count, but at least one row says its count is not reported. State the real coverage ("offers reported on X of Y").' });
   }
 
   // One issue per id and kind.

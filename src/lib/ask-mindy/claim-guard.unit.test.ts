@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { checkClaims, contractFactsFrom, groupOfRecord, idsIn, claimCorrectionLead, claimRewriteNote } from './claim-guard';
+import { checkClaims, contractFactsFrom, groupOfRecord, idsIn, claimCorrectionLead, claimRewriteNote, claimGuardEnabledFor } from './claim-guard';
 import { COMPETITION_ANSWER_RULES } from './competition-playbook';
 
 const TODAY = '2026-11-28';
@@ -80,8 +80,19 @@ describe('rewrite note, correction lead and route wiring', () => {
     expect(claimRewriteNote(issues)).toContain('36C24827C0008 was not set aside for SDVOSB');
     expect(claimCorrectionLead(issues)).toMatch(/^Correction to the answer below, from the records:\n- 36C24827C0008 was not set aside for SDVOSB/);
   });
+  it('beta gate: off by default; on only with ASK_MINDY_CLAIM_GUARD=true and the email (or *) on the allowlist', () => {
+    expect(claimGuardEnabledFor('eric@x.com', {})).toBe(false);
+    expect(claimGuardEnabledFor('eric@x.com', { ASK_MINDY_CLAIM_GUARD_ALLOWLIST: 'eric@x.com' })).toBe(false);
+    expect(claimGuardEnabledFor('Eric@X.com', { ASK_MINDY_CLAIM_GUARD: 'true', ASK_MINDY_CLAIM_GUARD_ALLOWLIST: ' eric@x.com, erika@x.com' })).toBe(true);
+    expect(claimGuardEnabledFor('other@x.com', { ASK_MINDY_CLAIM_GUARD: 'true', ASK_MINDY_CLAIM_GUARD_ALLOWLIST: 'eric@x.com' })).toBe(false);
+    expect(claimGuardEnabledFor(null, { ASK_MINDY_CLAIM_GUARD: 'true', ASK_MINDY_CLAIM_GUARD_ALLOWLIST: '*' })).toBe(false);
+  });
+  it('each issue carries the answer sentence that fired (for the trace)', () => {
+    expect(checkClaims('36C24827C0008 was set aside for SDVOSBs.', NO_SA, TODAY)[0].sentence).toBe('36C24827C0008 was set aside for SDVOSBs.');
+  });
   it('research mode runs the check after the figure check: one rewrite, then a correction lead if a claim survives', () => {
     const src = readFileSync(join(process.cwd(), 'src/app/api/app/chat/route.ts'), 'utf8');
+    expect(src).toMatch(/if \(claimGuardEnabledFor\(auth\.email\)\) \{\n\s*const claimEvidence/);
     expect(src).toMatch(/const first = checkClaims\(grounded\.text, claimEvidence, today\);/);
     expect(src).toMatch(/grounded\.text = still\.length \? `\$\{claimCorrectionLead\(still\)\}\\n\$\{text\}` : text;/);
   });
