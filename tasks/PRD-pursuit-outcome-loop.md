@@ -16,6 +16,7 @@
 2. **Approve the trigger points** (§7). It's lazy per pursuit; there's no cron sweep over every pursuit.
 3. **Approve the customer-facing wording** (§8), especially that "Awarded to another firm" is never shown as "Lost" unless the customer marked the pursuit Submitted.
 4. **Decide the UEI source of truth** for "is the winner the customer": the profile UEI only, or the profile plus SAM-verified alternate UEIs (§5.3).
+5. **Approve UEI capture at the first market map** (§5.5), not at signup. Only **24 of 130 paying customers** have a UEI on file (Claude Local, 2026-11-28), so without it the loop can almost never say "won".
 
 ---
 
@@ -47,7 +48,7 @@ A customer saves a pursuit (`user_pipeline`), moves it through Tracking → Purs
 | B1 | solicitation number | award(s) | USAspending / warehouse `awards.solicitation_identifier` (FPDS) = solicitation number, normalized (trim, upper-case, strip dashes and spaces) | **Primary.** BigQuery `awards` carries `solicitation_identifier` (`build-derived.sql`). One solicitation can produce several awards (multiple award, lots). |
 | B2 | solicitation number | award notice | `sam_opportunities` notice of type Award Notice with the same solicitation number: `awardee_uei`, `award_date`, `award_amount` | **Secondary / corroborating.** Fill rates must be measured first (§9). |
 | C | award | winner | `recipient_uei` (USAspending) / `awardee_uei` (SAM) | UEI only, never name matching for the won/lost decision. |
-| D | pursuit owner | the customer's UEI(s) | profile UEI (+ SAM-verified alternates if Eric approves, §5.3) | Without a customer UEI, outcome = `awarded_other` is impossible; we show "Awarded to <firm>" without a won/lost judgement. |
+| D | pursuit owner | the customer's UEI(s) | profile UEI (+ SAM-verified alternates if Eric approves, §5.3), captured as in §5.5 | Without a customer UEI, `won` / `lost` are impossible: we show "Awarded to <firm>" (`awarded_other`) with no won/lost judgement, and prompt for the UEI. |
 
 **Cancellation:** a SAM notice for the same solicitation whose type is a cancellation, or whose title/description states the solicitation was cancelled. That second form is a labelled text signal, weaker than the notice type.
 
@@ -80,6 +81,19 @@ The source (`usaspending_awards` / `sam_award_notice`), the award ids (`generate
 ### 5.3 Customer identity
 
 UEI equality only. Name similarity never decides won or lost. If Eric approves SAM-verified alternate UEIs (affiliates, a JV the customer is part of), the outcome records *which* UEI matched. A JV win is shown as "Awarded to <JV>, which includes you", never just "won", unless the customer confirms.
+
+### 5.5 Capturing the customer's UEI (at the first market map, not signup)
+
+**Measured:** only **24 of 130 paying customers** have a UEI on file (Claude Local, 2026-11-28). Without it, every awarded pursuit reads `awarded_other`, and the loop can't learn wins. Asking at signup adds friction before first value and is skipped (the Potato P2 principle: value before qualification).
+
+**Proposal: ask at the moment it pays off for the customer.**
+- **Where:** the first time a customer opens a market map / market report (or the first Ask Mindy answer that would use it), show one inline line: "Add your UEI so Mindy can show which of these you already hold and tell you when you win one." Then one field and a SAM lookup to confirm the legal name.
+- **How it's verified:** the UEI must resolve in SAM (cache-first `lookup_sam_entity`). The confirmed legal name is shown back before saving. An unresolvable UEI isn't saved.
+- **What it unlocks right away:** "You hold this contract now" on recompete rows (the gate already does this by UEI, `customer_is_incumbent`), size-standard eligibility per NAICS, and outcome `won` / `lost`.
+- **Never:** a blocking modal, a required field before first value, or a UEI inferred from the company name.
+- **Measure:** the share of paying customers with a verified UEI, before and 30 days after.
+
+This is a small product change for Agent 2 (client) / Agent 1 (Ask Mindy wording). Data Core supplies the verify-and-save path and the stored field.
 
 ### 5.4 What is never inferred
 
@@ -140,7 +154,7 @@ Lookup order is cache-first (CLAUDE.md rule 6). The BigQuery `awards` table / `u
 2. **USAspending link rate:** of those, how many have ≥1 warehouse award with `solicitation_identifier` = the normalized number. Split by agency, since DoD and civilian fill rates differ.
 3. **SAM award-notice fill rate:** `awardee_uei` / `award_date` non-null on Award Notice rows.
 4. **Normalization misses:** sample 50 solicitation numbers with no exact match, to tune the normalization (dashes, amendment suffixes, leading zeros).
-5. **Customer UEI coverage:** pursuit owners with a profile UEI.
+5. **Customer UEI coverage:** pursuit owners with a profile UEI. Already measured for paying customers: 24 of 130 (2026-11-28). Re-measure for pursuit owners specifically, and after §5.5 ships.
 
 If (2) is low, step 1 ships SAM award notices plus an explicit "not established" rather than a weak join (the 94-char-stub trap).
 
