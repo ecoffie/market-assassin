@@ -102,3 +102,18 @@ describe('production re-check fixes (2026-11-28)', () => {
     expect(RESEARCH_INSTRUCTIONS).toContain(TEAMING_RULES);
   });
 });
+
+describe('deadline conflicts (29 Palms, N6247327R0011, 2026-11-28)', () => {
+  it('a conflict states the record deadline first, then the other date to confirm; never "not established"', () => {
+    expect(DATE_KIND_RULES).toMatch(/when lookup_solicitation returns deadline_conflict true, the deadline is still ESTABLISHED\. State response_deadline from the record \("responses due <date>"\)/);
+    expect(DATE_KIND_RULES).toMatch(/for deadline_conflict_reasons lot_due_dates, "the notice text also mentions <lot_deadlines date> \(<lot>\); confirm on SAM\.gov"/);
+    expect(DATE_KIND_RULES).toMatch(/for sibling_notices, "another version of this notice lists <date>; confirm on SAM\.gov"/);
+    expect(DATE_KIND_RULES).toMatch(/A deadline conflict is never "not established"; only a null response_deadline is/);
+  });
+  it('the field names match lookup_solicitation', () => {
+    const src = readFileSync(join(process.cwd(), 'src/lib/sam/lookup-solicitation.ts'), 'utf8');
+    for (const f of ['response_deadline: string | null;', 'deadline_conflict: boolean;', 'deadline_conflict_reasons: DeadlineConflictReason[];', 'lot_deadlines: LotDeadline[];']) expect(src).toContain(f);
+    const ids = readFileSync(join(process.cwd(), 'src/lib/sam/notice-identity.ts'), 'utf8');
+    expect(ids).toContain("export type DeadlineConflictReason = 'sibling_notices' | 'lot_due_dates';");
+  });
+});

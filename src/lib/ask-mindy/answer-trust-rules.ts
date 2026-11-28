@@ -19,6 +19,7 @@ export const DATE_KIND_RULES = [
   '- Solicitation dates: posted date and response deadline from the notice ("responses due <date>").',
   '- Award date: when the award was signed.',
   '- Never write that something "comes out on", "is released on" or "opens on" a contract end date or a forecast date.',
+  '- DEADLINE CONFLICTS (29 Palms, 2026-11-28): when lookup_solicitation returns deadline_conflict true, the deadline is still ESTABLISHED. State response_deadline from the record ("responses due <date>"), then the other date: for deadline_conflict_reasons lot_due_dates, "the notice text also mentions <lot_deadlines date> (<lot>); confirm on SAM.gov"; for sibling_notices, "another version of this notice lists <date>; confirm on SAM.gov". A deadline conflict is never "not established"; only a null response_deadline is.',
   '- TENSE: compare every date with today\'s date (given above). A date today or later is "ends <date>" / "is due <date>"; only a date before today "ended" / "was due". Never say a contract "ended" on today\'s date or a future date.',
 ].join('\n');
 
