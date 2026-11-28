@@ -58,6 +58,10 @@ describe('MindyChatPanel report preview', () => {
       JSON.stringify({ type: 'done' }),
     ];
     const el = await ask();
+    // Map parity: the document arrives as a card; nothing is fetched or opened until the customer clicks.
+    expect(urls.some((u) => u.includes('/vault/documents/preview'))).toBe(false);
+    await act(async () => { (el.querySelector('[data-testid="chat-document-open"]') as HTMLButtonElement).click(); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
 
     expect(urls.some((u) => u.includes(`/api/app/vault/documents/preview?email=pro%40example.com&id=${DOCX}`))).toBe(true);
     const frame = el.querySelector('[data-testid="chat-report-frame"]') as HTMLIFrameElement;

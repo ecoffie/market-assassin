@@ -39,10 +39,18 @@ describe('ChatReportPreview', () => {
     await act(async () => { await Promise.resolve(); });
     return el;
   }
+  /** A saved Vault document starts as a card; the customer opens it (Map parity, 2026-11-28). */
+  async function mountOpen(props: Parameters<typeof ChatReportPreview>[0]) {
+    const el = await mount(props);
+    const btn = el.querySelector('[data-testid="chat-document-open"]') as HTMLButtonElement;
+    await act(async () => { btn.click(); });
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    return el;
+  }
 
   it('fetches THIS turn\'s document and shows the rendered report in a sandboxed iframe', async () => {
     fetchMock.mockResolvedValueOnce(json(200, { success: true, html: RICH_HTML, title: 'RBA Federal Market Profile', version: 1 }));
-    const el = await mount({ email: 'o@x.com', files: [{ format: 'pdf', document_id: PDF }, { format: 'docx', document_id: DOCX }] });
+    const el = await mountOpen({ email: 'o@x.com', files: [{ format: 'pdf', document_id: PDF }, { format: 'docx', document_id: DOCX }] });
 
     expect(String(fetchMock.mock.calls[0][0])).toContain(`/api/app/vault/documents/preview?email=o%40x.com&id=${DOCX}`);
     const frame = el.querySelector('[data-testid="chat-report-frame"]') as HTMLIFrameElement;
@@ -59,21 +67,21 @@ describe('ChatReportPreview', () => {
     fetchMock
       .mockResolvedValueOnce(json(404, { success: false }))
       .mockResolvedValueOnce(json(200, { success: true, html: RICH_HTML, title: 'T', version: 2 }));
-    const el = await mount({ email: 'o@x.com', files: [{ format: 'docx', document_id: DOCX }, { format: 'pdf', document_id: PDF }] });
+    const el = await mountOpen({ email: 'o@x.com', files: [{ format: 'docx', document_id: DOCX }, { format: 'pdf', document_id: PDF }] });
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(el.querySelector('[data-testid="chat-report-frame"]')).toBeTruthy();
   });
 
   it('every row gone → an honest "no longer available", never a blank frame', async () => {
     fetchMock.mockResolvedValue(json(404, { success: false }));
-    const el = await mount({ email: 'o@x.com', files: [{ format: 'docx', document_id: DOCX }] });
+    const el = await mountOpen({ email: 'o@x.com', files: [{ format: 'docx', document_id: DOCX }] });
     expect(el.querySelector('[data-testid="chat-report-frame"]')).toBeNull();
     expect(el.querySelector('[data-testid="chat-report-gone"]')?.textContent).toMatch(/no longer available/i);
   });
 
   it('a server error shows a retry, not a fabricated report', async () => {
     fetchMock.mockResolvedValue(json(500, {}));
-    const el = await mount({ email: 'o@x.com', files: [{ format: 'docx', document_id: DOCX }] });
+    const el = await mountOpen({ email: 'o@x.com', files: [{ format: 'docx', document_id: DOCX }] });
     expect(el.querySelector('[data-testid="chat-report-error"]')).toBeTruthy();
     expect(el.querySelector('[data-testid="chat-report-frame"]')).toBeNull();
   });
@@ -100,6 +108,32 @@ describe('ChatReportPreview', () => {
   it('a packaged market report (not a Vault document) has no My Documents link', async () => {
     const el = await mount({ email: 'o@x.com', inline: { html: RICH_HTML, title: 'Acme', url: null } });
     expect(el.querySelector('[data-testid="chat-report-my-documents"]')).toBeNull();
+  });
+
+  it('a saved document is a card first (Map wording): title, version, saved to your Vault; nothing is fetched until Open', async () => {
+    const el = await mount({ email: 'o@x.com', files: [{ format: 'pdf', document_id: PDF, file_name: 'EFS-Digital-Federal-Company-Assessment.pdf', version: 2 }, { format: 'docx', document_id: DOCX, file_name: 'EFS-Digital-Federal-Company-Assessment.docx', version: 2 }] });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(el.querySelector('[data-testid="chat-report-frame"]')).toBeNull();
+    expect(el.querySelector('[data-testid="chat-document-title"]')?.textContent).toBe('EFS-Digital-Federal-Company-Assessment');
+    expect(el.querySelector('[data-testid="chat-document-card"]')?.textContent).toContain('Version 2 · saved to your Vault');
+    expect(el.querySelector('[data-testid="chat-document-open"]')?.textContent).toBe('Open document');
+  });
+
+  it('Open document renders the document in the chat; X and Esc close it back to the card', async () => {
+    fetchMock.mockResolvedValue(json(200, { success: true, html: RICH_HTML, title: 'EFS Digital assessment', version: 2 }));
+    const el = await mountOpen({ email: 'o@x.com', files: [{ format: 'docx', document_id: DOCX, version: 2 }] });
+    expect(String(fetchMock.mock.calls[0][0])).toContain(`/api/app/vault/documents/preview?email=o%40x.com&id=${DOCX}`);
+    expect((el.querySelector('[data-testid="chat-report-frame"]') as HTMLIFrameElement).getAttribute('srcdoc')).toContain('The read');
+    expect(el.querySelector('[data-testid="export-toggle"]')).toBeTruthy(); // Export lives in the open document's header
+    await act(async () => { (el.querySelector('[data-testid="chat-document-close"]') as HTMLButtonElement).click(); });
+    expect(el.querySelector('[data-testid="chat-report-frame"]')).toBeNull();
+    expect(el.querySelector('[data-testid="chat-document-card"]')).toBeTruthy();
+    await act(async () => { (el.querySelector('[data-testid="chat-document-open"]') as HTMLButtonElement).click(); });
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    expect(el.querySelector('[data-testid="chat-report-frame"]')).toBeTruthy();
+    await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); });
+    expect(el.querySelector('[data-testid="chat-report-frame"]')).toBeNull();
+    expect(el.querySelector('[data-testid="chat-document-card"]')).toBeTruthy();
   });
 
   it('a packaged market report renders its inline HTML with no fetch', async () => {
