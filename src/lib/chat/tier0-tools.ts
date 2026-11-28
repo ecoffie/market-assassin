@@ -25,6 +25,7 @@ import { loadVaultContext, ALL_VAULT_SECTIONS } from '@/lib/proposal/loaders';
 import { vaultEmailFor, WORKSPACE_UNCONFIRMED_NOTE, type ChatActingScope } from '@/lib/chat/chat-acting-scope';
 import { matchRequirementsToEvidence } from '@/lib/proposal/evidence-match';
 import { parseRetrieveArgs, retrieveVault, RETRIEVAL_POOL_LIMITS, type VaultRetrievalDeps } from './vault-retrieval';
+import { visiblePipelineRows, pipelineCounts, type PipelineCounts, type PipelineVisibilityRow } from '@/lib/pipeline/visibility';
 
 /** Production retrieval deps: the shared loader (all sections) + the shared hybrid matcher. */
 const defaultVaultDeps: VaultRetrievalDeps = {
@@ -114,46 +115,34 @@ const PIPELINE_STAGES = new Set(['tracking', 'pursuing', 'bidding', 'submitted',
 
 /** Items returned to the model (deadline-first). The total is counted separately and never capped. */
 export const PIPELINE_ITEM_CAP = 25;
-const COMPLETED_STAGES = new Set(['won', 'lost', 'archived']);
+/** Rows in scope read for the visibility rule + counts. A full page leaves the counts unknown. */
+const PIPELINE_SCAN_CAP = 2000;
 
 /**
  * Pure. total / showing / stage_counts / active_total / completed_total for get_my_pipeline.
  * Unknown is never zero: a failed or missing count leaves total null unless the item list itself was not capped.
  */
-export function pipelineTotals(
-  shown: number,
-  counted: { data?: unknown; error?: unknown; count?: number | null } | null | undefined,
-): Record<string, unknown> {
-  const exact = !counted?.error && typeof counted?.count === 'number' ? counted.count : null;
-  // No fallback to the list length: the list is not filtered like the Pipeline page either.
-  const total = exact;
-  const stages = !counted?.error && Array.isArray(counted?.data) ? (counted!.data as Array<{ stage?: string | null }>) : null;
-  const complete = stages != null && total != null && stages.length === total;
-  let stage_counts: Record<string, number> | null = null;
-  let active_total: number | null = null;
-  let completed_total: number | null = null;
-  if (complete) {
-    stage_counts = {};
-    for (const r of stages!) { const k = r.stage || 'unknown'; stage_counts[k] = (stage_counts[k] || 0) + 1; }
-    completed_total = stages!.filter((r) => COMPLETED_STAGES.has(String(r.stage))).length;
-    active_total = total! - completed_total;
+export function pipelineTotals(shown: number, counts: PipelineCounts | null): Record<string, unknown> {
+  if (!counts) {
+    return {
+      total: null, showing: shown, truncated: null, stage_counts: null, active_total: null, completed_total: null,
+      count_note: `Showing ${shown} pursuits (soonest deadlines first). The total and stage breakdown could not be counted — do not state a total or per-stage counts; point to the Pipeline page for them.`,
+    };
   }
   return {
-    total,
+    total: counts.total,
     showing: shown,
-    truncated: total == null ? null : total > shown,
-    stage_counts,
-    active_total,
-    completed_total,
-    count_note: total == null
-      ? `Showing ${shown} pursuits (soonest deadlines first). The total and stage breakdown are not counted here — do not state a total or per-stage counts; point to the Pipeline page for them.`
-      : total > shown
-        ? `Showing ${shown} of ${total} pursuits (soonest deadlines first). Use total, stage_counts, active_total and completed_total for counts — never the number of items.`
-        : `All ${total} pursuits are listed.`,
+    truncated: counts.total > shown,
+    stage_counts: counts.stage_counts,
+    active_total: counts.active_total,
+    completed_total: counts.completed_total,
+    count_note: counts.total > shown
+      ? `Showing ${shown} of ${counts.total} pursuits (soonest deadlines first; ${counts.active_total} active, ${counts.completed_total} completed). Counts match the Pipeline page (duplicates and archived pursuits excluded). Use total, stage_counts, active_total and completed_total — never the number of items.`
+      : `All ${counts.total} pursuits are listed (${counts.active_total} active, ${counts.completed_total} completed; duplicates and archived pursuits excluded, as on the Pipeline page).`,
   };
 }
 
-interface PipelineRow {
+interface PipelineRow extends PipelineVisibilityRow {
   title?: string;
   agency?: string;
   stage?: string;
@@ -191,30 +180,38 @@ export function makeTier0Tools(
     const stage =
       typeof args?.stage === 'string' && PIPELINE_STAGES.has(args.stage) ? args.stage : null;
 
+    // The page's visibility fields come along so the SAME rule (src/lib/pipeline/visibility.ts) decides what counts.
     const cols =
-      'title, agency, stage, response_deadline, value_estimate, naics_code, set_aside, priority, next_action';
+      'id, notice_id, owner_email, user_email, created_at, is_archived, title, agency, stage, response_deadline, value_estimate, naics_code, set_aside, priority, next_action';
     if (scope.kind === 'unavailable') return unavailable;
-    // Client workspace: that workspace's pursuits only (pipeline GET's asClient branch).
+    // Scope unchanged: client workspace = that workspace's pursuits (pipeline GET's asClient branch); otherwise the
+    // signed-in user's own rows. (The page also ORs in team-workspace rows; widening that here is an access review.)
     const q = scope.kind === 'client'
       ? db.from('user_pipeline').select(cols).eq('workspace_id', scope.workspaceId)
       : db.from('user_pipeline').select(cols).eq('user_email', boundEmail);
-    // deadline-ascending so "due first" is row 0; nulls last.
-    const base = q.order('response_deadline', { ascending: true, nullsFirst: false });
-    const runnable = stage ? base.eq('stage', stage).order('response_deadline', { ascending: true, nullsFirst: false }) : base;
-    // REGRESSION GUARD (2026-11-28): the count read every row in user_pipeline, but the Pipeline page hides archived
-    // rows by a filter this read does not reproduce (prod: 83 counted vs 28 on the page). Until the page's visibility
-    // filter is shared here, NO total or stage counts are reported (unknown, never a wrong number).
-    const { data, error } = await runnable.limit(PIPELINE_ITEM_CAP);
+    // All rows in scope (archived included): the page de-dupes BEFORE hiding archived rows, and the order matters.
+    const { data, error } = await q.order('response_deadline', { ascending: true, nullsFirst: false }).limit(PIPELINE_SCAN_CAP);
 
     if (error) {
       return { ok: false, error: 'pipeline_unavailable', count: 0, items: [], ...workspaceNote };
     }
-    const rows = (data || []) as PipelineRow[];
-    const totals = pipelineTotals(rows.length, null);
+    const all = (data || []) as PipelineRow[];
+    const visible = visiblePipelineRows(all);
+    const inStage = stage ? visible.filter((r) => r.stage === stage) : visible;
+    // Soonest deadline first, nulls last (the de-dupe keeps first-seen order; re-sort to be exact).
+    const sorted = [...inStage].sort((a, b) => {
+      const da = a.response_deadline ? Date.parse(a.response_deadline) : Number.POSITIVE_INFINITY;
+      const dbb = b.response_deadline ? Date.parse(b.response_deadline) : Number.POSITIVE_INFINITY;
+      return da - dbb;
+    });
+    const rows = sorted.slice(0, PIPELINE_ITEM_CAP);
+    // A full scan page means rows may exist past it: counts are then unknown (null), never a floor read as a total.
+    const totals = pipelineTotals(rows.length, all.length >= PIPELINE_SCAN_CAP ? null : pipelineCounts(inStage));
     if (rows.length === 0) {
       return {
         ok: true,
         count: 0,
+        ...totals,
         items: [],
         note: scope.kind === 'client'
           ? (stage ? `This client workspace has no pursuits in the "${stage}" stage.` : 'This client workspace has no pursuits yet.')

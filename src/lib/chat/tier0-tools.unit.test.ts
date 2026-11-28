@@ -95,17 +95,19 @@ describe('get_my_pipeline — scoped to the bound email', () => {
     expect(emailFilters).not.toContain('victim@y.com');
   });
 
-  it('applies a valid stage filter and ignores a bogus stage', async () => {
-    const capturedValid = { filters: [] as Array<[string, string]> };
-    const tools1 = makeTier0Tools(stubDb([], capturedValid), 'o@x.com');
-    await tools1.execute('get_my_pipeline', { stage: 'submitted' });
-    expect(capturedValid.filters).toContainEqual(['stage', 'submitted']);
-
+  it('applies a valid stage filter (after the visibility rule) and ignores a bogus stage', async () => {
+    const rows = [
+      { id: '1', title: 'A', stage: 'submitted', user_email: 'o@x.com', created_at: '2026-01-01' },
+      { id: '2', title: 'B', stage: 'tracking', user_email: 'o@x.com', created_at: '2026-01-01' },
+    ];
+    const valid = await makeTier0Tools(stubDb(rows, { filters: [] }), 'o@x.com').execute('get_my_pipeline', { stage: 'submitted' }) as { items: Array<{ title: string }>; total: number };
+    expect(valid.items.map((i) => i.title)).toEqual(['A']);
+    expect(valid.total).toBe(1);
+    // A bogus stage is ignored entirely: never a filter, and the whole visible pipeline comes back.
     const capturedBogus = { filters: [] as Array<[string, string]> };
-    const tools2 = makeTier0Tools(stubDb([], capturedBogus), 'o@x.com');
-    await tools2.execute('get_my_pipeline', { stage: 'DROP TABLE' });
-    // bogus stage never becomes a filter
+    const bogus = await makeTier0Tools(stubDb(rows, capturedBogus), 'o@x.com').execute('get_my_pipeline', { stage: 'DROP TABLE' }) as { items: unknown[] };
     expect(capturedBogus.filters.some(([c]) => c === 'stage')).toBe(false);
+    expect(bogus.items).toHaveLength(2);
   });
 
   it('empty pipeline returns an honest note + count 0 (no fabrication surface)', async () => {
@@ -177,14 +179,39 @@ describe('execute — unknown tool is never a silent success', () => {
   });
 });
 
-describe('get_my_pipeline — no total until the Pipeline page\'s visibility filter is shared (prod 83 vs 28, 2026-11-28)', () => {
-  it('reports no total, no stage counts, and tells the model not to state them', async () => {
-    const captured = { filters: [] as Array<[string, string]> };
-    const rows = Array.from({ length: 25 }, (_, i) => ({ title: `P${i}`, stage: 'tracking' }));
-    const r = await makeTier0Tools(stubDb(rows, captured), 'owner@x.com').execute('get_my_pipeline', {}) as Record<string, unknown>;
-    expect(r).toMatchObject({ count: 25, showing: 25, total: null, truncated: null, stage_counts: null, active_total: null, completed_total: null });
+describe('get_my_pipeline — counts match the Pipeline page (prod: 83 rows counted vs 28 shown, 2026-11-28)', () => {
+  // 83 rows: 28 visible (17 active, 11 completed incl. no_bid), 52 archived, 3 duplicates of visible pursuits.
+  const visible = [
+    ...Array.from({ length: 16 }, (_, i) => ({ stage: 'tracking', n: `t${i}` })),
+    { stage: 'bidding', n: 'b0' },
+    ...Array.from({ length: 6 }, (_, i) => ({ stage: 'won', n: `w${i}` })),
+    ...Array.from({ length: 3 }, (_, i) => ({ stage: 'lost', n: `l${i}` })),
+    ...Array.from({ length: 2 }, (_, i) => ({ stage: 'no_bid', n: `x${i}` })),
+  ].map((r, i) => ({ id: `v${i}`, notice_id: r.n, title: r.n, stage: r.stage, user_email: 'eric@x.com', created_at: '2026-06-01', is_archived: false, response_deadline: `2027-01-${String((i % 28) + 1).padStart(2, '0')}` }));
+  const archived = Array.from({ length: 52 }, (_, i) => ({ id: `a${i}`, notice_id: `arch${i}`, title: `arch${i}`, stage: i % 2 ? 'tracking' : 'won', user_email: 'eric@x.com', created_at: '2026-05-01', is_archived: true, response_deadline: null }));
+  const dupes = visible.slice(0, 3).map((r, i) => ({ ...r, id: `d${i}`, created_at: '2026-01-01' })); // older copies
+  const rows = [...visible, ...archived, ...dupes];
+
+  it('83 rows → total 28: 17 active, 11 completed; showing 25', async () => {
+    expect(rows).toHaveLength(83);
+    const r = await makeTier0Tools(stubDb(rows, { filters: [] }), 'eric@x.com').execute('get_my_pipeline', {}) as Record<string, unknown> & { items: unknown[] };
+    expect(r).toMatchObject({ total: 28, showing: 25, count: 25, truncated: true, active_total: 17, completed_total: 11 });
+    expect(r.stage_counts).toEqual({ tracking: 16, bidding: 1, won: 6, lost: 3, no_bid: 2 });
+    expect(String(r.count_note)).toMatch(/Showing 25 of 28 pursuits .*17 active, 11 completed/);
+  });
+
+  it('an archived NEWEST copy hides the pursuit (page order: de-dupe, then drop archived)', async () => {
+    const live = { id: 'old', notice_id: 'N1', title: 'X', stage: 'tracking', user_email: 'o@x.com', created_at: '2026-01-01', is_archived: false };
+    const archivedNewer = { ...live, id: 'new', created_at: '2026-02-01', is_archived: true };
+    const r = await makeTier0Tools(stubDb([live, archivedNewer], { filters: [] }), 'o@x.com').execute('get_my_pipeline', {}) as Record<string, unknown>;
+    expect(r).toMatchObject({ total: 0, count: 0 });
+  });
+
+  it('a full scan page leaves the counts unknown (null), never a floor read as a total', async () => {
+    const many = Array.from({ length: 2000 }, (_, i) => ({ id: `r${i}`, notice_id: `n${i}`, title: `n${i}`, stage: 'tracking', user_email: 'o@x.com', created_at: '2026-01-01', is_archived: false }));
+    const r = await makeTier0Tools(stubDb(many, { filters: [] }), 'o@x.com').execute('get_my_pipeline', {}) as Record<string, unknown>;
+    expect(r).toMatchObject({ total: null, showing: 25, stage_counts: null, active_total: null });
     expect(String(r.count_note)).toMatch(/do not state a total/);
-    const small = await makeTier0Tools(stubDb(rows.slice(0, 3), { filters: [] }), 'owner@x.com').execute('get_my_pipeline', {}) as Record<string, unknown>;
-    expect(small).toMatchObject({ showing: 3, total: null, stage_counts: null });
   });
 });
+
