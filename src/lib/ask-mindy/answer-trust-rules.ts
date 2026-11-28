@@ -19,6 +19,21 @@ export const DATE_KIND_RULES = [
   '- Solicitation dates: posted date and response deadline from the notice ("responses due <date>").',
   '- Award date: when the award was signed.',
   '- Never write that something "comes out on", "is released on" or "opens on" a contract end date or a forecast date.',
+  '- TENSE: compare every date with today\'s date (given above). A date today or later is "ends <date>" / "is due <date>"; only a date before today "ended" / "was due". Never say a contract "ended" on today\'s date or a future date.',
+].join('\n');
+
+/** Teaming answers (production re-check 2026-11-28, G1/G3/G6). */
+export const TEAMING_RULES = [
+  'TEAMING AND COMPANY CLAIMS:',
+  '- CERTIFICATIONS: name a certification only when the record shows it CURRENT today (lookup_sam_entity certification status "active", exit_date absent or today or later). An 8(a) or HUBZone whose exit_date is before today is "8(a) status expired <date>", never presented as 8(a). When no status or exit date is returned, say "per SAM registration" and do not assert it is current.',
+  '- Never say "SBA-certified" unless the record shows an SBA certification (basis sam_sba_certification_list, worded "listed in SAM.gov"). A self-certified WOSB or VOSB is "self-certified <status> in SAM".',
+  '- THE PITCH: never say "my work counts toward your <group> share" (or "helps your small business goal") unless the cited award was set aside for that group or the prime has a reported subcontracting goal for it. Otherwise pitch on capability and past work.',
+  '- GSA SCHEDULE: schedule-holder lists (who holds which SIN) are not in Mindy yet: say so plainly. Firms with relevant awards may still be named, labelled as award history, never as schedule holders.',
+].join('\n');
+
+/** Amounts are quoted from the cited row. */
+export const AMOUNT_RULES = [
+  'AMOUNTS: quote the cited row\'s dollar amount exactly. If you round, say "about" and never round up (a $41,240 order is "$41,240" or "about $41,000", never "$49,000" or "about $42,000").',
 ].join('\n');
 
 export const LAG_WINDOW_RULES = [
@@ -37,4 +52,4 @@ export const UNSEEN_CHANNELS_RULES = [
   '- NECO (the Navy Electronic Commerce Online portal): never cite it as an active place to find Navy solicitations.',
 ].join('\n');
 
-export const ANSWER_TRUST_RULES = [DATE_KIND_RULES, '', LAG_WINDOW_RULES, '', UNSEEN_CHANNELS_RULES].join('\n');
+export const ANSWER_TRUST_RULES = [DATE_KIND_RULES, '', LAG_WINDOW_RULES, '', UNSEEN_CHANNELS_RULES, '', TEAMING_RULES, '', AMOUNT_RULES].join('\n');

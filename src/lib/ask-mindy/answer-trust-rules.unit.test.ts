@@ -2,7 +2,8 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ANSWER_TRUST_RULES, DATE_KIND_RULES, LAG_WINDOW_RULES, UNSEEN_CHANNELS_RULES } from './answer-trust-rules';
+import { ANSWER_TRUST_RULES, DATE_KIND_RULES, LAG_WINDOW_RULES, UNSEEN_CHANNELS_RULES, TEAMING_RULES, AMOUNT_RULES } from './answer-trust-rules';
+import { COMPETITION_ANSWER_RULES } from './competition-playbook';
 import { RESEARCH_INSTRUCTIONS } from './research-mode';
 import { NO_DATA_DATES, DEFENSE_LAG_LINE } from './outreach-rules';
 
@@ -48,5 +49,38 @@ describe('both engines carry the rules', () => {
     expect(RESEARCH_INSTRUCTIONS).toContain(ANSWER_TRUST_RULES);
     const route = readFileSync(join(process.cwd(), 'src/app/api/app/chat/route.ts'), 'utf8');
     expect(route).toMatch(/\+ `\\n\\n\$\{COMPETITION_AND_START_PLAYBOOK\}`\n\s*\/\/ Date kinds[^\n]*\n\s*\+ `\\n\\n\$\{ANSWER_TRUST_RULES\}`/);
+  });
+});
+
+describe('production re-check fixes (2026-11-28)', () => {
+  it('1. options on EVERY contract row, lists and tables too', () => {
+    expect(COMPETITION_ANSWER_RULES).toMatch(/"current period ends <date>; options can run to <date>"\. This applies to EVERY contract row you mention, in lists and tables too, not only the top pick/);
+  });
+  it('2. tense: a date today or later is "ends", never "ended"', () => {
+    expect(DATE_KIND_RULES).toMatch(/compare every date with today's date .* A date today or later is "ends <date>" \/ "is due <date>"; only a date before today "ended" \/ "was due"\. Never say a contract "ended" on today's date or a future date/);
+  });
+  it('3a. a certification is named only if CURRENT; an expired 8(a)/HUBZone says expired; no expiry returned = "per SAM registration"', () => {
+    expect(TEAMING_RULES).toMatch(/name a certification only when the record shows it CURRENT today \(lookup_sam_entity certification status "active", exit_date absent or today or later\)/);
+    expect(TEAMING_RULES).toMatch(/An 8\(a\) or HUBZone whose exit_date is before today is "8\(a\) status expired <date>", never presented as 8\(a\)/);
+    expect(TEAMING_RULES).toMatch(/When no status or exit date is returned, say "per SAM registration" and do not assert it is current/);
+  });
+  it('3b. never "SBA-certified" without an SBA certification; self-certified WOSB/VOSB says so', () => {
+    expect(TEAMING_RULES).toMatch(/Never say "SBA-certified" unless the record shows an SBA certification/);
+    expect(TEAMING_RULES).toMatch(/A self-certified WOSB or VOSB is "self-certified <status> in SAM"/);
+  });
+  it('3c. "counts toward your <group> share" only with a set-aside award or a reported subcontracting goal', () => {
+    expect(TEAMING_RULES).toMatch(/never say "my work counts toward your <group> share" .* unless the cited award was set aside for that group or the prime has a reported subcontracting goal for it\. Otherwise pitch on capability and past work/);
+  });
+  it('3d. GSA Schedule holder lists are not in Mindy; award-history firms are labelled as such', () => {
+    expect(TEAMING_RULES).toMatch(/schedule-holder lists \(who holds which SIN\) are not in Mindy yet: say so plainly\. Firms with relevant awards may still be named, labelled as award history, never as schedule holders/);
+  });
+  it('3e. amounts are quoted exactly; rounding only with "about", never up', () => {
+    expect(AMOUNT_RULES).toMatch(/quote the cited row's dollar amount exactly\. If you round, say "about" and never round up/);
+    expect(AMOUNT_RULES).toMatch(/never "\$49,000" or "about \$42,000"/);
+  });
+  it('the new blocks ride in ANSWER_TRUST_RULES (both engines)', () => {
+    expect(ANSWER_TRUST_RULES).toContain(TEAMING_RULES);
+    expect(ANSWER_TRUST_RULES).toContain(AMOUNT_RULES);
+    expect(RESEARCH_INSTRUCTIONS).toContain(TEAMING_RULES);
   });
 });
