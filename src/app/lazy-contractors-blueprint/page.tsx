@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { siteShareImages } from '@/lib/seo/share-image';
-import { LAZY_CONTRACTORS_BLUEPRINT as EVENT } from '@/lib/events/lazy-contractors-blueprint';
+import { LAZY_CONTRACTORS_BLUEPRINT as EVENT, lazyBlueprintClaimState, lazyBlueprintIsOver } from '@/lib/events/lazy-contractors-blueprint';
 import { countContactsByTag } from '@/lib/ghl/event-registration';
 import SeatDialog from './SeatDialog';
 import Countdown from './Countdown';
@@ -54,7 +54,48 @@ async function registeredCount(): Promise<string | null> {
   return regs !== null && regs >= 50 ? `${Math.floor(regs / 10) * 10}+` : null;
 }
 
+/** Shown once registration has closed (owner, 2026-11-28). No form, no countdown, no registrant count. */
+function RegistrationClosed() {
+  const claimOpen = lazyBlueprintClaimState() === 'open';
+  return (
+    <main className="lcb">
+      <style dangerouslySetInnerHTML={{ __html: LCB_CSS }} />
+      <section className="lcb-hero" data-lcb-closed>
+        <div className="lcb-wrap lcb-hero-col">
+          <p className="lcb-kicker">{EVENT.title} · {EVENT.dateLabel}</p>
+          <h1 className="lcb-title">Registration is closed.</h1>
+          <p className="lcb-sub">
+            {EVENT.title} ran live on {EVENT.shortDate}. Thank you to everyone who joined.
+            {claimOpen ? ` If you attended, you can still claim your ${CREDITS} free Mindy credits.` : ''}
+          </p>
+          {/* Buttons are light: this hero is navy. Owner, 2026-11-28: show the Mindy promo video here to send people on to Mindy. Same video as /mindy-landing. */}
+          <div className="lcb-media" data-lcb-closed-video>
+            <iframe
+              src="https://player.vimeo.com/video/1217687110?badge=0&autopause=0&player_id=0&app_id=122963"
+              title="Meet Mindy" allow="autoplay; fullscreen; picture-in-picture; clipboard-write; encrypted-media; web-share" allowFullScreen
+            />
+          </div>
+          <p style={{ display: 'flex', flexWrap: 'wrap', gap: 12, justifyContent: 'center', margin: '24px 0 0' }}>
+            {claimOpen && (
+              <a href={EVENT.claimPath} style={{ display: 'inline-block', borderRadius: 10, padding: '12px 22px', background: 'var(--mp-surface)', color: 'var(--mp-navy)', fontWeight: 700, textDecoration: 'none' }}>
+                Claim my {CREDITS} credits
+              </a>
+            )}
+            <a href="/pricing" style={{ display: 'inline-block', borderRadius: 10, padding: '12px 22px', border: '1px solid var(--mp-surface)', color: 'var(--mp-surface)', fontWeight: 700, textDecoration: 'none' }}>
+              Start your 14-day free trial
+            </a>
+            <a href="/" style={{ display: 'inline-block', borderRadius: 10, padding: '12px 22px', color: 'var(--mp-surface)', fontWeight: 700, textDecoration: 'underline' }}>
+              See what Mindy does
+            </a>
+          </p>
+        </div>
+      </section>
+    </main>
+  );
+}
+
 export default async function LazyContractorsBlueprintPage() {
+  if (lazyBlueprintIsOver()) return <RegistrationClosed />;
   const registered = await registeredCount();
   return (
     <main className="lcb">
