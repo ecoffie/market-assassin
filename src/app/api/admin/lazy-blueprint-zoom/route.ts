@@ -6,6 +6,13 @@ import { changeContactTags, listContactsByTag, updateContactFields, type TaggedC
 import { classifyAttendance, hasZoomLink } from '@/lib/events/lazy-blueprint-attendance';
 import { LAZY_BLUEPRINT_REMINDER_TAG, lazyBlueprintGeneralJoinUrl, sendLazyBlueprintReminder } from '@/lib/events/lazy-blueprint-reminder-email';
 
+import { sendSmsToContact } from '@/lib/ghl/sms';
+
+/** The "we're still live" text. Plain, short, with opt-out wording. */
+function liveSmsText(joinUrl: string): string {
+  return `Mindy Day is LIVE right now and it's not too late to join: ${joinUrl} Live attendees get 1,000 free Mindy credits. -Eric. Reply STOP to opt out.`;
+}
+
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
 
@@ -155,7 +162,34 @@ export async function POST(req: NextRequest) {
       }, { status: errors.length ? 207 : 200 });
     }
 
-    return NextResponse.json({ success: false, message: 'Unknown action: use action=backfill, action=attendance or action=reminder' }, { status: 400 });
+    if (action === 'live-sms') {
+      // One pass over the list in a single request, so a re-run can't double-text from a
+      // stale tag search. Only contacts who opted in to texts at registration.
+      const general = lazyBlueprintGeneralJoinUrl(zoomEvent.id);
+      const optIn = EVENT.smsOptInTag.toLowerCase();
+      const todo = registrants.filter((c) => c.phone && c.tags.some((t) => t.toLowerCase() === optIn));
+      const message = sp.get('message') || liveSmsText(general);
+      const summary = { registrants: registrants.length, toText: todo.length, message };
+      if (sp.get('mode') !== 'execute') {
+        return NextResponse.json({ success: true, message: 'Preview only. Add mode=execute to send.', data: summary });
+      }
+      let sent = 0;
+      let optedOut = 0;
+      const errors = await each(todo, 3, async (c) => {
+        const r = await sendSmsToContact(c.id, message);
+        if (r.success) { sent++; return; }
+        if (r.optedOut) { optedOut++; return; }
+        throw new Error(`${c.id}: ${r.error}`);
+      });
+      return NextResponse.json({
+        success: errors.length === 0,
+        message: `Texted ${sent} of ${todo.length}`,
+        data: { ...summary, sent, optedOut, failed: errors.length },
+        ...(errors.length ? { errors: errors.slice(0, 20) } : {}),
+      }, { status: errors.length ? 207 : 200 });
+    }
+
+    return NextResponse.json({ success: false, message: 'Unknown action: use action=backfill, action=attendance, action=reminder or action=live-sms' }, { status: 400 });
   } catch (err) {
     return NextResponse.json({ success: false, message: err instanceof Error ? err.message : 'Failed' }, { status: 500 });
   }
