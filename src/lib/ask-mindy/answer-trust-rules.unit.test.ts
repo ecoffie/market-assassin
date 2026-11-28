@@ -84,13 +84,14 @@ describe('production re-check fixes (2026-11-28)', () => {
   });
   it('5a. certifications from search results are "has or had … per Mindy\'s records" until lookup_sam_entity confirms; confirm before recommending for a set-aside', () => {
     expect(TEAMING_RULES).toMatch(/search_contractors and find_capable_contractors return certifications as yes\/no flags with no dates/);
-    expect(TEAMING_RULES).toMatch(/say the firm "has or had <certification> per Mindy's records" until lookup_sam_entity confirms it \(certification status active, exit_date not past\)/);
+    expect(TEAMING_RULES).toMatch(/say the firm "has or had <certification> per Mindy's records" until lookup_sam_entity confirms it \(its certification_status\[\] entry: status active, exit_date not past/);
     expect(TEAMING_RULES).toMatch(/Before recommending a firm FOR a set-aside, confirm with lookup_sam_entity, or say the certification is unconfirmed/);
   });
   it('5b. counts: "showing N of TOTAL"; the shown count is never the total; a full page without a total says there may be more', () => {
-    expect(COUNT_RULES).toMatch(/say "showing <shown> of <total> pursuits"/);
-    expect(COUNT_RULES).toMatch(/Never present the number shown as the total/);
-    expect(COUNT_RULES).toMatch(/With no total returned and the list at its page limit \(25 for get_my_pipeline\), say "showing the first 25; there may be more"/);
+    // #2601 fields (Agent 3): total, showing, truncated, stage_counts, active_total, completed_total, count_note.
+    expect(COUNT_RULES).toMatch(/state totals only from total, active_total, completed_total and stage_counts \(all pursuits in scope\), and follow count_note/);
+    expect(COUNT_RULES).toMatch(/count and showing are the items returned, never the total\. total null means it could not be counted: state no total/);
+    expect(COUNT_RULES).toMatch(/when it returns a total larger than the items shown, say "showing <shown> of <total>"; never present the number shown as the total/);
     expect(ANSWER_TRUST_RULES).toContain(COUNT_RULES);
   });
   it('the new blocks ride in ANSWER_TRUST_RULES (both engines)', () => {
