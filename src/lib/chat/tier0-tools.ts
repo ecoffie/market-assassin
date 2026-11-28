@@ -38,6 +38,14 @@ const defaultVaultDeps: VaultRetrievalDeps = {
 
 // The subset of the Supabase client surface these tools use. Kept structural so
 // tests can pass a stub without importing the real client.
+/** The count chain: select('stage', { count: 'exact' }).eq(...)[.eq(...)].limit(n). */
+type Tier0CountResult = { data: unknown[] | null; error: { message?: string } | null; count?: number | null };
+interface Tier0CountChain {
+  eq(col: string, val: string): Tier0CountChain;
+  limit(n: number): PromiseLike<Tier0CountResult>;
+}
+type Tier0CountDb = { from(table: string): { select(cols: string, opts: { count: 'exact' }): Tier0CountChain } };
+
 export interface Tier0Db {
   from(table: string): {
     select(cols: string): {
@@ -112,6 +120,48 @@ export const TIER0_TOOL_NAMES = new Set(TIER0_TOOL_DEFS.map((t) => t.function.na
 
 const PIPELINE_STAGES = new Set(['tracking', 'pursuing', 'bidding', 'submitted', 'won', 'lost']);
 
+/** Items returned to the model (deadline-first). The total is counted separately and never capped. */
+export const PIPELINE_ITEM_CAP = 25;
+/** Stage values scanned for the per-stage counts (one cheap column). Beyond this the breakdown is reported incomplete. */
+const PIPELINE_COUNT_SCAN = 2000;
+const COMPLETED_STAGES = new Set(['won', 'lost', 'archived']);
+
+/**
+ * Pure. total / showing / stage_counts / active_total / completed_total for get_my_pipeline.
+ * Unknown is never zero: a failed or missing count leaves total null unless the item list itself was not capped.
+ */
+export function pipelineTotals(
+  shown: number,
+  counted: { data?: unknown; error?: unknown; count?: number | null } | null | undefined,
+): Record<string, unknown> {
+  const exact = !counted?.error && typeof counted?.count === 'number' ? counted.count : null;
+  const total = exact ?? (shown < PIPELINE_ITEM_CAP ? shown : null);
+  const stages = !counted?.error && Array.isArray(counted?.data) ? (counted!.data as Array<{ stage?: string | null }>) : null;
+  const complete = stages != null && total != null && stages.length === total;
+  let stage_counts: Record<string, number> | null = null;
+  let active_total: number | null = null;
+  let completed_total: number | null = null;
+  if (complete) {
+    stage_counts = {};
+    for (const r of stages!) { const k = r.stage || 'unknown'; stage_counts[k] = (stage_counts[k] || 0) + 1; }
+    completed_total = stages!.filter((r) => COMPLETED_STAGES.has(String(r.stage))).length;
+    active_total = total! - completed_total;
+  }
+  return {
+    total,
+    showing: shown,
+    truncated: total == null ? shown >= PIPELINE_ITEM_CAP : total > shown,
+    stage_counts,
+    active_total,
+    completed_total,
+    count_note: total == null
+      ? `Showing ${shown}; the total could not be counted — do not state a total.`
+      : total > shown
+        ? `Showing ${shown} of ${total} pursuits (soonest deadlines first). Use total, stage_counts, active_total and completed_total for counts — never the number of items.`
+        : `All ${total} pursuits are listed.`,
+  };
+}
+
 interface PipelineRow {
   title?: string;
   agency?: string;
@@ -154,18 +204,29 @@ export function makeTier0Tools(
       'title, agency, stage, response_deadline, value_estimate, naics_code, set_aside, priority, next_action';
     if (scope.kind === 'unavailable') return unavailable;
     // Client workspace: that workspace's pursuits only (pipeline GET's asClient branch).
-    let q = scope.kind === 'client'
+    const q = scope.kind === 'client'
       ? db.from('user_pipeline').select(cols).eq('workspace_id', scope.workspaceId)
       : db.from('user_pipeline').select(cols).eq('user_email', boundEmail);
     // deadline-ascending so "due first" is row 0; nulls last.
     const base = q.order('response_deadline', { ascending: true, nullsFirst: false });
     const runnable = stage ? base.eq('stage', stage).order('response_deadline', { ascending: true, nullsFirst: false }) : base;
-    const { data, error } = await runnable.limit(25);
+    // The total and per-stage counts read the SAME scope + stage filter as the items. Items stay capped at 25;
+    // before this, count = the 25 returned rows, so a 28-pursuit pipeline read "25 pursuits" (Agent 4, 2026-11-28).
+    const cdb = db as unknown as Tier0CountDb;
+    let cq = scope.kind === 'client'
+      ? cdb.from('user_pipeline').select('stage', { count: 'exact' }).eq('workspace_id', scope.workspaceId)
+      : cdb.from('user_pipeline').select('stage', { count: 'exact' }).eq('user_email', boundEmail);
+    if (stage) cq = cq.eq('stage', stage);
+    const [{ data, error }, counted] = await Promise.all([
+      runnable.limit(PIPELINE_ITEM_CAP),
+      Promise.resolve(cq.limit(PIPELINE_COUNT_SCAN)).catch(() => ({ data: null, error: { message: 'count failed' }, count: null })),
+    ]);
 
     if (error) {
       return { ok: false, error: 'pipeline_unavailable', count: 0, items: [], ...workspaceNote };
     }
     const rows = (data || []) as PipelineRow[];
+    const totals = pipelineTotals(rows.length, counted as { data?: unknown; error?: unknown; count?: number | null });
     if (rows.length === 0) {
       return {
         ok: true,
@@ -185,6 +246,7 @@ export function makeTier0Tools(
       ok: true,
       ...workspaceNote,
       count: rows.length,
+      ...totals,
       items: rows.map((r) => ({
         title: r.title ?? null,
         agency: r.agency ?? null,

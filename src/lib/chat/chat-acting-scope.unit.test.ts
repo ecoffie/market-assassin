@@ -104,7 +104,8 @@ describe('Tier-0 tools in a client workspace', () => {
     const tools = makeTier0Tools(stubDb(captured), 'owner@x.com', { loadVault, matchEvidence: vi.fn(async () => []) } as never);
     const p = await tools.execute('get_my_pipeline', {});
     await tools.execute('search_my_vault', {});
-    expect(captured.filters).toEqual([['user_email', 'owner@x.com']]);
+    // Items + the total/stage count: two reads, both scoped to the bound owner only.
+    expect(captured.filters).toEqual([['user_email', 'owner@x.com'], ['user_email', 'owner@x.com']]);
     expect(loadVault).toHaveBeenCalledWith('owner@x.com');
     expect(p).not.toHaveProperty('workspace');
   });
