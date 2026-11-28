@@ -140,3 +140,50 @@ describe('the saved-search flows use the in-page dialog, not browser pop-ups', (
     expect(MAP_DIALOG_JS).not.toMatch(/=>|\blet\s|\bconst\s|`|\$\{/);
   });
 });
+
+describe('inside the /app shell iframe: a popover under the opener, no scrim (Eric, 2026-11-28)', () => {
+  // Evaluate the same script against a window whose top is not itself, as in the same-origin /app?panel=map iframe.
+  function framedDialog(): Dlg {
+    const fake: Record<string, unknown> = { top: {}, self: undefined, innerWidth: 1200, innerHeight: 800, __mdDialog: undefined };
+    fake.self = fake;
+    new Function('window', MAP_DIALOG_JS)(fake);
+    return fake.__mdDialog as Dlg;
+  }
+
+  it('standalone keeps the centred modal with a scrim', () => {
+    dlg()({ title: 'Save' }, () => {});
+    expect(document.querySelector('.md-ov')!.classList.contains('md-pop')).toBe(false);
+    key('Escape');
+  });
+
+  it('framed: no scrim class, box anchored 8px under the Save search button', () => {
+    const opener = document.getElementById('opener') as HTMLElement;
+    opener.getBoundingClientRect = () => ({ top: 160, bottom: 200, left: 286, right: 430, width: 144, height: 40, x: 286, y: 160, toJSON() {} }) as DOMRect;
+    opener.focus();
+    let got: Res | undefined;
+    framedDialog()({ title: 'Save this search', input: { label: 'Name', value: 'x' }, choice: FREQ, okLabel: 'Save', cancelLabel: 'Cancel' }, (r) => { got = r; });
+    const ov = document.querySelector('.md-ov') as HTMLElement;
+    expect(ov.classList.contains('md-pop')).toBe(true);
+    const b = box()!;
+    expect(b.style.top).toBe('208px');
+    expect(b.style.left).toBe('286px');
+    // Still a modal dialog with the same keyboard contract.
+    expect(b.getAttribute('aria-modal')).toBe('true');
+    key('Enter');
+    expect(got).toEqual({ value: 'x', choice: 'daily' });
+    expect(document.querySelector('.md-ov')).toBeNull();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it('framed: a click outside cancels and leaves nothing behind', () => {
+    let got: Res | undefined = undefined;
+    framedDialog()({ title: 'Delete?', okLabel: 'Delete', cancelLabel: 'Keep it', danger: true }, (r) => { got = r; });
+    (document.querySelector('.md-ov') as HTMLElement).dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    expect(got).toBeNull();
+    expect(document.querySelectorAll('.md-ov')).toHaveLength(0);
+  });
+
+  it('the popover CSS has no scrim colour', () => {
+    expect(MAP_DIALOG_JS).toContain(".md-ov.md-pop{background:transparent;display:block;padding:0}");
+  });
+});
