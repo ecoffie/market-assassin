@@ -1470,6 +1470,30 @@ export async function getSimilarRecipients(
   });
 }
 
+/**
+ * Pure. What a search_contractors / Contractors-panel total_obligated actually covers, per query path (Agent 4 D2,
+ * 2026-11-28: teaming totals did not match USAspending — LIM $20.57M vs $19.07M, Summit $24.7M vs $7.9M — and the
+ * tool never said its window or scope). Every path sums obligation_amount from the BigQuery award warehouse.
+ */
+export function totalObligatedBasis(
+  coverage: { source: string },
+  q: { naics?: string | null; state?: string | null; agency?: string | null; minFy?: number | null; maxFy?: number | null } = {},
+): string {
+  const naics = q.naics ? `NAICS ${q.naics}` : null;
+  switch (coverage.source) {
+    case 'awards_scan':
+      return `Positive obligations only (deobligations excluded), FY${q.minFy ?? '?'}–FY${q.maxFy ?? '?'}, on awards from ${q.agency || 'the requested agency'}${naics ? ` under ${naics}` : ''}${q.state ? ` to firms in ${q.state}` : ''} (BigQuery award warehouse). Not company-wide and not lifetime.`;
+    case 'players_canonical':
+      return `Net obligations, ALL fiscal years in the award warehouse, on this firm's awards under ${naics || 'the requested NAICS'} only (BigQuery Proven Players). Not company-wide; a USAspending page filtered to recent years will show less.`;
+    case 'top50_rollup':
+      return `Net obligations, ALL fiscal years in the award warehouse, on this firm's awards under ${naics || 'the requested NAICS'} only (national top-50 rollup). Not company-wide; a USAspending page filtered to recent years will show less.`;
+    case 'recipients':
+      return 'COMPANY-WIDE net obligations, ALL fiscal years and ALL NAICS in the award warehouse — not limited to this market or to recent years. Do not present it as this market\'s or a recent-year total.';
+    default:
+      return 'Obligations from the BigQuery award warehouse; window not stated by this source.';
+  }
+}
+
 export interface RecipientSearchRow {
   recipient_uei: string;
   recipient_name: string;

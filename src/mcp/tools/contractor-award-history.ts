@@ -23,6 +23,7 @@ import { resolveAwardCorpusByName, type AwardNameCandidate } from '@/lib/contrac
 import { buildCountingBases } from '@/lib/contractor/award-history-shape';
 import { isWellFormedUei } from '@/lib/sam/resolve-uei';
 import { mcpFlags } from '@/lib/mcp/flags';
+import { awardRowStatus } from '@/lib/usaspending/award-status';
 import type { BillingOutcome } from '@/lib/mcp/credit-integrity';
 
 export interface ContractorAwardHistoryToolInput {
@@ -81,11 +82,17 @@ export interface ContractorAwardHistoryToolResult {
   };
 }
 
+/** Every listed award carries award_status (current / ended / not_started / unknown) from its own end date. */
+function withAwardStatus(history: ContractorSalesHistory): ContractorSalesHistory {
+  if (!Array.isArray(history.recentAwards)) return history;
+  return { ...history, recentAwards: history.recentAwards.map((r) => ({ ...r, award_status: awardRowStatus(r.startDate, r.endDate) })) };
+}
+
 function clipRecent(history: ContractorSalesHistory, limit?: number): ContractorSalesHistory {
   if (!limit || !Array.isArray(history.recentAwards) || history.recentAwards.length <= limit) {
-    return history;
+    return withAwardStatus(history);
   }
-  const recentAwards = history.recentAwards.slice(0, limit);
+  const recentAwards = history.recentAwards.slice(0, limit).map((r) => ({ ...r, award_status: awardRowStatus(r.startDate, r.endDate) }));
   const next: ContractorSalesHistory & { counting_bases?: ReturnType<typeof buildCountingBases> } = {
     ...history,
     recentAwards,
@@ -266,13 +273,14 @@ async function byCompany(
   let history: ContractorSalesHistory | null = null;
   let degraded = named.status === 'degraded' || (named.status === 'unique');
   try {
-    history = company
+    const fetched = company
       ? await getContractorSalesHistory({
           company,
           publicView: true, // MCP: never leak gated contact fields
           awardLimit,
         })
       : null;
+    history = fetched ? withAwardStatus(fetched) : null;
   } catch (err) {
     console.error('[mcp:contractor-award-history] failed:', err);
     degraded = true;
@@ -300,7 +308,7 @@ async function byCompany(
         });
         const ueiCount = viaUei.history?.summary?.awardCount ?? 0;
         if (viaUei.history && ueiCount > 0) {
-          history = awardLimit ? clipRecent(viaUei.history, awardLimit) : viaUei.history;
+          history = clipRecent(viaUei.history, awardLimit);
           grounded = true;
         }
       }
