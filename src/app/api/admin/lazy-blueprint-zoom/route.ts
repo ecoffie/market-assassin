@@ -4,6 +4,14 @@ import { LAZY_CONTRACTORS_BLUEPRINT as EVENT, lazyBlueprintZoomEvent } from '@/l
 import { addZoomRegistrant, getZoomAttendance, zoomConfigured } from '@/lib/zoom/client';
 import { changeContactTags, listContactsByTag, updateContactFields, type TaggedContact } from '@/lib/ghl/event-registration';
 import { classifyAttendance, hasZoomLink } from '@/lib/events/lazy-blueprint-attendance';
+import { LAZY_BLUEPRINT_REMINDER_TAG, lazyBlueprintGeneralJoinUrl, sendLazyBlueprintReminder } from '@/lib/events/lazy-blueprint-reminder-email';
+
+import { sendSmsToContact } from '@/lib/ghl/sms';
+
+/** The "we're still live" text. Plain, short, with opt-out wording. */
+function liveSmsText(joinUrl: string): string {
+  return `Mindy Day is LIVE right now and it's not too late to join: ${joinUrl} Live attendees get 1,000 free Mindy credits. -Eric. Reply STOP to opt out.`;
+}
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
@@ -37,6 +45,9 @@ function setup() {
  * POST /api/admin/lazy-blueprint-zoom?password=…&action=attendance[&mode=execute]
  *      Reads Zoom's attendance report and tags each registrant mindy-day-attended or
  *      mindy-day-no-show. Preview by default; mode=execute writes the tags.
+ * POST /api/admin/lazy-blueprint-zoom?password=…&action=reminder[&mode=execute][&limit=N]
+ *      Emails every registrant their join link (from Mindy, via Resend). Preview by default.
+ *      Each sent contact is tagged lcb-join-reminder-sent and skipped on any re-run.
  */
 export async function GET(req: NextRequest) {
   if (!verifyAdminPassword(req.nextUrl.searchParams.get('password'))) {
@@ -119,7 +130,66 @@ export async function POST(req: NextRequest) {
       }, { status: errors.length ? 207 : 200 });
     }
 
-    return NextResponse.json({ success: false, message: 'Unknown action: use action=backfill or action=attendance' }, { status: 400 });
+    if (action === 'reminder') {
+      const general = lazyBlueprintGeneralJoinUrl(zoomEvent.id);
+      const todo = registrants.filter((c) => c.email && !c.tags.includes(LAZY_BLUEPRINT_REMINDER_TAG));
+      const limit = Number(sp.get('limit')) || todo.length;
+      const batch = todo.slice(0, limit);
+      const summary = {
+        registrants: registrants.length,
+        alreadySent: registrants.filter((c) => c.tags.includes(LAZY_BLUEPRINT_REMINDER_TAG)).length,
+        noEmail: registrants.filter((c) => !c.email).length,
+        toSend: todo.length,
+        withPersonalLink: todo.filter((c) => hasZoomLink(c, EVENT.ghlZoomFieldId)).length,
+      };
+      if (sp.get('mode') !== 'execute') {
+        return NextResponse.json({ success: true, message: 'Preview only. Add mode=execute to send.', data: summary });
+      }
+      let sent = 0;
+      const errors = await each(batch, 4, async (c) => {
+        const field = c.customFields.find((x) => x.id === EVENT.ghlZoomFieldId);
+        const joinUrl = hasZoomLink(c, EVENT.ghlZoomFieldId) ? String(field?.value) : general;
+        const ok = await sendLazyBlueprintReminder({ to: c.email, firstName: c.firstName, joinUrl, generalUrl: general });
+        if (!ok) throw new Error(`send failed: ${c.email}`);
+        sent++;
+        await changeContactTags(c.id, [LAZY_BLUEPRINT_REMINDER_TAG], 'add');
+      });
+      return NextResponse.json({
+        success: errors.length === 0,
+        message: `Sent ${sent} of ${batch.length} reminders`,
+        data: { ...summary, attempted: batch.length, sent, remaining: todo.length - sent },
+        ...(errors.length ? { errors: errors.slice(0, 20) } : {}),
+      }, { status: errors.length ? 207 : 200 });
+    }
+
+    if (action === 'live-sms') {
+      // One pass over the list in a single request, so a re-run can't double-text from a
+      // stale tag search. Only contacts who opted in to texts at registration.
+      const general = lazyBlueprintGeneralJoinUrl(zoomEvent.id);
+      const optIn = EVENT.smsOptInTag.toLowerCase();
+      const todo = registrants.filter((c) => c.phone && c.tags.some((t) => t.toLowerCase() === optIn));
+      const message = sp.get('message') || liveSmsText(general);
+      const summary = { registrants: registrants.length, toText: todo.length, message };
+      if (sp.get('mode') !== 'execute') {
+        return NextResponse.json({ success: true, message: 'Preview only. Add mode=execute to send.', data: summary });
+      }
+      let sent = 0;
+      let optedOut = 0;
+      const errors = await each(todo, 3, async (c) => {
+        const r = await sendSmsToContact(c.id, message);
+        if (r.success) { sent++; return; }
+        if (r.optedOut) { optedOut++; return; }
+        throw new Error(`${c.id}: ${r.error}`);
+      });
+      return NextResponse.json({
+        success: errors.length === 0,
+        message: `Texted ${sent} of ${todo.length}`,
+        data: { ...summary, sent, optedOut, failed: errors.length },
+        ...(errors.length ? { errors: errors.slice(0, 20) } : {}),
+      }, { status: errors.length ? 207 : 200 });
+    }
+
+    return NextResponse.json({ success: false, message: 'Unknown action: use action=backfill, action=attendance, action=reminder or action=live-sms' }, { status: 400 });
   } catch (err) {
     return NextResponse.json({ success: false, message: err instanceof Error ? err.message : 'Failed' }, { status: 500 });
   }

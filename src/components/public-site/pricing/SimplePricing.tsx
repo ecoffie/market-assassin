@@ -207,7 +207,9 @@ export default function SimplePricing({ proCredits, teamCredits, forecastsLabel,
   /** Mindy Day annual promo line, decided SERVER-side (mindyDayPromoLine); null = window closed. */
   promoLine?: string | null;
 }) {
-  const [annual, setAnnual] = useState(false);
+  // Mindy Day (owner, 2026-11-28): while the deal window is open the page opens on Annual, so the
+  // doubled credits show without a click. Outside the window it opens on Monthly as before.
+  const [annual, setAnnual] = useState(!!promoLine);
   // Mindy Day deal: the server decides the window (promoLine non-null = open). Doubling shows on annual cards only.
   const promoAnnual = !!promoLine && annual;
   // Team seat card (held behind NEXT_PUBLIC_TEAM_SEAT_PRICING until Eric approves). Display only.
@@ -375,6 +377,25 @@ export default function SimplePricing({ proCredits, teamCredits, forecastsLabel,
   return (
     <main className="sp">
       <style dangerouslySetInnerHTML={{ __html: CSS }} />
+      {/* Mindy Day special (owner, 2026-11-28): "the most obvious thing on the page". Server decides the
+          window (promoLine non-null = open); outside it nothing renders. Inline styles so the flag-off
+          markup stays byte-for-byte (SimplePricing.team-seat.unit.test.tsx). */}
+      {promoLine && (
+        <aside
+          className="promo" data-mindy-day-promo aria-label="Mindy Day special"
+          style={{ margin: '0 0 36px', padding: '32px 20px', textAlign: 'center', background: 'var(--mp-navy)', color: 'var(--mp-surface)', borderRadius: 16 }}
+        >
+          <p style={{ margin: '0 0 10px', font: '700 13px var(--mp-font-sans)', letterSpacing: '.12em', textTransform: 'uppercase', color: 'var(--mp-surface)' }}>Mindy Day special · ends Dec 5</p>
+          <p style={{ margin: '0 0 12px', font: '700 clamp(28px, 5vw, 44px)/1.15 var(--mp-font-serif)', color: 'var(--mp-surface)' }}>Double credits for a full year</p>
+          {/* Seat Team credits depend on the size (seats x 1,500), so the Team figure is a range. */}
+          <p style={{ maxWidth: 680, margin: '0 auto', font: '400 17px/1.5 var(--mp-font-sans)', color: 'var(--mp-surface)' }}>
+            {seatOn ? `Start an annual plan by Dec 5 and get double credits every month of your first paid year: ${fmt(proCredits * 2)} a month on Pro, and ${fmt(2 * TEAM_SEAT_CREDITS_PER_USER * 2)} to ${fmt(5 * TEAM_SEAT_CREDITS_PER_USER * 2)} on Team depending on team size.` : promoLine}
+          </p>
+          <a href="#plans" data-mindy-day-cta onClick={() => setAnnual(true)}
+            style={{ display: 'inline-block', marginTop: 18, borderRadius: 10, padding: '12px 22px', background: 'var(--mp-surface)', color: 'var(--mp-navy)', font: '700 15px var(--mp-font-sans)', textDecoration: 'none' }}
+          >See the annual plans</a>
+        </aside>
+      )}
       {seatOn ? (
         <>
           {/* Own style tag, so the live page's CSS (and its rendered output) is untouched when off. */}
@@ -408,26 +429,6 @@ export default function SimplePricing({ proCredits, teamCredits, forecastsLabel,
         <button type="button" className={annual ? 'on' : ''} aria-pressed={annual} onClick={() => setAnnual(true)}>Annual (up to {maxPct}% off){promoLine ? ' · 2× credits' : ''}</button>
       </div>
       )}
-      {/* Inline style, not the page stylesheet: the flag-off page markup is pinned byte-for-byte
-          (SimplePricing.team-seat.unit.test.tsx), and outside the window this renders nothing. */}
-      {promoLine && (
-        <aside
-          className="promo" data-mindy-day-promo aria-label="Mindy Day deal"
-          style={{ maxWidth: 720, margin: '-12px auto 32px', padding: '18px 22px', textAlign: 'center', background: 'var(--mp-surface)', border: '2px solid var(--mp-navy)', borderRadius: 14, boxShadow: '0 6px 20px rgba(15,23,42,.08)' }}
-        >
-          <p style={{ margin: '0 0 6px', font: '600 12px var(--mp-font-sans)', letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--mp-navy)' }}>Mindy Day deal · ends Dec 5</p>
-          <p style={{ margin: '0 0 6px', font: '700 22px/1.25 var(--mp-font-serif)', color: 'var(--mp-ink)' }}>Double credits for a full year on annual plans</p>
-          {/* Seat Team credits depend on the size (seats x 1,500), so the Team figure is a range. */}
-          <p style={{ margin: 0, font: '400 15px/1.5 var(--mp-font-sans)', color: 'var(--mp-muted)' }}>
-            {seatOn ? `Start an annual plan by Dec 5 and get double credits every month of your first paid year: ${fmt(proCredits * 2)} a month on Pro, and ${fmt(2 * TEAM_SEAT_CREDITS_PER_USER * 2)} to ${fmt(5 * TEAM_SEAT_CREDITS_PER_USER * 2)} on Team depending on team size.` : promoLine}
-          </p>
-          {!annual && (
-            <button type="button" data-mindy-day-cta onClick={() => setAnnual(true)}
-              style={{ marginTop: 12, border: 0, borderRadius: 10, padding: '10px 18px', background: 'var(--mp-navy)', color: 'var(--mp-surface)', font: '600 14px var(--mp-font-sans)', cursor: 'pointer' }}
-            >See annual prices</button>
-          )}
-        </aside>
-      )}
 
       <section className="cards" id="plans">
         {plans.map((p) => (
@@ -437,9 +438,13 @@ export default function SimplePricing({ proCredits, teamCredits, forecastsLabel,
             {p.name === 'Team' && seatOpt && !p.current && <TeamSeatToggle value={seatOpt.id} onChange={setSeatId} />}
             {p.price ? (
               <div className="price"><span className="now">{p.price}</span>{p.was && <span className="was">{p.was}</span>}</div>
-            ) : (
-              <div className="price"><span className="now sales">Speak to sales</span></div>
+            ) : null}
+            {promoAnnual && p.price && p.name !== 'Enterprise' && (
+              <p data-mindy-day-card-tag style={{ margin: '6px 0 0', display: 'inline-block', alignSelf: 'flex-start', padding: '4px 10px', borderRadius: 999, background: 'var(--mp-navy)', color: 'var(--mp-surface)', font: '700 12px var(--mp-font-sans)' }}>Mindy Day special: 2× credits</p>
             )}
+            {!p.price ? (
+              <div className="price"><span className="now sales">Speak to sales</span></div>
+            ) : null}
             <p className="per">{p.per}</p>
             {p.trial && <p className="trial"><b>$0 today</b> · 14 days free</p>}
             {p.current

@@ -38,14 +38,6 @@ const defaultVaultDeps: VaultRetrievalDeps = {
 
 // The subset of the Supabase client surface these tools use. Kept structural so
 // tests can pass a stub without importing the real client.
-/** The count chain: select('stage', { count: 'exact' }).eq(...)[.eq(...)].limit(n). */
-type Tier0CountResult = { data: unknown[] | null; error: { message?: string } | null; count?: number | null };
-interface Tier0CountChain {
-  eq(col: string, val: string): Tier0CountChain;
-  limit(n: number): PromiseLike<Tier0CountResult>;
-}
-type Tier0CountDb = { from(table: string): { select(cols: string, opts: { count: 'exact' }): Tier0CountChain } };
-
 export interface Tier0Db {
   from(table: string): {
     select(cols: string): {
@@ -122,8 +114,6 @@ const PIPELINE_STAGES = new Set(['tracking', 'pursuing', 'bidding', 'submitted',
 
 /** Items returned to the model (deadline-first). The total is counted separately and never capped. */
 export const PIPELINE_ITEM_CAP = 25;
-/** Stage values scanned for the per-stage counts (one cheap column). Beyond this the breakdown is reported incomplete. */
-const PIPELINE_COUNT_SCAN = 2000;
 const COMPLETED_STAGES = new Set(['won', 'lost', 'archived']);
 
 /**
@@ -135,7 +125,8 @@ export function pipelineTotals(
   counted: { data?: unknown; error?: unknown; count?: number | null } | null | undefined,
 ): Record<string, unknown> {
   const exact = !counted?.error && typeof counted?.count === 'number' ? counted.count : null;
-  const total = exact ?? (shown < PIPELINE_ITEM_CAP ? shown : null);
+  // No fallback to the list length: the list is not filtered like the Pipeline page either.
+  const total = exact;
   const stages = !counted?.error && Array.isArray(counted?.data) ? (counted!.data as Array<{ stage?: string | null }>) : null;
   const complete = stages != null && total != null && stages.length === total;
   let stage_counts: Record<string, number> | null = null;
@@ -150,12 +141,12 @@ export function pipelineTotals(
   return {
     total,
     showing: shown,
-    truncated: total == null ? shown >= PIPELINE_ITEM_CAP : total > shown,
+    truncated: total == null ? null : total > shown,
     stage_counts,
     active_total,
     completed_total,
     count_note: total == null
-      ? `Showing ${shown}; the total could not be counted — do not state a total.`
+      ? `Showing ${shown} pursuits (soonest deadlines first). The total and stage breakdown are not counted here — do not state a total or per-stage counts; point to the Pipeline page for them.`
       : total > shown
         ? `Showing ${shown} of ${total} pursuits (soonest deadlines first). Use total, stage_counts, active_total and completed_total for counts — never the number of items.`
         : `All ${total} pursuits are listed.`,
@@ -210,23 +201,16 @@ export function makeTier0Tools(
     // deadline-ascending so "due first" is row 0; nulls last.
     const base = q.order('response_deadline', { ascending: true, nullsFirst: false });
     const runnable = stage ? base.eq('stage', stage).order('response_deadline', { ascending: true, nullsFirst: false }) : base;
-    // The total and per-stage counts read the SAME scope + stage filter as the items. Items stay capped at 25;
-    // before this, count = the 25 returned rows, so a 28-pursuit pipeline read "25 pursuits" (Agent 4, 2026-11-28).
-    const cdb = db as unknown as Tier0CountDb;
-    let cq = scope.kind === 'client'
-      ? cdb.from('user_pipeline').select('stage', { count: 'exact' }).eq('workspace_id', scope.workspaceId)
-      : cdb.from('user_pipeline').select('stage', { count: 'exact' }).eq('user_email', boundEmail);
-    if (stage) cq = cq.eq('stage', stage);
-    const [{ data, error }, counted] = await Promise.all([
-      runnable.limit(PIPELINE_ITEM_CAP),
-      Promise.resolve(cq.limit(PIPELINE_COUNT_SCAN)).catch(() => ({ data: null, error: { message: 'count failed' }, count: null })),
-    ]);
+    // REGRESSION GUARD (2026-11-28): the count read every row in user_pipeline, but the Pipeline page hides archived
+    // rows by a filter this read does not reproduce (prod: 83 counted vs 28 on the page). Until the page's visibility
+    // filter is shared here, NO total or stage counts are reported (unknown, never a wrong number).
+    const { data, error } = await runnable.limit(PIPELINE_ITEM_CAP);
 
     if (error) {
       return { ok: false, error: 'pipeline_unavailable', count: 0, items: [], ...workspaceNote };
     }
     const rows = (data || []) as PipelineRow[];
-    const totals = pipelineTotals(rows.length, counted as { data?: unknown; error?: unknown; count?: number | null });
+    const totals = pipelineTotals(rows.length, null);
     if (rows.length === 0) {
       return {
         ok: true,
