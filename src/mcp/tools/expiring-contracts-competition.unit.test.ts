@@ -173,18 +173,20 @@ describe('place of performance and period ends from the award record (Q13/Q26 ci
 });
 
 describe('D1c: which rows get the capped lookup (order only; cap and budget unchanged)', () => {
-  const r = (id: string, sa: string | null, end: string) => ({ contract_id: id, set_aside_type: sa, period_of_performance_current_end: end });
-  it('eligible set-aside first, then unknown/restricted before full & open, then soonest end, then contract_id', () => {
+  const r = (id: string, sa: string | null, end: string, v = 0) => ({ contract_id: id, set_aside_type: sa, period_of_performance_current_end: end, total_obligation: v });
+  it('set-aside group first, then larger value, then sooner end, then contract_id', () => {
     const rows = [
-      r('F1', 'Full & Open (no set-aside)', '2026-12-01'),
-      r('U1', null, '2027-04-30'),
-      r('S2', 'SDVOSB', '2027-09-29'),
-      r('S1', 'SDVOSB', '2027-04-30'),
-      r('W1', 'WOSB', '2026-12-15'),
-      r('S0', 'SDVOSB', '2027-04-30'),
+      r('F1', 'Full & Open (no set-aside)', '2026-12-01', 9_000_000),
+      r('U1', null, '2027-04-30', 8_000_000),
+      r('S2', 'SDVOSB', '2027-09-29', 500_000),
+      r('S1', 'SDVOSB', '2027-04-30', 200_000),
+      r('W1', 'WOSB', '2026-12-15', 200_000),
+      r('S0', 'SDVOSB', '2027-04-30', 200_000),
     ];
-    expect(orderLookupCandidates(rows, ['SDVOSB'])).toEqual(['S0', 'S1', 'S2', 'W1', 'U1', 'F1']);
-    expect(orderLookupCandidates(rows)).toEqual(['W1', 'S0', 'S1', 'U1', 'S2', 'F1']);
+    // Eligible SDVOSB: the SDVOSB group by value desc, then end, then id; then everyone else by value.
+    expect(orderLookupCandidates(rows, ['SDVOSB'])).toEqual(['S2', 'S0', 'S1', 'F1', 'U1', 'W1']);
+    // No eligible list: any small-business set-aside is the group; unknown and full & open are not.
+    expect(orderLookupCandidates(rows)).toEqual(['S2', 'W1', 'S0', 'S1', 'F1', 'U1']);
   });
   it('is deterministic regardless of input order, and de-duplicates ids', () => {
     const rows = [r('B', null, '2027-01-01'), r('A', null, '2027-01-01'), r('A', null, '2027-01-01')];

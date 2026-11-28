@@ -115,27 +115,30 @@ export function fillAwardRecordFields<T extends ExpiringContract & WithCompetiti
 /**
  * Pure. The order in which rows receive the capped competition lookup (COMPETITION_LOOKUP_CAP; budget unchanged).
  * Before: the first N by end date, so a national search's later-ending small set-aside awards — the ones a
- * least-competition answer ranks — were "not checked" (36C24823P1069, 36C25024P1895). Now, deterministically:
- *   1. rows whose stored set-aside is one the caller can bid (eligible_set_asides), when given;
- *   2. rows whose set-aside is unknown or restricted, before rows known to be full and open;
- *   3. soonest end date; 4. contract_id (stable tie-break).
- * Every row is still returned in its original order; only who is looked up changes.
+ * least-competition answer ranks — were "not checked" (36C24823P1069, 36C25024P1895). Now (Agent 4, 2026-11-28):
+ *   1. the row matches the query's set-aside group: its stored set-aside is one of eligible_set_asides when given,
+ *      otherwise any small-business set-aside (not full and open, not unknown);
+ *   2. larger total_obligation (else potential_total_value);
+ *   3. sooner end date;  4. contract_id (stable tie-break).
+ * Every row is still returned in its original order; rows past the cap stay not_checked.
  */
 export function orderLookupCandidates(
-  rows: Array<Pick<ExpiringContract, 'contract_id' | 'set_aside_type' | 'period_of_performance_current_end'>>,
+  rows: Array<Pick<ExpiringContract, 'contract_id' | 'set_aside_type' | 'period_of_performance_current_end'> & { total_obligation?: number | null; potential_total_value?: number | null }>,
   eligible?: string[] | null,
 ): string[] {
   const elig = new Set((eligible || []).map((e) => e.trim().toUpperCase()).filter(Boolean));
-  const fullOpen = (sa: string | null | undefined) => !!sa && /full\s*(&|and)\s*open|no set.?aside|unrestricted/i.test(sa);
+  const fullOpen = (sa: string) => /full\s*(&|and)\s*open|no set.?aside|unrestricted/i.test(sa);
+  const inGroup = (sa: string | null | undefined) => {
+    const v = (sa || '').trim();
+    if (!v) return false;
+    return elig.size ? elig.has(v.toUpperCase()) : !fullOpen(v);
+  };
+  const value = (r: (typeof rows)[number]) => Number(r.total_obligation ?? r.potential_total_value ?? 0) || 0;
   const seen = new Set<string>();
   const uniq = rows.filter((r) => r.contract_id && !seen.has(r.contract_id) && (seen.add(r.contract_id), true));
-  const key = (r: (typeof uniq)[number]) => [
-    elig.size && r.set_aside_type && elig.has(r.set_aside_type.trim().toUpperCase()) ? 0 : 1,
-    fullOpen(r.set_aside_type) ? 1 : 0,
-  ];
   return uniq
-    .map((r) => ({ r, k: key(r) }))
-    .sort((a, b) => a.k[0] - b.k[0] || a.k[1] - b.k[1]
+    .map((r) => ({ r, g: inGroup(r.set_aside_type) ? 0 : 1, v: value(r) }))
+    .sort((a, b) => a.g - b.g || b.v - a.v
       || String(a.r.period_of_performance_current_end ?? '9999').localeCompare(String(b.r.period_of_performance_current_end ?? '9999'))
       || String(a.r.contract_id).localeCompare(String(b.r.contract_id)))
     .map((x) => x.r.contract_id);
