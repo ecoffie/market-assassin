@@ -31,6 +31,7 @@ import {
   getYearlyTotalsForRecipient,
   getSetAsideHistoryForRecipient,
   getRecipientByUei,
+  capableTotalsBasis,
   findCapableSmallBusinesses,
   recipientSlug,
   type RollupProfile,
@@ -593,7 +594,9 @@ export function makeTier2Tools(email: string) {
       }
       res = await findCapableSmallBusinesses({ naics, psc, setAsideOnly, state, limit, liveBq: true });
     }
-    const snapKey = { v: 1, naics, psc, setAsideOnly, state, limit };
+    const snapKey = { v: 2, naics, psc, setAsideOnly, state, limit };
+    // What the totals cover and who is excluded: firms UNDER the cutoff, never "the largest firms".
+    const basis = capableTotalsBasis({ naics, psc, state });
     if (res.rows.length === 0) {
       // BigQuery could not answer (quota, budget, outage): that is UNKNOWN, never "none found".
       // Serve the last successful answer for the same query, labelled with its date, if we have one.
@@ -608,17 +611,20 @@ export function makeTier2Tools(email: string) {
         return { ok: false, error: 'source_unavailable', degraded: true, count: 0, items: [],
           note: 'The contractor data source is unavailable right now, so Mindy cannot say whether capable contractors exist. This is NOT "none found". Retry shortly.' };
       }
-      return { ok: true, count: 0, items: [], note: `No contractors found for ${psc ? `PSC ${psc}` : `NAICS ${naics}`}${setAsideOnly ? ' (set-aside only)' : ''}${inState}.` };
+      return { ok: true, count: 0, items: [], ...basis, note: `No contractors found for ${psc ? `PSC ${psc}` : `NAICS ${naics}`}${setAsideOnly ? ' (set-aside only)' : ''}${inState} under the cutoff. ${basis.cutoff_note}` };
     }
     const answer = {
       ok: true,
       count: res.rows.length,
       total: res.total,
+      ...basis,
       items: res.rows.map((r) => ({
         name: r.recipient_name,
         uei: r.recipient_uei,
         state: r.recipient_state ?? null,
         total_obligated: r.total_obligated,
+        total_obligated_basis: basis.total_obligated_basis,
+        idv_direct_obligated: r.idv_direct_obligated ?? null,
         award_count: r.award_count,
         wins_set_asides: r.won_set_aside,
         why: r.match_reason,
