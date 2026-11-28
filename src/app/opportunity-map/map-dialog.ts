@@ -20,6 +20,9 @@
  * clicks itself); focus returns to the element that opened it. The choice is a radiogroup with arrow keys.
  * A required field (input given) cannot be submitted empty.
  *
+ * Framed (the Map inside the /app shell iframe) it renders as a popover under the opener with no scrim, so half
+ * the app never goes grey. Standalone pages keep the centred modal with a scrim.
+ *
  * Plain ES5 in a string: it is inlined into the map pages' client scripts (no backticks, no template
  * placeholders, no arrow functions, no let/const). Tests evaluate the same string in jsdom.
  */
@@ -40,14 +43,29 @@ export const MAP_DIALOG_JS = `
     +'.md-btn{font:700 13px Inter,system-ui,sans-serif;border-radius:10px;padding:9px 16px;cursor:pointer;border:1px solid #cbd5e1;background:#fff;color:#0f172a}'
     +'.md-btn.md-ok{border:0;background:#1e3a8a;color:#fff}'
     +'.md-btn.md-danger{border:0;background:#b91c1c;color:#fff}'
-    +'.md-btn:focus-visible,.md-opt:focus-visible{outline:2px solid #1e3a8a;outline-offset:2px}';
+    +'.md-btn:focus-visible,.md-opt:focus-visible{outline:2px solid #1e3a8a;outline-offset:2px}'
+    +'.md-ov.md-pop{background:transparent;display:block;padding:0}'
+    +'.md-pop .md-box{position:absolute;max-width:400px;box-shadow:0 18px 48px -10px rgba(17,28,38,.38),0 0 0 1px rgba(17,28,38,.06)}';
   var seq=0;
+  /* Inside the /app shell the map is a same-origin iframe: a full-frame scrim there greys only the map pane while the
+     app sidebar and header stay bright (Eric, 2026-11-28: "the save search button messes up the ui"). Framed, the
+     dialog is a popover under the button that opened it, with no scrim; clicks outside still cancel. */
+  function framed(){ try{ return window.top!==window.self; }catch(e){ return true; } }
+  function place(box,opener){
+    var vw=window.innerWidth||document.documentElement.clientWidth, vh=window.innerHeight||document.documentElement.clientHeight;
+    var w=box.offsetWidth, h=box.offsetHeight, top=64, left=Math.max(8,(vw-w)/2);
+    var r=opener&&opener.getBoundingClientRect&&opener!==document.body?opener.getBoundingClientRect():null;
+    if(r&&r.width>0&&r.height>0){ top=r.bottom+8; left=r.left; }
+    if(left+w>vw-8)left=Math.max(8,vw-w-8);
+    if(top+h>vh-8)top=Math.max(8,vh-h-8);
+    box.style.top=Math.round(top)+'px'; box.style.left=Math.round(left)+'px';
+  }
   function el(tag,cls,text){ var e=document.createElement(tag); if(cls)e.className=cls; if(text!=null)e.textContent=text; return e; }
   window.__mdDialog=function(opts,cb){
     opts=opts||{}; cb=typeof cb==='function'?cb:function(){};
     if(!document.getElementById('md-style')){ var st=el('style'); st.id='md-style'; st.textContent=CSS; document.head.appendChild(st); }
     var opener=document.activeElement; var id='md'+(++seq); var done=false;
-    var ov=el('div','md-ov'); var box=el('div','md-box');
+    var pop=framed(); var ov=el('div',pop?'md-ov md-pop':'md-ov'); var box=el('div','md-box');
     box.setAttribute('role','dialog'); box.setAttribute('aria-modal','true'); box.setAttribute('aria-labelledby',id+'-t');
     var h=el('h2','md-title',opts.title||''); h.id=id+'-t'; box.appendChild(h);
     if(opts.message){ var p=el('p','md-msg',opts.message); p.id=id+'-m'; box.setAttribute('aria-describedby',id+'-m'); box.appendChild(p); }
@@ -119,6 +137,7 @@ export const MAP_DIALOG_JS = `
     ov.addEventListener('mousedown',function(e){ if(e.target===ov&&!opts.hideCancel)close(null); });
     document.addEventListener('keydown',onKey,true);
     document.body.appendChild(ov);
+    if(pop)place(box,opener);
     if(input){ input.focus(); try{ input.select(); }catch(e){} } else ok.focus();
   };
 })();
