@@ -19,11 +19,14 @@ import { join } from 'node:path';
 const SURFACES: Record<string, Array<[claim: string, reason: string]>> = {
   'src/app/page.tsx': [],
   'src/app/mindy-landing/page.tsx': [
+    ['9,900+', 'GovCon Giants claim: Eric approved keeping, 2026-11-28'],
     ['$1,490', 'price (c): matches src/lib/mcp/packages.ts'],
     ['$1,788', 'price (c): twelve monthly Pro payments, the annual comparison'],
   ],
   'src/app/mindy-day/confirmed/page.tsx': [],
   'src/app/home-redesign/page.tsx': [
+    ['$50M', 'GovCon Giants claim: Eric approved keeping, 2026-11-28'],
+    ['2,000+', 'GovCon Giants claim: Eric approved keeping, 2026-11-28'],
     ['5+', 'product deliverable (matched opportunities in the workshop), not a stat'],
     ['100%', '"100% Free Access": an offer term, not a stat'],
   ],
@@ -159,12 +162,9 @@ describe('no unsourced numbers on swept customer-facing surfaces', () => {
     expect(agency).toContain('veterans.certify.sba.gov');
   });
 
-  it('no claims about GovCon Giants or Eric on these pages (Eric, 2026-11-28: "remove the GovCon Giants claims too")', () => {
-    const read = (f: string) => readFileSync(join(process.cwd(), f), 'utf8');
-    expect(read('src/app/home-redesign/page.tsx')).not.toMatch(/Awards Won|Students Trained/);
-    expect(read('src/app/mindy-landing/page.tsx')).not.toMatch(/contractors using Mindy|9,900/);
-    expect(read('src/app/mcp/about/page.tsx')).not.toMatch(/\b\d+ years of\b/);
-    expect(read('src/app/lifetime/page.tsx')).not.toMatch(/legacy course|paid \$4,997|lifetime course access cost|stay longer/);
+  it('/lifetime makes no legacy-course claims (Eric, 2026-11-28: "remove lifetime claims only")', () => {
+    const lifetime = readFileSync(join(process.cwd(), 'src/app/lifetime/page.tsx'), 'utf8');
+    expect(lifetime).not.toMatch(/legacy course|paid \$4,997|lifetime course access cost|stay longer/);
   });
 
   it('corpus counts on these pages come from marketing-stats.ts, not hand-typed', () => {
