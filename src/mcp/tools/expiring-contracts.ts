@@ -17,6 +17,7 @@ import { mcpFlags } from '@/lib/mcp/flags';
 import { normalizeStateCode } from '@/lib/utils/us-states';
 import type { IgnoredArg } from '@/lib/mcp/result-contract';
 import {
+  setAsideLabelFromRecord,
   competitionFactsFor,
   competitionCounts,
   usaspendingCompetitionLookup,
@@ -58,22 +59,7 @@ export type WithCompetition = {
   place_of_performance_source?: 'stored' | 'usaspending_award' | null;
 };
 
-/** Short set-aside label from the award record's own value (the same vocabulary as the stored set_aside_type). */
-export function setAsideLabelFromRecord(raw: string | null | undefined): string | null {
-  const s = (raw || '').trim();
-  if (!s) return null;
-  if (/no set.?aside used/i.test(s)) return 'Full & Open (no set-aside)';
-  if (/8\s*\(?a\)?\s*sole source/i.test(s)) return '8(a) Sole Source';
-  if (/8\s*\(?a\)?/i.test(s)) return '8(a)';
-  if (/service[- ]disabled/i.test(s)) return 'SDVOSB';
-  if (/hubzone/i.test(s)) return 'HUBZone';
-  if (/economically disadvantaged wom/i.test(s)) return 'EDWOSB';
-  if (/wom[ae]n/i.test(s)) return 'WOSB';
-  if (/partial small business/i.test(s)) return 'SB-Partial';
-  if (/small business set.?aside\s*-\s*total|total small business/i.test(s)) return 'SB-Total';
-  if (/veteran/i.test(s)) return 'VOSB';
-  return s;
-}
+export { setAsideLabelFromRecord } from '@/lib/opportunities/competition-facts';
 
 /**
  * Fill the stored row's empty competition columns from the award record that was looked up (unknown stays null).
@@ -110,6 +96,38 @@ export function fillAwardRecordFields<T extends ExpiringContract & WithCompetiti
   if (!out.place_of_performance_state && r?.place_of_performance_state) { out.place_of_performance_state = r.place_of_performance_state; filledPlace = true; }
   out.place_of_performance_source = filledPlace ? 'usaspending_award' : hadPlace ? 'stored' : null;
   return out;
+}
+
+/**
+ * Pure. The order in which rows receive the capped competition lookup (COMPETITION_LOOKUP_CAP; budget unchanged).
+ * Before: the first N by end date, so a national search's later-ending small set-aside awards — the ones a
+ * least-competition answer ranks — were "not checked" (36C24823P1069, 36C25024P1895). Now (Agent 4, 2026-11-28):
+ *   1. the row matches the query's set-aside group: its stored set-aside is one of eligible_set_asides when given,
+ *      otherwise any small-business set-aside (not full and open, not unknown);
+ *   2. larger total_obligation (else potential_total_value);
+ *   3. sooner end date;  4. contract_id (stable tie-break).
+ * Every row is still returned in its original order; rows past the cap stay not_checked.
+ */
+export function orderLookupCandidates(
+  rows: Array<Pick<ExpiringContract, 'contract_id' | 'set_aside_type' | 'period_of_performance_current_end'> & { total_obligation?: number | null; potential_total_value?: number | null }>,
+  eligible?: string[] | null,
+): string[] {
+  const elig = new Set((eligible || []).map((e) => e.trim().toUpperCase()).filter(Boolean));
+  const fullOpen = (sa: string) => /full\s*(&|and)\s*open|no set.?aside|unrestricted/i.test(sa);
+  const inGroup = (sa: string | null | undefined) => {
+    const v = (sa || '').trim();
+    if (!v) return false;
+    return elig.size ? elig.has(v.toUpperCase()) : !fullOpen(v);
+  };
+  const value = (r: (typeof rows)[number]) => Number(r.total_obligation ?? r.potential_total_value ?? 0) || 0;
+  const seen = new Set<string>();
+  const uniq = rows.filter((r) => r.contract_id && !seen.has(r.contract_id) && (seen.add(r.contract_id), true));
+  return uniq
+    .map((r) => ({ r, g: inGroup(r.set_aside_type) ? 0 : 1, v: value(r) }))
+    .sort((a, b) => a.g - b.g || b.v - a.v
+      || String(a.r.period_of_performance_current_end ?? '9999').localeCompare(String(b.r.period_of_performance_current_end ?? '9999'))
+      || String(a.r.contract_id).localeCompare(String(b.r.contract_id)))
+    .map((x) => x.r.contract_id);
 }
 
 export type ExpiringOrderInWindow = ExpiringContract & WithCompetition & {
@@ -323,7 +341,9 @@ export async function expiringContracts(
   if (deps.competition) {
     const opt = typeof deps.competition === 'object' ? deps.competition : {};
     const candidates = [...standalone, ...expiringOrders].map((c) => c.contract_id).filter(Boolean) as string[];
-    const toCheck = [...new Set(candidates)].slice(0, COMPETITION_LOOKUP_CAP);
+    // Which rows get the capped lookup: ordered by what the answer ranks on, not end date alone (Agent 4 D1c).
+    const toCheck = orderLookupCandidates([...standalone, ...expiringOrders], input.eligible_set_asides)
+      .slice(0, COMPETITION_LOOKUP_CAP);
     const lookup = opt.lookup ?? usaspendingCompetitionLookup;
     const started = Date.now();
     const budgetMs = opt.budgetMs ?? 10_000;

@@ -452,7 +452,7 @@ const nextConfig: NextConfig = {
       ...agencySlugRedirects(),
       // /login, /sign-in -> /signin and /register -> /pricing (they used to 404).
       ...authAliasRedirects(),
-      // /trust, /security -> /app/trust and /trust/enterprise -> /app/trust/enterprise (they 404ed).
+      // /app/trust -> /trust, /app/trust/enterprise -> /trust/enterprise, /security -> /trust (the trust pages are public now).
       ...trustAliasRedirects(),
       // ── RETIRED LEGACY STOREFRONT (Eric, 2026-07-28) ────────────────────────────────
       // These 7 routes are pure SALES pages for products we no longer sell. Their Stripe

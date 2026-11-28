@@ -15,6 +15,7 @@
  * on awards (unlike SAM opportunity notices, where pop_state is ~36% filled).
  */
 
+import { awardRowStatus } from '@/lib/usaspending/award-status';
 import { AWARD_SEARCH_NESTED_FIELDS, awardNaics, awardPopCity, awardPopState, awardPsc, awardRecipientState } from '@/lib/usaspending/award-search-fields';
 import { isoDay } from '@/lib/usaspending/freshness';
 import { CONTRACT_CODES, IDV_CODES } from '@/lib/usaspending/award-type-codes';
@@ -74,6 +75,8 @@ export interface AwardRow {
   recipientState: string;
   /** Place of performance state (not recipient HQ). */
   popState: string;
+  /** current / ended / not_started / unknown, from this award's own start/end (a holder is current only if current). */
+  award_status?: 'current' | 'ended' | 'not_started' | 'unknown';
   /** Place of performance city (not recipient HQ). Empty when USASpending reports none. */
   popCity: string;
   awardType: string;
@@ -198,6 +201,7 @@ export function mapAwardRow(
     pscDescription: psc.description,
     recipientState: awardRecipientState(c),
     popState: awardPopState(c),
+    award_status: awardRowStatus((c['Start Date'] as string) || null, (c['End Date'] as string) || null),
     popCity: awardPopCity(c),
     awardType: (c['Contract Award Type'] as string) || '',
     generatedId: gid,

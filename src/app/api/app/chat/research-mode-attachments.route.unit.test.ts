@@ -270,6 +270,43 @@ describe('research mode sees the files the customer attached (P0)', () => {
     expect(openaiTools).toContain('update_market_schedule');
   });
 
+  it('claim check (production recheck 2026-11-28): a set-aside claim the records contradict is rewritten, and a correction leads if it survives', async () => {
+    flagOn();
+    vi.stubEnv('ASK_MINDY_CLAIM_GUARD', 'true');
+    vi.stubEnv('ASK_MINDY_CLAIM_GUARD_ALLOWLIST', EMAIL);
+    h.runMcpTool.mockImplementation(async (name: string) => ({ result: { ok: true, grounded: true, tool: name, contracts: [{ piid: '36C24827C0008', set_aside_type: 'NO SET ASIDE USED.' }] }, credits: 0 }));
+    let step = 0;
+    h.create.mockImplementation(async () => {
+      step++;
+      if (step === 1) return reply([{ type: 'tool_use', id: 'tu1', name: 'get_expiring_contracts', input: { naics: '561720' } }], 'tool_use');
+      // The answer and the (still wrong) rewrite both claim an SDVOSB set-aside.
+      return reply([{ type: 'text', text: 'Pitch 36C24827C0008: it was set aside for SDVOSBs.' }], 'end_turn');
+    });
+    const ev = await ask('Where should an SDVOSB team at the VA?');
+    expect(h.create).toHaveBeenCalledTimes(3); // loop (2) + one claim rewrite
+    expect(String((h.create.mock.calls[2][0] as { messages: Array<{ content: string }> }).messages[0].content)).toContain('36C24827C0008 was not set aside for SDVOSB: its record shows "NO SET ASIDE USED."');
+    expect(text(ev)).toMatch(/^Correction to the answer below, from the records:\n- 36C24827C0008 was not set aside for SDVOSB/);
+    expect(await savedTrace()).toMatchObject({ claim_check: {
+      found: ['set_aside_mismatch:36C24827C0008'], corrected: ['set_aside_mismatch:36C24827C0008'],
+      // Every firing is logged for the beta rate read: kind, the answer's words, what the record shows.
+      firings: [{ kind: 'set_aside_mismatch', contract: '36C24827C0008', sentence: 'Pitch 36C24827C0008: it was set aside for SDVOSBs.', record: '36C24827C0008 was not set aside for SDVOSB: its record shows "NO SET ASIDE USED.".' }],
+    } });
+    vi.unstubAllEnvs();
+  });
+
+  it('claim check is OFF by default (no allowlist): no rewrite, no correction, no trace entry', async () => {
+    flagOn();
+    h.runMcpTool.mockImplementation(async (name: string) => ({ result: { ok: true, grounded: true, tool: name, contracts: [{ piid: '36C24827C0008', set_aside_type: 'NO SET ASIDE USED.' }] }, credits: 0 }));
+    let step = 0;
+    h.create.mockImplementation(async () => (++step === 1
+      ? reply([{ type: 'tool_use', id: 'tu1', name: 'get_expiring_contracts', input: { naics: '561720' } }], 'tool_use')
+      : reply([{ type: 'text', text: 'Pitch 36C24827C0008: it was set aside for SDVOSBs.' }], 'end_turn')));
+    const ev = await ask('Where should an SDVOSB team at the VA?');
+    expect(h.create).toHaveBeenCalledTimes(2);
+    expect(text(ev)).toBe('Pitch 36C24827C0008: it was set aside for SDVOSBs.');
+    expect(await savedTrace()).not.toHaveProperty('claim_check');
+  });
+
   it('nothing attached: no ATTACHED FILES block at all', async () => {
     flagOn();
     await ask(Q);

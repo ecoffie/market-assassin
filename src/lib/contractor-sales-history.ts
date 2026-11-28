@@ -148,6 +148,8 @@ export interface ContractorSalesHistory {
     dateRangeIssue?: 'end_before_start' | null;
     setAside?: string | null;
     grain?: 'obligation_action' | 'award';
+    /** current / ended / not_started / unknown, from this award's own end date (MCP tool output). */
+    award_status?: 'current' | 'ended' | 'not_started' | 'unknown';
   }>;
   gated: {
     fullHistory: boolean;

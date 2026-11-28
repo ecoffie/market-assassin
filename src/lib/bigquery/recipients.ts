@@ -12,6 +12,7 @@
  */
 import { BQ_TABLES, bqQuery } from './client';
 import { queryCached, bqResultState, type BqResultState } from './cache';
+import { currentFederalFiscalYear } from '@/lib/contractor/award-history-shape';
 import { bqUnavailable } from './cache';
 import { readServedPageState } from '../awards-serving';
 import { getCachedCerts, certBuckets } from '@/lib/sam/recipient-certs';
@@ -891,6 +892,22 @@ export interface CapableSmbRow {
   naics_match: boolean;   // won under the target NAICS
   match_score: number;    // composite relevance (higher = better)
   match_reason: string;   // human label for why it ranked
+  /** Obligations booked directly on the firm's IDV vehicles (CONT_IDV_*). Never part of total_obligated. */
+  idv_direct_obligated?: number;
+}
+
+/**
+ * Pure. What find_capable_contractors' total_obligated covers (Agent 4 / Claude Local, 2026-11-28). The list is the
+ * firms UNDER the cutoff, ranked by match — never "the largest firms".
+ */
+export function capableTotalsBasis(q: { naics?: string | null; psc?: string | null; state?: string | null; maxObligated?: number }): { total_obligated_basis: string; cutoff_note: string } {
+  const max = q.maxObligated ?? 25_000_000;
+  const maxLabel = max >= 1_000_000 ? `$${Math.round(max / 1_000_000)}M` : `$${max.toLocaleString('en-US')}`;
+  const scope = [q.psc ? `PSC ${q.psc}` : '', q.naics ? `NAICS ${q.naics}` : ''].filter(Boolean).join(' or ');
+  return {
+    total_obligated_basis: `Net obligations (deobligations included) on contract awards only (IDV-level obligations excluded, reported as idv_direct_obligated), all fiscal years in the award warehouse, ${scope || 'the requested codes'}${q.state ? `, firms with HQ in ${q.state}` : ''}; each transaction counted once.`,
+    cutoff_note: `Only firms whose total is ${maxLabel} or less are listed (a small-business screen), ranked by how closely their past work matches — this is NOT a list of the largest firms in the market.`,
+  };
 }
 
 export async function findCapableSmallBusinesses(opts: {
@@ -922,31 +939,47 @@ export async function findCapableSmallBusinesses(opts: {
   const setAsideExpr =`LOGICAL_OR(set_aside IS NOT NULL AND set_aside != '' AND UPPER(set_aside) NOT LIKE '%NO SET%')`;
 
   // Per-row flags computed in an inner aggregate, then scored in the outer.
+  // Totals (Claude Local, 2026-11-28, measured against USAspending):
+  //   - NET obligations: the old `obligation_amount > 0` filter summed gross positive (CAO-DAC 21.00M vs 18.01M net).
+  //   - CONT_AWD_* only in total_obligated: IDV-level obligations (CONT_IDV_*) are reported separately; folding them in
+  //     put Summit at $24.7M against $7.9M on USAspending.
+  //   - each txn_id once: the warehouse holds at least one duplicated transaction row (tasks/ note).
+  // Counts, set-asides and match flags still read positive actions only (unchanged meaning).
+  const pos = 'obligation_amount > 0';
+  const awd = "STARTS_WITH(award_id, 'CONT_AWD_')";
+  const idv = "STARTS_WITH(award_id, 'CONT_IDV_')";
+  const setAsidePos = `LOGICAL_OR(${pos} AND set_aside IS NOT NULL AND set_aside != '' AND UPPER(set_aside) NOT LIKE '%NO SET%')`;
+  void setAsideExpr;
   const inner = `
     SELECT
       recipient_uei,
       ANY_VALUE(recipient_name) AS recipient_name,
-      SUM(obligation_amount) AS total_obligated,
-      COUNT(DISTINCT award_id) AS award_count,
-      COUNT(DISTINCT awarding_agency) AS agency_count,
-      STRING_AGG(DISTINCT NULLIF(set_aside, ''), ', ') AS set_asides,
+      SUM(IF(${awd}, obligation_amount, 0)) AS total_obligated,
+      SUM(IF(${idv}, obligation_amount, 0)) AS idv_direct_obligated,
+      COUNT(DISTINCT IF(${pos}, award_id, NULL)) AS award_count,
+      COUNT(DISTINCT IF(${pos}, awarding_agency, NULL)) AS agency_count,
+      STRING_AGG(DISTINCT IF(${pos}, NULLIF(set_aside, ''), NULL), ', ') AS set_asides,
       ANY_VALUE(recipient_state) AS recipient_state,
-      ${setAsideExpr} AS won_set_aside,
-      LOGICAL_OR(${pscExact}) AS psc_match_exact,
-      LOGICAL_OR(${pscFamily}) AS psc_match_family,
-      LOGICAL_OR(${naicsMatch}) AS naics_hit
-    FROM ${BQ_TABLES.awards}
-    WHERE obligation_amount > 0 AND (${pscExact} OR ${pscFamily} OR ${naicsMatch}) ${stateCond}
+      ${setAsidePos} AS won_set_aside,
+      LOGICAL_OR(${pos} AND ${pscExact}) AS psc_match_exact,
+      LOGICAL_OR(${pos} AND ${pscFamily}) AS psc_match_family,
+      LOGICAL_OR(${pos} AND ${naicsMatch}) AS naics_hit
+    FROM (
+      SELECT * FROM ${BQ_TABLES.awards}
+      WHERE (${pscExact} OR ${pscFamily} OR ${naicsMatch}) ${stateCond}
+      QUALIFY ROW_NUMBER() OVER (PARTITION BY txn_id) = 1
+    )
     GROUP BY recipient_uei
-    HAVING SUM(obligation_amount) <= @maxObligated
-      ${opts.setAsideOnly ? `AND ${setAsideExpr}` : ''}
+    HAVING COUNTIF(${pos}) > 0
+      AND SUM(IF(${awd}, obligation_amount, 0)) <= @maxObligated
+      ${opts.setAsideOnly ? `AND ${setAsidePos}` : ''}
   `;
 
   // Composite score: PSC-exact 100, PSC-family 60, NAICS 40, +20 set-aside, +up
   // to 20 for proven winning (award_count, capped). Sorts the union meaningfully.
   const scored = `
     SELECT
-      recipient_uei, recipient_name, total_obligated, award_count, agency_count,
+      recipient_uei, recipient_name, total_obligated, idv_direct_obligated, award_count, agency_count,
       set_asides, recipient_state, won_set_aside,
       psc_match_exact AS psc_exact,
       psc_match_family AS psc_family,
@@ -967,7 +1000,7 @@ export async function findCapableSmallBusinesses(opts: {
   if (naics) params.naics = naics;
   if (state) params.state = state;
 
-  const key = `smb-capable:${psc}:${naics}:${state}:${maxObligated}:${opts.setAsideOnly ? 'sa' : 'all'}:${limit}:${offset}:v2`;
+  const key = `smb-capable:${psc}:${naics}:${state}:${maxObligated}:${opts.setAsideOnly ? 'sa' : 'all'}:${limit}:${offset}:v3`;
   const rows = await queryCached<CapableSmbRow>({
     cacheOnly: !opts.liveBq,
     cacheKey: key,
@@ -978,7 +1011,7 @@ export async function findCapableSmallBusinesses(opts: {
 
   const totalRows = await queryCached<{ n: number }>({
     cacheOnly: !opts.liveBq,
-    cacheKey: `smb-capable-count:${psc}:${naics}:${state}:${maxObligated}:${opts.setAsideOnly ? 'sa' : 'all'}:v2`,
+    cacheKey: `smb-capable-count:${psc}:${naics}:${state}:${maxObligated}:${opts.setAsideOnly ? 'sa' : 'all'}:v3`,
     query: `SELECT COUNT(*) AS n FROM (${inner})`,
     params: { maxObligated, ...(psc ? { psc, pscFam: psc.slice(0, 2) } : {}), ...(naics ? { naics } : {}), ...(state ? { state } : {}) },
     maximumBytesBilled: AWARDS_SCAN_MAX_BYTES,
@@ -1443,9 +1476,10 @@ export async function getSimilarRecipients(
   // "Related Contractors" links point at parent pages, and exclude THIS
   // contractor's whole child set so a prime never lists its own subsidiaries
   // as competitors.
-  const currentYear = new Date().getFullYear();
+  // Federal fiscal year (Oct 1 rolls it), never the calendar year: fiscal_year windows are FY-numbered.
+  const currentYear = currentFederalFiscalYear();
   return queryCached<SimilarRecipientRow>({
-    cacheKey: `rollup:${rollupUei}:similar:${topNaicsCode}:${limit}:v2-m`,
+    cacheKey: `rollup:${rollupUei}:similar:${topNaicsCode}:${limit}:v3-m`,
     query: `
       SELECT
         COALESCE(parent_uei, recipient_uei) AS recipient_uei,
@@ -1468,6 +1502,30 @@ export async function getSimilarRecipients(
       maxYear: currentYear,
     },
   });
+}
+
+/**
+ * Pure. What a search_contractors / Contractors-panel total_obligated actually covers, per query path (Agent 4 D2,
+ * 2026-11-28: teaming totals did not match USAspending — LIM $20.57M vs $19.07M, Summit $24.7M vs $7.9M — and the
+ * tool never said its window or scope). Every path sums obligation_amount from the BigQuery award warehouse.
+ */
+export function totalObligatedBasis(
+  coverage: { source: string },
+  q: { naics?: string | null; state?: string | null; agency?: string | null; minFy?: number | null; maxFy?: number | null } = {},
+): string {
+  const naics = q.naics ? `NAICS ${q.naics}` : null;
+  switch (coverage.source) {
+    case 'awards_scan':
+      return `Net obligations (deobligations included) on contract awards only (IDV-level obligations excluded), each transaction counted once, federal FY${q.minFy ?? '?'}–FY${q.maxFy ?? '?'}, on awards from ${q.agency || 'the requested agency'}${naics ? ` under ${naics}` : ''}${q.state ? ` to firms in ${q.state}` : ''} (BigQuery award warehouse). Not company-wide and not lifetime.`;
+    case 'players_canonical':
+      return `Net obligations, ALL fiscal years in the award warehouse, on this firm's awards under ${naics || 'the requested NAICS'} only (BigQuery Proven Players). Not company-wide; a USAspending page filtered to recent years will show less.`;
+    case 'top50_rollup':
+      return `Net obligations, ALL fiscal years in the award warehouse, on this firm's awards under ${naics || 'the requested NAICS'} only (national top-50 rollup). Not company-wide; a USAspending page filtered to recent years will show less.`;
+    case 'recipients':
+      return 'COMPANY-WIDE net obligations, ALL fiscal years and ALL NAICS in the award warehouse — not limited to this market or to recent years. Do not present it as this market\'s or a recent-year total.';
+    default:
+      return 'Obligations from the BigQuery award warehouse; window not stated by this source.';
+  }
 }
 
 export interface RecipientSearchRow {
@@ -1564,15 +1622,19 @@ export async function searchRecipients(opts: {
   // partition pruning + the state/naics predicate keep this well under the
   // AWARDS_SCAN_MAX_BYTES cap (measured below in the verify script).
   if (agencyNeedles.length > 0) {
-    const currentYear = new Date().getFullYear();
+    // The FEDERAL fiscal year: fiscal_year is FY-numbered, and Oct 1 rolls it. The calendar year dropped every
+    // current-FY action after Oct 1 (LIM lost $779,555.68 of DOT obligations dated 2026-10-21..11-17).
+    const currentYear = currentFederalFiscalYear();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const rp: Record<string, any> = {
       limit, offset,
       minYear: currentYear - 2,
       maxYear: currentYear,
     };
+    // NET obligations (D2 ii, 2026-11-28): deobligation rows are kept in the sum. The old `obligation_amount > 0`
+    // filter summed GROSS positive obligations and overstated every firm with a deobligation against USAspending.
+    // Award / agency counts keep their meaning (awards with a positive action); firms netting to <= 0 drop out.
     const conds: string[] = [
-      'obligation_amount > 0',
       'recipient_uei IS NOT NULL',
       'fiscal_year BETWEEN @minYear AND @maxYear',
       agencyBqOrSql('awarding_agency', 'awarding_sub_agency', agencyNeedles),
@@ -1600,24 +1662,30 @@ export async function searchRecipients(opts: {
     const agencyGeo = geoCacheToken(opts.geo);
 
     const rows = await queryCached<{
-      recipient_uei: string; recipient_name: string; total_obligated: number; award_count: number;
+      recipient_uei: string; recipient_name: string; total_obligated: number; idv_direct_obligated?: number; award_count: number;
       distinct_agency_count: number; city: string | null; state: string | null; total_rows: number;
     }>({
       cacheOnly: !liveBq,
-      cacheKey: `recipient-search-agency:${agencyKey}:${naicsCodes.join('_')}:${search}:${state}:${sortBy}:${limit}:${offset}:v2${agencyGeo === '-' ? '' : ':g' + agencyGeo}`,
+      cacheKey: `recipient-search-agency:${agencyKey}:${naicsCodes.join('_')}:${search}:${state}:${sortBy}:${limit}:${offset}:v4${agencyGeo === '-' ? '' : ':g' + agencyGeo}`,
       query: `
         WITH matched AS (
           SELECT
             recipient_uei,
             ANY_VALUE(recipient_name) AS recipient_name,
-            SUM(obligation_amount) AS total_obligated,
-            COUNT(DISTINCT award_id) AS award_count,
-            COUNT(DISTINCT awarding_agency) AS distinct_agency_count
-          FROM ${BQ_TABLES.awards}
-          WHERE ${conds.join(' AND ')}
+            -- Contract awards only (IDV-level obligations reported apart, never folded in); each txn_id once.
+            SUM(IF(STARTS_WITH(award_id, 'CONT_AWD_'), obligation_amount, 0)) AS total_obligated,
+            SUM(IF(STARTS_WITH(award_id, 'CONT_IDV_'), obligation_amount, 0)) AS idv_direct_obligated,
+            COUNT(DISTINCT IF(obligation_amount > 0, award_id, NULL)) AS award_count,
+            COUNT(DISTINCT IF(obligation_amount > 0, awarding_agency, NULL)) AS distinct_agency_count
+          FROM (
+            SELECT * FROM ${BQ_TABLES.awards}
+            WHERE ${conds.join(' AND ')}
+            QUALIFY ROW_NUMBER() OVER (PARTITION BY txn_id) = 1
+          )
           GROUP BY recipient_uei
+          HAVING SUM(IF(STARTS_WITH(award_id, 'CONT_AWD_'), obligation_amount, 0)) > 0
         )
-        SELECT m.recipient_uei, m.recipient_name, m.total_obligated, m.award_count,
+        SELECT m.recipient_uei, m.recipient_name, m.total_obligated, m.idv_direct_obligated, m.award_count,
           m.distinct_agency_count,
           r.city AS city, r.state AS state,
           COUNT(*) OVER() AS total_rows
@@ -1638,7 +1706,7 @@ export async function searchRecipients(opts: {
       maximumBytesBilled: AWARDS_SCAN_MAX_BYTES,
     });
     const total = rows.length ? Number(rows[0].total_rows) : 0;
-    const agencyKeyFull = `recipient-search-agency:${agencyKey}:${naicsCodes.join('_')}:${search}:${state}:${sortBy}:${limit}:${offset}:v2${agencyGeo === '-' ? '' : ':g' + agencyGeo}`;
+    const agencyKeyFull = `recipient-search-agency:${agencyKey}:${naicsCodes.join('_')}:${search}:${state}:${sortBy}:${limit}:${offset}:v4${agencyGeo === '-' ? '' : ':g' + agencyGeo}`;
     return {
       total,
       status: classifyPlayersResult({ rowCount: rows.length, bqState: bqResultState(agencyKeyFull, rows.length), source: 'awards_scan' }),
@@ -2167,7 +2235,7 @@ export async function getSetAsidesForRecipients(
   if (!unresolved.length) return out;
   ueis = unresolved; // the award-share pass below now covers ONLY the unresolved UEIs
 
-  const currentYear = new Date().getFullYear();
+  const currentYear = currentFederalFiscalYear(); // fiscal_year is FY-numbered (Oct 1 rolls it)
   const key = `setaside-lookup:${[...ueis].sort().join(',')}:v1`;
   // Count set_aside INCLUDING "NO SET ASIDE" (do NOT filter it out) — a firm's set-aside chip must be
   // measured against its WHOLE award mix, not just its set-aside awards. Otherwise a mega-prime like

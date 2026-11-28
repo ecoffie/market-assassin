@@ -298,7 +298,7 @@ function addProductEntries() {
     ].join('\n\n'),
   });
 
-  // Security and data handling (Eric, 2026-11-28). ONLY claims from src/app/app/trust/page.tsx and
+  // Security and data handling (Eric, 2026-11-28). ONLY claims from the /trust page (src/lib/public-site/trust-content.ts) and
   // docs/SECURITY-CUSTOMER-FACING.md; connected-file wording from ACCESS_DISCLOSURE (src/lib/connected-apps/config.ts).
   // Eric: lead with what Mindy HAS. A limit is said only when the question asks about that thing, in one honest line
   // (security_soc2 / security_gov_authorization / security_cui). Contact: the trust page's own address.
@@ -311,7 +311,7 @@ function addProductEntries() {
       'is my data safe', 'is my data secure', 'do you train AI on my data', 'who can see my files', 'I have a security questionnaire',
       'can I delete my data', 'how secure is Mindy',
     ],
-    routes: ['/app/trust', '/app'],
+    routes: ['/trust', '/app'],
     answer: [
       'Here is how Mindy protects what you put in it:',
       steps([
@@ -322,7 +322,7 @@ function addProductEntries() {
         `**Export or delete it yourself.** In ${link('My Vault', '/app?panel=vault')} you can export everything as one file, or delete your vault and every uploaded file permanently.`,
       ]),
       'Files from Google Drive or OneDrive: Mindy reads only the files you pick, when you ask a question about them.',
-      `More detail is on ${link('the trust page', '/app/trust')}. ${SECURITY_CONTACT}`,
+      `More detail is on ${link('the trust page', '/trust')}. ${SECURITY_CONTACT}`,
     ].join('\n\n'),
   });
 
@@ -330,11 +330,11 @@ function addProductEntries() {
     id: 'security_soc2',
     kind: 'product',
     triggers: ['are you SOC 2 certified', 'do you have a SOC 2 report', 'is Mindy SOC 2 compliant'],
-    routes: ['/app/trust'],
+    routes: ['/trust'],
     answer: [
       'Mindy runs on SOC 2 certified infrastructure (Vercel and Supabase); Mindy itself does not hold its own SOC 2 report.',
       SECURITY_SUMMARY,
-      `More detail is on ${link('the trust page', '/app/trust')}. ${SECURITY_CONTACT}`,
+      `More detail is on ${link('the trust page', '/trust')}. ${SECURITY_CONTACT}`,
     ].join('\n\n'),
   });
 
@@ -342,11 +342,11 @@ function addProductEntries() {
     id: 'security_gov_authorization',
     kind: 'product',
     triggers: ['are you FedRAMP authorized', 'is Mindy CMMC compliant', 'do you have FedRAMP'],
-    routes: ['/app/trust'],
+    routes: ['/trust'],
     answer: [
       'Mindy is a commercial product built on SOC 2 certified infrastructure (Vercel and Supabase); it is not FedRAMP authorized and has not been assessed under CMMC. Deployment inside your own government-authorized cloud environment is on our roadmap for contracts that require it; ask us and we\'ll tell you exactly where it stands.',
       SECURITY_SUMMARY,
-      `More detail is on ${link('the trust page', '/app/trust')}. ${SECURITY_CONTACT}`,
+      `More detail is on ${link('the trust page', '/trust')}. ${SECURITY_CONTACT}`,
     ].join('\n\n'),
   });
 
@@ -354,11 +354,11 @@ function addProductEntries() {
     id: 'security_cui',
     kind: 'product',
     triggers: ['can I upload CUI', 'is Mindy approved for classified information', 'can we store controlled unclassified information'],
-    routes: ['/app/trust'],
+    routes: ['/trust'],
     answer: [
       'Keep classified information and Controlled Unclassified Information (CUI) out of Mindy; it is not authorized to process them. Everything else you upload stays in your private vault.',
       SECURITY_SUMMARY,
-      `More detail is on ${link('the trust page', '/app/trust')}. ${SECURITY_CONTACT}`,
+      `More detail is on ${link('the trust page', '/trust')}. ${SECURITY_CONTACT}`,
     ].join('\n\n'),
   });
 }

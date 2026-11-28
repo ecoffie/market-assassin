@@ -25,12 +25,12 @@ export const LAZY_CONTRACTORS_BLUEPRINT = {
   /** Typed a name + email on the form but did not register. A GHL email workflow nudges these
    *  (email only — no text consent was given); removed when they register. */
   startedTag: 'lcb-started-not-registered',
-  /** Live-only form: registered attendees claim extra Mindy credits, granted on submit. */
+  /** Claim form: any signed-in Mindy account claims extra credits, granted on submit. */
   claimPath: '/lazy-contractors-blueprint/claim',
   claimCredits: 1000,
-  /** Claim window: Sat Nov 28, 11:00 AM – 3:00 PM ET (EST, UTC-5). */
+  /** Claim window: Sat Nov 28, 11:00 AM ET through the end of Mon Nov 30 (owner extended it, 2026-11-28). EST, UTC-5. */
   claimOpensAt: '2026-11-28T16:00:00Z',
-  claimClosesAt: '2026-11-28T20:00:00Z',
+  claimClosesAt: '2026-12-01T05:00:00Z',
   /** Tag written on a successful claim (the dashboard's "Claimed credits" step reads it). */
   claimTag: 'mindy-day-bonus-claimed',
   /** GHL contact field that holds each registrant's personal Zoom link ({{contact.zoom_join_link}}). */
