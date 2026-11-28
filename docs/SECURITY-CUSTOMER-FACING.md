@@ -86,4 +86,4 @@ monitoring coverage as we grow.
 ---
 
 **Questions?** For security inquiries, security questionnaires, or to report a concern,
-contact us at **hello@govconedu.com** and we'll respond promptly.
+contact us at **admin@getmindy.ai** and we'll respond promptly.
