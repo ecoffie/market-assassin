@@ -327,7 +327,9 @@ export async function expiringContracts(
     const lookup = opt.lookup ?? usaspendingCompetitionLookup;
     const started = Date.now();
     const budgetMs = opt.budgetMs ?? 10_000;
-    const facts = await competitionFactsFor(toCheck, lookup, { budgetMs });
+    // The row's agency / incumbent confirm a raw-PIID resolution (competition-facts pickUniqueAward).
+    const hints = new Map([...standalone, ...expiringOrders].map((c) => [c.contract_id, { agency: c.awarding_agency ?? null, recipient: c.incumbent_name ?? null }]));
+    const facts = await competitionFactsFor(toCheck, lookup, { budgetMs, hints });
     // Orders whose own record leaves competition OR the offer count unestablished: read the parent vehicle's record
     // (same budget). Previously only class=unknown orders were sent, so an order classed from its own record but
     // missing its offer count never got the vehicle's count — offers appeared on some orders and not others.

@@ -162,5 +162,11 @@ describe('place of performance and period ends from the award record (Q13/Q26 ci
     // The order's OWN set-aside is never replaced by the vehicle's.
     expect(by.ORD6).toMatchObject({ set_aside_type: 'SB-Total', set_aside_type_source: 'usaspending_award' });
   });
+  it('the row\'s awarding agency and incumbent reach the lookup (they confirm a raw-PIID resolution)', async () => {
+    const seen: Array<[string, unknown]> = [];
+    queryMock.mockResolvedValue({ contracts: [{ ...row('36C25726P0687'), awarding_agency: 'Department of Veterans Affairs', incumbent_name: 'ACME' }], total: 1, count: 1, duplicates_collapsed: 0, degraded: false, window: WINDOW });
+    await expiringContracts({ naics: '238220' }, { vehicleLookup: async () => null, competition: { lookup: async (id: string, hint?: unknown) => { seen.push([id, hint]); return null; } } });
+    expect(seen).toEqual([['36C25726P0687', { agency: 'Department of Veterans Affairs', recipient: 'ACME' }]]);
+  });
 });
 
