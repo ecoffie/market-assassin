@@ -7,7 +7,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const queryMock = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/recompete/query', () => ({ queryExpiringContracts: queryMock }));
 
-import { expiringContracts, COMPETITION_LOOKUP_CAP } from './expiring-contracts';
+import { expiringContracts, COMPETITION_LOOKUP_CAP, orderLookupCandidates } from './expiring-contracts';
 import type { AwardCompetitionFields } from '@/lib/opportunities/competition-facts';
 
 const WINDOW = { after: '2026-11-27', through: '2028-05-27', as_of: '2026-11-27', months: 18 };
@@ -48,8 +48,10 @@ describe('competition on expiring contracts', () => {
     queryMock.mockResolvedValue({ contracts: ids.map(row), total: ids.length, count: ids.length, duplicates_collapsed: 0, degraded: false, window: WINDOW });
     const r = await expiringContracts({ naics: '238220' }, opts);
     expect(lookup).toHaveBeenCalledTimes(COMPETITION_LOOKUP_CAP);
-    expect(r.contracts.at(-1)!.competition).toBeNull();
-    expect(r.contracts.at(-1)!.competition_status).toBe('not_checked');
+    // Equal set-aside and end date → the contract_id tie-break decides; exactly 3 rows are not checked.
+    const unchecked = r.contracts.filter((c) => c.competition_status === 'not_checked');
+    expect(unchecked).toHaveLength(3);
+    for (const c of unchecked) expect(c.competition).toBeNull();
     expect(r._meta.competition!.coverage_line).toMatch(/3 not checked \(lookup cap\)/);
     expect(r._meta.competition).toMatchObject({ checked: COMPETITION_LOOKUP_CAP, not_checked: 3 });
   });
@@ -167,6 +169,38 @@ describe('place of performance and period ends from the award record (Q13/Q26 ci
     queryMock.mockResolvedValue({ contracts: [{ ...row('36C25726P0687'), awarding_agency: 'Department of Veterans Affairs', incumbent_name: 'ACME' }], total: 1, count: 1, duplicates_collapsed: 0, degraded: false, window: WINDOW });
     await expiringContracts({ naics: '238220' }, { vehicleLookup: async () => null, competition: { lookup: async (id: string, hint?: unknown) => { seen.push([id, hint]); return null; } } });
     expect(seen).toEqual([['36C25726P0687', { agency: 'Department of Veterans Affairs', recipient: 'ACME' }]]);
+  });
+});
+
+describe('D1c: which rows get the capped lookup (order only; cap and budget unchanged)', () => {
+  const r = (id: string, sa: string | null, end: string) => ({ contract_id: id, set_aside_type: sa, period_of_performance_current_end: end });
+  it('eligible set-aside first, then unknown/restricted before full & open, then soonest end, then contract_id', () => {
+    const rows = [
+      r('F1', 'Full & Open (no set-aside)', '2026-12-01'),
+      r('U1', null, '2027-04-30'),
+      r('S2', 'SDVOSB', '2027-09-29'),
+      r('S1', 'SDVOSB', '2027-04-30'),
+      r('W1', 'WOSB', '2026-12-15'),
+      r('S0', 'SDVOSB', '2027-04-30'),
+    ];
+    expect(orderLookupCandidates(rows, ['SDVOSB'])).toEqual(['S0', 'S1', 'S2', 'W1', 'U1', 'F1']);
+    expect(orderLookupCandidates(rows)).toEqual(['W1', 'S0', 'S1', 'U1', 'S2', 'F1']);
+  });
+  it('is deterministic regardless of input order, and de-duplicates ids', () => {
+    const rows = [r('B', null, '2027-01-01'), r('A', null, '2027-01-01'), r('A', null, '2027-01-01')];
+    expect(orderLookupCandidates(rows)).toEqual(['A', 'B']);
+    expect(orderLookupCandidates([...rows].reverse())).toEqual(['A', 'B']);
+  });
+  it('a national search: later-ending set-aside rows are looked up ahead of earlier full-and-open ones; cap unchanged', async () => {
+    const early = Array.from({ length: COMPETITION_LOOKUP_CAP }, (_, i) => ({ ...row(`F${String(i).padStart(2, '0')}`), set_aside_type: 'Full & Open (no set-aside)', period_of_performance_current_end: '2026-12-01' }));
+    const late = { ...row('36C24823P1069'), set_aside_type: 'SDVOSB', period_of_performance_current_end: '2027-04-30' };
+    queryMock.mockResolvedValue({ contracts: [...early, late], total: 51, count: 51, duplicates_collapsed: 0, degraded: false, window: WINDOW });
+    const seen: string[] = [];
+    const res = await expiringContracts({ naics: '238220', eligible_set_asides: ['SDVOSB'] }, { vehicleLookup: async () => null, competition: { lookup: async (id: string) => { seen.push(id); return { extent_competed: 'A' }; } } });
+    expect(seen).toHaveLength(COMPETITION_LOOKUP_CAP);
+    expect(seen[0]).toBe('36C24823P1069');
+    expect(res.contracts.find((c) => c.contract_id === '36C24823P1069')!.competition_status).toBe('checked');
+    expect(res.contracts.map((c) => c.contract_id)).toEqual([...early.map((c) => c.contract_id), '36C24823P1069']); // returned order unchanged
   });
 });
 

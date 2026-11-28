@@ -112,6 +112,35 @@ export function fillAwardRecordFields<T extends ExpiringContract & WithCompetiti
   return out;
 }
 
+/**
+ * Pure. The order in which rows receive the capped competition lookup (COMPETITION_LOOKUP_CAP; budget unchanged).
+ * Before: the first N by end date, so a national search's later-ending small set-aside awards — the ones a
+ * least-competition answer ranks — were "not checked" (36C24823P1069, 36C25024P1895). Now, deterministically:
+ *   1. rows whose stored set-aside is one the caller can bid (eligible_set_asides), when given;
+ *   2. rows whose set-aside is unknown or restricted, before rows known to be full and open;
+ *   3. soonest end date; 4. contract_id (stable tie-break).
+ * Every row is still returned in its original order; only who is looked up changes.
+ */
+export function orderLookupCandidates(
+  rows: Array<Pick<ExpiringContract, 'contract_id' | 'set_aside_type' | 'period_of_performance_current_end'>>,
+  eligible?: string[] | null,
+): string[] {
+  const elig = new Set((eligible || []).map((e) => e.trim().toUpperCase()).filter(Boolean));
+  const fullOpen = (sa: string | null | undefined) => !!sa && /full\s*(&|and)\s*open|no set.?aside|unrestricted/i.test(sa);
+  const seen = new Set<string>();
+  const uniq = rows.filter((r) => r.contract_id && !seen.has(r.contract_id) && (seen.add(r.contract_id), true));
+  const key = (r: (typeof uniq)[number]) => [
+    elig.size && r.set_aside_type && elig.has(r.set_aside_type.trim().toUpperCase()) ? 0 : 1,
+    fullOpen(r.set_aside_type) ? 1 : 0,
+  ];
+  return uniq
+    .map((r) => ({ r, k: key(r) }))
+    .sort((a, b) => a.k[0] - b.k[0] || a.k[1] - b.k[1]
+      || String(a.r.period_of_performance_current_end ?? '9999').localeCompare(String(b.r.period_of_performance_current_end ?? '9999'))
+      || String(a.r.contract_id).localeCompare(String(b.r.contract_id)))
+    .map((x) => x.r.contract_id);
+}
+
 export type ExpiringOrderInWindow = ExpiringContract & WithCompetition & {
   parent_vehicle_piid: string | null;
   vehicle_ordering_end_date: string | null;
@@ -323,7 +352,9 @@ export async function expiringContracts(
   if (deps.competition) {
     const opt = typeof deps.competition === 'object' ? deps.competition : {};
     const candidates = [...standalone, ...expiringOrders].map((c) => c.contract_id).filter(Boolean) as string[];
-    const toCheck = [...new Set(candidates)].slice(0, COMPETITION_LOOKUP_CAP);
+    // Which rows get the capped lookup: ordered by what the answer ranks on, not end date alone (Agent 4 D1c).
+    const toCheck = orderLookupCandidates([...standalone, ...expiringOrders], input.eligible_set_asides)
+      .slice(0, COMPETITION_LOOKUP_CAP);
     const lookup = opt.lookup ?? usaspendingCompetitionLookup;
     const started = Date.now();
     const budgetMs = opt.budgetMs ?? 10_000;
