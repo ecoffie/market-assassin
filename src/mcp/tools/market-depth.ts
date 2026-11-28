@@ -180,7 +180,7 @@ export async function assessMarketDepth(input: MarketDepthToolInput): Promise<Ma
         : 'No grounded depth; report the Rule of Two as unmet rather than inventing vendors.',
       key_caveats: [
         'A determination is only as current as data_as_of (latest SAM entities sync); verify active registration before relying on it.',
-        'Set-aside eligibility uses SAM certifications: 8(a)/HUBZone are SBA-vetted; WOSB/SDVOSB/VOSB are self-certified — weight accordingly.',
+        'Set-aside eligibility uses SAM certifications: 8(a)/HUBZone are SBA-vetted; WOSB/SDVOSB/VOSB are self-certified — weight accordingly, and never call a self-certified type "SBA-certified". Each business carries certificationStatus (current / expired / unknown / self_certified, from the dated SBA record vs today); an expired certification is in certificationsExpired, is NOT held, and is not in certifications[]. unknown = no dated record: say "not confirmed".',
       ],
     };
   }
