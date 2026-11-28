@@ -3,6 +3,7 @@
 // API: https://api.usaspending.gov/api/v2
 
 import { AgencyIntelligence, FetcherOptions } from '../types';
+import { currentFederalFiscalYear, lastCompleteFederalFiscalYear } from '@/lib/contractor/award-history-shape';
 
 const USASPENDING_API = 'https://api.usaspending.gov/api/v2';
 
@@ -54,7 +55,8 @@ export function describeAgencySpending(agency: {
 export async function fetchAgencySpendingPatterns(
   options: FetcherOptions = {}
 ): Promise<AgencyIntelligence[]> {
-  const { fiscalYear = new Date().getFullYear(), limit = 200, dryRun = false } = options;
+  // LABEL only: toptier_agencies reports USAspending's CURRENT federal FY, so the row is named for it.
+  const { fiscalYear = currentFederalFiscalYear(), limit = 200, dryRun = false } = options;
 
   const results: AgencyIntelligence[] = [];
 
@@ -106,7 +108,9 @@ export async function fetchNAICSSpending(
   naicsCode: string,
   options: FetcherOptions = {}
 ): Promise<AgencyIntelligence[]> {
-  const { fiscalYear = new Date().getFullYear(), limit = 20, dryRun = false } = options;
+  // QUERY WINDOW (Oct 1 FY-1 .. Sep 30 FY): a spending PATTERN uses the latest COMPLETE federal FY, never the current
+  // partial one (in November the current FY holds ~2 months of data and would be stored as a full year).
+  const { fiscalYear = lastCompleteFederalFiscalYear(), limit = 20, dryRun = false } = options;
 
   const results: AgencyIntelligence[] = [];
 

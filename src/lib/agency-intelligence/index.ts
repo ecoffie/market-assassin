@@ -15,6 +15,7 @@ import { fetchAgencySpendingPatterns, fetchNAICSSpending, fetchSubtierAgencies }
 import { batchVerify, quickVerify } from './verifier';
 import agencyPainPointsJson from '@/data/agency-pain-points.json';
 import { resolveAgency } from '@/lib/strategic-intel/agency-resolver';
+import { currentFederalFiscalYear } from '@/lib/contractor/award-history-shape';
 import { isUnsupportedBudgetClaim } from '@/lib/strategic-intel/unsupported-budget-claim';
 import { isCurrentLegacyGao, legacyGaoDateLabel } from './legacy-gao-currency';
 import { labelHistoricalGaoPainPoint } from '@/lib/strategic-intel/legacy-gao-painpoints';
@@ -49,7 +50,8 @@ export async function syncAllSources(
   bySource: Record<string, number>;
   errors: string[];
 }> {
-  const { verify = false, dryRun = false, fiscalYear = new Date().getFullYear() } = options;
+  // Labels the sync (passed to the toptier label fetcher). Query windows choose their own year in each fetcher.
+  const { verify = false, dryRun = false, fiscalYear = currentFederalFiscalYear() } = options;
 
   console.log(`[AgencyIntel] Starting full sync for FY${fiscalYear}...`);
 
@@ -297,7 +299,9 @@ export async function getIntelligenceForBriefing(
     .from('agency_intelligence_agency_safe')
     .select('*')
     .in('agency_name', canonical)
-    .gte('fiscal_year', new Date().getFullYear() - 1)
+    // Tolerant: rows labelled by the old calendar-year default (e.g. FY2025/2026) must not drop out when labels
+    // move to the federal FY. currentFederalFiscalYear() − 2 = 2025 in November 2026.
+    .gte('fiscal_year', currentFederalFiscalYear() - 2)
     .order('verified', { ascending: false })
     .order('updated_at', { ascending: false })
     .limit(limit);
