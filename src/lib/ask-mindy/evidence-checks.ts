@@ -70,6 +70,11 @@ export interface CandidateRecord {
   number_of_offers_source?: string | null;
   /** usaspending_award / usaspending_parent_idv when set_aside_type was filled from the award record, stored otherwise. */
   set_aside_source?: string | null;
+  /**
+   * true = the award record was read (a null offers / option end then means NOT REPORTED on it); false = it was not
+   * read (past the budget or a failed lookup), so those facts are NOT CHECKED. Unset = enrichment did not run.
+   */
+  award_record_checked?: boolean;
   capture_start_passed?: boolean | string | null;
   /** 'open' = a live SAM notice; 'forecast' = an agency's planned purchase; default = a contract coming back. */
   kind?: 'open' | 'recompete' | 'forecast';
@@ -339,8 +344,8 @@ export function checkRecord(
 export function enrichRecordsWithCompetition<T extends CandidateRecord>(records: T[], competition: Map<string, CompetitionFacts>): T[] {
   return records.map((r) => {
     const f = competition.get(r.contract_id);
-    if (!f || f.source === 'none') return r;
-    const out = { ...r } as T;
+    if (!f || f.source === 'none') return { ...r, award_record_checked: false };
+    const out = { ...r, award_record_checked: true } as T;
     if (!out.set_aside_type && f.set_aside_reported) {
       out.set_aside_type = setAsideLabelFromRecord(f.set_aside_reported);
       out.set_aside_source = f.set_aside_source ?? 'usaspending_award';

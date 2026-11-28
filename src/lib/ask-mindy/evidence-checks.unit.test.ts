@@ -222,11 +222,16 @@ describe('D1: award-record facts already looked up reach the records (36C24823P1
     const c = checkRecord(r, {} as never, { certifications: [] } as never, facts);
     expect(c.barriers.concat(c.exclusions).map((x) => x.code).join(' ')).toMatch(/set_aside_cert/);
   });
-  it('a stored set-aside is kept (source stored); an unknown record leaves the row unchanged', () => {
+  it('a stored set-aside is kept (source stored); an unread record is flagged not checked', () => {
     const [kept] = enrichRecordsWithCompetition([{ ...rec, set_aside_type: '8(a)' }], new Map([[rec.contract_id, facts]]));
     expect(kept).toMatchObject({ set_aside_type: '8(a)', set_aside_source: 'stored' });
     const [same] = enrichRecordsWithCompetition([rec], new Map([[rec.contract_id, classifyCompetition(null)]]));
-    expect(same).toBe(rec);
+    expect(same).toEqual({ ...rec, award_record_checked: false });
+    const [missing] = enrichRecordsWithCompetition([rec], new Map());
+    expect(missing.award_record_checked).toBe(false);
+    const [read] = enrichRecordsWithCompetition([rec], new Map([[rec.contract_id, classifyCompetition({ extent_competed: 'A' })]]));
+    expect(read.award_record_checked).toBe(true);
+    expect(read.number_of_offers ?? null).toBeNull();
   });
 });
 
