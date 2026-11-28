@@ -151,6 +151,7 @@ import { capabilityPlannerNote, interpretCapabilityNaics } from '@/lib/market/ca
 import { guardUnstatedStates, guardUnstatedCities } from '@/lib/chat/stated-filters';
 import { parseDisplayHint, displayHintNote } from '@/lib/chat/display-hint';
 import { appActionsEnabledFor, parseActionSurface, actionNamesFor, createAppActionProposer, proposeAppActionToolDef, PROPOSE_APP_ACTION, APP_ACTIONS_NOTE, type AppActionProposer, actionOwnedWriteToolsFor } from '@/lib/chat/app-actions/propose';
+import { checkClaims, claimRewriteNote, claimCorrectionLead, claimGuardEnabledFor } from '@/lib/ask-mindy/claim-guard';
 import { fileControlsNote } from '@/lib/ask-mindy/file-controls';
 import { QUESTION_OVER_PROFILE, OUTREACH_AND_PLAN_RULES, ATTACHED_FACTS_SOURCED, DEFENSE_LAG_LINE } from '@/lib/ask-mindy/outreach-rules';
 import { compileIntent, enforceIntent, dedupeToolCalls, isMapScopeNote, splitViewPreamble } from '@/lib/chat/intent-compiler';
@@ -1478,6 +1479,33 @@ export async function POST(request: NextRequest) {
                 },
               });
               rmTrace.figure_check = { untraceable: grounded.untraceable, revised: grounded.revised, disclosed: grounded.disclosed };
+              // Claims checked in code against this turn's records (production recheck 2026-11-28): set-aside and
+              // share claims, "SBA-certified", coverage contradictions, ended contracts presented as current. One
+              // rewrite (tools off); a claim that survives gets a correction from the records at the top.
+              if (claimGuardEnabledFor(auth.email)) {
+                const claimEvidence = [...loop.evidence, ...attachedBlocks];
+                const first = checkClaims(grounded.text, claimEvidence, today);
+                if (first.length) {
+                  let text = grounded.text;
+                  try {
+                    const r = await client.messages.create({
+                      model, max_tokens: 16_000, system: researchSystemPrompt({ today, profileBlock: userProfileBlock, attachments: attachedBlocks }),
+                      messages: [{ role: 'user', content: `${claimRewriteNote(first)}\n\nANSWER TO REWRITE:\n${grounded.text}` }],
+                    }, { timeout: 90_000, maxRetries: 0 });
+                    const t = r.content.filter((b) => b.type === 'text').map((b) => (b as Anthropic.TextBlock).text).join('').trim();
+                    if (t) text = t;
+                  } catch { /* keep the grounded text; the correction lead below still applies */ }
+                  const still = checkClaims(text, claimEvidence, today);
+                  grounded.text = still.length ? `${claimCorrectionLead(still)}\n${text}` : text;
+                  // Every firing, for the beta firing-rate read: kind, the answer's words, what the record shows. No personal data.
+                  rmTrace.claim_check = {
+                    found: first.map((i) => `${i.kind}:${i.id ?? ''}`),
+                    corrected: still.length ? still.map((i) => `${i.kind}:${i.id ?? ''}`) : [],
+                    revised: text !== grounded.text || !still.length,
+                    firings: first.map((i) => ({ kind: i.kind, ...(i.id ? { contract: i.id } : {}), sentence: i.sentence ?? '', record: i.correction })),
+                  };
+                }
+              }
               if (rmDeliverables.length) { rmTrace.deliverables = { files: rmDeliverables }; send({ type: 'deliverables', files: rmDeliverables }); }
               if (rmReport) {
                 const rep = rmReport as { report_id: string | null; url: string | null; title: string; html: string };

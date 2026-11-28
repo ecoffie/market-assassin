@@ -84,10 +84,13 @@ describe('production re-check fixes (2026-11-28)', () => {
     expect(COMPETITION_ANSWER_RULES).toMatch(/when a row's competition\.order_competed_among_holders is false.* say "competed vehicle; this order was issued without competition among holders \(exception: <order_fair_opportunity>\)", quoting order_fair_opportunity verbatim/);
     expect(COMPETITION_ANSWER_RULES).toMatch(/Never call such an order competed or low-competition, or count it as one offer\. order_competed_among_holders null means NOT REPORTED, never false/);
   });
-  it('5a. certifications from search results are "has or had … per Mindy\'s records" until lookup_sam_entity confirms; confirm before recommending for a set-aside', () => {
-    expect(TEAMING_RULES).toMatch(/search_contractors and find_capable_contractors return certifications as yes\/no flags with no dates/);
-    expect(TEAMING_RULES).toMatch(/say the firm "has or had <certification> per Mindy's records" until lookup_sam_entity confirms it \(its certification_status\[\] entry: status active, exit_date not past/);
-    expect(TEAMING_RULES).toMatch(/Before recommending a firm FOR a set-aside, confirm with lookup_sam_entity, or say the certification is unconfirmed/);
+  it('5a. certifications from market lists (assess_market_depth) are asserted; certificationStatus when present; wins_set_asides is work won (Agent 3 correction)', () => {
+    expect(TEAMING_RULES).toMatch(/assess_market_depth businesses\[\]\.certifications are ASSERTED \("has or had"\) and can include an expired 8\(a\) or HUBZone: say "listed in SAM, not confirmed current"/);
+    expect(TEAMING_RULES).toMatch(/When businesses\[\]\.certificationStatus is returned, use its status \(current, expired, unknown, not_confirmed; an older self_certified value means the same as not_confirmed\) and expires_on: an expired program is "<program> expired <date>", never presented as held; not_confirmed is "listed in SAM as <type>; SBA certification not confirmed here"/);
+    expect(TEAMING_RULES).toMatch(/find_capable_contractors wins_set_asides is set-aside work WON, not a certification held; search_contractors returns no certifications/);
+    expect(TEAMING_RULES).toMatch(/The per-firm source of truth is lookup_sam_entity certification_status\[\] \(status active, exit_date not past\)/);
+    expect(TEAMING_RULES).not.toMatch(/search_contractors and find_capable_contractors return certifications/);
+    expect(TEAMING_RULES).toMatch(/never for WOSB, SDVOSB or VOSB from a market list/);
   });
   it('5b. counts: "showing N of TOTAL"; the shown count is never the total; a full page without a total says there may be more', () => {
     // #2601 fields (Agent 3): total, showing, truncated, stage_counts, active_total, completed_total, count_note.
