@@ -66,7 +66,9 @@ describe('production re-check fixes (2026-11-28)', () => {
   });
   it('3b. never "SBA-certified" without an SBA certification; self-certified WOSB/VOSB says so', () => {
     expect(TEAMING_RULES).toMatch(/Never say "SBA-certified" unless the record shows an SBA certification/);
-    expect(TEAMING_RULES).toMatch(/A self-certified WOSB or VOSB is "self-certified <status> in SAM"/);
+    // SBA certifies WOSB/EDWOSB (since 2020) and SDVOSB/VOSB (VetCert, since 2023): "self-certified" is wrong today.
+    expect(TEAMING_RULES).toMatch(/a WOSB, EDWOSB, SDVOSB or VOSB status is "listed in SAM as <type>; SBA certification not confirmed here" \(SBA certifies all four today\), never "self-certified"/);
+    expect(ANSWER_TRUST_RULES.replace(/never "self-certified"/g, '')).not.toMatch(/self-certified/i);
   });
   it('3c. "counts toward your <group> share" only with a set-aside award or a reported subcontracting goal', () => {
     expect(TEAMING_RULES).toMatch(/never say "my work counts toward your <group> share" .* unless the cited award was set aside for that group or the prime has a reported subcontracting goal for it\. Otherwise pitch on capability and past work/);
@@ -82,10 +84,13 @@ describe('production re-check fixes (2026-11-28)', () => {
     expect(COMPETITION_ANSWER_RULES).toMatch(/when a row's competition\.order_competed_among_holders is false.* say "competed vehicle; this order was issued without competition among holders \(exception: <order_fair_opportunity>\)", quoting order_fair_opportunity verbatim/);
     expect(COMPETITION_ANSWER_RULES).toMatch(/Never call such an order competed or low-competition, or count it as one offer\. order_competed_among_holders null means NOT REPORTED, never false/);
   });
-  it('5a. certifications from search results are "has or had … per Mindy\'s records" until lookup_sam_entity confirms; confirm before recommending for a set-aside', () => {
-    expect(TEAMING_RULES).toMatch(/search_contractors and find_capable_contractors return certifications as yes\/no flags with no dates/);
-    expect(TEAMING_RULES).toMatch(/say the firm "has or had <certification> per Mindy's records" until lookup_sam_entity confirms it \(its certification_status\[\] entry: status active, exit_date not past/);
-    expect(TEAMING_RULES).toMatch(/Before recommending a firm FOR a set-aside, confirm with lookup_sam_entity, or say the certification is unconfirmed/);
+  it('5a. certifications from market lists (assess_market_depth) are asserted; certificationStatus when present; wins_set_asides is work won (Agent 3 correction)', () => {
+    expect(TEAMING_RULES).toMatch(/assess_market_depth businesses\[\]\.certifications are ASSERTED \("has or had"\) and can include an expired 8\(a\) or HUBZone: say "listed in SAM, not confirmed current"/);
+    expect(TEAMING_RULES).toMatch(/When businesses\[\]\.certificationStatus is returned, use its status \(current, expired, unknown, not_confirmed; an older self_certified value means the same as not_confirmed\) and expires_on: an expired program is "<program> expired <date>", never presented as held; not_confirmed is "listed in SAM as <type>; SBA certification not confirmed here"/);
+    expect(TEAMING_RULES).toMatch(/find_capable_contractors wins_set_asides is set-aside work WON, not a certification held; search_contractors returns no certifications/);
+    expect(TEAMING_RULES).toMatch(/The per-firm source of truth is lookup_sam_entity certification_status\[\] \(status active, exit_date not past\)/);
+    expect(TEAMING_RULES).not.toMatch(/search_contractors and find_capable_contractors return certifications/);
+    expect(TEAMING_RULES).toMatch(/never for WOSB, SDVOSB or VOSB from a market list/);
   });
   it('5b. counts: "showing N of TOTAL"; the shown count is never the total; a full page without a total says there may be more', () => {
     // #2601 fields (Agent 3): total, showing, truncated, stage_counts, active_total, completed_total, count_note.
@@ -98,5 +103,20 @@ describe('production re-check fixes (2026-11-28)', () => {
     expect(ANSWER_TRUST_RULES).toContain(TEAMING_RULES);
     expect(ANSWER_TRUST_RULES).toContain(AMOUNT_RULES);
     expect(RESEARCH_INSTRUCTIONS).toContain(TEAMING_RULES);
+  });
+});
+
+describe('deadline conflicts (29 Palms, N6247327R0011, 2026-11-28)', () => {
+  it('a conflict states the record deadline first, then the other date to confirm; never "not established"', () => {
+    expect(DATE_KIND_RULES).toMatch(/when lookup_solicitation returns deadline_conflict true, the deadline is still ESTABLISHED\. State response_deadline from the record \("responses due <date>"\)/);
+    expect(DATE_KIND_RULES).toMatch(/for deadline_conflict_reasons lot_due_dates, "the notice text also mentions <lot_deadlines date> \(<lot>\); confirm on SAM\.gov"/);
+    expect(DATE_KIND_RULES).toMatch(/for sibling_notices, "another version of this notice lists <date>; confirm on SAM\.gov"/);
+    expect(DATE_KIND_RULES).toMatch(/A deadline conflict is never "not established"; only a null response_deadline is/);
+  });
+  it('the field names match lookup_solicitation', () => {
+    const src = readFileSync(join(process.cwd(), 'src/lib/sam/lookup-solicitation.ts'), 'utf8');
+    for (const f of ['response_deadline: string | null;', 'deadline_conflict: boolean;', 'deadline_conflict_reasons: DeadlineConflictReason[];', 'lot_deadlines: LotDeadline[];']) expect(src).toContain(f);
+    const ids = readFileSync(join(process.cwd(), 'src/lib/sam/notice-identity.ts'), 'utf8');
+    expect(ids).toContain("export type DeadlineConflictReason = 'sibling_notices' | 'lot_due_dates';");
   });
 });

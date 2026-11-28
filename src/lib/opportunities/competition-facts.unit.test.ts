@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { classifyCompetition, competitionFactsFor, competitionCounts, fetchAwardCompetition, awardRecordFacts, orderFairOpportunity, toGeneratedAwardId, pickUniqueAward, searchPiidHits } from './competition-facts';
+import { classifyCompetition, competitionFactsFor, competitionCounts, fetchAwardCompetition, awardRecordFacts, orderFairOpportunity, toGeneratedAwardId, pickUniqueAward, searchPiidHits, compactCompetition } from './competition-facts';
 
 // Field values copied from the live USASpending award records (2026-11-16).
 const GULFSTREAM_GOODWILL = { // W912EP22C0005 — the $15.4M row the FL answer called "Full and open"
@@ -159,6 +159,16 @@ describe('searchPiidHits: a full result page means uniqueness cannot be proven',
   });
   it('a failed search → null (unknown, not absent)', async () => {
     expect(await searchPiidHits('P1', 1000, (async () => ({ ok: false })) as unknown as typeof fetch)).toBeNull();
+  });
+});
+
+describe('D1: compactCompetition keeps offers, set-aside and the option end on list items', () => {
+  it('36C25024P1895 shape: 2 offers, SDVOSB, options to 2029-09-29', () => {
+    const f = classifyCompetition({ extent_competed: 'A', number_of_offers_received: '2', type_set_aside_description: 'SERVICE DISABLED VETERAN OWNED SMALL BUSINESS SET-ASIDE', period_current_end: '2027-09-29', period_potential_end: '2029-09-29 00:00:00' });
+    expect(compactCompetition(f)).toEqual({ class: 'competed', label: 'Competed · SDVOSB', offers: 2, offers_source: 'usaspending_award', set_aside: 'SDVOSB', set_aside_source: 'usaspending_award', current_end: '2027-09-29', potential_end: '2029-09-29' });
+  });
+  it('unknown → nulls, never zero', () => {
+    expect(compactCompetition(classifyCompetition(null))).toMatchObject({ class: 'unknown', offers: null, set_aside: null, potential_end: null });
   });
 });
 
