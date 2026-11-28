@@ -122,11 +122,15 @@ const PIPELINE_SCAN_CAP = 2000;
  * Pure. total / showing / stage_counts / active_total / completed_total for get_my_pipeline.
  * Unknown is never zero: a failed or missing count leaves total null unless the item list itself was not capped.
  */
-export function pipelineTotals(shown: number, counts: PipelineCounts | null): Record<string, unknown> {
+export function pipelineTotals(shown: number, counts: PipelineCounts | null, scopeKind: 'own' | 'client' = 'own'): Record<string, unknown> {
+  // Own scope reads only the user's own rows; the Pipeline page also shows team-workspace pursuits. Say so on every
+  // count, so a lower number is never presented as the page's total (Agent 4, 2026-11-28).
+  const whose = scopeKind === 'client' ? "This client workspace's pursuits" : 'Your own pursuits';
+  const gap = scopeKind === 'client' ? '' : ' Team-workspace pursuits, if you have any, are counted only on the Pipeline page.';
   if (!counts) {
     return {
       total: null, showing: shown, truncated: null, stage_counts: null, active_total: null, completed_total: null,
-      count_note: `Showing ${shown} pursuits (soonest deadlines first). The total and stage breakdown could not be counted — do not state a total or per-stage counts; point to the Pipeline page for them.`,
+      count_note: `${whose}: showing ${shown} (soonest deadlines first). The total and stage breakdown could not be counted — do not state a total or per-stage counts; point to the Pipeline page for them.`,
     };
   }
   return {
@@ -137,8 +141,8 @@ export function pipelineTotals(shown: number, counts: PipelineCounts | null): Re
     active_total: counts.active_total,
     completed_total: counts.completed_total,
     count_note: counts.total > shown
-      ? `Showing ${shown} of ${counts.total} pursuits (soonest deadlines first; ${counts.active_total} active, ${counts.completed_total} completed). Counts match the Pipeline page (duplicates and archived pursuits excluded). Use total, stage_counts, active_total and completed_total — never the number of items.`
-      : `All ${counts.total} pursuits are listed (${counts.active_total} active, ${counts.completed_total} completed; duplicates and archived pursuits excluded, as on the Pipeline page).`,
+      ? `${whose}: showing ${shown} of ${counts.total} (soonest deadlines first; ${counts.active_total} active, ${counts.completed_total} completed), counted the way the Pipeline page counts (duplicates and archived pursuits excluded).${gap} Use total, stage_counts, active_total and completed_total — never the number of items.`
+      : `${whose}: all ${counts.total} are listed (${counts.active_total} active, ${counts.completed_total} completed; duplicates and archived pursuits excluded, as on the Pipeline page).${gap}`,
   };
 }
 
@@ -206,7 +210,7 @@ export function makeTier0Tools(
     });
     const rows = sorted.slice(0, PIPELINE_ITEM_CAP);
     // A full scan page means rows may exist past it: counts are then unknown (null), never a floor read as a total.
-    const totals = pipelineTotals(rows.length, all.length >= PIPELINE_SCAN_CAP ? null : pipelineCounts(inStage));
+    const totals = pipelineTotals(rows.length, all.length >= PIPELINE_SCAN_CAP ? null : pipelineCounts(inStage), scope.kind === 'client' ? 'client' : 'own');
     if (rows.length === 0) {
       return {
         ok: true,

@@ -197,7 +197,9 @@ describe('get_my_pipeline — counts match the Pipeline page (prod: 83 rows coun
     const r = await makeTier0Tools(stubDb(rows, { filters: [] }), 'eric@x.com').execute('get_my_pipeline', {}) as Record<string, unknown> & { items: unknown[] };
     expect(r).toMatchObject({ total: 28, showing: 25, count: 25, truncated: true, active_total: 17, completed_total: 11 });
     expect(r.stage_counts).toEqual({ tracking: 16, bidding: 1, won: 6, lost: 3, no_bid: 2 });
-    expect(String(r.count_note)).toMatch(/Showing 25 of 28 pursuits .*17 active, 11 completed/);
+    expect(String(r.count_note)).toMatch(/^Your own pursuits: showing 25 of 28 .*17 active, 11 completed/);
+    // The workspace gap is always stated in own scope, so a lower number is never read as the page's total.
+    expect(String(r.count_note)).toMatch(/Team-workspace pursuits, if you have any, are counted only on the Pipeline page/);
   });
 
   it('an archived NEWEST copy hides the pursuit (page order: de-dupe, then drop archived)', async () => {
