@@ -27,6 +27,11 @@ describe('deadlineDay — Eastern calendar day', () => {
     expect(deadlineDay(null)).toBeNull();
     expect(deadlineDay('not a date')).toBeNull();
   });
+  it('a written date in another format stays the written date (no zone shift in either direction)', () => {
+    expect(deadlineDay('December 17, 2026')).toBe('2026-12-17');
+    expect(deadlineDay('12/17/2026')).toBe('2026-12-17');
+    expect(deadlinesConflict('December 17, 2026', '2026-12-17')).toBe(false);
+  });
 });
 
 describe('the 29 Palms false conflict is gone', () => {

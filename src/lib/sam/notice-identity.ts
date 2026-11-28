@@ -43,9 +43,12 @@ export function deadlineDay(value: string | null | undefined): string | null {
   }
   const m = v.match(/(\d{4}-\d{2}-\d{2})/);
   if (m) return m[1];
+  // Anything else ("December 17, 2026", "12/17/2026") is a WRITTEN date with no zone: JS parses it as local
+  // midnight, so read the local date parts back — never shift it through a timezone (that would turn Dec 17 into
+  // Dec 16, the same bug in reverse), and never toISOString() (it shifts on a server east of UTC).
   const d = new Date(v);
   if (Number.isNaN(d.getTime())) return null;
-  return ET_DAY.format(d);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 export function deadlinesConflict(a: string | null | undefined, b: string | null | undefined): boolean {
