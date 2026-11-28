@@ -9,7 +9,7 @@
  * The iframe is script-less and sandboxed; it gets the HTML by srcDoc because an iframe cannot send auth.
  */
 import { useEffect, useState } from 'react';
-import { LoaderCircle, Maximize2, Minimize2 } from 'lucide-react';
+import { FileText, LoaderCircle, Maximize2, Minimize2, X } from 'lucide-react';
 import { authedFetch } from '@/components/app/authHeaders';
 import { GeneratedDownloadChips, type GeneratedDownloadFile } from './GeneratedDownloadChips';
 
@@ -35,6 +35,17 @@ export function previewCandidates(files: readonly GeneratedDownloadFile[]): stri
     return i < 0 ? 9 : i;
   };
   return [...usable].sort((a, b) => rank(a) - rank(b)).map((f) => f.document_id);
+}
+
+/** The card's title and version, read from the saved files (the Map's rule: the primary file's name without its
+ *  extension, and the highest version among the formats). */
+export function documentCard(files: readonly GeneratedDownloadFile[]): { title: string; version: number } {
+  const usable = files.filter((f) => f && f.document_id && f.format);
+  const primaryId = previewCandidates(usable)[0];
+  const primary = usable.find((f) => f.document_id === primaryId) || usable[0];
+  const version = usable.reduce((v, f) => Math.max(v, typeof f.version === 'number' ? f.version : 0), 0) || 1;
+  const title = String(primary?.file_name || 'Your document').replace(/\.(pdf|docx|xlsx|csv)$/i, '');
+  return { title, version };
 }
 
 type PreviewState =
@@ -116,9 +127,22 @@ export function ChatReportPreview({
   const [attempt, setAttempt] = useState(0);
   const idsKey = files ? previewCandidates(files).join(',') : '';
   const savedKey = saved ? saved.id : '';
+  // A document Mindy saved to the Vault starts as a card, exactly like the Map's Ask Mindy ("Open document" opens the
+  // rendered document; X or Esc closes it; the chat stays where it is). Nothing opens by itself. Packaged market
+  // reports keep their inline view.
+  const isVaultDocument = !inline?.html && !saved && !!idsKey;
+  const [docOpen, setDocOpen] = useState(false);
+  const showPane = !isVaultDocument || docOpen;
+  useEffect(() => {
+    if (!isVaultDocument || !docOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setDocOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isVaultDocument, docOpen]);
 
   useEffect(() => {
     if (inline?.html) return;
+    if (isVaultDocument && !docOpen) return;
     let cancelled = false;
     if (savedKey && saved) {
       void fetchSavedReport(saved).then((next) => { if (!cancelled) setState(next); });
@@ -127,7 +151,38 @@ export function ChatReportPreview({
     }
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [email, idsKey, savedKey, inline?.html, attempt]);
+  }, [email, idsKey, savedKey, inline?.html, attempt, isVaultDocument, docOpen]);
+
+  if (isVaultDocument && !docOpen) {
+    const card = documentCard(files || []);
+    return (
+      <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-emerald-500/30 bg-ground/60 px-3 py-2.5" data-testid="chat-document-card">
+        <FileText className="h-4 w-4 shrink-0 text-emerald-300" strokeWidth={2} />
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-[13px] font-semibold text-slate-50" data-testid="chat-document-title">{card.title}</div>
+          <div className="text-[11px] text-faint">
+            Version {card.version} · saved to your Vault ·{' '}
+            <a
+              href={MY_DOCUMENTS_HREF}
+              onClick={onOpenDocuments ? (e) => { e.preventDefault(); onOpenDocuments(); } : undefined}
+              className="text-sky-300 hover:underline"
+              data-testid="chat-report-my-documents"
+            >
+              Saved to My Documents
+            </a>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => { setState({ kind: 'loading' }); setDocOpen(true); }}
+          className="rounded-lg bg-emerald-600 px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-emerald-500"
+          data-testid="chat-document-open"
+        >
+          Open document
+        </button>
+      </div>
+    );
+  }
 
   return (
     <section
@@ -143,7 +198,7 @@ export function ChatReportPreview({
           {state.kind === 'ready' && (
             <div className="text-[11px] text-faint">
               {state.saved
-                ? `${state.version ? `Version ${state.version} · ` : ''}also saved in your Documents`
+                ? `${state.version ? `Version ${state.version} · ` : ''}saved in your Vault`
                 : 'Packaged market report'}
             </div>
           )}
@@ -192,6 +247,17 @@ export function ChatReportPreview({
           >
             {expanded ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
             {expanded ? 'Shrink' : 'Expand'}
+          </button>
+        )}
+        {isVaultDocument && (
+          <button
+            type="button"
+            onClick={() => setDocOpen(false)}
+            aria-label="Close document"
+            className="inline-flex items-center rounded-md border border-surface p-1 text-slate-200 hover:border-emerald-500/40"
+            data-testid="chat-document-close"
+          >
+            <X className="h-3.5 w-3.5" />
           </button>
         )}
       </header>
