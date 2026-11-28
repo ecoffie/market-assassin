@@ -15,9 +15,9 @@ describe('totalObligatedBasis — one sentence per query path', () => {
     expect(totalObligatedBasis({ source: 'players_canonical' }, { naics: '541512' })).toMatch(/ALL fiscal years.*NAICS 541512 only.*Not company-wide/);
     expect(totalObligatedBasis({ source: 'top50_rollup' }, { naics: '561720' })).toMatch(/top-50 rollup/);
   });
-  it('agency path states the fiscal-year window and that deobligations are excluded', () => {
+  it('agency path states the fiscal-year window and that it is NET of deobligations', () => {
     expect(totalObligatedBasis({ source: 'awards_scan' }, { agency: 'Department of Veterans Affairs', minFy: 2024, maxFy: 2026, state: 'GA' }))
-      .toMatch(/Positive obligations only \(deobligations excluded\), FY2024–FY2026, on awards from Department of Veterans Affairs to firms in GA/);
+      .toMatch(/Net obligations \(deobligations included\) on contract awards only \(IDV-level obligations excluded\), each transaction counted once, federal FY2024–FY2026, on awards from Department of Veterans Affairs to firms in GA/);
   });
   it('an unknown source never claims a window', () => {
     expect(totalObligatedBasis({ source: 'x' })).toMatch(/window not stated/);

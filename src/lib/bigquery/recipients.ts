@@ -1516,7 +1516,7 @@ export function totalObligatedBasis(
   const naics = q.naics ? `NAICS ${q.naics}` : null;
   switch (coverage.source) {
     case 'awards_scan':
-      return `Positive obligations only (deobligations excluded), FY${q.minFy ?? '?'}–FY${q.maxFy ?? '?'}, on awards from ${q.agency || 'the requested agency'}${naics ? ` under ${naics}` : ''}${q.state ? ` to firms in ${q.state}` : ''} (BigQuery award warehouse). Not company-wide and not lifetime.`;
+      return `Net obligations (deobligations included) on contract awards only (IDV-level obligations excluded), each transaction counted once, federal FY${q.minFy ?? '?'}–FY${q.maxFy ?? '?'}, on awards from ${q.agency || 'the requested agency'}${naics ? ` under ${naics}` : ''}${q.state ? ` to firms in ${q.state}` : ''} (BigQuery award warehouse). Not company-wide and not lifetime.`;
     case 'players_canonical':
       return `Net obligations, ALL fiscal years in the award warehouse, on this firm's awards under ${naics || 'the requested NAICS'} only (BigQuery Proven Players). Not company-wide; a USAspending page filtered to recent years will show less.`;
     case 'top50_rollup':
@@ -1622,15 +1622,19 @@ export async function searchRecipients(opts: {
   // partition pruning + the state/naics predicate keep this well under the
   // AWARDS_SCAN_MAX_BYTES cap (measured below in the verify script).
   if (agencyNeedles.length > 0) {
-    const currentYear = new Date().getFullYear();
+    // The FEDERAL fiscal year: fiscal_year is FY-numbered, and Oct 1 rolls it. The calendar year dropped every
+    // current-FY action after Oct 1 (LIM lost $779,555.68 of DOT obligations dated 2026-10-21..11-17).
+    const currentYear = currentFederalFiscalYear();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const rp: Record<string, any> = {
       limit, offset,
       minYear: currentYear - 2,
       maxYear: currentYear,
     };
+    // NET obligations (D2 ii, 2026-11-28): deobligation rows are kept in the sum. The old `obligation_amount > 0`
+    // filter summed GROSS positive obligations and overstated every firm with a deobligation against USAspending.
+    // Award / agency counts keep their meaning (awards with a positive action); firms netting to <= 0 drop out.
     const conds: string[] = [
-      'obligation_amount > 0',
       'recipient_uei IS NOT NULL',
       'fiscal_year BETWEEN @minYear AND @maxYear',
       agencyBqOrSql('awarding_agency', 'awarding_sub_agency', agencyNeedles),
@@ -1658,24 +1662,30 @@ export async function searchRecipients(opts: {
     const agencyGeo = geoCacheToken(opts.geo);
 
     const rows = await queryCached<{
-      recipient_uei: string; recipient_name: string; total_obligated: number; award_count: number;
+      recipient_uei: string; recipient_name: string; total_obligated: number; idv_direct_obligated?: number; award_count: number;
       distinct_agency_count: number; city: string | null; state: string | null; total_rows: number;
     }>({
       cacheOnly: !liveBq,
-      cacheKey: `recipient-search-agency:${agencyKey}:${naicsCodes.join('_')}:${search}:${state}:${sortBy}:${limit}:${offset}:v2${agencyGeo === '-' ? '' : ':g' + agencyGeo}`,
+      cacheKey: `recipient-search-agency:${agencyKey}:${naicsCodes.join('_')}:${search}:${state}:${sortBy}:${limit}:${offset}:v4${agencyGeo === '-' ? '' : ':g' + agencyGeo}`,
       query: `
         WITH matched AS (
           SELECT
             recipient_uei,
             ANY_VALUE(recipient_name) AS recipient_name,
-            SUM(obligation_amount) AS total_obligated,
-            COUNT(DISTINCT award_id) AS award_count,
-            COUNT(DISTINCT awarding_agency) AS distinct_agency_count
-          FROM ${BQ_TABLES.awards}
-          WHERE ${conds.join(' AND ')}
+            -- Contract awards only (IDV-level obligations reported apart, never folded in); each txn_id once.
+            SUM(IF(STARTS_WITH(award_id, 'CONT_AWD_'), obligation_amount, 0)) AS total_obligated,
+            SUM(IF(STARTS_WITH(award_id, 'CONT_IDV_'), obligation_amount, 0)) AS idv_direct_obligated,
+            COUNT(DISTINCT IF(obligation_amount > 0, award_id, NULL)) AS award_count,
+            COUNT(DISTINCT IF(obligation_amount > 0, awarding_agency, NULL)) AS distinct_agency_count
+          FROM (
+            SELECT * FROM ${BQ_TABLES.awards}
+            WHERE ${conds.join(' AND ')}
+            QUALIFY ROW_NUMBER() OVER (PARTITION BY txn_id) = 1
+          )
           GROUP BY recipient_uei
+          HAVING SUM(IF(STARTS_WITH(award_id, 'CONT_AWD_'), obligation_amount, 0)) > 0
         )
-        SELECT m.recipient_uei, m.recipient_name, m.total_obligated, m.award_count,
+        SELECT m.recipient_uei, m.recipient_name, m.total_obligated, m.idv_direct_obligated, m.award_count,
           m.distinct_agency_count,
           r.city AS city, r.state AS state,
           COUNT(*) OVER() AS total_rows
@@ -1696,7 +1706,7 @@ export async function searchRecipients(opts: {
       maximumBytesBilled: AWARDS_SCAN_MAX_BYTES,
     });
     const total = rows.length ? Number(rows[0].total_rows) : 0;
-    const agencyKeyFull = `recipient-search-agency:${agencyKey}:${naicsCodes.join('_')}:${search}:${state}:${sortBy}:${limit}:${offset}:v2${agencyGeo === '-' ? '' : ':g' + agencyGeo}`;
+    const agencyKeyFull = `recipient-search-agency:${agencyKey}:${naicsCodes.join('_')}:${search}:${state}:${sortBy}:${limit}:${offset}:v4${agencyGeo === '-' ? '' : ':g' + agencyGeo}`;
     return {
       total,
       status: classifyPlayersResult({ rowCount: rows.length, bqState: bqResultState(agencyKeyFull, rows.length), source: 'awards_scan' }),
