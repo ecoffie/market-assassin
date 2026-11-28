@@ -40,4 +40,13 @@ describe('certificationCurrency', () => {
   it('empty in, empty out', () => {
     expect(certificationCurrency([], null, NOW)).toEqual({ current: [], expired: [], status: [] });
   });
+  it('an EMPTY records array (877k of 966k rows) is unknown / not_confirmed, never "checked, none found"', () => {
+    // Claude Local 2026-11-28: only 10,130 of 966,321 sam_entities rows hold a real record; 877k hold [].
+    const r = certificationCurrency(['8(a)', 'HUBZone', 'WOSB'], [], NOW);
+    expect(r.status.map((s) => s.status)).toEqual(['unknown', 'unknown', 'not_confirmed']);
+    expect(r.expired).toEqual([]);
+    expect(r.current).toEqual(['8(a)', 'HUBZone', 'WOSB']); // kept as listed, labelled not confirmed
+    expect(r.status[0].note).toMatch(/not confirmed/);
+  });
 });
+
