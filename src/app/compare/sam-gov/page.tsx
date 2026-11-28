@@ -17,6 +17,7 @@
  * SoftwareApplication with pricing offers, FAQPage mirroring the
  * visible FAQ for rich results.
  */
+import { PRICE_LABEL, PRO_MONTHLY_USD, TEAM_MONTHLY_USD, formatUsd } from '@/lib/mcp/packages';
 import type { Metadata } from 'next';
 import { siteShareImages } from '@/lib/seo/share-image';
 import Link from 'next/link';
@@ -53,7 +54,7 @@ const comparisonRows = [
   {
     feature: 'Price',
     samGov: 'Free (government-operated)',
-    mindy: '$149 Pro / $499 Teams (14-day free trial)',
+    mindy: `${formatUsd(PRO_MONTHLY_USD)} Pro / ${formatUsd(TEAM_MONTHLY_USD)} Teams (14-day free trial)`,
   },
   {
     feature: 'Authoritative Source',
@@ -128,7 +129,7 @@ const faqs = [
     a: "They're keyword-based and notoriously noisy. Search for \"cybersecurity\" and you'll get every contract that mentions the word — including custodial services at a building with cyber tenants. SAM.gov doesn't know your NAICS codes, your set-aside status, your past performance, or whether a $50M IDIQ is realistic for your 5-person company. Mindy does.",
   },
   {
-    q: "Why pay $149/mo when SAM.gov is free?",
+    q: `Why pay ${PRICE_LABEL.proMonthly} when SAM.gov is free?`,
     a: "Because your time isn't free. Contractors spend hours every week on SAM.gov scrolling, filtering, opening tabs, and trying to figure out who the incumbent is. Put a price on that time and it adds up fast. Mindy compresses that into a few minutes a day reviewing your briefing. The price isn't the data — it's the time and the intelligence.",
   },
   {
@@ -145,7 +146,7 @@ const faqs = [
   },
   {
     q: "Is there a free version of Mindy?",
-    a: "There's a 14-day free trial. Pick Pro or Team on the pricing page and add a card — you aren't charged until the trial ends, and you can cancel anytime before then. Pro ($149/mo) unlocks unlimited NAICS, full briefings with AI analysis, recompete alerts, competitor tracking, and weekly market deep dives.",
+    a: `There's a 14-day free trial. Pick Pro or Team on the pricing page and add a card — you aren't charged until the trial ends, and you can cancel anytime before then. Pro (${PRICE_LABEL.proMonthly}) unlocks unlimited NAICS, full briefings with AI analysis, recompete alerts, competitor tracking, and weekly market deep dives.`,
   },
 ];
 
@@ -452,7 +453,7 @@ export default function SamGovComparePage() {
                 worth pursuing. Mindy did the searching, scoring, and incumbent research overnight.
               </p>
               <p className="text-(--mp-navy) text-xs mt-4 italic">
-                Pro is $149/mo. Weigh that against the hours you spend searching now.
+                Pro is {PRICE_LABEL.proMonthly}. Weigh that against the hours you spend searching now.
               </p>
             </div>
           </div>

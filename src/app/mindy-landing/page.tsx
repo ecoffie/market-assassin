@@ -1,3 +1,4 @@
+import { PRICE_LABEL, PRO_ANNUAL_USD, PRO_MONTHLY_USD, TEAM_MONTHLY_USD, formatUsd } from '@/lib/mcp/packages';
 import Link from 'next/link';
 import NoRefundNote from '@/components/NoRefundNote';
 import { OPPORTUNITY_COUNT, forecastsLabel } from '@/lib/marketing-stats';
@@ -517,7 +518,7 @@ export default function MindyLandingPage() {
               </div>
               <h3 className="text-xl font-bold text-white mb-2">Pro</h3>
               <div className="flex items-baseline gap-1 mb-4">
-                <span className="text-4xl font-bold text-white">$149</span>
+                <span className="text-4xl font-bold text-white">{formatUsd(PRO_MONTHLY_USD)}</span>
                 <span className="text-muted">/mo</span>
               </div>
               <p className="text-purple-300 text-sm mb-6">A capture manager in your pocket</p>
@@ -558,7 +559,7 @@ export default function MindyLandingPage() {
             <div className="bg-surface border border-hairline rounded-2xl p-8">
               <h3 className="text-xl font-bold text-white mb-2">Teams</h3>
               <div className="flex items-baseline gap-1 mb-4">
-                <span className="text-4xl font-bold text-white">$499</span>
+                <span className="text-4xl font-bold text-white">{formatUsd(TEAM_MONTHLY_USD)}</span>
                 <span className="text-muted">/mo</span>
               </div>
               <p className="text-muted text-sm mb-6">For growing contractors with BD teams</p>
@@ -594,10 +595,10 @@ export default function MindyLandingPage() {
           {/* Annual Option */}
           <div className="mt-8 bg-surface/50 border border-purple-500/30 rounded-xl p-6 text-center">
             <p className="text-white font-medium mb-2">
-              <span className="text-purple-400">Save $298</span> with annual billing
+              <span className="text-purple-400">Save {formatUsd(PRO_MONTHLY_USD * 12 - PRO_ANNUAL_USD)}</span> with annual billing
             </p>
             <p className="text-muted text-sm mb-4">
-              Pay $1,490/year instead of $1,788 (2 months free)
+              Pay {formatUsd(PRO_ANNUAL_USD)}/year instead of {PRICE_LABEL.proTwelveMonths} (2 months free)
             </p>
             <Link
               href={CHECKOUT_ANNUAL}

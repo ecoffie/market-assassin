@@ -16,6 +16,7 @@
  * sees a single brand), SoftwareApplication (so pricing shows up in
  * SERP), and FAQPage (mirrors the visible FAQ for rich results).
  */
+import { PRICE_LABEL, PRO_MONTHLY_USD, formatUsd } from '@/lib/mcp/packages';
 import type { Metadata } from 'next';
 import { siteShareImages } from '@/lib/seo/share-image';
 import Link from 'next/link';
@@ -24,7 +25,7 @@ import { forecastsLabel } from '@/lib/marketing-stats';
 export const metadata: Metadata = {
   title: 'GovWin Alternative [2026] — Federal Market Intelligence for Small Business | Mindy',
   description:
-    'Mindy is the small business alternative to Deltek GovWin: $149/mo vs $15K-$50K/yr, self-serve signup, no sales call. Same opportunities, recompetes, and forecasts.',
+    `Mindy is the small business alternative to Deltek GovWin: ${PRICE_LABEL.proMonthly} vs $15K-$50K/yr, self-serve signup, no sales call. Same opportunities, recompetes, and forecasts.`,
   alternates: {
     canonical: 'https://getmindy.ai/compare/govwin',
   },
@@ -37,7 +38,7 @@ export const metadata: Metadata = {
     'federal market intelligence',
   ],
   openGraph: {
-    title: 'GovWin Alternative for Small Business — Mindy at $149/mo',
+    title: `GovWin Alternative for Small Business — Mindy at ${PRICE_LABEL.proMonthly}`,
     description:
       'Same federal market intelligence as GovWin (opportunities, recompetes, forecasts) at a small-business price. No sales call, no annual contract.',
     type: 'website',
@@ -52,7 +53,7 @@ export const metadata: Metadata = {
 const comparisonRows = [
   {
     feature: 'Starting Price',
-    mindy: '$149/mo (Pro), 14-day free trial',
+    mindy: `${PRICE_LABEL.proMonthly} (Pro), 14-day free trial`,
     govwin: '$15,000–$50,000+/yr',
     winner: 'mindy' as const,
   },
@@ -112,7 +113,7 @@ const comparisonRows = [
   },
   {
     feature: 'Team Collaboration',
-    mindy: 'Teams plan $499/mo (multi-user, shared pipeline)',
+    mindy: `Teams plan ${PRICE_LABEL.teamMonthly} (multi-user, shared pipeline)`,
     govwin: 'Per-seat enterprise contract negotiation',
     winner: 'mindy' as const,
   },
@@ -146,7 +147,7 @@ const faqs = [
   },
   {
     q: 'I run a 3-person federal services company. Will Mindy actually replace GovWin for me?',
-    a: "Almost certainly. The vast majority of GovWin's enterprise features (capture management workflow, deep competitive analytics, integration with Deltek Costpoint) are built for 100+ person BD organizations. A 3-person shop needs daily opportunity flow, recompete alerts, and competitor visibility — all of which Mindy delivers at $149/mo.",
+    a: `Almost certainly. The vast majority of GovWin's enterprise features (capture management workflow, deep competitive analytics, integration with Deltek Costpoint) are built for 100+ person BD organizations. A 3-person shop needs daily opportunity flow, recompete alerts, and competitor visibility — all of which Mindy delivers at ${PRICE_LABEL.proMonthly}.`,
   },
   {
     q: 'What if I outgrow Mindy?',
@@ -251,7 +252,7 @@ export default function GovWinComparePage() {
 
           <p className="text-xl text-(--mp-body) max-w-2xl mx-auto mb-8">
             GovWin charges <span className="text-(--mp-ink) font-semibold">$15,000–$50,000 a year</span>.
-            Mindy delivers the same opportunity intelligence for <span className="text-(--mp-navy) font-semibold">$149 a month</span>.
+            Mindy delivers the same opportunity intelligence for <span className="text-(--mp-navy) font-semibold">{formatUsd(PRO_MONTHLY_USD)} a month</span>.
             No sales calls. No annual contracts. Just a daily briefing in your inbox.
           </p>
 
@@ -259,7 +260,7 @@ export default function GovWinComparePage() {
             <div className="border border-(--mp-line) rounded-lg p-6 bg-(--mp-wash)">
               <div className="text-sm font-semibold text-(--mp-navy) mb-1">Mindy Pro</div>
               <div className="text-4xl font-bold text-(--mp-ink)">
-                $149<span className="text-lg text-(--mp-muted)">/mo</span>
+                {formatUsd(PRO_MONTHLY_USD)}<span className="text-lg text-(--mp-muted)">/mo</span>
               </div>
               <div className="text-sm text-(--mp-muted) mt-1">Month-to-month. Cancel anytime.</div>
             </div>

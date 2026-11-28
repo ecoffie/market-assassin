@@ -1,5 +1,6 @@
 'use client';
 
+import { PRICE_LABEL } from '@/lib/mcp/packages';
 import { useState, useEffect, useCallback, useRef, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -1466,7 +1467,7 @@ function BriefingsDashboardContent() {
           <p className="text-gray-500 text-sm mt-2 text-center">
             Want daily briefings?{' '}
             <Link href="/market-intelligence" className="text-purple-400 hover:underline">
-              See Mindy Pro — $149/mo
+              See Mindy Pro — {PRICE_LABEL.proMonthly}
             </Link>
           </p>
         </div>
@@ -1537,7 +1538,7 @@ function BriefingsDashboardContent() {
               href="/market-intelligence"
               className="inline-block py-2 px-4 bg-purple-600 hover:bg-purple-500 text-white font-semibold rounded-lg transition-colors"
             >
-              See Mindy Pro — $149/mo
+              See Mindy Pro — {PRICE_LABEL.proMonthly}
             </Link>
           </div>
 

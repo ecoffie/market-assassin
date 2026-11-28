@@ -8,11 +8,11 @@ export const PRO_TRIAL_ANNUAL = process.env.NEXT_PUBLIC_PRO_TRIAL_CHECKOUT_ANNUA
 export const TEAM_TRIAL_MONTHLY = process.env.NEXT_PUBLIC_TEAM_TRIAL_CHECKOUT_MONTHLY || 'https://buy.stripe.com/eVq28s8QK3MS34VdpefnO1a';
 export const TEAM_TRIAL_ANNUAL = process.env.NEXT_PUBLIC_TEAM_TRIAL_CHECKOUT_ANNUAL || 'https://buy.stripe.com/3cI9AU2sm5V020R2KAfnO1b';
 
-export const PRO_MONTHLY_USD = 149;
-export const PRO_ANNUAL_USD = 1490;          // $124.17/mo, 17% off
-export const TEAM_MONTHLY_USD = 499;
-export const TEAM_ANNUAL_USD = 4027;         // $335.58/mo, 33% off
-export const TEAM_ANNUAL_PER_MONTH = 335.58;
+// Prices come from the single source, src/lib/mcp/packages.ts (values unchanged).
+import { PRO_ANNUAL_USD, PRO_MONTHLY_USD, TEAM_ANNUAL_USD, TEAM_MONTHLY_USD } from '@/lib/mcp/packages';
+export { PRO_ANNUAL_USD, PRO_MONTHLY_USD, TEAM_ANNUAL_USD, TEAM_MONTHLY_USD };
+/** Team yearly as a per-month figure, two decimals ($335.58). */
+export const TEAM_ANNUAL_PER_MONTH = Math.round((TEAM_ANNUAL_USD / 12) * 100) / 100;
 export const SALES_URL = '/contact-sales';
 
 /** Percent off monthly-billed-for-a-year, rounded. */

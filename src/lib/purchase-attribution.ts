@@ -10,6 +10,7 @@
  * Keep this file's key builder + index-member format in sync with
  * govcon-funnels/src/lib/purchase-attribution.ts.
  */
+import { PRICE_LABEL } from '@/lib/mcp/packages';
 import { kv } from '@vercel/kv';
 
 const NS = 'gfd:purchase';
@@ -37,7 +38,7 @@ export const CHECKOUT_PRODUCTS: Record<string, CheckoutProduct> = {
   'mindy-pro-monthly': {
     id: 'mindy-pro-monthly',
     name: 'Mindy Pro Monthly',
-    priceLabel: '$149/mo',
+    priceLabel: PRICE_LABEL.proMonthly,
     amountCents: 14900,
     checkoutUrl: 'https://buy.stripe.com/7sYcN64Au4QWcFv70QfnO18', // 14-day trial, then $149/mo
     type: 'stripe_payment_link',
@@ -45,7 +46,7 @@ export const CHECKOUT_PRODUCTS: Record<string, CheckoutProduct> = {
   'mindy-pro-annual': {
     id: 'mindy-pro-annual',
     name: 'Mindy Pro Annual',
-    priceLabel: '$1,490/yr',
+    priceLabel: PRICE_LABEL.proAnnual,
     amountCents: 149000,
     checkoutUrl: 'https://buy.stripe.com/fZudRaff82IO48Z5WMfnO19', // 14-day trial, then $1,490/yr
     type: 'stripe_payment_link',
@@ -56,7 +57,7 @@ export const CHECKOUT_PRODUCTS: Record<string, CheckoutProduct> = {
   'founders-lifetime': {
     id: 'founders-lifetime',
     name: 'Mindy Founders Lifetime',
-    priceLabel: '$4,997 one-time',
+    priceLabel: `${PRICE_LABEL.lifetime} one-time`,
     amountCents: 499700,
     checkoutUrl: 'https://buy.stripe.com/28E00k6IC5V0fRH5WMfnO0G',
     type: 'stripe_payment_link',
@@ -69,7 +70,7 @@ export const CHECKOUT_PRODUCTS: Record<string, CheckoutProduct> = {
   'bootcamp-lifetime': {
     id: 'founders-lifetime',
     name: 'Mindy Founders Lifetime',
-    priceLabel: '$4,997 one-time',
+    priceLabel: `${PRICE_LABEL.lifetime} one-time`,
     amountCents: 499700,
     checkoutUrl: 'https://buy.stripe.com/28E00k6IC5V0fRH5WMfnO0G',
     type: 'stripe_payment_link',
@@ -78,7 +79,7 @@ export const CHECKOUT_PRODUCTS: Record<string, CheckoutProduct> = {
   'mindy-lifetime': {
     id: 'founders-lifetime',
     name: 'Mindy Founders Lifetime',
-    priceLabel: '$4,997 one-time',
+    priceLabel: `${PRICE_LABEL.lifetime} one-time`,
     amountCents: 499700,
     checkoutUrl: 'https://buy.stripe.com/28E00k6IC5V0fRH5WMfnO0G',
     type: 'stripe_payment_link',

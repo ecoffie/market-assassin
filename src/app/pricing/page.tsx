@@ -25,7 +25,7 @@ import SimplePricing from '@/components/public-site/pricing/SimplePricing';
 import { appPricingFaqs } from '@/components/public-site/pricing/faqs';
 // Server component, so the credit constants are imported directly — the same values
 // /api/mcp/catalog serves as `tierCredits` and the grant cron actually pays out.
-import { PRO_MONTHLY_CREDITS, SUBSCRIPTION_PLANS, TEAM_MONTHLY_CREDITS } from '@/lib/mcp/packages';
+import { PRICE_LABEL, PRO_MONTHLY_CREDITS, SUBSCRIPTION_PLANS, TEAM_MONTHLY_CREDITS } from '@/lib/mcp/packages';
 // Corpus counts come from ONE place — see the file header for why (they were hand-typed
 // in 32 spots and every one understated the real table by 4.3x).
 import { forecastsLabel } from '@/lib/marketing-stats';
@@ -58,8 +58,8 @@ export const metadata: Metadata = {
   // at $249/mo for 2 users and yearly is paid up front (no trial), so only Pro claims the trial.
   // "Save on yearly plans" stays true through the Mindy Day week (2 months free) and after (33%).
   description: isTeamSeatPricingEnabled()
-    ? `Pro at $149/mo with a 14-day free trial. Team from $${TEAM_FROM_USD}/mo for 2 users. Save on yearly plans. GovWin runs $15K–$50K/yr.`
-    : 'Pro at $149/mo, Team at $499/mo, both with a 14-day free trial. Save on yearly plans. GovWin runs $15K–$50K/yr.',
+    ? `Pro at ${PRICE_LABEL.proMonthly} with a 14-day free trial. Team from $${TEAM_FROM_USD}/mo for 2 users. Save on yearly plans. GovWin runs $15K–$50K/yr.`
+    : `Pro at ${PRICE_LABEL.proMonthly}, Team at ${PRICE_LABEL.teamMonthly}, both with a 14-day free trial. Save on yearly plans. GovWin runs $15K–$50K/yr.`,
   alternates: {
     canonical: 'https://getmindy.ai/pricing',
   },

@@ -10,6 +10,7 @@
  * this dynamic segment, so they are NOT shadowed. getCompetitor() also has no
  * govwin/sam-gov entry, so a stray hit would 404 (correct).
  */
+import { PRICE_LABEL } from '@/lib/mcp/packages';
 import type { Metadata } from 'next';
 import { siteShareImages } from '@/lib/seo/share-image';
 import Link from 'next/link';
@@ -90,7 +91,7 @@ export default async function ComparePage({ params }: { params: Promise<{ compet
             <Link href="/pricing" className="bg-(--mp-navy) hover:bg-(--mp-navy-hover) text-white font-semibold rounded-lg px-6 py-3">Start 14-day free trial →</Link>
             <Link href="/pricing" className="border border-(--mp-line) hover:border-(--mp-line) rounded-lg px-6 py-3">See pricing</Link>
           </div>
-          <p className="text-xs text-(--mp-muted) mt-3">{c.name}: {c.pricing} · Mindy: $149/mo with a 14-day free trial, no sales call</p>
+          <p className="text-xs text-(--mp-muted) mt-3">{c.name}: {c.pricing} · Mindy: {PRICE_LABEL.proMonthly} with a 14-day free trial, no sales call</p>
         </div>
       </section>
 

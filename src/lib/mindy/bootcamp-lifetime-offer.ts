@@ -8,6 +8,7 @@
  * Checkout: getmindy.ai/checkout/founders-lifetime.
  */
 
+import { PRICE_LABEL } from '@/lib/mcp/packages';
 import {
   FOUNDERS_LIFETIME_PRICE,
   bootcampDeadlineLabel,
@@ -46,9 +47,9 @@ export function bootcampLifetimeHtml(deadlineLabel?: string): string {
     <li>Forecasts, contractor database, proposal assist — every Pro feature, forever</li>
   </ul>
 </div>
-<p>At $149/mo, Founders pays for itself in about ${breakEven} months — then it's free, for life.</p>
+<p>At ${PRICE_LABEL.proMonthly}, Founders pays for itself in about ${breakEven} months — then it's free, for life.</p>
 <p style="margin:24px 0;"><a href="${BOOTCAMP_LIFETIME_CHECKOUT_URL}" style="display:inline-block;background:linear-gradient(135deg,#1e3a8a,#7c3aed);color:#fff;text-decoration:none;padding:14px 30px;border-radius:10px;font-weight:600;font-size:16px;">Claim your founding seat — $${FOUNDERS_LIFETIME_PRICE.toLocaleString()} →</a></p>
-<p style="color:#b91c1c;font-weight:600;">The 100 founding seats close ${deadline}. After that it's $149/mo only.</p>
+<p style="color:#b91c1c;font-weight:600;">The 100 founding seats close ${deadline}. After that it's ${PRICE_LABEL.proMonthly} only.</p>
 <p>Go build something,</p>
 <p>Eric Coffie<br/>GovCon Giants</p>
 <p style="color:#6b7280;font-size:14px;margin-top:24px;">P.S. There are only 100 founding seats, and they don't come back. If lifetime isn't the move right now, Mindy is still free for daily alerts.</p>

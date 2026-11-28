@@ -9,13 +9,15 @@
  *   - Bootcamp alumni ($2,997) — private post-bootcamp email only, not homepage
  */
 import { MINDY_DAY } from '@/lib/mindy/mindy-day';
+import { FOUNDERS_LIFETIME_USD, PRO_ANNUAL_USD, PRO_MONTHLY_USD } from '@/lib/mcp/packages';
 
-export const PRO_MONTHLY = 149;
-export const PRO_ANNUAL = 1490;
+// Prices come from the single source, src/lib/mcp/packages.ts (values unchanged).
+export const PRO_MONTHLY = PRO_MONTHLY_USD;
+export const PRO_ANNUAL = PRO_ANNUAL_USD;
 
 /** Public lifetime anchor — Founders Lifetime (100 seats). */
-export const FOUNDERS_LIFETIME_PRICE = 4997;
-export const FOUNDERS_LIFETIME_CENTS = 499700;
+export const FOUNDERS_LIFETIME_PRICE = FOUNDERS_LIFETIME_USD;
+export const FOUNDERS_LIFETIME_CENTS = FOUNDERS_LIFETIME_USD * 100;
 export const FOUNDERS_LIFETIME_CAP = 100;
 
 /**
