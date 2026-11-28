@@ -5,6 +5,7 @@
  * The $2,997 bootcamp-alumni discount was discontinued 2026-07-05.
  * Ultimate Giant Bundle ($1,497) is retired.
  */
+import { PRICE_LABEL } from '@/lib/mcp/packages';
 import type { Metadata } from 'next';
 import { siteShareImages } from '@/lib/seo/share-image';
 import Link from 'next/link';
@@ -30,13 +31,13 @@ const ANNUAL_CHECKOUT = PRO_TRIAL_ANNUAL;   // 14-day trial, then $1,490/yr
 const breakEvenMonths = foundersBreakEvenMonths();
 
 export const metadata: Metadata = {
-  title: 'Mindy Founders Lifetime — $4,997 once, federal intelligence forever',
+  title: `Mindy Founders Lifetime — ${PRICE_LABEL.lifetime} once, federal intelligence forever`,
   description:
-    `Join the first ${FOUNDERS_LIFETIME_CAP} founding members. $4,997 one-time for lifetime Mindy Pro — daily briefings, recompete alerts, and every future feature. Same price as our legacy course lifetime.`,
+    `Join the first ${FOUNDERS_LIFETIME_CAP} founding members. ${PRICE_LABEL.lifetime} one-time for lifetime Mindy Pro — daily briefings, recompete alerts, and every future feature. Same price as our legacy course lifetime.`,
   alternates: { canonical: 'https://getmindy.ai/lifetime' },
   openGraph: {
     title: 'Mindy Founders Lifetime — Buy once, use forever',
-    description: `$4,997 one-time. Limited to ${FOUNDERS_LIFETIME_CAP} founding members. Full Pro access forever.`,
+    description: `${PRICE_LABEL.lifetime} one-time. Limited to ${FOUNDERS_LIFETIME_CAP} founding members. Full Pro access forever.`,
     type: 'website',
     url: 'https://getmindy.ai/lifetime',
     images: siteShareImages(),
@@ -66,7 +67,7 @@ const founderPerks = [
 
 const faqs: Array<{ q: string; a: string }> = [
   {
-    q: 'Why $4,997?',
+    q: `Why ${PRICE_LABEL.lifetime}?`,
     a: `That's what lifetime course access cost before Mindy existed — and Mindy delivers far more (daily briefings, live federal data, full Pro platform). At $${PRO_MONTHLY}/mo you'd break even in about ${breakEvenMonths} months; most serious contractors stay longer.`,
   },
   {
@@ -75,7 +76,7 @@ const faqs: Array<{ q: string; a: string }> = [
   },
   {
     q: `What happens after ${FOUNDERS_LIFETIME_CAP} founders?`,
-    a: 'Founders Lifetime closes. New buyers choose Pro at $149/mo or $1,490/yr — unless we reopen lifetime at a higher price later.',
+    a: `Founders Lifetime closes. New buyers choose Pro at ${PRICE_LABEL.proMonthly} or ${PRICE_LABEL.proAnnual} — unless we reopen lifetime at a higher price later.`,
   },
   {
     q: 'What about refunds?',
@@ -262,9 +263,9 @@ export default function LifetimePage() {
 
       <section className="px-4 py-16">
         <div className="max-w-3xl mx-auto space-y-6 text-(--mp-body) text-lg leading-relaxed">
-          <h2 className="text-3xl font-bold text-(--mp-ink) text-center mb-8 font-(family-name:--mp-font-serif)">Why $4,997</h2>
+          <h2 className="text-3xl font-bold text-(--mp-ink) text-center mb-8 font-(family-name:--mp-font-serif)">Why {PRICE_LABEL.lifetime}</h2>
           <p>
-            People paid $4,997 for lifetime access to our courses — videos and community, no daily AI,
+            People paid {PRICE_LABEL.lifetime} for lifetime access to our courses — videos and community, no daily AI,
             no live federal data. Mindy is the product now. One platform, one price, one decision.
           </p>
           <p>

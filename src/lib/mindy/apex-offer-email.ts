@@ -1,3 +1,4 @@
+import { PRICE_LABEL } from '@/lib/mcp/packages';
 import { sendEmail } from '@/lib/send-email';
 
 /**
@@ -47,13 +48,13 @@ export async function sendMindyApexOfferEmail(params: {
 <html>
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light"><title>Earn a full year of Mindy Pro</title></head>
 <body style="margin: 0; padding: 0; background-color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #1e293b;">
-  <div style="display:none;max-height:0;overflow:hidden;opacity:0;">Not going lifetime today? Make one warm intro to any organization that helps small businesses win government contracts — and we'll credit your account a full year of Pro ($1,788).</div>
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;">Not going lifetime today? Make one warm intro to any organization that helps small businesses win government contracts — and we'll credit your account a full year of Pro (${PRICE_LABEL.proTwelveMonths}).</div>
   <table width="100%" cellpadding="0" cellspacing="0" style="background-color: #f8fafc; padding: 40px 16px;"><tr><td align="center">
     <table width="600" cellpadding="0" cellspacing="0" style="background-color: #ffffff; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 20px rgba(0,0,0,0.06);">
       <tr><td style="background: linear-gradient(135deg, #1e3a8a 0%, #6d28d9 55%, #7c3aed 100%); padding: 38px 32px; text-align: center;">
         <div style="display: inline-block; background-color: rgba(255,255,255,0.2); color: #ffffff; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 1.5px; padding: 6px 14px; border-radius: 999px; margin-bottom: 16px;">Mindy Day &middot; Earn Your Way In</div>
         <h1 style="color: #ffffff; font-size: 28px; line-height: 1.25; font-weight: 800; margin: 0 0 10px;">Earn a full year of Mindy Pro &mdash; free.</h1>
-        <p style="color: #ddd6fe; font-size: 16px; margin: 0;">A <strong style="color:#ffffff;">$1,788</strong> value &mdash; for one warm introduction.</p>
+        <p style="color: #ddd6fe; font-size: 16px; margin: 0;">A <strong style="color:#ffffff;">${PRICE_LABEL.proTwelveMonths}</strong> value &mdash; for one warm introduction.</p>
       </td></tr>
       <tr><td style="padding: 30px 32px 4px;">
         ${P(`${firstName} &mdash; here&rsquo;s how to earn it. Introduce me to one organization that helps small businesses <strong style="color:#0f172a;">learn about government contracting</strong> &mdash; an <strong style="color:#0f172a;">APEX Accelerator, SBDC, trade association, trade union, MBDA / minority business center, or economic development office</strong>, whoever you&rsquo;re closest to. Get them to a quick 20&ndash;30 min look, and the free year is yours.`)}
@@ -77,7 +78,7 @@ export async function sendMindyApexOfferEmail(params: {
 
   return sendEmail({
     to: params.to,
-    subject: `${firstName}, earn a full year of Mindy Pro ($1,788) — one intro`,
+    subject: `${firstName}, earn a full year of Mindy Pro (${PRICE_LABEL.proTwelveMonths}) — one intro`,
     html,
     from: `"Mindy" <${process.env.EMAIL_FROM || 'mindy@mail.getmindy.ai'}>`,
     emailType: 'mindy_apex_offer',

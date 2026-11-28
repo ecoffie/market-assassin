@@ -1,3 +1,4 @@
+import { PRO_MONTHLY_USD, formatUsd } from '@/lib/mcp/packages';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
@@ -212,7 +213,7 @@ export default function TermsPage() {
             <li>You are not charged during the trial. We will remind you before it ends.</li>
             <li>
               <strong className="text-(--mp-ink)">Unless you cancel before the trial ends, your card is charged automatically for the Plan and billing period you chose</strong>{' '}
-              (for example $149 per month for Pro, or the full annual price for an annual Plan), and the subscription renews as described above.
+              (for example {formatUsd(PRO_MONTHLY_USD)} per month for Pro, or the full annual price for an annual Plan), and the subscription renews as described above.
             </li>
             <li>Trials are for new customers. We may limit trials to one per person, organization or payment method, and may end a trial early if we detect abuse.</li>
             <li>Some trials are granted directly (for example through a partner) without a card. Those end on the stated date and move to the Free Plan unless you buy a Plan.</li>

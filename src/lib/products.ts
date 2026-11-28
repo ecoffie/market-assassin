@@ -1,3 +1,5 @@
+import { PRO_ANNUAL_USD, PRO_MONTHLY_USD } from '@/lib/mcp/packages';
+
 // Product Configuration with Stripe Checkout URLs
 
 export const PRODUCTS = {
@@ -48,12 +50,12 @@ export const PRODUCTS = {
     name: 'Market Intelligence',
     tiers: {
       briefings: {
-        price: 149, // $149/mo - MI Pro
+        price: PRO_MONTHLY_USD, // MI Pro, monthly
         billing: 'monthly',
         stripeUrl: process.env.NEXT_PUBLIC_BRIEFINGS_CHECKOUT_URL || 'https://buy.stripe.com/dRmfZi9UO3MS20RdpefnO0C',
       },
       briefings_annual: {
-        price: 1490, // $1,490/yr - MI Pro Annual (2 months free)
+        price: PRO_ANNUAL_USD, // MI Pro Annual (2 months free)
         billing: 'annual',
         stripeUrl: process.env.NEXT_PUBLIC_BRIEFINGS_ANNUAL_CHECKOUT_URL || 'https://buy.stripe.com/eVqfZi5Eydns0WNgBqfnO0D',
       },

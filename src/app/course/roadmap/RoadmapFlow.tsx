@@ -8,6 +8,7 @@
  * person's stage, its steps and what comes next. The stage is computed from the answers with the
  * same function the API uses (stageFromAnswers), so the screen and the GHL tag always agree.
  */
+import { PRICE_LABEL, PRO_MONTHLY_USD, formatUsd } from '@/lib/mcp/packages';
 import { useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { Button, Field, Input } from '@/components/public-site/ui';
@@ -355,7 +356,7 @@ function ProOffer({ proCredits, firstName, onSkip }: { proCredits: number; first
       <div className="rm-card" style={{ marginTop: 28 }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 }}>
           <p className="mp-title" style={{ fontSize: 24 }}>Mindy Pro</p>
-          <p><span className="mp-display" style={{ fontSize: 40 }}>$149</span><span className="mp-meta"> / month</span></p>
+          <p><span className="mp-display" style={{ fontSize: 40 }}>{formatUsd(PRO_MONTHLY_USD)}</span><span className="mp-meta"> / month</span></p>
         </div>
         <ul style={{ listStyle: 'none', margin: '18px 0 0', padding: 0, display: 'grid', gap: 14 }}>
           {PRO_POINTS.map(([t, b]) => (
@@ -372,7 +373,7 @@ function ProOffer({ proCredits, firstName, onSkip }: { proCredits: number; first
         <a className="rm-link rm-link--primary" href={PRO_CHECKOUT} style={{ marginTop: 24, width: '100%', justifyContent: 'center', fontSize: 16 }}>
           Yes, try Mindy Pro free for 14 days
         </a>
-        <p className="mp-meta" style={{ marginTop: 8, textAlign: 'center' }}>$0 today, then $149/mo. Cancel anytime before day 14.</p>
+        <p className="mp-meta" style={{ marginTop: 8, textAlign: 'center' }}>$0 today, then {PRICE_LABEL.proMonthly}. Cancel anytime before day 14.</p>
         <NoRefundNote />
       </div>
 

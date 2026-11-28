@@ -14,6 +14,7 @@
  * never hardcoded here — a pricing page that promises a number the grant cron doesn't pay
  * is the failure tier-credits.unit.test.ts exists to stop.
  */
+import { PRICE_LABEL, TEAM_ANNUAL_USD, TEAM_MONTHLY_USD } from '@/lib/mcp/packages';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import MemberProof from '@/components/public-site/MemberProof';
 import { UPGRADE_OFFER_LABEL, UPGRADE_OFFER_PARAM } from '@/lib/billing/upgrade-offer';
@@ -60,9 +61,8 @@ const PRO_TRIAL = !!(PRO_TRIAL_MONTHLY && PRO_TRIAL_ANNUAL);
 // trial) come from env; until they are set, Team stays "Contact Sales".
 const TEAM_TRIAL_MONTHLY = process.env.NEXT_PUBLIC_TEAM_TRIAL_CHECKOUT_MONTHLY || 'https://buy.stripe.com/eVq28s8QK3MS34VdpefnO1a';
 const TEAM_TRIAL_ANNUAL = process.env.NEXT_PUBLIC_TEAM_TRIAL_CHECKOUT_ANNUAL || 'https://buy.stripe.com/3cI9AU2sm5V020R2KAfnO1b';
-const TEAM_ANNUAL_USD = 4027;
 const TEAM_ANNUAL_PER_MONTH = 335.58;
-const TEAM_ANNUAL_PCT = Math.round((1 - TEAM_ANNUAL_USD / (499 * 12)) * 100); // 33
+const TEAM_ANNUAL_PCT = Math.round((1 - TEAM_ANNUAL_USD / (TEAM_MONTHLY_USD * 12)) * 100); // 33
 const ENTERPRISE_CONTACT_URL = '/contact-sales';
 const REFERRALS_URL = '/app?panel=settings&section=credits&tab=referrals';
 const BILLING_URL = '/app?panel=settings&section=credits&tab=billing';
@@ -103,7 +103,7 @@ export function heroTrialOffer(plan: string | null, annual: boolean): HeroTrialO
     cta: 'Start your 14-day free trial',
     body: "Explore opportunities, research competitors, and put Mindy's intelligence to work before your first subscription charge.",
     sub: '14 days free · Cancel anytime · No sales call',
-    fine: `Mindy Pro. Card required; no charge for 14 days, then ${annual ? '$1,490/yr' : '$149/mo'}. We remind you before you're charged.`,
+    fine: `Mindy Pro. Card required; no charge for 14 days, then ${annual ? PRICE_LABEL.proAnnual : PRICE_LABEL.proMonthly}. We remind you before you're charged.`,
   };
 }
 const GOVWIN_URL = '/compare/govwin';
@@ -263,8 +263,8 @@ export default function UnifiedPricing({ initialTab, proCredits, teamCredits, si
       href: PRO_TRIAL ? (annual ? PRO_TRIAL_ANNUAL : PRO_TRIAL_MONTHLY) : (annual ? PRO_CHECKOUT_ANNUAL : PRO_CHECKOUT_MONTHLY),
       cta: PRO_TRIAL ? TRIAL_CTA_LABEL : 'Get Pro', pill: annual ? '-17% · Save $298' : undefined,
       note: PRO_TRIAL
-        ? `14 days free, then ${annual ? '$1,490/yr' : '$149/mo'}. We remind you before you're charged. Cancel anytime.`
-        : (annual ? '$1,490/yr · 2 months free' : 'Cancel anytime.'),
+        ? `14 days free, then ${annual ? PRICE_LABEL.proAnnual : PRICE_LABEL.proMonthly}. We remind you before you're charged. Cancel anytime.`
+        : (annual ? `${PRICE_LABEL.proAnnual} · 2 months free` : 'Cancel anytime.'),
       credits: [fmt(proCr), 'MCP credits', '/ month'], tree: [['Unlimited', 'NAICS codes'], ['AI-matched', 'daily briefings']],
       secs: [
         ['Daily intelligence', [['Daily opportunity digest', 1], ['AI-matched briefings', 2], ['Unlimited NAICS codes', 2], ['Target agency filtering', 1]]],
@@ -276,11 +276,11 @@ export default function UnifiedPricing({ initialTab, proCredits, teamCredits, si
       name: 'Teams', badge: 'For BD teams', color: 'ink', tag: 'For growing contractors with a BD team.',
       price: annual ? TEAM_ANNUAL_PER_MONTH : 499, was: annual ? 499 : undefined,
       per: annual ? '/mo billed yearly' : '/mo',
-      pill: annual ? `-${TEAM_ANNUAL_PCT}% · Save $${fmt(499 * 12 - TEAM_ANNUAL_USD)}` : undefined,
+      pill: annual ? `-${TEAM_ANNUAL_PCT}% · Save $${fmt(TEAM_MONTHLY_USD * 12 - TEAM_ANNUAL_USD)}` : undefined,
       href: (annual ? TEAM_TRIAL_ANNUAL : TEAM_TRIAL_MONTHLY) || TEAMS_CONTACT_URL,
       cta: (annual ? TEAM_TRIAL_ANNUAL : TEAM_TRIAL_MONTHLY) ? TRIAL_CTA_LABEL : 'Contact Sales',
       note: (annual ? TEAM_TRIAL_ANNUAL : TEAM_TRIAL_MONTHLY)
-        ? `14 days free, then ${annual ? `$${fmt(TEAM_ANNUAL_USD)}/yr` : '$499/mo'}. We remind you before you're charged.`
+        ? `14 days free, then ${annual ? `$${fmt(TEAM_ANNUAL_USD)}/yr` : PRICE_LABEL.teamMonthly}. We remind you before you're charged.`
         : (annual ? `$${fmt(TEAM_ANNUAL_USD)}/yr · Reply within one business day.` : 'Reply within one business day.'),
       credits: [fmt(teamCr), 'MCP credits', '/ month'], tree: [['5 users', 'included'], ['Shared', 'pipeline & pursuits']],
       secs: [

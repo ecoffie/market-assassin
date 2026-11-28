@@ -1,3 +1,4 @@
+import { PRICE_LABEL, PRO_ANNUAL_USD, TOPUP_CREDITS, formatUsd } from '@/lib/mcp/packages';
 /**
  * The FAQ shown on the unified pricing surface (/pricing and /mcp/pricing).
  * /pricing mirrors it into FAQPage JSON-LD, so the visible copy and the schema stay one list.
@@ -28,11 +29,11 @@ export function pricingFaqs(c: { signupCredits: number; proCredits: number; team
     },
     {
       q: 'What happens when I run out of credits?',
-      a: 'The next call is declined with a top-up message before it runs — you never go negative. Add a $119 top-up (1,000 credits, never expires), upgrade, or wait for renewal.',
+      a: `The next call is declined with a top-up message before it runs — you never go negative. Add a ${PRICE_LABEL.topup} top-up (${TOPUP_CREDITS.toLocaleString('en-US')} credits, never expires), upgrade, or wait for renewal.`,
     },
     {
       q: 'Do you offer an annual discount?',
-      a: 'Yes — two months free on every paid plan. Pro is $1,490/yr instead of $1,788. MCP annual plans also include bonus credits upfront.',
+      a: `Yes — two months free on every paid plan. Pro is ${PRICE_LABEL.proAnnual} instead of ${PRICE_LABEL.proTwelveMonths}. MCP annual plans also include bonus credits upfront.`,
     },
     {
       q: 'What is your refund policy?',
@@ -44,7 +45,7 @@ export function pricingFaqs(c: { signupCredits: number; proCredits: number; team
     },
     {
       q: 'How do you compare to GovWin or Bloomberg Government?',
-      a: "Same public federal data — SAM.gov, Grants.gov, USASpending, agency forecasts — in a personalized daily briefing. We skip the enterprise sales motion, which is why it's $149/mo instead of $15,000+/yr.",
+      a: `Same public federal data — SAM.gov, Grants.gov, USASpending, agency forecasts — in a personalized daily briefing. We skip the enterprise sales motion, which is why it's ${PRICE_LABEL.proMonthly} instead of $15,000+/yr.`,
     },
   ];
 }
@@ -71,7 +72,7 @@ export function mcpPricingFaqs(c: { signupCredits: number; proCredits: number; t
     },
     {
       q: 'What happens when I run out of credits?',
-      a: 'The next call is declined with a top-up message before it runs — you never go negative. Add a $119 top-up (1,000 credits, never expires), upgrade, or wait for renewal.',
+      a: `The next call is declined with a top-up message before it runs — you never go negative. Add a ${PRICE_LABEL.topup} top-up (${TOPUP_CREDITS.toLocaleString('en-US')} credits, never expires), upgrade, or wait for renewal.`,
     },
     {
       q: 'Do you offer an annual discount?',
@@ -106,7 +107,7 @@ export function appPricingFaqs(c: { proCredits: number; teamCredits: number }): 
     },
     {
       q: 'How much do I save with annual billing?',
-      a: 'Pro is $1,490 a year instead of $1,788 (17% off). Team is discounted when billed yearly too: choose Annual on the Team card to see the yearly price for your team size.',
+      a: `Pro is ${formatUsd(PRO_ANNUAL_USD)} a year instead of ${PRICE_LABEL.proTwelveMonths} (17% off). Team is discounted when billed yearly too: choose Annual on the Team card to see the yearly price for your team size.`,
     },
     {
       q: 'What is your refund policy?',
@@ -114,7 +115,7 @@ export function appPricingFaqs(c: { proCredits: number; teamCredits: number }): 
     },
     {
       q: 'How do you compare to GovWin or Bloomberg Government?',
-      a: "Same public federal data — SAM.gov, USASpending, agency forecasts — matched to your business every day. We skip the enterprise sales process, which is why Pro is $149/mo instead of $15,000+/yr.",
+      a: `Same public federal data — SAM.gov, USASpending, agency forecasts — matched to your business every day. We skip the enterprise sales process, which is why Pro is ${PRICE_LABEL.proMonthly} instead of $15,000+/yr.`,
     },
   ];
 }

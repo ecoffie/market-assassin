@@ -1,3 +1,4 @@
+import { PRICE_LABEL } from '@/lib/mcp/packages';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import type { BlogPostMeta } from '@/data/blog-posts';
@@ -122,7 +123,7 @@ export function BlogPostLayout({
             {TRIAL_CTA_LABEL}
           </Link>
           <p className="text-xs text-(--mp-muted) mt-4">
-            Pro ($149/mo) or Team. No charge for 14 days. Cancel anytime.
+            Pro ({PRICE_LABEL.proMonthly}) or Team. No charge for 14 days. Cancel anytime.
           </p>
         </div>
       </section>

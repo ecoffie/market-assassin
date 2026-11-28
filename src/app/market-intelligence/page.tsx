@@ -1,5 +1,6 @@
 'use client';
 
+import { PRICE_LABEL, PRO_ANNUAL_USD, PRO_MONTHLY_USD, TEAM_MONTHLY_USD, formatUsd } from '@/lib/mcp/packages';
 import NoRefundNote from '@/components/NoRefundNote';
 import { useRef, useState, useEffect, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
@@ -328,9 +329,9 @@ function MarketIntelligenceContent() {
               // Pricing table — single source of truth so future
               // price tweaks only touch this object.
               const prices = {
-                pro:  { monthly: { headline: '$149', sub: 'Cancel anytime · Includes FHC training' },
-                        annual:  { headline: '$124', sub: 'Billed annually as $1,490 — 2 months free' } },
-                team: { monthly: { headline: '$499', sub: '5 seats · Cancel anytime · Includes FHC training' },
+                pro:  { monthly: { headline: formatUsd(PRO_MONTHLY_USD), sub: 'Cancel anytime · Includes FHC training' },
+                        annual:  { headline: PRICE_LABEL.proAnnualPerMonth, sub: `Billed annually as ${formatUsd(PRO_ANNUAL_USD)} — 2 months free` } },
+                team: { monthly: { headline: formatUsd(TEAM_MONTHLY_USD), sub: '5 seats · Cancel anytime · Includes FHC training' },
                         annual:  { headline: '$416', sub: 'Billed annually as $4,990 — 2 months free' } },
               } as const;
               const p = prices[tier][billingPeriod];
@@ -440,11 +441,11 @@ function MarketIntelligenceContent() {
                 <th className="text-left py-3 px-3 text-(--mp-muted) font-medium border-b border-(--mp-line)">Feature</th>
                 <th className="py-3 px-3 text-center border-b border-(--mp-line) bg-(--mp-navy-wash)">
                   <div className="text-(--mp-ink) font-bold">Pro</div>
-                  <div className="text-(--mp-navy) text-xs">$149/mo</div>
+                  <div className="text-(--mp-navy) text-xs">{PRICE_LABEL.proMonthly}</div>
                 </th>
                 <th className="py-3 px-3 text-center border-b border-(--mp-line) bg-(--mp-navy-wash)">
                   <div className="text-(--mp-ink) font-bold">Team</div>
-                  <div className="text-(--mp-navy) text-xs">$499/mo</div>
+                  <div className="text-(--mp-navy) text-xs">{PRICE_LABEL.teamMonthly}</div>
                 </th>
                 <th className="py-3 px-3 text-center border-b border-(--mp-line) bg-(--mp-wash)">
                   <div className="text-(--mp-ink) font-bold">Enterprise</div>
@@ -580,7 +581,7 @@ function MarketIntelligenceContent() {
           </div>
           <div className="grid md:grid-cols-3 gap-6 text-sm">
             <div>
-              <p className="text-(--mp-navy) font-semibold mb-1">Mindy Pro: $149/mo</p>
+              <p className="text-(--mp-navy) font-semibold mb-1">Mindy Pro: {PRICE_LABEL.proMonthly}</p>
               <p className="text-(--mp-muted)">Daily briefings, personalized by your NAICS + geography. Daily and weekly briefs with win probability scoring. Includes FHC training access.</p>
             </div>
             <div>

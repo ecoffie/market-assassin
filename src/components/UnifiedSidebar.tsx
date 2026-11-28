@@ -1,5 +1,6 @@
 'use client';
 
+import { PRICE_LABEL } from '@/lib/mcp/packages';
 import { useState } from 'react';
 
 // Panel types for the unified MI dashboard
@@ -163,8 +164,8 @@ const navigation: NavSection[] = [
 // Tier display info
 const tierInfo: Record<MITier, { name: string; price: string; color: string }> = {
   free: { name: 'Mindy Free', price: '$0', color: 'gray' },
-  pro: { name: 'Mindy Pro', price: '$149/mo', color: 'emerald' },
-  team: { name: 'Mindy Team', price: '$499/mo', color: 'blue' },
+  pro: { name: 'Mindy Pro', price: PRICE_LABEL.proMonthly, color: 'emerald' },
+  team: { name: 'Mindy Team', price: PRICE_LABEL.teamMonthly, color: 'blue' },
   enterprise: { name: 'Mindy Enterprise', price: 'Contact Sales', color: 'amber' },
 };
 

@@ -375,3 +375,43 @@ export function subscriptionGrantForMeta(
     ? { planId: p.id, credits: p.annual.credits, interval: 'year' }
     : { planId: p.id, credits: p.monthly.credits, interval: 'month' };
 }
+
+// ── App plan prices (display) ────────────────────────────────────────────────────────────────
+// The single source for every price shown on public pages and in emails (2026-11-28). The charge
+// itself is always the Stripe price; these are the amounts we SHOW. Changing a value here changes
+// public copy everywhere at once, so it is a payments change (independent review + coordinator).
+// app-plan-links.ts and lifetime-pricing.ts re-export these for existing importers.
+
+/** Mindy Pro, billed monthly (USD per month). */
+export const PRO_MONTHLY_USD = 149;
+/** Mindy Pro, billed yearly (USD per year). */
+export const PRO_ANNUAL_USD = 1490;
+/** Mindy Team (5 seats), billed monthly (USD per month). */
+export const TEAM_MONTHLY_USD = 499;
+/** Mindy Team (5 seats), billed yearly (USD per year). */
+export const TEAM_ANNUAL_USD = 4027;
+/** Founders Lifetime, one payment (USD). */
+export const FOUNDERS_LIFETIME_USD = 4997;
+/** The one-time credit top-up (USD), from CREDIT_PACKAGES. */
+export const TOPUP_USD = CREDIT_PACKAGES[0].usd;
+/** The credits that top-up grants, from CREDIT_PACKAGES. */
+export const TOPUP_CREDITS = CREDIT_PACKAGES[0].credits;
+
+/** "$1,490" (whole dollars, en-US grouping). */
+export function formatUsd(n: number): string {
+  return `$${Math.round(n).toLocaleString('en-US')}`;
+}
+
+/** Display strings built from the values above. Use these instead of typing a price. */
+export const PRICE_LABEL = {
+  proMonthly: `${formatUsd(PRO_MONTHLY_USD)}/mo`,
+  proAnnual: `${formatUsd(PRO_ANNUAL_USD)}/yr`,
+  /** Pro billed monthly for twelve months: what the yearly plan is compared against. */
+  proTwelveMonths: formatUsd(PRO_MONTHLY_USD * 12),
+  /** Pro yearly as a per-month figure, rounded down to whole dollars ($124). */
+  proAnnualPerMonth: formatUsd(Math.floor(PRO_ANNUAL_USD / 12)),
+  teamMonthly: `${formatUsd(TEAM_MONTHLY_USD)}/mo`,
+  teamAnnual: `${formatUsd(TEAM_ANNUAL_USD)}/yr`,
+  lifetime: formatUsd(FOUNDERS_LIFETIME_USD),
+  topup: formatUsd(TOPUP_USD),
+} as const;
