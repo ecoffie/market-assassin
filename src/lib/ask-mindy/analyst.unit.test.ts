@@ -65,3 +65,22 @@ describe('identity marker and group counts in the analyst prompt', () => {
     expect(buildAnalystPrompt(base)).toContain('GROUP COUNTS (use exactly): Coming back: 1 checked, 1 passing, 0 excluded');
   });
 });
+
+describe('D1: offers and option end are stated on COMING BACK lines', () => {
+  const base = { question: 'q', profile: null, market: { subject: 's', sizeLine: null, topAgencies: [], topCompetitors: [], forecastsLine: 'f' } };
+  const chk = (id: string) => [{ contract_id: id, verdict: 'pursue' as const, exclusions: [], barriers: [], actions: [] }];
+  it('states offers (and a parent-vehicle source) and an option end later than the current period', () => {
+    const rec = { contract_id: 'B', description: 'HVAC', period_of_performance_current_end: '2027-09-29', period_of_performance_potential_end: '2029-09-29', set_aside_type: 'SDVOSB', number_of_offers: 2 };
+    const p = buildAnalystPrompt({ ...base, records: [rec], checks: chk('B') });
+    expect(p).toContain('options run to 2029-09-29');
+    expect(p).toContain('offers 2');
+    const vehicle = buildAnalystPrompt({ ...base, records: [{ ...rec, number_of_offers_source: 'usaspending_parent_idv' }], checks: chk('B') });
+    expect(vehicle).toContain('offers 2 (on the parent vehicle, not this order)');
+  });
+  it('unreported offers read "offers not reported"; no option clause when potential = current or absent', () => {
+    const p = buildAnalystPrompt({ ...base, records: [{ contract_id: 'C', description: 'x', period_of_performance_current_end: '2027-01-01' }], checks: chk('C') });
+    expect(p).toContain('offers not reported');
+    expect(p).not.toContain('options run to');
+  });
+});
+

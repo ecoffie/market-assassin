@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { checkRecord, checkRecords, statesNamedInDescription, type CandidateRecord } from './evidence-checks';
-import type { CompetitionFacts } from '@/lib/opportunities/competition-facts';
+import { checkRecord, checkRecords, enrichRecordsWithCompetition, statesNamedInDescription, type CandidateRecord } from './evidence-checks';
+import { classifyCompetition, type CompetitionFacts } from '@/lib/opportunities/competition-facts';
 import fixture from './__fixtures__/fl-janitorial-recompetes-2026-11-24.json';
 
 const competition = new Map(Object.entries(fixture.competition as Record<string, CompetitionFacts>));
@@ -211,3 +211,22 @@ describe('confirmed mismatch excludes; uncertainty is a barrier (Eric 2026-11-24
     expect(c.exclusions.map((e) => e.code)).toEqual(['work_mismatch']);
   });
 });
+
+describe('D1: award-record facts already looked up reach the records (36C24823P1069 shape)', () => {
+  // Live on USAspending 2026-11-28: current end 2027-04-30, potential 2028-04-30, 3 offers, SDVOSB set-aside.
+  const facts = classifyCompetition({ extent_competed: 'F', number_of_offers_received: '3', type_set_aside_description: 'SERVICE DISABLED VETERAN OWNED SMALL BUSINESS SET-ASIDE', period_current_end: '2027-04-30', period_potential_end: '2028-04-30 00:00:00' });
+  const rec: CandidateRecord = { contract_id: '36C24823P1069', set_aside_type: null, period_of_performance_current_end: '2027-04-30' };
+  it('fills an empty set-aside, offers and the option end from the record, labelled; the set-aside check then sees it', () => {
+    const [r] = enrichRecordsWithCompetition([rec], new Map([[rec.contract_id, facts]]));
+    expect(r).toMatchObject({ set_aside_type: 'SDVOSB', set_aside_source: 'usaspending_award', number_of_offers: 3, number_of_offers_source: 'usaspending_award', period_of_performance_potential_end: '2028-04-30' });
+    const c = checkRecord(r, {} as never, { certifications: [] } as never, facts);
+    expect(c.barriers.concat(c.exclusions).map((x) => x.code).join(' ')).toMatch(/set_aside_cert/);
+  });
+  it('a stored set-aside is kept (source stored); an unknown record leaves the row unchanged', () => {
+    const [kept] = enrichRecordsWithCompetition([{ ...rec, set_aside_type: '8(a)' }], new Map([[rec.contract_id, facts]]));
+    expect(kept).toMatchObject({ set_aside_type: '8(a)', set_aside_source: 'stored' });
+    const [same] = enrichRecordsWithCompetition([rec], new Map([[rec.contract_id, classifyCompetition(null)]]));
+    expect(same).toBe(rec);
+  });
+});
+

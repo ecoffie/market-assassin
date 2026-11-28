@@ -13,7 +13,7 @@
  *  - Every exclusion keeps its reason. Nothing is silently dropped.
  */
 import { normalizeStateCode } from '@/lib/utils/us-states';
-import type { CompetitionFacts } from '@/lib/opportunities/competition-facts';
+import { setAsideLabelFromRecord, type CompetitionFacts } from '@/lib/opportunities/competition-facts';
 
 export type CheckCode =
   | 'out_of_state'
@@ -63,6 +63,13 @@ export interface CandidateRecord {
   set_aside_type?: string | null;
   place_of_performance_state?: string | null;
   period_of_performance_current_end?: string | null;
+  /** From the award record (enrichRecordsWithCompetition): end if every option is exercised. null = not read/reported. */
+  period_of_performance_potential_end?: string | null;
+  /** From the award record: offers received (usaspending_parent_idv = the parent vehicle's). null = not reported. */
+  number_of_offers?: number | null;
+  number_of_offers_source?: string | null;
+  /** usaspending_award / usaspending_parent_idv when set_aside_type was filled from the award record, stored otherwise. */
+  set_aside_source?: string | null;
   capture_start_passed?: boolean | string | null;
   /** 'open' = a live SAM notice; 'forecast' = an agency's planned purchase; default = a contract coming back. */
   kind?: 'open' | 'recompete' | 'forecast';
@@ -321,6 +328,32 @@ export function checkRecord(
       ? 'blocked'
       : 'pursue';
   return { contract_id: rec.contract_id, verdict, exclusions, barriers, actions };
+}
+
+/**
+ * Carry the award-record facts the gate already looked up onto the records (Agent 4 D1, 2026-11-28): the set-aside
+ * check read only the stored column (~65% null), so rows whose award record names an SDVOSB set-aside read "set-aside
+ * not checked"; offers and the option end were never read. Stored values are kept; empty ones are filled and labelled.
+ * Pure; returns new records.
+ */
+export function enrichRecordsWithCompetition<T extends CandidateRecord>(records: T[], competition: Map<string, CompetitionFacts>): T[] {
+  return records.map((r) => {
+    const f = competition.get(r.contract_id);
+    if (!f || f.source === 'none') return r;
+    const out = { ...r } as T;
+    if (!out.set_aside_type && f.set_aside_reported) {
+      out.set_aside_type = setAsideLabelFromRecord(f.set_aside_reported);
+      out.set_aside_source = f.set_aside_source ?? 'usaspending_award';
+    } else if (out.set_aside_type) out.set_aside_source = out.set_aside_source ?? 'stored';
+    if (out.number_of_offers == null && f.offers_received != null) {
+      out.number_of_offers = f.offers_received;
+      out.number_of_offers_source = f.offers_source ?? 'usaspending_award';
+    }
+    if (out.period_of_performance_potential_end == null && f.award_record?.period_potential_end) {
+      out.period_of_performance_potential_end = f.award_record.period_potential_end;
+    }
+    return out;
+  });
 }
 
 export function checkRecords(
