@@ -94,6 +94,10 @@ const CHAT_OVERRIDES: Readonly<Record<string, ChatToolPolicy>> = {
     decision: 'allowed_read',
     reason: 'National-lab supplier directory: static curated file (src/data/national-lab-suppliers.json), official lab/DOE sources only.',
   },
+  search_dibbs_rfqs: {
+    decision: 'allowed_read',
+    reason: 'Read-only search of the stored DLA DIBBS RFQs (dibbs_rfqs). The feed is frozen since 2026-11-02 (sync disabled, Apify cost); every result carries that status and the newest collection time.',
+  },
 
   // ── Chat-specific exceptions ──
   verify_m_scale: {
