@@ -42,6 +42,8 @@ export type WithCompetition = {
   competition_status?: 'checked' | 'not_checked';
   /** Which record filled set_aside_type / number_of_offers / competition_type when the stored row had none. */
   competition_fields_source?: 'usaspending_award' | 'usaspending_parent_idv' | null;
+  /** Where set_aside_type came from. usaspending_parent_idv = the parent VEHICLE's set-aside (the order's record had none). */
+  set_aside_type_source?: 'stored' | 'usaspending_award' | 'usaspending_parent_idv' | null;
   /** Where number_of_offers came from. usaspending_parent_idv = offers on the parent VEHICLE, not on this order. */
   number_of_offers_source?: 'stored' | 'usaspending_award' | 'usaspending_parent_idv' | null;
   /**
@@ -82,7 +84,9 @@ export function fillCompetitionColumns<T extends ExpiringContract & WithCompetit
   if (!c || c.source === 'none') return { ...row, competition_fields_source: null };
   const out = { ...row } as T;
   let filled = false;
-  if (out.set_aside_type == null && c.set_aside_reported) { out.set_aside_type = setAsideLabelFromRecord(c.set_aside_reported); filled = true; }
+  if (out.set_aside_type != null) out.set_aside_type_source = 'stored';
+  else if (c.set_aside_reported) { out.set_aside_type = setAsideLabelFromRecord(c.set_aside_reported); out.set_aside_type_source = c.set_aside_source ?? c.source; filled = true; }
+  else out.set_aside_type_source = null;
   if (out.number_of_offers != null) out.number_of_offers_source = 'stored';
   else if (c.offers_received != null) { out.number_of_offers = c.offers_received; out.number_of_offers_source = c.offers_source ?? c.source; filled = true; }
   else out.number_of_offers_source = null;
@@ -323,7 +327,9 @@ export async function expiringContracts(
     const lookup = opt.lookup ?? usaspendingCompetitionLookup;
     const started = Date.now();
     const budgetMs = opt.budgetMs ?? 10_000;
-    const facts = await competitionFactsFor(toCheck, lookup, { budgetMs });
+    // The row's agency / incumbent confirm a raw-PIID resolution (competition-facts pickUniqueAward).
+    const hints = new Map([...standalone, ...expiringOrders].map((c) => [c.contract_id, { agency: c.awarding_agency ?? null, recipient: c.incumbent_name ?? null }]));
+    const facts = await competitionFactsFor(toCheck, lookup, { budgetMs, hints });
     // Orders whose own record leaves competition OR the offer count unestablished: read the parent vehicle's record
     // (same budget). Previously only class=unknown orders were sent, so an order classed from its own record but
     // missing its offer count never got the vehicle's count — offers appeared on some orders and not others.
@@ -338,9 +344,14 @@ export async function expiringContracts(
         if (!p || p.source === 'none') continue;
         if (own.class === 'unknown' && p.class !== 'unknown') {
           // Competition from the vehicle; place and period stay the ORDER's own.
-          facts.set(id, { ...p, source: 'usaspending_parent_idv', offers_source: p.offers_received != null ? 'usaspending_parent_idv' : null, award_record: own.award_record ?? null, order_fair_opportunity: own.order_fair_opportunity ?? null, order_competed_among_holders: own.order_competed_among_holders ?? null, detail: `${p.detail} (read from the parent vehicle's record; the order's own record did not state it).` });
+          facts.set(id, { ...p, source: 'usaspending_parent_idv', offers_source: p.offers_received != null ? 'usaspending_parent_idv' : null, set_aside_source: p.set_aside_reported ? 'usaspending_parent_idv' : null, award_record: own.award_record ?? null, order_fair_opportunity: own.order_fair_opportunity ?? null, order_competed_among_holders: own.order_competed_among_holders ?? null, detail: `${p.detail} (read from the parent vehicle's record; the order's own record did not state it).` });
         } else if (own.offers_received == null && p.offers_received != null) {
-          facts.set(id, { ...own, offers_received: p.offers_received, offers_source: 'usaspending_parent_idv' });
+          // Q27: borrowing the vehicle's offer count must not drop the vehicle's set-aside when the order has none.
+          const borrowSetAside = !own.set_aside_reported && !!p.set_aside_reported;
+          facts.set(id, {
+            ...own, offers_received: p.offers_received, offers_source: 'usaspending_parent_idv',
+            ...(borrowSetAside ? { set_aside_reported: p.set_aside_reported, set_aside: p.set_aside, set_aside_source: 'usaspending_parent_idv' as const } : {}),
+          });
         }
       }
     }

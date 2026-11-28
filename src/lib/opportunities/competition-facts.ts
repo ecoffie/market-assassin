@@ -18,6 +18,7 @@
  *     wording is "was not competed", never "cannot be won".
  */
 import { withCache } from '@/lib/mcp/external-cache';
+import { CONTRACT_CODES, IDV_CODES } from '@/lib/usaspending/award-type-codes';
 
 export type CompetitionClass = 'competed' | 'not_competed' | 'unknown';
 
@@ -41,6 +42,8 @@ export interface CompetitionFacts {
    * then used and labelled (it counts offers on the VEHICLE, not on this order). null = not reported.
    */
   offers_source?: 'usaspending_award' | 'usaspending_parent_idv' | null;
+  /** Where set_aside_reported came from (an order borrowing its parent vehicle's set-aside is labelled). */
+  set_aside_source?: 'usaspending_award' | 'usaspending_parent_idv' | null;
   /** The award's OWN record facts beyond competition (never the parent's). null when no record was read. */
   award_record?: AwardRecordFacts | null;
   /**
@@ -114,7 +117,7 @@ const NOT_COMPETED = new Set(['B', 'C', 'G', 'NDO']);
 const UNKNOWN: CompetitionFacts = {
   class: 'unknown', label: 'Not established', detail: 'How the current award was competed could not be established.',
   extent_competed: null, set_aside: null, offers_received: null, sole_source_reason: null, abilityone_holder: null, set_aside_reported: null, source: 'none',
-  offers_source: null, award_record: null, order_fair_opportunity: null, order_competed_among_holders: null,
+  offers_source: null, set_aside_source: null, award_record: null, order_fair_opportunity: null, order_competed_among_holders: null,
 };
 
 const clean = (s: unknown): string | null => {
@@ -142,6 +145,7 @@ export function classifyCompetition(f: AwardCompetitionFields | null | undefined
     set_aside_reported: setAsideRaw, source: 'usaspending_award' as const,
     offers_source: offers != null ? 'usaspending_award' as const : null, award_record: awardRecordFacts(f),
     ...orderFairOpportunity(f.fair_opportunity_limited_sources_description),
+    set_aside_source: setAsideRaw ? 'usaspending_award' as const : null,
   };
   // Orders often carry no extent_competed code; FPDS records the fair-opportunity decision instead.
   const fair = clean(f.fair_opportunity_limited_sources_description);
@@ -214,12 +218,102 @@ export async function fetchAwardCompetition(contractId: string, timeoutMs = 4000
   }
 }
 
-export type CompetitionLookup = (contractId: string) => Promise<AwardCompetitionFields | null>;
+/** What the stored row says about the award — used only to confirm a raw-PIID resolution. */
+export interface AwardHint { agency?: string | null; recipient?: string | null }
+
+export type CompetitionLookup = (contractId: string, hint?: AwardHint) => Promise<AwardCompetitionFields | null>;
+
+/** One spending_by_award hit for a raw-PIID search. */
+export interface PiidSearchHit { award_id: string; generated_id: string; agency: string | null; recipient: string | null }
+
+const normName = (s: string | null | undefined) =>
+  String(s ?? '').toUpperCase().replace(/&/g, ' AND ').replace(/\b(INC|LLC|L L C|CORP|CORPORATION|CO|COMPANY|LTD|LP|LLP|PLLC|THE)\b/g, ' ')
+    .replace(/[^A-Z0-9]+/g, ' ').trim();
+const sameName = (a: string | null | undefined, b: string | null | undefined) => {
+  const x = normName(a), y = normName(b);
+  return !!x && !!y && (x === y || x.includes(y) || y.includes(x));
+};
+
+/**
+ * Pure. A raw PIID resolves only when it is UNAMBIGUOUS and CONSISTENT with the stored row (Agent 4, 2026-11-28):
+ * PIIDs are not globally unique (orders reuse short numbers like "0001" under different vehicles), and a wrong
+ * resolution would present another agency's set-aside and offers as fact.
+ *   - exactly one exact Award ID match (case-insensitive) across all hits; zero or several → null (never pick);
+ *   - the row carries an awarding agency → the hit's awarding agency must match it; else, the row carries an incumbent
+ *     → the hit's recipient must match it. A hit missing the compared field → null.
+ */
+export function pickUniqueAward(piid: string, hits: PiidSearchHit[], hint?: AwardHint): string | null {
+  const want = piid.trim().toUpperCase();
+  const exact = [...new Map(hits.filter((h) => h.award_id.trim().toUpperCase() === want && h.generated_id).map((h) => [h.generated_id, h])).values()];
+  if (exact.length !== 1) return null;
+  const h = exact[0];
+  if (hint?.agency) return sameName(h.agency, hint.agency) ? h.generated_id : null;
+  if (hint?.recipient) return sameName(h.recipient, hint.recipient) ? h.generated_id : null;
+  return h.generated_id;
+}
+
+const PIID_SEARCH = 'https://api.usaspending.gov/api/v2/search/spending_by_award/';
+const PIID_GROUPS = [[...CONTRACT_CODES], [...IDV_CODES]];
+const PIID_SEARCH_LIMIT = 100;
+
+/** Every exact-or-fuzzy hit for a PIID across contract and IDV award types. null = a search failed or a page was full (unknown). */
+export async function searchPiidHits(piid: string, timeoutMs = 4000, fetcher: typeof fetch = fetch): Promise<PiidSearchHit[] | null> {
+  const hits: PiidSearchHit[] = [];
+  for (const award_type_codes of PIID_GROUPS) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      const res = await fetcher(PIID_SEARCH, {
+        method: 'POST', signal: ctrl.signal,
+        headers: { 'Content-Type': 'application/json', 'User-Agent': `Mindy-GovConGiants (${process.env.MCP_CONTACT_EMAIL || 'hello@govcongiants.com'})` },
+        body: JSON.stringify({ filters: { award_type_codes, keywords: [piid] }, fields: ['Award ID', 'generated_internal_id', 'Awarding Agency', 'Recipient Name'], limit: PIID_SEARCH_LIMIT }),
+      });
+      if (!res.ok) return null;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const j: any = await res.json();
+      const rows = j?.results || [];
+      // A full page means more hits may exist past it, so a second exact match could be hidden: uniqueness unprovable.
+      if (rows.length >= PIID_SEARCH_LIMIT) return null;
+      for (const r of rows) {
+        hits.push({ award_id: String(r['Award ID'] ?? ''), generated_id: String(r.generated_internal_id ?? ''), agency: r['Awarding Agency'] ?? null, recipient: r['Recipient Name'] ?? null });
+      }
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  return hits;
+}
+
+/** A generated id passes through; a raw PIID resolves only when unique and consistent (pickUniqueAward). null = unknown. */
+export async function toGeneratedAwardId(
+  contractId: string,
+  hint?: AwardHint,
+  search: (piid: string) => Promise<PiidSearchHit[] | null> = (p) => searchPiidHits(p),
+): Promise<string | null> {
+  const id = (contractId || '').trim();
+  if (!id) return null;
+  if (/^(CONT_AWD_|CONT_IDV_|ASST_)/i.test(id)) return id;
+  const hits = await search(id).catch(() => null);
+  return hits ? pickUniqueAward(id, hits, hint) : null;
+}
+
+const isGeneratedId = (id: string) => /^(CONT_AWD_|CONT_IDV_|ASST_)/i.test(id.trim());
 
 /** Default lookup: USASpending, cached 7 days (an award's competition basis does not change). */
-export const usaspendingCompetitionLookup: CompetitionLookup = async (contractId) => {
-  const { value } = await withCache('usaspending_award_competition', { contract_id: contractId, v: 3 }, 7 * 24 * 3600, async () => {
-    const v = await fetchAwardCompetition(contractId);
+export const usaspendingCompetitionLookup: CompetitionLookup = async (contractId, hint) => {
+  // A raw-PIID resolution depends on the row's agency/incumbent, so those are part of its cache key.
+  const key = isGeneratedId(contractId)
+    ? { contract_id: contractId, v: 3 }
+    : { contract_id: contractId, v: 3, agency: normName(hint?.agency) || null, recipient: hint?.agency ? null : normName(hint?.recipient) || null };
+  const { value } = await withCache('usaspending_award_competition', key, 7 * 24 * 3600, async () => {
+    // recompete_opportunities.contract_id is a RAW PIID on many rows (detail-enrich.ts), and /awards/{id} 404s on a raw
+    // PIID — those rows read "unknown" and their set-aside "not on record" (Q15: 36C25726P0687 / P0630, SDVOSB on
+    // USAspending). Resolve first — only when unique and consistent with the row (pickUniqueAward).
+    const id = await toGeneratedAwardId(contractId, hint);
+    if (!id) throw new Error('award id not resolved'); // unknown, never cached
+    const v = await fetchAwardCompetition(id);
     if (!v) throw new Error('no award record'); // do not cache a miss as a fact
     return v;
   });
@@ -233,7 +327,7 @@ export const usaspendingCompetitionLookup: CompetitionLookup = async (contractId
 export async function competitionFactsFor(
   contractIds: string[],
   lookup: CompetitionLookup = usaspendingCompetitionLookup,
-  opts: { budgetMs?: number; concurrency?: number } = {},
+  opts: { budgetMs?: number; concurrency?: number; hints?: Map<string, AwardHint> } = {},
 ): Promise<Map<string, CompetitionFacts>> {
   const out = new Map<string, CompetitionFacts>();
   const ids = [...new Set(contractIds.filter(Boolean))];
@@ -247,7 +341,7 @@ export async function competitionFactsFor(
       if (remaining <= 0) { out.set(id, UNKNOWN); continue; }
       let timer: ReturnType<typeof setTimeout> | undefined;
       const fields = await Promise.race([
-        lookup(id).catch(() => null),
+        lookup(id, opts.hints?.get(id)).catch(() => null),
         new Promise<null>((r) => { timer = setTimeout(() => r(null), remaining); }),
       ]);
       clearTimeout(timer);

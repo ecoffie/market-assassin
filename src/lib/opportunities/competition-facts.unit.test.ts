@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { classifyCompetition, competitionFactsFor, competitionCounts, fetchAwardCompetition, awardRecordFacts, orderFairOpportunity } from './competition-facts';
+import { classifyCompetition, competitionFactsFor, competitionCounts, fetchAwardCompetition, awardRecordFacts, orderFairOpportunity, toGeneratedAwardId, pickUniqueAward, searchPiidHits } from './competition-facts';
 
 // Field values copied from the live USASpending award records (2026-11-16).
 const GULFSTREAM_GOODWILL = { // W912EP22C0005 — the $15.4M row the FL answer called "Full and open"
@@ -107,6 +107,58 @@ describe('order-level fair opportunity (W91YTZ25FA185: extent A + "single source
     expect(orderFairOpportunity(null)).toEqual({ order_fair_opportunity: null, order_competed_among_holders: null });
     expect(classifyCompetition({ extent_competed: 'A' }).order_competed_among_holders).toBeNull();
     expect(classifyCompetition(null).order_competed_among_holders).toBeNull();
+  });
+});
+
+describe('Q15: a raw-PIID contract_id is resolved before the award lookup — only when unique and consistent', () => {
+  const VA = { award_id: '36C25726P0687', generated_id: 'CONT_AWD_36C25726P0687_3600_-NONE-_-NONE-', agency: 'Department of Veterans Affairs', recipient: 'ACME FACILITY SERVICES LLC' };
+  it('generated ids pass through without a search', async () => {
+    const search = vi.fn(async () => []);
+    expect(await toGeneratedAwardId('CONT_AWD_X_9700_-NONE-_-NONE-', undefined, search)).toBe('CONT_AWD_X_9700_-NONE-_-NONE-');
+    expect(await toGeneratedAwardId('CONT_IDV_V1_9700', undefined, search)).toBe('CONT_IDV_V1_9700');
+    expect(search).not.toHaveBeenCalled();
+  });
+  it('one exact match whose agency matches the row → resolved (fuzzy non-exact hits ignored)', async () => {
+    const hits = [VA, { ...VA, award_id: '36C25726P06871', generated_id: 'CONT_AWD_OTHER' }];
+    expect(await toGeneratedAwardId('36C25726P0687', { agency: 'Department of Veterans Affairs' }, async () => hits)).toBe(VA.generated_id);
+    expect(pickUniqueAward('36c25726p0687', hits, { agency: 'department of veterans affairs' })).toBe(VA.generated_id);
+  });
+  it('DUPLICATE PIID: two exact matches (orders reusing "0001" under different vehicles) → unknown, never pick', () => {
+    const hits = [
+      { award_id: '0001', generated_id: 'CONT_AWD_0001_9700_W91ZRS24D0001_9700', agency: 'Department of Defense', recipient: 'A' },
+      { award_id: '0001', generated_id: 'CONT_AWD_0001_3600_36C10B24D0002_3600', agency: 'Department of Veterans Affairs', recipient: 'B' },
+    ];
+    expect(pickUniqueAward('0001', hits, { agency: 'Department of Veterans Affairs' })).toBeNull();
+    expect(pickUniqueAward('0001', hits)).toBeNull();
+  });
+  it('the same award listed twice is still one match', () => {
+    expect(pickUniqueAward('36C25726P0687', [VA, { ...VA }], { agency: 'Department of Veterans Affairs' })).toBe(VA.generated_id);
+  });
+  it('AGENCY MISMATCH: a unique match from another agency → unknown', () => {
+    expect(pickUniqueAward('36C25726P0687', [{ ...VA, agency: 'Department of Defense' }], { agency: 'Department of Veterans Affairs' })).toBeNull();
+    expect(pickUniqueAward('36C25726P0687', [{ ...VA, agency: null }], { agency: 'Department of Veterans Affairs' })).toBeNull();
+  });
+  it('no agency on the row → the incumbent must match the recipient; neither on the row → uniqueness alone', () => {
+    expect(pickUniqueAward('36C25726P0687', [VA], { recipient: 'Acme Facility Services, L.L.C.' })).toBe(VA.generated_id);
+    expect(pickUniqueAward('36C25726P0687', [VA], { recipient: 'Globex Corp' })).toBeNull();
+    expect(pickUniqueAward('36C25726P0687', [VA])).toBe(VA.generated_id);
+  });
+  it('no match, a failed search, or an empty id → unknown', async () => {
+    expect(await toGeneratedAwardId('NOPE', undefined, async () => [])).toBeNull();
+    expect(await toGeneratedAwardId('X1', undefined, async () => null)).toBeNull();
+    expect(await toGeneratedAwardId('X2', undefined, async () => { throw new Error('boom'); })).toBeNull();
+    expect(await toGeneratedAwardId('', undefined, async () => [VA])).toBeNull();
+  });
+});
+
+describe('searchPiidHits: a full result page means uniqueness cannot be proven', () => {
+  const page = (n: number) => ({ ok: true, json: async () => ({ results: Array.from({ length: n }, (_, i) => ({ 'Award ID': `X${i}`, generated_internal_id: `G${i}` })) }) });
+  it('a full page (100) → null; short pages → hits', async () => {
+    expect(await searchPiidHits('0001', 1000, (async () => page(100)) as unknown as typeof fetch)).toBeNull();
+    expect((await searchPiidHits('P1', 1000, (async () => page(2)) as unknown as typeof fetch))?.length).toBe(4); // 2 per group
+  });
+  it('a failed search → null (unknown, not absent)', async () => {
+    expect(await searchPiidHits('P1', 1000, (async () => ({ ok: false })) as unknown as typeof fetch)).toBeNull();
   });
 });
 
