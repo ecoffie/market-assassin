@@ -66,7 +66,9 @@ describe('production re-check fixes (2026-11-28)', () => {
   });
   it('3b. never "SBA-certified" without an SBA certification; self-certified WOSB/VOSB says so', () => {
     expect(TEAMING_RULES).toMatch(/Never say "SBA-certified" unless the record shows an SBA certification/);
-    expect(TEAMING_RULES).toMatch(/A self-certified WOSB or VOSB is "self-certified <status> in SAM"/);
+    // SBA certifies WOSB/EDWOSB (since 2020) and SDVOSB/VOSB (VetCert, since 2023): "self-certified" is wrong today.
+    expect(TEAMING_RULES).toMatch(/a WOSB, EDWOSB, SDVOSB or VOSB status is "listed in SAM as <type>; SBA certification not confirmed here" \(SBA certifies all four today\), never "self-certified"/);
+    expect(ANSWER_TRUST_RULES.replace(/never "self-certified"/g, '')).not.toMatch(/self-certified/i);
   });
   it('3c. "counts toward your <group> share" only with a set-aside award or a reported subcontracting goal', () => {
     expect(TEAMING_RULES).toMatch(/never say "my work counts toward your <group> share" .* unless the cited award was set aside for that group or the prime has a reported subcontracting goal for it\. Otherwise pitch on capability and past work/);
@@ -84,7 +86,7 @@ describe('production re-check fixes (2026-11-28)', () => {
   });
   it('5a. certifications from market lists (assess_market_depth) are asserted; certificationStatus when present; wins_set_asides is work won (Agent 3 correction)', () => {
     expect(TEAMING_RULES).toMatch(/assess_market_depth businesses\[\]\.certifications are ASSERTED \("has or had"\) and can include an expired 8\(a\) or HUBZone: say "listed in SAM, not confirmed current"/);
-    expect(TEAMING_RULES).toMatch(/When businesses\[\]\.certificationStatus is returned, use its status \(current, expired, unknown, self_certified\) and expires_on: an expired program is "<program> expired <date>", never presented as held/);
+    expect(TEAMING_RULES).toMatch(/When businesses\[\]\.certificationStatus is returned, use its status \(current, expired, unknown, not_confirmed; an older self_certified value means the same as not_confirmed\) and expires_on: an expired program is "<program> expired <date>", never presented as held; not_confirmed is "listed in SAM as <type>; SBA certification not confirmed here"/);
     expect(TEAMING_RULES).toMatch(/find_capable_contractors wins_set_asides is set-aside work WON, not a certification held; search_contractors returns no certifications/);
     expect(TEAMING_RULES).toMatch(/The per-firm source of truth is lookup_sam_entity certification_status\[\] \(status active, exit_date not past\)/);
     expect(TEAMING_RULES).not.toMatch(/search_contractors and find_capable_contractors return certifications/);
