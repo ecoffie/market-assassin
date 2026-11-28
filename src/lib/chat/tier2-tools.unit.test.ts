@@ -42,6 +42,7 @@ vi.mock('@/lib/awards-ingest/read-warehouse-coverage', () => ({
 }));
 
 vi.mock('@/lib/bigquery/recipients', () => ({
+  capableTotalsBasis: () => ({ total_obligated_basis: 'net, contract awards only', cutoff_note: 'firms under $25M' }),
   recipientSlug: (n: string) => n.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
   resolveCanonicalSlug: vi.fn(async () => null),
   getRollupOrSingleBySlug: vi.fn(async (_slug: string, liveBq = false) => {
