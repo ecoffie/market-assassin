@@ -148,5 +148,19 @@ describe('place of performance and period ends from the award record (Q13/Q26 ci
     const o = r.expiring_orders_in_window.find((c) => c.contract_id === 'ORD4')!;
     expect(o.competition).toMatchObject({ source: 'usaspending_parent_idv', order_fair_opportunity: null, order_competed_among_holders: null });
   });
+  it('Q27: an order borrowing the parent\'s offer count also borrows its set-aside when the order has none, labelled', async () => {
+    const order = { ...row('ORD5'), set_aside_type: null, award_kind: 'order_under_vehicle', parent_vehicle_piid: 'V5', parent_vehicle_id: 'CONT_IDV_V5' };
+    const ownSA = { ...row('ORD6'), set_aside_type: null, award_kind: 'order_under_vehicle', parent_vehicle_piid: 'V5', parent_vehicle_id: 'CONT_IDV_V5' };
+    queryMock.mockResolvedValue({ contracts: [order, ownSA], total: 2, count: 2, duplicates_collapsed: 0, degraded: false, window: WINDOW });
+    const lookup = async (id: string) => (id === 'CONT_IDV_V5'
+      ? { extent_competed: 'A', number_of_offers_received: '2', type_set_aside_description: 'SERVICE DISABLED VETERAN OWNED SMALL BUSINESS SET-ASIDE' }
+      : id === 'ORD6' ? { extent_competed: 'A', type_set_aside_description: 'SMALL BUSINESS SET ASIDE - TOTAL' } : { extent_competed: 'A' });
+    const r = await expiringContracts({ naics: '238220' }, { vehicleLookup: async () => ({ id: 'CONT_IDV_V5', ordering_end_date: null }) as never, competition: { lookup } });
+    const by = Object.fromEntries(r.expiring_orders_in_window.map((c) => [c.contract_id, c]));
+    expect(by.ORD5.competition).toMatchObject({ source: 'usaspending_award', offers_received: 2, offers_source: 'usaspending_parent_idv', set_aside_reported: 'SERVICE DISABLED VETERAN OWNED SMALL BUSINESS SET-ASIDE', set_aside_source: 'usaspending_parent_idv' });
+    expect(by.ORD5).toMatchObject({ set_aside_type: 'SDVOSB', set_aside_type_source: 'usaspending_parent_idv', number_of_offers: 2 });
+    // The order's OWN set-aside is never replaced by the vehicle's.
+    expect(by.ORD6).toMatchObject({ set_aside_type: 'SB-Total', set_aside_type_source: 'usaspending_award' });
+  });
 });
 

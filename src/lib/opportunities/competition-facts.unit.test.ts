@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { classifyCompetition, competitionFactsFor, competitionCounts, fetchAwardCompetition, awardRecordFacts, orderFairOpportunity } from './competition-facts';
+import { classifyCompetition, competitionFactsFor, competitionCounts, fetchAwardCompetition, awardRecordFacts, orderFairOpportunity, toGeneratedAwardId } from './competition-facts';
 
 // Field values copied from the live USASpending award records (2026-11-16).
 const GULFSTREAM_GOODWILL = { // W912EP22C0005 — the $15.4M row the FL answer called "Full and open"
@@ -107,6 +107,19 @@ describe('order-level fair opportunity (W91YTZ25FA185: extent A + "single source
     expect(orderFairOpportunity(null)).toEqual({ order_fair_opportunity: null, order_competed_among_holders: null });
     expect(classifyCompetition({ extent_competed: 'A' }).order_competed_among_holders).toBeNull();
     expect(classifyCompetition(null).order_competed_among_holders).toBeNull();
+  });
+});
+
+describe('Q15: a raw-PIID contract_id is resolved before the award lookup', () => {
+  it('generated ids pass through; a raw PIID is resolved; a miss or failure is null (→ unknown, never a fact)', async () => {
+    const resolve = vi.fn(async (p: string) => (p === '36C25726P0687' ? 'CONT_AWD_36C25726P0687_3600_-NONE-_-NONE-' : null));
+    expect(await toGeneratedAwardId('CONT_AWD_X_9700_-NONE-_-NONE-', resolve)).toBe('CONT_AWD_X_9700_-NONE-_-NONE-');
+    expect(await toGeneratedAwardId('CONT_IDV_V1_9700', resolve)).toBe('CONT_IDV_V1_9700');
+    expect(resolve).not.toHaveBeenCalled();
+    expect(await toGeneratedAwardId('36C25726P0687', resolve)).toBe('CONT_AWD_36C25726P0687_3600_-NONE-_-NONE-');
+    expect(await toGeneratedAwardId('NOPE', resolve)).toBeNull();
+    expect(await toGeneratedAwardId('BOOM', async () => { throw new Error('x'); })).toBeNull();
+    expect(await toGeneratedAwardId('', resolve)).toBeNull();
   });
 });
 

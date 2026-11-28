@@ -41,6 +41,8 @@ export interface CompetitionFacts {
    * then used and labelled (it counts offers on the VEHICLE, not on this order). null = not reported.
    */
   offers_source?: 'usaspending_award' | 'usaspending_parent_idv' | null;
+  /** Where set_aside_reported came from (an order borrowing its parent vehicle's set-aside is labelled). */
+  set_aside_source?: 'usaspending_award' | 'usaspending_parent_idv' | null;
   /** The award's OWN record facts beyond competition (never the parent's). null when no record was read. */
   award_record?: AwardRecordFacts | null;
   /**
@@ -114,7 +116,7 @@ const NOT_COMPETED = new Set(['B', 'C', 'G', 'NDO']);
 const UNKNOWN: CompetitionFacts = {
   class: 'unknown', label: 'Not established', detail: 'How the current award was competed could not be established.',
   extent_competed: null, set_aside: null, offers_received: null, sole_source_reason: null, abilityone_holder: null, set_aside_reported: null, source: 'none',
-  offers_source: null, award_record: null, order_fair_opportunity: null, order_competed_among_holders: null,
+  offers_source: null, set_aside_source: null, award_record: null, order_fair_opportunity: null, order_competed_among_holders: null,
 };
 
 const clean = (s: unknown): string | null => {
@@ -142,6 +144,7 @@ export function classifyCompetition(f: AwardCompetitionFields | null | undefined
     set_aside_reported: setAsideRaw, source: 'usaspending_award' as const,
     offers_source: offers != null ? 'usaspending_award' as const : null, award_record: awardRecordFacts(f),
     ...orderFairOpportunity(f.fair_opportunity_limited_sources_description),
+    set_aside_source: setAsideRaw ? 'usaspending_award' as const : null,
   };
   // Orders often carry no extent_competed code; FPDS records the fair-opportunity decision instead.
   const fair = clean(f.fair_opportunity_limited_sources_description);
@@ -216,10 +219,27 @@ export async function fetchAwardCompetition(contractId: string, timeoutMs = 4000
 
 export type CompetitionLookup = (contractId: string) => Promise<AwardCompetitionFields | null>;
 
+/** A generated id passes through; a raw PIID is resolved by search. null = not resolved (miss or failure → unknown). */
+export async function toGeneratedAwardId(
+  contractId: string,
+  resolve?: (piid: string) => Promise<string | null>,
+): Promise<string | null> {
+  const id = (contractId || '').trim();
+  if (!id) return null;
+  if (/^(CONT_AWD_|CONT_IDV_|ASST_)/i.test(id)) return id;
+  const r = resolve ?? (await import('@/lib/usaspending/award-detail')).resolvePiidToId;
+  return r(id).catch(() => null);
+}
+
 /** Default lookup: USASpending, cached 7 days (an award's competition basis does not change). */
 export const usaspendingCompetitionLookup: CompetitionLookup = async (contractId) => {
   const { value } = await withCache('usaspending_award_competition', { contract_id: contractId, v: 3 }, 7 * 24 * 3600, async () => {
-    const v = await fetchAwardCompetition(contractId);
+    // recompete_opportunities.contract_id is a RAW PIID on many rows (detail-enrich.ts), and /awards/{id} 404s on a raw
+    // PIID — those rows read "unknown" and their set-aside "not on record" (Q15: 36C25726P0687 / P0630, SDVOSB on
+    // USAspending). Resolve to the generated id first. Lazy import: award-detail.ts imports this module.
+    const id = await toGeneratedAwardId(contractId);
+    if (!id) throw new Error('award id not resolved');
+    const v = await fetchAwardCompetition(id);
     if (!v) throw new Error('no award record'); // do not cache a miss as a fact
     return v;
   });
