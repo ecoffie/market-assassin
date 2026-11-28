@@ -66,7 +66,9 @@ describe('production re-check fixes (2026-11-28)', () => {
   });
   it('3b. never "SBA-certified" without an SBA certification; self-certified WOSB/VOSB says so', () => {
     expect(TEAMING_RULES).toMatch(/Never say "SBA-certified" unless the record shows an SBA certification/);
-    expect(TEAMING_RULES).toMatch(/A self-certified WOSB or VOSB is "self-certified <status> in SAM"/);
+    // SBA certifies WOSB/EDWOSB (since 2020) and SDVOSB/VOSB (VetCert, since 2023): "self-certified" is wrong today.
+    expect(TEAMING_RULES).toMatch(/a WOSB, EDWOSB, SDVOSB or VOSB status is "listed in SAM as <type>; SBA certification not confirmed here" \(SBA certifies all four today\), never "self-certified"/);
+    expect(ANSWER_TRUST_RULES.replace(/never "self-certified"/g, '')).not.toMatch(/self-certified/i);
   });
   it('3c. "counts toward your <group> share" only with a set-aside award or a reported subcontracting goal', () => {
     expect(TEAMING_RULES).toMatch(/never say "my work counts toward your <group> share" .* unless the cited award was set aside for that group or the prime has a reported subcontracting goal for it\. Otherwise pitch on capability and past work/);
