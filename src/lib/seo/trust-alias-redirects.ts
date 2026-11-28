@@ -1,33 +1,27 @@
 /**
- * Short trust/security URLs people are sent to (a Mindy Day slide says getmindy.ai/trust). The
- * page lives at /app/trust (public, no sign-in), so /trust, /security and /trust/enterprise
- * returned the bare 404 page.
+ * Old and short trust URLs. The data-trust pages are public at /trust and /trust/enterprise
+ * (src/app/trust). They used to live at /app/trust, which robots.txt blocks under /app/, so the old
+ * paths and the /security shorthand redirect to the public pages.
  *
- * Every destination is a page that already exists: src/app/app/trust/page.tsx and
- * src/app/app/trust/enterprise/page.tsx. 307 (temporary) so the targets can move later
- * without permanent browser caching. Same host scope as authAliasRedirects.
+ * 307 (temporary) so the targets can move later without permanent browser caching. Not host-scoped:
+ * the old /app/trust pages are gone on every host, so the redirect must work on every host too
+ * (preview builds included).
  */
 export const TRUST_URL_ALIASES = {
-  '/trust': '/app/trust',
-  '/security': '/app/trust',
-  '/trust/enterprise': '/app/trust/enterprise',
+  '/app/trust': '/trust',
+  '/app/trust/enterprise': '/trust/enterprise',
+  '/security': '/trust',
 } as const;
 
 export type TrustUrlAlias = keyof typeof TRUST_URL_ALIASES;
 
-/** Temporary redirects for next.config, scoped to the getmindy.ai host like the auth aliases. */
+/** Temporary redirects for next.config. */
 export function trustAliasRedirects(): Array<{
   source: string;
-  has: Array<{ type: 'host'; value: string }>;
   destination: string;
   permanent: false;
 }> {
   return (Object.entries(TRUST_URL_ALIASES) as Array<[TrustUrlAlias, string]>).map(
-    ([source, destination]) => ({
-      source,
-      has: [{ type: 'host', value: 'getmindy.ai' }],
-      destination,
-      permanent: false,
-    }),
+    ([source, destination]) => ({ source, destination, permanent: false }),
   );
 }

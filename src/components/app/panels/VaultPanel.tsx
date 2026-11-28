@@ -254,7 +254,7 @@ export default function VaultPanel({ email, tier, initialSection, sectionRequest
             </button>
           )}
           <span className="text-slate-700">·</span>
-          <a href="/app/trust" className="underline underline-offset-2 hover:text-ink-soft">
+          <a href="/trust" className="underline underline-offset-2 hover:text-ink-soft">
             How your data is protected
           </a>
         </div>

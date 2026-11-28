@@ -319,10 +319,10 @@ describe('security help answers (Eric, 2026-11-28: lead with what Mindy HAS; a l
     expect(e.answer).toContain('Mindy reads only the files you pick, when you ask a question about them.');
   });
   it('trust page link and the trust page\'s own contact address, never an invented email', () => {
-    const trust = readFileSync(join(process.cwd(), 'src/app/app/trust/page.tsx'), 'utf8');
+    const trust = readFileSync(join(process.cwd(), 'src/lib/public-site/trust-content.ts'), 'utf8');
     expect(trust).toContain('admin@getmindy.ai');
     for (const x of all) {
-      expect(x.answer).toContain('[the trust page](https://getmindy.ai/app/trust)');
+      expect(x.answer).toContain('[the trust page](https://getmindy.ai/trust)');
       expect(x.answer.match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g) || []).toEqual(['admin@getmindy.ai']);
     }
   });
