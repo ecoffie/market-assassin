@@ -17,6 +17,7 @@
  * See entitlement-semantics.ts for what the tiers mean.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { fingerprint } from '@/lib/ops-alert-dedup';
 import { rowHealth, ENTITLING_TIERS } from './entitlement-semantics';
 
 export interface ExpiryFinding {
@@ -106,4 +107,9 @@ export function formatExpiryFindings(findings: ExpiryFinding[]): string {
       `${f.expiry} (${f.daysOut}d)${f.active ? ' · ACTIVELY RECEIVING' : ' · idle'}`,
     )
     .join('\n');
+}
+
+/** Dedupe identity for the expiry alert: who, what, when, and whether it is inside its final week (never daysOut). */
+export function expiryFingerprint(findings: ExpiryFinding[]): string {
+  return fingerprint(findings.map((f) => `${f.email}|${f.kind}|${f.expiry}|${f.daysOut <= 7 ? 'final-week' : 'horizon'}`));
 }

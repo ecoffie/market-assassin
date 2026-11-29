@@ -93,3 +93,11 @@ describe('hours thresholds (Agent 4 review of #2490)', () => {
     expect(classifyLiveSync(check('sam_events_reread'), { timestamp: hoursAgo(40) }, NOW).status).toBe('fresh');
   });
 });
+
+describe('parked producers', () => {
+  it('only deliberately disabled producers are parked (today: DIBBS); every parked check says since when and why', () => {
+    const parked = LIVE_SYNC_CHECKS.filter((c) => c.parked);
+    expect(parked.map((c) => c.key)).toEqual(['dibbs_rfqs_data']);
+    for (const c of parked) expect(c.parked).toMatchObject({ since: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), reason: expect.stringMatching(/\S{10,}/) });
+  });
+});
