@@ -556,6 +556,7 @@ export async function runDecisionMakersSync(sb: SupabaseClient, options: RunOpti
             `</ul>`,
             `<p>Runbook: docs/runbooks/decision-makers-sam-contacts.md</p>`,
           ].join(''),
+          dedupe: { key: DM_ALERT_KEY, fingerprint: print },
         });
         out.alert = { fired: true, reason: gate.reason, deliveryOk: res.ok };
         if (!res.ok) errors.push(`ops alert delivery failed: ${res.error ?? 'unknown'}`);

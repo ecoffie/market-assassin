@@ -18,8 +18,12 @@
  *
  * It never suppresses a NEW condition, and it never suppresses forever.
  *
- * Storage is a single row per alert key in `ops_alert_state`. A read/write failure fails
- * OPEN (alert is sent) — losing the dedup is an annoyance, losing the alert is not.
+ * Storage is a single row per alert key in `ops_alert_state`. A read failure fails OPEN (alert is sent) — losing the
+ * dedup is an annoyance, losing the alert is not.
+ *
+ * READ-ONLY (2026-11-29). This used to upsert the state BEFORE the caller posted, so a failed Slack post was recorded
+ * as sent and suppressed for 72h. The state is now committed by sendOpsAlert({ dedupe: { key, fingerprint } }) only
+ * after Slack accepts the post. A caller that gates here MUST pass `dedupe` (test-enforced), or it re-sends every run.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import crypto from 'crypto';
@@ -62,17 +66,7 @@ export async function shouldSendAlert(
   }
 
   const now = Date.now();
-  const record = async (reason: AlertGate['reason']): Promise<AlertGate> => {
-    try {
-      await sb.from('ops_alert_state').upsert(
-        { alert_key: key, fingerprint: print, last_sent_at: new Date(now).toISOString() },
-        { onConflict: 'alert_key' },
-      );
-    } catch {
-      // Non-fatal: worst case the next run re-sends.
-    }
-    return { send: true, reason };
-  };
+  const record = (reason: AlertGate['reason']): AlertGate => ({ send: true, reason });
 
   if (!existing) return record('new');
   if (existing.fingerprint !== print) return record('changed'); // different people affected

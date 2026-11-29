@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { daysUntil, expiryAlertHtml, expiryEntries, expiryWarnings, type ExpiryEntry } from './credential-expiry';
-import { SAM_KEY_VARS } from './credential-health';
+import { SAM_SPECIALTY_KEY_VARS } from './credential-health';
 
 const NOW = new Date(Date.UTC(2026, 10, 29, 15, 30));
 const entry = (expires_on: string | null): ExpiryEntry => ({ credential: 'resend', env: ['RESEND_API_KEY'], last_rotated: null, expires_on, policy: 'x' });
@@ -23,7 +23,9 @@ describe('credential-expiry.json', () => {
 
   it('covers every credential the daily check knows about', () => {
     const names = new Set(expiryEntries().map((e) => e.credential));
-    for (const n of ['anthropic', 'resend', 'oauth:google', 'oauth:microsoft', ...SAM_KEY_VARS.map((v) => `sam:${v}`)]) expect(names.has(n)).toBe(true);
+    // SAM: the base, backup and the numbered slots the sync rotation uses today (_1.._3), plus every specialty key.
+    const sam = ['SAM_API_KEY', 'SAM_API_KEY_BACKUP', 'SAM_API_KEY_1', 'SAM_API_KEY_2', 'SAM_API_KEY_3', ...SAM_SPECIALTY_KEY_VARS];
+    for (const n of ['anthropic', 'resend', 'oauth:google', 'oauth:microsoft', ...sam.map((v) => `sam:${v}`)]) expect(names.has(n)).toBe(true);
   });
 
   it('unknown dates are null, not guessed (all null on first commit)', () => {

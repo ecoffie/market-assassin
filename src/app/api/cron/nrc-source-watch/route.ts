@@ -85,6 +85,7 @@ export async function GET(request: NextRequest) {
             ? 'NRC canonical forecast source is machine-readable again — audit required'
             : 'ACTION REQUIRED — NRC canonical forecast source is authentication-gated',
           html: body.map((l) => `<p>${l}</p>`).join(''),
+          dedupe: { key: alertKey, fingerprint: fp },
         });
         alerted = true;
       }

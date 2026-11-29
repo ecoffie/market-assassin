@@ -93,8 +93,8 @@ describe('rebuildCapabilityStatement', () => {
     expect(data).toEqual(expect.arrayContaining([
       'UEI: ZZTEST000001', 'CAGE: 0ZZ01', 'NAICS: 541512 (primary), 541519', 'PSC: DA01',
       '8(a): SBA-certified (active SBA record)',
-      'Listed in SAM as WOSB; SBA certification not confirmed here',
-      'Listed in SAM as Service-Disabled Veteran-Owned Small Business; SBA certification not confirmed here',
+      'Socioeconomic: Listed in SAM as WOSB; SBA certification not confirmed here',
+      'Socioeconomic: Listed in SAM as Service-Disabled Veteran-Owned Small Business; SBA certification not confirmed here',
       'Contract vehicles held: 36C10X19D0009',
     ]));
     expect(cap).toBeTruthy();
@@ -149,5 +149,15 @@ describe('rebuildCapabilityStatement', () => {
     const poc = (r.model.sections.find((s) => s.heading === 'Point of Contact')!.blocks[0] as { items: Array<{ text: string; cites: string[] }> }).items;
     expect(poc[0]).toEqual({ text: 'Name: Jordan Example', claim: 'fact', cites: ['s-upload'] });
     expect(r.model.sources.find((s) => s.id === 's-upload')).toMatchObject({ kind: 'upload', recordId: 'u1' });
+  });
+});
+
+describe('the composed statement passes its own grade (structure + content)', () => {
+  it('Company Data reads "Label: value" and is cited; no grade failures on a full run', async () => {
+    const { gradeRebuiltStatement } = await import('./grade');
+    const r = await rebuildCapabilityStatement({ uei: 'ZZTEST000001' }, deps());
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(gradeRebuiltStatement(r.model)).toEqual({ pass: true, failures: [] });
   });
 });
