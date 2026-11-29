@@ -53,6 +53,7 @@ export async function mountOrbital(root, fetchState) {
   const fmtTime = (iso) => { const t = Date.parse(iso || ''); if (!isFinite(t)) return '—'; return new Date(t).toISOString().slice(11, 16) + 'Z'; };
   const fmtDay = (iso) => { const t = Date.parse(iso || ''); return isFinite(t) ? new Date(t).toISOString().slice(0, 10) : ''; };
   const nowIso = () => new Date().toISOString();
+  const relAgo = (iso) => { const t = Date.parse(iso || ''); if (!isFinite(t)) return 'time unknown'; const m = Math.max(0, Math.round((Date.now() - t) / 60000)); return m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
   let reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   try { if (localStorage.getItem('orbital-reduced') === '1') reduced = true; } catch (e) {}
 
@@ -862,11 +863,13 @@ export async function mountOrbital(root, fetchState) {
         const lab = document.querySelector('#labels .lab3d[data-key="' + id + '"]'); if (!lab) continue;
         lab.querySelector('.who').textContent = agentName(id);
         lab.querySelector('.nm').textContent = a ? (a.role || '') : 'No report';
-        const jobTxt = st === 'unknown' ? why : (a.job || 'No current assignment reported');
-        lab.querySelector('.job').textContent = jobTxt; lab.title = agentName(id) + ': ' + jobTxt;
+        const fullJob = st === 'unknown' ? ((a && a.job) || why || 'No report') : (a.job || 'No current assignment reported');
+        const ago = a && a.source === 'github' && st !== 'unknown' ? ' \u00b7 pushed ' + relAgo(a.updated) : '';
+        const shortJob = fullJob.length > 50 ? fullJob.slice(0, 49) + '\u2026' : fullJob;
+        lab.querySelector('.job').textContent = shortJob + ago; lab.title = agentName(id) + ': ' + fullJob + ago;
         const s = lab.querySelector('.st'); s.className = 'status st st-' + st; s.textContent = STAT_TXT[st];
         let w = lab.querySelector('.warnline'); if (st === 'blocked') { if (!w) { w = el('span', 'warnline'); lab.append(w); } w.textContent = 'Blocked: ' + (a.blocker || 'reason not reported'); } else if (w) w.remove();
-        lab.setAttribute('aria-label', `${agentName(id)}: ${STAT_TXT[st]}. ${jobTxt}`); lab.classList.toggle('blocked', st === 'blocked');
+        lab.setAttribute('aria-label', `${agentName(id)}: ${STAT_TXT[st]}. ${fullJob}${ago}`); lab.classList.toggle('blocked', st === 'blocked');
       }
     }
     const a4 = agentState(agents.agent4), inReview = items.filter(i => phaseOf(i) === 'review').length;
@@ -1060,7 +1063,7 @@ export async function mountOrbital(root, fetchState) {
   function panelAgent(d, id) {
     const a = agents[id], {st, why} = agentState(a);
     d.append(el('span', 'k', agentName(id)), el('h3', null, a ? (a.role || '') : 'No report'), el('span', 'status st-' + st, STAT_TXT[st]));
-    sec(d, 'Current assignment', st === 'unknown' ? why : (a.job || 'Standby'));
+    sec(d, 'Current assignment', (st === 'unknown' ? ((a && a.job) || why) : (a.job || 'Standby')) + (a && a.source === 'github' && st !== 'unknown' ? ' \u00b7 pushed ' + relAgo(a.updated) : ''));
     if (a && a.blocker) sec(d, 'Blocker', a.blocker);
     if (a && a.depends) sec(d, 'Waiting on', a.depends);
     sec(d, 'Open work', itemList(items.filter(i => stationOf(i) === id && phaseOf(i) !== 'live')));
