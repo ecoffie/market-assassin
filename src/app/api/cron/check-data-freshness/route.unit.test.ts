@@ -11,6 +11,7 @@ import { NextRequest } from 'next/server';
 type Op = { table: string; ops: Array<[string, unknown[]]> };
 const updates: Array<{ table: string; values: unknown; filters: Array<[string, unknown[]]> }> = [];
 let dodaac = { newest: '2026-11-06T09:00:31Z', total: 4902, inWindow: 4901 };
+let samEntities = { newest: '2026-11-27T01:00:00Z', total: 966321, inWindow: 904116 };
 
 const DATA_SOURCES = [
   { key: 'dodaac_directory', name: 'DoDAAC directory', category: 'reference', refresh_cadence: 'as-published', last_built: '2026-06-01', is_active: true, notes: 'Office code → office name' },
@@ -33,7 +34,13 @@ function resolve(q: Op): { data: unknown; error: null; count?: number | null } {
     if (head) return { data: null, error: null, count: has('gte') ? dodaac.inWindow : dodaac.total };
     return { data: { updated_at: dodaac.newest }, error: null };
   }
-  if (q.table === 'federal_contacts') return { data: { updated_at: new Date().toISOString() }, error: null };
+  if (q.table === 'sam_entities') {
+    const sel = arg('select') as unknown[];
+    const head = (sel?.[1] as { head?: boolean } | undefined)?.head;
+    if (head) return { data: null, error: null, count: has('gte') ? samEntities.inWindow : samEntities.total };
+    return { data: { synced_at: samEntities.newest }, error: null };
+  }
+    if (q.table === 'federal_contacts') return { data: { updated_at: new Date().toISOString() }, error: null };
   return { data: null, error: null };
 }
 
@@ -71,6 +78,7 @@ beforeEach(() => {
   process.env.ADMIN_PASSWORD = 'pw';
   updates.length = 0;
   dodaac = { newest: '2026-11-06T09:00:31Z', total: 4902, inWindow: 4901 };
+  samEntities = { newest: '2026-11-27T01:00:00Z', total: 966321, inWindow: 904116 };
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-11-17T13:05:00Z'));
   drift.value = null;
@@ -147,5 +155,19 @@ describe('parked producers never alert (ops alert audit 2026-11-29, noise #1)', 
     const body = await (await call('')).json();
     expect(body.stale.map((s: { key: string }) => s.key)).not.toContain('dibbs_rfqs_data');
     expect(body.parked).toEqual(expect.arrayContaining([expect.objectContaining({ key: 'dibbs_rfqs_data', since: '2026-11-02' })]));
+  });
+});
+
+describe('sam_entities freshness is judged by coverage across both writers (false 94-day alarm, 2026-11-29)', () => {
+  it('production shape (904,116 of 966,321 synced in the window) raises no alert and reports the coverage', async () => {
+    const body = await (await call('')).json();
+    expect(body.stale.map((s: { key: string }) => s.key)).not.toContain('sam_entities_registrations');
+    expect(body.coverage.sam_entities_registrations).toMatchObject({ status: 'fresh' });
+  });
+  it('one fresh row on an otherwise stale table is still flagged', async () => {
+    samEntities = { newest: '2026-11-17T01:00:00Z', total: 966321, inWindow: 12 };
+    const body = await (await call('')).json();
+    const row = body.stale.find((s: { key: string }) => s.key === 'sam_entities_registrations');
+    expect(row?.refreshWith).toMatch(/12 of 966,321 rows/);
   });
 });
