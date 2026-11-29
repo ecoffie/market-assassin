@@ -73,9 +73,12 @@ export function remaining(prompts: RegressionPrompt[], done: RegressionResult[])
 
 const EXCERPT = 600;
 
-export function gradeTurn(p: RegressionPrompt, a: AskResult, runId: string, opts: { profileTrade?: string | null } = {}): RegressionResult {
+export function gradeTurn(p: RegressionPrompt, a: AskResult, runId: string, opts: { profileTrade?: string | null; requireEvidence?: boolean } = {}): RegressionResult {
   const base = { run_id: runId, set: p.set, prompt_id: p.id, answer_excerpt: a.answer.slice(0, EXCERPT), engine: a.error ? null : a.engine, ms: a.ms };
   if (a.error || !a.answer.trim()) return { ...base, pass: null, failed_checks: [], error: a.error ?? 'empty answer' };
+  // Without tool evidence the graders can only read the text: never call that a pass. On production this means the
+  // test account is not in ASK_MINDY_TRACE_ACCOUNTS; a mostly-ungraded run alerts (shouldAlert).
+  if (opts.requireEvidence && !a.evidence.length) return { ...base, pass: null, failed_checks: [], error: 'no tool evidence (trace not enabled for this account, or no tool was called)' };
   if (p.set === 'competition' && p.competition) {
     const g = gradeCompetition(p.competition, { answer: a.answer, evidence: evidenceText(a.evidence), tools: a.evidence.map((e) => e.tool), actions: a.actions }, opts);
     return { ...base, pass: g.pass, failed_checks: g.checks.filter((c) => c.pass === false).map((c) => `${c.check}: ${c.detail}`), error: null };
@@ -110,6 +113,7 @@ export async function runBatch(opts: {
   /** Assumed duration of a turn before one has been timed in this fire. */
   estimateMs?: number;
   profileTrade?: string | null;
+  requireEvidence?: boolean;
 }): Promise<BatchOutcome> {
   const start = opts.now();
   const run = (await opts.store.openRun()) ?? (await opts.store.startRun(opts.newRunId(), new Date(start).toISOString()));
@@ -130,7 +134,7 @@ export async function runBatch(opts: {
     const a = await opts.ask(p, history, parent?.sessionId ?? null).catch((e): AskResult => ({ answer: '', evidence: [], engine: 'standard', error: `request: ${e instanceof Error ? e.message : String(e)}`, ms: opts.now() - t0, sessionId: null }));
     slowest = timed ? Math.max(slowest, opts.now() - t0) : opts.now() - t0;
     timed = true;
-    const r = gradeTurn(p, a, run.run_id, { profileTrade: opts.profileTrade });
+    const r = gradeTurn(p, a, run.run_id, { profileTrade: opts.profileTrade, requireEvidence: opts.requireEvidence });
     await opts.store.saveResult(r);
     answers.set(`${p.set}:${p.id}`, { answer: a.answer, sessionId: a.sessionId, prompt: p.prompt });
     ran.push(`${p.set}:${p.id}`);

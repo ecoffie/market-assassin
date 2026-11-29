@@ -102,3 +102,14 @@ describe('diff, alert and report', () => {
     expect(remaining(PROMPTS, [R('C1', true)]).map((p) => p.id)).toEqual(['C31', 'B1']);
   });
 });
+
+describe('requireEvidence (production runs)', () => {
+  it('a turn with no tool evidence is ungraded, never a text-only pass', () => {
+    const p = regressionPrompts([C('C1')], [])[0];
+    const r = gradeTurn(p, { answer: GOOD, evidence: [], engine: 'research', error: null, ms: 1, sessionId: null }, 'r', { requireEvidence: true });
+    expect(r).toMatchObject({ pass: null });
+    expect(r.error).toMatch(/^no tool evidence/);
+    const ok = gradeTurn(p, { answer: GOOD, evidence: [{ tool: 'get_expiring_contracts', status: 'success', result_excerpt: '{}' }], engine: 'research', error: null, ms: 1, sessionId: null }, 'r', { requireEvidence: true });
+    expect(ok.pass).toBe(true);
+  });
+});
