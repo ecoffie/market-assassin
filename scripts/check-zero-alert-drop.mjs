@@ -9,9 +9,8 @@
  * it excluded UNRESTRICTED work (the largest pool) too. Net effect: a user's own
  * certification HID the work reserved for them.
  *
- * info@lcmanagementsolutions.com was skipped daily 07-12 -> 07-17 with
- * "no_new_or_active_opportunities" while her profile matched 145 live
- * opportunities. Fixed + extracted to src/lib/market/set-aside-eligibility.ts;
+ * A customer was skipped daily for six days with "no_new_or_active_opportunities"
+ * while their profile matched live opportunities. Fixed + extracted to src/lib/market/set-aside-eligibility.ts;
  * all 5 copies of the map converted.
  *
  * ── Why this is a script and not a memory ───────────────────────────────────
