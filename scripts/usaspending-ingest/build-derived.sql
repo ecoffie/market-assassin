@@ -67,6 +67,24 @@ IF EXISTS (
   ) AS 'awards_raw is OLDER than awards (MAX action_date) — rebuilding would roll back the weekly MERGEs; load a fresher archive first';
 END IF;
 
+-- awards-txn-dedupe: v1
+-- 0c) Conflicting-duplicate guard (2026-11-29, tasks/awards-warehouse-duplicate-txn-2026-11-28.md).
+--     `contract_transaction_unique_key` is unique per transaction at the source, but awards_raw is a
+--     `bq load` of EVERY csv.gz under the staging bucket, so two overlapping archive files land the same
+--     transaction twice. Step 1 collapses copies that AGREE (same action date, mod, obligation). Copies
+--     that DISAGREE are two versions of one transaction and the archive carries no load time to pick
+--     the current one, so refuse before anything is written rather than keep one at random.
+ASSERT NOT EXISTS (
+  SELECT contract_transaction_unique_key
+  FROM `market-assasin.usaspending.awards_raw`
+  WHERE recipient_uei IS NOT NULL
+    AND SAFE_CAST(action_date_fiscal_year AS INT64) BETWEEN 2015 AND 2030
+    AND NULLIF(contract_transaction_unique_key, '') IS NOT NULL
+  GROUP BY contract_transaction_unique_key
+  HAVING COUNT(DISTINCT CONCAT(IFNULL(action_date, ''), '|', IFNULL(modification_number, ''), '|',
+                               IFNULL(federal_action_obligation, ''))) > 1
+) AS 'awards_raw holds two DIFFERENT versions of one contract_transaction_unique_key — remove the stale archive file before rebuilding';
+
 -- 1) Typed awards table (the workhorse — every contractor query hits this)
 CREATE OR REPLACE TABLE `market-assasin.usaspending.awards`
 PARTITION BY RANGE_BUCKET(fiscal_year, GENERATE_ARRAY(2015, 2030, 1))
@@ -136,7 +154,17 @@ SELECT
   CAST(NULLIF(parent_award_single_or_multiple_code, '') AS STRING) AS parent_award_single_or_multiple_code
 FROM `market-assasin.usaspending.awards_raw`
 WHERE recipient_uei IS NOT NULL
-  AND SAFE_CAST(action_date_fiscal_year AS INT64) BETWEEN 2015 AND 2030;
+  AND SAFE_CAST(action_date_fiscal_year AS INT64) BETWEEN 2015 AND 2030
+-- One row per transaction key (0c proved every copy of a key agrees). A blank/NULL key is never
+-- collapsed: those rows have no identity to merge on and are kept exactly as before.
+QUALIFY NULLIF(contract_transaction_unique_key, '') IS NULL
+  OR ROW_NUMBER() OVER (PARTITION BY contract_transaction_unique_key ORDER BY action_date, modification_number) = 1;
+
+-- 1b) The rebuilt table carries each transaction key once. If this fires the QUALIFY above regressed.
+ASSERT (
+  SELECT COUNTIF(txn_id IS NOT NULL AND txn_id != '') - COUNT(DISTINCT NULLIF(txn_id, ''))
+  FROM `market-assasin.usaspending.awards`
+) = 0 AS 'awards rebuild produced a duplicated txn_id';
 
 -- 2) Recipient rollup (one row per UEI)
 CREATE OR REPLACE TABLE `market-assasin.usaspending.recipients`

@@ -274,3 +274,35 @@ describe('live-schema gate: fail closed, check TYPES not just names', () => {
     expect(state.ok).toBe(true);
   });
 });
+
+describe('build-derived.sql (full rebuild) carries each transaction key once', () => {
+  const sql = read(BUILD_DERIVED);
+  const create = sql.indexOf('CREATE OR REPLACE TABLE `market-assasin.usaspending.awards`');
+  const step1End = sql.indexOf(';', create);
+  const step1 = sql.slice(create, step1End);
+
+  it('step 1 keeps one row per non-blank contract_transaction_unique_key and never collapses blank keys', () => {
+    expect(norm(step1)).toContain(norm(`QUALIFY NULLIF(contract_transaction_unique_key, '') IS NULL
+      OR ROW_NUMBER() OVER (PARTITION BY contract_transaction_unique_key ORDER BY action_date, modification_number) = 1`));
+  });
+
+  it('the conflicting-version guard runs on awards_raw BEFORE the CREATE and compares date, mod and obligation', () => {
+    const marker = sql.indexOf('-- awards-txn-dedupe: v1');
+    expect(marker).toBeGreaterThan(-1);
+    expect(marker).toBeLessThan(create);
+    const guard = sql.slice(marker, create);
+    expect(guard).toMatch(/ASSERT NOT EXISTS \(/);
+    expect(guard).toMatch(/FROM `market-assasin\.usaspending\.awards_raw`/);
+    expect(guard).toMatch(/GROUP BY contract_transaction_unique_key/);
+    for (const col of ['action_date', 'modification_number', 'federal_action_obligation']) expect(guard).toContain(col);
+    // Same population as step 1, so the guard and the QUALIFY judge the same rows.
+    expect(norm(guard)).toContain('WHERE recipient_uei IS NOT NULL AND SAFE_CAST(action_date_fiscal_year AS INT64) BETWEEN 2015 AND 2030');
+  });
+
+  it('an ASSERT right after step 1 proves the rebuilt table has no duplicated txn_id', () => {
+    const after = sql.slice(step1End, sql.indexOf('CREATE OR REPLACE TABLE', step1End));
+    expect(norm(after)).toContain(norm(`SELECT COUNTIF(txn_id IS NOT NULL AND txn_id != '') - COUNT(DISTINCT NULLIF(txn_id, ''))
+      FROM \`market-assasin.usaspending.awards\``));
+    expect(after).toMatch(/\) = 0 AS 'awards rebuild produced a duplicated txn_id'/);
+  });
+});

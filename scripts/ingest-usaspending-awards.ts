@@ -371,6 +371,12 @@ async function main() {
       : 'txn_id, unbounded (an existing match has a NULL fiscal_year)'}`
       + ` · staged keys ${mergePlan.stagedKeys} · already present ${mergePlan.locatedKeys} (${mergePlan.locatedRows} rows)`
       + ` · rows after MUST equal ${mergePlan.expectedRowsAfter}`);
+    if (mergePlan.locatedRows > mergePlan.locatedKeys) {
+      // Not a refusal: the MERGE updates every copy and adds none (the ASSERT holds the count), but an
+      // existing duplicate keeps double-counting obligations until the reviewed cleanup removes it.
+      log(`WARNING: ${mergePlan.locatedRows - mergePlan.locatedKeys} pre-existing duplicate awards row(s) share a staged txn_id`
+        + ' (tasks/awards-warehouse-duplicate-txn-2026-11-28.md) — this MERGE neither adds nor removes them');
+    }
     log('MERGE staging → awards on txn_id (transactional, identity-asserted)…');
     const mergeSql = buildAwardsMergeScript({
       awardsTable: BQ_TABLES.awards,
