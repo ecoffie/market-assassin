@@ -25,7 +25,9 @@ import { ChatAttachments } from '../chat/ChatAttachments';
 import { ConnectedFiles, type ConnectedFile } from '../chat/ConnectedFiles';
 import type { GeneratedDownloadFile } from '../chat/GeneratedDownloadChips';
 import { NavActionCard } from '../chat/NavActionCard';
-import { parseNavAction, type NavAction } from '@/lib/app/nav-destinations';
+import { NAV_DESTINATIONS, parseNavAction, type NavAction } from '@/lib/app/nav-destinations';
+import { SettingsActionCard } from '../chat/SettingsActionCard';
+import { parseSettingsAction, type SettingsAction } from '@/lib/app/settings-writes';
 import { ChatReportPreview, validReportId, type ChatInlineReport, type ChatSavedReport } from '../chat/ChatReportPreview';
 import { useVaultCapabilities } from '../chat/useVaultCapabilities';
 import { useChatCapabilities } from '../chat/useChatCapabilities';
@@ -96,6 +98,8 @@ interface ChatMessage {
   deliverablePdfNote?: string | null;
   /** Ask Mindy "take me to…": navigation cards proposed this turn (app.navigate, at most 3). Never auto-run. */
   navActions?: NavAction[];
+  /** Phase B: a confirm card for the customer's own email settings (one per answer; nothing changes until clicked). */
+  settingsAction?: SettingsAction;
   /** Packaged generate_market_report: the rendered report HTML, read in the chat (not persisted in History). */
   report?: ChatInlineReport;
   /** A packaged market report in a reopened conversation: History keeps its id and title; the pane reloads it. */
@@ -387,8 +391,13 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
                   : m
               ));
             } else if (evt.type === 'action') {
-              // Only an app.navigate to a known destination becomes a card; anything else renders nothing.
-              const nav = parseNavAction(evt);
+              // Only an app.navigate to a known destination, or a settings write the client re-validates, becomes a
+              // card; anything else renders nothing.
+              const settingsAct = parseSettingsAction(evt);
+              if (settingsAct) {
+                setMessages(prev => prev.map(m => (m.id === assistantMsg.id && !m.settingsAction ? { ...m, settingsAction: settingsAct } : m)));
+              }
+              const nav = settingsAct ? null : parseNavAction(evt);
               if (nav) {
                 setMessages(prev => prev.map(m =>
                   m.id === assistantMsg.id && !(m.navActions || []).some((a) => a.id === nav.id) && (m.navActions || []).length < 3
@@ -877,6 +886,13 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
                     <div className="flex flex-wrap gap-2" data-testid="nav-actions">
                       {msg.navActions.map((a) => <NavActionCard key={a.id} action={a} tier={tier} onPanelChange={onPanelChange} />)}
                     </div>
+                  )}
+                  {msg.role === 'assistant' && !msg.isStreaming && !msg.errored && email && msg.settingsAction && (
+                    <SettingsActionCard
+                      action={msg.settingsAction}
+                      email={email}
+                      onOpenSettings={onPanelChange ? () => onPanelChange(NAV_DESTINATIONS.alert_settings.panel, { ...NAV_DESTINATIONS.alert_settings.context }) : undefined}
+                    />
                   )}
                   {msg.role === 'assistant' && !!msg.citations?.length && !msg.isStreaming && (
                     <div className="mt-3 pt-3 border-t border-surface/50">
