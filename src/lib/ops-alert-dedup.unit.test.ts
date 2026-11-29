@@ -31,7 +31,8 @@ describe('ops alert dedup', () => {
     const { client, writes } = sb(null);
     const r = await shouldSendAlert(client, 'k', 'print1');
     expect(r).toEqual({ send: true, reason: 'new' });
-    expect(writes).toHaveLength(1);
+    // Read-only: the state is committed by sendOpsAlert({ dedupe }) only after Slack accepts the post.
+    expect(writes).toHaveLength(0);
   });
 
   it('SUPPRESSES an unchanged condition (the daily-repeat noise)', async () => {

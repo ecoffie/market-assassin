@@ -72,6 +72,7 @@ async function dispatchAlerts(db: ReturnType<typeof sb>, alerts: GaoAlertCandida
     await sendOpsAlert({
       subject: a.subject,
       html: a.bodyLines.map((l) => `<p>${l}</p>`).join(''),
+      dedupe: { key: `institute_gao:${a.kind}`, fingerprint: fp },
     });
     fired.push(a.kind);
   }
