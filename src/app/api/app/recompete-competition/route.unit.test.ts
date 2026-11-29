@@ -81,3 +81,64 @@ describe('GET /api/app/recompete-competition', () => {
     expect(body.competition.offers).toBeNull();
   });
 });
+
+describe('task orders: the parent vehicle fills what the order record left out (same rule as get_expiring_contracts)', () => {
+  const ORDER = 'CONT_AWD_FA850126F0034_9700_FA850124D0005_9700';
+  const PARENT = 'CONT_IDV_FA850124D0005_9700';
+  const orderOwn: CompetitionFacts = {
+    class: 'competed', label: 'Competed', detail: 'Competed.', extent_competed: 'FULL AND OPEN COMPETITION', set_aside: null,
+    offers_received: null, sole_source_reason: null, abilityone_holder: null, set_aside_reported: null, source: 'usaspending_award',
+    offers_source: null, set_aside_source: null,
+    award_record: { period_current_end: '2026-04-30', period_potential_end: '2026-04-30' } as CompetitionFacts['award_record'],
+  };
+  const vehicle: CompetitionFacts = { ...facts, offers_received: 6, set_aside_reported: 'HUBZONE SET-ASIDE', offers_source: 'usaspending_award' };
+  const vehicleFields = { extent_competed: 'FULL AND OPEN COMPETITION', number_of_offers_received: '6', type_set_aside_description: 'HUBZONE SET-ASIDE' } as AwardCompetitionFields;
+
+  beforeEach(() => { factsFor.mockReset(); getCached.mockReset(); checkRateLimit.mockReset(); getCached.mockResolvedValue(null); checkRateLimit.mockResolvedValue(allowed); });
+
+  it('order with no offer count: reads the parent IDV derived from the order id, labels the offers as the vehicle\'s, one rate-limit charge', async () => {
+    factsFor.mockImplementation(async (ids: string[]) => new Map([[ids[0], ids[0] === ORDER ? orderOwn : vehicle]]));
+    const body = await (await GET(req(`id=${ORDER}`))).json();
+    expect(factsFor.mock.calls.map((c) => c[0])).toEqual([[ORDER], [PARENT]]);
+    expect(body.competition).toMatchObject({ offers: 6, offers_source: 'usaspending_parent_idv', set_aside: expect.any(String), set_aside_source: 'usaspending_parent_idv' });
+    // The order's OWN period dates are kept (never the vehicle's).
+    expect(body.competition.current_end).toBe('2026-04-30');
+    expect(body.parent_vehicle_id).toBe(PARENT);
+    expect(checkRateLimit).toHaveBeenCalledTimes(1);
+  });
+
+  it('both records cached: answered with no USAspending call and no rate-limit charge', async () => {
+    const ownFields = { extent_competed: 'FULL AND OPEN COMPETITION', number_of_offers_received: null } as unknown as AwardCompetitionFields;
+    getCached.mockImplementation(async (_api: string, key: Record<string, unknown>) => (key.contract_id === ORDER ? ownFields : key.contract_id === PARENT ? vehicleFields : null));
+    const body = await (await GET(req(`id=${ORDER}`))).json();
+    expect(factsFor).not.toHaveBeenCalled();
+    expect(checkRateLimit).not.toHaveBeenCalled();
+    expect(body).toMatchObject({ from_cache: true, parent_vehicle_id: PARENT });
+    expect(body.competition).toMatchObject({ offers: 6, offers_source: 'usaspending_parent_idv' });
+  });
+
+  it('over the limit at the parent step: the order\'s own facts are returned (offers stay unreported), never a 429 or a zero', async () => {
+    const ownFields = { extent_competed: 'FULL AND OPEN COMPETITION', number_of_offers_received: null } as unknown as AwardCompetitionFields;
+    getCached.mockImplementation(async (_api: string, key: Record<string, unknown>) => (key.contract_id === ORDER ? ownFields : null));
+    checkRateLimit.mockResolvedValue({ ...allowed, allowed: false, remaining: 0 });
+    const res = await GET(req(`id=${ORDER}`));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(factsFor).not.toHaveBeenCalled();
+    expect(body.competition.offers).toBeNull();
+    expect(body.competition.offers_source).toBeNull();
+    expect(body.parent_vehicle_id).toBeUndefined();
+  });
+
+  it('no parent read for a standalone contract, or when the order record already has competition and offers', async () => {
+    factsFor.mockResolvedValue(new Map([['CONT_AWD_W912DY20C0001_9700_-NONE-_-NONE-', { ...orderOwn }]]));
+    await GET(req('id=CONT_AWD_W912DY20C0001_9700_-NONE-_-NONE-'));
+    expect(factsFor).toHaveBeenCalledTimes(1);
+    factsFor.mockReset();
+    factsFor.mockResolvedValue(new Map([[ORDER, { ...orderOwn, offers_received: 3, offers_source: 'usaspending_award' }]]));
+    const body = await (await GET(req(`id=${ORDER}`))).json();
+    expect(factsFor).toHaveBeenCalledTimes(1);
+    expect(body.competition).toMatchObject({ offers: 3, offers_source: 'usaspending_award' });
+    expect(body.parent_vehicle_id).toBeUndefined();
+  });
+});
