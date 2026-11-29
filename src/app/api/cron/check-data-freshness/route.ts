@@ -163,6 +163,7 @@ export async function GET(request: NextRequest) {
   // row: if the pipeline has gone quiet past its window the cron is likely down,
   // so we flag it like a stale source and the same alert fires. Closes the gap
   // where a silently-broken daily federal_contacts sync raised no alarm.
+  const parked: Array<{ key: string; name: string; since: string; reason: string; status: string; ageDays: number | null }> = [];
   for (const lc of LIVE_SYNC_CHECKS) {
     try {
       let q = sb.from(lc.table).select(lc.column);
@@ -172,7 +173,10 @@ export async function GET(request: NextRequest) {
         .limit(1)
         .maybeSingle();
       const v = classifyLiveSync(lc, { error: readErr, timestamp: (latest as Record<string, string> | null)?.[lc.column] ?? null }, now);
-      if (v.status === 'unreadable') {
+      if (lc.parked) {
+        // Deliberately switched off: measured and reported, never alerted (its staleness is expected).
+        parked.push({ key: lc.key, name: lc.name, since: lc.parked.since, reason: lc.parked.reason, status: v.status, ageDays: v.status === 'stale' || v.status === 'fresh' ? v.ageDays : null });
+      } else if (v.status === 'unreadable') {
         stale.push({ key: lc.key, name: lc.name, cadence: 'live-sync', ageDays: -1, refreshWith: `${lc.refreshWith} (UNREADABLE — clock could not be read: ${v.error}; not fresh)` });
       } else if (v.status === 'no_timestamp') {
         stale.push({ key: lc.key, name: lc.name, cadence: 'live-sync', ageDays: 9999, refreshWith: `${lc.refreshWith} (table empty / no timestamp)` });
@@ -275,6 +279,7 @@ export async function GET(request: NextRequest) {
     staleCount: stale.length,
     stale,
     tableMeasured,
+    parked,
     eventCurrency,
     eventsCatalog: { lastFullReview: (eventsCatalog as EventCatalog).lastFullReview ?? null, findings: catalogFindings, links: catalogLinks },
     notified,

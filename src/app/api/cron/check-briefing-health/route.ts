@@ -4,7 +4,7 @@ import { previewBriefingRollout } from '@/lib/briefings/delivery/rollout';
 import { sendOpsAlert } from '@/lib/ops-alert';
 import { shouldSendAlert, fingerprint } from '@/lib/ops-alert-dedup';
 import { findEntitlementGaps, formatEntitlementGap } from '@/lib/briefings/entitlement-gap';
-import { findExpiringEntitlements, formatExpiryFindings, LAPSE_HORIZON_DAYS } from '@/lib/briefings/expiry-watch';
+import { expiryFingerprint, findExpiringEntitlements, formatExpiryFindings, LAPSE_HORIZON_DAYS } from '@/lib/briefings/expiry-watch';
 import { findUnonboardedPayers, formatUnonboarded } from '@/lib/onboarding/unonboarded-payers';
 import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
 
@@ -163,7 +163,17 @@ export async function GET(request: NextRequest) {
   if (expiring?.error) {
     console.error(`[briefing-health] EXPIRY WATCH READ FAILED (${expiring.error}) — cannot tell who is about to lapse`);
   }
-  if (expiring && expiring.findings.length > 0) {
+  // Deduped (ops alert audit 2026-11-29, noise #3): the same lapsing entitlement used to re-alert daily for up to
+  // LAPSE_HORIZON_DAYS. The fingerprint is WHO + WHAT + WHEN, plus whether it is inside its final week, so a new
+  // account, a changed date or entering the last 7 days alerts at once; an unchanged set re-reminds at 72h.
+  const expiryPrint = expiring ? expiryFingerprint(expiring.findings) : '';
+  const expiryGate = expiring && expiring.findings.length > 0
+    ? await shouldSendAlert(supabase, 'entitlement-expiry', expiryPrint)
+    : { send: false, reason: 'suppressed' as const };
+  if (expiring && expiring.findings.length > 0 && !expiryGate.send) {
+    console.log(`[briefing-health] expiring: ${expiring.findings.length} known, alert suppressed (${expiryGate.reason})`);
+  }
+  if (expiring && expiring.findings.length > 0 && expiryGate.send) {
     const activeOnes = expiring.findings.filter((f) => f.active);
     const delivered = await sendOpsAlert({
       subject: `${expiring.findings.length} briefing entitlement(s) will lapse or are mis-stamped`,
@@ -174,6 +184,7 @@ export async function GET(request: NextRequest) {
         + `<p><b>lapsing</b> = a real time-boxed purchase reaching its end; decide renewal before the date.<br>`
         + `<b>has an expiry it should not have</b> = a grant or open-ended tier carrying a date. Clear the date `
         + `(set <code>briefings_expiry = NULL</code>) — a grant is revoked by changing the tier, never by a timestamp.</p>`,
+      dedupe: { key: 'entitlement-expiry', fingerprint: expiryPrint },
     }).catch((e) => ({ ok: false, error: (e as Error).message }));
     if (!delivered.ok) {
       console.error(`[briefing-health] EXPIRY ALERT NOT DELIVERED (${delivered.error}) — ${formatExpiryFindings(expiring.findings)}`);

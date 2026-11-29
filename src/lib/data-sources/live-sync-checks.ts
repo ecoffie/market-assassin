@@ -27,6 +27,12 @@ export interface LiveSyncCheck {
    * while ~900K bulk rows sit at the August extract (Agent 4 review, 2026-11-25).
    */
   where?: { column: string; equals: string };
+  /**
+   * A producer deliberately switched off (ops alert audit 2026-11-29, noise #1). Its staleness is EXPECTED: it is
+   * still measured and reported in the JSON (`parked`), but never alerts and never fails the run. Remove the field when
+   * the producer is re-enabled.
+   */
+  parked?: { since: string; reason: string };
 }
 
 export const LIVE_SYNC_CHECKS: readonly LiveSyncCheck[] = [
@@ -57,6 +63,7 @@ export const LIVE_SYNC_CHECKS: readonly LiveSyncCheck[] = [
     column: 'synced_at',
     staleDays: 3,
     refreshWith: 'sync-dibbs is DISABLED (Apify cost) — do not re-enable without Eric; mark control plane content_stale',
+    parked: { since: '2026-11-02', reason: 'sync-dibbs disabled (Apify cost); specialty feeds parked — re-enable only with Eric' },
   },
   {
     // Empty table / no synced_at → alert. Stops silent false green.
