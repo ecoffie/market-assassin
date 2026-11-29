@@ -7,6 +7,9 @@ name: decision-chain
 
 on:
   pull_request:
+    # labeled/unlabeled: the allowlist ratchet reads the PR's labels from the event payload, and a re-run reuses the
+    # ORIGINAL payload, so without these a reviewer's `allowlist-growth-reviewed` label was only seen after the next push.
+    types: [opened, synchronize, reopened, labeled, unlabeled]
   push:
     branches: [main]
   deployment_status:

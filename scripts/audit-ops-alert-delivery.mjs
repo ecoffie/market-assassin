@@ -27,7 +27,7 @@
  */
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { baseCount, checkAgainstBase, matchAllowlist, normalise, prLabels, stripCode } from './audit-unknown-zero.mjs';
+import { baseAllowlist, checkAgainstBase, matchAllowlist, normalise, prLabels, stripCode } from './audit-unknown-zero.mjs';
 
 const ROOTS = ['src'];
 const SELF = 'src/lib/ops-alert.ts';
@@ -116,7 +116,7 @@ function main() {
   const bi = args.indexOf('--ratchet-base');
   if (bi >= 0) {
     const ref = args[bi + 1] ?? 'origin/main';
-    const r = checkAgainstBase(readAllowlist().count, baseCount(ref, undefined, ALLOWLIST), prLabels());
+    const r = checkAgainstBase(readAllowlist(), baseAllowlist(ref, undefined, ALLOWLIST), prLabels());
     (r.ok ? console.log : console.error)(r.line.replace('base', `base (${ref})`));
     if (!r.ok) process.exit(1);
     return;
