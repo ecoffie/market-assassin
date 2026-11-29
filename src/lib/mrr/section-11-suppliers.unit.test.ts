@@ -195,7 +195,7 @@ describe('§11 mutation: truncated sample is not a population', () => {
     expect(s.limitations.some((l) => /a sample, not a census/i.test(l))).toBe(true);
     const efforts = (s.effortsToLocate as { value: string }).value;
     // Every figure names its population; no raw engine ratio reaches the reader.
-    expect(efforts).toMatch(/400 small businesses are registered in SAM for NAICS 561720 in Florida; 2 of them \(0\.5%\) hold a current or recently ended federal prime contract/);
+    expect(efforts).toMatch(/400 firms are registered in SAM as small under the ordinary size standard for NAICS 561720 in Florida \(firms whose SAM size status is an SBA exception are not in this count\); 2 of them \(0\.5%\) hold a current or recently ended federal prime contract/);
     expect(efforts).not.toMatch(/sample_coverage|0\.05/);
     // Must not claim the sample size is the population
     expect(JSON.stringify(s.limitations)).not.toMatch(/complete population/i);
@@ -308,7 +308,7 @@ describe('§11 field honesty', () => {
     expect(row.businessSize.state).toBe('unknown');
     expect(JSON.stringify(row.cage)).not.toContain('"value":""');
     expect(JSON.stringify(row.businessSize)).not.toMatch(/"value":false/);
-    expect(row.socioeconomic).toMatchObject({ state: 'value', value: ['HUBZone (listed in SAM; SBA certification not confirmed)'] });
+    expect(row.socioeconomic).toMatchObject({ state: 'value', value: ['HUBZone (listed in SAM; SBA certification not confirmed here)'] });
     expect(row.capabilityEvidence.state).toBe('value');
     expect(row.relevantAwardEvidence.state).toBe('value');
   });
@@ -533,14 +533,49 @@ describe('§11 socio-economic labels are qualified (no bare designation in an ac
       ],
     })).toEqual([
       '8(a) (SBA-certified, record valid through 2029-08-14)',
-      'HUBZone (listed in SAM; SBA certification not confirmed)',
-      'WOSB (listed in SAM; SBA certification not confirmed)',
-      'SDVOSB (listed in SAM; SBA certification not confirmed)',
+      'HUBZone (listed in SAM; SBA certification not confirmed here)',
+      'WOSB (listed in SAM; SBA certification not confirmed here)',
+      'SDVOSB (listed in SAM; SBA certification not confirmed here)',
     ]);
   });
   it('no status from the source (older evidence) never upgrades to SBA-certified', () => {
-    expect(qualifiedSocioLabels({ certifications: ['8(a)'] })).toEqual(['8(a) (listed in SAM; SBA certification not confirmed)']);
+    expect(qualifiedSocioLabels({ certifications: ['8(a)'] })).toEqual(['8(a) (listed in SAM; SBA certification not confirmed here)']);
     expect(qualifiedSocioLabels({ certifications: [] })).toEqual([]);
   });
 });
 
+
+
+describe("§11 limitations are customer wording, never the tool's host instructions (Ralph, 2026-11-29)", () => {
+  // Verbatim from assess_market_depth (src/lib/gov-buyer/market-research.ts).
+  const CERT_CAVEAT = 'Certification source matters: 8(a) and HUBZone come from SAM’s SBA-certified field (vetted); certificationStatus says whether each is current or expired (dated record vs today) or unknown (no dated record — say "not confirmed", never "certified"). An expired one is listed in certificationsExpired and is NOT held. WOSB, EDWOSB, SDVOSB and VOSB are listed in SAM as business types: SBA may certify them, but this data cannot confirm it — use certificationStatus[].note ("listed in SAM as <type>; SBA certification not confirmed here"); never say "self-certified", and never "SBA-certified" without a record. The rubric weights confirmed certifications higher; verify certification with SBA before a set-aside determination.';
+  const EXCEPTION_CAVEAT =
+    'SBA SIZE-STANDARD EXCEPTIONS APPLY: 996 firms in NAICS 541330 carry an exception flag in SAM, so the ordinary size standard does ' +
+    'not determine their status. Mindy has not yet evaluated those exception-specific standards and therefore CANNOT conclusively determine ' +
+    'that fewer than two qualifying small businesses exist. Size-status coverage 61.0% (small 2 · not-small 140 · exception 996 · not stated 12).';
+  const HOST = /\b[a-z]+[A-Z][A-Za-z]+\b|\[\]|never say|say "|self-certified|quote the note/;
+
+  it('the certification caveat becomes the one customer sentence (no field names, no "say …" instructions)', async () => {
+    const { customerCaveat, CERTIFICATION_LIMITATION } = await import('./section-11-suppliers');
+    expect(HOST.test(CERT_CAVEAT)).toBe(true); // the raw caveat really is host text
+    const out = customerCaveat(CERT_CAVEAT)!;
+    expect(out).toBe(CERTIFICATION_LIMITATION);
+    expect(out).not.toMatch(HOST);
+    expect(out).toMatch(/listed in SAM; SBA certification not confirmed here/);
+  });
+
+  it('the exception-flag caveat explains the scope plainly next to the small-business headline', async () => {
+    const { customerCaveat } = await import('./section-11-suppliers');
+    const out = customerCaveat(EXCEPTION_CAVEAT)!;
+    expect(out).toMatch(/996 firms registered under NAICS 541330 carry an SBA size-standard exception flag/);
+    expect(out).toMatch(/counted neither as small nor as other-than-small/);
+    expect(out).toMatch(/small 2, not small 140, exception 996, not stated 12/);
+    expect(out).not.toMatch(/CANNOT|APPLY:/);
+  });
+
+  it('any other caveat with host text is left out; a plain one is kept', async () => {
+    const { customerCaveat } = await import('./section-11-suppliers');
+    expect(customerCaveat('Each business carries certificationStatus with a note: quote the note.')).toBeNull();
+    expect(customerCaveat('Activity (award history, revenue) is sourced from USASpending.')).toBe('Activity (award history, revenue) is sourced from USASpending.');
+  });
+});

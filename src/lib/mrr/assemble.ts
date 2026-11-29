@@ -160,7 +160,7 @@ function fillSection12(blocks: string[], collector: EvidenceCollector, s12: Sect
     ...(s12.countedFamilies.length ? [paragraph(`Counted parent companies: ${listed}`)] : []),
     ...(s12.excluded.length ? [paragraph(`Not counted toward the Rule of Two: ${summarizeExclusions(s12.excluded)}`)] : []),
     ...(s12.countedFamilies.length
-      ? [paragraph(`Socioeconomic status of counted parent companies (from SAM): ${socioLines.join(' · ')}`)]
+      ? [paragraph(`Socioeconomic designations listed in SAM for the counted parent companies (SBA certification not confirmed here): ${socioLines.join(' · ')}`)]
       : []),
     paragraph(`Agency small-business context: ${goal.text}`),
     ...limitationParagraphs('§12 limitations', s12.limitations),

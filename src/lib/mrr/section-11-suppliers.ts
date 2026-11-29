@@ -166,8 +166,41 @@ export function qualifiedSocioLabels(b: Pick<DepthBusiness, 'certifications' | '
   return pickSocio(b.certifications).map((program) => {
     const e = status.find((x) => x?.program === program);
     if (e?.status === 'current' && e.expires_on) return `${program} (SBA-certified, record valid through ${e.expires_on})`;
-    return `${program} (listed in SAM; SBA certification not confirmed)`;
+    return `${program} (listed in SAM; SBA certification not confirmed here)`;
   });
+}
+
+/** One wording for certifications everywhere in the report (qualifiedSocioLabels uses the same phrases). */
+export const CERTIFICATION_LIMITATION =
+  'Certifications: a firm is shown as "SBA-certified, record valid through <date>" only where SBA\'s own dated record is current. ' +
+  'WOSB, EDWOSB, SDVOSB and VOSB, and any 8(a) or HUBZone without a current dated record, are shown as "listed in SAM; SBA certification not confirmed here". ' +
+  'Verify certifications with SBA before a set-aside decision.';
+
+/** Developer / model-facing tokens that must never reach the Word document. */
+const HOST_TEXT = /\b[a-z]+[A-Z][A-Za-z]+\b|\[\]|\bnever say\b|\bsay "|\bquote the note\b|\buse [a-z]+\[|self-certified/;
+
+/**
+ * Translate one assess_market_depth caveat into report wording, or null to leave it out.
+ * - The certification caveat → CERTIFICATION_LIMITATION.
+ * - The size-exception caveat → a plain explanation of what the exception flag means for the counts.
+ * - Anything else is kept only if it carries no host/developer text.
+ */
+export function customerCaveat(raw: string): string | null {
+  const c = raw.trim();
+  if (/^Certification source matters/i.test(c)) return CERTIFICATION_LIMITATION;
+  const ex = /SBA SIZE-STANDARD EXCEPTIONS APPLY:\s*([\d,]+) firms in NAICS (\d{6}) carry an exception flag/i.exec(c);
+  if (ex) {
+    const breakdown = /small ([\d,]+) · not-small ([\d,]+) · exception ([\d,]+) · not stated ([\d,]+)/.exec(c);
+    return (
+      `In SAM, ${ex[1]} firms registered under NAICS ${ex[2]} carry an SBA size-standard exception flag: whether each is small ` +
+      `depends on which exception applies to its work, and Mindy has not evaluated those exceptions. They are counted neither as ` +
+      `small nor as other-than-small, so the small-business counts in this section cover only firms whose status the ordinary size ` +
+      `standard decides, and fewer than two qualifying small businesses cannot be concluded.` +
+      (breakdown ? ` SAM size status for NAICS ${ex[2]}: small ${breakdown[1]}, not small ${breakdown[2]}, exception ${breakdown[3]}, not stated ${breakdown[4]}.` : '')
+    );
+  }
+  if (HOST_TEXT.test(c)) return null;
+  return c;
 }
 
 function richness(b: DepthBusiness): number {
@@ -580,7 +613,10 @@ export async function buildSection11(
       // UEI-inflated RoT conclusion into the MRR limitations.
       if (/rule of two/i.test(c)) continue;
       if (/as of the sync date below/i.test(c)) continue;
-      limitations.push(c.trim());
+      // The tool's caveats are written for an AI host (field names, "say …", "never say …"). The Word document gets
+      // customer wording only; a caveat with no customer translation is left out rather than copied.
+      const customer = customerCaveat(c);
+      if (customer) limitations.push(customer);
     }
   }
 

@@ -353,7 +353,7 @@ function buildSocioFootprint(s12: Section12Slice): GroundedField<string> {
   }
 
   const text =
-    `${parts.join('; ')} (parent companies counted in §12).` +
+    `Designations listed in SAM (SBA certification not confirmed here): ${parts.join('; ')} (parent companies counted in §12).` +
     (anyUnknown || anyDegraded
       ? ' Some designation counts were not fully established (see per-designation notes).'
       : '');
