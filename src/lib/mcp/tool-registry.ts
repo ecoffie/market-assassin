@@ -18,6 +18,7 @@
  */
 import { getWriteClient } from '@/lib/supabase/server-clients';
 import { annotateResultContract } from '@/lib/mcp/result-contract';
+import { annotateLag } from '@/lib/mcp/lag-note';
 import { parseStageGroup } from '@/lib/opportunities/acquisition-stage';
 import { makeTier1Tools, TIER1_TOOL_DEFS, TIER1_TOOL_NAMES, type Tier1Db } from '@/lib/chat/tier1-tools';
 import { makeTier2Tools, TIER2_TOOL_DEFS, TIER2_TOOL_NAMES } from '@/lib/chat/tier2-tools';
@@ -2255,6 +2256,12 @@ export async function runMcpTool(
     annotateResultContract(run.result, args, toolParameters(name));
   } catch (err) {
     console.error('[runMcpTool] result contract annotation failed', name, err);
+  }
+  // Structured lag note (source + rule, no data date) on every time-series award result.
+  try {
+    annotateLag(name, run.result, args);
+  } catch (err) {
+    console.error('[runMcpTool] lag annotation failed', name, err);
   }
   return run;
 }

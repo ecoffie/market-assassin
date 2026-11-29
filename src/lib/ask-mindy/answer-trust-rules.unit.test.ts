@@ -19,7 +19,7 @@ describe('a. date kinds', () => {
 describe('b. thin results inside the reporting lag', () => {
   it('"not yet published", never "no award was made"; reuse lag_note; the Defense line carries its source', () => {
     expect(LAG_WINDOW_RULES).toMatch(/say the recent awards are "not yet published", never "no award was made", "they stopped buying" or "no activity"/);
-    expect(LAG_WINDOW_RULES).toMatch(/Reuse the tool's lag_note in plain words/);
+    expect(LAG_WINDOW_RULES).toMatch(/Use _meta.lag.text \(source and rule, no date\) in plain words/);
     // One wording, one source: the shared DEFENSE_LAG_LINE (#2582), never a second constant.
     expect(LAG_WINDOW_RULES).toContain(`use exactly: "${DEFENSE_LAG_LINE}"`);
     expect(NO_DATA_DATES.replace(/'\s*\+\s*'/g, '')).toContain(DEFENSE_LAG_LINE);

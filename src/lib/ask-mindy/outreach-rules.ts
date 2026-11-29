@@ -9,6 +9,8 @@
  * defense award-reporting lag) are facts about the work and stay.
  */
 
+import { DOD_LAG_SOURCE_URL } from '@/lib/mcp/lag-note';
+
 /** The customer's words beat the saved profile. Appended wherever a saved profile reaches the model. */
 export const QUESTION_OVER_PROFILE =
   'QUESTION OVER PROFILE: facts the customer states in THIS conversation (their status or certifications, location, what'
@@ -28,7 +30,7 @@ export const QUESTION_OVER_PROFILE =
  * to match the source: USAspending's About the Data says "Procurement data for DoD and USACE, including contracts and
  * IDVs, is published on a 90-day delay in FPDS" (FPDS's DoD data availability page states the same 90-day delay).
  */
-export const DEFENSE_LAG_SOURCE_URL = 'https://www.usaspending.gov/data/about-the-data-download.pdf';
+export const DEFENSE_LAG_SOURCE_URL = DOD_LAG_SOURCE_URL;
 export const DEFENSE_LAG_LINE = `Defense contract data (DoD and the Army Corps of Engineers) is published on a 90-day delay ([USAspending: About the Data](${DEFENSE_LAG_SOURCE_URL}))`;
 
 /**

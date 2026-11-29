@@ -44,7 +44,7 @@ export const AMOUNT_RULES = [
 ].join('\n');
 
 export const LAG_WINDOW_RULES = [
-  'THIN RESULTS INSIDE THE REPORTING LAG: when recent awards or a time series look thin or empty for the latest months, and the tool returned _meta.lag_note (or the buyer is Defense), say the recent awards are "not yet published", never "no award was made", "they stopped buying" or "no activity". Reuse the tool\'s lag_note in plain words.',
+  'THIN RESULTS INSIDE THE REPORTING LAG: when recent awards or a time series look thin or empty for the latest months, and the tool returned _meta.lag or _meta.lag_note (or the buyer is Defense), say the recent awards are "not yet published", never "no award was made", "they stopped buying" or "no activity". Use _meta.lag.text (source and rule, no date) in plain words.',
   `- For Defense, use exactly: "${DEFENSE_LAG_LINE}".`,
   '- No data-freshness dates ("as of", "data through"): say it in words ("recent awards may not appear yet").',
 ].join('\n');

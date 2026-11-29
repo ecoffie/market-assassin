@@ -1,0 +1,79 @@
+/**
+ * Structured lag notes (Agent 4 queue, 2026-11-28): every time-series award tool result carries `_meta.lag` with the
+ * SOURCE of the delay and the RULE, in words with no data date, so an answer can say "recent awards may not appear
+ * yet" instead of "no awards" and never writes "as of <date>" (Eric, 2026-11-27: no data-freshness dates).
+ *
+ * Added centrally in runMcpTool, so chat (standard and research) and hosted MCP see the same field. Additive: the
+ * existing `_meta.lag_note` strings (which carry machine dates for the model's reasoning) are unchanged.
+ *
+ * `applies`:
+ *   true      the tool's own result shows the window reaches the delay with Defense in scope
+ *             (search_past_contracts set lag_note; buying offices / vehicle mix set defense_lag)
+ *   false     the tool checked and it does not (a civilian agency, or a window older than the delay)
+ *   'unknown' the tool does not check; the rule still holds whenever the latest months look thin
+ */
+
+export type LagRule = 'dod_90_day';
+
+export interface LagNote {
+  rule: LagRule;
+  /** Human-readable source of the rule, and its official page (quoted in answers that state the delay). */
+  source: string;
+  source_url: string;
+  applies: boolean | 'unknown';
+  /** What an answer may say, in plain words. Never a date. */
+  text: string;
+}
+
+export const DOD_LAG_SOURCE = 'USAspending: About the Data';
+export const DOD_LAG_SOURCE_URL = 'https://www.usaspending.gov/data/about-the-data-download.pdf';
+export const DOD_LAG_TEXT =
+  'Defense contract data (DoD and the Army Corps of Engineers) is published on a 90-day delay, so the most recent'
+  + ' months may be incomplete. If recent months look thin, say the recent awards may not be published yet, never that'
+  + ' no award was made.';
+
+/**
+ * Tools whose results are award data over time (USAspending / FPDS contract actions, directly or via the BigQuery
+ * warehouse). Not here on purpose: get_sba_goaling_share (the SBA scorecard is a published annual report, not
+ * transaction data) and get_agency_budget_trends (enacted budgets, not awards).
+ */
+export const TIME_SERIES_LAG_TOOLS: ReadonlySet<string> = new Set([
+  'search_past_contracts',
+  'get_recipient_annual_obligations',
+  'get_contractor_award_history',
+  'get_agency_spending_detail',
+  'get_buying_offices',
+  'get_vehicle_spend_mix',
+]);
+
+function appliesFor(name: string, meta: Record<string, unknown>, args: Record<string, unknown>): LagNote['applies'] {
+  if (name === 'search_past_contracts') {
+    if (typeof meta.lag_note === 'string' && meta.lag_note) return true;
+    // assessPublicationLag only runs on a date window; without one the tool did not check.
+    return args.date_from || args.date_to ? false : 'unknown';
+  }
+  if (name === 'get_buying_offices' || name === 'get_vehicle_spend_mix') {
+    // warehouseDefenseLag returns a note only with Defense evidence in the tool's own rows and a recent window.
+    if (meta.defense_lag && typeof meta.defense_lag === 'object') return true;
+    return 'defense_lag' in meta ? false : 'unknown';
+  }
+  return 'unknown';
+}
+
+/** The lag note for one tool result, or null when the tool is not a time-series award tool. */
+export function lagNoteFor(name: string, result: unknown, args: Record<string, unknown> = {}): LagNote | null {
+  if (!TIME_SERIES_LAG_TOOLS.has(name) || !result || typeof result !== 'object') return null;
+  const meta = ((result as { _meta?: unknown })._meta && typeof (result as { _meta?: unknown })._meta === 'object'
+    ? (result as { _meta: Record<string, unknown> })._meta
+    : {}) as Record<string, unknown>;
+  return { rule: 'dod_90_day', source: DOD_LAG_SOURCE, source_url: DOD_LAG_SOURCE_URL, applies: appliesFor(name, meta, args), text: DOD_LAG_TEXT };
+}
+
+/** Sets `_meta.lag` on a time-series tool result (in place). Never throws; never overwrites a tool's own `lag`. */
+export function annotateLag(name: string, result: unknown, args: Record<string, unknown> = {}): void {
+  const lag = lagNoteFor(name, result, args);
+  if (!lag) return;
+  const r = result as { _meta?: Record<string, unknown> };
+  if (!r._meta || typeof r._meta !== 'object') r._meta = {};
+  if (r._meta.lag === undefined) r._meta.lag = lag;
+}
