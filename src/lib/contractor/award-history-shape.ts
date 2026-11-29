@@ -70,6 +70,15 @@ export function currentFederalFiscalYear(now: Date = new Date()): number {
 }
 
 /**
+ * The latest COMPLETE federal FY, for spending PATTERNS (never a partial year). FY N ends Sep 30 of N, and DoD
+ * reports contract actions with a ~90-day lag, so FY N is complete around Jan 1 of N+1: the latest complete FY is
+ * always (calendar year − 1). Same rule as mrr/section-12-rule-of-two.ts lastCompleteFiscalYear.
+ */
+export function lastCompleteFederalFiscalYear(now: Date = new Date()): number {
+  return now.getUTCFullYear() - 1;
+}
+
+/**
  * Reference FY for activity classification: the FY the WAREHOUSE has data for,
  * never later than the wall-clock FY. On Oct 1 the wall clock rolls to a fiscal
  * year the warehouse holds no rows for yet, which made every contractor's

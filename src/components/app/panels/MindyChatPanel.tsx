@@ -22,6 +22,7 @@ import { Menu, MessageCircle, BookOpen, Lock, FileText, X } from 'lucide-react';
 import type { AppTier, AppPanel } from '../UnifiedSidebar';
 import { authedFetch } from '../authHeaders';
 import { ChatAttachments } from '../chat/ChatAttachments';
+import { MyDocumentsPicker, type PickedVaultDoc } from '../chat/MyDocumentsPicker';
 import { ConnectedFiles, type ConnectedFile } from '../chat/ConnectedFiles';
 import type { GeneratedDownloadFile } from '../chat/GeneratedDownloadChips';
 import { NavActionCard } from '../chat/NavActionCard';
@@ -223,6 +224,8 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
   const [attachedOpp, setAttachedOpp] = useState<AttachedOpportunity | null>(null);
   // Files picked from a connected Drive / OneDrive (CONNECTED_APPS): signed handles sent with each question.
   const [connectedFiles, setConnectedFiles] = useState<ConnectedFile[]>([]);
+  // "Use a file from My Documents": Vault documents picked for this conversation (ids sent with each question).
+  const [pickedDocs, setPickedDocs] = useState<PickedVaultDoc[]>([]);
   const [proposalState, setProposalState] = useState<'idle' | 'working' | 'failed'>('idle');
   // Set when the Map hands off into this workspace — shows "Back to Map" without dropping the session.
   const [fromMap, setFromMap] = useState(false);
@@ -317,6 +320,7 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
           history: historyForServer,
           ...opportunityContextField(attachedOpp),
           ...(connectedFiles.length ? { connectedFiles: connectedFiles.map((f) => f.handle) } : {}),
+          ...(pickedDocs.length ? { vaultDocuments: pickedDocs.map((d) => d.id) } : {}),
           ...screenshotsField(turnShots),
         }),
         signal: controller.signal,
@@ -489,7 +493,7 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
       abortRef.current = null;
       inputRef.current?.focus();
     }
-  }, [email, isStreaming, messages, sessionId, isFree, attachedOpp, connectedFiles, canPasteShots, shots]);
+  }, [email, isStreaming, messages, sessionId, isFree, attachedOpp, connectedFiles, pickedDocs, canPasteShots, shots]);
 
   // --- Conversation history ----------------------------------------
   const loadSessions = useCallback(async () => {
@@ -562,6 +566,7 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
     setSessionId(null);
     setAttachedOpp(null);
     setConnectedFiles([]);
+    setPickedDocs([]);
     try { sessionStorage.removeItem(LAST_CHAT_SESSION_KEY); } catch { /* unavailable */ }
     clearMapSelectedOpp();
     if (isPhoneWidth()) setSidebarOpen(false);
@@ -1004,6 +1009,9 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
           )}
           {vaultCaps.uploads && email && !isFree && (
             <ChatAttachments email={email} sessionId={sessionId} ensureSessionId={ensureSessionId} disabled={isStreaming} />
+          )}
+          {vaultCaps.uploads && email && !isFree && (
+            <MyDocumentsPicker email={email} picked={pickedDocs} onChange={setPickedDocs} disabled={isStreaming} />
           )}
           {email && !isFree && (
             <ConnectedFiles email={email} files={connectedFiles} onChange={setConnectedFiles} disabled={isStreaming} />

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { classifyCompetition, competitionFactsFor, competitionCounts, fetchAwardCompetition, awardRecordFacts, orderFairOpportunity, toGeneratedAwardId, pickUniqueAward, searchPiidHits, compactCompetition } from './competition-facts';
+import { classifyCompetition, competitionFactsFor, competitionCounts, fetchAwardCompetition, awardRecordFacts, orderFairOpportunity, toGeneratedAwardId, pickUniqueAward, searchPiidHits, compactCompetition, mergeParentVehicleFacts, applyParentVehicleFallback } from './competition-facts';
 
 // Field values copied from the live USASpending award records (2026-11-16).
 const GULFSTREAM_GOODWILL = { // W912EP22C0005 — the $15.4M row the FL answer called "Full and open"
@@ -169,6 +169,40 @@ describe('D1: compactCompetition keeps offers, set-aside and the option end on l
   });
   it('unknown → nulls, never zero', () => {
     expect(compactCompetition(classifyCompetition(null))).toMatchObject({ class: 'unknown', offers: null, set_aside: null, potential_end: null });
+  });
+});
+
+describe('parent-vehicle fallback (shared helper)', () => {
+  const vehicle = classifyCompetition({ extent_competed: 'A', number_of_offers_received: '2', type_set_aside_description: 'SERVICE DISABLED VETERAN OWNED SMALL BUSINESS SET-ASIDE' });
+  it('unknown order + established vehicle → vehicle competition, labelled; the order keeps its own place/period', () => {
+    const own = { ...classifyCompetition({ place_of_performance_city: 'ATHENS', period_potential_end: '2031-02-28' }) };
+    const m = mergeParentVehicleFacts(own, vehicle)!;
+    expect(m).toMatchObject({ class: 'competed', source: 'usaspending_parent_idv', offers_received: 2, offers_source: 'usaspending_parent_idv', set_aside_source: 'usaspending_parent_idv' });
+    expect(m.award_record).toEqual(own.award_record);
+  });
+  it('established order without offers → vehicle offers (+ set-aside when the order has none)', () => {
+    const own = classifyCompetition({ extent_competed: 'A' });
+    expect(mergeParentVehicleFacts(own, vehicle)).toMatchObject({ source: 'usaspending_award', offers_received: 2, offers_source: 'usaspending_parent_idv', set_aside_source: 'usaspending_parent_idv' });
+  });
+  it('nothing to add → null; a missing or unknown parent → null', () => {
+    expect(mergeParentVehicleFacts(classifyCompetition({ extent_competed: 'A', number_of_offers_received: '5' }), vehicle)).toBeNull();
+    expect(mergeParentVehicleFacts(classifyCompetition({}), undefined)).toBeNull();
+    expect(mergeParentVehicleFacts(classifyCompetition({}), classifyCompetition(null))).toBeNull();
+  });
+  it('applyParentVehicleFallback reads only orders that need it, and skips under 500 ms of budget', async () => {
+    const facts = new Map([
+      ['ORD_A', classifyCompetition({ extent_competed: 'A' })],
+      ['ORD_B', classifyCompetition({ extent_competed: 'A', number_of_offers_received: '3' })],
+      ['STAND', classifyCompetition({})],
+    ]);
+    const seen: string[] = [];
+    await applyParentVehicleFallback(facts, new Map([['ORD_A', 'CONT_IDV_V'], ['ORD_B', 'CONT_IDV_V']]), async (id) => { seen.push(id); return { extent_competed: 'A', number_of_offers_received: '2' }; }, 5000);
+    expect(seen).toEqual(['CONT_IDV_V']);
+    expect(facts.get('ORD_A')!.offers_received).toBe(2);
+    expect(facts.get('ORD_B')!.offers_received).toBe(3);
+    const untouched = new Map([['ORD_A', classifyCompetition({ extent_competed: 'A' })]]);
+    await applyParentVehicleFallback(untouched, new Map([['ORD_A', 'CONT_IDV_V']]), async () => { throw new Error('should not be called'); }, 400);
+    expect(untouched.get('ORD_A')!.offers_received).toBeNull();
   });
 });
 

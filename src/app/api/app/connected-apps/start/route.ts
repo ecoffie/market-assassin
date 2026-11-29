@@ -9,6 +9,7 @@ import { resolveChatActingScope } from '@/lib/chat/chat-acting-scope';
 import { ACCESS_DISCLOSURE, clientCreds, connectedAppsDraftsEnabledFor, connectedAppsEnabledFor, connectedAppsSecrets, type Capability, type Provider } from '@/lib/connected-apps/config';
 import { authorizeUrl, BINDING_COOKIE, BINDING_COOKIE_PATH, newBrowserBinding, pkcePair, safeReturnTo, signState, STATE_TTL_SEC } from '@/lib/connected-apps/oauth';
 import { scopeKeyFor } from '@/lib/connected-apps/store';
+import { flowRef, logOAuth, ownerFields, returnPath } from '@/lib/connected-apps/oauth-log';
 import { checkRateLimit } from '@/lib/rate-limit';
 
 const START_LIMIT_PER_HOUR = 20;
@@ -46,7 +47,11 @@ export async function POST(request: NextRequest) {
   const { verifier, challenge } = pkcePair();
   // Tie the flow to THIS browser: the callback refuses unless the same browser returns this cookie.
   const binding = newBrowserBinding();
-  const state = signState({ provider, ownerEmail: auth.email!, scopeKey, caps, returnTo: safeReturnTo(body.returnTo) }, verifier, binding.hash);
+  const returnTo = safeReturnTo(body.returnTo);
+  const state = signState({ provider, ownerEmail: auth.email!, scopeKey, caps, returnTo }, verifier, binding.hash);
+  // The other end of the trail: a start with no callback for the same flow means the customer never came back
+  // (Google's "being tested" / "access blocked" page does not redirect). See oauth-log.ts.
+  logOAuth({ step: 'start', outcome: 'ok', stage: 'consent_url', provider, caps, return_path: returnPath(returnTo), flow: flowRef(state), ...ownerFields(auth.email) });
   const res = NextResponse.json({
     authorize_url: authorizeUrl(provider, state, challenge, caps),
     // Shown before the customer leaves for consent: what the provider grant allows, in plain words.
