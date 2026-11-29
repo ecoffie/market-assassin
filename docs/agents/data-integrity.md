@@ -230,3 +230,33 @@ Three rules from one night's evaluation. Each one caught a real defect that pass
      carried 12 NUL characters. Postgres refused the whole write ("unsupported Unicode escape sequence"), so nothing
      landed even though the dry run matched. Passages are now stripped of C0 controls (except tab and newlines)
      before `search_text` is built.
+
+## Data-integrity gates in CI (2026-11-29)
+
+CI `verify` runs every data-integrity gate in one step: `node scripts/data-integrity-gates.mjs` (`npm run gates:data`).
+Before this they ran only in the local pre-push hook, so a push that bypassed the hook was never checked.
+
+| Gate | Catches | Script |
+|---|---|---|
+| unknown-zero | a count/total/amount read from a DB or API coalesced to 0 with `?? 0` / `\|\| 0` (Rule #11, wider than rule B: any count-like name, not only a destructured `count`) | `scripts/audit-unknown-zero.mjs` |
+| supabase-errors | swallowed-error reads (rule A) and `count ?? 0` with no error bound (rule B) | `scripts/audit-supabase-errors.mjs` |
+| rank-then-filter | ranked by dollars and limited, then filtered to the user's scope | `scripts/audit-rank-then-filter.mjs` |
+| api-truncation | an unpaginated population read in an API route (PostgREST 1,000-row cap) | `scripts/audit-api-truncation.mjs` |
+| unranged-selects | an unranged select that can silently truncate | `scripts/audit-unranged-selects.mjs` |
+
+**unknown-zero allowlist:** `tests/fixtures/unknown-zero-allowlist.json`. It held 477 grandfathered sites when the gate
+shipped. Each entry names its file, the exact line text (whitespace-normalised, so moving a line does not break it) and
+a reason. Fixing a site: delete its entry. A new line where 0 really is the truth carries an inline reason:
+`// zero-ok: <why>`. Never re-baseline to get a push through.
+
+## Every bug fixed adds a check (2026-11-29)
+
+A fix is not done until something would catch the bug if it came back. Every bug-fix PR adds a regression check:
+
+- a **test** that fails on `main` and passes with the fix (the default); or
+- a **gate**: a static check, or a new rule in one of the gates above, when the bug is a code PATTERN that can recur
+  elsewhere.
+
+Prove it: run the check against `main` (or revert the fix locally) and see it fail. Name the check in the PR under
+"Tests". The PR template has a checkbox for this. Why: the same bug classes kept returning (silent zeros, rank-then-
+filter, 1,000-row truncation) until each got a gate; the gates are what stopped them, not the one-off fixes.

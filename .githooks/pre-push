@@ -401,6 +401,19 @@ else
   fail=1
 fi
 
+# 7b) HARD BLOCK: unknown is never zero. A count/total/amount read from a DB or API coalesced
+#     to 0 (`?? 0` / `|| 0`) reports a failed read as a real zero (CLAUDE.md rule 5).
+#     Allowlist-gated (tests/fixtures/unknown-zero-allowlist.json); `// zero-ok: <why>` inline.
+#     CI runs it with the other data-integrity gates: scripts/data-integrity-gates.mjs.
+echo -e "  ${BOLD}7b/13${NC} unknown-is-never-zero audit…"
+if node scripts/audit-unknown-zero.mjs > $PREPUSH_LOG_DIR/unknownzero.log 2>&1; then
+  echo -e "      ${GREEN}✓ no new unknown-as-zero sites${NC}"
+else
+  echo -e "      ${RED}✗ new unknown-as-zero site — push blocked${NC}"
+  cat $PREPUSH_LOG_DIR/unknownzero.log | sed 's/^/        /'
+  fail=1
+fi
+
 # 7a) HARD BLOCK: no NEW exact tier comparison. A capability gate written as
 #     `tier === 'pro'` silently drops every higher plan (Team got 402 on Mindy Analyst and
 #     market reports, 2026-09-30). Gates use src/lib/access/tier-rank.ts; display-only

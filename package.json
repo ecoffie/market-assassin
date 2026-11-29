@@ -17,6 +17,8 @@
     "test:local": "bash tests/test-pre-deploy.sh --local",
     "test:schema": "node tests/test-schema-sync.js",
     "audit:supabase-errors": "node scripts/audit-supabase-errors.mjs",
+    "audit:unknown-zero": "node scripts/audit-unknown-zero.mjs",
+    "gates:data": "node scripts/data-integrity-gates.mjs",
     "audit:persist-expansion": "node scripts/audit-persist-expansion.mjs",
     "verify:data": "npx tsx scripts/verify-data-truth.ts",
     "eval:cap-parse": "npx tsx scripts/eval-cap-parse.ts",
