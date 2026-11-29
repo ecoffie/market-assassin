@@ -100,6 +100,49 @@ function clean(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
 }
 
+/**
+ * Codes the operator typed EXPLICITLY are taken as given (Claude Local's live test, 2026-11-28): "office W900KK" was
+ * ignored in favour of a name picker matched on "ACC", and "NAICS 541330, PSC R425" read as "No NAICS code yet".
+ * - NAICS: the word NAICS then six digits.  PSC: the word PSC then four letters/digits.
+ * - Office: "office", "office code", "contracting office", "DoDAAC" or "AAC" then a six-character code with at least
+ *   one letter and one digit (the shape extractDodaac accepts: W900KK, FA4610, 36C250).
+ * Only labelled codes count here, so a bare word like "FY2026" is never read as an office.
+ */
+export interface ExplicitCodes {
+  naics?: string;
+  psc?: string;
+  officeCode?: string;
+}
+
+const EXPLICIT_NAICS = /\bNAICS(?:\s+code)?\s*[:#]?\s*(\d{6})\b/i;
+const EXPLICIT_PSC = /\bPSC(?:\s+code)?\s*[:#]?\s*([A-Z0-9]{4})\b/i;
+const EXPLICIT_OFFICE = /\b(?:contracting\s+office|office|dodaac|aac)(?:\s+code)?\s*[:#]?\s*([A-Z0-9]{6})\b/i;
+const OFFICE_CODE_SHAPE = /^(?=[A-Z0-9]*[A-Z])(?=[A-Z0-9]*\d)[A-Z0-9]{6}$/;
+
+export function extractExplicitCodes(question: string): ExplicitCodes {
+  const out: ExplicitCodes = {};
+  const naics = question.match(EXPLICIT_NAICS)?.[1];
+  if (naics) out.naics = naics;
+  const psc = question.match(EXPLICIT_PSC)?.[1]?.toUpperCase();
+  if (psc) out.psc = psc;
+  const office = question.match(EXPLICIT_OFFICE)?.[1]?.toUpperCase();
+  if (office && OFFICE_CODE_SHAPE.test(office)) out.officeCode = office;
+  return out;
+}
+
+/** The question without the explicit codes, so they never become the requirement phrase or a buyer name. */
+export function withoutExplicitCodes(question: string): string {
+  return clean(
+    question
+      .replace(new RegExp(EXPLICIT_NAICS.source, 'gi'), ' ')
+      .replace(new RegExp(EXPLICIT_PSC.source, 'gi'), ' ')
+      .replace(new RegExp(EXPLICIT_OFFICE.source, 'gi'), ' ')
+      .replace(/\s+([,.;])/g, '$1')
+      .replace(/(?:[,;]\s*){2,}/g, ', ')
+      .replace(/^[\s,;]+|[\s,;]+$/g, ''),
+  );
+}
+
 function extractGeography(question: string): string | undefined {
   const named = question.match(
     /\b(Alabama|Alaska|Arizona|Arkansas|California|Colorado|Connecticut|Delaware|Florida|Georgia|Hawaii|Idaho|Illinois|Indiana|Iowa|Kansas|Kentucky|Louisiana|Maine|Maryland|Massachusetts|Michigan|Minnesota|Mississippi|Missouri|Montana|Nebraska|Nevada|New Hampshire|New Jersey|New Mexico|New York|North Carolina|North Dakota|Ohio|Oklahoma|Oregon|Pennsylvania|Rhode Island|South Carolina|South Dakota|Tennessee|Texas|Utah|Vermont|Virginia|Washington|West Virginia|Wisconsin|Wyoming|District of Columbia|Puerto Rico|Guam)\b/i,
@@ -547,10 +590,13 @@ export async function interpretMarketQuestion(
   }
 
   const live = lookups ?? (await defaultInterpretLookups());
-  const keyword = extractKeyword(question);
-  const place = extractPlace(question);
-  const buyer = extractBuyerPhrase(question);
-  const geographyFromText = extractGeography(question);
+  // Typed codes are taken as given; the rest of the question is read without them.
+  const codes = extractExplicitCodes(question);
+  const text = withoutExplicitCodes(question);
+  const keyword = extractKeyword(text);
+  const place = extractPlace(text);
+  const buyer = extractBuyerPhrase(text);
+  const geographyFromText = extractGeography(text);
 
   if (!keyword) {
     return {
@@ -562,6 +608,25 @@ export async function interpretMarketQuestion(
       },
       unresolved: ['requirement phrase was not established'],
     };
+  }
+
+  // An office code the operator typed names ONE office: resolve exactly that code and skip name matching (a name
+  // picker built from other words in the question is a guess the operator did not ask for). Not when the operator is
+  // answering an office question: that answer wins.
+  if (codes.officeCode && input.clarification?.dimension !== 'office') {
+    const exact = uniqueOffices(await live.searchOfficesByName(codes.officeCode)).filter((hit) => hit.dodaac === codes.officeCode);
+    if (exact.length !== 1) {
+      return {
+        status: 'needs_clarification',
+        question,
+        clarification: {
+          dimension: 'office',
+          prompt: `Mindy has no contracting office with code ${codes.officeCode} in its office directory. Check the code, or enter the office's name.`,
+        },
+        unresolved: [`office code ${codes.officeCode} not found in the office directory`],
+      };
+    }
+    return readyFor({ question, keyword, office: exact[0]!, place, placeLooksLikeCommand: Boolean(place && resolveCommand(place)), geography: geographyFromText, codes, live, unresolved });
   }
 
   const nameQueries = [buyer, place].filter((value): value is string => Boolean(value));
@@ -644,7 +709,21 @@ export async function interpretMarketQuestion(
     };
   }
 
-  const office = offices[0]!;
+  return readyFor({ question, keyword, office: offices[0]!, place, placeLooksLikeCommand, geography: geographyFromText, codes, live, unresolved });
+}
+
+async function readyFor(args: {
+  question: string;
+  keyword: string;
+  office: OfficeCandidate;
+  place: string | undefined;
+  placeLooksLikeCommand: boolean;
+  geography: string | undefined;
+  codes: ExplicitCodes;
+  live: InterpretLookups;
+  unresolved: string[];
+}): Promise<InterpretMarketResult> {
+  const { question, keyword, office, place, placeLooksLikeCommand, codes, live, unresolved } = args;
   const installation =
     place && !placeLooksLikeCommand
       ? place
@@ -654,8 +733,11 @@ export async function interpretMarketQuestion(
     keyword,
     office,
     installation,
-    geography: geographyFromText,
+    geography: args.geography,
   });
+  // Typed NAICS / PSC are the operator's own codes: kept as given, never replaced by a measured suggestion.
+  if (codes.naics) confirmation.naics = codes.naics;
+  if (codes.psc) confirmation.psc = codes.psc;
 
   if (!confirmation.buyerDepartment) {
     unresolved.push('buyer / department was not established');
