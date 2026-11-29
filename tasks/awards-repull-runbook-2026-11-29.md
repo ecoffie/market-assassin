@@ -73,3 +73,131 @@ Same as step 3, using B month by month.
 - Delete rows. The MERGE updates matched `txn_id`s and inserts missing ones; the identity ASSERT rolls back any extra row.
 - Touch the duplicate-txn cleanup (#2656, a separate approval).
 - Stamp freshness clocks: `--to` runs are partial by design.
+
+---
+
+## STEP 1 paste for Claude Local: DRY RUNS ONLY (nothing is written)
+
+Eric approved the repairs on 2026-11-29 (relayed by Agent 4), under the bulk-write rule: dry run → counts + filter + sample to Eric → apply. **This block contains no `--apply` and no DML.** Every command reads only.
+
+Run it from the `market-assassin` checkout with the usual BigQuery credentials.
+
+### 1a. DoD interim re-pull, 2026-07-12 → 2026-08-04
+
+Use `--to`. Without it, `--from=2026-07-12` re-pulls **every agency through today** (about 1.2M+ rows) and stamps the freshness clocks; with it, only the 24 days are pulled.
+
+```bash
+npx tsx scripts/ingest-usaspending-awards.ts --from=2026-07-12 --to=2026-08-04
+```
+
+```bash
+bq query --use_legacy_sql=false --format=pretty '
+SELECT awarding_agency_code = "097" AS dod, COUNT(*) AS warehouse_rows, COUNT(DISTINCT txn_id) AS txns
+FROM `market-assasin.usaspending.awards`
+WHERE action_date BETWEEN "2026-07-12" AND "2026-08-04"
+GROUP BY 1 ORDER BY 1'
+```
+
+```bash
+curl -s -X POST https://api.usaspending.gov/api/v2/search/spending_by_transaction_count/ -H 'content-type: application/json' \
+  -d '{"filters":{"time_period":[{"start_date":"2026-07-12","end_date":"2026-08-04","date_type":"action_date"}],"agencies":[{"type":"awarding","tier":"toptier","name":"Department of Defense"}]}}'
+```
+
+```bash
+bq query --use_legacy_sql=false --format=pretty '
+SELECT txn_id, award_id, action_date, obligation_amount, awarding_sub_agency
+FROM `market-assasin.usaspending.awards`
+WHERE awarding_agency_code = "097" AND action_date BETWEEN "2026-07-12" AND "2026-08-04"
+ORDER BY action_date DESC LIMIT 3'
+```
+
+Report:
+- the planned window and request printed by the dry run;
+- warehouse DoD vs non-DoD rows;
+- the source DoD count (contracts + idvs);
+- the 3 sample rows.
+
+Expected: the source DoD count is about 183,775 (read 2026-11-29). The rows to be inserted = source minus warehouse DoD.
+
+### 1b. solicitation_identifier May–June dip, 2026-05-04 → 2026-06-13
+
+```bash
+npx tsx scripts/ingest-usaspending-awards.ts --from=2026-05-04 --to=2026-06-13
+```
+
+```bash
+bq query --use_legacy_sql=false --format=pretty '
+SELECT FORMAT_DATE("%Y-%m", action_date) AS m, COUNT(*) AS rows,
+       COUNTIF(solicitation_identifier IS NOT NULL) AS with_sol_id,
+       ROUND(100 * COUNTIF(solicitation_identifier IS NOT NULL) / COUNT(*), 1) AS pct
+FROM `market-assasin.usaspending.awards`
+WHERE action_date BETWEEN "2026-04-01" AND "2026-07-31"
+GROUP BY 1 ORDER BY 1'
+```
+
+```bash
+bq query --use_legacy_sql=false --format=pretty '
+SELECT txn_id, award_id, action_date, awarding_agency_code, solicitation_identifier
+FROM `market-assasin.usaspending.awards`
+WHERE action_date BETWEEN "2026-05-04" AND "2026-06-13" AND solicitation_identifier IS NULL
+ORDER BY action_date LIMIT 3'
+```
+
+Report:
+- the dry-run window and request;
+- the month fill table (April and July are the neighbours to compare against);
+- the 3 samples.
+
+Expected source total: 757,804 transactions. Rows already present are updated in place, and new txns are inserted.
+
+### 1c. The 140 duplicate txn_ids (read-only selection; no cleanup script runs)
+
+```bash
+bq query --use_legacy_sql=false --format=pretty '
+SELECT COUNT(*) AS dup_keys, SUM(n - 1) AS extra_rows, ROUND(SUM(extra_obligation), 2) AS extra_obligation
+FROM (SELECT txn_id, COUNT(*) AS n, SUM(obligation_amount) - ANY_VALUE(obligation_amount) AS extra_obligation
+      FROM `market-assasin.usaspending.awards` WHERE txn_id IS NOT NULL AND txn_id != ""
+      GROUP BY txn_id HAVING n > 1)'
+```
+
+```bash
+bq query --use_legacy_sql=false --format=pretty '
+SELECT class, spans_fy, COUNT(*) AS dup_keys FROM (
+  SELECT txn_id,
+    CASE WHEN COUNT(DISTINCT FORMAT("%t|%t|%t", action_date, mod_number, obligation_amount)) = 1 THEN "identical_core"
+         WHEN COUNT(DISTINCT action_date) > 1 THEN "redated" ELSE "changed_same_date" END AS class,
+    COUNT(DISTINCT fiscal_year) > 1 AS spans_fy
+  FROM `market-assasin.usaspending.awards`
+  WHERE txn_id IN (SELECT txn_id FROM `market-assasin.usaspending.awards` WHERE txn_id IS NOT NULL AND txn_id != "" GROUP BY txn_id HAVING COUNT(*) > 1)
+  GROUP BY txn_id)
+GROUP BY 1, 2 ORDER BY 1, 2'
+```
+
+```bash
+bq query --use_legacy_sql=false --format=pretty --max_rows=6 '
+SELECT txn_id, fiscal_year, action_date, mod_number, obligation_amount, award_or_idv_flag IS NULL AS pre_idv_load
+FROM `market-assasin.usaspending.awards`
+WHERE txn_id IN (SELECT txn_id FROM `market-assasin.usaspending.awards` WHERE txn_id IS NOT NULL AND txn_id != "" GROUP BY txn_id HAVING COUNT(*) > 1 ORDER BY txn_id LIMIT 3)
+ORDER BY txn_id, action_date'
+```
+
+```bash
+bq query --use_legacy_sql=false --format=csv --max_rows=400 '
+SELECT txn_id, fiscal_year, action_date, mod_number, obligation_amount, award_or_idv_flag IS NULL AS pre_idv_load
+FROM `market-assasin.usaspending.awards`
+WHERE txn_id IN (SELECT txn_id FROM `market-assasin.usaspending.awards` WHERE txn_id IS NOT NULL AND txn_id != "" GROUP BY txn_id HAVING COUNT(*) > 1)
+ORDER BY txn_id, action_date' > dup-txn-pairs-2026-11-29.csv
+```
+
+Report:
+- the count, extra rows and extra obligation;
+- the class table;
+- the 3 sample pairs (6 rows).
+
+Keep `dup-txn-pairs-2026-11-29.csv` **locally (never commit it)**. The pinned cleanup (A1b pattern: exact txn list, ASSERT `@@row_count`, one transaction) is built from it after Eric sees these numbers. There is no cleanup apply in step 1.
+
+### After step 1
+
+The apply commands go out only once Eric has seen these numbers:
+- 1a and 1b: `--apply` on the same `--from` / `--to`.
+- 1c: a pinned cleanup script, built from the CSV.
