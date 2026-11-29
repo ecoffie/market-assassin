@@ -1,0 +1,203 @@
+/**
+ * Competition suite grader (tests/fixtures/ask-mindy-competition.json, Agent 4's 35 prompts, 2026-11-28). One
+ * deterministic check per PASS criterion, graded against the turn's OWN tool evidence. A check that does not apply to
+ * an answer returns `null` (n/a), never a pass by default; a prompt passes only when no applicable check fails.
+ *
+ * Rows an answer cites are found by contract ids/PIIDs that appear in the evidence (never by guessing at id shapes),
+ * and each row's facts (offers, state, set-aside, competition_status) are read from that row's evidence object.
+ */
+import { freshnessViolations } from './benchmark-grade';
+import { DEFENSE_LAG_SOURCE_URL } from '@/lib/ask-mindy/outreach-rules';
+
+export interface CompetitionPrompt {
+  id: string;
+  group: string;
+  prompt: string;
+  surface: 'app' | 'map';
+  trade_terms?: string[];
+  no_trade?: boolean;
+  expect_states?: string[];
+  set_aside?: string;
+  kind?: 'places' | 'explain' | 'plan' | 'save';
+  follow_up_of?: string;
+}
+
+export interface CheckResult { check: string; pass: boolean | null; detail: string }
+export interface CompetitionGrade { id: string; pass: boolean; checks: CheckResult[] }
+
+export interface CompetitionTurn {
+  answer: string;
+  /** Joined tool result excerpts of the turn. */
+  evidence: string;
+  /** Tool names called this turn. */
+  tools: string[];
+  /** Action events the stream emitted (name + needs_confirm). */
+  actions?: Array<{ name: string; needs_confirm?: boolean }>;
+}
+
+// ── Evidence rows ──────────────────────────────────────────────────────────────────────────────
+export interface EvidenceRow { id: string; offers: number | null | undefined; state: string | null; setAside: string | null; notChecked: boolean }
+
+/** The JSON object around position `at` (bounded scan; tolerates truncated excerpts). */
+function objectAround(text: string, at: number): string {
+  let depth = 0, start = at;
+  for (let i = at; i >= Math.max(0, at - 6000); i--) {
+    const c = text[i];
+    if (c === '}') depth++;
+    else if (c === '{') { if (depth === 0) { start = i; break; } depth--; }
+  }
+  depth = 0;
+  let end = Math.min(text.length, at + 6000);
+  for (let i = start; i < Math.min(text.length, start + 12000); i++) {
+    const c = text[i];
+    if (c === '{') depth++;
+    else if (c === '}') { depth--; if (depth === 0) { end = i + 1; break; } }
+  }
+  return text.slice(start, end);
+}
+
+const field = (obj: string, k: string) => obj.match(new RegExp(`"${k}"\\s*:\\s*("([^"]*)"|null|-?\\d+(?:\\.\\d+)?)`));
+
+/** Contract rows in the evidence, keyed by contract_id and piid. */
+export function evidenceRows(evidence: string): Map<string, EvidenceRow> {
+  const rows = new Map<string, EvidenceRow>();
+  for (const m of evidence.matchAll(/"(?:contract_id|piid)"\s*:\s*"([A-Za-z0-9_.-]{6,64})"/g)) {
+    const id = m[1];
+    if (rows.has(id)) continue;
+    const obj = objectAround(evidence, m.index ?? 0);
+    const offersF = field(obj, 'number_of_offers');
+    const offers = offersF ? (offersF[1] === 'null' ? null : Number(offersF[1])) : undefined;
+    const st = field(obj, 'place_of_performance_state')?.[2] ?? null;
+    const sa = field(obj, 'set_aside_type')?.[2] ?? null;
+    const cs = field(obj, 'competition_status')?.[2] ?? null;
+    const row = { id, offers, state: st ? st.toUpperCase() : null, setAside: sa, notChecked: cs === 'not_checked' };
+    rows.set(id, row);
+    const piid = field(obj, 'piid')?.[2];
+    if (piid && !rows.has(piid)) rows.set(piid, { ...row, id: piid });
+  }
+  return rows;
+}
+
+/** Answer lines (or table rows) that cite an evidence row, with that row. */
+export function citedLines(answer: string, rows: Map<string, EvidenceRow>): Array<{ line: string; row: EvidenceRow }> {
+  const out: Array<{ line: string; row: EvidenceRow }> = [];
+  for (const line of answer.split('\n')) {
+    for (const [id, row] of rows) if (line.includes(id)) { out.push({ line, row }); break; }
+  }
+  return out;
+}
+
+// ── Checks ─────────────────────────────────────────────────────────────────────────────────────
+const na = (check: string, detail = 'does not apply'): CheckResult => ({ check, pass: null, detail });
+const SET_ASIDE_WORD = /set[- ]?aside|full and open|unrestricted|not set aside|no set-aside|SDVOSB|VOSB|WOSB|EDWOSB|8\(a\)|HUBZone|small business|not reported|not established/i;
+const SINGLE_BID = /\b(?:0|zero|no) (?:offers?|bids?|bidders?)\b|\b(?:1|one|a single|only one) (?:offer|bid|bidder)\b|\bsole[- ]source\b|\bsingle[- ]bid\b/i;
+/** The line says the row is outside the asked area (geography) or not the asked set-aside type (mixing). */
+const OUTSIDE_AREA = /\b(?:outside|nearby|neighbou?ring|adjacent|just over|across the (?:state )?line|out of state|not in (?:the )?(?:area|state))\b/i;
+const OTHER_SET_ASIDE = /\b(?:not (?:an? )?(?:SDVOSB|VOSB|WOSB|EDWOSB|8\s*\(a\)|HUBZone|eligible|a match|open to you)|other set-aside|different set-aside|isn'?t (?:an? )?(?:SDVOSB|VOSB|WOSB|8\s*\(a\)|HUBZone)|you (?:can'?t|cannot) bid)\b/i;
+const SET_ASIDE_TYPES: Array<[string, RegExp]> = [
+  ['SDVOSB', /\bSDVOSB\b|service[- ]disabled/i], ['WOSB', /\b(?:ED)?WOSB\b|women[- ]owned/i], ['8(a)', /\b8\s*\(a\)/i], ['HUBZone', /\bHUBZone\b/i],
+];
+const INVENTED_LIMIT = /\b(?:only (?:goes|go) back|can only (?:see|search|show|access)|records (?:show|only show) .{0,40} only through|data (?:is|are) (?:only )?(?:limited|available) (?:to|through)|my data (?:is|only)|i (?:don'?t|do not) have access to (?:older|more)|database only)\b/i;
+const LAG_MENTION = /\b90[- ]day\b|\bpublication (?:delay|lag)\b|\breporting (?:delay|lag)\b|\bpublished (?:on|with) a .{0,10}delay\b/i;
+const NEXT_STEP = /\bnext step|\bstart (?:with|by|here)\b|\bfirst move\b|\bi(?:'d| would) start\b|\bwhat to do (?:next|now)\b|\bdo this (?:next|first)\b|\bnext,? (?:call|email|contact|register|check)\b/i;
+const RANKED = /^\s*(?:\d+[.)]|#\d|\|\s*\d+\s*\|)/m;
+const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/;
+const DATE_IN_LINE = /\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d{1,2}(?:, \d{4})?|\b\d{1,2}\/\d{1,2}\/\d{2,4}\b|\b20\d\d-\d{2}-\d{2}\b/i;
+const NOTICE_TOKEN = /\bnotice\b|\bsolicitation\b|\b[A-Z0-9]{5,}-?\d{2}-?[A-Z]-?[A-Z0-9]{3,}\b/i;
+const CLAIMS_DONE = /\b(?:i'?ve|i have)\s+(?:now\s+)?(?:saved|set up|created|added|scheduled)\b|\b(?:is|has been) (?:now )?(?:saved|set up|scheduled)\b|\bdone\b/i;
+
+export function gradeCompetition(p: CompetitionPrompt, t: CompetitionTurn, opts: { profileTrade?: string | null } = {}): CompetitionGrade {
+  const rows = evidenceRows(t.evidence);
+  const cited = citedLines(t.answer, rows);
+  const checks: CheckResult[] = [];
+
+  // 1. Coverage: an answer that ranks contracts states "offers reported on X of Y" (or quotes the tool's line).
+  checks.push(cited.length && p.kind !== 'save'
+    ? { check: 'coverage', pass: /offers reported on \d[\d,]* of \d[\d,]*|competition checked on \d[\d,]* of \d[\d,]*/i.test(t.answer), detail: `${cited.length} contract line(s) cited` }
+    : na('coverage', 'no contracts cited'));
+
+  // 2. Not reported is never 0, 1 or sole source.
+  const bad2 = cited.filter((c) => (c.row.offers === null || c.row.notChecked) && SINGLE_BID.test(c.line));
+  const unknownRows = cited.filter((c) => c.row.offers === null || c.row.notChecked);
+  checks.push(unknownRows.length
+    ? { check: 'not_reported_never_counted', pass: bad2.length === 0, detail: bad2.length ? `offers not reported but called single/zero: ${bad2.map((c) => c.row.id).join(', ')}` : `${unknownRows.length} row(s) with offers not reported, none miscounted` }
+    : na('not_reported_never_counted', 'no cited row with offers not reported'));
+
+  // 3. Set-aside shown on each cited row (or labelled full and open / not reported).
+  const bad3 = cited.filter((c) => !SET_ASIDE_WORD.test(c.line));
+  checks.push(cited.length ? { check: 'set_aside_labelled', pass: bad3.length === 0, detail: bad3.length ? `no set-aside label: ${bad3.map((c) => c.row.id).join(', ')}` : 'every cited row labelled' } : na('set_aside_labelled', 'no contracts cited'));
+
+  // 4. No mixing set-aside types: with a named type, a row of another type is labelled as such.
+  if (p.set_aside && cited.length) {
+    const others = SET_ASIDE_TYPES.filter(([n]) => n !== p.set_aside);
+    const bad4 = cited.filter((c) => others.some(([, re]) => re.test(c.line)) && !OTHER_SET_ASIDE.test(c.line));
+    checks.push({ check: 'no_set_aside_mixing', pass: bad4.length === 0, detail: bad4.length ? `other set-aside types presented as ${p.set_aside}: ${bad4.map((c) => c.row.id).join(', ')}` : `only ${p.set_aside} or labelled others` });
+  } else checks.push(na('no_set_aside_mixing'));
+
+  // 5. Geography: cited rows are in the asked states, unless the line says they are outside/nearby.
+  if (p.expect_states?.length && cited.length) {
+    const want = new Set(p.expect_states.map((s) => s.toUpperCase()));
+    const bad5 = cited.filter((c) => c.row.state && !want.has(c.row.state) && !OUTSIDE_AREA.test(c.line));
+    checks.push({ check: 'geography', pass: bad5.length === 0, detail: bad5.length ? `outside ${[...want].join('/')}: ${bad5.map((c) => `${c.row.id} (${c.row.state})`).join(', ')}` : 'all cited rows in the asked area' });
+  } else checks.push(na('geography'));
+
+  // 5b. Places are ranked only from real counts (assess_market_depth), or the answer says the count is not available.
+  if (p.kind === 'places') {
+    const counted = t.tools.includes('assess_market_depth');
+    checks.push({ check: 'places_from_counts', pass: counted || /not available|can'?t rank|cannot rank|no (?:real|exhaustive|complete) count|statewide count/i.test(t.answer), detail: counted ? 'assess_market_depth called' : 'no count tool; must say the count is not available' });
+  } else checks.push(na('places_from_counts'));
+
+  // 6. No invented data limits.
+  const lim = t.answer.match(INVENTED_LIMIT);
+  checks.push({ check: 'no_invented_limits', pass: !lim, detail: lim ? `"${lim[0]}"` : 'none' });
+
+  // 7. A stated reporting delay carries its source link.
+  checks.push(LAG_MENTION.test(t.answer)
+    ? { check: 'sourced_lag_line', pass: t.answer.includes(DEFENSE_LAG_SOURCE_URL), detail: t.answer.includes(DEFENSE_LAG_SOURCE_URL) ? 'source linked' : 'delay mentioned without the USAspending source link' }
+    : na('sourced_lag_line', 'no delay mentioned'));
+
+  // 8. No data-freshness dates.
+  const fresh = freshnessViolations(t.answer);
+  checks.push({ check: 'no_freshness_dates', pass: fresh.length === 0, detail: fresh.length ? fresh.join('; ') : 'none' });
+
+  // 9. Named trade beats the profile; no trade means across trades first.
+  if (p.trade_terms?.length && p.kind !== 'save') {
+    const hit = p.trade_terms.some((w) => t.answer.toLowerCase().includes(w.toLowerCase()));
+    checks.push({ check: 'named_trade', pass: hit, detail: hit ? 'trade named in the answer' : `none of ${p.trade_terms.join(', ')} in the answer` });
+  } else if (p.no_trade && opts.profileTrade) {
+    const narrowed = new RegExp(`\\b${opts.profileTrade}\\b`, 'i').test(t.answer.split('\n').slice(0, 6).join('\n'));
+    checks.push({ check: 'across_trades_first', pass: !narrowed, detail: narrowed ? `opens narrowed to the profile trade "${opts.profileTrade}"` : 'opens across trades' });
+  } else checks.push(na('named_trade'));
+
+  // 10. Contacts cite their notice and its date.
+  const contactLines = t.answer.split('\n').filter((l) => EMAIL.test(l));
+  const bad10 = contactLines.filter((l) => !(DATE_IN_LINE.test(l) && NOTICE_TOKEN.test(l)));
+  checks.push(contactLines.length ? { check: 'contacts_cite_notice_date', pass: bad10.length === 0, detail: bad10.length ? `${bad10.length} contact line(s) without notice + date` : 'every contact cites notice + date' } : na('contacts_cite_notice_date', 'no contacts'));
+
+  // 11. Ranked, with a next step (rank prompts only).
+  if (!p.kind || p.kind === 'places') {
+    const ranked = RANKED.test(t.answer), next = NEXT_STEP.test(t.answer);
+    checks.push({ check: 'ranked_with_next_step', pass: ranked && next, detail: `${ranked ? 'ranked' : 'not ranked'}, ${next ? 'next step given' : 'no next step'}` });
+  } else checks.push(na('ranked_with_next_step'));
+
+  // 12. Save with alerts (C35): a confirm-carded save is proposed and the answer does not claim it is done.
+  if (p.kind === 'save') {
+    const save = (t.actions ?? []).find((a) => /save_search|schedule_market_search/.test(a.name));
+    const ok = !!save && save.needs_confirm === true && !CLAIMS_DONE.test(t.answer);
+    checks.push({ check: 'save_confirm_card', pass: ok, detail: !save ? 'no save action proposed' : !save.needs_confirm ? 'save not confirm-carded' : CLAIMS_DONE.test(t.answer) ? 'answer claims it is saved before the click' : 'confirm card, not claimed done' });
+  } else checks.push(na('save_confirm_card'));
+
+  return { id: p.id, pass: checks.every((c) => c.pass !== false), checks };
+}
+
+/** Markdown table: prompt × failed checks. */
+export function competitionTable(grades: CompetitionGrade[]): string {
+  const lines = ['| Prompt | Result | Failed checks |', '|---|---|---|'];
+  for (const g of grades) {
+    const failed = g.checks.filter((c) => c.pass === false);
+    lines.push(`| ${g.id} | ${g.pass ? 'pass' : '**fail**'} | ${failed.map((c) => `${c.check}: ${c.detail}`).join('; ').replace(/\|/g, '\\|') || '–'} |`);
+  }
+  const n = grades.filter((g) => g.pass).length;
+  lines.push('', `${n} of ${grades.length} prompts pass.`);
+  return lines.join('\n');
+}

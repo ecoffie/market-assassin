@@ -57,6 +57,24 @@ Each scenario's prompt is sent through the real `/api/app/chat` route with an em
 `<id>.json` (answer, tool evidence, notices, grade) and `summary.json` per run, and exits non-zero unless every
 scenario passes (partials are never passes).
 
+**Competition suite (every Ask Mindy change; Eric, 2026-11-28: "test this competition question in 20 to 40
+variations").** Agent 4's 35 prompts in `tests/fixtures/ask-mindy-competition.json` (trade, geography, set-asides,
+other trades, agencies/timing, follow-ups), graded by `src/lib/chat/eval/competition-grade.ts` with one check per PASS
+criterion against the turn's own tool evidence:
+
+```bash
+npx tsx scripts/ask-mindy-baseline.mts --set competition --host <target> --email <test email> \
+  --profile-trade <the test account's profile trade> --out /tmp/ask-mindy/<label>-competition --md /tmp/ask-mindy/competition.md
+```
+
+Follow-ups (C31–C35) run in their parent's conversation. C35 runs on the Map surface and passes only with a
+confirm-carded save that the answer does not claim is done. Run before and after the change; any prompt that passed
+before and fails after blocks release, like R1–R10. Attach `competition.md` to the PR.
+
+**Claude + MCP baseline benchmark** (`tests/fixtures/claude-mcp-baseline/`): `--set claude-mcp-baseline [--judge]
+[--report tasks/ask-mindy-vs-claude-mcp-<date>.md]`. Any HARD `worse` blocks release unless Eric accepts it in
+writing on the PR.
+
 ## 4. Evidence and before/after
 
 - **Re-grade without model calls:** `npx tsx scripts/ask-mindy-baseline.mts --regrade /tmp/ask-mindy/<label>`.
