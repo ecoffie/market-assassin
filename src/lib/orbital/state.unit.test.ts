@@ -2,6 +2,7 @@
  * Mindy Orbital state: in_prod logic, unknown is never zero, email stripping, status-write validation, and no secret
  * reaches client code.
  */
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -73,6 +74,10 @@ describe('status writes', () => {
     expect(validateStatusWrite({ kind: 'item', id: '../x', phase: 'eric' }, NOW, 'admin').ok).toBe(false);
     expect(validateStatusWrite({ kind: 'item', id: 'pr-2731', phase: 'eric', pr: '#2731', approve: true, say: 'merge #2731' }, NOW, 'admin')).toMatchObject({ ok: true, row: { key: 'item:pr-2731', data: { pr: '#2731', approve: true } } });
     expect(validateStatusWrite({ kind: 'batch', items: [{ pr: '#1' }, { pr: 'bad' }] }, NOW, 'admin')).toMatchObject({ ok: true, row: { data: { items: [{ pr: '#1', note: null }] } } });
+    // a writer cannot mark a batch approved: the field is dropped and the state is always pending
+    const b = validateStatusWrite({ kind: 'batch', items: [{ pr: '#1' }], approved: true }, NOW, 'admin');
+    expect(b).toMatchObject({ ok: true, row: { state: 'pending' } });
+    expect((b as { row: { data: Record<string, unknown> } }).row.data).not.toHaveProperty('approved');
     expect(validateStatusWrite({ kind: 'sql', q: 'drop table' }, NOW, 'admin').ok).toBe(false);
   });
 });
@@ -122,5 +127,38 @@ describe('shipped tab and in_prod from one compare', () => {
     expect(src).toMatch(/typeof v === 'number' && isFinite\(v\) \? String\(v\) : '—'/); // v10's cnt()
     expect(src).toMatch(/shipped_today_et: num\(sh\.today\)/); // the server counts feed the ops panel
     expect(src).not.toMatch(/'Request changes'|sendToAgent4\(c, text\)/); // no send buttons on the hosted page
+  });
+});
+
+describe('orbital_status is never approval evidence', () => {
+  const root = join(__dirname, '../../..');
+  it('the board never reports a batch approved, whatever is stored', () => {
+    const s = buildState(base({ status: [{ key: 'batch', kind: 'batch', state: 'approved', job: 'Morning batch', data: { items: [{ pr: '#1', note: null }], approved: true, say: 'merge batch' }, updated_at: NOW, updated_by: 'admin' }] }));
+    expect(s.batch).toMatchObject({ approved: false, say: 'merge batch' });
+  });
+  it('the scene says it is waiting for Eric in Release Bay', () => {
+    expect(readFileSync(join(root, 'src/app/admin/orbital/orbital-scene.js'), 'utf8')).toMatch(/Waiting for Eric\\u2019s approval in Release Bay/);
+  });
+  it('no file outside Orbital reads orbital_status (release tooling never uses it as approval)', () => {
+    const files = execFileSync('git', ['ls-files', 'src', 'scripts'], { cwd: root, encoding: 'utf8' }).split('\n').filter((f) => /\.(ts|tsx|js|mjs)$/.test(f));
+    const readers = files.filter((f) => !/^src\/(lib\/orbital|app\/api\/admin\/orbital|app\/admin\/orbital)\//.test(f) && readFileSync(join(root, f), 'utf8').includes('orbital_status'));
+    expect(readers).toEqual([]);
+  });
+});
+
+describe('schema facts (tested against the migrations)', () => {
+  const mig = (f: string) => readFileSync(join(__dirname, '../../..', 'supabase/migrations', f), 'utf8');
+  it('the 24h alert-fires count uses a column ops_alert_fires really has', async () => {
+    const { ALERT_FIRES_TIME_COLUMN } = await import('./sources');
+    const table = mig('20261129_ops_alert_fires.sql').match(/CREATE TABLE IF NOT EXISTS public\.ops_alert_fires \(([\s\S]*?)\n\);/)![1]!;
+    expect(table).toMatch(new RegExp(`^\\s*${ALERT_FIRES_TIME_COLUMN}\\s+timestamptz`, 'm'));
+    expect(table).not.toMatch(/^\s*created_at\s/m);
+  });
+  it('orbital_status forces RLS and grants nothing to anon/authenticated/PUBLIC', () => {
+    const m = mig('20261129_orbital_status.sql');
+    expect(m).toMatch(/ENABLE ROW LEVEL SECURITY/);
+    expect(m).toMatch(/FORCE ROW LEVEL SECURITY/);
+    for (const r of ['PUBLIC', 'anon', 'authenticated']) expect(m).toMatch(new RegExp(`REVOKE ALL ON public\\.orbital_status FROM ${r};`));
+    expect(m).not.toMatch(/GRANT [^;]* TO (anon|authenticated|PUBLIC)/);
   });
 });

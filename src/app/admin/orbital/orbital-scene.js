@@ -894,6 +894,8 @@ export async function mountOrbital(root, fetchState) {
     if (!batch || !Array.isArray(batch.items) || !batch.items.length) return;
     const c = el('div', 'card amber');
     c.append(el('strong', null, String(batch.title || 'Morning batch')));
+    // never 'approved' from the board's own data: approval happens in Release Bay (orbital_status is not evidence)
+    c.append(el('div', 'note', 'Waiting for Eric\u2019s approval in Release Bay.'));
     const ul = el('ul'); for (const b of batch.items) { const n = prNum(b.pr); const li = el('li'); li.append(document.createTextNode((n ? '#' + n + ' ' : '') + String(b.title || ''))); if (n) { const st = prStage(n); li.append(document.createTextNode(' '), el('span', 'tag ' + STAGE_CLS[st], STAGE_LABEL[st])); } ul.append(li); }
     c.append(ul);
     if (batch.note) c.append(el('div', 'note', String(batch.note)));

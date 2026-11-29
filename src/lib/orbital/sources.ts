@@ -10,6 +10,8 @@ import { isRevert } from '@/lib/ops/process-benchmarks';
 import { inProdFromProdCompare, nyDayStart, unavailable, type CredHealth, type CronSummary, type Gathered, type MergedPr, type OpenPr, type Shipped, type StatusRow, type Unavailable } from './state';
 
 const REPO = 'ecoffie/market-assassin';
+/** ops_alert_fires' timestamp column (supabase/migrations/20261129_ops_alert_fires.sql). Tested against the migration. */
+export const ALERT_FIRES_TIME_COLUMN = 'sent_at';
 const DAY = 86_400_000;
 
 async function gh<T>(path: string): Promise<T> {
@@ -142,7 +144,7 @@ export async function gatherOrbital(nowMs = Date.now()): Promise<Gathered> {
     cronSummary(since).catch((e) => unavailable(`cron: ${(e as Error).message}`)),
     credentialHealth().catch((e) => unavailable(`credential-health: ${(e as Error).message}`)),
     countOrUnavailable('ops_incidents', (q) => q.select('incident_key', { count: 'exact', head: true }).eq('status', 'open')).catch((e) => unavailable(`ops_incidents: ${(e as Error).message}`)),
-    countOrUnavailable('ops_alert_fires', (q) => q.select('*', { count: 'exact', head: true }).gte('created_at', since)).catch((e) => unavailable(`ops_alert_fires: ${(e as Error).message}`)),
+    countOrUnavailable('ops_alert_fires', (q) => q.select('id', { count: 'exact', head: true }).gte(ALERT_FIRES_TIME_COLUMN, since)).catch((e) => unavailable(`ops_alert_fires: ${(e as Error).message}`)),
     statusRows().catch((e) => unavailable(`orbital_status: ${(e as Error).message}`)),
   ]);
   const chat = process.env.ORBITAL_RELEASE_CHAT_URL;

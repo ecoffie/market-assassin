@@ -7,6 +7,9 @@
  *   - in_prod is true only when GitHub says the merge commit is an ancestor of (or equal to) the production build SHA;
  *     a failed comparison is null (unknown), never false.
  *   - Agent job text is internal ops text, but anything email-shaped is removed on write AND on read.
+ *   - orbital_status is NEVER approval evidence: any admin-auth holder can write it. There is no `approved` field: the
+ *     board shows "waiting for Eric's approval in Release Bay" plus the text to paste. Nothing in the release tooling
+ *     (scripts/release/*, src/lib/release/*) reads this table; a test enforces that.
  */
 
 export type Unavailable = { unavailable: true; reason: string };
@@ -50,12 +53,14 @@ export function validateStatusWrite(body: unknown, nowIso: string, actor: string
     if (!ITEM_PHASES.includes(b.phase as (typeof ITEM_PHASES)[number])) return { ok: false, error: `phase must be one of ${ITEM_PHASES.join(', ')}` };
     const pr = typeof b.pr === 'string' && /^#\d{1,6}$/.test(b.pr) ? b.pr : null;
     const agent = AGENT_KEYS.includes(b.agent as (typeof AGENT_KEYS)[number]) ? (b.agent as string) : null;
+    // `approve` means "needs Eric's approval" (show the paste text), never "approved"
     const data = { pr, title: str(b.title, 200), agent, why: str(b.why, 300), say: str(b.say, 300), next: str(b.next, 300), approve: b.approve === true };
     return { ok: true, row: { key: `item:${id}`, kind: 'item', state: b.phase as string, job: str(b.title, 200), data, updated_at: nowIso, updated_by: by } };
   }
   if (b.kind === 'batch') {
     const items = Array.isArray(b.items) ? b.items.slice(0, 30).map((x) => ({ pr: typeof (x as { pr?: unknown })?.pr === 'string' && /^#\d{1,6}$/.test((x as { pr: string }).pr) ? (x as { pr: string }).pr : null, note: str((x as { note?: unknown })?.note, 200) })).filter((x) => x.pr) : [];
-    return { ok: true, row: { key: 'batch', kind: 'batch', state: b.approved === true ? 'approved' : 'pending', job: str(b.title, 200), data: { items, approved: b.approved === true, say: str(b.say, 300) }, updated_at: nowIso, updated_by: by } };
+    // no `approved`: a writable field must never make the board say "approved" (Reviewer B S1). Always pending.
+    return { ok: true, row: { key: 'batch', kind: 'batch', state: 'pending', job: str(b.title, 200), data: { items, say: str(b.say, 300) }, updated_at: nowIso, updated_by: by } };
   }
   if (b.kind === 'delete_item') {
     const id = typeof b.id === 'string' && /^[a-z0-9][a-z0-9._-]{0,63}$/i.test(b.id) ? b.id : null;
@@ -123,7 +128,7 @@ export interface OrbitalState {
   gh: { ok: boolean; error?: string; checked_at: string; prod_sha: string | null; prod_checked_at: string | null; prod_error?: string; open: OpenPr[]; merged: MergedPr[] };
   agents: Record<string, { name?: string; state: string | null; job: string | null; updated: string }>;
   items: Array<{ id: string; phase: string; pr: string | null; title: string | null; agent: string | null; why: string | null; say: string | null; next: string | null; approve: boolean; moved: string }>;
-  batch: { items: Array<{ pr: string; note: string | null }>; approved: boolean; say: string | null; title: string | null; updated: string } | null;
+  batch: { items: Array<{ pr: string; note: string | null }>; approved: false; say: string | null; title: string | null; updated: string } | null;
   events: Array<{ at: string; text: string; type: string }>;
   shipped: Shipped | Unavailable;
   github_mode: 'token' | 'anonymous';
@@ -144,7 +149,8 @@ export function buildState(g: Gathered): OrbitalState {
     return { id: r.key.slice('item:'.length), phase: r.state ?? 'queue', pr: (d.pr as string) ?? null, title: (d.title as string) ?? r.job, agent: (d.agent as string) ?? null, why: (d.why as string) ?? null, say: (d.say as string) ?? null, next: (d.next as string) ?? null, approve: d.approve === true, moved: r.updated_at };
   });
   const b = rows.find((x) => x.kind === 'batch');
-  const batch = b ? { items: ((b.data as { items?: Array<{ pr: string; note: string | null }> }).items) ?? [], approved: (b.data as { approved?: boolean }).approved === true, say: ((b.data as { say?: string }).say) ?? null, title: b.job, updated: b.updated_at } : null;
+  // approved is ALWAYS false here: orbital_status is never approval evidence (see the header)
+  const batch = b ? { items: ((b.data as { items?: Array<{ pr: string; note: string | null }> }).items) ?? [], approved: false as const, say: ((b.data as { say?: string }).say) ?? null, title: b.job, updated: b.updated_at } : null;
 
   // the event log: what changed in the last 24 h, newest first (merges, production, cron failures)
   const events: OrbitalState['events'] = [];
