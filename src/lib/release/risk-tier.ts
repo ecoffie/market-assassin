@@ -1,19 +1,20 @@
 /**
  * Risk tiers for a PR, computed from its changed files (Eric via Agent 4 v3, 2026-11-29). The policy is in
  * docs/agents/release-trains.md:
- *   LOW, MEDIUM  the authoring agent may self-merge through a release train on an independent reviewer's APPROVED
- *                at the exact head (docs/agents/self-merge.json enabled, no revert-guard trip since)
+ *   LOW, MEDIUM  may ride a release train run by the release controller on a recorded independent APPROVED at the
+ *                exact head (docs/agents/self-merge.json enabled, no revert-guard trip since)
  *   HIGH         releases one at a time: a second reviewer plus Eric's explicit OK
  *
  * Rules (any HIGH file makes the PR HIGH; the PR is LOW only when EVERY file is LOW):
- *   HIGH   Stripe/payments · auth/access control/session/OAuth · supabase/migrations · env/flag files ·
- *          release tooling that can merge or deploy (and the files that state release authority) · a script that
- *          carries a production write switch (--go / --apply)
- *   LOW    docs/**, tasks/**, *.md (except release-authority docs) · test files and fixtures · a NEW script with no
- *          production write path (the whole file is in the diff and has no write marker)
- *   MEDIUM everything else, including a modified script, whose unchanged lines are not visible in the diff
+ *   HIGH   payments/pricing/credits/entitlements · auth and access control (incl. admin routes, cron auth, login,
+ *          grants) · migrations · env/flags · release tooling and release-authority files · CI gates and their
+ *          allowlists (scripts/audit-*, *gates*, *allowlist*, test setup, package.json) · bulk-write scripts (by name,
+ *          or a script that adds --go / --apply)
+ *   LOW    only Markdown docs (not release authority, not .github/, not docs/ops/) and added or changed colocated
+ *          test files (not removed, not fixtures, setup or allowlists)
+ *   MEDIUM everything else: product code, any script, non-Markdown docs (some are read by production)
  *
- * The classifier is deliberately conservative: when it cannot see enough to call a file LOW, the file is MEDIUM.
+ * The classifier is a FLOOR: a reviewer may declare a higher tier and the higher wins.
  */
 
 export type RiskTier = 'LOW' | 'MEDIUM' | 'HIGH';
@@ -34,6 +35,11 @@ export const HIGH_RISK_PATTERNS: Array<{ label: string; re: RegExp }> = [
   { label: 'database migrations', re: /^supabase\/migrations\/|^scripts\/migrate[^/]*$/i },
   { label: 'env/flags', re: /(^|\/)\.env(\.|$)|(^|\/)vercel\.json$|(^|\/)flags?\.ts$|feature-flags?/i },
   {
+    label: 'CI gates/allowlists',
+    re: /^scripts\/(audit-[^/]*|[^/]*gates?[^/]*)\.[cm]?[jt]s$|(^|\/)[^/]*allowlist[^/]*$|^src\/test\/[^/]*\.setup\.[cm]?[jt]s$|^vitest\.config\.[cm]?[jt]s$|^package\.json$/i,
+  },
+  { label: 'bulk-write scripts', re: /^scripts\/(.*\/)?[^/]*(backfill|re-?encrypt|rotate|bulk|purge|seed|import|repair|drain)[^/]*\.[cm]?[jt]s$/i },
+  {
     label: 'release tooling/authority',
     re: /^(scripts\/release\/|src\/lib\/release\/|\.github\/(workflows|actions)\/|\.github\/CODEOWNERS$|\.githooks\/|scripts\/prepush[^/]*|scripts\/audit-claude-md\.mjs$|CLAUDE\.md$|docs\/agents\/(release-and-worktrees|release-trains|nightly-team)\.md$|docs\/agents\/self-merge\.json$|docs\/agents\/claude-md-anchor-manifest\.json$)/,
   },
@@ -48,8 +54,10 @@ export const WRITE_MARKERS: RegExp[] = [
   /\b(execFileSync|execSync|spawnSync|spawn|exec)\s*\(\s*['"`](gh|vercel|git|psql|supabase)\b/,
 ];
 
-const LOW_DOC = /^(docs|tasks)\/|\.md$/i;
-const TEST_FILE = /(^|\/)(__tests__|__fixtures__|fixtures)\/|\.(unit\.)?(test|spec)\.[cm]?[jt]sx?$|(^|\/)tests?\//i;
+const LOW_DOC = /\.md$/i;
+const NOT_LOW_DOC = /^(\.github\/|docs\/ops\/)/;
+const COLOCATED_TEST = /\.(unit\.)?(test|spec)\.[cm]?[jt]sx?$/;
+const NOT_PLAIN_TEST = /(^|\/)(__fixtures__|fixtures|src\/test)\/|\.setup\.[cm]?[jt]s$|allowlist/i;
 const SCRIPT = /^scripts\/.*\.[cm]?[jt]s$/i;
 /** A script-level write switch: a HIGH reason even before we look for LOW. */
 const WRITE_SWITCH = /(['"`])--(go|apply)\1|argv\.includes\(\s*['"`]--(go|apply)['"`]\s*\)/;
@@ -66,14 +74,11 @@ export function classifyFile(f: ChangedFile | string): { filename: string; tier:
   for (const p of HIGH_RISK_PATTERNS) if (p.re.test(name)) return { filename: name, tier: 'HIGH', reason: `${p.label}: ${name}` };
   const added = addedText(file.patch);
   if (SCRIPT.test(name) && WRITE_SWITCH.test(added)) return { filename: name, tier: 'HIGH', reason: `production write switch (--go/--apply): ${name}` };
-  if (TEST_FILE.test(name)) return { filename: name, tier: 'LOW', reason: `test: ${name}` };
-  if (LOW_DOC.test(name)) return { filename: name, tier: 'LOW', reason: `docs: ${name}` };
+  if (COLOCATED_TEST.test(name) && !NOT_PLAIN_TEST.test(name) && file.status !== 'removed') return { filename: name, tier: 'LOW', reason: `test: ${name}` };
+  if (LOW_DOC.test(name) && !NOT_LOW_DOC.test(name)) return { filename: name, tier: 'LOW', reason: `docs: ${name}` };
   if (SCRIPT.test(name)) {
-    if (file.status !== 'added' || !file.patch) return { filename: name, tier: 'MEDIUM', reason: `modified script (unchanged lines not visible): ${name}` };
     const hit = WRITE_MARKERS.find((re) => re.test(added));
-    return hit
-      ? { filename: name, tier: 'MEDIUM', reason: `script with a write path (${hit.source}): ${name}` }
-      : { filename: name, tier: 'LOW', reason: `new script, no write path: ${name}` };
+    return { filename: name, tier: 'MEDIUM', reason: hit ? `script with a write path (${hit.source}): ${name}` : `script: ${name}` };
   }
   return { filename: name, tier: 'MEDIUM', reason: `product code: ${name}` };
 }

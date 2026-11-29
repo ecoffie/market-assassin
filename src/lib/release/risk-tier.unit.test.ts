@@ -25,22 +25,37 @@ describe('classifyRisk', () => {
     expect(classifyFile({ filename: 'scripts/fix.ts', status: 'modified', patch: "@@\n-if (argv.includes('--apply')) await write();" }).tier).toBe('MEDIUM');
   });
 
-  it('LOW: docs, tasks, markdown, tests and fixtures, and a NEW script with no write path', () => {
-    for (const f of ['docs/ops/published-urls.txt', 'tasks/plan.md', 'README.md', 'src/lib/x.unit.test.ts', 'src/lib/__fixtures__/a.json', 'e2e/foo.spec.ts'])
-      expect(classifyFile(f).tier, f).toBe('LOW');
-    expect(classifyFile(newFile('scripts/report-x.ts', "const rows = await db.from('t').select('id');\nconsole.log(rows.length);")).tier).toBe('LOW');
+  it('LOW is narrow: only Markdown docs and added/changed colocated tests', () => {
+    for (const f of ['tasks/plan.md', 'README.md', 'docs/agents/data-integrity.md', 'src/lib/x.unit.test.ts', 'e2e/foo.spec.ts']) expect(classifyFile(f).tier, f).toBe('LOW');
   });
 
-  it('MEDIUM: product code, a modified script, a new script with a write path, a script with no visible patch', () => {
-    expect(classifyFile('src/components/app/Toast.tsx').tier).toBe('MEDIUM');
-    expect(classifyFile({ filename: 'scripts/report-x.ts', status: 'modified', patch: '@@\n+console.log(1);' }).tier).toBe('MEDIUM');
-    expect(classifyFile(newFile('scripts/sync-x.ts', "await db.from('t').upsert(rows);")).tier).toBe('MEDIUM');
-    expect(classifyFile(newFile('scripts/notify.ts', "await sendEmail({ to });")).tier).toBe('MEDIUM');
-    expect(classifyFile({ filename: 'scripts/big.ts', status: 'added' }).tier).toBe('MEDIUM');
+  it('NOT LOW: removed tests, fixtures, test setup, non-Markdown docs (some read by production), .github/ and docs/ops/', () => {
+    expect(classifyFile({ filename: 'src/lib/x.unit.test.ts', status: 'removed' }).tier).toBe('MEDIUM');
+    expect(classifyFile('src/lib/__fixtures__/a.json').tier).toBe('MEDIUM');
+    expect(classifyFile('docs/ops/published-urls.txt').tier).toBe('MEDIUM'); // read by a cron
+    expect(classifyFile('docs/ops/runbook.md').tier).toBe('MEDIUM');
+    expect(classifyFile('.github/pull_request_template.md').tier).toBe('MEDIUM');
+    expect(classifyFile(newFile('scripts/report-x.ts', "const rows = await db.from('t').select('id');")).tier).toBe('MEDIUM'); // any script
+  });
+
+  it('HIGH: CI gates and their allowlists, test setup, package.json', () => {
+    for (const f of ['scripts/audit-claude-md.mjs', 'scripts/audit-unknown-zero.mjs', 'scripts/data-integrity-gates.mjs', 'tests/fixtures/unknown-zero-allowlist.json', 'src/test/no-live-bigquery.setup.ts', 'vitest.config.ts', 'package.json'])
+      expect(classifyFile(f).tier, f).toBe('HIGH');
+  });
+
+  it('HIGH: bulk-write scripts by name, even when modified without a visible switch', () => {
+    for (const f of ['scripts/ops/reencrypt-crm-tokens.ts', 'scripts/backfill-families.ts', 'scripts/ops/rotate-key.ts', 'scripts/purge-old-rows.ts'])
+      expect(classifyFile({ filename: f, status: 'modified', patch: '@@\n+// comment' }).tier, f).toBe('HIGH');
+  });
+
+  it('HIGH: admin routes, cron auth, login, member grants, pricing authority, credits, entitlements, CODEOWNERS (one per class)', () => {
+    for (const f of ['src/app/api/admin/orbital/state/route.ts', 'src/lib/cron/cron-request-auth.ts', 'src/app/api/mi-login/route.ts', 'src/lib/admin/member-grants.ts', 'src/lib/mcp/packages.ts', 'src/lib/mcp/credits.ts', 'src/lib/entitlements.ts', '.github/CODEOWNERS'])
+      expect(classifyFile(f).tier, f).toBe('HIGH');
   });
 
   it('the PR takes its worst file; LOW only when every file is LOW; empty is MEDIUM', () => {
     expect(classifyRisk(['docs/a.md', 'src/lib/a.unit.test.ts']).tier).toBe('LOW');
+    expect(classifyRisk(['docs/a.md', 'docs/b.txt']).tier).toBe('MEDIUM');
     expect(classifyRisk(['docs/a.md', 'src/lib/a.ts']).tier).toBe('MEDIUM');
     const r = classifyRisk(['docs/a.md', 'src/lib/a.ts', 'supabase/migrations/x.sql']);
     expect(r.tier).toBe('HIGH');

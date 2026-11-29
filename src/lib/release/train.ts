@@ -53,6 +53,8 @@ export interface TrainDeps {
   mainFilesSince(headSha: string): Promise<string[]>;
   /** docs/agents/self-merge.json at `ref` (a main SHA), or null if missing. Read-only: the train never writes it. */
   selfMergeSwitch(ref: string): Promise<SelfMergeSwitch | null>;
+  /** The controller-written approval record for a PR (branch release-approvals, approvals/<pr>.json), or null. */
+  approvalRecord(pr: number): Promise<ApprovalRecord | null>;
   /** True when `ancestor` is reachable from `descendant` (or equal). */
   isAncestor(ancestor: string, descendant: string): Promise<boolean>;
   mainTip(): Promise<string>;
@@ -144,6 +146,27 @@ export async function runDeclaredCheck(c: Check, pr: number, deps: TrainDeps): P
 
 // ── preflight ─────────────────────────────────────────────────────────────────────────────────────────────────────
 export type ApprovedBy = 'eric' | 'reviewer';
+
+/**
+ * A reviewer's verdict, written by the RELEASE CONTROLLER (never the author) to approvals/<pr>.json on the
+ * release-approvals branch (scripts/release/record-approval.ts). Every session acts on GitHub as one account, so this
+ * record cannot PROVE independence by itself: independence is enforced by process (only the controller writes records
+ * and runs the train). The train enforces what it can check: the verdict, the exact head, and reviewer != author.
+ */
+export interface ApprovalRecord { pr: number; head_sha: string; verdict: string; tier: string; reviewer_session: string; author_session: string; recorded_at: string }
+
+export function checkApproval(rec: ApprovalRecord | null, it: TrainItem, headSha: string): string[] {
+  if (!rec) return ['no approval record (approvals/<pr>.json on release-approvals)'];
+  const r: string[] = [];
+  if (rec.pr !== it.pr) r.push(`approval record is for #${rec.pr}`);
+  if (rec.verdict !== 'APPROVED') r.push(`approval record verdict is ${rec.verdict}`);
+  if (!rec.head_sha || !headSha.startsWith(rec.head_sha.toLowerCase()) || !headSha.startsWith(it.sha.toLowerCase())) r.push(`approval record is for head ${String(rec.head_sha).slice(0, 9)}, not ${headSha.slice(0, 9)}`);
+  if (!rec.reviewer_session || !rec.author_session) r.push('approval record lacks reviewer or author session');
+  else if (rec.reviewer_session === rec.author_session) r.push('approval record reviewer is the author');
+  if (rec.tier !== 'LOW' && rec.tier !== 'MEDIUM') r.push(`approval record tier is ${rec.tier}`);
+  else if (it.tier && it.tier !== rec.tier && it.tier !== 'HIGH') r.push(`pinned tier ${it.tier} differs from the recorded ${rec.tier}`);
+  return r;
+}
 export interface Preflight { pr: number; sha: string; ok: boolean; reasons: string[]; stackedOn: number | null; info: PrInfo | null; tier: RiskTier | null }
 
 export interface PreflightOpts { approvedBy: ApprovedBy; selfMerge: SelfMergeState | null }
@@ -177,6 +200,9 @@ export async function preflight(items: TrainItem[], deps: TrainDeps, opts: Prefl
       if (risk.tier === 'HIGH') reasons.push(`HIGH risk (release one at a time, with Eric's OK): ${risk.reasons.join(', ')}`);
       else if (opts.approvedBy === 'reviewer') {
         if (!opts.selfMerge?.on) reasons.push(`self-merge is off (${opts.selfMerge?.reason ?? 'unknown'}): needs Eric's approval`);
+        let rec: ApprovalRecord | null = null;
+        try { rec = await deps.approvalRecord(it.pr); } catch (e) { reasons.push(`approval record unreadable: ${(e as Error).message}`); }
+        reasons.push(...checkApproval(rec, it, info.headSha));
         if ((info.labels ?? []).includes('no-auto-merge')) reasons.push('labelled no-auto-merge: needs Eric\'s approval');
       }
       headRefs.set(info.headRef, it);
@@ -269,9 +295,17 @@ export async function runTrain(items: TrainItem[], deps: TrainDeps, opts: { dry:
       let now: SelfMergeState;
       try {
         const tipNow = await deps.mainTip();
-        now = selfMergeState(await deps.selfMergeSwitch(tipNow), merges, deps.now());
+        const sw = await deps.selfMergeSwitch(tipNow);
+        // re-read the revert history with the switch: a revert that landed mid-train counts now, not next train
+        const enabled = sw?.enabled && sw.enabled_at ? Date.parse(sw.enabled_at) : NaN;
+        const freshMerges = await deps.recentMainMerges(new Date(Math.min(deps.now(), Number.isFinite(enabled) ? enabled : deps.now()) - REVERT_WINDOW_MS).toISOString());
+        now = selfMergeState(sw, freshMerges, deps.now());
         if (!now.on) now = { ...now, reason: `${now.reason} (read at main ${tipNow.slice(0, 9)})` };
-      } catch (e) { now = { on: false, reason: `switch unreadable: ${(e as Error).message}` }; }
+        else {
+          const recNow = checkApproval(await deps.approvalRecord(p.pr), items.find((x) => x.pr === p.pr)!, fresh.headSha);
+          if (recNow.length) { report.skipped.push({ pr: p.pr, reason: `approval record changed before merge: ${recNow.join('; ')}` }); continue; }
+        }
+      } catch (e) { now = { on: false, reason: `switch, revert history or approval unreadable: ${(e as Error).message}` }; }
       if (!now.on) {
         report.self_merge = now;
         for (const rest of pf.filter((x) => x.ok && !mergedPrs.has(x.pr) && !report.skipped.some((sk) => sk.pr === x.pr))) report.skipped.push({ pr: rest.pr, reason: `self-merge switched off before merge: ${now.reason}` });

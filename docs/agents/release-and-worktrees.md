@@ -260,6 +260,9 @@ session); never put credentials in a PR. `--checks-file <path>` runs checks for 
 
 Release an approved batch with ONE production build and ONE verification:
 `npx tsx scripts/release/train.ts <PR:SHA:TIER> ... --approved-by eric|reviewer [--dry] [--json report.json]`.
+- **Only the release controller runs the train and writes approval records**, never an authoring session. Every
+  session acts on GitHub as one account, so independence is enforced by **process** (who runs the train), not by GitHub
+  identity. The train checks what it can: the verdict, the exact head, reviewer ≠ author, the tier and the switch.
 - **The batch is an explicit per-PR list** (rule 15): each PR with its pinned head SHA. Nothing else rides.
 - **TIER** is the risk tier the independent reviewer declared at that exact head (LOW or MEDIUM). A missing or HIGH tier
   is refused.
@@ -279,8 +282,13 @@ Release an approved batch with ONE production build and ONE verification:
      - env and flags;
      - release tooling and the release-authority docs. The train cannot merge changes to itself.
 
-     LOW and MEDIUM ride on `--approved-by eric`. On `--approved-by reviewer` (self-merge: an independent reviewer
-     APPROVED each pinned head), they also need:
+     LOW and MEDIUM ride on `--approved-by eric`. On `--approved-by reviewer` (self-merge), they also need:
+     - an **approval record** `approvals/<pr>.json` on the `release-approvals` branch (never main):
+       - verdict `APPROVED`, at this exact head;
+       - tier LOW or MEDIUM;
+       - reviewer session ≠ author session.
+
+       The release controller writes it from the reviewer's verdict with `scripts/release/record-approval.ts`.
      - `docs/agents/self-merge.json` enabled on main (a HIGH change: Eric only);
      - no revert-guard trip since its `enabled_at` (a trip is sticky until Eric sets a newer one);
      - no `no-auto-merge` label.
@@ -289,6 +297,10 @@ Release an approved batch with ONE production build and ONE verification:
 3. **Merge sequentially** with the pinned SHA. A refusal (conflict) is skipped and recorded; the rest continue.
    - **Trunk drift:** if main changed a file the PR changes since the head's merge-base, the PR is skipped (merge main
      in, re-verify, re-check the verdict by patch-id).
+   - **Before each self-merge** the train re-reads, at the current main SHA:
+     - the switch;
+     - the revert history (a revert that lands mid-train counts at once);
+     - the approval record.
    - **Read-back:** after each merge, the PR must read merged into main with the same `merge_commit_sha`, and main must
      contain it, before the next merge. Otherwise the train STOPS.
    - **Merge skew (known limit):** each head's `verify` ran against its own base. The combination of the batch is

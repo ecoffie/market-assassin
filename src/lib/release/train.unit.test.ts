@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { highRiskHits, newestVerify, preflight, revertCandidates, runTrain, summary, type PrInfo, type TrainDeps, type TrainItem } from './train';
+import { checkApproval, highRiskHits, newestVerify, preflight, revertCandidates, runTrain, summary, type ApprovalRecord, type PrInfo, type TrainDeps, type TrainItem } from './train';
 import type { ObservedResponse } from './prod-check';
 import type { MainMerge, SelfMergeSwitch } from './risk-tier';
 
@@ -30,6 +30,7 @@ function world(opts: {
   selfMerge?: SelfMergeSwitch | null | ((ref: string) => SelfMergeSwitch | null);
   mainFiles?: Record<string, string[]>;
   readBackFails?: number[];
+  approvals?: Record<number, ApprovalRecord | null> | 'auto';
 }) {
   const prs = new Map(opts.prs.map((p) => [p.number, { ...p }]));
   const merges: string[] = [];
@@ -51,6 +52,11 @@ function world(opts: {
     changedFiles: async (n) => opts.files?.[n] ?? ['src/lib/ops/something.ts'],
     recentMainMerges: async () => { if (opts.mainMerges === 'error') throw new Error('gh down'); return opts.mainMerges ?? []; },
     mainFilesSince: async (head) => opts.mainFiles?.[head] ?? [],
+    approvalRecord: async (n) => {
+      const a = opts.approvals ?? 'auto';
+      if (a === 'auto') { const p0 = prs.get(n); return p0 ? { pr: n, head_sha: p0.headSha, verdict: 'APPROVED', tier: 'MEDIUM', reviewer_session: 'session_reviewerB', author_session: 'session_design', recorded_at: '2026-11-29T00:00:00Z' } : null; }
+      return a[n] ?? null;
+    },
     selfMergeSwitch: async (ref) => { switchReads.push(ref); return typeof selfMerge === 'function' ? selfMerge(ref) : selfMerge; },
     isAncestor: async (a, d) => a === d || ancestry.has(`${a}>${d}`),
     mainTip: async () => merges[merges.length - 1] ?? MAIN0,
@@ -312,6 +318,41 @@ describe('approval and the revert-rate guard', () => {
     expect(r.preflight[0]!.ok).toBe(false);
     expect(summary(r)).toMatch(/Revert rate: unavailable/);
     expect(summary(r).match(/Revert rate/g)).toHaveLength(1);
+  });
+});
+
+describe('approval records (self-merge)', () => {
+  const DOCS = ['docs/a.md', 'src/lib/a.unit.test.ts'];
+  const rec = (over: Partial<ApprovalRecord> = {}): ApprovalRecord => ({ pr: 1, head_sha: SHA(1), verdict: 'APPROVED', tier: 'MEDIUM', reviewer_session: 'session_B', author_session: 'session_D', recorded_at: '2026-11-29T00:00:00Z', ...over });
+  const item: TrainItem = { pr: 1, sha: SHA(1), tier: 'MEDIUM' };
+
+  it('checkApproval refuses missing, not-APPROVED, wrong head, reviewer == author, HIGH, and a mismatched tier', () => {
+    expect(checkApproval(rec(), item, SHA(1))).toEqual([]);
+    expect(checkApproval(null, item, SHA(1)).join()).toMatch(/no approval record/);
+    expect(checkApproval(rec({ verdict: 'CHANGES_REQUESTED' }), item, SHA(1)).join()).toMatch(/verdict is CHANGES_REQUESTED/);
+    expect(checkApproval(rec({ head_sha: SHA(9) }), item, SHA(1)).join()).toMatch(/for head/);
+    expect(checkApproval(rec({ reviewer_session: 'session_D' }), item, SHA(1)).join()).toMatch(/reviewer is the author/);
+    expect(checkApproval(rec({ reviewer_session: '' }), item, SHA(1)).join()).toMatch(/lacks reviewer/);
+    expect(checkApproval(rec({ tier: 'HIGH' }), item, SHA(1)).join()).toMatch(/tier is HIGH/);
+    expect(checkApproval(rec({ tier: 'LOW' }), item, SHA(1)).join()).toMatch(/differs from the recorded LOW/);
+  });
+
+  it('a bare --approved-by reviewer is not enough: no record, no self-merge', async () => {
+    const r = await runTrain([item], world({ prs: [pr(1)], files: { 1: DOCS }, approvals: {} }).deps, { dry: true, approvedBy: 'reviewer' });
+    expect(r.preflight[0]).toMatchObject({ ok: false });
+    expect(r.preflight[0]!.reasons.join()).toMatch(/no approval record/);
+    // Eric's batch does not need a record
+    expect((await runTrain([item], world({ prs: [pr(1)], files: { 1: DOCS }, approvals: {} }).deps, { dry: true, approvedBy: 'eric' })).preflight[0]!.ok).toBe(true);
+  });
+
+  it('a revert that lands mid-train is counted before the next self-merge (history re-read with the switch)', async () => {
+    let calls = 0;
+    const w = world({ prs: [pr(1), pr(2)], files: { 1: DOCS, 2: DOCS } });
+    const twoReverts: MainMerge[] = [0, 1].map((i) => ({ sha: `r${i}`, message: `Merge pull request #${50 + i} from ecoffie/revert-${i}-x\n\nRevert "x"`, date: new Date(0).toISOString() }));
+    w.deps.recentMainMerges = async () => (++calls <= 2 ? [] : twoReverts); // clean at start and before #1; reverts appear before #2
+    const r = await runTrain([1, 2].map((n) => ({ pr: n, sha: SHA(n), tier: 'MEDIUM' as const })), w.deps, { dry: false, approvedBy: 'reviewer' });
+    expect(w.calls.merge).toEqual([1]);
+    expect(r.skipped[0]!.reason).toMatch(/self-merge switched off before merge: revert guard tripped/);
   });
 });
 

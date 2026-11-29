@@ -9,9 +9,12 @@
  * The batch is an explicit per-PR list (rule 15): each PR:SHA pin plus the TIER the independent reviewer declared at
  * that exact head. A missing or HIGH tier is refused, and so are high-risk paths, whatever the declared tier.
  *   options: --approved-by eric|reviewer   REQUIRED for a live run. eric = his "merge batch" (LOW + MEDIUM ride);
- *                                          reviewer = self-merge on an independent reviewer's APPROVED at each pinned
- *                                          head (LOW + MEDIUM; needs docs/agents/self-merge.json enabled and no
+ *                                          reviewer = self-merge on a recorded independent APPROVED at each pinned head
+ *                                          (approvals/<pr>.json on release-approvals: verdict APPROVED, same head,
+ *                                          reviewer != author; LOW + MEDIUM; docs/agents/self-merge.json enabled; no
  *                                          revert-guard trip since). HIGH never rides a train.
+ *            Run it ONLY from the release controller's session, never the authoring session: every session acts on
+ *            GitHub as one account, so independence is enforced by who runs this, not by GitHub identity.
  *            --json <file>  write the machine-readable report
  *
  * Runs only on an approved batch (N:SHA pins from the release controller's chat). It never runs vercel
@@ -22,7 +25,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { newestVerify, runTrain, summary, type ApprovedBy, type DeclaredTier, type PrInfo, type TrainDeps } from '../../src/lib/release/train';
+import { newestVerify, runTrain, summary, type ApprovalRecord, type ApprovedBy, type DeclaredTier, type PrInfo, type TrainDeps } from '../../src/lib/release/train';
 import type { ChangedFile, MainMerge, SelfMergeSwitch } from '../../src/lib/release/risk-tier';
 import type { ObservedResponse } from '../../src/lib/release/prod-check';
 import { REPO, getSettled, gh, sleep } from './lib/production';
@@ -79,6 +82,17 @@ async function recentMainMerges(sinceIso: string): Promise<MainMerge[]> {
 async function mainFilesSince(headSha: string): Promise<string[]> {
   const c = await gh<{ files?: Array<{ filename: string }> }>(`repos/${REPO}/compare/${headSha}...main`);
   return (c.files ?? []).map((f) => f.filename);
+}
+
+/** approvals/<pr>.json on the release-approvals branch (written only by the release controller), or null. */
+async function approvalRecord(pr: number): Promise<ApprovalRecord | null> {
+  try {
+    const f = await gh<{ content: string }>(`repos/${REPO}/contents/approvals/${pr}.json?ref=release-approvals`);
+    return JSON.parse(Buffer.from(f.content, 'base64').toString('utf8')) as ApprovalRecord;
+  } catch (e) {
+    if (/not found|404/i.test((e as Error).message)) return null;
+    throw e;
+  }
 }
 
 /** docs/agents/self-merge.json as main has it (null if missing). Changing it is a HIGH PR, so only Eric turns it on. */
@@ -171,7 +185,7 @@ async function main(): Promise<number> {
   const approvedBy: ApprovedBy = (approvedRaw as ApprovedBy | undefined) ?? 'reviewer';
 
   const deps: TrainDeps = {
-    getPr, verifyState, changedFiles, recentMainMerges, mainFilesSince, selfMergeSwitch, isAncestor, servingSha, http, prepareRevert,
+    getPr, verifyState, changedFiles, recentMainMerges, mainFilesSince, selfMergeSwitch, approvalRecord, isAncestor, servingSha, http, prepareRevert,
     sleep: async (ms) => { await sleep(ms); },
     mainTip: async () => (await gh<{ sha: string }>(`repos/${REPO}/commits/main`)).sha,
     merge: async (n, sha) => {
