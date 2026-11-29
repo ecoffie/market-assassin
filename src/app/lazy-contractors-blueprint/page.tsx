@@ -68,11 +68,12 @@ function RegistrationClosed() {
             {EVENT.title} ran live on {EVENT.shortDate}. Thank you to everyone who joined.
             {claimOpen ? ` If you attended, you can still claim your ${CREDITS} free Mindy credits.` : ''}
           </p>
-          {/* Buttons are light: this hero is navy. Owner, 2026-11-28: show the Mindy promo video here to send people on to Mindy. Same video as /mindy-landing. */}
+          {/* Buttons are light: this hero is navy. Owner, 2026-11-28: show the Mindy promo video (YouTube DxFM8EZBlUI) here to send people on to Mindy. */}
           <div className="lcb-media" data-lcb-closed-video>
             <iframe
-              src="https://player.vimeo.com/video/1217687110?badge=0&autopause=0&player_id=0&app_id=122963"
-              title="Meet Mindy" allow="autoplay; fullscreen; picture-in-picture; clipboard-write; encrypted-media; web-share" allowFullScreen
+              src="https://www.youtube-nocookie.com/embed/DxFM8EZBlUI?rel=0&modestbranding=1&playsinline=1"
+              title="Mindy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+              referrerPolicy="strict-origin-when-cross-origin" allowFullScreen
             />
           </div>
           <p style={{ display: 'flex', flexWrap: 'wrap', gap: 12, justifyContent: 'center', margin: '24px 0 0' }}>

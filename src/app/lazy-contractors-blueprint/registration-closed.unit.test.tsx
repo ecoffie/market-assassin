@@ -24,7 +24,7 @@ describe('Lazy Contractor\'s Blueprint after registration closes', () => {
     const html = renderToStaticMarkup(await Page());
     expect(html).toContain('Registration is closed.');
     expect(html).toContain('data-lcb-closed-video');
-    expect(html).toContain('player.vimeo.com/video/1217687110');
+    expect(html).toContain('youtube-nocookie.com/embed/DxFM8EZBlUI');
     expect(html).toContain('href="/lazy-contractors-blueprint/claim"');
     expect(html).not.toContain('<form');
     expect(html).not.toContain('already registered');
