@@ -49,7 +49,7 @@ describe('classifyRisk', () => {
   });
 
   it('HIGH: admin routes, cron auth, login, member grants, pricing authority, credits, entitlements, CODEOWNERS (one per class)', () => {
-    for (const f of ['src/app/api/admin/orbital/state/route.ts', 'src/lib/cron/cron-request-auth.ts', 'src/app/api/mi-login/route.ts', 'src/lib/admin/member-grants.ts', 'src/lib/mcp/packages.ts', 'src/lib/mcp/credits.ts', 'src/lib/entitlements.ts', '.github/CODEOWNERS'])
+    for (const f of ['src/app/api/admin/orbital/state/route.ts', 'src/app/admin/orbital/page.tsx', 'src/app/admin/data-inventory/page.tsx', 'src/lib/cron/cron-request-auth.ts', 'src/app/api/mi-login/route.ts', 'src/lib/admin/member-grants.ts', 'src/lib/mcp/packages.ts', 'src/lib/mcp/credits.ts', 'src/lib/entitlements.ts', '.github/CODEOWNERS'])
       expect(classifyFile(f).tier, f).toBe('HIGH');
   });
 

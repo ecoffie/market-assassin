@@ -95,7 +95,7 @@ describe('high-risk paths (one test per class)', () => {
     for (const f of ['src/app/api/stripe/webhook/route.ts', 'src/lib/billing/charge.ts', 'src/lib/mcp/packages.ts', 'src/lib/mcp/credits.ts', 'src/lib/entitlements.ts', 'src/app/pricing/page.tsx']) expect(high(f), f).toBe(true);
   });
   it('auth and access control, including cron auth, admin routes, login and member grants', () => {
-    for (const f of ['src/lib/api-auth.ts', 'src/lib/cron/cron-request-auth.ts', 'src/proxy.ts', 'src/middleware.ts', 'src/app/api/admin/grant-ma-access/route.ts', 'src/app/api/mi-login/route.ts', 'src/lib/admin/member-grants.ts', 'src/lib/mcp/oauth/tokens.ts', 'src/lib/session/cookie.ts']) expect(high(f), f).toBe(true);
+    for (const f of ['src/lib/api-auth.ts', 'src/lib/cron/cron-request-auth.ts', 'src/proxy.ts', 'src/middleware.ts', 'src/app/api/admin/grant-ma-access/route.ts', 'src/app/admin/orbital/page.tsx', 'src/app/admin/data-inventory/page.tsx', 'src/app/api/mi-login/route.ts', 'src/lib/admin/member-grants.ts', 'src/lib/mcp/oauth/tokens.ts', 'src/lib/session/cookie.ts']) expect(high(f), f).toBe(true);
   });
   it('database migrations, including the migrate script', () => {
     for (const f of ['supabase/migrations/20261129_x.sql', 'scripts/migrate.ts']) expect(high(f), f).toBe(true);
@@ -368,8 +368,10 @@ describe('trunk drift and merge read-back', () => {
     const w = world({ prs: [pr(1), pr(2)], readBackFails: [1] });
     const r = await runTrain([1, 2].map((n) => ({ pr: n, sha: SHA(n), tier: 'MEDIUM' as const })), w.deps, { dry: false, approvedBy: 'eric' });
     expect(w.calls.merge).toEqual([1]);
-    expect(r.skipped[0]!.reason).toMatch(/not confirmed on read-back.*STOPPED/);
-    expect(r.outcome).toBe('nothing_merged');
+    expect(r.merged_unconfirmed).toHaveLength(1);
+    expect(r.skipped[0]!.reason).toMatch(/not confirmed on read-back.*may be on main.*STOPPED/);
+    expect(r.outcome).toBe('unverified'); // never 'nothing_merged': it may be on main
+    expect(summary(r)).toMatch(/UNCONFIRMED \(may be on main/);
   });
 });
 
