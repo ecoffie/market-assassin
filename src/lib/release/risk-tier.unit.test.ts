@@ -14,7 +14,7 @@ describe('classifyRisk', () => {
       'supabase/migrations/20261129_x.sql', 'scripts/migrate.ts',
       '.env.example', 'vercel.json', 'src/lib/mcp/flags.ts',
       'scripts/release/train.ts', 'src/lib/release/prod-check.ts', '.github/workflows/verify.yml', '.githooks/pre-push',
-      'CLAUDE.md', 'docs/agents/release-trains.md', 'docs/agents/nightly-team.md',
+      'CLAUDE.md', 'docs/agents/release-trains.md', 'docs/agents/nightly-team.md', 'docs/agents/self-merge.json',
     ]) expect(classifyFile(f).tier, f).toBe('HIGH');
   });
 
@@ -74,6 +74,12 @@ describe('revert-rate guard', () => {
     const bad = revertGuard([...Array.from({ length: 49 }, (_, i) => merge(i, 1)), merge(999, 2, 'revert-5-x', 'Revert "x"')], NOW);
     expect(bad).toMatchObject({ merged: 50, reverts: 1, rate: 0.02, tripped: true }); // 2%
     expect(describeGuard(bad)).toMatch(/GUARD TRIPPED.*Eric's approval/);
+  });
+
+  it('squash merges count: a "(#N)" squash is a merged PR, and a one-parent squash revert is a revert', () => {
+    const sq = (subject: string, d: number): MainMerge => ({ sha: subject, message: subject, date: day(d) });
+    const g = revertGuard([sq('fix(seo): titles (#2601)', 2), sq('Revert "fix(seo): titles (#2601)" (#2610)', 1), sq('local commit, no PR', 1)], NOW);
+    expect(g).toMatchObject({ merged: 2, reverts: 1 });
   });
 
   it('trips at 2 reverts in 7 days whatever the volume; reverts older than 7 days do not count', () => {

@@ -123,15 +123,22 @@ export function isRevertMerge(message: string): boolean {
   return /^Merge pull request #\d+/i.test(title) && /^revert\b/i.test(prTitle);
 }
 
+/** A first-parent commit is a PR landing when it is a GitHub merge commit or a squash merge whose title ends "(#N)". */
+export function isPrLanding(message: string): boolean {
+  const title = message.split('\n')[0]!.trim();
+  return /^Merge pull request #\d+/i.test(title) || /\(#\d+\)\s*$/.test(title);
+}
+
 /**
- * `merges` = MERGE commits on main (two or more parents), so a `git revert` commit inside a revert PR's branch is not
- * counted twice. Merged PRs = "Merge pull request #N" commits; reverts = those that are reverts. All PRs count, not only
- * agent PRs: a human revert is just as much a signal, and the stricter count is the safer default.
+ * `merges` = FIRST-PARENT commits on main, so commits inside a PR branch (a `git revert` on a revert branch, say) are
+ * never counted. Merged PRs = PR landings (merge commits and "(#N)" squash commits); reverts = PR landings or direct
+ * commits that are reverts, including a squash revert with one parent. All PRs count, not only agent PRs: a human revert
+ * is just as much a signal, and the stricter count is the safer default.
  */
 export function revertGuard(merges: MainMerge[], nowMs: number, windowDays = REVERT_WINDOW_DAYS): RevertGuard {
   const since = nowMs - windowDays * 86_400_000;
   const inWindow = merges.filter((m) => { const t = Date.parse(m.date); return t >= since && t <= nowMs; });
-  const prMerges = inWindow.filter((m) => /^Merge pull request #\d+/i.test(m.message));
+  const prMerges = inWindow.filter((m) => isPrLanding(m.message));
   const reverts = inWindow.filter((m) => isRevertMerge(m.message));
   const merged = prMerges.length;
   const rate = merged > 0 ? reverts.length / merged : null;

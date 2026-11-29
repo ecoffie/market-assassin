@@ -2,6 +2,8 @@
  * Release train: preflight refusals, skip-on-conflict, stamp-containment wait, a firewall answer is UNVERIFIED
  * (never pass), and a failure prepares draft reverts but never merges or reverts anything.
  */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { highRiskHits, preflight, revertCandidates, runTrain, summary, type PrInfo, type TrainDeps } from './train';
 import type { ObservedResponse } from './prod-check';
@@ -25,7 +27,7 @@ function world(opts: {
   stampAfterMerges?: (merges: string[]) => string;
   refuse?: number[];
   mainMerges?: MainMerge[] | 'error';
-  selfMerge?: SelfMergeSwitch | null;
+  selfMerge?: SelfMergeSwitch | null | ((ref: string) => SelfMergeSwitch | null);
   mainFiles?: Record<string, string[]>;
   readBackFails?: number[];
 }) {
@@ -36,6 +38,7 @@ function world(opts: {
   const ancestry = new Set<string>();
   const calls = { merge: [] as number[], prepareRevert: [] as number[], retarget: [] as number[] };
   const selfMerge = opts.selfMerge === undefined ? ON : opts.selfMerge;
+  const switchReads: string[] = [];
   const ok = (url: string, status = 200, extra: Partial<ObservedResponse> = {}): ObservedResponse => ({ url, status, location: null, body: '<html>ok</html>', mitigated: null, ...extra });
   const defaultHttp = (method: string, url: string): ObservedResponse => {
     if (url.endsWith('/agencies/va')) return ok(url, 308, { location: '/agencies/department-of-veterans-affairs' });
@@ -48,9 +51,9 @@ function world(opts: {
     changedFiles: async (n) => opts.files?.[n] ?? ['src/lib/ops/something.ts'],
     recentMainMerges: async () => { if (opts.mainMerges === 'error') throw new Error('gh down'); return opts.mainMerges ?? []; },
     mainFilesSince: async (head) => opts.mainFiles?.[head] ?? [],
-    selfMergeSwitch: async () => selfMerge,
+    selfMergeSwitch: async (ref) => { switchReads.push(ref); return typeof selfMerge === 'function' ? selfMerge(ref) : selfMerge; },
     isAncestor: async (a, d) => a === d || ancestry.has(`${a}>${d}`),
-    mainTip: async () => MAIN0,
+    mainTip: async () => merges[merges.length - 1] ?? MAIN0,
     servingSha: async () => stamp,
     merge: async (n, sha) => {
       calls.merge.push(n);
@@ -77,7 +80,7 @@ function world(opts: {
     now: () => t,
     log: () => {},
   };
-  return { deps, calls, ancestry, merges, setStamp: (s: string) => { stamp = s; } };
+  return { deps, calls, ancestry, merges, switchReads, setStamp: (s: string) => { stamp = s; } };
 }
 
 describe('high-risk paths', () => {
@@ -229,6 +232,33 @@ describe('approval and the revert-rate guard', () => {
     }
     const e = await runTrain([{ pr: 1, sha: SHA(1) }], world({ prs: [pr(1)], files: { 1: DOCS }, selfMerge: null }).deps, { dry: true, approvedBy: 'eric' });
     expect(e.preflight[0]!.ok).toBe(true);
+  });
+
+  it('the switch is re-read at the exact main SHA before every self-merge; switched off mid-train stops the rest', async () => {
+    // on at the starting tip, off once main has moved past the first merge
+    const w = world({ prs: [pr(1), pr(2), pr(3)], files: { 1: DOCS, 2: DOCS, 3: DOCS }, selfMerge: (ref) => (ref === MAIN0 ? ON : { enabled: false, enabled_at: null }) });
+    const r = await runTrain([1, 2, 3].map((n) => ({ pr: n, sha: SHA(n) })), w.deps, { dry: false, approvedBy: 'reviewer' });
+    expect(w.calls.merge).toEqual([1]);
+    expect(w.switchReads).toEqual([MAIN0, MAIN0, w.merges[0]]); // start, before #1 (at MAIN0), before #2 (at #1's merge)
+    expect(r.skipped.map((s) => s.pr)).toEqual([2, 3]);
+    expect(r.skipped[0]!.reason).toMatch(new RegExp(`self-merge switched off before merge: not enabled.*read at main ${w.merges[0]!.slice(0, 9)}`));
+  });
+
+  it('a PR that changes the switch file is HIGH and never self-merges', async () => {
+    const r = await runTrain([{ pr: 1, sha: SHA(1) }], world({ prs: [pr(1)], files: { 1: ['docs/agents/self-merge.json'] } }).deps, { dry: true, approvedBy: 'reviewer' });
+    expect(r.preflight[0]).toMatchObject({ ok: false, tier: 'HIGH' });
+    expect(r.preflight[0]!.reasons.join()).toMatch(/release tooling\/authority: docs\/agents\/self-merge\.json/);
+  });
+
+  it('the train can only READ the switch: no writer in TrainDeps, and the CLI never writes the switch file', () => {
+    const lib = readFileSync(join(__dirname, 'train.ts'), 'utf8');
+    const cli = readFileSync(join(__dirname, '../../../scripts/release/train.ts'), 'utf8');
+    const depsBlock = lib.slice(lib.indexOf('export interface TrainDeps'), lib.indexOf('}', lib.indexOf('selfMergeSwitch(')));
+    expect(depsBlock).not.toMatch(/(set|turn|write|enable|disable)\w*(SelfMerge|Switch)/i);
+    expect(cli).not.toMatch(/contents\/[^`'"]*self-merge\.json[^\n]*(-X|PUT|PATCH|POST)/);
+    expect(cli).not.toMatch(/ghWrite\([^)]*contents\//);
+    expect(cli).not.toMatch(/actions\/variables/); // no repo-variable switch either
+    expect(cli).not.toMatch(/writeFileSync\([^)]*self-merge/);
   });
 
   it('a no-auto-merge label keeps a PR off a self-merge train', async () => {

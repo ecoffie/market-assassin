@@ -47,8 +47,8 @@ export interface TrainDeps {
   recentMainMerges(sinceIso: string): Promise<MainMerge[]>;
   /** Files main changed since its merge-base with `headSha` (GitHub compare head...main): trunk drift. */
   mainFilesSince(headSha: string): Promise<string[]>;
-  /** docs/agents/self-merge.json on main, or null if it is missing or unreadable. */
-  selfMergeSwitch(): Promise<SelfMergeSwitch | null>;
+  /** docs/agents/self-merge.json at `ref` (a main SHA), or null if missing. Read-only: the train never writes it. */
+  selfMergeSwitch(ref: string): Promise<SelfMergeSwitch | null>;
   /** True when `ancestor` is reachable from `descendant` (or equal). */
   isAncestor(ancestor: string, descendant: string): Promise<boolean>;
   mainTip(): Promise<string>;
@@ -196,7 +196,7 @@ export async function runTrain(items: TrainItem[], deps: TrainDeps, opts: { dry:
 
   // 0. revert guard + self-merge switch first, so even an aborted train reports them
   let sw: SelfMergeSwitch | null = null;
-  try { sw = await deps.selfMergeSwitch(); } catch (e) { deps.log(`self-merge switch unreadable: ${(e as Error).message}`); }
+  try { sw = await deps.selfMergeSwitch(await deps.mainTip()); } catch (e) { deps.log(`self-merge switch unreadable: ${(e as Error).message}`); }
   const enabledAt = sw?.enabled && sw.enabled_at ? Date.parse(sw.enabled_at) : NaN;
   const lookbackFrom = Math.min(deps.now(), Number.isFinite(enabledAt) ? enabledAt : deps.now()) - REVERT_WINDOW_MS;
   let merges: MainMerge[] | null = null;
@@ -244,6 +244,21 @@ export async function runTrain(items: TrainItem[], deps: TrainDeps, opts: { dry:
     const prFiles = new Set((await deps.changedFiles(p.pr)).map((f) => (typeof f === 'string' ? f : f.filename)));
     const drift = (await deps.mainFilesSince(fresh.headSha)).filter((f) => prFiles.has(f));
     if (drift.length) { report.skipped.push({ pr: p.pr, reason: `main changed ${drift.slice(0, 5).join(', ')}${drift.length > 5 ? ', …' : ''} since this head: merge main in and re-verify` }); continue; }
+    // Self-merge: re-read the switch at the exact main SHA this merge lands on (never a cached copy). If it went off,
+    // stop: every remaining PR needs Eric's approval.
+    if (approvedBy === 'reviewer') {
+      let now: SelfMergeState;
+      try {
+        const tipNow = await deps.mainTip();
+        now = selfMergeState(await deps.selfMergeSwitch(tipNow), merges, deps.now());
+        if (!now.on) now = { ...now, reason: `${now.reason} (read at main ${tipNow.slice(0, 9)})` };
+      } catch (e) { now = { on: false, reason: `switch unreadable: ${(e as Error).message}` }; }
+      if (!now.on) {
+        report.self_merge = now;
+        for (const rest of pf.filter((x) => x.ok && !mergedPrs.has(x.pr) && !report.skipped.some((sk) => sk.pr === x.pr))) report.skipped.push({ pr: rest.pr, reason: `self-merge switched off before merge: ${now.reason}` });
+        break;
+      }
+    }
     const r = await deps.merge(p.pr, fresh.headSha);
     if (!r.ok) { report.skipped.push({ pr: p.pr, reason: `merge refused: ${r.reason}` }); continue; }
     // read-back: a merge call can report success while only queueing. Trust only a PR that reads merged into main.

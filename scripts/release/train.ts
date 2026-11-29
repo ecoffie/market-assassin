@@ -61,10 +61,15 @@ async function changedFiles(n: number): Promise<ChangedFile[]> {
   return out;
 }
 
-/** First-parent merge commits on origin/main since `sinceIso`, from local git (no API page cap), for the revert guard. */
+/**
+ * First-parent commits on origin/main since `sinceIso`, from local git (no API page cap), for the revert guard. All of
+ * them, not only `--merges`: a squash revert has one parent. A shallow clone is deepened to the window first, or the
+ * counts would silently undercount.
+ */
 async function recentMainMerges(sinceIso: string): Promise<MainMerge[]> {
-  execFileSync('git', ['fetch', '-q', 'origin', 'main'], { stdio: 'ignore' });
-  const out = execFileSync('git', ['log', 'origin/main', '--first-parent', '--merges', `--since=${sinceIso}`, '--format=%H%x1f%cI%x1f%B%x1e'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const shallow = execFileSync('git', ['rev-parse', '--is-shallow-repository'], { encoding: 'utf8' }).trim() === 'true';
+  execFileSync('git', ['fetch', '-q', ...(shallow ? [`--shallow-since=${sinceIso.slice(0, 10)}`] : []), 'origin', 'main'], { stdio: 'ignore' });
+  const out = execFileSync('git', ['log', 'origin/main', '--first-parent', `--since=${sinceIso}`, '--format=%H%x1f%cI%x1f%B%x1e'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   return out.split('\x1e').map((r) => r.trim()).filter(Boolean).map((r) => {
     const [sha, date, message] = r.split('\x1f');
     return { sha: sha!, date: date!, message: (message ?? '').trim() };
@@ -78,9 +83,9 @@ async function mainFilesSince(headSha: string): Promise<string[]> {
 }
 
 /** docs/agents/self-merge.json as main has it (null if missing). Changing it is a HIGH PR, so only Eric turns it on. */
-async function selfMergeSwitch(): Promise<SelfMergeSwitch | null> {
+async function selfMergeSwitch(ref: string): Promise<SelfMergeSwitch | null> {
   try {
-    const f = await gh<{ content: string }>(`repos/${REPO}/contents/docs/agents/self-merge.json?ref=main`);
+    const f = await gh<{ content: string }>(`repos/${REPO}/contents/docs/agents/self-merge.json?ref=${encodeURIComponent(ref)}`);
     return JSON.parse(Buffer.from(f.content, 'base64').toString('utf8')) as SelfMergeSwitch;
   } catch (e) {
     if (/not found|404/i.test((e as Error).message)) return null;
