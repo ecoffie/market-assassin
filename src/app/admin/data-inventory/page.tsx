@@ -21,7 +21,7 @@ import { useCallback, useState } from 'react';
 import type { Dataset, InventoryData, Kind, SurfaceState } from './types';
 import {
   TipProvider, OwnedCompositionChart, PlatformHealthChart, CustomerCoverageChart, TransformationStack,
-  FreshnessWall, StoredServedChart, AwardWarehouseCard, AttentionItems, MoatModel, ObservationPipeline,
+  FreshnessWall, StoredServedChart, AwardWarehouseCard, AttentionItems, MoatModel, ObservationPipeline, UeiCoverageCard,
   CompoundingObservationChart, ChangeTypesChart, LeaderboardMovementChart, LatestChangesFeed,
   IntelligenceChangesCard, CompetitionHealthCard, STATE_META, fmt, compact, day,
 } from './charts';
@@ -176,6 +176,7 @@ export default function DataInventoryPage() {
               <p className="text-sm text-muted">Public data shows what is true now. Mindy keeps a record of what changed, from the day it started watching.</p>
             </div>
             <MoatModel data={data} />
+            <UeiCoverageCard data={data} />
             <ObservationPipeline data={data} />
             <div className="grid gap-4 lg:grid-cols-12">
               <div className="lg:col-span-8"><CompoundingObservationChart o={data.observation} /></div>

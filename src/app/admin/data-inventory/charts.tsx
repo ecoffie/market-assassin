@@ -601,6 +601,22 @@ export function MoatModel({ data }: { data: InventoryData }) {
   );
 }
 
+/** Customer UEI coverage — a plain number with its denominator. Unknown when the pair was not stored. */
+export function UeiCoverageCard({ data }: { data: InventoryData }) {
+  const u = data.observation?.ueiCoverage;
+  const line = (r: { withUei: number; total: number } | null | undefined) =>
+    r ? `${r.withUei.toLocaleString('en-US')} of ${r.total.toLocaleString('en-US')}${r.total ? ` (${Math.round((100 * r.withUei) / r.total)}%)` : ''}` : 'unknown';
+  return (
+    <div className="rounded-xl border border-surface bg-ground p-3">
+      <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">Customer UEI coverage</div>
+      <div className="mb-2 text-xs text-ink-soft">Who can Mindy tell &ldquo;you won&rdquo;? Not market observation: a tracked customer number{u?.date ? `, snapshot ${u.date}` : ''}.</div>
+      <div className="flex items-baseline gap-2 text-xs"><span className="font-semibold text-white">{line(u?.pursuitOwners)}</span><span className="text-faint">pursuit owners with a UEI</span></div>
+      <div className="flex items-baseline gap-2 text-xs"><span className="font-semibold text-white">{line(u?.activeAccounts)}</span><span className="text-faint">active accounts with a UEI</span></div>
+      {u?.basis ? <p className="mt-2 text-[10px] text-faint">{u.basis}</p> : null}
+    </div>
+  );
+}
+
 function PipelineBox({ title, rows }: { title: string; rows: Array<[string, string]> }) {
   return (
     <div className="rounded-lg border border-surface bg-ground-deep/40 p-3">

@@ -62,6 +62,13 @@ export interface Observation {
     latest: Array<{ agency: string; changeType: string; value: string | null; at: string }>;
     basis: string;
   } | null;
+  /** Customer UEI coverage (outcome-loop readiness). Not market observation — a tracked customer number. null pair = unknown. */
+  ueiCoverage?: {
+    date: string | null;
+    pursuitOwners: { withUei: number; total: number } | null;
+    activeAccounts: { withUei: number; total: number } | null;
+    basis: string;
+  } | null;
 }
 
 export interface InventoryData {

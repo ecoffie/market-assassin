@@ -30,6 +30,7 @@ import { FORECAST_SOURCE_AGENCY_CODES } from '@/lib/forecasts/agency-identity';
 import { CONTACT_KIND_GOVERNMENT, CONTACT_KIND_VENDOR } from '@/lib/gov-contacts/contact-kind';
 import { readAllPages } from '@/lib/paged-read';
 import { CHANGE_FIELD_LABEL, classifyLeaderboardMovement, type RankRow } from '@/lib/data-core/observation';
+import { readUeiCoverage, UEI_COVERAGE_KEYS } from '@/lib/data-core/uei-coverage';
 import { AWARDS_INGEST_STALE_DAYS, classifyFreshness, resolveAwardsIngestClocks } from '@/lib/awards-ingest/clocks';
 import {
   computeTotals,
@@ -1031,7 +1032,7 @@ async function measureObservation(sb: Sb) {
   const hc = (t: string, f?: (q: Sb) => Sb) => headCount(sb, t, f);
   const TRACKED = Object.keys(CHANGE_FIELD_LABEL);
 
-  const [rcTotal, rcByField, rcFirst, rcLast, rcLatest, series, lbTotal, icRows] = await Promise.all([
+  const [rcTotal, rcByField, rcFirst, rcLast, rcLatest, series, lbTotal, icRows, ueiRows] = await Promise.all([
     hc('recompete_changes'),
     Promise.all(TRACKED.map(async (f) => ({ field: f, label: CHANGE_FIELD_LABEL[f], count: await hc('recompete_changes', (q) => q.eq('field', f)) }))),
     edgeValue(sb, 'recompete_changes', 'observed_at', { asc: true }),
@@ -1065,6 +1066,15 @@ async function measureObservation(sb: Sb) {
           { maxRows: 20_000 },
         );
         return res.error || !res.exhausted ? null : res.rows;
+      } catch { return null; }
+    })(),
+    // Customer UEI coverage: the latest 30 days of the four stored keys (a read failure → null = unknown, never 0).
+    (async () => {
+      try {
+        // truncation-ok: a deliberate latest-window read (4 keys × ~30 days); only the newest stored day is used.
+        const { data, error } = await sb.from('daily_metric_snapshots').select('snapshot_date, metric_key, value')
+          .in('metric_key', Object.values(UEI_COVERAGE_KEYS)).order('snapshot_date', { ascending: false }).limit(120);
+        return error ? null : (data as Array<{ snapshot_date: string; metric_key: string; value: number }>);
       } catch { return null; }
     })(),
   ]);
@@ -1154,6 +1164,10 @@ async function measureObservation(sb: Sb) {
       lastChanged: icRows[0]?.changed_at ?? null,
       latest: icRows.slice(0, 3).map((r) => ({ agency: r.canonical_agency, changeType: r.change_type, value: r.new_value, at: r.changed_at })),
       basis: 'Changes to GAO-backed strategic intelligence (agency_pain_points_db). A different kind of change from procurement movement — never added to it.',
+    } : null,
+    ueiCoverage: ueiRows ? {
+      ...readUeiCoverage(ueiRows),
+      basis: 'Distinct accounts with a well-formed UEI on user_identity_profile, out of pursuit owners (user_pipeline) and active accounts (user_notification_settings.is_active). Snapshotted daily by snapshot-metrics; metrics-excluded accounts removed. The outcome loop can only say "won" for an owner with a UEI.',
     } : null,
   };
 }
