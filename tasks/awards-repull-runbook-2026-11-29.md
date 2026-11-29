@@ -212,7 +212,7 @@ Step 1 results (Claude Local, read-only):
 |---|---|---|
 | 1a | warehouse DoD 182,152 vs source 183,775 (1,623 missing) | **Skip the apply.** It would also re-merge about 155,741 civilian rows. #2666 does the DoD-only catch-up on the next Sunday run. |
 | 1b | 753,323 rows in the window with no `solicitation_identifier`; source 757,804 | about 753K updated in place, about 4,481 inserted |
-| 1c | 140 exact pairs; $38,462,048.71 double-counted; identical_core 107 · redated 25 (same FY) · redated 8 (spans FY) | pinned cleanup below |
+| 1c | 140 exact pairs; $38,446,779.74 double-counted (re-measured after 1b; was $38,462,048.71); identical_core 107 · redated 25 (same FY) · redated 8 (spans FY) | pinned cleanup below |
 
 On Eric's Mac, `bq` needs `export CLOUDSDK_PYTHON=/opt/homebrew/bin/python3.14`.
 
@@ -245,7 +245,7 @@ GROUP BY 1 ORDER BY 1'
 ### 2b. The 140 duplicates: pinned cleanup (`scripts/awards-dup-txn-cleanup.ts`, PR "pinned, verified cleanup")
 
 Run the dry run first (no write). It:
-- re-derives the set by query and refuses unless it is exactly 140 pairs and $38,462,048.71;
+- re-derives the set by query and refuses unless it is exactly 140 pairs and $38,446,779.74 (`APPROVED` in `dup-txn-cleanup.ts`);
 - looks up the 33 re-dated pairs on USAspending (public, read-only);
 - prints samples marked KEEP / DELETE, and saves the transaction SQL for review.
 
