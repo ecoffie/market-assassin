@@ -60,7 +60,7 @@ The output is a **typed fact sheet** built from data, and then the one-page stat
 
 ## 4. "What this won't do" (in the output)
 
-The statement face stays one page (the existing layout rule). The run returns, next to it, a **Rebuild notes** card (in the app) and a second page (in the PDF/Word download) with:
+The statement download stays one clean page (the existing layout rule; **no page 2**, Agent 4/Eric 2026-11-29). The run returns, next to it, a **Rebuild notes** card in the app plus a separate **"Download rebuild notes"** file, with:
 - the before/after comparison;
 - every fact's source;
 - what was dropped and why;
@@ -98,14 +98,14 @@ The statement face stays one page (the existing layout rule). The run returns, n
 
 ## 8. Build plan (draft PRs, each with CI verify green)
 
-1. **Fact sheet + validator** (pure, unit-tested on fixtures modelled on real SAM and award shapes). The grader gains `validateFacts()`.
+1. **Fact sheet + validator** (pure, unit-tested on fixtures modelled on real SAM and award shapes): `src/lib/capstat-rebuild/facts.ts`, `src/lib/capstat-rebuild/validate.ts`. The grader hook (`validateFacts()`) lands with the run function in PR2.
 2. **The run function and server route:** fetch facts, LLM writes against the fact ids, validate, render, save to the Vault, return Rebuild notes.
-3. **App form and Rebuild notes card** (before/after) in My Documents. Ask Mindy routes to the run function.
-4. **Acceptance PR:** Claude Local's 3-UEI run, before/after side by side.
+3. **App form and Rebuild notes card** (before/after) in My Documents plus Tools, and the separate "Download rebuild notes" file. Ask Mindy routing comes later, with the verify-ask-mindy check.
+4. **Acceptance PR:** a script Claude Local runs with UEIs passed as arguments (one rich, 50+ awards; one thin, 1 to 3; and demo@getmindy.ai with an uploaded non-customer sample statement). No customer UEIs in the repo. Credits: existing metering only.
 
 ## 9. Open questions for Agent 4 / Eric
 
-1. Is a second page for the Rebuild notes in the download OK, given the face stays one page? Or should notes appear only in the app?
+1. ~~Second page for the Rebuild notes?~~ Answered 2026-11-29: no page 2. The notes go in the in-app card plus a separate "Download rebuild notes" file.
 2. Which 3 UEIs for acceptance? Suggest one with a rich history, one thin, and one with a current statement uploaded.
 3. Entry point: My Documents ("Rebuild this statement") plus Tools, as proposed?
 4. Rate and credit cost for a run? Proposal: the same as create_document plus the tool calls it makes.
