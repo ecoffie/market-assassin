@@ -268,10 +268,15 @@ release controller's chat). `--approved-by` is required for a live run.
 2. **Preflight, per PR:**
    - head == pinned SHA, `verify` green on it, mergeable;
    - base main, or stacked on an earlier train PR whose pinned head it contains;
-   - its **risk tier** (`src/lib/release/risk-tier.ts`) allows it. HIGH never rides; MEDIUM rides only on
-     `--approved-by eric`; LOW also rides on `--approved-by reviewer`, but only while the guard is open (a tripped or
-     unreadable guard refuses it). Tier rules and the policy: `docs/agents/release-trains.md`.
+   - its **risk tier** (`src/lib/release/risk-tier.ts`) allows it. HIGH never rides. LOW and MEDIUM ride on
+     `--approved-by eric`. On `--approved-by reviewer` (self-merge: an independent reviewer APPROVED each pinned head),
+     they also need the repo variable `AGENT_SELF_MERGE=on`, an open revert guard, and no `no-auto-merge` label.
+     A tripped guard on a live train sets `AGENT_SELF_MERGE=off`; only Eric turns it back on.
+     Policy: `docs/agents/release-trains.md`.
 3. **Merge sequentially** with the pinned SHA. A refusal (conflict) is skipped and recorded; the rest continue.
+   - **Trunk drift:** if main changed a file the PR changes since the head's merge-base, the PR is skipped (merge main
+     in, re-verify, re-check the verdict by patch-id).
+   - **Read-back:** each merge must read back as merged into main, or the train STOPS.
 4. **Wait** until the production stamp **contains** the last merge (Vercel may skip intermediate builds).
 5. **Verify once:** the standard set plus every merged PR's `prod-check` block. A Vercel firewall answer is
    **unverified**, never pass.

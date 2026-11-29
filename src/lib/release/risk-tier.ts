@@ -1,9 +1,9 @@
 /**
  * Risk tiers for a PR, computed from its changed files (Eric via Agent 4 v3, 2026-11-29). The policy is in
  * docs/agents/release-trains.md:
- *   LOW    may ride a release train on an independent reviewer's approval
- *   MEDIUM goes in Eric's morning batch
- *   HIGH   releases one at a time, with Eric's explicit OK
+ *   LOW, MEDIUM  the authoring agent may self-merge through a release train on an independent reviewer's APPROVED
+ *                at the exact head (switch AGENT_SELF_MERGE=on, revert guard open)
+ *   HIGH         releases one at a time: a second reviewer plus Eric's explicit OK
  *
  * Rules (any HIGH file makes the PR HIGH; the PR is LOW only when EVERY file is LOW):
  *   HIGH   Stripe/payments · auth/access control/session/OAuth · supabase/migrations · env/flag files ·
@@ -146,5 +146,5 @@ export function revertGuard(merges: MainMerge[], nowMs: number, windowDays = REV
 
 export function describeGuard(g: RevertGuard): string {
   const rate = g.rate === null ? 'n/a' : `${(g.rate * 100).toFixed(1)}%`;
-  return `Revert rate (${g.window_days} days): ${g.reverts} revert${g.reverts === 1 ? '' : 's'} / ${g.merged} merged PRs = ${rate}${g.tripped ? ` — GUARD TRIPPED: ${g.reason}. LOW auto-merge is off; every PR needs Eric's approval.` : '.'}`;
+  return `Revert rate (${g.window_days} days): ${g.reverts} revert${g.reverts === 1 ? '' : 's'} / ${g.merged} merged PRs = ${rate}${g.tripped ? ` — GUARD TRIPPED: ${g.reason}. Self-merge is off until Eric re-enables it; every PR needs Eric's approval.` : '.'}`;
 }

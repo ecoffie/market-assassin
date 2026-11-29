@@ -6,8 +6,9 @@
  *   npx tsx scripts/release/train.ts 2722:c35751110 2725:745bd953e --dry     # preflight only, merges nothing
  *   npx tsx scripts/release/train.ts 2722:c35751110 2725:745bd953e           # the release (Eric's "merge batch")
  *   options: --approved-by eric|reviewer   REQUIRED for a live run. eric = his "merge batch" (LOW + MEDIUM ride);
- *                                          reviewer = an independent reviewer's approval (LOW only, and only while
- *                                          the revert-rate guard is not tripped). HIGH never rides a train.
+ *                                          reviewer = self-merge on an independent reviewer's APPROVED at each pinned
+ *                                          head (LOW + MEDIUM; needs repo variable AGENT_SELF_MERGE=on and an open
+ *                                          revert guard). HIGH never rides a train.
  *            --json <file>  write the machine-readable report
  *
  * Runs only on an approved batch (N:SHA pins from the release controller's chat). It never runs vercel
@@ -37,8 +38,8 @@ function ghWrite(args: string[]): string {
 }
 
 async function getPr(n: number): Promise<PrInfo> {
-  const p = await gh<{ number: number; head: { sha: string; ref: string }; base: { ref: string }; mergeable: boolean | null; merged: boolean; body: string | null }>(`repos/${REPO}/pulls/${n}`);
-  return { number: p.number, headSha: p.head.sha, headRef: p.head.ref, baseRef: p.base.ref, mergeable: p.mergeable, merged: p.merged, body: p.body };
+  const p = await gh<{ number: number; head: { sha: string; ref: string }; base: { ref: string }; mergeable: boolean | null; merged: boolean; body: string | null; labels: Array<{ name: string }> }>(`repos/${REPO}/pulls/${n}`);
+  return { number: p.number, headSha: p.head.sha, headRef: p.head.ref, baseRef: p.base.ref, mergeable: p.mergeable, merged: p.merged, body: p.body, labels: p.labels.map((l) => l.name) };
 }
 
 async function verifyState(sha: string): Promise<'success' | 'failure' | 'pending' | 'missing'> {
@@ -69,6 +70,33 @@ async function recentMainMerges(sinceIso: string): Promise<MainMerge[]> {
     if (commits.length < 100) return out;
   }
   throw new Error('more than 2,000 commits on main in the window; refusing to guess the revert rate');
+}
+
+/** Files main changed since its merge-base with the head (trunk drift). */
+async function mainFilesSince(headSha: string): Promise<string[]> {
+  const c = await gh<{ files?: Array<{ filename: string }> }>(`repos/${REPO}/compare/${headSha}...main`);
+  return (c.files ?? []).map((f) => f.filename);
+}
+
+const SWITCH = 'AGENT_SELF_MERGE';
+async function selfMergeSwitch(): Promise<'on' | 'off' | 'unset'> {
+  try {
+    const v = await gh<{ value: string }>(`repos/${REPO}/actions/variables/${SWITCH}`);
+    return v.value.trim().toLowerCase() === 'on' ? 'on' : 'off';
+  } catch (e) {
+    if (/not found|404/i.test((e as Error).message)) return 'unset';
+    throw e;
+  }
+}
+async function turnSelfMergeOff(reason: string): Promise<boolean> {
+  try {
+    ghWrite([`repos/${REPO}/actions/variables/${SWITCH}`, '-X', 'PATCH', '-f', `name=${SWITCH}`, '-f', 'value=off']);
+    console.error(`  ${SWITCH} set to off: ${reason}`);
+    return true;
+  } catch (e) {
+    console.error(`  could not set ${SWITCH}=off (${(e as Error).message}); ask the release controller to set it`);
+    return false;
+  }
 }
 
 async function isAncestor(ancestor: string, descendant: string): Promise<boolean> {
@@ -149,7 +177,7 @@ async function main(): Promise<number> {
   const approvedBy: ApprovedBy = (approvedRaw as ApprovedBy | undefined) ?? 'reviewer';
 
   const deps: TrainDeps = {
-    getPr, verifyState, changedFiles, recentMainMerges, isAncestor, servingSha, http, prepareRevert,
+    getPr, verifyState, changedFiles, recentMainMerges, mainFilesSince, selfMergeSwitch, turnSelfMergeOff, isAncestor, servingSha, http, prepareRevert,
     sleep: async (ms) => { await sleep(ms); },
     mainTip: async () => (await gh<{ sha: string }>(`repos/${REPO}/commits/main`)).sha,
     merge: async (n, sha) => {

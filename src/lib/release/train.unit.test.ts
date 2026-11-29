@@ -23,13 +23,17 @@ function world(opts: {
   stampAfterMerges?: (merges: string[]) => string;
   refuse?: number[];
   mainMerges?: MainMerge[] | 'error';
+  selfMerge?: 'on' | 'off' | 'unset';
+  mainFiles?: Record<string, string[]>;
+  readBackFails?: number[];
 }) {
   const prs = new Map(opts.prs.map((p) => [p.number, { ...p }]));
   const merges: string[] = [];
   let stamp = MAIN0;
   let t = 0;
   const ancestry = new Set<string>();
-  const calls = { merge: [] as number[], prepareRevert: [] as number[], retarget: [] as number[] };
+  const calls = { merge: [] as number[], prepareRevert: [] as number[], retarget: [] as number[], switchOff: 0 };
+  let selfMerge = opts.selfMerge ?? 'on';
   const ok = (url: string, status = 200, extra: Partial<ObservedResponse> = {}): ObservedResponse => ({ url, status, location: null, body: '<html>ok</html>', mitigated: null, ...extra });
   const defaultHttp = (method: string, url: string): ObservedResponse => {
     if (url.endsWith('/agencies/va')) return ok(url, 308, { location: '/agencies/department-of-veterans-affairs' });
@@ -41,6 +45,9 @@ function world(opts: {
     verifyState: async (sha) => opts.verify?.[sha] ?? 'success',
     changedFiles: async (n) => opts.files?.[n] ?? ['src/lib/ops/something.ts'],
     recentMainMerges: async () => { if (opts.mainMerges === 'error') throw new Error('gh down'); return opts.mainMerges ?? []; },
+    mainFilesSince: async (head) => opts.mainFiles?.[head] ?? [],
+    selfMergeSwitch: async () => selfMerge,
+    turnSelfMergeOff: async () => { calls.switchOff++; selfMerge = 'off'; return true; },
     isAncestor: async (a, d) => a === d || ancestry.has(`${a}>${d}`),
     mainTip: async () => MAIN0,
     servingSha: async () => stamp,
@@ -50,7 +57,7 @@ function world(opts: {
       const m = `m${n}`.padEnd(40, 'f');
       merges.push(m);
       for (const prev of merges) ancestry.add(`${prev}>${m}`);
-      prs.get(n)!.merged = true;
+      if (!opts.readBackFails?.includes(n)) prs.get(n)!.merged = true;
       void sha;
       return { ok: true, mergeSha: m };
     },
@@ -191,12 +198,12 @@ describe('approval and the revert-rate guard', () => {
   const DOCS = ['docs/a.md', 'src/lib/a.unit.test.ts'];
   const revertMerges = (k: number): MainMerge[] => Array.from({ length: k }, (_, i) => ({ sha: `r${i}`, message: `Merge pull request #${i} from ecoffie/revert-${i}-x\n\nRevert "x"`, date: new Date(0).toISOString() }));
 
-  it("a reviewer's approval lets LOW ride and refuses MEDIUM; Eric's lets both ride; HIGH never rides", async () => {
+  it('self-merge (reviewer approval, switch on) lets LOW and MEDIUM ride; HIGH never rides; Eric\'s batch the same', async () => {
     const files = { 1: DOCS, 2: ['src/components/app/Toast.tsx'], 3: ['src/lib/api-auth.ts'] };
     const items = [1, 2, 3].map((n) => ({ pr: n, sha: SHA(n) }));
     const rev = await runTrain(items, world({ prs: [pr(1), pr(2), pr(3)], files }).deps, { dry: true, approvedBy: 'reviewer' });
-    expect(rev.preflight.map((p) => [p.tier, p.ok])).toEqual([['LOW', true], ['MEDIUM', false], ['HIGH', false]]);
-    expect(rev.preflight[1]!.reasons.join()).toMatch(/needs Eric's batch approval/);
+    expect(rev.preflight.map((p) => [p.tier, p.ok])).toEqual([['LOW', true], ['MEDIUM', true], ['HIGH', false]]);
+    expect(rev.preflight[2]!.reasons.join()).toMatch(/HIGH risk/);
     const eric = await runTrain(items, world({ prs: [pr(1), pr(2), pr(3)], files }).deps, { dry: true, approvedBy: 'eric' });
     expect(eric.preflight.map((p) => p.ok)).toEqual([true, true, false]);
     expect(summary(eric)).toMatch(/Tiers: #1 LOW, #2 MEDIUM, #3 HIGH/);
@@ -214,11 +221,55 @@ describe('approval and the revert-rate guard', () => {
     expect(e.preflight[0]!.ok).toBe(true);
   });
 
-  it('when main cannot be read, the guard is unknown and LOW auto-merge is off (never assumed open)', async () => {
+  it('self-merge needs AGENT_SELF_MERGE=on: unset or off refuses a reviewer-approved train; Eric\'s batch is unaffected', async () => {
+    for (const sw of ['unset', 'off'] as const) {
+      const r = await runTrain([{ pr: 1, sha: SHA(1) }], world({ prs: [pr(1)], files: { 1: DOCS }, selfMerge: sw }).deps, { dry: true, approvedBy: 'reviewer' });
+      expect(r.preflight[0]!.reasons.join()).toMatch(new RegExp(`self-merge is off \\(AGENT_SELF_MERGE=${sw}\\)`));
+    }
+    const e = await runTrain([{ pr: 1, sha: SHA(1) }], world({ prs: [pr(1)], files: { 1: DOCS }, selfMerge: 'unset' }).deps, { dry: true, approvedBy: 'eric' });
+    expect(e.preflight[0]!.ok).toBe(true);
+  });
+
+  it('a tripped guard on a live self-merge train switches AGENT_SELF_MERGE off and merges nothing', async () => {
+    const w = world({ prs: [pr(1)], files: { 1: DOCS }, mainMerges: revertMerges(2) });
+    const r = await runTrain([{ pr: 1, sha: SHA(1) }], w.deps, { dry: false, approvedBy: 'reviewer' });
+    expect(w.calls.switchOff).toBe(1);
+    expect(r).toMatchObject({ self_merge: 'off', self_merge_turned_off: true });
+    expect(w.calls.merge).toEqual([]);
+    expect(summary(r)).toMatch(/Self-merge switched OFF.*Only Eric/);
+    // a dry run never writes the switch
+    const w2 = world({ prs: [pr(1)], files: { 1: DOCS }, mainMerges: revertMerges(2) });
+    await runTrain([{ pr: 1, sha: SHA(1) }], w2.deps, { dry: true, approvedBy: 'reviewer' });
+    expect(w2.calls.switchOff).toBe(0);
+  });
+
+  it('a no-auto-merge label keeps a PR off a self-merge train', async () => {
+    const r = await runTrain([{ pr: 1, sha: SHA(1) }], world({ prs: [pr(1, { labels: ['no-auto-merge'] })], files: { 1: DOCS } }).deps, { dry: true, approvedBy: 'reviewer' });
+    expect(r.preflight[0]!.reasons.join()).toMatch(/no-auto-merge/);
+  });
+
+  it('when main cannot be read, the guard is unknown and self-merge is off (never assumed open)', async () => {
     const r = await runTrain([{ pr: 1, sha: SHA(1) }], world({ prs: [pr(1)], files: { 1: DOCS }, mainMerges: 'error' }).deps, { dry: true, approvedBy: 'reviewer' });
     expect(r.revert_guard).toBeNull();
     expect(r.preflight[0]!.ok).toBe(false);
     expect(summary(r)).toMatch(/Revert rate: unavailable/);
+  });
+});
+
+describe('trunk drift and merge read-back', () => {
+  it('skips a PR when main changed one of its files since its head: the merge result was never tested', async () => {
+    const w = world({ prs: [pr(1), pr(2)], files: { 1: ['src/a.ts'], 2: ['src/b.ts'] }, mainFiles: { [SHA(2)]: ['src/b.ts', 'src/z.ts'] } });
+    const r = await runTrain([1, 2].map((n) => ({ pr: n, sha: SHA(n) })), w.deps, { dry: false, approvedBy: 'eric' });
+    expect(w.calls.merge).toEqual([1]);
+    expect(r.skipped).toEqual([{ pr: 2, reason: 'main changed src/b.ts since this head: merge main in and re-verify' }]);
+  });
+
+  it('a merge that does not read back as merged into main STOPS the train', async () => {
+    const w = world({ prs: [pr(1), pr(2)], readBackFails: [1] });
+    const r = await runTrain([1, 2].map((n) => ({ pr: n, sha: SHA(n) })), w.deps, { dry: false, approvedBy: 'eric' });
+    expect(w.calls.merge).toEqual([1]);
+    expect(r.skipped[0]!.reason).toMatch(/not confirmed on read-back.*STOPPED/);
+    expect(r.outcome).toBe('nothing_merged');
   });
 });
 
