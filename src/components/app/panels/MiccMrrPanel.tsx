@@ -137,7 +137,7 @@ export default function MiccMrrPanel({ email }: Props) {
 
           {/* §12 recommendation */}
           <div className="bg-ground border border-surface rounded-xl p-5">
-            <p className="text-xs uppercase tracking-wider text-purple-300 mb-1">§12 Recommended approach</p>
+            <p className="text-xs uppercase tracking-wider text-purple-300 mb-1">§12 Set-aside approach</p>
             <p className="text-lg font-semibold text-white">{mrr.smallBizRecommendation.recommendedSetAside}</p>
             <p className="text-sm text-muted mt-1">{mrr.smallBizRecommendation.rationale}</p>
           </div>
