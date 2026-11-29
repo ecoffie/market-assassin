@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { DOC_SCHEMA, type DocModel } from '@/lib/documents/model';
-import { runClientPackage, INDEX_RECIPE_ID, type PackageRunDeps } from './runner';
+import { runClientPackage, INDEX_RECIPE_ID, REASON_NOT_SAVED, type PackageRunDeps } from './runner';
 import { plannedRecipe, type Recipe } from './recipes';
 import { savedWordFile } from './store';
 
@@ -50,7 +50,7 @@ describe('runClientPackage', () => {
     const { d } = deps({ save, recipes: [built('capability_statement', 'Capability statement'), built('company_market_report', 'Company market report')] });
     const r = await runClientPackage({ uei: 'ZZTEST000001' }, d);
     expect(r.ok && r.rows.map((x) => [x.name, x.status, x.reason ?? null])).toEqual([
-      ['Capability statement', 'not_built', 'built but could not be saved (render_failed)'],
+      ['Capability statement', 'not_built', REASON_NOT_SAVED], // never the raw error (render_failed) in the client's index
       ['Company market report', 'built', null],
     ]);
     expect(save).toHaveBeenCalledTimes(3);
