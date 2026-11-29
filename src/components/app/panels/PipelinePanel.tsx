@@ -21,6 +21,7 @@ import TabAskBox from '@/components/app/TabAskBox';
 import { isTabAskEnabled, type TabAskCount } from '@/lib/app/tab-ask';
 import { pipelineAskAdapter, pursuitMatches, type PipelineAskParams } from '@/lib/app/tab-ask-adapters/pipeline';
 import { dedupePipelineRows, COMPLETED_PIPELINE_STAGES } from '@/lib/pipeline/visibility';
+import { confirmDialog } from '@/components/app/ConfirmDialog';
 
 interface PipelinePanelProps {
   email: string | null;
@@ -733,7 +734,7 @@ export default function PipelinePanel({ email, tier, onPanelChange }: PipelinePa
 
   const removeOpportunity = async () => {
     if (!email || !selectedOpportunity) return;
-    if (!confirm('Remove this opportunity from your pipeline?')) return;
+    if (!(await confirmDialog({ title: 'Remove this opportunity from your pipeline?', confirmLabel: 'Remove', cancelLabel: 'Keep it', danger: true }))) return;
 
     setIsSaving(true);
     setError(null);

@@ -9,6 +9,7 @@ import { useToast } from '../Toast';
 import { getNaics } from '@/lib/codes/lookup';
 import { NaicsAutocompleteInput } from '../../codes/NaicsAutocompleteInput';
 import MindyLoader from '@/components/app/MindyLoader';
+import { confirmDialog } from '@/components/app/ConfirmDialog';
 
 interface ContactsPanelProps {
   email: string | null;
@@ -230,7 +231,8 @@ export default function ContactsPanel({ email, tier }: ContactsPanelProps) {
   };
 
   const handleDeletePartner = async (id: string) => {
-    if (!email || !confirm('Remove this partner?')) return;
+    if (!email) return;
+    if (!(await confirmDialog({ title: 'Remove this partner?', confirmLabel: 'Remove', cancelLabel: 'Keep it', danger: true }))) return;
 
     // Capture the row so Undo can re-create it. Partial best-effort —
     // /api/teaming POST regenerates an id, so the new row has a

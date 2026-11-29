@@ -28,6 +28,7 @@ import {
 import { TeamSection } from './team-section';
 import { CREDIT_PACKAGES } from '@/lib/mcp/packages';
 import { isPublicMcpTool } from '@/lib/mcp/public-catalog-config';
+import { confirmDialog } from '@/components/app/ConfirmDialog';
 
 type Section = 'usage' | 'activity' | 'billing' | 'team' | 'keys' | 'crm' | 'referrals' | 'settings';
 const SECTIONS: { id: Section; label: string; icon: string }[] = ([
@@ -187,7 +188,7 @@ export default function CreditsConsole({ embedded = false }: { embedded?: boolea
 
   const revokeKey = useCallback(async (id: string) => {
     if (!email) return;
-    if (!window.confirm('Revoke this key? Any agent using it will stop working immediately.')) return;
+    if (!(await confirmDialog({ title: 'Revoke this key?', message: 'Any agent using it will stop working immediately.', confirmLabel: 'Revoke key', cancelLabel: 'Keep key', danger: true }))) return;
     setKeyBusy(true);
     try {
       const res = await fetch(`/api/mcp/keys?id=${encodeURIComponent(id)}&email=${encodeURIComponent(email)}`, { method: 'DELETE', headers: getMIApiHeaders(email) });
@@ -222,7 +223,7 @@ export default function CreditsConsole({ embedded = false }: { embedded?: boolea
   }, [crmToken, crmLocation, refreshCrm]);
 
   const disconnectCrm = useCallback(async () => {
-    if (!window.confirm('Disconnect this CRM? Agents will no longer be able to add contacts to it.')) return;
+    if (!(await confirmDialog({ title: 'Disconnect this CRM?', message: 'Agents will no longer be able to add contacts to it.', confirmLabel: 'Disconnect', cancelLabel: 'Stay connected', danger: true }))) return;
     setCrmBusy(true);
     try {
       const res = await fetch('/api/mcp/crm-connection', { method: 'DELETE', headers: getMIApiHeaders() });
