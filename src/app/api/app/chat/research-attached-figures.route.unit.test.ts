@@ -198,3 +198,24 @@ describe('a figure stated in the attached file is sourced to it, never "not esta
     delete process.env.VAULT_ASK_MINDY_UPLOADS;
   });
 });
+
+describe('research mode streams tool evidence on traced previews only (benchmark runner)', () => {
+  const traces = (ev: SseEvent[]) => ev.filter((e) => e.type === 'trace') as Array<{ engine?: string; tools?: Array<{ tool?: string; result_excerpt?: string; result_chars?: number }> }>;
+  it('preview + ASK_MINDY_TRACE_EVENTS: one trace per tool call with its result excerpt', async () => {
+    flagOn();
+    vi.stubEnv('ASK_MINDY_TRACE_EVENTS', 'true'); vi.stubEnv('VERCEL_ENV', 'preview');
+    vi.resetModules();
+    const t = traces(await ask(Q));
+    expect(t.map((x) => x.tools?.[0]?.tool).sort()).toEqual(['find_opportunities', 'search_contractors']);
+    expect(t.every((x) => x.engine === 'research_mode' && (x.tools?.[0]?.result_excerpt ?? '').includes('obligated $1.2M') && (x.tools?.[0]?.result_chars ?? 0) > 0)).toBe(true);
+    vi.unstubAllEnvs();
+  });
+  it('never on production, even with the flag', async () => {
+    flagOn();
+    vi.stubEnv('ASK_MINDY_TRACE_EVENTS', 'true'); vi.stubEnv('VERCEL_ENV', 'production');
+    vi.resetModules();
+    expect(traces(await ask(Q))).toEqual([]);
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+});
