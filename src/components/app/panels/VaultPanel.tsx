@@ -12,6 +12,7 @@ import LibraryPanel from './LibraryPanel';
 import CertificationPicker, { splitCertifications } from '@/components/app/CertificationPicker';
 import { fileMetaLine } from '@/lib/vault/file-display';
 import { confirmDialog, noticeDialog } from '@/components/app/ConfirmDialog';
+import { CapstatRebuild } from '@/components/app/capstat/CapstatRebuild';
 
 interface Props {
   email: string | null;
@@ -409,7 +410,7 @@ export default function VaultPanel({ email, tier, initialSection, sectionRequest
           <TeamSection email={email} items={team} onChanged={load} />
         )}
         {section === 'documents' && (
-          <DocumentsSection email={email} items={docs} onChanged={load} />
+          <DocumentsSection email={email} items={docs} onChanged={load} defaultUei={identity?.uei ?? null} />
         )}
         {section === 'generated' && (
           // Folded-in My Library — Mindy's generated outputs archive.
@@ -1297,11 +1298,13 @@ function docClassOf(d: BoilerplateDoc): 'company' | 'reference' | 'generated' {
   return d.doc_class === 'reference' || d.doc_class === 'generated' ? d.doc_class : 'company';
 }
 
-function DocumentsSection({ email, items, onChanged }: { email: string; items: BoilerplateDoc[]; onChanged: () => void }) {
+function DocumentsSection({ email, items, onChanged, defaultUei }: { email: string; items: BoilerplateDoc[]; onChanged: () => void; defaultUei?: string | null }) {
   // Grouped view (Company / Reference / Generated) + private download: shown only when the SERVER says
   // this account may use the Vault document features (allowlist or global flag) — not a build flag.
   const caps = useVaultCapabilities(email);
   const grouped = caps.uploads || caps.generate;
+  // Capability Statement Rebuild v1: only where create_document is enabled for this account (the route's own gate).
+  const [rebuild, setRebuild] = useState<{ documentId: string | null; name: string | null } | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const downloadDoc = async (id: string) => {
@@ -1407,6 +1410,17 @@ function DocumentsSection({ email, items, onChanged }: { email: string; items: B
 
   return (
     <div>
+      {caps.generate && (
+        <div className="mb-4" data-testid="capstat-entry">
+          {rebuild ? (
+            <CapstatRebuild key={rebuild.documentId ?? 'new'} email={email} documentId={rebuild.documentId} documentName={rebuild.name} defaultUei={defaultUei} onSaved={onChanged} onClose={() => setRebuild(null)} />
+          ) : (
+            <button type="button" onClick={() => setRebuild({ documentId: null, name: null })} className="text-xs px-3 py-1.5 rounded border border-emerald-700/60 text-emerald-300 hover:bg-emerald-900/30" data-testid="capstat-open">
+              Rebuild a capability statement
+            </button>
+          )}
+        </div>
+      )}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6" data-tip="vault-upload">
         <UploadCard
           title="Upload Capability Statement"
@@ -1476,6 +1490,15 @@ function DocumentsSection({ email, items, onChanged }: { email: string; items: B
                     className="text-xs px-2.5 py-1 rounded border border-emerald-700/60 text-emerald-300 hover:bg-emerald-900/30 disabled:opacity-50"
                   >
                     Pull into sections
+                  </button>
+                )}
+                {caps.generate && docClassOf(d) === 'company' && (
+                  <button
+                    onClick={() => { setRebuild({ documentId: d.id, name: d.original_filename }); requestAnimationFrame(() => document.querySelector('[data-testid="capstat-entry"]')?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' })); }}
+                    className="text-xs px-2.5 py-1 rounded border border-emerald-700/60 text-emerald-300 hover:bg-emerald-900/30"
+                    data-testid="capstat-rebuild-doc"
+                  >
+                    Rebuild this statement
                   </button>
                 )}
                 {grouped && (
