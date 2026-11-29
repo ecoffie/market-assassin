@@ -38,6 +38,11 @@ merge.
 - **Every session acts on GitHub as one account,** so no GitHub artifact (a review, a label or this record) can prove
   independence by itself. Independence is enforced by **process**: only the controller writes records and runs the
   train.
+- **Eric's decision.** With one shared GitHub identity, no option can prove independence by machine: not a reviewer
+  file on main, not a label checked by its actor, and not a GitHub review from another account. The trust this
+  policy relies on is the controller's process plus the reviewer's verdict in chat. Eric decides whether that is
+  enough before the switch is turned on. A separate reviewer GitHub identity would make the record machine-checkable
+  later.
 
 The train refuses a PR unless ALL of these hold:
 1. **An approval record** exists:
