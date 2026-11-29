@@ -1013,6 +1013,7 @@
   }
  ],
  "_about_ffrdcs": "Non-DOE FFRDCs: the 25 non-DOE entries on NSF NCSES's Master Government List of FFRDCs (February 2026). Sources are NCSES (name, administrator, sponsor, administrator location as state) and the FFRDC's or its operator's own pages only (official_domains). A null field on an entry without `unchecked` was not published on the pages loaded; on an entry WITH `unchecked` it was not verified. Role mailboxes only; named people are left out. Retrieved 2026-11-29.",
+ "ffrdc_reviewed_role_mailboxes": ["smallbusiness.programsoffice@jpl.nasa.gov", "procurement-inbox@andrew.cmu.edu", "subcontractor@ida.org", "procurement@cna.org", "contracts@cna.org", "lbrsbo@nih.gov", "procurement@ucar.edu", "cap@nrao.edu"],
  "ffrdcs": [
   {
    "id": "mit-lincoln-lab",

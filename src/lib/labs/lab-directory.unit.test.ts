@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import labData from '@/data/national-lab-suppliers.json';
 import { LAB_ENTRIES, LAB_FIELDS, DOE_LAB_COUNT, FFRDC_ENTRIES, FFRDC_WITH_SUPPLIER_DETAIL, NSF_NON_DOE_FFRDC_COUNT, unsourcedFields, findLabs, labDirectoryAnswer, type LabSupplierEntry } from './lab-directory';
 
 // Official lab or DOE hosts only. .gov, plus the three lab sites DOE's own directory links that are not .gov.
@@ -12,11 +13,9 @@ const REVIEWED_OFFICE_EMAILS = new Set([
   'sblo@bnl.gov', 'selfservice.acq@pnnl.gov', 'small.business@pnnl.gov', 'smallbusiness@llnl.gov', 'supplier@sandia.gov',
   'supreg@sandia.gov', 'suppliers@slac.stanford.edu', 'vendormanagment@inl.gov',
 ]);
-// FFRDC role mailboxes, each printed on the FFRDC's or operator's own page (reviewed 2026-11-29).
-const REVIEWED_FFRDC_EMAILS = new Set([
-  'smallbusiness.programsoffice@jpl.nasa.gov', 'procurement-inbox@andrew.cmu.edu', 'subcontractor@ida.org', 'procurement@cna.org',
-  'contracts@cna.org', 'lbrsbo@nih.gov', 'procurement@ucar.edu', 'cap@nrao.edu',
-]);
+// FFRDC role mailboxes, each printed on the FFRDC's or operator's own page (reviewed 2026-11-29). Kept in the data file
+// (src/data is the repo-hygiene allowlist for public reference contacts) so this test file carries no address list.
+const REVIEWED_FFRDC_EMAILS = new Set((labData as { ffrdc_reviewed_role_mailboxes: string[] }).ffrdc_reviewed_role_mailboxes);
 
 describe('national lab supplier directory — data integrity', () => {
   it('every published field carries an https source_url and a retrieved_on date', () => {
