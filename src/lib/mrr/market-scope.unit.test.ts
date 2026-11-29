@@ -361,8 +361,8 @@ describe('VA office 36C250 buyer history (hosted acceptance 2026-10-07)', () => 
           retrievedAt: '2026-10-07T00:00:00.000Z',
           query: { awarding_office_code: q.officeCode },
           rows: [
-            { piid: '36C25020P0593', recipientName: 'MEDIALINK', recipientUei: 'X', awardAmount: 265_593, description: 'MEDIALINK TELEHEALTH FOR THE CLEVELAND VAMC', startDate: '2020-01-01', endDate: '2021-01-01', awardingAgency: 'Department of Veterans Affairs', awardingSubAgency: 'Department of Veterans Affairs', awardingOffice: '36C250', awardingOfficeCode: '36C250', naicsCode: '541512', pscCode: 'DA01', popState: 'OH', popCity: 'Cleveland', awardType: 'PURCHASE ORDER', awardId: 'CONT_AWD_36C25020P0593', asOf: '2026-07-23' },
-            { piid: '36C25099P0001', recipientName: 'HELPCO', recipientUei: 'Y', awardAmount: 100_000, description: 'IT HELP DESK SUPPORT SERVICES', startDate: '2024-01-01', endDate: '2025-01-01', awardingAgency: 'Department of Veterans Affairs', awardingSubAgency: 'Department of Veterans Affairs', awardingOffice: '36C250', awardingOfficeCode: '36C250', naicsCode: '541512', pscCode: 'DA01', popState: 'OH', popCity: 'Cleveland', awardType: 'PURCHASE ORDER', awardId: 'CONT_AWD_36C25099P0001', asOf: '2026-07-23' },
+            { piid: '36C25020P0593', recipientName: 'MEDIALINK', recipientUei: 'X', obligatedNet: 265_593, currentValue: 265_593, ceiling: 400_000, description: 'MEDIALINK TELEHEALTH FOR THE CLEVELAND VAMC', startDate: '2020-01-01', endDate: '2021-01-01', awardingAgency: 'Department of Veterans Affairs', awardingSubAgency: 'Department of Veterans Affairs', awardingOffice: '36C250', awardingOfficeCode: '36C250', naicsCode: '541512', pscCode: 'DA01', popState: 'OH', popCity: 'Cleveland', awardType: 'PURCHASE ORDER', awardId: 'CONT_AWD_36C25020P0593', asOf: '2026-07-23' },
+            { piid: '36C25099P0001', recipientName: 'HELPCO', recipientUei: 'Y', obligatedNet: null, currentValue: null, ceiling: null, description: 'IT HELP DESK SUPPORT SERVICES', startDate: '2024-01-01', endDate: '2025-01-01', awardingAgency: 'Department of Veterans Affairs', awardingSubAgency: 'Department of Veterans Affairs', awardingOffice: '36C250', awardingOfficeCode: '36C250', naicsCode: '541512', pscCode: 'DA01', popState: 'OH', popCity: 'Cleveland', awardType: 'PURCHASE ORDER', awardId: 'CONT_AWD_36C25099P0001', asOf: '2026-07-23' },
           ],
         };
       },
@@ -372,5 +372,10 @@ describe('VA office 36C250 buyer history (hosted acceptance 2026-10-07)', () => 
     const bases = s.awards.map((a) => a.relevance?.basis);
     expect(bases).toEqual(['code', 'description']);
     expect(s.awards[0].relevance?.label).toMatch(/does not mention the requirement/);
+    // Office path amounts: obligated is labelled obligated (never the ceiling as "lifetime total");
+    // an unreported amount is unknown, never a measured zero (2026-11-28 MRR audit).
+    const byPiid = Object.fromEntries(s.awards.map((a) => [a.contractNumber.state === 'value' ? a.contractNumber.value : '?', a]));
+    expect(byPiid['36C25020P0593'].amount).toMatchObject({ state: 'value', value: { value: 265_593, label: 'obligated' } });
+    expect(byPiid['36C25099P0001'].amount.state).toBe('unknown');
   });
 });

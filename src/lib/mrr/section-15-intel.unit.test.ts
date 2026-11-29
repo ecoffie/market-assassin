@@ -312,3 +312,18 @@ describe('§15 Market Intelligence', () => {
     expect(s.marketDiversity.state).toBe('degraded');
   });
 });
+
+describe('§15 repeats §12 honestly (Ralph, 2026-11-29)', () => {
+  it('an empty §12 pool is not narrated as "Not met" or as a truncated sample', async () => {
+    const { buildSbFootprintForTest } = await import('./section-15-intel');
+    const ev = { source: 'x', retrievedAt: '2026-11-29T00:00:00Z', query: {} };
+    const out = buildSbFootprintForTest({
+      capableFamilyCount: { state: 'unknown', reason: 'not counted — 996 small businesses are registered in SAM for this NAICS and area, but none came back to score', attemptedEvidence: [ev] },
+      determination: { state: 'value', value: 'undetermined', evidence: ev },
+      recommendation: { state: 'value', value: 'No set-aside conclusion: …', evidence: ev },
+    } as never);
+    const txt = JSON.stringify(out);
+    expect(txt).toMatch(/996 small businesses are registered/);
+    expect(txt).not.toMatch(/not met|truncated sample/i);
+  });
+});

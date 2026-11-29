@@ -29,7 +29,7 @@ describe('supplier funnel — every count names its population', () => {
     const f = supplierFunnel(VANDENBERG_FUNNEL);
     expect(f.ran).toBe(true);
     expect(f.summary).toBe(
-      '2,442 small businesses are registered in SAM for NAICS 236220 in California; 96 of them (3.9%) hold a current or recently ended federal prime contract in NAICS 236220. ' +
+      '2,442 firms are registered in SAM as small under the ordinary size standard for NAICS 236220 in California (firms whose SAM size status is an SBA exception are not in this count); 96 of them (3.9%) hold a current or recently ended federal prime contract in NAICS 236220. ' +
         'Mindy scored 50 of the registered firms. 44 of the 50 show capable or active performance. ' +
         'The report lists the 15 highest-scoring scored firms, 15 of them capable or active. The 15 capable listed firms belong to 14 distinct parent companies (1 with a parent not confirmed).',
     );
