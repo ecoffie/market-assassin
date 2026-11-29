@@ -1,4 +1,4 @@
--- @title  Paying customers by state (one-time purchasers and active subscribers, separately)
+-- @title  Paying buyers by state (one-time purchasers and active subscribers, separately)
 -- @about  Two SEPARATE counts per profile HQ state (user_identity_profile.hq_state), never merged: distinct emails with a completed one-time purchase (purchases_canonical), and distinct active subscribers (stripe_subscriptions in the paying statuses customer-health uses → stripe_customers.email). No profile/state = "unknown"; a subscription whose Stripe customer has no email = its own row. Metrics-excluded staff accounts are NOT removed here. Directional only; never publish.
 WITH st AS (
   SELECT lower(trim(user_email)) AS e, COALESCE(NULLIF(upper(trim(hq_state)), ''), 'unknown') AS state

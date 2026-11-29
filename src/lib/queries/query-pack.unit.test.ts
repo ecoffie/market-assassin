@@ -8,7 +8,7 @@ const FILES = readdirSync(DIR).filter((f) => f.endsWith('.sql'));
 
 describe('every shipped pack', () => {
   it('the five seed packs exist', () => {
-    expect(FILES.sort()).toEqual(['customers-by-state.sql', 'dup-txn-ids.bq.sql', 'outcome-loop-coverage.sql', 'paywall-drift.sql', 'sol-id-fill-by-month.bq.sql']);
+    expect(FILES.sort()).toEqual(['buyers-by-state.sql', 'dup-txn-ids.bq.sql', 'outcome-loop-coverage.sql', 'paywall-drift.sql', 'sol-id-fill-by-month.bq.sql']);
   });
   for (const f of FILES) {
     it(`${f}: parses, is a single read statement, declares a title and an about line, and binds with defaults`, () => {
