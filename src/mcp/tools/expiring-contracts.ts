@@ -18,6 +18,7 @@ import { normalizeStateCode } from '@/lib/utils/us-states';
 import type { IgnoredArg } from '@/lib/mcp/result-contract';
 import {
   setAsideLabelFromRecord,
+  applyParentVehicleFallback,
   competitionFactsFor,
   competitionCounts,
   usaspendingCompetitionLookup,
@@ -350,31 +351,10 @@ export async function expiringContracts(
     // The row's agency / incumbent confirm a raw-PIID resolution (competition-facts pickUniqueAward).
     const hints = new Map([...standalone, ...expiringOrders].map((c) => [c.contract_id, { agency: c.awarding_agency ?? null, recipient: c.incumbent_name ?? null }]));
     const facts = await competitionFactsFor(toCheck, lookup, { budgetMs, hints });
-    // Orders whose own record leaves competition OR the offer count unestablished: read the parent vehicle's record
-    // (same budget). Previously only class=unknown orders were sent, so an order classed from its own record but
-    // missing its offer count never got the vehicle's count — offers appeared on some orders and not others.
+    // Orders whose own record leaves competition OR the offer count unestablished read the parent vehicle's record
+    // (shared helper, same budget): Map recompete card, chat and MCP use the same rule.
     const orderParent = new Map(expiringOrders.filter((o) => o.parent_vehicle_id).map((o) => [o.contract_id, o.parent_vehicle_id as string]));
-    const needParent = [...facts].filter(([id, f]) => (f.class === 'unknown' || f.offers_received == null) && orderParent.has(id)).map(([id]) => id);
-    const remaining = budgetMs - (Date.now() - started);
-    if (needParent.length && remaining > 500) {
-      const parents = await competitionFactsFor([...new Set(needParent.map((id) => orderParent.get(id)!))], lookup, { budgetMs: remaining });
-      for (const id of needParent) {
-        const own = facts.get(id)!;
-        const p = parents.get(orderParent.get(id)!);
-        if (!p || p.source === 'none') continue;
-        if (own.class === 'unknown' && p.class !== 'unknown') {
-          // Competition from the vehicle; place and period stay the ORDER's own.
-          facts.set(id, { ...p, source: 'usaspending_parent_idv', offers_source: p.offers_received != null ? 'usaspending_parent_idv' : null, set_aside_source: p.set_aside_reported ? 'usaspending_parent_idv' : null, award_record: own.award_record ?? null, order_fair_opportunity: own.order_fair_opportunity ?? null, order_competed_among_holders: own.order_competed_among_holders ?? null, detail: `${p.detail} (read from the parent vehicle's record; the order's own record did not state it).` });
-        } else if (own.offers_received == null && p.offers_received != null) {
-          // Q27: borrowing the vehicle's offer count must not drop the vehicle's set-aside when the order has none.
-          const borrowSetAside = !own.set_aside_reported && !!p.set_aside_reported;
-          facts.set(id, {
-            ...own, offers_received: p.offers_received, offers_source: 'usaspending_parent_idv',
-            ...(borrowSetAside ? { set_aside_reported: p.set_aside_reported, set_aside: p.set_aside, set_aside_source: 'usaspending_parent_idv' as const } : {}),
-          });
-        }
-      }
-    }
+    await applyParentVehicleFallback(facts, orderParent, lookup, budgetMs - (Date.now() - started));
     const attach = <T extends ExpiringContract>(c: T): T & WithCompetition => {
       const f = facts.get(c.contract_id);
       return fillCompetitionColumns({ ...c, competition: f ?? null, competition_status: f ? 'checked' as const : 'not_checked' as const });
