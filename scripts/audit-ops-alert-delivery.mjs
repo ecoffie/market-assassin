@@ -46,6 +46,13 @@ export function findInSource(src) {
     // A statement can also start after `;` or `{` / `}` on the same line.
     const starts = l.split(/[;{}]/);
     if (!starts.some((seg) => BARE.test(seg))) return;
+    // A line that only CONTINUES an expression is not a statement: `const f = (…) =>` / `x =` / `return` / an argument
+    // list on the previous line means the result is returned or assigned (e.g. stripe-webhook's alertCheckFailed).
+    if (BARE.test(starts[0])) {
+      let k = i - 1;
+      while (k >= 0 && !code[k].trim()) k--;
+      if (k >= 0 && /(=>|[=(,?:]|\breturn)\s*$/.test(code[k])) return;
+    }
     if (SUPPRESS.test(raw[i] ?? '') || SUPPRESS.test(raw[i - 1] ?? '')) return;
     out.push({ line: i + 1, text: normalise(raw[i]) });
   });
@@ -100,6 +107,9 @@ function selfTest() {
     ["const s = 'await sendOpsAlert(x)';", 0],
     ['await sendOpsAlert({ subject, html }); // delivery-ok: best-effort echo of an alert already recorded elsewhere', 0],
     ['await sendOpsAlert({ subject, html }); // delivery-ok: ok', 1],
+    ['const f = (k) =>\n  sendOpsAlert({ subject: k, html });', 0],
+    ['return (\n  sendOpsAlert({ subject, html })\n);', 0],
+    ['doThing();\nawait sendOpsAlert({ subject, html });', 1],
   ];
   let bad = 0;
   for (const [src, want] of cases) {
