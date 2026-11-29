@@ -23,13 +23,18 @@ describe('buildMrr set-aside recommendation', () => {
     const r = await buildMrr({ naics: '541330', psc: 'R425' } as never) as unknown as { smallBizRecommendation: { recommendedSetAside: string; rationale: string }; marketIntel: { smallBusinessCount: number | null; supplierCount: number | null } };
     expect(r.marketIntel.smallBusinessCount).toBeNull();
     expect(r.marketIntel.supplierCount).toBeNull();
-    expect(r.smallBizRecommendation.recommendedSetAside).toMatch(/^Undetermined/);
+    expect(r.smallBizRecommendation.recommendedSetAside).toBe('Not determined here — use the full Market Research Report');
     expect(r.smallBizRecommendation.rationale).not.toMatch(/Only 0/);
+    expect(r.smallBizRecommendation.rationale).toMatch(/could not be run .*not "0 small businesses"/);
   });
-  it('a measured count is described as a dollar screen, not a SAM size determination', async () => {
+  it('a measured dollar-screen count is context only: never a set-aside or full-and-open recommendation (Ralph, 2026-11-29)', async () => {
     mode = 'ok';
     const r = await buildMrr({ naics: '541330', psc: 'R425' } as never) as unknown as { smallBizRecommendation: { recommendedSetAside: string; rationale: string } };
-    expect(r.smallBizRecommendation.recommendedSetAside).toBe('Small business set-aside');
-    expect(r.smallBizRecommendation.rationale).toMatch(/contract total of \$25M or less .* not a SAM size determination/);
+    expect(r.smallBizRecommendation.recommendedSetAside).toBe('Not determined here — use the full Market Research Report');
+    const why = r.smallBizRecommendation.rationale;
+    expect(why).toMatch(/contract total of \$25M or less/);
+    expect(why).toMatch(/cannot support or rule out a set-aside/);
+    expect(why).toMatch(/full Market Research Report/);
+    expect(why).not.toMatch(/set-aside is recommended|recommend full and open|rule of two" supported|below the threshold/i);
   });
 });
