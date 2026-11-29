@@ -574,3 +574,29 @@ describe('B2: tool-call markup never reaches the customer (2026-11-25)', () => {
     expect(raw).not.toContain('<invoke');
   });
 });
+
+describe('per-account trace on production (ASK_MINDY_TRACE_ACCOUNTS, scheduled regression)', () => {
+  const Q = 'How do I write a capability statement?';
+  const traced = async () => (await ask(Q)).events.some((e) => e.type === 'trace_usage');
+  it('production: the verified email listed exactly gets trace events; nobody else does', async () => {
+    vi.stubEnv('VERCEL_ENV', 'production');
+    vi.stubEnv('ASK_MINDY_TRACE_EVENTS', '');
+    vi.stubEnv('ASK_MINDY_TRACE_ACCOUNTS', ` ${ME.toUpperCase()} `);
+    expect(await traced()).toBe(true);
+    vi.stubEnv('ASK_MINDY_TRACE_ACCOUNTS', 'regression@example.com');
+    expect(await traced()).toBe(false);
+  });
+  it('a wildcard never turns it on for everyone; empty is off', async () => {
+    vi.stubEnv('VERCEL_ENV', 'production');
+    vi.stubEnv('ASK_MINDY_TRACE_ACCOUNTS', '*');
+    expect(await traced()).toBe(false);
+    vi.stubEnv('ASK_MINDY_TRACE_ACCOUNTS', '');
+    expect(await traced()).toBe(false);
+  });
+  it('the staging model selector stays env-only: a trace account cannot switch models on production', async () => {
+    vi.stubEnv('VERCEL_ENV', 'production');
+    vi.stubEnv('ASK_MINDY_TRACE_ACCOUNTS', ME);
+    const src = (await import('node:fs')).readFileSync((await import('node:path')).join(process.cwd(), 'src/app/api/app/chat/route.ts'), 'utf8');
+    expect(src).toMatch(/stagingModelConfig\(request\.headers\.get\(STAGING_CONFIG_HEADER\), TRACE_EVENTS\)/);
+  });
+});

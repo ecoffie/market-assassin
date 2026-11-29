@@ -205,3 +205,28 @@ it's OK. **Prove a rule change, don't trust it:** inject a scopeless
 expect exit 1 → add `state` → expect exit 0 → revert (done when this gate shipped).
 
 ---
+
+## Evaluation lessons (2026-11-29)
+
+Three rules from one night's evaluation. Each one caught a real defect that passing tests had missed.
+
+1. **Test the serving shape.** Every data feature has at least one acceptance check that runs against rows exactly
+   as production stores and returns them (the real table, the real API response). Objects built locally in a test
+   don't count.
+   - *Example:* the `kb_rule_claims` keywords were lost on the way into the database. Local tests built the rows
+     in memory and passed, while the live lookups went 2 of 5. Fix: Agent 1's keyword PR (number to be added).
+2. **Graders check meaning, not presence.** A validator that only asks "does this number appear in a cited fact?"
+   can be gamed. Each number must carry its label, and the sentence must state that label.
+   - *Example:* in the capability-statement validator
+     ([#2684](https://github.com/ecoffie/market-assassin/pull/2684)), a contract ceiling would have passed as an
+     obligated amount. Each award fact now holds one labelled value (obligated / current award amount / ceiling),
+     and a sentence stating it must say which one.
+3. **Bulk loads verify themselves.** A loader exits non-zero unless the post-write row count, read back from the
+   table, equals the planned count; a client "ok" is not proof. Non-text control characters are stripped at ingest,
+   before any derived field is built.
+   - *Model:* `scripts/kb/ingest-rules-kb.ts` re-counts `kb_rule_claims` after `--go` and sets a non-zero exit on a
+     mismatch.
+   - *Example:* [#2687](https://github.com/ecoffie/market-assassin/pull/2687). One official Federal Register passage
+     carried 12 NUL characters. Postgres refused the whole write ("unsupported Unicode escape sequence"), so nothing
+     landed even though the dry run matched. Passages are now stripped of C0 controls (except tab and newlines)
+     before `search_text` is built.

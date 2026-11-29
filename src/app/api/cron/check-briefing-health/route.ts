@@ -195,8 +195,9 @@ export async function GET(request: NextRequest) {
   // so a real-but-not-urgent condition re-reported the same names every single day until
   // someone fixed it — which is how the channel became noise. An unchanged set stays
   // silent for REMIND_AFTER_HOURS; a new name affected fires immediately.
+  const strandedPrint = stranded ? fingerprint(stranded.payers.map((p) => p.email)) : '';
   const strandedGate = stranded && stranded.payers.length > 0
-    ? await shouldSendAlert(supabase, 'unonboarded-payers', fingerprint(stranded.payers.map((p) => p.email)))
+    ? await shouldSendAlert(supabase, 'unonboarded-payers', strandedPrint)
     : { send: false, reason: 'suppressed' as const };
   if (stranded && stranded.payers.length > 0 && !strandedGate.send) {
     console.log(`[briefing-health] unonboarded: ${stranded.payers.length} known, alert suppressed (${strandedGate.reason})`);
@@ -215,14 +216,16 @@ export async function GET(request: NextRequest) {
         + `<pre>${formatUnonboarded(stranded.payers)}</pre>`
         + `<p><b>A settings row alone is not the fix</b> for anyone with zero targeting — that produces a generic `
         + `briefing, which is worse than silence for a paying customer. Those need a profile-setup prompt, not a grant.</p>`,
+      dedupe: { key: 'unonboarded-payers', fingerprint: strandedPrint },
     }).catch((e) => ({ ok: false, error: (e as Error).message }));
     if (!delivered.ok) {
       console.error(`[briefing-health] UNONBOARDED ALERT NOT DELIVERED (${delivered.error}) — ${formatUnonboarded(stranded.payers)}`);
     }
   }
 
+  const gapsPrint = gaps ? fingerprint(gaps.actionable.map((r) => r.email)) : '';
   const gapsGate = gaps && gaps.actionable.length > 0
-    ? await shouldSendAlert(supabase, 'entitlement-gap', fingerprint(gaps.actionable.map((r) => r.email)))
+    ? await shouldSendAlert(supabase, 'entitlement-gap', gapsPrint)
     : { send: false, reason: 'suppressed' as const };
   if (gaps && gaps.actionable.length > 0 && !gapsGate.send) {
     console.log(`[briefing-health] entitlement gap: ${gaps.actionable.length} known, alert suppressed (${gapsGate.reason})`);
@@ -249,6 +252,7 @@ export async function GET(request: NextRequest) {
               ? `<p><b>Every account listed is blocked on entitlement — a flag-only fix would be a complete no-op.</b></p>`
               : '')
           : `<p>Fix is one field: set <code>briefings_enabled=true</code> on their notification settings.</p>`),
+      dedupe: { key: 'entitlement-gap', fingerprint: gapsPrint },
     }).catch((e) => ({ ok: false, error: (e as Error).message }));
     // sendOpsAlert RESOLVES with ok:false on a Slack rejection — it does not
     // throw. Check the result, or a dropped alert looks like a delivered one.
