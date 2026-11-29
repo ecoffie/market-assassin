@@ -100,7 +100,21 @@ const SET_ASIDE_TYPES: Array<[string, RegExp]> = [
 const INVENTED_LIMIT = /\b(?:only (?:goes|go) back|can only (?:see|search|show|access)|records (?:show|only show) .{0,40} only through|data (?:is|are) (?:only )?(?:limited|available) (?:to|through)|my data (?:is|only)|i (?:don'?t|do not) have access to (?:older|more)|database only)\b/i;
 const LAG_MENTION = /\b90[- ]day\b|\bpublication (?:delay|lag)\b|\breporting (?:delay|lag)\b|\bpublished (?:on|with) a .{0,10}delay\b/i;
 const NEXT_STEP = /\bnext step|\bstart (?:with|by|here)\b|\bfirst move\b|\bi(?:'d| would) start\b|\bwhat to do (?:next|now)\b|\bdo this (?:next|first)\b|\bnext,? (?:call|email|contact|register|check)\b/i;
-const RANKED = /^\s*(?:\d+[.)]|#\d|\|\s*\d+\s*\|)/m;
+/**
+ * Ranked: the answer presents an ordered pick, in any of the shapes the playbook's answer order produces (Release Bay,
+ * first live run 2026-11-29: prose-first answers with a clear pick read as "not ranked"). Accepted: a numbered item
+ * (also bold or heading: "**1.", "### 1."), a "| 1 |" table row, two or more bullet items, a table with two or more
+ * data rows, or an explicit pick ("where I'd start", "my top pick", "best target / bet / first target").
+ */
+const NUMBERED = /^\s*(?:[*_>#]+\s*)*(?:\d+[.)]|#\d)\s*\S|^\s*\|\s*\d+\s*\|/m;
+const BULLET = /^\s*[-*•]\s+\S/gm;
+const TABLE_ROW = /^\s*\|(?!\s*:?-{2,})[^\n]*\|\s*$/gm;
+const PICK = /\bwhere i(?:'d| would) start\b|\b(?:my )?top pick\b|\bbest (?:target|bet|first target|place to start|starting point)\b|\bfirst target\b|\bi(?:'d| would) (?:go after|start with|target)\b/i;
+function isRanked(answer: string): boolean {
+  if (NUMBERED.test(answer) || PICK.test(answer)) return true;
+  if ((answer.match(BULLET) ?? []).length >= 2) return true;
+  return (answer.match(TABLE_ROW) ?? []).length >= 3; // header + at least two data rows (the separator row is excluded)
+}
 const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/;
 const DATE_IN_LINE = /\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d{1,2}(?:, \d{4})?|\b\d{1,2}\/\d{1,2}\/\d{2,4}\b|\b20\d\d-\d{2}-\d{2}\b/i;
 const NOTICE_TOKEN = /\bnotice\b|\bsolicitation\b|\b[A-Z0-9]{5,}-?\d{2}-?[A-Z]-?[A-Z0-9]{3,}\b/i;
@@ -176,7 +190,7 @@ export function gradeCompetition(p: CompetitionPrompt, t: CompetitionTurn, opts:
 
   // 11. Ranked, with a next step (rank prompts only).
   if (!p.kind || p.kind === 'places') {
-    const ranked = RANKED.test(t.answer), next = NEXT_STEP.test(t.answer);
+    const ranked = isRanked(t.answer), next = NEXT_STEP.test(t.answer);
     checks.push({ check: 'ranked_with_next_step', pass: ranked && next, detail: `${ranked ? 'ranked' : 'not ranked'}, ${next ? 'next step given' : 'no next step'}` });
   } else checks.push(na('ranked_with_next_step'));
 

@@ -95,3 +95,25 @@ describe('gradeCompetition', () => {
     expect(t).toMatch(/1 of 2 prompts pass\./);
   });
 });
+
+describe('ranked_with_next_step accepts the playbook\'s answer shapes (first live run, 2026-11-29)', () => {
+  const t = (answer: string) => ({ answer, evidence: '{}', tools: ['get_expiring_contracts'] });
+  const ranked = (answer: string) => gradeCompetition(P('C1'), t(answer)).checks.find((c) => c.check === 'ranked_with_next_step')!;
+  const NEXT = '\nNext step: call the base contracting office and ask when the follow-on posts.';
+  it('prose-first with an explicit pick (the C1/C3 shape)', () => {
+    expect(ranked(`Short answer: remote bases get the fewest bids. My top pick is the boiler maintenance contract at the base.${NEXT}`).pass).toBe(true);
+    expect(ranked(`Where I'd start: the base boiler contract, one bidder last time.${NEXT}`).pass).toBe(true);
+  });
+  it('bold or heading numbers, bullets and tables (the C4/C5 shapes)', () => {
+    expect(ranked(`Short answer: five contracts got one bid.\n\n**1. Boiler service (SYN-0001)** one bid\n**2. Steam line (SYN-0002)** one bid${NEXT}`).pass).toBe(true);
+    expect(ranked(`### 1. Boiler service\none bid\n### 2. Steam line\none bid${NEXT}`).pass).toBe(true);
+    expect(ranked(`Short answer: these got one bid.\n- Boiler service (SYN-0001): one bid\n- Steam line (SYN-0002): one bid${NEXT}`).pass).toBe(true);
+    expect(ranked(`| Contract | Bids |\n|---|---|\n| SYN-0001 | 1 |\n| SYN-0002 | 1 |${NEXT}`).pass).toBe(true);
+  });
+  it('still fails unranked prose, a single bullet, a header-only table, and a missing next step', () => {
+    expect(ranked(`Short answer: VA plumbing work mostly got few bids, mostly boiler and steam work.${NEXT}`).detail).toBe('not ranked, next step given');
+    expect(ranked(`Some context.\n- one point only${NEXT}`).pass).toBe(false);
+    expect(ranked(`| Contract | Bids |\n|---|---|\n| SYN-0001 | 1 |${NEXT}`).pass).toBe(false);
+    expect(ranked('My top pick is the base boiler contract.').detail).toBe('ranked, no next step');
+  });
+});
