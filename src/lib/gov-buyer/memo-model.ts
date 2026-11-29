@@ -159,9 +159,9 @@ export function buildMemoModel(input: {
         b.legalBusinessName,
         b.state || '—',
         TIER_LABEL[b.tier] || b.tier,
-        // A firm with no award history shows "—", never $0.
-        b.awardCount > 0 ? usd(b.totalObligated) : '—',
-        b.awardCount ? String(b.awardCount) : '—',
+        // A firm with no award history shows "—", never $0; unknown activity (degraded lookup) says so.
+        b.awardCount == null ? 'Unknown' : b.awardCount > 0 && b.totalObligated != null ? usd(b.totalObligated) : '—',
+        b.awardCount == null ? 'Unknown' : b.awardCount ? String(b.awardCount) : '—',
         b.certifications.join(', ') || '—',
       ]),
       caption: r.businesses.length > 50
