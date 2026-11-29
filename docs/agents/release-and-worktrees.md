@@ -259,15 +259,29 @@ session); never put credentials in a PR. `--checks-file <path>` runs checks for 
 ## Release trains (`scripts/release/train.ts`, 2026-11-29)
 
 Release an approved batch with ONE production build and ONE verification:
-`npx tsx scripts/release/train.ts <PR:SHA> ... [--dry] [--json report.json]` (pins from the release controller's chat).
+`npx tsx scripts/release/train.ts <PR:SHA:TIER> ... [--dry] [--json report.json]`.
+- **The batch is Eric's explicit per-PR list** (rule 15): each PR with its pinned head SHA. Nothing else rides.
+- **TIER** is the risk tier the independent reviewer declared at that exact head (LOW or MEDIUM). A missing or HIGH tier
+  is refused.
 1. **Settle:** production must serve main (the `maps-account-build` stamp on /opportunity-map equals the main tip) and
    pass the standard checks. Otherwise nothing starts.
 2. **Preflight, per PR:**
    - head == pinned SHA, `verify` green on it, mergeable;
    - base main, or stacked on an earlier train PR whose pinned head it contains;
-   - no high-risk paths (payments/Stripe, auth/access control, `supabase/migrations`, env/flags). Those release one
-     at a time.
+   - `verify` is judged by the **newest** run on that head; an older success never makes a later failure green;
+   - no high-risk paths, whatever the declared tier. HIGH releases one at a time:
+     - payments, pricing and credits;
+     - auth and access control (including cron auth, admin routes, login and member grants);
+     - migrations;
+     - env and flags;
+     - release tooling and the release-authority docs. The train cannot merge changes to itself.
 3. **Merge sequentially** with the pinned SHA. A refusal (conflict) is skipped and recorded; the rest continue.
+   - **Read-back:** after each merge, the PR must read merged into main with the same `merge_commit_sha`, and main must
+     contain it, before the next merge. Otherwise the train STOPS.
+   - **Merge skew (known limit):** each head's `verify` ran against its own base. The combination of the batch is
+     first built by the production build itself. That is why the train verifies production once after the batch and,
+     on failure, prepares reverts. #2734 adds a trunk-drift skip: a PR is skipped when main changed one of its files
+     since its head.
 4. **Wait** until the production stamp **contains** the last merge (Vercel may skip intermediate builds).
 5. **Verify once:** the standard set plus every merged PR's `prod-check` block. A Vercel firewall answer is
    **unverified**, never pass.

@@ -14,7 +14,9 @@
  */
 import { evaluateStep, isFirewallResponse, parseProdChecks, type Check, type ObservedResponse } from './prod-check';
 
-export interface TrainItem { pr: number; sha: string }
+export type DeclaredTier = 'LOW' | 'MEDIUM' | 'HIGH';
+/** One approved PR: the pinned head and the risk tier the independent reviewer declared AT that head. */
+export interface TrainItem { pr: number; sha: string; tier?: DeclaredTier }
 
 export interface PrInfo {
   number: number;
@@ -25,6 +27,8 @@ export interface PrInfo {
   mergeable: boolean | null;
   merged: boolean;
   body: string | null;
+  /** GitHub's merge_commit_sha once merged (for the read-back). */
+  mergeCommitSha?: string | null;
 }
 
 export type CheckState = 'pass' | 'fail' | 'unverified';
@@ -55,16 +59,32 @@ export interface TrainDeps {
 
 // ── high-risk paths: these never ride a train ─────────────────────────────────────────────────────────────────────
 export const HIGH_RISK_PATTERNS: Array<{ label: string; re: RegExp }> = [
-  { label: 'payments/Stripe', re: /(^|\/)(stripe|payments?|billing|checkout)(\/|[-_.]|$)|webhooks?\/stripe/i },
-  { label: 'auth/access control', re: /(^|\/)(auth|access|two-factor|mfa|oauth)(\/|[-_.]|$)|api-auth\.ts$|admin-identity\.ts$|(^|\/)src\/proxy\.ts$|(^|\/)middleware\.ts$/i },
-  { label: 'database migrations', re: /^supabase\/migrations\//i },
+  { label: 'payments/pricing/credits', re: /(^|[\/_.-])(stripe|payments?|billing|checkout|pricing|credits?|entitlements?)([\/_.-]|$)|webhooks?\/stripe|^src\/lib\/mcp\/packages\.ts$/i },
+  { label: 'auth/access control', re: /(^|[\/_.-])(auth|access|sessions?|two-factor|2fa|mfa|oauth|login|signin|grants?)([\/_.-]|$)|admin-identity\.ts$|^src\/proxy\.ts$|(^|\/)middleware\.ts$|^src\/app\/api\/admin\/|^src\/lib\/admin\//i },
+  { label: 'database migrations', re: /^supabase\/migrations\/|^scripts\/migrate[^/]*$/i },
   { label: 'env/flags', re: /(^|\/)\.env(\.|$)|(^|\/)vercel\.json$|(^|\/)flags?\.ts$|feature-flags?/i },
+  {
+    label: 'release tooling/authority',
+    re: /^(scripts\/release\/|src\/lib\/release\/|\.github\/(workflows|actions)\/|\.github\/CODEOWNERS$|\.githooks\/|scripts\/prepush[^/]*|scripts\/audit-claude-md\.mjs$|CLAUDE\.md$|docs\/agents\/(release-and-worktrees|release-trains|nightly-team)\.md$|docs\/agents\/self-merge\.json$|docs\/agents\/claude-md-anchor-manifest\.json$)/,
+  },
 ];
 
 export function highRiskHits(files: string[]): string[] {
   const hits = new Set<string>();
   for (const f of files) for (const p of HIGH_RISK_PATTERNS) if (p.re.test(f)) hits.add(`${p.label}: ${f}`);
   return [...hits];
+}
+
+/**
+ * The `verify` conclusion for a commit from its check runs: the NEWEST run decides (an older success does not make a
+ * later failure green). Newest = latest started_at, then highest id. Skipped/neutral runs are ignored.
+ */
+export function newestVerify(runs: Array<{ id: number; name: string; status: string; conclusion: string | null; started_at: string | null }>): 'success' | 'failure' | 'pending' | 'missing' {
+  // a skipped or neutral run (a duplicate trigger, a path filter) is not a verdict: it never decides either way
+  const v = runs.filter((r) => r.name === 'verify' && r.conclusion !== 'skipped' && r.conclusion !== 'neutral').sort((a, b) => (Date.parse(b.started_at ?? '') || 0) - (Date.parse(a.started_at ?? '') || 0) || b.id - a.id)[0];
+  if (!v) return 'missing';
+  if (v.status !== 'completed') return 'pending';
+  return v.conclusion === 'success' ? 'success' : 'failure';
 }
 
 // ── the standard production checks (run before and after) ─────────────────────────────────────────────────────────
@@ -146,6 +166,9 @@ export async function preflight(items: TrainItem[], deps: TrainDeps): Promise<Pr
         else if (!(await deps.isAncestor(base.sha, info.headSha))) reasons.push(`stacked on #${base.pr} but its head does not contain #${base.pr}'s pinned ${base.sha.slice(0, 9)}`);
         else stackedOn = base.pr;
       }
+      // "HIGH never rides" needs two independent signals: the reviewer's declared tier at this exact head AND the paths.
+      if (!it.tier) reasons.push('no reviewer-declared tier at this head (pin as PR:SHA:TIER)');
+      else if (it.tier === 'HIGH') reasons.push('reviewer declared HIGH: releases one at a time, with Eric\'s OK');
       const risky = highRiskHits(await deps.changedFiles(it.pr));
       if (risky.length) reasons.push(`high-risk paths (release one at a time): ${risky.join(', ')}`);
       headRefs.set(info.headRef, it);
@@ -210,6 +233,14 @@ export async function runTrain(items: TrainItem[], deps: TrainDeps, opts: { dry:
     if (fresh.mergeable !== true) { report.skipped.push({ pr: p.pr, reason: fresh.mergeable === false ? 'conflict after earlier merges' : 'GitHub never reported it mergeable' }); continue; }
     const r = await deps.merge(p.pr, fresh.headSha);
     if (!r.ok) { report.skipped.push({ pr: p.pr, reason: `merge refused: ${r.reason}` }); continue; }
+    // read-back: a merge call can report success while only queueing. Trust only a PR that reads merged into main
+    // with the same merge commit, and a main that contains it, before the next merge.
+    const back = await deps.getPr(p.pr);
+    const mainNow = await deps.mainTip();
+    if (!back.merged || back.baseRef !== 'main' || (back.mergeCommitSha ?? '') !== r.mergeSha || !(await deps.isAncestor(r.mergeSha, mainNow))) {
+      report.skipped.push({ pr: p.pr, reason: `merge not confirmed on read-back (merged=${back.merged}, base=${back.baseRef}, merge_commit=${(back.mergeCommitSha ?? 'none').slice(0, 9)} vs ${r.mergeSha.slice(0, 9)}, main contains it: no or unknown); STOPPED` });
+      break;
+    }
     report.merged.push({ pr: p.pr, sha: fresh.headSha, merge_sha: r.mergeSha });
     mergedPrs.add(p.pr);
     deps.log(`merged #${p.pr} → ${r.mergeSha.slice(0, 9)}`);
