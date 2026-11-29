@@ -39,6 +39,7 @@
  */
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { execFileSync } from 'node:child_process';
 
 const ROOTS = ['src/lib', 'src/app/api', 'src/mcp'];
 const ALLOWLIST = 'tests/fixtures/unknown-zero-allowlist.json';
@@ -221,8 +222,22 @@ function selfTest() {
   const two = [{ file: 'a.ts', pattern: 'x ?? 0', reason: 'r' }, { file: 'a.ts', pattern: 'x ?? 0', reason: 'r' }, { file: 'b.ts', pattern: 'y ?? 0', reason: 'r' }];
   const m = matchAllowlist([{ file: 'a.ts', text: 'x ?? 0' }], two);
   if (m.fresh.length !== 0 || m.stale.length !== 2) { bad++; console.error(`✗ self-test: fixed sites must surface as stale (got ${m.stale.length})`); }
+  const ratchet = [
+    [checkAgainstBase(561, 561, []), true], [checkAgainstBase(560, 561, []), true], [checkAgainstBase(562, 561, []), false],
+    [checkAgainstBase(562, 561, [GROWTH_LABEL]), true], [checkAgainstBase(10, null, []), false],
+  ];
+  ratchet.forEach(([r, want], k) => { if (r.ok !== want) { bad++; console.error(`✗ self-test: base ratchet case ${k} expected ok=${want}`); } });
+  const fake = (files) => (args) => {
+    if (args[0] === 'show') { if (args[1] in files) return files[args[1]]; throw new Error('missing'); }
+    if (args[0] === 'rev-parse') { if (files.__ref) return 'sha'; throw new Error('no ref'); }
+    return '';
+  };
+  if (baseCount('origin/main', fake({ [`origin/main:${ALLOWLIST}`]: '{"count":7}' })) !== 7) { bad++; console.error('✗ self-test: baseCount read'); }
+  if (baseCount('origin/main', fake({ __ref: true })) !== 'absent') { bad++; console.error('✗ self-test: allowlist absent on base = absent'); }
+  if (!checkAgainstBase(561, 'absent', []).ok) { bad++; console.error('✗ self-test: introducing the allowlist must pass'); }
+  if (baseCount('origin/main', fake({})) !== null) { bad++; console.error('✗ self-test: unreadable base = null'); }
   if (bad) process.exit(1);
-  console.log(`✓ unknown-zero self-test: ${cases.length + 3} cases`);
+  console.log(`✓ unknown-zero self-test: ${cases.length + 3 + ratchet.length + 4} cases`);
 }
 
 function readAllowlist() {
@@ -239,9 +254,58 @@ function writeAllowlist(entries) {
   }, null, 2)}\n`);
 }
 
+export const GROWTH_LABEL = 'allowlist-growth-reviewed';
+
+/**
+ * The recorded allowlist count on the base branch (default origin/main), or null when it cannot be read. Fetches the
+ * base once (CI checks out a shallow clone). Returns 'absent' when the base has no allowlist yet (this PR introduces it).
+ */
+export function baseCount(ref = 'origin/main', git = (args) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })) {
+  const show = () => git(['show', `${ref}:${ALLOWLIST}`]);
+  let text;
+  try { text = show(); } catch {
+    try { git(['fetch', '--quiet', '--depth=1', 'origin', ref.replace(/^origin\//, '')]); } catch { /* fall through */ }
+    try { text = show(); } catch (e) {
+      // Distinguish "file not on base" (new allowlist → 0) from "base unreadable" (unknown → null).
+      try { git(['rev-parse', '--verify', ref]); return 'absent'; } catch { return null; }
+    }
+  }
+  try { const c = JSON.parse(text).count; return Number.isInteger(c) ? c : null; } catch { return null; }
+}
+
+/** PR labels from the GitHub Actions event payload (empty outside a pull_request event). */
+function prLabels() {
+  try {
+    const ev = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH ?? '', 'utf8'));
+    return (ev.pull_request?.labels ?? []).map((l) => l.name);
+  } catch { return []; }
+}
+
+/**
+ * Cross-branch ratchet: the allowlist `count` may not exceed the base branch's. Without this, --allow-growth or a hand
+ * edit of both entries and count would grow the allowlist inside one PR. Growth needs the PR label
+ * `allowlist-growth-reviewed`, which a reviewer adds after a HIGH review (gate allowlists are HIGH risk, #2734).
+ * An unreadable base is UNKNOWN and fails closed.
+ */
+export function checkAgainstBase(localCount, base, labels) {
+  if (base == null) return { ok: false, line: `✗ cannot read the allowlist count on the base branch: the ratchet cannot be verified (unknown is not a pass)` };
+  if (base === 'absent') return { ok: true, line: `⚠ no allowlist on the base branch yet: this change introduces it with ${localCount} entries (reviewed with the gate itself)` };
+  if (localCount <= base) return { ok: true, line: `✓ allowlist ratchet: ${localCount} ≤ base ${base}` };
+  if (labels.includes(GROWTH_LABEL)) return { ok: true, line: `⚠ allowlist grows ${base} → ${localCount}, allowed by the '${GROWTH_LABEL}' label (HIGH review)` };
+  return { ok: false, line: `✗ allowlist grows ${base} → ${localCount} versus the base branch. Fix the new sites instead; a reviewed detector change needs the '${GROWTH_LABEL}' PR label (HIGH review).` };
+}
+
 function main() {
   const args = process.argv.slice(2);
   if (args.includes('--self-test')) return selfTest();
+  const bi = args.indexOf('--ratchet-base');
+  if (bi >= 0) {
+    const ref = args[bi + 1] ?? 'origin/main';
+    const r = checkAgainstBase(readAllowlist().count, baseCount(ref), prLabels());
+    (r.ok ? console.log : console.error)(r.line.replace('base', `base (${ref})`));
+    if (!r.ok) process.exit(1);
+    return;
+  }
   const findings = scan();
   const { count, entries: allow } = readAllowlist();
   for (const a of allow) if (!a.reason || a.reason.trim().length < 10) { console.error(`✗ allowlist entry without a reason: ${a.file}: ${a.pattern}`); process.exit(1); }
