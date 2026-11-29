@@ -123,3 +123,18 @@ describe('decision_maker_clean_name', () => {
     expect(r.rows[0].v).toBe(out);
   });
 });
+
+describe('decision_maker_clean_name is service-only (20261129 revoke migration)', () => {
+  it('anon and authenticated cannot EXECUTE it; service_role can; re-runnable', async () => {
+    const priv = async () => (await db.query<{ anon: boolean; auth: boolean; svc: boolean }>(
+      `SELECT has_function_privilege('anon', 'public.decision_maker_clean_name(text)', 'EXECUTE') AS anon,
+              has_function_privilege('authenticated', 'public.decision_maker_clean_name(text)', 'EXECUTE') AS auth,
+              has_function_privilege('service_role', 'public.decision_maker_clean_name(text)', 'EXECUTE') AS svc`)).rows[0];
+    expect((await priv()).anon).toBe(true); // Postgres default before the revoke: PUBLIC can execute
+    await db.exec(mig('20261129_decision_maker_clean_name_revoke.sql'));
+    expect(await priv()).toEqual({ anon: false, auth: false, svc: true });
+    await db.exec(mig('20261129_decision_maker_clean_name_revoke.sql'));
+    expect(await priv()).toEqual({ anon: false, auth: false, svc: true });
+  });
+});
+
