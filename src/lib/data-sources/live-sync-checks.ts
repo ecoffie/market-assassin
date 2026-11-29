@@ -33,6 +33,28 @@ export interface LiveSyncCheck {
    * the producer is re-enabled.
    */
   parked?: { since: string; reason: string };
+  /**
+   * Coverage verdict for a table refreshed by more than one writer (2026-11-29). The newest timestamp alone cannot judge
+   * it: a few live rows make any table look fresh, and filtering to one writer ignores the others. With `coverage`, the
+   * check is fresh only when at least `minFraction` of ALL rows have the column within the threshold window.
+   */
+  coverage?: { minFraction: number };
+}
+
+/** Verdict for a coverage check: share of rows inside the window vs the minimum. Unknown counts are never fresh. */
+export function classifyCoverage(
+  check: LiveSyncCheck,
+  counts: { total: number | null; recent: number | null; error?: string | null },
+): { status: 'fresh' | 'stale' | 'unreadable'; fraction: number | null; detail: string } {
+  if (counts.error || counts.total == null || counts.recent == null) {
+    return { status: 'unreadable', fraction: null, detail: `coverage counts unreadable${counts.error ? `: ${counts.error}` : ''}` };
+  }
+  if (counts.total === 0) return { status: 'stale', fraction: null, detail: 'table empty' };
+  const fraction = counts.recent / counts.total;
+  const min = check.coverage?.minFraction ?? 1;
+  const pct = (x: number) => `${Math.round(x * 1000) / 10}%`;
+  const detail = `${counts.recent.toLocaleString('en-US')} of ${counts.total.toLocaleString('en-US')} rows (${pct(fraction)}) refreshed in the last ${check.staleDays}d; minimum ${pct(min)}`;
+  return { status: fraction >= min ? 'fresh' : 'stale', fraction, detail };
 }
 
 export const LIVE_SYNC_CHECKS: readonly LiveSyncCheck[] = [
@@ -76,17 +98,18 @@ export const LIVE_SYNC_CHECKS: readonly LiveSyncCheck[] = [
   },
   // ── Data-age alarm (2026-11-25) ─────────────────────────────────────────────────────────
   {
-    // The registration mirror behind lookup_sam_entity / research-mode identity. Refreshed from SAM's MONTHLY public
-    // extract (first Sunday), so 31 days + 4 grace. synced_at was 2026-08-25 on 2026-11-25: this fires today.
+    // The registration mirror behind lookup_sam_entity / research-mode identity. TWO writers refresh synced_at: the monthly
+    // public extract (scripts/import-sam-entity-extract.mjs, source='sam_public_extract') and the entity-API sweep
+    // (sync-gov-buyer-data ?pull=entities, source='sam_entity_api'). This check used to read ONLY the extract rows, so on
+    // 2026-11-29 it reported 94 days old while the API sweep had refreshed 904,116 of 966,321 rows in November (a false
+    // alarm). It now judges COVERAGE across both writers: fresh when ≥80% of all rows were synced in the last 35 days.
     key: 'sam_entities_registrations',
-    name: 'SAM entity registrations (sam_entities mirror, monthly extract)',
+    name: 'SAM entity registrations (sam_entities mirror: monthly extract + entity-API sweep)',
     table: 'sam_entities',
     column: 'synced_at',
-    // The BULK clock only: scripts/import-sam-entity-extract.mjs stamps source='sam_public_extract'. The live
-    // per-entity path (sync-gov-buyer-data, source='sam_entity_api') touches a few rows daily and would mask it.
-    where: { column: 'source', equals: 'sam_public_extract' },
     staleDays: 35,
-    refreshWith: 'refresh from the monthly SAM_PUBLIC_MONTHLY_V2 extract: node scripts/import-sam-entity-extract.mjs --file <zip> --all-naics --dry, then the real run with Eric\'s OK',
+    coverage: { minFraction: 0.8 },
+    refreshWith: 'check the entity-API sweep (sync-gov-buyer-data ?pull=entities, sam_entity_sync state) in cron_job_runs; the monthly extract workflow (.github/workflows/sam-entity-extract.yml, plan mode first) is the bulk path',
   },
   {
     // Open-now notices. The SAM delta/full syncs run several times a day and every new notice gets created_at; two
