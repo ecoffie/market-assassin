@@ -9,7 +9,7 @@
  * an avatar (initials or picture), CSS swaps the signed-out links for the avatar menu.
  */
 import { ACCOUNT_MENU_HTML } from '@/app/opportunity-map/account-menu';
-import { LAZY_CONTRACTORS_BLUEPRINT as LCB, lazyBlueprintIsOver } from '@/lib/events/lazy-contractors-blueprint';
+import { LAZY_BLUEPRINT_OVER_AT, LAZY_CONTRACTORS_BLUEPRINT as LCB, lazyBlueprintIsOver } from '@/lib/events/lazy-contractors-blueprint';
 import { MP_HEADER_ACCOUNT_LINKS, MP_HEADER_PRODUCT_LINKS, MP_HEADER_SIGNUP_LINK, MP_HOW_IT_WORKS, MP_LOGO_SRC, type MpChromeLink } from './chrome';
 
 const SITE_HOME_PATH = '/';
@@ -24,7 +24,15 @@ function rightLink(l: MpChromeLink, i: number): string {
   return `<a class="${cls}" href="${esc(l.href)}">${esc(l.label)}</a>`;
 }
 
-/** The event banner, or '' once the event is over. */
+/**
+ * Hides the event banner in the visitor's browser once the event is over. Most public pages are
+ * built once at deploy, so the server-side lazyBlueprintIsOver() check alone kept the banner on
+ * them until the next deploy (seen 2026-11-29). It runs inline after the banner (first paint)
+ * and again from PublicHeader after React renders the header (client-side navigation).
+ */
+export const SITE_EVENT_BANNER_EXPIRE_JS = `if(Date.now()>=${Date.parse(LAZY_BLUEPRINT_OVER_AT)}){var b=document.getElementById('mp-evb');if(b)b.hidden=true;}`;
+
+/** The event banner, or '' once the event is over (and hidden in the browser after that). */
 export function siteEventBannerHtml(now: Date = new Date()): string {
   if (lazyBlueprintIsOver(now)) return '';
   return `<div class="mp-evb-band" id="mp-evb"><div class="mp-evb">`
@@ -32,7 +40,8 @@ export function siteEventBannerHtml(now: Date = new Date()): string {
     + `<span class="mp-evb-s">Join <b>${esc(LCB.title)}</b>, free and live on <b>${esc(LCB.shortDate)}</b></span></p>`
     + `<a class="mp-evb-c" href="${esc(LCB.path)}">Register free</a>`
     + `<button type="button" class="mp-evb-x" aria-label="Close banner" onclick="document.getElementById('mp-evb').hidden=true">`
-    + `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div>`;
+    + `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div>`
+    + `<script>${SITE_EVENT_BANNER_EXPIRE_JS}</script>`;
 }
 
 /** The whole top bar (banner + nav). The account script is shipped separately by each shell. */
