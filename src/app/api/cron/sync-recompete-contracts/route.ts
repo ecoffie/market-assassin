@@ -207,6 +207,14 @@ export async function GET(request: NextRequest) {
     }
 
     const naics = target.naics_code;
+    // A stored naics_code that is not a NAICS code (e.g. the "[object Object]" follow-on rows) can never
+    // succeed upstream. Record it as an error that names the bad value, and spend no USASpending call on it.
+    if (!/^\d{2,6}$/.test(String(naics ?? '').trim())) {
+      const message = `invalid NAICS value stored in recompete_opportunities: ${JSON.stringify(naics)}`;
+      failed[String(naics)] = message;
+      await recordAttempt(supabase, String(naics), 'error', 0, message.slice(0, 500));
+      continue;
+    }
     try {
       const { contracts, truncatedGroups } = await fetchExpiringForNaics({
         naics,
