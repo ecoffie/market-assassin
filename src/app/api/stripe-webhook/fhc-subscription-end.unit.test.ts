@@ -10,11 +10,16 @@ const h = vi.hoisted(() => ({
   kvDeleted: [] as string[],
   profileUpdates: [] as Array<Record<string, unknown>>,
   audits: [] as Array<Record<string, unknown>>,
-  purchases: [] as Array<{ product_id: string | null; product_name: string | null }>,
+  purchases: [] as Array<Record<string, unknown>>,
   otherSubs: [] as Array<Record<string, unknown>>,
+  settingsUpdates: [] as Array<Record<string, unknown>>,
+  opsAlerts: [] as Array<Record<string, unknown>>,
+  listFails: false,
+  kvFails: false,
 }));
 
-vi.mock('@vercel/kv', () => ({ kv: { del: vi.fn(async (k: string) => { h.kvDeleted.push(k); return 1; }), get: vi.fn(async () => null), set: vi.fn(async () => 'OK') } }));
+vi.mock('@vercel/kv', () => ({ kv: { del: vi.fn(async (k: string) => { if (h.kvFails) throw new Error('kv down'); h.kvDeleted.push(k); return 1; }), get: vi.fn(async () => null), set: vi.fn(async () => 'OK') } }));
+vi.mock('@/lib/ops-alert', () => ({ sendOpsAlert: vi.fn(async (a: Record<string, unknown>) => { h.opsAlerts.push(a); return { ok: true }; }) }));
 vi.mock('@/lib/access/grant-audit', () => ({ recordAccessGrant: vi.fn(async (e: Record<string, unknown>) => { h.audits.push(e); }) }));
 vi.mock('@/lib/stripe/subscription-mirror', () => ({ mirrorSubscription: async () => ({ ok: true }) }));
 vi.mock('stripe', () => {
@@ -22,7 +27,7 @@ vi.mock('stripe', () => {
     webhooks = { constructEvent: (body: string) => JSON.parse(body) };
     customers = {
       retrieve: async () => ({ id: 'cus_1', email: 'Member@Example.com', deleted: false }),
-      list: async () => ({ data: [{ id: 'cus_1' }] }),
+      list: async () => { if (h.listFails) throw new Error('stripe down'); return { data: [{ id: 'cus_1' }] }; },
     };
     subscriptions = { list: () => ({ async *[Symbol.asyncIterator]() { for (const s of h.otherSubs) yield s; } }) };
   }
@@ -32,10 +37,21 @@ vi.mock('@supabase/supabase-js', () => ({
   createClient: () => ({
     from: (table: string) => {
       const q: Record<string, unknown> = {};
+      const filters: Record<string, unknown> = {};
       const chain = () => q;
       Object.assign(q, {
-        select: chain, eq: (col: string) => (table === 'purchases' && col === 'user_email' ? Promise.resolve({ data: h.purchases, error: null }) : q),
-        update: (u: Record<string, unknown>) => { if (table === 'user_profiles') h.profileUpdates.push(u); return { eq: async () => ({ error: null }) }; },
+        select: chain,
+        eq: (col: string, val: unknown) => { filters[col] = val; return q; },
+        // purchases resolve with the status filter applied, as PostgREST would
+        then: (res: (v: unknown) => unknown) => res({
+          data: table === 'purchases' ? h.purchases.filter((p) => !('status' in filters) || p.status === filters.status) : [],
+          error: null,
+        }),
+        update: (u: Record<string, unknown>) => {
+          if (table === 'user_profiles') h.profileUpdates.push(u);
+          if (table === 'user_notification_settings') h.settingsUpdates.push(u);
+          return { eq: async () => ({ error: null }) };
+        },
       });
       return q;
     },
@@ -43,9 +59,10 @@ vi.mock('@supabase/supabase-js', () => ({
 }));
 
 const fhcItem = { price: { id: 'price_fhc', product: 'prod_TaiXlKb350EIQs', metadata: {} } };
-const event = (id: string, type: string, status: string) => ({
+const alertProItem = { price: { id: 'price_ap', product: 'prod_U9rOClXY6MFcRu', metadata: {} } };
+const event = (id: string, type: string, status: string, item: unknown = fhcItem, subId = 'sub_fhc') => ({
   id, type, livemode: true,
-  data: { object: { id: 'sub_fhc', customer: 'cus_1', status, metadata: {}, items: { data: [fhcItem] } } },
+  data: { object: { id: subId, customer: 'cus_1', status, metadata: {}, items: { data: [item] } } },
 });
 
 async function post(evt: unknown) {
@@ -57,6 +74,7 @@ beforeEach(() => {
   process.env.NEXT_PUBLIC_SUPABASE_URL = 'http://sb.test';
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'k';
   h.kvDeleted = []; h.profileUpdates = []; h.audits = []; h.purchases = []; h.otherSubs = [];
+  h.settingsUpdates = []; h.opsAlerts = []; h.listFails = false; h.kvFails = false;
 });
 
 describe('FHC subscription end (Stripe webhook)', () => {
@@ -68,7 +86,7 @@ describe('FHC subscription end (Stripe webhook)', () => {
   });
 
   it('canceled with a Hunter Pro purchase: Hunter Pro is kept (flag and KV), Market Assassin revoked, audit recorded', async () => {
-    h.purchases = [{ product_id: 'opportunity-hunter-pro', product_name: 'Opportunity Hunter Pro' }];
+    h.purchases = [{ product_id: 'opportunity-hunter-pro', product_name: 'Opportunity Hunter Pro', tier: 'hunter_pro', status: 'completed' }];
     const r = await post(event('evt_c1', 'customer.subscription.deleted', 'canceled'));
     expect(await r.json()).toMatchObject({ action: 'revoked', revoked: ['access_assassin_standard'], kept: ['access_hunter_pro'] });
     expect(h.profileUpdates).toHaveLength(1);
@@ -92,5 +110,51 @@ describe('FHC subscription end (Stripe webhook)', () => {
     expect(await r.json()).toMatchObject({ action: 'revoked', revoked: ['access_hunter_pro', 'access_assassin_standard'], kept: [] });
     expect(h.profileUpdates[0]).toMatchObject({ access_hunter_pro: false, access_assassin_standard: false });
     expect(h.audits).toHaveLength(1);
+  });
+
+  it('a REFUNDED Hunter Pro purchase does not keep the flag (completed purchases only)', async () => {
+    h.purchases = [{ product_id: 'opportunity-hunter-pro', product_name: 'Opportunity Hunter Pro', tier: 'hunter_pro', status: 'refunded' }];
+    const r = await post(event('evt_rf', 'customer.subscription.deleted', 'canceled'));
+    expect(await r.json()).toMatchObject({ action: 'revoked', revoked: ['access_hunter_pro', 'access_assassin_standard'], kept: [] });
+    expect(h.kvDeleted).toContain('ospro:member@example.com');
+  });
+
+  it('FHC end keeps Alert Pro (KV and daily frequency) while their own Alert Pro subscription is live', async () => {
+    h.otherSubs = [{ id: 'sub_ap', status: 'active', items: { data: [alertProItem] } }];
+    const r = await post(event('evt_ap1', 'customer.subscription.deleted', 'canceled'));
+    expect(await r.json()).toMatchObject({ action: 'revoked', keptAlertPro: true });
+    expect(h.kvDeleted).not.toContain('alertpro:member@example.com');
+    expect(h.kvDeleted).toContain('ma:member@example.com');
+    expect(h.settingsUpdates).toEqual([]);
+  });
+
+  it('Alert Pro end keeps Alert Pro while an FHC membership (which includes it) is live', async () => {
+    h.otherSubs = [{ id: 'sub_fhc', status: 'active', items: { data: [fhcItem] } }];
+    const r = await post(event('evt_ap2', 'customer.subscription.deleted', 'canceled', alertProItem, 'sub_ap'));
+    expect(await r.json()).toMatchObject({ action: 'alert_pro_kept', plan: { keep: 'live_fhc_subscription' } });
+    expect(h.kvDeleted).toEqual([]);
+    expect(h.settingsUpdates).toEqual([]);
+  });
+
+  it('Alert Pro end with no other source still revokes Alert Pro', async () => {
+    const r = await post(event('evt_ap3', 'customer.subscription.deleted', 'canceled', alertProItem, 'sub_ap'));
+    expect(await r.json()).toMatchObject({ action: 'alert_pro_revoked' });
+    expect(h.kvDeleted).toEqual(['alertpro:member@example.com']);
+  });
+
+  it('a failed source check keeps access AND raises an ops alert (Stripe will not redeliver a 200)', async () => {
+    h.listFails = true;
+    const r = await post(event('evt_cf', 'customer.subscription.deleted', 'canceled'));
+    expect(await r.json()).toMatchObject({ action: 'fhc_access_kept', plan: { keep: 'check_failed' } });
+    expect(h.profileUpdates).toEqual([]);
+    expect(h.kvDeleted).toEqual([]);
+    expect(h.opsAlerts).toHaveLength(1);
+  });
+
+  it('the audit row records the real KV outcome (wroteKv false when KV fails)', async () => {
+    h.kvFails = true;
+    await post(event('evt_kv', 'customer.subscription.deleted', 'canceled'));
+    expect(h.audits).toHaveLength(1);
+    expect(h.audits[0]).toMatchObject({ wroteKv: false });
   });
 });
