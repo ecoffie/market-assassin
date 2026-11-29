@@ -9,10 +9,12 @@
  *     as a new version of the previous index.
  */
 import { buildPackageIndex, CLIENT_PACKAGE_V1, indexRowFor, type IndexRow } from './package';
-import { runRecipe, stampRecipe, type PackageInput, type Recipe } from './recipes';
+import { recipeRef, runRecipe, stampRecipe, type PackageInput, type Recipe } from './recipes';
 import type { DocModel } from '@/lib/documents/model';
 
 export const INDEX_RECIPE_ID = 'client_package_index';
+/** Customer-facing (the index is a client document); the technical reason is logged server-side only. */
+export const REASON_NOT_SAVED = 'could not be saved right now; try again later';
 
 export interface PackageRunDeps {
   /** The authorized client workspace for this request, or null when the caller is not acting for a client. */
@@ -47,9 +49,10 @@ export async function runClientPackage(input: PackageInput, deps: PackageRunDeps
     if (res.status !== 'built') { rows.push(indexRowFor(r, res)); continue; }
     const prev = await deps.findLatest(r.id).catch(() => null);
     const saved = await deps.save(stampRecipe(res.model, r, ctx), prev).catch((e: unknown) => ({ ok: false as const, reason: e instanceof Error ? e.message : 'save failed' }));
+    if (!saved.ok) console.warn(`[client-package] ${recipeRef(r)} could not be saved: ${saved.reason}`); // detail: logs only
     rows.push(saved.ok
       ? indexRowFor(r, { status: 'built', documentId: saved.documentId, version: saved.version })
-      : indexRowFor(r, { status: 'not_built', reason: `built but could not be saved (${saved.reason})` }));
+      : indexRowFor(r, { status: 'not_built', reason: REASON_NOT_SAVED }));
   }
 
   const indexModel = buildPackageIndex({ clientName: deps.clientName, packageId, rows, today: deps.today() });

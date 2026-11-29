@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { validateDocModel } from '@/lib/documents/validate';
 import { DOC_SCHEMA, type DocModel } from '@/lib/documents/model';
-import { plannedRecipe, recipeRef, runRecipe, stampRecipe, type Recipe } from './recipes';
+import { plannedRecipe, recipeRef, runRecipe, stampRecipe, REASON_FAILED_CHECKS, REASON_UNAVAILABLE, type Recipe } from './recipes';
 import { CLIENT_PACKAGE_V1, buildPackageIndex, indexRowFor } from './package';
 import { gradeRebuiltStatement } from '@/lib/capstat-rebuild/grade';
 
@@ -30,10 +30,11 @@ describe('recipe registry', () => {
     const ok: Recipe = { id: 'capability_statement', version: 1, name: 'X', skipReason: () => null, run: async () => ({ status: 'built', model: MODEL, grade: { pass: true, failures: [] } }) };
     expect((await runRecipe(ok, { uei: 'ZZTEST000001' }, {})).status).toBe('built');
     expect(await runRecipe({ ...ok, skipReason: () => 'no requirement' }, { uei: 'ZZTEST000001' }, {})).toEqual({ status: 'not_built', reason: 'no requirement' });
-    const thrown = await runRecipe({ ...ok, run: async () => { throw new Error('bq down'); } }, { uei: 'ZZTEST000001' }, {});
-    expect(thrown).toEqual({ status: 'not_built', reason: 'could not be built right now (bq down)' });
+    // Customer-facing reason is fixed and plain; the technical detail is kept for logs only.
+    const thrown = await runRecipe({ ...ok, run: async () => { throw new Error('bq down: secret-host:5432'); } }, { uei: 'ZZTEST000001' }, {});
+    expect(thrown).toEqual({ status: 'not_built', reason: REASON_UNAVAILABLE, detail: 'bq down: secret-host:5432' });
     const failed = await runRecipe({ ...ok, run: async () => ({ status: 'built', model: MODEL, grade: { pass: false, failures: ['a date prints (2025)'] } }) }, { uei: 'ZZTEST000001' }, {});
-    expect(failed).toEqual({ status: 'not_built', reason: 'failed its checks: a date prints (2025)' });
+    expect(failed).toEqual({ status: 'not_built', reason: REASON_FAILED_CHECKS, detail: 'a date prints (2025)' });
   });
 
   it('a planned recipe never runs and says why', async () => {
@@ -50,7 +51,12 @@ describe('v1 section list (Eric decisions)', () => {
     expect(CLIENT_PACKAGE_V1[0]!.version).toBe(1);
     expect(CLIENT_PACKAGE_V1.some((r) => /pae/i.test(r.id))).toBe(false);
     const mrr = CLIENT_PACKAGE_V1.find((r) => r.id === 'requirement_mrr')!;
-    expect(mrr.skipReason({ uei: 'ZZTEST000001' })).toBe('no specific requirement was supplied');
+    expect(mrr.skipReason({ uei: 'ZZTEST000001' })).toBe('no specific requirement was given');
+    // Client-facing: no internal names or process words in any reason.
+    for (const r of CLIENT_PACKAGE_V1) {
+      const reason = r.skipReason({ uei: 'ZZTEST000001', requirement: {} }) ?? '';
+      expect(reason).not.toMatch(/eric|template|wired|de-identified/i);
+    }
   });
 });
 
@@ -80,6 +86,17 @@ describe('gradeRebuiltStatement', () => {
     const unlabelled = JSON.parse(JSON.stringify(MODEL)) as DocModel;
     (unlabelled.sections[1]!.blocks[0] as unknown as { rows: Array<Record<string, string>> }).rows[0]!.v = '$49,000,000';
     expect(gradeRebuiltStatement(unlabelled).failures.join()).toMatch(/no label/);
+  });
+  it('an empty Company Data section fails, and so does a citation to a source that does not exist', () => {
+    const empty = JSON.parse(JSON.stringify(MODEL)) as DocModel;
+    empty.sections[3]!.blocks = [];
+    expect(gradeRebuiltStatement(empty).failures).toContain('Company Data is empty');
+    const emptyItems = JSON.parse(JSON.stringify(MODEL)) as DocModel;
+    (emptyItems.sections[3]!.blocks[0] as unknown as { items: unknown[] }).items = [];
+    expect(gradeRebuiltStatement(emptyItems).failures).toContain('Company Data is empty');
+    const dangling = JSON.parse(JSON.stringify(MODEL)) as DocModel;
+    (dangling.sections[3]!.blocks[0] as unknown as { items: Array<{ cites: string[] }> }).items[0]!.cites = ['s-nowhere'];
+    expect(gradeRebuiltStatement(dangling).failures).toContain('a citation points to no declared source');
   });
   it('no award rows: the empty Past Performance (renderer placeholder) is excused, nothing else is', () => {
     const empty = JSON.parse(JSON.stringify(MODEL)) as DocModel;
