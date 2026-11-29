@@ -30,6 +30,7 @@ const RESOLVED = { outcome: 'awarded_other', evidence_class: 'CONFIRMED', solici
 describe('GET /api/app/pursuit-outcome', () => {
   beforeEach(() => {
     process.env.PURSUIT_OUTCOMES = 'true';
+    process.env.PURSUIT_OUTCOMES_ALLOWLIST = 'pro@example.com';
     h.authed = true; h.pursuit = { id: P, user_email: 'pro@example.com', workspace_id: null, notice_id: 'n1', family_id: null, stage: 'tracking' }; h.stored = null;
     h.resolve.mockReset(); h.resolve.mockResolvedValue(RESOLVED); h.write.mockReset(); h.write.mockResolvedValue(undefined); h.loadArgs = [];
   });
@@ -39,6 +40,29 @@ describe('GET /api/app/pursuit-outcome', () => {
     const { GET } = await import('./route');
     expect((await GET(req(`email=pro@example.com&pursuit_id=${P}`))).status).toBe(404);
     expect(h.resolve).not.toHaveBeenCalled();
+  });
+
+  it('allowlist: flag on + empty allowlist = nobody; listed email (any case) = on; * = everyone; never computed when off', async () => {
+    const { GET } = await import('./route');
+    const q = (e: string) => req(`email=${encodeURIComponent(e)}&pursuit_id=${P}`);
+    delete process.env.PURSUIT_OUTCOMES_ALLOWLIST;
+    expect((await GET(q('pro@example.com'))).status).toBe(404);
+    process.env.PURSUIT_OUTCOMES_ALLOWLIST = '';
+    expect((await GET(q('pro@example.com'))).status).toBe(404);
+    process.env.PURSUIT_OUTCOMES_ALLOWLIST = ' eric@x.com , other@x.com';
+    expect((await GET(q('pro@example.com'))).status).toBe(404);
+    expect(h.resolve).not.toHaveBeenCalled();
+    expect(h.loadArgs).toEqual([]);
+    process.env.PURSUIT_OUTCOMES_ALLOWLIST = 'eric@x.com, PRO@Example.com';
+    expect((await GET(q('Pro@example.com'))).status).toBe(200);
+    process.env.PURSUIT_OUTCOMES_ALLOWLIST = '*';
+    expect((await GET(q('pro@example.com'))).status).toBe(200);
+  });
+
+  it('allowlist does not bypass auth: a listed email that is signed out is 401', async () => {
+    h.authed = false;
+    const { GET } = await import('./route');
+    expect((await GET(req(`email=pro@example.com&pursuit_id=${P}`))).status).toBe(401);
   });
 
   it('one pursuit per request: a pursuit id is required; signed-out is 401; someone else\'s pursuit is 404 and never computed', async () => {
