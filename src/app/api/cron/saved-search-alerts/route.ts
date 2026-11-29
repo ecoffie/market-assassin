@@ -337,7 +337,14 @@ async function evaluateSavedSearch(
     let q = db.from('sam_opportunities').select(PIN_COLS).limit(200);
     q = applyMapFilters(q, f);
     const { data, error: qErr } = await q.order('posted_date', { ascending: false });
-    if (qErr) return { failureClass: 'opportunity_query_failed' };
+    if (qErr) {
+      // The failing search used to be anonymous: no id, no error, only a class count in cron_job_runs (recurring daily
+      // 2026-11-25..29). The detail goes to the log and the run's failedSearches list; the cron_job_runs note stays a
+      // pure class list, because the dispatcher watchdog only classifies class lists.
+      const detail = `${qErr.code ?? 'no_code'} ${qErr.message ?? ''}`.trim().slice(0, 160);
+      console.error(`[saved-search-alerts] ${s.id}: open-opportunity query failed: ${detail}`);
+      return { failureClass: 'opportunity_query_failed', failureDetail: detail };
+    }
     opps = data || [];
   }
 

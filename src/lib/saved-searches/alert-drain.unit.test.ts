@@ -267,3 +267,23 @@ describe('action-item failures do not red the job', () => {
     expect(result.failuresByClass).toHaveProperty('saved_search_query_failed');
   });
 });
+
+describe('a failing search is identified, not anonymous (opportunity_query_failed recurring 2026-11-25..29)', () => {
+  it('failedSearches carries the search id AND the error detail; the run note stays a pure class list for the watchdog', async () => {
+    const rows = [dueRow(1, '2026-08-29T11:00:00Z'), dueRow(2, '2026-08-29T11:00:00Z')];
+    const store = productionShapedStore(rows);
+    const result = await runSavedSearchAlertDrain({
+      dueFrequencies: ['daily'],
+      fetchDueBatch: store.fetchDueBatch,
+      evaluate: async (row: SavedSearchAlertDueRow) => (row.id === rows[1].id
+        ? { failureClass: 'opportunity_query_failed' as const, failureDetail: '57014 canceling statement due to statement timeout' }
+        : store.evaluate(row)),
+      countRemaining: store.countRemaining,
+      batchSize: 50,
+      rowCeiling: SAVED_SEARCH_ALERT_ROW_CEILING,
+      timeBudgetMs: SAVED_SEARCH_ALERT_TIME_BUDGET_MS,
+    });
+    expect(result.failedSearches).toEqual([{ id: rows[1].id, failureClass: 'opportunity_query_failed', detail: '57014 canceling statement due to statement timeout' }]);
+    expect(result.errorSummary).toBe('opportunity_query_failed=1');
+  });
+});
