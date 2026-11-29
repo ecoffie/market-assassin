@@ -99,6 +99,46 @@ FY2026 counts (Claude Local):
 - `vehicle-spend-mix.ts`'s note "the warehouse carries no IDV rows" is **stale**: it needs a code fix, not in this PR.
 - The 28% NULL flag is most likely rows loaded before the 2026-10-04 DDL and never re-pulled. **W3** below confirms it by action month.
 
+### 2c. W3: the NULL IDV flag is a pre-DDL load gap (Claude Local, 2026-11-29)
+
+In FY2026, `award_or_idv_flag` is NULL for:
+- **100%** of Oct–Dec 2025 rows;
+- **51%** of January 2026;
+- about **0%** from February.
+
+**1,538,595 of the 1,542,194** NULL-flag FY2026 rows fall in those four months: transactions loaded before the 2026-10-04 identity DDL and never re-pulled. That's the same mechanism as the `solicitation_identifier` gap.
+- May–June still has **2,941** unflagged rows after the 1b re-pull.
+- August and September are thin (200,308 / 247,367), consistent with the DoD lag.
+
+**Proposed type-column backfill:** Oct 1 2025 → Jan 19 2026. The 2026-10-04 `repull_window` already covered Jan 20 onward.
+- It needs **sizing only for now; nothing is written.**
+- The GitHub `repull_window` gate refuses windows before 2026-01-20, so this would run locally on the data-repair contract (`scripts/repairs/awards-window-repull.ts --from … --to … --dry`, #2670), one month per apply.
+
+| Window | USAspending source transactions (contracts + IDVs, read 2026-11-29) |
+|---|---|
+| 2025-10-01 → 10-31 | 392,379 |
+| 2025-11-01 → 11-30 | 371,021 |
+| 2025-12-01 → 12-31 | 506,576 |
+| 2026-01-01 → 01-19 | 276,956 |
+| **Total** | **1,546,932** |
+
+The total is close to the 1,538,595 NULL-flag rows: the backfill is essentially "re-load those four months".
+
+Read-only sizing for Claude Local:
+
+```sql
+-- W4. Per month: rows, NULL-flag rows, NULL solicitation_identifier rows, distinct txns, Oct 2025 – Jan 2026
+SELECT FORMAT_DATE('%Y-%m', action_date) AS m,
+       COUNT(*) AS n_rows, COUNT(DISTINCT txn_id) AS txns,
+       COUNTIF(award_or_idv_flag IS NULL) AS null_flag,
+       COUNTIF(solicitation_identifier IS NULL) AS null_sol_id
+FROM `market-assasin.usaspending.awards`
+WHERE action_date BETWEEN '2025-10-01' AND '2026-01-19'
+GROUP BY 1 ORDER BY 1;
+```
+
+Compare `txns` with the source column above. A shortfall means the backfill also inserts missing transactions, not just fills the type and identity columns.
+
 **What the four show:** in three of them the warehouse was **behind or doubled** relative to the source. In the fourth, **live was wrong**: the live recipient-parent path undercounts. The weekly warehouse isn't a correctness upgrade by default. It earns its place where it adds something:
 - parent/merged recipient rollups;
 - deterministic net totals with a `txn_id` dedupe on read;
