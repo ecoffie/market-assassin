@@ -241,3 +241,17 @@ override used to publish a fix leaks into any repository the test creates. Rule 
 that too.
 
 ---
+
+## PR-declared production checks (`scripts/release/prod-check.ts`, 2026-11-29)
+
+A PR states how to prove it is live: a fenced `prod-check` block in its body (template:
+`.github/pull_request_template.md`). After merge, `npx tsx scripts/release/prod-check.ts <pr>`:
+1. waits until production **serves** a commit that contains the merge. The serving deployment is identified by the
+   `data-dpl-id` in getmindy.ai's HTML, matched to the GitHub Production deployment that serves the same id, so a
+   rollback or promote is caught too. A build that merely succeeded doesn't count;
+2. runs each check and exits 0 (all passed), 1 (a check failed) or 2 (could not run: no block, parse error, not
+   merged, merge not serving within `--timeout-min`, default 20).
+
+v1 is read-only and unauthenticated by construction: GET/HEAD only, no headers or bodies from the PR, and only
+getmindy.ai / www.getmindy.ai / mcp.getmindy.ai. Signed-in checks still need a person (or an already signed-in
+session); never put credentials in a PR. `--checks-file <path>` runs checks for a PR merged before the convention.
