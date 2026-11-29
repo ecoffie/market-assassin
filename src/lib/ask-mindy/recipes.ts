@@ -351,7 +351,10 @@ export function gradeCapabilityStatement(model: CsModel, opts: { companyName?: s
     }
   }
   for (const b of sec('Company Data')?.blocks ?? []) {
-    if (!(b.cites ?? []).length) f.push('a Company Data block cites no source');
+    // Cited when the block cites a source, or (the real DocModel: bullets carry no block cites) every item does.
+    const items = (b.items ?? []) as unknown[];
+    const itemsCited = items.length > 0 && items.every((it) => !!it && typeof it === 'object' && ((it as { cites?: unknown[] }).cites ?? []).length > 0);
+    if (!(b.cites ?? []).length && !itemsCited) f.push('a Company Data block cites no source');
     for (const it of b.items ?? []) if (!/^[^:]{2,40}: \S/.test(itemText(it))) { f.push('Company Data lines must read "Label: value"'); break; }
   }
   const all = JSON.stringify(model);
