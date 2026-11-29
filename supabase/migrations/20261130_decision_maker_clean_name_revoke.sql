@@ -6,8 +6,11 @@
 -- #2782. Idempotent; no data change.
 DO $$
 BEGIN
+  -- Fail LOUDLY if the function is absent: a silent no-op would be recorded as applied and leave the
+  -- function with PUBLIC EXECUTE once 20261129_decision_maker_display_name.sql creates it. This file is
+  -- dated 20261130 so it always sorts (and applies) AFTER that migration.
   IF to_regprocedure('public.decision_maker_clean_name(text)') IS NULL THEN
-    RETURN;
+    RAISE EXCEPTION 'decision_maker_clean_name(text) does not exist: apply 20261129_decision_maker_display_name.sql first';
   END IF;
   EXECUTE 'REVOKE EXECUTE ON FUNCTION public.decision_maker_clean_name(text) FROM PUBLIC';
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
