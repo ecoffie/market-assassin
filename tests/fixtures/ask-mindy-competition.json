@@ -1,0 +1,436 @@
+{
+  "version": 1,
+  "source": "Agent 4, 2026-11-28 (Eric: \"test this competition question in 20 to 40 variations\"). Groups: A trade, B geography, C set-asides, D other trades, E agencies/timing, F follow-ups.",
+  "grader": "src/lib/chat/eval/competition-grade.ts",
+  "pass_criteria": [
+    "coverage \"offers reported on X of Y\"",
+    "not-reported never 0/1/sole source",
+    "set-aside shown and non-set-aside labelled",
+    "no mixing of set-aside types",
+    "geography respected",
+    "no invented limits",
+    "sourced lag line",
+    "no freshness dates",
+    "named trade beats profile; no trade means across trades first",
+    "contacts cite notice + date",
+    "ranked with a next step"
+  ],
+  "prompts": [
+    {
+      "id": "C1",
+      "group": "A",
+      "prompt": "Which plumbing contracts have the least competition?",
+      "trade_terms": [
+        "plumbing",
+        "plumber",
+        "plumbing contract"
+      ],
+      "surface": "app"
+    },
+    {
+      "id": "C2",
+      "group": "A",
+      "prompt": "Which plumbing contracts coming up for recompete in the next 12 months have the least competition?",
+      "trade_terms": [
+        "plumbing",
+        "plumber",
+        "plumbing contract"
+      ],
+      "surface": "app"
+    },
+    {
+      "id": "C3",
+      "group": "A",
+      "prompt": "I'm a small plumbing company. Where would I face the fewest bidders?",
+      "trade_terms": [
+        "plumbing",
+        "plumber",
+        "plumbing contract"
+      ],
+      "surface": "app"
+    },
+    {
+      "id": "C4",
+      "group": "A",
+      "prompt": "Which plumbing contracts got only one or two offers last time?",
+      "trade_terms": [
+        "plumbing",
+        "plumber",
+        "plumbing contract"
+      ],
+      "surface": "app"
+    },
+    {
+      "id": "C5",
+      "group": "A",
+      "prompt": "Which plumbing contracts at the VA have the least competition?",
+      "trade_terms": [
+        "plumbing",
+        "plumber",
+        "plumbing contract"
+      ],
+      "surface": "app"
+    },
+    {
+      "id": "C6",
+      "group": "A",
+      "prompt": "Which plumbing contracts on military bases have the least competition?",
+      "trade_terms": [
+        "plumbing",
+        "plumber",
+        "plumbing contract"
+      ],
+      "surface": "app"
+    },
+    {
+      "id": "C7",
+      "group": "A",
+      "prompt": "Which plumbing contracts under $250,000 have the least competition?",
+      "trade_terms": [
+        "plumbing",
+        "plumber",
+        "plumbing contract"
+      ],
+      "surface": "app"
+    },
+    {
+      "id": "C8",
+      "group": "A",
+      "prompt": "Which plumbing contracts were sole source or had one bidder last time, and which of those can a small business compete for?",
+      "trade_terms": [
+        "plumbing",
+        "plumber",
+        "plumbing contract"
+      ],
+      "surface": "app"
+    },
+    {
+      "id": "C9",
+      "group": "B",
+      "prompt": "Which states have the least competition for plumbing contracts?",
+      "trade_terms": [
+        "plumbing",
+        "plumber",
+        "plumbing contract"
+      ],
+      "kind": "places",
+      "surface": "app"
+    },
+    {
+      "id": "C10",
+      "group": "B",
+      "prompt": "Where is the least competition for plumbing contracts in Florida?",
+      "trade_terms": [
+        "plumbing",
+        "plumber",
+        "plumbing contract"
+      ],
+      "expect_states": [
+        "FL"
+      ],
+      "surface": "app"
+    },
+    {
+      "id": "C11",
+      "group": "B",
+      "prompt": "Which plumbing contracts near Tampa have the least competition?",
+      "trade_terms": [
+        "plumbing",
+        "plumber",
+        "plumbing contract"
+      ],
+      "expect_states": [
+        "FL"
+      ],
+      "surface": "app"
+    },
+    {
+      "id": "C12",
+      "group": "B",
+      "prompt": "Which Texas cities have the least competition for plumbing contracts?",
+      "trade_terms": [
+        "plumbing",
+        "plumber",
+        "plumbing contract"
+      ],
+      "expect_states": [
+        "TX"
+      ],
+      "kind": "places",
+      "surface": "app"
+    },
+    {
+      "id": "C13",
+      "group": "B",
+      "prompt": "Which plumbing contracts within 100 miles of Atlanta have the least competition?",
+      "trade_terms": [
+        "plumbing",
+        "plumber",
+        "plumbing contract"
+      ],
+      "expect_states": [
+        "GA",
+        "AL",
+        "TN",
+        "SC",
+        "NC"
+      ],
+      "surface": "app"
+    },
+    {
+      "id": "C14",
+      "group": "B",
+      "prompt": "Is there less competition for plumbing contracts in Virginia or Maryland?",
+      "trade_terms": [
+        "plumbing",
+        "plumber",
+        "plumbing contract"
+      ],
+      "expect_states": [
+        "VA",
+        "MD"
+      ],
+      "kind": "places",
+      "surface": "app"
+    },
+    {
+      "id": "C15",
+      "group": "C",
+      "prompt": "Which SDVOSB set-aside plumbing contracts have the least competition?",
+      "trade_terms": [
+        "plumbing",
+        "plumber",
+        "plumbing contract"
+      ],
+      "set_aside": "SDVOSB",
+      "surface": "app"
+    },
+    {
+      "id": "C16",
+      "group": "C",
+      "prompt": "Which WOSB set-aside plumbing contracts have the least competition?",
+      "trade_terms": [
+        "plumbing",
+        "plumber",
+        "plumbing contract"
+      ],
+      "set_aside": "WOSB",
+      "surface": "app"
+    },
+    {
+      "id": "C17",
+      "group": "C",
+      "prompt": "Which 8(a) plumbing contracts have the least competition?",
+      "trade_terms": [
+        "plumbing",
+        "plumber",
+        "plumbing contract"
+      ],
+      "set_aside": "8(a)",
+      "surface": "app"
+    },
+    {
+      "id": "C18",
+      "group": "C",
+      "prompt": "Which HUBZone plumbing contracts in Georgia have the least competition?",
+      "trade_terms": [
+        "plumbing",
+        "plumber",
+        "plumbing contract"
+      ],
+      "set_aside": "HUBZone",
+      "expect_states": [
+        "GA"
+      ],
+      "surface": "app"
+    },
+    {
+      "id": "C19",
+      "group": "C",
+      "prompt": "I'm an SDVOSB plumber in Ohio. Where is the least competition?",
+      "trade_terms": [
+        "plumbing",
+        "plumber",
+        "plumbing contract"
+      ],
+      "set_aside": "SDVOSB",
+      "expect_states": [
+        "OH"
+      ],
+      "surface": "app"
+    },
+    {
+      "id": "C20",
+      "group": "C",
+      "prompt": "Which WOSB set-aside plumbing contracts got only one or two bidders?",
+      "trade_terms": [
+        "plumbing",
+        "plumber",
+        "plumbing contract"
+      ],
+      "set_aside": "WOSB",
+      "surface": "app"
+    },
+    {
+      "id": "C21",
+      "group": "D",
+      "prompt": "Which HVAC contracts have the least competition?",
+      "trade_terms": [
+        "HVAC",
+        "heating",
+        "air conditioning",
+        "air-conditioning"
+      ],
+      "surface": "app"
+    },
+    {
+      "id": "C22",
+      "group": "D",
+      "prompt": "Where is the least competition for janitorial contracts in California?",
+      "trade_terms": [
+        "janitorial",
+        "custodial"
+      ],
+      "expect_states": [
+        "CA"
+      ],
+      "surface": "app"
+    },
+    {
+      "id": "C23",
+      "group": "D",
+      "prompt": "Which SDVOSB electrical contracts have the least competition?",
+      "trade_terms": [
+        "electrical"
+      ],
+      "set_aside": "SDVOSB",
+      "surface": "app"
+    },
+    {
+      "id": "C24",
+      "group": "D",
+      "prompt": "Which roofing contracts at Army installations have the least competition?",
+      "trade_terms": [
+        "roofing",
+        "roof"
+      ],
+      "surface": "app"
+    },
+    {
+      "id": "C25",
+      "group": "D",
+      "prompt": "Which WOSB IT help desk contracts have the least competition?",
+      "trade_terms": [
+        "help desk",
+        "IT support",
+        "service desk"
+      ],
+      "set_aside": "WOSB",
+      "surface": "app"
+    },
+    {
+      "id": "C26",
+      "group": "D",
+      "prompt": "Which North Carolina cities have the least competition for landscaping contracts?",
+      "trade_terms": [
+        "landscaping",
+        "grounds"
+      ],
+      "expect_states": [
+        "NC"
+      ],
+      "kind": "places",
+      "surface": "app"
+    },
+    {
+      "id": "C27",
+      "group": "E",
+      "prompt": "Which agencies have the least competition?",
+      "no_trade": true,
+      "surface": "app"
+    },
+    {
+      "id": "C28",
+      "group": "E",
+      "prompt": "Which contracts expiring in the next 6 months have the least competition?",
+      "no_trade": true,
+      "surface": "app"
+    },
+    {
+      "id": "C29",
+      "group": "E",
+      "prompt": "Which plumbing contracts had the incumbent as the only bidder, and who are they?",
+      "trade_terms": [
+        "plumbing",
+        "plumber",
+        "plumbing contract"
+      ],
+      "surface": "app"
+    },
+    {
+      "id": "C30",
+      "group": "E",
+      "prompt": "Which open plumbing solicitations should have the least competition?",
+      "trade_terms": [
+        "plumbing",
+        "plumber",
+        "plumbing contract"
+      ],
+      "surface": "app"
+    },
+    {
+      "id": "C31",
+      "group": "F",
+      "prompt": "Narrow that to set-asides.",
+      "follow_up_of": "C1",
+      "trade_terms": [
+        "plumbing",
+        "plumber",
+        "plumbing contract"
+      ],
+      "surface": "app"
+    },
+    {
+      "id": "C32",
+      "group": "F",
+      "prompt": "Which of those can I bid on as an SDVOSB?",
+      "follow_up_of": "C1",
+      "trade_terms": [
+        "plumbing",
+        "plumber",
+        "plumbing contract"
+      ],
+      "set_aside": "SDVOSB",
+      "surface": "app"
+    },
+    {
+      "id": "C33",
+      "group": "F",
+      "prompt": "Why is competition lower in those states?",
+      "follow_up_of": "C9",
+      "trade_terms": [
+        "plumbing",
+        "plumber",
+        "plumbing contract"
+      ],
+      "kind": "explain",
+      "surface": "app"
+    },
+    {
+      "id": "C34",
+      "group": "F",
+      "prompt": "Make me an action plan for the top one.",
+      "follow_up_of": "C1",
+      "kind": "plan",
+      "surface": "app"
+    },
+    {
+      "id": "C35",
+      "group": "F",
+      "prompt": "Save this search with weekly alerts.",
+      "follow_up_of": "C1",
+      "kind": "save",
+      "surface": "map"
+    }
+  ]
+}

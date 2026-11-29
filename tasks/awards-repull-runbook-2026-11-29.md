@@ -272,3 +272,56 @@ npx tsx scripts/awards-dup-txn-cleanup.ts --apply
   bq query --nouse_legacy_sql < scripts/usaspending-ingest/rebuild-recipients-from-awards.sql
   ```
   Or let the next weekly run do it.
+
+---
+
+## STEP 2, on the data-repair contract (supersedes the 2a / 2b command lines above)
+
+Both repairs now run through `src/lib/data-repair/contract.ts`:
+
+- `--dry` measures the live pre-state and prints the plan (count, filter, 3 samples, expected post-state).
+  - It writes the plan file to `~/.mindy/repair-plans/<name>-<hash12>.json` (outside the repo) and prints the hash.
+- `--apply --plan <hash12>` re-measures. If anything drifted, it **refuses before writing**.
+  - It then applies and verifies the post-state.
+  - Every run is appended to `~/.mindy/repair-plans/runs.jsonl` (who, when, plan, outcome, count).
+
+```bash
+export CLOUDSDK_PYTHON=/opt/homebrew/bin/python3.14
+```
+
+### 2a. solicitation_identifier May–June dip
+
+```bash
+npx tsx scripts/repairs/awards-window-repull.ts --from 2026-05-04 --to 2026-06-13 --dry
+```
+
+Show Eric the printed plan. On his OK, apply with the hash it printed:
+
+```bash
+npx tsx scripts/repairs/awards-window-repull.ts --from 2026-05-04 --to 2026-06-13 --apply --plan <hash12>
+```
+
+- The pre-state is the window's own rows, txns and with-solicitation-id counts.
+- The expected post-state:
+  - the window holds at least USAspending's transaction count;
+  - the solicitation_identifier fill increased.
+- The apply is the existing identity-asserted ingest (`--from --to --apply`, 90-minute poll).
+
+### 2b. The 140 duplicates
+
+```bash
+npx tsx scripts/awards-dup-txn-cleanup.ts --dry
+```
+
+Show Eric the printed plan, then apply with its hash:
+
+```bash
+npx tsx scripts/awards-dup-txn-cleanup.ts --apply --plan <hash12>
+```
+
+- The pre-state is the pinned pairs, their row fingerprints, the $38,462,048.71, the classes and the keepers.
+- The expected post-state: 140 rows for the pinned ids, and 0 duplicated txn_ids.
+- Then rebuild recipients:
+  ```bash
+  bq query --nouse_legacy_sql < scripts/usaspending-ingest/rebuild-recipients-from-awards.sql
+  ```

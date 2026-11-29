@@ -12,11 +12,13 @@
  */
 import { checkRateLimit } from '@/lib/rate-limit';
 
-export type VaultLimitKind = 'upload' | 'parse';
+export type VaultLimitKind = 'upload' | 'parse' | 'rebuild';
 
 export const VAULT_LIMITS: Record<VaultLimitKind, { limit: number; windowSeconds: number }> = {
   upload: { limit: 30, windowSeconds: 3600 },
   parse: { limit: 20, windowSeconds: 3600 },
+  // Capability Statement Rebuild: SAM + warehouse reads, one LLM write and a Vault save per run.
+  rebuild: { limit: 10, windowSeconds: 3600 },
 };
 
 const localHits = new Map<string, number[]>();
@@ -50,6 +52,8 @@ export async function checkVaultLimit(
     retryAfterSeconds,
     message: kind === 'upload'
       ? 'You have uploaded a lot of files in the last hour. Nothing was saved. Try again a little later.'
-      : 'You have run a lot of document reads in the last hour. Try again a little later.',
+      : kind === 'rebuild'
+        ? 'You have rebuilt a lot of capability statements in the last hour. Nothing was saved. Try again a little later.'
+        : 'You have run a lot of document reads in the last hour. Try again a little later.',
   };
 }

@@ -1,0 +1,182 @@
+/**
+ * Duplicate awards transactions — pinned, verified cleanup (2026-11-29).
+ * Record: tasks/awards-warehouse-duplicate-txn-2026-11-28.md · runbook: tasks/awards-repull-runbook-2026-11-29.md.
+ *
+ * Claude Local measured (read-only, 2026-11-29): 140 txn_ids each stored exactly twice, $38,462,048.71 counted twice;
+ * classes identical_core 107 · redated 25 (same FY) · redated 8 (spans FY). This module RE-DERIVES that set by
+ * query (no CSV), refuses unless it reproduces the approved count and dollars exactly, decides ONE keeper per
+ * txn_id by an explicit rule, and renders ONE BigQuery transaction that rewrites exactly those rows.
+ *
+ * Keeper rule:
+ *   - identical_core (same action_date, mod_number, obligation): either copy is the same transaction; keep the
+ *     copy with the lowest row fingerprint (FARM_FINGERPRINT(TO_JSON_STRING(row))) — deterministic, and when the
+ *     two rows are byte-identical it does not matter which survives.
+ *   - redated (action_date differs): keep the copy whose action_date equals what USASpending publishes NOW for
+ *     that exact transaction. Looked up by id: USASpending's transaction id is 'CONT_TX_' + txn_id (verified
+ *     2026-11-29 on CONT_IDV_FA850124D0002_9700). No match, two matches, or a failed lookup → the run REFUSES
+ *     (never "keep the newer one" by guess).
+ *   - Any pair whose obligations differ, or any changed_same_date pair, → REFUSE (not the approved population).
+ *
+ * The write (BigQuery cannot delete one of two byte-identical rows by predicate): inside ONE transaction,
+ * copy the keepers to a temp table, delete every row of the pinned txn_ids, re-insert the keepers, with an
+ * ASSERT after each step (140 kept, 280 deleted, 140 inserted, 140 left). Any mismatch rolls the whole thing back.
+ */
+
+export const APPROVED = { dupKeys: 140, extraObligation: '38462048.71' } as const;
+
+const TXN_ID = /^[A-Za-z0-9_.-]{6,120}$/;
+const FP = /^-?\d{1,20}$/;
+
+export interface DupRow {
+  txn_id: string;
+  award_id: string;
+  fiscal_year: number | string | null;
+  action_date: string;
+  mod_number: string | null;
+  /** BIGNUMERIC as string (exact cents). */
+  obligation: string | null;
+  /** FARM_FINGERPRINT(TO_JSON_STRING(row)) as a string. */
+  row_fp: string;
+}
+
+export type DupClass = 'identical_core' | 'redated' | 'changed_same_date';
+
+export interface DupPair {
+  txn_id: string;
+  award_id: string;
+  cls: DupClass;
+  rows: DupRow[];
+}
+
+/** Read-only: every row of every txn_id stored more than once. One scan of the table. */
+export function dupSelectionSql(awards: string): string {
+  return `
+    WITH d AS (
+      SELECT txn_id FROM ${awards} WHERE txn_id IS NOT NULL AND txn_id != ''
+      GROUP BY txn_id HAVING COUNT(*) > 1
+    )
+    SELECT t.txn_id, t.award_id, t.fiscal_year, CAST(t.action_date AS STRING) AS action_date, t.mod_number,
+           CAST(CAST(t.obligation_amount AS BIGNUMERIC) AS STRING) AS obligation,
+           CAST(FARM_FINGERPRINT(TO_JSON_STRING(t)) AS STRING) AS row_fp
+    FROM ${awards} t JOIN d USING (txn_id)
+    ORDER BY t.txn_id, t.action_date`;
+}
+
+const cents = (v: string | null) => (v == null || v === '' ? null : Math.round(Number(v) * 100));
+
+export function groupPairs(rows: DupRow[]): DupPair[] {
+  const by = new Map<string, DupRow[]>();
+  for (const r of rows) by.set(r.txn_id, [...(by.get(r.txn_id) ?? []), r]);
+  return [...by.entries()].map(([txn_id, rs]) => {
+    const core = new Set(rs.map((r) => `${r.action_date}|${r.mod_number ?? ''}|${cents(r.obligation)}`));
+    const dates = new Set(rs.map((r) => r.action_date));
+    const cls: DupClass = core.size === 1 ? 'identical_core' : dates.size > 1 ? 'redated' : 'changed_same_date';
+    return { txn_id, award_id: rs[0].award_id, cls, rows: rs };
+  });
+}
+
+export interface Verified { pairs: DupPair[]; extraObligation: string; classes: Record<string, number> }
+
+/** Refuses unless the selection is exactly the approved population: 140 pairs of 2, equal amounts, the approved dollars. */
+export function verifyDupPopulation(rows: DupRow[], approved: { dupKeys: number; extraObligation: string } = APPROVED): Verified {
+  const pairs = groupPairs(rows);
+  const problems: string[] = [];
+  if (pairs.length !== approved.dupKeys) problems.push(`${pairs.length} duplicated txn_ids, approved ${approved.dupKeys}`);
+  const notTwo = pairs.filter((p) => p.rows.length !== 2);
+  if (notTwo.length) problems.push(`${notTwo.length} txn_id(s) not stored exactly twice (e.g. ${notTwo[0].txn_id} ×${notTwo[0].rows.length})`);
+  const amountDiffers = pairs.filter((p) => new Set(p.rows.map((r) => cents(r.obligation))).size !== 1);
+  if (amountDiffers.length) problems.push(`${amountDiffers.length} pair(s) with differing obligations (e.g. ${amountDiffers[0].txn_id})`);
+  const changed = pairs.filter((p) => p.cls === 'changed_same_date');
+  if (changed.length) problems.push(`${changed.length} changed_same_date pair(s) (e.g. ${changed[0].txn_id})`);
+  for (const r of rows) {
+    if (!TXN_ID.test(r.txn_id)) problems.push(`unsafe txn_id ${JSON.stringify(r.txn_id)}`);
+    if (!FP.test(r.row_fp)) problems.push(`bad fingerprint for ${r.txn_id}`);
+    if (r.fiscal_year == null) problems.push(`${r.txn_id} has a NULL fiscal_year (the partition-bounded delete would miss it)`);
+  }
+  // Extra = the second copy's amount per pair (amounts are equal within a pair, checked above).
+  const extraCents = pairs.reduce((a, p) => a + (cents(p.rows[0].obligation) ?? 0) * (p.rows.length - 1), 0);
+  const extraObligation = (extraCents / 100).toFixed(2);
+  if (Math.abs(extraCents - Math.round(Number(approved.extraObligation) * 100)) > 0) {
+    problems.push(`double-counted obligation ${extraObligation}, approved ${approved.extraObligation}`);
+  }
+  if (problems.length) throw new Error(`refused: the duplicate set is not the approved population — ${[...new Set(problems)].slice(0, 8).join(' | ')}`);
+  const classes: Record<string, number> = {};
+  for (const p of pairs) {
+    const spans = new Set(p.rows.map((r) => Number(r.fiscal_year))).size > 1;
+    const k = p.cls === 'redated' ? (spans ? 'redated_spans_fy' : 'redated_same_fy') : p.cls;
+    classes[k] = (classes[k] ?? 0) + 1;
+  }
+  return { pairs, extraObligation, classes };
+}
+
+/** USASpending's id for one of our transactions. */
+export const sourceTransactionId = (txnId: string) => `CONT_TX_${txnId}`;
+
+export interface Keeper { txn_id: string; keep_fp: string; rule: 'identical_lowest_fingerprint' | 'redated_matches_source'; source_action_date?: string }
+
+/**
+ * One keeper per pair. `sourceDates` maps txn_id → the action_date USASpending publishes now for
+ * 'CONT_TX_' + txn_id (only needed for redated pairs). A redated pair without a usable source date refuses.
+ */
+export function chooseKeepers(pairs: DupPair[], sourceDates: Map<string, string | null>): Keeper[] {
+  const refused: string[] = [];
+  const keepers: Keeper[] = [];
+  for (const p of pairs) {
+    if (p.cls === 'identical_core') {
+      const fp = [...p.rows].sort((a, b) => (BigInt(a.row_fp) < BigInt(b.row_fp) ? -1 : 1))[0].row_fp;
+      keepers.push({ txn_id: p.txn_id, keep_fp: fp, rule: 'identical_lowest_fingerprint' });
+      continue;
+    }
+    const src = sourceDates.get(p.txn_id) ?? null;
+    const match = src ? p.rows.filter((r) => r.action_date === src) : [];
+    if (!src || match.length !== 1) {
+      refused.push(`${p.txn_id} (source action_date ${src ?? 'unavailable'}; warehouse ${p.rows.map((r) => r.action_date).join(' / ')})`);
+      continue;
+    }
+    keepers.push({ txn_id: p.txn_id, keep_fp: match[0].row_fp, rule: 'redated_matches_source', source_action_date: src });
+  }
+  if (refused.length) throw new Error(`refused: ${refused.length} redated pair(s) have no single copy matching USASpending's current action_date — ${refused.slice(0, 5).join('; ')}`);
+  return keepers;
+}
+
+/** The one transaction. Every literal is validated; every step asserts its exact count. */
+export function dupCleanupScript(awards: string, pairs: DupPair[], keepers: Keeper[]): string {
+  if (keepers.length !== pairs.length) throw new Error('refused: a keeper is required for every pair');
+  const ids = pairs.map((p) => p.txn_id);
+  for (const id of ids) if (!TXN_ID.test(id)) throw new Error(`refused: unsafe txn_id ${id}`);
+  for (const k of keepers) if (!FP.test(k.keep_fp)) throw new Error(`refused: bad fingerprint ${k.keep_fp}`);
+  const years = [...new Set(pairs.flatMap((p) => p.rows.map((r) => Number(r.fiscal_year))))].sort((a, b) => a - b);
+  for (const y of years) if (!Number.isInteger(y) || y < 2000 || y > 2100) throw new Error(`refused: fiscal year ${y}`);
+  const rowCount = pairs.reduce((a, p) => a + p.rows.length, 0);
+  const n = pairs.length;
+  const idList = ids.map((id) => `'${id}'`).join(', ');
+  const keepList = keepers.map((k) => `STRUCT('${k.txn_id}' AS txn_id, '${k.keep_fp}' AS fp)`).join(',\n      ');
+  return `
+BEGIN TRANSACTION;
+
+CREATE TEMP TABLE dup_keep AS
+SELECT t.* FROM ${awards} t
+WHERE t.fiscal_year IN (${years.join(', ')})
+  AND t.txn_id IN (${idList})
+  AND STRUCT(t.txn_id AS txn_id, CAST(FARM_FINGERPRINT(TO_JSON_STRING(t)) AS STRING) AS fp) IN UNNEST([
+      ${keepList}
+  ])
+QUALIFY ROW_NUMBER() OVER (PARTITION BY t.txn_id) = 1;
+ASSERT (SELECT COUNT(*) FROM dup_keep) = ${n} AS 'dup cleanup: expected ${n} keepers';
+ASSERT (SELECT COUNT(DISTINCT txn_id) FROM dup_keep) = ${n} AS 'dup cleanup: expected one keeper per txn_id';
+
+DELETE FROM ${awards}
+WHERE fiscal_year IN (${years.join(', ')})
+  AND txn_id IN (${idList});
+ASSERT @@row_count = ${rowCount} AS 'dup cleanup: expected to delete exactly ${rowCount} rows';
+
+INSERT INTO ${awards} SELECT * FROM dup_keep;
+ASSERT @@row_count = ${n} AS 'dup cleanup: expected to re-insert exactly ${n} keepers';
+
+ASSERT (
+  SELECT COUNT(*) FROM ${awards} WHERE fiscal_year IN (${years.join(', ')}) AND txn_id IN (${idList})
+) = ${n} AS 'dup cleanup: expected exactly one row per pinned txn_id afterwards';
+
+COMMIT TRANSACTION;
+`;
+}
