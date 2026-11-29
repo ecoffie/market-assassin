@@ -33,6 +33,15 @@ import {
 import { awardRelevance, type AwardRelevance } from './award-relevance';
 import { queryAwardsByAwardingOffice, type OfficeAwardLookup, type OfficeAwardRow } from './office-awards';
 import { usaSpendingSubtierRewrite } from '@/lib/usaspending/awarding-agency-filter';
+import {
+  applyParentVehicleFallback,
+  competitionFactsFor,
+  setAsideLabelFromRecord,
+  usaspendingCompetitionLookup,
+  type CompetitionFacts,
+  type CompetitionLookup,
+} from '@/lib/opportunities/competition-facts';
+import { parseAwardLineage } from '@/lib/recompete/award-lineage';
 
 export interface AwardRow {
   contractNumber: GroundedField<string>;
@@ -41,6 +50,13 @@ export interface AwardRow {
   procurementMethod: GroundedField<string>;
   offerors: GroundedField<number>;
   amount: GroundedField<{ value: number; label: string }>;
+  /**
+   * The award's other reported dollar facts, each with its own label (obligated, current award amount, ceiling are
+   * DIFFERENT facts). Shown under the amount figure; never summed or swapped.
+   */
+  otherAmounts?: Array<{ value: number; label: string }>;
+  /** award_record = this award's own USAspending record; parent_vehicle = the vehicle the order sits under. */
+  offerorsSource?: 'award_record' | 'parent_vehicle';
   periodOfPerformance: GroundedField<string>;
   naics: GroundedField<string>;
   psc: GroundedField<string>;
@@ -82,7 +98,13 @@ export interface Section9 {
 
 export interface BuildSection9Opts {
   officeAwardLookup?: OfficeAwardLookup;
+  /** The shared award-record competition lookup (default: USAspending, cached 7 days). */
+  competitionLookup?: CompetitionLookup;
 }
+
+/** How many of the largest office awards get their competition read from the award record (cost + time bound). */
+export const SECTION9_COMPETITION_ROWS = 8;
+const SECTION9_COMPETITION_BUDGET_MS = 6000;
 
 const norm = (s: unknown): string => String(s ?? '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
 
@@ -288,6 +310,13 @@ function amountField(row: Record<string, unknown>, ev: ReturnType<typeof evidenc
   return unknown('the source did not report an award amount for this row', [ev]);
 }
 
+/** The reported amounts after the one shown as the figure, each labelled (obligated → current → ceiling). */
+function otherAmounts(row: Record<string, unknown>): Array<{ value: number; label: string }> {
+  const keys: Array<[string, string]> = [['obligated', 'obligated'], ['currentValue', 'current award amount (base and exercised options)'], ['ceiling', 'ceiling (base and all options)']];
+  const present = keys.filter(([k]) => typeof row[k] === 'number' && Number.isFinite(row[k] as number));
+  return present.slice(1).map(([k, label]) => ({ value: row[k] as number, label }));
+}
+
 function str(row: Record<string, unknown>, keys: string[]): string | undefined {
   for (const k of keys) {
     const v = row[k];
@@ -309,7 +338,7 @@ function awardRowFromSource(
   const url = str(row, ['usaSpendingUrl', 'usaspending_link', 'usaspendingUrl']);
   const office = str(row, ['awardingOffice', 'awarding_office', 'awardingOfficeCode']);
   return {
-    contractNumber: fieldFrom(row, ['awardId', 'piid', 'contract_number', 'generatedId'], 'the source did not report a contract number', ev),
+    contractNumber: fieldFrom(row, ['displayContractNumber', 'awardId', 'piid', 'contract_number', 'generatedId'], 'the source did not report a contract number', ev),
     recipient: fieldFrom(row, ['recipientName', 'recipient', 'recipient_name'], 'the source did not report a recipient', ev),
     awardType: fieldFrom(row, ['awardType', 'contractType', 'type_of_contract_pricing', 'pricingType'], 'the source did not report a contract type', ev),
     procurementMethod: fieldFrom(row, ['procurementMethod', 'extentCompeted', 'extent_competed', 'setAside', 'set_aside'], 'the source did not report a procurement method / extent competed', ev),
@@ -323,6 +352,7 @@ function awardRowFromSource(
       return unknown('the source did not report the number of offerors', [ev]);
     })(),
     amount: amountField(row, ev),
+    ...(otherAmounts(row).length ? { otherAmounts: otherAmounts(row) } : {}),
     periodOfPerformance: (() => {
       const s = str(row, ['startDate', 'popStart', 'period_of_performance_start_date']);
       const e = str(row, ['endDate', 'popEnd', 'period_of_performance_current_end_date']);
@@ -339,9 +369,20 @@ function awardRowFromSource(
   };
 }
 
+/**
+ * The contract number as printed. An order's own PIID (often a bare "0063") is meaningless without its vehicle, and
+ * the same short PIID recurs under different vehicles at one office, so an order always prints with its parent.
+ */
+export function officeContractNumber(row: Pick<OfficeAwardRow, 'piid' | 'parentPiid'>): string {
+  const piid = String(row.piid || '').trim();
+  const parent = String(row.parentPiid || '').trim();
+  return parent && parent.toUpperCase() !== piid.toUpperCase() ? `${piid} (order under ${parent})` : piid;
+}
+
 function officeRowAsSource(row: OfficeAwardRow): Record<string, unknown> {
   const gid = row.awardId || '';
   return {
+    displayContractNumber: officeContractNumber(row),
     awardId: row.piid,
     piid: row.piid,
     recipientName: row.recipientName,
@@ -367,6 +408,80 @@ function officeRowAsSource(row: OfficeAwardRow): Record<string, unknown> {
       ? `https://www.usaspending.gov/award/${gid}`
       : `https://www.usaspending.gov/keyword_search/${encodeURIComponent(row.piid)}`,
   };
+}
+
+const EXTENT_LABEL: Record<string, string> = {
+  'FULL AND OPEN COMPETITION': 'Full and open competition',
+  'FULL AND OPEN COMPETITION AFTER EXCLUSION OF SOURCES': 'Competed after exclusion of sources (set-aside)',
+  'NOT COMPETED': 'Not competed',
+  'NOT AVAILABLE FOR COMPETITION': 'Not available for competition',
+  'NOT COMPETED UNDER SAP': 'Not competed (simplified acquisition)',
+  'COMPETED UNDER SAP': 'Competed (simplified acquisition)',
+  'FOLLOW ON TO COMPETED ACTION': 'Follow-on to a competed action',
+  'NON-COMPETITIVE DELIVERY ORDER': 'Non-competitive delivery order',
+};
+
+function extentLabel(raw: string | null | undefined): string | null {
+  const k = String(raw || '').trim().toUpperCase();
+  if (!k) return null;
+  return EXTENT_LABEL[k] ?? k.charAt(0) + k.slice(1).toLowerCase();
+}
+
+/**
+ * Fill offers / procurement method / options-to for the largest rows from the award record (pure merge into `awards`).
+ * A row whose record could not be read keeps its "not in the warehouse copy" unknowns. Never a zero for unreported.
+ */
+async function enrichFromCompetitionRecords(
+  awards: AwardRow[],
+  rows: OfficeAwardRow[],
+  lookup: CompetitionLookup,
+  calls: ToolCall[],
+): Promise<void> {
+  const n = Math.min(awards.length, rows.length, SECTION9_COMPETITION_ROWS);
+  const ids = rows.slice(0, n).map((r) => r.awardId).filter((id) => /^CONT_(AWD|IDV)_/i.test(id));
+  if (!ids.length) return;
+  const started = Date.now();
+  let facts: Map<string, CompetitionFacts>;
+  try {
+    facts = await competitionFactsFor(ids, lookup, { budgetMs: SECTION9_COMPETITION_BUDGET_MS });
+    const orderParent = new Map<string, string>();
+    for (const id of ids) {
+      const parent = parseAwardLineage({ contract_id: id }).parent_vehicle_id;
+      if (parent) orderParent.set(id, parent);
+    }
+    await applyParentVehicleFallback(facts, orderParent, lookup, SECTION9_COMPETITION_BUDGET_MS - (Date.now() - started));
+  } catch (err) {
+    calls.push({ tool: 'usaspending.award_competition', args: { award_ids: ids }, evidence: evidence('USAspending award record (competition)', { award_ids: ids }), ok: false, error: err instanceof Error ? err.message : String(err) });
+    return;
+  }
+  const checked = [...facts.values()].filter((f) => f.source !== 'none').length;
+  calls.push({ tool: 'usaspending.award_competition', args: { award_ids: ids }, evidence: evidence('USAspending award record (competition)', { award_ids: ids }), ok: true, result: { checked, of: ids.length } });
+  for (let i = 0; i < n; i++) {
+    const row = rows[i]!;
+    const f = facts.get(row.awardId);
+    if (!f || f.source === 'none') continue;
+    const ev = evidence('USAspending award record (competition)', { award_id: row.awardId }, `https://www.usaspending.gov/award/${row.awardId}`);
+    const a = awards[i]!;
+    const fromParent = f.source === 'usaspending_parent_idv';
+    if (f.offers_received != null) {
+      a.offerors = f.offers_received === 0
+        ? ({ state: 'true_zero', value: 0, label: 'offers received, as reported on the award record', evidence: ev } as GroundedField<number>)
+        : value(f.offers_received, ev);
+      a.offerorsSource = f.offers_source === 'usaspending_parent_idv' ? 'parent_vehicle' : 'award_record';
+    }
+    const extent = extentLabel(f.extent_competed);
+    const setAside = setAsideLabelFromRecord(f.set_aside_reported);
+    if (extent || setAside) {
+      const parts = [extent, setAside ? `set-aside: ${setAside}${f.set_aside_source === 'usaspending_parent_idv' ? ' (from the parent vehicle)' : ''}` : null].filter(Boolean);
+      a.procurementMethod = value(`${parts.join('; ')}${fromParent && extent ? ' (from the parent vehicle; the order record did not state it)' : ''}`, ev);
+    }
+    // Options remaining, from the award's OWN record only (never the vehicle's).
+    const cur = f.award_record?.period_current_end ?? null;
+    const pot = f.award_record?.period_potential_end ?? null;
+    if (cur && pot && pot > cur && a.periodOfPerformance.state === 'value') {
+      a.periodOfPerformance = value(`${(a.periodOfPerformance as { value: string }).value} (options to ${pot})`, a.periodOfPerformance.evidence);
+    }
+  }
 }
 
 export async function buildSection9(
@@ -476,6 +591,7 @@ export async function buildSection9(
         strictScopeResult: 'empty',
       }));
     } else {
+      const inScope: OfficeAwardRow[] = [];
       for (const row of officeResult.rows) {
         const src = officeRowAsSource(row);
         const klass = classifyAwardAgainstScope(scope, src);
@@ -483,7 +599,12 @@ export async function buildSection9(
         const url = typeof src.usaSpendingUrl === 'string' ? src.usaSpendingUrl : undefined;
         const ev = evidence(officeEv.source, { ...officeQuery, award: row.piid }, url);
         awards.push(awardRowFromSource(src, ev, 'in_scope'));
+        inScope.push(row);
       }
+      // The warehouse copy carries no offers / extent-competed columns. Read them (and the set-aside and options) from
+      // each award's own USAspending record for the largest rows, with orders falling back to their parent vehicle,
+      // labelled: the same shared lookup and rule as get_expiring_contracts and the Map recompete card.
+      await enrichFromCompetitionRecords(awards, inScope, opts?.competitionLookup ?? usaspendingCompetitionLookup, calls);
       awardsFinding = value(
         `${awards.length} award(s) made by contracting office ${scope.contractingOfficeCode}, matched on the awarding office code (BUYER / CONTRACTING HISTORY). Work at the installation bought by another agency is listed separately as installation context.`,
         officeEv,

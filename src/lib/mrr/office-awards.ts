@@ -12,6 +12,8 @@ import { BQ_TABLES, bqJobOptions, bqQuery } from '@/lib/bigquery/client';
 
 export interface OfficeAwardRow {
   piid: string;
+  /** The parent vehicle's PIID when this award is an order under an IDV/BPA. '' = none recorded. */
+  parentPiid?: string;
   recipientName: string;
   recipientUei: string;
   /**
@@ -84,6 +86,7 @@ export async function queryAwardsByAwardingOffice(
   try {
     const rows = await bqQuery<{
       piid: string;
+      parent_piid?: string | null;
       recipient_name: string | null;
       recipient_uei: string | null;
       obligated_net: number | string | null;
@@ -112,6 +115,7 @@ export async function queryAwardsByAwardingOffice(
         SELECT
           award_id,
           ANY_VALUE(piid) AS piid,
+          ANY_VALUE(parent_piid) AS parent_piid,
           ANY_VALUE(recipient_name) AS recipient_name,
           ANY_VALUE(recipient_uei) AS recipient_uei,
           SUM(obligation_amount) AS obligated_net,
@@ -161,6 +165,7 @@ export async function queryAwardsByAwardingOffice(
       if (r.as_of && (!asOf || r.as_of > asOf)) asOf = r.as_of;
       return {
         piid: String(r.piid || ''),
+        parentPiid: String(r.parent_piid || '').trim(),
         recipientName: String(r.recipient_name || ''),
         recipientUei: String(r.recipient_uei || ''),
         // null stays null (not reported); a reported 0 stays 0.
