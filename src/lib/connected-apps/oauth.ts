@@ -167,9 +167,10 @@ async function tokenRequest(provider: Provider, params: Record<string, string>, 
   });
   const j = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (!res.ok || typeof j.access_token !== 'string') {
-    // Sanitized: provider error code only, never tokens or bodies.
+    // Sanitized: the provider error code drives behaviour; its error_description is kept only for the server log
+    // (oauth-log.ts sanitizes it). Never tokens, never the rest of the body, never sent to the browser.
     const code = typeof j.error === 'string' ? j.error : `http_${res.status}`;
-    throw new OAuthError(code);
+    throw new OAuthError(code, typeof j.error_description === 'string' ? j.error_description : undefined);
   }
   return {
     accessToken: j.access_token,
@@ -180,7 +181,8 @@ async function tokenRequest(provider: Provider, params: Record<string, string>, 
 }
 
 export class OAuthError extends Error {
-  constructor(public code: string) { super(`oauth_error:${code}`); }
+  /** `detail` is the provider's error_description, for the sanitized server log only (never the redirect). */
+  constructor(public code: string, public detail?: string) { super(`oauth_error:${code}`); }
   /** The grant is dead (revoked/expired): the user must reconnect. */
   get needsReauth(): boolean { return this.code === 'invalid_grant' || this.code === 'interaction_required' || this.code === 'consent_required'; }
 }
