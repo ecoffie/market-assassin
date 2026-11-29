@@ -1,0 +1,217 @@
+/**
+ * Daily key and OAuth-client health (Agent 4, 2026-11-29; Eric spent ~3 hours one week re-entering and debugging keys).
+ *
+ * For each external credential: the cheapest AUTHENTICATED no-op call, classified as
+ *   pass            the provider accepted the credential
+ *   fail            the provider rejected it (401/403, invalid_client, domain not verified, required key missing)
+ *   unknown         we could not tell: network error, timeout, 429 throttling, 5xx. NEVER reported as fail.
+ *   not_configured  an optional credential that is not set (e.g. connected apps not enabled yet)
+ *
+ * Secrecy rules (tested): a key, its prefix or any response body is never returned, logged or emailed. From a response
+ * we keep only the HTTP status and, for OAuth and Resend errors, ONE allow-listed error code.
+ *
+ * Network calls are injected (`fetchImpl`) so every classification is unit-tested without touching providers.
+ */
+import { clientCreds, endpoints, redirectUri } from '@/lib/connected-apps/config';
+
+export type CredentialStatus = 'pass' | 'fail' | 'unknown' | 'not_configured';
+
+export interface CredentialResult {
+  /** Stable name, e.g. "anthropic", "sam:SAM_API_KEY", "oauth:google". Never contains a secret. */
+  credential: string;
+  status: CredentialStatus;
+  /** HTTP status of the decisive call, or null when no response arrived. */
+  http_status: number | null;
+  /** A fixed reason code from REASONS, never provider text. */
+  reason: Reason;
+}
+
+export const REASONS = [
+  'ok', 'missing', 'rejected', 'throttled', 'provider_error', 'network_error', 'timeout', 'unexpected_status',
+  'invalid_client', 'unauthorized_client', 'domain_not_verified', 'domain_missing', 'restricted_key',
+  'duplicate_of_SAM_API_KEY', 'discovery_failed',
+] as const;
+export type Reason = (typeof REASONS)[number];
+
+type Env = Record<string, string | undefined>;
+type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
+
+const TIMEOUT_MS = 10_000;
+const UA = 'mindy-credential-health/1';
+
+/** One call with a timeout. Returns the Response, or a classified "no response". Never throws. */
+async function call(fetchImpl: FetchLike, url: string, init: RequestInit = {}): Promise<Response | 'timeout' | 'network_error'> {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), TIMEOUT_MS);
+  try {
+    return await fetchImpl(url, { ...init, signal: ctl.signal, headers: { 'user-agent': UA, ...(init.headers as Record<string, string> | undefined) } });
+  } catch (e) {
+    return (e as Error)?.name === 'AbortError' ? 'timeout' : 'network_error';
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+/** Read one string field from a JSON body; anything else in the body is discarded unread. */
+async function field(res: Response, name: string): Promise<string | null> {
+  try {
+    const j = (await res.json()) as Record<string, unknown>;
+    const v = j?.[name];
+    return typeof v === 'string' ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+function noResponse(credential: string, r: 'timeout' | 'network_error'): CredentialResult {
+  return { credential, status: 'unknown', http_status: null, reason: r };
+}
+
+/** Generic API-key classification by status: 2xx pass, 401/403 fail, 429/5xx unknown. */
+function byStatus(credential: string, status: number): CredentialResult {
+  if (status >= 200 && status < 300) return { credential, status: 'pass', http_status: status, reason: 'ok' };
+  if (status === 401 || status === 403) return { credential, status: 'fail', http_status: status, reason: 'rejected' };
+  if (status === 429) return { credential, status: 'unknown', http_status: status, reason: 'throttled' };
+  if (status >= 500) return { credential, status: 'unknown', http_status: status, reason: 'provider_error' };
+  return { credential, status: 'unknown', http_status: status, reason: 'unexpected_status' };
+}
+
+export async function checkAnthropic(env: Env, fetchImpl: FetchLike): Promise<CredentialResult> {
+  const key = env.ANTHROPIC_API_KEY;
+  if (!key) return { credential: 'anthropic', status: 'fail', http_status: null, reason: 'missing' };
+  const res = await call(fetchImpl, 'https://api.anthropic.com/v1/models?limit=1', {
+    headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' },
+  });
+  if (typeof res === 'string') return noResponse('anthropic', res);
+  return byStatus('anthropic', res.status);
+}
+
+/** SAM keys the app reads. SAM_API_KEY is required; the rest are optional and deduplicated by value. */
+export const SAM_KEY_VARS = [
+  'SAM_API_KEY', 'SAM_API_KEY_BACKUP', 'SAM_GOV_API_KEY', 'SAM_ENTITY_API_KEY',
+  'SAM_CONTRACT_AWARDS_API_KEY', 'SAM_SUBAWARD_API_KEY', 'SAM_HIERARCHY_API_KEY',
+] as const;
+
+/** Today in SAM's MM/DD/YYYY. One opportunities search with limit=1: the smallest authenticated SAM request. */
+function samDate(d: Date): string {
+  return `${String(d.getUTCMonth() + 1).padStart(2, '0')}/${String(d.getUTCDate()).padStart(2, '0')}/${d.getUTCFullYear()}`;
+}
+
+export async function checkSamKeys(env: Env, fetchImpl: FetchLike, now = new Date()): Promise<CredentialResult[]> {
+  const out: CredentialResult[] = [];
+  const primary = env.SAM_API_KEY;
+  for (const name of SAM_KEY_VARS) {
+    const credential = `sam:${name}`;
+    const key = env[name];
+    if (!key) {
+      out.push({ credential, status: name === 'SAM_API_KEY' ? 'fail' : 'not_configured', http_status: null, reason: 'missing' });
+      continue;
+    }
+    if (name !== 'SAM_API_KEY' && key === primary) {
+      // Same key as the primary: one call per distinct key (the SAM quota is shared and metered).
+      out.push({ credential, status: out[0]?.status ?? 'unknown', http_status: out[0]?.http_status ?? null, reason: 'duplicate_of_SAM_API_KEY' });
+      continue;
+    }
+    const day = samDate(now);
+    const url = `https://api.sam.gov/opportunities/v2/search?limit=1&postedFrom=${encodeURIComponent(day)}&postedTo=${encodeURIComponent(day)}&api_key=${encodeURIComponent(key)}`;
+    const res = await call(fetchImpl, url);
+    out.push(typeof res === 'string' ? noResponse(credential, res) : byStatus(credential, res.status));
+  }
+  return out;
+}
+
+export const RESEND_SENDING_DOMAIN = 'mail.getmindy.ai';
+
+export async function checkResend(env: Env, fetchImpl: FetchLike): Promise<CredentialResult> {
+  const credential = 'resend';
+  const key = env.RESEND_API_KEY;
+  if (!key) return { credential, status: 'fail', http_status: null, reason: 'missing' };
+  const res = await call(fetchImpl, 'https://api.resend.com/domains', { headers: { authorization: `Bearer ${key}` } });
+  if (typeof res === 'string') return noResponse(credential, res);
+  if (res.status === 401 || res.status === 403) {
+    // A sending-only (restricted) key authenticates but may not list domains: the key works, the domain is unchecked.
+    const name = await field(res, 'name');
+    if (name === 'restricted_api_key') return { credential, status: 'pass', http_status: res.status, reason: 'restricted_key' };
+    return { credential, status: 'fail', http_status: res.status, reason: 'rejected' };
+  }
+  if (!res.ok) return byStatus(credential, res.status);
+  try {
+    const j = (await res.json()) as { data?: Array<{ name?: unknown; status?: unknown }> };
+    const d = (j.data || []).find((x) => x?.name === RESEND_SENDING_DOMAIN);
+    if (!d) return { credential, status: 'fail', http_status: res.status, reason: 'domain_missing' };
+    if (d.status !== 'verified') return { credential, status: 'fail', http_status: res.status, reason: 'domain_not_verified' };
+    return { credential, status: 'pass', http_status: res.status, reason: 'ok' };
+  } catch {
+    return { credential, status: 'unknown', http_status: res.status, reason: 'unexpected_status' };
+  }
+}
+
+/**
+ * OAuth client check without user consent: discovery, then the token endpoint with the real client credentials and a
+ * deliberately invalid authorization code. A valid client gets `invalid_grant` (the code is bad); a bad secret or
+ * unknown client gets `invalid_client` / `unauthorized_client`. No token is ever issued.
+ */
+export async function checkOAuthClient(provider: 'google' | 'microsoft', env: Env, fetchImpl: FetchLike): Promise<CredentialResult> {
+  const credential = `oauth:${provider}`;
+  const creds = clientCreds(provider, env);
+  if (!creds) return { credential, status: 'not_configured', http_status: null, reason: 'missing' };
+  const tenant = env.CONNECTED_APPS_MICROSOFT_TENANT || 'common';
+  const discoveryUrl = provider === 'google'
+    ? 'https://accounts.google.com/.well-known/openid-configuration'
+    : `https://login.microsoftonline.com/${encodeURIComponent(tenant)}/v2.0/.well-known/openid-configuration`;
+  const disc = await call(fetchImpl, discoveryUrl);
+  if (typeof disc === 'string') return noResponse(credential, disc);
+  if (!disc.ok) return { credential, status: 'unknown', http_status: disc.status, reason: 'discovery_failed' };
+
+  const body = new URLSearchParams({
+    grant_type: 'authorization_code',
+    code: 'mindy-credential-health-check-invalid-code',
+    redirect_uri: redirectUri(env),
+    client_id: creds.clientId,
+    client_secret: creds.clientSecret,
+  });
+  const res = await call(fetchImpl, endpoints(provider, env).token, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: body.toString(),
+  });
+  if (typeof res === 'string') return noResponse(credential, res);
+  const code = await field(res, 'error');
+  if (code === 'invalid_grant') return { credential, status: 'pass', http_status: res.status, reason: 'ok' };
+  if (code === 'invalid_client') return { credential, status: 'fail', http_status: res.status, reason: 'invalid_client' };
+  if (code === 'unauthorized_client') return { credential, status: 'fail', http_status: res.status, reason: 'unauthorized_client' };
+  if (res.status === 429) return { credential, status: 'unknown', http_status: res.status, reason: 'throttled' };
+  if (res.status >= 500) return { credential, status: 'unknown', http_status: res.status, reason: 'provider_error' };
+  return { credential, status: 'unknown', http_status: res.status, reason: 'unexpected_status' };
+}
+
+export async function runCredentialHealth(env: Env = process.env, fetchImpl: FetchLike = fetch, now = new Date()): Promise<CredentialResult[]> {
+  const [anthropic, sam, resend, google, microsoft] = await Promise.all([
+    checkAnthropic(env, fetchImpl),
+    checkSamKeys(env, fetchImpl, now),
+    checkResend(env, fetchImpl),
+    checkOAuthClient('google', env, fetchImpl),
+    checkOAuthClient('microsoft', env, fetchImpl),
+  ]);
+  return [anthropic, ...sam, resend, google, microsoft];
+}
+
+export function summarize(results: CredentialResult[]): { outcome: 'pass' | 'fail' | 'unknown'; failed: CredentialResult[]; unknown: CredentialResult[]; line: string } {
+  const failed = results.filter((r) => r.status === 'fail');
+  const unknown = results.filter((r) => r.status === 'unknown');
+  const outcome = failed.length ? 'fail' : unknown.length ? 'unknown' : 'pass';
+  const line = results.map((r) => `${r.credential}=${r.status}${r.http_status ? `(${r.http_status})` : ''}${r.reason !== 'ok' ? `:${r.reason}` : ''}`).join(' ');
+  return { outcome, failed, unknown, line };
+}
+
+/** Plain-text-safe HTML for the alert email: credential names, statuses, HTTP codes and reason codes only. */
+export function alertHtml(results: CredentialResult[], checkedAt: string): string {
+  const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+  const rows = results
+    .filter((r) => r.status === 'fail' || r.status === 'unknown')
+    .map((r) => `<li><strong>${esc(r.credential)}</strong>: ${r.status}${r.http_status ? ` (HTTP ${r.http_status})` : ''}, ${esc(r.reason)}</li>`)
+    .join('');
+  return `<p>The daily credential check found a problem (${esc(checkedAt)}).</p><ul>${rows}</ul>`
+    + '<p>"fail" means the provider rejected the credential. "unknown" means the check could not reach the provider; it is not a failure.</p>'
+    + '<p>Details: run <code>/api/cron/credential-health?test=true</code> as an admin.</p>';
+}
