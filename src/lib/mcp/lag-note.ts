@@ -69,10 +69,15 @@ export function lagNoteFor(name: string, result: unknown, args: Record<string, u
   return { rule: 'dod_90_day', source: DOD_LAG_SOURCE, source_url: DOD_LAG_SOURCE_URL, applies: appliesFor(name, meta, args), text: DOD_LAG_TEXT };
 }
 
-/** Sets `_meta.lag` on a time-series tool result (in place). Never throws; never overwrites a tool's own `lag`. */
+/**
+ * Sets `_meta.lag` on a time-series tool result (in place) when the delay applies or may apply (true / 'unknown').
+ * Never when the tool's own check says it does not (applies false). Never throws; never overwrites a tool's own `lag`.
+ */
 export function annotateLag(name: string, result: unknown, args: Record<string, unknown> = {}): void {
   const lag = lagNoteFor(name, result, args);
-  if (!lag) return;
+  // applies:false = the tool checked and the delay does not apply (a civilian agency, an older window): no field, so
+  // nothing invites a "not yet published" reason for a thin civilian result (Agent 4 review, 2026-11-29).
+  if (!lag || lag.applies === false) return;
   const r = result as { _meta?: Record<string, unknown> };
   if (!r._meta || typeof r._meta !== 'object') r._meta = {};
   if (r._meta.lag === undefined) r._meta.lag = lag;
