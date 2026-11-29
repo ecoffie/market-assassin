@@ -26,6 +26,9 @@ describe('least-competition / where-to-start method (Claude + MCP, as written)',
   it('the answer order and what to leave out', () => {
     expect(COMPETITION_AND_START_PLAYBOOK).toMatch(/\(1\) where I would start, in 2 to 3 lines: one buyer, one line of work, one first target with its date; \(2\) why: 3 contracts/);
     expect(COMPETITION_AND_START_PLAYBOOK).toMatch(/\(5\) one refinement question/);
+    // First live regression run (2026-11-29, C1/C2/C6): the answer order had no slot for the coverage line, so answers
+    // following it dropped the line the COVERAGE rule requires. It now sits first in step (3), even for a single pick.
+    expect(COMPETITION_AND_START_PLAYBOOK).toMatch(/\(3\) how crowded: FIRST the coverage line whenever the answer picks or ranks by competition or bidder count, even with a single pick \(quote _meta\.competition\.coverage_line VERBATIM; with none, "offers reported on X of Y candidates"\)/);
     expect(COMPETITION_AND_START_PLAYBOOK).toMatch(/Leave out: NAICS jargon, long lists \(no 40-row tables\), and asking for company details before giving value/);
   });
   it('research mode carries it', () => {
