@@ -49,6 +49,24 @@ const P = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
 beforeEach(() => { urls.length = 0; bodies.length = 0; posts.length = 0; sessionStorage.clear(); document.body.innerHTML = ''; Element.prototype.scrollIntoView = () => {}; });
 
 describe('MindyChatPanel: record confirm cards (Phase C)', () => {
+  it('"Not now" writes nothing and announces nothing', async () => {
+    sse = [
+      JSON.stringify({ type: 'token', content: 'Click Move to put it in Bidding.' }),
+      JSON.stringify({ type: 'action', id: 'r2', name: 'pursuits.set_stage', args: { pursuit_id: P, stage: 'bidding' }, needs_confirm: true }),
+      JSON.stringify({ type: 'done' }),
+    ];
+    const changed = vi.fn();
+    window.addEventListener('mindy:records-changed', changed);
+    const el = await ask(vi.fn());
+    expect((el.querySelector('[data-testid="record-action-confirm"]') as HTMLButtonElement).textContent).toBe('Move');
+    await act(async () => { (el.querySelector('[data-testid="record-action-dismiss"]') as HTMLButtonElement).click(); });
+    expect(posts).toEqual([]);
+    expect(changed).not.toHaveBeenCalled();
+    expect(el.querySelector('[data-testid="record-action"]')?.getAttribute('data-state')).toBe('dismissed');
+    expect(el.querySelector('[data-testid="record-action-confirm"]')).toBeNull();
+    window.removeEventListener('mindy:records-changed', changed);
+  });
+
   it('pursuits.add renders "Add"; the click posts the confirmed write to mindy-actions and shows the route line', async () => {
     sse = [
       JSON.stringify({ type: 'token', content: 'Click Add to put it in My Pursuits.' }),
