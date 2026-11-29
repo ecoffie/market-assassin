@@ -5,10 +5,11 @@ const h = vi.hoisted(() => ({
   authed: true, flag: true, limited: false,
   scope: { kind: 'client', email: 'coach@example.com', workspaceId: 'ws-1', vaultEmail: 'ws-1@clients.getmindy.ai' } as Record<string, unknown>,
   runArgs: [] as unknown[],
+  limitCalls: 0,
 }));
 vi.mock('@/lib/api-auth', () => ({ verifyUserOwnsEmail: async (_r: unknown, email: string) => (h.authed ? { authenticated: true, email } : { authenticated: false, error: 'Unauthorized' }) }));
 vi.mock('@/lib/vault/flags', () => ({ vaultDocEnabledFor: () => h.flag }));
-vi.mock('@/lib/vault/rate-limits', () => ({ checkVaultLimit: async () => (h.limited ? { allowed: false, retryAfterSeconds: 60, message: 'slow down' } : { allowed: true }) }));
+vi.mock('@/lib/vault/rate-limits', () => ({ checkVaultLimit: async () => { h.limitCalls += 1; return h.limited ? { allowed: false, retryAfterSeconds: 60, message: 'slow down' } : { allowed: true }; } }));
 vi.mock('@/lib/chat/chat-acting-scope', async (orig) => ({ ...(await orig<typeof import('@/lib/chat/chat-acting-scope')>()), resolveChatActingScope: async () => h.scope }));
 vi.mock('@/lib/chat/generate-document-tool', () => ({ makeGenerateDocumentTool: () => ({ execute: async () => ({ ok: true, version: 1, files: [{ format: 'docx', document_id: 'd1' }] }) }) }));
 vi.mock('@/lib/capstat-rebuild/deps', () => ({ productionRebuildDeps: () => ({ sam: vi.fn(), awards: vi.fn(), upload: vi.fn(), writer: vi.fn(), today: () => '2026-11-29', save: vi.fn() }) }));
@@ -19,7 +20,7 @@ vi.mock('@supabase/supabase-js', () => ({ createClient: () => ({ storage: {}, fr
 const req = (body: Record<string, unknown>) => new NextRequest('http://localhost/api/app/client-package', { method: 'POST', body: JSON.stringify({ email: 'coach@example.com', uei: 'ZZTEST000001', ...body }) });
 
 describe('POST /api/app/client-package', () => {
-  beforeEach(() => { h.authed = true; h.flag = true; h.limited = false; h.scope = { kind: 'client', email: 'coach@example.com', workspaceId: 'ws-1', vaultEmail: 'ws-1@clients.getmindy.ai' }; h.runArgs = []; });
+  beforeEach(() => { h.authed = true; h.flag = true; h.limited = false; h.scope = { kind: 'client', email: 'coach@example.com', workspaceId: 'ws-1', vaultEmail: 'ws-1@clients.getmindy.ai' }; h.runArgs = []; h.limitCalls = 0; });
 
   it('gates: bad UEI 400, signed out 401, flag off 404, rate limit 429; nothing runs', async () => {
     const { POST } = await import('./route');
@@ -39,6 +40,7 @@ describe('POST /api/app/client-package', () => {
     h.scope = { kind: 'unavailable', email: 'coach@example.com' };
     expect((await POST(req({}))).status).toBe(409);
     expect(h.runArgs).toEqual([]);
+    expect(h.limitCalls).toBe(0); // a refused run never uses one of the hourly runs
   });
 
   it('in client scope: runs for that client workspace with the org’s client name and returns the index', async () => {
