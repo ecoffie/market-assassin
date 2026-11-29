@@ -220,8 +220,8 @@ describe('an empty orbital_status never renders 0 or "Nothing waiting"', () => {
   it('the scene guards every "needs you" surface with NEEDS_REPORTED and never prints 0 or "Nothing waiting" unreported', () => {
     const src = readFileSync(join(__dirname, '../../..', 'src/app/admin/orbital/orbital-scene.js'), 'utf8');
     expect(src).toMatch(/NEEDS_REPORTED = s\.needs_you_reported === true/);
-    expect(src).toMatch(/!NEEDS_REPORTED \? 'Not reported to Orbital yet' : n \?/); // plaque
-    expect(src).toMatch(/textContent = NEEDS_REPORTED \? String\(n\) : '\\u2014'/); // header Needs you
+    expect(src).toMatch(/gl\.textContent = NA\.plaqueText\(WAITING, batch\)/); // plaque: "Not reported" when unreported (needs-alert.unit.test.ts)
+    expect(src).toMatch(/getElementById\('cEric'\)\.textContent = n == null \? '\\u2014' : String\(n\)/); // header Needs you
     expect(src).toMatch(/set\('riDesk', NEEDS_REPORTED \?/);
     expect(src).toMatch(/!NEEDS_REPORTED \? NOT_REPORTED : list\.length/); // approval checkpoint
     expect(src).not.toMatch(/'No work on the feed\.'/);
@@ -257,7 +257,8 @@ describe('writer-token rows are reported, never verified', () => {
     const src = readFileSync(join(__dirname, '../../..', 'src/app/admin/orbital/orbital-scene.js'), 'utf8');
     expect(src).toMatch(/via \? 'via Release Bay \\u00b7 ' : ''/);
     expect(src).toMatch(/reported via Release Bay channel, not verified/);
-    expect(src).toMatch(/reported \\u00b7 approve in Release Bay/);
+    expect(src).toMatch(/NA\.plaqueText\(WAITING, batch\)/); // "N waiting · approve in Release Bay" (needs-alert.js)
+    expect(readFileSync(join(__dirname, '../../..', 'src/app/admin/orbital/needs-alert.js'), 'utf8')).toMatch(/waiting \u00b7 approve in Release Bay/);
     expect(src).toMatch(/reported for your decision \\u2014 approve in Release Bay/);
     expect(src).not.toMatch(/need your decision`/);
   });
