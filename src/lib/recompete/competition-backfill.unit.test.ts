@@ -86,6 +86,8 @@ describe('migration', () => {
     expect(sql).toMatch(/competition_class IN \('competed', 'not_competed', 'unknown'\)/);
     expect(sql).not.toMatch(/set_aside_type\s*=/);
     expect(sql).not.toMatch(/^\s*(DELETE|TRUNCATE|DROP|INSERT)\b/im);
+    expect(sql).toMatch(/REVOKE ALL ON FUNCTION bulk_update_recompete_competition\(jsonb\) FROM PUBLIC, anon, authenticated;/);
+    expect(sql).toMatch(/GRANT EXECUTE ON FUNCTION bulk_update_recompete_competition\(jsonb\) TO service_role;/);
   });
   it('the RPC only overwrites offers/type on a warehouse match', () => {
     expect(sql).toMatch(/number_of_offers\s+= CASE WHEN r\.competition_fields_source IS NOT NULL THEN r\.number_of_offers ELSE t\.number_of_offers END/);

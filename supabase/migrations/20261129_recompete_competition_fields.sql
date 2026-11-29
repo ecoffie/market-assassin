@@ -65,3 +65,6 @@ AS $$
 $$;
 
 REVOKE ALL ON FUNCTION bulk_update_recompete_competition(jsonb) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION bulk_update_recompete_competition(jsonb) TO service_role;
+-- recompete_opportunities itself is an existing table: its client grants are out of scope here (the lock-down pass,
+-- scripts/verify-migration.ts --inventory). This file adds columns only.
