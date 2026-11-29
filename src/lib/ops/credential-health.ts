@@ -204,7 +204,7 @@ export function summarize(results: CredentialResult[]): { outcome: 'pass' | 'fai
   return { outcome, failed, unknown, line };
 }
 
-/** Plain-text-safe HTML for the alert email: credential names, statuses, HTTP codes and reason codes only. */
+/** HTML for the ops alert (sendOpsAlert turns it into Slack text): names, statuses, HTTP and reason codes only. */
 export function alertHtml(results: CredentialResult[], checkedAt: string): string {
   const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
   const rows = results

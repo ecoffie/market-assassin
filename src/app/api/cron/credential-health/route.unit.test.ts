@@ -1,4 +1,4 @@
-/** /api/cron/credential-health: auth first, 503 + one alert on fail, no alert on unknown or in test mode. */
+/** /api/cron/credential-health: auth first, 503 + one Slack ops alert on fail, no alert on unknown or in test mode. */
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { NextRequest, NextResponse } from 'next/server';
 
@@ -14,7 +14,7 @@ vi.mock('@/lib/cron/cron-request-auth', () => ({
   authorizeCronRequest: async () => (h.authOk ? { ok: true, via: 'cron_secret' } : { ok: false, response: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) }),
 }));
 vi.mock('@/lib/cron-self-report', () => ({ reportCronOutcome: (...a: unknown[]) => h.report(...a) }));
-vi.mock('@/lib/send-email', () => ({ sendEmail: (...a: unknown[]) => h.send(...a) }));
+vi.mock('@/lib/ops-alert', () => ({ sendOpsAlert: (...a: unknown[]) => h.send(...a) }));
 vi.mock('@/lib/ops/credential-health', async (orig) => ({
   ...(await orig<typeof import('@/lib/ops/credential-health')>()),
   runCredentialHealth: (...a: unknown[]) => h.run(...a),
@@ -26,7 +26,7 @@ describe('GET /api/cron/credential-health', () => {
   beforeEach(() => {
     h.authOk = true;
     h.run.mockReset(); h.send.mockReset(); h.report.mockReset();
-    h.send.mockResolvedValue(true);
+    h.send.mockResolvedValue({ ok: true });
   });
 
   it('rejects without the cron secret before any provider call', async () => {
@@ -55,7 +55,7 @@ describe('GET /api/cron/credential-health', () => {
     expect(h.report).not.toHaveBeenCalled();
   });
 
-  it('a failure → 503, one transactional alert to admin@getmindy.ai, and a self-reported error', async () => {
+  it('a failure → 503, one ops alert (Slack), and a self-reported error', async () => {
     h.run.mockResolvedValue([
       { credential: 'anthropic', status: 'pass', http_status: 200, reason: 'ok' },
       { credential: 'oauth:google', status: 'fail', http_status: 401, reason: 'invalid_client' },
@@ -64,7 +64,8 @@ describe('GET /api/cron/credential-health', () => {
     const res = await GET(req());
     expect(res.status).toBe(503);
     expect(h.send).toHaveBeenCalledTimes(1);
-    expect(h.send.mock.calls[0]![0]).toMatchObject({ to: 'admin@getmindy.ai', transactional: true, emailType: 'credential_health_alert' });
+    expect(h.send.mock.calls[0]![0]).toMatchObject({ emailType: 'credential_health_alert' });
+    expect((await res.clone().json()).alerted).toBe(true);
     expect(h.send.mock.calls[0]![0].subject).toContain('oauth:google');
     expect(h.report).toHaveBeenCalledWith('credential-health', 'error', expect.stringContaining('oauth:google(401:invalid_client)'));
   });
@@ -78,9 +79,9 @@ describe('GET /api/cron/credential-health', () => {
     expect(h.send).not.toHaveBeenCalled();
   });
 
-  it('a failed alert send still returns 503 (cron_job_runs records it)', async () => {
+  it('a failed ops alert still returns 503 (cron_job_runs is the backstop)', async () => {
     h.run.mockResolvedValue([{ credential: 'resend', status: 'fail', http_status: 401, reason: 'rejected' }]);
-    h.send.mockRejectedValue(new Error('Email provider unavailable'));
+    h.send.mockResolvedValue({ ok: false, error: 'slack down' });
     const { GET } = await import('./route');
     const res = await GET(req());
     expect(res.status).toBe(503);
