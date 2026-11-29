@@ -345,7 +345,10 @@ function officeRowAsSource(row: OfficeAwardRow): Record<string, unknown> {
     awardId: row.piid,
     piid: row.piid,
     recipientName: row.recipientName,
-    awardAmount: row.awardAmount,
+    // Separate facts, labelled separately by amountField (obligated first). Never the ceiling as "obligated".
+    obligated: row.obligatedNet ?? undefined,
+    currentValue: row.currentValue ?? undefined,
+    ceiling: row.ceiling ?? undefined,
     description: row.description,
     startDate: row.startDate,
     endDate: row.endDate,

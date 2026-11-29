@@ -122,6 +122,8 @@ interface DepthBusiness {
   city?: string | null;
   pocName?: string | null;
   certifications?: string[];
+  /** assess_market_depth's per-certification currency (#2608): current / expired / unknown / not_confirmed. */
+  certificationStatus?: Array<{ program?: string; status?: string; expires_on?: string | null; note?: string }>;
   totalObligated?: number;
   awardCount?: number;
   distinctAgencyCount?: number;
@@ -151,6 +153,21 @@ function pickSocio(certs: string[] | undefined): string[] {
     if (SOCIO_LABELS.has(t) && !out.includes(t)) out.push(t);
   }
   return out;
+}
+
+/**
+ * The §11 socio-economic cell, qualified (MRR audit, 2026-11-28). A bare "8(a), WOSB" in an acquisition document
+ * reads as held certifications. Only a CURRENT dated SBA record says "SBA-certified"; everything else (an undated
+ * HUBZone, a WOSB / SDVOSB / VOSB only listed in SAM, or no status from the source) says "listed in SAM; SBA
+ * certification not confirmed". Expired certifications are already removed upstream (assess_market_depth).
+ */
+export function qualifiedSocioLabels(b: Pick<DepthBusiness, 'certifications' | 'certificationStatus'>): string[] {
+  const status = Array.isArray(b.certificationStatus) ? b.certificationStatus : [];
+  return pickSocio(b.certifications).map((program) => {
+    const e = status.find((x) => x?.program === program);
+    if (e?.status === 'current' && e.expires_on) return `${program} (SBA-certified, record valid through ${e.expires_on})`;
+    return `${program} (listed in SAM; SBA certification not confirmed)`;
+  });
 }
 
 function richness(b: DepthBusiness): number {
@@ -222,7 +239,7 @@ function buildSupplierRow(
     last ? `last action ${last}` : null,
   ].filter(Boolean);
 
-  const socio = pickSocio(b.certifications);
+  const socio = qualifiedSocioLabels(b);
   const uei = typeof b.uei === 'string' ? b.uei.trim() : '';
 
   const size = describeSamSizeForRequirement({

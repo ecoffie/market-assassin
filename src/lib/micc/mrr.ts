@@ -57,8 +57,10 @@ export async function buildMrr(input: MrrInput): Promise<MrrResult> {
   // ship-REPAIR market. In an MRR the CO always gives the code, so use it.
   const [history, smbAll, smbSmall, codeMarket, coverage] = await Promise.all([
     procurementHistoryByCode({ psc, naics, limit: 15, liveBq: true }).catch(() => [] as ProcurementHistoryRow[]),
-    findCapableSmallBusinesses({ psc, naics, maxObligated: 100_000_000, limit: 50, liveBq: true }).catch(() => ({ rows: [] as CapableSmbRow[], total: 0 })),
-    findCapableSmallBusinesses({ psc, naics, maxObligated: 25_000_000, limit: 1, liveBq: true }).catch(() => ({ rows: [] as CapableSmbRow[], total: 0 })),
+    // A thrown query is UNKNOWN (total null), never 0: a 0 here became "Only 0 small business(es) … recommend full
+    // and open" in an acquisition file (MRR audit, 2026-11-28).
+    findCapableSmallBusinesses({ psc, naics, maxObligated: 100_000_000, limit: 50, liveBq: true }).catch(() => ({ rows: [] as CapableSmbRow[], total: null })),
+    findCapableSmallBusinesses({ psc, naics, maxObligated: 25_000_000, limit: 1, liveBq: true }).catch(() => ({ rows: [] as CapableSmbRow[], total: null })),
     (psc || naics) ? codeMarketSize({ psc, naics }).catch(() => null) : Promise.resolve(null),
     keyword
       ? queryKeywordCoverage(keyword).then((r) => {
@@ -89,7 +91,9 @@ export async function buildMrr(input: MrrInput): Promise<MrrResult> {
   // of two": 2+ capable small businesses → set-aside is supportable).
   const smallEnough = smallBusinessCount;
   let recommendedSetAside = 'Full and open competition';
-  let rationale = `Only ${smallEnough} small business(es) with relevant award history were found — below the threshold to support a set-aside; recommend full and open with small-business participation encouraged.`;
+  // What the count IS: firms with relevant award history whose net contract-award total is $25M or less
+  // (findCapableSmallBusinesses). It is NOT a SAM size determination; the wording says so.
+  let rationale = `Only ${smallEnough} firm(s) with relevant award history and a contract total of $25M or less were found (a dollar screen, not a SAM size determination) — below the threshold to support a set-aside; recommend full and open with small-business participation encouraged.`;
 
   if (smallEnough === null) {
     // No count = NO RECOMMENDATION. Never let "we could not measure the market" become
@@ -103,7 +107,7 @@ export async function buildMrr(input: MrrInput): Promise<MrrResult> {
   } else if (smallEnough >= 2) {
     const saWinners = setAsideWinners;
     recommendedSetAside = 'Small business set-aside';
-    rationale = `${smallEnough} small businesses with relevant award history were identified (FAR 19 "rule of two" supported); at least ${saWinners} of the top suppliers shown in §11 have won small-business set-aside work in this space. A small-business set-aside is recommended; review §11 for specific socioeconomic categories (8(a)/HUBZone/SDVOSB/WOSB).`;
+    rationale = `${smallEnough} firms with relevant award history and a contract total of $25M or less were identified (a dollar screen, not a SAM size determination; confirm size in SAM before relying on it) — FAR 19 "rule of two" supported; at least ${saWinners} of the top suppliers shown in §11 have won small-business set-aside work in this space. A small-business set-aside is recommended; review §11 for specific socioeconomic categories (8(a)/HUBZone/SDVOSB/WOSB).`;
   }
 
   return {

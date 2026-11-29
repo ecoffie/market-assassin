@@ -14,7 +14,15 @@ export interface OfficeAwardRow {
   piid: string;
   recipientName: string;
   recipientUei: string;
-  awardAmount: number;
+  /**
+   * NET obligations on this award over its whole life to date (deobligations included, each transaction counted
+   * once). null = not reported. Never the ceiling.
+   */
+  obligatedNet: number | null;
+  /** Current award value (base + exercised options) on the award's latest transaction. null = not reported. */
+  currentValue: number | null;
+  /** Ceiling (base + all options) on the award's latest transaction. null = not reported. */
+  ceiling: number | null;
   description: string;
   startDate: string;
   endDate: string;
@@ -29,6 +37,12 @@ export interface OfficeAwardRow {
   awardType: string;
   awardId: string;
   asOf: string | null;
+}
+
+function numOrNull(v: number | string | null | undefined): number | null {
+  if (v === null || v === undefined || v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
 }
 
 export interface OfficeAwardLookupResult {
@@ -72,7 +86,9 @@ export async function queryAwardsByAwardingOffice(
       piid: string;
       recipient_name: string | null;
       recipient_uei: string | null;
-      award_amount: number | string | null;
+      obligated_net: number | string | null;
+      current_value: number | string | null;
+      ceiling: number | string | null;
       description: string | null;
       start_date: string | null;
       end_date: string | null;
@@ -88,12 +104,19 @@ export async function queryAwardsByAwardingOffice(
       award_id: string | null;
       as_of: string | null;
     }>({
+      // One row per AWARD (award_id is unique; a PIID is not: older orders reuse short PIIDs under different
+      // vehicles). Each transaction counted once (the warehouse holds at least one duplicated txn, 2026-11-28).
+      // Obligated / current / ceiling are DIFFERENT facts and are returned separately (the old
+      // COALESCE(potential, current, obligated) put a CEILING where §9 labels "award lifetime total to date").
       query: `
         SELECT
-          piid,
+          award_id,
+          ANY_VALUE(piid) AS piid,
           ANY_VALUE(recipient_name) AS recipient_name,
           ANY_VALUE(recipient_uei) AS recipient_uei,
-          MAX(COALESCE(potential_award_value, current_award_value, total_obligated, 0)) AS award_amount,
+          SUM(obligation_amount) AS obligated_net,
+          ARRAY_AGG(current_award_value IGNORE NULLS ORDER BY action_date DESC, mod_number DESC LIMIT 1)[SAFE_OFFSET(0)] AS current_value,
+          ARRAY_AGG(potential_award_value IGNORE NULLS ORDER BY action_date DESC, mod_number DESC LIMIT 1)[SAFE_OFFSET(0)] AS ceiling,
           ANY_VALUE(description) AS description,
           CAST(MIN(pop_start_date) AS STRING) AS start_date,
           CAST(MAX(pop_end_date) AS STRING) AS end_date,
@@ -106,16 +129,19 @@ export async function queryAwardsByAwardingOffice(
           ANY_VALUE(pop_state) AS pop_state,
           ANY_VALUE(pop_city) AS pop_city,
           ANY_VALUE(contract_pricing_type) AS award_type,
-          ANY_VALUE(award_id) AS award_id,
           CAST(MAX(action_date) AS STRING) AS as_of
-        FROM ${BQ_TABLES.awards}
-        WHERE awarding_office_code = @office
-          AND (@naics = '' OR naics_code = @naics)
-          AND (@psc = '' OR psc_code = @psc)
-          AND (@popState = '' OR pop_state = @popState)
-          AND piid IS NOT NULL AND TRIM(piid) != ''
-        GROUP BY piid
-        ORDER BY award_amount DESC
+        FROM (
+          SELECT * FROM ${BQ_TABLES.awards}
+          WHERE awarding_office_code = @office
+            AND (@naics = '' OR naics_code = @naics)
+            AND (@psc = '' OR psc_code = @psc)
+            AND (@popState = '' OR pop_state = @popState)
+            AND award_id IS NOT NULL AND piid IS NOT NULL AND TRIM(piid) != ''
+          QUALIFY ROW_NUMBER() OVER (PARTITION BY txn_id) = 1
+        )
+        GROUP BY award_id
+        -- Largest contracts first (same selection intent as before); ordering only, never displayed as a value.
+        ORDER BY COALESCE(ceiling, current_value, obligated_net) DESC NULLS LAST
         LIMIT @limit
       `,
       params: { office: officeCode, naics, psc, popState, limit },
@@ -137,7 +163,10 @@ export async function queryAwardsByAwardingOffice(
         piid: String(r.piid || ''),
         recipientName: String(r.recipient_name || ''),
         recipientUei: String(r.recipient_uei || ''),
-        awardAmount: Number(r.award_amount) || 0,
+        // null stays null (not reported); a reported 0 stays 0.
+        obligatedNet: numOrNull(r.obligated_net),
+        currentValue: numOrNull(r.current_value),
+        ceiling: numOrNull(r.ceiling),
         description: String(r.description || ''),
         startDate: String(r.start_date || ''),
         endDate: String(r.end_date || ''),

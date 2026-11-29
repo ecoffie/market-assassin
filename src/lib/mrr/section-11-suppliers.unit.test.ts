@@ -7,7 +7,7 @@
  * - One corporate family / two UEIs → raw=2, deduplicatedFamilyCount=1
  */
 import { describe, it, expect } from 'vitest';
-import { buildSection11 } from './section-11-suppliers';
+import { buildSection11, qualifiedSocioLabels } from './section-11-suppliers';
 import { normalizeRequirement } from './normalizer';
 import type { CorporateFamilyResolution, EvidenceRef } from './types';
 
@@ -308,7 +308,7 @@ describe('§11 field honesty', () => {
     expect(row.businessSize.state).toBe('unknown');
     expect(JSON.stringify(row.cage)).not.toContain('"value":""');
     expect(JSON.stringify(row.businessSize)).not.toMatch(/"value":false/);
-    expect(row.socioeconomic).toMatchObject({ state: 'value', value: ['HUBZone'] });
+    expect(row.socioeconomic).toMatchObject({ state: 'value', value: ['HUBZone (listed in SAM; SBA certification not confirmed)'] });
     expect(row.capabilityEvidence.state).toBe('value');
     expect(row.relevantAwardEvidence.state).toBe('value');
   });
@@ -521,3 +521,26 @@ describe('§11 sample semantics — matching census vs evaluated sample vs eligi
     expect(blob).not.toMatch(/complete 50-row sample of 43/);
   });
 });
+
+describe('§11 socio-economic labels are qualified (no bare designation in an acquisition document)', () => {
+  it('only a current dated SBA record says SBA-certified; everything else is "listed in SAM; not confirmed"', () => {
+    expect(qualifiedSocioLabels({
+      certifications: ['8(a)', 'HUBZone', 'WOSB', 'SDVOSB', 'Minority Owned'],
+      certificationStatus: [
+        { program: '8(a)', status: 'current', expires_on: '2029-08-14' },
+        { program: 'HUBZone', status: 'unknown', expires_on: null },
+        { program: 'WOSB', status: 'not_confirmed', expires_on: null },
+      ],
+    })).toEqual([
+      '8(a) (SBA-certified, record valid through 2029-08-14)',
+      'HUBZone (listed in SAM; SBA certification not confirmed)',
+      'WOSB (listed in SAM; SBA certification not confirmed)',
+      'SDVOSB (listed in SAM; SBA certification not confirmed)',
+    ]);
+  });
+  it('no status from the source (older evidence) never upgrades to SBA-certified', () => {
+    expect(qualifiedSocioLabels({ certifications: ['8(a)'] })).toEqual(['8(a) (listed in SAM; SBA certification not confirmed)']);
+    expect(qualifiedSocioLabels({ certifications: [] })).toEqual([]);
+  });
+});
+
