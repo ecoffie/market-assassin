@@ -11,6 +11,11 @@
  *   npx tsx scripts/ask-mindy-baseline.mts --compare <beforeDir> <afterDir> [--md <file>]
  *       # before/after grade table from two runs' summary.json (or the fixture's official baseline via
  *       # --compare official <afterDir>); exits 1 on any regression — a regression blocks release
+ *   npx tsx scripts/ask-mindy-baseline.mts --set claude-mcp-baseline --host <preview> --email <TEST account> [--only B1,B4] [--md <file>]
+ *       # the Claude + Mindy MCP baseline benchmark (tasks/claude-mcp-baseline-benchmark-design.md): uploads each
+ *       # prompt's SYNTHETIC attachments to a fresh conversation, asks, and grades deterministically against the
+ *       # stored operator transcript (benchmark-grade.ts); exits 1 when any HARD dimension is worse.
+ *       # Mode is the account's: research for an allowlisted account; run B4S with a standard-mode account.
  *
  * - A partial is reported separately and never counted as a pass.
  * - Output goes OUTSIDE the repo by default (answers can carry customer-adjacent data).
@@ -18,10 +23,12 @@
  * - Exits non-zero unless every scenario passes.
  */
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, basename } from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { grade, type Scenario, type ToolEvidence } from '../src/lib/chat/eval/grade';
 import { compareRuns, type GradeRow } from '../src/lib/chat/eval/compare';
+import { BENCHMARK_DIR, loadBenchmarkPrompts, promptsToRun, gradeRow, gateTable, blocksRelease } from '../src/lib/chat/eval/benchmark-run';
 
 const arg = (k: string, d?: string) => {
   const i = process.argv.indexOf(`--${k}`);
@@ -34,7 +41,7 @@ const fixture = JSON.parse(readFileSync(join(process.cwd(), 'tests/fixtures/ask-
 const only = arg('only') ? new Set(arg('only')!.split(',')) : null;
 const scenarios = fixture.scenarios.filter((s) => !only || only.has(s.id));
 
-type Run = { answer: string; evidence: ToolEvidence[]; notices: string[]; ms: number; error: string | null; sessionId: string | null };
+type Run = { answer: string; evidence: ToolEvidence[]; notices: string[]; ms: number; error: string | null; sessionId: string | null; engine: 'research' | 'standard' };
 
 function evidenceFromTraces(traces: Array<{ tools?: Array<Record<string, unknown>> }>): ToolEvidence[] {
   return traces.flatMap((t) => (t.tools ?? []).map((x) => ({
@@ -44,17 +51,18 @@ function evidenceFromTraces(traces: Array<{ tools?: Array<Record<string, unknown
   })));
 }
 
-async function ask(host: string, email: string, token: string, prompt: string): Promise<Run> {
+async function ask(host: string, email: string, token: string, prompt: string, sessionId0?: string): Promise<Run> {
   const started = Date.now();
   const res = await fetch(`${host}/api/app/chat`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-mi-auth-token': token },
-    body: JSON.stringify({ email, message: prompt, history: [] }),
+    body: JSON.stringify({ email, message: prompt, history: [], ...(sessionId0 ? { sessionId: sessionId0 } : {}) }),
   });
-  if (!res.ok || !res.body) return { answer: '', evidence: [], notices: [], ms: Date.now() - started, error: `HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`, sessionId: null };
+  if (!res.ok || !res.body) return { answer: '', evidence: [], notices: [], ms: Date.now() - started, error: `HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`, sessionId: null, engine: 'standard' };
   const reader = res.body.getReader();
   const dec = new TextDecoder();
   let buf = '', answer = '', sessionId: string | null = null, error: string | null = null;
+  let engine: Run['engine'] = 'standard';
   const notices: string[] = [];
   const traces: Array<{ tools?: Array<Record<string, unknown>> }> = [];
   for (;;) {
@@ -71,11 +79,12 @@ async function ask(host: string, email: string, token: string, prompt: string): 
         else if (e.type === 'notice' || e.type === 'truncated') notices.push(e.code || e.type);
         else if (e.type === 'trace') traces.push(e);
         else if (e.type === 'session') sessionId = e.sessionId;
+        else if (e.type === 'mode' && e.mode === 'research') engine = 'research';
         else if (e.type === 'error') error = e.message;
       } catch { /* keep-alive */ }
     }
   }
-  return { answer, evidence: evidenceFromTraces(traces), notices, ms: Date.now() - started, error, sessionId };
+  return { answer, evidence: evidenceFromTraces(traces), notices, ms: Date.now() - started, error, sessionId, engine };
 }
 
 function report(rows: Array<{ id: string; verdict: string; failures: string[]; partials: string[]; ms?: number }>) {
@@ -127,6 +136,40 @@ if (!email || !token) {
   console.error('Required: --email <account> and --token <MI auth token> (or MI_AUTH_TOKEN), or --regrade <dir>');
   process.exit(2);
 }
+if (arg('set')) {
+  if (arg('set') !== 'claude-mcp-baseline') { console.error(`Unknown --set ${arg('set')} (known: claude-mcp-baseline)`); process.exit(2); }
+  const set = loadBenchmarkPrompts();
+  const prompts = promptsToRun(set.prompts, only);
+  const dir = arg('out', join(tmpdir(), `claude-mcp-benchmark-${new Date().toISOString().replace(/[:.]/g, '-')}`))!;
+  mkdirSync(dir, { recursive: true });
+  const rows = [];
+  for (const p of prompts) {
+    const sid = randomUUID();
+    let uploadError: string | null = null;
+    for (const f of p.attachments ?? []) {
+      const form = new FormData();
+      form.append('file', new Blob([readFileSync(join(process.cwd(), BENCHMARK_DIR, f))], { type: 'text/plain' }), basename(f));
+      const up = await fetch(`${host}/api/app/chat/documents?email=${encodeURIComponent(email)}&session_id=${sid}`, { method: 'POST', headers: { 'x-mi-auth-token': token }, body: form });
+      if (!up.ok) { uploadError = `upload ${basename(f)}: HTTP ${up.status} ${(await up.text()).slice(0, 160)}`; break; }
+    }
+    const r: Run = uploadError
+      ? { answer: '', evidence: [], notices: [], ms: 0, error: uploadError, sessionId: sid, engine: 'standard' }
+      : await ask(host, email, token, p.prompt, sid);
+    if (!r.error && !r.evidence.length) console.warn(`  ${p.id}: no trace events — start the server with ASK_MINDY_TRACE_EVENTS=true (preview/local)`);
+    const row = gradeRow(p, r);
+    if (row.mode_mismatch) console.warn(`  ${p.id}: answered by ${row.engine}, prompt expects ${p.mode} (use an account in that mode)`);
+    rows.push(row);
+    writeFileSync(join(dir, `${p.id}.json`), JSON.stringify({ prompt: p, ...r, row }, null, 2));
+  }
+  const table = gateTable(rows);
+  writeFileSync(join(dir, 'summary.json'), JSON.stringify({ host, set: 'claude-mcp-baseline', version: set.version, at: new Date().toISOString(), rows }, null, 2));
+  console.log(table);
+  console.log(`\nAnswers and evidence: ${dir}`);
+  const md = arg('md');
+  if (md) writeFileSync(md, `${table}\n`);
+  process.exit(blocksRelease(rows) ? 1 : 0);
+}
+
 const outDir = arg('out', join(tmpdir(), `ask-mindy-baseline-${new Date().toISOString().replace(/[:.]/g, '-')}`))!;
 mkdirSync(outDir, { recursive: true });
 const rows = [];
