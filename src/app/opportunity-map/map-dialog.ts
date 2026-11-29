@@ -8,7 +8,7 @@
  *
  *   window.__mdDialog({
  *     title, message,                         // heading + one short paragraph
- *     input:  { label, value, maxLength },    // optional text field (Enter submits)
+ *     input:  { label, value, maxLength, readOnly },  // optional text field (Enter submits); readOnly = a value to copy
  *     choice: { label, value, options: [{ value, label }] },  // optional single choice (Daily / Weekly / Off)
  *     okLabel, cancelLabel,                   // clear wording ("Save" / "Cancel", "Delete" / "Keep it")
  *     danger,                                 // red primary button for destructive actions
@@ -74,6 +74,7 @@ export const MAP_DIALOG_JS = `
       var lb=el('label','md-lbl',opts.input.label||'Name'); lb.setAttribute('for',id+'-i'); box.appendChild(lb);
       input=el('input','md-in'); input.id=id+'-i'; input.type='text'; input.value=opts.input.value||'';
       if(opts.input.maxLength)input.maxLength=opts.input.maxLength;
+      if(opts.input.readOnly)input.readOnly=true; /* a value to copy, not to edit */
       box.appendChild(input);
     }
     var choice=null, optBtns=[];
