@@ -113,6 +113,41 @@ export async function loadChatDocumentTexts(db: ChatDocsDb, scope: { sessionId: 
   return { ok: true, value: ((data as Row[]) || []).map((r) => ({ ...toMeta(r), extracted_text: r.extracted_text ?? null })) };
 }
 
+/** At most this many Vault documents picked from My Documents ride with one question. */
+export const MAX_PICKED_VAULT_DOCS = 5;
+const PICK_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The ids a client sent as picks from My Documents: UUIDs only, deduplicated, capped. Anything else is dropped. */
+export function parsePickedVaultDocIds(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const out: string[] = [];
+  for (const v of raw) {
+    if (typeof v !== 'string' || !PICK_ID_RE.test(v)) continue;
+    const id = v.toLowerCase();
+    if (!out.includes(id)) out.push(id);
+    if (out.length >= MAX_PICKED_VAULT_DOCS) break;
+  }
+  return out;
+}
+
+/**
+ * The text of Vault documents the customer picked from My Documents for this question ("Use a file from My
+ * Documents", Eric 2026-11-28). Owner-scoped exactly like every other Vault read (the acting scope's email; a
+ * forged id from another account matches nothing), non-archived only, any class (company, reference, generated).
+ * No new storage: these are the same rows find_my_documents reads.
+ */
+export async function loadVaultDocumentTextsByIds(db: ChatDocsDb, scope: { ids: string[]; ownerEmail: string }): Promise<StoreResult<ChatDocumentText[]>> {
+  const ids = parsePickedVaultDocIds(scope.ids);
+  if (!ids.length) return { ok: true, value: [] };
+  const { data, error } = await db.from(VAULT_DOCS_TABLE).select(`${META_COLUMNS}, extracted_text`)
+    .eq('user_email', scope.ownerEmail)
+    .in('id', ids)
+    .is('archived_at', null)
+    .limit(MAX_PICKED_VAULT_DOCS);
+  if (error) return classify(error);
+  return { ok: true, value: ((data as Row[]) || []).map((r) => ({ ...toMeta(r), extracted_text: r.extracted_text ?? null })) };
+}
+
 /**
  * Removes one document from its conversation by ARCHIVING it (archived_at), the same soft delete the
  * Vault screen uses. The blob stays in the private bucket: hard delete (blob + backup + row) waits for
