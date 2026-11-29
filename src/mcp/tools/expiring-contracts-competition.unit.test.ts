@@ -206,3 +206,44 @@ describe('D1c: which rows get the capped lookup (order only; cap and budget unch
   });
 });
 
+
+describe('search depth: lookups go to the top of the full-set ranking (2026-11-29)', () => {
+  it('asks the query to rank the whole set when competition is on, and not when it is off', async () => {
+    queryMock.mockResolvedValue({ contracts: [row('A')], total: 1, count: 1, duplicates_collapsed: 0, degraded: false, window: WINDOW });
+    await expiringContracts({ naics: '238220' }, opts);
+    expect(queryMock.mock.calls[0][0].competitionPool).toMatchObject({ top: COMPETITION_LOOKUP_CAP });
+    await expiringContracts({ naics: '238220' }, { vehicleLookup: async () => null });
+    expect(queryMock.mock.calls[1][0].competitionPool).toBeUndefined();
+  });
+  it('the pool\'s top ids get the lookups, lead the list in rank order, and the line says what was ranked', async () => {
+    const page = ['E1', 'E2', 'E3'].map((id) => row(id));
+    const deep = [{ ...row('DEEP2'), set_aside_type: 'SDVOSB' }, { ...row('DEEP1'), set_aside_type: 'SDVOSB' }];
+    queryMock.mockResolvedValue({
+      contracts: [...page, ...deep], total: 1240, count: 1240, duplicates_collapsed: 0, degraded: false, window: WINDOW,
+      pool: { ranked: 1240, top_ids: ['DEEP1', 'DEEP2', 'E2'], truncated: false, degraded: false },
+    });
+    const seen: string[] = [];
+    const res = await expiringContracts({ naics: '238220' }, { vehicleLookup: async () => null, competition: { lookup: async (id: string) => { seen.push(id); return { extent_competed: 'A', number_of_offers_received: '1' }; } } });
+    expect(seen.sort()).toEqual(['DEEP1', 'DEEP2', 'E2']);
+    expect(res.contracts.map((c) => c.contract_id)).toEqual(['DEEP1', 'DEEP2', 'E2', 'E1', 'E3']);
+    expect(res.contracts.find((c) => c.contract_id === 'E1')!.competition_status).toBe('not_checked');
+    expect(res._meta.competition).toMatchObject({ ranked_from: 'all_matching', ranked: 1240, looked_up: 3 });
+    expect(res._meta.competition!.coverage_line).toBe('Ranked 1240 matching contracts on stored signals (set-aside fit, recorded offers, value, end date); looked up the top 3. Competition checked on 3 of 5 contracts; offers reported on 3, set-aside reported on 0; 2 not checked (lookup cap).');
+  });
+  it('a degraded pool falls back to ranking the listed rows, and says so', async () => {
+    queryMock.mockResolvedValue({ contracts: [row('A'), row('B')], total: 2, count: 2, duplicates_collapsed: 0, degraded: false, window: WINDOW, pool: { ranked: 0, top_ids: [], truncated: false, degraded: true } });
+    const res = await expiringContracts({ naics: '238220' }, opts);
+    expect(res._meta.competition).toMatchObject({ ranked_from: 'returned_rows', ranked: 2, looked_up: 2 });
+    expect(res._meta.competition!.coverage_line).toMatch(/^Competition checked on 2 of 2 contracts/);
+  });
+  it('a truncated ranking says more matched', async () => {
+    queryMock.mockResolvedValue({ contracts: [row('A')], total: 30000, count: 30000, duplicates_collapsed: 0, degraded: false, window: WINDOW, pool: { ranked: 20000, top_ids: ['A'], truncated: true, degraded: false } });
+    const res = await expiringContracts({ naics: '238220' }, opts);
+    expect(res._meta.competition).toMatchObject({ ranking_truncated: true });
+    expect(res._meta.competition!.coverage_line).toMatch(/^Ranked 20000 \(the first, by contract id; more matched\) matching contracts/);
+  });
+  it('stored offers rank 1-2 offers first; null (not reported) is never read as low', () => {
+    const r = (id: string, offers: number | null, v = 5) => ({ contract_id: id, set_aside_type: 'SDVOSB', period_of_performance_current_end: '2027-01-01', total_obligation: v, number_of_offers: offers });
+    expect(orderLookupCandidates([r('NULL', null, 999), r('FIVE', 5, 999), r('ONE', 1), r('TWO', 2, 6)])).toEqual(['TWO', 'ONE', 'NULL', 'FIVE']);
+  });
+});
