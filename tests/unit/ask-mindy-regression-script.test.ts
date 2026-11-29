@@ -17,3 +17,33 @@ describe('selectPrompts', () => {
     expect(src).not.toMatch(/console\.(?:log|error)\([^)]*\$\{token\}/);
   });
 });
+
+describe('cli never prints the token (runtime, Reviewer A #2733)', () => {
+  const TOKEN = 'CANARY-TOKEN-7f3a';
+  const BYPASS = 'CANARY-BYPASS-91c2';
+  const env = { ASK_MINDY_REGRESSION_EMAIL: 'regress@example.com', ASK_MINDY_REGRESSION_TOKEN: TOKEN, VERCEL_AUTOMATION_BYPASS_SECRET: BYPASS };
+  const host = 'https://market-assassin-git-x-eric-coffies-projects.vercel.app';
+  const capture = () => {
+    const lines: string[] = [];
+    const files: string[] = [];
+    return { lines, files, io: { log: (s: string) => lines.push(s), error: (s: string) => lines.push(s), write: (_p: string, t: string) => files.push(t) } };
+  };
+  it('success, failure and error paths print neither the token nor the bypass secret', async () => {
+    const { cli } = await import('../../scripts/ask-mindy-regression');
+    const ok = capture();
+    let sentToken = '';
+    const code = await cli(['--preview', host, '--only', 'C1', '--out', 'x.json', '--md', 'x.md'], env, { ...ok.io, run: async (o) => { sentToken = o.token; return { host: o.host, at: 'now', prompts: 1, pass: 1, fail: 0, ungraded: 0, passed: true, results: [] }; } });
+    expect(code).toBe(0);
+    expect(sentToken).toBe(TOKEN);
+    const thrown = capture();
+    expect(await cli(['--preview', host, '--only', 'C1'], env, { ...thrown.io, run: async () => { throw new Error(`upstream echoed ${TOKEN} and ${BYPASS}`); } })).toBe(2);
+    const bad = capture();
+    expect(await cli(['--preview', 'https://market-assassin-evil.vercel.app'], env, bad.io)).toBe(2);
+    for (const c of [ok, thrown, bad]) {
+      const all = [...c.lines, ...c.files].join('\n');
+      expect(all).not.toContain(TOKEN);
+      expect(all).not.toContain(BYPASS);
+    }
+    expect(thrown.lines.join('\n')).toContain('[redacted]');
+  });
+});

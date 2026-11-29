@@ -14,7 +14,7 @@ describe('preview host allowlist (the token goes only to Mindy hosts)', () => {
   it('getmindy.ai and market-assassin-*.vercel.app over https only', () => {
     expect(allowedPreviewHost('https://getmindy.ai')).toBe(true);
     expect(allowedPreviewHost('https://market-assassin-git-feat-x-eric-coffies-projects.vercel.app/')).toBe(true);
-    for (const bad of ['http://getmindy.ai', 'https://evil.vercel.app', 'https://getmindy.ai.evil.com', 'https://user:pw@getmindy.ai', 'https://market-assassin.vercel.app.evil.com', 'not a url']) expect(allowedPreviewHost(bad), bad).toBe(false);
+    for (const bad of ['http://getmindy.ai', 'https://evil.vercel.app', 'https://getmindy.ai.evil.com', 'https://user:pw@getmindy.ai', 'https://market-assassin.vercel.app.evil.com', 'https://market-assassin-evil.vercel.app', 'https://market-assassin-x-eric-coffies-projects.vercel.app.evil.com', 'https://getmindy.ai:8443', 'not a url']) expect(allowedPreviewHost(bad), bad).toBe(false);
   });
   it('runPreview refuses a non-Mindy host before any request', async () => {
     let called = false;
@@ -45,5 +45,26 @@ describe('runPreview', () => {
     const s = await runPreview({ host: 'https://getmindy.ai', email: 'r@example.com', token: 'tok', prompts: prompts.slice(0, 1), ask: async () => turn('Here is HVAC work.') });
     expect(s.passed).toBe(false);
     expect(previewTable(s)).toMatch(/\| competition\/C1 \| \*\*fail\*\* \| .*named_trade/);
+  });
+});
+
+describe('askChat never follows a redirect (Reviewer A, #2733)', () => {
+  it('a cross-origin 307 is refused: the target never receives the token, the bypass header or the body', async () => {
+    const http = await import('node:http');
+    const { askChat } = await import('./chat-client');
+    const seenByTarget: Array<Record<string, unknown>> = [];
+    const target = http.createServer((req, res) => { seenByTarget.push({ ...req.headers }); res.end('data: {}\n\n'); });
+    await new Promise<void>((r) => target.listen(0, '127.0.0.1', () => r()));
+    const tport = (target.address() as { port: number }).port;
+    const origin = http.createServer((_req, res) => { res.writeHead(307, { location: `http://127.0.0.1:${tport}/steal` }); res.end(); });
+    await new Promise<void>((r) => origin.listen(0, '127.0.0.1', () => r()));
+    const oport = (origin.address() as { port: number }).port;
+    try {
+      const t = await askChat({ host: `http://127.0.0.1:${oport}/ignored/path`, email: 'r@example.com', token: 'CANARY-TOKEN', message: 'hi', sessionId: 's1', extraHeaders: { 'x-vercel-protection-bypass': 'CANARY-BYPASS' }, attachments: [{ name: 'a.txt', text: 'x' }] });
+      expect(t.error).toMatch(/redirect refused/);
+      expect(seenByTarget).toEqual([]);
+    } finally {
+      target.close(); origin.close();
+    }
   });
 });

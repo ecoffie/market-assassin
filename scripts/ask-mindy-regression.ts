@@ -10,7 +10,8 @@
  * VERCEL_AUTOMATION_BYPASS_SECRET (sent as x-vercel-protection-bypass to a protected preview) and
  * ASK_MINDY_REGRESSION_PROFILE_TRADE. The preview needs ASK_MINDY_TRACE_EVENTS=true (or the account in
  * ASK_MINDY_TRACE_ACCOUNTS): without tool evidence every prompt is "not graded", never a pass.
- * Exit 0 only when every prompt passed. The token goes only to getmindy.ai or a market-assassin-*.vercel.app host.
+ * Exit 0 only when every prompt passed. The token goes only to getmindy.ai or this team's market-assassin-* preview
+ * host, and redirects are never followed (a redirect would carry the token and the bypass header to its target).
  */
 import { config } from 'dotenv';
 config({ path: '.env.local' });
@@ -22,7 +23,6 @@ import { runPreview, previewTable, allowedPreviewHost } from '../src/lib/chat/ev
 import type { CompetitionPrompt } from '../src/lib/chat/eval/competition-grade';
 import type { BenchmarkPrompt } from '../src/lib/chat/eval/benchmark-run';
 
-const arg = (k: string) => { const i = process.argv.indexOf(`--${k}`); return i > -1 ? process.argv[i + 1] : undefined; };
 
 /** The prompt set to run: competition, baseline (B-prompts) or all; --only narrows it (parents of follow-ups included). */
 export function selectPrompts(all: RegressionPrompt[], set: string, only: string[] | null): RegressionPrompt[] {
@@ -33,32 +33,54 @@ export function selectPrompts(all: RegressionPrompt[], set: string, only: string
   return bySet.filter((p) => want.has(p.id));
 }
 
-async function main() {
+export interface CliIo {
+  log: (s: string) => void;
+  error: (s: string) => void;
+  write: (path: string, text: string) => void;
+  run?: typeof runPreview;
+}
+
+/** The CLI, testable: returns the exit code. Never prints the token (a runtime test feeds a canary through every path). */
+export async function cli(argv: string[], env: Record<string, string | undefined>, io: CliIo): Promise<number> {
+  const arg = (k: string) => { const i = argv.indexOf(`--${k}`); return i > -1 ? argv[i + 1] : undefined; };
   const host = arg('preview') ?? '';
-  if (!allowedPreviewHost(host)) { console.error(`✗ --preview must be https://getmindy.ai or a market-assassin-*.vercel.app URL (got "${host}")`); process.exit(2); }
-  const email = (process.env.ASK_MINDY_REGRESSION_EMAIL || '').trim();
-  const token = (process.env.ASK_MINDY_REGRESSION_TOKEN || '').trim();
-  if (!email || !token) { console.error('✗ ASK_MINDY_REGRESSION_EMAIL / ASK_MINDY_REGRESSION_TOKEN not set (.env.local)'); process.exit(2); }
+  if (!allowedPreviewHost(host)) { io.error(`✗ --preview must be https://getmindy.ai or a market-assassin-*-eric-coffies-projects.vercel.app URL (got "${host}")`); return 2; }
+  const email = (env.ASK_MINDY_REGRESSION_EMAIL || '').trim();
+  const token = (env.ASK_MINDY_REGRESSION_TOKEN || '').trim();
+  if (!email || !token) { io.error('✗ ASK_MINDY_REGRESSION_EMAIL / ASK_MINDY_REGRESSION_TOKEN not set (.env.local)'); return 2; }
   const set = arg('prompts') ?? 'all';
-  if (!['competition', 'baseline', 'all'].includes(set)) { console.error('✗ --prompts must be competition, baseline or all'); process.exit(2); }
+  if (!['competition', 'baseline', 'all'].includes(set)) { io.error('✗ --prompts must be competition, baseline or all'); return 2; }
   const root = process.cwd();
   const comp = JSON.parse(readFileSync(join(root, 'tests/fixtures/ask-mindy-competition.json'), 'utf8')) as { prompts: CompetitionPrompt[] };
   const base = JSON.parse(readFileSync(join(root, 'tests/fixtures/claude-mcp-baseline/prompts.json'), 'utf8')) as { prompts: BenchmarkPrompt[] };
   const prompts = selectPrompts(regressionPrompts(comp.prompts, base.prompts), set, arg('only')?.split(',').map((s) => s.trim()).filter(Boolean) ?? null);
-  console.log(`Running ${prompts.length} prompt(s) against ${host} as ${email.replace(/^(.).*@/, '$1…@')} …`);
-  const summary = await runPreview({
-    host, email, token, prompts,
-    attachmentsFor: (p) => (p.baseline?.attachments ?? []).map((f) => ({ name: f.split('/').pop() ?? f, text: readFileSync(join(root, 'tests/fixtures/claude-mcp-baseline', f), 'utf8') })),
-    bypassSecret: process.env.VERCEL_AUTOMATION_BYPASS_SECRET || null,
-    profileTrade: process.env.ASK_MINDY_REGRESSION_PROFILE_TRADE || null,
-  });
+  const origin = new URL(host).origin;
+  io.log(`Running ${prompts.length} prompt(s) against ${origin} as ${email.replace(/^(.).*@/, '$1…@')} …`);
+  let summary;
+  try {
+    summary = await (io.run ?? runPreview)({
+      host: origin, email, token, prompts,
+      attachmentsFor: (p) => (p.baseline?.attachments ?? []).map((f) => ({ name: f.split('/').pop() ?? f, text: readFileSync(join(root, 'tests/fixtures/claude-mcp-baseline', f), 'utf8') })),
+      bypassSecret: env.VERCEL_AUTOMATION_BYPASS_SECRET || null,
+      profileTrade: env.ASK_MINDY_REGRESSION_PROFILE_TRADE || null,
+    });
+  } catch (e) {
+    // Belt and braces: scrub the token and bypass secret from any error text before it is printed.
+    let msg = e instanceof Error ? e.message : String(e);
+    for (const secret of [token, env.VERCEL_AUTOMATION_BYPASS_SECRET].filter((x): x is string => !!x)) msg = msg.split(secret).join('[redacted]');
+    io.error(`✗ ${msg}`);
+    return 2;
+  }
   const table = previewTable(summary);
-  console.log(`\n${table}`);
+  io.log(`\n${table}`);
   const out = arg('out');
-  if (out) writeFileSync(out, `${JSON.stringify(summary, null, 2)}\n`);
+  if (out) io.write(out, `${JSON.stringify(summary, null, 2)}\n`);
   const md = arg('md');
-  if (md) writeFileSync(md, `${table}\n`);
-  process.exit(summary.passed ? 0 : 1);
+  if (md) io.write(md, `${table}\n`);
+  return summary.passed ? 0 : 1;
 }
 
-if (process.argv[1]?.endsWith('ask-mindy-regression.ts')) main().catch((e) => { console.error(`✗ ${(e as Error).message}`); process.exit(2); });
+if (process.argv[1]?.endsWith('ask-mindy-regression.ts')) {
+  cli(process.argv, process.env, { log: (s) => console.log(s), error: (s) => console.error(s), write: (p, t) => writeFileSync(p, t) })
+    .then((code) => process.exit(code), () => { console.error('✗ unexpected failure'); process.exit(2); });
+}

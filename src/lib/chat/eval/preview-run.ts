@@ -16,7 +16,10 @@ export function allowedPreviewHost(url: string): boolean {
   try { u = new URL(url); } catch { return false; }
   if (u.protocol !== 'https:' || u.username || u.password) return false;
   const h = u.hostname.toLowerCase();
-  return h === 'getmindy.ai' || h === 'www.getmindy.ai' || /^market-assassin-[a-z0-9-]+\.vercel\.app$/.test(h);
+  if (u.port) return false;
+  // Previews are pinned to this team's suffix: any Vercel user can deploy "market-assassin-evil.vercel.app", only this
+  // team gets "-eric-coffies-projects.vercel.app" hosts (Reviewer A, #2733).
+  return h === 'getmindy.ai' || h === 'www.getmindy.ai' || /^market-assassin-[a-z0-9-]+-eric-coffies-projects\.vercel\.app$/.test(h);
 }
 
 export function memoryStore(): RegressionStore & { rows: RegressionResult[] } {
@@ -56,8 +59,8 @@ export async function runPreview(opts: {
   ask?: typeof askChat;
   now?: () => number;
 }): Promise<PreviewSummary> {
-  if (!allowedPreviewHost(opts.host)) throw new Error(`refusing to send the regression token to ${opts.host}: only https://getmindy.ai or a market-assassin-*.vercel.app preview`);
-  const host = opts.host.replace(/\/+$/, '');
+  if (!allowedPreviewHost(opts.host)) throw new Error(`refusing to send the regression token to ${opts.host}: only https://getmindy.ai or this team's market-assassin-*-eric-coffies-projects.vercel.app preview`);
+  const host = new URL(opts.host).origin;
   const store = memoryStore();
   const ask = opts.ask ?? askChat;
   const extraHeaders = opts.bypassSecret ? { 'x-vercel-protection-bypass': opts.bypassSecret } : undefined;
