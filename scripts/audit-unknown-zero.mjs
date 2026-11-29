@@ -13,15 +13,28 @@
  * revenue, num…, qty, awards, contracts, n) AND the file reads a database or an API (`.from(`, `.rpc(`, `fetch(`,
  * `bqQuery`, `queryCached`, `searchRecipients`, `usaspending`). Scope: src/lib, src/app/api, src/mcp; tests excluded.
  * It is wider than audit-supabase-errors rule B (which only sees a destructured `count`).
+ * Also caught: `Number(x.total) || 0` (and parseInt/parseFloat/Math.round… — judged by the ARGUMENT), a coalesce inside a
+ * template literal (`${data.total ?? 0}`), and an operator on the line after its expression (`x.total\n  ?? 0`).
+ *
+ * OUT OF SCOPE (known gaps — review by hand): destructuring defaults (`const { total = 0 } = row`), parameter defaults,
+ * ternaries (`x ? x : 0`, `x == null ? 0 : x`), `Math.max(x ?? 0, …)` where the coalesce is on a non-count name,
+ * `?? '0'` / `|| 0n` / `?? 0.0`, reduce seeds (`.reduce(fn, 0)`), coalesces on names that are not count-like
+ * (`row.v ?? 0`), and files that read data only through a helper this gate does not recognise as a read.
+ *
+ * RATCHET: the allowlist's `count` may only go down. A stale entry (its site was fixed) fails the gate until removed with
+ * --prune, so a fixed site's entry cannot be silently reused by a new site with the same text; an allowlist with more
+ * entries than its recorded count fails; --update-allowlist refuses to grow it without --allow-growth (for a reviewed
+ * detector change only).
  *
  * Grandfathered sites live in tests/fixtures/unknown-zero-allowlist.json — one entry per site: the file, the exact
  * line text (whitespace-normalised, so moving a line does not break it) and a reason. Only NEW sites fail.
- * A deliberate zero on a new line is allowed with an inline reason: `// zero-ok: <why 0 is the truth here>`.
+ * A deliberate zero on a new line is allowed with an inline reason of 10+ characters: `// zero-ok: <why 0 is the truth here>`.
  * The right fix is usually to keep null ("unknown") and render it as unknown, or bind and check the read's error.
  *
- * Run:  node scripts/audit-unknown-zero.mjs               gate mode (exit 1 on a new site)
+ * Run:  node scripts/audit-unknown-zero.mjs               gate mode (exit 1 on a new site, a stale entry or growth)
  *       node scripts/audit-unknown-zero.mjs --list        every finding, allowlisted or not
- *       node scripts/audit-unknown-zero.mjs --update-allowlist   accept the current set (keeps existing reasons)
+ *       node scripts/audit-unknown-zero.mjs --prune       drop stale entries (only removes; count goes down)
+ *       node scripts/audit-unknown-zero.mjs --update-allowlist [--allow-growth]   rewrite from the current set
  *       node scripts/audit-unknown-zero.mjs --self-test   the detector against fixed examples
  */
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -37,45 +50,96 @@ const isCountish = (name) => COUNTISH.test(name) || /num[A-Z]/.test(name);
 const READS = /\.from\(|\.rpc\(|\bfetch\(|\bbqQuery\b|\bqueryCached\b|\bsearchRecipients\b|usaspending/i;
 // <expr> ?? 0 | <expr> || 0, where expr is a name / property chain / call result; 0 not followed by . or digit.
 const PATTERN = /([A-Za-z_$][\w$]*(?:\s*(?:\?\.|\.)\s*[A-Za-z_$][\w$]*|\[[^\]\n]{1,40}\]|\([^()\n]{0,60}\))*)\s*(\?\?|\|\|)\s*0(?![\d.\w])/g;
-const SUPPRESS = /\/\/\s*zero-ok:\s*\S.{2,}/;
+// The reason must say something (10+ characters): `// zero-ok: ok` does not count.
+const SUPPRESS = /\/\/\s*zero-ok:\s*\S.{9,}/;
 
-/** Remove comments and string/template contents so quoted examples never count. Keeps line structure. */
+/**
+ * Remove comments and string contents so quoted examples never count. Keeps line structure. Inside a template literal,
+ * `${ ... }` expressions are KEPT as code (a `${data.total ?? 0}` in a message is the same fabrication).
+ */
 export function stripCode(src) {
   let out = '';
   let i = 0;
   const n = src.length;
-  while (i < n) {
-    const c = src[i], d = src[i + 1];
-    if (c === '/' && d === '/') { while (i < n && src[i] !== '\n') i++; continue; }
-    if (c === '/' && d === '*') { i += 2; while (i < n && !(src[i] === '*' && src[i + 1] === '/')) { out += src[i] === '\n' ? '\n' : ''; i++; } i += 2; continue; }
-    if (c === "'" || c === '"' || c === '`') {
-      const q = c; out += q; i++;
-      while (i < n && src[i] !== q) { if (src[i] === '\\') { i += 2; continue; } out += src[i] === '\n' ? '\n' : ''; i++; }
-      out += q; i++; continue;
+  const template = () => { // at the char after the opening backtick; consumes through the closing backtick
+    out += '`';
+    while (i < n && src[i] !== '`') {
+      if (src[i] === '\\') { i += 2; continue; }
+      if (src[i] === '$' && src[i + 1] === '{') {
+        out += '${'; i += 2;
+        code(1);
+        continue;
+      }
+      out += src[i] === '\n' ? '\n' : '';
+      i++;
     }
-    out += c; i++;
-  }
+    out += '`'; i++;
+  };
+  // Copies code until depth returns to 0 on a '}' (depth=0: until end of input).
+  const code = (depth) => {
+    while (i < n) {
+      const c = src[i], d = src[i + 1];
+      if (c === '/' && d === '/') { while (i < n && src[i] !== '\n') i++; continue; }
+      if (c === '/' && d === '*') { i += 2; while (i < n && !(src[i] === '*' && src[i + 1] === '/')) { out += src[i] === '\n' ? '\n' : ''; i++; } i += 2; continue; }
+      // A regex literal (`/"/g`) is skipped whole: its quotes and backticks are not string delimiters. A '/' starts a
+      // regex when the previous significant character cannot end an operand.
+      if (c === '/' && d !== '/' && d !== '*' && /[(,=:[!&|?{};+\-*%<>~^]|^$/.test(out.replace(/\s+$/, '').slice(-1))) {
+        let j = i + 1, cls = false;
+        while (j < n && src[j] !== '\n') {
+          if (src[j] === '\\') { j += 2; continue; }
+          if (src[j] === '[') cls = true; else if (src[j] === ']') cls = false; else if (src[j] === '/' && !cls) break;
+          j++;
+        }
+        if (j < n && src[j] === '/') { out += '/r/'; i = j + 1; while (i < n && /[a-z]/i.test(src[i])) i++; continue; }
+      }
+      if (c === "'" || c === '"') {
+        const q = c; out += q; i++;
+        while (i < n && src[i] !== q && src[i] !== '\n') { if (src[i] === '\\') { i += 2; continue; } i++; }
+        // A quote that never closes on its line (e.g. inside a regex literal) ends at the line break, which is KEPT so
+        // line numbers stay aligned with the source.
+        out += q; if (src[i] === q) i++; continue;
+      }
+      if (c === '`') { i++; template(); continue; }
+      if (depth > 0 && c === '{') depth++;
+      if (depth > 0 && c === '}') { depth--; if (depth === 0) { out += '}'; i++; return; } }
+      out += c; i++;
+    }
+  };
+  code(0);
   return out;
 }
 
+// Number(x.total) || 0 — the most common real form — is judged by its ARGUMENT, not by "Number".
+const COERCE = /^(?:Number|parseInt|parseFloat|toNumber|Math\s*\.\s*(?:round|floor|ceil|abs|trunc))\s*\(([\s\S]*)\)$/;
 const lastName = (expr) => {
-  const names = expr.replace(/\([^()]*\)/g, '').match(/[A-Za-z_$][\w$]*/g) ?? [];
+  const e = expr.trim();
+  const c = COERCE.exec(e);
+  if (c) return lastName(c[1].split(',')[0]);
+  const names = e.replace(/\([^()]*\)/g, '').match(/[A-Za-z_$][\w$]*/g) ?? [];
   return names[names.length - 1] ?? '';
 };
 export const normalise = (line) => line.trim().replace(/\s+/g, ' ');
 
-/** Findings in one file's source: [{ line, text, expr }]. */
+/**
+ * Findings in one file's source: [{ line, text, expr }], at most one per line. Matched over the whole stripped file, so
+ * an operator on the line after its expression (`x.total\n  ?? 0`) is caught; the finding's line is the operator's.
+ */
 export function findInSource(src) {
   if (!READS.test(src)) return [];
   const raw = src.split('\n');
-  const code = stripCode(src).split('\n');
+  const code = stripCode(src);
+  const lineAt = (idx) => { let l = 1; for (let k = 0; k < idx; k++) if (code.charCodeAt(k) === 10) l++; return l; };
+  const seen = new Set();
   const out = [];
-  code.forEach((l, idx) => {
-    if (SUPPRESS.test(raw[idx] ?? '')) return;
-    for (const m of l.matchAll(PATTERN)) {
-      if (isCountish(lastName(m[1]))) { out.push({ line: idx + 1, text: normalise(raw[idx]), expr: m[1].trim() }); break; }
-    }
-  });
+  for (const m of code.matchAll(PATTERN)) {
+    if (!isCountish(lastName(m[1]))) continue;
+    const opLine = lineAt(m.index + m[0].length - 1);
+    const exprLine = lineAt(m.index);
+    if (seen.has(opLine)) continue;
+    if (SUPPRESS.test(raw[opLine - 1] ?? '') || SUPPRESS.test(raw[exprLine - 1] ?? '')) continue;
+    seen.add(opLine);
+    out.push({ line: opLine, text: normalise(raw[opLine - 1] ?? ''), expr: m[1].trim().replace(/\s+/g, ' ') });
+  }
   return out;
 }
 
@@ -98,17 +162,27 @@ export function scan(root = process.cwd()) {
   return findings;
 }
 
-/** Allowlist match by (file, normalised text), counting duplicates. Returns the findings NOT covered. */
-export function newFindings(findings, allow) {
+/** Allowlist match by (file, normalised text), counting duplicates. */
+export function matchAllowlist(findings, allow) {
   const budget = new Map();
   for (const a of allow) { const k = `${a.file}\u0000${a.pattern}`; budget.set(k, (budget.get(k) ?? 0) + 1); }
-  return findings.filter((f) => {
+  const fresh = findings.filter((f) => {
     const k = `${f.file}\u0000${f.text}`;
     const left = budget.get(k) ?? 0;
     if (left > 0) { budget.set(k, left - 1); return false; }
     return true;
   });
+  // Entries left over match nothing any more: the site was fixed (or its line changed). They must be removed, or a
+  // fixed site's entry could be silently reused by a NEW site with the same text.
+  const stale = [];
+  const left = new Map(budget);
+  for (const a of allow) {
+    const k = `${a.file}\u0000${a.pattern}`;
+    if ((left.get(k) ?? 0) > 0) { stale.push(a); left.set(k, left.get(k) - 1); }
+  }
+  return { fresh, stale };
 }
+export const newFindings = (findings, allow) => matchAllowlist(findings, allow).fresh;
 
 function selfTest() {
   const cases = [
@@ -122,7 +196,16 @@ function selfTest() {
     ["await sb.from('t'); const s = 'x.total ?? 0';", 0],                                      // string
     ["await sb.from('t'); const n = data.total ?? 0; // zero-ok: an empty cohort is a real zero here", 0],
     ["await sb.from('t'); const n = data.total ?? 0.5;", 0],
-    ["await sb.from('t'); const n = Number(row.obligated_amount) || 0;", 0],                    // Number(...) result is not a name chain tail match
+    ["await sb.from('t'); const n = Number(row.obligated_amount) || 0;", 1],                    // judged by its argument
+    ["await sb.from('t'); const n = parseInt(r.award_count, 10) || 0;", 1],
+    ["await sb.from('t'); const n = Number(opts.page) || 0;", 0],                               // argument not count-like
+    ["await sb.from('t'); const msg = `paid ${data.total ?? 0} dollars`;", 1],                 // inside a template literal
+    ["await sb.from('t'); const msg = `paid ${'x.total ?? 0'}`;", 0],                          // a string inside ${}
+    ["await sb.from('t');\nconst n = data.total\n  ?? 0;", 1],                                // operator on the next line
+    ["await sb.from('t'); const n = data.total ?? 0; // zero-ok: ok", 1],                      // reason too short
+    ["await sb.from('t'); const re = /'/;\nconst n = data.total ?? 0;", 1],                     // an unclosed quote must not shift lines
+    ["await sb.from('t'); const q = `${v.replace(/\"/g, '')}`;\nconst n = data.total ?? 0;", 1], // regex literal with a quote inside ${}
+    ["await sb.from('t'); const half = a / b; const n = data.total ?? 0;", 1],                 // division is not a regex
     ["await sb.from('t'); const n = row.total_obligated || 0;", 1],
   ];
   let bad = 0;
@@ -132,16 +215,35 @@ function selfTest() {
   }
   const allow = [{ file: 'a.ts', pattern: 'x ?? 0', reason: 'r' }];
   const nf = newFindings([{ file: 'a.ts', text: 'x ?? 0' }, { file: 'a.ts', text: 'x ?? 0' }], allow);
+  const shifted = findInSource("await sb.from('t'); const re = /'/;\nconst n = data.total ?? 0;");
+  if (shifted[0]?.line !== 2) { bad++; console.error('✗ self-test: the finding must stay on line 2 after an unclosed quote'); }
   if (nf.length !== 1) { bad++; console.error('✗ self-test: a duplicate line beyond the allowlist count must be NEW'); }
+  const two = [{ file: 'a.ts', pattern: 'x ?? 0', reason: 'r' }, { file: 'a.ts', pattern: 'x ?? 0', reason: 'r' }, { file: 'b.ts', pattern: 'y ?? 0', reason: 'r' }];
+  const m = matchAllowlist([{ file: 'a.ts', text: 'x ?? 0' }], two);
+  if (m.fresh.length !== 0 || m.stale.length !== 2) { bad++; console.error(`✗ self-test: fixed sites must surface as stale (got ${m.stale.length})`); }
   if (bad) process.exit(1);
-  console.log(`✓ unknown-zero self-test: ${cases.length + 1} cases`);
+  console.log(`✓ unknown-zero self-test: ${cases.length + 3} cases`);
+}
+
+function readAllowlist() {
+  if (!existsSync(ALLOWLIST)) return { count: 0, entries: [] };
+  const j = JSON.parse(readFileSync(ALLOWLIST, 'utf8'));
+  return { count: Number.isInteger(j.count) ? j.count : -1, entries: j.entries ?? [] };
+}
+
+function writeAllowlist(entries) {
+  writeFileSync(ALLOWLIST, `${JSON.stringify({
+    about: 'Grandfathered `?? 0` / `|| 0` on counts/amounts read from a DB or API (scripts/audit-unknown-zero.mjs). Match = file + whitespace-normalised line text. RATCHET: `count` may only go down; a stale entry fails the gate. Fixing a site: run --prune.',
+    count: entries.length,
+    entries,
+  }, null, 2)}\n`);
 }
 
 function main() {
   const args = process.argv.slice(2);
   if (args.includes('--self-test')) return selfTest();
   const findings = scan();
-  const allow = existsSync(ALLOWLIST) ? JSON.parse(readFileSync(ALLOWLIST, 'utf8')).entries ?? [] : [];
+  const { count, entries: allow } = readAllowlist();
   for (const a of allow) if (!a.reason || a.reason.trim().length < 10) { console.error(`✗ allowlist entry without a reason: ${a.file}: ${a.pattern}`); process.exit(1); }
 
   if (args.includes('--list')) {
@@ -149,23 +251,48 @@ function main() {
     console.log(`(${findings.length} finding(s))`);
     return;
   }
+  const { fresh, stale } = matchAllowlist(findings, allow);
+
+  if (args.includes('--prune')) {
+    // Only REMOVES entries that match nothing; never adds. The recorded count goes down with them.
+    const drop = new Set(stale);
+    const kept = allow.filter((a) => !drop.has(a));
+    writeAllowlist(kept);
+    console.log(`pruned ${stale.length} stale entr${stale.length === 1 ? 'y' : 'ies'}; allowlist now ${kept.length}`);
+    return;
+  }
   if (args.includes('--update-allowlist')) {
     const reasons = new Map(allow.map((a) => [`${a.file}\u0000${a.pattern}`, a.reason]));
     const entries = findings.map((f) => ({ file: f.file, pattern: f.text, reason: reasons.get(`${f.file}\u0000${f.text}`) ?? GRANDFATHER_REASON }));
-    writeFileSync(ALLOWLIST, `${JSON.stringify({ about: 'Grandfathered `?? 0` / `|| 0` on counts/amounts read from a DB or API (scripts/audit-unknown-zero.mjs). Match = file + whitespace-normalised line text. Fixing a site: delete its entry.', count: entries.length, entries }, null, 2)}\n`);
+    if (entries.length > count && !args.includes('--allow-growth')) {
+      console.error(`✗ refusing to grow the allowlist from ${count} to ${entries.length}: the ratchet only goes down.`);
+      console.error('  Fix the new site(s), mark a true zero with // zero-ok: <reason>, or (detector change only, reviewed) pass --allow-growth.');
+      process.exit(1);
+    }
+    writeAllowlist(entries);
     console.log(`allowlist written: ${entries.length} entr${entries.length === 1 ? 'y' : 'ies'}`);
     return;
   }
-  const fresh = newFindings(findings, allow);
-  const stale = allow.length - (findings.length - fresh.length);
+
+  let failed = false;
+  if (allow.length > count) {
+    console.error(`\x1b[31m✗ the allowlist has ${allow.length} entries but records count ${count}\x1b[0m: entries were added by hand. The ratchet only goes down.`);
+    failed = true;
+  }
   if (fresh.length) {
     console.error(`\x1b[31m✗ ${fresh.length} NEW unknown-as-zero site(s)\x1b[0m — a count/total/amount from a read coalesced to 0:`);
     for (const f of fresh) console.error(`  ${f.file}:${f.line}  ${f.text}`);
     console.error('\n  Fix: keep null (= unknown) and show it as unknown, or bind and check the read\'s error.');
-    console.error('  If 0 really is the truth on that line, say why inline:  // zero-ok: <reason>');
-    process.exit(1);
+    console.error('  If 0 really is the truth on that line, say why inline (10+ characters):  // zero-ok: <reason>');
+    failed = true;
   }
-  console.log(`\x1b[32m✓ unknown-zero: no NEW sites\x1b[0m (${findings.length} found, ${allow.length} allowlisted${stale > 0 ? `, ${stale} allowlist entr${stale === 1 ? 'y' : 'ies'} no longer match — fixed? run --update-allowlist to drop` : ''})`);
+  if (stale.length) {
+    console.error(`\x1b[31m✗ ${stale.length} stale allowlist entr${stale.length === 1 ? 'y' : 'ies'}\x1b[0m (the site was fixed or its line changed). Remove with: node scripts/audit-unknown-zero.mjs --prune`);
+    for (const a of stale.slice(0, 20)) console.error(`  ${a.file}: ${a.pattern}`);
+    failed = true;
+  }
+  if (failed) process.exit(1);
+  console.log(`\x1b[32m✓ unknown-zero: no NEW sites\x1b[0m (${findings.length} found, all ${allow.length} allowlisted; ratchet count ${count})`);
 }
 
-main();
+if (process.argv[1]?.endsWith("audit-unknown-zero.mjs")) main();
