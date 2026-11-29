@@ -222,6 +222,8 @@ export interface TrainReport {
   revert_guard: RevertGuard | null;
   preflight: Array<{ pr: number; ok: boolean; tier: RiskTier | null; reasons: string[] }>;
   merged: Array<{ pr: number; sha: string; merge_sha: string }>;
+  /** The merge call said yes but the read-back disagreed: it MAY be on main. Never counted as merged or verified. */
+  merged_unconfirmed: Array<{ pr: number; merge_sha: string; reason: string }>;
   skipped: Array<{ pr: number; reason: string }>;
   live_stamp: string | null;
   checks: CheckResult[];
@@ -237,7 +239,7 @@ const MERGEABLE_TRIES = 5;
 
 export async function runTrain(items: TrainItem[], deps: TrainDeps, opts: { dry: boolean; approvedBy?: ApprovedBy }): Promise<TrainReport> {
   const approvedBy: ApprovedBy = opts.approvedBy ?? 'eric';
-  const report: TrainReport = { started: false, dry: opts.dry, approved_by: approvedBy, self_merge: null, revert_guard: null, aborted_reason: null, preflight: [], merged: [], skipped: [], live_stamp: null, checks: [], outcome: 'aborted', revert_candidates: [], revert_prs: [] };
+  const report: TrainReport = { started: false, dry: opts.dry, approved_by: approvedBy, self_merge: null, revert_guard: null, aborted_reason: null, preflight: [], merged: [], merged_unconfirmed: [], skipped: [], live_stamp: null, checks: [], outcome: 'aborted', revert_candidates: [], revert_prs: [] };
 
   // 0. revert guard + self-merge switch first, so even an aborted train reports them
   let sw: SelfMergeSwitch | null = null;
@@ -319,14 +321,18 @@ export async function runTrain(items: TrainItem[], deps: TrainDeps, opts: { dry:
     const back = await deps.getPr(p.pr);
     const mainNow = await deps.mainTip();
     if (!back.merged || back.baseRef !== 'main' || (back.mergeCommitSha ?? '') !== r.mergeSha || !(await deps.isAncestor(r.mergeSha, mainNow))) {
-      report.skipped.push({ pr: p.pr, reason: `merge not confirmed on read-back (merged=${back.merged}, base=${back.baseRef}, merge_commit=${(back.mergeCommitSha ?? 'none').slice(0, 9)} vs ${r.mergeSha.slice(0, 9)}, main contains it: no or unknown); STOPPED` });
+      report.merged_unconfirmed.push({ pr: p.pr, merge_sha: r.mergeSha, reason: `read-back disagreed (merged=${back.merged}, base=${back.baseRef}, merge_commit=${(back.mergeCommitSha ?? 'none').slice(0, 9)} vs ${r.mergeSha.slice(0, 9)}, main contains it: no or unknown)` });
+      report.skipped.push({ pr: p.pr, reason: 'merge not confirmed on read-back; it may be on main; STOPPED' });
       break;
     }
     report.merged.push({ pr: p.pr, sha: fresh.headSha, merge_sha: r.mergeSha });
     mergedPrs.add(p.pr);
     deps.log(`merged #${p.pr} → ${r.mergeSha.slice(0, 9)}`);
   }
-  if (report.merged.length === 0) { report.outcome = 'nothing_merged'; return report; }
+  if (report.merged.length === 0) {
+    if (report.merged_unconfirmed.length) { report.outcome = 'unverified'; report.aborted_reason = `a merge could not be confirmed on read-back (#${report.merged_unconfirmed.map((m) => m.pr).join(', #')}); check main by hand`; return report; }
+    report.outcome = 'nothing_merged'; return report;
+  }
 
   // 4. one production build that contains the last merge
   const last = report.merged[report.merged.length - 1]!.merge_sha;
@@ -354,7 +360,8 @@ export async function runTrain(items: TrainItem[], deps: TrainDeps, opts: { dry:
   report.checks = checks;
   const failed = checks.filter((c) => c.state === 'fail');
   if (failed.length === 0) {
-    report.outcome = checks.some((c) => c.state === 'unverified') ? 'unverified' : 'verified';
+    report.outcome = checks.some((c) => c.state === 'unverified') || report.merged_unconfirmed.length ? 'unverified' : 'verified';
+    if (report.merged_unconfirmed.length && !report.aborted_reason) report.aborted_reason = `a merge could not be confirmed on read-back (#${report.merged_unconfirmed.map((m) => m.pr).join(', #')})`;
     return report;
   }
 
@@ -407,6 +414,7 @@ export function summary(r: TrainReport): string {
   lines.push(r.revert_guard ? describeGuard(r.revert_guard) : 'Revert rate: unavailable (could not read main). Self-merge is off for this train.');
   lines.push(`Self-merge: ${r.self_merge?.on ? 'ON' : 'OFF'} (${r.self_merge?.reason ?? 'unknown'}).`);
   lines.push(`Approved by: ${r.approved_by === 'eric' ? 'Eric (LOW + MEDIUM may ride)' : 'independent reviewer, self-merge (LOW + MEDIUM)'}. Tiers: ${r.preflight.map((p) => `#${p.pr} ${p.tier ?? '?'}`).join(', ') || 'none'}.`);
+  if (r.merged_unconfirmed.length) lines.push(`UNCONFIRMED (may be on main, check by hand): ${r.merged_unconfirmed.map((m) => `#${m.pr} ${m.merge_sha.slice(0, 9)}`).join(', ')}.`);
   if (r.skipped.length) lines.push(`Skipped: ${r.skipped.map((s) => `#${s.pr} (${s.reason})`).join('; ')}.`);
   return lines.join('\n');
 }
