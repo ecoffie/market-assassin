@@ -233,7 +233,11 @@ describe('labels show current work and push age, never blank', () => {
     const src = readFileSync(join(__dirname, '../../..', 'src/app/admin/orbital/orbital-scene.js'), 'utf8');
     expect(src).toMatch(/const fullJob = st === 'unknown' \? \(\(a && a\.job\) \|\| why \|\| 'No report'\)/);
     expect(src).toMatch(/' \\u00b7 pushed ' \+ relAgo\(a\.updated\)/);
-    expect(src).toMatch(/fullJob\.length > 50 \? fullJob\.slice\(0, 49\)/);
+    expect(src).toMatch(/fullJob\.length > 44 \? fullJob\.slice\(0, 43\)/);
+    // the age leads the visible line, so a clipped line loses the end of the title, never the age
+    expect(src).toMatch(/textContent = \(ago \? relAgo\(a\.updated\) \+ ' \\u00b7 ' : ''\) \+ shortJob/);
+    // the work line is ALWAYS visible under the name (v10 hid .job until hover); compact (narrow) may still hide it
+    expect(src).toMatch(/\.lab3d\.ship \.job\{display:block;flex-basis:100%/);
     expect(src).toMatch(/lab\.title = agentName\(id\) \+ ': ' \+ fullJob \+ ago/);
     expect(src).not.toMatch(/\bjobTxt\b/); // the renamed variable must be gone everywhere (it crashed the scene)
   });
