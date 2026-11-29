@@ -8,6 +8,7 @@ const h = vi.hoisted(() => ({
   run: vi.fn(),
   send: vi.fn(),
   report: vi.fn(),
+  expiry: [] as Array<{ credential: string; env: string[]; last_rotated: string | null; expires_on: string | null; policy: string }>,
 }));
 
 vi.mock('@/lib/cron/cron-request-auth', () => ({
@@ -15,6 +16,10 @@ vi.mock('@/lib/cron/cron-request-auth', () => ({
 }));
 vi.mock('@/lib/cron-self-report', () => ({ reportCronOutcome: (...a: unknown[]) => h.report(...a) }));
 vi.mock('@/lib/ops-alert', () => ({ sendOpsAlert: (...a: unknown[]) => h.send(...a) }));
+vi.mock('@/lib/ops/credential-expiry', async (orig) => ({
+  ...(await orig<typeof import('@/lib/ops/credential-expiry')>()),
+  expiryEntries: () => h.expiry,
+}));
 vi.mock('@/lib/ops/credential-health', async (orig) => ({
   ...(await orig<typeof import('@/lib/ops/credential-health')>()),
   runCredentialHealth: (...a: unknown[]) => h.run(...a),
@@ -27,6 +32,7 @@ describe('GET /api/cron/credential-health', () => {
     h.authOk = true;
     h.run.mockReset(); h.send.mockReset(); h.report.mockReset();
     h.send.mockResolvedValue({ ok: true });
+    h.expiry = [];
   });
 
   it('rejects without the cron secret before any provider call', async () => {
@@ -86,5 +92,18 @@ describe('GET /api/cron/credential-health', () => {
     const res = await GET(req());
     expect(res.status).toBe(503);
     expect((await res.json()).alerted).toBe(false);
+  });
+
+  it('an expiry 3 days out sends one expiry reminder even when every key passes (still 200)', async () => {
+    h.run.mockResolvedValue([{ credential: 'resend', status: 'pass', http_status: 200, reason: 'ok' }]);
+    const in3 = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
+    h.expiry = [{ credential: 'resend', env: ['RESEND_API_KEY'], last_rotated: null, expires_on: in3, policy: 'x' }];
+    const { GET } = await import('./route');
+    const res = await GET(req());
+    expect(res.status).toBe(200);
+    const j = await res.json();
+    expect(j.expiry).toEqual([expect.objectContaining({ credential: 'resend', days_left: 3, level: 'warn' })]);
+    expect(h.send).toHaveBeenCalledTimes(1);
+    expect(h.send.mock.calls[0]![0]).toMatchObject({ emailType: 'credential_expiry_alert' });
   });
 });
