@@ -19,6 +19,7 @@ import { authorizeCronRequest } from '@/lib/cron/cron-request-auth';
 import { reportCronOutcome } from '@/lib/cron-self-report';
 import { sendOpsAlert } from '@/lib/ops-alert';
 import { alertHtml, runCredentialHealth, summarize } from '@/lib/ops/credential-health';
+import { expiryAlertHtml, expiryEntries, expiryWarnings } from '@/lib/ops/credential-expiry';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -56,8 +57,29 @@ export async function GET(request: NextRequest) {
     if (!isTest) await reportCronOutcome(JOB_NAME, 'error', `failing: ${s.failed.map((f) => `${f.credential}(${f.http_status ?? '-'}:${f.reason})`).join(', ')}`.slice(0, 500));
   }
 
+  // Step 2: expiry reminders (dates only, src/lib/ops/credential-expiry.json). A warning, never a failure: the live
+  // check above decides pass/fail.
+  const expiry = expiryWarnings(expiryEntries(), new Date(checkedAt));
+  let expiryAlerted: boolean | 'skipped_test' = false;
+  if (expiry.length) {
+    if (isTest) {
+      expiryAlerted = 'skipped_test';
+    } else {
+      try {
+        const r = await sendOpsAlert({
+          subject: `Mindy credential expiry: ${expiry.map((w) => `${w.credential} ${w.level === 'passed' ? 'passed' : `in ${w.days_left}d`}`).join(', ')}`,
+          html: expiryAlertHtml(expiry),
+          emailType: 'credential_expiry_alert',
+        });
+        expiryAlerted = r.ok;
+      } catch {
+        expiryAlerted = false;
+      }
+    }
+  }
+
   return NextResponse.json(
-    { success: s.outcome !== 'fail', outcome: s.outcome, checked_at: checkedAt, alerted, results },
+    { success: s.outcome !== 'fail', outcome: s.outcome, checked_at: checkedAt, alerted, results, expiry, expiry_alerted: expiryAlerted },
     { status: s.outcome === 'fail' ? 503 : 200, headers: { 'cache-control': 'no-store' } },
   );
 }
