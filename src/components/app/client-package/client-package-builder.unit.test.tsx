@@ -44,14 +44,14 @@ describe('ClientPackageBuilder', () => {
   it('lists every section: built with its version, not built with its reason', async () => {
     fetchMock.mockResolvedValue(json(200, { success: true, rows: [
       { recipe: 'capability_statement@1', name: 'Capability statement', status: 'built', version: 2 },
-      { recipe: 'prime_list@0', name: 'Prime list', status: 'not_built', reason: "waiting on Eric's de-identified template; not built in this version" },
+      { recipe: 'prime_list@0', name: 'Prime list', status: 'not_built', reason: "coming soon: not part of this package yet" },
     ] }));
     const t = await mount({ defaultUei: 'ZZTEST000001' });
     await t.click('[data-testid="client-package-build"]');
     expect(t.q('[data-testid="client-package-result"]')?.textContent).toContain('Example Client LLC: 1 of 2 sections built');
     const rows = t.q('[data-testid="client-package-rows"]')!.textContent!;
     expect(rows).toContain('Capability statement built (version 2)');
-    expect(rows).toContain("Prime list not built: waiting on Eric's de-identified template");
+    expect(rows).toContain("Prime list not built: coming soon: not part of this package yet");
     expect(t.onSaved).toHaveBeenCalledTimes(1);
   });
 
