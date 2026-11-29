@@ -10,8 +10,9 @@
  */
 
 import {
-  AWARDS_COLUMNS,
+  AWARDS_COLUMNS_THROUGH_IDV,
   classifyAwardsSchema,
+  COMPETITION_COLUMNS,
   type AwardsSchemaState,
   type LiveAwardsColumn,
 } from './awards-schema';
@@ -249,13 +250,16 @@ export function ingestArgsForStep(result: IdvMigrationDispatchResult): string[] 
 
 /**
  * The ddl post-check against the CANONICAL schema (awards-schema.ts): exactly the 58 columns of
- * AWARDS_COLUMNS — all 51 legacy + 7 IDV present with the expected BigQuery types (e.g.
- * ordering_period_end_date DATE), nothing unknown, nothing missing. Also the precondition for the
+ * legacy + IDV — all 51 legacy + 7 IDV present with the expected BigQuery types (e.g.
+ * ordering_period_end_date DATE), nothing unknown, nothing missing — plus the 9 competition columns
+ * when (and only when) that separate, independently approved DDL (tasks/competition-fields/) has
+ * already landed: 58 or 67, never a partial competition group. Also the precondition for the
  * re-acquisition steps.
  */
 export function ddlPostCheck(live: readonly LiveAwardsColumn[]): { ok: boolean; state: AwardsSchemaState } {
   const state = classifyAwardsSchema(live, { required: true });
+  const expected = AWARDS_COLUMNS_THROUGH_IDV + (state.competitionMode === 'present' ? COMPETITION_COLUMNS.length : 0);
   const ok = state.ok && state.idvMode === 'present' && state.unknownColumns.length === 0
-    && state.columnCount === AWARDS_COLUMNS.length;
+    && state.competitionMode !== 'partial' && state.columnCount === expected;
   return { ok, state };
 }

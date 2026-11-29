@@ -14,8 +14,9 @@
  *   • scripts/usaspending-ingest/build-derived.sql — ONLY while it carries the guard marker
  *     `-- awards-schema-guard: v1` and its ASSERT NOT EXISTS … INFORMATION_SCHEMA.COLUMNS guard
  *     BEFORE the first destructive statement (the guard refuses to drop unknown columns).
- *   • tasks/idv-vehicle-foundation/99-rollback.sql — ONLY while every line is commented out
- *     (comments are stripped before matching, so an uncommented statement is a finding).
+ *   • tasks/idv-vehicle-foundation/99-rollback.sql and tasks/competition-fields/99-rollback.sql —
+ *     ONLY while every line is commented out (comments are stripped before matching, so an
+ *     uncommented statement is a finding).
  * Anything else is a finding; pre-existing ones would sit in the baseline (there are none today).
  *
  * Matching (comments stripped first — docs quoting the pattern are not findings):
@@ -42,7 +43,10 @@ const EXCLUDE = /\.(unit\.)?test\.|\.spec\.|\/__fixtures__\//;
 const BASELINE_FILE = 'tests/fixtures/awards-schema-writers-baseline.json';
 
 const REBUILD = 'scripts/usaspending-ingest/build-derived.sql';
-const ROLLBACK = 'tasks/idv-vehicle-foundation/99-rollback.sql';
+const ROLLBACKS = new Set([
+  'tasks/idv-vehicle-foundation/99-rollback.sql',
+  'tasks/competition-fields/99-rollback.sql',
+]);
 const GUARD_MARKER = '-- awards-schema-guard: v1';
 
 // ── target: the production awards table, never a sibling ────────────────────────────────────
@@ -128,7 +132,7 @@ export function violationsFor(path, text, findings) {
       && (findings.length === 0 || guardLine < firstDestructiveLine);
     return guarded ? [] : findings.map((f) => ({ ...f, why: 'build-derived.sql lost its awards-schema guard (marker + ASSERT before the CREATE)' }));
   }
-  if (path === ROLLBACK) {
+  if (ROLLBACKS.has(path)) {
     const live = text.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('--'));
     if (live.length) return [{ rule: 'uncommented rollback', line: 0, snippet: live[0].slice(0, 90), why: '99-rollback.sql must stay fully commented' }, ...findings];
     return findings;
@@ -222,7 +226,7 @@ if (args.includes('--list')) {
 
 const fresh = all.filter((f) => !baseline.has(f.key));
 if (fresh.length === 0) {
-  console.log(`[awards-schema-writers] OK — no new destructive writer of usaspending.awards (${all.length} baseline-known; allowlisted: build-derived.sql [guarded], 99-rollback.sql [commented]).`);
+  console.log(`[awards-schema-writers] OK — no new destructive writer of usaspending.awards (${all.length} baseline-known; allowlisted: build-derived.sql [guarded], 99-rollback.sql ×${ROLLBACKS.size} [commented]).`);
   process.exit(0);
 }
 console.error(`\n[awards-schema-writers] ✗ ${fresh.length} NEW destructive writer(s) of usaspending.awards:\n`);

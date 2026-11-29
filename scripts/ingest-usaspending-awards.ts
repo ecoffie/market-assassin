@@ -68,6 +68,9 @@ import {
   LAGGARD_CONTINUITY_SLACK_DAYS,
   MAX_LAGGARD_EXTENSION_DAYS,
   resolveIdvIdentityColumnsMode,
+  resolveCompetitionColumnsMode,
+  COMPETITION_COLUMNS,
+  COMPETITION_COLUMNS_REQUIRED,
   awardsColumnsQuery,
   IDV_IDENTITY_REQUIRED,
   resolveIngestWindowStart,
@@ -139,17 +142,19 @@ async function currentWatermarks(): Promise<{ global: string; dod: string | null
 }
 
 /**
- * Does the live `awards` schema already carry the IDV identity columns? Reads names AND data
- * types (see merge-sql.ts `resolveIdvIdentityColumnsMode`): refuses on a partial DDL, a type
- * mismatch or a missing legacy column.
+ * Which optional column groups does the live `awards` schema carry — the 7 IDV identity columns
+ * and the 9 competition columns (tasks/competition-fields/)? Reads names AND data types once (see
+ * merge-sql.ts `resolveIdvIdentityColumnsMode` / `resolveCompetitionColumnsMode`): refuses on a
+ * partial DDL of either group, a type mismatch or a missing legacy column.
  *
  * A failed or empty metadata read is UNMEASURED:
- *   * while IDV_IDENTITY_REQUIRED is false → the legacy 41-column MERGE (valid against either
- *     schema — the new columns are simply left NULL/unchanged), with a warning (#1658 behaviour);
- *   * once IDV_IDENTITY_REQUIRED is true → the ingest REFUSES. Falling back to 41 columns then
- *     would silently stop writing columns the product depends on.
+ *   * while neither group is REQUIRED → the legacy 41-column MERGE (valid against any of the
+ *     schemas — the new columns are simply left NULL/unchanged), with a warning (#1658 behaviour);
+ *   * once IDV_IDENTITY_REQUIRED or COMPETITION_COLUMNS_REQUIRED is true → the ingest REFUSES.
+ *     Falling back to 41 columns then would silently stop writing columns the product depends on.
  */
-async function idvIdentityColumnsPresent(): Promise<boolean> {
+async function optionalColumnGroupsPresent(): Promise<{ idv: boolean; competition: boolean }> {
+  const anyRequired = IDV_IDENTITY_REQUIRED || COMPETITION_COLUMNS_REQUIRED;
   let live: Array<{ name: string; dataType: string }>;
   try {
     const rows = await bqQuery<{ column_name: string; data_type: string }>({
@@ -158,20 +163,23 @@ async function idvIdentityColumnsPresent(): Promise<boolean> {
     live = (rows ?? []).map((r) => ({ name: r.column_name, dataType: r.data_type }));
   } catch (error) {
     const why = error instanceof Error ? error.message : String(error);
-    if (IDV_IDENTITY_REQUIRED) {
-      throw new Error(`awards schema read failed (${why}) and IDV identity columns are REQUIRED — refusing to run the legacy MERGE`, { cause: error });
+    if (anyRequired) {
+      throw new Error(`awards schema read failed (${why}) and IDV identity / competition columns are REQUIRED — refusing to run the legacy MERGE`, { cause: error });
     }
     log(`WARNING: awards schema read failed (${why}) — using the legacy MERGE`);
-    return false;
+    return { idv: false, competition: false };
   }
   if (live.length === 0) {
-    if (IDV_IDENTITY_REQUIRED) {
-      throw new Error('INFORMATION_SCHEMA returned no columns for awards and IDV identity columns are REQUIRED — refusing to run');
+    if (anyRequired) {
+      throw new Error('INFORMATION_SCHEMA returned no columns for awards and IDV identity / competition columns are REQUIRED — refusing to run');
     }
     log('WARNING: INFORMATION_SCHEMA returned no columns for awards — using the legacy MERGE');
-    return false;
+    return { idv: false, competition: false };
   }
-  return resolveIdvIdentityColumnsMode(live) === 'present';
+  return {
+    idv: resolveIdvIdentityColumnsMode(live) === 'present',
+    competition: resolveCompetitionColumnsMode(live) === 'present',
+  };
 }
 
 async function main() {
@@ -206,12 +214,16 @@ async function main() {
       log(`WARNING: laggard cohort(s) ${window.unmeasuredLaggards.join(', ')} have no measurable dense frontier — window anchored on the global watermark only`);
     }
   }
-  const writeIdvIdentity = await idvIdentityColumnsPresent();
+  const optionalGroups = await optionalColumnGroupsPresent();
+  const writeIdvIdentity = optionalGroups.idv;
+  const writeCompetition = optionalGroups.competition;
 
   log(`BQ awards watermark (current MAX action_date): ${watermark}`);
   log(`DoD (${DOD_AWARDING_AGENCY_CODE}) dense frontier: ${watermarks.dod ?? 'UNMEASURED'} · window anchor: ${windowAnchor}`);
   log(`IDV identity columns (${IDV_IDENTITY_COLUMNS.map((c) => c.target).join(', ')}): ` +
     (writeIdvIdentity ? 'present in awards — MERGE will write them' : 'absent from awards — MERGE keeps the legacy 41 columns'));
+  log(`competition columns (${COMPETITION_COLUMNS.map((c) => c.target).join(', ')}): ` +
+    (writeCompetition ? 'present in awards — MERGE will write them' : 'absent from awards — MERGE leaves them out'));
   log(`today: ${today}`);
   log(`staleness: ${Math.round((Date.parse(today) - Date.parse(watermark)) / 86400000)} days behind`);
   log(`award types: ${IDV_ONLY ? 'IDV only (--idv-only)' : 'contracts + IDVs'}`);
@@ -377,6 +389,7 @@ async function main() {
       stagingFq,
       plan: mergePlan,
       idvIdentityColumns: writeIdvIdentity,
+      competitionColumns: writeCompetition,
     });
     try {
       execFileSync('bq', ['--project_id=' + PROJECT, `--job_id=${jobIds.script}`, 'query', '--nouse_legacy_sql'],

@@ -507,16 +507,17 @@ if (want('forecast-match')) {
   }
 }
 
-// ── 11. AWARDS SCHEMA — the live `usaspending.awards` matches the canonical 58-column schema ─────
+// ── 11. AWARDS SCHEMA — the live `usaspending.awards` matches the canonical schema (51 + 7 IDV + 9 competition) ─────
 // src/lib/awards-ingest/awards-schema.ts owns the column list every writer derives from. Reads
 // INFORMATION_SCHEMA.COLUMNS (names AND types; ~10 MiB). FAILS on a type mismatch, a missing
-// legacy column, a PARTIAL IDV DDL, or a live column the canonical schema does not know (the full
-// rebuild would drop it, and its guard would refuse to run). The 58-column requirement is enforced
-// only once IDV_IDENTITY_REQUIRED is flipped; before that the current state is REPORTED honestly.
+// legacy column, a PARTIAL IDV or competition DDL, or a live column the canonical schema does not
+// know (the full rebuild would drop it, and its guard would refuse to run). Each group is enforced
+// only once IDV_IDENTITY_REQUIRED / COMPETITION_COLUMNS_REQUIRED is flipped; before that the current
+// state is REPORTED honestly.
 if (want('awards-schema')) {
   try {
     const { bqQuery } = await import('@/lib/bigquery/client');
-    const { awardsColumnsQuery, classifyAwardsSchema, AWARDS_COLUMNS, IDV_IDENTITY_REQUIRED } = await import('@/lib/awards-ingest');
+    const { awardsColumnsQuery, classifyAwardsSchema, AWARDS_COLUMNS, IDV_IDENTITY_REQUIRED, COMPETITION_COLUMNS_REQUIRED } = await import('@/lib/awards-ingest');
     const rows = await bqQuery({ query: awardsColumnsQuery() });
     if (!rows || rows.length === 0) throw new Error('INFORMATION_SCHEMA returned 0 columns for awards');
     const state = classifyAwardsSchema(rows.map((r) => ({ name: r.column_name, dataType: r.data_type })));
@@ -525,8 +526,9 @@ if (want('awards-schema')) {
       problems.push(`live column(s) unknown to awards-schema.ts (a rebuild would DROP them): ${state.unknownColumns.join(', ')}`);
     }
     const pass = problems.length === 0;
-    record(`awards-schema: live awards matches the canonical schema (${IDV_IDENTITY_REQUIRED ? `${AWARDS_COLUMNS.length} required` : 'IDV not yet required'})`, pass,
+    record(`awards-schema: live awards matches the canonical schema (${IDV_IDENTITY_REQUIRED ? 'IDV required' : 'IDV not yet required'}, ${COMPETITION_COLUMNS_REQUIRED ? 'competition required' : 'competition not yet required'})`, pass,
       `columns=${state.columnCount}/${AWARDS_COLUMNS.length}, idv=${state.idvMode}, required=${IDV_IDENTITY_REQUIRED}` +
+      `, competition=${state.competitionMode}, competition_required=${COMPETITION_COLUMNS_REQUIRED}` +
       (pass ? '' : ' — ' + problems.join(' | ')));
   } catch (e) {
     // Could not observe the schema — UNMEASURED, never a pass (and never "0 columns").

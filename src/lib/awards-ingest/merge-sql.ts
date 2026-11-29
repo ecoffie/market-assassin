@@ -7,6 +7,7 @@
  */
 import {
   classifyAwardsSchema,
+  COMPETITION_COLUMNS_REQUIRED,
   IDV_IDENTITY_REQUIRED,
   mergeColumns,
   mergeSelectExpr,
@@ -14,6 +15,7 @@ import {
 } from './awards-schema';
 
 export { IDV_IDENTITY_COLUMNS, idvIdentitySelectExpr, type IdvIdentityColumn } from './awards-schema';
+export { COMPETITION_COLUMNS, competitionSelectExpr, type CompetitionColumn } from './awards-schema';
 
 /**
  * Decide from the LIVE target schema (names AND data types) whether the MERGE may write the IDV
@@ -29,14 +31,45 @@ export { IDV_IDENTITY_COLUMNS, idvIdentitySelectExpr, type IdvIdentityColumn } f
  */
 export function resolveIdvIdentityColumnsMode(
   live: readonly LiveAwardsColumn[],
-  opts: { required?: boolean } = {},
+  opts: { required?: boolean; competitionRequired?: boolean } = {},
 ): 'absent' | 'present' {
-  const state = classifyAwardsSchema(live, { required: opts.required ?? IDV_IDENTITY_REQUIRED });
+  const state = classifyAwardsSchema(live, {
+    required: opts.required ?? IDV_IDENTITY_REQUIRED,
+    competitionRequired: opts.competitionRequired ?? COMPETITION_COLUMNS_REQUIRED,
+  });
   if (!state.ok) {
     throw new Error(`awards schema refused by the ingest: ${state.problems.join(' | ')}`);
   }
   // 'partial' is always a problem, so an ok state is exactly one of these two.
   return state.idvMode === 'present' ? 'present' : 'absent';
+}
+
+/**
+ * Decide from the LIVE target schema (names AND data types) whether the MERGE may write the 9
+ * competition columns (tasks/competition-fields/). Mirrors `resolveIdvIdentityColumnsMode`:
+ *
+ *   * none present            → 'absent'  (the MERGE is byte-identical to today's) — ONLY while not required
+ *   * all 9 present, typed ok → 'present' (the MERGE writes them for its window)
+ *   * partial                 → throws (a half-applied DDL is a config error, never worked around)
+ *   * any type mismatch       → throws (e.g. number_of_offers_received STRING instead of INT64)
+ *   * a legacy column missing → throws
+ *   * required && absent      → throws — once COMPETITION_COLUMNS_REQUIRED is flipped, the ingest
+ *                               must never silently leave the competition columns out.
+ *
+ * It classifies the WHOLE schema, so a broken IDV group refuses here too (one gate, one answer).
+ */
+export function resolveCompetitionColumnsMode(
+  live: readonly LiveAwardsColumn[],
+  opts: { required?: boolean; idvRequired?: boolean } = {},
+): 'absent' | 'present' {
+  const state = classifyAwardsSchema(live, {
+    required: opts.idvRequired ?? IDV_IDENTITY_REQUIRED,
+    competitionRequired: opts.required ?? COMPETITION_COLUMNS_REQUIRED,
+  });
+  if (!state.ok) {
+    throw new Error(`awards schema refused by the ingest: ${state.problems.join(' | ')}`);
+  }
+  return state.competitionMode === 'present' ? 'present' : 'absent';
 }
 
 /**
@@ -130,11 +163,16 @@ export function buildAwardsMergeSql(input: {
   identity: MergeIdentity;
   /** Write the IDV identity columns. Only true once the additive DDL has landed. */
   idvIdentityColumns?: boolean;
+  /** Write the 9 competition columns. Only true once tasks/competition-fields/01 has landed. */
+  competitionColumns?: boolean;
 }): string {
   const { awardsTable, stagingFq, identity } = input;
   const idvOn = input.idvIdentityColumns === true;
-  const cols = mergeColumns({ idvIdentityColumns: idvOn });
-  const extra = cols.slice(LEGACY_MERGE_TARGETS.length); // the IDV columns (none when off)
+  const competitionOn = input.competitionColumns === true;
+  const cols = mergeColumns({ idvIdentityColumns: idvOn, competitionColumns: competitionOn });
+  // The IDV then competition columns, appended after the legacy layout (none when both are off,
+  // so the statement is byte-identical to the legacy one).
+  const extra = cols.slice(LEGACY_MERGE_TARGETS.length);
   const select = cols.map((c) => `          ${mergeSelectExpr(c)}`).join(',\n');
   const update = UPDATE_LAYOUT.map((line) => line.map((c) => `${c}=S.${c}`).join(', ')).join(',\n        ')
     + extra.map((c) => `,\n        ${c.target}=S.${c.target}`).join('');
@@ -280,10 +318,12 @@ export function buildAwardsMergeScript(input: {
   stagingFq: string;
   plan: MergeIdentityPlan;
   idvIdentityColumns?: boolean;
+  competitionColumns?: boolean;
 }): string {
   const { awardsTable, stagingFq, plan } = input;
   const merge = buildAwardsMergeSql({
     awardsTable, stagingFq, identity: plan.identity, idvIdentityColumns: input.idvIdentityColumns,
+    competitionColumns: input.competitionColumns,
   }).trimEnd();
   const expected = count(plan.expectedRowsAfter, 'expectedRowsAfter');
   return `

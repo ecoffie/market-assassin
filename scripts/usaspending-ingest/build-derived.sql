@@ -24,7 +24,7 @@
 -- that step 1 does not select is DROPPED with its data; any row the weekly MERGE added after the
 -- archive was cut is ROLLED BACK. The two ASSERTs in step 0 refuse both before anything is written.
 -- Column list, order and typing are owned by src/lib/awards-ingest/awards-schema.ts (AWARDS_COLUMNS,
--- 58 columns) and asserted by src/lib/awards-ingest/awards-schema-parity.unit.test.ts.
+-- 67 columns) and asserted by src/lib/awards-ingest/awards-schema-parity.unit.test.ts.
 
 -- awards-schema-guard: v1
 -- 0a) Destructive-rebuild guard. Refuse if the LIVE awards table has any column this rebuild would
@@ -46,7 +46,10 @@ ASSERT NOT EXISTS (
       'set_aside', 'pop_state', 'pop_city', 'pop_country', 'description', 'exec_1_name',
       'exec_1_amount', 'exec_2_name', 'exec_2_amount', 'exec_3_name', 'exec_3_amount', 'exec_4_name',
       'exec_4_amount', 'exec_5_name', 'exec_5_amount', 'solicitation_identifier', 'ordering_period_end_date', 'award_or_idv_flag',
-      'idv_type_code', 'multiple_or_single_award_idv_code', 'parent_award_agency_id', 'parent_award_single_or_multiple_code'
+      'idv_type_code', 'multiple_or_single_award_idv_code', 'parent_award_agency_id', 'parent_award_single_or_multiple_code',
+      'extent_competed_code', 'extent_competed', 'solicitation_procedures_code', 'number_of_offers_received',
+      'fair_opportunity_limited_sources_code', 'fair_opportunity_limited_sources', 'other_than_full_and_open_competition_code',
+      'type_of_set_aside_code', 'fed_biz_opps_code'
     )
 ) AS 'awards has a column this rebuild would DROP — add it to awards-schema.ts AND build-derived.sql step 1 before rebuilding';
 
@@ -133,7 +136,18 @@ SELECT
   CAST(NULLIF(idv_type_code, '') AS STRING) AS idv_type_code,
   CAST(NULLIF(multiple_or_single_award_idv_code, '') AS STRING) AS multiple_or_single_award_idv_code,
   CAST(NULLIF(parent_award_agency_id, '') AS STRING) AS parent_award_agency_id,
-  CAST(NULLIF(parent_award_single_or_multiple_code, '') AS STRING) AS parent_award_single_or_multiple_code
+  CAST(NULLIF(parent_award_single_or_multiple_code, '') AS STRING) AS parent_award_single_or_multiple_code,
+  -- FPDS competition fields (awards-schema.ts COMPETITION_COLUMNS). Byte-equal to the weekly MERGE's
+  -- competitionSelectExpr() — asserted by awards-schema-parity.unit.test.ts. Empty → NULL, never 0.
+  CAST(NULLIF(extent_competed_code, '') AS STRING) AS extent_competed_code,
+  CAST(NULLIF(extent_competed, '') AS STRING) AS extent_competed,
+  CAST(NULLIF(solicitation_procedures_code, '') AS STRING) AS solicitation_procedures_code,
+  SAFE_CAST(NULLIF(number_of_offers_received, '') AS INT64) AS number_of_offers_received,
+  CAST(NULLIF(fair_opportunity_limited_sources_code, '') AS STRING) AS fair_opportunity_limited_sources_code,
+  CAST(NULLIF(fair_opportunity_limited_sources, '') AS STRING) AS fair_opportunity_limited_sources,
+  CAST(NULLIF(other_than_full_and_open_competition_code, '') AS STRING) AS other_than_full_and_open_competition_code,
+  CAST(NULLIF(type_of_set_aside_code, '') AS STRING) AS type_of_set_aside_code,
+  CAST(NULLIF(fed_biz_opps_code, '') AS STRING) AS fed_biz_opps_code
 FROM `market-assasin.usaspending.awards_raw`
 WHERE recipient_uei IS NOT NULL
   AND SAFE_CAST(action_date_fiscal_year AS INT64) BETWEEN 2015 AND 2030;
