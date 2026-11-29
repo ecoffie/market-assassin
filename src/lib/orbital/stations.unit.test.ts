@@ -12,6 +12,9 @@ describe('session trailers', () => {
     expect(sessionFromMessage(msg)).toBe(DO);
     expect(stationForSession(DO)).toBe('design');
     expect(stationForSession('session_unknown')).toBeNull();
+    expect(stationForSession('session_01Ca6bgnNu3nwaepqY8qWMfD')).toBe('agent1');
+    expect(stationForSession('session_01Ca6bgnN7AvPkPDS8wzaeac')).toBe('local');
+    expect(stationForSession('xx_01Ca6bgqedgD9Myss8qee4sU')).toBeNull(); // full-id match only
     expect(sessionFromMessage('no trailer')).toBeNull();
   });
 });

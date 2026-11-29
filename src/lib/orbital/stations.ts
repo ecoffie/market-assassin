@@ -6,21 +6,29 @@
  *   working   a commit by that session in the last 30 minutes (on an open PR head or on main)
  *   idle      commits seen, none in the last 30 minutes
  *   (absent)  nothing seen: the board shows "No report", never a fake state
- * Session ids are already public in this repo's commit trailers; the map matches by suffix.
+ * Session ids are already public in this repo's commit trailers; the map matches the full id.
  */
 
 export const WORKING_WINDOW_MS = 30 * 60_000;
 
-/** session-id suffix → Orbital station key (UnifiedSidebar-independent; the scene's ALL_AGENTS keys). */
-export const STATION_SESSIONS: Array<{ suffix: string; station: string }> = [
-  { suffix: 'NuqwaepqY8qWMfD', station: 'agent1' },
-  { suffix: 'pYAxtCYr9AoudZV2B', station: 'agent2' },
-  { suffix: 'oH84K5CvVDmh4nGdb', station: 'agent3' },
-  { suffix: 'qedgD9Myss8qee4sU', station: 'design' },
-  { suffix: 'megHoEvAevt9xb1bj', station: 'reviewerA' },
-  { suffix: 'nsKauW87kowzrBnoR', station: 'reviewerB' },
-  { suffix: 'qvmHQzcFG57Ryi4uW', station: 'agent4' }, // Release Bay
+/** Full session id → Orbital station key (the scene's ALL_AGENTS keys). Matched on the FULL id. */
+export const STATION_SESSIONS: Array<{ session: string; station: string }> = [
+  { session: 'session_01Ca6bgnNu3nwaepqY8qWMfD', station: 'agent1' },
+  { session: 'session_01Ca6bgpYAxtCYr9AoudZV2B', station: 'agent2' },
+  { session: 'session_01Ca6bgoH84K5CvVDmh4nGdb', station: 'agent3' },
+  { session: 'session_01Ca6bgqedgD9Myss8qee4sU', station: 'design' },
+  { session: 'session_01Ca6bgmegHoEvAevt9xb1bj', station: 'reviewerA' },
+  { session: 'session_01Ca6bgnsKauW87kowzrBnoR', station: 'reviewerB' },
+  { session: 'session_01Ca6bgps1YYWPpY6xsT5xKF', station: 'watcher' },
+  { session: 'session_01Ca6bgqvmHQzcFG57Ryi4uW', station: 'agent4' }, // Release Bay
+  { session: 'session_01Ca6bgnN7AvPkPDS8wzaeac', station: 'local' },   // Claude Local
 ];
+
+/** Stations whose agents review rather than commit: "No report" there is expected, and the board says why. */
+export const NON_COMMITTING_STATIONS: Record<string, string> = {
+  reviewerA: "Reviewers don't commit: verdicts go to Release Bay by message",
+  reviewerB: "Reviewers don't commit: verdicts go to Release Bay by message",
+};
 
 /** The LAST Claude-Session trailer in a commit message, or null. */
 export function sessionFromMessage(message: string): string | null {
@@ -30,7 +38,7 @@ export function sessionFromMessage(message: string): string | null {
 
 export function stationForSession(session: string | null): string | null {
   if (!session) return null;
-  return STATION_SESSIONS.find((s) => session.endsWith(s.suffix))?.station ?? null;
+  return STATION_SESSIONS.find((s) => s.session === session)?.station ?? null;
 }
 
 export interface HeadCommit { pr: number; title: string; session: string | null; committedAt: string }

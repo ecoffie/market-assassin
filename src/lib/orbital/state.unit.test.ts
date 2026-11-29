@@ -173,7 +173,9 @@ describe('GitHub-derived stations', () => {
     expect(buildState(base({ githubStations: gs, status: [newer] })).agents.design).toMatchObject({ state: 'blocked', source: 'status' });
   });
   it('unavailable GitHub stations leave stations absent ("No report"), never invented', () => {
-    expect(buildState(base({ githubStations: unavailable('GitHub commits: HTTP 403') })).agents).toEqual({});
+    const a = buildState(base({ githubStations: unavailable('GitHub commits: HTTP 403') })).agents;
+    expect(Object.keys(a).sort()).toEqual(['reviewerA', 'reviewerB']); // only the honest "reviewers don't commit" labels
+    expect(a.reviewerB).toMatchObject({ state: null, job: expect.stringMatching(/Reviewers don't commit/) });
   });
 });
 

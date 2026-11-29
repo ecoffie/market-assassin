@@ -12,6 +12,8 @@
  *     (scripts/release/*, src/lib/release/*) reads this table; a test enforces that.
  */
 
+import { NON_COMMITTING_STATIONS } from './stations';
+
 export type Unavailable = { unavailable: true; reason: string };
 export const unavailable = (reason: string): Unavailable => ({ unavailable: true, reason });
 export const isUnavailable = (x: unknown): x is Unavailable => !!x && typeof x === 'object' && (x as Unavailable).unavailable === true;
@@ -167,6 +169,8 @@ export function buildState(g: Gathered): OrbitalState {
     const k = r.key.slice('agent:'.length);
     if (!agents[k] || Date.parse(r.updated_at) >= Date.parse(agents[k]!.updated)) agents[k] = { state: r.state, job: r.job, updated: r.updated_at, source: 'status' };
   }
+  // Reviewers do not commit, so GitHub cannot show them: say so (status stays unknown) instead of a bare gray "No report".
+  for (const [k, why] of Object.entries(NON_COMMITTING_STATIONS)) if (!agents[k]) agents[k] = { state: null, job: why, updated: g.now, source: 'github' };
   const statusItems: OrbitalState['items'] = rows.filter((x) => x.kind === 'item').map((r) => {
     const d = r.data as Record<string, unknown>;
     return { id: r.key.slice('item:'.length), phase: r.state ?? 'queue', pr: (d.pr as string) ?? null, title: (d.title as string) ?? r.job, agent: (d.agent as string) ?? null, station: (d.agent as string) ?? null, why: (d.why as string) ?? null, say: (d.say as string) ?? null, next: (d.next as string) ?? null, approve: d.approve === true, moved: r.updated_at, source: 'status' as const };
