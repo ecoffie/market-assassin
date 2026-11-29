@@ -6,6 +6,7 @@
  * alone is refused). A failed read renders an ERROR, never "nothing saved".
  */
 import { useCallback, useEffect, useState } from 'react';
+import { useWindowEvent } from '../useWindowEvent';
 import { MapPin, Trash2, Plus } from 'lucide-react';
 import { authedFetch } from '../authHeaders';
 import { mapHomeLink } from '@/lib/maps/map-links';
@@ -83,6 +84,10 @@ export default function SavedOnMapList({
   }, [email, kindsKey]);
 
   useEffect(() => { load(); }, [load]);
+  // An opportunity saved from an Ask Mindy card: show it here without a reload.
+  useWindowEvent('mindy:records-changed', (e) => {
+    if ((e.detail as { name?: string } | null)?.name === 'opportunities.save') void load();
+  });
 
   const remove = async (item: SavedMapItem) => {
     if (!email) return;

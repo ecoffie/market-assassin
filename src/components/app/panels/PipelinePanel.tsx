@@ -16,6 +16,7 @@ import PursuitAssignment from './PursuitAssignment';
 import PursuitComments from './PursuitComments';
 import SavedOnMapList from '../saved/SavedOnMapList';
 import { PursuitOutcomeBadge } from '../pipeline/PursuitOutcomeBadge';
+import { useWindowEvent } from '../useWindowEvent';
 import SavedSearchesList from '../saved/SavedSearchesList';
 import MindyLoader from '@/components/app/MindyLoader';
 import TabAskBox from '@/components/app/TabAskBox';
@@ -348,6 +349,12 @@ export default function PipelinePanel({ email, tier, onPanelChange }: PipelinePa
   useEffect(() => {
     loadPipeline();
   }, [loadPipeline]);
+
+  // A pursuit added, removed or moved from an Ask Mindy card: show it here without a reload.
+  useWindowEvent('mindy:records-changed', (e) => {
+    const name = String((e.detail as { name?: string } | null)?.name || '');
+    if (name.startsWith('pursuits.')) void loadPipeline();
+  });
 
   // Fire page_view once per email-resolution. /app's sidebar already
   // emits page_view on panel-switch, but this gives us a per-panel
