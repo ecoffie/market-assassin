@@ -71,7 +71,20 @@ export function classifyAdvancement(adv: AwardsIngestAdvancement | null, now: Da
   if (adv.dodFrontier == null) out.push({ code: 'dod_unmeasured', detail: 'DoD dense frontier could not be measured after the MERGE' });
   else {
     const lag = days(today, adv.dodFrontier);
-    if (lag > DOD_LAG_CAP_DAYS) out.push({ code: 'dod_lag_over_cap', detail: `DoD data ends ${adv.dodFrontier} (${lag} days behind; cap ${DOD_LAG_CAP_DAYS}). Compare USASpending's DoD counts before blaming the loader (source-side lag is possible).` });
+    if (lag > DOD_LAG_CAP_DAYS) out.push({ code: 'dod_lag_over_cap', detail: dodLagDetail(adv.dodFrontier, lag) });
   }
   return out;
+}
+
+/** DoD publishes on a ~90-day delay; that much lag is expected and is not a finding. */
+export const DOD_EXPECTED_PUBLICATION_DELAY_DAYS = 90;
+
+/** What is known, stated plainly: the expected delay, the excess beyond it, and how to tell ours from the source's. */
+export function dodLagDetail(frontier: string, lag: number): string {
+  const excess = lag - DOD_EXPECTED_PUBLICATION_DELAY_DAYS;
+  return `DoD data in the warehouse ends ${frontier}: ${lag} days behind (alert cap ${DOD_LAG_CAP_DAYS}). `
+    + `DoD's ~${DOD_EXPECTED_PUBLICATION_DELAY_DAYS}-day publication delay is expected, so about ${excess} days are excess, `
+    + `unexplained until checked: either USASpending has not published those DoD months yet (source) or our ingest missed them (ours). `
+    + `To tell which, compare USASpending's DoD transaction counts for the months after ${frontier} (public spending_by_transaction_count, awarding toptier Department of Defense) with the warehouse's. `
+    + `If the source is equally thin, it is a source-side delay; if the source has them, re-pull from the frontier (runbook: tasks/awards-repull-runbook-2026-11-29.md).`;
 }

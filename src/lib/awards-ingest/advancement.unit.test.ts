@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { classifyAdvancement, decodeAdvancement, dodLagDays, DOD_LAG_CAP_DAYS, encodeAdvancement, type AwardsIngestAdvancement } from './advancement';
+import { classifyAdvancement, decodeAdvancement, dodLagDays, dodLagDetail, DOD_LAG_CAP_DAYS, encodeAdvancement, type AwardsIngestAdvancement } from './advancement';
 import { decodeAwardsIngestClocks, encodeAwardsIngestClocks } from './clocks';
 
 const NOV22: AwardsIngestAdvancement = {
@@ -28,7 +28,8 @@ describe('classifyAdvancement', () => {
   it('the 2026-11-22 run: rows moved, but DoD lag 119 days > cap → dod_lag_over_cap (the green run that hid the stall)', () => {
     const f = classifyAdvancement(NOV22, at('2026-11-23'));
     expect(f.map((x) => x.code)).toEqual(['dod_lag_over_cap']);
-    expect(f[0].detail).toMatch(/2026-07-26 \(120 days behind; cap 110\)[\s\S]*Compare USASpending's DoD counts/);
+    expect(f[0].detail).toMatch(/ends 2026-07-26: 120 days behind \(alert cap 110\)\. DoD's ~90-day publication delay is expected, so about 30 days are excess/);
+    expect(f[0].detail).toMatch(/source\) or our ingest missed them \(ours\)[\s\S]*spending_by_transaction_count/);
   });
   it('a healthy run (DoD ~95 days, rows inserted) has no findings', () => {
     expect(classifyAdvancement({ ...NOV22, dodFrontier: '2026-08-20' }, at('2026-11-23'))).toEqual([]);
@@ -67,5 +68,11 @@ describe('wiring', () => {
   });
   it('the watchdog alerts on the advancement findings through the same ops alert', () => {
     expect(watchdog).toMatch(/for \(const f of classifyAdvancement\(decodeAdvancement\(s\.notes\), new Date\(now\)\)\)/);
+  });
+});
+
+describe('the DoD alert states what is known (today: 126 days → ~36 excess)', () => {
+  it('names the expected 90-day delay and the excess', () => {
+    expect(dodLagDetail('2026-07-26', 126)).toMatch(/126 days behind[\s\S]*about 36 days are excess/);
   });
 });
