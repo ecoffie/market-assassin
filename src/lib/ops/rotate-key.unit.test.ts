@@ -45,7 +45,7 @@ describe('rotate (resend, api mode)', () => {
     const r = await rotate(PROVIDERS.resend!, s, { revokeOldId: 'key_old' });
     expect(s.health).not.toHaveBeenCalled();
     expect(s.revoke).not.toHaveBeenCalled();
-    expect(r.next).toMatch(/Deploy production/);
+    expect(r.next).toMatch(/next release build; a manual deploy needs Eric's OK \(release rule 15\)/);
   });
 
   it('a failed secret write stops before any deploy wait; the report says the new key exists at the provider', async () => {
@@ -89,5 +89,9 @@ describe('providers', () => {
   it('redact removes the value and its prefix', () => {
     expect(redact(`a ${SECRET} b ${SECRET.slice(0, 8)}`, SECRET)).toBe('a [redacted] b [redacted]');
     expect(redact('nothing', null)).toBe('nothing');
+  });
+
+  it('no checklist or message tells anyone to deploy production directly (release rule 15)', () => {
+    for (const p of Object.values(PROVIDERS)) expect(p.checklist.join(' ')).not.toMatch(/\b[Dd]eploy production\b|, deploy,/);
   });
 });
