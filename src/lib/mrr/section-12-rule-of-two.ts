@@ -515,6 +515,10 @@ function buildDeterminationAndRecommendation(args: {
   naicsMissing?: boolean;
   /** "Mindy scored 50 of the 2,442 registered small businesses" — the sample, with its denominator. */
   sampleText?: string | null;
+  /** Every registered small business in scope was scored: the supplier list is NOT a sample. */
+  fullyScored?: boolean;
+  /** No supplier was scored at all (with the real reason): there is no pool to judge. */
+  emptyPoolReason?: string | null;
   evidence: EvidenceRef;
 }): {
   determination: GroundedField<RuleOfTwoDetermination>;
@@ -533,6 +537,8 @@ function buildDeterminationAndRecommendation(args: {
     sizeUnresolvedDominates,
     naicsMissing,
     sampleText,
+    fullyScored,
+    emptyPoolReason,
     evidence: ev,
   } = args;
   const limitations: string[] = [];
@@ -586,6 +592,18 @@ function buildDeterminationAndRecommendation(args: {
     };
   }
 
+  // An EMPTY pool is not a market finding: there was nothing to judge, so the Rule of Two is not determined
+  // (never "not met", never a recorded zero "under exhaustive coverage"). The reason is the real one. Checked before
+  // the family-resolution branch: with no suppliers there was nothing to resolve, so "resolution failed" would be false.
+  if (emptyPoolReason) {
+    limitations.push(`No suppliers were scored: ${emptyPoolReason}. The Rule of Two is not determined from an empty list.`);
+    return {
+      determination: value('undetermined', ev),
+      recommendation: value(`No set-aside conclusion: ${emptyPoolReason}. An empty supplier list is not evidence that no capable small businesses exist.`, ev),
+      limitations,
+    };
+  }
+
   // Fleet-wide parent-edge failure (e.g. BQ quota) → undetermined, never "families = 0".
   if (fleetResolveFailed && n === 0) {
     return {
@@ -613,7 +631,14 @@ function buildDeterminationAndRecommendation(args: {
     coverage < 1
   ) {
     const whyParts: string[] = [];
-    if (sampleTruncated || (coverage !== null && coverage < 1)) {
+    if (fullyScored && !sampleTruncated) {
+      // Every registered small business in scope WAS scored, so this is not a sample. Say what is actually missing.
+      whyParts.push(
+        coverage !== null && coverage < 1
+          ? `every registered small business in scope was scored, but the market-depth check reports it reached ${(coverage * 100).toFixed(0)}% of the firms matching this NAICS, so the full market is not established`
+          : 'every registered small business in scope was scored, but how much of the wider market they represent could not be established',
+      );
+    } else if (sampleTruncated || (coverage !== null && coverage < 1)) {
       whyParts.push(
         sampleText
           ? `the supplier evidence is a sample, not the full market (${sampleText})`
@@ -629,12 +654,16 @@ function buildDeterminationAndRecommendation(args: {
     }
     if (n >= 2) {
       whyParts.push(
-        `${n} distinct small-business parent companies with capable performance were found among the listed firms. That shows such firms exist, but this report does not turn a sample into a market-wide Rule-of-Two determination`,
+        fullyScored && !sampleTruncated
+          ? `${n} distinct small-business parent companies with capable performance were found among the scored firms. That shows such firms exist, but without the wider market this report does not make a market-wide Rule-of-Two determination`
+          : `${n} distinct small-business parent companies with capable performance were found among the listed firms. That shows such firms exist, but this report does not turn a sample into a market-wide Rule-of-Two determination`,
       );
     }
     const why = whyParts.join('; ');
     limitations.push(
-      'A sample, or unresolved small-business status, stays "not determined"; this report never reports it as met or not met.',
+      fullyScored && !sampleTruncated
+        ? 'Without the wider market, or with unresolved small-business status, the Rule of Two stays "not determined"; this report never reports it as met or not met.'
+        : 'A sample, or unresolved small-business status, stays "not determined"; this report never reports it as met or not met.',
     );
     return {
       determination: value('undetermined', ev),
@@ -688,11 +717,36 @@ function buildDeterminationAndRecommendation(args: {
   };
 }
 
+/** True when §11 scored every registered small business in scope (so the list is complete, not a sample). */
+function scoredAll(s11: Section11): boolean {
+  const scored = s11.scoredSample?.state === 'value' ? s11.scoredSample.value : null;
+  const registered = s11.eligiblePopulation.state === 'value' ? s11.eligiblePopulation.value : null;
+  return scored != null && registered != null && registered > 0 && scored >= registered;
+}
+
+/**
+ * The real reason no supplier was scored, or null when suppliers were scored (or the search did not run / failed,
+ * which other branches report).
+ */
+function emptyPoolReasonFor(s11: Section11): string | null {
+  if (s11.suppliers.length > 0 || s11.notRun) return null;
+  const registered = s11.eligiblePopulation;
+  if (registered.state === 'value' && registered.value > 0) {
+    return `${registered.value.toLocaleString('en-US')} small businesses are registered in SAM for this NAICS and area, but none came back to score`;
+  }
+  if (registered.state === 'true_zero') {
+    return 'the SAM search returned no small businesses registered for this NAICS in this area';
+  }
+  return 'the supplier search returned no firms to score, and how many are registered could not be established';
+}
+
 /** "Mindy scored 50 of the 2,442 registered small businesses" — or null when not established. */
 function sampleDescription(s11: Section11): string | null {
   const scored = s11.scoredSample?.state === 'value' ? s11.scoredSample.value : null;
   const registered = s11.eligiblePopulation.state === 'value' ? s11.eligiblePopulation.value : null;
   if (scored == null || registered == null || registered <= 0) return null;
+  // Scoring every registered firm is not a sample ("a sample (2 of 2)" contradicted itself).
+  if (scored >= registered) return null;
   return `Mindy scored ${scored.toLocaleString('en-US')} of the ${registered.toLocaleString('en-US')} registered small businesses`;
 }
 
@@ -741,8 +795,14 @@ export async function buildSection12(
       )
     ));
 
-  const sampleTruncated = isTruncatedSample(s11, coverage);
+  const fullyScored = scoredAll(s11);
+  // A fully scored list is not truncated just because the depth tool's coverage is below 1 (that is reported, honestly,
+  // as the wider market not being established); a §11 evaluation cap still is.
+  const evaluatedShort =
+    s11.evaluatedUeiCount.state === 'value' && s11.rawUeiCount.state === 'value' && s11.evaluatedUeiCount.value < s11.rawUeiCount.value;
+  const sampleTruncated = fullyScored ? evaluatedShort : isTruncatedSample(s11, coverage);
   const sizeUnresolved = sizeUnresolvedDominatesZero(excluded, n);
+  const emptyPoolReason = naicsMissing ? null : emptyPoolReasonFor(s11);
 
   let capableFamilyCount: GroundedField<number>;
   if (naicsMissing) {
@@ -758,6 +818,8 @@ export async function buildSection12(
       'assess_market_depth degraded — capable family count cannot be established',
       depth ? [depth.evidence] : [sectionEv],
     );
+  } else if (emptyPoolReason) {
+    capableFamilyCount = unknown(`not counted — ${emptyPoolReason}`, depth ? [depth.evidence] : [sectionEv]);
   } else if (fleetResolveFailed && n === 0) {
     // Parent-edge lookup failed (e.g. BQ quota) for the whole set — NOT a measured zero.
     capableFamilyCount = unknown(
@@ -804,6 +866,8 @@ export async function buildSection12(
       sizeUnresolvedDominates: sizeUnresolved,
       naicsMissing,
       sampleText,
+      fullyScored,
+      emptyPoolReason,
       evidence: sectionEv,
     });
   limitations.push(...detLimits);

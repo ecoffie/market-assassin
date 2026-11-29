@@ -22,6 +22,7 @@ import { SUBPAGE_APP_SHELL_CSS, applyAppShell, isAppShellRequest } from '../app-
 import { LOGIN_MODAL_CSS, LOGIN_MODAL_HTML, LOGIN_MODAL_JS } from '../login-modal';
 import { MAPS_HOME_PATH } from '@/lib/mindy/maps-home';
 import { ACCOUNT_MENU_CSS, ACCOUNT_MENU_HTML, ACCOUNT_MENU_JS } from '../account-menu';
+import { MAP_DIALOG_SCRIPT } from '../map-dialog';
 
 export const dynamic = 'force-dynamic';
 
@@ -578,9 +579,10 @@ const PAGE = `<!DOCTYPE html><html lang="en" class="mindy-map"><head>
       btnShare.disabled=false; btnShare.innerHTML=orig;
       if(url){ lastReportUrl=url;
         try{ if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(url); btnShare.textContent='Link copied \\u2713'; setTimeout(function(){btnShare.innerHTML=orig;},1800); return; } }catch(e){}
-        window.prompt('Shareable report link:',url);
+        if(typeof window.__mdDialog==='function') window.__mdDialog({title:'Shareable report link',message:'The link is selected. Copy it, then press Done.',input:{label:'Link',value:url,readOnly:true},okLabel:'Done',hideCancel:true},function(){});
+        else window.prompt('Shareable report link:',url);
       } else if(upgrade){ window.location.href=upgrade; }
-      else { alert(err||'Could not create a shareable link.'); }
+      else { window.__mdNotice('Couldn\\u2019t create a shareable link', err||'Try again in a moment.'); }
     };
     mintReport(r,done);
   };
@@ -593,7 +595,7 @@ const PAGE = `<!DOCTYPE html><html lang="en" class="mindy-map"><head>
       btnExport.disabled=false; btnExport.innerHTML=orig;
       if(url){ lastReportUrl=url; window.open(url,'_blank','noopener'); } // hosted report page has a Save-as-PDF button
       else if(upgrade){ window.location.href=upgrade; }
-      else { alert(err||'Could not open the report.'); }
+      else { window.__mdNotice('Couldn\\u2019t open the report', err||'Try again in a moment.'); }
     });
   };
 
@@ -616,6 +618,7 @@ const PAGE = `<!DOCTYPE html><html lang="en" class="mindy-map"><head>
 })();
 </script>
 ${ACCOUNT_MENU_JS}
+${MAP_DIALOG_SCRIPT}<script>window.__mdNotice=function(title,msg){ if(typeof window.__mdDialog==='function'){ window.__mdDialog({title:title,message:msg||'',okLabel:'OK',hideCancel:true},function(){}); } else { alert(msg?title+' '+msg:title); } };</script>
 ${LOGIN_MODAL_HTML}${LOGIN_MODAL_JS}${'<script>'}window.__mapsSignIn=function(){var stale=false;try{stale=!!localStorage.getItem('mi_beta_email')&&!localStorage.getItem('mi_beta_auth_token');}catch(e){}var phrase=stale?'continue where you left off':'see your Market Intelligence';if(typeof window.openSignInModal==='function'){window.openSignInModal(phrase,function(){location.reload();});}else{location.href='/app?next='+encodeURIComponent('/opportunity-map/reports');}return false;};${'</script>'}</body></html>`;
 
 export async function GET(request?: NextRequest) {

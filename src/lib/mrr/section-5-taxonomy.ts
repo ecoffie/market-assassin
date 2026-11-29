@@ -18,6 +18,7 @@
  *     both recorded and rendered.
  */
 import { readableTitle } from './readable-title';
+import { currentNaics } from './naics-2022-crosswalk';
 import type { GroundedField, Requirement } from './types';
 import { callTool, metaDegraded, metaGrounded, type ToolCall } from './mindy-client';
 import { degraded, evidence, unknown, unknownFromError, value } from './grounding';
@@ -39,6 +40,8 @@ export interface Section5 {
   /** 'supplied' when the requirement carried it; 'derived' when coverage produced it. */
   primaryNaicsOrigin: 'supplied' | 'derived' | 'none';
   naicsTitle: GroundedField<string>;
+  /** Set when the supplied NAICS was retired in NAICS 2022 (the sentence the report prints). */
+  naicsCrosswalkNote?: string | null;
   coverageSet: GroundedField<NaicsShare[]>;
   cumulativeCoveragePct: GroundedField<number>;
   marketTotal: GroundedField<number>;
@@ -69,7 +72,12 @@ export const SELECTION_RULE =
   'substituted, because USASpending keyword search is exact-phrase and substituting ' +
   'a broader phrase would silently change the measured market.';
 
-export async function buildSection5(req: Requirement): Promise<Section5> {
+export interface BuildSection5Opts {
+  /** The eCFR size-table loader (tests inject one; production reads eCFR, cached). */
+  sizeTableLoader?: Parameters<typeof resolveSizeStandard>[1];
+}
+
+export async function buildSection5(req: Requirement, opts?: BuildSection5Opts): Promise<Section5> {
   const calls: ToolCall[] = [];
 
   // --- 1. derive_company_keywords: VOCABULARY ONLY, never codes ---
@@ -156,7 +164,8 @@ export async function buildSection5(req: Requirement): Promise<Section5> {
   if (req.naics) {
     primaryNaics = value(req.naics, evidence('Requirement intake (operator-supplied)', { naics: req.naics }));
     primaryNaicsOrigin = 'supplied';
-    const match = (coverageSet.state === 'value' ? coverageSet.value : []).find((n) => n.code === req.naics);
+    const cur = currentNaics(req.naics).current;
+    const match = (coverageSet.state === 'value' ? coverageSet.value : []).find((n) => n.code === req.naics || n.code === cur);
     naicsTitle = match
       ? value(readableTitle(match.name), covCall.evidence)
       : unknown(`no title for NAICS ${req.naics} in the grounded coverage set`, [covCall.evidence]);
@@ -183,10 +192,15 @@ export async function buildSection5(req: Requirement): Promise<Section5> {
   }
 
   // --- 5. size standard from the regulation (eCFR 13 CFR 121.201), fixture fallback ---
-  const resolvedSize = await resolveSizeStandard(
-    primaryNaics.state === 'value' ? primaryNaics.value : undefined,
-  );
+  // The table is NAICS 2022: a retired 2017 code is looked up under the code it was merged into, and said so.
+  const crosswalk = primaryNaics.state === 'value' ? currentNaics(primaryNaics.value) : null;
+  const resolvedSize = await resolveSizeStandard(crosswalk?.current, opts?.sizeTableLoader);
   const sizeStandard = resolvedSize.field;
+  // No title from keyword coverage: use the regulation's own title for the code (eCFR row), never "Unknown" when the
+  // table has it.
+  if (naicsTitle.state === 'unknown' && sizeStandard.state === 'value' && sizeStandard.value.title) {
+    naicsTitle = value(readableTitle(sizeStandard.value.title), sizeStandard.evidence);
+  }
 
   // --- 6. the §5 "basis for NAICS selection" the template REQUIRES ---
   // The template says an explanation that only states the code was used on the
@@ -252,6 +266,7 @@ export async function buildSection5(req: Requirement): Promise<Section5> {
     primaryNaics,
     primaryNaicsOrigin,
     naicsTitle,
+    ...(crosswalk?.note ? { naicsCrosswalkNote: crosswalk.note } : {}),
     coverageSet,
     cumulativeCoveragePct,
     marketTotal,

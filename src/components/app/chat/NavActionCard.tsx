@@ -33,7 +33,7 @@ export function NavActionCard({
     <button
       type="button"
       onClick={() => onPanelChange(target.panel, target.context ? { ...target.context } : undefined)}
-      className="mt-2 inline-flex items-center gap-2 rounded-lg border border-purple-500/40 bg-purple-500/10 px-3 py-2 text-[12px] font-medium text-purple-200 hover:bg-purple-500/20"
+      className="mt-2 inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-purple-500/40 bg-purple-500/10 px-3 py-2 text-[12px] font-medium text-purple-200 hover:bg-purple-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300/80 focus-visible:ring-offset-2 focus-visible:ring-offset-ground"
       data-testid="nav-action"
       data-destination={action.destination}
     >
