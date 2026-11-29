@@ -63,6 +63,8 @@ export async function mountOrbital(root, fetchState) {
   let gh = null, batch = null, ghFirst = true, ghLiveSeen = new Set();
   const GH_FRESH_MS = 15 * 60e3;
   let RELEASE_CHAT = null; // from /api/admin/orbital/state (ORBITAL_RELEASE_CHAT_URL)
+  let NEEDS_REPORTED = false; // from the state route: true only once Release Bay's writer reports to Orbital
+  const NOT_REPORTED = 'Not reported to Orbital yet \u2014 approvals are in Release Bay';
   const STAGE_LABEL = {draft: 'Draft', review: 'In review', awaiting: 'Awaiting your OK', changes: 'Changes requested', approved: 'Approved', merging: 'Merging', live: 'Live'};
   const STAGE_CLS = {draft: 'ph-queue', review: 'ph-review', awaiting: 'ph-eric', changes: 'ph-changes', approved: 'ph-eric', merging: 'ph-release', live: 'ph-live'};
   const prNum = (v) => { const m = String(v ?? '').match(/(\d{3,6})/); return m ? Number(m[1]) : null; };
@@ -871,7 +873,7 @@ export async function mountOrbital(root, fetchState) {
     const rl = document.querySelector('#labels .lab3d[data-key="review"] .st'); if (rl) { rl.className = 'status st st-' + a4.st; rl.textContent = inReview ? `Reviewing ${inReview}` : STAT_TXT[a4.st]; }
     if (G.ok) { G.docks.review.scan.visible = inReview > 0; G.sweep.visible = inReview > 0; }
     const n = items.filter(i => phaseOf(i) === 'eric').length;
-    const gl = document.querySelector('#labels .lab3d[data-key="gate"] .job'); if (gl) gl.textContent = n ? `${n} waiting on you` : 'Nothing waiting';
+    const gl = document.querySelector('#labels .lab3d[data-key="gate"] .job'); if (gl) gl.textContent = !NEEDS_REPORTED ? 'Not reported to Orbital yet' : n ? `${n} waiting on you` : 'Nothing waiting';
     if (G.ok) { const gd = G.docks.gate; gd.lit = n > 0; gd.gateMat.color.set(n > 0 ? 0xffb547 : 0x6b4a14); if (!n) { gd.hexInner.material.opacity = 0; gd.gateLight.intensity = 0; } }
     renderNeeds();
     renderFallback(); if (G.ok) G.dirty = true;
@@ -946,7 +948,7 @@ export async function mountOrbital(root, fetchState) {
     return out;
   }
   function renderNeeds() {
-    const n = items.filter(i => phaseOf(i) === 'eric').length; document.getElementById('cEric').textContent = String(n);
+    const n = items.filter(i => phaseOf(i) === 'eric').length; document.getElementById('cEric').textContent = NEEDS_REPORTED ? String(n) : '\u2014'; document.getElementById('needsPill').title = NEEDS_REPORTED ? 'Decisions waiting on you' : NOT_REPORTED;
     const bp = batch && Array.isArray(batch.items) && batch.items.length && batch.approved !== true ? batch.items.length : 0;
     document.getElementById('cBatch').textContent = bp ? ' · batch of ' + bp : '';
     const b = blockerList().length; document.getElementById('cBlock').textContent = String(b);
@@ -984,7 +986,7 @@ export async function mountOrbital(root, fetchState) {
     const box = document.getElementById('missionPanel'); box.replaceChildren();
     let it = selected && items.find(i => i.id === selected);
     if (!it) it = items.filter(i => phaseOf(i) === 'eric').sort((a, b) => String(b.moved || '').localeCompare(String(a.moved || '')))[0] || items.filter(i => phaseOf(i) !== 'live')[0];
-    if (!it) { box.append(el('span', 'note', 'No work on the feed.')); return; }
+    if (!it) { box.append(el('span', 'note', gh && gh.ok === false ? 'Work unknown: GitHub unreachable.' : 'No open PRs found.')); return; }
     const t = el('button', 'ttl', (it.pr ? it.pr + ' · ' : '') + (it.title || it.id)); t.type = 'button'; t.title = 'Open work item'; t.onclick = () => openTarget({kind: 'item', id: it.id});
     const steps = el('div', 'steps'); const idx = PHASES.findIndex(p => p.id === phaseOf(it));
     PHASES.forEach((p, i) => { const s2 = el('div', 'step' + (i < idx || phaseOf(it) === 'live' ? ' done' : i === idx ? ' now' : '')); s2.append(el('i'), el('span', null, p.name)); steps.append(s2); });
@@ -1037,7 +1039,8 @@ export async function mountOrbital(root, fetchState) {
     const dec = items.filter(i => phaseOf(i) === 'eric');
     const tasks = localTasks.filter(t => t.status !== 'done').sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
     document.getElementById('deskN').textContent = String(dec.length + tasks.filter(t => t.status !== 'sent').length);
-    if (!dec.length && !tasks.length) box.append(el('div', 'note', 'Nothing needs you right now.'));
+    if (!NEEDS_REPORTED) box.append(el('div', 'note', NOT_REPORTED + '.'));
+    else if (!dec.length && !tasks.length) box.append(el('div', 'note', 'Nothing needs you right now.'));
     dec.forEach(it => decisionCard(it, box));
     if (tasks.length) { const h = el('div', 'row'); h.append(el('span', 'note', 'Claude Local hand-offs: ' + tasks.length)); const b = el('button', 'btn', 'Open hand-offs'); b.type = 'button'; b.onclick = () => openTarget({kind: 'local'}); h.append(b); box.append(h); }
   }
@@ -1046,8 +1049,8 @@ export async function mountOrbital(root, fetchState) {
     const short = {agent1: 'A1', agent2: 'A2', agent3: 'A3', design: 'D&O', local: 'Local', agent4: 'Bay', watcher: 'Watch', reviewerA: 'Rev A', reviewerB: 'Rev B'};
     for (const id of CORE.concat(['agent4'])) { const s2 = agentState(agents[id]); const c = el('button', 'hchip'); c.type = 'button'; c.title = agentName(id) + ': ' + STAT_TXT[s2.st]; const dot = el('i'); dot.style.background = '#' + STATE_COLOR[s2.st].toString(16).padStart(6, '0'); c.append(dot, document.createTextNode(short[id])); c.onclick = () => openTarget(id === 'agent4' ? {kind: 'review'} : {kind: 'agent', id}); box.append(c); }
     const set = (idv, v) => { const n = document.getElementById(idv); if (n) n.textContent = String(v); };
-    set('riDesk', items.filter(i => phaseOf(i) === 'eric').length + localTasks.filter(t => t.status !== 'done' && t.status !== 'sent').length);
-    set('riQ', items.filter(i => phaseOf(i) !== 'live').length); set('riLog', events.length); set('riLocal', localTasks.filter(t => t.status !== 'done' && t.status !== 'sent').length);
+    set('riDesk', NEEDS_REPORTED ? items.filter(i => phaseOf(i) === 'eric').length + localTasks.filter(t => t.status !== 'done' && t.status !== 'sent').length : '\u2014');
+    set('riQ', items.filter(i => phaseOf(i) !== 'live').length); set('riLog', events.length); set('riLocal', '\u2014'); // Claude Local hand-offs are not reported to Orbital
   }
 
   /* ============================== panels ============================== */
@@ -1093,7 +1096,7 @@ export async function mountOrbital(root, fetchState) {
   }
   function panelGate(d) {
     const list = items.filter(i => phaseOf(i) === 'eric'); batchCard(d);
-    d.append(el('span', 'k', 'Approval checkpoint'), el('h3', null, list.length ? `${list.length} need your decision` : 'Nothing waiting on you'));
+    d.append(el('span', 'k', 'Approval checkpoint'), el('h3', null, !NEEDS_REPORTED ? NOT_REPORTED : list.length ? `${list.length} need your decision` : 'Nothing waiting on you'));
     for (const it of list) decisionCard(it, d);
     d.append(el('div', 'note', 'Release approvals are typed in your chat with Release Bay. Questions, change requests and deferrals go from here as your own comment; items move only when Release Bay acts.'));
   }
@@ -1216,6 +1219,7 @@ export async function mountOrbital(root, fetchState) {
     }
     if (!feedOk) { feedOk = true; off.hidden = true; dot.classList.add('live'); txt.textContent = 'Live'; }
     RELEASE_CHAT = s.release_chat_url || null;
+    NEEDS_REPORTED = s.needs_you_reported === true;
     agents = s.agents || {};
     if (prevAgents) for (const id of ALL_AGENTS) { const a = agents[id], b = prevAgents[id]; if (a && (!b || a.state !== b.state || a.job !== b.job)) { cineEvent(id, agentName(id) + ' · ' + (a.job || STAT_TXT[agentState(a).st])); break; } }
     prevAgents = JSON.parse(JSON.stringify(agents)); renderStations(); renderFleetStrip();

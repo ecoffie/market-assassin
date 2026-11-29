@@ -92,6 +92,15 @@ export function inProdFromProdCompare(status: string | null, notLive: Set<string
   return null;
 }
 
+/** An open PR's phase from GitHub alone. Unknown verify is said so, never guessed. */
+export function openPrPhase(p: OpenPr, mode: 'token' | 'anonymous'): { phase: 'checks' | 'review' | 'queue'; why: string | null } {
+  if (p.verify === 'success') return { phase: 'review', why: 'verify green; approval is tracked in Release Bay' };
+  if (p.verify === 'failure') return { phase: 'checks', why: 'verify failed' };
+  if (p.verify === 'pending') return { phase: 'checks', why: 'verify running' };
+  if (p.verify === 'missing') return { phase: 'queue', why: 'no verify run yet' };
+  return { phase: 'queue', why: mode === 'anonymous' ? 'verify not read (anonymous GitHub mode)' : 'verify unknown' };
+}
+
 // ── the assembled state ───────────────────────────────────────────────────────────────────────────────────────────
 export interface OpenPr { number: number; title: string; draft: boolean; head_sha: string; verify: 'success' | 'failure' | 'pending' | 'missing' | 'unknown'; updated_at: string }
 export interface MergedPr { number: number; title: string; merged_at: string; merge_sha: string; in_prod: boolean | null }
@@ -123,13 +132,20 @@ export interface Gathered {
   githubMode: 'token' | 'anonymous';
   /** Stations derived from commit trailers (./stations.ts), or unavailable. */
   githubStations?: Record<string, { state: string; job: string; updated: string; prs: number[]; source: 'github' }> | Unavailable;
+  /** Open PR number → station, from its head commit's Claude-Session trailer (where it was read). */
+  prStation?: Record<number, string>;
 }
 
 export interface OrbitalState {
   generated_at: string;
   gh: { ok: boolean; error?: string; checked_at: string; prod_sha: string | null; prod_checked_at: string | null; prod_error?: string; open: OpenPr[]; merged: MergedPr[] };
   agents: Record<string, { name?: string; state: string | null; job: string | null; updated: string; source?: 'github' | 'status' }>;
-  items: Array<{ id: string; phase: string; pr: string | null; title: string | null; agent: string | null; why: string | null; say: string | null; next: string | null; approve: boolean; moved: string }>;
+  items: Array<{ id: string; phase: string; pr: string | null; title: string | null; agent: string | null; station?: string | null; why: string | null; say: string | null; next: string | null; approve: boolean; moved: string; source?: 'github' | 'status' }>;
+  /**
+   * True only when Release Bay's writer keeps a batch row in orbital_status (its heartbeat). Until then the board says
+   * "Not reported to Orbital yet: approvals are in Release Bay" for Needs you, Desk and the approval plaque, never 0.
+   */
+  needs_you_reported: boolean;
   batch: { items: Array<{ pr: string; note: string | null }>; approved: false; say: string | null; title: string | null; updated: string } | null;
   events: Array<{ at: string; text: string; type: string }>;
   shipped: Shipped | Unavailable;
@@ -151,11 +167,26 @@ export function buildState(g: Gathered): OrbitalState {
     const k = r.key.slice('agent:'.length);
     if (!agents[k] || Date.parse(r.updated_at) >= Date.parse(agents[k]!.updated)) agents[k] = { state: r.state, job: r.job, updated: r.updated_at, source: 'status' };
   }
-  const items: OrbitalState['items'] = rows.filter((x) => x.kind === 'item').map((r) => {
+  const statusItems: OrbitalState['items'] = rows.filter((x) => x.kind === 'item').map((r) => {
     const d = r.data as Record<string, unknown>;
-    return { id: r.key.slice('item:'.length), phase: r.state ?? 'queue', pr: (d.pr as string) ?? null, title: (d.title as string) ?? r.job, agent: (d.agent as string) ?? null, why: (d.why as string) ?? null, say: (d.say as string) ?? null, next: (d.next as string) ?? null, approve: d.approve === true, moved: r.updated_at };
+    return { id: r.key.slice('item:'.length), phase: r.state ?? 'queue', pr: (d.pr as string) ?? null, title: (d.title as string) ?? r.job, agent: (d.agent as string) ?? null, station: (d.agent as string) ?? null, why: (d.why as string) ?? null, say: (d.say as string) ?? null, next: (d.next as string) ?? null, approve: d.approve === true, moved: r.updated_at, source: 'status' as const };
   });
+  // The work queue from GitHub (no writer needed). A status item for the same PR wins. Never invents "approved":
+  // GitHub alone cannot know an approval, so a green PR is "review", not "eric".
+  const seen = new Set(statusItems.map((i) => i.pr).filter(Boolean));
+  const ghItems: OrbitalState['items'] = [];
+  for (const p of open) {
+    if (seen.has(`#${p.number}`)) continue;
+    const { phase, why } = openPrPhase(p, g.githubMode);
+    ghItems.push({ id: `pr-${p.number}`, phase, pr: `#${p.number}`, title: p.title, agent: null, station: g.prStation?.[p.number] ?? null, why, say: null, next: null, approve: false, moved: p.updated_at, source: 'github' });
+  }
+  for (const m of merged) {
+    if (seen.has(`#${m.number}`)) continue;
+    ghItems.push({ id: `pr-${m.number}`, phase: m.in_prod === true ? 'live' : 'release', pr: `#${m.number}`, title: m.title, agent: null, station: null, why: m.in_prod === null ? 'production containment unknown' : null, say: null, next: null, approve: false, moved: m.merged_at, source: 'github' });
+  }
+  const items = [...statusItems, ...ghItems];
   const b = rows.find((x) => x.kind === 'batch');
+  const needsYouReported = !isUnavailable(g.status) && !!b && Date.parse(g.now) - Date.parse(b.updated_at) <= 24 * 3600_000;
   // approved is ALWAYS false here: orbital_status is never approval evidence (see the header)
   const batch = b ? { items: ((b.data as { items?: Array<{ pr: string; note: string | null }> }).items) ?? [], approved: false as const, say: ((b.data as { say?: string }).say) ?? null, title: b.job, updated: b.updated_at } : null;
 
@@ -176,6 +207,7 @@ export function buildState(g: Gathered): OrbitalState {
     batch,
     events: events.slice(0, 120),
     shipped: g.shipped,
+    needs_you_reported: needsYouReported,
     github_mode: g.githubMode,
     ops: { cron: g.cron, credential_health: g.credentialHealth, open_incidents: g.openIncidents, alert_fires_24h: g.alertFires24h, status_board: isUnavailable(g.status) ? g.status : 'ok' },
     release_chat_url: g.releaseChatUrl,

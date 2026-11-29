@@ -7,7 +7,7 @@
  */
 import { getReadClient } from '@/lib/supabase/server-clients';
 import { isRevert } from '@/lib/ops/process-benchmarks';
-import { deriveStations, sessionFromMessage, type DerivedStation, type HeadCommit, type MainCommit } from './stations';
+import { deriveStations, sessionFromMessage, stationForSession, type DerivedStation, type HeadCommit, type MainCommit } from './stations';
 import { inProdFromProdCompare, nyDayStart, unavailable, type CredHealth, type CronSummary, type Gathered, type MergedPr, type OpenPr, type Shipped, type StatusRow, type Unavailable } from './state';
 
 const REPO = 'ecoffie/market-assassin';
@@ -130,7 +130,7 @@ async function statusRows(): Promise<StatusRow[] | Unavailable> {
   return (data ?? []) as StatusRow[];
 }
 
-let ghCache: { at: number; prodSha: string | null; open: OpenPr[] | Unavailable; merged: MergedPr[] | Unavailable; shipped: Shipped | Unavailable; stations: Record<string, DerivedStation> | Unavailable } | null = null;
+let ghCache: { at: number; prodSha: string | null; open: OpenPr[] | Unavailable; merged: MergedPr[] | Unavailable; shipped: Shipped | Unavailable; stations: { stations: Record<string, DerivedStation>; prStation: Record<number, string> } | Unavailable } | null = null;
 
 /** head SHA → its commit's session trailer and date. A commit never changes, so this cache never goes stale. */
 const headCommitCache = new Map<string, { session: string | null; committedAt: string }>();
@@ -144,7 +144,7 @@ const headLookupBudget = () => (process.env.GITHUB_TOKEN ? 20 : 5);
  * Stations from commit trailers: open-PR head commits (cached by SHA, at most headLookupBudget() new lookups per
  * refresh, newest PRs first) plus ONE list of recent commits on main (merged branch commits carry their trailers).
  */
-async function githubStations(open: OpenPr[] | Unavailable, nowMs: number): Promise<Record<string, DerivedStation> | Unavailable> {
+async function githubStations(open: OpenPr[] | Unavailable, nowMs: number): Promise<{ stations: Record<string, DerivedStation>; prStation: Record<number, string> } | Unavailable> {
   try {
     const heads: HeadCommit[] = [];
     let budget = headLookupBudget();
@@ -162,7 +162,9 @@ async function githubStations(open: OpenPr[] | Unavailable, nowMs: number): Prom
     }
     const main = await gh<Array<{ commit: { message: string; committer: { date: string } } }>>(`repos/${REPO}/commits?sha=main&per_page=100`);
     const mainCommits: MainCommit[] = main.map((m) => ({ session: sessionFromMessage(m.commit.message), committedAt: m.commit.committer.date, subject: m.commit.message.split('\n')[0]!.slice(0, 120) }));
-    return deriveStations(heads, mainCommits, nowMs);
+    const prStation: Record<number, string> = {};
+    for (const h of heads) { const st = stationForSession(h.session); if (st) prStation[h.pr] = st; }
+    return { stations: deriveStations(heads, mainCommits, nowMs), prStation };
   } catch (e) {
     return unavailable(`GitHub commits: ${(e as Error).message}`);
   }
@@ -190,6 +192,7 @@ export async function gatherOrbital(nowMs = Date.now()): Promise<Gathered> {
   return {
     now: new Date(nowMs).toISOString(), prodSha, open: ghCache.open, merged: ghCache.merged, cron, credentialHealth: cred, openIncidents: incidents, alertFires24h: fires, status,
     releaseChatUrl: chat && /^https:\/\/claude\.ai\//.test(chat) ? chat : null,
-    shipped: ghCache.shipped, githubMode: withToken ? 'token' : 'anonymous', githubStations: ghCache.stations,
+    shipped: ghCache.shipped, githubMode: withToken ? 'token' : 'anonymous', githubStations: isUnavailableList(ghCache.stations) ? ghCache.stations : ghCache.stations.stations,
+    prStation: isUnavailableList(ghCache.stations) ? {} : ghCache.stations.prStation,
   };
 }
