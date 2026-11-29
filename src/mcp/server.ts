@@ -753,10 +753,12 @@ server.registerTool(
         + 'Narrows results to contracts competed under one of these, PLUS any whose set-aside is unknown (unknown is never treated as ineligible). '
         + 'Use it whenever the user says what they are certified as — a small business should not be shown $90M Full & Open work held by a top-10 prime.'),
       limit: z.number().int().min(1).max(200).optional().describe('Max results (default 25).'),
+      max_offers: z.number().int().min(1).max(10).optional().describe('"One or two offers last time": keep only contracts whose recorded offer count is 1..max_offers. Offers not reported are left out and counted, never treated as low.'),
+      competition: z.enum(['not_competed']).optional().describe('"Sole source / no competition last time": keep only contracts recorded as not competed. With max_offers, either matches.'),
     },
   },
-  async ({ naics, agency, state, months_window, months_min, min_value, max_value, likelihood, eligible_set_asides, limit }) => {
-    const result = await expiringContracts({ naics, agency, state, months_window, months_min, min_value, max_value, likelihood, eligible_set_asides, limit });
+  async ({ naics, agency, state, months_window, months_min, min_value, max_value, likelihood, eligible_set_asides, limit, max_offers, competition }) => {
+    const result = await expiringContracts({ naics, agency, state, months_window, months_min, min_value, max_value, likelihood, eligible_set_asides, limit, max_offers, competition });
     return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], structuredContent: result as unknown as Record<string, unknown> };
   },
 );

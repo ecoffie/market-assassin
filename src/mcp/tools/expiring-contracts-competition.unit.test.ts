@@ -7,7 +7,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const queryMock = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/recompete/query', () => ({ queryExpiringContracts: queryMock }));
 
-import { expiringContracts, COMPETITION_LOOKUP_CAP, orderLookupCandidates } from './expiring-contracts';
+import { expiringContracts, COMPETITION_LOOKUP_CAP, orderLookupCandidates, intentMatch } from './expiring-contracts';
 import type { AwardCompetitionFields } from '@/lib/opportunities/competition-facts';
 
 const WINDOW = { after: '2026-11-27', through: '2028-05-27', as_of: '2026-11-27', months: 18 };
@@ -245,5 +245,53 @@ describe('search depth: lookups go to the top of the full-set ranking (2026-11-2
   it('stored offers rank 1-2 offers first; null (not reported) is never read as low', () => {
     const r = (id: string, offers: number | null, v = 5) => ({ contract_id: id, set_aside_type: 'SDVOSB', period_of_performance_current_end: '2027-01-01', total_obligation: v, number_of_offers: offers });
     expect(orderLookupCandidates([r('NULL', null, 999), r('FIVE', 5, 999), r('ONE', 1), r('TWO', 2, 6)])).toEqual(['TWO', 'ONE', 'NULL', 'FIVE']);
+  });
+});
+
+describe('intent arguments: max_offers / competition (2026-11-29)', () => {
+  it('intentMatch: matches only on known facts; not reported is unknown, never low', () => {
+    expect(intentMatch({ number_of_offers: 2 }, { max_offers: 2 })).toBe('match');
+    expect(intentMatch({ number_of_offers: 3 }, { max_offers: 2 })).toBe('no_match');
+    expect(intentMatch({ number_of_offers: null }, { max_offers: 2 })).toBe('unknown');
+    expect(intentMatch({ competition: { class: 'not_competed' } }, { competition: 'not_competed' })).toBe('match');
+    expect(intentMatch({ competition: { class: 'competed' } }, { competition: 'not_competed' })).toBe('no_match');
+    expect(intentMatch({ competition_type: 'NOT COMPETED' }, { competition: 'not_competed' })).toBe('match');
+    expect(intentMatch({ competition: { class: 'unknown' } }, { competition: 'not_competed' })).toBe('unknown');
+    // Both: either matches.
+    expect(intentMatch({ number_of_offers: 1, competition: { class: 'competed' } }, { max_offers: 1, competition: 'not_competed' })).toBe('match');
+  });
+  it('max_offers keeps 1..N and counts what was left out and why; the line says so', async () => {
+    // A: 4 offers (no match), B: not competed with no offers (unknown for offers), C: offers null (not reported), D: miss (unknown)
+    const R2: Record<string, AwardCompetitionFields | null> = { ...RECORDS, E: { extent_competed: 'A', number_of_offers_received: '2' } };
+    queryMock.mockResolvedValue({ contracts: ['A', 'B', 'C', 'D', 'E'].map(row), total: 5, count: 5, duplicates_collapsed: 0, degraded: false, window: WINDOW });
+    const res = await expiringContracts({ naics: '238220', max_offers: 2 }, { vehicleLookup: async () => null, competition: { lookup: async (id: string) => R2[id] ?? null } });
+    expect(res.contracts.map((c) => c.contract_id)).toEqual(['E']);
+    expect(res._meta.count).toBe(1);
+    expect(res._meta.applied_filters.max_offers).toBe(2);
+    expect(res._meta.competition!.intent).toMatchObject({ max_offers: 2, matched: 1, no_match: 1, not_reported: 3, not_checked: 0 });
+    expect(res._meta.competition!.coverage_line).toMatch(/Kept only contracts recorded as 2 or fewer offers: 1 matched; 1 did not; 3 looked up with no offer count or class reported and 0 not looked up were left out \(never counted as low competition\)\.$/);
+  });
+  it('competition=not_competed keeps not-competed awards only', async () => {
+    queryMock.mockResolvedValue({ contracts: ['A', 'B', 'C'].map(row), total: 3, count: 3, duplicates_collapsed: 0, degraded: false, window: WINDOW });
+    const res = await expiringContracts({ naics: '238220', competition: 'not_competed' }, opts);
+    expect(res.contracts.map((c) => c.contract_id)).toEqual(['B']);
+    expect(res._meta.competition!.intent).toMatchObject({ competition: 'not_competed', matched: 1, no_match: 2 });
+  });
+  it('an intent turns the lookups on even when the caller did not (stdio server), and ranks by that intent', async () => {
+    queryMock.mockResolvedValue({ contracts: [row('A')], total: 1, count: 1, duplicates_collapsed: 0, degraded: false, window: WINDOW });
+    await expiringContracts({ naics: '238220', max_offers: 2 }, { vehicleLookup: async () => null });
+    expect(queryMock.mock.calls[0][0].competitionPool).toBeDefined();
+    const rank = queryMock.mock.calls[0][0].competitionPool.rank as (rows: unknown[]) => string[];
+    const r = (id: string, sa: string | null, offers: number | null, v: number, ct: string | null = null) => ({ contract_id: id, set_aside_type: sa, period_of_performance_current_end: '2027-01-01', total_obligation: v, potential_total_value: null, number_of_offers: offers, competition_type: ct });
+    // With the offers intent a full-and-open 1-offer row beats a set-aside row with no recorded offers.
+    expect(rank([r('SA', 'SDVOSB', null, 9), r('FO1', 'Full & Open', 1, 1)])).toEqual(['FO1', 'SA']);
+    expect(orderLookupCandidates([r('SA', 'SDVOSB', null, 9), r('NC', 'Full & Open', null, 1, 'NOT COMPETED')], null, 'not_competed')).toEqual(['NC', 'SA']);
+    expect(orderLookupCandidates([r('SA', 'SDVOSB', null, 9), r('NC', 'Full & Open', null, 1, 'NOT COMPETED')])).toEqual(['SA', 'NC']); // no intent: unchanged
+  });
+  it('an out-of-range max_offers is ignored and reported, never silently applied', async () => {
+    queryMock.mockResolvedValue({ contracts: [row('A')], total: 1, count: 1, duplicates_collapsed: 0, degraded: false, window: WINDOW });
+    const res = await expiringContracts({ naics: '238220', max_offers: 50 }, opts);
+    expect(res._meta.ignored_args).toEqual(expect.arrayContaining([expect.objectContaining({ arg: 'max_offers', reason: 'invalid_value' })]));
+    expect(res._meta.competition!.intent).toBeUndefined();
   });
 });
