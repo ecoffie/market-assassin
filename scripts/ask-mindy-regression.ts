@@ -1,0 +1,64 @@
+#!/usr/bin/env -S npx tsx
+/**
+ * Run the Ask Mindy regression prompt set against a PR's PREVIEW deployment (or production) on demand, as the
+ * dedicated regression test account. Same prompts, grading and evidence rule as the scheduled run (#2708).
+ *
+ *   npx tsx scripts/ask-mindy-regression.ts --preview <https://market-assassin-…vercel.app> \
+ *     [--prompts competition|baseline|all] [--only C1,B2] [--out <summary.json>] [--md <table.md>]
+ *
+ * Env (from .env.local, never printed): ASK_MINDY_REGRESSION_EMAIL, ASK_MINDY_REGRESSION_TOKEN; optional
+ * VERCEL_AUTOMATION_BYPASS_SECRET (sent as x-vercel-protection-bypass to a protected preview) and
+ * ASK_MINDY_REGRESSION_PROFILE_TRADE. The preview needs ASK_MINDY_TRACE_EVENTS=true (or the account in
+ * ASK_MINDY_TRACE_ACCOUNTS): without tool evidence every prompt is "not graded", never a pass.
+ * Exit 0 only when every prompt passed. The token goes only to getmindy.ai or a market-assassin-*.vercel.app host.
+ */
+import { config } from 'dotenv';
+config({ path: '.env.local' });
+
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { regressionPrompts, type RegressionPrompt } from '../src/lib/chat/eval/regression-run';
+import { runPreview, previewTable, allowedPreviewHost } from '../src/lib/chat/eval/preview-run';
+import type { CompetitionPrompt } from '../src/lib/chat/eval/competition-grade';
+import type { BenchmarkPrompt } from '../src/lib/chat/eval/benchmark-run';
+
+const arg = (k: string) => { const i = process.argv.indexOf(`--${k}`); return i > -1 ? process.argv[i + 1] : undefined; };
+
+/** The prompt set to run: competition, baseline (B-prompts) or all; --only narrows it (parents of follow-ups included). */
+export function selectPrompts(all: RegressionPrompt[], set: string, only: string[] | null): RegressionPrompt[] {
+  const bySet = set === 'all' ? all : all.filter((p) => p.set === set);
+  if (!only?.length) return bySet;
+  const want = new Set(only);
+  for (const p of bySet) if (want.has(p.id) && p.follow_up_of) want.add(p.follow_up_of);
+  return bySet.filter((p) => want.has(p.id));
+}
+
+async function main() {
+  const host = arg('preview') ?? '';
+  if (!allowedPreviewHost(host)) { console.error(`✗ --preview must be https://getmindy.ai or a market-assassin-*.vercel.app URL (got "${host}")`); process.exit(2); }
+  const email = (process.env.ASK_MINDY_REGRESSION_EMAIL || '').trim();
+  const token = (process.env.ASK_MINDY_REGRESSION_TOKEN || '').trim();
+  if (!email || !token) { console.error('✗ ASK_MINDY_REGRESSION_EMAIL / ASK_MINDY_REGRESSION_TOKEN not set (.env.local)'); process.exit(2); }
+  const set = arg('prompts') ?? 'all';
+  if (!['competition', 'baseline', 'all'].includes(set)) { console.error('✗ --prompts must be competition, baseline or all'); process.exit(2); }
+  const root = process.cwd();
+  const comp = JSON.parse(readFileSync(join(root, 'tests/fixtures/ask-mindy-competition.json'), 'utf8')) as { prompts: CompetitionPrompt[] };
+  const base = JSON.parse(readFileSync(join(root, 'tests/fixtures/claude-mcp-baseline/prompts.json'), 'utf8')) as { prompts: BenchmarkPrompt[] };
+  const prompts = selectPrompts(regressionPrompts(comp.prompts, base.prompts), set, arg('only')?.split(',').map((s) => s.trim()).filter(Boolean) ?? null);
+  console.log(`Running ${prompts.length} prompt(s) against ${host} as ${email.replace(/^(.).*@/, '$1…@')} …`);
+  const summary = await runPreview({
+    host, email, token, prompts,
+    attachmentsFor: (p) => (p.baseline?.attachments ?? []).map((f) => ({ name: f.split('/').pop() ?? f, text: readFileSync(join(root, 'tests/fixtures/claude-mcp-baseline', f), 'utf8') })),
+    bypassSecret: process.env.VERCEL_AUTOMATION_BYPASS_SECRET || null,
+    profileTrade: process.env.ASK_MINDY_REGRESSION_PROFILE_TRADE || null,
+  });
+  const table = previewTable(summary);
+  console.log(`\n${table}`);
+  const out = arg('out');
+  if (out) writeFileSync(out, `${JSON.stringify(summary, null, 2)}\n`);
+  const md = arg('md');
+  if (md) writeFileSync(md, `${table}\n`);
+  process.exit(summary.passed ? 0 : 1);
+}
+
+if (process.argv[1]?.endsWith('ask-mindy-regression.ts')) main().catch((e) => { console.error(`✗ ${(e as Error).message}`); process.exit(2); });

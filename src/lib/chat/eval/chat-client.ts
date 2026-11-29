@@ -52,9 +52,11 @@ export async function askChat(opts: {
   attachments?: Array<{ name: string; text: string }>;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
+  /** Extra request headers, e.g. a Vercel preview protection bypass (`x-vercel-protection-bypass`). */
+  extraHeaders?: Record<string, string>;
 }): Promise<ChatTurn> {
   const f = opts.fetchImpl ?? fetch;
-  const headers = { 'x-mi-auth-token': opts.token };
+  const headers = { ...(opts.extraHeaders ?? {}), 'x-mi-auth-token': opts.token };
   const fail = (error: string): ChatTurn => ({ answer: '', evidence: [], actions: [], engine: 'standard', error, sessionId: opts.sessionId, usage: [] });
   try {
     for (const a of opts.attachments ?? []) {
