@@ -92,7 +92,8 @@ export interface SyncedContract {
   naics_description: string | null;
   psc_code: string | null;
   description: string | null;
-  total_obligation: number;
+  /** null when USASpending sent no parseable amount: unknown, never $0 (CLAUDE.md rule 5). */
+  total_obligation: number | null;
   potential_total_value: number | null;
   period_of_performance_start: string | null;
   period_of_performance_current_end: string | null;
@@ -296,9 +297,13 @@ export async function fetchExpiringForNaics(options: FetchOptions): Promise<Fetc
 
         if (endDateStr <= todayStr || endDateStr > horizonStr) continue;
 
-        const amount = Number.parseFloat(String(award['Award Amount'] ?? '0'));
-        const safeAmount = Number.isFinite(amount) ? amount : 0;
-        if (group.applyMinValue && safeAmount < minValue) continue;
+        // Unknown is never zero (CLAUDE.md rule 5): an absent / garbled amount is NULL, not $0. A value
+        // floor cannot be shown to be cleared by an unknown amount, so it EXCLUDES it (same rows as the old
+        // 0-coercion when minValue > 0); with no floor the row is kept with its amount unknown.
+        const rawAmount = award['Award Amount'];
+        const parsed = rawAmount == null || String(rawAmount).trim() === '' ? NaN : Number.parseFloat(String(rawAmount));
+        const amount: number | null = Number.isFinite(parsed) ? parsed : null;
+        if (group.applyMinValue && minValue > 0 && (amount === null || amount < minValue)) continue;
 
         const piid = nullIfEmpty(award['Award ID']);
         if (!piid) continue;
@@ -321,8 +326,8 @@ export async function fetchExpiringForNaics(options: FetchOptions): Promise<Fetc
           naics_description: nullIfEmpty(award[group.naicsDescField]),
           psc_code: nullIfEmpty(award[group.pscField]),
           description: nullIfEmpty(award[group.descField]),
-          total_obligation: safeAmount,
-          potential_total_value: safeAmount || null,
+          total_obligation: amount,
+          potential_total_value: amount || null,
           period_of_performance_start: nullIfEmpty(award['Start Date']),
           period_of_performance_current_end: endDateStr,
           place_of_performance_state: nullIfEmpty(award['Place of Performance State Code']),
