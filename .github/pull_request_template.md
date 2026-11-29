@@ -6,6 +6,8 @@
 
 <!-- What proves it: tests added, gates run, screenshots for UI changes. -->
 
+- [ ] Bug fix: regression check added (test or gate) that fails on `main` (docs/agents/data-integrity.md)
+
 ## Production checks
 
 <!--

@@ -1,0 +1,70 @@
+import { describe, it, expect } from 'vitest';
+import { allowedPreviewHost, runPreview, previewTable } from './preview-run';
+import { regressionPrompts } from './regression-run';
+import type { CompetitionPrompt } from './competition-grade';
+import type { BenchmarkPrompt } from './benchmark-run';
+import type { ChatTurn } from './chat-client';
+
+const C = (id: string, extra: Partial<CompetitionPrompt> = {}): CompetitionPrompt => ({ id, group: 'A', prompt: `prompt ${id}`, surface: 'app', trade_terms: ['plumbing'], ...extra });
+const B = (id: string): BenchmarkPrompt => ({ id, prompt: `bench ${id}`, surface: 'app', mode: 'research', dimensions: ['dates'] });
+const GOOD = '1. Plumbing work at the VA. Next step: start with the VA small business office.';
+const turn = (answer: string, withEvidence = true): ChatTurn => ({ answer, evidence: withEvidence ? [{ tool: 'get_expiring_contracts', status: 'success', result_excerpt: '{}' }] : [], actions: [], engine: 'research', error: null, sessionId: 's1', usage: [] });
+
+describe('preview host allowlist (the token goes only to Mindy hosts)', () => {
+  it('getmindy.ai and market-assassin-*.vercel.app over https only', () => {
+    expect(allowedPreviewHost('https://getmindy.ai')).toBe(true);
+    expect(allowedPreviewHost('https://market-assassin-git-feat-x-eric-coffies-projects.vercel.app/')).toBe(true);
+    for (const bad of ['http://getmindy.ai', 'https://evil.vercel.app', 'https://getmindy.ai.evil.com', 'https://user:pw@getmindy.ai', 'https://market-assassin.vercel.app.evil.com', 'https://market-assassin-evil.vercel.app', 'https://market-assassin-x-eric-coffies-projects.vercel.app.evil.com', 'https://getmindy.ai:8443', 'not a url']) expect(allowedPreviewHost(bad), bad).toBe(false);
+  });
+  it('runPreview refuses a non-Mindy host before any request', async () => {
+    let called = false;
+    await expect(runPreview({ host: 'https://evil.example.com', email: 'r@example.com', token: 't', prompts: [], ask: async () => { called = true; return turn(GOOD); } })).rejects.toThrow(/refusing to send the regression token/);
+    expect(called).toBe(false);
+  });
+});
+
+describe('runPreview', () => {
+  const prompts = regressionPrompts([C('C1'), C('C31', { follow_up_of: 'C1' })], [B('B1')]);
+  it('runs every prompt (follow-ups get the parent turn), grades with evidence required, and sends the bypass header', async () => {
+    const seen: Array<{ message: string; history?: unknown[]; extraHeaders?: Record<string, string> }> = [];
+    const s = await runPreview({
+      host: 'https://market-assassin-git-x-eric-coffies-projects.vercel.app/', email: 'r@example.com', token: 'tok', prompts, bypassSecret: 'byp',
+      ask: async (o) => { seen.push({ message: o.message, history: o.history, extraHeaders: o.extraHeaders }); return turn(o.message === 'bench B1' ? 'Open notice found.' : GOOD); },
+    });
+    expect(s).toMatchObject({ host: 'https://market-assassin-git-x-eric-coffies-projects.vercel.app', prompts: 3, pass: 3, fail: 0, ungraded: 0, passed: true });
+    expect(seen[1].history).toEqual([{ role: 'user', content: 'prompt C1' }, { role: 'assistant', content: GOOD }]);
+    expect(seen.every((x) => x.extraHeaders?.['x-vercel-protection-bypass'] === 'byp')).toBe(true);
+  });
+  it('no tool evidence (trace off on the preview) = not graded, and the run does not pass', async () => {
+    const s = await runPreview({ host: 'https://getmindy.ai', email: 'r@example.com', token: 'tok', prompts: prompts.slice(0, 1), ask: async () => turn(GOOD, false) });
+    expect(s).toMatchObject({ pass: 0, ungraded: 1, passed: false });
+    expect(s.results[0].error).toMatch(/^no tool evidence/);
+    expect(previewTable(s)).toMatch(/\| competition\/C1 \| not graded \| no tool evidence/);
+  });
+  it('a failed check fails the run and is named in the table', async () => {
+    const s = await runPreview({ host: 'https://getmindy.ai', email: 'r@example.com', token: 'tok', prompts: prompts.slice(0, 1), ask: async () => turn('Here is HVAC work.') });
+    expect(s.passed).toBe(false);
+    expect(previewTable(s)).toMatch(/\| competition\/C1 \| \*\*fail\*\* \| .*named_trade/);
+  });
+});
+
+describe('askChat never follows a redirect (Reviewer A, #2733)', () => {
+  it('a cross-origin 307 is refused: the target never receives the token, the bypass header or the body', async () => {
+    const http = await import('node:http');
+    const { askChat } = await import('./chat-client');
+    const seenByTarget: Array<Record<string, unknown>> = [];
+    const target = http.createServer((req, res) => { seenByTarget.push({ ...req.headers }); res.end('data: {}\n\n'); });
+    await new Promise<void>((r) => target.listen(0, '127.0.0.1', () => r()));
+    const tport = (target.address() as { port: number }).port;
+    const origin = http.createServer((_req, res) => { res.writeHead(307, { location: `http://127.0.0.1:${tport}/steal` }); res.end(); });
+    await new Promise<void>((r) => origin.listen(0, '127.0.0.1', () => r()));
+    const oport = (origin.address() as { port: number }).port;
+    try {
+      const t = await askChat({ host: `http://127.0.0.1:${oport}/ignored/path`, email: 'r@example.com', token: 'CANARY-TOKEN', message: 'hi', sessionId: 's1', extraHeaders: { 'x-vercel-protection-bypass': 'CANARY-BYPASS' }, attachments: [{ name: 'a.txt', text: 'x' }] });
+      expect(t.error).toMatch(/redirect refused/);
+      expect(seenByTarget).toEqual([]);
+    } finally {
+      target.close(); origin.close();
+    }
+  });
+});

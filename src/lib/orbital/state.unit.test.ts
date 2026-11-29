@@ -1,0 +1,164 @@
+/**
+ * Mindy Orbital state: in_prod logic, unknown is never zero, email stripping, status-write validation, and no secret
+ * reaches client code.
+ */
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { buildState, inProdFromCompare, inProdFromProdCompare, nyDayStart, stripEmails, unavailable, validateStatusWrite, type Gathered } from './state';
+
+const NOW = '2026-11-29T12:00:00.000Z';
+const base = (over: Partial<Gathered> = {}): Gathered => ({
+  now: NOW, prodSha: 'p'.repeat(40), open: [], merged: [], cron: { runs: 10, failures: 0, by_job: [] }, credentialHealth: null,
+  openIncidents: 0, alertFires24h: 0, status: [], releaseChatUrl: null, githubMode: 'anonymous',
+  shipped: { today: 12, d7: 361, d30: 668, reverts_30d: 0, today_starts_at: '2026-11-29T00:00:00-05:00' }, ...over,
+});
+
+describe('in_prod', () => {
+  it('true only when production contains the merge; unknown when the comparison failed', () => {
+    expect(inProdFromCompare('ahead')).toBe(true);
+    expect(inProdFromCompare('identical')).toBe(true);
+    expect(inProdFromCompare('behind')).toBe(false);
+    expect(inProdFromCompare('diverged')).toBe(false);
+    expect(inProdFromCompare(undefined)).toBeNull();
+    expect(inProdFromCompare('error')).toBeNull();
+  });
+  it('only an in_prod merge produces a "live in production" event', () => {
+    const s = buildState(base({ merged: [
+      { number: 1, title: 'a', merged_at: '2026-11-29T10:00:00Z', merge_sha: 'm1', in_prod: true },
+      { number: 2, title: 'b', merged_at: '2026-11-29T11:00:00Z', merge_sha: 'm2', in_prod: null },
+    ] }));
+    expect(s.events.filter((e) => e.type === 'deploy').map((e) => e.text)).toEqual(['#1 live in production']);
+  });
+});
+
+describe('unknown is never zero', () => {
+  it('missing tables and failed reads stay "unavailable" with a reason, not 0 or an empty "ok"', () => {
+    const s = buildState(base({
+      cron: unavailable('cron_job_runs table missing'),
+      openIncidents: unavailable('ops_incidents table missing'),
+      alertFires24h: unavailable('ops_alert_fires table missing'),
+      status: unavailable('orbital_status table missing (migration not applied)'),
+      credentialHealth: unavailable('cron_job_runs table missing'),
+    }));
+    expect(s.ops.alert_fires_24h).toEqual({ unavailable: true, reason: 'ops_alert_fires table missing' });
+    expect(s.ops.open_incidents).not.toBe(0);
+    expect(s.ops.cron).toMatchObject({ unavailable: true });
+    expect(s.ops.status_board).toMatchObject({ unavailable: true, reason: expect.stringMatching(/migration not applied/) });
+  });
+  it('GitHub down: gh.ok false with the reason; production SHA missing is "unavailable", not a pass', () => {
+    const s = buildState(base({ open: unavailable('GitHub open PRs: GitHub HTTP 503'), prodSha: null }));
+    expect(s.gh).toMatchObject({ ok: false, error: 'GitHub open PRs: GitHub HTTP 503', prod_sha: null, prod_error: expect.any(String) });
+  });
+});
+
+describe('emails never leave the server', () => {
+  it('stripEmails and buildState remove anything email-shaped, everywhere in the payload', () => {
+    expect(stripEmails('ping pro@example.com about it')).toBe('ping [email removed] about it');
+    const s = buildState(base({
+      status: [{ key: 'agent:design', kind: 'agent', state: 'working', job: 'Fixing alerts for jane.doe@corp.co.uk', data: {}, updated_at: NOW, updated_by: 'admin' }],
+      merged: [{ number: 3, title: 'Fix for x@y.io', merged_at: NOW, merge_sha: 'm', in_prod: true }],
+    }));
+    expect(JSON.stringify(s)).not.toMatch(/@[a-z0-9-]+\.[a-z]/i);
+    expect(s.agents.design!.job).toBe('Fixing alerts for [email removed]');
+  });
+});
+
+describe('status writes', () => {
+  it('validates agent / item / batch writes, strips emails, and never stores an email as the writer', () => {
+    const a = validateStatusWrite({ kind: 'agent', agent: 'design', state: 'working', job: 'Orbital for a@b.com' }, NOW, 'eric@example.com');
+    expect(a).toMatchObject({ ok: true, row: { key: 'agent:design', state: 'working', job: 'Orbital for [email removed]', updated_by: 'admin' } });
+    expect(validateStatusWrite({ kind: 'agent', agent: 'mallory', state: 'working' }, NOW, 'admin').ok).toBe(false);
+    expect(validateStatusWrite({ kind: 'agent', agent: 'design', state: 'merged' }, NOW, 'admin').ok).toBe(false);
+    expect(validateStatusWrite({ kind: 'item', id: '../x', phase: 'eric' }, NOW, 'admin').ok).toBe(false);
+    expect(validateStatusWrite({ kind: 'item', id: 'pr-2731', phase: 'eric', pr: '#2731', approve: true, say: 'merge #2731' }, NOW, 'admin')).toMatchObject({ ok: true, row: { key: 'item:pr-2731', data: { pr: '#2731', approve: true } } });
+    expect(validateStatusWrite({ kind: 'batch', items: [{ pr: '#1' }, { pr: 'bad' }] }, NOW, 'admin')).toMatchObject({ ok: true, row: { data: { items: [{ pr: '#1', note: null }] } } });
+    // a writer cannot mark a batch approved: the field is dropped and the state is always pending
+    const b = validateStatusWrite({ kind: 'batch', items: [{ pr: '#1' }], approved: true }, NOW, 'admin');
+    expect(b).toMatchObject({ ok: true, row: { state: 'pending' } });
+    expect((b as { row: { data: Record<string, unknown> } }).row.data).not.toHaveProperty('approved');
+    expect(validateStatusWrite({ kind: 'sql', q: 'drop table' }, NOW, 'admin').ok).toBe(false);
+  });
+});
+
+describe('client code never carries a secret', () => {
+  const read = (p: string) => readFileSync(join(__dirname, '../../..', p), 'utf8');
+  it('the page and scene read no env, token or service key, and call only the admin state route', () => {
+    for (const f of ['src/app/admin/orbital/page.tsx', 'src/app/admin/orbital/orbital-scene.js']) {
+      const src = read(f);
+      expect(src, f).not.toMatch(/process\.env|GITHUB_TOKEN|SERVICE_ROLE|supabase|ADMIN_PASSWORD|ghp_|github_pat_/i);
+      expect(src, f).not.toMatch(/session_[A-Za-z0-9]{10,}/); // no hard-coded chat session link in the public repo
+    }
+    expect(read('src/app/admin/orbital/page.tsx')).not.toMatch(/sources/); // server-only gathering is never imported client-side
+    expect(read('src/app/admin/orbital/page.tsx')).toMatch(/'\/api\/admin\/orbital\/state'/);
+    expect(read('src/app/admin/orbital/page.tsx')).not.toMatch(/\?password=/); // never in a URL
+  });
+  it('the scene loads three.js only from pinned CDN URLs with SRI', () => {
+    const src = read('src/app/admin/orbital/orbital-scene.js');
+    const urls = [...src.matchAll(/\['(https:\/\/[^']+\.js)', '(sha384-[^']+)'\]/g)];
+    expect(urls.length).toBe(8);
+    for (const [, u] of urls) expect(u).toMatch(/three(\.js\/r128|@0\.128\.0)\//);
+  });
+});
+
+describe('shipped tab and in_prod from one compare', () => {
+  it('New York day start is DST-correct', () => {
+    expect(nyDayStart(Date.parse('2026-11-29T12:00:00Z'))).toBe('2026-11-29T00:00:00-05:00'); // EST
+    expect(nyDayStart(Date.parse('2026-07-04T03:00:00Z'))).toBe('2026-07-03T00:00:00-04:00'); // 23:00 EDT the day before
+  });
+  it('shipped counts pass through; an unavailable count stays unavailable (shown as "—"), never 0', () => {
+    const s = buildState(base({ shipped: { today: unavailable('GitHub search: GitHub HTTP 403'), d7: 361, d30: 668, reverts_30d: 0, today_starts_at: '2026-11-29T00:00:00-05:00' } }));
+    expect(s.shipped).toMatchObject({ today: { unavailable: true }, d7: 361, reverts_30d: 0 });
+    expect(buildState(base({ shipped: unavailable('GitHub down') })).shipped).toMatchObject({ unavailable: true });
+    expect(buildState(base()).github_mode).toBe('anonymous');
+  });
+  it('one compare decides in_prod for every merge: listed = not live; truncated or diverged = unknown', () => {
+    expect(inProdFromProdCompare('identical', null, 'a')).toBe(true);
+    expect(inProdFromProdCompare('behind', null, 'a')).toBe(true);
+    expect(inProdFromProdCompare('ahead', new Set(['b']), 'a')).toBe(true);
+    expect(inProdFromProdCompare('ahead', new Set(['a']), 'a')).toBe(false);
+    expect(inProdFromProdCompare('ahead', null, 'a')).toBeNull(); // list truncated
+    expect(inProdFromProdCompare('diverged', null, 'a')).toBeNull();
+    expect(inProdFromProdCompare(null, null, 'a')).toBeNull();
+  });
+  it('the scene shows "—" for an unknown shipped count and never prints 0 for it', () => {
+    const src = readFileSync(join(__dirname, '../../..', 'src/app/admin/orbital/orbital-scene.js'), 'utf8');
+    expect(src).toMatch(/typeof v === 'number' && isFinite\(v\) \? String\(v\) : '—'/); // v10's cnt()
+    expect(src).toMatch(/shipped_today_et: num\(sh\.today\)/); // the server counts feed the ops panel
+    expect(src).not.toMatch(/'Request changes'|sendToAgent4\(c, text\)/); // no send buttons on the hosted page
+  });
+});
+
+describe('orbital_status is never approval evidence', () => {
+  const root = join(__dirname, '../../..');
+  it('the board never reports a batch approved, whatever is stored', () => {
+    const s = buildState(base({ status: [{ key: 'batch', kind: 'batch', state: 'approved', job: 'Morning batch', data: { items: [{ pr: '#1', note: null }], approved: true, say: 'merge batch' }, updated_at: NOW, updated_by: 'admin' }] }));
+    expect(s.batch).toMatchObject({ approved: false, say: 'merge batch' });
+  });
+  it('the scene says it is waiting for Eric in Release Bay', () => {
+    expect(readFileSync(join(root, 'src/app/admin/orbital/orbital-scene.js'), 'utf8')).toMatch(/Waiting for Eric\\u2019s approval in Release Bay/);
+  });
+  it('no file outside Orbital reads orbital_status (release tooling never uses it as approval)', () => {
+    const files = execFileSync('git', ['ls-files', 'src', 'scripts'], { cwd: root, encoding: 'utf8' }).split('\n').filter((f) => /\.(ts|tsx|js|mjs)$/.test(f));
+    const readers = files.filter((f) => !/^src\/(lib\/orbital|app\/api\/admin\/orbital|app\/admin\/orbital)\//.test(f) && readFileSync(join(root, f), 'utf8').includes('orbital_status'));
+    expect(readers).toEqual([]);
+  });
+});
+
+describe('schema facts (tested against the migrations)', () => {
+  const mig = (f: string) => readFileSync(join(__dirname, '../../..', 'supabase/migrations', f), 'utf8');
+  it('the 24h alert-fires count uses a column ops_alert_fires really has', async () => {
+    const { ALERT_FIRES_TIME_COLUMN } = await import('./sources');
+    const table = mig('20261129_ops_alert_fires.sql').match(/CREATE TABLE IF NOT EXISTS public\.ops_alert_fires \(([\s\S]*?)\n\);/)![1]!;
+    expect(table).toMatch(new RegExp(`^\\s*${ALERT_FIRES_TIME_COLUMN}\\s+timestamptz`, 'm'));
+    expect(table).not.toMatch(/^\s*created_at\s/m);
+  });
+  it('orbital_status forces RLS and grants nothing to anon/authenticated/PUBLIC', () => {
+    const m = mig('20261129_orbital_status.sql');
+    expect(m).toMatch(/ENABLE ROW LEVEL SECURITY/);
+    expect(m).toMatch(/FORCE ROW LEVEL SECURITY/);
+    for (const r of ['PUBLIC', 'anon', 'authenticated']) expect(m).toMatch(new RegExp(`REVOKE ALL ON public\\.orbital_status FROM ${r};`));
+    expect(m).not.toMatch(/GRANT [^;]* TO (anon|authenticated|PUBLIC)/);
+  });
+});

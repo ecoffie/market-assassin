@@ -72,3 +72,76 @@ describe('every shouldSendAlert caller commits through sendOpsAlert({ dedupe })'
     expect(src.split('await shouldSendAlert(').length - 1).toBeLessThanOrEqual(src.split('dedupe: {').length - 1);
   });
 });
+
+describe('htmlToSlack — "what to do" survives', () => {
+  it('keeps link URLs as Slack <url|label>, absolutising site-relative hrefs', async () => {
+    const { htmlToSlack } = await import('./ops-alert');
+    expect(htmlToSlack('<p>See <a href="https://getmindy.ai/admin/health?x=1&amp;y=2">View Full Status</a></p>'))
+      .toBe('See <https://getmindy.ai/admin/health?x=1&y=2|View Full Status>');
+    expect(htmlToSlack('<a href="/api/cron/health-check">run it</a>')).toBe('<https://getmindy.ai/api/cron/health-check|run it>');
+  });
+  it('drops non-http hrefs to their label and escapes text so it cannot forge links or mentions', async () => {
+    const { htmlToSlack } = await import('./ops-alert');
+    expect(htmlToSlack('<a href="javascript:alert(1)">click</a>')).toBe('click');
+    expect(htmlToSlack('<p>count &lt; 5 &amp; <b>a</b> <!channel></p>')).toBe('count &lt; 5 &amp; a');
+    expect(htmlToSlack('<pre>a &lt;b&gt;</pre>')).toBe('a &lt;b&gt;');
+  });
+  it('turns line-ending tags into newlines and list items into bullets', async () => {
+    const { htmlToSlack } = await import('./ops-alert');
+    expect(htmlToSlack('<ul><li>one</li><li>two</li></ul>')).toBe('• one\n• two');
+  });
+});
+
+describe('truncateBody', () => {
+  it('marks a cut body and never splits a link', async () => {
+    const { truncateBody } = await import('./ops-alert');
+    expect(truncateBody('short', 100)).toBe('short');
+    const cut = truncateBody(`${'x'.repeat(80)} <https://getmindy.ai/a|label> tail`, 100);
+    expect(cut.endsWith('… (truncated)')).toBe(true);
+    expect(cut).not.toMatch(/<https:[^>]*$/m);
+    expect(cut.length).toBeLessThanOrEqual(100);
+  });
+});
+
+describe('ops channel — no SEO / leads fallback', () => {
+  it('reads only SLACK_OPS_CHANNEL and SLACK_OPS_WEBHOOK_URL', async () => {
+    const { opsTarget } = await import('./ops-alert');
+    expect(opsTarget({ SLACK_BOT_TOKEN: 't', SEO_SLACK_CHANNEL: '#seo', SLACK_LEAD_WEBHOOK_URL: 'https://hooks/leads' } as NodeJS.ProcessEnv))
+      .toEqual({ token: 't', channel: null, webhook: null });
+    expect(opsTarget({ SLACK_BOT_TOKEN: 't', SLACK_OPS_CHANNEL: '#ops', SLACK_OPS_WEBHOOK_URL: 'https://hooks/ops' } as NodeJS.ProcessEnv))
+      .toEqual({ token: 't', channel: '#ops', webhook: 'https://hooks/ops' });
+  });
+  it('with SLACK_OPS_CHANNEL unset but SLACK_OPS_WEBHOOK_URL set: delivers through the ops webhook only (never #seo/#leads)', async () => {
+    const saved = { ...process.env };
+    const calls: string[] = [];
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async (u: string) => { calls.push(String(u)); return new Response('ok', { status: 200 }); }) as typeof fetch;
+    try {
+      process.env.SLACK_BOT_TOKEN = 't'; process.env.SEO_SLACK_CHANNEL = '#seo'; process.env.SLACK_LEAD_WEBHOOK_URL = 'https://hooks/leads';
+      process.env.SLACK_OPS_WEBHOOK_URL = 'https://hooks/ops';
+      delete process.env.SLACK_OPS_CHANNEL; delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+      const { sendOpsAlert } = await import('./ops-alert');
+      expect(await sendOpsAlert({ subject: 'x', html: 'y' })).toEqual({ ok: true });
+      expect(calls).toEqual(['https://hooks/ops']);
+    } finally {
+      globalThis.fetch = realFetch;
+      process.env = saved;
+    }
+  });
+  it('with neither SLACK_OPS_CHANNEL nor SLACK_OPS_WEBHOOK_URL: sends NOTHING (no fetch) and reports it', async () => {
+    const saved = { ...process.env };
+    const calls: string[] = [];
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async (u: string) => { calls.push(String(u)); return new Response('{"ok":true}'); }) as typeof fetch;
+    try {
+      process.env.SLACK_BOT_TOKEN = 't'; process.env.SEO_SLACK_CHANNEL = '#seo'; process.env.SLACK_LEAD_WEBHOOK_URL = 'https://hooks/leads';
+      delete process.env.SLACK_OPS_CHANNEL; delete process.env.SLACK_OPS_WEBHOOK_URL; delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+      const { sendOpsAlert } = await import('./ops-alert');
+      expect(await sendOpsAlert({ subject: 'x', html: 'y' })).toEqual({ ok: false, error: 'SLACK_OPS_CHANNEL unset' });
+      expect(calls).toEqual([]);
+    } finally {
+      globalThis.fetch = realFetch;
+      process.env = saved;
+    }
+  });
+});
