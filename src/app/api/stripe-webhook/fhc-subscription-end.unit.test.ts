@@ -5,6 +5,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
+import { purchasesQuery } from '@/lib/billing/__test-helpers__/postgrest-purchases-mock';
 
 const h = vi.hoisted(() => ({
   kvDeleted: [] as string[],
@@ -20,6 +21,7 @@ const h = vi.hoisted(() => ({
   customers: [{ id: 'cus_1', email: 'Member@Example.com' }] as Array<{ id: string; email: string }>,
   subsByCustomer: {} as Record<string, Array<Record<string, unknown>>>,
   proRevoked: [] as string[],
+  customerEmail: 'Member@Example.com',
 }));
 
 vi.mock('@vercel/kv', () => ({ kv: { del: vi.fn(async (k: string) => { if (h.kvFails) throw new Error('kv down'); h.kvDeleted.push(k); return 1; }), get: vi.fn(async () => null), set: vi.fn(async () => 'OK') } }));
@@ -35,7 +37,7 @@ vi.mock('stripe', () => {
   class FakeStripe {
     webhooks = { constructEvent: (body: string) => JSON.parse(body) };
     customers = {
-      retrieve: async () => ({ id: 'cus_1', email: 'Member@Example.com', deleted: false }),
+      retrieve: async () => ({ id: 'cus_1', email: h.customerEmail, deleted: false }),
       // Like Stripe's ApiListPromise: awaitable (first page) AND async-iterable (auto-pagination).
       list: ({ email }: { email: string }) => {
         const match = () => { if (h.listFails) throw new Error('stripe down'); return h.customers.filter((c) => c.email === email); };
@@ -58,27 +60,18 @@ vi.mock('stripe', () => {
 vi.mock('@supabase/supabase-js', () => ({
   createClient: () => ({
     from: (table: string) => {
+      // purchases: PostgREST-faithful filtering (eq/in exact, like/ilike wildcards incl. `*`); rows without an
+      // owner in a test belong to the webhook's customer.
+      if (table === 'purchases') {
+        return purchasesQuery(h.purchases.map((p) => ('user_email' in p ? p : { user_email: 'member@example.com', ...p })));
+      }
       const q: Record<string, unknown> = {};
-      const filters: Record<string, unknown> = {};
       const chain = () => q;
       Object.assign(q, {
         select: chain,
-        eq: (col: string, val: unknown) => { filters[col] = val; return q; },
-        is: (col: string, val: unknown) => { filters[`is:${col}`] = val; return q; },
-        ilike: (col: string, val: string) => { filters[`ilike:${col}`] = val; return q; },
-        // purchases resolve with the status filter applied, as PostgREST would
-        then: (res: (v: unknown) => unknown) => res({
-          data: table === 'purchases'
-            ? h.purchases.filter((p) => (!('status' in filters) || p.status === filters.status)
-              && (!('is:superseded_by' in filters) || (p.superseded_by ?? null) === filters['is:superseded_by'])
-              // eq is exact (case-sensitive), like PostgREST
-              && (!('user_email' in filters) || !('user_email' in p) || p.user_email === filters.user_email)
-              // ilike exact match: case-insensitive, LIKE escapes removed (rows without user_email match any)
-              && (!('ilike:user_email' in filters) || !('user_email' in p)
-                || String(p.user_email).toLowerCase() === String(filters['ilike:user_email']).replace(/\\(.)/g, '$1').toLowerCase()))
-            : [],
-          error: null,
-        }),
+        eq: () => q,
+        is: () => q,
+        then: (res: (v: unknown) => unknown) => res({ data: [], error: null }),
         update: (u: Record<string, unknown>) => {
           if (table === 'user_profiles') h.profileUpdates.push(u);
           if (table === 'user_notification_settings') h.settingsUpdates.push(u);
@@ -107,7 +100,7 @@ beforeEach(() => {
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'k';
   h.kvDeleted = []; h.profileUpdates = []; h.audits = []; h.purchases = []; h.otherSubs = [];
   h.settingsUpdates = []; h.opsAlerts = []; h.listFails = false; h.kvFails = false;
-  h.customers = [{ id: 'cus_1', email: 'Member@Example.com' }]; h.subsByCustomer = {}; h.proRevoked = [];
+  h.customers = [{ id: 'cus_1', email: 'Member@Example.com' }]; h.subsByCustomer = {}; h.proRevoked = []; h.customerEmail = 'Member@Example.com';
 });
 
 describe('FHC subscription end (Stripe webhook)', () => {
@@ -238,11 +231,20 @@ describe('Mindy app subscription end (Stripe webhook): which purchases keep Pro'
     expect(h.proRevoked).toEqual(['member@example.com']);
   });
 
-  it('a MIXED-CASE legacy purchase row still keeps Pro (case-insensitive purchase lookup)', async () => {
-    h.purchases = [{ user_email: 'Member@Example.COM', product_id: 'ultimate-govcon-bundle', product_name: 'Ultimate GovCon Bundle', status: 'completed' }];
-    const r = await post(appEnd('evt_app4'));
-    expect((await r.json()).result).toMatchObject({ action: 'kept', keep: 'lifetime_purchase' });
-    expect(h.proRevoked).toEqual([]);
+  it('a WILDCARD customer email (*@…) never keeps Pro on another buyer\'s purchase', async () => {
+    h.customerEmail = '*@Example.com';
+    h.customers = [{ id: 'cus_1', email: '*@Example.com' }];
+    h.purchases = [{ user_email: 'victim@example.com', product_id: 'ultimate-govcon-bundle', product_name: 'Ultimate GovCon Bundle', status: 'completed' }];
+    await post(appEnd('evt_app4'));
+    expect(h.proRevoked).toEqual(['*@example.com']);
+  });
+
+  it('a WILDCARD customer email (%…) never keeps FHC flags on another buyer\'s purchase', async () => {
+    h.customerEmail = '%@example.com';
+    h.customers = [{ id: 'cus_1', email: '%@example.com' }];
+    h.purchases = [{ user_email: 'victim@example.com', product_id: 'opportunity-hunter-pro', tier: 'hunter_pro', status: 'completed' }];
+    const r = await post(event('evt_wc', 'customer.subscription.deleted', 'canceled'));
+    expect(await r.json()).toMatchObject({ action: 'revoked', revoked: ['access_hunter_pro', 'access_assassin_standard'], kept: [] });
   });
 
   it('a failed other-source check on the app path keeps Pro AND raises an ops alert', async () => {

@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import { activePurchasesQuery } from '@/lib/billing/access-end-sources';
+import { fetchActivePurchases } from '@/lib/billing/access-end-sources';
 
 // Use service role key for server-side operations
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -281,7 +281,7 @@ export async function reconcileEntitlementsFromPurchases(email: string): Promise
   const normalizedEmail = email.toLowerCase().trim();
   if (!supabase) return { tiers: [], applied: {} };
 
-  const { data: paid } = await activePurchasesQuery(supabase, normalizedEmail, 'tier, bundle, status, superseded_by');
+  const { data: paid } = await fetchActivePurchases(supabase, normalizedEmail, 'tier, bundle, status, superseded_by');
 
   const rows = (paid || []) as Array<{ tier?: string | null; bundle?: string | null }>;
   if (rows.length === 0) return { tiers: [], applied: {} };

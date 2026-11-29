@@ -5,25 +5,31 @@
 import type Stripe from 'stripe';
 
 /**
- * The purchases that can grant access: completed and not superseded. `superseded_by` marks duplicate checkout writes
- * (two webhooks write this table), and refunded / failed rows never grant. The same filter as
- * reconcileEntitlementsFromPurchases (src/lib/supabase/user-profiles.ts), which uses this builder too.
+ * The purchases that can grant access: completed, not superseded, and owned by EXACTLY this email (case-insensitive).
+ * `superseded_by` marks duplicate checkout writes (two webhooks write this table); refunded / failed rows never grant.
+ * Shared with reconcileEntitlementsFromPurchases (src/lib/supabase/user-profiles.ts), which GRANTS flags.
+ *
+ * NEVER turn the email into a LIKE/ILIKE pattern: PostgREST treats `*` as `%`, so a profile email such as
+ * `*@gmail.com` would match every Gmail buyer and inherit their access. Candidates are fetched by exact equality on
+ * the spellings we know (as given and lowercased), then filtered in JS on an exact trimmed, case-insensitive match.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function activePurchasesQuery(supabase: any, email: string, columns: string) {
-  return supabase
+export async function fetchActivePurchases<T = Record<string, unknown>>(supabase: any, email: string, columns: string): Promise<{ data: T[] | null; error: { message: string } | null }> {
+  const given = email.trim();
+  const want = given.toLowerCase();
+  if (!want) return { data: [], error: null };
+  const spellings = Array.from(new Set([given, want]));
+  const cols = columns.split(',').map((c) => c.trim()).includes('user_email') ? columns : `${columns}, user_email`;
+  const { data, error } = await supabase
     .from('purchases')
-    .select(columns)
-    // Case-insensitive EXACT match (LIKE wildcards escaped): legacy writers did not all lowercase user_email, and a
-    // missed row here means a wrong revoke. The checkout webhook lowercases; a backfill script did not always.
-    .ilike('user_email', escapeLikePattern(email.trim()))
+    .select(cols)
+    .in('user_email', spellings)
     .eq('status', 'completed')
     .is('superseded_by', null);
-}
-
-/** Escape LIKE/ILIKE metacharacters so the pattern matches the literal string only. */
-export function escapeLikePattern(v: string): string {
-  return v.replace(/[\\%_]/g, (c) => `\\${c}`);
+  if (error) return { data: null, error };
+  const rows = ((data || []) as Array<Record<string, unknown>>)
+    .filter((r) => String(r.user_email ?? '').trim().toLowerCase() === want);
+  return { data: rows as T[], error: null };
 }
 
 /** Past this many Stripe customers for one person we cannot claim a complete check: treat it as a failed check. */

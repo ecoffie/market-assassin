@@ -26,7 +26,7 @@ import { grantBriefingsAccess, revokeBriefingsAccessBothSides } from '@/lib/brie
 import { endAppAccessIfNoOtherSource, isMindyAppSubscription, isTerminalStatus } from '@/lib/billing/app-subscription-end';
 import { isAlertProSubscription as isAlertProSub, isFhcSubscription, planAlertProAccessEnd, planFhcAccessEnd, type PurchaseRow } from '@/lib/billing/fhc-subscription-end';
 import { sendOpsAlert } from '@/lib/ops-alert';
-import { activePurchasesQuery, listSubscriptionsForPerson } from '@/lib/billing/access-end-sources';
+import { fetchActivePurchases, listSubscriptionsForPerson } from '@/lib/billing/access-end-sources';
 import { isAdvocateAccount } from '@/lib/mindy/advocate-accounts';
 import { ensureNotificationSettings } from '@/lib/onboarding/ensure-notification-settings';
 import { grantPaidBriefingClassification } from '@/lib/billing/grant-briefing-classification';
@@ -934,7 +934,7 @@ export async function POST(request: NextRequest) {
         async listPurchases(e) {
           if (!supabase) throw new Error('supabase not configured');
           // Completed, non-superseded purchases only (access-end-sources.ts).
-          const { data, error } = await activePurchasesQuery(supabase, e, 'product_id, product_name');
+          const { data, error } = await fetchActivePurchases(supabase, e, 'product_id, product_name');
           if (error) throw new Error(error.message);
           return (data || []) as Array<{ product_id: string | null; product_name: string | null }>;
         },
@@ -1059,7 +1059,7 @@ export async function POST(request: NextRequest) {
       async listPurchases(e) {
         if (!supabase) throw new Error('supabase not configured');
         // Completed, non-superseded purchases only (access-end-sources.ts).
-        const { data, error } = await activePurchasesQuery(supabase, e, 'product_id, product_name, tier, bundle');
+        const { data, error } = await fetchActivePurchases(supabase, e, 'product_id, product_name, tier, bundle');
         if (error) throw new Error(error.message);
         return (data || []) as PurchaseRow[];
       },
