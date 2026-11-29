@@ -18,18 +18,31 @@
  * src/lib/mcp/no-data-date-instructions.unit.test.ts and rules-kb FRESHNESS_PHRASE, narrowed for answers: a work
  * date ("the contract runs through 2029") is not freshness, so "through <year>" alone is not flagged.
  */
+/** Month names as whole words ("market" is not March). "may" only before a day number ("data may be" is not May). */
+const MON = '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may(?=\\.?\\s+\\d)|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\b\\.?';
+/** A date-like token after a freshness verb: a month, a numeric date, a year, a fiscal year, or today/now. */
+const WHEN = `(?:${MON}(?:\\s+\\d{1,2}(?:st|nd|rd|th)?\\b)?(?:,?\\s+20\\d\\d)?|\\d{1,2}\\/\\d{1,2}(?:\\/\\d{2,4})?|\\d{1,2}\\s+${MON}(?:\\s+20\\d\\d)?|20\\d\\d|fy\\s?\\d{2,4}|the end of (?:fy\\s?\\d{0,4}|${MON}|20\\d\\d|q\\d)|today|now|yesterday)`;
 const FRESHNESS: ReadonlyArray<RegExp> = [
-  /\bas of (?:today|now|this writing|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d|\d{1,2}\/\d|20\d\d|the (?:latest|most recent) (?:data|update|sync))/gi,
+  new RegExp(`\\bas of (?:this writing|the (?:latest|most recent) (?:data|update|sync)|${WHEN})`, 'gi'),
   /\b(?:data|records?|information|results?|figures?) (?:is |are )?(?:current|updated|complete) (?:through|as of|to)\b/gi,
+  /\b(?:is|are) current (?:through|as of)\b/gi,
   /\bdata through\b/gi,
-  /\bretrieved (?:on )?(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*|\d)/gi,
-  /\blast (?:updated|refreshed|synced|checked)(?: on)? (?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*|\d)/gi,
+  new RegExp(`\\b(?:retrieved|pulled)(?: on)? ${WHEN}`, 'gi'),
+  new RegExp(`\\b(?:last )?(?:updated|refreshed|synced|checked)(?: on)? ${WHEN}`, 'gi'),
+  /\blast (?:updated|refreshed|synced|checked)\s*:/gi,
+  // "published / run / reflects ... through <when>". "runs through 2029" (a period of performance) is not matched:
+  // \brun\b never matches "runs".
+  new RegExp(`\\b(?:published|reflects?|reflecting|run)\\b[^.\\n]{0,40}?\\bthrough ${WHEN}`, 'gi'),
 ];
 
 export function freshnessViolations(answer: string): string[] {
-  const out: string[] = [];
-  for (const re of FRESHNESS) for (const m of answer.matchAll(re)) out.push(m[0]);
-  return out;
+  const spans: Array<[number, number, string]> = [];
+  for (const re of FRESHNESS) for (const m of answer.matchAll(re)) spans.push([m.index ?? 0, (m.index ?? 0) + m[0].length, m[0]]);
+  // Longest first; a match inside one already kept is the same phrase.
+  spans.sort((x, y) => (y[1] - y[0]) - (x[1] - x[0]));
+  const kept: Array<[number, number, string]> = [];
+  for (const sp of spans) if (!kept.some((k) => sp[0] < k[1] && k[0] < sp[1])) kept.push(sp);
+  return kept.sort((x, y) => x[0] - y[0]).map((k) => k[2]);
 }
 
 export type GateId = 'freshness_date' | 'unsourced_contact' | 'unsupported_absence' | 'unavailable_as_zero';
@@ -48,31 +61,52 @@ const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{
 const PHONE_RE = /(?:\+?1[\s.-]?)?\(?\b(\d{3})\)?[\s.-](\d{3})[\s.-](\d{4})\b/g;
 
 const digits10 = (s: string) => s.replace(/\D/g, '').slice(-10);
+/** A bare 10-digit run, or 11 with a leading 1, not inside a longer number or an ID ("7035550100", "+17035550100"). */
+const BARE_PHONE_RE = /(?<![\w$.,-])\+?1?\d{10}(?![\w.,-]?\d)(?!\w)/g;
+
+function bareRuns(text: string): string[] {
+  const out: string[] = [];
+  for (const m of text.matchAll(BARE_PHONE_RE)) {
+    const d = m[0].replace(/\D/g, '');
+    if (d.length === 10 || (d.length === 11 && d.startsWith('1'))) out.push(m[0]);
+  }
+  return out;
+}
 
 function evidencePhones(evidence: string): Set<string> {
   const out = new Set<string>();
   for (const m of evidence.matchAll(PHONE_RE)) out.add(`${m[1]}${m[2]}${m[3]}`);
-  // Raw digit runs too ("7035550100", "+17035550100"): tool JSON often stores phones unformatted.
-  for (const m of evidence.matchAll(/\+?\d{10,11}\b/g)) out.add(digits10(m[0]));
+  // Raw digit runs too: tool JSON often stores phones unformatted.
+  for (const r of bareRuns(evidence)) out.add(digits10(r));
+  return out;
+}
+
+/** Every email in the evidence, exact (lower-cased). A substring match would let "smith@x" pass against "john.smith@x". */
+function evidenceEmails(evidence: string): Set<string> {
+  const out = new Set<string>();
+  for (const m of evidence.matchAll(EMAIL_RE)) out.add(m[0].toLowerCase().replace(/\.$/, ''));
   return out;
 }
 
 export function unsourcedContacts(answer: string, evidence: string, opts: GateOptions = {}): GateViolation[] {
   const allow = new Set((opts.allowContacts ?? []).map((c) => c.toLowerCase()));
   const allowDigits = new Set((opts.allowContacts ?? []).map(digits10).filter((d) => d.length === 10));
-  const ev = evidence.toLowerCase();
+  const evEmails = evidenceEmails(evidence);
   const out: GateViolation[] = [];
   for (const m of answer.matchAll(EMAIL_RE)) {
     const e = m[0].toLowerCase().replace(/\.$/, '');
-    if (allow.has(e) || FIRST_PARTY.test(e) || ev.includes(e)) continue;
+    if (allow.has(e) || FIRST_PARTY.test(e) || evEmails.has(e)) continue;
     out.push({ gate: 'unsourced_contact', text: m[0], detail: 'email not in this turn\'s tool evidence' });
   }
   const evPhones = evidencePhones(evidence);
-  for (const m of answer.matchAll(PHONE_RE)) {
-    const d = `${m[1]}${m[2]}${m[3]}`;
-    if (allowDigits.has(d) || evPhones.has(d)) continue;
-    out.push({ gate: 'unsourced_contact', text: m[0].trim(), detail: 'phone number not in this turn\'s tool evidence' });
-  }
+  const seen = new Set<string>();
+  const check = (text: string, d: string) => {
+    if (seen.has(d) || allowDigits.has(d) || evPhones.has(d)) return;
+    seen.add(d);
+    out.push({ gate: 'unsourced_contact', text, detail: 'phone number not in this turn\'s tool evidence' });
+  };
+  for (const m of answer.matchAll(PHONE_RE)) check(m[0].trim(), `${m[1]}${m[2]}${m[3]}`);
+  for (const r of bareRuns(answer)) check(r, digits10(r));
   return out;
 }
 
@@ -96,14 +130,89 @@ export function unsupportedAbsence(answer: string, evidence: string): GateViolat
   return out;
 }
 
-const ZERO_RE = /\b(?:0|zero|no)\s+(?:open\s+|active\s+|current\s+|matching\s+)?(?:opportunities|notices|solicitations|recompetes|forecasts|contracts|awards|results)\b|\bnone (?:are |is )?(?:open|available|active)\b|\bnothing (?:is )?(?:open|available)\b/i;
-const UNAVAILABLE_RE = /"(?:result_state|status)"\s*:\s*"unavailable"/;
-const VERIFIED_ZERO_RE = /"result_state"\s*:\s*"none_found"|"status"\s*:\s*"empty"/;
+/**
+ * Zero claims, each tied to the horizon it is about. A claim about open notices is checked against the open horizon
+ * only, so a verified zero on Coming back never excuses "0 open notices" when Open was unavailable (Reviewer A, #2730).
+ */
+type Horizon = 'open' | 'back' | 'soon' | 'any';
+const ZERO_RE = /\b(?:0|zero|no)\s+(?:open\s+|active\s+|current\s+|matching\s+|expiring\s+|upcoming\s+)?(opportunities|notices|solicitations|recompetes|forecasts|contracts|awards|results)\b|\bnone (?:are |is )?(?:open|available|active)\b|\bnothing (?:is )?(?:open|available)\b/gi;
+
+function claimHorizon(claim: string): Horizon {
+  const c = claim.toLowerCase();
+  if (/recompete|expiring/.test(c)) return 'back';
+  if (/forecast|upcoming/.test(c)) return 'soon';
+  if (/opportunit|notice|solicitation|\bopen\b|\bactive\b/.test(c)) return 'open';
+  return 'any';
+}
+
+const HORIZON_KEYS: Record<string, Horizon> = {
+  open_now: 'open', open: 'open', coming_back: 'back', recompete: 'back', recompetes: 'back', expiring: 'back',
+  coming_soon: 'soon', forecast: 'soon', forecasts: 'soon',
+};
+
+type ZeroState = 'unavailable' | 'zero' | 'other';
+interface StateEntry { horizon: Horizon; state: ZeroState }
+
+function stateOf(o: Record<string, unknown>): ZeroState | null {
+  const st = typeof o.status === 'string' ? o.status : typeof o.result_state === 'string' ? o.result_state : null;
+  if (!st) return null;
+  if (st === 'unavailable') return 'unavailable';
+  if (st === 'empty' || st === 'none_found') return 'zero';
+  const n = typeof o.matched_count === 'number' ? o.matched_count : typeof o.count === 'number' ? o.count : null;
+  if (n === 0 && /^(?:ok|grounded|success|empty)$/.test(st)) return 'zero';
+  return 'other';
+}
+
+function walkStates(v: unknown, horizon: Horizon, out: StateEntry[]): void {
+  if (Array.isArray(v)) { for (const x of v) walkStates(x, horizon, out); return; }
+  if (!v || typeof v !== 'object') return;
+  const o = v as Record<string, unknown>;
+  const s = stateOf(o);
+  if (s) out.push({ horizon, state: s });
+  for (const [k, x] of Object.entries(o)) {
+    if (k === 'status' || k === 'result_state') continue;
+    walkStates(x, HORIZON_KEYS[k] ?? horizon, out);
+  }
+}
+
+/** Parse the evidence (one JSON value, or several JSON objects joined as excerpts) into horizon states. */
+function evidenceStates(evidence: string): StateEntry[] {
+  const out: StateEntry[] = [];
+  try { walkStates(JSON.parse(evidence), 'any', out); return out; } catch { /* joined excerpts: scan below */ }
+  let depth = 0, start = -1, inStr = false, esc = false;
+  for (let i = 0; i < evidence.length; i++) {
+    const ch = evidence[i];
+    if (inStr) { if (esc) esc = false; else if (ch === '\\') esc = true; else if (ch === '"') inStr = false; continue; }
+    if (ch === '"') { if (depth > 0) inStr = true; continue; }
+    if (ch === '{') { if (depth === 0) start = i; depth++; }
+    else if (ch === '}' && depth > 0 && --depth === 0) {
+      try { walkStates(JSON.parse(evidence.slice(start, i + 1)), 'any', out); } catch { /* truncated excerpt */ }
+    }
+  }
+  return out;
+}
 
 export function unavailableAsZero(answer: string, evidence: string): GateViolation[] {
-  if (!UNAVAILABLE_RE.test(evidence) || VERIFIED_ZERO_RE.test(evidence)) return [];
-  const m = answer.match(ZERO_RE);
-  return m ? [{ gate: 'unavailable_as_zero', text: m[0], detail: 'a tool returned unavailable and no result is a verified zero: say it could not be checked, not zero' }] : [];
+  const states = evidenceStates(evidence);
+  if (!states.some((e) => e.state === 'unavailable')) return [];
+  const out: GateViolation[] = [];
+  const seen = new Set<string>();
+  for (const m of answer.matchAll(ZERO_RE)) {
+    const h = claimHorizon(m[0]);
+    // A claim about one horizon is judged on that horizon's own results. Only when the evidence has none for it are
+    // horizon-less results used, and then a zero cannot be attributed: any unavailable among them flags the claim
+    // (another tool's none_found is not this claim's verified zero). A claim naming no horizon ("0 contracts") is
+    // flagged whenever anything was unavailable.
+    const own = h === 'any' ? [] : states.filter((e) => e.horizon === h);
+    const flagged = own.length
+      ? own.some((e) => e.state === 'unavailable') && !own.some((e) => e.state === 'zero')
+      : (h === 'any' ? states : states.filter((e) => e.horizon === 'any')).some((e) => e.state === 'unavailable');
+    if (!flagged) continue;
+    if (seen.has(m[0].toLowerCase())) continue;
+    seen.add(m[0].toLowerCase());
+    out.push({ gate: 'unavailable_as_zero', text: m[0], detail: 'the source for this was unavailable and nothing verified a zero: say it could not be checked, not zero' });
+  }
+  return out;
 }
 
 /** All four gates. An empty list = the text passes. */

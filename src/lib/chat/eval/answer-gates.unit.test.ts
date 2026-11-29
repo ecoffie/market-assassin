@@ -29,7 +29,7 @@ describe('gate details', () => {
   });
   it('each violation names the exact text', () => {
     const v = answerGates('As of Nov 2026, call (703) 555-0142; there is no incumbent.', '{}');
-    expect(v.map((x) => [x.gate, x.text])).toEqual([['freshness_date', 'As of Nov 2'], ['unsourced_contact', '(703) 555-0142'], ['unsupported_absence', 'there is no incumbent']]);
+    expect(v.map((x) => [x.gate, x.text])).toEqual([['freshness_date', 'As of Nov 2026'], ['unsourced_contact', '(703) 555-0142'], ['unsupported_absence', 'there is no incumbent']]);
   });
 });
 
@@ -53,5 +53,20 @@ describe('the graders use the gates (benchmark, competition; the scheduled regre
     const { gradeCompetition } = await import('./competition-grade');
     const g = gradeCompetition({ id: 'C1', group: 'A', prompt: 'q', surface: 'app', trade_terms: ['plumbing'] }, { answer: 'There are 0 open opportunities for plumbing.', evidence: '{"horizons":{"open":{"status":"unavailable"}}}', tools: ['find_opportunities'] });
     expect(g.checks.find((c) => c.check === 'answer_gates')).toMatchObject({ pass: false });
+  });
+});
+
+describe('Reviewer A fixes (#2730)', () => {
+  it('the competition grader honours ownEmails as allowed contacts', async () => {
+    const { gradeCompetition } = await import('./competition-grade');
+    const fx2 = JSON.parse(readFileSync(join(process.cwd(), 'tests/fixtures/ask-mindy-competition.json'), 'utf8')) as { prompts: Array<{ id: string }> };
+    const p = fx2.prompts.find((x) => x.id === 'C1') as never;
+    const turn = { answer: 'Write to me@example.com.', evidence: '{}', tools: [] } as never;
+    const gate = (o: object) => gradeCompetition(p, turn, o).checks.find((c) => c.check === 'answer_gates')?.pass;
+    expect(gate({})).toBe(false);
+    expect(gate({ ownEmails: ['me@example.com'] })).toBe(true);
+  });
+  it('an evidence digit run inside a longer number is not a phone', () => {
+    expect(unsourcedContacts('Call 5550100123.', '{"amount":"95550100123"}')).toHaveLength(1);
   });
 });

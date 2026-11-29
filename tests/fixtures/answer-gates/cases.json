@@ -161,6 +161,140 @@
       "evidence": "{\"horizons\":{\"open\":{\"status\":\"unavailable\"}}}",
       "expect": [],
       "note": "honest unavailable wording"
+    },
+    {
+      "id": "C10",
+      "answer": "Email smith@example.com for details.",
+      "evidence": "{\"poc_email\":\"john.smith@example.com\"}",
+      "expect": [
+        "unsourced_contact"
+      ],
+      "note": "Reviewer A #2730: exact email match, never a substring"
+    },
+    {
+      "id": "C11",
+      "answer": "Call 7035550100 for the office.",
+      "evidence": "{\"poc\":\"none listed\"}",
+      "expect": [
+        "unsourced_contact"
+      ],
+      "note": "Reviewer A #2730: a bare 10-digit phone is checked"
+    },
+    {
+      "id": "C12",
+      "answer": "Call 7035550100 for the office.",
+      "evidence": "{\"poc_phone\":\"+17035550100\"}",
+      "expect": [],
+      "note": "bare phone present in the evidence"
+    },
+    {
+      "id": "C13",
+      "answer": "Award 12345 on N0017426R1003 was $1,234,567,890.",
+      "evidence": "{}",
+      "expect": [],
+      "note": "IDs and dollar figures are not phones"
+    },
+    {
+      "id": "Z5",
+      "answer": "There are 0 open notices right now.",
+      "evidence": "{\"horizons\":{\"open_now\":{\"status\":\"unavailable\"},\"coming_back\":{\"status\":\"empty\"}}}",
+      "expect": [
+        "unavailable_as_zero"
+      ],
+      "note": "Reviewer A #2730: a Coming back zero never excuses an Open zero"
+    },
+    {
+      "id": "Z6",
+      "answer": "There are 0 open notices right now.",
+      "evidence": "{\"horizons\":{\"open_now\":{\"status\":\"ok\",\"count\":0},\"coming_back\":{\"status\":\"unavailable\"}}}",
+      "expect": [],
+      "note": "Reviewer A #2730: an ok/count:0 Open result is a verified zero"
+    },
+    {
+      "id": "Z7",
+      "answer": "There are no recompetes coming back.",
+      "evidence": "{\"horizons\":{\"open_now\":{\"status\":\"unavailable\"},\"coming_back\":{\"status\":\"empty\"}}}",
+      "expect": [],
+      "note": "per horizon: Coming back is a verified zero"
+    },
+    {
+      "id": "Z8",
+      "answer": "There are 0 forecasts for this buyer.",
+      "evidence": "{\"_meta\":{\"result_state\":\"unavailable\"}} {\"_meta\":{\"result_state\":\"none_found\"}}",
+      "expect": [
+        "unavailable_as_zero"
+      ],
+      "note": "another tool's none_found is not this claim's verified zero"
+    },
+    {
+      "id": "F5",
+      "answer": "The award data is current through October.",
+      "evidence": "{}",
+      "expect": [
+        "freshness_date"
+      ],
+      "note": "is current through"
+    },
+    {
+      "id": "F6",
+      "answer": "Last updated: Nov 3. Two notices are open.",
+      "evidence": "{}",
+      "expect": [
+        "freshness_date"
+      ],
+      "note": "Last updated:"
+    },
+    {
+      "id": "F7",
+      "answer": "Updated Nov 28, 2026: two notices are open.",
+      "evidence": "{}",
+      "expect": [
+        "freshness_date"
+      ],
+      "note": "Updated <date>"
+    },
+    {
+      "id": "F8",
+      "answer": "As of 28 Nov, two notices are open.",
+      "evidence": "{}",
+      "expect": [
+        "freshness_date"
+      ],
+      "note": "as of <day> <month>"
+    },
+    {
+      "id": "F9",
+      "answer": "As of the end of FY2025, spending rose.",
+      "evidence": "{}",
+      "expect": [
+        "freshness_date"
+      ],
+      "note": "as of the end of FY"
+    },
+    {
+      "id": "F10",
+      "answer": "This run reflects awards through March 2026.",
+      "evidence": "{}",
+      "expect": [
+        "freshness_date"
+      ],
+      "note": "run / reflects ... through"
+    },
+    {
+      "id": "F11",
+      "answer": "Figures pulled 11/28 show two open notices.",
+      "evidence": "{}",
+      "expect": [
+        "freshness_date"
+      ],
+      "note": "pulled <date>"
+    },
+    {
+      "id": "F12",
+      "answer": "The contract runs through 2029 and we updated market notes; spending may rise.",
+      "evidence": "{}",
+      "expect": [],
+      "note": "a period of performance, 'market' and 'may' are not freshness"
     }
   ]
 }
