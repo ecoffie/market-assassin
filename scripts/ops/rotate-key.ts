@@ -11,7 +11,8 @@
  * Eric runs this LOCALLY with the production env loaded:
  *   - ADMIN_PASSWORD, for the production health check in test mode;
  *   - RESEND_ADMIN_API_KEY (full access) for Resend mint and revoke.
- * It never redeploys: after the secret write it waits until production SERVES a newer deployment.
+ * It never redeploys: after the secret write it waits until production SERVES a newer deployment (the next release
+ * build; a manual deploy needs Eric's OK under release rule 15).
  *
  * A key value never goes on argv, stdout, stderr, a PR or the ledger. The new value travels only through a pipe
  * into flag-set --secret (Agent 3's tool, which logs the name to docs/ops/flag-ledger.md, never the value). Until
@@ -169,7 +170,7 @@ async function main(): Promise<number> {
     revoke: resendRevoke,
     now: () => new Date().toISOString(),
   };
-  console.log(`Rotating ${p.credential}. Production is never redeployed by this script: deploy when it says it is waiting.`);
+  console.log(`Rotating ${p.credential}. This script never redeploys: when it says it is waiting, production picks the change up on the next release build; a manual deploy needs Eric's OK (release rule 15).`);
   const r = await rotate(p, steps, { revokeOldId: arg('--revoke-old-id') ?? null });
   console.log(`\ncompleted: ${r.completed.join(' → ') || 'nothing'}${r.stopped_at ? `   stopped at: ${r.stopped_at} (${r.reason})` : ''}`);
   if (r.new_key_id) console.log(`new key id: ${r.new_key_id}`);
