@@ -300,6 +300,25 @@ export interface RegisterRow extends Omit<RuleEntry, 'sources'> {
  * Merge the parsed entries with the fetched snapshot. A source the snapshot does not cover is `fetch_failed`
  * ("not in snapshot") — never silently treated as fetched; the entry is always kept.
  */
+/**
+ * C0 control characters except tab, newline and carriage return. Postgres text/jsonb refuses \u0000 ("unsupported
+ * Unicode escape sequence"): KB-10's govinfo passage carried 12 NULs (page-layout separators), so the 2026-11-29
+ * ingest --go failed atomically. Stripped from every passage before search_text is built, and from every string a
+ * row carries.
+ */
+// eslint-disable-next-line no-control-regex
+const C0_CONTROLS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g;
+export function stripControlChars(s: string): string {
+  return s.replace(C0_CONTROLS, '');
+}
+/** Every string in a value (nested objects and arrays included), with control characters stripped. */
+export function scrubStrings<T>(v: T): T {
+  if (typeof v === 'string') return stripControlChars(v) as unknown as T;
+  if (Array.isArray(v)) return v.map((x) => scrubStrings(x)) as unknown as T;
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, scrubStrings(x)])) as T;
+  return v;
+}
+
 export function buildRegisterRows(entries: RuleEntry[], snapshot: SourcesSnapshot): RegisterRow[] {
   return entries.map((e) => {
     const sources = e.sources.map((s) => {
@@ -311,7 +330,7 @@ export function buildRegisterRows(entries: RuleEntry[], snapshot: SourcesSnapsho
       return {
         ...s,
         fetch_status: p.fetch_status,
-        passage: p.passage,
+        passage: p.passage == null ? null : stripControlChars(p.passage),
         fetched_from: meta?.fetched_from ?? null,
         fetched_at: p.fetch_status === 'ok' ? snapshot.fetched_at : null,
         fetch_error: p.fetch_error,
@@ -322,7 +341,7 @@ export function buildRegisterRows(entries: RuleEntry[], snapshot: SourcesSnapsho
       e.claim_id, e.claim, e.keywords.join('; '), e.change, e.status_text, e.affects, e.common_mistake, e.how_to_use, e.practice_text, e.notes,
       ...sources.map((s) => s.passage),
     ].filter(Boolean).join('\n');
-    return { ...e, kb_doc: RULES_KB_DOC, sources, superseded_by: null, search_text };
+    return scrubStrings({ ...e, kb_doc: RULES_KB_DOC, sources, superseded_by: null, search_text });
   });
 }
 
@@ -401,7 +420,7 @@ export interface VerificationFile {
  * never "dead". Evidence dates live in sources, never in the claim text.
  */
 export function buildVerificationRows(file: VerificationFile): RegisterRow[] {
-  return file.rows.map((v, i) => {
+  return file.rows.map((v, i) => scrubStrings((() => {
     const sources = v.sources.map((s) => ({
       url: s.url, kind: s.kind,
       fetch_status: 'research_note' as const,
@@ -431,5 +450,5 @@ export function buildVerificationRows(file: VerificationFile): RegisterRow[] {
       kb_doc: file.doc,
       search_text: [v.claim_id, v.claim, v.name, v.short, v.notes, ...v.sources.map((s) => s.evidence)].filter(Boolean).join('\n'),
     };
-  });
+  })()));
 }
