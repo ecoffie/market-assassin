@@ -40,6 +40,11 @@ jobs:
           RUN_LIVE_BQ_TESTS: '1'
         run: npm run test:unit
 
+      # Data-integrity gates (docs/agents/data-integrity.md): unknown-is-never-zero, swallowed errors, rank-then-filter,
+      # 1,000-row truncation. Each baselines existing debt; only NEW violations fail. Static, no network.
+      - name: Data-integrity gates
+        run: node scripts/data-integrity-gates.mjs
+
       # BigQuery safety: an ordinary build must make zero live BigQuery calls. CI has no KV,
       # so every cache miss exercises the guard (src/lib/bigquery/guard.ts). Credentials are
       # absent here too, but the gate checks the guard, not the missing credentials: a client
