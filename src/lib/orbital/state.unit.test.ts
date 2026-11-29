@@ -238,6 +238,7 @@ describe('labels show current work and push age, never blank', () => {
     expect(src).toMatch(/textContent = \(ago \? relAgo\(a\.updated\) \+ ' \\u00b7 ' : ''\) \+ shortJob/);
     // the work line is ALWAYS visible under the name (v10 hid .job until hover); compact (narrow) may still hide it
     expect(src).toMatch(/\.lab3d\.ship \.job\{display:block;flex-basis:100%/);
+    expect(src).toMatch(/\.lab3d\.gate\{transform:translate\(-50%,190%\) !important\}/); // plaque sits below the gate
     expect(src).toMatch(/lab\.title = agentName\(id\) \+ ': ' \+ fullJob \+ ago/);
     expect(src).not.toMatch(/\bjobTxt\b/); // the renamed variable must be gone everywhere (it crashed the scene)
   });
