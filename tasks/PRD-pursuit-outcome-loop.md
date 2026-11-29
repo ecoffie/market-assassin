@@ -1,6 +1,6 @@
 # PRD: Pursuit Outcome Loop (step 1: saved pursuit → award → outcome)
 
-**Status:** DRAFT for Eric's review. No code, no migration. The schema in §6 is a proposal for Eric's migration approval.
+**Status:** §0 APPROVED by Eric as recommended (relayed by Agent 4, 2026-11-29). §9 measured (Claude Local, read-only, 2026-11-29). No code yet. The migration (§6) is written, then applied only with `--only` after Eric's explicit OK.
 **Owner:** Eric / Data Core (Agent 3)
 **Date:** November 28, 2026
 **Trigger:** Step 1 of Eric's Applied Compute note: close the loop from "what a customer pursued" to "what happened". The note itself lives outside this public repo.
@@ -10,7 +10,17 @@
 
 ---
 
-## 0. Decisions this PRD asks Eric to make
+## 0. Decisions (Eric: "approve the outcome loop as recommended", 2026-11-29)
+
+| # | Decision | Status |
+|---|---|---|
+| 1 | Outcome table (§6) | **Approved in principle.** The migration is written, and applied (`--only`) only after the §9 measurements are recorded. They are now (§9.1). Because the warehouse link rate is low, step 1 ships SAM award notices plus an explicit "not established". |
+| 2 | Trigger points (§7) | **Approved as written:** lazy per pursuit, no sweep. |
+| 3 | Customer wording (§8) | **Approved:** "Awarded to another firm", never "Lost" unless the customer marked the pursuit Submitted. |
+| 4 | UEI source of truth (§5.3) | **v1 = the profile UEI only.** SAM-verified alternate UEIs come later. |
+| 5 | UEI capture at the first market map (§5.5) | **Approved:** inline, SAM-verified, never blocking. |
+
+The original questions, kept for the record:
 
 1. **Approve the outcome table** (§6) for a migration, applied with `--only`.
 2. **Approve the trigger points** (§7). It's lazy per pursuit; there's no cron sweep over every pursuit.
@@ -158,7 +168,30 @@ Lookup order is cache-first (CLAUDE.md rule 6). The BigQuery `awards` table / `u
 
 If (2) is low, step 1 ships SAM award notices plus an explicit "not established" rather than a weak join (the 94-char-stub trap).
 
+### 9.1 Measured (Claude Local, read-only, 2026-11-29)
+
+| # | Measure | Result |
+|---|---|---|
+| 1 | Pursuits with a resolvable solicitation | 10,794 `user_pipeline` rows. 9,426 map to a solicitation number (4,591 distinct); 1,100 have a `notice_id` but no number. |
+| 2 | Warehouse link rate (normalized number = `awards.solicitation_identifier`) | **19.0%** of pursuits (1,788). **DoD 0.5%** (24 of 4,790); civilian 38.0%. |
+| 3 | SAM Award Notices | 59,571 rows. `award_date` ~100%, **solicitation number 100%**, `awardee_uei` 43.4%. |
+| 4 | Normalization misses | Strip suffixes (`-P2`, `-PR16144890`). Exclude values that aren't solicitation numbers (`DetentionFacility…`, `FY27_Maxwell_…`, `RFICode300-01`). |
+| 5 | Pursuit owners with a profile UEI | **81 of 674 (12%).** This is why §5.5 is approved. |
+
+**Why (2) is low:** `awards.solicitation_identifier` is empty before 2026, and in May–mid-June 2026. It's an IDV identity column added on 2026-10-04, and only some windows were re-loaded since. It isn't missing at the source. See `tasks/awards-solicitation-identifier-gap-2026-11-29.md`: the backfill path exists (`repull_window`) and needs Eric's approval per window.
+
+DoD is further depressed by USAspending's current ~4-month DoD publication delay (`tasks/awards-dod-publication-lag-2026-11-29.md`).
+
+**Decision applied (per the rule above and §0.1):**
+- **Step 1 = the SAM Award Notice join as the primary link.** The solicitation number is 100% filled. The awardee UEI is 43.4% filled, and when it's missing the outcome stays `awarded_other` / `not_established` with the awardee name, never `won`.
+- **The warehouse is corroboration** where the identifier exists.
+- **Everything else is an explicit `not_established`.**
+- The normalization in (4) is a step-1 acceptance test.
+
 ## 10. Acceptance tests (when built)
+
+- Normalization: `-P2` / `-PR16144890`-style suffixes are stripped before the match. Non-numbers (free text such as `DetentionFacility…`, `FY27_…`, `RFICode…`) never match and stay `not_established`.
+- A SAM Award Notice with no `awardee_uei` never yields `won`. It shows the awardee name and stays `awarded_other` / `not_established`.
 
 - A pursuit whose solicitation has a USAspending award to the customer's UEI gives `won`, `CONFIRMED`, with award id and link.
 - An award to another UEI, with the pursuit Submitted, gives `lost`. The same without Submitted gives `awarded_other`, never `lost`.
