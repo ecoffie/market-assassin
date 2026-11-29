@@ -99,7 +99,7 @@
     },
     {
       "file": "src/app/api/cron/ssa-source-watch/route.ts",
-      "pattern": "await sendOpsAlert({ subject, html: body.map((l) => `<p>${l}</p>`).join('') });",
+      "pattern": "await sendOpsAlert({ subject, html: body.map((l) => `<p>${l}</p>`).join(''), dedupe: { key: alertKey, fingerprint: fp } });",
       "reason": "grandfathered 2026-11-29 when the gate shipped: the delivery result is discarded; pre-existing, not yet fixed. Fix: check r.ok (fail the run or record it), then run --prune."
     },
     {
