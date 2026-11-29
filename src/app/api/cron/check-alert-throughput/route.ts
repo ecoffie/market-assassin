@@ -203,20 +203,27 @@ export async function GET(request: NextRequest) {
     Threshold: ${Math.round(DROP_THRESHOLD * 100)}% of baseline · Minimum baseline to trigger: ${MIN_BASELINE_FOR_ALERT} sends
   </p>
 </div>`;
+    // sendOpsAlert never throws on a failed post: it RETURNS { ok: false }. This used to set emailSent = true
+    // regardless, so a regression alert that never reached anyone still looked delivered (weekly sends were 0 for the
+    // 2026-11-15 and 11-22 cycles). A failed delivery now fails the run (502), so cron_job_runs and the dispatcher
+    // watchdog see it instead of a silent 200.
     try {
-      await sendOpsAlert({
+      const r = await sendOpsAlert({
         to: ADMIN_EMAIL,
         subject,
         html,
+        alertKey: 'alert-throughput',
       });
-      emailSent = true;
+      emailSent = r?.ok === true;
+      if (!emailSent) console.error('[throughput-check] ops alert NOT delivered:', r?.error ?? 'unknown');
     } catch (e) {
-      console.error('[throughput-check] email send failed:', e);
+      console.error('[throughput-check] ops alert threw:', e);
     }
   }
+  const deliveryFailed = (alerts.length > 0 || unknowns.length > 0) && !emailSent;
 
   return NextResponse.json({
-    success: true,
+    success: !deliveryFailed,
     yesterday: yesterdayKey,
     baselineDates,
     reports,
@@ -224,5 +231,6 @@ export async function GET(request: NextRequest) {
     // Types whose counts could not be read. Never folded into `alerts` or reported as 0 sends.
     unknown: unknowns.map(u => u.alertType),
     emailSent,
-  });
+    ...(deliveryFailed ? { failure: 'regression or unknown detected, but the ops alert was not delivered' } : {}),
+  }, { status: deliveryFailed ? 502 : 200 });
 }
