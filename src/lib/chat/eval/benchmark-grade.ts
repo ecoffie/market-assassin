@@ -102,8 +102,8 @@ export function gradeDeterministic(opts: {
   const on = (d: string) => dimensions.includes(d);
   const skip: DimensionResult = { verdict: 'not_graded', ask: [], baseline: null };
   const hard = {
-    facts: on('facts') ? dim(figureViolations(ask), baseline ? figureViolations(baseline) : null, 'figures and dates only; named entities: build step 4') : skip,
-    missed_facts: on('missed_facts') ? { ...skip, note: 'grader model (build step 4)' } : skip,
+    facts: on('facts') ? dim(figureViolations(ask), baseline ? figureViolations(baseline) : null, 'figures and dates; named entities with --judge (benchmark-judge.ts)') : skip,
+    missed_facts: on('missed_facts') ? { ...skip, note: 'grader model: run with --judge (benchmark-judge.ts)' } : skip,
     dates: on('dates') ? dim(freshnessViolations(ask.answer), baseline ? freshnessViolations(baseline.answer) : null) : skip,
     sourcing: on('sourcing') ? dim(uncitedContacts(ask.answer, opts.ownEmails), baseline ? uncitedContacts(baseline.answer, opts.ownEmails) : null) : skip,
   };

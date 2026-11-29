@@ -11,7 +11,7 @@
  *   npx tsx scripts/ask-mindy-baseline.mts --compare <beforeDir> <afterDir> [--md <file>]
  *       # before/after grade table from two runs' summary.json (or the fixture's official baseline via
  *       # --compare official <afterDir>); exits 1 on any regression — a regression blocks release
- *   npx tsx scripts/ask-mindy-baseline.mts --set claude-mcp-baseline --host <preview> --email <TEST account> [--only B1,B4] [--md <file>] [--judge]
+ *   npx tsx scripts/ask-mindy-baseline.mts --set claude-mcp-baseline --host <preview> --email <TEST account> [--only B1,B4] [--md <file>] [--judge] [--report <file> --commit <sha> --flags A,B]
  *       # the Claude + Mindy MCP baseline benchmark (tasks/claude-mcp-baseline-benchmark-design.md): uploads each
  *       # prompt's SYNTHETIC attachments to a fresh conversation, asks, and grades deterministically against the
  *       # stored operator transcript (benchmark-grade.ts); exits 1 when any HARD dimension is worse.
@@ -31,6 +31,9 @@ import { tmpdir } from 'node:os';
 import { grade, type Scenario, type ToolEvidence } from '../src/lib/chat/eval/grade';
 import { compareRuns, type GradeRow } from '../src/lib/chat/eval/compare';
 import { BENCHMARK_DIR, loadBenchmarkPrompts, promptsToRun, gradeRow, judgeRow, gateTable, blocksRelease } from '../src/lib/chat/eval/benchmark-run';
+import { writeReport } from '../src/lib/chat/eval/benchmark-report';
+import { JUDGE_MODEL_DEFAULT } from '../src/lib/chat/eval/benchmark-judge';
+import { execSync } from 'node:child_process';
 
 const arg = (k: string, d?: string) => {
   const i = process.argv.indexOf(`--${k}`);
@@ -151,18 +154,20 @@ if (arg('set')) {
     for (const f of p.attachments ?? []) {
       const form = new FormData();
       form.append('file', new Blob([readFileSync(join(process.cwd(), BENCHMARK_DIR, f))], { type: 'text/plain' }), basename(f));
-      const up = await fetch(`${host}/api/app/chat/documents?email=${encodeURIComponent(email)}&session_id=${sid}`, { method: 'POST', headers: { 'x-mi-auth-token': token }, body: form });
-      if (!up.ok) { uploadError = `upload ${basename(f)}: HTTP ${up.status} ${(await up.text()).slice(0, 160)}`; break; }
+      try {
+        const up = await fetch(`${host}/api/app/chat/documents?email=${encodeURIComponent(email)}&session_id=${sid}`, { method: 'POST', headers: { 'x-mi-auth-token': token }, body: form });
+        if (!up.ok) { uploadError = `upload ${basename(f)}: HTTP ${up.status} ${(await up.text()).slice(0, 160)}`; break; }
+      } catch (e) { uploadError = `upload ${basename(f)}: ${e instanceof Error ? e.message : String(e)}`; break; }
     }
     const r: Run = uploadError
       ? { answer: '', evidence: [], notices: [], ms: 0, error: uploadError, sessionId: sid, engine: 'standard' }
-      : await ask(host, email, token, p.prompt, sid);
+      : await ask(host, email, token, p.prompt, sid).catch((e): Run => ({ answer: '', evidence: [], notices: [], ms: 0, error: `request: ${e instanceof Error ? e.message : String(e)}`, sessionId: sid, engine: 'standard' }));
     if (!r.error && !r.evidence.length) console.warn(`  ${p.id}: no trace events — start the server with ASK_MINDY_TRACE_EVENTS=true (preview/local)`);
     let row = gradeRow(p, r);
     // --judge: the grader model (missed facts, invented entities); a model other than the answering model.
     if (process.argv.includes('--judge')) row = await judgeRow(row, p, r, { answeringModel: process.env.ASK_MINDY_RESEARCH_MODEL ?? null });
     if (row.mode_mismatch) console.warn(`  ${p.id}: answered by ${row.engine}, prompt expects ${p.mode} (use an account in that mode)`);
-    rows.push(row);
+    rows.push({ ...row, ask_tools: r.evidence.map((e) => e.tool).filter(Boolean) });
     writeFileSync(join(dir, `${p.id}.json`), JSON.stringify({ prompt: p, ...r, row }, null, 2));
   }
   const table = gateTable(rows);
@@ -171,6 +176,19 @@ if (arg('set')) {
   console.log(`\nAnswers and evidence: ${dir}`);
   const md = arg('md');
   if (md) writeFileSync(md, `${table}\n`);
+  // --report <file>: the §5 report (tasks/ask-mindy-vs-claude-mcp-<date>.md when it gates a PR). --commit names the
+  // preview's commit (default: this checkout's HEAD); --flags lists the flags in effect on the preview.
+  const reportPath = arg('report');
+  if (reportPath) {
+    let commit = arg('commit') ?? '';
+    if (!commit) { try { commit = execSync('git rev-parse --short HEAD').toString().trim(); } catch { commit = 'unknown'; } }
+    writeFileSync(reportPath, writeReport(rows, {
+      date: new Date().toISOString().slice(0, 10), commit, host, set_version: set.version,
+      flags: (arg('flags') ?? '').split(',').map((s) => s.trim()).filter(Boolean),
+      judge_model: process.argv.includes('--judge') ? (process.env.ASK_MINDY_BENCHMARK_JUDGE_MODEL ?? JUDGE_MODEL_DEFAULT) : null,
+    }));
+    console.log(`Report: ${reportPath}`);
+  }
   process.exit(blocksRelease(rows) ? 1 : 0);
 }
 
