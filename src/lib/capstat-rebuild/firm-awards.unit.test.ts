@@ -9,6 +9,7 @@ describe('firm award history SQL', () => {
     expect(q).toMatch(/SUM\(obligation_amount\) AS obligated_net/);
     expect(q).toMatch(/GROUP BY award_id/);
     expect(q).toMatch(/WHERE recipient_uei = @uei/);
+    expect(q).toMatch(/AND STARTS_WITH\(award_id, 'CONT_'\)/); // contracts only
     expect(q).not.toMatch(/obligation_amount\s*>\s*0/); // de-obligations are netted, never filtered out
     expect(q).not.toMatch(/COALESCE\([^)]*potential_award_value/); // a ceiling never stands in for obligated
     expect(q).toMatch(/potential_award_value .* AS ceiling/);
@@ -50,6 +51,9 @@ describe('mapFirmAwardRow / fetchFirmAwardHistory', () => {
     expect(mapFirmAwardRow(row({ obligated_net: null }))!.obligated).toBeNull();
     expect(mapFirmAwardRow(row({ obligated_net: 0 }))!.obligated).toBe(0);
     expect(mapFirmAwardRow(row({ award_id: null }))).toBeNull();
+    // An assistance award (grant / loan) never becomes contract past performance.
+    expect(mapFirmAwardRow(row({ award_id: 'ASST_NON_ZZ0001_1200' }))).toBeNull();
+    expect(mapFirmAwardRow(row({ award_id: 'CONT_IDV_ZZ_4700' }))).not.toBeNull();
   });
 
   it('known history with the warehouse total; a known empty history is known with 0 awards', async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chooseKeepers, dupCleanupScript, dupSelectionSql, groupPairs, sourceTransactionId, verifyDupPopulation, type DupRow } from './dup-txn-cleanup';
+import { APPROVED, chooseKeepers, dupCleanupScript, dupSelectionSql, groupPairs, sourceTransactionId, verifyDupPopulation, type DupRow } from './dup-txn-cleanup';
 
 const A = '`p.d.awards`';
 const r = (txn: string, o: Partial<DupRow> = {}): DupRow => ({
@@ -13,6 +13,12 @@ const POP: DupRow[] = [
   r('TXN_CCCCCC', { obligation: '50.00', fiscal_year: 2026, action_date: '2025-10-02', row_fp: '12' }),
 ];
 const OK = { dupKeys: 3, extraObligation: '350.00' };
+
+describe('APPROVED', () => {
+  it('pins the population re-measured after the 1b fill: 140 pairs, $38,446,779.74 double-counted', () => {
+    expect(APPROVED).toEqual({ dupKeys: 140, extraObligation: '38446779.74' });
+  });
+});
 
 describe('verifyDupPopulation', () => {
   it('accepts exactly the approved population and reports classes', () => {

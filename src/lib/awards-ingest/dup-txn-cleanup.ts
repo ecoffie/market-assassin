@@ -22,7 +22,13 @@
  * ASSERT after each step (140 kept, 280 deleted, 140 inserted, 140 left). Any mismatch rolls the whole thing back.
  */
 
-export const APPROVED = { dupKeys: 140, extraObligation: '38462048.71' } as const;
+/**
+ * Re-measured 2026-11-29 after the 1b sol_id fill (the 1c --dry REFUSED on the old $38,462,048.71, as designed): the
+ * fill rewrote 9 of the 140 pairs with current USASpending values — both copies now carry May 5–Jun 11 action dates and
+ * equal amounts — lowering the double-counted total by $15,268.97. Same 140 txn_ids, still all pairs. Needs Eric's
+ * re-approval, then a fresh --dry.
+ */
+export const APPROVED = { dupKeys: 140, extraObligation: '38446779.74' } as const;
 
 const TXN_ID = /^[A-Za-z0-9_.-]{6,120}$/;
 const FP = /^-?\d{1,20}$/;

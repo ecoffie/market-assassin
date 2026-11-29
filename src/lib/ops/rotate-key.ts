@@ -5,7 +5,8 @@
  * Order, enforced here and tested:
  *   1. mint the new key at the provider (held in memory only);
  *   2. write it to Vercel production as a secret (flag-set --secret: value on stdin, never argv, never echoed);
- *   3. wait until production SERVES a deployment created after that write (nothing here ever redeploys; Eric deploys);
+ *   3. wait until production SERVES a deployment created after that write (nothing here ever redeploys; production
+ *      picks the change up on the next release build, and a manual deploy needs Eric's OK under release rule 15);
  *   4. run the live health check for that credential against production; it must pass;
  *   5. only then revoke the old key (an id Eric names explicitly; never guessed).
  * If any step fails, everything stops: the old key is never revoked, and the report says what state things are in.
@@ -92,7 +93,7 @@ export async function rotate(p: Provider, steps: Steps, opts: { revokeOldId: str
     await steps.waitForDeploy(writtenAt);
     report.completed.push('deploy');
   } catch (e) {
-    return stop('deploy', (e as Error).message, `Vercel has the new ${p.envVar} but production has not served a build since. Deploy production (Eric), then run rotate-key.ts ${p.credential} --verify. The old key still works and is untouched.`);
+    return stop('deploy', (e as Error).message, `Vercel has the new ${p.envVar} but production has not served a build since. Production picks this up on the next release build; a manual deploy needs Eric's OK (release rule 15). Then run rotate-key.ts ${p.credential} --verify. The old key still works and is untouched.`);
   }
 
   let h: 'pass' | 'fail' | 'unknown';
@@ -143,7 +144,7 @@ export const PROVIDERS: Record<string, Provider> = {
       'Open "Account Details" (or the System Accounts widget for a system key) and regenerate the public API key; enter the one-time password SAM emails you.',
       'Copy the new key into your clipboard; do not paste it into chat, a PR or a terminal argument.',
       'Pipe it into flag-set: pbpaste | npx tsx scripts/release/flag-set.ts SAM_API_KEY --secret --env production --approval "<Eric: rotate SAM key>" --replace',
-      'Deploy production. Then run: npx tsx scripts/ops/rotate-key.ts sam --verify (waits for the deploy, then runs the SAM health check).',
+      "Production picks this up on the next release build; a manual deploy needs Eric's OK (release rule 15). Then run: npx tsx scripts/ops/rotate-key.ts sam --verify (waits for a production build after the write, then runs the SAM health check).",
     ],
   },
   anthropic: {
@@ -152,7 +153,7 @@ export const PROVIDERS: Record<string, Provider> = {
     mode: 'checklist',
     checklist: [
       'Create a new API key in the Anthropic Console (key creation by Admin API was not confirmed in the docs; see docs/ops/credentials-inventory.md).',
-      'Pipe it into flag-set --secret for ANTHROPIC_API_KEY (as for SAM), deploy production, then run rotate-key.ts anthropic --verify.',
+      "Pipe it into flag-set --secret for ANTHROPIC_API_KEY (as for SAM). Production picks this up on the next release build; a manual deploy needs Eric's OK (release rule 15). Then run rotate-key.ts anthropic --verify.",
       'After the health check passes, archive the old key in the Console.',
     ],
   },
@@ -162,7 +163,7 @@ export const PROVIDERS: Record<string, Provider> = {
     mode: 'checklist',
     checklist: [
       'Stripe Dashboard → API keys → ⋯ → Rotate key; choose an expiration for the old key (up to 7 days of overlap).',
-      'Pipe the new key into flag-set --secret for STRIPE_SECRET_KEY, deploy production, and confirm a test checkout. (No automated Stripe health check yet.)',
+      "Pipe the new key into flag-set --secret for STRIPE_SECRET_KEY. Production picks this up on the next release build; a manual deploy needs Eric's OK (release rule 15). Then confirm a test checkout. (No automated Stripe health check yet.)",
     ],
   },
   'oauth:google': {
@@ -171,7 +172,7 @@ export const PROVIDERS: Record<string, Provider> = {
     mode: 'checklist',
     checklist: [
       'Google Cloud Console → Clients → the connected-apps client → Add Secret (two secrets may exist at once).',
-      'Pipe the new secret into flag-set --secret for CONNECTED_APPS_GOOGLE_CLIENT_SECRET, deploy, run rotate-key.ts oauth:google --verify.',
+      "Pipe the new secret into flag-set --secret for CONNECTED_APPS_GOOGLE_CLIENT_SECRET. Production picks this up on the next release build; a manual deploy needs Eric's OK (release rule 15). Then run rotate-key.ts oauth:google --verify.",
       'After it passes, Disable and then delete the old secret in the Console.',
     ],
   },
@@ -181,7 +182,7 @@ export const PROVIDERS: Record<string, Provider> = {
     mode: 'checklist',
     checklist: [
       'Entra → App registrations → the connected-apps app → Certificates & secrets → New client secret (max 24 months).',
-      'Pipe it into flag-set --secret for CONNECTED_APPS_MICROSOFT_CLIENT_SECRET, deploy, run rotate-key.ts oauth:microsoft --verify.',
+      "Pipe it into flag-set --secret for CONNECTED_APPS_MICROSOFT_CLIENT_SECRET. Production picks this up on the next release build; a manual deploy needs Eric's OK (release rule 15). Then run rotate-key.ts oauth:microsoft --verify.",
       'After it passes, delete the old secret in Entra, and record the new expiry in src/lib/ops/credential-expiry.json.',
     ],
   },
