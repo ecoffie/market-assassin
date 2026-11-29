@@ -29,7 +29,7 @@ export interface RecipeGrade {
 
 export type RecipeResult =
   | { status: 'built'; model: DocModel; grade: RecipeGrade; notes?: unknown }
-  | { status: 'not_built'; reason: string };
+  | { status: 'not_built'; reason: string; /** Server-side only (logs); never printed in the client's index. */ detail?: string };
 
 export interface Recipe<D = unknown> {
   id: RecipeId;
@@ -57,15 +57,25 @@ export function plannedRecipe(id: RecipeId, name: string, reason: string): Recip
   return { id, version: 0, name, skipReason: () => reason, run: async () => ({ status: 'not_built', reason }) };
 }
 
+/** Customer-facing reasons (the package index is a client document): plain, fixed wording; detail stays in logs. */
+export const REASON_FAILED_CHECKS = "didn't pass Mindy's checks, so it wasn't saved";
+export const REASON_UNAVAILABLE = 'could not be built right now; try again later';
+
 /** Run one recipe safely: a skip or a thrown error is "not built" with its reason; a failed grade is never filed. */
 export async function runRecipe<D>(r: Recipe<D>, input: PackageInput, deps: D): Promise<RecipeResult> {
   const skip = r.skipReason(input);
   if (skip) return { status: 'not_built', reason: skip };
   try {
     const res = await r.run(input, deps);
-    if (res.status === 'built' && !res.grade.pass) return { status: 'not_built', reason: `failed its checks: ${res.grade.failures.join('; ')}` };
+    if (res.status === 'built' && !res.grade.pass) {
+      const detail = res.grade.failures.join('; ');
+      console.warn(`[client-package] ${recipeRef(r)} failed its checks: ${detail}`);
+      return { status: 'not_built', reason: REASON_FAILED_CHECKS, detail };
+    }
     return res;
   } catch (e) {
-    return { status: 'not_built', reason: `could not be built right now (${e instanceof Error ? e.message.slice(0, 120) : 'error'})` };
+    const detail = e instanceof Error ? e.message.slice(0, 300) : String(e);
+    console.warn(`[client-package] ${recipeRef(r)} could not be built: ${detail}`);
+    return { status: 'not_built', reason: REASON_UNAVAILABLE, detail };
   }
 }
