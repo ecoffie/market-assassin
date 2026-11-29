@@ -10,6 +10,7 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import { getMIApiHeaders } from '@/components/app/authHeaders';
+import { confirmDialog } from '@/components/app/ConfirmDialog';
 
 interface TeamMember { email: string; role: string; credits30d: number | null; calls30d: number | null }
 interface Team {
@@ -83,7 +84,7 @@ export function TeamSection({ email }: { email: string | null }) {
   }
 
   async function remove(orgId: string, who: string) {
-    if (!window.confirm(`Remove ${who} from this team? Their future usage will no longer draw from the team's credits.`)) return;
+    if (!(await confirmDialog({ title: `Remove ${who} from this team?`, message: "Their future usage will no longer draw from the team's credits.", confirmLabel: 'Remove', cancelLabel: 'Keep', danger: true }))) return;
     setBusy(`remove:${who}`);
     const r = await post({ action: 'remove', orgId, email: who });
     setBusy(null);

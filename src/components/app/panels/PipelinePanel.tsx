@@ -15,12 +15,14 @@ import { useDodaacNames } from '@/components/app/useDodaacNames';
 import PursuitAssignment from './PursuitAssignment';
 import PursuitComments from './PursuitComments';
 import SavedOnMapList from '../saved/SavedOnMapList';
+import { PursuitOutcomeBadge } from '../pipeline/PursuitOutcomeBadge';
 import SavedSearchesList from '../saved/SavedSearchesList';
 import MindyLoader from '@/components/app/MindyLoader';
 import TabAskBox from '@/components/app/TabAskBox';
 import { isTabAskEnabled, type TabAskCount } from '@/lib/app/tab-ask';
 import { pipelineAskAdapter, pursuitMatches, type PipelineAskParams } from '@/lib/app/tab-ask-adapters/pipeline';
 import { dedupePipelineRows, COMPLETED_PIPELINE_STAGES } from '@/lib/pipeline/visibility';
+import { confirmDialog } from '@/components/app/ConfirmDialog';
 
 interface PipelinePanelProps {
   email: string | null;
@@ -733,7 +735,7 @@ export default function PipelinePanel({ email, tier, onPanelChange }: PipelinePa
 
   const removeOpportunity = async () => {
     if (!email || !selectedOpportunity) return;
-    if (!confirm('Remove this opportunity from your pipeline?')) return;
+    if (!(await confirmDialog({ title: 'Remove this opportunity from your pipeline?', confirmLabel: 'Remove', cancelLabel: 'Keep it', danger: true }))) return;
 
     setIsSaving(true);
     setError(null);
@@ -2132,6 +2134,9 @@ function PipelineEditDrawer({
               })()}
             </div>
           </div>
+
+          {/* Outcome Loop step 1: what happened to this pursuit's solicitation (renders nothing while the flag is off). */}
+          <PursuitOutcomeBadge email={email} pursuitId={opportunity.id} stage={stage} onSuggestStage={(next) => setStage(next as PipelineStage)} />
 
           <div className="grid md:grid-cols-2 gap-4">
             <label className="block">

@@ -511,6 +511,13 @@ const nextConfig: NextConfig = {
       //
       // ⚠️ Do NOT delete public/contracts-data.js — public/prime-lookup.html still
       // <script src>'s it and is live (that's why #302 left it in place).
+      // /prime-lookup had no route (404) while the purchase-success page and older emails linked to it;
+      // the tool is the static public/prime-lookup.html. 308: the clean URL never existed as a page.
+      {
+        source: '/prime-lookup',
+        destination: '/prime-lookup.html',
+        permanent: true,
+      },
       {
         source: '/recompete.html',
         destination: '/app?panel=recompetes',

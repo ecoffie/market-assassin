@@ -17,6 +17,7 @@ import {
 import { useAuth } from '@/lib/supabase/AuthContext';
 import { updateStreak, checkAndAwardBadges } from '@/lib/supabase/gamification';
 import ConfettiCelebration from '@/components/planner/ConfettiCelebration';
+import { confirmDialog, noticeDialog } from '@/components/app/ConfirmDialog';
 
 // Video Modal Component
 function VideoModal({
@@ -866,20 +867,20 @@ export default function PhaseDetailPage() {
       setTasks(prev => [...prev, newTask]);
     } catch (err) {
       console.error('Failed to add custom task:', err);
-      alert('Failed to add task. Please try again.');
+      void noticeDialog({ title: 'Couldn’t add the task', message: 'Please try again.' });
     }
   };
 
   const handleDeleteTask = async (taskId: string) => {
     if (!user?.id) return;
-    if (!confirm('Delete this custom task?')) return;
+    if (!(await confirmDialog({ title: 'Delete this custom task?', confirmLabel: 'Delete', cancelLabel: 'Keep it', danger: true }))) return;
 
     try {
       await deleteCustomTask(user.id, taskId);
       setTasks(prev => prev.filter(t => t.id !== taskId));
     } catch (err) {
       console.error('Failed to delete task:', err);
-      alert('Failed to delete task. Please try again.');
+      void noticeDialog({ title: 'Couldn’t delete the task', message: 'Please try again.' });
     }
   };
 
@@ -947,7 +948,7 @@ export default function PhaseDetailPage() {
       }
     } catch (err) {
       console.error('Bulk action failed:', err);
-      alert('Bulk action failed. Please try again.');
+      void noticeDialog({ title: 'That bulk action didn’t finish', message: 'Please try again.' });
     }
   };
 
@@ -977,7 +978,7 @@ export default function PhaseDetailPage() {
       await exportPhaseToPDF(exportData);
     } catch (error) {
       console.error('Error exporting PDF:', error);
-      alert('Failed to export PDF. Please try again.');
+      void noticeDialog({ title: 'Couldn’t export the PDF', message: 'Please try again.' });
     } finally {
       setIsExporting(false);
     }

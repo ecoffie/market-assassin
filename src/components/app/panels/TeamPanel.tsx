@@ -7,6 +7,7 @@ import { NaicsAutocompleteInput } from '../../codes/NaicsAutocompleteInput';
 import type { AppTier } from '../UnifiedSidebar';
 import { authedFetch } from '../authHeaders';
 import MindyLoader from '@/components/app/MindyLoader';
+import { confirmDialog } from '@/components/app/ConfirmDialog';
 
 interface TeamPanelProps {
   email: string | null;
@@ -165,8 +166,14 @@ export default function TeamPanel({ email, tier }: TeamPanelProps) {
 
   const removeMember = async (member: TeamMember) => {
     if (!email) return;
-    const verb = member.status === 'invited' ? 'revoke this invite' : 'remove this member';
-    if (!window.confirm(`Are you sure you want to ${verb}? (${member.user_email})`)) return;
+    const isInvite = member.status === 'invited';
+    if (!(await confirmDialog({
+      title: isInvite ? 'Revoke this invite?' : 'Remove this member?',
+      message: member.user_email,
+      confirmLabel: isInvite ? 'Revoke invite' : 'Remove',
+      cancelLabel: 'Keep',
+      danger: true,
+    }))) return;
     setSaving(true);
     setError(null);
     try {

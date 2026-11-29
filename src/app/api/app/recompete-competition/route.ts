@@ -16,6 +16,11 @@
  *     KV fixed window from src/lib/rate-limit.ts. Over the limit -> 429 with the standard headers.
  *   - a failure is never cached as a fact (the shared lookup throws on a miss; withCache skips it).
  *
+ * Task orders: when the order's own record leaves competition or the offer count unestablished, the parent
+ * vehicle's record is read through the shared applyParentVehicleFallback (competition-facts.ts), the same rule
+ * get_expiring_contracts and chat use. Borrowed values carry source "usaspending_parent_idv" so the drawer says
+ * "on the parent vehicle, not this order".
+ *
  * Every null means "not reported on the award record" (or not reachable within the budget), never zero.
  * agency/recipient only confirm a raw-PIID resolution; they never change the facts.
  */
@@ -23,6 +28,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getCached } from '@/lib/mcp/external-cache';
 import {
   COMPETITION_CACHE_API,
+  applyParentVehicleFallback,
   classifyCompetition,
   compactCompetition,
   competitionCacheKey,
@@ -34,6 +40,19 @@ import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 15;
+
+/**
+ * The parent vehicle of a task order, read from the order's own USAspending generated id:
+ * CONT_AWD_<piid>_<agency>_<parent piid>_<parent agency> -> CONT_IDV_<parent piid>_<parent agency>.
+ * A definitive contract (parent "-NONE-"), an IDV, or a raw PIID has no derivable parent -> null.
+ */
+export function parentVehicleId(contractId: string): string | null {
+  const m = /^CONT_AWD_([^_]+)_([^_]+)_([^_]+)_([^_]+)$/i.exec(contractId.trim());
+  if (!m) return null;
+  const [, , , ppiid, pagency] = m;
+  if (ppiid === '-NONE-' || pagency === '-NONE-') return null;
+  return `CONT_IDV_${ppiid}_${pagency}`;
+}
 
 /** USAspending generated ids (CONT_AWD_/CONT_IDV_) or a PIID: letters, digits, _ - . only. */
 export const CONTRACT_ID_RE = /^(?:CONT_(?:AWD|IDV)_[A-Z0-9_\-.]{1,110}|[A-Z0-9][A-Z0-9\-.]{4,49})$/i;
@@ -58,13 +77,22 @@ export async function GET(request: NextRequest) {
   const clean = (v: string | null) => (v || '').replace(/[\u0000-\u001f]/g, '').slice(0, 200) || null;
   const hint = { agency: clean(p.get('agency')), recipient: clean(p.get('recipient')) };
 
-  // Cache first: no USAspending call, no rate-limit charge.
+  const parent = parentVehicleId(id);
+  // Cache first: no USAspending call, no rate-limit charge. An order whose own record leaves competition or the
+  // offer count unestablished still needs its parent vehicle, so it falls through to the shared fallback.
   const cached = await getCached<AwardCompetitionFields>(COMPETITION_CACHE_API, competitionCacheKey(id, hint));
-  if (cached) return respond(classifyCompetition(cached), true);
+  if (cached) {
+    const own = classifyCompetition(cached);
+    if (!parent || (own.class !== 'unknown' && own.offers_received != null)) return respond(own, true);
+  }
 
   const rl = await checkRateLimit(`recompete-competition:ip:${getClientIP(request)}`, MISS_LIMIT_PER_HOUR, 3600);
   if (!rl.allowed) return rateLimitResponse(rl);
 
-  const facts = await competitionFactsFor([id], undefined, { budgetMs: 8000, hints: new Map([[id, hint]]) });
+  const started = Date.now();
+  const budgetMs = 8000;
+  const facts = await competitionFactsFor([id], undefined, { budgetMs, hints: new Map([[id, hint]]) });
+  // Orders: the same parent-vehicle rule as get_expiring_contracts and chat (one fix, every surface).
+  if (parent) await applyParentVehicleFallback(facts, new Map([[id, parent]]), undefined, budgetMs - (Date.now() - started));
   return respond(facts.get(id), false);
 }

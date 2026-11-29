@@ -211,6 +211,9 @@ function buildPricingEvidence(
   return value(parts.join('. ') + '.', call.evidence);
 }
 
+/** Exported for tests only. */
+export const buildSbFootprintForTest = (s12: Section12Slice): GroundedField<string> => buildSbFootprint(s12);
+
 function buildSbFootprint(s12: Section12Slice): GroundedField<string> {
   const count = s12.capableFamilyCount;
   const det = s12.determination;
@@ -225,7 +228,8 @@ function buildSbFootprint(s12: Section12Slice): GroundedField<string> {
   }
   if (count.state === 'unknown') {
     return unknown(
-      'Insufficient evidence for a market-wide small-business footprint — §12 capable-family count is Unknown (truncated sample and/or unresolved business size), not a measured zero',
+      // §12's own reason, never a generic guess (an empty pool is not a "truncated sample").
+      `Insufficient evidence for a market-wide small-business footprint — §12 capable-family count is not established (${count.reason}), not a measured zero`,
       [
         ...(count.attemptedEvidence ?? []),
         ...(det.state === 'value' ? [det.evidence] : []),
@@ -254,7 +258,7 @@ function buildSbFootprint(s12: Section12Slice): GroundedField<string> {
   // Undetermined RoT must not be narrated as a market-wide "0 capable" footprint.
   if (detTxt === 'undetermined') {
     return unknown(
-      'not stated — the small-business evidence in §12 is a sample, so a market-wide small-business footprint is not reported',
+      'not stated — §12 did not determine the Rule of Two, so a market-wide small-business footprint is not reported',
       [
         ...(count.state === 'value' || count.state === 'true_zero' ? [count.evidence] : []),
         ...(det.state === 'value' ? [det.evidence] : []),
@@ -349,7 +353,7 @@ function buildSocioFootprint(s12: Section12Slice): GroundedField<string> {
   }
 
   const text =
-    `${parts.join('; ')} (parent companies counted in §12).` +
+    `Designations listed in SAM (SBA certification not confirmed here): ${parts.join('; ')} (parent companies counted in §12).` +
     (anyUnknown || anyDegraded
       ? ' Some designation counts were not fully established (see per-designation notes).'
       : '');
