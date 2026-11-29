@@ -27,11 +27,16 @@ function seedEmail(_tag: string): string {
 /** Delete what a synthetic health-check signup created. Only ever touches the exact synthetic address shape. */
 async function cleanupSyntheticSignup(email: string): Promise<void> {
   if (!SYNTHETIC_HEALTH_EMAIL_RE.test(email)) return;
-  for (const table of ['user_notification_settings', 'user_business_profiles']) {
+  for (const table of ['user_notification_settings', 'user_business_profiles', 'signup_events']) {
     const { error } = await getSupabase().from(table).delete({ count: 'exact' }).eq('user_email', email);
     if (error) console.warn(`[Health Check] cleanup ${table} failed for synthetic signup: ${error.message}`);
   }
 }
+
+/** Stated in every report (Reviewer B S3): a green run does not prove these. */
+const COVERAGE_GAPS = [
+  'Real email delivery is not exercised: the signup check uses a reserved test domain (example.com) and sends no mail.',
+];
 
 // Lazy init Supabase
 function getSupabase() {
@@ -60,6 +65,8 @@ interface HealthCheckReport {
   failed: number;
   /** Checks with too little data to judge (not passes, not failures). */
   unknown: number;
+  /** What this health check does NOT exercise, stated in every report so a green run is not over-read. */
+  coverageGaps: string[];
   passRate: string;
   results: TestResult[];
   criticalFailures: TestResult[];
@@ -689,7 +696,7 @@ const tests = [
         Object.entries(FEATURES).map(([id, f]) => [id, (f as { patterns: string[] }).patterns]),
       );
       const h = checkClassifier('feature-usage', samples, patterns);
-      return { passed: h.healthy, message: h.detail, unknown: h.unknown && h.sampled > 0 };
+      return { passed: h.healthy, message: h.detail, unknown: h.unknown }; // no classifiable rows is UNKNOWN too, never a PASS
     },
   },
 
@@ -777,6 +784,7 @@ export async function GET(request: NextRequest) {
     passed,
     failed,
     unknown,
+    coverageGaps: COVERAGE_GAPS,
     passRate: `${((passed / Math.max(1, results.length - unknown)) * 100).toFixed(1)}%`,
     results,
     criticalFailures,
