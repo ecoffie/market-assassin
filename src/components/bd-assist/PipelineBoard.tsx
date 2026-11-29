@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import PipelineCard from './PipelineCard';
 import PipelineModal, { PipelineFormData } from './PipelineModal';
+import { noticeDialog } from '@/components/app/ConfirmDialog';
 
 export interface PipelineBoardProps {
   email: string;
@@ -112,7 +113,7 @@ export default function PipelineBoard({ email }: PipelineBoardProps) {
       );
     } catch (err) {
       console.error('Failed to update stage:', err);
-      alert(err instanceof Error ? err.message : 'Failed to update stage');
+      void noticeDialog({ title: 'Couldn’t move this pursuit', message: err instanceof Error ? err.message : 'Try again in a moment.' });
     }
   };
 
@@ -147,7 +148,7 @@ export default function PipelineBoard({ email }: PipelineBoardProps) {
       setOpportunities(prev => prev.filter(opp => opp.id !== id));
     } catch (err) {
       console.error('Failed to delete:', err);
-      alert(err instanceof Error ? err.message : 'Failed to delete');
+      void noticeDialog({ title: 'Couldn’t remove this pursuit', message: err instanceof Error ? err.message : 'Try again in a moment.' });
     }
   };
 
