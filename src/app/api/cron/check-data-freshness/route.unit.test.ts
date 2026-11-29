@@ -141,3 +141,11 @@ describe('event currency (R6) is a live check', () => {
     expect(body.stale.find((s: { key: string }) => s.key === 'sam_events_currency')?.refreshWith).toContain('statement timeout');
   });
 });
+
+describe('parked producers never alert (ops alert audit 2026-11-29, noise #1)', () => {
+  it('DIBBS (sync-dibbs disabled 2026-11-02) is reported under parked, never in stale', async () => {
+    const body = await (await call('')).json();
+    expect(body.stale.map((s: { key: string }) => s.key)).not.toContain('dibbs_rfqs_data');
+    expect(body.parked).toEqual(expect.arrayContaining([expect.objectContaining({ key: 'dibbs_rfqs_data', since: '2026-11-02' })]));
+  });
+});
