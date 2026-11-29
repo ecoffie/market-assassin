@@ -5790,7 +5790,10 @@ const SAVE_JS = `<script>
     if(t&&em) return {t:t,em:em};
     if(typeof window.openSignInModal==='function'){ window.openSignInModal(actionPhrase, onSuccess); return null; }
     var next=encodeURIComponent(location.pathname+location.search);
-    if(confirm('Sign in to '+(actionPhrase||'continue')+'?')) location.href='/app?next='+next;
+    var _go=function(){ location.href='/app?next='+next; };
+    // In-page dialog, not the browser's confirm() (Agent 4, 2026-11-29; the rest of #2588's pop-up sweep).
+    if(typeof window.__mdDialog==='function') window.__mdDialog({title:'Sign in to '+(actionPhrase||'continue')+'?',okLabel:'Sign in',cancelLabel:'Not now'},function(ok){ if(ok)_go(); });
+    else if(confirm('Sign in to '+(actionPhrase||'continue')+'?')) _go();
     return null;
   };
   // Gate a "respond" LINK (Draft proposal / Start drafting / Plan outreach). Read
@@ -5998,6 +6001,10 @@ const DRAWER_CSS = '<style>'
   + 'visibility:hidden;pointer-events:none}'
   + '.oppdrawer.show{transform:none;visibility:visible;pointer-events:auto}'
   + '@media(max-width:1100px){.oppdrawer,.oppbd{left:0;right:0}}'
+  // Phones: the site-wide floating "Get help" button (help-widget.ts, fixed bottom-right) covered the drawer's
+  // bottom actions ("View on USASpending"). Hide it while a drawer is open; it returns when the drawer closes
+  // (QA sweep, 2026-11-29). Support stays reachable from the account menu.
+  + '@media(max-width:640px){body:has(.oppdrawer.show) .mhw-btn,body:has(.oppdrawer.show) .mhw-p{display:none!important}}'
   // ── Zillow-style action bar (sticky top of the drawer) ──
   + '.oppbar{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:12px;'
   + 'padding:12px 26px;background:#fff;border-bottom:1px solid var(--line)}'
@@ -6576,6 +6583,7 @@ const DRAWER_JS = `<script>
     // measured on prod: clipboard.writeText resolved and the label still read 'Share'.
     if(navigator.clipboard&&navigator.clipboard.writeText){ try{ navigator.clipboard.writeText(url); }catch(e){} done(); }
     else if(navigator.share){ try{ navigator.share({title:CUR.title||'Mindy',url:url}); }catch(e){} done(); }
+    else if(typeof window.__mdDialog==='function'){ window.__mdDialog({title:'Copy this link',message:'The link is selected. Copy it, then press Done.',input:{label:'Link',value:url,readOnly:true},okLabel:'Done',hideCancel:true},function(){}); }
     else { prompt('Copy this link:',url); done(); } };
   var _hide=document.getElementById('oppHide');
   if(_hide)_hide.onclick=function(){ if(CUR){ try{ var c=document.querySelector('.card[data-sol="'+(window.CSS&&CSS.escape?CSS.escape(CUR.sol||CUR.id):(CUR.sol||CUR.id))+'"]'); if(c)c.style.display='none'; }catch(e){} } close(); };
@@ -8246,6 +8254,7 @@ const DRAWER_JS = `<script>
       + sec('Recompete facts','<div class="bf-grid">'+factRows+'</div>','facts')
       + toBlock
       + histSec
+      + '<div id="rcCompBox"></div>'          // how the current award was competed (on-demand, fail-soft)
       + '<div id="rcIntelBox">'+secSkel('Market Intelligence',3)+'</div>'   // section skeleton until the intel fetch lands (P1C)
       + aiSec(CUR)                                // "Should I bid?" — runAI accepts the row id (nid)
       + '<div id="xsellOpen"></div>'              // "Ways to win": open bids in this NAICS+state (on-demand)
@@ -8501,6 +8510,43 @@ const DRAWER_JS = `<script>
   // drawer that already has .show. Viewport / MAX_PINS have ZERO bearing: missing pin → fetch
   // /api/app/recompete-row?id= (forecast gold master: in-memory first, then by-id).
   var _rcFetchKey='';
+  // How the CURRENT award was competed (Agent 4, 2026-11-28, from the #2605/#2592 competition fields):
+  // offers received (labelled when the count is the parent vehicle's), the set-aside on the award record
+  // (and its source), and the current vs potential end (options remaining). Same lookup as the MCP
+  // expiring-contracts tool (/api/app/recompete-competition). A null is "not reported on the award record",
+  // never zero. A failed or empty lookup removes the section; it never shows a spinner that can't resolve.
+  function rcCompetitionHTML(c){
+    if(!c)return '';
+    var NR='Not reported on the award record';
+    var rows=[];
+    if(c.label)rows.push({k:'Competition',v:String(c.label)});
+    rows.push({k:'Offers received',v:(c.offers==null)?NR:(String(c.offers)+(c.offers_source==='usaspending_parent_idv'?' (on the parent vehicle, not this order)':''))});
+    rows.push({k:'Set-aside on the award',v:c.set_aside?(String(c.set_aside)+(c.set_aside_source==='usaspending_parent_idv'?' (from the parent vehicle)':'')):NR});
+    var cur=c.current_end?String(c.current_end).slice(0,10):'', pot=c.potential_end?String(c.potential_end).slice(0,10):'';
+    // Two short rows, not one long value: in the two-column drawer grid at phone width a combined value
+    // wrapped to five lines (QA sweep, 2026-11-29).
+    if(pot&&cur&&pot>cur){ rows.push({k:'Current period ends',v:longDate(cur)}); rows.push({k:'Options to',v:longDate(pot)}); }
+    else if(pot)rows.push({k:'Potential end',v:longDate(pot)+' (no options left)'});
+    var known=(c.offers!=null)||!!c.set_aside||!!pot||(c['class']&&c['class']!=='unknown');
+    if(!known)return sec('How the current award was competed',empty('Competition isn\\u2019t reported on this award\\u2019s USASpending record.'),'rccomp');
+    return sec('How the current award was competed',
+      '<div class="bf-grid">'+rows.map(function(f){return '<div class="bf-row"><div class="bf-k">'+esc(f.k)+'</div><div class="bf-v">'+esc(f.v)+'</div></div>';}).join('')+'</div>'
+      + '<div class="ai-note">From the USASpending award record. Offers counted on a parent vehicle are offers on the vehicle, not on this order.</div>','rccomp');
+  }
+  window.__rcCompetitionHTML=rcCompetitionHTML;
+  function loadRecompeteCompetition(o){
+    var box=document.getElementById('rcCompBox'); if(!box)return;
+    var id=String((o&&(o.nid||o.sol))||''); if(!id){ box.innerHTML=''; return; }
+    var want=id;
+    fetch('/api/app/recompete-competition?id='+encodeURIComponent(id)+'&agency='+encodeURIComponent((o&&o.agency)||'')+'&recipient='+encodeURIComponent((o&&o.title)||''))
+      .then(function(r){return r.json();}).then(function(d){
+        var b=document.getElementById('rcCompBox'); if(!b)return;
+        if(String(window.__recompeteOpenedId||'')!==want){ return; }   // a newer drawer owns the box
+        if(!(d&&d.success&&d.checked&&d.competition)){ b.innerHTML=''; return; }
+        b.innerHTML=rcCompetitionHTML(d.competition);
+        try{ buildTabs(); }catch(e){}
+      }).catch(function(){ var b=document.getElementById('rcCompBox'); if(b)b.innerHTML=''; });
+  }
   function paintRecompeteDrawer(o){
     if(window.__resetOppSave)window.__resetOppSave();
     dr.classList.remove('buyer-accent'); // non-buyer entity → blue accent
@@ -8510,6 +8556,7 @@ const DRAWER_JS = `<script>
     buildTabs();
     if(document.getElementById('rcTaskOrders'))loadTaskOrders(o);
     loadRecompeteIntel(o); // agency intel + pricing + BD roster (fail-soft, on-demand)
+    loadRecompeteCompetition(o); // offers, set-aside on the record, options remaining (fail-soft, on-demand)
     loadCrossSellOpen(o);  // "Ways to win": open bids in the same NAICS + state (direct-bid targets)
     window.__recompeteOpenedId=String(o.nid||o.sol||'');
   }
@@ -10954,6 +11001,7 @@ const ASK_MINDY_CSS =
   + '.amk-in{display:flex;gap:8px;align-items:flex-end}'
   + '.amk-attach{margin-bottom:6px}.amk-attach-bar{display:flex;align-items:center;gap:8px}.amk-clip{flex:none;border:1px solid #dde3ec;background:#fff;color:#334155;cursor:pointer;font:600 11.5px Inter,system-ui,sans-serif;border-radius:7px;padding:4px 9px}.amk-clip:disabled{opacity:.5;cursor:default}'
   + '.amk-priv{font:500 11px Inter,system-ui,sans-serif;color:#6b7787}.amk-docs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:4px}.amk-doc{display:inline-flex;align-items:center;gap:6px;max-width:100%;border:1px solid #dde3ec;border-radius:7px;padding:2px 4px 2px 8px;font:500 11.5px Inter,system-ui,sans-serif;color:#334155}'
+  + '.amk-mydocs{margin-bottom:6px;position:relative}.amk-mydocs-files{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:4px}.amk-mydocs-files:empty{display:none}.amk-card .amk-mydocs{display:none}'
   + '.amk-drive{margin-bottom:6px;position:relative}.amk-drive-files{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:4px}.amk-drive-files:empty{display:none}.amk-drive-bar{display:flex;align-items:center;gap:8px}'
   + '.amk-drive-menu{position:absolute;bottom:100%;left:0;z-index:5;width:min(300px,100%);margin-bottom:4px;border:1px solid #dde3ec;border-radius:9px;background:#fff;box-shadow:0 6px 18px rgba(15,23,42,.12);padding:4px}.amk-drive-menu[hidden]{display:none}'
   + '.amk-drive-item{display:block;width:100%;text-align:left;border:0;background:none;border-radius:6px;padding:6px 8px;font:500 12px Inter,system-ui,sans-serif;color:#111c26;cursor:pointer;text-decoration:none}.amk-drive-item:hover{background:#f1f5f9}'
@@ -11246,7 +11294,7 @@ const ASK_MINDY_JS = `<script>(function(){
   }
   function newChat(){
     if(busy||oppCtx) return;
-    sessionId=''; history=[]; viewState={sessionId:'',history:[]}; saveView(); clearFollowups(); greet(); hideHistory(); if(amkDrive) amkDrive.reset();
+    sessionId=''; history=[]; viewState={sessionId:'',history:[]}; saveView(); clearFollowups(); greet(); hideHistory(); if(amkDrive) amkDrive.reset(); if(amkMyDocs) amkMyDocs.reset();
     if(input){ input.value=''; input.focus(); }
     try{ if(window.__track) window.__track('tool_use','map_chat_new',{}); }catch(e){}
   }
@@ -11296,7 +11344,7 @@ const ASK_MINDY_JS = `<script>(function(){
       .then(function(r){ if(!r.ok) throw new Error('session '+r.status); return r.json(); })
       .then(function(d){
         if(!d||!d.success||!Array.isArray(d.messages)) throw new Error('shape');
-        sessionId=sid; if(amkDrive) amkDrive.reset();
+        sessionId=sid; if(amkDrive) amkDrive.reset(); if(amkMyDocs) amkMyDocs.reset();
         history=d.messages.filter(function(m){ return m&&(m.role==='user'||m.role==='assistant')&&typeof m.content==='string'; }).map(function(m){
           var h={role:m.role,content:m.content}; var f=m.deliverables&&Array.isArray(m.deliverables.files)?m.deliverables.files:null; if(f&&f.length) h.files=f;
           var r=m.market_report?savedReport({id:m.market_report.report_id,title:m.market_report.title}):null; if(r) h.report=r; if(m.role==='assistant'&&m.research_mode) h.tag=betaLabel(m.research_mode.label); return h; });
@@ -11311,7 +11359,7 @@ const ASK_MINDY_JS = `<script>(function(){
       .then(function(r){
         if(!r.ok) throw new Error('delete '+r.status);
         if(row.parentNode) row.parentNode.removeChild(row);
-        if(sid===sessionId){ sessionId=''; history=[]; saveView(); greet(); if(amkDrive) amkDrive.reset(); }
+        if(sid===sessionId){ sessionId=''; history=[]; saveView(); greet(); if(amkDrive) amkDrive.reset(); if(amkMyDocs) amkMyDocs.reset(); }
         var list=histEl.querySelector('.amk-hist-list'); if(list&&!list.querySelector('.amk-hist-row')) histMsg(list,'No saved conversations yet.');
       })
       .catch(function(){ var e=row.querySelector('.amk-hist-err'); if(!e){ e=document.createElement('span'); e.className='amk-hist-err'; e.setAttribute('role','alert'); row.appendChild(e); } e.textContent="Couldn't delete. Try again."; });
@@ -11386,12 +11434,52 @@ const ASK_MINDY_JS = `<script>(function(){
     };
     amkDocs={reload:reload};
   }
+  // ── USE A FILE FROM MY DOCUMENTS (Eric, 2026-11-28: he could not find his documents inside Ask Mindy). Same gate as
+  // Attach (the server's doc-access "uploads"). Lists the acting scope's Vault documents from the existing list route
+  // (GET /api/app/vault, workspace headers like every drawer call); a pick is a removable chip and its id rides with
+  // each question as vaultDocuments (the server reads it for the acting-scope owner). Picks belong to THIS
+  // conversation, are never stored in the browser, and card chat never sends them. Nothing is fetched until opened.
+  var amkMyDocs=null, MYDOCS_MAX=5, MYDOCS_KIND={company:'Your file',reference:'Attached in chat',generated:'Made by Mindy'};
+  function buildMyDocs(){
+    var foot=drawer.querySelector('.amk-foot'); if(!foot||amkMyDocs) return;
+    var row=document.createElement('div'); row.className='amk-mydocs'; row.setAttribute('data-testid','amk-mydocs');
+    row.innerHTML='<div class="amk-mydocs-files"></div><div class="amk-drive-bar"><button type="button" class="amk-clip" data-testid="amk-mydocs-open" aria-expanded="false">My Documents</button></div><div class="amk-drive-menu" role="menu" data-testid="amk-mydocs-menu" hidden></div><div class="amk-drive-msg" role="status"></div>';
+    var inRow=foot.querySelector('.amk-in'); foot.insertBefore(row,inRow||null);
+    var filesEl=row.querySelector('.amk-mydocs-files'), btn=row.querySelector('[data-testid="amk-mydocs-open"]'), menu=row.querySelector('.amk-drive-menu'), msg=row.querySelector('.amk-drive-msg');
+    var picked=[], docs=null, loading=false;
+    function say(t){ msg.textContent=t||''; }
+    function paint(){ filesEl.innerHTML=''; picked.forEach(function(p){ var c=document.createElement('span'); c.className='amk-doc'; c.setAttribute('data-testid','amk-mydocs-chip');
+      var n=document.createElement('span'); n.textContent=p.name; n.title=p.name; c.appendChild(n);
+      var x=document.createElement('button'); x.type='button'; x.setAttribute('aria-label','Remove '+p.name); x.textContent='×'; x.onclick=function(){ picked=picked.filter(function(o){ return o!==p; }); paint(); }; c.appendChild(x); filesEl.appendChild(c); }); }
+    function close(){ menu.hidden=true; btn.setAttribute('aria-expanded','false'); }
+    function failed(){ menu.innerHTML=''; close(); say('');
+      var t=document.createElement('span'); t.textContent='Your documents could not be loaded here. '; msg.appendChild(t);
+      var a=document.createElement('a'); a.href='/app?panel=vault&section=documents'; a.target='_blank'; a.rel='noopener'; a.textContent='Open My Documents'; a.setAttribute('data-testid','amk-mydocs-fallback'); msg.appendChild(a); }
+    function paintMenu(){ menu.innerHTML='';
+      if(loading){ var l=document.createElement('div'); l.className='amk-drive-item'; l.textContent='Loading your documents…'; menu.appendChild(l); return; }
+      if(!docs||!docs.length){ var e=document.createElement('div'); e.className='amk-drive-item'; e.textContent='No documents yet. Use Attach to add one.'; menu.appendChild(e); return; }
+      docs.forEach(function(d){ var b=document.createElement('button'); b.type='button'; b.className='amk-drive-item'; b.setAttribute('role','menuitem'); b.setAttribute('data-testid','amk-mydocs-item');
+        var n=document.createElement('span'); n.style.display='block'; n.textContent=d.original_filename; b.appendChild(n);
+        var k=document.createElement('span'); k.style.cssText='display:block;font-size:11px;color:#6b7787'; k.textContent=(MYDOCS_KIND[d.doc_class||'company']||'Your file')+(d.version&&d.version>1?' · version '+d.version:''); b.appendChild(k);
+        b.onclick=function(){ close(); for(var i=0;i<picked.length;i++){ if(picked[i].id===d.id) return; } picked.push({id:d.id,name:d.original_filename}); if(picked.length>MYDOCS_MAX) picked=picked.slice(-MYDOCS_MAX); paint(); };
+        menu.appendChild(b); }); }
+    function load(){ loading=true; paintMenu();
+      fetch('/api/app/vault?email='+encodeURIComponent(email()),{headers:withWorkspace({'x-mi-auth-token':tok()||'','x-user-email':email()})})
+        .then(function(r){ return r.ok?r.json():null; },function(){ return null; })
+        .then(function(j){ loading=false; if(!j||!Array.isArray(j.documents)){ docs=null; failed(); return; }
+          docs=j.documents.filter(function(d){ return d&&d.id&&d.original_filename; }); if(!menu.hidden) paintMenu(); },function(){ loading=false; failed(); }); }
+    btn.onclick=function(){ say(''); if(menu.hidden){ menu.hidden=false; btn.setAttribute('aria-expanded','true'); if(docs===null&&!loading) load(); else paintMenu(); } else close(); };
+    amkMyDocs={
+      ids:function(){ return oppCtx?[]:picked.map(function(p){ return p.id; }); },
+      reset:function(){ picked=[]; paint(); say(''); close(); }
+    };
+  }
   // The capability check must never break the drawer: any error (thrown or rejected) just shows no row.
   if(drawer && tok() && email()){
     try{
       fetch('/api/app/vault/doc-access?email='+encodeURIComponent(email()),{headers:{'x-mi-auth-token':tok()||'','x-user-email':email()}})
         .then(function(r){ return r.ok?r.json():null; },function(){ return null; })
-        .then(function(d){ if(d && d.uploads===true && !amkDocs) buildAttach(); },function(){});
+        .then(function(d){ if(d && d.uploads===true && !amkDocs) buildAttach(); if(d && d.uploads===true && !amkMyDocs) buildMyDocs(); },function(){});
     }catch(e){}
   }
   // ── GOOGLE DRIVE / ONEDRIVE in the drawer (CONNECTED_APPS, Eric 2026-11-28). The same server routes, signed file
@@ -12227,6 +12315,7 @@ const ASK_MINDY_JS = `<script>(function(){
     var payload={email:em,message:sendMsg,sessionId:sessionId||undefined,history:history.slice(-8).map(function(h){ return h.sources?{role:h.role,content:h.content,sources:h.sources}:{role:h.role,content:h.content}; }),display:'narrow_panel',surface:'map'};
     if(shotsAtSend.length) payload.images=shotsAtSend.map(function(x){ return {media_type:x.media_type,data:x.data}; });
     if(amkDrive){ var driveHs=amkDrive.handles(); if(driveHs.length) payload.connectedFiles=driveHs; }
+    if(amkMyDocs){ var myDocIds=amkMyDocs.ids(); if(myDocIds.length) payload.vaultDocuments=myDocIds; }
     if(attAtSend){ payload.context={kind:'opportunity',notice_id:attAtSend.id}; try{ if(window.__track) window.__track('tool_use','ask_mindy_with_notice',{}); }catch(e){} }
     if(oppCtx){ payload.context={kind:'opportunity',notice_id:oppCtx.id}; payload.turn_id=turnId; if(opts.replay)payload.replay_only=true;
       if(!opts.turnId){ try{ if(window.__track) window.__track('tool_use','card_chat_ask',{turn:Math.floor(history.length/2)+1}); }catch(e){} } }

@@ -341,3 +341,70 @@ describe('office codes that start with digits (VA 36C250) — hosted acceptance 
     expect(result.confirmation?.contractingOfficeCode).toBe('36C250');
   });
 });
+
+describe('codes the operator types are taken as given (Claude Local live test, 2026-11-28)', () => {
+  const w900kk: OfficeCandidate = { dodaac: 'W900KK', officeName: 'W6QK ACC-ORLANDO', subAgency: 'DEPT OF THE ARMY', city: 'ORLANDO', state: 'FL', source: 'dodaac_directory' };
+  // The decoys the live picker showed: name matches on "ACC".
+  const gao: OfficeCandidate = { dodaac: 'GAO001', officeName: 'GAO ACQUISITION', subAgency: 'GOVERNMENT ACCOUNTABILITY OFFICE', source: 'dodaac_directory' };
+  const accra: OfficeCandidate = { dodaac: '19AC40', officeName: 'US EMBASSY ACCRA', subAgency: 'STATE, DEPARTMENT OF', source: 'dodaac_directory' };
+  const dfas: OfficeCandidate = { dodaac: 'HQ0423', officeName: 'DFAS ACCOUNTING', subAgency: 'DEFENSE FINANCE AND ACCOUNTING SERVICE', source: 'dodaac_directory' };
+
+  function directory(all: OfficeCandidate[]): InterpretLookups & { queries: string[] } {
+    const queries: string[] = [];
+    return {
+      queries,
+      async searchOfficesByName(q: string) {
+        queries.push(q);
+        const u = q.toUpperCase();
+        return all.filter((o) => o.dodaac === u || o.officeName.toUpperCase().includes(u) || u.includes('ACC'));
+      },
+      async searchOfficesAtInstallation() { return [gao, accra, dfas]; },
+      async coverageFor(keyword: string) { return { keyword, leadNaics: { code: '561720', name: 'Janitorial Services' } }; },
+    };
+  }
+
+  it('reads NAICS, PSC and a labelled office code; a bare word like FY2026 is never an office', async () => {
+    const { extractExplicitCodes, withoutExplicitCodes } = await import('./interpret-market');
+    expect(extractExplicitCodes('Engineering support for ACC, office W900KK, NAICS 541330, PSC R425')).toEqual({ naics: '541330', psc: 'R425', officeCode: 'W900KK' });
+    expect(extractExplicitCodes('VA office code 36C250 and naics code: 621111, psc 7030')).toEqual({ naics: '621111', psc: '7030', officeCode: '36C250' });
+    expect(extractExplicitCodes('DoDAAC FA4610 SABER work')).toEqual({ officeCode: 'FA4610' });
+    expect(extractExplicitCodes('FY2026 cyber spend at the Network Contract Office 10')).toEqual({});
+    expect(extractExplicitCodes('office NAVSEA shipbuilding')).toEqual({});
+    expect(withoutExplicitCodes('Engineering support for ACC, office W900KK, NAICS 541330, PSC R425')).toBe('Engineering support for ACC');
+  });
+
+  it('"office W900KK" resolves that office exactly; no picker of name matches on "ACC"', async () => {
+    const lk = directory([w900kk, gao, accra, dfas]);
+    const r = await interpretMarketQuestion({ question: 'Engineering support services for ACC, office W900KK, NAICS 541330, PSC R425' }, lk);
+    expect(r.status).toBe('ready');
+    expect(r.clarification).toBeUndefined();
+    expect(r.confirmation?.contractingOfficeCode).toBe('W900KK');
+    expect(r.confirmation?.buyerDepartment).toBe('Department of the Army');
+    expect(lk.queries).toEqual(['W900KK']);
+  });
+
+  it('typed NAICS and PSC land on the confirmation and the intake, and no suggestion replaces them', async () => {
+    const r = await interpretMarketQuestion({ question: 'Engineering support services for ACC, office W900KK, NAICS 541330, PSC R425' }, directory([w900kk]));
+    expect(r.confirmation).toMatchObject({ naics: '541330', psc: 'R425' });
+    expect(r.intake).toMatchObject({ naics: '541330', psc: 'R425' });
+    expect(r.naicsSuggestion).toBeUndefined();
+    // The codes never become the requirement phrase.
+    expect(r.confirmation?.keyword).not.toMatch(/NAICS|PSC|W900KK|541330|R425/);
+  });
+
+  it('a typed office code the directory does not know is named back, never swapped for a guess', async () => {
+    const r = await interpretMarketQuestion({ question: 'Engineering support services for ACC, office W999ZZ' }, directory([gao, accra, dfas]));
+    expect(r.status).toBe('needs_clarification');
+    expect(r.clarification?.dimension).toBe('office');
+    expect(r.clarification?.prompt).toContain('W999ZZ');
+    expect(r.clarification?.options).toBeUndefined();
+    expect(r.confirmation).toBeUndefined();
+  });
+
+  it('NAICS typed without an office code still lands; the office is resolved the usual way', async () => {
+    const r = await interpretMarketQuestion({ question: 'SABER construction at Vandenberg SFB, NAICS 236220' }, lookups([], [vandenbergCons]));
+    expect(r.status).toBe('ready');
+    expect(r.confirmation).toMatchObject({ contractingOfficeCode: 'FA4610', naics: '236220' });
+    expect(r.naicsSuggestion).toBeUndefined();
+  });
+});

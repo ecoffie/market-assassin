@@ -100,7 +100,8 @@ describe('window.__mdDialog', () => {
   it('a destructive dialog uses the danger style and its own wording', () => {
     dlg()({ title: 'Delete this saved search?', okLabel: 'Delete', cancelLabel: 'Keep it', danger: true }, () => {});
     expect(box()!.querySelector('.md-danger')!.textContent).toBe('Delete');
-    expect(document.activeElement!.textContent).toBe('Delete');
+    // Focus starts on the safe choice; an early Enter keeps the search.
+    expect(document.activeElement!.textContent).toBe('Keep it');
     key('Escape');
   });
 
@@ -185,5 +186,42 @@ describe('inside the /app shell iframe: a popover under the opener, no scrim (Er
 
   it('the popover CSS has no scrim colour', () => {
     expect(MAP_DIALOG_JS).toContain(".md-ov.md-pop{background:transparent;display:block;padding:0}");
+  });
+});
+
+describe('framed popover at phone width (QA sweep, 2026-11-29)', () => {
+  it('caps the popover at the frame width minus both 8px gutters, so its right edge stays on screen', () => {
+    const fake: Record<string, unknown> = { top: {}, self: undefined, innerWidth: 390, innerHeight: 600, __mdDialog: undefined };
+    fake.self = fake;
+    new Function('window', MAP_DIALOG_JS)(fake);
+    (fake.__mdDialog as Dlg)({ title: 'Save' }, () => {});
+    expect((document.querySelector('.md-box') as HTMLElement).style.maxWidth).toBe('374px');
+    key('Escape');
+  });
+
+  it('never wider than the 400px design width on a wide frame', () => {
+    const fake: Record<string, unknown> = { top: {}, self: undefined, innerWidth: 1200, innerHeight: 800, __mdDialog: undefined };
+    fake.self = fake;
+    new Function('window', MAP_DIALOG_JS)(fake);
+    (fake.__mdDialog as Dlg)({ title: 'Save' }, () => {});
+    expect((document.querySelector('.md-box') as HTMLElement).style.maxWidth).toBe('400px');
+    key('Escape');
+  });
+});
+
+describe('destructive dialogs start on the safe choice (QA sweep, 2026-11-29)', () => {
+  it('Enter right after opening a danger dialog cancels, never deletes', () => {
+    let got: Res | undefined;
+    dlg()({ title: 'Delete this saved search?', okLabel: 'Delete', cancelLabel: 'Keep it', danger: true }, (r) => { got = r; });
+    const cancel = document.activeElement as HTMLButtonElement;
+    expect(cancel.textContent).toBe('Keep it');
+    key('Enter'); cancel.click();   // Enter on a focused button clicks it in a browser
+    expect(got).toBeNull();
+  });
+
+  it('a non-destructive confirm still starts on its primary button', () => {
+    dlg()({ title: 'Get email alerts?', okLabel: 'Get alerts', cancelLabel: 'Not now' }, () => {});
+    expect(document.activeElement!.textContent).toBe('Get alerts');
+    key('Escape');
   });
 });

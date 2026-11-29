@@ -29,6 +29,7 @@ import {
 import { buildDocx, buildPdf, exportFileName, type DocFont, type LoadedImage } from '@/lib/proposal/export-document';
 import { isProxyableImageUrl, type ImageResult } from '@/lib/proposal/image-search';
 import { streamProposalChat, type ProposalChatTurn } from '@/lib/proposal/chat-stream';
+import { confirmDialog } from '@/components/app/ConfirmDialog';
 
 export interface EditorSectionDef { id: string; label: string; targetWords: number }
 export interface EditorRequirement { id: string; text: string; section?: string; status: 'open' | 'in_progress' | 'done' | 'n_a' }
@@ -481,7 +482,7 @@ export default function ProposalEditor(props: Props) {
 
   const draftActive = async () => {
     if (!onDraftSection || !activeDef) return;
-    if ((words[active] || 0) > 0 && !window.confirm(`Replace what's in "${activeDef.label}" with a new draft from Mindy?`)) return;
+    if ((words[active] || 0) > 0 && !(await confirmDialog({ title: `Replace what's in "${activeDef.label}"?`, message: 'Mindy will write a new draft over the current text.', confirmLabel: 'Replace with new draft', cancelLabel: 'Keep my text', danger: true }))) return;
     await onDraftSection(active);
   };
 
