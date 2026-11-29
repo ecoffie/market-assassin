@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { deliveryLogDate, getTemplateDateForBriefingType } from '@/lib/briefings/watchdog-dates';
 import { createClient } from '@supabase/supabase-js';
 import { sendOpsAlert } from '@/lib/ops-alert';
 import { authorizeCronRequest } from '@/lib/cron/cron-request-auth';
@@ -168,6 +169,10 @@ export async function GET(request: NextRequest) {
 
 async function checkBriefingHealth(briefingType: string, date: string): Promise<HealthMetrics> {
   const templateDate = getTemplateDateForBriefingType(briefingType, date);
+  // The date the SENDER writes on briefing_log / briefing_dead_letter: weekly sends are logged under the week's
+  // Monday (send-weekly-fast weekOf), not the Friday they go out. Reading the Friday made weekly sent / failed /
+  // no-template always 0 ("0 of 301 sent", 2026-11-27).
+  const logDate = deliveryLogDate(briefingType, date);
 
   // Get template count
   const { count: templatesAvailable } = await getSupabase()
@@ -202,7 +207,7 @@ async function checkBriefingHealth(briefingType: string, date: string): Promise<
     // ever approach ~1,000 users/day.
     // truncation-ok: predicate-bounded (see the note above) — measured, not assumed.
     .select('delivery_status, user_email')
-    .eq('briefing_date', date)
+    .eq('briefing_date', logDate)
     .eq('briefing_type', briefingType)
     .gte('created_at', `${date}T00:00:00Z`);
 
@@ -224,7 +229,7 @@ async function checkBriefingHealth(briefingType: string, date: string): Promise<
     .from('briefing_dead_letter')
     .select('*', { count: 'exact', head: true })
     .eq('briefing_type', briefingType)
-    .eq('briefing_date', date)
+    .eq('briefing_date', logDate)
     .ilike('failure_reason', '%no template%');
 
   // usersNoTemplate now drives a CRITICAL alert, so a failed query must not read
@@ -282,18 +287,6 @@ async function checkBriefingHealth(briefingType: string, date: string): Promise<
     isHealthy,
     alertLevel,
   };
-}
-
-function getTemplateDateForBriefingType(briefingType: string, date: string): string {
-  if (briefingType === 'daily') return date;
-
-  const base = new Date(`${date}T00:00:00Z`);
-  const dayOfWeek = base.getUTCDay();
-
-  const monday = new Date(base);
-  const daysToMonday = dayOfWeek === 1 ? 0 : dayOfWeek === 0 ? 1 : 8 - dayOfWeek;
-  monday.setUTCDate(monday.getUTCDate() + daysToMonday);
-  return monday.toISOString().split('T')[0];
 }
 
 async function logHealthMetrics(metrics: HealthMetrics, date: string): Promise<void> {
