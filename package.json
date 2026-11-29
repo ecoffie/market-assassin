@@ -66,6 +66,7 @@
     "ingest:awards:apply": "npx tsx scripts/ingest-usaspending-awards.ts --apply",
     "ingest:dhs-forecast:dry": "npx tsx scripts/ingest-dhs-forecast-allrecords.ts",
     "db": "node scripts/db.mjs",
+    "q": "npx tsx scripts/q.ts",
     "db:check": "node scripts/db.mjs --check",
     "report:intel": "node scripts/report-intel.mjs",
     "demo:reset": "npx tsx scripts/demo-reset.ts",
