@@ -119,6 +119,8 @@ describe('shipped tab and in_prod from one compare', () => {
   });
   it('the scene shows "—" for an unknown shipped count and never prints 0 for it', () => {
     const src = readFileSync(join(__dirname, '../../..', 'src/app/admin/orbital/orbital-scene.js'), 'utf8');
-    expect(src).toMatch(/typeof v === 'number' \? String\(v\) : '—'/);
+    expect(src).toMatch(/typeof v === 'number' && isFinite\(v\) \? String\(v\) : '—'/); // v10's cnt()
+    expect(src).toMatch(/shipped_today_et: num\(sh\.today\)/); // the server counts feed the ops panel
+    expect(src).not.toMatch(/'Request changes'|sendToAgent4\(c, text\)/); // no send buttons on the hosted page
   });
 });
