@@ -39,19 +39,29 @@ describe('Anthropic', () => {
 });
 
 describe('SAM keys', () => {
-  it('one call per DISTINCT key; duplicates reuse the primary result; optional missing keys are not_configured', async () => {
-    const f = vi.fn().mockResolvedValueOnce(json(200, {})).mockResolvedValueOnce(json(403, {}));
-    const r = await checkSamKeys({ SAM_API_KEY: 'A', SAM_GOV_API_KEY: 'A', SAM_API_KEY_BACKUP: 'B' }, f, new Date(Date.UTC(2026, 10, 29)));
-    expect(f).toHaveBeenCalledTimes(2);
+  it('probes every key the sync rotation uses (samKeySlots: _N, base, backup) plus specialty keys, once per distinct value', async () => {
+    const f = vi.fn()
+      .mockResolvedValueOnce(json(401, {}))   // SAM_API_KEY_2
+      .mockResolvedValueOnce(json(429, {}))   // SAM_API_KEY_3 (rate-limited)
+      .mockResolvedValueOnce(json(401, {}));  // SAM_API_KEY
+    const env = { SAM_API_KEY: 'BASE', SAM_API_KEY_2: 'TWO', SAM_API_KEY_3: 'THREE', SAM_API_KEY_BACKUP: 'TWO', SAM_GOV_API_KEY: 'THREE' };
+    const r = await checkSamKeys(env, f, new Date(Date.UTC(2026, 10, 29)));
+    expect(f).toHaveBeenCalledTimes(3);
     expect(String(f.mock.calls[0]![0])).toContain('postedFrom=11%2F29%2F2026');
-    expect(r.find((x) => x.credential === 'sam:SAM_API_KEY')).toMatchObject({ status: 'pass' });
-    expect(r.find((x) => x.credential === 'sam:SAM_API_KEY_BACKUP')).toMatchObject({ status: 'fail', http_status: 403 });
-    expect(r.find((x) => x.credential === 'sam:SAM_GOV_API_KEY')).toMatchObject({ status: 'pass', reason: 'duplicate_of_SAM_API_KEY' });
-    expect(r.find((x) => x.credential === 'sam:SAM_ENTITY_API_KEY')).toMatchObject({ status: 'not_configured' });
+    const by = Object.fromEntries(r.map((x) => [x.credential, x]));
+    expect(by['sam:SAM_API_KEY_2']).toMatchObject({ status: 'fail', http_status: 401 });
+    expect(by['sam:SAM_API_KEY_3']).toMatchObject({ status: 'unknown', http_status: 429, reason: 'throttled' }); // 429 is never a failure
+    expect(by['sam:SAM_API_KEY']).toMatchObject({ status: 'fail', http_status: 401 });
+    // BACKUP equals _2 by value, so samKeySlots drops it from the rotation; GOV equals _3: shares its result, no new call.
+    expect(by['sam:SAM_GOV_API_KEY']).toMatchObject({ status: 'unknown', reason: 'duplicate_key', same_as: 'sam:SAM_API_KEY_3' });
+    expect(by['sam:SAM_ENTITY_API_KEY']).toMatchObject({ status: 'not_configured' });
   });
-  it('the primary SAM key missing is a failure', async () => {
+
+  it('no rotation key at all is a failure; a duplicate never leaks a value', async () => {
     const r = await checkSamKeys({}, vi.fn());
-    expect(r[0]).toMatchObject({ credential: 'sam:SAM_API_KEY', status: 'fail', reason: 'missing' });
+    expect(r[0]).toMatchObject({ credential: 'sam:rotation', status: 'fail', reason: 'missing' });
+    const d = await checkSamKeys({ SAM_API_KEY: 'SECRET-VALUE-123', SAM_HIERARCHY_API_KEY: 'SECRET-VALUE-123' }, vi.fn().mockResolvedValue(json(200, {})));
+    expect(JSON.stringify(d)).not.toContain('SECRET-VALUE-123');
   });
 });
 

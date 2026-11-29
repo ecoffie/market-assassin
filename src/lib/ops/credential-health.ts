@@ -13,6 +13,7 @@
  * Network calls are injected (`fetchImpl`) so every classification is unit-tested without touching providers.
  */
 import { clientCreds, endpoints, redirectUri } from '@/lib/connected-apps/config';
+import { samKeySlots } from '@/lib/sam/key-health';
 
 export type CredentialStatus = 'pass' | 'fail' | 'unknown' | 'not_configured';
 
@@ -24,12 +25,14 @@ export interface CredentialResult {
   http_status: number | null;
   /** A fixed reason code from REASONS, never provider text. */
   reason: Reason;
+  /** For reason duplicate_key: the credential whose result this one shares (a name, never a value). */
+  same_as?: string;
 }
 
 export const REASONS = [
   'ok', 'missing', 'rejected', 'throttled', 'provider_error', 'network_error', 'timeout', 'unexpected_status',
   'invalid_client', 'unauthorized_client', 'domain_not_verified', 'domain_missing', 'restricted_key',
-  'duplicate_of_SAM_API_KEY', 'discovery_failed',
+  'duplicate_key', 'discovery_failed',
 ] as const;
 export type Reason = (typeof REASONS)[number];
 
@@ -86,10 +89,19 @@ export async function checkAnthropic(env: Env, fetchImpl: FetchLike): Promise<Cr
   return byStatus('anthropic', res.status);
 }
 
-/** SAM keys the app reads. SAM_API_KEY is required; the rest are optional and deduplicated by value. */
+/**
+ * SAM keys. The ROTATION keys come from the same source the SAM sync jobs rotate through (samKeySlots in
+ * src/lib/sam/key-health.ts: SAM_API_KEY_1..10, SAM_API_KEY, SAM_API_KEY_BACKUP, de-duplicated by value), so every
+ * rotated key is probed. 2026-11-29 first live run: the sync rotated _2/_3 while this check never looked at them.
+ * Specialty keys are read by single features and are not in the rotation. One call per DISTINCT key value (the SAM
+ * quota is shared and metered); a duplicate reports the first slot's result with reason duplicate_key.
+ */
+export const SAM_SPECIALTY_KEY_VARS = [
+  'SAM_GOV_API_KEY', 'SAM_ENTITY_API_KEY', 'SAM_CONTRACT_AWARDS_API_KEY', 'SAM_SUBAWARD_API_KEY', 'SAM_HIERARCHY_API_KEY',
+] as const;
+/** Every SAM env var name that can hold a key (rotation slots + specialty), for coverage checks such as expiry. */
 export const SAM_KEY_VARS = [
-  'SAM_API_KEY', 'SAM_API_KEY_BACKUP', 'SAM_GOV_API_KEY', 'SAM_ENTITY_API_KEY',
-  'SAM_CONTRACT_AWARDS_API_KEY', 'SAM_SUBAWARD_API_KEY', 'SAM_HIERARCHY_API_KEY',
+  ...Array.from({ length: 10 }, (_, i) => `SAM_API_KEY_${i + 1}`), 'SAM_API_KEY', 'SAM_API_KEY_BACKUP', ...SAM_SPECIALTY_KEY_VARS,
 ] as const;
 
 /** Today in SAM's MM/DD/YYYY. One opportunities search with limit=1: the smallest authenticated SAM request. */
@@ -99,23 +111,30 @@ function samDate(d: Date): string {
 
 export async function checkSamKeys(env: Env, fetchImpl: FetchLike, now = new Date()): Promise<CredentialResult[]> {
   const out: CredentialResult[] = [];
-  const primary = env.SAM_API_KEY;
-  for (const name of SAM_KEY_VARS) {
-    const credential = `sam:${name}`;
-    const key = env[name];
-    if (!key) {
-      out.push({ credential, status: name === 'SAM_API_KEY' ? 'fail' : 'not_configured', http_status: null, reason: 'missing' });
-      continue;
-    }
-    if (name !== 'SAM_API_KEY' && key === primary) {
-      // Same key as the primary: one call per distinct key (the SAM quota is shared and metered).
-      out.push({ credential, status: out[0]?.status ?? 'unknown', http_status: out[0]?.http_status ?? null, reason: 'duplicate_of_SAM_API_KEY' });
-      continue;
+  const byValue = new Map<string, CredentialResult>();
+  const rotation = samKeySlots(env as NodeJS.ProcessEnv);
+  if (rotation.length === 0) out.push({ credential: 'sam:rotation', status: 'fail', http_status: null, reason: 'missing' });
+
+  const probe = async (credential: string, key: string) => {
+    const seen = byValue.get(key);
+    if (seen) {
+      out.push({ credential, status: seen.status, http_status: seen.http_status, reason: 'duplicate_key', same_as: seen.credential });
+      return;
     }
     const day = samDate(now);
     const url = `https://api.sam.gov/opportunities/v2/search?limit=1&postedFrom=${encodeURIComponent(day)}&postedTo=${encodeURIComponent(day)}&api_key=${encodeURIComponent(key)}`;
     const res = await call(fetchImpl, url);
-    out.push(typeof res === 'string' ? noResponse(credential, res) : byStatus(credential, res.status));
+    // 429 = throttled → unknown (byStatus), never fail: a rate-limited key still authenticates.
+    const r = typeof res === 'string' ? noResponse(credential, res) : byStatus(credential, res.status);
+    byValue.set(key, r);
+    out.push(r);
+  };
+
+  for (const { slot, key } of rotation) await probe(`sam:${slot}`, key);
+  for (const name of SAM_SPECIALTY_KEY_VARS) {
+    const key = (env[name] || '').trim();
+    if (!key) { out.push({ credential: `sam:${name}`, status: 'not_configured', http_status: null, reason: 'missing' }); continue; }
+    await probe(`sam:${name}`, key);
   }
   return out;
 }
