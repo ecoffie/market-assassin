@@ -5790,7 +5790,10 @@ const SAVE_JS = `<script>
     if(t&&em) return {t:t,em:em};
     if(typeof window.openSignInModal==='function'){ window.openSignInModal(actionPhrase, onSuccess); return null; }
     var next=encodeURIComponent(location.pathname+location.search);
-    if(confirm('Sign in to '+(actionPhrase||'continue')+'?')) location.href='/app?next='+next;
+    var _go=function(){ location.href='/app?next='+next; };
+    // In-page dialog, not the browser's confirm() (Agent 4, 2026-11-29; the rest of #2588's pop-up sweep).
+    if(typeof window.__mdDialog==='function') window.__mdDialog({title:'Sign in to '+(actionPhrase||'continue')+'?',okLabel:'Sign in',cancelLabel:'Not now'},function(ok){ if(ok)_go(); });
+    else if(confirm('Sign in to '+(actionPhrase||'continue')+'?')) _go();
     return null;
   };
   // Gate a "respond" LINK (Draft proposal / Start drafting / Plan outreach). Read
@@ -6580,6 +6583,7 @@ const DRAWER_JS = `<script>
     // measured on prod: clipboard.writeText resolved and the label still read 'Share'.
     if(navigator.clipboard&&navigator.clipboard.writeText){ try{ navigator.clipboard.writeText(url); }catch(e){} done(); }
     else if(navigator.share){ try{ navigator.share({title:CUR.title||'Mindy',url:url}); }catch(e){} done(); }
+    else if(typeof window.__mdDialog==='function'){ window.__mdDialog({title:'Copy this link',message:'The link is selected. Copy it, then press Done.',input:{label:'Link',value:url,readOnly:true},okLabel:'Done',hideCancel:true},function(){}); }
     else { prompt('Copy this link:',url); done(); } };
   var _hide=document.getElementById('oppHide');
   if(_hide)_hide.onclick=function(){ if(CUR){ try{ var c=document.querySelector('.card[data-sol="'+(window.CSS&&CSS.escape?CSS.escape(CUR.sol||CUR.id):(CUR.sol||CUR.id))+'"]'); if(c)c.style.display='none'; }catch(e){} } close(); };
