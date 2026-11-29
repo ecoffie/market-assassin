@@ -92,7 +92,7 @@ export async function GET(request: NextRequest) {
               'Required action: resolve/allowlist production egress, or run a controlled verified refresh from an approved reachable environment.',
               `Runbook: ${inst.runbook_path}`,
             ];
-        await sendOpsAlert({ subject, html: body.map((l) => `<p>${l}</p>`).join('') });
+        await sendOpsAlert({ subject, html: body.map((l) => `<p>${l}</p>`).join(''), dedupe: { key: alertKey, fingerprint: fp } });
         alerted = true;
       }
     }
