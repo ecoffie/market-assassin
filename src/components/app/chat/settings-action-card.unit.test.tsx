@@ -52,6 +52,20 @@ async function mount(name: string, args: Record<string, unknown>) {
 }
 
 describe('SettingsActionCard', () => {
+  it('"Not now" writes nothing and leaves settings unchanged', async () => {
+    const saved = vi.fn();
+    window.addEventListener('mindy:settings-saved', saved);
+    const t = await mount('settings.stop_emails', { scope: 'all' });
+    expect(t.q('[data-testid="settings-action-dismiss"]')?.textContent?.trim()).toBe('Not now');
+    await t.click('[data-testid="settings-action-dismiss"]');
+    expect(posts).toEqual([]);
+    expect(server).toMatchObject({ alertsEnabled: true, briefingsEnabled: true, frequency: 'daily' });
+    expect(t.q('[data-testid="settings-action"]')?.getAttribute('data-state')).toBe('dismissed');
+    expect(t.q('[data-testid="settings-action-confirm"]')).toBeNull();
+    expect(saved).not.toHaveBeenCalled();
+    window.removeEventListener('mindy:settings-saved', saved);
+  });
+
   it('shows before → after and the exact button label; nothing is written until the click', async () => {
     const t = await mount('settings.set_alerts', { frequency: 'weekly' });
     expect(t.q('[data-testid="settings-action-line"]')?.textContent).toBe('Alerts: daily → weekly');

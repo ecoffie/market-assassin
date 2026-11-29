@@ -35,6 +35,7 @@ type Phase =
   | { k: 'done'; line: string; undo: SettingsPatch | null }
   | { k: 'undoing'; line: string }
   | { k: 'undone' }
+  | { k: 'dismissed' }
   | { k: 'failed'; message: string };
 
 export function SettingsActionCard({ action, email, onOpenSettings }: {
@@ -102,6 +103,9 @@ export function SettingsActionCard({ action, email, onOpenSettings }: {
   if (phase.k === 'failed') {
     return <div className={box} data-testid="settings-action" data-state="failed">{phase.message} {settingsLink}</div>;
   }
+  if (phase.k === 'dismissed') {
+    return <div className={box} data-testid="settings-action" data-state="dismissed">Not changed. Your settings stay as they are.</div>;
+  }
   if (phase.k === 'undone') {
     return <div className={box} data-testid="settings-action" data-state="undone"><Check className="h-3.5 w-3.5" /> Undone. Your settings are back as they were.</div>;
   }
@@ -134,6 +138,11 @@ export function SettingsActionCard({ action, email, onOpenSettings }: {
       >
         {phase.k === 'working' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : button}
       </button>
+      {phase.k === 'ready' && (
+        <button type="button" className="text-faint underline hover:text-white" onClick={() => setPhase({ k: 'dismissed' })} data-testid="settings-action-dismiss">
+          Not now
+        </button>
+      )}
     </div>
   );
 }
