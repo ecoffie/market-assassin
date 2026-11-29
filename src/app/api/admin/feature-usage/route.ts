@@ -14,6 +14,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { matchesFeaturePattern } from '@/lib/analytics/feature-match';
 import { getReadClient } from '@/lib/supabase/server-clients';
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
@@ -86,7 +87,7 @@ export const FEATURES = {
     name: 'Recompete Tracker',
     category: 'premium',
     price: '$397',
-    patterns: ['recompete'],
+    patterns: ['recompete', 'recompetes'],
   },
   // Current /app panels (UnifiedSidebar AppPanel) that no legacy feature covered. Every AppPanel id must match some
   // pattern here: feature-usage.unit.test.ts derives the ids from the AppPanel type and fails on a new uncovered panel.
@@ -202,7 +203,7 @@ export async function GET(request: NextRequest) {
       const date = new Date(view.created_at).toISOString().split('T')[0];
 
       for (const [featureId, feature] of Object.entries(FEATURES)) {
-        const matched = feature.patterns.some(pattern => url.includes(pattern));
+        const matched = feature.patterns.some(pattern => matchesFeaturePattern(url, pattern));
         if (matched) {
           featureUsage[featureId].views++;
           featureUsage[featureId].uniqueUsers.add(email);
@@ -219,7 +220,7 @@ export async function GET(request: NextRequest) {
       const date = new Date(event.created_at).toISOString().split('T')[0];
 
       for (const [featureId, feature] of Object.entries(FEATURES)) {
-        const matched = feature.patterns.some(pattern => source.includes(pattern));
+        const matched = feature.patterns.some(pattern => matchesFeaturePattern(source, pattern));
         if (matched) {
           featureUsage[featureId].views++;
           featureUsage[featureId].uniqueUsers.add(email);

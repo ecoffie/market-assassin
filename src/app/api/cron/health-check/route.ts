@@ -688,9 +688,10 @@ const tests = [
         .limit(400);
       if (error) return { passed: true, message: `sample unavailable: ${error.message}` };
 
+      // the same fields the feature-usage dashboard reads: surface (the map emits only this), path and panel
       const samples = (data || []).map((r) => {
-        const md = r.metadata as { path?: unknown; panel?: unknown } | null;
-        return [String(md?.path ?? ''), String(md?.panel ?? '')].filter(Boolean).join(' ');
+        const md = r.metadata as { path?: unknown; panel?: unknown; surface?: unknown } | null;
+        return [String(md?.surface ?? ''), String(md?.path ?? ''), String(md?.panel ?? '')].filter(Boolean).join(' ');
       });
       const patterns = Object.fromEntries(
         Object.entries(FEATURES).map(([id, f]) => [id, (f as { patterns: string[] }).patterns]),
