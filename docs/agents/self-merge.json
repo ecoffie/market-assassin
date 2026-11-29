@@ -1,0 +1,6 @@
+{
+  "enabled": false,
+  "enabled_at": null,
+  "enabled_by": null,
+  "note": "Self-merge switch for release trains (docs/agents/release-trains.md). Read from main by scripts/release/train.ts. Changing this file is HIGH risk: Eric's explicit OK only. It switches on only after train.ts has completed one real train cleanly. A revert-guard trip since enabled_at turns self-merge off until Eric sets a newer enabled_at."
+}

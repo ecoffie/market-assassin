@@ -9,9 +9,14 @@
  *   3. merge     sequentially, with the pinned SHA; re-check mergeable before each; a refusal is skipped + recorded
  *   4. wait      until the production stamp CONTAINS the last merged commit (Vercel may skip intermediate builds)
  *   5. verify    once: the standard set + every merged PR's prod-check block; a Vercel firewall answer is UNVERIFIED
+ *   0. approval  who approved the batch: 'eric' (his "merge batch": LOW + MEDIUM) or 'reviewer' (self-merge: an
+ *                independent reviewer APPROVED each pinned head; LOW + MEDIUM, only while docs/agents/self-merge.json
+ *                is enabled, the revert guard has not tripped since it was enabled, and no `no-auto-merge` label).
+ *                HIGH never rides a train. A trip is sticky: only Eric re-enables (a newer enabled_at).
  *   6. on fail   STOP, rank revert candidates (PRs whose own checks failed, then halves of the train), PREPARE draft
  *                revert PRs. Nothing is ever reverted, redeployed, promoted or rolled back here.
  */
+import { classifyRisk, describeGuard, revertGuard, selfMergeState, type ChangedFile, type MainMerge, type RevertGuard, type RiskTier, type SelfMergeState, type SelfMergeSwitch } from './risk-tier';
 import { evaluateStep, isFirewallResponse, parseProdChecks, type Check, type ObservedResponse } from './prod-check';
 
 export type DeclaredTier = 'LOW' | 'MEDIUM' | 'HIGH';
@@ -27,6 +32,8 @@ export interface PrInfo {
   mergeable: boolean | null;
   merged: boolean;
   body: string | null;
+  /** PR labels; `no-auto-merge` keeps a PR out of a self-merge train. */
+  labels?: string[];
   /** GitHub's merge_commit_sha once merged (for the read-back). */
   mergeCommitSha?: string | null;
 }
@@ -38,7 +45,16 @@ export interface TrainDeps {
   getPr(pr: number): Promise<PrInfo>;
   /** Conclusion of the `verify` check run on a commit. */
   verifyState(sha: string): Promise<'success' | 'failure' | 'pending' | 'missing'>;
-  changedFiles(pr: number): Promise<string[]>;
+  /** Changed files; with status + patch where available (needed to call a new script LOW). */
+  changedFiles(pr: number): Promise<Array<ChangedFile | string>>;
+  /** Commits on main (first-parent) since an ISO time, with full messages. Feeds the revert-rate guard. */
+  recentMainMerges(sinceIso: string): Promise<MainMerge[]>;
+  /** Files main changed since its merge-base with `headSha` (GitHub compare head...main): trunk drift. */
+  mainFilesSince(headSha: string): Promise<string[]>;
+  /** docs/agents/self-merge.json at `ref` (a main SHA), or null if missing. Read-only: the train never writes it. */
+  selfMergeSwitch(ref: string): Promise<SelfMergeSwitch | null>;
+  /** The controller-written approval record for a PR (branch release-approvals, approvals/<pr>.json), or null. */
+  approvalRecord(pr: number): Promise<ApprovalRecord | null>;
   /** True when `ancestor` is reachable from `descendant` (or equal). */
   isAncestor(ancestor: string, descendant: string): Promise<boolean>;
   mainTip(): Promise<string>;
@@ -57,23 +73,8 @@ export interface TrainDeps {
   log(line: string): void;
 }
 
-// ── high-risk paths: these never ride a train ─────────────────────────────────────────────────────────────────────
-export const HIGH_RISK_PATTERNS: Array<{ label: string; re: RegExp }> = [
-  { label: 'payments/pricing/credits', re: /(^|[\/_.-])(stripe|payments?|billing|checkout|pricing|credits?|entitlements?)([\/_.-]|$)|webhooks?\/stripe|^src\/lib\/mcp\/packages\.ts$/i },
-  { label: 'auth/access control', re: /(^|[\/_.-])(auth|access|sessions?|two-factor|2fa|mfa|oauth|login|signin|grants?)([\/_.-]|$)|admin-identity\.ts$|^src\/proxy\.ts$|(^|\/)middleware\.ts$|^src\/app\/api\/admin\/|^src\/lib\/admin\//i },
-  { label: 'database migrations', re: /^supabase\/migrations\/|^scripts\/migrate[^/]*$/i },
-  { label: 'env/flags', re: /(^|\/)\.env(\.|$)|(^|\/)vercel\.json$|(^|\/)flags?\.ts$|feature-flags?/i },
-  {
-    label: 'release tooling/authority',
-    re: /^(scripts\/release\/|src\/lib\/release\/|\.github\/(workflows|actions)\/|\.github\/CODEOWNERS$|\.githooks\/|scripts\/prepush[^/]*|scripts\/audit-claude-md\.mjs$|CLAUDE\.md$|docs\/agents\/(release-and-worktrees|release-trains|nightly-team)\.md$|docs\/agents\/self-merge\.json$|docs\/agents\/claude-md-anchor-manifest\.json$)/,
-  },
-];
-
-export function highRiskHits(files: string[]): string[] {
-  const hits = new Set<string>();
-  for (const f of files) for (const p of HIGH_RISK_PATTERNS) if (p.re.test(f)) hits.add(`${p.label}: ${f}`);
-  return [...hits];
-}
+// ── risk tiers + revert guard live in ./risk-tier (re-exported for existing callers) ────────────────────────────────
+export { HIGH_RISK_PATTERNS, highRiskHits } from './risk-tier';
 
 /**
  * The `verify` conclusion for a commit from its check runs: the NEWEST run decides (an older success does not make a
@@ -144,15 +145,40 @@ export async function runDeclaredCheck(c: Check, pr: number, deps: TrainDeps): P
 }
 
 // ── preflight ─────────────────────────────────────────────────────────────────────────────────────────────────────
-export interface Preflight { pr: number; sha: string; ok: boolean; reasons: string[]; stackedOn: number | null; info: PrInfo | null }
+export type ApprovedBy = 'eric' | 'reviewer';
 
-export async function preflight(items: TrainItem[], deps: TrainDeps): Promise<Preflight[]> {
+/**
+ * A reviewer's verdict, written by the RELEASE CONTROLLER (never the author) to approvals/<pr>.json on the
+ * release-approvals branch (scripts/release/record-approval.ts). Every session acts on GitHub as one account, so this
+ * record cannot PROVE independence by itself: independence is enforced by process (only the controller writes records
+ * and runs the train). The train enforces what it can check: the verdict, the exact head, and reviewer != author.
+ */
+export interface ApprovalRecord { pr: number; head_sha: string; verdict: string; tier: string; reviewer_session: string; author_session: string; recorded_at: string }
+
+export function checkApproval(rec: ApprovalRecord | null, it: TrainItem, headSha: string): string[] {
+  if (!rec) return ['no approval record (approvals/<pr>.json on release-approvals)'];
+  const r: string[] = [];
+  if (rec.pr !== it.pr) r.push(`approval record is for #${rec.pr}`);
+  if (rec.verdict !== 'APPROVED') r.push(`approval record verdict is ${rec.verdict}`);
+  if (!rec.head_sha || !headSha.startsWith(rec.head_sha.toLowerCase()) || !headSha.startsWith(it.sha.toLowerCase())) r.push(`approval record is for head ${String(rec.head_sha).slice(0, 9)}, not ${headSha.slice(0, 9)}`);
+  if (!rec.reviewer_session || !rec.author_session) r.push('approval record lacks reviewer or author session');
+  else if (rec.reviewer_session === rec.author_session) r.push('approval record reviewer is the author');
+  if (rec.tier !== 'LOW' && rec.tier !== 'MEDIUM') r.push(`approval record tier is ${rec.tier}`);
+  else if (it.tier && it.tier !== rec.tier && it.tier !== 'HIGH') r.push(`pinned tier ${it.tier} differs from the recorded ${rec.tier}`);
+  return r;
+}
+export interface Preflight { pr: number; sha: string; ok: boolean; reasons: string[]; stackedOn: number | null; info: PrInfo | null; tier: RiskTier | null }
+
+export interface PreflightOpts { approvedBy: ApprovedBy; selfMerge: SelfMergeState | null }
+
+export async function preflight(items: TrainItem[], deps: TrainDeps, opts: PreflightOpts = { approvedBy: 'eric', selfMerge: null }): Promise<Preflight[]> {
   const out: Preflight[] = [];
   const headRefs = new Map<string, TrainItem>();
   for (const it of items) {
     const reasons: string[] = [];
     let info: PrInfo | null = null;
     let stackedOn: number | null = null;
+    let tier: RiskTier | null = null;
     try { info = await deps.getPr(it.pr); } catch (e) { reasons.push(`PR unreadable: ${(e as Error).message}`); }
     if (info) {
       if (info.merged) reasons.push('already merged');
@@ -169,11 +195,19 @@ export async function preflight(items: TrainItem[], deps: TrainDeps): Promise<Pr
       // "HIGH never rides" needs two independent signals: the reviewer's declared tier at this exact head AND the paths.
       if (!it.tier) reasons.push('no reviewer-declared tier at this head (pin as PR:SHA:TIER)');
       else if (it.tier === 'HIGH') reasons.push('reviewer declared HIGH: releases one at a time, with Eric\'s OK');
-      const risky = highRiskHits(await deps.changedFiles(it.pr));
-      if (risky.length) reasons.push(`high-risk paths (release one at a time): ${risky.join(', ')}`);
+      const risk = classifyRisk(await deps.changedFiles(it.pr));
+      tier = risk.tier;
+      if (risk.tier === 'HIGH') reasons.push(`HIGH risk (release one at a time, with Eric's OK): ${risk.reasons.join(', ')}`);
+      else if (opts.approvedBy === 'reviewer') {
+        if (!opts.selfMerge?.on) reasons.push(`self-merge is off (${opts.selfMerge?.reason ?? 'unknown'}): needs Eric's approval`);
+        let rec: ApprovalRecord | null = null;
+        try { rec = await deps.approvalRecord(it.pr); } catch (e) { reasons.push(`approval record unreadable: ${(e as Error).message}`); }
+        reasons.push(...checkApproval(rec, it, info.headSha));
+        if ((info.labels ?? []).includes('no-auto-merge')) reasons.push('labelled no-auto-merge: needs Eric\'s approval');
+      }
       headRefs.set(info.headRef, it);
     }
-    out.push({ pr: it.pr, sha: it.sha, ok: reasons.length === 0, reasons, stackedOn, info });
+    out.push({ pr: it.pr, sha: it.sha, ok: reasons.length === 0, reasons, stackedOn, info, tier });
   }
   return out;
 }
@@ -183,7 +217,10 @@ export interface TrainReport {
   started: boolean;
   dry: boolean;
   aborted_reason: string | null;
-  preflight: Array<{ pr: number; ok: boolean; reasons: string[] }>;
+  approved_by: ApprovedBy;
+  self_merge: SelfMergeState | null;
+  revert_guard: RevertGuard | null;
+  preflight: Array<{ pr: number; ok: boolean; tier: RiskTier | null; reasons: string[] }>;
   merged: Array<{ pr: number; sha: string; merge_sha: string }>;
   skipped: Array<{ pr: number; reason: string }>;
   live_stamp: string | null;
@@ -194,11 +231,27 @@ export interface TrainReport {
 }
 
 export const STAMP_TIMEOUT_MS = 30 * 60_000;
+const REVERT_WINDOW_MS = 7 * 86_400_000;
 export const STAMP_POLL_MS = 30_000;
 const MERGEABLE_TRIES = 5;
 
-export async function runTrain(items: TrainItem[], deps: TrainDeps, opts: { dry: boolean }): Promise<TrainReport> {
-  const report: TrainReport = { started: false, dry: opts.dry, aborted_reason: null, preflight: [], merged: [], skipped: [], live_stamp: null, checks: [], outcome: 'aborted', revert_candidates: [], revert_prs: [] };
+export async function runTrain(items: TrainItem[], deps: TrainDeps, opts: { dry: boolean; approvedBy?: ApprovedBy }): Promise<TrainReport> {
+  const approvedBy: ApprovedBy = opts.approvedBy ?? 'eric';
+  const report: TrainReport = { started: false, dry: opts.dry, approved_by: approvedBy, self_merge: null, revert_guard: null, aborted_reason: null, preflight: [], merged: [], skipped: [], live_stamp: null, checks: [], outcome: 'aborted', revert_candidates: [], revert_prs: [] };
+
+  // 0. revert guard + self-merge switch first, so even an aborted train reports them
+  let sw: SelfMergeSwitch | null = null;
+  try { sw = await deps.selfMergeSwitch(await deps.mainTip()); } catch (e) { deps.log(`self-merge switch unreadable: ${(e as Error).message}`); }
+  const enabledAt = sw?.enabled && sw.enabled_at ? Date.parse(sw.enabled_at) : NaN;
+  const lookbackFrom = Math.min(deps.now(), Number.isFinite(enabledAt) ? enabledAt : deps.now()) - REVERT_WINDOW_MS;
+  let merges: MainMerge[] | null = null;
+  try {
+    merges = await deps.recentMainMerges(new Date(lookbackFrom).toISOString());
+    report.revert_guard = revertGuard(merges, deps.now());
+  } catch (e) {
+    deps.log(`revert-rate guard unavailable: ${(e as Error).message}`);
+  }
+  report.self_merge = selfMergeState(sw, merges, deps.now());
 
   // 1. production settled on main, and healthy before we touch anything
   const [tip, stamp] = await Promise.all([deps.mainTip(), deps.servingSha()]);
@@ -209,9 +262,9 @@ export async function runTrain(items: TrainItem[], deps: TrainDeps, opts: { dry:
   const badBefore = before.filter((c) => c.state !== 'pass');
   if (badBefore.length) { report.checks = before; report.aborted_reason = `production is not healthy before the train: ${badBefore.map((c) => `${c.name} ${c.state}`).join(', ')}`; return report; }
 
-  // 2. preflight
-  const pf = await preflight(items, deps);
-  report.preflight = pf.map((p) => ({ pr: p.pr, ok: p.ok, reasons: p.reasons }));
+  // 2. preflight (with the revert-rate guard read above)
+  const pf = await preflight(items, deps, { approvedBy, selfMerge: report.self_merge });
+  report.preflight = pf.map((p) => ({ pr: p.pr, ok: p.ok, tier: p.tier, reasons: p.reasons }));
   for (const p of pf) if (!p.ok) report.skipped.push({ pr: p.pr, reason: `preflight: ${p.reasons.join('; ')}` });
   if (opts.dry) { report.outcome = 'dry_run'; return report; }
   report.started = true;
@@ -231,6 +284,34 @@ export async function runTrain(items: TrainItem[], deps: TrainDeps, opts: { dry:
     }
     if (!fresh || !fresh.headSha.startsWith(p.sha.toLowerCase())) { report.skipped.push({ pr: p.pr, reason: 'head moved after preflight' }); continue; }
     if (fresh.mergeable !== true) { report.skipped.push({ pr: p.pr, reason: fresh.mergeable === false ? 'conflict after earlier merges' : 'GitHub never reported it mergeable' }); continue; }
+    // trunk drift: if main changed a file this PR changes since the head's merge-base, the merge result was never
+    // tested. Skip it: merge main into the branch, re-run verify, and re-check the verdict (patch-id).
+    const prFiles = new Set((await deps.changedFiles(p.pr)).map((f) => (typeof f === 'string' ? f : f.filename)));
+    const drift = (await deps.mainFilesSince(fresh.headSha)).filter((f) => prFiles.has(f));
+    if (drift.length) { report.skipped.push({ pr: p.pr, reason: `main changed ${drift.slice(0, 5).join(', ')}${drift.length > 5 ? ', …' : ''} since this head: merge main in and re-verify` }); continue; }
+    // Self-merge: re-read the switch at the exact main SHA this merge lands on (never a cached copy). If it went off,
+    // stop: every remaining PR needs Eric's approval.
+    if (approvedBy === 'reviewer') {
+      let now: SelfMergeState;
+      try {
+        const tipNow = await deps.mainTip();
+        const sw = await deps.selfMergeSwitch(tipNow);
+        // re-read the revert history with the switch: a revert that landed mid-train counts now, not next train
+        const enabled = sw?.enabled && sw.enabled_at ? Date.parse(sw.enabled_at) : NaN;
+        const freshMerges = await deps.recentMainMerges(new Date(Math.min(deps.now(), Number.isFinite(enabled) ? enabled : deps.now()) - REVERT_WINDOW_MS).toISOString());
+        now = selfMergeState(sw, freshMerges, deps.now());
+        if (!now.on) now = { ...now, reason: `${now.reason} (read at main ${tipNow.slice(0, 9)})` };
+        else {
+          const recNow = checkApproval(await deps.approvalRecord(p.pr), items.find((x) => x.pr === p.pr)!, fresh.headSha);
+          if (recNow.length) { report.skipped.push({ pr: p.pr, reason: `approval record changed before merge: ${recNow.join('; ')}` }); continue; }
+        }
+      } catch (e) { now = { on: false, reason: `switch, revert history or approval unreadable: ${(e as Error).message}` }; }
+      if (!now.on) {
+        report.self_merge = now;
+        for (const rest of pf.filter((x) => x.ok && !mergedPrs.has(x.pr) && !report.skipped.some((sk) => sk.pr === x.pr))) report.skipped.push({ pr: rest.pr, reason: `self-merge switched off before merge: ${now.reason}` });
+        break;
+      }
+    }
     const r = await deps.merge(p.pr, fresh.headSha);
     if (!r.ok) { report.skipped.push({ pr: p.pr, reason: `merge refused: ${r.reason}` }); continue; }
     // read-back: a merge call can report success while only queueing. Trust only a PR that reads merged into main
@@ -323,6 +404,9 @@ export function summary(r: TrainReport): string {
     const prepared = r.revert_prs.filter((x) => x.revert_pr).map((x) => `#${x.revert_pr} (reverts #${x.pr})`);
     lines.push(prepared.length ? `Draft revert PRs prepared, NOT merged: ${prepared.join(', ')}. A revert needs Eric's word.` : 'No revert PR could be prepared automatically.');
   }
+  lines.push(r.revert_guard ? describeGuard(r.revert_guard) : 'Revert rate: unavailable (could not read main). Self-merge is off for this train.');
+  lines.push(`Self-merge: ${r.self_merge?.on ? 'ON' : 'OFF'} (${r.self_merge?.reason ?? 'unknown'}).`);
+  lines.push(`Approved by: ${r.approved_by === 'eric' ? 'Eric (LOW + MEDIUM may ride)' : 'independent reviewer, self-merge (LOW + MEDIUM)'}. Tiers: ${r.preflight.map((p) => `#${p.pr} ${p.tier ?? '?'}`).join(', ') || 'none'}.`);
   if (r.skipped.length) lines.push(`Skipped: ${r.skipped.map((s) => `#${s.pr} (${s.reason})`).join('; ')}.`);
   return lines.join('\n');
 }
