@@ -54,6 +54,8 @@ export function firmAwardsSql(table: string = BQ_TABLES.awards): string {
     FROM (
       SELECT * FROM ${table}
       WHERE recipient_uei = @uei
+        -- Contracts only (CONT_AWD_ / CONT_IDV_): an assistance award (grant, loan) is never contract past performance.
+        AND STARTS_WITH(award_id, 'CONT_')
         AND award_id IS NOT NULL AND piid IS NOT NULL AND TRIM(piid) != ''
       QUALIFY ROW_NUMBER() OVER (PARTITION BY txn_id) = 1
     )
@@ -75,7 +77,8 @@ const str = (v: unknown): string | null => {
 
 export function mapFirmAwardRow(r: FirmAwardRow): AwardInput | null {
   const awardId = str(r.award_id);
-  if (!awardId) return null;
+  // Contracts only, also guarded here so a row from any other source can never become past performance.
+  if (!awardId || !/^CONT_/i.test(awardId)) return null;
   return {
     awardId,
     piid: str(r.piid),
