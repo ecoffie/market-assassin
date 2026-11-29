@@ -3,7 +3,7 @@
 Status:
 - **Eric decided 2026-11-29**, in Release Bay's chat: "agents merge low and medium risk".
 - **Not in force** until Eric approves the CLAUDE.md text and switches it on (see [Switching it on](#switching-it-on)).
-- Rule 15 in `CLAUDE.md` is unchanged and wins on any conflict.
+- Rule 15 in `CLAUDE.md` is unchanged. Its HIGH requirements and the never-list always win over this policy.
 
 The mechanics (how a train merges, waits for one build and verifies once) are in
 `docs/agents/release-and-worktrees.md` under "Release trains". This file is the policy: **who may merge what**.
@@ -12,44 +12,64 @@ The mechanics (how a train merges, waits for one build and verifies once) are in
 
 `src/lib/release/risk-tier.ts` labels each PR from its changed files.
 - The PR takes its worst file, and is LOW only when **every** file is LOW.
-- When the classifier cannot see enough to call a file LOW, it calls the file MEDIUM.
+- **The classifier is a floor.** A reviewer may declare a higher tier, and the higher wins. Anything in a HIGH category
+  below is HIGH, whatever the classifier says.
 
 | Tier | Files | Who merges |
 |---|---|---|
-| **HIGH** | Stripe, payments, billing, checkout · auth, access control, session, MFA, OAuth, `src/proxy.ts`, middleware · `supabase/migrations/**`, migrate scripts · env and flag files (`.env*`, `vercel.json`, `flags.ts`, feature-flags) · release tooling (`scripts/release/**`, `src/lib/release/**`, `.github/workflows/**`, `.githooks/**`, pre-push) · the release-authority files (`CLAUDE.md`, this file, `release-and-worktrees.md`, `nightly-team.md`, `self-merge.json`) · any script that adds a `--go` or `--apply` switch (bulk writes) | A **second reviewer** plus **Eric's explicit OK**, one at a time, never on a train. Agent 4 review and coordinator sequencing apply where rule 15 requires them. |
-| **MEDIUM** | Everything else: product code, API routes, components, a modified script (its unchanged lines are not visible in the diff), and a new script with any write marker | The **authoring agent**, by self-merge (below) |
-| **LOW** | `docs/**`, `tasks/**`, `*.md` (except the release-authority files) · test files and fixtures · a **new** script with no production write path | The **authoring agent**, by self-merge (below) |
-
-These write markers keep a new script out of LOW:
-- the flags `--go`, `--apply`, `--write`, `--commit`;
-- Supabase `.insert`, `.update`, `.upsert`, `.delete` and `.rpc`;
-- HTTP POST, PUT, PATCH and DELETE;
-- `sendEmail` and `sendOpsAlert`;
-- shelling out to `gh`, `vercel`, `git`, `psql` or `supabase`.
+| **HIGH** | payments, Stripe, billing, checkout, pricing (incl. `src/lib/mcp/packages.ts`), credits, entitlements · auth and access control (incl. `cron-request-auth`, `src/app/api/admin/**`, `src/lib/admin/**`, login, grants, session, MFA, OAuth, `src/proxy.ts`, middleware) · migrations and migrate scripts · env and flag files · CI gates and their allowlists (`scripts/audit-*`, `*gates*`, `*allowlist*`, `src/test/*.setup.ts`, `vitest.config`, `package.json`) · bulk-write scripts (by name, or any script that adds `--go`/`--apply`) · release tooling (`scripts/release/**`, `src/lib/release/**`, `.github/workflows|actions`, `CODEOWNERS`, `.githooks/**`, pre-push) · the release-authority files (`CLAUDE.md`, this file, `release-and-worktrees.md`, `nightly-team.md`, `self-merge.json`) | A **second reviewer** plus **Eric's explicit OK**, one at a time, never on a train. Agent 4 review and coordinator sequencing apply where rule 15 requires them. |
+| **MEDIUM** | Everything else: product code, API routes, components, any script, non-Markdown docs (some are read by production, e.g. `docs/ops/published-urls.txt`), removed tests, fixtures | A train run by the **release controller** (self-merge, below) |
+| **LOW** | Markdown docs (not `.github/`, not `docs/ops/`, not the release-authority files) · added or changed colocated test files | A train run by the **release controller** (self-merge, below) |
 
 ## Self-merge (LOW and MEDIUM)
 
-The authoring agent may merge its own LOW or MEDIUM PR **only through the release train**:
-`npx tsx scripts/release/train.ts <PR:SHA> --approved-by reviewer`. A raw merge is never allowed. The train refuses the
-PR unless ALL of these hold:
-1. An independent reviewer (Release Bay or Reviewer A/B, never the author) returned **APPROVED at the exact head**.
-   The `PR:SHA` pin is that head. If the head moved, the train refuses the PR.
-2. `verify` is green on that head.
-3. The automated gates pass: tier not HIGH; mergeable; and main has not changed a file this PR changes since the
-   head's merge-base (trunk drift).
+"Agents merge low and medium" means the train merges them with no Eric step. It does **not** mean the author runs the
+merge.
+
+**Who runs it.** Only the **release controller** (Release Bay, or a scheduled controller session) runs
+`npx tsx scripts/release/train.ts <PR:SHA:TIER> --approved-by reviewer`. Never an authoring session, never a raw merge.
+
+**Approval records.** The controller turns each reviewer's verdict into a record with
+`scripts/release/record-approval.ts`.
+- The record is `approvals/<pr>.json` on the `release-approvals` branch, never main. It holds:
+  - PR and head SHA;
+  - verdict and tier;
+  - reviewer session and author session.
+- **Every session acts on GitHub as one account,** so no GitHub artifact (a review, a label or this record) can prove
+  independence by itself. Independence is enforced by **process**: only the controller writes records and runs the
+  train.
+
+The train refuses a PR unless ALL of these hold:
+1. **An approval record** exists:
+   - verdict `APPROVED`;
+   - its head SHA is the pinned head and the PR's current head;
+   - reviewer session ≠ author session;
+   - tier LOW or MEDIUM, matching the pin.
+2. `verify` is green on that head (the newest run; skipped runs ignored).
+3. The automated gates pass:
+   - the classifier tier is not HIGH;
+   - the PR is mergeable;
+   - main has not changed a file this PR changes since the head's merge-base (trunk drift).
 4. There are no conflicts and no `no-auto-merge` label.
 5. The self-merge switch is on, and the revert guard has not tripped since it was switched on.
 
-After each merge, the train reads the PR back. It must read as merged into main, or the train stops. It then waits for
-one production build that contains the train and verifies production once. On a failed check it stops and
-**prepares** draft revert PRs. A revert is a merge to main and needs Eric's word.
+**Before each merge,** the train re-reads, at the current main SHA:
+- the switch;
+- the revert history;
+- the approval record.
+
+**After each merge,** the PR must read back as merged into main with the same `merge_commit_sha`, and main must
+contain it, or the train stops. The train then waits for one production build that contains the batch and verifies
+production once. On a failed check it stops and **prepares** draft revert PRs. A revert is a merge to main and needs
+Eric's word.
 
 ## Revert guard
 
-The train reads first-parent merge commits on main, from local `git log`. It counts merged PRs ("Merge pull request
-#N") and reverts:
-- a merge whose title or PR title starts with "Revert";
-- a merge of a `revert-NNNN-…` branch (GitHub's) or a `revert/pr-…` branch (the train's).
+The train reads first-parent commits on main from local `git log`, deepening a shallow clone first.
+- **Merged PRs:** GitHub merge commits ("Merge pull request #N") and squash commits ending "(#N)".
+- **Reverts:**
+  - any first-parent commit or PR title starting with "Revert", including a one-parent squash revert;
+  - a merge of a `revert-NNNN-…` branch (GitHub's) or a `revert/pr-…` branch (the train's).
 
 All PRs count, not only agent PRs.
 
