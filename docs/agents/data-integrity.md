@@ -239,6 +239,7 @@ Before this they ran only in the local pre-push hook, so a push that bypassed th
 | Gate | Catches | Script |
 |---|---|---|
 | unknown-zero | a count/total/amount read from a DB or API coalesced to 0 with `?? 0` / `\|\| 0` (Rule #11, wider than rule B: any count-like name, not only a destructured `count`) | `scripts/audit-unknown-zero.mjs` |
+| ops-alert-delivery | an ops alert whose delivery result is discarded (`sendOpsAlert` returns `{ ok: false }`, it never throws); same allowlist ratchet as unknown-zero, 33 grandfathered at launch | `scripts/audit-ops-alert-delivery.mjs` |
 | supabase-errors | swallowed-error reads (rule A) and `count ?? 0` with no error bound (rule B) | `scripts/audit-supabase-errors.mjs` |
 | rank-then-filter | ranked by dollars and limited, then filtered to the user's scope | `scripts/audit-rank-then-filter.mjs` |
 | api-truncation | an unpaginated population read in an API route (PostgREST 1,000-row cap) | `scripts/audit-api-truncation.mjs` |

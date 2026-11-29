@@ -332,3 +332,13 @@ export function noticedescRetrievalLimitation(result: NoticedescFetchResult): st
     `. ${tail}`
   );
 }
+
+/**
+ * Was a failed description fetch a GENUINE "no description" or a transient failure? (2026-11-29)
+ * Only a not-found (404/410) proves the notice has no body: stamp it empty. Anything else (timeout, network error, 5xx,
+ * a hang) is UNKNOWN: the row must be left for a retry, never stamped "checked, empty" (unknown is never empty).
+ * Key problems (401/403/429) are handled by the caller before this.
+ */
+export function classifyDescriptionFailure(message: string): 'not_found' | 'transient' {
+  return /\bnoticedesc\s*(404|410)\b/i.test(String(message)) ? 'not_found' : 'transient';
+}
