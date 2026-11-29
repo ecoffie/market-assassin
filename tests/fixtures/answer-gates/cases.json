@@ -295,6 +295,56 @@
       "evidence": "{}",
       "expect": [],
       "note": "a period of performance, 'market' and 'may' are not freshness"
+    },
+    {
+      "id": "Z9",
+      "answer": "No contracts expire this year for this buyer.",
+      "evidence": "{\"horizons\":{\"open_now\":{\"status\":\"unavailable\"},\"coming_back\":{\"status\":\"empty\"}}}",
+      "expect": [],
+      "note": "Reviewer A nit: the clause after the match picks the horizon (coming back, a verified zero)"
+    },
+    {
+      "id": "Z10",
+      "answer": "No contracts expire this year for this buyer.",
+      "evidence": "{\"horizons\":{\"open_now\":{\"status\":\"empty\"},\"coming_back\":{\"status\":\"unavailable\"}}}",
+      "expect": [
+        "unavailable_as_zero"
+      ],
+      "note": "coming back was unavailable"
+    },
+    {
+      "id": "F13",
+      "answer": "The solicitation was updated on Nov 20 (Amendment 2) to extend the due date.",
+      "evidence": "{}",
+      "expect": [],
+      "note": "a notice fact, not data freshness"
+    },
+    {
+      "id": "F14",
+      "answer": "These figures were updated Nov 20.",
+      "evidence": "{}",
+      "expect": [
+        "freshness_date"
+      ],
+      "note": "bare updated <date> about the data"
+    },
+    {
+      "id": "F15",
+      "answer": "As of late October, two notices were open.",
+      "evidence": "{}",
+      "expect": [
+        "freshness_date"
+      ],
+      "note": "as of late <month>"
+    },
+    {
+      "id": "F16",
+      "answer": "As of this month, the VA has three open notices.",
+      "evidence": "{}",
+      "expect": [
+        "freshness_date"
+      ],
+      "note": "as of this month"
     }
   ]
 }
