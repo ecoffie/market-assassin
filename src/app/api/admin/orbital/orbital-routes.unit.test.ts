@@ -29,6 +29,34 @@ describe('GET /api/admin/orbital/state', () => {
   });
 });
 
+describe('the Release Bay writer token (x-orbital-token)', () => {
+  const TOKEN = 't'.repeat(40);
+  const post = (headers: Record<string, string>, body: unknown) => req('/api/admin/orbital/status', { method: 'POST', headers, body: JSON.stringify(body) });
+  it('writes on the status route with updated_by release-bay-writer; approved is still dropped', async () => {
+    process.env.ORBITAL_WRITER_TOKEN = TOKEN;
+    const { POST } = await import('./status/route');
+    const r = await POST(post({ 'x-orbital-token': TOKEN }, { kind: 'batch', items: [{ pr: '#1' }], approved: true, say: 'merge batch' }));
+    expect(r.status).toBe(200);
+    expect(upsert.mock.calls[0]![0]).toMatchObject({ key: 'batch', state: 'pending', updated_by: 'release-bay-writer' });
+    expect(upsert.mock.calls[0]![0].data).not.toHaveProperty('approved');
+  });
+  it('a wrong token is 401 and never falls back to the admin password; unset env is 401', async () => {
+    const { POST } = await import('./status/route');
+    process.env.ORBITAL_WRITER_TOKEN = TOKEN;
+    expect((await POST(post({ 'x-orbital-token': 'wrong', 'x-admin-password': 'right' }, { kind: 'agent', agent: 'design', state: 'working' }))).status).toBe(401);
+    delete process.env.ORBITAL_WRITER_TOKEN;
+    expect((await POST(post({ 'x-orbital-token': TOKEN }, { kind: 'agent', agent: 'design', state: 'working' }))).status).toBe(401);
+    expect(upsert).not.toHaveBeenCalled();
+  });
+  it('the token does nothing on the state route (reads stay admin-only)', async () => {
+    process.env.ORBITAL_WRITER_TOKEN = TOKEN;
+    const { GET } = await import('./state/route');
+    expect((await GET(req('/api/admin/orbital/state', { headers: { 'x-orbital-token': TOKEN } }))).status).toBe(401);
+    expect(gather).not.toHaveBeenCalled();
+    delete process.env.ORBITAL_WRITER_TOKEN;
+  });
+});
+
 describe('POST /api/admin/orbital/status', () => {
   it('signed out: 401 and nothing written', async () => {
     const { POST } = await import('./status/route');

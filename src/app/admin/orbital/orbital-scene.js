@@ -866,7 +866,7 @@ export async function mountOrbital(root, fetchState) {
         const fullJob = st === 'unknown' ? ((a && a.job) || why || 'No report') : (a.job || 'No current assignment reported');
         const ago = a && a.source === 'github' && st !== 'unknown' ? ' \u00b7 pushed ' + relAgo(a.updated) : '';
         const shortJob = fullJob.length > 44 ? fullJob.slice(0, 43) + '\u2026' : fullJob;
-        lab.querySelector('.job').textContent = (ago ? relAgo(a.updated) + ' \u00b7 ' : '') + shortJob; lab.title = agentName(id) + ': ' + fullJob + ago; // age first: a clipped line loses title, never the age
+        const via = a && a.source === 'channel'; lab.querySelector('.job').textContent = (via ? 'via Release Bay \u00b7 ' : '') + (ago ? relAgo(a.updated) + ' \u00b7 ' : '') + shortJob; lab.title = agentName(id) + ': ' + fullJob + ago + (via ? ' (reported via Release Bay channel, not verified)' : ''); // age first: a clipped line loses title, never the age
         const s = lab.querySelector('.st'); s.className = 'status st st-' + st; s.textContent = STAT_TXT[st];
         let w = lab.querySelector('.warnline'); if (st === 'blocked') { if (!w) { w = el('span', 'warnline'); lab.append(w); } w.textContent = 'Blocked: ' + (a.blocker || 'reason not reported'); } else if (w) w.remove();
         lab.setAttribute('aria-label', `${agentName(id)}: ${STAT_TXT[st]}. ${fullJob}${ago}`); lab.classList.toggle('blocked', st === 'blocked');
@@ -876,7 +876,7 @@ export async function mountOrbital(root, fetchState) {
     const rl = document.querySelector('#labels .lab3d[data-key="review"] .st'); if (rl) { rl.className = 'status st st-' + a4.st; rl.textContent = inReview ? `Reviewing ${inReview}` : STAT_TXT[a4.st]; }
     if (G.ok) { G.docks.review.scan.visible = inReview > 0; G.sweep.visible = inReview > 0; }
     const n = items.filter(i => phaseOf(i) === 'eric').length;
-    const gl = document.querySelector('#labels .lab3d[data-key="gate"] .job'); if (gl) gl.textContent = !NEEDS_REPORTED ? 'Not reported to Orbital yet' : n ? `${n} waiting on you` : 'Nothing waiting';
+    const gl = document.querySelector('#labels .lab3d[data-key="gate"] .job'); if (gl) gl.textContent = !NEEDS_REPORTED ? 'Not reported to Orbital yet' : n ? `${n} reported \u00b7 approve in Release Bay` : 'None reported waiting';
     if (G.ok) { const gd = G.docks.gate; gd.lit = n > 0; gd.gateMat.color.set(n > 0 ? 0xffb547 : 0x6b4a14); if (!n) { gd.hexInner.material.opacity = 0; gd.gateLight.intensity = 0; } }
     renderNeeds();
     renderFallback(); if (G.ok) G.dirty = true;
@@ -1099,7 +1099,7 @@ export async function mountOrbital(root, fetchState) {
   }
   function panelGate(d) {
     const list = items.filter(i => phaseOf(i) === 'eric'); batchCard(d);
-    d.append(el('span', 'k', 'Approval checkpoint'), el('h3', null, !NEEDS_REPORTED ? NOT_REPORTED : list.length ? `${list.length} need your decision` : 'Nothing waiting on you'));
+    d.append(el('span', 'k', 'Approval checkpoint'), el('h3', null, !NEEDS_REPORTED ? NOT_REPORTED : list.length ? `${list.length} reported for your decision \u2014 approve in Release Bay` : 'None reported waiting on you'));
     for (const it of list) decisionCard(it, d);
     d.append(el('div', 'note', 'Release approvals are typed in your chat with Release Bay. Questions, change requests and deferrals go from here as your own comment; items move only when Release Bay acts.'));
   }
