@@ -26,7 +26,23 @@ interface UsaspendingRecipientRow {
   code?: string | null;
   name?: string;
   amount?: number;
+  /** USASpending's internal recipient HASH (e.g. "77b6…-C") — NOT a UEI. Never exposed as one. */
   recipient_id?: string | null;
+  /** The SAM UEI (12 characters). */
+  uei?: string | null;
+}
+
+const UEI = /^[A-Z0-9]{12}$/;
+
+/**
+ * The recipient's real UEI, or '' when USASpending gave none / a malformed one.
+ * Until 2026-11-29 this field carried `recipient_id` (USASpending's internal hash, e.g.
+ * "77b600af-8a01-de99-cfcc-06558d83a984-C"), so capability_market_match returned hashes as competitor UEIs and any
+ * host that passed one to a UEI tool (get_contractor_profile, lookup_sam_entity) silently found nothing.
+ */
+export function recipientUei(r: Pick<UsaspendingRecipientRow, 'uei'>): string {
+  const u = String(r.uei ?? '').trim().toUpperCase();
+  return UEI.test(u) ? u : '';
 }
 
 /**
@@ -46,7 +62,8 @@ export async function topRecipientsByPsc(
   try {
     const { value } = await withCache(
       'usaspending_psc_recipients',
-      { psc: codes.slice().sort(), limit },
+      // v2 (2026-11-29): rows cached before the UEI fix carried hashes; a new key keeps them from being served.
+      { psc: codes.slice().sort(), limit, v: 2 },
       12 * 60 * 60, // 12h — award recipients move slowly
       async () => {
         const res = await fetch(`${BASE}/recipient`, {
@@ -67,7 +84,7 @@ export async function topRecipientsByPsc(
         return (j.results || [])
           .filter((r) => r.name && (r.amount || 0) > 0)
           .map((r) => ({
-            recipient_uei: r.recipient_id ? String(r.recipient_id) : '',
+            recipient_uei: recipientUei(r),
             recipient_name: String(r.name),
             city: null,
             state: null,
