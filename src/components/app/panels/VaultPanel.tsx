@@ -11,6 +11,7 @@ import { NaicsBadgeList } from '@/components/codes/NaicsBadge';
 import LibraryPanel from './LibraryPanel';
 import CertificationPicker, { splitCertifications } from '@/components/app/CertificationPicker';
 import { fileMetaLine } from '@/lib/vault/file-display';
+import { confirmDialog, noticeDialog } from '@/components/app/ConfirmDialog';
 
 interface Props {
   email: string | null;
@@ -490,7 +491,7 @@ function IdentitySection({ email, data, onSaved }: { email: string; data: Identi
       setSavedAt(new Date().toLocaleTimeString());
       onSaved();
     } catch (e) {
-      alert(`Save failed: ${e instanceof Error ? e.message : String(e)}`);
+      void noticeDialog({ title: 'Couldn’t save', message: e instanceof Error ? e.message : String(e) });
     } finally {
       setSaving(false);
     }
@@ -757,7 +758,7 @@ function PastPerfRow({ p, email, onChanged }: { p: PastPerf; email: string; onCh
               >Edit</button>
               <button
                 onClick={async () => {
-                  if (!confirm('Archive this past performance?')) return;
+                  if (!(await confirmDialog({ title: 'Archive this past performance?', confirmLabel: 'Archive', cancelLabel: 'Keep it', danger: true }))) return;
                   await authedFetch(`/api/app/vault/past-performance?id=${p.id}&email=${encodeURIComponent(email)}`, email, {
                     method: 'DELETE',
                   });
@@ -794,7 +795,7 @@ function PastPerfForm({ email, initial, editId, onSaved, onCancel }: { email: st
 
   const save = async () => {
     if (!form.contract_title.trim() || !form.agency.trim()) {
-      alert('Contract title and agency are required.');
+      void noticeDialog({ title: 'Add a contract title and agency', message: 'Both are required to save this past performance.' });
       return;
     }
     setSaving(true);
@@ -1000,7 +1001,7 @@ function CapabilityRow({ c, email, onChanged }: { c: Capability; email: string; 
               >Edit</button>
               <button
                 onClick={async () => {
-                  if (!confirm('Archive this capability?')) return;
+                  if (!(await confirmDialog({ title: 'Archive this capability?', confirmLabel: 'Archive', cancelLabel: 'Keep it', danger: true }))) return;
                   await authedFetch(`/api/app/vault/capabilities?id=${c.id}&email=${encodeURIComponent(email)}`, email, {
                     method: 'DELETE',
                   });
@@ -1225,7 +1226,7 @@ function TeamRow({ m, email, onChanged }: { m: TeamMember; email: string; onChan
               >Edit</button>
               <button
                 onClick={async () => {
-                  if (!confirm('Archive this person?')) return;
+                  if (!(await confirmDialog({ title: 'Archive this person?', confirmLabel: 'Archive', cancelLabel: 'Keep it', danger: true }))) return;
                   await authedFetch(`/api/app/vault/team?id=${m.id}&email=${encodeURIComponent(email)}`, email, {
                     method: 'DELETE',
                   });
@@ -1343,7 +1344,7 @@ function DocumentsSection({ email, items, onChanged }: { email: string; items: B
       onChanged();
       return (data?.document as BoilerplateDoc) || null;
     } catch (e) {
-      alert(`Upload failed: ${e instanceof Error ? e.message : String(e)}`);
+      void noticeDialog({ title: 'Upload failed', message: e instanceof Error ? e.message : String(e) });
       return null;
     } finally {
       setUploading(false);
@@ -1365,12 +1366,12 @@ function DocumentsSection({ email, items, onChanged }: { email: string; items: B
         throw new Error(data?.error || `HTTP ${res.status}`);
       }
       if (!data.counts?.total) {
-        alert('Mindy stored the document, but found nothing structured to pull out. You can add sections manually.');
+        void noticeDialog({ title: 'Nothing to pull out', message: 'Mindy stored the document, but found nothing structured in it. You can add sections manually.' });
         return;
       }
       setReview({ parsed: data.parsed as ParsedDoc, filename: data.filename || filename, documentId });
     } catch (e) {
-      alert(`Couldn't parse into sections: ${e instanceof Error ? e.message : String(e)}\n\nThe document is still saved as reference material.`);
+      void noticeDialog({ title: 'Couldn’t split it into sections', message: `${e instanceof Error ? e.message : String(e)}\n\nThe document is still saved as reference material.` });
     } finally {
       setParsing(false);
     }
@@ -1386,7 +1387,7 @@ function DocumentsSection({ email, items, onChanged }: { email: string; items: B
   // those live independently once saved.
   const [removingId, setRemovingId] = useState<string | null>(null);
   const removeDoc = async (documentId: string, filename: string) => {
-    if (!confirm(`Remove "${filename}" from your Vault?\n\nThis only removes the uploaded file — any sections you already saved to your Vault stay.`)) return;
+    if (!(await confirmDialog({ title: `Remove "${filename}" from your Vault?`, message: 'This only removes the uploaded file. Any sections you already saved to your Vault stay.', confirmLabel: 'Remove', cancelLabel: 'Keep it', danger: true }))) return;
     setRemovingId(documentId);
     try {
       const res = await authedFetch(`/api/app/vault/documents?id=${encodeURIComponent(documentId)}&email=${encodeURIComponent(email)}`, email, {
@@ -1398,7 +1399,7 @@ function DocumentsSection({ email, items, onChanged }: { email: string; items: B
       }
       onChanged();
     } catch (e) {
-      alert(`Couldn't remove the document: ${e instanceof Error ? e.message : String(e)}`);
+      void noticeDialog({ title: 'Couldn’t remove the document', message: e instanceof Error ? e.message : String(e) });
     } finally {
       setRemovingId(null);
     }
@@ -1664,11 +1665,10 @@ function ParsedDocReview({
       if (skipped.length) {
         // Loud + specific — a partial save is never invisible again.
         setResult(`Saved ${total}. ${skipped.length} skipped.`);
-        alert(
-          `Saved ${total} item${total === 1 ? '' : 's'} to your Vault.\n\n` +
-          `${skipped.length} couldn't be saved:\n` +
-          skipped.map((s) => `• ${s.item} (${s.reason})`).join('\n'),
-        );
+        void noticeDialog({
+          title: `Saved ${total} item${total === 1 ? '' : 's'} to your Vault`,
+          message: `${skipped.length} couldn't be saved:\n` + skipped.map((s) => `• ${s.item} (${s.reason})`).join('\n'),
+        });
         onSaved(); // refresh + close so the saved ones show
       } else {
         onSaved();
@@ -1676,7 +1676,7 @@ function ParsedDocReview({
       }
     } catch (e) {
       setResult(`Save failed: ${e instanceof Error ? e.message : String(e)}`);
-      alert(`Couldn't save to your Vault: ${e instanceof Error ? e.message : String(e)}`);
+      void noticeDialog({ title: 'Couldn’t save to your Vault', message: e instanceof Error ? e.message : String(e) });
     } finally {
       setSaving(false);
     }
