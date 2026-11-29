@@ -15,6 +15,7 @@ import { useDodaacNames } from '@/components/app/useDodaacNames';
 import PursuitAssignment from './PursuitAssignment';
 import PursuitComments from './PursuitComments';
 import SavedOnMapList from '../saved/SavedOnMapList';
+import { PursuitOutcomeBadge } from '../pipeline/PursuitOutcomeBadge';
 import SavedSearchesList from '../saved/SavedSearchesList';
 import MindyLoader from '@/components/app/MindyLoader';
 import TabAskBox from '@/components/app/TabAskBox';
@@ -2133,6 +2134,9 @@ function PipelineEditDrawer({
               })()}
             </div>
           </div>
+
+          {/* Outcome Loop step 1: what happened to this pursuit's solicitation (renders nothing while the flag is off). */}
+          <PursuitOutcomeBadge email={email} pursuitId={opportunity.id} stage={stage} onSuggestStage={(next) => setStage(next as PipelineStage)} />
 
           <div className="grid md:grid-cols-2 gap-4">
             <label className="block">
