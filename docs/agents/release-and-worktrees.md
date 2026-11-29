@@ -261,7 +261,7 @@ session); never put credentials in a PR. `--checks-file <path>` runs checks for 
 Release an approved batch with ONE production build and ONE verification:
 `npx tsx scripts/release/train.ts <PR:SHA> ... --approved-by eric|reviewer [--dry] [--json report.json]` (pins from the
 release controller's chat). `--approved-by` is required for a live run.
-0. **Revert-rate guard:** merge commits on main over 7 days. Two reverts, or a rate above 1% of merged PRs, trips it.
+0. **Revert-rate guard:** first-parent merge commits on main over 7 days (local `git log`). Two reverts, or a rate above 1% of merged PRs, trips it.
    The rate is always printed in the report.
 1. **Settle:** production must serve main (the `maps-account-build` stamp on /opportunity-map equals the main tip) and
    pass the standard checks. Otherwise nothing starts.
@@ -270,8 +270,8 @@ release controller's chat). `--approved-by` is required for a live run.
    - base main, or stacked on an earlier train PR whose pinned head it contains;
    - its **risk tier** (`src/lib/release/risk-tier.ts`) allows it. HIGH never rides. LOW and MEDIUM ride on
      `--approved-by eric`. On `--approved-by reviewer` (self-merge: an independent reviewer APPROVED each pinned head),
-     they also need the repo variable `AGENT_SELF_MERGE=on`, an open revert guard, and no `no-auto-merge` label.
-     A tripped guard on a live train sets `AGENT_SELF_MERGE=off`; only Eric turns it back on.
+     they also need `docs/agents/self-merge.json` enabled on main (a HIGH change: Eric only), no revert-guard trip
+     since its `enabled_at` (a trip is sticky until Eric sets a newer one), and no `no-auto-merge` label.
      Policy: `docs/agents/release-trains.md`.
 3. **Merge sequentially** with the pinned SHA. A refusal (conflict) is skipped and recorded; the rest continue.
    - **Trunk drift:** if main changed a file the PR changes since the head's merge-base, the PR is skipped (merge main

@@ -2,7 +2,7 @@
  * Risk tiers for a PR, computed from its changed files (Eric via Agent 4 v3, 2026-11-29). The policy is in
  * docs/agents/release-trains.md:
  *   LOW, MEDIUM  the authoring agent may self-merge through a release train on an independent reviewer's APPROVED
- *                at the exact head (switch AGENT_SELF_MERGE=on, revert guard open)
+ *                at the exact head (docs/agents/self-merge.json enabled, no revert-guard trip since)
  *   HIGH         releases one at a time: a second reviewer plus Eric's explicit OK
  *
  * Rules (any HIGH file makes the PR HIGH; the PR is LOW only when EVERY file is LOW):
@@ -35,7 +35,7 @@ export const HIGH_RISK_PATTERNS: Array<{ label: string; re: RegExp }> = [
   { label: 'env/flags', re: /(^|\/)\.env(\.|$)|(^|\/)vercel\.json$|(^|\/)flags?\.ts$|feature-flags?/i },
   {
     label: 'release tooling/authority',
-    re: /^(scripts\/release\/|src\/lib\/release\/|\.github\/workflows\/|\.githooks\/|scripts\/prepush[^/]*|scripts\/audit-claude-md\.mjs$|CLAUDE\.md$|docs\/agents\/(release-and-worktrees|release-trains|nightly-team)\.md$|docs\/agents\/claude-md-anchor-manifest\.json$)/,
+    re: /^(scripts\/release\/|src\/lib\/release\/|\.github\/workflows\/|\.githooks\/|scripts\/prepush[^/]*|scripts\/audit-claude-md\.mjs$|CLAUDE\.md$|docs\/agents\/(release-and-worktrees|release-trains|nightly-team)\.md$|docs\/agents\/self-merge\.json$|docs\/agents\/claude-md-anchor-manifest\.json$)/,
   },
 ];
 
@@ -130,7 +130,7 @@ export function isRevertMerge(message: string): boolean {
  */
 export function revertGuard(merges: MainMerge[], nowMs: number, windowDays = REVERT_WINDOW_DAYS): RevertGuard {
   const since = nowMs - windowDays * 86_400_000;
-  const inWindow = merges.filter((m) => Date.parse(m.date) >= since);
+  const inWindow = merges.filter((m) => { const t = Date.parse(m.date); return t >= since && t <= nowMs; });
   const prMerges = inWindow.filter((m) => /^Merge pull request #\d+/i.test(m.message));
   const reverts = inWindow.filter((m) => isRevertMerge(m.message));
   const merged = prMerges.length;
@@ -147,4 +147,36 @@ export function revertGuard(merges: MainMerge[], nowMs: number, windowDays = REV
 export function describeGuard(g: RevertGuard): string {
   const rate = g.rate === null ? 'n/a' : `${(g.rate * 100).toFixed(1)}%`;
   return `Revert rate (${g.window_days} days): ${g.reverts} revert${g.reverts === 1 ? '' : 's'} / ${g.merged} merged PRs = ${rate}${g.tripped ? ` — GUARD TRIPPED: ${g.reason}. Self-merge is off until Eric re-enables it; every PR needs Eric's approval.` : '.'}`;
+}
+
+// ── the self-merge switch ─────────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * `docs/agents/self-merge.json` on main. Changing it is a HIGH (release-authority) PR, so only Eric turns self-merge
+ * on. It is a file, not a repo variable, because agent sessions cannot read Actions variables, and a switch an agent
+ * cannot read must fail closed for everyone.
+ */
+export interface SelfMergeSwitch { enabled: boolean; enabled_at: string | null; enabled_by?: string | null }
+
+export interface SelfMergeState { on: boolean; reason: string }
+
+/**
+ * Self-merge is on only when the switch is enabled AND the revert guard has not tripped at any moment since
+ * `enabled_at`. Checking every revert since then (not just the current 7-day window) makes a trip STICKY: it stays off
+ * after the window rolls past, until Eric re-enables it with a newer `enabled_at`.
+ * `merges` must cover from `enabled_at` minus the window.
+ */
+export function selfMergeState(sw: SelfMergeSwitch | null, merges: MainMerge[] | null, nowMs: number): SelfMergeState {
+  if (!sw) return { on: false, reason: 'switch file docs/agents/self-merge.json missing or unreadable on main' };
+  if (!sw.enabled || !sw.enabled_at) return { on: false, reason: 'not enabled (docs/agents/self-merge.json)' };
+  const since = Date.parse(sw.enabled_at);
+  if (!Number.isFinite(since)) return { on: false, reason: `enabled_at is not a date: ${sw.enabled_at}` };
+  if (since > nowMs) return { on: false, reason: `enabled_at ${sw.enabled_at} is in the future` };
+  if (!merges) return { on: false, reason: 'revert history unreadable' };
+  const moments = [nowMs, ...merges.filter((m) => isRevertMerge(m.message) && Date.parse(m.date) >= since).map((m) => Date.parse(m.date))];
+  for (const t of moments.sort((a, b) => a - b)) {
+    const g = revertGuard(merges, t);
+    if (g.tripped) return { on: false, reason: `revert guard tripped ${new Date(t).toISOString().slice(0, 10)} (${g.reason}) since self-merge was enabled ${sw.enabled_at.slice(0, 10)}; off until Eric re-enables it` };
+  }
+  return { on: true, reason: `enabled ${sw.enabled_at.slice(0, 10)}${sw.enabled_by ? ` by ${sw.enabled_by}` : ''}; guard has not tripped since` };
 }

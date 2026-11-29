@@ -2,7 +2,7 @@
  * Risk tiers (LOW / MEDIUM / HIGH from changed paths) and the revert-rate guard. Policy: docs/agents/release-trains.md.
  */
 import { describe, expect, it } from 'vitest';
-import { classifyFile, classifyRisk, describeGuard, isRevertMerge, revertGuard, type MainMerge } from './risk-tier';
+import { classifyFile, classifyRisk, describeGuard, isRevertMerge, revertGuard, selfMergeState, type MainMerge } from './risk-tier';
 
 const newFile = (filename: string, body: string) => ({ filename, status: 'added', patch: `@@ -0,0 +1,3 @@\n${body.split('\n').map((l) => `+${l}`).join('\n')}` });
 
@@ -80,5 +80,31 @@ describe('revert-rate guard', () => {
     const many = Array.from({ length: 1000 }, (_, i) => merge(i, 1));
     expect(revertGuard([...many, merge(2001, 1, 'revert-1-a', 'Revert "a"'), merge(2002, 3, 'revert-2-b', 'Revert "b"')], NOW)).toMatchObject({ reverts: 2, tripped: true });
     expect(revertGuard([...many, merge(2001, 1, 'revert-1-a', 'Revert "a"'), merge(2002, 8, 'revert-2-b', 'Revert "b"')], NOW)).toMatchObject({ reverts: 1, tripped: false });
+  });
+});
+
+describe('self-merge switch', () => {
+  const NOW = Date.parse('2026-12-20T12:00:00Z');
+  const at = (iso: string, n: number, revert = false): MainMerge => ({ sha: `x${n}`, date: iso, message: revert ? `Merge pull request #${n} from ecoffie/revert-${n}-a\n\nRevert "a"` : `Merge pull request #${n} from ecoffie/f-${n}\n\nF` });
+  const fill = (from: string, k: number) => Array.from({ length: k }, (_, i) => at(new Date(Date.parse(from) + i * 60_000).toISOString(), 1000 + i));
+  const SW = { enabled: true, enabled_at: '2026-12-01T00:00:00Z', enabled_by: 'Eric' };
+
+  it('off when the file is missing, disabled, undated, future-dated, or history is unreadable', () => {
+    expect(selfMergeState(null, [], NOW)).toMatchObject({ on: false });
+    expect(selfMergeState({ enabled: false, enabled_at: null }, [], NOW).reason).toMatch(/not enabled/);
+    expect(selfMergeState({ enabled: true, enabled_at: null }, [], NOW).on).toBe(false);
+    expect(selfMergeState({ enabled: true, enabled_at: '2027-01-01T00:00:00Z' }, [], NOW).reason).toMatch(/future/);
+    expect(selfMergeState(SW, null, NOW).reason).toMatch(/history unreadable/);
+    expect(selfMergeState(SW, fill('2026-12-15T00:00:00Z', 300), NOW)).toMatchObject({ on: true });
+  });
+
+  it('a trip is STICKY: two reverts on Dec 3-4 keep it off on Dec 20, after the 7-day window rolled past', () => {
+    const merges = [...fill('2026-12-02T00:00:00Z', 300), at('2026-12-03T10:00:00Z', 1, true), at('2026-12-04T10:00:00Z', 2, true), ...fill('2026-12-15T00:00:00Z', 300)];
+    expect(revertGuard(merges, NOW).tripped).toBe(false); // the current window alone looks clean
+    const s = selfMergeState(SW, merges, NOW);
+    expect(s.on).toBe(false);
+    expect(s.reason).toMatch(/tripped 2026-12-04.*off until Eric re-enables/);
+    // Eric re-enables with a newer enabled_at: on again
+    expect(selfMergeState({ ...SW, enabled_at: '2026-12-10T00:00:00Z' }, merges, NOW).on).toBe(true);
   });
 });

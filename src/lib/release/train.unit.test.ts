@@ -5,7 +5,9 @@
 import { describe, expect, it } from 'vitest';
 import { highRiskHits, preflight, revertCandidates, runTrain, summary, type PrInfo, type TrainDeps } from './train';
 import type { ObservedResponse } from './prod-check';
-import type { MainMerge } from './risk-tier';
+import type { MainMerge, SelfMergeSwitch } from './risk-tier';
+
+const ON: SelfMergeSwitch = { enabled: true, enabled_at: new Date(0).toISOString(), enabled_by: 'Eric' };
 
 const SHA = (n: number) => `${String(n).padStart(4, '0')}`.repeat(10); // 40 hex-ish chars
 const MAIN0 = 'aaaa'.repeat(10);
@@ -23,7 +25,7 @@ function world(opts: {
   stampAfterMerges?: (merges: string[]) => string;
   refuse?: number[];
   mainMerges?: MainMerge[] | 'error';
-  selfMerge?: 'on' | 'off' | 'unset';
+  selfMerge?: SelfMergeSwitch | null;
   mainFiles?: Record<string, string[]>;
   readBackFails?: number[];
 }) {
@@ -32,8 +34,8 @@ function world(opts: {
   let stamp = MAIN0;
   let t = 0;
   const ancestry = new Set<string>();
-  const calls = { merge: [] as number[], prepareRevert: [] as number[], retarget: [] as number[], switchOff: 0 };
-  let selfMerge = opts.selfMerge ?? 'on';
+  const calls = { merge: [] as number[], prepareRevert: [] as number[], retarget: [] as number[] };
+  const selfMerge = opts.selfMerge === undefined ? ON : opts.selfMerge;
   const ok = (url: string, status = 200, extra: Partial<ObservedResponse> = {}): ObservedResponse => ({ url, status, location: null, body: '<html>ok</html>', mitigated: null, ...extra });
   const defaultHttp = (method: string, url: string): ObservedResponse => {
     if (url.endsWith('/agencies/va')) return ok(url, 308, { location: '/agencies/department-of-veterans-affairs' });
@@ -47,7 +49,6 @@ function world(opts: {
     recentMainMerges: async () => { if (opts.mainMerges === 'error') throw new Error('gh down'); return opts.mainMerges ?? []; },
     mainFilesSince: async (head) => opts.mainFiles?.[head] ?? [],
     selfMergeSwitch: async () => selfMerge,
-    turnSelfMergeOff: async () => { calls.switchOff++; selfMerge = 'off'; return true; },
     isAncestor: async (a, d) => a === d || ancestry.has(`${a}>${d}`),
     mainTip: async () => MAIN0,
     servingSha: async () => stamp,
@@ -214,33 +215,20 @@ describe('approval and the revert-rate guard', () => {
     const r = await runTrain([{ pr: 1, sha: SHA(1) }], w.deps, { dry: true, approvedBy: 'reviewer' });
     expect(r.revert_guard).toMatchObject({ reverts: 2, tripped: true });
     expect(r.preflight[0]).toMatchObject({ ok: false, tier: 'LOW' });
-    expect(r.preflight[0]!.reasons.join()).toMatch(/revert-rate guard tripped/);
+    expect(r.preflight[0]!.reasons.join()).toMatch(/self-merge is off \(revert guard tripped/);
     expect(summary(r)).toMatch(/Revert rate \(7 days\): 2 reverts \/ 2 merged PRs = 100\.0% — GUARD TRIPPED/);
     // Eric's own approval is not blocked by the guard
     const e = await runTrain([{ pr: 1, sha: SHA(1) }], world({ prs: [pr(1)], files: { 1: DOCS }, mainMerges: revertMerges(2) }).deps, { dry: true, approvedBy: 'eric' });
     expect(e.preflight[0]!.ok).toBe(true);
   });
 
-  it('self-merge needs AGENT_SELF_MERGE=on: unset or off refuses a reviewer-approved train; Eric\'s batch is unaffected', async () => {
-    for (const sw of ['unset', 'off'] as const) {
+  it('self-merge needs docs/agents/self-merge.json enabled: missing or disabled refuses a reviewer train; Eric\'s batch is unaffected', async () => {
+    for (const [sw, why] of [[null, /missing or unreadable/], [{ enabled: false, enabled_at: null }, /not enabled/]] as const) {
       const r = await runTrain([{ pr: 1, sha: SHA(1) }], world({ prs: [pr(1)], files: { 1: DOCS }, selfMerge: sw }).deps, { dry: true, approvedBy: 'reviewer' });
-      expect(r.preflight[0]!.reasons.join()).toMatch(new RegExp(`self-merge is off \\(AGENT_SELF_MERGE=${sw}\\)`));
+      expect(r.preflight[0]!.reasons.join()).toMatch(why);
     }
-    const e = await runTrain([{ pr: 1, sha: SHA(1) }], world({ prs: [pr(1)], files: { 1: DOCS }, selfMerge: 'unset' }).deps, { dry: true, approvedBy: 'eric' });
+    const e = await runTrain([{ pr: 1, sha: SHA(1) }], world({ prs: [pr(1)], files: { 1: DOCS }, selfMerge: null }).deps, { dry: true, approvedBy: 'eric' });
     expect(e.preflight[0]!.ok).toBe(true);
-  });
-
-  it('a tripped guard on a live self-merge train switches AGENT_SELF_MERGE off and merges nothing', async () => {
-    const w = world({ prs: [pr(1)], files: { 1: DOCS }, mainMerges: revertMerges(2) });
-    const r = await runTrain([{ pr: 1, sha: SHA(1) }], w.deps, { dry: false, approvedBy: 'reviewer' });
-    expect(w.calls.switchOff).toBe(1);
-    expect(r).toMatchObject({ self_merge: 'off', self_merge_turned_off: true });
-    expect(w.calls.merge).toEqual([]);
-    expect(summary(r)).toMatch(/Self-merge switched OFF.*Only Eric/);
-    // a dry run never writes the switch
-    const w2 = world({ prs: [pr(1)], files: { 1: DOCS }, mainMerges: revertMerges(2) });
-    await runTrain([{ pr: 1, sha: SHA(1) }], w2.deps, { dry: true, approvedBy: 'reviewer' });
-    expect(w2.calls.switchOff).toBe(0);
   });
 
   it('a no-auto-merge label keeps a PR off a self-merge train', async () => {
@@ -253,6 +241,7 @@ describe('approval and the revert-rate guard', () => {
     expect(r.revert_guard).toBeNull();
     expect(r.preflight[0]!.ok).toBe(false);
     expect(summary(r)).toMatch(/Revert rate: unavailable/);
+    expect(summary(r).match(/Revert rate/g)).toHaveLength(1);
   });
 });
 

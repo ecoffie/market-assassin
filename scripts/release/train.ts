@@ -7,8 +7,8 @@
  *   npx tsx scripts/release/train.ts 2722:c35751110 2725:745bd953e           # the release (Eric's "merge batch")
  *   options: --approved-by eric|reviewer   REQUIRED for a live run. eric = his "merge batch" (LOW + MEDIUM ride);
  *                                          reviewer = self-merge on an independent reviewer's APPROVED at each pinned
- *                                          head (LOW + MEDIUM; needs repo variable AGENT_SELF_MERGE=on and an open
- *                                          revert guard). HIGH never rides a train.
+ *                                          head (LOW + MEDIUM; needs docs/agents/self-merge.json enabled and no
+ *                                          revert-guard trip since). HIGH never rides a train.
  *            --json <file>  write the machine-readable report
  *
  * Runs only on an approved batch (N:SHA pins from the release controller's chat). It never runs vercel
@@ -20,7 +20,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runTrain, summary, type ApprovedBy, type PrInfo, type TrainDeps } from '../../src/lib/release/train';
-import type { ChangedFile, MainMerge } from '../../src/lib/release/risk-tier';
+import type { ChangedFile, MainMerge, SelfMergeSwitch } from '../../src/lib/release/risk-tier';
 import type { ObservedResponse } from '../../src/lib/release/prod-check';
 import { REPO, getSettled, gh, sleep } from './lib/production';
 
@@ -61,15 +61,14 @@ async function changedFiles(n: number): Promise<ChangedFile[]> {
   return out;
 }
 
-/** Merge commits (two or more parents) on main since `sinceIso`, for the revert-rate guard. */
+/** First-parent merge commits on origin/main since `sinceIso`, from local git (no API page cap), for the revert guard. */
 async function recentMainMerges(sinceIso: string): Promise<MainMerge[]> {
-  const out: MainMerge[] = [];
-  for (let page = 1; page <= 20; page++) {
-    const commits = await gh<Array<{ sha: string; parents: unknown[]; commit: { message: string; committer: { date: string } } }>>(`repos/${REPO}/commits?sha=main&since=${encodeURIComponent(sinceIso)}&per_page=100&page=${page}`);
-    for (const c of commits) if (c.parents.length >= 2) out.push({ sha: c.sha, message: c.commit.message, date: c.commit.committer.date });
-    if (commits.length < 100) return out;
-  }
-  throw new Error('more than 2,000 commits on main in the window; refusing to guess the revert rate');
+  execFileSync('git', ['fetch', '-q', 'origin', 'main'], { stdio: 'ignore' });
+  const out = execFileSync('git', ['log', 'origin/main', '--first-parent', '--merges', `--since=${sinceIso}`, '--format=%H%x1f%cI%x1f%B%x1e'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  return out.split('\x1e').map((r) => r.trim()).filter(Boolean).map((r) => {
+    const [sha, date, message] = r.split('\x1f');
+    return { sha: sha!, date: date!, message: (message ?? '').trim() };
+  });
 }
 
 /** Files main changed since its merge-base with the head (trunk drift). */
@@ -78,24 +77,14 @@ async function mainFilesSince(headSha: string): Promise<string[]> {
   return (c.files ?? []).map((f) => f.filename);
 }
 
-const SWITCH = 'AGENT_SELF_MERGE';
-async function selfMergeSwitch(): Promise<'on' | 'off' | 'unset'> {
+/** docs/agents/self-merge.json as main has it (null if missing). Changing it is a HIGH PR, so only Eric turns it on. */
+async function selfMergeSwitch(): Promise<SelfMergeSwitch | null> {
   try {
-    const v = await gh<{ value: string }>(`repos/${REPO}/actions/variables/${SWITCH}`);
-    return v.value.trim().toLowerCase() === 'on' ? 'on' : 'off';
+    const f = await gh<{ content: string }>(`repos/${REPO}/contents/docs/agents/self-merge.json?ref=main`);
+    return JSON.parse(Buffer.from(f.content, 'base64').toString('utf8')) as SelfMergeSwitch;
   } catch (e) {
-    if (/not found|404/i.test((e as Error).message)) return 'unset';
+    if (/not found|404/i.test((e as Error).message)) return null;
     throw e;
-  }
-}
-async function turnSelfMergeOff(reason: string): Promise<boolean> {
-  try {
-    ghWrite([`repos/${REPO}/actions/variables/${SWITCH}`, '-X', 'PATCH', '-f', `name=${SWITCH}`, '-f', 'value=off']);
-    console.error(`  ${SWITCH} set to off: ${reason}`);
-    return true;
-  } catch (e) {
-    console.error(`  could not set ${SWITCH}=off (${(e as Error).message}); ask the release controller to set it`);
-    return false;
   }
 }
 
@@ -177,7 +166,7 @@ async function main(): Promise<number> {
   const approvedBy: ApprovedBy = (approvedRaw as ApprovedBy | undefined) ?? 'reviewer';
 
   const deps: TrainDeps = {
-    getPr, verifyState, changedFiles, recentMainMerges, mainFilesSince, selfMergeSwitch, turnSelfMergeOff, isAncestor, servingSha, http, prepareRevert,
+    getPr, verifyState, changedFiles, recentMainMerges, mainFilesSince, selfMergeSwitch, isAncestor, servingSha, http, prepareRevert,
     sleep: async (ms) => { await sleep(ms); },
     mainTip: async () => (await gh<{ sha: string }>(`repos/${REPO}/commits/main`)).sha,
     merge: async (n, sha) => {
