@@ -3,15 +3,16 @@
  * Run the Ask Mindy regression prompt set against a PR's PREVIEW deployment (or production) on demand, as the
  * dedicated regression test account. Same prompts, grading and evidence rule as the scheduled run (#2708).
  *
- *   npx tsx scripts/ask-mindy-regression.ts --preview <https://market-assassin-…vercel.app> \
+ *   npx tsx scripts/ask-mindy-regression.ts --pr <number>            (the PR's own Vercel deployment)
+ *   npx tsx scripts/ask-mindy-regression.ts --preview <https://market-assassin-…vercel.app> --sha <commit> \
  *     [--prompts competition|baseline|all] [--only C1,B2] [--out <summary.json>] [--md <table.md>]
  *
  * Env (from .env.local, never printed): ASK_MINDY_REGRESSION_EMAIL, ASK_MINDY_REGRESSION_TOKEN; optional
  * VERCEL_AUTOMATION_BYPASS_SECRET (sent as x-vercel-protection-bypass to a protected preview) and
  * ASK_MINDY_REGRESSION_PROFILE_TRADE. The preview needs ASK_MINDY_TRACE_EVENTS=true (or the account in
  * ASK_MINDY_TRACE_ACCOUNTS): without tool evidence every prompt is "not graded", never a pass.
- * Exit 0 only when every prompt passed. The token goes only to getmindy.ai or this team's market-assassin-* preview
- * host, and redirects are never followed (a redirect would carry the token and the bypass header to its target).
+ * Exit 0 only when every prompt passed. The token goes only to getmindy.ai or to a preview host that this repo's GitHub
+ * deployment record names for the PR / commit (checked before any chat request), and redirects are never followed (a redirect would carry the token and the bypass header to its target).
  */
 import { config } from 'dotenv';
 config({ path: '.env.local' });
@@ -19,7 +20,7 @@ config({ path: '.env.local' });
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { regressionPrompts, type RegressionPrompt } from '../src/lib/chat/eval/regression-run';
-import { runPreview, previewTable, allowedPreviewHost } from '../src/lib/chat/eval/preview-run';
+import { runPreview, previewTable, allowedPreviewHost, githubGet, prHeadSha, repoDeploymentHosts, type GithubGet } from '../src/lib/chat/eval/preview-run';
 import type { CompetitionPrompt } from '../src/lib/chat/eval/competition-grade';
 import type { BenchmarkPrompt } from '../src/lib/chat/eval/benchmark-run';
 
@@ -38,12 +39,32 @@ export interface CliIo {
   error: (s: string) => void;
   write: (path: string, text: string) => void;
   run?: typeof runPreview;
+  gh?: GithubGet;
 }
 
 /** The CLI, testable: returns the exit code. Never prints the token (a runtime test feeds a canary through every path). */
 export async function cli(argv: string[], env: Record<string, string | undefined>, io: CliIo): Promise<number> {
   const arg = (k: string) => { const i = argv.indexOf(`--${k}`); return i > -1 ? argv[i + 1] : undefined; };
-  const host = arg('preview') ?? '';
+  const gh = io.gh ?? githubGet(env);
+  const prArg = arg('pr');
+  let sha = arg('sha') ?? null;
+  let host = arg('preview') ?? '';
+  try {
+    if (prArg) {
+      if (!/^\d+$/.test(prArg)) { io.error('✗ --pr must be a PR number'); return 2; }
+      sha = await prHeadSha(Number(prArg), gh);
+    }
+    // --pr with no --preview: use the Vercel deployment GitHub records for the PR's head commit.
+    if (!host && sha) {
+      const hosts = [...(await repoDeploymentHosts(sha, gh))].sort();
+      if (!hosts.length) { io.error(`✗ no successful Vercel deployment recorded for ${sha.slice(0, 12)} yet`); return 2; }
+      host = `https://${hosts[0]}`;
+    }
+  } catch (e) {
+    io.error(`✗ ${e instanceof Error ? e.message : String(e)}`);
+    return 2;
+  }
+  if (host.includes('.vercel.app') && !sha) { io.error('✗ a preview host needs --pr <number> or --sha <commit> so it can be checked against this repo\'s deployments'); return 2; }
   if (!allowedPreviewHost(host)) { io.error(`✗ --preview must be https://getmindy.ai or a market-assassin-*-eric-coffies-projects.vercel.app URL (got "${host}")`); return 2; }
   const email = (env.ASK_MINDY_REGRESSION_EMAIL || '').trim();
   const token = (env.ASK_MINDY_REGRESSION_TOKEN || '').trim();
@@ -60,6 +81,7 @@ export async function cli(argv: string[], env: Record<string, string | undefined
   try {
     summary = await (io.run ?? runPreview)({
       host: origin, email, token, prompts,
+      ...(sha ? { deployment: { sha, gh } } : {}),
       attachmentsFor: (p) => (p.baseline?.attachments ?? []).map((f) => ({ name: f.split('/').pop() ?? f, text: readFileSync(join(root, 'tests/fixtures/claude-mcp-baseline', f), 'utf8') })),
       bypassSecret: env.VERCEL_AUTOMATION_BYPASS_SECRET || null,
       profileTrade: env.ASK_MINDY_REGRESSION_PROFILE_TRADE || null,

@@ -3,8 +3,9 @@
  * get preview-tested without Eric's browser or the Mac executor). Same prompts, grading and evidence rule as the
  * scheduled run (regression-run.ts); results stay in memory and come back as a summary the caller writes to JSON.
  *
- * The test account's token is sent ONLY to a Mindy host: https://getmindy.ai, or a Vercel preview of this project
- * (market-assassin-*.vercel.app). Any other host is refused before a request is made.
+ * The test account's token is sent ONLY to a Mindy host: https://getmindy.ai, or a Vercel preview that this repo's own
+ * GitHub deployment record names for the given commit (repoDeploymentHosts). Any other host is refused before a chat
+ * request is made. Branch-alias hosts (market-assassin-git-<branch>-…) are not in deployment records: use --pr.
  */
 import { randomUUID } from 'node:crypto';
 import { runBatch, type RegressionPrompt, type RegressionResult, type RegressionRun, type RegressionStore } from './regression-run';
@@ -20,6 +21,53 @@ export function allowedPreviewHost(url: string): boolean {
   // Previews are pinned to this team's suffix: any Vercel user can deploy "market-assassin-evil.vercel.app", only this
   // team gets "-eric-coffies-projects.vercel.app" hosts (Reviewer A, #2733).
   return h === 'getmindy.ai' || h === 'www.getmindy.ai' || /^market-assassin-[a-z0-9-]+-eric-coffies-projects\.vercel\.app$/.test(h);
+}
+
+/** GET a GitHub REST path (e.g. "/repos/o/r/deployments?sha=..") and return the parsed JSON. Injected for tests. */
+export type GithubGet = (path: string) => Promise<unknown>;
+
+const REPO = 'ecoffie/market-assassin';
+
+/** The default GitHub reader: public REST API, with GITHUB_TOKEN / GH_TOKEN when set (rate limit only). */
+export function githubGet(env: Record<string, string | undefined> = process.env): GithubGet {
+  return async (path) => {
+    const token = env.GITHUB_TOKEN || env.GH_TOKEN;
+    const res = await fetch(`https://api.github.com${path}`, {
+      headers: { accept: 'application/vnd.github+json', 'user-agent': 'ask-mindy-regression', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      redirect: 'manual',
+    });
+    if (!res.ok) throw new Error(`GitHub ${path.split('?')[0]}: HTTP ${res.status}${res.status === 403 && !token ? ' (rate limited without a token: set GITHUB_TOKEN or GH_TOKEN)' : ''}`);
+    return res.json();
+  };
+}
+
+const isVercelHost = (h: string) => h.endsWith('.vercel.app');
+
+/**
+ * The preview hosts Vercel deployed for one commit of THIS repo: GitHub deployment statuses created by vercel[bot]
+ * with state success. This is the ownership check (Release Bay on #2733): a host passes only when this repo's own
+ * deployment record names it, so no assumption about who can register a Vercel project name is needed.
+ */
+export async function repoDeploymentHosts(sha: string, gh: GithubGet): Promise<Set<string>> {
+  if (!/^[0-9a-f]{7,40}$/i.test(sha)) throw new Error(`not a commit sha: ${sha}`);
+  const hosts = new Set<string>();
+  const deployments = (await gh(`/repos/${REPO}/deployments?sha=${sha}&per_page=20`)) as Array<{ id: number; creator?: { login?: string } }>;
+  for (const d of Array.isArray(deployments) ? deployments : []) {
+    if (d.creator?.login !== 'vercel[bot]') continue;
+    const statuses = (await gh(`/repos/${REPO}/deployments/${d.id}/statuses?per_page=20`)) as Array<{ state?: string; environment_url?: string; creator?: { login?: string } }>;
+    for (const st of Array.isArray(statuses) ? statuses : []) {
+      if (st.state !== 'success' || st.creator?.login !== 'vercel[bot]' || !st.environment_url) continue;
+      try { hosts.add(new URL(st.environment_url).hostname.toLowerCase()); } catch { /* malformed url: not proof */ }
+    }
+  }
+  return hosts;
+}
+
+/** A PR's head commit (for --pr). */
+export async function prHeadSha(pr: number, gh: GithubGet): Promise<string> {
+  const p = (await gh(`/repos/${REPO}/pulls/${pr}`)) as { head?: { sha?: string; repo?: { full_name?: string } } };
+  if (p.head?.repo?.full_name !== REPO || !p.head.sha) throw new Error(`PR ${pr}: head is not a branch of ${REPO}`);
+  return p.head.sha;
 }
 
 export function memoryStore(): RegressionStore & { rows: RegressionResult[] } {
@@ -58,9 +106,17 @@ export async function runPreview(opts: {
   profileTrade?: string | null;
   ask?: typeof askChat;
   now?: () => number;
+  /** Required for a *.vercel.app host: the commit whose Vercel deployment this host must be (ownership check). */
+  deployment?: { sha: string; gh?: GithubGet };
 }): Promise<PreviewSummary> {
   if (!allowedPreviewHost(opts.host)) throw new Error(`refusing to send the regression token to ${opts.host}: only https://getmindy.ai or this team's market-assassin-*-eric-coffies-projects.vercel.app preview`);
   const host = new URL(opts.host).origin;
+  const hostname = new URL(opts.host).hostname.toLowerCase();
+  if (isVercelHost(hostname)) {
+    if (!opts.deployment?.sha) throw new Error(`refusing to send the regression token to ${hostname}: a preview host needs --pr or --sha so it can be checked against this repo's deployments`);
+    const owned = await repoDeploymentHosts(opts.deployment.sha, opts.deployment.gh ?? githubGet());
+    if (!owned.has(hostname)) throw new Error(`refusing to send the regression token to ${hostname}: it is not a Vercel deployment of ${REPO} at ${opts.deployment.sha.slice(0, 12)} (found: ${[...owned].join(', ') || 'none'})`);
+  }
   const store = memoryStore();
   const ask = opts.ask ?? askChat;
   const extraHeaders = opts.bypassSecret ? { 'x-vercel-protection-bypass': opts.bypassSecret } : undefined;

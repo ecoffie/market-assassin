@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { allowedPreviewHost, runPreview, previewTable } from './preview-run';
+import { allowedPreviewHost, runPreview, previewTable, repoDeploymentHosts, prHeadSha, type GithubGet } from './preview-run';
 import { regressionPrompts } from './regression-run';
 import type { CompetitionPrompt } from './competition-grade';
 import type { BenchmarkPrompt } from './benchmark-run';
@@ -8,6 +8,21 @@ import type { ChatTurn } from './chat-client';
 const C = (id: string, extra: Partial<CompetitionPrompt> = {}): CompetitionPrompt => ({ id, group: 'A', prompt: `prompt ${id}`, surface: 'app', trade_terms: ['plumbing'], ...extra });
 const B = (id: string): BenchmarkPrompt => ({ id, prompt: `bench ${id}`, surface: 'app', mode: 'research', dimensions: ['dates'] });
 const GOOD = '1. Plumbing work at the VA. Next step: start with the VA small business office.';
+const SHA = 'abc1234def5678abc1234def5678abc1234def56';
+const PREVIEW = 'market-assassin-x1y2z3-eric-coffies-projects.vercel.app';
+/** A fake GitHub: one vercel[bot] deployment for SHA whose success status names PREVIEW. */
+const fakeGh = (over: { deployments?: unknown[]; statuses?: unknown[]; pull?: unknown } = {}): GithubGet & { calls: string[] } => {
+  const calls: string[] = [];
+  const gh = (async (path: string) => {
+    calls.push(path);
+    if (path.includes('/pulls/')) return over.pull ?? { head: { sha: SHA, repo: { full_name: 'ecoffie/market-assassin' } } };
+    if (path.includes('/statuses')) return over.statuses ?? [{ state: 'success', environment_url: `https://${PREVIEW}`, creator: { login: 'vercel[bot]' } }];
+    if (path.includes(`deployments?sha=${SHA}`)) return over.deployments ?? [{ id: 1, creator: { login: 'vercel[bot]' } }];
+    return [];
+  }) as GithubGet & { calls: string[] };
+  gh.calls = calls;
+  return gh;
+};
 const turn = (answer: string, withEvidence = true): ChatTurn => ({ answer, evidence: withEvidence ? [{ tool: 'get_expiring_contracts', status: 'success', result_excerpt: '{}' }] : [], actions: [], engine: 'research', error: null, sessionId: 's1', usage: [] });
 
 describe('preview host allowlist (the token goes only to Mindy hosts)', () => {
@@ -28,10 +43,10 @@ describe('runPreview', () => {
   it('runs every prompt (follow-ups get the parent turn), grades with evidence required, and sends the bypass header', async () => {
     const seen: Array<{ message: string; history?: unknown[]; extraHeaders?: Record<string, string> }> = [];
     const s = await runPreview({
-      host: 'https://market-assassin-git-x-eric-coffies-projects.vercel.app/', email: 'r@example.com', token: 'tok', prompts, bypassSecret: 'byp',
+      host: `https://${PREVIEW}/`, email: 'r@example.com', token: 'tok', prompts, bypassSecret: 'byp', deployment: { sha: SHA, gh: fakeGh() },
       ask: async (o) => { seen.push({ message: o.message, history: o.history, extraHeaders: o.extraHeaders }); return turn(o.message === 'bench B1' ? 'Open notice found.' : GOOD); },
     });
-    expect(s).toMatchObject({ host: 'https://market-assassin-git-x-eric-coffies-projects.vercel.app', prompts: 3, pass: 3, fail: 0, ungraded: 0, passed: true });
+    expect(s).toMatchObject({ host: `https://${PREVIEW}`, prompts: 3, pass: 3, fail: 0, ungraded: 0, passed: true });
     expect(seen[1].history).toEqual([{ role: 'user', content: 'prompt C1' }, { role: 'assistant', content: GOOD }]);
     expect(seen.every((x) => x.extraHeaders?.['x-vercel-protection-bypass'] === 'byp')).toBe(true);
   });
@@ -66,5 +81,42 @@ describe('askChat never follows a redirect (Reviewer A, #2733)', () => {
     } finally {
       target.close(); origin.close();
     }
+  });
+});
+
+describe('preview ownership: the host must be this repo\'s own Vercel deployment (Release Bay on #2733)', () => {
+  const run = (host: string, deployment?: { sha: string; gh?: GithubGet }) => {
+    let called = false;
+    return { p: runPreview({ host, email: 'r@example.com', token: 'tok', prompts: regressionPrompts([C('C1')], []), ask: async () => { called = true; return turn(GOOD); }, deployment }), called: () => called };
+  };
+  it('a preview host with no commit to check is refused before any chat request', async () => {
+    const r = run(`https://${PREVIEW}`);
+    await expect(r.p).rejects.toThrow(/needs --pr or --sha/);
+    expect(r.called()).toBe(false);
+  });
+  it('a suffix-matching host that is not in this repo\'s deployment record is refused', async () => {
+    const r = run('https://market-assassin-x-eric-coffies-projects.vercel.app', { sha: SHA, gh: fakeGh() });
+    await expect(r.p).rejects.toThrow(/not a Vercel deployment of ecoffie\/market-assassin/);
+    expect(r.called()).toBe(false);
+  });
+  it('the recorded deployment host passes', async () => {
+    const r = run(`https://${PREVIEW}`, { sha: SHA, gh: fakeGh() });
+    await expect(r.p).resolves.toMatchObject({ prompts: 1 });
+    expect(r.called()).toBe(true);
+  });
+  it('only vercel[bot] deployments with a success status count', async () => {
+    expect(await repoDeploymentHosts(SHA, fakeGh({ deployments: [{ id: 1, creator: { login: 'someone' } }] }))).toEqual(new Set());
+    expect(await repoDeploymentHosts(SHA, fakeGh({ statuses: [{ state: 'failure', environment_url: `https://${PREVIEW}`, creator: { login: 'vercel[bot]' } }] }))).toEqual(new Set());
+    expect(await repoDeploymentHosts(SHA, fakeGh({ statuses: [{ state: 'success', environment_url: `https://${PREVIEW}`, creator: { login: 'mallory' } }] }))).toEqual(new Set());
+    expect(await repoDeploymentHosts(SHA, fakeGh())).toEqual(new Set([PREVIEW]));
+    await expect(repoDeploymentHosts('main; rm', fakeGh())).rejects.toThrow(/not a commit sha/);
+  });
+  it('getmindy.ai needs no deployment check', async () => {
+    const r = run('https://getmindy.ai');
+    await expect(r.p).resolves.toMatchObject({ prompts: 1 });
+  });
+  it('a fork PR is refused (its head is not a branch of this repo)', async () => {
+    await expect(prHeadSha(7, fakeGh({ pull: { head: { sha: SHA, repo: { full_name: 'someone/market-assassin' } } } }))).rejects.toThrow(/not a branch/);
+    expect(await prHeadSha(7, fakeGh())).toBe(SHA);
   });
 });
