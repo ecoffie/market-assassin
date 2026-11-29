@@ -127,7 +127,7 @@ npx tsx scripts/ingest-usaspending-awards.ts --from=2026-05-04 --to=2026-06-13
 
 ```bash
 bq query --use_legacy_sql=false --format=pretty '
-SELECT FORMAT_DATE("%Y-%m", action_date) AS m, COUNT(*) AS rows,
+SELECT FORMAT_DATE("%Y-%m", action_date) AS m, COUNT(*) AS n_rows,
        COUNTIF(solicitation_identifier IS NOT NULL) AS with_sol_id,
        ROUND(100 * COUNTIF(solicitation_identifier IS NOT NULL) / COUNT(*), 1) AS pct
 FROM `market-assasin.usaspending.awards`
