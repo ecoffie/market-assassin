@@ -103,14 +103,36 @@ const NEXT_STEP = /\bnext step|\bstart (?:with|by|here)\b|\bfirst move\b|\bi(?:'
 /**
  * Ranked: the answer presents an ORDERED pick (Release Bay, first live run 2026-11-29: prose-first answers with a clear
  * pick read as "not ranked"). Accepted: a numbered item, also bold or heading ("1.", "**1.", "### 1."); a table whose
- * rows carry a rank ("| 1 |"); or an explicit pick phrase followed by a named record in the same sentence ("Where I'd
- * start: the Minot AFB boiler contract", "my top pick is W912DY-26-C-0001"). An unordered bullet list or a plain table
- * is NOT a ranking. The pick phrase is matched case-insensitively by hand: the named record needs case to be seen.
+ * rows carry a rank ("| 1 |"); or an explicit pick phrase whose sentence names a record from the turn's evidence
+ * ("Where I'd start: Minot Air Force Base", "my top pick is W912DY-26-C-0001"). An unordered bullet list or a plain
+ * table is NOT a ranking. The pick phrase is matched case-insensitively by hand: the named record needs case to be seen.
  */
 const NUMBERED = /^\s*(?:[*_>#]+\s*)*(?:\d+[.)]|#\d)\s*\S|^\s*\|\s*\d+\s*\|/m;
-const PICK_THEN_RECORD = /(?:\b[Ww]here [Ii](?:'d| would) start\b|\b(?:[Mm]y )?[Tt]op pick\b|\b[Bb]est (?:target|bet|first target|place to start|starting point)\b|\b[Ff]irst target\b|\b[Ii](?:'d| would) (?:go after|start with|target)\b)[^.\n]{0,160}?(?:\b[A-Z][A-Za-z]*[A-Z0-9][A-Za-z0-9]*\b|\b[A-Z0-9]{2,}-[A-Z0-9-]{4,}\b|\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+)+\b)/;
-function isRanked(answer: string): boolean {
-  return NUMBERED.test(answer) || PICK_THEN_RECORD.test(answer);
+const PICK_PHRASE = /\b[Ww]here [Ii](?:'d| would) start\b|\b(?:[Mm]y )?[Tt]op pick\b|\b[Bb]est (?:target|bet|first target|place to start|starting point)\b|\b[Ff]irst target\b|\b[Ii](?:'d| would) (?:go after|start with|target)\b/g;
+/** Names that are programs or generic offices, never a picked record (Reviewer A on #2760). */
+const GENERIC_NAMES = new Set(['SBA', 'SAM', 'PTAC', 'APEX', 'OSBP', 'DSBS', 'VA', 'DOD', 'GSA', 'US', 'USA', 'SBIR', 'FAR', 'NAICS', 'UEI', 'CAGE', 'SDVOSB', 'WOSB', 'EDWOSB', 'HUBZONE', 'VOSB', 'SB', 'RFP', 'RFQ', 'RFI', 'IDIQ', 'BPA', 'I']);
+const NAME_TOKEN = /\b[A-Z0-9]{2,}-[A-Z0-9-]{4,}\b|\b[A-Z][a-z]+(?:\s+(?:of\s+|the\s+)?[A-Z][A-Za-z]+)+\b|\b[A-Z][A-Za-z]*[A-Z0-9][A-Za-z0-9]*\b/g;
+
+/**
+ * A pick phrase counts only when the rest of its sentence names a record from THIS turn's evidence: a cited row id, or
+ * a name (place, buyer, recipient, contract) that appears in the tool evidence and is not a generic program or office
+ * ("I'd start with the SBA office" or "call your PTAC" is advice, not a ranking).
+ */
+function pickNamesEvidenceRecord(answer: string, evidence: string, rows: Map<string, EvidenceRow>): boolean {
+  const ev = evidence.toLowerCase();
+  for (const m of answer.matchAll(PICK_PHRASE)) {
+    const rest = answer.slice((m.index ?? 0) + m[0].length).split(/[.\n]/)[0].slice(0, 160);
+    for (const id of rows.keys()) if (rest.includes(id)) return true;
+    for (const n of rest.match(NAME_TOKEN) ?? []) {
+      if (GENERIC_NAMES.has(n.toUpperCase())) continue;
+      if (n.length >= 3 && ev.includes(n.toLowerCase())) return true;
+    }
+  }
+  return false;
+}
+
+function isRanked(answer: string, evidence: string, rows: Map<string, EvidenceRow>): boolean {
+  return NUMBERED.test(answer) || pickNamesEvidenceRecord(answer, evidence, rows);
 }
 const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/;
 const DATE_IN_LINE = /\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d{1,2}(?:, \d{4})?|\b\d{1,2}\/\d{1,2}\/\d{2,4}\b|\b20\d\d-\d{2}-\d{2}\b/i;
@@ -187,7 +209,7 @@ export function gradeCompetition(p: CompetitionPrompt, t: CompetitionTurn, opts:
 
   // 11. Ranked, with a next step (rank prompts only).
   if (!p.kind || p.kind === 'places') {
-    const ranked = isRanked(t.answer), next = NEXT_STEP.test(t.answer);
+    const ranked = isRanked(t.answer, t.evidence, rows), next = NEXT_STEP.test(t.answer);
     checks.push({ check: 'ranked_with_next_step', pass: ranked && next, detail: `${ranked ? 'ranked' : 'not ranked'}, ${next ? 'next step given' : 'no next step'}` });
   } else checks.push(na('ranked_with_next_step'));
 
