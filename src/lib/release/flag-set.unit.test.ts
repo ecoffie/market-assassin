@@ -91,3 +91,21 @@ describe('the script never deploys', () => {
     expect(src).toMatch(/add: \(n, env, v\) => \{ vercel\(\['env', 'add', n, env\], v\); \}/);
   });
 });
+
+describe('--secret mode', () => {
+  it('records the name and "secret" only, whatever the name looks like; the value never reaches the ledger or the output', async () => {
+    const { d, ledger } = deps();
+    const r = await setFlag({ ...REQ, name: 'RESEND_API_ROTATED', value: 'super-secret-value-123', secret: true }, d);
+    expect(r.ok).toBe(true);
+    expect(d.add).toHaveBeenCalledWith('RESEND_API_ROTATED', 'production', 'super-secret-value-123');
+    expect(ledger[0]).toMatch(/\| secret: secret \(not recorded\) \|/);
+    expect(ledger.join('') + r.lines.join('')).not.toContain('super-secret-value-123');
+  });
+  it('the runner refuses a value on argv with --secret and reads stdin instead (never a TTY)', () => {
+    const src = readFileSync(join(process.cwd(), 'scripts/release/flag-set.ts'), 'utf8');
+    expect(src).toMatch(/if \(SECRET && argvValue != null\) throw new Error\('--secret refuses a value on the command line/);
+    expect(src).toMatch(/if \(process\.stdin\.isTTY\) throw new Error/);
+    expect(src).toMatch(/const value = SECRET \? readStdinSecret\(\) : argvValue;/);
+    expect(src).not.toMatch(/console\.(log|error)\([^)]*\bvalue\b/);
+  });
+});

@@ -12,6 +12,8 @@
  *   - the variable already exists in that environment, unless --replace;
  *   - the value is '*' for any *_ALLOWLIST / *_ACCOUNTS variable, unless --allow-star.
  * Never redeploys. Reports that the change is NOT live until the next build of that environment.
+ * --secret (key rotation): the value is read from stdin only (a value on argv is refused), never echoed or logged, and
+ * the ledger records the name and "secret" — nothing about the value.
  *
  * Ledger (docs/ops/flag-ledger.md, public): name, environment, VALUE CLASS, approval, operator, time. The value itself
  * is written only for booleans and small integers; lists are recorded as a count; secrets and free text are never written.
@@ -33,6 +35,8 @@ export interface FlagRequest {
   approval: string;
   replace?: boolean;
   allowStar?: boolean;
+  /** --secret: the value came from stdin, is never echoed, and the ledger records the name + "secret" only. */
+  secret?: boolean;
 }
 
 export interface FlagDeps {
@@ -100,7 +104,7 @@ export async function setFlag(req: FlagRequest, deps: FlagDeps): Promise<FlagRes
   const after = deps.existingNames(req.env).includes(req.name);
   if (!after) return { ok: false, lines: [`✗ ${req.name} is not listed in ${req.env} after the add — check the Vercel dashboard; nothing recorded`] };
 
-  const cls = classifyValue(req.name, req.value);
+  const cls: ValueClass = req.secret ? 'secret' : classifyValue(req.name, req.value);
   const at = deps.now().toISOString();
   const serving = await deps.servingSha();
   deps.appendLedger(`| ${at} | \`${req.name}\` | ${req.env} | ${exists ? 'replaced' : 'added'} | ${cls}: ${ledgerValue(cls, req.value)} | ${req.approval.replace(/\|/g, '/').replace(/\n/g, ' ')} | ${deps.operator()} |`);

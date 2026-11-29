@@ -3,6 +3,8 @@
  *
  *   npx tsx scripts/release/flag-set.ts NAME VALUE --env production --approval "<Eric's words + Agent 4 verdict ref>"
  *        [--replace] [--allow-star] [--operator <role, e.g. claude-local>]
+ *   <secret source> | npx tsx scripts/release/flag-set.ts NAME --secret --env production --approval "<…>" [--replace]
+ *        (key rotation: value on stdin only, never echoed; a value on argv is refused)
  *
  * Runs `vercel env ls / rm / add` in the CURRENT directory (its .vercel/project.json must name market-assassin). The value
  * goes to `vercel env add` on stdin, never on the command line. Appends a public-safe line to docs/ops/flag-ledger.md.
@@ -17,15 +19,24 @@ const argv = process.argv.slice(2);
 const val = (n: string) => { const i = argv.indexOf(`--${n}`); return i >= 0 ? argv[i + 1] : undefined; };
 const TAKES_VALUE = new Set(['--env', '--approval', '--operator']);
 const positional = argv.filter((a, i) => !a.startsWith('--') && !TAKES_VALUE.has(argv[i - 1]));
-const [name, value] = positional;
+const SECRET = argv.includes('--secret');
+const [name, argvValue] = positional;
 const LEDGER = join(process.cwd(), 'docs', 'ops', 'flag-ledger.md');
 const vercel = (args: string[], input?: string) => execFileSync('vercel', args, { encoding: 'utf8', input, stdio: [input == null ? 'ignore' : 'pipe', 'pipe', 'pipe'] });
 
+/** --secret: the whole of stdin is the value (one trailing newline trimmed). Never printed. */
+function readStdinSecret(): string {
+  if (process.stdin.isTTY) throw new Error('--secret reads the value from stdin; pipe it in (e.g. from your secret manager), never type it on the command line');
+  return readFileSync(0, 'utf8').replace(/\r?\n$/, '');
+}
+
 async function main() {
-  if (!name || value == null) throw new Error('usage: flag-set.ts NAME VALUE --env production --approval "<…>" [--replace] [--allow-star] [--operator <role>]');
+  if (SECRET && argvValue != null) throw new Error('--secret refuses a value on the command line (it would land in shell history and process lists); pipe it on stdin instead');
+  const value = SECRET ? readStdinSecret() : argvValue;
+  if (!name || value == null) throw new Error('usage: flag-set.ts NAME VALUE --env production --approval "<…>" [--replace] [--allow-star] [--operator <role>]\n       flag-set.ts NAME --secret --env production --approval "<…>" [--replace]   (value on stdin)');
   const res = await setFlag({
     name, value, env: (val('env') ?? '') as Env, approval: val('approval') ?? '',
-    replace: argv.includes('--replace'), allowStar: argv.includes('--allow-star'),
+    replace: argv.includes('--replace'), allowStar: argv.includes('--allow-star'), secret: SECRET,
   }, {
     projectJson: () => { const p = join(process.cwd(), '.vercel', 'project.json'); return existsSync(p) ? readFileSync(p, 'utf8') : null; },
     existingNames: (env) => vercel(['env', 'ls', env]).split('\n').map((l) => l.trim().split(/\s+/)[0]).filter((n) => /^[A-Z][A-Z0-9_]+$/.test(n)),
