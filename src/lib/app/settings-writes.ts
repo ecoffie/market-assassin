@@ -194,5 +194,5 @@ export async function postEmailSettings(fetcher: Fetcher, email: string, patch: 
 
 /** Tell open panels (Settings, the targeting notice) to re-read. The same event the Settings page sends after a save. */
 export function announceSettingsSaved(): void {
-  try { window.dispatchEvent(new CustomEvent('mindy:settings-saved')); } catch { /* no window */ }
+  try { window.dispatchEvent(new CustomEvent('mindy:settings-saved', { detail: { source: 'ask-mindy' } })); } catch { /* no window */ }
 }
