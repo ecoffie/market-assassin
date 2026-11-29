@@ -76,11 +76,31 @@ export function inProdFromCompare(status: string | null | undefined): boolean | 
   return null;
 }
 
+/**
+ * in_prod from ONE compare `<prod>...main`: 'identical'/'behind' → prod contains every merge; 'ahead' with the full
+ * list of commits main has beyond prod → a merge in that list is not live yet, any other is; anything else (diverged,
+ * a truncated list, a failed compare) is unknown.
+ */
+export function inProdFromProdCompare(status: string | null, notLive: Set<string> | null, mergeSha: string): boolean | null {
+  if (status === 'identical' || status === 'behind') return true;
+  if (status === 'ahead' && notLive) return !notLive.has(mergeSha);
+  return null;
+}
+
 // ── the assembled state ───────────────────────────────────────────────────────────────────────────────────────────
 export interface OpenPr { number: number; title: string; draft: boolean; head_sha: string; verify: 'success' | 'failure' | 'pending' | 'missing' | 'unknown'; updated_at: string }
 export interface MergedPr { number: number; title: string; merged_at: string; merge_sha: string; in_prod: boolean | null }
 export interface CronSummary { runs: number; failures: number; by_job: Array<{ job: string; failures: number; last_error_at: string }> }
 export interface CredHealth { status: string; at: string; http_status: number | null }
+/** PRs shipped to main (same counting rules as scripts/ops/process-benchmarks.ts). Each value or unavailable. */
+export interface Shipped { today: number | Unavailable; d7: number | Unavailable; d30: number | Unavailable; reverts_30d: number | Unavailable; today_starts_at: string }
+
+/** Midnight in America/New_York for the given instant, as an ISO string with its UTC offset (DST-correct). */
+export function nyDayStart(nowMs: number): string {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', timeZoneName: 'longOffset' }).formatToParts(new Date(nowMs)).map((p) => [p.type, p.value]));
+  const offset = /GMT([+-]\d{2}:\d{2})/.exec(parts.timeZoneName ?? '')?.[1] ?? '-05:00';
+  return `${parts.year}-${parts.month}-${parts.day}T00:00:00${offset}`;
+}
 
 export interface Gathered {
   now: string;
@@ -93,6 +113,9 @@ export interface Gathered {
   alertFires24h: number | Unavailable;
   status: StatusRow[] | Unavailable;
   releaseChatUrl: string | null;
+  shipped: Shipped | Unavailable;
+  /** How GitHub was read: with a server token (full detail) or anonymously (rate-limited: no per-PR verify). */
+  githubMode: 'token' | 'anonymous';
 }
 
 export interface OrbitalState {
@@ -102,6 +125,8 @@ export interface OrbitalState {
   items: Array<{ id: string; phase: string; pr: string | null; title: string | null; agent: string | null; why: string | null; say: string | null; next: string | null; approve: boolean; moved: string }>;
   batch: { items: Array<{ pr: string; note: string | null }>; approved: boolean; say: string | null; title: string | null; updated: string } | null;
   events: Array<{ at: string; text: string; type: string }>;
+  shipped: Shipped | Unavailable;
+  github_mode: 'token' | 'anonymous';
   ops: { cron: CronSummary | Unavailable; credential_health: CredHealth | null | Unavailable; open_incidents: number | Unavailable; alert_fires_24h: number | Unavailable; status_board: 'ok' | Unavailable };
   release_chat_url: string | null;
 }
@@ -137,6 +162,8 @@ export function buildState(g: Gathered): OrbitalState {
     items,
     batch,
     events: events.slice(0, 120),
+    shipped: g.shipped,
+    github_mode: g.githubMode,
     ops: { cron: g.cron, credential_health: g.credentialHealth, open_incidents: g.openIncidents, alert_fires_24h: g.alertFires24h, status_board: isUnavailable(g.status) ? g.status : 'ok' },
     release_chat_url: g.releaseChatUrl,
   });

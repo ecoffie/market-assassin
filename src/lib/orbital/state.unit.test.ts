@@ -5,12 +5,13 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { buildState, inProdFromCompare, stripEmails, unavailable, validateStatusWrite, type Gathered } from './state';
+import { buildState, inProdFromCompare, inProdFromProdCompare, nyDayStart, stripEmails, unavailable, validateStatusWrite, type Gathered } from './state';
 
 const NOW = '2026-11-29T12:00:00.000Z';
 const base = (over: Partial<Gathered> = {}): Gathered => ({
   now: NOW, prodSha: 'p'.repeat(40), open: [], merged: [], cron: { runs: 10, failures: 0, by_job: [] }, credentialHealth: null,
-  openIncidents: 0, alertFires24h: 0, status: [], releaseChatUrl: null, ...over,
+  openIncidents: 0, alertFires24h: 0, status: [], releaseChatUrl: null, githubMode: 'anonymous',
+  shipped: { today: 12, d7: 361, d30: 668, reverts_30d: 0, today_starts_at: '2026-11-29T00:00:00-05:00' }, ...over,
 });
 
 describe('in_prod', () => {
@@ -93,5 +94,31 @@ describe('client code never carries a secret', () => {
     const urls = [...src.matchAll(/\['(https:\/\/[^']+\.js)', '(sha384-[^']+)'\]/g)];
     expect(urls.length).toBe(8);
     for (const [, u] of urls) expect(u).toMatch(/three(\.js\/r128|@0\.128\.0)\//);
+  });
+});
+
+describe('shipped tab and in_prod from one compare', () => {
+  it('New York day start is DST-correct', () => {
+    expect(nyDayStart(Date.parse('2026-11-29T12:00:00Z'))).toBe('2026-11-29T00:00:00-05:00'); // EST
+    expect(nyDayStart(Date.parse('2026-07-04T03:00:00Z'))).toBe('2026-07-03T00:00:00-04:00'); // 23:00 EDT the day before
+  });
+  it('shipped counts pass through; an unavailable count stays unavailable (shown as "—"), never 0', () => {
+    const s = buildState(base({ shipped: { today: unavailable('GitHub search: GitHub HTTP 403'), d7: 361, d30: 668, reverts_30d: 0, today_starts_at: '2026-11-29T00:00:00-05:00' } }));
+    expect(s.shipped).toMatchObject({ today: { unavailable: true }, d7: 361, reverts_30d: 0 });
+    expect(buildState(base({ shipped: unavailable('GitHub down') })).shipped).toMatchObject({ unavailable: true });
+    expect(buildState(base()).github_mode).toBe('anonymous');
+  });
+  it('one compare decides in_prod for every merge: listed = not live; truncated or diverged = unknown', () => {
+    expect(inProdFromProdCompare('identical', null, 'a')).toBe(true);
+    expect(inProdFromProdCompare('behind', null, 'a')).toBe(true);
+    expect(inProdFromProdCompare('ahead', new Set(['b']), 'a')).toBe(true);
+    expect(inProdFromProdCompare('ahead', new Set(['a']), 'a')).toBe(false);
+    expect(inProdFromProdCompare('ahead', null, 'a')).toBeNull(); // list truncated
+    expect(inProdFromProdCompare('diverged', null, 'a')).toBeNull();
+    expect(inProdFromProdCompare(null, null, 'a')).toBeNull();
+  });
+  it('the scene shows "—" for an unknown shipped count and never prints 0 for it', () => {
+    const src = readFileSync(join(__dirname, '../../..', 'src/app/admin/orbital/orbital-scene.js'), 'utf8');
+    expect(src).toMatch(/typeof v === 'number' \? String\(v\) : '—'/);
   });
 });

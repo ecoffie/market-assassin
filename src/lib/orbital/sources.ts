@@ -1,10 +1,13 @@
 /**
  * Server-only gathering for Mindy Orbital (admin). Every source fails to `unavailable(reason)`, never to 0.
- * GitHub: public REST, unauthenticated unless GITHUB_TOKEN is set (server env only; never returned to the client).
+ * GitHub: public REST. Anonymous access is capped at 60 requests/hour per IP, so the GitHub half is cached separately:
+ * with a server GITHUB_TOKEN (read-only; never returned to the client) every 2 minutes with per-PR verify; without one,
+ * every 10 minutes, about 7 calls, and verify reads "unknown" (never guessed).
  * Production SHA: this deployment's own VERCEL_GIT_COMMIT_SHA (the route runs IN production).
  */
 import { getReadClient } from '@/lib/supabase/server-clients';
-import { inProdFromCompare, unavailable, type CredHealth, type CronSummary, type Gathered, type MergedPr, type OpenPr, type StatusRow, type Unavailable } from './state';
+import { isRevert } from '@/lib/ops/process-benchmarks';
+import { inProdFromProdCompare, nyDayStart, unavailable, type CredHealth, type CronSummary, type Gathered, type MergedPr, type OpenPr, type Shipped, type StatusRow, type Unavailable } from './state';
 
 const REPO = 'ecoffie/market-assassin';
 const DAY = 86_400_000;
@@ -25,14 +28,18 @@ function isMissingTable(err: { code?: string; message?: string } | null): boolea
   return !!err && (err.code === '42P01' || err.code === 'PGRST205' || /does not exist|could not find the table/i.test(err.message ?? ''));
 }
 
-async function openPrs(): Promise<OpenPr[] | Unavailable> {
+async function openPrs(withVerify: boolean): Promise<OpenPr[] | Unavailable> {
   try {
     const list = await gh<Array<{ number: number; title: string; draft: boolean; updated_at: string; head: { sha: string } }>>(`repos/${REPO}/pulls?state=open&sort=updated&direction=desc&per_page=40`);
-    return await Promise.all(list.map(async (p) => {
+    return await Promise.all(list.map(async (p, i) => {
       let verify: OpenPr['verify'] = 'unknown';
-      try {
-        const runs = (await gh<{ check_runs: Array<{ name: string; status: string; conclusion: string | null }> }>(`repos/${REPO}/commits/${p.head.sha}/check-runs?check_name=verify&per_page=10`)).check_runs.filter((c) => c.name === 'verify');
-        verify = runs.some((c) => c.conclusion === 'success') ? 'success' : runs.some((c) => c.status !== 'completed') ? 'pending' : runs.some((c) => ['failure', 'cancelled', 'timed_out'].includes(c.conclusion ?? '')) ? 'failure' : 'missing';
+      if (withVerify && i < 20) try {
+        // the NEWEST non-skipped run decides
+        const runs = (await gh<{ check_runs: Array<{ id: number; name: string; status: string; conclusion: string | null; started_at: string | null }> }>(`repos/${REPO}/commits/${p.head.sha}/check-runs?check_name=verify&per_page=20`)).check_runs
+          .filter((c) => c.name === 'verify' && c.conclusion !== 'skipped' && c.conclusion !== 'neutral')
+          .sort((a, b) => (Date.parse(b.started_at ?? '') || 0) - (Date.parse(a.started_at ?? '') || 0) || b.id - a.id);
+        const v = runs[0];
+        verify = !v ? 'missing' : v.status !== 'completed' ? 'pending' : v.conclusion === 'success' ? 'success' : 'failure';
       } catch { verify = 'unknown'; }
       return { number: p.number, title: p.title, draft: p.draft, head_sha: p.head.sha, verify, updated_at: p.updated_at };
     }));
@@ -43,18 +50,47 @@ async function openPrs(): Promise<OpenPr[] | Unavailable> {
 
 async function mergedPrs(prodSha: string | null, nowMs: number): Promise<MergedPr[] | Unavailable> {
   try {
-    const list = await gh<Array<{ number: number; title: string; merged_at: string | null; merge_commit_sha: string | null; base: { ref: string } }>>(`repos/${REPO}/pulls?state=closed&base=main&sort=updated&direction=desc&per_page=60`);
+    const list = await gh<Array<{ number: number; title: string; merged_at: string | null; merge_commit_sha: string | null }>>(`repos/${REPO}/pulls?state=closed&base=main&sort=updated&direction=desc&per_page=60`);
     const recent = list.filter((p) => p.merged_at && p.merge_commit_sha && nowMs - Date.parse(p.merged_at) <= DAY);
-    return await Promise.all(recent.map(async (p) => {
-      let in_prod: boolean | null = null;
-      if (prodSha) {
-        try { in_prod = inProdFromCompare((await gh<{ status: string }>(`repos/${REPO}/compare/${p.merge_commit_sha}...${prodSha}`)).status); } catch { in_prod = null; }
-      }
-      return { number: p.number, title: p.title, merged_at: p.merged_at!, merge_sha: p.merge_commit_sha!, in_prod };
-    }));
+    // ONE compare prod...main: the commits main has that production does not. A merge among them is not live yet;
+    // any other merge is an ancestor of prod (in_prod). A failed compare is unknown for all, never false.
+    let notLive: Set<string> | null = null;
+    let status: string | null = null;
+    if (prodSha) {
+      try {
+        const c = await gh<{ status: string; total_commits: number; commits: Array<{ sha: string }> }>(`repos/${REPO}/compare/${prodSha}...main?per_page=250`);
+        status = c.status;
+        if (c.total_commits <= c.commits.length) notLive = new Set(c.commits.map((x) => x.sha));
+      } catch { status = null; }
+    }
+    return recent.map((p) => {
+      return { number: p.number, title: p.title, merged_at: p.merged_at!, merge_sha: p.merge_commit_sha!, in_prod: inProdFromProdCompare(status, notLive, p.merge_commit_sha!) };
+    });
   } catch (e) {
     return unavailable(`GitHub merged PRs: ${(e as Error).message}`);
   }
+}
+
+/**
+ * PRs shipped to main: GitHub search counts of PRs merged into main (merge commits and squash landings alike: the same
+ * "PR landing" rule as the benchmark script), today (America/New_York), 7 and 30 days; reverts in 30 days by the
+ * benchmark lib's isRevert rule applied to each merged PR's title. 4 search calls. Any failure is unavailable, never 0.
+ */
+async function shipped(nowMs: number): Promise<Shipped | Unavailable> {
+  const today = nyDayStart(nowMs);
+  const iso = (d: number) => new Date(nowMs - d * DAY).toISOString().slice(0, 19) + 'Z';
+  const count = async (since: string): Promise<number | Unavailable> => {
+    try { return (await gh<{ total_count: number; incomplete_results: boolean }>(`search/issues?q=${encodeURIComponent(`repo:${REPO} is:pr is:merged base:main merged:>=${since}`)}&per_page=1`)).total_count; }
+    catch (e) { return unavailable(`GitHub search: ${(e as Error).message}`); }
+  };
+  const [t, d7, d30] = await Promise.all([count(today), count(iso(7)), count(iso(30))]);
+  let reverts: number | Unavailable;
+  try {
+    const r = await gh<{ total_count: number; items: Array<{ number: number; title: string }> }>(`search/issues?q=${encodeURIComponent(`repo:${REPO} is:pr is:merged base:main merged:>=${iso(30)} Revert in:title`)}&per_page=100`);
+    reverts = r.total_count > 100 ? unavailable('more than 100 Revert-titled PRs: count would be partial')
+      : r.items.filter((i) => isRevert({ sha: String(i.number), date: '', subject: `Merge pull request #${i.number} from ${REPO.split('/')[0]}/pr`, body: i.title })).length;
+  } catch (e) { reverts = unavailable(`GitHub search: ${(e as Error).message}`); }
+  return { today: t, d7, d30, reverts_30d: reverts, today_starts_at: today };
 }
 
 async function cronSummary(sinceIso: string): Promise<CronSummary | Unavailable> {
@@ -91,12 +127,18 @@ async function statusRows(): Promise<StatusRow[] | Unavailable> {
   return (data ?? []) as StatusRow[];
 }
 
+let ghCache: { at: number; prodSha: string | null; open: OpenPr[] | Unavailable; merged: MergedPr[] | Unavailable; shipped: Shipped | Unavailable } | null = null;
+
 export async function gatherOrbital(nowMs = Date.now()): Promise<Gathered> {
   const prodSha = process.env.VERCEL_GIT_COMMIT_SHA || null;
   const since = new Date(nowMs - DAY).toISOString();
-  const [open, merged, cron, cred, incidents, fires, status] = await Promise.all([
-    openPrs(),
-    mergedPrs(prodSha, nowMs),
+  const withToken = !!process.env.GITHUB_TOKEN;
+  const ghTtl = withToken ? 2 * 60_000 : 10 * 60_000;
+  if (!ghCache || nowMs - ghCache.at > ghTtl || ghCache.prodSha !== prodSha) {
+    const [open, merged, ship] = await Promise.all([openPrs(withToken), mergedPrs(prodSha, nowMs), shipped(nowMs)]);
+    ghCache = { at: nowMs, prodSha, open, merged, shipped: ship };
+  }
+  const [cron, cred, incidents, fires, status] = await Promise.all([
     cronSummary(since).catch((e) => unavailable(`cron: ${(e as Error).message}`)),
     credentialHealth().catch((e) => unavailable(`credential-health: ${(e as Error).message}`)),
     countOrUnavailable('ops_incidents', (q) => q.select('incident_key', { count: 'exact', head: true }).eq('status', 'open')).catch((e) => unavailable(`ops_incidents: ${(e as Error).message}`)),
@@ -105,7 +147,8 @@ export async function gatherOrbital(nowMs = Date.now()): Promise<Gathered> {
   ]);
   const chat = process.env.ORBITAL_RELEASE_CHAT_URL;
   return {
-    now: new Date(nowMs).toISOString(), prodSha, open, merged, cron, credentialHealth: cred, openIncidents: incidents, alertFires24h: fires, status,
+    now: new Date(nowMs).toISOString(), prodSha, open: ghCache.open, merged: ghCache.merged, cron, credentialHealth: cred, openIncidents: incidents, alertFires24h: fires, status,
     releaseChatUrl: chat && /^https:\/\/claude\.ai\//.test(chat) ? chat : null,
+    shipped: ghCache.shipped, githubMode: withToken ? 'token' : 'anonymous',
   };
 }
