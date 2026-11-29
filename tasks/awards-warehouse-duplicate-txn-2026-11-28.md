@@ -63,6 +63,10 @@ Pre-guard history: before A1b (2026-10-04), the date-bounded MERGE inserted 126 
 
 ## A. Sizing for Claude Local (read-only)
 
+**Measured (Claude Local, 2026-11-29, relayed by Agent 4):** **140 `txn_id`s, each exactly twice** (140 extra rows).
+
+"Exactly twice" fits the archive-overlap class: one transaction landed by two files. A re-dated MERGE copy would also be a pair, so A2 below still decides each pair's class before any cleanup. A1 (the obligation double-counted) and A2 are still to run.
+
 ```sql
 -- A1. How many keys repeat, how many extra rows, and how much obligation they double-count
 SELECT COUNT(*) AS dup_keys, SUM(n - 1) AS extra_rows, SUM(extra_obligation) AS extra_obligation
