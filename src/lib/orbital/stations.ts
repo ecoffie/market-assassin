@@ -24,10 +24,14 @@ export const STATION_SESSIONS: Array<{ session: string; station: string }> = [
   { session: 'session_01Ca6bgnN7AvPkPDS8wzaeac', station: 'local' },   // Claude Local
 ];
 
-/** Stations whose agents review rather than commit: "No report" there is expected, and the board says why. */
+/** Stations whose work does not show up as commits: until Release Bay's writer reports them, the board says so. */
+export const NOT_ON_GITHUB = 'Work not visible on GitHub \u2014 reported by Release Bay';
 export const NON_COMMITTING_STATIONS: Record<string, string> = {
-  reviewerA: "Reviewers don't commit: verdicts go to Release Bay by message",
-  reviewerB: "Reviewers don't commit: verdicts go to Release Bay by message",
+  reviewerA: NOT_ON_GITHUB,
+  reviewerB: NOT_ON_GITHUB,
+  watcher: NOT_ON_GITHUB,
+  local: NOT_ON_GITHUB,
+  agent4: NOT_ON_GITHUB, // Release Bay
 };
 
 /** The LAST Claude-Session trailer in a commit message, or null. */

@@ -174,8 +174,11 @@ describe('GitHub-derived stations', () => {
   });
   it('unavailable GitHub stations leave stations absent ("No report"), never invented', () => {
     const a = buildState(base({ githubStations: unavailable('GitHub commits: HTTP 403') })).agents;
-    expect(Object.keys(a).sort()).toEqual(['reviewerA', 'reviewerB']); // only the honest "reviewers don't commit" labels
-    expect(a.reviewerB).toMatchObject({ state: null, job: expect.stringMatching(/Reviewers don't commit/) });
+    expect(Object.keys(a).sort()).toEqual(['agent4', 'local', 'reviewerA', 'reviewerB', 'watcher']); // only honest labels
+    for (const k of ['agent4', 'local', 'reviewerA', 'reviewerB', 'watcher']) expect(a[k]).toMatchObject({ state: null, job: 'Work not visible on GitHub \u2014 reported by Release Bay' });
+    // a committing station seen on GitHub keeps its real work, not the label
+    const seen = buildState(base({ githubStations: { agent4: { state: 'working', job: '#1 x', updated: NOW, prs: [1], source: 'github' as const } } })).agents;
+    expect(seen.agent4).toMatchObject({ state: 'working', job: '#1 x' });
   });
 });
 
@@ -222,5 +225,16 @@ describe('an empty orbital_status never renders 0 or "Nothing waiting"', () => {
     expect(src).toMatch(/set\('riDesk', NEEDS_REPORTED \?/);
     expect(src).toMatch(/!NEEDS_REPORTED \? NOT_REPORTED : list\.length/); // approval checkpoint
     expect(src).not.toMatch(/'No work on the feed\.'/);
+  });
+});
+
+describe('labels show current work and push age, never blank', () => {
+  it('the scene puts short work text plus "pushed N min ago" on the label and the full text on hover; unknown keeps its job text', () => {
+    const src = readFileSync(join(__dirname, '../../..', 'src/app/admin/orbital/orbital-scene.js'), 'utf8');
+    expect(src).toMatch(/const fullJob = st === 'unknown' \? \(\(a && a\.job\) \|\| why \|\| 'No report'\)/);
+    expect(src).toMatch(/' \\u00b7 pushed ' \+ relAgo\(a\.updated\)/);
+    expect(src).toMatch(/fullJob\.length > 50 \? fullJob\.slice\(0, 49\)/);
+    expect(src).toMatch(/lab\.title = agentName\(id\) \+ ': ' \+ fullJob \+ ago/);
+    expect(src).not.toMatch(/\bjobTxt\b/); // the renamed variable must be gone everywhere (it crashed the scene)
   });
 });
