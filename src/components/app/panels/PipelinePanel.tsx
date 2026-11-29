@@ -15,11 +15,14 @@ import { useDodaacNames } from '@/components/app/useDodaacNames';
 import PursuitAssignment from './PursuitAssignment';
 import PursuitComments from './PursuitComments';
 import SavedOnMapList from '../saved/SavedOnMapList';
+import { PursuitOutcomeBadge } from '../pipeline/PursuitOutcomeBadge';
 import SavedSearchesList from '../saved/SavedSearchesList';
 import MindyLoader from '@/components/app/MindyLoader';
 import TabAskBox from '@/components/app/TabAskBox';
 import { isTabAskEnabled, type TabAskCount } from '@/lib/app/tab-ask';
 import { pipelineAskAdapter, pursuitMatches, type PipelineAskParams } from '@/lib/app/tab-ask-adapters/pipeline';
+import { dedupePipelineRows, COMPLETED_PIPELINE_STAGES } from '@/lib/pipeline/visibility';
+import { confirmDialog } from '@/components/app/ConfirmDialog';
 
 interface PipelinePanelProps {
   email: string | null;
@@ -294,16 +297,8 @@ export default function PipelinePanel({ email, tier, onPanelChange }: PipelinePa
         // Dedupe (#54 — Eric: "we still have duplicates in our pipeline"). Same
         // notice_id (or title when no notice_id) under the same owner = one
         // pursuit. Keep the most recently created so stage edits aren't lost.
-        const byKey = new Map<string, PipelineOpportunity>();
-        for (const o of rawOpps) {
-          const owner = (o.owner_email || o.user_email || '').toLowerCase();
-          const key = `${owner}::${(o.notice_id || o.title || o.id).toLowerCase().trim()}`;
-          const existing = byKey.get(key);
-          if (!existing || new Date(o.created_at || 0) > new Date(existing.created_at || 0)) {
-            byKey.set(key, o);
-          }
-        }
-        const opps: PipelineOpportunity[] = Array.from(byKey.values());
+        // Shared with Ask Mindy's get_my_pipeline so its counts match this page.
+        const opps: PipelineOpportunity[] = dedupePipelineRows(rawOpps);
         // Annotate has_drafts + draft_count from the library auto-archive.
         // Per Eric (2026-05-27): "how do we know which ones have [drafts]".
         // We match library entries to pursuits by title containment since
@@ -427,8 +422,8 @@ export default function PipelinePanel({ email, tier, onPanelChange }: PipelinePa
   // showArchived on — they live in DB for audit but should not be
   // visible by default on either board or list view.
   const nonArchivedOpps = showArchived ? opportunities : opportunities.filter(opp => !opp.is_archived);
-  const activeOpportunities = nonArchivedOpps.filter(opp => !['won', 'lost', 'no_bid'].includes(opp.stage));
-  const completedOpportunities = nonArchivedOpps.filter(opp => ['won', 'lost', 'no_bid'].includes(opp.stage));
+  const activeOpportunities = nonArchivedOpps.filter(opp => !COMPLETED_PIPELINE_STAGES.has(opp.stage));
+  const completedOpportunities = nonArchivedOpps.filter(opp => COMPLETED_PIPELINE_STAGES.has(opp.stage));
   const stageScoped = showCompleted ? nonArchivedOpps : activeOpportunities;
 
   // Notice-type categorization. Bucket the free-text sam notice_type
@@ -740,7 +735,7 @@ export default function PipelinePanel({ email, tier, onPanelChange }: PipelinePa
 
   const removeOpportunity = async () => {
     if (!email || !selectedOpportunity) return;
-    if (!confirm('Remove this opportunity from your pipeline?')) return;
+    if (!(await confirmDialog({ title: 'Remove this opportunity from your pipeline?', confirmLabel: 'Remove', cancelLabel: 'Keep it', danger: true }))) return;
 
     setIsSaving(true);
     setError(null);
@@ -2139,6 +2134,9 @@ function PipelineEditDrawer({
               })()}
             </div>
           </div>
+
+          {/* Outcome Loop step 1: what happened to this pursuit's solicitation (renders nothing while the flag is off). */}
+          <PursuitOutcomeBadge email={email} pursuitId={opportunity.id} stage={stage} onSuggestStage={(next) => setStage(next as PipelineStage)} />
 
           <div className="grid md:grid-cols-2 gap-4">
             <label className="block">

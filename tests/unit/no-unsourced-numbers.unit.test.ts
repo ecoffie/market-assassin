@@ -19,14 +19,14 @@ import { join } from 'node:path';
 const SURFACES: Record<string, Array<[claim: string, reason: string]>> = {
   'src/app/page.tsx': [],
   'src/app/mindy-landing/page.tsx': [
-    ['9,900+', 'claim about Mindy’s own users (GovCon Giants): held for Eric’s decision'],
+    ['9,900+', 'GovCon Giants claim: Eric approved keeping, 2026-11-28'],
     ['$1,490', 'price (c): matches src/lib/mcp/packages.ts'],
     ['$1,788', 'price (c): twelve monthly Pro payments, the annual comparison'],
   ],
   'src/app/mindy-day/confirmed/page.tsx': [],
   'src/app/home-redesign/page.tsx': [
-    ['$50M', 'GovCon Giants client award total: held for Eric’s decision'],
-    ['2,000+', 'GovCon Giants students trained: held for Eric’s decision'],
+    ['$50M', 'GovCon Giants claim: Eric approved keeping, 2026-11-28'],
+    ['2,000+', 'GovCon Giants claim: Eric approved keeping, 2026-11-28'],
     ['5+', 'product deliverable (matched opportunities in the workshop), not a stat'],
     ['100%', '"100% Free Access": an offer term, not a stat'],
   ],
@@ -78,7 +78,7 @@ const SURFACES: Record<string, Array<[claim: string, reason: string]>> = {
   'src/app/glossary/[slug]/page.tsx': [],
   'src/app/glossary/page.tsx': [],
   'src/app/lifetime/page.tsx': [
-    ['$4,997', 'legacy course price (GovCon Giants offer): held for Eric’s decision'],
+    ['$4,997', 'price (c): the Founders Lifetime offer price itself'],
     ['$1,490', 'price (c): matches src/lib/mcp/packages.ts'],
   ],
   'src/app/mcp/about/page.tsx': [],
@@ -160,6 +160,11 @@ describe('no unsourced numbers on swept customer-facing surfaces', () => {
     const agency = readFileSync(join(process.cwd(), 'src/app/agencies/[slug]/page.tsx'), 'utf8');
     expect(agency).not.toMatch(/\bCVE verified\b/);
     expect(agency).toContain('veterans.certify.sba.gov');
+  });
+
+  it('/lifetime makes no legacy-course claims (Eric, 2026-11-28: "remove lifetime claims only")', () => {
+    const lifetime = readFileSync(join(process.cwd(), 'src/app/lifetime/page.tsx'), 'utf8');
+    expect(lifetime).not.toMatch(/legacy course|paid \$4,997|lifetime course access cost|stay longer/);
   });
 
   it('corpus counts on these pages come from marketing-stats.ts, not hand-typed', () => {

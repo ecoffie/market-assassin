@@ -241,6 +241,97 @@ describe('GET /callback', () => {
   });
 });
 
+describe('callback logging (a failed connect leaves a diagnosable trail; no secrets)', () => {
+  const cb = (q: string, cookie?: string) => new NextRequest(`https://getmindy.ai/api/app/connected-apps/callback?${q}`, cookie ? { headers: { cookie: `mindy_ca_bind=${cookie}` } } : undefined);
+  let lines: Array<{ line: string; level: string; e: Record<string, unknown> }> = [];
+  beforeEach(async () => {
+    lines = [];
+    const { setOAuthLoggerForTest } = await import('@/lib/connected-apps/oauth-log');
+    setOAuthLoggerForTest((line, level) => lines.push({ line, level, e: JSON.parse(line) }));
+  });
+  afterEach(async () => { (await import('@/lib/connected-apps/oauth-log')).setOAuthLoggerForTest(null); });
+  const all = () => lines.map((l) => l.line).join('\n');
+  const noSecrets = (extra: string[] = []) => {
+    for (const s of ['owner@acme.com', 'g-secret', 'state-secret', 'mindy_ca_bind', ...extra]) expect(all()).not.toContain(s);
+  };
+
+  it('start and callback share a flow reference; start alone is the trace of a provider page that never redirected', async () => {
+    const { state, cookie } = await start();
+    const startLine = lines.find((l) => l.e.step === 'start')!;
+    expect(startLine.e).toMatchObject({ event: 'connected_apps.oauth', outcome: 'ok', stage: 'consent_url', provider: 'google', caps: ['file'], return_path: '/app', owner_domain: 'acme.com' });
+    expect(startLine.e.owner_ref).toMatch(/^[0-9a-f]{12}$/);
+    expect(all()).not.toContain(state);
+    expect(all()).not.toContain(cookie);
+    noSecrets();
+    const { GET } = await import('./callback/route');
+    await GET(cb(`error=access_denied&error_description=${encodeURIComponent('The app is being tested and can only be accessed by approved testers')}&state=${encodeURIComponent(state)}`, cookie));
+    const cbLine = lines.find((l) => l.e.step === 'callback')!;
+    expect(cbLine.e.flow).toBe(startLine.e.flow);
+    expect(cbLine.e.owner_ref).toBe(startLine.e.owner_ref);
+    expect(cbLine.e).toMatchObject({ outcome: 'error', stage: 'provider_redirect', reason: 'access_denied', provider: 'google', provider_detail: 'The app is being tested and can only be accessed by approved testers' });
+    expect(cbLine.level).toBe('warn');
+  });
+
+  it('a token-exchange failure logs the stage, the code and the sanitized provider description; never the code or tokens', async () => {
+    const { state, cookie } = await start();
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: 'invalid_client', error_description: 'Unauthorized client ya29.ThisLooksLikeATokenValue0123456789' }), { status: 401 })));
+    const { GET } = await import('./callback/route');
+    const r = await GET(cb(`code=AUTHCODE-4/0AbcdefSecretCode&state=${encodeURIComponent(state)}`, cookie));
+    const e = lines.find((l) => l.e.step === 'callback')!;
+    expect(e.level).toBe('error');
+    expect(e.e).toMatchObject({ stage: 'token_exchange', reason: 'invalid_client', provider_detail: 'Unauthorized client [redacted]' });
+    noSecrets(['AUTHCODE', '4/0Abcdef', 'ya29']);
+    // The browser still gets only the sanitized code.
+    expect(r.headers.get('location')).not.toContain('Unauthorized');
+  });
+
+  it('an identity failure is logged as stage identity', async () => {
+    const { state, cookie } = await start();
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => (String(url).includes('token')
+      ? new Response(JSON.stringify({ access_token: 'AT-SECRET', expires_in: 3600, scope: 'openid' }))
+      : new Response('{}', { status: 403 }))));
+    const { GET } = await import('./callback/route');
+    await GET(cb(`code=c1&state=${encodeURIComponent(state)}`, cookie));
+    expect(lines.find((l) => l.e.step === 'callback')!.e).toMatchObject({ stage: 'identity', reason: 'identity_http_403' });
+    noSecrets(['AT-SECRET']);
+  });
+
+  it('a save failure is logged as stage save with a generic reason', async () => {
+    const { state, cookie } = await start();
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => (String(url).includes('token')
+      ? new Response(JSON.stringify({ access_token: 'AT-SECRET', refresh_token: 'RT-SECRET', expires_in: 3600, scope: 'openid' }))
+      : new Response(JSON.stringify({ sub: 'g-1', email: 'owner@acme.com' })))));
+    h.save.mockRejectedValueOnce(new Error('duplicate key value violates unique constraint (owner@acme.com)'));
+    const { GET } = await import('./callback/route');
+    await GET(cb(`code=c1&state=${encodeURIComponent(state)}`, cookie));
+    expect(lines.find((l) => l.e.step === 'callback')!.e).toMatchObject({ stage: 'save', reason: 'connect_failed', provider_detail: 'Error' });
+    noSecrets(['AT-SECRET', 'RT-SECRET', 'duplicate key']);
+  });
+
+  it('success logs connected with the granted scopes and no tokens', async () => {
+    const { state, cookie } = await start();
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => (String(url).includes('token')
+      ? new Response(JSON.stringify({ access_token: 'AT-SECRET', refresh_token: 'RT-SECRET', expires_in: 3600, scope: 'openid https://www.googleapis.com/auth/drive.file' }))
+      : new Response(JSON.stringify({ sub: 'g-1', email: 'owner@acme.com' })))));
+    const { GET } = await import('./callback/route');
+    await GET(cb(`code=c1&state=${encodeURIComponent(state)}`, cookie));
+    const e = lines.find((l) => l.e.step === 'callback')!;
+    expect(e.level).toBe('info');
+    expect(e.e).toMatchObject({ outcome: 'ok', stage: 'connected', granted_scopes: ['openid', 'https://www.googleapis.com/auth/drive.file'] });
+    noSecrets(['AT-SECRET', 'RT-SECRET']);
+  });
+
+  it('a bad state is logged with the provider error it carried; a browser mismatch is logged too', async () => {
+    const { GET } = await import('./callback/route');
+    await GET(cb('error=access_denied&error_description=Access%20blocked&state=bogus.sig'));
+    expect(lines[0].e).toMatchObject({ step: 'callback', outcome: 'error', stage: 'state', reason: 'invalid_state', provider_detail: 'access_denied: Access blocked' });
+    const { state } = await start();
+    await GET(cb(`code=c1&state=${encodeURIComponent(state)}`));
+    expect(lines.at(-1)!.e).toMatchObject({ stage: 'state', reason: 'browser_mismatch' });
+    noSecrets([state]);
+  });
+});
+
 describe('GET / DELETE', () => {
   it('list and disconnect run in the acting scope only', async () => {
     const { GET, DELETE } = await import('./route');

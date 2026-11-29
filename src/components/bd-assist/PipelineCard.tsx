@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { confirmDialog } from '@/components/app/ConfirmDialog';
 
 export interface PipelineCardProps {
   item: {
@@ -155,7 +156,7 @@ export default function PipelineCard({ item, accent, currentUserEmail, onStageCh
             <button
               onClick={(e) => {
                 e.stopPropagation();
-                if (confirm('Remove this pursuit from your list?')) onDelete(item.id);
+                void confirmDialog({ title: 'Remove this pursuit from your list?', confirmLabel: 'Remove', cancelLabel: 'Keep it', danger: true }).then((ok) => { if (ok) onDelete(item.id); });
               }}
               className="px-2 py-1 bg-red-500/10 hover:bg-red-500/20 text-red-400 text-[10px] rounded font-medium transition-colors"
               title="Delete"

@@ -6,7 +6,7 @@
  * USASpending-derived, commodity, metered). credits: 5. `_meta` always ships;
  * `_ai_hint` OFF by default.
  */
-import { queryExpiringContracts, type ExpiringContract } from '@/lib/recompete/query';
+import { queryExpiringContracts, type ExpiringContract, type PoolRow } from '@/lib/recompete/query';
 import {
   resolveVehicleOrderingEnds,
   rollupOrdersByVehicle,
@@ -18,6 +18,7 @@ import { normalizeStateCode } from '@/lib/utils/us-states';
 import type { IgnoredArg } from '@/lib/mcp/result-contract';
 import {
   setAsideLabelFromRecord,
+  applyParentVehicleFallback,
   competitionFactsFor,
   competitionCounts,
   usaspendingCompetitionLookup,
@@ -104,13 +105,22 @@ export function fillAwardRecordFields<T extends ExpiringContract & WithCompetiti
  * least-competition answer ranks — were "not checked" (36C24823P1069, 36C25024P1895). Now (Agent 4, 2026-11-28):
  *   1. the row matches the query's set-aside group: its stored set-aside is one of eligible_set_asides when given,
  *      otherwise any small-business set-aside (not full and open, not unknown);
- *   2. larger total_obligation (else potential_total_value);
- *   3. sooner end date;  4. contract_id (stable tie-break).
+ *   2. stored offers (search depth, 2026-11-29): 1-2 offers recorded first, then not recorded, then 3+ recorded. A null
+ *      (not reported) is never read as low competition;
+ *   3. larger total_obligation (else potential_total_value);
+ *   4. sooner end date;  5. contract_id (stable tie-break).
+ * The same order ranks the WHOLE filtered set on stored signals when competition is on (queryExpiringContracts
+ * competitionPool), so the top rows can come from anywhere in the market, not the first page by end date.
  * Every row is still returned in its original order; rows past the cap stay not_checked.
  */
 export function orderLookupCandidates(
-  rows: Array<Pick<ExpiringContract, 'contract_id' | 'set_aside_type' | 'period_of_performance_current_end'> & { total_obligation?: number | null; potential_total_value?: number | null }>,
+  rows: Array<Pick<ExpiringContract, 'contract_id' | 'set_aside_type' | 'period_of_performance_current_end'> & { total_obligation?: number | null; potential_total_value?: number | null; number_of_offers?: number | string | null; competition_type?: string | null }>,
   eligible?: string[] | null,
+  /**
+   * The question's competition intent (2026-11-29): 'offers' ("one or two offers") puts recorded low offers ahead of
+   * the set-aside group; 'not_competed' ("sole source") puts a recorded not-competed award first.
+   */
+  intent?: CompetitionIntentKey | null,
 ): string[] {
   const elig = new Set((eligible || []).map((e) => e.trim().toUpperCase()).filter(Boolean));
   const fullOpen = (sa: string) => /full\s*(&|and)\s*open|no set.?aside|unrestricted/i.test(sa);
@@ -120,14 +130,44 @@ export function orderLookupCandidates(
     return elig.size ? elig.has(v.toUpperCase()) : !fullOpen(v);
   };
   const value = (r: (typeof rows)[number]) => Number(r.total_obligation ?? r.potential_total_value ?? 0) || 0;
+  const offersRank = (r: (typeof rows)[number]) => {
+    if (r.number_of_offers == null || r.number_of_offers === '') return 1;
+    const n = Number(r.number_of_offers);
+    return !Number.isFinite(n) || n < 1 ? 1 : n <= 2 ? 0 : 2;
+  };
+  const notCompeted = (r: (typeof rows)[number]) => (NOT_COMPETED_RE.test(String(r.competition_type ?? '')) ? 0 : 1);
   const seen = new Set<string>();
   const uniq = rows.filter((r) => r.contract_id && !seen.has(r.contract_id) && (seen.add(r.contract_id), true));
   return uniq
-    .map((r) => ({ r, g: inGroup(r.set_aside_type) ? 0 : 1, v: value(r) }))
-    .sort((a, b) => a.g - b.g || b.v - a.v
+    .map((r) => ({ r, g: inGroup(r.set_aside_type) ? 0 : 1, o: offersRank(r), n: notCompeted(r), v: value(r) }))
+    .map((x) => ({ ...x, i: intent === 'offers' ? x.o : intent === 'not_competed' ? x.n : 0 }))
+    .sort((a, b) => a.i - b.i || a.g - b.g || a.o - b.o || b.v - a.v
       || String(a.r.period_of_performance_current_end ?? '9999').localeCompare(String(b.r.period_of_performance_current_end ?? '9999'))
       || String(a.r.contract_id).localeCompare(String(b.r.contract_id)))
     .map((x) => x.r.contract_id);
+}
+
+/** Which competition intent leads the ranking. */
+export type CompetitionIntentKey = 'offers' | 'not_competed';
+const NOT_COMPETED_RE = /\bnot competed\b|not available for competition/i;
+
+/**
+ * Intent filters (Agent 4, 2026-11-29): "one or two offers" → max_offers; "sole source / no competition" →
+ * competition='not_competed'. Both given = either matches. A row matches only on a KNOWN fact (recorded or looked up):
+ * offers not reported and rows not checked are left out and counted, never read as low competition.
+ */
+export function intentMatch(
+  c: { number_of_offers?: number | string | null; competition?: { class?: string | null; offers_received?: number | null } | null; competition_type?: string | null },
+  f: { max_offers?: number; competition?: 'not_competed' },
+): 'match' | 'no_match' | 'unknown' {
+  const offersRaw = c.number_of_offers ?? c.competition?.offers_received ?? null;
+  const offers = offersRaw == null || offersRaw === '' ? null : Number(offersRaw);
+  const cls = c.competition?.class ?? (NOT_COMPETED_RE.test(String(c.competition_type ?? '')) ? 'not_competed' : null);
+  const results: Array<'match' | 'no_match' | 'unknown'> = [];
+  if (f.max_offers) results.push(offers == null || !Number.isFinite(offers) || offers < 1 ? 'unknown' : offers <= f.max_offers ? 'match' : 'no_match');
+  if (f.competition === 'not_competed') results.push(!cls || cls === 'unknown' ? 'unknown' : cls === 'not_competed' ? 'match' : 'no_match');
+  if (results.includes('match')) return 'match';
+  return results.includes('unknown') ? 'unknown' : 'no_match';
 }
 
 export type ExpiringOrderInWindow = ExpiringContract & WithCompetition & {
@@ -193,6 +233,10 @@ export interface ExpiringContractsToolInput {
    */
   eligible_set_asides?: string[];
   limit?: number;
+  /** "One or two offers last time": keep contracts whose recorded or looked-up offer count is 1..max_offers. */
+  max_offers?: number;
+  /** "Sole source / no competition last time": keep contracts recorded or looked up as not competed. */
+  competition?: 'not_competed';
 }
 
 export interface ExpiringContractsToolResult {
@@ -251,6 +295,15 @@ export interface ExpiringContractsToolResult {
       offers_reported: number; set_aside_reported: number; from_parent_vehicle: number;
       /** Rows whose offer count is the parent VEHICLE's (the order's own record had none). */
       offers_from_parent_vehicle: number;
+      /** all_matching = every row matching the filters was ranked on stored signals; returned_rows = only the rows listed. */
+      ranked_from: 'all_matching' | 'returned_rows';
+      /** How many contracts were ranked, and how many of the top were looked up. */
+      ranked: number;
+      looked_up: number;
+      /** The ranking stopped at its row bound; more contracts matched than were ranked. */
+      ranking_truncated?: true;
+      /** The question's intent filter (max_offers / competition) and what it kept and left out. */
+      intent?: { max_offers?: number; competition?: 'not_competed'; matched: number; no_match: number; not_reported: number; not_checked: number; line: string };
       /** Cite this line: "Competition checked on X of Y …; offers reported on N …". */
       coverage_line: string;
     };
@@ -265,6 +318,12 @@ export async function expiringContracts(
     competition?: boolean | { lookup?: CompetitionLookup; budgetMs?: number };
   } = {},
 ): Promise<ExpiringContractsToolResult> {
+  // Intent filters read competition facts, so they turn the lookups on (the stdio server does not pass competition).
+  const maxOffers = Number.isInteger(input.max_offers) && (input.max_offers as number) >= 1 && (input.max_offers as number) <= 10 ? input.max_offers as number : undefined;
+  const intentFilter = { ...(maxOffers ? { max_offers: maxOffers } : {}), ...(input.competition === 'not_competed' ? { competition: 'not_competed' as const } : {}) };
+  const hasIntent = Object.keys(intentFilter).length > 0;
+  const intentKey: CompetitionIntentKey | null = intentFilter.competition && !intentFilter.max_offers ? 'not_competed' : intentFilter.max_offers ? 'offers' : null;
+  if (hasIntent && !deps.competition) deps = { ...deps, competition: true };
   const naicsGiven = input.naicsCodes?.length ? input.naicsCodes : input.naics;
   const naicsArg = resolveNaicsArg(naicsGiven);
   const stateArg = resolveStateArg(input.state);
@@ -309,6 +368,8 @@ export async function expiringContracts(
     likelihood: input.likelihood,
     eligibleSetAsides: input.eligible_set_asides,
     limit: input.limit,
+    // Search depth: with competition on, rank the WHOLE filtered set on stored signals and bring the top rows in.
+    ...(deps.competition ? { competitionPool: { rank: (rows: PoolRow[]) => orderLookupCandidates(rows, input.eligible_set_asides, intentKey), top: COMPETITION_LOOKUP_CAP } } : {}),
   });
   // B2 — orders under a vehicle are rolled up, not listed as recompetes. The parent's ordering
   // end is looked up (shared award-detail fetch, cached); failures stay UNKNOWN.
@@ -336,51 +397,59 @@ export async function expiringContracts(
     });
   // Competition: the returned standalone contracts first, then in-window orders, capped.
   let competitionMeta: ExpiringContractsToolResult['_meta']['competition'];
+  let intentMeta: NonNullable<ExpiringContractsToolResult['_meta']['competition']>['intent'];
   let withCompetition: Array<ExpiringContract & WithCompetition> = standalone;
   let ordersOut: ExpiringOrderInWindow[] = expiringOrders;
   if (deps.competition) {
     const opt = typeof deps.competition === 'object' ? deps.competition : {};
     const candidates = [...standalone, ...expiringOrders].map((c) => c.contract_id).filter(Boolean) as string[];
     // Which rows get the capped lookup: ordered by what the answer ranks on, not end date alone (Agent 4 D1c).
-    const toCheck = orderLookupCandidates([...standalone, ...expiringOrders], input.eligible_set_asides)
-      .slice(0, COMPETITION_LOOKUP_CAP);
+    // Search depth: the top of the full-set ranking when the pool ran; otherwise the returned rows, ordered the same way.
+    const poolOk = !!res.pool && !res.pool.degraded && res.pool.top_ids.length > 0;
+    const present = new Set(candidates);
+    const toCheck = poolOk
+      ? res.pool!.top_ids.filter((id) => present.has(id)).slice(0, COMPETITION_LOOKUP_CAP)
+      : orderLookupCandidates([...standalone, ...expiringOrders], input.eligible_set_asides, intentKey).slice(0, COMPETITION_LOOKUP_CAP);
     const lookup = opt.lookup ?? usaspendingCompetitionLookup;
     const started = Date.now();
     const budgetMs = opt.budgetMs ?? 10_000;
     // The row's agency / incumbent confirm a raw-PIID resolution (competition-facts pickUniqueAward).
     const hints = new Map([...standalone, ...expiringOrders].map((c) => [c.contract_id, { agency: c.awarding_agency ?? null, recipient: c.incumbent_name ?? null }]));
     const facts = await competitionFactsFor(toCheck, lookup, { budgetMs, hints });
-    // Orders whose own record leaves competition OR the offer count unestablished: read the parent vehicle's record
-    // (same budget). Previously only class=unknown orders were sent, so an order classed from its own record but
-    // missing its offer count never got the vehicle's count — offers appeared on some orders and not others.
+    // Orders whose own record leaves competition OR the offer count unestablished read the parent vehicle's record
+    // (shared helper, same budget): Map recompete card, chat and MCP use the same rule.
     const orderParent = new Map(expiringOrders.filter((o) => o.parent_vehicle_id).map((o) => [o.contract_id, o.parent_vehicle_id as string]));
-    const needParent = [...facts].filter(([id, f]) => (f.class === 'unknown' || f.offers_received == null) && orderParent.has(id)).map(([id]) => id);
-    const remaining = budgetMs - (Date.now() - started);
-    if (needParent.length && remaining > 500) {
-      const parents = await competitionFactsFor([...new Set(needParent.map((id) => orderParent.get(id)!))], lookup, { budgetMs: remaining });
-      for (const id of needParent) {
-        const own = facts.get(id)!;
-        const p = parents.get(orderParent.get(id)!);
-        if (!p || p.source === 'none') continue;
-        if (own.class === 'unknown' && p.class !== 'unknown') {
-          // Competition from the vehicle; place and period stay the ORDER's own.
-          facts.set(id, { ...p, source: 'usaspending_parent_idv', offers_source: p.offers_received != null ? 'usaspending_parent_idv' : null, set_aside_source: p.set_aside_reported ? 'usaspending_parent_idv' : null, award_record: own.award_record ?? null, order_fair_opportunity: own.order_fair_opportunity ?? null, order_competed_among_holders: own.order_competed_among_holders ?? null, detail: `${p.detail} (read from the parent vehicle's record; the order's own record did not state it).` });
-        } else if (own.offers_received == null && p.offers_received != null) {
-          // Q27: borrowing the vehicle's offer count must not drop the vehicle's set-aside when the order has none.
-          const borrowSetAside = !own.set_aside_reported && !!p.set_aside_reported;
-          facts.set(id, {
-            ...own, offers_received: p.offers_received, offers_source: 'usaspending_parent_idv',
-            ...(borrowSetAside ? { set_aside_reported: p.set_aside_reported, set_aside: p.set_aside, set_aside_source: 'usaspending_parent_idv' as const } : {}),
-          });
-        }
-      }
-    }
+    await applyParentVehicleFallback(facts, orderParent, lookup, budgetMs - (Date.now() - started));
     const attach = <T extends ExpiringContract>(c: T): T & WithCompetition => {
       const f = facts.get(c.contract_id);
       return fillCompetitionColumns({ ...c, competition: f ?? null, competition_status: f ? 'checked' as const : 'not_checked' as const });
     };
-    withCompetition = standalone.map(attach);
-    ordersOut = expiringOrders.map(attach);
+    // Ranked rows lead (in rank order) so a reader sees the least-competition candidates first; the rest keep their order.
+    const rankAt = new Map(toCheck.map((id, i) => [id, i]));
+    const byRank = <T extends ExpiringContract>(list: T[]) => (poolOk
+      ? [...list].sort((a, b) => (rankAt.get(a.contract_id) ?? Infinity) - (rankAt.get(b.contract_id) ?? Infinity))
+      : list);
+    withCompetition = byRank(standalone).map(attach);
+    ordersOut = byRank(expiringOrders).map(attach);
+    // Intent filter: keep rows whose KNOWN facts match; count what was left out and why (never read as low).
+    if (hasIntent) {
+      const tally = { matched: 0, no_match: 0, not_reported: 0, not_checked: 0 };
+      const keep = <T extends ExpiringContract & WithCompetition>(c: T) => {
+        const m = intentMatch(c, intentFilter);
+        if (m === 'match') { tally.matched++; return true; }
+        if (m === 'no_match') tally.no_match++;
+        else if (c.competition_status === 'checked') tally.not_reported++;
+        else tally.not_checked++;
+        return false;
+      };
+      withCompetition = withCompetition.filter(keep);
+      ordersOut = ordersOut.filter(keep);
+      const what = [intentFilter.max_offers ? `${intentFilter.max_offers === 1 ? 'one offer' : `${intentFilter.max_offers} or fewer offers`}` : '', intentFilter.competition ? 'not competed' : ''].filter(Boolean).join(' or ');
+      intentMeta = {
+        ...intentFilter, ...tally,
+        line: `Kept only contracts recorded as ${what}: ${tally.matched} matched; ${tally.no_match} did not; ${tally.not_reported} looked up with no offer count or class reported and ${tally.not_checked} not looked up were left out (never counted as low competition).`,
+      };
+    }
     const counts = competitionCounts(facts.values());
     const allIds = new Set(candidates);
     const offersReported = [...facts.values()].filter((f) => f.offers_received != null).length;
@@ -396,7 +465,14 @@ export async function expiringContracts(
       set_aside_reported: setAsideReported,
       from_parent_vehicle: [...facts.values()].filter((f) => f.source === 'usaspending_parent_idv').length,
       offers_from_parent_vehicle: offersFromParent,
-      coverage_line: `Competition checked on ${facts.size} of ${allIds.size} contracts; offers reported on ${offersReported}${offersFromParent ? ` (${offersFromParent} from the parent vehicle)` : ''}, set-aside reported on ${setAsideReported}${notChecked ? `; ${notChecked} not checked (lookup cap)` : ''}.`,
+      ranked_from: poolOk ? 'all_matching' as const : 'returned_rows' as const,
+      ranked: poolOk ? res.pool!.ranked : allIds.size,
+      looked_up: toCheck.length,
+      ...(res.pool?.truncated ? { ranking_truncated: true } : {}),
+      ...(intentMeta ? { intent: intentMeta } : {}),
+      coverage_line: `${poolOk
+        ? `Ranked ${res.pool!.ranked}${res.pool!.truncated ? ' (the first, by contract id; more matched)' : ''} matching contracts on stored signals (set-aside fit, recorded offers, value, end date); looked up the top ${toCheck.length}. `
+        : ''}Competition checked on ${facts.size} of ${allIds.size} contracts; offers reported on ${offersReported}${offersFromParent ? ` (${offersFromParent} from the parent vehicle)` : ''}, set-aside reported on ${setAsideReported}${notChecked ? `; ${notChecked} not checked (lookup cap)` : ''}.${intentMeta ? ` ${intentMeta.line}` : ''}`,
     };
   }
   const applied: Record<string, unknown> = {};
@@ -409,6 +485,9 @@ export async function expiringContracts(
   if (input.max_value !== undefined) applied.max_value = input.max_value;
   if (input.likelihood) applied.likelihood = input.likelihood;
   if (input.eligible_set_asides?.length) applied.eligible_set_asides = input.eligible_set_asides;
+  if (intentFilter.max_offers) applied.max_offers = intentFilter.max_offers;
+  if (intentFilter.competition) applied.competition = intentFilter.competition;
+  if (input.max_offers !== undefined && !intentFilter.max_offers) ignored.push({ arg: 'max_offers', value: String(input.max_offers), reason: 'invalid_value', detail: 'a whole number from 1 to 10' });
   const rowsReturned = res.contracts.length;
   const incomplete = !res.degraded && res.total > rowsReturned
     ? `returned ${rowsReturned} of ${res.total} matching records (row limit); raise limit (max 200) or narrow the filters before saying this is the full list`
@@ -423,7 +502,7 @@ export async function expiringContracts(
     _meta: {
       grounded,
       degraded: res.degraded,
-      count: standalone.length,
+      count: withCompetition.length,
       total: res.total,
       vehicle_count: vehicles.length,
       orders_rolled_up: vehicles.reduce((n, v) => n + v.orders_in_result, 0),

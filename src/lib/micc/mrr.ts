@@ -57,8 +57,10 @@ export async function buildMrr(input: MrrInput): Promise<MrrResult> {
   // ship-REPAIR market. In an MRR the CO always gives the code, so use it.
   const [history, smbAll, smbSmall, codeMarket, coverage] = await Promise.all([
     procurementHistoryByCode({ psc, naics, limit: 15, liveBq: true }).catch(() => [] as ProcurementHistoryRow[]),
-    findCapableSmallBusinesses({ psc, naics, maxObligated: 100_000_000, limit: 50, liveBq: true }).catch(() => ({ rows: [] as CapableSmbRow[], total: 0 })),
-    findCapableSmallBusinesses({ psc, naics, maxObligated: 25_000_000, limit: 1, liveBq: true }).catch(() => ({ rows: [] as CapableSmbRow[], total: 0 })),
+    // A thrown query is UNKNOWN (total null), never 0: a 0 here became "Only 0 small business(es) … recommend full
+    // and open" in an acquisition file (MRR audit, 2026-11-28).
+    findCapableSmallBusinesses({ psc, naics, maxObligated: 100_000_000, limit: 50, liveBq: true }).catch(() => ({ rows: [] as CapableSmbRow[], total: null })),
+    findCapableSmallBusinesses({ psc, naics, maxObligated: 25_000_000, limit: 1, liveBq: true }).catch(() => ({ rows: [] as CapableSmbRow[], total: null })),
     (psc || naics) ? codeMarketSize({ psc, naics }).catch(() => null) : Promise.resolve(null),
     keyword
       ? queryKeywordCoverage(keyword).then((r) => {
@@ -85,26 +87,19 @@ export async function buildMrr(input: MrrInput): Promise<MrrResult> {
     supplierCount === null ? 'unknown'
       : supplierCount >= 50 ? 'broad' : supplierCount >= 10 ? 'moderate' : 'limited';
 
-  // Set-aside recommendation grounded in the real footprint (FAR Part 19 "rule
-  // of two": 2+ capable small businesses → set-aside is supportable).
+  // NO set-aside or full-and-open recommendation from this panel (Ralph's ACC-Orlando report, 2026-11-29). The count is
+  // a DOLLAR screen (firms with relevant award history and a contract total of $25M or less): it is not a SAM size
+  // determination, not parent-deduplicated, and not a capability assessment, so it can neither support nor rule out a
+  // set-aside. The Rule-of-Two assessment belongs to the full Market Research Report (§12: SAM-registered, size-checked,
+  // parent-deduplicated firms). The screen is shown as context only.
   const smallEnough = smallBusinessCount;
-  let recommendedSetAside = 'Full and open competition';
-  let rationale = `Only ${smallEnough} small business(es) with relevant award history were found — below the threshold to support a set-aside; recommend full and open with small-business participation encouraged.`;
-
-  if (smallEnough === null) {
-    // No count = NO RECOMMENDATION. Never let "we could not measure the market" become
-    // "there are too few small businesses", which is what a null coerced to 0 would say —
-    // and that reads as evidence AGAINST a set-aside in an acquisition file.
-    recommendedSetAside = 'Undetermined — supplier evidence unavailable';
-    rationale = 'The capable small-business count could not be established for this requirement, '
-      + 'so no FAR 19 "rule of two" determination is supportable from this report. Re-run the '
-      + 'market research, or perform the supplier search manually, before relying on a set-aside '
-      + 'decision. (This is deliberately NOT reported as "0 small businesses found".)';
-  } else if (smallEnough >= 2) {
-    const saWinners = setAsideWinners;
-    recommendedSetAside = 'Small business set-aside';
-    rationale = `${smallEnough} small businesses with relevant award history were identified (FAR 19 "rule of two" supported); at least ${saWinners} of the top suppliers shown in §11 have won small-business set-aside work in this space. A small-business set-aside is recommended; review §11 for specific socioeconomic categories (8(a)/HUBZone/SDVOSB/WOSB).`;
-  }
+  const recommendedSetAside = 'Not determined here — use the full Market Research Report';
+  const screen = smallEnough === null
+    ? 'The dollar screen (firms with relevant award history and a contract total of $25M or less) could not be run for this requirement (this is not "0 small businesses").'
+    : `The dollar screen found ${smallEnough.toLocaleString('en-US')} firm${smallEnough === 1 ? '' : 's'} with relevant award history and a contract total of $25M or less${setAsideWinners ? `; at least ${setAsideWinners} of the top suppliers shown have won set-aside work in this space` : ''}.`;
+  const rationale =
+    `${screen} A dollar screen is not a SAM size determination or a capability assessment, so it cannot support or rule out a set-aside. ` +
+    'For the FAR 19 Rule-of-Two assessment, run the full Market Research Report (KO research workspace), which counts SAM-registered, size-checked, parent-deduplicated small businesses.';
 
   return {
     generatedAt: new Date().toISOString(),
