@@ -45,6 +45,13 @@ CREATE TABLE IF NOT EXISTS regional_events (
   PRIMARY KEY (source_id, external_id)
 );
 
+-- Server-only tables: RLS on with no client policies, AND the Supabase default client grants revoked (a table
+-- that only enables RLS still carries anon/authenticated privileges; scripts/verify-migration.ts fails on that).
+ALTER TABLE regional_event_sources ENABLE ROW LEVEL SECURITY;
+ALTER TABLE regional_events ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON regional_event_sources, regional_events FROM PUBLIC, anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON regional_event_sources, regional_events TO service_role;
+
 CREATE INDEX IF NOT EXISTS idx_regional_events_date ON regional_events (event_date) WHERE removed_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_regional_event_sources_state ON regional_event_sources (state);
 

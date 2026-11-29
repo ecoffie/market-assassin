@@ -185,5 +185,9 @@ describe('seed registry', () => {
     expect(sql).toMatch(/event_date\s+date NOT NULL/);
     const code = sql.split('\n').filter((l) => !l.trim().startsWith('--')).join('\n');
     expect(code).not.toMatch(/^\s*(DROP|DELETE|TRUNCATE|UPDATE|INSERT)\b/im); // additive DDL only, no data written
+    // Server-only: RLS on AND the Supabase default client grants revoked (verify-migration's strict privilege check).
+    for (const t of ['regional_event_sources', 'regional_events']) expect(code).toMatch(new RegExp(`ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY;`));
+    expect(code).toMatch(/REVOKE ALL ON regional_event_sources, regional_events FROM PUBLIC, anon, authenticated;/);
+    expect(code).toMatch(/GRANT SELECT, INSERT, UPDATE, DELETE ON regional_event_sources, regional_events TO service_role;/);
   });
 });
