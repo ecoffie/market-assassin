@@ -10,6 +10,7 @@ import {
 import { Zap, Gauge, Loader2, BarChart3, Wallet, TrendingUp, User, Handshake, Target, LineChart, Building2, X, Check, CheckCircle2, Star, AlertTriangle, Landmark, Mail, Phone, Printer, type LucideIcon } from 'lucide-react';
 import type { AppTier, AppPanel } from '../UnifiedSidebar';
 import { getMIApiHeaders, authedFetch } from '../authHeaders';
+import { UeiPrompt } from '../identity/UeiPrompt';
 import MarketCoverageBanner, { type MarketCoverage } from '../market/MarketCoverageBanner';
 import AgencyEventsStrip from '../market/AgencyEventsStrip';
 import { useAppTracker } from '../track';
@@ -2409,6 +2410,9 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
           {researchMode !== 'sport' && (
             <MarketCoverageBanner coverage={marketCoverage} email={email} />
           )}
+          {/* UEI at the first useful moment (outcome loop): never at signup. Hidden once a UEI is on file, in Coach
+              Mode, or after a dismissal (src/lib/identity/uei-prompt.ts). */}
+          {email ? <UeiPrompt email={email} context="market-map" /> : null}
           {/* Headline stats — same 4 numbers as the reports view's
               MetricCards but with stronger visual hierarchy here. */}
           <section className="grid grid-cols-1 gap-4 md:grid-cols-4">
