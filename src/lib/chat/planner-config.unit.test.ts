@@ -90,9 +90,11 @@ describe('chat route wiring (source assertions)', () => {
     expect(code).toMatch(/resolveAnswerChain\(modelEnv, \{ primaryModel: staging\?\.config\.answerPrimary \?\? chatModel \}\)\s*\.filter\(\(t\) => \{\s*if \(providerApprovedForPrivate\(t\.provider\)\) return true;/);
   });
 
-  it('streams verification traces only behind ASK_MINDY_TRACE_EVENTS', () => {
+  it('streams verification traces only behind ASK_MINDY_TRACE_EVENTS (preview) or an exact trace account', () => {
     expect(code).toMatch(/process\.env\.ASK_MINDY_TRACE_EVENTS === 'true' && process\.env\.VERCEL_ENV !== 'production'/);
-    expect(code).toMatch(/if \(TRACE_EVENTS\) \{/);
+    expect(code).toMatch(/const traceTurn = TRACE_EVENTS \|\| traceAccountEnabled\(auth\.authenticated \? auth\.email : null\);/);
+    expect(code).toMatch(/if \(traceTurn\) \{/);
+    expect(code).not.toMatch(/if \(TRACE_EVENTS\) \{/);
   });
 
   it('the system prompt does not advertise capabilities chat currently blocks', () => {
