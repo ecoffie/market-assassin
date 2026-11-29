@@ -67,3 +67,39 @@ describe('no bare native pop-up left on the Map page', () => {
     expect(lines.length).toBe(2);
   });
 });
+
+describe('Map sub-pages: Reports and Pursuits use in-page notices, not alert()/prompt()', () => {
+  const read = (p: string) => readFileSync(join(__dirname, p), 'utf8');
+  const bare = (src: string) => src.split('\n').filter((l) => /(^|[^.\w_])(window\.)?(prompt|confirm|alert)\(/.test(l)
+    && !/^\s*(\/\/|\*|\/\*)/.test(l) && !/^\s*else\b/.test(l) && !/__mdNotice=function/.test(l) && !/if\(!ov\)\{ if\(window\.confirm/.test(l));
+
+  it('Reports: share link opens the read-only copy dialog; failures are notices', () => {
+    const r = read('reports/route.ts');
+    expect(r).toContain('${MAP_DIALOG_SCRIPT}');
+    expect(r).toContain("window.__mdDialog({title:'Shareable report link',message:'The link is selected. Copy it, then press Done.',input:{label:'Link',value:url,readOnly:true},okLabel:'Done',hideCancel:true}");
+    expect(r).toContain("window.__mdNotice('Couldn\\\\u2019t create a shareable link'");
+    expect(r).toContain("window.__mdNotice('Couldn\\\\u2019t open the report'");
+    expect(bare(r)).toEqual([]);
+  });
+
+  it('Pursuits: update / remove / network failures are notices', () => {
+    const p = read('pursuits/route.ts');
+    expect(p).toContain('${MAP_DIALOG_SCRIPT}');
+    expect(p).toContain("window.__mdNotice('Couldn\\\\u2019t update this pursuit'");
+    expect(p).toContain("window.__mdNotice('Couldn\\\\u2019t remove this pursuit', 'Try again.')");
+    expect(p.match(/window\.__mdNotice\('Couldn\\\\u2019t reach the server', 'Try again shortly\.'\)/g)).toHaveLength(2);
+    expect(bare(p)).toEqual([]);
+  });
+
+  it('__mdNotice is a one-button in-page dialog (falls back to alert only without the dialog script)', () => {
+    const src = read('reports/route.ts');
+    const m = src.match(/<script>(window\.__mdNotice=function[\s\S]*?)<\/script>/);
+    expect(m).toBeTruthy();
+    const calls: unknown[] = []; const alerts: string[] = [];
+    const win: Record<string, unknown> = { __mdDialog: (o: unknown) => calls.push(o) };
+    new Function('window', 'alert', m![1])(win, (x: string) => alerts.push(x));
+    (win.__mdNotice as (t: string, m: string) => void)('Couldn’t open the report', 'Try again in a moment.');
+    expect(calls[0]).toMatchObject({ title: 'Couldn’t open the report', message: 'Try again in a moment.', okLabel: 'OK', hideCancel: true });
+    expect(alerts).toEqual([]);
+  });
+});
