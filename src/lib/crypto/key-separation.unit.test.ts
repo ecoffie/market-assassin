@@ -8,7 +8,7 @@
  *   - the re-encrypt plan/apply moves legacy rows and verifies them, printing refs only;
  *   - no key value appears in an error, a plan or a result.
  */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { keyRing } from './key-ring';
 import { decryptSecret, decryptSecretDetailed, encryptSecret, sharedKeySource } from './secretbox';
 import { apply, plan, ref, type CrmTokenRow } from './reencrypt-crm';
@@ -45,6 +45,18 @@ describe('secretbox (CRM tokens)', () => {
     setEnv({ ADMIN_PASSWORD: ADMIN });
     expect(sharedKeySource()).toBe('ADMIN_PASSWORD');
     expect(decryptSecret(encryptSecret('pit-123'))).toBe('pit-123');
+  });
+
+  it('warns (names only) when MCP_OAUTH_SIGNING_SECRET is set without CRM_TOKEN_ENC_KEY: the writer is not separated', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    setEnv({ ADMIN_PASSWORD: ADMIN, MCP_OAUTH_SIGNING_SECRET: MCP });
+    expect(sharedKeySource()).toBe('MCP_OAUTH_SIGNING_SECRET');
+    encryptSecret('x');
+    expect(warn).toHaveBeenCalledTimes(1);
+    const msg = String(warn.mock.calls[0]![0]);
+    expect(msg).toContain('CRM_TOKEN_ENC_KEY');
+    for (const k of [ADMIN, CRM, MCP]) expect(msg).not.toContain(k);
+    warn.mockRestore();
   });
 
   it('a token encrypted under the admin password still decrypts after both new secrets are set (legacy position)', () => {

@@ -57,6 +57,9 @@ waits **24 hours** for margin.
 
 1. **Merge this PR.** No behaviour change: with only `ADMIN_PASSWORD` set, `current` is the admin password, as today.
 2. **Set the two new secrets in Vercel production:** `CRM_TOKEN_ENC_KEY` and `MCP_OAUTH_SIGNING_SECRET`.
+   - **Order matters: set `CRM_TOKEN_ENC_KEY` in the same change as, or before, `MCP_OAUTH_SIGNING_SECRET`.** If the MCP
+     secret is set first, secretbox's writer falls back to it, so new CRM tokens would be encrypted with the MCP
+     signing secret and the two would not be separated. secretbox logs a warning (names only) in that state.
    - Each is a fresh random value of 32 or more characters; the two must differ from each other and from the admin
      password.
    - Set them as secrets (the agreed secret-setting tool, or the Vercel dashboard). Never paste a value in chat, a PR

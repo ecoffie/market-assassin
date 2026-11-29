@@ -38,9 +38,17 @@ function scryptOnce(secret: string, salt: string): Buffer {
   return v;
 }
 
+let warnedSharedWriter = false;
 function sharedRing() {
   const ring = keyRing('CRM_TOKEN_ENC_KEY', LEGACY_SHARED_SECRETS);
   if (!ring) throw new Error('secretbox: set CRM_TOKEN_ENC_KEY to encrypt secrets');
+  // Rollout guard (names only, once per process): with MCP_OAUTH_SIGNING_SECRET set but CRM_TOKEN_ENC_KEY unset, new
+  // CRM tokens are encrypted with the MCP signing secret, so the two purposes are NOT separated. Set CRM_TOKEN_ENC_KEY
+  // in the same change as (or before) MCP_OAUTH_SIGNING_SECRET. docs/engineering/key-separation-2026-11-29.md
+  if (!warnedSharedWriter && ring.currentSource === 'MCP_OAUTH_SIGNING_SECRET') {
+    warnedSharedWriter = true;
+    console.warn('[secretbox] MCP_OAUTH_SIGNING_SECRET is set but CRM_TOKEN_ENC_KEY is not: CRM tokens are being encrypted with the MCP signing secret. Set CRM_TOKEN_ENC_KEY.');
+  }
   return ring;
 }
 
