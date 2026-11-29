@@ -10,6 +10,7 @@
  */
 import { useEffect, useState } from 'react';
 import { authedFetch } from '../authHeaders';
+import { UeiPrompt } from '../identity/UeiPrompt';
 
 interface AwardLink { award_id: string; recipient_name: string | null; recipient_uei: string | null; amount: number | null; url: string | null; evidence_class: string }
 export interface OutcomeView {
@@ -64,6 +65,7 @@ export function PursuitOutcomeBadge({ email, pursuitId, stage, onSuggestStage }:
   const suggestWon = o.outcome === 'won' && stage !== 'won';
   const suggestLost = o.outcome === 'lost' && stage !== 'lost';
   return (
+    <>
     <div className="rounded-lg border border-surface bg-ground/60 px-3 py-2 text-sm" data-testid="pursuit-outcome" data-outcome={o.outcome}>
       <div className="font-medium text-white" data-testid="pursuit-outcome-headline">{outcomeHeadline(o)}</div>
       {o.awards.length > 0 && (
@@ -91,5 +93,9 @@ export function PursuitOutcomeBadge({ email, pursuitId, stage, onSuggestStage }:
         </button>
       )}
     </div>
+    {/* Without the owner's UEI the loop can never say "Awarded to you" (outcomes/resolver.ts). Ask here, where it
+        pays off; the prompt hides itself when a UEI is on file, in Coach Mode, or after a dismissal. */}
+    {o.outcome !== 'won' && <div className="mt-2"><UeiPrompt email={email} context="pursuit-outcome" /></div>}
+    </>
   );
 }
