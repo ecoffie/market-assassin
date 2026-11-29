@@ -15,6 +15,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { authorizeCronRequest } from '@/lib/cron/cron-request-auth';
 import { reportCronOutcome } from '@/lib/cron-self-report';
 import { sendOpsAlert } from '@/lib/ops-alert';
+import { OPS_INCIDENT_MARKER, raiseAlert, recoverAbsent } from '@/lib/ops/alert-incidents';
+import { liveOpsDeps } from '@/lib/ops/alert-incidents-live';
 import { alertHtml, checkPublishedUrls, parsePublishedUrls } from '@/lib/ops/published-urls';
 
 export const dynamic = 'force-dynamic';
@@ -46,22 +48,50 @@ export async function GET(request: NextRequest) {
   const unknown = results.filter((r) => r.status === 'unknown');
   console.log(`[published-urls] ${results.length} checked, ${failed.length} failed, ${unknown.length} unknown`);
 
-  let alerted: boolean | 'skipped_test' = false;
+  // Each broken URL is ONE incident (`url:<url>`): pages when it opens, silent while unchanged (daily digest), and one
+  // "recovered" message when it answers correctly again (src/lib/ops/alert-incidents.ts). `unknown` changes nothing.
+  let alerted: boolean | 'skipped_test' | 'incidents' = false;
+  const deps = isTest ? null : liveOpsDeps();
+  if (deps) {
+    try {
+      for (const f of failed) {
+        await raiseAlert({
+          key: `url:${f.url}`,
+          type: 'published_url_broken',
+          owner: 'platform',
+          severity: 'page',
+          title: `Published URL broken: ${f.url} (expected ${f.expect}, got ${f.final_status ?? 'no response'})`,
+          signature: `${f.url}|${f.final_status ?? 'none'}`,
+          todo: `Restore the page or its redirect, or correct docs/ops/published-urls.txt if the URL was retired on purpose. Re-check with /api/cron/published-urls?test=true.`,
+          detail: `${f.reason ?? ''}${f.chain.length ? ` Chain: ${f.chain.join(' · ')}` : ''}`.trim() || undefined,
+        }, deps);
+      }
+      const keepOpen = new Set(results.filter((r) => r.status !== 'pass').map((r) => `url:${r.url}`));
+      await recoverAbsent('url:', keepOpen, deps); // only a PASS closes an incident
+      alerted = 'incidents';
+    } catch {
+      console.error('[published-urls] incident store failed, falling back to a plain alert');
+    }
+  }
   if (failed.length) {
     if (isTest) {
       alerted = 'skipped_test';
     } else {
-      try {
-        const r = await sendOpsAlert({
-          subject: `Published URL broken: ${failed.length} of ${results.length} (${failed.map((f) => f.url).slice(0, 3).join(', ')})`,
-          html: alertHtml(results, checkedAt),
-          emailType: 'published_urls_alert',
-        });
-        alerted = r.ok;
-      } catch {
-        alerted = false;
+      if (alerted !== 'incidents') {
+        try {
+          const r = await sendOpsAlert({
+            subject: `Published URL broken: ${failed.length} of ${results.length} (${failed.map((f) => f.url).slice(0, 3).join(', ')})`,
+            html: alertHtml(results, checkedAt),
+            emailType: 'published_urls_alert',
+            alertKey: 'published-urls',
+          });
+          alerted = r.ok;
+        } catch {
+          alerted = false;
+        }
       }
-      await reportCronOutcome(JOB_NAME, 'error', `broken: ${failed.map((f) => `${f.url} (${f.reason})`).join('; ')}`.slice(0, 500));
+      // With incidents, OPS_INCIDENT_MARKER stops the dispatcher watchdog from opening a second incident.
+      await reportCronOutcome(JOB_NAME, 'error', `${alerted === 'incidents' ? `${OPS_INCIDENT_MARKER} ` : ''}broken: ${failed.map((f) => `${f.url} (${f.reason})`).join('; ')}`.slice(0, 500));
     }
   }
 

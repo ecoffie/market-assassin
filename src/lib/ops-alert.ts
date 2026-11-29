@@ -32,6 +32,8 @@ export interface OpsAlertArgs {
   dedupe?: { key: string; fingerprint: string };
   /** Stable alert type for the fires log when no dedupe key applies (defaults to the dedupe key, else null). */
   alertKey?: string;
+  /** The ops_incidents key this post belongs to (src/lib/ops/alert-incidents.ts). Recorded only when given. */
+  incidentKey?: string;
 }
 
 type Delivery = { ok: boolean; error?: string; transport: 'bot' | 'webhook' | 'none'; channel: string | null };
@@ -166,6 +168,8 @@ export async function recordAlertOutcome(args: OpsAlertArgs, d: Delivery, client
       transport: d.transport,
       channel: d.channel,
       error: d.error ? d.error.slice(0, 300) : null,
+      // Only when given: the column arrives with 20261129_ops_incidents_lifecycle.sql, after the fires table itself.
+      ...(args.incidentKey ? { incident_key: args.incidentKey } : {}),
     });
     if (error) console.warn('[ops-alert] fires log write failed:', error.message);
   } catch (e) {

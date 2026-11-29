@@ -49,6 +49,7 @@
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { OPS_INCIDENT_MARKER } from '@/lib/ops/alert-incidents';
 import { sendOpsAlert } from '@/lib/ops-alert';
 import { isMissed } from '@/lib/cron/cron-expr';
 import { classifyObservation, runWatchdogIncidents, type WatchdogObservation } from '@/lib/cron/watchdog-incidents';
@@ -202,7 +203,15 @@ export async function GET(request: NextRequest) {
   // recovered blip from a job that is still down. One query per candidate, and
   // candidates are rare (2 jobs over the last 7 days).
   const notRecovered: string[] = [];
+  // One incident per condition: a job that raised its OWN ops incident for this failure (src/lib/ops/alert-incidents.ts)
+  // marks its reportCronOutcome note with OPS_INCIDENT_MARKER. That incident owns the failure; opening a second
+  // `failing:<job>` incident here would page twice for one problem (ops alert audit 2026-11-29, noise #5).
+  const opsIncidentOwned: string[] = [];
   for (const [jobName, failureTimes] of failuresByJob) {
+    if (newestFailure.get(jobName)?.error?.startsWith(OPS_INCIDENT_MARKER)) {
+      opsIncidentOwned.push(jobName);
+      continue;
+    }
     const { data: lastSuccess, error: lastSuccessErr } = await supabase
       .from('cron_job_runs')
       .select('started_at')
@@ -446,6 +455,7 @@ export async function GET(request: NextRequest) {
     dispatcherLikelyDown,
     poked,
     failing,
+    opsIncidentOwned,
     attributedRuns: [...attributedRuns.keys()],
     stuck,
     overdue,

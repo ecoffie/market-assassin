@@ -108,6 +108,16 @@ beforeEach(() => {
 });
 
 describe('dispatcher-watchdog incident wiring', () => {
+  it('a failure already owned by an ops incident ([ops-incident] note) opens no second watchdog incident', async () => {
+    seed('2026-10-05T05:59:00Z');
+    tables.cron_job_runs = (tables.cron_job_runs as Array<Record<string, unknown>>).map((r) =>
+      r.job_name === 'epa-source-watch' && r.status === 'timeout' ? { ...r, status: 'error', error: '[ops-incident] credential:X failing' } : r);
+    const r = await (await call('2026-10-05T06:00:29Z')).json();
+    expect(r.failing).toEqual(['saved-search-alerts']);
+    expect(r.opsIncidentOwned).toEqual(['epa-source-watch']);
+    expect(sent[0].text).not.toContain('epa-source-watch');
+  });
+
   it('posts once for the 2026-10-05 failures, then stays silent on later passes', async () => {
     seed('2026-10-05T05:59:00Z');
     const r1 = await (await call('2026-10-05T06:00:29Z')).json();

@@ -18,6 +18,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { authorizeCronRequest } from '@/lib/cron/cron-request-auth';
 import { reportCronOutcome } from '@/lib/cron-self-report';
 import { sendOpsAlert } from '@/lib/ops-alert';
+import { OPS_INCIDENT_MARKER, raiseAlert, recoverAbsent } from '@/lib/ops/alert-incidents';
+import { liveOpsDeps } from '@/lib/ops/alert-incidents-live';
 import { alertHtml, runCredentialHealth, summarize } from '@/lib/ops/credential-health';
 
 export const dynamic = 'force-dynamic';
@@ -35,16 +37,42 @@ export async function GET(request: NextRequest) {
   const s = summarize(results);
   console.log(`[credential-health] ${s.outcome}: ${s.line}`);
 
-  let alerted: boolean | 'skipped_test' = false;
+  // Each failing credential is ONE incident (`credential:<name>`): it pages when it opens, stays silent while unchanged
+  // (daily digest instead), and closes with one "recovered" message when the check passes again
+  // (src/lib/ops/alert-incidents.ts). `unknown` neither opens nor closes anything: unknown is not a verdict.
+  let alerted: boolean | 'skipped_test' | 'incidents' = false;
+  const deps = isTest ? null : liveOpsDeps();
+  if (!isTest && deps) {
+    try {
+      for (const f of s.failed) {
+        await raiseAlert({
+          key: `credential:${f.credential}`,
+          type: 'credential_rejected',
+          owner: 'platform',
+          severity: 'page',
+          title: `${f.credential} credential failing (${f.http_status ?? 'no HTTP status'}: ${f.reason})`,
+          signature: `${f.credential}|${f.reason}`,
+          todo: `Rotate or fix it: npx tsx scripts/ops/rotate-key.ts ${f.credential} (prints the checklist; nothing changes without --go and Eric's approval). Re-check with /api/cron/credential-health?test=true.`,
+          detail: `Checked ${checkedAt}. The provider rejected the credential; the key value is never logged.`,
+        }, deps);
+      }
+      const keepOpen = new Set(results.filter((r) => r.status !== 'pass').map((r) => `credential:${r.credential}`));
+      await recoverAbsent('credential:', keepOpen, deps); // only a PASS closes an incident
+      alerted = 'incidents';
+    } catch (e) {
+      console.error('[credential-health] incident store failed, falling back to a plain alert:', (e as Error)?.name || 'Error');
+    }
+  }
   if (s.outcome === 'fail') {
     if (isTest) {
       alerted = 'skipped_test';
-    } else {
+    } else if (alerted !== 'incidents') {
       try {
         const r = await sendOpsAlert({
           subject: `Mindy credential check: ${s.failed.length} failing (${s.failed.map((f) => f.credential).join(', ')})`,
           html: alertHtml(results, checkedAt),
           emailType: 'credential_health_alert',
+          alertKey: 'credential-health',
         });
         alerted = r.ok;
       } catch (e) {
@@ -53,7 +81,9 @@ export async function GET(request: NextRequest) {
         alerted = false;
       }
     }
-    if (!isTest) await reportCronOutcome(JOB_NAME, 'error', `failing: ${s.failed.map((f) => `${f.credential}(${f.http_status ?? '-'}:${f.reason})`).join(', ')}`.slice(0, 500));
+    // With incidents, the note carries OPS_INCIDENT_MARKER so the dispatcher watchdog does not open a second incident.
+    const note = `failing: ${s.failed.map((f) => `${f.credential}(${f.http_status ?? '-'}:${f.reason})`).join(', ')}`;
+    if (!isTest) await reportCronOutcome(JOB_NAME, 'error', `${alerted === 'incidents' ? `${OPS_INCIDENT_MARKER} ` : ''}${note}`.slice(0, 500));
   }
 
   return NextResponse.json(
