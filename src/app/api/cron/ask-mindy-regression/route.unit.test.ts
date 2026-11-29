@@ -13,7 +13,7 @@ vi.mock('@/lib/supabase/server-clients', () => ({
 }));
 vi.mock('@/lib/chat/eval/regression-run', async (orig) => ({ ...(await orig<typeof import('@/lib/chat/eval/regression-run')>()), runBatch: h.runBatch }));
 vi.mock('@/lib/chat/eval/regression-store', () => ({ supabaseRegressionStore: () => ({}), recordRunSummary: vi.fn(async () => {}) }));
-vi.mock('@/lib/send-email', () => ({ sendEmail: vi.fn(async (m: unknown) => { h.sent.push(m); return true; }) }));
+vi.mock('@/lib/ops-alert', () => ({ sendOpsAlert: vi.fn(async (m: unknown) => { h.sent.push(m); return { ok: true }; }) }));
 
 const req = (auth?: string) => new Request('https://getmindy.ai/api/cron/ask-mindy-regression', { method: 'POST', headers: auth ? { authorization: auth } : {} }) as never;
 
@@ -45,7 +45,7 @@ describe('ask-mindy-regression cron', () => {
     expect(h.runBatch.mock.calls[0][0].prompts.length).toBe(35 + 8);
     expect(h.sent).toEqual([]);
   });
-  it('a completed run with a regression emails admin@getmindy.ai', async () => {
+  it('a completed run with a regression posts an ops alert (Slack), not an email', async () => {
     vi.stubEnv('ASK_MINDY_REGRESSION_EMAIL', 'regression@example.com');
     vi.stubEnv('ASK_MINDY_REGRESSION_TOKEN', 'tok');
     const reg = { run_id: 'amr-2', set: 'competition', prompt_id: 'C1', pass: false, failed_checks: ['coverage: x'], error: null, answer_excerpt: '', engine: 'research', ms: 1 };
@@ -53,6 +53,7 @@ describe('ask-mindy-regression cron', () => {
     const { POST } = await import('./route');
     const r = await POST(req('Bearer sekret'));
     expect(await r.json()).toMatchObject({ completed: true, regressions: 1, alerted: true });
-    expect(h.sent[0]).toMatchObject({ to: 'admin@getmindy.ai', emailType: 'admin_ask_mindy_regression' });
+    expect(h.sent[0]).toMatchObject({ subject: 'Ask Mindy regression: 1 prompt(s) regressed (amr-2)' });
+    expect(String((h.sent[0] as { html: string }).html)).toMatch(/competition\/C1: coverage: x/);
   });
 });

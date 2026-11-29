@@ -3,7 +3,7 @@
  *
  * Runs the 35-prompt competition suite and the Claude + MCP baseline B-prompts against Ask Mindy as a dedicated TEST
  * account (never Eric's, never demo@), grades each answer against its own tool evidence, stores the results, and when
- * a run completes diffs it against the last completed run and emails admin@getmindy.ai on any regression.
+ * a run completes diffs it against the last completed run and posts an ops alert (Slack, sendOpsAlert) on any regression.
  *
  * - Auth: the dispatcher's CRON_SECRET bearer, checked before anything else.
  * - Not configured (ASK_MINDY_REGRESSION_EMAIL / _TOKEN unset) = a no-op 200. Nothing runs until Eric approves the
@@ -20,7 +20,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
 import { getWriteClient } from '@/lib/supabase/server-clients';
-import { sendEmail } from '@/lib/send-email';
+import { sendOpsAlert } from '@/lib/ops-alert';
 import { runBatch, regressionPrompts, regressionReport, shouldAlert, type RegressionPrompt } from '@/lib/chat/eval/regression-run';
 import { supabaseRegressionStore, recordRunSummary } from '@/lib/chat/eval/regression-store';
 import { askChat } from '@/lib/chat/eval/chat-client';
@@ -80,14 +80,11 @@ async function handle(request: NextRequest) {
     const alert = shouldAlert(out.diff);
     let alerted = false;
     if (alert) {
-      alerted = await sendEmail({
-        to: process.env.ASK_MINDY_REGRESSION_ALERT_TO || 'admin@getmindy.ai',
+      // Internal ops alerts go to Slack (sendOpsAlert), not email (Eric, 2026-07-01).
+      alerted = (await sendOpsAlert({
         subject: `Ask Mindy regression: ${out.diff.regressions.length} prompt(s) regressed (${out.run_id})`,
-        text: report,
-        html: `<pre style="font-family:ui-monospace,monospace;white-space:pre-wrap">${report.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</pre>`,
-        emailType: 'admin_ask_mindy_regression',
-        transactional: true,
-      }).catch(() => false);
+        html: report.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\n/g, '<br>'),
+      }).catch(() => ({ ok: false }))).ok;
     }
     await recordRunSummary(db, out.run_id, { pass: out.diff.counts.pass, fail: out.diff.counts.fail, ungraded: out.diff.counts.ungraded, regressions: out.diff.regressions.length, alerted, report });
     return NextResponse.json({ ok: true, run_id: out.run_id, completed: true, regressions: out.diff.regressions.length, alerted, counts: out.diff.counts });
