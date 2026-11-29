@@ -59,9 +59,47 @@
 | 1 | DoD transactions dated Aug 2026 | 11,142 (public `spending_by_transaction_count`, read 2026-11-29) | 8,017 (Claude Local) | **Live.** The warehouse window skipped Aug 1–4 (2,217 source rows) after DoD's frontier stalled; #2666 fixes this going forward. |
 | 2 | 140 duplicated transactions | each counted once | **$38,462,048.71 counted twice** (Claude Local, 2026-11-29) | **Live.** It's a warehouse load defect. #2670 is pinned to remove it. |
 | 3 | `solicitation_identifier`, action dates 2026-05-04 → 06-13 | present in the source (a re-pull of the window filled 148,118 rows) | 753,323 rows with none before that re-pull | **Live.** The column was added later and that window was never re-loaded. Fixed on 2026-11-29 for this window only; before 2026 is still empty. |
-| 4 | Cole Engineering Services, FY2024 obligations | $89,406,657.66 (`get_recipient_annual_obligations`, parent-level, award types A–D) | $107,598,563.25 (`get_contractor_award_history`, UEI `KPTFNV8G23L1`) | **Not established.** FY2025 matches to the cent ($122,892,801.49) on both. The warehouse is $18.19M **higher** although live covers the whole parent family. Candidates: IDV-type rows the live A–D filter excludes, a duplicate, or a fiscal-year assignment difference. Query W2 in §4 settles it. |
+| 4 | Cole Engineering Services, FY2024 obligations | $89,406,657.66 (`get_recipient_annual_obligations`, parent-level, award types A–D) | $107,598,563.25 (`get_contractor_award_history`, UEI `KPTFNV8G23L1`) | **Warehouse** (resolved, see §2a). Live's own transactions for the UEI total $107,598,563.25 over 52 transactions. The live tool's parent-level filter drops 21 of them. |
 
-**What the four show:** in three of them the warehouse was **behind or doubled** relative to the source. The weekly warehouse isn't a correctness upgrade by default. It earns its place where it adds something:
+### 2a. Example 4 resolved: the live tool undercounts when a recipient's parent link changes (2026-11-29)
+
+**The warehouse side is clean.** Claude Local's W2 found 52 rows = 52 distinct `txn_id`s, all with a NULL IDV flag and no `CONT_IDV_` award ids, totalling $107,598,563.25. So it's not duplicates and not IDV.
+
+Public USAspending API, FY2024 (2023-10-01 → 2024-09-30), award types A–D, read 2026-11-29:
+
+| Live query | Transactions | FY2024 total |
+|---|---|---|
+| `spending_by_transaction`, `recipient_search_text` = UEI | 52 | **$107,598,563.25** (= warehouse) |
+| `spending_over_time`, `recipient_id` = child level (`…-C`) | n/a | **$107,598,563.25** |
+| `spending_over_time` / `spending_by_transaction`, `recipient_id` = parent level (`…-P`), which the tool uses | 31 | **$89,406,657.66** |
+
+**The 21 missing transactions ($18,191,905.59):**
+- They are the **same UEI**, and all dated **2023-10-26 → 2024-02-23**.
+- Every transaction under the parent id is dated **2024-03-06 or later**.
+- Largest: W900KK22F0107 P00011 (2023-11-30, $5,572,206), W900KK22F0020 P00009 (2024-01-09, $3,369,085), W900KK23F0139 P00001 (2023-11-30, $3,098,339).
+
+**Cause:** USAspending's parent-level recipient id only covers transactions recorded while the parent link existed. When a company's parent link starts (or changes) mid-year, the parent-level query silently drops the earlier transactions.
+
+**`get_recipient_annual_obligations` therefore undercounts.** It's the tool meant for revenue-share work, and it was $18.19M (17%) low here.
+
+**Fix options** (a separate PR; MCP tool and app together, rule 9):
+- **(a)** Warehouse first: sum `obligation_amount` over the UEI and its children via `recipients_rollup` / `recipients_rollup_merged`, deduplicated by `txn_id`.
+- **(b)** Live fallback: sum the child-level (`-C`) series of the parent and of each child listed by `/recipient/{parent}/`, never the parent-level (`-P`) series alone.
+
+### 2b. W1: the warehouse does hold IDV rows
+
+FY2026 counts (Claude Local):
+
+| award_or_idv_flag | has idv_type_code | rows |
+|---|---|---|
+| AWARD | false | 3,720,389 |
+| NULL | false | 1,542,194 (28%) |
+| IDV | true | 220,330 |
+
+- `vehicle-spend-mix.ts`'s note "the warehouse carries no IDV rows" is **stale**: it needs a code fix, not in this PR.
+- The 28% NULL flag is most likely rows loaded before the 2026-10-04 DDL and never re-pulled. **W3** below confirms it by action month.
+
+**What the four show:** in three of them the warehouse was **behind or doubled** relative to the source. In the fourth, **live was wrong**: the live recipient-parent path undercounts. The weekly warehouse isn't a correctness upgrade by default. It earns its place where it adds something:
 - parent/merged recipient rollups;
 - deterministic net totals with a `txn_id` dedupe on read;
 - no API rate limits or timeouts;
@@ -74,7 +112,7 @@
 | Path | Fetches (live) | Warehouse holds it? | Freshness: live / warehouse | Recommendation |
 |---|---|---|---|---|
 | `get_agency_spending_detail` (+ `get_sba_goaling_share`, `get_agency_intel` spending) | `spending_by_category` by agency / sub-agency, set-aside code buckets, **`recipient_type_names: small_business`**; server-side aggregation | **Partly.** Agency, sub-agency, FY, obligations: yes. Small-business recipient share: **no** (no recipient type). Set-aside: description only. | live / weekly | **KEEP live.** The small-business share is the point of these tools, and the warehouse can't compute it. Revisit if recipient business categories are ingested. |
-| `get_recipient_annual_obligations` | `/recipient/` parent resolve, then `spending_over_time` by FY, award types A–D | **Yes, approximately** (FY, net obligations, parent via `recipients_rollup*`). The parent mapping differs from USAspending's recipient hash; null-UEI rows are excluded. | live / weekly | **HYBRID later, after the parity check.** Example 4 is an unexplained $18.19M disagreement on this exact measure. Don't migrate until W2 explains it. |
+| `get_recipient_annual_obligations` | `/recipient/` parent resolve, then `spending_over_time` by FY, award types A–D | **Yes** (FY, net obligations per UEI; parent/merged via `recipients_rollup*`). Null-UEI rows are excluded. | live / weekly | **MIGRATE to warehouse-first (priority).** §2a measured the live parent-level path dropping $18.19M (17%) of Cole's FY2024: transactions from before its parent link existed. Live fallback must sum child-level (`-C`) series, never the parent-level series alone. |
 | `search_idv_contracts` | `spending_by_award` with IDV or contract codes; lifetime award amounts, outlays | Task-order mode: yes, aggregated per award. IDV mode: **doubtful** (IDV rows reported absent). Outlays: no. | live / weekly | **KEEP live for IDV mode.** Task-order mode: **HYBRID** (warehouse first, live for what's missing, labelled). The scoped vehicle path already reads Supabase. |
 | `search_past_contracts` | `spending_by_award` (keywords match description, award id, recipient); `/awards/last_updated/`; optional status per row | **Mostly**, after aggregating transactions to awards with a `txn_id` dedupe. Keyword semantics differ (base-transaction description only). DoD is ~90+ days behind. | live / weekly | **HYBRID.** Warehouse first for structured filters (NAICS / PSC / agency / recipient / place), with net totals and dedupe. Live for free-text keyword search and the recent DoD window, labelled "live USAspending". |
 | `get_award_detail` | `/awards/{id}/` | **Partly.** Missing: competition fields, potential end date, funding account, congressional district. | live / weekly | **KEEP live.** It's a single-record lookup of the authoritative award, with fields the warehouse lacks. Already cache-friendly. |
@@ -95,6 +133,13 @@ FROM `market-assasin.usaspending.awards`
 WHERE fiscal_year = 2026
 GROUP BY 1, 2 ORDER BY 3 DESC;
 
+-- W3. The 28% NULL award_or_idv_flag in FY2026: pre-DDL loads? (expect NULLs concentrated outside the re-pulled windows)
+SELECT FORMAT_DATE('%Y-%m', action_date) AS m, COUNTIF(award_or_idv_flag IS NULL) AS null_flag, COUNT(*) AS n_rows
+FROM `market-assasin.usaspending.awards`
+WHERE fiscal_year = 2026
+GROUP BY 1 ORDER BY 1;
+
+-- W2 (RESULT: 52 rows / 52 txns / NULL flag / $107,598,563.25 — clean; the live tool was wrong, see §2a).
 -- W2. Cole Engineering FY2024: why is the warehouse $18.19M above live?
 --     Split by award vs IDV, duplicate txns, and award_id prefix.
 SELECT award_or_idv_flag,
@@ -113,7 +158,7 @@ GROUP BY 1, 2 ORDER BY 1, 2;
 
 ## 5. Suggested order (each step a separate reviewed PR)
 
-1. W1 and W2 (read-only), to settle the IDV question and example 4.
+1. ~~W1 and W2~~: done. The warehouse holds IDV rows, and example 4 was a live-tool undercount. Next: W3 (read-only), plus fixing `get_recipient_annual_obligations` (warehouse-first; child-level live fallback) and the stale `vehicle-spend-mix` IDV note.
 2. **spend-query → warehouse**, behind a parity oracle (category totals for a fixed set of NAICS / agency scopes, warehouse vs live, differences classified), app and MCP together.
 3. **search_past_contracts → HYBRID** (warehouse for structured filters, live for keywords and recent DoD, labelled).
 4. **competition-facts and get_solicitation_incumbent → warehouse-first**, after #2643's columns and the `solicitation_identifier` FY2025/FY2024 backfills land.
