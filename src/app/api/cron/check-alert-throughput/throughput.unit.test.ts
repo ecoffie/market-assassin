@@ -2,6 +2,7 @@
  * Unknown is never zero: a failed alert_log count must make the type `unknown`, never a 0
  * that fires a false regression (recent window) or quietly drags the baseline down.
  */
+import { sendOpsAlert } from '@/lib/ops-alert';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { NextRequest } from 'next/server';
 import { distinctSentCount, judgeThroughput, windowSum, type CountClient } from './throughput';
@@ -119,5 +120,36 @@ describe('check-alert-throughput route', () => {
     expect(body.unknown).toEqual([]);
     expect(body.reports.every((r: { status: string }) => r.status === 'healthy')).toBe(true);
     expect(sent).toHaveLength(0);
+  });
+});
+
+describe('check-alert-throughput: a regression whose alert was NOT delivered fails the run', () => {
+  beforeEach(() => {
+    process.env.ADMIN_PASSWORD = 'pw';
+    sent.length = 0;
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-11-29T14:00:00Z'));
+  });
+  const weeklyZero = (t: string, d: string): Resp => ({
+    count: t === 'weekly' ? (['2026-11-15', '2026-11-22'].includes(d) ? 0 : ['2026-11-08', '2026-11-01', '2026-10-25', '2026-10-18'].includes(d) ? 1094 : 0) : 900,
+    error: null,
+  });
+  it('weekly 0 vs baseline + Slack post fails → emailSent false, success false, HTTP 502 (was: emailSent true, 200)', async () => {
+    answer = weeklyZero;
+    vi.mocked(sendOpsAlert).mockResolvedValueOnce({ ok: false, error: 'channel_not_found' });
+    const { GET } = await import('./route');
+    const res = await GET(new NextRequest('http://localhost/api/cron/check-alert-throughput?password=pw'));
+    const body = await res.json();
+    expect(body.alerts).toBe(1);
+    expect(body.emailSent).toBe(false);
+    expect(body.success).toBe(false);
+    expect(res.status).toBe(502);
+  });
+  it('the same regression delivered → emailSent true, 200', async () => {
+    answer = weeklyZero;
+    const { GET } = await import('./route');
+    const res = await GET(new NextRequest('http://localhost/api/cron/check-alert-throughput?password=pw'));
+    expect((await res.json()).emailSent).toBe(true);
+    expect(res.status).toBe(200);
   });
 });
