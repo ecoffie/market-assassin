@@ -37,7 +37,9 @@ describe('fact sheet', () => {
     expect(naics[0]!.text).toContain('(primary)');
     const cert8a = s.byId.get('sam.cert.8-a')!;
     expect(cert8a.sbaCertified).toBe(true);
-    expect(cert8a.text).toBe('8(a): SBA-certified, record valid through 2028-03-31');
+    expect(cert8a.text).toBe('8(a): SBA-certified (active SBA record)');
+    expect(cert8a.text).not.toMatch(/\d{4}/); // no date on the statement
+    expect(cert8a.meta).toEqual({ sba_record_exit: '2028-03-31' }); // notes card only
     // not_established = unknown → never "not certified", and never SBA-certified
     expect(s.byId.get('sam.cert.hubzone')!.text).toBe('Listed in SAM as HUBZone; SBA certification not confirmed here');
     expect(s.byId.get('sam.cert.hubzone')!.sbaCertified).toBe(false);
@@ -47,6 +49,7 @@ describe('fact sheet', () => {
 
   it('certificationText: active without a dated record is never SBA-certified', () => {
     expect(certificationText('8(a)', 'active', 'sam_extract', null)).toEqual({ text: 'Listed in SAM as 8(a); SBA certification not confirmed here', sbaCertified: false });
+    expect(certificationText('8(a)', 'active', 'sam_sba_certification_list', '2028-03-31')).toEqual({ text: '8(a): SBA-certified (active SBA record)', sbaCertified: true, exit: '2028-03-31' });
     expect(certificationText('8(a)', 'inactive', 'sam_extract', '2020-01-01')).toBeNull();
   });
 
@@ -95,9 +98,9 @@ describe('validator: kept when every claim is in a cited fact', () => {
   it.each([
     ['Builds and sustains applications for the Army ($1.2M obligated).', [army]],
     ['Delivered help desk support for Veterans Affairs under 36C10X21F0002.', [va]],
-    ['Supports the Army and Veterans Affairs on 2 awards worth $1.7M.', [army, va]],
+    ['Supports the Army and Veterans Affairs on 2 awards with $1.7M obligated.', [army, va]],
     ['Registered under NAICS 541512 and PSC DA01.', ['sam.naics.541512', 'sam.psc.DA01']],
-    ['Holds 8(a) status: SBA-certified, record valid through 2028-03-31.', ['sam.cert.8-a']],
+    ['Holds 8(a) status: SBA-certified (active SBA record).', ['sam.cert.8-a']],
     ['Veterans Affairs obligated $52M in 541512 and used small business set-asides on 42% of that work.', ['agency.spend.541512', 'agency.setaside.small-business-set-aside']],
   ])('%s', (text, cites) => {
     expect(validateSentence({ text, cites }, s)).toBeNull();
@@ -112,6 +115,21 @@ describe('validator: dropped, never fixed', () => {
     expect(reason('Delivered $4.8M of application work for the Army.', [army])).toBe('uncited_number');
     expect(reason('Completed 14 projects for the Army.', [army])).toBe('uncited_number');
     expect(reason('Supports 3 agencies with application work.', [army])).toBe('uncited_number');
+  });
+  it('an award ceiling never passes as its value (MRR §9 class)', () => {
+    const big = sheet({ history: { state: 'known', awards: [{ awardId: 'CONT_IDV_ZZ1_9700', piid: 'W91ZZZ21D0007', agency: 'Department of the Army', description: 'Enterprise IT support', obligated: 1_200_000, ceiling: 49_000_000 }] } });
+    const id = 'award.CONT_IDV_ZZ1_9700';
+    expect(big.byId.get(id)!.numbers).toEqual([1_200_000]); // only the labelled value awardValue picked
+    expect(big.byId.get(id)!.valueLabel).toBe('obligated');
+    expect(reason('Holds a $49M contract with the Army.', [id], big)).toBe('uncited_number');
+    expect(reason('Holds a $49M ceiling contract with the Army.', [id], big)).toBe('uncited_number');
+    expect(reason('Delivered a $1.2M contract for the Army.', [id], big)).toBe('award_value_without_label');
+    expect(reason('Delivered enterprise IT support for the Army ($1.2M obligated).', [id], big)).toBeUndefined();
+  });
+  it('a sum is allowed only over awards sharing one label, stated with it', () => {
+    const cg = 'award.CONT_AWD_70Z0ZZ22P0003_7008'; // current award amount, not obligated
+    expect(reason('Supports the Army and the Coast Guard with $1.33M obligated.', [army, cg])).toBe('uncited_number');
+    expect(reason('Supports the Army and Veterans Affairs with $1.7M in awards.', [army, va])).toBe('award_value_without_label');
   });
   it('an invented agency is dropped', () => {
     expect(reason('Builds applications for NASA and the Army.', [army])).toBe('uncited_agency');

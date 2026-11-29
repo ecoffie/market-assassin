@@ -5,6 +5,7 @@
  * states is in the facts it cites. A failing sentence is DROPPED with a reason, never "fixed" with a guess:
  * - it cites no fact, or a fact id that is not on the sheet;
  * - it states a number, agency, NAICS/PSC code or contract number that no cited fact carries;
+ * - it states an award amount without that amount's label (obligated / current award amount / ceiling);
  * - it says "self-certified", or "SBA-certified" without a cited current dated SBA record;
  * - it contains an em dash or a date that no cited fact carries;
  * - it uses generic filler (swap-test phrases);
@@ -22,6 +23,7 @@ export type DropReason =
   | 'no_citation'
   | 'unknown_fact_id'
   | 'uncited_number'
+  | 'award_value_without_label'
   | 'uncited_agency'
   | 'uncited_code'
   | 'uncited_contract_number'
@@ -138,14 +140,25 @@ function closeEnough(claimed: number, known: number, abbreviated: boolean): bool
   return abbreviated && known !== 0 && Math.abs(claimed - known) / Math.abs(known) <= 0.05;
 }
 
-/** The numbers a sentence citing these facts may state: each fact's numbers, plus the count and sum of cited awards. */
-function allowedNumbers(cited: Fact[]): number[] {
-  const out = cited.flatMap((f) => f.numbers ?? []);
+/**
+ * The numbers a sentence citing these facts may state. An award amount (or the sum of cited awards that share one
+ * label) carries its label: the sentence must say that label ("obligated", "current award amount", "ceiling"), so an
+ * award's ceiling can never pass as its value (MRR §9 bug class). Counts of cited awards need no label.
+ */
+interface AllowedNumber { n: number; label?: string }
+function allowedNumbers(cited: Fact[]): AllowedNumber[] {
+  const out: AllowedNumber[] = [];
+  for (const f of cited) {
+    for (const n of f.numbers ?? []) out.push(f.kind === 'award' ? { n, label: f.valueLabel ?? '\u0000' } : { n });
+  }
   const awards = cited.filter((f) => f.kind === 'award');
   if (awards.length) {
-    out.push(awards.length);
-    const sum = awards.reduce((s, f) => s + (f.numbers?.[0] ?? 0), 0);
-    if (sum) out.push(sum);
+    out.push({ n: awards.length });
+    const labels = new Set(awards.map((f) => f.valueLabel));
+    const [label] = [...labels];
+    if (labels.size === 1 && label && awards.length > 1) {
+      out.push({ n: awards.reduce((s, f) => s + (f.numbers?.[0] ?? 0), 0), label });
+    }
   }
   return out;
 }
@@ -203,7 +216,11 @@ export function validateSentence(s: CitedSentence, sheet: FactSheet): DroppedSen
   const allowed = allowedNumbers(cited);
   const abbreviated = /\d\s?(?:[mkb]|million|billion|thousand)\b/i.test(rest);
   for (const n of numbersIn(rest)) {
-    if (!allowed.some((k) => closeEnough(n, k, abbreviated))) return drop('uncited_number', String(n));
+    const matches = allowed.filter((k) => closeEnough(n, k.n, abbreviated));
+    if (!matches.length) return drop('uncited_number', String(n));
+    if (!matches.some((k) => !k.label || lower.includes(k.label))) {
+      return drop('award_value_without_label', `${n} (${matches.map((k) => k.label).join(' / ')})`);
+    }
   }
   return null;
 }

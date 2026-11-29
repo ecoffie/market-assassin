@@ -10,6 +10,8 @@
  * Unknown is never zero: an award history that could not be read is `unknown`, never an empty list of 0 awards.
  */
 
+export type AwardValueLabel = 'obligated' | 'current award amount' | 'ceiling';
+
 export type FactSource = 'sam_entity' | 'award' | 'agency_buying' | 'upload';
 
 export type FactKind =
@@ -29,6 +31,10 @@ export interface Fact {
   contractNumbers?: string[];
   /** For certification facts: may the statement say "SBA-certified"? Only with a current dated SBA record. */
   sbaCertified?: boolean;
+  /** For award facts: the label of the ONE value in `numbers` (obligated / current award amount / ceiling). */
+  valueLabel?: AwardValueLabel | null;
+  /** Notes-card metadata only (never printed on the statement): e.g. the SBA record's exit date. */
+  meta?: Record<string, string>;
   url?: string | null;
   /** Source record id (award id, notice id, upload document id). */
   recordId?: string | null;
@@ -105,13 +111,14 @@ export const THIN_HISTORY_MAX = 2;
 // ---------- certification wording (one wording everywhere) ----------
 
 /**
- * "SBA-certified, record valid through …" only when SAM relays a current dated SBA record; everything else is
- * "Listed in SAM as <type>; SBA certification not confirmed here". Never "self-certified".
+ * "<program>: SBA-certified (active SBA record)" only when SAM relays a current dated SBA record; everything else is
+ * "Listed in SAM as <type>; SBA certification not confirmed here". Never "self-certified". No date on the statement
+ * (output rule: no dates); the record's exit date is returned for the notes card only.
  */
-export function certificationText(program: string, status: string, basis?: string, exit?: string | null): { text: string; sbaCertified: boolean } | null {
+export function certificationText(program: string, status: string, basis?: string, exit?: string | null): { text: string; sbaCertified: boolean; exit?: string } | null {
   if (status === 'not_listed' || status === 'inactive') return null;
   if (status === 'active' && basis && basis !== 'none' && exit) {
-    return { text: `${program}: SBA-certified, record valid through ${exit}`, sbaCertified: true };
+    return { text: `${program}: SBA-certified (active SBA record)`, sbaCertified: true, exit };
   }
   return { text: `Listed in SAM as ${program}; SBA certification not confirmed here`, sbaCertified: false };
 }
@@ -130,7 +137,7 @@ export function awardContractNumber(a: Pick<AwardInput, 'piid' | 'parentPiid'>):
 }
 
 /** The award's value with its label (obligated / current award amount / ceiling); null when none was reported. */
-export function awardValue(a: AwardInput): { amount: number; label: string } | null {
+export function awardValue(a: AwardInput): { amount: number; label: AwardValueLabel } | null {
   if (typeof a.obligated === 'number' && Number.isFinite(a.obligated)) return { amount: a.obligated, label: 'obligated' };
   if (typeof a.currentValue === 'number' && Number.isFinite(a.currentValue)) return { amount: a.currentValue, label: 'current award amount' };
   if (typeof a.ceiling === 'number' && Number.isFinite(a.ceiling)) return { amount: a.ceiling, label: 'ceiling' };
@@ -152,7 +159,7 @@ export function buildFactSheet(input: FactSheetInput): FactSheet {
   for (const p of s.psc ?? []) add({ id: `sam.psc.${p.code}`, kind: 'psc', source: 'sam_entity', text: `PSC ${p.code}${p.description ? ` ${clean(p.description)}` : ''}`, codes: [p.code] });
   for (const c of s.certifications ?? []) {
     const w = certificationText(c.program, c.status, c.basis, c.exit);
-    if (w) add({ id: `sam.cert.${slug(c.program)}`, kind: 'certification', source: 'sam_entity', text: w.text, sbaCertified: w.sbaCertified });
+    if (w) add({ id: `sam.cert.${slug(c.program)}`, kind: 'certification', source: 'sam_entity', text: w.text, sbaCertified: w.sbaCertified, ...(w.exit ? { meta: { sba_record_exit: w.exit } } : {}) });
   }
   for (const t of s.businessTypes ?? []) {
     if ((s.certifications ?? []).some((c) => c.program === t)) continue;
@@ -174,7 +181,9 @@ export function buildFactSheet(input: FactSheetInput): FactSheet {
         id: `award.${a.awardId}`, kind: 'award', source: 'award', recordId: a.awardId,
         url: /^CONT_(AWD|IDV)_/i.test(a.awardId) ? `https://www.usaspending.gov/award/${a.awardId}` : null,
         text: [agency, clean(a.description), v ? `${money(v.amount)} ${v.label}` : null, num].filter(Boolean).join(' | '),
-        numbers: [a.obligated, a.currentValue, a.ceiling].filter((x): x is number => typeof x === 'number' && Number.isFinite(x)),
+        // ONE value, the labelled one awardValue picked: a sentence may never state the ceiling as the award's value.
+        numbers: v ? [v.amount] : [],
+        valueLabel: v?.label ?? null,
         agencies: [clean(a.agency), clean(a.subAgency)].filter(Boolean),
         codes: [clean(a.naics), clean(a.psc)].filter(Boolean),
         contractNumbers: [clean(a.piid), clean(a.parentPiid)].filter(Boolean),
