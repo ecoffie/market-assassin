@@ -52,3 +52,20 @@ describe('benchmark-run', () => {
     expect(table).toMatch(/error: HTTP 401/);
   });
 });
+
+describe('judgeRow (--judge)', () => {
+  it('folds the judge into the row; a judge failure blocks release', async () => {
+    const { judgeRow } = await import('./benchmark-run');
+    const p = loadBenchmarkPrompts(root).prompts[0];
+    const run = { answer: 'Notice closes December 12, 2026. a.b@army.mil [1]', evidence: [{ tool: 'find_opportunities', status: 'success', result_excerpt: 'responseDeadLine 2026-12-12' }], engine: 'research' as const, error: null };
+    const row = gradeRow(p, run, root);
+    // Baseline exists, so the first call extracts facts and the second checks them.
+    const two = { messages: { create: (() => { let n = 0; return async () => ({ stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(++n === 1 ? { facts: [] } : { checks: [], invented_entities: [] }) }], usage: { input_tokens: 1, output_tokens: 1 } }); })() } };
+    const ok = await judgeRow(row, p, run, { client: two as never, model: 'judge-x' }, root);
+    expect(ok.judge && 'model' in ok.judge ? ok.judge.model : null).toBe('judge-x');
+    expect(blocksRelease([ok])).toBe(false);
+    const bad = await judgeRow(row, p, run, { client: { messages: { create: async () => { throw new Error('no key'); } } } as never, model: 'judge-x' }, root);
+    expect(bad.error).toMatch(/^judge: no key/);
+    expect(blocksRelease([bad])).toBe(true);
+  });
+});
