@@ -63,6 +63,16 @@ export async function repoDeploymentHosts(sha: string, gh: GithubGet): Promise<S
   return hosts;
 }
 
+/**
+ * True when `sha` is the head of at least one branch of THIS repo. If the team's Vercel ever builds a fork PR, vercel[bot]
+ * records that deployment here too, so a deployment record alone does not prove the code is ours (Reviewer A on #2748).
+ */
+export async function isRepoBranchHead(sha: string, gh: GithubGet): Promise<boolean> {
+  if (!/^[0-9a-f]{7,40}$/i.test(sha)) return false;
+  const branches = (await gh(`/repos/${REPO}/commits/${sha}/branches-where-head`)) as Array<{ name?: string }>;
+  return Array.isArray(branches) && branches.some((b) => typeof b?.name === 'string' && b.name.length > 0);
+}
+
 /** A PR's head commit (for --pr). */
 export async function prHeadSha(pr: number, gh: GithubGet): Promise<string> {
   const p = (await gh(`/repos/${REPO}/pulls/${pr}`)) as { head?: { sha?: string; repo?: { full_name?: string } } };
@@ -114,7 +124,9 @@ export async function runPreview(opts: {
   const hostname = new URL(opts.host).hostname.toLowerCase();
   if (isVercelHost(hostname)) {
     if (!opts.deployment?.sha) throw new Error(`refusing to send the regression token to ${hostname}: a preview host needs --pr or --sha so it can be checked against this repo's deployments`);
-    const owned = await repoDeploymentHosts(opts.deployment.sha, opts.deployment.gh ?? githubGet());
+    const gh = opts.deployment.gh ?? githubGet();
+    if (!(await isRepoBranchHead(opts.deployment.sha, gh))) throw new Error(`refusing to send the regression token to ${hostname}: ${opts.deployment.sha.slice(0, 12)} is not the head of a branch of ${REPO} (a fork commit, or the branch has moved on: use the PR's current head)`);
+    const owned = await repoDeploymentHosts(opts.deployment.sha, gh);
     if (!owned.has(hostname)) throw new Error(`refusing to send the regression token to ${hostname}: it is not a Vercel deployment of ${REPO} at ${opts.deployment.sha.slice(0, 12)} (found: ${[...owned].join(', ') || 'none'})`);
   }
   const store = memoryStore();

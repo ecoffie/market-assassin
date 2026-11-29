@@ -25,6 +25,7 @@ describe('cli never prints the token (runtime, Reviewer A #2733)', () => {
   const host = 'https://market-assassin-x1y2z3-eric-coffies-projects.vercel.app';
   const SHA = 'abc1234def5678abc1234def5678abc1234def56';
   const gh = (async (path: string) => {
+    if (path.includes('/branches-where-head')) return [{ name: 'feat/x' }];
     if (path.includes('/pulls/')) return { head: { sha: SHA, repo: { full_name: 'ecoffie/market-assassin' } } };
     if (path.includes('/statuses')) return [{ state: 'success', environment_url: host, creator: { login: 'vercel[bot]' } }];
     return [{ id: 1, creator: { login: 'vercel[bot]' } }];
@@ -59,6 +60,7 @@ describe('cli --pr resolves the PR\'s own Vercel deployment (Release Bay on #273
   const SHA = 'abc1234def5678abc1234def5678abc1234def56';
   const PREVIEW = 'market-assassin-x1y2z3-eric-coffies-projects.vercel.app';
   const gh = (async (path: string) => {
+    if (path.includes('/branches-where-head')) return [{ name: 'feat/x' }];
     if (path.includes('/pulls/')) return { head: { sha: SHA, repo: { full_name: 'ecoffie/market-assassin' } } };
     if (path.includes('/statuses')) return [{ state: 'success', environment_url: `https://${PREVIEW}`, creator: { login: 'vercel[bot]' } }];
     return [{ id: 1, creator: { login: 'vercel[bot]' } }];

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { allowedPreviewHost, runPreview, previewTable, repoDeploymentHosts, prHeadSha, type GithubGet } from './preview-run';
+import { allowedPreviewHost, runPreview, previewTable, repoDeploymentHosts, prHeadSha, isRepoBranchHead, type GithubGet } from './preview-run';
 import { regressionPrompts } from './regression-run';
 import type { CompetitionPrompt } from './competition-grade';
 import type { BenchmarkPrompt } from './benchmark-run';
@@ -11,10 +11,11 @@ const GOOD = '1. Plumbing work at the VA. Next step: start with the VA small bus
 const SHA = 'abc1234def5678abc1234def5678abc1234def56';
 const PREVIEW = 'market-assassin-x1y2z3-eric-coffies-projects.vercel.app';
 /** A fake GitHub: one vercel[bot] deployment for SHA whose success status names PREVIEW. */
-const fakeGh = (over: { deployments?: unknown[]; statuses?: unknown[]; pull?: unknown } = {}): GithubGet & { calls: string[] } => {
+const fakeGh = (over: { deployments?: unknown[]; statuses?: unknown[]; pull?: unknown; branches?: unknown[] } = {}): GithubGet & { calls: string[] } => {
   const calls: string[] = [];
   const gh = (async (path: string) => {
     calls.push(path);
+    if (path.includes('/branches-where-head')) return over.branches ?? (path.includes(SHA) ? [{ name: 'feat/x' }] : []);
     if (path.includes('/pulls/')) return over.pull ?? { head: { sha: SHA, repo: { full_name: 'ecoffie/market-assassin' } } };
     if (path.includes('/statuses')) return over.statuses ?? [{ state: 'success', environment_url: `https://${PREVIEW}`, creator: { login: 'vercel[bot]' } }];
     if (path.includes(`deployments?sha=${SHA}`)) return over.deployments ?? [{ id: 1, creator: { login: 'vercel[bot]' } }];
@@ -118,5 +119,20 @@ describe('preview ownership: the host must be this repo\'s own Vercel deployment
   it('a fork PR is refused (its head is not a branch of this repo)', async () => {
     await expect(prHeadSha(7, fakeGh({ pull: { head: { sha: SHA, repo: { full_name: 'someone/market-assassin' } } } }))).rejects.toThrow(/not a branch/);
     expect(await prHeadSha(7, fakeGh())).toBe(SHA);
+  });
+});
+
+describe('a deployment record is not enough: the sha must be a branch head of this repo (Reviewer A on #2748)', () => {
+  it('a fork-only sha with a vercel[bot] deployment under the team suffix is refused before any chat request', async () => {
+    let called = false;
+    const p = runPreview({ host: `https://${PREVIEW}`, email: 'r@example.com', token: 'tok', prompts: regressionPrompts([C('C1')], []), ask: async () => { called = true; return turn(GOOD); }, deployment: { sha: SHA, gh: fakeGh({ branches: [] }) } });
+    await expect(p).rejects.toThrow(/not the head of a branch of ecoffie\/market-assassin/);
+    expect(called).toBe(false);
+  });
+  it('isRepoBranchHead: a branch name counts; empty, malformed or nameless does not', async () => {
+    expect(await isRepoBranchHead(SHA, fakeGh())).toBe(true);
+    expect(await isRepoBranchHead(SHA, fakeGh({ branches: [] }))).toBe(false);
+    expect(await isRepoBranchHead(SHA, fakeGh({ branches: [{}] }))).toBe(false);
+    expect(await isRepoBranchHead('not-a-sha', fakeGh())).toBe(false);
   });
 });
