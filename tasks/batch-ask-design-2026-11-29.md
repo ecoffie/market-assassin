@@ -1,7 +1,9 @@
 # Batch Ask: answer a list of people's questions in one pass (design, not built)
 
 Status: DESIGN ONLY (2026-11-29). Owner: Agent 1 (engine + server), Agent 2 (the /app page). Review: Agent 4.
-Build order: after the scheduled Ask Mindy regression. Nothing here sends anything to anyone.
+Build order: after the scheduled Ask Mindy regression. **Depends on #2708** (the regression's batch plumbing), which
+is not merged yet. Nothing here sends anything to anyone. The four open questions below are Eric's to answer before any
+build, and the storage migration needs its own approval.
 
 ## Why
 
@@ -31,6 +33,10 @@ Eric's manual-work survey: on 2026-11-28 he answered about 13 people's questions
 - **Only the question, plus the company/UEI when given** (as a context line: "Company: X (UEI Y)").
 - **The person's name and contact never reach the model,** the tools, the trace or any log. They live only in the batch's
   rows, so the answer card can be labelled with whose question it was.
+- **Names and emails inside the question text are scrubbed** before the turn runs. The row's own name and contact
+  values, plus any email address, are replaced with a neutral placeholder ("the customer"). Known limit: a third party's
+  name written in free text that matches no row value and is not an email (for example "my partner Jane at Acme") cannot
+  be reliably detected. The page shows each question as it will be sent, and the caller can edit it before running.
 - Rows hold third parties' contact details, so they are stored under the caller's workspace with RLS and table
   grants revoked from PUBLIC/anon/authenticated (service role only). Retention: deleted after 30 days, or on demand.
 - Public repository: test fixtures use synthetic names and the `example.com` domain only.
@@ -85,7 +91,9 @@ CLAUDE.md rule 8: no customer contact without Eric's explicit instruction. v1 ha
 
 1. 13 synthetic rows (the size of Eric's 2026-11-28 batch) produce 13 cards. Every fact on every card traces to its
    turn's tool evidence (the benchmark's deterministic grader). No data-freshness dates.
-2. No name or contact value appears in any model request, trace or log (a test intercepts the chat calls).
+2. No row name or contact value, and no email address, appears in any model request, trace or log, including when it
+   was written inside the question text (a test intercepts the chat calls). The free-text limit above is stated on
+   the page.
 3. A failed row is shown as failed with "Run again", and the sheet marks it failed.
 4. A client-workspace batch run by a coach reads only that client's vault.
 5. Nothing is sent: no email, SMS or CRM call anywhere in the code path (a source test).
