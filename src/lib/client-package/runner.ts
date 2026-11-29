@@ -15,6 +15,7 @@ import type { DocModel } from '@/lib/documents/model';
 export const INDEX_RECIPE_ID = 'client_package_index';
 /** Customer-facing (the index is a client document); the technical reason is logged server-side only. */
 export const REASON_NOT_SAVED = 'could not be saved right now; try again later';
+export const INDEX_NOT_SAVED = 'The package index could not be saved right now';
 
 export interface PackageRunDeps {
   /** The authorized client workspace for this request, or null when the caller is not acting for a client. */
@@ -58,7 +59,8 @@ export async function runClientPackage(input: PackageInput, deps: PackageRunDeps
   const indexModel = buildPackageIndex({ clientName: deps.clientName, packageId, rows, today: deps.today() });
   const prevIndex = await deps.findLatest(INDEX_RECIPE_ID).catch(() => null);
   const savedIndex = await deps.save(indexModel, prevIndex).catch((e: unknown) => ({ ok: false as const, reason: e instanceof Error ? e.message : 'save failed' }));
+  if (!savedIndex.ok) console.warn(`[client-package] index could not be saved: ${savedIndex.reason}`); // detail: logs only
   return savedIndex.ok
     ? { ok: true, packageId, rows, index: { documentId: savedIndex.documentId, version: savedIndex.version } }
-    : { ok: true, packageId, rows, index: null, indexError: savedIndex.reason };
+    : { ok: true, packageId, rows, index: null, indexError: INDEX_NOT_SAVED };
 }

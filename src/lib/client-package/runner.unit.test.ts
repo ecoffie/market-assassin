@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { DOC_SCHEMA, type DocModel } from '@/lib/documents/model';
-import { runClientPackage, INDEX_RECIPE_ID, REASON_NOT_SAVED, type PackageRunDeps } from './runner';
+import { runClientPackage, INDEX_RECIPE_ID, INDEX_NOT_SAVED, REASON_NOT_SAVED, type PackageRunDeps } from './runner';
 import { plannedRecipe, type Recipe } from './recipes';
 import { savedWordFile } from './store';
 
@@ -54,6 +54,14 @@ describe('runClientPackage', () => {
       ['Company market report', 'built', null],
     ]);
     expect(save).toHaveBeenCalledTimes(3);
+  });
+
+  it('an index that fails to save returns a fixed message, never the raw reason', async () => {
+    const save = vi.fn(async (m: DocModel) => (m.title.endsWith('client package') ? { ok: false as const, reason: 'storage 503 at bucket xyz' } : { ok: true as const, documentId: 'd', version: 1 }));
+    const { d } = deps({ save });
+    const r = await runClientPackage({ uei: 'ZZTEST000001' }, d);
+    expect(r).toMatchObject({ ok: true, index: null, indexError: INDEX_NOT_SAVED });
+    expect(JSON.stringify(r)).not.toContain('bucket xyz');
   });
 
   it('a bad UEI is refused before anything runs', async () => {
