@@ -352,13 +352,19 @@ export async function toGeneratedAwardId(
 
 const isGeneratedId = (id: string) => /^(CONT_AWD_|CONT_IDV_|ASST_)/i.test(id.trim());
 
-/** Default lookup: USASpending, cached 7 days (an award's competition basis does not change). */
-export const usaspendingCompetitionLookup: CompetitionLookup = async (contractId, hint) => {
+/** The mcp_external_cache identity of one competition lookup (shared so a caller can read cache-first). */
+export const COMPETITION_CACHE_API = 'usaspending_award_competition';
+export function competitionCacheKey(contractId: string, hint?: AwardHint): Record<string, unknown> {
   // A raw-PIID resolution depends on the row's agency/incumbent, so those are part of its cache key.
-  const key = isGeneratedId(contractId)
+  return isGeneratedId(contractId)
     ? { contract_id: contractId, v: 3 }
     : { contract_id: contractId, v: 3, agency: normName(hint?.agency) || null, recipient: hint?.agency ? null : normName(hint?.recipient) || null };
-  const { value } = await withCache('usaspending_award_competition', key, 7 * 24 * 3600, async () => {
+}
+
+/** Default lookup: USASpending, cached 7 days (an award's competition basis does not change). */
+export const usaspendingCompetitionLookup: CompetitionLookup = async (contractId, hint) => {
+  const key = competitionCacheKey(contractId, hint);
+  const { value } = await withCache(COMPETITION_CACHE_API, key, 7 * 24 * 3600, async () => {
     // recompete_opportunities.contract_id is a RAW PIID on many rows (detail-enrich.ts), and /awards/{id} 404s on a raw
     // PIID — those rows read "unknown" and their set-aside "not on record" (Q15: 36C25726P0687 / P0630, SDVOSB on
     // USAspending). Resolve first — only when unique and consistent with the row (pickUniqueAward).
