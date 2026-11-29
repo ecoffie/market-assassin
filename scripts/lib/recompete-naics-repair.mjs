@@ -55,18 +55,44 @@ export async function buildPlan(client) {
 }
 
 /**
+ * PROVENANCE (CLAUDE.md rule 5): the repaired naics_code is INFERRED from the parent, not observed for this
+ * row. Each repaired row gets this marker appended to `notes` (existing notes kept; neither the sync nor the
+ * follow-on upsert writes `notes`, so it survives later syncs). Together with the repair-ledger row the
+ * script prints, it is the trace back to the approved plan.
+ */
+export function provenanceNote(row, hash, dateIso) {
+  return `naics_code inferred from parent ${row.predecessor_piid} (was ${JSON.stringify(row.bad_value)}); `
+    + `repair-recompete-followon-naics plan ${hash} on ${dateIso.slice(0, 10)}`;
+}
+
+/**
  * Apply ONLY the resolvable rows, each guarded on its current bad value (idempotent, and a row that
  * changed since planning is skipped, not overwritten). Returns rows actually updated.
+ *
+ * contract_id is the table's conflict key (every writer upserts onConflict 'contract_id'), so each guarded
+ * UPDATE touches at most one row. If that ever stopped holding, an UPDATE could touch several rows, the
+ * returned count would no longer equal the resolvable count, and the script's postcondition ROLLS BACK.
  */
-export async function applyPlan(client, plan) {
+export async function applyPlan(client, plan, dateIso = new Date().toISOString()) {
   let updated = 0;
   for (const r of plan.resolvable) {
     const res = await client.query(
-      `UPDATE recompete_opportunities SET naics_code = $1
-       WHERE contract_id = $2 AND naics_code = $3`,
-      [r.new_naics, r.contract_id, r.bad_value],
+      `UPDATE recompete_opportunities
+          SET naics_code = $1,
+              notes = concat_ws(' | ', NULLIF(btrim(notes), ''), $4::text)
+        WHERE contract_id = $2 AND naics_code = $3`,
+      [r.new_naics, r.contract_id, r.bad_value, provenanceNote(r, plan.hash, dateIso)],
     );
     updated += res.affectedRows ?? res.rowCount ?? 0;
   }
   return updated;
+}
+
+/** The repair-ledger row an operator commits after a successful --go run (docs/repair-ledger/<date>-…md). */
+export function ledgerRow(plan, updated, dateIso) {
+  const day = dateIso.slice(0, 10);
+  return `| ${day} | recompete_opportunities naics_code repair (follow-on "[object Object]" rows) | `
+    + `scripts/repair-recompete-followon-naics.mjs --go: ${updated} rows set to their parent's NAICS (plan ${plan.hash}, `
+    + `${plan.total} non-NAICS rows at plan time, ${plan.total - updated} left unresolvable). Each row's notes carries the `
+    + `inference marker. | \`provenanceNote\` → \`scripts/lib/recompete-naics-repair.mjs\` | post-run: 0 resolvable rows still invalid | DONE |`;
 }

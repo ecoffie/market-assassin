@@ -5,15 +5,15 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { PGlite } from '@electric-sql/pglite';
 // @ts-expect-error — plain .mjs operational module (no types), shared with the script
-import { buildPlan, applyPlan, planHash } from '../../../scripts/lib/recompete-naics-repair.mjs';
+import { buildPlan, applyPlan, planHash, ledgerRow } from '../../../scripts/lib/recompete-naics-repair.mjs';
 
 let db: PGlite;
 
 beforeEach(async () => {
   db = new PGlite();
   await db.exec(`CREATE TABLE recompete_opportunities (
-    contract_id text PRIMARY KEY, piid text, naics_code text, predecessor_piid text, data_source text)`);
-  await db.exec(`INSERT INTO recompete_opportunities VALUES
+    contract_id text PRIMARY KEY, piid text, naics_code text, predecessor_piid text, data_source text, notes text)`);
+  await db.exec(`INSERT INTO recompete_opportunities (contract_id, piid, naics_code, predecessor_piid, data_source) VALUES
     ('P1', 'PARENT1', '541611', NULL, 'usaspending'),
     ('P2a', 'PARENT2', '541611', NULL, 'usaspending'),
     ('P2b', 'PARENT2', '236220', NULL, 'usaspending'),
@@ -59,4 +59,25 @@ describe('recompete naics repair plan (real SQL)', () => {
     const v = (await db.query<{ naics_code: string }>(`SELECT naics_code FROM recompete_opportunities WHERE contract_id = 'F1'`)).rows[0];
     expect(v.naics_code).toBe('541990');
   });
+
+  it('marks every repaired row with an inference note (existing notes kept); untouched rows get none', async () => {
+    await db.exec(`UPDATE recompete_opportunities SET notes = 'prior note' WHERE contract_id = 'F1'`);
+    const plan = await buildPlan(db);
+    await applyPlan(db, plan, '2026-11-30T12:00:00Z');
+    const notes = Object.fromEntries((await db.query<{ contract_id: string; notes: string | null }>(
+      'SELECT contract_id, notes FROM recompete_opportunities')).rows.map((r) => [r.contract_id, r.notes]));
+    expect(notes.F1).toBe(`prior note | naics_code inferred from parent PARENT1 (was "[object Object]"); repair-recompete-followon-naics plan ${plan.hash} on 2026-11-30`);
+    expect(notes.F2).toBeNull();
+    expect(notes.P1).toBeNull();
+  });
+
+  it('prints a repair-ledger row carrying the plan hash, counts, script and date', async () => {
+    const plan = await buildPlan(db);
+    const row = ledgerRow(plan, 1, '2026-11-30T12:00:00Z');
+    expect(row).toContain('2026-11-30');
+    expect(row).toContain(plan.hash);
+    expect(row).toContain('1 rows set');
+    expect(row).toContain('scripts/repair-recompete-followon-naics.mjs');
+  });
 });
+
