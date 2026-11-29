@@ -111,14 +111,31 @@ describe('ops channel — no SEO / leads fallback', () => {
     expect(opsTarget({ SLACK_BOT_TOKEN: 't', SLACK_OPS_CHANNEL: '#ops', SLACK_OPS_WEBHOOK_URL: 'https://hooks/ops' } as NodeJS.ProcessEnv))
       .toEqual({ token: 't', channel: '#ops', webhook: 'https://hooks/ops' });
   });
-  it('with SLACK_OPS_CHANNEL unset: sends NOTHING (no fetch) and reports it', async () => {
+  it('with SLACK_OPS_CHANNEL unset but SLACK_OPS_WEBHOOK_URL set: delivers through the ops webhook only (never #seo/#leads)', async () => {
+    const saved = { ...process.env };
+    const calls: string[] = [];
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async (u: string) => { calls.push(String(u)); return new Response('ok', { status: 200 }); }) as typeof fetch;
+    try {
+      process.env.SLACK_BOT_TOKEN = 't'; process.env.SEO_SLACK_CHANNEL = '#seo'; process.env.SLACK_LEAD_WEBHOOK_URL = 'https://hooks/leads';
+      process.env.SLACK_OPS_WEBHOOK_URL = 'https://hooks/ops';
+      delete process.env.SLACK_OPS_CHANNEL; delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+      const { sendOpsAlert } = await import('./ops-alert');
+      expect(await sendOpsAlert({ subject: 'x', html: 'y' })).toEqual({ ok: true });
+      expect(calls).toEqual(['https://hooks/ops']);
+    } finally {
+      globalThis.fetch = realFetch;
+      process.env = saved;
+    }
+  });
+  it('with neither SLACK_OPS_CHANNEL nor SLACK_OPS_WEBHOOK_URL: sends NOTHING (no fetch) and reports it', async () => {
     const saved = { ...process.env };
     const calls: string[] = [];
     const realFetch = globalThis.fetch;
     globalThis.fetch = (async (u: string) => { calls.push(String(u)); return new Response('{"ok":true}'); }) as typeof fetch;
     try {
       process.env.SLACK_BOT_TOKEN = 't'; process.env.SEO_SLACK_CHANNEL = '#seo'; process.env.SLACK_LEAD_WEBHOOK_URL = 'https://hooks/leads';
-      delete process.env.SLACK_OPS_CHANNEL; delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+      delete process.env.SLACK_OPS_CHANNEL; delete process.env.SLACK_OPS_WEBHOOK_URL; delete process.env.NEXT_PUBLIC_SUPABASE_URL;
       const { sendOpsAlert } = await import('./ops-alert');
       expect(await sendOpsAlert({ subject: 'x', html: 'y' })).toEqual({ ok: false, error: 'SLACK_OPS_CHANNEL unset' });
       expect(calls).toEqual([]);
