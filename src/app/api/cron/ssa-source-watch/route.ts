@@ -92,8 +92,14 @@ export async function GET(request: NextRequest) {
               'Required action: resolve/allowlist production egress, or run a controlled verified refresh from an approved reachable environment.',
               `Runbook: ${inst.runbook_path}`,
             ];
-        await sendOpsAlert({ subject, html: body.map((l) => `<p>${l}</p>`).join(''), dedupe: { key: alertKey, fingerprint: fp } });
-        alerted = true;
+        // sendOpsAlert RETURNS { ok: false } on a failed post (it never throws). A failed post is reported, not counted
+        // as alerted; its dedupe state is not committed, so the next run retries it.
+        const delivery = await sendOpsAlert({ subject, html: body.map((l) => `<p>${l}</p>`).join(''), dedupe: { key: alertKey, fingerprint: fp } });
+        alerted = delivery.ok;
+        if (!delivery.ok) {
+          alertReason = `delivery_failed: ${delivery.error ?? 'unknown'}`;
+          console.error(`[ssa-source-watch] ops alert NOT delivered (${delivery.error ?? 'unknown'}): ${subject}`);
+        }
       }
     }
 
