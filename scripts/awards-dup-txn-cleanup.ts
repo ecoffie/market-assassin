@@ -13,7 +13,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import {
-  APPROVED, chooseKeepers, dupCleanupScript, dupSelectionSql, sourceTransactionId, verifyDupPopulation,
+  APPROVED, chooseKeepers, sampleRows, dupCleanupScript, dupSelectionSql, sourceTransactionId, verifyDupPopulation,
   type DupPair, type DupRow, type Keeper,
 } from '../src/lib/awards-ingest/dup-txn-cleanup';
 import { runRepair, sha, type Json, type RepairPlan } from '../src/lib/data-repair/contract';
@@ -76,7 +76,7 @@ const code = await runRepair<Pre, { rows_for_pinned: number; dup_keys_remaining:
     const { pairs, keepers } = derived!;
     const sample = pairs.slice(0, 3).map((p) => ({
       txn_id: p.txn_id, class: p.cls,
-      rows: p.rows.map((r) => ({ fy: Number(r.fiscal_year), action_date: r.action_date, obligation: r.obligation, keep: keepers.find((k) => k.txn_id === p.txn_id)!.keep_fp === r.row_fp })),
+      rows: sampleRows(p, keepers.find((k) => k.txn_id === p.txn_id)!),
     })) as Json[];
     return {
       filter: `awards txn_id stored more than once; must be exactly ${APPROVED.dupKeys} pairs and $${APPROVED.extraObligation} double-counted`,
