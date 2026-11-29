@@ -212,7 +212,7 @@ Step 1 results (Claude Local, read-only):
 |---|---|---|
 | 1a | warehouse DoD 182,152 vs source 183,775 (1,623 missing) | **Skip the apply.** It would also re-merge about 155,741 civilian rows. #2666 does the DoD-only catch-up on the next Sunday run. |
 | 1b | 753,323 rows in the window with no `solicitation_identifier`; source 757,804 | about 753K updated in place, about 4,481 inserted |
-| 1c | 140 exact pairs; $38,446,779.74 double-counted (re-measured after 1b; was $38,462,048.71). Classes per the accepted dry run (plan `77dfa01aa7f7`, 2026-11-29): identical_core 140 · redated 0 (was 107 · 25 · 8 before 1b, which rewrote both copies of the redated pairs with USASpending's current values, aligning their dates). The next dry run also reports `identical_core_spans_fy` (same date, copies in different fiscal-year partitions) | pinned cleanup below |
+| 1c | 140 exact pairs; $38,446,779.74 double-counted (re-measured after 1b; was $38,462,048.71). Classes per the accepted dry run (plan `77dfa01aa7f7`, 2026-11-29): identical_core 140 · redated 0 (was 107 · 25 · 8 before 1b; most likely 1b rewrote both copies of the redated pairs with USASpending's current values, aligning their dates. Not yet verified per pair: see the read-only check in the PR). The next dry run also reports `identical_core_spans_fy` (same date, copies in different fiscal-year partitions) | pinned cleanup below |
 
 On Eric's Mac, `bq` needs `export CLOUDSDK_PYTHON=/opt/homebrew/bin/python3.14`.
 
