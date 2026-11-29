@@ -1,15 +1,15 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { NextRequest } from 'next/server';
 
-const h = vi.hoisted(() => ({ rows: [] as unknown[], fires: [] as unknown[], firesErr: null as null | { message: string }, sent: [] as Array<{ subject: string; alertKey?: string }> }));
+const h = vi.hoisted(() => ({ rows: [] as unknown[], fires: [] as unknown[], firesErr: null as null | { message: string }, sent: [] as Array<{ subject: string; alertKey?: string }>, filter: '' }));
 vi.mock('@/lib/cron/cron-request-auth', () => ({ authorizeCronRequest: async () => ({ ok: true, via: 'cron_secret' }) }));
 vi.mock('@/lib/ops-alert', () => ({ sendOpsAlert: async (a: { subject: string; alertKey?: string }) => { h.sent.push(a); return { ok: true }; } }));
 vi.mock('@/lib/supabase/server-clients', () => ({
   getWriteClient: () => ({
     from: (t: string) => ({
       select: () => (t === 'ops_incidents'
-        ? Promise.resolve({ data: h.rows, error: null })
-        : { gte: () => Promise.resolve({ data: h.firesErr ? null : h.fires, error: h.firesErr }) }),
+        ? { or: (f: string) => { h.filter = f; return { order: () => ({ range: (a: number) => Promise.resolve({ data: a === 0 ? h.rows : [], error: null }) }) }; } }
+        : { gte: () => ({ order: () => ({ range: (a: number) => Promise.resolve({ data: h.firesErr ? null : (a === 0 ? h.fires : []), error: h.firesErr }) }) }) }),
     }),
   }),
 }));
@@ -33,6 +33,7 @@ describe('ops-alert-digest', () => {
     const body = await (await call()).json();
     expect(body.posted).toBe(true);
     expect(h.sent).toEqual([expect.objectContaining({ subject: 'Ops digest: 1 open incident(s)', alertKey: 'ops-digest' })]);
+    expect(h.filter).toBe('status.neq.resolved,resolved_at.gte.2026-11-24T13:00:00.000Z'); // open + last 7 days only
   });
   it('Monday adds the weekly summary; an unreadable fires log says counts are UNKNOWN, never 0', async () => {
     vi.setSystemTime(new Date('2026-11-30T13:00:00Z')); // Monday

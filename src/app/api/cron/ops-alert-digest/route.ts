@@ -13,6 +13,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { authorizeCronRequest } from '@/lib/cron/cron-request-auth';
 import { sendOpsAlert } from '@/lib/ops-alert';
 import { renderDigest, type FireRow, type OpsIncidentRow } from '@/lib/ops/alert-incidents';
+import { fetchAllPaged } from '@/lib/supabase/paged-read';
 import { getWriteClient } from '@/lib/supabase/server-clients';
 
 export const dynamic = 'force-dynamic';
@@ -28,13 +29,27 @@ export async function GET(request: NextRequest) {
   const dry = request.nextUrl.searchParams.get('dry') === '1' || isTest;
   const sb = getWriteClient();
 
-  const { data: rows, error: rowsErr } = await sb.from('ops_incidents').select('*');
-  if (rowsErr) return NextResponse.json({ success: false, failure: `ops_incidents read: ${rowsErr.message}` }, { status: 500 });
-  // The fires log may not exist yet (migration not applied): the digest still runs, with weekly send counts unknown.
+  // Only what the digest can show: open incidents plus anything resolved in the last 7 days (the weekly window). Both
+  // reads are paged, so neither is silently truncated at PostgREST's 1,000-row cap.
   const since = new Date(now.getTime() - 7 * 86_400_000).toISOString();
-  const { data: fires, error: firesErr } = await sb.from('ops_alert_fires').select('alert_key, ok, sent_at').gte('sent_at', since);
+  let rows: OpsIncidentRow[];
+  try {
+    rows = await fetchAllPaged<OpsIncidentRow>(() => sb.from('ops_incidents').select('*')
+      .or(`status.neq.resolved,resolved_at.gte.${since}`).order('incident_key', { ascending: true }));
+  } catch (e) {
+    return NextResponse.json({ success: false, failure: `ops_incidents read: ${(e as Error).message}` }, { status: 500 });
+  }
+  // The fires log may not exist yet (migration not applied): the digest still runs, with weekly send counts UNKNOWN.
+  let fires: FireRow[] = [];
+  let firesErr: { message: string } | null = null;
+  try {
+    fires = await fetchAllPaged<FireRow>(() => sb.from('ops_alert_fires').select('alert_key, ok, sent_at')
+      .gte('sent_at', since).order('id', { ascending: true }));
+  } catch (e) {
+    firesErr = { message: (e as Error).message };
+  }
 
-  const digest = renderDigest((rows ?? []) as OpsIncidentRow[], firesErr ? [] : ((fires ?? []) as FireRow[]), now, weekly);
+  const digest = renderDigest(rows, firesErr ? [] : fires, now, weekly);
   const html = digest && firesErr && weekly
     ? `${digest.html}<p>Alerts-sent counts are UNKNOWN: ops_alert_fires could not be read (${firesErr.message}).</p>`
     : digest?.html;

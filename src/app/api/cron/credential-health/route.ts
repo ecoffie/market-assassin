@@ -40,11 +40,15 @@ export async function GET(request: NextRequest) {
   // Each failing credential is ONE incident (`credential:<name>`): it pages when it opens, stays silent while unchanged
   // (daily digest instead), and closes with one "recovered" message when the check passes again
   // (src/lib/ops/alert-incidents.ts). `unknown` neither opens nor closes anything: unknown is not a verdict.
+  // A credential whose incident could not be RECORDED falls back to the plain alert, and the watchdog marker is written
+  // only when every failure has an incident — a failed incident write must never silence an alert.
   let alerted: boolean | 'skipped_test' | 'incidents' = false;
   const deps = isTest ? null : liveOpsDeps();
-  if (!isTest && deps) {
-    try {
-      for (const f of s.failed) {
+  let unrecorded = s.failed;
+  if (deps) {
+    const recorded = new Set<string>();
+    for (const f of s.failed) {
+      try {
         await raiseAlert({
           key: `credential:${f.credential}`,
           type: 'credential_rejected',
@@ -55,21 +59,29 @@ export async function GET(request: NextRequest) {
           todo: `Rotate or fix it: npx tsx scripts/ops/rotate-key.ts ${f.credential} (prints the checklist; nothing changes without --go and Eric's approval). Re-check with /api/cron/credential-health?test=true.`,
           detail: `Checked ${checkedAt}. The provider rejected the credential; the key value is never logged.`,
         }, deps);
+        recorded.add(f.credential);
+      } catch (e) {
+        console.error(`[credential-health] incident not recorded for ${f.credential}, falling back to a plain alert:`, (e as Error)?.name || 'Error');
       }
+    }
+    try {
       const keepOpen = new Set(results.filter((r) => r.status !== 'pass').map((r) => `credential:${r.credential}`));
       await recoverAbsent('credential:', keepOpen, deps); // only a PASS closes an incident
-      alerted = 'incidents';
     } catch (e) {
-      console.error('[credential-health] incident store failed, falling back to a plain alert:', (e as Error)?.name || 'Error');
+      console.error('[credential-health] incident recovery failed:', (e as Error)?.name || 'Error');
     }
+    unrecorded = s.failed.filter((f) => !recorded.has(f.credential));
   }
+  const allRecorded = !!deps && unrecorded.length === 0;
   if (s.outcome === 'fail') {
     if (isTest) {
       alerted = 'skipped_test';
-    } else if (alerted !== 'incidents') {
+    } else if (allRecorded) {
+      alerted = 'incidents';
+    } else {
       try {
         const r = await sendOpsAlert({
-          subject: `Mindy credential check: ${s.failed.length} failing (${s.failed.map((f) => f.credential).join(', ')})`,
+          subject: `Mindy credential check: ${unrecorded.length} failing (${unrecorded.map((f) => f.credential).join(', ')})`,
           html: alertHtml(results, checkedAt),
           emailType: 'credential_health_alert',
           alertKey: 'credential-health',
@@ -81,9 +93,9 @@ export async function GET(request: NextRequest) {
         alerted = false;
       }
     }
-    // With incidents, the note carries OPS_INCIDENT_MARKER so the dispatcher watchdog does not open a second incident.
+    // The marker tells the dispatcher watchdog an incident owns this failure: ONLY when every failure has one.
     const note = `failing: ${s.failed.map((f) => `${f.credential}(${f.http_status ?? '-'}:${f.reason})`).join(', ')}`;
-    if (!isTest) await reportCronOutcome(JOB_NAME, 'error', `${alerted === 'incidents' ? `${OPS_INCIDENT_MARKER} ` : ''}${note}`.slice(0, 500));
+    if (!isTest) await reportCronOutcome(JOB_NAME, 'error', `${allRecorded ? `${OPS_INCIDENT_MARKER} ` : ''}${note}`.slice(0, 500));
   }
 
   return NextResponse.json(

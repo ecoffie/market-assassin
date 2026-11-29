@@ -2,17 +2,18 @@
  * Ops incidents: list them, acknowledge one, or link the fix PR that closes the loop (src/lib/ops/alert-incidents.ts).
  *
  *   npx tsx scripts/ops/incident.ts list
- *   npx tsx scripts/ops/incident.ts ack ops:credential:sam
- *   npx tsx scripts/ops/incident.ts fix ops:credential:sam https://github.com/ecoffie/market-assassin/pull/1234
+ *   npx tsx scripts/ops/incident.ts ack ops:credential:sam                 # dry run: shows the row
+ *   npx tsx scripts/ops/incident.ts ack ops:credential:sam --go            # writes
+ *   npx tsx scripts/ops/incident.ts fix ops:credential:sam https://github.com/ecoffie/market-assassin/pull/1234 --go
  *
- * Writes at most ONE row, by exact key (DATABASE_URL, same variable as scripts/migrate.ts). An incident is resolved
+ * Dry run unless --go. Writes at most ONE row, by exact key (DATABASE_URL, same variable as scripts/migrate.ts). An incident is resolved
  * only by its check passing again; with a fix PR linked it closes as resolution 'fix_pr'.
  */
 import { config } from 'dotenv';
 config({ path: '.env.local', quiet: true });
 
 import { Client } from 'pg';
-import { LIST_SQL, incidentUpdate, parseIncidentArgs } from '../../src/lib/ops/incident-cli';
+import { LIST_SQL, PREVIEW_SQL, incidentUpdate, parseIncidentArgs } from '../../src/lib/ops/incident-cli';
 
 async function main() {
   const c = parseIncidentArgs(process.argv.slice(2));
@@ -23,6 +24,13 @@ async function main() {
   try {
     if (c.cmd === 'list') {
       console.table((await client.query(LIST_SQL)).rows);
+      return;
+    }
+    const preview = await client.query(PREVIEW_SQL, [c.key]);
+    if (!preview.rowCount) throw new Error(`no incident ${c.key}`);
+    console.table(preview.rows);
+    if (!c.go) {
+      console.log(`DRY RUN: would ${c.cmd === 'ack' ? 'acknowledge' : `link ${c.pr} to`} the row above. Re-run with --go to write.`);
       return;
     }
     const { sql, values } = incidentUpdate(c);

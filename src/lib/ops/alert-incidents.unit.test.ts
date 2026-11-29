@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { IncidentStore } from '@/lib/cron/watchdog-incidents';
 import {
-  incidentKey, needsPermanentFix, raiseAlert, recoverAbsent, recoverAlert, renderDigest,
+  IncidentWriteError, incidentKey, needsPermanentFix, raiseAlert, recoverAbsent, recoverAlert, renderDigest,
   type AlertCondition, type OpsIncidentRow, type SendFn,
 } from './alert-incidents';
 
@@ -144,5 +144,63 @@ describe('digest', () => {
     expect(d.html).toContain('Incidents opened: 2 · closed: 1');
     expect(d.html).toContain('Mean time to resolve: 4h');
     expect(d.html).toContain('Closed by a fix PR: 1 (B broken)');
+  });
+});
+
+describe('a failed incident write never silences an alert (review B1)', () => {
+  it('a rejected insert (e.g. lifecycle migration not applied) THROWS so the caller falls back to a plain alert', async () => {
+    const m = memStore(); const s = sender();
+    const broken = { ...m.store, insertIfAbsent: async () => false } as unknown as IncidentStore;
+    await expect(raiseAlert(C, { store: broken, send: s.send, now: at('2026-11-29T12:00:00Z') })).rejects.toBeInstanceOf(IncidentWriteError);
+    expect(s.sent).toHaveLength(0);
+  });
+  it('a write lost once to a concurrent bump (e.g. ack/fix) is retried against a fresh read and still pages', async () => {
+    const m = memStore(); const s = sender();
+    const d = { store: m.store, send: s.send, now: at('2026-11-29T12:00:00Z') };
+    await raiseAlert(C, d);
+    await recoverAlert(C.key, d);
+    const k = incidentKey(C.key);
+    let bumped = false;
+    const racy = {
+      ...m.store,
+      async compareAndSet(key: string, v: number, patch: Partial<OpsIncidentRow>) {
+        if (!bumped) { bumped = true; const cur = m.rows.get(key)!; m.rows.set(key, { ...cur, version: cur.version + 1 }); return false; }
+        return (m.store as unknown as { compareAndSet: (a: string, b: number, c: Partial<OpsIncidentRow>) => Promise<boolean> }).compareAndSet(key, v, patch);
+      },
+    } as unknown as IncidentStore;
+    const r = await raiseAlert(C, { store: racy, send: s.send, now: at('2026-11-30T12:00:00Z') });
+    expect(r).toMatchObject({ event: 'reopened', notified: true });
+    expect(m.rows.get(k)!.status).toBe('open');
+  });
+  it('two lost writes in a row throw (not explained by one concurrent run)', async () => {
+    const m = memStore(); const s = sender();
+    await raiseAlert(C, { store: m.store, send: s.send, now: at('2026-11-29T12:00:00Z') });
+    const stuck = { ...m.store, compareAndSet: async () => false } as unknown as IncidentStore;
+    await expect(raiseAlert(C, { store: stuck, send: s.send, now: at('2026-11-29T13:00:00Z') })).rejects.toBeInstanceOf(IncidentWriteError);
+  });
+});
+
+describe('review S1/S2', () => {
+  it('a reopen clears fix_pr (the fix did not hold), so the repeat rule can fire again', async () => {
+    const m = memStore(); const s = sender();
+    const d = (iso: string) => ({ store: m.store, send: s.send, now: at(iso) });
+    await raiseAlert(C, d('2026-11-29T12:00:00Z'));
+    const k = incidentKey(C.key);
+    m.rows.set(k, { ...m.rows.get(k)!, fix_pr: 'https://github.com/ecoffie/market-assassin/pull/5' });
+    expect((await recoverAlert(C.key, d('2026-11-29T18:00:00Z'))).resolution).toBe('fix_pr');
+    await raiseAlert(C, d('2026-11-30T12:00:00Z'));
+    expect(m.rows.get(k)!.fix_pr).toBeNull();
+  });
+  it('no recovery message for an episode that never paged, even if an earlier episode did', async () => {
+    const m = memStore(); const s = sender();
+    const k = incidentKey(C.key);
+    m.rows.set(k, {
+      incident_key: k, source: 'ops-alert', kind: 't', job_name: null, status: 'open', signature: 's', processing_counts: {}, notified_counts: {}, suppression_counts: {},
+      last_detail: 'X', opened_at: '2026-11-29T12:00:00Z', last_seen_at: '2026-11-29T12:00:00Z', resolved_at: null, observations: 1,
+      last_notified_at: '2026-11-20T12:00:00Z', last_notified_event: 'recovered', notify_pending: 'opened', notify_attempts: 1, version: 3, severity: 'page', fired_at: [],
+    });
+    const r = await recoverAlert(C.key, { store: m.store, send: s.send, now: at('2026-11-29T18:00:00Z') });
+    expect(r).toMatchObject({ recovered: true, notified: false });
+    expect(s.sent).toHaveLength(0);
   });
 });

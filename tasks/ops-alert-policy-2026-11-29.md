@@ -27,7 +27,11 @@ fixes, and an incident lifecycle that ends every paging alert in a fix. Shipped 
 - **recoverAlert** closes it when the check passes: `resolution = 'fix_pr'` if a fix PR is linked, else
   `'self_recovered'`, with ONE "recovered" message if it had paged. `recoverAbsent(prefix, failing)` does this for
   list checks (credentials, URLs). `unknown` results neither open nor close anything.
-- **Acknowledge / link the fix:** `npx tsx scripts/ops/incident.ts ack|fix <key> [<pr-url>]` — one row, exact key.
+- **A failed incident write never silences an alert:** a lost write is retried once against a fresh read; a second
+  loss, a rejected write or a lost notification claim throws `IncidentWriteError`, and the route sends the plain alert
+  for that item with NO watchdog marker (the marker is written only when every failure has an incident).
+- **Acknowledge / link the fix:** `npx tsx scripts/ops/incident.ts ack|fix <key> [<pr-url>] [--go]` — dry run unless
+  `--go`; one row, exact key. A reopen clears `fix_pr` (the fix did not hold).
   Ack is limited to `ops-alert` incidents (the watchdog treats any non-open status as closed). Nothing resolves an
   incident by hand; only its check passing does.
 - **Repeat offenders:** each opening/reopening is appended to `fired_at`; 3+ in 7 days with no `fix_pr` = "needs a
@@ -48,7 +52,9 @@ fixes, and an incident lifecycle that ends every paging alert in a fix. Shipped 
 ### Rollout (each step needs Eric's go)
 
 1. Apply `20261129_ops_alert_fires.sql`, then `20261129_ops_incidents_lifecycle.sql`, each with `--only`; verify
-   with `npm run verify:migration`.
+   with `npm run verify:migration`. **The lifecycle migration goes BEFORE #2728 merges.** If the code ships first, every
+   incident write is rejected; that is safe (raiseAlert throws, the route sends the plain alert with no watchdog
+   marker) but nothing is tracked until the migration lands.
 2. Merge 2723 → 2724 (after confirming `SLACK_OPS_CHANNEL` / `SLACK_BOT_TOKEN` in production) → 2726 → this PR.
 3. Prove `/api/cron/ops-alert-digest?test=true` on production, THEN insert its `cron_jobs` row (daily, e.g. 13:20 UTC).
 4. Later: retire the watchdog's own 12:00 UTC daily summary once this digest is proven (it lists the same incidents).

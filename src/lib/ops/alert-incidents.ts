@@ -21,6 +21,9 @@
  */
 import type { IncidentStore } from '@/lib/cron/watchdog-incidents';
 
+/** An incident could not be recorded or its post claimed: the caller must fall back to a plain alert, no marker. */
+export class IncidentWriteError extends Error {}
+
 export const OPS_SOURCE = 'ops-alert';
 export const OPS_INCIDENT_MARKER = '[ops-incident]';
 export const REPEAT_WINDOW_DAYS = 7;
@@ -126,7 +129,7 @@ async function notify(deps: OpsDeps, row: OpsIncidentRow, msg: { subject: string
   const store = asStore(deps.store);
   // Claim the post first (notify_pending), so an overlapping run cannot post the same event; then post; then confirm.
   const claimed = await store.compareAndSet(row.incident_key, row.version, { notify_pending: event, notify_attempts: row.notify_attempts + 1, version: row.version + 1 });
-  if (!claimed) return false;
+  if (!claimed) throw new IncidentWriteError(`incident ${row.incident_key}: could not claim the ${event} notification`);
   let ok = false;
   try { ok = (await deps.send({ ...msg, alertKey, incidentKey: row.incident_key })).ok; } catch { ok = false; }
   if (ok) {
@@ -137,42 +140,47 @@ async function notify(deps: OpsDeps, row: OpsIncidentRow, msg: { subject: string
   return ok;
 }
 
+/**
+ * Raises the condition. THROWS IncidentWriteError when the incident could not be recorded (write rejected, store
+ * missing columns before the lifecycle migration, or a lost write that a fresh re-read does not explain). Callers must
+ * then fall back to a plain alert WITHOUT the watchdog marker — a failed incident write must never silence an alert.
+ */
 export async function raiseAlert(c: AlertCondition, deps: OpsDeps): Promise<RaiseResult> {
   if (!c.todo || c.todo.trim().length < 5) throw new Error(`alert ${c.key}: a paging condition must say what to do (todo)`);
   const store = asStore(deps.store);
   const key = incidentKey(c.key);
   const nowIso = deps.now.toISOString();
   const sig = c.signature ?? c.title;
-  const prev = (await store.list(OPS_SOURCE)).find((r) => r.incident_key === key) ?? null;
   const meta = { alert_type: c.type, severity: c.severity, owner_workstream: c.owner, todo: c.todo, last_detail: c.title };
 
-  let event: RaiseEvent;
-  let row: OpsIncidentRow;
-  if (!prev) {
-    row = {
-      incident_key: key, source: OPS_SOURCE, kind: c.type, job_name: null, status: 'open', signature: sig,
-      processing_counts: {}, notified_counts: {}, suppression_counts: {}, opened_at: nowIso, last_seen_at: nowIso,
-      resolved_at: null, observations: 1, last_notified_at: null, last_notified_event: null, notify_pending: null,
-      notify_attempts: 0, version: 0, acknowledged_at: null, fix_pr: null, resolution: null, fired_at: [nowIso], ...meta,
-    };
-    if (!(await store.insertIfAbsent(row))) return { event: 'seen', notified: false, needsPermanentFix: false, incidentKey: key };
-    event = 'opened';
-  } else if (prev.status === 'resolved') {
-    const patch: Partial<OpsIncidentRow> = {
-      ...meta, status: 'open', signature: sig, opened_at: nowIso, last_seen_at: nowIso, resolved_at: null, resolution: null,
-      acknowledged_at: null, observations: 1, fired_at: [...(prev.fired_at ?? []), nowIso].slice(-FIRED_AT_KEEP),
-      version: prev.version + 1,
-    };
-    if (!(await store.compareAndSet(key, prev.version, patch))) return { event: 'seen', notified: false, needsPermanentFix: false, incidentKey: key };
-    row = { ...prev, ...patch } as OpsIncidentRow;
-    event = 'reopened';
-  } else {
-    const changed = sig !== prev.signature;
-    const patch: Partial<OpsIncidentRow> = { ...meta, signature: sig, last_seen_at: nowIso, observations: prev.observations + 1, version: prev.version + 1 };
-    if (!(await store.compareAndSet(key, prev.version, patch))) return { event: 'seen', notified: false, needsPermanentFix: needsPermanentFix(prev, deps.now), incidentKey: key };
-    row = { ...prev, ...patch } as OpsIncidentRow;
-    event = changed ? 'changed' : 'seen';
+  let event: RaiseEvent | null = null;
+  let row: OpsIncidentRow | null = null;
+  // Two attempts: a write lost to a concurrent run (another observation, an ack/fix bump) is retried once against a
+  // fresh read. A second loss is not explained by concurrency and throws.
+  for (let attempt = 0; attempt < 2 && !row; attempt++) {
+    const prev = (await store.list(OPS_SOURCE)).find((r) => r.incident_key === key) ?? null;
+    if (!prev) {
+      const fresh: OpsIncidentRow = {
+        incident_key: key, source: OPS_SOURCE, kind: c.type, job_name: null, status: 'open', signature: sig,
+        processing_counts: {}, notified_counts: {}, suppression_counts: {}, opened_at: nowIso, last_seen_at: nowIso,
+        resolved_at: null, observations: 1, last_notified_at: null, last_notified_event: null, notify_pending: null,
+        notify_attempts: 0, version: 0, acknowledged_at: null, fix_pr: null, resolution: null, fired_at: [nowIso], ...meta,
+      };
+      if (await store.insertIfAbsent(fresh)) { row = fresh; event = 'opened'; }
+    } else if (prev.status === 'resolved') {
+      // Reopened: the previous fix (if any) did not hold, so fix_pr is cleared and the repeat count applies again.
+      const patch: Partial<OpsIncidentRow> = {
+        ...meta, status: 'open', signature: sig, opened_at: nowIso, last_seen_at: nowIso, resolved_at: null, resolution: null,
+        acknowledged_at: null, fix_pr: null, observations: 1, fired_at: [...(prev.fired_at ?? []), nowIso].slice(-FIRED_AT_KEEP),
+        version: prev.version + 1,
+      };
+      if (await store.compareAndSet(key, prev.version, patch)) { row = { ...prev, ...patch } as OpsIncidentRow; event = 'reopened'; }
+    } else {
+      const patch: Partial<OpsIncidentRow> = { ...meta, signature: sig, last_seen_at: nowIso, observations: prev.observations + 1, version: prev.version + 1 };
+      if (await store.compareAndSet(key, prev.version, patch)) { row = { ...prev, ...patch } as OpsIncidentRow; event = sig !== prev.signature ? 'changed' : 'seen'; }
+    }
   }
+  if (!row || !event) throw new IncidentWriteError(`incident ${key}: write not recorded after a re-read (store rejected it or the lifecycle migration is not applied)`);
 
   const repeat = needsPermanentFix(row, deps.now);
   // A post that was claimed but never confirmed (Slack failed) is retried on the next observation.
@@ -196,13 +204,15 @@ export async function recoverAlert(conditionKey: string, deps: OpsDeps, prevRows
   if (!(await store.compareAndSet(key, prev.version, patch))) return { recovered: false, notified: false, resolution: null };
   const row = { ...prev, ...patch } as OpsIncidentRow;
   let notified = false;
-  if (prev.severity === 'page' && prev.last_notified_at) {
+  // Only an incident that paged in THIS episode gets a recovery message (not a page from an earlier opening).
+  if (prev.severity === 'page' && prev.last_notified_at && prev.last_notified_at >= prev.opened_at) {
     const hours = Math.max(0, Math.round((deps.now.getTime() - Date.parse(prev.opened_at)) / 3_600_000));
+    // The incident is closed either way; a lost recovery-post claim only means no recovered message this time.
     notified = await notify(deps, row, {
       subject: `Recovered: ${prev.last_detail ?? conditionKey}`,
       html: `<p>The check passes again after ${hours}h. Resolution: ${resolution === 'fix_pr' ? `fix PR ${esc(prev.fix_pr ?? '')}` : 'self-recovered (no fix PR linked)'}.</p>`
         + `<p><b>Incident:</b> <code>${esc(key)}</code> closed.</p>`,
-    }, 'recovered', conditionKey);
+    }, 'recovered', conditionKey).catch(() => false);
   }
   return { recovered: true, notified, resolution };
 }
