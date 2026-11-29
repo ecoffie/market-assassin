@@ -500,6 +500,7 @@ function fillSection5(blocks: string[], collector: EvidenceCollector, s5: Sectio
     paragraph(`PSC: ${psc.text}   PSC Description: ${pscT.text}`),
     paragraph(`NAICS Code: ${naics.text}   Size Standard: ${size.text}`),
     paragraph(`NAICS Description / Index Category: ${naicsT.text}`),
+    ...(s5.naicsCrosswalkNote ? [paragraph(s5.naicsCrosswalkNote)] : []),
     paragraph(`Basis for NAICS selection: ${basis.text}`),
     paragraph(`Measured market for keyword "${kw.text}": ${market.text}; cumulative coverage ${cov.text}.`),
     paragraph(`Measurement basis: ${s5.marketBasis}`),
