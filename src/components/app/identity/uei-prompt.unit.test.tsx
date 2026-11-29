@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 /**
  * UeiPrompt: inline (never a modal), hidden when a UEI is on file, confirms the SAM legal name before saving, saves
- * through the Vault identity PUT with only { uei }, remembers a dismissal, and never turns "unavailable" into "not found".
+ * through the Vault identity PUT with only { uei }, never saves an unconfirmed UEI, remembers a dismissal, and never
+ * turns "unavailable" into "not found".
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act } from 'react';
@@ -94,15 +95,16 @@ describe('UeiPrompt', () => {
     expect(t.q('uei-prompt-save')).toBeNull();
   });
 
-  it('when SAM cannot be checked it says so (not "not found") and offers an explicit unconfirmed save', async () => {
+  it('when SAM cannot be checked it says so (not "not found") and saves nothing', async () => {
     routes({ check: () => json(200, { success: true, resolution: 'unavailable' }) });
     const t = await mount();
     await t.type('ABC123DEF456');
     await t.click('uei-prompt-check');
-    expect(t.q('uei-prompt-unavailable')!.textContent).toMatch(/couldn’t be checked/);
+    expect(t.q('uei-prompt-unavailable')!.textContent).toMatch(/We couldn’t check SAM right now\. Try again later\./);
     expect(t.el.textContent).not.toMatch(/no registration/);
-    await t.click('uei-prompt-save-unconfirmed');
-    expect(fetchMock.mock.calls.some((c) => c[0] === '/api/app/vault/identity')).toBe(true);
+    expect(t.el.textContent).not.toMatch(/without confirming/i);
+    expect(t.q('uei-prompt-save')).toBeNull();
+    expect(fetchMock.mock.calls.some((c) => c[0] === '/api/app/vault/identity')).toBe(false);
   });
 
   it('"Not now" hides it and is remembered for this account', async () => {

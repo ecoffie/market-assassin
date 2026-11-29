@@ -6,8 +6,8 @@
  *
  * Flow: type UEI → format check → confirm against the SAM entity mirror (/api/app/uei-check, cache first) → the
  * customer sees the legal name and confirms → saved through the Vault write path (PUT /api/app/vault/identity).
- * Nothing is saved without that confirmation, except when SAM cannot be checked at all, where the customer may
- * choose to save it unconfirmed (the Vault shows it as self-entered either way).
+ * Nothing is saved without that confirmation. When SAM cannot be checked, nothing is saved: the outcome loop marks a
+ * pursuit "won" on UEI equality, so an unconfirmed typo of someone else's valid UEI could read "Awarded to you".
  */
 import { useEffect, useId, useState } from 'react';
 import { authedFetch } from '../authHeaders';
@@ -21,7 +21,7 @@ type Phase =
   | { kind: 'checking' }
   | { kind: 'confirm'; uei: string; legalName: string | null; asOf: string | null }
   | { kind: 'unavailable'; uei: string }
-  | { kind: 'saving'; uei: string; from: 'confirm' | 'unavailable'; legalName: string | null }
+  | { kind: 'saving'; uei: string; legalName: string | null }
   | { kind: 'saved' };
 
 function readMemory(email: string): UeiPromptMemory {
@@ -83,8 +83,8 @@ export function UeiPrompt({ email, context, now = Date.now }: UeiPromptProps) {
     }
   };
 
-  const save = async (uei: string, from: 'confirm' | 'unavailable', legalName: string | null = null) => {
-    setPhase({ kind: 'saving', uei, from, legalName });
+  const save = async (uei: string, legalName: string | null) => {
+    setPhase({ kind: 'saving', uei, legalName });
     try {
       const r = await authedFetch('/api/app/vault/identity', email, {
         method: 'PUT',
@@ -168,7 +168,7 @@ export function UeiPrompt({ email, context, now = Date.now }: UeiPromptProps) {
         </form>
       )}
 
-      {(phase.kind === 'confirm' || (phase.kind === 'saving' && phase.from === 'confirm')) && (
+      {(phase.kind === 'confirm' || phase.kind === 'saving') && (
         <div className="mt-3 rounded-lg border border-hairline bg-ground-deep px-3 py-2" data-testid="uei-prompt-confirm">
           <p className="text-ink">
             {phase.legalName
@@ -179,7 +179,7 @@ export function UeiPrompt({ email, context, now = Date.now }: UeiPromptProps) {
             <button
               type="button"
               disabled={busy}
-              onClick={() => void save(phase.uei, 'confirm', phase.legalName)}
+              onClick={() => void save(phase.uei, phase.legalName)}
               className="min-h-[40px] rounded-lg bg-accent px-4 font-semibold text-white hover:bg-accent-hover disabled:opacity-60"
               data-testid="uei-prompt-save"
             >
@@ -197,24 +197,14 @@ export function UeiPrompt({ email, context, now = Date.now }: UeiPromptProps) {
         </div>
       )}
 
-      {(phase.kind === 'unavailable' || (phase.kind === 'saving' && phase.from === 'unavailable')) && (
+      {phase.kind === 'unavailable' && (
         <div className="mt-3 rounded-lg border border-hairline bg-ground-deep px-3 py-2" data-testid="uei-prompt-unavailable">
-          <p className="text-ink">SAM.gov couldn’t be checked right now, so Mindy can’t confirm the company name.</p>
+          <p role="status" className="text-ink">We couldn’t check SAM right now. Try again later.</p>
           <div className="mt-2 flex flex-wrap gap-2">
             <button
               type="button"
-              disabled={busy}
-              onClick={() => void save(phase.uei, 'unavailable')}
-              className="min-h-[40px] rounded-lg border border-hairline px-4 text-ink hover:bg-surface disabled:opacity-60"
-              data-testid="uei-prompt-save-unconfirmed"
-            >
-              {phase.kind === 'saving' ? 'Saving…' : 'Save without confirming'}
-            </button>
-            <button
-              type="button"
-              disabled={busy}
               onClick={() => void check()}
-              className="min-h-[40px] rounded-lg bg-accent px-4 font-semibold text-white hover:bg-accent-hover disabled:opacity-60"
+              className="min-h-[40px] rounded-lg bg-accent px-4 font-semibold text-white hover:bg-accent-hover"
             >
               Try again
             </button>
