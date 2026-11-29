@@ -101,3 +101,11 @@ describe('35-prompt production run fixes (2026-11-28: 28 pass / 7 fail)', () => 
     expect(COMPETITION_ANSWER_RULES).toMatch(/if any tool result in this conversation gives a fact \(a response deadline, an incumbent, an end date\), use it\. Never say a fact "could not be established" when another result in the same conversation contains it/);
   });
 });
+
+describe('search depth wording', () => {
+  it('keeps "Ranked N … looked up the top M" and never overclaims the market', async () => {
+    const { COMPETITION_ANSWER_RULES } = await import('./competition-playbook');
+    expect(COMPETITION_ANSWER_RULES).toMatch(/ranked_from is "all_matching", the coverage line starts "Ranked N matching contracts on stored signals …; looked up the top M\."/);
+    expect(COMPETITION_ANSWER_RULES).toMatch(/Never say "the N least competitive contracts in the market"/);
+  });
+});

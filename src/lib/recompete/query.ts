@@ -109,6 +109,13 @@ export interface ExpiringContractsInput {
    */
   orderBy?: 'expiry' | 'value';
   /**
+   * Search depth (Agent 4 / Eric, 2026-11-29 "fix the hard stuff"): rank the WHOLE filtered set, not the first `limit`
+   * rows by end date. When set, every matching row's stored signals (id, set-aside, value, end date, stored offers)
+   * are read in pages, `rank` orders them, and the top `top` rows are fetched in full and merged into `contracts`
+   * (deduped). The result's `pool` says how many were ranked and which ids lead.
+   */
+  competitionPool?: { rank: (rows: PoolRow[]) => string[]; top: number; maxRows?: number };
+  /**
    * ── NS-2: ANCHOR the result set to a company's own contract vehicles ──────────────────
    * PIID prefixes (typically 6-char DoDAACs) whose contracts must be REACHABLE regardless
    * of where they rank in the broader market.
@@ -186,7 +193,25 @@ export interface ExpiringContractsResult {
    * `through` inclusive, both YYYY-MM-DD; `as_of` is the date "today" was evaluated.
    */
   window?: { after: string; through: string; as_of: string; months: number };
+  /** Search depth: rows ranked on stored signals (the whole filtered set unless truncated) and the ids that lead. */
+  pool?: { ranked: number; top_ids: string[]; truncated: boolean; degraded: boolean };
 }
+
+/** The stored signals a full-set ranking reads per row (cheap columns only). */
+export interface PoolRow {
+  contract_id: string;
+  set_aside_type: string | null;
+  period_of_performance_current_end: string | null;
+  total_obligation: number | null;
+  potential_total_value: number | null;
+  number_of_offers: number | null;
+  competition_type: string | null;
+}
+const POOL_COLUMNS = 'contract_id,set_aside_type,set_aside_enriched,period_of_performance_current_end,total_obligation,potential_total_value,number_of_offers,competition_type';
+/** PostgREST returns at most 1,000 rows per response; a full page is read again from its end. */
+export const POOL_PAGE = 1000;
+/** Upper bound on rows ranked in one call (pages × 1,000); past it the pool says it was truncated. */
+export const POOL_MAX_ROWS_DEFAULT = 10000;
 
 export async function queryExpiringContracts(input: ExpiringContractsInput): Promise<ExpiringContractsResult> {
   // Local recompete_opportunities table (not an external API), so a larger
@@ -208,11 +233,13 @@ export async function queryExpiringContracts(input: ExpiringContractsInput): Pro
   }
   const appliedWindow = { after: afterStr, through: maxStr, as_of: todayStr, months };
 
-  const build = (withQuality: boolean) => {
+  type Shape = { columns: string; count: boolean; ids?: string[]; page?: number };
+  const build = (withQuality: boolean, shape: Shape = { columns: COLUMNS, count: true }) => {
     let q = supabase
       .from('recompete_opportunities')
-      .select(COLUMNS, { count: 'exact' })
+      .select(shape.columns, shape.count ? { count: 'exact' } : undefined)
       .lte('period_of_performance_current_end', maxStr);
+    if (shape.ids) q = q.in('contract_id', shape.ids);
     const minMonths = Number(input.minMonthsWindow);
     if (Number.isFinite(minMonths) && minMonths > 0) {
       const minDate = new Date(today);
@@ -284,15 +311,20 @@ export async function queryExpiringContracts(input: ExpiringContractsInput): Pro
       const inList = elig.map((s) => `"${s.replace(/"/g, '')}"`).join(',');
       q = q.or(`set_aside_enriched.in.(${inList}),set_aside_enriched.is.null`);
     }
+    // Pool pages: a stable order (contract_id) so consecutive ranges never skip or repeat a row.
+    if (shape.page !== undefined) return q.order('contract_id', { ascending: true }).range(shape.page * POOL_PAGE, shape.page * POOL_PAGE + POOL_PAGE - 1);
+    if (shape.ids) return q.limit(shape.ids.length + DEDUPE_HEADROOM);
     const ordered = input.orderBy === 'value'
       ? q.order('total_obligation', { ascending: false, nullsFirst: false })
       : q.order('period_of_performance_current_end', { ascending: true });
     return ordered.limit(limit + DEDUPE_HEADROOM);
   };
 
+  let withQuality = true;
   let res = await build(true);
   // Self-heal: pre-20260619 environments have no quality_flag column → retry without it.
   if (res.error && /quality_flag/.test(res.error.message)) {
+    withQuality = false;
     res = await build(false);
   }
   if (res.error) {
@@ -305,6 +337,39 @@ export async function queryExpiringContracts(input: ExpiringContractsInput): Pro
   // the headroom back off. See dedupe-orders.ts for the measured root cause.
   const primary = dedupeRecompeteRows((res.data || []) as unknown as ExpiringContract[]);
   let rawContracts = primary.rows.slice(0, limit);
+
+  // ── Search depth: rank the whole filtered set on stored signals, then fetch the top rows in full ──
+  let pool: ExpiringContractsResult['pool'];
+  if (input.competitionPool) {
+    const maxRows = Math.max(POOL_PAGE, input.competitionPool.maxRows ?? POOL_MAX_ROWS_DEFAULT);
+    const rows: PoolRow[] = [];
+    let failed = false, truncated = false;
+    for (let page = 0; ; page++) {
+      if (rows.length >= maxRows) break;
+      const pr = await build(withQuality, { columns: POOL_COLUMNS, count: false, page });
+      if (pr.error) { console.error('[recompete:query] pool page failed:', pr.error.message); failed = true; break; }
+      const data = (pr.data || []) as unknown as Array<PoolRow & { set_aside_enriched?: string | null }>;
+      for (const r of data) rows.push({ ...r, set_aside_type: r.set_aside_enriched ?? r.set_aside_type ?? null });
+      if (data.length < POOL_PAGE) break;
+    }
+    if (failed) {
+      pool = { ranked: 0, top_ids: [], truncated: false, degraded: true };
+    } else {
+      const ranked = input.competitionPool.rank(rows);
+      const topIds = ranked.slice(0, Math.max(0, input.competitionPool.top));
+      const have = new Set(rawContracts.map((c) => c.contract_id));
+      const missing = topIds.filter((id) => !have.has(id));
+      let fetchFailed = false;
+      for (let i = 0; i < missing.length; i += 100) {
+        const fr = await build(withQuality, { columns: COLUMNS, count: false, ids: missing.slice(i, i + 100) });
+        if (fr.error) { console.error('[recompete:query] pool row fetch failed:', fr.error.message); fetchFailed = true; break; }
+        rawContracts.push(...((fr.data || []) as unknown as ExpiringContract[]));
+      }
+      // Truncated only when the exact count of matching rows (the list query's) exceeds what was read.
+      truncated = res.count != null ? rows.length < res.count : rows.length >= maxRows;
+      pool = { ranked: new Set(rows.map((r) => r.contract_id)).size, top_ids: topIds, truncated, degraded: fetchFailed };
+    }
+  }
 
   // ── NS-2: pull the company's OWN vehicles into reach ──────────────────────────────────
   // A second query under the SAME market filters, scoped to the anchor prefixes, merged
@@ -373,5 +438,5 @@ export async function queryExpiringContracts(input: ExpiringContractsInput): Pro
     return annotateRecompeteRow({ ...c, set_aside_type, naics_description }, now);
   });
   const total = res.count != null ? Math.max(res.count - primary.collapsed, contracts.length) : contracts.length;
-  return { contracts, total, count: res.count ?? null, duplicates_collapsed: collapsed, degraded: false, window: appliedWindow };
+  return { contracts, total, count: res.count ?? null, duplicates_collapsed: collapsed, degraded: false, window: appliedWindow, ...(pool ? { pool } : {}) };
 }
