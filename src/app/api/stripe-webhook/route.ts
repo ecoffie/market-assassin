@@ -26,6 +26,7 @@ import { grantBriefingsAccess, revokeBriefingsAccessBothSides } from '@/lib/brie
 import { endAppAccessIfNoOtherSource, isMindyAppSubscription, isTerminalStatus } from '@/lib/billing/app-subscription-end';
 import { isAlertProSubscription as isAlertProSub, isFhcSubscription, planAlertProAccessEnd, planFhcAccessEnd, type PurchaseRow } from '@/lib/billing/fhc-subscription-end';
 import { sendOpsAlert } from '@/lib/ops-alert';
+import { fetchActivePurchases, listSubscriptionsForPerson } from '@/lib/billing/access-end-sources';
 import { isAdvocateAccount } from '@/lib/mindy/advocate-accounts';
 import { ensureNotificationSettings } from '@/lib/onboarding/ensure-notification-settings';
 import { grantPaidBriefingClassification } from '@/lib/billing/grant-briefing-classification';
@@ -910,6 +911,14 @@ export async function POST(request: NextRequest) {
     // Mindy Pro / Team subscription ended (incl. a cancelled 14-day trial at its end): end app
     // access unless another source of Pro remains. Fails safe — any lookup error keeps access.
     // past_due is not terminal (Stripe is still retrying), so it is a no-op here.
+    // Shared by the Mindy app, Alert Pro and FHC branches below.
+    // Stripe will not redeliver an event we answered 200, so a fail-safe keep must be seen by a person.
+    const alertCheckFailed = (kind: string, email: string, detail?: string) =>
+      sendOpsAlert({
+        subject: `${kind} subscription ended but the other-source check failed: access KEPT, needs review`,
+        html: `<p>${kind} subscription ${subscription.id} (${subscription.status}) ended for ${email}. The check for other live sources failed, so access was kept (fail safe). Review and revoke by hand if nothing else grants it.</p><p>Error: ${detail || 'unknown'}</p><p>Event: ${event.id}</p>`,
+        alertKey: 'stripe_webhook_access_end_check_failed',
+      }).catch((e: unknown) => console.error('[stripe-webhook] ops alert failed (non-fatal):', e));
     if (isMindyAppSubscription(subscription)) {
       if (!isTerminalStatus(subscription.status)) {
         return NextResponse.json({ received: true, action: 'app_subscription_not_ended' });
@@ -921,18 +930,11 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ received: true, action: 'app_access_no_email' });
       }
       const result = await endAppAccessIfNoOtherSource(appEmail, subscription, {
-        async listSubscriptionsForEmail(e) {
-          const out: Stripe.Subscription[] = [];
-          const customers = await stripe.customers.list({ email: e, limit: 20 });
-          for (const c of customers.data) {
-            for await (const sub of stripe.subscriptions.list({ customer: c.id, status: 'all', limit: 100 })) out.push(sub);
-          }
-          return out;
-        },
+        listSubscriptionsForEmail: (e) => listSubscriptionsForPerson(stripe, { endedSub: subscription, emails: [cust && !cust.deleted ? cust.email : null, e] }),
         async listPurchases(e) {
           if (!supabase) throw new Error('supabase not configured');
-          // Completed purchases only: a refunded or failed row must never keep a paid flag (as activate/route.ts).
-          const { data, error } = await supabase.from('purchases').select('product_id, product_name').eq('user_email', e).eq('status', 'completed');
+          // Completed, non-superseded purchases only (access-end-sources.ts).
+          const { data, error } = await fetchActivePurchases(supabase, e, 'product_id, product_name');
           if (error) throw new Error(error.message);
           return (data || []) as Array<{ product_id: string | null; product_name: string | null }>;
         },
@@ -946,6 +948,7 @@ export async function POST(request: NextRequest) {
         },
       });
       console.log(`[stripe-webhook] app subscription ${subscription.id} ended for ${appEmail}:`, result);
+      if (result.action === 'kept' && result.keep === 'check_failed') await alertCheckFailed('Mindy app', appEmail, result.detail);
       if (result.revokedPro || result.revokedTeam) {
         await recordAccessGrant({
           email: appEmail,
@@ -964,21 +967,10 @@ export async function POST(request: NextRequest) {
     }
 
     // FHC membership / Alert Pro (detection shared with the end-of-subscription rule in fhc-subscription-end.ts).
-    const listSubscriptionsForEmail = async (e: string) => {
-      const out: Stripe.Subscription[] = [];
-      const customers = await stripe.customers.list({ email: e, limit: 20 });
-      for (const c of customers.data) {
-        for await (const sub of stripe.subscriptions.list({ customer: c.id, status: 'all', limit: 100 })) out.push(sub);
-      }
-      return out;
-    };
-    // Stripe will not redeliver an event we answered 200, so a fail-safe keep must be seen by a person.
-    const alertCheckFailed = (kind: string, email: string, detail?: string) =>
-      sendOpsAlert({
-        subject: `${kind} subscription ended but the other-source check failed: access KEPT, needs review`,
-        html: `<p>${kind} subscription ${subscription.id} (${subscription.status}) ended for ${email}. The check for other live sources failed, so access was kept (fail safe). Review and revoke by hand if nothing else grants it.</p><p>Error: ${detail || 'unknown'}</p><p>Event: ${event.id}</p>`,
-        alertKey: 'stripe_webhook_access_end_check_failed',
-      }).catch((e: unknown) => console.error('[stripe-webhook] ops alert failed (non-fatal):', e));
+    // Every spelling Stripe holds is queried (its email filter is case-sensitive); see access-end-sources.ts.
+    let stripeEmailAsStored: string | null = null;
+    const listSubscriptionsForEmail = (e: string) =>
+      listSubscriptionsForPerson(stripe, { endedSub: subscription, emails: [stripeEmailAsStored, e] });
     const isFHCSubscription = isFhcSubscription(subscription);
     const isAlertProSubscription = isAlertProSub(subscription);
 
@@ -1001,6 +993,7 @@ export async function POST(request: NextRequest) {
       if (customerId) {
         const customer = await stripe.customers.retrieve(customerId);
         if (!customer.deleted && customer.email) {
+          stripeEmailAsStored = customer.email;
           const email = customer.email.toLowerCase();
           console.log(`🚫 Alert Pro subscription canceled for: ${email}`);
 
@@ -1055,6 +1048,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Customer not found or no email' }, { status: 400 });
     }
 
+    stripeEmailAsStored = customer.email;
     const email = customer.email.toLowerCase();
     console.log(`🚫 FHC subscription canceled for: ${email}`);
 
@@ -1064,9 +1058,8 @@ export async function POST(request: NextRequest) {
       listSubscriptionsForEmail,
       async listPurchases(e) {
         if (!supabase) throw new Error('supabase not configured');
-        // Completed purchases only: a refunded or failed row must never keep a paid flag (as activate/route.ts).
-        const { data, error } = await supabase.from('purchases')
-          .select('product_id, product_name, tier, bundle').eq('user_email', e).eq('status', 'completed');
+        // Completed, non-superseded purchases only (access-end-sources.ts).
+        const { data, error } = await fetchActivePurchases(supabase, e, 'product_id, product_name, tier, bundle');
         if (error) throw new Error(error.message);
         return (data || []) as PurchaseRow[];
       },
