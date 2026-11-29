@@ -89,6 +89,7 @@ export async function GET(request: NextRequest) {
             ? 'ACTION REQUIRED — EPA Acquisition Forecast source is unreachable'
             : 'EPA source is reachable again — controlled audit required before ingest',
           html: body.map((l) => `<p>${l}</p>`).join(''),
+          dedupe: { key: alertKey, fingerprint: fp },
         });
         alerted = true;
       }

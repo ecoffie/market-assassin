@@ -3,14 +3,21 @@
  * Load the rules KB into kb_rule_claims (migration 20261127_kb_rule_claims.sql). DRY BY DEFAULT.
  *
  *   npx tsx scripts/kb/ingest-rules-kb.ts          # dry run: parse + merge, print counts and a sample row
- *   npx tsx scripts/kb/ingest-rules-kb.ts --go     # upsert by claim_id (16 rows today)
+ *   npx tsx scripts/kb/ingest-rules-kb.ts --go     # upsert by claim_id (40 rows: 16 rules + 24 Fix 1C rows)
+ *
+ * Reads NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY from .env.local (run from the main checkout).
  *
  * Reads only committed files: the rules file and the fetched-sources snapshot. Never re-fetches, never calls SAM.
  * A KB write: show the dry run and get the go-ahead before --go (CLAUDE.md rule 11).
  */
+// Load .env.local like scripts/migrate.ts: the first production --go (2026-11-29) failed with
+// "supabaseUrl is required" because nothing loaded it.
+import { config } from 'dotenv';
+config({ path: '.env.local' });
+
 import { readFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
-import { buildRegisterRows, buildVerificationRows, parseRulesKb, RULES_KB_DOC, type SourcesSnapshot, type VerificationFile } from '../../src/lib/knowledge/rules-kb';
+import { buildRegisterRows, buildVerificationRows, parseRulesKb, toDbRow, RULES_KB_DOC, type SourcesSnapshot, type VerificationFile } from '../../src/lib/knowledge/rules-kb';
 
 const SNAPSHOT = 'docs/knowledge/how-government-buys-now-2026-11-27.sources.json';
 const VERIFICATION = 'docs/knowledge/consortia-status-2026-11-27.json';
@@ -38,17 +45,11 @@ async function main() {
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) throw new Error('NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY not set');
+  if (!url || !key) throw new Error('NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY not set: run from the main checkout with .env.local (npm run env:link-worktree -- <worktree> for a worktree)');
   const db = createClient(url, key);
   const now = new Date().toISOString();
-  const payload = rows.map((r) => ({
-    claim_id: r.claim_id, kb_doc: r.kb_doc, entry_no: r.entry_no, part: r.part, claim: r.claim,
-    change: r.change, source_text: r.source_text, status_text: r.status_text, affects: r.affects,
-    common_mistake: r.common_mistake, how_to_use: r.how_to_use, practice_text: r.practice_text,
-    sources: r.sources, legal_status: r.legal_status, effective_date: r.effective_date, verified: r.verified,
-    caveats: r.caveats, verified_on: r.verified_on, recheck_interval_days: r.recheck_interval_days, status: r.status,
-    supersedes: r.supersedes, superseded_by: r.superseded_by, notes: r.notes, search_text: r.search_text, updated_at: now,
-  }));
+  // One row shape for the ingest and the reader (rules-kb.ts KB_DB_COLUMNS): keywords included, strings scrubbed.
+  const payload = rows.map((r) => toDbRow(r, now));
   const { error } = await db.from('kb_rule_claims').upsert(payload, { onConflict: 'claim_id' });
   if (error) throw new Error(`upsert failed: ${error.message}`);
   // Verify against the table, not the client's "ok".
