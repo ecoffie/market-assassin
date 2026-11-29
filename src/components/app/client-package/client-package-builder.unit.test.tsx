@@ -27,6 +27,24 @@ async function mount(props: Record<string, unknown> = {}) {
 beforeEach(() => { fetchMock.mockReset(); document.body.innerHTML = ''; });
 
 describe('ClientPackageBuilder', () => {
+  it('index not saved (200, index null + indexError): says so; never reads as a complete package', async () => {
+    fetchMock.mockResolvedValue(json(200, { success: true, rows: [{ recipe: 'capability_statement@1', name: 'Capability statement', status: 'built', version: 1 }], index: null, indexError: 'render_failed' }));
+    const t = await mount({ defaultUei: 'ZZTEST000001' });
+    await t.click('[data-testid="client-package-build"]');
+    expect(t.q('[data-testid="client-package-index-error"]')?.textContent).toMatch(/index could not be saved/);
+    expect(t.el.textContent).not.toContain('render_failed');
+  });
+
+  it('a dropped connection or a server error never claims "Nothing was saved" (sections may already be filed)', async () => {
+    fetchMock.mockResolvedValue({ ok: false, status: 504, json: async () => { throw new Error('not json'); } });
+    const t = await mount({ defaultUei: 'ZZTEST000001' });
+    await t.click('[data-testid="client-package-build"]');
+    expect(t.q('[data-testid="client-package-error"]')?.textContent).toBe('We couldn\u2019t confirm the result. Check this client\u2019s My Documents before building again.');
+    fetchMock.mockRejectedValue(new Error('network'));
+    await t.click('[data-testid="client-package-build"]');
+    expect(t.q('[data-testid="client-package-error"]')?.textContent).not.toMatch(/Nothing was saved/);
+  });
+
   it('nothing is sent until a valid UEI and the click; the POST carries the UEI and agency', async () => {
     fetchMock.mockResolvedValue(json(200, { success: true, rows: [] }));
     const t = await mount();
@@ -42,7 +60,7 @@ describe('ClientPackageBuilder', () => {
   });
 
   it('lists every section: built with its version, not built with its reason', async () => {
-    fetchMock.mockResolvedValue(json(200, { success: true, rows: [
+    fetchMock.mockResolvedValue(json(200, { success: true, index: { documentId: 'i1', version: 1 }, rows: [
       { recipe: 'capability_statement@1', name: 'Capability statement', status: 'built', version: 2 },
       { recipe: 'prime_list@0', name: 'Prime list', status: 'not_built', reason: "coming soon: not part of this package yet" },
     ] }));
@@ -53,6 +71,7 @@ describe('ClientPackageBuilder', () => {
     expect(rows).toContain('Capability statement built (version 2)');
     expect(rows).toContain("Prime list not built: coming soon: not part of this package yet");
     expect(t.onSaved).toHaveBeenCalledTimes(1);
+    expect(t.q('[data-testid="client-package-index-error"]')).toBeNull();
   });
 
   it("outside client scope the server's note is shown and nothing is reported as saved", async () => {

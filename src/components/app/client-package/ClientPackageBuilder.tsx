@@ -10,6 +10,9 @@ import { useState } from 'react';
 import { Loader2, Package } from 'lucide-react';
 import { authedFetch } from '../authHeaders';
 
+const REFUSALS = new Set([400, 401, 404, 409, 429]);
+const UNCONFIRMED = 'We couldn\u2019t confirm the result. Check this client\u2019s My Documents before building again.';
+
 interface Row { recipe: string; name: string; status: 'built' | 'not_built'; reason?: string | null; version?: number | null }
 
 export function ClientPackageBuilder({ email, clientName, defaultUei, onSaved, onClose }: {
@@ -24,6 +27,7 @@ export function ClientPackageBuilder({ email, clientName, defaultUei, onSaved, o
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [rows, setRows] = useState<Row[] | null>(null);
+  const [indexSaved, setIndexSaved] = useState(true);
   const ueiOk = /^[A-Z0-9]{12}$/.test(uei.trim());
 
   const build = async () => {
@@ -34,15 +38,19 @@ export function ClientPackageBuilder({ email, clientName, defaultUei, onSaved, o
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, uei: uei.trim(), ...(agency.trim() ? { target_agency: agency.trim() } : {}) }),
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data?.success) {
-        setError(typeof data?.note === 'string' ? data.note : typeof data?.error === 'string' && res.status === 429 ? data.error : 'The package could not be built. Nothing was saved.');
+      const data = await res.json().catch(() => null);
+      // A refusal (400/401/404/409/429) happens before anything runs: nothing was saved, and the route says why.
+      if (data && !data.success && REFUSALS.has(res.status)) {
+        setError(typeof data.note === 'string' ? data.note : typeof data.error === 'string' && res.status === 429 ? data.error : 'The package could not be built. Nothing was saved.');
         return;
       }
+      // Any other failure may come after sections were already saved (they are saved as they finish).
+      if (!res.ok || !data?.success) { setError(UNCONFIRMED); return; }
       setRows(Array.isArray(data.rows) ? data.rows : []);
+      setIndexSaved(!!data.index && !data.indexError);
       onSaved?.();
     } catch {
-      setError('The package could not be built. Nothing was saved.');
+      setError(UNCONFIRMED);
     } finally {
       setBusy(false);
     }
@@ -53,6 +61,9 @@ export function ClientPackageBuilder({ email, clientName, defaultUei, onSaved, o
     return (
       <div className="rounded-lg border border-emerald-700/40 bg-ground/60 p-4 text-sm text-ink-soft" data-testid="client-package-result">
         <p className="text-white"><Package className="mr-1 inline h-4 w-4" />{clientName}: {built} of {rows.length} sections built and saved to this client&rsquo;s My Documents.</p>
+        {!indexSaved && (
+          <p role="alert" className="mt-1 text-amber-300" data-testid="client-package-index-error">The package index could not be saved, so the sections below are in My Documents without their index. Build again later to add it.</p>
+        )}
         <ul className="mt-2 space-y-1" data-testid="client-package-rows">
           {rows.map((r) => (
             <li key={r.recipe}>
