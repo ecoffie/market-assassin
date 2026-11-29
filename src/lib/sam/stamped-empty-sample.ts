@@ -39,6 +39,11 @@ export interface StratumEstimate {
   counts: Record<SampleClass, number>;
   /** Share of DETERMINED rows (text+empty+permanent) that have text; unknowns are excluded, never guessed. */
   textShare: number | null;
+  /**
+   * Share of the sample that could not be determined. Unknowns may not be missing at random (a notice that times out may
+   * be more likely to have a large body), so read the estimate next to this: a high share weakens it.
+   */
+  unknownShare: number;
   estimatedWronglyClosed: { point: number; low: number; high: number } | null;
 }
 
@@ -46,11 +51,12 @@ export function estimateStratum(stratum: string, population: number, classes: Sa
   const counts: Record<SampleClass, number> = { text: 0, empty: 0, permanent: 0, unknown: 0 };
   for (const c of classes) counts[c]++;
   const determined = counts.text + counts.empty + counts.permanent;
-  if (!determined) return { stratum, population, sampled: classes.length, counts, textShare: null, estimatedWronglyClosed: null };
+  const unknownShare = classes.length ? counts.unknown / classes.length : 0;
+  if (!determined) return { stratum, population, sampled: classes.length, counts, textShare: null, unknownShare, estimatedWronglyClosed: null };
   const share = counts.text / determined;
   const ci = wilson(counts.text, determined);
   return {
-    stratum, population, sampled: classes.length, counts, textShare: share,
+    stratum, population, sampled: classes.length, counts, textShare: share, unknownShare,
     estimatedWronglyClosed: { point: Math.round(share * population), low: Math.round(ci.low * population), high: Math.round(ci.high * population) },
   };
 }

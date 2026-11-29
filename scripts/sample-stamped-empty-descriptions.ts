@@ -33,13 +33,16 @@ async function main() {
     // Random sample without a full sort: offsets spread uniformly over the population.
     const offsets = [...new Set(Array.from({ length: N }, () => Math.floor(Math.random() * count)))];
     const classes: SampleClass[] = [];
+    let call = 0;
     for (const off of offsets) {
-      const { data, error } = await base().range(off, off).maybeSingle();
+      // Ordered so an offset names one stable row (unordered paging is not stable).
+      const { data, error } = await base().order('id', { ascending: true }).range(off, off).maybeSingle();
       if (error || !data) { classes.push('unknown'); continue; }
       const rawDesc = (data.raw_data as { description?: unknown } | null)?.description;
       const link = isDescriptionLink(rawDesc) ? String(rawDesc) : String(data.notice_id);
       try {
-        classes.push(classifyFetch({ text: await fetchNoticeDescription(link, keys[0], 25_000) }));
+        // Spread the sample's quota across every available key (round-robin), not only the first.
+        classes.push(classifyFetch({ text: await fetchNoticeDescription(link, keys[call++ % keys.length], 25_000) }));
       } catch (e) {
         classes.push(classifyFetch({ error: e instanceof Error ? e.message : String(e) }));
       }
