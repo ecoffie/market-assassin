@@ -5998,6 +5998,10 @@ const DRAWER_CSS = '<style>'
   + 'visibility:hidden;pointer-events:none}'
   + '.oppdrawer.show{transform:none;visibility:visible;pointer-events:auto}'
   + '@media(max-width:1100px){.oppdrawer,.oppbd{left:0;right:0}}'
+  // Phones: the site-wide floating "Get help" button (help-widget.ts, fixed bottom-right) covered the drawer's
+  // bottom actions ("View on USASpending"). Hide it while a drawer is open; it returns when the drawer closes
+  // (QA sweep, 2026-11-29). Support stays reachable from the account menu.
+  + '@media(max-width:640px){body:has(.oppdrawer.show) .mhw-btn,body:has(.oppdrawer.show) .mhw-p{display:none!important}}'
   // ── Zillow-style action bar (sticky top of the drawer) ──
   + '.oppbar{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:12px;'
   + 'padding:12px 26px;background:#fff;border-bottom:1px solid var(--line)}'
