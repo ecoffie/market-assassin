@@ -12,6 +12,8 @@ import { NextRequest } from 'next/server';
 
 const outcomes: Array<{ job: string; outcome: string; reason?: string }> = [];
 const instancePatches: Record<string, unknown>[] = [];
+const sourcePatches: Record<string, unknown>[] = [];
+let oversightDown = false;
 const alerts: Array<{ subject: string; html: string }> = [];
 let ingestError: string | null = null;
 let reconcileThrows: Error | null = null;
@@ -24,6 +26,7 @@ function builder(table: string) {
     update: (patch: Record<string, unknown>) => {
       isUpdate = true;
       if (table === 'data_source_instances') instancePatches.push(patch);
+      if (table === 'data_sources') sourcePatches.push(patch);
       return b;
     },
     then: (res: (v: unknown) => unknown) =>
@@ -58,9 +61,13 @@ vi.mock('@/lib/strategic-intel/derive', () => ({
 }));
 vi.mock('@/lib/institute/acquired-pain-points', async (orig) => ({
   ...(await orig<typeof import('@/lib/institute/acquired-pain-points')>()),
-  collectOpenRecommendations: async () => ({ documents: [], pagesFetched: 1, stop: 'page_fully_held', httpStatus: 200, error: null, heldSkipped: 0, deferredOverCap: 0 }),
+  collectOpenRecommendations: async () => (oversightDown
+    ? { documents: [], pagesFetched: 0, stop: 'source_down', httpStatus: 406, error: 'HTTP 406', heldSkipped: 0, deferredOverCap: 0 }
+    : { documents: [], pagesFetched: 1, stop: 'page_fully_held', httpStatus: 200, error: null, heldSkipped: 0, deferredOverCap: 0 }),
   fetchTextSource: async () => ({ ok: true, status: 200, body: '' }),
-  laneFromFetch: (name: string) => ({ name, ok: true, httpStatus: 200, error: null, documents: [] }),
+  laneFromFetch: (name: string) => (oversightDown
+    ? { name, ok: false, httpStatus: 406, error: 'HTTP 406', documents: [] }
+    : { name, ok: true, httpStatus: 200, error: null, documents: [] }),
 }));
 
 async function run(qs = '') {
@@ -76,7 +83,7 @@ async function run(qs = '') {
 }
 
 beforeEach(() => {
-  outcomes.length = 0; instancePatches.length = 0; alerts.length = 0;
+  outcomes.length = 0; instancePatches.length = 0; alerts.length = 0; sourcePatches.length = 0; oversightDown = false;
   ingestError = null; reconcileThrows = null;
 });
 
@@ -85,7 +92,10 @@ describe('institute-gao-sync outcome truth', () => {
     const { status, body } = await run();
     expect(status).toBe(200);
     expect(body).toMatchObject({ success: true, partial: false, verifiedComplete: true, reason: null });
-    expect(outcomes).toEqual([{ job: 'institute-gao-sync', outcome: 'success', reason: undefined }]);
+    // A clean run's note carries only the GAO lane's own counts (no issue text).
+    expect(outcomes).toHaveLength(1);
+    expect(outcomes[0]).toMatchObject({ job: 'institute-gao-sync', outcome: 'success' });
+    expect(outcomes[0].reason).toMatch(/^gao_rss seen=2 processed=2 inserted=\d+ held=\d+ failed=0$/);
   });
 
   it('a budget-cut run is partial everywhere — outcome, success, status, HTTP, instance', async () => {
@@ -97,7 +107,7 @@ describe('institute-gao-sync outcome truth', () => {
     expect(status).toBe(503);
     expect(outcomes).toHaveLength(1);
     expect(outcomes[0].outcome).toBe('partial');
-    expect(outcomes[0].reason).toMatch(/^budget=1 \[GAO RSS cut at 0\/2 after -1ms budget\]/);
+    expect(outcomes[0].reason).toMatch(/^gao_rss seen=2 processed=0 inserted=0 held=0 failed=0; budget=1 \[GAO RSS cut at 0\/2 after -1ms budget\]/);
     expect(instancePatches.at(-1)).toMatchObject({ source_state: 'content_stale' });
     expect(instancePatches.at(-1)).not.toHaveProperty('last_verified_ingest');
     const alert = alerts.find((a) => a.subject.includes('Verified ingest incomplete'));
@@ -110,7 +120,7 @@ describe('institute-gao-sync outcome truth', () => {
     expect(body.failed).toBe(2);
     expect(outcomes[0].outcome).toBe('partial');
     expect(outcomes[0].reason).toBe(
-      'ingest_failed=2 [GAO-26-000001: duplicate key value violates unique constraint | GAO-26-000002: duplicate key value violates unique constraint]',
+      'gao_rss seen=2 processed=2 inserted=0 held=0 failed=2; ingest_failed=2 [GAO-26-000001: duplicate key value violates unique constraint | GAO-26-000002: duplicate key value violates unique constraint]',
     );
   });
 
@@ -120,10 +130,24 @@ describe('institute-gao-sync outcome truth', () => {
     expect(body.blockedNoHistory).toBe(0);
     expect(body.reconcileFailed).toBe(1);
     expect(body.success).toBe(false);
-    expect(outcomes[0]).toEqual({
-      job: 'institute-gao-sync',
-      outcome: 'partial',
-      reason: 'reconcile_failed=1 [reconcileUnresolvedGaoAgencies: canceling statement due to statement timeout]',
-    });
+    expect(outcomes[0]).toMatchObject({ job: 'institute-gao-sync', outcome: 'partial' });
+    expect(outcomes[0].reason).toMatch(/^gao_rss seen=2 processed=2 inserted=\d+ held=\d+ failed=0; reconcile_failed=1 \[reconcileUnresolvedGaoAgencies: canceling statement due to statement timeout\]$/);
+  });
+});
+
+describe('oversight.gov down must not freeze the GAO freshness clock (12-day false stale, 2026-11-29)', () => {
+  it('both oversight lanes 406, GAO lane clean: run stays partial, but data_sources.institute_gao.last_built is stamped', async () => {
+    oversightDown = true;
+    const { body } = await run();
+    expect(body.verifiedComplete).toBe(false);          // the run is still honest about the down source
+    expect(body.gaoLaneComplete).toBe(true);
+    expect(outcomes[0].outcome).toBe('partial');
+    expect(outcomes[0].reason).toMatch(/^gao_rss seen=2 processed=2 .*; source_down=2/);
+    expect(sourcePatches.some((p) => typeof p.last_built === 'string')).toBe(true);
+  });
+  it('a GAO-lane failure still leaves last_built alone', async () => {
+    ingestError = 'boom';
+    await run();
+    expect(sourcePatches.some((p) => typeof p.last_built === 'string')).toBe(false);
   });
 });

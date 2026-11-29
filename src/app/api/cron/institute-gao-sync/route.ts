@@ -40,7 +40,7 @@ import {
 } from '@/lib/institute/acquired-pain-points';
 import { resolveOversightStatedAgency } from '@/lib/institute/oig-stated-agency';
 import { reportCronOutcome } from '@/lib/cron-self-report';
-import { decideGaoRunOutcome, GaoRunIssues } from '@/lib/institute/gao-run-outcome';
+import { gaoLaneCounts, gaoRssLaneComplete, decideGaoRunOutcome, GaoRunIssues } from '@/lib/institute/gao-run-outcome';
 import {
   GAO_SOURCE_KEY,
   measureGaoHeldPopulation,
@@ -325,6 +325,10 @@ export async function GET(request: NextRequest) {
     issues.add('reconcile_failed', recErr instanceof Error ? recErr.message : String(recErr));
   }
 
+  // GAO lane snapshot BEFORE the IG lane touches the shared counters (see gaoRssLaneComplete).
+  const gaoLaneClean = gaoRssLaneComplete({ partial, failed, blocked, reconcileFailed });
+  const gaoCounts = gaoLaneCounts({ seen: docs.length, processed, inserted: evidenceInserted, held: alreadyHeld, failed });
+
   // ── 3c. IG open recommendations + federal reports (additive, capped) ────
   // Open-recommendation documents are already the new rows inside the cap.
   // Federal page 0 uses whatever room is left. Neither path updates or deletes.
@@ -442,7 +446,8 @@ export async function GET(request: NextRequest) {
     };
     const { data: srcRow } = await db.from('data_sources')
       .select('notes').eq('key', GAO_SOURCE_KEY).maybeSingle();
-    if (verifiedComplete) {
+    // The GAO freshness clock follows the GAO lane, not the oversight.gov lanes (gaoRssLaneComplete).
+    if (gaoLaneClean) {
       const notes = encodeGaoClocks((srcRow?.notes as string) ?? null, clocks);
       await db.from('data_sources')
         .update({ last_built: pollAt.slice(0, 10), notes })
@@ -452,10 +457,12 @@ export async function GET(request: NextRequest) {
     console.error('[institute-gao-sync] notes compat mirror failed:', compatErr);
   }
 
+  // The note always carries the GAO lane's own counts, so a stalled GAO ingest is visible even when the run's listed
+  // issues are only the oversight.gov lanes.
   await reportCronOutcome(
     'institute-gao-sync',
     decision.outcome,
-    reason ?? undefined,
+    [gaoCounts, reason].filter(Boolean).join('; ') || undefined,
   );
 
   return NextResponse.json({
@@ -463,7 +470,7 @@ export async function GET(request: NextRequest) {
     mode, pollOk: true, status: decision.status, partial,
     verifiedComplete,
     reason,
-    documentsSeen: docs.length, documentsProcessed: processed,
+    documentsSeen: docs.length, documentsProcessed: processed, gaoLaneComplete: gaoLaneClean, gaoLane: gaoCounts,
     evidenceInserted, alreadyHeld, resolved, unresolved,
     painPointsCreated, evidenceOnly, blockedNoHistory: blocked, failed, reconcileFailed,
     reconcile,

@@ -117,3 +117,19 @@ export function decideGaoRunOutcome(f: GaoRunFacts): GaoRunDecision {
     httpStatus: cronOutcomeHttpStatus(outcome),
   };
 }
+
+/**
+ * Is the GAO RSS lane ITSELF verified complete? (2026-11-29) The run's verifiedComplete also requires the oversight.gov
+ * lanes, which have answered 406 to every non-browser client since ~2026-11-20. Coupling the GAO freshness clock
+ * (data_sources.institute_gao.last_built) to them froze it for 12 days while GAO reports kept landing. The GAO clock
+ * follows the GAO lane: no budget cut, no ingest failure, no blocked history, no reconcile failure, measured BEFORE the
+ * IG lane runs. The run outcome is unchanged (still partial while a source is down).
+ */
+export function gaoRssLaneComplete(f: { partial: boolean; failed: number; blocked: number; reconcileFailed: number }): boolean {
+  return !f.partial && f.failed === 0 && f.blocked === 0 && f.reconcileFailed === 0;
+}
+
+/** The GAO lane's own counts, for the run note: a stall (seen but nothing processed, or every item failing) is visible. */
+export function gaoLaneCounts(c: { seen: number; processed: number; inserted: number; held: number; failed: number }): string {
+  return `gao_rss seen=${c.seen} processed=${c.processed} inserted=${c.inserted} held=${c.held} failed=${c.failed}`;
+}
