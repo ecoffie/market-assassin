@@ -51,6 +51,10 @@ export interface AnnualObligationsToolResult {
     /** The UEIs summed: the parent's own + its children. */
     ueis_counted: string[];
     source_note: string | null;
+    /** 'family' = the parent's own UEI + its children, summed; 'single' = one recipient, nothing rolled up. */
+    scope_kind: 'family' | 'single';
+    /** Defense publication lag; present only when Defense dollars are in scope. Say it in words, without a date. */
+    lag_note?: string;
   };
 }
 
@@ -109,6 +113,8 @@ export async function getAnnualObligations(
       source: res.source,
       ueis_counted: res.ueis_counted,
       source_note: res.source_note,
+      scope_kind: isParent ? 'family' : 'single',
+      ...(res.lag_note ? { lag_note: res.lag_note } : {}),
     },
   };
 

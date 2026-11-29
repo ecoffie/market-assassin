@@ -110,3 +110,39 @@ describe('annual obligations — never the parent-level (-P) id (Cole FY2024: 52
     expect(q).not.toMatch(/recipient_id/);
   });
 });
+
+describe('annual obligations — freshness honesty (Defense publication lag)', () => {
+  const NOW = () => new Date('2026-11-29T12:00:00Z');
+  it('warehouse answers FY2026 with Defense dollars → FY2026 partial (defense_publication_lag) + lag_note; FY2025 stays complete', async () => {
+    const { d } = deps({ bqYears: [
+      { fiscal_year: 2025, obligated: 122892801.49, dod_obligated: 122892801.49 } as never,
+      { fiscal_year: 2026, obligated: 94093298.45, dod_obligated: 94093298.45 } as never,
+    ] });
+    d.now = NOW;
+    const r = await getRecipientAnnualObligations({ recipient: 'Cole', fromFy: 2025, toFy: 2026 }, d);
+    expect(r.source).toBe('warehouse');
+    const fy = Object.fromEntries(r.years.map((y) => [y.fiscal_year, y]));
+    expect(fy[2026]).toMatchObject({ partial: true, partial_reason: 'defense_publication_lag', dod_obligated: 94093298.45 });
+    expect(fy[2025]).toMatchObject({ partial: false });
+    expect(fy[2025].partial_reason).toBeUndefined();
+    expect(r.lag_note).toMatch(/Defense \(DoD, including Navy, Army and Air Force\) contract actions are published with a ~90-day delay/);
+  });
+  it('no Defense dollars in the family → no lag note and no lag-partial (the caveat needs evidence)', async () => {
+    const { d } = deps({ bqYears: [{ fiscal_year: 2026, obligated: 5000, dod_obligated: 0 } as never] });
+    d.now = NOW;
+    const r = await getRecipientAnnualObligations({ recipient: 'Cole', fromFy: 2026, toFy: 2026 }, d);
+    expect(r.lag_note).toBeNull();
+    expect(r.years[0]).toMatchObject({ partial: false });
+  });
+  it('the live fallback states the same lag for a window touching the cutoff (unless a civilian-only agency was asked)', async () => {
+    const { d } = deps({ bqFails: true, liveByBatch: { KPTFNV8G23L1: 94093298.45 } });
+    d.now = NOW;
+    const r = await getRecipientAnnualObligations({ recipient: 'Cole', fromFy: 2026, toFy: 2026 }, d);
+    expect(r.source).toBe('usaspending_live');
+    expect(r.years[0]).toMatchObject({ fiscal_year: 2024 }); // the stub answers FY2024; partial only past the cutoff
+    expect(r.lag_note).toMatch(/~90-day delay/);
+  });
+  it('the warehouse query reports Defense dollars per FY', () => {
+    expect(warehouseAnnualSql()).toMatch(/SUM\(IF\(awarding_agency_code = '097', obligation_amount, 0\)\), 2\) AS dod_obligated/);
+  });
+});
