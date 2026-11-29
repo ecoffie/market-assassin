@@ -46,30 +46,38 @@ export function parseChatStream(raw: string): Omit<ChatTurn, 'error'> & { stream
   return { answer, evidence: evidenceFromTraces(traces), actions, engine, sessionId, usage, streamError };
 }
 
+const isRedirect = (r: Response) => r.type === 'opaqueredirect' || (r.status >= 300 && r.status < 400);
+
 export async function askChat(opts: {
   host: string; email: string; token: string; message: string; sessionId: string;
   history?: Array<{ role: 'user' | 'assistant'; content: string }>; surface?: 'app' | 'map';
   attachments?: Array<{ name: string; text: string }>;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
+  /** Extra request headers, e.g. a Vercel preview protection bypass (`x-vercel-protection-bypass`). */
+  extraHeaders?: Record<string, string>;
 }): Promise<ChatTurn> {
   const f = opts.fetchImpl ?? fetch;
-  const headers = { 'x-mi-auth-token': opts.token };
+  let origin: string;
+  try { origin = new URL(opts.host).origin; } catch { return { answer: '', evidence: [], actions: [], engine: 'standard', error: 'invalid host', sessionId: opts.sessionId, usage: [] }; }
+  const headers = { ...(opts.extraHeaders ?? {}), 'x-mi-auth-token': opts.token };
   const fail = (error: string): ChatTurn => ({ answer: '', evidence: [], actions: [], engine: 'standard', error, sessionId: opts.sessionId, usage: [] });
   try {
     for (const a of opts.attachments ?? []) {
       const form = new FormData();
       form.append('file', new Blob([a.text], { type: 'text/plain' }), a.name);
-      const up = await f(`${opts.host}/api/app/chat/documents?email=${encodeURIComponent(opts.email)}&session_id=${opts.sessionId}`, { method: 'POST', headers, body: form });
-      if (!up.ok) return fail(`upload ${a.name}: HTTP ${up.status}`);
+      const up = await f(`${origin}/api/app/chat/documents?email=${encodeURIComponent(opts.email)}&session_id=${encodeURIComponent(opts.sessionId)}`, { method: 'POST', headers, body: form, redirect: 'manual' });
+      if (!up.ok) return fail(`upload ${a.name}: HTTP ${up.status}${isRedirect(up) ? ' (redirect refused)' : ''}`);
     }
-    const res = await f(`${opts.host}/api/app/chat`, {
+    const res = await f(`${origin}/api/app/chat`, {
       method: 'POST',
+      // Never follow a redirect: fetch would resend the token, the bypass header and the body to the new origin.
+      redirect: 'manual',
       headers: { ...headers, 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: opts.email, message: opts.message, history: opts.history ?? [], sessionId: opts.sessionId, ...(opts.surface ? { surface: opts.surface } : {}) }),
       signal: AbortSignal.timeout(opts.timeoutMs ?? 240_000),
     });
-    if (!res.ok) return fail(`HTTP ${res.status}`);
+    if (!res.ok) return fail(`HTTP ${res.status}${isRedirect(res) ? ' (redirect refused)' : ''}`);
     const t = parseChatStream(await res.text());
     return { answer: t.answer, evidence: t.evidence, actions: t.actions, engine: t.engine, sessionId: t.sessionId ?? opts.sessionId, usage: t.usage, error: t.streamError };
   } catch (e) {
