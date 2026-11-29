@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { makeRulesLookupTool, LOOKUP_RULES, LOOKUP_RULES_TOOL_DEF } from './rules-lookup-tool';
+import { makeRulesLookupTool, LOOKUP_RULES, LOOKUP_RULES_TOOL_DEF, REGISTER_UNAVAILABLE } from './rules-lookup-tool';
 import { chatToolPolicy } from './chat-tool-policy';
 
 type Row = Record<string, unknown>;
@@ -45,7 +45,11 @@ describe('lookup_govcon_rules', () => {
   it('an unreadable register is unavailable (never "no rule applies"); no match says the register has no entry', async () => {
     const u = await makeRulesLookupTool({ db: db(null, 'relation does not exist'), today: () => '2026-12-01' }).execute({ query: 'Rule of Two' });
     expect(u).toMatchObject({ ok: false, status: 'unavailable' });
-    expect(String(u.message)).toMatch(/Do not say no rule applies/);
+    expect(u.message).toBe(REGISTER_UNAVAILABLE);
+    // Never invite rule facts from memory; point to the official source instead.
+    expect(REGISTER_UNAVAILABLE).toMatch(/Do not state rule specifics \(thresholds, dates, deviations, consortium status\) from memory and do not say no rule applies\./);
+    expect(REGISTER_UNAVAILABLE).toMatch(/point the customer to the official source \(acquisition\.gov for FAR\/DFARS, the consortium's own site\)/);
+    expect(REGISTER_UNAVAILABLE).not.toMatch(/what you know/);
     const none = await makeRulesLookupTool({ db: db([RULE()]), today: () => '2026-12-01' }).execute({ query: 'zebra husbandry' });
     expect(none).toMatchObject({ ok: true, status: 'none_found' });
     expect(await makeRulesLookupTool({ db: () => null }).execute({ query: 'x' })).toMatchObject({ status: 'unavailable' });

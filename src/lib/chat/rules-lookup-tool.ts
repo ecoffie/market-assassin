@@ -22,6 +22,14 @@ import { checkClaims, rankRuleClaims, NOT_CURRENTLY_CONFIRMED, type RegisterRow 
 
 export const LOOKUP_RULES = 'lookup_govcon_rules';
 
+/**
+ * When the register cannot be read: never rule facts from memory (CLAUDE.md: regulatory thresholds are fetched from the
+ * live text, never from memory; Agent 4 review 2026-11-29), and never "no rule applies".
+ */
+export const REGISTER_UNAVAILABLE =
+  'The rules register could not be read just now. Do not state rule specifics (thresholds, dates, deviations, consortium status) from memory and do not say no rule applies. '
+  + 'Say it could not be checked right now and point the customer to the official source (acquisition.gov for FAR/DFARS, the consortium\'s own site).';
+
 export const LOOKUP_RULES_TOOL_DEF = {
   type: 'function' as const,
   function: {
@@ -87,12 +95,12 @@ export function makeRulesLookupTool(deps: Partial<RulesLookupDeps> = {}) {
       const query = typeof args?.query === 'string' ? args.query.replace(/\s+/g, ' ').trim().slice(0, 160) : '';
       if (!query) return { ok: false, status: 'invalid', message: 'Pass the rule or technology area to look up.' };
       const db = d.db();
-      if (!db) return { ok: false, status: 'unavailable', message: 'The rules register could not be read just now. Do not say no rule applies; answer from what you know and say it was not checked against the register.' };
+      if (!db) return { ok: false, status: 'unavailable', message: REGISTER_UNAVAILABLE };
       // Same ranker as searchRuleClaims, but an EMPTY register (table created, ingest not run) is "not loaded", never
       // "no entry matches" (Agent 3, 2026-11-29): both read as unavailable.
       const read = await readRuleRegister(db);
       if (!read.ok || read.rows.length === 0) {
-        return { ok: false, status: 'unavailable', message: 'The rules register could not be read just now. Do not say no rule applies; answer from what you know and say it was not checked against the register.' };
+        return { ok: false, status: 'unavailable', message: REGISTER_UNAVAILABLE };
       }
       const found = { claims: rankRuleClaims(query, read.rows, 3) };
       if (!found.claims.length) {
