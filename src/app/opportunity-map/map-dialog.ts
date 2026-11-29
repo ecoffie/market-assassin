@@ -141,7 +141,8 @@ export const MAP_DIALOG_JS = `
     document.addEventListener('keydown',onKey,true);
     document.body.appendChild(ov);
     if(pop)place(box,opener);
-    if(input){ input.focus(); try{ input.select(); }catch(e){} } else ok.focus();
+    /* A destructive dialog starts on the safe choice, so an early Enter never deletes (QA sweep, 2026-11-29). */
+    if(input){ input.focus(); try{ input.select(); }catch(e){} } else if(opts.danger&&cancel) cancel.focus(); else ok.focus();
   };
 })();
 `;
