@@ -71,10 +71,15 @@ export function remaining(prompts: RegressionPrompt[], done: RegressionResult[])
   return prompts.filter((p) => !finished.has(`${p.set}:${p.id}`));
 }
 
-const EXCERPT = 600;
+/**
+ * The stored answer: the whole answer, capped (Release Bay, 2026-11-29). 600 characters was too short to tell a wrong
+ * answer from a too-strict grader, and a resumed run feeds the stored answer back as a follow-up's parent history.
+ * Internal, service-role-only table (RLS forced by 20261130). The column keeps its name, answer_excerpt.
+ */
+export const ANSWER_CAP = 20_000;
 
 export function gradeTurn(p: RegressionPrompt, a: AskResult, runId: string, opts: { profileTrade?: string | null; requireEvidence?: boolean } = {}): RegressionResult {
-  const base = { run_id: runId, set: p.set, prompt_id: p.id, answer_excerpt: a.answer.slice(0, EXCERPT), engine: a.error ? null : a.engine, ms: a.ms };
+  const base = { run_id: runId, set: p.set, prompt_id: p.id, answer_excerpt: a.answer.slice(0, ANSWER_CAP), engine: a.error ? null : a.engine, ms: a.ms };
   if (a.error || !a.answer.trim()) return { ...base, pass: null, failed_checks: [], error: a.error ?? 'empty answer' };
   // Without tool evidence the graders can only read the text: never call that a pass. On production this means the
   // test account is not in ASK_MINDY_TRACE_ACCOUNTS; a mostly-ungraded run alerts (shouldAlert).

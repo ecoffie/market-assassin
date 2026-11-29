@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { runBatch, diffRuns, shouldAlert, regressionReport, remaining, gradeTurn, regressionPrompts, type RegressionStore, type RegressionResult, type RegressionRun, type RegressionPrompt, type AskResult } from './regression-run';
+import { ANSWER_CAP, runBatch, diffRuns, shouldAlert, regressionReport, remaining, gradeTurn, regressionPrompts, type RegressionStore, type RegressionResult, type RegressionRun, type RegressionPrompt, type AskResult } from './regression-run';
 import type { CompetitionPrompt } from './competition-grade';
 import type { BenchmarkPrompt } from './benchmark-run';
 
@@ -50,6 +50,19 @@ describe('regression run planning', () => {
     const ask = async (p: RegressionPrompt, history: unknown[], session: string | null) => { seen.push({ id: p.id, history, session }); c.tick(1); return answer(GOOD); };
     await runBatch({ store, prompts: PROMPTS, ask, now: c.now, newRunId: () => 'r', budgetMs: 10_000_000 });
     expect(seen[1]).toEqual({ id: 'C31', history: [{ role: 'user', content: 'prompt C1' }, { role: 'assistant', content: GOOD }], session: 'sess-1' });
+  });
+  it('the whole answer is stored (capped), and a resumed run gives a follow-up its parent\'s full answer', async () => {
+    const long = `${GOOD}\n${'Row detail. '.repeat(400)}`; // ~4.9k chars: past the old 600 cut
+    expect(gradeTurn(PROMPTS[0], answer(long), 'r').answer_excerpt).toBe(long);
+    expect(gradeTurn(PROMPTS[0], answer('x'.repeat(ANSWER_CAP + 50)), 'r').answer_excerpt).toHaveLength(ANSWER_CAP);
+    const store = memoryStore();
+    const c = clock();
+    const seen: Array<{ id: string; history: Array<{ content: string }> }> = [];
+    const ask = async (p: RegressionPrompt, history: Array<{ role: 'user' | 'assistant'; content: string }>) => { seen.push({ id: p.id, history }); c.tick(100_000); return answer(p.id === 'C1' ? long : GOOD); };
+    const opts = { store, prompts: PROMPTS, ask, now: c.now, newRunId: () => 'r', budgetMs: 150_000, estimateMs: 100_000 };
+    await runBatch(opts); // C1 only, then the budget stops the fire
+    await runBatch(opts); // resumes: C31's parent history comes from the stored row
+    expect(seen.find((x) => x.id === 'C31')?.history[1]?.content).toBe(long);
   });
   it('a thrown request is stored as an ungraded error, never a pass', async () => {
     const store = memoryStore();
