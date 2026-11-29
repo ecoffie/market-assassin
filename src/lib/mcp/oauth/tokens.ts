@@ -9,6 +9,7 @@
  */
 import { createHmac, createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { OAUTH_RESOURCE } from './resources';
+import { keyRing, type KeyRing } from '@/lib/crypto/key-ring';
 
 /** Origin that issues + protects tokens. Same-origin AS+RS (scope decision #1). */
 export const OAUTH_ISSUER = (process.env.MCP_OAUTH_ISSUER || 'https://getmindy.ai').replace(/\/$/, '');
@@ -37,10 +38,19 @@ export const REFRESH_TTL_SEC = 60 * 60 * 24 * 60; // 60 days
 export const CODE_TTL_SEC = 300; // 5 minutes, single-use
 export const MCP_SCOPE = 'mcp';
 
-function signingSecret(): string {
-  const s = process.env.MCP_OAUTH_SIGNING_SECRET || process.env.ADMIN_PASSWORD;
-  if (!s) throw new Error('MCP OAuth: no signing secret (set MCP_OAUTH_SIGNING_SECRET)');
-  return s;
+/**
+ * Sign with MCP_OAUTH_SIGNING_SECRET when set (else ADMIN_PASSWORD, as before); VERIFY against both during the
+ * overlap so access tokens minted before the switch stay valid until they expire (ACCESS_TTL_SEC). Refresh tokens
+ * and codes are opaque random strings stored as sha256, so they do not depend on this secret at all.
+ * docs/engineering/key-separation-2026-11-29.md
+ */
+function signingRing(): KeyRing {
+  const ring = keyRing('MCP_OAUTH_SIGNING_SECRET', ['ADMIN_PASSWORD']);
+  if (!ring) throw new Error('MCP OAuth: no signing secret (set MCP_OAUTH_SIGNING_SECRET)');
+  return ring;
+}
+function hs256(secret: string, input: string): string {
+  return b64url(createHmac('sha256', secret).update(input).digest());
 }
 
 // ── base64url ───────────────────────────────────────────────────────────────
@@ -93,7 +103,7 @@ export function issueAccessToken(
   };
   const header = b64urlJson({ alg: 'HS256', typ: 'JWT' });
   const payload = b64urlJson(claims);
-  const sig = b64url(createHmac('sha256', signingSecret()).update(`${header}.${payload}`).digest());
+  const sig = hs256(signingRing().current, `${header}.${payload}`);
   return { token: `${header}.${payload}.${sig}`, expiresIn: ACCESS_TTL_SEC };
 }
 
@@ -111,11 +121,13 @@ export function verifyAccessToken(
 ): AccessTokenClaims | null {
   if (!token || token.split('.').length !== 3) return null;
   const [header, payload, sig] = token.split('.');
-  const expected = b64url(createHmac('sha256', signingSecret()).update(`${header}.${payload}`).digest());
-  // constant-time compare
+  // constant-time compare against each accepted secret (current first)
   const a = Buffer.from(sig);
-  const b = Buffer.from(expected);
-  if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
+  const matches = signingRing().accepted.some((secret) => {
+    const b = Buffer.from(hs256(secret, `${header}.${payload}`));
+    return a.length === b.length && timingSafeEqual(a, b);
+  });
+  if (!matches) return null;
   try {
     const claims = JSON.parse(Buffer.from(payload, 'base64').toString('utf8')) as AccessTokenClaims;
     if (!claims.sub || !claims.exp || claims.exp < Math.floor(Date.now() / 1000)) return null;
