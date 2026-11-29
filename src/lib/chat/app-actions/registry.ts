@@ -54,10 +54,16 @@ export const NAV_DESTINATION_LABELS: Record<NavDestination, string> = {
   billing: 'Settings → Billing & credits',
 };
 
+/** Pursuit stages a chat action may set: the /api/pipeline PATCH stages, minus 'archived' (archiving stays a page action). */
+export const PURSUIT_STAGES = ['tracking', 'pursuing', 'bidding', 'submitted', 'won', 'lost'] as const;
+
 const PLAIN_PATTERN = "^[A-Za-z0-9 ,.&()'/:_-]+$";
 const UUID_PATTERN = '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$';
 const NOTICE_PATTERN = '^[A-Za-z0-9_-]{6,64}$';
 const FREQUENCIES = ['daily', 'weekly', 'off'];
+/** The values POST /api/alerts/preferences accepts (frequency / briefingFrequency). */
+export const ALERT_FREQUENCIES = ['daily', 'weekdays', 'weekends', 'mwf', 'tth', 'weekly', 'paused'] as const;
+export const BRIEFING_FREQUENCIES = ['daily', 'weekly', 'paused'] as const;
 const str = (maxLength: number, extra: JsonSchema = {}): JsonSchema => ({ type: 'string', minLength: 1, maxLength, pattern: PLAIN_PATTERN, ...extra });
 const HORIZON_PROPS = { open: { type: 'boolean' }, recompete: { type: 'boolean' }, forecast: { type: 'boolean' } };
 
@@ -111,6 +117,59 @@ export const ACTIONS: Record<string, ActionDef> = {
     argsSchema: { type: 'object', additionalProperties: false, required: ['destination'], properties: { destination: { type: 'string', enum: [...NAV_DESTINATION_IDS] } } },
   },
   // ── Write actions (slice 2): always the one-line inline confirm; executed by POST /api/app/mindy-actions (Agent 3).
+  // ── Phase B (tasks/ask-mindy-operates-mindy-plan.md): settings writes in /app. Always the one-line confirm; the client
+  // re-reads current settings at click time and writes ONLY the touched field through the existing
+  // POST /api/alerts/preferences (the route the Settings page uses). Own account only at launch.
+  'settings.set_alerts': {
+    surfaces: ['app'], kind: 'write', needsConfirm: true, gate: 'signed_in',
+    description: 'Change the customer\'s opportunity alert emails: how often (daily, weekdays, weekends, mwf = Mon/Wed/Fri, tth = Tue/Thu, weekly, paused) and/or turn them on or off. Only when they ask to change their alerts.',
+    args: ['frequency', 'enabled'],
+    argsSchema: { type: 'object', additionalProperties: false, properties: { frequency: { type: 'string', enum: [...ALERT_FREQUENCIES] }, enabled: { type: 'boolean' } }, minProperties: 1 },
+  },
+  'settings.set_briefings': {
+    surfaces: ['app'], kind: 'write', needsConfirm: true, gate: 'signed_in',
+    description: 'Change the customer\'s briefing emails: daily, weekly or paused, and/or turn them on or off. Only when they ask to change their briefings.',
+    args: ['frequency', 'enabled'],
+    argsSchema: { type: 'object', additionalProperties: false, properties: { frequency: { type: 'string', enum: [...BRIEFING_FREQUENCIES] }, enabled: { type: 'boolean' } }, minProperties: 1 },
+  },
+  'settings.stop_emails': {
+    surfaces: ['app'], kind: 'write', needsConfirm: true, gate: 'signed_in',
+    description: 'Stop Mindy emails: opportunity alerts, briefings, or all of them. This never changes the paid plan. Only when they ask to stop or unsubscribe from emails.',
+    args: ['scope'],
+    argsSchema: { type: 'object', additionalProperties: false, required: ['scope'], properties: { scope: { type: 'string', enum: ['alerts', 'briefings', 'all'] } } },
+  },
+  // ── Phase C (tasks/ask-mindy-operates-mindy-plan.md): records writes in /app. Always the one-line confirm. Every id
+  // must have appeared in THIS turn's tool results (the proposer refuses an id it did not see). The /app client runs
+  // each through the route today's button uses: pursuits.add / pursuits.remove → POST /api/app/mindy-actions
+  // (add_to_pursuits / remove_from_pursuits); pursuits.set_stage → PATCH /api/pipeline {id, stage};
+  // opportunities.save → POST /api/opportunities/save {noticeId}.
+  'pursuits.add': {
+    surfaces: ['app'], kind: 'write', needsConfirm: true, gate: 'signed_in',
+    description: "Add an opportunity (notice_id) or recompete (contract_id) the customer chose to My Pursuits. Only an id that appeared in THIS turn's tool results.",
+    args: ['kind', 'notice_id', 'contract_id'],
+    argsSchema: {
+      type: 'object', additionalProperties: false, required: ['kind'],
+      properties: { kind: { type: 'string', enum: ['opportunity', 'recompete'] }, notice_id: { type: 'string', pattern: NOTICE_PATTERN }, contract_id: str(64) },
+    },
+  },
+  'pursuits.set_stage': {
+    surfaces: ['app'], kind: 'write', needsConfirm: true, gate: 'signed_in',
+    description: "Move one of the customer's pursuits to a stage (tracking, pursuing, bidding, submitted, won, lost). pursuit_id must come from get_my_pipeline in THIS turn.",
+    args: ['pursuit_id', 'stage'],
+    argsSchema: { type: 'object', additionalProperties: false, required: ['pursuit_id', 'stage'], properties: { pursuit_id: { type: 'string', pattern: UUID_PATTERN }, stage: { type: 'string', enum: [...PURSUIT_STAGES] } } },
+  },
+  'pursuits.remove': {
+    surfaces: ['app'], kind: 'write', needsConfirm: true, gate: 'signed_in',
+    description: "Remove an item from My Pursuits (pursuit_id or notice_id). Only an id that appeared in THIS turn's tool results.",
+    args: ['pursuit_id', 'notice_id'],
+    argsSchema: { type: 'object', additionalProperties: false, properties: { pursuit_id: { type: 'string', pattern: UUID_PATTERN }, notice_id: { type: 'string', pattern: NOTICE_PATTERN } } },
+  },
+  'opportunities.save': {
+    surfaces: ['app'], kind: 'write', needsConfirm: true, gate: 'signed_in',
+    description: "Save an opportunity to the customer's saved opportunities (a bookmark, not a pursuit). Only a notice id that appeared in THIS turn's tool results.",
+    args: ['notice_id'],
+    argsSchema: { type: 'object', additionalProperties: false, required: ['notice_id'], properties: { notice_id: { type: 'string', pattern: NOTICE_PATTERN } } },
+  },
   'map.save_search': {
     surfaces: ['map'], kind: 'write', needsConfirm: true, gate: 'signed_in',
     description: 'Save the map view the customer is looking at as a saved search, with alerts. The client saves exactly what is on screen; give only a short name and the alert frequency.',
@@ -145,6 +204,17 @@ export const ACTIONS: Record<string, ActionDef> = {
 export function routeActionName(name: string): string {
   return name.replace(/^(map|app)\./, '');
 }
+
+/**
+ * Phase C: where the /app client sends each confirmed records write (the routes today's buttons use). mindy-actions
+ * takes the bare `name` here; the others take the args under their own field names (see the comment on the entries).
+ */
+export const RECORD_ACTION_ROUTES = {
+  'pursuits.add': { method: 'POST', path: '/api/app/mindy-actions', name: 'add_to_pursuits' },
+  'pursuits.remove': { method: 'POST', path: '/api/app/mindy-actions', name: 'remove_from_pursuits' },
+  'pursuits.set_stage': { method: 'PATCH', path: '/api/pipeline' },
+  'opportunities.save': { method: 'POST', path: '/api/opportunities/save' },
+} as const;
 
 /**
  * The input schema for the server's propose_app_action tool (Agent 1): one of the registered actions with its own
@@ -234,6 +304,32 @@ export function validateAction(evt: unknown, surface: ActionSurface): ActionChec
   } else if (name === 'app.navigate') {
     if (!(NAV_DESTINATION_IDS as readonly string[]).includes(raw.destination as string)) return { ok: false, reason: 'destination' };
     args.destination = raw.destination;
+  } else if (name === 'settings.set_alerts' || name === 'settings.set_briefings') {
+    const allowed: readonly string[] = name === 'settings.set_alerts' ? ALERT_FREQUENCIES : BRIEFING_FREQUENCIES;
+    if (raw.frequency != null) { if (!allowed.includes(raw.frequency as string)) return { ok: false, reason: 'frequency' }; args.frequency = raw.frequency; }
+    if (raw.enabled != null) { if (typeof raw.enabled !== 'boolean') return { ok: false, reason: 'enabled' }; args.enabled = raw.enabled; }
+    if (!Object.keys(args).length) return { ok: false, reason: 'empty' };
+    // "Turn alerts off" and "make them daily" in one write contradict each other: refuse rather than guess.
+    if (args.enabled === false && args.frequency != null && args.frequency !== 'paused') return { ok: false, reason: 'conflict' };
+  } else if (name === 'settings.stop_emails') {
+    if (!['alerts', 'briefings', 'all'].includes(raw.scope as string)) return { ok: false, reason: 'scope' };
+    args.scope = raw.scope;
+  } else if (name === 'pursuits.add') {
+    if (raw.kind === 'opportunity' && typeof raw.notice_id === 'string' && NOTICE_ID.test(raw.notice_id) && raw.contract_id == null) { args.kind = 'opportunity'; args.notice_id = raw.notice_id; }
+    else if (raw.kind === 'recompete' && raw.notice_id == null) { const c = plain(raw.contract_id, 64); if (c == null) return { ok: false, reason: 'contract_id' }; args.kind = 'recompete'; args.contract_id = c; }
+    else return { ok: false, reason: 'target' };
+  } else if (name === 'pursuits.set_stage') {
+    if (typeof raw.pursuit_id !== 'string' || !UUID.test(raw.pursuit_id)) return { ok: false, reason: 'pursuit_id' };
+    if (!(PURSUIT_STAGES as readonly string[]).includes(raw.stage as string)) return { ok: false, reason: 'stage' };
+    args.pursuit_id = raw.pursuit_id; args.stage = raw.stage;
+  } else if (name === 'pursuits.remove') {
+    const hasP = raw.pursuit_id != null, hasN = raw.notice_id != null;
+    if (hasP === hasN) return { ok: false, reason: 'target' };
+    if (hasP) { if (typeof raw.pursuit_id !== 'string' || !UUID.test(raw.pursuit_id)) return { ok: false, reason: 'pursuit_id' }; args.pursuit_id = raw.pursuit_id; }
+    else { if (typeof raw.notice_id !== 'string' || !NOTICE_ID.test(raw.notice_id)) return { ok: false, reason: 'notice_id' }; args.notice_id = raw.notice_id; }
+  } else if (name === 'opportunities.save') {
+    if (typeof raw.notice_id !== 'string' || !NOTICE_ID.test(raw.notice_id)) return { ok: false, reason: 'notice_id' };
+    args.notice_id = raw.notice_id;
   } else if (name === 'map.save_search') {
     const n = plain(raw.name, 80);
     if (n == null) return { ok: false, reason: 'name' };
