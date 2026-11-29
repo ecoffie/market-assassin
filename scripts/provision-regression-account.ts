@@ -48,6 +48,7 @@ async function main() {
 
   // Fail closed: a failed read is never reported as "free".
   const kvPro = await kv.get(`briefings:${EMAIL}`);
+  // unranged-ok: one row by exact email (maybeSingle)
   const { data: prof, error: profErr } = await sb.from('user_profiles').select('access_briefings, access_team, tier').eq('email', EMAIL).maybeSingle();
   if (profErr) throw new Error(`user_profiles read failed: ${profErr.message}`);
   const isPro = Boolean(kvPro) || Boolean(prof?.access_briefings) || Boolean(prof?.access_team);
