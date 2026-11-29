@@ -22,24 +22,25 @@ export async function POST(request: Request) {
 
   let event: Stripe.Event;
 
-  // Verify webhook signature
-  if (webhookSecret && sig) {
-    try {
-      event = getStripe().webhooks.constructEvent(body, sig, webhookSecret);
-    } catch (err) {
-      console.error('Webhook signature verification failed:', err);
-      return NextResponse.json(
-        { error: 'Webhook signature verification failed' },
-        { status: 400 }
-      );
-    }
-  } else {
-    // For development/testing without signature verification
-    try {
-      event = JSON.parse(body) as Stripe.Event;
-    } catch (err) {
-      return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 });
-    }
+  // Signature verification is MANDATORY. This route used to fall back to JSON.parse(body) whenever the
+  // stripe-signature header was absent (a "development" path), so any caller could post an unsigned event and
+  // reach handlers that write the Stripe mirror and customer_classifications and grant or revoke access.
+  // Fail closed: no secret configured, no signature, or a bad signature → nothing is processed.
+  if (!webhookSecret) {
+    console.error('[webhooks/stripe] STRIPE_WEBHOOK_SECRET is not set: refusing the event');
+    return NextResponse.json({ error: 'Webhook not configured' }, { status: 500 });
+  }
+  if (!sig) {
+    return NextResponse.json({ error: 'Missing stripe-signature' }, { status: 400 });
+  }
+  try {
+    event = getStripe().webhooks.constructEvent(body, sig, webhookSecret);
+  } catch (err) {
+    console.error('Webhook signature verification failed:', err);
+    return NextResponse.json(
+      { error: 'Webhook signature verification failed' },
+      { status: 400 }
+    );
   }
 
   const supabase = createClient(supabaseUrl, supabaseServiceKey);
@@ -625,6 +626,7 @@ async function refreshCustomerClassification(supabase: any, customerId: string) 
   // Get all charges for this customer
   const { data: charges } = await supabase
     .from('stripe_charges')
+    // truncation-ok: scoped to ONE Stripe customer's succeeded live charges, far under the 1,000-row cap.
     .select('*')
     .eq('customer_id', customerId)
     .eq('livemode', true)
