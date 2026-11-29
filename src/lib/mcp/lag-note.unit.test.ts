@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { lagNoteFor, annotateLag, TIME_SERIES_LAG_TOOLS, DOD_LAG_TEXT, DOD_LAG_SOURCE_URL } from './lag-note';
+import { lagNoteFor, annotateLag, defenseScope, TIME_SERIES_LAG_TOOLS, DOD_LAG_TEXT, DOD_LAG_SOURCE_URL } from './lag-note';
 import { listMcpTools } from './tool-registry';
 import { DEFENSE_LAG_LINE } from '@/lib/ask-mindy/outreach-rules';
 
@@ -101,5 +101,28 @@ describe('Defense scope decides applies for the three series tools (follow-up + 
   });
   it('the other tools keep their own checks (unchanged)', () => {
     expect(lagNoteFor('get_vehicle_spend_mix', { _meta: {}, rows: [{ agency: 'GSA' }] })?.applies).toBe('unknown');
+  });
+});
+
+describe('echoed arguments are never scope evidence (Reviewer A on #2727)', () => {
+  // The real get_recipient_annual_obligations shape: `queried` echoes the caller's arguments, including agency.
+  const annual = (agency: string, extra: Record<string, unknown> = {}) => ({
+    queried: { recipient: 'Example Co', agency },
+    resolved: { name: 'EXAMPLE CO', is_parent: true },
+    years: [{ fiscal_year: 2026, obligated: 1000 }],
+    total: 1000,
+    amount_status: 'positive',
+    _meta: { grounded: true, degraded: false, years_returned: 1, rolled_up_to_parent: true, amount_status: 'positive' },
+    ...extra,
+  });
+  it('a Defense argument echoed in `queried` stays unknown (never false)', () => {
+    expect(defenseScope({ agency: 'MDA' }, annual('MDA'))).toBe('unknown');
+    expect(lagNoteFor('get_recipient_annual_obligations', annual('MDA'), { agency: 'MDA' })?.applies).toBe('unknown');
+  });
+  it('a civilian argument echoed in `queried` is not proof either', () => {
+    expect(defenseScope({ agency: 'Department of Education' }, annual('Department of Education'))).toBe('unknown');
+  });
+  it('resolved civilian evidence outside the echo still gives false', () => {
+    expect(defenseScope({ agency: 'Department of Education' }, annual('Department of Education', { top_agencies: [{ agency: 'Department of Education', toptier_code: '091' }] }))).toBe(false);
   });
 });

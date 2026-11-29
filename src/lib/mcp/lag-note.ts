@@ -72,6 +72,12 @@ function appliesFor(name: string, meta: Record<string, unknown>, args: Record<st
 const DEFENSE_SCOPE_TOOLS: ReadonlySet<string> = new Set(['get_recipient_annual_obligations', 'get_contractor_award_history', 'get_agency_spending_detail']);
 
 /**
+ * Keys that echo the caller's own arguments back (get_recipient_annual_obligations returns `queried.agency`). An echo
+ * is the raw argument, never evidence of what the tool resolved (Reviewer A on #2727), so neither scan reads it.
+ */
+const ECHO_KEYS: ReadonlySet<string> = new Set(['_meta', 'queried', 'query', 'applied_filters', 'ignored_args', 'input', 'args', 'arguments', 'request', 'params']);
+
+/**
  * Every string value under a key containing "agency" (awarding_agency, agency, top_agencies[].name, …). Only keys
  * matching /agenc/ are read: an office or recipient name elsewhere is never taken as agency evidence.
  */
@@ -80,7 +86,7 @@ function agenciesIn(v: unknown, underAgencyKey = false, out: string[] = []): str
   if (Array.isArray(v)) { for (const x of v) agenciesIn(x, underAgencyKey, out); return out; }
   if (v && typeof v === 'object') {
     for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
-      if (k === '_meta') continue;
+      if (ECHO_KEYS.has(k)) continue;
       agenciesIn(x, underAgencyKey || /agenc/i.test(k), out);
     }
   }
@@ -92,7 +98,7 @@ function toptierCodesIn(v: unknown, out: string[] = []): string[] {
   if (Array.isArray(v)) { for (const x of v) toptierCodesIn(x, out); return out; }
   if (v && typeof v === 'object') {
     for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
-      if (k === '_meta') continue;
+      if (ECHO_KEYS.has(k)) continue;
       if (k === 'toptier_code' && (typeof x === 'string' || typeof x === 'number')) out.push(String(x).padStart(3, '0'));
       else toptierCodesIn(x, out);
     }
