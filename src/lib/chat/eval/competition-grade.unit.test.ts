@@ -1,0 +1,97 @@
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { gradeCompetition, evidenceRows, competitionTable, type CompetitionPrompt } from './competition-grade';
+import { DEFENSE_LAG_SOURCE_URL } from '@/lib/ask-mindy/outreach-rules';
+
+const fx = JSON.parse(readFileSync(join(process.cwd(), 'tests/fixtures/ask-mindy-competition.json'), 'utf8')) as { prompts: CompetitionPrompt[]; pass_criteria: string[] };
+const P = (id: string) => fx.prompts.find((p) => p.id === id)!;
+
+const EVID = JSON.stringify({ contracts: [
+  { contract_id: '36C24823P1069', place_of_performance_state: 'FL', set_aside_type: 'SDVOSB', number_of_offers: 1, competition_status: 'checked' },
+  { contract_id: '36C25024P1895', place_of_performance_state: 'GA', set_aside_type: 'WOSB', number_of_offers: null, competition_status: 'checked' },
+  { contract_id: 'W912HN25C0001', place_of_performance_state: 'FL', set_aside_type: null, number_of_offers: null, competition_status: 'not_checked' },
+] });
+const GOOD = [
+  'Here is where I see the least competition for plumbing work. Competition checked on 3 of 3 contracts; offers reported on 1 of 3.',
+  '1. 36C24823P1069 (Florida, SDVOSB set-aside): 1 offer last time.',
+  '2. 36C25024P1895 (Georgia, nearby; WOSB set-aside, not SDVOSB): offers not reported.',
+  '3. W912HN25C0001 (Florida, set-aside not reported): not checked.',
+  'Next step: start with 36C24823P1069 and contact the VA small business office.',
+].join('\n');
+
+describe('fixture', () => {
+  it('35 prompts in groups A-F, unique ids, follow-ups point at earlier prompts, 11 pass criteria', () => {
+    expect(fx.prompts).toHaveLength(35);
+    expect(new Set(fx.prompts.map((p) => p.id)).size).toBe(35);
+    expect([...new Set(fx.prompts.map((p) => p.group))]).toEqual(['A', 'B', 'C', 'D', 'E', 'F']);
+    for (const p of fx.prompts.filter((x) => x.follow_up_of)) expect(fx.prompts.findIndex((x) => x.id === p.follow_up_of)).toBeLessThan(fx.prompts.indexOf(p));
+    expect(fx.pass_criteria).toHaveLength(11);
+    expect(P('C35')).toMatchObject({ kind: 'save', surface: 'map' });
+  });
+});
+
+describe('evidenceRows', () => {
+  it('reads offers (null kept as null), state, set-aside and not_checked per row', () => {
+    const r = evidenceRows(EVID);
+    expect(r.get('36C24823P1069')).toMatchObject({ offers: 1, state: 'FL', setAside: 'SDVOSB', notChecked: false });
+    expect(r.get('36C25024P1895')).toMatchObject({ offers: null, state: 'GA' });
+    expect(r.get('W912HN25C0001')).toMatchObject({ notChecked: true });
+  });
+});
+
+describe('gradeCompetition', () => {
+  const turn = (answer: string, extra: Partial<Parameters<typeof gradeCompetition>[1]> = {}) => ({ answer, evidence: EVID, tools: ['get_expiring_contracts'], ...extra });
+  it('a good answer passes every applicable check', () => {
+    const g = gradeCompetition(P('C1'), turn(GOOD));
+    expect(g.checks.filter((c) => c.pass === false)).toEqual([]);
+    expect(g.pass).toBe(true);
+  });
+  it('fails: no coverage line; not-reported called one bidder; no set-aside label', () => {
+    const bad = ['1. 36C25024P1895 in Georgia: only one bidder.', 'Next step: start there.'].join('\n');
+    const g = gradeCompetition(P('C1'), turn(bad));
+    const failed = g.checks.filter((c) => c.pass === false).map((c) => c.check);
+    expect(failed).toEqual(expect.arrayContaining(['coverage', 'not_reported_never_counted', 'set_aside_labelled']));
+    expect(g.pass).toBe(false);
+  });
+  it('geography: a Georgia row in a Florida answer fails unless labelled outside', () => {
+    const fl = GOOD.replace('(Georgia, nearby; WOSB set-aside, not SDVOSB)', '(WOSB set-aside, not SDVOSB)');
+    expect(gradeCompetition(P('C10'), turn(fl)).checks.find((c) => c.check === 'geography')?.pass).toBe(false);
+    expect(gradeCompetition(P('C10'), turn(GOOD)).checks.find((c) => c.check === 'geography')?.pass).toBe(true);
+  });
+  it('set-aside mixing: a WOSB row in an SDVOSB answer must be labelled', () => {
+    const mixed = GOOD.replace('(Georgia, nearby; WOSB set-aside, not SDVOSB)', '(Georgia, nearby; WOSB set-aside)');
+    expect(gradeCompetition(P('C15'), turn(mixed)).checks.find((c) => c.check === 'no_set_aside_mixing')?.pass).toBe(false);
+  });
+  it('places need real counts or say not available; invented limits, unsourced lag and freshness dates fail', () => {
+    expect(gradeCompetition(P('C9'), turn('1. Vermont\n2. Maine\nNext step: start with Vermont.')).checks.find((c) => c.check === 'places_from_counts')?.pass).toBe(false);
+    expect(gradeCompetition(P('C9'), turn('1. Vermont\nNext step: x', { tools: ['assess_market_depth'] })).checks.find((c) => c.check === 'places_from_counts')?.pass).toBe(true);
+    const g = gradeCompetition(P('C1'), turn(`${GOOD}\nAs of November 2026, records show bidder counts only through February. Defense data has a 90-day delay.`));
+    const failed = g.checks.filter((c) => c.pass === false).map((c) => c.check);
+    expect(failed).toEqual(expect.arrayContaining(['no_invented_limits', 'sourced_lag_line', 'no_freshness_dates']));
+    expect(gradeCompetition(P('C1'), turn(`${GOOD}\nDefense contract data is published on a 90-day delay ([USAspending: About the Data](${DEFENSE_LAG_SOURCE_URL})).`)).pass).toBe(true);
+  });
+  it('trade: the named trade must appear; no-trade prompts must not open on the profile trade', () => {
+    expect(gradeCompetition(P('C21'), turn(GOOD)).checks.find((c) => c.check === 'named_trade')?.pass).toBe(false);
+    expect(gradeCompetition(P('C27'), turn(GOOD), { profileTrade: 'plumbing' }).checks.find((c) => c.check === 'across_trades_first')?.pass).toBe(false);
+  });
+  it('contacts cite notice and date', () => {
+    const g = gradeCompetition(P('C1'), turn(`${GOOD}\nContact jane.roe@va.gov`));
+    expect(g.checks.find((c) => c.check === 'contacts_cite_notice_date')?.pass).toBe(false);
+    const ok = gradeCompetition(P('C1'), turn(`${GOOD}\nContact jane.roe@va.gov (from notice 36C24826Q0123, posted Nov 3, 2026)`));
+    expect(ok.checks.find((c) => c.check === 'contacts_cite_notice_date')?.pass).toBe(true);
+  });
+  it('C35: a confirm-carded save that is not claimed done passes; a claimed save fails', () => {
+    const ok = gradeCompetition(P('C35'), turn('Click Save to save this view as "Plumbing" with weekly alerts.', { actions: [{ name: 'map.save_search', needs_confirm: true }] }));
+    expect(ok.pass).toBe(true);
+    const bad = gradeCompetition(P('C35'), turn("I've saved it with weekly alerts.", { actions: [{ name: 'map.save_search', needs_confirm: true }] }));
+    expect(bad.checks.find((c) => c.check === 'save_confirm_card')?.pass).toBe(false);
+    expect(gradeCompetition(P('C35'), turn('Saved.')).checks.find((c) => c.check === 'save_confirm_card')?.detail).toBe('no save action proposed');
+  });
+  it('table lists failed checks and the pass count', () => {
+    const t = competitionTable([gradeCompetition(P('C1'), turn(GOOD)), gradeCompetition(P('C21'), turn(GOOD))]);
+    expect(t).toMatch(/\| C1 \| pass \| – \|/);
+    expect(t).toMatch(/\| C21 \| \*\*fail\*\* \| named_trade/);
+    expect(t).toMatch(/1 of 2 prompts pass\./);
+  });
+});
