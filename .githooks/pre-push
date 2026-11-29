@@ -443,6 +443,18 @@ else
   fail=1
 fi
 
+# 7d) HARD BLOCK: no NEW ops alert whose delivery result is discarded. sendOpsAlert RETURNS
+#     { ok: false } on a failed post (it never throws), so a bare `await sendOpsAlert(...)` cannot
+#     tell the alert reached nobody (check-alert-throughput, 2026-11-29). Allowlist-ratcheted.
+echo -e "  ${BOLD}7d/13${NC} ops-alert delivery audit…"
+if node scripts/audit-ops-alert-delivery.mjs > $PREPUSH_LOG_DIR/alertdelivery.log 2>&1; then
+  echo -e "      ${GREEN}✓ no new discarded alert-delivery results${NC}"
+else
+  echo -e "      ${RED}✗ new ops alert with a discarded delivery result — push blocked${NC}"
+  cat $PREPUSH_LOG_DIR/alertdelivery.log | sed 's/^/        /'
+  fail=1
+fi
+
 # 8) HARD BLOCK: no NEW persist path storing a QUERY-TIME NAICS expansion. Broadening
 #    codes for MATCHING is correct; STORING the broadened set rewrites the user's own
 #    choices. One "Professional Services" preset click (['541']) persisted all 51 codes

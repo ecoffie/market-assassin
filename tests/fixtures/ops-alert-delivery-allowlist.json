@@ -1,0 +1,171 @@
+{
+  "about": "Grandfathered ops alerts whose delivery result (sendOpsAlert → { ok }) is discarded (scripts/audit-ops-alert-delivery.mjs). Match = file + whitespace-normalised line text. RATCHET: `count` may only go down; a stale entry fails the gate. Fixing a site: run --prune.",
+  "count": 33,
+  "entries": [
+    {
+      "file": "src/app/api/cron/briefing-watchdog/route.ts",
+      "pattern": "await sendOpsAlert({",
+      "reason": "grandfathered 2026-11-29 when the gate shipped: the delivery result is discarded; pre-existing, not yet fixed. Fix: check r.ok (fail the run or record it), then run --prune."
+    },
+    {
+      "file": "src/app/api/cron/briefing-watchdog/route.ts",
+      "pattern": "await sendOpsAlert({",
+      "reason": "grandfathered 2026-11-29 when the gate shipped: the delivery result is discarded; pre-existing, not yet fixed. Fix: check r.ok (fail the run or record it), then run --prune."
+    },
+    {
+      "file": "src/app/api/cron/briefing-watchdog/route.ts",
+      "pattern": "await sendOpsAlert({",
+      "reason": "grandfathered 2026-11-29 when the gate shipped: the delivery result is discarded; pre-existing, not yet fixed. Fix: check r.ok (fail the run or record it), then run --prune."
+    },
+    {
+      "file": "src/app/api/cron/check-alert-throughput/route.ts",
+      "pattern": "await sendOpsAlert({",
+      "reason": "grandfathered 2026-11-29 when the gate shipped: the delivery result is discarded; pre-existing, not yet fixed. Fix: check r.ok (fail the run or record it), then run --prune."
+    },
+    {
+      "file": "src/app/api/cron/check-briefing-health/route.ts",
+      "pattern": "await sendOpsAlert({",
+      "reason": "grandfathered 2026-11-29 when the gate shipped: the delivery result is discarded; pre-existing, not yet fixed. Fix: check r.ok (fail the run or record it), then run --prune."
+    },
+    {
+      "file": "src/app/api/cron/check-fms-health/route.ts",
+      "pattern": "await sendOpsAlert({",
+      "reason": "grandfathered 2026-11-29 when the gate shipped: the delivery result is discarded; pre-existing, not yet fixed. Fix: check r.ok (fail the run or record it), then run --prune."
+    },
+    {
+      "file": "src/app/api/cron/data-invariants-watch/route.ts",
+      "pattern": "await sendOpsAlert({",
+      "reason": "grandfathered 2026-11-29 when the gate shipped: the delivery result is discarded; pre-existing, not yet fixed. Fix: check r.ok (fail the run or record it), then run --prune."
+    },
+    {
+      "file": "src/app/api/cron/db-health-watch/route.ts",
+      "pattern": "await sendOpsAlert({",
+      "reason": "grandfathered 2026-11-29 when the gate shipped: the delivery result is discarded; pre-existing, not yet fixed. Fix: check r.ok (fail the run or record it), then run --prune."
+    },
+    {
+      "file": "src/app/api/cron/dispatcher-watchdog/route.ts",
+      "pattern": "await sendOpsAlert({",
+      "reason": "grandfathered 2026-11-29 when the gate shipped: the delivery result is discarded; pre-existing, not yet fixed. Fix: check r.ok (fail the run or record it), then run --prune."
+    },
+    {
+      "file": "src/app/api/cron/doj-forecast-sync/route.ts",
+      "pattern": "await sendOpsAlert({",
+      "reason": "grandfathered 2026-11-29 when the gate shipped: the delivery result is discarded; pre-existing, not yet fixed. Fix: check r.ok (fail the run or record it), then run --prune."
+    },
+    {
+      "file": "src/app/api/cron/epa-source-watch/route.ts",
+      "pattern": "await sendOpsAlert({",
+      "reason": "grandfathered 2026-11-29 when the gate shipped: the delivery result is discarded; pre-existing, not yet fixed. Fix: check r.ok (fail the run or record it), then run --prune."
+    },
+    {
+      "file": "src/app/api/cron/fco-roster-watch/route.ts",
+      "pattern": "await sendOpsAlert({",
+      "reason": "grandfathered 2026-11-29 when the gate shipped: the delivery result is discarded; pre-existing, not yet fixed. Fix: check r.ok (fail the run or record it), then run --prune."
+    },
+    {
+      "file": "src/app/api/cron/health-check/route.ts",
+      "pattern": "await sendOpsAlert({",
+      "reason": "grandfathered 2026-11-29 when the gate shipped: the delivery result is discarded; pre-existing, not yet fixed. Fix: check r.ok (fail the run or record it), then run --prune."
+    },
+    {
+      "file": "src/app/api/cron/hhs-forecast-sync/route.ts",
+      "pattern": "await sendOpsAlert({",
+      "reason": "grandfathered 2026-11-29 when the gate shipped: the delivery result is discarded; pre-existing, not yet fixed. Fix: check r.ok (fail the run or record it), then run --prune."
+    },
+    {
+      "file": "src/app/api/cron/institute-gao-sync/route.ts",
+      "pattern": "await sendOpsAlert({",
+      "reason": "grandfathered 2026-11-29 when the gate shipped: the delivery result is discarded; pre-existing, not yet fixed. Fix: check r.ok (fail the run or record it), then run --prune."
+    },
+    {
+      "file": "src/app/api/cron/nasa-forecast-sync/route.ts",
+      "pattern": "await sendOpsAlert({",
+      "reason": "grandfathered 2026-11-29 when the gate shipped: the delivery result is discarded; pre-existing, not yet fixed. Fix: check r.ok (fail the run or record it), then run --prune."
+    },
+    {
+      "file": "src/app/api/cron/nrc-source-watch/route.ts",
+      "pattern": "await sendOpsAlert({",
+      "reason": "grandfathered 2026-11-29 when the gate shipped: the delivery result is discarded; pre-existing, not yet fixed. Fix: check r.ok (fail the run or record it), then run --prune."
+    },
+    {
+      "file": "src/app/api/cron/sam-sync-watchdog/route.ts",
+      "pattern": "await sendOpsAlert({",
+      "reason": "grandfathered 2026-11-29 when the gate shipped: the delivery result is discarded; pre-existing, not yet fixed. Fix: check r.ok (fail the run or record it), then run --prune."
+    },
+    {
+      "file": "src/app/api/cron/ssa-forecast-sync/route.ts",
+      "pattern": "await sendOpsAlert({",
+      "reason": "grandfathered 2026-11-29 when the gate shipped: the delivery result is discarded; pre-existing, not yet fixed. Fix: check r.ok (fail the run or record it), then run --prune."
+    },
+    {
+      "file": "src/app/api/cron/ssa-source-watch/route.ts",
+      "pattern": "await sendOpsAlert({ subject, html: body.map((l) => `<p>${l}</p>`).join('') });",
+      "reason": "grandfathered 2026-11-29 when the gate shipped: the delivery result is discarded; pre-existing, not yet fixed. Fix: check r.ok (fail the run or record it), then run --prune."
+    },
+    {
+      "file": "src/app/api/cron/sync-dibbs/route.ts",
+      "pattern": "await sendOpsAlert({",
+      "reason": "grandfathered 2026-11-29 when the gate shipped: the delivery result is discarded; pre-existing, not yet fixed. Fix: check r.ok (fail the run or record it), then run --prune."
+    },
+    {
+      "file": "src/app/api/cron/sync-forecasts/route.ts",
+      "pattern": "await sendOpsAlert({",
+      "reason": "grandfathered 2026-11-29 when the gate shipped: the delivery result is discarded; pre-existing, not yet fixed. Fix: check r.ok (fail the run or record it), then run --prune."
+    },
+    {
+      "file": "src/app/api/cron/sync-forecasts/route.ts",
+      "pattern": "await sendOpsAlert({ subject: 'Forecast sync — bulk of NEW rows refused (publisher floor active)', html: `<p>${refused.map((r) => `<div>${r}</div>`).join('')}</p>` }).catch(() => {});",
+      "reason": "grandfathered 2026-11-29 when the gate shipped: the delivery result is discarded; pre-existing, not yet fixed. Fix: check r.ok (fail the run or record it), then run --prune."
+    },
+    {
+      "file": "src/app/api/cron/sync-forecasts/route.ts",
+      "pattern": "await sendOpsAlert({",
+      "reason": "grandfathered 2026-11-29 when the gate shipped: the delivery result is discarded; pre-existing, not yet fixed. Fix: check r.ok (fail the run or record it), then run --prune."
+    },
+    {
+      "file": "src/app/api/cron/throughput-digest/route.ts",
+      "pattern": "await sendOpsAlert({ subject, html }).catch(err =>",
+      "reason": "grandfathered 2026-11-29 when the gate shipped: the delivery result is discarded; pre-existing, not yet fixed. Fix: check r.ok (fail the run or record it), then run --prune."
+    },
+    {
+      "file": "src/app/api/cron/watch-key-accounts/route.ts",
+      "pattern": "await sendOpsAlert({",
+      "reason": "grandfathered 2026-11-29 when the gate shipped: the delivery result is discarded; pre-existing, not yet fixed. Fix: check r.ok (fail the run or record it), then run --prune."
+    },
+    {
+      "file": "src/app/api/gov/apex-intro/route.ts",
+      "pattern": "await sendOpsAlert({",
+      "reason": "grandfathered 2026-11-29 when the gate shipped: the delivery result is discarded; pre-existing, not yet fixed. Fix: check r.ok (fail the run or record it), then run --prune."
+    },
+    {
+      "file": "src/app/api/gov/apex-intro/route.ts",
+      "pattern": "await sendOpsAlert({",
+      "reason": "grandfathered 2026-11-29 when the gate shipped: the delivery result is discarded; pre-existing, not yet fixed. Fix: check r.ok (fail the run or record it), then run --prune."
+    },
+    {
+      "file": "src/app/api/gov/apex-intro/route.ts",
+      "pattern": "sendOpsAlert({",
+      "reason": "grandfathered 2026-11-29 when the gate shipped: the delivery result is discarded; pre-existing, not yet fixed. Fix: check r.ok (fail the run or record it), then run --prune."
+    },
+    {
+      "file": "src/lib/awards-refresh.ts",
+      "pattern": "await sendOpsAlert({ subject, html });",
+      "reason": "grandfathered 2026-11-29 when the gate shipped: the delivery result is discarded; pre-existing, not yet fixed. Fix: check r.ok (fail the run or record it), then run --prune."
+    },
+    {
+      "file": "src/lib/chat/provider-events.ts",
+      "pattern": "await sendOpsAlert({",
+      "reason": "grandfathered 2026-11-29 when the gate shipped: the delivery result is discarded; pre-existing, not yet fixed. Fix: check r.ok (fail the run or record it), then run --prune."
+    },
+    {
+      "file": "src/lib/data-core/manual-source-watch.ts",
+      "pattern": "await sendOpsAlert({",
+      "reason": "grandfathered 2026-11-29 when the gate shipped: the delivery result is discarded; pre-existing, not yet fixed. Fix: check r.ok (fail the run or record it), then run --prune."
+    },
+    {
+      "file": "src/lib/login-abuse.ts",
+      "pattern": "await sendOpsAlert({",
+      "reason": "grandfathered 2026-11-29 when the gate shipped: the delivery result is discarded; pre-existing, not yet fixed. Fix: check r.ok (fail the run or record it), then run --prune."
+    }
+  ]
+}

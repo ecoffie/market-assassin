@@ -260,8 +260,8 @@ export const GROWTH_LABEL = 'allowlist-growth-reviewed';
  * The recorded allowlist count on the base branch (default origin/main), or null when it cannot be read. Fetches the
  * base once (CI checks out a shallow clone). Returns 'absent' when the base has no allowlist yet (this PR introduces it).
  */
-export function baseCount(ref = 'origin/main', git = (args) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })) {
-  const show = () => git(['show', `${ref}:${ALLOWLIST}`]);
+export function baseCount(ref = 'origin/main', git = (args) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }), file = ALLOWLIST) {
+  const show = () => git(['show', `${ref}:${file}`]);
   let text;
   try { text = show(); } catch {
     try { git(['fetch', '--quiet', '--depth=1', 'origin', ref.replace(/^origin\//, '')]); } catch { /* fall through */ }
@@ -274,7 +274,7 @@ export function baseCount(ref = 'origin/main', git = (args) => execFileSync('git
 }
 
 /** PR labels from the GitHub Actions event payload (empty outside a pull_request event). */
-function prLabels() {
+export function prLabels() {
   try {
     const ev = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH ?? '', 'utf8'));
     return (ev.pull_request?.labels ?? []).map((l) => l.name);
@@ -359,4 +359,4 @@ function main() {
   console.log(`\x1b[32m✓ unknown-zero: no NEW sites\x1b[0m (${findings.length} found, all ${allow.length} allowlisted; ratchet count ${count})`);
 }
 
-if (process.argv[1]?.endsWith("audit-unknown-zero.mjs")) main();
+if (process.argv[1]?.endsWith('audit-unknown-zero.mjs')) main();
