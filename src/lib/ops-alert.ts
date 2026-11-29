@@ -89,8 +89,9 @@ export async function sendOpsAlert(args: OpsAlertArgs): Promise<{ ok: boolean; e
 
 /**
  * Where ops alerts go. ONLY SLACK_OPS_CHANNEL (audit 2026-11-29, finding 2): the old fallbacks put ops alerts in the
- * SEO channel ('#seo') or the muted #leads webhook. Unset → log loudly and send nothing (the fires log records it).
- * The one fallback kept is SLACK_OPS_WEBHOOK_URL — a dedicated ops webhook — when the bot post to the ops channel fails.
+ * SEO channel ('#seo') or the muted #leads webhook. The one fallback kept is SLACK_OPS_WEBHOOK_URL — a dedicated ops
+ * webhook, which carries its own channel — used when SLACK_OPS_CHANNEL is unset or the bot post fails. Neither set →
+ * log loudly and send nothing (the fires log records it).
  */
 export function opsTarget(env: NodeJS.ProcessEnv = process.env): { token: string | null; channel: string | null; webhook: string | null } {
   return { token: env.SLACK_BOT_TOKEN || null, channel: env.SLACK_OPS_CHANNEL || null, webhook: env.SLACK_OPS_WEBHOOK_URL || null };
@@ -106,13 +107,17 @@ async function deliver(args: OpsAlertArgs): Promise<Delivery> {
   const fallbackText = `:rotating_light: *${slackEscape(args.subject)}*`;
   const { token, channel, webhook } = opsTarget();
 
-  if (!channel) {
-    console.error(`[ops-alert] SLACK_OPS_CHANNEL is not set — ALERT NOT SENT (no SEO/leads fallback by design): ${args.subject}`);
+  if (!channel && !webhook) {
+    console.error(`[ops-alert] neither SLACK_OPS_CHANNEL nor SLACK_OPS_WEBHOOK_URL is set — ALERT NOT SENT (no SEO/leads fallback by design): ${args.subject}`);
     return { ok: false, error: 'SLACK_OPS_CHANNEL unset', transport: 'none', channel: null };
   }
 
   let botError: string | null = null;
-  if (token) {
+  if (!channel) {
+    // A webhook carries its own channel: with no SLACK_OPS_CHANNEL, the dedicated ops webhook still delivers.
+    botError = 'SLACK_OPS_CHANNEL unset';
+    console.error(`[ops-alert] SLACK_OPS_CHANNEL is not set — using SLACK_OPS_WEBHOOK_URL: ${args.subject}`);
+  } else if (token) {
     try {
       const res = await fetch('https://slack.com/api/chat.postMessage', {
         method: 'POST',
