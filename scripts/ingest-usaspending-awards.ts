@@ -76,6 +76,9 @@ import {
   buildLaggardWeeklyCountsSql,
   resolveDenseFrontier,
   encodeAwardsIngestClocks,
+  encodeAdvancement,
+  dodLagDays,
+  type AwardsIngestAdvancement,
   formatStagingLoadFailure,
   loadCsvsIntoStaging,
   pipelineOutcome,
@@ -429,6 +432,41 @@ async function main() {
 
     const after = await currentWatermark();
     log(`MERGE complete. Awards source max is now ${after} (was ${watermark}). Loaded ~${totalRows} transactions.`);
+
+    // ADVANCEMENT RECORD (2026-11-29, src/lib/awards-ingest/advancement.ts): what this run actually changed, written
+    // BEFORE the gates below so a run that later fails still records it. check-data-freshness alerts on zero
+    // advancement / a DoD lag over the cap. Weekly incremental runs only (a --from/--to backfill is not the weekly
+    // signal). A failed write is logged loudly; it never undoes the MERGE.
+    if (!fromArg && !IDV_ONLY) {
+      try {
+        const frontierAfter = (await currentWatermarks()).dod;
+        const advancement: AwardsIngestAdvancement = {
+          runAt: mergedAt,
+          window: { from: startDate, to: endDate },
+          rowsInserted: mergePlan.expectedRowsAfter - mergePlan.locatedRows,
+          rowsUpdated: mergePlan.locatedRows,
+          maxActionDateBefore: watermark,
+          maxActionDateAfter: after,
+          dodFrontier: frontierAfter,
+          dodLagDays: dodLagDays(today, frontierAfter),
+          catchUps: catchUps.map((c) => ({ cohort: c.cohort, from: c.startDate, to: c.endDate })),
+        };
+        log(`advancement: inserted ${advancement.rowsInserted} · updated ${advancement.rowsUpdated} · max ${watermark} → ${after} · DoD frontier ${frontierAfter ?? 'UNMEASURED'} (${advancement.dodLagDays ?? '?'} days)`);
+        const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+        const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+        if (!url || !key) throw new Error('Supabase env missing');
+        const { createClient } = await import('@supabase/supabase-js');
+        const sbAdv = createClient(url, key);
+        const ADV_TABLE = 'data_sources'; // a constant: the wiring tests anchor on the clock stamp's literal .from() call below
+        const { data: row, error: readErr } = await sbAdv.from(ADV_TABLE).select('notes').eq('key', 'bq_awards').limit(1).maybeSingle();
+        if (readErr || !row) throw new Error(readErr?.message || 'data_sources[bq_awards] missing');
+        const { data: upd, error: updErr } = await sbAdv.from(ADV_TABLE)
+          .update({ notes: encodeAdvancement(row.notes, advancement) }).eq('key', 'bq_awards').select('key').limit(1).maybeSingle();
+        if (updErr || !upd) throw new Error(updErr?.message || 'advancement update touched no row');
+      } catch (e) {
+        log(`ERROR: advancement record NOT written (${e instanceof Error ? e.message : e}) — the watchdog will report it stale`);
+      }
+    }
 
     // IDV-only history backfill: run once per fiscal year, so the (heavy, ~full-table) recipients
     // rebuild is deferred to the next weekly run instead of repeating it per FY. Any IDV txn this

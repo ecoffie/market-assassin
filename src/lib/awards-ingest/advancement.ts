@@ -1,0 +1,77 @@
+/**
+ * Weekly awards ingest — self-recorded ADVANCEMENT (2026-11-29).
+ *
+ * Why: a green workflow / cron_job_runs status is not success. On 2026-11-22 the run was green while DoD's dense
+ * frontier had not moved for four weeks (tasks/awards-dod-publication-lag-2026-11-29.md). The ingest now records what
+ * it actually changed, right after its MERGE (before the completeness / capped-laggard gates, so a run that later
+ * fails still records its advancement), in a versioned block on data_sources[bq_awards].notes — beside the clock block.
+ * check-data-freshness reads it daily and alerts through the existing ops channel.
+ *
+ * Findings (classifyAdvancement):
+ *   zero_advancement   the run inserted no rows AND MAX(action_date) did not move
+ *   dod_lag_over_cap   today − DoD's dense frontier (re-measured after the MERGE) > DOD_LAG_CAP_DAYS.
+ *                      DoD publishes on a ~90-day delay; the cap leaves room for that plus a two-week slack. A finding
+ *                      can be source-side (USASpending not publishing) — the alert says to compare source counts.
+ *   dod_unmeasured     the frontier could not be measured (never read as "current")
+ *   stale_record       the last advancement record is older than the weekly cadence allows
+ */
+
+export const DOD_LAG_CAP_DAYS = 110;
+export const ADVANCEMENT_STALE_DAYS = 9;
+
+export interface AwardsIngestAdvancement {
+  runAt: string;
+  window: { from: string; to: string };
+  rowsInserted: number;
+  rowsUpdated: number;
+  maxActionDateBefore: string;
+  maxActionDateAfter: string;
+  dodFrontier: string | null;
+  dodLagDays: number | null;
+  catchUps: Array<{ cohort: string; from: string; to: string }>;
+}
+
+const START = '[awards-ingest-advancement:v1]';
+const END = '[/awards-ingest-advancement]';
+const PATTERN = /\n?\[awards-ingest-advancement:v1\]\n([\s\S]*?)\n\[\/awards-ingest-advancement\]\n?/;
+
+export function encodeAdvancement(notes: string | null, adv: AwardsIngestAdvancement): string {
+  const rest = (notes ?? '').replace(PATTERN, '\n').trim();
+  const block = `${START}\n${JSON.stringify(adv)}\n${END}`;
+  return rest ? `${rest}\n\n${block}` : block;
+}
+
+export function decodeAdvancement(notes: string | null | undefined): AwardsIngestAdvancement | null {
+  const m = notes?.match(PATTERN);
+  if (!m) return null;
+  try {
+    const v = JSON.parse(m[1]) as AwardsIngestAdvancement;
+    return typeof v.runAt === 'string' && Number.isFinite(v.rowsInserted) && typeof v.maxActionDateAfter === 'string' ? v : null;
+  } catch { return null; }
+}
+
+const days = (a: string, b: string) => Math.round((Date.parse(`${a.slice(0, 10)}T00:00:00Z`) - Date.parse(`${b.slice(0, 10)}T00:00:00Z`)) / 86_400_000);
+
+export function dodLagDays(today: string, frontier: string | null): number | null {
+  return frontier ? days(today, frontier) : null;
+}
+
+export interface AdvancementFinding { code: 'zero_advancement' | 'dod_lag_over_cap' | 'dod_unmeasured' | 'stale_record'; detail: string }
+
+/** null record → no findings (the run predates this record; the clock-based freshness check still covers it). */
+export function classifyAdvancement(adv: AwardsIngestAdvancement | null, now: Date): AdvancementFinding[] {
+  if (!adv) return [];
+  const out: AdvancementFinding[] = [];
+  const today = now.toISOString().slice(0, 10);
+  const age = days(today, adv.runAt);
+  if (age > ADVANCEMENT_STALE_DAYS) out.push({ code: 'stale_record', detail: `last ingest advancement record is ${age} days old (weekly run expected)` });
+  if (adv.rowsInserted === 0 && adv.maxActionDateAfter <= adv.maxActionDateBefore) {
+    out.push({ code: 'zero_advancement', detail: `the ${adv.runAt.slice(0, 10)} run inserted 0 rows and MAX(action_date) stayed ${adv.maxActionDateAfter}` });
+  }
+  if (adv.dodFrontier == null) out.push({ code: 'dod_unmeasured', detail: 'DoD dense frontier could not be measured after the MERGE' });
+  else {
+    const lag = days(today, adv.dodFrontier);
+    if (lag > DOD_LAG_CAP_DAYS) out.push({ code: 'dod_lag_over_cap', detail: `DoD data ends ${adv.dodFrontier} (${lag} days behind; cap ${DOD_LAG_CAP_DAYS}). Compare USASpending's DoD counts before blaming the loader (source-side lag is possible).` });
+  }
+  return out;
+}
