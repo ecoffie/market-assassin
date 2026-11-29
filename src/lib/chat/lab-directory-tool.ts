@@ -11,11 +11,11 @@ export const LAB_SUPPLIER_INFO_TOOL_DEF = {
   function: {
     name: LAB_SUPPLIER_INFO,
     description:
-      'How a small business sells to a DOE national laboratory (Sandia, Los Alamos, Oak Ridge, Argonne, …): the operator (M&O contractor), supplier portal and registration system, small-business goal and office, and published buying rules — each with its official source URL. Call it for "how do I sell to Sandia / the national labs / an FFRDC". Fields a lab does not publish come back "not published": say so, never fill them in. Always state the coverage line.',
+      'How a small business sells to a DOE national laboratory (Sandia, Los Alamos, Oak Ridge, Argonne, …) or a non-DOE FFRDC (MIT Lincoln Laboratory, JPL, Aerospace, SEI, IDA, NCAR, Frederick National Lab, MITRE and RAND centers, …): the operator, sponsor (FFRDCs), supplier portal and registration system, small-business goal and office, and published buying rules — each with its official source URL. Call it for "how do I sell to Sandia / the national labs / an FFRDC / Lincoln Lab". Fields come back "not published" (say so, never fill them in) or "not verified" (say Mindy could not check it). Always state the coverage line.',
     parameters: {
       type: 'object',
       properties: {
-        lab: { type: 'string', description: 'Lab name or short name (e.g. "Sandia", "ORNL"). Omit for the whole directory.' },
+        lab: { type: 'string', description: 'Lab or FFRDC name or short name (e.g. "Sandia", "ORNL", "Lincoln Lab", "JPL"). Omit for the whole directory.' },
       },
       required: [],
       additionalProperties: false,

@@ -1011,5 +1011,1711 @@
     "retrieved_on": "2026-11-28"
    }
   }
+ ],
+ "_about_ffrdcs": "Non-DOE FFRDCs: the 25 non-DOE entries on NSF NCSES's Master Government List of FFRDCs (February 2026). Sources are NCSES (name, administrator, sponsor, administrator location as state) and the FFRDC's or its operator's own pages only (official_domains). A null field on an entry without `unchecked` was not published on the pages loaded; on an entry WITH `unchecked` it was not verified. Role mailboxes only; named people are left out. Retrieved 2026-11-29.",
+ "ffrdcs": [
+  {
+   "id": "mit-lincoln-lab",
+   "aliases": [
+    "lincoln lab",
+    "mit lincoln laboratory",
+    "mitll",
+    "mit ll",
+    "lincoln laboratory"
+   ],
+   "official_domains": [
+    "ll.mit.edu"
+   ],
+   "name": {
+    "value": "Lincoln Laboratory",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "state": {
+    "value": "MA",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "operator": {
+    "value": "Massachusetts Institute of Technology",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "sponsor": {
+    "value": "DoD; Office of the Under Secretary of Defense for Research and Engineering",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "operator_uei": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "supplier_portal_url": {
+    "value": "https://www.ll.mit.edu/partner-us/small-business-program/register",
+    "source_url": "https://www.ll.mit.edu/partner-us/small-business-program/register",
+    "retrieved_on": "2026-11-29"
+   },
+   "registration_system": {
+    "value": "Lincoln Laboratory web registration form (pick from 33 technical interest areas plus socioeconomic status, upload a capabilities statement); registrants are emailed when funding opportunities match. Formal RFPs go out through Secure File Transfer; reverse auctions run on Unison (under $250k) and on Jaggaer for targeted supplier groups; informal quotes are requested by email",
+    "source_url": "https://www.ll.mit.edu/partner-us/small-business-program/general-contracting-information/procedures-contracting-goods",
+    "retrieved_on": "2026-11-29"
+   },
+   "small_business_goal": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "small_business_office": {
+    "value": "Small Business Program Office (no generic mailbox on the pages loaded)",
+    "source_url": "https://www.ll.mit.edu/partner-us/small-business-program",
+    "retrieved_on": "2026-11-29"
+   },
+   "top_naics": {
+    "value": "No NAICS published. Registration interest areas include Cyber, Space and Satellite, Quantum Sensing, Robotics and Autonomy. The Laboratory routinely buys equipment, materials and services from vendors of all sizes",
+    "source_url": "https://www.ll.mit.edu/partner-us/small-business-program/register",
+    "retrieved_on": "2026-11-29"
+   },
+   "buying_rules": {
+    "value": [
+     "Contracting and Logistics solicits proposals, negotiates cost and issues purchase orders. Unison reverse auctions are used below the simplified acquisition threshold (< $250k). Suppliers handling CUI must follow NIST SP 800-171, be ready for CMMC Level 2 (Self) and keep a current SPRS score. Small businesses may email their capabilities to be considered for future solicitations"
+    ],
+    "source_url": "https://www.ll.mit.edu/partner-us/small-business-program/general-contracting-information/procedures-contracting-goods",
+    "retrieved_on": "2026-11-29"
+   }
+  },
+  {
+   "id": "jpl",
+   "aliases": [
+    "jpl",
+    "jet propulsion lab",
+    "nasa jpl",
+    "caltech jpl"
+   ],
+   "official_domains": [
+    "jpl.nasa.gov"
+   ],
+   "name": {
+    "value": "Jet Propulsion Laboratory",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "state": {
+    "value": "CA",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "operator": {
+    "value": "California Institute of Technology",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "sponsor": {
+    "value": "NASA",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "operator_uei": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "supplier_portal_url": {
+    "value": "https://www.jpl.nasa.gov/work-with-us/acquisition/small_business_opportunities/",
+    "source_url": "https://www.jpl.nasa.gov/work-with-us/acquisition/small_business_opportunities/",
+    "retrieved_on": "2026-11-29"
+   },
+   "registration_system": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "small_business_goal": {
+    "value": "No percentage published. JPL states a commitment to 'maximum utilization of small businesses' and says it awards more than $200 million in subcontracts to small businesses each year",
+    "source_url": "https://www.jpl.nasa.gov/work-with-us/acquisition/",
+    "retrieved_on": "2026-11-29"
+   },
+   "small_business_office": {
+    "value": "Small Business Programs Office (SBPO), smallbusiness.programsoffice@jpl.nasa.gov",
+    "source_url": "https://www.jpl.nasa.gov/work-with-us/acquisition/small_business_opportunities/",
+    "retrieved_on": "2026-11-29"
+   },
+   "top_naics": {
+    "value": "Spacecraft, subsystems and instruments; R&D studies and hardware; technology and application programs; computer hardware, software and services; construction and A/E services; facilities and grounds maintenance; staff augmentation; commercial items and services",
+    "source_url": "https://www.jpl.nasa.gov/work-with-us/acquisition/",
+    "retrieved_on": "2026-11-29"
+   },
+   "buying_rules": {
+    "value": [
+     "Opportunities are posted on the SBPO page as an RFI/RFP table (none active when loaded), an FY25 Acquisition Forecast spreadsheet that is for planning only, and Upcoming Project Requirements documents. No dollar thresholds published. JPL declines gifts and courtesies; vendor publicity needs JPL approval"
+    ],
+    "source_url": "https://www.jpl.nasa.gov/work-with-us/acquisition/small_business_opportunities/",
+    "retrieved_on": "2026-11-29"
+   }
+  },
+  {
+   "id": "aerospace-ffrdc",
+   "aliases": [
+    "aerospace corporation",
+    "the aerospace corporation",
+    "aerospace ffrdc",
+    "aero corp"
+   ],
+   "official_domains": [
+    "aerospace.org"
+   ],
+   "name": {
+    "value": "Aerospace Federally Funded Research and Development Center",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "state": {
+    "value": "CA",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "operator": {
+    "value": "The Aerospace Corporation",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "sponsor": {
+    "value": "DoD; Department of the Air Force",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "operator_uei": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "supplier_portal_url": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "registration_system": {
+    "value": "Supplier Profile Form P910 (dated Aug 2017; may be out of date): NAICS, size and ownership classification, core competencies; returned to the Small Business Office.",
+    "source_url": "https://aerospace.org/sites/default/files/2018-05/P910_Aug_2017.docx",
+    "retrieved_on": "2026-11-29"
+   },
+   "small_business_goal": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "small_business_office": {
+    "value": "Small Business Office, P.O. Box 91337, Los Angeles, CA 90009-1337 (the form prints no generic mailbox)",
+    "source_url": "https://aerospace.org/sites/default/files/2018-05/P910_Aug_2017.docx",
+    "retrieved_on": "2026-11-29"
+   },
+   "top_naics": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "buying_rules": {
+    "value": [
+     "The form states Aerospace 'is required by government regulation and public law 95-507 to verify the composition of our supplier base.' The main supplier page (aerospace.org/suppliers) returned 403"
+    ],
+    "source_url": "https://aerospace.org/sites/default/files/2018-05/P910_Aug_2017.docx",
+    "retrieved_on": "2026-11-29"
+   }
+  },
+  {
+   "id": "cmu-sei",
+   "aliases": [
+    "sei",
+    "software engineering institute",
+    "cmu sei",
+    "carnegie mellon sei",
+    "cert"
+   ],
+   "official_domains": [
+    "cmu.edu"
+   ],
+   "name": {
+    "value": "Software Engineering Institute",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "state": {
+    "value": "PA",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "operator": {
+    "value": "Carnegie Mellon University",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "sponsor": {
+    "value": "DoD; Office of the Under Secretary of Defense for Research and Engineering",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "operator_uei": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "supplier_portal_url": {
+    "value": "https://www.cmu.edu/finance/procurementservices/doing-business/index.html",
+    "source_url": "https://www.cmu.edu/finance/procurementservices/doing-business/index.html",
+    "retrieved_on": "2026-11-29"
+   },
+   "registration_system": {
+    "value": "CMU-level: Supplier Pre-Registration form (Qualtrics); a PaymentWorks profile is required to accept POs and get paid; small businesses are asked to register in SAM. The CMU page does not mention SEI; SEI's own Work With Us page has no supplier information",
+    "source_url": "https://www.cmu.edu/finance/procurementservices/doing-business/index.html",
+    "retrieved_on": "2026-11-29"
+   },
+   "small_business_goal": {
+    "value": "No percentage published. CMU's Master Subcontracting Plan (approved by ONR, July 2024) has the Small Business Liaison Officer set university-wide goals, with goals set per individual contract plan",
+    "source_url": "https://www.cmu.edu/finance/procurementservices/policies-procedures/files/master-subcontracting-plan.pdf",
+    "retrieved_on": "2026-11-29"
+   },
+   "small_business_office": {
+    "value": "CMU Procurement Services (its Executive Director is the University Small Business Liaison Officer); procurement-inbox@andrew.cmu.edu",
+    "source_url": "https://www.cmu.edu/finance/procurementservices/doing-business/index.html",
+    "retrieved_on": "2026-11-29"
+   },
+   "top_naics": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "buying_rules": {
+    "value": [
+     "Preferred suppliers are chosen by RFP through CMU Procurement Services; CMU does not place contracts in response to direct marketing; PCard/PO purchases under $5,000 from non-preferred suppliers carry CMU's PO terms. This is Carnegie Mellon's (the operator's) page; it does not name SEI."
+    ],
+    "source_url": "https://www.cmu.edu/finance/procurementservices/doing-business/index.html",
+    "retrieved_on": "2026-11-29"
+   }
+  },
+  {
+   "id": "ida-sac",
+   "aliases": [
+    "ida sac",
+    "ida systems and analyses center",
+    "institute for defense analyses"
+   ],
+   "official_domains": [
+    "ida.org"
+   ],
+   "name": {
+    "value": "Systems and Analyses Center",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "state": {
+    "value": "VA",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "operator": {
+    "value": "Institute for Defense Analyses",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "sponsor": {
+    "value": "DoD; Office of the Under Secretary of Defense for Acquisition and Sustainment",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "operator_uei": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "supplier_portal_url": {
+    "value": "https://app.ida.org/subcontractors",
+    "source_url": "https://app.ida.org/subcontractors",
+    "retrieved_on": "2026-11-29"
+   },
+   "registration_system": {
+    "value": "IDA online subcontractor registration form (asks for SAM.gov unique ID, NAICS, up to 3 commercial and 3 government past-performance references, 13 CFR 121 size category)",
+    "source_url": "https://app.ida.org/subcontractors",
+    "retrieved_on": "2026-11-29"
+   },
+   "small_business_goal": {
+    "value": "No percentage. IDA says it has an aggressive small business program and seeks to give small businesses subcontracting opportunities to the maximum extent possible",
+    "source_url": "https://app.ida.org/subcontractors",
+    "retrieved_on": "2026-11-29"
+   },
+   "small_business_office": {
+    "value": "Small Business Liaison Officer, subcontractor@ida.org",
+    "source_url": "https://app.ida.org/subcontractors",
+    "retrieved_on": "2026-11-29"
+   },
+   "top_naics": {
+    "value": "Subcontracts for technical services and other goods and services (no NAICS list)",
+    "source_url": "https://app.ida.org/subcontractors",
+    "retrieved_on": "2026-11-29"
+   },
+   "buying_rules": {
+    "value": [
+     "Awards competitively when possible. Buying runs through IDA corporate subcontracting; the page does not split it by FFRDC"
+    ],
+    "source_url": "https://app.ida.org/subcontractors",
+    "retrieved_on": "2026-11-29"
+   }
+  },
+  {
+   "id": "ida-ccc",
+   "aliases": [
+    "ida ccc",
+    "center for communications and computing",
+    "ida c3"
+   ],
+   "official_domains": [
+    "ida.org"
+   ],
+   "name": {
+    "value": "Center for Communications and Computing",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "state": {
+    "value": "VA",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "operator": {
+    "value": "Institute for Defense Analyses",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "sponsor": {
+    "value": "DoD; National Security Agency/Central Security Service",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "operator_uei": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "supplier_portal_url": {
+    "value": "https://app.ida.org/subcontractors",
+    "source_url": "https://app.ida.org/subcontractors",
+    "retrieved_on": "2026-11-29"
+   },
+   "registration_system": {
+    "value": "IDA online subcontractor registration form (corporate)",
+    "source_url": "https://app.ida.org/subcontractors",
+    "retrieved_on": "2026-11-29"
+   },
+   "small_business_goal": {
+    "value": "No percentage; IDA corporate statement of an aggressive small business program",
+    "source_url": "https://app.ida.org/subcontractors",
+    "retrieved_on": "2026-11-29"
+   },
+   "small_business_office": {
+    "value": "Small Business Liaison Officer, subcontractor@ida.org",
+    "source_url": "https://app.ida.org/subcontractors",
+    "retrieved_on": "2026-11-29"
+   },
+   "top_naics": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "buying_rules": {
+    "value": [
+     "Buying runs through IDA corporate subcontracting; competitive when possible"
+    ],
+    "source_url": "https://app.ida.org/subcontractors",
+    "retrieved_on": "2026-11-29"
+   }
+  },
+  {
+   "id": "ida-stpi",
+   "aliases": [
+    "stpi",
+    "ida stpi",
+    "science and technology policy institute"
+   ],
+   "official_domains": [
+    "ida.org"
+   ],
+   "name": {
+    "value": "Science and Technology Policy Institute",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "state": {
+    "value": "VA",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "operator": {
+    "value": "Institute for Defense Analyses",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "sponsor": {
+    "value": "National Science Foundation",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "operator_uei": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "supplier_portal_url": {
+    "value": "https://app.ida.org/subcontractors",
+    "source_url": "https://app.ida.org/subcontractors",
+    "retrieved_on": "2026-11-29"
+   },
+   "registration_system": {
+    "value": "IDA online subcontractor registration form (corporate)",
+    "source_url": "https://app.ida.org/subcontractors",
+    "retrieved_on": "2026-11-29"
+   },
+   "small_business_goal": {
+    "value": "No percentage; IDA corporate statement of an aggressive small business program",
+    "source_url": "https://app.ida.org/subcontractors",
+    "retrieved_on": "2026-11-29"
+   },
+   "small_business_office": {
+    "value": "Small Business Liaison Officer, subcontractor@ida.org",
+    "source_url": "https://app.ida.org/subcontractors",
+    "retrieved_on": "2026-11-29"
+   },
+   "top_naics": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "buying_rules": {
+    "value": [
+     "Buying runs through IDA corporate subcontracting; competitive when possible"
+    ],
+    "source_url": "https://app.ida.org/subcontractors",
+    "retrieved_on": "2026-11-29"
+   }
+  },
+  {
+   "id": "cna-center-naval-analyses",
+   "aliases": [
+    "cna",
+    "center for naval analyses",
+    "cna corporation"
+   ],
+   "official_domains": [
+    "cna.org"
+   ],
+   "name": {
+    "value": "Center for Naval Analyses",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "state": {
+    "value": "VA",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "operator": {
+    "value": "The CNA Corp.",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "sponsor": {
+    "value": "DoD; Department of the Navy",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "operator_uei": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "supplier_portal_url": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "registration_system": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "small_business_goal": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "small_business_office": {
+    "value": "No small business office published; vendor products and services go to procurement@cna.org (contracts questions: contracts@cna.org)",
+    "source_url": "https://cna.org/about/contact",
+    "retrieved_on": "2026-11-29"
+   },
+   "top_naics": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "buying_rules": {
+    "value": [
+     "Buying runs through CNA corporate procurement (procurement@cna.org). No supplier registration or small business statement on the page"
+    ],
+    "source_url": "https://cna.org/about/contact",
+    "retrieved_on": "2026-11-29"
+   }
+  },
+  {
+   "id": "fnlcr",
+   "aliases": [
+    "fnlcr",
+    "frederick national lab",
+    "frederick national laboratory",
+    "nci frederick",
+    "leidos biomedical research"
+   ],
+   "official_domains": [
+    "cancer.gov"
+   ],
+   "name": {
+    "value": "Frederick National Laboratory for Cancer Research",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "state": {
+    "value": "MD",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "operator": {
+    "value": "Leidos Biomedical Research, Inc.",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "sponsor": {
+    "value": "HHS; National Institutes of Health",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "operator_uei": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "supplier_portal_url": {
+    "value": "https://frederick.cancer.gov/work-us/vendors-subcontractors/become-vendor",
+    "source_url": "https://frederick.cancer.gov/work-us/vendors-subcontractors/become-vendor",
+    "retrieved_on": "2026-11-29"
+   },
+   "registration_system": {
+    "value": "New Vendor Registration web form (company details, NAICS, business classification, core capabilities); follow up with an intro email and capabilities statement",
+    "source_url": "https://frederick.cancer.gov/work-us/vendors-subcontractors/become-vendor",
+    "retrieved_on": "2026-11-29"
+   },
+   "small_business_goal": {
+    "value": "No percentage. FNL says it is 'committed to working with the small business community' (WOSB, SDB, VOSB, SDVOSB, HUBZone)",
+    "source_url": "https://frederick.cancer.gov/collaborations/vendors-subcontractors/small-businesses-nonprofits-hbcus",
+    "retrieved_on": "2026-11-29"
+   },
+   "small_business_office": {
+    "value": "Small Business Office, LBRSBO@nih.gov",
+    "source_url": "https://frederick.cancer.gov/work-us/vendors-subcontractors/contracts-and-acquisitions",
+    "retrieved_on": "2026-11-29"
+   },
+   "top_naics": {
+    "value": "R&D services and subcontracts (e.g. vaccine development, clinical trial operations, data management, DNA sequencing); commercial goods and services (lab equipment, animals, maintenance and repair, office furniture); construction and facilities (general contracting, A/E, demolition)",
+    "source_url": "https://frederick.cancer.gov/work-us/vendors-subcontractors/contracts-and-acquisitions",
+    "retrieved_on": "2026-11-29"
+   },
+   "buying_rules": {
+    "value": [
+     "Contracts are awarded through Leidos Biomedical Research. Solicitations are posted on FNL's own Business Opportunities listings with due dates and reference numbers. T&Cs, a subcontracting plan template and a waiver letter are published. No thresholds published"
+    ],
+    "source_url": "https://frederick.cancer.gov/work-us/vendors-subcontractors/contracts-and-acquisitions",
+    "retrieved_on": "2026-11-29"
+   }
+  },
+  {
+   "id": "nbacc",
+   "aliases": [
+    "nbacc",
+    "national biodefense analysis and countermeasures center",
+    "bnbi",
+    "battelle national biodefense institute"
+   ],
+   "official_domains": [],
+   "unchecked": "No procurement page for NBACC or its operator was found when checked, so supplier fields are unverified, not unpublished.",
+   "name": {
+    "value": "National Biodefense Analysis and Countermeasures Center",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "state": {
+    "value": "MD",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "operator": {
+    "value": "Battelle National Biodefense Institute",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "sponsor": {
+    "value": "DHS; Science and Technology Directorate",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "operator_uei": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "supplier_portal_url": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "registration_system": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "small_business_goal": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "small_business_office": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "top_naics": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "buying_rules": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   }
+  },
+  {
+   "id": "ncar",
+   "aliases": [
+    "ncar",
+    "ucar",
+    "national center for atmospheric research",
+    "nsf ncar"
+   ],
+   "official_domains": [
+    "ucar.edu",
+    "sciquest.com"
+   ],
+   "name": {
+    "value": "NSF National Center for Atmospheric Research",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "state": {
+    "value": "CO",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "operator": {
+    "value": "University Corporation for Atmospheric Research",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "sponsor": {
+    "value": "National Science Foundation",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "operator_uei": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "supplier_portal_url": {
+    "value": "https://solutions.sciquest.com/apps/Router/SupplierLogin?CustOrg=UCAR",
+    "source_url": "https://www.ucar.edu/small-business-program",
+    "retrieved_on": "2026-11-29"
+   },
+   "registration_system": {
+    "value": "UCAR Supplier Portal (SciQuest-hosted); public solicitations at https://bids.sciquest.com/apps/Router/PublicEvent?CustomerOrg=UCAR",
+    "source_url": "https://www.ucar.edu/small-business-program",
+    "retrieved_on": "2026-11-29"
+   },
+   "small_business_goal": {
+    "value": "No percentage. UCAR aims to maximize small business participation in its purchasing at all dollar levels, regardless of fund source",
+    "source_url": "https://www.ucar.edu/small-business-program",
+    "retrieved_on": "2026-11-29"
+   },
+   "small_business_office": {
+    "value": "Small Business Liaison Officer within UCAR Contracts; procurement@ucar.edu",
+    "source_url": "https://www.ucar.edu/small-business-program",
+    "retrieved_on": "2026-11-29"
+   },
+   "top_naics": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "buying_rules": {
+    "value": [
+     "UCAR competes all purchases of $50,000 or more unless a valid sole source exists. Only solicitations above the simplified acquisition threshold (currently $250,000) are posted publicly. No preferred supplier list. UCAR is a nonprofit, not a government entity"
+    ],
+    "source_url": "https://www.ucar.edu/small-business-program",
+    "retrieved_on": "2026-11-29"
+   }
+  },
+  {
+   "id": "nrao",
+   "aliases": [
+    "nrao",
+    "national radio astronomy observatory",
+    "associated universities",
+    "aui"
+   ],
+   "official_domains": [
+    "nrao.edu"
+   ],
+   "name": {
+    "value": "National Radio Astronomy Observatory",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "state": {
+    "value": "VA",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "operator": {
+    "value": "Associated Universities, Inc.",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "sponsor": {
+    "value": "National Science Foundation",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "operator_uei": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "supplier_portal_url": {
+    "value": "https://info.nrao.edu/oas/cap",
+    "source_url": "https://info.nrao.edu/oas/cap",
+    "retrieved_on": "2026-11-29"
+   },
+   "registration_system": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "small_business_goal": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "small_business_office": {
+    "value": "Contracts and Procurement (CAP), cap@nrao.edu",
+    "source_url": "https://info.nrao.edu/oas/cap",
+    "retrieved_on": "2026-11-29"
+   },
+   "top_naics": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "buying_rules": {
+    "value": [
+     "The CAP page links Open Requests for Proposals, a Contracts and Procurement Manual and General Terms and Conditions. No thresholds stated"
+    ],
+    "source_url": "https://info.nrao.edu/oas/cap",
+    "retrieved_on": "2026-11-29"
+   }
+  },
+  {
+   "id": "nso",
+   "aliases": [
+    "nso",
+    "national solar observatory",
+    "dkist"
+   ],
+   "official_domains": [
+    "aura-astronomy.org"
+   ],
+   "name": {
+    "value": "National Solar Observatory",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "state": {
+    "value": "CO",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "operator": {
+    "value": "Association of Universities for Research in Astronomy, Inc.",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "sponsor": {
+    "value": "National Science Foundation",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "operator_uei": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "supplier_portal_url": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "registration_system": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "small_business_goal": {
+    "value": "No percentage. AURA policy: buyers make positive efforts to use small businesses, minority-owned firms and women's business enterprises 'to the fullest extent practicable'",
+    "source_url": "https://www.aura-astronomy.org/wp-content/uploads/2018/05/AURA-Procurement-Policies.pdf",
+    "retrieved_on": "2026-11-29"
+   },
+   "small_business_office": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "top_naics": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "buying_rules": {
+    "value": [
+     "Procurement for the NSF-funded AURA Centers is done by AURA Central Administrative Services (CAS) under 2 CFR 200.319 \"open and free competition\" to the maximum extent practical (AURA Procurement Policies v4.1, 2018)."
+    ],
+    "source_url": "https://www.aura-astronomy.org/wp-content/uploads/2018/05/AURA-Procurement-Policies.pdf",
+    "retrieved_on": "2026-11-29"
+   }
+  },
+  {
+   "id": "noirlab",
+   "aliases": [
+    "noirlab",
+    "nsf noirlab",
+    "kitt peak",
+    "ctio",
+    "national optical-infrared astronomy research laboratory"
+   ],
+   "official_domains": [
+    "aura-astronomy.org"
+   ],
+   "name": {
+    "value": "NSF National Optical-Infrared Astronomy Research Laboratory",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "state": {
+    "value": "AZ",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "operator": {
+    "value": "Association of Universities for Research in Astronomy, Inc.",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "sponsor": {
+    "value": "National Science Foundation",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "operator_uei": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "supplier_portal_url": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "registration_system": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "small_business_goal": {
+    "value": "No percentage; AURA policy to use small businesses, minority-owned firms and women's business enterprises 'to the fullest extent practicable'",
+    "source_url": "https://www.aura-astronomy.org/wp-content/uploads/2018/05/AURA-Procurement-Policies.pdf",
+    "retrieved_on": "2026-11-29"
+   },
+   "small_business_office": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "top_naics": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "buying_rules": {
+    "value": [
+     "Procurement for the NSF-funded AURA Centers is done by AURA Central Administrative Services (CAS) under 2 CFR 200.319 \"open and free competition\" to the maximum extent practical (AURA Procurement Policies v4.1, 2018)."
+    ],
+    "source_url": "https://www.aura-astronomy.org/wp-content/uploads/2018/05/AURA-Procurement-Policies.pdf",
+    "retrieved_on": "2026-11-29"
+   }
+  },
+  {
+   "id": "cnwra",
+   "aliases": [
+    "cnwra",
+    "center for nuclear waste regulatory analyses",
+    "swri cnwra"
+   ],
+   "official_domains": [
+    "swri.org"
+   ],
+   "name": {
+    "value": "Center for Nuclear Waste Regulatory Analyses",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "state": {
+    "value": "TX",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "operator": {
+    "value": "Southwest Research Institute",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "sponsor": {
+    "value": "Nuclear Regulatory Commission",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "operator_uei": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "supplier_portal_url": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "registration_system": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "small_business_goal": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "small_business_office": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "top_naics": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "buying_rules": {
+    "value": [
+     "SwRI's (the operator's) General PO Terms for government work (May 2025) flow down FAR 52.219-8, and FAR 52.219-9 (subcontracting plan) when a PO exceeds $750,000; 52.219-9 does not apply if the seller is a small business. The terms are SwRI-wide, not CNWRA-specific."
+    ],
+    "source_url": "https://www.swri.org/sites/default/files/documents/general-po-terms-conditions-may2025.pdf",
+    "retrieved_on": "2026-11-29"
+   }
+  },
+  {
+   "id": "mitre-nsec",
+   "aliases": [
+    "nsec",
+    "mitre nsec",
+    "national security engineering center"
+   ],
+   "official_domains": [
+    "mitre.org"
+   ],
+   "unchecked": "MITRE supplier pages (mitre.org) refused automated loading when checked, so supplier fields are unverified, not unpublished.",
+   "name": {
+    "value": "National Security Engineering Center",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "state": {
+    "value": "VA",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "operator": {
+    "value": "MITRE Corp.",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "sponsor": {
+    "value": "DoD; Office of the Under Secretary of Defense for Research and Engineering",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "operator_uei": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "supplier_portal_url": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "registration_system": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "small_business_goal": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "small_business_office": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "top_naics": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "buying_rules": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   }
+  },
+  {
+   "id": "mitre-caasd",
+   "aliases": [
+    "caasd",
+    "mitre caasd",
+    "center for advanced aviation system development"
+   ],
+   "official_domains": [
+    "mitre.org"
+   ],
+   "unchecked": "MITRE supplier pages (mitre.org) refused automated loading when checked, so supplier fields are unverified, not unpublished.",
+   "name": {
+    "value": "Center for Advanced Aviation System Development",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "state": {
+    "value": "VA",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "operator": {
+    "value": "MITRE Corp.",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "sponsor": {
+    "value": "DOT; Federal Aviation Administration",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "operator_uei": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "supplier_portal_url": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "registration_system": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "small_business_goal": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "small_business_office": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "top_naics": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "buying_rules": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   }
+  },
+  {
+   "id": "mitre-cem",
+   "aliases": [
+    "cem",
+    "mitre cem",
+    "center for enterprise modernization"
+   ],
+   "official_domains": [
+    "mitre.org"
+   ],
+   "unchecked": "MITRE supplier pages (mitre.org) refused automated loading when checked, so supplier fields are unverified, not unpublished.",
+   "name": {
+    "value": "Center for Enterprise Modernization",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "state": {
+    "value": "VA",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "operator": {
+    "value": "MITRE Corp.",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "sponsor": {
+    "value": "Treasury; Internal Revenue Service; Department of Veterans Affairs; Social Security Administration; Department of Commerce",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "operator_uei": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "supplier_portal_url": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "registration_system": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "small_business_goal": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "small_business_office": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "top_naics": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "buying_rules": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   }
+  },
+  {
+   "id": "mitre-camh",
+   "aliases": [
+    "camh",
+    "cms alliance to modernize healthcare",
+    "health ffrdc",
+    "mitre camh"
+   ],
+   "official_domains": [
+    "mitre.org"
+   ],
+   "unchecked": "MITRE supplier pages (mitre.org) refused automated loading when checked, so supplier fields are unverified, not unpublished.",
+   "name": {
+    "value": "CMS Alliance to Modernize Healthcare",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "state": {
+    "value": "MD",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "operator": {
+    "value": "MITRE Corp.",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "sponsor": {
+    "value": "HHS; Centers for Medicare and Medicaid Services",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "operator_uei": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "supplier_portal_url": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "registration_system": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "small_business_goal": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "small_business_office": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "top_naics": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "buying_rules": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   }
+  },
+  {
+   "id": "mitre-hssedi",
+   "aliases": [
+    "hssedi",
+    "mitre hssedi",
+    "homeland security systems engineering and development institute"
+   ],
+   "official_domains": [
+    "mitre.org"
+   ],
+   "unchecked": "MITRE supplier pages (mitre.org) refused automated loading when checked, so supplier fields are unverified, not unpublished.",
+   "name": {
+    "value": "Homeland Security Systems Engineering and Development Institute",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "state": {
+    "value": "VA",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "operator": {
+    "value": "MITRE Corp.",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "sponsor": {
+    "value": "DHS; Science and Technology Directorate",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "operator_uei": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "supplier_portal_url": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "registration_system": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "small_business_goal": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "small_business_office": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "top_naics": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "buying_rules": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   }
+  },
+  {
+   "id": "mitre-nccoe",
+   "aliases": [
+    "nccoe",
+    "nist nccoe",
+    "national cybersecurity center of excellence",
+    "nist ffrdc"
+   ],
+   "official_domains": [
+    "mitre.org"
+   ],
+   "unchecked": "MITRE supplier pages (mitre.org) refused automated loading when checked, so supplier fields are unverified, not unpublished.",
+   "name": {
+    "value": "National Cybersecurity Center of Excellence",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "state": {
+    "value": "MD",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "operator": {
+    "value": "MITRE Corp.",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "sponsor": {
+    "value": "Department of Commerce; National Institute of Standards and Technology",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "operator_uei": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "supplier_portal_url": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "registration_system": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "small_business_goal": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "small_business_office": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "top_naics": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "buying_rules": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   }
+  },
+  {
+   "id": "rand-paf",
+   "aliases": [
+    "paf",
+    "rand project air force",
+    "project air force"
+   ],
+   "official_domains": [
+    "rand.org"
+   ],
+   "unchecked": "No RAND supplier or procurement page was found and rand.org refused automated loading, so supplier fields are unverified, not unpublished.",
+   "name": {
+    "value": "Project Air Force",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "state": {
+    "value": "CA",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "operator": {
+    "value": "RAND Corp.",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "sponsor": {
+    "value": "DoD; Department of the Air Force",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "operator_uei": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "supplier_portal_url": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "registration_system": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "small_business_goal": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "small_business_office": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "top_naics": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "buying_rules": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   }
+  },
+  {
+   "id": "rand-arroyo",
+   "aliases": [
+    "rand arroyo",
+    "arroyo center",
+    "rand arroyo center"
+   ],
+   "official_domains": [
+    "rand.org"
+   ],
+   "unchecked": "No RAND supplier or procurement page was found and rand.org refused automated loading, so supplier fields are unverified, not unpublished.",
+   "name": {
+    "value": "Arroyo Center",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "state": {
+    "value": "CA",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "operator": {
+    "value": "RAND Corp.",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "sponsor": {
+    "value": "DoD; Department of the Army",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "operator_uei": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "supplier_portal_url": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "registration_system": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "small_business_goal": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "small_business_office": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "top_naics": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "buying_rules": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   }
+  },
+  {
+   "id": "rand-ndri",
+   "aliases": [
+    "ndri",
+    "rand ndri",
+    "national defense research institute"
+   ],
+   "official_domains": [
+    "rand.org"
+   ],
+   "unchecked": "No RAND supplier or procurement page was found and rand.org refused automated loading, so supplier fields are unverified, not unpublished.",
+   "name": {
+    "value": "National Defense Research Institute",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "state": {
+    "value": "CA",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "operator": {
+    "value": "RAND Corp.",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "sponsor": {
+    "value": "DoD; Office of the Under Secretary of Defense for Acquisition and Sustainment",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "operator_uei": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "supplier_portal_url": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "registration_system": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "small_business_goal": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "small_business_office": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "top_naics": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "buying_rules": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   }
+  },
+  {
+   "id": "rand-hsoac",
+   "aliases": [
+    "hsoac",
+    "rand hsoac",
+    "homeland security operational analysis center"
+   ],
+   "official_domains": [
+    "rand.org"
+   ],
+   "unchecked": "No RAND supplier or procurement page was found and rand.org refused automated loading, so supplier fields are unverified, not unpublished.",
+   "name": {
+    "value": "Homeland Security Operational Analysis Center",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "state": {
+    "value": "VA",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "operator": {
+    "value": "RAND Corp.",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "sponsor": {
+    "value": "DHS; Science and Technology Directorate",
+    "source_url": "https://ncses.nsf.gov/statistics/ffrdclist/",
+    "retrieved_on": "2026-11-29"
+   },
+   "operator_uei": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "supplier_portal_url": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "registration_system": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "small_business_goal": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "small_business_office": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "top_naics": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   },
+   "buying_rules": {
+    "value": null,
+    "source_url": null,
+    "retrieved_on": null
+   }
+  }
  ]
 }
