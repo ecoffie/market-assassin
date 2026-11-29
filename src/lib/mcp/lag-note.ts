@@ -13,6 +13,8 @@
  *   'unknown' the tool does not check; the rule still holds whenever the latest months look thin
  */
 
+import { isDodAgency } from '@/lib/usaspending/freshness';
+
 export type LagRule = 'dod_90_day';
 
 export interface LagNote {
@@ -46,7 +48,7 @@ export const TIME_SERIES_LAG_TOOLS: ReadonlySet<string> = new Set([
   'get_vehicle_spend_mix',
 ]);
 
-function appliesFor(name: string, meta: Record<string, unknown>, args: Record<string, unknown>): LagNote['applies'] {
+function appliesFor(name: string, meta: Record<string, unknown>, args: Record<string, unknown>, result: unknown): LagNote["applies"] {
   if (name === 'search_past_contracts') {
     if (typeof meta.lag_note === 'string' && meta.lag_note) return true;
     // assessPublicationLag only runs on a date window; without one the tool did not check.
@@ -57,7 +59,36 @@ function appliesFor(name: string, meta: Record<string, unknown>, args: Record<st
     if (meta.defense_lag && typeof meta.defense_lag === 'object') return true;
     return 'defense_lag' in meta ? false : 'unknown';
   }
+  if (DEFENSE_SCOPE_TOOLS.has(name)) return defenseScope(args, result);
   return 'unknown';
+}
+
+/**
+ * Tools whose scope (an agency argument, or the agencies in their own rows) decides whether Defense data is in it.
+ * The lag rule is Defense-specific, so a purely civilian scope is `false` (Agent 4 review, 2026-11-29): a thin civilian
+ * series must never pick up the Defense line.
+ */
+const DEFENSE_SCOPE_TOOLS: ReadonlySet<string> = new Set(['get_recipient_annual_obligations', 'get_contractor_award_history', 'get_agency_spending_detail']);
+
+/** Every string value under a key containing "agency" (awarding_agency, agency, top_agencies[].name, …). */
+function agenciesIn(v: unknown, underAgencyKey = false, out: string[] = []): string[] {
+  if (typeof v === 'string') { if (underAgencyKey && v.trim()) out.push(v); return out; }
+  if (Array.isArray(v)) { for (const x of v) agenciesIn(x, underAgencyKey, out); return out; }
+  if (v && typeof v === 'object') {
+    for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+      if (k === '_meta') continue;
+      agenciesIn(x, underAgencyKey || /agenc/i.test(k), out);
+    }
+  }
+  return out;
+}
+
+export function defenseScope(args: Record<string, unknown>, result: unknown): LagNote['applies'] {
+  const named = typeof args.agency === 'string' ? args.agency.trim() : '';
+  if (named) return isDodAgency(named) ? 'unknown' : false;
+  const seen = agenciesIn(result);
+  if (!seen.length) return 'unknown';
+  return seen.some((a) => isDodAgency(a)) ? 'unknown' : false;
 }
 
 /** The lag note for one tool result, or null when the tool is not a time-series award tool. */
@@ -66,7 +97,7 @@ export function lagNoteFor(name: string, result: unknown, args: Record<string, u
   const meta = ((result as { _meta?: unknown })._meta && typeof (result as { _meta?: unknown })._meta === 'object'
     ? (result as { _meta: Record<string, unknown> })._meta
     : {}) as Record<string, unknown>;
-  return { rule: 'dod_90_day', source: DOD_LAG_SOURCE, source_url: DOD_LAG_SOURCE_URL, applies: appliesFor(name, meta, args), text: DOD_LAG_TEXT };
+  return { rule: 'dod_90_day', source: DOD_LAG_SOURCE, source_url: DOD_LAG_SOURCE_URL, applies: appliesFor(name, meta, args, result), text: DOD_LAG_TEXT };
 }
 
 /**

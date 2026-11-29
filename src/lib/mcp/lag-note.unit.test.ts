@@ -68,3 +68,23 @@ describe('applies:false never invites a delay reason (Agent 4 review, 2026-11-29
     expect(route).toMatch(/When applies is false, or no lag is returned for a civilian buyer, do not cite the reporting delay: report what the data shows\./);
   });
 });
+
+describe('Defense scope decides applies for the three series tools (follow-up, 2026-11-29)', () => {
+  it('a named civilian agency is false (no _meta.lag); a Defense agency stays unknown', () => {
+    const civ: { _meta?: Record<string, unknown> } = { _meta: {} };
+    annotateLag('get_agency_spending_detail', civ, { agency: 'General Services Administration' });
+    expect(civ._meta?.lag).toBeUndefined();
+    expect(lagNoteFor('get_agency_spending_detail', { _meta: {} }, { agency: 'Department of the Navy' })?.applies).toBe('unknown');
+    expect(lagNoteFor('get_recipient_annual_obligations', { _meta: {} }, { recipient: 'X', agency: 'VA' })?.applies).toBe(false);
+  });
+  it('no agency argument: rows that name only civilian agencies are false; any Defense row or no agency data is unknown', () => {
+    const civRows = { awards: [{ awarding_agency: 'Department of Veterans Affairs' }, { awarding_agency: 'General Services Administration' }], _meta: {} };
+    expect(lagNoteFor('get_contractor_award_history', civRows, { company: 'Acme' })?.applies).toBe(false);
+    const mixed = { top_agencies: [{ name: 'Department of Veterans Affairs' }], awards: [{ awarding_agency: 'Department of Defense' }], _meta: {} };
+    expect(lagNoteFor('get_contractor_award_history', mixed, { company: 'Acme' })?.applies).toBe('unknown');
+    expect(lagNoteFor('get_recipient_annual_obligations', { years: [{ fy: 2026, obligated: 10 }], _meta: {} }, { recipient: 'Acme' })?.applies).toBe('unknown');
+  });
+  it('the other tools keep their own checks (unchanged)', () => {
+    expect(lagNoteFor('get_vehicle_spend_mix', { _meta: {}, rows: [{ agency: 'GSA' }] })?.applies).toBe('unknown');
+  });
+});
