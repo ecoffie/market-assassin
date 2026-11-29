@@ -29,13 +29,13 @@ export interface ChangedFile {
 export interface RiskResult { tier: RiskTier; reasons: string[]; files: Array<{ filename: string; tier: RiskTier; reason: string }> }
 
 export const HIGH_RISK_PATTERNS: Array<{ label: string; re: RegExp }> = [
-  { label: 'payments/Stripe', re: /(^|\/)(stripe|payments?|billing|checkout)(\/|[-_.]|$)|webhooks?\/stripe/i },
-  { label: 'auth/access control', re: /(^|\/)(auth|access|session|sessions|two-factor|mfa|oauth)(\/|[-_.]|$)|api-auth\.ts$|admin-identity\.ts$|(^|\/)src\/proxy\.ts$|(^|\/)middleware\.ts$/i },
-  { label: 'database migrations', re: /^supabase\/migrations\/|(^|\/)scripts\/migrate[^/]*$/i },
+  { label: 'payments/pricing/credits', re: /(^|[\/_.-])(stripe|payments?|billing|checkout|pricing|credits?|entitlements?)([\/_.-]|$)|webhooks?\/stripe|^src\/lib\/mcp\/packages\.ts$/i },
+  { label: 'auth/access control', re: /(^|[\/_.-])(auth|access|sessions?|two-factor|2fa|mfa|oauth|login|signin|grants?)([\/_.-]|$)|admin-identity\.ts$|^src\/proxy\.ts$|(^|\/)middleware\.ts$|^src\/app\/api\/admin\/|^src\/lib\/admin\//i },
+  { label: 'database migrations', re: /^supabase\/migrations\/|^scripts\/migrate[^/]*$/i },
   { label: 'env/flags', re: /(^|\/)\.env(\.|$)|(^|\/)vercel\.json$|(^|\/)flags?\.ts$|feature-flags?/i },
   {
     label: 'release tooling/authority',
-    re: /^(scripts\/release\/|src\/lib\/release\/|\.github\/workflows\/|\.githooks\/|scripts\/prepush[^/]*|scripts\/audit-claude-md\.mjs$|CLAUDE\.md$|docs\/agents\/(release-and-worktrees|release-trains|nightly-team)\.md$|docs\/agents\/self-merge\.json$|docs\/agents\/claude-md-anchor-manifest\.json$)/,
+    re: /^(scripts\/release\/|src\/lib\/release\/|\.github\/(workflows|actions)\/|\.github\/CODEOWNERS$|\.githooks\/|scripts\/prepush[^/]*|scripts\/audit-claude-md\.mjs$|CLAUDE\.md$|docs\/agents\/(release-and-worktrees|release-trains|nightly-team)\.md$|docs\/agents\/self-merge\.json$|docs\/agents\/claude-md-anchor-manifest\.json$)/,
   },
 ];
 

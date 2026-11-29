@@ -19,7 +19,9 @@
 import { classifyRisk, describeGuard, revertGuard, selfMergeState, type ChangedFile, type MainMerge, type RevertGuard, type RiskTier, type SelfMergeState, type SelfMergeSwitch } from './risk-tier';
 import { evaluateStep, isFirewallResponse, parseProdChecks, type Check, type ObservedResponse } from './prod-check';
 
-export interface TrainItem { pr: number; sha: string }
+export type DeclaredTier = 'LOW' | 'MEDIUM' | 'HIGH';
+/** One approved PR: the pinned head and the risk tier the independent reviewer declared AT that head. */
+export interface TrainItem { pr: number; sha: string; tier?: DeclaredTier }
 
 export interface PrInfo {
   number: number;
@@ -32,6 +34,8 @@ export interface PrInfo {
   body: string | null;
   /** PR labels; `no-auto-merge` keeps a PR out of a self-merge train. */
   labels?: string[];
+  /** GitHub's merge_commit_sha once merged (for the read-back). */
+  mergeCommitSha?: string | null;
 }
 
 export type CheckState = 'pass' | 'fail' | 'unverified';
@@ -69,6 +73,18 @@ export interface TrainDeps {
 
 // ── risk tiers + revert guard live in ./risk-tier (re-exported for existing callers) ────────────────────────────────
 export { HIGH_RISK_PATTERNS, highRiskHits } from './risk-tier';
+
+/**
+ * The `verify` conclusion for a commit from its check runs: the NEWEST run decides (an older success does not make a
+ * later failure green). Newest = latest started_at, then highest id. Skipped/neutral runs are ignored.
+ */
+export function newestVerify(runs: Array<{ id: number; name: string; status: string; conclusion: string | null; started_at: string | null }>): 'success' | 'failure' | 'pending' | 'missing' {
+  // a skipped or neutral run (a duplicate trigger, a path filter) is not a verdict: it never decides either way
+  const v = runs.filter((r) => r.name === 'verify' && r.conclusion !== 'skipped' && r.conclusion !== 'neutral').sort((a, b) => (Date.parse(b.started_at ?? '') || 0) - (Date.parse(a.started_at ?? '') || 0) || b.id - a.id)[0];
+  if (!v) return 'missing';
+  if (v.status !== 'completed') return 'pending';
+  return v.conclusion === 'success' ? 'success' : 'failure';
+}
 
 // ── the standard production checks (run before and after) ─────────────────────────────────────────────────────────
 export interface StandardCheck { name: string; method: 'GET' | 'POST'; url: string; expect: number[]; redirectTo?: string }
@@ -153,6 +169,9 @@ export async function preflight(items: TrainItem[], deps: TrainDeps, opts: Prefl
         else if (!(await deps.isAncestor(base.sha, info.headSha))) reasons.push(`stacked on #${base.pr} but its head does not contain #${base.pr}'s pinned ${base.sha.slice(0, 9)}`);
         else stackedOn = base.pr;
       }
+      // "HIGH never rides" needs two independent signals: the reviewer's declared tier at this exact head AND the paths.
+      if (!it.tier) reasons.push('no reviewer-declared tier at this head (pin as PR:SHA:TIER)');
+      else if (it.tier === 'HIGH') reasons.push('reviewer declared HIGH: releases one at a time, with Eric\'s OK');
       const risk = classifyRisk(await deps.changedFiles(it.pr));
       tier = risk.tier;
       if (risk.tier === 'HIGH') reasons.push(`HIGH risk (release one at a time, with Eric's OK): ${risk.reasons.join(', ')}`);
@@ -261,9 +280,14 @@ export async function runTrain(items: TrainItem[], deps: TrainDeps, opts: { dry:
     }
     const r = await deps.merge(p.pr, fresh.headSha);
     if (!r.ok) { report.skipped.push({ pr: p.pr, reason: `merge refused: ${r.reason}` }); continue; }
-    // read-back: a merge call can report success while only queueing. Trust only a PR that reads merged into main.
+    // read-back: a merge call can report success while only queueing. Trust only a PR that reads merged into main
+    // with the same merge commit, and a main that contains it, before the next merge.
     const back = await deps.getPr(p.pr);
-    if (!back.merged || back.baseRef !== 'main') { report.skipped.push({ pr: p.pr, reason: `merge not confirmed on read-back (merged=${back.merged}, base=${back.baseRef}); STOPPED` }); break; }
+    const mainNow = await deps.mainTip();
+    if (!back.merged || back.baseRef !== 'main' || (back.mergeCommitSha ?? '') !== r.mergeSha || !(await deps.isAncestor(r.mergeSha, mainNow))) {
+      report.skipped.push({ pr: p.pr, reason: `merge not confirmed on read-back (merged=${back.merged}, base=${back.baseRef}, merge_commit=${(back.mergeCommitSha ?? 'none').slice(0, 9)} vs ${r.mergeSha.slice(0, 9)}, main contains it: no or unknown); STOPPED` });
+      break;
+    }
     report.merged.push({ pr: p.pr, sha: fresh.headSha, merge_sha: r.mergeSha });
     mergedPrs.add(p.pr);
     deps.log(`merged #${p.pr} → ${r.mergeSha.slice(0, 9)}`);

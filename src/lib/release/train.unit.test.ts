@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { highRiskHits, preflight, revertCandidates, runTrain, summary, type PrInfo, type TrainDeps } from './train';
+import { highRiskHits, newestVerify, preflight, revertCandidates, runTrain, summary, type PrInfo, type TrainDeps, type TrainItem } from './train';
 import type { ObservedResponse } from './prod-check';
 import type { MainMerge, SelfMergeSwitch } from './risk-tier';
 
@@ -61,7 +61,7 @@ function world(opts: {
       const m = `m${n}`.padEnd(40, 'f');
       merges.push(m);
       for (const prev of merges) ancestry.add(`${prev}>${m}`);
-      if (!opts.readBackFails?.includes(n)) prs.get(n)!.merged = true;
+      if (!opts.readBackFails?.includes(n)) { prs.get(n)!.merged = true; prs.get(n)!.mergeCommitSha = m; }
       void sha;
       return { ok: true, mergeSha: m };
     },
@@ -83,13 +83,53 @@ function world(opts: {
   return { deps, calls, ancestry, merges, switchReads, setStamp: (s: string) => { stamp = s; } };
 }
 
-describe('high-risk paths', () => {
-  it('payments, auth, migrations and env/flags never ride a train', () => {
-    expect(highRiskHits(['src/app/api/stripe/webhook/route.ts'])[0]).toMatch(/payments/);
-    expect(highRiskHits(['src/lib/api-auth.ts', 'src/proxy.ts'])).toHaveLength(2);
-    expect(highRiskHits(['supabase/migrations/20261129_x.sql'])[0]).toMatch(/migrations/);
-    expect(highRiskHits(['src/lib/mcp/flags.ts', '.env.example'])).toHaveLength(2);
-    expect(highRiskHits(['src/lib/ops/published-urls.ts', 'docs/ops/published-urls.txt', 'src/components/app/Toast.tsx'])).toEqual([]);
+describe('high-risk paths (one test per class)', () => {
+  const high = (f: string) => highRiskHits([f]).length > 0;
+  it('payments, pricing authority, credits and entitlements', () => {
+    for (const f of ['src/app/api/stripe/webhook/route.ts', 'src/lib/billing/charge.ts', 'src/lib/mcp/packages.ts', 'src/lib/mcp/credits.ts', 'src/lib/entitlements.ts', 'src/app/pricing/page.tsx']) expect(high(f), f).toBe(true);
+  });
+  it('auth and access control, including cron auth, admin routes, login and member grants', () => {
+    for (const f of ['src/lib/api-auth.ts', 'src/lib/cron/cron-request-auth.ts', 'src/proxy.ts', 'src/middleware.ts', 'src/app/api/admin/grant-ma-access/route.ts', 'src/app/api/mi-login/route.ts', 'src/lib/admin/member-grants.ts', 'src/lib/mcp/oauth/tokens.ts', 'src/lib/session/cookie.ts']) expect(high(f), f).toBe(true);
+  });
+  it('database migrations, including the migrate script', () => {
+    for (const f of ['supabase/migrations/20261129_x.sql', 'scripts/migrate.ts']) expect(high(f), f).toBe(true);
+  });
+  it('env and flags', () => {
+    for (const f of ['.env.example', 'vercel.json', 'src/lib/mcp/flags.ts']) expect(high(f), f).toBe(true);
+  });
+  it('release tooling and release authority: the train cannot merge changes to itself', () => {
+    for (const f of ['scripts/release/train.ts', 'src/lib/release/train.ts', '.github/workflows/decision-chain.yml', '.github/CODEOWNERS', '.githooks/pre-push', 'CLAUDE.md', 'docs/agents/self-merge.json', 'docs/agents/release-and-worktrees.md']) expect(high(f), f).toBe(true);
+  });
+  it('ordinary product files, docs and tests are not high-risk', () => {
+    expect(highRiskHits(['src/lib/ops/published-urls.ts', 'docs/ops/published-urls.txt', 'src/components/app/Toast.tsx', 'src/lib/ops/published-urls.unit.test.ts', '.github/pull_request_template.md'])).toEqual([]);
+  });
+});
+
+describe('declared tier at the exact head', () => {
+  it('a missing or HIGH declared tier is refused; LOW/MEDIUM pass when the paths agree', async () => {
+    const w = world({ prs: [pr(1), pr(2), pr(3)] });
+    const items: TrainItem[] = [{ pr: 1, sha: SHA(1) }, { pr: 2, sha: SHA(2), tier: 'HIGH' }, { pr: 3, sha: SHA(3), tier: 'LOW' }];
+    const p = await preflight(items, w.deps);
+    expect(p.map((x) => x.ok)).toEqual([false, false, true]);
+    expect(p[0]!.reasons.join()).toMatch(/no reviewer-declared tier/);
+    expect(p[1]!.reasons.join()).toMatch(/reviewer declared HIGH/);
+  });
+  it('a declared LOW does not override high-risk paths', async () => {
+    const w = world({ prs: [pr(1)], files: { 1: ['src/lib/release/train.ts'] } });
+    expect((await preflight([{ pr: 1, sha: SHA(1), tier: 'LOW' }], w.deps))[0]!.reasons.join()).toMatch(/release tooling/);
+  });
+});
+
+describe('newestVerify', () => {
+  it('the newest run decides: an older success does not make a later failure green', () => {
+    const run = (id: number, at: string, status: string, conclusion: string | null) => ({ id, name: 'verify', status, conclusion, started_at: at });
+    expect(newestVerify([run(1, '2026-11-29T10:00:00Z', 'completed', 'success'), run(2, '2026-11-29T11:00:00Z', 'completed', 'failure')])).toBe('failure');
+    expect(newestVerify([run(1, '2026-11-29T10:00:00Z', 'completed', 'failure'), run(2, '2026-11-29T11:00:00Z', 'in_progress', null)])).toBe('pending');
+    expect(newestVerify([run(1, '2026-11-29T10:00:00Z', 'completed', 'success')])).toBe('success');
+    expect(newestVerify([])).toBe('missing');
+    // a newer SKIPPED run (duplicate trigger) does not override the real verdict
+    expect(newestVerify([run(1, '2026-11-29T10:00:00Z', 'completed', 'success'), run(2, '2026-11-29T11:00:00Z', 'completed', 'skipped')])).toBe('success');
+    expect(newestVerify([run(2, '2026-11-29T11:00:00Z', 'completed', 'skipped')])).toBe('missing');
   });
 });
 
@@ -100,7 +140,7 @@ describe('preflight', () => {
       verify: { [SHA(2)]: 'failure' },
       files: { 4: ['supabase/migrations/x.sql'] },
     });
-    const p = await preflight([1, 2, 3, 4, 5].map((n) => ({ pr: n, sha: SHA(n) })), w.deps);
+    const p = await preflight([1, 2, 3, 4, 5].map((n) => ({ pr: n, sha: SHA(n), tier: 'MEDIUM' as const })), w.deps);
     expect(p.map((x) => x.ok)).toEqual([false, false, false, false, false]);
     expect(p[0]!.reasons.join()).toMatch(/head moved/);
     expect(p[1]!.reasons.join()).toMatch(/verify is failure/);
@@ -112,11 +152,11 @@ describe('preflight', () => {
   it('accepts a stacked PR whose head contains its (earlier, in-train) base', async () => {
     const w = world({ prs: [pr(1), pr(2, { baseRef: 'branch-1' })] });
     w.ancestry.add(`${SHA(1)}>${SHA(2)}`);
-    const p = await preflight([{ pr: 1, sha: SHA(1) }, { pr: 2, sha: SHA(2) }], w.deps);
+    const p = await preflight([{ pr: 1, sha: SHA(1), tier: 'MEDIUM' as const }, { pr: 2, sha: SHA(2), tier: 'MEDIUM' as const }], w.deps);
     expect(p.map((x) => x.ok)).toEqual([true, true]);
     expect(p[1]!.stackedOn).toBe(1);
     const w2 = world({ prs: [pr(1), pr(2, { baseRef: 'branch-1' })] }); // head does NOT contain base
-    expect((await preflight([{ pr: 1, sha: SHA(1) }, { pr: 2, sha: SHA(2) }], w2.deps))[1]!.reasons.join()).toMatch(/does not contain/);
+    expect((await preflight([{ pr: 1, sha: SHA(1), tier: 'MEDIUM' as const }, { pr: 2, sha: SHA(2), tier: 'MEDIUM' as const }], w2.deps))[1]!.reasons.join()).toMatch(/does not contain/);
   });
 });
 
@@ -124,7 +164,7 @@ describe('runTrain', () => {
   it('does not start unless production serves main and is healthy', async () => {
     const w = world({ prs: [pr(1)] });
     w.setStamp('bbbb'.repeat(10));
-    const r = await runTrain([{ pr: 1, sha: SHA(1) }], w.deps, { dry: false });
+    const r = await runTrain([{ pr: 1, sha: SHA(1), tier: 'MEDIUM' as const }], w.deps, { dry: false });
     expect(r).toMatchObject({ started: false, outcome: 'aborted' });
     expect(r.aborted_reason).toMatch(/not settled on main/);
     expect(w.calls.merge).toEqual([]);
@@ -132,7 +172,7 @@ describe('runTrain', () => {
 
   it('dry run merges nothing', async () => {
     const w = world({ prs: [pr(1), pr(2)] });
-    const r = await runTrain([{ pr: 1, sha: SHA(1) }, { pr: 2, sha: SHA(2) }], w.deps, { dry: true });
+    const r = await runTrain([{ pr: 1, sha: SHA(1), tier: 'MEDIUM' as const }, { pr: 2, sha: SHA(2), tier: 'MEDIUM' as const }], w.deps, { dry: true });
     expect(r.outcome).toBe('dry_run');
     expect(w.calls.merge).toEqual([]);
   });
@@ -140,7 +180,7 @@ describe('runTrain', () => {
   it('merges in order, skips a conflicting PR and continues, waits for a build CONTAINING the last merge, verifies once', async () => {
     const body = '```prod-check\nGET /trust -> 200\n```';
     const w = world({ prs: [pr(1, { body }), pr(2), pr(3)], refuse: [2] });
-    const r = await runTrain([1, 2, 3].map((n) => ({ pr: n, sha: SHA(n) })), w.deps, { dry: false });
+    const r = await runTrain([1, 2, 3].map((n) => ({ pr: n, sha: SHA(n), tier: 'MEDIUM' as const })), w.deps, { dry: false });
     expect(w.calls.merge).toEqual([1, 2, 3]);
     expect(r.merged.map((m) => m.pr)).toEqual([1, 3]);
     expect(r.skipped).toEqual([{ pr: 2, reason: 'merge refused: Merge conflict' }]);
@@ -158,7 +198,7 @@ describe('runTrain', () => {
         return { url, status: method === 'POST' ? 401 : 200, location: null, body: '', mitigated: null };
       },
     });
-    const r = await runTrain([{ pr: 1, sha: SHA(1) }], w.deps, { dry: false });
+    const r = await runTrain([{ pr: 1, sha: SHA(1), tier: 'MEDIUM' as const }], w.deps, { dry: false });
     expect(r.outcome).toBe('unverified');
     expect(r.checks.find((c) => c.name === 'pricing')).toMatchObject({ state: 'unverified' });
     expect(summary(r)).toMatch(/Not a pass/);
@@ -173,7 +213,7 @@ describe('runTrain', () => {
         return { url, status: method === 'POST' ? 401 : 200, location: null, body: '', mitigated: null };
       },
     });
-    const r = await runTrain([1, 2, 3].map((n) => ({ pr: n, sha: SHA(n) })), w.deps, { dry: false });
+    const r = await runTrain([1, 2, 3].map((n) => ({ pr: n, sha: SHA(n), tier: 'MEDIUM' as const })), w.deps, { dry: false });
     expect(r.outcome).toBe('failed');
     expect(r.revert_candidates[0]).toEqual([2]);
     expect(w.calls.prepareRevert).toEqual([2]);
@@ -184,7 +224,7 @@ describe('runTrain', () => {
 
   it('no build containing the last merge within the timeout → unverified, no verification claimed', async () => {
     const w = world({ prs: [pr(1)], stampAfterMerges: () => MAIN0 });
-    const r = await runTrain([{ pr: 1, sha: SHA(1) }], w.deps, { dry: false });
+    const r = await runTrain([{ pr: 1, sha: SHA(1), tier: 'MEDIUM' as const }], w.deps, { dry: false });
     expect(r.outcome).toBe('unverified');
     expect(r.aborted_reason).toMatch(/did not serve a build containing/);
   });
@@ -192,7 +232,7 @@ describe('runTrain', () => {
   it('a stacked PR is retargeted to main only after its base merged', async () => {
     const w = world({ prs: [pr(1), pr(2, { baseRef: 'branch-1' })] });
     w.ancestry.add(`${SHA(1)}>${SHA(2)}`);
-    const r = await runTrain([{ pr: 1, sha: SHA(1) }, { pr: 2, sha: SHA(2) }], w.deps, { dry: false });
+    const r = await runTrain([{ pr: 1, sha: SHA(1), tier: 'MEDIUM' as const }, { pr: 2, sha: SHA(2), tier: 'MEDIUM' as const }], w.deps, { dry: false });
     expect(w.calls.retarget).toEqual([2]);
     expect(r.merged.map((m) => m.pr)).toEqual([1, 2]);
   });
@@ -204,7 +244,7 @@ describe('approval and the revert-rate guard', () => {
 
   it('self-merge (reviewer approval, switch on) lets LOW and MEDIUM ride; HIGH never rides; Eric\'s batch the same', async () => {
     const files = { 1: DOCS, 2: ['src/components/app/Toast.tsx'], 3: ['src/lib/api-auth.ts'] };
-    const items = [1, 2, 3].map((n) => ({ pr: n, sha: SHA(n) }));
+    const items = [1, 2, 3].map((n) => ({ pr: n, sha: SHA(n), tier: 'MEDIUM' as const }));
     const rev = await runTrain(items, world({ prs: [pr(1), pr(2), pr(3)], files }).deps, { dry: true, approvedBy: 'reviewer' });
     expect(rev.preflight.map((p) => [p.tier, p.ok])).toEqual([['LOW', true], ['MEDIUM', true], ['HIGH', false]]);
     expect(rev.preflight[2]!.reasons.join()).toMatch(/HIGH risk/);
@@ -215,29 +255,29 @@ describe('approval and the revert-rate guard', () => {
 
   it('a tripped guard (2 reverts in 7 days) refuses LOW on a reviewer approval, and the rate is in the report', async () => {
     const w = world({ prs: [pr(1)], files: { 1: DOCS }, mainMerges: revertMerges(2) });
-    const r = await runTrain([{ pr: 1, sha: SHA(1) }], w.deps, { dry: true, approvedBy: 'reviewer' });
+    const r = await runTrain([{ pr: 1, sha: SHA(1), tier: 'MEDIUM' as const }], w.deps, { dry: true, approvedBy: 'reviewer' });
     expect(r.revert_guard).toMatchObject({ reverts: 2, tripped: true });
     expect(r.preflight[0]).toMatchObject({ ok: false, tier: 'LOW' });
     expect(r.preflight[0]!.reasons.join()).toMatch(/self-merge is off \(revert guard tripped/);
     expect(summary(r)).toMatch(/Revert rate \(7 days\): 2 reverts \/ 2 merged PRs = 100\.0% — GUARD TRIPPED/);
     // Eric's own approval is not blocked by the guard
-    const e = await runTrain([{ pr: 1, sha: SHA(1) }], world({ prs: [pr(1)], files: { 1: DOCS }, mainMerges: revertMerges(2) }).deps, { dry: true, approvedBy: 'eric' });
+    const e = await runTrain([{ pr: 1, sha: SHA(1), tier: 'MEDIUM' as const }], world({ prs: [pr(1)], files: { 1: DOCS }, mainMerges: revertMerges(2) }).deps, { dry: true, approvedBy: 'eric' });
     expect(e.preflight[0]!.ok).toBe(true);
   });
 
   it('self-merge needs docs/agents/self-merge.json enabled: missing or disabled refuses a reviewer train; Eric\'s batch is unaffected', async () => {
     for (const [sw, why] of [[null, /missing or unreadable/], [{ enabled: false, enabled_at: null }, /not enabled/]] as const) {
-      const r = await runTrain([{ pr: 1, sha: SHA(1) }], world({ prs: [pr(1)], files: { 1: DOCS }, selfMerge: sw }).deps, { dry: true, approvedBy: 'reviewer' });
+      const r = await runTrain([{ pr: 1, sha: SHA(1), tier: 'MEDIUM' as const }], world({ prs: [pr(1)], files: { 1: DOCS }, selfMerge: sw }).deps, { dry: true, approvedBy: 'reviewer' });
       expect(r.preflight[0]!.reasons.join()).toMatch(why);
     }
-    const e = await runTrain([{ pr: 1, sha: SHA(1) }], world({ prs: [pr(1)], files: { 1: DOCS }, selfMerge: null }).deps, { dry: true, approvedBy: 'eric' });
+    const e = await runTrain([{ pr: 1, sha: SHA(1), tier: 'MEDIUM' as const }], world({ prs: [pr(1)], files: { 1: DOCS }, selfMerge: null }).deps, { dry: true, approvedBy: 'eric' });
     expect(e.preflight[0]!.ok).toBe(true);
   });
 
   it('the switch is re-read at the exact main SHA before every self-merge; switched off mid-train stops the rest', async () => {
     // on at the starting tip, off once main has moved past the first merge
     const w = world({ prs: [pr(1), pr(2), pr(3)], files: { 1: DOCS, 2: DOCS, 3: DOCS }, selfMerge: (ref) => (ref === MAIN0 ? ON : { enabled: false, enabled_at: null }) });
-    const r = await runTrain([1, 2, 3].map((n) => ({ pr: n, sha: SHA(n) })), w.deps, { dry: false, approvedBy: 'reviewer' });
+    const r = await runTrain([1, 2, 3].map((n) => ({ pr: n, sha: SHA(n), tier: 'MEDIUM' as const })), w.deps, { dry: false, approvedBy: 'reviewer' });
     expect(w.calls.merge).toEqual([1]);
     expect(w.switchReads).toEqual([MAIN0, MAIN0, w.merges[0]]); // start, before #1 (at MAIN0), before #2 (at #1's merge)
     expect(r.skipped.map((s) => s.pr)).toEqual([2, 3]);
@@ -245,7 +285,7 @@ describe('approval and the revert-rate guard', () => {
   });
 
   it('a PR that changes the switch file is HIGH and never self-merges', async () => {
-    const r = await runTrain([{ pr: 1, sha: SHA(1) }], world({ prs: [pr(1)], files: { 1: ['docs/agents/self-merge.json'] } }).deps, { dry: true, approvedBy: 'reviewer' });
+    const r = await runTrain([{ pr: 1, sha: SHA(1), tier: 'MEDIUM' as const }], world({ prs: [pr(1)], files: { 1: ['docs/agents/self-merge.json'] } }).deps, { dry: true, approvedBy: 'reviewer' });
     expect(r.preflight[0]).toMatchObject({ ok: false, tier: 'HIGH' });
     expect(r.preflight[0]!.reasons.join()).toMatch(/release tooling\/authority: docs\/agents\/self-merge\.json/);
   });
@@ -262,12 +302,12 @@ describe('approval and the revert-rate guard', () => {
   });
 
   it('a no-auto-merge label keeps a PR off a self-merge train', async () => {
-    const r = await runTrain([{ pr: 1, sha: SHA(1) }], world({ prs: [pr(1, { labels: ['no-auto-merge'] })], files: { 1: DOCS } }).deps, { dry: true, approvedBy: 'reviewer' });
+    const r = await runTrain([{ pr: 1, sha: SHA(1), tier: 'MEDIUM' as const }], world({ prs: [pr(1, { labels: ['no-auto-merge'] })], files: { 1: DOCS } }).deps, { dry: true, approvedBy: 'reviewer' });
     expect(r.preflight[0]!.reasons.join()).toMatch(/no-auto-merge/);
   });
 
   it('when main cannot be read, the guard is unknown and self-merge is off (never assumed open)', async () => {
-    const r = await runTrain([{ pr: 1, sha: SHA(1) }], world({ prs: [pr(1)], files: { 1: DOCS }, mainMerges: 'error' }).deps, { dry: true, approvedBy: 'reviewer' });
+    const r = await runTrain([{ pr: 1, sha: SHA(1), tier: 'MEDIUM' as const }], world({ prs: [pr(1)], files: { 1: DOCS }, mainMerges: 'error' }).deps, { dry: true, approvedBy: 'reviewer' });
     expect(r.revert_guard).toBeNull();
     expect(r.preflight[0]!.ok).toBe(false);
     expect(summary(r)).toMatch(/Revert rate: unavailable/);
@@ -278,14 +318,14 @@ describe('approval and the revert-rate guard', () => {
 describe('trunk drift and merge read-back', () => {
   it('skips a PR when main changed one of its files since its head: the merge result was never tested', async () => {
     const w = world({ prs: [pr(1), pr(2)], files: { 1: ['src/a.ts'], 2: ['src/b.ts'] }, mainFiles: { [SHA(2)]: ['src/b.ts', 'src/z.ts'] } });
-    const r = await runTrain([1, 2].map((n) => ({ pr: n, sha: SHA(n) })), w.deps, { dry: false, approvedBy: 'eric' });
+    const r = await runTrain([1, 2].map((n) => ({ pr: n, sha: SHA(n), tier: 'MEDIUM' as const })), w.deps, { dry: false, approvedBy: 'eric' });
     expect(w.calls.merge).toEqual([1]);
     expect(r.skipped).toEqual([{ pr: 2, reason: 'main changed src/b.ts since this head: merge main in and re-verify' }]);
   });
 
   it('a merge that does not read back as merged into main STOPS the train', async () => {
     const w = world({ prs: [pr(1), pr(2)], readBackFails: [1] });
-    const r = await runTrain([1, 2].map((n) => ({ pr: n, sha: SHA(n) })), w.deps, { dry: false, approvedBy: 'eric' });
+    const r = await runTrain([1, 2].map((n) => ({ pr: n, sha: SHA(n), tier: 'MEDIUM' as const })), w.deps, { dry: false, approvedBy: 'eric' });
     expect(w.calls.merge).toEqual([1]);
     expect(r.skipped[0]!.reason).toMatch(/not confirmed on read-back.*STOPPED/);
     expect(r.outcome).toBe('nothing_merged');

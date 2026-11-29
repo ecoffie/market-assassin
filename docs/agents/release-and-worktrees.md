@@ -259,8 +259,11 @@ session); never put credentials in a PR. `--checks-file <path>` runs checks for 
 ## Release trains (`scripts/release/train.ts`, 2026-11-29)
 
 Release an approved batch with ONE production build and ONE verification:
-`npx tsx scripts/release/train.ts <PR:SHA> ... --approved-by eric|reviewer [--dry] [--json report.json]` (pins from the
-release controller's chat). `--approved-by` is required for a live run.
+`npx tsx scripts/release/train.ts <PR:SHA:TIER> ... --approved-by eric|reviewer [--dry] [--json report.json]`.
+- **The batch is an explicit per-PR list** (rule 15): each PR with its pinned head SHA. Nothing else rides.
+- **TIER** is the risk tier the independent reviewer declared at that exact head (LOW or MEDIUM). A missing or HIGH tier
+  is refused.
+- `--approved-by` is required for a live run.
 0. **Revert-rate guard:** first-parent merge commits on main over 7 days (local `git log`). Two reverts, or a rate above 1% of merged PRs, trips it.
    The rate is always printed in the report.
 1. **Settle:** production must serve main (the `maps-account-build` stamp on /opportunity-map equals the main tip) and
@@ -268,15 +271,29 @@ release controller's chat). `--approved-by` is required for a live run.
 2. **Preflight, per PR:**
    - head == pinned SHA, `verify` green on it, mergeable;
    - base main, or stacked on an earlier train PR whose pinned head it contains;
-   - its **risk tier** (`src/lib/release/risk-tier.ts`) allows it. HIGH never rides. LOW and MEDIUM ride on
-     `--approved-by eric`. On `--approved-by reviewer` (self-merge: an independent reviewer APPROVED each pinned head),
-     they also need `docs/agents/self-merge.json` enabled on main (a HIGH change: Eric only), no revert-guard trip
-     since its `enabled_at` (a trip is sticky until Eric sets a newer one), and no `no-auto-merge` label.
+   - `verify` is judged by the **newest** run on that head; an older success never makes a later failure green;
+   - its **risk tier** (`src/lib/release/risk-tier.ts`) allows it. HIGH never rides, whatever the declared tier:
+     - payments, pricing and credits;
+     - auth and access control (including cron auth, admin routes, login and member grants);
+     - migrations;
+     - env and flags;
+     - release tooling and the release-authority docs. The train cannot merge changes to itself.
+
+     LOW and MEDIUM ride on `--approved-by eric`. On `--approved-by reviewer` (self-merge: an independent reviewer
+     APPROVED each pinned head), they also need:
+     - `docs/agents/self-merge.json` enabled on main (a HIGH change: Eric only);
+     - no revert-guard trip since its `enabled_at` (a trip is sticky until Eric sets a newer one);
+     - no `no-auto-merge` label.
+
      Policy: `docs/agents/release-trains.md`.
 3. **Merge sequentially** with the pinned SHA. A refusal (conflict) is skipped and recorded; the rest continue.
    - **Trunk drift:** if main changed a file the PR changes since the head's merge-base, the PR is skipped (merge main
      in, re-verify, re-check the verdict by patch-id).
-   - **Read-back:** each merge must read back as merged into main, or the train STOPS.
+   - **Read-back:** after each merge, the PR must read merged into main with the same `merge_commit_sha`, and main must
+     contain it, before the next merge. Otherwise the train STOPS.
+   - **Merge skew (known limit):** each head's `verify` ran against its own base. The combination of the batch is
+     first built by the production build itself. That is why the train verifies production once after the batch and,
+     on failure, prepares reverts.
 4. **Wait** until the production stamp **contains** the last merge (Vercel may skip intermediate builds).
 5. **Verify once:** the standard set plus every merged PR's `prod-check` block. A Vercel firewall answer is
    **unverified**, never pass.

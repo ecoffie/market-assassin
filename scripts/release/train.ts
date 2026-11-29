@@ -3,8 +3,11 @@
  * Rules and order live in src/lib/release/train.ts (unit-tested); this file wires GitHub, the production stamp and
  * HTTP to them.
  *
- *   npx tsx scripts/release/train.ts 2722:c35751110 2725:745bd953e --dry     # preflight only, merges nothing
- *   npx tsx scripts/release/train.ts 2722:c35751110 2725:745bd953e           # the release (Eric's "merge batch")
+ *   npx tsx scripts/release/train.ts 2722:c35751110:MEDIUM 2725:745bd953e:LOW --dry                     # preflight only
+ *   npx tsx scripts/release/train.ts 2722:c35751110:MEDIUM 2725:745bd953e:LOW --approved-by eric       # the release
+ *
+ * The batch is an explicit per-PR list (rule 15): each PR:SHA pin plus the TIER the independent reviewer declared at
+ * that exact head. A missing or HIGH tier is refused, and so are high-risk paths, whatever the declared tier.
  *   options: --approved-by eric|reviewer   REQUIRED for a live run. eric = his "merge batch" (LOW + MEDIUM ride);
  *                                          reviewer = self-merge on an independent reviewer's APPROVED at each pinned
  *                                          head (LOW + MEDIUM; needs docs/agents/self-merge.json enabled and no
@@ -19,7 +22,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { runTrain, summary, type ApprovedBy, type PrInfo, type TrainDeps } from '../../src/lib/release/train';
+import { newestVerify, runTrain, summary, type ApprovedBy, type DeclaredTier, type PrInfo, type TrainDeps } from '../../src/lib/release/train';
 import type { ChangedFile, MainMerge, SelfMergeSwitch } from '../../src/lib/release/risk-tier';
 import type { ObservedResponse } from '../../src/lib/release/prod-check';
 import { REPO, getSettled, gh, sleep } from './lib/production';
@@ -38,17 +41,13 @@ function ghWrite(args: string[]): string {
 }
 
 async function getPr(n: number): Promise<PrInfo> {
-  const p = await gh<{ number: number; head: { sha: string; ref: string }; base: { ref: string }; mergeable: boolean | null; merged: boolean; body: string | null; labels: Array<{ name: string }> }>(`repos/${REPO}/pulls/${n}`);
-  return { number: p.number, headSha: p.head.sha, headRef: p.head.ref, baseRef: p.base.ref, mergeable: p.mergeable, merged: p.merged, body: p.body, labels: p.labels.map((l) => l.name) };
+  const p = await gh<{ number: number; head: { sha: string; ref: string }; base: { ref: string }; mergeable: boolean | null; merged: boolean; body: string | null; labels: Array<{ name: string }>; merge_commit_sha: string | null }>(`repos/${REPO}/pulls/${n}`);
+  return { number: p.number, headSha: p.head.sha, headRef: p.head.ref, baseRef: p.base.ref, mergeable: p.mergeable, merged: p.merged, body: p.body, labels: p.labels.map((l) => l.name), mergeCommitSha: p.merge_commit_sha };
 }
 
 async function verifyState(sha: string): Promise<'success' | 'failure' | 'pending' | 'missing'> {
-  const r = await gh<{ check_runs: Array<{ name: string; status: string; conclusion: string | null }> }>(`repos/${REPO}/commits/${sha}/check-runs?check_name=verify&per_page=20`);
-  const runs = r.check_runs.filter((c) => c.name === 'verify');
-  if (runs.some((c) => c.conclusion === 'success')) return 'success';
-  if (runs.some((c) => c.status !== 'completed')) return 'pending';
-  if (runs.some((c) => c.conclusion === 'failure' || c.conclusion === 'cancelled' || c.conclusion === 'timed_out')) return 'failure';
-  return 'missing';
+  const r = await gh<{ check_runs: Array<{ id: number; name: string; status: string; conclusion: string | null; started_at: string | null }> }>(`repos/${REPO}/commits/${sha}/check-runs?check_name=verify&per_page=50`);
+  return newestVerify(r.check_runs);
 }
 
 async function changedFiles(n: number): Promise<ChangedFile[]> {
@@ -147,11 +146,12 @@ async function prepareRevert(n: number, mergeSha: string): Promise<number | null
 }
 
 function parseItems(argv: string[]) {
-  const items = argv.filter((a) => /^\d+:[0-9a-fA-F]{7,40}$/.test(a)).map((a) => {
-    const [pr, sha] = a.split(':');
-    return { pr: Number(pr), sha: sha!.toLowerCase() };
+  const PIN = /^\d+:[0-9a-fA-F]{7,40}(:(LOW|MEDIUM|HIGH))?$/i;
+  const items = argv.filter((a) => PIN.test(a)).map((a) => {
+    const [pr, sha, tier] = a.split(':');
+    return { pr: Number(pr), sha: sha!.toLowerCase(), tier: tier ? (tier.toUpperCase() as DeclaredTier) : undefined };
   });
-  const bad = argv.filter((a) => !a.startsWith('--') && !/^\d+:[0-9a-fA-F]{7,40}$/.test(a) && !['--json', '--approved-by'].includes(argv[argv.indexOf(a) - 1] ?? ''));
+  const bad = argv.filter((a) => !a.startsWith('--') && !PIN.test(a) && !['--json', '--approved-by'].includes(argv[argv.indexOf(a) - 1] ?? ''));
   return { items, bad };
 }
 
@@ -159,7 +159,7 @@ async function main(): Promise<number> {
   const argv = process.argv.slice(2);
   const { items, bad } = parseItems(argv);
   if (!items.length || bad.length) {
-    console.error('usage: train.ts <PR:SHA> [<PR:SHA> ...] --approved-by eric|reviewer [--dry] [--json report.json]');
+    console.error('usage: train.ts <PR:SHA:TIER> [...] --approved-by eric|reviewer [--dry] [--json report.json]   (TIER = the reviewer\'s declared LOW|MEDIUM at that head)');
     if (bad.length) console.error(`  not PR:SHA: ${bad.join(' ')}`);
     return 2;
   }
