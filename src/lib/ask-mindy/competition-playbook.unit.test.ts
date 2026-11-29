@@ -109,3 +109,12 @@ describe('search depth wording', () => {
     expect(COMPETITION_ANSWER_RULES).toMatch(/Never say "the N least competitive contracts in the market"/);
   });
 });
+
+describe('intent → arguments', () => {
+  it('maps the phrasing to max_offers, competition, max_value and eligible_set_asides, and never adds one unasked', async () => {
+    const { COMPETITION_AND_START_PLAYBOOK } = await import('./competition-playbook');
+    for (const re of [/"one or two offers \/ one or two bidders \/ few bids" → max_offers = 2/, /"sole source \/ no competition \/ not competed" → competition = "not_competed"/, /"small \(contracts\) \/ under \$X" → max_value/, /a named set-aside or "I'm an SDVOSB\/WOSB\/8\(a\)\/HUBZone" → eligible_set_asides = \[that code\]/, /Never add an intent argument the question did not ask for/, /When _meta\.competition\.intent is present, quote its line/]) {
+      expect(COMPETITION_AND_START_PLAYBOOK).toMatch(re);
+    }
+  });
+});
