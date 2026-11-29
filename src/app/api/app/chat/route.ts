@@ -1433,9 +1433,9 @@ export async function POST(request: NextRequest) {
             const execOne = async (c: ResearchCall) => {
               const [r] = await executor.executeRound([{ id: c.id, function: { name: c.name, arguments: JSON.stringify(c.input ?? {}) } }], planner, { deadlineAt: rmStarted + RESEARCH_DEADLINE_MS });
               callLog.push({ tool: c.name, status: r.record.status, ms: r.record.latency_ms ?? 0, args: r.argsRedacted });
-              // Same evidence event as the standard path (local/preview only, never production): the benchmark and
+              // Same evidence event as the standard path (preview, or an exact ASK_MINDY_TRACE_ACCOUNTS account): the benchmark and
               // regression runners grade research answers against these tool results.
-              if (TRACE_EVENTS) {
+              if (traceTurn) {
                 send({ type: 'trace', engine: 'research_mode', tools: [{ ...r.record, args: r.argsRedacted, result_excerpt: r.content.slice(0, TRACE_RESULT_CHARS), result_chars: r.content.length }] });
               }
               if (r.record.tool === CREATE_DOCUMENT && r.record.status === 'success') {
