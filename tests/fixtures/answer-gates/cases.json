@@ -1,0 +1,166 @@
+{
+  "version": 1,
+  "source": "Agent 4 / Eric 2026-11-29: rules as automatic checks. Synthetic text, example.com and 555 numbers only. Add every production defect as a case.",
+  "cases": [
+    {
+      "id": "F1",
+      "answer": "As of November 20, 2026, no Part 19 rule had been proposed.",
+      "evidence": "{}",
+      "expect": [
+        "freshness_date"
+      ],
+      "note": "production rewrite case (rules-kb QUOTABLE_REWRITES)"
+    },
+    {
+      "id": "F2",
+      "answer": "Mindy data current through Oct 31 shows 4 notices.",
+      "evidence": "{}",
+      "expect": [
+        "freshness_date"
+      ],
+      "note": ""
+    },
+    {
+      "id": "F3",
+      "answer": "The current contract runs through 2029 with two option years.",
+      "evidence": "{}",
+      "expect": [],
+      "note": "a work date, not freshness"
+    },
+    {
+      "id": "F4",
+      "answer": "Recent awards may not appear yet; Defense data is published on a 90-day delay.",
+      "evidence": "{}",
+      "expect": [],
+      "note": "lag in words"
+    },
+    {
+      "id": "K1",
+      "answer": "Contact the contracting officer at jane.roe@army.mil.",
+      "evidence": "{\"poc\":{\"email\":\"john.poe@army.mil\"}}",
+      "expect": [
+        "unsourced_contact"
+      ],
+      "note": "email not in evidence"
+    },
+    {
+      "id": "K2",
+      "answer": "Contact jane.roe@army.mil (from notice W912HN-27-R-0004).",
+      "evidence": "{\"poc\":{\"email\":\"Jane.Roe@army.mil\"}}",
+      "expect": [],
+      "note": "case-insensitive match"
+    },
+    {
+      "id": "K3",
+      "answer": "Call the small business office at (703) 555-0142.",
+      "evidence": "{\"phone\":\"7035550199\"}",
+      "expect": [
+        "unsourced_contact"
+      ],
+      "note": "phone not in evidence"
+    },
+    {
+      "id": "K4",
+      "answer": "Call (703) 555-0142.",
+      "evidence": "{\"phone\":\"+17035550142\"}",
+      "expect": [],
+      "note": "unformatted phone in evidence"
+    },
+    {
+      "id": "K5",
+      "answer": "Questions? Email admin@getmindy.ai.",
+      "evidence": "{}",
+      "expect": [],
+      "note": "first-party support address"
+    },
+    {
+      "id": "K6",
+      "answer": "Larkspur can be reached at info@larkspur.example.com.",
+      "evidence": "{}",
+      "expect": [
+        "unsourced_contact"
+      ],
+      "note": "customer file address without allowContacts (the caller passes it)"
+    },
+    {
+      "id": "A1",
+      "answer": "No award was made on this solicitation.",
+      "evidence": "{\"notices\":[{\"type\":\"Solicitation\"}]}",
+      "expect": [
+        "unsupported_absence"
+      ],
+      "note": ""
+    },
+    {
+      "id": "A2",
+      "answer": "No award was made; the solicitation was cancelled.",
+      "evidence": "{\"notices\":[{\"description\":\"This solicitation is cancelled. No award will be made.\"}]}",
+      "expect": [],
+      "note": "the notice says so"
+    },
+    {
+      "id": "A3",
+      "answer": "There is no incumbent; this is a new requirement.",
+      "evidence": "{\"_meta\":{\"incumbent_finding\":\"not_found\"}}",
+      "expect": [
+        "unsupported_absence"
+      ],
+      "note": "not_found is not proof (CLAUDE.md incumbent rule)"
+    },
+    {
+      "id": "A4",
+      "answer": "There is no incumbent.",
+      "evidence": "{\"notices\":[{\"description\":\"This is a new requirement with no incumbent.\"}]}",
+      "expect": [],
+      "note": "the notice says new requirement"
+    },
+    {
+      "id": "A5",
+      "answer": "They stopped buying janitorial services in 2024.",
+      "evidence": "{\"years\":[{\"fy\":2025,\"obligated\":0}]}",
+      "expect": [
+        "unsupported_absence"
+      ],
+      "note": "a thin year is not a stop"
+    },
+    {
+      "id": "A6",
+      "answer": "I could not identify an incumbent; the search covered USAspending and SAM.",
+      "evidence": "{}",
+      "expect": [],
+      "note": "honest absence wording"
+    },
+    {
+      "id": "Z1",
+      "answer": "There are 0 open opportunities for this.",
+      "evidence": "{\"horizons\":{\"open\":{\"status\":\"unavailable\"}}}",
+      "expect": [
+        "unavailable_as_zero"
+      ],
+      "note": ""
+    },
+    {
+      "id": "Z2",
+      "answer": "No open notices right now.",
+      "evidence": "{\"_meta\":{\"result_state\":\"unavailable\"}}",
+      "expect": [
+        "unavailable_as_zero"
+      ],
+      "note": ""
+    },
+    {
+      "id": "Z3",
+      "answer": "There are no open notices right now.",
+      "evidence": "{\"horizons\":{\"open\":{\"status\":\"empty\"},\"recompete\":{\"status\":\"unavailable\"}}}",
+      "expect": [],
+      "note": "Open is a verified zero (status empty)"
+    },
+    {
+      "id": "Z4",
+      "answer": "Open notices could not be checked right now.",
+      "evidence": "{\"horizons\":{\"open\":{\"status\":\"unavailable\"}}}",
+      "expect": [],
+      "note": "honest unavailable wording"
+    }
+  ]
+}

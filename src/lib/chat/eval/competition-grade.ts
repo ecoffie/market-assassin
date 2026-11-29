@@ -6,7 +6,7 @@
  * Rows an answer cites are found by contract ids/PIIDs that appear in the evidence (never by guessing at id shapes),
  * and each row's facts (offers, state, set-aside, competition_status) are read from that row's evidence object.
  */
-import { freshnessViolations } from './benchmark-grade';
+import { freshnessViolations, unsourcedContacts, unsupportedAbsence, unavailableAsZero } from './answer-gates';
 import { DEFENSE_LAG_SOURCE_URL } from '@/lib/ask-mindy/outreach-rules';
 
 export interface CompetitionPrompt {
@@ -159,6 +159,10 @@ export function gradeCompetition(p: CompetitionPrompt, t: CompetitionTurn, opts:
   // 8. No data-freshness dates.
   const fresh = freshnessViolations(t.answer);
   checks.push({ check: 'no_freshness_dates', pass: fresh.length === 0, detail: fresh.length ? fresh.join('; ') : 'none' });
+
+  // 8b. Answer-text gates: contacts not in the evidence, unsupported absence claims, unavailable stated as zero.
+  const gates = [...unsourcedContacts(t.answer, t.evidence), ...unsupportedAbsence(t.answer, t.evidence), ...unavailableAsZero(t.answer, t.evidence)];
+  checks.push({ check: 'answer_gates', pass: gates.length === 0, detail: gates.length ? gates.map((g) => `${g.gate}: ${g.text}`).join('; ') : 'none' });
 
   // 9. Named trade beats the profile; no trade means across trades first.
   if (p.trade_terms?.length && p.kind !== 'save') {
