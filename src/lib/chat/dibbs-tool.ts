@@ -2,21 +2,19 @@
  * Ask Mindy tool: search the stored DLA DIBBS small-buy RFQs (`dibbs_rfqs`). Read-only and chat-only (the MCP catalog
  * is a separate decision, as for get_lab_supplier_info).
  *
- * The feed is FROZEN. The paid Apify sync was disabled on 2026-11-02 (docs/engineering/dibbs-cost-closeout-2026-11-02.md)
- * and stays off; that is Eric's cost decision, not this tool's. So every result carries:
- * - a status line saying the data is frozen;
- * - the newest stored collection time, read from the table (unknown when it can't be read, never "today").
- * The model is told never to call these RFQs current, live or complete, and to send the customer to DIBBS itself to
- * confirm a row is still open.
+ * The feed is not being updated: the paid Apify sync is off (docs/engineering/dibbs-cost-closeout-2026-11-02.md), and
+ * that is Eric's cost decision, not this tool's. So every result, refusals included, carries one plain sentence saying
+ * so (DIBBS_STATUS_NOTE). Per Eric's standing rule there are NO data-freshness dates in what the model can repeat: no
+ * "frozen since", no collection timestamp. The model is told never to call these RFQs current, live or complete, and to
+ * send the customer to DIBBS itself for current RFQs.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getReadClient } from '@/lib/supabase/server-clients';
 
 export const SEARCH_DIBBS = 'search_dibbs_rfqs';
 
-/** The sync stopped on this date (cron_jobs.sync-dibbs enabled=false, 2026-11-02 14:01 UTC). */
-export const DIBBS_FROZEN_SINCE = '2026-11-02';
-export const DIBBS_STATUS_LABEL = 'Frozen since Nov 2 (sync disabled)';
+/** The one status sentence every result carries. Words only: no freshness dates (Eric's standing rule). */
+export const DIBBS_STATUS_NOTE = "DIBBS listings in Mindy aren't being updated right now; check DIBBS directly for current RFQs; these rows may be closed or changed.";
 const MAX_ROWS = 15;
 
 export const SEARCH_DIBBS_TOOL_DEF = {
@@ -25,9 +23,9 @@ export const SEARCH_DIBBS_TOOL_DEF = {
     name: SEARCH_DIBBS,
     description:
       'Search the DLA Internet Bid Board (DIBBS) small-buy RFQs Mindy stored, by keyword, NSN or FSC. These are DLA parts/supply RFQs that are NOT on SAM.gov. '
-      + `IMPORTANT: this data is ${DIBBS_STATUS_LABEL.toLowerCase()}. Always state the status line and the newest collection date it returns, `
-      + 'never call these RFQs current, live or complete, and tell the customer to confirm on DIBBS (the row link) before acting. '
-      + 'Rows past their return-by date are hidden unless include_expired is true. An empty result means none in the frozen snapshot, not none at DLA.',
+      + 'IMPORTANT: these listings are not being updated right now. Always pass on the status note it returns, never call these RFQs current, live or complete, '
+      + 'never give a date for when the listings were collected or stopped, and tell the customer to check DIBBS directly (the row link) for current RFQs before acting. '
+      + 'Rows past their return-by date are hidden unless include_expired is true. An empty result means none among the stored listings, not none at DLA.',
     parameters: {
       type: 'object',
       properties: {
@@ -69,11 +67,7 @@ export function makeDibbsTool(deps: Partial<DibbsToolDeps> = {}) {
       const fsc = clean(args?.fsc).replace(/[^0-9]/g, '').slice(0, 4);
       const includeExpired = args?.include_expired === true;
       const n = Math.max(1, Math.min(MAX_ROWS, Math.floor(Number(args?.limit) || 10)));
-      const status = {
-        label: DIBBS_STATUS_LABEL,
-        frozen_since: DIBBS_FROZEN_SINCE,
-        note: 'The DIBBS sync is turned off, so no new RFQs have been added since then. Confirm any RFQ on DIBBS before acting.',
-      };
+      const status = { note: DIBBS_STATUS_NOTE };
       if (!query && !nsn && !fsc) {
         return { ok: false, status, error_category: 'missing_search', message: 'Give a keyword, an NSN or an FSC to search the stored DIBBS RFQs.' };
       }
@@ -90,23 +84,17 @@ export function makeDibbsTool(deps: Partial<DibbsToolDeps> = {}) {
       if (!includeExpired) q = q.or(`return_by_date.gte.${today},return_by_date.is.null`);
       q = q.order('return_by_date', { ascending: true, nullsFirst: false }).limit(n);
 
-      const [rows, newest] = await Promise.all([
-        q,
-        db.from('dibbs_rfqs').select('synced_at').order('synced_at', { ascending: false, nullsFirst: false }).limit(1).maybeSingle(),
-      ]);
+      const rows = await q;
       if (rows.error) {
         return { ok: false, status, error_category: 'unavailable', message: 'The stored DIBBS RFQs could not be read right now. Do not describe DIBBS as empty.' };
       }
-      const newestAt = !newest.error && newest.data && typeof (newest.data as { synced_at?: unknown }).synced_at === 'string'
-        ? (newest.data as { synced_at: string }).synced_at
-        : null;
       const list = (rows.data || []) as Array<Record<string, unknown>>;
       return {
         ok: true,
-        status: { ...status, newest_collected_at: newestAt ?? 'unknown' },
+        status,
         filters: { query: query || null, nsn: nsn || null, fsc: fsc || null, include_expired: includeExpired },
-        // `count` is the matching rows in the frozen snapshot; null when the database didn't say (never 0).
-        matching_in_snapshot: typeof rows.count === 'number' ? rows.count : null,
+        // `count` is the matching stored rows; null when the database didn't say (never 0).
+        matching_stored: typeof rows.count === 'number' ? rows.count : null,
         returned: list.length,
         rfqs: list.map((r) => ({
           solicitation_number: r.solicitation_number ?? null,
@@ -121,8 +109,8 @@ export function makeDibbsTool(deps: Partial<DibbsToolDeps> = {}) {
           dibbs_url: typeof r.url === 'string' && /^https:\/\//i.test(r.url) ? r.url : null,
         })),
         rules: [
-          `Start the answer with: "DIBBS data is ${DIBBS_STATUS_LABEL.toLowerCase()}; newest stored RFQ collected ${newestAt ? newestAt.slice(0, 10) : '(date unknown)'}."`,
-          'Never call these RFQs current, live, new or complete. An empty list means none in the frozen snapshot, not none at DLA.',
+          `Say plainly: "${DIBBS_STATUS_NOTE}"`,
+          'Never call these RFQs current, live, new or complete, and never state when the listings were collected or stopped updating. An empty list means none among the stored listings, not none at DLA.',
           'Tell the customer to open the DIBBS link and confirm the RFQ is still open before bidding.',
         ],
       };

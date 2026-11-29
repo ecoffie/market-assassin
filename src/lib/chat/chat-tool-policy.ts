@@ -96,7 +96,7 @@ const CHAT_OVERRIDES: Readonly<Record<string, ChatToolPolicy>> = {
   },
   search_dibbs_rfqs: {
     decision: 'allowed_read',
-    reason: 'Read-only search of the stored DLA DIBBS RFQs (dibbs_rfqs). The feed is frozen since 2026-11-02 (sync disabled, Apify cost); every result carries that status and the newest collection time.',
+    reason: 'Read-only search of the stored DLA DIBBS RFQs (dibbs_rfqs). The sync is off (Apify cost), so every result says in words that the listings are not being updated; no freshness dates.',
   },
 
   // ── Chat-specific exceptions ──

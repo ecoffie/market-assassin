@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { makeDibbsTool, SEARCH_DIBBS_TOOL_DEF, DIBBS_STATUS_LABEL } from './dibbs-tool';
+import { makeDibbsTool, SEARCH_DIBBS_TOOL_DEF, DIBBS_STATUS_NOTE } from './dibbs-tool';
 import { chatToolPolicy } from './chat-tool-policy';
 
 type Call = [string, ...unknown[]];
@@ -27,34 +27,49 @@ function fake(results: Array<{ data: unknown; error?: unknown; count?: number | 
 
 const ROW = { solicitation_number: 'SPE7L1-25-T-1234', nsn: '5340-01-234-5678', fsc: '5340', description: 'BRACKET, MOUNTING', quantity: 40, unit_of_issue: 'EA', return_by_date: '2026-11-20', status: 'Open', url: 'https://www.dibbs.bsm.dla.mil/rfq/x' };
 
-describe('search_dibbs_rfqs (frozen DIBBS snapshot)', () => {
-  it('the tool definition tells the model the data is frozen and how to treat an empty result', () => {
+/** Any date-like string: ISO dates/timestamps, month names with a day, numeric dates. */
+const DATE_RX = /\b\d{4}-\d{2}-\d{2}|\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.? \d{1,2}\b|\b\d{1,2}\/\d{1,2}\/\d{2,4}\b|\bsince\b/i;
+
+describe('search_dibbs_rfqs (listings not being updated)', () => {
+  it('the tool definition says the listings are not being updated, with no date, and how to treat an empty result', () => {
     const d = SEARCH_DIBBS_TOOL_DEF.function.description;
-    expect(d).toContain('frozen since nov 2 (sync disabled)');
+    expect(d).toMatch(/not being updated right now/);
     expect(d).toMatch(/never call these RFQs current, live or complete/);
+    expect(d).toMatch(/never give a date for when the listings were collected or stopped/);
     expect(d).toMatch(/not none at DLA/);
+    expect(d).not.toMatch(DATE_RX);
+  });
+
+  it("the status note is Eric's wording and contains no date", () => {
+    expect(DIBBS_STATUS_NOTE).toBe("DIBBS listings in Mindy aren't being updated right now; check DIBBS directly for current RFQs; these rows may be closed or changed.");
+    expect(DIBBS_STATUS_NOTE).not.toMatch(DATE_RX);
   });
 
   it('is an allowed read in the chat tool policy', () => {
     expect(chatToolPolicy('search_dibbs_rfqs', true).decision).toBe('allowed_read');
   });
 
-  it('every result carries the frozen label, the freeze date and the newest stored collection time', async () => {
-    const f = fake([{ data: [ROW], count: 3 }, { data: { synced_at: '2026-11-02T13:55:00Z' } }]);
+  it('every result carries the words-only note; nothing the model can repeat holds a freshness date', async () => {
+    const f = fake([{ data: [ROW], count: 3 }]);
     const r = await makeDibbsTool({ db: () => f.db, today: () => '2026-11-10' }).execute({ query: 'bracket' }) as Record<string, any>;
     expect(r.ok).toBe(true);
-    expect(r.status).toMatchObject({ label: DIBBS_STATUS_LABEL, frozen_since: '2026-11-02', newest_collected_at: '2026-11-02T13:55:00Z' });
-    expect(r.matching_in_snapshot).toBe(3);
+    expect(r.status).toEqual({ note: DIBBS_STATUS_NOTE });
+    expect(r.matching_stored).toBe(3);
     expect(r.rfqs[0]).toMatchObject({ solicitation_number: 'SPE7L1-25-T-1234', past_return_by: false, dibbs_url: 'https://www.dibbs.bsm.dla.mil/rfq/x' });
-    expect(r.rules[0]).toBe('Start the answer with: "DIBBS data is frozen since nov 2 (sync disabled); newest stored RFQ collected 2026-11-02."');
+    expect(r.rules[0]).toBe(`Say plainly: "${DIBBS_STATUS_NOTE}"`);
+    // Everything except the RFQs' own return-by dates (a fact of each RFQ, not freshness) is date-free.
+    const { rfqs, ...rest } = r;
+    expect(JSON.stringify(rest)).not.toMatch(DATE_RX);
+    expect(rfqs.map((x: Record<string, unknown>) => Object.keys(x)).flat()).not.toContain('synced_at');
+    // No collection-time read at all: one query, against the RFQ columns only.
+    expect(f.calls).toHaveLength(1);
+    expect(JSON.stringify(f.calls[0])).not.toMatch(/synced_at|scraped_at/);
   });
 
-  it('an unreadable newest time is "unknown", never today; an unknown count is null, never 0', async () => {
-    const f = fake([{ data: [], count: null }, { data: null, error: { message: 'x' } }]);
+  it('an unknown count is null, never 0', async () => {
+    const f = fake([{ data: [], count: null }]);
     const r = await makeDibbsTool({ db: () => f.db, today: () => '2026-11-28' }).execute({ fsc: '5340' }) as Record<string, any>;
-    expect(r.status.newest_collected_at).toBe('unknown');
-    expect(r.matching_in_snapshot).toBeNull();
-    expect(r.rules[0]).toContain('(date unknown)');
+    expect(r.matching_stored).toBeNull();
   });
 
   it('hides past return-by dates by default (keeps unknown dates) and shows them on request', async () => {
@@ -91,7 +106,8 @@ describe('search_dibbs_rfqs (frozen DIBBS snapshot)', () => {
     const down = await tool.execute({ query: 'x' }) as Record<string, any>;
     expect(down).toMatchObject({ ok: false, error_category: 'unavailable' });
     expect(down.message).toMatch(/Do not describe DIBBS as empty/);
-    expect(down.status.label).toBe(DIBBS_STATUS_LABEL);
+    expect(down.status.note).toBe(DIBBS_STATUS_NOTE);
+    expect(JSON.stringify(down)).not.toMatch(DATE_RX);
     const f = fake([{ data: null, error: { message: 'timeout' } }, { data: null }]);
     expect(await makeDibbsTool({ db: () => f.db }).execute({ query: 'x' })).toMatchObject({ ok: false, error_category: 'unavailable' });
   });
