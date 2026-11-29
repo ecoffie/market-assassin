@@ -64,6 +64,13 @@ describe('gradeCapabilityStatement: grades a run\'s structure', () => {
     m.sections![3].blocks![0] = { type: 'bullets', items: [{ text: 'UEI: ABCDEFGH1234', cites: ['sam'] }, { text: 'CAGE: 0AB12' }] };
     expect(gradeCapabilityStatement(m).failures.some((x) => /cites no source/.test(x))).toBe(true);
   });
+  it('an empty Company Data section fails (no blocks, or a block with no items even when it cites)', () => {
+    const m = good();
+    m.sections![3].blocks = [];
+    expect(gradeCapabilityStatement(m).failures).toContain('Company Data is empty');
+    m.sections![3].blocks = [{ type: 'bullets', items: [], cites: ['sam'] }];
+    expect(gradeCapabilityStatement(m).failures).toContain('Company Data is empty');
+  });
   it('an executive summary or "How to read this" section fails, and so does a reordered set of sections', () => {
     const m = good();
     m.sections = [m.sections![1], m.sections![0], ...m.sections!.slice(2), { heading: 'Executive Summary', blocks: [] }];

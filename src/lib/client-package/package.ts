@@ -8,21 +8,21 @@ import { DOC_SCHEMA, type DocModel } from '@/lib/documents/model';
 import { CAPABILITY_STATEMENT_RECIPE } from './capstat-recipe';
 import { plannedRecipe, recipeRef, type PackageInput, type Recipe } from './recipes';
 
-const WAITING_TEMPLATE = "waiting on Eric's de-identified template; not built in this version";
+const NOT_YET = 'coming soon: not part of this package yet';
 
 /** v1 sections, in package order. Planned recipes are listed (not built) until they ship. */
 export const CLIENT_PACKAGE_V1: ReadonlyArray<Recipe<unknown>> = [
   CAPABILITY_STATEMENT_RECIPE as Recipe<unknown>,
-  plannedRecipe('company_market_report', 'Company market report', 'not wired into the package yet; build it from Ask Mindy for now'),
+  plannedRecipe('company_market_report', 'Company market report', 'not part of this package yet; you can create it from Ask Mindy'),
   {
-    ...plannedRecipe('requirement_mrr', 'Requirement market research report', 'not wired into the package yet'),
+    ...plannedRecipe('requirement_mrr', 'Requirement market research report', NOT_YET),
     // Decision 3: only when a specific requirement is supplied.
-    skipReason: (input: PackageInput) => (input.requirement ? 'not wired into the package yet' : 'no specific requirement was supplied'),
+    skipReason: (input: PackageInput) => (input.requirement ? NOT_YET : 'no specific requirement was given'),
   },
-  plannedRecipe('prime_list', 'Prime list', WAITING_TEMPLATE),
-  plannedRecipe('dsbs_profile', 'SBA Small Business Search profile', WAITING_TEMPLATE),
-  plannedRecipe('action_plan', 'Action plan', WAITING_TEMPLATE),
-  plannedRecipe('how_they_buy_now', 'How They Buy Now', 'not wired into the package yet'),
+  plannedRecipe('prime_list', 'Prime list', NOT_YET),
+  plannedRecipe('dsbs_profile', 'SBA Small Business Search profile', NOT_YET),
+  plannedRecipe('action_plan', 'Action plan', NOT_YET),
+  plannedRecipe('how_they_buy_now', 'How They Buy Now', NOT_YET),
 ];
 
 export interface IndexRow {

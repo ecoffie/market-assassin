@@ -33,6 +33,11 @@ export function gradeRebuiltStatement(model: DocModel): { pass: boolean; failure
     // The value statement is optional when the facts cannot support one (the writer returns none rather than invent).
     .filter((f) => !/no one-line value statement/.test(f));
   failures.push(...structural);
+  // Every cited source must exist in the model (a citation to nothing is not a source).
+  const ids = new Set(model.sources.map((x) => x.id));
+  const dangling = model.sections.flatMap((s) => (s.blocks as unknown as Array<{ cites?: string[]; items?: Array<{ cites?: string[] }> }>)
+    .flatMap((b) => [...(b.cites ?? []), ...(b.items ?? []).flatMap((i) => i.cites ?? [])])).filter((id) => !ids.has(id));
+  if (dangling.length) failures.push('a citation points to no declared source');
   const text = visibleText(model);
   if (/[—–]/.test(text)) failures.push('an em or en dash prints');
   const dates = datesIn(text);
