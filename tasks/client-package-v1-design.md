@@ -1,6 +1,6 @@
 # Client Package v1: design note (no build yet)
 
-**Status:** design only, for Agent 4 and Eric. Nothing here is built or approved.
+**Status:** design approved by Eric (2026-11-29, "go with your recommendations"; answers in §8). Nothing is built yet. Build starts after the outcome-loop oracle and the capstat PRs land.
 **Why:** Eric's survey (2026-11-29). His largest time sink is building client packages by hand: about 6 in one week. A package is a market report, action plan, capability statement, "How They Buy Now", prime list, SBA Small Business Search profile and PAE section. Then come the questions "where is client X's file?" and "which client was that for?".
 **Goal:** one UEI in, the standard sections out. Each section is a named, versioned recipe. The package files itself into that client's coach workspace, so finding a client's files is a lookup.
 
@@ -17,8 +17,8 @@
 | Section | In code today | Where | Gap to a package recipe |
 |---|---|---|---|
 | Capability statement | **Yes** (v1 in review) | `src/lib/capstat-rebuild/*`, `POST /api/app/recipes/capability-statement-rebuild` (#2696, #2701, #2703) | None beyond merging; it is the first recipe. |
-| Market Research Report (MRR, requirement-specific) | **Yes** | `src/lib/mrr/run-phase1.ts`, `scripts/mrr-run.mts`, micc MRR panel; acceptance #2710 | Needs a requirement input, so it runs only when the coach supplies one. It runs from a CLI and the micc panel, not yet from a server function a package can call per client. |
-| Market report (company/market, not requirement-specific) | **Yes** | MCP `generate_market_report` (`src/mcp/tools/market-report.ts`); Ask Mindy `create_document` reports | Model-written via `create_document` under the HTBN rules. No deterministic grader yet beyond `htbnHeadingMissing` and the report ship checks. |
+| Market Research Report (MRR, requirement-specific; only with a requirement, decision 3) | **Yes** | `src/lib/mrr/run-phase1.ts`, `scripts/mrr-run.mts`, micc MRR panel; acceptance #2710 | Needs a requirement input, so it runs only when the coach supplies one. It runs from a CLI and the micc panel, not yet from a server function a package can call per client. |
+| Market report (company/market, not requirement-specific; always in, decision 3) | **Yes** | MCP `generate_market_report` (`src/mcp/tools/market-report.ts`); Ask Mindy `create_document` reports | Model-written via `create_document` under the HTBN rules. No deterministic grader yet beyond `htbnHeadingMissing` and the report ship checks. |
 | How They Buy Now | **Partly**: a rule set, not a generator | `src/lib/ask-mindy/how-they-buy-now.ts` (rules, `HTBN_HEADING`, `htbnHeadingMissing`) | A section inside the market report today. As its own recipe it needs a fact source and a grader. |
 | Action plan | **Partly**: a prompt contract | The `create_document` tool description defines the action-plan sections. There is no recipe id: `RecipeId` in `src/lib/ask-mindy/recipes.ts` has `event_plan`, `buyer_brief`, `outreach_draft` and others, but no `action_plan`. | Needs a recipe id, a structure grader (sections in order, contacts cite a record, no inferred emails), and acceptance. |
 | Prime list | **Partly**: tools, no document | MCP `find_capable_contractors`, `search_contractors`, `get_agency_intel` (top contractors), recipient rollups (`src/lib/bigquery/recipients.ts`, net totals per #2618) | Needs a deterministic document: who holds the work in the client's codes at the target buyers, with net obligated and record links. Same award-integrity rules as capstat (contracts only, net, deduped). |
@@ -45,7 +45,7 @@ Design:
 
 Design:
 - Alerts are **off by default**. The package can **draft** the client's saved searches from the profile (NAICS/PSC, target agencies, keywords) and show them to the coach. Nothing is created until the coach clicks "Create alerts".
-- Created alerts are routed to the **coach** by default. Routing to the client's inbox is a separate explicit choice, and the card says plainly that the client will start receiving Mindy emails. That choice is Eric's policy call (open question 2).
+- Created alerts are routed to the **coach**. Routing to the client's inbox is an explicit per-client choice **by Eric** (decision 2), and the card says plainly that the client will start receiving Mindy emails. Until Eric confirms it for that client, client delivery stays off.
 - Every saved search the package creates is tagged with `package_id` (in its existing metadata/notes field; no migration).
 - **"End engagement"** is one explicit, confirmed action. It disables (does not delete) exactly the saved searches tagged with that package, and stops any client-routed delivery it set up. It leaves the client's own searches and the filed documents untouched. The confirm dialog lists what will be disabled. It is reversible, by re-enabling, until the coach deletes them.
 
@@ -79,9 +79,9 @@ Credits: existing metering only (`create_document` is non-billable in the app; t
 6. **Alerts draft + "End engagement".**
 7. (With approval) the `client_packages` table and the coach's "Packages" list.
 
-## 8. Open questions for Agent 4 / Eric
+## 8. Decisions (Eric, 2026-11-29)
 
-1. Which client-ready examples (with client details removed) can Eric share for the action plan, prime list, DSBS write-up and HTBN, and where should they live (private repo or Claude Local only)?
-2. Alerts policy: may package-created alerts ever route to the client's inbox, and if so, does the coach's explicit choice suffice or does it need Eric's per-client OK?
-3. Is the market report section in v1 the requirement MRR (needs a requirement), the company market report, or both?
-4. Should a package re-run create new versions of every section, or only re-run sections whose inputs changed?
+1. **Examples:** Eric's linked Claude will export de-identified templates for the action plan, the prime list and the DSBS write-up. Agent 4 passes them on. Until they arrive, recipes build against placeholders, and their graders check structure only. The templates never go in this public repo.
+2. **Client alerts:** they default to the **coach**. Client routing is an explicit per-client choice **by Eric**, and alerts stay off until that is confirmed. A coach's own choice is not enough (this narrows §4).
+3. **Market report: both.** The company market report is always in. The requirement MRR is built only when a specific requirement is supplied.
+4. **Re-runs:** every run is a **new version**, never an overwrite. The package index points to the latest version of each section and keeps the history. This uses create_document's existing versioning (`revises_document_id`).
