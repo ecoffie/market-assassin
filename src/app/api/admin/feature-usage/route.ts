@@ -36,7 +36,7 @@ export const FEATURES = {
     name: 'Market Assassin',
     category: 'premium',
     price: '$297-$497',
-    patterns: ['market-assassin', 'reports/generate'],
+    patterns: ['market-assassin', 'reports/generate', 'research'],
   },
   content_reaper: {
     name: 'Content Reaper',
@@ -60,26 +60,27 @@ export const FEATURES = {
     name: 'BD Assist',
     category: 'premium',
     price: '$199/mo',
-    patterns: ['bd-assist', 'pipeline', 'teaming', 'market-scanner'],
+    patterns: ['bd-assist', 'pipeline', 'teaming', 'market-scanner', 'contacts', 'target-list'],
   },
   briefings: {
     name: 'Briefings Dashboard',
     category: 'freemium',
     price: '$19-$49/mo',
-    patterns: ['briefings', 'alerts'],
+    patterns: ['briefings', 'alerts', 'dashboard'],
   },
   contractor_db: {
     name: 'Contractor Database',
     category: 'premium',
     price: '$497',
-    patterns: ['contractor-database', 'sblo-directory'],
+    patterns: ['contractor-database', 'sblo-directory', 'contractors', 'decision-makers', 'partner-finder'],
   },
   opportunity_map: {
     name: 'Opportunity Map',
     category: 'core',
     price: 'included',
     // Emitted as metadata.surface by src/app/opportunity-map/route.ts.
-    patterns: ['opportunity_map', 'opportunity-map', 'targeting_card'],
+    // The in-app panels 'map', 'watchlist' and 'saved' (UnifiedSidebar AppPanel) are the map too.
+    patterns: ['opportunity_map', 'opportunity-map', 'targeting_card', 'map', 'watchlist', 'saved'],
   },
   recompete: {
     name: 'Recompete Tracker',
@@ -87,6 +88,15 @@ export const FEATURES = {
     price: '$397',
     patterns: ['recompete'],
   },
+  // Current /app panels (UnifiedSidebar AppPanel) that no legacy feature covered. Every AppPanel id must match some
+  // pattern here: feature-usage.unit.test.ts derives the ids from the AppPanel type and fails on a new uncovered panel.
+  today: { name: 'Today', category: 'core', price: 'included', patterns: ['today'] },
+  mindy_chat: { name: 'Mindy Chat', category: 'core', price: 'included', patterns: ['chat', 'knowledge-base'] },
+  market_intel: { name: 'Market Dossier / Market Intel', category: 'core', price: 'included', patterns: ['my-market', 'market-intel'] },
+  workspace: { name: 'Vault, Library, Proposals, Pricing', category: 'core', price: 'included', patterns: ['vault', 'library', 'proposals', 'pricing'] },
+  specialty_feeds: { name: 'Grants and DIBBS', category: 'core', price: 'included', patterns: ['grants', 'dibbs'] },
+  account: { name: 'Account, Team, Coach', category: 'core', price: 'included', patterns: ['settings', 'team', 'coach'] },
+  prototypes: { name: 'Agency prototypes', category: 'core', price: 'included', patterns: ['disa-watch', 'osbp-smb', 'micc-mrr'] },
 };
 
 export async function GET(request: NextRequest) {

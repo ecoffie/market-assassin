@@ -163,3 +163,16 @@ describe('INT-004 — legacy classification logic on current data', () => {
     expect(h.detail).toMatch(/coverage unknown/);
   });
 });
+
+describe('INT-004 — too little data is UNKNOWN, not a failure', () => {
+  it('21 classifiable rows with 0 matches is UNKNOWN (the 2026-11-29 false failure), not unhealthy', () => {
+    const live = [...Array.from({ length: 21 }, () => '/x unmatched'), ...Array.from({ length: 379 }, () => '')];
+    const h = checkClassifier('feature-usage', live, { a: ['alerts'] });
+    expect(h).toMatchObject({ unknown: true, healthy: true, sampled: 21, unclassifiable: 379 });
+    expect(h.detail).toMatch(/^UNKNOWN: feature-usage: only 21 classifiable row\(s\) \(need 50\)/);
+  });
+  it('a full sample still fails a stale taxonomy (the original incident stays caught)', () => {
+    const h = checkClassifier('feature-usage', Array.from({ length: 60 }, () => '/app'), { a: ['market-assassin'] });
+    expect(h).toMatchObject({ unknown: false, healthy: false, matched: 0 });
+  });
+});

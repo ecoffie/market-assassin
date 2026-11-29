@@ -1,4 +1,5 @@
 import { assertNoLegacyDestinations } from '@/lib/email/legacy-destination-guard';
+import { reservedDomainBlock } from '@/lib/email/reserved-domains';
 import { fillUnsubscribePlaceholder, fillUnsubscribePlaceholderText, listUnsubscribeHeaders, UNSUBSCRIBE_URL_PLACEHOLDER } from '@/lib/email/unsubscribe';
 
 // No signing secret: the signed-in-safe preferences page (never the token-only /alerts/preferences).
@@ -229,6 +230,10 @@ async function emailGuardBlock(to: string, emailType: string | undefined, transa
   // domain, damaging the sender reputation every real Mindy email depends on.
   // Unconditional: even "transactional" must not be delivered here.
   if (email.endsWith('@clients.getmindy.ai')) return 'synthetic_client_address';
+  // NEVER email a reserved test domain (example.com, .test, .invalid…) from a deployment: undeliverable by definition.
+  // Health checks use unique synthetic addresses there so they never send real mail.
+  const reserved = reservedDomainBlock(email);
+  if (reserved) return reserved;
   // email_suppressions is MAILBOX suppression (hard bounce, complaint, provider list,
   // repeated transient bounce — written by the Resend webhook, src/lib/email/suppression.ts).
   // It blocks every non-transactional stream below. User-initiated transactional mail
