@@ -1,0 +1,39 @@
+# Published URLs: every URL Mindy prints on decks, leave-behinds, emails and the pricing page.
+# Checked daily by /api/cron/published-urls (src/lib/ops/published-urls.ts): redirects are followed (max 5) and the
+# FINAL response must have the expected status (default 200). A Vercel firewall challenge is "unknown", not a failure.
+#
+# Format: one URL per line, optionally followed by the expected final status. Paths starting with / mean
+# https://getmindy.ai. Blank lines and lines starting with # are ignored.
+#
+# Add a URL here BEFORE it goes on a slide or a printed page. (2026-11-29: /trust and /security were 404 while
+# printed on a deck.)
+
+# Trust and security (printed on decks)
+/trust
+/trust/enterprise
+/security
+/app/trust
+
+# Pricing and buying
+/pricing
+/enterprise
+/contact-sales
+
+# Main marketing pages
+/
+/mcp
+/about
+/compare
+/customers
+/free-resources
+/blog
+/privacy
+/terms
+
+# Tools linked from emails and receipts
+/prime-lookup
+
+# MCP connector: the endpoint is OAuth-protected, so 401 means "up and asking for sign-in".
+https://mcp.getmindy.ai/mcp 401
+
+# Connector directory listing: the public directory URL is not in the repo yet. Add it here when it is published.
