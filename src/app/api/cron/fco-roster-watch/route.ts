@@ -61,7 +61,8 @@ export async function GET(request: NextRequest) {
     let reason = worth.length ? 'none' : 'no_actionable_events';
 
     if (worth.length && !dry) {
-      const gate = await shouldSendAlert(sb, 'fco-roster-watch', fingerprint(worth.map((e) => e.dedupeKey)));
+      const fp = fingerprint(worth.map((e) => e.dedupeKey));
+      const gate = await shouldSendAlert(sb, 'fco-roster-watch', fp);
       reason = gate.reason;
       if (gate.send) {
         const critical = worth.filter((e) => e.severity === 'critical');
@@ -74,6 +75,7 @@ export async function GET(request: NextRequest) {
             `MAX(changed) ${run.census.maxChanged ?? 'unknown'}`,
             ...worth.map((e) => `${e.severity.toUpperCase()} · ${e.message}`),
           ].join('<br>'),
+          dedupe: { key: 'fco-roster-watch', fingerprint: fp },
         });
         alerted = true;
       }
