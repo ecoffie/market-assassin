@@ -16,9 +16,18 @@ const h = vi.hoisted(() => ({
   opsAlerts: [] as Array<Record<string, unknown>>,
   listFails: false,
   kvFails: false,
+  // Stripe customers as Stripe stores them; customers.list({email}) matches CASE-SENSITIVELY, like Stripe.
+  customers: [{ id: 'cus_1', email: 'Member@Example.com' }] as Array<{ id: string; email: string }>,
+  subsByCustomer: {} as Record<string, Array<Record<string, unknown>>>,
+  proRevoked: [] as string[],
 }));
 
 vi.mock('@vercel/kv', () => ({ kv: { del: vi.fn(async (k: string) => { if (h.kvFails) throw new Error('kv down'); h.kvDeleted.push(k); return 1; }), get: vi.fn(async () => null), set: vi.fn(async () => 'OK') } }));
+vi.mock('@/lib/briefings/access', () => ({
+  grantBriefingsAccess: vi.fn(async () => true),
+  revokeBriefingsAccessBothSides: vi.fn(async (e: string) => { h.proRevoked.push(e); return { ok: true, wroteKv: true, wroteProfile: true, failures: [] }; }),
+}));
+vi.mock('@/lib/mindy/advocate-accounts', () => ({ isAdvocateAccount: () => false }));
 vi.mock('@/lib/ops-alert', () => ({ sendOpsAlert: vi.fn(async (a: Record<string, unknown>) => { h.opsAlerts.push(a); return { ok: true }; }) }));
 vi.mock('@/lib/access/grant-audit', () => ({ recordAccessGrant: vi.fn(async (e: Record<string, unknown>) => { h.audits.push(e); }) }));
 vi.mock('@/lib/stripe/subscription-mirror', () => ({ mirrorSubscription: async () => ({ ok: true }) }));
@@ -27,9 +36,22 @@ vi.mock('stripe', () => {
     webhooks = { constructEvent: (body: string) => JSON.parse(body) };
     customers = {
       retrieve: async () => ({ id: 'cus_1', email: 'Member@Example.com', deleted: false }),
-      list: async () => { if (h.listFails) throw new Error('stripe down'); return { data: [{ id: 'cus_1' }] }; },
+      // Like Stripe's ApiListPromise: awaitable (first page) AND async-iterable (auto-pagination).
+      list: ({ email }: { email: string }) => {
+        const match = () => { if (h.listFails) throw new Error('stripe down'); return h.customers.filter((c) => c.email === email); };
+        return {
+          then: (res: (v: unknown) => unknown, rej: (e: unknown) => unknown) => { try { return Promise.resolve(res({ data: match().slice(0, 20) })); } catch (e) { return Promise.resolve(rej(e)); } },
+          async *[Symbol.asyncIterator]() { for (const c of match()) yield c; },
+        };
+      },
     };
-    subscriptions = { list: () => ({ async *[Symbol.asyncIterator]() { for (const s of h.otherSubs) yield s; } }) };
+    subscriptions = {
+      list: ({ customer }: { customer: string }) => ({
+        async *[Symbol.asyncIterator]() {
+          for (const s of (customer === 'cus_1' ? h.otherSubs : h.subsByCustomer[customer] || [])) yield s;
+        },
+      }),
+    };
   }
   return { default: FakeStripe };
 });
@@ -42,9 +64,13 @@ vi.mock('@supabase/supabase-js', () => ({
       Object.assign(q, {
         select: chain,
         eq: (col: string, val: unknown) => { filters[col] = val; return q; },
+        is: (col: string, val: unknown) => { filters[`is:${col}`] = val; return q; },
         // purchases resolve with the status filter applied, as PostgREST would
         then: (res: (v: unknown) => unknown) => res({
-          data: table === 'purchases' ? h.purchases.filter((p) => !('status' in filters) || p.status === filters.status) : [],
+          data: table === 'purchases'
+            ? h.purchases.filter((p) => (!('status' in filters) || p.status === filters.status)
+              && (!('is:superseded_by' in filters) || (p.superseded_by ?? null) === filters['is:superseded_by']))
+            : [],
           error: null,
         }),
         update: (u: Record<string, unknown>) => {
@@ -75,6 +101,7 @@ beforeEach(() => {
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'k';
   h.kvDeleted = []; h.profileUpdates = []; h.audits = []; h.purchases = []; h.otherSubs = [];
   h.settingsUpdates = []; h.opsAlerts = []; h.listFails = false; h.kvFails = false;
+  h.customers = [{ id: 'cus_1', email: 'Member@Example.com' }]; h.subsByCustomer = {}; h.proRevoked = [];
 });
 
 describe('FHC subscription end (Stripe webhook)', () => {
@@ -156,5 +183,52 @@ describe('FHC subscription end (Stripe webhook)', () => {
     await post(event('evt_kv', 'customer.subscription.deleted', 'canceled'));
     expect(h.audits).toHaveLength(1);
     expect(h.audits[0]).toMatchObject({ wroteKv: false });
+  });
+
+  it('another live FHC sub under a DIFFERENTLY-CASED Stripe customer is found (Stripe email filter is case-sensitive)', async () => {
+    h.customers = [{ id: 'cus_1', email: 'Member@Example.com' }, { id: 'cus_2', email: 'Member@Example.com' }];
+    h.subsByCustomer = { cus_2: [{ id: 'sub_fhc_b', status: 'active', items: { data: [fhcItem] } }] };
+    const r = await post(event('evt_case', 'customer.subscription.deleted', 'canceled'));
+    expect(await r.json()).toMatchObject({ action: 'fhc_access_kept', plan: { keep: 'other_live_fhc_subscription' } });
+    expect(h.profileUpdates).toEqual([]);
+  });
+
+  it('a SUPERSEDED (duplicate) purchase row does not keep a flag', async () => {
+    h.purchases = [{ product_id: 'opportunity-hunter-pro', product_name: 'Opportunity Hunter Pro', tier: 'hunter_pro', status: 'completed', superseded_by: 'p_2' }];
+    const r = await post(event('evt_sup', 'customer.subscription.deleted', 'canceled'));
+    expect(await r.json()).toMatchObject({ action: 'revoked', revoked: ['access_hunter_pro', 'access_assassin_standard'] });
+  });
+
+  it('more than 100 Stripe customers for one person = check failed: access kept, ops alert', async () => {
+    h.customers = Array.from({ length: 101 }, (_, i) => ({ id: `cus_x${i}`, email: 'Member@Example.com' }));
+    const r = await post(event('evt_many', 'customer.subscription.deleted', 'canceled'));
+    expect(await r.json()).toMatchObject({ action: 'fhc_access_kept', plan: { keep: 'check_failed' } });
+    expect(h.profileUpdates).toEqual([]);
+    expect(h.opsAlerts).toHaveLength(1);
+  });
+});
+
+describe('Mindy app subscription end (Stripe webhook): which purchases keep Pro', () => {
+  const appItem = { price: { id: 'price_app', product: 'prod_UI5RXVGKsdywuf', metadata: {} } };
+  const appEnd = (id: string) => event(id, 'customer.subscription.deleted', 'canceled', appItem, 'sub_app');
+
+  it('a completed lifetime bundle purchase keeps Pro', async () => {
+    h.purchases = [{ product_id: 'ultimate-govcon-bundle', product_name: 'Ultimate GovCon Bundle', status: 'completed' }];
+    const r = await post(appEnd('evt_app1'));
+    expect((await r.json()).result).toMatchObject({ action: 'kept', keep: 'lifetime_purchase' });
+    expect(h.proRevoked).toEqual([]);
+  });
+
+  it('a REFUNDED lifetime bundle purchase does not keep Pro: Pro is revoked', async () => {
+    h.purchases = [{ product_id: 'ultimate-govcon-bundle', product_name: 'Ultimate GovCon Bundle', status: 'refunded' }];
+    const r = await post(appEnd('evt_app2'));
+    expect((await r.json()).result).toMatchObject({ revokedPro: true });
+    expect(h.proRevoked).toEqual(['member@example.com']);
+  });
+
+  it('a SUPERSEDED duplicate lifetime row does not keep Pro either', async () => {
+    h.purchases = [{ product_id: 'ultimate-govcon-bundle', product_name: 'Ultimate GovCon Bundle', status: 'completed', superseded_by: 'p_9' }];
+    await post(appEnd('evt_app3'));
+    expect(h.proRevoked).toEqual(['member@example.com']);
   });
 });
