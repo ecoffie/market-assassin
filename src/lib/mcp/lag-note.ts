@@ -9,7 +9,8 @@
  * `applies`:
  *   true      the tool's own result shows the window reaches the delay with Defense in scope
  *             (search_past_contracts set lag_note; buying offices / vehicle mix set defense_lag)
- *   false     the tool checked and it does not (a civilian agency, or a window older than the delay)
+ *   false     the tool's own result shows the delay does not apply: a window older than the delay, or positive civilian
+ *             evidence (a resolved non-DoD toptier code, or agency fields naming only non-Defense agencies)
  *   'unknown' the tool does not check; the rule still holds whenever the latest months look thin
  */
 
@@ -48,7 +49,7 @@ export const TIME_SERIES_LAG_TOOLS: ReadonlySet<string> = new Set([
   'get_vehicle_spend_mix',
 ]);
 
-function appliesFor(name: string, meta: Record<string, unknown>, args: Record<string, unknown>, result: unknown): LagNote["applies"] {
+function appliesFor(name: string, meta: Record<string, unknown>, args: Record<string, unknown>, result: unknown): LagNote['applies'] {
   if (name === 'search_past_contracts') {
     if (typeof meta.lag_note === 'string' && meta.lag_note) return true;
     // assessPublicationLag only runs on a date window; without one the tool did not check.
@@ -70,7 +71,10 @@ function appliesFor(name: string, meta: Record<string, unknown>, args: Record<st
  */
 const DEFENSE_SCOPE_TOOLS: ReadonlySet<string> = new Set(['get_recipient_annual_obligations', 'get_contractor_award_history', 'get_agency_spending_detail']);
 
-/** Every string value under a key containing "agency" (awarding_agency, agency, top_agencies[].name, …). */
+/**
+ * Every string value under a key containing "agency" (awarding_agency, agency, top_agencies[].name, …). Only keys
+ * matching /agenc/ are read: an office or recipient name elsewhere is never taken as agency evidence.
+ */
 function agenciesIn(v: unknown, underAgencyKey = false, out: string[] = []): string[] {
   if (typeof v === 'string') { if (underAgencyKey && v.trim()) out.push(v); return out; }
   if (Array.isArray(v)) { for (const x of v) agenciesIn(x, underAgencyKey, out); return out; }
@@ -83,12 +87,35 @@ function agenciesIn(v: unknown, underAgencyKey = false, out: string[] = []): str
   return out;
 }
 
+/** Every `toptier_code` value in the result (USAspending parent codes; '097' = DoD). */
+function toptierCodesIn(v: unknown, out: string[] = []): string[] {
+  if (Array.isArray(v)) { for (const x of v) toptierCodesIn(x, out); return out; }
+  if (v && typeof v === 'object') {
+    for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+      if (k === '_meta') continue;
+      if (k === 'toptier_code' && (typeof x === 'string' || typeof x === 'number')) out.push(String(x).padStart(3, '0'));
+      else toptierCodesIn(x, out);
+    }
+  }
+  return out;
+}
+
+/**
+ * Defense scope for the three series tools. `false` only on POSITIVE civilian evidence in the tool's own result
+ * (Reviewer A on #2727): a resolved non-DoD toptier code, or agency fields that name only non-Defense agencies.
+ * Anything Defense (toptier '097', a Defense row, a Defense argument) or unproven (grounded=false, nothing resolved,
+ * only the raw argument) stays 'unknown', so a real Defense delay is never hidden.
+ */
 export function defenseScope(args: Record<string, unknown>, result: unknown): LagNote['applies'] {
+  const meta = (result && typeof result === 'object' ? (result as { _meta?: { grounded?: unknown } })._meta : undefined) ?? {};
+  if (meta.grounded === false) return 'unknown';
   const named = typeof args.agency === 'string' ? args.agency.trim() : '';
-  if (named) return isDodAgency(named) ? 'unknown' : false;
+  const codes = toptierCodesIn(result);
   const seen = agenciesIn(result);
-  if (!seen.length) return 'unknown';
-  return seen.some((a) => isDodAgency(a)) ? 'unknown' : false;
+  if (codes.includes('097') || seen.some((a) => isDodAgency(a)) || (named && isDodAgency(named))) return 'unknown';
+  if (codes.length) return false; // resolved, and no code is DoD
+  if (seen.length) return false; // every named agency in the rows is non-Defense
+  return 'unknown'; // only the raw argument, or nothing resolved: not proof
 }
 
 /** The lag note for one tool result, or null when the tool is not a time-series award tool. */

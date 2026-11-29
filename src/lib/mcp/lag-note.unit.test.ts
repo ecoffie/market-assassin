@@ -69,20 +69,35 @@ describe('applies:false never invites a delay reason (Agent 4 review, 2026-11-29
   });
 });
 
-describe('Defense scope decides applies for the three series tools (follow-up, 2026-11-29)', () => {
-  it('a named civilian agency is false (no _meta.lag); a Defense agency stays unknown', () => {
-    const civ: { _meta?: Record<string, unknown> } = { _meta: {} };
-    annotateLag('get_agency_spending_detail', civ, { agency: 'General Services Administration' });
+describe('Defense scope decides applies for the three series tools (follow-up + Reviewer A, 2026-11-29)', () => {
+  it('false only on positive civilian evidence: a resolved non-DoD toptier code, or rows naming only civilian agencies', () => {
+    const civ: { _meta?: Record<string, unknown>; agency?: string; toptier_code?: string } = { agency: 'General Services Administration', toptier_code: '047', _meta: { grounded: true } };
+    annotateLag('get_agency_spending_detail', civ, { agency: 'GSA' });
     expect(civ._meta?.lag).toBeUndefined();
-    expect(lagNoteFor('get_agency_spending_detail', { _meta: {} }, { agency: 'Department of the Navy' })?.applies).toBe('unknown');
-    expect(lagNoteFor('get_recipient_annual_obligations', { _meta: {} }, { recipient: 'X', agency: 'VA' })?.applies).toBe(false);
-  });
-  it('no agency argument: rows that name only civilian agencies are false; any Defense row or no agency data is unknown', () => {
     const civRows = { awards: [{ awarding_agency: 'Department of Veterans Affairs' }, { awarding_agency: 'General Services Administration' }], _meta: {} };
     expect(lagNoteFor('get_contractor_award_history', civRows, { company: 'Acme' })?.applies).toBe(false);
+  });
+  it('the raw argument alone is not proof: a civilian-looking argument with nothing resolved stays unknown', () => {
+    expect(lagNoteFor('get_recipient_annual_obligations', { years: [{ fy: 2026, obligated: 10 }], _meta: {} }, { recipient: 'X', agency: 'VA' })?.applies).toBe('unknown');
+  });
+  it('toptier 097 (DoD) is unknown even when the argument looks civilian; a Defense row wins over a civilian argument', () => {
+    expect(lagNoteFor('get_agency_spending_detail', { agency: 'Department of Defense', toptier_code: '097', _meta: {} }, { agency: 'something' })?.applies).toBe('unknown');
+    expect(lagNoteFor('get_agency_spending_detail', { agency: 'Department of the Navy', toptier_code: 97, _meta: {} }, {})?.applies).toBe('unknown');
     const mixed = { top_agencies: [{ name: 'Department of Veterans Affairs' }], awards: [{ awarding_agency: 'Department of Defense' }], _meta: {} };
-    expect(lagNoteFor('get_contractor_award_history', mixed, { company: 'Acme' })?.applies).toBe('unknown');
-    expect(lagNoteFor('get_recipient_annual_obligations', { years: [{ fy: 2026, obligated: 10 }], _meta: {} }, { recipient: 'Acme' })?.applies).toBe('unknown');
+    expect(lagNoteFor('get_contractor_award_history', mixed, { company: 'Acme', agency: 'VA' })?.applies).toBe('unknown');
+    expect(lagNoteFor('get_agency_spending_detail', { agency: 'General Services Administration', toptier_code: '047', _meta: {} }, { agency: 'Navy' })?.applies).toBe('unknown');
+  });
+  it('grounded=false or nothing resolved is unknown', () => {
+    expect(lagNoteFor('get_agency_spending_detail', { agency: null, toptier_code: null, _meta: { grounded: false } }, { agency: 'GSA' })?.applies).toBe('unknown');
+    expect(lagNoteFor('get_recipient_annual_obligations', { years: [], _meta: {} }, { recipient: 'Acme' })?.applies).toBe('unknown');
+  });
+  it('the widened Defense names (Reviewer A) are Defense, in rows and for search_past_contracts too', async () => {
+    const { isDodAgency } = await import('@/lib/usaspending/freshness');
+    for (const n of ['Department of War', 'War Department', 'USAF', 'USSOCOM', 'U.S. Special Operations Command', 'Corps of Engineers', 'Pentagon', 'DCMA', 'DTRA', 'DCSA', 'TRANSCOM', 'U.S. TRANSPORTATION COMMAND', 'WASHINGTON HEADQUARTERS SERVICES', 'DODEA', 'NGA', 'National Guard', 'Military Sealift Command', 'AFRL', 'USUHS']) {
+      expect(isDodAgency(n), n).toBe(true);
+      expect(lagNoteFor('get_contractor_award_history', { awards: [{ awarding_agency: n }], _meta: {} }, {})?.applies, n).toBe('unknown');
+    }
+    for (const n of ['Department of Veterans Affairs', 'General Services Administration', 'Department of Energy', 'NASA', 'Department of Homeland Security']) expect(isDodAgency(n), n).toBe(false);
   });
   it('the other tools keep their own checks (unchanged)', () => {
     expect(lagNoteFor('get_vehicle_spend_mix', { _meta: {}, rows: [{ agency: 'GSA' }] })?.applies).toBe('unknown');
