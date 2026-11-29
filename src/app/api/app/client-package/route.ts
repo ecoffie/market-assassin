@@ -42,13 +42,15 @@ export async function POST(request: NextRequest) {
   const auth = await verifyUserOwnsEmail(request, email, { requireStrongAuth: true });
   if (!auth.authenticated) return NextResponse.json({ success: false, error: auth.error || 'Unauthorized' }, { status: 401 });
   if (!vaultDocEnabledFor('generate', auth.email)) return NextResponse.json({ success: false, error: 'not_available' }, { status: 404 });
-  const lim = await checkVaultLimit('package', auth.email!);
-  if (!lim.allowed) return NextResponse.json({ success: false, error: lim.message, code: 'rate_limited' }, { status: 429, headers: { 'Retry-After': String(lim.retryAfterSeconds) } });
 
   const scope = await resolveChatActingScope(auth.email!, request);
   if (scope.kind !== 'client') {
     return NextResponse.json({ success: false, error: 'client_scope_required', note: 'Open the client in Coach Mode first. A client package is filed in that client’s workspace only.' }, { status: 409 });
   }
+
+  // The limit is counted only for a run that will actually start: a 409 (not acting for a client) never uses one.
+  const lim = await checkVaultLimit('package', auth.email!);
+  if (!lim.allowed) return NextResponse.json({ success: false, error: lim.message, code: 'rate_limited' }, { status: 429, headers: { 'Retry-After': String(lim.retryAfterSeconds) } });
 
   const db = getSupabase();
   const genDoc = makeGenerateDocumentTool({ db, storage: db.storage, scope, callerEmail: auth.email!, request, chatSessionId: null });
