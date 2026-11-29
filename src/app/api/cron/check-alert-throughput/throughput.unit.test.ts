@@ -94,7 +94,7 @@ describe('check-alert-throughput route', () => {
   });
   const call = async () => {
     const { GET } = await import('./route');
-    return (await GET(new NextRequest('http://localhost/api/cron/check-alert-throughput?password=pw'))).json();
+    return (await GET(new NextRequest('http://localhost/api/cron/check-alert-throughput', { headers: { 'x-admin-password': 'pw' } }))).json();
   };
 
   it('daily count failure for yesterday → daily unknown, no regression warning, admin told it could not run', async () => {
@@ -138,7 +138,7 @@ describe('check-alert-throughput: a regression whose alert was NOT delivered fai
     answer = weeklyZero;
     vi.mocked(sendOpsAlert).mockResolvedValueOnce({ ok: false, error: 'channel_not_found' });
     const { GET } = await import('./route');
-    const res = await GET(new NextRequest('http://localhost/api/cron/check-alert-throughput?password=pw'));
+    const res = await GET(new NextRequest('http://localhost/api/cron/check-alert-throughput', { headers: { 'x-admin-password': 'pw' } }));
     const body = await res.json();
     expect(body.alerts).toBe(1);
     expect(body.emailSent).toBe(false);
@@ -148,8 +148,23 @@ describe('check-alert-throughput: a regression whose alert was NOT delivered fai
   it('the same regression delivered → emailSent true, 200', async () => {
     answer = weeklyZero;
     const { GET } = await import('./route');
-    const res = await GET(new NextRequest('http://localhost/api/cron/check-alert-throughput?password=pw'));
+    const res = await GET(new NextRequest('http://localhost/api/cron/check-alert-throughput', { headers: { 'x-admin-password': 'pw' } }));
     expect((await res.json()).emailSent).toBe(true);
     expect(res.status).toBe(200);
+  });
+});
+
+describe('check-alert-throughput auth: the admin password is a header, never a query parameter', () => {
+  beforeEach(() => { process.env.ADMIN_PASSWORD = 'pw'; delete process.env.CRON_SECRET; });
+  it('?password= in the URL is refused (it would land in access logs)', async () => {
+    const { GET } = await import('./route');
+    const res = await GET(new NextRequest('http://localhost/api/cron/check-alert-throughput?password=pw'));
+    expect(res.status).toBe(401);
+  });
+  it('the x-admin-password header is accepted', async () => {
+    answer = () => ({ count: 900, error: null });
+    const { GET } = await import('./route');
+    const res = await GET(new NextRequest('http://localhost/api/cron/check-alert-throughput', { headers: { 'x-admin-password': 'pw' } }));
+    expect(res.status).not.toBe(401);
   });
 });
