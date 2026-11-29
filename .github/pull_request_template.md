@@ -23,6 +23,8 @@
 <!-- Gates run, tests added, screenshots for UI. Bug PRs: commit the failing repro BEFORE the fix, and paste the
 failing-then-passing output verbatim (docs/agents/pstack-practices.md). -->
 
+- [ ] Bug fix: regression check added (test or gate) that fails on `main` (docs/agents/data-integrity.md)
+
 <!-- Production checks, run after merge by `npx tsx scripts/release/prod-check.ts <PR>`. One per line:
 METHOD target -> status [location] [contains "text" | !contains "text" | json path = <JSON>]. GET/HEAD only, no
 sign-in, getmindy.ai / www / mcp hosts only. Replace the example; write `# none: <reason>` if nothing public changes. -->

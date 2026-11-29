@@ -48,3 +48,9 @@ export function auditReport(rows: AuditRow[]): string {
   for (const s of ['stuck', 'waiting'] as const) for (const r of by(s)) lines.push(`  ${s === 'stuck' ? '✗' : '…'} #${r.pr} ${r.headSha} ${r.why} — ${r.title.slice(0, 70)}`);
   return lines.join('\n');
 }
+
+/** The newest non-skipped `verify` run decides (an older success never makes a later failure green). */
+export function newestVerifyRun<T extends { id: number; status: string; conclusion: string | null; started_at: string | null }>(runs: T[]): T | null {
+  return runs.filter((r) => r.conclusion !== 'skipped' && r.conclusion !== 'neutral')
+    .sort((a, b) => (Date.parse(b.started_at ?? '') || 0) - (Date.parse(a.started_at ?? '') || 0) || b.id - a.id)[0] ?? null;
+}

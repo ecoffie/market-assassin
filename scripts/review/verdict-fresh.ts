@@ -1,5 +1,5 @@
 /**
- * Does a review verdict still describe the code? Compares per-file `git patch-id --stable` of the PR's own diff at the
+ * Does a review verdict still describe the code? Compares per-file `git patch-id --verbatim` (whitespace counts) of the PR's own diff at the
  * reviewed SHA and at the current head (logic: src/lib/review/verdict-freshness.ts; practice:
  * docs/agents/pstack-practices.md, adapted from pstack, MIT © 2026 Lauren Tan).
  *
@@ -20,7 +20,7 @@ function patchIds(base: string, sha: string): Map<string, string> {
   for (const f of files) {
     const diff = git(['diff', '--no-renames', mb, sha, '--', f]);
     // A pure mode change or binary file can have an empty patch-id: fall back to the blob id at the SHA.
-    const id = diff ? git(['patch-id', '--stable'], diff).trim().split(' ')[0] : '';
+    const id = diff ? git(['patch-id', '--verbatim'], diff).trim().split(' ')[0] : '';
     out.set(f, id || `blob:${git(['rev-parse', `${sha}:${f}`]).trim()}`);
   }
   return out;

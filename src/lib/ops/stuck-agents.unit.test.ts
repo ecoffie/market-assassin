@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { auditReport, classifyPr, type OpenPr } from './stuck-agents';
+import { auditReport, classifyPr, newestVerifyRun, type OpenPr } from './stuck-agents';
 
 const NOW = Date.parse('2026-11-29T12:00:00Z');
 const ago = (h: number) => new Date(NOW - h * 3_600_000).toISOString();
@@ -24,5 +24,14 @@ describe('classifyPr (side effects, not status text)', () => {
     const out = auditReport(rows);
     expect(out).toMatch(/1 stuck · 1 waiting · 0 active · 0 parked \(report only\)/);
     expect(out).toMatch(/✗ #7/);
+  });
+});
+
+describe('newestVerifyRun', () => {
+  it('the newest non-skipped run decides', () => {
+    const r = (id: number, at: string, status: string, conclusion: string | null) => ({ id, status, conclusion, started_at: at });
+    expect(newestVerifyRun([r(1, '2026-11-29T10:00:00Z', 'completed', 'success'), r(2, '2026-11-29T11:00:00Z', 'completed', 'failure')])!.id).toBe(2);
+    expect(newestVerifyRun([r(1, '2026-11-29T10:00:00Z', 'completed', 'success'), r(2, '2026-11-29T11:00:00Z', 'completed', 'skipped')])!.id).toBe(1);
+    expect(newestVerifyRun([])).toBeNull();
   });
 });

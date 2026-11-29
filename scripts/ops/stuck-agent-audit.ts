@@ -8,7 +8,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
-import { STUCK, auditReport, classifyPr, type OpenPr } from '../../src/lib/ops/stuck-agents';
+import { STUCK, auditReport, classifyPr, newestVerifyRun, type OpenPr } from '../../src/lib/ops/stuck-agents';
 
 const REPO = 'ecoffie/market-assassin';
 const gh = <T>(path: string): T => JSON.parse(execFileSync('gh', ['api', path], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 })) as T;
@@ -25,14 +25,13 @@ function main(): number {
       }
       const commit = gh<{ commit: { committer: { date: string } } }>(`repos/${REPO}/commits/${p.head.sha}`);
       const detail = gh<{ mergeable: boolean | null }>(`repos/${REPO}/pulls/${p.number}`);
-      const runs = gh<{ check_runs: Array<{ name: string; status: string; conclusion: string | null; started_at: string | null; completed_at: string | null }> }>(`repos/${REPO}/commits/${p.head.sha}/check-runs?check_name=verify&per_page=20`).check_runs.filter((c) => c.name === 'verify');
-      const ok = runs.find((c) => c.conclusion === 'success');
-      const pending = runs.find((c) => c.status !== 'completed');
-      const bad = runs.find((c) => ['failure', 'cancelled', 'timed_out'].includes(c.conclusion ?? ''));
+      const runs = gh<{ check_runs: Array<{ id: number; name: string; status: string; conclusion: string | null; started_at: string | null; completed_at: string | null }> }>(`repos/${REPO}/commits/${p.head.sha}/check-runs?check_name=verify&per_page=50`).check_runs.filter((c) => c.name === 'verify');
+      const v = newestVerifyRun(runs);
+      const verify: OpenPr['verify'] = !v ? 'missing' : v.status !== 'completed' ? 'pending' : v.conclusion === 'success' ? 'success' : 'failure';
       prs.push({
         number: p.number, title: p.title, draft: p.draft, headSha: p.head.sha, headPushedAt: commit.commit.committer.date, mergeable: detail.mergeable,
-        verify: ok ? 'success' : pending ? 'pending' : bad ? 'failure' : 'missing',
-        verifyAt: ok?.completed_at ?? pending?.started_at ?? bad?.completed_at ?? null,
+        verify,
+        verifyAt: v ? (v.status !== 'completed' ? v.started_at : v.completed_at) : null,
         labels: p.labels.map((l) => l.name),
       });
     }

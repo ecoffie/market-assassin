@@ -18,11 +18,17 @@ anyone merge without an independent verdict, or deploy without asking.
 A review verdict covers a **patch**, not a commit. Merging main in, or rebasing, gives a PR a new head without
 changing its patch.
 - Check with `npx tsx scripts/review/verdict-fresh.ts <reviewed-sha> <PR-or-head>`. It compares the per-file
-  `git patch-id --stable` of the PR's own diff at both SHAs. Logic: `src/lib/review/verdict-freshness.ts`.
-- **Same patch, or docs/tests-only drift: the verdict stands.** The drifted docs or tests still get a look, because the
-  old verdict never saw them.
-- **Code drift, or a code file added or removed: re-review** at the new head.
-- `CLAUDE.md` is never "just docs".
+  `git patch-id --verbatim` of the PR's own diff at both SHAs, so whitespace counts and an indentation change in YAML is
+  a real change. Logic: `src/lib/review/verdict-freshness.ts`.
+- **The verdict stands** when the patch is the same, or the only drift is Markdown docs or **newly added** tests. The
+  drifted docs or tests still get a look, because the old verdict never saw them.
+- **Re-review at the new head** for any other drift, including:
+  - changed or removed tests;
+  - test setup (`src/test/*.setup.ts`);
+  - allowlists and fixtures;
+  - anything under `.github/` (including the PR template);
+  - release-authority docs (`CLAUDE.md`, `release-and-worktrees.md`, `release-trains.md`, `nightly-team.md`);
+  - non-Markdown docs, some of which production reads (`docs/ops/published-urls.txt`).
 
 ## 2. Merge read-back and trunk drift
 
@@ -39,7 +45,8 @@ changing its patch.
 ## 3. Bug PRs: failing repro first
 
 - Commit the failing test or repro **before** the fix, so history shows it red and then green.
-- The PR body's `## Verification` pastes the **failing-then-passing output verbatim**.
+- The PR body's `## Verification` pastes the **failing-then-passing output verbatim**, and ticks the template's
+  regression-check box.
 - Skip the separate commit only when the repro would be expensive or integration-heavy, and say so in the PR.
 - This matches the nightly team's existing rule: a new test fails on `main` and passes with the fix.
 
