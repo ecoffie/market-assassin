@@ -24,6 +24,7 @@ import { getOrCreateProfile, updateAccessFlags } from '@/lib/supabase/user-profi
 import { recordAccessGrant } from '@/lib/access/grant-audit';
 import { grantBriefingsAccess, revokeBriefingsAccessBothSides } from '@/lib/briefings/access';
 import { endAppAccessIfNoOtherSource, isMindyAppSubscription, isTerminalStatus } from '@/lib/billing/app-subscription-end';
+import { isAlertProSubscription as isAlertProSub, isFhcSubscription, planFhcAccessEnd } from '@/lib/billing/fhc-subscription-end';
 import { isAdvocateAccount } from '@/lib/mindy/advocate-accounts';
 import { ensureNotificationSettings } from '@/lib/onboarding/ensure-notification-settings';
 import { grantPaidBriefingClassification } from '@/lib/billing/grant-briefing-classification';
@@ -960,45 +961,18 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ received: true, action: `app_access_${result.action}`, result });
     }
 
-    // Check if this is an FHC subscription by looking at product metadata
-    const items = subscription.items.data;
-    let isFHCSubscription = false;
-
-    for (const item of items) {
-      const price = item.price;
-      const productId = typeof price.product === 'string' ? price.product : price.product?.id;
-
-      // FHC product IDs
-      if (productId === 'prod_TaiXlKb350EIQs' || productId === 'prod_TMUmxKTtooTx6C') {
-        isFHCSubscription = true;
-        break;
-      }
-
-      // Also check metadata
-      if (price.metadata?.tier === 'fhc_membership') {
-        isFHCSubscription = true;
-        break;
-      }
-    }
-
-    // Check if this is an Alert Pro subscription
-    let isAlertProSubscription = false;
-    for (const item of items) {
-      const price = item.price;
-      const productId = typeof price.product === 'string' ? price.product : price.product?.id;
-      if (productId === 'prod_U9rOClXY6MFcRu') {
-        isAlertProSubscription = true;
-        break;
-      }
-      if (price.metadata?.tier === 'alert_pro') {
-        isAlertProSubscription = true;
-        break;
-      }
-    }
+    // FHC membership / Alert Pro (detection shared with the end-of-subscription rule in fhc-subscription-end.ts).
+    const isFHCSubscription = isFhcSubscription(subscription);
+    const isAlertProSubscription = isAlertProSub(subscription);
 
     if (!isFHCSubscription && !isAlertProSubscription) {
       console.log('Non-FHC/AlertPro subscription event, ignoring');
       return NextResponse.json({ received: true, action: 'ignored' });
+    }
+
+    // past_due is not an end (Stripe is still retrying the card): never downgrade on it.
+    if (!isTerminalStatus(subscription.status)) {
+      return NextResponse.json({ received: true, action: 'subscription_not_ended' });
     }
 
     // Handle Alert Pro cancellation
@@ -1059,23 +1033,56 @@ export async function POST(request: NextRequest) {
     const email = customer.email.toLowerCase();
     console.log(`🚫 FHC subscription canceled for: ${email}`);
 
-    // Revoke MA Standard + Alert Pro access (FHC members get Alert Pro, not briefings)
-    if (supabase) {
+    // Revoke ONLY what no other source grants (fhc-subscription-end.ts): another live FHC subscription keeps
+    // everything; a Hunter Pro / Market Assassin purchase keeps that flag; a lookup error keeps all (fail safe).
+    const plan = await planFhcAccessEnd(email, subscription, {
+      async listSubscriptionsForEmail(e) {
+        const out: Stripe.Subscription[] = [];
+        const customers = await stripe.customers.list({ email: e, limit: 20 });
+        for (const c of customers.data) {
+          for await (const sub of stripe.subscriptions.list({ customer: c.id, status: 'all', limit: 100 })) out.push(sub);
+        }
+        return out;
+      },
+      async listPurchases(e) {
+        if (!supabase) throw new Error('supabase not configured');
+        const { data, error } = await supabase.from('purchases').select('product_id, product_name').eq('user_email', e);
+        if (error) throw new Error(error.message);
+        return (data || []) as Array<{ product_id: string | null; product_name: string | null }>;
+      },
+    });
+    console.log(`[stripe-webhook] FHC subscription ${subscription.id} ended for ${email}:`, plan);
+    if (plan.action !== 'revoke') {
+      return NextResponse.json({ received: true, action: `fhc_access_${plan.action}`, plan });
+    }
+
+    if (supabase && plan.revoke.length) {
+      const updates: Record<string, unknown> = { updated_at: new Date().toISOString() };
+      for (const f of plan.revoke) updates[f] = false;
       const { error: updateError } = await supabase
         .from('user_profiles')
-        .update({
-          access_assassin_standard: false,
-          access_hunter_pro: false,
-          updated_at: new Date().toISOString(),
-        })
+        .update(updates)
         .eq('email', email);
 
       if (updateError) {
         console.error('Error revoking access:', updateError);
       } else {
-        console.log(`✅ Revoked Supabase access for: ${email}`);
+        console.log(`✅ Revoked Supabase access for: ${email} (${plan.revoke.join(', ')}; kept ${plan.kept.join(', ') || 'none'})`);
+        await recordAccessGrant({
+          email,
+          capability: 'fhc_membership',
+          action: 'revoke',
+          source: 'stripe_webhook',
+          actor: 'stripe',
+          reason: `${event.type} — FHC subscription ${subscription.id} ${subscription.status}; revoked ${plan.revoke.join(', ')}; kept ${plan.kept.join(', ') || 'none'}`,
+          wroteProfile: true,
+          wroteKv: true,
+          metadata: { event_id: event.id, plan },
+        }).catch((e: unknown) => console.error('[stripe-webhook] FHC revoke audit failed (non-fatal):', e));
       }
+    }
 
+    if (supabase) {
       // Revert alert frequency to weekly
       await supabase
         .from('user_notification_settings')
@@ -1088,10 +1095,11 @@ export async function POST(request: NextRequest) {
     }
 
     // Remove KV access (MA + Alert Pro + OH Pro)
+    // Only the keys whose flag was revoked: a kept Market Assassin / Hunter Pro purchase keeps its KV access too.
     try {
-      await kv.del(`ma:${email}`);
+      if (plan.revoke.includes('access_assassin_standard')) await kv.del(`ma:${email}`);
       await kv.del(`alertpro:${email}`);
-      await kv.del(`ospro:${email}`);
+      if (plan.revoke.includes('access_hunter_pro')) await kv.del(`ospro:${email}`);
       console.log(`✅ Revoked KV access for FHC member: ${email}`);
     } catch (kvError) {
       console.error('KV error revoking access:', kvError);
@@ -1102,6 +1110,8 @@ export async function POST(request: NextRequest) {
       action: 'revoked',
       email,
       reason: subscription.status,
+      revoked: plan.revoke,
+      kept: plan.kept,
     });
   }
 
