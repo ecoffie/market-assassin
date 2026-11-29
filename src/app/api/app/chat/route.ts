@@ -27,6 +27,7 @@
  *   - { type: 'error', message }       — on failure
  */
 
+import { traceAccountEnabled } from '@/lib/chat/trace-accounts';
 import { NextRequest, after } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { verifyUserOwnsEmail } from '@/lib/api-auth';
@@ -539,6 +540,9 @@ export async function POST(request: NextRequest) {
   // Auth without re-reading the body. Still validates Supabase session,
   // MI 2FA token, signed query token, and legacy cookie via the helper.
   const auth = await verifyUserOwnsEmail(request, email);
+  // Trace events: preview with ASK_MINDY_TRACE_EVENTS, or (any deploy) the VERIFIED email listed exactly in
+  // ASK_MINDY_TRACE_ACCOUNTS (the scheduled regression's test account). The staging model selector stays env-only.
+  const traceTurn = TRACE_EVENTS || traceAccountEnabled(auth.authenticated ? auth.email : null);
   if (!auth.authenticated || !auth.email) {
     return new Response(JSON.stringify({ error: auth.error || 'Unauthorized' }), {
       status: 401,
@@ -2011,7 +2015,7 @@ export async function POST(request: NextRequest) {
                   toolOriginals.set(r.tool_call_id, stub);
                 }
               }
-              if (TRACE_EVENTS) {
+              if (traceTurn) {
                 send({
                   type: 'trace',
                   planner: turnTrace.planner,
@@ -2865,7 +2869,7 @@ export async function POST(request: NextRequest) {
         if (!groqRes || !groqRes.body) {
           const kind = answerTooLarge ? 'request_too_large' : 'answer_unavailable';
           turnTrace.notices.push(kind);
-          if (TRACE_EVENTS) {
+          if (traceTurn) {
             // Preview-only: which answer models failed and how (status + provider error code), so a staging
             // run can diagnose a failed turn. The customer-facing message below stays the fixed text.
             send({
@@ -3083,8 +3087,8 @@ export async function POST(request: NextRequest) {
           if (toSend) send({ type: 'token', content: toSend });
         }
         turnTrace.answer = { provider: usedProvider, model: usedModel, finish_reason: finishReason, fallback: answerFallback };
-        if (TRACE_EVENTS) {
-          // Verification aid (never on production, see TRACE_EVENTS): token usage per step so a staging run
+        if (traceTurn) {
+          // Verification aid (preview, or the trace account; see traceTurn): token usage per step so a staging run
           // can report real cost, plus the notices that show bounding / budget / fallback decisions.
           send({
             type: 'trace_usage',
