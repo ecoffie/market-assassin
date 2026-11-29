@@ -35,7 +35,7 @@ describe('c. channels no platform can see: honest, with where to go instead', ()
     expect(UNSEEN_CHANNELS_RULES).toMatch(/say plainly that no platform \(Mindy or any other\) shows it, why, and where to go instead\. Never call it a Mindy gap, never offer a search for it and never invent coverage/);
     expect(UNSEEN_CHANNELS_RULES).toMatch(/GSA eBuy RFQs: only GSA Schedule \(MAS\) holders can see them\. Where to go: get on the relevant GSA Schedule, or team with a current schedule holder/);
     expect(UNSEEN_CHANNELS_RULES).toMatch(/Classified and intelligence community requirements: not published, by rule \(FAR 5\.202\(a\)\(1\)/);
-    expect(UNSEEN_CHANNELS_RULES).toMatch(/Consortium-managed OTA solicitations: project calls go to consortium members only\. Where to go: join the consortium .*name one only when a source in the conversation or the rules register names it as active/);
+    expect(UNSEEN_CHANNELS_RULES).toMatch(/Consortium-managed OTA solicitations: project calls go to consortium members only\. Where to go: join the consortium that runs that technology area, or team with a member\. To name one, call lookup_govcon_rules .*name only a consortium it returns, with its sponsor and site\. If its use is not_currently_confirmed, never say it is issuing calls.*Never call a consortium dead or closed\./);
     expect(UNSEEN_CHANNELS_RULES).toMatch(/Purchase-card micro-purchases: not posted anywhere.* the buying office's award history shows what it buys small/);
   });
   it('lab/FFRDC subcontracts are not in award data (DOE labs via get_lab_supplier_info); NECO is never an active channel', () => {
