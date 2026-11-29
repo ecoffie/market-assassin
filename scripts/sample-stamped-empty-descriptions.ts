@@ -1,0 +1,52 @@
+/**
+ * READ-ONLY. Estimate how many "checked, empty" sam_opportunities descriptions were wrongly closed by transient
+ * failures (logic: src/lib/sam/stamped-empty-sample.ts). Re-fetches a random sample from SAM's noticedesc endpoint
+ * (no cache holds noticedesc responses), writes NOTHING, prints aggregates only (no notice ids or text).
+ *
+ *   npx tsx scripts/sample-stamped-empty-descriptions.ts --n 100          # 100 per stratum (active, inactive)
+ *
+ * Budget: 2 × n SAM calls (cap n = 150 → 300 calls of the shared 1,000/day quota). Get Release Bay's OK on n first.
+ */
+import { config } from 'dotenv';
+config({ path: '.env.local', quiet: true });
+
+import { createClient } from '@supabase/supabase-js';
+import { fetchNoticeDescription, isDescriptionLink } from '../src/lib/sam/notice-description';
+import { getAllDistinctSAMKeys } from '../src/lib/sam/utils';
+import { classifyFetch, estimateStratum, type SampleClass } from '../src/lib/sam/stamped-empty-sample';
+
+const arg = (k: string) => { const i = process.argv.indexOf(k); return i >= 0 ? process.argv[i + 1] : undefined; };
+const N = Math.min(150, Math.max(1, Number(arg('--n') ?? 100)));
+
+async function main() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) throw new Error('missing Supabase env');
+  const keys = getAllDistinctSAMKeys();
+  if (!keys.length) throw new Error('no SAM key');
+  const sb = createClient(url, key);
+  const out = [];
+  for (const active of [true, false]) {
+    const base = () => sb.from('sam_opportunities').select('notice_id, raw_data', { count: 'exact' })
+      .eq('active', active).eq('description', '').not('description_checked_at', 'is', null);
+    const { count, error: cErr } = await base().limit(1);
+    if (cErr || count == null) throw new Error(`population count failed (${active ? 'active' : 'inactive'}): ${cErr?.message ?? 'null count'}`);
+    // Random sample without a full sort: offsets spread uniformly over the population.
+    const offsets = [...new Set(Array.from({ length: N }, () => Math.floor(Math.random() * count)))];
+    const classes: SampleClass[] = [];
+    for (const off of offsets) {
+      const { data, error } = await base().range(off, off).maybeSingle();
+      if (error || !data) { classes.push('unknown'); continue; }
+      const rawDesc = (data.raw_data as { description?: unknown } | null)?.description;
+      const link = isDescriptionLink(rawDesc) ? String(rawDesc) : String(data.notice_id);
+      try {
+        classes.push(classifyFetch({ text: await fetchNoticeDescription(link, keys[0], 25_000) }));
+      } catch (e) {
+        classes.push(classifyFetch({ error: e instanceof Error ? e.message : String(e) }));
+      }
+    }
+    out.push(estimateStratum(active ? 'active' : 'inactive', count, classes));
+  }
+  console.log(JSON.stringify({ readOnly: true, perStratumSample: N, strata: out }, null, 2));
+}
+
+main().catch((e) => { console.error('sample FAILED:', e instanceof Error ? e.message : e); process.exit(1); });
