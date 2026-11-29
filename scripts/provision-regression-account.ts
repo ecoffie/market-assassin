@@ -4,7 +4,13 @@
  *
  *   npx tsx scripts/provision-regression-account.ts                      # dry run: what exists, what is missing
  *   npx tsx scripts/provision-regression-account.ts --go                 # create the auth user (no password is kept)
- *   npx tsx scripts/provision-regression-account.ts --mint-token         # print a 30-day session token for the env
+ *   npx tsx scripts/provision-regression-account.ts --mint-token         # write a 30-day token to a 0600 temp file
+ *   npx tsx scripts/provision-regression-account.ts --mint-token --pipe | npx tsx scripts/release/flag-set.ts \
+ *       ASK_MINDY_REGRESSION_TOKEN --secret --env production --approval "…"   # once flag-set (#2706) is on main
+ *
+ * The token is NEVER printed to a terminal (scrollback and transcripts keep it, Agent 4 2026-11-29): by default it
+ * goes to a 0600 file whose path is printed with a delete reminder; --pipe writes ONLY the raw token to stdout and
+ * refuses when stdout is a terminal. Every message goes to stderr in pipe mode.
  *
  * Rules:
  * - A DEDICATED account only (default regression@getmindy.ai). Refuses demo@getmindy.ai (must stay free for the
@@ -20,6 +26,9 @@ import { config } from 'dotenv';
 config({ path: '.env.local' });
 
 import { randomBytes } from 'node:crypto';
+import { writeFileSync, chmodSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createClient } from '@supabase/supabase-js';
 import { kv } from '@vercel/kv';
 import { createMIAuthSessionToken } from '../src/lib/two-factor-session';
@@ -27,6 +36,9 @@ import { createMIAuthSessionToken } from '../src/lib/two-factor-session';
 const EMAIL = (process.argv.find((a) => a.includes('@')) || 'regression@getmindy.ai').trim().toLowerCase();
 const GO = process.argv.includes('--go');
 const MINT = process.argv.includes('--mint-token');
+const PIPE = process.argv.includes('--pipe');
+/** In pipe mode stdout carries only the token, so every message goes to stderr. */
+const say = (msg: string) => (PIPE ? console.error(msg) : console.log(msg));
 
 export function refuseReason(email: string): string | null {
   if (email === 'demo@getmindy.ai') return 'demo@getmindy.ai must stay free for the Connectors Directory reviewers';
@@ -37,14 +49,14 @@ export function refuseReason(email: string): string | null {
 async function main() {
   const refuse = refuseReason(EMAIL);
   if (refuse) { console.error(`✗ ${EMAIL}: ${refuse}`); process.exit(1); }
-  console.log(`\n=== Ask Mindy regression test account: ${EMAIL} ===`);
-  console.log(GO ? 'mode: EXECUTE (create auth user)' : MINT ? 'mode: MINT TOKEN' : 'mode: DRY RUN (no writes)');
+  say(`\n=== Ask Mindy regression test account: ${EMAIL} ===`);
+  say(GO ? 'mode: EXECUTE (create auth user)' : MINT ? 'mode: MINT TOKEN' : 'mode: DRY RUN (no writes)');
 
   const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!.trim(), process.env.SUPABASE_SERVICE_ROLE_KEY!.trim(), { auth: { persistSession: false, autoRefreshToken: false } });
   const { data: list, error: lErr } = await sb.auth.admin.listUsers({ perPage: 1000 });
   if (lErr) throw new Error(`listUsers failed: ${lErr.message}`);
   const existing = list.users.find((u) => (u.email || '').toLowerCase() === EMAIL);
-  console.log(`  auth user     : ${existing ? `EXISTS (${existing.id})` : 'does not exist'}`);
+  say(`  auth user     : ${existing ? `EXISTS (${existing.id})` : 'does not exist'}`);
 
   // Fail closed: a failed read is never reported as "free".
   const kvPro = await kv.get(`briefings:${EMAIL}`);
@@ -52,25 +64,36 @@ async function main() {
   const { data: prof, error: profErr } = await sb.from('user_profiles').select('access_briefings, access_team, tier').eq('email', EMAIL).maybeSingle();
   if (profErr) throw new Error(`user_profiles read failed: ${profErr.message}`);
   const isPro = Boolean(kvPro) || Boolean(prof?.access_briefings) || Boolean(prof?.access_team);
-  console.log(`  access level  : ${isPro ? 'Pro ✓ (Ask Mindy available)' : 'free ← Ask Mindy needs Pro: Eric grants it explicitly (not this script)'}`);
+  say(`  access level  : ${isPro ? 'Pro ✓ (Ask Mindy available)' : 'free ← Ask Mindy needs Pro: Eric grants it explicitly (not this script)'}`);
 
   if (GO && !existing) {
     const { error } = await sb.auth.admin.createUser({ email: EMAIL, password: `R${randomBytes(24).toString('base64url')}`, email_confirm: true });
     if (error) throw new Error(`createUser failed: ${error.message}`);
-    console.log('  ✓ auth user created (random password discarded; the account never signs in with a password)');
+    say('  ✓ auth user created (random password discarded; the account never signs in with a password)');
   }
 
   if (MINT) {
     if (!existing && !GO) { console.error('✗ create the account first (--go)'); process.exit(1); }
+    if (PIPE && process.stdout.isTTY) { console.error('✗ --pipe writes the raw token to stdout: pipe it into flag-set, never to a terminal'); process.exit(1); }
     const token = createMIAuthSessionToken(EMAIL);
     const exp = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-    console.log('\n  Set in Vercel production env (after Eric\'s OK), never in the repo:');
-    console.log(`    ASK_MINDY_REGRESSION_EMAIL=${EMAIL}`);
-    console.log(`    ASK_MINDY_REGRESSION_TOKEN=${token}`);
-    console.log(`    ASK_MINDY_TRACE_ACCOUNTS=${EMAIL}`);
-    console.log(`  Token expires ${exp}: re-mint before then.\n`);
+    if (PIPE) {
+      process.stdout.write(token);
+      console.error(`  token written to stdout for flag-set (expires ${exp})`);
+    } else {
+      const file = join(tmpdir(), `mindy-regression-token-${Date.now()}`);
+      writeFileSync(file, `${token}\n`, { mode: 0o600 });
+      chmodSync(file, 0o600);
+      say(`\n  Token written to ${file} (mode 0600, expires ${exp}). It is not printed here.`);
+      say('  Set it as ASK_MINDY_REGRESSION_TOKEN in Vercel production (after Eric\'s OK), then DELETE the file:');
+      say(`      rm ${file}`);
+    }
+    say('\n  Non-secret env lines (after Eric\'s OK):');
+    say(`    ASK_MINDY_REGRESSION_EMAIL=${EMAIL}`);
+    say(`    ASK_MINDY_TRACE_ACCOUNTS=${EMAIL}`);
+    say(`  Re-mint before ${exp}.\n`);
   } else if (!GO) {
-    console.log(`\n  Next: --go to create it, Eric's Pro grant, then --mint-token.\n`);
+    say(`\n  Next: --go to create it, Eric's Pro grant, then --mint-token.\n`);
   }
 }
 
