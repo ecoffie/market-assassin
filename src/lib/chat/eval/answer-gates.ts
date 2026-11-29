@@ -24,7 +24,11 @@ const MON = '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may(?=\\.?\\s+\
 const WHEN = `(?:${MON}(?:\\s+\\d{1,2}(?:st|nd|rd|th)?\\b)?(?:,?\\s+20\\d\\d)?|\\d{1,2}\\/\\d{1,2}(?:\\/\\d{2,4})?|\\d{1,2}\\s+${MON}(?:\\s+20\\d\\d)?|20\\d\\d|fy\\s?\\d{2,4}|the end of (?:fy\\s?\\d{0,4}|${MON}|20\\d\\d|q\\d)|today|now|yesterday)`;
 /** A bare "updated <date>" is freshness, unless its subject is a notice ("the solicitation was updated on Nov 20"). */
 const BARE_UPDATED = new RegExp(`\\b(?:updated|refreshed|synced|checked)(?: on)? ${WHEN}`, 'gi');
-const NOTICE_SUBJECT = /\b(?:solicitations?|notices?|amendments?|rfps?|rfqs?|rfis?|sources sought|postings?|synopsis|presolicitation|award notice|q&a|questions and answers)\b[^.;!?\n]{0,40}$/i;
+/**
+ * The notice noun must be the immediate subject: "the (open VA) solicitation was updated". A data word in the noun phrase
+ * ("the data", "SAM.gov notices", "records") or no "was/were/has been" means it is about the data (Reviewer A on #2745).
+ */
+const NOTICE_SUBJECT = /\b(?:the|this|that|its|their|each|an?)\s+(?:(?!data\b|records?\b|results?\b|figures?\b|sam\.gov\b|numbers?\b)[\w&-]+\s+){0,3}?(?:solicitations?|notices?|amendments?|rfps?|rfqs?|rfis?|sources sought|postings?|synopsis|presolicitations?)\s+(?:was|were|has been|have been|had been)\s+$/i;
 
 const FRESHNESS: ReadonlyArray<RegExp> = [
   new RegExp(`\\bas of (?:this writing|the (?:latest|most recent) (?:data|update|sync)|(?:early|mid|late)[- ]${MON}|(?:this|last) (?:month|week|quarter)|${WHEN})`, 'gi'),
@@ -153,7 +157,14 @@ const ZERO_RE = /\b(?:0|zero|no)\s+(?:open\s+|active\s+|current\s+|matching\s+|e
  * is a Coming back claim, not a horizon-less one (Reviewer A nit on #2730).
  */
 function claimHorizon(claim: string, after = ''): Horizon {
-  const c = `${claim} ${after.split(/[.;!?\n]/)[0].slice(0, 60)}`.toLowerCase();
+  // The claim's own noun decides first; the rest of the clause is read only for a horizon-less noun ("No contracts
+  // expire ..."), so "0 opportunities are open, and forecasts show nothing" stays an Open claim (Reviewer A on #2745).
+  const own = horizonOf(claim.toLowerCase());
+  if (own !== 'any' || !after) return own;
+  return horizonOf(after.split(/[.;!?,\n]/)[0].slice(0, 60).toLowerCase());
+}
+
+function horizonOf(c: string): Horizon {
   if (/recompet|expir|coming back|come back|coming up for/.test(c)) return 'back';
   if (/forecast|upcoming|coming soon|planned/.test(c)) return 'soon';
   if (/opportunit|notice|solicitation|\bopen\b|\bactive\b/.test(c)) return 'open';

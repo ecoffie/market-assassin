@@ -345,6 +345,40 @@
         "freshness_date"
       ],
       "note": "as of this month"
+    },
+    {
+      "id": "F17",
+      "answer": "We searched 120 notices and the data was updated Nov 28.",
+      "evidence": "{}",
+      "expect": [
+        "freshness_date"
+      ],
+      "note": "Reviewer A #2745: 'notices' is not the subject of 'updated'"
+    },
+    {
+      "id": "F18",
+      "answer": "SAM.gov notices updated Nov 28 show two matches.",
+      "evidence": "{}",
+      "expect": [
+        "freshness_date"
+      ],
+      "note": "Reviewer A #2745: a data qualifier, no was/were: about the data"
+    },
+    {
+      "id": "F19",
+      "answer": "The open VA solicitation was updated on Nov 20 (Amendment 2).",
+      "evidence": "{}",
+      "expect": [],
+      "note": "notice noun is the immediate subject"
+    },
+    {
+      "id": "Z11",
+      "answer": "0 opportunities are open, and forecasts show nothing planned.",
+      "evidence": "{\"horizons\":{\"open_now\":{\"status\":\"unavailable\"},\"coming_soon\":{\"status\":\"empty\"}}}",
+      "expect": [
+        "unavailable_as_zero"
+      ],
+      "note": "Reviewer A #2745: the claim's own noun (opportunities = open) decides before the clause"
     }
   ]
 }
