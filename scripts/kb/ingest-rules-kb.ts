@@ -3,11 +3,18 @@
  * Load the rules KB into kb_rule_claims (migration 20261127_kb_rule_claims.sql). DRY BY DEFAULT.
  *
  *   npx tsx scripts/kb/ingest-rules-kb.ts          # dry run: parse + merge, print counts and a sample row
- *   npx tsx scripts/kb/ingest-rules-kb.ts --go     # upsert by claim_id (16 rows today)
+ *   npx tsx scripts/kb/ingest-rules-kb.ts --go     # upsert by claim_id (40 rows: 16 rules + 24 Fix 1C rows)
+ *
+ * Reads NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY from .env.local (run from the main checkout).
  *
  * Reads only committed files: the rules file and the fetched-sources snapshot. Never re-fetches, never calls SAM.
  * A KB write: show the dry run and get the go-ahead before --go (CLAUDE.md rule 11).
  */
+// Load .env.local like scripts/migrate.ts: the first production --go (2026-11-29) failed with
+// "supabaseUrl is required" because nothing loaded it.
+import { config } from 'dotenv';
+config({ path: '.env.local' });
+
 import { readFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
 import { buildRegisterRows, buildVerificationRows, parseRulesKb, toDbRow, RULES_KB_DOC, type SourcesSnapshot, type VerificationFile } from '../../src/lib/knowledge/rules-kb';
@@ -38,7 +45,7 @@ async function main() {
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) throw new Error('NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY not set');
+  if (!url || !key) throw new Error('NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY not set: run from the main checkout with .env.local (npm run env:link-worktree -- <worktree> for a worktree)');
   const db = createClient(url, key);
   const now = new Date().toISOString();
   // One row shape for the ingest and the reader (rules-kb.ts KB_DB_COLUMNS): keywords included, strings scrubbed.
