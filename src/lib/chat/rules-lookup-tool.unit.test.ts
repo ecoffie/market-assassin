@@ -49,6 +49,8 @@ describe('lookup_govcon_rules', () => {
     const none = await makeRulesLookupTool({ db: db([RULE()]), today: () => '2026-12-01' }).execute({ query: 'zebra husbandry' });
     expect(none).toMatchObject({ ok: true, status: 'none_found' });
     expect(await makeRulesLookupTool({ db: () => null }).execute({ query: 'x' })).toMatchObject({ status: 'unavailable' });
+    // Table exists but the ingest has not run: not loaded, never "no entry matches".
+    expect(await makeRulesLookupTool({ db: db([]), today: () => '2026-12-01' }).execute({ query: 'Rule of Two' })).toMatchObject({ ok: false, status: 'unavailable' });
     expect(await makeRulesLookupTool({ db: db([]) }).execute({})).toMatchObject({ status: 'invalid' });
   });
   it('is an allowed read in the chat policy, and its definition takes only a query', () => {

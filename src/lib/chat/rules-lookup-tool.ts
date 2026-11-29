@@ -17,8 +17,8 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getReadClient } from '@/lib/supabase/server-clients';
-import { searchRuleClaims } from '@/lib/knowledge/rules-kb-db';
-import { checkClaims, NOT_CURRENTLY_CONFIRMED, type RegisterRow } from '@/lib/knowledge/rules-kb';
+import { readRuleRegister } from '@/lib/knowledge/rules-kb-db';
+import { checkClaims, rankRuleClaims, NOT_CURRENTLY_CONFIRMED, type RegisterRow } from '@/lib/knowledge/rules-kb';
 
 export const LOOKUP_RULES = 'lookup_govcon_rules';
 
@@ -88,11 +88,14 @@ export function makeRulesLookupTool(deps: Partial<RulesLookupDeps> = {}) {
       if (!query) return { ok: false, status: 'invalid', message: 'Pass the rule or technology area to look up.' };
       const db = d.db();
       if (!db) return { ok: false, status: 'unavailable', message: 'The rules register could not be read just now. Do not say no rule applies; answer from what you know and say it was not checked against the register.' };
-      const found = await searchRuleClaims(db, query, 3);
-      if (found.status === 'unavailable') {
+      // Same ranker as searchRuleClaims, but an EMPTY register (table created, ingest not run) is "not loaded", never
+      // "no entry matches" (Agent 3, 2026-11-29): both read as unavailable.
+      const read = await readRuleRegister(db);
+      if (!read.ok || read.rows.length === 0) {
         return { ok: false, status: 'unavailable', message: 'The rules register could not be read just now. Do not say no rule applies; answer from what you know and say it was not checked against the register.' };
       }
-      if (found.status === 'none_found') {
+      const found = { claims: rankRuleClaims(query, read.rows, 3) };
+      if (!found.claims.length) {
         return { ok: true, status: 'none_found', claims: [], message: 'No entry in Mindy\'s rules register matches. That is not proof no rule applies; say the register has no entry for it.' };
       }
       const checks = new Map(checkClaims(found.claims.map((c) => c.claim_id), found.claims, d.today()).map((c) => [c.claim_id, c]));
