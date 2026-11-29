@@ -53,6 +53,9 @@ export const MAP_DIALOG_JS = `
   function framed(){ try{ return window.top!==window.self; }catch(e){ return true; } }
   function place(box,opener){
     var vw=window.innerWidth||document.documentElement.clientWidth, vh=window.innerHeight||document.documentElement.clientHeight;
+    /* Phone width: the popover is width:100% of the frame, so an 8px inset would push its right edge off-screen.
+       Cap it at the frame minus both gutters before measuring (QA sweep, 2026-11-29). */
+    if(vw)box.style.maxWidth=Math.max(0,Math.min(400,vw-16))+'px';
     var w=box.offsetWidth, h=box.offsetHeight, top=64, left=Math.max(8,(vw-w)/2);
     var r=opener&&opener.getBoundingClientRect&&opener!==document.body?opener.getBoundingClientRect():null;
     if(r&&r.width>0&&r.height>0){ top=r.bottom+8; left=r.left; }
@@ -138,7 +141,8 @@ export const MAP_DIALOG_JS = `
     document.addEventListener('keydown',onKey,true);
     document.body.appendChild(ov);
     if(pop)place(box,opener);
-    if(input){ input.focus(); try{ input.select(); }catch(e){} } else ok.focus();
+    /* A destructive dialog starts on the safe choice, so an early Enter never deletes (QA sweep, 2026-11-29). */
+    if(input){ input.focus(); try{ input.select(); }catch(e){} } else if(opts.danger&&cancel) cancel.focus(); else ok.focus();
   };
 })();
 `;
