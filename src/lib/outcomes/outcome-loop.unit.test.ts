@@ -144,3 +144,16 @@ describe('§10 lazy trigger: no fleet backfill', () => {
     expect(needsRecheck({ checked_at: NOW.toISOString(), confirmed_by_user: false }, new Date(NOW.getTime() + RECHECK_MS))).toBe(true);
   });
 });
+
+describe('pursuitOutcomesEnabledFor (internal-first allowlist)', () => {
+  it('flag off = nobody; flag on + empty allowlist = nobody; listed (case-insensitive) = on; * = all', async () => {
+    const { pursuitOutcomesEnabledFor } = await import('./store');
+    expect(pursuitOutcomesEnabledFor('eric@x.com', { PURSUIT_OUTCOMES_ALLOWLIST: 'eric@x.com' })).toBe(false);
+    expect(pursuitOutcomesEnabledFor('eric@x.com', { PURSUIT_OUTCOMES: 'true' })).toBe(false);
+    expect(pursuitOutcomesEnabledFor('eric@x.com', { PURSUIT_OUTCOMES: 'true', PURSUIT_OUTCOMES_ALLOWLIST: ' , ' })).toBe(false);
+    expect(pursuitOutcomesEnabledFor('Eric@X.com', { PURSUIT_OUTCOMES: 'true', PURSUIT_OUTCOMES_ALLOWLIST: ' eric@x.com, erika@x.com' })).toBe(true);
+    expect(pursuitOutcomesEnabledFor('someone@y.com', { PURSUIT_OUTCOMES: 'true', PURSUIT_OUTCOMES_ALLOWLIST: 'eric@x.com' })).toBe(false);
+    expect(pursuitOutcomesEnabledFor('someone@y.com', { PURSUIT_OUTCOMES: 'true', PURSUIT_OUTCOMES_ALLOWLIST: '*' })).toBe(true);
+    expect(pursuitOutcomesEnabledFor('', { PURSUIT_OUTCOMES: 'true', PURSUIT_OUTCOMES_ALLOWLIST: '*' })).toBe(false);
+  });
+});

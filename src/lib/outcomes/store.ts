@@ -7,9 +7,22 @@ import type { PursuitRow, ResolvedOutcome, ResolverDeps, SamNoticeRow, Warehouse
 
 export const PURSUIT_OUTCOMES_TABLE = 'pursuit_outcomes';
 
+type Env = Record<string, string | undefined>;
+
 /** The flag the PRD names (§11): off unless PURSUIT_OUTCOMES=true. */
-export function pursuitOutcomesEnabled(): boolean {
-  return process.env.PURSUIT_OUTCOMES === 'true';
+export function pursuitOutcomesEnabled(env: Env = process.env): boolean {
+  return env.PURSUIT_OUTCOMES === 'true';
+}
+
+/**
+ * Internal-first rollout (Agent 4, 2026-11-29): the flag AND the allowlist, same parser as
+ * ASK_MINDY_CLAIM_GUARD_ALLOWLIST. PURSUIT_OUTCOMES_ALLOWLIST is comma-separated emails, case-insensitive, '*' = all.
+ * Flag on + allowlist empty = nobody. Gates the route, and so the badge (it renders nothing on 404).
+ */
+export function pursuitOutcomesEnabledFor(email: string | null | undefined, env: Env = process.env): boolean {
+  if (!pursuitOutcomesEnabled(env) || !email) return false;
+  const list = (env.PURSUIT_OUTCOMES_ALLOWLIST || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+  return list.includes('*') || list.includes(email.trim().toLowerCase());
 }
 
 /** Warehouse corroboration has its own flag (off by default): it is a BigQuery read per pursuit open. */

@@ -13,7 +13,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireMIAuthSession } from '@/lib/two-factor-session';
 import { getAppSupabase, resolveActiveWorkspace } from '@/lib/app/workspace';
 import { needsRecheck, resolvePursuitOutcome } from '@/lib/outcomes/resolver';
-import { loadOwnedPursuit, pursuitOutcomesEnabled, readOutcome, supabaseResolverDeps, writeOutcome } from '@/lib/outcomes/store';
+import { loadOwnedPursuit, pursuitOutcomesEnabled, pursuitOutcomesEnabledFor, readOutcome, supabaseResolverDeps, writeOutcome } from '@/lib/outcomes/store';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 15;
@@ -27,6 +27,8 @@ export async function GET(request: NextRequest) {
   if (!email || !UUID.test(pursuitId)) return NextResponse.json({ success: false, error: 'email and a pursuit_id are required' }, { status: 400 });
   const auth = requireMIAuthSession(request, email);
   if (!auth.ok) return auth.response;
+  // Allowlist is checked on the VERIFIED session email; not listed reads exactly like flag off.
+  if (!pursuitOutcomesEnabledFor(email)) return NextResponse.json({ success: false, error: 'not_enabled' }, { status: 404 });
 
   const db = getAppSupabase();
   const { workspaceId } = await resolveActiveWorkspace(email, request);
