@@ -201,3 +201,74 @@ Keep `dup-txn-pairs-2026-11-29.csv` **locally (never commit it)**. The pinned cl
 The apply commands go out only once Eric has seen these numbers:
 - 1a and 1b: `--apply` on the same `--from` / `--to`.
 - 1c: a pinned cleanup script, built from the CSV.
+
+---
+
+## STEP 2: applies, after Eric saw the step 1 numbers (2026-11-29)
+
+Step 1 results (Claude Local, read-only):
+
+| Step | Result | Plan |
+|---|---|---|
+| 1a | warehouse DoD 182,152 vs source 183,775 (1,623 missing) | **Skip the apply.** It would also re-merge about 155,741 civilian rows. #2666 does the DoD-only catch-up on the next Sunday run. |
+| 1b | 753,323 rows in the window with no `solicitation_identifier`; source 757,804 | about 753K updated in place, about 4,481 inserted |
+| 1c | 140 exact pairs; $38,462,048.71 double-counted; identical_core 107 · redated 25 (same FY) · redated 8 (spans FY) | pinned cleanup below |
+
+On Eric's Mac, `bq` needs `export CLOUDSDK_PYTHON=/opt/homebrew/bin/python3.14`.
+
+### 2a. Apply 1b: the solicitation_identifier May–June dip
+
+Don't run it while the Sunday 14:00 UTC (9 AM ET) ingest is running. The 90-minute poll budget covers the roughly 45-minute download.
+
+```bash
+export CLOUDSDK_PYTHON=/opt/homebrew/bin/python3.14
+BQ_AWARDS_ACQUISITION_POLL_MINUTES=90 npx tsx scripts/ingest-usaspending-awards.ts --from=2026-05-04 --to=2026-06-13 --apply
+```
+
+The log should show:
+- `download ready: ~757,800 transactions`;
+- `MERGE identity … staged keys ≈757,8xx · already present ≈753,3xx … rows after MUST equal …`;
+- `MERGE complete`.
+
+As a `--to` run, it rebuilds recipients but doesn't stamp the freshness clocks.
+
+Check afterwards (read-only): May 2026 `solicitation_identifier` fill moves from about 1% to the April/July level.
+
+```bash
+bq query --use_legacy_sql=false --format=pretty '
+SELECT FORMAT_DATE("%Y-%m", action_date) AS m, COUNT(*) AS n_rows,
+       ROUND(100 * COUNTIF(solicitation_identifier IS NOT NULL) / COUNT(*), 1) AS pct
+FROM `market-assasin.usaspending.awards` WHERE action_date BETWEEN "2026-04-01" AND "2026-07-31"
+GROUP BY 1 ORDER BY 1'
+```
+
+### 2b. The 140 duplicates: pinned cleanup (`scripts/awards-dup-txn-cleanup.ts`, PR "pinned, verified cleanup")
+
+Run the dry run first (no write). It:
+- re-derives the set by query and refuses unless it is exactly 140 pairs and $38,462,048.71;
+- looks up the 33 re-dated pairs on USAspending (public, read-only);
+- prints samples marked KEEP / DELETE, and saves the transaction SQL for review.
+
+```bash
+export CLOUDSDK_PYTHON=/opt/homebrew/bin/python3.14
+npx tsx scripts/awards-dup-txn-cleanup.ts
+```
+
+**Keeper rule:**
+- **identical_core:** keep the copy with the lowest row fingerprint. The two copies are the same transaction.
+- **redated:** keep the copy whose `action_date` equals what USAspending publishes now for that exact transaction (its id is `CONT_TX_` + `txn_id`).
+- If no single copy matches, the script refuses rather than guesses.
+
+Apply, only after Eric approves the dry-run output:
+
+```bash
+npx tsx scripts/awards-dup-txn-cleanup.ts --apply
+```
+
+- It runs one BigQuery transaction: keep 140 → delete 280 → re-insert 140, asserting each count. Any mismatch rolls the whole thing back.
+- Afterwards it prints the remaining duplicated `txn_id`s (expected 0).
+- Then rebuild the derived tables:
+  ```bash
+  bq query --nouse_legacy_sql < scripts/usaspending-ingest/rebuild-recipients-from-awards.sql
+  ```
+  Or let the next weekly run do it.
