@@ -14,6 +14,8 @@
  * tested is the SQL that runs. `client.query(sql, params)` must return `{ rows }`.
  */
 import { createHash } from 'node:crypto';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 
 export const VALID_NAICS = '^[0-9]{2,6}$';
 
@@ -55,44 +57,72 @@ export async function buildPlan(client) {
 }
 
 /**
- * PROVENANCE (CLAUDE.md rule 5): the repaired naics_code is INFERRED from the parent, not observed for this
- * row. Each repaired row gets this marker appended to `notes` (existing notes kept; neither the sync nor the
- * follow-on upsert writes `notes`, so it survives later syncs). Together with the repair-ledger row the
- * script prints, it is the trace back to the approved plan.
+ * PROVENANCE (CLAUDE.md rule 5): the repaired naics_code is INFERRED from the parent, not observed for this row.
+ * recompete_opportunities has no notes / provenance / json column (verified on the live schema, JOB 39, and in
+ * the migrations), so provenance lives OUTSIDE the table: a before/after file written BEFORE any row is
+ * changed, plus the committed repair-ledger row. No customer data: contract ids, PIIDs and NAICS codes are
+ * public federal award identifiers.
  */
-export function provenanceNote(row, hash, dateIso) {
-  return `naics_code inferred from parent ${row.predecessor_piid} (was ${JSON.stringify(row.bad_value)}); `
-    + `repair-recompete-followon-naics plan ${hash} on ${dateIso.slice(0, 10)}`;
+export function provenanceRecord(plan, dateIso) {
+  return {
+    script: 'scripts/repair-recompete-followon-naics.mjs',
+    plan_hash: plan.hash,
+    created_at: dateIso,
+    non_naics_rows_at_plan: plan.total,
+    by_status: plan.byStatus,
+    rows: plan.resolvable.map((r) => ({
+      contract_id: r.contract_id,
+      parent_piid: r.predecessor_piid,
+      prior_naics: r.bad_value,
+      new_naics: r.new_naics,
+    })),
+  };
+}
+
+/** Repo-relative path of the provenance file for a plan. */
+export function provenancePath(plan, dateIso) {
+  return join('tasks', 'repairs', `${dateIso.slice(0, 10)}-recompete-naics-${plan.hash}.json`);
+}
+
+/**
+ * Write the provenance file under `baseDir` (the repo root). THROWS if it cannot be written; the script then
+ * rolls back without touching a row, so a repair can never happen without its trace.
+ */
+export function writeProvenanceFile(plan, dateIso, baseDir) {
+  const rel = provenancePath(plan, dateIso);
+  const abs = join(baseDir, rel);
+  mkdirSync(dirname(abs), { recursive: true });
+  writeFileSync(abs, `${JSON.stringify(provenanceRecord(plan, dateIso), null, 2)}\n`);
+  return rel;
 }
 
 /**
  * Apply ONLY the resolvable rows, each guarded on its current bad value (idempotent, and a row that
- * changed since planning is skipped, not overwritten). Returns rows actually updated.
+ * changed since planning is skipped, not overwritten). Returns rows actually updated. Changes naics_code only.
  *
  * contract_id is the table's conflict key (every writer upserts onConflict 'contract_id'), so each guarded
  * UPDATE touches at most one row. If that ever stopped holding, an UPDATE could touch several rows, the
  * returned count would no longer equal the resolvable count, and the script's postcondition ROLLS BACK.
  */
-export async function applyPlan(client, plan, dateIso = new Date().toISOString()) {
+export async function applyPlan(client, plan) {
   let updated = 0;
   for (const r of plan.resolvable) {
     const res = await client.query(
-      `UPDATE recompete_opportunities
-          SET naics_code = $1,
-              notes = concat_ws(' | ', NULLIF(btrim(notes), ''), $4::text)
+      `UPDATE recompete_opportunities SET naics_code = $1
         WHERE contract_id = $2 AND naics_code = $3`,
-      [r.new_naics, r.contract_id, r.bad_value, provenanceNote(r, plan.hash, dateIso)],
+      [r.new_naics, r.contract_id, r.bad_value],
     );
     updated += res.affectedRows ?? res.rowCount ?? 0;
   }
   return updated;
 }
 
-/** The repair-ledger row an operator commits after a successful --go run (docs/repair-ledger/<date>-…md). */
-export function ledgerRow(plan, updated, dateIso) {
+/** The repair-ledger row an operator commits (with the provenance file) after a successful --go run. */
+export function ledgerRow(plan, updated, dateIso, provenanceRel) {
   const day = dateIso.slice(0, 10);
   return `| ${day} | recompete_opportunities naics_code repair (follow-on "[object Object]" rows) | `
     + `scripts/repair-recompete-followon-naics.mjs --go: ${updated} rows set to their parent's NAICS (plan ${plan.hash}, `
-    + `${plan.total} non-NAICS rows at plan time, ${plan.total - updated} left unresolvable). Each row's notes carries the `
-    + `inference marker. | \`provenanceNote\` → \`scripts/lib/recompete-naics-repair.mjs\` | post-run: 0 resolvable rows still invalid | DONE |`;
+    + `${plan.total} non-NAICS rows at plan time, ${plan.total - updated} left unresolvable). The inferred values and `
+    + `their parents are recorded in ${provenanceRel}. | \`writeProvenanceFile\` → \`scripts/lib/recompete-naics-repair.mjs\` | `
+    + `post-run: 0 resolvable rows still invalid | DONE |`;
 }

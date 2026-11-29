@@ -14,19 +14,21 @@
  *       → applies ONLY if the live total and plan hash still equal the pinned ones (Eric approves the
  *         dry-run output first), then re-checks that every resolvable row is now valid.
  *
- * Touches ONLY naics_code (and appends a provenance marker to notes) on resolvable rows. Never sets a guessed
- * code. contract_id is the conflict key, so each guarded UPDATE touches at most one row; a non-unique
- * contract_id would make the updated count differ from the plan and the postcondition rolls back.
+ * Touches ONLY naics_code on resolvable rows. Never sets a guessed code. contract_id is the conflict key, so
+ * each guarded UPDATE touches at most one row; a non-unique contract_id would make the updated count differ
+ * from the plan and the postcondition rolls back.
  *
- * PROVENANCE: the repaired code is INFERRED from the parent. Each row's notes gets the marker, and a successful
- * run prints a repair-ledger row (plan hash, count, script, date) for the operator to commit.
+ * PROVENANCE: the repaired code is INFERRED from the parent, and the table has no column to say so. Before
+ * any row is updated, --go writes tasks/repairs/<date>-recompete-naics-<hash>.json (every row: contract_id,
+ * parent PIID, prior and new NAICS, plan hash). If that file cannot be written, nothing is updated. A
+ * successful run prints the repair-ledger row; commit it together with the provenance file.
  */
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import dotenv from 'dotenv';
 import pg from 'pg';
-import { buildPlan, applyPlan, ledgerRow, VALID_NAICS } from './lib/recompete-naics-repair.mjs';
+import { buildPlan, applyPlan, ledgerRow, writeProvenanceFile, VALID_NAICS } from './lib/recompete-naics-repair.mjs';
 
 const require = createRequire(import.meta.url);
 dotenv.config({ path: join(dirname(fileURLToPath(import.meta.url)), '..', '.env.local'), quiet: true });
@@ -69,18 +71,27 @@ async function main() {
     }
 
     const runAt = new Date().toISOString();
-    const updated = await applyPlan(client, plan, runAt);
+    let provenanceRel;
+    try {
+      provenanceRel = writeProvenanceFile(plan, runAt, join(dirname(fileURLToPath(import.meta.url)), '..'));
+    } catch (e) {
+      await client.query('ROLLBACK');
+      console.error(`✗ could not write the provenance file (${e.message}). Nothing was updated.`);
+      process.exit(5);
+    }
+    console.log(`provenance   : ${provenanceRel} (written before any update)`);
+    const updated = await applyPlan(client, plan);
     const after = await buildPlan(client);
     const stillBad = after.rows.filter((r) => plan.resolvable.some((p) => p.contract_id === r.contract_id)).length;
     if (updated !== plan.resolvable.length || stillBad !== 0) {
       await client.query('ROLLBACK');
-      console.error(`✗ postcondition failed (updated ${updated} of ${plan.resolvable.length}, ${stillBad} still bad). Rolled back.`);
+      console.error(`✗ postcondition failed (updated ${updated} of ${plan.resolvable.length}, ${stillBad} still bad). Rolled back; ${provenanceRel} describes a plan that was NOT applied, so delete it.`);
       process.exit(4);
     }
     await client.query('COMMIT');
     console.log(`✓ committed: ${updated} rows repaired; ${after.total} non-NAICS rows remain (unresolvable, left as they are).`);
-    console.log('\nAdd this row to docs/repair-ledger/ (a new <date>-recompete-naics-repair.md with the table header):');
-    console.log(ledgerRow(plan, updated, runAt));
+    console.log(`\nCommit ${provenanceRel} and add this row to docs/repair-ledger/ (a new <date>-recompete-naics-repair.md with the table header):`);
+    console.log(ledgerRow(plan, updated, runAt, provenanceRel));
   } catch (e) {
     await client.query('ROLLBACK').catch(() => {});
     throw e;
