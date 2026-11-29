@@ -245,9 +245,13 @@ Before this they ran only in the local pre-push hook, so a push that bypassed th
 | unranged-selects | an unranged select that can silently truncate | `scripts/audit-unranged-selects.mjs` |
 
 **unknown-zero allowlist:** `tests/fixtures/unknown-zero-allowlist.json`. It held 477 grandfathered sites when the gate
-shipped. Each entry names its file, the exact line text (whitespace-normalised, so moving a line does not break it) and
-a reason. Fixing a site: delete its entry. A new line where 0 really is the truth carries an inline reason:
-`// zero-ok: <why>`. Never re-baseline to get a push through.
+shipped and 561 after the detector widened (`Number(x.total) || 0`, template literals, multi-line). Each entry names
+its file, the exact line text (whitespace-normalised, so moving a line does not break it) and a reason. It is a
+**ratchet**: the recorded `count` only goes down; a fixed site leaves a stale entry that fails the gate until
+`--prune` removes it; growth needs `--allow-growth`, for a reviewed detector change only. A new line where 0 really is
+the truth carries an inline reason of 10+ characters: `// zero-ok: <why>`. Never re-baseline to get a push through.
+Known gaps (destructuring and parameter defaults, ternaries, reduce seeds, non-count names) are listed in the script
+header.
 
 ## Every bug fixed adds a check (2026-11-29)
 
