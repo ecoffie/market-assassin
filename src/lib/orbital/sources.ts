@@ -58,14 +58,18 @@ async function mergedPrs(prodSha: string | null, nowMs: number): Promise<MergedP
 }
 
 async function cronSummary(sinceIso: string): Promise<CronSummary | Unavailable> {
-  const { data, error } = await getReadClient().from('cron_job_runs').select('job_name,status,started_at').gte('started_at', sinceIso).order('started_at', { ascending: false }).limit(5000);
-  if (error) return unavailable(isMissingTable(error) ? 'cron_job_runs table missing' : `cron_job_runs read failed: ${error.message}`);
-  const rows = data ?? [];
-  if (rows.length === 5000) return unavailable('more than 5,000 cron runs in 24 h; summary would be partial');
-  const fails = rows.filter((r) => r.status === 'error' || r.status === 'timeout');
+  const db = getReadClient();
+  // total runs: an exact count, never a row read (PostgREST returns at most 1,000 rows, silently)
+  const total = await db.from('cron_job_runs').select('id', { count: 'exact', head: true }).gte('started_at', sinceIso);
+  if (total.error) return unavailable(isMissingTable(total.error) ? 'cron_job_runs table missing' : `cron_job_runs count failed: ${total.error.message}`);
+  if (total.count === null) return unavailable('cron_job_runs count unavailable');
+  const { data, error } = await db.from('cron_job_runs').select('job_name,started_at').gte('started_at', sinceIso).in('status', ['error', 'timeout']).order('started_at', { ascending: false }).limit(1000);
+  if (error) return unavailable(`cron_job_runs failures read failed: ${error.message}`);
+  const fails = data ?? [];
+  if (fails.length === 1000) return unavailable('1,000+ cron failures in 24 h; the per-job summary would be partial');
   const by = new Map<string, { failures: number; last_error_at: string }>();
   for (const f of fails) { const cur = by.get(f.job_name); if (cur) cur.failures++; else by.set(f.job_name, { failures: 1, last_error_at: f.started_at }); }
-  return { runs: rows.length, failures: fails.length, by_job: [...by].map(([job, v]) => ({ job, ...v })).sort((a, b) => b.failures - a.failures) };
+  return { runs: total.count, failures: fails.length, by_job: [...by].map(([job, v]) => ({ job, ...v })).sort((a, b) => b.failures - a.failures) };
 }
 
 async function credentialHealth(): Promise<CredHealth | null | Unavailable> {
