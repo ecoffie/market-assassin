@@ -21,15 +21,16 @@
  * sends collapsed from ~919/day to 1/day and nobody noticed for 4
  * days. This cron closes that detection gap.
  *
- * Auth: x-vercel-cron header, the cron dispatcher's
- * `Authorization: Bearer <CRON_SECRET>`, OR ?password=<ADMIN_PASSWORD>
- * for manual triggering.
+ * Auth: the cron dispatcher's `Authorization: Bearer <CRON_SECRET>`, or verified admin auth for a manual run (an admin
+ * session, a 2FA session token, or the admin password in the `x-admin-password` HEADER). The password is never read
+ * from the query string any more: a URL lands in access logs and browser history (Reviewer B, 2026-11-29).
  */
 
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { sendOpsAlert } from '@/lib/ops-alert';
 import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
+import { verifyAdminAuth } from '@/lib/admin-identity';
 import { judgeThroughput, windowSum, type AlertType, type ThroughputStatus } from './throughput';
 
 export const dynamic = 'force-dynamic';
@@ -93,14 +94,11 @@ interface TypeReport {
 }
 
 export async function GET(request: NextRequest) {
-  const isVercelCron = hasValidCronSecret(request);
-  const passwordOk = request.nextUrl.searchParams.get('password') === process.env.ADMIN_PASSWORD;
-  // The cron dispatcher fires this route with a Bearer CRON_SECRET header
-  // (see /api/cron/dispatch). Without this it returned 401 every night and the
-  // throughput watchdog was blind — it never ran.
-  const hasCronSecret =
-    !!process.env.CRON_SECRET && hasValidCronSecret(request);
-  if (!isVercelCron && !passwordOk && !hasCronSecret) {
+  // The cron dispatcher fires this route with a Bearer CRON_SECRET header (see /api/cron/dispatch). Without it this
+  // returned 401 every night and the throughput watchdog was blind.
+  const hasCronSecret = hasValidCronSecret(request);
+  const admin = hasCronSecret ? null : await verifyAdminAuth(request, request.headers.get('x-admin-password'));
+  if (!hasCronSecret && !admin?.ok) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
