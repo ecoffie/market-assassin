@@ -105,6 +105,8 @@ const nextConfig: NextConfig = {
     // Scoped to the ONE route that needs a browser rather than '/api/**/*' — 65MB on
     // every API function would be wasteful and risks the function size ceiling.
     '/api/cron/sync-dibbs/**/*': ['./node_modules/@sparticuz/chromium/bin/**/*'],
+    // The daily published-URL check reads its committed list at runtime (src/app/api/cron/published-urls).
+    '/api/cron/published-urls/**/*': ['./docs/ops/published-urls.txt'],
     // Same requirement, second browser route: the Market Research memo renders
     // HTML -> PDF for a contracting officer. Verified on prod 2026-08-17 — the
     // export answered `content-type: text/html` with the identical
