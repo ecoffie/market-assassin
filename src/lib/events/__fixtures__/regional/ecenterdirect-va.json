@@ -1,0 +1,38 @@
+[
+ {
+  "id": 5247,
+  "allDay": false,
+  "color": "#5072A7",
+  "textColor": "white",
+  "title": "In-Person Only: Finding Government Contracting Opportunities (Virginia Beach)",
+  "start": "2026-12-01T10:00:00-0500",
+  "end": "2026-12-01T12:00:00-0500"
+ },
+ {
+  "id": 5914,
+  "allDay": false,
+  "color": "#5072A7",
+  "textColor": "white",
+  "title": "LOCAL EVENT - Innovation for Impact: A National Security Technology Transfer Forum",
+  "start": "2026-12-01T07:00:00-0500",
+  "end": "2026-12-01T19:00:00-0500"
+ },
+ {
+  "id": 5316,
+  "allDay": false,
+  "color": "#6699CC",
+  "textColor": "white",
+  "title": "Webinar: Contract Requirements Related to Securing the U.S. Industrial Base",
+  "start": "2026-12-01T12:30:00-0500",
+  "end": "2026-12-01T13:30:00-0500"
+ },
+ {
+  "id": 5591,
+  "allDay": false,
+  "color": "#6699CC",
+  "textColor": "white",
+  "title": "Webinar: Intellectual Property and Data Rights for Federal Government Contractors",
+  "start": "2026-12-02T12:30:00-0500",
+  "end": "2026-12-02T14:00:00-0500"
+ }
+]
