@@ -178,6 +178,11 @@ export interface DocModel {
     generatedBy?: string;
     version?: number;
     parentVersion?: number;
+    /**
+     * Client Package v1 (tasks/client-package-v1-design.md): which versioned recipe produced this document, for which
+     * package and client. Stored only; never printed.
+     */
+    recipe?: { id: string; version: number; packageId?: string; clientWorkspaceId?: string; uei?: string };
   };
 }
 
