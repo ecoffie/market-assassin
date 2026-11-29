@@ -9,9 +9,12 @@
  *   3. merge     sequentially, with the pinned SHA; re-check mergeable before each; a refusal is skipped + recorded
  *   4. wait      until the production stamp CONTAINS the last merged commit (Vercel may skip intermediate builds)
  *   5. verify    once: the standard set + every merged PR's prod-check block; a Vercel firewall answer is UNVERIFIED
+ *   0. approval  who approved the batch: 'eric' (his "merge batch": LOW + MEDIUM) or 'reviewer' (an independent
+ *                reviewer: LOW only, and only while the revert-rate guard is not tripped). HIGH never rides a train.
  *   6. on fail   STOP, rank revert candidates (PRs whose own checks failed, then halves of the train), PREPARE draft
  *                revert PRs. Nothing is ever reverted, redeployed, promoted or rolled back here.
  */
+import { classifyRisk, describeGuard, revertGuard, type ChangedFile, type MainMerge, type RevertGuard, type RiskTier } from './risk-tier';
 import { evaluateStep, isFirewallResponse, parseProdChecks, type Check, type ObservedResponse } from './prod-check';
 
 export interface TrainItem { pr: number; sha: string }
@@ -34,7 +37,10 @@ export interface TrainDeps {
   getPr(pr: number): Promise<PrInfo>;
   /** Conclusion of the `verify` check run on a commit. */
   verifyState(sha: string): Promise<'success' | 'failure' | 'pending' | 'missing'>;
-  changedFiles(pr: number): Promise<string[]>;
+  /** Changed files; with status + patch where available (needed to call a new script LOW). */
+  changedFiles(pr: number): Promise<Array<ChangedFile | string>>;
+  /** Commits on main (first-parent) since an ISO time, with full messages. Feeds the revert-rate guard. */
+  recentMainMerges(sinceIso: string): Promise<MainMerge[]>;
   /** True when `ancestor` is reachable from `descendant` (or equal). */
   isAncestor(ancestor: string, descendant: string): Promise<boolean>;
   mainTip(): Promise<string>;
@@ -53,19 +59,8 @@ export interface TrainDeps {
   log(line: string): void;
 }
 
-// ── high-risk paths: these never ride a train ─────────────────────────────────────────────────────────────────────
-export const HIGH_RISK_PATTERNS: Array<{ label: string; re: RegExp }> = [
-  { label: 'payments/Stripe', re: /(^|\/)(stripe|payments?|billing|checkout)(\/|[-_.]|$)|webhooks?\/stripe/i },
-  { label: 'auth/access control', re: /(^|\/)(auth|access|two-factor|mfa|oauth)(\/|[-_.]|$)|api-auth\.ts$|admin-identity\.ts$|(^|\/)src\/proxy\.ts$|(^|\/)middleware\.ts$/i },
-  { label: 'database migrations', re: /^supabase\/migrations\//i },
-  { label: 'env/flags', re: /(^|\/)\.env(\.|$)|(^|\/)vercel\.json$|(^|\/)flags?\.ts$|feature-flags?/i },
-];
-
-export function highRiskHits(files: string[]): string[] {
-  const hits = new Set<string>();
-  for (const f of files) for (const p of HIGH_RISK_PATTERNS) if (p.re.test(f)) hits.add(`${p.label}: ${f}`);
-  return [...hits];
-}
+// ── risk tiers + revert guard live in ./risk-tier (re-exported for existing callers) ────────────────────────────────
+export { HIGH_RISK_PATTERNS, highRiskHits } from './risk-tier';
 
 // ── the standard production checks (run before and after) ─────────────────────────────────────────────────────────
 export interface StandardCheck { name: string; method: 'GET' | 'POST'; url: string; expect: number[]; redirectTo?: string }
@@ -124,15 +119,19 @@ export async function runDeclaredCheck(c: Check, pr: number, deps: TrainDeps): P
 }
 
 // ── preflight ─────────────────────────────────────────────────────────────────────────────────────────────────────
-export interface Preflight { pr: number; sha: string; ok: boolean; reasons: string[]; stackedOn: number | null; info: PrInfo | null }
+export type ApprovedBy = 'eric' | 'reviewer';
+export interface Preflight { pr: number; sha: string; ok: boolean; reasons: string[]; stackedOn: number | null; info: PrInfo | null; tier: RiskTier | null }
 
-export async function preflight(items: TrainItem[], deps: TrainDeps): Promise<Preflight[]> {
+export interface PreflightOpts { approvedBy: ApprovedBy; guard: RevertGuard | null }
+
+export async function preflight(items: TrainItem[], deps: TrainDeps, opts: PreflightOpts = { approvedBy: 'eric', guard: null }): Promise<Preflight[]> {
   const out: Preflight[] = [];
   const headRefs = new Map<string, TrainItem>();
   for (const it of items) {
     const reasons: string[] = [];
     let info: PrInfo | null = null;
     let stackedOn: number | null = null;
+    let tier: RiskTier | null = null;
     try { info = await deps.getPr(it.pr); } catch (e) { reasons.push(`PR unreadable: ${(e as Error).message}`); }
     if (info) {
       if (info.merged) reasons.push('already merged');
@@ -146,11 +145,17 @@ export async function preflight(items: TrainItem[], deps: TrainDeps): Promise<Pr
         else if (!(await deps.isAncestor(base.sha, info.headSha))) reasons.push(`stacked on #${base.pr} but its head does not contain #${base.pr}'s pinned ${base.sha.slice(0, 9)}`);
         else stackedOn = base.pr;
       }
-      const risky = highRiskHits(await deps.changedFiles(it.pr));
-      if (risky.length) reasons.push(`high-risk paths (release one at a time): ${risky.join(', ')}`);
+      const risk = classifyRisk(await deps.changedFiles(it.pr));
+      tier = risk.tier;
+      if (risk.tier === 'HIGH') reasons.push(`HIGH risk (release one at a time, with Eric's OK): ${risk.reasons.join(', ')}`);
+      else if (opts.approvedBy === 'reviewer') {
+        if (risk.tier === 'MEDIUM') reasons.push(`MEDIUM risk needs Eric's batch approval: ${risk.reasons.slice(0, 3).join(', ')}${risk.reasons.length > 3 ? ', …' : ''}`);
+        else if (!opts.guard) reasons.push('revert-rate guard unavailable: LOW auto-merge needs it, so this needs Eric\'s approval');
+        else if (opts.guard.tripped) reasons.push(`revert-rate guard tripped (${opts.guard.reason}): needs Eric's approval`);
+      }
       headRefs.set(info.headRef, it);
     }
-    out.push({ pr: it.pr, sha: it.sha, ok: reasons.length === 0, reasons, stackedOn, info });
+    out.push({ pr: it.pr, sha: it.sha, ok: reasons.length === 0, reasons, stackedOn, info, tier });
   }
   return out;
 }
@@ -160,7 +165,9 @@ export interface TrainReport {
   started: boolean;
   dry: boolean;
   aborted_reason: string | null;
-  preflight: Array<{ pr: number; ok: boolean; reasons: string[] }>;
+  approved_by: ApprovedBy;
+  revert_guard: RevertGuard | null;
+  preflight: Array<{ pr: number; ok: boolean; tier: RiskTier | null; reasons: string[] }>;
   merged: Array<{ pr: number; sha: string; merge_sha: string }>;
   skipped: Array<{ pr: number; reason: string }>;
   live_stamp: string | null;
@@ -171,11 +178,21 @@ export interface TrainReport {
 }
 
 export const STAMP_TIMEOUT_MS = 30 * 60_000;
+const REVERT_WINDOW_MS = 7 * 86_400_000;
 export const STAMP_POLL_MS = 30_000;
 const MERGEABLE_TRIES = 5;
 
-export async function runTrain(items: TrainItem[], deps: TrainDeps, opts: { dry: boolean }): Promise<TrainReport> {
-  const report: TrainReport = { started: false, dry: opts.dry, aborted_reason: null, preflight: [], merged: [], skipped: [], live_stamp: null, checks: [], outcome: 'aborted', revert_candidates: [], revert_prs: [] };
+export async function runTrain(items: TrainItem[], deps: TrainDeps, opts: { dry: boolean; approvedBy?: ApprovedBy }): Promise<TrainReport> {
+  const approvedBy: ApprovedBy = opts.approvedBy ?? 'eric';
+  const report: TrainReport = { started: false, dry: opts.dry, approved_by: approvedBy, revert_guard: null, aborted_reason: null, preflight: [], merged: [], skipped: [], live_stamp: null, checks: [], outcome: 'aborted', revert_candidates: [], revert_prs: [] };
+
+  // 0. revert-rate guard first, so even an aborted train reports it
+  try {
+    const merges = await deps.recentMainMerges(new Date(deps.now() - REVERT_WINDOW_MS).toISOString());
+    report.revert_guard = revertGuard(merges, deps.now());
+  } catch (e) {
+    deps.log(`revert-rate guard unavailable: ${(e as Error).message}`);
+  }
 
   // 1. production settled on main, and healthy before we touch anything
   const [tip, stamp] = await Promise.all([deps.mainTip(), deps.servingSha()]);
@@ -186,9 +203,9 @@ export async function runTrain(items: TrainItem[], deps: TrainDeps, opts: { dry:
   const badBefore = before.filter((c) => c.state !== 'pass');
   if (badBefore.length) { report.checks = before; report.aborted_reason = `production is not healthy before the train: ${badBefore.map((c) => `${c.name} ${c.state}`).join(', ')}`; return report; }
 
-  // 2. preflight
-  const pf = await preflight(items, deps);
-  report.preflight = pf.map((p) => ({ pr: p.pr, ok: p.ok, reasons: p.reasons }));
+  // 2. preflight (with the revert-rate guard read above)
+  const pf = await preflight(items, deps, { approvedBy, guard: report.revert_guard });
+  report.preflight = pf.map((p) => ({ pr: p.pr, ok: p.ok, tier: p.tier, reasons: p.reasons }));
   for (const p of pf) if (!p.ok) report.skipped.push({ pr: p.pr, reason: `preflight: ${p.reasons.join('; ')}` });
   if (opts.dry) { report.outcome = 'dry_run'; return report; }
   report.started = true;
@@ -292,6 +309,9 @@ export function summary(r: TrainReport): string {
     const prepared = r.revert_prs.filter((x) => x.revert_pr).map((x) => `#${x.revert_pr} (reverts #${x.pr})`);
     lines.push(prepared.length ? `Draft revert PRs prepared, NOT merged: ${prepared.join(', ')}. A revert needs Eric's word.` : 'No revert PR could be prepared automatically.');
   }
+  if (r.revert_guard) lines.push(describeGuard(r.revert_guard));
+  else lines.push('Revert rate: unavailable (could not read main). LOW auto-merge is off for this train.');
+  lines.push(`Approved by: ${r.approved_by === 'eric' ? 'Eric (LOW + MEDIUM may ride)' : 'independent reviewer (LOW only)'}. Tiers: ${r.preflight.map((p) => `#${p.pr} ${p.tier ?? '?'}`).join(', ') || 'none'}.`);
   if (r.skipped.length) lines.push(`Skipped: ${r.skipped.map((s) => `#${s.pr} (${s.reason})`).join('; ')}.`);
   return lines.join('\n');
 }

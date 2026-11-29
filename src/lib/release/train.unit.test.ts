@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { highRiskHits, preflight, revertCandidates, runTrain, summary, type PrInfo, type TrainDeps } from './train';
 import type { ObservedResponse } from './prod-check';
+import type { MainMerge } from './risk-tier';
 
 const SHA = (n: number) => `${String(n).padStart(4, '0')}`.repeat(10); // 40 hex-ish chars
 const MAIN0 = 'aaaa'.repeat(10);
@@ -21,6 +22,7 @@ function world(opts: {
   http?: (method: string, url: string) => ObservedResponse;
   stampAfterMerges?: (merges: string[]) => string;
   refuse?: number[];
+  mainMerges?: MainMerge[] | 'error';
 }) {
   const prs = new Map(opts.prs.map((p) => [p.number, { ...p }]));
   const merges: string[] = [];
@@ -38,6 +40,7 @@ function world(opts: {
     getPr: async (n) => ({ ...prs.get(n)! }),
     verifyState: async (sha) => opts.verify?.[sha] ?? 'success',
     changedFiles: async (n) => opts.files?.[n] ?? ['src/lib/ops/something.ts'],
+    recentMainMerges: async () => { if (opts.mainMerges === 'error') throw new Error('gh down'); return opts.mainMerges ?? []; },
     isAncestor: async (a, d) => a === d || ancestry.has(`${a}>${d}`),
     mainTip: async () => MAIN0,
     servingSha: async () => stamp,
@@ -91,7 +94,7 @@ describe('preflight', () => {
     expect(p[0]!.reasons.join()).toMatch(/head moved/);
     expect(p[1]!.reasons.join()).toMatch(/verify is failure/);
     expect(p[2]!.reasons.join()).toMatch(/not mergeable/);
-    expect(p[3]!.reasons.join()).toMatch(/high-risk/);
+    expect(p[3]!.reasons.join()).toMatch(/HIGH risk/);
     expect(p[4]!.reasons.join()).toMatch(/not main/);
   });
 
@@ -181,6 +184,41 @@ describe('runTrain', () => {
     const r = await runTrain([{ pr: 1, sha: SHA(1) }, { pr: 2, sha: SHA(2) }], w.deps, { dry: false });
     expect(w.calls.retarget).toEqual([2]);
     expect(r.merged.map((m) => m.pr)).toEqual([1, 2]);
+  });
+});
+
+describe('approval and the revert-rate guard', () => {
+  const DOCS = ['docs/a.md', 'src/lib/a.unit.test.ts'];
+  const revertMerges = (k: number): MainMerge[] => Array.from({ length: k }, (_, i) => ({ sha: `r${i}`, message: `Merge pull request #${i} from ecoffie/revert-${i}-x\n\nRevert "x"`, date: new Date(0).toISOString() }));
+
+  it("a reviewer's approval lets LOW ride and refuses MEDIUM; Eric's lets both ride; HIGH never rides", async () => {
+    const files = { 1: DOCS, 2: ['src/components/app/Toast.tsx'], 3: ['src/lib/api-auth.ts'] };
+    const items = [1, 2, 3].map((n) => ({ pr: n, sha: SHA(n) }));
+    const rev = await runTrain(items, world({ prs: [pr(1), pr(2), pr(3)], files }).deps, { dry: true, approvedBy: 'reviewer' });
+    expect(rev.preflight.map((p) => [p.tier, p.ok])).toEqual([['LOW', true], ['MEDIUM', false], ['HIGH', false]]);
+    expect(rev.preflight[1]!.reasons.join()).toMatch(/needs Eric's batch approval/);
+    const eric = await runTrain(items, world({ prs: [pr(1), pr(2), pr(3)], files }).deps, { dry: true, approvedBy: 'eric' });
+    expect(eric.preflight.map((p) => p.ok)).toEqual([true, true, false]);
+    expect(summary(eric)).toMatch(/Tiers: #1 LOW, #2 MEDIUM, #3 HIGH/);
+  });
+
+  it('a tripped guard (2 reverts in 7 days) refuses LOW on a reviewer approval, and the rate is in the report', async () => {
+    const w = world({ prs: [pr(1)], files: { 1: DOCS }, mainMerges: revertMerges(2) });
+    const r = await runTrain([{ pr: 1, sha: SHA(1) }], w.deps, { dry: true, approvedBy: 'reviewer' });
+    expect(r.revert_guard).toMatchObject({ reverts: 2, tripped: true });
+    expect(r.preflight[0]).toMatchObject({ ok: false, tier: 'LOW' });
+    expect(r.preflight[0]!.reasons.join()).toMatch(/revert-rate guard tripped/);
+    expect(summary(r)).toMatch(/Revert rate \(7 days\): 2 reverts \/ 2 merged PRs = 100\.0% — GUARD TRIPPED/);
+    // Eric's own approval is not blocked by the guard
+    const e = await runTrain([{ pr: 1, sha: SHA(1) }], world({ prs: [pr(1)], files: { 1: DOCS }, mainMerges: revertMerges(2) }).deps, { dry: true, approvedBy: 'eric' });
+    expect(e.preflight[0]!.ok).toBe(true);
+  });
+
+  it('when main cannot be read, the guard is unknown and LOW auto-merge is off (never assumed open)', async () => {
+    const r = await runTrain([{ pr: 1, sha: SHA(1) }], world({ prs: [pr(1)], files: { 1: DOCS }, mainMerges: 'error' }).deps, { dry: true, approvedBy: 'reviewer' });
+    expect(r.revert_guard).toBeNull();
+    expect(r.preflight[0]!.ok).toBe(false);
+    expect(summary(r)).toMatch(/Revert rate: unavailable/);
   });
 });
 

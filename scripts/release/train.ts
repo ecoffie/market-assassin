@@ -5,7 +5,10 @@
  *
  *   npx tsx scripts/release/train.ts 2722:c35751110 2725:745bd953e --dry     # preflight only, merges nothing
  *   npx tsx scripts/release/train.ts 2722:c35751110 2725:745bd953e           # the release (Eric's "merge batch")
- *   options: --json <file>  write the machine-readable report
+ *   options: --approved-by eric|reviewer   REQUIRED for a live run. eric = his "merge batch" (LOW + MEDIUM ride);
+ *                                          reviewer = an independent reviewer's approval (LOW only, and only while
+ *                                          the revert-rate guard is not tripped). HIGH never rides a train.
+ *            --json <file>  write the machine-readable report
  *
  * Runs only on an approved batch (N:SHA pins from the release controller's chat). It never runs vercel
  * --prod/promote/rollback/redeploy and never merges a revert: on a failed check it STOPS and prepares draft revert PRs.
@@ -15,7 +18,8 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { runTrain, summary, type PrInfo, type TrainDeps } from '../../src/lib/release/train';
+import { runTrain, summary, type ApprovedBy, type PrInfo, type TrainDeps } from '../../src/lib/release/train';
+import type { ChangedFile, MainMerge } from '../../src/lib/release/risk-tier';
 import type { ObservedResponse } from '../../src/lib/release/prod-check';
 import { REPO, getSettled, gh, sleep } from './lib/production';
 
@@ -46,14 +50,25 @@ async function verifyState(sha: string): Promise<'success' | 'failure' | 'pendin
   return 'missing';
 }
 
-async function changedFiles(n: number): Promise<string[]> {
-  const out: string[] = [];
+async function changedFiles(n: number): Promise<ChangedFile[]> {
+  const out: ChangedFile[] = [];
   for (let page = 1; page <= 30; page++) {
-    const files = await gh<Array<{ filename: string }>>(`repos/${REPO}/pulls/${n}/files?per_page=100&page=${page}`);
-    out.push(...files.map((f) => f.filename));
+    const files = await gh<Array<{ filename: string; status: string; patch?: string }>>(`repos/${REPO}/pulls/${n}/files?per_page=100&page=${page}`);
+    out.push(...files.map((f) => ({ filename: f.filename, status: f.status, patch: f.patch })));
     if (files.length < 100) break;
   }
   return out;
+}
+
+/** Merge commits (two or more parents) on main since `sinceIso`, for the revert-rate guard. */
+async function recentMainMerges(sinceIso: string): Promise<MainMerge[]> {
+  const out: MainMerge[] = [];
+  for (let page = 1; page <= 20; page++) {
+    const commits = await gh<Array<{ sha: string; parents: unknown[]; commit: { message: string; committer: { date: string } } }>>(`repos/${REPO}/commits?sha=main&since=${encodeURIComponent(sinceIso)}&per_page=100&page=${page}`);
+    for (const c of commits) if (c.parents.length >= 2) out.push({ sha: c.sha, message: c.commit.message, date: c.commit.committer.date });
+    if (commits.length < 100) return out;
+  }
+  throw new Error('more than 2,000 commits on main in the window; refusing to guess the revert rate');
 }
 
 async function isAncestor(ancestor: string, descendant: string): Promise<boolean> {
@@ -114,7 +129,7 @@ function parseItems(argv: string[]) {
     const [pr, sha] = a.split(':');
     return { pr: Number(pr), sha: sha!.toLowerCase() };
   });
-  const bad = argv.filter((a) => !a.startsWith('--') && !/^\d+:[0-9a-fA-F]{7,40}$/.test(a) && argv[argv.indexOf(a) - 1] !== '--json');
+  const bad = argv.filter((a) => !a.startsWith('--') && !/^\d+:[0-9a-fA-F]{7,40}$/.test(a) && !['--json', '--approved-by'].includes(argv[argv.indexOf(a) - 1] ?? ''));
   return { items, bad };
 }
 
@@ -122,15 +137,19 @@ async function main(): Promise<number> {
   const argv = process.argv.slice(2);
   const { items, bad } = parseItems(argv);
   if (!items.length || bad.length) {
-    console.error('usage: train.ts <PR:SHA> [<PR:SHA> ...] [--dry] [--json report.json]');
+    console.error('usage: train.ts <PR:SHA> [<PR:SHA> ...] --approved-by eric|reviewer [--dry] [--json report.json]');
     if (bad.length) console.error(`  not PR:SHA: ${bad.join(' ')}`);
     return 2;
   }
   const dry = argv.includes('--dry');
   const jsonOut = argv.includes('--json') ? argv[argv.indexOf('--json') + 1] : undefined;
+  const approvedRaw = argv.includes('--approved-by') ? argv[argv.indexOf('--approved-by') + 1] : undefined;
+  if (approvedRaw !== undefined && approvedRaw !== 'eric' && approvedRaw !== 'reviewer') { console.error('--approved-by must be eric or reviewer'); return 2; }
+  if (!dry && !approvedRaw) { console.error('a live train needs --approved-by eric|reviewer (who approved this batch)'); return 2; }
+  const approvedBy: ApprovedBy = (approvedRaw as ApprovedBy | undefined) ?? 'reviewer';
 
   const deps: TrainDeps = {
-    getPr, verifyState, changedFiles, isAncestor, servingSha, http, prepareRevert,
+    getPr, verifyState, changedFiles, recentMainMerges, isAncestor, servingSha, http, prepareRevert,
     sleep: async (ms) => { await sleep(ms); },
     mainTip: async () => (await gh<{ sha: string }>(`repos/${REPO}/commits/main`)).sha,
     merge: async (n, sha) => {
@@ -146,10 +165,10 @@ async function main(): Promise<number> {
     log: (l) => console.log(`  ${l}`),
   };
 
-  console.log(`Release train (${dry ? 'dry run' : 'LIVE'}): ${items.map((i) => `#${i.pr}@${i.sha.slice(0, 9)}`).join(' ')}`);
-  const report = await runTrain(items, deps, { dry });
+  console.log(`Release train (${dry ? 'dry run' : 'LIVE'}, approved by ${approvedBy}): ${items.map((i) => `#${i.pr}@${i.sha.slice(0, 9)}`).join(' ')}`);
+  const report = await runTrain(items, deps, { dry, approvedBy });
   if (jsonOut) writeFileSync(jsonOut, JSON.stringify(report, null, 2));
-  for (const p of report.preflight) console.log(`  preflight #${p.pr}: ${p.ok ? 'ok' : `REFUSED: ${p.reasons.join('; ')}`}`);
+  for (const p of report.preflight) console.log(`  preflight #${p.pr} [${p.tier ?? '?'}]: ${p.ok ? 'ok' : `REFUSED: ${p.reasons.join('; ')}`}`);
   for (const c of report.checks) console.log(`  ${c.state === 'pass' ? '✓' : c.state === 'fail' ? '✗' : '?'} ${c.pr ? `#${c.pr} ` : ''}${c.name}: ${c.detail}`);
   console.log(`\n${summary(report)}`);
   if (report.outcome === 'verified' || report.outcome === 'dry_run') return 0;

@@ -1,0 +1,150 @@
+/**
+ * Risk tiers for a PR, computed from its changed files (Eric via Agent 4 v3, 2026-11-29). The policy is in
+ * docs/agents/release-trains.md:
+ *   LOW    may ride a release train on an independent reviewer's approval
+ *   MEDIUM goes in Eric's morning batch
+ *   HIGH   releases one at a time, with Eric's explicit OK
+ *
+ * Rules (any HIGH file makes the PR HIGH; the PR is LOW only when EVERY file is LOW):
+ *   HIGH   Stripe/payments · auth/access control/session/OAuth · supabase/migrations · env/flag files ·
+ *          release tooling that can merge or deploy (and the files that state release authority) · a script that
+ *          carries a production write switch (--go / --apply)
+ *   LOW    docs/**, tasks/**, *.md (except release-authority docs) · test files and fixtures · a NEW script with no
+ *          production write path (the whole file is in the diff and has no write marker)
+ *   MEDIUM everything else, including a modified script, whose unchanged lines are not visible in the diff
+ *
+ * The classifier is deliberately conservative: when it cannot see enough to call a file LOW, the file is MEDIUM.
+ */
+
+export type RiskTier = 'LOW' | 'MEDIUM' | 'HIGH';
+
+export interface ChangedFile {
+  filename: string;
+  /** GitHub's file status: added, modified, removed, renamed, … */
+  status?: string;
+  /** The unified diff for this file, when GitHub returns one (it omits it for very large or binary files). */
+  patch?: string;
+}
+
+export interface RiskResult { tier: RiskTier; reasons: string[]; files: Array<{ filename: string; tier: RiskTier; reason: string }> }
+
+export const HIGH_RISK_PATTERNS: Array<{ label: string; re: RegExp }> = [
+  { label: 'payments/Stripe', re: /(^|\/)(stripe|payments?|billing|checkout)(\/|[-_.]|$)|webhooks?\/stripe/i },
+  { label: 'auth/access control', re: /(^|\/)(auth|access|session|sessions|two-factor|mfa|oauth)(\/|[-_.]|$)|api-auth\.ts$|admin-identity\.ts$|(^|\/)src\/proxy\.ts$|(^|\/)middleware\.ts$/i },
+  { label: 'database migrations', re: /^supabase\/migrations\/|(^|\/)scripts\/migrate[^/]*$/i },
+  { label: 'env/flags', re: /(^|\/)\.env(\.|$)|(^|\/)vercel\.json$|(^|\/)flags?\.ts$|feature-flags?/i },
+  {
+    label: 'release tooling/authority',
+    re: /^(scripts\/release\/|src\/lib\/release\/|\.github\/workflows\/|\.githooks\/|scripts\/prepush[^/]*|scripts\/audit-claude-md\.mjs$|CLAUDE\.md$|docs\/agents\/(release-and-worktrees|release-trains|nightly-team)\.md$|docs\/agents\/claude-md-anchor-manifest\.json$)/,
+  },
+];
+
+/** Text in a script that means it can write to production (or send, merge, deploy). */
+export const WRITE_MARKERS: RegExp[] = [
+  /--go\b/, /--apply\b/, /--write\b/, /--commit\b/,
+  /\.(insert|update|upsert|delete)\s*\(/, /\.rpc\s*\(/,
+  /method:\s*['"](POST|PUT|PATCH|DELETE)['"]/i, /['"]-X['"],\s*['"](POST|PUT|PATCH|DELETE)['"]/i,
+  /\bsendEmail\s*\(/, /\bsendOpsAlert\s*\(/,
+  /\b(execFileSync|execSync|spawnSync|spawn|exec)\s*\(\s*['"`](gh|vercel|git|psql|supabase)\b/,
+];
+
+const LOW_DOC = /^(docs|tasks)\/|\.md$/i;
+const TEST_FILE = /(^|\/)(__tests__|__fixtures__|fixtures)\/|\.(unit\.)?(test|spec)\.[cm]?[jt]sx?$|(^|\/)tests?\//i;
+const SCRIPT = /^scripts\/.*\.[cm]?[jt]s$/i;
+/** A script-level write switch: a HIGH reason even before we look for LOW. */
+const WRITE_SWITCH = /(['"`])--(go|apply)\1|argv\.includes\(\s*['"`]--(go|apply)['"`]\s*\)/;
+
+/** Only the lines a patch ADDS (or, for a new file, the whole file). Removed lines are not in the result. */
+function addedText(patch: string | undefined): string {
+  if (!patch) return '';
+  return patch.split('\n').filter((l) => l.startsWith('+') && !l.startsWith('+++')).map((l) => l.slice(1)).join('\n');
+}
+
+export function classifyFile(f: ChangedFile | string): { filename: string; tier: RiskTier; reason: string } {
+  const file: ChangedFile = typeof f === 'string' ? { filename: f } : f;
+  const name = file.filename;
+  for (const p of HIGH_RISK_PATTERNS) if (p.re.test(name)) return { filename: name, tier: 'HIGH', reason: `${p.label}: ${name}` };
+  const added = addedText(file.patch);
+  if (SCRIPT.test(name) && WRITE_SWITCH.test(added)) return { filename: name, tier: 'HIGH', reason: `production write switch (--go/--apply): ${name}` };
+  if (TEST_FILE.test(name)) return { filename: name, tier: 'LOW', reason: `test: ${name}` };
+  if (LOW_DOC.test(name)) return { filename: name, tier: 'LOW', reason: `docs: ${name}` };
+  if (SCRIPT.test(name)) {
+    if (file.status !== 'added' || !file.patch) return { filename: name, tier: 'MEDIUM', reason: `modified script (unchanged lines not visible): ${name}` };
+    const hit = WRITE_MARKERS.find((re) => re.test(added));
+    return hit
+      ? { filename: name, tier: 'MEDIUM', reason: `script with a write path (${hit.source}): ${name}` }
+      : { filename: name, tier: 'LOW', reason: `new script, no write path: ${name}` };
+  }
+  return { filename: name, tier: 'MEDIUM', reason: `product code: ${name}` };
+}
+
+export function classifyRisk(files: Array<ChangedFile | string>): RiskResult {
+  const per = files.map(classifyFile);
+  if (per.length === 0) return { tier: 'MEDIUM', reasons: ['no changed files reported'], files: [] };
+  const tier: RiskTier = per.some((x) => x.tier === 'HIGH') ? 'HIGH' : per.every((x) => x.tier === 'LOW') ? 'LOW' : 'MEDIUM';
+  const reasons = per.filter((x) => x.tier === tier).map((x) => x.reason);
+  return { tier, reasons, files: per };
+}
+
+/** Back-compat for the train's preflight: the HIGH reasons only. */
+export function highRiskHits(files: Array<ChangedFile | string>): string[] {
+  return [...new Set(files.map(classifyFile).filter((x) => x.tier === 'HIGH').map((x) => x.reason))];
+}
+
+// ── revert-rate guard ─────────────────────────────────────────────────────────────────────────────────────────────
+
+export interface MainMerge { sha: string; message: string; date: string }
+
+export interface RevertGuard {
+  window_days: number;
+  merged: number;
+  reverts: number;
+  revert_shas: string[];
+  /** reverts / merged, or null when nothing merged in the window. */
+  rate: number | null;
+  tripped: boolean;
+  reason: string | null;
+}
+
+export const REVERT_WINDOW_DAYS = 7;
+export const REVERT_RATE_LIMIT = 0.01;
+export const REVERT_COUNT_LIMIT = 2;
+
+/**
+ * A merge commit is a revert when its title, or the PR title GitHub puts in the body, starts with "Revert", or when
+ * the merged branch is a revert branch (GitHub's `revert-NNNN-…` or the train's `revert/pr-…`).
+ */
+export function isRevertMerge(message: string): boolean {
+  const lines = message.split('\n').map((l) => l.trim());
+  const title = lines[0] ?? '';
+  if (/^revert\b/i.test(title)) return true;
+  if (/^Merge pull request #\d+ from \S+\/(revert-\d+|revert\/)/i.test(title)) return true;
+  const prTitle = lines.slice(1).find((l) => l.length > 0) ?? '';
+  return /^Merge pull request #\d+/i.test(title) && /^revert\b/i.test(prTitle);
+}
+
+/**
+ * `merges` = MERGE commits on main (two or more parents), so a `git revert` commit inside a revert PR's branch is not
+ * counted twice. Merged PRs = "Merge pull request #N" commits; reverts = those that are reverts. All PRs count, not only
+ * agent PRs: a human revert is just as much a signal, and the stricter count is the safer default.
+ */
+export function revertGuard(merges: MainMerge[], nowMs: number, windowDays = REVERT_WINDOW_DAYS): RevertGuard {
+  const since = nowMs - windowDays * 86_400_000;
+  const inWindow = merges.filter((m) => Date.parse(m.date) >= since);
+  const prMerges = inWindow.filter((m) => /^Merge pull request #\d+/i.test(m.message));
+  const reverts = inWindow.filter((m) => isRevertMerge(m.message));
+  const merged = prMerges.length;
+  const rate = merged > 0 ? reverts.length / merged : null;
+  const overCount = reverts.length >= REVERT_COUNT_LIMIT;
+  const overRate = rate !== null && rate > REVERT_RATE_LIMIT;
+  const tripped = overCount || overRate;
+  const reason = !tripped ? null
+    : overCount ? `${reverts.length} reverts on main in ${windowDays} days (the guard trips at ${REVERT_COUNT_LIMIT})`
+      : `revert rate ${(rate! * 100).toFixed(1)}% over ${windowDays} days (limit ${REVERT_RATE_LIMIT * 100}%)`;
+  return { window_days: windowDays, merged, reverts: reverts.length, revert_shas: reverts.map((r) => r.sha), rate, tripped, reason };
+}
+
+export function describeGuard(g: RevertGuard): string {
+  const rate = g.rate === null ? 'n/a' : `${(g.rate * 100).toFixed(1)}%`;
+  return `Revert rate (${g.window_days} days): ${g.reverts} revert${g.reverts === 1 ? '' : 's'} / ${g.merged} merged PRs = ${rate}${g.tripped ? ` — GUARD TRIPPED: ${g.reason}. LOW auto-merge is off; every PR needs Eric's approval.` : '.'}`;
+}

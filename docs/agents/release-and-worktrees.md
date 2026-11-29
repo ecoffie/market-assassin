@@ -259,14 +259,18 @@ session); never put credentials in a PR. `--checks-file <path>` runs checks for 
 ## Release trains (`scripts/release/train.ts`, 2026-11-29)
 
 Release an approved batch with ONE production build and ONE verification:
-`npx tsx scripts/release/train.ts <PR:SHA> ... [--dry] [--json report.json]` (pins from the release controller's chat).
+`npx tsx scripts/release/train.ts <PR:SHA> ... --approved-by eric|reviewer [--dry] [--json report.json]` (pins from the
+release controller's chat). `--approved-by` is required for a live run.
+0. **Revert-rate guard:** merge commits on main over 7 days. Two reverts, or a rate above 1% of merged PRs, trips it.
+   The rate is always printed in the report.
 1. **Settle:** production must serve main (the `maps-account-build` stamp on /opportunity-map equals the main tip) and
    pass the standard checks. Otherwise nothing starts.
 2. **Preflight, per PR:**
    - head == pinned SHA, `verify` green on it, mergeable;
    - base main, or stacked on an earlier train PR whose pinned head it contains;
-   - no high-risk paths (payments/Stripe, auth/access control, `supabase/migrations`, env/flags). Those release one
-     at a time.
+   - its **risk tier** (`src/lib/release/risk-tier.ts`) allows it. HIGH never rides; MEDIUM rides only on
+     `--approved-by eric`; LOW also rides on `--approved-by reviewer`, but only while the guard is open (a tripped or
+     unreadable guard refuses it). Tier rules and the policy: `docs/agents/release-trains.md`.
 3. **Merge sequentially** with the pinned SHA. A refusal (conflict) is skipped and recorded; the rest continue.
 4. **Wait** until the production stamp **contains** the last merge (Vercel may skip intermediate builds).
 5. **Verify once:** the standard set plus every merged PR's `prod-check` block. A Vercel firewall answer is
@@ -276,4 +280,4 @@ Release an approved batch with ONE production build and ONE verification:
    - draft revert PRs are **prepared, never merged**. A revert is a merge to main and needs Eric's word.
    - Nothing here runs `vercel --prod`, promote, rollback or redeploy.
 
-Logic and tests: `src/lib/release/train.ts`.
+Logic and tests: `src/lib/release/train.ts`, `src/lib/release/risk-tier.ts`.
