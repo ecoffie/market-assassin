@@ -181,6 +181,18 @@ export interface ObservedResponse {
   status: number;
   location: string | null;
   body: string;
+  /** Vercel Firewall's `x-vercel-mitigated` header (e.g. "challenge"), or null. */
+  mitigated?: string | null;
+}
+
+/**
+ * True when Vercel's firewall answered instead of the app (bot challenge or deny), e.g. a 403 with
+ * `x-vercel-mitigated: challenge`. Measured 2026-11-29: about 1 in 4 rapid repeat requests to getmindy.ai/blog got
+ * one. Such a response says nothing about the page, so it is retried and, if it persists, reported as UNVERIFIED,
+ * never as a failed check.
+ */
+export function isFirewallResponse(res: Pick<ObservedResponse, 'mitigated'>): boolean {
+  return !!res.mitigated;
 }
 
 /** Evaluate one step against what the server returned. Returns failure messages (empty = pass). */

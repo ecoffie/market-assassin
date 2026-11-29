@@ -1,6 +1,6 @@
 /** PR-declared production checks: grammar, safety (methods + hosts), evaluation, and the serving-deployment id. */
 import { describe, expect, it } from 'vitest';
-import { evaluateStep, extractDeploymentId, parseProdChecks, readJsonPath, resolveTarget, tokenize } from './prod-check';
+import { evaluateStep, extractDeploymentId, isFirewallResponse, parseProdChecks, readJsonPath, resolveTarget, tokenize } from './prod-check';
 
 const block = (lines: string) => `## Production checks\n\n\`\`\`prod-check\n${lines}\n\`\`\`\n`;
 
@@ -96,5 +96,13 @@ describe('helpers', () => {
   it('extracts the Vercel deployment id from served HTML', () => {
     expect(extractDeploymentId('<html data-dpl-id="dpl_AZ915WRfLR86DCVeK6uou3dFRsiL" lang="en">')).toBe('dpl_AZ915WRfLR86DCVeK6uou3dFRsiL');
     expect(extractDeploymentId('<html>')).toBeNull();
+  });
+});
+
+describe('firewall responses', () => {
+  it('x-vercel-mitigated marks a response the app did not give', () => {
+    expect(isFirewallResponse({ mitigated: 'challenge' })).toBe(true);
+    expect(isFirewallResponse({ mitigated: null })).toBe(false);
+    expect(isFirewallResponse({})).toBe(false);
   });
 });
