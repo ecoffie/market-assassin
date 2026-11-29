@@ -95,3 +95,35 @@ describe('gradeCompetition', () => {
     expect(t).toMatch(/1 of 2 prompts pass\./);
   });
 });
+
+describe('ranked_with_next_step accepts the playbook\'s ordered answer shapes (first live run, 2026-11-29)', () => {
+  const EV = '{"contract_id":"SYN-TEST-0001","place_of_performance":"Minot Air Force Base","awarding_agency":"Department of Veterans Affairs (VA)","notes":"register in SAM; SBA office; PTAC"}';
+  const t = (answer: string) => ({ answer, evidence: EV, tools: ['get_expiring_contracts'] });
+  const ranked = (answer: string) => gradeCompetition(P('C1'), t(answer)).checks.find((c) => c.check === 'ranked_with_next_step')!;
+  const NEXT = '\nNext step: call the base contracting office and ask when the follow-on posts.';
+  it('an explicit pick naming a record from the evidence (the C1/C3 shape)', () => {
+    expect(ranked(`Short answer: remote bases get the fewest bids. My top pick is the boiler maintenance contract at Minot Air Force Base.${NEXT}`).pass).toBe(true);
+    expect(ranked(`Where I'd start: Minot Air Force Base, one bidder last time.${NEXT}`).pass).toBe(true);
+    expect(ranked(`My top pick is SYN-TEST-0001, one bid last time.${NEXT}`).pass).toBe(true);
+  });
+  it('bold or heading numbers, and a table whose rows carry a rank (the C4/C5 shapes)', () => {
+    expect(ranked(`Short answer: five contracts got one bid.\n\n**1. Boiler service (SYN-0001)** one bid\n**2. Steam line (SYN-0002)** one bid${NEXT}`).pass).toBe(true);
+    expect(ranked(`### 1. Boiler service\none bid\n### 2. Steam line\none bid${NEXT}`).pass).toBe(true);
+    expect(ranked(`| Rank | Contract | Bids |\n|---|---|---|\n| 1 | SYN-0001 | 1 |\n| 2 | SYN-0002 | 1 |${NEXT}`).pass).toBe(true);
+  });
+  it('an unranked bullet dump, a plain table, a pick with no named record, unranked prose and a missing next step fail', () => {
+    expect(ranked(`Short answer: these got one bid.\n- Boiler service (SYN-0001): one bid\n- Steam line (SYN-0002): one bid\n- Valves (SYN-0003): one bid${NEXT}`).detail).toBe('not ranked, next step given');
+    expect(ranked(`| Contract | Bids |\n|---|---|\n| SYN-0001 | 1 |\n| SYN-0002 | 1 |${NEXT}`).pass).toBe(false);
+    expect(ranked(`My top pick is the boiler work at the base.${NEXT}`).pass).toBe(false);
+    expect(ranked(`Short answer: VA plumbing work mostly got few bids, mostly boiler and steam work.${NEXT}`).pass).toBe(false);
+    expect(ranked('My top pick is the boiler maintenance contract at Minot Air Force Base.').detail).toBe('ranked, no next step');
+  });
+  it('generic advice with an acronym is not a pick, even though NEXT_STEP matches "I\'d start" (Reviewer A on #2760)', () => {
+    for (const a of ["I'd start with the SBA office to register.", "Where I'd start: call your PTAC.", 'I would start with SAM registration.', "I'd target the VA first"]) {
+      expect(ranked(a).detail, a).toMatch(/^not ranked/);
+    }
+  });
+  it('a name not in the evidence is not a picked record', () => {
+    expect(ranked(`My top pick is Fort Example Depot.${NEXT}`).pass).toBe(false);
+  });
+});
