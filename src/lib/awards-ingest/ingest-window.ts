@@ -130,3 +130,62 @@ export function resolveIngestWindowStart(input: IngestWindowInput): IngestWindow
   }
   return { startDate, anchor, unmeasuredLaggards, cappedLaggards };
 }
+
+/**
+ * Laggard CATCH-UP (2026-11-29, tasks/awards-dod-publication-lag-2026-11-29.md).
+ *
+ * THE BUG THIS CLOSES. A capped laggard used to be a log line and a GREEN run. On 2026-11-22 DoD's
+ * frontier (2026-07-26) minus the slack fell 24 days before the global start (2026-08-05), past the
+ * 21-day cap, so the window moved on without it. Each week the start advances 7 days while the
+ * frontier waits for USASpending to publish — so the DoD backlog, once published, would land BEFORE
+ * every future window and never load (the mechanism behind the Jan–May 2026 1.2M-row hole).
+ *
+ * THE RULE. For every capped cohort, pull that cohort ALONE (agency-filtered) for
+ * [frontier − slack, window start − 1]. The size is bounded by what the source actually published
+ * late — small while the source lags, one cohort-month when the backlog lands. The ranges are
+ * disjoint from the main window, so staged transaction keys stay unique.
+ *
+ * A capped cohort that cannot be caught up (span over `maxCatchUpDays`, or no agency filter known)
+ * is returned in `uncovered`; the caller must end the run NON-GREEN — never silently current.
+ */
+export const MAX_LAGGARD_CATCHUP_DAYS = 120;
+
+/** The USASpending bulk-download agency filter for a laggard cohort (awarding toptier). */
+export const LAGGARD_AGENCY_FILTERS: Record<string, { type: 'awarding'; tier: 'toptier'; name: string }> = {
+  '097': { type: 'awarding', tier: 'toptier', name: 'Department of Defense' },
+};
+
+export interface LaggardCatchUp {
+  cohort: string;
+  startDate: string;
+  endDate: string;
+  days: number;
+  agency: { type: 'awarding'; tier: 'toptier'; name: string };
+}
+
+export function planLaggardCatchUps(input: {
+  window: IngestWindow;
+  laggardMaxes: Record<string, string | null>;
+  laggardSlackDays: number;
+  maxCatchUpDays?: number;
+}): { catchUps: LaggardCatchUp[]; uncovered: Array<{ cohort: string; reason: string }> } {
+  const max = input.maxCatchUpDays ?? MAX_LAGGARD_CATCHUP_DAYS;
+  const catchUps: LaggardCatchUp[] = [];
+  const uncovered: Array<{ cohort: string; reason: string }> = [];
+  for (const cohort of input.window.cappedLaggards) {
+    const frontier = input.laggardMaxes[cohort];
+    const agency = LAGGARD_AGENCY_FILTERS[cohort];
+    if (!frontier) { uncovered.push({ cohort, reason: 'capped with no measured frontier' }); continue; }
+    if (!agency) { uncovered.push({ cohort, reason: `no USASpending agency filter known for cohort ${cohort}` }); continue; }
+    const startDate = shift(frontier, -input.laggardSlackDays);
+    const endDate = shift(input.window.startDate, -1);
+    if (endDate < startDate) continue; // not actually behind the window
+    const days = Math.round((Date.parse(`${endDate}T00:00:00Z`) - Date.parse(`${startDate}T00:00:00Z`)) / 86_400_000) + 1;
+    if (days > max) {
+      uncovered.push({ cohort, reason: `catch-up span ${startDate} → ${endDate} is ${days} days (> ${max}); run the one-time --from backfill` });
+      continue;
+    }
+    catchUps.push({ cohort, startDate, endDate, days, agency });
+  }
+  return { catchUps, uncovered };
+}
