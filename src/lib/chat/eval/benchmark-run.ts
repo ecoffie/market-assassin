@@ -7,6 +7,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { gradeDeterministic, type BenchmarkAnswer, type DeterministicGrade } from './benchmark-grade';
 import type { ToolEvidence } from './grade';
+import { judgeBenchmark, mergeJudge, type JudgeResult } from './benchmark-judge';
 
 export const BENCHMARK_DIR = 'tests/fixtures/claude-mcp-baseline';
 
@@ -62,6 +63,8 @@ export interface BenchmarkRow {
   has_baseline: boolean;
   grade: DeterministicGrade | null;
   error: string | null;
+  /** Grader-model result (build step 4), when the run used --judge. */
+  judge?: JudgeResult | { error: string };
 }
 
 export function gradeRow(p: BenchmarkPrompt, run: { answer: string; evidence: ToolEvidence[]; engine: 'research' | 'standard'; error: string | null }, root = process.cwd()): BenchmarkRow {
@@ -93,4 +96,25 @@ export function gateTable(rows: BenchmarkRow[]): string {
 
 export function blocksRelease(rows: BenchmarkRow[]): boolean {
   return rows.some((r) => r.error !== null || r.grade?.blocks_release);
+}
+
+/**
+ * Add the grader-model checks (missed facts, invented entities) to a graded row. A judge failure is recorded on the
+ * row and blocks release (a HARD gate that could not run is not a pass).
+ */
+export async function judgeRow(
+  row: BenchmarkRow,
+  p: BenchmarkPrompt,
+  run: { answer: string; evidence: ToolEvidence[] },
+  opts: Parameters<typeof judgeBenchmark>[1] = {},
+  root = process.cwd(),
+): Promise<BenchmarkRow> {
+  if (!row.grade) return row;
+  try {
+    const baseline = loadBaseline(p.id, root);
+    const judge = await judgeBenchmark({ ask: { answer: run.answer, evidence: evidenceText(run.evidence), attachments: attachmentText(p, root) }, baseline }, opts);
+    return { ...row, judge, grade: mergeJudge(row.grade, judge, p.dimensions) };
+  } catch (e) {
+    return { ...row, judge: { error: e instanceof Error ? e.message : String(e) }, error: `judge: ${e instanceof Error ? e.message : String(e)}` };
+  }
 }

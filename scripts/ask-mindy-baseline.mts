@@ -11,10 +11,12 @@
  *   npx tsx scripts/ask-mindy-baseline.mts --compare <beforeDir> <afterDir> [--md <file>]
  *       # before/after grade table from two runs' summary.json (or the fixture's official baseline via
  *       # --compare official <afterDir>); exits 1 on any regression — a regression blocks release
- *   npx tsx scripts/ask-mindy-baseline.mts --set claude-mcp-baseline --host <preview> --email <TEST account> [--only B1,B4] [--md <file>]
+ *   npx tsx scripts/ask-mindy-baseline.mts --set claude-mcp-baseline --host <preview> --email <TEST account> [--only B1,B4] [--md <file>] [--judge]
  *       # the Claude + Mindy MCP baseline benchmark (tasks/claude-mcp-baseline-benchmark-design.md): uploads each
  *       # prompt's SYNTHETIC attachments to a fresh conversation, asks, and grades deterministically against the
  *       # stored operator transcript (benchmark-grade.ts); exits 1 when any HARD dimension is worse.
+ *       # --judge adds the grader model (benchmark-judge.ts: missed facts, invented entities; needs ANTHROPIC_API_KEY;
+ *       # model ASK_MINDY_BENCHMARK_JUDGE_MODEL, never the answering model).
  *       # Mode is the account's: research for an allowlisted account; run B4S with a standard-mode account.
  *
  * - A partial is reported separately and never counted as a pass.
@@ -28,7 +30,7 @@ import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { grade, type Scenario, type ToolEvidence } from '../src/lib/chat/eval/grade';
 import { compareRuns, type GradeRow } from '../src/lib/chat/eval/compare';
-import { BENCHMARK_DIR, loadBenchmarkPrompts, promptsToRun, gradeRow, gateTable, blocksRelease } from '../src/lib/chat/eval/benchmark-run';
+import { BENCHMARK_DIR, loadBenchmarkPrompts, promptsToRun, gradeRow, judgeRow, gateTable, blocksRelease } from '../src/lib/chat/eval/benchmark-run';
 
 const arg = (k: string, d?: string) => {
   const i = process.argv.indexOf(`--${k}`);
@@ -156,7 +158,9 @@ if (arg('set')) {
       ? { answer: '', evidence: [], notices: [], ms: 0, error: uploadError, sessionId: sid, engine: 'standard' }
       : await ask(host, email, token, p.prompt, sid);
     if (!r.error && !r.evidence.length) console.warn(`  ${p.id}: no trace events — start the server with ASK_MINDY_TRACE_EVENTS=true (preview/local)`);
-    const row = gradeRow(p, r);
+    let row = gradeRow(p, r);
+    // --judge: the grader model (missed facts, invented entities); a model other than the answering model.
+    if (process.argv.includes('--judge')) row = await judgeRow(row, p, r, { answeringModel: process.env.ASK_MINDY_RESEARCH_MODEL ?? null });
     if (row.mode_mismatch) console.warn(`  ${p.id}: answered by ${row.engine}, prompt expects ${p.mode} (use an account in that mode)`);
     rows.push(row);
     writeFileSync(join(dir, `${p.id}.json`), JSON.stringify({ prompt: p, ...r, row }, null, 2));
