@@ -8515,8 +8515,10 @@ const DRAWER_JS = `<script>
     rows.push({k:'Offers received',v:(c.offers==null)?NR:(String(c.offers)+(c.offers_source==='usaspending_parent_idv'?' (on the parent vehicle, not this order)':''))});
     rows.push({k:'Set-aside on the award',v:c.set_aside?(String(c.set_aside)+(c.set_aside_source==='usaspending_parent_idv'?' (from the parent vehicle)':'')):NR});
     var cur=c.current_end?String(c.current_end).slice(0,10):'', pot=c.potential_end?String(c.potential_end).slice(0,10):'';
-    if(pot&&cur&&pot>cur)rows.push({k:'Options to',v:longDate(pot)+' (current period ends '+longDate(cur)+')'});
-    else if(pot)rows.push({k:'Potential end',v:longDate(pot)+' (no options remaining on the record)'});
+    // Two short rows, not one long value: in the two-column drawer grid at phone width a combined value
+    // wrapped to five lines (QA sweep, 2026-11-29).
+    if(pot&&cur&&pot>cur){ rows.push({k:'Current period ends',v:longDate(cur)}); rows.push({k:'Options to',v:longDate(pot)}); }
+    else if(pot)rows.push({k:'Potential end',v:longDate(pot)+' (no options left)'});
     var known=(c.offers!=null)||!!c.set_aside||!!pot||(c['class']&&c['class']!=='unknown');
     if(!known)return sec('How the current award was competed',empty('Competition isn\\u2019t reported on this award\\u2019s USASpending record.'),'rccomp');
     return sec('How the current award was competed',
