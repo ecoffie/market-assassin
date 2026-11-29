@@ -27,6 +27,8 @@ export const LAZY_CONTRACTORS_BLUEPRINT = {
   startedTag: 'lcb-started-not-registered',
   /** Claim form: any signed-in Mindy account claims extra credits, granted on submit. */
   claimPath: '/lazy-contractors-blueprint/claim',
+  /** Registration closed by the owner after the live event (Sat Nov 28, 6:00 PM ET). */
+  registrationClosesAt: '2026-11-28T23:00:00Z',
   claimCredits: 1000,
   /** Claim window: Sat Nov 28, 11:00 AM ET through the end of Mon Nov 30 (owner extended it, 2026-11-28). EST, UTC-5. */
   claimOpensAt: '2026-11-28T16:00:00Z',
@@ -58,10 +60,13 @@ export function lazyBlueprintZoomEvent(): { kind: 'webinar' | 'meeting'; id: str
   return { kind: process.env.LCB_ZOOM_EVENT_TYPE === 'meeting' ? 'meeting' : 'webinar', id };
 }
 
-/** True once the event day is over (ET). The banner hides itself after this. */
+/**
+ * True once registration has closed (owner, 2026-11-28: "close the registration page" after the
+ * live event). The site banner and pop-up hide, the page shows "registration is closed" and the
+ * register/started routes refuse new sign-ups. Was midnight ET; the owner closed it at 6:00 PM ET.
+ */
 export function lazyBlueprintIsOver(now: Date = new Date()): boolean {
-  // Midnight ET at the end of Nov 28 = 2026-11-29T05:00Z (EST, UTC-5).
-  return now.getTime() >= Date.parse('2026-11-29T05:00:00Z');
+  return now.getTime() >= Date.parse(LAZY_CONTRACTORS_BLUEPRINT.registrationClosesAt);
 }
 
 /** 'before' | 'open' | 'after' for the live credit claim. */
