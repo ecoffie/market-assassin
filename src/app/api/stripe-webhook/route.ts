@@ -24,6 +24,8 @@ import { getOrCreateProfile, updateAccessFlags } from '@/lib/supabase/user-profi
 import { recordAccessGrant } from '@/lib/access/grant-audit';
 import { grantBriefingsAccess, revokeBriefingsAccessBothSides } from '@/lib/briefings/access';
 import { endAppAccessIfNoOtherSource, isMindyAppSubscription, isTerminalStatus } from '@/lib/billing/app-subscription-end';
+import { isAlertProSubscription as isAlertProSub, isFhcSubscription, planAlertProAccessEnd, planFhcAccessEnd, type PurchaseRow } from '@/lib/billing/fhc-subscription-end';
+import { sendOpsAlert } from '@/lib/ops-alert';
 import { isAdvocateAccount } from '@/lib/mindy/advocate-accounts';
 import { ensureNotificationSettings } from '@/lib/onboarding/ensure-notification-settings';
 import { grantPaidBriefingClassification } from '@/lib/billing/grant-briefing-classification';
@@ -929,7 +931,8 @@ export async function POST(request: NextRequest) {
         },
         async listPurchases(e) {
           if (!supabase) throw new Error('supabase not configured');
-          const { data, error } = await supabase.from('purchases').select('product_id, product_name').eq('user_email', e);
+          // Completed purchases only: a refunded or failed row must never keep a paid flag (as activate/route.ts).
+          const { data, error } = await supabase.from('purchases').select('product_id, product_name').eq('user_email', e).eq('status', 'completed');
           if (error) throw new Error(error.message);
           return (data || []) as Array<{ product_id: string | null; product_name: string | null }>;
         },
@@ -960,45 +963,33 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ received: true, action: `app_access_${result.action}`, result });
     }
 
-    // Check if this is an FHC subscription by looking at product metadata
-    const items = subscription.items.data;
-    let isFHCSubscription = false;
-
-    for (const item of items) {
-      const price = item.price;
-      const productId = typeof price.product === 'string' ? price.product : price.product?.id;
-
-      // FHC product IDs
-      if (productId === 'prod_TaiXlKb350EIQs' || productId === 'prod_TMUmxKTtooTx6C') {
-        isFHCSubscription = true;
-        break;
+    // FHC membership / Alert Pro (detection shared with the end-of-subscription rule in fhc-subscription-end.ts).
+    const listSubscriptionsForEmail = async (e: string) => {
+      const out: Stripe.Subscription[] = [];
+      const customers = await stripe.customers.list({ email: e, limit: 20 });
+      for (const c of customers.data) {
+        for await (const sub of stripe.subscriptions.list({ customer: c.id, status: 'all', limit: 100 })) out.push(sub);
       }
-
-      // Also check metadata
-      if (price.metadata?.tier === 'fhc_membership') {
-        isFHCSubscription = true;
-        break;
-      }
-    }
-
-    // Check if this is an Alert Pro subscription
-    let isAlertProSubscription = false;
-    for (const item of items) {
-      const price = item.price;
-      const productId = typeof price.product === 'string' ? price.product : price.product?.id;
-      if (productId === 'prod_U9rOClXY6MFcRu') {
-        isAlertProSubscription = true;
-        break;
-      }
-      if (price.metadata?.tier === 'alert_pro') {
-        isAlertProSubscription = true;
-        break;
-      }
-    }
+      return out;
+    };
+    // Stripe will not redeliver an event we answered 200, so a fail-safe keep must be seen by a person.
+    const alertCheckFailed = (kind: string, email: string, detail?: string) =>
+      sendOpsAlert({
+        subject: `${kind} subscription ended but the other-source check failed: access KEPT, needs review`,
+        html: `<p>${kind} subscription ${subscription.id} (${subscription.status}) ended for ${email}. The check for other live sources failed, so access was kept (fail safe). Review and revoke by hand if nothing else grants it.</p><p>Error: ${detail || 'unknown'}</p><p>Event: ${event.id}</p>`,
+        alertKey: 'stripe_webhook_access_end_check_failed',
+      }).catch((e: unknown) => console.error('[stripe-webhook] ops alert failed (non-fatal):', e));
+    const isFHCSubscription = isFhcSubscription(subscription);
+    const isAlertProSubscription = isAlertProSub(subscription);
 
     if (!isFHCSubscription && !isAlertProSubscription) {
       console.log('Non-FHC/AlertPro subscription event, ignoring');
       return NextResponse.json({ received: true, action: 'ignored' });
+    }
+
+    // past_due is not an end (Stripe is still retrying the card): never downgrade on it.
+    if (!isTerminalStatus(subscription.status)) {
+      return NextResponse.json({ received: true, action: 'subscription_not_ended' });
     }
 
     // Handle Alert Pro cancellation
@@ -1012,6 +1003,14 @@ export async function POST(request: NextRequest) {
         if (!customer.deleted && customer.email) {
           const email = customer.email.toLowerCase();
           console.log(`🚫 Alert Pro subscription canceled for: ${email}`);
+
+          // FHC membership includes Alert Pro: a live FHC (or another Alert Pro) subscription keeps it.
+          const alertPlan = await planAlertProAccessEnd(email, subscription, { listSubscriptionsForEmail });
+          console.log(`[stripe-webhook] Alert Pro subscription ${subscription.id} ended for ${email}:`, alertPlan);
+          if (alertPlan.action === 'kept') {
+            if (alertPlan.keep === 'check_failed') await alertCheckFailed('Alert Pro', email, alertPlan.detail);
+            return NextResponse.json({ received: true, action: 'alert_pro_kept', plan: alertPlan });
+          }
 
           // Revert to weekly/free tier
           if (supabase) {
@@ -1059,24 +1058,69 @@ export async function POST(request: NextRequest) {
     const email = customer.email.toLowerCase();
     console.log(`🚫 FHC subscription canceled for: ${email}`);
 
-    // Revoke MA Standard + Alert Pro access (FHC members get Alert Pro, not briefings)
-    if (supabase) {
+    // Revoke ONLY what no other source grants (fhc-subscription-end.ts): another live FHC subscription keeps
+    // everything; a Hunter Pro / Market Assassin purchase keeps that flag; a lookup error keeps all (fail safe).
+    const plan = await planFhcAccessEnd(email, subscription, {
+      listSubscriptionsForEmail,
+      async listPurchases(e) {
+        if (!supabase) throw new Error('supabase not configured');
+        // Completed purchases only: a refunded or failed row must never keep a paid flag (as activate/route.ts).
+        const { data, error } = await supabase.from('purchases')
+          .select('product_id, product_name, tier, bundle').eq('user_email', e).eq('status', 'completed');
+        if (error) throw new Error(error.message);
+        return (data || []) as PurchaseRow[];
+      },
+    });
+    console.log(`[stripe-webhook] FHC subscription ${subscription.id} ended for ${email}:`, plan);
+    if (plan.action !== 'revoke') {
+      if (plan.action === 'kept' && plan.keep === 'check_failed') await alertCheckFailed('FHC', email, plan.detail);
+      return NextResponse.json({ received: true, action: `fhc_access_${plan.action}`, plan });
+    }
+
+    // KV first, so the audit row records what KV actually did. Only the keys whose access was revoked: a kept
+    // Market Assassin / Hunter Pro purchase keeps its key, and the person's own live Alert Pro keeps alertpro:.
+    const kvKeys = [
+      ...(plan.revoke.includes('access_assassin_standard') ? [`ma:${email}`] : []),
+      ...(plan.keepAlertPro ? [] : [`alertpro:${email}`]),
+      ...(plan.revoke.includes('access_hunter_pro') ? [`ospro:${email}`] : []),
+    ];
+    let wroteKv = kvKeys.length === 0;
+    try {
+      for (const k of kvKeys) await kv.del(k);
+      wroteKv = true;
+      if (kvKeys.length) console.log(`✅ Revoked KV access for FHC member: ${email} (${kvKeys.map((k) => k.split(':')[0]).join(', ')})`);
+    } catch (kvError) {
+      console.error('KV error revoking access:', kvError);
+    }
+
+    if (supabase && plan.revoke.length) {
+      const updates: Record<string, unknown> = { updated_at: new Date().toISOString() };
+      for (const f of plan.revoke) updates[f] = false;
       const { error: updateError } = await supabase
         .from('user_profiles')
-        .update({
-          access_assassin_standard: false,
-          access_hunter_pro: false,
-          updated_at: new Date().toISOString(),
-        })
+        .update(updates)
         .eq('email', email);
 
       if (updateError) {
         console.error('Error revoking access:', updateError);
       } else {
-        console.log(`✅ Revoked Supabase access for: ${email}`);
+        console.log(`✅ Revoked Supabase access for: ${email} (${plan.revoke.join(', ')}; kept ${plan.kept.join(', ') || 'none'})`);
+        await recordAccessGrant({
+          email,
+          capability: 'fhc_membership',
+          action: 'revoke',
+          source: 'stripe_webhook',
+          actor: 'stripe',
+          reason: `${event.type} — FHC subscription ${subscription.id} ${subscription.status}; revoked ${plan.revoke.join(', ')}; kept ${plan.kept.join(', ') || 'none'}`,
+          wroteProfile: true,
+          wroteKv,
+          metadata: { event_id: event.id, plan, kv_keys: kvKeys.map((k) => k.split(':')[0]) },
+        }).catch((e: unknown) => console.error('[stripe-webhook] FHC revoke audit failed (non-fatal):', e));
       }
+    }
 
-      // Revert alert frequency to weekly
+    if (supabase && !plan.keepAlertPro) {
+      // Revert alert frequency to weekly (not while their own Alert Pro subscription is live)
       await supabase
         .from('user_notification_settings')
         .update({
@@ -1087,21 +1131,14 @@ export async function POST(request: NextRequest) {
         .eq('user_email', email);
     }
 
-    // Remove KV access (MA + Alert Pro + OH Pro)
-    try {
-      await kv.del(`ma:${email}`);
-      await kv.del(`alertpro:${email}`);
-      await kv.del(`ospro:${email}`);
-      console.log(`✅ Revoked KV access for FHC member: ${email}`);
-    } catch (kvError) {
-      console.error('KV error revoking access:', kvError);
-    }
-
     return NextResponse.json({
       received: true,
       action: 'revoked',
       email,
       reason: subscription.status,
+      revoked: plan.revoke,
+      kept: plan.kept,
+      keptAlertPro: plan.keepAlertPro,
     });
   }
 
