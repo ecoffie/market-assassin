@@ -121,12 +121,14 @@ export interface Gathered {
   shipped: Shipped | Unavailable;
   /** How GitHub was read: with a server token (full detail) or anonymously (rate-limited: no per-PR verify). */
   githubMode: 'token' | 'anonymous';
+  /** Stations derived from commit trailers (./stations.ts), or unavailable. */
+  githubStations?: Record<string, { state: string; job: string; updated: string; prs: number[]; source: 'github' }> | Unavailable;
 }
 
 export interface OrbitalState {
   generated_at: string;
   gh: { ok: boolean; error?: string; checked_at: string; prod_sha: string | null; prod_checked_at: string | null; prod_error?: string; open: OpenPr[]; merged: MergedPr[] };
-  agents: Record<string, { name?: string; state: string | null; job: string | null; updated: string }>;
+  agents: Record<string, { name?: string; state: string | null; job: string | null; updated: string; source?: 'github' | 'status' }>;
   items: Array<{ id: string; phase: string; pr: string | null; title: string | null; agent: string | null; why: string | null; say: string | null; next: string | null; approve: boolean; moved: string }>;
   batch: { items: Array<{ pr: string; note: string | null }>; approved: false; say: string | null; title: string | null; updated: string } | null;
   events: Array<{ at: string; text: string; type: string }>;
@@ -143,7 +145,12 @@ export function buildState(g: Gathered): OrbitalState {
   const rows = isUnavailable(g.status) ? [] : g.status;
 
   const agents: OrbitalState['agents'] = {};
-  for (const r of rows.filter((x) => x.kind === 'agent')) agents[r.key.slice('agent:'.length)] = { state: r.state, job: r.job, updated: r.updated_at };
+  // GitHub-derived stations first; a status row (POST /api/admin/orbital/status) wins when it is newer.
+  if (g.githubStations && !isUnavailable(g.githubStations)) for (const [k, v] of Object.entries(g.githubStations)) agents[k] = { state: v.state, job: v.job, updated: v.updated, source: 'github' };
+  for (const r of rows.filter((x) => x.kind === 'agent')) {
+    const k = r.key.slice('agent:'.length);
+    if (!agents[k] || Date.parse(r.updated_at) >= Date.parse(agents[k]!.updated)) agents[k] = { state: r.state, job: r.job, updated: r.updated_at, source: 'status' };
+  }
   const items: OrbitalState['items'] = rows.filter((x) => x.kind === 'item').map((r) => {
     const d = r.data as Record<string, unknown>;
     return { id: r.key.slice('item:'.length), phase: r.state ?? 'queue', pr: (d.pr as string) ?? null, title: (d.title as string) ?? r.job, agent: (d.agent as string) ?? null, why: (d.why as string) ?? null, say: (d.say as string) ?? null, next: (d.next as string) ?? null, approve: d.approve === true, moved: r.updated_at };

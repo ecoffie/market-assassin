@@ -162,3 +162,17 @@ describe('schema facts (tested against the migrations)', () => {
     expect(m).not.toMatch(/GRANT [^;]* TO (anon|authenticated|PUBLIC)/);
   });
 });
+
+describe('GitHub-derived stations', () => {
+  it('appear on the board; a newer status row wins; an older one does not', () => {
+    const gs = { design: { state: 'working', job: '#2761 Release train follow-ups', updated: '2026-11-29T11:50:00.000Z', prs: [2761], source: 'github' as const } };
+    expect(buildState(base({ githubStations: gs })).agents.design).toMatchObject({ state: 'working', source: 'github' });
+    const older = { key: 'agent:design', kind: 'agent' as const, state: 'idle', job: 'old', data: {}, updated_at: '2026-11-29T10:00:00.000Z', updated_by: 'admin' };
+    expect(buildState(base({ githubStations: gs, status: [older] })).agents.design).toMatchObject({ state: 'working', source: 'github' });
+    const newer = { ...older, state: 'blocked', job: 'waiting on Eric', updated_at: '2026-11-29T11:55:00.000Z' };
+    expect(buildState(base({ githubStations: gs, status: [newer] })).agents.design).toMatchObject({ state: 'blocked', source: 'status' });
+  });
+  it('unavailable GitHub stations leave stations absent ("No report"), never invented', () => {
+    expect(buildState(base({ githubStations: unavailable('GitHub commits: HTTP 403') })).agents).toEqual({});
+  });
+});
