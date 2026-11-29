@@ -95,3 +95,24 @@ describe('findFollowOnAward — NAICS field shape (USASpending returns an object
   });
 });
 
+describe('findFollowOnAward — code and description travel together; unknown amount is not zero', () => {
+  it('on fallback to the parent NAICS, the follow-on description is dropped (never mismatched)', async () => {
+    const row = { ...followOnRow, NAICS: { code: 'not-a-code', description: 'Some Other Industry' } };
+    const r = await findFollowOnAward(parent, { fetchImpl: mockFetch([row]) as typeof fetch, nowIso: NOW });
+    expect(r!.naics_code).toBe('541611');
+    expect(r!.naics_description).toBeNull();
+  });
+  it.each([[undefined], [null], [''], ['n/a']])('an unparseable Award Amount (%j) is NULL, not 0', async (amt) => {
+    const row = { ...followOnRow, 'Award Amount': amt };
+    const r = await findFollowOnAward(parent, { fetchImpl: mockFetch([row]) as typeof fetch, nowIso: NOW });
+    expect(r!.total_obligation).toBeNull();
+    expect(r!.potential_total_value).toBeNull();
+  });
+  it('a real amount, including a genuine 0, is kept', async () => {
+    const zero = await findFollowOnAward(parent, { fetchImpl: mockFetch([{ ...followOnRow, 'Award Amount': 0 }]) as typeof fetch, nowIso: NOW });
+    expect(zero!.total_obligation).toBe(0);
+    const real = await findFollowOnAward(parent, { fetchImpl: mockFetch([{ ...followOnRow, 'Award Amount': '14581150.41' }]) as typeof fetch, nowIso: NOW });
+    expect(real!.total_obligation).toBe(14581150.41);
+  });
+});
+

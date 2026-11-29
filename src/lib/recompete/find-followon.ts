@@ -61,9 +61,15 @@ export function parseUsaspendingNaics(v: unknown): { code: string | null; descri
   }
   return { code: null, description: null };
 }
-const num = (v: unknown): number => {
-  const n = Number.parseFloat(String(v ?? ''));
-  return Number.isFinite(n) ? n : 0;
+
+/**
+ * A dollar amount, or NULL when USASpending sent nothing parseable. Unknown is never zero (CLAUDE.md rule 5):
+ * the old num() turned a missing or garbled amount into 0, which then read as "a $0 contract".
+ */
+const amountOrNull = (v: unknown): number | null => {
+  if (v == null || (typeof v === 'string' && v.trim() === '')) return null;
+  const n = typeof v === 'number' ? v : Number.parseFloat(String(v));
+  return Number.isFinite(n) ? n : null;
 };
 
 /**
@@ -146,7 +152,8 @@ export async function findFollowOnAward(
 
   const piid = str(w['Award ID']);
   const nowIso = opts.nowIso ?? new Date().toISOString();
-  const amount = num(w['Award Amount']);
+  const amount = amountOrNull(w['Award Amount']);
+  const followNaics = parseUsaspendingNaics(w['NAICS']);
 
   // Geocode the pin from place-of-performance, using THE canonical resolver + the sync's convention:
   // a city (rare on a parent award) → precision 'city'; state only → an honest state-centroid stamped
@@ -167,12 +174,14 @@ export async function findFollowOnAward(
     awarding_sub_agency: str(w['Awarding Sub Agency']) || null,
     awarding_office: null,
     funding_agency: null,
-    naics_code: parseUsaspendingNaics(w['NAICS']).code || naics,
-    naics_description: parseUsaspendingNaics(w['NAICS']).description,
+    // The code and description travel together: on fallback to the parent's code, the follow-on's own
+    // description would describe a different code, so it is dropped rather than mismatched.
+    naics_code: followNaics.code || naics,
+    naics_description: followNaics.code ? followNaics.description : null,
     psc_code: null,
     description: null,
     total_obligation: amount,
-    potential_total_value: amount || null,
+    potential_total_value: amount,
     period_of_performance_start: str(w['Start Date']) || null,
     period_of_performance_current_end: str(w['End Date']) || null,
     place_of_performance_state: popState,

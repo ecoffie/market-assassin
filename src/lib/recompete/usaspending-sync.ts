@@ -92,7 +92,7 @@ export interface SyncedContract {
   naics_description: string | null;
   psc_code: string | null;
   description: string | null;
-  total_obligation: number;
+  total_obligation: number | null;
   potential_total_value: number | null;
   period_of_performance_start: string | null;
   period_of_performance_current_end: string | null;
