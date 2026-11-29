@@ -76,3 +76,28 @@ export async function askChat(opts: {
     return fail(`request: ${e instanceof Error ? e.message : String(e)}`);
   }
 }
+
+/**
+ * The expiry of an MI session token, read from its payload (base64url JSON with `exp` in ms). Reading needs no secret
+ * and proves nothing about validity; it only tells the regression when the token will lapse. null when unreadable.
+ */
+export function tokenExpiry(token: string): Date | null {
+  try {
+    const payload = JSON.parse(Buffer.from(token.split('.')[0], 'base64url').toString('utf8')) as { exp?: unknown };
+    return typeof payload.exp === 'number' && Number.isFinite(payload.exp) ? new Date(payload.exp) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Warn this many days before the test account's token lapses (Agent 4: the re-mint is itself a hand process). */
+export const TOKEN_WARN_DAYS = 5;
+export function tokenExpiryWarning(token: string, now: Date): string | null {
+  const exp = tokenExpiry(token);
+  if (!exp) return 'The regression token could not be read; re-mint it with scripts/provision-regression-account.ts --mint-token.';
+  const days = Math.ceil((exp.getTime() - now.getTime()) / 86_400_000);
+  if (days > TOKEN_WARN_DAYS) return null;
+  return days <= 0
+    ? 'The regression token has expired; every prompt will fail to authenticate. Re-mint it with scripts/provision-regression-account.ts --mint-token and replace ASK_MINDY_REGRESSION_TOKEN.'
+    : `The regression token expires in ${days} day${days === 1 ? '' : 's'}. Re-mint it with scripts/provision-regression-account.ts --mint-token and replace ASK_MINDY_REGRESSION_TOKEN.`;
+}

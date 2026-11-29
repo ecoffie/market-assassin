@@ -35,3 +35,16 @@ describe('askChat', () => {
     expect(bad.error).toBe('HTTP 401');
   });
 });
+
+describe('token expiry warning (5 days ahead)', () => {
+  const tok = (expMs: number) => `${Buffer.from(JSON.stringify({ email: 'r@example.com', exp: expMs })).toString('base64url')}.sig`;
+  const now = new Date('2026-11-29T00:00:00Z');
+  it('silent until 5 days out; warns with the re-mint step; says expired after', async () => {
+    const { tokenExpiry, tokenExpiryWarning } = await import('./chat-client');
+    expect(tokenExpiry(tok(now.getTime() + 1000))?.toISOString()).toBe('2026-11-29T00:00:01.000Z');
+    expect(tokenExpiryWarning(tok(now.getTime() + 10 * 86_400_000), now)).toBeNull();
+    expect(tokenExpiryWarning(tok(now.getTime() + 5 * 86_400_000), now)).toMatch(/expires in 5 days\. Re-mint it with scripts\/provision-regression-account\.ts --mint-token/);
+    expect(tokenExpiryWarning(tok(now.getTime() - 1), now)).toMatch(/has expired/);
+    expect(tokenExpiryWarning('garbage', now)).toMatch(/could not be read/);
+  });
+});

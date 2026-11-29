@@ -23,7 +23,7 @@ import { getWriteClient } from '@/lib/supabase/server-clients';
 import { sendOpsAlert } from '@/lib/ops-alert';
 import { runBatch, regressionPrompts, regressionReport, shouldAlert, type RegressionPrompt } from '@/lib/chat/eval/regression-run';
 import { supabaseRegressionStore, recordRunSummary } from '@/lib/chat/eval/regression-store';
-import { askChat } from '@/lib/chat/eval/chat-client';
+import { askChat, tokenExpiryWarning } from '@/lib/chat/eval/chat-client';
 import type { CompetitionPrompt } from '@/lib/chat/eval/competition-grade';
 import type { BenchmarkPrompt } from '@/lib/chat/eval/benchmark-run';
 
@@ -86,8 +86,11 @@ async function handle(request: NextRequest) {
         html: report.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\n/g, '<br>'),
       }).catch(() => ({ ok: false }))).ok;
     }
+    // Warn before the token lapses (once per completed run, i.e. nightly), not after every prompt fails.
+    const tokenWarning = tokenExpiryWarning(token, new Date());
+    if (tokenWarning) await sendOpsAlert({ subject: 'Ask Mindy regression: token needs re-minting', html: tokenWarning }).catch(() => undefined);
     await recordRunSummary(db, out.run_id, { pass: out.diff.counts.pass, fail: out.diff.counts.fail, ungraded: out.diff.counts.ungraded, regressions: out.diff.regressions.length, alerted, report });
-    return NextResponse.json({ ok: true, run_id: out.run_id, completed: true, regressions: out.diff.regressions.length, alerted, counts: out.diff.counts });
+    return NextResponse.json({ ok: true, run_id: out.run_id, completed: true, regressions: out.diff.regressions.length, alerted, counts: out.diff.counts, ...(tokenWarning ? { token_warning: true } : {}) });
   } catch (e) {
     console.error('[ask-mindy-regression] run failed:', e instanceof Error ? e.message : e);
     return NextResponse.json({ ok: false, error: 'regression run failed; see logs' }, { status: 500 });
