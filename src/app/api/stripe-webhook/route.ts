@@ -911,6 +911,14 @@ export async function POST(request: NextRequest) {
     // Mindy Pro / Team subscription ended (incl. a cancelled 14-day trial at its end): end app
     // access unless another source of Pro remains. Fails safe — any lookup error keeps access.
     // past_due is not terminal (Stripe is still retrying), so it is a no-op here.
+    // Shared by the Mindy app, Alert Pro and FHC branches below.
+    // Stripe will not redeliver an event we answered 200, so a fail-safe keep must be seen by a person.
+    const alertCheckFailed = (kind: string, email: string, detail?: string) =>
+      sendOpsAlert({
+        subject: `${kind} subscription ended but the other-source check failed: access KEPT, needs review`,
+        html: `<p>${kind} subscription ${subscription.id} (${subscription.status}) ended for ${email}. The check for other live sources failed, so access was kept (fail safe). Review and revoke by hand if nothing else grants it.</p><p>Error: ${detail || 'unknown'}</p><p>Event: ${event.id}</p>`,
+        alertKey: 'stripe_webhook_access_end_check_failed',
+      }).catch((e: unknown) => console.error('[stripe-webhook] ops alert failed (non-fatal):', e));
     if (isMindyAppSubscription(subscription)) {
       if (!isTerminalStatus(subscription.status)) {
         return NextResponse.json({ received: true, action: 'app_subscription_not_ended' });
@@ -940,6 +948,7 @@ export async function POST(request: NextRequest) {
         },
       });
       console.log(`[stripe-webhook] app subscription ${subscription.id} ended for ${appEmail}:`, result);
+      if (result.action === 'kept' && result.keep === 'check_failed') await alertCheckFailed('Mindy app', appEmail, result.detail);
       if (result.revokedPro || result.revokedTeam) {
         await recordAccessGrant({
           email: appEmail,
@@ -962,13 +971,6 @@ export async function POST(request: NextRequest) {
     let stripeEmailAsStored: string | null = null;
     const listSubscriptionsForEmail = (e: string) =>
       listSubscriptionsForPerson(stripe, { endedSub: subscription, emails: [stripeEmailAsStored, e] });
-    // Stripe will not redeliver an event we answered 200, so a fail-safe keep must be seen by a person.
-    const alertCheckFailed = (kind: string, email: string, detail?: string) =>
-      sendOpsAlert({
-        subject: `${kind} subscription ended but the other-source check failed: access KEPT, needs review`,
-        html: `<p>${kind} subscription ${subscription.id} (${subscription.status}) ended for ${email}. The check for other live sources failed, so access was kept (fail safe). Review and revoke by hand if nothing else grants it.</p><p>Error: ${detail || 'unknown'}</p><p>Event: ${event.id}</p>`,
-        alertKey: 'stripe_webhook_access_end_check_failed',
-      }).catch((e: unknown) => console.error('[stripe-webhook] ops alert failed (non-fatal):', e));
     const isFHCSubscription = isFhcSubscription(subscription);
     const isAlertProSubscription = isAlertProSub(subscription);
 

@@ -65,11 +65,17 @@ vi.mock('@supabase/supabase-js', () => ({
         select: chain,
         eq: (col: string, val: unknown) => { filters[col] = val; return q; },
         is: (col: string, val: unknown) => { filters[`is:${col}`] = val; return q; },
+        ilike: (col: string, val: string) => { filters[`ilike:${col}`] = val; return q; },
         // purchases resolve with the status filter applied, as PostgREST would
         then: (res: (v: unknown) => unknown) => res({
           data: table === 'purchases'
             ? h.purchases.filter((p) => (!('status' in filters) || p.status === filters.status)
-              && (!('is:superseded_by' in filters) || (p.superseded_by ?? null) === filters['is:superseded_by']))
+              && (!('is:superseded_by' in filters) || (p.superseded_by ?? null) === filters['is:superseded_by'])
+              // eq is exact (case-sensitive), like PostgREST
+              && (!('user_email' in filters) || !('user_email' in p) || p.user_email === filters.user_email)
+              // ilike exact match: case-insensitive, LIKE escapes removed (rows without user_email match any)
+              && (!('ilike:user_email' in filters) || !('user_email' in p)
+                || String(p.user_email).toLowerCase() === String(filters['ilike:user_email']).replace(/\\(.)/g, '$1').toLowerCase()))
             : [],
           error: null,
         }),
@@ -230,5 +236,20 @@ describe('Mindy app subscription end (Stripe webhook): which purchases keep Pro'
     h.purchases = [{ product_id: 'ultimate-govcon-bundle', product_name: 'Ultimate GovCon Bundle', status: 'completed', superseded_by: 'p_9' }];
     await post(appEnd('evt_app3'));
     expect(h.proRevoked).toEqual(['member@example.com']);
+  });
+
+  it('a MIXED-CASE legacy purchase row still keeps Pro (case-insensitive purchase lookup)', async () => {
+    h.purchases = [{ user_email: 'Member@Example.COM', product_id: 'ultimate-govcon-bundle', product_name: 'Ultimate GovCon Bundle', status: 'completed' }];
+    const r = await post(appEnd('evt_app4'));
+    expect((await r.json()).result).toMatchObject({ action: 'kept', keep: 'lifetime_purchase' });
+    expect(h.proRevoked).toEqual([]);
+  });
+
+  it('a failed other-source check on the app path keeps Pro AND raises an ops alert', async () => {
+    h.listFails = true;
+    const r = await post(appEnd('evt_app5'));
+    expect((await r.json()).result).toMatchObject({ action: 'kept', keep: 'check_failed' });
+    expect(h.proRevoked).toEqual([]);
+    expect(h.opsAlerts).toHaveLength(1);
   });
 });

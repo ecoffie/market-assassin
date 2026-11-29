@@ -14,9 +14,16 @@ export function activePurchasesQuery(supabase: any, email: string, columns: stri
   return supabase
     .from('purchases')
     .select(columns)
-    .eq('user_email', email.toLowerCase().trim())
+    // Case-insensitive EXACT match (LIKE wildcards escaped): legacy writers did not all lowercase user_email, and a
+    // missed row here means a wrong revoke. The checkout webhook lowercases; a backfill script did not always.
+    .ilike('user_email', escapeLikePattern(email.trim()))
     .eq('status', 'completed')
     .is('superseded_by', null);
+}
+
+/** Escape LIKE/ILIKE metacharacters so the pattern matches the literal string only. */
+export function escapeLikePattern(v: string): string {
+  return v.replace(/[\\%_]/g, (c) => `\\${c}`);
 }
 
 /** Past this many Stripe customers for one person we cannot claim a complete check: treat it as a failed check. */
