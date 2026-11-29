@@ -178,7 +178,7 @@ export async function getOrCreateProfile(email: string, name?: string): Promise<
   // webhook gates its KV write on that same result, KV was never written either.
   // Both gates fail together, and the customer lands here entitled to nothing.
   //
-  // MEASURED (2026-08-16): darkwine2004@gmail.com paid $149/mo at 04:06:00, the
+  // MEASURED (2026-08-16): <customer email> paid $149/mo at 04:06:00, the
   // webhook granted tier 'briefings' at 04:06:01 against a profile that did not
   // exist, and the profile was created at 04:21:22 — 15 minutes later, all-false.
   // Net: an active paying subscriber with access_briefings=false, while a free

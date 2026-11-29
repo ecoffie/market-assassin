@@ -16,7 +16,7 @@
  *      as if holding SDVOSB status stopped you bidding a Total Small Business
  *      set-aside. Every one of these firms is a small business FIRST.
  *
- * Measured on info@lcmanagementsolutions.com (skipped daily 07-12 → 07-17 with
+ * Measured on <customer email> (skipped daily 07-12 → 07-17 with
  * "no_new_or_active_opportunities"): her profile matches 145 live opportunities;
  * the old filter returned 0. Fixed: 146 = 115 unrestricted + 22 SBA + 9 NONE.
  * The 22 were work RESERVED FOR HER that she could not see.
@@ -113,7 +113,7 @@ export function setAsideOrFilter(codes: string[]): string | null {
  * user actually maintains — so it is routinely richer:
  *
  *   legacyprosolutions1@   business_type "Small Business"  vault [WOSB, EDWOSB, MBE, WBE]
- *   keidra@eganrose.com    business_type "Small Business"  vault [EDWOSB, WOSB]
+ *   <customer email>    business_type "Small Business"  vault [EDWOSB, WOSB]
  *   management@sandd...    business_type "Small Business"  vault [Small Business, VOSB]
  *
  * Alerts read business_type only, so those firms are filtered to plain
