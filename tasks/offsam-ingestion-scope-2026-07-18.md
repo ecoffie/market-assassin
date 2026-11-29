@@ -1,5 +1,9 @@
 # Off-SAM opportunity ingestion — scope (2026-07-18)
 
+> **Revisited 2026-11-29:** see `tasks/offsam-ingestion-revisit-2026-11-29.md` (design only, adds state & local).
+> It changes two conclusions here: Ariba Discovery's robots.txt and SAP's terms disallow automated extraction, so
+> Workstream 2 needs SAP's permission; and DIBBS stays parked pending a decision on its residential-proxy approach.
+
 **Decision locked (Eric, 2026-07-18):** differentiate coverage, don't chase raw count.
 Two workstreams: (1) revive DIBBS (paid Apify unblocks it), (2) scope ONE lab **platform**
 adapter. This doc is the plan for sign-off before any build.
