@@ -5,6 +5,7 @@ const state = vi.hoisted(() => ({
   insertError: null as null | { code?: string; message: string },
   existingContext: { kind: 'apex_buyer_introduction', buying_organization: 'First City' } as Record<string, unknown> | null,
   updates: [] as Array<Record<string, unknown>>,
+  updatedRows: 1,
   inserts: 0,
   alerts: [] as string[],
   alertOk: true,
@@ -12,11 +13,14 @@ const state = vi.hoisted(() => ({
 }));
 
 vi.mock('@/lib/supabase/client', () => ({
-  getSupabase: () => ({
+  getSupabase: () => ({ from: () => ({ insert: async () => { state.inserts++; return { error: state.insertError }; } }) }),
+}));
+// The append runs on the SERVER write client only (Reviewer A on #2839).
+vi.mock('@/lib/supabase/server-clients', () => ({
+  getWriteClient: () => ({
     from: () => ({
-      insert: async () => { state.inserts++; return { error: state.insertError }; },
       select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: state.existingContext ? { context: state.existingContext } : null, error: null }) }) }),
-      update: (patch: Record<string, unknown>) => ({ eq: async () => { state.updates.push(patch); return { error: null }; } }),
+      update: (patch: Record<string, unknown>) => ({ eq: () => ({ select: async () => { state.updates.push(patch); return { data: Array(state.updatedRows).fill({ email: 'x' }), error: null }; } }) }),
     }),
   }),
 }));
@@ -34,7 +38,7 @@ const body = (extra: Record<string, string> = {}) => ({ name: 'Counselor', org: 
 const post = (b: unknown) => POST(new NextRequest('http://localhost/api/gov/apex-intro', { method: 'POST', body: JSON.stringify(b) }));
 
 beforeEach(() => {
-  Object.assign(state, { insertError: null, updates: [], inserts: 0, alerts: [], alertOk: true, allowed: true,
+  Object.assign(state, { insertError: null, updates: [], updatedRows: 1, inserts: 0, alerts: [], alertOk: true, allowed: true,
     existingContext: { kind: 'apex_buyer_introduction', buying_organization: 'First City' } });
 });
 
@@ -79,4 +83,14 @@ describe('POST /api/gov/apex-intro', () => {
     expect((await post(body())).status).toBe(500);
     expect(state.alerts[0]).toMatch(/could NOT be saved/);
   });
+
+  it('a second introduction that matches 0 rows (or no readable row) is a 500 with an alert, never a silent 200', async () => {
+    state.insertError = { code: '23505', message: 'duplicate key value' };
+    state.updatedRows = 0;
+    expect((await post(body())).status).toBe(500);
+    expect(state.alerts[0]).toMatch(/could NOT be saved/);
+    state.alerts = []; state.updatedRows = 1; state.existingContext = null;
+    expect((await post(body())).status).toBe(500);
+  });
 });
+

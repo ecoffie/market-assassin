@@ -17,7 +17,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSupabase } from '@/lib/supabase/client';
 import { sendOpsAlert } from '@/lib/ops-alert';
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit';
-import { APEX_RATE_LIMIT, isHoneypotHit, isUniqueViolation, mergeIntroduction } from '@/lib/gov/apex-intro';
+import { APEX_RATE_LIMIT, appendIntroduction, isHoneypotHit, isUniqueViolation } from '@/lib/gov/apex-intro';
+import { getWriteClient } from '@/lib/supabase/server-clients';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -92,10 +93,8 @@ export async function POST(req: NextRequest) {
   if (error && isUniqueViolation(error)) {
     // The counselor already has a lead row (leads.email unique). Keep the first introduction and append this one,
     // rather than failing their second introduction.
-    const { data: existing, error: readErr } = await sb.from('leads').select('context').eq('email', email).maybeSingle();
-    error = readErr ?? (await sb.from('leads')
-      .update({ context: mergeIntroduction((existing as { context?: unknown } | null)?.context, record.context) })
-      .eq('email', email)).error;
+    // On the SERVER write client (the anon key must not read or rewrite leads); 0 rows touched is an error.
+    error = (await appendIntroduction(getWriteClient(), email, record.context)).error as typeof error;
   }
   if (error) {
     // Surface it AND still alert — losing a conference introduction to a schema
