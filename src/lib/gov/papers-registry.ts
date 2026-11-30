@@ -264,8 +264,6 @@ Three private-equity-backed groups now hold most of the layer. Every major platf
 
 **This is a market being assembled, not a set of independent local services.**
 
-*Date every claim — these names change. Periscope became SOVRA in 2024; DemandStar became Euna OpenBids in 2025. Use current names with the former name in parentheses on first mention.*
-
 ---
 
 ## The block, compressed to three sentences
