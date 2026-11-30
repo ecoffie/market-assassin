@@ -179,7 +179,9 @@ describe('competition-depth cache contract (cache-miss path)', () => {
       expect(d.grounded).toBe(true);
       expect(seen).toHaveLength(1);
       expect(seen[0].apiType).toBe('fpds_competition_depth');
-      expect(seen[0].params).toMatchObject({ agency: 'DEPT OF DEFENSE', sampleSize: 100, v: 2 });
+      // Keyed by the RESOLVED identity (JOB 48): every spelling of DoD shares one entry.
+      expect(seen[0].params).toMatchObject({ agency: 'toptier:Department of Defense', sampleSize: 100, v: 2 });
+      expect(d.agency).toBe('DEPT OF DEFENSE'); // the caller's own spelling on the returned value
     } finally {
       globalThis.fetch = realFetch;
       vi.doUnmock('@/lib/mcp/external-cache');

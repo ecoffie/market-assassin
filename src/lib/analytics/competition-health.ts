@@ -175,6 +175,17 @@ function emptyWinners(
   };
 }
 
+/**
+ * Awardee names that are not a firm ("See List", "Various", "Multiple Awardees", "TBD", …). JOB 48 measured "See List"
+ * counted as a $9B WINNER. The SQL twin lives in 20261130_competition_health_winners_placeholders.sql (a test pins the
+ * two lists equal). Until that migration is applied, they are dropped from topWinners here; the RPC's distinct and
+ * dollar totals still include them.
+ */
+export const PLACEHOLDER_AWARDEE_RE = /^(see (list|attached|attachment|below|award list|awards list)|various( awardees| vendors)?|multiple( awardees| vendors| awards)?|tbd|n\/?a|none|unknown|to be determined)$/;
+export function isPlaceholderAwardee(name: string): boolean {
+  return PLACEHOLDER_AWARDEE_RE.test(name.trim().replace(/[.:]+$/, '').toLowerCase());
+}
+
 /** A numeric aggregate field: null/undefined/non-numeric stays null (unknown), never 0. */
 export function numOrNull(v: number | string | null | undefined): number | null {
   if (v == null || v === '') return null;
@@ -311,7 +322,9 @@ export async function computeCompetitionHealth(
       .eq('department', AG).eq('active', true).eq('naics_code', c)));
     if (res.every((r) => !r.error && r.count != null)) {
       const count = res.reduce((a, r) => a + (r.count as number), 0);
-      base.marketCoverage.top3 = { codes, count, of: activeOpps, pct: Math.round((count / activeOpps) * 100) };
+      // The four counts are separate reads; a row moving between them could push count past `of`. That is not a share,
+      // so it stays unknown rather than printing more than 100% (Reviewer B on #2812).
+      if (count <= activeOpps) base.marketCoverage.top3 = { codes, count, of: activeOpps, pct: Math.round((count / activeOpps) * 100) };
     }
   }
 
@@ -404,6 +417,7 @@ export async function computeCompetitionHealth(
         // A top-winner entry with an unknown total or award count is dropped rather than shown as $0 / 0 awards.
         topWinners: (wRow.top_winners || []).flatMap((w) => {
           const t = num(w.total), a = num(w.awards);
+          if (isPlaceholderAwardee(String(w.name ?? ''))) return []; // "See List" is not a winner
           return t == null || a == null ? [] : [{ name: w.name, total: t, awards: a }];
         }),
         firstTimeVendors: num(wRow.first_time_winners),
@@ -444,12 +458,13 @@ export function buildCompetitionPriorities(h: CompetitionHealth): { level: 'go' 
   const sb = h.smallBizParticipation;
 
   // Small-business participation — the OSDBU's headline.
-  if (sb.pct != null) {
+  // Guard on a KNOWN set-aside count (rule 5), never coalesce an unknown to 0.
+  if (sb.pct != null && sb.withSetAside != null) {
     if (sb.pct >= 30) {
       out.push({
         level: 'go',
         title: 'Small-business participation is healthy',
-        body: `${sb.pct}% of your ${sb.activeOpps.toLocaleString()} active solicitations carry a set-aside (${(sb.withSetAside ?? 0).toLocaleString()} of ${sb.activeOpps.toLocaleString()}).`,
+        body: `${sb.pct}% of your ${sb.activeOpps.toLocaleString()} active solicitations carry a set-aside (${sb.withSetAside.toLocaleString()} of ${sb.activeOpps.toLocaleString()}).`,
         rec: 'Sustain it — this is the number you\'re graded on. Watch the trend quarter over quarter.',
       });
     } else {
