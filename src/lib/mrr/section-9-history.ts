@@ -466,10 +466,12 @@ const EXTENT_LABEL: Record<string, string> = {
 export function competitionAuthority(reason: string | null | undefined): string | null {
   const r = String(reason ?? '').trim();
   if (!r) return null;
-  const m = r.match(/^(.*?)\s*\((FAR\s[^)]+)\)\s*$/i);
-  if (!m) return r.charAt(0) + r.slice(1).toLowerCase();
-  const label = m[1].trim().toLowerCase();
-  const cite = m[2].trim().replace(/^far\b/i, 'FAR');
+  // Split on the FIRST " (FAR " and keep everything after it verbatim (minus the one closing ")"). A pattern like
+  // \(FAR [^)]+\) stops at the first ")" and broke nested cites such as "(FAR 6.302-5(A)(2)(I))" (Reviewer B on #2865).
+  const at = r.search(/\s\(FAR\s/i);
+  if (at < 0 || !r.endsWith(')')) return r; // no citation: shown exactly as the record states it, never re-cased
+  const label = r.slice(0, at).trim().toLowerCase();
+  const cite = r.slice(at).trim().slice(1, -1).replace(/^far\b/i, 'FAR');
   return label ? `${cite} (${label})` : cite;
 }
 

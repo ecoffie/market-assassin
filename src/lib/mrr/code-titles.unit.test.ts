@@ -47,6 +47,8 @@ describe('MRR-03 basis for NAICS selection uses §9 award evidence, never prior 
   it('a retired 2017 code names the 2022 code it merged into, never claims the new title for itself', () => {
     const b = naicsBasisWithAwardEvidence(s5({ primaryNaics: value('333318', ev), naicsTitle: value('Commercial and Service Industry Machinery Manufacturing', ev) }), []);
     expect((b as { value: string }).value).toMatch(/^NAICS 333318 was merged into 333310 in NAICS 2022, which is defined as "Commercial and Service Industry Machinery Manufacturing"/);
+    const withAwards = naicsBasisWithAwardEvidence(s5({ primaryNaics: value('333318', ev), naicsTitle: value('Commercial and Service Industry Machinery Manufacturing', ev) }), [award('333318'), award('333310')]);
+    expect((withAwards as { value: string }).value).toMatch(/2 were coded 333318 or its NAICS 2022 successor 333310\./);
   });
   it('with no measured market, the definition carries the basis; prior use is only supporting', () => {
     const b = naicsBasisWithAwardEvidence(s5({ naicsBasis: unknown('no coverage') }), [award('541330')]);
@@ -64,9 +66,16 @@ describe('MRR-04 procurement authority from the award record', () => {
     expect(competitionAuthority('URGENCY (FAR 6.302-2)')).toBe('FAR 6.302-2 (urgency)');
     expect(competitionAuthority('SAP NON-COMPETITION (FAR 13)')).toBe('FAR 13 (sap non-competition)');
   });
-  it('no reason → null (never guessed); a reason without a citation is shown as stated', () => {
+  it('keeps a NESTED FAR citation verbatim (6.302-5 / 6.302-1 subparagraph forms)', () => {
+    expect(competitionAuthority('AUTHORIZED BY STATUTE (FAR 6.302-5(A)(2)(I))')).toBe('FAR 6.302-5(A)(2)(I) (authorized by statute)');
+    expect(competitionAuthority('UNIQUE SOURCE (FAR 6.302-1(B)(1))')).toBe('FAR 6.302-1(B)(1) (unique source)');
+    expect(competitionAuthority('FOLLOW-ON CONTRACT (FAR 6.302-1(A)(2)(II/III))')).toBe('FAR 6.302-1(A)(2)(II/III) (follow-on contract)');
+  });
+  it('no reason → null (never guessed); a reason without a citation is shown exactly as stated, never re-cased', () => {
     expect(competitionAuthority(null)).toBeNull();
+    expect(competitionAuthority(undefined)).toBeNull();
     expect(competitionAuthority('')).toBeNull();
-    expect(competitionAuthority('RESALE')).toBe('Resale');
+    expect(competitionAuthority('RESALE')).toBe('RESALE');
+    expect(competitionAuthority('BRAND NAME DESCRIPTION (SEE J&A 12(B))')).toBe('BRAND NAME DESCRIPTION (SEE J&A 12(B))');
   });
 });

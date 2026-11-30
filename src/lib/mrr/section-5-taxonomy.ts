@@ -323,7 +323,7 @@ export function naicsBasisWithAwardEvidence(
       : `NAICS ${code} is defined as "${title}" (Census NAICS 2022).`
     : null;
   const awardSentence = withNaics.length
-    ? `Of the ${withNaics.length} award${withNaics.length === 1 ? '' : 's'} listed in §9 that report a NAICS code, ${same} ${same === 1 ? 'was' : 'were'} coded ${code}. Prior use is supporting evidence only, not the basis on its own.`
+    ? `Of the ${withNaics.length} award${withNaics.length === 1 ? '' : 's'} listed in §9 that report a NAICS code, ${same} ${same === 1 ? 'was' : 'were'} coded ${code}${current !== code ? ` or its NAICS 2022 successor ${current}` : ''}. Prior use is supporting evidence only, not the basis on its own.`
     : null;
   if (!awardSentence && !definition) return s5.naicsBasis;
 
