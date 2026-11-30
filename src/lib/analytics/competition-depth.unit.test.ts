@@ -256,4 +256,20 @@ describe('OBS-009 v1.2: stand-alone awards only (2026-11-30)', () => {
     expect(d.ordersContext!.note).toMatch(/10 of the agency's 12 most recent awards are orders under vehicles/);
     expect(d.avgBidders).toBe(3); // the metric itself is unchanged by the context
   });
+
+  it('a throttled run (unread share above MAX_UNREAD_SHARE) is ungrounded and NOT cached', async () => {
+    const offers = Object.fromEntries(ids.map((id) => [id, 2]));
+    const base = stubFetch({ ids, offersById: offers });
+    let failures = 0;
+    globalThis.fetch = vi.fn(async (url: string, init?: RequestInit) => {
+      // 5 of 20 detail reads fail = 25% > 20%.
+      if (String(url).includes('/awards/') && failures < 5) { failures++; return { ok: false, status: 429, json: async () => ({}) } as Response; }
+      return base(url, init as never);
+    }) as unknown as typeof fetch;
+    const d = await computeCompetitionDepth('DEPT OF DEFENSE');
+    expect(d.grounded).toBe(false);
+    expect(d.avgBidders).toBeNull();
+    expect(d.note).toMatch(/5 of 20 award details could not be read/);
+    expect(d.note).toMatch(/not reported or cached/);
+  });
 });
