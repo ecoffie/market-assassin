@@ -55,9 +55,10 @@ export async function computeSuggestion(
   identity: OwnerIdentity,
   email: string,
   resolve: (input: CompanyIdentityInput) => Promise<UeiResolution>,
+  typedName?: string,
 ): Promise<SuggestResult> {
   if (identity.uei) return { kind: 'has_uei' };
-  const input = signalsToInput(identity.signals, email);
+  const input = signalsToInput(identity.signals, email, typedName);
   if (!input) return { kind: 'no_signals' };
   const resolution = await resolve(input);
   return { ...suggestionFrom(resolution, identity.rejected), resolution };

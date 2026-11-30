@@ -1,5 +1,6 @@
 /**
- * POST /api/app/uei-confirm { email, action: 'yes' | 'not_us', uei }
+ * POST /api/app/uei-confirm { email, action: 'yes' | 'not_us', uei, name? }
+ *   `name`: the same typed company name the suggestion was made with (chat), so the offered set recomputes identically.
  *
  * The owner's one-tap answer to "Is this your company?". Never silent: this is the ONLY way the flow saves a UEI, and
  * only for a UEI the owner was just shown (the suggestion is recomputed here; a client-supplied UEI that was not
@@ -18,7 +19,7 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 20;
 
 export async function POST(request: NextRequest) {
-  const body = (await request.json().catch(() => null)) as { email?: string; action?: string; uei?: string } | null;
+  const body = (await request.json().catch(() => null)) as { email?: string; action?: string; uei?: string; name?: string } | null;
   const email = String(body?.email || '').trim();
   const action = body?.action === 'yes' || body?.action === 'not_us' ? body.action : null;
   if (!email || !action || !body?.uei) return NextResponse.json({ success: false, error: 'email, action and uei are required' }, { status: 400 });
@@ -33,7 +34,7 @@ export async function POST(request: NextRequest) {
   const sb = getAppSupabase();
   const identity = await readOwnerIdentity(sb, auth.email!);
   if (!identity.ok) return NextResponse.json({ success: false, error: 'identity_unavailable' }, { status: 503 });
-  const suggestion = await computeSuggestion(identity.value, auth.email!, resolveCompanyUei);
+  const suggestion = await computeSuggestion(identity.value, auth.email!, resolveCompanyUei, body.name);
   const outcome = await recordAnswer(sb, {
     owner: auth.email!, email: auth.email!, action, uei: body.uei, identity: identity.value, suggestion, nowIso: new Date().toISOString(),
   });

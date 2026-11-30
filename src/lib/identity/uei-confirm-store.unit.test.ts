@@ -54,6 +54,18 @@ describe('computeSuggestion', () => {
   });
 });
 
+describe('typed name flows through computeSuggestion to the resolver', () => {
+  it('passes the user_typed name, and the same name lets confirm accept the UEI it offered', async () => {
+    let seen: unknown = null;
+    const resolve = async (input: unknown) => { seen = input; return resolution('EXACT', 'AAAAAAAAAAA1', [cand('AAAAAAAAAAA1')]); };
+    const id = identity({ signals: { legal_name: null, dba: null, website: null, hq_state: null } });
+    const s = await computeSuggestion(id, 'jo@gmail.com', resolve, 'Acme Federal');
+    expect((seen as { names: Array<{ source: string }> }).names[0].source).toBe('user_typed');
+    expect(s.kind).toBe('suggest');
+    expect((await computeSuggestion(id, 'jo@gmail.com', resolve)).kind).toBe('no_signals');
+  });
+});
+
 describe('recordAnswer: never silent, never an un-offered UEI, never an overwrite', () => {
   const resolve = async () => resolution('EXACT', 'AAAAAAAAAAA1', [cand('AAAAAAAAAAA1')]);
   const NOW = '2026-11-30T12:00:00Z';
