@@ -47,9 +47,17 @@ export interface CompetitionHealth {
    */
   scope: { status: 'department' | 'subagency' | 'unsupported'; reason: string | null };
   smallBizParticipation: {
-    activeOpps: number; withSetAside: number; pct: number | null;
+    /** null = the set-aside count failed (unknown). It used to read 0, so the page printed "0 of N … carry a set-aside". */
+    activeOpps: number; withSetAside: number | null; pct: number | null;
     status: 'measured' | 'unavailable' | 'unsupported'; reason: string | null;
   };
+  /**
+   * The three agency identities this page uses, side by side, so a mismatch is visible instead of hidden:
+   *   samDepartment  the key the open-notice and winner cards count on (sam_opportunities.department); null out of scope
+   *   awardRecord    the USASpending agency the award-record card counts on (exact match); null when unresolved
+   *   depthAgency    the USASpending toptier the depth card actually sampled; null when unresolved
+   */
+  identities: { samDepartment: string | null; awardRecord: { name: string; tier: 'toptier' | 'subtier' } | null; depthAgency: string | null };
   setAsideMix: { label: string; count: number }[];          // from ACTIVE open notices — SAMPLED (see openNoticeSample)
   /** The open-notice mix + NAICS coverage come from a bounded row pull (PostgREST caps at 1,000).
    *  Disclosed so the card never presents a sample as the population. Population fix = follow-up. */
@@ -191,7 +199,8 @@ export async function computeCompetitionHealth(
   const base: CompetitionHealth = {
     agency: AG, windowDays, grounded: false,
     scope: { status: 'department', reason: null },
-    smallBizParticipation: { activeOpps: 0, withSetAside: 0, pct: null, status: 'measured', reason: null },
+    smallBizParticipation: { activeOpps: 0, withSetAside: null, pct: null, status: 'measured', reason: null },
+    identities: { samDepartment: null, awardRecord: null, depthAgency: null },
     setAsideMix: [], awardedSetAsideMix: [],
     openNoticeSample: { rows: 0, of: 0, complete: false },
     awardedSetAside: { identity: null, total: null, note: 'not computed', basis: AWARDED_BASIS },
@@ -221,7 +230,7 @@ export async function computeCompetitionHealth(
       : { status: 'unsupported', reason: `"${AG}" is not a department in Mindy's SAM opportunity record.` };
     const st = scope.status === 'subagency' ? 'unavailable' : 'unsupported';
     base.scope = scope;
-    base.smallBizParticipation = { activeOpps: 0, withSetAside: 0, pct: null, status: st, reason: scope.reason };
+    base.smallBizParticipation = { activeOpps: 0, withSetAside: null, pct: null, status: st, reason: scope.reason };
     base.openNoticeSample = { rows: 0, of: 0, complete: false };
     base.winners = emptyWinners(windowDays, nowMs, null, st, scope.reason);
   }
@@ -247,12 +256,12 @@ export async function computeCompetitionHealth(
   const activeOpps = activeCount;
   // A failed/null set-aside count is UNKNOWN, not zero (Bug Prevention Rule #11) → pct null.
   const saKnown = !saRes.error && saRes.count != null;
-  const withSetAside = saKnown ? (saRes.count as number) : 0;
+  const withSetAside = saKnown ? (saRes.count as number) : null;
   if (deptScoped) {
     base.smallBizParticipation = {
       activeOpps,
       withSetAside,
-      pct: saKnown && activeOpps > 0 ? Math.round((withSetAside / activeOpps) * 1000) / 10 : null,
+      pct: withSetAside != null && activeOpps > 0 ? Math.round((withSetAside / activeOpps) * 1000) / 10 : null,
       status: 'measured',
       reason: saKnown ? null : 'set-aside count unavailable',
     };
@@ -415,6 +424,11 @@ export async function computeCompetitionHealth(
   //    Best-effort + self-contained: a failure yields grounded:false (the dashboard shows "not enough
   //    data"), never a fabricated average. Does NOT touch any Supabase table.
   base.competitionDepth = await computeCompetitionDepth(AG);
+  base.identities = {
+    samDepartment: deptScoped ? AG : null,
+    awardRecord: base.awardedSetAside.identity,
+    depthAgency: base.competitionDepth.resolvedAgency,
+  };
 
   base.grounded = activeOpps > 0;
   return base;
@@ -435,7 +449,7 @@ export function buildCompetitionPriorities(h: CompetitionHealth): { level: 'go' 
       out.push({
         level: 'go',
         title: 'Small-business participation is healthy',
-        body: `${sb.pct}% of your ${sb.activeOpps.toLocaleString()} active solicitations carry a set-aside (${sb.withSetAside.toLocaleString()} of ${sb.activeOpps.toLocaleString()}).`,
+        body: `${sb.pct}% of your ${sb.activeOpps.toLocaleString()} active solicitations carry a set-aside (${(sb.withSetAside ?? 0).toLocaleString()} of ${sb.activeOpps.toLocaleString()}).`,
         rec: 'Sustain it — this is the number you\'re graded on. Watch the trend quarter over quarter.',
       });
     } else {

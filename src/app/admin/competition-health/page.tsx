@@ -15,13 +15,14 @@ interface Health {
   agency: string; windowDays: number; grounded: boolean;
   scope: { status: 'department' | 'subagency' | 'unsupported'; reason: string | null };
   smallBizParticipation: {
-    activeOpps: number; withSetAside: number; pct: number | null;
+    activeOpps: number; withSetAside: number | null; pct: number | null;
     status: 'measured' | 'unavailable' | 'unsupported'; reason: string | null;
   };
   setAsideMix: { label: string; count: number }[];
   openNoticeSample: { rows: number; of: number; complete: boolean };
   awardedSetAsideMix: { label: string; count: number }[];
   awardedSetAside: { identity: { name: string; tier: 'toptier' | 'subtier' } | null; total: number | null; note: string | null };
+  identities?: { samDepartment: string | null; awardRecord: { name: string; tier: 'toptier' | 'subtier' } | null; depthAgency: string | null };
   marketCoverage: { distinctNaics: number; topNaics: { naics: string; opps: number }[] };
   winners: {
     status: 'measured' | 'zero' | 'unavailable' | 'unsupported'; reason: string | null;
@@ -204,7 +205,8 @@ export default function CompetitionHealthDashboard() {
                 <Provenance kind="exact" />
               </div>
               <div style={{ fontSize: 13, color: '#94a3b8' }}>
-                <b style={{ color: '#e2e8f0' }}>{sb?.withSetAside.toLocaleString()}</b> of <b style={{ color: '#e2e8f0' }}>{sb?.activeOpps.toLocaleString()}</b> active solicitations carry a set-aside.
+                {/* An unknown set-aside count is shown as unknown, never as "0 of N". */}
+                <b style={{ color: '#e2e8f0' }}>{sb?.withSetAside == null ? 'unknown' : sb.withSetAside.toLocaleString()}</b> of <b style={{ color: '#e2e8f0' }}>{sb?.activeOpps.toLocaleString()}</b> active solicitations carry a set-aside.
               </div>
                 </>
               )}
@@ -222,6 +224,14 @@ export default function CompetitionHealthDashboard() {
             </Card>
 
             <Card title="Award record · who actually won" sub="Set-aside mix from the recompete/award record (set_aside_enriched) — stronger signal than open notices.">
+              {h.identities && (
+                // Three agency keys feed this page. Show them side by side so a mismatch is visible, not hidden.
+                <div style={{ fontSize: 11, color: '#64748b', marginBottom: 8 }}>
+                  Agency keys: SAM department <b style={{ color: '#94a3b8' }}>{h.identities.samDepartment ?? 'not in scope'}</b>
+                  {' · '}award record <b style={{ color: '#94a3b8' }}>{h.identities.awardRecord ? `${h.identities.awardRecord.name} (${h.identities.awardRecord.tier})` : 'not resolved'}</b>
+                  {' · '}competition depth <b style={{ color: '#94a3b8' }}>{h.identities.depthAgency ?? 'not resolved'}</b>
+                </div>
+              )}
               {h.awardedSetAside.identity && (
                 <div style={{ fontSize: 12, color: '#94a3b8', marginBottom: 10 }}>
                   Matched exactly to <b style={{ color: '#e2e8f0' }}>{h.awardedSetAside.identity.name}</b>
@@ -280,7 +290,7 @@ export default function CompetitionHealthDashboard() {
                   <Kpi value={h.winners.distinctWinners == null ? '—' : h.winners.distinctWinners.toLocaleString()} label={`distinct winners · ${h.winners.awardsWithAwardee?.toLocaleString() ?? '—'} awards`} />
                   <Kpi
                     value={h.winners.firstTimeVendors == null ? '—' : h.winners.firstTimeVendors.toLocaleString()}
-                    label={h.winners.firstTime.historySufficient ? 'first-time winners' : 'not seen before (history too short)'}
+                    label={`${h.winners.firstTime.historySufficient ? 'first-time winners' : 'not seen before (history too short)'} · record since ${h.winners.firstTime.lookbackStart ? fmtDate(h.winners.firstTime.lookbackStart) : 'unknown'}`}
                     color={h.winners.firstTime.historySufficient ? '#3ecf8e' : '#64748b'}
                   />
                   <Kpi value={h.winners.concentrationPct == null ? '—' : `${h.winners.concentrationPct}%`} label={`top-3 share of $ · ${h.winners.awardsWithAmount?.toLocaleString() ?? '—'} with amounts`} color={h.winners.concentrationPct != null && h.winners.concentrationPct >= 60 ? '#e8b13a' : '#e2e8f0'} />

@@ -445,3 +445,28 @@ describe('correctness fixes (2026-11-30 audit)', () => {
     expect(page).not.toMatch(/FPDS offers-received/);
   });
 });
+
+describe('audit R5/R8/R12 (2026-11-30)', () => {
+  it('R5: a failed set-aside count leaves withSetAside null (unknown), never 0', async () => {
+    const { client } = makeClient({
+      resolve: (c) => (c.ops.some((o) => o.op === 'neq' && o.args[1] === 'NONE') ? { count: null, error: { message: 'timeout' } } : { count: 500, data: [{ department: 'X' }] }),
+      rpc: fixtureRpc,
+    });
+    const h = await computeCompetitionHealth(client, 'X', 90, NOW);
+    expect(h.smallBizParticipation.withSetAside).toBeNull();
+    expect(h.smallBizParticipation.pct).toBeNull();
+    const { readFileSync } = await import('node:fs');
+    expect(readFileSync('src/app/admin/competition-health/page.tsx', 'utf8')).toContain("sb?.withSetAside == null ? 'unknown'");
+  });
+  it('R8: the three agency identities are returned side by side', async () => {
+    const { client } = makeClient({ resolve: fixtureResolver('DEPT OF DEFENSE'), rpc: fixtureRpc });
+    const h = await computeCompetitionHealth(client, 'DEPT OF DEFENSE', 90, NOW);
+    expect(h.identities.samDepartment).toBe('DEPT OF DEFENSE');
+    expect(h.identities.awardRecord).toEqual({ name: 'Department of Defense', tier: 'toptier' });
+    expect('depthAgency' in h.identities).toBe(true);
+  });
+  it('R12: the first-time KPI label states the lookback start', async () => {
+    const { readFileSync } = await import('node:fs');
+    expect(readFileSync('src/app/admin/competition-health/page.tsx', 'utf8')).toMatch(/record since \$\{h\.winners\.firstTime\.lookbackStart/);
+  });
+});
