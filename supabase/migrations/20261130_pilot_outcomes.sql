@@ -4,7 +4,7 @@
 -- Design record: tasks/pilot-outcome-table-design-2026-11-30.md.
 --
 -- Shape:
---   pilots                   one row per pilot (an ACC office running Market Research Reports, an association cohort, …)
+--   pilots                   one row per pilot, keyed by agency (ACC, VA, Navy: government buyers only)
 --   pilot_outcomes           APPEND-ONLY evidence: one row per observed outcome, each tied to the standard it tests
 --                            (an Observatory metric like OBS-001, an MRR section like MRR-§12, or an acceptance check id)
 --   pilot_standard_evidence  per standard: how many pilot outcomes agree, disagree, or are unknown
@@ -16,11 +16,14 @@
 --   * no customer PII: buyer_org_key is an office identifier (e.g. a SAM office code), not a person.
 -- Additive and idempotent: new objects only. RLS on with no client policies; service role only.
 
+-- Eric, 2026-11-30: market-research pilots are GOVERNMENT-ONLY (ACC, VA, Navy to start), so the store is keyed by
+-- agency, then pilot. `agency` is a short code ('ACC', 'VA', 'NAVY'); adding an agency needs no migration.
 CREATE TABLE IF NOT EXISTS public.pilots (
   pilot_id       text PRIMARY KEY CHECK (pilot_id ~ '^[a-z0-9][a-z0-9-]{2,63}$'),  -- e.g. 'acc-orlando-mrr-2026'
-  buyer_org_key  text NOT NULL,             -- office identifier (SAM office code / USASpending agency code), not a person
-  buyer_kind     text NOT NULL CHECK (buyer_kind IN ('government_buyer', 'association', 'contractor', 'internal')),
-  product        text NOT NULL CHECK (product IN ('mrr', 'competition_health', 'ask_mindy', 'alerts', 'other')),
+  agency         text NOT NULL CHECK (agency ~ '^[A-Z][A-Z0-9-]{1,15}$'),         -- 'ACC' | 'VA' | 'NAVY' | …
+  buyer_org_key  text NOT NULL,             -- the office within the agency (SAM office code), not a person
+  buyer_kind     text NOT NULL DEFAULT 'government_buyer' CHECK (buyer_kind = 'government_buyer'),
+  product        text NOT NULL CHECK (product IN ('mrr', 'competition_health', 'ask_mindy', 'other')),
   status         text NOT NULL DEFAULT 'active' CHECK (status IN ('planned', 'active', 'paused', 'ended')),
   started_on     date,
   ended_on       date CHECK (ended_on IS NULL OR started_on IS NULL OR ended_on >= started_on),
@@ -60,6 +63,7 @@ CREATE TABLE IF NOT EXISTS public.pilot_outcomes (
 );
 CREATE INDEX IF NOT EXISTS idx_pilot_outcomes_standard ON public.pilot_outcomes (standard_ref, observed_at DESC);
 CREATE INDEX IF NOT EXISTS idx_pilot_outcomes_pilot ON public.pilot_outcomes (pilot_id, observed_at DESC);
+CREATE INDEX IF NOT EXISTS idx_pilots_agency ON public.pilots (agency, pilot_id);
 
 -- Append-only: corrections are new rows that point at what they supersede.
 CREATE OR REPLACE FUNCTION public.pilot_outcomes_append_only() RETURNS trigger
@@ -72,10 +76,12 @@ DROP TRIGGER IF EXISTS trg_pilot_outcomes_append_only ON public.pilot_outcomes;
 CREATE TRIGGER trg_pilot_outcomes_append_only BEFORE UPDATE OR DELETE ON public.pilot_outcomes
   FOR EACH ROW EXECUTE FUNCTION public.pilot_outcomes_append_only();
 
--- What feeds a standard: the CURRENT evidence (rows not superseded), bucketed. Unknown is never folded into a pass.
+-- What feeds a standard: the CURRENT evidence (rows not superseded), bucketed per standard AND agency, so a standard
+-- is matured by evidence across ACC, VA and Navy rather than by one buyer. Unknown is never folded into a pass.
 CREATE OR REPLACE VIEW public.pilot_standard_evidence WITH (security_invoker = true) AS
 SELECT
   o.standard_ref,
+  p.agency,
   count(*)                                                        AS outcomes,
   count(*) FILTER (WHERE o.result IN ('pass', 'agree'))           AS supporting,
   count(*) FILTER (WHERE o.result IN ('fail', 'disagree'))        AS contradicting,
@@ -84,9 +90,10 @@ SELECT
   min(o.observed_at)                                              AS first_observed,
   max(o.observed_at)                                              AS last_observed
 FROM public.pilot_outcomes o
+JOIN public.pilots p ON p.pilot_id = o.pilot_id
 WHERE o.result <> 'not_applicable'
   AND NOT EXISTS (SELECT 1 FROM public.pilot_outcomes s WHERE s.supersedes_id = o.id)
-GROUP BY o.standard_ref;
+GROUP BY o.standard_ref, p.agency;
 
 ALTER TABLE public.pilots ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.pilot_outcomes ENABLE ROW LEVEL SECURITY;

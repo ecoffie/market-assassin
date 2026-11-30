@@ -1,6 +1,7 @@
 # Pilot outcome table: design (2026-11-30)
 
 **Ask (Release Bay, Eric's priorities):** "Pilot-outcome table, design only, with a migration file not applied. Pilots must feed standards."
+**Eric, 2026-11-30:** pilots are government-only (ACC, VA, Navy to start); the store is keyed by agency, then pilot, and the evidence view buckets per standard AND agency.
 **Status:** the migration `supabase/migrations/20261130_pilot_outcomes.sql` is written and **NOT applied**. Apply only after Eric's go, with `--only`. No writer is built.
 
 ## Why

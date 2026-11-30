@@ -40,4 +40,10 @@ describe('pilot outcomes migration (design)', () => {
     expect(sql).toMatch(/NOT APPLIED/);
     expect(sql).toMatch(/--only 20261130_pilot_outcomes\.sql/);
   });
+  it('government-only and keyed by agency (Eric: ACC, VA, Navy)', () => {
+    expect(sql).toMatch(/agency\s+text NOT NULL CHECK \(agency ~ '\^\[A-Z\]/);
+    expect(sql).toMatch(/CHECK \(buyer_kind = 'government_buyer'\)/);
+    const view = sql.split('CREATE OR REPLACE VIEW public.pilot_standard_evidence')[1].split(';')[0];
+    expect(view).toMatch(/GROUP BY o\.standard_ref, p\.agency/);
+  });
 });
