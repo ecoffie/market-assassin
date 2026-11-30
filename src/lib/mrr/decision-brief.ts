@@ -6,6 +6,7 @@
  * states. Binary yes/no is forbidden.
  */
 import type { EvidenceClass } from './market-scope';
+import { relevanceSummary, type RelevanceCounts } from './award-relevance';
 import type { GroundedField, RuleOfTwoDetermination } from './types';
 import type { ReviewFinding } from './workspace-dto';
 
@@ -40,6 +41,10 @@ export interface DecisionBriefInput {
   naicsMissing?: boolean;
   /** Denominator-labelled supplier funnel summary, when the supplier search ran. */
   supplierSummary?: string | null;
+  /** Buyer-history awards counted by how they relate to the requirement (null = not assessed). */
+  buyerRelevance?: RelevanceCounts | null;
+  /** True only when the buyer history was queried by the contracting office code. */
+  buyerOfficeQueried?: boolean;
 }
 
 function fieldState(
@@ -116,7 +121,9 @@ export function buildDecisionBrief(input: DecisionBriefInput): DecisionBrief {
       ? 'Buyer-history award count was not established.'
       : input.buyerAwardCount === 0
         ? 'The scoped contracting office returned no in-scope awards for this requirement.'
-        : `The scoped contracting office has ${input.buyerAwardCount} in-scope award${input.buyerAwardCount === 1 ? '' : 's'} in the retrieved buyer history.`;
+        : input.buyerRelevance
+          ? `${input.buyerOfficeQueried ? 'The scoped contracting office has' : 'The retrieved buyer history has'} ${input.buyerAwardCount} award${input.buyerAwardCount === 1 ? '' : 's'}. ${relevanceSummary(input.buyerRelevance, { officeQueried: Boolean(input.buyerOfficeQueried) })}`
+            : `The scoped contracting office has ${input.buyerAwardCount} in-scope award${input.buyerAwardCount === 1 ? '' : 's'} in the retrieved buyer history.`;
 
   const capacityClause = input.naicsMissing
     ? 'Supplier search was not run because no NAICS code was provided.'

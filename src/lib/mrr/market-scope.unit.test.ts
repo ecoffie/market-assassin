@@ -379,3 +379,99 @@ describe('VA office 36C250 buyer history (hosted acceptance 2026-10-07)', () => 
     expect(byPiid['36C25099P0001'].amount.state).toBe('unknown');
   });
 });
+
+describe('office buyer history: unavailable is never "Measured zero" (2026-10-07)', () => {
+  const vaReq = (office: string) =>
+    normalizeRequirement({
+      title: 'IT help desk support for the VA medical center in Cleveland, Ohio',
+      agency: 'Department of Veterans Affairs',
+      office,
+      keyword: 'IT help desk support',
+      description: 'IT help desk support for the VA medical center in Cleveland, Ohio',
+      naics: '541512',
+      place_of_performance_state: 'OH',
+    }).normalized;
+  const row = {
+    piid: 'ZZ0001', recipientName: 'X', recipientUei: 'X', awardAmount: 1, description: 'PHARMACY', startDate: '2020-01-01',
+    endDate: '2021-01-01', awardingAgency: 'Department of Veterans Affairs', awardingSubAgency: 'Department of Veterans Affairs',
+    awardingOffice: '36C250', awardingOfficeCode: '36C250', naicsCode: '325412', pscCode: '6505', popState: 'CA', popCity: 'X',
+    awardType: 'PO', awardId: 'CONT_AWD_ZZ0001', asOf: '2026-07-23',
+  };
+  const result = (rows: typeof row[]) => ({ ok: true, asOf: '2026-07-23', retrievedAt: '2026-10-07T00:00:00.000Z', query: {}, rows });
+
+  it('an office code with no awards at all is unavailable (possibly mistyped), not a measured zero', async () => {
+    calls.impl = () => ({ incumbent: null, _meta: { grounded: false, degraded: false } });
+    const s = await buildSection9(vaReq('ZZ9999 NOT A REAL OFFICE'), '541512', { officeAwardLookup: async () => result([]) });
+    expect(s.awardsFinding.state).toBe('unknown');
+    expect(JSON.stringify(s.awardsFinding)).toMatch(/has no awards at all .* may be mistyped .* unavailable, not zero/);
+  });
+
+  it('a failed office-exists check is unavailable, never zero, and never shows the raw error', async () => {
+    calls.impl = () => ({ incumbent: null, _meta: { grounded: false, degraded: false } });
+    const s = await buildSection9(vaReq('36C250 250-NETWORK CONTRACT OFFICE 10 (36C250)'), '541512', {
+      officeAwardLookup: async (q) => (q.naics ? result([]) : { ...result([]), ok: false, error: 'BigQuery timeout ECONNRESET' }),
+    });
+    expect(s.awardsFinding.state).toBe('unknown');
+    const text = JSON.stringify(s.awardsFinding);
+    expect(text).toMatch(/could not confirm that contracting office 36C250 exists.*unavailable, not zero/);
+    expect(text).not.toMatch(/BigQuery|ECONNRESET|timeout/);
+  });
+
+  it('a real office with awards, none under the scope, is a genuine measured zero', async () => {
+    calls.impl = () => ({ incumbent: null, _meta: { grounded: false, degraded: false } });
+    const s = await buildSection9(vaReq('36C250 250-NETWORK CONTRACT OFFICE 10 (36C250)'), '541512', {
+      officeAwardLookup: async (q) => result(q.naics ? [] : [row]),
+    });
+    expect(s.awardsFinding.state).toBe('true_zero');
+    expect(JSON.stringify(s.awardsFinding)).toMatch(/has federal awards, but none under the stated/);
+  });
+
+  it('office text with no recognisable code is unavailable, never a measured zero', async () => {
+    calls.impl = (tool) => (tool === 'search_past_contracts' ? { awards: [], _meta: { grounded: true, degraded: false } } : { incumbent: null, _meta: { grounded: false, degraded: false } });
+    const s = await buildSection9(vaReq('Louis Stokes Cleveland VA Medical Center'), '541512');
+    expect(s.awardsFinding.state).toBe('unknown');
+    expect(JSON.stringify(s.awardsFinding)).toMatch(/no recognisable office code.*unavailable, not zero/);
+  });
+});
+
+describe('buyer-history wording says only what the evidence shows (#2813 review)', () => {
+  const awardRow = (o: Record<string, unknown>) => ({
+    piid: 'P1', recipientName: 'X', recipientUei: 'X', obligatedNet: 1000, currentValue: 1000, ceiling: null, description: 'PHARMACY SUPPLIES',
+    startDate: '2024-01-01', endDate: '2025-01-01', awardingAgency: 'Department of Veterans Affairs', awardingSubAgency: 'Department of Veterans Affairs',
+    awardingOffice: '36C250', awardingOfficeCode: '36C250', naicsCode: '541512', pscCode: 'DA01', popState: 'OH', popCity: 'Cleveland',
+    awardType: 'PO', awardId: 'CONT_AWD_P1', asOf: '2026-07-23', ...o,
+  });
+  const ok = (rows: unknown[]) => ({ ok: true, asOf: '2026-07-23', retrievedAt: '2026-11-30T00:00:00.000Z', query: {}, rows });
+  const finding = (s: { awardsFinding: unknown }) => JSON.stringify(s.awardsFinding);
+
+  it('1a: the agency path (no office queried) never says "this office"', async () => {
+    calls.impl = (t) => (t === 'search_past_contracts'
+      ? { awards: [{ awardId: 'A1', piid: 'A1', recipientName: 'X', description: 'PHARMACY SUPPLIES', awardingAgency: 'Department of Veterans Affairs', naicsCode: '541512', pscCode: 'DA01' }], _meta: { grounded: true, degraded: false } }
+      : { incumbent: null, _meta: { grounded: false, degraded: false } });
+    const req = normalizeRequirement({ title: 'IT help desk', agency: 'Department of Veterans Affairs', keyword: 'IT help desk support', description: 'IT help desk support', naics: '541512' }).normalized;
+    const s = await buildSection9(req, '541512');
+    expect(s.awards.length).toBeGreaterThan(0);
+    expect(finding(s)).not.toMatch(/this office/);
+    expect(finding(s)).toMatch(/award descriptions/);
+  });
+
+  it('1b: the office path with no NAICS/PSC (every row basis "none") never says "same code"', async () => {
+    calls.impl = () => ({ incumbent: null, _meta: { grounded: false, degraded: false } });
+    const req = normalizeRequirement({ title: 'IT help desk', agency: 'Department of Veterans Affairs', office: '36C250', keyword: 'IT help desk support', description: 'IT help desk support' }).normalized;
+    const s = await buildSection9(req, undefined as unknown as string, { officeAwardLookup: async () => ok([awardRow({})]) });
+    expect(s.awards.map((a) => a.relevance?.basis)).toEqual(['none']);
+    expect(finding(s)).not.toMatch(/same code|on code only/);
+    expect(finding(s)).toMatch(/other purchases by this office, not prior purchases of this work/);
+  });
+
+  it('1d: an empty description is never read as "the description does not mention it"', async () => {
+    calls.impl = () => ({ incumbent: null, _meta: { grounded: false, degraded: false } });
+    const req = normalizeRequirement({ title: 'IT help desk', agency: 'Department of Veterans Affairs', office: '36C250', keyword: 'IT help desk support', description: 'IT help desk support', naics: '541512' }).normalized;
+    const s = await buildSection9(req, '541512', { officeAwardLookup: async () => ok([awardRow({ description: '' }), awardRow({ piid: 'P2', awardId: 'CONT_AWD_P2', description: null })]) });
+    expect(s.awards.map((a) => a.relevance?.basis)).toEqual(['code', 'code']);
+    const text = finding(s);
+    expect(text).toMatch(/source gave no award descriptions for these 2 awards/);
+    expect(text).not.toMatch(/descriptions mention|of the \d+ award descriptions/);
+  });
+});
+
