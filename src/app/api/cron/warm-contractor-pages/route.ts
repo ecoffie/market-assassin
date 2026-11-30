@@ -3,8 +3,8 @@
  * contractor SEO pages the sitemap advertises.
  *
  * The sitemap↔page cache contract: sitemap.ts emits ~12K
- * /contractors/<slug> URLs from getTopRecipientsForSitemap() (which
- * self-warms, cacheOnly:false), but contractors/[slug]/page.tsx resolves
+ * /contractors/<slug> URLs from getTopRecipientsForSitemap() (cache-only;
+ * this cron rebuilds it when cold via warmTopRecipientsForSitemap()), but contractors/[slug]/page.tsx resolves
  * each slug cache-ONLY (seoLiveBqEnabled() gates the live-BQ fallback
  * OFF — crawler-driven cold scans of the long tail exhausted the BQ
  * daily quota in June 2026, see src/lib/seo/live-bq.ts). So a slug whose
@@ -31,6 +31,7 @@ import { revalidatePath } from 'next/cache';
 import { kv } from '@vercel/kv';
 import {
   getTopRecipientsForSitemap,
+  warmTopRecipientsForSitemap,
   getRollupOrSingleBySlug,
   getYearlyTotalsForRecipient,
   getYearlyByAgencyForRecipient,
@@ -82,7 +83,13 @@ function authorized(request: NextRequest): boolean {
 
 /** The exact slug set the sitemap advertises: same source, same gate. */
 async function sitemapSlugs(): Promise<string[]> {
-  const recipients = await getTopRecipientsForSitemap();
+  let recipients = await getTopRecipientsForSitemap();
+  // The list is cache-only with a 90-day TTL. When it has expired, rebuild it here (cron-only, one
+  // small scan) instead of warming nothing and leaving the contractor sitemaps on 503.
+  if (recipients.length === 0) {
+    console.warn('[warm-contractor-pages] sitemap recipient list cold; rebuilding it');
+    recipients = await warmTopRecipientsForSitemap();
+  }
   const seen = new Set<string>();
   const slugs: string[] = [];
   for (const c of recipients) {
