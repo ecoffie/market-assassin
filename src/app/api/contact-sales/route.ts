@@ -3,6 +3,7 @@ import { checkRateLimit, getClientIP } from '@/lib/rate-limit';
 import { parseContactSales, sendContactSalesToSlack } from '@/lib/sales/contact-sales';
 import { saveContactSalesLead } from '@/lib/sales/contact-sales-store';
 import { getWriteClient } from '@/lib/supabase/server-clients';
+import { sendOpsAlert } from '@/lib/ops-alert';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,10 +27,26 @@ export async function POST(request: Request) {
   }
 
   // Save first, so a Slack outage never loses an application. Either one landing is enough for the visitor.
-  const saved = await saveContactSalesLead(getWriteClient(), parsed.input);
+  // Client creation is inside the try: a missing-env throw must never skip Slack (Reviewer A on #2847).
+  let saved: { ok: boolean; error?: string };
+  try {
+    saved = await saveContactSalesLead(getWriteClient(), parsed.input);
+  } catch (e) {
+    saved = { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
   if (!saved.ok) console.error('[contact-sales] NOT saved to leads:', saved.error);
   const sent = await sendContactSalesToSlack(parsed.input);
-  if (!sent.ok && saved.ok) console.error('[contact-sales] saved to leads but NOT sent to Slack (follow up from the leads table):', sent.error);
+  if (!sent.ok && saved.ok) {
+    // Slack IS the notice, so a saved-but-not-sent application must reach a person another way. Deduped per email.
+    console.error('[contact-sales] saved to leads but NOT sent to Slack (follow up from the leads table):', sent.error);
+    const alerted = await sendOpsAlert({
+      subject: 'Contact sales request saved but NOT posted to Slack: follow up from the leads table',
+      html: `<p>A ${parsed.input.interest} request from ${parsed.input.company} was saved to leads (source contact-sales) but the Slack post failed: ${sent.error ?? 'unknown'}.</p>`,
+      alertKey: 'contact_sales_slack_failed',
+      dedupe: { key: 'contact_sales_slack_failed', fingerprint: parsed.input.email },
+    }).catch((e: unknown) => ({ ok: false, error: e instanceof Error ? e.message : String(e) }));
+    if (!alerted.ok) console.error('[contact-sales] backup alert also failed:', alerted.error);
+  }
   if (!sent.ok && !saved.ok) {
     console.error('[contact-sales] not delivered:', sent.error, parsed.input.email);
     return NextResponse.json(
