@@ -77,12 +77,20 @@ describe('RES-003 frozen edition (v1.1 only from an Eric-approved snapshot)', ()
     const opts = { edition: '2026', version: 'v1.0', generatedDate: '2026-12-01', canonical: 'https://getmindy.ai/research/x' };
     const v10 = renderSbBenchmarkHtml(bench, opts);
     expect(v10).toContain('Cites OBS-002');
-    expect(v10).toContain('(OBS-001, OBS-002)');
+    // The live Observatory is on OBS-001 v1.1, so the v1.0 page names the version it rests on (Reviewer B).
+    expect(v10).toContain('Cites OBS-001 v1.0');
+    expect(v10).toContain('(OBS-001 v1.0, OBS-002)');
+    expect(v10).toContain('regenerates from the current data each time it is loaded');
     expect(v10).toContain('we count all active solicitations');
     const v11 = renderSbBenchmarkHtml(bench, { ...opts, version: 'v1.1', methodology: 'v1.1' });
     expect(v11).not.toContain('Cites OBS-002');
-    expect(v11).toContain('The Mindy Institute (OBS-001).');
+    expect(v11).toContain('The Mindy Institute (OBS-001 v1.1).');
     expect(v11).toContain('Combined Synopsis/Solicitation');
+    // A frozen edition never claims to regenerate on load.
+    expect(v11).not.toContain('regenerates from the current data');
+    expect(v11).toContain('Frozen edition: figures as of 2026-12-01');
+    expect(v11).toContain('J&amp;A');
+    expect(v11).toContain('any other notice type');
   });
   it('the live benchmark keeps the v1.0 population; v1.1 uses the shared denominator', async () => {
     const { computeSbBenchmark } = await import('./sb-participation-benchmark');

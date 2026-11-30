@@ -135,7 +135,7 @@ ${mpRawBodyOpen()}
       <span class="chip">Edition ${esc(edition)}</span>
       <span class="chip">${esc(version)}</span>
       <span class="chip">Generated ${esc(generatedDate)}</span>
-      <span class="chip cite">Cites OBS-001</span>
+      <span class="chip cite">Cites OBS-001 ${v11 ? 'v1.1' : 'v1.0'}</span>
       ${v11 ? '' : '<span class="chip cite">Cites OBS-002</span>'}
     </div>
   </section>
@@ -167,16 +167,16 @@ ${rowsHtml}
   <h2>Methodology</h2>
   <div class="method">
     <p><b>What this measures.</b> For each federal department, the share of its currently-active SAM.gov solicitations that carry a small-business set-aside (any 8(a), HUBZone, SDVOSB, WOSB, or total/partial small-business designation). This is a measure of <b>opportunity set aside for small business</b>, not of dollars ultimately awarded.</p>
-    <p><b>How it is computed.</b> Exact head-counts — for every department we count all ${v11 ? 'open solicitations (notices of type Solicitation or Combined Synopsis/Solicitation; sources sought, special notices, presolicitations and award notices are not counted, and notices SAM.gov has already closed are excluded)' : 'active solicitations'} and, of those, how many carry a set-aside code. The percentage is that ratio. No sampling, no estimation. Departments are ranked by active-solicitation volume (market size), so the largest buyers anchor the list and a tiny high-percentage office cannot top it.</p>
+    <p><b>How it is computed.</b> Exact head-counts — for every department we count all ${v11 ? 'open solicitations (notices of type Solicitation or Combined Synopsis/Solicitation; sources sought, special notices, presolicitations, award notices, justification and approval (J&amp;A) notices, surplus sales and any other notice type are not counted, and notices SAM.gov has already closed are excluded)' : 'active solicitations'} and, of those, how many carry a set-aside code. The percentage is that ratio. No sampling, no estimation. Departments are ranked by active-solicitation volume (market size), so the largest buyers anchor the list and a tiny high-percentage office cannot top it.</p>
     ${v11
-      ? '<p><b>Cited Observatory metric.</b> This benchmark is derived directly from one production metric in the Mindy Procurement Observatory: <b>OBS-001</b> (Small-business participation). A publication can only be as credible as the metric it rests on; it is at Production maturity.</p>'
-      : '<p><b>Cited Observatory metrics.</b> This benchmark is derived directly from two production metrics in the Mindy Procurement Observatory: <b>OBS-001</b> (Small-business participation) and <b>OBS-002</b> (Awarded set-aside mix). A publication can only be as credible as the metrics it rests on; both are at Production maturity.</p>'}
+      ? '<p><b>Cited Observatory metric.</b> This benchmark is derived directly from one production metric in the Mindy Procurement Observatory: <b>OBS-001 v1.1</b> (Small-business participation). A publication can only be as credible as the metric it rests on; it is at Production maturity.</p>'
+      : '<p><b>Cited Observatory metrics.</b> This benchmark is derived directly from two production metrics in the Mindy Procurement Observatory: <b>OBS-001 v1.0</b> (Small-business participation) and <b>OBS-002</b> (Awarded set-aside mix). A publication can only be as credible as the metrics it rests on; both are at Production maturity.</p>'}
     <p><b>Limitations.</b> "Active" is a point-in-time snapshot of open solicitations as of the generated date — it is not a fiscal-year total and it is not award dollars. A set-aside on a solicitation is an intent to reserve, not a completed award. Agencies below the minimum-volume floor are excluded (see above).</p>
   </div>
 
   <footer>
-    <p><b>Powered by the Mindy Observatory.</b> Published by <b>The Mindy Institute</b> — the research arm of Mindy, operated by GovCon Giants AI. Figures are grounded in live federal solicitation data; this page regenerates from the current data each time it is loaded. Permanent URL: <a href="${esc(canonical)}">${esc(canonical)}</a></p>
-    <p>Edition ${esc(edition)} · ${esc(version)} · generated ${esc(generatedDate)}. To cite: "Small-Business Participation Benchmark, Edition ${esc(edition)}, The Mindy Institute (${v11 ? 'OBS-001' : 'OBS-001, OBS-002'})."</p>
+    <p><b>Powered by the Mindy Observatory.</b> Published by <b>The Mindy Institute</b> — the research arm of Mindy, operated by GovCon Giants AI. ${v11 ? `Frozen edition: figures as of ${esc(generatedDate)}, checked before publication; they do not change when the page is reloaded.` : 'Figures are grounded in live federal solicitation data; this page regenerates from the current data each time it is loaded.'} Permanent URL: <a href="${esc(canonical)}">${esc(canonical)}</a></p>
+    <p>Edition ${esc(edition)} · ${esc(version)} · generated ${esc(generatedDate)}. To cite: "Small-Business Participation Benchmark, Edition ${esc(edition)}, The Mindy Institute (${v11 ? 'OBS-001 v1.1' : 'OBS-001 v1.0, OBS-002'})."</p>
   </footer>
 </div>
 ${mpRawBodyClose()}
