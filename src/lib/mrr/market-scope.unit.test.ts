@@ -475,3 +475,15 @@ describe('buyer-history wording says only what the evidence shows (#2813 review)
   });
 });
 
+
+describe('#2813 follow-up: evidence cards on the agency path', () => {
+  it('buyer-history cards and summary never say "scoped contracting office" when no office code was queried', async () => {
+    const { buildEvidenceBuckets } = await import('./evidence-buckets');
+    const b = buildEvidenceBuckets({
+      officeQueried: false,
+      awards: [{ evidenceClass: 'in_scope', relevanceBasis: 'none', description: '', contractNumber: 'A1' } as never],
+    });
+    expect(JSON.stringify(b.buyerHistory)).not.toMatch(/scoped contracting office/);
+    expect(b.buyerHistory.rows[0].whyItMatters).toMatch(/No matching code and no description/);
+  });
+});

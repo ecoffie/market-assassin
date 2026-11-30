@@ -1,3 +1,4 @@
+import { getDailyAlertTier } from '@/lib/alerts/daily-alert-tier';
 import { NextRequest, NextResponse } from 'next/server';
 import { unsubscribeUrl as signedUnsubscribeUrl } from '@/lib/email/unsubscribe';
 import { dailyAlertViewAllCta } from '@/lib/alerts/daily-alert-view-all';
@@ -148,52 +149,6 @@ interface AlertUser {
   last_alert_sent?: string;
   created_at?: string | null;
   total_alerts_sent?: number | null;
-}
-
-// Alert tier types
-type AlertTier = 'free' | 'paid';
-
-// Products that grant paid tier (daily alerts)
-const PAID_TIER_ACCESS_FLAGS = [
-  'access_hunter_pro',       // Alert Pro subscription
-  'access_assassin_standard',
-  'access_assassin_premium',
-  'access_recompete',
-  'access_contractor_db',
-  'access_content_standard',
-  'access_content_full_fix',
-  'access_briefings',
-];
-
-/**
- * Check if user has paid tier access (any product purchase)
- * Free tier users should use weekly-alerts cron instead
- */
-async function getUserAlertTier(email: string): Promise<AlertTier> {
-  try {
-    // Check user_profiles for any access flag
-    const { data: profile } = await getSupabase()
-      .from('user_profiles')
-      .select('*')
-      .eq('email', email.toLowerCase())
-      .single();
-
-    if (!profile) {
-      return 'free';
-    }
-
-    // Check if user has ANY paid access flag
-    for (const flag of PAID_TIER_ACCESS_FLAGS) {
-      if ((profile as any)[flag] === true) {
-        return 'paid';
-      }
-    }
-
-    return 'free';
-  } catch (error) {
-    console.error(`[Daily Alerts] Error checking tier for ${email}:`, error);
-    return 'free'; // Default to free on error
-  }
 }
 
 interface SentOpportunity {
@@ -363,9 +318,8 @@ async function retryFailedAlerts(): Promise<{ retried: number; succeeded: number
 }
 
 /**
- * Core job logic - PAID TIER ONLY
- * Free tier users are skipped (they get weekly alerts via weekly-alerts cron)
- * Paid tier = any product purchase (MA, Recompete, Content, Database, etc.)
+ * Core job logic. Every user with alert_frequency='daily' gets daily alerts (PERMANENT MODEL, decided 2026-06-03;
+ * see the DAILY_ALERT_BETA note in the loop). The paid-only gate exists but is OFF unless DAILY_ALERT_BETA=off.
  */
 async function runDailyAlertJob(options?: {
   skipTimezoneCheck?: boolean;
@@ -398,7 +352,7 @@ async function runDailyAlertJob(options?: {
   }
 
   try {
-    console.log('[Daily Alerts] Starting daily alert job (PAID TIER ONLY)...');
+    console.log('[Daily Alerts] Starting daily alert job (all daily-frequency users; paid-only gate off unless DAILY_ALERT_BETA=off)...');
 
     // First, retry any failed alerts from previous runs
     const retryResults = await retryFailedAlerts();
@@ -567,7 +521,8 @@ async function runDailyAlertJob(options?: {
       openUnavailablePartial: 0, // final attempt still failing; other useful sections sent with the 'could not be checked' line (also counted in sent)
       wrongTimezone: 0,
       deduplicated: 0,
-      freeTierSkipped: 0, // Free tier users (they get weekly alerts instead)
+      freeTierSkipped: 0, // Free tier users (they get weekly alerts instead); only when DAILY_ALERT_BETA=off
+      tierUnknownSkipped: 0, // tier lookup failed: skipped this run, not recorded as sent, retried next run (never treated as free)
       errors: [] as string[],
     };
 
@@ -629,7 +584,12 @@ async function runDailyAlertJob(options?: {
 
         if (!isBetaPeriod) {
           // Post-beta: Check tier - free tier users should use weekly alerts
-          const tier = await getUserAlertTier(user.user_email);
+          const tier = await getDailyAlertTier(getSupabase(), user.user_email);
+          if (tier === 'unknown') {
+            results.tierUnknownSkipped++;
+            metrics.recordUserSkipped();
+            continue;
+          }
           if (tier === 'free') {
             console.log(`[Daily Alerts] ${user.user_email} is free tier - will receive weekly alerts instead`);
             results.freeTierSkipped++;
@@ -1255,7 +1215,7 @@ async function runDailyAlertJob(options?: {
       }
     }
 
-    console.log(`[Daily Alerts] Complete. Batch: ${usersToProcess.length}/${totalEligible}, Sent: ${results.sent}, No Opps: ${results.noOpps}, No NAICS: ${results.noNaics}, Free Tier: ${results.freeTierSkipped}, Failed: ${results.failed}, Open search failed: ${results.openSearchFailed}, Remaining: ${remainingAfterBatch}`);
+    console.log(`[Daily Alerts] Complete. Batch: ${usersToProcess.length}/${totalEligible}, Sent: ${results.sent}, No Opps: ${results.noOpps}, No NAICS: ${results.noNaics}, Free Tier: ${results.freeTierSkipped}, Tier unknown: ${results.tierUnknownSkipped}, Failed: ${results.failed}, Open search failed: ${results.openSearchFailed}, Remaining: ${remainingAfterBatch}`);
 
     // Save metrics to database
     await metrics.save();
@@ -1378,7 +1338,7 @@ export async function GET(request: NextRequest) {
 
   // Otherwise return documentation
   return NextResponse.json({
-    message: 'Daily Alerts Cron Job (PAID TIER ONLY)',
+    message: 'Daily Alerts Cron Job',
     usage: {
       test: 'GET ?email=xxx&test=true to send test alert',
       manual: 'POST with Authorization: Bearer {CRON_SECRET}',
@@ -1386,12 +1346,11 @@ export async function GET(request: NextRequest) {
     },
     schedule: 'Every day at 6 AM local time (based on user timezone)',
     tiers: {
-      free: 'Free tier users get WEEKLY alerts (5 opps max via weekly-alerts cron)',
-      paid: 'Paid tier users get DAILY alerts (unlimited opps via this cron)',
+      current: 'Every user with daily frequency gets daily alerts (decided 2026-06-03)',
+      paidOnlyGate: 'Off unless DAILY_ALERT_BETA=off; then free users go to weekly and a failed tier lookup is retried, never treated as free',
     },
     features: [
-      'Paid tier users only (any product purchase)',
-      'Free tier users redirected to weekly-alerts cron',
+      'All daily-frequency users (paid-only gate off by default)',
       'Deduplication (won\'t send same opp twice in 7 days)',
       'Retry failed emails (up to 3 attempts)',
       'Timezone-aware delivery (~6 AM local)',
