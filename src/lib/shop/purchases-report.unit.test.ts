@@ -66,7 +66,20 @@ describe('no hardcoded admin password anywhere outside tests', () => {
   });
 
   it('the old shop password string is gone', () => {
-    const bad = files.filter((f) => /admin123/.test(readFileSync(f, 'utf8'))).map((f) => relative(process.cwd(), f));
+    // The old literal is assembled here so this test file does not itself restate it.
+    const OLD = new RegExp(['admin', '123'].join(''));
+    const bad = files.filter((f) => OLD.test(readFileSync(f, 'utf8'))).map((f) => relative(process.cwd(), f));
     expect(bad).toEqual([]);
+  });
+});
+
+describe('user-breakdown publishes shop-derived numbers as unknown when the report is unavailable (Reviewer B on #2833)', () => {
+  it('every purchase-derived field goes through the null wrapper, and shop_buyer_list is reported', () => {
+    const src = readFileSync(join(process.cwd(), 'src/app/api/admin/user-breakdown/route.ts'), 'utf8');
+    expect(src).toContain("shop_buyer_list: shopKnown ? 'available' : 'unavailable'");
+    for (const field of ['total_purchases', 'unique_buyers', 'free_users', 'oh_free_users', 'total_paying_customers', 'pro_tier_total', 'purchases_by_product', 'all_buyers']) {
+      expect(src).toMatch(new RegExp(`${field}: k\\(`));
+    }
+    expect(src.match(/count: k\(/g)?.length).toBe(5);
   });
 });

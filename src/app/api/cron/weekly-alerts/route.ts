@@ -105,7 +105,7 @@ async function getAlertLimit(email: string, buyerEmails: ReadonlySet<string> | n
     if (await hasProAccess(normalizedEmail)) return { limit: ALERT_LIMITS.pro, tier: 'pro' };
   } catch (err) {
     lookupFailed = true;
-    console.warn('[Weekly Alerts] Pro check failed; falling back to the purchase list', err);
+    console.warn(`[Weekly Alerts] Pro check failed; falling back to the purchase list${buyerEmails ? '' : ' (unavailable this run: tier unverified)'}`, err);
   }
 
   if (buyerEmails?.has(normalizedEmail)) {
@@ -370,7 +370,7 @@ async function runWeeklyAlertJob(options: WeeklyAlertJobOptions = {}): Promise<N
     const tierByEmail = tierResolution.tiers;
     const jobName = new Date().getUTCDay() === 1 ? 'weekly-alerts-mon' : 'weekly-alerts';
     if (tierResolution.lookupFailed.length > 0) {
-      console.warn(`[Weekly Alerts] Pro check failed for ${tierResolution.lookupFailed.length} user(s); they fell back to the purchase list`);
+      console.warn(`[Weekly Alerts] tier unverified for ${tierResolution.lookupFailed.length} user(s): ${buyerEmails ? 'the Pro check failed and they fell back to the purchase list' : 'the shop purchase list was unavailable this run (free limit applied as a fail-safe)'}`);
     }
 
     if (tierResolution.stoppedForBudget) {
