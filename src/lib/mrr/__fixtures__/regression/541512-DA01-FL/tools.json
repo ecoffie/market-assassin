@@ -1,5 +1,32 @@
 {
   "bq": {
+    "codedMarket": {
+      "award_count": 64,
+      "obligated": 148000000,
+      "recipients": 22,
+      "top": [
+        {
+          "name": "Synthetic Firm 21 LLC",
+          "obligated": 46000000,
+          "uei": "SYN000000021"
+        },
+        {
+          "name": "Synthetic Firm 22 LLC",
+          "obligated": 31000000,
+          "uei": "SYN000000022"
+        },
+        {
+          "name": "Synthetic Firm 24 LLC",
+          "obligated": 18000000,
+          "uei": "SYN000000024"
+        },
+        {
+          "name": "Synthetic Firm 23 LLC",
+          "obligated": 9000000,
+          "uei": "SYN000000023"
+        }
+      ]
+    },
     "parentEdges": [
       {
         "as_of": "2026-10-20",

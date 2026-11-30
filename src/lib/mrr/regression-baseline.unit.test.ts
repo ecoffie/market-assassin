@@ -26,7 +26,11 @@ const UPDATE = process.env.UPDATE_MRR_BASELINE === '1';
 
 interface CaseTools {
   tools: Record<string, unknown>;
-  bq: { parentEdges: Array<{ recipient_uei: string; parent_uei: string; parent_name: string | null; award_count: number; as_of: string | null }> };
+  bq: {
+    parentEdges: Array<{ recipient_uei: string; parent_uei: string; parent_name: string | null; award_count: number; as_of: string | null }>;
+    /** The coded-market aggregate row (MRR-05). Absent → the query fails (Unknown). */
+    codedMarket?: Record<string, unknown>;
+  };
 }
 const state = vi.hoisted(() => ({ current: null as null | CaseTools, toolLog: [] as string[] }));
 
@@ -61,6 +65,10 @@ vi.mock('@/lib/bigquery/client', async (orig) => {
         return c.bq.parentEdges
           .filter((r) => r.recipient_uei === opts.params?.uei)
           .map((r) => ({ parent_uei: r.parent_uei, parent_name: r.parent_name, award_count: r.award_count, as_of: r.as_of }));
+      }
+      if (/WITH by_recipient AS/.test(q)) {
+        if (!c.bq.codedMarket) throw new Error('regression harness: coded market not in fixture (reads as Unknown)');
+        return [c.bq.codedMarket];
       }
       throw new Error(`regression harness: unexpected BigQuery query — add a route:\n${q.slice(0, 300)}`);
     }),

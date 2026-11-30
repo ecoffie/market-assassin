@@ -13,12 +13,23 @@ import type { EvidenceRef, GroundedField, Requirement } from './types';
 import { callTool, metaDegraded, metaGrounded, type ToolCall } from './mindy-client';
 import { degraded, unknown, unknownFromError, value } from './grounding';
 import { marketScopeFromRequirement, retrievalManifest, type RetrievalManifest } from './market-scope';
+import { queryCodedMarket, type CodedMarketLookup, type CodedMarketResult } from './coded-market';
+import { evidence as makeEvidence, trueZero } from './grounding';
 
 const SUPPORTING_NOT_IGE = 'supporting data, not the Government estimate';
 
 export interface Section15 {
+  /**
+   * MRR-05: the CODED market (NAICS + PSC, office- or agency-scoped, last three complete fiscal years), the primary
+   * measured-market figure. Concentration and diversity derive from it.
+   */
+  codedMarket: GroundedField<number>;
+  codedMarketBasis: string;
+  /** The exact-phrase keyword-coverage measure: a labelled SUBSET of the coded market (a lower bound, may be zero). */
   totalMarket: GroundedField<number>;
   marketBasis: string;
+  /** NAICS composition of the exact-phrase subset (was mislabelled "supplier concentration"; MRR audit M7). */
+  phraseComposition: GroundedField<string>;
   supplierConcentration: GroundedField<string>;
   marketDiversity: GroundedField<string>;
   sbFootprint: GroundedField<string>;
@@ -53,7 +64,60 @@ type PricingOpts = {
   pricingResult?: unknown;
   pricingOk?: boolean;
   pricingError?: string;
+  /** The coded-market aggregate (tests inject one; production queries the award record). */
+  codedMarketLookup?: CodedMarketLookup;
 };
+
+/** Last complete fiscal year (FY N ends Sep 30; contract data is complete about Jan 1 of N+1). */
+function lastCompleteFy(now: Date = new Date()): number {
+  return now.getUTCFullYear() - 1;
+}
+
+const usd = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`;
+const pct = (part: number, whole: number) => `${((part / whole) * 100).toFixed(1)}%`;
+
+/** Pure: §15's coded-market fields from the aggregate. Failure → Unknown; an empty grounded result → measured zero. */
+export function codedMarketFields(r: CodedMarketResult | null, basis: string, ev: EvidenceRef): {
+  codedMarket: GroundedField<number>;
+  supplierConcentration: GroundedField<string>;
+  marketDiversity: GroundedField<string>;
+} {
+  if (!r) {
+    const reason = 'not measured: no NAICS code was provided';
+    return { codedMarket: unknown(reason, [ev]), supplierConcentration: unknown(`supplier concentration ${reason}`, [ev]), marketDiversity: unknown(`market diversity ${reason}`, [ev]) };
+  }
+  if (!r.ok || r.obligated === null || r.recipients === null) {
+    const reason = 'the coded-market query of the award record did not complete';
+    return { codedMarket: unknown(`Coded market not measured: ${reason}.`, [ev]), supplierConcentration: unknown(`Supplier concentration not established: ${reason}.`, [ev]), marketDiversity: unknown(`Market diversity not established: ${reason}.`, [ev]) };
+  }
+  if (r.recipients === 0) {
+    return {
+      codedMarket: trueZero(`no obligations recorded for ${basis}`, ev),
+      supplierConcentration: unknown(`Supplier concentration not applicable: no obligations were recorded for ${basis}.`, [ev]),
+      marketDiversity: value(`0 recipients received obligations for ${basis}.`, ev),
+    };
+  }
+  const total = r.obligated;
+  const top = r.top;
+  const top1 = top[0];
+  const top4 = top.reduce((s, t) => s + t.obligated, 0);
+  const concentration = total > 0 && top1
+    ? value(
+        `The largest recipient, ${top1.name}, received ${pct(top1.obligated, total)} of coded-market obligations` +
+          (top.length > 1 ? `; the ${top.length} largest received ${pct(top4, total)}` : '') +
+          ' (coded market above).',
+        ev,
+      )
+    : unknown<string>('Supplier concentration not established: the coded market has no positive obligations to share out.', [ev]);
+  return {
+    codedMarket: value(total, ev),
+    supplierConcentration: concentration,
+    marketDiversity: value(
+      `${r.recipients.toLocaleString('en-US')} recipient${r.recipients === 1 ? '' : 's'} received obligations across ${r.awardCount === null ? 'an unreported number of awards' : `${r.awardCount.toLocaleString('en-US')} award${r.awardCount === 1 ? '' : 's'}`} (coded market above).`,
+      ev,
+    ),
+  };
+}
 
 /** Display a coverage share pct whether stored as 0–1 or already 0–100. */
 function formatSharePct(pct: number): string {
@@ -433,31 +497,41 @@ function buildLimitations(
   pricingEvidence: GroundedField<string>,
   concentration: GroundedField<string>,
   diversity: GroundedField<string>,
+  coded: GroundedField<number>,
+  codedBasis: string,
 ): string[] {
   const measured: string[] = [];
   const estimates: string[] = [];
   const unknowns: string[] = [];
 
-  // Market $
-  if (s5.marketTotal.state === 'value') {
-    measured.push(`total market ${money(s5.marketTotal.value)} reused from §5 keyword coverage (${req.keyword})`);
-  } else if (s5.marketTotal.state === 'true_zero') {
-    measured.push(`total market recorded as 0 from §5 (${s5.marketTotal.label})`);
-  } else if (s5.marketTotal.state === 'degraded') {
-    unknowns.push(`total market degraded from §5 — ${s5.marketTotal.reason}`);
+  // MRR-05: the coded market is primary; the exact-phrase figure is a separate, narrower measure.
+  if (coded.state === 'value') {
+    measured.push(`coded market ${money(coded.value)} (${codedBasis})`);
+  } else if (coded.state === 'true_zero') {
+    measured.push(`coded market recorded as 0 (${coded.label})`);
   } else {
-    unknowns.push(`total market unknown from §5 — ${s5.marketTotal.reason}`);
+    unknowns.push(`coded market not measured — ${coded.reason}`);
+  }
+
+  // Exact-phrase market $
+  if (s5.marketTotal.state === 'value') {
+    measured.push(`exact-phrase measure ${money(s5.marketTotal.value)} reused from §5 keyword coverage (${req.keyword})`);
+  } else if (s5.marketTotal.state === 'true_zero') {
+    measured.push(`exact-phrase measure recorded as 0 from §5 (${s5.marketTotal.label})`);
+  } else if (s5.marketTotal.state === 'degraded') {
+    unknowns.push(`exact-phrase measure degraded from §5 — ${s5.marketTotal.reason}`);
+  } else {
+    unknowns.push(`exact-phrase measure unknown from §5 — ${s5.marketTotal.reason}`);
   }
 
   if (concentration.state === 'value') {
-    measured.push(`supplier concentration from §5 coverage NAICS shares: ${concentration.value}`);
+    measured.push(`supplier concentration from the coded market's recipient obligations`);
   } else {
     unknowns.push(`supplier concentration not established (${concentration.state})`);
   }
 
   if (diversity.state === 'value') {
-    // Diversity is a PROXY (NAICS count), not a measured Herfindahl — label as estimate/proxy.
-    estimates.push(`market diversity is a NAICS-count proxy from the §5 coverage set, not a formal concentration index`);
+    measured.push(`market diversity as the coded market's distinct recipients (a count, not a formal concentration index)`);
   } else {
     unknowns.push(`market diversity not established (${diversity.state})`);
   }
@@ -484,7 +558,10 @@ function buildLimitations(
     '§15 does not auto-fill commerciality (§15b) — that determination remains Phase 2 / KO-owned',
   );
   estimates.push(
-    '§15 market-dollar figures reuse §5 keyword-coverage (phrase market), not a census of the entire primary-NAICS market',
+    'the exact-phrase measure reuses §5 keyword coverage (a single fiscal year, exact phrase), so it is narrower than the coded market and is not limited to its codes',
+  );
+  estimates.push(
+    'the award record carries no business-size or set-aside field, so the small-business and socioeconomic lines come from §12\'s evaluated firms, not from the coded market',
   );
 
   return [
@@ -507,8 +584,33 @@ export async function buildSection15(
   const totalMarket = s5.marketTotal;
   const marketBasis = s5.marketBasis;
 
-  // 2–3. Concentration + diversity from coverage set shares.
-  const { supplierConcentration, marketDiversity } = buildConcentrationAndDiversity(s5.coverageSet);
+  // MRR-05: the CODED market is the primary measure; concentration and diversity derive from it. The exact-phrase
+  // coverage above stays as a labelled subset, and its NAICS shares are reported as what they are (composition).
+  const naics = primaryNaics ?? req.naics;
+  const scope0 = marketScopeFromRequirement(naics ? { ...req, naics } : req);
+  const fyTo = lastCompleteFy();
+  const fyFrom = fyTo - 2;
+  const officeCode = scope0.contractingOfficeCode || undefined;
+  const codedScope = officeCode ? `contracting office ${officeCode}` : req.agency ? req.agency : 'all agencies';
+  const codedMarketBasis = naics
+    ? `NAICS ${naics}${req.psc ? ` + PSC ${req.psc}` : ''}, ${codedScope}, FY${fyFrom}–FY${fyTo} obligations in the award record (USASpending)`
+    : 'not measured: no NAICS code was provided';
+  let codedResult: CodedMarketResult | null = null;
+  if (naics) {
+    const lookup = opts?.codedMarketLookup ?? queryCodedMarket;
+    codedResult = await lookup({ naics, psc: req.psc, officeCode, agency: officeCode ? undefined : req.agency, fyFrom, fyTo });
+    calls.push({
+      tool: 'bq.awards.coded_market',
+      args: { ...codedResult.query },
+      evidence: makeEvidence('bq.usaspending.awards coded market', { ...codedResult.query }),
+      ok: codedResult.ok,
+      ...(codedResult.ok ? { result: { obligated: codedResult.obligated, recipients: codedResult.recipients, awardCount: codedResult.awardCount } } : {}),
+      ...(codedResult.error ? { error: codedResult.error } : {}),
+    });
+  }
+  const codedEv = makeEvidence('bq.usaspending.awards coded market', codedResult ? { ...codedResult.query } : { naics: null });
+  const { codedMarket, supplierConcentration, marketDiversity } = codedMarketFields(codedResult, codedMarketBasis, codedEv);
+  const { supplierConcentration: phraseComposition } = buildConcentrationAndDiversity(s5.coverageSet);
 
   // 4–5. SB + socio footprint from §12.
   const sbFootprint = buildSbFootprint(s12);
@@ -526,6 +628,8 @@ export async function buildSection15(
     pricingEvidence,
     supplierConcentration,
     marketDiversity,
+    codedMarket,
+    codedMarketBasis,
   );
 
   const scope = marketScopeFromRequirement(primaryNaics ? { ...req, naics: primaryNaics } : req);
@@ -568,8 +672,11 @@ export async function buildSection15(
   ];
 
   return {
+    codedMarket,
+    codedMarketBasis,
     totalMarket,
     marketBasis,
+    phraseComposition,
     supplierConcentration,
     marketDiversity,
     sbFootprint,

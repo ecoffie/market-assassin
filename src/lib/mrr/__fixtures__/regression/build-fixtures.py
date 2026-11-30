@@ -9,7 +9,7 @@ get_keyword_coverage, get_pricing_intel, get_sba_goaling_share) so the generator
 Each case is designed to exercise a path later MRR items change:
   541330-R425-FL  thin, partially sampled market with SBA size-exception (E) firms, a full (capped) §9 page of 50 with a reported total
   333318-6910-FL  state-scoped manufacturing NAICS, exhaustive sample, zero capable (MRR-01 scope guard)
-  541512-DA01-FL  a deep market where two capable families prove "met"; an empty §9 search
+  541512-DA01-FL  a deep market where two capable families prove "met"; an empty §9 search; a failed coded-market query
 
 Run:  python3 src/lib/mrr/__fixtures__/regression/build-fixtures.py
 Then: UPDATE_MRR_BASELINE=1 npx vitest run src/lib/mrr/regression-baseline
@@ -171,7 +171,14 @@ CASES = {
             'get_sba_goaling_share': goaling('Department of the Navy'),
             'get_pricing_intel': pricing('541330', 'Engineering Services', 'Systems Engineer', 118.5),
         },
-        'bq': {'parentEdges': [
+        'bq': {
+            # Coded market (MRR-05): NAICS 541330 + PSC R425, Navy, last three complete FYs.
+            'codedMarket': {'obligated': 312_400_000, 'award_count': 188, 'recipients': 41, 'top': [
+                {'uei': uei(1), 'name': 'Synthetic Firm 01 LLC', 'obligated': 88_000_000},
+                {'uei': uei(4), 'name': 'Synthetic Firm 04 LLC', 'obligated': 51_000_000},
+                {'uei': uei(31), 'name': 'Synthetic Firm 31 LLC', 'obligated': 30_500_000},
+                {'uei': uei(32), 'name': 'Synthetic Firm 32 LLC', 'obligated': 22_000_000}]},
+            'parentEdges': [
             # Firms 2 and 3 roll up to one parent: they count once (parent-deduplicated).
             {'recipient_uei': uei(2), 'parent_uei': uei(900), 'parent_name': 'Synthetic Parent Holdings',
              'award_count': 4, 'as_of': '2026-05-01'},
@@ -219,7 +226,12 @@ CASES = {
             'get_pricing_intel': {'queried': {'naics': '333318'}, 'pricing': None,
                                   '_meta': {'grounded': False, 'degraded': False}},
         },
-        'bq': {'parentEdges': []},
+        # Coded market: one dominant recipient (concentration).
+        'bq': {'codedMarket': {'obligated': 61_000_000, 'award_count': 12, 'recipients': 3, 'top': [
+            {'uei': uei(40), 'name': 'Synthetic Firm 40 LLC', 'obligated': 59_300_000},
+            {'uei': uei(10), 'name': 'Synthetic Firm 10 LLC', 'obligated': 1_400_000},
+            {'uei': uei(41), 'name': 'Synthetic Firm 41 LLC', 'obligated': 300_000}]},
+            'parentEdges': []},
     },
     '541512-DA01-FL': {
         'input': {
@@ -253,7 +265,14 @@ CASES = {
             'get_sba_goaling_share': goaling('Department of Defense'),
             'get_pricing_intel': pricing('541512', 'Computer Systems Design Services', 'Software Engineer', 104.0),
         },
-        'bq': {'parentEdges': []},
+        # Coded market (MRR-05): a measured aggregate, like the other two cases. A failed query stays Unknown
+        # and is covered by coded-market.unit.test.ts, not by leaving one of the three reports unmeasured.
+        'bq': {'codedMarket': {'obligated': 148_000_000, 'award_count': 64, 'recipients': 22, 'top': [
+            {'uei': uei(21), 'name': 'Synthetic Firm 21 LLC', 'obligated': 46_000_000},
+            {'uei': uei(22), 'name': 'Synthetic Firm 22 LLC', 'obligated': 31_000_000},
+            {'uei': uei(24), 'name': 'Synthetic Firm 24 LLC', 'obligated': 18_000_000},
+            {'uei': uei(23), 'name': 'Synthetic Firm 23 LLC', 'obligated': 9_000_000}]},
+            'parentEdges': []},
     },
 }
 
