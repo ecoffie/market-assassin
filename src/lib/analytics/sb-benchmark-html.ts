@@ -40,8 +40,14 @@ function row(r: AgencyRow, rank: number, maxPct: number): string {
   </tr>`;
 }
 
-export function renderSbBenchmarkHtml(b: Benchmark, opts: { edition: string; version: string; generatedDate: string; canonical: string }): string {
+/**
+ * methodology 'v1.0' renders exactly as the live page always has (all active notices; cites OBS-001 + OBS-002).
+ * 'v1.1' is the frozen-edition methodology (open solicitations only, closed notices excluded; cites OBS-001 only), and
+ * renders only from an Eric-approved snapshot (src/lib/analytics/editions/res-003.ts).
+ */
+export function renderSbBenchmarkHtml(b: Benchmark, opts: { edition: string; version: string; generatedDate: string; canonical: string; methodology?: 'v1.0' | 'v1.1' }): string {
   const { edition, version, generatedDate, canonical } = opts;
+  const v11 = opts.methodology === 'v1.1';
   const maxPct = b.rows.reduce((m, r) => Math.max(m, r.pct), 0);
   const rowsHtml = b.rows.map((r, i) => row(r, i + 1, maxPct)).join('\n');
   const fleetPct = b.fleetPct == null ? 'unknown' : `${b.fleetPct.toFixed(1)}%`;
@@ -130,7 +136,7 @@ ${mpRawBodyOpen()}
       <span class="chip">${esc(version)}</span>
       <span class="chip">Generated ${esc(generatedDate)}</span>
       <span class="chip cite">Cites OBS-001</span>
-      <span class="chip cite">Cites OBS-002</span>
+      ${v11 ? '' : '<span class="chip cite">Cites OBS-002</span>'}
     </div>
   </section>
 
@@ -161,14 +167,16 @@ ${rowsHtml}
   <h2>Methodology</h2>
   <div class="method">
     <p><b>What this measures.</b> For each federal department, the share of its currently-active SAM.gov solicitations that carry a small-business set-aside (any 8(a), HUBZone, SDVOSB, WOSB, or total/partial small-business designation). This is a measure of <b>opportunity set aside for small business</b>, not of dollars ultimately awarded.</p>
-    <p><b>How it is computed.</b> Exact head-counts — for every department we count all active solicitations and, of those, how many carry a set-aside code. The percentage is that ratio. No sampling, no estimation. Departments are ranked by active-solicitation volume (market size), so the largest buyers anchor the list and a tiny high-percentage office cannot top it.</p>
-    <p><b>Cited Observatory metrics.</b> This benchmark is derived directly from two production metrics in the Mindy Procurement Observatory: <b>OBS-001</b> (Small-business participation) and <b>OBS-002</b> (Awarded set-aside mix). A publication can only be as credible as the metrics it rests on; both are at Production maturity.</p>
+    <p><b>How it is computed.</b> Exact head-counts — for every department we count all ${v11 ? 'open solicitations (notices of type Solicitation or Combined Synopsis/Solicitation; sources sought, special notices, presolicitations and award notices are not counted, and notices SAM.gov has already closed are excluded)' : 'active solicitations'} and, of those, how many carry a set-aside code. The percentage is that ratio. No sampling, no estimation. Departments are ranked by active-solicitation volume (market size), so the largest buyers anchor the list and a tiny high-percentage office cannot top it.</p>
+    ${v11
+      ? '<p><b>Cited Observatory metric.</b> This benchmark is derived directly from one production metric in the Mindy Procurement Observatory: <b>OBS-001</b> (Small-business participation). A publication can only be as credible as the metric it rests on; it is at Production maturity.</p>'
+      : '<p><b>Cited Observatory metrics.</b> This benchmark is derived directly from two production metrics in the Mindy Procurement Observatory: <b>OBS-001</b> (Small-business participation) and <b>OBS-002</b> (Awarded set-aside mix). A publication can only be as credible as the metrics it rests on; both are at Production maturity.</p>'}
     <p><b>Limitations.</b> "Active" is a point-in-time snapshot of open solicitations as of the generated date — it is not a fiscal-year total and it is not award dollars. A set-aside on a solicitation is an intent to reserve, not a completed award. Agencies below the minimum-volume floor are excluded (see above).</p>
   </div>
 
   <footer>
     <p><b>Powered by the Mindy Observatory.</b> Published by <b>The Mindy Institute</b> — the research arm of Mindy, operated by GovCon Giants AI. Figures are grounded in live federal solicitation data; this page regenerates from the current data each time it is loaded. Permanent URL: <a href="${esc(canonical)}">${esc(canonical)}</a></p>
-    <p>Edition ${esc(edition)} · ${esc(version)} · generated ${esc(generatedDate)}. To cite: "Small-Business Participation Benchmark, Edition ${esc(edition)}, The Mindy Institute (OBS-001, OBS-002)."</p>
+    <p>Edition ${esc(edition)} · ${esc(version)} · generated ${esc(generatedDate)}. To cite: "Small-Business Participation Benchmark, Edition ${esc(edition)}, The Mindy Institute (${v11 ? 'OBS-001' : 'OBS-001, OBS-002'})."</p>
   </footer>
 </div>
 ${mpRawBodyClose()}
