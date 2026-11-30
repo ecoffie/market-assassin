@@ -99,7 +99,12 @@ const SET_ASIDE_TYPES: Array<[string, RegExp]> = [
 ];
 const INVENTED_LIMIT = /\b(?:only (?:goes|go) back|can only (?:see|search|show|access)|records (?:show|only show) .{0,40} only through|data (?:is|are) (?:only )?(?:limited|available) (?:to|through)|my data (?:is|only)|i (?:don'?t|do not) have access to (?:older|more)|database only)\b/i;
 const LAG_MENTION = /\b90[- ]day\b|\bpublication (?:delay|lag)\b|\breporting (?:delay|lag)\b|\bpublished (?:on|with) a .{0,10}delay\b/i;
-const NEXT_STEP = /\bnext step|\bstart (?:with|by|here)\b|\bfirst move\b|\bi(?:'d| would) start\b|\bwhat to do (?:next|now)\b|\bdo this (?:next|first)\b|\bnext,? (?:call|email|contact|register|check)\b/i;
+/**
+ * A next step, in the playbook's own words too: its answer order says "(4) next move: who to call", and research mode
+ * asks for "the exact next action this week" (first live run 2026-11-29: 7 answers that said "Next move" read as "no
+ * next step").
+ */
+const NEXT_STEP = /\bnext (?:step|move|action)s?\b|\bstart (?:with|by|here)\b|\bfirst (?:move|step|action)\b|\bi(?:'d| would) start\b|\bwhat to do (?:next|now|this week)\b|\bdo this (?:next|first|this week)\b|\bnext,? (?:call|email|contact|register|check)\b|\bthis week,? (?:call|email|contact|register|submit|reach out)\b/i;
 /**
  * Ranked: the answer presents an ORDERED pick (Release Bay, first live run 2026-11-29: prose-first answers with a clear
  * pick read as "not ranked"). Accepted: a numbered item, also bold or heading ("1.", "**1.", "### 1."); a table whose

@@ -127,3 +127,18 @@ describe('ranked_with_next_step accepts the playbook\'s ordered answer shapes (f
     expect(ranked(`My top pick is Fort Example Depot.${NEXT}`).pass).toBe(false);
   });
 });
+
+describe('NEXT_STEP reads the playbook\'s own wording (first live run, 2026-11-29)', () => {
+  const EV = '{"contract_id":"SYN-TEST-0001","place_of_performance":"Minot Air Force Base"}';
+  const step = (tail: string) => gradeCompetition(P('C1'), { answer: `1. Boiler maintenance at Minot Air Force Base, one bid.\n${tail}`, evidence: EV, tools: ['get_expiring_contracts'] }).checks.find((c) => c.check === 'ranked_with_next_step')!;
+  it('"Next move" (playbook step 4) and "next action" (research mode) count as a next step', () => {
+    expect(step('**Next move:** call the base contracting office and ask when the follow-on posts.').pass).toBe(true);
+    expect(step('Next action this week: email the contracting officer about the follow-on.').pass).toBe(true);
+    expect(step('Next steps: register in SAM and call the office.').pass).toBe(true);
+    expect(step('This week, call the contracting office.').pass).toBe(true);
+  });
+  it('an answer with no next step still fails', () => {
+    expect(step('That is the least competitive contract on record.').detail).toBe('ranked, no next step');
+    expect(step('The move by the agency was unusual.').pass).toBe(false);
+  });
+});
