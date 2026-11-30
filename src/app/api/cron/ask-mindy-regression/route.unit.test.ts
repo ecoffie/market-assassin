@@ -74,4 +74,17 @@ describe('ask-mindy-regression cron', () => {
     expect(h.runBatch).not.toHaveBeenCalled();
     expect(h.dbCalls).toBe(0);
   });
+  it('a research turn gets the time left in the fire (up to the 720 s research deadline), never the 240 s default', async () => {
+    const { turnTimeoutMs, HARD_DEADLINE_MS } = await import('./route');
+    expect(HARD_DEADLINE_MS).toBe(755_000);
+    expect(turnTimeoutMs(HARD_DEADLINE_MS)).toBe(740_000); // a fire's first turn can finish a 720 s research answer
+    expect(turnTimeoutMs(10_000_000)).toBe(750_000); // capped at the research deadline plus a margin
+    expect(turnTimeoutMs(20_000)).toBe(30_000); // floor
+    vi.stubEnv('ASK_MINDY_REGRESSION_EMAIL', 'regression@example.com');
+    vi.stubEnv('ASK_MINDY_REGRESSION_TOKEN', 'tok');
+    h.runBatch.mockResolvedValue({ run_id: 'amr-5', ran: [], remaining: 43, completed: false });
+    const { POST } = await import('./route');
+    await POST(req('Bearer sekret'));
+    expect(h.runBatch.mock.calls[0][0]).toMatchObject({ hardDeadlineMs: 755_000 });
+  });
 });

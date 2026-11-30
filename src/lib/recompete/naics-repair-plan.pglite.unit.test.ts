@@ -99,7 +99,10 @@ describe('provenance lives outside the table', () => {
     const rec = JSON.parse(readFileSync(join(base, rel), 'utf8'));
     expect(rec).toEqual(provenanceRecord(plan, NOW));
     expect(rec.plan_hash).toBe(plan.hash);
-    expect(rec.rows).toEqual([{ contract_id: 'F1', parent_piid: 'PARENT1', prior_naics: '[object Object]', new_naics: '541611' }]);
+    expect(rec.rows).toEqual([{
+      contract_id: 'F1', child_awarding_agency: 'DoD', parent_piid: 'PARENT1', parent_awarding_agency: 'DoD',
+      prior_naics: '[object Object]', new_naics: '541611',
+    }]);
   });
 
   it('THROWS when the file cannot be written (so the script updates nothing)', async () => {
@@ -117,3 +120,45 @@ describe('provenance lives outside the table', () => {
     }
   });
 });
+
+describe('a parent counts only at the child\'s own awarding agency (JOB 41 cross-agency matches)', () => {
+  beforeEach(async () => {
+    await db.exec('DELETE FROM recompete_opportunities');
+    await db.exec(`INSERT INTO recompete_opportunities (contract_id, piid, incumbent_name, awarding_agency, naics_code, predecessor_piid, data_source) VALUES
+      ('DHS_P', 'SHARED1', 'A', 'Department of Homeland Security', '812930', NULL, 'usaspending'),
+      ('DOC_C', 'C1', 'B', 'Department of Commerce', '[object Object]', 'SHARED1', 'usaspending_followon'),
+      ('USDA_P', 'SHARED2', 'A', 'Department of Agriculture', '541611', NULL, 'usaspending'),
+      ('INT_P', 'SHARED2', 'A', 'Department of the Interior', '236220', NULL, 'usaspending'),
+      ('USDA_C', 'C3', 'B', 'Department of Agriculture', '[object Object]', 'SHARED2', 'usaspending_followon')`);
+  });
+
+  it('a child whose only matching parent is at ANOTHER agency is parent_cross_agency, never resolved', async () => {
+    const plan = await buildPlan(db);
+    const by = Object.fromEntries(plan.rows.map((r: { contract_id: string; status: string; new_naics: string | null }) => [r.contract_id, r]));
+    expect(by.DOC_C.status).toBe('parent_cross_agency');
+    expect(by.DOC_C.new_naics).toBeNull();
+  });
+
+  it('when the PIID exists at both agencies, only the same-agency parent code is used (no ambiguity from the other)', async () => {
+    const plan = await buildPlan(db);
+    expect(plan.resolvable.map((r: { contract_id: string; new_naics: string }) => [r.contract_id, r.new_naics])).toEqual([['USDA_C', '541611']]);
+    expect(plan.byStatus).toEqual({ parent_cross_agency: 1, resolvable: 1 });
+  });
+
+  it('apply never writes a cross-agency code', async () => {
+    const plan = await buildPlan(db);
+    await applyPlan(db, plan);
+    const doc = (await db.query<{ naics_code: string }>(`SELECT naics_code FROM recompete_opportunities WHERE contract_id = 'DOC_C'`)).rows[0];
+    expect(doc.naics_code).toBe('[object Object]');
+  });
+
+  it('each provenance row records the child and parent awarding agency, and they are equal (auditable)', async () => {
+    const plan = await buildPlan(db);
+    const rec = provenanceRecord(plan, NOW);
+    expect(rec.rows).toEqual([expect.objectContaining({
+      contract_id: 'USDA_C', child_awarding_agency: 'Department of Agriculture', parent_awarding_agency: 'Department of Agriculture',
+    })]);
+    for (const r of rec.rows) expect(r.parent_awarding_agency).toBe(r.child_awarding_agency);
+  });
+});
+

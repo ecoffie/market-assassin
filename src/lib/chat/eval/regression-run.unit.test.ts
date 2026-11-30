@@ -126,3 +126,35 @@ describe('requireEvidence (production runs)', () => {
     expect(ok.pass).toBe(true);
   });
 });
+
+describe('per-turn deadline and save/plan evidence (stuck run, 2026-11-30)', () => {
+  it('each ask gets the time left; no turn starts with less than minTurnMs before the hard deadline', async () => {
+    const store = memoryStore();
+    const c = clock();
+    const seen: number[] = [];
+    const ask = async (_p: RegressionPrompt, _h: unknown[], _s: string | null, limits?: { timeLeftMs: number }) => { seen.push(limits!.timeLeftMs); c.tick(700_000); return answer(GOOD); };
+    const out = await runBatch({ store, prompts: PROMPTS, ask, now: c.now, newRunId: () => 'r', budgetMs: 1e12, hardDeadlineMs: 755_000, minTurnMs: 60_000 });
+    expect(seen).toEqual([755_000]); // 55 s left after the first turn: under minTurnMs, so the next turn waits for the next fire
+    expect(out).toMatchObject({ completed: false, ran: ['competition:C1'] });
+  });
+  it('a save follow-up with no tool evidence is graded on its save card; any other prompt with none is not graded', () => {
+    const save = regressionPrompts([C('C1'), C('C35', { follow_up_of: 'C1', kind: 'save' })], [])[1];
+    const carded = { ...answer('I set up the search; confirm it with the button.'), evidence: [], actions: [{ name: 'save_search', needs_confirm: true }] };
+    const notCarded = { ...answer('Saved it for you.'), evidence: [], actions: [] };
+    expect(gradeTurn(save, carded, 'r', { requireEvidence: true })).toMatchObject({ pass: true, error: null });
+    expect(gradeTurn(save, notCarded, 'r', { requireEvidence: true })).toMatchObject({ pass: false, error: null });
+    expect(gradeTurn(PROMPTS[0], { ...answer(GOOD), evidence: [] }, 'r', { requireEvidence: true })).toMatchObject({ pass: null, error: expect.stringMatching(/no tool evidence/) });
+  });
+  it('a plan answer with empty evidence can never pass vacuously: coverage and lag are "does not apply", and the turn is not graded (Reviewer A on #2802)', async () => {
+    const { gradeCompetition } = await import('./competition-grade');
+    const planP = C('C34', { follow_up_of: 'C1', kind: 'plan' });
+    const planAnswer = 'Action plan: 1. Call the base contracting office. 2. Register in SAM. Defense data has a 90-day delay.';
+    const g = gradeCompetition(planP, { answer: planAnswer, evidence: '', tools: [], actions: [] });
+    expect(g.checks.find((c) => c.check === 'coverage')?.pass).toBeNull();
+    // a lag MENTION without its source link fails; it is never a vacuous pass
+    expect(g.checks.find((c) => c.check === 'sourced_lag_line')?.pass).toBe(false);
+    const plan = regressionPrompts([C('C1'), planP], [])[1];
+    const quiet = { ...answer('Action plan: call the base contracting office this week.'), evidence: [] };
+    expect(gradeTurn(plan, quiet, 'r', { requireEvidence: true })).toMatchObject({ pass: null, error: 'no tool evidence and nothing substantive to grade' });
+  });
+});

@@ -5,7 +5,7 @@
  * DSN number, filing-instruction paragraphs). Never touches a real database.
  */
 import { describe, it, expect, beforeAll } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 
@@ -123,3 +123,31 @@ describe('decision_maker_clean_name', () => {
     expect(r.rows[0].v).toBe(out);
   });
 });
+
+describe('decision_maker_clean_name is service-only (20261130 revoke migration)', () => {
+  it('sorts AFTER the migration that creates the function (filename-order apply never no-ops it)', () => {
+    const files = readdirSync(join(process.cwd(), 'supabase/migrations')).filter((f) => f.endsWith('.sql')).sort();
+    const creates = files.indexOf('20261129_decision_maker_display_name.sql');
+    const revokes = files.findIndex((f) => /_decision_maker_clean_name_revoke\.sql$/.test(f));
+    expect(creates).toBeGreaterThan(-1);
+    expect(revokes).toBeGreaterThan(creates);
+  });
+
+  it('RAISES on a database where the function does not exist (never a silent no-op)', async () => {
+    const fresh = new PGlite();
+    await expect(fresh.exec(mig('20261130_decision_maker_clean_name_revoke.sql'))).rejects.toThrow(/does not exist/);
+  });
+
+  it('anon and authenticated cannot EXECUTE it; service_role can; re-runnable', async () => {
+    const priv = async () => (await db.query<{ anon: boolean; auth: boolean; svc: boolean }>(
+      `SELECT has_function_privilege('anon', 'public.decision_maker_clean_name(text)', 'EXECUTE') AS anon,
+              has_function_privilege('authenticated', 'public.decision_maker_clean_name(text)', 'EXECUTE') AS auth,
+              has_function_privilege('service_role', 'public.decision_maker_clean_name(text)', 'EXECUTE') AS svc`)).rows[0];
+    expect((await priv()).anon).toBe(true); // Postgres default before the revoke: PUBLIC can execute
+    await db.exec(mig('20261130_decision_maker_clean_name_revoke.sql'));
+    expect(await priv()).toEqual({ anon: false, auth: false, svc: true });
+    await db.exec(mig('20261130_decision_maker_clean_name_revoke.sql'));
+    expect(await priv()).toEqual({ anon: false, auth: false, svc: true });
+  });
+});
+

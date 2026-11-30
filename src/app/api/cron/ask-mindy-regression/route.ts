@@ -24,6 +24,7 @@ import { sendOpsAlert } from '@/lib/ops-alert';
 import { runBatch, regressionPrompts, regressionReport, shouldAlert, type RegressionPrompt } from '@/lib/chat/eval/regression-run';
 import { supabaseRegressionStore, recordRunSummary } from '@/lib/chat/eval/regression-store';
 import { askChat, tokenExpiryWarning, normalizeRegressionToken } from '@/lib/chat/eval/chat-client';
+import { RESEARCH_DEADLINE_MS } from '@/lib/ask-mindy/research-mode';
 import type { CompetitionPrompt } from '@/lib/chat/eval/competition-grade';
 import type { BenchmarkPrompt } from '@/lib/chat/eval/benchmark-run';
 
@@ -34,6 +35,15 @@ export const maxDuration = 800;
 /** Work budget per fire: leaves headroom under maxDuration for the last turn, the diff and the email. */
 const BUDGET_MS = 600_000;
 const STALE_MS = 24 * 60 * 60 * 1000;
+/**
+ * Hard limit for one fire: maxDuration minus headroom for the last save, the diff and the alert (2026-11-30). A research
+ * turn can run 720 s (RESEARCH_DEADLINE_MS), longer than askChat's 240 s default, so the long baseline prompts timed out
+ * every fire; each turn now gets the time actually left, capped at the research deadline plus a margin.
+ */
+export const HARD_DEADLINE_MS = maxDuration * 1000 - 45_000;
+export function turnTimeoutMs(timeLeftMs: number): number {
+  return Math.max(30_000, Math.min(RESEARCH_DEADLINE_MS + 30_000, timeLeftMs - 15_000));
+}
 
 function loadPrompts(): { prompts: RegressionPrompt[]; attachmentsFor: (p: RegressionPrompt) => Array<{ name: string; text: string }> } {
   const root = process.cwd();
@@ -69,10 +79,11 @@ async function handle(request: NextRequest) {
   try {
     const out = await runBatch({
       store, prompts, now: () => Date.now(), newRunId: () => `amr-${new Date().toISOString().slice(0, 10)}-${randomUUID().slice(0, 8)}`,
-      budgetMs: BUDGET_MS, profileTrade: process.env.ASK_MINDY_REGRESSION_PROFILE_TRADE || null, requireEvidence: true,
-      ask: async (p, history, sessionId) => {
+      budgetMs: BUDGET_MS, hardDeadlineMs: HARD_DEADLINE_MS, profileTrade: process.env.ASK_MINDY_REGRESSION_PROFILE_TRADE || null, requireEvidence: true,
+      ask: async (p, history, sessionId, limits) => {
         const t0 = Date.now();
-        const turn = await askChat({ host, email, token, message: p.prompt, sessionId: sessionId ?? randomUUID(), history, surface: p.surface, attachments: attachmentsFor(p) });
+        const timeoutMs = turnTimeoutMs(limits?.timeLeftMs ?? HARD_DEADLINE_MS);
+        const turn = await askChat({ host, email, token, message: p.prompt, sessionId: sessionId ?? randomUUID(), history, surface: p.surface, attachments: attachmentsFor(p), timeoutMs });
         if (!turn.error && !turn.evidence.length) noEvidence++;
         return { answer: turn.answer, evidence: turn.evidence, actions: turn.actions, engine: turn.engine, error: turn.error, ms: Date.now() - t0, sessionId: turn.sessionId };
       },

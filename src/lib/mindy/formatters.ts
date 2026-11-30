@@ -26,3 +26,13 @@ export function formatReportedAmount(value?: number | null, notReported = 'not r
   if (value === null || value === undefined || !Number.isFinite(value)) return notReported;
   return value === 0 ? '$0' : formatMindyCurrency(value);
 }
+
+/**
+ * An award ceiling from /api/app/award-detail. The API reports a missing ceiling as `ceiling: 0` with
+ * `ceilingSource: 'not_reported'` (src/lib/usaspending/award-detail.ts resolveAwardCeiling). That is
+ * "not reported", never "$0" (CLAUDE.md rule 5). A ceiling from a real source, including a genuine 0, formats.
+ */
+export function formatAwardCeiling(ceiling?: number | null, ceilingSource?: string | null, notReported = 'not reported'): string {
+  if (ceilingSource === 'not_reported') return notReported;
+  return formatReportedAmount(ceiling, notReported);
+}

@@ -76,7 +76,10 @@ export async function askChat(opts: {
   history?: Array<{ role: 'user' | 'assistant'; content: string }>; surface?: 'app' | 'map';
   attachments?: Array<{ name: string; text: string }>;
   fetchImpl?: typeof fetch;
+  /** The whole turn's budget (uploads + chat request), from the call. */
   timeoutMs?: number;
+  /** Each attachment upload (it had no timeout, so a stalled upload hung the fire until the function was killed). */
+  uploadTimeoutMs?: number;
   /** Extra request headers, e.g. a Vercel preview protection bypass (`x-vercel-protection-bypass`). */
   extraHeaders?: Record<string, string>;
 }): Promise<ChatTurn> {
@@ -85,11 +88,15 @@ export async function askChat(opts: {
   try { origin = new URL(opts.host).origin; } catch { return { answer: '', evidence: [], actions: [], engine: 'standard', error: 'invalid host', sessionId: opts.sessionId, usage: [] }; }
   const headers = { ...(opts.extraHeaders ?? {}), 'x-mi-auth-token': opts.token };
   const fail = (error: string): ChatTurn => ({ answer: '', evidence: [], actions: [], engine: 'standard', error, sessionId: opts.sessionId, usage: [] });
+  // ONE deadline for the whole turn (uploads + chat): timeoutMs bounds the turn, not just the chat request, so a slow
+  // upload cannot push the turn past the caller's hard limit (Reviewer A on #2802).
+  const deadlineAt = Date.now() + (opts.timeoutMs ?? 240_000);
+  const leftMs = () => Math.max(1, deadlineAt - Date.now());
   try {
     for (const a of opts.attachments ?? []) {
       const form = new FormData();
       form.append('file', new Blob([a.text], { type: 'text/plain' }), a.name);
-      const up = await f(`${origin}/api/app/chat/documents?email=${encodeURIComponent(opts.email)}&session_id=${encodeURIComponent(opts.sessionId)}`, { method: 'POST', headers, body: form, redirect: 'manual' });
+      const up = await f(`${origin}/api/app/chat/documents?email=${encodeURIComponent(opts.email)}&session_id=${encodeURIComponent(opts.sessionId)}`, { method: 'POST', headers, body: form, redirect: 'manual', signal: AbortSignal.timeout(Math.min(opts.uploadTimeoutMs ?? 60_000, leftMs())) });
       if (!up.ok) return fail(`upload ${a.name}: HTTP ${up.status}${isRedirect(up) ? ' (redirect refused)' : ''}`);
     }
     const res = await f(`${origin}/api/app/chat`, {
@@ -98,7 +105,7 @@ export async function askChat(opts: {
       redirect: 'manual',
       headers: { ...headers, 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: opts.email, message: opts.message, history: opts.history ?? [], sessionId: opts.sessionId, ...(opts.surface ? { surface: opts.surface } : {}) }),
-      signal: AbortSignal.timeout(opts.timeoutMs ?? 240_000),
+      signal: AbortSignal.timeout(leftMs()),
     });
     if (!res.ok) return fail(`HTTP ${res.status}${isRedirect(res) ? ' (redirect refused)' : ''}`);
     const t = parseChatStream(await res.text());
