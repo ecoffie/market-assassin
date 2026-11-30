@@ -120,10 +120,10 @@ export function buildDecisionBrief(input: DecisionBriefInput): DecisionBrief {
     input.buyerAwardCount == null
       ? 'Buyer-history award count was not established.'
       : input.buyerAwardCount === 0
-        ? 'The scoped contracting office returned no in-scope awards for this requirement.'
+        ? (input.buyerOfficeQueried === false ? 'The retrieved buyer history returned no in-scope awards for this requirement.' : 'The scoped contracting office returned no in-scope awards for this requirement.')
         : input.buyerRelevance
           ? `${input.buyerOfficeQueried ? 'The scoped contracting office has' : 'The retrieved buyer history has'} ${input.buyerAwardCount} award${input.buyerAwardCount === 1 ? '' : 's'}. ${relevanceSummary(input.buyerRelevance, { officeQueried: Boolean(input.buyerOfficeQueried) })}`
-            : `The scoped contracting office has ${input.buyerAwardCount} in-scope award${input.buyerAwardCount === 1 ? '' : 's'} in the retrieved buyer history.`;
+            : `${input.buyerOfficeQueried === false ? 'The retrieved buyer history has' : 'The scoped contracting office has'} ${input.buyerAwardCount} in-scope award${input.buyerAwardCount === 1 ? '' : 's'}${input.buyerOfficeQueried === false ? '' : ' in the retrieved buyer history'}.`;
 
   const capacityClause = input.naicsMissing
     ? 'Supplier search was not run because no NAICS code was provided.'

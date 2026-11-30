@@ -436,6 +436,7 @@ export function createPhase1ReviewDto(result: Phase1ReviewSource): Phase1ReviewD
     predecessorText: history?.predecessorText,
     supplierScopeLabel: supplierScope?.scopeLabel,
     supplierEvidenceClass: supplierScope?.evidenceClass,
+    officeQueried: Boolean(extractDodaac(result.requirement.normalized.office)),
   });
   const buyerAwardCount = evidenceBuckets.buyerHistory.rows.length;
   const awardsFindingState = history?.awardsFinding?.state;
