@@ -43,6 +43,11 @@ export interface DupRow {
   obligation: string | null;
   /** FARM_FINGERPRINT(TO_JSON_STRING(row)) as a string. */
   row_fp: string;
+  /**
+   * TO_JSON_STRING(row): the whole row, so the keeper rule can see completeness (2026-11-30). Used to choose the keeper and
+   * to prove the dropped copy holds nothing the keeper lacks; stripped before the plan payload is written.
+   */
+  row_json?: string;
 }
 
 export type DupClass = 'identical_core' | 'redated' | 'changed_same_date';
@@ -63,7 +68,8 @@ export function dupSelectionSql(awards: string): string {
     )
     SELECT t.txn_id, t.award_id, t.fiscal_year, CAST(t.action_date AS STRING) AS action_date, t.mod_number,
            CAST(CAST(t.obligation_amount AS BIGNUMERIC) AS STRING) AS obligation,
-           CAST(FARM_FINGERPRINT(TO_JSON_STRING(t)) AS STRING) AS row_fp
+           CAST(FARM_FINGERPRINT(TO_JSON_STRING(t)) AS STRING) AS row_fp,
+           TO_JSON_STRING(t) AS row_json
     FROM ${awards} t JOIN d USING (txn_id)
     ORDER BY t.txn_id, t.action_date`;
 }
@@ -117,6 +123,70 @@ export function verifyDupPopulation(rows: DupRow[], approved: { dupKeys: number;
   return { pairs, extraObligation, classes };
 }
 
+/**
+ * Columns excluded from the value-conflict check because they describe the LOAD, not the transaction. The awards schema
+ * (awards-schema.ts, 58 columns) has none today; add one here only with a reason.
+ */
+export const LOAD_METADATA_COLUMNS: ReadonlySet<string> = new Set<string>();
+
+function rowObject(row: Pick<DupRow, 'row_json'>): Record<string, unknown> | null {
+  if (!row.row_json) return null;
+  try { return JSON.parse(row.row_json) as Record<string, unknown>; } catch { return null; }
+}
+const isFilled = (v: unknown) => v !== null && v !== undefined && v !== '';
+
+/** Columns with a real value (not null, not ''). Unknown row content (no row_json) → empty set. */
+export function filledColumns(row: Pick<DupRow, 'row_json'>): Set<string> {
+  const obj = rowObject(row);
+  if (!obj) return new Set();
+  return new Set(Object.entries(obj).filter(([, v]) => isFilled(v)).map(([k]) => k));
+}
+
+export const filledCount = (row: Pick<DupRow, 'row_json'>) => filledColumns(row).size;
+
+export interface DroppedExtra {
+  txn_id: string;
+  /** Columns the dropped copy fills and the keeper leaves empty. */
+  columns: string[];
+  /** Columns both copies fill with DIFFERENT values (the dropped value would be lost). Load metadata excluded. */
+  conflicts: string[];
+}
+
+/**
+ * What the cleanup would destroy, per pair: columns a DROPPED copy fills that its keeper lacks, AND columns both fill
+ * with different values (Reviewer B on #2796: names alone miss two different exec_* values). Must be empty for every
+ * pair; the dry run asserts dropped_extra = 0. Throws when a row's content is unknown (no row_json): unknown is never
+ * "nothing lost".
+ */
+export function droppedExtra(pairs: DupPair[], keepers: Keeper[]): DroppedExtra[] {
+  const out: DroppedExtra[] = [];
+  for (const p of pairs) {
+    if (p.rows.some((r) => !rowObject(r))) throw new Error(`refused: ${p.txn_id} has a row without row_json, so what the cleanup drops is unknown`);
+    const k = keepers.find((x) => x.txn_id === p.txn_id);
+    if (!k) throw new Error(`refused: no keeper for ${p.txn_id}`);
+    const keeperIdx = p.rows.findIndex((r) => r.row_fp === k.keep_fp);
+    if (keeperIdx < 0) throw new Error(`refused: keeper fingerprint not found for ${p.txn_id}`);
+    const kept = rowObject(p.rows[keeperIdx])!;
+    const lost = new Set<string>();
+    const conflicts = new Set<string>();
+    p.rows.forEach((r, i) => {
+      if (i === keeperIdx) return;
+      for (const [c, v] of Object.entries(rowObject(r)!)) {
+        if (!isFilled(v)) continue;
+        if (!isFilled(kept[c])) lost.add(c);
+        else if (!LOAD_METADATA_COLUMNS.has(c) && JSON.stringify(kept[c]) !== JSON.stringify(v)) conflicts.add(c);
+      }
+    });
+    if (lost.size || conflicts.size) out.push({ txn_id: p.txn_id, columns: [...lost].sort(), conflicts: [...conflicts].sort() });
+  }
+  return out;
+}
+
+/** The plan payload never carries whole rows: keep only what the apply needs. */
+export function stripRowJson(pairs: DupPair[]): DupPair[] {
+  return pairs.map((p) => ({ ...p, rows: p.rows.map(({ row_json: _drop, ...r }) => r) }));
+}
+
 /** The federal fiscal year an action date falls in (FY starts Oct 1): 2025-10-02 → 2026, 2025-09-30 → 2025. */
 export function fiscalYearOf(actionDate: string): number {
   const y = Number(actionDate.slice(0, 4));
@@ -160,7 +230,9 @@ export function chooseKeepers(pairs: DupPair[], sourceDates: Map<string, string 
         refused.push(`${p.txn_id} (no copy's fiscal_year matches its action_date ${p.rows[0].action_date}: ${p.rows.map((r) => r.fiscal_year).join(' / ')})`);
         continue;
       }
-      const fp = [...rightFy].sort((a, b) => (BigInt(a.row_fp) < BigInt(b.row_fp) ? -1 : 1))[0].row_fp;
+      // Most complete copy first (JOB 34b, 2026-11-30: 24 pairs differed only in exec_1..5 name/amount, one copy filled and
+      // the other empty, and in 9 the lowest-fingerprint rule kept the EMPTY copy). Fingerprint only breaks ties.
+      const fp = [...rightFy].sort((a, b) => (filledCount(b) - filledCount(a)) || (BigInt(a.row_fp) < BigInt(b.row_fp) ? -1 : 1))[0].row_fp;
       keepers.push({ txn_id: p.txn_id, keep_fp: fp, rule: 'identical_lowest_fingerprint' });
       continue;
     }

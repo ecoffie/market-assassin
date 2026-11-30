@@ -56,7 +56,7 @@ describe('reuse, not a second observability system', () => {
   it('the existing self-report module is unchanged', () => {
     const src = read('src/lib/cron-self-report.ts');
     expect(src).toContain('export async function reportCronOutcome');
-    expect(src).toMatch(/export type CronOutcome = 'success' \| 'error' \| 'partial'/);
+    expect(src).toMatch(/export type CronOutcome = 'success' \| 'error' \| 'partial' \| 'continuing'/);
   });
 });
 

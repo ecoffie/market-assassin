@@ -311,3 +311,23 @@ describe('fetchExpiringForNaics — an unknown Award Amount is null, never $0', 
   });
 });
 
+describe('fetchExpiringForNaics — negative amounts under minValue 0 (Reviewer B, #2790)', () => {
+  const run = async (amounts: unknown[], minValue: number) => {
+    vi.setSystemTime(TODAY);
+    const results = amounts.map((a, i) => contractAward({ 'Award ID': `N${i}`, generated_internal_id: `NG${i}`, 'Award Amount': a }));
+    const fetchImpl = vi.fn(async () => jsonResponse({ results, page_metadata: { hasNext: false } }));
+    const { contracts } = await fetchExpiringForNaics({ naics: '236220', monthsAhead: 18, minValue, fetchImpl });
+    vi.useRealTimers();
+    return contracts.map((c) => c.total_obligation);
+  };
+  it('minValue 0 drops a negative amount (a net deobligation), as before #2790', async () => {
+    expect(await run([-5_000], 0)).toEqual([]);
+  });
+  it('minValue 0 keeps a true 0, a positive amount and an unknown amount', async () => {
+    expect(await run([0, 10_000, null], 0)).toEqual([0, 10_000, null]);
+  });
+  it('a positive floor still excludes unknown and negative amounts', async () => {
+    expect(await run([-5_000, null, 50_000, 250_000], 100_000)).toEqual([250_000]);
+  });
+});
+
