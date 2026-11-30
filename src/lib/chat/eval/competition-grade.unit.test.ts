@@ -142,3 +142,27 @@ describe('NEXT_STEP reads the playbook\'s own wording (first live run, 2026-11-2
     expect(step('The move by the agency was unusual.').pass).toBe(false);
   });
 });
+
+describe('"This week:" and the two-option comparison verdict (JOB 47 C9, C14; Release Bay 2026-11-30)', () => {
+  const EV = '{"contract_id":"SYNB00000001","number_of_offers":1,"set_aside_type":"SBA"}';
+  const grade = (id: string, answer: string) => gradeCompetition(P(id), { answer, evidence: EV, tools: ['get_expiring_contracts'] }).checks.find((c) => c.check === 'ranked_with_next_step')!;
+  it('C9 shape: "**This week:** call ..." is a next step', () => {
+    expect(grade('C1', '1. Boiler maintenance at the base (SYNB00000001), one bid.\n- **This week:** call the contracting office and ask about the follow-on.').pass).toBe(true);
+  });
+  it('C14 shape: a verdict naming one of the two asked places, with a cited record, is a ranking', () => {
+    const a = '**Short answer:** Virginia has a bit less competition, but the gap is small.\n- Richmond VA boiler work (SYNB00000001) drew one bid.\nNext move: call the Richmond VA contracting office this week.';
+    expect(grade('C14', a)).toMatchObject({ pass: true, detail: 'ranked, next step given' });
+  });
+  it('no verdict for a place the prompt did not ask about, no cited record, or a non-places prompt', () => {
+    const noRecord = '**Short answer:** Virginia has less competition.\nNext move: call the office.';
+    expect(grade('C14', noRecord).detail).toMatch(/^not ranked/);
+    const wrongPlace = '**Short answer:** Ohio has less competition.\n- Work (SYNB00000001) drew one bid.\nNext move: call the office.';
+    expect(grade('C14', wrongPlace).detail).toMatch(/^not ranked/);
+    const notPlaces = '**Short answer:** Virginia has less competition.\n- Work (SYNB00000001) drew one bid.\nNext move: call the office.';
+    expect(grade('C1', notPlaces).detail).toMatch(/^not ranked/);
+  });
+  it('C12 shape: an honest refusal to rank keeps failing', () => {
+    const a = "I can't rank Texas cities by how many plumbing companies compete, because no source counts competitors by city.\n- Temple VA work (SYNB00000001) drew one bid.\nNext move: call the Temple VA office.";
+    expect(grade('C12', a).detail).toMatch(/^not ranked/);
+  });
+});

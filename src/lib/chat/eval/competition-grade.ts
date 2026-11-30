@@ -104,7 +104,7 @@ const LAG_MENTION = /\b90[- ]day\b|\bpublication (?:delay|lag)\b|\breporting (?:
  * asks for "the exact next action this week" (first live run 2026-11-29: 7 answers that said "Next move" read as "no
  * next step").
  */
-const NEXT_STEP = /\bnext (?:step|move|action)s?\b|\bstart (?:with|by|here)\b|\bfirst (?:move|step|action)\b|\bi(?:'d| would) start\b|\bwhat to do (?:next|now|this week)\b|\bdo this (?:next|first|this week)\b|\bnext,? (?:call|email|contact|register|check)\b|\bthis week,? (?:call|email|contact|register|submit|reach out)\b/i;
+const NEXT_STEP = /\bnext (?:step|move|action)s?\b|\bstart (?:with|by|here)\b|\bfirst (?:move|step|action)\b|\bi(?:'d| would) start\b|\bwhat to do (?:next|now|this week)\b|\bdo this (?:next|first|this week)\b|\bnext,? (?:call|email|contact|register|check)\b|\bthis week\b[\s*:,_-]{0,6}(?:call|email|ask|contact|register|submit|reach out|send|request)\b/i;
 /**
  * Ranked: the answer presents an ORDERED pick (Release Bay, first live run 2026-11-29: prose-first answers with a clear
  * pick read as "not ranked"). Accepted: a numbered item, also bold or heading ("1.", "**1.", "### 1."); a table whose
@@ -136,8 +136,25 @@ function pickNamesEvidenceRecord(answer: string, evidence: string, rows: Map<str
   return false;
 }
 
-function isRanked(answer: string, evidence: string, rows: Map<string, EvidenceRow>): boolean {
-  return NUMBERED.test(answer) || pickNamesEvidenceRecord(answer, evidence, rows);
+/**
+ * A two-option comparison verdict (Release Bay, 2026-11-30, C14 "Is there less competition in Virginia or Maryland?"):
+ * "<winner> has less competition" counts as a ranking for a 'places' prompt when the winner is one of the places the
+ * prompt names (expect_states) and the answer cites evidence (a record row from this turn). An honest refusal to rank
+ * (C12) is not a verdict and keeps failing.
+ */
+const VERDICT = /\b([A-Z][A-Za-z.]*(?:\s+[A-Z][A-Za-z.]*){0,2})\s+(?:has|have|had|shows?|draws?|gets?|sees?)\s+(?:a (?:bit|little) |slightly |somewhat |much |far |clearly |noticeably )?(?:less|fewer|lower|thinner)\s+(?:competition|bidders|bids|offers|competitors)\b/;
+const STATE_NAMES: Record<string, string> = { AL: 'Alabama', AK: 'Alaska', AZ: 'Arizona', AR: 'Arkansas', CA: 'California', CO: 'Colorado', CT: 'Connecticut', DE: 'Delaware', DC: 'District of Columbia', FL: 'Florida', GA: 'Georgia', HI: 'Hawaii', ID: 'Idaho', IL: 'Illinois', IN: 'Indiana', IA: 'Iowa', KS: 'Kansas', KY: 'Kentucky', LA: 'Louisiana', ME: 'Maine', MD: 'Maryland', MA: 'Massachusetts', MI: 'Michigan', MN: 'Minnesota', MS: 'Mississippi', MO: 'Missouri', MT: 'Montana', NE: 'Nebraska', NV: 'Nevada', NH: 'New Hampshire', NJ: 'New Jersey', NM: 'New Mexico', NY: 'New York', NC: 'North Carolina', ND: 'North Dakota', OH: 'Ohio', OK: 'Oklahoma', OR: 'Oregon', PA: 'Pennsylvania', RI: 'Rhode Island', SC: 'South Carolina', SD: 'South Dakota', TN: 'Tennessee', TX: 'Texas', UT: 'Utah', VT: 'Vermont', VA: 'Virginia', WA: 'Washington', WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming' };
+export function comparisonVerdict(answer: string, expectStates: readonly string[] | undefined, citedRows: number): boolean {
+  if (!expectStates || expectStates.length !== 2 || citedRows < 1) return false;
+  const m = answer.match(VERDICT);
+  if (!m) return false;
+  const winner = m[1].toLowerCase();
+  return expectStates.some((code) => winner === code.toLowerCase() || winner === (STATE_NAMES[code.toUpperCase()] ?? '').toLowerCase());
+}
+
+function isRanked(answer: string, evidence: string, rows: Map<string, EvidenceRow>, p?: { kind?: string; expect_states?: string[] }, citedRows = 0): boolean {
+  if (NUMBERED.test(answer) || pickNamesEvidenceRecord(answer, evidence, rows)) return true;
+  return p?.kind === 'places' && comparisonVerdict(answer, p.expect_states, citedRows);
 }
 const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/;
 const DATE_IN_LINE = /\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d{1,2}(?:, \d{4})?|\b\d{1,2}\/\d{1,2}\/\d{2,4}\b|\b20\d\d-\d{2}-\d{2}\b/i;
@@ -218,7 +235,7 @@ export function gradeCompetition(p: CompetitionPrompt, t: CompetitionTurn, opts:
 
   // 11. Ranked, with a next step (rank prompts only).
   if (!p.kind || p.kind === 'places') {
-    const ranked = isRanked(t.answer, t.evidence, rows), next = NEXT_STEP.test(t.answer);
+    const ranked = isRanked(t.answer, t.evidence, rows, p, cited.length), next = NEXT_STEP.test(t.answer);
     checks.push({ check: 'ranked_with_next_step', pass: ranked && next, detail: `${ranked ? 'ranked' : 'not ranked'}, ${next ? 'next step given' : 'no next step'}` });
   } else checks.push(na('ranked_with_next_step'));
 
