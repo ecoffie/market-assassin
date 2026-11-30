@@ -1034,6 +1034,21 @@ describe('MRR-01: assessSetAside', () => {
     const a = assessSetAside({ ...base, determination: { state: 'value', value: 'undetermined', evidence: ev }, n: 2, socioCounts: [] });
     expect((a as { value: string }).value).toMatch(/^The evidence supports considering a small-business set-aside: 2 .* full market was not measured/);
   });
+  it('an UNKNOWN designation count is never read as "fewer than two" (Reviewer A, #2870)', async () => {
+    const { assessSetAside } = await import('./section-12-rule-of-two');
+    const a = assessSetAside({ ...base, determination: { state: 'value', value: 'met', evidence: ev }, n: 3,
+      socioCounts: [socio('SDVOSB', 2), { designation: 'HUBZone', familyCount: { state: 'unknown', reason: 'not established' } }, socio('WOSB', 1)] as never });
+    const t = (a as { value: string }).value;
+    expect(t).toMatch(/Whether a HUBZone set-aside is supported could not be established/);
+    expect(t).toMatch(/Fewer than two capable parent companies hold WOSB\./);
+    expect(t).not.toMatch(/fewer than two[^.]*HUBZone/i);
+    expect(t).toMatch(/subject to the contracting officer's determination of responsibility and fair market price/);
+  });
+  it('the "supports considering" sentence names the scope when the search was state-scoped (Reviewer B, #2870)', async () => {
+    const { assessSetAside } = await import('./section-12-rule-of-two');
+    const a = assessSetAside({ ...base, stateScoped: true, determination: { state: 'value', value: 'undetermined', evidence: ev }, n: 2, socioCounts: [] });
+    expect((a as { value: string }).value).toMatch(/found among the firms evaluated \(scope: Florida small-business capacity for NAICS 561720\), which shows/);
+  });
   it('never says "does not support" when state-scoped, even if handed not_met', async () => {
     const { assessSetAside } = await import('./section-12-rule-of-two');
     const a = assessSetAside({ ...base, stateScoped: true, determination: { state: 'value', value: 'not_met', evidence: ev }, n: 0, socioCounts: [] });

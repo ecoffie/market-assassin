@@ -215,23 +215,34 @@ export function assessSetAside(input: {
     return unknown(`A set-aside opportunity is not established on this evidence: ${why}`, evs);
   }
 
-  const types = socioCounts
-    .filter((s) => s.familyCount.state === 'value' && s.familyCount.value >= 2)
-    .map((s) => `${s.designation} (${(s.familyCount as { value: number }).value} capable parent companies listed in SAM as ${s.designation}; SBA certification not confirmed here)`);
-  const typeLine = types.length
-    ? ` The evidence also supports considering a ${types.length === 1 ? 'set-aside of this type' : 'set-aside of one of these types'}: ${types.join('; ')}.`
-    : ' No specific set-aside type (8(a), HUBZone, SDVOSB, WOSB) is established: fewer than two capable parent companies hold any one designation.';
+  // Three ways (Reviewer A, #2870): a count ≥ 2 names the type; an UNKNOWN count says it could not be established
+  // (never "fewer than two"); only a measured count below 2 says fewer than two hold it.
+  const supported = socioCounts.filter((x) => x.familyCount.state === 'value' && x.familyCount.value >= 2);
+  const unknownTypes = socioCounts.filter((x) => x.familyCount.state !== 'value' && x.familyCount.state !== 'true_zero').map((x) => x.designation);
+  const belowTwo = socioCounts
+    .filter((x) => (x.familyCount.state === 'value' && x.familyCount.value < 2) || x.familyCount.state === 'true_zero')
+    .map((x) => x.designation);
+  const types = supported.map((x) => `${x.designation} (${(x.familyCount as { value: number }).value} capable parent companies listed in SAM as ${x.designation}; SBA certification not confirmed here)`);
+  const typeParts: string[] = [];
+  if (types.length) typeParts.push(` The evidence also supports considering a ${types.length === 1 ? 'set-aside of this type' : 'set-aside of one of these types'}: ${types.join('; ')}.`);
+  if (unknownTypes.length) typeParts.push(` Whether a ${unknownTypes.join(', ')} set-aside is supported could not be established: socioeconomic status was not established for every counted company.`);
+  if (belowTwo.length && !types.length) typeParts.push(` No ${belowTwo.join(', ')} set-aside is established: fewer than two capable parent companies hold ${belowTwo.length === 1 ? 'that designation' : 'any one of those designations'}.`);
+  else if (belowTwo.length) typeParts.push(` Fewer than two capable parent companies hold ${belowTwo.join(', ')}.`);
+  const typeLine = typeParts.join('');
+  const responsibility = ' This is subject to the contracting officer\'s determination of responsibility and fair market price.';
 
   if (det.value === 'met') {
     return value(
-      `The market research supports a small-business set-aside: ${n} capable small-business parent companies were identified.${typeLine}`,
+      `The market research supports a small-business set-aside: ${n} capable small-business parent companies were identified.${typeLine}${responsibility}`,
       det.evidence,
     );
   }
   if (n >= 2) {
     // Existence of two capable firms is proven by finding them, whatever the coverage.
     return value(
-      `The evidence supports considering a small-business set-aside: ${n} capable small-business parent companies were found among the firms evaluated, which shows at least two exist, although the full market was not measured.${typeLine}`,
+      `The evidence supports considering a small-business set-aside: ${n} capable small-business parent companies were found among the firms evaluated` +
+        (stateScoped ? ` (scope: ${scopeLabel})` : '') +
+        `, which shows at least two exist, although the full market was not measured.${typeLine}${responsibility}`,
       det.evidence,
     );
   }
