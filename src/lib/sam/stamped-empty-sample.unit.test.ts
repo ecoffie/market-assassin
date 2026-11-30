@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classifyFetch, estimateStratum, wilson } from './stamped-empty-sample';
+import { classifyFetch, estimateStratum, unknownReason, wilson } from './stamped-empty-sample';
 
 describe('stamped-empty sample', () => {
   it('classifies outcomes; key problems and transients are unknown, never counted as empty', () => {
@@ -20,6 +20,24 @@ describe('stamped-empty sample', () => {
   });
   it('all unknown → no estimate (unknown is never zero)', () => {
     expect(estimateStratum('active', 9_151, ['unknown', 'unknown']).estimatedWronglyClosed).toBeNull();
+  });
+  it('splits unknowns by cause: key/quota vs timeout vs 5xx vs network vs our own read', () => {
+    expect(unknownReason({ error: 'noticedesc 401' })).toBe('key_401');
+    expect(unknownReason({ error: 'noticedesc 403' })).toBe('key_403');
+    expect(unknownReason({ error: 'noticedesc 429' })).toBe('quota_429');
+    expect(unknownReason({ error: 'noticedesc 408' })).toBe('timeout');
+    expect(unknownReason({ error: 'The operation was aborted due to timeout', errorName: 'TimeoutError' })).toBe('timeout');
+    expect(unknownReason({ error: 'noticedesc 503' })).toBe('http_5xx');
+    expect(unknownReason({ error: 'fetch failed' })).toBe('network');
+    expect(unknownReason({ rowRead: true })).toBe('row_read');
+    expect(unknownReason({ error: 'something odd' })).toBe('other');
+  });
+  it('every unknown classifyFetch produces has a named reason (never silently "other" for a status we know)', () => {
+    for (const s of ['401', '403', '408', '429', '500', '502', '503', '504']) {
+      const error = `noticedesc ${s}`;
+      expect(classifyFetch({ error })).toBe('unknown');
+      expect(unknownReason({ error })).not.toBe('other');
+    }
   });
   it('wilson bounds stay in [0,1]', () => {
     expect(wilson(0, 10).low).toBe(0);
