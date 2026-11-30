@@ -38,7 +38,12 @@ export function isDodAgency(agency: string | undefined | null): boolean {
   const a = String(agency ?? '').trim();
   if (!a) return false;
   if (DOD_SUBTIER_ALIASES.some((x) => x.re.test(a))) return true;
-  return /\b(department of defense|defense|dod|dla|disa|dha|darpa|socom|usace|marine corps)\b/i.test(a);
+  if (/\b(department of defense|defense|dod|dla|disa|dha|darpa|socom|usace|marine corps)\b/i.test(a)) return true;
+  // Widened 2026-11-29 (Reviewer A on #2727): names that missed both lists above and so hid a real Defense delay. The
+  // Department of War name (2025), service and command short names, DoD agencies and field activities.
+  if (/\b(?:DOW|MDA)\b/.test(a)) return true; // short names, upper case only ("Dow", "mda" in prose are not agencies)
+  if (/\b(?:us)?(?:transcom|spacecom|cybercom|socom|northcom|southcom|eucom|indopacom|centcom|africom|stratcom)\b/i.test(a)) return true;
+  return /\b(department of war|dep(?:artmen)?t\.? of war|war department|pentagon|usaf|special operations command|corps of engineers|dcma|dtra|dcsa|dodea|dfas|defense finance|deca|defense commissary|dhra|defense human resources|afcec|air force civil engineer center|transportation command|washington headquarters services|nga|national geospatial|national guard|military sealift command|afrl|air force research laboratory|usuhs|uniformed services university|missile defense|space command|cyber command|space force)\b/i.test(a);
 }
 
 /**
