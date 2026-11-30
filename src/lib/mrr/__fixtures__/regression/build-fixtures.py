@@ -127,6 +127,21 @@ def goaling(agency):
     }
 
 
+def idv(n, agency, sub, naics, amount, end, recipient):
+    return {
+        'awardId': f'SYNIDV{n:04d}', 'recipientName': recipient, 'recipientUei': uei(800 + n), 'awardAmount': amount,
+        'description': 'SYNTHETIC BASE VEHICLE', 'startDate': '2022-01-01', 'endDate': end, 'agency': agency,
+        'subAgency': sub, 'naicsCode': naics, 'naicsDescription': '', 'pscCode': '', 'pscDescription': '',
+        'recipientState': 'FL', 'popState': 'FL', 'generatedId': f'CONT_IDV_SYNIDV{n:04d}_9700',
+        'usaSpendingUrl': f'https://www.usaspending.gov/award/CONT_IDV_SYNIDV{n:04d}_9700',
+    }
+
+
+def idvs(naics, rows, total):
+    return {'queried': {'naics': naics}, 'search_type': 'idv_contracts', 'contracts': rows, 'has_next_page': False,
+            '_meta': {'grounded': len(rows) > 0, 'degraded': False, 'count': len(rows), 'total': total}}
+
+
 NO_INCUMBENT = {'incumbent': None, '_meta': {'grounded': False, 'degraded': False}}
 SAMPLED = ('SAMPLED, NOT EXHAUSTIVE: synthetic fixture.')
 
@@ -170,6 +185,15 @@ CASES = {
                 caveats=[SAMPLED]),
             'get_sba_goaling_share': goaling('Department of the Navy'),
             'get_pricing_intel': pricing('541330', 'Engineering Services', 'Systems Engineer', 118.5),
+            # Two active vehicles and one that already ended (§16 lists only active ones).
+            'search_idv_contracts': idvs('541330', [
+                idv(1, 'Department of Defense', 'Department of the Navy', '541330', 450_000_000, '2029-09-30',
+                    'Synthetic Vehicle Holder A'),
+                idv(2, 'Department of Defense', 'Department of the Navy', '541330', 98_000_000, '2027-03-31',
+                    'Synthetic Vehicle Holder B'),
+                idv(3, 'Department of Defense', 'Department of the Navy', '541330', 20_000_000, '2024-06-30',
+                    'Synthetic Vehicle Holder C'),
+            ], 14),
         },
         'bq': {
             # Coded market (MRR-05): NAICS 541330 + PSC R425, Navy, last three complete FYs.
@@ -225,6 +249,7 @@ CASES = {
             'get_sba_goaling_share': goaling('Department of the Army'),
             'get_pricing_intel': {'queried': {'naics': '333318'}, 'pricing': None,
                                   '_meta': {'grounded': False, 'degraded': False}},
+            'search_idv_contracts': idvs('333318', [], 0),
         },
         # Coded market: one dominant recipient (concentration).
         'bq': {'codedMarket': {'obligated': 61_000_000, 'award_count': 12, 'recipients': 3, 'top': [
@@ -264,6 +289,12 @@ CASES = {
                 caveats=[SAMPLED]),
             'get_sba_goaling_share': goaling('Department of Defense'),
             'get_pricing_intel': pricing('541512', 'Computer Systems Design Services', 'Software Engineer', 104.0),
+            'search_idv_contracts': idvs('541512', [
+                idv(11, 'Department of Defense', 'Defense Information Systems Agency', '541512', 1_200_000_000,
+                    '2030-12-31', 'Synthetic Vehicle Holder D'),
+                idv(12, 'Department of Defense', 'Department of the Army', '541512', None, '2028-01-31',
+                    'Synthetic Vehicle Holder E'),
+            ], 2),
         },
         # Coded market (MRR-05): a measured aggregate, like the other two cases. A failed query stays Unknown
         # and is covered by coded-market.unit.test.ts, not by leaving one of the three reports unmeasured.

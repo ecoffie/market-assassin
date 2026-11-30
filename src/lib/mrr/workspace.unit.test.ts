@@ -216,6 +216,7 @@ describe('Phase 1 workspace orchestrator', () => {
         buildSection11: async () => base.section11,
         buildSection12: async () => base.section12,
         buildSection15: async () => base.section15,
+        buildSection16: async () => ({ vehicles: { state: 'unknown', reason: 'fixture' }, vehicleRows: [], acquisitionStrategy: { state: 'unknown', reason: 'fixture' }, sourceSelectionRisks: { state: 'unknown', reason: 'fixture' }, koOwned: [], limitations: [], calls: [] }),
         assembleMrr: (_req, _s5, _s9, _s11, _s12, _s15, outPath) => {
           writeFileSync(outPath, 'fixture docx');
           return { outPath, cells: base.cells };

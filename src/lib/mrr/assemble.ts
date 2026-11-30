@@ -14,6 +14,7 @@ import type { Section9 } from './section-9-history';
 import type { Section11 } from './section-11-suppliers';
 import type { Section12 } from './section-12-rule-of-two';
 import type { Section15 } from './section-15-intel';
+import type { Section16 } from './section-16-conclusions';
 import type { Requirement } from './types';
 import { EvidenceCollector, value, type RenderedCell } from './grounding';
 import { formatSizeStandard } from './sba-size-standards';
@@ -33,7 +34,6 @@ const PHASE2_SECTIONS = [
   '10. Non-Commercial Rationale (RFA)',
   '13. Mandatory Sources (FAR Part 8 / DFARS Part 208)',
   '14. Market Research Techniques Used',
-  '16. Conclusions and Recommendations',
 ];
 
 const money = (n: number) => `$${n.toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
@@ -53,6 +53,7 @@ export function assembleMrr(
   outPath: string,
   generatedAt: string,
   runId: string,
+  s16?: Section16,
 ): AssembleResult {
   assertTemplateUnchanged();
   const collector = new EvidenceCollector();
@@ -62,6 +63,11 @@ export function assembleMrr(
   const blocks = splitBlocks(xml);
 
   // Fill later anchors first so earlier indices stay stable.
+  if (s16) fillSection16(blocks, collector, s16);
+  else {
+    // No §16 evidence (a caller that predates MRR-06): keep the Phase-2 marker rather than an empty section.
+    try { blocks.splice(findAnchorIndex(blocks, '16. Conclusions and Recommendations') + 1, 0, paragraph(PHASE2, { bold: true })); } catch { /* template without §16 */ }
+  }
   fillSection15(blocks, collector, s15);
   fillSection12(blocks, collector, s12);
   fillSection11(blocks, collector, s11);
@@ -79,7 +85,7 @@ export function assembleMrr(
   // ---------- prototype banner at the very top ----------
   blocks.unshift(paragraph(
     `${PROTOTYPE_BANNER} — generated from a rebuilt editable template. Sections 5, 9, 11, 12, and 15 ` +
-    'are populated from sourced data; remaining sections are Phase 2 placeholders. ' +
+    `${s16 ? 'and three §16 recommendations ' : ''}are populated from sourced data; remaining sections are Phase 2 placeholders. ` +
     'Not a signed government determination.',
     { bold: true },
   ));
@@ -88,6 +94,28 @@ export function assembleMrr(
   assertTemplateUnchanged();
 
   return { cells: collector.all(), outPath };
+}
+
+/**
+ * §16 Conclusions and Recommendations (MRR-06): the three recommendations Mindy can source, then the five the template
+ * lists that are the contracting officer's, each marked "KO-owned — not generated" (never filled in).
+ */
+function fillSection16(blocks: string[], collector: EvidenceCollector, s16: Section16): void {
+  const anchor = findAnchorIndex(blocks, '16. Conclusions and Recommendations');
+  let end = anchor + 1;
+  while (end < blocks.length && !blockText(blocks[end]).startsWith('Part 4')) end++;
+  const vehicles = collector.render('§16 Category Management and existing contract vehicles', s16.vehicles);
+  const strategy = collector.render('§16 Acquisition strategy', s16.acquisitionStrategy);
+  const risks = collector.render('§16 Relevant risks for source selection', s16.sourceSelectionRisks);
+  const body = [
+    paragraph('Summary of the analysis with recommendations, from the evidence in this report:'),
+    paragraph(`Category Management opportunities and existing contract vehicles: ${vehicles.text}`),
+    paragraph(`Acquisition strategy: ${strategy.text}`),
+    paragraph(`Relevant risks for source selection: ${risks.text}`),
+    ...s16.koOwned.map((item) => paragraph(`${item}: KO-owned — not generated.`)),
+    ...limitationParagraphs('§16 limitations', s16.limitations),
+  ];
+  blocks.splice(anchor + 1, end - (anchor + 1), ...body);
 }
 
 function fillSection15(blocks: string[], collector: EvidenceCollector, s15: Section15): void {
