@@ -16,6 +16,7 @@ type Row = Record<string, unknown>;
 const tables: Record<string, Row[]> = {};
 let incidentsBroken = false;
 let runningReadBroken = false;
+let continuingReadBroken = false;
 
 function builder(table: string) {
   const filters: ((r: Row) => boolean)[] = [];
@@ -31,6 +32,9 @@ function builder(table: string) {
   const exec = async () => {
     if (table === 'ops_incidents' && incidentsBroken) {
       return { data: null, count: null, error: { code: '42P01', message: 'relation "ops_incidents" does not exist' } };
+    }
+    if (table === 'cron_job_runs' && continuingReadBroken && statusEq === 'continuing') {
+      return { data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } };
     }
     if (table === 'cron_job_runs' && runningReadBroken && statusEq === 'running') {
       return { data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } };
@@ -105,6 +109,7 @@ beforeEach(() => {
   sent.length = 0;
   incidentsBroken = false;
   runningReadBroken = false;
+  continuingReadBroken = false;
 });
 
 describe('dispatcher-watchdog incident wiring', () => {
@@ -239,3 +244,18 @@ describe('dispatcher-watchdog: stuck handoff (newest run continuing, no later wi
     expect(legacy?.text).toContain('stuck_handoff=[weekly-alerts-mon]');
   });
 });
+
+describe('dispatcher-watchdog: a failed stuck-handoff read never silences the other alerts', () => {
+  it('reports the stuck-handoff check as UNKNOWN (null + reason) and still alarms on failing jobs', async () => {
+    continuingReadBroken = true;
+    seed('2026-10-05T05:59:00Z');
+    const res = await call('2026-10-05T06:00:29Z');
+    expect(res.status).toBe(200);
+    const r = await res.json();
+    expect(r.stuckHandoff).toBeNull();
+    expect(r.stuckHandoffError).toContain('statement timeout');
+    expect(r.failing.sort()).toEqual(['epa-source-watch', 'saved-search-alerts']);
+    expect(sent).toHaveLength(1);
+  });
+});
+
