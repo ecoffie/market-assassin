@@ -7,12 +7,15 @@
  *   - in_prod is true only when GitHub says the merge commit is an ancestor of (or equal to) the production build SHA;
  *     a failed comparison is null (unknown), never false.
  *   - Agent job text is internal ops text, but anything email-shaped is removed on write AND on read.
+ *   - Rows written with the Release Bay writer token carry source 'channel': the board labels them "reported via
+ *     Release Bay channel", never verified (the token is shared by every session in its environment).
  *   - orbital_status is NEVER approval evidence: any admin-auth holder can write it. There is no `approved` field: the
  *     board shows "waiting for Eric's approval in Release Bay" plus the text to paste. Nothing in the release tooling
  *     (scripts/release/*, src/lib/release/*) reads this table; a test enforces that.
  */
 
 import { NON_COMMITTING_STATIONS } from './stations';
+import { WRITER_ACTOR } from './writer-token';
 
 export type Unavailable = { unavailable: true; reason: string };
 export const unavailable = (reason: string): Unavailable => ({ unavailable: true, reason });
@@ -141,8 +144,8 @@ export interface Gathered {
 export interface OrbitalState {
   generated_at: string;
   gh: { ok: boolean; error?: string; checked_at: string; prod_sha: string | null; prod_checked_at: string | null; prod_error?: string; open: OpenPr[]; merged: MergedPr[] };
-  agents: Record<string, { name?: string; state: string | null; job: string | null; updated: string; source?: 'github' | 'status' }>;
-  items: Array<{ id: string; phase: string; pr: string | null; title: string | null; agent: string | null; station?: string | null; why: string | null; say: string | null; next: string | null; approve: boolean; moved: string; source?: 'github' | 'status' }>;
+  agents: Record<string, { name?: string; state: string | null; job: string | null; updated: string; source?: 'github' | 'status' | 'channel' }>;
+  items: Array<{ id: string; phase: string; pr: string | null; title: string | null; agent: string | null; station?: string | null; why: string | null; say: string | null; next: string | null; approve: boolean; moved: string; source?: 'github' | 'status' | 'channel' }>;
   /**
    * True only when Release Bay's writer keeps a batch row in orbital_status (its heartbeat). Until then the board says
    * "Not reported to Orbital yet: approvals are in Release Bay" for Needs you, Desk and the approval plaque, never 0.
@@ -167,14 +170,14 @@ export function buildState(g: Gathered): OrbitalState {
   if (g.githubStations && !isUnavailable(g.githubStations)) for (const [k, v] of Object.entries(g.githubStations)) agents[k] = { state: v.state, job: v.job, updated: v.updated, source: 'github' };
   for (const r of rows.filter((x) => x.kind === 'agent')) {
     const k = r.key.slice('agent:'.length);
-    if (!agents[k] || Date.parse(r.updated_at) >= Date.parse(agents[k]!.updated)) agents[k] = { state: r.state, job: r.job, updated: r.updated_at, source: 'status' };
+    if (!agents[k] || Date.parse(r.updated_at) >= Date.parse(agents[k]!.updated)) agents[k] = { state: r.state, job: r.job, updated: r.updated_at, source: r.updated_by === WRITER_ACTOR ? 'channel' : 'status' };
   }
   // Stations whose work is not commits (reviewers, Watcher, Claude Local, Release Bay): say so when nothing else reported
   // them (status stays unknown), never blank and never an invented state.
   for (const [k, why] of Object.entries(NON_COMMITTING_STATIONS)) if (!agents[k]) agents[k] = { state: null, job: why, updated: g.now, source: 'github' };
   const statusItems: OrbitalState['items'] = rows.filter((x) => x.kind === 'item').map((r) => {
     const d = r.data as Record<string, unknown>;
-    return { id: r.key.slice('item:'.length), phase: r.state ?? 'queue', pr: (d.pr as string) ?? null, title: (d.title as string) ?? r.job, agent: (d.agent as string) ?? null, station: (d.agent as string) ?? null, why: (d.why as string) ?? null, say: (d.say as string) ?? null, next: (d.next as string) ?? null, approve: d.approve === true, moved: r.updated_at, source: 'status' as const };
+    return { id: r.key.slice('item:'.length), phase: r.state ?? 'queue', pr: (d.pr as string) ?? null, title: (d.title as string) ?? r.job, agent: (d.agent as string) ?? null, station: (d.agent as string) ?? null, why: r.updated_by === WRITER_ACTOR ? `Reported via Release Bay channel (not verified). ${(d.why as string) ?? ''}`.trim() : ((d.why as string) ?? null), say: (d.say as string) ?? null, next: (d.next as string) ?? null, approve: d.approve === true, moved: r.updated_at, source: r.updated_by === WRITER_ACTOR ? ('channel' as const) : ('status' as const) };
   });
   // The work queue from GitHub (no writer needed). A status item for the same PR wins. Never invents "approved":
   // GitHub alone cannot know an approval, so a green PR is "review", not "eric".
