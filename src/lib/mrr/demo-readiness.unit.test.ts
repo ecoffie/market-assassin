@@ -225,7 +225,7 @@ describe('office history that only matches the code is not presented as prior pu
       installationContextPresent: false,
       pricingUnknown: false,
       pricingDegraded: false,
-      buyerRelevance: { total: 22, description: 0, codeWithDescription: 22, codeNoDescription: 0, none: 0 },
+      buyerRelevance: { total: 22, description: 0, codeWithDescription: 22, codeNoDescription: 0, noneWithDescription: 0, noneNoDescription: 0 },
       buyerOfficeQueried: true,
     });
     expect(decision.found).toMatch(/22 awards\. 0 of the 22 award descriptions name the requirement/);
@@ -241,17 +241,39 @@ describe('decision brief buyer wording (#2813 review)', () => {
     buyerHistoryUnknown: false, installationContextPresent: false, pricingUnknown: false, pricingDegraded: false,
   };
   it('no office queried: never "this office" or "the scoped contracting office"', () => {
-    const d = buildDecisionBrief({ ...base, buyerRelevance: { total: 3, description: 0, codeWithDescription: 3, codeNoDescription: 0, none: 0 }, buyerOfficeQueried: false });
+    const d = buildDecisionBrief({ ...base, buyerRelevance: { total: 3, description: 0, codeWithDescription: 3, codeNoDescription: 0, noneWithDescription: 0, noneNoDescription: 0 }, buyerOfficeQueried: false });
     expect(d.found).not.toMatch(/this office|scoped contracting office has/);
   });
   it('no code matched: never "same code"', () => {
-    const d = buildDecisionBrief({ ...base, buyerRelevance: { total: 3, description: 0, codeWithDescription: 0, codeNoDescription: 0, none: 3 }, buyerOfficeQueried: true });
+    const d = buildDecisionBrief({ ...base, buyerRelevance: { total: 3, description: 0, codeWithDescription: 0, codeNoDescription: 0, noneWithDescription: 3, noneNoDescription: 0 }, buyerOfficeQueried: true });
     expect(d.found).not.toMatch(/same code|under that code/);
   });
   it('no descriptions: says so, never "none of their descriptions"', () => {
-    const d = buildDecisionBrief({ ...base, buyerRelevance: { total: 3, description: 0, codeWithDescription: 0, codeNoDescription: 3, none: 0 }, buyerOfficeQueried: true });
+    const d = buildDecisionBrief({ ...base, buyerRelevance: { total: 3, description: 0, codeWithDescription: 0, codeNoDescription: 3, noneWithDescription: 0, noneNoDescription: 0 }, buyerOfficeQueried: true });
     expect(d.found).toMatch(/no award descriptions/);
     expect(d.found).not.toMatch(/none of their descriptions/);
+  });
+});
+
+describe('#2813 follow-up: blank-description none rows and agency-path wording', () => {
+  const base2 = {
+    determination: value('undetermined' as const, ev), recommendation: value('x', ev), buyerAwardCount: 3, buyerHistoryEmpty: false,
+    buyerHistoryUnknown: false, installationContextPresent: false, pricingUnknown: false, pricingDegraded: false,
+  };
+  it('office path, no NAICS/PSC, blank descriptions: never "0 of the N award descriptions"', () => {
+    const d = buildDecisionBrief({ ...base2, buyerRelevance: { total: 3, description: 0, codeWithDescription: 0, codeNoDescription: 0, noneWithDescription: 0, noneNoDescription: 3 }, buyerOfficeQueried: true });
+    expect(d.found).toMatch(/source gave no award descriptions for these 3 awards/);
+    expect(d.found).not.toMatch(/of the \d+ award descriptions/);
+    expect(d.found).toMatch(/other purchases by this office/);
+  });
+  it('mixed none rows: the denominator counts only described rows', () => {
+    const d = buildDecisionBrief({ ...base2, buyerRelevance: { total: 3, description: 0, codeWithDescription: 0, codeNoDescription: 0, noneWithDescription: 1, noneNoDescription: 2 }, buyerOfficeQueried: true });
+    expect(d.found).toMatch(/0 of the 1 award descriptions names the requirement/);
+    expect(d.found).toMatch(/2 have no matching code and no description/);
+  });
+  it('agency path null-relevance fallback never says "scoped contracting office"', () => {
+    const d = buildDecisionBrief({ ...base2, buyerOfficeQueried: false });
+    expect(d.found).not.toMatch(/scoped contracting office/);
   });
 });
 

@@ -113,18 +113,21 @@ export interface RelevanceCounts {
   codeWithDescription: number;
   /** Matched on NAICS/PSC; the source gave no description, so the work cannot be confirmed either way. */
   codeNoDescription: number;
-  /** Neither the description nor the codes match. */
-  none: number;
+  /** Neither the description nor the codes match; the source gave a description. */
+  noneWithDescription: number;
+  /** No code match and no description: nothing shows what was bought. */
+  noneNoDescription: number;
 }
 
 /** Counts by basis. null when any row was not assessed (unknown is never counted as a negative). */
 export function countRelevance(rows: Array<{ basis: RelevanceBasis | null | undefined; hasDescription: boolean }>): RelevanceCounts | null {
   if (!rows.length || rows.some((r) => !r.basis)) return null;
-  const c: RelevanceCounts = { total: rows.length, description: 0, codeWithDescription: 0, codeNoDescription: 0, none: 0 };
+  const c: RelevanceCounts = { total: rows.length, description: 0, codeWithDescription: 0, codeNoDescription: 0, noneWithDescription: 0, noneNoDescription: 0 };
   for (const r of rows) {
     if (r.basis === 'description') c.description++;
     else if (r.basis === 'code') { if (r.hasDescription) c.codeWithDescription++; else c.codeNoDescription++; }
-    else c.none++;
+    else if (r.hasDescription) c.noneWithDescription++;
+    else c.noneNoDescription++;
   }
   return c;
 }
@@ -135,7 +138,7 @@ export function countRelevance(rows: Array<{ basis: RelevanceBasis | null | unde
  */
 export function relevanceSummary(c: RelevanceCounts, opts: { officeQueried: boolean }): string {
   const who = opts.officeQueried ? 'this office' : 'this buyer';
-  const described = c.description + c.codeWithDescription + c.none; // rows whose source gave a description
+  const described = c.description + c.codeWithDescription + c.noneWithDescription; // rows whose source gave a description
   const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
   const parts: string[] = [];
   if (described === 0) {
@@ -146,7 +149,8 @@ export function relevanceSummary(c: RelevanceCounts, opts: { officeQueried: bool
   const rest: string[] = [];
   if (c.codeWithDescription) rest.push(`${n(c.codeWithDescription, 'matches', 'match')} on code only`);
   if (c.codeNoDescription && described > 0) rest.push(`${n(c.codeNoDescription, 'matches', 'match')} on code with no description to confirm the work`);
-  if (c.none) rest.push(`${n(c.none, 'matches', 'match')} neither the description nor the codes`);
+  if (c.noneWithDescription) rest.push(`${n(c.noneWithDescription, 'matches', 'match')} neither the description nor the codes`);
+  if (c.noneNoDescription && described > 0) rest.push(`${n(c.noneNoDescription, 'has', 'have')} no matching code and no description`);
   if (rest.length) parts.push(`Of the rest, ${rest.join('; ')}.`);
   if (c.description === 0) {
     const codeRows = c.codeWithDescription + c.codeNoDescription;
