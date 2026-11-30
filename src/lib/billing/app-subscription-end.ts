@@ -27,6 +27,16 @@ export const MINDY_TEAM_PRICES = new Set([
   'price_1Uaz3WK5zyiZ50PBKQY8W1WX',
 ]);
 
+/**
+ * The ruled $99/mo Pro Member plan (2026-10-03, D6): an active one is a Mindy Pro source that ends with the
+ * membership. Same two product ids as membership-reconciler.ts QUALIFYING_MEMBERSHIP_PRODUCTS.
+ */
+export const MEMBERSHIP_PRO_PRODUCTS = new Set(['prod_TaiXlKb350EIQs', 'prod_TMUmxKTtooTx6C']);
+
+export function isMembershipProSubscription(sub: Pick<Stripe.Subscription, 'items'>): boolean {
+  return sub.items.data.some((i) => MEMBERSHIP_PRO_PRODUCTS.has(productOf(i) || ''));
+}
+
 const TERMINAL = new Set(['canceled', 'unpaid', 'incomplete_expired']);
 const LIVE = new Set(['active', 'trialing', 'past_due']);
 
@@ -56,6 +66,7 @@ export function isTerminalStatus(status: string): boolean {
 
 export type KeepReason =
   | 'other_live_app_subscription'
+  | 'live_membership'
   | 'lifetime_purchase'
   | 'advocate'
   | 'check_failed';
@@ -102,6 +113,8 @@ export async function endAppAccessIfNoOtherSource(
   }
 
   const others = subs.filter((s) => s.id !== endedSub.id && LIVE.has(s.status) && isMindyAppSubscription(s));
+  // A live $99 Pro Member plan is its own Pro source: it keeps Pro (not Team) when a Mindy sub ends.
+  const liveMembership = subs.some((s) => s.id !== endedSub.id && LIVE.has(s.status) && isMembershipProSubscription(s));
   const lifetime = purchases.some((p) =>
     LIFETIME_PRODUCT_IDS.has((p.product_id || '').toLowerCase()) || LIFETIME_NAME.test(p.product_name || ''));
 
@@ -119,6 +132,9 @@ export async function endAppAccessIfNoOtherSource(
 
   if (others.length > 0) {
     return { action: 'kept', revokedPro: false, revokedTeam, keep: 'other_live_app_subscription', detail: teamFailure };
+  }
+  if (liveMembership) {
+    return { action: 'kept', revokedPro: false, revokedTeam, keep: 'live_membership', detail: teamFailure };
   }
   if (lifetime) return { action: 'kept', revokedPro: false, revokedTeam, keep: 'lifetime_purchase', detail: teamFailure };
 

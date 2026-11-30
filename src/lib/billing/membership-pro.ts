@@ -1,0 +1,69 @@
+/**
+ * $99 Pro Member plan → Mindy Pro, and back (2026-11-30).
+ *
+ * Ruling D6 (2026-10-03, tasks/entitlement-r2-shadow-report-2026-10-04.md): an ACTIVE qualifying $99 membership
+ * is a Mindy Pro source that ENDS when the membership ends. Until now it was only observed (shadow); members had
+ * to be granted Pro by hand, and a hand grant never ended. This wires it into the Stripe webhook:
+ *
+ *   GRANT  on every paid membership invoice (first and renewals): if the person does not already have Pro, grant it
+ *          through the same path as a staff grant, with actor MEMBERSHIP_GRANT_ACTOR and NO welcome email.
+ *          Someone who already has Pro is left exactly as they are (their grant stays whoever made it).
+ *   REVOKE when a membership subscription reaches a TERMINAL status, only if ALL hold:
+ *          - no other live membership or Mindy app subscription for the email,
+ *          - no lifetime purchase, not an advocate account,
+ *          - the most recent Pro grant on record was made BY THIS LINK (so a comp, ambassador or staff grant made by
+ *            a person is never taken away by a membership ending).
+ *          Any lookup error keeps access (fail safe).
+ *
+ * App only: this grants the Pro app gate (access_briefings + briefings KV). It grants NO monthly MCP credits; that
+ * stays with the Mindy app subscription (ruling: "app only, no MCP credits").
+ */
+import type Stripe from 'stripe';
+import { isMembershipProSubscription, isMindyAppSubscription, isTerminalStatus } from './app-subscription-end';
+
+export const MEMBERSHIP_GRANT_ACTOR = 'membership@stripe-webhook';
+
+const LIVE = new Set(['active', 'trialing', 'past_due']);
+const LIFETIME_PRODUCT_IDS = new Set(['pro', 'pro-giant-bundle', 'ultimate', 'ultimate-govcon-bundle', 'complete', 'briefings_lifetime']);
+const LIFETIME_NAME = /ultimate|giant|lifetime|founder|bundle/i;
+
+export type GrantDecision = { action: 'grant' } | { action: 'skip'; reason: 'already_pro' | 'no_email' | 'not_membership' | 'not_paid' };
+
+export function planMembershipProGrant(opts: { email: string | null; isMembership: boolean; amountPaidCents: number; currentTier: string | null }): GrantDecision {
+  if (!opts.isMembership) return { action: 'skip', reason: 'not_membership' };
+  if (!opts.email) return { action: 'skip', reason: 'no_email' };
+  if (!(opts.amountPaidCents > 0)) return { action: 'skip', reason: 'not_paid' };
+  if (opts.currentTier === 'pro' || opts.currentTier === 'team') return { action: 'skip', reason: 'already_pro' };
+  return { action: 'grant' };
+}
+
+export interface MembershipEndDeps {
+  listSubscriptionsForEmail(email: string): Promise<Stripe.Subscription[]>;
+  listPurchases(email: string): Promise<Array<{ product_id: string | null; product_name: string | null }>>;
+  isAdvocate(email: string): boolean;
+  /** Actor of the most recent Pro grant/revoke row on record for this email, or null when there is none. */
+  lastProGrantActor(email: string): Promise<{ actor: string; action: 'grant' | 'revoke' } | null>;
+}
+
+export type MembershipEndPlan =
+  | { action: 'not_applicable' }
+  | { action: 'kept'; keep: 'other_live_subscription' | 'lifetime_purchase' | 'advocate' | 'granted_elsewhere' | 'check_failed'; detail?: string }
+  | { action: 'revoke' };
+
+export async function planMembershipProEnd(email: string, endedSub: Stripe.Subscription, deps: MembershipEndDeps): Promise<MembershipEndPlan> {
+  if (!email || !isMembershipProSubscription(endedSub) || !isTerminalStatus(endedSub.status)) return { action: 'not_applicable' };
+  const e = email.toLowerCase().trim();
+  if (deps.isAdvocate(e)) return { action: 'kept', keep: 'advocate' };
+  try {
+    const [subs, purchases, last] = await Promise.all([deps.listSubscriptionsForEmail(e), deps.listPurchases(e), deps.lastProGrantActor(e)]);
+    const otherLive = subs.some((s) => s.id !== endedSub.id && LIVE.has(s.status) && (isMembershipProSubscription(s) || isMindyAppSubscription(s)));
+    if (otherLive) return { action: 'kept', keep: 'other_live_subscription' };
+    if (purchases.some((p) => LIFETIME_PRODUCT_IDS.has((p.product_id || '').toLowerCase()) || LIFETIME_NAME.test(p.product_name || ''))) {
+      return { action: 'kept', keep: 'lifetime_purchase' };
+    }
+    if (!last || last.action !== 'grant' || last.actor !== MEMBERSHIP_GRANT_ACTOR) return { action: 'kept', keep: 'granted_elsewhere' };
+    return { action: 'revoke' };
+  } catch (err) {
+    return { action: 'kept', keep: 'check_failed', detail: err instanceof Error ? err.message : String(err) };
+  }
+}
