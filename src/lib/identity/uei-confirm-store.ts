@@ -9,6 +9,8 @@ import { normalizeUei } from '@/lib/identity/uei-prompt';
 
 export interface OwnerIdentity {
   exists: boolean;
+  /** The user_email key exactly as stored on the existing row (may differ in case from the session email). */
+  rowKey: string | null;
   uei: string;
   rejected: string[];
   signals: { legal_name: string | null; dba: string | null; website: string | null; hq_state: string | null };
@@ -18,20 +20,39 @@ export interface OwnerIdentity {
 
 const MISSING_COLUMN = /column .* does not exist|42703/i;
 
+/**
+ * Case-insensitive EXACT match on user_email (Reviewer B on #2849): a Vault row saved with a mixed-case email must be
+ * found, or "Not us" would INSERT a duplicate identity row. LIKE wildcards are escaped and rows are post-filtered to the
+ * exact address; PostgREST's `*` wildcard cannot be escaped, so such an address falls back to an exact `.eq`.
+ */
+function ciPattern(email: string): string | null {
+  return email.includes('*') ? null : email.replace(/[\\%_]/g, (c) => `\\${c}`);
+}
+
 export async function readOwnerIdentity(sb: Pick<SupabaseClient, 'from'>, owner: string): Promise<{ ok: true; value: OwnerIdentity } | { ok: false; error: string }> {
-  const base = 'uei, legal_name, dba, website, hq_state';
+  const base = 'user_email, uei, legal_name, dba, website, hq_state';
+  const pat = ciPattern(owner);
+  const read = (cols: string) => {
+    const q = sb.from('user_identity_profile').select(cols);
+    return (pat === null ? q.eq('user_email', owner) : q.ilike('user_email', pat)).limit(5);
+  };
   let confirmColumns = true;
-  let res = await sb.from('user_identity_profile').select(`${base}, uei_rejected`).eq('user_email', owner).maybeSingle();
+  let res = await read(`${base}, uei_rejected`);
   if (res.error && MISSING_COLUMN.test(`${res.error.code ?? ''} ${res.error.message}`)) {
     confirmColumns = false;
-    res = await sb.from('user_identity_profile').select(base).eq('user_email', owner).maybeSingle();
+    res = await read(base);
   }
   if (res.error) return { ok: false, error: res.error.message };
-  const row = (res.data ?? null) as Record<string, unknown> | null;
+  const rows = ((res.data ?? []) as unknown as Array<Record<string, unknown>>)
+    .filter((r) => String(r.user_email ?? '').toLowerCase().trim() === owner.toLowerCase().trim());
+  // Several case-variant rows for one person: ambiguous, so unknown (never pick one, never add another).
+  if (rows.length > 1) return { ok: false, error: 'multiple identity rows for this email' };
+  const row = rows[0] ?? null;
   return {
     ok: true,
     value: {
       exists: !!row,
+      rowKey: row ? String(row.user_email) : null,
       uei: normalizeUei(row?.uei),
       rejected: Array.isArray(row?.uei_rejected) ? (row!.uei_rejected as string[]) : [],
       signals: {
@@ -69,7 +90,11 @@ export type ConfirmOutcome =
   | { ok: false; status: number; error: string };
 
 /**
- * Record the owner's answer. The UEI must be one they were actually shown (recomputed here, never trusted from the
+ * Record the owner's answer. A confirmation means "the owner says this is them" (uei_source user_entered), the same
+ * trust as typing a UEI; nothing downstream may treat it as verified ownership (Reviewer B on #2849). "Not us" is a
+ * read-modify-write of uei_rejected, so two simultaneous rejects can lose one (that UEI may be offered once more).
+ *
+ * The UEI must be one they were actually shown (recomputed here, never trusted from the
  * client). "Yes" never overwrites an existing UEI; "Not us" is remembered. Requires the confirmation columns.
  */
 export async function recordAnswer(
@@ -99,7 +124,8 @@ export async function recordAnswer(
     const { error } = await sb.from('user_identity_profile').insert({ user_email: owner, ...patch });
     return error ? { ok: false, status: 503, error: error.message } : { ok: true, status: action === 'yes' ? 'confirmed' : 'rejected' };
   }
-  let q = sb.from('user_identity_profile').update(patch, { count: 'exact' }).eq('user_email', owner);
+  // Update the row as it is actually keyed (it may differ in case from the session email).
+  let q = sb.from('user_identity_profile').update(patch, { count: 'exact' }).eq('user_email', identity.rowKey ?? owner);
   // "Yes" only lands on a row that still has no UEI (a concurrent save wins; we never overwrite).
   if (action === 'yes') q = q.or('uei.is.null,uei.eq.');
   const { count, error } = await q;

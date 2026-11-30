@@ -9,23 +9,27 @@ const cand = (uei: string): CandidateEvidence => ({
 const resolution = (cls: UeiResolution['class'], uei: string | null, c: CandidateEvidence[]): UeiResolution =>
   ({ class: cls, uei, reason: 'r', candidates: c, lookups: { name_queries: 1, website_queries: 0, truncated: false } });
 const identity = (o: Partial<OwnerIdentity> = {}): OwnerIdentity => ({
-  exists: true, uei: '', rejected: [], signals: { legal_name: 'Acme LLC', dba: null, website: null, hq_state: 'FL' }, confirmColumns: true, ...o,
+  exists: true, rowKey: 'jo@acme.com', uei: '', rejected: [], signals: { legal_name: 'Acme LLC', dba: null, website: null, hq_state: 'FL' }, confirmColumns: true, ...o,
 });
 
-function fakeSb(o: { selectError?: { code?: string; message: string } | null; row?: Record<string, unknown> | null; updateCount?: number } = {}) {
+function fakeSb(o: { selectError?: { code?: string; message: string } | null; row?: Record<string, unknown> | null; rows?: Array<Record<string, unknown>>; updateCount?: number } = {}) {
   const calls: Array<{ op: string; arg: unknown; ors: string[] }> = [];
   let firstSelect = true;
   const sb = {
     from: () => ({
-      select: () => ({ eq: () => ({ maybeSingle: async () => {
-        const err = firstSelect ? o.selectError ?? null : null; firstSelect = false;
-        return err ? { data: null, error: err } : { data: o.row ?? null, error: null };
-      } }) }),
+      select: () => {
+        const run = async () => {
+          const err = firstSelect ? o.selectError ?? null : null; firstSelect = false;
+          return err ? { data: null, error: err } : { data: o.rows ?? (o.row ? [o.row] : []), error: null };
+        };
+        const chain = { eq: () => chain, ilike: () => chain, limit: () => run() };
+        return chain;
+      },
       insert: async (arg: unknown) => { calls.push({ op: 'insert', arg, ors: [] }); return { error: null }; },
       update: (arg: unknown) => {
-        const entry = { op: 'update', arg, ors: [] as string[] };
+        const entry = { op: 'update', arg, ors: [] as string[], eqs: [] as unknown[] };
         calls.push(entry);
-        const q = { eq: () => q, or: (f: string) => { entry.ors.push(f); return q; }, then: (r: (v: unknown) => unknown) => Promise.resolve({ count: o.updateCount ?? 1, error: null }).then(r) };
+        const q = { eq: (_c: string, v: unknown) => { entry.eqs.push(v); return q; }, or: (f: string) => { entry.ors.push(f); return q; }, then: (r: (v: unknown) => unknown) => Promise.resolve({ count: o.updateCount ?? 1, error: null }).then(r) };
         return q;
       },
     }),
@@ -35,11 +39,19 @@ function fakeSb(o: { selectError?: { code?: string; message: string } | null; ro
 
 describe('readOwnerIdentity', () => {
   it('works before the migration (uei_rejected missing) and says confirm is not possible yet', async () => {
-    const { sb } = fakeSb({ selectError: { code: '42703', message: 'column user_identity_profile.uei_rejected does not exist' }, row: { uei: null, legal_name: 'Acme' } });
+    const { sb } = fakeSb({ selectError: { code: '42703', message: 'column user_identity_profile.uei_rejected does not exist' }, row: { user_email: 'jo@acme.com', uei: null, legal_name: 'Acme' } });
     const r = await readOwnerIdentity(sb, 'jo@acme.com');
     expect(r.ok && r.value.confirmColumns).toBe(false);
     expect(r.ok && r.value.signals.legal_name).toBe('Acme');
   });
+  it('finds a mixed-case Vault row and keeps its stored key (no duplicate insert); several case variants are unknown', async () => {
+    const one = await readOwnerIdentity(fakeSb({ rows: [{ user_email: 'Jo@Acme.com', uei: null, legal_name: 'Acme' }, { user_email: 'jo@acme.co', uei: null }] }).sb, 'jo@acme.com');
+    expect(one.ok && one.value.exists).toBe(true);
+    expect(one.ok && one.value.rowKey).toBe('Jo@Acme.com');
+    const two = await readOwnerIdentity(fakeSb({ rows: [{ user_email: 'Jo@Acme.com' }, { user_email: 'jo@acme.com' }] }).sb, 'jo@acme.com');
+    expect(two.ok).toBe(false);
+  });
+
   it('a real read error is an error (unknown), not an empty profile', async () => {
     const { sb } = fakeSb({ selectError: { message: 'timeout' } });
     expect((await readOwnerIdentity(sb, 'x')).ok).toBe(false);
@@ -78,6 +90,7 @@ describe('recordAnswer: never silent, never an un-offered UEI, never an overwrit
     expect(calls[0].arg).toMatchObject({ uei: 'AAAAAAAAAAA1', uei_source: 'user_entered', uei_confirmed_at: NOW });
     expect((calls[0].arg as { uei_evidence: { candidate: { uei: string } } }).uei_evidence.candidate.uei).toBe('AAAAAAAAAAA1');
     expect(calls[0].ors).toEqual(['uei.is.null,uei.eq.']);
+    expect((calls[0] as unknown as { eqs: unknown[] }).eqs).toEqual(['jo@acme.com']);
   });
 
   it('a UEI that was not offered is refused (400), and nothing is written', async () => {
