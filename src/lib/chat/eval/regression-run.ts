@@ -79,6 +79,9 @@ export function remaining(prompts: RegressionPrompt[], done: RegressionResult[])
  */
 export const ANSWER_CAP = 20_000;
 
+/** Checks that read the turn's records or app actions; text-only checks (gates, freshness, limits, trade) are not enough on their own. */
+const EVIDENCE_OR_ACTION_CHECKS: ReadonlySet<string> = new Set(['save_confirm_card', 'coverage', 'not_reported_never_counted', 'set_aside_labelled', 'no_set_aside_mixing', 'geography', 'places_from_counts', 'contacts_cite_notice_date']);
+
 export function gradeTurn(p: RegressionPrompt, a: AskResult, runId: string, opts: { profileTrade?: string | null; requireEvidence?: boolean } = {}): RegressionResult {
   const base = { run_id: runId, set: p.set, prompt_id: p.id, answer_excerpt: a.answer.slice(0, ANSWER_CAP), engine: a.error ? null : a.engine, ms: a.ms };
   if (a.error || !a.answer.trim()) return { ...base, pass: null, failed_checks: [], error: a.error ?? 'empty answer' };
@@ -89,6 +92,12 @@ export function gradeTurn(p: RegressionPrompt, a: AskResult, runId: string, opts
   if (opts.requireEvidence && !a.evidence.length && !toolOptional) return { ...base, pass: null, failed_checks: [], error: 'no tool evidence (trace not enabled for this account, or no tool was called)' };
   if (p.set === 'competition' && p.competition) {
     const g = gradeCompetition(p.competition, { answer: a.answer, evidence: evidenceText(a.evidence), tools: a.evidence.map((e) => e.tool), actions: a.actions }, opts);
+    // A save / plan turn graded without tool evidence must pass on something real (the save card), not because every
+    // evidence-based check came back "does not apply" (Reviewer A on #2802). Text-only checks do not count.
+    if (toolOptional && !a.evidence.length) {
+      const substantive = g.checks.filter((c) => c.pass !== null && EVIDENCE_OR_ACTION_CHECKS.has(c.check));
+      if (!substantive.length) return { ...base, pass: null, failed_checks: [], error: 'no tool evidence and nothing substantive to grade' };
+    }
     return { ...base, pass: g.pass, failed_checks: g.checks.filter((c) => c.pass === false).map((c) => `${c.check}: ${c.detail}`), error: null };
   }
   if (p.set === 'baseline' && p.baseline) {
