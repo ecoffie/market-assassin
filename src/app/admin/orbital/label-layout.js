@@ -47,3 +47,78 @@ export function hasWorkLine(agent, st) {
   if (!job || /not visible on GitHub/i.test(job)) return false;
   return st !== 'unknown' || /#\d{3,6}/.test(job);
 }
+
+/**
+ * Eric: "move all the text to the outside of the spacecrafts so we can see the vehicles moving … don't cover the
+ * rockets, vehicles." Labels live in the stage's OUTER margins (left/right columns on desktop, top/bottom bands on a
+ * narrow stage); the 3D view zooms so every vehicle sits inside the remaining safe rect; a leader line joins each label
+ * to its vehicle. These helpers are pure so the "no label over a vehicle" rule is unit-tested.
+ */
+export const MARGIN_GAP = 8;
+/** Room kept free at the top of the stage for the status legend. */
+export const TOP_INSET = 36;
+
+/** The margin plan for a stage: 'columns' (wide) or 'bands' (narrow), the column width, and the safe rect for vehicles. */
+export function marginPlan(W, H, opts = {}) {
+  const narrow = W < (opts.narrowBelow ?? 620);
+  if (!narrow) {
+    const colW = Math.round(Math.max(170, Math.min(250, W * 0.2)));
+    return { mode: 'columns', colW, top: TOP_INSET, safe: { x1: colW + 2 * MARGIN_GAP, x2: W - colW - 2 * MARGIN_GAP, y1: MARGIN_GAP, y2: H - MARGIN_GAP } };
+  }
+  const bandH = opts.bandH ?? 64;
+  return { mode: 'bands', bandH, top: TOP_INSET, safe: { x1: MARGIN_GAP, x2: W - MARGIN_GAP, y1: TOP_INSET + bandH + MARGIN_GAP, y2: H - bandH - MARGIN_GAP } };
+}
+
+/**
+ * Zoom factor (≤ 1) so the vehicles' screen bounds, measured at zoom 1, fit the safe rect. Zoom scales about the view
+ * centre (cx, cy). Returns 1 when they already fit.
+ */
+export function fitZoom(vehicleBoxes, safe, cx, cy, maxZoom = 1) {
+  let k = maxZoom;
+  // each point is limited only by the safe edge on ITS side of the centre (zoom pulls points toward the centre)
+  const lim = (v, c, lo, hi) => (v < c ? (lo - c) / (v - c) : v > c ? (hi - c) / (v - c) : Infinity);
+  for (const b of vehicleBoxes) for (const x of [b.x1, b.x2]) for (const y of [b.y1, b.y2]) k = Math.min(k, lim(x, cx, safe.x1, safe.x2), lim(y, cy, safe.y1, safe.y2));
+  return Math.max(0.2, Math.min(maxZoom, k));
+}
+
+/**
+ * Place labels in the margins. items: {key, ax, ay, w, h} (anchor = the vehicle point, label size). Columns: anchors
+ * left of centre go to the left column, the rest right; each column keeps its anchors' top-to-bottom order and no two
+ * labels overlap. Bands: anchors above centre go to the top band, the rest bottom; each band flows left to right in
+ * anchor order, wrapping into rows. Returns {key, x1, x2, y1, y2, side}.
+ */
+export function marginLayout(items, W, H, plan) {
+  const out = [];
+  if (plan.mode === 'columns') {
+    for (const side of ['l', 'r']) {
+      const col = items.filter((it) => (side === 'l') === (it.ax < W / 2)).sort((a, b) => a.ay - b.ay);
+      const boxes = col.map((it) => { const w = Math.min(it.w, plan.colW); const x1 = side === 'l' ? MARGIN_GAP : W - MARGIN_GAP - w; return { key: it.key, side, x1, x2: x1 + w, y1: it.ay - it.h / 2, y2: it.ay + it.h / 2 }; });
+      out.push(...resolveOverlaps(boxes, { top: plan.top ?? MARGIN_GAP, bottom: H - MARGIN_GAP, gap: 6 }));
+    }
+    return out;
+  }
+  for (const side of ['t', 'b']) {
+    const band = items.filter((it) => (side === 't') === (it.ay < H / 2)).sort((a, b) => a.ax - b.ax);
+    const rows = [[]]; let x = MARGIN_GAP;
+    for (const it of band) { if (x + it.w > W - MARGIN_GAP && rows[rows.length - 1].length) { rows.push([]); x = MARGIN_GAP; } rows[rows.length - 1].push({ it, x }); x += it.w + 6; }
+    const rowH = Math.max(0, ...band.map((it) => it.h)) + 4;
+    rows.forEach((row, r) => {
+      const y1 = side === 't' ? (plan.top ?? MARGIN_GAP) + r * rowH : H - MARGIN_GAP - (rows.length - r) * rowH;
+      for (const { it, x: rx } of row) out.push({ key: it.key, side, x1: rx, x2: rx + it.w, y1, y2: y1 + it.h });
+    });
+  }
+  return out;
+}
+
+/** Band height a narrow stage needs for these labels (rows × row height), so the safe rect leaves room for them. */
+export function bandHeightFor(items, W, H) {
+  let worst = 0;
+  for (const side of ['t', 'b']) {
+    const band = items.filter((it) => (side === 't') === (it.ay < H / 2)).sort((a, b) => a.ax - b.ax);
+    let rows = band.length ? 1 : 0, x = MARGIN_GAP;
+    for (const it of band) { if (x + it.w > W - MARGIN_GAP && x > MARGIN_GAP) { rows++; x = MARGIN_GAP; } x += it.w + 6; }
+    const rowH = Math.max(0, ...band.map((it) => it.h)) + 4;
+    worst = Math.max(worst, rows * rowH);
+  }
+  return worst + MARGIN_GAP;
+}
