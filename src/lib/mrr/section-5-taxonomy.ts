@@ -316,7 +316,12 @@ export function naicsBasisWithAwardEvidence(
   const same = withNaics.filter((a) => codeOf(a) === code || codeOf(a) === current).length;
   const title = s5.naicsTitle.state === 'value' ? s5.naicsTitle.value : null;
 
-  const definition = title ? `NAICS ${code} is defined as "${title}" (Census NAICS 2022).` : null;
+  // A retired 2017 code is titled under the 2022 code it merged into: say so, never attribute that title to the old code.
+  const definition = title
+    ? current !== code
+      ? `NAICS ${code} was merged into ${current} in NAICS 2022, which is defined as "${title}" (Census NAICS 2022).`
+      : `NAICS ${code} is defined as "${title}" (Census NAICS 2022).`
+    : null;
   const awardSentence = withNaics.length
     ? `Of the ${withNaics.length} award${withNaics.length === 1 ? '' : 's'} listed in §9 that report a NAICS code, ${same} ${same === 1 ? 'was' : 'were'} coded ${code}. Prior use is supporting evidence only, not the basis on its own.`
     : null;

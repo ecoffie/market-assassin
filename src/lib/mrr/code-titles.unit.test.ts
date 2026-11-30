@@ -44,6 +44,10 @@ describe('MRR-03 basis for NAICS selection uses §9 award evidence, never prior 
     expect(t).toMatch(/Of the 3 awards listed in §9 that report a NAICS code, 2 were coded 541330\./);
     expect(t).toMatch(/Prior use is supporting evidence only, not the basis on its own\./);
   });
+  it('a retired 2017 code names the 2022 code it merged into, never claims the new title for itself', () => {
+    const b = naicsBasisWithAwardEvidence(s5({ primaryNaics: value('333318', ev), naicsTitle: value('Commercial and Service Industry Machinery Manufacturing', ev) }), []);
+    expect((b as { value: string }).value).toMatch(/^NAICS 333318 was merged into 333310 in NAICS 2022, which is defined as "Commercial and Service Industry Machinery Manufacturing"/);
+  });
   it('with no measured market, the definition carries the basis; prior use is only supporting', () => {
     const b = naicsBasisWithAwardEvidence(s5({ naicsBasis: unknown('no coverage') }), [award('541330')]);
     expect((b as { value: string }).value).toMatch(/rests on the code definition/);
