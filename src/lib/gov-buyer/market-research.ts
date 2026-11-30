@@ -155,7 +155,19 @@ export interface ScoredEntity {
  * Why a capable-tier firm is left out of the Rule-of-Two count. `size_not_stated` and `size_exception` are UNKNOWNS
  * (the firm may qualify), so they also block an absence finding; the other two are findings.
  */
-export type RuleOfTwoExclusion = 'not_small_for_naics' | 'size_not_stated' | 'size_exception' | 'certification_not_current';
+export type RuleOfTwoExclusion =
+  | 'not_small_for_naics' | 'size_not_stated' | 'size_exception' | 'certification_not_current'
+  /** Scored as capable on other work but has no award under the target NAICS, so listed as emerging (M3). A finding. */
+  | 'no_award_in_target_naics';
+
+/** Plain-English reason for each exclusion (memo, CSV). */
+export const RULE_OF_TWO_EXCLUSION_LABEL: Record<RuleOfTwoExclusion, string> = {
+  not_small_for_naics: 'not small for this NAICS in SAM',
+  size_exception: 'SBA size exception (not evaluated)',
+  size_not_stated: 'size not stated in SAM for this NAICS',
+  certification_not_current: 'required certification not current',
+  no_award_in_target_naics: 'no award in this NAICS',
+};
 
 /**
  * Pure. Whether a scored firm counts toward the Rule of Two. Applies the NAICS size test to EVERY count, not only a
@@ -279,7 +291,7 @@ export function scoreEntity(
   targetNaics: string,
   requiredCert: string | undefined,
   act: Activity | null,
-): { score: number; tier: Tier } {
+): { score: number; tier: Tier; demotedNoTargetNaics: boolean } {
   let score = 0;
 
   // Recent activity (30)
@@ -326,9 +338,10 @@ export function scoreEntity(
   // "Capable" means demonstrated performance of THIS work (MRR audit M3 / gov-buyer #9): a firm with no award under the
   // target NAICS can score 45+ on other-NAICS volume and agency breadth, and the Rule of Two then rested on firms that
   // never did the work. Without a target-NAICS award the firm is at most 'emerging'. The score itself is unchanged.
-  if ((tier === 'active_performer' || tier === 'capable') && !act?.wonTargetNaics) tier = 'emerging';
+  const demotedNoTargetNaics = (tier === 'active_performer' || tier === 'capable') && !act?.wonTargetNaics;
+  if (demotedNoTargetNaics) tier = 'emerging';
 
-  return { score, tier };
+  return { score, tier, demotedNoTargetNaics };
 }
 
 // ───────────────────────── query ─────────────────────────
@@ -836,7 +849,7 @@ const GENERAL_SMALL_BUSINESS = new Set(['small business', 'sba', 'sb', 'small'])
     const act = activity.get(r.uei) || null;
     // An EXPIRED SBA certification neither scores nor shows as held (certificationCurrency).
     const certs = certificationCurrency(r.certifications || [], r.certification_records);
-    const { score, tier } = scoreEntity(
+    const { score, tier, demotedNoTargetNaics } = scoreEntity(
       certs.current, r.primary_naics, r.naics_codes || [],
       params.naics, params.setAside, act,
     );
@@ -867,7 +880,8 @@ const GENERAL_SMALL_BUSINESS = new Set(['small business', 'sba', 'sb', 'small'])
       sizeStatusNaics: sizeStatus ? params.naics : null,
       sizeStatusSource: r.naics_sb_source ?? null,
       countsTowardRuleOfTwo: r2.counts,
-      ruleOfTwoExclusion: r2.exclusion,
+      // A demoted firm is emerging (never counted); record why so the memo and CSV can say "no award in this NAICS".
+      ruleOfTwoExclusion: demotedNoTargetNaics ? 'no_award_in_target_naics' : r2.exclusion,
     };
   });
 
@@ -885,7 +899,7 @@ const GENERAL_SMALL_BUSINESS = new Set(['small business', 'sba', 'sb', 'small'])
   // Capable-tier firms that fail the size / certification test are not counted anywhere in the depth (#2/#5); they stay
   // in the list with ruleOfTwoExclusion saying why.
   const ruleOfTwoExclusions: Record<RuleOfTwoExclusion, number> = {
-    not_small_for_naics: 0, size_not_stated: 0, size_exception: 0, certification_not_current: 0,
+    not_small_for_naics: 0, size_not_stated: 0, size_exception: 0, certification_not_current: 0, no_award_in_target_naics: 0,
   };
   for (const s of scored) if (s.ruleOfTwoExclusion) ruleOfTwoExclusions[s.ruleOfTwoExclusion]++;
   const countedCapable = scored.filter((s) => s.countsTowardRuleOfTwo).length;

@@ -81,3 +81,41 @@ describe('engine wiring (source guards)', () => {
     expect(src).not.toContain("'gov-buyer:mr:v5',");
   });
 });
+
+describe('display reconciliation (Reviewer A / B on #2859)', () => {
+  it('scoreEntity reports the M3 demotion so it can be counted', async () => {
+    const r = scoreEntity(['8(a)'], '541512', ['541512', '561720'], '561720', '8(a)', bigOtherNaics);
+    expect(r.demotedNoTargetNaics).toBe(true);
+    expect(scoreEntity([], '561720', ['561720'], '561720', undefined, null).demotedNoTargetNaics).toBe(false);
+  });
+
+  it('memo §3 reconciles the tier tallies with the Rule-of-Two count, with plain reasons', async () => {
+    const { ruleOfTwoCountLine, ruleOfTwoCell } = await import('./memo-model');
+    const line = ruleOfTwoCountLine({
+      capableDepth: 2,
+      query: { naics: '541330', setAside: 'SDVOSB' },
+      ruleOfTwoExclusions: { not_small_for_naics: 1, size_exception: 5, size_not_stated: 0, certification_not_current: 0, no_award_in_target_naics: 3 },
+    });
+    expect(line).toBe('Counted toward the Rule of Two: 2 (capable tier, small for NAICS 541330, SDVOSB certification current). '
+      + 'Not counted: 1 not small for this NAICS in SAM; 5 SBA size exception (not evaluated); 3 no award in this NAICS.');
+    expect(ruleOfTwoCell({ countsTowardRuleOfTwo: true, ruleOfTwoExclusion: null })).toBe('Counted');
+    expect(ruleOfTwoCell({ countsTowardRuleOfTwo: false, ruleOfTwoExclusion: 'size_exception' })).toBe('Not counted: SBA size exception (not evaluated)');
+    expect(ruleOfTwoCell({ countsTowardRuleOfTwo: false, ruleOfTwoExclusion: null })).toBe('—');
+  });
+
+  it('general small business does not claim a certification test', async () => {
+    const { ruleOfTwoCountLine } = await import('./memo-model');
+    const line = ruleOfTwoCountLine({ capableDepth: 3, query: { naics: '561720', setAside: 'Small Business' }, ruleOfTwoExclusions: null as never });
+    expect(line).toBe('Counted toward the Rule of Two: 3 (capable tier, small for NAICS 561720).');
+  });
+
+  it('the memo and CSV carry the Rule-of-Two column; Emerging no longer says "limited past performance"', () => {
+    const memo = readFileSync(join(__dirname, 'memo-model.ts'), 'utf8');
+    const csv = readFileSync(join(__dirname, 'supplier-activation.ts'), 'utf8');
+    expect(memo).toContain("headers: ['Business', 'State', 'Tier', 'Rule of Two',");
+    expect(memo).toContain('ruleOfTwoCountLine(r),');
+    expect(memo).not.toContain('Emerging (qualified, registered, limited past performance)');
+    expect(csv).toContain("'Why Matched', 'Rule of Two',");
+    expect(csv).toContain('c.whyMatched, c.ruleOfTwo,');
+  });
+});

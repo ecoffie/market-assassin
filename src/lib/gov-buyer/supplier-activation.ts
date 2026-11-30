@@ -26,6 +26,7 @@
 
 import type { ScoredEntity, MarketResearchResult } from '@/lib/gov-buyer/market-research';
 import type { ProcurementHistory } from '@/lib/gov-buyer/acquisition-context';
+import { ruleOfTwoCell } from '@/lib/gov-buyer/memo-model';
 
 /** Normalize a business name for incumbent matching. */
 function norm(name: string): string {
@@ -111,6 +112,8 @@ export interface OutreachCandidate {
   /** Requirement-specific qualification. Always 'Unknown' today — Stage 2 is unbuilt. */
   qualificationStatus: 'Unknown';
   group: ReachGroup;
+  /** Whether the firm counts toward the Rule of Two, and why not ('Counted' / 'Not counted: …' / '—'). */
+  ruleOfTwo: string;
 }
 
 export interface ReachGap {
@@ -202,6 +205,7 @@ export function buildSupplierActivation(input: {
       whyMatched: whyMatched(e, naics),
       qualificationStatus: 'Unknown',
       group: observed ? 'observed_in_awards' : 'not_in_sample',
+      ruleOfTwo: ruleOfTwoCell(e),
     };
   });
 
@@ -229,7 +233,7 @@ export function buildSupplierActivation(input: {
 const CSV_HEADERS = [
   'Company', 'UEI', 'CAGE', 'Location', 'Small Business Status',
   'Relevant Past Performance', `${'Office Award Observed'}`,
-  'Requirement Qualification', 'POC Name (SAM)', 'SAM.gov Record', 'Why Matched',
+  'Requirement Qualification', 'POC Name (SAM)', 'SAM.gov Record', 'Why Matched', 'Rule of Two',
 ] as const;
 
 function csvCell(v: string | number | null): string {
@@ -284,7 +288,7 @@ export function activationToCsv(input: {
       c.company, c.uei, c.cage ?? 'Not recorded', c.location, c.sbStatus,
       c.relevantPastPerformance,
       c.officeAwardObserved ? 'Yes — in sampled awards' : 'Not in sampled awards',
-      c.qualificationStatus, c.pocName ?? 'Not published', c.samUrl, c.whyMatched,
+      c.qualificationStatus, c.pocName ?? 'Not published', c.samUrl, c.whyMatched, c.ruleOfTwo,
     ].map(csvCell).join(','));
   }
 
