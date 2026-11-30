@@ -813,8 +813,8 @@ export async function mountOrbital(root, fetchState) {
     const g = mk('gate', 'dock gate', {kind: 'gate'}); g.append(el('span', 'nm', 'Eric approval'), el('span', 'job', '0 waiting'));
     const b = mk('bay', 'dock', {kind: 'bay'}); b.append(el('span', 'nm', 'Release Bay'), el('span', 'job', 'deploys + verification'));
   }
-  // screen-space placement with collision avoidance: labels sit OUTSIDE each pad (away from ship + cargo),
-  // then overlapping labels are pushed apart vertically, and any label covering a ship or cargo is nudged outward.
+  // Labels live in fixed perimeter slots (label-layout.js perimeterSlots); fitMargins zooms the view so every vehicle
+  // stays inside the slots' safe rect, and placeLabels draws the leader lines to the ships as they move.
   // screen boxes of every vehicle and dock (ships, docks, hub, the rocket tower), for the no-cover rule
   function vehicleBoxes(c, proj) { const out = []; for (const k in POS) { const p = POS[k], s = STATIONS.includes(k) ? 3.4 : k === 'hub' ? 4.5 : 3.2, top = k === 'bay' ? 7 : 5.4; const pts = [proj(p[0] - s, 0, p[2] - s), proj(p[0] + s, 0, p[2] + s), proj(p[0] - s, top, p[2] + s), proj(p[0] + s, top, p[2] - s), proj(p[0] - s, top, p[2] - s), proj(p[0] + s, 0, p[2] - s)]; out.push({key: k, x1: Math.min(...pts.map((q) => q.x)), x2: Math.max(...pts.map((q) => q.x)), y1: Math.min(...pts.map((q) => q.y)), y2: Math.max(...pts.map((q) => q.y))}); } return out; }
   // measure the vehicles at zoom 1, then zoom out just enough that they fit inside the margins' safe rect (4% slack for the camera's drift)
