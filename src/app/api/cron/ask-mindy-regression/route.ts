@@ -50,9 +50,12 @@ async function handle(request: NextRequest) {
 
   const email = (process.env.ASK_MINDY_REGRESSION_EMAIL || '').trim().toLowerCase();
   // Hardening (2026-11-30): also strips a literal \n / quotes that a hand-set env value can carry, which .trim() keeps.
-  const token = normalizeRegressionToken(process.env.ASK_MINDY_REGRESSION_TOKEN).token;
+  const norm = normalizeRegressionToken(process.env.ASK_MINDY_REGRESSION_TOKEN);
+  const token = norm.token;
   const host = (process.env.ASK_MINDY_REGRESSION_HOST || 'https://getmindy.ai').replace(/\/+$/, '');
   if (!email || !token) return NextResponse.json({ ok: true, skipped: 'not_configured' });
+  // Not token-shaped even after cleaning: skip the fire (no 43 doomed requests), like an unset token (Reviewer A on #2803).
+  if (!norm.valid) return NextResponse.json({ ok: true, skipped: 'token_malformed' });
 
   const db = getWriteClient();
   const { prompts, attachmentsFor } = loadPrompts();

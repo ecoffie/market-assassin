@@ -33,5 +33,9 @@ describe('isAuthFailure', () => {
     expect(isAuthFailure('HTTP 500')).toBe(false);
     expect(isAuthFailure('HTTP 4010')).toBe(false);
     expect(isAuthFailure(null)).toBe(false);
+    // an upload refusal counts too (Reviewer A on #2803)
+    expect(isAuthFailure('upload a.txt: HTTP 401')).toBe(true);
+    expect(isAuthFailure('upload a.txt: HTTP 403 (redirect refused)')).toBe(true);
+    expect(isAuthFailure('upload a.txt: HTTP 500')).toBe(false);
   });
 });

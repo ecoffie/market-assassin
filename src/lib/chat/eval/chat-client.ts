@@ -65,9 +65,10 @@ export function normalizeRegressionToken(raw: string | undefined | null): { toke
   return { token: t, changed: t !== original, valid: t.length > 0 && /^[A-Za-z0-9_\-=+/]+(?:\.[A-Za-z0-9_\-=+/]+)*$/.test(t) };
 }
 
-/** A chat turn refused for authentication (askChat reports it as "HTTP 401" / "HTTP 403"). */
+/** A turn refused for authentication: askChat reports "HTTP 401" / "HTTP 403" for the chat or an upload. */
 export function isAuthFailure(error: string | null | undefined): boolean {
-  return /^HTTP 40[13]\b/.test(String(error ?? ''));
+  // Anywhere in the error, so an upload refusal ("upload a.txt: HTTP 401") counts too (Reviewer A on #2803).
+  return /\bHTTP 40[13]\b/.test(String(error ?? ''));
 }
 
 export async function askChat(opts: {

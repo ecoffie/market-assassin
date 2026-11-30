@@ -65,4 +65,13 @@ describe('ask-mindy-regression cron', () => {
     expect(r.status).toBe(200);
     expect(h.runBatch).toHaveBeenCalledTimes(1);
   });
+  it('a token still malformed after cleaning skips the fire (no doomed requests), like an unset token', async () => {
+    vi.stubEnv('ASK_MINDY_REGRESSION_EMAIL', 'regression@example.com');
+    vi.stubEnv('ASK_MINDY_REGRESSION_TOKEN', 'not a token');
+    const { POST } = await import('./route');
+    const r = await POST(req('Bearer sekret'));
+    expect(await r.json()).toEqual({ ok: true, skipped: 'token_malformed' });
+    expect(h.runBatch).not.toHaveBeenCalled();
+    expect(h.dbCalls).toBe(0);
+  });
 });
