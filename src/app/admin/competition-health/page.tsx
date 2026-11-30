@@ -32,7 +32,7 @@ interface Health {
     topWinners: { name: string; total: number; awards: number }[];
     firstTimeVendors: number | null;
     firstTime: { lookbackStart: string | null; lookbackDays: number | null; historySufficient: boolean; definition: string };
-    concentrationPct: number | null; complete: boolean; error: string | null;
+    concentrationPct: number | null; concentrationNote?: string | null; complete: boolean; error: string | null;
   };
   competitionDepth: {
     resolvedAgency: string | null; grounded: boolean; sampled: number; sampledWithData: number;
@@ -293,7 +293,7 @@ export default function CompetitionHealthDashboard() {
                     label={`${h.winners.firstTime.historySufficient ? 'first-time winners' : 'not seen before (history too short)'} · record since ${h.winners.firstTime.lookbackStart ? fmtDate(h.winners.firstTime.lookbackStart) : 'unknown'}`}
                     color={h.winners.firstTime.historySufficient ? '#3ecf8e' : '#64748b'}
                   />
-                  <Kpi value={h.winners.concentrationPct == null ? '—' : `${h.winners.concentrationPct}%`} label={`top-3 share of $ · ${h.winners.awardsWithAmount?.toLocaleString() ?? '—'} with amounts`} color={h.winners.concentrationPct != null && h.winners.concentrationPct >= 60 ? '#e8b13a' : '#e2e8f0'} />
+                  <Kpi value={h.winners.concentrationPct == null ? '—' : `${h.winners.concentrationPct}%`} label={h.winners.concentrationNote ? 'top-3 share withheld: a placeholder awardee is in the record' : `top-3 share of $ · ${h.winners.awardsWithAmount?.toLocaleString() ?? '—'} with amounts`} color={h.winners.concentrationPct != null && h.winners.concentrationPct >= 60 ? '#e8b13a' : '#e2e8f0'} />
                 </div>
                 {!h.winners.firstTime.historySufficient && (
                   <div style={{ fontSize: 12, color: '#94a3b8', background: 'rgba(148,163,184,.06)', border: '1px solid #1e293b', borderRadius: 8, padding: '8px 11px', marginBottom: 12 }}>
