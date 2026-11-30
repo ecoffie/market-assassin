@@ -250,8 +250,6 @@ Cite these as evidence that **the demand is real and already at scale.** We are 
 
 We are arguing that the layer serving that demand meters access to public records, and that the city publishing the notice absorbs the cost in a thinner bidder pool.
 
-*Note: third-party sources claim ~1,400 agencies for DemandStar while the company's own page says "hundreds." Use their number.*
-
 ---
 
 ## 7. The consolidation, dated
@@ -276,21 +274,6 @@ For when you need the argument in a paragraph rather than a page:
 
 > One major bid-distribution service tells governments it is **"free for governments"** while charging vendors **$5 per document** and up to **$2,699 a year** for access to those same public notices. Its own FAQ poses the obvious question — **"Isn't that public information?"** — and its terms of use separately prohibit **"commercial data aggregation."** A competing network sells the arrangement to suppliers as **"exclusively on BidNet Direct — giving suppliers first access to bids they won't find anywhere else."**
 
----
-
-## Usage rules
-
-**Do use:** anything above. It is published, quoted accurately, and attributed to the source.
-
-**Handle with counsel:** the *BidPrime v. DemandStar and Ramsey County* litigation (Minn. Dist. Ct., Case No. 62-CV-20-4751). Ramsey County's November 2020 stipulated injunction is documented. **The final disposition as to DemandStar is not publicly documented** — never imply an adverse finding against the company. It is the most vivid material available and the only piece carrying real risk; the quotes above make the argument without it.
-
-**Never:** characterize any company as acting unlawfully. The argument is structural, not accusatory — the layer produces bad outcomes for cities while every participant behaves rationally within it. That framing is both more accurate and more persuasive to a procurement audience, who will have working relationships with these vendors.
-
-**Always:** verify pricing before publishing. These are live commercial pages and rates change.
-
----
-
-*GovCon Giants · Mindy — internal evidence reference*
 `;
 
 const MD_90887_FRONT_DOORS = `# 90,887 Front Doors
