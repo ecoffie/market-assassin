@@ -973,3 +973,44 @@ describe('§12 "not met" needs complete evidence (MRR audit 2026-11-30, M2)', ()
     expect(s.determination).toMatchObject({ state: 'value', value: 'not_met' });
   });
 });
+
+describe('§12 socio counts read §11\'s QUALIFIED labels (MRR audit 2026-11-30, M1)', () => {
+  it('"8(a) (SBA-certified, …)" and "WOSB (listed in SAM; …)" count; the old exact match printed 0 for both', async () => {
+    const s11 = emptyS11({
+      suppliers: [
+        supplier({
+          uei: 'SOCIOA000001',
+          family: family('SOCIOA000001', { familyKey: 'SOCIOA000001', displayName: 'Alpha Mechanical', method: 'self', confidence: 'high' }),
+          size: 'Small Business',
+          socio: ['8(a) (SBA-certified, record valid through 2027-04-01)'],
+          tier: 'active_performer',
+        }),
+        supplier({
+          uei: 'SOCIOB000001',
+          family: family('SOCIOB000001', { familyKey: 'SOCIOB000001', displayName: 'Bravo Services', method: 'self', confidence: 'high' }),
+          size: 'Small Business',
+          socio: ['WOSB (listed in SAM; SBA certification not confirmed here)'],
+          tier: 'capable',
+        }),
+      ],
+      calls: [depthCall({ rule_of_two_determination: 'met', sample_coverage: 1, capable_depth: 2, _meta: { grounded: true, degraded: false } })],
+    });
+    const s = await buildSection12(REQ, '561720', s11, { goalingResult: GOALING_OK });
+    const by = Object.fromEntries(s.socioCounts.map((c) => [c.designation, c.familyCount]));
+    expect(by['8(a)']).toMatchObject({ state: 'value', value: 1 });
+    expect(by['WOSB']).toMatchObject({ state: 'value', value: 1 });
+    // exact program match: a WOSB family is not an EDWOSB family; HUBZone is a measured zero here
+    expect(by['EDWOSB']).toMatchObject({ state: 'true_zero' });
+    expect(by['HUBZone']).toMatchObject({ state: 'true_zero' });
+  });
+});
+
+describe('socioPrograms', () => {
+  it('parses program names from qualified and bare labels, exact match only', async () => {
+    const { socioPrograms } = await import('./section-11-suppliers');
+    expect(socioPrograms(['8(a) (SBA-certified, record valid through 2027-04-01)', 'HUBZone (listed in SAM; SBA certification not confirmed here)', 'WOSB'])).toEqual(['8(a)', 'HUBZone', 'WOSB']);
+    expect(socioPrograms(['EDWOSB (listed in SAM; …)'])).toEqual(['EDWOSB']);
+    expect(socioPrograms(['Unrelated (thing)', ''])).toEqual([]);
+    expect(socioPrograms(undefined)).toEqual([]);
+  });
+});

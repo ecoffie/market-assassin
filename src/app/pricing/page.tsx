@@ -22,6 +22,7 @@ import { isTeamSeatPricingEnabled } from '@/lib/public-site/team-seat-pricing';
 import { teamSeatPlan } from '@/lib/billing/team-seat-plans';
 import { siteShareImages } from '@/lib/seo/share-image';
 import SimplePricing from '@/components/public-site/pricing/SimplePricing';
+import PricingInAction from '@/components/public-site/pricing/PricingInAction';
 import { appPricingFaqs } from '@/components/public-site/pricing/faqs';
 // Server component, so the credit constants are imported directly — the same values
 // /api/mcp/catalog serves as `tierCredits` and the grant cron actually pays out.
@@ -154,6 +155,7 @@ export default function PricingPage() {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
       <SimplePricing proCredits={PRO_MONTHLY_CREDITS} teamCredits={TEAM_MONTHLY_CREDITS} forecastsLabel={forecastsLabel} faqs={faqs} creditPlans={creditPlans} promoLine={promoLine} />
+      <PricingInAction />
     </>
   );
 }

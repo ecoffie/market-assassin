@@ -119,12 +119,15 @@ async function main() {
   } catch (e) { console.error('suppression unmeasured:', e instanceof Error ? e.message : e); }
 
   const emails = profiles.map((p) => lc(p.user_email));
+  // Every Vault row keyed by the LOWERCASED email (as in #2810). An exact-match `.in()` on lowercased emails missed
+  // mixed-case rows and over-counted no_uei (Reviewer B on #2840). Profiles are already lowercased via lc().
+  const wanted = new Set(emails);
   const ueiBy = new Map<string, string>();
-  for (let i = 0; i < emails.length; i += 200) {
-    const { data, error } = await db.from('user_identity_profile').select('user_email, uei').in('user_email', emails.slice(i, i + 200))
-      .order('user_email').range(0, 999);
-    if (error) throw new Error(`user_identity_profile read failed: ${error.message}`);
-    for (const r of data ?? []) if (String(r.uei ?? '').trim()) ueiBy.set(lc(r.user_email), String(r.uei).trim().toUpperCase());
+  const vaultRows = await pageAll<{ user_email: string; uei: string | null }>('user_identity_profile', (from, to) => db
+    .from('user_identity_profile').select('user_email, uei').order('user_email').range(from, to));
+  for (const r of vaultRows) {
+    const k = lc(r.user_email);
+    if (wanted.has(k) && String(r.uei ?? '').trim()) ueiBy.set(k, String(r.uei).trim().toUpperCase());
   }
   const regBy = new Map<string, { naics: string[]; psc: string[] }>();
   const ueis = [...new Set(ueiBy.values())];
