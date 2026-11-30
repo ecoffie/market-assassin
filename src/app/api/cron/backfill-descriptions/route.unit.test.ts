@@ -43,6 +43,11 @@ describe('classifyDescriptionFailure', () => {
   it('only a not-found proves there is no description', () => {
     expect(classifyDescriptionFailure('noticedesc 404')).toBe('not_found');
     expect(classifyDescriptionFailure('noticedesc 410')).toBe('not_found');
+    // Permanent client errors are not retried forever (they would burn SAM quota every run).
+    expect(classifyDescriptionFailure('noticedesc 400')).toBe('not_found');
+    expect(classifyDescriptionFailure('noticedesc 422')).toBe('not_found');
+    expect(classifyDescriptionFailure('noticedesc 408')).toBe('transient');
+    expect(classifyDescriptionFailure('noticedesc 429')).toBe('transient');
     expect(classifyDescriptionFailure('timeout')).toBe('transient');
     expect(classifyDescriptionFailure('noticedesc 503')).toBe('transient');
     expect(classifyDescriptionFailure('fetch failed')).toBe('transient');

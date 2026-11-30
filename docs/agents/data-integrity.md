@@ -251,7 +251,10 @@ its file, the exact line text (whitespace-normalised, so moving a line does not 
 **ratchet**: the recorded `count` only goes down; a fixed site leaves a stale entry that fails the gate until
 `--prune` removes it; growth needs `--allow-growth`, for a reviewed detector change only. CI also compares the `count`
 with origin/main's copy and fails on any increase unless the PR carries the `allowlist-growth-reviewed` label, added by
-a reviewer after a HIGH review (gate allowlists are HIGH risk); an unreadable base fails closed. A new line where 0 really is
+**the release controller** (Agent 4) after a HIGH review (gate allowlists are HIGH risk); an unreadable base fails
+closed. The comparison is by ENTRY, not only by count: an entry the base does not have (a new site, or a grandfathered
+line whose text another change edited) needs the label even when the count is unchanged. Builders never add the label
+themselves. Adding or removing it re-runs `verify` (the workflow listens for `labeled` / `unlabeled`). A new line where 0 really is
 the truth carries an inline reason of 10+ characters: `// zero-ok: <why>`. Never re-baseline to get a push through.
 Known gaps (destructuring and parameter defaults, ternaries, reduce seeds, non-count names) are listed in the script
 header.

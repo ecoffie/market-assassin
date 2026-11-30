@@ -142,7 +142,7 @@ export async function getSbloContact(input: SbloContactToolInput): Promise<SbloC
         ? `; ${result._meta.email_kind === 'role' ? 'mailbox' : 'personal email'} no longer shown on the company's page; confirm it before using it`
         : `; ${result._meta.email_kind === 'personal' ? 'personal email' : 'email'} not re-verified; confirm it before using it`;
     const bqContext = fromBq
-      ? `${c!.company} is a real federal prime — ${usd(c!.total_contract_value)} across ${c!.distinct_agency_count ?? 0} agencies (${c!.contract_count ?? 0} awards, live from USASpending)`
+      ? `${c!.company} is a real federal prime — ${usd(c!.total_contract_value)}${c!.distinct_agency_count != null && c!.contract_count != null ? ` across ${c!.distinct_agency_count} agencies (${c!.contract_count} awards, live from USASpending)` : ' (live from USASpending)'}`
       : '';
     result._ai_hint = {
       summary: hasRegisteredPoc && !hasNamedSblo
