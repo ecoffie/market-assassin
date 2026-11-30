@@ -36,11 +36,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+import { createRequire } from 'node:module';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import Stripe from 'stripe';
 import { kv } from '@vercel/kv';
 import { createClient } from '@supabase/supabase-js';
 import { verifyMIAccess } from '@/lib/api-auth';
-import { appTierOfSubscription, appSubVerdict, applyRevoke, gatherGuardFacts, planHash, revokeBlockReason, type AppSubVerdict, type PlanRow } from '@/lib/billing/revoke-app-tier-on-cancel';
+import { appTierOfSubscription, appSubVerdict, applyRevoke, ciEmailPattern, gatherGuardFacts, planHash, revokeBlockReason, type AppSubVerdict, type PlanRow } from '@/lib/billing/revoke-app-tier-on-cancel';
+// Repo root and symlink-safe containment from the script's OWN location (scripts/lib/private-path.js), never process.cwd().
+const { isInside, REPO_ROOT } = createRequire(import.meta.url)('./lib/private-path.js') as { isInside: (t: string, r: string) => boolean; REPO_ROOT: string };
 
 // ---------- args ----------
 const argv = process.argv.slice(2);
@@ -53,7 +58,9 @@ const PLAN_HASH = eqArg('--plan-hash');
 const VERIFY_FILE = arg('--verify');
 const GO = argv.includes('--go');
 if (!OUT) throw new Error('--out <private dir outside the repo> is required');
-if (path.resolve(OUT).startsWith(path.resolve(process.cwd()))) throw new Error('--out must be OUTSIDE the repo (the report is account-level and private)');
+// The plan, report, provenance and before/*.json files hold customer emails: refuse any --out inside this PUBLIC repo,
+// however the script is invoked (Reviewer B on #2823).
+if (isInside(OUT, REPO_ROOT)) throw new Error('--out must be OUTSIDE the repository (the report is account-level and private)');
 if (GO && (!EXPECT_COUNT || !PLAN_HASH)) throw new Error('--go requires --expect-count=N and --plan-hash=H from an approved dry run');
 fs.mkdirSync(path.join(OUT, 'before'), { recursive: true });
 
@@ -114,11 +121,18 @@ const PER_ACCOUNT_ROW_LIMIT = 25;
 async function readStores(email: string) {
   let kvValue: unknown = undefined; let kvOk = true;
   try { kvValue = await kv.get(`briefings:${email}`); } catch { kvOk = false; }
-  const prof = await sb.from('user_profiles').select('*').ilike('email', email.replace(/[\\%_]/g, (c) => `\\${c}`)).limit(PER_ACCOUNT_ROW_LIMIT);
-  const notif = await sb.from('user_notification_settings').select('user_email, briefings_enabled, paid_status, updated_at').eq('user_email', email).limit(PER_ACCOUNT_ROW_LIMIT);
-  const cls = await sb.from('customer_classifications').select('email, briefings_access, has_active_subscription, updated_at').eq('email', email).limit(PER_ACCOUNT_ROW_LIMIT);
+  // Case-insensitive exact (legacy rows can be mixed case). An email with `*` can't be matched exactly: incomplete.
+  const pat = ciEmailPattern(email);
+  const none = { data: [] as Array<Record<string, unknown>>, error: { message: 'email contains "*"' } };
+  const same = (rows: Array<Record<string, unknown>> | null, col: string) => (rows ?? []).filter((r) => String(r[col] ?? '').toLowerCase().trim() === email);
+  const prof = pat === null ? none : await sb.from('user_profiles').select('*').ilike('email', pat).limit(PER_ACCOUNT_ROW_LIMIT);
+  const notif = pat === null ? none : await sb.from('user_notification_settings').select('user_email, briefings_enabled, paid_status, updated_at').ilike('user_email', pat).limit(PER_ACCOUNT_ROW_LIMIT);
+  const cls = pat === null ? none : await sb.from('customer_classifications').select('email, briefings_access, has_active_subscription, updated_at').ilike('email', pat).limit(PER_ACCOUNT_ROW_LIMIT);
   const capped = [prof.data, notif.data, cls.data].some((d) => (d?.length ?? 0) >= PER_ACCOUNT_ROW_LIMIT);
   const ok = kvOk && !prof.error && !notif.error && !cls.error && !capped;
+  prof.data = same(prof.data as Array<Record<string, unknown>>, 'email');
+  notif.data = same(notif.data as Array<Record<string, unknown>>, 'user_email');
+  cls.data = same(cls.data as Array<Record<string, unknown>>, 'email');
   const profiles = (prof.data ?? []) as Array<Record<string, unknown>>;
   return {
     ok,
@@ -283,14 +297,17 @@ async function execute() {
     const snap = path.join(OUT!, 'before', `${a.account}.json`);
     if (!fs.existsSync(snap)) fs.writeFileSync(snap, JSON.stringify({ at: new Date().toISOString(), ...provenanceOf(ev) }, null, 2));
 
-    const failures = await applyRevoke(sb, a.email, a.tier);
+    const failures = await applyRevoke(sb, a.email, a.tier, (ev.stores.profiles[0]?.id as string | undefined) ?? null);
     const after: Stores = await readStores(a.email);
     const clear = after.ok && !after.kvKey && after.profiles.every((p) => !p.access_briefings && (a.tier !== 'team' || !p.access_team));
     fs.appendFileSync(log, JSON.stringify({ account: a.account, result: clear && !failures.length ? 'revoked' : 'FAILED', failures, at: new Date().toISOString() }) + '\n');
     if (!clear || failures.length) throw new Error(`STOP ${a.account}: write incomplete: ${failures.join('; ') || 'store still grants access'}`);
     done++;
   }
-  console.log(JSON.stringify({ mode: 'EXECUTED', plan_hash: hash, revoked: done, already_clear: skipped, provenance: prov, next: 'run --verify in a fresh process' }, null, 2));
+  console.log(JSON.stringify({ mode: 'EXECUTED', plan_hash: hash, revoked: done, already_clear: skipped, provenance: prov }, null, 2));
+  // ALWAYS verify, in a FRESH process (no 30 s resolver cache from this one). Its exit code is this run's exit code.
+  const v = spawnSync(process.execPath, [...process.execArgv, fileURLToPath(import.meta.url), '--out', OUT!, '--verify', prov], { stdio: 'inherit', env: process.env });
+  if (v.status !== 0) { console.error('VERIFY FAILED: see verify.json in --out'); process.exit(v.status ?? 1); }
 }
 
 async function verify() {

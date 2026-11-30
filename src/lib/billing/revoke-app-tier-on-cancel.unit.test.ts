@@ -4,7 +4,9 @@ vi.mock('@/lib/api-auth', () => ({ getStaffRole: (e: string) => (e === 'staff@ex
 vi.mock('@/lib/mindy/advocate-accounts', () => ({ isAdvocateAccount: (e: string) => e === 'advocate@example.com' }));
 vi.mock('@/lib/briefings/access', () => ({ revokeBriefingsAccess: vi.fn() }));
 
-const { appSubVerdict, planHash, revokeBlockReason } = await import('./revoke-app-tier-on-cancel');
+const { appSubVerdict, applyRevoke, ciEmailPattern, gatherGuardFacts, planHash, revokeBlockReason } = await import('./revoke-app-tier-on-cancel');
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 type Facts = Parameters<typeof revokeBlockReason>[0];
 
 const clean: Facts = {
@@ -84,3 +86,63 @@ describe('planHash', () => {
     expect(planHash(rows.map((r) => ({ ...r, email: 'x@example.com' })))).toBe(planHash(rows));
   });
 });
+
+describe('Reviewer A/B fixes on #2823', () => {
+  const NOW = Date.parse('2026-11-30T12:00:00Z');
+  it('a canceled subscription with no current_period_end is period_end_unknown, never eligible', () => {
+    const v = appSubVerdict([{ id: 's', tier: 'pro', status: 'canceled', endedAt: '2026-10-01T00:00:00Z', periodEnd: null, cancelAtPeriodEnd: false }], NOW);
+    expect(v.verdict).toBe('period_end_unknown');
+  });
+
+  it('ciEmailPattern escapes LIKE wildcards and refuses a PostgREST * wildcard', () => {
+    expect(ciEmailPattern('a_b%c@x.com')).toBe('a\\_b\\%c@x.com');
+    expect(ciEmailPattern('a*b@x.com')).toBeNull();
+  });
+
+  // Minimal fake: every query returns the given rows for its table; filters are ignored, so the guard's own exact
+  // post-filter is what is tested.
+  const fakeSb = (rows: Record<string, Array<Record<string, unknown>>>) => {
+    const q = (table: string) => {
+      const chain: Record<string, unknown> = {};
+      const done = { data: rows[table] ?? [], error: null };
+      for (const m of ['select', 'ilike', 'eq', 'in', 'gte', 'limit']) chain[m] = () => chain;
+      (chain as { then: unknown }).then = (res: (v: unknown) => unknown) => Promise.resolve(done).then(res);
+      return chain;
+    };
+    return { from: q } as never;
+  };
+  const stripeNone = { customers: { list: async () => ({ data: [], has_more: false }), search: async () => ({ data: [], has_more: false }) } } as never;
+
+  it('a MIXED-CASE manual grant or Team seat row still blocks the revoke; another address never does', async () => {
+    const email = 'jane@example.com';
+    const facts = await gatherGuardFacts(fakeSb({
+      access_grants: [{ email: 'Jane@Example.com' }],
+      org_members: [{ user_email: 'JANE@EXAMPLE.COM' }],
+      mi_admin_grants: [], mcp_prepaid_entitlements: [{ user_email: 'janet@example.com' }], purchases: [], customer_classifications: [],
+    }), stripeNone, email, null);
+    expect(facts.manualGrant).toBe(true);
+    expect(facts.teamSeat).toBe(true);
+    expect(facts.prepaidLive).toBe(false);
+  });
+
+  it('applyRevoke updates the profile by row id and refuses every write for a * email', async () => {
+    const calls: string[] = [];
+    const sb = { from: (t: string) => ({ update: () => ({ eq: async (c: string) => { calls.push(`${t}.eq.${c}`); return { error: null }; }, ilike: async (c: string) => { calls.push(`${t}.ilike.${c}`); return { error: null }; } }) }) } as never;
+    expect(await applyRevoke(sb, 'jane@example.com', 'pro', 'profile-uuid')).toEqual([]);
+    expect(calls).toContain('user_profiles.eq.id');
+    expect(calls).toContain('user_notification_settings.ilike.user_email');
+    calls.length = 0;
+    expect((await applyRevoke(sb, 'a*b@example.com', 'pro', 'p'))[0]).toMatch(/cannot match it exactly/);
+    expect(calls).toEqual([]);
+  });
+
+  it('the script refuses --out inside the repo by repo root (not cwd), always verifies, and logs no emails from guards', () => {
+    const script = readFileSync(join(process.cwd(), 'scripts/revoke-cancelled-app-tier.ts'), 'utf8');
+    expect(script).toContain('isInside(OUT, REPO_ROOT)');
+    expect(script).not.toMatch(/startsWith\(path\.resolve\(process\.cwd\(\)\)\)/);
+    expect(script).toMatch(/spawnSync\([\s\S]*'--verify', prov/);
+    const lib = readFileSync(join(process.cwd(), 'src/lib/billing/revoke-app-tier-on-cancel.ts'), 'utf8');
+    expect(lib).not.toMatch(/console\.error\([^)]*\$\{email\}/);
+  });
+});
+

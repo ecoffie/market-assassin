@@ -61,7 +61,7 @@ export function appTierOfSubscription(sub: Pick<Stripe.Subscription, 'items'>): 
 
 export interface AppSubFact { id: string; status: string; tier: string; endedAt: string | null; periodEnd: string | null; cancelAtPeriodEnd: boolean }
 
-export type AppSubVerdict = 'paid_access_ended' | 'still_paid' | 'scheduled_to_cancel' | 'paid_period_not_over' | 'never_paid' | 'no_app_sub';
+export type AppSubVerdict = 'paid_access_ended' | 'still_paid' | 'scheduled_to_cancel' | 'paid_period_not_over' | 'period_end_unknown' | 'never_paid' | 'no_app_sub';
 
 /**
  * Has PAID access ended for every app-tier subscription this person holds? Only `paid_access_ended` is eligible for the
@@ -76,6 +76,8 @@ export function appSubVerdict(appSubs: AppSubFact[], now: number): { verdict: Ap
   else if (live.some((s) => s.cancelAtPeriodEnd)) verdict = 'scheduled_to_cancel';
   else if (live.length) verdict = 'still_paid';
   else if (appSubs.some((s) => s.periodEnd && Date.parse(s.periodEnd) > now)) verdict = 'paid_period_not_over';
+  // Unknown is never zero: a canceled subscription with no current_period_end cannot prove its paid period is over.
+  else if (appSubs.some((s) => s.status === 'canceled' && !s.periodEnd)) verdict = 'period_end_unknown';
   else if (!paidEnded.length) verdict = 'never_paid';
   else verdict = 'paid_access_ended';
   return { verdict, paidEnded };
@@ -148,76 +150,104 @@ async function hasOtherLiveAppSub(stripe: Stripe, email: string, endedSubId: str
     }
     return false;
   } catch (e) {
-    console.error(`[revoke-app-tier] could not list subscriptions for ${email}:`, e);
+    console.error(`[revoke-app-tier] could not list subscriptions for account ${accountRef(email)}:`, e instanceof Error ? e.message : String(e));
     return null;
   }
 }
 
+/** Account reference for logs: a short hash, never the email (the console carries aggregates only). */
+export const accountRef = (email: string) => createHash('sha256').update(email.toLowerCase().trim()).digest('hex').slice(0, 12);
+
+/**
+ * Case-insensitive EXACT match on an email column (Reviewer A on #2823: legacy rows can be mixed case, and an exact
+ * lowercase `.eq` would miss a manual grant or a Team seat). LIKE wildcards are escaped; PostgREST also treats `*` as a
+ * wildcard and has no escape for it, so an email containing `*` returns null (the guard is then UNKNOWN and blocks).
+ * Callers post-filter rows to an exact case-insensitive match, so an escaped pattern can never match another address.
+ */
+export function ciEmailPattern(email: string): string | null {
+  if (email.includes('*')) return null;
+  return email.replace(/[\\%_]/g, (c) => `\\${c}`);
+}
+const sameEmail = (v: unknown, email: string) => String(v ?? '').toLowerCase().trim() === email.toLowerCase().trim();
+
 async function hasLivePrepaid(sb: SupabaseClient, email: string): Promise<boolean | null> {
+  const pat = ciEmailPattern(email);
+  if (pat === null) return null;
   const today = new Date().toISOString().slice(0, 10);
   const { data, error } = await sb
     .from('mcp_prepaid_entitlements')
-    .select('id')
-    .eq('user_email', email)
+    .select('user_email')
+    .ilike('user_email', pat)
     .eq('status', 'active')
     .gte('access_ends_on', today)
-    .limit(1);
+    .limit(25);
   if (error) {
-    console.error(`[revoke-app-tier] prepaid lookup failed for ${email}:`, error.message);
+    console.error(`[revoke-app-tier] prepaid lookup failed for account ${accountRef(email)}:`, error.message);
     return null;
   }
-  return (data ?? []).length > 0;
+  return (data ?? []).some((r: { user_email?: string }) => sameEmail(r.user_email, email));
 }
 
 async function loadPurchases(sb: SupabaseClient, email: string) {
+  const pat = ciEmailPattern(email);
+  if (pat === null) return null;
   const { data, error } = await sb
     .from('purchases')
-    .select('product_name, amount_paid')
-    // Case-insensitive exact match: escape LIKE wildcards so `_` in an address
-    // can't match someone else's purchases.
-    .ilike('user_email', email.replace(/[\\%_]/g, (c) => `\\${c}`));
+    .select('user_email, product_name, amount_paid')
+    .ilike('user_email', pat);
   if (error) {
-    console.error(`[revoke-app-tier] purchases lookup failed for ${email}:`, error.message);
+    console.error(`[revoke-app-tier] purchases lookup failed for account ${accountRef(email)}:`, error.message);
     return null;
   }
-  return data ?? [];
+  return ((data ?? []) as Array<{ user_email?: string; product_name?: string | null; amount_paid?: number | null }>)
+    .filter((r) => sameEmail(r.user_email, email));
 }
 
 async function loadClassificationAccess(sb: SupabaseClient, email: string): Promise<string | null | undefined> {
+  const pat = ciEmailPattern(email);
+  if (pat === null) return undefined;
   const { data, error } = await sb
     .from('customer_classifications')
-    .select('briefings_access')
-    .eq('email', email)
-    .maybeSingle();
+    .select('email, briefings_access')
+    .ilike('email', pat)
+    .limit(25);
   if (error) {
-    console.error(`[revoke-app-tier] classification lookup failed for ${email}:`, error.message);
+    console.error(`[revoke-app-tier] classification lookup failed for account ${accountRef(email)}:`, error.message);
     return undefined;
   }
-  return (data as { briefings_access?: string | null } | null)?.briefings_access ?? null;
+  const rows = ((data ?? []) as Array<{ email?: string; briefings_access?: string | null }>).filter((r) => sameEmail(r.email, email));
+  // Several spellings: any lifetime row wins (conservative: it blocks the revoke).
+  if (rows.some((r) => r.briefings_access === 'lifetime')) return 'lifetime';
+  return rows[0]?.briefings_access ?? null;
 }
 
 const MANUAL_SOURCES = ['admin_manual', 'admin_bulk', 'comp'];
 const TEAM_SEAT_ROLES = ['team_owner', 'team_member'];
 
 async function hasManualGrant(sb: SupabaseClient, email: string): Promise<boolean | null> {
+  const pat = ciEmailPattern(email);
+  if (pat === null) return null;
   const [grants, admin] = await Promise.all([
-    sb.from('access_grants').select('id').eq('email', email).in('capability', ['briefings', 'team']).in('source', MANUAL_SOURCES).limit(1),
-    sb.from('mi_admin_grants').select('id').eq('target_email', email).limit(1),
+    sb.from('access_grants').select('email').ilike('email', pat).in('capability', ['briefings', 'team']).in('source', MANUAL_SOURCES).limit(25),
+    sb.from('mi_admin_grants').select('target_email').ilike('target_email', pat).limit(25),
   ]);
   if (grants.error || admin.error) {
-    console.error(`[revoke-app-tier] manual-grant lookup failed for ${email}:`, grants.error?.message ?? admin.error?.message);
+    console.error(`[revoke-app-tier] manual-grant lookup failed for account ${accountRef(email)}:`, grants.error?.message ?? admin.error?.message);
     return null;
   }
-  return (grants.data ?? []).length > 0 || (admin.data ?? []).length > 0;
+  return (grants.data ?? []).some((r: { email?: string }) => sameEmail(r.email, email))
+    || (admin.data ?? []).some((r: { target_email?: string }) => sameEmail(r.target_email, email));
 }
 
 async function hasTeamSeat(sb: SupabaseClient, email: string): Promise<boolean | null> {
-  const { data, error } = await sb.from('org_members').select('id').eq('user_email', email).eq('status', 'active').in('role', TEAM_SEAT_ROLES).limit(1);
+  const pat = ciEmailPattern(email);
+  if (pat === null) return null;
+  const { data, error } = await sb.from('org_members').select('user_email').ilike('user_email', pat).eq('status', 'active').in('role', TEAM_SEAT_ROLES).limit(25);
   if (error) {
-    console.error(`[revoke-app-tier] team-seat lookup failed for ${email}:`, error.message);
+    console.error(`[revoke-app-tier] team-seat lookup failed for account ${accountRef(email)}:`, error.message);
     return null;
   }
-  return (data ?? []).length > 0;
+  return (data ?? []).some((r: { user_email?: string }) => sameEmail(r.user_email, email));
 }
 
 /**
@@ -246,9 +276,12 @@ export async function gatherGuardFacts(
  * Clear the Pro (and, for Team, the Team) entitlement from every store that grants
  * it. Fails soft: each store is independent, failures are returned, never thrown.
  */
-export async function applyRevoke(sb: SupabaseClient, email: string, tier: AppTier): Promise<string[]> {
+export async function applyRevoke(sb: SupabaseClient, email: string, tier: AppTier, profileId?: string | null): Promise<string[]> {
   const failures: string[] = [];
   const now = new Date().toISOString();
+  // An email with a PostgREST wildcard (`*`) can't be matched exactly: refuse every write (the run then STOPS).
+  const pattern = ciEmailPattern(email);
+  if (pattern === null) return ['email contains "*": cannot match it exactly, nothing written'];
   // 1) KV: the gate hasBriefingsAccess checks FIRST. Cut entry before the Supabase writes.
   try {
     await revokeBriefingsAccess(email);
@@ -260,7 +293,10 @@ export async function applyRevoke(sb: SupabaseClient, email: string, tier: AppTi
   try {
     const patch: Record<string, unknown> = { access_briefings: false, briefings_expires_at: null, updated_at: now };
     if (CLEARS_TEAM_FLAG[tier]) patch.access_team = false;
-    const { error } = await sb.from('user_profiles').update(patch).eq('email', email);
+    // By the profile row id when known (Reviewer B on #2823): a mixed-case email on the row cannot defeat the write.
+    const { error } = profileId
+      ? await sb.from('user_profiles').update(patch).eq('id', profileId)
+      : await sb.from('user_profiles').update(patch).eq('email', email);
     if (error) failures.push(`user_profiles: ${error.message}`);
   } catch (e) {
     failures.push(`user_profiles: ${e instanceof Error ? e.message : String(e)}`);
@@ -271,7 +307,7 @@ export async function applyRevoke(sb: SupabaseClient, email: string, tier: AppTi
     const { error } = await sb
       .from('user_notification_settings')
       .update({ briefings_enabled: false, paid_status: false, updated_at: now })
-      .eq('user_email', email);
+      .ilike('user_email', pattern);
     if (error) failures.push(`user_notification_settings: ${error.message}`);
   } catch (e) {
     failures.push(`user_notification_settings: ${e instanceof Error ? e.message : String(e)}`);
@@ -282,7 +318,7 @@ export async function applyRevoke(sb: SupabaseClient, email: string, tier: AppTi
     const { error } = await sb
       .from('customer_classifications')
       .update({ briefings_access: 'none', has_active_subscription: false, updated_at: now })
-      .eq('email', email);
+      .ilike('email', pattern);
     if (error) failures.push(`customer_classifications: ${error.message}`);
   } catch (e) {
     failures.push(`customer_classifications: ${e instanceof Error ? e.message : String(e)}`);
