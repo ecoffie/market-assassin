@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { APPROVED, chooseKeepers, fiscalYearOf, sampleRows, dupCleanupScript, dupSelectionSql, groupPairs, sourceTransactionId, verifyDupPopulation, type DupRow } from './dup-txn-cleanup';
+import { AWARDS_COLUMNS } from './awards-schema';
+import { APPROVED, chooseKeepers, droppedExtra, filledColumns, LOAD_METADATA_COLUMNS, stripRowJson, fiscalYearOf, sampleRows, dupCleanupScript, dupSelectionSql, groupPairs, sourceTransactionId, verifyDupPopulation, type DupRow } from './dup-txn-cleanup';
 
 const A = '`p.d.awards`';
 const r = (txn: string, o: Partial<DupRow> = {}): DupRow => ({
@@ -107,5 +108,51 @@ describe('sampleRows (dry-run display)', () => {
     const rows = sampleRows(pair, { txn_id: 'TXN_HHHHHH', keep_fp: '9', rule: 'identical_lowest_fingerprint' });
     expect(rows.filter((x) => x.keep)).toHaveLength(1);
     expect(rows.every((x) => x.byte_identical_copies)).toBe(true);
+  });
+});
+
+describe('keeper = most complete copy; dropped_extra = 0 (JOB 34b, 2026-11-30)', () => {
+  // 24 of 140 pairs differed only in exec_1..5 name/amount: one copy filled, the other null or ''. In 9 the old
+  // lowest-fingerprint rule kept the EMPTY copy, so the cleanup would have deleted the executive data.
+  const base = { txn_id: 'TXN_EXEC01', award_id: 'A', fiscal_year: 2026, action_date: '2026-03-01', mod_number: '0', obligation: '100.00' };
+  const filled = { ...base, row_fp: '900', row_json: JSON.stringify({ txn_id: 'TXN_EXEC01', exec_1_name: 'Jane Roe', exec_1_amount: 250000, exec_2_name: '' }) };
+  const empty = { ...base, row_fp: '-900', row_json: JSON.stringify({ txn_id: 'TXN_EXEC01', exec_1_name: null, exec_1_amount: null, exec_2_name: '' }) };
+  it('filledColumns ignores null and empty strings', () => {
+    expect([...filledColumns(filled)].sort()).toEqual(['exec_1_amount', 'exec_1_name', 'txn_id']);
+    expect([...filledColumns(empty)]).toEqual(['txn_id']);
+  });
+  it('keeps the filled copy even though it has the HIGHER fingerprint (the old rule kept the empty one)', () => {
+    const pairs = groupPairs([empty, filled]);
+    const keepers = chooseKeepers(pairs, new Map());
+    expect(keepers[0].keep_fp).toBe('900');
+    expect(droppedExtra(pairs, keepers)).toEqual([]);
+  });
+  it('dropped_extra names the columns when a keeper lacks what the dropped copy holds', () => {
+    const pairs = groupPairs([empty, filled]);
+    expect(droppedExtra(pairs, [{ txn_id: 'TXN_EXEC01', keep_fp: '-900', rule: 'identical_lowest_fingerprint' }]))
+      .toEqual([{ txn_id: 'TXN_EXEC01', columns: ['exec_1_amount', 'exec_1_name'], conflicts: [] }]);
+  });
+  it('two DIFFERENT filled values in the same column are a conflict, never silently dropped (Reviewer B on #2796)', () => {
+    const other = { ...base, row_fp: '901', row_json: JSON.stringify({ txn_id: 'TXN_EXEC01', exec_1_name: 'John Doe', exec_1_amount: 250000, exec_2_name: '' }) };
+    const pairs = groupPairs([filled, other]);
+    const keepers = chooseKeepers(pairs, new Map());
+    expect(droppedExtra(pairs, keepers)).toEqual([{ txn_id: 'TXN_EXEC01', columns: [], conflicts: ['exec_1_name'] }]);
+  });
+  it('a row without row_json is unknown content: refuse, never "nothing lost"', () => {
+    const pairs = groupPairs([{ ...empty, row_json: undefined }, filled]);
+    expect(() => droppedExtra(pairs, chooseKeepers(pairs, new Map()))).toThrow(/without row_json/);
+  });
+  it('the plan payload never carries whole rows', () => {
+    expect(stripRowJson(groupPairs([empty, filled]))[0].rows.every((r) => !('row_json' in r))).toBe(true);
+  });
+});
+
+describe('LOAD_METADATA_COLUMNS (excluded from the value-conflict check)', () => {
+  it('is pinned: the awards schema has no load-metadata column today, so every column counts', () => {
+    expect([...LOAD_METADATA_COLUMNS]).toEqual([]);
+  });
+  it('any column ever added to it must be a real awards column (no silent typo exemptions)', () => {
+    const real = new Set(AWARDS_COLUMNS.map((c) => c.target));
+    for (const c of LOAD_METADATA_COLUMNS) expect(real.has(c)).toBe(true);
   });
 });

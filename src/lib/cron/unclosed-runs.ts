@@ -36,7 +36,7 @@ export const UNCLOSED_LOOKBACK_HOURS = 48;
 /** How far back self-report evidence is searched. */
 export const SELF_REPORT_EVIDENCE_LOOKBACK_DAYS = 7;
 /** Terminal statuses a route can self-report (CronOutcome). */
-export const SELF_REPORT_STATUSES = ['success', 'error', 'partial'] as const;
+export const SELF_REPORT_STATUSES = ['success', 'error', 'partial', 'continuing'] as const;
 
 export type OpenRunRow = {
   id: string;

@@ -303,7 +303,9 @@ export async function fetchExpiringForNaics(options: FetchOptions): Promise<Fetc
         const rawAmount = award['Award Amount'];
         const parsed = rawAmount == null || String(rawAmount).trim() === '' ? NaN : Number.parseFloat(String(rawAmount));
         const amount: number | null = Number.isFinite(parsed) ? parsed : null;
-        if (group.applyMinValue && minValue > 0 && (amount === null || amount < minValue)) continue;
+        // Known amount: below the floor is excluded, so with minValue 0 a NEGATIVE amount (a net deobligation)
+        // is still dropped, exactly as before #2790. Unknown amount: excluded only by a positive floor.
+        if (group.applyMinValue && (amount === null ? minValue > 0 : amount < minValue)) continue;
 
         const piid = nullIfEmpty(award['Award ID']);
         if (!piid) continue;
