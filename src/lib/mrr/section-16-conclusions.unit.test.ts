@@ -51,9 +51,19 @@ describe('§16 vehicles (built first)', () => {
     expect(s.calls[0].args).toMatchObject({ naics: '541512', agency: 'Department of Defense', search_type: 'idv' });
   });
 
-  it('a grounded empty search is a measured zero; a failed one is Unknown (never "none")', async () => {
+  it('measured zero only from a GROUNDED, exhaustive page; grounded:false or a full page of ended vehicles is Unknown (Reviewer B, #2872)', async () => {
     calls.impl = () => ({ contracts: [], _meta: { grounded: false, degraded: false, total: 0 } });
-    expect((await buildSection16(REQ, '541512', S9(), S12(), S15, { now: NOW })).vehicles.state).toBe('true_zero');
+    expect((await buildSection16(REQ, '541512', S9(), S12(), S15, { now: NOW })).vehicles.state).toBe('unknown');
+    // a full page (10) of ended vehicles with more matching → not established
+    calls.impl = () => ({ contracts: Array.from({ length: 10 }, (_, i) => vehicle(`E${i}`, '2020-01-01', 1)), _meta: { grounded: true, degraded: false, total: 40 } });
+    const full = await buildSection16(REQ, '541512', S9(), S12(), S15, { now: NOW });
+    expect(full.vehicles.state).toBe('unknown');
+    expect(JSON.stringify(full.vehicles)).toMatch(/first 10 contract vehicles returned .* have ended, and more exist/);
+    // an exhaustive page (3 of 3) where all have ended → measured zero of ACTIVE vehicles
+    calls.impl = () => ({ contracts: [vehicle('E1', '2020-01-01', 1), vehicle('E2', '2021-01-01', 1), vehicle('E3', '2022-01-01', 1)], _meta: { grounded: true, degraded: false, total: 3 } });
+    const ex = await buildSection16(REQ, '541512', S9(), S12(), S15, { now: NOW });
+    expect(ex.vehicles.state).toBe('true_zero');
+    expect(JSON.stringify(ex.vehicles)).toMatch(/all 3 returned have ended/);
     calls.impl = () => new Error('boom');
     const f = await buildSection16(REQ, '541512', S9(), S12(), S15, { now: NOW });
     expect(f.vehicles.state).toBe('unknown');
@@ -85,16 +95,21 @@ describe('§16 strategy and risks', () => {
     calls.impl = () => ({ contracts: [], _meta: { grounded: false, degraded: false, total: 0 } });
     const award = (holder: string, offers: number | null) => ({
       recipient: value(holder, ev),
+      procurementMethod: value('Full and open competition', ev),
       offerors: offers === null ? unknown('not reported') : offers === 0 ? { state: 'true_zero', value: 0, label: 'x', evidence: ev } : value(offers, ev),
     });
     const s = await buildSection16(REQ, '541512',
-      S9({ predecessorStatus: 'established', predecessor: value('Likely predecessor: X Corp (contract Y). More.', ev), awards: [award('A Co', 1), award('A Co', 3), award('B Co', null), award('A Co', null)] }),
-      S12({ capableFamilyCount: value(1, ev) }), S15, { now: NOW });
+      S9({ predecessorStatus: 'established', predecessor: value('Likely predecessor: X Corp (contract Y). More.', ev), awards: [award('A Co', 1), award('A Co', 3), award('B Co', null), award('A Co', null), { ...award('C Co', 1), procurementMethod: value('Not competed', ev) }] }),
+      S12({ capableFamilyCount: value(1, ev), scopeLabel: 'Florida small-business capacity for NAICS 541512' }), S15, { now: NOW });
     const t = (s.sourceSelectionRisks as { value: string }).value;
     expect(t).toMatch(/Incumbent: Likely predecessor: X Corp \(contract Y\)\./);
-    expect(t).toMatch(/Concentration: A Co holds 3 of the 4 §9 buyer-history awards listed\./);
+    expect(t).toMatch(/Concentration: A Co holds 3 of the 5 §9 buyer-history awards listed\./);
     expect(t).toMatch(/Thin competition: only 1 capable small-business parent company was counted in §12\./);
-    expect(t).toMatch(/1 of the 2 §9 awards with a reported offer count received one offer or none\./);
+    // not-competed is reported separately, never as a competed single bid
+    expect(t).toMatch(/1 of the 2 competed §9 awards with a reported offer count received one offer or none\./);
+    expect(t).toMatch(/1 of the 3 §9 awards with a reported offer count was awarded without competition\./);
+    expect(t).toMatch(/a factor the contracting officer may weigh in source selection/);
+    expect(t).not.toMatch(/consider it when setting evaluation factors/);
     expect(t).not.toMatch(/NAICS share/); // §15's market composition is not supplier concentration
   });
 
@@ -110,5 +125,12 @@ describe('§16 strategy and risks', () => {
     const s = await buildSection16(REQ, '541512', S9(), S12(), S15, { now: NOW });
     expect(s.koOwned).toEqual([...KO_OWNED_ITEMS]);
     expect(KO_OWNED_ITEMS).toHaveLength(5);
+  });
+
+  it('thin competition carries the scope inline when the supplier search was state-scoped (MRR-01 scope guard)', async () => {
+    calls.impl = () => ({ contracts: [], _meta: { grounded: false, degraded: false, total: 0 } });
+    const s = await buildSection16({ ...(REQ as object), place_of_performance_state: 'FL' } as never, '541512', S9(),
+      S12({ capableFamilyCount: value(1, ev), scopeLabel: 'Florida small-business capacity for NAICS 541512' }), S15, { now: NOW });
+    expect((s.sourceSelectionRisks as { value: string }).value).toMatch(/counted in §12 \(scope: Florida small-business capacity for NAICS 541512; not market-wide\)\./);
   });
 });

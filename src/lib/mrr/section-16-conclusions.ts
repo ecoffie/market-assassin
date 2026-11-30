@@ -131,10 +131,21 @@ export async function buildSection16(
     } else {
       vehicleRows = vehicleRowsFrom(call.result, today);
       const scope = `NAICS ${naics}${req.agency ? ` awarded by ${req.agency}` : ''}`;
+      const returned = (call.result as { contracts?: unknown })?.contracts;
+      const returnedCount = Array.isArray(returned) ? returned.length : 0;
+      const reportedTotal = typeof meta?.total === 'number' ? meta.total : null;
+      // A measured "none active" needs a grounded search whose page was EXHAUSTIVE (Reviewer B, #2872): fewer rows than
+      // the limit, or a reported total no larger than the page. Ended vehicles are dropped after a limited page, so a
+      // full page of ended vehicles does not show that no active one exists.
+      const exhaustive = returnedCount < SECTION16_VEHICLE_LIMIT || (reportedTotal !== null && reportedTotal <= returnedCount);
       if (vehicleRows.length === 0) {
-        vehicles = Array.isArray((call.result as { contracts?: unknown })?.contracts) && meta?.grounded !== undefined
-          ? ({ state: 'true_zero', value: 0, label: `No active base contract vehicles (IDIQ/GWAC/BPA) were found for ${scope} in USASpending. Category Management schedules not recorded there (e.g. GSA MAS orders) were not searched.`, evidence: call.evidence } as unknown as GroundedField<string>)
-          : unknown('The contract-vehicle search returned no usable rows, so existing vehicles are not established.', [call.evidence]);
+        vehicles = Array.isArray(returned) && meta?.grounded === true && returnedCount === 0
+          ? ({ state: 'true_zero', value: 0, label: `No base contract vehicles (IDIQ/GWAC/BPA) were found for ${scope} in USASpending. Category Management schedules not recorded there (e.g. GSA MAS orders) were not searched.`, evidence: call.evidence } as unknown as GroundedField<string>)
+          : Array.isArray(returned) && returnedCount > 0 && exhaustive && meta?.grounded === true
+            ? ({ state: 'true_zero', value: 0, label: `No active base contract vehicles (IDIQ/GWAC/BPA) were found for ${scope} in USASpending: all ${returnedCount} returned have ended. Category Management schedules not recorded there (e.g. GSA MAS orders) were not searched.`, evidence: call.evidence } as unknown as GroundedField<string>)
+            : returnedCount > 0
+              ? unknown(`The first ${returnedCount} contract vehicles returned for ${scope} have ended, and more exist, so active vehicles are not established.`, [call.evidence])
+              : unknown(`The contract-vehicle search returned no base vehicles for ${scope}, and did not confirm the result, so whether any exist is not established. GSA MAS and other Category Management solutions were not searched.`, [call.evidence]);
       } else {
         const total = typeof meta?.total === 'number' ? meta.total : null;
         const list = vehicleRows.map((v) =>
@@ -176,7 +187,7 @@ export async function buildSection16(
   const risks: string[] = [];
   const riskEv: EvidenceRef[] = [];
   if (s9.predecessorStatus === 'established' && s9.predecessor.state === 'value') {
-    risks.push(`Incumbent: ${firstSentence(s9.predecessor.value)} An incumbent's knowledge of the work can thin competition; consider it when setting evaluation factors and transition time.`);
+    risks.push(`Incumbent: ${firstSentence(s9.predecessor.value)} An incumbent's knowledge of the work can thin competition, a factor the contracting officer may weigh in source selection.`);
     riskEv.push(s9.predecessor.evidence);
   }
   // Concentration among the buyer-history awards (§9): one holder with at least half of 3+ awards. §15's "largest NAICS
@@ -190,17 +201,31 @@ export async function buildSection16(
     const ev = s9.awards.find((a) => a.recipient.state === 'value' && a.recipient.value === top[0])?.recipient;
     if (ev && ev.state === 'value') riskEv.push(ev.evidence);
   }
+  // MRR-01 scope guard (Reviewer B, #2872): a state-scoped supplier count is not market-wide, so say so inline.
+  const stateScoped = !!req.place_of_performance_state;
   if (s12.capableFamilyCount.state === 'value' && s12.capableFamilyCount.value < 2) {
-    risks.push(`Thin competition: only ${s12.capableFamilyCount.value} capable small-business parent compan${s12.capableFamilyCount.value === 1 ? 'y was' : 'ies were'} counted in §12.`);
+    risks.push(
+      `Thin competition: only ${s12.capableFamilyCount.value} capable small-business parent compan${s12.capableFamilyCount.value === 1 ? 'y was' : 'ies were'} counted in §12` +
+        (stateScoped ? ` (scope: ${s12.scopeLabel}; not market-wide).` : '.'),
+    );
     riskEv.push(s12.capableFamilyCount.evidence);
   }
-  const offers = s9.awards.map((a) => a.offerors).filter((o): o is Extract<GroundedField<number>, { state: 'value' | 'true_zero' }> => o.state === 'value' || o.state === 'true_zero');
-  if (offers.length) {
-    const single = offers.filter((o) => o.value <= 1).length;
-    if (single > 0) {
-      risks.push(`Thin competition: ${single} of the ${offers.length} §9 award${offers.length === 1 ? '' : 's'} with a reported offer count received one offer or none.`);
-      riskEv.push(offers[0].evidence);
-    }
+  // NOT COMPETED IS NOT ONE BIDDER (competition playbook; Reviewer B, #2872): a not-competed award usually reports one
+  // offer, so it is counted separately, never as a competed award that drew a single bid.
+  const NOT_COMPETED = /\bnot competed\b|not available for competition|non-competitive/i;
+  const withOffers = s9.awards.filter((a) => a.offerors.state === 'value' || a.offerors.state === 'true_zero');
+  const notCompeted = withOffers.filter((a) => a.procurementMethod.state === 'value' && NOT_COMPETED.test(a.procurementMethod.value));
+  const competed = withOffers.filter((a) => !notCompeted.includes(a));
+  const single = competed.filter((a) => (a.offerors as { value: number }).value <= 1);
+  if (single.length > 0) {
+    risks.push(`Thin competition: ${single.length} of the ${competed.length} competed §9 award${competed.length === 1 ? '' : 's'} with a reported offer count received one offer or none.`);
+    const o = single[0].offerors;
+    if (o.state === 'value' || o.state === 'true_zero') riskEv.push(o.evidence);
+  }
+  if (notCompeted.length > 0) {
+    risks.push(`${notCompeted.length} of the ${withOffers.length} §9 award${withOffers.length === 1 ? '' : 's'} with a reported offer count ${notCompeted.length === 1 ? 'was' : 'were'} awarded without competition.`);
+    const m = notCompeted[0].procurementMethod;
+    if (m.state === 'value') riskEv.push(m.evidence);
   }
   const sourceSelectionRisks: GroundedField<string> = risks.length
     ? value(risks.join(' '), riskEv[0])
