@@ -190,3 +190,52 @@ describe('dispatcher-watchdog incident wiring', () => {
     expect(r.unclosedError).toContain('statement timeout');
   });
 });
+
+describe('dispatcher-watchdog: stuck handoff (newest run continuing, no later window)', () => {
+  // weekly-alerts-mon fires every 10 min 00:00–00:30, so OVERDUE (single-time schedules only) can never see a
+  // missed final window. A newest run left at `continuing` past timeout + 60 min is the only signal.
+  const seedHandoff = (newest: Array<Record<string, unknown>>) => {
+    tables.cron_jobs = [
+      { job_name: 'weekly-alerts-mon', cron_expr: '0,10,20,30 0 * * 1', enabled: true, last_run_at: '2026-11-30T00:20:00Z', last_status: 'continuing', locked_at: null, timeout_ms: 290000 },
+    ];
+    tables.cron_job_runs = [
+      { job_name: 'weekly-alerts-mon', started_at: '2026-11-30T00:10:00Z', status: 'continuing', error: 'weekly cycle 2026-11-29: handoff, 400 of 1936 eligible pending; the next window continues' },
+      ...newest,
+      { job_name: 'heartbeat', started_at: '2026-11-30T01:59:00Z', status: 'success', error: null },
+    ];
+  };
+  const stale = { job_name: 'weekly-alerts-mon', started_at: '2026-11-30T00:20:00Z', status: 'continuing', error: 'weekly cycle 2026-11-29: handoff, 90 of 1936 eligible pending; the next window continues' };
+
+  it('alarms when the newest run is still continuing past timeout + 60 min (the final window never ran)', async () => {
+    seedHandoff([stale]);
+    const r = await (await call('2026-11-30T02:00:00Z')).json();
+    expect(r.stuckHandoff).toEqual(['weekly-alerts-mon']);
+    expect(r.ok).toBe(false);
+    expect(sent).toHaveLength(1);
+    expect(sent[0].text).toContain('weekly-alerts-mon');
+    expect(sent[0].text).toContain('handed off (continuing) and no later window ran');
+  });
+
+  it('stays quiet while the handoff is fresh (within timeout + 60 min)', async () => {
+    seedHandoff([stale]);
+    vi.setSystemTime(new Date('2026-11-30T00:50:00Z'));
+    tables.cron_job_runs.push({ job_name: 'heartbeat', started_at: '2026-11-30T00:49:00Z', status: 'success', error: null });
+    const r = await (await call('2026-11-30T00:50:00Z')).json();
+    expect(r.stuckHandoff).toEqual([]);
+    expect(sent.filter((m) => (m.text || '').includes('weekly-alerts-mon'))).toHaveLength(0);
+  });
+
+  it('stays quiet once a later window reported success (keyed on the newest run, not last_status)', async () => {
+    seedHandoff([stale, { job_name: 'weekly-alerts-mon', started_at: '2026-11-30T00:30:00Z', status: 'success', error: null }]);
+    const r = await (await call('2026-11-30T02:00:00Z')).json();
+    expect(r.stuckHandoff).toEqual([]);
+  });
+
+  it('the legacy fallback alert names a stuck handoff too', async () => {
+    incidentsBroken = true;
+    seedHandoff([stale]);
+    await call('2026-11-30T02:00:00Z');
+    const legacy = sent.find((m) => (m.subject || '').includes('incident dedupe unavailable'));
+    expect(legacy?.text).toContain('stuck_handoff=[weekly-alerts-mon]');
+  });
+});
