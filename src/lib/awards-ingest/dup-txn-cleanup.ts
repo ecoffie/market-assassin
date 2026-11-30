@@ -123,32 +123,61 @@ export function verifyDupPopulation(rows: DupRow[], approved: { dupKeys: number;
   return { pairs, extraObligation, classes };
 }
 
+/**
+ * Columns excluded from the value-conflict check because they describe the LOAD, not the transaction. The awards schema
+ * (awards-schema.ts, 58 columns) has none today; add one here only with a reason.
+ */
+export const LOAD_METADATA_COLUMNS: ReadonlySet<string> = new Set<string>();
+
+function rowObject(row: Pick<DupRow, 'row_json'>): Record<string, unknown> | null {
+  if (!row.row_json) return null;
+  try { return JSON.parse(row.row_json) as Record<string, unknown>; } catch { return null; }
+}
+const isFilled = (v: unknown) => v !== null && v !== undefined && v !== '';
+
 /** Columns with a real value (not null, not ''). Unknown row content (no row_json) → empty set. */
 export function filledColumns(row: Pick<DupRow, 'row_json'>): Set<string> {
-  if (!row.row_json) return new Set();
-  let obj: Record<string, unknown>;
-  try { obj = JSON.parse(row.row_json) as Record<string, unknown>; } catch { return new Set(); }
-  return new Set(Object.entries(obj).filter(([, v]) => v !== null && v !== undefined && v !== '').map(([k]) => k));
+  const obj = rowObject(row);
+  if (!obj) return new Set();
+  return new Set(Object.entries(obj).filter(([, v]) => isFilled(v)).map(([k]) => k));
 }
 
 export const filledCount = (row: Pick<DupRow, 'row_json'>) => filledColumns(row).size;
 
+export interface DroppedExtra {
+  txn_id: string;
+  /** Columns the dropped copy fills and the keeper leaves empty. */
+  columns: string[];
+  /** Columns both copies fill with DIFFERENT values (the dropped value would be lost). Load metadata excluded. */
+  conflicts: string[];
+}
+
 /**
- * Columns a DROPPED copy has filled that its keeper lacks: data the cleanup would destroy. Must be empty for every pair
- * (the dry run asserts dropped_extra = 0). Throws when a row's content is unknown (no row_json): unknown is never "nothing lost".
+ * What the cleanup would destroy, per pair: columns a DROPPED copy fills that its keeper lacks, AND columns both fill
+ * with different values (Reviewer B on #2796: names alone miss two different exec_* values). Must be empty for every
+ * pair; the dry run asserts dropped_extra = 0. Throws when a row's content is unknown (no row_json): unknown is never
+ * "nothing lost".
  */
-export function droppedExtra(pairs: DupPair[], keepers: Keeper[]): Array<{ txn_id: string; columns: string[] }> {
-  const out: Array<{ txn_id: string; columns: string[] }> = [];
+export function droppedExtra(pairs: DupPair[], keepers: Keeper[]): DroppedExtra[] {
+  const out: DroppedExtra[] = [];
   for (const p of pairs) {
-    if (p.rows.some((r) => !r.row_json)) throw new Error(`refused: ${p.txn_id} has a row without row_json, so what the cleanup drops is unknown`);
+    if (p.rows.some((r) => !rowObject(r))) throw new Error(`refused: ${p.txn_id} has a row without row_json, so what the cleanup drops is unknown`);
     const k = keepers.find((x) => x.txn_id === p.txn_id);
     if (!k) throw new Error(`refused: no keeper for ${p.txn_id}`);
     const keeperIdx = p.rows.findIndex((r) => r.row_fp === k.keep_fp);
     if (keeperIdx < 0) throw new Error(`refused: keeper fingerprint not found for ${p.txn_id}`);
-    const kept = filledColumns(p.rows[keeperIdx]);
+    const kept = rowObject(p.rows[keeperIdx])!;
     const lost = new Set<string>();
-    p.rows.forEach((r, i) => { if (i !== keeperIdx) for (const c of filledColumns(r)) if (!kept.has(c)) lost.add(c); });
-    if (lost.size) out.push({ txn_id: p.txn_id, columns: [...lost].sort() });
+    const conflicts = new Set<string>();
+    p.rows.forEach((r, i) => {
+      if (i === keeperIdx) return;
+      for (const [c, v] of Object.entries(rowObject(r)!)) {
+        if (!isFilled(v)) continue;
+        if (!isFilled(kept[c])) lost.add(c);
+        else if (!LOAD_METADATA_COLUMNS.has(c) && JSON.stringify(kept[c]) !== JSON.stringify(v)) conflicts.add(c);
+      }
+    });
+    if (lost.size || conflicts.size) out.push({ txn_id: p.txn_id, columns: [...lost].sort(), conflicts: [...conflicts].sort() });
   }
   return out;
 }

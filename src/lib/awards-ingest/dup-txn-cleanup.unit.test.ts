@@ -129,7 +129,13 @@ describe('keeper = most complete copy; dropped_extra = 0 (JOB 34b, 2026-11-30)',
   it('dropped_extra names the columns when a keeper lacks what the dropped copy holds', () => {
     const pairs = groupPairs([empty, filled]);
     expect(droppedExtra(pairs, [{ txn_id: 'TXN_EXEC01', keep_fp: '-900', rule: 'identical_lowest_fingerprint' }]))
-      .toEqual([{ txn_id: 'TXN_EXEC01', columns: ['exec_1_amount', 'exec_1_name'] }]);
+      .toEqual([{ txn_id: 'TXN_EXEC01', columns: ['exec_1_amount', 'exec_1_name'], conflicts: [] }]);
+  });
+  it('two DIFFERENT filled values in the same column are a conflict, never silently dropped (Reviewer B on #2796)', () => {
+    const other = { ...base, row_fp: '901', row_json: JSON.stringify({ txn_id: 'TXN_EXEC01', exec_1_name: 'John Doe', exec_1_amount: 250000, exec_2_name: '' }) };
+    const pairs = groupPairs([filled, other]);
+    const keepers = chooseKeepers(pairs, new Map());
+    expect(droppedExtra(pairs, keepers)).toEqual([{ txn_id: 'TXN_EXEC01', columns: [], conflicts: ['exec_1_name'] }]);
   });
   it('a row without row_json is unknown content: refuse, never "nothing lost"', () => {
     const pairs = groupPairs([{ ...empty, row_json: undefined }, filled]);

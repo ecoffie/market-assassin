@@ -70,7 +70,7 @@ const code = await runRepair<Pre, { rows_for_pinned: number; dup_keys_remaining:
     // No copy may be dropped while holding a value its keeper lacks (JOB 34b: exec_* on only one copy). Refuse otherwise.
     const lost = droppedExtra(v.pairs, keepers);
     if (lost.length) {
-      throw new Error(`refused: dropped_extra = ${lost.length} pair(s) would lose filled columns, e.g. ${lost.slice(0, 3).map((l) => `${l.txn_id} [${l.columns.join(', ')}]`).join('; ')}`);
+      throw new Error(`refused: dropped_extra = ${lost.length} pair(s) would lose data (empty in the keeper, or a different value), e.g. ${lost.slice(0, 3).map((l) => `${l.txn_id} [missing: ${l.columns.join(', ') || '-'}; conflicting: ${l.conflicts.join(', ') || '-'}]`).join('; ')}`);
     }
     derived = { pairs: stripRowJson(v.pairs), keepers };
     const pairsFp = sha(v.pairs.map((p) => `${p.txn_id}:${p.rows.map((r) => r.row_fp).sort().join('/')}`).sort().join('|'));
