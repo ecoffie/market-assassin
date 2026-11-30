@@ -180,11 +180,14 @@ export async function POST(request: NextRequest) {
         });
         if (dup.action === 'duplicate') {
           console.warn(`[stripe-webhook] duplicate trial flagged: ${dup.duplicateId} (original ${dup.originalId}, ${dup.originalStatus})`);
-          await sendOpsAlert({
+          const alerted = await sendOpsAlert({
             subject: 'Duplicate Mindy trial on one email: nothing cancelled, admin team to confirm which to keep',
             html: `<p>${email} started trial subscription ${dup.duplicateId} while ${dup.originalId} (${dup.originalStatus}) is still live on the same email. Both will charge when their trials end unless one is cancelled.</p><p>Nothing was cancelled. Ask the person which subscription to keep, then cancel the other in Stripe by hand.</p><p>Event: ${event.id}</p>`,
             alertKey: 'stripe_webhook_duplicate_trial',
-          }).catch((e: unknown) => console.error('[stripe-webhook] duplicate-trial alert failed (non-fatal):', e));
+          }).catch((e: unknown) => ({ ok: false, error: e instanceof Error ? e.message : String(e) }));
+          // The checkout must still succeed, so a failed post is logged loudly (and sendOpsAlert records the outcome in
+          // the alert fires log) rather than failing the webhook, which Stripe would retry into a second grant.
+          if (!alerted.ok) console.error(`[stripe-webhook] DUPLICATE TRIAL NOT ALERTED: ${dup.duplicateId} (original ${dup.originalId}): ${alerted.error ?? 'unknown'}`);
         } else if (dup.action === 'check_failed') {
           console.error('[stripe-webhook] duplicate-trial check failed (processing normally):', dup.detail);
         }
