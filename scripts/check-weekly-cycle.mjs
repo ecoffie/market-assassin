@@ -8,14 +8,16 @@
  *   node scripts/check-weekly-cycle.mjs              # most recent cycle with rows
  *   node scripts/check-weekly-cycle.mjs 2026-10-11   # a specific cycle date
  *
- * PASS requires all of:
- *   - the job's last self-reported status is not partial/error (pending = 0)
+ * Judged on the CYCLE, not one window (scripts/lib/weekly-cycle-judge.mjs). PASS requires all of:
+ *   - the cycle's LAST run reported success (drained, pending = 0); earlier windows' handoffs
+ *     (continuing / partial) are expected and are not failures
  *   - every active, alerts-enabled user who CHOSE weekly has a row this cycle
  *   - the cycle is not stuck at the legacy 750 ceiling
- * Exit 0 = PASS, 1 = FAIL, 2 = could not measure (never reported as a pass).
+ * Exit 0 = PASS, 1 = FAIL, 2 = in progress or could not measure (never reported as a pass).
  */
 import dotenv from 'dotenv';
 import { createClient } from '@supabase/supabase-js';
+import { judgeWeeklyCycle } from './lib/weekly-cycle-judge.mjs';
 
 dotenv.config({ path: '.env.local', quiet: true });
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -75,9 +77,15 @@ console.log(`  explicit-weekly users (active): ${weekly.length}   without a row 
 console.log(`  job last_status: ${JSON.stringify(lastStatus)}`);
 if (pendingReports.length) console.log(`  pending reported by runs:\n    ${pendingReports.join('\n    ')}`);
 
-const failures = [];
-if (Object.values(lastStatus).some((s) => s === 'partial' || s === 'error')) failures.push('job self-reported partial/error (pending > 0)');
-if (weeklyMissing.length) failures.push(`${weeklyMissing.length} explicit-weekly users never evaluated`);
-if (rows.length === 750) failures.push('exactly 750 rows — still at the legacy ceiling');
-console.log(failures.length ? `\n  ✗ FAIL — ${failures.join('; ')}\n` : `\n  ✓ PASS — pending = 0, every explicit-weekly user evaluated\n`);
-process.exit(failures.length ? 1 : 0);
+const v = judgeWeeklyCycle({ runs, weeklyMissing: weeklyMissing.length, rowsCount: rows.length });
+console.log(`  handoff windows before the last run: ${v.handoffs}`);
+if (v.verdict === 'PASS') {
+  console.log(`\n  ✓ PASS: drained (pending = 0), every explicit-weekly user evaluated\n`);
+  process.exit(0);
+}
+if (v.verdict === 'FAIL') {
+  console.log(`\n  ✗ FAIL: ${v.failures.join('; ')}\n`);
+  process.exit(1);
+}
+console.log(`\n  … ${v.verdict === 'IN_PROGRESS' ? 'IN PROGRESS' : 'UNMEASURED'}: ${v.reason} (not a pass)\n`);
+process.exit(2);
