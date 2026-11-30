@@ -95,6 +95,34 @@ function requirementLines(req: RequirementInput): string[] {
  * failed or was not requested, the history/signals sections are omitted with a
  * stated reason instead of appearing empty.
  */
+/**
+ * The Finding's lead, driven by the engine's three-valued ruleOfTwoDetermination, never the deprecated boolean
+ * (gov-buyer audit 2026-11-30 #1): `ruleOfTwoMet` is null when the award-history lookup degraded and false when the
+ * evaluation was partial, and both used to print "Rule of Two is NOT MET" in a memo a contracting officer files.
+ * The count is capableDepth (active + capable), the basis of the determination; emerging firms are named separately.
+ */
+export function findingLead(r: Pick<MarketResearchResult, 'capableDepth' | 'marketDepth' | 'ruleOfTwoDetermination' | 'dataDegraded' | 'sampleCoverage' | 'sizeStatusCoverage' | 'smallStatusException'>): string {
+  const n = r.capableDepth;
+  const emerging = Math.max(0, r.marketDepth - r.capableDepth);
+  const found = `Market research identified ${n} small business${n === 1 ? '' : 'es'} with demonstrated capability (recent relevant award history) for this requirement`
+    + (emerging > 0 ? `, plus ${emerging} emerging firm${emerging === 1 ? '' : 's'} without proven performance that ${emerging === 1 ? 'does' : 'do'} not count toward the Rule of Two` : '')
+    + '.';
+  if (r.ruleOfTwoDetermination === 'met') {
+    return `${found} Based on this analysis, the Rule of Two is MET — there is a reasonable expectation of receiving offers from two or more responsible small business concerns at fair market prices.`;
+  }
+  if (r.ruleOfTwoDetermination === 'not_met') {
+    return `${found} Every eligible firm was evaluated. Based on this analysis, the Rule of Two is NOT MET — there is not a reasonable expectation of receiving offers from two or more responsible small business concerns at fair market prices.`;
+  }
+  const reasons: string[] = [];
+  if (r.dataDegraded) reasons.push('the award-history lookup was unavailable, so capability could not be assessed');
+  else {
+    if (r.sampleCoverage === null || r.sampleCoverage === undefined || r.sampleCoverage < 1) reasons.push('not every eligible firm could be evaluated');
+    if ((r.smallStatusException ?? 0) > 0 || (r.sizeStatusCoverage ?? 1) < 1) reasons.push("some firms' size status for this NAICS is an SBA exception or not stated");
+  }
+  if (!reasons.length) reasons.push('the evidence is incomplete');
+  return `${found} The Rule of Two is UNDETERMINED: ${reasons.join('; ')}. This is not a finding that fewer than two capable small businesses exist. Re-run the analysis or extend market research (sources sought / RFI) before making a set-aside decision.`;
+}
+
 export function buildMemoModel(input: {
   research: MarketResearchResult;
   ctx: AcquisitionContext | null;
@@ -103,10 +131,13 @@ export function buildMemoModel(input: {
   includeEmerging: boolean;
   /** OBS-009 competition depth, scoped to this requirement. Null when not measured. */
   competition?: CompetitionDepth | null;
+  /** Clock for "Date prepared" (tests). */
+  now?: Date;
 }): MemoModel {
   const { research: r, ctx, req, preparedBy, includeEmerging } = input;
   const competition = input.competition ?? null;
-  const today = new Date(r.dataAsOf);
+  // The date the memo is prepared, never the data's sync date (no data-freshness dates in customer output).
+  const today = input.now ?? new Date();
 
   const scope = [
     `NAICS ${req.naics}`,
@@ -126,11 +157,7 @@ export function buildMemoModel(input: {
   // 2 — Finding (the determination)
   sections.push({
     heading: '2. Finding',
-    lead:
-      `Market research identified ${r.marketDepth} qualified small business${r.marketDepth === 1 ? '' : 'es'} ` +
-      `with demonstrated capability for this requirement. Based on this analysis, the Rule of Two is ` +
-      `${r.ruleOfTwoMet ? 'MET' : 'NOT MET'} — there ${r.ruleOfTwoMet ? 'is a reasonable expectation' : 'is not a reasonable expectation'} ` +
-      `of receiving offers from two or more responsible small business concerns at fair market prices.`,
+    lead: findingLead(r),
     paragraphs: [],
   });
 
