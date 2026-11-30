@@ -229,7 +229,7 @@ function buildSbFootprint(s12: Section12Slice): GroundedField<string> {
   if (count.state === 'unknown') {
     return unknown(
       // §12's own reason, never a generic guess (an empty pool is not a "truncated sample").
-      `Insufficient evidence for a market-wide small-business footprint — §12 capable-family count is not established (${count.reason}), not a measured zero`,
+      `Insufficient evidence for a market-wide small-business footprint: the section 12 count of capable small businesses is not established (${count.reason}). This is not a measured zero.`,
       [
         ...(count.attemptedEvidence ?? []),
         ...(det.state === 'value' ? [det.evidence] : []),

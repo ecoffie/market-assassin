@@ -411,7 +411,7 @@ describe('§12 mutation 4 — failed read never becomes not_met', () => {
     expect(s.determination.state).not.toBe('value');
     expect(JSON.stringify(s.determination)).not.toMatch(/"value":"not_met"/);
     expect((s.recommendation as { value: string }).value).toMatch(
-      /Insufficient evidence to support a set-aside/,
+      /No set-aside recommendation can be made from this report/,
     );
     expect(JSON.stringify(s)).not.toMatch(/no small businesses/i);
   });
@@ -924,7 +924,7 @@ describe('§12 failed / degraded market-depth: the customer report says "couldn\
     const s11 = emptyS11({ suppliers: [], calls: [failing], rawUeiCount: unknown('failed', [EV]), deduplicatedFamilyCount: unknown('failed', [EV]) });
     const s = await buildSection12(REQ, '561720', s11, { depthOk: false, goalingResult: GOALING_OK });
     expect(s.determination.state).toBe('unknown');
-    expect(JSON.stringify(s.determination)).toMatch(/Couldn't assess/);
+    expect(JSON.stringify(s.determination)).toMatch(/Not determined\. The small-business market lookup did not complete/);
     expect(customerText(s)).not.toMatch(INTERNAL);
   });
 
@@ -932,7 +932,7 @@ describe('§12 failed / degraded market-depth: the customer report says "couldn\
     const s11 = emptyS11({ suppliers: [], calls: [depthCall({ _meta: { grounded: true, degraded: true } })] });
     const s = await buildSection12(REQ, '561720', s11, { goalingResult: GOALING_OK });
     expect(s.determination.state).toBe('unknown');
-    expect(JSON.stringify(s.determination)).toMatch(/Couldn't assess/);
+    expect(JSON.stringify(s.determination)).toMatch(/Not determined\. The small-business market data was incomplete/);
     expect(customerText(s)).not.toMatch(INTERNAL);
   });
 });
