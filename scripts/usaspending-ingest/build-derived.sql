@@ -67,23 +67,36 @@ IF EXISTS (
   ) AS 'awards_raw is OLDER than awards (MAX action_date) — rebuilding would roll back the weekly MERGEs; load a fresher archive first';
 END IF;
 
--- awards-txn-dedupe: v1
--- 0c) Conflicting-duplicate guard (2026-11-29, tasks/awards-warehouse-duplicate-txn-2026-11-28.md).
+-- awards-txn-dedupe: v2
+-- 0c) Conflicting-duplicate guard (2026-11-29, widened 2026-11-30 on Reviewer B's should-fix).
 --     `contract_transaction_unique_key` is unique per transaction at the source, but awards_raw is a
 --     `bq load` of EVERY csv.gz under the staging bucket, so two overlapping archive files land the same
---     transaction twice. Step 1 collapses copies that AGREE (same action date, mod, obligation). Copies
---     that DISAGREE are two versions of one transaction and the archive carries no load time to pick
---     the current one, so refuse before anything is written rather than keep one at random.
+--     transaction twice. Copies that AGREE on every business column are collapsed in step 1. Copies that
+--     differ on ANY business column (recipient, parent, NAICS, PSC, office, description, amounts, dates, …)
+--     are two versions of one transaction, and the archive carries no load time to say which is current,
+--     so refuse before anything is written rather than keep one by a rule that cannot know (same stance as
+--     the 1c cleanup, #2796). Only the highly_compensated_* columns are excluded: they are the one place copies
+--     legitimately differ in fill, and step 1 keeps the most complete copy.
 ASSERT NOT EXISTS (
   SELECT contract_transaction_unique_key
-  FROM `market-assasin.usaspending.awards_raw`
-  WHERE recipient_uei IS NOT NULL
-    AND SAFE_CAST(action_date_fiscal_year AS INT64) BETWEEN 2015 AND 2030
-    AND NULLIF(contract_transaction_unique_key, '') IS NOT NULL
+  FROM (
+    SELECT contract_transaction_unique_key, FARM_FINGERPRINT(TO_JSON_STRING(t)) AS business_fp
+    FROM (
+      SELECT * EXCEPT (
+        highly_compensated_officer_1_name, highly_compensated_officer_1_amount,
+        highly_compensated_officer_2_name, highly_compensated_officer_2_amount,
+        highly_compensated_officer_3_name, highly_compensated_officer_3_amount,
+        highly_compensated_officer_4_name, highly_compensated_officer_4_amount,
+        highly_compensated_officer_5_name, highly_compensated_officer_5_amount)
+      FROM `market-assasin.usaspending.awards_raw`
+      WHERE recipient_uei IS NOT NULL
+        AND SAFE_CAST(action_date_fiscal_year AS INT64) BETWEEN 2015 AND 2030
+        AND NULLIF(contract_transaction_unique_key, '') IS NOT NULL
+    ) AS t
+  )
   GROUP BY contract_transaction_unique_key
-  HAVING COUNT(DISTINCT CONCAT(IFNULL(action_date, ''), '|', IFNULL(modification_number, ''), '|',
-                               IFNULL(federal_action_obligation, ''))) > 1
-) AS 'awards_raw holds two DIFFERENT versions of one contract_transaction_unique_key — remove the stale archive file before rebuilding';
+  HAVING COUNT(DISTINCT business_fp) > 1
+) AS 'awards_raw holds two copies of one contract_transaction_unique_key that differ on a business column — remove the stale archive file before rebuilding';
 
 -- 1) Typed awards table (the workhorse — every contractor query hits this)
 CREATE OR REPLACE TABLE `market-assasin.usaspending.awards`
@@ -155,7 +168,7 @@ SELECT
 FROM `market-assasin.usaspending.awards_raw`
 WHERE recipient_uei IS NOT NULL
   AND SAFE_CAST(action_date_fiscal_year AS INT64) BETWEEN 2015 AND 2030
--- One row per transaction key (0c proved every copy of a key agrees on date, mod and obligation). A blank/NULL
+-- One row per transaction key (0c proved every copy of a key agrees on every business column). A blank/NULL
 -- key is never collapsed: those rows have no identity to merge on and are kept exactly as before.
 -- Keeper = the copy with the MOST executive-compensation fields filled (the same rule as the 1c cleanup, #2796):
 -- exec_* are filled ONLY by this rebuild (MERGE-exempt), so keeping an emptier copy would erase them. The final

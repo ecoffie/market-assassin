@@ -298,15 +298,23 @@ describe('build-derived.sql (full rebuild) carries each transaction key once', (
     expect(order.indexOf('action_date, modification_number')).toBeLessThan(order.indexOf('FARM_FINGERPRINT('));
   });
 
-  it('the conflicting-version guard runs on awards_raw BEFORE the CREATE and compares date, mod and obligation', () => {
-    const marker = sql.indexOf('-- awards-txn-dedupe: v1');
+  it('the conflicting-version guard runs on awards_raw BEFORE the CREATE and compares EVERY business column', () => {
+    const marker = sql.indexOf('-- awards-txn-dedupe: v2');
     expect(marker).toBeGreaterThan(-1);
     expect(marker).toBeLessThan(create);
     const guard = sql.slice(marker, create);
     expect(guard).toMatch(/ASSERT NOT EXISTS \(/);
     expect(guard).toMatch(/FROM `market-assasin\.usaspending\.awards_raw`/);
     expect(guard).toMatch(/GROUP BY contract_transaction_unique_key/);
-    for (const col of ['action_date', 'modification_number', 'federal_action_obligation']) expect(guard).toContain(col);
+    // A full-row fingerprint, not a three-column comparison: copies that differ on recipient, NAICS, PSC, office,
+    // description or amounts must refuse, not be collapsed (Reviewer B on #2817).
+    expect(guard).toMatch(/FARM_FINGERPRINT\(TO_JSON_STRING\(t\)\)/);
+    expect(guard).toMatch(/HAVING COUNT\(DISTINCT business_fp\) > 1/);
+    expect(norm(guard)).toContain('SELECT * EXCEPT (');
+    // Only the exec columns are excluded from the comparison.
+    const except = guard.slice(guard.indexOf('EXCEPT ('), guard.indexOf(')', guard.indexOf('EXCEPT (')));
+    const excluded = except.match(/[a-z_0-9]+/g)!.filter((w) => w !== 'EXCEPT');
+    expect(excluded.sort()).toEqual([1, 2, 3, 4, 5].flatMap((i) => [`highly_compensated_officer_${i}_amount`, `highly_compensated_officer_${i}_name`]).sort());
     // Same population as step 1, so the guard and the QUALIFY judge the same rows.
     expect(norm(guard)).toContain('WHERE recipient_uei IS NOT NULL AND SAFE_CAST(action_date_fiscal_year AS INT64) BETWEEN 2015 AND 2030');
   });
