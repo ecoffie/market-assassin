@@ -20,7 +20,8 @@
  * are counted as GA4 trial_click with placement home_* (HomeTrialClicks). The "federal
  * market" numbers band and the audience cards were removed in that pass.
  * "Try it live" (2026-11-30) sits beside the hero's "Find my contracts", the GovDash "Take a tour" pattern:
- * it opens /live-demo, which drops the visitor on the real map with a guided tour (?tour=1). It is not a
+ * it opens /live-demo, the tour's welcome picker (areas + work email), then live chapters on the real map
+ * and record pages (?tour=1). It is not a
  * trial button, so it carries no no-refund note.
  * Data-source logos live in public/home/logos/. This page is listed in
  * docs/design/public-site/NOT-MIGRATED.md: its body uses gradients the public design-system lint
