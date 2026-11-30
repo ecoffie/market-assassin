@@ -56,6 +56,24 @@ describe('ask-mindy-regression cron', () => {
     expect(h.sent[0]).toMatchObject({ subject: 'Ask Mindy regression: 1 prompt(s) regressed (amr-2)' });
     expect(String((h.sent[0] as { html: string }).html)).toMatch(/competition\/C1: coverage: x/);
   });
+  it('a token with a trailing literal "\\n" (hand-set env value) is cleaned and the run proceeds', async () => {
+    vi.stubEnv('ASK_MINDY_REGRESSION_EMAIL', 'regression@example.com');
+    vi.stubEnv('ASK_MINDY_REGRESSION_TOKEN', 'eyJhIjoxfQ.c2ln\\n');
+    h.runBatch.mockResolvedValue({ run_id: 'amr-4', ran: ['competition:C1'], remaining: 42, completed: false });
+    const { POST } = await import('./route');
+    const r = await POST(req('Bearer sekret'));
+    expect(r.status).toBe(200);
+    expect(h.runBatch).toHaveBeenCalledTimes(1);
+  });
+  it('a token still malformed after cleaning skips the fire (no doomed requests), like an unset token', async () => {
+    vi.stubEnv('ASK_MINDY_REGRESSION_EMAIL', 'regression@example.com');
+    vi.stubEnv('ASK_MINDY_REGRESSION_TOKEN', 'not a token');
+    const { POST } = await import('./route');
+    const r = await POST(req('Bearer sekret'));
+    expect(await r.json()).toEqual({ ok: true, skipped: 'token_malformed' });
+    expect(h.runBatch).not.toHaveBeenCalled();
+    expect(h.dbCalls).toBe(0);
+  });
   it('a research turn gets the time left in the fire (up to the 720 s research deadline), never the 240 s default', async () => {
     const { turnTimeoutMs, HARD_DEADLINE_MS } = await import('./route');
     expect(HARD_DEADLINE_MS).toBe(755_000);

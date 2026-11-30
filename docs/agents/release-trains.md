@@ -2,7 +2,7 @@
 
 Status:
 - **Eric decided 2026-11-29**, in Release Bay's chat: "agents merge low and medium risk".
-- **Not in force** until Eric approves the CLAUDE.md text and switches it on (see [Switching it on](#switching-it-on)).
+- **Eric approved the CLAUDE.md text 2026-11-30** ("approve the self-merge policy text"). It is in force while the switch is on (see [Switching it on](#switching-it-on)).
 - Rule 15 in `CLAUDE.md` is unchanged. Its HIGH requirements and the never-list always win over this policy.
 
 The mechanics (how a train merges, waits for one build and verifies once) are in
