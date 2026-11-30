@@ -154,6 +154,9 @@ export function comparisonVerdict(answer: string, expectStates: readonly string[
   const sentenceStart = Math.max(answer.lastIndexOf('.', m.index - 1), answer.lastIndexOf('\n', m.index - 1), answer.lastIndexOf('?', m.index - 1), answer.lastIndexOf('!', m.index - 1)) + 1;
   const before = answer.slice(sentenceStart, m.index);
   if (HEDGE_BEFORE.test(before) || /^\s*(?:no|not)\b/i.test(m[1])) return false;
+  // The verdict starts its clause: at sentence start or right after ':' / '—' (markdown emphasis allowed), so a verdict
+  // buried mid-sentence ("... and Virginia has less competition") is not read as the answer (Release Bay on #2804).
+  if (before.replace(/[*_\s]+$/g, '').replace(/^[\s*_>-]+/, '') !== '' && !/[:—–]\s*[*_]*\s*$/.test(before)) return false;
   const winner = m[1].toLowerCase();
   return expectStates.some((code) => winner === code.toLowerCase() || winner === (STATE_NAMES[code.toUpperCase()] ?? '').toLowerCase());
 }

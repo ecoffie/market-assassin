@@ -163,11 +163,14 @@ describe('"This week:" and the two-option comparison verdict (JOB 47 C9, C14; Re
   });
   it('hedges and negations before the match are refusals, not verdicts (Reviewer A on #2804)', () => {
     const rec = '\n- Work (SYNB00000001) drew one bid.\nNext move: call the office.';
-    for (const s of ['Neither Virginia nor Maryland has less competition, the gap is noise.', 'It is unclear whether Maryland has less competition.', 'I cannot say that Virginia has fewer bidders.', 'Virginia may have less competition, but the data is thin.']) {
+    for (const s of ['Neither Virginia nor Maryland has less competition, the gap is noise.', 'It is unclear whether Maryland has less competition.', 'I cannot say that Virginia has fewer bidders.', 'Virginia may have less competition, but the data is thin.', 'If Maryland has fewer bidders, the VA work is the better bet.', 'The data is thin and Virginia has less competition.']) {
       expect(grade('C14', s + rec).detail, s).toMatch(/^not ranked/);
     }
     // a plain verdict in a later sentence after a hedged one still counts
     expect(grade('C14', 'The data is thin. Virginia has less competition than Maryland.' + rec).pass).toBe(true);
+    // verdicts that start their clause after a colon or dash count
+    expect(grade('C14', 'Verdict: Virginia has fewer bidders.' + rec).pass).toBe(true);
+    expect(grade('C14', 'Bottom line — Maryland has less competition.' + rec).pass).toBe(true);
   });
   it('C12 shape: an honest refusal to rank keeps failing', () => {
     const a = "I can't rank Texas cities by how many plumbing companies compete, because no source counts competitors by city.\n- Temple VA work (SYNB00000001) drew one bid.\nNext move: call the Temple VA office.";
