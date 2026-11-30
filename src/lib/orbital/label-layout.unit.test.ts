@@ -69,10 +69,10 @@ describe('a second line only for real work', () => {
 
 describe('the scene uses these rules', () => {
   const src = readFileSync(join(__dirname, '../../..', 'src/app/admin/orbital/orbital-scene.js'), 'utf8');
-  it('one resolver places every label; the plaque is pinned with its offset in the layout, not a transform', () => {
+  it('labels are placed in the outer margins by marginLayout, with the view zoomed to fit (label-margins.unit.test.ts)', () => {
     expect(src).toMatch(/import \* as LL from '\.\/label-layout\.js';/);
-    expect(src).toMatch(/LL\.resolveOverlaps\(boxes, \{obstacles: obs, top: 4, bottom: c\.height - 4\}\)/);
-    expect(src).toMatch(/pinned: g\}/);
+    expect(src).toMatch(/LL\.marginLayout\(items, c\.width, c\.height, G\.marginPlan\)/);
+    expect(src).toMatch(/LL\.fitZoom\(vehicleBoxes\(c, proj1\), plan\.safe/);
     expect(src).toMatch(/\.lab3d\.gate\{transform:translate\(-50%,0\) !important\}/);
     expect(src).not.toMatch(/for \(let pass = 0; pass < 6; pass\+\+\)/);
   });
