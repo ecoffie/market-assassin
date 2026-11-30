@@ -124,10 +124,11 @@ export interface ScoredEntity {
   primaryNaics: string | null;
   registrationStatus: string | null;
   registrationExpiry: string | null;
-  // activity (from BQ recipients; null if never won)
-  totalObligated: number;
-  awardCount: number;
-  distinctAgencyCount: number;
+  // activity (from BQ recipients). 0 = no award record in a healthy lookup; null = UNKNOWN (the activity lookup was
+  // degraded, so a missing row proves nothing). Never 0 for unknown (CLAUDE.md rule 5; audit 2026-11-29).
+  totalObligated: number | null;
+  awardCount: number | null;
+  distinctAgencyCount: number | null;
   lastActionDate: string | null;
   // rubric
   score: number;
@@ -338,6 +339,16 @@ function pickPocName(pocs: { name?: string; type?: string }[] | null): string | 
  * computeMarketResearch immediately after the await — same request, same tick.
  */
 let lastActivityDegraded = false;
+
+/**
+ * A firm's activity numbers for the result. A row → its numbers. No row in a HEALTHY lookup → a measured 0 (no award
+ * record). No row while the lookup was DEGRADED → null (unknown), never 0.
+ */
+export function activityCounts(act: Pick<Activity, 'totalObligated' | 'awardCount' | 'distinctAgencyCount'> | null, degraded: boolean): { totalObligated: number | null; awardCount: number | null; distinctAgencyCount: number | null } {
+  if (act) return { totalObligated: act.totalObligated, awardCount: act.awardCount, distinctAgencyCount: act.distinctAgencyCount };
+  if (degraded) return { totalObligated: null, awardCount: null, distinctAgencyCount: null };
+  return { totalObligated: 0, awardCount: 0, distinctAgencyCount: 0 };
+}
 
 async function fetchActivity(ueis: string[], targetNaics: string, evaluationLimit?: number): Promise<Map<string, Activity>> {
   lastActivityDegraded = false;
@@ -737,6 +748,7 @@ const GENERAL_SMALL_BUSINESS = new Set(['small business', 'sba', 'sb', 'small'])
 
   const poolUeis = uniqueUeis(pool.map((r) => r.uei));
   const activity = await fetchActivity(poolUeis, params.naics, limit);
+  const activityDegradedNow = lastActivityDegraded;
 
   const performers = pool.filter((r) => activity.has(r.uei));
   const rest = pool.filter((r) => !activity.has(r.uei));
@@ -766,9 +778,7 @@ const GENERAL_SMALL_BUSINESS = new Set(['small business', 'sba', 'sb', 'small'])
       primaryNaics: r.primary_naics,
       registrationStatus: r.registration_status,
       registrationExpiry: r.registration_expiry,
-      totalObligated: act?.totalObligated ?? 0,
-      awardCount: act?.awardCount ?? 0,
-      distinctAgencyCount: act?.distinctAgencyCount ?? 0,
+      ...activityCounts(act, activityDegradedNow),
       lastActionDate: act?.lastActionDate ?? null,
       score, tier,
       sizeStatus,

@@ -283,3 +283,31 @@ describe('network-level failures', () => {
     vi.useRealTimers();
   }, 20_000);
 });
+
+describe('fetchExpiringForNaics — an unknown Award Amount is null, never $0', () => {
+  const run = async (amounts: unknown[], minValue: number) => {
+    vi.setSystemTime(TODAY);
+    const results = amounts.map((a, i) => contractAward({ 'Award ID': `P${i}`, generated_internal_id: `G${i}`, 'Award Amount': a }));
+    const fetchImpl = vi.fn(async () => jsonResponse({ results, page_metadata: { hasNext: false } }));
+    const { contracts } = await fetchExpiringForNaics({ naics: '236220', monthsAhead: 18, minValue, fetchImpl });
+    vi.useRealTimers();
+    return contracts;
+  };
+
+  it.each([[undefined], [null], [''], ['n/a']])('with no floor, an unknown amount (%j) is kept with total_obligation NULL', async (amt) => {
+    const [row] = await run([amt], 0);
+    expect(row.total_obligation).toBeNull();
+    expect(row.potential_total_value).toBeNull();
+  });
+
+  it('a value floor EXCLUDES an unknown amount (it cannot be shown to clear the floor), never matches it as 0', async () => {
+    const rows = await run([null, 'garbled', 50_000, 250_000], 100_000);
+    expect(rows.map((r) => r.total_obligation)).toEqual([250_000]);
+  });
+
+  it('a genuine 0 is still a number (and still below a positive floor)', async () => {
+    expect((await run([0], 0))[0].total_obligation).toBe(0);
+    expect(await run([0], 100_000)).toEqual([]);
+  });
+});
+

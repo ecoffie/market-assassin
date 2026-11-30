@@ -6,7 +6,7 @@ import { MapPin, Landmark, Building2, Flame, Zap, CalendarClock, type LucideIcon
 import type { AppTier } from '../UnifiedSidebar';
 import { getMIApiHeaders, authedFetch } from '../authHeaders';
 import { SaveToPipelineButton } from '@/components/briefings/SaveToPipelineButton';
-import { formatMindyCurrency } from '@/lib/mindy/formatters';
+import { formatMindyCurrency, formatReportedAmount } from '@/lib/mindy/formatters';
 import ContractorLink from '../contractors/ContractorLink';
 import { NaicsAutocompleteInput } from '../../codes/NaicsAutocompleteInput';
 import AwardDetailDrawer from '../awards/AwardDetailDrawer';
@@ -85,7 +85,7 @@ interface IDVRow {
 
 // The full Contract Summary (#50 award-detail), fetched on drill-down.
 interface AwardDetail {
-  obligated: number; ceiling: number;
+  obligated: number | null; ceiling: number; // obligated null = USASpending omitted it (#2784)
   parentIdvPiid: string | null; parentIdvId: string | null;
   popStart: string | null; popEnd: string | null; popPotentialEnd: string | null;
   recipientCity: string; recipientState: string; recipientCongressionalDistrict: string;
@@ -1138,7 +1138,7 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
                         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                           <div>
                             <div className="text-[10px] uppercase tracking-wider text-faint">Obligated → Ceiling</div>
-                            <div className="text-sm font-semibold text-emerald-300">{formatCurrency(d.obligated)} → {formatCurrency(d.ceiling)}</div>
+                            <div className="text-sm font-semibold text-emerald-300">{formatReportedAmount(d.obligated)} → {formatCurrency(d.ceiling)}</div>
                             <div className="text-[10px] text-slate-600">the real prize size</div>
                           </div>
                           <div>

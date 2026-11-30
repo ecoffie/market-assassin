@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { APPROVED, chooseKeepers, dupCleanupScript, dupSelectionSql, groupPairs, sourceTransactionId, verifyDupPopulation, type DupRow } from './dup-txn-cleanup';
+import { APPROVED, chooseKeepers, fiscalYearOf, sampleRows, dupCleanupScript, dupSelectionSql, groupPairs, sourceTransactionId, verifyDupPopulation, type DupRow } from './dup-txn-cleanup';
 
 const A = '`p.d.awards`';
 const r = (txn: string, o: Partial<DupRow> = {}): DupRow => ({
@@ -76,5 +76,36 @@ describe('dupCleanupScript', () => {
     const bad = groupPairs([r("X'; DROP TABLE awards; --"), r("X'; DROP TABLE awards; --")]);
     expect(() => dupCleanupScript(A, bad, [{ txn_id: bad[0].txn_id, keep_fp: '1', rule: 'identical_lowest_fingerprint' }])).toThrow(/unsafe txn_id/);
     expect(() => dupCleanupScript(A, pairs, [])).toThrow(/keeper is required/);
+  });
+});
+
+describe('identical pairs across a fiscal-year boundary (1c dry run, 2026-11-29: 140/0/0 after the 1b fill)', () => {
+  // Same action_date / mod / amount, different fiscal_year partitions: the 1b fill aligned dates on pairs that were redated.
+  const spanning: DupRow[] = [
+    r('TXN_GGGGGG', { fiscal_year: 2025, action_date: '2025-10-02', obligation: '75.00', row_fp: '-5' }),
+    r('TXN_GGGGGG', { fiscal_year: 2026, action_date: '2025-10-02', obligation: '75.00', row_fp: '40' }),
+  ];
+  it('fiscalYearOf: FY starts Oct 1', () => {
+    expect(fiscalYearOf('2025-10-02')).toBe(2026);
+    expect(fiscalYearOf('2025-09-30')).toBe(2025);
+  });
+  it('is reported as its own class, identical_core_spans_fy', () => {
+    expect(verifyDupPopulation(spanning, { dupKeys: 1, extraObligation: '75.00' }).classes).toEqual({ identical_core_spans_fy: 1 });
+  });
+  it('keeps the copy in the fiscal year its action_date implies, even when it has the HIGHER fingerprint', () => {
+    expect(chooseKeepers(groupPairs(spanning), new Map())).toEqual([{ txn_id: 'TXN_GGGGGG', keep_fp: '40', rule: 'identical_lowest_fingerprint' }]);
+  });
+  it('refuses when no copy sits in the right fiscal year', () => {
+    const wrong = spanning.map((x) => ({ ...x, fiscal_year: 2024 }));
+    expect(() => chooseKeepers(groupPairs(wrong), new Map())).toThrow(/no copy's fiscal_year matches/);
+  });
+});
+
+describe('sampleRows (dry-run display)', () => {
+  it('byte-identical copies: exactly ONE row is marked keep, and the pair says its copies are identical', () => {
+    const pair = groupPairs([r('TXN_HHHHHH', { row_fp: '9' }), r('TXN_HHHHHH', { row_fp: '9' })])[0];
+    const rows = sampleRows(pair, { txn_id: 'TXN_HHHHHH', keep_fp: '9', rule: 'identical_lowest_fingerprint' });
+    expect(rows.filter((x) => x.keep)).toHaveLength(1);
+    expect(rows.every((x) => x.byte_identical_copies)).toBe(true);
   });
 });
