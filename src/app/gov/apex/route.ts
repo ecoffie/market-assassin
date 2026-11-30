@@ -422,6 +422,7 @@ const BODY = `
 `;
 
 const HTML = govPage({
+  canonical: 'https://getmindy.ai/gov/apex',
   title: 'For APEX Accelerators — Supplier Discovery for Public Procurement | Mindy',
   description:
     'You prepare small businesses to compete. We help public agencies discover them. Mindy is the Supplier Discovery layer for public procurement — with two county governments now onboarding.',
