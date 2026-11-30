@@ -5,6 +5,7 @@
  * GET /api/admin/dashboard?password=$ADMIN_PASSWORD
  */
 
+import { fetchShopPurchasesReport, proBuyerEmails as proBuyerEmailsFrom } from '@/lib/shop/purchases-report';
 import { NextRequest, NextResponse } from 'next/server';
 import { loadBootcampAttendees } from '@/lib/bootcamp/attendee-list';
 import { getReadClient, getCountClient } from '@/lib/supabase/server-clients';
@@ -610,7 +611,9 @@ async function getUserHealth() {
     dailyFrequencyConfigured: 0,
     weeklyFrequencyConfigured: 0,
     postBetaPaidDailyEligible: 0,
-    postBetaFreeWeeklyFallback: 0,
+    /** null when the shop buyer list is unavailable (unknown, not 0). */
+    postBetaFreeWeeklyFallback: 0 as number | null,
+    shopBuyerList: 'available' as 'available' | 'unavailable',
     briefingsProfileIncomplete: 0,
     briefingsProfileIncompleteEmails: [] as string[],
     briefingsEnabled: 0,
@@ -660,6 +663,10 @@ async function getUserHealth() {
       fetchWeeklyAlertBuyerEmails(),
     ]);
 
+    if (!proBuyerEmails) {
+      health.shopBuyerList = 'unavailable';
+      health.postBetaFreeWeeklyFallback = null;
+    }
     const latestClassificationVersion = dominantClassificationVersion(classificationRows);
     const entitledAccess = new Set(['lifetime', '1_year', '6_month', 'subscription', 'beta_preview']);
     const now = Date.now();
@@ -750,8 +757,8 @@ async function getUserHealth() {
                 health.postBetaPaidDailyEligible++;
               }
 
-              if (!proBuyerEmails.has(normalizedEmail)) {
-                health.postBetaFreeWeeklyFallback++;
+              if (proBuyerEmails && !proBuyerEmails.has(normalizedEmail)) {
+                health.postBetaFreeWeeklyFallback = (health.postBetaFreeWeeklyFallback ?? 0) + 1;
               }
             }
 
@@ -822,7 +829,10 @@ async function getWeeklyAlertHealth() {
     eligibleWithDefaultNaicsOnly: 0,
     eligibleNoNaics: 0,
     explicitWeeklyUsers: 0,
-    freeFallbackUsers: 0,
+    /** null when the shop buyer list is unavailable: free-fallback eligibility is then unknown, and the eligible
+     *  counts cover explicit weekly users only (a lower bound). */
+    freeFallbackUsers: 0 as number | null,
+    shopBuyerList: 'available' as 'available' | 'unavailable',
     processedFreeFallback: 0,
     processedExplicitWeekly: 0,
     sent: 0,
@@ -867,12 +877,16 @@ async function getWeeklyAlertHealth() {
       ),
     ]);
 
+    if (!proBuyerEmails) {
+      health.shopBuyerList = 'unavailable';
+      health.freeFallbackUsers = null;
+    }
     const eligibleEmails = new Set<string>();
 
     for (const user of settings || []) {
       const email = user.user_email.toLowerCase();
       const isExplicitWeekly = user.alert_frequency === 'weekly';
-      const isFreeFallback = !proBuyerEmails.has(email);
+      const isFreeFallback = proBuyerEmails ? !proBuyerEmails.has(email) : false;
 
       if (!isExplicitWeekly && !isFreeFallback) {
         continue;
@@ -896,7 +910,7 @@ async function getWeeklyAlertHealth() {
         health.explicitWeeklyUsers++;
       }
       if (isFreeFallback) {
-        health.freeFallbackUsers++;
+        health.freeFallbackUsers = (health.freeFallbackUsers ?? 0) + 1;
       }
     }
 
@@ -1000,7 +1014,8 @@ function emptyUserHealth() {
     dailyFrequencyConfigured: 0,
     weeklyFrequencyConfigured: 0,
     postBetaPaidDailyEligible: 0,
-    postBetaFreeWeeklyFallback: 0,
+    postBetaFreeWeeklyFallback: 0 as number | null,
+    shopBuyerList: 'available' as 'available' | 'unavailable',
     briefingsProfileIncomplete: 0,
     briefingsProfileIncompleteEmails: [] as string[],
     briefingsEnabled: 0,
@@ -1021,7 +1036,8 @@ function emptyWeeklyAlertHealth() {
     eligibleTotal: 0,
     eligibleWithNaics: 0,
     explicitWeeklyUsers: 0,
-    freeFallbackUsers: 0,
+    freeFallbackUsers: 0 as number | null,
+    shopBuyerList: 'available' as 'available' | 'unavailable',
     processedFreeFallback: 0,
     eligibleWithCustomNaics: 0,
     eligibleWithDefaultNaicsOnly: 0,
@@ -2115,45 +2131,19 @@ async function getMatchingQuality() {
 // The buyer list changes slowly, so a few minutes of staleness is fine here.
 const WEEKLY_BUYER_CACHE_KEY = 'dashboard:weekly-alert-buyers:v1';
 const WEEKLY_BUYER_TTL_SECONDS = 600; // 10 min
-let _weeklyBuyerInflight: Promise<Set<string>> | null = null;
+let _weeklyBuyerInflight: Promise<Set<string> | null> | null = null;
 
-async function fetchWeeklyAlertBuyerEmailsUncached(): Promise<Set<string>> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 8000);
-  try {
-    const res = await fetch('https://shop.govcongiants.com/api/admin/purchases-report?days=365', {
-      headers: { 'x-admin-password': process.env.SHOP_ADMIN_PASSWORD || 'admin123' },
-      signal: controller.signal,
-    });
-
-    if (!res.ok) {
-      console.log('[Dashboard] Could not fetch weekly-alert buyer list, defaulting to no pro buyers');
-      return new Set();
-    }
-
-    const data = await res.json();
-    const purchases = data.purchases || [];
-    const proEmails = new Set<string>();
-
-    for (const purchase of purchases) {
-      const productId = String(purchase.productId || '').toLowerCase();
-      const email = String(purchase.email || '').toLowerCase();
-
-      if (email && PRO_TIER_PRODUCTS.some(tier => productId.includes(tier))) {
-        proEmails.add(email);
-      }
-    }
-
-    return proEmails;
-  } catch (error) {
-    console.error('[Dashboard] Error fetching weekly-alert buyer list:', error);
-    return new Set();
-  } finally {
-    clearTimeout(timeout);
+/** null = UNAVAILABLE (SHOP_ADMIN_PASSWORD not set, shop down, timeout): unknown, never "no pro buyers". */
+async function fetchWeeklyAlertBuyerEmailsUncached(): Promise<Set<string> | null> {
+  const report = await fetchShopPurchasesReport({ days: 365, timeoutMs: 8000 });
+  if (!report.ok) {
+    console.error(`[Dashboard] weekly-alert buyer list unavailable (${report.reason}): buyer-dependent counts are unknown`);
+    return null;
   }
+  return proBuyerEmailsFrom(report.purchases, PRO_TIER_PRODUCTS);
 }
 
-async function fetchWeeklyAlertBuyerEmails(): Promise<Set<string>> {
+async function fetchWeeklyAlertBuyerEmails(): Promise<Set<string> | null> {
   // 1) share one fetch across the 3 concurrent callers in a single request.
   if (_weeklyBuyerInflight) return _weeklyBuyerInflight;
 
@@ -2165,9 +2155,8 @@ async function fetchWeeklyAlertBuyerEmails(): Promise<Set<string>> {
     } catch { /* KV miss/unavailable → fall through to live fetch */ }
 
     const fresh = await fetchWeeklyAlertBuyerEmailsUncached();
-    // Only cache a non-empty result — an empty set usually means the shop call
-    // failed/timed out, and we don't want to pin "no pro buyers" for 10 min.
-    if (fresh.size > 0) {
+    // Only cache a SUCCESSFUL result; an unavailable list (null) is never pinned for 10 min.
+    if (fresh) {
       try { await kv.set(WEEKLY_BUYER_CACHE_KEY, [...fresh], { ex: WEEKLY_BUYER_TTL_SECONDS }); } catch { /* non-fatal */ }
     }
     return fresh;

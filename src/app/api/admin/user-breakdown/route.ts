@@ -15,32 +15,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { isExcludedFromMetrics } from '@/lib/mindy/campaign-exclusions';
+import { fetchShopPurchasesReport } from '@/lib/shop/purchases-report';
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
-const SHOP_ADMIN_PASSWORD = 'admin123'; // shop uses different password
-
-interface ShopPurchase {
-  id: string;
-  email: string;
-  productId: string;
-  productName: string;
-  amountPaid: number;
-  createdAt: string;
-}
-
-async function fetchShopPurchases(): Promise<ShopPurchase[]> {
-  try {
-    const res = await fetch('https://shop.govcongiants.com/api/admin/purchases-report?days=365', {
-      headers: { 'x-admin-password': SHOP_ADMIN_PASSWORD },
-      next: { revalidate: 0 },
-    });
-    if (!res.ok) return [];
-    const data = await res.json();
-    return data.purchases || [];
-  } catch {
-    return [];
-  }
-}
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
@@ -90,7 +67,7 @@ async function readAllRows<T>(
 }
 
   // Fetch shop purchases in parallel with local queries
-  const shopPurchasesPromise = fetchShopPurchases();
+  const shopPurchasesPromise = fetchShopPurchasesReport({ days: 365 });
 
   // Get leads (free users)
   const { data: leadsRaw, error: leadsError } = await readAllRows<Record<string, unknown>>((from, to) => getSupabase()
@@ -107,17 +84,19 @@ async function readAllRows<T>(
     .range(from, to));
 
   // Get shop purchases (actual Stripe transactions from SHOP database)
-  const shopPurchases = await shopPurchasesPromise;
+  const shopReport = await shopPurchasesPromise;
+  // Unavailable (password not set, shop down) is reported as an error, never as zero purchases.
+  const shopPurchases = shopReport.ok ? shopReport.purchases : [];
 
   // Convert shop purchases to standard format
   const purchases = shopPurchases.map(p => ({
     email: p.email,
-    product_name: p.productName,
+    product_name: p.productName ?? null,
     product_id: p.productId,
-    amount: p.amountPaid,
-    created_at: p.createdAt,
+    amount: p.amountPaid ?? null,
+    created_at: String(p.createdAt ?? ''),
   }));
-  const purchasesError = shopPurchases.length === 0 ? { message: 'No purchases from shop or fetch failed' } : null;
+  const purchasesError = shopReport.ok ? null : { message: `shop purchases unavailable (${shopReport.reason}): purchase counts are unknown, not zero` };
 
   // The real per-user profile+alert config all lives in user_notification_settings now.
   // Both user_briefing_profile and user_alert_settings are dead tables (never existed /
