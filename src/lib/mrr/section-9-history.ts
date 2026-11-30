@@ -457,6 +457,24 @@ const EXTENT_LABEL: Record<string, string> = {
   'NON-COMPETITIVE DELIVERY ORDER': 'Non-competitive delivery order',
 };
 
+/**
+ * MRR-04: the authority for a non-competed award, read from the award record's own reason text, which carries the FAR
+ * citation verbatim ("ONLY ONE SOURCE-OTHER (FAR 6.302-1 OTHER)", "URGENCY (FAR 6.302-2)", "SAP NON-COMPETITION (FAR 13)").
+ * Rendered as "FAR 6.302-1 OTHER (only one source-other)". The citation is the source's own text: nothing is mapped or
+ * guessed. A reason without a FAR citation is shown as stated; no reason → null (the cell keeps only the extent).
+ */
+export function competitionAuthority(reason: string | null | undefined): string | null {
+  const r = String(reason ?? '').trim();
+  if (!r) return null;
+  // Split on the FIRST " (FAR " and keep everything after it verbatim (minus the one closing ")"). A pattern like
+  // \(FAR [^)]+\) stops at the first ")" and broke nested cites such as "(FAR 6.302-5(A)(2)(I))" (Reviewer B on #2865).
+  const at = r.search(/\s\(FAR\s/i);
+  if (at < 0 || !r.endsWith(')')) return r; // no citation: shown exactly as the record states it, never re-cased
+  const label = r.slice(0, at).trim().toLowerCase();
+  const cite = r.slice(at).trim().slice(1, -1).replace(/^far\b/i, 'FAR');
+  return label ? `${cite} (${label})` : cite;
+}
+
 function extentLabel(raw: string | null | undefined): string | null {
   const k = String(raw || '').trim().toUpperCase();
   if (!k) return null;
@@ -507,8 +525,12 @@ async function enrichFromCompetitionRecords(
     }
     const extent = extentLabel(f.extent_competed);
     const setAside = setAsideLabelFromRecord(f.set_aside_reported);
-    if (extent || setAside) {
-      const parts = [extent, setAside ? `set-aside: ${setAside}${f.set_aside_source === 'usaspending_parent_idv' ? ' (from the parent vehicle)' : ''}` : null].filter(Boolean);
+    // The authority is shown only for an award the record says was not competed (or not available for competition).
+    const notCompeted = /NOT COMPETED|NOT AVAILABLE|NON-COMPETITIVE/i.test(String(f.extent_competed ?? '')) || f.class === 'not_competed';
+    const authority = notCompeted ? competitionAuthority(f.sole_source_reason) : null;
+    if (extent || setAside || authority) {
+      const head = [extent, authority].filter(Boolean).join(' / ');
+      const parts = [head || null, setAside ? `set-aside: ${setAside}${f.set_aside_source === 'usaspending_parent_idv' ? ' (from the parent vehicle)' : ''}` : null].filter(Boolean);
       a.procurementMethod = value(`${parts.join('; ')}${fromParent && extent ? ' (from the parent vehicle; the order record did not state it)' : ''}`, ev);
     }
     // Options remaining, from the award's OWN record only (never the vehicle's).
