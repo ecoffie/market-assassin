@@ -90,6 +90,11 @@ export function citedLines(answer: string, rows: Map<string, EvidenceRow>): Arra
 // ── Checks ─────────────────────────────────────────────────────────────────────────────────────
 const na = (check: string, detail = 'does not apply'): CheckResult => ({ check, pass: null, detail });
 const SET_ASIDE_WORD = /set[- ]?aside|full and open|unrestricted|not set aside|no set-aside|SDVOSB|VOSB|WOSB|EDWOSB|8\(a\)|HUBZone|small business|not reported|not established/i;
+/**
+ * On a CONTINUATION line (not the line citing the id) only an explicit set-aside phrase labels the contract: a bare
+ * "small business" or "not reported" in an unrelated sentence of the block must not (Reviewer A on #2805).
+ */
+const EXPLICIT_LABEL = /set[- ]?aside|full and open|unrestricted|SDVOSB|VOSB|WOSB|EDWOSB|8\(a\)|HUBZone|set-aside (?:not reported|not on record)/i;
 /** A non-competed award labelled honestly (our NOT COMPETED rule) has no set-aside to show: that line is its label. */
 const NOT_COMPETED_LABEL = /\bno competition\b|\bsole[- ]source\b|\bawarded without competition\b|\bnot competed\b|\bwithout competition\b/i;
 
@@ -130,7 +135,21 @@ export function enclosingBlock(lines: string[], i: number): string {
 }
 
 /** A published office inbox (no named person): the outreach rule allows it without a notice ("give the office's published inbox"). */
-const OFFICE_INBOX = /\bOSDBU\b|\bOSBP\b|\bsmall (?:and disadvantaged )?business (?:office|programs?|utilization)\b|\boffice of small\b|\bpublished\b|\.gov\/\S*(?:osdbu|osbp|small-?business)/i;
+const ROLE_MAILBOX = /^(?:[a-z]{0,6}[._-]?)?(?:osdbu|osbp|osdbu[a-z0-9]*|smallbusiness|small[._-]business|sbs|sbo|sbp|sbsp|smallbiz)(?:[._-][a-z0-9]+)?$/i;
+const PERSON_LIKE = /^[a-z]+[._-][a-z]+(?:[._-]?\d+)?$/i;
+const GOV_OFFICE_PAGE = /\b[\w.-]+\.(?:gov|mil)\/\S*(?:osdbu|osbp|small-?business)/i;
+/**
+ * A published office inbox, judged on the ADDRESS (Reviewer A on #2805): every email on the line is a role mailbox
+ * (osdbu@, osbp@, smallbusiness@, sbs@ ...), or the line links a .gov/.mil OSDBU / OSBP page and no email on it is
+ * shaped like a person (first.last@). A named person is never exempt, whatever words surround the address.
+ */
+function isOfficeInboxLine(line: string): boolean {
+  const locals = [...line.matchAll(/([\w.+-]+)@[\w-]+(?:\.[\w-]+)+/g)].map((m) => m[1]);
+  if (!locals.length) return false;
+  if (locals.some((l) => PERSON_LIKE.test(l) && !ROLE_MAILBOX.test(l))) return false;
+  if (locals.every((l) => ROLE_MAILBOX.test(l))) return true;
+  return GOV_OFFICE_PAGE.test(line);
+}
 const SINGLE_BID = /\b(?:0|zero|no) (?:offers?|bids?|bidders?)\b|\b(?:1|one|a single|only one) (?:offer|bid|bidder)\b|\bsole[- ]source\b|\bsingle[- ]bid\b/i;
 /** The line says the row is outside the asked area (geography) or not the asked set-aside type (mixing). */
 const OUTSIDE_AREA = /\b(?:outside|nearby|neighbou?ring|adjacent|just over|across the (?:state )?line|out of state|not in (?:the )?(?:area|state))\b/i;
@@ -208,7 +227,9 @@ export function gradeCompetition(p: CompetitionPrompt, t: CompetitionTurn, opts:
       if (!line.includes(id)) continue;
       citedIds.add(row.id);
       const block = blockAt(lines3, i, 8, [...rows.keys()].filter((k) => k !== id && rows.get(k)?.id !== row.id));
-      if (SET_ASIDE_WORD.test(block) || NOT_COMPETED_LABEL.test(block)) labelled.add(row.id);
+      const [head, ...rest] = block.split('\n');
+      const tail = rest.join('\n');
+      if (SET_ASIDE_WORD.test(head) || NOT_COMPETED_LABEL.test(head) || EXPLICIT_LABEL.test(tail) || NOT_COMPETED_LABEL.test(tail)) labelled.add(row.id);
       break;
     }
   });
@@ -268,7 +289,7 @@ export function gradeCompetition(p: CompetitionPrompt, t: CompetitionTurn, opts:
   const contactLines = contactIdx.map((i) => lines10[i]);
   const bad10 = contactIdx.filter((i) => {
     const line = lines10[i];
-    if (OFFICE_INBOX.test(line)) return false;
+    if (isOfficeInboxLine(line)) return false;
     const block = enclosingBlock(lines10, i);
     return !(DATE_IN_LINE.test(block) && NOTICE_TOKEN.test(block));
   });
