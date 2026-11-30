@@ -30,7 +30,7 @@ import {
   type RetrievalManifest,
   type ScopeExpansionRecord,
 } from './market-scope';
-import { awardRelevance, type AwardRelevance } from './award-relevance';
+import { awardRelevance, countRelevance, relevanceSummary, type AwardRelevance } from './award-relevance';
 import { queryAwardsByAwardingOffice, type OfficeAwardLookup, type OfficeAwardRow } from './office-awards';
 import { usaSpendingSubtierRewrite } from '@/lib/usaspending/awarding-agency-filter';
 import {
@@ -947,14 +947,14 @@ export async function buildSection9(
     });
   }
   if (awards.length && awardsFinding.state === 'value') {
-    const described = awards.filter((a) => a.relevance?.basis === 'description').length;
-    const finding = awardsFinding as { state: 'value'; value: string; evidence: EvidenceRef };
-    awardsFinding = value(
-      described === 0
-        ? `${finding.value} None of the ${awards.length} award descriptions mention the requirement: they show what this office buys under the same code, not prior purchases of this work.`
-        : `${finding.value} ${described} of the ${awards.length} award descriptions name the requirement; the rest match on codes only.`,
-      finding.evidence,
-    );
+    const counts = countRelevance(awards.map((a) => ({
+      basis: a.relevance?.basis,
+      hasDescription: a.description?.state === 'value' && a.description.value.trim().length > 0,
+    })));
+    if (counts) {
+      const finding = awardsFinding as { state: 'value'; value: string; evidence: EvidenceRef };
+      awardsFinding = value(`${finding.value} ${relevanceSummary(counts, { officeQueried: Boolean(scope.contractingOfficeCode) })}`, finding.evidence);
+    }
   }
 
   return {

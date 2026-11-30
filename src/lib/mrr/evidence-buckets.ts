@@ -74,7 +74,10 @@ function findingText(
   return undefined;
 }
 
-function whyItMatters(evidenceClass: EvidenceClass, relevance?: HistoryAwardLite['relevanceBasis']): string {
+function whyItMatters(evidenceClass: EvidenceClass, relevance?: HistoryAwardLite['relevanceBasis'], hasDescription = true): string {
+  if (evidenceClass === 'in_scope' && relevance === 'code' && !hasDescription) {
+    return 'Bought by the scoped contracting office under the same code. The source gave no description, so the work is not confirmed.';
+  }
   if (evidenceClass === 'in_scope' && relevance === 'code') {
     return 'Bought by the scoped contracting office under the same code. The description does not show it is this kind of work.';
   }
@@ -108,7 +111,7 @@ function toRow(row: HistoryAwardLite, evidenceClass: EvidenceClass): EvidenceBuc
     description: row.description ?? null,
     relevanceBasis: row.relevanceBasis ?? null,
     relevanceLabel: row.relevanceLabel ?? null,
-    whyItMatters: whyItMatters(evidenceClass, row.relevanceBasis),
+    whyItMatters: whyItMatters(evidenceClass, row.relevanceBasis, Boolean(row.description && row.description.trim())),
     evidenceClass,
   };
 }

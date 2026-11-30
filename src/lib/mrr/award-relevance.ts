@@ -103,3 +103,56 @@ export function awardRelevance(args: {
     label: 'Another purchase by this office: neither the description nor the codes match the requirement.',
   };
 }
+
+/** How a set of buyer-history awards relate to the requirement, counted by basis (2026-11-30, #2813 review). */
+export interface RelevanceCounts {
+  total: number;
+  /** The description names the requirement. */
+  description: number;
+  /** Matched on NAICS/PSC; the description exists but does not mention the requirement. */
+  codeWithDescription: number;
+  /** Matched on NAICS/PSC; the source gave no description, so the work cannot be confirmed either way. */
+  codeNoDescription: number;
+  /** Neither the description nor the codes match. */
+  none: number;
+}
+
+/** Counts by basis. null when any row was not assessed (unknown is never counted as a negative). */
+export function countRelevance(rows: Array<{ basis: RelevanceBasis | null | undefined; hasDescription: boolean }>): RelevanceCounts | null {
+  if (!rows.length || rows.some((r) => !r.basis)) return null;
+  const c: RelevanceCounts = { total: rows.length, description: 0, codeWithDescription: 0, codeNoDescription: 0, none: 0 };
+  for (const r of rows) {
+    if (r.basis === 'description') c.description++;
+    else if (r.basis === 'code') { if (r.hasDescription) c.codeWithDescription++; else c.codeNoDescription++; }
+    else c.none++;
+  }
+  return c;
+}
+
+/**
+ * One or two plain sentences on what the awards show. Says "this office" only when the office code was queried, and
+ * "the same code" only about rows that matched on a code. Never states what a missing description says.
+ */
+export function relevanceSummary(c: RelevanceCounts, opts: { officeQueried: boolean }): string {
+  const who = opts.officeQueried ? 'this office' : 'this buyer';
+  const described = c.description + c.codeWithDescription + c.none; // rows whose source gave a description
+  const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
+  const parts: string[] = [];
+  if (described === 0) {
+    parts.push(`The source gave no award descriptions for these ${n(c.total, 'award', 'awards')}, so none can be confirmed as this work.`);
+  } else {
+    parts.push(`${c.description} of the ${described} award descriptions ${described === 1 ? 'names' : 'name'} the requirement.`);
+  }
+  const rest: string[] = [];
+  if (c.codeWithDescription) rest.push(`${n(c.codeWithDescription, 'matches', 'match')} on code only`);
+  if (c.codeNoDescription && described > 0) rest.push(`${n(c.codeNoDescription, 'matches', 'match')} on code with no description to confirm the work`);
+  if (c.none) rest.push(`${n(c.none, 'matches', 'match')} neither the description nor the codes`);
+  if (rest.length) parts.push(`Of the rest, ${rest.join('; ')}.`);
+  if (c.description === 0) {
+    const codeRows = c.codeWithDescription + c.codeNoDescription;
+    parts.push(codeRows
+      ? `They show what ${who} buys under the same code, not prior purchases of this work.`
+      : `They show other purchases by ${who}, not prior purchases of this work.`);
+  }
+  return parts.join(' ');
+}
