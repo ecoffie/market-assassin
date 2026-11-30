@@ -99,10 +99,14 @@ export interface Section9 {
    * first N the source returned, never a total. Absent when the source returned fewer rows than the limit.
    */
   awardsRetrievalCap?: number;
+  /** Awards matching the filters before the row limit, when the source reports it (MRR-02). Absent = not reported. */
+  awardsMatchingTotal?: number;
+  /** true when awardsMatchingTotal is the search tool's ESTIMATE (search_past_contracts), not an exact count. */
+  awardsMatchingTotalEstimated?: boolean;
 }
 
 /** Row limit for §9 award-history lookups. A full page means "at least this many", never a total. */
-export const SECTION9_AWARD_LIMIT = 25;
+export const SECTION9_AWARD_LIMIT = 50;
 
 export interface BuildSection9Opts {
   officeAwardLookup?: OfficeAwardLookup;
@@ -555,6 +559,8 @@ export async function buildSection9(
   const awards: AwardRow[] = [];
   let awardsFinding: GroundedField<string>;
   let awardsRetrievalCap: number | undefined;
+  let awardsMatchingTotal: number | undefined;
+  let awardsMatchingTotalEstimated = false;
 
   const capabilityGapOffice =
     'search_past_contracts / USASpending spending_by_award cannot filter awarding-office or DoDAAC; office text is not used as a keyword. Buyer history uses bq.usaspending.awards.awarding_office_code when a parseable DoDAAC is present.';
@@ -689,9 +695,17 @@ export async function buildSection9(
       await enrichFromCompetitionRecords(awards, inScope, opts?.competitionLookup ?? usaspendingCompetitionLookup, calls);
       // M5: a full page is the N LARGEST awards, not the office's total.
       if (officeResult.rows.length >= SECTION9_AWARD_LIMIT) awardsRetrievalCap = SECTION9_AWARD_LIMIT;
+      if (typeof officeResult.totalMatching === 'number' && officeResult.totalMatching >= officeResult.rows.length) {
+        awardsMatchingTotal = officeResult.totalMatching;
+      }
+      // MRR-02: a full page distinguishes RETURNED from MATCHING ("the 50 largest by award value, of N matching", or "at
+      // least N" when the source did not report a total).
+      const officeOfTotal = awardsMatchingTotal !== undefined
+        ? `, of ${awardsMatchingTotal.toLocaleString('en-US')} matching awards`
+        : `; at least ${officeResult.rows.length} awards match, and the total was not reported`;
       awardsFinding = value(
         awardsRetrievalCap
-          ? `The ${awards.length} largest award(s) made by contracting office ${scope.contractingOfficeCode} (the lookup returns at most ${SECTION9_AWARD_LIMIT}, largest first, so this is not the office's total), matched on the awarding office code (BUYER / CONTRACTING HISTORY). Work at the installation bought by another agency is listed separately as installation context.`
+          ? `The ${awards.length} largest award(s) by award value made by contracting office ${scope.contractingOfficeCode}${officeOfTotal} (the lookup returns at most ${SECTION9_AWARD_LIMIT}, largest first, so this is not the office's total), matched on the awarding office code (BUYER / CONTRACTING HISTORY). Work at the installation bought by another agency is listed separately as installation context.`
           : `${awards.length} award(s) made by contracting office ${scope.contractingOfficeCode}, matched on the awarding office code (BUYER / CONTRACTING HISTORY). Work at the installation bought by another agency is listed separately as installation context.`,
         officeEv,
       );
@@ -811,6 +825,14 @@ export async function buildSection9(
         awards.push(awardRowFromSource(row, ev, 'in_scope'));
       }
       if (rows.length >= SECTION9_AWARD_LIMIT) awardsRetrievalCap = SECTION9_AWARD_LIMIT;
+      const reportedTotal = (pastCall.result as { _meta?: { total?: unknown } })._meta?.total;
+      if (typeof reportedTotal === 'number' && Number.isFinite(reportedTotal) && reportedTotal >= rows.length) {
+        awardsMatchingTotal = reportedTotal;
+        awardsMatchingTotalEstimated = true;
+      }
+      const searchOfTotal = awardsMatchingTotal !== undefined
+        ? `, of about ${awardsMatchingTotal.toLocaleString('en-US')} awards matching the filters (the search's own estimate)`
+        : `; at least ${rows.length} awards match, and the total was not reported`;
       // M4: the search returns at most SECTION9_AWARD_LIMIT rows and the agency/scope check runs AFTER it. Rows that came
       // back but none confirmed in scope means "not established", never "no award history" (a measured zero needs an
       // empty search).
@@ -818,7 +840,7 @@ export async function buildSection9(
       awardsFinding = awards.length > 0
         ? value(
             awardsRetrievalCap
-              ? `${awards.length} in-scope buyer-history award row(s) among the first ${rows.length} returned for the stated filters (the search returns at most ${SECTION9_AWARD_LIMIT}, so this is not a total).`
+              ? `${awards.length} in-scope buyer-history award row(s) among the first ${rows.length} returned${searchOfTotal} (the search returns at most ${SECTION9_AWARD_LIMIT}, so this is not a total).`
               : `${awards.length} in-scope buyer-history award row(s) for the stated filters.`,
             pastCall.evidence,
           )
@@ -1049,5 +1071,8 @@ export async function buildSection9(
     expansions,
     calls,
     ...(awardsRetrievalCap ? { awardsRetrievalCap } : {}),
+    ...(awardsRetrievalCap && awardsMatchingTotal !== undefined
+      ? { awardsMatchingTotal, ...(awardsMatchingTotalEstimated ? { awardsMatchingTotalEstimated: true } : {}) }
+      : {}),
   };
 }
