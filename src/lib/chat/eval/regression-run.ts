@@ -102,6 +102,8 @@ export interface BatchOutcome {
   remaining: number;
   completed: boolean;
   diff?: RunDiff;
+  /** Set when stopOn halted the fire (e.g. "auth_failed"); that turn was not stored and runs again next fire. */
+  stopped?: string;
 }
 
 /**
@@ -119,6 +121,11 @@ export async function runBatch(opts: {
   estimateMs?: number;
   profileTrade?: string | null;
   requireEvidence?: boolean;
+  /**
+   * Halt the whole fire on a turn whose failure says nothing about the answer (an auth failure): returns the reason, or
+   * null to continue. That turn is not stored, so it never becomes a silent "not graded" row and runs again next fire.
+   */
+  stopOn?: (a: AskResult) => string | null;
 }): Promise<BatchOutcome> {
   const start = opts.now();
   const run = (await opts.store.openRun()) ?? (await opts.store.startRun(opts.newRunId(), new Date(start).toISOString()));
@@ -137,6 +144,8 @@ export async function runBatch(opts: {
     const history = parent ? [{ role: 'user' as const, content: parent.prompt }, { role: 'assistant' as const, content: parent.answer }] : [];
     const t0 = opts.now();
     const a = await opts.ask(p, history, parent?.sessionId ?? null).catch((e): AskResult => ({ answer: '', evidence: [], engine: 'standard', error: `request: ${e instanceof Error ? e.message : String(e)}`, ms: opts.now() - t0, sessionId: null }));
+    const stop = opts.stopOn?.(a) ?? null;
+    if (stop) return { run_id: run.run_id, ran, remaining: remaining(opts.prompts, await opts.store.results(run.run_id)).length, completed: false, stopped: stop };
     slowest = timed ? Math.max(slowest, opts.now() - t0) : opts.now() - t0;
     timed = true;
     const r = gradeTurn(p, a, run.run_id, { profileTrade: opts.profileTrade, requireEvidence: opts.requireEvidence });

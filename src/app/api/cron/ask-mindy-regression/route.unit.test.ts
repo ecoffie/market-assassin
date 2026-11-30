@@ -56,4 +56,39 @@ describe('ask-mindy-regression cron', () => {
     expect(h.sent[0]).toMatchObject({ subject: 'Ask Mindy regression: 1 prompt(s) regressed (amr-2)' });
     expect(String((h.sent[0] as { html: string }).html)).toMatch(/competition\/C1: coverage: x/);
   });
+  it('a 401 stops the fire, alerts through sendOpsAlert and fails the fire (502), never a silent "not graded" run', async () => {
+    vi.stubEnv('ASK_MINDY_REGRESSION_EMAIL', 'regression@example.com');
+    vi.stubEnv('ASK_MINDY_REGRESSION_TOKEN', 'tok');
+    h.runBatch.mockResolvedValue({ run_id: 'amr-3', ran: [], remaining: 43, completed: false, stopped: 'auth_failed' });
+    const { POST } = await import('./route');
+    const r = await POST(req('Bearer sekret'));
+    expect(r.status).toBe(502);
+    expect(await r.json()).toMatchObject({ ok: false, error: 'auth_failed', alerted: true });
+    expect(h.sent[0]).toMatchObject({ subject: 'Ask Mindy regression: authentication failed (amr-3)' });
+    // The route asks runBatch to stop on an auth failure.
+    const stopOn = h.runBatch.mock.calls[0][0].stopOn as (a: { error: string | null }) => string | null;
+    expect(stopOn({ error: 'HTTP 401' })).toBe('auth_failed');
+    expect(stopOn({ error: 'HTTP 403' })).toBe('auth_failed');
+    expect(stopOn({ error: 'HTTP 500' })).toBeNull();
+    expect(stopOn({ error: null })).toBeNull();
+  });
+  it('a token with a trailing literal "\\n" (the 202-character production value) is cleaned and the run proceeds', async () => {
+    vi.stubEnv('ASK_MINDY_REGRESSION_EMAIL', 'regression@example.com');
+    vi.stubEnv('ASK_MINDY_REGRESSION_TOKEN', 'eyJhIjoxfQ.c2ln\\n');
+    h.runBatch.mockResolvedValue({ run_id: 'amr-4', ran: ['competition:C1'], remaining: 42, completed: false });
+    const { POST } = await import('./route');
+    const r = await POST(req('Bearer sekret'));
+    expect(r.status).toBe(200);
+    expect(h.runBatch).toHaveBeenCalledTimes(1);
+  });
+  it('a token that is still malformed after cleaning is not sent: an alert and a failed fire', async () => {
+    vi.stubEnv('ASK_MINDY_REGRESSION_EMAIL', 'regression@example.com');
+    vi.stubEnv('ASK_MINDY_REGRESSION_TOKEN', 'not a token');
+    const { POST } = await import('./route');
+    const r = await POST(req('Bearer sekret'));
+    expect(r.status).toBe(500);
+    expect(await r.json()).toMatchObject({ ok: false, error: 'token_malformed' });
+    expect(h.runBatch).not.toHaveBeenCalled();
+    expect(h.sent[0]).toMatchObject({ subject: 'Ask Mindy regression: the token env var is malformed' });
+  });
 });

@@ -48,6 +48,28 @@ export function parseChatStream(raw: string): Omit<ChatTurn, 'error'> & { stream
 
 const isRedirect = (r: Response) => r.type === 'opaqueredirect' || (r.status >= 300 && r.status < 400);
 
+/**
+ * The regression token as stored in an env var, cleaned of what pasting and `echo "...\n" | vercel env add` add: outer
+ * whitespace (a real newline), a LITERAL backslash-n / backslash-r (two characters, which .trim() keeps) and wrapping
+ * quotes. Production carried "<token>\n" as 202 characters on 2026-11-30, so every chat call was a 401.
+ * `valid` = what is left is token-shaped (base64url segments joined by dots); anything else is a config error, never sent.
+ */
+export function normalizeRegressionToken(raw: string | undefined | null): { token: string; changed: boolean; valid: boolean } {
+  const original = String(raw ?? '');
+  let t = original;
+  for (let i = 0; i < 8; i++) {
+    const next = t.trim().replace(/^(?:\\[nrt])+|(?:\\[nrt])+$/g, '').replace(/^["']+|["']+$/g, '');
+    if (next === t) break;
+    t = next;
+  }
+  return { token: t, changed: t !== original, valid: t.length > 0 && /^[A-Za-z0-9_\-=+/]+(?:\.[A-Za-z0-9_\-=+/]+)*$/.test(t) };
+}
+
+/** A chat turn refused for authentication (askChat reports it as "HTTP 401" / "HTTP 403"). */
+export function isAuthFailure(error: string | null | undefined): boolean {
+  return /^HTTP 40[13]\b/.test(String(error ?? ''));
+}
+
 export async function askChat(opts: {
   host: string; email: string; token: string; message: string; sessionId: string;
   history?: Array<{ role: 'user' | 'assistant'; content: string }>; surface?: 'app' | 'map';
