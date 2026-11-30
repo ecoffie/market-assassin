@@ -475,6 +475,11 @@ export async function GET(request: NextRequest) {
     now,
     preview: dryRun,
     send: (msg) => sendOpsAlert({ to: ALERT_TO, transactional: true, emailType: 'dispatcher_watchdog', ...msg }),
+    // A check that could not run (null) must not close its open incidents with a false "recovered".
+    uncheckedKinds: [
+      ...(unclosed === null ? (['unclosed'] as const) : []),
+      ...(stuckHandoff === null ? (['stuck_handoff'] as const) : []),
+    ],
   });
   if (!incidents.storeAvailable) {
     console.error('[dispatcher-watchdog] incident store unavailable — legacy every-pass alert:', incidents.error);

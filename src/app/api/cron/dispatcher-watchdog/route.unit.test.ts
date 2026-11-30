@@ -259,3 +259,26 @@ describe('dispatcher-watchdog: a failed stuck-handoff read never silences the ot
   });
 });
 
+
+describe('dispatcher-watchdog: a broken stuck-handoff read does not falsely RECOVER an open incident', () => {
+  it('opens on a stale handoff, then a pass with the read broken leaves it open with no recovered post', async () => {
+    tables.cron_jobs = [
+      { job_name: 'weekly-alerts-mon', cron_expr: '0,10,20,30 0 * * 1', enabled: true, last_run_at: '2026-11-30T00:20:00Z', last_status: 'continuing', locked_at: null, timeout_ms: 290000 },
+    ];
+    tables.cron_job_runs = [
+      { job_name: 'weekly-alerts-mon', started_at: '2026-11-30T00:20:00Z', status: 'continuing', error: 'handoff' },
+      { job_name: 'heartbeat', started_at: '2026-11-30T01:59:00Z', status: 'success', error: null },
+    ];
+    await call('2026-11-30T02:00:00Z');
+    const incident = () => (tables.ops_incidents as Array<Record<string, unknown>>).find((r) => r.incident_key === 'stuck_handoff:weekly-alerts-mon');
+    expect(incident()?.status).toBe('open');
+    const before = sent.length;
+
+    continuingReadBroken = true;
+    tables.cron_job_runs.push({ job_name: 'heartbeat', started_at: '2026-11-30T02:59:00Z', status: 'success', error: null });
+    const r = await (await call('2026-11-30T03:00:00Z')).json();
+    expect(r.stuckHandoff).toBeNull();
+    expect(incident()?.status).toBe('open');
+    expect(sent.slice(before).some((m) => /recovered/i.test(`${m.subject} ${m.text ?? ''}`))).toBe(false);
+  });
+});

@@ -321,3 +321,29 @@ describe('exhausted notification retries are exposed, never swallowed', () => {
     expect(src).toContain('confirmFailed: incidents.confirmFailed,');
   });
 });
+
+describe('an UNKNOWN check never posts a false "recovered" (uncheckedKinds)', () => {
+  const SRC2 = 'dispatcher-watchdog';
+  const obsOf = (kind: 'stuck_handoff' | 'unclosed', job: string): WatchdogObservation =>
+    ({ key: `${kind}:${job}`, kind, jobName: job, detail: 'seen' });
+
+  for (const kind of ['stuck_handoff', 'unclosed'] as const) {
+    it(`${kind}: open incident + check unknown → still open, no recovered post; a real miss later recovers`, async () => {
+      const store = memoryStore();
+      const { sent, send } = capture();
+      const o = obsOf(kind, 'weekly-alerts-mon');
+      await runWatchdogIncidents({ store, source: SRC2, observations: [o], now: new Date('2026-11-30T02:00:00Z'), send });
+      expect(store.rows.get(o.key)?.status).toBe('open');
+      const before = sent.length;
+
+      // The check could not run this pass: nothing observed, but that is UNKNOWN, not recovered.
+      await runWatchdogIncidents({ store, source: SRC2, observations: [], now: new Date('2026-11-30T03:00:00Z'), send, uncheckedKinds: [kind] });
+      expect(store.rows.get(o.key)?.status).toBe('open');
+      expect(sent.slice(before).some((m) => /RECOVERED/i.test(m.text) || /recovered/i.test(m.subject))).toBe(false);
+
+      // Control: a pass where the check RAN and saw nothing does recover it.
+      await runWatchdogIncidents({ store, source: SRC2, observations: [], now: new Date('2026-11-30T04:00:00Z'), send });
+      expect(store.rows.get(o.key)?.status).toBe('resolved');
+    });
+  }
+});

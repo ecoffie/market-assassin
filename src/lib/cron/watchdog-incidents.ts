@@ -485,6 +485,12 @@ export async function runWatchdogIncidents(opts: {
   /** Decide + render only; no writes, no send. */
   preview?: boolean;
   sendTimeoutMs?: number;
+  /**
+   * Kinds whose check could NOT run this pass (a failed read → UNKNOWN). "Not observed" must not mean
+   * "recovered" for them: their open incidents stay open with no ✅ RECOVERED post (and no re-page on the
+   * next good pass). A pending unconfirmed post on such a row is still retried.
+   */
+  uncheckedKinds?: readonly IncidentKind[];
 }): Promise<IncidentRunResult> {
   const { store, source, now, send, preview } = opts;
   const nowIso = now.toISOString();
@@ -511,9 +517,13 @@ export async function runWatchdogIncidents(opts: {
     ...rows.filter((r) => r.kind !== 'daily_summary' && (r.status === 'open' || !!r.notify_pending)).map((r) => r.incident_key),
   ]);
 
+  const unchecked = new Set<string>(opts.uncheckedKinds ?? []);
   for (const key of keys) {
     const prev = byKey.get(key) ?? null;
-    let d = decideIncident(source, key, prev, obsByKey.get(key) ?? null, nowIso);
+    const obs = obsByKey.get(key) ?? null;
+    // Unknown is not recovered: skip the recovery decision for an open incident whose check could not run.
+    const unknownThisPass = !obs && prev?.status === 'open' && unchecked.has(prev.kind);
+    let d = unknownThisPass ? null : decideIncident(source, key, prev, obs, nowIso);
     if (!d && prev?.notify_pending) {
       const { version: _v, ...rest } = prev;
       d = { event: null, next: rest };
