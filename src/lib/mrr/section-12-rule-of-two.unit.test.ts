@@ -411,7 +411,7 @@ describe('§12 mutation 4 — failed read never becomes not_met', () => {
     expect(s.determination.state).not.toBe('value');
     expect(JSON.stringify(s.determination)).not.toMatch(/"value":"not_met"/);
     expect((s.recommendation as { value: string }).value).toMatch(
-      /Insufficient evidence to support a set-aside/,
+      /No set-aside recommendation can be made from this report/,
     );
     expect(JSON.stringify(s)).not.toMatch(/no small businesses/i);
   });
@@ -467,7 +467,7 @@ describe('§12 mutation 4 — failed read never becomes not_met', () => {
       /Insufficient evidence to support a set-aside/,
     );
     expect((s.recommendation as { value: string }).value).toMatch(
-      /could not be established|lookup failed/i,
+      /couldn't be identified|could not be counted/i,
     );
   });
 });
@@ -647,7 +647,7 @@ describe('§12 happy path + socio + goaling', () => {
     expect(byDes.EDWOSB.state).toBe('true_zero');
   });
 
-  it('exhaustive empty sample (no suppliers, coverage=1) → true_zero + not_met', async () => {
+  it('an EMPTY supplier pool (even with coverage=1 and the tool saying not_met) → Not determined with the real reason, never "Not met" or a recorded zero (Ralph, 2026-11-29)', async () => {
     const s11 = emptyS11({
       suppliers: [],
       rawUeiCount: trueZero('no capable suppliers in sample', EV),
@@ -669,11 +669,13 @@ describe('§12 happy path + socio + goaling', () => {
     const s = await buildSection12(REQ, '561720', s11, {
       goalingResult: GOALING_OK,
     });
-    expect(s.capableFamilyCount.state).toBe('true_zero');
-    expect(s.determination).toMatchObject({ state: 'value', value: 'not_met' });
-    expect((s.recommendation as { value: string }).value).toMatch(
-      /Rule of Two not supported/,
-    );
+    expect(s.capableFamilyCount.state).toBe('unknown');
+    expect(s.determination).toMatchObject({ state: 'value', value: 'undetermined' });
+    const rec = (s.recommendation as { value: string }).value;
+    expect(rec).toMatch(/^No set-aside conclusion: /);
+    expect(rec).toMatch(/not evidence that no capable small businesses exist/);
+    expect(rec).not.toMatch(/not supported|not met|exhaustive/i);
+    expect(JSON.stringify(s.limitations)).not.toMatch(/sample/i);
   });
 
   it('mutation: unknown size on evaluated sample → capableFamilyCount unknown, NEVER market-level true_zero', async () => {
@@ -873,3 +875,65 @@ describe('§12 happy path + socio + goaling', () => {
     expect(JSON.stringify(s.determination)).not.toMatch(/"value":"not_met"/);
   });
 });
+
+describe("Ralph's ACC-Orlando report (2026-11-29): an empty pool and a fully scored pool say what is true", () => {
+  const notMetTool = depthCall({ rule_of_two_determination: 'not_met', sample_coverage: 1, capable_depth: 0, _meta: { grounded: true, degraded: false } });
+
+  it('empty pool with registered firms: the reason names how many are registered and that none came back', async () => {
+    const s = await buildSection12(REQ, '541330', emptyS11({ suppliers: [], eligiblePopulation: value(996, EV), matchingCoverage: value(1, EV), calls: [notMetTool] }), { goalingResult: GOALING_OK });
+    expect(s.determination).toMatchObject({ state: 'value', value: 'undetermined' });
+    expect((s.recommendation as { value: string }).value).toMatch(/996 small businesses are registered in SAM for this NAICS and area, but none came back to score/);
+    expect(s.capableFamilyCount).toMatchObject({ state: 'unknown' });
+  });
+
+  it('empty pool with none registered: says the search returned none, still not determined', async () => {
+    const s = await buildSection12(REQ, '541330', emptyS11({ suppliers: [], eligiblePopulation: trueZero('none', EV), matchingCoverage: value(1, EV), calls: [notMetTool] }), { goalingResult: GOALING_OK });
+    expect(s.determination).toMatchObject({ value: 'undetermined' });
+    expect((s.recommendation as { value: string }).value).toMatch(/returned no small businesses registered for this NAICS in this area/);
+  });
+
+  it('a fully scored pool (2 of 2) is never called a sample', async () => {
+    const suppliers = ['A', 'B'].map((u) => supplier({ uei: `UEI${u}`, family: family(`UEI${u}`), size: 'Small Business', tier: 'capable' }));
+    const s = await buildSection12(REQ, '541330', emptyS11({
+      suppliers,
+      rawUeiCount: value(2, EV), evaluatedUeiCount: value(2, EV), deduplicatedFamilyCount: value(2, EV),
+      eligiblePopulation: value(2, EV), scoredSample: value(2, EV), matchingCoverage: value(0.4, EV),
+      calls: [depthCall({ rule_of_two_determination: 'met', sample_coverage: 0.4, capable_depth: 5, _meta: { grounded: true, degraded: false } })],
+    }), { goalingResult: GOALING_OK });
+    const all = JSON.stringify({ rec: s.recommendation, lim: s.limitations });
+    expect(all).not.toMatch(/a sample|sample, not the full market|2 of the 2/);
+    expect((s.recommendation as { value: string }).value).toMatch(/every registered small business in scope was scored, but the market-depth check reports it reached 40% of the firms matching this NAICS/);
+    expect(s.determination).toMatchObject({ value: 'undetermined' });
+  });
+});
+
+describe('§12 failed / degraded market-depth: the customer report says "couldn\'t assess", in plain words', () => {
+  // The report is a customer document: no tool names, raw error strings, internal status words or em dashes.
+  const INTERNAL = /assess_market_depth|not_met|undetermined|parent-edge|fabricated|\u2014|ECONNRESET|HTTP 5\d\d/i;
+  // The PROSE the report prints (reasons, recommendation, limitations); evidence `source` metadata is provenance.
+  const prose = (f: unknown) => {
+    const o = f as { reason?: string; value?: unknown } | undefined;
+    return [o?.reason, typeof o?.value === 'string' ? o.value : null].filter(Boolean).join(' ');
+  };
+  const customerText = (s: Awaited<ReturnType<typeof buildSection12>>) =>
+    [prose(s.determination), prose(s.recommendation), ...(s.limitations ?? []), prose(s.capableFamilyCount),
+      prose((s as { sampleCoverage?: unknown }).sampleCoverage)].join(' | ');
+
+  it('a FAILED check reads "Couldn\'t assess", stays unknown, and leaks no internals (even with a raw error)', async () => {
+    const failing = { ...depthCall({}, false), error: 'ECONNRESET upstream HTTP 503' } as ToolCall;
+    const s11 = emptyS11({ suppliers: [], calls: [failing], rawUeiCount: unknown('failed', [EV]), deduplicatedFamilyCount: unknown('failed', [EV]) });
+    const s = await buildSection12(REQ, '561720', s11, { depthOk: false, goalingResult: GOALING_OK });
+    expect(s.determination.state).toBe('unknown');
+    expect(JSON.stringify(s.determination)).toMatch(/Not determined\. The small-business market lookup did not complete/);
+    expect(customerText(s)).not.toMatch(INTERNAL);
+  });
+
+  it('a DEGRADED check reads "Couldn\'t assess", stays unknown, and leaks no internals', async () => {
+    const s11 = emptyS11({ suppliers: [], calls: [depthCall({ _meta: { grounded: true, degraded: true } })] });
+    const s = await buildSection12(REQ, '561720', s11, { goalingResult: GOALING_OK });
+    expect(s.determination.state).toBe('unknown');
+    expect(JSON.stringify(s.determination)).toMatch(/Not determined\. The small-business market data was incomplete/);
+    expect(customerText(s)).not.toMatch(INTERNAL);
+  });
+});
+

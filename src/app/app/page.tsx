@@ -30,6 +30,7 @@ import { parseAppDeepLink } from '@/lib/app/deep-link-params';
 import { magicLinkErrorMessage } from '@/lib/mindy/magic-link-error';
 import { MAP_SHELL_HOME_EVENT, isMapShellPanel } from '@/lib/app/map-shell';
 import { KNOWN_PANELS } from '@/lib/app/known-panels';
+import { dedicatedRouteForPanelParam } from '@/components/app/nav-groups';
 import { homePanel, isTodayHomeEnabled, isTodayPanelParam } from '@/lib/app/today-home';
 import { TAB_ASK_CHAT_EVENT } from '@/lib/app/tab-ask';
 import TrialOfferBanner from '@/components/app/TrialOfferBanner';
@@ -957,6 +958,13 @@ function AppDashboard() {
     }
 
     const panelParam = searchParams.get('panel');
+    // A panel that has its own page (micc-mrr → /app/market-research) is not rendered here, so ?panel=<id> opened
+    // nothing (Claude Local, 2026-11-28). Send the visitor to that page, as the sidebar link does.
+    const dedicatedRoute = dedicatedRouteForPanelParam(panelParam, KNOWN_PANELS as ReadonlySet<string>);
+    if (dedicatedRoute) {
+      if (typeof window !== 'undefined') window.location.replace(dedicatedRoute);
+      return;
+    }
     if (panelParam && (KNOWN_PANELS.has(panelParam as AppPanel) || isTodayPanelParam(panelParam, TODAY_HOME))) {
       setActivePanel(panelParam as AppPanel);
       activePanelRef.current = panelParam as AppPanel;

@@ -13,6 +13,9 @@ import {
   refreshOfficeEarlySignal,
 } from '@/lib/gov-contacts/refresh-dodaac-directory';
 import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
+import { reportCronOutcome } from '@/lib/cron-self-report';
+
+const JOB = 'refresh-dodaac-directory';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 120;
@@ -72,10 +75,17 @@ export async function GET(request: NextRequest) {
       console.error('[refresh-dodaac-directory] early-signal pass failed:', earlySignalError);
     }
 
+    // A long BigQuery route: the dispatcher records it as "dispatched" with no HTTP status and never learns how it
+    // ended (live 2026-11-30: stuck since 11-06). Report the real outcome at the end. A dry run reports nothing.
+    if (!dryRun) {
+      const failures = [samNamesError && `sam_office_name: ${samNamesError}`, earlySignalError && `early_signal: ${earlySignalError}`].filter(Boolean);
+      await reportCronOutcome(JOB, failures.length ? 'partial' : 'success', failures.length ? failures.join('; ') : undefined);
+    }
     return NextResponse.json({
       success: true, dryRun, refresh, samNames, samNamesError, earlySignal, earlySignalError,
     });
   } catch (e) {
+    if (!dryRun) await reportCronOutcome(JOB, 'error', (e as Error).message);
     return NextResponse.json({ success: false, error: (e as Error).message }, { status: 500 });
   }
 }

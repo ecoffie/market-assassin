@@ -46,6 +46,7 @@ export async function watchManualSource(
   await sendOpsAlert({
     subject: alert.subject,
     html: alert.bodyLines.map((l) => `<p>${l}</p>`).join(''),
+    dedupe: { key: alert.alertKey, fingerprint: fingerprint(alert.fingerprintParts) },
   });
 
   return { sourceKey: contract.sourceKey, sourceState, interventionState, alerted: true, reason: gate.reason };
