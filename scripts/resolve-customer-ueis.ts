@@ -22,40 +22,10 @@ import { writeFileSync } from 'node:fs';
 import { resolve, relative, isAbsolute } from 'node:path';
 import { createClient } from '@supabase/supabase-js';
 import { loadCustomerHealthData } from '../src/lib/customer-health/load';
-import { lookupLocalEntitiesByName, lookupLocalEntitiesByWebsite, type LocalEntityHit } from '../src/lib/sam/entity-local-fallback';
-import {
-  buildWritePlan, businessDomain, canonicalJson, hostOf, resolveUei,
-  type MirrorEntity, type MirrorLookup, type MirrorReader, type NameSource, type UeiResolution,
-} from '../src/lib/identity/uei-name-resolve';
+import { resolveCompanyUei } from '../src/lib/identity/uei-mirror';
+import { buildWritePlan, businessDomain, canonicalJson, hostOf, type NameSource, type UeiResolution } from '../src/lib/identity/uei-name-resolve';
 
-const LOOKUP_CAP = 25; // lookupLocalEntitiesByName's own maximum: a full page means the list may be incomplete
 const arg = (k: string) => { const i = process.argv.indexOf(k); return i >= 0 ? process.argv[i + 1] : undefined; };
-
-function toMirror(h: LocalEntityHit): MirrorEntity {
-  const e = h.entity as unknown as {
-    ueiSAM: string; legalBusinessName: string; dbaName?: string; registrationStatus?: string; registrationExpirationDate?: string;
-    entityUrl?: string; physicalAddress?: { stateOrProvince?: string }; pointsOfContact?: Array<{ email?: string }>;
-  };
-  return {
-    uei: e.ueiSAM,
-    legalBusinessName: e.legalBusinessName,
-    dbaName: e.dbaName,
-    state: e.physicalAddress?.stateOrProvince,
-    registrationStatus: e.registrationStatus ?? null,
-    registrationExpiry: e.registrationExpirationDate ?? null,
-    entityUrl: e.entityUrl,
-    pocEmails: (e.pointsOfContact ?? []).map((p) => String(p.email ?? '')).filter(Boolean),
-    asOf: h.asOf,
-  };
-}
-
-const wrap = (r: Awaited<ReturnType<typeof lookupLocalEntitiesByName>>): MirrorLookup =>
-  r.status === 'found' ? { status: 'found', hits: r.hits.map(toMirror), truncated: r.hits.length >= LOOKUP_CAP } : r;
-
-const mirror: MirrorReader = {
-  byName: async (name) => wrap(await lookupLocalEntitiesByName(name, LOOKUP_CAP)),
-  byWebsite: async (domain) => wrap(await lookupLocalEntitiesByWebsite(domain, LOOKUP_CAP)),
-};
 
 interface VaultRow { user_email: string; uei: string | null; legal_name: string | null; dba: string | null; hq_state: string | null; website: string | null; contact_email: string | null }
 
@@ -99,7 +69,7 @@ async function main() {
       if (v?.dba?.trim()) names.push({ value: v.dba, source: 'vault_dba' });
       if (c.name?.trim()) names.push({ value: c.name, source: 'stripe_customer_name' });
       const domains = [businessDomain(c.email), businessDomain(v?.contact_email), hostOf(v?.website)].filter((d): d is string => !!d);
-      const resolution = await resolveUei({ names, domains, state: v?.hq_state ?? null }, mirror);
+      const resolution = await resolveCompanyUei({ names, domains, state: v?.hq_state ?? null });
       results.push({ user_email: c.email, existing_uei: v?.uei ?? null, resolution });
     }
   }));

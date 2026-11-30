@@ -20,10 +20,13 @@ import { isRegistrationActive } from '@/lib/sam/registration-status';
 
 export type UeiMatchClass = 'EXACT' | 'LIKELY' | 'AMBIGUOUS' | 'NONE' | 'UNAVAILABLE';
 
-/** Where a customer-side name came from. A Stripe customer name is often a PERSON, so it is weaker evidence. */
-export type NameSource = 'vault_legal_name' | 'vault_dba' | 'stripe_customer_name';
+/**
+ * Where a customer-side name came from. `user_typed` = the user named their own company in the app (a profile field,
+ * an own-company search, "we are X" in chat). A Stripe customer name is often a PERSON, so it is weaker evidence.
+ */
+export type NameSource = 'vault_legal_name' | 'vault_dba' | 'user_typed' | 'stripe_customer_name';
 
-export interface CustomerIdentityInput {
+export interface CompanyIdentityInput {
   names: Array<{ value: string; source: NameSource }>;
   /** Business email domains (personal-mail providers already removed by businessDomain()). */
   domains: string[];
@@ -36,6 +39,7 @@ export interface MirrorEntity {
   uei: string;
   legalBusinessName: string;
   dbaName?: string;
+  city?: string;
   state?: string;
   registrationStatus: string | null;
   registrationExpiry: string | null;
@@ -58,6 +62,8 @@ export interface CandidateEvidence {
   uei: string;
   legal_name: string;
   dba_name: string | null;
+  city: string | null;
+  state: string | null;
   /** Which customer name matched it exactly, and on which field; null when found only by website or partial name. */
   exact_name: { source: NameSource; field: 'legal' | 'dba'; normalized: string } | null;
   found_by: Array<'name' | 'website'>;
@@ -116,7 +122,7 @@ function corroboratedFor(source: NameSource, corr: CandidateEvidence['corroborat
   return source === 'stripe_customer_name' ? domain : domain || corr.includes('state');
 }
 
-export async function resolveUei(input: CustomerIdentityInput, mirror: MirrorReader): Promise<UeiResolution> {
+export async function resolveUei(input: CompanyIdentityInput, mirror: MirrorReader): Promise<UeiResolution> {
   const names = dedupeNames(input.names);
   const domains = [...new Set(input.domains.map(hostOf).filter(Boolean))];
   const state = /^[A-Za-z]{2}$/.test(String(input.state ?? '').trim()) ? String(input.state).trim().toUpperCase() : null;
@@ -160,6 +166,8 @@ export async function resolveUei(input: CustomerIdentityInput, mirror: MirrorRea
       uei: e.uei.toUpperCase(),
       legal_name: e.legalBusinessName,
       dba_name: e.dbaName ?? null,
+      city: e.city ?? null,
+      state: e.state ? String(e.state).toUpperCase() : null,
       exact_name: hit ? { source: hit.source, field: (hit.norm === legalN ? 'legal' : 'dba') as 'legal' | 'dba', normalized: hit.norm } : null,
       found_by: [...foundBy].sort(),
       corroboration,
@@ -210,9 +218,9 @@ export function nameQueryVariants(value: string): string[] {
   return [...out];
 }
 
-const SOURCE_RANK: Record<NameSource, number> = { vault_legal_name: 0, vault_dba: 1, stripe_customer_name: 2 };
+const SOURCE_RANK: Record<NameSource, number> = { vault_legal_name: 0, vault_dba: 1, user_typed: 2, stripe_customer_name: 3 };
 
-function dedupeNames(names: CustomerIdentityInput['names']): Array<{ value: string; source: NameSource; norm: string }> {
+function dedupeNames(names: CompanyIdentityInput['names']): Array<{ value: string; source: NameSource; norm: string }> {
   const seen = new Map<string, { value: string; source: NameSource; norm: string }>();
   for (const n of [...names].sort((a, b) => SOURCE_RANK[a.source] - SOURCE_RANK[b.source])) {
     const norm = normalizeCompanyName(n.value);

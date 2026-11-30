@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildWritePlan, businessDomain, canonicalJson, hostOf, nameQueryVariants, normalizeCompanyName, resolveUei,
-  type CustomerIdentityInput, type MirrorEntity, type MirrorLookup, type MirrorReader,
+  type CompanyIdentityInput, type MirrorEntity, type MirrorLookup, type MirrorReader,
 } from './uei-name-resolve';
 
 // Synthetic registrations only: no real company, customer or UEI.
@@ -33,7 +33,7 @@ function mirror(rows: MirrorEntity[], opts: { fail?: 'name' | 'website'; truncat
     },
   };
 }
-const input = (o: Partial<CustomerIdentityInput>): CustomerIdentityInput => ({ names: [], domains: [], state: null, ...o });
+const input = (o: Partial<CompanyIdentityInput>): CompanyIdentityInput => ({ names: [], domains: [], state: null, ...o });
 
 describe('normalization', () => {
   it('reads suffix, punctuation, "&" and a leading "the" as the same name', () => {
@@ -73,6 +73,11 @@ describe('resolveUei: a match is a claim', () => {
     const r = await resolveUei(input({ names: [{ value: 'Brindle Works', source: 'vault_legal_name' }], domains: ['brindle-test.example'] }), mirror([withPoc]));
     expect(r.class).toBe('EXACT');
     expect(r.candidates[0].corroboration).toEqual(['domain_poc_email']);
+  });
+  it('a name the user typed in the app counts like a Vault name (state corroborates); city/state are in the evidence', async () => {
+    const r = await resolveUei(input({ names: [{ value: 'Quillmark Federal Services', source: 'user_typed' }], state: 'MD' }), mirror([{ ...B, city: 'Testville' }]));
+    expect(r.class).toBe('EXACT');
+    expect(r.candidates[0]).toMatchObject({ city: 'Testville', state: 'MD' });
   });
   it('LIKELY, not EXACT: an exact name with no corroboration (name-only is never fact)', async () => {
     const r = await resolveUei(input({ names: [{ value: 'Quillmark Federal Services', source: 'vault_legal_name' }] }), mirror([B]));
