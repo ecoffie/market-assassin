@@ -61,12 +61,10 @@ export async function GET(_req: Request, ctx: { params: Promise<{ slug: string }
       console.error('[research/sb-benchmark] not renderable:', benchmark.error, 'rows:', benchmark.rows.length);
       return errorPage();
     }
-    const generatedDate = nowIso.slice(0, 10);
     return html(
       renderSbBenchmarkHtml(benchmark, {
         edition: pub.edition ?? '2026',
         version: pub.version ?? 'v1.0',
-        generatedDate,
         canonical: `${SITE}${pub.url ?? `/research/${slug}`}`,
       }),
     );

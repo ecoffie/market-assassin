@@ -102,7 +102,7 @@ export const METHODOLOGY: Record<string, Methodology> = {
     whyItMatters: 'This is a signal no public source has: not what agencies POST, but where suppliers actually LOOK. It reveals demand-side interest ahead of the award record.',
     calculation: 'Across opportunity-view events that carry a buying agency, tally views and count distinct viewers per agency, then rank agencies by attention.',
     dataSources: ['Platform engagement events tagged with the listing’s agency (behavioral corpus)'],
-    limitations: ['Ranked from a bounded sample of recent events, so treat the ordering as directional, not an exact leaderboard.', 'Attention is not intent to bid — a viewed opportunity is not a pursued one.'],
+    limitations: ['The ranking is being recomputed; until that is finished it is not cited.', 'Attention is not intent to bid — a viewed opportunity is not a pursued one.'],
     interpretation: 'A concentration signal: where supplier attention piles up versus which markets go unwatched. Directional while the corpus is early.',
     lifecycle: 'beta',
     versionHistory: [{ version: 'v1.0', date: '2026-08', change: 'Initial definition over agency-tagged attention events.' }],

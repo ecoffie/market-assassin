@@ -30,7 +30,7 @@ const AGENDA: { slug: string; title: string; claim: string; awaits: string | nul
   { slug: 'mls-problem', title: 'The MLS Problem in Public Procurement', awaits: null,
     claim: 'Public notices are free by law, but the path to them runs through paid intermediaries.' },
   { slug: '90887-front-doors', title: '90,887 Front Doors', awaits: null,
-    claim: 'State and local buying is fragmented across 90,887 entities with no common front door.' },
+    claim: 'State and local buying is split across 90,887 governments (the U.S. Census Bureau’s 2022 Census of Governments counts 90,837 local governments, plus the 50 states), with no common front door.' },
 ];
 
 function esc(s: string): string {

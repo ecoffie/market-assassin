@@ -40,8 +40,8 @@ function row(r: AgencyRow, rank: number, maxPct: number): string {
   </tr>`;
 }
 
-export function renderSbBenchmarkHtml(b: Benchmark, opts: { edition: string; version: string; generatedDate: string; canonical: string }): string {
-  const { edition, version, generatedDate, canonical } = opts;
+export function renderSbBenchmarkHtml(b: Benchmark, opts: { edition: string; version: string; canonical: string }): string {
+  const { edition, version, canonical } = opts;
   const maxPct = b.rows.reduce((m, r) => Math.max(m, r.pct), 0);
   const rowsHtml = b.rows.map((r, i) => row(r, i + 1, maxPct)).join('\n');
   const fleetPct = b.fleetPct == null ? 'unknown' : `${b.fleetPct.toFixed(1)}%`;
@@ -128,7 +128,6 @@ ${mpRawBodyOpen()}
     <div class="meta">
       <span class="chip">Edition ${esc(edition)}</span>
       <span class="chip">${esc(version)}</span>
-      <span class="chip">Live counts as of ${esc(generatedDate)}</span>
       <span class="chip cite">Cites OBS-001</span>
     </div>
   </section>
@@ -167,7 +166,7 @@ ${rowsHtml}
 
   <footer>
     <p><b>Powered by the Mindy Observatory.</b> Published by <b>The Mindy Institute</b> — the research arm of Mindy, operated by GovCon Giants AI. Figures are grounded in live federal solicitation data; this page regenerates from the current data each time it is loaded. Permanent URL: <a href="${esc(canonical)}">${esc(canonical)}</a></p>
-    <p>Edition ${esc(edition)} · ${esc(version)} · live counts as of ${esc(generatedDate)}. To cite: "Small-Business Participation Benchmark, Edition ${esc(edition)}, The Mindy Institute (OBS-001), accessed ${esc(generatedDate)}."</p>
+    <p>Edition ${esc(edition)} · ${esc(version)} · counts recomputed on each page load. To cite: "Small-Business Participation Benchmark, Edition ${esc(edition)}, The Mindy Institute (OBS-001)."</p>
   </footer>
 </div>
 ${mpRawBodyClose()}

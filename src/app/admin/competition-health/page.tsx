@@ -221,7 +221,7 @@ export default function CompetitionHealthDashboard() {
               )}
             </Card>
 
-            <Card title="Award record · who actually won" sub="Set-aside mix from the recompete/award record (set_aside_enriched) — stronger signal than open notices.">
+            <Card title="Set-aside mix of recompete awards (all years)" sub="Set-aside mix across the recompete corpus (set_aside_enriched), all years, not only recent awards.">
               {h.awardedSetAside.identity && (
                 <div style={{ fontSize: 12, color: '#94a3b8', marginBottom: 10 }}>
                   Matched exactly to <b style={{ color: '#e2e8f0' }}>{h.awardedSetAside.identity.name}</b>
