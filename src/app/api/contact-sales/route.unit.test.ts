@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const st = vi.hoisted(() => ({ saved: { ok: true } as { ok: boolean; error?: string }, sent: { ok: true } as { ok: boolean; error?: string }, order: [] as string[] }));
 vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: async () => ({ allowed: true }), getClientIP: () => '203.0.113.1' }));
-vi.mock('@/lib/supabase/client', () => ({ getSupabase: () => ({}) }));
+vi.mock('@/lib/supabase/server-clients', () => ({ getWriteClient: () => ({}) }));
 vi.mock('@/lib/sales/contact-sales-store', () => ({ saveContactSalesLead: async () => { st.order.push('save'); return st.saved; } }));
 vi.mock('@/lib/sales/contact-sales', async (orig) => ({
   ...(await orig<typeof import('@/lib/sales/contact-sales')>()),

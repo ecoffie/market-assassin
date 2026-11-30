@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { checkRateLimit, getClientIP } from '@/lib/rate-limit';
 import { parseContactSales, sendContactSalesToSlack } from '@/lib/sales/contact-sales';
 import { saveContactSalesLead } from '@/lib/sales/contact-sales-store';
-import { getSupabase } from '@/lib/supabase/client';
+import { getWriteClient } from '@/lib/supabase/server-clients';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,7 +26,7 @@ export async function POST(request: Request) {
   }
 
   // Save first, so a Slack outage never loses an application. Either one landing is enough for the visitor.
-  const saved = await saveContactSalesLead(getSupabase(), parsed.input);
+  const saved = await saveContactSalesLead(getWriteClient(), parsed.input);
   if (!saved.ok) console.error('[contact-sales] NOT saved to leads:', saved.error);
   const sent = await sendContactSalesToSlack(parsed.input);
   if (!sent.ok && saved.ok) console.error('[contact-sales] saved to leads but NOT sent to Slack (follow up from the leads table):', sent.error);

@@ -2,7 +2,7 @@
  * Persist every Contact sales / pilot application BEFORE it goes to Slack (/gov audit, 2026-11-30: the pilot
  * application reached Slack only, so a Slack outage or a missed message lost it).
  *
- * Stored in the existing `leads` table (anon-writable for the public lead forms; its JSON column is `context`, there is
+ * Stored in the existing `leads` table through the SERVER write client (the route runs server-side; its JSON column is `context`, there is
  * no `metadata` column). If `leads.email` turns out to be unique, a returning visitor's request is APPENDED to the
  * existing row's context.additional_requests; the earlier request is kept as it was.
  */
@@ -48,8 +48,12 @@ export async function saveContactSalesLead(
   const ins = await sb.from('leads').insert(record);
   if (!ins.error) return { ok: true };
   if (!isUniqueViolation(ins.error)) return { ok: false, error: ins.error.message };
+  // The caller passes the SERVER write client: under RLS an anon read is null and an anon update matches 0 rows, both
+  // without an error. So a missing row or 0 rows touched is a failure, never a silent success (Reviewer A on #2839).
   const { data, error: readErr } = await sb.from('leads').select('context').eq('email', i.email).maybeSingle();
   if (readErr) return { ok: false, error: readErr.message };
-  const upd = await sb.from('leads').update({ context: appendRequest((data as { context?: unknown } | null)?.context, record.context) }).eq('email', i.email);
-  return upd.error ? { ok: false, error: upd.error.message } : { ok: true };
+  if (!data) return { ok: false, error: 'unique violation but no existing lead row was readable' };
+  const upd = await sb.from('leads').update({ context: appendRequest((data as { context?: unknown }).context, record.context) }).eq('email', i.email).select('email');
+  if (upd.error) return { ok: false, error: upd.error.message };
+  return upd.data && upd.data.length > 0 ? { ok: true } : { ok: false, error: 'request matched 0 lead rows' };
 }
