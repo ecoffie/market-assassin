@@ -13,7 +13,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import {
-  APPROVED, chooseKeepers, sampleRows, dupCleanupScript, dupSelectionSql, sourceTransactionId, verifyDupPopulation,
+  APPROVED, chooseKeepers, droppedExtra, sampleRows, stripRowJson, dupCleanupScript, dupSelectionSql, sourceTransactionId, verifyDupPopulation,
   type DupPair, type DupRow, type Keeper,
 } from '../src/lib/awards-ingest/dup-txn-cleanup';
 import { runRepair, sha, type Json, type RepairPlan } from '../src/lib/data-repair/contract';
@@ -52,7 +52,7 @@ async function sourceActionDate(awardId: string, txnId: string): Promise<string 
   return null;
 }
 
-interface Pre { [k: string]: Json; dup_keys: number; extra_obligation: string; classes: Record<string, number>; pairs_fp: string; keepers_fp: string }
+interface Pre { [k: string]: Json; dup_keys: number; extra_obligation: string; classes: Record<string, number>; pairs_fp: string; keepers_fp: string; dropped_extra: number }
 
 let derived: { pairs: DupPair[]; keepers: Keeper[] } | null = null;
 
@@ -67,10 +67,15 @@ const code = await runRepair<Pre, { rows_for_pinned: number; dup_keys_remaining:
     const dates = new Map<string, string | null>();
     for (const p of redated) dates.set(p.txn_id, await sourceActionDate(p.award_id, p.txn_id));
     const keepers = chooseKeepers(v.pairs, dates);
-    derived = { pairs: v.pairs, keepers };
+    // No copy may be dropped while holding a value its keeper lacks (JOB 34b: exec_* on only one copy). Refuse otherwise.
+    const lost = droppedExtra(v.pairs, keepers);
+    if (lost.length) {
+      throw new Error(`refused: dropped_extra = ${lost.length} pair(s) would lose data (empty in the keeper, or a different value), e.g. ${lost.slice(0, 3).map((l) => `${l.txn_id} [missing: ${l.columns.join(', ') || '-'}; conflicting: ${l.conflicts.join(', ') || '-'}]`).join('; ')}`);
+    }
+    derived = { pairs: stripRowJson(v.pairs), keepers };
     const pairsFp = sha(v.pairs.map((p) => `${p.txn_id}:${p.rows.map((r) => r.row_fp).sort().join('/')}`).sort().join('|'));
     const keepersFp = sha(keepers.map((k) => `${k.txn_id}:${k.keep_fp}:${k.source_action_date ?? ''}`).sort().join('|'));
-    return { dup_keys: v.pairs.length, extra_obligation: v.extraObligation, classes: v.classes, pairs_fp: pairsFp, keepers_fp: keepersFp };
+    return { dup_keys: v.pairs.length, extra_obligation: v.extraObligation, classes: v.classes, pairs_fp: pairsFp, keepers_fp: keepersFp, dropped_extra: 0 };
   },
   plan(pre) {
     const { pairs, keepers } = derived!;
