@@ -126,3 +126,23 @@ describe('requireEvidence (production runs)', () => {
     expect(ok.pass).toBe(true);
   });
 });
+
+describe('per-turn deadline and save/plan evidence (stuck run, 2026-11-30)', () => {
+  it('each ask gets the time left; no turn starts with less than minTurnMs before the hard deadline', async () => {
+    const store = memoryStore();
+    const c = clock();
+    const seen: number[] = [];
+    const ask = async (_p: RegressionPrompt, _h: unknown[], _s: string | null, limits?: { timeLeftMs: number }) => { seen.push(limits!.timeLeftMs); c.tick(700_000); return answer(GOOD); };
+    const out = await runBatch({ store, prompts: PROMPTS, ask, now: c.now, newRunId: () => 'r', budgetMs: 1e12, hardDeadlineMs: 755_000, minTurnMs: 60_000 });
+    expect(seen).toEqual([755_000]); // 55 s left after the first turn: under minTurnMs, so the next turn waits for the next fire
+    expect(out).toMatchObject({ completed: false, ran: ['competition:C1'] });
+  });
+  it('a save or plan follow-up with no tool evidence is graded; any other prompt with none is not', () => {
+    const save = regressionPrompts([C('C1'), C('C35', { follow_up_of: 'C1', kind: 'save' })], [])[1];
+    const plan = regressionPrompts([C('C1'), C('C34', { follow_up_of: 'C1', kind: 'plan' })], [])[1];
+    const noEvidence = { ...answer(GOOD), evidence: [] };
+    expect(gradeTurn(save, noEvidence, 'r', { requireEvidence: true }).error).toBeNull();
+    expect(gradeTurn(plan, noEvidence, 'r', { requireEvidence: true }).error).toBeNull();
+    expect(gradeTurn(PROMPTS[0], noEvidence, 'r', { requireEvidence: true })).toMatchObject({ pass: null, error: expect.stringMatching(/no tool evidence/) });
+  });
+});

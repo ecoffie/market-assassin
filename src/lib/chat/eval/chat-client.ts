@@ -54,6 +54,8 @@ export async function askChat(opts: {
   attachments?: Array<{ name: string; text: string }>;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
+  /** Each attachment upload (it had no timeout, so a stalled upload hung the fire until the function was killed). */
+  uploadTimeoutMs?: number;
   /** Extra request headers, e.g. a Vercel preview protection bypass (`x-vercel-protection-bypass`). */
   extraHeaders?: Record<string, string>;
 }): Promise<ChatTurn> {
@@ -66,7 +68,7 @@ export async function askChat(opts: {
     for (const a of opts.attachments ?? []) {
       const form = new FormData();
       form.append('file', new Blob([a.text], { type: 'text/plain' }), a.name);
-      const up = await f(`${origin}/api/app/chat/documents?email=${encodeURIComponent(opts.email)}&session_id=${encodeURIComponent(opts.sessionId)}`, { method: 'POST', headers, body: form, redirect: 'manual' });
+      const up = await f(`${origin}/api/app/chat/documents?email=${encodeURIComponent(opts.email)}&session_id=${encodeURIComponent(opts.sessionId)}`, { method: 'POST', headers, body: form, redirect: 'manual', signal: AbortSignal.timeout(opts.uploadTimeoutMs ?? 60_000) });
       if (!up.ok) return fail(`upload ${a.name}: HTTP ${up.status}${isRedirect(up) ? ' (redirect refused)' : ''}`);
     }
     const res = await f(`${origin}/api/app/chat`, {
