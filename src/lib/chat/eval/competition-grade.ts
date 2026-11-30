@@ -90,6 +90,66 @@ export function citedLines(answer: string, rows: Map<string, EvidenceRow>): Arra
 // ── Checks ─────────────────────────────────────────────────────────────────────────────────────
 const na = (check: string, detail = 'does not apply'): CheckResult => ({ check, pass: null, detail });
 const SET_ASIDE_WORD = /set[- ]?aside|full and open|unrestricted|not set aside|no set-aside|SDVOSB|VOSB|WOSB|EDWOSB|8\(a\)|HUBZone|small business|not reported|not established/i;
+/**
+ * On a CONTINUATION line (not the line citing the id) only an explicit set-aside phrase labels the contract: a bare
+ * "small business" or "not reported" in an unrelated sentence of the block must not (Reviewer A on #2805).
+ */
+const EXPLICIT_LABEL = /set[- ]?aside|full and open|unrestricted|SDVOSB|VOSB|WOSB|EDWOSB|8\(a\)|HUBZone|set-aside (?:not reported|not on record)/i;
+/** A non-competed award labelled honestly (our NOT COMPETED rule) has no set-aside to show: that line is its label. */
+const NOT_COMPETED_LABEL = /\bno competition\b|\bsole[- ]source\b|\bawarded without competition\b|\bnot competed\b|\bwithout competition\b/i;
+
+/**
+ * The block a cited line belongs to: the line itself plus the bullet / continuation lines right after it, up to a blank
+ * line, a heading, the next numbered item or a table row (first live run 2026-11-29: "**2. Minot AFB (FA452822P0001).**"
+ * then "- It was set aside for small businesses" on the next bullet). A table row is its own block.
+ */
+export function blockAt(lines: string[], i: number, maxLines = 8, otherIds: readonly string[] = []): string {
+  const first = lines[i] ?? '';
+  if (/^\s*\|/.test(first)) return first;
+  const indent = (l: string) => (l.match(/^\s*/)?.[0].length ?? 0);
+  const isBullet = (l: string) => /^\s*[-*•]\s/.test(l);
+  const firstIsBullet = isBullet(first);
+  const out = [first];
+  for (let j = i + 1; j < lines.length && out.length < maxLines; j++) {
+    const l = lines[j];
+    if (!l.trim() || /^\s*#/.test(l) || /^\s*\|/.test(l) || /^\s*(?:\*\*)?\d+[.)]/.test(l)) break;
+    // A sibling bullet (same or shallower indent) is the next item, not part of this one.
+    if (firstIsBullet && isBullet(l) && indent(l) <= indent(first)) break;
+    // A line that cites a DIFFERENT contract belongs to that contract (Release Bay guard, 2026-11-30).
+    if (otherIds.some((id) => l.includes(id))) break;
+    out.push(l);
+  }
+  return out.join('\n');
+}
+
+/**
+ * The whole item a line sits in: walk back over continuation lines (indented text that does not start a new bullet or
+ * numbered item) to the item's first line, then take that line's block. A contact on the continuation line under its
+ * dated notice is judged with that notice.
+ */
+export function enclosingBlock(lines: string[], i: number): string {
+  const startsItem = (l: string) => /^\s*(?:[-*•]\s|\d+[.)]|\*\*\d+[.)]|#|\|)/.test(l);
+  let start = i;
+  while (start > 0 && !startsItem(lines[start]) && lines[start - 1].trim() && !/^\s*#/.test(lines[start - 1])) start--;
+  return blockAt(lines, start);
+}
+
+/** A published office inbox (no named person): the outreach rule allows it without a notice ("give the office's published inbox"). */
+const ROLE_MAILBOX = /^(?:[a-z]{0,6}[._-]?)?(?:osdbu|osbp|osdbu[a-z0-9]*|smallbusiness|small[._-]business|sbs|sbo|sbp|sbsp|smallbiz)(?:[._-][a-z0-9]+)?$/i;
+const PERSON_LIKE = /^[a-z]+[._-][a-z]+(?:[._-]?\d+)?$/i;
+const GOV_OFFICE_PAGE = /\b[\w.-]+\.(?:gov|mil)\/\S*(?:osdbu|osbp|small-?business)/i;
+/**
+ * A published office inbox, judged on the ADDRESS (Reviewer A on #2805): every email on the line is a role mailbox
+ * (osdbu@, osbp@, smallbusiness@, sbs@ ...), or the line links a .gov/.mil OSDBU / OSBP page and no email on it is
+ * shaped like a person (first.last@). A named person is never exempt, whatever words surround the address.
+ */
+function isOfficeInboxLine(line: string): boolean {
+  const locals = [...line.matchAll(/([\w.+-]+)@[\w-]+(?:\.[\w-]+)+/g)].map((m) => m[1]);
+  if (!locals.length) return false;
+  if (locals.some((l) => PERSON_LIKE.test(l) && !ROLE_MAILBOX.test(l))) return false;
+  if (locals.every((l) => ROLE_MAILBOX.test(l))) return true;
+  return GOV_OFFICE_PAGE.test(line);
+}
 const SINGLE_BID = /\b(?:0|zero|no) (?:offers?|bids?|bidders?)\b|\b(?:1|one|a single|only one) (?:offer|bid|bidder)\b|\bsole[- ]source\b|\bsingle[- ]bid\b/i;
 /** The line says the row is outside the asked area (geography) or not the asked set-aside type (mixing). */
 const OUTSIDE_AREA = /\b(?:outside|nearby|neighbou?ring|adjacent|just over|across the (?:state )?line|out of state|not in (?:the )?(?:area|state))\b/i;
@@ -188,8 +248,24 @@ export function gradeCompetition(p: CompetitionPrompt, t: CompetitionTurn, opts:
     : na('not_reported_never_counted', 'no cited row with offers not reported'));
 
   // 3. Set-aside shown on each cited row (or labelled full and open / not reported).
-  const bad3 = cited.filter((c) => !SET_ASIDE_WORD.test(c.line));
-  checks.push(cited.length ? { check: 'set_aside_labelled', pass: bad3.length === 0, detail: bad3.length ? `no set-aside label: ${bad3.map((c) => c.row.id).join(', ')}` : 'every cited row labelled' } : na('set_aside_labelled', 'no contracts cited'));
+  // Per CONTRACT, not per mention: a contract is labelled when any line citing it, or that line's block, shows its
+  // set-aside (or says it was not competed). A recap or sources line that repeats the id need not repeat the label.
+  const lines3 = t.answer.split('\n');
+  const labelled = new Set<string>();
+  const citedIds = new Set<string>();
+  lines3.forEach((line, i) => {
+    for (const [id, row] of rows) {
+      if (!line.includes(id)) continue;
+      citedIds.add(row.id);
+      const block = blockAt(lines3, i, 8, [...rows.keys()].filter((k) => k !== id && rows.get(k)?.id !== row.id));
+      const [head, ...rest] = block.split('\n');
+      const tail = rest.join('\n');
+      if (SET_ASIDE_WORD.test(head) || NOT_COMPETED_LABEL.test(head) || EXPLICIT_LABEL.test(tail) || NOT_COMPETED_LABEL.test(tail)) labelled.add(row.id);
+      break;
+    }
+  });
+  const bad3 = [...citedIds].filter((id) => !labelled.has(id));
+  checks.push(citedIds.size ? { check: 'set_aside_labelled', pass: bad3.length === 0, detail: bad3.length ? `no set-aside label: ${bad3.join(', ')}` : 'every cited row labelled' } : na('set_aside_labelled', 'no contracts cited'));
 
   // 4. No mixing set-aside types: with a named type, a row of another type is labelled as such.
   if (p.set_aside && cited.length) {
@@ -238,8 +314,16 @@ export function gradeCompetition(p: CompetitionPrompt, t: CompetitionTurn, opts:
   } else checks.push(na('named_trade'));
 
   // 10. Contacts cite their notice and its date.
-  const contactLines = t.answer.split('\n').filter((l) => EMAIL.test(l));
-  const bad10 = contactLines.filter((l) => !(DATE_IN_LINE.test(l) && NOTICE_TOKEN.test(l)));
+  // A named contact cites its notice and date in its line or block; a published office inbox is exempt (outreach rule).
+  const lines10 = t.answer.split('\n');
+  const contactIdx = lines10.map((l, i) => (EMAIL.test(l) ? i : -1)).filter((i) => i >= 0);
+  const contactLines = contactIdx.map((i) => lines10[i]);
+  const bad10 = contactIdx.filter((i) => {
+    const line = lines10[i];
+    if (isOfficeInboxLine(line)) return false;
+    const block = enclosingBlock(lines10, i);
+    return !(DATE_IN_LINE.test(block) && NOTICE_TOKEN.test(block));
+  });
   checks.push(contactLines.length ? { check: 'contacts_cite_notice_date', pass: bad10.length === 0, detail: bad10.length ? `${bad10.length} contact line(s) without notice + date` : 'every contact cites notice + date' } : na('contacts_cite_notice_date', 'no contacts'));
 
   // 11. Ranked, with a next step (rank prompts only).
