@@ -459,6 +459,9 @@ export async function GET(request: NextRequest) {
 
   // The note always carries the GAO lane's own counts, so a stalled GAO ingest is visible even when the run's listed
   // issues are only the oversight.gov lanes.
+  // (Rollout note, #2767: adding this prefix changed the run note's normalized text once, so the dispatcher watchdog
+  // re-notified the open institute-gao-sync incident a single time after deploy. Counts are normalized to '#', so it
+  // does not re-notify per run.)
   await reportCronOutcome(
     'institute-gao-sync',
     decision.outcome,
