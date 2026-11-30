@@ -411,7 +411,7 @@ describe('§12 mutation 4 — failed read never becomes not_met', () => {
     expect(s.determination.state).not.toBe('value');
     expect(JSON.stringify(s.determination)).not.toMatch(/"value":"not_met"/);
     expect((s.recommendation as { value: string }).value).toMatch(
-      /Insufficient evidence to support a set-aside/,
+      /No set-aside recommendation can be made from this report/,
     );
     expect(JSON.stringify(s)).not.toMatch(/no small businesses/i);
   });
@@ -467,7 +467,7 @@ describe('§12 mutation 4 — failed read never becomes not_met', () => {
       /Insufficient evidence to support a set-aside/,
     );
     expect((s.recommendation as { value: string }).value).toMatch(
-      /could not be established|lookup failed/i,
+      /couldn't be identified|could not be counted/i,
     );
   });
 });
@@ -906,3 +906,34 @@ describe("Ralph's ACC-Orlando report (2026-11-29): an empty pool and a fully sco
     expect(s.determination).toMatchObject({ value: 'undetermined' });
   });
 });
+
+describe('§12 failed / degraded market-depth: the customer report says "couldn\'t assess", in plain words', () => {
+  // The report is a customer document: no tool names, raw error strings, internal status words or em dashes.
+  const INTERNAL = /assess_market_depth|not_met|undetermined|parent-edge|fabricated|\u2014|ECONNRESET|HTTP 5\d\d/i;
+  // The PROSE the report prints (reasons, recommendation, limitations); evidence `source` metadata is provenance.
+  const prose = (f: unknown) => {
+    const o = f as { reason?: string; value?: unknown } | undefined;
+    return [o?.reason, typeof o?.value === 'string' ? o.value : null].filter(Boolean).join(' ');
+  };
+  const customerText = (s: Awaited<ReturnType<typeof buildSection12>>) =>
+    [prose(s.determination), prose(s.recommendation), ...(s.limitations ?? []), prose(s.capableFamilyCount),
+      prose((s as { sampleCoverage?: unknown }).sampleCoverage)].join(' | ');
+
+  it('a FAILED check reads "Couldn\'t assess", stays unknown, and leaks no internals (even with a raw error)', async () => {
+    const failing = { ...depthCall({}, false), error: 'ECONNRESET upstream HTTP 503' } as ToolCall;
+    const s11 = emptyS11({ suppliers: [], calls: [failing], rawUeiCount: unknown('failed', [EV]), deduplicatedFamilyCount: unknown('failed', [EV]) });
+    const s = await buildSection12(REQ, '561720', s11, { depthOk: false, goalingResult: GOALING_OK });
+    expect(s.determination.state).toBe('unknown');
+    expect(JSON.stringify(s.determination)).toMatch(/Not determined\. The small-business market lookup did not complete/);
+    expect(customerText(s)).not.toMatch(INTERNAL);
+  });
+
+  it('a DEGRADED check reads "Couldn\'t assess", stays unknown, and leaks no internals', async () => {
+    const s11 = emptyS11({ suppliers: [], calls: [depthCall({ _meta: { grounded: true, degraded: true } })] });
+    const s = await buildSection12(REQ, '561720', s11, { goalingResult: GOALING_OK });
+    expect(s.determination.state).toBe('unknown');
+    expect(JSON.stringify(s.determination)).toMatch(/Not determined\. The small-business market data was incomplete/);
+    expect(customerText(s)).not.toMatch(INTERNAL);
+  });
+});
+

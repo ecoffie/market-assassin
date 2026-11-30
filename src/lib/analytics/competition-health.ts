@@ -47,9 +47,17 @@ export interface CompetitionHealth {
    */
   scope: { status: 'department' | 'subagency' | 'unsupported'; reason: string | null };
   smallBizParticipation: {
-    activeOpps: number; withSetAside: number; pct: number | null;
+    /** null = the set-aside count failed (unknown). It used to read 0, so the page printed "0 of N … carry a set-aside". */
+    activeOpps: number; withSetAside: number | null; pct: number | null;
     status: 'measured' | 'unavailable' | 'unsupported'; reason: string | null;
   };
+  /**
+   * The three agency identities this page uses, side by side, so a mismatch is visible instead of hidden:
+   *   samDepartment  the key the open-notice and winner cards count on (sam_opportunities.department); null out of scope
+   *   awardRecord    the USASpending agency the award-record card counts on (exact match); null when unresolved
+   *   depthAgency    the USASpending toptier the depth card actually sampled; null when unresolved
+   */
+  identities: { samDepartment: string | null; awardRecord: { name: string; tier: 'toptier' | 'subtier' } | null; depthAgency: string | null };
   setAsideMix: { label: string; count: number }[];          // from ACTIVE open notices — SAMPLED (see openNoticeSample)
   /** The open-notice mix + NAICS coverage come from a bounded row pull (PostgREST caps at 1,000).
    *  Disclosed so the card never presents a sample as the population. Population fix = follow-up. */
@@ -59,8 +67,25 @@ export interface CompetitionHealth {
     identity: { name: string; tier: 'toptier' | 'subtier' } | null; // canonical USASpending agency matched EXACTLY
     total: number | null;                                           // enriched rows for that agency (null = unknown)
     note: string | null;                                            // why the mix is empty/unknown, when it is
+    /**
+     * What this card counts, so it is never read as the same scope as the SAM cards beside it: SERVED recompete rows
+     * only (quality_flag IS NULL, the rows Mindy shows), every record on file (NOT the windowDays window), keyed by the
+     * USASpending awarding agency (not the SAM department key the open-notice and winner cards use).
+     */
+    basis: { corpus: 'recompete_opportunities'; servedOnly: true; window: 'all_records_on_file'; keyedBy: 'usaspending_awarding_agency' };
   };
-  marketCoverage: { distinctNaics: number; topNaics: { naics: string; opps: number }[] };
+  marketCoverage: {
+    /** Distinct NAICS in the open-notice SAMPLE: a lower bound unless openNoticeSample.complete. */
+    distinctNaics: number;
+    distinctNaicsComplete: boolean;
+    topNaics: { naics: string; opps: number }[];   // ranked from the sample (shape only)
+    /**
+     * Share of ALL active notices in the sample's top-3 NAICS, from EXACT head-counts over the population
+     * (numerator and denominator are both population counts). The codes are ranked from the sample, so the share is a
+     * lower bound on the true top-3 share. null = fewer than 3 codes, or a count failed (unknown, never 0).
+     */
+    top3: { codes: string[]; count: number; of: number; pct: number } | null;
+  };
   /**
    * SUPPLIER-BASE BREADTH (the OBS-008 input; "supplier churn" was the earlier internal name for the
    * same input). An implemented signal, NOT a published Observatory standard. Population-level via
@@ -93,6 +118,12 @@ export interface CompetitionHealth {
       definition: string;
     };
     concentrationPct: number | null;        // % of $ captured by the top 3 winners
+    /**
+     * The dollars behind concentrationPct and topWinners: the amount REPORTED ON THE SAM AWARD NOTICE, unaudited. For an
+     * IDV or multiple-award vehicle that is often the ceiling, not obligations, so the share can overstate a firm's
+     * real take. An obligations-based measure (USASpending) is a separate, unbuilt follow-up.
+     */
+    amountBasis: 'award_notice_reported_amount';
     complete: boolean;                      // true only when computed over the whole window population
     error: string | null;
   };
@@ -115,6 +146,10 @@ export const MIN_FIRST_TIME_LOOKBACK_DAYS = 365;
 /** The OBS-002 enriched set-aside categories (measured 2026-10-06: these 10 cover every row). */
 export const AWARDED_SETASIDE_LABELS = ['Full & Open', 'SB-Total', '8(a)', 'SDVOSB', 'WOSB', 'Indian-SB', 'HUBZone', 'SB-Partial', 'VOSB', 'EDWOSB'];
 
+const AWARDED_BASIS: CompetitionHealth['awardedSetAside']['basis'] = {
+  corpus: 'recompete_opportunities', servedOnly: true, window: 'all_records_on_file', keyedBy: 'usaspending_awarding_agency',
+};
+
 const FIRST_TIME_DEFINITION =
   'A winner in the window with no award notice at this agency posted before the window starts, within the history Mindy holds.';
 
@@ -136,8 +171,26 @@ function emptyWinners(
     awardsWithAwardee: null, distinctWinners: null, awardsWithAmount: null, topWinners: [],
     firstTimeVendors: null,
     firstTime: { lookbackStart: null, lookbackDays: null, historySufficient: false, definition: FIRST_TIME_DEFINITION },
-    concentrationPct: null, complete: false, error,
+    concentrationPct: null, amountBasis: 'award_notice_reported_amount', complete: false, error,
   };
+}
+
+/**
+ * Awardee names that are not a firm ("See List", "Various", "Multiple Awardees", "TBD", …). JOB 48 measured "See List"
+ * counted as a $9B WINNER. The SQL twin lives in 20261130_competition_health_winners_placeholders.sql (a test pins the
+ * two lists equal). Until that migration is applied, they are dropped from topWinners here; the RPC's distinct and
+ * dollar totals still include them.
+ */
+export const PLACEHOLDER_AWARDEE_RE = /^(see (list|attached|attachment|below|award list|awards list)|various( awardees| vendors)?|multiple( awardees| vendors| awards)?|tbd|n\/?a|none|unknown|to be determined)$/;
+export function isPlaceholderAwardee(name: string): boolean {
+  return PLACEHOLDER_AWARDEE_RE.test(name.trim().replace(/[.:]+$/, '').toLowerCase());
+}
+
+/** A numeric aggregate field: null/undefined/non-numeric stays null (unknown), never 0. */
+export function numOrNull(v: number | string | null | undefined): number | null {
+  if (v == null || v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
 }
 
 interface WinnersRow {
@@ -157,11 +210,12 @@ export async function computeCompetitionHealth(
   const base: CompetitionHealth = {
     agency: AG, windowDays, grounded: false,
     scope: { status: 'department', reason: null },
-    smallBizParticipation: { activeOpps: 0, withSetAside: 0, pct: null, status: 'measured', reason: null },
+    smallBizParticipation: { activeOpps: 0, withSetAside: null, pct: null, status: 'measured', reason: null },
+    identities: { samDepartment: null, awardRecord: null, depthAgency: null },
     setAsideMix: [], awardedSetAsideMix: [],
     openNoticeSample: { rows: 0, of: 0, complete: false },
-    awardedSetAside: { identity: null, total: null, note: 'not computed' },
-    marketCoverage: { distinctNaics: 0, topNaics: [] },
+    awardedSetAside: { identity: null, total: null, note: 'not computed', basis: AWARDED_BASIS },
+    marketCoverage: { distinctNaics: 0, distinctNaicsComplete: false, topNaics: [], top3: null },
     winners: emptyWinners(windowDays, nowMs),
     competitionDepth: { agency: AG, scope: { naics: null, state: null }, resolvedAgency: null, grounded: false, sampled: 0, sampledWithData: 0, avgBidders: null, medianBidders: null, singleBidCount: 0, singleBidPct: null, singleBidSampleInterval: null, intervalScope: '', sampleOrder: '', strength: 'insufficient' as const, singleBidMoe: null, singleBidPlain: null, note: 'not computed' },
     supplierReach: null,
@@ -187,7 +241,7 @@ export async function computeCompetitionHealth(
       : { status: 'unsupported', reason: `"${AG}" is not a department in Mindy's SAM opportunity record.` };
     const st = scope.status === 'subagency' ? 'unavailable' : 'unsupported';
     base.scope = scope;
-    base.smallBizParticipation = { activeOpps: 0, withSetAside: 0, pct: null, status: st, reason: scope.reason };
+    base.smallBizParticipation = { activeOpps: 0, withSetAside: null, pct: null, status: st, reason: scope.reason };
     base.openNoticeSample = { rows: 0, of: 0, complete: false };
     base.winners = emptyWinners(windowDays, nowMs, null, st, scope.reason);
   }
@@ -213,12 +267,12 @@ export async function computeCompetitionHealth(
   const activeOpps = activeCount;
   // A failed/null set-aside count is UNKNOWN, not zero (Bug Prevention Rule #11) → pct null.
   const saKnown = !saRes.error && saRes.count != null;
-  const withSetAside = saKnown ? (saRes.count as number) : 0;
+  const withSetAside = saKnown ? (saRes.count as number) : null;
   if (deptScoped) {
     base.smallBizParticipation = {
       activeOpps,
       withSetAside,
-      pct: saKnown && activeOpps > 0 ? Math.round((withSetAside / activeOpps) * 1000) / 10 : null,
+      pct: withSetAside != null && activeOpps > 0 ? Math.round((withSetAside / activeOpps) * 1000) / 10 : null,
       status: 'measured',
       reason: saKnown ? null : 'set-aside count unavailable',
     };
@@ -252,10 +306,27 @@ export async function computeCompetitionHealth(
     if (n) naicsTally[n] = (naicsTally[n] || 0) + 1;
   }
   base.setAsideMix = Object.entries(saTally).sort((a, b) => b[1] - a[1]).map(([label, count]) => ({ label, count }));
+  const topNaics = Object.entries(naicsTally).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([naics, opps]) => ({ naics, opps }));
   base.marketCoverage = {
     distinctNaics: Object.keys(naicsTally).length,
-    topNaics: Object.entries(naicsTally).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([naics, opps]) => ({ naics, opps })),
+    distinctNaicsComplete: deptScoped && base.openNoticeSample.complete,
+    topNaics,
+    top3: null,
   };
+  // The top-3 share must be population over population. It used to divide the SAMPLE's top-3 count (at most 1,000
+  // rows) by the FULL active count, so a 22,906-notice agency could never reach the threshold. Exact head-counts for
+  // the three codes fix the numerator; a failed count leaves top3 null (unknown).
+  if (deptScoped && activeOpps > 0 && topNaics.length >= 3) {
+    const codes = topNaics.slice(0, 3).map((n) => n.naics);
+    const res = await Promise.all(codes.map((c) => supabase.from('sam_opportunities').select('*', { count: 'exact', head: true })
+      .eq('department', AG).eq('active', true).eq('naics_code', c)));
+    if (res.every((r) => !r.error && r.count != null)) {
+      const count = res.reduce((a, r) => a + (r.count as number), 0);
+      // The four counts are separate reads; a row moving between them could push count past `of`. That is not a share,
+      // so it stays unknown rather than printing more than 100% (Reviewer B on #2812).
+      if (count <= activeOpps) base.marketCoverage.top3 = { codes, count, of: activeOpps, pct: Math.round((count / activeOpps) * 100) };
+    }
+  }
 
   // ── 2) awarded set-aside mix (the AWARD record — stronger than open notices) ──
   // Canonical agency identity, EXACT match — never a keyword ILIKE. `awarding_agency` stores the
@@ -263,18 +334,19 @@ export async function computeCompetitionHealth(
   // `awarding_sub_agency`. An unresolvable agency is refused (null + note), not guessed.
   // Exact per-category head-counts (the OBS-002 method), not a row pull capped at 1,000.
   if (!ident.resolved) {
-    base.awardedSetAside = { identity: null, total: null, note: `Can't confidently map "${AG}" to a USASpending agency, so the awarded mix is withheld rather than risk counting another buyer's awards.` };
+    base.awardedSetAside = { identity: null, total: null, note: `Can't confidently map "${AG}" to a USASpending agency, so the awarded mix is withheld rather than risk counting another buyer's awards.`, basis: AWARDED_BASIS };
   } else {
     const col = ident.tier === 'subtier' ? 'awarding_sub_agency' : 'awarding_agency';
     const headAw = (label?: string) => {
-      let q = supabase.from('recompete_opportunities').select('*', { count: 'exact', head: true }).eq(col, ident.name);
+      // Served rows only (quality_flag IS NULL): the card must not count records Mindy itself withholds as bad data.
+      let q = supabase.from('recompete_opportunities').select('*', { count: 'exact', head: true }).eq(col, ident.name).is('quality_flag', null);
       q = label ? q.eq('set_aside_enriched', label) : q.not('set_aside_enriched', 'is', null);
       return q;
     };
     const [totRes, ...catRes] = await Promise.all([headAw(), ...AWARDED_SETASIDE_LABELS.map((l) => headAw(l))]);
     const failed = [totRes, ...catRes].find((r) => r.error || r.count == null);
     if (failed) {
-      base.awardedSetAside = { identity: { name: ident.name, tier: ident.tier }, total: null, note: `awarded set-aside counts unavailable: ${failed.error?.message ?? 'null count'}` };
+      base.awardedSetAside = { identity: { name: ident.name, tier: ident.tier }, total: null, note: `awarded set-aside counts unavailable: ${failed.error?.message ?? 'null count'}`, basis: AWARDED_BASIS };
     } else {
       const total = totRes.count as number;
       const mix = AWARDED_SETASIDE_LABELS.map((label, i) => ({ label, count: catRes[i].count as number })).filter((m) => m.count > 0);
@@ -285,6 +357,7 @@ export async function computeCompetitionHealth(
         identity: { name: ident.name, tier: ident.tier },
         total,
         note: total === 0 ? `No enriched award set-aside records for ${ident.name}.` : null,
+        basis: AWARDED_BASIS,
       };
     }
   }
@@ -320,14 +393,20 @@ export async function computeCompetitionHealth(
         reason: `No award notices were posted for this department in the ${windowDays}-day window, so there is nothing to measure.`,
       };
     } else {
-      const num = (v: number | string | null | undefined) => (v == null ? 0 : Number(v));
+      // Unknown is never zero: a null aggregate field stays null instead of reading as a measured 0.
+      const num = numOrNull;
       const total = num(wRow.total_dollars);
       const distinct = num(wRow.distinct_winners);
+      const top3 = num(wRow.top3_dollars);
       const lookbackStart = wRow.lookback_start;
       const lookbackDays = lookbackStart
         ? Math.max(0, Math.floor((Date.parse(winners.window.since) - Date.parse(lookbackStart)) / 86400_000))
         : null;
-      base.winners = {
+      base.winners = distinct == null ? {
+        ...winners, status: 'unavailable', awardNoticesInWindow: notices,
+        reason: 'The supplier-breadth aggregate returned no winner count, so the winner figures are unknown.',
+        error: 'distinct_winners was null',
+      } : {
         ...winners,
         status: distinct > 0 ? 'measured' : 'zero',
         reason: distinct > 0 ? null : `${notices.toLocaleString()} award notice${notices === 1 ? '' : 's'} posted in the window, none naming an awardee.`,
@@ -335,7 +414,12 @@ export async function computeCompetitionHealth(
         awardsWithAwardee: num(wRow.awards),
         distinctWinners: distinct,
         awardsWithAmount: num(wRow.awards_with_amount),
-        topWinners: (wRow.top_winners || []).map((w) => ({ name: w.name, total: num(w.total), awards: num(w.awards) })),
+        // A top-winner entry with an unknown total or award count is dropped rather than shown as $0 / 0 awards.
+        topWinners: (wRow.top_winners || []).flatMap((w) => {
+          const t = num(w.total), a = num(w.awards);
+          if (isPlaceholderAwardee(String(w.name ?? ''))) return []; // "See List" is not a winner
+          return t == null || a == null ? [] : [{ name: w.name, total: t, awards: a }];
+        }),
         firstTimeVendors: num(wRow.first_time_winners),
         firstTime: {
           lookbackStart,
@@ -343,7 +427,7 @@ export async function computeCompetitionHealth(
           historySufficient: lookbackDays != null && lookbackDays >= MIN_FIRST_TIME_LOOKBACK_DAYS,
           definition: FIRST_TIME_DEFINITION,
         },
-        concentrationPct: total > 0 ? Math.round((num(wRow.top3_dollars) / total) * 1000) / 10 : null,
+        concentrationPct: total != null && top3 != null && total > 0 ? Math.round((top3 / total) * 1000) / 10 : null,
         complete: true,
         error: null,
       };
@@ -354,6 +438,11 @@ export async function computeCompetitionHealth(
   //    Best-effort + self-contained: a failure yields grounded:false (the dashboard shows "not enough
   //    data"), never a fabricated average. Does NOT touch any Supabase table.
   base.competitionDepth = await computeCompetitionDepth(AG);
+  base.identities = {
+    samDepartment: deptScoped ? AG : null,
+    awardRecord: base.awardedSetAside.identity,
+    depthAgency: base.competitionDepth.resolvedAgency,
+  };
 
   base.grounded = activeOpps > 0;
   return base;
@@ -369,7 +458,8 @@ export function buildCompetitionPriorities(h: CompetitionHealth): { level: 'go' 
   const sb = h.smallBizParticipation;
 
   // Small-business participation — the OSDBU's headline.
-  if (sb.pct != null) {
+  // Guard on a KNOWN set-aside count (rule 5), never coalesce an unknown to 0.
+  if (sb.pct != null && sb.withSetAside != null) {
     if (sb.pct >= 30) {
       out.push({
         level: 'go',
@@ -388,17 +478,17 @@ export function buildCompetitionPriorities(h: CompetitionHealth): { level: 'go' 
   }
 
   // Supplier-reach concentration — is attention/market spread, or piled into a few codes?
-  const topN = h.marketCoverage.topNaics;
-  const totalTop = topN.reduce((s, x) => s + x.opps, 0);
-  const allOpps = h.smallBizParticipation.activeOpps;
-  if (allOpps > 20 && topN.length >= 3) {
-    const top3 = topN.slice(0, 3).reduce((s, x) => s + x.opps, 0);
-    const top3Pct = Math.round((top3 / allOpps) * 100);
+  // Population over population (marketCoverage.top3): never the sample's count over the full active count.
+  const t3 = h.marketCoverage.top3;
+  if (t3 && t3.of > 20) {
+    const top3Pct = t3.pct;
     if (top3Pct >= 60) {
+      // The distinct-NAICS figure comes from the sample: quote it only when the sample IS the population.
+      const across = h.marketCoverage.distinctNaicsComplete ? ` (of ${h.marketCoverage.distinctNaics} you buy across)` : '';
       out.push({
         level: 'watch',
         title: 'Your market is concentrated in a few codes',
-        body: `${top3Pct}% of your active solicitations sit in just 3 NAICS (of ${h.marketCoverage.distinctNaics} you buy across). The rest may be getting little supplier attention.`,
+        body: `${top3Pct}% of your active solicitations sit in just 3 NAICS${across}. The rest may be getting little supplier attention.`,
         rec: 'Broaden outreach on the long-tail codes, or expect thin competition there.',
       });
     }
