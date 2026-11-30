@@ -1,6 +1,6 @@
 {
   "about": "Grandfathered `?? 0` / `|| 0` on counts/amounts read from a DB or API (scripts/audit-unknown-zero.mjs). Match = file + whitespace-normalised line text. RATCHET: `count` may only go down; a stale entry fails the gate. Fixing a site: run --prune.",
-  "count": 549,
+  "count": 545,
   "entries": [
     {
       "file": "src/lib/access-codes.ts",
@@ -2674,16 +2674,6 @@
     },
     {
       "file": "src/mcp/tools/contractor-award-history.ts",
-      "pattern": "const awardCount = history?.summary?.awardCount ?? 0;",
-      "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
-    },
-    {
-      "file": "src/mcp/tools/contractor-award-history.ts",
-      "pattern": "total_obligations: history?.summary?.totalObligations ?? 0,",
-      "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
-    },
-    {
-      "file": "src/mcp/tools/contractor-award-history.ts",
       "pattern": "(via.history?.summary?.awardCount ?? 0) > 0;",
       "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
     },
@@ -2703,18 +2693,8 @@
       "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
     },
     {
-      "file": "src/mcp/tools/contractor-award-history.ts",
-      "pattern": "total_obligations: history?.summary?.totalObligations ?? 0,",
-      "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
-    },
-    {
       "file": "src/mcp/tools/expiring-contracts.ts",
       "pattern": "const value = (r: (typeof rows)[number]) => Number(r.total_obligation ?? r.potential_total_value ?? 0) || 0;",
-      "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
-    },
-    {
-      "file": "src/mcp/tools/idv-contracts.ts",
-      "pattern": "awardAmount: r.potential_total_value ?? 0,",
       "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
     },
     {

@@ -31,6 +31,7 @@ import { createClient } from '@supabase/supabase-js';
 import { sendOpsAlert } from '@/lib/ops-alert';
 import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
 import { verifyAdminAuth } from '@/lib/admin-identity';
+import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit';
 import { judgeThroughput, windowSum, type AlertType, type ThroughputStatus } from './throughput';
 
 export const dynamic = 'force-dynamic';
@@ -97,6 +98,12 @@ export async function GET(request: NextRequest) {
   // The cron dispatcher fires this route with a Bearer CRON_SECRET header (see /api/cron/dispatch). Without it this
   // returned 401 every night and the throughput watchdog was blind.
   const hasCronSecret = hasValidCronSecret(request);
+  // Per-IP limit before any password check (same as Orbital), so the admin path cannot be brute-forced. The dispatcher's
+  // bearer is never limited.
+  if (!hasCronSecret) {
+    const rl = await checkRateLimit(`alert-throughput:${getClientIP(request)}`, 12, 60);
+    if (!rl.allowed) return rateLimitResponse(rl);
+  }
   const admin = hasCronSecret ? null : await verifyAdminAuth(request, request.headers.get('x-admin-password'));
   if (!hasCronSecret && !admin?.ok) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
