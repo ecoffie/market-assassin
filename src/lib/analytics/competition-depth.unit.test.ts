@@ -272,4 +272,35 @@ describe('OBS-009 v1.2: stand-alone awards only (2026-11-30)', () => {
     expect(d.note).toMatch(/5 of 20 award details could not be read/);
     expect(d.note).toMatch(/not reported or cached/);
   });
+
+  it('the throttled path never stores to the cache (spy on the store)', async () => {
+    vi.resetModules();
+    const stored: unknown[] = [];
+    // Same semantics as the real withCache: it stores only what the fetcher RETURNS.
+    vi.doMock('@/lib/mcp/external-cache', () => ({
+      withCache: async (_t: string, _p: Record<string, unknown>, _ttl: number, fetcher: () => Promise<unknown>) => {
+        const value = await fetcher();
+        stored.push(value);
+        return { value, fromCache: false };
+      },
+    }));
+    const realFetch2 = globalThis.fetch;
+    const offers = Object.fromEntries(ids.map((id) => [id, 2]));
+    const base = stubFetch({ ids, offersById: offers });
+    let failures = 0;
+    globalThis.fetch = vi.fn(async (url: string, init?: RequestInit) => {
+      if (String(url).includes('/awards/') && failures < 6) { failures++; return { ok: false, status: 429, json: async () => ({}) } as Response; }
+      return base(url, init as never);
+    }) as unknown as typeof fetch;
+    try {
+      const { computeCompetitionDepth: fresh } = await import('./competition-depth');
+      const d = await fresh('DEPT OF DEFENSE');
+      expect(d.grounded).toBe(false);
+      expect(stored).toHaveLength(0); // nothing pinned for 24 h
+    } finally {
+      globalThis.fetch = realFetch2;
+      vi.doUnmock('@/lib/mcp/external-cache');
+      vi.resetModules();
+    }
+  });
 });
