@@ -220,8 +220,8 @@ describe('an empty orbital_status never renders 0 or "Nothing waiting"', () => {
   it('the scene guards every "needs you" surface with NEEDS_REPORTED and never prints 0 or "Nothing waiting" unreported', () => {
     const src = readFileSync(join(__dirname, '../../..', 'src/app/admin/orbital/orbital-scene.js'), 'utf8');
     expect(src).toMatch(/NEEDS_REPORTED = s\.needs_you_reported === true/);
-    expect(src).toMatch(/!NEEDS_REPORTED \? 'Not reported to Orbital yet' : n \?/); // plaque
-    expect(src).toMatch(/textContent = NEEDS_REPORTED \? String\(n\) : '\\u2014'/); // header Needs you
+    expect(src).toMatch(/gl\.textContent = NA\.plaqueText\(WAITING, batch\)/); // plaque: "Not reported" when unreported (needs-alert.unit.test.ts)
+    expect(src).toMatch(/getElementById\('cEric'\)\.textContent = n == null \? '\\u2014' : String\(n\)/); // header Needs you
     expect(src).toMatch(/set\('riDesk', NEEDS_REPORTED \?/);
     expect(src).toMatch(/!NEEDS_REPORTED \? NOT_REPORTED : list\.length/); // approval checkpoint
     expect(src).not.toMatch(/'No work on the feed\.'/);
@@ -235,11 +235,31 @@ describe('labels show current work and push age, never blank', () => {
     expect(src).toMatch(/' \\u00b7 pushed ' \+ relAgo\(a\.updated\)/);
     expect(src).toMatch(/fullJob\.length > 44 \? fullJob\.slice\(0, 43\)/);
     // the age leads the visible line, so a clipped line loses the end of the title, never the age
-    expect(src).toMatch(/textContent = \(ago \? relAgo\(a\.updated\) \+ ' \\u00b7 ' : ''\) \+ shortJob/);
+    expect(src).toMatch(/\(ago \? relAgo\(a\.updated\) \+ ' \\u00b7 ' : ''\) \+ shortJob/);
     // the work line is ALWAYS visible under the name (v10 hid .job until hover); compact (narrow) may still hide it
     expect(src).toMatch(/\.lab3d\.ship \.job\{display:block;flex-basis:100%/);
     expect(src).toMatch(/\.lab3d\.gate\{transform:translate\(-50%,190%\) !important\}/); // plaque sits below the gate
     expect(src).toMatch(/lab\.title = agentName\(id\) \+ ': ' \+ fullJob \+ ago/);
     expect(src).not.toMatch(/\bjobTxt\b/); // the renamed variable must be gone everywhere (it crashed the scene)
+  });
+});
+
+describe('writer-token rows are reported, never verified', () => {
+  const ch = (key: string, kind: 'agent' | 'item' | 'batch', state: string, data: Record<string, unknown> = {}) => ({ key, kind, state, job: 'Reviewing #2778', data, updated_at: NOW, updated_by: 'release-bay-writer' });
+  it('agents and items from the token carry source channel; items say so; the batch heartbeat still flips Needs you', () => {
+    const s = buildState(base({ status: [ch('agent:reviewerB', 'agent', 'working'), ch('item:pr-1', 'item', 'eric', { pr: '#1', title: 'x', approve: true, say: 'merge #1' }), ch('batch', 'batch', 'pending', { items: [] })] }));
+    expect(s.agents.reviewerB).toMatchObject({ state: 'working', source: 'channel' });
+    expect(s.items.find((i) => i.pr === '#1')).toMatchObject({ phase: 'eric', source: 'channel', why: expect.stringMatching(/^Reported via Release Bay channel \(not verified\)/) });
+    expect(s.needs_you_reported).toBe(true);
+    expect(s.batch).toMatchObject({ approved: false });
+  });
+  it('the scene labels channel rows and sends approvals to Release Bay', () => {
+    const src = readFileSync(join(__dirname, '../../..', 'src/app/admin/orbital/orbital-scene.js'), 'utf8');
+    expect(src).toMatch(/via \? 'via Release Bay \\u00b7 ' : ''/);
+    expect(src).toMatch(/reported via Release Bay channel, not verified/);
+    expect(src).toMatch(/NA\.plaqueText\(WAITING, batch\)/); // "N waiting · approve in Release Bay" (needs-alert.js)
+    expect(readFileSync(join(__dirname, '../../..', 'src/app/admin/orbital/needs-alert.js'), 'utf8')).toMatch(/waiting \u00b7 approve in Release Bay/);
+    expect(src).toMatch(/reported for your decision \\u2014 approve in Release Bay/);
+    expect(src).not.toMatch(/need your decision`/);
   });
 });
