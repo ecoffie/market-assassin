@@ -27,11 +27,15 @@ describe('pilot outcomes migration (design)', () => {
   });
   it('outcomes are append-only (trigger refuses UPDATE and DELETE; service role may only SELECT/INSERT)', () => {
     expect(sql).toMatch(/BEFORE UPDATE OR DELETE ON public\.pilot_outcomes/);
+    expect(sql).toMatch(/BEFORE TRUNCATE ON public\.pilot_outcomes\s+FOR EACH STATEMENT/);
+    expect(sql).toMatch(/CREATE UNIQUE INDEX IF NOT EXISTS uq_pilot_outcomes_supersedes ON public\.pilot_outcomes \(supersedes_id\) WHERE supersedes_id IS NOT NULL/);
+    expect(sql).toMatch(/BEFORE UPDATE ON public\.pilots\s+FOR EACH ROW EXECUTE FUNCTION public\.pilots_touch_updated_at/);
     expect(sql).toMatch(/GRANT SELECT, INSERT ON TABLE public\.pilot_outcomes TO service_role/);
   });
   it('no client access: RLS on, privileges revoked from PUBLIC/anon/authenticated', () => {
     for (const t of ['pilots', 'pilot_outcomes']) {
       expect(sql).toContain(`ALTER TABLE public.${t} ENABLE ROW LEVEL SECURITY`);
+      expect(sql).toContain(`ALTER TABLE public.${t} FORCE ROW LEVEL SECURITY`);
       expect(sql).toContain(`REVOKE ALL ON TABLE public.${t} FROM PUBLIC, anon, authenticated`);
     }
     expect(sql).not.toMatch(/CREATE POLICY/i);

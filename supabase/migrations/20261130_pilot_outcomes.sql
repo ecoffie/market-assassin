@@ -75,6 +75,24 @@ $fn$;
 DROP TRIGGER IF EXISTS trg_pilot_outcomes_append_only ON public.pilot_outcomes;
 CREATE TRIGGER trg_pilot_outcomes_append_only BEFORE UPDATE OR DELETE ON public.pilot_outcomes
   FOR EACH ROW EXECUTE FUNCTION public.pilot_outcomes_append_only();
+-- TRUNCATE skips row triggers; a statement trigger closes that hole too.
+DROP TRIGGER IF EXISTS trg_pilot_outcomes_no_truncate ON public.pilot_outcomes;
+CREATE TRIGGER trg_pilot_outcomes_no_truncate BEFORE TRUNCATE ON public.pilot_outcomes
+  FOR EACH STATEMENT EXECUTE FUNCTION public.pilot_outcomes_append_only();
+-- One correction per row: a row can be superseded once (a later correction supersedes the correction).
+CREATE UNIQUE INDEX IF NOT EXISTS uq_pilot_outcomes_supersedes ON public.pilot_outcomes (supersedes_id) WHERE supersedes_id IS NOT NULL;
+
+-- pilots.updated_at tracks real edits.
+CREATE OR REPLACE FUNCTION public.pilots_touch_updated_at() RETURNS trigger
+LANGUAGE plpgsql SET search_path TO 'public' AS $fn$
+BEGIN
+  NEW.updated_at := now();
+  RETURN NEW;
+END
+$fn$;
+DROP TRIGGER IF EXISTS trg_pilots_touch_updated_at ON public.pilots;
+CREATE TRIGGER trg_pilots_touch_updated_at BEFORE UPDATE ON public.pilots
+  FOR EACH ROW EXECUTE FUNCTION public.pilots_touch_updated_at();
 
 -- What feeds a standard: the CURRENT evidence (rows not superseded), bucketed per standard AND agency, so a standard
 -- is matured by evidence across ACC, VA and Navy rather than by one buyer. Unknown is never folded into a pass.
@@ -97,11 +115,15 @@ GROUP BY o.standard_ref, p.agency;
 
 ALTER TABLE public.pilots ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.pilot_outcomes ENABLE ROW LEVEL SECURITY;
+-- House convention: FORCE, so not even the table owner bypasses RLS (20261129_orbital_status.sql).
+ALTER TABLE public.pilots FORCE ROW LEVEL SECURITY;
+ALTER TABLE public.pilot_outcomes FORCE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.pilots FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON TABLE public.pilot_outcomes FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON TABLE public.pilot_standard_evidence FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON SEQUENCE public.pilot_outcomes_id_seq FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.pilot_outcomes_append_only() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.pilots_touch_updated_at() FROM PUBLIC, anon, authenticated;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.pilots TO service_role;
 GRANT SELECT, INSERT ON TABLE public.pilot_outcomes TO service_role;
 GRANT SELECT ON TABLE public.pilot_standard_evidence TO service_role;
