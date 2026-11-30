@@ -223,7 +223,9 @@ export default function McpSetupPage() {
         <div className="mt-14 flex flex-wrap items-center gap-3 border-t border-(--mp-line) pt-6 text-[13px] text-(--mp-muted)">
           <Link href="/mcp" className="text-(--mp-navy) underline underline-offset-2 hover:text-(--mp-navy-hover)">Back to Connect</Link>
           <span>·</span>
-          <Link href="/mcp/pricing" className="text-(--mp-muted) underline underline-offset-2 hover:text-(--mp-body)">See pricing</Link>
+          {/* The trial steps above send a new person to getmindy.ai/pricing (Pro or Team trial).
+              This link goes there too, not to /mcp/pricing (credit-only plans). */}
+          <Link href="/pricing?src=mcp_setup" className="text-(--mp-muted) underline underline-offset-2 hover:text-(--mp-body)">See pricing</Link>
           <span>·</span>
           <span>Questions? admin@getmindy.ai</span>
         </div>
