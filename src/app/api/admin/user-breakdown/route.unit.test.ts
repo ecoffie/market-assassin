@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 const report = vi.hoisted(() => ({ value: { ok: false, reason: 'not_configured' } as unknown }));
-vi.mock('@/lib/shop/purchases-report', () => ({ fetchShopPurchasesReport: async () => report.value }));
+vi.mock('@/lib/billing/legacy-tool-buyers', () => ({ loadOwnPurchases: async () => report.value }));
 vi.mock('@supabase/supabase-js', () => {
   const chain: Record<string, unknown> = {};
   for (const m of ['from', 'select', 'order', 'range', 'eq', 'in', 'not', 'gte', 'limit', 'is', 'or']) chain[m] = () => chain;
@@ -19,11 +19,11 @@ async function call() {
   return res.json();
 }
 
-describe('GET /api/admin/user-breakdown: shop unavailable is unknown, never zero', () => {
-  it('unavailable: shop-derived numbers are null and shop_buyer_list says so', async () => {
-    report.value = { ok: false, reason: 'not_configured' };
+describe('GET /api/admin/user-breakdown: purchase records unreadable is unknown, never zero', () => {
+  it('unavailable: purchase-derived numbers are null and purchase_records says so', async () => {
+    report.value = { ok: false, reason: 'purchases_canonical read failed: down' };
     const j = await call();
-    expect(j.shop_buyer_list).toBe('unavailable');
+    expect(j.purchase_records).toBe('unavailable');
     expect(j.summary.total_purchases).toBeNull();
     expect(j.summary.unique_buyers).toBeNull();
     expect(j.summary.free_users).toBeNull();
@@ -34,7 +34,7 @@ describe('GET /api/admin/user-breakdown: shop unavailable is unknown, never zero
   it('available with no purchases: a genuine 0', async () => {
     report.value = { ok: true, purchases: [] };
     const j = await call();
-    expect(j.shop_buyer_list).toBe('available');
+    expect(j.purchase_records).toBe('available');
     expect(j.summary.total_purchases).toBe(0);
     expect(j.total_paying_customers).toBe(0);
   });

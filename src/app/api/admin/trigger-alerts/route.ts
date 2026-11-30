@@ -14,7 +14,7 @@ import { fetchSamOpportunities, scoreOpportunity } from '@/lib/briefings/pipelin
 import { sendEmail } from '@/lib/send-email';
 import { createSecureAccessUrl } from '@/lib/access-links';
 import { persistSentAlert } from '@/lib/alerts/delivery-log';
-import { fetchShopPurchasesReport, proBuyerEmails } from '@/lib/shop/purchases-report';
+import { loadLegacyProBuyerEmails } from '@/lib/billing/legacy-tool-buyers';
 import { MINDY_APP_URL, MINDY_SITE_URL, renderMindyEmailLogo } from '@/lib/mindy/email-branding';
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
@@ -53,14 +53,9 @@ interface AlertUser {
   is_active: boolean;
 }
 
-/** Shop buyer list, or null when UNAVAILABLE (password not set, shop down): unknown, never "no buyers". */
+/** Legacy tool buyers from our own records (the shop is no longer used), or null when a read failed: unknown, never "no buyers". */
 async function fetchBuyerEmails(): Promise<Set<string> | null> {
-  const report = await fetchShopPurchasesReport({ days: 365 });
-  if (!report.ok) {
-    console.error(`[trigger-alerts] shop buyer list unavailable (${report.reason}): tiers are unverified, not free`);
-    return null;
-  }
-  return proBuyerEmails(report.purchases, PRO_TIER_PRODUCTS);
+  return loadLegacyProBuyerEmails(getSupabase());
 }
 
 // SAM.gov API requires MM/dd/yyyy format
@@ -120,7 +115,7 @@ export async function GET(request: NextRequest) {
 
   // Load buyer emails for tier determination
   const buyerEmails = await fetchBuyerEmails();
-  const shopBuyerList = buyerEmails ? 'available' : 'unavailable';
+  const buyerRecords = buyerEmails ? 'available' : 'unavailable';
 
   if (mode === 'preview') {
     const preview = users.map((u: AlertUser) => {
@@ -140,7 +135,7 @@ export async function GET(request: NextRequest) {
       pro_users: preview.filter((p: { tier: string }) => p.tier === 'pro').length,
       free_users: preview.filter((p: { tier: string }) => p.tier === 'free').length,
       unknown_tier_users: preview.filter((p: { tier: string }) => p.tier === 'unknown').length,
-      shop_buyer_list: shopBuyerList,
+      buyer_records: buyerRecords,
       users: preview,
       instructions: 'Add ?mode=execute to send alerts',
     });
@@ -149,8 +144,7 @@ export async function GET(request: NextRequest) {
   // Execute mode - send alerts
   const samApiKey = process.env.SAM_API_KEY;
   if (!samApiKey) {
-    return NextResponse.json({
-    shop_buyer_list: shopBuyerList, error: 'SAM_API_KEY not configured' }, { status: 500 });
+    return NextResponse.json({ error: 'SAM_API_KEY not configured' }, { status: 500 });
   }
 
   const results = {
@@ -241,6 +235,7 @@ export async function GET(request: NextRequest) {
   }
 
   return NextResponse.json({
+    buyer_records: buyerRecords,
     mode: 'execute',
     sent: results.sent.length,
     skipped: results.skipped.length,

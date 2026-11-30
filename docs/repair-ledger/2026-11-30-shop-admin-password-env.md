@@ -1,3 +1,0 @@
-| Date | Area | Fix | Proof anchor | Verified | Status |
-|---|---|---|---|---|---|
-| 2026-11-30 | Security / shop admin password | The shop.govcongiants.com admin password was a string literal in this public repo (trigger-alerts, user-breakdown, weekly-alerts, and a fallback in the admin dashboard). All four now go through `fetchShopPurchasesReport`, which reads ONLY `SHOP_ADMIN_PASSWORD` (no fallback); missing or failed = `unavailable`, never "no buyers" or 0. A repo test fails on any literal x-admin-password header or the old string. Eric rotates the shop password and sets the env value. | `fetchShopPurchasesReport` → `src/app/api/cron/weekly-alerts/route.ts` | `src/lib/shop/purchases-report.unit.test.ts` | ACTIVE |

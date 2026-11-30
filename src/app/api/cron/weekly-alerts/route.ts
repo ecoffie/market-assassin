@@ -1,4 +1,4 @@
-import { fetchShopPurchasesReport, proBuyerEmails } from '@/lib/shop/purchases-report';
+import { loadLegacyProBuyerEmails } from '@/lib/billing/legacy-tool-buyers';
 import { hasProAccess } from '@/lib/access/resolve-access';
 import { unsubscribeUrl as signedUnsubscribeUrl } from '@/lib/email/unsubscribe';
 import { NextRequest, NextResponse } from 'next/server';
@@ -74,16 +74,13 @@ const PRO_TIER_PRODUCTS = [
 ];
 
 /**
- * Shop buyer list for the run, or null when UNAVAILABLE (SHOP_ADMIN_PASSWORD not set, shop down). Unknown is never
- * "no buyers": a user whose tier then rests on the shop list is marked lookupFailed, not silently free.
+ * Legacy tool buyers for the run, from our own records (purchases_canonical + user_profiles flags; the shop is no
+ * longer used), or null when a read failed. Unknown is never "no buyers": a user whose tier then rests on this list is
+ * marked lookupFailed, not silently free.
  */
 async function fetchBuyerEmails(): Promise<Set<string> | null> {
-  const report = await fetchShopPurchasesReport({ days: 365 });
-  if (!report.ok) {
-    console.error(`[Weekly Alerts] shop buyer list unavailable (${report.reason}): shop-only Pro tiers are unverified`);
-    return null;
-  }
-  const emails = proBuyerEmails(report.purchases, PRO_TIER_PRODUCTS);
+  const emails = await loadLegacyProBuyerEmails(getSupabase());
+  if (!emails) return null;
   console.log(`[Weekly Alerts] Loaded ${emails.size} pro tier buyers`);
   return emails;
 }
@@ -105,7 +102,7 @@ async function getAlertLimit(email: string, buyerEmails: ReadonlySet<string> | n
     if (await hasProAccess(normalizedEmail)) return { limit: ALERT_LIMITS.pro, tier: 'pro' };
   } catch (err) {
     lookupFailed = true;
-    console.warn(`[Weekly Alerts] Pro check failed; falling back to the purchase list${buyerEmails ? '' : ' (unavailable this run: tier unverified)'}`, err);
+    console.warn(`[Weekly Alerts] Pro check failed; falling back to the purchase list${buyerEmails ? '' : ' (records unreadable this run: tier unverified)'}`, err);
   }
 
   if (buyerEmails?.has(normalizedEmail)) {
@@ -370,7 +367,7 @@ async function runWeeklyAlertJob(options: WeeklyAlertJobOptions = {}): Promise<N
     const tierByEmail = tierResolution.tiers;
     const jobName = new Date().getUTCDay() === 1 ? 'weekly-alerts-mon' : 'weekly-alerts';
     if (tierResolution.lookupFailed.length > 0) {
-      console.warn(`[Weekly Alerts] tier unverified for ${tierResolution.lookupFailed.length} user(s): ${buyerEmails ? 'the Pro check failed and they fell back to the purchase list' : 'the shop purchase list was unavailable this run (free limit applied as a fail-safe)'}`);
+      console.warn(`[Weekly Alerts] tier unverified for ${tierResolution.lookupFailed.length} user(s): ${buyerEmails ? 'the Pro check failed and they fell back to the purchase list' : 'the purchase records could not be read this run (free limit applied as a fail-safe)'}`);
     }
 
     if (tierResolution.stoppedForBudget) {

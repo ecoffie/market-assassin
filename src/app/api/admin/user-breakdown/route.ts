@@ -9,13 +9,13 @@
  * - user_briefing_profile (alert configs)
  * - user_alert_settings (MA Premium alerts)
  * - user_search_history (OH searches)
- * - purchases from SHOP database (shop.govcongiants.com)
+ * - purchases from our own records (purchases_canonical; both webhooks write there. The shop is no longer used.)
  */
 
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { isExcludedFromMetrics } from '@/lib/mindy/campaign-exclusions';
-import { fetchShopPurchasesReport } from '@/lib/shop/purchases-report';
+import { loadOwnPurchases } from '@/lib/billing/legacy-tool-buyers';
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
 
@@ -67,7 +67,7 @@ async function readAllRows<T>(
 }
 
   // Fetch shop purchases in parallel with local queries
-  const shopPurchasesPromise = fetchShopPurchasesReport({ days: 365 });
+  const shopPurchasesPromise = loadOwnPurchases(getSupabase());
 
   // Get leads (free users)
   const { data: leadsRaw, error: leadsError } = await readAllRows<Record<string, unknown>>((from, to) => getSupabase()
@@ -83,20 +83,18 @@ async function readAllRows<T>(
     .order('created_at', { ascending: false })
     .range(from, to));
 
-  // Get shop purchases (actual Stripe transactions from SHOP database)
+  // Purchases from our own records (purchases_canonical). A failed read is reported as unknown, never zero purchases.
   const shopReport = await shopPurchasesPromise;
-  // Unavailable (password not set, shop down) is reported as an error, never as zero purchases.
-  const shopPurchases = shopReport.ok ? shopReport.purchases : [];
+  const ownPurchases = shopReport.ok ? shopReport.purchases : [];
 
-  // Convert shop purchases to standard format
-  const purchases = shopPurchases.map(p => ({
+  const purchases = ownPurchases.map(p => ({
     email: p.email,
     product_name: p.productName ?? null,
     product_id: p.productId,
-    amount: p.amountPaid ?? null,
+    amount: p.amountCents == null ? null : p.amountCents / 100,
     created_at: String(p.createdAt ?? ''),
   }));
-  const purchasesError = shopReport.ok ? null : { message: `shop purchases unavailable (${shopReport.reason}): purchase counts are unknown, not zero` };
+  const purchasesError = shopReport.ok ? null : { message: `purchases unavailable (${shopReport.reason}): purchase counts are unknown, not zero` };
 
   // The real per-user profile+alert config all lives in user_notification_settings now.
   // Both user_briefing_profile and user_alert_settings are dead tables (never existed /
@@ -241,12 +239,12 @@ async function readAllRows<T>(
     p.access_recompete || p.access_contractor_db || p.access_content_standard || p.access_content_full_fix
   ) || [];
 
-  // Every number derived from shop purchases is UNKNOWN when the report is unavailable: null, never a computed 0 or
+  // Every number derived from purchases is UNKNOWN when the purchase records could not be read: null, never a computed 0 or
   // "everyone is free" (Reviewer B on #2833). Profile-flag counts (paying_customers) do not depend on the shop.
   const shopKnown = shopReport.ok;
   const k = <T,>(v: T): T | null => (shopKnown ? v : null);
   return NextResponse.json({
-    shop_buyer_list: shopKnown ? 'available' : 'unavailable',
+    purchase_records: shopKnown ? 'available' : 'unavailable',
     summary: {
       total_leads: leads?.length || 0,
       total_profiles: profiles?.length || 0,

@@ -5,7 +5,7 @@
  * GET /api/admin/dashboard?password=$ADMIN_PASSWORD
  */
 
-import { fetchShopPurchasesReport, proBuyerEmails as proBuyerEmailsFrom } from '@/lib/shop/purchases-report';
+import { loadLegacyProBuyerEmails } from '@/lib/billing/legacy-tool-buyers';
 import { NextRequest, NextResponse } from 'next/server';
 import { loadBootcampAttendees } from '@/lib/bootcamp/attendee-list';
 import { getReadClient, getCountClient } from '@/lib/supabase/server-clients';
@@ -611,9 +611,9 @@ async function getUserHealth() {
     dailyFrequencyConfigured: 0,
     weeklyFrequencyConfigured: 0,
     postBetaPaidDailyEligible: 0,
-    /** null when the shop buyer list is unavailable (unknown, not 0). */
+    /** null when the legacy buyer records could not be read (unknown, not 0). */
     postBetaFreeWeeklyFallback: 0 as number | null,
-    shopBuyerList: 'available' as 'available' | 'unavailable',
+    buyerRecords: 'available' as 'available' | 'unavailable',
     briefingsProfileIncomplete: 0,
     briefingsProfileIncompleteEmails: [] as string[],
     briefingsEnabled: 0,
@@ -664,7 +664,7 @@ async function getUserHealth() {
     ]);
 
     if (!proBuyerEmails) {
-      health.shopBuyerList = 'unavailable';
+      health.buyerRecords = 'unavailable';
       health.postBetaFreeWeeklyFallback = null;
     }
     const latestClassificationVersion = dominantClassificationVersion(classificationRows);
@@ -829,10 +829,10 @@ async function getWeeklyAlertHealth() {
     eligibleWithDefaultNaicsOnly: 0,
     eligibleNoNaics: 0,
     explicitWeeklyUsers: 0,
-    /** null when the shop buyer list is unavailable: free-fallback eligibility is then unknown, and the eligible
+    /** null when the legacy buyer records could not be read: free-fallback eligibility is then unknown, and the eligible
      *  counts cover explicit weekly users only (a lower bound). */
     freeFallbackUsers: 0 as number | null,
-    shopBuyerList: 'available' as 'available' | 'unavailable',
+    buyerRecords: 'available' as 'available' | 'unavailable',
     processedFreeFallback: 0,
     processedExplicitWeekly: 0,
     sent: 0,
@@ -878,7 +878,7 @@ async function getWeeklyAlertHealth() {
     ]);
 
     if (!proBuyerEmails) {
-      health.shopBuyerList = 'unavailable';
+      health.buyerRecords = 'unavailable';
       health.freeFallbackUsers = null;
     }
     const eligibleEmails = new Set<string>();
@@ -1015,7 +1015,7 @@ function emptyUserHealth() {
     weeklyFrequencyConfigured: 0,
     postBetaPaidDailyEligible: 0,
     postBetaFreeWeeklyFallback: 0 as number | null,
-    shopBuyerList: 'available' as 'available' | 'unavailable',
+    buyerRecords: 'available' as 'available' | 'unavailable',
     briefingsProfileIncomplete: 0,
     briefingsProfileIncompleteEmails: [] as string[],
     briefingsEnabled: 0,
@@ -1037,7 +1037,7 @@ function emptyWeeklyAlertHealth() {
     eligibleWithNaics: 0,
     explicitWeeklyUsers: 0,
     freeFallbackUsers: 0 as number | null,
-    shopBuyerList: 'available' as 'available' | 'unavailable',
+    buyerRecords: 'available' as 'available' | 'unavailable',
     processedFreeFallback: 0,
     eligibleWithCustomNaics: 0,
     eligibleWithDefaultNaicsOnly: 0,
@@ -2121,26 +2121,17 @@ async function getMatchingQuality() {
   return quality;
 }
 
-// The pro-buyer list comes from a cross-site fetch to shop.govcongiants.com pulling
-// a FULL YEAR of purchases (~6.7s) — and it's called 3× per dashboard load (userHealth,
-// matchingQuality, revenue). It was the dominant dashboard bottleneck (instrumented
-// 2026-07-07). Three fixes so it stops costing ~6.7s×3:
-//   1) in-request memoization — the 3 calls in one load share ONE fetch
-//   2) KV cache (10-min TTL) — most loads skip the shop call entirely
-//   3) 8s timeout — a slow/hung shop can't block the dashboard indefinitely
-// The buyer list changes slowly, so a few minutes of staleness is fine here.
-const WEEKLY_BUYER_CACHE_KEY = 'dashboard:weekly-alert-buyers:v1';
+// The legacy pro-buyer list is read from our own records (purchases_canonical + user_profiles tool flags; the
+// shop.govcongiants.com report it used to fetch is no longer used, 2026-11-30). It is called 3x per dashboard load
+// (userHealth, matchingQuality, revenue), so it keeps: 1) in-request memoization, 2) a 10-min KV cache of SUCCESSFUL
+// reads only. The buyer list changes slowly, so a few minutes of staleness is fine here.
+const WEEKLY_BUYER_CACHE_KEY = 'dashboard:weekly-alert-buyers:v2'; // v2: own records, not the shop report
 const WEEKLY_BUYER_TTL_SECONDS = 600; // 10 min
 let _weeklyBuyerInflight: Promise<Set<string> | null> | null = null;
 
-/** null = UNAVAILABLE (SHOP_ADMIN_PASSWORD not set, shop down, timeout): unknown, never "no pro buyers". */
+/** Legacy tool buyers from our own records (the shop is no longer used). null = a read failed: unknown, never "no pro buyers". */
 async function fetchWeeklyAlertBuyerEmailsUncached(): Promise<Set<string> | null> {
-  const report = await fetchShopPurchasesReport({ days: 365, timeoutMs: 8000 });
-  if (!report.ok) {
-    console.error(`[Dashboard] weekly-alert buyer list unavailable (${report.reason}): buyer-dependent counts are unknown`);
-    return null;
-  }
-  return proBuyerEmailsFrom(report.purchases, PRO_TIER_PRODUCTS);
+  return loadLegacyProBuyerEmails(getSupabase());
 }
 
 async function fetchWeeklyAlertBuyerEmails(): Promise<Set<string> | null> {

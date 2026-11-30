@@ -27,7 +27,6 @@ vi.hoisted(() => {
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'fake-key';
   process.env.CRON_SECRET = 'test-secret';
   process.env.WEEKLY_ALERT_RUN_BUDGET_MS = '2000';
-  process.env.SHOP_ADMIN_PASSWORD = 'test-only-not-a-real-password';
 });
 
 type Row = Record<string, unknown>;
