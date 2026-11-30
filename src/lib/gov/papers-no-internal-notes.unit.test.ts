@@ -9,6 +9,7 @@ const INTERNAL_MARKERS = [
   'Use their number',
   'verify pricing before publishing',
   'internal evidence reference',
+  'Date every claim',
 ];
 
 describe('published Institute papers carry no internal notes', () => {
