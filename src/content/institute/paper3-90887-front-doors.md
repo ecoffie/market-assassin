@@ -2,7 +2,7 @@
 
 ### Federal contracting has one place to look. State and local government has ninety thousand.
 
-**A GovCon Giants / Mindy white paper for public procurement officials and city leadership**
+**A Mindy white paper, published by GovCon Giants AI, for public procurement officials and city leadership**
 Draft — August 2026
 
 ---
@@ -120,9 +120,9 @@ Three things make that tractable:
 
 ## Where we fit
 
-**Mindy publishes municipal, county and district solicitations on a free public map.** Cities post at no cost. Businesses search at no cost. No subscription, no per-document charge, no login between a public notice and the public that paid for it.
+**Our plan is a free public map of municipal, county and district solicitations.** It is not live yet: today Mindy covers federal opportunities. The aim is that cities post at no cost and businesses search at no cost, with no subscription, no per-document charge and no login between a public notice and the public that paid for it.
 
-We are building the front door that the structure never produced — one city at a time, and publishing what we learn as we go.
+We intend to build the front door that the structure never produced, one city at a time, and to publish what we learn.
 
 ---
 
@@ -151,4 +151,4 @@ DemandStar / Euna OpenBids published supplier pricing and terms of use (accessed
 
 ---
 
-*GovCon Giants · Mindy — getmindy.ai*
+*Mindy · published by GovCon Giants AI — getmindy.ai*

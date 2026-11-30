@@ -344,7 +344,7 @@ function addProductEntries() {
     triggers: ['are you FedRAMP authorized', 'is Mindy CMMC compliant', 'do you have FedRAMP'],
     routes: ['/trust'],
     answer: [
-      'Mindy is a commercial product built on SOC 2 certified infrastructure (Vercel and Supabase); it is not FedRAMP authorized and has not been assessed under CMMC. Deployment inside your own government-authorized cloud environment is on our roadmap for contracts that require it; ask us and we\'ll tell you exactly where it stands.',
+      'Mindy is a commercial product built on SOC 2 certified infrastructure (Vercel and Supabase); it is not FedRAMP authorized and has not been assessed under CMMC. Mindy does not offer deployment in a government cloud environment.',
       SECURITY_SUMMARY,
       `More detail is on ${link('the trust page', '/trust')}. ${SECURITY_CONTACT}`,
     ].join('\n\n'),

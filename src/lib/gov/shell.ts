@@ -91,7 +91,7 @@ export function govTop(active: GovNavActive): string {
       ${link('/institute', 'Research Backlog', 'institute')}
       ${link('/pilot', 'Pilot Program', 'pilot')}
       ${link('/gov/apex', 'For APEX Accelerators', 'partners')}
-      <a class="topcta" href="/pilot">Apply for Pilot</a>
+      <a class="topcta" href="/contact-sales">Apply for Pilot</a>
     </nav></div></div>`;
 }
 
