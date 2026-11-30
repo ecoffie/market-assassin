@@ -58,4 +58,26 @@ describe('MRR acceptance checks', () => {
     expect(failed([...GOOD, cell('§15 Total measured market', '$1.2B (data through 2026-10-31)')])).toContain('no-freshness-dates');
     expect(failed([...GOOD, cell('§9 Award history', 'Award history as of Nov 2026')])).toContain('no-freshness-dates');
   });
+
+  it('§12 (#2809): a failure reason with a tool name, raw error or em dash fails; plain "Couldn\'t assess" passes', () => {
+    const det = (reason: string) => cell('§12 Rule of Two determination', `Unknown / Insufficient evidence \u2014 ${reason}`, 'unknown');
+    expect(failed([...GOOD.filter((c) => c.label !== '§12 Rule of Two determination'),
+      det("Couldn't assess: the market-depth check did not complete, so the Rule of Two is not determined.")])).toEqual([]);
+    for (const bad of ['assess_market_depth failed: ECONNRESET', 'HTTP 503 from upstream', 'status is undetermined', 'suppliers \u2014 not counted']) {
+      expect(failed([...GOOD, det(bad)])).toContain('s12-plain-failure');
+    }
+  });
+
+  it('§9 (#2813): an office zero is only for a real office', () => {
+    const zero = (t: string) => cell('§9 Award history', `Recorded: 0 \u2014 ${t}`, 'true_zero');
+    expect(failed([...GOOD, zero('No matching buyer-history awards for contracting office ZZ9999 under the stated NAICS/PSC/geography.')])).toContain('s9-office-zero-real-office');
+    expect(failed([...GOOD, zero('Contracting office W900KK has federal awards, but none under the stated NAICS/PSC/geography.')])).toEqual([]);
+    expect(failed([...GOOD, zero('No matching award history found for the stated filters.')])).toEqual([]);
+  });
+
+  it('§9 (#2813): "in-scope buyer history" must say how many descriptions name the work', () => {
+    const f = (t: string) => cell('§9 Award history finding', t);
+    expect(failed([...GOOD, f('22 in-scope buyer-history award row(s) for the stated filters.')])).toContain('s9-code-only-not-prior-purchases');
+    expect(failed([...GOOD, f('22 in-scope buyer-history award row(s) for the stated filters. None of the 22 award descriptions mention the requirement: they show what this office buys under the same code, not prior purchases of this work.')])).toEqual([]);
+  });
 });
