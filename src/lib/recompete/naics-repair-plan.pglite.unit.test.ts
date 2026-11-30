@@ -99,7 +99,10 @@ describe('provenance lives outside the table', () => {
     const rec = JSON.parse(readFileSync(join(base, rel), 'utf8'));
     expect(rec).toEqual(provenanceRecord(plan, NOW));
     expect(rec.plan_hash).toBe(plan.hash);
-    expect(rec.rows).toEqual([{ contract_id: 'F1', parent_piid: 'PARENT1', prior_naics: '[object Object]', new_naics: '541611' }]);
+    expect(rec.rows).toEqual([{
+      contract_id: 'F1', child_awarding_agency: 'DoD', parent_piid: 'PARENT1', parent_awarding_agency: 'DoD',
+      prior_naics: '[object Object]', new_naics: '541611',
+    }]);
   });
 
   it('THROWS when the file cannot be written (so the script updates nothing)', async () => {
@@ -147,6 +150,15 @@ describe('a parent counts only at the child\'s own awarding agency (JOB 41 cross
     await applyPlan(db, plan);
     const doc = (await db.query<{ naics_code: string }>(`SELECT naics_code FROM recompete_opportunities WHERE contract_id = 'DOC_C'`)).rows[0];
     expect(doc.naics_code).toBe('[object Object]');
+  });
+
+  it('each provenance row records the child and parent awarding agency, and they are equal (auditable)', async () => {
+    const plan = await buildPlan(db);
+    const rec = provenanceRecord(plan, NOW);
+    expect(rec.rows).toEqual([expect.objectContaining({
+      contract_id: 'USDA_C', child_awarding_agency: 'Department of Agriculture', parent_awarding_agency: 'Department of Agriculture',
+    })]);
+    for (const r of rec.rows) expect(r.parent_awarding_agency).toBe(r.child_awarding_agency);
   });
 });
 

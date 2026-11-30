@@ -44,6 +44,7 @@ export const PLAN_SQL = `
     WHERE piid IS NOT NULL AND naics_code ~ '${VALID_NAICS}'
   )
   SELECT b.contract_id, b.naics_code AS bad_value, b.predecessor_piid, b.data_source, b.awarding_agency,
+         ps.awarding_agency AS parent_awarding_agency,
          CASE WHEN cardinality(ps.codes) = 1 THEN ps.codes[1] END AS new_naics,
          CASE
            WHEN b.predecessor_piid IS NULL THEN 'no_predecessor'
@@ -87,7 +88,9 @@ export function provenanceRecord(plan, dateIso) {
     by_status: plan.byStatus,
     rows: plan.resolvable.map((r) => ({
       contract_id: r.contract_id,
+      child_awarding_agency: r.awarding_agency,
       parent_piid: r.predecessor_piid,
+      parent_awarding_agency: r.parent_awarding_agency,
       prior_naics: r.bad_value,
       new_naics: r.new_naics,
     })),
