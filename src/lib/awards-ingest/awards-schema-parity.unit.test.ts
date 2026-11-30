@@ -326,3 +326,44 @@ describe('build-derived.sql (full rebuild) carries each transaction key once', (
     expect(after).toMatch(/\) = 0 AS 'awards rebuild produced a duplicated txn_id'/);
   });
 });
+
+describe('the 0b duplicate report and the 0c EXCEPT list name real awards_raw columns (Release Bay JOB 51)', () => {
+  const sql = read(BUILD_DERIVED);
+  const create = sql.indexOf('CREATE OR REPLACE TABLE `market-assasin.usaspending.awards`');
+  const exceptList = (from: number) => {
+    const i = sql.indexOf('EXCEPT (', from);
+    return sql.slice(i + 'EXCEPT ('.length, sql.indexOf(')', i)).match(/[a-z_0-9]+/g)!.sort();
+  };
+  // awards_raw's schema is the CSV header, sanitised by load-to-bq.sh (gsub("\\W"; "_")). awards-schema.ts records each
+  // derived column's SOURCE header name, and step 1 of this same script reads those names from awards_raw on every
+  // rebuild, so a wrong name would already have failed every past rebuild.
+  const execSources = AWARDS_COLUMNS.filter((c) => /^exec_[1-5]_(name|amount)$/.test(c.target)).map((c) => c.source).sort();
+
+  it('the excluded columns are exactly the exec SOURCE columns, and step 1 reads each of them from awards_raw', () => {
+    expect(execSources).toHaveLength(10);
+    const step1 = sql.slice(create, sql.indexOf(';', create));
+    for (const c of execSources) expect(step1).toMatch(new RegExp(`\\b${c}\\b`));
+    expect(exceptList(sql.indexOf('-- awards-txn-dedupe: v2'))).toEqual(execSources);
+    expect(exceptList(sql.indexOf('-- awards-txn-dedupe-report: v1'))).toEqual(execSources);
+  });
+
+  it('load-to-bq.sh builds the awards_raw schema from the CSV header with \\W → _ (so header tokens are the column names)', () => {
+    const loader = read('scripts/usaspending-ingest/load-to-bq.sh');
+    expect(loader).toMatch(/HEADER=\$\(gcloud storage cat "\$SAMPLE_FILE"/);
+    expect(loader).toContain(`gsub("\\\\W"; "_")`);
+    expect(loader).toMatch(/--replace/);
+  });
+
+  it('the report runs BEFORE the 0c guard, persists to a table, uses the same population, and is printed', () => {
+    const report = sql.indexOf('-- awards-txn-dedupe-report: v1');
+    const guard = sql.indexOf('-- awards-txn-dedupe: v2');
+    expect(report).toBeGreaterThan(-1);
+    expect(report).toBeLessThan(guard);
+    const body = sql.slice(report, guard);
+    expect(body).toContain('CREATE OR REPLACE TABLE `market-assasin.usaspending.awards_raw_dup_report`');
+    expect(norm(body)).toContain('WHERE recipient_uei IS NOT NULL AND SAFE_CAST(action_date_fiscal_year AS INT64) BETWEEN 2015 AND 2030');
+    for (const f of ['duplicate_keys', 'conflicted_keys', 'conflicted_rows', 'differing_columns']) expect(body).toContain(f);
+    expect(body).toMatch(/LIMIT 5/);
+    expect(body).toContain('SELECT * FROM `market-assasin.usaspending.awards_raw_dup_report`;');
+  });
+});

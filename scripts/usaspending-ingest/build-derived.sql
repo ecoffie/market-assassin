@@ -67,6 +67,53 @@ IF EXISTS (
   ) AS 'awards_raw is OLDER than awards (MAX action_date) — rebuilding would roll back the weekly MERGEs; load a fresher archive first';
 END IF;
 
+-- awards-txn-dedupe-report: v1
+-- 0b) Duplicate-key REPORT (2026-11-30), written BEFORE the 0c guard so a 0c refusal is diagnosable without a rerun
+--     (awards_raw is dropped at the end of every build, so it cannot be inspected afterwards). One row:
+--       conflicted_keys / conflicted_rows   keys whose copies differ on a business column (exactly what 0c refuses)
+--       duplicate_keys                      keys with more than one copy at all (what step 1 collapses)
+--       sample                              up to 5 conflicted keys with the columns that differ between their copies
+--     The excluded columns are the same 10 the 0c guard excludes; their names are the CSV header tokens
+--     load-to-bq.sh turns into the awards_raw schema (gsub("\\W"; "_")), and step 1 below already reads them.
+CREATE OR REPLACE TABLE `market-assasin.usaspending.awards_raw_dup_report` AS
+WITH fp AS (
+  SELECT contract_transaction_unique_key AS txn_key, TO_JSON_STRING(t) AS row_json, FARM_FINGERPRINT(TO_JSON_STRING(t)) AS business_fp
+  FROM (
+    SELECT * EXCEPT (
+        highly_compensated_officer_1_name, highly_compensated_officer_1_amount,
+        highly_compensated_officer_2_name, highly_compensated_officer_2_amount,
+        highly_compensated_officer_3_name, highly_compensated_officer_3_amount,
+        highly_compensated_officer_4_name, highly_compensated_officer_4_amount,
+        highly_compensated_officer_5_name, highly_compensated_officer_5_amount)
+    FROM `market-assasin.usaspending.awards_raw`
+    WHERE recipient_uei IS NOT NULL
+      AND SAFE_CAST(action_date_fiscal_year AS INT64) BETWEEN 2015 AND 2030
+      AND NULLIF(contract_transaction_unique_key, '') IS NOT NULL
+  ) AS t
+), per_key AS (
+  SELECT txn_key, COUNT(*) AS copies, COUNT(DISTINCT business_fp) AS versions FROM fp GROUP BY txn_key HAVING COUNT(*) > 1
+), sample_keys AS (
+  SELECT txn_key FROM per_key WHERE versions > 1 ORDER BY txn_key LIMIT 5
+), cells AS (
+  -- Column names are \w-only (load-to-bq.sh sanitises the header), so '$.<name>' is a safe JSON path.
+  SELECT fp.txn_key, col, JSON_VALUE(fp.row_json, CONCAT('$.', col)) AS val
+  FROM fp JOIN sample_keys USING (txn_key), UNNEST(REGEXP_EXTRACT_ALL(fp.row_json, r'"(\w+)":')) AS col
+), differing AS (
+  SELECT txn_key, col FROM cells GROUP BY txn_key, col HAVING COUNT(DISTINCT IFNULL(val, '<null>')) > 1
+)
+SELECT
+  CURRENT_TIMESTAMP() AS reported_at,
+  (SELECT COUNT(*) FROM per_key) AS duplicate_keys,
+  (SELECT COUNT(*) FROM per_key WHERE versions > 1) AS conflicted_keys,
+  (SELECT IFNULL(SUM(copies), 0) FROM per_key WHERE versions > 1) AS conflicted_rows,
+  ARRAY(
+    SELECT AS STRUCT txn_key, ARRAY_AGG(col ORDER BY col) AS differing_columns
+    FROM differing GROUP BY txn_key ORDER BY txn_key
+  ) AS sample;
+
+-- Print it in the job output too (the build log), not only in the table.
+SELECT * FROM `market-assasin.usaspending.awards_raw_dup_report`;
+
 -- awards-txn-dedupe: v2
 -- 0c) Conflicting-duplicate guard (2026-11-29, widened 2026-11-30 on Reviewer B's should-fix).
 --     `contract_transaction_unique_key` is unique per transaction at the source, but awards_raw is a
