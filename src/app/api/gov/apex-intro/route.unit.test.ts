@@ -20,7 +20,7 @@ vi.mock('@/lib/supabase/server-clients', () => ({
   getWriteClient: () => ({
     from: () => ({
       select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: state.existingContext ? { context: state.existingContext } : null, error: null }) }) }),
-      update: (patch: Record<string, unknown>) => ({ eq: () => ({ select: async () => { state.updates.push(patch); return { data: Array(state.updatedRows).fill({ email: 'x' }), error: null }; } }) }),
+      update: (patch: Record<string, unknown>) => ({ eq: async () => { state.updates.push(patch); return { count: state.updatedRows, error: null }; } }),
     }),
   }),
 }));

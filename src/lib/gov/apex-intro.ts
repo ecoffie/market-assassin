@@ -37,7 +37,7 @@ export function mergeIntroduction(existing: unknown, next: Record<string, unknow
 /**
  * Append a second introduction to the counselor's existing `leads` row (Reviewer A on #2839). Runs on the SERVER
  * write client: the public anon key must not read or rewrite leads, and under RLS an anon read returns null and an
- * anon update matches 0 rows, both WITHOUT an error. So the update returns the rows it touched, and 0 rows is an
+ * anon update matches 0 rows, both WITHOUT an error. So the update reports an exact row count, and 0 rows is an
  * error (the caller's 500 + alert path), never a silent 200. Read-modify-write is not atomic; two simultaneous second
  * introductions from the same counselor could lose one, which is acceptable for a booth form.
  */
@@ -49,12 +49,11 @@ export async function appendIntroduction(
   const { data: existing, error: readErr } = await sb.from('leads').select('context').eq('email', email).maybeSingle();
   if (readErr) return { error: { message: readErr.message } };
   if (!existing) return { error: { message: 'unique violation but no existing lead row was readable' } };
-  const { data: updated, error: updErr } = await sb
+  const { count, error: updErr } = await sb
     .from('leads')
-    .update({ context: mergeIntroduction((existing as { context?: unknown }).context, next) })
-    .eq('email', email)
-    .select('email');
+    .update({ context: mergeIntroduction((existing as { context?: unknown }).context, next) }, { count: 'exact' })
+    .eq('email', email);
   if (updErr) return { error: { message: updErr.message } };
-  if (!updated || updated.length === 0) return { error: { message: 'second introduction matched 0 lead rows' } };
+  if (!count) return { error: { message: 'second introduction matched 0 lead rows' } };
   return { error: null };
 }
