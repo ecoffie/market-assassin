@@ -14,6 +14,7 @@ import { prioritizeExplicitWeekly } from '@/lib/alerts/weekly-queue';
 import { isOpenSearchFailure, openSearchAttempts, openSearchFailureReason, retryOpenSearchToday } from '@/lib/alerts/open-search-failure';
 import { distinctiveKeywords } from '@/lib/market/keyword-sanitize';
 import { reportCronOutcome } from '@/lib/cron-self-report';
+import { weeklyRunOutcome, weeklyRunMessage } from '@/lib/alerts/weekly-run-outcome';
 import { appendEmailUtm, createEmailTrackingToken, generateTrackedLink, generateTrackingPixel } from '@/lib/engagement';
 import { resolveBriefingAudience } from '@/lib/briefings/delivery/rollout';
 import { isInternalTestAccount } from '@/lib/mindy/campaign-exclusions';
@@ -400,7 +401,8 @@ async function runWeeklyAlertJob(options: WeeklyAlertJobOptions = {}): Promise<N
       const message = `weekly cycle ${alertDate}: run budget (${RUN_BUDGET_MS}ms) spent resolving tiers; ${unresolved} of ${candidates.length} candidates unresolved, 0 processed this run`;
       console.error(`[Weekly Alerts] ${message}`);
       if (!options.email) {
-        await reportCronOutcome(jobName, jobName === 'weekly-alerts-mon' ? 'error' : 'partial', message);
+        // 0 processed this run: a stall, never a handoff (weeklyRunOutcome with attempted 0).
+        await reportCronOutcome(jobName, weeklyRunOutcome({ jobName, remaining: unresolved, attempted: 0 }), message);
       }
       return NextResponse.json({
         success: false,
@@ -691,20 +693,14 @@ async function runWeeklyAlertJob(options: WeeklyAlertJobOptions = {}): Promise<N
     const remainingUsers = drain.remaining;
     console.log(`[Weekly Alerts] Run done. Sent: ${results.sent}, Skipped: ${results.skipped}, Failed: ${results.failed}, Remaining this cycle: ${remainingUsers}`);
 
-    // The dispatcher stops listening after 12s, so this run reports its own outcome.
-    // Users still pending is never silent: Sunday windows mark the job `partial`
-    // (later windows continue the drain); on the Monday catch-up windows it is an
-    // `error`, because the cycle is about to end with users unevaluated.
+    // The dispatcher stops listening after 12s, so this run reports its own outcome (weekly-run-outcome.ts):
+    // drained → success; progress with work left and more windows due → continuing (a non-error handoff);
+    // no progress, or still pending in the Monday final window → partial / error. Never silent.
     if (!options.email) {
-      if (remainingUsers > 0) {
-        await reportCronOutcome(
-          jobName,
-          jobName === 'weekly-alerts-mon' ? 'error' : 'partial',
-          `weekly cycle ${alertDate}: ${remainingUsers} of ${users.length} eligible still pending after this run`,
-        );
-      } else {
-        await reportCronOutcome(jobName, 'success');
-      }
+      const outcome = weeklyRunOutcome({ jobName, remaining: remainingUsers, attempted: drain.attempted });
+      const message = weeklyRunMessage(outcome, alertDate, remainingUsers, users.length);
+      if (message) await reportCronOutcome(jobName, outcome, message);
+      else await reportCronOutcome(jobName, outcome);
     }
 
     return NextResponse.json({
