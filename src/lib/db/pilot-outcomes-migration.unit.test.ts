@@ -21,8 +21,9 @@ describe('pilot outcomes migration (design)', () => {
   });
   it('unknown is its own bucket in the evidence view, never supporting', () => {
     const view = sql.split('CREATE OR REPLACE VIEW public.pilot_standard_evidence')[1].split(';')[0];
-    expect(view).toMatch(/FILTER \(WHERE o\.result IN \('pass', 'agree'\)\)\s+AS supporting/);
-    expect(view).toMatch(/FILTER \(WHERE o\.result = 'unknown'\)\s+AS unknown/);
+    expect(view).toMatch(/FILTER \(WHERE o\.result IN \('pass', 'agree'\)\s+AND \(o\.outcome_type <> 'buyer_decision' OR o\.reviewed_by IS NOT NULL\)\) AS supporting/);
+    expect(view).toMatch(/FILTER \(WHERE o\.result = 'unknown'\s+OR \(o\.outcome_type = 'buyer_decision' AND o\.reviewed_by IS NULL/);
+    expect(view).toMatch(/\)\s+AS unknown,/);
     expect(view).toMatch(/security_invoker = true/);
   });
   it('outcomes are append-only (trigger refuses UPDATE and DELETE; service role may only SELECT/INSERT)', () => {
@@ -49,5 +50,17 @@ describe('pilot outcomes migration (design)', () => {
     expect(sql).toMatch(/CHECK \(buyer_kind = 'government_buyer'\)/);
     const view = sql.split('CREATE OR REPLACE VIEW public.pilot_standard_evidence')[1].split(';')[0];
     expect(view).toMatch(/GROUP BY o\.standard_ref, p\.agency/);
+  });
+  it('MRR fields agreed with Agent 2: report version, demo preset, second reviewer, idempotent import key', () => {
+    expect(sql).toMatch(/report_version\s+int CHECK \(report_version IS NULL OR report_version > 0\)/);
+    expect(sql).toMatch(/preset_id\s+text CHECK/);
+    expect(sql).toMatch(/CHECK \(reviewed_by IS NULL OR reviewed_by <> recorded_by\)/);
+    expect(sql).toMatch(/uq_pilot_outcomes_import_key\s+ON public\.pilot_outcomes \(pilot_id, deliverable_ref, standard_ref, observed_at\)/);
+  });
+  it('the evidence view excludes demo presets and counts an unreviewed buyer decision as unknown', () => {
+    const view = sql.split('CREATE OR REPLACE VIEW public.pilot_standard_evidence')[1].split(';')[0];
+    expect(view).toMatch(/o\.preset_id IS NULL/);
+    expect(view).toMatch(/o\.outcome_type <> 'buyer_decision' OR o\.reviewed_by IS NOT NULL\)\) AS supporting/);
+    expect(view).toMatch(/o\.outcome_type = 'buyer_decision' AND o\.reviewed_by IS NULL/);
   });
 });

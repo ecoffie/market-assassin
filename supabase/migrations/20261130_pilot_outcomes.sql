@@ -36,7 +36,9 @@ CREATE TABLE IF NOT EXISTS public.pilot_outcomes (
   id                  bigserial PRIMARY KEY,
   pilot_id            text NOT NULL REFERENCES public.pilots (pilot_id),
   observed_at         timestamptz NOT NULL,
-  deliverable_ref     text,                  -- report id / requirement hash; never raw requirement text
+  deliverable_ref     text,                  -- the MRR run id (isSafeMrrRunId) / report id; never raw requirement text
+  report_version      int CHECK (report_version IS NULL OR report_version > 0),  -- MRR_REPORT_VERSION that produced it
+  preset_id           text CHECK (preset_id IS NULL OR preset_id ~ '^[a-z0-9][a-z0-9-]{1,31}$'),  -- demo preset; NULL = real requirement
   outcome_type        text NOT NULL CHECK (outcome_type IN (
                         'acceptance_check',  -- a deterministic check on a delivered artifact (e.g. MRR §12 rule)
                         'buyer_decision',    -- what the buyer actually decided vs what Mindy indicated
@@ -54,13 +56,18 @@ CREATE TABLE IF NOT EXISTS public.pilot_outcomes (
   evidence_ref        text,                  -- where the proof lives (a repair-ledger row, an artifact id)
   supersedes_id       bigint REFERENCES public.pilot_outcomes (id),
   recorded_by         text NOT NULL,         -- the session or role that recorded it
+  reviewed_by         text,                  -- a SECOND person for staff-entered buyer decisions (Agent 2, 2026-11-30)
   created_at          timestamptz NOT NULL DEFAULT now(),
   -- A claim of correctness needs ground truth: pass/fail/agree/disagree must say where the truth came from.
   CONSTRAINT pilot_outcomes_truth_required CHECK (
     result IN ('unknown', 'not_applicable') OR ground_truth_source IS NOT NULL),
   CONSTRAINT pilot_outcomes_defect_on_failure CHECK (
-    result NOT IN ('fail', 'disagree') OR defect_class IS NOT NULL)
+    result NOT IN ('fail', 'disagree') OR defect_class IS NOT NULL),
+  CONSTRAINT pilot_outcomes_second_reviewer CHECK (reviewed_by IS NULL OR reviewed_by <> recorded_by)
 );
+-- The importer (dry by default) is idempotent on this key: re-importing the same acceptance run adds nothing.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_pilot_outcomes_import_key
+  ON public.pilot_outcomes (pilot_id, deliverable_ref, standard_ref, observed_at) WHERE deliverable_ref IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_pilot_outcomes_standard ON public.pilot_outcomes (standard_ref, observed_at DESC);
 CREATE INDEX IF NOT EXISTS idx_pilot_outcomes_pilot ON public.pilot_outcomes (pilot_id, observed_at DESC);
 CREATE INDEX IF NOT EXISTS idx_pilots_agency ON public.pilots (agency, pilot_id);
@@ -101,15 +108,21 @@ SELECT
   o.standard_ref,
   p.agency,
   count(*)                                                        AS outcomes,
-  count(*) FILTER (WHERE o.result IN ('pass', 'agree'))           AS supporting,
-  count(*) FILTER (WHERE o.result IN ('fail', 'disagree'))        AS contradicting,
-  count(*) FILTER (WHERE o.result = 'unknown')                    AS unknown,
+  -- A staff-entered buyer decision counts only once a second person reviewed it, until then it is unknown.
+  count(*) FILTER (WHERE o.result IN ('pass', 'agree')
+                     AND (o.outcome_type <> 'buyer_decision' OR o.reviewed_by IS NOT NULL)) AS supporting,
+  count(*) FILTER (WHERE o.result IN ('fail', 'disagree')
+                     AND (o.outcome_type <> 'buyer_decision' OR o.reviewed_by IS NOT NULL)) AS contradicting,
+  count(*) FILTER (WHERE o.result = 'unknown'
+                     OR (o.outcome_type = 'buyer_decision' AND o.reviewed_by IS NULL
+                         AND o.result IN ('pass', 'agree', 'fail', 'disagree')))         AS unknown,
   count(DISTINCT o.pilot_id)                                      AS pilots,
   min(o.observed_at)                                              AS first_observed,
   max(o.observed_at)                                              AS last_observed
 FROM public.pilot_outcomes o
 JOIN public.pilots p ON p.pilot_id = o.pilot_id
 WHERE o.result <> 'not_applicable'
+  AND o.preset_id IS NULL                 -- demo-preset runs are not real-requirement evidence
   AND NOT EXISTS (SELECT 1 FROM public.pilot_outcomes s WHERE s.supersedes_id = o.id)
 GROUP BY o.standard_ref, p.agency;
 
