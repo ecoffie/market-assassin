@@ -1,10 +1,12 @@
 import { NextResponse } from 'next/server';
 import { checkRateLimit, getClientIP } from '@/lib/rate-limit';
 import { parseContactSales, sendContactSalesToSlack } from '@/lib/sales/contact-sales';
+import { saveContactSalesLead } from '@/lib/sales/contact-sales-store';
+import { getSupabase } from '@/lib/supabase/client';
 
 export const dynamic = 'force-dynamic';
 
-/** POST /api/contact-sales — the public "Contact sales" form. Delivers to the team's Slack. */
+/** POST /api/contact-sales: the public "Contact sales" / pilot form. Saved to `leads` first, then sent to the team's Slack. */
 export async function POST(request: Request) {
   const ip = getClientIP(request);
   const rl = await checkRateLimit(`contact-sales:${ip}`, 5, 3600);
@@ -23,8 +25,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ success: false, message: 'Please fill in the highlighted fields.', errors: parsed.errors }, { status: 400 });
   }
 
+  // Save first, so a Slack outage never loses an application. Either one landing is enough for the visitor.
+  const saved = await saveContactSalesLead(getSupabase(), parsed.input);
+  if (!saved.ok) console.error('[contact-sales] NOT saved to leads:', saved.error);
   const sent = await sendContactSalesToSlack(parsed.input);
-  if (!sent.ok) {
+  if (!sent.ok && saved.ok) console.error('[contact-sales] saved to leads but NOT sent to Slack (follow up from the leads table):', sent.error);
+  if (!sent.ok && !saved.ok) {
     console.error('[contact-sales] not delivered:', sent.error, parsed.input.email);
     return NextResponse.json(
       { success: false, message: 'We could not send your request right now. Please email admin@getmindy.ai and we will reply quickly.' },
