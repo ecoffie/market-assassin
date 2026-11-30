@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { APPROVED, chooseKeepers, droppedExtra, filledColumns, stripRowJson, fiscalYearOf, sampleRows, dupCleanupScript, dupSelectionSql, groupPairs, sourceTransactionId, verifyDupPopulation, type DupRow } from './dup-txn-cleanup';
+import { AWARDS_COLUMNS } from './awards-schema';
+import { APPROVED, chooseKeepers, droppedExtra, filledColumns, LOAD_METADATA_COLUMNS, stripRowJson, fiscalYearOf, sampleRows, dupCleanupScript, dupSelectionSql, groupPairs, sourceTransactionId, verifyDupPopulation, type DupRow } from './dup-txn-cleanup';
 
 const A = '`p.d.awards`';
 const r = (txn: string, o: Partial<DupRow> = {}): DupRow => ({
@@ -143,5 +144,15 @@ describe('keeper = most complete copy; dropped_extra = 0 (JOB 34b, 2026-11-30)',
   });
   it('the plan payload never carries whole rows', () => {
     expect(stripRowJson(groupPairs([empty, filled]))[0].rows.every((r) => !('row_json' in r))).toBe(true);
+  });
+});
+
+describe('LOAD_METADATA_COLUMNS (excluded from the value-conflict check)', () => {
+  it('is pinned: the awards schema has no load-metadata column today, so every column counts', () => {
+    expect([...LOAD_METADATA_COLUMNS]).toEqual([]);
+  });
+  it('any column ever added to it must be a real awards column (no silent typo exemptions)', () => {
+    const real = new Set(AWARDS_COLUMNS.map((c) => c.target));
+    for (const c of LOAD_METADATA_COLUMNS) expect(real.has(c)).toBe(true);
   });
 });
