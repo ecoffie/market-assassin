@@ -316,7 +316,7 @@ export default function CompetitionHealthDashboard() {
               <div style={{ fontSize: 12, color: '#94a3b8', marginBottom: 12, display: 'flex', alignItems: 'center', gap: 7 }}>
                 <span style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '.06em', color: '#64748b', fontWeight: 700 }}>Sampled from</span>
                 <span style={{ color: '#e2e8f0', fontWeight: 600, background: 'rgba(62,207,142,.08)', border: '1px solid rgba(62,207,142,.20)', borderRadius: 6, padding: '2px 8px' }}>{h.competitionDepth.resolvedAgency}</span>
-                <span style={{ color: '#64748b' }}>· USASpending awarding agency (FPDS offers-received)</span>
+                <span style={{ color: '#64748b' }}>· USASpending awarding agency (USASpending offers-received)</span>
               </div>
             )}
             {!h.competitionDepth.grounded ? (
