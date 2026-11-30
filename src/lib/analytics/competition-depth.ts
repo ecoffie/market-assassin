@@ -175,6 +175,12 @@ const DEPTH_SEMANTICS_VERSION = 3;
  * parent IDV's count is NOT borrowed: it is the vehicle's competition, not the order's.
  */
 export const DEPTH_AWARD_TYPES = ['B', 'D'] as const;
+/**
+ * Above this share of UNREAD award details (failed fetches, usually throttling) the run is not reported or cached: a
+ * throttled sample is skewed toward whichever awards happened to load, and a 24 h cache would pin it (Reviewer B on #2850).
+ */
+export const MAX_UNREAD_SHARE = 0.2;
+
 /** Orders under vehicles, for the context figure only. */
 const ORDER_TYPE_LABELS = new Set(['DELIVERY ORDER', 'BPA CALL']);
 
@@ -389,6 +395,11 @@ export async function computeCompetitionDepth(
 
         const sampled = ids.length;
         const withData = offers.length;
+        // Throwing here skips the cache write (withCache only stores what the fetcher returns); the catch below turns it
+        // into an ungrounded result naming the reason, so the next request re-samples instead of serving a skewed one.
+        if (sampled > 0 && detailFailed / sampled > MAX_UNREAD_SHARE) {
+          throw new Error(`${detailFailed} of ${sampled} award details could not be read (likely throttling); not reported or cached, will re-sample`);
+        }
         const ordersContext = await ordersUnderVehiclesContext(subtier ? 'subtier' : 'toptier', toptier, start, naics, state);
         const failedNote = detailFailed ? ` ${detailFailed} award detail${detailFailed === 1 ? '' : 's'} could not be read and ${detailFailed === 1 ? 'is' : 'are'} excluded (unknown, not "no offers").` : '';
         if (withData < MIN_SAMPLE) {
