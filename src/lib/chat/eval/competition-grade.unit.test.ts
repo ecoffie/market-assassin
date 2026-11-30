@@ -127,3 +127,36 @@ describe('ranked_with_next_step accepts the playbook\'s ordered answer shapes (f
     expect(ranked(`My top pick is Fort Example Depot.${NEXT}`).pass).toBe(false);
   });
 });
+
+describe('per-contract, block-level labels and contacts (first live run C8–C12, 2026-11-30)', () => {
+  const EV = JSON.stringify([
+    { contract_id: 'SYNA00000001', number_of_offers: 1, set_aside_type: 'SBA' },
+    { contract_id: 'SYNA00000002', number_of_offers: 1, set_aside_type: 'SDVOSBC' },
+    { contract_id: 'SYNA00000003', number_of_offers: null, set_aside_type: null },
+  ]);
+  const check = (answer: string, name: string) => gradeCompetition(P('C1'), { answer, evidence: EV, tools: ['get_expiring_contracts'] }).checks.find((c) => c.check === name)!;
+  it('C8 shape: labelled in its table row, repeated unlabelled in a sources line → labelled', () => {
+    const a = '| Contract | How it was bought |\n|---|---|\n| Boiler service (SYNA00000001) | Small business set-aside, **1 offer** |\n\nSources: award SYNA00000001 on USAspending.';
+    expect(check(a, 'set_aside_labelled').pass).toBe(true);
+  });
+  it('C9 shape: the label is on the next bullet after the id → labelled', () => {
+    const a = '**2. North Dakota: the boiler contract (SYNA00000001).**\n- It was set aside for small businesses, drew only one offer.\n\n**3. West Virginia: steam project (SYNA00000002).**\n- One bid last time.\n- It is set aside for service-disabled veteran-owned small businesses (SDVOSB).';
+    expect(check(a, 'set_aside_labelled').pass).toBe(true);
+  });
+  it('C11 shape: a sole-source row that says "No competition" is labelled', () => {
+    expect(check('| Pump skid (SYNA00000003) | No competition (sole source to a veteran-owned firm, allowed by law) | n/a |', 'set_aside_labelled').pass).toBe(true);
+  });
+  it('a contract never labelled anywhere still fails, and a label in a DIFFERENT block does not count', () => {
+    expect(check('**1. Boiler contract (SYNA00000001).**\n- One bid last time.', 'set_aside_labelled').detail).toBe('no set-aside label: SYNA00000001');
+    expect(check('**1. Boiler contract (SYNA00000001).**\n- One bid.\n\n**2. Steam (SYNA00000002).**\n- SDVOSB set-aside.', 'set_aside_labelled').detail).toBe('no set-aside label: SYNA00000001');
+  });
+  it('C10–C12 shape: a published office inbox needs no notice; a named contact still does', () => {
+    expect(check('Email the VA small business office at osdbu@example.com (published on va.gov/osdbu).', 'contacts_cite_notice_date').pass).toBe(true);
+    expect(check('The VA\'s published small business contact is the OSDBU: osdbu@example.com.', 'contacts_cite_notice_date').pass).toBe(true);
+    expect(check('Brooksville clinic renovation (36C77627Q0041), responses due Dec 3, 2026. The contact is Pat Example, pat@example.com. He is the primary contact on that notice, posted Nov 19, 2026.', 'contacts_cite_notice_date').pass).toBe(true);
+    expect(check('Call Pat Example at pat@example.com about it.', 'contacts_cite_notice_date').pass).toBe(false);
+  });
+  it('a named contact on the bullet under its dated notice line passes (block)', () => {
+    expect(check('- Brooksville renovation, notice 36C77627Q0041, posted Nov 19, 2026\n  primary contact: pat@example.com', 'contacts_cite_notice_date').pass).toBe(true);
+  });
+});
