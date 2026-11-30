@@ -52,14 +52,53 @@ describe('OBS-001 v1.1 denominator', () => {
   });
 });
 
-describe('RES-003 v1.1 citations', () => {
-  it('cites OBS-001 only (it computes nothing from the awarded mix)', async () => {
-    const { PUBLICATIONS } = await import('./research-publications');
-    const res = PUBLICATIONS.find((p) => p.id === 'RES-003')!;
-    expect(res.citesMetrics).toEqual(['OBS-001']);
-    expect(res.version).toBe('v1.1');
-    const html = readFileSync('src/lib/analytics/sb-benchmark-html.ts', 'utf8');
-    expect(html).not.toMatch(/chip cite">Cites OBS-002/);
-    expect(html).not.toMatch(/\(OBS-001, OBS-002\)/);
+describe('RES-003 frozen edition (v1.1 only from an Eric-approved snapshot)', () => {
+  const bench = { generatedAtNote: 'x', rows: [{ department: 'TEST DEPT', active: 100, withSetAside: 40, pct: 40 }], fleetActive: 100, fleetWithSetAside: 40, fleetPct: 40, agenciesRanked: 1, agenciesExcluded: 0, minActive: 30, error: null };
+  const snap = (o: object = {}) => ({
+    publication: 'RES-003' as const, edition: '2026', methodologyVersion: 'v1.1' as const, citesMetrics: ['OBS-001'], asOf: '2026-12-01T00:00:00Z',
+    queryDefinition: { noticeTypes: ['Solicitation'], staleRule: 'x', minActive: 30, topN: 25 }, benchmark: bench, approvedBy: 'Eric', approvedOn: '2026-12-02', ...o,
+  });
+
+  it('no edition is registered yet, so the page stays on live v1.0', async () => {
+    const { RES003_EDITIONS, approvedRes003Snapshot } = await import('./editions/res-003');
+    expect(RES003_EDITIONS).toEqual([]);
+    expect(approvedRes003Snapshot()).toBeNull();
+  });
+  it('an unapproved, failed or empty snapshot is never rendered; the newest approved one wins', async () => {
+    const { approvedRes003Snapshot } = await import('./editions/res-003');
+    expect(approvedRes003Snapshot([snap({ approvedBy: null })])).toBeNull();
+    expect(approvedRes003Snapshot([snap({ benchmark: { ...bench, error: 'boom' } })])).toBeNull();
+    expect(approvedRes003Snapshot([snap({ benchmark: { ...bench, rows: [] } })])).toBeNull();
+    const newer = snap({ asOf: '2026-12-08T00:00:00Z' });
+    expect(approvedRes003Snapshot([snap(), newer])).toBe(newer);
+  });
+  it('v1.0 renders exactly as before (cites OBS-002); v1.1 cites OBS-001 only and names the denominator', async () => {
+    const { renderSbBenchmarkHtml } = await import('./sb-benchmark-html');
+    const opts = { edition: '2026', version: 'v1.0', generatedDate: '2026-12-01', canonical: 'https://getmindy.ai/research/x' };
+    const v10 = renderSbBenchmarkHtml(bench, opts);
+    expect(v10).toContain('Cites OBS-002');
+    expect(v10).toContain('(OBS-001, OBS-002)');
+    expect(v10).toContain('we count all active solicitations');
+    const v11 = renderSbBenchmarkHtml(bench, { ...opts, version: 'v1.1', methodology: 'v1.1' });
+    expect(v11).not.toContain('Cites OBS-002');
+    expect(v11).toContain('The Mindy Institute (OBS-001).');
+    expect(v11).toContain('Combined Synopsis/Solicitation');
+  });
+  it('the live benchmark keeps the v1.0 population; v1.1 uses the shared denominator', async () => {
+    const { computeSbBenchmark } = await import('./sb-participation-benchmark');
+    const run = async (m: 'v1.0' | 'v1.1') => {
+      const ops: string[] = [];
+      const chain: Record<string, unknown> = {};
+      const proxy: unknown = new Proxy(chain, {
+        get(_t, prop: string) {
+          if (prop === 'then') return (r: (v: unknown) => void) => r({ count: 50, data: [], error: null });
+          return (...a: unknown[]) => { ops.push(`${prop}:${JSON.stringify(a[0])}`); return proxy; };
+        },
+      });
+      await computeSbBenchmark({ from: () => proxy } as never, NOW.toISOString(), m);
+      return ops;
+    };
+    expect((await run('v1.0')).some((o) => o.startsWith('in:"notice_type"'))).toBe(false);
+    expect((await run('v1.1')).some((o) => o.startsWith('in:"notice_type"'))).toBe(true);
   });
 });
