@@ -156,6 +156,23 @@ function pickSocio(certs: string[] | undefined): string[] {
 }
 
 /**
+ * The program names behind §11's socio-economic cell. The cell holds QUALIFIED labels ("8(a) (SBA-certified, record
+ * valid through …)", "WOSB (listed in SAM; …)") since #2608; a consumer that counts programs must parse them, not match
+ * the whole label (MRR audit 2026-11-30: §12 matched whole labels and printed "8(a) 0 · HUBZone 0 …" beside a §11 table
+ * listing those firms). Exact program match: "WOSB" never matches "EDWOSB".
+ */
+export function socioPrograms(labels: readonly string[] | undefined): string[] {
+  if (!Array.isArray(labels)) return [];
+  const out: string[] = [];
+  for (const l of labels) {
+    const t = String(l ?? '').trim();
+    const program = t.includes(' (') ? t.slice(0, t.indexOf(' (')).trim() : t;
+    if (SOCIO_LABELS.has(program) && !out.includes(program)) out.push(program);
+  }
+  return out;
+}
+
+/**
  * The §11 socio-economic cell, qualified (MRR audit, 2026-11-28). A bare "8(a), WOSB" in an acquisition document
  * reads as held certifications. Only a CURRENT dated SBA record says "SBA-certified"; everything else (an undated
  * HUBZone, a WOSB / SDVOSB / VOSB only listed in SAM, or no status from the source) says "listed in SAM; SBA
