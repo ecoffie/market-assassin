@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { DOCK_KEYS, intersects, perimeterSlots, TOP_INSET } from '../../app/admin/orbital/label-layout.js';
 
+// Eric's sample: left Agent 1, Agent 2, Agent 3, Reviewer A; right Design & Output, Watcher, Claude Local, Reviewer B
 const AGENTS = [
-  { key: 'agent2', side: 'l' }, { key: 'agent1', side: 'l' }, { key: 'reviewerB', side: 'l' }, { key: 'reviewerA', side: 'l' },
-  { key: 'agent3', side: 'r' }, { key: 'design', side: 'r' }, { key: 'watcher', side: 'r' }, { key: 'local', side: 'r' },
+  { key: 'agent1', side: 'l' }, { key: 'agent2', side: 'l' }, { key: 'agent3', side: 'l' }, { key: 'reviewerA', side: 'l' },
+  { key: 'design', side: 'r' }, { key: 'watcher', side: 'r' }, { key: 'local', side: 'r' }, { key: 'reviewerB', side: 'r' },
 ];
-const ORDER = ['agent2', 'agent3', 'agent1', 'design', 'reviewerB', 'watcher', 'reviewerA', 'local', 'review', 'gate', 'bay'];
+const ORDER = ['agent1', 'agent2', 'agent3', 'reviewerA', 'design', 'watcher', 'local', 'reviewerB', 'review', 'gate', 'bay'];
 const items = (W: number) => [
   ...AGENTS.map((a) => ({ ...a, w: W < 620 ? 90 : 230, h: W < 620 ? 22 : 34 })),
   ...DOCK_KEYS.map((k) => ({ key: k, side: 'b', w: W < 620 ? 96 : 190, h: W < 620 ? 22 : 30 })),
@@ -28,8 +29,17 @@ describe('Eric’s perimeter: agents left/right in fixed even slots, docks along
   it('agent panels in a column are evenly spaced, in the stable order', () => {
     const { slots } = perimeterSlots(items(1370), 1370, 690, ORDER);
     const left = slots.filter((s) => s.side === 'l').sort((a, b) => a.y1 - b.y1);
-    expect(left.map((s) => s.key)).toEqual(['agent2', 'agent1', 'reviewerB', 'reviewerA']);
+    expect(left.map((s) => s.key)).toEqual(['agent1', 'agent2', 'agent3', 'reviewerA']);
     const gaps = left.slice(1).map((s, i) => Math.round(s.y1 - left[i].y2));
     expect(new Set(gaps).size).toBe(1);
+  });
+  it('cards in a column are equal size; the three docks are equal-width boxes in the order Review Dock, Approval, Release Bay', () => {
+    const { slots } = perimeterSlots(items(1370), 1370, 690, ORDER);
+    const right = slots.filter((s) => s.side === 'r');
+    expect(new Set(right.map((s) => Math.round(s.x2 - s.x1))).size).toBe(1);
+    expect(new Set(right.map((s) => Math.round(s.y2 - s.y1))).size).toBe(1);
+    const docks = slots.filter((s) => s.side === 'b').sort((a, b) => a.x1 - b.x1);
+    expect(docks.map((d) => d.key)).toEqual(['review', 'gate', 'bay']);
+    expect(new Set(docks.map((d) => Math.round(d.x2 - d.x1))).size).toBe(1);
   });
 });
