@@ -122,14 +122,16 @@ export async function recordAnswer(
 
   if (!identity.exists) {
     const { error } = await sb.from('user_identity_profile').insert({ user_email: owner, ...patch });
-    return error ? { ok: false, status: 503, error: error.message } : { ok: true, status: action === 'yes' ? 'confirmed' : 'rejected' };
+    if (error) { console.error('[uei-confirm] insert failed:', error.message); return { ok: false, status: 503, error: 'not_saved' }; }
+    return { ok: true, status: action === 'yes' ? 'confirmed' : 'rejected' };
   }
   // Update the row as it is actually keyed (it may differ in case from the session email).
   let q = sb.from('user_identity_profile').update(patch, { count: 'exact' }).eq('user_email', identity.rowKey ?? owner);
   // "Yes" only lands on a row that still has no UEI (a concurrent save wins; we never overwrite).
   if (action === 'yes') q = q.or('uei.is.null,uei.eq.');
   const { count, error } = await q;
-  if (error) return { ok: false, status: 503, error: error.message };
+  // Fixed codes to the client; the database detail is logged server-side only (Reviewer A on #2849).
+  if (error) { console.error('[uei-confirm] update failed:', error.message); return { ok: false, status: 503, error: 'not_saved' }; }
   if (!count) return action === 'yes' ? { ok: false, status: 409, error: 'uei_already_set' } : { ok: false, status: 503, error: 'not_saved' };
   return { ok: true, status: action === 'yes' ? 'confirmed' : 'rejected' };
 }

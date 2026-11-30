@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { CandidateEvidence, UeiResolution } from './uei-name-resolve';
 import { computeSuggestion, readOwnerIdentity, recordAnswer, type OwnerIdentity } from './uei-confirm-store';
@@ -63,6 +65,13 @@ describe('computeSuggestion', () => {
     const resolve = async () => resolution('EXACT', 'AAAAAAAAAAA1', [cand('AAAAAAAAAAA1')]);
     expect((await computeSuggestion(identity({ uei: 'ZZZZZZZZZZZ9' }), 'jo@acme.com', resolve)).kind).toBe('has_uei');
     expect((await computeSuggestion(identity({ signals: { legal_name: null, dba: null, website: null, hq_state: null } }), 'jo@gmail.com', resolve)).kind).toBe('no_signals');
+  });
+});
+
+describe('errors to the client are fixed codes (Reviewer A on #2849)', () => {
+  it('a database error message is never returned to the client', () => {
+    const src = readFileSync(join(process.cwd(), 'src/lib/identity/uei-confirm-store.ts'), 'utf8');
+    expect(src).not.toMatch(/status: 503, error: (error|upd|ins)[^']/);
   });
 });
 
