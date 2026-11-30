@@ -16,3 +16,13 @@ export function formatMindyCurrency(value?: number | null, emptyValue = '$0'): s
 
   return `${sign}$${Math.round(abs).toLocaleString()}`;
 }
+
+/**
+ * An amount USASpending may omit. null/undefined/non-finite means NOT REPORTED, which is never "$0"
+ * (CLAUDE.md rule 5: unknown is never zero). A real number, including a genuine 0, formats as currency.
+ * formatMindyCurrency alone cannot do this: it maps both null AND 0 to the same emptyValue.
+ */
+export function formatReportedAmount(value?: number | null, notReported = 'not reported'): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return notReported;
+  return value === 0 ? '$0' : formatMindyCurrency(value);
+}
