@@ -39,6 +39,13 @@ describe('inventory attention: one number, one function', () => {
     expect(on('customer_readable')).toEqual([expect.objectContaining({ kind: 'collector', text: 'sync-x: disabled (customer-readable data)' })]);
     expect(on('internal_only')).toEqual([]);
   });
+  it('a collector whose enabled state is UNKNOWN on customer-readable data is an Unmeasured item', () => {
+    const base = { key: 'y', label: 'Y', kind: 'source_corpus', stored: 5 };
+    const items = attentionItems({ datasets: [{ ...base, surface: { state: 'customer_readable' }, freshness: { state: 'CURRENT', schedules: [{ job: 'sync-y', recurrence: 'ok', enabled: null }] } }], registryDebt: [] });
+    expect(items).toEqual([expect.objectContaining({ kind: 'unmeasured', badge: 'Unmeasured', text: 'sync-y: collector state unknown (customer-readable data)' })]);
+    // An enabled collector is fine.
+    expect(attentionItems({ datasets: [{ ...base, surface: { state: 'customer_readable' }, freshness: { state: 'CURRENT', schedules: [{ job: 'sync-y', recurrence: 'ok', enabled: true }] } }], registryDebt: [] })).toEqual([]);
+  });
   it('the freshness states that need attention match the page legend', () => {
     const fromPage = Object.entries(STATE_META).filter(([, m]) => m.attention).map(([k]) => k).sort();
     expect(fromPage).toEqual([...ATTENTION_FRESHNESS].sort());
