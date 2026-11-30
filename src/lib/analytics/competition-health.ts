@@ -375,7 +375,7 @@ export function buildCompetitionPriorities(h: CompetitionHealth): { level: 'go' 
         level: 'go',
         title: 'Small-business participation is healthy',
         body: `${sb.pct}% of your ${sb.activeOpps.toLocaleString()} active solicitations carry a set-aside (${sb.withSetAside.toLocaleString()} of ${sb.activeOpps.toLocaleString()}).`,
-        rec: 'Sustain it — this is the number you\'re graded on. Watch the trend quarter over quarter.',
+        rec: 'Sustain it. This view is a snapshot with no saved history, so record today\'s figure if you want to compare later.',
       });
     } else {
       out.push({
@@ -411,7 +411,7 @@ export function buildCompetitionPriorities(h: CompetitionHealth): { level: 'go' 
       out.push({
         level: 'watch',
         title: 'Many awards are drawing a single bidder',
-        body: `${cd.singleBidPct}% of your recent awards received exactly one reported offer (avg ${cd.avgBidders} bidders across ${cd.sampledWithData} sampled). Under-competed markets cost more.`,
+        body: `${cd.singleBidPct}% of your recent awards received exactly one reported offer (avg ${cd.avgBidders} bidders across ${cd.sampledWithData} sampled). One-offer awards are a sign of thin competition.`,
         rec: 'These are the markets to broaden outreach on — a Rule-of-Two set-aside or an industry day can pull in more bidders.',
       });
     } else if (cd.avgBidders != null && cd.avgBidders >= 3) {

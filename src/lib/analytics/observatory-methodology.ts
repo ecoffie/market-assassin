@@ -63,7 +63,7 @@ export const METHODOLOGY: Record<string, Methodology> = {
   sb_participation: {
     id: 'OBS-001', name: 'Small-business participation',
     definition: 'The share of a buyer’s active solicitations that are set aside — in whole or in part — for small businesses.',
-    whyItMatters: 'Small-business participation is the headline number an agency’s small-business office is graded on. It is the clearest public signal of whether a market is genuinely open to small firms or effectively closed to them.',
+    whyItMatters: 'Agencies are graded on small-business prime contract dollars, not on this share. The share of solicitations set aside is an earlier public signal of whether a market is genuinely open to small firms or effectively closed to them.',
     calculation: 'Of all solicitations a buyer currently has open, count how many carry a small-business set-aside of any kind, then divide by the total. Full-and-open solicitations (no set-aside) are excluded from the numerator but counted in the denominator.',
     dataSources: ['SAM.gov active solicitations (mirrored in our opportunity corpus)'],
     limitations: ['Measures set-aside INTENT at solicitation time, not dollars ultimately awarded to small firms.', 'Reflects the current open set only; a year-over-year trend requires the Observatory’s daily snapshot (roadmapped).'],

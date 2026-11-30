@@ -7,7 +7,7 @@
  *  - every number is the exact head-count the engine returned (no rounding of counts, one-decimal %),
  *  - the minimum-volume floor + the count of excluded agencies is DISCLOSED, not hidden,
  *  - the methodology (what was measured, over what, its limits) is stated plainly,
- *  - it CITES OBS-001 / OBS-002 by their permanent Observatory ids,
+ *  - it CITES OBS-001 by its permanent Observatory id (it counts active solicitations only; it never reads awarded set-asides, so it does not cite OBS-002),
  *  - the edition + version + generated date are shown (the URL is permanent; the edition evolves).
  *
  * Visual system: the Mindy public site (src/lib/public-site) — shared header/footer, self-hosted
@@ -128,9 +128,8 @@ ${mpRawBodyOpen()}
     <div class="meta">
       <span class="chip">Edition ${esc(edition)}</span>
       <span class="chip">${esc(version)}</span>
-      <span class="chip">Generated ${esc(generatedDate)}</span>
+      <span class="chip">Live counts as of ${esc(generatedDate)}</span>
       <span class="chip cite">Cites OBS-001</span>
-      <span class="chip cite">Cites OBS-002</span>
     </div>
   </section>
 
@@ -162,13 +161,13 @@ ${rowsHtml}
   <div class="method">
     <p><b>What this measures.</b> For each federal department, the share of its currently-active SAM.gov solicitations that carry a small-business set-aside (any 8(a), HUBZone, SDVOSB, WOSB, or total/partial small-business designation). This is a measure of <b>opportunity set aside for small business</b>, not of dollars ultimately awarded.</p>
     <p><b>How it is computed.</b> Exact head-counts — for every department we count all active solicitations and, of those, how many carry a set-aside code. The percentage is that ratio. No sampling, no estimation. Departments are ranked by active-solicitation volume (market size), so the largest buyers anchor the list and a tiny high-percentage office cannot top it.</p>
-    <p><b>Cited Observatory metrics.</b> This benchmark is derived directly from two production metrics in the Mindy Procurement Observatory: <b>OBS-001</b> (Small-business participation) and <b>OBS-002</b> (Awarded set-aside mix). A publication can only be as credible as the metrics it rests on; both are at Production maturity.</p>
+    <p><b>Cited Observatory metrics.</b> This benchmark is derived directly from one production metric in the Mindy Procurement Observatory: <b>OBS-001</b> (Small-business participation), computed per department. A publication can only be as credible as the metrics it rests on; OBS-001 is at Production maturity. The counts are recomputed each time the page loads.</p>
     <p><b>Limitations.</b> "Active" is a point-in-time snapshot of open solicitations as of the generated date — it is not a fiscal-year total and it is not award dollars. A set-aside on a solicitation is an intent to reserve, not a completed award. Agencies below the minimum-volume floor are excluded (see above).</p>
   </div>
 
   <footer>
     <p><b>Powered by the Mindy Observatory.</b> Published by <b>The Mindy Institute</b> — the research arm of Mindy, operated by GovCon Giants AI. Figures are grounded in live federal solicitation data; this page regenerates from the current data each time it is loaded. Permanent URL: <a href="${esc(canonical)}">${esc(canonical)}</a></p>
-    <p>Edition ${esc(edition)} · ${esc(version)} · generated ${esc(generatedDate)}. To cite: "Small-Business Participation Benchmark, Edition ${esc(edition)}, The Mindy Institute (OBS-001, OBS-002)."</p>
+    <p>Edition ${esc(edition)} · ${esc(version)} · live counts as of ${esc(generatedDate)}. To cite: "Small-Business Participation Benchmark, Edition ${esc(edition)}, The Mindy Institute (OBS-001), accessed ${esc(generatedDate)}."</p>
   </footer>
 </div>
 ${mpRawBodyClose()}

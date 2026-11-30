@@ -98,14 +98,14 @@ export const PUBLICATIONS: Publication[] = [
     kind: 'index',
     status: 'published',
     summary: 'A per-agency benchmark ranking federal buyers by the share of their active solicitations that carry a small-business set-aside — the OSDBU scorecard, derived directly from the production supply-side metrics with exact head-counts.',
-    citesMetrics: ['OBS-001', 'OBS-002'],
+    citesMetrics: ['OBS-001'],
     audience: ['government', 'contractor', 'research'],
     edition: '2026', version: 'v1.0',
     // PERMANENT public URL — no year (the edition is a field). The Mindy Institute's first publication.
     slug: 'small-business-participation-benchmark',
     url: '/research/small-business-participation-benchmark',
     publishedDate: '2026-08-07',
-    gate: 'Published. Both cited metrics (OBS-001/002) are Production — the benchmark rests entirely on exact head-counts. Low-volume agencies are excluded (a percentage below the minimum-volume floor is noise) and that exclusion is disclosed on the page.',
+    gate: 'Published. Its cited metric (OBS-001) is Production — the benchmark rests entirely on exact head-counts. Low-volume agencies are excluded (a percentage below the minimum-volume floor is noise) and that exclusion is disclosed on the page.',
   },
 ];
 

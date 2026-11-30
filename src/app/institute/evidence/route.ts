@@ -70,7 +70,7 @@ const CLAIMS: Claim[] = [
         status: 'confirmed',
       },
     ],
-    alsoNote: 'Also in file as leads (confirm figures before printing): Vancouver WA 2024 (names janitorial/landscaping/roofing/staffing), Alaska DOT&PF 2021 (<strong>59.55% of capable firms "seldom or never solicited"</strong>), New Jersey 2024 (~240k contracts).',
+    alsoNote: 'Further studies are under review and are not cited here until their figures are verified: Vancouver WA (2024), Alaska DOT&amp;PF (2021) and New Jersey (2024).',
   },
   {
     id: 'a',
