@@ -40,7 +40,9 @@ type Phase =
   | { kind: 'confirm'; uei: string; legalName: string | null; asOf: string | null }
   | { kind: 'unavailable'; uei: string }
   | { kind: 'saving'; uei: string; legalName: string | null }
-  | { kind: 'saved' };
+  | { kind: 'saved' }
+  /** The owner's pick was NOT saved: a different UEI was already on file (uei-confirm 409 uei_already_set). */
+  | { kind: 'already' };
 
 function readMemory(email: string): UeiPromptMemory {
   try { return parseMemory(window.localStorage.getItem(memoryKey(email))); } catch { return EMPTY_MEMORY; }
@@ -128,7 +130,8 @@ export function UeiPrompt({ email, context, now = Date.now }: UeiPromptProps) {
       });
       const j = await r.json().catch(() => null);
       if (action === 'yes') {
-        if (j?.success || j?.error === 'uei_already_set') { setPhase({ kind: 'saved' }); return; }
+        if (j?.success) { setPhase({ kind: 'saved' }); return; }
+        if (j?.error === 'uei_already_set') { setPhase({ kind: 'already' }); return; }
         throw new Error('save failed');
       }
       if (!j?.success) throw new Error('not saved');
@@ -175,15 +178,18 @@ export function UeiPrompt({ email, context, now = Date.now }: UeiPromptProps) {
         <div className="min-w-0">
           <h3 id={`${id}-t`} className="font-semibold text-ink">
             {phase.kind === 'saved' ? 'UEI saved'
+              : phase.kind === 'already' ? 'A UEI is already saved in your Vault'
               : phase.kind === 'suggest' ? 'Is this your company?'
               : phase.kind === 'choose' ? 'Is your company one of these?'
               : 'Add your UEI so Mindy can tell you when you win'}
           </h3>
           <p className="mt-0.5 text-ink-soft">
-            {phase.kind === 'saved' ? 'Mindy will tell you when an award for a pursuit goes to you. You can change it in your Vault.' : why}
+            {phase.kind === 'saved' ? 'Mindy will tell you when an award for a pursuit goes to you. You can change it in your Vault.'
+              : phase.kind === 'already' ? 'Nothing was changed. Check the UEI in your Vault if it is not yours.'
+              : why}
           </p>
         </div>
-        {phase.kind !== 'saved' && (
+        {phase.kind !== 'saved' && phase.kind !== 'already' && (
           <button
             type="button"
             onClick={dismiss}

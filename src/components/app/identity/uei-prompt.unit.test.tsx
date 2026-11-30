@@ -173,6 +173,17 @@ describe('UeiPrompt', () => {
       expect(t.q('uei-prompt-input')).not.toBeNull();
     });
 
+    it('"Yes" when a different UEI is already on file says so, never "UEI saved"', async () => {
+      routes({
+        suggest: () => json(200, { success: true, kind: 'suggest', company: ACME, can_confirm: true }),
+        confirm: () => json(409, { success: false, error: 'uei_already_set' }),
+      });
+      const t = await mount();
+      await t.click('uei-prompt-yes');
+      expect(t.q('uei-prompt')!.textContent).toMatch(/A UEI is already saved in your Vault/);
+      expect(t.q('uei-prompt')!.textContent).not.toMatch(/UEI saved/);
+    });
+
     it('a failed "Yes" keeps the suggestion with an error and saves nothing silently', async () => {
       routes({
         suggest: () => json(200, { success: true, kind: 'suggest', company: ACME, can_confirm: true }),
