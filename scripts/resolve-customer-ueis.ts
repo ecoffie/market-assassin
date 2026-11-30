@@ -19,7 +19,9 @@ config({ path: '.env.local', quiet: true });
 
 import { createHash } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
-import { resolve, relative, isAbsolute } from 'node:path';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { isPathInside } from '../src/lib/fs/path-inside';
 import { createClient } from '@supabase/supabase-js';
 import { loadCustomerHealthData } from '../src/lib/customer-health/load';
 import { resolveCompanyUei } from '../src/lib/identity/uei-mirror';
@@ -32,8 +34,10 @@ interface VaultRow { user_email: string; uei: string | null; legal_name: string 
 async function main() {
   const out = arg('--out');
   if (out) {
-    const rel = relative(process.cwd(), resolve(out));
-    if (!rel.startsWith('..') && !isAbsolute(rel)) throw new Error('--out must be OUTSIDE the repository (the file holds customer emails)');
+    // The repository root comes from THIS script's location, never process.cwd(): run from anywhere, a path into the
+    // public repo is still refused (Reviewer B on #2810).
+    const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+    if (isPathInside(out, repoRoot)) throw new Error('--out must be OUTSIDE the repository (the file holds customer emails)');
   }
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) throw new Error('missing Supabase env');
@@ -41,18 +45,25 @@ async function main() {
 
   const health = await loadCustomerHealthData(db);
   const customers = health.customers;
-  const emails = customers.map((c) => c.email);
+  // Every Vault row, keyed by the LOWERCASED email. An exact-match `.in()` on lowercased customer emails missed
+  // mixed-case rows, which would make a customer who entered a UEI look UEI-less (Reviewer B on #2810). Two rows that
+  // fold to one email: the one with a UEI wins, so an entered UEI is never overlooked.
   const vault = new Map<string, VaultRow>();
-  for (let i = 0; i < emails.length; i += 200) {
+  let caseCollisions = 0;
+  for (let from = 0; ; from += 1000) {
     const { data, error } = await db.from('user_identity_profile')
       .select('user_email, uei, legal_name, dba, hq_state, website, contact_email')
-      .in('user_email', emails.slice(i, i + 200))
-      // user_email is the primary key, so a 200-email chunk returns at most 200 rows: the range can never truncate.
       .order('user_email')
-      .range(0, 999);
+      .range(from, from + 999);
     // A failed read must stop the run: a missing Vault row would look like "no UEI" and pull a customer into the plan.
     if (error) throw new Error(`user_identity_profile read failed: ${error.message}`);
-    for (const r of (data ?? []) as VaultRow[]) vault.set(r.user_email.toLowerCase().trim(), r);
+    for (const r of (data ?? []) as VaultRow[]) {
+      const k = String(r.user_email ?? '').toLowerCase().trim();
+      const prev = vault.get(k);
+      if (prev) caseCollisions++;
+      if (!prev || (!String(prev.uei ?? '').trim() && String(r.uei ?? '').trim())) vault.set(k, r);
+    }
+    if ((data ?? []).length < 1000) break;
   }
 
   const withUei = customers.filter((c) => String(vault.get(c.email)?.uei ?? '').trim());
@@ -90,6 +101,7 @@ async function main() {
     excludedAccounts: health.excludedAccounts,
     subscriptionsWithoutEmail: health.subscriptionsWithoutEmail,
     withUeiOnFile: withUei.length,
+    vaultEmailCaseCollisions: caseCollisions,
     resolved: results.length,
     byClass,
     byReason,

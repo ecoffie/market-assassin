@@ -51,7 +51,7 @@ A **Stripe customer name** is often a person's name, so it can only make EXACT w
   - `user_identity_profile.uei_source TEXT`, CHECK in (`user_entered`, `sam`, `inferred_name_match`, `admin`); NULL means unknown.
   - `user_identity_profile.uei_evidence JSONB`: the candidate evidence above.
   - No backfill of `uei_source` on existing rows. It stays NULL (unknown), the same rule as `legal_name_source`.
-- **Writer:** re-reads each row and writes only when `uei IS NULL` at write time (a guarded update, never an upsert). It refuses if the recomputed plan hash differs from the approved one. It writes EXACT rows only. It never touches `legal_name` or `legal_name_source`.
+- **Writer:** re-reads each row by the LOWERCASED email (`lower(user_email)`, the same key the dry run uses) and writes only when `uei IS NULL` at write time (a guarded update, never an upsert). It refuses if the recomputed plan hash differs from the approved one. It writes EXACT rows only. It never touches `legal_name` or `legal_name_source`.
 - **Consumers:** anything that says "you won" from an inferred UEI should be able to show "matched by company name". The outcome loop reads `uei_source`.
 
 ## 3. Confirm prompt for LIKELY and AMBIGUOUS (follow-up; not built)
