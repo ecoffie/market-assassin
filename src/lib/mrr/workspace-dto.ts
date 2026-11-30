@@ -13,6 +13,8 @@ import type {
 } from './market-scope';
 import { WORKSPACE_PROTOTYPE_BANNER } from './workspace-constants';
 import { awardAmountLabel } from './award-amount';
+import { countRelevance } from './award-relevance';
+import { extractDodaac } from './market-scope';
 import type { SupplierFunnel } from './supplier-funnel';
 import type { EvidenceRef, GroundedField, Requirement, RuleOfTwoDetermination } from './types';
 
@@ -434,6 +436,7 @@ export function createPhase1ReviewDto(result: Phase1ReviewSource): Phase1ReviewD
     predecessorText: history?.predecessorText,
     supplierScopeLabel: supplierScope?.scopeLabel,
     supplierEvidenceClass: supplierScope?.evidenceClass,
+    officeQueried: Boolean(extractDodaac(result.requirement.normalized.office)),
   });
   const buyerAwardCount = evidenceBuckets.buyerHistory.rows.length;
   const awardsFindingState = history?.awardsFinding?.state;
@@ -448,6 +451,11 @@ export function createPhase1ReviewDto(result: Phase1ReviewSource): Phase1ReviewD
     supplierScopeLabel: supplierScope?.scopeLabel,
     supplierEvidenceClass: supplierScope?.evidenceClass,
     naicsMissing: s11.notRun === 'missing_naics',
+    buyerRelevance: countRelevance(evidenceBuckets.buyerHistory.rows.map((row) => ({
+      basis: row.relevanceBasis,
+      hasDescription: Boolean(row.description && row.description.trim()),
+    }))),
+    buyerOfficeQueried: Boolean(extractDodaac(result.requirement.normalized.office)),
     supplierSummary: s11.funnel?.ran ? s11.funnel.summary : null,
     pricingUnknown: result.section15.pricingEvidence.state === 'unknown',
     pricingDegraded: result.section15.pricingEvidence.state === 'degraded',
