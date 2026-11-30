@@ -1,6 +1,6 @@
 {
   "enabled": true,
-  "enabled_at": "SET_AT_MERGE",
+  "enabled_at": "2026-11-30T09:46:10Z",
   "enabled_by": "eric (chat, Release Bay, 2026-11-30 \"self-merge on\")",
   "note": "Self-merge switch for release trains (docs/agents/release-trains.md). Read from main by scripts/release/train.ts. Changing this file is HIGH risk: Eric's explicit OK only. It switches on only after train.ts has completed one real train cleanly. A revert-guard trip since enabled_at turns self-merge off until Eric sets a newer enabled_at."
 }
