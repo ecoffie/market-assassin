@@ -4,6 +4,18 @@ Rules and patterns to prevent repeated mistakes.
 
 ---
 
+## Repo state: compare against origin/main, after a fetch (Nov 30, 2026)
+
+**Always run `git fetch origin && git status -sb` first and compare against `origin/main` (merge-base checks, "is PR X merged", file exists on main), not local `main`, because local main goes stale while other sessions merge.** On 2026-11-29 a stale checkout made #2682 look unmerged and held a migration that was already cleared; overnight main moved 389 commits. When an expected commit looks "newer" or "older" than HEAD, read `git log origin/main` before concluding anything.
+
+## Scripts that need Supabase: pass `--env-file=.env.local` (Nov 30, 2026)
+
+**Always run `scripts/kb/ingest-rules-kb.ts` and `scripts/kb/verify-rules-kb.ts` as `npx tsx --env-file=.env.local …`, not bare `npx tsx`, because neither loads `.env.local` itself and both crash with `supabaseUrl is required`.** The crash happens before any write, so it is safe, but a pasted runbook without the flag fails every time. Applied 2026-11-29: `20261129_kb_rule_claims_keywords.sql` (`--only`), ingest upserted 40, verifier 40 rows / 0 official sources without a passage / 5 of 5 acceptance lookups PASS, `cardinality(keywords) > 0` on 40 of 40.
+
+## Approved-population guards: re-measure after any overlapping load (Nov 30, 2026)
+
+**Always re-run a pinned cleanup's dry run after any ingest that touches the same rows, not reuse the earlier measurement, because the 1b May–June fill MERGEd on `txn_id` and rewrote both copies of 9 duplicate pairs.** The 140 duplicate ids were unchanged, but the double-counted total moved from $38,462,048.71 to $38,446,779.74 and `awards-dup-txn-cleanup.ts --dry` correctly refused until `APPROVED` was re-approved. The refusal is the guard working; the fix is re-approval at the new figure, never loosening the check.
+
 ## PDF claims: measure the real renderer output (Nov 22, 2026)
 
 **Always measure PDF page counts and layout on the real renderer's output (`/reports/<id>/pdf` or `renderStoredReportHtml`), not on hand-patched HTML, because a patch that missed one prose column left a table overflowing the page and produced a false "9 to 5 pages" claim for #2360 (production prints 7).**
