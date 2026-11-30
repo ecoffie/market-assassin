@@ -125,7 +125,8 @@ export default function CompetitionHealthDashboard() {
     if (!password) return;
     setLoading(true); setLoadError('');
     try {
-      const r = await fetch(`/api/admin/competition-health?password=${encodeURIComponent(password)}&agency=${encodeURIComponent(agency)}`);
+      // The password goes in a header, never the URL (it would land in access logs).
+      const r = await fetch(`/api/admin/competition-health?agency=${encodeURIComponent(agency)}`, { headers: { 'x-admin-password': password } });
       const d = await r.json();
       if (!r.ok || !d.ok) throw new Error(d.error || `HTTP ${r.status}`);
       setData(d as CHData);
