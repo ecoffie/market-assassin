@@ -3,7 +3,7 @@
  * searches and alerts. We have 3,000 free alert users." Step 1 sizes the opportunity. It changes nothing anyone receives.
  *
  * Pure: every input is passed in, so it is unit-tested on synthetic profiles. The script
- * (scripts/audit-alert-profiles.ts) gathers the inputs read-only and prints counts only.
+ * (scripts/alert-profile-audit.ts) gathers the inputs read-only and prints counts only.
  *
  * Unknown is never zero, here as everywhere:
  *   - a weekly run that FAILED (search error) is unknown, not "0 results";

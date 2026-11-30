@@ -2,8 +2,8 @@
  * READ-ONLY audit of every active alert profile (logic: src/lib/alerts/profile-audit.ts). Writes nothing, sends nothing,
  * contacts no one, makes no live SAM call.
  *
- *   npx tsx scripts/audit-alert-profiles.ts                      # counts per problem class, paid vs free
- *   npx tsx scripts/audit-alert-profiles.ts --examples 10        # + up to N de-identified examples per class
+ *   npx tsx scripts/alert-profile-audit.ts                      # counts per problem class, paid vs free
+ *   npx tsx scripts/alert-profile-audit.ts --examples 10        # + up to N de-identified examples per class
  *
  * Inputs (all read-only):
  *   user_notification_settings   active + alerts_enabled profiles (NAICS, keywords)
