@@ -28,7 +28,8 @@ interface AttentionDataset {
   label: string;
   kind: string;
   stored: number | null;
-  freshness: { state: string; schedules?: Array<{ job: string; recurrence: string }> };
+  freshness: { state: string; schedules?: Array<{ job: string; recurrence: string; enabled?: boolean | null }> };
+  surface?: { state: string };
 }
 
 const BADGE: Record<string, string> = { STALE: 'Stale', UNREACHABLE: 'Unreachable', UNKNOWN: 'Unknown' };
@@ -44,6 +45,9 @@ export function attentionItems(data: { datasets: AttentionDataset[]; registryDeb
     for (const s of d.freshness.schedules ?? []) {
       if ((ATTENTION_RECURRENCE as readonly string[]).includes(s.recurrence)) {
         items.push({ key: `s-${d.key}-${s.job}`, kind: 'collector', badge: 'Collector', text: `${s.job}: ${s.recurrence.replace(/_/g, ' ')}`, target: d.key });
+      } else if (s.enabled === false && d.surface?.state === 'customer_readable') {
+        // A DISABLED collector behind data customers read: flag it now, not weeks later when freshness turns STALE.
+        items.push({ key: `s-${d.key}-${s.job}`, kind: 'collector', badge: 'Collector', text: `${s.job}: disabled (customer-readable data)`, target: d.key });
       }
     }
   }

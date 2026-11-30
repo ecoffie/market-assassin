@@ -33,6 +33,12 @@ describe('inventory attention: one number, one function', () => {
     const s = attentionSummary({ datasets: [ds({ key: 'a', state: 'UNREACHABLE', schedules: [{ job: 'j', recurrence: 'no_terminal_status' }] })], registryDebt: [] });
     expect(s).toEqual({ items: 2, datasets: 1 });
   });
+  it('a DISABLED collector on a customer-readable dataset is a Collector item before freshness turns stale', () => {
+    const base = { key: 'x', label: 'X', kind: 'source_corpus', stored: 5 };
+    const on = (surface: string) => attentionItems({ datasets: [{ ...base, surface: { state: surface }, freshness: { state: 'CURRENT', schedules: [{ job: 'sync-x', recurrence: 'ok', enabled: false }] } }], registryDebt: [] });
+    expect(on('customer_readable')).toEqual([expect.objectContaining({ kind: 'collector', text: 'sync-x: disabled (customer-readable data)' })]);
+    expect(on('internal_only')).toEqual([]);
+  });
   it('the freshness states that need attention match the page legend', () => {
     const fromPage = Object.entries(STATE_META).filter(([, m]) => m.attention).map(([k]) => k).sort();
     expect(fromPage).toEqual([...ATTENTION_FRESHNESS].sort());
