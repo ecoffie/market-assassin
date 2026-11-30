@@ -14,12 +14,14 @@
  */
 import { useState, useEffect, useCallback } from 'react';
 import { authedFetch } from '@/components/app/authHeaders';
-import { formatMindyCurrency, formatReportedAmount } from '@/lib/mindy/formatters';
+import { formatAwardCeiling, formatReportedAmount } from '@/lib/mindy/formatters';
 
 export interface AwardDetailData {
   /** null when USASpending omits the obligation (#2784): render "not reported", never $0. */
   obligated: number | null;
   ceiling: number;
+  /** 'not_reported' when USASpending gave no ceiling (then ceiling is 0): render "not reported", never $0. */
+  ceilingSource?: string | null;
   parentIdvId: string | null;
   parentIdvPiid: string | null;
   popStart: string | null;
@@ -88,7 +90,7 @@ export default function AwardDetailDrawer({
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <div>
           <div className="text-[10px] uppercase tracking-wider text-faint">Obligated → Ceiling</div>
-          <div className="text-sm font-semibold text-emerald-300">{formatReportedAmount(d.obligated)} → {formatMindyCurrency(d.ceiling)}</div>
+          <div className="text-sm font-semibold text-emerald-300">{formatReportedAmount(d.obligated)} → {formatAwardCeiling(d.ceiling, d.ceilingSource)}</div>
           <div className="text-[10px] text-slate-600">the real prize size</div>
         </div>
         <div>
