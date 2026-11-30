@@ -12,7 +12,7 @@ function fakeDb(opts: { insertError?: { code?: string; message: string } | null;
     from: () => ({
       insert: async (r: unknown) => { calls.inserts.push(r); return { error: opts.insertError ?? null }; },
       select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: opts.existing === undefined ? { context: null } : opts.existing === 'none' ? null : { context: opts.existing }, error: null }) }) }),
-      update: (p: Record<string, unknown>) => ({ eq: () => ({ select: async () => { calls.updates.push(p); return { data: Array(opts.updatedRows ?? 1).fill({ email: 'x' }), error: null }; } }) }),
+      update: (p: Record<string, unknown>) => ({ eq: async () => { calls.updates.push(p); return { count: opts.updatedRows ?? 1, error: null }; } }),
     }),
   };
   return { db: db as never, calls };

@@ -53,7 +53,7 @@ export async function saveContactSalesLead(
   const { data, error: readErr } = await sb.from('leads').select('context').eq('email', i.email).maybeSingle();
   if (readErr) return { ok: false, error: readErr.message };
   if (!data) return { ok: false, error: 'unique violation but no existing lead row was readable' };
-  const upd = await sb.from('leads').update({ context: appendRequest((data as { context?: unknown }).context, record.context) }).eq('email', i.email).select('email');
+  const upd = await sb.from('leads').update({ context: appendRequest((data as { context?: unknown }).context, record.context) }, { count: 'exact' }).eq('email', i.email);
   if (upd.error) return { ok: false, error: upd.error.message };
-  return upd.data && upd.data.length > 0 ? { ok: true } : { ok: false, error: 'request matched 0 lead rows' };
+  return upd.count ? { ok: true } : { ok: false, error: 'request matched 0 lead rows' };
 }
