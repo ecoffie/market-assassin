@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classifyFetch, estimateStratum, unknownReason, wilson } from './stamped-empty-sample';
+import { classifyFetch, estimateStratum, unknownReason, wilson, withUsability, UNKNOWN_REASONS, type UnknownReason } from './stamped-empty-sample';
 
 describe('stamped-empty sample', () => {
   it('classifies outcomes; key problems and transients are unknown, never counted as empty', () => {
@@ -38,6 +38,26 @@ describe('stamped-empty sample', () => {
       expect(classifyFetch({ error })).toBe('unknown');
       expect(unknownReason({ error })).not.toBe('other');
     }
+  });
+  it('a quota-starved stratum (key/quota share > 50%) prints no estimate', () => {
+    const by = (o: Partial<Record<UnknownReason, number>>) =>
+      ({ ...Object.fromEntries(UNKNOWN_REASONS.map((r) => [r, 0])), ...o }) as Record<UnknownReason, number>;
+    const classes = [...Array(10).fill('text'), ...Array(20).fill('empty'), ...Array(70).fill('unknown')];
+    const e = estimateStratum('active', 9_150, classes);
+    const starved = withUsability(e, by({ quota_429: 40, key_401: 11, timeout: 19 }), 100);
+    expect(starved.keyOrQuotaShare).toBeCloseTo(0.51);
+    expect(starved.estimateUsable).toBe(false);
+    expect(starved.estimatedWronglyClosed).toBeNull();
+    expect(starved.textShare).toBeNull();
+    // Exactly 50% is still usable; the counts are kept either way.
+    const edge = withUsability(e, by({ quota_429: 50, timeout: 20 }), 100);
+    expect(edge.estimateUsable).toBe(true);
+    expect(edge.estimatedWronglyClosed).not.toBeNull();
+    expect(starved.counts).toEqual(edge.counts);
+  });
+  it('no determined rows → not usable even with no key errors', () => {
+    const r = withUsability(estimateStratum('active', 9_150, ['unknown']), { ...Object.fromEntries(UNKNOWN_REASONS.map((x) => [x, 0])), timeout: 1 } as Record<UnknownReason, number>, 1);
+    expect(r.estimateUsable).toBe(false);
   });
   it('wilson bounds stay in [0,1]', () => {
     expect(wilson(0, 10).low).toBe(0);

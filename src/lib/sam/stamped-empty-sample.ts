@@ -88,3 +88,26 @@ export function estimateStratum(stratum: string, population: number, classes: Sa
     estimatedWronglyClosed: { point: Math.round(share * population), low: Math.round(ci.low * population), high: Math.round(ci.high * population) },
   };
 }
+
+/** Above this share of key/quota unknowns (401/403/429) the run measured our quota, not SAM: no estimate is printed. */
+export const MAX_KEY_OR_QUOTA_SHARE = 0.5;
+
+export interface StratumReport extends StratumEstimate {
+  unknownBy: Record<UnknownReason, number>;
+  samCalls: number;
+  keyOrQuotaShare: number;
+  /** false when keyOrQuotaShare > MAX_KEY_OR_QUOTA_SHARE; estimatedWronglyClosed and textShare are then null. */
+  estimateUsable: boolean;
+}
+
+/** Attach the unknown breakdown and refuse the estimate when a quota-starved run cannot support it. */
+export function withUsability(e: StratumEstimate, unknownBy: Record<UnknownReason, number>, samCalls: number): StratumReport {
+  const keyOrQuota = unknownBy.key_401 + unknownBy.key_403 + unknownBy.quota_429;
+  const keyOrQuotaShare = e.sampled ? keyOrQuota / e.sampled : 0;
+  const estimateUsable = keyOrQuotaShare <= MAX_KEY_OR_QUOTA_SHARE && e.estimatedWronglyClosed != null;
+  return {
+    ...e,
+    ...(keyOrQuotaShare > MAX_KEY_OR_QUOTA_SHARE ? { textShare: null, estimatedWronglyClosed: null } : {}),
+    unknownBy, samCalls, keyOrQuotaShare, estimateUsable,
+  };
+}

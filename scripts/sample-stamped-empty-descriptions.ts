@@ -7,7 +7,8 @@
  *
  * Prints, per stratum, the class counts, the estimate, WHY each unknown was unknown (key 401/403, quota 429, timeout,
  * 5xx, network, our own row read) and how many SAM calls were made. A run dominated by key/quota unknowns is not an
- * estimate: re-run it on a fresh quota day (after 00:00Z).
+ * estimate: above a 50% key/quota share the stratum prints estimateUsable:false and a null estimate; re-run it on a
+ * fresh quota day (after 00:00Z).
  *
  * Budget: 2 × n SAM calls (cap n = 150 → 300 calls of the shared 1,000/day quota). Get Release Bay's OK on n first.
  */
@@ -17,7 +18,7 @@ config({ path: '.env.local', quiet: true });
 import { createClient } from '@supabase/supabase-js';
 import { fetchNoticeDescription, isDescriptionLink } from '../src/lib/sam/notice-description';
 import { getAllDistinctSAMKeys } from '../src/lib/sam/utils';
-import { classifyFetch, estimateStratum, unknownReason, UNKNOWN_REASONS, type SampleClass, type UnknownReason } from '../src/lib/sam/stamped-empty-sample';
+import { classifyFetch, estimateStratum, unknownReason, withUsability, UNKNOWN_REASONS, type SampleClass, type UnknownReason } from '../src/lib/sam/stamped-empty-sample';
 
 const arg = (k: string) => { const i = process.argv.indexOf(k); return i >= 0 ? process.argv[i + 1] : undefined; };
 const N = Math.min(150, Math.max(1, Number(arg('--n') ?? 100)));
@@ -56,13 +57,7 @@ async function main() {
         if (c === 'unknown') unknownBy[unknownReason({ error, errorName })]++;
       }
     }
-    const keyOrQuota = unknownBy.key_401 + unknownBy.key_403 + unknownBy.quota_429;
-    out.push({
-      ...estimateStratum(active ? 'active' : 'inactive', count, classes),
-      unknownBy,
-      samCalls: call,
-      keyOrQuotaShare: classes.length ? keyOrQuota / classes.length : 0,
-    });
+    out.push(withUsability(estimateStratum(active ? 'active' : 'inactive', count, classes), unknownBy, call));
   }
   const samCalls = out.reduce((a, s) => a + s.samCalls, 0);
   console.log(JSON.stringify({ readOnly: true, perStratumSample: N, keysAvailable: keys.length, samCalls, strata: out }, null, 2));
