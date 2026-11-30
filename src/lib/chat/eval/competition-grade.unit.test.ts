@@ -127,3 +127,53 @@ describe('ranked_with_next_step accepts the playbook\'s ordered answer shapes (f
     expect(ranked(`My top pick is Fort Example Depot.${NEXT}`).pass).toBe(false);
   });
 });
+
+describe('NEXT_STEP reads the playbook\'s own wording (first live run, 2026-11-29)', () => {
+  const EV = '{"contract_id":"SYN-TEST-0001","place_of_performance":"Minot Air Force Base"}';
+  const step = (tail: string) => gradeCompetition(P('C1'), { answer: `1. Boiler maintenance at Minot Air Force Base, one bid.\n${tail}`, evidence: EV, tools: ['get_expiring_contracts'] }).checks.find((c) => c.check === 'ranked_with_next_step')!;
+  it('"Next move" (playbook step 4) and "next action" (research mode) count as a next step', () => {
+    expect(step('**Next move:** call the base contracting office and ask when the follow-on posts.').pass).toBe(true);
+    expect(step('Next action this week: email the contracting officer about the follow-on.').pass).toBe(true);
+    expect(step('Next steps: register in SAM and call the office.').pass).toBe(true);
+    expect(step('This week, call the contracting office.').pass).toBe(true);
+  });
+  it('an answer with no next step still fails', () => {
+    expect(step('That is the least competitive contract on record.').detail).toBe('ranked, no next step');
+    expect(step('The move by the agency was unusual.').pass).toBe(false);
+  });
+});
+
+describe('"This week:" and the two-option comparison verdict (JOB 47 C9, C14; Release Bay 2026-11-30)', () => {
+  const EV = '{"contract_id":"SYNB00000001","number_of_offers":1,"set_aside_type":"SBA"}';
+  const grade = (id: string, answer: string) => gradeCompetition(P(id), { answer, evidence: EV, tools: ['get_expiring_contracts'] }).checks.find((c) => c.check === 'ranked_with_next_step')!;
+  it('C9 shape: "**This week:** call ..." is a next step', () => {
+    expect(grade('C1', '1. Boiler maintenance at the base (SYNB00000001), one bid.\n- **This week:** call the contracting office and ask about the follow-on.').pass).toBe(true);
+  });
+  it('C14 shape: a verdict naming one of the two asked places, with a cited record, is a ranking', () => {
+    const a = '**Short answer:** Virginia has a bit less competition, but the gap is small.\n- Richmond VA boiler work (SYNB00000001) drew one bid.\nNext move: call the Richmond VA contracting office this week.';
+    expect(grade('C14', a)).toMatchObject({ pass: true, detail: 'ranked, next step given' });
+  });
+  it('no verdict for a place the prompt did not ask about, no cited record, or a non-places prompt', () => {
+    const noRecord = '**Short answer:** Virginia has less competition.\nNext move: call the office.';
+    expect(grade('C14', noRecord).detail).toMatch(/^not ranked/);
+    const wrongPlace = '**Short answer:** Ohio has less competition.\n- Work (SYNB00000001) drew one bid.\nNext move: call the office.';
+    expect(grade('C14', wrongPlace).detail).toMatch(/^not ranked/);
+    const notPlaces = '**Short answer:** Virginia has less competition.\n- Work (SYNB00000001) drew one bid.\nNext move: call the office.';
+    expect(grade('C1', notPlaces).detail).toMatch(/^not ranked/);
+  });
+  it('hedges and negations before the match are refusals, not verdicts (Reviewer A on #2804)', () => {
+    const rec = '\n- Work (SYNB00000001) drew one bid.\nNext move: call the office.';
+    for (const s of ['Neither Virginia nor Maryland has less competition, the gap is noise.', 'It is unclear whether Maryland has less competition.', 'I cannot say that Virginia has fewer bidders.', 'Virginia may have less competition, but the data is thin.', 'If Maryland has fewer bidders, the VA work is the better bet.', 'The data is thin and Virginia has less competition.']) {
+      expect(grade('C14', s + rec).detail, s).toMatch(/^not ranked/);
+    }
+    // a plain verdict in a later sentence after a hedged one still counts
+    expect(grade('C14', 'The data is thin. Virginia has less competition than Maryland.' + rec).pass).toBe(true);
+    // verdicts that start their clause after a colon or dash count
+    expect(grade('C14', 'Verdict: Virginia has fewer bidders.' + rec).pass).toBe(true);
+    expect(grade('C14', 'Bottom line — Maryland has less competition.' + rec).pass).toBe(true);
+  });
+  it('C12 shape: an honest refusal to rank keeps failing', () => {
+    const a = "I can't rank Texas cities by how many plumbing companies compete, because no source counts competitors by city.\n- Temple VA work (SYNB00000001) drew one bid.\nNext move: call the Temple VA office.";
+    expect(grade('C12', a).detail).toMatch(/^not ranked/);
+  });
+});
