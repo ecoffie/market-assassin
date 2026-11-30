@@ -94,7 +94,15 @@ export interface Section9 {
   retrievalManifests: RetrievalManifest[];
   expansions: ScopeExpansionRecord[];
   calls: ToolCall[];
+  /**
+   * Set to the row limit when the award lookup returned exactly that many rows (MRR audit M5): the rows are the
+   * first N the source returned, never a total. Absent when the source returned fewer rows than the limit.
+   */
+  awardsRetrievalCap?: number;
 }
+
+/** Row limit for §9 award-history lookups. A full page means "at least this many", never a total. */
+export const SECTION9_AWARD_LIMIT = 25;
 
 export interface BuildSection9Opts {
   officeAwardLookup?: OfficeAwardLookup;
@@ -120,6 +128,31 @@ const norm = (s: unknown): string => String(s ?? '').toLowerCase().replace(/[^a-
  * specific activity against the candidate's most specific one.
  */
 const DEPARTMENT_ONLY = /^(department|dept)\b/i;
+
+/** True when `needle` appears in `hay` as whole words (both already normalised by `norm`). */
+export function containsWords(hay: string, needle: string): boolean {
+  if (!hay || !needle) return false;
+  return ` ${hay} `.includes(` ${needle} `);
+}
+
+/** Department acronyms a requirement may use, mapped to the words USASpending uses in the awarding-agency name. */
+const AGENCY_ACRONYMS: Record<string, string> = {
+  va: 'veterans affairs',
+  dva: 'veterans affairs',
+  dod: 'defense',
+  dhs: 'homeland security',
+  hhs: 'health and human services',
+  doe: 'energy',
+  doj: 'justice',
+  dot: 'transportation',
+  doi: 'interior',
+  dol: 'labor',
+  usda: 'agriculture',
+  gsa: 'general services administration',
+  nasa: 'national aeronautics and space administration',
+  epa: 'environmental protection agency',
+  ssa: 'social security administration',
+};
 
 /** True when the two component names denote different components of one department. */
 function differentComponent(target: string, candidateSub: string, candidateAgency: string): boolean {
@@ -156,8 +189,11 @@ export function checkAgencyConsistency(
     return { name: 'agency consistency', passed: false, detail: 'requirement names no awarding activity' };
   }
 
-  // Token-containment either direction handles "Defense Health Agency" vs "DEFENSE HEALTH AGENCY (DHA)".
-  const hit = haystack.find((h) => h.includes(target) || target.includes(h));
+  // WHOLE-WORD containment either direction handles "Defense Health Agency" vs "DEFENSE HEALTH AGENCY (DHA)". It used to
+  // be raw substring containment, so "VA" matched "NAVAL SEA SYSTEMS COMMAND" (MRR audit M4). A known department acronym
+  // is also compared by its full name ("VA" → "veterans affairs"), since USASpending names spell it out.
+  const targets = [target, ...(AGENCY_ACRONYMS[target] ? [AGENCY_ACRONYMS[target]] : [])];
+  const hit = haystack.find((h) => targets.some((t) => containsWords(h, t) || containsWords(t, h)));
 
   // A department-only match is NOT enough when the candidate names a different
   // component: DoD==DoD while the award is Army's does not make it a DHA predecessor.
@@ -516,6 +552,7 @@ export async function buildSection9(
 
   const awards: AwardRow[] = [];
   let awardsFinding: GroundedField<string>;
+  let awardsRetrievalCap: number | undefined;
 
   const capabilityGapOffice =
     'search_past_contracts / USASpending spending_by_award cannot filter awarding-office or DoDAAC; office text is not used as a keyword. Buyer history uses bq.usaspending.awards.awarding_office_code when a parseable DoDAAC is present.';
@@ -527,7 +564,7 @@ export async function buildSection9(
       ...(primaryNaics ? { naics: primaryNaics } : {}),
       ...(req.psc ? { psc: req.psc } : {}),
       ...(req.place_of_performance_state ? { popState: req.place_of_performance_state } : {}),
-      limit: 25,
+      limit: SECTION9_AWARD_LIMIT,
     };
     const officeResult = await lookup(officeQuery);
     const officeEv = evidence('bq.usaspending.awards awarding_office_code', officeQuery);
@@ -648,8 +685,12 @@ export async function buildSection9(
       // each award's own USAspending record for the largest rows, with orders falling back to their parent vehicle,
       // labelled: the same shared lookup and rule as get_expiring_contracts and the Map recompete card.
       await enrichFromCompetitionRecords(awards, inScope, opts?.competitionLookup ?? usaspendingCompetitionLookup, calls);
+      // M5: a full page is the N LARGEST awards, not the office's total.
+      if (officeResult.rows.length >= SECTION9_AWARD_LIMIT) awardsRetrievalCap = SECTION9_AWARD_LIMIT;
       awardsFinding = value(
-        `${awards.length} award(s) made by contracting office ${scope.contractingOfficeCode}, matched on the awarding office code (BUYER / CONTRACTING HISTORY). Work at the installation bought by another agency is listed separately as installation context.`,
+        awardsRetrievalCap
+          ? `The ${awards.length} largest award(s) made by contracting office ${scope.contractingOfficeCode} (the lookup returns at most ${SECTION9_AWARD_LIMIT}, largest first, so this is not the office's total), matched on the awarding office code (BUYER / CONTRACTING HISTORY). Work at the installation bought by another agency is listed separately as installation context.`
+          : `${awards.length} award(s) made by contracting office ${scope.contractingOfficeCode}, matched on the awarding office code (BUYER / CONTRACTING HISTORY). Work at the installation bought by another agency is listed separately as installation context.`,
         officeEv,
       );
       retrievalManifests.push(retrievalManifest({
@@ -673,7 +714,7 @@ export async function buildSection9(
       ...(req.agency ? { agency: req.agency } : {}),
       ...(req.place_of_performance_state ? { state: req.place_of_performance_state, state_scope: 'pop' } : {}),
       include_idv: true,
-      limit: 25,
+      limit: SECTION9_AWARD_LIMIT,
     };
     const pastCall = await callTool('search_past_contracts', searchArgs);
     calls.push(pastCall);
@@ -767,8 +808,23 @@ export async function buildSection9(
         if (klass !== 'in_scope') continue;
         awards.push(awardRowFromSource(row, ev, 'in_scope'));
       }
+      if (rows.length >= SECTION9_AWARD_LIMIT) awardsRetrievalCap = SECTION9_AWARD_LIMIT;
+      // M4: the search returns at most SECTION9_AWARD_LIMIT rows and the agency/scope check runs AFTER it. Rows that came
+      // back but none confirmed in scope means "not established", never "no award history" (a measured zero needs an
+      // empty search).
+      const noneConfirmed = awards.length === 0 && rows.length > 0;
       awardsFinding = awards.length > 0
-        ? value(`${awards.length} in-scope buyer-history award row(s) for the stated filters.`, pastCall.evidence)
+        ? value(
+            awardsRetrievalCap
+              ? `${awards.length} in-scope buyer-history award row(s) among the first ${rows.length} returned for the stated filters (the search returns at most ${SECTION9_AWARD_LIMIT}, so this is not a total).`
+              : `${awards.length} in-scope buyer-history award row(s) for the stated filters.`,
+            pastCall.evidence,
+          )
+        : noneConfirmed
+          ? unknown(
+              `The award search returned ${rows.length} row(s) for the stated filters, but none could be confirmed as this buyer's awards. Buyer history is not established; this is not a finding of no awards. Strict scope was not expanded.`,
+              [pastCall.evidence],
+            )
         : req.office
           ? unknown(
               `contracting office "${req.office}" has no recognisable office code, so its buyer history could not be retrieved. Buyer history is unavailable, not zero`,
@@ -790,8 +846,8 @@ export async function buildSection9(
         grounded: true,
         source: pastCall.evidence.source,
         asOf: pastCall.evidence.retrievedAt,
-        evidenceClass: 'in_scope',
-        strictScopeResult: awards.length > 0 ? 'populated' : 'empty',
+        evidenceClass: noneConfirmed ? 'unresolved' : 'in_scope',
+        strictScopeResult: awards.length > 0 ? 'populated' : noneConfirmed ? 'unknown' : 'empty',
       }));
     }
   }
@@ -990,5 +1046,6 @@ export async function buildSection9(
     retrievalManifests,
     expansions,
     calls,
+    ...(awardsRetrievalCap ? { awardsRetrievalCap } : {}),
   };
 }

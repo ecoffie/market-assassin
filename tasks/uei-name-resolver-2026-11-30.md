@@ -47,7 +47,9 @@ A **Stripe customer name** is often a person's name, so it can only make EXACT w
 
 ## 2. Later write (NOT built; Eric's OK on the plan hash first)
 
-- **Target columns** are new. They need a migration, which is not written yet and is applied only with `--only` after Eric's go:
+- **Migration owner: Agent 2** (2026-11-30). The columns ship in `supabase/migrations/20261130_uei_confirmation.sql` on Agent 2's confirm-flow branch, because that flow writes first: `uei_source` (CHECK user_entered | sam | inferred_name_match | admin), `uei_evidence` JSONB, `uei_confirmed_at`, and `uei_rejected TEXT[]` ("Not us" memory). Do not write a second migration.
+- **The writer must skip any UEI listed in that owner's `uei_rejected`.**
+- **Target columns** (as originally proposed, now owned by Agent 2's migration):
   - `user_identity_profile.uei_source TEXT`, CHECK in (`user_entered`, `sam`, `inferred_name_match`, `admin`); NULL means unknown.
   - `user_identity_profile.uei_evidence JSONB`: the candidate evidence above.
   - No backfill of `uei_source` on existing rows. It stays NULL (unknown), the same rule as `legal_name_source`.
