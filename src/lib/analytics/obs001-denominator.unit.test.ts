@@ -51,3 +51,15 @@ describe('OBS-001 v1.1 denominator', () => {
     expect(m.calculation).toContain('Combined Synopsis/Solicitation');
   });
 });
+
+describe('RES-003 v1.1 citations', () => {
+  it('cites OBS-001 only (it computes nothing from the awarded mix)', async () => {
+    const { PUBLICATIONS } = await import('./research-publications');
+    const res = PUBLICATIONS.find((p) => p.id === 'RES-003')!;
+    expect(res.citesMetrics).toEqual(['OBS-001']);
+    expect(res.version).toBe('v1.1');
+    const html = readFileSync('src/lib/analytics/sb-benchmark-html.ts', 'utf8');
+    expect(html).not.toMatch(/chip cite">Cites OBS-002/);
+    expect(html).not.toMatch(/\(OBS-001, OBS-002\)/);
+  });
+});

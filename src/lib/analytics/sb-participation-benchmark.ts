@@ -1,7 +1,7 @@
 /**
  * Small-Business Participation Benchmark — the data behind RES-003, the Mindy Institute's first
  * public publication. A per-AGENCY ranking of small-business participation on active federal
- * solicitations, derived directly from the production Observatory metrics OBS-001 + OBS-002.
+ * solicitations, derived directly from the production Observatory metric OBS-001.
  *
  * ⚠️ HONESTY (this is a PUBLIC, citable research artifact — the bar is absolute):
  *  - Every figure is an EXACT head-count per department (never a sampled ratio — the 1000-row-cap
@@ -15,7 +15,7 @@
  *
  * ⚠️ READ-ONLY. Only exact head-counts. Touches no write path, no migration.
  *
- * Cites: OBS-001 (Small-business participation) + OBS-002 (Awarded set-aside mix).
+ * Cites: OBS-001 (Small-business participation). OBS-002 was dropped in v1.1: nothing here is computed from it.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { applyObs001Denominator } from './obs001-denominator';

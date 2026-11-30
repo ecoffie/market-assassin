@@ -98,7 +98,8 @@ export const PUBLICATIONS: Publication[] = [
     kind: 'index',
     status: 'published',
     summary: 'A per-agency benchmark ranking federal buyers by the share of their active solicitations that carry a small-business set-aside — the OSDBU scorecard, derived directly from the production supply-side metrics with exact head-counts.',
-    citesMetrics: ['OBS-001', 'OBS-002'],
+    // OBS-002 dropped in v1.1: the benchmark computes nothing from the awarded mix, so it cannot cite it.
+    citesMetrics: ['OBS-001'],
     audience: ['government', 'contractor', 'research'],
     // v1.1 (2026-11): rests on OBS-001 v1.1 (solicitation notice types only; notices SAM.gov has closed are excluded).
     edition: '2026', version: 'v1.1',
@@ -106,7 +107,7 @@ export const PUBLICATIONS: Publication[] = [
     slug: 'small-business-participation-benchmark',
     url: '/research/small-business-participation-benchmark',
     publishedDate: '2026-08-07',
-    gate: 'Published. Both cited metrics (OBS-001/002) are Production — the benchmark rests entirely on exact head-counts. Low-volume agencies are excluded (a percentage below the minimum-volume floor is noise) and that exclusion is disclosed on the page.',
+    gate: 'Published. Its one cited metric (OBS-001) is Production — the benchmark rests entirely on exact head-counts. Low-volume agencies are excluded (a percentage below the minimum-volume floor is noise) and that exclusion is disclosed on the page.',
   },
 ];
 
