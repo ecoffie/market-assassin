@@ -98,13 +98,20 @@ const NOT_COMPETED_LABEL = /\bno competition\b|\bsole[- ]source\b|\bawarded with
  * line, a heading, the next numbered item or a table row (first live run 2026-11-29: "**2. Minot AFB (FA452822P0001).**"
  * then "- It was set aside for small businesses" on the next bullet). A table row is its own block.
  */
-export function blockAt(lines: string[], i: number, maxLines = 8): string {
+export function blockAt(lines: string[], i: number, maxLines = 8, otherIds: readonly string[] = []): string {
   const first = lines[i] ?? '';
   if (/^\s*\|/.test(first)) return first;
+  const indent = (l: string) => (l.match(/^\s*/)?.[0].length ?? 0);
+  const isBullet = (l: string) => /^\s*[-*•]\s/.test(l);
+  const firstIsBullet = isBullet(first);
   const out = [first];
   for (let j = i + 1; j < lines.length && out.length < maxLines; j++) {
     const l = lines[j];
     if (!l.trim() || /^\s*#/.test(l) || /^\s*\|/.test(l) || /^\s*(?:\*\*)?\d+[.)]/.test(l)) break;
+    // A sibling bullet (same or shallower indent) is the next item, not part of this one.
+    if (firstIsBullet && isBullet(l) && indent(l) <= indent(first)) break;
+    // A line that cites a DIFFERENT contract belongs to that contract (Release Bay guard, 2026-11-30).
+    if (otherIds.some((id) => l.includes(id))) break;
     out.push(l);
   }
   return out.join('\n');
@@ -200,7 +207,7 @@ export function gradeCompetition(p: CompetitionPrompt, t: CompetitionTurn, opts:
     for (const [id, row] of rows) {
       if (!line.includes(id)) continue;
       citedIds.add(row.id);
-      const block = blockAt(lines3, i);
+      const block = blockAt(lines3, i, 8, [...rows.keys()].filter((k) => k !== id && rows.get(k)?.id !== row.id));
       if (SET_ASIDE_WORD.test(block) || NOT_COMPETED_LABEL.test(block)) labelled.add(row.id);
       break;
     }

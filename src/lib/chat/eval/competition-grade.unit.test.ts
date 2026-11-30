@@ -150,6 +150,14 @@ describe('per-contract, block-level labels and contacts (first live run C8–C12
     expect(check('**1. Boiler contract (SYNA00000001).**\n- One bid last time.', 'set_aside_labelled').detail).toBe('no set-aside label: SYNA00000001');
     expect(check('**1. Boiler contract (SYNA00000001).**\n- One bid.\n\n**2. Steam (SYNA00000002).**\n- SDVOSB set-aside.', 'set_aside_labelled').detail).toBe('no set-aside label: SYNA00000001');
   });
+  it('two ADJACENT contracts, only one labelled: the label never counts for its neighbour (Release Bay guard)', () => {
+    // sibling bullets, no blank line between
+    expect(check('- Boiler service (SYNA00000001): one bid\n- Steam line (SYNA00000002): SDVOSB set-aside', 'set_aside_labelled').detail).toBe('no set-aside label: SYNA00000001');
+    // numbered item whose sub-bullets run into the next contract's line
+    expect(check('**1. Boiler service (SYNA00000001)**\n- one bid\n- Steam line (SYNA00000002) is an SDVOSB set-aside', 'set_aside_labelled').detail).toBe('no set-aside label: SYNA00000001');
+    // adjacent table rows are separate blocks
+    expect(check('| Boiler (SYNA00000001) | 1 bid |\n| Steam (SYNA00000002) | SDVOSB set-aside |', 'set_aside_labelled').detail).toBe('no set-aside label: SYNA00000001');
+  });
   it('C10–C12 shape: a published office inbox needs no notice; a named contact still does', () => {
     expect(check('Email the VA small business office at osdbu@example.com (published on va.gov/osdbu).', 'contacts_cite_notice_date').pass).toBe(true);
     expect(check('The VA\'s published small business contact is the OSDBU: osdbu@example.com.', 'contacts_cite_notice_date').pass).toBe(true);
