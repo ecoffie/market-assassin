@@ -18,6 +18,7 @@
  * Cites: OBS-001 (Small-business participation) + OBS-002 (Awarded set-aside mix).
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { applyObs001Denominator } from './obs001-denominator';
 
 export const MIN_ACTIVE = 30;   // below this an agency's participation % is noise — excluded + disclosed
 export const TOP_N = 25;         // the benchmark lists the top N buyers by active-solicitation volume
@@ -65,12 +66,16 @@ export async function computeSbBenchmark(sb: SupabaseClient, nowIso: string): Pr
   });
 
   // Fleet-wide OBS-001 numbers (exact head-counts) — the headline + context.
-  const activeRes = await headCount(sb, (q) => q.eq('active', true));
+  // OBS-001 v1.1 denominator (shared definition): open solicitations, stale rows excluded. One `now` for every read.
+  const now = new Date(nowIso);
+  const activeRes = await headCount(sb, (q) => applyObs001Denominator(q, now));
   if (activeRes.error) return empty(`benchmark active head-count failed: ${activeRes.error.message}`);
-  const saRes = await headCount(sb, (q) => q.eq('active', true).not('set_aside_code', 'is', null).neq('set_aside_code', '').neq('set_aside_code', 'NONE'));
+  const saRes = await headCount(sb, (q) => applyObs001Denominator(q, now).not('set_aside_code', 'is', null).neq('set_aside_code', '').neq('set_aside_code', 'NONE'));
   if (saRes.error) return empty(`benchmark set-aside head-count failed: ${saRes.error.message}`);
-  const fleetActive = activeRes.count ?? 0;
-  const fleetWithSetAside = saRes.count ?? 0;
+  // A null count is unknown, never 0: a public figure must not be published from a failed read.
+  if (activeRes.count == null || saRes.count == null) return empty('benchmark head-count returned null (unknown)');
+  const fleetActive = activeRes.count;
+  const fleetWithSetAside = saRes.count;
   const fleetPct = fleetActive > 0 ? Math.round((fleetWithSetAside / fleetActive) * 1000) / 10 : null;
 
   // Per-department aggregation. Page the active set (dept + set_aside only) to get COMPLETE counts.
@@ -79,12 +84,13 @@ export async function computeSbBenchmark(sb: SupabaseClient, nowIso: string): Pr
   let from = 0;
   // Cap the paging generously; the active set is ~31k rows today.
   for (let guard = 0; guard < 200; guard++) {
-    const { data, error } = await sb
+    // Ordered by id: unordered OFFSET paging is not stable (a row can be read twice or skipped between pages).
+    const { data, error } = await applyObs001Denominator(sb
       .from('sam_opportunities')
-      .select('department, set_aside_code')
-      .eq('active', true)
+      .select('department, set_aside_code'), now)
       .not('department', 'is', null)
       .neq('department', '')
+      .order('id', { ascending: true })
       .range(from, from + PAGE - 1);
     if (error) return empty(`benchmark department page failed: ${error.message}`);
     const rows = data || [];
