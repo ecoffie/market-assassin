@@ -30,6 +30,14 @@ import {
   type ScopeDimension,
 } from './market-scope';
 
+/**
+ * Customer report text never carries tool names, raw error strings or internal status words. The technical
+ * detail of a failed or degraded market-depth check is logged server-side for operators instead.
+ */
+function logDepthIssue(where: string, error: string | null | undefined): void {
+  console.warn(`[mrr §12] assess_market_depth issue (${where}): ${error ?? 'unknown error'}`);
+}
+
 export interface Section12 {
   determination: GroundedField<RuleOfTwoDetermination>;
   recommendation: GroundedField<string>;
@@ -227,23 +235,23 @@ function readMatchingCoverage(depth: ToolCall | null): {
   if (!depth) {
     return {
       coverage: null,
-      field: unknown('assess_market_depth was not available — sample coverage unknown'),
+      field: unknown("Couldn't assess: the market-depth check was not available, so sample coverage is not known."),
     };
   }
   if (!depth.ok) {
     return {
       coverage: null,
-      field: unknown(
-        `assess_market_depth failed: ${depth.error ?? 'unknown error'}`,
+      field: (logDepthIssue('sample coverage', depth.error), unknown(
+        "Couldn't assess: the market-depth check did not complete, so sample coverage is not known.",
         [depth.evidence],
-      ),
+      )),
     };
   }
   if (metaDegraded(depth.result) === true) {
     return {
       coverage: null,
       field: unknown(
-        'assess_market_depth reported degraded upstream data — sample coverage cannot be established',
+        "Couldn't assess: supplier data was incomplete when this report ran, so sample coverage is not known.",
         [depth.evidence],
       ),
     };
@@ -255,7 +263,7 @@ function readMatchingCoverage(depth: ToolCall | null): {
   return {
     coverage: null,
     field: unknown(
-      'assess_market_depth did not report sample_coverage',
+      "Couldn't assess: the market-depth check did not report how much of the market it covered.",
       [depth.evidence],
     ),
   };
@@ -561,17 +569,18 @@ function buildDeterminationAndRecommendation(args: {
 
   // Failed read → NEVER not_met from fabricated 0.
   if (depthFailed) {
+    logDepthIssue('rule of two', depth?.error);
     return {
       determination: unknown(
-        `assess_market_depth failed: ${depth?.error ?? 'unknown error'} — Rule of Two cannot be determined`,
+        "Couldn't assess: the market-depth check did not complete, so the Rule of Two is not determined.",
         depth ? [depth.evidence] : [ev],
       ),
       recommendation: value(
-        `Insufficient evidence to support a set-aside — assess_market_depth failed (${depth?.error ?? 'unknown error'}); a failed read is not a finding of zero capable small businesses.`,
+        "Insufficient evidence to support a set-aside. The supplier check couldn't be completed for this report, so this is not a finding that capable small businesses are absent. Re-run the report, or confirm small-business capability another way.",
         depth?.evidence ?? ev,
       ),
       limitations: [
-        'Market-depth lookup failed; Rule of Two is Unknown, not "not met".',
+        'The market-depth check did not complete. The Rule of Two is not determined.',
       ],
     };
   }
@@ -579,15 +588,15 @@ function buildDeterminationAndRecommendation(args: {
   if (depthDegraded) {
     return {
       determination: unknown(
-        'assess_market_depth reported degraded upstream data — Rule of Two cannot be determined',
+        "Couldn't assess: supplier data was incomplete when this report ran, so the Rule of Two is not determined.",
         depth ? [depth.evidence] : [ev],
       ),
       recommendation: value(
-        'Insufficient evidence to support a set-aside — market-depth data was degraded; do not treat missing capable families as "no small businesses."',
+        'Insufficient evidence to support a set-aside. Supplier data was incomplete for this report, so missing suppliers are not a finding that capable small businesses are absent. Re-run the report later.',
         depth?.evidence ?? ev,
       ),
       limitations: [
-        'Market-depth data degraded; determination withheld (undetermined/unknown), never not_met.',
+        'Supplier data was incomplete. The Rule of Two is not determined.',
       ],
     };
   }
@@ -608,15 +617,15 @@ function buildDeterminationAndRecommendation(args: {
   if (fleetResolveFailed && n === 0) {
     return {
       determination: unknown(
-        'corporate-family parent-edge resolution failed for supplier UEIs — Rule of Two cannot be determined (family count is Unknown, not zero)',
+        "Couldn't assess: the suppliers' parent companies could not be identified, so the Rule of Two is not determined.",
         depth ? [depth.evidence] : [ev],
       ),
       recommendation: value(
-        'Insufficient evidence to support a set-aside — parent-deduplicated capable families could not be established (lookup failed); do not treat this as zero capable small businesses.',
+        "Insufficient evidence to support a set-aside. The suppliers' parent companies couldn't be identified, so capable small businesses could not be counted. This is not a finding that there are none.",
         depth?.evidence ?? ev,
       ),
       limitations: [
-        'Corporate-family resolution failed fleet-wide; Rule of Two is Unknown/undetermined, never not_met from fabricated zero.',
+        "Suppliers' parent companies could not be identified. The Rule of Two is not determined.",
       ],
     };
   }
@@ -806,20 +815,21 @@ export async function buildSection12(
 
   let capableFamilyCount: GroundedField<number>;
   if (naicsMissing) {
-    capableFamilyCount = unknown('not counted — no NAICS code was provided, so suppliers were not searched', [sectionEv]);
+    capableFamilyCount = unknown('Not counted: no NAICS code was provided, so suppliers were not searched.', [sectionEv]);
   } else if (depthFailed && s11.suppliers.length === 0) {
     // Failed read with no supplier evidence → unknown count, never 0.
+    logDepthIssue('capable family count', depth?.error);
     capableFamilyCount = unknown(
-      `assess_market_depth failed: ${depth?.error ?? 'unknown error'} — capable family count cannot be established`,
+      "Couldn't assess: the market-depth check did not complete, so capable suppliers were not counted.",
       depth ? [depth.evidence] : [sectionEv],
     );
   } else if (depthDegraded && s11.suppliers.length === 0) {
     capableFamilyCount = unknown(
-      'assess_market_depth degraded — capable family count cannot be established',
+      "Couldn't assess: supplier data was incomplete, so capable suppliers were not counted.",
       depth ? [depth.evidence] : [sectionEv],
     );
   } else if (emptyPoolReason) {
-    capableFamilyCount = unknown(`not counted — ${emptyPoolReason}`, depth ? [depth.evidence] : [sectionEv]);
+    capableFamilyCount = unknown(`Not counted: ${emptyPoolReason}.`, depth ? [depth.evidence] : [sectionEv]);
   } else if (fleetResolveFailed && n === 0) {
     // Parent-edge lookup failed (e.g. BQ quota) for the whole set — NOT a measured zero.
     capableFamilyCount = unknown(
