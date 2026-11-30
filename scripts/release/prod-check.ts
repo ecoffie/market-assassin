@@ -20,85 +20,16 @@
  * GitHub access: the `gh` CLI if installed, else the REST API with GITHUB_TOKEN / GH_TOKEN, else anonymous (public repo).
  * Read-only: it never writes to GitHub, Vercel or the app.
  */
-import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import {
-  DEFAULT_BASE, evaluateStep, extractDeploymentId, isFirewallResponse, parseProdChecks, resolveTarget,
+  evaluateStep, isFirewallResponse, parseProdChecks, resolveTarget,
   type Check, type ObservedResponse,
 } from '../../src/lib/release/prod-check';
-
-const REPO = process.env.PROD_CHECK_REPO || 'ecoffie/market-assassin';
-const UA = 'mindy-prod-check/1 (+release runner; read-only)';
-const REQUEST_TIMEOUT_MS = 20_000;
+import { FIREWALL_BACKOFF_MS, REPO, containsCommit, getSettled, gh, servingDeployment, sleep } from './lib/production';
 
 function arg(name: string, fallback?: string): string | undefined {
   const i = process.argv.indexOf(name);
   return i > -1 ? process.argv[i + 1] : fallback;
-}
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-async function gh<T>(path: string): Promise<T> {
-  // Prefer the gh CLI (it carries the runner's auth); fall back to the REST API (token if set, else anonymous).
-  try {
-    return JSON.parse(execFileSync('gh', ['api', path], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })) as T;
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`gh api ${path} failed: ${String((e as { stderr?: string }).stderr || (e as Error).message).split('\n')[0]}`);
-  }
-  const token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN;
-  const res = await fetch(`https://api.github.com/${path}`, {
-    headers: { accept: 'application/vnd.github+json', 'user-agent': UA, ...(token ? { authorization: `Bearer ${token}` } : {}) },
-  });
-  if (!res.ok) throw new Error(`GitHub ${path}: HTTP ${res.status}`);
-  return (await res.json()) as T;
-}
-
-async function get(url: string, method: 'GET' | 'HEAD' = 'GET'): Promise<ObservedResponse> {
-  const ctl = new AbortController();
-  const t = setTimeout(() => ctl.abort(), REQUEST_TIMEOUT_MS);
-  try {
-    const res = await fetch(url, { method, redirect: 'manual', signal: ctl.signal, headers: { 'user-agent': UA, 'cache-control': 'no-cache' } });
-    const body = method === 'HEAD' ? '' : await res.text();
-    return { url, status: res.status, location: res.headers.get('location'), body, mitigated: res.headers.get('x-vercel-mitigated') };
-  } finally {
-    clearTimeout(t);
-  }
-}
-
-/** GET, retrying while Vercel's firewall answers instead of the app (5 s, 15 s, 30 s). The last response is returned. */
-const FIREWALL_BACKOFF_MS = [5_000, 15_000, 30_000];
-async function getSettled(url: string, method: 'GET' | 'HEAD' = 'GET'): Promise<ObservedResponse> {
-  let res = await get(url, method);
-  for (const wait of FIREWALL_BACKOFF_MS) {
-    if (!isFirewallResponse(res)) break;
-    await sleep(wait);
-    res = await get(url, method);
-  }
-  return res;
-}
-
-interface Deployment { id: number; sha: string; environment: string; created_at: string }
-interface DeploymentStatus { state: string; environment_url?: string }
-
-/** The commit production is serving right now, or null when it cannot be established. */
-async function servingSha(): Promise<{ sha: string; dpl: string } | { sha: null; reason: string }> {
-  const live = extractDeploymentId((await getSettled(`${DEFAULT_BASE}/trust`)).body);
-  if (!live) return { sha: null, reason: 'getmindy.ai served no data-dpl-id' };
-  const deps = await gh<Deployment[]>(`repos/${REPO}/deployments?environment=Production&per_page=15`);
-  for (const d of deps) {
-    const [st] = await gh<DeploymentStatus[]>(`repos/${REPO}/deployments/${d.id}/statuses?per_page=1`);
-    if (st?.state !== 'success' || !st.environment_url) continue;
-    try {
-      const dpl = extractDeploymentId((await getSettled(new URL('/trust', st.environment_url).toString())).body);
-      if (dpl === live) return { sha: d.sha, dpl };
-    } catch { /* that deployment URL did not answer; try the next */ }
-  }
-  return { sha: null, reason: `no recent GitHub Production deployment serves ${live}` };
-}
-
-async function contains(servingCommit: string, mergeSha: string): Promise<boolean> {
-  if (servingCommit === mergeSha) return true;
-  const cmp = await gh<{ status: string }>(`repos/${REPO}/compare/${mergeSha}...${servingCommit}`);
-  return cmp.status === 'ahead' || cmp.status === 'identical';
 }
 
 /** fails: the app answered wrongly. unverified: the firewall kept answering, so nothing was learned about the page. */
@@ -150,8 +81,8 @@ async function main(): Promise<number> {
 
   const deadline = Date.now() + timeoutMin * 60_000;
   for (;;) {
-    const s = await servingSha();
-    if (s.sha && (await contains(s.sha, mergeSha))) {
+    const s = await servingDeployment();
+    if (s.sha && (await containsCommit(s.sha, mergeSha))) {
       console.log(`✓ production serves ${s.sha.slice(0, 9)} (${s.dpl}), which contains merge ${mergeSha.slice(0, 9)}`);
       break;
     }

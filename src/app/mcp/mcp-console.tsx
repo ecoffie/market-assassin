@@ -197,7 +197,7 @@ export default function McpConsole() {
           </span>
           <span className="shrink-0 text-[15px] font-semibold text-(--mp-navy)">Open the guide →</span>
         </Link>
-        <p className="mt-4 text-[13px] text-(--mp-muted)">No API key needed: you sign in through your browser. Running it headless or in CI? Get a key in <Link href="/app?panel=settings&section=credits&tab=keys" className="underline underline-offset-2 hover:text-(--mp-body)">Account → API keys</Link>.</p>
+        <p className="mt-4 text-[13px] text-(--mp-muted)">No API key needed: you sign in through your browser. Connecting a script or server instead of a chat app? Get a key in <Link href="/app?panel=settings&section=credits&tab=keys" className="underline underline-offset-2 hover:text-(--mp-body)">Account → API keys</Link>.</p>
       </div>
     </section>
   );
@@ -206,7 +206,7 @@ export default function McpConsole() {
   const examplesSection = displayTools.length > 0 && (
     <section className="mx-auto mt-24 max-w-5xl">
       <h2 className="text-balance text-center font-(family-name:--mp-font-serif) text-[34px] font-normal leading-[1.15] tracking-[-0.015em] sm:text-[46px]">What you can ask</h2>
-      <p className="mx-auto mt-3 max-w-xl text-center text-[17px] text-(--mp-body)">Each answer costs a few credits. Chain a few and you&apos;ve done a real BD task.</p>
+      <p className="mx-auto mt-3 max-w-xl text-center text-[17px] text-(--mp-body)">Each answer costs a few credits. Ask a few in a row to finish a real task, like sizing up a bid.</p>
       <div className="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-2">
         {EXAMPLES.map((ex) => {
           const cost = exampleCost(displayTools, ex.tools);
@@ -218,11 +218,12 @@ export default function McpConsole() {
               </div>
               <div className="mt-2 text-[15px] leading-relaxed text-(--mp-body)">{ex.desc}</div>
               {/* The actual call chain — names come from EXAMPLES, priced off the live catalog. */}
-              <div className="mt-4 flex flex-wrap items-center gap-1.5 border-t border-(--mp-line) pt-4">
+              <div data-tools-line className="mt-4 flex flex-wrap items-center gap-1.5 border-t border-(--mp-line) pt-4 text-[11px] text-(--mp-muted)">
+                <span>Tools it uses:</span>
                 {ex.tools.map((t, i) => (
                   <span key={`${t}-${i}`} className="flex items-center gap-1.5">
                     {i > 0 && <span className="text-(--mp-muted)">→</span>}
-                    <code className="rounded-md bg-(--mp-wash) px-2 py-0.5 font-(family-name:--mp-font-mono) text-[12px] text-(--mp-body)">{t}</code>
+                    <code className="rounded px-1 font-(family-name:--mp-font-mono) text-[11px] text-(--mp-muted)">{t}</code>
                   </span>
                 ))}
               </div>

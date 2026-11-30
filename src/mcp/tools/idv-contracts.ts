@@ -39,7 +39,11 @@ export interface IdvContractsToolInput {
   lead_months?: number;
 }
 
-type ScopedContract = IDVContract & Pick<ScopedTaskOrderRow, 'parent' | 'work_evidence' | 'on_map'> & { contractId: string; award_status?: 'current' | 'ended' | 'not_started' | 'unknown' };
+/**
+ * A scoped task order. awardAmount is the order's potential_total_value: null = NOT REPORTED, never $0 (CLAUDE.md
+ * rule 5; audit 2026-11-29). Local to this tool, so the shared IDVContract type is unchanged.
+ */
+type ScopedContract = Omit<IDVContract, 'awardAmount'> & { awardAmount: number | null } & Pick<ScopedTaskOrderRow, 'parent' | 'work_evidence' | 'on_map'> & { contractId: string; award_status?: 'current' | 'ended' | 'not_started' | 'unknown' };
 
 export interface IdvContractsToolResult {
   queried: Record<string, string | number>;
@@ -71,7 +75,7 @@ function toScopedContract(r: ScopedTaskOrderRow): ScopedContract {
     contractId: r.contract_id,
     recipientName: r.recipient_name ?? '',
     recipientUei: r.recipient_uei ?? '',
-    awardAmount: r.potential_total_value ?? 0,
+    awardAmount: r.potential_total_value ?? null,
     description: r.description ?? '',
     startDate: '',
     endDate: r.period_end ?? '',

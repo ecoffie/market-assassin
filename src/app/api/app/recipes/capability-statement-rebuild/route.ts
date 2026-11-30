@@ -12,15 +12,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { verifyUserOwnsEmail } from '@/lib/api-auth';
-import { callLLM } from '@/lib/llm/call-llm';
 import { checkVaultLimit } from '@/lib/vault/rate-limits';
 import { vaultDocEnabledFor } from '@/lib/vault/flags';
 import { resolveChatActingScope, vaultEmailFor, WORKSPACE_UNCONFIRMED_NOTE } from '@/lib/chat/chat-acting-scope';
 import { makeGenerateDocumentTool } from '@/lib/chat/generate-document-tool';
-import { lookupSamEntity } from '@/mcp/tools/sam-entity';
-import { fetchFirmAwardHistory } from '@/lib/capstat-rebuild/firm-awards';
-import { uploadedStatementFrom } from '@/lib/capstat-rebuild/upload-claims';
-import { rebuildCapabilityStatement, type RebuildDeps } from '@/lib/capstat-rebuild/run';
+import { productionRebuildDeps } from '@/lib/capstat-rebuild/deps';
+import { rebuildCapabilityStatement } from '@/lib/capstat-rebuild/run';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -58,39 +55,14 @@ export async function POST(request: NextRequest) {
 
   const db = getSupabase();
   const genDoc = makeGenerateDocumentTool({ db, storage: db.storage, scope, callerEmail: auth.email!, request, chatSessionId: null });
-  const deps: RebuildDeps = {
-    // Cache first (shared SAM key quota): the local mirror, then live SAM only on a mirror miss.
-    sam: async (u) => {
-      try {
-        const cached = await lookupSamEntity({ uei: u }, { cacheOnly: true });
-        if (cached.entity) return cached.entity;
-        const live = await lookupSamEntity({ uei: u });
-        if (live.entity) return live.entity;
-        return live._meta?.lookup_status === 'lookup_failed' ? 'unavailable' : null;
-      } catch {
-        return 'unavailable';
-      }
-    },
-    awards: (u) => fetchFirmAwardHistory(u),
-    upload: async (id) => {
-      const { data, error } = await db.from('user_boilerplate_docs')
-        .select('id, original_filename, extracted_text')
-        .eq('id', id).eq('user_email', owner).is('archived_at', null).maybeSingle();
-      if (error || !data) return null;
-      return uploadedStatementFrom(data as { id: string; original_filename: string | null; extracted_text: string | null });
-    },
-    writer: async ({ system, user }) => (await callLLM({
-      system, user, json: true, temperature: 0.1, maxTokens: 2500, job: 'drafting',
-      // The customer's own statement and registration: no-training providers only (Trust 3.1).
-      dataClass: 'sensitive', tool: 'capstat_rebuild', userEmail: auth.email!,
-    })).text,
+  const deps = productionRebuildDeps({
+    db, vaultOwner: owner, callerEmail: auth.email!,
     save: async (model) => {
       const r = await genDoc.execute({ doc_model: model });
       if (r.ok === true) return { ok: true, files: Array.isArray(r.files) ? r.files : [] };
       return { ok: false, error: String(r.error ?? 'save_failed'), ...(typeof r.note === 'string' ? { note: r.note } : {}) };
     },
-    today: () => new Date().toISOString().slice(0, 10),
-  };
+  });
 
   const result = await rebuildCapabilityStatement({ uei, targetAgency, uploadDocumentId: documentId }, deps);
   if (!result.ok) return NextResponse.json({ success: false, error: result.error, note: result.note }, { status: STATUS[result.error] ?? 500 });

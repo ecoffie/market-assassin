@@ -1,0 +1,50 @@
+import { describe, it, expect } from 'vitest';
+import { parseChatStream, askChat } from './chat-client';
+
+const sse = (events: unknown[]) => events.map((e) => `data: ${JSON.stringify(e)}`).join('\n\n');
+
+describe('parseChatStream', () => {
+  it('reads tokens, trace evidence, actions, engine, session and stream errors', () => {
+    const t = parseChatStream(sse([
+      { type: 'session', sessionId: 's1' }, { type: 'mode', mode: 'research' },
+      { type: 'trace', tools: [{ tool: 'get_expiring_contracts', status: 'success', result_excerpt: 'abc', result_chars: 10 }] },
+      { type: 'action', id: 'a', name: 'map.save_search', needs_confirm: true }, { type: 'token', content: 'Hel' }, { type: 'token', content: 'lo' },
+      { type: 'trace_usage', answer: { usage: { prompt_tokens: 5 } } },
+    ]) + '\n: keep-alive\n');
+    expect(t).toMatchObject({ answer: 'Hello', engine: 'research', sessionId: 's1', streamError: null, actions: [{ name: 'map.save_search', needs_confirm: true }] });
+    expect(t.evidence).toEqual([expect.objectContaining({ tool: 'get_expiring_contracts', result_excerpt: 'abc', truncated: true })]);
+    expect(t.usage).toHaveLength(1);
+    expect(parseChatStream(sse([{ type: 'error', message: 'boom' }])).streamError).toBe('boom');
+  });
+});
+
+describe('askChat', () => {
+  it('uploads attachments to the same session, then asks with the token; HTTP failures become errors', async () => {
+    const calls: Array<{ url: string; init: RequestInit }> = [];
+    const fetchImpl = (async (url: string, init: RequestInit) => {
+      calls.push({ url, init });
+      if (url.includes('/documents')) return new Response('{}', { status: 201 });
+      return new Response(sse([{ type: 'token', content: 'ok' }]), { status: 200 });
+    }) as unknown as typeof fetch;
+    const t = await askChat({ host: 'https://x', email: 'r@example.com', token: 'tok', message: 'q', sessionId: 'sid', attachments: [{ name: 'f.txt', text: 'SYNTHETIC' }], fetchImpl });
+    expect(t).toMatchObject({ answer: 'ok', error: null });
+    expect(calls[0].url).toBe('https://x/api/app/chat/documents?email=r%40example.com&session_id=sid');
+    expect(JSON.parse(String(calls[1].init.body))).toMatchObject({ email: 'r@example.com', message: 'q', sessionId: 'sid' });
+    expect((calls[1].init.headers as Record<string, string>)['x-mi-auth-token']).toBe('tok');
+    const bad = await askChat({ host: 'https://x', email: 'e', token: 't', message: 'q', sessionId: 's', fetchImpl: (async () => new Response('', { status: 401 })) as unknown as typeof fetch });
+    expect(bad.error).toBe('HTTP 401');
+  });
+});
+
+describe('token expiry warning (5 days ahead)', () => {
+  const tok = (expMs: number) => `${Buffer.from(JSON.stringify({ email: 'r@example.com', exp: expMs })).toString('base64url')}.sig`;
+  const now = new Date('2026-11-29T00:00:00Z');
+  it('silent until 5 days out; warns with the re-mint step; says expired after', async () => {
+    const { tokenExpiry, tokenExpiryWarning } = await import('./chat-client');
+    expect(tokenExpiry(tok(now.getTime() + 1000))?.toISOString()).toBe('2026-11-29T00:00:01.000Z');
+    expect(tokenExpiryWarning(tok(now.getTime() + 10 * 86_400_000), now)).toBeNull();
+    expect(tokenExpiryWarning(tok(now.getTime() + 5 * 86_400_000), now)).toMatch(/expires in 5 days\. Re-mint it with scripts\/provision-regression-account\.ts --mint-token/);
+    expect(tokenExpiryWarning(tok(now.getTime() - 1), now)).toMatch(/has expired/);
+    expect(tokenExpiryWarning('garbage', now)).toMatch(/could not be read/);
+  });
+});

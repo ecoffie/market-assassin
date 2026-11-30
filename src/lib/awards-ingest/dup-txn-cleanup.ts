@@ -22,7 +22,13 @@
  * ASSERT after each step (140 kept, 280 deleted, 140 inserted, 140 left). Any mismatch rolls the whole thing back.
  */
 
-export const APPROVED = { dupKeys: 140, extraObligation: '38462048.71' } as const;
+/**
+ * Re-measured 2026-11-29 after the 1b sol_id fill (the 1c --dry REFUSED on the old $38,462,048.71, as designed): the
+ * fill rewrote 9 of the 140 pairs with current USASpending values — both copies now carry May 5–Jun 11 action dates and
+ * equal amounts — lowering the double-counted total by $15,268.97. Same 140 txn_ids, still all pairs. Needs Eric's
+ * re-approval, then a fresh --dry.
+ */
+export const APPROVED = { dupKeys: 140, extraObligation: '38446779.74' } as const;
 
 const TXN_ID = /^[A-Za-z0-9_.-]{6,120}$/;
 const FP = /^-?\d{1,20}$/;
@@ -103,10 +109,33 @@ export function verifyDupPopulation(rows: DupRow[], approved: { dupKeys: number;
   const classes: Record<string, number> = {};
   for (const p of pairs) {
     const spans = new Set(p.rows.map((r) => Number(r.fiscal_year))).size > 1;
-    const k = p.cls === 'redated' ? (spans ? 'redated_spans_fy' : 'redated_same_fy') : p.cls;
+    // identical_core_spans_fy: same date/mod/amount but the copies sit in different fiscal_year partitions (the keeper
+    // rule then keeps the copy in the fiscal year its action_date implies).
+    const k = p.cls === 'redated' ? (spans ? 'redated_spans_fy' : 'redated_same_fy') : spans ? `${p.cls}_spans_fy` : p.cls;
     classes[k] = (classes[k] ?? 0) + 1;
   }
   return { pairs, extraObligation, classes };
+}
+
+/** The federal fiscal year an action date falls in (FY starts Oct 1): 2025-10-02 → 2026, 2025-09-30 → 2025. */
+export function fiscalYearOf(actionDate: string): number {
+  const y = Number(actionDate.slice(0, 4));
+  const m = Number(actionDate.slice(5, 7));
+  return m >= 10 ? y + 1 : y;
+}
+
+/**
+ * Sample rows for the dry-run plan: exactly ONE row per pair is marked keep. Byte-identical copies share a fingerprint,
+ * so comparing fingerprints alone marked both (a display artifact — the apply always keeps one row per txn_id).
+ */
+export function sampleRows(p: DupPair, keeper: Keeper): Array<{ fy: number; action_date: string; obligation: string | null; keep: boolean; byte_identical_copies: boolean }> {
+  const identical = new Set(p.rows.map((r) => r.row_fp)).size === 1;
+  let marked = false;
+  return p.rows.map((r) => {
+    const keep = !marked && r.row_fp === keeper.keep_fp;
+    if (keep) marked = true;
+    return { fy: Number(r.fiscal_year), action_date: r.action_date, obligation: r.obligation, keep, byte_identical_copies: identical };
+  });
 }
 
 /** USASpending's id for one of our transactions. */
@@ -123,7 +152,15 @@ export function chooseKeepers(pairs: DupPair[], sourceDates: Map<string, string 
   const keepers: Keeper[] = [];
   for (const p of pairs) {
     if (p.cls === 'identical_core') {
-      const fp = [...p.rows].sort((a, b) => (BigInt(a.row_fp) < BigInt(b.row_fp) ? -1 : 1))[0].row_fp;
+      // Same action_date / mod / amount, but the copies can still sit in DIFFERENT fiscal_year partitions (the 1b fill
+      // aligned dates on pairs that were redated across a fiscal-year boundary). Keep only a copy whose fiscal_year is
+      // the one its action_date implies; the lowest fingerprint only breaks ties among those. None → refuse.
+      const rightFy = p.rows.filter((r) => Number(r.fiscal_year) === fiscalYearOf(r.action_date));
+      if (!rightFy.length) {
+        refused.push(`${p.txn_id} (no copy's fiscal_year matches its action_date ${p.rows[0].action_date}: ${p.rows.map((r) => r.fiscal_year).join(' / ')})`);
+        continue;
+      }
+      const fp = [...rightFy].sort((a, b) => (BigInt(a.row_fp) < BigInt(b.row_fp) ? -1 : 1))[0].row_fp;
       keepers.push({ txn_id: p.txn_id, keep_fp: fp, rule: 'identical_lowest_fingerprint' });
       continue;
     }
@@ -135,7 +172,7 @@ export function chooseKeepers(pairs: DupPair[], sourceDates: Map<string, string 
     }
     keepers.push({ txn_id: p.txn_id, keep_fp: match[0].row_fp, rule: 'redated_matches_source', source_action_date: src });
   }
-  if (refused.length) throw new Error(`refused: ${refused.length} redated pair(s) have no single copy matching USASpending's current action_date — ${refused.slice(0, 5).join('; ')}`);
+  if (refused.length) throw new Error(`refused: ${refused.length} pair(s) have no valid keeper (redated: no single copy matching USASpending's current action_date; identical: no copy in the fiscal year its action_date implies) — ${refused.slice(0, 5).join('; ')}`);
   return keepers;
 }
 

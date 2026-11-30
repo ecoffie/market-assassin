@@ -230,3 +230,43 @@ Three rules from one night's evaluation. Each one caught a real defect that pass
      carried 12 NUL characters. Postgres refused the whole write ("unsupported Unicode escape sequence"), so nothing
      landed even though the dry run matched. Passages are now stripped of C0 controls (except tab and newlines)
      before `search_text` is built.
+
+## Data-integrity gates in CI (2026-11-29)
+
+CI `verify` runs every data-integrity gate in one step: `node scripts/data-integrity-gates.mjs` (`npm run gates:data`).
+Before this they ran only in the local pre-push hook, so a push that bypassed the hook was never checked.
+
+| Gate | Catches | Script |
+|---|---|---|
+| unknown-zero | a count/total/amount read from a DB or API coalesced to 0 with `?? 0` / `\|\| 0` (Rule #11, wider than rule B: any count-like name, not only a destructured `count`) | `scripts/audit-unknown-zero.mjs` |
+| ops-alert-delivery | an ops alert whose delivery result is discarded (`sendOpsAlert` returns `{ ok: false }`, it never throws); same allowlist ratchet as unknown-zero, 33 grandfathered at launch | `scripts/audit-ops-alert-delivery.mjs` |
+| supabase-errors | swallowed-error reads (rule A) and `count ?? 0` with no error bound (rule B) | `scripts/audit-supabase-errors.mjs` |
+| rank-then-filter | ranked by dollars and limited, then filtered to the user's scope | `scripts/audit-rank-then-filter.mjs` |
+| api-truncation | an unpaginated population read in an API route (PostgREST 1,000-row cap) | `scripts/audit-api-truncation.mjs` |
+| unranged-selects | an unranged select that can silently truncate | `scripts/audit-unranged-selects.mjs` |
+
+**unknown-zero allowlist:** `tests/fixtures/unknown-zero-allowlist.json`. It held 477 grandfathered sites when the gate
+shipped and 561 after the detector widened (`Number(x.total) || 0`, template literals, multi-line). Each entry names
+its file, the exact line text (whitespace-normalised, so moving a line does not break it) and a reason. It is a
+**ratchet**: the recorded `count` only goes down; a fixed site leaves a stale entry that fails the gate until
+`--prune` removes it; growth needs `--allow-growth`, for a reviewed detector change only. CI also compares the `count`
+with origin/main's copy and fails on any increase unless the PR carries the `allowlist-growth-reviewed` label, added by
+**the release controller** (Agent 4) after a HIGH review (gate allowlists are HIGH risk); an unreadable base fails
+closed. The comparison is by ENTRY, not only by count: an entry the base does not have (a new site, or a grandfathered
+line whose text another change edited) needs the label even when the count is unchanged. Builders never add the label
+themselves. Adding or removing it re-runs `verify` (the workflow listens for `labeled` / `unlabeled`). A new line where 0 really is
+the truth carries an inline reason of 10+ characters: `// zero-ok: <why>`. Never re-baseline to get a push through.
+Known gaps (destructuring and parameter defaults, ternaries, reduce seeds, non-count names) are listed in the script
+header.
+
+## Every bug fixed adds a check (2026-11-29)
+
+A fix is not done until something would catch the bug if it came back. Every bug-fix PR adds a regression check:
+
+- a **test** that fails on `main` and passes with the fix (the default); or
+- a **gate**: a static check, or a new rule in one of the gates above, when the bug is a code PATTERN that can recur
+  elsewhere.
+
+Prove it: run the check against `main` (or revert the fix locally) and see it fail. Name the check in the PR under
+"Tests". The PR template has a checkbox for this. Why: the same bug classes kept returning (silent zeros, rank-then-
+filter, 1,000-row truncation) until each got a gate; the gates are what stopped them, not the one-off fixes.
