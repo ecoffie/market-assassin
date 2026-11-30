@@ -1,0 +1,40 @@
+import { describe, expect, it } from 'vitest';
+import { ATTENTION_FRESHNESS, attentionItems, attentionSummary } from './inventory-attention';
+import { STATE_META } from '@/app/admin/data-inventory/charts';
+
+const ds = (o: Partial<{ key: string; label: string; kind: string; stored: number | null; state: string; schedules: Array<{ job: string; recurrence: string }> }>) => ({
+  key: o.key ?? 'k', label: o.label ?? 'Dataset', kind: o.kind ?? 'source_corpus', stored: o.stored === undefined ? 10 : o.stored,
+  freshness: { state: o.state ?? 'CURRENT', schedules: o.schedules },
+});
+
+describe('inventory attention: one number, one function', () => {
+  it('counts every condition the list shows: freshness, empty, unmeasured, collector, registry', () => {
+    const data = {
+      datasets: [
+        ds({ key: 'a', state: 'STALE' }),
+        ds({ key: 'b', stored: 0 }),
+        ds({ key: 'c', stored: null }),
+        ds({ key: 'd', schedules: [{ job: 'sync-d', recurrence: 'failed' }, { job: 'sync-d2', recurrence: 'ok' }] }),
+        ds({ key: 'e', kind: 'derived_intelligence', stored: null }), // a non-corpus unknown is not a source-count item
+        ds({ key: 'f' }),
+      ],
+      registryDebt: [{ where: 'x', claimed: 1, measured: 2 }],
+    };
+    const items = attentionItems(data);
+    expect(items.map((i) => i.kind)).toEqual(['freshness', 'empty', 'unmeasured', 'collector', 'registry']);
+    // The header used to count freshness only (1 here); now it equals the list.
+    expect(attentionSummary(data)).toEqual({ items: items.length, datasets: 4 });
+  });
+  it('an unknown corpus row count is "Unmeasured", never silently healthy', () => {
+    const [it] = attentionItems({ datasets: [ds({ key: 'z', label: 'Thing', stored: null })], registryDebt: [] });
+    expect(it).toMatchObject({ kind: 'unmeasured', badge: 'Unmeasured', target: 'z' });
+  });
+  it('a stale dataset with a failed collector is two items on one dataset', () => {
+    const s = attentionSummary({ datasets: [ds({ key: 'a', state: 'UNREACHABLE', schedules: [{ job: 'j', recurrence: 'no_terminal_status' }] })], registryDebt: [] });
+    expect(s).toEqual({ items: 2, datasets: 1 });
+  });
+  it('the freshness states that need attention match the page legend', () => {
+    const fromPage = Object.entries(STATE_META).filter(([, m]) => m.attention).map(([k]) => k).sort();
+    expect(fromPage).toEqual([...ATTENTION_FRESHNESS].sort());
+  });
+});
