@@ -938,6 +938,42 @@ describe('§12 failed / degraded market-depth: the customer report says "couldn\
 });
 
 
+describe('§12 "not met" needs complete evidence (MRR audit 2026-11-30, M2)', () => {
+  const one = () => supplier({
+    uei: 'ONLYONE00001',
+    family: family('ONLYONE00001', { displayName: 'Only One LLC', confidence: 'high' }),
+    size: 'Small Business', socio: [], tier: 'active_performer',
+  });
+  const run = async (depth: Record<string, unknown>, extra: ReturnType<typeof supplier>[] = []) => {
+    const s11 = emptyS11({ suppliers: [one(), ...extra], calls: [depthCall({ sample_coverage: 1, capable_depth: 1, _meta: { grounded: true, degraded: false }, ...depth })] });
+    return buildSection12(REQ, '561720', s11, { goalingResult: GOALING_OK });
+  };
+  it('the engine says undetermined → §12 never prints not_met', async () => {
+    const s = await run({ rule_of_two_determination: 'undetermined' });
+    expect(s.determination).toMatchObject({ state: 'value', value: 'undetermined' });
+    expect(JSON.stringify(s.recommendation)).toMatch(/market-depth check itself could not determine/);
+  });
+  it('SBA size exceptions or incomplete size coverage → undetermined', async () => {
+    const s = await run({ rule_of_two_determination: 'not_met', size_status_coverage: 0.4, small_status_exception: 3000 });
+    expect(s.determination).toMatchObject({ value: 'undetermined' });
+    expect(JSON.stringify(s.recommendation)).toMatch(/SBA size exception or was not established/);
+  });
+  it('a firm dropped for an unresolved parent → undetermined', async () => {
+    const unresolved = supplier({
+      uei: 'UNRESOLVED01',
+      family: family('UNRESOLVED01', { eligible: false, reason: 'parent company could not be resolved' }),
+      size: 'Small Business', socio: [], tier: 'capable',
+    });
+    const s = await run({ rule_of_two_determination: 'not_met', size_status_coverage: 1, small_status_exception: 0 }, [unresolved]);
+    expect(s.determination).toMatchObject({ value: 'undetermined' });
+    expect(JSON.stringify(s.recommendation)).toMatch(/1 firm could not be assessed/);
+  });
+  it('complete evidence with fewer than two still reads not_met (the guard is not a blanket undetermined)', async () => {
+    const s = await run({ rule_of_two_determination: 'not_met', size_status_coverage: 1, small_status_exception: 0 });
+    expect(s.determination).toMatchObject({ state: 'value', value: 'not_met' });
+  });
+});
+
 describe('§12 socio counts read §11\'s QUALIFIED labels (MRR audit 2026-11-30, M1)', () => {
   it('"8(a) (SBA-certified, …)" and "WOSB (listed in SAM; …)" count; the old exact match printed 0 for both', async () => {
     const s11 = emptyS11({

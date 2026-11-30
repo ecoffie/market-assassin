@@ -403,14 +403,18 @@ function selectCapableFamilies(suppliers: SupplierRow[]): {
   counted: SupplierRow[];
   countedFamilies: Section12['countedFamilies'];
   excluded: Section12['excluded'];
+  /** Rows dropped for an UNKNOWN, not a finding: parent company unresolved, or business size not established. */
+  unresolvedCount: number;
 } {
   const excluded: Section12['excluded'] = [];
+  let unresolvedCount = 0;
   const byKey = new Map<string, SupplierRow>();
 
   for (const row of suppliers) {
     const uei = ueiOf(row) || row.family.rawUei || '(missing-uei)';
 
     if (!row.family.ruleOfTwoEligible || !row.family.canonical?.familyKey) {
+      unresolvedCount++;
       excluded.push({
         uei,
         reason:
@@ -430,6 +434,7 @@ function selectCapableFamilies(suppliers: SupplierRow[]): {
 
     const size = establishedSmallStatus(row);
     if (size === null) {
+      unresolvedCount++;
       excluded.push({
         uei,
         reason: 'business size not established, so it cannot be treated as small',
@@ -470,7 +475,21 @@ function selectCapableFamilies(suppliers: SupplierRow[]): {
     uei: ueiOf(row),
   }));
 
-  return { counted, countedFamilies, excluded };
+  return { counted, countedFamilies, excluded, unresolvedCount };
+}
+
+/**
+ * The engine's size-status completeness for the NAICS (size_status_coverage, small_status_exception). undefined when
+ * the depth call failed or did not report it (other guards handle a failed call); false when it reports exceptions or
+ * coverage below 1 (or reports coverage as unknown).
+ */
+function depthSizeStatusComplete(depth: ToolCall | null): boolean | undefined {
+  if (!depth || !depth.ok) return undefined;
+  const r = depth.result as { size_status_coverage?: number | null; small_status_exception?: number } | undefined;
+  if (!r || !('size_status_coverage' in r)) return undefined;
+  if (r.size_status_coverage === null || r.size_status_coverage === undefined) return false;
+  if ((r.small_status_exception ?? 0) > 0) return false;
+  return r.size_status_coverage >= 1;
 }
 
 function toolDetermination(
@@ -521,6 +540,13 @@ function buildDeterminationAndRecommendation(args: {
   sampleTruncated?: boolean;
   /** n===0 mostly because business size was unknown — not a measured market zero. */
   sizeUnresolvedDominates?: boolean;
+  /**
+   * The market-depth engine's own size-status completeness for the NAICS: false when it reports SBA size-exception firms
+   * or incomplete size coverage (its DEFECT-10 guard). An absence finding is not established while it is false.
+   */
+  sizeStatusComplete?: boolean;
+  /** Rows excluded for an unknown (unresolved parent, size not established), not for a finding. */
+  unresolvedExcluded?: number;
   /** No NAICS was provided, so the supplier search never ran (missing input). */
   naicsMissing?: boolean;
   /** "Mindy scored 50 of the 2,442 registered small businesses" — the sample, with its denominator. */
@@ -545,6 +571,8 @@ function buildDeterminationAndRecommendation(args: {
     fleetResolveFailed,
     sampleTruncated,
     sizeUnresolvedDominates,
+    sizeStatusComplete,
+    unresolvedExcluded,
     naicsMissing,
     sampleText,
     fullyScored,
@@ -713,6 +741,27 @@ function buildDeterminationAndRecommendation(args: {
     };
   }
 
+  // "Not met" is an ABSENCE finding: it needs every input to be complete (MRR audit 2026-11-30, M2). Never conclude it
+  // when the market-depth engine itself says undetermined, when its size-status check is incomplete (SBA size
+  // exceptions or unresolved size for the NAICS), or when any firm was dropped for an unknown rather than a finding.
+  const absenceGaps: string[] = [];
+  if (toolDet === 'undetermined') absenceGaps.push('the market-depth check itself could not determine the Rule of Two');
+  if (sizeStatusComplete === false) absenceGaps.push("some firms' small-business status for this NAICS is an SBA size exception or was not established");
+  if ((unresolvedExcluded ?? 0) > 0) {
+    absenceGaps.push(`${unresolvedExcluded} firm${unresolvedExcluded === 1 ? '' : 's'} could not be assessed (parent company unresolved or business size not established)`);
+  }
+  if (absenceGaps.length) {
+    limitations.push('An absence finding needs complete evidence; with these gaps the Rule of Two stays "not determined", never "not met".');
+    return {
+      determination: value('undetermined', ev),
+      recommendation: value(
+        `Insufficient evidence to support a set-aside or to rule one out: only ${n} distinct parent-deduplicated capable small business${n === 1 ? '' : 'es'} identified, but ${absenceGaps.join('; ')}.`,
+        ev,
+      ),
+      limitations,
+    };
+  }
+
   // Exhaustive (sample_coverage === 1), complete evaluation, size established, AND <2
   // → conclusive not supported.
   const rec =
@@ -790,7 +839,7 @@ export async function buildSection12(
     });
 
   // Prefer deriving from s11.suppliers (already family-resolved).
-  const { counted, countedFamilies, excluded } = selectCapableFamilies(s11.suppliers);
+  const { counted, countedFamilies, excluded, unresolvedCount } = selectCapableFamilies(s11.suppliers);
   const n = countedFamilies.length;
 
   const fleetResolveFailed =
@@ -876,6 +925,8 @@ export async function buildSection12(
       fleetResolveFailed,
       sampleTruncated,
       sizeUnresolvedDominates: sizeUnresolved,
+      sizeStatusComplete: depthSizeStatusComplete(depth),
+      unresolvedExcluded: unresolvedCount,
       naicsMissing,
       sampleText,
       fullyScored,
