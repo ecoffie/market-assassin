@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CandidateEvidence, UeiResolution } from './uei-name-resolve';
-import { addRejected, offeredUeis, signalsToInput, suggestionFrom } from './uei-suggest';
+import { addRejected, cleanTypedName, offeredUeis, signalsToInput, suggestionFrom } from './uei-suggest';
 
 const cand = (uei: string, o: Partial<CandidateEvidence> = {}): CandidateEvidence => ({
   uei, legal_name: `Co ${uei}`, dba_name: null, city: 'Tampa', state: 'FL', exact_name: null, found_by: ['name'],
@@ -18,6 +18,15 @@ describe('signalsToInput: only what the owner already gave us', () => {
     expect(signalsToInput(null, 'jo@gmail.com')).toBeNull();
     expect(signalsToInput({}, 'jo@army.mil')).toBeNull();
     expect(signalsToInput(null, 'jo@acme.com')).toEqual({ names: [], domains: ['acme.com'], state: null });
+  });
+});
+
+describe('typed name (chat "we are X") is a user_typed source', () => {
+  it('is added first as user_typed; empty, too short or too long is ignored', () => {
+    expect(signalsToInput(null, 'jo@gmail.com', '  Acme   Federal ')).toEqual({ names: [{ value: 'Acme Federal', source: 'user_typed' }], domains: [], state: null });
+    expect(cleanTypedName('ab')).toBe('');
+    expect(cleanTypedName('x'.repeat(121))).toBe('');
+    expect(signalsToInput(null, 'jo@gmail.com', '')).toBeNull();
   });
 });
 

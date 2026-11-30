@@ -1,5 +1,7 @@
 /**
- * GET /api/app/uei-suggest?email=  → "Is this your company?" suggestion for the signed-in owner.
+ * GET /api/app/uei-suggest?email=[&name=]  → "Is this your company?" suggestion for the signed-in owner.
+ *   `name` (optional): a company name the owner typed about THEIR OWN company (chat "we are X"); the caller decides it
+ *   was a first-person statement. Used as a user_typed resolver source alongside the profile signals.
  *   { kind: 'suggest', company } | { kind: 'choose', companies } | { kind: 'none' } | { kind: 'has_uei' } | { kind: 'no_signals' }
  *   | { kind: 'unknown' } (a read failed: show nothing, never "we couldn't find you").
  *
@@ -30,7 +32,7 @@ export async function GET(request: NextRequest) {
 
   const identity = await readOwnerIdentity(getAppSupabase(), auth.email!);
   if (!identity.ok) return NextResponse.json({ success: true, kind: 'unknown' });
-  const result = await computeSuggestion(identity.value, auth.email!, resolveCompanyUei);
+  const result = await computeSuggestion(identity.value, auth.email!, resolveCompanyUei, request.nextUrl.searchParams.get('name') ?? undefined);
   // The resolver's raw evidence (POC email matches, lookups) stays on the server.
   const { resolution: _omit, ...publicResult } = result as typeof result & { resolution?: unknown };
   void _omit;

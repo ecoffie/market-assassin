@@ -21,9 +21,23 @@ export interface IdentitySignals {
   hq_state?: string | null;
 }
 
-/** Resolver input from the owner's own profile and email. null when there is nothing to match on. */
-export function signalsToInput(profile: IdentitySignals | null, email: string): CompanyIdentityInput | null {
+/** Longest company name accepted from a typed statement (chat "we are X"). */
+export const MAX_TYPED_NAME = 120;
+
+/** A first-person company name the owner typed (e.g. "we are Acme" in chat), trimmed; '' when absent or unusable. */
+export function cleanTypedName(raw: unknown): string {
+  const v = String(raw ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+  return v.length >= 3 && v.length <= MAX_TYPED_NAME ? v : '';
+}
+
+/**
+ * Resolver input from the owner's own profile and email, plus an optional name THEY typed about their own company
+ * (source user_typed; the caller decides it was a first-person statement). null when there is nothing to match on.
+ */
+export function signalsToInput(profile: IdentitySignals | null, email: string, typedName?: string): CompanyIdentityInput | null {
   const names: CompanyIdentityInput['names'] = [];
+  const typed = cleanTypedName(typedName);
+  if (typed) names.push({ value: typed, source: 'user_typed' });
   if (profile?.legal_name?.trim()) names.push({ value: profile.legal_name.trim(), source: 'vault_legal_name' });
   if (profile?.dba?.trim()) names.push({ value: profile.dba.trim(), source: 'vault_dba' });
   const domains = [...new Set([hostOf(profile?.website), businessDomain(email)].filter((d): d is string => !!d))];
