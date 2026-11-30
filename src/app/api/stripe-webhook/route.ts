@@ -26,7 +26,7 @@ import { grantBriefingsAccess, revokeBriefingsAccessBothSides } from '@/lib/brie
 import { endAppAccessIfNoOtherSource, isMindyAppSubscription, isTerminalStatus } from '@/lib/billing/app-subscription-end';
 import { isAlertProSubscription as isAlertProSub, isFhcSubscription, planAlertProAccessEnd, planFhcAccessEnd, type PurchaseRow } from '@/lib/billing/fhc-subscription-end';
 import { sendOpsAlert } from '@/lib/ops-alert';
-import { detectDuplicateTrial } from '@/lib/billing/duplicate-trial-guard';
+import { detectDuplicateTrial, withCheckTimeout } from '@/lib/billing/duplicate-trial-guard';
 import { fetchActivePurchases, listSubscriptionsForPerson } from '@/lib/billing/access-end-sources';
 import { isAdvocateAccount } from '@/lib/mindy/advocate-accounts';
 import { ensureNotificationSettings } from '@/lib/onboarding/ensure-notification-settings';
@@ -174,16 +174,21 @@ export async function POST(request: NextRequest) {
     if (session.mode === 'subscription' && session.subscription) {
       try {
         const subId = typeof session.subscription === 'string' ? session.subscription : session.subscription.id;
-        const newSub = await stripe.subscriptions.retrieve(subId);
-        const dup = await detectDuplicateTrial(email, newSub, {
-          listSubscriptionsForEmail: (e) => listSubscriptionsForPerson(stripe, { endedSub: newSub, emails: [e] }),
-        });
+        // Bounded: the whole lookup (retrieve + every customer/subscription list) gets DUPLICATE_TRIAL_CHECK_TIMEOUT_MS.
+        const dup = await withCheckTimeout((async () => {
+          const newSub = await stripe.subscriptions.retrieve(subId);
+          return detectDuplicateTrial(email, newSub, {
+            listSubscriptionsForEmail: (e) => listSubscriptionsForPerson(stripe, { endedSub: newSub, emails: [e] }),
+          });
+        })());
         if (dup.action === 'duplicate') {
           console.warn(`[stripe-webhook] duplicate trial flagged: ${dup.duplicateId} (original ${dup.originalId}, ${dup.originalStatus})`);
           const alerted = await sendOpsAlert({
             subject: 'Duplicate Mindy trial on one email: nothing cancelled, admin team to confirm which to keep',
             html: `<p>${email} started trial subscription ${dup.duplicateId} while ${dup.originalId} (${dup.originalStatus}) is still live on the same email. Both will charge when their trials end unless one is cancelled.</p><p>Nothing was cancelled. Ask the person which subscription to keep, then cancel the other in Stripe by hand.</p><p>Event: ${event.id}</p>`,
             alertKey: 'stripe_webhook_duplicate_trial',
+            // A Stripe retry of the same event must not alert twice.
+            dedupe: { key: 'stripe_webhook_duplicate_trial', fingerprint: dup.duplicateId },
           }).catch((e: unknown) => ({ ok: false, error: e instanceof Error ? e.message : String(e) }));
           // The checkout must still succeed, so a failed post is logged loudly (and sendOpsAlert records the outcome in
           // the alert fires log) rather than failing the webhook, which Stripe would retry into a second grant.

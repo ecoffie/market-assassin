@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import type Stripe from 'stripe';
 import { MINDY_APP_PRODUCT } from '@/lib/billing/app-subscription-end';
 import * as guard from './duplicate-trial-guard';
-import { detectDuplicateTrial, duplicateTrialPairs, findOriginalForDuplicateTrial } from './duplicate-trial-guard';
+import { detectDuplicateTrial, duplicateTrialPairs, findOriginalForDuplicateTrial, withCheckTimeout } from './duplicate-trial-guard';
 
 function sub(id: string, o: { status?: string; created?: number; cancel?: boolean; product?: string; price?: string; amount?: number } = {}): Stripe.Subscription {
   return {
@@ -82,3 +82,26 @@ describe('detectDuplicateTrial: detection only, never cancels', () => {
     expect(webhook).not.toMatch(/subscriptions\.cancel\(/);
   });
 });
+
+describe('the webhook duplicate check is time-bounded', () => {
+  it('a slow lookup resolves to check_failed at the bound (the grant is never held up)', async () => {
+    vi.useFakeTimers();
+    const never = new Promise<never>(() => {});
+    const p = withCheckTimeout(never as never, 4000);
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(await p).toEqual({ action: 'check_failed', detail: 'duplicate-trial check timed out after 4000ms' });
+    vi.useRealTimers();
+  });
+  it('a fast result passes through; a thrown lookup is check_failed', async () => {
+    expect(await withCheckTimeout(Promise.resolve({ action: 'none' as const }), 4000)).toEqual({ action: 'none' });
+    expect((await withCheckTimeout(Promise.reject(new Error('stripe down')), 4000)).action).toBe('check_failed');
+  });
+  it('the webhook wraps the whole lookup (retrieve included) and dedupes the alert on the duplicate id', () => {
+    const webhook = readFileSync(join(process.cwd(), 'src/app/api/stripe-webhook/route.ts'), 'utf8');
+    const block = webhook.slice(webhook.indexOf('withCheckTimeout('), webhook.indexOf("dup.action === 'duplicate'"));
+    expect(block).toContain('stripe.subscriptions.retrieve(subId)');
+    expect(block).toContain('listSubscriptionsForPerson');
+    expect(webhook).toMatch(/dedupe: \{ key: 'stripe_webhook_duplicate_trial', fingerprint: dup\.duplicateId \}/);
+  });
+});
+

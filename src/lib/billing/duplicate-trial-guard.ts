@@ -75,3 +75,21 @@ export async function detectDuplicateTrial(
     ? { action: 'duplicate', duplicateId: newSub.id, originalId: original.id, originalStatus: original.status }
     : { action: 'none' };
 }
+
+/**
+ * The duplicate check runs inside checkout.session.completed, BEFORE the access grant, and makes several sequential
+ * Stripe calls. Bound it (Reviewers A and B on #2819): a slow Stripe API must never push the webhook past Stripe's
+ * window (a retry would re-run the grant). On timeout the result is check_failed and the checkout proceeds.
+ */
+export const DUPLICATE_TRIAL_CHECK_TIMEOUT_MS = 4000;
+
+export function withCheckTimeout(work: Promise<DuplicateTrialResult>, ms = DUPLICATE_TRIAL_CHECK_TIMEOUT_MS): Promise<DuplicateTrialResult> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<DuplicateTrialResult>((resolve) => {
+    timer = setTimeout(() => resolve({ action: 'check_failed', detail: `duplicate-trial check timed out after ${ms}ms` }), ms);
+  });
+  return Promise.race([
+    work.catch((e: unknown): DuplicateTrialResult => ({ action: 'check_failed', detail: e instanceof Error ? e.message : String(e) })),
+    timeout,
+  ]).finally(() => clearTimeout(timer));
+}
