@@ -73,3 +73,16 @@ describe('idempotent against an account that already has Team (the manually onbo
   });
 });
 
+describe('a failing Teams Lifetime grant reaches a person (Reviewer A on #2826)', () => {
+  it('both 500 paths send a deduped ops alert keyed on the invoice id before returning', () => {
+    const webhook = code('src/app/api/stripe-webhook/route.ts');
+    const block = webhook.slice(webhook.indexOf('invoiceGrantsLifetimeTeam(invoice)'));
+    expect(block).toMatch(/dedupe: \{ key: 'stripe_webhook_team_lifetime_grant_failed', fingerprint: invoice\.id \}/);
+    for (const err of ["'team_lifetime_no_email'", "'team_lifetime_grant_failed'"]) {
+      const at = block.indexOf(err);
+      expect(block.lastIndexOf('await alertTeamLifetimeFailure(', at)).toBeGreaterThan(-1);
+      expect(at - block.lastIndexOf('await alertTeamLifetimeFailure(', at)).toBeLessThan(200);
+    }
+  });
+});
+

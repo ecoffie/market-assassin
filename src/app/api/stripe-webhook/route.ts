@@ -831,11 +831,25 @@ export async function POST(request: NextRequest) {
     // Stripe retries rather than silently losing a $6,000 entitlement.
     const { invoiceGrantsLifetimeTeam, teamLifetimeAction, TEAM_LIFETIME_TIER } = await import('@/lib/billing/lifetime-team');
     if (invoiceGrantsLifetimeTeam(invoice)) {
+      // A failing $6,000 entitlement must reach a person before Stripe stops retrying (Reviewer A on #2826). Deduped
+      // per invoice, so every retry of the same event does not post again.
+      const alertTeamLifetimeFailure = async (why: string) => {
+        const r = await sendOpsAlert({
+          subject: 'Teams Lifetime paid but Team access NOT granted: Stripe is retrying, needs a person',
+          html: `<p>Invoice ${invoice.id} paid for Mindy Teams Lifetime, but the grant failed: ${why}.</p><p>Stripe will retry this event; grant Team access by hand if retries keep failing.</p><p>Event: ${event.id}</p>`,
+          alertKey: 'stripe_webhook_team_lifetime_grant_failed',
+          dedupe: { key: 'stripe_webhook_team_lifetime_grant_failed', fingerprint: invoice.id },
+        }).catch((e: unknown) => ({ ok: false, error: e instanceof Error ? e.message : String(e) }));
+        if (!r.ok) console.error(`[stripe-webhook] Teams Lifetime failure alert NOT delivered for ${invoice.id}: ${r.error ?? 'unknown'}`);
+      };
       if (!email) {
         console.error('[stripe-webhook] Teams Lifetime invoice has no customer email (will retry):', invoice.id);
+        await alertTeamLifetimeFailure('no customer email on the invoice');
         return NextResponse.json({ error: 'team_lifetime_no_email' }, { status: 500 });
       }
       // Already has Team (manual grant or an earlier delivery)? Do nothing: no rewrite, no duplicate audit row.
+      // A profile READ error leaves existingProfile null and falls through to the grant: its writes are true-only, so
+      // the worst case is one extra audit row, never a downgrade or a lost entitlement.
       const { data: existingProfile } = supabase
         ? await supabase.from('user_profiles').select('access_team, access_briefings').eq('email', email.toLowerCase().trim()).maybeSingle()
         : { data: null };
@@ -845,6 +859,7 @@ export async function POST(request: NextRequest) {
         const teamUpdates = await updateAccessFlags(email, TEAM_LIFETIME_TIER);
         if (!teamUpdates.access_team) {
           console.error('[stripe-webhook] Teams Lifetime access_team write failed (will retry):', email, invoice.id);
+          await alertTeamLifetimeFailure(`access_team was not written for ${email}`);
           return NextResponse.json({ error: 'team_lifetime_grant_failed' }, { status: 500 });
         }
         const wroteKv = teamUpdates.access_briefings ? await grantBriefingsAccess(email) : false;
