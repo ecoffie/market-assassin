@@ -180,7 +180,7 @@ describe('competition-depth cache contract (cache-miss path)', () => {
       expect(seen).toHaveLength(1);
       expect(seen[0].apiType).toBe('fpds_competition_depth');
       // Keyed by the RESOLVED identity (JOB 48): every spelling of DoD shares one entry.
-      expect(seen[0].params).toMatchObject({ agency: 'toptier:Department of Defense', sampleSize: 100, v: 2 });
+      expect(seen[0].params).toMatchObject({ agency: 'toptier:Department of Defense', sampleSize: 100, v: 3 });
       expect(d.agency).toBe('DEPT OF DEFENSE'); // the caller's own spelling on the returned value
     } finally {
       globalThis.fetch = realFetch;
@@ -207,5 +207,53 @@ describe('competition-depth cache contract (cache-miss path)', () => {
       vi.doUnmock('@/lib/mcp/external-cache');
       vi.resetModules();
     }
+  });
+});
+
+describe('OBS-009 v1.2: stand-alone awards only (2026-11-30)', () => {
+  const realFetch = globalThis.fetch;
+  beforeEach(() => { delete process.env.NEXT_PUBLIC_SUPABASE_URL; delete process.env.SUPABASE_SERVICE_ROLE_KEY; });
+  afterEach(() => { globalThis.fetch = realFetch; });
+  const ids = Array.from({ length: 20 }, (_, i) => `A${i}`);
+
+  it('the depth sample requests purchase orders + definitive contracts only (never delivery orders / BPA calls)', async () => {
+    const fetchSpy = stubFetch({ ids, offersById: Object.fromEntries(ids.map((id) => [id, 2])) });
+    globalThis.fetch = fetchSpy as unknown as typeof fetch;
+    await computeCompetitionDepth('DEPT OF DEFENSE');
+    const searches = fetchSpy.mock.calls.filter((c) => String(c[0]).includes(SEARCH)).map((c) => JSON.parse((c[1] as RequestInit).body as string));
+    expect(searches[0].filters.award_type_codes).toEqual(['B', 'D']);
+    // The only all-types search is the separate orders-share CONTEXT read.
+    expect(searches.slice(1).every((b) => b.fields.includes('Contract Award Type'))).toBe(true);
+  });
+
+  it('a failed detail fetch is UNREAD (detailFailed), never counted as "no offers"', async () => {
+    const offers = Object.fromEntries(ids.map((id) => [id, 2]));
+    const base = stubFetch({ ids, offersById: offers });
+    globalThis.fetch = vi.fn(async (url: string, init?: RequestInit) => {
+      if (String(url).includes('/awards/A0') || String(url).includes('/awards/A1/')) return { ok: false, status: 429, json: async () => ({}) } as Response;
+      return base(url, init as never);
+    }) as unknown as typeof fetch;
+    const d = await computeCompetitionDepth('DEPT OF DEFENSE');
+    expect(d.detailFailed).toBe(2);
+    expect(d.sampledWithData).toBe(18);
+    expect(d.note).toMatch(/could not be read/);
+  });
+
+  it('orders-share context counts delivery orders and BPA calls among recent awards (context, not the metric)', async () => {
+    globalThis.fetch = vi.fn(async (url: string, init?: RequestInit) => {
+      if (String(url).includes(SEARCH)) {
+        const body = JSON.parse(init!.body as string);
+        if (body.fields.includes('Contract Award Type')) {
+          const types = [...Array(9).fill('DELIVERY ORDER'), 'BPA CALL', ...Array(2).fill('DEFINITIVE CONTRACT')];
+          return { ok: true, status: 200, json: async () => ({ results: types.map((t, i) => ({ generated_internal_id: `X${i}`, 'Contract Award Type': t })) }) } as Response;
+        }
+        return { ok: true, status: 200, json: async () => ({ results: ids.map((id) => ({ generated_internal_id: id })) }) } as Response;
+      }
+      return { ok: true, status: 200, json: async () => ({ latest_transaction_contract_data: { number_of_offers_received: 3 } }) } as Response;
+    }) as unknown as typeof fetch;
+    const d = await computeCompetitionDepth('DEPT OF DEFENSE');
+    expect(d.ordersContext).toEqual(expect.objectContaining({ recentAwards: 12, ordersUnderVehicles: 10 }));
+    expect(d.ordersContext!.note).toMatch(/10 of the agency's 12 most recent awards are orders under vehicles/);
+    expect(d.avgBidders).toBe(3); // the metric itself is unchanged by the context
   });
 });
