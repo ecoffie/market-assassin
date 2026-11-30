@@ -127,10 +127,14 @@ export function macApproval(agents, nowMs) {
  * Unknown is never zero: with no batch report and no Mac prompt the total stays null ("Not reported").
  */
 export function needsTotal(state, nowMs) {
-  const batch = waitingFrom(state);
-  const mac = macApproval(state && state.agents, nowMs) === 'pending' ? 1 : 0;
-  if (batch == null) return mac ? mac : null;
-  return batch + mac;
+  return combineNeeds(waitingFrom(state), macApproval(state && state.agents, nowMs));
+}
+
+/** The one rule for the total: batch count (null = unreported) plus 1 for a pending Mac prompt; null when neither. */
+export function combineNeeds(batch, mac) {
+  const m = mac === 'pending' ? 1 : 0;
+  if (batch == null) return m ? m : null;
+  return batch + m;
 }
 
 /** The Mac prompt's line for the toast / notification, or null. */

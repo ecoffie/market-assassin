@@ -961,7 +961,7 @@ export async function mountOrbital(root, fetchState) {
     b.hidden = o === 'unsupported' || o === 'blocked'; b.textContent = on ? 'Alerts on' : 'Enable alerts'; b.disabled = on; b.setAttribute('aria-pressed', String(on));
   }
   function renderWaiting() {
-    const mac = MAC === 'pending', n = WAITING == null ? (mac ? 1 : null) : WAITING + (mac ? 1 : 0), on = typeof n === 'number' && n > 0; // batch + a pending Mac prompt; unknown stays null
+    const mac = MAC === 'pending', n = NA.combineNeeds(WAITING, MAC), on = typeof n === 'number' && n > 0; // batch + a pending Mac prompt; unknown stays null
     const pill = document.getElementById('needsPill'); pill.classList.toggle('alert', on);
     const ll = document.querySelector('#labels .lab3d[data-key="local"]'); if (ll) ll.classList.toggle('needs-eric', mac);
     document.getElementById('cEric').textContent = n == null ? '\u2014' : String(n);
@@ -973,7 +973,7 @@ export async function mountOrbital(root, fetchState) {
   }
   // once per poll, after the batch is read: toast + optional notification only when the count rises while the page is open
   function onWaiting(n) {
-    WAITING = n; const total = n == null ? (MAC === 'pending' ? 1 : null) : n + (MAC === 'pending' ? 1 : 0);
+    WAITING = n; const total = NA.combineNeeds(n, MAC);
     const r = NA.nextAlert(waitPrev, total, waitPrimed); waitPrev = r.prev; waitPrimed = true;
     renderWaiting();
     if (r.alert) { const mt = MAC === 'pending' ? NA.macAlertText(agents) : null; const m = mt ? 'Allow on your Mac: ' + mt : NA.alertText(n, batch); toast(m); NA.notify(notif(), safeStore(), m); }
@@ -1247,7 +1247,7 @@ export async function mountOrbital(root, fetchState) {
     let s;
     try { s = await fetchState(); }
     catch (e) {
-      feedOk = false; dot.classList.remove('live'); off.hidden = false; WAITING = null; renderWaiting(); // no feed = not reported: gold, tab title and Release Bay glow go off
+      feedOk = false; dot.classList.remove('live'); off.hidden = false; WAITING = null; MAC = 'none'; renderWaiting(); // no feed = not reported: gold, tab title and Release Bay glow go off
       if (e && e.status === 401) { txt.textContent = 'Signed out'; off.textContent = 'Your admin session ended. Reload and sign in again.'; return; }
       txt.textContent = 'Reconnecting'; off.textContent = 'The state route did not answer. Stations show “Status unknown” until it does.'; return;
     }

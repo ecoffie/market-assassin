@@ -149,7 +149,7 @@ describe('the scene is wired to these rules', () => {
     expect(src).toMatch(/!batch\.items\.length \|\| !\(typeof WAITING === 'number' && WAITING > 0\)\) return;/);
   });
   it('no feed clears the alert, and leaving the page restores the tab title', () => {
-    expect(src).toMatch(/off\.hidden = false; WAITING = null; renderWaiting\(\);/);
+    expect(src).toMatch(/off\.hidden = false; WAITING = null; MAC = 'none'; renderWaiting\(\);/); // the Mac prompt clears too
     expect(src).toMatch(/stopped = true; document\.title = BASE_TITLE;/);
   });
 });

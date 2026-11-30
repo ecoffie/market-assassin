@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { MAC_STALE_MS, macAlertText, macApproval, needsTotal, nextAlert, titleFor } from '../../app/admin/orbital/needs-alert.js';
+import { MAC_STALE_MS, combineNeeds, macAlertText, macApproval, needsTotal, nextAlert, titleFor } from '../../app/admin/orbital/needs-alert.js';
 
 const NOW = Date.parse('2026-11-30T10:00:00Z');
 const ago = (min: number) => new Date(NOW - min * 60e3).toISOString();
@@ -50,12 +50,26 @@ describe('the Needs you count: batch plus a pending Mac prompt; unknown is never
   });
 });
 
+describe('one rule for the total (Reviewer A: no inline copies)', () => {
+  it('combineNeeds: null + none = null; null + pending = 1; n + pending = n + 1; stale never counts', () => {
+    expect(combineNeeds(null, 'none')).toBeNull();
+    expect(combineNeeds(null, 'stale')).toBeNull();
+    expect(combineNeeds(null, 'pending')).toBe(1);
+    expect(combineNeeds(0, 'none')).toBe(0);
+    expect(combineNeeds(2, 'pending')).toBe(3);
+  });
+});
+
 describe('the scene is wired', () => {
   const src = readFileSync(join(__dirname, '../../..', 'src/app/admin/orbital/orbital-scene.js'), 'utf8');
   it('reads the Mac state each poll, lights Claude Local, counts it in Needs you, and marks stale asks unknown', () => {
     expect(src).toMatch(/MAC = NA\.macApproval\(s\.agents, Date\.now\(\)\);/);
     expect(src).toMatch(/ll\.classList\.toggle\('needs-eric', mac\)/);
-    expect(src).toMatch(/WAITING \+ \(mac \? 1 : 0\)/);
+    expect(src).toMatch(/n = NA\.combineNeeds\(WAITING, MAC\)/); // the pill uses the tested rule
+    expect(src).toMatch(/const total = NA\.combineNeeds\(n, MAC\)/); // the alert uses the same rule
+    expect(src).not.toMatch(/WAITING \+ \(mac \? 1 : 0\)|\(MAC === 'pending' \? 1 : null\)/); // no inline copies left
+    // Reviewer A: a feed failure clears the Mac prompt too, so no "(1) Needs you" / gold while the feed is down
+    expect(src).toMatch(/off\.hidden = false; WAITING = null; MAC = 'none'; renderWaiting\(\);/);
     expect(src).toMatch(/Date\.now\(\) - t > NA\.MAC_STALE_MS\) return \{st: 'unknown'/);
     expect(src).toMatch(/'Allow on your Mac: ' \+ mt/);
     expect(src).not.toMatch(/requestPermission/); // notifications still only via the Enable alerts click
