@@ -139,7 +139,8 @@ describe('§15 Market Intelligence', () => {
     const s = await buildSection15(REQ, '541512', S5_OK, S12_OK);
     expect(s.sbFootprint.state).toBe('value');
     if (s.sbFootprint.state === 'value') {
-      expect(s.sbFootprint.value).toMatch(/Rule of Two met/);
+      expect(s.sbFootprint.value).toMatch(/small-business set-aside supported/);
+      expect(s.sbFootprint.value).not.toMatch(/Rule of Two (met|not met)/);
       expect(s.sbFootprint.value).toMatch(/3 capable/);
       expect(s.sbFootprint.value).toContain('Recommendation (from §12)');
     }

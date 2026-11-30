@@ -284,15 +284,18 @@ function buildSbFootprint(s12: Section12Slice): GroundedField<string> {
     );
   }
 
+  // MRR-01: §15 reuses §12's set-aside ASSESSMENT wording, never a "Rule of Two met / not met" determination.
   const detLabel =
-    detTxt === 'met' ? 'met' : detTxt === 'not_met' ? 'not met' : 'undetermined';
+    detTxt === 'met' ? 'set-aside supported'
+      : detTxt === 'not_met' ? 'set-aside not supported'
+        : 'set-aside not established on this evidence';
   const recTail =
     rec.state === 'value' && rec.value.trim()
       ? ` Recommendation (from §12): ${rec.value}`
       : '';
 
   const text =
-    `Small-business footprint (reused from §12): Rule of Two ${detLabel}; ` +
+    `Small-business footprint (reused from §12): small-business ${detLabel}; ` +
     `${countTxt} capable small-business corporate famil${countTxt === '1' ? 'y' : 'ies'} counted ` +
     `(parent-deduplicated among the evaluated §11/§12 sample — not a market-wide supplier census).` +
     recTail;
