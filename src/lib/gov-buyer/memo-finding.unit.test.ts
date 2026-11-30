@@ -6,14 +6,26 @@ import { describe, it, expect } from 'vitest';
 import { findingLead, buildMemoModel } from './memo-model';
 import { isCacheableResult, type MarketResearchResult } from './market-research';
 
-const base = { capableDepth: 1, marketDepth: 3, ruleOfTwoDetermination: 'undetermined' as const, dataDegraded: false, sampleCoverage: 0.4, sizeStatusCoverage: 1, smallStatusException: 0 };
+const base = { capableDepth: 1, marketDepth: 3, ruleOfTwoDetermination: 'undetermined' as const, dataDegraded: false, sampleCoverage: 0.4, sizeStatusCoverage: 1, smallStatusException: 0, eligiblePopulation: 40 as number | null };
 
 describe('findingLead: MET / NOT MET / UNDETERMINED from ruleOfTwoDetermination (#1)', () => {
   it('a degraded lookup reads UNDETERMINED with its reason, never NOT MET', () => {
     const t = findingLead({ ...base, dataDegraded: true });
-    expect(t).toMatch(/Rule of Two is UNDETERMINED: the award-history lookup was unavailable/);
+    expect(t).toMatch(/award history \(capability\) could not be assessed because the award-history lookup was unavailable/);
+    expect(t).toMatch(/Rule of Two is UNDETERMINED/);
     expect(t).not.toMatch(/NOT MET/);
     expect(t).toMatch(/not a finding that fewer than two capable small businesses exist/);
+  });
+  it('a degraded lookup prints no capable count and no "emerging" split (unknown is never zero)', () => {
+    const t = findingLead({ ...base, dataDegraded: true, capableDepth: 0, marketDepth: 4 });
+    expect(t).not.toMatch(/identified 0/);
+    expect(t).not.toMatch(/without proven performance/);
+    expect(t).not.toMatch(/demonstrated capability/);
+    expect(t).toMatch(/SAM lists 40 active registered small businesses eligible/);
+    // an unknown population is not printed as a number either
+    const u = findingLead({ ...base, dataDegraded: true, capableDepth: 0, eligiblePopulation: null });
+    expect(u).not.toMatch(/\b0\b/);
+    expect(u).toMatch(/could not be assessed/);
   });
   it('a partial evaluation reads UNDETERMINED (the old memo printed NOT MET for ruleOfTwoMet=false)', () => {
     const t = findingLead(base);

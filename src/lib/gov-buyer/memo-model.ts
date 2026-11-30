@@ -101,7 +101,17 @@ function requirementLines(req: RequirementInput): string[] {
  * evaluation was partial, and both used to print "Rule of Two is NOT MET" in a memo a contracting officer files.
  * The count is capableDepth (active + capable), the basis of the determination; emerging firms are named separately.
  */
-export function findingLead(r: Pick<MarketResearchResult, 'capableDepth' | 'marketDepth' | 'ruleOfTwoDetermination' | 'dataDegraded' | 'sampleCoverage' | 'sizeStatusCoverage' | 'smallStatusException'>): string {
+export function findingLead(r: Pick<MarketResearchResult, 'capableDepth' | 'marketDepth' | 'ruleOfTwoDetermination' | 'dataDegraded' | 'sampleCoverage' | 'sizeStatusCoverage' | 'smallStatusException' | 'eligiblePopulation'>): string {
+  // A DEGRADED lookup assessed nobody's capability: every firm fell to "registered only" for lack of evidence, so a
+  // capable count of 0 and an "emerging, without proven performance" split are UNKNOWN, not findings (rule 5). Lead
+  // with the registered population (SAM registration, independent of award history) and no capability numbers.
+  if (r.dataDegraded && r.ruleOfTwoDetermination !== 'met') {
+    const pop = r.eligiblePopulation;
+    const registered = typeof pop === 'number'
+      ? `SAM lists ${pop} active registered small business${pop === 1 ? '' : 'es'} eligible for this requirement; their award history (capability) could not be assessed because the award-history lookup was unavailable.`
+      : 'The award history (capability) of the registered small businesses for this requirement could not be assessed because the award-history lookup was unavailable.';
+    return `${registered} The Rule of Two is UNDETERMINED. This is not a finding that fewer than two capable small businesses exist. Re-run the analysis or extend market research (sources sought / RFI) before making a set-aside decision.`;
+  }
   const n = r.capableDepth;
   const emerging = Math.max(0, r.marketDepth - r.capableDepth);
   const found = `Market research identified ${n} small business${n === 1 ? '' : 'es'} with demonstrated capability (recent relevant award history) for this requirement`
@@ -114,11 +124,8 @@ export function findingLead(r: Pick<MarketResearchResult, 'capableDepth' | 'mark
     return `${found} Every eligible firm was evaluated. Based on this analysis, the Rule of Two is NOT MET — there is not a reasonable expectation of receiving offers from two or more responsible small business concerns at fair market prices.`;
   }
   const reasons: string[] = [];
-  if (r.dataDegraded) reasons.push('the award-history lookup was unavailable, so capability could not be assessed');
-  else {
-    if (r.sampleCoverage === null || r.sampleCoverage === undefined || r.sampleCoverage < 1) reasons.push('not every eligible firm could be evaluated');
-    if ((r.smallStatusException ?? 0) > 0 || (r.sizeStatusCoverage ?? 1) < 1) reasons.push("some firms' size status for this NAICS is an SBA exception or not stated");
-  }
+  if (r.sampleCoverage === null || r.sampleCoverage === undefined || r.sampleCoverage < 1) reasons.push('not every eligible firm could be evaluated');
+  if ((r.smallStatusException ?? 0) > 0 || (r.sizeStatusCoverage ?? 1) < 1) reasons.push("some firms' size status for this NAICS is an SBA exception or not stated");
   if (!reasons.length) reasons.push('the evidence is incomplete');
   return `${found} The Rule of Two is UNDETERMINED: ${reasons.join('; ')}. This is not a finding that fewer than two capable small businesses exist. Re-run the analysis or extend market research (sources sought / RFI) before making a set-aside decision.`;
 }
