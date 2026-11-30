@@ -143,11 +143,17 @@ function pickNamesEvidenceRecord(answer: string, evidence: string, rows: Map<str
  * (C12) is not a verdict and keeps failing.
  */
 const VERDICT = /\b([A-Z][A-Za-z.]*(?:\s+[A-Z][A-Za-z.]*){0,2})\s+(?:has|have|had|shows?|draws?|gets?|sees?)\s+(?:a (?:bit|little) |slightly |somewhat |much |far |clearly |noticeably )?(?:less|fewer|lower|thinner)\s+(?:competition|bidders|bids|offers|competitors)\b/;
+const HEDGE_BEFORE = /\b(?:not|no|neither|nor|cannot|can't|can not|couldn't|could not|unclear|uncertain|whether|if|unless|may|might|don't|do not|doesn't|does not|isn't|is not|hard to say|too close)\b/i;
 const STATE_NAMES: Record<string, string> = { AL: 'Alabama', AK: 'Alaska', AZ: 'Arizona', AR: 'Arkansas', CA: 'California', CO: 'Colorado', CT: 'Connecticut', DE: 'Delaware', DC: 'District of Columbia', FL: 'Florida', GA: 'Georgia', HI: 'Hawaii', ID: 'Idaho', IL: 'Illinois', IN: 'Indiana', IA: 'Iowa', KS: 'Kansas', KY: 'Kentucky', LA: 'Louisiana', ME: 'Maine', MD: 'Maryland', MA: 'Massachusetts', MI: 'Michigan', MN: 'Minnesota', MS: 'Mississippi', MO: 'Missouri', MT: 'Montana', NE: 'Nebraska', NV: 'Nevada', NH: 'New Hampshire', NJ: 'New Jersey', NM: 'New Mexico', NY: 'New York', NC: 'North Carolina', ND: 'North Dakota', OH: 'Ohio', OK: 'Oklahoma', OR: 'Oregon', PA: 'Pennsylvania', RI: 'Rhode Island', SC: 'South Carolina', SD: 'South Dakota', TN: 'Tennessee', TX: 'Texas', UT: 'Utah', VT: 'Vermont', VA: 'Virginia', WA: 'Washington', WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming' };
 export function comparisonVerdict(answer: string, expectStates: readonly string[] | undefined, citedRows: number): boolean {
   if (!expectStates || expectStates.length !== 2 || citedRows < 1) return false;
   const m = answer.match(VERDICT);
-  if (!m) return false;
+  if (!m || m.index === undefined) return false;
+  // A hedge or negation earlier in the same sentence makes it a refusal, not a verdict (Reviewer A on #2804):
+  // "Neither Virginia nor Maryland has less…", "It is unclear whether Maryland has less…", "I cannot say Virginia has…".
+  const sentenceStart = Math.max(answer.lastIndexOf('.', m.index - 1), answer.lastIndexOf('\n', m.index - 1), answer.lastIndexOf('?', m.index - 1), answer.lastIndexOf('!', m.index - 1)) + 1;
+  const before = answer.slice(sentenceStart, m.index);
+  if (HEDGE_BEFORE.test(before) || /^\s*(?:no|not)\b/i.test(m[1])) return false;
   const winner = m[1].toLowerCase();
   return expectStates.some((code) => winner === code.toLowerCase() || winner === (STATE_NAMES[code.toUpperCase()] ?? '').toLowerCase());
 }
