@@ -118,6 +118,8 @@ export interface CompetitionHealth {
       definition: string;
     };
     concentrationPct: number | null;        // % of $ captured by the top 3 winners
+    /** Why concentrationPct is null when the inputs exist (e.g. a placeholder awardee sits inside the RPC's totals). */
+    concentrationNote: string | null;
     /**
      * The dollars behind concentrationPct and topWinners: the amount REPORTED ON THE SAM AWARD NOTICE, unaudited. For an
      * IDV or multiple-award vehicle that is often the ceiling, not obligations, so the share can overstate a firm's
@@ -171,7 +173,7 @@ function emptyWinners(
     awardsWithAwardee: null, distinctWinners: null, awardsWithAmount: null, topWinners: [],
     firstTimeVendors: null,
     firstTime: { lookbackStart: null, lookbackDays: null, historySufficient: false, definition: FIRST_TIME_DEFINITION },
-    concentrationPct: null, amountBasis: 'award_notice_reported_amount', complete: false, error,
+    concentrationPct: null, concentrationNote: null, amountBasis: 'award_notice_reported_amount', complete: false, error,
   };
 }
 
@@ -217,7 +219,7 @@ export async function computeCompetitionHealth(
     awardedSetAside: { identity: null, total: null, note: 'not computed', basis: AWARDED_BASIS },
     marketCoverage: { distinctNaics: 0, distinctNaicsComplete: false, topNaics: [], top3: null },
     winners: emptyWinners(windowDays, nowMs),
-    competitionDepth: { agency: AG, scope: { naics: null, state: null }, resolvedAgency: null, grounded: false, sampled: 0, sampledWithData: 0, avgBidders: null, medianBidders: null, singleBidCount: 0, singleBidPct: null, singleBidSampleInterval: null, intervalScope: '', sampleOrder: '', strength: 'insufficient' as const, singleBidMoe: null, singleBidPlain: null, note: 'not computed' },
+    competitionDepth: { agency: AG, scope: { naics: null, state: null }, resolvedAgency: null, grounded: false, sampled: 0, sampledWithData: 0, avgBidders: null, medianBidders: null, singleBidCount: 0, singleBidPct: null, singleBidSampleInterval: null, intervalScope: '', sampleOrder: '', strength: 'insufficient' as const, singleBidMoe: null, singleBidPlain: null, detailFailed: 0, ordersContext: null, note: 'not computed' },
     supplierReach: null,
     notYetMeasurable: [
       { metric: 'Supplier reach / opportunity visibility', needs: 'the map card-view events (user_engagement) do not yet carry the listing\'s agency — the emitters must tag agency on impression/click so we can count distinct contractors who viewed THIS buyer\'s listings' },
@@ -398,6 +400,15 @@ export async function computeCompetitionHealth(
       const total = num(wRow.total_dollars);
       const distinct = num(wRow.distinct_winners);
       const top3 = num(wRow.top3_dollars);
+      // Until 20261130_competition_health_winners_placeholders.sql is applied, the RPC's totals still count placeholder
+      // awardees ("See List"). If one ranks in its top 3, or carries any dollars, the share would contradict the list
+      // that hides it: withhold the share instead (Reviewer B on #2831).
+      // An unknown placeholder total may carry dollars, so it withholds the share too (unknown is never zero).
+      const placeholderInTotals = (wRow.top_winners || []).some((w, i) => {
+        if (!isPlaceholderAwardee(String(w.name ?? ''))) return false;
+        const t = num(w.total);
+        return i < 3 || t == null || t > 0;
+      });
       const lookbackStart = wRow.lookback_start;
       const lookbackDays = lookbackStart
         ? Math.max(0, Math.floor((Date.parse(winners.window.since) - Date.parse(lookbackStart)) / 86400_000))
@@ -427,7 +438,10 @@ export async function computeCompetitionHealth(
           historySufficient: lookbackDays != null && lookbackDays >= MIN_FIRST_TIME_LOOKBACK_DAYS,
           definition: FIRST_TIME_DEFINITION,
         },
-        concentrationPct: total != null && top3 != null && total > 0 ? Math.round((top3 / total) * 1000) / 10 : null,
+        concentrationPct: !placeholderInTotals && total != null && top3 != null && total > 0 ? Math.round((top3 / total) * 1000) / 10 : null,
+        concentrationNote: placeholderInTotals
+          ? 'Withheld: the award record counts a placeholder awardee (e.g. "See List") among the top winners, so the top-3 share is not reliable until that is excluded at the source.'
+          : null,
         complete: true,
         error: null,
       };

@@ -19,6 +19,7 @@ import type {
   SupplierRow,
 } from './types';
 import type { Section11 } from './section-11-suppliers';
+import { socioPrograms } from './section-11-suppliers';
 import { callTool, metaDegraded, type ToolCall } from './mindy-client';
 import { degraded, evidence, trueZero, unknown, value } from './grounding';
 import { countEligibleFamilies } from './corporate-family';
@@ -363,7 +364,8 @@ function buildSocioCounts(
     const keys = new Set<string>();
     for (const row of withSocio) {
       if (row.socioeconomic.state !== 'value') continue;
-      if (!row.socioeconomic.value.includes(designation)) continue;
+      // The cell holds qualified labels ('8(a) (SBA-certified, …)'): match the PROGRAM, not the whole label.
+      if (!socioPrograms(row.socioeconomic.value).includes(designation)) continue;
       const key = row.family.canonical?.familyKey;
       if (key) keys.add(key);
     }

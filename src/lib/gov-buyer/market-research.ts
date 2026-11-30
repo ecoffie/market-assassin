@@ -529,6 +529,11 @@ export async function countSizeStatus(
   return { y: yc, n: nc, exception: ec, unknown: Math.max(0, (total.count as number) - yc - nc - ec) };
 }
 
+/** A result worth caching: it found a market AND was not degraded (audit 2026-11-30 #11). */
+export function isCacheableResult(r: Pick<MarketResearchResult, 'marketDepth' | 'dataDegraded'>): boolean {
+  return r.marketDepth > 0 && !r.dataDegraded;
+}
+
 export async function runMarketResearch(params: MarketResearchParams): Promise<MarketResearchResult> {
   const key = resultCacheKey(params);
   try {
@@ -553,7 +558,9 @@ export async function runMarketResearch(params: MarketResearchParams): Promise<M
   // Only cache a result that actually found a market. Caching an empty answer
   // for six hours would freeze the exact failure mode this engine just had
   // ("capable: 0, Rule of Two NOT met") into something a CO could file.
-  if (result.marketDepth > 0) {
+  // Never cache a DEGRADED result either (audit 2026-11-30 #11): its caveat says "re-run before relying on it", and a
+  // cached copy would answer that re-run with the same degraded result for six hours.
+  if (isCacheableResult(result)) {
     try {
       await kv.set(key, result, { ex: RESULT_TTL_SECONDS });
     } catch (err) {
@@ -950,7 +957,7 @@ const GENERAL_SMALL_BUSINESS = new Set(['small business', 'sba', 'sb', 'small'])
     .from('sam_entities').select('synced_at').order('synced_at', { ascending: false }).limit(1).maybeSingle();
 
   const caveats = [
-    'Counts reflect SAM-registered, active entities as of the sync date below.',
+    'Counts reflect SAM-registered, active entities.',
     'Certification source matters: 8(a) and HUBZone come from SAM’s SBA-certified field (vetted); certificationStatus says whether each is current or expired (dated record vs today) or unknown (no dated record — say "not confirmed", never "certified"). An expired one is listed in certificationsExpired and is NOT held. WOSB, EDWOSB, SDVOSB and VOSB are listed in SAM as business types: SBA may certify them, but this data cannot confirm it — use certificationStatus[].note ("listed in SAM as <type>; SBA certification not confirmed here"); never say "self-certified", and never "SBA-certified" without a record. The rubric weights confirmed certifications higher; verify certification with SBA before a set-aside determination.',
     'Activity (award history, revenue) is sourced from USASpending. "Registered Only" firms have no relevant award history and are shown separately — they do not count toward the Rule-of-Two depth.',
   ];
