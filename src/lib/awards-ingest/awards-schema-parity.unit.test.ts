@@ -274,3 +274,55 @@ describe('live-schema gate: fail closed, check TYPES not just names', () => {
     expect(state.ok).toBe(true);
   });
 });
+
+describe('build-derived.sql (full rebuild) carries each transaction key once', () => {
+  const sql = read(BUILD_DERIVED);
+  const create = sql.indexOf('CREATE OR REPLACE TABLE `market-assasin.usaspending.awards`');
+  const step1End = sql.indexOf(';', create);
+  const step1 = sql.slice(create, step1End);
+
+  it('step 1 keeps one row per non-blank contract_transaction_unique_key and never collapses blank keys', () => {
+    expect(norm(step1)).toContain(norm(`QUALIFY NULLIF(contract_transaction_unique_key, '') IS NULL
+      OR ROW_NUMBER() OVER ( PARTITION BY contract_transaction_unique_key`));
+    expect(norm(step1)).toMatch(/\) = 1$/);
+  });
+
+  it('the keeper is the copy with the most exec fields filled (the 1c rule): exec_* exist only via this rebuild', () => {
+    const order = step1.slice(step1.indexOf('ORDER BY', step1.indexOf('QUALIFY')));
+    for (let i = 1; i <= 5; i++) {
+      for (const f of ['name', 'amount']) expect(order).toContain(`IF(NULLIF(highly_compensated_officer_${i}_${f}, '') IS NULL, 0, 1)`);
+    }
+    // Most-filled first, then the old tie-breakers, then a content fingerprint so ties are deterministic.
+    expect(order.indexOf(') DESC')).toBeGreaterThan(-1);
+    expect(order.indexOf(') DESC')).toBeLessThan(order.indexOf('action_date, modification_number'));
+    expect(order.indexOf('action_date, modification_number')).toBeLessThan(order.indexOf('FARM_FINGERPRINT('));
+  });
+
+  it('the conflicting-version guard runs on awards_raw BEFORE the CREATE and compares EVERY business column', () => {
+    const marker = sql.indexOf('-- awards-txn-dedupe: v2');
+    expect(marker).toBeGreaterThan(-1);
+    expect(marker).toBeLessThan(create);
+    const guard = sql.slice(marker, create);
+    expect(guard).toMatch(/ASSERT NOT EXISTS \(/);
+    expect(guard).toMatch(/FROM `market-assasin\.usaspending\.awards_raw`/);
+    expect(guard).toMatch(/GROUP BY contract_transaction_unique_key/);
+    // A full-row fingerprint, not a three-column comparison: copies that differ on recipient, NAICS, PSC, office,
+    // description or amounts must refuse, not be collapsed (Reviewer B on #2817).
+    expect(guard).toMatch(/FARM_FINGERPRINT\(TO_JSON_STRING\(t\)\)/);
+    expect(guard).toMatch(/HAVING COUNT\(DISTINCT business_fp\) > 1/);
+    expect(norm(guard)).toContain('SELECT * EXCEPT (');
+    // Only the exec columns are excluded from the comparison.
+    const except = guard.slice(guard.indexOf('EXCEPT ('), guard.indexOf(')', guard.indexOf('EXCEPT (')));
+    const excluded = except.match(/[a-z_0-9]+/g)!.filter((w) => w !== 'EXCEPT');
+    expect(excluded.sort()).toEqual([1, 2, 3, 4, 5].flatMap((i) => [`highly_compensated_officer_${i}_amount`, `highly_compensated_officer_${i}_name`]).sort());
+    // Same population as step 1, so the guard and the QUALIFY judge the same rows.
+    expect(norm(guard)).toContain('WHERE recipient_uei IS NOT NULL AND SAFE_CAST(action_date_fiscal_year AS INT64) BETWEEN 2015 AND 2030');
+  });
+
+  it('an ASSERT right after step 1 proves the rebuilt table has no duplicated txn_id', () => {
+    const after = sql.slice(step1End, sql.indexOf('CREATE OR REPLACE TABLE', step1End));
+    expect(norm(after)).toContain(norm(`SELECT COUNTIF(txn_id IS NOT NULL AND txn_id != '') - COUNT(DISTINCT NULLIF(txn_id, ''))
+      FROM \`market-assasin.usaspending.awards\``));
+    expect(after).toMatch(/\) = 0 AS 'awards rebuild produced a duplicated txn_id'/);
+  });
+});
