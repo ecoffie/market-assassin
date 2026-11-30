@@ -27,7 +27,7 @@
  */
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { baseCount, checkAgainstBase, matchAllowlist, normalise, prLabels, stripCode } from './audit-unknown-zero.mjs';
+import { baseAllowlist, checkAgainstBase, matchAllowlist, normalise, prLabels, stripCode } from './audit-unknown-zero.mjs';
 
 const ROOTS = ['src'];
 const SELF = 'src/lib/ops-alert.ts';
@@ -51,7 +51,11 @@ export function findInSource(src) {
     if (BARE.test(starts[0])) {
       let k = i - 1;
       while (k >= 0 && !code[k].trim()) k--;
-      if (k >= 0 && /(=>|[=(,?:]|\breturn)\s*$/.test(code[k])) return;
+      // A trailing ':' is a continuation only inside an expression (ternary / object value), never after a `case …:` /
+      // `default:` clause or a statement label, which START a statement (Reviewer B on #2751).
+      const prev = code[k] ?? '';
+      const clauseOrLabel = /^\s*(case\b.*|default\s*|[A-Za-z_$][\w$]*\s*):\s*$/.test(prev);
+      if (k >= 0 && !clauseOrLabel && /(=>|[=(,?:]|\breturn)\s*$/.test(prev)) return;
     }
     if (SUPPRESS.test(raw[i] ?? '') || SUPPRESS.test(raw[i - 1] ?? '')) return;
     out.push({ line: i + 1, text: normalise(raw[i]) });
@@ -110,6 +114,10 @@ function selfTest() {
     ['const f = (k) =>\n  sendOpsAlert({ subject: k, html });', 0],
     ['return (\n  sendOpsAlert({ subject, html })\n);', 0],
     ['doThing();\nawait sendOpsAlert({ subject, html });', 1],
+    ["switch (k) {\n  case 'foo':\n    await sendOpsAlert({ subject, html });\n}", 1],
+    ['switch (k) {\n  default:\n    await sendOpsAlert({ subject, html });\n}', 1],
+    ['outer:\nawait sendOpsAlert({ subject, html });', 1],
+    ['const v = ok ?\n  sendOpsAlert({ subject, html }) : null;', 0],
   ];
   let bad = 0;
   for (const [src, want] of cases) {
@@ -126,7 +134,7 @@ function main() {
   const bi = args.indexOf('--ratchet-base');
   if (bi >= 0) {
     const ref = args[bi + 1] ?? 'origin/main';
-    const r = checkAgainstBase(readAllowlist().count, baseCount(ref, undefined, ALLOWLIST), prLabels());
+    const r = checkAgainstBase(readAllowlist(), baseAllowlist(ref, undefined, ALLOWLIST), prLabels());
     (r.ok ? console.log : console.error)(r.line.replace('base', `base (${ref})`));
     if (!r.ok) process.exit(1);
     return;
