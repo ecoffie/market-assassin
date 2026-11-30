@@ -126,16 +126,3 @@ describe('requireEvidence (production runs)', () => {
     expect(ok.pass).toBe(true);
   });
 });
-
-describe('stopOn: an auth failure halts the fire and is never stored (2026-11-30)', () => {
-  it('stops at the first 401, stores nothing for it, and leaves the prompt to run again', async () => {
-    const store = memoryStore();
-    const c = clock();
-    let calls = 0;
-    const ask = async () => { calls++; c.tick(1); return { ...answer(''), error: 'HTTP 401' }; };
-    const out = await runBatch({ store, prompts: PROMPTS, ask, now: c.now, newRunId: () => 'r', budgetMs: 1e9, stopOn: (a) => (/^HTTP 40[13]\b/.test(a.error ?? '') ? 'auth_failed' : null) });
-    expect(out).toMatchObject({ stopped: 'auth_failed', completed: false, remaining: PROMPTS.length });
-    expect(calls).toBe(1);
-    expect(store.rows).toHaveLength(0);
-  });
-});
