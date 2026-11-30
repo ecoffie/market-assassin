@@ -4,6 +4,7 @@ import type { NextConfig } from "next";
 import { agencySlugRedirects } from "./src/lib/seo/agency-slug-redirects";
 import { authAliasRedirects } from "./src/lib/seo/auth-alias-redirects";
 import { trustAliasRedirects } from "./src/lib/seo/trust-alias-redirects";
+import { govWorkspaceRedirects } from "./src/lib/seo/gov-workspace-redirects";
 
 /**
  * Git worktrees live at `.claude/worktrees/<slug>` inside the parent checkout.
@@ -458,6 +459,8 @@ const nextConfig: NextConfig = {
       ...authAliasRedirects(),
       // /app/trust -> /trust, /app/trust/enterprise -> /trust/enterprise, /security -> /trust (the trust pages are public now).
       ...trustAliasRedirects(),
+      // /agency (broken sign-in) and /gov/market-research (old workspace) -> /app/market-research (/gov audit, 2026-11-30).
+      ...govWorkspaceRedirects(),
       // ── RETIRED LEGACY STOREFRONT (Eric, 2026-07-28) ────────────────────────────────
       // These 7 routes are pure SALES pages for products we no longer sell. Their Stripe
       // payment links were deactivated the same day (10 links: GovCon Starter Bundle $697,

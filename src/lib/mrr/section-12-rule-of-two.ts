@@ -354,7 +354,7 @@ function buildSocioCounts(
       return {
         designation,
         familyCount: unknown(
-          `socioeconomic designations were not established for counted families — ${designation} count unknown`,
+          `Socioeconomic designations were not established for the counted companies, so the ${designation} count is not known.`,
           [ev],
         ),
       };
@@ -386,7 +386,7 @@ function buildSocioCounts(
     return {
       designation,
       familyCount: unknown(
-        `cannot establish ${designation} family count — some counted families lack socioeconomic evidence`,
+        `The ${designation} count cannot be established: some counted companies have no socioeconomic evidence.`,
         [ev],
       ),
     };
@@ -413,7 +413,7 @@ function selectCapableFamilies(suppliers: SupplierRow[]): {
         uei,
         reason:
           row.family.ineligibleReason ??
-          `corporate family ${row.family.method} — Rule-of-Two ineligible`,
+          `corporate family ${row.family.method}: not eligible for the Rule of Two`,
       });
       continue;
     }
@@ -430,14 +430,14 @@ function selectCapableFamilies(suppliers: SupplierRow[]): {
     if (size === null) {
       excluded.push({
         uei,
-        reason: 'business size not established — cannot treat as small',
+        reason: 'business size not established, so it cannot be treated as small',
       });
       continue;
     }
     if (size === false) {
       excluded.push({
         uei,
-        reason: 'established as other than small — excluded from Rule of Two',
+        reason: 'established as other than small, so excluded from the Rule of Two',
       });
       continue;
     }
@@ -449,7 +449,7 @@ function selectCapableFamilies(suppliers: SupplierRow[]): {
     } else {
       excluded.push({
         uei,
-        reason: `sibling UEI under familyKey ${key} — already counted once toward Rule of Two`,
+        reason: `another registration of a company already counted once toward the Rule of Two`,
       });
     }
   }
@@ -554,7 +554,7 @@ function buildDeterminationAndRecommendation(args: {
   if (naicsMissing) {
     return {
       determination: unknown(
-        'not determined — no NAICS code was provided, so potential suppliers were not searched',
+        'not determined: no NAICS code was provided, so potential suppliers were not searched',
         [ev],
       ),
       recommendation: value(
@@ -572,15 +572,15 @@ function buildDeterminationAndRecommendation(args: {
     logDepthIssue('rule of two', depth?.error);
     return {
       determination: unknown(
-        "Couldn't assess: the market-depth check did not complete, so the Rule of Two is not determined.",
+        'Not determined. The small-business market lookup did not complete, so the Rule of Two could not be assessed.',
         depth ? [depth.evidence] : [ev],
       ),
       recommendation: value(
-        "Insufficient evidence to support a set-aside. The supplier check couldn't be completed for this report, so this is not a finding that capable small businesses are absent. Re-run the report, or confirm small-business capability another way.",
+        'No set-aside recommendation can be made from this report. Re-run the report, or assess the Rule of Two through other market research.',
         depth?.evidence ?? ev,
       ),
       limitations: [
-        'The market-depth check did not complete. The Rule of Two is not determined.',
+        'The supplier lookup did not complete. This is not a finding that no capable small businesses exist.',
       ],
     };
   }
@@ -588,15 +588,15 @@ function buildDeterminationAndRecommendation(args: {
   if (depthDegraded) {
     return {
       determination: unknown(
-        "Couldn't assess: supplier data was incomplete when this report ran, so the Rule of Two is not determined.",
+        'Not determined. The small-business market data was incomplete when this report ran.',
         depth ? [depth.evidence] : [ev],
       ),
       recommendation: value(
-        'Insufficient evidence to support a set-aside. Supplier data was incomplete for this report, so missing suppliers are not a finding that capable small businesses are absent. Re-run the report later.',
+        'No set-aside recommendation can be made from this report. Re-run it later, or confirm through other market research.',
         depth?.evidence ?? ev,
       ),
       limitations: [
-        'Supplier data was incomplete. The Rule of Two is not determined.',
+        'The supplier data was incomplete. A missing supplier is not evidence that none exist.',
       ],
     };
   }
@@ -704,7 +704,7 @@ function buildDeterminationAndRecommendation(args: {
     return {
       determination: degraded(reason, [ev], 'not_met'),
       recommendation: value(
-        `Insufficient evidence to support a set-aside — ${reason}.`,
+        `Insufficient evidence to support a set-aside: ${reason}.`,
         ev,
       ),
       limitations,
@@ -835,22 +835,22 @@ export async function buildSection12(
     capableFamilyCount = unknown(
       s11.deduplicatedFamilyCount.state === 'unknown'
         ? s11.deduplicatedFamilyCount.reason
-        : 'corporate-family resolution failed for supplier UEIs — capable family count cannot be established',
+        : "Couldn't assess: the suppliers' parent companies could not be identified, so capable suppliers were not counted.",
       depth ? [depth.evidence] : [sectionEv],
     );
   } else if (n === 0 && (depthFailed || depthDegraded)) {
     capableFamilyCount = unknown(
-      'capable parent-deduplicated family count cannot be established from a failed/degraded market-depth read',
+      "Couldn't assess: the small-business market lookup did not complete or its data was incomplete, so capable suppliers were not counted.",
       depth ? [depth.evidence] : [sectionEv],
     );
   } else if (n === 0 && (sampleTruncated || sizeUnresolved)) {
     // Truncated tool sample and/or unresolved SAM size → Unknown, NEVER market-wide true_zero.
     capableFamilyCount = unknown(
       sampleTruncated && sizeUnresolved
-        ? 'capable small-business family count cannot be established — evaluated sample is incomplete relative to source-reported matches and business-size status was not established for evaluated firms'
+        ? "Couldn't assess: only part of the matching suppliers was scored and their business size was not established, so capable small businesses were not counted. This is not a finding that there are none."
         : sampleTruncated
-          ? 'capable small-business family count cannot be established — evaluated UEI sample is truncated relative to the source-reported matching UEIs (not a measured market-wide zero)'
-          : 'capable small-business family count cannot be established — business-size status was not established for evaluated firms (missing size is not other-than-small and is not a true-zero finding)',
+          ? "Couldn't assess: only part of the matching suppliers was scored, so capable small businesses were not counted. This is not a finding that there are none."
+          : "Couldn't assess: the scored suppliers' business size was not established, so capable small businesses were not counted. A missing size is not a finding that a firm is not small.",
       depth ? [depth.evidence] : [sectionEv],
     );
   } else if (n === 0) {

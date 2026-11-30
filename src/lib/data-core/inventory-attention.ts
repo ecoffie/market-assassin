@@ -48,6 +48,9 @@ export function attentionItems(data: { datasets: AttentionDataset[]; registryDeb
       } else if (s.enabled === false && d.surface?.state === 'customer_readable') {
         // A DISABLED collector behind data customers read: flag it now, not weeks later when freshness turns STALE.
         items.push({ key: `s-${d.key}-${s.job}`, kind: 'collector', badge: 'Collector', text: `${s.job}: disabled (customer-readable data)`, target: d.key });
+      } else if (s.enabled == null && d.surface?.state === 'customer_readable') {
+        // Unknown whether it is enabled at all: unknown is never healthy (same rule as an unmeasured corpus count).
+        items.push({ key: `s-${d.key}-${s.job}`, kind: 'unmeasured', badge: 'Unmeasured', text: `${s.job}: collector state unknown (customer-readable data)`, target: d.key });
       }
     }
   }

@@ -233,6 +233,11 @@ export function plainRate(pct: number | null): string | null {
  * comment below already noted 100 grounds more cleanly. The fetch clamps to 100 either way). CACHED 24h via the shared external cache. Best-effort: any fetch failure yields a
  * grounded=false result (never a fabricated average).
  */
+/** The depth cache key: the resolved buyer identity (never the caller's spelling) + scope + semantics version. */
+export function depthCacheParams(p: { identity: string; sampleSize: number; naics?: string; state?: string }): Record<string, string | number> {
+  return { agency: p.identity, sampleSize: p.sampleSize, naics: p.naics ?? '', state: p.state ?? '', v: DEPTH_SEMANTICS_VERSION };
+}
+
 export async function computeCompetitionDepth(
   agency: string,
   sampleSize = 100,
@@ -265,7 +270,10 @@ export async function computeCompetitionDepth(
       // re-triggers a USASpending fetch storm. It's an internal string, never user-visible. The
       // DATA is USASpending (see file header); this legacy key name does NOT imply an FPDS source.
       'fpds_competition_depth',
-      { agency: AG, sampleSize, naics: naics ?? '', state: state ?? '', v: DEPTH_SEMANTICS_VERSION },
+      // Keyed by the RESOLVED identity, not the caller's spelling: "DEPT OF THE NAVY", "Department of the Navy" and
+      // "DEPARTMENT OF THE NAVY" are one buyer, and were cached as three entries with different samples (7.4% vs 60%
+      // single-bid, JOB 48). The caller's own spelling is restored on the returned value below.
+      depthCacheParams({ identity: `${subtier ? 'subtier' : 'toptier'}:${toptier}`, sampleSize, naics, state }),
       24 * 3600,
       async () => {
         // 1) recent awards for this agency (ids only) — filtered to the RESOLVED toptier name.
@@ -359,7 +367,7 @@ export async function computeCompetitionDepth(
         };
       },
     );
-    return value;
+    return { ...value, agency: AG };
   } catch (e) {
     // Pass the RESOLVED toptier through even on failure. Without it a transient blip reported
     // `resolvedAgency: null`, which reads as "we couldn't map this buyer" — a different and much
