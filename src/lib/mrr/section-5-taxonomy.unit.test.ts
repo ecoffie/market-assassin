@@ -156,3 +156,36 @@ describe('§5 Taxonomy', () => {
     expect(s.marketBasis).toContain('lower bound');
   });
 });
+
+describe('§5 retired NAICS and titles from the regulation (Ralph, 2026-11-29)', () => {
+  const table = async () => ({
+    asOf: '2026-11-25',
+    lastAmended: '2025-10-01',
+    rows: {
+      '333310': { naics: '333310', title: 'Commercial and Service Industry Machinery Manufacturing', receiptsMillions: null, employees: 1000, exceptions: [] },
+      '541330': { naics: '541330', title: 'Engineering Services', receiptsMillions: 25.5, employees: null, exceptions: [] },
+    },
+  });
+  const req = (naics: string) => normalizeRequirement({ title: 'Simulator parts', agency: 'Department of the Army', naics, keyword: 'simulator parts', description: 'Simulator parts.' }).normalized;
+  const noTitleCoverage = { coverage: { totalMarket: 1e6, coveragePct: 1, coverageCodes: [], allNaics: [], topPsc: null }, _meta: { grounded: true, degraded: false } };
+
+  it('333318 is looked up as 333310 and says so; the size standard and title come from the eCFR row', async () => {
+    calls.impl = (t) => (t === 'get_keyword_coverage' ? noTitleCoverage : { keywords: [] });
+    const s = await buildSection5(req('333318'), { sizeTableLoader: table });
+    expect(s.primaryNaics).toMatchObject({ state: 'value', value: '333318' });
+    expect(s.naicsCrosswalkNote).toBe('NAICS 333318 was merged into 333310 in NAICS 2022; the size standard and title are those of 333310.');
+    expect(s.sizeStandard).toMatchObject({ state: 'value', value: { naics: '333310', value: 1000, unit: 'employees' } });
+    expect(s.naicsTitle).toMatchObject({ state: 'value' });
+    expect((s.naicsTitle as { value: string }).value).toMatch(/Commercial and Service Industry Machinery Manufacturing/i);
+  });
+
+  it('a current code is unchanged and gets its eCFR title when coverage had none; an unlisted unknown code stays Unknown', async () => {
+    calls.impl = (t) => (t === 'get_keyword_coverage' ? noTitleCoverage : { keywords: [] });
+    const s = await buildSection5(req('541330'), { sizeTableLoader: table });
+    expect(s.naicsCrosswalkNote).toBeUndefined();
+    expect((s.naicsTitle as { value: string }).value).toMatch(/Engineering Services/i);
+    const u = await buildSection5(req('999999'), { sizeTableLoader: table });
+    expect(u.sizeStandard.state).toBe('unknown');
+    expect(u.naicsTitle.state).toBe('unknown');
+  });
+});
