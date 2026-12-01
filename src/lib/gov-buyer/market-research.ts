@@ -338,7 +338,6 @@ function pickPocName(pocs: { name?: string; type?: string }[] | null): string | 
  * Set by fetchActivity when its BQ lookup degraded (query failed, no stale cache). Read by
  * computeMarketResearch immediately after the await — same request, same tick.
  */
-let lastActivityDegraded = false;
 
 /**
  * A firm's activity numbers for the result. A row → its numbers. No row in a HEALTHY lookup → a measured 0 (no award
@@ -350,11 +349,14 @@ export function activityCounts(act: Pick<Activity, 'totalObligated' | 'awardCoun
   return { totalObligated: 0, awardCount: 0, distinctAgencyCount: 0 };
 }
 
-async function fetchActivity(ueis: string[], targetNaics: string, evaluationLimit?: number): Promise<Map<string, Activity>> {
-  lastActivityDegraded = false;
+/**
+ * Activity for the pool, with whether THIS lookup was degraded (gov-buyer audit 2026-11-30 #4). It used to set a
+ * module-level flag that another request's lookup could reset before this request read it.
+ */
+async function fetchActivity(ueis: string[], targetNaics: string, evaluationLimit?: number): Promise<{ map: Map<string, Activity>; degraded: boolean }> {
   const map = new Map<string, Activity>();
   const unique = uniqueUeis(ueis);
-  if (!unique.length) return map;
+  if (!unique.length) return { map, degraded: false };
   assertBoundedActivityPool(evaluationLimit ?? unique.length, unique.length);
 
   const fingerprint = createHash('sha1').update(unique.join(',')).digest('hex').slice(0, 16);
@@ -394,7 +396,7 @@ async function fetchActivity(ueis: string[], targetNaics: string, evaluationLimi
   });
 
   // Record whether that lookup was an ABSENCE OF KNOWLEDGE rather than a measured zero.
-  lastActivityDegraded = bqDegraded(cacheKey);
+  const degraded = bqDegraded(cacheKey);
 
   for (const row of rows) {
     map.set(row.recipient_uei, {
@@ -405,7 +407,7 @@ async function fetchActivity(ueis: string[], targetNaics: string, evaluationLimi
       wonTargetNaics: Boolean(row.won_target_naics),
     });
   }
-  return map;
+  return { map, degraded };
 }
 
 /**
@@ -493,6 +495,38 @@ const EIGHT_A = '8(a)';
 /** PostgREST jsonb-array containment operand: an ARRAY of the objects to match. */
 function currentCertFilter(certType: string): string {
   return JSON.stringify([{ certification_type: certType, certification_status: 'current' }]);
+}
+
+/**
+ * Exact size-status composition for one NAICS among active, non-excluded registrations (optionally in one state):
+ * head counts, never a capped row read. null when ANY count fails, so the caller treats coverage as unknown.
+ */
+export async function countSizeStatus(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  sb: { from: (table: string) => any },
+  naics: string,
+  state: string | null,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  activeRegistration: (q: any) => any,
+): Promise<{ y: number; n: number; exception: number; unknown: number } | null> {
+  const base = () => {
+    let q = activeRegistration(
+      sb.from('sam_entities').select('uei', { count: 'exact', head: true }).contains('naics_codes', [naics]),
+    ).eq('exclusion_flag', false);
+    if (state) q = q.eq('physical_state', state.toUpperCase());
+    return q;
+  };
+  const [total, y, n, e] = await Promise.all([
+    base(),
+    base().contains('naics_small_business', { [naics]: 'Y' }),
+    base().contains('naics_small_business', { [naics]: 'N' }),
+    base().contains('naics_small_business', { [naics]: 'E' }),
+  ]);
+  for (const r of [total, y, n, e]) {
+    if (r.error || typeof r.count !== 'number') return null;
+  }
+  const yc = y.count as number, nc = n.count as number, ec = e.count as number;
+  return { y: yc, n: nc, exception: ec, unknown: Math.max(0, (total.count as number) - yc - nc - ec) };
 }
 
 /** A result worth caching: it found a market AND was not degraded (audit 2026-11-30 #11). */
@@ -754,8 +788,7 @@ const GENERAL_SMALL_BUSINESS = new Set(['small business', 'sba', 'sb', 'small'])
   console.warn(`[market-research] evaluation pool ${pool.length} (limit=${limit}; ${Math.min(performerSlots, performerCeiling)} performer-seeded + ${pool.length - Math.min(performerSlots, performerCeiling)} registrant; matching UEIs=${matchingUeiCount ?? 'unknown'}; ${performerUeis.length} known performers in market)`);
 
   const poolUeis = uniqueUeis(pool.map((r) => r.uei));
-  const activity = await fetchActivity(poolUeis, params.naics, limit);
-  const activityDegradedNow = lastActivityDegraded;
+  const { map: activity, degraded: activityDegradedNow } = await fetchActivity(poolUeis, params.naics, limit);
 
   const performers = pool.filter((r) => activity.has(r.uei));
   const rest = pool.filter((r) => !activity.has(r.uei));
@@ -877,7 +910,10 @@ const GENERAL_SMALL_BUSINESS = new Set(['small business', 'sba', 'sb', 'small'])
     eligiblePopulation !== null && eligiblePopulation > 0 && matchingUeiCount !== null
       ? Math.min(1, matchingUeiCount / eligiblePopulation)
       : eligiblePopulation === 0 ? 1 : null;
-  const exhaustive = sampleCoverage !== null && sampleCoverage >= 1;
+  // Exhaustive = the known performers cover the eligible population AND every eligible firm was actually scored
+  // (audit #12: coverage could read 1 with fewer firms scored than eligible, which allowed not_met).
+  const exhaustive = sampleCoverage !== null && sampleCoverage >= 1
+    && eligiblePopulation !== null && eligiblePopulation !== undefined && sampleSize >= eligiblePopulation;
 
   // ── DEFECT-10: SIZE-STATUS COVERAGE — a SECOND, independent completeness dimension ──
   //
@@ -895,29 +931,18 @@ const GENERAL_SMALL_BUSINESS = new Set(['small business', 'sba', 'sb', 'small'])
   //
   // A definitive negative now requires BOTH dimensions at 100%:
   //   retrieval/sample coverage  AND  size-status determination coverage
-  const sizeCounts = { y: 0, n: 0, exception: 0, unknown: 0 };
-  if (isGeneralSmallBusiness) {
-    const { data: comp } = await activeRegistration(
-      sb
-        .from('sam_entities')
-        .select('naics_small_business')
-        .contains('naics_codes', [params.naics]),
-    )
-      .eq('exclusion_flag', false)
-      .range(0, 4999);
-    for (const r of (comp || []) as Array<{ naics_small_business?: Record<string, string> | null }>) {
-      const v = r.naics_small_business?.[params.naics];
-      if (v === 'Y') sizeCounts.y++;
-      else if (v === 'N') sizeCounts.n++;
-      else if (v === 'E') sizeCounts.exception++;
-      else sizeCounts.unknown++;
-    }
-  }
+  // Size-status composition for the NAICS, as EXACT head counts (gov-buyer audit 2026-11-30 #3). This used to read rows
+  // with .range(0, 4999), which PostgREST caps at 1,000, without the state filter, with the error discarded, and only
+  // for a general small-business set-aside: exception firms past the cap were missed and a FAILED read looked like full
+  // coverage, both of which let 'not_met' through. Now: same filters as the pool (state included), every query, and any
+  // count error makes the composition UNKNOWN, which forces 'undetermined'.
+  const sizeComposition = await countSizeStatus(sb, params.naics, params.state ?? null, activeRegistration);
+  const sizeCounts = sizeComposition ?? { y: 0, n: 0, exception: 0, unknown: 0 };
   const sizeStatusTotal = sizeCounts.y + sizeCounts.n + sizeCounts.exception + sizeCounts.unknown;
-  // Determined = Y or N only. 'E' and unknown are NOT determinations.
-  const sizeStatusCoverage = sizeStatusTotal > 0
-    ? (sizeCounts.y + sizeCounts.n) / sizeStatusTotal : 1;
-  const unresolvedExceptions = sizeCounts.exception > 0;
+  // Determined = Y or N only. 'E' and unknown are NOT determinations. An unreadable composition is not coverage.
+  const sizeStatusCoverage = sizeComposition === null ? 0
+    : sizeStatusTotal > 0 ? (sizeCounts.y + sizeCounts.n) / sizeStatusTotal : 1;
+  const unresolvedExceptions = sizeComposition === null || sizeCounts.exception > 0;
 
   const ruleOfTwoDetermination: 'met' | 'not_met' | 'undetermined' =
     capableDepth >= 2 ? 'met'   // existence proven; neither sampling nor classification undoes it
@@ -1013,7 +1038,8 @@ const GENERAL_SMALL_BUSINESS = new Set(['small business', 'sba', 'sb', 'small'])
   // the comment above records it happening once already: "EVERY market reported capable: 0".
   //
   // null, not false. A contracting officer reading `false` acts on it; `null` asks again.
-  const activityDegraded = lastActivityDegraded;
+  // This request's own lookup result (never a shared module flag).
+  const activityDegraded = activityDegradedNow;
   if (activityDegraded) {
     caveats.push(
       'Award-history lookup was unavailable, so capability could not be assessed. '
