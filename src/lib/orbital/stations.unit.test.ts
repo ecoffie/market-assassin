@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deriveStations, sessionFromMessage, stationForSession } from './stations';
+import { deriveStations, sessionFromMessage, stationDisplayName, stationForSession } from './stations';
 
 const NOW = Date.parse('2026-11-29T16:40:00Z');
 const ago = (m: number) => new Date(NOW - m * 60_000).toISOString();
@@ -16,6 +16,17 @@ describe('session trailers', () => {
     expect(stationForSession('session_01Ca6bgnN7AvPkPDS8wzaeac')).toBe('local');
     expect(stationForSession('xx_01Ca6bgqedgD9Myss8qee4sU')).toBeNull(); // full-id match only
     expect(sessionFromMessage('no trailer')).toBeNull();
+  });
+});
+
+describe('station names', () => {
+  it('uses the mapped owner, and a key with no mapping keeps the generic label', () => {
+    expect(stationDisplayName('reviewerB')).toBe('Max (Grok Bot)');
+    expect(stationDisplayName('agent3')).toBe('Data Core');
+    expect(stationDisplayName('watcher')).toBe('MRR');
+    expect(stationDisplayName('review')).toBe('Codex');
+    expect(stationDisplayName('local')).toBe('Claude Local');
+    expect(stationDisplayName('not-a-station')).toBe('not-a-station');
   });
 });
 

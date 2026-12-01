@@ -39,7 +39,27 @@ export const STATION_LABELS: Record<string, string> = {
   reviewerA: 'Max (Grok Bot)',
   reviewerB: 'Max (Grok Bot)',
   agent4: 'Max (Grok Bot)',
+  /** Codex posts its verdict on the review dock. The dock key stays `review`. */
+  review: 'Codex',
 };
+
+/** Shown only when STATION_LABELS has no owner for that key. Do not invent a name. */
+export const GENERIC_STATION_LABELS: Record<string, string> = {
+  agent1: 'Agent 1',
+  agent2: 'Agent 2',
+  agent3: 'Agent 3',
+  local: 'Claude Local',
+  watcher: 'Watcher',
+  reviewerA: 'Reviewer A',
+  reviewerB: 'Reviewer B',
+  agent4: 'Release Bay',
+  review: 'Review Dock',
+};
+
+/** Known owner or workstream from the station map. An unmapped key keeps its generic label. */
+export function stationDisplayName(id: string): string {
+  return STATION_LABELS[id] || GENERIC_STATION_LABELS[id] || id;
+}
 export const STATION_CHIPS: Record<string, string> = {
   agent1: 'Ask', agent2: 'App', agent3: 'Data', design: 'D&O', local: 'Local', watcher: 'MRR', reviewerA: 'Max', reviewerB: 'Max', agent4: 'Max',
 };

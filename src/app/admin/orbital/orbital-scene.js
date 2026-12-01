@@ -17,7 +17,7 @@ import * as LB from './live-banner.js';
 import * as LL from './label-layout.js';
 import { versionCheck } from './new-version.js';
 import * as AM from './ambient.js';
-import { STATION_CHIPS, STATION_LABELS } from '../../../lib/orbital/stations';
+import { STATION_CHIPS, stationDisplayName } from '../../../lib/orbital/stations';
 const THREE_SCRIPTS = [
   ['https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js', 'sha384-CI3ELBVUz9XQO+97x6nwMDPosPR5XvsxW2ua7N1Xeygeh1IxtgqtCkGfQY9WWdHu'],
   ['https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js', 'sha384-nhO9toQuMo5osCuA0l+YFpSqscZWxDu251Bnho2gD3kSPv1neEwHg0LyEmrA+mPj'],
@@ -114,7 +114,7 @@ export async function mountOrbital(root, fetchState, actions) {
     if (a.state === 'offline') return {st: 'offline', why: ''}; // only when the status row says so; ambient.js rests this state
     return {st: ['working', 'waiting', 'blocked', 'idle'].includes(a.state) ? a.state : 'unknown', why: ''};
   }
-  const agentName = (id) => STATION_LABELS[id] || id;
+  const agentName = (id) => stationDisplayName(id);
   const prLink = (pr) => { const m = String(pr || '').match(/^#(\d{3,6})$/); if (!m) return null; const a = el('a', null, pr + ' on GitHub'); a.href = 'https://github.com/ecoffie/market-assassin/pull/' + m[1]; a.target = '_blank'; a.rel = 'noopener'; return a; };
   const stageText = (it) => {
     if (phaseOf(it) === 'live') return it.verified === 'customer' ? 'Merged · deployed · production check passed · customer outcome verified' : 'Merged · deployed · production check passed · customer outcome not yet verified';
@@ -826,8 +826,8 @@ export async function mountOrbital(root, fetchState, actions) {
   function buildLabels() {
     const box = document.getElementById('labels'); box.replaceChildren();
     const mk = (key, cls, target) => { const b = el('button', 'lab3d ' + cls); b.type = 'button'; b.dataset.key = key; b.onclick = () => openTarget(target); box.append(b); return b; };
-    for (const id of STATIONS) { const b = mk(id, 'dock ship', {kind: 'agent', id}); b.append(el('span', 'who'), el('span', 'nm'), el('span', 'job'), el('span', 'status st st-unknown', STAT_TXT.unknown)); }
-    const r = mk('review', 'dock', {kind: 'review'}); r.append(el('span', 'nm', 'Review Dock · Reviewers'), el('span', 'status st st-unknown', STAT_TXT.unknown));
+    for (const id of STATIONS) { const b = mk(id, 'dock ship', {kind: 'agent', id}); b.append(el('span', 'who', agentName(id)), el('span', 'nm'), el('span', 'job'), el('span', 'status st st-unknown', STAT_TXT.unknown)); }
+    const r = mk('review', 'dock', {kind: 'review'}); r.append(el('span', 'nm', agentName('review')), el('span', 'status st st-unknown', STAT_TXT.unknown));
     const g = mk('gate', 'dock gate', {kind: 'gate'}); g.append(el('span', 'nm', 'Eric approval'), el('span', 'job', '0 waiting'));
     const b = mk('bay', 'dock', {kind: 'bay'}); b.append(el('span', 'nm', 'Max (Grok Bot)'), el('span', 'job', 'deploys + verification'));
   }
@@ -1172,7 +1172,7 @@ export async function mountOrbital(root, fetchState, actions) {
   }
   function panelReview(d) {
     const a4 = agents.agent4, s = agentState(a4);
-    d.append(el('span', 'k', 'Reviewers'), el('h3', null, 'Review Dock'), el('span', 'status st-' + s.st, STAT_TXT[s.st]));
+    d.append(el('span', 'k', agentName('review')), el('h3', null, agentName('review')), el('span', 'status st-' + s.st, STAT_TXT[s.st]));
     sec(d, 'Doing now', s.st === 'unknown' ? s.why : (a4.job || 'Standby'));
     sec(d, 'In review', itemList(items.filter(i => phaseOf(i) === 'review')));
     const f = items.filter(i => i.review && phaseOf(i) !== 'live'); const ul = el('ul'); f.forEach(i => ul.append(el('li', null, (i.pr || i.title) + ': ' + i.review)));
@@ -1235,8 +1235,8 @@ export async function mountOrbital(root, fetchState, actions) {
     add('History', {kind: 'history'});
     nav.append(el('h4', null, 'Agents'));
     for (const id of STATIONS) add(agentName(id) + ' · ' + STAT_TXT[agentState(agents[id]).st], {kind: 'agent', id});
-    add('Review Dock · Reviewers', {kind: 'review'}, items.filter(i => phaseOf(i) === 'review').length);
-    add('Max (Grok Bot)', {kind: 'bay'}, items.filter(i => phaseOf(i) === 'release').length);
+    add(agentName('review'), {kind: 'review'}, items.filter(i => phaseOf(i) === 'review').length);
+    add(agentName('agent4'), {kind: 'bay'}, items.filter(i => phaseOf(i) === 'release').length);
     nav.append(el('h4', null, 'Open work'));
     for (const it of items.filter(i => phaseOf(i) !== 'live').slice(0, 40)) add((it.pr ? it.pr + ' ' : '') + (it.title || it.id), {kind: 'item', id: it.id});
     const pane = document.getElementById('wspane'); const active = document.activeElement; if (active && active.tagName === 'TEXTAREA' && pane.contains(active) && active.value) return;
