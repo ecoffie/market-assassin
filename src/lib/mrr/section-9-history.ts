@@ -560,7 +560,6 @@ export async function buildSection9(
   let awardsFinding: GroundedField<string>;
   let awardsRetrievalCap: number | undefined;
   let awardsMatchingTotal: number | undefined;
-  let awardsMatchingTotalEstimated = false;
 
   const capabilityGapOffice =
     'search_past_contracts / USASpending spending_by_award cannot filter awarding-office or DoDAAC; office text is not used as a keyword. Buyer history uses bq.usaspending.awards.awarding_office_code when a parseable DoDAAC is present.';
@@ -1073,8 +1072,6 @@ export async function buildSection9(
     expansions,
     calls,
     ...(awardsRetrievalCap ? { awardsRetrievalCap } : {}),
-    ...(awardsRetrievalCap && awardsMatchingTotal !== undefined
-      ? { awardsMatchingTotal, ...(awardsMatchingTotalEstimated ? { awardsMatchingTotalEstimated: true } : {}) }
-      : {}),
+    ...(awardsRetrievalCap && awardsMatchingTotal !== undefined ? { awardsMatchingTotal } : {}),
   };
 }
