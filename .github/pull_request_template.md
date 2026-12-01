@@ -1,3 +1,31 @@
+**Owner:** <!-- one accountable owner -->
+**Reviewer:** <!-- named in the review heading -->
+**Tier:** <!-- LOW, MEDIUM, or HIGH. Floor: src/lib/release/risk-tier.ts. A reviewer may declare a higher tier. -->
+
+## Problem
+
+<!-- What is wrong. -->
+
+## Root cause
+
+<!-- Why it happens. -->
+
+## Fix
+
+<!-- The smallest change. -->
+
+## Proof
+
+<!-- Tests, gates, and what was run. -->
+
+## Risk
+
+<!-- What this can break. Name the tier when a file raises it. -->
+
+## Production verification
+
+<!-- How to confirm the merge is live. Write none when nothing public changes. Loop: docs/agents/engineering-workflow.md. -->
+
 ## What
 
 <!-- What changed and why, in plain words. -->
