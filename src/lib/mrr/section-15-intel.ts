@@ -14,6 +14,7 @@ import { callTool, metaDegraded, metaGrounded, type ToolCall } from './mindy-cli
 import { degraded, unknown, unknownFromError, value } from './grounding';
 import { marketScopeFromRequirement, retrievalManifest, type RetrievalManifest } from './market-scope';
 import { queryCodedMarket, type CodedMarketLookup, type CodedMarketResult } from './coded-market';
+import { naicsCodesForMarket } from './naics-2022-crosswalk';
 import { evidence as makeEvidence, trueZero } from './grounding';
 
 const SUPPORTING_NOT_IGE = 'supporting data, not the Government estimate';
@@ -84,6 +85,11 @@ export function codedMarketFields(r: CodedMarketResult | null, basis: string, ev
   if (!r) {
     const reason = 'not measured: no NAICS code was provided';
     return { codedMarket: unknown(reason, [ev]), supplierConcentration: unknown(`supplier concentration ${reason}`, [ev]), marketDiversity: unknown(`market diversity ${reason}`, [ev]) };
+  }
+  if (r.agencyUnresolved) {
+    const name = r.query.agency || 'the named agency';
+    const reason = `the agency name "${name}" did not match an awarding agency or sub-agency in the award record, so the coded market is unresolved`;
+    return { codedMarket: unknown(`${reason}.`, [ev]), supplierConcentration: unknown(`Supplier concentration not established: ${reason}.`, [ev]), marketDiversity: unknown(`Market diversity not established: ${reason}.`, [ev]) };
   }
   if (!r.ok || r.obligated === null || r.recipients === null) {
     const reason = 'the coded-market query of the award record did not complete';
@@ -591,8 +597,12 @@ export async function buildSection15(
   const fyFrom = fyTo - 2;
   const officeCode = scope0.contractingOfficeCode || undefined;
   const codedScope = officeCode ? `contracting office ${officeCode}` : req.agency ? req.agency : 'all agencies';
+  const marketCodes = naics ? naicsCodesForMarket(naics) : [];
+  const codedNaicsLabel = marketCodes.length > 1
+    ? `NAICS ${marketCodes.join(' and ')} (NAICS 2022 concordance)`
+    : `NAICS ${naics}`;
   const codedMarketBasis = naics
-    ? `NAICS ${naics}${req.psc ? ` + PSC ${req.psc}` : ''}, ${codedScope}, FY${fyFrom}–FY${fyTo} obligations in the award record (USASpending)`
+    ? `${codedNaicsLabel}${req.psc ? ` + PSC ${req.psc}` : ''}, ${codedScope}, FY${fyFrom}–FY${fyTo} obligations in the award record (USASpending)`
     : 'not measured: no NAICS code was provided';
   let codedResult: CodedMarketResult | null = null;
   if (naics) {
