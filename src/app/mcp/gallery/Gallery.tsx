@@ -14,7 +14,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import Link from 'next/link';
-import { getMIApiHeaders } from '@/components/app/authHeaders';
+import { getMIApiHeaders, hasMIAuth } from '@/components/app/authHeaders';
 import {
   GALLERY_CATEGORIES,
   GALLERY_EXAMPLE_PARAM,
@@ -45,10 +45,14 @@ export default function Gallery({ items }: { items: GalleryItem[] }) {
 
   useEffect(() => {
     let alive = true;
-    fetch('/api/mcp/gallery/prompts', { headers: getMIApiHeaders(), cache: 'no-store' })
+    // No sign-in token → the prompts route can only say 401. Skip the request (no failed
+    // request in a signed-out visitor's console) and show "Sign in to see the prompt".
+    const headers = getMIApiHeaders();
+    const req = hasMIAuth(headers) ? fetch('/api/mcp/gallery/prompts', { headers, cache: 'no-store' }) : Promise.resolve(null);
+    req
       .then(async (r) => {
         if (!alive) return;
-        if (!r.ok) return setPrompts({ status: 'signed-out' });
+        if (!r || !r.ok) return setPrompts({ status: 'signed-out' });
         const d = await r.json().catch(() => null);
         setPrompts(d?.prompts ? { status: 'ready', prompts: d.prompts } : { status: 'signed-out' });
       })
