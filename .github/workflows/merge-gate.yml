@@ -6,6 +6,8 @@
 # has no secrets and dispatches THIS workflow on main (workflow_dispatch).
 # pull_request_target, check_run, check_suite and workflow_run run the default
 # branch copy. The job checks out that branch and never the pull request head.
+# issue_comment also runs the default-branch file. It is limited to the Codex
+# bot, whose verdict is a comment, not an APPROVED review.
 # check_run does not fire for GitHub Actions checks, so verify finishing is
 # heard through workflow_run on decision-chain.
 #
@@ -33,6 +35,8 @@ on:
         description: Pull request number to recheck after a review
         required: false
         type: string
+  issue_comment:
+    types: [created, edited]
 
 # The Actions token cannot create checks. merge-gate is posted by the GitHub App,
 # and the ruleset pins that check to the App id (not 15368). A pull request workflow
@@ -44,7 +48,9 @@ jobs:
   record:
     name: record-merge-gate
     environment: orbital-merge-gate
-    if: github.event_name != 'check_run' || (github.event.check_run.name != 'merge-gate' && github.event.check_run.name != 'record-merge-gate')
+    if: >-
+      (github.event_name != 'check_run' || (github.event.check_run.name != 'merge-gate' && github.event.check_run.name != 'record-merge-gate'))
+      && (github.event_name != 'issue_comment' || (github.event.issue.pull_request && github.event.comment.user.type == 'Bot' && github.event.comment.user.login != 'ecoffie' && (github.event.comment.user.login == 'chatgpt-codex-connector[bot]' || github.event.comment.user.login == vars.CODEX_REVIEWER_LOGIN)))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

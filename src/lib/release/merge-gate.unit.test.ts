@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { GITHUB_ACTIONS_APP_ID, GITHUB_ACTIONS_SLUG, actionsCheckRuns, appCheckRuns, evaluateMergeGate, type MergeGateInput, type OwnerCheck, type PullReview } from './merge-gate';
+import { DEFAULT_CODEX_LOGIN, GITHUB_ACTIONS_APP_ID, GITHUB_ACTIONS_SLUG, actionsCheckRuns, appCheckRuns, codexApproved, evaluateMergeGate, type MergeGateInput, type OwnerCheck, type PullReview } from './merge-gate';
 import { newestCheck } from './train';
 
 const HEAD = 'a'.repeat(40);
@@ -12,7 +12,19 @@ function owner(over: Partial<OwnerCheck> = {}): OwnerCheck {
   return { name: 'orbital/owner-approval', sha: HEAD, conclusion: 'success', status: 'completed', appId: APP.appId, appSlug: APP.appSlug, ...over };
 }
 function review(over: Partial<PullReview> = {}): PullReview {
-  return { login: 'codex-reviewer', state: 'APPROVED', commitId: HEAD, submittedAt: '2026-12-01T00:00:00Z', ...over };
+  return { login: 'max', state: 'APPROVED', commitId: HEAD, submittedAt: '2026-12-01T00:00:00Z', userType: 'User', ...over };
+}
+function codex(over: Partial<PullReview> = {}): PullReview {
+  return {
+    login: DEFAULT_CODEX_LOGIN,
+    state: 'COMMENTED',
+    commitId: HEAD,
+    submittedAt: '2026-12-01T00:00:00Z',
+    body: `Codex verdict: PASS ${HEAD}`,
+    userType: 'Bot',
+    appSlug: 'chatgpt-codex-connector',
+    ...over,
+  };
 }
 function gate(over: Partial<MergeGateInput> = {}) {
   return evaluateMergeGate({
@@ -22,7 +34,7 @@ function gate(over: Partial<MergeGateInput> = {}) {
     owner: null,
     reviews: [],
     ...APP,
-    codexLogin: 'codex-reviewer',
+    codexLogin: DEFAULT_CODEX_LOGIN,
     ...over,
   });
 }
@@ -68,14 +80,14 @@ describe('merge-gate', () => {
     const high = ['src/lib/api-auth.ts'];
     expect(gate({ files: high, owner: null }).summary).toMatch(/no orbital\/owner-approval/);
     expect(gate({ files: high, owner: owner({ sha: OLD }) }).summary).toMatch(/not a{9}/);
-    expect(gate({ files: high, owner: owner() }).summary).toMatch(/no codex-reviewer review/);
+    expect(gate({ files: high, owner: owner() }).summary).toMatch(/no chatgpt-codex-connector\[bot\] verdict/);
   });
 
-  it('HIGH passes only with owner approval from the configured app and a Codex approval on this head', () => {
+  it('HIGH passes only with owner approval from the configured app and a Codex verdict on this head', () => {
     const ok = gate({
       files: ['supabase/migrations/x.sql'],
       owner: owner(),
-      reviews: [review()],
+      reviews: [codex()],
     });
     expect(ok.pass).toBe(true);
     expect(ok.tier).toBe('HIGH');
@@ -83,16 +95,16 @@ describe('merge-gate', () => {
 
   it('a same-named check from Actions or from another app is not owner approval', () => {
     const files = ['src/app/admin/orbital/page.tsx'];
-    const reviews = [review()];
+    const reviews = [codex()];
     expect(gate({ files, reviews, owner: owner({ appSlug: GITHUB_ACTIONS_SLUG, appId: GITHUB_ACTIONS_APP_ID }) }).summary).toMatch(/not the configured GitHub App/);
     expect(gate({ files, reviews, owner: owner({ appSlug: 'someone-else', appId: '42' }) }).summary).toMatch(/someone-else/);
     expect(gate({ files, reviews, owner: owner(), appId: null, appSlug: null }).summary).toMatch(/GH_APP_ID/);
   });
 
-  it('Codex must approve this head; an approval of an older SHA is missing', () => {
+  it('an empty CODEX_REVIEWER_LOGIN uses the Codex bot, and a human approval is not that verdict', () => {
     const files = ['package.json'];
-    expect(gate({ files, owner: owner(), reviews: [review({ commitId: OLD })] }).summary).toMatch(/no codex-reviewer review/);
-    expect(gate({ files, owner: owner(), reviews: [review()], codexLogin: '' }).summary).toMatch(/CODEX_REVIEWER_LOGIN is not set/);
+    expect(gate({ files, owner: owner(), reviews: [review({ login: 'ecoffie', body: 'Codex review: PASS', userType: 'User' })], codexLogin: '' }).pass).toBe(false);
+    expect(gate({ files, owner: owner(), reviews: [codex()], codexLogin: '' }).pass).toBe(true);
   });
 
   it('Eric-only needs owner approval and does not need Codex', () => {
@@ -101,6 +113,42 @@ describe('merge-gate', () => {
     expect(missing.summary).toMatch(/no orbital\/owner-approval/);
     expect(missing.summary).not.toMatch(/codex/i);
     expect(gate({ files: ['docs/strategy/MINDY-OPERATING-THESIS.md'], owner: owner() }).pass).toBe(true);
+  });
+});
+
+describe('Codex verdict', () => {
+  const pass = (over: Partial<PullReview> = {}) => codexApproved([codex(over)], null, HEAD);
+
+  it('rejects an ecoffie-authored Codex review: PASS, including a forged verdict line', () => {
+    const ecoffie = codex({ login: 'ecoffie', userType: 'User', appSlug: null, body: `Codex review: PASS\nCodex verdict: PASS ${HEAD}` });
+    expect(codexApproved([ecoffie], null, HEAD).ok).toBe(false);
+    expect(codexApproved([ecoffie], 'ecoffie', HEAD).ok).toBe(false);
+  });
+
+  it('rejects a bot PASS on an older SHA', () => {
+    expect(codexApproved([codex({ commitId: OLD, body: `Codex verdict: PASS ${OLD}` })], null, HEAD).ok).toBe(false);
+  });
+
+  it('accepts a bot PASS on the head, including PASS WITH NITS', () => {
+    expect(pass().ok).toBe(true);
+    expect(pass({ body: `Codex verdict: PASS WITH NITS ${HEAD}` }).ok).toBe(true);
+    expect(pass({ commitId: null, body: `Codex verdict: PASS ${HEAD}` }).ok).toBe(true);
+  });
+
+  it('rejects a bot PASS followed by a later bot FAIL, or by an unresolved P0', () => {
+    const fail = codexApproved([
+      codex({ submittedAt: '2026-12-01T00:00:00Z' }),
+      codex({ submittedAt: '2026-12-01T01:00:00Z', body: `Codex verdict: FAIL ${HEAD}` }),
+    ], null, HEAD);
+    expect(fail.ok).toBe(false);
+    expect(fail.reason).toMatch(/FAIL/);
+    expect(pass({ body: `Codex verdict: PASS ${HEAD}\nP0: still open` }).ok).toBe(false);
+    expect(pass({ body: `Codex verdict: PASS ${HEAD}\nP1: resolved in the diff` }).ok).toBe(true);
+  });
+
+  it('rejects a non-bot account that uses the bot login text', () => {
+    expect(pass({ userType: 'User' }).ok).toBe(false);
+    expect(pass({ appSlug: 'someone-else' }).ok).toBe(false);
   });
 });
 

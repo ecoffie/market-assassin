@@ -24,12 +24,20 @@ export interface OwnerCheck {
   appSlug: string | null;
 }
 
+/** Codex cloud posts COMMENTED reviews as this bot. It cannot submit APPROVED. */
+export const DEFAULT_CODEX_LOGIN = 'chatgpt-codex-connector[bot]';
+
 export interface PullReview {
   login: string;
   state: string;
-  /** The commit the review was submitted on. */
-  commitId: string;
+  /** The commit a review was submitted on. Null for a pull-request conversation comment. */
+  commitId: string | null;
   submittedAt: string;
+  body?: string | null;
+  /** GitHub user.type. Codex counts only when this is Bot. */
+  userType?: string | null;
+  /** performed_via_github_app.slug, when GitHub sent it. */
+  appSlug?: string | null;
 }
 
 export interface MergeGateInput {
@@ -43,7 +51,7 @@ export interface MergeGateInput {
   appId?: string | null;
   appSlug?: string | null;
   reviews?: PullReview[];
-  /** Repo variable CODEX_REVIEWER_LOGIN. Empty means HIGH fails closed. */
+  /** Repo variable CODEX_REVIEWER_LOGIN. Empty uses DEFAULT_CODEX_LOGIN. */
   codexLogin?: string | null;
 }
 
@@ -90,14 +98,62 @@ export function unresolvedChangesRequested(reviews: PullReview[], headSha: strin
   return `changes requested by ${blocking.map((r) => r.login).join(', ')} on ${headSha.slice(0, 9)}`;
 }
 
-export function codexApproved(reviews: PullReview[], login: string | null | undefined, headSha: string): { ok: boolean; reason: string } {
+export function codexLoginOf(login: string | null | undefined): string {
   const who = (login ?? '').trim();
-  if (!who) return { ok: false, reason: 'CODEX_REVIEWER_LOGIN is not set' };
-  const mine = reviews.filter((r) => r.login.toLowerCase() === who.toLowerCase() && r.commitId === headSha && (r.state === 'APPROVED' || r.state === 'CHANGES_REQUESTED' || r.state === 'DISMISSED'));
-  const latest = [...mine].sort((a, b) => a.submittedAt.localeCompare(b.submittedAt)).at(-1);
-  if (!latest) return { ok: false, reason: `no ${who} review on ${headSha.slice(0, 9)}` };
-  if (latest.state !== 'APPROVED') return { ok: false, reason: `${who} review on ${headSha.slice(0, 9)} is ${latest.state}` };
-  return { ok: true, reason: `${who} approved ${headSha.slice(0, 9)}` };
+  return who || DEFAULT_CODEX_LOGIN;
+}
+
+function codexAppSlug(login: string): string {
+  return login.endsWith('[bot]') ? login.slice(0, -'[bot]'.length) : login;
+}
+
+/** Last verdict line in the body that names this full SHA, if any. */
+export function codexVerdictOn(body: string, headSha: string): 'PASS' | 'PASS WITH NITS' | 'FAIL' | null {
+  const verdictLine = /^[ \t]*Codex verdict:[ \t]+(PASS WITH NITS|PASS|FAIL)[ \t]+([0-9a-fA-F]{40})[ \t]*$/gim;
+  let found: 'PASS' | 'PASS WITH NITS' | 'FAIL' | null = null;
+  for (const match of body.matchAll(verdictLine)) {
+    if (match[2]!.toLowerCase() === headSha.toLowerCase()) found = match[1] as 'PASS' | 'PASS WITH NITS' | 'FAIL';
+  }
+  return found;
+}
+
+function unresolvedBlockingFinding(body: string): boolean {
+  return body.split(/\r?\n/).some((line) => /\bP[01]\b/.test(line) && !/\bresolved\b/i.test(line));
+}
+
+/**
+ * Codex counts only as a Bot whose login is exactly CODEX_REVIEWER_LOGIN (default
+ * chatgpt-codex-connector[bot]), never ecoffie, and only with a clean verdict line
+ * for this head. A review's commit_id must be this head when it has one. A later
+ * FAIL, or an unresolved P0/P1 line, invalidates an earlier PASS. APPROVED is not
+ * how this bot reviews.
+ */
+export function isCodexActor(review: PullReview, login: string | null | undefined): boolean {
+  const who = codexLoginOf(login);
+  if (who.toLowerCase() === 'ecoffie') return false;
+  if (review.login.toLowerCase() === 'ecoffie') return false;
+  if (review.login !== who) return false;
+  if (review.userType !== 'Bot') return false;
+  if (review.appSlug && review.appSlug !== codexAppSlug(who)) return false;
+  return true;
+}
+
+export function codexApproved(reviews: PullReview[], login: string | null | undefined, headSha: string): { ok: boolean; reason: string } {
+  const who = codexLoginOf(login);
+  if (who.toLowerCase() === 'ecoffie') return { ok: false, reason: 'CODEX_REVIEWER_LOGIN cannot be ecoffie' };
+  const mine = reviews.filter((r) => {
+    if (!isCodexActor(r, who)) return false;
+    if (!codexVerdictOn(r.body ?? '', headSha)) return false;
+    if (r.commitId && r.commitId.toLowerCase() !== headSha.toLowerCase()) return false;
+    return true;
+  }).sort((a, b) => a.submittedAt.localeCompare(b.submittedAt) || a.login.localeCompare(b.login));
+  const latest = mine.at(-1);
+  if (!latest) return { ok: false, reason: `no ${who} verdict on ${headSha.slice(0, 9)}` };
+  const verdict = codexVerdictOn(latest.body ?? '', headSha);
+  if (verdict === 'FAIL') return { ok: false, reason: `${who} verdict on ${headSha.slice(0, 9)} is FAIL` };
+  if (unresolvedBlockingFinding(latest.body ?? '')) return { ok: false, reason: `${who} verdict on ${headSha.slice(0, 9)} has an unresolved P0 or P1` };
+  if (verdict !== 'PASS' && verdict !== 'PASS WITH NITS') return { ok: false, reason: `no ${who} verdict on ${headSha.slice(0, 9)}` };
+  return { ok: true, reason: `${who} verdict ${verdict} on ${headSha.slice(0, 9)}` };
 }
 
 export function ownerApprovalOk(owner: OwnerCheck | null, headSha: string, expected: { appId?: string | null; appSlug?: string | null }): { ok: boolean; reason: string } {
@@ -142,6 +198,6 @@ export function evaluateMergeGate(input: MergeGateInput): MergeGateResult {
   const tierNote = `${merge.tier}${merge.ericOnly && merge.tier === 'HIGH' ? ' (also eric-only)' : ''}`;
   const summary = problems.length
     ? `${tierNote}: ${problems.join('; ')}`
-    : `${tierNote}: verify green${merge.needsOwner ? '; owner approval on this head' : ''}${merge.needsCodex ? '; Codex approved this head' : ''}`;
+    : `${tierNote}: verify green${merge.needsOwner ? '; owner approval on this head' : ''}${merge.needsCodex ? '; Codex verdict PASS on this head' : ''}`;
   return { pass: problems.length === 0, tier: merge.tier, summary };
 }

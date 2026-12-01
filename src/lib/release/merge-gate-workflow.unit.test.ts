@@ -42,6 +42,10 @@ describe('merge-gate workflow cannot grade itself', () => {
     expect(review).not.toMatch(/GH_APP_PRIVATE_KEY/);
     expect(review).not.toMatch(/checks:\s*write/);
     expect(script).toMatch(/workflow_dispatch/);
+    expect(script).toMatch(/issue_comment/);
+    expect(workflow).toMatch(/issue_comment:/);
+    expect(workflow).toMatch(/chatgpt-codex-connector\[bot\]/);
+    expect(workflow).not.toMatch(/pull_request_review:/);
     expect(script).toMatch(/pull\.merged \|\| pull\.state !== 'open'/);
     expect(script).toMatch(/page=\$\{page\}/);
   });
