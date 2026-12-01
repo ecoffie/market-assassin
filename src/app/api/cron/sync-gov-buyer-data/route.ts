@@ -53,7 +53,9 @@ import { createClient } from '@supabase/supabase-js';
 import { searchEntities } from '@/lib/sam/entity-api';
 import {
   SAM_ENTITY_JOB,
+  dedupeEntityRowsByUei,
   entityPullStampsDecisionMakers,
+  entitySliceCheckpoint,
   entitySyncOutcome,
 } from '@/lib/sam/entity-sync-outcome';
 import { runDecisionMakersSync } from '@/lib/gov-contacts/buyer-contact-run';
@@ -200,6 +202,7 @@ async function syncEntities() {
       let sliceRows = 0;
       let totalCount = slice.total_records || 0;
       let hasMore = true;
+      let sliceError: string | null = null;
       for (let p = 0; p < ENTITY_PAGES_PER_SLICE && hasMore; p++) {
         const result = await searchEntities({
           naicsCode: slice.naics_code,
@@ -212,12 +215,16 @@ async function syncEntities() {
         totalCount = result.totalCount;
         hasMore = result.hasMore;
 
-        const rows = result.entities.filter((e) => e.ueiSAM).map(entityToRow);
+        const rows = dedupeEntityRowsByUei(result.entities.filter((e) => e.ueiSAM).map(entityToRow));
         if (rows.length) {
           const { error } = await sb
             .from('sam_entities')
             .upsert(rows, { onConflict: 'uei', ignoreDuplicates: false });
-          if (error) { errors.push(`entities ${slice.naics_code} p${page}: ${error.message}`); break; }
+          if (error) {
+            sliceError = `entities ${slice.naics_code} p${page}: ${error.message}`;
+            errors.push(sliceError);
+            break;
+          }
           upserted += rows.length;
           sliceRows += rows.length;
         }
@@ -228,13 +235,12 @@ async function syncEntities() {
 
       // Advance / complete the checkpoint. last_page = next page to fetch;
       // reset to 0 when we've swept the whole NAICS so it re-checks later.
+      // A failed page keeps last_page on the last page that landed, so the next run retries it.
       const done = !hasMore;
       await sb.from('sam_entities_sync_state').update({
-        last_page: done ? 0 : page - 1,
+        ...entitySliceCheckpoint({ done, nextPage: page - 1, sliceError }),
         total_records: totalCount,
         entities_upserted: (slice.entities_upserted || 0) + sliceRows,
-        status: done ? 'complete' : 'in_progress',
-        last_error: null,
         last_synced_at: new Date().toISOString(),
       }).eq('id', slice.id);
     } catch (err) {
