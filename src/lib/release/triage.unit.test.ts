@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classifyOpenPr, issueRefs, orderTriage, type TriageInput } from './triage';
+import { classifyOpenPr, filesAlreadyOnMain, issueRefs, mergeableFromDetail, orderTriage, type TriageInput } from './triage';
 
 const NOW = Date.parse('2026-12-01T00:00:00Z');
 const day = (n: number) => new Date(NOW - n * 86_400_000).toISOString();
@@ -19,6 +19,18 @@ describe('open PR triage', () => {
     expect(customer.classes).toContain('customer');
     expect(classifyOpenPr(pr({ files: ['src/app/admin/orbital/page.tsx'], updatedAt: day(1) }), NOW).classes).not.toContain('customer');
     expect(classifyOpenPr(pr({ files: ['src/components/app/Toast.tsx'], updatedAt: day(20) }), NOW).classes).not.toContain('customer');
+  });
+
+  it('a list payload with no mergeable field is not a conflict, and content identity is not a three-dot diff', () => {
+    expect(mergeableFromDetail({})).toBeNull();
+    expect(mergeableFromDetail(undefined)).toBeNull();
+    expect(mergeableFromDetail({ mergeable: null })).toBeNull();
+    expect(mergeableFromDetail({ mergeable: false })).toBe(false);
+    expect(classifyOpenPr(pr({ mergeable: mergeableFromDetail({}) }), NOW).classes).not.toContain('conflicting');
+    expect(filesAlreadyOnMain([{ status: 'modified', headSha: 'blob', mainSha: 'blob' }])).toBe(true);
+    expect(filesAlreadyOnMain([{ status: 'modified', headSha: 'blob', mainSha: 'other' }])).toBe(false);
+    expect(filesAlreadyOnMain([{ status: 'removed', headSha: 'blob', mainSha: null }])).toBe(true);
+    expect(filesAlreadyOnMain([{ status: 'removed', headSha: 'blob', mainSha: 'still' }])).toBe(false);
   });
 
   it('puts customer-facing rows first and reads Fixes/Closes/Resolves issue numbers', () => {

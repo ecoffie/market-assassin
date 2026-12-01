@@ -22,7 +22,10 @@ export interface TriageInput {
   /** false = conflicting with main. null = GitHub has not computed it. */
   mergeable: boolean | null;
   files: string[];
-  /** Every changed file is already identical on main. */
+  /**
+   * Every changed file already has the same blob on main (or a removal is already gone).
+   * This is content identity, not a three-dot diff: a squash that landed the same bytes still counts.
+   */
   identicalOnMain: boolean;
   /** Issues this PR references with Fixes/Closes/Resolves. */
   referencedIssues: Array<{ number: number; state: 'open' | 'closed' }>;
@@ -45,6 +48,21 @@ export function classifyOpenPr(p: TriageInput, nowMs: number): TriageRow {
 /** Customer-facing rows first, then by PR number. */
 export function orderTriage(rows: TriageRow[]): TriageRow[] {
   return [...rows].sort((a, b) => Number(b.classes.includes('customer')) - Number(a.classes.includes('customer')) || a.number - b.number);
+}
+
+/** The list endpoint omits mergeable. Only a per-PR payload counts, and null is not a conflict. */
+export function mergeableFromDetail(detail: { mergeable?: boolean | null } | null | undefined): boolean | null {
+  if (!detail || detail.mergeable === undefined || detail.mergeable === null) return null;
+  return detail.mergeable;
+}
+
+/**
+ * Content already on main: each head blob matches main, and a removal is already absent.
+ * An empty file list (the PR changes nothing) is identical.
+ */
+export function filesAlreadyOnMain(files: Array<{ status: string; headSha: string; mainSha: string | null }>): boolean {
+  if (files.length === 0) return true;
+  return files.every((f) => (f.status === 'removed' ? f.mainSha === null : f.mainSha !== null && f.mainSha === f.headSha));
 }
 
 export function issueRefs(body: string | null): number[] {

@@ -28,6 +28,7 @@ import {
   evaluateStep, isFirewallResponse, parseProdChecks, resolveTarget,
   type Check, type ObservedResponse,
 } from '../../src/lib/release/prod-check';
+import { serveVerdict } from '../../src/lib/release/serves-main';
 import { FIREWALL_BACKOFF_MS, REPO, containsCommit, getSettled, gh, servingDeployment, sleep } from './lib/production';
 
 function arg(name: string, fallback?: string): string | undefined {
@@ -58,20 +59,34 @@ async function runCheck(c: Check): Promise<{ fails: string[]; unverified: string
   return { fails: [], unverified: null };
 }
 
-/** Confirm getmindy.ai is serving a build that contains main's latest commit. Exit 1 on mismatch, 2 if unreadable. */
+/**
+ * Confirm getmindy.ai is serving a build that contains main's latest commit.
+ * Exit 0 match or deferred (main is younger than 20 minutes and a deploy may still be building).
+ * Exit 1 mismatch. Exit 2 unknown (the serving commit could not be read). Unknown is not a mismatch.
+ */
 async function servesMain(): Promise<number> {
-  const tip = await gh<{ sha: string }>(`repos/${REPO}/commits/main`);
-  const serving = await servingDeployment();
-  if (!serving.sha) {
-    console.error(`✗ production serving commit unreadable: ${'reason' in serving ? serving.reason : 'unknown'}`);
-    return 2;
+  const tip = await gh<{ sha: string; commit: { committer: { date: string } | null } }>(`repos/${REPO}/commits/main`);
+  let servingSha: string | null = null;
+  try {
+    const serving = await servingDeployment();
+    servingSha = serving.sha;
+    if (!serving.sha) console.error(`? production serving commit unreadable: ${'reason' in serving ? serving.reason : 'unknown'}`);
+  } catch (e) {
+    console.error(`? production serving commit unreadable: ${(e as Error).message}`);
   }
-  const ok = await containsCommit(serving.sha, tip.sha);
-  if (!ok) {
-    console.error(`✗ getmindy.ai serves ${serving.sha} which does not contain main ${tip.sha}`);
+  const age = Date.now() - Date.parse(tip.commit.committer?.date ?? '');
+  const contains = servingSha ? await containsCommit(servingSha, tip.sha) : false;
+  const verdict = serveVerdict(servingSha, contains, age);
+  if (verdict === 'unknown') return 2;
+  if (verdict === 'deferred') {
+    console.log(`… main ${tip.sha.slice(0, 9)} is under 20 minutes old and production does not contain it yet. Not a mismatch.`);
+    return 3;
+  }
+  if (verdict === 'mismatch') {
+    console.error(`✗ getmindy.ai serves ${servingSha} which does not contain main ${tip.sha}`);
     return 1;
   }
-  console.log(`✓ getmindy.ai serves ${serving.sha.slice(0, 9)}, which contains main ${tip.sha.slice(0, 9)}`);
+  console.log(`✓ getmindy.ai serves ${servingSha!.slice(0, 9)}, which contains main ${tip.sha.slice(0, 9)}`);
   return 0;
 }
 

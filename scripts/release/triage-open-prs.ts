@@ -1,16 +1,19 @@
 /**
  * Deterministic open-PR triage. Writes a markdown report to stdout. No model calls.
  *   npx tsx scripts/release/triage-open-prs.ts
+ *
+ * Conflicting uses each PR's own mergeable field (the list endpoint omits it).
+ * Superseded means every changed file's blob already matches main, or a removal is already gone,
+ * or a Fixes/Closes/Resolves issue is closed. It is not a three-dot diff.
  */
-import { classifyOpenPr, issueRefs, orderTriage, type TriageClass, type TriageInput } from '../../src/lib/release/triage';
+import { classifyOpenPr, filesAlreadyOnMain, issueRefs, mergeableFromDetail, orderTriage, type TriageClass, type TriageInput } from '../../src/lib/release/triage';
 import { REPO, gh } from './lib/production';
 
-interface Pull {
-  number: number; title: string; draft: boolean; updated_at: string; body: string | null;
-  mergeable: boolean | null; head: { sha: string };
-}
+interface Listed { number: number; title: string; draft: boolean; updated_at: string; body: string | null; head: { sha: string } }
+interface Detail { mergeable: boolean | null }
 interface Commit { commit: { committer: { date: string } | null } }
-interface Compare { files?: Array<{ filename: string }> }
+interface PrFile { filename: string; sha: string; status: string }
+interface Content { sha: string }
 interface Issue { state: string }
 
 const LABEL: Record<TriageClass, string> = {
@@ -20,39 +23,66 @@ const LABEL: Record<TriageClass, string> = {
   draft: 'Draft',
   customer: 'Customer-facing, touched in the last 14 days (priority)',
 };
+const POOL = 4;
 
-async function one(p: Pull): Promise<TriageInput> {
-  const [commit, compare, files] = await Promise.all([
-    gh<Commit>(`repos/${REPO}/commits/${p.head.sha}`),
-    gh<Compare>(`repos/${REPO}/compare/main...${p.head.sha}`),
-    gh<Array<{ filename: string }>>(`repos/${REPO}/pulls/${p.number}/files?per_page=100`),
+async function mapPool<T, R>(items: T[], fn: (item: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = [];
+  for (let i = 0; i < items.length; i += POOL) out.push(...await Promise.all(items.slice(i, i + POOL).map(fn)));
+  return out;
+}
+
+async function allFiles(n: number): Promise<PrFile[]> {
+  const out: PrFile[] = [];
+  for (let page = 1; page <= 20; page++) {
+    const batch = await gh<PrFile[]>(`repos/${REPO}/pulls/${n}/files?per_page=100&page=${page}`);
+    out.push(...batch);
+    if (batch.length < 100) break;
+  }
+  return out;
+}
+
+async function mainSha(path: string): Promise<string | null> {
+  try {
+    const file = await gh<Content>(`repos/${REPO}/contents/${encodeURIComponent(path).replace(/%2F/g, '/')}?ref=main`);
+    return file.sha;
+  } catch {
+    return null;
+  }
+}
+
+async function one(listed: Listed): Promise<TriageInput> {
+  const [detail, commit, files] = await Promise.all([
+    gh<Detail>(`repos/${REPO}/pulls/${listed.number}`),
+    gh<Commit>(`repos/${REPO}/commits/${listed.head.sha}`),
+    allFiles(listed.number),
   ]);
-  const refs = issueRefs(p.body);
-  const issues = await Promise.all(refs.map(async (n) => {
+  const compared = await mapPool(files, async (f) => ({ status: f.status, headSha: f.sha, mainSha: await mainSha(f.filename) }));
+  const refs = issueRefs(listed.body);
+  const issues = await mapPool(refs, async (n) => {
     try {
       const issue = await gh<Issue>(`repos/${REPO}/issues/${n}`);
       return { number: n, state: issue.state === 'closed' ? 'closed' as const : 'open' as const };
     } catch { return { number: n, state: 'open' as const }; }
-  }));
+  });
   return {
-    number: p.number, title: p.title, draft: p.draft,
-    headDate: commit.commit.committer?.date ?? p.updated_at,
-    updatedAt: p.updated_at,
-    mergeable: p.mergeable,
+    number: listed.number, title: listed.title, draft: listed.draft,
+    headDate: commit.commit.committer?.date ?? listed.updated_at,
+    updatedAt: listed.updated_at,
+    mergeable: mergeableFromDetail(detail),
     files: files.map((f) => f.filename),
-    identicalOnMain: (compare.files ?? []).length === 0,
+    identicalOnMain: filesAlreadyOnMain(compared),
     referencedIssues: issues,
   };
 }
 
 async function main(): Promise<number> {
-  const pulls: Pull[] = [];
+  const pulls: Listed[] = [];
   for (let page = 1; page <= 10; page++) {
-    const batch = await gh<Pull[]>(`repos/${REPO}/pulls?state=open&per_page=50&page=${page}`);
+    const batch = await gh<Listed[]>(`repos/${REPO}/pulls?state=open&per_page=50&page=${page}`);
     pulls.push(...batch);
     if (batch.length < 50) break;
   }
-  const rows = orderTriage((await Promise.all(pulls.map(one))).map((p) => classifyOpenPr(p, Date.now())).filter((r) => r.classes.length));
+  const rows = orderTriage((await mapPool(pulls, one)).map((p) => classifyOpenPr(p, Date.now())).filter((r) => r.classes.length));
   const lines = [`# Open PR triage`, ``, `Generated ${new Date().toISOString()}. ${rows.length} of ${pulls.length} open PRs matched a class.`, ``];
   for (const key of ['customer', 'conflicting', 'stale', 'superseded', 'draft'] as TriageClass[]) {
     const group = rows.filter((r) => r.classes.includes(key));
