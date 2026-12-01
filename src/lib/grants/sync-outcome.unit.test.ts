@@ -2,12 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { classifyGrantsSync } from './sync-outcome';
+import { cronOutcomeHttpStatus } from '@/lib/cron-self-report';
 
 describe('classifyGrantsSync', () => {
   it('a zero fetch is a failure, not a verified empty', () => {
     const o = classifyGrantsSync({ fetched: 0, degraded: false });
     expect(o.success).toBe(false);
     expect(o.httpStatus).toBeGreaterThanOrEqual(400);
+    expect(o.cronOutcome).toBe('error');
+    expect(o.httpStatus).toBe(cronOutcomeHttpStatus(o.cronOutcome));
     expect(o.disclosure).toMatch(/not a verified empty/);
   });
 
@@ -15,7 +18,10 @@ describe('classifyGrantsSync', () => {
     const o = classifyGrantsSync({ fetched: 400, degraded: true });
     expect(o.success).toBe(false);
     expect(o.httpStatus).toBeGreaterThanOrEqual(400);
-    expect(o.cronOutcome).toBe('error');
+    // The run row and the route agree: a partial run is recorded as `partial` (503), not a
+    // hard `error` (500) and never a 2xx success.
+    expect(o.cronOutcome).toBe('partial');
+    expect(o.httpStatus).toBe(cronOutcomeHttpStatus(o.cronOutcome));
     expect(o.disclosure).toMatch(/Partial/);
   });
 

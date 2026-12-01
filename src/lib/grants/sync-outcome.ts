@@ -7,10 +7,12 @@
  * incomplete ingest looked healthy. Rows already written stay written; the run
  * itself must not.
  */
+import { cronOutcomeHttpStatus } from '@/lib/cron-self-report';
+
 export type GrantsSyncOutcome = {
   success: boolean;
   httpStatus: number;
-  cronOutcome: 'success' | 'error';
+  cronOutcome: 'success' | 'error' | 'partial';
   disclosure: string | null;
 };
 
@@ -26,8 +28,8 @@ export function classifyGrantsSync(input: { fetched: number; degraded: boolean }
   if (input.degraded) {
     return {
       success: false,
-      httpStatus: 503,
-      cronOutcome: 'error',
+      httpStatus: cronOutcomeHttpStatus('partial'),
+      cronOutcome: 'partial',
       disclosure: `Partial grants ingest (${input.fetched} fetched before the upstream failed). Rows already written stay written. This run is not a complete collection.`,
     };
   }
