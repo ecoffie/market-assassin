@@ -16,6 +16,7 @@ import * as NA from './needs-alert.js';
 import * as LB from './live-banner.js';
 import * as LL from './label-layout.js';
 import { versionCheck } from './new-version.js';
+import * as AM from './ambient.js';
 const THREE_SCRIPTS = [
   ['https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js', 'sha384-CI3ELBVUz9XQO+97x6nwMDPosPR5XvsxW2ua7N1Xeygeh1IxtgqtCkGfQY9WWdHu'],
   ['https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js', 'sha384-nhO9toQuMo5osCuA0l+YFpSqscZWxDu251Bnho2gD3kSPv1neEwHg0LyEmrA+mPj'],
@@ -507,7 +508,7 @@ export async function mountOrbital(root, fetchState) {
         base.add(arm);
       }
       // perimeter running lights on the foundation
-      for (let k = 0; k < 16; k++) { const an = k * Math.PI / 8 + Math.PI / 16; const rl = glowSprite(ACCENT[id], .32, .6); rl.position.set(Math.cos(an) * 5.75, .6, Math.sin(an) * 5.75); base.add(rl); runLights.push(rl); }
+      for (let k = 0; k < 16; k++) { const an = k * Math.PI / 8 + Math.PI / 16; const rl = glowSprite(ACCENT[id], .32, .6); rl.position.set(Math.cos(an) * 5.75, .6, Math.sin(an) * 5.75); rl.userData.an = an; base.add(rl); runLights.push(rl); }
       // docking field: faint energy column that holds the craft
       const fieldMat = new THREE.MeshBasicMaterial({color: ACCENT[id], transparent: true, opacity: .05, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide});
       const field = new THREE.Mesh(new THREE.CylinderGeometry(3.6, 4.1, 3.6, 48, 1, true), fieldMat); field.position.y = 2.75; base.add(field); G.fx.push(field);
@@ -664,6 +665,8 @@ export async function mountOrbital(root, fetchState) {
     for (const r of S.runLights || []) r.material.opacity = st === 'working' ? .9 : st === 'unknown' ? .25 : .55;
     if (S.fieldMat) S.fieldMat.opacity = st === 'working' ? .07 : .03;
     S.beacon.visible = st === 'blocked'; S.state = st; G.dirty = true;
+    // resting levels the ambient layer pulses around (ambient.js)
+    S.engRest = st === 'working' ? .9 : st === 'waiting' ? .5 : .18; S.runRest = st === 'working' ? .9 : st === 'unknown' ? .25 : .55; S.fieldRest = st === 'working' ? .07 : .03;
   }
   function anchor3(it) {
     const ph = phaseOf(it), st = stationOf(it);
@@ -721,6 +724,17 @@ export async function mountOrbital(root, fetchState) {
     G.flights.push({curve, p, t0: performance.now(), dur: Math.min(3600, 1100 + curve.getLength() * 90), onDone});
   }
   // Release Bay launch-light rings: gold and slowly pulsing while approvals wait (steady under Reduce motion), green otherwise
+  // subtle, status-linked ambient motion (ambient.js): hover sway, engine-glow pulse, a running-light sweep, a field pulse
+  function applyAmbient(t, enabled) {
+    for (const id in G.ships) {
+      const S = G.ships[id]; if (S.engRest == null) continue;
+      const f = AM.ambientFrame(S.state || 'unknown', t, S.phase, enabled);
+      S.ship.group.rotation.z = f.sway;
+      for (const e of S.ship.engines) e.material.opacity = Math.min(1, S.engRest * f.engK);
+      for (const r of S.runLights) if (r.userData.an != null) r.material.opacity = Math.min(1, S.runRest + .6 * AM.sweepLevel(r.userData.an, f.sweepAt, f.sweepK));
+      if (S.fieldMat) S.fieldMat.opacity = S.fieldRest * f.fieldK;
+    }
+  }
   function applyBayGlow(t) { const bay = G.docks.bay; if (!bay || bay.launchAt) return; const g = NA.bayGlow(WAITING, reduced, t); bay.launchLights.forEach((m, i) => { if (g == null) { m.emissive.setHex(NA.BAY_GREEN); m.emissiveIntensity = .35 - i * .05; } else { m.emissive.setHex(NA.BAY_GOLD); m.emissiveIntensity = g; } }); }
   function launchRocket() { if (!G.ok || reduced) return; G.docks.bay.launchAt = performance.now(); G.docks.bay.flame.visible = true; }
   let lastLabelRefresh = 0, lastCamT = 0;
@@ -790,6 +804,7 @@ export async function mountOrbital(root, fetchState) {
       if (!lowFx && G.dust) { G.dust.rotation.y = t * .006; G.dust.position.y = Math.sin(t * .2) * .3; }
       updateCamera(t, now);
     }
+    applyAmbient(t, animate && !lowFx); // off under Reduce motion and reduced Effects: everything returns to rest
     const bay = G.docks.bay;
     if (bay.launchAt) {
       const k = (now - bay.launchAt) / 2600;
