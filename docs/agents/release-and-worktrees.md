@@ -61,7 +61,7 @@ conflicted pop does not drop it.
 
 ## ⚠️ `vercel --prod` from a worktree — link `.vercel` in THAT worktree first
 
-> **[Release control 2026-11-21]** Production deploys only from `main` through Vercel Git. Agents must not run `vercel --prod`, promote, rollback, redeploy, or a production deploy hook. Builders never run it; they open a PR and stop. A preview is `npm run deploy:preview` (`vercel deploy`, no `--prod`).
+> **[Release control 2026-11-21]** Production deploys only from `main` through Vercel Git. Agents must not run `vercel --prod`, `--target production`, promote, rollback, redeploy, `vercel alias set`, or a production deploy hook. Builders never run it; they open a PR and stop. A preview is `npm run deploy:preview` (`vercel deploy`, no `--prod`).
 
 The old CLI upload used the directory that owns the nearest `.vercel/project.json`,
 not "the branch your shell is on." A fresh worktree under `.claude/worktrees/<slug>`

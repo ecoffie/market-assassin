@@ -88,4 +88,11 @@ describe('production deploys are not a package script', () => {
       expect(r.stderr, argv.join(' ')).toMatch(/REFUSED/);
     }
   });
+
+  it('rule 15 forbids every form the guard refuses', () => {
+    const rules = fs.readFileSync(path.join(repo, 'CLAUDE.md'), 'utf8');
+    for (const form of ['vercel --prod', '--target production', 'vercel promote', 'vercel rollback', 'vercel redeploy', 'vercel alias set', '--skip-domain']) {
+      expect(rules, form).toContain(form);
+    }
+  });
 });

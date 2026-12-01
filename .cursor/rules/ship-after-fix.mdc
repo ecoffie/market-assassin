@@ -10,7 +10,7 @@ When you finish a bug fix or feature in **market-assassin**:
 1. **Commit + push** before claiming done — do not leave fixes local-only.
 2. **Open a PR** and get `verify` green. Production deploys only when that PR merges to `main` and Vercel Git builds it.
 3. After the merge, verify production by grepping the **specific string/element you changed** on the live URL — not a 200, not a green build status.
-4. A preview is `npm run deploy:preview` (`vercel deploy`, no `--prod`). Never `vercel --prod`, `vercel promote`, `vercel rollback`, `vercel redeploy`, `--skip-domain`, or a production deploy hook. There is no chat-approval exception.
+4. A preview is `npm run deploy:preview` (`vercel deploy`, no `--prod`). Never `vercel --prod`, `--target production`, `vercel promote`, `vercel rollback`, `vercel redeploy`, `vercel alias set`, `--skip-domain`, or a production deploy hook. There is no chat-approval exception.
 
 Do not ask "want me to commit?" — commit and open the PR unless the change is explicitly exploratory/draft. Do not ask to deploy production; merging to `main` is the deploy.
 
