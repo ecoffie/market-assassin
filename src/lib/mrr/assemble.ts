@@ -110,7 +110,7 @@ function fillSection15(blocks: string[], collector: EvidenceCollector, s15: Sect
       '(template item b) remains Phase 2 / KO-owned and is not asserted here.',
     ),
     paragraph(`Coded market (primary): ${coded.text.replace(/\.$/, '')}. Basis: ${s15.codedMarketBasis}.`),
-    paragraph(`Exact-phrase measure (the narrower earlier figure: a lower bound on spending for work described by this exact phrase, not limited to the codes above; it may be zero): ${total.text}. Measurement basis: ${s15.marketBasis}`),
+    paragraph(`Exact-phrase measure (the earlier exact-phrase figure: a lower bound on spending for work described by this exact phrase, not limited to the codes above; it may be zero): ${total.text}. Measurement basis: ${s15.marketBasis}`),
     paragraph(`NAICS composition of the exact-phrase measure: ${composition.text}`),
     paragraph(`Supplier concentration: ${conc.text}`),
     paragraph(`Market diversity: ${div.text}`),
