@@ -1,0 +1,227 @@
+{
+  "bq": {
+    "parentEdges": [
+      {
+        "as_of": "2026-04-01",
+        "award_count": 3,
+        "parent_name": "Synthetic Firm 10 LLC",
+        "parent_uei": "SYN000000010",
+        "recipient_uei": "SYN000000010"
+      }
+    ]
+  },
+  "tools": {
+    "assess_market_depth": {
+      "_meta": {
+        "businesses_available": 1,
+        "businesses_returned": 1,
+        "capable_depth": 1,
+        "degraded": false,
+        "grounded": true,
+        "market_depth": 1,
+        "result_state": "results"
+      },
+      "businesses": [
+        {
+          "awardCount": 3,
+          "cageCode": "S0010",
+          "certificationStatus": [],
+          "certifications": [],
+          "certificationsExpired": [],
+          "city": "Synthetic City",
+          "distinctAgencyCount": 1,
+          "lastActionDate": "2026-04-01",
+          "legalBusinessName": "Synthetic Firm 10 LLC",
+          "pocName": null,
+          "primaryNaics": "333318",
+          "registrationExpiry": "2027-06-30",
+          "registrationStatus": "Active",
+          "samUrl": "https://sam.gov/entity/SYN000000010",
+          "score": 55,
+          "sizeStatus": "Y",
+          "sizeStatusNaics": "333318",
+          "sizeStatusSource": "sam_bulk_extract:SYNTHETIC",
+          "state": "FL",
+          "tier": "capable",
+          "totalObligated": 1400000,
+          "uei": "SYN000000010"
+        }
+      ],
+      "capable_contract_holders_in_sample": 1,
+      "capable_depth": 1,
+      "capable_in_sample": 1,
+      "caveats": [
+        "Synthetic fixture: exhaustive state-scoped sample."
+      ],
+      "contract_holders_in_sample": 1,
+      "counts": {
+        "active_performer": 0,
+        "capable": 1,
+        "emerging": 0,
+        "registered_only": 0
+      },
+      "data_as_of": "2026-11-01T00:00:00.000Z",
+      "eligible_population": 1,
+      "market_depth": 1,
+      "market_depth_in_sample": 1,
+      "matching_uei_count": 1,
+      "queried": {
+        "naics": "333318",
+        "set_aside": "Small Business",
+        "state": "FL"
+      },
+      "registered_only_count": 0,
+      "rule_of_two_conclusive": true,
+      "rule_of_two_determination": "not_met",
+      "rule_of_two_met": false,
+      "sample_coverage": 1.0,
+      "sample_size": 1,
+      "size_status_coverage": 1,
+      "small_status_exception": 0,
+      "small_status_n": 0,
+      "small_status_unknown": 0,
+      "small_status_y": 1
+    },
+    "derive_company_keywords": {
+      "_meta": {
+        "degraded": false,
+        "grounded": true
+      },
+      "keywords": [
+        "training aids",
+        "devices"
+      ]
+    },
+    "find_predecessor_award": {
+      "_meta": {
+        "degraded": false,
+        "grounded": false
+      },
+      "incumbent": null
+    },
+    "get_keyword_coverage": {
+      "_meta": {
+        "degraded": false,
+        "grounded": true,
+        "naics_count": 2,
+        "total_market": 42000000
+      },
+      "coverage": {
+        "allNaics": [
+          {
+            "amount": 25200000,
+            "code": "333318",
+            "name": "Other Commercial and Service Industry Machinery Manufacturing",
+            "pct": 0.6
+          },
+          {
+            "amount": 8400000,
+            "code": "339999",
+            "name": "All Other Miscellaneous Manufacturing",
+            "pct": 0.2
+          }
+        ],
+        "coverageCodes": [
+          "333318",
+          "339999"
+        ],
+        "coveragePct": 0.8,
+        "topPsc": {
+          "code": "6910",
+          "name": "Training Aids"
+        },
+        "totalMarket": 42000000
+      }
+    },
+    "get_pricing_intel": {
+      "_meta": {
+        "degraded": false,
+        "grounded": false
+      },
+      "pricing": null,
+      "queried": {
+        "naics": "333318"
+      }
+    },
+    "get_sba_goaling_share": {
+      "_meta": {
+        "basis": "synthetic fixture",
+        "degraded": false,
+        "fiscal_year": 2025,
+        "grounded": true,
+        "meets_small_business_goal": false,
+        "small_business_setaside_share": 21
+      },
+      "agency": "Department of the Army",
+      "fiscal_year": 2025,
+      "goals": [
+        {
+          "actual_setaside_pct": 21,
+          "category": "Small Business (prime)",
+          "gap_pct": -2,
+          "goal_pct": 23,
+          "meets_goal": false
+        }
+      ],
+      "total_obligated": 1000000000
+    },
+    "get_solicitation_incumbent": {
+      "_meta": {
+        "degraded": false,
+        "grounded": false
+      },
+      "incumbent": null
+    },
+    "search_past_contracts": {
+      "_meta": {
+        "count": 3,
+        "degraded": false,
+        "grounded": true
+      },
+      "awards": [
+        {
+          "agency": "Department of Defense",
+          "awardAmount": 3400000,
+          "awardId": "SYNAWD00101",
+          "awardType": "DEFINITIVE CONTRACT",
+          "description": "TRAINING AIDS AND DEVICES",
+          "endDate": "2026-09-30",
+          "naicsCode": "333318",
+          "pscCode": "6910",
+          "recipientName": "Synthetic Firm 04 LLC",
+          "startDate": "2023-10-01",
+          "subAgency": "Department of the Army",
+          "usaSpendingUrl": "https://www.usaspending.gov/award/SYNAWD00101"
+        },
+        {
+          "agency": "Department of Defense",
+          "awardAmount": 1100000,
+          "awardId": "SYNAWD00102",
+          "awardType": "DEFINITIVE CONTRACT",
+          "description": "TRAINING DEVICE SPARES",
+          "endDate": "2026-09-30",
+          "naicsCode": "333318",
+          "pscCode": "6910",
+          "recipientName": "Synthetic Firm 05 LLC",
+          "startDate": "2023-10-01",
+          "subAgency": "Department of the Army",
+          "usaSpendingUrl": "https://www.usaspending.gov/award/SYNAWD00102"
+        },
+        {
+          "agency": "Department of Defense",
+          "awardAmount": 700000,
+          "awardId": "SYNAWD00103",
+          "awardType": "DEFINITIVE CONTRACT",
+          "description": "TRAINING AIDS",
+          "endDate": "2026-09-30",
+          "naicsCode": "333318",
+          "pscCode": "6910",
+          "recipientName": "Synthetic Firm 06 LLC",
+          "startDate": "2023-10-01",
+          "subAgency": "Department of the Navy",
+          "usaSpendingUrl": "https://www.usaspending.gov/award/SYNAWD00103"
+        }
+      ]
+    }
+  }
+}

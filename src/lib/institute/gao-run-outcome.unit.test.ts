@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  decideGaoRunOutcome, GaoRunIssues, MAX_MESSAGES_PER_CATEGORY, MAX_REASON_CHARS, type GaoRunFacts,
+  decideGaoRunOutcome, gaoLaneCounts, gaoRssLaneComplete, GaoRunIssues, MAX_MESSAGES_PER_CATEGORY, MAX_REASON_CHARS, type GaoRunFacts,
 } from './gao-run-outcome';
 
 const clean: GaoRunFacts = {
@@ -74,5 +74,23 @@ describe('GaoRunIssues — concise reason with counts + first messages', () => {
     const cats = ['source_down', 'budget', 'ingest_failed', 'held_lookup_failed', 'reconcile_failed', 'blocked'] as const;
     for (const c of cats) { i.add(c, 'x'.repeat(500)); i.add(c, 'y'.repeat(500)); }
     expect(i.summary()!.length).toBeLessThanOrEqual(MAX_REASON_CHARS);
+  });
+});
+
+describe('the GAO freshness clock follows the GAO lane, not the oversight.gov lanes (2026-11-29)', () => {
+  it('oversight.gov down (406) but the GAO lane clean: the run is partial, yet the GAO lane is complete', () => {
+    const facts = { partial: false, failed: 0, blocked: 0, reconcileFailed: 0, sourceDown: 2, evidenceInserted: 3, freshnessStatus: 'current' };
+    expect(decideGaoRunOutcome(facts).verifiedComplete).toBe(false);
+    expect(gaoRssLaneComplete(facts)).toBe(true);
+  });
+  it('a GAO-lane budget cut, ingest failure, blocked history or reconcile failure keeps the clock frozen', () => {
+    const clean = { partial: false, failed: 0, blocked: 0, reconcileFailed: 0 };
+    expect(gaoRssLaneComplete({ ...clean, partial: true })).toBe(false);
+    expect(gaoRssLaneComplete({ ...clean, failed: 1 })).toBe(false);
+    expect(gaoRssLaneComplete({ ...clean, blocked: 1 })).toBe(false);
+    expect(gaoRssLaneComplete({ ...clean, reconcileFailed: 1 })).toBe(false);
+  });
+  it('the run note carries the GAO lane counts', () => {
+    expect(gaoLaneCounts({ seen: 25, processed: 25, inserted: 2, held: 23, failed: 0 })).toBe('gao_rss seen=25 processed=25 inserted=2 held=23 failed=0');
   });
 });

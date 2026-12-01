@@ -173,14 +173,14 @@ export async function assessMarketDepth(input: MarketDepthToolInput): Promise<Ma
         : grounded
         // Headline is CAPABLE depth, not raw market_depth (FM-03) — so a "wide but shallow" market
         // (many emerging, 0 capable) reads honestly as NOT met, with the emerging count as context.
-        ? `${capableDepth} CAPABLE small business(es) for NAICS ${naics}${input.set_aside ? ` (${input.set_aside})` : ''}${input.state ? ` in ${input.state}` : ''} → Rule of Two ${res!.ruleOfTwoMet === null ? 'COULD NOT BE ASSESSED (award-history lookup unavailable — do NOT report this as "not met")' : res!.ruleOfTwoMet ? 'MET (set-aside supportable)' : 'NOT met'}.${emergingCount ? ` ${emergingCount} emerging (registered, unproven) — the field is ${capableDepth < 2 && emergingCount >= 2 ? 'WIDE but SHALLOW' : 'developing'}.` : ''} Data as of ${res!.dataAsOf || 'n/a'}.`
+        ? `${capableDepth} CAPABLE small business(es) for NAICS ${naics}${input.set_aside ? ` (${input.set_aside})` : ''}${input.state ? ` in ${input.state}` : ''} → Rule of Two ${res!.ruleOfTwoMet === null ? 'COULD NOT BE ASSESSED (award-history lookup unavailable — do NOT report this as "not met")' : res!.ruleOfTwoMet ? 'MET (set-aside supportable)' : 'NOT met'}.${emergingCount ? ` ${emergingCount} emerging (registered, unproven) — the field is ${capableDepth < 2 && emergingCount >= 2 ? 'WIDE but SHALLOW' : 'developing'}.` : ''}`
         : `No capable small businesses found for NAICS ${naics}${input.set_aside ? ` (${input.set_aside})` : ''}. Rule of Two not met on this data.`,
       how_to_use: grounded
         ? 'Rule of Two = ≥2 CAPABLE small businesses (active_performer + capable) at a fair price → the requirement SHOULD be set aside. It is gated on capable_depth, NOT market_depth — EMERGING firms (registered but no proven performance) never satisfy the Rule of Two, though they show the field is developing. registered_only_count is shown separately and never counts. Use the tiered businesses list (active_performer > capable > emerging) for the memo.'
         : 'No grounded depth; report the Rule of Two as unmet rather than inventing vendors.',
       key_caveats: [
         'A determination is only as current as data_as_of (latest SAM entities sync); verify active registration before relying on it.',
-        'Set-aside eligibility uses SAM certifications: 8(a)/HUBZone are SBA-vetted; WOSB/SDVOSB/VOSB are self-certified — weight accordingly.',
+        'Set-aside eligibility uses SAM certifications. 8(a)/HUBZone can be confirmed from SBA\'s dated record; WOSB/EDWOSB/SDVOSB/VOSB are only listed in SAM here (SBA may certify them, but this data cannot confirm it). Each business carries certificationStatus (current / expired / unknown / not_confirmed) with a note: quote the note. An expired certification is in certificationsExpired, is NOT held, and is not in certifications[]. Never say "self-certified", and never "SBA-certified" without a current record.',
       ],
     };
   }
