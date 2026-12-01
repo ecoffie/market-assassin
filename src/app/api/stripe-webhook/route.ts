@@ -837,7 +837,9 @@ export async function POST(request: NextRequest) {
     try {
       const { subscriptionIdFromInvoice } = await import('@/lib/mcp/team-pools');
       const memSubId = subscriptionIdFromInvoice(invoice);
-      if (memSubId && (invoice.amount_paid ?? 0) > 0) {
+      // Unknown amount is not $0: only a known, positive amount counts as a paid membership invoice.
+      const memPaidCents = typeof invoice.amount_paid === 'number' ? invoice.amount_paid : null;
+      if (memSubId && memPaidCents !== null && memPaidCents > 0) {
         const memSub = await stripe.subscriptions.retrieve(memSubId);
         if (isMembershipProSubscription(memSub)) {
           const memCustId = typeof memSub.customer === 'string' ? memSub.customer : memSub.customer.id;
@@ -846,7 +848,7 @@ export async function POST(request: NextRequest) {
           const { getMemberStatus, applyMemberGrant } = await import('@/lib/admin/member-grants');
           const current = memEmail ? await getMemberStatus(memEmail) : null;
           const decision = planMembershipProGrant({
-            email: memEmail, isMembership: true, amountPaidCents: invoice.amount_paid ?? 0, currentTier: current?.tier ?? null,
+            email: memEmail, isMembership: true, amountPaidCents: memPaidCents, currentTier: current?.tier ?? null,
           });
           if (decision.action === 'grant' && memEmail) {
             const g = await applyMemberGrant({
@@ -1053,11 +1055,13 @@ export async function POST(request: NextRequest) {
     const alertCheckFailed = async (kind: string, email: string, detail?: string) => {
       if (checkFailedAlerted) return;
       checkFailedAlerted = true;
-      await sendOpsAlert({
+      const delivery = await sendOpsAlert({
         subject: `${kind} subscription ended but the other-source check failed: access KEPT, needs review`,
         html: `<p>${kind} subscription ${subscription.id} (${subscription.status}) ended for ${email}. The check for other live sources failed, so access was kept (fail safe). Review and revoke by hand if nothing else grants it.</p><p>Error: ${detail || 'unknown'}</p><p>Event: ${event.id}</p>`,
         alertKey: 'stripe_webhook_access_end_check_failed',
-      }).catch((e: unknown) => console.error('[stripe-webhook] ops alert failed (non-fatal):', e));
+      }).catch((e: unknown) => ({ ok: false as const, error: e instanceof Error ? e.message : String(e) }));
+      // The alert is the only signal a person gets (Stripe will not redeliver a 200): log loudly if it reached nobody.
+      if (!delivery?.ok) console.error('[stripe-webhook] ops alert NOT delivered (access kept, needs review):', email, delivery);
     };
     if (isMindyAppSubscription(subscription)) {
       if (!isTerminalStatus(subscription.status)) {
