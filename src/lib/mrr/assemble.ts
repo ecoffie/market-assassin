@@ -9,7 +9,7 @@
  * `[To be completed — Phase 2]` — the document structure stays intact and
  * nothing is faked.
  */
-import type { Section5 } from './section-5-taxonomy';
+import { naicsBasisWithAwardEvidence, type Section5 } from './section-5-taxonomy';
 import type { Section9 } from './section-9-history';
 import type { Section11 } from './section-11-suppliers';
 import type { Section12 } from './section-12-rule-of-two';
@@ -66,7 +66,7 @@ export function assembleMrr(
   fillSection12(blocks, collector, s12);
   fillSection11(blocks, collector, s11);
   fillSection9(blocks, parts, collector, s9);
-  fillSection5(blocks, collector, s5);
+  fillSection5(blocks, collector, s5, s9);
   fillSection1(blocks, req, generatedAt, runId);
 
   // ---------- Phase-2 markers on every out-of-scope section ----------
@@ -160,7 +160,7 @@ function fillSection12(blocks: string[], collector: EvidenceCollector, s12: Sect
     ...(s12.countedFamilies.length ? [paragraph(`Counted parent companies: ${listed}`)] : []),
     ...(s12.excluded.length ? [paragraph(`Not counted toward the Rule of Two: ${summarizeExclusions(s12.excluded)}`)] : []),
     ...(s12.countedFamilies.length
-      ? [paragraph(`Socioeconomic status of counted parent companies (from SAM): ${socioLines.join(' · ')}`)]
+      ? [paragraph(`Socioeconomic designations listed in SAM for the counted parent companies (SBA certification not confirmed here): ${socioLines.join(' · ')}`)]
       : []),
     paragraph(`Agency small-business context: ${goal.text}`),
     ...limitationParagraphs('§12 limitations', s12.limitations),
@@ -415,6 +415,15 @@ function fillSection9(
       const off = collector.render(`§9 Award ${n} offerors`, a.offerors);
       const amt = collector.render(`§9 Award ${n} amount`, a.amount, (v) => `${money(v.value)} — ${v.label}`);
       const amtFigure = a.amount.state === 'value' ? money((a.amount as { value: { value: number } }).value.value) : amt.text;
+      // The figure is labelled, and the award's other reported amounts sit under it with their own labels
+      // (obligated ≠ current award amount ≠ ceiling). Registered so the appendix carries the same values.
+      const amtLabel = a.amount.state === 'value' ? (a.amount as { value: { label: string } }).value.label : '';
+      const others = (a.otherAmounts ?? []).map((o) => `${money(o.value)} ${o.label}`);
+      if (others.length && a.contractNumber.state === 'value') {
+        collector.render(`§9 Award ${n} other amounts`, value(others.join('; '), a.contractNumber.evidence));
+      }
+      const amtSub = [amtLabel, ...others].filter(Boolean).join('; ');
+      const offText = off.state === 'unknown' ? '—¹' : `${off.text}${a.offerorsSource === 'parent_vehicle' ? ' (on the parent vehicle, not this order)' : ''}`;
       const pop = collector.render(`§9 Award ${n} period of performance`, a.periodOfPerformance);
 
       const desc = a.description ? collector.render(`§9 Award ${n} description`, a.description) : null;
@@ -437,8 +446,8 @@ function fillSection9(
           firstCell,
           tableCell(typ.text, WIDTHS[1]),
           tableCell(met.state === 'unknown' ? '—¹' : met.text, WIDTHS[2]),
-          tableCell(off.state === 'unknown' ? '—¹' : off.text, WIDTHS[3]),
-          tableCellAmount(amtFigure, '', WIDTHS[4]),
+          tableCell(offText, WIDTHS[3]),
+          tableCellAmount(amtFigure, amtSub, WIDTHS[4]),
           tableCell(pop.text, WIDTHS[5]),
         ],
         { cantSplit: true },
@@ -452,8 +461,11 @@ function fillSection9(
   const pred = collector.render('§9 Predecessor / incumbent', s9.predecessor);
   const after: string[] = [];
   after.push(paragraph(
-    '¹ — means USASpending did not report the procurement method or number of offers for that award. It is not zero. ' +
-    'Amounts are each award’s lifetime obligations to date, as reported by USASpending.',
+    '¹ — the procurement method or number of offers is not in the award data Mindy holds for that award (Mindy’s copy of ' +
+    'USAspending award transactions does not carry those fields). It is not zero. For the largest awards Mindy reads them ' +
+    'from the award’s own USAspending record, and an order’s figure taken from its parent vehicle is labelled as such. ' +
+    'Each amount is labelled: obligated (net dollars obligated to date), current award amount (base and exercised ' +
+    'options) or ceiling (base and all options). They are different figures and are never added together.',
   ));
   if (findingCell) after.push(paragraph(`Award history: ${findingCell.text}`));
   after.push(paragraph(`Predecessor / incumbent: ${pred.text}`));
@@ -467,7 +479,7 @@ function fillSection9(
   blocks.splice(tblIdx + scopeBanner.length + 1, 0, ...after);
 }
 
-function fillSection5(blocks: string[], collector: EvidenceCollector, s5: Section5): void {
+function fillSection5(blocks: string[], collector: EvidenceCollector, s5: Section5, s9?: Pick<Section9, 'awards'>): void {
   const s5Anchor = findAnchorIndex(blocks, '5. Taxonomy');
   let end = s5Anchor + 1;
   while (end < blocks.length && !blockText(blocks[end]).startsWith('6. Description')) end++;
@@ -477,7 +489,8 @@ function fillSection5(blocks: string[], collector: EvidenceCollector, s5: Sectio
   const naics = collector.render('§5 Primary NAICS', s5.primaryNaics);
   const naicsT = collector.render('§5 NAICS description', s5.naicsTitle);
   const size = collector.render('§5 SBA size standard', s5.sizeStandard, formatSizeStandard);
-  const basis = collector.render('§5 Basis for NAICS selection', s5.naicsBasis);
+  // MRR-03: the basis names the code's definition and the §9 award evidence, never prior use alone.
+  const basis = collector.render('§5 Basis for NAICS selection', s9 ? naicsBasisWithAwardEvidence(s5, s9.awards) : s5.naicsBasis);
   const market = collector.render('§5 Measured market total', s5.marketTotal, money);
   const cov = collector.render('§5 Cumulative coverage', s5.cumulativeCoveragePct, (v) => `${(v * 100).toFixed(0)}%`);
   const kw = collector.render('§5 Coverage keyword', s5.coverageKeyword);
@@ -488,6 +501,7 @@ function fillSection5(blocks: string[], collector: EvidenceCollector, s5: Sectio
     paragraph(`PSC: ${psc.text}   PSC Description: ${pscT.text}`),
     paragraph(`NAICS Code: ${naics.text}   Size Standard: ${size.text}`),
     paragraph(`NAICS Description / Index Category: ${naicsT.text}`),
+    ...(s5.naicsCrosswalkNote ? [paragraph(s5.naicsCrosswalkNote)] : []),
     paragraph(`Basis for NAICS selection: ${basis.text}`),
     paragraph(`Measured market for keyword "${kw.text}": ${market.text}; cumulative coverage ${cov.text}.`),
     paragraph(`Measurement basis: ${s5.marketBasis}`),

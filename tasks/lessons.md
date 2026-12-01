@@ -4,6 +4,10 @@ Rules and patterns to prevent repeated mistakes.
 
 ---
 
+## PDF claims: measure the real renderer output (Nov 22, 2026)
+
+**Always measure PDF page counts and layout on the real renderer's output (`/reports/<id>/pdf` or `renderStoredReportHtml`), not on hand-patched HTML, because a patch that missed one prose column left a table overflowing the page and produced a false "9 to 5 pages" claim for #2360 (production prints 7).**
+
 ## Saved-search alert status: report the search, then the named job (Oct 6, 2026)
 
 **Always report a customer's own search first and the job as "saved-search alerts", not a job-run status presented as "email delivery", because one failing search marks the whole run `error`.** A host told a customer "Mindy's email alerts are unreliable, last successful send Sept 29" while the same runs evaluated 118-134 searches and the provider accepted 46-48 alerts a day. Fixed in #1839 (`alert_status`, `job_status`), released with #1834/#1836/#1840.
@@ -593,7 +597,7 @@ curl "$next_url"
 3. Then batch enroll remaining
 4. Save email list to permanent file (not /tmp)
 
-**File saved:** `data/bootcamp-attendees-to-enroll.txt` (8,804 emails)
+**File saved:** `$MINDY_PRIVATE_DIR/bootcamp-attendees-to-enroll.txt` (private; not in the repository) (8,804 emails)
 
 ---
 
@@ -1474,3 +1478,8 @@ incomplete profile) for setup CTAs on free alert emails, then switch to "Welcome
 forever" with dashboard access — because Z: permanent beta banners train users to ignore
 you, and permanent nagging after a month punishes loyal email-only subscribers who still
 get value from alerts.**
+
+- **Always keep customer emails to the exact scope Eric asked for, not "helpfully" add related news (billing, cancellations) because each extra fact is a new thing the customer can react to.** (2026-10-24: asked for a credits-only email to a disputing customer; I added a paragraph about cancelled subscriptions.)
+- **Always pull FAR/CFR dollar thresholds from the live text (acquisition.gov / eCFR) before stating them, not from memory, because thresholds are inflation-adjusted and memory goes stale.** (2026-10-22: I quoted SDVOSB sole source as $4M/$7M; live FAR 19.1406 at FAC 2026-01 says $5M/$8.5M. Verified values now in `~/docs/govcon-data.md`.)
+
+- Always look up a customer and bring a data-backed recommendation for them to confirm, not an open question, because customers come to Mindy as the experts (Eric, 2026-11-07).
