@@ -11,7 +11,7 @@ import { createRoot } from 'react-dom/client';
 import { EXAMPLES, exampleCost } from './catalog-ui';
 
 vi.mock('@/components/public-site/MemberProof', () => ({ default: () => null }));
-vi.mock('@/components/app/authHeaders', () => ({ getMIApiHeaders: () => ({}) }));
+vi.mock('@/components/app/authHeaders', () => ({ getMIApiHeaders: () => ({}), hasMIAuth: () => false }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const JARGON = /\bFIND\b|horizons?|Opportunity Map|SAM\/Open|Open-only|\bp(25|50|75)\b|\bintel\b|\bBD\b|headless|\bCI\b|Opportunity says|_[a-z]/;
