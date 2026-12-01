@@ -61,8 +61,9 @@ export async function stampDibbsClocks(
       console.error('[sync-dibbs] clock write failed:', written.error.message);
       return null;
     }
-    // A filter that matches nothing returns error: null. That is not a write.
-    if ((written.count ?? 0) < 1) {
+    // A filter that matches nothing returns error: null. That is not a write. A missing count is
+    // unknown, so it is not proof of a write either.
+    if (written.count == null || written.count < 1) {
       console.error('[sync-dibbs] clock write failed: update matched 0 rows');
       return null;
     }

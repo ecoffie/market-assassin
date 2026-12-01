@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { freshnessBody, stampDibbsClocks } from './clock-stamp';
 
-function clockDb(opts: { readError?: string; writeError?: string; writeCount?: number; prior?: string | null }) {
+function clockDb(opts: { readError?: string; writeError?: string; writeCount?: number | null; prior?: string | null }) {
   return {
     from() {
       return {
@@ -27,7 +27,7 @@ function clockDb(opts: { readError?: string; writeError?: string; writeCount?: n
           return {
             async eq() {
               if (opts.writeError) return { error: { message: opts.writeError }, count: null };
-              return { error: null, count: opts.writeCount ?? 1 };
+              return { error: null, count: opts.writeCount === undefined ? 1 : opts.writeCount };
             },
           };
         },
@@ -55,6 +55,12 @@ describe('stampDibbsClocks', () => {
 
   it('an update that matches zero rows does not report the nonempty ingest as advanced', async () => {
     const stamped = await stampDibbsClocks(clockDb({ writeCount: 0 }), landed);
+    expect(stamped).toBeNull();
+    expect(freshnessBody(stamped, landed.recordsReceived).nonemptyIngestAdvanced).toBe(false);
+  });
+
+  it('an update with no count is unknown and does not report the nonempty ingest as advanced', async () => {
+    const stamped = await stampDibbsClocks(clockDb({ writeCount: null }), landed);
     expect(stamped).toBeNull();
     expect(freshnessBody(stamped, landed.recordsReceived).nonemptyIngestAdvanced).toBe(false);
   });
