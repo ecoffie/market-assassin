@@ -45,6 +45,12 @@ export interface PullReview {
   editorType?: string | null;
   /** A review body whose edit history could not be read. It does not count. */
   editUnchecked?: boolean;
+  /**
+   * GraphQL reviewThreads.isResolved for an inline comment.
+   * true: a P0/P1 in this thread does not block. false: it does.
+   * null: GraphQL could not say, so a P0/P1 still blocks.
+   */
+  threadResolved?: boolean | null;
 }
 
 export interface MergeGateInput {
@@ -58,7 +64,7 @@ export interface MergeGateInput {
   appId?: string | null;
   appSlug?: string | null;
   reviews?: PullReview[];
-  /** Repo variable CODEX_REVIEWER_LOGIN. Empty uses DEFAULT_CODEX_LOGIN. */
+  /** Only chatgpt-codex-connector[bot] is accepted. Empty means that bot. Any other value is refused. */
   codexLogin?: string | null;
 }
 
@@ -143,13 +149,20 @@ export type NativeCodexVerdict = 'PASS' | 'PASS WITH NITS' | 'FAIL' | null;
  * (still running, or a different SHA). 'invalid' when the JSON is missing,
  * unparsable, or missing a required field: that is not a PASS.
  */
+const CODEX_STATE_MARKER = '<!-- codex-review-state:v1 ';
+
 export function nativeCodexVerdict(body: string, headSha: string): NativeCodexVerdict | 'invalid' {
   if (!body.includes('<!-- codex-pull-request-review-summary -->')) return null;
-  const marker = 'codex-review-state:v1';
-  const at = body.indexOf(marker);
-  if (at < 0) return 'invalid';
-  const start = body.indexOf('{', at);
-  if (start < 0) return 'invalid';
+  const marks: number[] = [];
+  for (let from = 0; from < body.length;) {
+    const at = body.indexOf(CODEX_STATE_MARKER, from);
+    if (at < 0) break;
+    marks.push(at);
+    from = at + CODEX_STATE_MARKER.length;
+  }
+  if (marks.length !== 1) return 'invalid';
+  const start = marks[0]! + CODEX_STATE_MARKER.length;
+  if (body[start] !== '{') return 'invalid';
   let depth = 0;
   let end = -1;
   for (let i = start; i < body.length; i++) {
@@ -243,7 +256,7 @@ export function codexApproved(reviews: PullReview[], login: string | null | unde
   const latest = verdicts.at(-1);
   if (!latest) return { ok: false, reason: `no ${who} verdict on ${headSha.slice(0, 9)}` };
   if (latest.verdict === 'FAIL') return { ok: false, reason: `${who} verdict on ${headSha.slice(0, 9)} is FAIL` };
-  if (onHead.some((r) => unresolvedBlockingFinding(r.body ?? ''))) return { ok: false, reason: `${who} has an unresolved P0 or P1 on ${headSha.slice(0, 9)}` };
+  if (onHead.some((r) => r.threadResolved !== true && unresolvedBlockingFinding(r.body ?? ''))) return { ok: false, reason: `${who} has an unresolved P0 or P1 on ${headSha.slice(0, 9)}` };
   if (latest.verdict !== 'PASS' && latest.verdict !== 'PASS WITH NITS') return { ok: false, reason: `no ${who} verdict on ${headSha.slice(0, 9)}` };
   return { ok: true, reason: `${who} verdict ${latest.verdict} on ${headSha.slice(0, 9)}` };
 }

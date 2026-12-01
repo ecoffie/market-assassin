@@ -9,7 +9,7 @@ import { codexTimestamps, type PullReview } from './merge-gate';
 
 interface Actor { login: string; type?: string | null }
 interface Via { slug?: string | null }
-interface Edit { lastEditedAt: string | null; editorLogin: string | null; editorType: string | null }
+interface Edit { lastEditedAt: string | null; editorLogin: string | null; editorType: string | null; threadResolved?: boolean }
 
 const QUERY = `query($owner:String!,$name:String!,$number:Int!,$cursor:String) {
   repository(owner:$owner, name:$name) {
@@ -38,7 +38,7 @@ const INLINE_QUERY = `query($owner:String!,$name:String!,$number:Int!,$cursor:St
     pullRequest(number:$number) {
       reviewThreads(first:50, after:$cursor) {
         pageInfo { hasNextPage endCursor }
-        nodes { comments(first:100) { nodes { databaseId lastEditedAt editor { login __typename } } } }
+        nodes { isResolved comments(first:100) { nodes { databaseId lastEditedAt editor { login __typename } } } }
       }
     }
   }
@@ -100,9 +100,9 @@ export async function fetchCodexEdits(token: string, repo: string, pr: number): 
     }
     cursor = null;
     for (let page = 0; page < 10; page++) {
-      const data = await gql(token, INLINE_QUERY, { owner, name, number: pr, cursor }) as { repository: { pullRequest: { reviewThreads: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: Array<{ comments: { nodes: Array<{ databaseId: number; lastEditedAt?: string | null; editor?: { login?: string | null; __typename?: string | null } | null } | null> } } | null> } } } };
+      const data = await gql(token, INLINE_QUERY, { owner, name, number: pr, cursor }) as { repository: { pullRequest: { reviewThreads: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: Array<{ isResolved?: boolean; comments: { nodes: Array<{ databaseId: number; lastEditedAt?: string | null; editor?: { login?: string | null; __typename?: string | null } | null } | null> } } | null> } } } };
       const conn = data.repository.pullRequest.reviewThreads;
-      for (const thread of conn.nodes) for (const node of thread?.comments.nodes ?? []) if (node?.databaseId) map.set(node.databaseId, asEdit(node));
+      for (const thread of conn.nodes) for (const node of thread?.comments.nodes ?? []) if (node?.databaseId) map.set(node.databaseId, { ...asEdit(node), threadResolved: thread?.isResolved === true });
       if (!conn.pageInfo.hasNextPage) break;
       cursor = conn.pageInfo.endCursor;
     }
@@ -150,8 +150,10 @@ export async function readCodexThread(token: string | null, repo: string, pr: nu
     const batch = await rest<Array<{ id: number; user: Actor | null; body?: string | null; commit_id?: string | null; created_at?: string; updated_at?: string; performed_via_github_app?: Via | null }>>(token, `repos/${repo}/pulls/${pr}/comments?per_page=100&page=${page}`);
     for (const c of batch) {
       if (!c.user || !c.created_at) continue;
+      const known = edits?.get(c.id);
       out.push({
         login: c.user.login, state: 'COMMENTED', commitId: c.commit_id ?? null, body: c.body ?? '', userType: c.user.type ?? null, appSlug: c.performed_via_github_app?.slug ?? null,
+        threadResolved: edits && known && known.threadResolved !== undefined ? known.threadResolved : null,
         ...stamp(c.id, c.created_at, c.updated_at, edits, false),
       });
     }

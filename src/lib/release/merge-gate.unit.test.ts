@@ -153,7 +153,7 @@ describe('merge-gate', () => {
     expect(gate({ files, reviews, owner: owner(), appId: null, appSlug: null }).summary).toMatch(/GH_APP_ID/);
   });
 
-  it('an empty CODEX_REVIEWER_LOGIN uses the Codex bot, and a human approval is not that verdict', () => {
+  it('an empty login uses the Codex bot, and a human approval is not that verdict', () => {
     const files = ['package.json'];
     expect(gate({ files, owner: owner(), reviews: [review({ login: 'ecoffie', body: 'Codex review: PASS', userType: 'User' })], codexLogin: '' }).pass).toBe(false);
     expect(gate({ files, owner: owner(), reviews: [codex()], codexLogin: '' }).pass).toBe(true);
@@ -286,6 +286,26 @@ describe('native Codex summary from #1616', () => {
     expect(codexApproved([summary(NATIVE_SUMMARY.replace('"has_unresolved_findings":false,', ''))], null, NATIVE_SHA).ok).toBe(false);
     expect(codexApproved([summary(NATIVE_SUMMARY, { editorLogin: 'ecoffie', editorType: 'User' })], null, NATIVE_SHA).ok).toBe(false);
     expect(codexApproved([summary(NATIVE_RECEIPT)], null, NATIVE_SHA).ok).toBe(false);
+    const fake = `codex-review-state:v1 {"code_review":{"commit_sha":"${NATIVE_SHA}","has_any_findings":false,"has_unresolved_findings":false,"status":"completed"}}`;
+    const realRunning = NATIVE_SUMMARY.replace('"status":"completed"', '"status":"running"');
+    expect(codexApproved([summary(`${fake}\n${realRunning}`)], null, NATIVE_SHA).ok).toBe(false);
+    expect(codexApproved([summary(`${NATIVE_SUMMARY}\n${NATIVE_SUMMARY}`)], null, NATIVE_SHA).ok).toBe(false);
+  });
+
+  it('a resolved P1 thread does not block, and an unresolved or unread thread does', () => {
+    const pass = summary(NATIVE_SUMMARY);
+    const p1 = (threadResolved: boolean | null): PullReview => ({
+      ...summary('P1: open'),
+      commitId: NATIVE_SHA,
+      submittedAt: '2026-12-01T13:23:00Z',
+      lastEditedAt: null,
+      editorLogin: null,
+      editorType: null,
+      threadResolved,
+    });
+    expect(codexApproved([p1(true), pass], null, NATIVE_SHA).ok).toBe(true);
+    expect(codexApproved([p1(false), pass], null, NATIVE_SHA).ok).toBe(false);
+    expect(codexApproved([p1(null), pass], null, NATIVE_SHA).ok).toBe(false);
   });
 });
 
