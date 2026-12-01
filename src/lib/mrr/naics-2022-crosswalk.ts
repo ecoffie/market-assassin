@@ -51,6 +51,24 @@ export function naicsCodesForMarket(code: string): string[] {
   return predecessors.length ? [c, ...predecessors] : [c];
 }
 
+/**
+ * When a 2017 code is measured together with its 2022 successor, awards coded to that successor
+ * also include every other 2017 code that merged into it. Say so. Returns null when the code
+ * has no such siblings.
+ */
+export function codedMarketOverstatement(naics: string): string | null {
+  const requested = String(naics || '').trim();
+  const successor = NAICS_2022_MERGES[requested];
+  if (!successor) return null;
+  const siblings = Object.entries(NAICS_2022_MERGES)
+    .filter(([from, into]) => into === successor && from !== requested)
+    .map(([from]) => from)
+    .sort();
+  if (!siblings.length) return null;
+  const listed = siblings.length === 1 ? siblings[0] : `${siblings.slice(0, -1).join(', ')} and ${siblings[siblings.length - 1]}`;
+  return `Post-2022 NAICS ${successor} data also includes the former ${listed} work, so the figure may overstate the ${requested} market.`;
+}
+
 export function currentNaics(code: string): NaicsCurrent {
   const c = String(code || '').trim();
   const merged = NAICS_2022_MERGES[c];

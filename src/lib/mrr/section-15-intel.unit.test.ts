@@ -363,6 +363,23 @@ describe('§15 reuses §12\'s set-aside assessment (Reviewer B, #2870)', () => {
 });
 });
 
+describe('§15 coded market: 333318 discloses the 2022 successor overstatement', () => {
+  it('says post-2022 333310 also includes former 333314 and 333316 work', async () => {
+    const s = await buildSection15({ ...REQ, naics: '333318', psc: '6910' }, '333318', S5_OK, S12_OK, {
+      codedMarketLookup: async (q) => ({ ok: true, obligated: 61_000_000, awardCount: 12, recipients: 3, top: [{ uei: 'A', name: 'A Co', obligated: 40_000_000 }], query: q, retrievedAt: '2026-11-30T00:00:00.000Z' }),
+    });
+    const text = s.limitations.join('\n');
+    expect(text).toMatch(/Post-2022 NAICS 333310 data also includes the former 333314 and 333316 work, so the figure may overstate the 333318 market/);
+  });
+
+  it('a code with no 2022 successor does not carry that disclosure', async () => {
+    const s = await buildSection15(REQ, '541512', S5_OK, S12_OK, {
+      codedMarketLookup: async (q) => ({ ok: true, obligated: 1, awardCount: 1, recipients: 1, top: [], query: q, retrievedAt: '2026-11-30T00:00:00.000Z' }),
+    });
+    expect(s.limitations.join('\n')).not.toMatch(/333314|333316|overstate the 541512/);
+  });
+});
+
 describe('§15 coded market: an unresolved agency is Unknown, never zero', () => {
   it('names the agency that did not match and does not report 0', async () => {
     const { codedMarketFields } = await import('./section-15-intel');

@@ -14,7 +14,7 @@ import { callTool, metaDegraded, metaGrounded, type ToolCall } from './mindy-cli
 import { degraded, unknown, unknownFromError, value } from './grounding';
 import { marketScopeFromRequirement, retrievalManifest, type RetrievalManifest } from './market-scope';
 import { queryCodedMarket, type CodedMarketLookup, type CodedMarketResult } from './coded-market';
-import { naicsCodesForMarket } from './naics-2022-crosswalk';
+import { codedMarketOverstatement, naicsCodesForMarket } from './naics-2022-crosswalk';
 import { evidence as makeEvidence, trueZero } from './grounding';
 
 const SUPPORTING_NOT_IGE = 'supporting data, not the Government estimate';
@@ -569,11 +569,15 @@ function buildLimitations(
     'the award record carries no business-size or set-aside field, so the small-business and socioeconomic lines come from §12\'s evaluated firms, not from the coded market',
   );
 
-  return [
+  const lines = [
     `Measured facts: ${measured.length ? measured.join('; ') : 'none established in this build'}.`,
     `Estimates / proxies: ${estimates.join('; ')}.`,
     `Unknowns: ${unknowns.length ? unknowns.join('; ') : 'none recorded'}.`,
   ];
+  // One IN-list covers every year, so a 2022 successor also contains the other 2017 codes that merged into it.
+  const overstatement = codedMarketOverstatement(req.naics ?? '');
+  if (overstatement) lines.push(overstatement);
+  return lines;
 }
 
 export async function buildSection15(
