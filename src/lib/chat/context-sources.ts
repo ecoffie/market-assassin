@@ -106,7 +106,7 @@ export const LEDGER_MAX_ITEMS = 50;
 const KEY_RE = /^[A-Za-z0-9][A-Za-z0-9._:\-/]{2,63}$/;
 
 /** Tools whose results are the caller's own (or an authorized client's) account data. */
-export const PRIVATE_SOURCE_TOOLS: ReadonlySet<string> = new Set(['get_my_pipeline', 'search_my_vault', 'draft_proposal', 'draft_proposal_section', 'find_my_documents', 'create_document']);
+export const PRIVATE_SOURCE_TOOLS: ReadonlySet<string> = new Set(['get_my_pipeline', 'search_my_vault', 'draft_proposal', 'draft_proposal_section', 'find_my_documents', 'create_document', 'create_email_draft']);
 
 const TOOL_LABELS: Record<string, string> = {
   get_expiring_contracts: 'Expiring contracts (USASpending via Mindy recompete data)',
@@ -367,7 +367,8 @@ export function citationsFromSources(sources: ContextSource[]): Array<{ title: s
     if (seen.has(dedupe)) continue;
     seen.add(dedupe);
     out.push({
-      title: s.asOf ? `${s.label} · ${labelledSourceDate(s.asOf)}` : s.label,
+      // Source name only (Eric, 2026-11-27: no data-freshness dates in front of the customer); asOf stays in the ledger.
+      title: s.label,
       url: s.ref?.url ?? null,
       doc_type: s.kind === 'account_record' ? 'mindy_account_data' : 'mindy_federal_data',
       source_path: s.id,

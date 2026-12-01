@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { authedFetch } from '@/components/app/authHeaders';
+import { confirmDialog } from '@/components/app/ConfirmDialog';
 
 interface Comment {
   id: string;
@@ -77,7 +78,7 @@ export default function CommentsSection({ pipelineId, email }: CommentsSectionPr
   };
 
   const handleDelete = async (commentId: string) => {
-    if (!confirm('Delete this comment?')) return;
+    if (!(await confirmDialog({ title: 'Delete this comment?', confirmLabel: 'Delete', cancelLabel: 'Keep it', danger: true }))) return;
 
     try {
       const res = await authedFetch('/api/app/comments', email, {

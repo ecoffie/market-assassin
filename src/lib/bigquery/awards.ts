@@ -15,6 +15,7 @@ import { kv } from '@vercel/kv';
 import { seoLiveBqEnabled } from '@/lib/seo/live-bq';
 import { allowAwardColdLookup } from '@/lib/seo/award-cold-budget';
 import { recordColdOutcome } from '@/lib/seo/lookup-metrics';
+import { currentFederalFiscalYear } from '@/lib/contractor/award-history-shape';
 
 export interface AwardListRow {
   award_id: string;
@@ -88,7 +89,7 @@ export async function getLatestAwards(limit = 50, opts: { liveBq?: boolean; forc
         description
       FROM ${BQ_TABLES.awards}
       WHERE obligation_amount > 0
-        AND fiscal_year >= ${new Date().getFullYear() - 1}
+        AND fiscal_year >= ${currentFederalFiscalYear() - 1}
       ORDER BY action_date DESC
       LIMIT @limit
     `,

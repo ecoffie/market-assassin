@@ -11,6 +11,7 @@
  * says "$0 today" (the charge only comes after 14 days).
  * The credit-only MCP plans keep their own page at /mcp/pricing.
  */
+import { TEAM_SEAT_CREDITS_PER_USER, teamSeatPlan, teamSeatAnnualOffer, isMindyDayPricing } from '@/lib/billing/team-seat-plans';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import MemberProof from '@/components/public-site/MemberProof';
@@ -39,7 +40,7 @@ type Plan = {
   cta: string; href: string; outline?: boolean;
   lead: string; base: string; features: Feature[];
   /** Omitted = no allowance to show (never a made-up number). */
-  usage?: [title: string, detail: string];
+  usage?: [title: string, detail: React.ReactNode];
   /** A non-trial button that still takes money (gets the no-refund note). */
   takesPayment?: boolean;
   footer?: React.ReactNode;
@@ -200,11 +201,17 @@ export function TeamSeatToggle({ value, onChange }: { value: TeamSeatOptionId; o
 type Cell = boolean | string;
 type CompareGroup = [group: string, rows: Array<[label: React.ReactNode, pro: Cell, team: Cell, ent: Cell]>];
 
-export default function SimplePricing({ proCredits, teamCredits, forecastsLabel, faqs, creditPlans = [] }: {
+export default function SimplePricing({ proCredits, teamCredits, forecastsLabel, faqs, creditPlans = [], promoLine = null }: {
   proCredits: number; teamCredits: number; forecastsLabel: string; faqs: { q: string; a: string }[];
   creditPlans?: CreditPlan[];
+  /** Mindy Day annual promo line, decided SERVER-side (mindyDayPromoLine); null = window closed. */
+  promoLine?: string | null;
 }) {
-  const [annual, setAnnual] = useState(false);
+  // Mindy Day (owner, 2026-11-28): while the deal window is open the page opens on Annual, so the
+  // doubled credits show without a click. Outside the window it opens on Monthly as before.
+  const [annual, setAnnual] = useState(!!promoLine);
+  // Mindy Day deal: the server decides the window (promoLine non-null = open). Doubling shows on annual cards only.
+  const promoAnnual = !!promoLine && annual;
   // Team seat card (held behind NEXT_PUBLIC_TEAM_SEAT_PRICING until Eric approves). Display only.
   const seatOn = isTeamSeatPricingEnabled();
   const [seatId, setSeatId] = useState<TeamSeatOptionId>(TEAM_SEAT_PRICING.defaultOption);
@@ -240,6 +247,8 @@ export default function SimplePricing({ proCredits, teamCredits, forecastsLabel,
     return () => { live = false; };
   }, []);
   const maxPct = pctOff(TEAM_ANNUAL_USD, TEAM_MONTHLY_USD);
+  // Seat plan for the chosen Team size (annual prices + Stripe ids live in team-seat-plans.ts).
+  const seatPlan = seatOpt ? teamSeatPlan(seatOpt.seats) : null;
 
   const basePlans: Plan[] = [
     {
@@ -256,7 +265,9 @@ export default function SimplePricing({ proCredits, teamCredits, forecastsLabel,
         ['Market research', 'Who buys, who wins and what they spend.'],
         ['Mindy in your AI', 'Use Mindy inside Claude, ChatGPT or Cursor.'],
       ],
-      usage: ['Monthly usage included', `${fmt(proCredits)} credits / month`],
+      usage: ['Monthly usage included', promoAnnual
+        ? <><s>{fmt(proCredits)}</s> {fmt(proCredits * 2)} credits / month in your first year <span data-mindy-day-card>(Mindy Day deal)</span></>
+        : `${fmt(proCredits)} credits / month`],
     },
     {
       name: 'Team', tag: 'Built for business development teams working several markets at once.',
@@ -271,7 +282,9 @@ export default function SimplePricing({ proCredits, teamCredits, forecastsLabel,
         ['Team dashboard and roles', 'See who is working what.'],
         ['Onboarding call', 'We set up your markets with you.'],
       ],
-      usage: ['Monthly usage included', `${fmt(teamCredits)} credits / month, shared by the team`],
+      usage: ['Monthly usage included', promoAnnual
+        ? <><s>{fmt(teamCredits)}</s> {fmt(teamCredits * 2)} credits / month, shared by the team, in your first year <span data-mindy-day-card>(Mindy Day deal)</span></>
+        : `${fmt(teamCredits)} credits / month, shared by the team`],
       footer: <>10 or more users? <a href={SALES_URL}>Talk to us for a volume quote</a></>,
     },
     {
@@ -288,25 +301,36 @@ export default function SimplePricing({ proCredits, teamCredits, forecastsLabel,
     },
   ];
 
-  // Team seat card (owner mockup): the chosen size sets the Team card's price, button and first
-  // feature. Monthly only, no trial line, no credit allowance (none approved — never a made-up
-  // number). The button goes to its configured checkout, or to sales while that is empty.
-  const withSeats = (p: Plan): Plan => (p.name !== 'Team' || !seatOpt ? p : {
-    ...p,
-    featured: true,
-    price: `$${fmt(seatOpt.monthlyUsd)}`,
-    was: undefined,
-    per: seatOpt.per,
-    trial: false,
-    takesPayment: teamSeatTakesPayment(seatOpt),
-    cta: seatOpt.cta,
-    href: teamSeatCtaHref(seatOpt),
-    lead: TEAM_SEAT_PRICING.lead,
-    base: TEAM_SEAT_PRICING.base,
-    features: [seatOpt.firstFeature, ...TEAM_SEAT_PRICING.features],
-    usage: undefined,
-    footer: undefined,
-  });
+  // Team seat card (owner mockup): the chosen size sets the Team card's price, button, first
+  // feature and credits. Monthly or yearly (33% off) follows the Monthly/Annual toggle.
+  const withSeats = (p: Plan): Plan => {
+    if (p.name !== 'Team' || !seatOpt || !seatPlan) return p;
+    // Yearly price: Mindy Day week = 2 months free, otherwise 33% off (team-seat-plans.ts).
+    const offer = teamSeatAnnualOffer(seatPlan.seats);
+    const yearly = annual && !!offer.priceId;
+    const credits = seatPlan.credits;
+    return {
+      ...p,
+      featured: true,
+      price: yearly ? `$${fmt(Math.round(offer.usd / 12))}` : `$${fmt(seatOpt.monthlyUsd)}`,
+      was: yearly ? `$${fmt(seatOpt.monthlyUsd)}` : undefined,
+      per: yearly
+        ? `/ mo, billed annually ($${fmt(offer.usd)} / year${offer.mindyDay ? ', 2 months free' : ''}). Add seats any time.`
+        : seatOpt.per,
+      trial: false,
+      takesPayment: teamSeatTakesPayment(seatOpt),
+      cta: seatOpt.cta,
+      href: yearly ? `/api/checkout/team-seats?seats=${seatOpt.seats}&billing=annual` : teamSeatCtaHref(seatOpt),
+      lead: TEAM_SEAT_PRICING.lead,
+      base: TEAM_SEAT_PRICING.base,
+      features: [seatOpt.firstFeature, ...TEAM_SEAT_PRICING.features],
+      // Same number the grant uses (team-seat-plans.ts: seats x TEAM_SEAT_CREDITS_PER_USER).
+      usage: ['Monthly usage included', yearly && promoLine
+        ? <><s>{fmt(credits)}</s> {fmt(credits * 2)} credits / month, shared by the team, in your first year <span data-mindy-day-card>(Mindy Day deal)</span></>
+        : `${fmt(credits)} credits / month, shared by the team`],
+      footer: undefined,
+    };
+  };
   const plans = applyCurrentPlan(basePlans.map(withSeats), me);
   const byName = Object.fromEntries(plans.map((p) => [p.name, p]));
 
@@ -331,7 +355,7 @@ export default function SimplePricing({ proCredits, teamCredits, forecastsLabel,
       ['Use Mindy in Claude, ChatGPT or Cursor', true, true, true],
       // Seat variant: today's Team allowance belongs to today's $499 plan, and no per-seat allowance
       // is approved, so the Team cell says so instead of showing a number (unknown is never zero).
-      ['Monthly credits', `${fmt(proCredits)}`, seatOn ? 'To be confirmed' : `${fmt(teamCredits)}, shared`, 'Custom'],
+      ['Monthly credits', `${fmt(proCredits)}`, seatOn ? `${fmt(TEAM_SEAT_CREDITS_PER_USER)} per user, shared` : `${fmt(teamCredits)}, shared`, 'Custom'],
       ['High-volume API and data feeds', false, false, true],
     ]],
     ['Team', [
@@ -353,13 +377,32 @@ export default function SimplePricing({ proCredits, teamCredits, forecastsLabel,
   return (
     <main className="sp">
       <style dangerouslySetInnerHTML={{ __html: CSS }} />
+      {/* Mindy Day special (owner, 2026-11-28): "the most obvious thing on the page". Server decides the
+          window (promoLine non-null = open); outside it nothing renders. Inline styles so the flag-off
+          markup stays byte-for-byte (SimplePricing.team-seat.unit.test.tsx). */}
+      {promoLine && (
+        <aside
+          className="promo" data-mindy-day-promo aria-label="Mindy Day special"
+          style={{ margin: '0 0 36px', padding: '32px 20px', textAlign: 'center', background: 'var(--mp-navy)', color: 'var(--mp-surface)', borderRadius: 16 }}
+        >
+          <p style={{ margin: '0 0 10px', font: '700 13px var(--mp-font-sans)', letterSpacing: '.12em', textTransform: 'uppercase', color: 'var(--mp-surface)' }}>Mindy Day special · ends Dec 5</p>
+          <p style={{ margin: '0 0 12px', font: '700 clamp(28px, 5vw, 44px)/1.15 var(--mp-font-serif)', color: 'var(--mp-surface)' }}>Double credits for a full year</p>
+          {/* Seat Team credits depend on the size (seats x 1,500), so the Team figure is a range. */}
+          <p style={{ maxWidth: 680, margin: '0 auto', font: '400 17px/1.5 var(--mp-font-sans)', color: 'var(--mp-surface)' }}>
+            {seatOn ? `Start an annual plan by Dec 5 and get double credits every month of your first paid year: ${fmt(proCredits * 2)} a month on Pro, and ${fmt(2 * TEAM_SEAT_CREDITS_PER_USER * 2)} to ${fmt(5 * TEAM_SEAT_CREDITS_PER_USER * 2)} on Team depending on team size.` : promoLine}
+          </p>
+          <a href="#plans" data-mindy-day-cta onClick={() => setAnnual(true)}
+            style={{ display: 'inline-block', marginTop: 18, borderRadius: 10, padding: '12px 22px', background: 'var(--mp-surface)', color: 'var(--mp-navy)', font: '700 15px var(--mp-font-sans)', textDecoration: 'none' }}
+          >See the annual plans</a>
+        </aside>
+      )}
       {seatOn ? (
         <>
           {/* Own style tag, so the live page's CSS (and its rendered output) is untouched when off. */}
           <style dangerouslySetInnerHTML={{ __html: SEAT_CSS }} />
           <section className="hero" data-testid="seat-pricing-header">
             <h1>{TEAM_SEAT_PRICING.header.title}</h1>
-            <p className="sub">{TEAM_SEAT_PRICING.header.sub}</p>
+            <p className="sub">{isMindyDayPricing() ? TEAM_SEAT_PRICING.header.subMindyDay : TEAM_SEAT_PRICING.header.sub}</p>
             {me && <p className="you">You&apos;re on the <b>{PLAN_NAME[me]}</b> plan.{me !== 'free' && <> <a href={BILLING_URL}>Manage billing</a></>}</p>}
           </section>
         </>
@@ -380,11 +423,10 @@ export default function SimplePricing({ proCredits, teamCredits, forecastsLabel,
       </section>
       )}
 
-      {/* The seat variant is monthly only (owner mockup: "Monthly. Annual plans include training and onboarding."). */}
-      {!seatOn && (
+      {(
       <div className="toggle" role="group" aria-label="Billing period">
         <button type="button" className={!annual ? 'on' : ''} aria-pressed={!annual} onClick={() => setAnnual(false)}>Monthly</button>
-        <button type="button" className={annual ? 'on' : ''} aria-pressed={annual} onClick={() => setAnnual(true)}>Annual (up to {maxPct}% off)</button>
+        <button type="button" className={annual ? 'on' : ''} aria-pressed={annual} onClick={() => setAnnual(true)}>Annual (up to {maxPct}% off){promoLine ? ' · 2× credits' : ''}</button>
       </div>
       )}
 
@@ -396,9 +438,13 @@ export default function SimplePricing({ proCredits, teamCredits, forecastsLabel,
             {p.name === 'Team' && seatOpt && !p.current && <TeamSeatToggle value={seatOpt.id} onChange={setSeatId} />}
             {p.price ? (
               <div className="price"><span className="now">{p.price}</span>{p.was && <span className="was">{p.was}</span>}</div>
-            ) : (
-              <div className="price"><span className="now sales">Speak to sales</span></div>
+            ) : null}
+            {promoAnnual && p.price && p.name !== 'Enterprise' && (
+              <p data-mindy-day-card-tag style={{ margin: '6px 0 0', display: 'inline-block', alignSelf: 'flex-start', padding: '4px 10px', borderRadius: 999, background: 'var(--mp-navy)', color: 'var(--mp-surface)', font: '700 12px var(--mp-font-sans)' }}>Mindy Day special: 2× credits</p>
             )}
+            {!p.price ? (
+              <div className="price"><span className="now sales">Speak to sales</span></div>
+            ) : null}
             <p className="per">{p.per}</p>
             {p.trial && <p className="trial"><b>$0 today</b> · 14 days free</p>}
             {p.current
