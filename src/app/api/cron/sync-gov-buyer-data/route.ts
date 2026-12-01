@@ -51,7 +51,15 @@ import { reportCronOutcome } from '@/lib/cron-self-report';
 const CRON_JOB_NAME = 'sync-decision-makers';
 import { createClient } from '@supabase/supabase-js';
 import { searchEntities } from '@/lib/sam/entity-api';
+import {
+  SAM_ENTITY_JOB,
+  dedupeEntityRowsByUei,
+  entityPullStampsDecisionMakers,
+  entitySliceCheckpoint,
+  entitySyncOutcome,
+} from '@/lib/sam/entity-sync-outcome';
 import { runDecisionMakersSync } from '@/lib/gov-contacts/buyer-contact-run';
+import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
 
 // The contacts drain runs under a soft wall-clock budget (budgetMs, default 210s). Without an
 // explicit ceiling the platform default would kill the run BEFORE the checkpoint write at the
@@ -168,15 +176,17 @@ async function syncEntities() {
   // (bug 2026-06-04: checkpoints never advanced, table stuck re-pulling
   // pages 1-5). A non-null sentinel makes the conflict target work.
   for (const naics of SEED_NAICS) {
-    await sb.from('sam_entities_sync_state')
+    const { error: seedErr } = await sb.from('sam_entities_sync_state')
       .upsert({ naics_code: naics, state_code: 'ALL' }, { onConflict: 'naics_code,state_code', ignoreDuplicates: true });
+    if (seedErr) errors.push(`seed ${naics}: ${seedErr.message}`);
   }
 
-  const { data: slices } = await sb
+  const { data: slices, error: sliceErr } = await sb
     .from('sam_entities_sync_state')
     .select('*')
     .order('last_synced_at', { ascending: true, nullsFirst: true })
     .limit(ENTITY_SLICES_PER_RUN);
+  if (sliceErr) errors.push(`checkpoint read: ${sliceErr.message}`);
 
   const debug: Array<Record<string, unknown>> = [];
   for (const slice of slices || []) {
@@ -192,6 +202,7 @@ async function syncEntities() {
       let sliceRows = 0;
       let totalCount = slice.total_records || 0;
       let hasMore = true;
+      let sliceError: string | null = null;
       for (let p = 0; p < ENTITY_PAGES_PER_SLICE && hasMore; p++) {
         const result = await searchEntities({
           naicsCode: slice.naics_code,
@@ -204,12 +215,16 @@ async function syncEntities() {
         totalCount = result.totalCount;
         hasMore = result.hasMore;
 
-        const rows = result.entities.filter((e) => e.ueiSAM).map(entityToRow);
+        const rows = dedupeEntityRowsByUei(result.entities.filter((e) => e.ueiSAM).map(entityToRow));
         if (rows.length) {
           const { error } = await sb
             .from('sam_entities')
             .upsert(rows, { onConflict: 'uei', ignoreDuplicates: false });
-          if (error) { errors.push(`entities ${slice.naics_code} p${page}: ${error.message}`); break; }
+          if (error) {
+            sliceError = `entities ${slice.naics_code} p${page}: ${error.message}`;
+            errors.push(sliceError);
+            break;
+          }
           upserted += rows.length;
           sliceRows += rows.length;
         }
@@ -220,13 +235,12 @@ async function syncEntities() {
 
       // Advance / complete the checkpoint. last_page = next page to fetch;
       // reset to 0 when we've swept the whole NAICS so it re-checks later.
+      // A failed page keeps last_page on the last page that landed, so the next run retries it.
       const done = !hasMore;
       await sb.from('sam_entities_sync_state').update({
-        last_page: done ? 0 : page - 1,
+        ...entitySliceCheckpoint({ done, nextPage: page - 1, sliceError }),
         total_records: totalCount,
         entities_upserted: (slice.entities_upserted || 0) + sliceRows,
-        status: done ? 'complete' : 'in_progress',
-        last_error: null,
         last_synced_at: new Date().toISOString(),
       }).eq('id', slice.id);
     } catch (err) {
@@ -260,8 +274,8 @@ export async function GET(request: NextRequest) {
   // (2026-09-15T02:00:27Z) — registered, enabled, firing on time, and unable to authenticate.
   // Matches the shape used by every other dispatcher-run job (see fco-roster-watch).
   const auth = request.headers.get('authorization');
-  const isVercelCron = request.headers.get('x-vercel-cron') === '1';
-  const isDispatcher = Boolean(process.env.CRON_SECRET) && auth === `Bearer ${process.env.CRON_SECRET}`;
+  const isVercelCron = hasValidCronSecret(request);
+  const isDispatcher = Boolean(process.env.CRON_SECRET) && hasValidCronSecret(request);
   const password = searchParams.get('password');
   if (!isVercelCron && !isDispatcher && password !== ADMIN_PASSWORD) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -289,20 +303,33 @@ export async function GET(request: NextRequest) {
         budgetMs: num('budgetMs', 210_000),
       });
     }
+    let entityResult: { slicesRun: number; upserted: number; errors: string[] } | null = null;
     if ((pull === 'both' || pull === 'entities') && !dry) {
-      out.entities = await syncEntities();
+      entityResult = await syncEntities();
+      out.entities = entityResult;
     }
     out.durationSeconds = Math.round((Date.now() - started) / 1000);
-    out.success = true;
-    // The dispatcher fire-and-forgets this route (timeout_ms 290s > its 55s await
-    // cap) and records `dispatched` at 12s, which the watchdog ignores. Without
-    // this the run's real outcome is invisible forever — 71 such runs in 30 days.
-    // A `dry` rehearsal must not overwrite the scheduled job's status.
-    if (!dry) await reportCronOutcome(CRON_JOB_NAME, 'success');
-    return NextResponse.json(out);
+    const entityOutcome = entityResult ? entitySyncOutcome(entityResult) : null;
+    // Contacts and entities are different jobs. An entities-only chain must not
+    // stamp sync-decision-makers success over a contacts run that did not happen.
+    const contactsRan = entityPullStampsDecisionMakers(pull);
+    const entityOnlyFailed = pull === 'entities' && entityOutcome != null && !entityOutcome.success;
+    out.success = !entityOnlyFailed;
+    if (entityOutcome && !entityOutcome.success && contactsRan) out.entitySyncDegraded = true;
+    if (!dry && contactsRan) await reportCronOutcome(CRON_JOB_NAME, 'success');
+    if (!dry && entityOutcome) {
+      out.entitySync = entityOutcome;
+      await reportCronOutcome(SAM_ENTITY_JOB, entityOutcome.cronOutcome, entityOutcome.disclosure || undefined);
+    }
+    return NextResponse.json(out, { status: entityOnlyFailed ? 500 : 200 });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    if (!dry) await reportCronOutcome(CRON_JOB_NAME, 'error', msg).catch(() => {});
+    if (!dry && entityPullStampsDecisionMakers(pull)) {
+      await reportCronOutcome(CRON_JOB_NAME, 'error', msg).catch(() => {});
+    }
+    if (!dry && (pull === 'entities' || pull === 'both')) {
+      await reportCronOutcome(SAM_ENTITY_JOB, 'error', msg).catch(() => {});
+    }
     return NextResponse.json({ success: false, error: msg, ...out }, { status: 500 });
   }
 }

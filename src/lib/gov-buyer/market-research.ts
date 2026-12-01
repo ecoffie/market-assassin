@@ -42,14 +42,63 @@ function getSupabase() {
   return _supabase;
 }
 
-// Verified certs (SBA/VA-vetted) weight higher than self-certified ones.
-// Which certifications in our data come from the SBA-CERTIFIED field
-// (vetted) vs. the self-certified business-type field. Verified 2026-06-04:
-// only 8(a) and HUBZone are sourced from SAM's certified-programs field;
-// WOSB/SDVOSB/VOSB are self-certified business types. The rubric weights
+// Certifications we can CONFIRM from SBA's certified-programs field weight higher than ones only listed in SAM.
+// Verified 2026-06-04: only 8(a) and HUBZone are sourced from SAM's certified-programs field. WOSB/SDVOSB/VOSB come
+// from SAM business types. SBA does certify them (WOSB/EDWOSB since 2020, SDVOSB/VOSB via VetCert since 2023), but
+// this data cannot confirm that certification — so they are "listed in SAM, not confirmed", never "self-certified"
+// and never "SBA-certified" without a record (Agent 4, 2026-11-28). The rubric weights
 // the vetted ones higher (a CO trusts a certified cert more than a
 // self-attestation), and the memo footnotes the distinction.
 const VERIFIED_CERTS = new Set(['8(a)', 'HUBZone']);
+
+/** One certification's currency as this tool can establish it. */
+export interface CertCurrency {
+  program: string;
+  /**
+   * current / expired = the SBA record carries an expiry date, compared with TODAY (the stored status was computed at
+   * backfill time and goes stale: Access Communications' 8(a) expired 2026-09-11, after the 2026-08-24 backfill).
+   * unknown = no dated SBA record (89% of HUBZone tokens carry no date; or not backfilled). not_confirmed = listed
+   * in SAM as a business type (WOSB / EDWOSB / SDVOSB / VOSB): SBA may well certify it, but this data cannot confirm it.
+   */
+  status: 'current' | 'expired' | 'unknown' | 'not_confirmed';
+  expires_on: string | null;
+  /** The exact wording to use for this certification. */
+  note: string;
+}
+
+/**
+ * Pure. Currency for each asserted certification (Agent 4 D3, 2026-11-28: G3 showed an 8(a) that had expired and a
+ * SAM-listed WOSB as "SBA-certified"). `certifications[]` only records that a program was ASSERTED.
+ */
+export function certificationCurrency(
+  certifications: string[],
+  records: EntityRow['certification_records'],
+  now: Date = new Date(),
+): { current: string[]; expired: string[]; status: CertCurrency[] } {
+  const today = now.toISOString().slice(0, 10);
+  const status: CertCurrency[] = [];
+  for (const program of [...new Set(certifications || [])]) {
+    if (!VERIFIED_CERTS.has(program)) {
+      status.push({ program, status: 'not_confirmed', expires_on: null, note: `listed in SAM as ${program}; SBA certification not confirmed here` });
+      continue;
+    }
+    const dates = (Array.isArray(records) ? records : [])
+      .filter((r) => r?.certification_type === program)
+      .map((r) => (typeof r.certification_expires_on === 'string' ? r.certification_expires_on.slice(0, 10) : null))
+      .filter((d): d is string => !!d && /^\d{4}-\d{2}-\d{2}$/.test(d))
+      .sort();
+    const latest = dates.length ? dates[dates.length - 1] : null;
+    const st: CertCurrency['status'] = latest ? (latest < today ? 'expired' : 'current') : 'unknown';
+    status.push({
+      program, status: st, expires_on: latest,
+      note: st === 'current' ? `SBA-certified ${program} (record valid through ${latest})`
+        : st === 'expired' ? `${program} certification expired ${latest} (not held)`
+        : `listed in SAM as ${program}; no dated SBA record, certification not confirmed here`,
+    });
+  }
+  const expired = status.filter((c) => c.status === 'expired').map((c) => c.program);
+  return { current: (certifications || []).filter((c) => !expired.includes(c)), expired, status };
+}
 
 export type Tier = 'active_performer' | 'capable' | 'emerging' | 'registered_only';
 
@@ -66,14 +115,20 @@ export interface ScoredEntity {
   samUrl: string | null;
   /** Government business POC NAME only — present on ~49% of records. Never an email. */
   pocName: string | null;
+  /** Asserted certifications MINUS any whose SBA record has expired (see certificationStatus for each one's basis). */
   certifications: string[];
+  /** SBA certifications whose record has expired as of today — the firm HAD them; never present as held. */
+  certificationsExpired?: string[];
+  /** Per-certification currency: current / expired (dated SBA record vs today), unknown (no dated record), not_confirmed (listed in SAM only). */
+  certificationStatus?: CertCurrency[];
   primaryNaics: string | null;
   registrationStatus: string | null;
   registrationExpiry: string | null;
-  // activity (from BQ recipients; null if never won)
-  totalObligated: number;
-  awardCount: number;
-  distinctAgencyCount: number;
+  // activity (from BQ recipients). 0 = no award record in a healthy lookup; null = UNKNOWN (the activity lookup was
+  // degraded, so a missing row proves nothing). Never 0 for unknown (CLAUDE.md rule 5; audit 2026-11-29).
+  totalObligated: number | null;
+  awardCount: number | null;
+  distinctAgencyCount: number | null;
   lastActionDate: string | null;
   // rubric
   score: number;
@@ -250,6 +305,8 @@ interface EntityRow {
   sam_url: string | null;
   points_of_contact: { name?: string; type?: string }[] | null;
   certifications: string[];
+  /** Per-program SBA certification records from the SAM extract (certification-dates.ts). null = not backfilled. */
+  certification_records?: Array<{ certification_type?: string; certification_expires_on?: string | null; certification_status?: string }> | null;
   primary_naics: string | null;
   naics_codes: string[];
   /** P0-3: SAM's per-NAICS size representation, {"561720":"Y"|"N"}. Missing key = not stated. */
@@ -281,13 +338,25 @@ function pickPocName(pocs: { name?: string; type?: string }[] | null): string | 
  * Set by fetchActivity when its BQ lookup degraded (query failed, no stale cache). Read by
  * computeMarketResearch immediately after the await — same request, same tick.
  */
-let lastActivityDegraded = false;
 
-async function fetchActivity(ueis: string[], targetNaics: string, evaluationLimit?: number): Promise<Map<string, Activity>> {
-  lastActivityDegraded = false;
+/**
+ * A firm's activity numbers for the result. A row → its numbers. No row in a HEALTHY lookup → a measured 0 (no award
+ * record). No row while the lookup was DEGRADED → null (unknown), never 0.
+ */
+export function activityCounts(act: Pick<Activity, 'totalObligated' | 'awardCount' | 'distinctAgencyCount'> | null, degraded: boolean): { totalObligated: number | null; awardCount: number | null; distinctAgencyCount: number | null } {
+  if (act) return { totalObligated: act.totalObligated, awardCount: act.awardCount, distinctAgencyCount: act.distinctAgencyCount };
+  if (degraded) return { totalObligated: null, awardCount: null, distinctAgencyCount: null };
+  return { totalObligated: 0, awardCount: 0, distinctAgencyCount: 0 };
+}
+
+/**
+ * Activity for the pool, with whether THIS lookup was degraded (gov-buyer audit 2026-11-30 #4). It used to set a
+ * module-level flag that another request's lookup could reset before this request read it.
+ */
+async function fetchActivity(ueis: string[], targetNaics: string, evaluationLimit?: number): Promise<{ map: Map<string, Activity>; degraded: boolean }> {
   const map = new Map<string, Activity>();
   const unique = uniqueUeis(ueis);
-  if (!unique.length) return map;
+  if (!unique.length) return { map, degraded: false };
   assertBoundedActivityPool(evaluationLimit ?? unique.length, unique.length);
 
   const fingerprint = createHash('sha1').update(unique.join(',')).digest('hex').slice(0, 16);
@@ -327,7 +396,7 @@ async function fetchActivity(ueis: string[], targetNaics: string, evaluationLimi
   });
 
   // Record whether that lookup was an ABSENCE OF KNOWLEDGE rather than a measured zero.
-  lastActivityDegraded = bqDegraded(cacheKey);
+  const degraded = bqDegraded(cacheKey);
 
   for (const row of rows) {
     map.set(row.recipient_uei, {
@@ -338,7 +407,7 @@ async function fetchActivity(ueis: string[], targetNaics: string, evaluationLimi
       wonTargetNaics: Boolean(row.won_target_naics),
     });
   }
-  return map;
+  return { map, degraded };
 }
 
 /**
@@ -428,6 +497,43 @@ function currentCertFilter(certType: string): string {
   return JSON.stringify([{ certification_type: certType, certification_status: 'current' }]);
 }
 
+/**
+ * Exact size-status composition for one NAICS among active, non-excluded registrations (optionally in one state):
+ * head counts, never a capped row read. null when ANY count fails, so the caller treats coverage as unknown.
+ */
+export async function countSizeStatus(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  sb: { from: (table: string) => any },
+  naics: string,
+  state: string | null,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  activeRegistration: (q: any) => any,
+): Promise<{ y: number; n: number; exception: number; unknown: number } | null> {
+  const base = () => {
+    let q = activeRegistration(
+      sb.from('sam_entities').select('uei', { count: 'exact', head: true }).contains('naics_codes', [naics]),
+    ).eq('exclusion_flag', false);
+    if (state) q = q.eq('physical_state', state.toUpperCase());
+    return q;
+  };
+  const [total, y, n, e] = await Promise.all([
+    base(),
+    base().contains('naics_small_business', { [naics]: 'Y' }),
+    base().contains('naics_small_business', { [naics]: 'N' }),
+    base().contains('naics_small_business', { [naics]: 'E' }),
+  ]);
+  for (const r of [total, y, n, e]) {
+    if (r.error || typeof r.count !== 'number') return null;
+  }
+  const yc = y.count as number, nc = n.count as number, ec = e.count as number;
+  return { y: yc, n: nc, exception: ec, unknown: Math.max(0, (total.count as number) - yc - nc - ec) };
+}
+
+/** A result worth caching: it found a market AND was not degraded (audit 2026-11-30 #11). */
+export function isCacheableResult(r: Pick<MarketResearchResult, 'marketDepth' | 'dataDegraded'>): boolean {
+  return r.marketDepth > 0 && !r.dataDegraded;
+}
+
 export async function runMarketResearch(params: MarketResearchParams): Promise<MarketResearchResult> {
   const key = resultCacheKey(params);
   try {
@@ -452,7 +558,9 @@ export async function runMarketResearch(params: MarketResearchParams): Promise<M
   // Only cache a result that actually found a market. Caching an empty answer
   // for six hours would freeze the exact failure mode this engine just had
   // ("capable: 0, Rule of Two NOT met") into something a CO could file.
-  if (result.marketDepth > 0) {
+  // Never cache a DEGRADED result either (audit 2026-11-30 #11): its caveat says "re-run before relying on it", and a
+  // cached copy would answer that re-run with the same degraded result for six hours.
+  if (isCacheableResult(result)) {
     try {
       await kv.set(key, result, { ex: RESULT_TTL_SECONDS });
     } catch (err) {
@@ -486,7 +594,7 @@ async function computeMarketResearch(params: MarketResearchParams): Promise<Mark
   // the SCORE decide who surfaces — rather than letting an arbitrary DB page
   // decide before scoring ever runs. New entrants are still never dropped
   // (the fairness rule above); they simply stop crowding out the performers.
-  const select = 'uei, legal_business_name, cage_code, physical_state, physical_city, sam_url, points_of_contact, certifications, primary_naics, naics_codes, registration_status, registration_expiry, naics_small_business, small_business_naics, naics_sb_source';
+  const select = 'uei, legal_business_name, cage_code, physical_state, physical_city, sam_url, points_of_contact, certifications, certification_records, primary_naics, naics_codes, registration_status, registration_expiry, naics_small_business, small_business_naics, naics_sb_source';
   // P0-3 (2026-08-24): SIZE and SOCIOECONOMIC PROGRAM are different questions and are now
   // filtered from different columns.
   //
@@ -515,13 +623,21 @@ const GENERAL_SMALL_BUSINESS = new Set(['small business', 'sba', 'sb', 'small'])
   const setAsideRaw = (params.setAside || '').trim();
   const isGeneralSmallBusiness = GENERAL_SMALL_BUSINESS.has(setAsideRaw.toLowerCase());
 
+  // Expiry gate: stored Active + past registration_expiry is a contradiction
+  // (157k rows measured 2026-11-18). Require expiry >= today so the pool cannot
+  // treat expired registrations as active. Null expiry keeps the stored-flag path.
+  const registrationExpiryFloor = new Date().toISOString().slice(0, 10);
+  const activeRegistration = <Q extends { eq: Function; or: Function }>(q: Q): Q =>
+    q.eq('registration_status', 'Active')
+      .or(`registration_expiry.is.null,registration_expiry.gte.${registrationExpiryFloor}`) as Q;
+
   const buildQuery = () => {
-    let q = sb
-      .from('sam_entities')
-      .select(select)
-      .contains('naics_codes', [params.naics])
-      .eq('registration_status', 'Active')
-      .eq('exclusion_flag', false);
+    let q = activeRegistration(
+      sb
+        .from('sam_entities')
+        .select(select)
+        .contains('naics_codes', [params.naics]),
+    ).eq('exclusion_flag', false);
     if (params.state) q = q.eq('physical_state', params.state.toUpperCase());
     if (setAsideRaw) {
       if (isGeneralSmallBusiness) {
@@ -604,11 +720,12 @@ const GENERAL_SMALL_BUSINESS = new Set(['small business', 'sba', 'sb', 'small'])
     const MATCH_BATCH = 200;
     for (let i = 0; i < performerUeis.length; i += MATCH_BATCH) {
       const batch = performerUeis.slice(i, i + MATCH_BATCH);
-      let q = sb
-        .from('sam_entities')
-        .select('uei', { count: 'exact', head: true })
-        .contains('naics_codes', [params.naics])
-        .eq('registration_status', 'Active')
+      let q = activeRegistration(
+        sb
+          .from('sam_entities')
+          .select('uei', { count: 'exact', head: true })
+          .contains('naics_codes', [params.naics]),
+      )
         .eq('exclusion_flag', false)
         .in('uei', batch);
       if (params.state) q = q.eq('physical_state', params.state.toUpperCase());
@@ -671,7 +788,7 @@ const GENERAL_SMALL_BUSINESS = new Set(['small business', 'sba', 'sb', 'small'])
   console.warn(`[market-research] evaluation pool ${pool.length} (limit=${limit}; ${Math.min(performerSlots, performerCeiling)} performer-seeded + ${pool.length - Math.min(performerSlots, performerCeiling)} registrant; matching UEIs=${matchingUeiCount ?? 'unknown'}; ${performerUeis.length} known performers in market)`);
 
   const poolUeis = uniqueUeis(pool.map((r) => r.uei));
-  const activity = await fetchActivity(poolUeis, params.naics, limit);
+  const { map: activity, degraded: activityDegradedNow } = await fetchActivity(poolUeis, params.naics, limit);
 
   const performers = pool.filter((r) => activity.has(r.uei));
   const rest = pool.filter((r) => !activity.has(r.uei));
@@ -680,8 +797,10 @@ const GENERAL_SMALL_BUSINESS = new Set(['small business', 'sba', 'sb', 'small'])
   // 3) Score + tier.
   const scored: ScoredEntity[] = rows.map((r: EntityRow) => {
     const act = activity.get(r.uei) || null;
+    // An EXPIRED SBA certification neither scores nor shows as held (certificationCurrency).
+    const certs = certificationCurrency(r.certifications || [], r.certification_records);
     const { score, tier } = scoreEntity(
-      r.certifications || [], r.primary_naics, r.naics_codes || [],
+      certs.current, r.primary_naics, r.naics_codes || [],
       params.naics, params.setAside, act,
     );
     const sizeStatus = sizeStatusForNaics(r.naics_small_business, params.naics);
@@ -693,13 +812,13 @@ const GENERAL_SMALL_BUSINESS = new Set(['small business', 'sba', 'sb', 'small'])
       samUrl: r.sam_url,
       pocName: pickPocName(r.points_of_contact),
       state: r.physical_state,
-      certifications: r.certifications || [],
+      certifications: certs.current,
+      certificationsExpired: certs.expired,
+      certificationStatus: certs.status,
       primaryNaics: r.primary_naics,
       registrationStatus: r.registration_status,
       registrationExpiry: r.registration_expiry,
-      totalObligated: act?.totalObligated ?? 0,
-      awardCount: act?.awardCount ?? 0,
-      distinctAgencyCount: act?.distinctAgencyCount ?? 0,
+      ...activityCounts(act, activityDegradedNow),
       lastActionDate: act?.lastActionDate ?? null,
       score, tier,
       sizeStatus,
@@ -753,12 +872,12 @@ const GENERAL_SMALL_BUSINESS = new Set(['small business', 'sba', 'sb', 'small'])
   // 20,074 eligible firms. A bounded count is precisely the defect this field exists to
   // remove, so it gets its own unbounded head:true query with identical filters.
   const countQuery = () => {
-    let q = sb
-      .from('sam_entities')
-      .select('uei', { count: 'exact', head: true })
-      .contains('naics_codes', [params.naics])
-      .eq('registration_status', 'Active')
-      .eq('exclusion_flag', false);
+    let q = activeRegistration(
+      sb
+        .from('sam_entities')
+        .select('uei', { count: 'exact', head: true })
+        .contains('naics_codes', [params.naics]),
+    ).eq('exclusion_flag', false);
     if (params.state) q = q.eq('physical_state', params.state.toUpperCase());
     if (setAsideRaw) {
       // ⚠️ MUST MIRROR the pool query's predicate exactly. If the count and the pool disagree,
@@ -791,7 +910,10 @@ const GENERAL_SMALL_BUSINESS = new Set(['small business', 'sba', 'sb', 'small'])
     eligiblePopulation !== null && eligiblePopulation > 0 && matchingUeiCount !== null
       ? Math.min(1, matchingUeiCount / eligiblePopulation)
       : eligiblePopulation === 0 ? 1 : null;
-  const exhaustive = sampleCoverage !== null && sampleCoverage >= 1;
+  // Exhaustive = the known performers cover the eligible population AND every eligible firm was actually scored
+  // (audit #12: coverage could read 1 with fewer firms scored than eligible, which allowed not_met).
+  const exhaustive = sampleCoverage !== null && sampleCoverage >= 1
+    && eligiblePopulation !== null && eligiblePopulation !== undefined && sampleSize >= eligiblePopulation;
 
   // ── DEFECT-10: SIZE-STATUS COVERAGE — a SECOND, independent completeness dimension ──
   //
@@ -809,28 +931,18 @@ const GENERAL_SMALL_BUSINESS = new Set(['small business', 'sba', 'sb', 'small'])
   //
   // A definitive negative now requires BOTH dimensions at 100%:
   //   retrieval/sample coverage  AND  size-status determination coverage
-  const sizeCounts = { y: 0, n: 0, exception: 0, unknown: 0 };
-  if (isGeneralSmallBusiness) {
-    const { data: comp } = await sb
-      .from('sam_entities')
-      .select('naics_small_business')
-      .contains('naics_codes', [params.naics])
-      .eq('registration_status', 'Active')
-      .eq('exclusion_flag', false)
-      .range(0, 4999);
-    for (const r of (comp || []) as Array<{ naics_small_business?: Record<string, string> | null }>) {
-      const v = r.naics_small_business?.[params.naics];
-      if (v === 'Y') sizeCounts.y++;
-      else if (v === 'N') sizeCounts.n++;
-      else if (v === 'E') sizeCounts.exception++;
-      else sizeCounts.unknown++;
-    }
-  }
+  // Size-status composition for the NAICS, as EXACT head counts (gov-buyer audit 2026-11-30 #3). This used to read rows
+  // with .range(0, 4999), which PostgREST caps at 1,000, without the state filter, with the error discarded, and only
+  // for a general small-business set-aside: exception firms past the cap were missed and a FAILED read looked like full
+  // coverage, both of which let 'not_met' through. Now: same filters as the pool (state included), every query, and any
+  // count error makes the composition UNKNOWN, which forces 'undetermined'.
+  const sizeComposition = await countSizeStatus(sb, params.naics, params.state ?? null, activeRegistration);
+  const sizeCounts = sizeComposition ?? { y: 0, n: 0, exception: 0, unknown: 0 };
   const sizeStatusTotal = sizeCounts.y + sizeCounts.n + sizeCounts.exception + sizeCounts.unknown;
-  // Determined = Y or N only. 'E' and unknown are NOT determinations.
-  const sizeStatusCoverage = sizeStatusTotal > 0
-    ? (sizeCounts.y + sizeCounts.n) / sizeStatusTotal : 1;
-  const unresolvedExceptions = sizeCounts.exception > 0;
+  // Determined = Y or N only. 'E' and unknown are NOT determinations. An unreadable composition is not coverage.
+  const sizeStatusCoverage = sizeComposition === null ? 0
+    : sizeStatusTotal > 0 ? (sizeCounts.y + sizeCounts.n) / sizeStatusTotal : 1;
+  const unresolvedExceptions = sizeComposition === null || sizeCounts.exception > 0;
 
   const ruleOfTwoDetermination: 'met' | 'not_met' | 'undetermined' =
     capableDepth >= 2 ? 'met'   // existence proven; neither sampling nor classification undoes it
@@ -845,8 +957,8 @@ const GENERAL_SMALL_BUSINESS = new Set(['small business', 'sba', 'sb', 'small'])
     .from('sam_entities').select('synced_at').order('synced_at', { ascending: false }).limit(1).maybeSingle();
 
   const caveats = [
-    'Counts reflect SAM-registered, active entities as of the sync date below.',
-    'Certification source matters: 8(a) and HUBZone come from SAM’s SBA-certified field (vetted). WOSB, SDVOSB, and VOSB are self-certified business types in SAM (not independently vetted here). The rubric weights vetted certifications higher; verify self-certified status before a set-aside determination.',
+    'Counts reflect SAM-registered, active entities.',
+    'Certification source matters: 8(a) and HUBZone come from SAM’s SBA-certified field (vetted); certificationStatus says whether each is current or expired (dated record vs today) or unknown (no dated record — say "not confirmed", never "certified"). An expired one is listed in certificationsExpired and is NOT held. WOSB, EDWOSB, SDVOSB and VOSB are listed in SAM as business types: SBA may certify them, but this data cannot confirm it — use certificationStatus[].note ("listed in SAM as <type>; SBA certification not confirmed here"); never say "self-certified", and never "SBA-certified" without a record. The rubric weights confirmed certifications higher; verify certification with SBA before a set-aside determination.',
     'Activity (award history, revenue) is sourced from USASpending. "Registered Only" firms have no relevant award history and are shown separately — they do not count toward the Rule-of-Two depth.',
   ];
   // P0-3: state the field lineage in the output. The earlier false zero was hard to spot
@@ -926,7 +1038,8 @@ const GENERAL_SMALL_BUSINESS = new Set(['small business', 'sba', 'sb', 'small'])
   // the comment above records it happening once already: "EVERY market reported capable: 0".
   //
   // null, not false. A contracting officer reading `false` acts on it; `null` asks again.
-  const activityDegraded = lastActivityDegraded;
+  // This request's own lookup result (never a shared module flag).
+  const activityDegraded = activityDegradedNow;
   if (activityDegraded) {
     caveats.push(
       'Award-history lookup was unavailable, so capability could not be assessed. '

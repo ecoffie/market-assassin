@@ -107,6 +107,19 @@ if [ ! -x node_modules/.bin/vitest ] || [ ! -x node_modules/.bin/tsc ]; then
   exit 1
 fi
 
+# 0c) Machine-wide concurrency limit (2026-11-17). Queue behind other gate runs instead of
+#     overloading the machine (load 65 → pglite timeouts, "Channel closed" worker crashes).
+#     Waiting is fine; skipping is not: no slot within the timeout BLOCKS the push.
+# shellcheck source=gate-slot.sh
+. "$HOOK_DIR/gate-slot.sh"
+GATE_SLOT_LABEL="$ROOT ($GATE_BRANCH)"
+if ! gate_slot_acquire; then
+  echo -e "  ${RED}✗ no gate slot available — push blocked (fail closed).${NC}"
+  exit 1
+fi
+trap gate_slot_release EXIT
+echo -e "  ${BOLD}slot${NC}     ${GATE_SLOT_HELD##*/} of ${MINDY_GATE_SLOTS:-2} (machine-wide gate limit)"
+
 # 1) HARD BLOCK: TypeScript must compile. (Would have blocked today's Error deploy.)
 echo -e "  ${BOLD}1/13${NC} typecheck (tsc --noEmit)…"
 if npx tsc --noEmit > $PREPUSH_LOG_DIR/tsc.log 2>&1; then
@@ -417,6 +430,31 @@ else
   fail=1
 fi
 
+# 7c) HARD BLOCK: unknown is never zero. A count/total/amount read from a DB or API coalesced
+#     to 0 (`?? 0` / `|| 0`) reports a failed read as a real zero (CLAUDE.md rule 5).
+#     Allowlist-gated (tests/fixtures/unknown-zero-allowlist.json); `// zero-ok: <why>` inline.
+#     CI runs it with the other data-integrity gates: scripts/data-integrity-gates.mjs.
+echo -e "  ${BOLD}7c/13${NC} unknown-is-never-zero audit…"
+if node scripts/audit-unknown-zero.mjs > $PREPUSH_LOG_DIR/unknownzero.log 2>&1; then
+  echo -e "      ${GREEN}✓ no new unknown-as-zero sites${NC}"
+else
+  echo -e "      ${RED}✗ new unknown-as-zero site — push blocked${NC}"
+  cat $PREPUSH_LOG_DIR/unknownzero.log | sed 's/^/        /'
+  fail=1
+fi
+
+# 7d) HARD BLOCK: no NEW ops alert whose delivery result is discarded. sendOpsAlert RETURNS
+#     { ok: false } on a failed post (it never throws), so a bare `await sendOpsAlert(...)` cannot
+#     tell the alert reached nobody (check-alert-throughput, 2026-11-29). Allowlist-ratcheted.
+echo -e "  ${BOLD}7d/13${NC} ops-alert delivery audit…"
+if node scripts/audit-ops-alert-delivery.mjs > $PREPUSH_LOG_DIR/alertdelivery.log 2>&1; then
+  echo -e "      ${GREEN}✓ no new discarded alert-delivery results${NC}"
+else
+  echo -e "      ${RED}✗ new ops alert with a discarded delivery result — push blocked${NC}"
+  cat $PREPUSH_LOG_DIR/alertdelivery.log | sed 's/^/        /'
+  fail=1
+fi
+
 # 8) HARD BLOCK: no NEW persist path storing a QUERY-TIME NAICS expansion. Broadening
 #    codes for MATCHING is correct; STORING the broadened set rewrites the user's own
 #    choices. One "Professional Services" preset click (['541']) persisted all 51 codes
@@ -480,14 +518,16 @@ fi
 
 # 11) Repair-ledger coverage. HARD half: every recorded fix's proof anchor must still resolve (a
 #     vanished anchor = a revert). WARN half: a substantive src/ feat|fix push that adds no ledger
-#     row is flagged (never blocks — refactors/reverts/merges legitimately add none).
+#     entry (docs/repair-ledger/<date>-<slug>.md) is flagged (never blocks — refactors/reverts/merges
+#     legitimately add none). Rows appended to the frozen archive print an ℹ note.
 echo -e "  ${BOLD}11/13${NC} repair-ledger coverage…"
 if node scripts/audit-ledger-coverage.mjs > $PREPUSH_LOG_DIR/ledger.log 2>&1; then
   echo -e "      ${GREEN}✓ ledger anchors intact${NC}"
   grep -E "^⚠" $PREPUSH_LOG_DIR/ledger.log > /dev/null 2>&1 && { \
-    echo -e "      ${YEL}⚠ this push may be missing a REPAIR-LEDGER.md row:${NC}"; \
+    echo -e "      ${YEL}⚠ this push may be missing a ledger entry (docs/repair-ledger/<date>-<slug>.md):${NC}"; \
     grep -E "^    •" $PREPUSH_LOG_DIR/ledger.log | head -6 | sed 's/^/      /'; \
-    echo -e "      ${YEL}  (not blocking — add a row w/ a proof anchor, or ignore for a refactor/revert)${NC}"; }
+    echo -e "      ${YEL}  (not blocking — add an entry file w/ a proof anchor, or ignore for a refactor/revert)${NC}"; }
+  grep -E "^ℹ" $PREPUSH_LOG_DIR/ledger.log | sed 's/^ℹ /      ℹ /' || true
 else
   echo -e "      ${RED}✗ a recorded fix's proof anchor VANISHED (possible revert) — push blocked${NC}"
   cat $PREPUSH_LOG_DIR/ledger.log | tail -12 | sed 's/^/        /'

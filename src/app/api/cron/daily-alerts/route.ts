@@ -1,4 +1,7 @@
+import { getDailyAlertTier } from '@/lib/alerts/daily-alert-tier';
 import { NextRequest, NextResponse } from 'next/server';
+import { unsubscribeUrl as signedUnsubscribeUrl } from '@/lib/email/unsubscribe';
+import { dailyAlertViewAllCta } from '@/lib/alerts/daily-alert-view-all';
 import { MINDY_DAY } from '@/lib/mindy/mindy-day';
 import { createClient } from '@supabase/supabase-js';
 import {
@@ -58,6 +61,8 @@ import { loadVaultEligibility, type VaultEligibilityMap } from '@/lib/market/vau
 import { MINDY_APP_URL, MINDY_SITE_URL, mindyDashboardUrlFor } from '@/lib/mindy/email-branding';
 import { computeTodaysLens, type TodaysLens } from '@/lib/dashboard/todays-lens';
 import { renderTodaysLensEmailBlock } from '@/lib/alerts/todays-lens-email';
+import { isInternalTestAccount } from '@/lib/mindy/campaign-exclusions';
+import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
 
 export const maxDuration = 300;
 
@@ -144,52 +149,6 @@ interface AlertUser {
   last_alert_sent?: string;
   created_at?: string | null;
   total_alerts_sent?: number | null;
-}
-
-// Alert tier types
-type AlertTier = 'free' | 'paid';
-
-// Products that grant paid tier (daily alerts)
-const PAID_TIER_ACCESS_FLAGS = [
-  'access_hunter_pro',       // Alert Pro subscription
-  'access_assassin_standard',
-  'access_assassin_premium',
-  'access_recompete',
-  'access_contractor_db',
-  'access_content_standard',
-  'access_content_full_fix',
-  'access_briefings',
-];
-
-/**
- * Check if user has paid tier access (any product purchase)
- * Free tier users should use weekly-alerts cron instead
- */
-async function getUserAlertTier(email: string): Promise<AlertTier> {
-  try {
-    // Check user_profiles for any access flag
-    const { data: profile } = await getSupabase()
-      .from('user_profiles')
-      .select('*')
-      .eq('email', email.toLowerCase())
-      .single();
-
-    if (!profile) {
-      return 'free';
-    }
-
-    // Check if user has ANY paid access flag
-    for (const flag of PAID_TIER_ACCESS_FLAGS) {
-      if ((profile as any)[flag] === true) {
-        return 'paid';
-      }
-    }
-
-    return 'free';
-  } catch (error) {
-    console.error(`[Daily Alerts] Error checking tier for ${email}:`, error);
-    return 'free'; // Default to free on error
-  }
 }
 
 interface SentOpportunity {
@@ -359,9 +318,8 @@ async function retryFailedAlerts(): Promise<{ retried: number; succeeded: number
 }
 
 /**
- * Core job logic - PAID TIER ONLY
- * Free tier users are skipped (they get weekly alerts via weekly-alerts cron)
- * Paid tier = any product purchase (MA, Recompete, Content, Database, etc.)
+ * Core job logic. Every user with alert_frequency='daily' gets daily alerts (PERMANENT MODEL, decided 2026-06-03;
+ * see the DAILY_ALERT_BETA note in the loop). The paid-only gate exists but is OFF unless DAILY_ALERT_BETA=off.
  */
 async function runDailyAlertJob(options?: {
   skipTimezoneCheck?: boolean;
@@ -394,7 +352,7 @@ async function runDailyAlertJob(options?: {
   }
 
   try {
-    console.log('[Daily Alerts] Starting daily alert job (PAID TIER ONLY)...');
+    console.log('[Daily Alerts] Starting daily alert job (all daily-frequency users; paid-only gate off unless DAILY_ALERT_BETA=off)...');
 
     // First, retry any failed alerts from previous runs
     const retryResults = await retryFailedAlerts();
@@ -433,6 +391,9 @@ async function runDailyAlertJob(options?: {
       console.error('[Daily Alerts] Error fetching users:', usersError);
       return NextResponse.json({ error: 'Failed to fetch users' }, { status: 500 });
     }
+    // Internal test accounts never receive the scheduled customer alert. An explicit
+    // ?testEmail= run still reaches them, so the team can QA the email on purpose.
+    if (!options?.testEmail) users = users.filter((u) => !isInternalTestAccount(u.user_email));
 
     if (!users || users.length === 0) {
       console.log('[Daily Alerts] No daily alert users found');
@@ -560,7 +521,8 @@ async function runDailyAlertJob(options?: {
       openUnavailablePartial: 0, // final attempt still failing; other useful sections sent with the 'could not be checked' line (also counted in sent)
       wrongTimezone: 0,
       deduplicated: 0,
-      freeTierSkipped: 0, // Free tier users (they get weekly alerts instead)
+      freeTierSkipped: 0, // Free tier users (they get weekly alerts instead); only when DAILY_ALERT_BETA=off
+      tierUnknownSkipped: 0, // tier lookup failed: skipped this run, not recorded as sent, retried next run (never treated as free)
       errors: [] as string[],
     };
 
@@ -622,7 +584,12 @@ async function runDailyAlertJob(options?: {
 
         if (!isBetaPeriod) {
           // Post-beta: Check tier - free tier users should use weekly alerts
-          const tier = await getUserAlertTier(user.user_email);
+          const tier = await getDailyAlertTier(getSupabase(), user.user_email);
+          if (tier === 'unknown') {
+            results.tierUnknownSkipped++;
+            metrics.recordUserSkipped();
+            continue;
+          }
           if (tier === 'free') {
             console.log(`[Daily Alerts] ${user.user_email} is free tier - will receive weekly alerts instead`);
             results.freeTierSkipped++;
@@ -1092,6 +1059,9 @@ async function runDailyAlertJob(options?: {
         // Send email - now includes all active opportunities for deadline tracking and action tips
         try {
           metrics.recordEmailAttempted();
+          // The guard's exact reason (suppressed:<r> / suppression_check_failed /
+          // synthetic_client_address). Kept in the row's context, not error_message.
+          let guardReason: string | null = null;
           const emailDelivered = await sendDailyAlertEmail(
             user.user_email,
             scoredOpps,
@@ -1105,6 +1075,7 @@ async function runDailyAlertJob(options?: {
               openKeywordNote: openUnavailable ? undefined : (openMarketNote(openKeywordOutcome ?? 'no_keywords_configured', keywordScan) ?? undefined),
               comingBack,
               openUnavailable: !!openUnavailable,
+              onBlocked: (reason) => { guardReason = reason; },
             },
             todaysLens,
             isUsingFallback,
@@ -1117,10 +1088,13 @@ async function runDailyAlertJob(options?: {
           // NO email actually left — making a real non-delivery invisible to every
           // "who didn't get an alert" query. Record it as a visible skip instead.
           if (emailDelivered === false) {
+            // error_message stays exactly 'send_guard_blocked' (watch-key-accounts and
+            // throughput-digest match on it); the reason rides in the context object.
             await saveSkippedAlert(user.user_email, 'send_guard_blocked', {
               opportunitiesCount: scoredOpps.length + scoredGrants.length,
+              guard_reason: guardReason,
             });
-            console.warn(`[Daily Alerts] ⚠️ Send guard blocked ${user.user_email} (suppression or daily cap) — recorded as skipped, NOT sent`);
+            console.warn(`[Daily Alerts] ⚠️ Send guard blocked ${user.user_email} (${guardReason ?? 'reason not reported'}) — recorded as skipped, NOT sent`);
             results.skipped++;
             continue;
           }
@@ -1241,7 +1215,7 @@ async function runDailyAlertJob(options?: {
       }
     }
 
-    console.log(`[Daily Alerts] Complete. Batch: ${usersToProcess.length}/${totalEligible}, Sent: ${results.sent}, No Opps: ${results.noOpps}, No NAICS: ${results.noNaics}, Free Tier: ${results.freeTierSkipped}, Failed: ${results.failed}, Open search failed: ${results.openSearchFailed}, Remaining: ${remainingAfterBatch}`);
+    console.log(`[Daily Alerts] Complete. Batch: ${usersToProcess.length}/${totalEligible}, Sent: ${results.sent}, No Opps: ${results.noOpps}, No NAICS: ${results.noNaics}, Free Tier: ${results.freeTierSkipped}, Tier unknown: ${results.tierUnknownSkipped}, Failed: ${results.failed}, Open search failed: ${results.openSearchFailed}, Remaining: ${remainingAfterBatch}`);
 
     // Save metrics to database
     await metrics.save();
@@ -1303,7 +1277,7 @@ async function runDailyAlertJob(options?: {
 export async function POST(request: NextRequest) {
   // Verify cron secret
   const authHeader = request.headers.get('authorization');
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!hasValidCronSecret(request)) {
     if (process.env.NODE_ENV === 'production') {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
@@ -1345,15 +1319,17 @@ export async function GET(request: NextRequest) {
     });
   }
 
-  // If checking/testing for a specific email
+  // If checking/testing for a specific email. `?email=` is a FILTER, never authorization: a test send
+  // needs the CRON_SECRET bearer (admins use the ?password= path above, which takes the same email).
   if (email && test) {
+    if (!hasValidCronSecret(request)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     return runDailyAlertJob({ testEmail: email, skipTimezoneCheck: true });
   }
 
   // Check if this is a Vercel cron request
-  const isVercelCron = request.headers.get('x-vercel-cron') === '1';
+  const isVercelCron = hasValidCronSecret(request);
   const authHeader = request.headers.get('authorization');
-  const hasCronSecret = authHeader === `Bearer ${process.env.CRON_SECRET}`;
+  const hasCronSecret = hasValidCronSecret(request);
 
   // Run the job if triggered by Vercel cron or has CRON_SECRET
   if (isVercelCron || hasCronSecret) {
@@ -1362,7 +1338,7 @@ export async function GET(request: NextRequest) {
 
   // Otherwise return documentation
   return NextResponse.json({
-    message: 'Daily Alerts Cron Job (PAID TIER ONLY)',
+    message: 'Daily Alerts Cron Job',
     usage: {
       test: 'GET ?email=xxx&test=true to send test alert',
       manual: 'POST with Authorization: Bearer {CRON_SECRET}',
@@ -1370,12 +1346,11 @@ export async function GET(request: NextRequest) {
     },
     schedule: 'Every day at 6 AM local time (based on user timezone)',
     tiers: {
-      free: 'Free tier users get WEEKLY alerts (5 opps max via weekly-alerts cron)',
-      paid: 'Paid tier users get DAILY alerts (unlimited opps via this cron)',
+      current: 'Every user with daily frequency gets daily alerts (decided 2026-06-03)',
+      paidOnlyGate: 'Off unless DAILY_ALERT_BETA=off; then free users go to weekly and a failed tier lookup is retried, never treated as free',
     },
     features: [
-      'Paid tier users only (any product purchase)',
-      'Free tier users redirected to weekly-alerts cron',
+      'All daily-frequency users (paid-only gate off by default)',
       'Deduplication (won\'t send same opp twice in 7 days)',
       'Retry failed emails (up to 3 attempts)',
       'Timezone-aware delivery (~6 AM local)',
@@ -1610,6 +1585,8 @@ async function sendDailyAlertEmail(
     comingBack?: ComingBackDecision;
     /** Open search failed on every same-day attempt: render OPEN_UNAVAILABLE_LINE, claim no count and no zero. */
     openUnavailable?: boolean;
+    /** Passed through to sendEmail(): receives the send guard's reason when it blocks. */
+    onBlocked?: (reason: string) => void;
   },
   todaysLens?: TodaysLens | null,
   /**
@@ -1697,7 +1674,7 @@ async function sendDailyAlertEmail(
     if (user.location_state) p.set('state', user.location_state);
     return `${MINDY_SITE_URL}/opportunity-map?${p.toString()}`;
   };
-  const unsubscribeUrl = `${MINDY_SITE_URL}/api/alerts/unsubscribe?email=${encodedEmail}`;
+  const unsubscribeUrl = signedUnsubscribeUrl(email, 'daily_alert');
   const preferencesUrl = `${MINDY_SITE_URL}/alerts/preferences?email=${encodedEmail}&token=${encodeURIComponent(preferencesAuth.token)}&ts=${preferencesAuth.ts}`;
   const mindyDashboardUrl = mindyDashboardUrlFor(email);
   const alertCta = getAlertEmailCta(preferencesUrl, mindyDashboardUrl, user);
@@ -1709,7 +1686,7 @@ async function sendDailyAlertEmail(
   // style. One system now: warm white, dark ink, thin rules, restrained accents.
   //
   // SHOW THE BEST 5, NOT ALL OF THEM. The email answers "what changed that I need to
-  // know?", not "here is the database" — the rest live behind an honest "View all N".
+  // know?", not "here is the database" — the rest live behind an honest link to the Map.
   const EMAIL_ROW_LIMIT = 5;
   const shownOpps = opportunities.slice(0, EMAIL_ROW_LIMIT);
 
@@ -1808,22 +1785,20 @@ function mindyDayBannerHtml(): string {
   // market", which is a different action and is labelled separately at the foot.
   const moreCount = Math.max(0, opportunities.length - EMAIL_ROW_LIMIT);
 
-  // THE CTA MUST NAME THE POPULATION IT LANDS ON. Two things were wrong here:
-  //
-  //  1. It printed totalCount (contracts + grants) while moreCount is contracts-only, and
-  //     /app?panel=alerts renders NO grants at all. "View all 10" with 6 contracts + 4 grants
-  //     sent the user to a panel holding 6.
-  //
-  //  2. It said "new matches", but the panel filters on response_deadline (still open) and
-  //     never on posted_date — so the destination is every open opportunity regardless of age.
-  //     The count was a 24-hour population; the landing is not time-bounded at all.
-  //
-  // Both fixed by describing the destination honestly rather than restating the headline:
-  // contracts only, and "matches" without the time claim the landing cannot honour. When the
-  // rows are fallback rows, "new" would be false anyway.
-  const ctaLabel = isUsingFallback
-    ? `View all ${opportunities.length} matches`
-    : `View all ${opportunities.length} matching contracts`;
+  // THE CTA MUST NAME THE POPULATION IT LANDS ON (population-contract.ts). History:
+  //  · It once printed totalCount (contracts + grants) on a contracts-only panel, and said
+  //    "new matches" about a destination with no time window.
+  //  · Then it said "View all N matching contracts" -> the legacy /app alerts panel, a retired surface the
+  //    email legacy-destination guard flagged on every such send (prod 2026-11-22, 305 in 12h).
+  // Now: the Map's Open horizon scoped to this alert's NAICS (a market link — never the reader's
+  // state). That shows every open contract in those codes, not the N rows ranked here, so the
+  // copy states the two facts separately: how many didn't fit, and what the Map shows. No
+  // "all N", no "new". See src/lib/alerts/daily-alert-view-all.ts.
+  const viewAllCta = dailyAlertViewAllCta({
+    siteUrl: MINDY_SITE_URL,
+    naicsCodes: user.naics_codes,
+    moreCount,
+  });
 
   // REMOVED (Eric 2026-08-06): the green market-breadth banner + its upsell CTA. It pushed
   // the /market-intelligence subscription page — buyer framing. We seek CASUAL BROWSERS:
@@ -1943,7 +1918,8 @@ function mindyDayBannerHtml(): string {
   </table>
   ${moreCount > 0 ? `
   <p style="margin:18px 0 0 0;">
-    <a href="${trackedUrl(`${MINDY_SITE_URL}/app?panel=alerts`, 'view_all_new', 'view_all_new')}" style="color:#4f46e5;font-size:14px;font-weight:700;text-decoration:none;">${ctaLabel} &rarr;</a>
+    <span style="color:#475569;font-size:14px;">${viewAllCta.remainder}</span>
+    <a href="${trackedUrl(viewAllCta.href, 'view_all_new', 'view_all_new')}" style="color:#4f46e5;font-size:14px;font-weight:700;text-decoration:none;">${viewAllCta.label} &rarr;</a>
   </p>` : ''}
   ` : `
   <!-- Quiet day — honest, no fabricated rows, no emoji. -->
@@ -2063,6 +2039,7 @@ function mindyDayBannerHtml(): string {
     emailType: 'daily_alert',
     eventSource: 'daily_alert',
     transactional: sendOptions?.transactional,
+    onBlocked: sendOptions?.onBlocked,
     tags: {
       email_type: 'daily_alert',
       alert_type: 'daily',
