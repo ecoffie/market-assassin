@@ -36,6 +36,8 @@ export interface Section16 {
   vehicleRows: VehicleRow[];
   acquisitionStrategy: GroundedField<string>;
   sourceSelectionRisks: GroundedField<string>;
+  /** §15's measured share, stated as a fact. No share threshold is defined, so this is not a risk. */
+  measuredConcentration: GroundedField<string>;
   /** The template items Mindy does not generate (the contracting officer's). */
   koOwned: string[];
   limitations: string[];
@@ -83,9 +85,17 @@ export function vehicleRowsFrom(result: unknown, today: string): VehicleRow[] {
   return rows.slice(0, SECTION16_VEHICLE_LIMIT);
 }
 
-function firstSentence(t: string): string {
-  const m = t.match(/^(.+?[.])(\s|$)/);
-  const out = (m ? m[1] : t).trim();
+/** The first sentence. A period inside INC., LLC., or a decimal does not end it. */
+export function firstSentence(t: string): string {
+  const abbrev = /(?:\b(?:Inc|LLC|Corp|Co|Ltd|Jr|Sr|Mr|Mrs|Ms|Dr)|U\.S|L\.L\.C)\.$/i;
+  for (let i = 0; i < t.length; i++) {
+    const ch = t[i];
+    if (ch !== '.' && ch !== '!' && ch !== '?') continue;
+    if (ch === '.' && (abbrev.test(t.slice(0, i + 1)) || (/\d$/.test(t.slice(0, i)) && /^\d/.test(t.slice(i + 1))))) continue;
+    const next = t.slice(i + 1);
+    if (next === '' || /^\s/.test(next)) return t.slice(0, i + 1).trim();
+  }
+  const out = t.trim();
   return /[.!?]$/.test(out) ? out : `${out}.`;
 }
 
@@ -187,11 +197,12 @@ export async function buildSection16(
     risks.push(`Incumbent: ${firstSentence(s9.predecessor.value)} An incumbent's knowledge of the work can thin competition, a factor the contracting officer may weigh in source selection.`);
     riskEv.push(s9.predecessor.evidence);
   }
-  // §15's measured supplier concentration, when the coded market produced one. Unknown stays unknown.
-  if (s15.supplierConcentration.state === 'value') {
-    risks.push(`Concentration (from §15): ${firstSentence(s15.supplierConcentration.value)}`);
-    riskEv.push(s15.supplierConcentration.evidence);
-  }
+  // §15's share is a measured fact. The spec names supplier concentration as a risk and does not
+  // define a share that makes one, so the percentage is not labeled a risk. The §9 half-of-awards
+  // rule below is the threshold that does.
+  const measuredConcentration: GroundedField<string> = s15.supplierConcentration.state === 'value'
+    ? value(s15.supplierConcentration.value, s15.supplierConcentration.evidence)
+    : unknown('Supplier concentration was not established from §15.', [sectionEv]);
   // Concentration among the buyer-history awards (§9): one holder with at least half of 3+ awards.
   const holders = new Map<string, number>();
   for (const a of s9.awards) if (a.recipient.state === 'value') holders.set(a.recipient.value, (holders.get(a.recipient.value) ?? 0) + 1);
@@ -230,13 +241,14 @@ export async function buildSection16(
   }
   const sourceSelectionRisks: GroundedField<string> = risks.length
     ? value(risks.join(' '), riskEv[0])
-    : unknown('No evidence-based source-selection risk was established: the report found no confirmed incumbent, supplier concentration was not established, and no thin-competition signal. This is not a finding that there are no risks.', [sectionEv]);
+    : unknown('No evidence-based source-selection risk was established: the report found no confirmed incumbent and no thin-competition signal. This is not a finding that there are no risks.', [sectionEv]);
 
   return {
     vehicles,
     vehicleRows,
     acquisitionStrategy,
     sourceSelectionRisks,
+    measuredConcentration,
     koOwned: [...KO_OWNED_ITEMS],
     limitations,
     calls,

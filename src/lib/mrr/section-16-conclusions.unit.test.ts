@@ -2,6 +2,8 @@
  * MRR-06: §16 Conclusions and Recommendations. Three cited recommendations (vehicles first, strategy, risks); the five
  * KO-owned items are never generated; nothing invents a value.
  */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const calls = vi.hoisted(() => ({ impl: null as null | ((t: string, a: Record<string, unknown>) => unknown) }));
@@ -18,7 +20,7 @@ vi.mock('./mindy-client', async (orig) => {
   };
 });
 
-import { buildSection16, KO_OWNED_ITEMS, vehicleRowsFrom } from './section-16-conclusions';
+import { buildSection16, firstSentence, KO_OWNED_ITEMS, vehicleRowsFrom } from './section-16-conclusions';
 import { evidence, unknown, value } from './grounding';
 
 const ev = evidence('fixture', {});
@@ -126,18 +128,25 @@ describe('§16 strategy and risks', () => {
     expect(t).toMatch(/1 of the 3 §9 awards with a reported offer count was awarded without competition\./);
     expect(t).toMatch(/a factor the contracting officer may weigh in source selection/);
     expect(t).not.toMatch(/consider it when setting evaluation factors/);
-    expect(t).toMatch(/Concentration \(from §15\): Largest NAICS share 60%/);
+    expect(t).not.toMatch(/Largest NAICS share|from §15/);
+    expect((s.measuredConcentration as { value: string }).value).toBe('Largest NAICS share 60%');
   });
 
-  it('uses §15 measured concentration when present, and does not claim it is absent when it is unknown', async () => {
+  it('a §15 share is stated as a fact, not a risk, and INC. does not end the sentence', () => {
+    expect(firstSentence('The largest recipient, ACME INC., received 28.2% of coded-market obligations. The four largest received 61.3%.'))
+      .toBe('The largest recipient, ACME INC., received 28.2% of coded-market obligations.');
+  });
+
+  it('uses §15 measured concentration as a fact when present, and does not call it absent when it is unknown', async () => {
     calls.impl = () => ({ contracts: [], has_next_page: false, _meta: { grounded: true, degraded: false, count: 0, total: null } });
-    const measured = await buildSection16(REQ, '541512', S9(), S12({ capableFamilyCount: value(5, ev) }), S15, { now: NOW });
-    expect((measured.sourceSelectionRisks as { value: string }).value).toMatch(/Concentration \(from §15\): Largest NAICS share 60%/);
+    const share = 'The largest recipient, ACME INC., received 28.2% of coded-market obligations.';
+    const measured = await buildSection16(REQ, '541512', S9(), S12({ capableFamilyCount: value(5, ev) }), { supplierConcentration: value(share, ev) } as never, { now: NOW });
+    expect((measured.measuredConcentration as { value: string }).value).toBe(share);
+    expect(JSON.stringify(measured.sourceSelectionRisks)).not.toMatch(/ACME|28\.2|from §15/);
     const missing = await buildSection16(REQ, '541512', S9(), S12({ capableFamilyCount: value(5, ev) }), { supplierConcentration: unknown('not measured') } as never, { now: NOW });
     expect(missing.sourceSelectionRisks.state).toBe('unknown');
-    const text = JSON.stringify(missing.sourceSelectionRisks);
-    expect(text).not.toMatch(/no measured concentration/);
-    expect(text).toMatch(/concentration was not established/);
+    expect(JSON.stringify(missing.sourceSelectionRisks)).not.toMatch(/no measured concentration/);
+    expect(missing.measuredConcentration.state).toBe('unknown');
   });
 
   it('no risk evidence → Unknown, "not a finding that there are no risks"', async () => {
@@ -145,6 +154,13 @@ describe('§16 strategy and risks', () => {
     const s = await buildSection16(REQ, '541512', S9(), S12(), { supplierConcentration: unknown('not measured') } as never, { now: NOW });
     expect(s.sourceSelectionRisks.state).toBe('unknown');
     expect(JSON.stringify(s.sourceSelectionRisks)).toMatch(/not a finding that there are no risks/);
+  });
+
+  it('the 333318 vehicle fixture matches the tool: zero contracts are not grounded', () => {
+    const tools = JSON.parse(readFileSync(join(__dirname, '__fixtures__/regression/333318-6910-FL/tools.json'), 'utf8')) as { tools: { search_idv_contracts: { contracts: unknown[]; _meta: { grounded: boolean } } } };
+    const idv = tools.tools.search_idv_contracts;
+    expect(idv.contracts).toEqual([]);
+    expect(idv._meta.grounded).toBe(false);
   });
 
   it('the five KO-owned items are listed and never generated', async () => {

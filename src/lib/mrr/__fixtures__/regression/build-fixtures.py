@@ -138,12 +138,12 @@ def idv(n, agency, sub, naics, amount, end, recipient):
 
 
 def idvs(naics, rows, has_next_page=False):
-    # Real search_idv_contracts shape: has_next_page, and no total. spending_by_award has none, and a page
-    # length must not be stored as one. An intentional empty result is still grounded: §16 may then say
-    # measured zero. grounded:false is a failed or unconfirmed search, which must stay Unknown.
+    # Real search_idv_contracts shape. spending_by_award has no total. grounded is true only when
+    # the tool returned rows (idv-contracts.ts sets grounded = contracts.length > 0), so an empty
+    # page is not a measured zero.
     return {'queried': {'naics': naics}, 'search_type': 'idv_contracts', 'contracts': rows,
             'has_next_page': has_next_page,
-            '_meta': {'grounded': True, 'degraded': False, 'count': len(rows), 'total': None}}
+            '_meta': {'grounded': len(rows) > 0, 'degraded': False, 'count': len(rows), 'total': None}}
 
 
 NO_INCUMBENT = {'incumbent': None, '_meta': {'grounded': False, 'degraded': False}}

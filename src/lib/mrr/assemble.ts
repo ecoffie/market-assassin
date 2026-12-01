@@ -107,10 +107,12 @@ function fillSection16(blocks: string[], collector: EvidenceCollector, s16: Sect
   const vehicles = collector.render('§16 Category Management and existing contract vehicles', s16.vehicles);
   const strategy = collector.render('§16 Acquisition strategy', s16.acquisitionStrategy);
   const risks = collector.render('§16 Relevant risks for source selection', s16.sourceSelectionRisks);
+  const concentration = collector.render('§16 Measured supplier concentration', s16.measuredConcentration);
   const body = [
     paragraph('Summary of the analysis with recommendations, from the evidence in this report:'),
     paragraph(`Category Management opportunities and existing contract vehicles: ${vehicles.text}`),
     paragraph(`Acquisition strategy: ${strategy.text}`),
+    paragraph(`Measured supplier concentration (from §15): ${concentration.text}`),
     paragraph(`Relevant risks for source selection: ${risks.text}`),
     ...s16.koOwned.map((item) => paragraph(`${item}: KO-owned — not generated.`)),
     ...limitationParagraphs('§16 limitations', s16.limitations),
