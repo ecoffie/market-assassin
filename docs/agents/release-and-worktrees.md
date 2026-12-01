@@ -233,3 +233,77 @@ override used to publish a fix leaks into any repository the test creates. Rule 
 that too.
 
 ---
+
+## PR-declared production checks (`scripts/release/prod-check.ts`, 2026-11-29)
+
+A PR states how to prove it is live: a fenced `prod-check` block in its body (template:
+`.github/pull_request_template.md`). After merge, `npx tsx scripts/release/prod-check.ts <pr>`:
+1. waits until production **serves** a commit that contains the merge. The serving deployment is identified by the
+   `data-dpl-id` in getmindy.ai's HTML, matched to the GitHub Production deployment that serves the same id, so a
+   rollback or promote is caught too. A build that merely succeeded doesn't count;
+2. runs each check and exits 0 (all passed), 1 (a check failed) or 2 (could not run: no block, parse error, not
+   merged, merge not serving within `--timeout-min`, default 20).
+
+v1 is read-only and unauthenticated by construction: GET/HEAD only, no headers or bodies from the PR, and only
+getmindy.ai / www.getmindy.ai / mcp.getmindy.ai. Signed-in checks still need a person (or an already signed-in
+session); never put credentials in a PR. `--checks-file <path>` runs checks for a PR merged before the convention.
+
+## Release trains (`scripts/release/train.ts`, 2026-11-29)
+
+Release an approved batch with ONE production build and ONE verification:
+`npx tsx scripts/release/train.ts <PR:SHA:TIER> ... --approved-by eric|reviewer [--dry] [--json report.json]`.
+- **Only the release controller runs the train and writes approval records**, never an authoring session. Every
+  session acts on GitHub as one account, so independence is enforced by **process** (who runs the train), not by GitHub
+  identity. The train checks what it can: the verdict, the exact head, reviewer ≠ author, the tier and the switch.
+- **The batch is an explicit per-PR list** (rule 15): each PR with its pinned head SHA. Nothing else rides.
+- **TIER** is the risk tier the independent reviewer declared at that exact head (LOW or MEDIUM). A missing or HIGH tier
+  is refused.
+- `--approved-by` is required for a live run.
+0. **Revert-rate guard:** first-parent merge commits on main over 7 days (local `git log`). Two reverts, or a rate above 1% of merged PRs, trips it.
+   The rate is always printed in the report.
+1. **Settle:** production must serve main (the `maps-account-build` stamp on /opportunity-map equals the main tip) and
+   pass the standard checks. Otherwise nothing starts.
+2. **Preflight, per PR:**
+   - head == pinned SHA, `verify` green on it, mergeable;
+   - base main, or stacked on an earlier train PR whose pinned head it contains;
+   - `verify` is judged by the **newest** run on that head; an older success never makes a later failure green;
+   - its **risk tier** (`src/lib/release/risk-tier.ts`) allows it. HIGH never rides, whatever the declared tier:
+     - payments, pricing and credits;
+     - auth and access control (including cron auth, admin routes, login and member grants);
+     - migrations;
+     - env and flags;
+     - release tooling and the release-authority docs. The train cannot merge changes to itself.
+
+     LOW and MEDIUM ride on `--approved-by eric`. On `--approved-by reviewer` (self-merge), they also need:
+     - an **approval record** `approvals/<pr>.json` on the `release-approvals` branch (never main):
+       - verdict `APPROVED`, at this exact head;
+       - tier LOW or MEDIUM;
+       - reviewer session ≠ author session.
+
+       The release controller writes it from the reviewer's verdict with `scripts/release/record-approval.ts`.
+     - `docs/agents/self-merge.json` enabled on main (a HIGH change: Eric only);
+     - no revert-guard trip since its `enabled_at` (a trip is sticky until Eric sets a newer one);
+     - no `no-auto-merge` label.
+
+     Policy: `docs/agents/release-trains.md`.
+3. **Merge sequentially** with the pinned SHA. A refusal (conflict) is skipped and recorded; the rest continue.
+   - **Trunk drift:** if main changed a file the PR changes since the head's merge-base, the PR is skipped (merge main
+     in, re-verify, re-check the verdict by patch-id).
+   - **Before each self-merge** the train re-reads, at the current main SHA:
+     - the switch;
+     - the revert history (a revert that lands mid-train counts at once);
+     - the approval record.
+   - **Read-back:** after each merge, the PR must read merged into main with the same `merge_commit_sha`, and main must
+     contain it, before the next merge. Otherwise the train STOPS.
+   - **Merge skew (known limit):** each head's `verify` ran against its own base. The combination of the batch is
+     first built by the production build itself. That is why the train verifies production once after the batch and,
+     on failure, prepares reverts.
+4. **Wait** until the production stamp **contains** the last merge (Vercel may skip intermediate builds).
+5. **Verify once:** the standard set plus every merged PR's `prod-check` block. A Vercel firewall answer is
+   **unverified**, never pass.
+6. **On a failed check, STOP:**
+   - revert candidates are ranked: the PRs whose own checks failed first, then halves of the train;
+   - draft revert PRs are **prepared, never merged**. A revert is a merge to main and needs Eric's word.
+   - Nothing here runs `vercel --prod`, promote, rollback or redeploy.
+
+Logic and tests: `src/lib/release/train.ts`, `src/lib/release/risk-tier.ts`.

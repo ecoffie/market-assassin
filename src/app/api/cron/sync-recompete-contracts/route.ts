@@ -37,8 +37,9 @@ import { createClient } from '@supabase/supabase-js';
 import { fetchExpiringForNaics, type SyncedContract } from '@/lib/recompete/usaspending-sync';
 import { diffContracts, TRACKED_FIELDS, type ExistingRow } from '@/lib/recompete/change-log';
 import { findFollowOnAward, type FollowOnParent } from '@/lib/recompete/find-followon';
-import { preserveRicherEnrichment, type EnrichmentFields } from '@/lib/recompete/preserve-enrichment';
+import { carryKnownAmounts, preserveRicherEnrichment, type EnrichmentFields } from '@/lib/recompete/preserve-enrichment';
 import { reportCronOutcome } from '@/lib/cron-self-report';
+import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
 
 const RECOMPETE_JOB = 'sync-recompete-contracts';
 
@@ -85,7 +86,7 @@ async function loadExisting(
   for (let i = 0; i < contractIds.length; i += READ_CHUNK) {
     const { data, error } = await supabase
       .from('recompete_opportunities')
-      .select(['contract_id', ...TRACKED_FIELDS, 'psc_code', 'description', 'psc_description'].join(','))
+      .select(['contract_id', ...TRACKED_FIELDS, 'total_obligation', 'psc_code', 'description', 'psc_description'].join(','))
       .in('contract_id', contractIds.slice(i, i + READ_CHUNK));
     // A failed read here means we cannot tell what changed. Throw rather than
     // diff against a partial "before" and silently log phantom transitions.
@@ -138,9 +139,9 @@ async function upsertContracts(supabase: ReturnType<typeof sb>, contracts: Synce
 }
 
 export async function GET(request: NextRequest) {
-  const isVercelCron = request.headers.get('x-vercel-cron') === '1';
+  const isVercelCron = hasValidCronSecret(request);
   const authHeader = request.headers.get('authorization');
-  const hasSecret = Boolean(process.env.CRON_SECRET) && authHeader === `Bearer ${process.env.CRON_SECRET}`;
+  const hasSecret = Boolean(process.env.CRON_SECRET) && hasValidCronSecret(request);
   if (!isVercelCron && !hasSecret) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
@@ -206,6 +207,14 @@ export async function GET(request: NextRequest) {
     }
 
     const naics = target.naics_code;
+    // A stored naics_code that is not a NAICS code (e.g. the "[object Object]" follow-on rows) can never
+    // succeed upstream. Record it as an error that names the bad value, and spend no USASpending call on it.
+    if (!/^\d{2,6}$/.test(String(naics ?? '').trim())) {
+      const message = `invalid NAICS value stored in recompete_opportunities: ${JSON.stringify(naics)}`;
+      failed[String(naics)] = message;
+      await recordAttempt(supabase, String(naics), 'error', 0, message.slice(0, 500));
+      continue;
+    }
     try {
       const { contracts, truncatedGroups } = await fetchExpiringForNaics({
         naics,
@@ -227,11 +236,15 @@ export async function GET(request: NextRequest) {
       {
         // Diff BEFORE the upsert -- afterwards the old values are gone for good.
         const existing = await loadExisting(supabase, contracts.map((c) => c.contract_id));
-        const changes = diffContracts(existing, contracts, new Date().toISOString());
         const existingById = new Map(existing.map((row) => [row.contract_id, row]));
+        // An UNKNOWN incoming amount (null) keeps the KNOWN stored one. Done BEFORE the diff, so an omitted
+        // amount is neither erased nor logged as a phantom "value changed to null" event.
+        const incoming = contracts.map((c) =>
+          carryKnownAmounts(c, existingById.get(c.contract_id) as Partial<SyncedContract> | undefined));
+        const changes = diffContracts(existing, incoming, new Date().toISOString());
         // MINDY-007: spending_by_award returns PSC/description NULL. A less-complete
         // search payload must not erase richer detail/BQ enrichment already stored.
-        const toWrite = contracts.map((c) => preserveRicherEnrichment(c, existingById.get(c.contract_id)));
+        const toWrite = incoming.map((c) => preserveRicherEnrichment(c, existingById.get(c.contract_id)));
 
         await upsertContracts(supabase, toWrite);
 
