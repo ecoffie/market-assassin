@@ -559,6 +559,17 @@ const nextConfig: NextConfig = {
           '/?utm_source=youtube&utm_medium=video&utm_campaign=:slug',
         permanent: false,
       },
+      // Team tracking links (weekly meeting, 2026-11-30): one short, ad-free link per team member
+      // per channel, e.g. getmindy.ai/go/usama/linkedin. utm_content = the person, utm_source =
+      // the channel, so trials and sign-ups are attributable per person in gca_attr. 307 so the
+      // params can change later. Replaces free Bitly links, which show an ad before redirecting.
+      {
+        source: '/go/:person/:channel',
+        has: [{ type: 'host', value: 'getmindy.ai' }],
+        destination:
+          '/?utm_source=:channel&utm_medium=social&utm_campaign=team-posts&utm_content=:person',
+        permanent: false,
+      },
       // Legacy onboarding pages RETIRED — the real onboarding is /app/onboarding.
       // Nothing in the app linked to these; only old bookmarks/emails could hit them.
       // 301 (permanent) so any stale link lands on the real flow, no dead form, no lost
