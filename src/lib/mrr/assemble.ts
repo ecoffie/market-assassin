@@ -95,7 +95,9 @@ function fillSection15(blocks: string[], collector: EvidenceCollector, s15: Sect
   let end = anchor + 1;
   while (end < blocks.length && !blockText(blocks[end]).startsWith('Part 3')) end++;
 
+  const coded = collector.render('§15 Coded market', s15.codedMarket, money);
   const total = collector.render('§15 Total measured market', s15.totalMarket, money);
+  const composition = collector.render('§15 Exact-phrase NAICS composition', s15.phraseComposition);
   const conc = collector.render('§15 Supplier concentration', s15.supplierConcentration);
   const div = collector.render('§15 Market diversity', s15.marketDiversity);
   const sb = collector.render('§15 Small business footprint', s15.sbFootprint);
@@ -107,7 +109,9 @@ function fillSection15(blocks: string[], collector: EvidenceCollector, s15: Sect
       'a. Measured market and supplier structure (AUTO — sourced). Commerciality determination ' +
       '(template item b) remains Phase 2 / KO-owned and is not asserted here.',
     ),
-    paragraph(`Total measured market: ${total.text}. Measurement basis: ${s15.marketBasis}`),
+    paragraph(`Coded market (primary): ${coded.text.replace(/\.$/, '')}. Basis: ${s15.codedMarketBasis}.`),
+    paragraph(`Exact-phrase measure (the earlier exact-phrase figure: a lower bound on spending for work described by this exact phrase, not limited to the codes above; it may be zero): ${total.text}. Measurement basis: ${s15.marketBasis}`),
+    paragraph(`NAICS composition of the exact-phrase measure: ${composition.text}`),
     paragraph(`Supplier concentration: ${conc.text}`),
     paragraph(`Market diversity: ${div.text}`),
     paragraph(`Small business footprint (from §12): ${sb.text}`),
