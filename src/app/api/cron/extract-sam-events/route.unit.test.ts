@@ -7,6 +7,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import fixture from '@/lib/events/__fixtures__/event-currency-notices.json';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 type Row = Record<string, unknown>;
 const db: {
@@ -74,6 +76,9 @@ function query(table: Table) {
       }
       if (op === 'upsert') {
         db.upserts.push(payload);
+        // PostgREST upserts the union of the batch's keys; a row missing one gets null there.
+        const columns = [...new Set(payload.flatMap((r) => Object.keys(r)))];
+        payload = payload.map((r) => Object.fromEntries(columns.map((c) => [c, c in r ? r[c] : null])));
         for (const p of payload) {
           const i = db.sam_events.findIndex((e) => e.notice_id === p.notice_id);
           if (i >= 0) db.sam_events[i] = { ...db.sam_events[i], ...p };
@@ -246,6 +251,38 @@ describe('extract-sam-events route', () => {
     expect(calendar.wouldAdd).toBeNull();
     expect(calendar.relevant).toBeNull();
     expect(written(TSA_AMD1.notice_id).length).toBe(1);
+  });
+
+  it('a batch with SAM and SBA rows keeps every row\'s source (PostgREST nulls missing columns)', async () => {
+    vi.setSystemTime(new Date('2026-11-18T12:00:00Z'));
+    db.sam_opportunities = [opp(TSA_AMD1), opp(VA)];
+    const listing = readFileSync(join(process.cwd(), 'src/lib/events/__fixtures__/sba-listing.html'), 'utf8');
+    const detail = readFileSync(join(process.cwd(), 'src/lib/events/__fixtures__/sba-detail.html'), 'utf8');
+    const empty = '<div class="sba-events-header"><p>of 0 events</p></div>';
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (String(url).includes('/event/86550')) return new Response(detail, { status: 200 });
+      if (String(url).includes('keyword=matchmaking') && String(url).includes('page=0')) return new Response(listing, { status: 200 });
+      return new Response(empty, { status: 200 });
+    }));
+    const { status } = await run();
+    expect(status).toBe(200);
+    const rows = db.upserts.flat();
+    const sba = rows.filter((r) => String(r.notice_id).startsWith('sba:'));
+    const sam = rows.filter((r) => !String(r.notice_id).startsWith('sba:'));
+    expect(sba.length).toBeGreaterThan(0);
+    expect(sam.length).toBeGreaterThan(0);
+    for (const r of sam) expect(r.source, String(r.notice_id)).toBe('sam_gov');
+    for (const r of sba) expect(r.source, String(r.notice_id)).toBe('official_calendar');
+    for (const e of db.sam_events) expect(e.source, String(e.notice_id)).toBeTruthy();
+  });
+
+  it('writes every new SAM event in one run; there is no per-run cap on SAM notices', async () => {
+    vi.setSystemTime(new Date('2026-11-09T07:00:00Z'));
+    db.sam_opportunities = Array.from({ length: 40 }, (_, i) => filler(i, '2026-11-08T00:00:00+00:00'));
+    const { body } = await run();
+    const fresh = db.upserts.flat().filter((r) => String(r.notice_id).startsWith('filler-'));
+    expect(new Set(fresh.map((r) => r.notice_id)).size).toBe(40);
+    expect((body as unknown as { capture: Record<string, unknown> }).capture).not.toHaveProperty('samNewCap');
   });
 
   it('fails the job (500) when the durable prune report cannot be recorded', async () => {
