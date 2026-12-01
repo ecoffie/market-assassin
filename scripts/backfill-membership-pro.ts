@@ -16,9 +16,10 @@ import { config } from 'dotenv';
 config({ path: '.env.local', quiet: true });
 import Stripe from 'stripe';
 import { MEMBERSHIP_PRO_PRODUCTS } from '../src/lib/billing/app-subscription-end';
-import { MEMBERSHIP_GRANT_ACTOR } from '../src/lib/billing/membership-pro';
-import { applyMemberGrant, getMemberStatus } from '../src/lib/admin/member-grants';
-import { hasPaidProductTier } from '../src/lib/access/tier-rank';
+import { MEMBERSHIP_GRANT_ACTOR, readProState } from '../src/lib/billing/membership-pro';
+import { applyMemberGrant } from '../src/lib/admin/member-grants';
+import { createClient } from '@supabase/supabase-js';
+import { kv } from '@vercel/kv';
 
 const go = process.argv.includes('--go');
 const restampArg = process.argv[process.argv.indexOf('--restamp') + 1];
@@ -41,12 +42,27 @@ async function main() {
     }
   }
 
+  const sbUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const sbKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!sbUrl || !sbKey) throw new Error('Supabase env not set');
+  const sb = createClient(sbUrl, sbKey, { auth: { persistSession: false } });
+
+  // Strict: a failed read is UNKNOWN and is never granted (unknown is not "free").
   const toGrant: string[] = [];
   const alreadyPro: string[] = [];
+  const unknown: string[] = [];
   for (const email of members.keys()) {
-    const s = await getMemberStatus(email);
-    if (hasPaidProductTier(s.tier)) alreadyPro.push(email);
-    else toGrant.push(email);
+    const state = await readProState(email, {
+      async readProfile(e) {
+        const { data, error } = await sb.from('user_profiles').select('access_briefings, access_team').eq('email', e).maybeSingle();
+        if (error) throw new Error(error.message);
+        return data;
+      },
+      readBriefingsKv: (e) => kv.get(`briefings:${e}`),
+    });
+    if (state === 'pro') alreadyPro.push(email);
+    else if (state === 'below_pro') toGrant.push(email);
+    else unknown.push(email);
   }
   const toRestamp = [...restamp].filter((e) => members.has(e) && alreadyPro.includes(e));
   const restampNotMember = [...restamp].filter((e) => !members.has(e));
@@ -56,7 +72,7 @@ async function main() {
     for (const email of [...toGrant, ...toRestamp]) {
       const r = await applyMemberGrant({
         targetEmail: email, actorEmail: MEMBERSHIP_GRANT_ACTOR, tier: 'pro', action: 'grant', sendWelcome: false,
-        grantSource: 'stripe', note: `$99 Pro Member plan ${members.get(email)} (catch-up)`,
+        grantSource: 'stripe', note: `$99 Pro Member plan ${members.get(email)} (catch-up)`, accessSource: 'membership',
       });
       results.push({ email, ok: r.success, error: r.error });
     }
@@ -67,6 +83,7 @@ async function main() {
     activeMembers: members.size,
     alreadyPro: alreadyPro.length,
     toGrant,
+    statusUnknownSkipped: unknown,
     toRestamp,
     restampNotActiveMember: restampNotMember,
     results: go ? results : undefined,

@@ -20,7 +20,6 @@
  */
 import type Stripe from 'stripe';
 import { isMembershipProSubscription, isMindyAppSubscription, isTerminalStatus } from './app-subscription-end';
-import { hasPaidProductTier } from '@/lib/access/tier-rank';
 
 export const MEMBERSHIP_GRANT_ACTOR = 'membership@stripe-webhook';
 
@@ -28,13 +27,39 @@ const LIVE = new Set(['active', 'trialing', 'past_due']);
 const LIFETIME_PRODUCT_IDS = new Set(['pro', 'pro-giant-bundle', 'ultimate', 'ultimate-govcon-bundle', 'complete', 'briefings_lifetime']);
 const LIFETIME_NAME = /ultimate|giant|lifetime|founder|bundle/i;
 
-export type GrantDecision = { action: 'grant' } | { action: 'skip'; reason: 'already_pro' | 'no_email' | 'not_membership' | 'not_paid' };
+export type GrantDecision =
+  | { action: 'grant' }
+  | { action: 'skip'; reason: 'already_pro' | 'status_unknown' | 'no_email' | 'not_membership' | 'not_paid' };
 
-export function planMembershipProGrant(opts: { email: string | null; isMembership: boolean; amountPaidCents: number; currentTier: string | null }): GrantDecision {
+/**
+ * Current Pro state. 'unknown' is NOT 'below_pro' (review on #2881): a failed or missing read must never grant, or a
+ * comp / ambassador / staff Pro would be re-stamped as membership-granted and later removed when the membership ends.
+ */
+export type ProState = 'pro' | 'below_pro' | 'unknown';
+
+export interface ProStateReaders {
+  /** user_profiles flags; throw (or return 'error') when the read fails. null = no profile row. */
+  readProfile(email: string): Promise<{ access_briefings?: boolean | null; access_team?: boolean | null } | null>;
+  /** briefings KV gate; throw when the read fails. */
+  readBriefingsKv(email: string): Promise<unknown>;
+}
+
+/** Pro if EITHER gate says so; unknown if either read fails and the other does not already prove Pro. */
+export async function readProState(email: string, r: ProStateReaders): Promise<ProState> {
+  const [profile, kvv] = await Promise.allSettled([r.readProfile(email), r.readBriefingsKv(email)]);
+  const profilePro = profile.status === 'fulfilled' && !!(profile.value?.access_briefings || profile.value?.access_team);
+  const kvPro = kvv.status === 'fulfilled' && !!kvv.value;
+  if (profilePro || kvPro) return 'pro';
+  if (profile.status === 'rejected' || kvv.status === 'rejected') return 'unknown';
+  return 'below_pro';
+}
+
+export function planMembershipProGrant(opts: { email: string | null; isMembership: boolean; amountPaidCents: number; proState: ProState }): GrantDecision {
   if (!opts.isMembership) return { action: 'skip', reason: 'not_membership' };
   if (!opts.email) return { action: 'skip', reason: 'no_email' };
   if (!(opts.amountPaidCents > 0)) return { action: 'skip', reason: 'not_paid' };
-  if (hasPaidProductTier(opts.currentTier)) return { action: 'skip', reason: 'already_pro' };
+  if (opts.proState === 'pro') return { action: 'skip', reason: 'already_pro' };
+  if (opts.proState !== 'below_pro') return { action: 'skip', reason: 'status_unknown' };
   return { action: 'grant' };
 }
 

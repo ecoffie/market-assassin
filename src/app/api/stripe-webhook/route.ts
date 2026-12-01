@@ -24,7 +24,7 @@ import { getOrCreateProfile, updateAccessFlags } from '@/lib/supabase/user-profi
 import { recordAccessGrant } from '@/lib/access/grant-audit';
 import { grantBriefingsAccess, revokeBriefingsAccessBothSides } from '@/lib/briefings/access';
 import { endAppAccessIfNoOtherSource, isMembershipProSubscription, isMindyAppSubscription, isTerminalStatus } from '@/lib/billing/app-subscription-end';
-import { MEMBERSHIP_GRANT_ACTOR, planMembershipProEnd, planMembershipProGrant } from '@/lib/billing/membership-pro';
+import { MEMBERSHIP_GRANT_ACTOR, planMembershipProEnd, planMembershipProGrant, readProState, type ProState } from '@/lib/billing/membership-pro';
 import { isAlertProSubscription as isAlertProSub, isFhcSubscription, planAlertProAccessEnd, planFhcAccessEnd, type PurchaseRow } from '@/lib/billing/fhc-subscription-end';
 import { sendOpsAlert } from '@/lib/ops-alert';
 import { detectDuplicateTrial, withCheckTimeout } from '@/lib/billing/duplicate-trial-guard';
@@ -845,15 +845,35 @@ export async function POST(request: NextRequest) {
           const memCustId = typeof memSub.customer === 'string' ? memSub.customer : memSub.customer.id;
           const memCust = await stripe.customers.retrieve(memCustId);
           const memEmail = !memCust.deleted && memCust.email ? memCust.email.toLowerCase().trim() : null;
-          const { getMemberStatus, applyMemberGrant } = await import('@/lib/admin/member-grants');
-          const current = memEmail ? await getMemberStatus(memEmail) : null;
+          const { applyMemberGrant } = await import('@/lib/admin/member-grants');
+          // Strict read: a failed profile or KV read is UNKNOWN and never grants (review on #2881).
+          const proState: ProState = memEmail
+            ? await readProState(memEmail, {
+                async readProfile(e) {
+                  if (!supabase) throw new Error('supabase not configured');
+                  const { data, error } = await supabase.from('user_profiles')
+                    .select('access_briefings, access_team').eq('email', e).maybeSingle();
+                  if (error) throw new Error(error.message);
+                  return data as { access_briefings?: boolean | null; access_team?: boolean | null } | null;
+                },
+                readBriefingsKv: (e) => kv.get(`briefings:${e}`),
+              })
+            : 'unknown';
           const decision = planMembershipProGrant({
-            email: memEmail, isMembership: true, amountPaidCents: memPaidCents, currentTier: current?.tier ?? null,
+            email: memEmail, isMembership: true, amountPaidCents: memPaidCents, proState,
           });
+          if (decision.action === 'skip' && decision.reason === 'status_unknown' && memEmail) {
+            const delivery = await sendOpsAlert({
+              subject: 'Pro Member paid, but their current Mindy access could not be read: Pro NOT granted, needs review',
+              html: `<p>A $99 Pro Member invoice (${invoice.id}, subscription ${memSubId}) was paid by ${memEmail}, but the profile or KV read failed, so Mindy Pro was not granted (unknown is not "free"). Grant by hand if they do not already have Pro.</p><p>Event: ${event.id}</p>`,
+              alertKey: 'stripe_webhook_membership_status_unknown',
+            }).catch((e: unknown) => ({ ok: false as const, error: e instanceof Error ? e.message : String(e) }));
+            if (!delivery?.ok) console.error('[stripe-webhook] membership status-unknown alert NOT delivered:', memEmail, delivery);
+          }
           if (decision.action === 'grant' && memEmail) {
             const g = await applyMemberGrant({
               targetEmail: memEmail, actorEmail: MEMBERSHIP_GRANT_ACTOR, tier: 'pro', action: 'grant', sendWelcome: false,
-              grantSource: 'stripe', note: `$99 Pro Member plan ${memSubId} (invoice ${invoice.id})`,
+              grantSource: 'stripe', note: `$99 Pro Member plan ${memSubId} (invoice ${invoice.id})`, accessSource: 'membership',
             });
             console.log(`[stripe-webhook] membership Pro grant for ${memEmail}:`, g.success ? 'granted' : g.error);
             if (g.success) {

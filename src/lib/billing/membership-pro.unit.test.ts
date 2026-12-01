@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type Stripe from 'stripe';
 import { MINDY_APP_PRODUCT, endAppAccessIfNoOtherSource } from './app-subscription-end';
-import { MEMBERSHIP_GRANT_ACTOR, planMembershipProEnd, planMembershipProGrant, type MembershipEndDeps } from './membership-pro';
+import { MEMBERSHIP_GRANT_ACTOR, planMembershipProEnd, planMembershipProGrant, readProState, type MembershipEndDeps } from './membership-pro';
 
 const MEMBER = 'prod_TaiXlKb350EIQs';
 const MEMBER_ALT = 'prod_TMUmxKTtooTx6C';
@@ -19,18 +19,44 @@ function deps(over: Partial<MembershipEndDeps> = {}): MembershipEndDeps {
 }
 
 describe('planMembershipProGrant', () => {
-  it('grants Pro on a paid membership invoice to someone without Pro', () => {
-    expect(planMembershipProGrant({ email: 'm@x.com', isMembership: true, amountPaidCents: 9900, currentTier: 'free' })).toEqual({ action: 'grant' });
-    expect(planMembershipProGrant({ email: 'm@x.com', isMembership: true, amountPaidCents: 9900, currentTier: null })).toEqual({ action: 'grant' });
+  const base = { email: 'm@x.com', isMembership: true, amountPaidCents: 9900 };
+  it('grants Pro on a paid membership invoice to someone known to be below Pro', () => {
+    expect(planMembershipProGrant({ ...base, proState: 'below_pro' })).toEqual({ action: 'grant' });
   });
-  it('leaves anyone who already has Pro or Team as they are', () => {
-    expect(planMembershipProGrant({ email: 'm@x.com', isMembership: true, amountPaidCents: 9900, currentTier: 'pro' })).toEqual({ action: 'skip', reason: 'already_pro' });
-    expect(planMembershipProGrant({ email: 'm@x.com', isMembership: true, amountPaidCents: 9900, currentTier: 'team' })).toEqual({ action: 'skip', reason: 'already_pro' });
+  it('leaves anyone who already has Pro (or above) as they are', () => {
+    expect(planMembershipProGrant({ ...base, proState: 'pro' })).toEqual({ action: 'skip', reason: 'already_pro' });
+  });
+  it('NEVER grants when the current state is unknown (review on #2881: unknown is not free)', () => {
+    expect(planMembershipProGrant({ ...base, proState: 'unknown' })).toEqual({ action: 'skip', reason: 'status_unknown' });
   });
   it('skips non-membership, unpaid and no-email invoices', () => {
-    expect(planMembershipProGrant({ email: 'm@x.com', isMembership: false, amountPaidCents: 9900, currentTier: 'free' }).action).toBe('skip');
-    expect(planMembershipProGrant({ email: 'm@x.com', isMembership: true, amountPaidCents: 0, currentTier: 'free' }).action).toBe('skip');
-    expect(planMembershipProGrant({ email: null, isMembership: true, amountPaidCents: 9900, currentTier: 'free' }).action).toBe('skip');
+    expect(planMembershipProGrant({ ...base, isMembership: false, proState: 'below_pro' }).action).toBe('skip');
+    expect(planMembershipProGrant({ ...base, amountPaidCents: 0, proState: 'below_pro' }).action).toBe('skip');
+    expect(planMembershipProGrant({ ...base, email: null, proState: 'below_pro' }).action).toBe('skip');
+  });
+});
+
+describe('readProState', () => {
+  const ok = (profile: unknown, kvv: unknown) => ({ readProfile: vi.fn().mockResolvedValue(profile), readBriefingsKv: vi.fn().mockResolvedValue(kvv) });
+  it('is pro when either the profile flag or the KV gate says so', async () => {
+    expect(await readProState('m@x.com', ok({ access_briefings: true }, null))).toBe('pro');
+    expect(await readProState('m@x.com', ok({ access_team: true }, null))).toBe('pro');
+    expect(await readProState('m@x.com', ok(null, 'true'))).toBe('pro');
+  });
+  it('is below_pro only when BOTH reads succeed and neither shows Pro', async () => {
+    expect(await readProState('m@x.com', ok({ access_briefings: false, access_team: false }, null))).toBe('below_pro');
+    expect(await readProState('m@x.com', ok(null, null))).toBe('below_pro');
+  });
+  it('is unknown when a read fails (a profile-read blip must not grant)', async () => {
+    const profileFails = { readProfile: vi.fn().mockRejectedValue(new Error('pg down')), readBriefingsKv: vi.fn().mockResolvedValue(null) };
+    expect(await readProState('m@x.com', profileFails)).toBe('unknown');
+    const kvFails = { readProfile: vi.fn().mockResolvedValue(null), readBriefingsKv: vi.fn().mockRejectedValue(new Error('kv down')) };
+    expect(await readProState('m@x.com', kvFails)).toBe('unknown');
+    expect(planMembershipProGrant({ email: 'm@x.com', isMembership: true, amountPaidCents: 9900, proState: await readProState('m@x.com', profileFails) }).action).toBe('skip');
+  });
+  it('a failed read on one side still says pro when the other side proves it', async () => {
+    const r = { readProfile: vi.fn().mockRejectedValue(new Error('pg down')), readBriefingsKv: vi.fn().mockResolvedValue('true') };
+    expect(await readProState('m@x.com', r)).toBe('pro');
   });
 });
 
