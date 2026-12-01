@@ -7,12 +7,13 @@
  *   npx tsx scripts/release/train.ts 2722:c35751110:MEDIUM 2725:745bd953e:LOW --approved-by eric       # the release
  *
  * The batch is an explicit per-PR list (rule 15): each PR:SHA pin plus the TIER the independent reviewer declared at
- * that exact head. A missing or HIGH tier is refused, and so are high-risk paths, whatever the declared tier.
+ * that exact head. A missing tier is refused. HIGH and Eric-only release one at a time only when `merge-gate` is
+ * success on that head (owner approval, and Codex for HIGH). A chat approval record is not evidence for those.
  *   options: --approved-by eric|reviewer   REQUIRED for a live run. eric = his "merge batch" (LOW + MEDIUM ride);
  *                                          reviewer = self-merge on a recorded independent APPROVED at each pinned head
  *                                          (approvals/<pr>.json on release-approvals: verdict APPROVED, same head,
  *                                          reviewer != author; LOW + MEDIUM; docs/agents/self-merge.json enabled; no
- *                                          revert-guard trip since). HIGH never rides a train.
+ *                                          revert-guard trip since). HIGH and Eric-only need merge-gate, not that record.
  *            Run it ONLY from the release controller's session, never the authoring session: every session acts on
  *            GitHub as one account, so independence is enforced by who runs this, not by GitHub identity.
  *            --json <file>  write the machine-readable report
@@ -25,7 +26,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { newestVerify, runTrain, summary, type ApprovalRecord, type ApprovedBy, type DeclaredTier, type PrInfo, type TrainDeps } from '../../src/lib/release/train';
+import { newestCheck, runTrain, summary, type ApprovalRecord, type ApprovedBy, type DeclaredTier, type PrInfo, type TrainDeps } from '../../src/lib/release/train';
 import type { ChangedFile, MainMerge, SelfMergeSwitch } from '../../src/lib/release/risk-tier';
 import type { ObservedResponse } from '../../src/lib/release/prod-check';
 import { REPO, getSettled, gh, sleep } from './lib/production';
@@ -48,9 +49,12 @@ async function getPr(n: number): Promise<PrInfo> {
   return { number: p.number, headSha: p.head.sha, headRef: p.head.ref, baseRef: p.base.ref, mergeable: p.mergeable, merged: p.merged, body: p.body, labels: p.labels.map((l) => l.name), mergeCommitSha: p.merge_commit_sha };
 }
 
+async function checkState(sha: string, name: string): Promise<'success' | 'failure' | 'pending' | 'missing'> {
+  const r = await gh<{ check_runs: Array<{ id: number; name: string; status: string; conclusion: string | null; started_at: string | null }> }>(`repos/${REPO}/commits/${sha}/check-runs?check_name=${encodeURIComponent(name)}&per_page=50`);
+  return newestCheck(r.check_runs, name);
+}
 async function verifyState(sha: string): Promise<'success' | 'failure' | 'pending' | 'missing'> {
-  const r = await gh<{ check_runs: Array<{ id: number; name: string; status: string; conclusion: string | null; started_at: string | null }> }>(`repos/${REPO}/commits/${sha}/check-runs?check_name=verify&per_page=50`);
-  return newestVerify(r.check_runs);
+  return checkState(sha, 'verify');
 }
 
 async function changedFiles(n: number): Promise<ChangedFile[]> {
@@ -185,7 +189,7 @@ async function main(): Promise<number> {
   const approvedBy: ApprovedBy = (approvedRaw as ApprovedBy | undefined) ?? 'reviewer';
 
   const deps: TrainDeps = {
-    getPr, verifyState, changedFiles, recentMainMerges, mainFilesSince, selfMergeSwitch, approvalRecord, isAncestor, servingSha, http, prepareRevert,
+    getPr, verifyState, mergeGateState: (sha) => checkState(sha, 'merge-gate'), changedFiles, recentMainMerges, mainFilesSince, selfMergeSwitch, approvalRecord, isAncestor, servingSha, http, prepareRevert,
     sleep: async (ms) => { await sleep(ms); },
     mainTip: async () => (await gh<{ sha: string }>(`repos/${REPO}/commits/main`)).sha,
     merge: async (n, sha) => {

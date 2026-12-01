@@ -1,0 +1,41 @@
+# Deterministic merge gate. No model calls. A new push is a new SHA, so nothing carries over.
+# Posts one required check named merge-gate. It passes only when verify is green, a HIGH or Eric-only
+# PR has orbital/owner-approval from the configured GitHub App, a HIGH PR has Codex's approval on that
+# SHA, and nobody still has changes requested on that SHA.
+name: merge-gate
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+  pull_request_review:
+  check_run:
+    types: [completed]
+  check_suite:
+    types: [completed]
+
+permissions:
+  contents: read
+  checks: write
+  pull-requests: read
+
+jobs:
+  merge-gate:
+    if: github.event_name != 'check_run' || github.event.check_run.name != 'merge-gate'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Post merge-gate
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GH_APP_ID: ${{ vars.GH_APP_ID }}
+          GH_APP_SLUG: ${{ vars.GH_APP_SLUG }}
+          CODEX_REVIEWER_LOGIN: ${{ vars.CODEX_REVIEWER_LOGIN }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          GITHUB_EVENT_PATH: ${{ github.event_path }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: npx tsx scripts/release/merge-gate-ci.ts

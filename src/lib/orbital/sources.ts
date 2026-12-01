@@ -8,6 +8,10 @@
 import { getReadClient } from '@/lib/supabase/server-clients';
 import { isRevert } from '@/lib/ops/process-benchmarks';
 import { deriveStations, sessionFromMessage, stationForSession, type DerivedStation, type HeadCommit, type MainCommit } from './stations';
+import { classifyMerge } from '@/lib/release/merge-tier';
+import { codexApproved, displayOwnerApproval, unresolvedChangesRequested, type OwnerCheck, type PullReview } from '@/lib/release/merge-gate';
+import { decisionBucket } from './buckets';
+import { newestVerify } from '@/lib/release/train';
 import { inProdFromProdCompare, nyDayStart, unavailable, type CredHealth, type CronSummary, type Gathered, type MergedPr, type OpenPr, type Shipped, type StatusRow, type Unavailable } from './state';
 
 const REPO = 'ecoffie/market-assassin';
@@ -36,15 +40,30 @@ async function openPrs(withVerify: boolean): Promise<OpenPr[] | Unavailable> {
     const list = await gh<Array<{ number: number; title: string; draft: boolean; updated_at: string; head: { sha: string } }>>(`repos/${REPO}/pulls?state=open&sort=updated&direction=desc&per_page=40`);
     return await Promise.all(list.map(async (p, i) => {
       let verify: OpenPr['verify'] = 'unknown';
+      let owner_approval: OpenPr['owner_approval'] = 'unknown';
       if (withVerify && i < 20) try {
-        // the NEWEST non-skipped run decides
-        const runs = (await gh<{ check_runs: Array<{ id: number; name: string; status: string; conclusion: string | null; started_at: string | null }> }>(`repos/${REPO}/commits/${p.head.sha}/check-runs?check_name=verify&per_page=20`)).check_runs
-          .filter((c) => c.name === 'verify' && c.conclusion !== 'skipped' && c.conclusion !== 'neutral')
-          .sort((a, b) => (Date.parse(b.started_at ?? '') || 0) - (Date.parse(a.started_at ?? '') || 0) || b.id - a.id);
-        const v = runs[0];
-        verify = !v ? 'missing' : v.status !== 'completed' ? 'pending' : v.conclusion === 'success' ? 'success' : 'failure';
-      } catch { verify = 'unknown'; }
-      return { number: p.number, title: p.title, draft: p.draft, head_sha: p.head.sha, verify, updated_at: p.updated_at };
+        const runs = (await gh<{ check_runs: Array<{ id: number; name: string; status: string; conclusion: string | null; started_at: string | null; head_sha: string; app: { id: number; slug: string } | null }> }>(`repos/${REPO}/commits/${p.head.sha}/check-runs?per_page=100`)).check_runs;
+        verify = newestVerify(runs);
+        const owner: OwnerCheck[] = runs.filter((r) => r.name === 'orbital/owner-approval').map((r) => ({ name: r.name, sha: r.head_sha, conclusion: r.conclusion, status: r.status, appId: r.app?.id ?? null, appSlug: r.app?.slug ?? null, startedAt: r.started_at, id: r.id }));
+        owner_approval = displayOwnerApproval(owner, { appId: process.env.GH_APP_ID || null, appSlug: process.env.GH_APP_SLUG || null });
+        const [files, reviews, pull] = await Promise.all([
+          gh<Array<{ filename: string; status: string }>>(`repos/${REPO}/pulls/${p.number}/files?per_page=100`),
+          gh<Array<{ user: { login: string } | null; state: string; commit_id: string; submitted_at: string | null }>>(`repos/${REPO}/pulls/${p.number}/reviews?per_page=100`),
+          gh<{ mergeable: boolean | null; mergeable_state: string | null; user?: { login?: string }; labels?: Array<{ name: string }> }>(`repos/${REPO}/pulls/${p.number}`),
+        ]);
+        const mapped: PullReview[] = reviews.filter((r) => r.user && r.submitted_at).map((r) => ({ login: r.user!.login, state: r.state, commitId: r.commit_id, submittedAt: r.submitted_at! }));
+        const merge = classifyMerge(files.map((f) => ({ filename: f.filename, status: f.status })), (pull.labels ?? []).map((l) => l.name));
+        const author = pull.user?.login ?? '';
+        const decided = decisionBucket({
+          verify, draft: p.draft, mergeable: pull.mergeable, behind: pull.mergeable_state === 'behind',
+          changesRequested: unresolvedChangesRequested(mapped, p.head.sha) !== null,
+          independentReview: mapped.some((r) => r.state === 'APPROVED' && r.commitId === p.head.sha && r.login.toLowerCase() !== author.toLowerCase()),
+          codexApproved: codexApproved(mapped, process.env.CODEX_REVIEWER_LOGIN, p.head.sha).ok,
+          tier: merge.tier, needsCodex: merge.needsCodex, needsOwner: merge.needsOwner, ownerApproval: owner_approval,
+        });
+        return { number: p.number, title: p.title, draft: p.draft, head_sha: p.head.sha, verify, owner_approval, bucket: decided.bucket, outstanding: decided.outstanding, tier_reason: decided.tierReason, updated_at: p.updated_at };
+      } catch { verify = 'unknown'; owner_approval = 'unknown'; }
+      return { number: p.number, title: p.title, draft: p.draft, head_sha: p.head.sha, verify, owner_approval, updated_at: p.updated_at };
     }));
   } catch (e) {
     return unavailable(`GitHub open PRs: ${(e as Error).message}`);

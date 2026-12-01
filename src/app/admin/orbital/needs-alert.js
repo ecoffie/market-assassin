@@ -1,24 +1,21 @@
 /**
- * Orbital approval alerts: tell Eric when something needs his OK, so he knows to click over to Release Bay.
+ * Orbital approval alerts: tell Eric when something needs his OK, so he opens the Needs-you item.
  *
- * Driven ONLY by a fresh Release Bay batch row with items:
- *   - "fresh" is the state route's `needs_you_reported` (Release Bay's batch row was written in the last 24 h);
- *   - unreported or stale = null: no gold, no toast, no tab-title prefix, no notification. The board keeps
- *     saying "Not reported", never 0;
- *   - a heartbeat batch with no items = 0: nothing lights up.
- * Approval itself always happens in Release Bay. Nothing here approves, and orbital_status is never approval evidence.
+ * Driven by items whose bucket is 'owner' (GitHub plus the tier). A batch row is not the count.
+ *   - GitHub not read (anonymous, or the feed failed) = null: no gold, never 0;
+ *   - GitHub read and nothing is ready for Eric = 0.
+ * Approval itself is the Approve button, which records a GitHub check. Nothing here approves, and orbital_status is never approval evidence.
  * Plain JS (imported by orbital-scene.js) so the unit tests exercise the exact code the page runs.
  */
 
 /** Approvals waiting, or null when not reported / stale. `state` is the raw /api/admin/orbital/state body. */
 export function waitingFrom(state) {
-  if (!state || state.needs_you_reported !== true) return null;
-  const b = state.batch;
-  if (!b || !Array.isArray(b.items)) return null;
-  // an item whose PR has merged (live or on its way) is no longer waiting on Eric: it shows as Live in the list, but
-  // never counts in Needs you, the tab title or "N waiting" (Eric saw "Needs you 15" with 14 already Live)
-  const merged = new Set((state.gh && Array.isArray(state.gh.merged) ? state.gh.merged : []).map((m) => Number(m && m.number)));
-  return b.items.filter((it) => !merged.has(prNumber(it && it.pr))).length;
+  if (!state || state.github_mode === 'anonymous') return null;
+  if (!state.gh || state.gh.ok === false) return null;
+  if (!Array.isArray(state.items)) return null;
+  // a merged PR is no longer waiting on Eric (Eric saw "Needs you 15" with 14 already Live)
+  const merged = new Set((Array.isArray(state.gh.merged) ? state.gh.merged : []).map((m) => Number(m && m.number)));
+  return state.items.filter((it) => it && it.bucket === 'owner' && !merged.has(prNumber(it && it.pr))).length;
 }
 const prNumber = (v) => { const m = String(v ?? '').match(/(\d{3,6})/); return m ? Number(m[1]) : NaN; };
 
@@ -53,18 +50,18 @@ export function plaqueText(n, batch) {
   if (n == null) return 'Not reported to Orbital yet';
   if (n === 0) return 'None reported waiting';
   const say = firstSay(batch);
-  return `${n} waiting · approve in Release Bay` + (say ? ` · “${clip(say, 60)}”` : '');
+  return `${n} waiting` + (say ? ` · “${clip(say, 60)}”` : '');
 }
 
-/** The Release Bay station's label. */
+/** The Max (Grok Bot) station's label. The station key stays agent4. */
 export function bayLabel(n) {
-  return typeof n === 'number' && n > 0 ? `Release Bay · ${n} waiting for Eric` : 'Release Bay';
+  return typeof n === 'number' && n > 0 ? `Max (Grok Bot) · ${n} waiting for Eric` : 'Max (Grok Bot)';
 }
 
 /** Toast and notification text. */
 export function alertText(n, batch) {
   const say = firstSay(batch);
-  return `${n} waiting for your approval in Release Bay` + (say ? ` · ${clip(say, 90)}` : '');
+  return `${n} waiting for your approval` + (say ? ` · ${clip(say, 90)}` : '');
 }
 
 export const BAY_GOLD = 0xffc04d;
@@ -127,7 +124,7 @@ export function macApproval(agents, nowMs) {
 }
 
 /**
- * Everything waiting on Eric: the fresh Release Bay batch (null when unreported/stale) plus a pending Mac prompt.
+ * Everything waiting on Eric: the fresh batch (null when unreported/stale) plus a pending Mac prompt.
  * Unknown is never zero: with no batch report and no Mac prompt the total stays null ("Not reported").
  */
 export function needsTotal(state, nowMs) {

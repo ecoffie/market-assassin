@@ -22,6 +22,7 @@ function pr(n: number, over: Partial<PrInfo> = {}): PrInfo {
 function world(opts: {
   prs: PrInfo[];
   verify?: Record<string, 'success' | 'failure' | 'pending' | 'missing'>;
+  mergeGate?: Record<string, 'success' | 'failure' | 'pending' | 'missing'>;
   files?: Record<number, string[]>;
   http?: (method: string, url: string) => ObservedResponse;
   stampAfterMerges?: (merges: string[]) => string;
@@ -49,7 +50,8 @@ function world(opts: {
   const deps: TrainDeps = {
     getPr: async (n) => ({ ...prs.get(n)! }),
     verifyState: async (sha) => opts.verify?.[sha] ?? 'success',
-    changedFiles: async (n) => opts.files?.[n] ?? ['src/lib/ops/something.ts'],
+    changedFiles: async (n) => opts.files?.[n] ?? ['docs/ops/published-urls.txt'],
+    mergeGateState: async (sha) => opts.mergeGate?.[sha] ?? 'missing',
     recentMainMerges: async () => { if (opts.mainMerges === 'error') throw new Error('gh down'); return opts.mainMerges ?? []; },
     mainFilesSince: async (head) => opts.mainFiles?.[head] ?? [],
     approvalRecord: async (n) => {
@@ -118,7 +120,13 @@ describe('declared tier at the exact head', () => {
     const p = await preflight(items, w.deps);
     expect(p.map((x) => x.ok)).toEqual([false, false, true]);
     expect(p[0]!.reasons.join()).toMatch(/no reviewer-declared tier/);
-    expect(p[1]!.reasons.join()).toMatch(/reviewer declared HIGH/);
+    expect(p[1]!.reasons.join()).toMatch(/merge-gate is missing/);
+    expect(p[1]!.reasons.join()).toMatch(/one at a time/);
+  });
+  it('a single HIGH PR with merge-gate success rides without a chat approval record', async () => {
+    const w = world({ prs: [pr(1)], files: { 1: ['src/lib/api-auth.ts'] }, mergeGate: { [SHA(1)]: 'success' }, approvals: {} });
+    const p = await preflight([{ pr: 1, sha: SHA(1), tier: 'HIGH' }], w.deps, { approvedBy: 'reviewer', selfMerge: null });
+    expect(p[0]).toMatchObject({ ok: true, tier: 'HIGH', needsGate: true });
   });
   it('a declared LOW does not override high-risk paths', async () => {
     const w = world({ prs: [pr(1)], files: { 1: ['src/lib/release/train.ts'] } });
@@ -151,7 +159,7 @@ describe('preflight', () => {
     expect(p[0]!.reasons.join()).toMatch(/head moved/);
     expect(p[1]!.reasons.join()).toMatch(/verify is failure/);
     expect(p[2]!.reasons.join()).toMatch(/not mergeable/);
-    expect(p[3]!.reasons.join()).toMatch(/HIGH risk/);
+    expect(p[3]!.reasons.join()).toMatch(/merge-gate is missing/);
     expect(p[4]!.reasons.join()).toMatch(/not main/);
   });
 
@@ -253,7 +261,7 @@ describe('approval and the revert-rate guard', () => {
     const items = [1, 2, 3].map((n) => ({ pr: n, sha: SHA(n), tier: 'MEDIUM' as const }));
     const rev = await runTrain(items, world({ prs: [pr(1), pr(2), pr(3)], files }).deps, { dry: true, approvedBy: 'reviewer' });
     expect(rev.preflight.map((p) => [p.tier, p.ok])).toEqual([['LOW', true], ['MEDIUM', true], ['HIGH', false]]);
-    expect(rev.preflight[2]!.reasons.join()).toMatch(/HIGH risk/);
+    expect(rev.preflight[2]!.reasons.join()).toMatch(/merge-gate is missing/);
     const eric = await runTrain(items, world({ prs: [pr(1), pr(2), pr(3)], files }).deps, { dry: true, approvedBy: 'eric' });
     expect(eric.preflight.map((p) => p.ok)).toEqual([true, true, false]);
     expect(summary(eric)).toMatch(/Tiers: #1 LOW, #2 MEDIUM, #3 HIGH/);
@@ -358,10 +366,10 @@ describe('approval records (self-merge)', () => {
 
 describe('trunk drift and merge read-back', () => {
   it('skips a PR when main changed one of its files since its head: the merge result was never tested', async () => {
-    const w = world({ prs: [pr(1), pr(2)], files: { 1: ['src/a.ts'], 2: ['src/b.ts'] }, mainFiles: { [SHA(2)]: ['src/b.ts', 'src/z.ts'] } });
+    const w = world({ prs: [pr(1), pr(2)], files: { 1: ['scripts/a.ts'], 2: ['scripts/b.ts'] }, mainFiles: { [SHA(2)]: ['scripts/b.ts', 'src/z.ts'] } });
     const r = await runTrain([1, 2].map((n) => ({ pr: n, sha: SHA(n), tier: 'MEDIUM' as const })), w.deps, { dry: false, approvedBy: 'eric' });
     expect(w.calls.merge).toEqual([1]);
-    expect(r.skipped).toEqual([{ pr: 2, reason: 'main changed src/b.ts since this head: merge main in and re-verify' }]);
+    expect(r.skipped).toEqual([{ pr: 2, reason: 'main changed scripts/b.ts since this head: merge main in and re-verify' }]);
   });
 
   it('a merge that does not read back as merged into main STOPS the train', async () => {

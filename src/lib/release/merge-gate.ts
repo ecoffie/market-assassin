@@ -1,0 +1,133 @@
+/**
+ * Whether the `merge-gate` check may pass on one head SHA. Deterministic: no model calls.
+ * A new push is a new SHA, so every input here is stale the moment the head moves.
+ */
+
+import { classifyMerge, type MergeTier } from './merge-tier';
+import type { ChangedFile } from './risk-tier';
+
+export const MERGE_GATE_CHECK = 'merge-gate';
+export const OWNER_APPROVAL_CHECK = 'orbital/owner-approval';
+/** GitHub Actions' own app. A check it creates is never owner approval, whatever the name is. */
+export const GITHUB_ACTIONS_SLUG = 'github-actions';
+export const GITHUB_ACTIONS_APP_ID = 15368;
+
+export type CheckConclusion = 'success' | 'failure' | 'pending' | 'missing';
+
+export interface OwnerCheck {
+  name: string;
+  /** The SHA the check run was created on. */
+  sha: string;
+  conclusion: string | null;
+  status: string;
+  appId: number | string | null;
+  appSlug: string | null;
+}
+
+export interface PullReview {
+  login: string;
+  state: string;
+  /** The commit the review was submitted on. */
+  commitId: string;
+  submittedAt: string;
+}
+
+export interface MergeGateInput {
+  files: Array<ChangedFile | string>;
+  labels?: string[];
+  headSha: string;
+  verify: CheckConclusion;
+  /** Newest `orbital/owner-approval` check the caller found, or null. */
+  owner: OwnerCheck | null;
+  /** Configured GitHub App. At least one of id or slug must be set before a HIGH check can pass. */
+  appId?: string | null;
+  appSlug?: string | null;
+  reviews?: PullReview[];
+  /** Repo variable CODEX_REVIEWER_LOGIN. Empty means HIGH fails closed. */
+  codexLogin?: string | null;
+}
+
+export interface MergeGateResult {
+  pass: boolean;
+  tier: MergeTier;
+  summary: string;
+}
+
+export function appMatches(check: { appId: number | string | null; appSlug: string | null }, expected: { appId?: string | null; appSlug?: string | null }): boolean {
+  if (check.appSlug === GITHUB_ACTIONS_SLUG || String(check.appId ?? '') === String(GITHUB_ACTIONS_APP_ID)) return false;
+  const idSet = !!expected.appId;
+  const slugSet = !!expected.appSlug;
+  if (!idSet && !slugSet) return false;
+  if (idSet && String(check.appId ?? '') !== String(expected.appId)) return false;
+  if (slugSet && (check.appSlug ?? '') !== expected.appSlug) return false;
+  return true;
+}
+
+/**
+ * A changes-requested review on this exact SHA that the same person has not later approved on this SHA.
+ * A review on an older SHA does not count: the push already dismissed it.
+ */
+export function unresolvedChangesRequested(reviews: PullReview[], headSha: string): string | null {
+  const onHead = reviews.filter((r) => r.commitId === headSha && (r.state === 'CHANGES_REQUESTED' || r.state === 'APPROVED' || r.state === 'DISMISSED'));
+  const latest = new Map<string, PullReview>();
+  for (const r of [...onHead].sort((a, b) => a.submittedAt.localeCompare(b.submittedAt))) latest.set(r.login.toLowerCase(), r);
+  const blocking = [...latest.values()].filter((r) => r.state === 'CHANGES_REQUESTED');
+  if (!blocking.length) return null;
+  return `changes requested by ${blocking.map((r) => r.login).join(', ')} on ${headSha.slice(0, 9)}`;
+}
+
+export function codexApproved(reviews: PullReview[], login: string | null | undefined, headSha: string): { ok: boolean; reason: string } {
+  const who = (login ?? '').trim();
+  if (!who) return { ok: false, reason: 'CODEX_REVIEWER_LOGIN is not set' };
+  const mine = reviews.filter((r) => r.login.toLowerCase() === who.toLowerCase() && r.commitId === headSha && (r.state === 'APPROVED' || r.state === 'CHANGES_REQUESTED' || r.state === 'DISMISSED'));
+  const latest = [...mine].sort((a, b) => a.submittedAt.localeCompare(b.submittedAt)).at(-1);
+  if (!latest) return { ok: false, reason: `no ${who} review on ${headSha.slice(0, 9)}` };
+  if (latest.state !== 'APPROVED') return { ok: false, reason: `${who} review on ${headSha.slice(0, 9)} is ${latest.state}` };
+  return { ok: true, reason: `${who} approved ${headSha.slice(0, 9)}` };
+}
+
+export function ownerApprovalOk(owner: OwnerCheck | null, headSha: string, expected: { appId?: string | null; appSlug?: string | null }): { ok: boolean; reason: string } {
+  if (!expected.appId && !expected.appSlug) return { ok: false, reason: 'GH_APP_ID / GH_APP_SLUG is not set, so the owner-approval app cannot be checked' };
+  if (!owner) return { ok: false, reason: `no ${OWNER_APPROVAL_CHECK} check on ${headSha.slice(0, 9)}` };
+  if (owner.name !== OWNER_APPROVAL_CHECK) return { ok: false, reason: `check name is ${owner.name}` };
+  if (owner.sha !== headSha) return { ok: false, reason: `owner approval is for ${owner.sha.slice(0, 9)}, not ${headSha.slice(0, 9)}` };
+  if (!appMatches(owner, expected)) return { ok: false, reason: `owner approval was created by app ${owner.appSlug ?? owner.appId ?? 'unknown'}, not the configured GitHub App` };
+  if (owner.status !== 'completed' || owner.conclusion !== 'success') return { ok: false, reason: `owner approval is ${owner.status}/${owner.conclusion ?? 'none'}` };
+  return { ok: true, reason: `owner approval by the GitHub App on ${headSha.slice(0, 9)}` };
+}
+
+export type OwnerApprovalState = 'approved' | 'declined' | 'none' | 'unknown';
+
+/** What Orbital may show. A check from any other app is `unknown`, never `approved`. */
+export function displayOwnerApproval(runs: Array<OwnerCheck & { startedAt?: string | null; id?: number }>, expected: { appId?: string | null; appSlug?: string | null }): OwnerApprovalState {
+  if (!expected.appId && !expected.appSlug) return 'unknown';
+  const mine = runs.filter((r) => r.name === OWNER_APPROVAL_CHECK);
+  const newest = [...mine].sort((a, b) => (Date.parse(b.startedAt ?? '') || 0) - (Date.parse(a.startedAt ?? '') || 0) || (b.id ?? 0) - (a.id ?? 0))[0];
+  if (!newest) return 'none';
+  if (!appMatches(newest, expected)) return 'unknown';
+  if (newest.status !== 'completed') return 'unknown';
+  if (newest.conclusion === 'success') return 'approved';
+  if (newest.conclusion === 'failure') return 'declined';
+  return 'none';
+}
+
+export function evaluateMergeGate(input: MergeGateInput): MergeGateResult {
+  const merge = classifyMerge(input.files, input.labels ?? []);
+  const problems: string[] = [];
+  if (input.verify !== 'success') problems.push(`verify is ${input.verify}`);
+  const changes = unresolvedChangesRequested(input.reviews ?? [], input.headSha);
+  if (changes) problems.push(changes);
+  if (merge.needsOwner) {
+    const owner = ownerApprovalOk(input.owner, input.headSha, { appId: input.appId, appSlug: input.appSlug });
+    if (!owner.ok) problems.push(owner.reason);
+  }
+  if (merge.needsCodex) {
+    const codex = codexApproved(input.reviews ?? [], input.codexLogin, input.headSha);
+    if (!codex.ok) problems.push(codex.reason);
+  }
+  const tierNote = `${merge.tier}${merge.ericOnly && merge.tier === 'HIGH' ? ' (also eric-only)' : ''}`;
+  const summary = problems.length
+    ? `${tierNote}: ${problems.join('; ')}`
+    : `${tierNote}: verify green${merge.needsOwner ? '; owner approval on this head' : ''}${merge.needsCodex ? '; Codex approved this head' : ''}`;
+  return { pass: problems.length === 0, tier: merge.tier, summary };
+}
