@@ -15,6 +15,7 @@
  */
 import Link from 'next/link';
 import FirstQuestions from './FirstQuestions';
+import CopyAddressButton from './CopyAddressButton';
 import {
   ANY_ASSISTANT_LINE,
   OTHER_ASSISTANTS,
@@ -63,9 +64,11 @@ function emphasize(body: string) {
 
 const CLAUDE: Step[] = [
   { n: 1, title: 'Open Settings', body: 'Click your name in the bottom-left corner, then *Settings* (or press *⌘ + ,*).', img: 'step-01.jpg' },
-  { n: 2, title: 'Go to Connectors', body: 'In the Settings window, look down the left sidebar. Under *Customize*, click *Connectors*.', img: 'step-02.jpg' },
-  { n: 3, title: 'Click "Add", then "Browse connectors"', body: 'The *Add* button is at the top right of the Connectors page.', img: 'step-03.jpg' },
-  { n: 4, title: 'Find Mindy and click "Connect to Claude"', body: 'Search *mindy*, open the Mindy result, and click the orange *Connect to Claude* button.', img: 'step-04.jpg' },
+  // Steps 2-4 follow the path seen on a live setup call (Nov 2026). Claude's menus vary by
+  // version, so step 2 keeps a fallback. The step-02..04 screenshots predate this path.
+  { n: 2, title: 'Open Plugins, then Connectors', body: 'In Settings, open *Plugins*, then click the *Connectors* tab. If you don\'t see Connectors, open *Plugins → Connectors*, or search Settings for "connector".', img: 'step-02.jpg' },
+  { n: 3, title: 'Click "Browse plugins"', body: 'On the Connectors tab, click *Browse plugins*.', img: 'step-03.jpg' },
+  { n: 4, title: 'Find Mindy and click "Add"', body: 'Search *Mindy*, then click *Add* on the Mindy result.', img: 'step-04.jpg' },
   { n: 5, title: 'Sign in to Mindy', body: 'A Mindy window opens. Sign in with Google, Microsoft, or email. New to Mindy? Start a 14-day free trial of Pro or Team first at [getmindy.ai/pricing](/pricing) (no charge for 14 days).', img: 'step-05.jpg' },
   { n: 6, title: 'Allow the connection', body: 'Mindy asks to connect to your account. Click *Allow*.', img: 'step-06.jpg' },
   { n: 7, title: 'Connected', body: 'Back in Claude you will see Mindy marked *Connected* with a green check.', img: 'step-07.jpg' },
@@ -127,9 +130,12 @@ export default function McpSetupPage() {
         </div>
 
         {/* The address, once, up top */}
-        <div className="mt-6 rounded-none border border-(--mp-line) bg-(--mp-surface) px-4 py-3">
-          <p className="text-[11px] uppercase tracking-wide text-(--mp-muted)">The address you&rsquo;ll paste</p>
-          <code className="mt-1 block truncate font-(family-name:--mp-font-mono) text-[14px] text-(--mp-navy)">{MCP_URL}</code>
+        <div data-testid="setup-address-box" className="mt-6 flex flex-col items-start gap-2 rounded-none border border-(--mp-line) bg-(--mp-surface) px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+          <div className="min-w-0 max-w-full">
+            <p className="text-[11px] uppercase tracking-wide text-(--mp-muted)">The address you&rsquo;ll paste</p>
+            <code className="mt-1 block truncate font-(family-name:--mp-font-mono) text-[14px] text-(--mp-navy)">{MCP_URL}</code>
+          </div>
+          <CopyAddressButton text={MCP_URL} />
         </div>
 
         {/* Which AI do you use? Each option jumps to its section and AI_CHOOSER_CSS hides the
@@ -217,7 +223,9 @@ export default function McpSetupPage() {
         <div className="mt-14 flex flex-wrap items-center gap-3 border-t border-(--mp-line) pt-6 text-[13px] text-(--mp-muted)">
           <Link href="/mcp" className="text-(--mp-navy) underline underline-offset-2 hover:text-(--mp-navy-hover)">Back to Connect</Link>
           <span>·</span>
-          <Link href="/mcp/pricing" className="text-(--mp-muted) underline underline-offset-2 hover:text-(--mp-body)">See pricing</Link>
+          {/* The trial steps above send a new person to getmindy.ai/pricing (Pro or Team trial).
+              This link goes there too, not to /mcp/pricing (credit-only plans). */}
+          <Link href="/pricing?src=mcp_setup" className="text-(--mp-muted) underline underline-offset-2 hover:text-(--mp-body)">See pricing</Link>
           <span>·</span>
           <span>Questions? admin@getmindy.ai</span>
         </div>

@@ -1,4 +1,5 @@
 'use client';
+import { COACH_CLIENT_LIMITS } from '@/lib/mindy/coach-limits';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Search, Pin, CheckCircle2, Circle, Download, FileText } from 'lucide-react';
 import type { AppPanel } from '../UnifiedSidebar';
@@ -331,7 +332,7 @@ export default function CoachPanel({
               <span className="text-sm text-ink-soft"><span className="font-semibold text-white">$99</span>/mo</span>
             </div>
             <p className="mt-2 text-sm text-ink-soft">
-              Adds My Clients to your Pro plan — up to <span className="font-medium text-white">3 client workspaces</span>. Perfect if you consult for a handful of businesses.
+              Adds My Clients to your Pro plan — up to <span className="font-medium text-white">{COACH_CLIENT_LIMITS.coachAddon} client workspaces</span>. Perfect if you consult for a handful of businesses.
             </p>
             <a
               href={coachAddonUrl}
@@ -344,7 +345,7 @@ export default function CoachPanel({
           {/* Secondary: Teams, for scale. */}
           <div className="mt-3 rounded-xl border border-hairline bg-ground/40 p-4">
             <p className="text-sm text-muted">
-              Running more than 3 clients? <span className="text-slate-200 font-medium">Mindy Teams</span> ($499/mo) includes up to 5 client workspaces plus shared team seats.{' '}
+              Running more than {COACH_CLIENT_LIMITS.coachAddon} clients? <span className="text-slate-200 font-medium">Mindy Teams</span> ($499/mo) includes up to {COACH_CLIENT_LIMITS.team} client workspaces plus shared team seats.{' '}
               <a href="/market-intelligence#teams" className="text-blue-300 hover:text-blue-200 underline underline-offset-2">Compare Teams →</a>
             </p>
           </div>
@@ -493,6 +494,7 @@ export default function CoachPanel({
                       // many "Cape Fear ..." clients. A plain action is unambiguous.
                       className="h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-sm font-medium text-white"
                       aria-label={`Work as ${c.businessName}`}
+                      data-tip="coach-work-as"
                       title={`Work as ${c.businessName}`}
                     >
                       Work as client →
@@ -501,6 +503,7 @@ export default function CoachPanel({
                     <button
                       type="button"
                       onClick={clearActive}
+                      data-tip="coach-exit"
                       className="h-9 px-4 rounded-lg border border-hairline text-sm text-muted hover:text-white"
                     >
                       Exit to my account
@@ -659,7 +662,7 @@ function AddClientCard({
   compactTitle?: string;
 }) {
   return (
-    <div className="rounded-xl border border-surface bg-ground/60 p-5">
+    <div className="rounded-xl border border-surface bg-ground/60 p-5" data-tip="coach-add-client">
       <h3 className="text-sm font-semibold text-white">{compactTitle || 'Add a client'}</h3>
       <p className="mt-1 text-xs text-faint mb-4">
         Paste their capability statement to auto-extract NAICS, keywords, and target agencies.

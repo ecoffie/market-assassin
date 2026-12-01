@@ -154,6 +154,11 @@ export interface DocSection {
 
 export interface DocModel {
   schema: typeof DOC_SCHEMA;
+  /**
+   * Document type, for layout only. 'capability_statement' renders the one-page capability statement layout
+   * (capability-statement.ts); anything else (or absent) is the report layout. Never changes validation.
+   */
+  kind?: 'report' | 'capability_statement';
   title: string;
   subtitle?: string;
   /** Who the document is for. Never auto-filled from the Vault. */
@@ -173,6 +178,11 @@ export interface DocModel {
     generatedBy?: string;
     version?: number;
     parentVersion?: number;
+    /**
+     * Client Package v1 (tasks/client-package-v1-design.md): which versioned recipe produced this document, for which
+     * package and client. Stored only; never printed.
+     */
+    recipe?: { id: string; version: number; packageId?: string; clientWorkspaceId?: string; uei?: string };
   };
 }
 

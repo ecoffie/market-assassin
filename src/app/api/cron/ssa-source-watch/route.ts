@@ -64,7 +64,7 @@ export async function GET(request: NextRequest) {
     }
 
     // One alert per distinct condition; the shared gate fails OPEN and re-reminds at 72h.
-    let alerted = false, alertReason = 'not_attempted';
+    let alerted = false, alertReason = 'not_attempted', alertDeliveryFailed = false;
     const alertKey = `ssa_source_${probe.reachability}`;
     const fp = fingerprint([SSA_SOURCE_KEY, probe.reachability, String(probe.httpStatus ?? 'none')]);
     if (apply) {
@@ -92,8 +92,15 @@ export async function GET(request: NextRequest) {
               'Required action: resolve/allowlist production egress, or run a controlled verified refresh from an approved reachable environment.',
               `Runbook: ${inst.runbook_path}`,
             ];
-        await sendOpsAlert({ subject, html: body.map((l) => `<p>${l}</p>`).join('') });
-        alerted = true;
+        // sendOpsAlert RETURNS { ok: false } on a failed post (it never throws). A failed post is reported, not counted
+        // as alerted; its dedupe state is not committed, so the next run retries it.
+        const delivery = await sendOpsAlert({ subject, html: body.map((l) => `<p>${l}</p>`).join(''), dedupe: { key: alertKey, fingerprint: fp } });
+        alerted = delivery.ok;
+        if (!delivery.ok) {
+          alertDeliveryFailed = true;
+          alertReason = `delivery_failed: ${delivery.error ?? 'unknown'}`;
+          console.error(`[ssa-source-watch] ops alert NOT delivered (${delivery.error ?? 'unknown'}): ${subject}`);
+        }
       }
     }
 
@@ -122,7 +129,9 @@ export async function GET(request: NextRequest) {
       alert: { alerted, reason: alertReason, key: alertKey },
       forecastsMutated: false,
       plannedInstancePatch: apply ? undefined : patch,
-    });
+    // A required alert that did not reach anyone fails the run (502), so cron_job_runs and the dispatcher watchdog see
+    // it instead of a silent 200 (Reviewer B on #2751; same rule as check-alert-throughput #2749).
+    }, { status: alertDeliveryFailed ? 502 : 200 });
   } catch (e) {
     return NextResponse.json({ success: false, watchExecution: 'error', failure: (e as Error).message }, { status: 500 });
   }

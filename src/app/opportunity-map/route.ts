@@ -24,7 +24,10 @@ import { MARKET_FEEDBACK_CSS, MARKET_BOOT_HTML, MARKET_BOOT_APP_OPEN, MARKET_FEE
 import { LAYOUT_MOVE_JS } from './layout-move';
 import { HIERARCHY_HORIZON_LIMIT_JS } from '@/lib/opportunities/hierarchy-sub-agency';
 import { WATCH_SCOPE_JS } from '@/lib/saved-searches/watch-scope-client';
+import { DEFAULT_ALERT_FREQUENCY } from '@/lib/saved-searches/alert-preferences';
+import { MAP_DIALOG_SCRIPT } from './map-dialog';
 import { MAP_APP_SHELL_CSS, MAP_APP_SHELL_RESIZE_JS, applyAppShell, applySignedInAppRedirect, isAppShellRequest } from './app-shell';
+import { MAP_TOUR_JS, mapTourRequested } from './map-tour';
 
 export const dynamic = 'force-dynamic';
 
@@ -3974,6 +3977,8 @@ const VIEWPORT_JS = `<script>
     }catch(e){}
     return st;
   }
+  // Ask Mindy actions (Undo): the current view in the exact {mode, filters, bbox} shape __applySavedSearch restores.
+  window.__mapSnapshot=function(){ var st=_mapState()||{}; var md=window.__mapMode==='recompete'?'recompete':'open'; return {mode:md,filters:st.filters||{},bbox:st.bbox}; };
 
   // ── RETURN CONTINUITY: remember the MARKET, not just the viewport ─────────
   // Measured 2026-09-21: 8,096 of 9,315 30-day users are one-day-only, and
@@ -5439,10 +5444,12 @@ const VIEWPORT_JS = `<script>
               var _askAlerts=(_ap&&_ap.kind==='partial')
                 ? 'Watching this market. Get email alerts for '+[_ap.horizons.open?'Open Now':'',_ap.horizons.forecast?'Coming Soon':''].filter(Boolean).join(' + ')+'? Coming Back contracts are not emailed \\u2014 to follow one, open it and use \\u201cTrack this recompete\\u201d. (sign-in required so we email the right person)'
                 : 'Watching this market. Get alerted when new opportunities match? (sign-in required so we email the right person)';
-              if(!confirm(_askAlerts)){ _ssReset(); return; }
-              var _a=window.requireSignIn('get alerts for this market', function(){ window.__claimAnonWatches&&window.__claimAnonWatches(); });
-              if(!_a){ _ssReset(); return; }
-              window.__claimAnonWatches&&window.__claimAnonWatches();
+              window.__mdDialog({title:'Get email alerts?',message:_askAlerts,okLabel:'Get alerts',cancelLabel:'Not now'},function(_ok){
+                if(!_ok){ _ssReset(); return; }
+                var _a=window.requireSignIn('get alerts for this market', function(){ window.__claimAnonWatches&&window.__claimAnonWatches(); });
+                if(!_a){ _ssReset(); return; }
+                window.__claimAnonWatches&&window.__claimAnonWatches();
+              });
             },500);
           } else _ssMsg('Couldn\\'t save');
         }).catch(function(){ _ssMsg('Couldn\\'t save'); });
@@ -5462,15 +5469,17 @@ const VIEWPORT_JS = `<script>
       setTimeout(_ssReset,4200);
       return;
     }
-    if(_plan&&_plan.kind==='partial'){
-      var _keep=[]; if(_plan.horizons.open)_keep.push('Open Now'); if(_plan.horizons.forecast)_keep.push('Coming Soon');
-      if(!confirm('Email alerts cover Open Now and Coming Soon. Coming Back contracts are not emailed \\u2014 to follow one, open it and use \\u201cTrack this recompete\\u201d.\\n\\nSave a watch for '+_keep.join(' + ')+'? Your map stays as it is.')){ return; }
-      try{ if(window.__track) window.__track('tool_use','watch_scope_narrowed',{mode:MODE,keep:_keep.join('+')}); }catch(e){}
-    }
     var _watchLabel=(_plan&&_plan.horizons)?(function(hz){ var on=[]; if(hz.open)on.push('Open Now'); if(hz.forecast)on.push('Coming Soon'); return on.join(' + ')||'Open Now'; })(_plan.horizons):_ssScopeLabel();
-    var name=window.prompt('Name this saved search (you\\'ll get alerts on new matches):',
-      (FILT.setAside||FILT.naics||Q||'My opportunities')+' — '+_watchLabel);
-    if(!name)return;
+    // Name + alert frequency in ONE in-page dialog (no browser pop-ups: they blocked the alerts acceptance run).
+    // The frequency preselects the server default (DEFAULT_ALERT_FREQUENCY) and is written through the same
+    // saved-search POST that stores alerts_enabled / alert_frequency (the path map.update_alert changes later).
+    var _ssAfterScope=function(){
+      window.__mdDialog({title:'Save this search',message:'Mindy watches this market for you and emails you when new opportunities match.',
+        input:{label:'Name',value:(FILT.setAside||FILT.naics||Q||'My opportunities')+' \u2014 '+_watchLabel,maxLength:80},
+        choice:{label:'Email alerts',value:'${DEFAULT_ALERT_FREQUENCY}',options:[{value:'daily',label:'Daily'},{value:'weekly',label:'Weekly'},{value:'off',label:'Off'}]},
+        okLabel:'Save',cancelLabel:'Cancel'},function(_res){
+      if(!_res||!_res.value)return;
+      var name=_res.value; var _freq=_res.choice||'${DEFAULT_ALERT_FREQUENCY}';
     // Snapshot the active filters (skip empties + scope=all) + the current viewport.
     var filters={}; for(var k in FILT){ if(FILT[k]&&FILT[k]!=='all')filters[k]=FILT[k]; }
     if(Q)filters.q=Q;
@@ -5489,11 +5498,11 @@ const VIEWPORT_JS = `<script>
       var m=window.__saveSearchError?window.__saveSearchError(status,d):{short:'Couldn\\'t save',detail:''};
       try{ if(window.__track) window.__track('tool_use','watch_save_failed',{status:status,code:(d&&d.code)||''}); }catch(e){}
       _ss.textContent=m.short; _ss.title=m.detail||''; setTimeout(_ssReset,4200);
-      if(m.detail){ try{ alert(m.detail); }catch(e){} }
+      if(m.detail){ window.__mdDialog({title:'Couldn\\'t save this search',message:m.detail,okLabel:'OK',hideCancel:true},function(){}); }
     };
     fetch('/api/app/saved-searches',{method:'POST',
       headers:{'Content-Type':'application/json','x-mi-auth-token':t,'x-user-email':em},
-      body:JSON.stringify({email:em,name:name.slice(0,80),mode:MODE,filters:filters,bbox:b})})
+      body:JSON.stringify({email:em,name:name.slice(0,80),mode:MODE,filters:filters,bbox:b,alerts_enabled:_freq!=='off',alert_frequency:_freq==='off'?undefined:_freq})})
       .then(function(r){ return r.json().then(function(j){ return {s:r.status,d:j}; },function(){ return {s:r.status,d:null}; }); })
       .then(function(res){ var d=res.d;
         if(d&&d.success){
@@ -5507,10 +5516,20 @@ const VIEWPORT_JS = `<script>
           // distinguishable without needing two tokens.
           // (No backticks in here: this block lives inside a TS template literal.)
           try{ if(window.__track) window.__track('tool_use','watch_created',{anonymous:false,mode:MODE}); }catch(e){}
-          _ss.textContent='✓ Saved — alerts on'; setTimeout(function(){ if(confirm('Saved! We\\'ll email you when new opportunities match. View your saved searches?'))location.href='/opportunity-map/saved'; else _ssReset(); },400); }
+          _ss.textContent=_freq==='off'?'✓ Saved — alerts off':'✓ Saved — alerts on'; setTimeout(function(){ window.__mdDialog({title:'Search saved',message:_freq==='off'?'Email alerts are off for this search. You can turn them on from Saved searches.':'We\\'ll email you '+(_freq==='weekly'?'weekly':'daily')+' when new opportunities match.',okLabel:'View saved searches',cancelLabel:'Stay on the map'},function(_go){ if(_go)location.href='/opportunity-map/saved'; else _ssReset(); }); },400); }
         // Never a bare "Couldn't save": every known refusal says what to do next.
         else _ssFail(res.s,d);
       }).catch(function(){ _ssFail(0,null); });
+      });
+    };
+    if(_plan&&_plan.kind==='partial'){
+      var _keep=[]; if(_plan.horizons.open)_keep.push('Open Now'); if(_plan.horizons.forecast)_keep.push('Coming Soon');
+      window.__mdDialog({title:'Save a watch for '+_keep.join(' + ')+'?',message:'Email alerts cover Open Now and Coming Soon. Coming Back contracts are not emailed \\u2014 to follow one, open it and use \\u201cTrack this recompete\\u201d. Your map stays as it is.',okLabel:'Continue',cancelLabel:'Cancel'},function(_ok){
+        if(!_ok)return;
+        try{ if(window.__track) window.__track('tool_use','watch_scope_narrowed',{mode:MODE,keep:_keep.join('+')}); }catch(e){}
+        _ssAfterScope();
+      });
+    } else _ssAfterScope();
   };
 
   // Apply a SAVED SEARCH to the map in-place (the reverse of Save search): take its stored
@@ -5772,7 +5791,10 @@ const SAVE_JS = `<script>
     if(t&&em) return {t:t,em:em};
     if(typeof window.openSignInModal==='function'){ window.openSignInModal(actionPhrase, onSuccess); return null; }
     var next=encodeURIComponent(location.pathname+location.search);
-    if(confirm('Sign in to '+(actionPhrase||'continue')+'?')) location.href='/app?next='+next;
+    var _go=function(){ location.href='/app?next='+next; };
+    // In-page dialog, not the browser's confirm() (Agent 4, 2026-11-29; the rest of #2588's pop-up sweep).
+    if(typeof window.__mdDialog==='function') window.__mdDialog({title:'Sign in to '+(actionPhrase||'continue')+'?',okLabel:'Sign in',cancelLabel:'Not now'},function(ok){ if(ok)_go(); });
+    else if(confirm('Sign in to '+(actionPhrase||'continue')+'?')) _go();
     return null;
   };
   // Gate a "respond" LINK (Draft proposal / Start drafting / Plan outreach). Read
@@ -5980,6 +6002,10 @@ const DRAWER_CSS = '<style>'
   + 'visibility:hidden;pointer-events:none}'
   + '.oppdrawer.show{transform:none;visibility:visible;pointer-events:auto}'
   + '@media(max-width:1100px){.oppdrawer,.oppbd{left:0;right:0}}'
+  // Phones: the site-wide floating "Get help" button (help-widget.ts, fixed bottom-right) covered the drawer's
+  // bottom actions ("View on USASpending"). Hide it while a drawer is open; it returns when the drawer closes
+  // (QA sweep, 2026-11-29). Support stays reachable from the account menu.
+  + '@media(max-width:640px){body:has(.oppdrawer.show) .mhw-btn,body:has(.oppdrawer.show) .mhw-p{display:none!important}}'
   // ── Zillow-style action bar (sticky top of the drawer) ──
   + '.oppbar{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:12px;'
   + 'padding:12px 26px;background:#fff;border-bottom:1px solid var(--line)}'
@@ -6558,6 +6584,7 @@ const DRAWER_JS = `<script>
     // measured on prod: clipboard.writeText resolved and the label still read 'Share'.
     if(navigator.clipboard&&navigator.clipboard.writeText){ try{ navigator.clipboard.writeText(url); }catch(e){} done(); }
     else if(navigator.share){ try{ navigator.share({title:CUR.title||'Mindy',url:url}); }catch(e){} done(); }
+    else if(typeof window.__mdDialog==='function'){ window.__mdDialog({title:'Copy this link',message:'The link is selected. Copy it, then press Done.',input:{label:'Link',value:url,readOnly:true},okLabel:'Done',hideCancel:true},function(){}); }
     else { prompt('Copy this link:',url); done(); } };
   var _hide=document.getElementById('oppHide');
   if(_hide)_hide.onclick=function(){ if(CUR){ try{ var c=document.querySelector('.card[data-sol="'+(window.CSS&&CSS.escape?CSS.escape(CUR.sol||CUR.id):(CUR.sol||CUR.id))+'"]'); if(c)c.style.display='none'; }catch(e){} } close(); };
@@ -7656,7 +7683,7 @@ const DRAWER_JS = `<script>
     var isPred=vr.source==='predecessor';
     var howBody=isPred
       ? 'This estimate is anchored on the prior contract for this same requirement \\u2014 the strongest real-world comparison available. It is Mindy\\u2019s own estimate, built with our proprietary model, and updates as new award data comes in. It is NOT the government\\u2019s estimate (IGCE) or a solicited value.'
-      : 'M-Estimate\\u2122 is Mindy\\u2019s own estimate \\u2014 built from thousands of real, comparable federal awards for similar work, using our proprietary model. It reflects the typical contract size for this kind of requirement, grounded in public USASpending award history, and updates as new awards data comes in. It is NOT the government\\u2019s estimate (IGCE) or a solicited value.';
+      : 'M-Estimate\\u2122 is Mindy\\u2019s own estimate \\u2014 built from real, comparable federal awards for similar work, using our proprietary model. It reflects the typical contract size for this kind of requirement, grounded in public USASpending award history, and updates as new awards data comes in. It is NOT the government\\u2019s estimate (IGCE) or a solicited value.';
     // The number is REPRINTED here (Eric 2026-08-04: "put M-estimate detail info with number back down
     // there") — the hero has the headline; this is the detailed market context. Band + N comps beside it.
     var comps=(vr.n?(vr.n+' comparable award'+(vr.n===1?'':'s')):'');
@@ -8228,6 +8255,7 @@ const DRAWER_JS = `<script>
       + sec('Recompete facts','<div class="bf-grid">'+factRows+'</div>','facts')
       + toBlock
       + histSec
+      + '<div id="rcCompBox"></div>'          // how the current award was competed (on-demand, fail-soft)
       + '<div id="rcIntelBox">'+secSkel('Market Intelligence',3)+'</div>'   // section skeleton until the intel fetch lands (P1C)
       + aiSec(CUR)                                // "Should I bid?" — runAI accepts the row id (nid)
       + '<div id="xsellOpen"></div>'              // "Ways to win": open bids in this NAICS+state (on-demand)
@@ -8483,6 +8511,43 @@ const DRAWER_JS = `<script>
   // drawer that already has .show. Viewport / MAX_PINS have ZERO bearing: missing pin → fetch
   // /api/app/recompete-row?id= (forecast gold master: in-memory first, then by-id).
   var _rcFetchKey='';
+  // How the CURRENT award was competed (Agent 4, 2026-11-28, from the #2605/#2592 competition fields):
+  // offers received (labelled when the count is the parent vehicle's), the set-aside on the award record
+  // (and its source), and the current vs potential end (options remaining). Same lookup as the MCP
+  // expiring-contracts tool (/api/app/recompete-competition). A null is "not reported on the award record",
+  // never zero. A failed or empty lookup removes the section; it never shows a spinner that can't resolve.
+  function rcCompetitionHTML(c){
+    if(!c)return '';
+    var NR='Not reported on the award record';
+    var rows=[];
+    if(c.label)rows.push({k:'Competition',v:String(c.label)});
+    rows.push({k:'Offers received',v:(c.offers==null)?NR:(String(c.offers)+(c.offers_source==='usaspending_parent_idv'?' (on the parent vehicle, not this order)':''))});
+    rows.push({k:'Set-aside on the award',v:c.set_aside?(String(c.set_aside)+(c.set_aside_source==='usaspending_parent_idv'?' (from the parent vehicle)':'')):NR});
+    var cur=c.current_end?String(c.current_end).slice(0,10):'', pot=c.potential_end?String(c.potential_end).slice(0,10):'';
+    // Two short rows, not one long value: in the two-column drawer grid at phone width a combined value
+    // wrapped to five lines (QA sweep, 2026-11-29).
+    if(pot&&cur&&pot>cur){ rows.push({k:'Current period ends',v:longDate(cur)}); rows.push({k:'Options to',v:longDate(pot)}); }
+    else if(pot)rows.push({k:'Potential end',v:longDate(pot)+' (no options left)'});
+    var known=(c.offers!=null)||!!c.set_aside||!!pot||(c['class']&&c['class']!=='unknown');
+    if(!known)return sec('How the current award was competed',empty('Competition isn\\u2019t reported on this award\\u2019s USASpending record.'),'rccomp');
+    return sec('How the current award was competed',
+      '<div class="bf-grid">'+rows.map(function(f){return '<div class="bf-row"><div class="bf-k">'+esc(f.k)+'</div><div class="bf-v">'+esc(f.v)+'</div></div>';}).join('')+'</div>'
+      + '<div class="ai-note">From the USASpending award record. Offers counted on a parent vehicle are offers on the vehicle, not on this order.</div>','rccomp');
+  }
+  window.__rcCompetitionHTML=rcCompetitionHTML;
+  function loadRecompeteCompetition(o){
+    var box=document.getElementById('rcCompBox'); if(!box)return;
+    var id=String((o&&(o.nid||o.sol))||''); if(!id){ box.innerHTML=''; return; }
+    var want=id;
+    fetch('/api/app/recompete-competition?id='+encodeURIComponent(id)+'&agency='+encodeURIComponent((o&&o.agency)||'')+'&recipient='+encodeURIComponent((o&&o.title)||''))
+      .then(function(r){return r.json();}).then(function(d){
+        var b=document.getElementById('rcCompBox'); if(!b)return;
+        if(String(window.__recompeteOpenedId||'')!==want){ return; }   // a newer drawer owns the box
+        if(!(d&&d.success&&d.checked&&d.competition)){ b.innerHTML=''; return; }
+        b.innerHTML=rcCompetitionHTML(d.competition);
+        try{ buildTabs(); }catch(e){}
+      }).catch(function(){ var b=document.getElementById('rcCompBox'); if(b)b.innerHTML=''; });
+  }
   function paintRecompeteDrawer(o){
     if(window.__resetOppSave)window.__resetOppSave();
     dr.classList.remove('buyer-accent'); // non-buyer entity → blue accent
@@ -8492,6 +8557,7 @@ const DRAWER_JS = `<script>
     buildTabs();
     if(document.getElementById('rcTaskOrders'))loadTaskOrders(o);
     loadRecompeteIntel(o); // agency intel + pricing + BD roster (fail-soft, on-demand)
+    loadRecompeteCompetition(o); // offers, set-aside on the record, options remaining (fail-soft, on-demand)
     loadCrossSellOpen(o);  // "Ways to win": open bids in the same NAICS + state (direct-bid targets)
     window.__recompeteOpenedId=String(o.nid||o.sol||'');
   }
@@ -10936,6 +11002,17 @@ const ASK_MINDY_CSS =
   + '.amk-in{display:flex;gap:8px;align-items:flex-end}'
   + '.amk-attach{margin-bottom:6px}.amk-attach-bar{display:flex;align-items:center;gap:8px}.amk-clip{flex:none;border:1px solid #dde3ec;background:#fff;color:#334155;cursor:pointer;font:600 11.5px Inter,system-ui,sans-serif;border-radius:7px;padding:4px 9px}.amk-clip:disabled{opacity:.5;cursor:default}'
   + '.amk-priv{font:500 11px Inter,system-ui,sans-serif;color:#6b7787}.amk-docs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:4px}.amk-doc{display:inline-flex;align-items:center;gap:6px;max-width:100%;border:1px solid #dde3ec;border-radius:7px;padding:2px 4px 2px 8px;font:500 11.5px Inter,system-ui,sans-serif;color:#334155}'
+  + '.amk-mydocs{margin-bottom:6px;position:relative}.amk-mydocs-files{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:4px}.amk-mydocs-files:empty{display:none}.amk-card .amk-mydocs{display:none}'
+  + '.amk-drive{margin-bottom:6px;position:relative}.amk-drive-files{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:4px}.amk-drive-files:empty{display:none}.amk-drive-bar{display:flex;align-items:center;gap:8px}'
+  + '.amk-drive-menu{position:absolute;bottom:100%;left:0;z-index:5;width:min(300px,100%);margin-bottom:4px;border:1px solid #dde3ec;border-radius:9px;background:#fff;box-shadow:0 6px 18px rgba(15,23,42,.12);padding:4px}.amk-drive-menu[hidden]{display:none}'
+  + '.amk-drive-item{display:block;width:100%;text-align:left;border:0;background:none;border-radius:6px;padding:6px 8px;font:500 12px Inter,system-ui,sans-serif;color:#111c26;cursor:pointer;text-decoration:none}.amk-drive-item:hover{background:#f1f5f9}'
+  + '.picker-dialog-bg{z-index:2700!important}.picker-dialog,.picker.modal-dialog{z-index:2701!important}'
+  + '.amk-drive-consent{margin-top:6px;border:1px solid #bcd3fb;background:#f5f9ff;border-radius:9px;padding:8px;font:500 12px Inter,system-ui,sans-serif;color:#111c26}.amk-drive-consent[hidden]{display:none}.amk-drive-consent p{margin:0 0 6px}.amk-drive-consent-bar{display:flex;gap:6px}'
+  + '.amk-drive-msg{font:500 11.5px Inter,system-ui,sans-serif;color:#b45309;margin-top:4px}.amk-drive-msg:empty{display:none}.amk-card .amk-drive{display:none}'
+  + '.amk-drive-od{margin-top:6px;border:1px solid #dde3ec;border-radius:9px;padding:6px;background:#fff}.amk-drive-od[hidden]{display:none}.amk-od-hd{display:flex;justify-content:space-between;align-items:center;font:600 12px Inter,system-ui,sans-serif;color:#111c26;margin-bottom:4px}.amk-od-x{border:0;background:none;cursor:pointer;color:#6b7787;font:600 14px Inter}'
+  + '.amk-od-q input{width:100%;box-sizing:border-box;border:1px solid #dde3ec;border-radius:7px;padding:5px 8px;font:400 12px Inter,system-ui,sans-serif;margin-bottom:4px}.amk-od-path button{border:0;background:none;color:#2563eb;cursor:pointer;font:500 11.5px Inter,system-ui,sans-serif;padding:0 2px}.amk-od-path button:disabled{color:#6b7787;cursor:default}'
+  + '.amk-od-list{max-height:200px;overflow-y:auto;font:500 12px Inter,system-ui,sans-serif;color:#6b7787}.amk-od-item{display:block;width:100%;text-align:left;border:0;background:none;border-radius:6px;padding:5px 6px;color:#111c26;cursor:pointer;font:500 12px Inter,system-ui,sans-serif}.amk-od-item:hover{background:#f1f5f9}.amk-od-err{font:500 11.5px Inter,system-ui,sans-serif;color:#b91c1c}.amk-od-err:empty{display:none}'
+  + '@media(prefers-color-scheme:dark){.amk-drive-menu,.amk-drive-od{background:#0d141d;border-color:#202b39}.amk-drive-item,.amk-od-item,.amk-od-hd{color:#eaf1f8}.amk-drive-item:hover,.amk-od-item:hover{background:#16202c}}'
   + '.amk-shots{margin-bottom:6px}.amk-shot-list{display:flex;flex-wrap:wrap;gap:6px}.amk-shot-list:empty{display:none}.amk-shot{position:relative;width:64px;height:44px;border:1px solid #dde3ec;border-radius:7px;overflow:hidden;background:#f5f8fb}.amk-shot img{width:100%;height:100%;object-fit:cover;display:block}'
   + '.amk-shot button{position:absolute;top:2px;right:2px;border:0;border-radius:4px;background:rgba(0,0,0,.65);color:#fff;cursor:pointer;font:600 10px Inter,system-ui,sans-serif;line-height:1;padding:2px 4px}.amk-shot-note{font:500 11.5px Inter,system-ui,sans-serif;color:#b45309;margin-top:4px}.amk-shot-note:empty{display:none}'
   + '.amk-doc button{border:0;background:none;color:#6b7787;cursor:pointer;font:600 12px Inter;padding:0 4px}.amk-attach-err{font:500 11.5px Inter,system-ui,sans-serif;color:#b91c1c}.amk-attach-err:empty{display:none}'
@@ -10943,11 +11020,16 @@ const ASK_MINDY_CSS =
   + '.amk-in textarea:focus{border-color:#2563eb;box-shadow:0 0 0 3px rgba(37,99,235,.12)}'
   + '.amk-send{flex:none;width:40px;height:40px;border:0;border-radius:11px;background:#2563eb;color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center}'
   + '.amk-send:disabled{opacity:.45;cursor:default}.amk-send svg{width:18px;height:18px}'
+  + '.amk-beta{display:inline-block;margin:0 0 6px;border:1px solid #c7d2fe;background:#eef2ff;color:#4338ca;border-radius:999px;padding:1px 8px;font:600 10.5px Inter,system-ui,sans-serif}.amk-rp-tag:empty{display:none}.amk-rp-tag{display:inline-block;margin:0 4px 0 2px;border:1px solid #c7d2fe;background:#eef2ff;color:#4338ca;border-radius:999px;padding:0 6px;font:600 10px Inter,system-ui,sans-serif;vertical-align:1px}'
+  + '@media(prefers-color-scheme:dark){.amk-beta,.amk-rp-tag{background:rgba(99,102,241,.15);border-color:rgba(129,140,248,.4);color:#c7d2fe}}'
   + '.amk-rp{margin:0 0 8px;border:1px solid #e6ebf0;border-radius:10px;background:#f8fafc;padding:8px 10px;font:500 12.5px Inter,system-ui,sans-serif;color:#334155}.amk-rp-hd b{font-weight:600;color:#0f172a}.amk-rp-time,.amk-rp-n{color:#6b7787;font-variant-numeric:tabular-nums}'
   + '.amk-rp-spin{display:inline-block;width:11px;height:11px;margin-right:6px;vertical-align:-1px;border:2px solid #c7d2fe;border-top-color:#6366f1;border-radius:50%;animation:amkspin .9s linear infinite}@keyframes amkspin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.amk-rp-spin{animation:none}}'
   + '.amk-rp-cur{margin-top:3px;color:#475569}.amk-rp-still{margin-top:3px;font-size:11.5px;color:#6b7787}.amk-rp-still[hidden]{display:none}.amk-rp-tog{margin-top:4px;border:0;background:none;padding:0;cursor:pointer;font:600 11.5px Inter,system-ui,sans-serif;color:#6b7787}.amk-rp-tog:hover{color:#334155}'
   + '.amk-rp-steps{margin:4px 0 0;padding:0 0 0 16px;font-size:12px;color:#64748b}.amk-rp-steps[hidden]{display:none}.amk-rp-sum{background:none;border:0;padding:0;color:#6b7787;font-size:12px}'
   + '@media(prefers-color-scheme:dark){.amk-rp{background:#0d141d;border-color:#202b39;color:#cdd8e4}.amk-rp-hd b{color:#eaf1f8}.amk-rp-cur{color:#b6c3d1}.amk-rp-sum{background:none}}'
+  + '.amk-actnote{margin:0 0 6px;font:500 12px Inter,system-ui,sans-serif;color:#334155;background:#f1f5ff;border:1px solid #dbe4ff;border-radius:8px;padding:5px 9px}.amk-actbeta{font-weight:700;color:#4338ca}.amk-actundo{border:0;background:none;padding:0;cursor:pointer;font:600 12px Inter,system-ui,sans-serif;color:#2563eb;text-decoration:underline}.amk-actundo:disabled{color:#6b7787;text-decoration:none;cursor:default}'
+  + '.amk-actyes,.amk-actno{margin-left:6px;border-radius:6px;padding:2px 9px;cursor:pointer;font:600 11.5px Inter,system-ui,sans-serif}.amk-actyes{border:1px solid #2563eb;background:#2563eb;color:#fff}.amk-actno{border:1px solid #cbd5e1;background:#fff;color:#334155}.amk-actyes:disabled,.amk-actno:disabled{opacity:.55;cursor:default}.amk-actconfirm a{color:#2563eb;font-weight:600}'
+  + '@media(prefers-color-scheme:dark){.amk-actnote{background:#122033;border-color:#1f3a5c;color:#cdd8e4}.amk-actbeta{color:#c7d2fe}.amk-actundo{color:#7fb0ff}}'
   + '.amk-notices{margin-top:8px;display:flex;flex-direction:column;gap:4px}.amk-notice{font:500 12px Inter,system-ui,sans-serif;color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:7px;padding:4px 8px}'
   + '@media(prefers-color-scheme:dark){.amk-notice{color:#fcd34d;background:rgba(245,158,11,.1);border-color:rgba(245,158,11,.25)}}'
   + '.amk-hd-tools{display:flex;gap:6px;flex:none}.amk-card .amk-hd-tools{display:none}.amk-tool{border:1px solid #dde3ec;background:#fff;color:#334155;font:600 11.5px Inter,system-ui,sans-serif;border-radius:7px;padding:4px 9px;cursor:pointer}.amk-tool:hover{background:#f1f5f9}'
@@ -10983,6 +11065,7 @@ const ASK_MINDY_CSS =
   + '.amk-repbtn{flex:none;border:1px solid #bcd3fb;background:#eaf1fe;color:#1d4ed8;font:600 11.5px Inter,system-ui,sans-serif;border-radius:8px;padding:5px 10px;cursor:pointer;align-self:flex-start}'
   + '.amk-repcard{margin-top:9px;border:1px solid #d3e2fc;background:#f5f9ff;border-radius:10px;padding:10px 12px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}'
   + '.amk-repcard-t{flex:1;min-width:150px;display:flex;flex-direction:column}.amk-repcard-t b{font:700 13px Inter,system-ui,sans-serif;color:#111c26;overflow-wrap:anywhere}.amk-repcard-t span{font:500 11.5px Inter,system-ui,sans-serif;color:#64748b}'
+  + '.amk-repcard-docs{color:#1d4ed8;font-weight:600;text-decoration:none}.amk-repcard-docs:hover{text-decoration:underline}@media(prefers-color-scheme:dark){.amk-repcard-docs{color:#93c5fd}}'
   + '.amk-repcard-open{flex:none;border:0;background:#2563eb;color:#fff;font:700 12px Inter,system-ui,sans-serif;border-radius:8px;padding:7px 12px;cursor:pointer}'
   + '@media(prefers-color-scheme:dark){.amk-repcard{background:#0d141d;border-color:#202b39}.amk-repcard-t b{color:#eaf1f8}}'
   + '.amk-up{text-align:center;padding:30px 20px}.amk-up h4{font:800 16px Inter;margin:0 0 6px;color:#111c26}.amk-up p{font:500 13px Inter;color:#6b7787;margin:0 0 14px}'
@@ -11207,12 +11290,12 @@ const ASK_MINDY_JS = `<script>(function(){
   function readView(){ try{ var o=JSON.parse(sessionStorage.getItem(VIEW_KEY)||'null'); return (o&&o.email&&o.email===email()&&(o.ws||'')===wsKey()&&Array.isArray(o.history))?o:null; }catch(e){ return null; } }
   function renderConversation(msgs){
     body.innerHTML='';
-    msgs.forEach(function(m){ if(!m||typeof m.content!=='string') return; var d=addMsg(m.role==='user'?'user':'assistant', m.content); if(m.role!=='user'&&m.files&&m.files.length) repCard(cleanFiles(m.files),d); if(m.role!=='user'){ var r=savedReport(m.report); if(r) repSavedCard(r,d); } });
+    msgs.forEach(function(m){ if(!m||typeof m.content!=='string') return; var d=addMsg(m.role==='user'?'user':'assistant', m.content); if(m.role!=='user'&&m.files&&m.files.length) repCard(cleanFiles(m.files),d); if(m.role!=='user'){ var r=savedReport(m.report); if(r) repSavedCard(r,d); if(m.tag) betaTag(d,betaLabel(m.tag)); } });
     body.scrollTop=body.scrollHeight; // a reopened conversation shows its end (its report card) above the composer
   }
   function newChat(){
     if(busy||oppCtx) return;
-    sessionId=''; history=[]; viewState={sessionId:'',history:[]}; saveView(); clearFollowups(); greet(); hideHistory();
+    sessionId=''; history=[]; viewState={sessionId:'',history:[]}; saveView(); clearFollowups(); greet(); hideHistory(); if(amkDrive) amkDrive.reset(); if(amkMyDocs) amkMyDocs.reset();
     if(input){ input.value=''; input.focus(); }
     try{ if(window.__track) window.__track('tool_use','map_chat_new',{}); }catch(e){}
   }
@@ -11262,10 +11345,10 @@ const ASK_MINDY_JS = `<script>(function(){
       .then(function(r){ if(!r.ok) throw new Error('session '+r.status); return r.json(); })
       .then(function(d){
         if(!d||!d.success||!Array.isArray(d.messages)) throw new Error('shape');
-        sessionId=sid;
+        sessionId=sid; if(amkDrive) amkDrive.reset(); if(amkMyDocs) amkMyDocs.reset();
         history=d.messages.filter(function(m){ return m&&(m.role==='user'||m.role==='assistant')&&typeof m.content==='string'; }).map(function(m){
           var h={role:m.role,content:m.content}; var f=m.deliverables&&Array.isArray(m.deliverables.files)?m.deliverables.files:null; if(f&&f.length) h.files=f;
-          var r=m.market_report?savedReport({id:m.market_report.report_id,title:m.market_report.title}):null; if(r) h.report=r; return h; });
+          var r=m.market_report?savedReport({id:m.market_report.report_id,title:m.market_report.title}):null; if(r) h.report=r; if(m.role==='assistant'&&m.research_mode) h.tag=betaLabel(m.research_mode.label); return h; });
         clearFollowups(); hideHistory(); renderConversation(history); saveView();
         try{ if(window.__track) window.__track('tool_use','map_chat_reopen',{messages:history.length}); }catch(e){}
       })
@@ -11277,7 +11360,7 @@ const ASK_MINDY_JS = `<script>(function(){
       .then(function(r){
         if(!r.ok) throw new Error('delete '+r.status);
         if(row.parentNode) row.parentNode.removeChild(row);
-        if(sid===sessionId){ sessionId=''; history=[]; saveView(); greet(); }
+        if(sid===sessionId){ sessionId=''; history=[]; saveView(); greet(); if(amkDrive) amkDrive.reset(); if(amkMyDocs) amkMyDocs.reset(); }
         var list=histEl.querySelector('.amk-hist-list'); if(list&&!list.querySelector('.amk-hist-row')) histMsg(list,'No saved conversations yet.');
       })
       .catch(function(){ var e=row.querySelector('.amk-hist-err'); if(!e){ e=document.createElement('span'); e.className='amk-hist-err'; e.setAttribute('role','alert'); row.appendChild(e); } e.textContent="Couldn't delete. Try again."; });
@@ -11309,8 +11392,10 @@ const ASK_MINDY_JS = `<script>(function(){
     tools.children[1].onclick=newChat;
     hd.insertBefore(tools,x||null);
   })();
-  ov.onclick=function(){ setOpen(false); };
-  document.addEventListener('keydown',function(e){ if(e.key==='Escape'&&drawer.classList.contains('show')){ if(repIsOpen()){ repHide(true); return; } setOpen(false); } });
+  // While Google's file picker is open (drawer Drive control), a click or Esc belongs to the picker: it never closes the
+  // drawer (production 2026-11-28: the first click in the picker closed Ask Mindy).
+  ov.onclick=function(){ if(drivePickerShowing()) return; setOpen(false); };
+  document.addEventListener('keydown',function(e){ if(e.key==='Escape'&&drawer.classList.contains('show')){ if(drivePickerShowing()) return; if(repIsOpen()){ repHide(true); return; } setOpen(false); } });
   // Auto-grow the textarea + Enter-to-send (Shift+Enter = newline).
   if(input){ input.addEventListener('input',function(){ input.style.height='auto'; input.style.height=Math.min(input.scrollHeight,120)+'px'; });
     input.addEventListener('keydown',function(e){ if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); ask(input.value); } }); }
@@ -11350,12 +11435,173 @@ const ASK_MINDY_JS = `<script>(function(){
     };
     amkDocs={reload:reload};
   }
+  // ── USE A FILE FROM MY DOCUMENTS (Eric, 2026-11-28: he could not find his documents inside Ask Mindy). Same gate as
+  // Attach (the server's doc-access "uploads"). Lists the acting scope's Vault documents from the existing list route
+  // (GET /api/app/vault, workspace headers like every drawer call); a pick is a removable chip and its id rides with
+  // each question as vaultDocuments (the server reads it for the acting-scope owner). Picks belong to THIS
+  // conversation, are never stored in the browser, and card chat never sends them. Nothing is fetched until opened.
+  var amkMyDocs=null, MYDOCS_MAX=5, MYDOCS_KIND={company:'Your file',reference:'Attached in chat',generated:'Made by Mindy'};
+  function buildMyDocs(){
+    var foot=drawer.querySelector('.amk-foot'); if(!foot||amkMyDocs) return;
+    var row=document.createElement('div'); row.className='amk-mydocs'; row.setAttribute('data-testid','amk-mydocs');
+    row.innerHTML='<div class="amk-mydocs-files"></div><div class="amk-drive-bar"><button type="button" class="amk-clip" data-testid="amk-mydocs-open" aria-expanded="false">My Documents</button></div><div class="amk-drive-menu" role="menu" data-testid="amk-mydocs-menu" hidden></div><div class="amk-drive-msg" role="status"></div>';
+    var inRow=foot.querySelector('.amk-in'); foot.insertBefore(row,inRow||null);
+    var filesEl=row.querySelector('.amk-mydocs-files'), btn=row.querySelector('[data-testid="amk-mydocs-open"]'), menu=row.querySelector('.amk-drive-menu'), msg=row.querySelector('.amk-drive-msg');
+    var picked=[], docs=null, loading=false;
+    function say(t){ msg.textContent=t||''; }
+    function paint(){ filesEl.innerHTML=''; picked.forEach(function(p){ var c=document.createElement('span'); c.className='amk-doc'; c.setAttribute('data-testid','amk-mydocs-chip');
+      var n=document.createElement('span'); n.textContent=p.name; n.title=p.name; c.appendChild(n);
+      var x=document.createElement('button'); x.type='button'; x.setAttribute('aria-label','Remove '+p.name); x.textContent='×'; x.onclick=function(){ picked=picked.filter(function(o){ return o!==p; }); paint(); }; c.appendChild(x); filesEl.appendChild(c); }); }
+    function close(){ menu.hidden=true; btn.setAttribute('aria-expanded','false'); }
+    function failed(){ menu.innerHTML=''; close(); say('');
+      var t=document.createElement('span'); t.textContent='Your documents could not be loaded here. '; msg.appendChild(t);
+      var a=document.createElement('a'); a.href='/app?panel=vault&section=documents'; a.target='_blank'; a.rel='noopener'; a.textContent='Open My Documents'; a.setAttribute('data-testid','amk-mydocs-fallback'); msg.appendChild(a); }
+    function paintMenu(){ menu.innerHTML='';
+      if(loading){ var l=document.createElement('div'); l.className='amk-drive-item'; l.textContent='Loading your documents…'; menu.appendChild(l); return; }
+      if(!docs||!docs.length){ var e=document.createElement('div'); e.className='amk-drive-item'; e.textContent='No documents yet. Use Attach to add one.'; menu.appendChild(e); return; }
+      docs.forEach(function(d){ var b=document.createElement('button'); b.type='button'; b.className='amk-drive-item'; b.setAttribute('role','menuitem'); b.setAttribute('data-testid','amk-mydocs-item');
+        var n=document.createElement('span'); n.style.display='block'; n.textContent=d.original_filename; b.appendChild(n);
+        var k=document.createElement('span'); k.style.cssText='display:block;font-size:11px;color:#6b7787'; k.textContent=(MYDOCS_KIND[d.doc_class||'company']||'Your file')+(d.version&&d.version>1?' · version '+d.version:''); b.appendChild(k);
+        b.onclick=function(){ close(); for(var i=0;i<picked.length;i++){ if(picked[i].id===d.id) return; } picked.push({id:d.id,name:d.original_filename}); if(picked.length>MYDOCS_MAX) picked=picked.slice(-MYDOCS_MAX); paint(); };
+        menu.appendChild(b); }); }
+    function load(){ loading=true; paintMenu();
+      fetch('/api/app/vault?email='+encodeURIComponent(email()),{headers:withWorkspace({'x-mi-auth-token':tok()||'','x-user-email':email()})})
+        .then(function(r){ return r.ok?r.json():null; },function(){ return null; })
+        .then(function(j){ loading=false; if(!j||!Array.isArray(j.documents)){ docs=null; failed(); return; }
+          docs=j.documents.filter(function(d){ return d&&d.id&&d.original_filename; }); if(!menu.hidden) paintMenu(); },function(){ loading=false; failed(); }); }
+    btn.onclick=function(){ say(''); if(menu.hidden){ menu.hidden=false; btn.setAttribute('aria-expanded','true'); if(docs===null&&!loading) load(); else paintMenu(); } else close(); };
+    amkMyDocs={
+      ids:function(){ return oppCtx?[]:picked.map(function(p){ return p.id; }); },
+      reset:function(){ picked=[]; paint(); say(''); close(); }
+    };
+  }
   // The capability check must never break the drawer: any error (thrown or rejected) just shows no row.
   if(drawer && tok() && email()){
     try{
       fetch('/api/app/vault/doc-access?email='+encodeURIComponent(email()),{headers:{'x-mi-auth-token':tok()||'','x-user-email':email()}})
         .then(function(r){ return r.ok?r.json():null; },function(){ return null; })
-        .then(function(d){ if(d && d.uploads===true && !amkDocs) buildAttach(); },function(){});
+        .then(function(d){ if(d && d.uploads===true && !amkDocs) buildAttach(); if(d && d.uploads===true && !amkMyDocs) buildMyDocs(); },function(){});
+    }catch(e){}
+  }
+  // ── GOOGLE DRIVE / ONEDRIVE in the drawer (CONNECTED_APPS, Eric 2026-11-28). The same server routes, signed file
+  // handles and 24-hour handle rule as Ask Mindy in the app (src/components/app/chat/ConnectedFiles.tsx). Shown only
+  // when the server says connected files are on for this account (/api/app/chat/capabilities → connected_files) and
+  // GET /api/app/connected-apps lists an account that is already
+  // connected (connecting a first account and disconnecting stay in Ask Mindy in the app). A grant that cannot read files
+  // is reconnected HERE (POST /start, the access note first, then the provider; it returns to the Map). Picks become
+  // removable chips and ride with each question as connectedFiles handles; they belong to THIS conversation (a new
+  // chat or a reopened one starts empty) and are never stored in the browser. Card chat never sends them.
+  var amkDrive=null, drivePickerOpen=false;
+  // The guard holds only while Google's dialog is actually on screen: if the Picker closes without a PICKED or CANCEL
+  // callback (an error, a closed sign-in popup), the overlay and Esc work again at once (Agent 4 review of #2600).
+  function drivePickerShowing(){
+    if(!drivePickerOpen) return false;
+    var d=document.querySelector('.picker-dialog,.picker.modal-dialog');
+    if(d&&d.isConnected!==false&&d.style.display!=='none'&&d.style.visibility!=='hidden') return true;
+    drivePickerOpen=false; return false;
+  }
+  window.addEventListener('focus',function(){ drivePickerShowing(); });
+  var DRIVE_LABEL={google:'Google Drive',microsoft:'OneDrive'};
+  var DRIVE_FILE_SCOPE={google:'https://www.googleapis.com/auth/drive.file',microsoft:'files.read'};
+  var DRIVE_PICK_ERR={unsupported_type:'Mindy can read PDF, Word, Excel, text, Google Docs and Google Sheets files.',too_large:'That file is larger than 15 MB.',reauth_needed:'Please reconnect this account, then pick the file again.',picker_not_configured:'The Google file picker is not set up yet.',file_permission_needed:'Mindy does not have permission to open files in this account. Choose "Reconnect to allow file access" in this menu.',no_access:'Mindy does not have permission to open files in this account. Choose "Reconnect to allow file access" in this menu.'};
+  var DRIVE_MIME=['application/pdf','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','application/vnd.ms-excel','text/plain','application/vnd.google-apps.document','application/vnd.google-apps.spreadsheet'].join(',');
+  // Known to lack file access only when the provider LISTED its scopes (an empty list is unknown, never a block).
+  function driveLacksFile(c){ var g=c&&c.granted_scopes; if(!g||!g.length) return false; var want=DRIVE_FILE_SCOPE[c.provider];
+    for(var i=0;i<g.length;i++){ if(String(g[i]).replace(/^https:\\/\\/graph\\.microsoft\\.com\\//i,'').toLowerCase()===want) return false; } return true; }
+  var drivePickerLoad=null;
+  function driveLoadPicker(){ if(drivePickerLoad) return drivePickerLoad;
+    drivePickerLoad=new Promise(function(res,rej){ function done(){ window.gapi.load('picker',function(){ res(); }); }
+      if(window.gapi){ done(); return; } var s=document.createElement('script'); s.src='https://apis.google.com/js/api.js'; s.async=true; s.onload=done; s.onerror=function(){ drivePickerLoad=null; rej(new Error('picker_script')); }; document.head.appendChild(s); });
+    return drivePickerLoad; }
+  // Google's Picker renders its own dialog in the page with a low z-index: lift it above the drawer (2601) and its
+  // overlay (2600). The CSS rule is the fix; this one pass right after setVisible (which builds the dialog) is a backstop.
+  function driveRaisePicker(){ var els=document.querySelectorAll('.picker-dialog-bg,.picker-dialog,.picker.modal-dialog');
+    for(var i=0;i<els.length;i++){ els[i].style.zIndex=String(/bg/.test(els[i].className)?2700:2701); } }
+  function buildDrive(conns){
+    var foot=drawer.querySelector('.amk-foot'); if(!foot||amkDrive) return;
+    var row=document.createElement('div'); row.className='amk-drive'; row.setAttribute('data-testid','amk-drive');
+    row.innerHTML='<div class="amk-drive-files"></div><div class="amk-drive-bar"><button type="button" class="amk-clip amk-drive-btn" data-testid="amk-drive-open" aria-expanded="false">Drive or OneDrive</button></div><div class="amk-drive-menu" role="menu" hidden></div><div class="amk-drive-consent" data-testid="amk-drive-consent" hidden></div><div class="amk-drive-od" hidden></div><div class="amk-drive-msg" role="status"></div>';
+    var inRow=foot.querySelector('.amk-in'); foot.insertBefore(row,inRow||null);
+    var filesEl=row.querySelector('.amk-drive-files'), btn=row.querySelector('.amk-drive-btn'), menu=row.querySelector('.amk-drive-menu'), od=row.querySelector('.amk-drive-od'), consent=row.querySelector('.amk-drive-consent'), msg=row.querySelector('.amk-drive-msg');
+    var files=[], noAccess={}, working=false;
+    function hdrs(){ return withWorkspace({'Content-Type':'application/json','x-mi-auth-token':tok()||'','x-user-email':email()}); }
+    function post(path,body){ body.email=email(); return fetch(path,{method:'POST',headers:hdrs(),body:JSON.stringify(body)}).then(function(r){ return r.json().then(function(j){ return {ok:r.ok,j:j||{}}; },function(){ return {ok:r.ok,j:{}}; }); }); }
+    function say(t){ msg.textContent=t||''; }
+    function paint(){ filesEl.innerHTML=''; files.forEach(function(f){ var c=document.createElement('span'); c.className='amk-doc'; c.setAttribute('data-testid','amk-drive-file');
+      var n=document.createElement('span'); n.textContent=f.name; n.title=f.name+' ('+DRIVE_LABEL[f.provider]+')'; c.appendChild(n);
+      var x=document.createElement('button'); x.type='button'; x.setAttribute('aria-label','Remove '+f.name); x.textContent='×'; x.onclick=function(){ files=files.filter(function(o){ return o!==f; }); paint(); }; c.appendChild(x); filesEl.appendChild(c); }); }
+    function addFile(f){ for(var i=0;i<files.length;i++){ if(files[i].handle===f.handle) return; } files.push(f); if(files.length>5) files=files.slice(-5); paint(); }
+    function closeMenu(){ menu.hidden=true; btn.setAttribute('aria-expanded','false'); }
+    function item(text,fn,testid){ var b=document.createElement('button'); b.type='button'; b.className='amk-drive-item'; b.setAttribute('role','menuitem'); if(testid) b.setAttribute('data-testid',testid); b.textContent=text; b.onclick=function(){ closeMenu(); fn(); }; menu.appendChild(b); }
+    // Reconnect for file access (the #2555 rule: never a raw provider 403 page). The server's access note is shown BEFORE
+    // leaving Mindy; the customer chooses to continue. The provider returns to this Map page.
+    function reconnect(c){ busyOn(true); say('');
+      post('/api/app/connected-apps/start',{provider:c.provider,capabilities:['file'],returnTo:location.pathname+location.search}).then(function(r){
+        if(!r.ok||!r.j.authorize_url){ say('Reconnecting is not available right now. Please try again.'); return; }
+        consent.hidden=false; consent.innerHTML='<p></p><div class="amk-drive-consent-bar"><button type="button" class="amk-clip" data-testid="amk-drive-continue"></button><button type="button" class="amk-clip" data-testid="amk-drive-cancel">Cancel</button></div>';
+        consent.querySelector('p').textContent=r.j.access_note||'';
+        var go=consent.querySelector('[data-testid="amk-drive-continue"]'); go.textContent='Continue to '+(c.provider==='google'?'Google':'Microsoft');
+        go.onclick=function(){ location.assign(r.j.authorize_url); };
+        consent.querySelector('[data-testid="amk-drive-cancel"]').onclick=function(){ consent.hidden=true; consent.innerHTML=''; };
+      },function(){ say('Reconnecting is not available right now. Please try again.'); }).then(function(){ busyOn(false); }); }
+    function paintMenu(){ menu.innerHTML=''; conns.forEach(function(c){
+        if(c.status==='reauth_needed'||noAccess[c.id]||driveLacksFile(c)) item('Reconnect '+DRIVE_LABEL[c.provider]+' to allow file access ('+c.connected_email+')',function(){ reconnect(c); },'amk-drive-reconnect');
+        else if(c.provider==='google') item('Pick from Google Drive ('+c.connected_email+')',function(){ pickGoogle(c); },'amk-drive-pick-google');
+        else item('Pick from OneDrive ('+c.connected_email+')',function(){ openOneDrive(c); },'amk-drive-pick-onedrive'); }); }
+    btn.onclick=function(){ if(working) return; say(''); if(menu.hidden){ paintMenu(); menu.hidden=false; btn.setAttribute('aria-expanded','true'); } else closeMenu(); };
+    function refused(c,err){ if(err==='file_permission_needed'||err==='no_access') noAccess[c.id]=1; }
+    function busyOn(on){ working=on; btn.disabled=on; btn.textContent=on?'Opening…':'Drive or OneDrive'; }
+    function pickGoogle(c){ busyOn(true);
+      post('/api/app/connected-apps/picker-token',{connection_id:c.id}).then(function(t){
+        if(!t.ok){ refused(c,t.j.error); say(DRIVE_PICK_ERR[t.j.error]||'The file picker could not open.'); return; }
+        return driveLoadPicker().then(function(){ var g=window.google.picker;
+          var view=new g.DocsView(g.ViewId.DOCS).setIncludeFolders(false).setMimeTypes(DRIVE_MIME);
+          var picker=new g.PickerBuilder().addView(view).setOAuthToken(t.j.access_token).setDeveloperKey(t.j.developer_key).setAppId(t.j.app_id).setTitle('Pick a file for Mindy to read')
+            .setCallback(function(data){ var act=data[g.Response.ACTION];
+              if(act===g.Action.PICKED||act===g.Action.CANCEL||act==='error'||(g.Action.ERROR&&act===g.Action.ERROR)) drivePickerOpen=false;
+              if(act!==g.Action.PICKED) return; var d=data[g.Response.DOCUMENTS]&&data[g.Response.DOCUMENTS][0]; if(!d) return;
+              select(c,d[g.Document.ID],'google'); }).build();
+          drivePickerOpen=true; picker.setVisible(true); driveRaisePicker(); });
+      }).catch(function(){ say('The file picker could not open.'); }).then(function(){ busyOn(false); }); }
+    function select(c,fileId,provider){ busyOn(true);
+      return post('/api/app/connected-apps/selections',{connection_id:c.id,file_id:fileId}).then(function(s){
+        if(!s.ok||!s.j.file_handle){ refused(c,s.j.error); say(DRIVE_PICK_ERR[s.j.error]||'That file could not be used.'); return false; }
+        addFile({handle:s.j.file_handle,name:(s.j.file&&s.j.file.name)||'file',provider:provider}); return true;
+      },function(){ say('That file could not be used.'); return false; }).then(function(ok){ busyOn(false); return ok; }); }
+    // OneDrive: Mindy's own chooser over the existing grant, server-side (POST /browse); no Microsoft token in the page.
+    function openOneDrive(c){
+      var path=[{id:null,name:'My files'}], q='';
+      od.hidden=false; od.innerHTML='<div class="amk-od-hd"><span></span><button type="button" class="amk-od-x" aria-label="Close">×</button></div><form class="amk-od-q"><input type="search" maxlength="100" placeholder="Search your OneDrive by file name" aria-label="Search your OneDrive"></form><div class="amk-od-path"></div><div class="amk-od-list" data-testid="amk-od-list"></div><div class="amk-od-err" role="status"></div>';
+      od.setAttribute('role','dialog'); od.setAttribute('aria-label','Pick a file from OneDrive');
+      od.querySelector('.amk-od-hd span').textContent='OneDrive ('+c.connected_email+')';
+      var list=od.querySelector('.amk-od-list'), err=od.querySelector('.amk-od-err'), crumbs=od.querySelector('.amk-od-path'), qIn=od.querySelector('input');
+      function close(){ od.hidden=true; od.innerHTML=''; }
+      od.querySelector('.amk-od-x').onclick=close;
+      od.querySelector('form').onsubmit=function(e){ e.preventDefault(); q=String(qIn.value||'').trim(); load(); };
+      function paintPath(){ crumbs.innerHTML=''; if(q) return; path.forEach(function(p,i){ var b=document.createElement('button'); b.type='button'; b.textContent=(i?'› ':'')+p.name; b.disabled=i===path.length-1; b.onclick=function(){ path=path.slice(0,i+1); load(); }; crumbs.appendChild(b); }); }
+      function load(){ var folder=path[path.length-1]; list.textContent='Loading…'; err.textContent=''; paintPath();
+        var body=q?{connection_id:c.id,q:q}:(folder.id?{connection_id:c.id,folder_id:folder.id}:{connection_id:c.id});
+        post('/api/app/connected-apps/browse',body).then(function(r){ list.innerHTML='';
+          if(!r.ok){ refused(c,r.j.error); if(r.j.error==='file_permission_needed'||r.j.error==='no_access'){ close(); say(DRIVE_PICK_ERR.file_permission_needed); return; } err.textContent=DRIVE_PICK_ERR[r.j.error]||'OneDrive did not respond. Please try again.'; return; }
+          var items=r.j.items||[]; if(!items.length){ list.textContent=q?'No readable files match that name.':'No folders or readable files here.'; return; }
+          items.forEach(function(e){ var b=document.createElement('button'); b.type='button'; b.className='amk-od-item'; b.setAttribute('data-kind',e.kind); b.textContent=(e.kind==='folder'?'▸ ':'')+e.name;
+            b.onclick=function(){ if(e.kind==='folder'){ q=''; qIn.value=''; path.push({id:e.id,name:e.name}); load(); } else { select(c,e.id,'microsoft').then(function(ok){ if(ok) close(); else if(noAccess[c.id]) close(); }); } };
+            list.appendChild(b); });
+        },function(){ list.innerHTML=''; err.textContent='OneDrive did not respond. Please try again.'; }); }
+      load(); }
+    amkDrive={
+      // Handles for one question (never in card chat).
+      handles:function(){ return oppCtx?[]:files.map(function(f){ return f.handle; }); },
+      // A new or reopened conversation starts without picks (the same rule as Ask Mindy in the app).
+      reset:function(){ files=[]; paint(); say(''); closeMenu(); od.hidden=true; od.innerHTML=''; consent.hidden=true; consent.innerHTML=''; }
+    };
+  }
+  function loadDrive(){
+    try{
+      fetch('/api/app/connected-apps?email='+encodeURIComponent(email()),{headers:withWorkspace({'x-mi-auth-token':tok()||'','x-user-email':email()})})
+        .then(function(r){ return r.ok?r.json():null; },function(){ return null; })
+        .then(function(d){ var c=d&&Array.isArray(d.connections)?d.connections.filter(function(x){ return x&&(x.status==='connected'||x.status==='reauth_needed')&&(x.provider==='google'||x.provider==='microsoft'); }):[];
+          if(c.length&&!amkDrive) buildDrive(c); },function(){});
     }catch(e){}
   }
   // Pasted screenshots (view mode only): shown only when the SERVER says it will read them for this account
@@ -11443,8 +11689,192 @@ const ASK_MINDY_JS = `<script>(function(){
     try{
       fetch('/api/app/chat/capabilities?email='+encodeURIComponent(email()),{headers:{'x-mi-auth-token':tok()||'','x-user-email':email()}})
         .then(function(r){ return r.ok?r.json():null; },function(){ return null; })
-        .then(function(d){ if(d && d.screenshots===true) buildShots(); },function(){});
+        .then(function(d){ if(d && d.screenshots===true) buildShots(); if(d && d.actions===true) actionsOn=true; if(d && d.connected_files===true) loadDrive(); },function(){});
     }catch(e){}
+  }
+  // ── ASK MINDY CONTROLS THE MAP (beta). The server proposes {type:'action', id, name, args} on the chat stream; this
+  // runs it through the function behind today's button and shows what changed with one-click Undo. Only when the
+  // SERVER says actions are on for this account (/api/app/chat/capabilities → actions). Unknown names, unknown arg
+  // keys or bad values are rejected whole. Mirrors src/lib/chat/app-actions/registry.ts (parity-tested).
+  var actionsOn=false, actUndo=null;
+  var MAP_FILTER_KEYS=['state','setAside','setAsideMulti','agency','subAgency','office','naics','psc','noticeType','noticeMulti','closingDays','postedDays','valueRange','vehicle','hasDocs','hasContact','likelihood'];
+  var MAP_ACTIONS={
+    'map.apply_view':['mode','q','filters','horizons','replace'],
+    'map.search':['q'],
+    'map.set_horizons':['open','recompete','forecast','isolate'],
+    'map.go_to':['state','national'],
+    'map.open_record':['notice_id'],
+    'map.save_search':['name','alert_frequency'],
+    'map.update_alert':['search_id','alert_frequency'],
+    'map.add_to_pursuits':['kind','notice_id','contract_id'],
+    'map.remove_from_pursuits':['pursuit_id','notice_id']
+  };
+  var ACT_PLAIN=/^[A-Za-z0-9 ,.&()'/:_-]+$/, ACT_HZ=['open','recompete','forecast'];
+  function actPlain(v,max){ if(typeof v!=='string') return null; var s=v.replace(/ +/g,' ').trim(); return (s&&s.length<=max&&ACT_PLAIN.test(s))?s:null; }
+  function actHas(arr,v){ for(var i=0;i<arr.length;i++){ if(arr[i]===v) return true; } return false; }
+  function actValidate(ev){
+    if(!ev||typeof ev.id!=='string'||!/^[A-Za-z0-9_-]{1,64}$/.test(ev.id)) return null;
+    var keys=MAP_ACTIONS[ev.name]; if(!keys) return null;
+    var raw=(ev.args&&typeof ev.args==='object'&&!Array.isArray(ev.args))?ev.args:{}, a={}, k;
+    for(k in raw){ if(!actHas(keys,k)) return null; }
+    if(ACT_WRITES[ev.name]){ var wa=actValidateWrite(ev.name,raw); return wa?{id:ev.id,name:ev.name,args:wa}:null; }
+    if(ev.name==='map.apply_view'||ev.name==='map.search'){
+      if(raw.q!=null){ var q=actPlain(raw.q,120); if(q==null||q.length<2) return null; a.q=q; }
+      if(ev.name==='map.search'&&a.q==null) return null;
+      if(raw.mode!=null){ if(raw.mode!=='open'&&raw.mode!=='recompete') return null; a.mode=raw.mode; }
+      if(raw.replace!=null){ if(typeof raw.replace!=='boolean') return null; a.replace=raw.replace; }
+      if(raw.filters!=null){ if(typeof raw.filters!=='object'||Array.isArray(raw.filters)) return null; a.filters={};
+        for(k in raw.filters){ if(!actHas(MAP_FILTER_KEYS,k)) return null; var s=actPlain(raw.filters[k],80); if(s==null) return null;
+          if(k==='state'){ s=s.toUpperCase().replace(/ /g,''); if(!/^[A-Z][A-Z](,[A-Z][A-Z])*$/.test(s)) return null; } a.filters[k]=s; } }
+      if(raw.horizons!=null){ if(typeof raw.horizons!=='object'||Array.isArray(raw.horizons)) return null; a.horizons={};
+        for(k in raw.horizons){ if(!actHas(ACT_HZ,k)||typeof raw.horizons[k]!=='boolean') return null; a.horizons[k]=raw.horizons[k]; } }
+      if(ev.name==='map.apply_view'&&a.q==null&&!a.filters&&!a.horizons&&!a.mode) return null;
+    } else if(ev.name==='map.set_horizons'){
+      if(raw.isolate!=null){ if(!actHas(ACT_HZ,raw.isolate)) return null; a.isolate=raw.isolate; }
+      for(var i=0;i<ACT_HZ.length;i++){ var h=ACT_HZ[i]; if(raw[h]!=null){ if(typeof raw[h]!=='boolean') return null; a[h]=raw[h]; } }
+      var any=false; for(k in a){ any=true; } if(!any) return null;
+    } else if(ev.name==='map.go_to'){
+      if(raw.national===true) a.national=true; else if(typeof raw.state==='string'&&/^[A-Za-z][A-Za-z]$/.test(raw.state)) a.state=raw.state.toUpperCase(); else return null;
+    } else if(ev.name==='map.open_record'){
+      if(typeof raw.notice_id!=='string'||!/^[A-Za-z0-9_-]{6,64}$/.test(raw.notice_id)) return null; a.notice_id=raw.notice_id;
+    }
+    return {id:ev.id,name:ev.name,args:a};
+  }
+  // Write actions (slice 2): never run without a click. One line: "<what> · Beta [Save] [Not now]". On Yes the drawer
+  // POSTs /api/app/mindy-actions (Agent 3; same session + workspace as the buttons; the route calls the existing lib).
+  // save_search saves EXACTLY the view on screen (filters/mode from the snapshot, never from the model).
+  var ACT_FREQ=['daily','weekly','off'], ACT_UUID=/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+  var ACT_WRITES={'map.save_search':'Save','map.update_alert':'Change','map.add_to_pursuits':'Add','map.remove_from_pursuits':'Remove'};
+  function actValidateWrite(name,raw){ var a={};
+    if(name==='map.save_search'){ var n=actPlain(raw.name,80); if(n==null||!actHas(ACT_FREQ,raw.alert_frequency)) return null; a.name=n; a.alert_frequency=raw.alert_frequency; return a; }
+    if(name==='map.update_alert'){ if(typeof raw.search_id!=='string'||!ACT_UUID.test(raw.search_id)||!actHas(ACT_FREQ,raw.alert_frequency)) return null; a.search_id=raw.search_id; a.alert_frequency=raw.alert_frequency; return a; }
+    if(name==='map.add_to_pursuits'){
+      if(raw.kind==='opportunity'&&typeof raw.notice_id==='string'&&/^[A-Za-z0-9_-]{6,64}$/.test(raw.notice_id)&&raw.contract_id==null){ a.kind='opportunity'; a.notice_id=raw.notice_id; return a; }
+      if(raw.kind==='recompete'&&raw.notice_id==null){ var c=actPlain(raw.contract_id,64); if(c==null) return null; a.kind='recompete'; a.contract_id=c; return a; }
+      return null; }
+    if(name==='map.remove_from_pursuits'){ var hp=raw.pursuit_id!=null, hn=raw.notice_id!=null; if(hp===hn) return null;
+      if(hp){ if(typeof raw.pursuit_id!=='string'||!ACT_UUID.test(raw.pursuit_id)) return null; a.pursuit_id=raw.pursuit_id; return a; }
+      if(typeof raw.notice_id!=='string'||!/^[A-Za-z0-9_-]{6,64}$/.test(raw.notice_id)) return null; a.notice_id=raw.notice_id; return a; }
+    return null;
+  }
+  function actFreqText(f){ return f==='off'?'no alerts':(f+' alerts'); }
+  function actConfirmText(act){ var a=act.args;
+    if(act.name==='map.save_search') return 'Save this view as "'+a.name+'" with '+actFreqText(a.alert_frequency)+'?';
+    if(act.name==='map.update_alert') return 'Change this saved search to '+actFreqText(a.alert_frequency)+'?';
+    if(act.name==='map.add_to_pursuits') return 'Add this '+(a.kind==='recompete'?'recompete':'opportunity')+' to My Pursuits?';
+    return 'Remove this from My Pursuits?';
+  }
+  function actPost(name,args,id){
+    return fetch('/api/app/mindy-actions',{method:'POST',headers:withWorkspace({'Content-Type':'application/json','x-mi-auth-token':tok()||'','x-user-email':email()}),
+      body:JSON.stringify({email:email(),action_id:id,name:name,args:args,confirmed:true})})
+      .then(function(r){ return r.json().then(function(d){ return {status:r.status,d:d||{}}; },function(){ return {status:r.status,d:{}}; }); },function(){ return {status:0,d:{}}; });
+  }
+  function actResultText(res){
+    if(res.status===401) return 'Please sign in again to let Mindy save this.';
+    var m=(res.d&&typeof res.d.message==='string')?res.d.message.replace(/ +/g,' ').trim():'';
+    if(m&&m.length<=300) return m;
+    return (res.d&&res.d.ok)?'Done.':'Mindy couldn’t save that right now. Nothing was changed.';
+  }
+  function actWrite(act,aEl){
+    if(!tok()||!email()){ actTrack(act,'rejected:signed_out'); if(window.openSignInModal) window.openSignInModal('let Mindy save this',function(){}); return; }
+    var box=document.createElement('div'); box.className='amk-actnote amk-actconfirm'; box.setAttribute('data-testid','amk-action-confirm'); box.setAttribute('role','group');
+    var t=document.createElement('span'); t.className='amk-acttext'; t.textContent=actConfirmText(act); box.appendChild(t);
+    box.appendChild(document.createTextNode(' · ')); var bt=document.createElement('span'); bt.className='amk-actbeta'; bt.textContent='Beta'; box.appendChild(bt); box.appendChild(document.createTextNode(' '));
+    var yes=document.createElement('button'); yes.type='button'; yes.className='amk-actyes'; yes.setAttribute('data-testid','amk-action-yes'); yes.textContent=ACT_WRITES[act.name];
+    var no=document.createElement('button'); no.type='button'; no.className='amk-actno'; no.setAttribute('data-testid','amk-action-no'); no.textContent='Not now';
+    box.appendChild(yes); box.appendChild(no);
+    var bub=aEl.querySelector('.bub'); aEl.insertBefore(box,bub||null); body.scrollTop=body.scrollHeight;
+    function settle(text){ yes.parentNode&&box.removeChild(yes); no.parentNode&&box.removeChild(no); t.textContent=text; }
+    no.onclick=function(){ actTrack(act,'declined'); settle('Not saved.'); };
+    yes.onclick=function(){
+      yes.disabled=true; no.disabled=true; actTrack(act,'confirmed');
+      var args={}, k; for(k in act.args){ args[k]=act.args[k]; }
+      if(act.name==='map.save_search'){ var snap=actSnapshot()||{mode:'open',filters:{}}; args.mode=snap.mode==='recompete'?'recompete':'open'; args.filters=snap.filters||{}; }
+      var route=act.name.replace(/^map[.]/,'');
+      actPost(route,args,act.id).then(function(res){
+        var ok=!!(res.d&&res.d.ok); actTrack(act,ok?'saved':'failed'); settle(actResultText(res));
+        var tg=res.d&&res.d.target;
+        if(ok&&tg&&typeof tg.href==='string'&&tg.href.charAt(0)==='/'&&tg.href.charAt(1)!=='/'){ box.appendChild(document.createTextNode(' · ')); var lk=document.createElement('a'); lk.href=tg.href; lk.textContent='Open'; lk.setAttribute('data-testid','amk-action-link'); box.appendChild(lk); }
+        // Undo (10 s) only where the route has an exact inverse: a NEW pursuit can be removed by its id.
+        if(ok&&!res.d.already&&act.name==='map.add_to_pursuits'&&tg&&typeof tg.id==='string'&&ACT_UUID.test(tg.id)){
+          box.appendChild(document.createTextNode(' · ')); var u=document.createElement('button'); u.type='button'; u.className='amk-actundo'; u.setAttribute('data-testid','amk-action-undo'); u.textContent='Undo'; box.appendChild(u);
+          var timer=setTimeout(function(){ if(u.parentNode) u.parentNode.removeChild(u); },10000);
+          u.onclick=function(){ clearTimeout(timer); u.disabled=true; actPost('remove_from_pursuits',{pursuit_id:tg.id},act.id+'-undo').then(function(r2){ actTrack(act,(r2.d&&r2.d.ok)?'undone':'undo_failed'); u.textContent=(r2.d&&r2.d.ok)?'Undone':'Couldn’t undo'; }); };
+        }
+      });
+    };
+  }
+  function actSnapshot(){ try{ if(typeof window.__mapSnapshot==='function') return window.__mapSnapshot(); }catch(e){} return null; }
+  function actStateName(st){ var n=window.__STATE_NAMES; return (n&&n[st])||st; }
+  function actDescribe(act){ var a=act.args, parts=[], k;
+    if(act.name==='map.go_to') return a.national?'Showing the whole country':('Zoomed to '+actStateName(a.state));
+    if(act.name==='map.open_record') return 'Opened the opportunity';
+    if(act.name==='map.set_horizons'){ if(a.isolate) return 'Showing '+({open:'Open now',recompete:'Coming back',forecast:'Coming soon'}[a.isolate]); return 'Changed what the map shows'; }
+    if(a.q) parts.push('"'+a.q+'"');
+    if(a.filters){ for(k in a.filters){ parts.push(k==='state'?a.filters[k].split(',').map(actStateName).join(', '):a.filters[k]); } }
+    if(a.mode==='recompete') parts.push('Coming back');
+    return parts.length?('Filtered to '+parts.join(' · ')):'Changed your view';
+  }
+  function actRun(act){
+    var a=act.args;
+    if(act.name==='map.apply_view'||act.name==='map.search'){
+      if(typeof window.__applySavedSearch!=='function') return false;
+      var snap=actSnapshot()||{mode:'open',filters:{}}, base=(a.replace?{}:(snap.filters||{})), f={}, k;
+      for(k in base){ f[k]=base[k]; }
+      if(a.filters){ for(k in a.filters){ f[k]=a.filters[k]; } }
+      if(a.q!=null) f.q=a.q;
+      if(a.horizons){ var h=f.horizons||{open:true,recompete:false,forecast:false}, nh={open:h.open,recompete:h.recompete,forecast:h.forecast}; for(k in a.horizons){ nh[k]=a.horizons[k]; } f.horizons=nh; }
+      window.__applySavedSearch({mode:a.mode||snap.mode||'open',filters:f}); return true;
+    }
+    if(act.name==='map.set_horizons'){
+      if(a.isolate){ if(typeof window.__isolateHorizon!=='function') return false; window.__isolateHorizon(a.isolate); return true; }
+      if(typeof window.toggleHorizon!=='function') return false; var cur=window.__horizons||{};
+      for(var i=0;i<ACT_HZ.length;i++){ var hz=ACT_HZ[i]; if(a[hz]==null) continue; var have=(hz==='open')?cur.open!==false:!!cur[hz]; if(have!==a[hz]) window.toggleHorizon(hz); }
+      return true;
+    }
+    if(act.name==='map.go_to'){
+      if(a.national){ if(typeof window.__mapNationalView!=='function') return false; window.__mapNationalView(); return true; }
+      var c=(window.__STATE_CENTROIDS||{})[a.state]; if(!c||typeof window.__applySavedSearch!=='function') return false;
+      var s2=actSnapshot()||{mode:'open',filters:{}}; var d=(a.state==='AK')?9:3.2;
+      window.__applySavedSearch({mode:s2.mode||'open',filters:s2.filters||{},bbox:{s:c[0]-d,n:c[0]+d,w:c[1]-d*1.4,e:c[1]+d*1.4}}); return true;
+    }
+    if(act.name==='map.open_record'){ if(typeof window.openOppDrawer!=='function') return false; window.openOppDrawer(a.notice_id); return true; }
+    return false;
+  }
+  function actTrack(act,outcome){ try{ if(window.__track) window.__track('tool_use','ask_mindy_action',{name:act?act.name:'unknown',outcome:outcome}); }catch(e){} }
+  function actNote(aEl,text,undoFn){
+    var n=document.createElement('div'); n.className='amk-actnote'; n.setAttribute('data-testid','amk-action-note'); n.setAttribute('role','status');
+    var t=document.createElement('span'); t.textContent=text; n.appendChild(t);
+    var b=document.createElement('span'); b.className='amk-actbeta'; b.textContent='Beta'; n.appendChild(document.createTextNode(' · ')); n.appendChild(b);
+    if(undoFn){ n.appendChild(document.createTextNode(' · ')); var u=document.createElement('button'); u.type='button'; u.className='amk-actundo'; u.setAttribute('data-testid','amk-action-undo'); u.textContent='Undo';
+      u.onclick=function(){ undoFn(); u.disabled=true; u.textContent='Undone'; actUndo=null; }; n.appendChild(u); }
+    var bub=aEl.querySelector('.bub'); aEl.insertBefore(n,bub||null); body.scrollTop=body.scrollHeight; return n;
+  }
+  function actFlush(aEl,turn,evidence){
+    var list=turn.pending||[]; turn.pending=[];
+    for(var i=0;i<list.length;i++){ var act=list[i];
+      if(String(evidence||'').indexOf(act.args.notice_id)<0){ actTrack(act,'rejected:unsourced'); continue; }
+      if(ACT_WRITES[act.name]){ actWrite(act,aEl); continue; }
+      if(!actRun(act)){ actTrack(act,'rejected:unavailable'); continue; }
+      actTrack(act,'ran'); actNote(aEl,actDescribe(act),null); }
+  }
+  function onAction(ev,aEl,turn){
+    if(!actionsOn||oppCtx) return;
+    if(turn.count>=3){ actTrack(null,'rejected:max'); return; }
+    var act=actValidate(ev);
+    if(!act){ actTrack(ev&&typeof ev.name==='string'?{name:String(ev.name).slice(0,60)}:null,'rejected:invalid'); if(!turn.noted){ turn.noted=true; actNote(aEl,'Mindy suggested a change this page can’t make',null); } return; }
+    turn.count++;
+    // Opening a record waits for the answer to finish: the id must appear in what this turn actually returned
+    // (the answer text or its sources), so an id from a prompt-injected page is never opened (Eric, 2026-11-27).
+    if(act.name==='map.open_record'||(act.name==='map.add_to_pursuits'&&act.args.notice_id)){ (turn.pending||(turn.pending=[])).push(act); return; }
+    if(ACT_WRITES[act.name]){ actWrite(act,aEl); return; }
+    // Undo for this action only: the previous action's Undo is withdrawn (one level).
+    if(actUndo&&actUndo.btn){ actUndo.btn.disabled=true; actUndo.btn.style.display='none'; }
+    var snap=(act.name==='map.open_record')?null:actSnapshot();
+    if(!actRun(act)){ actTrack(act,'rejected:unavailable'); actNote(aEl,'Mindy suggested a change this page can’t make',null); return; }
+    actTrack(act,'ran');
+    var note=actNote(aEl,actDescribe(act),snap?function(){ try{ window.__applySavedSearch(snap); actTrack(act,'undone'); }catch(e){} }:null);
+    actUndo={btn:note.querySelector('.amk-actundo')};
   }
   // ── REPORT PANE. A document Mindy just saved (create_document) opens HERE, in the chat, as a readable page:
   // no download needed. Reuses the Vault: GET /api/app/vault/documents/preview renders the stored DocModel with
@@ -11705,7 +12135,12 @@ const ASK_MINDY_JS = `<script>(function(){
     var w=document.createElement('div'); w.className='amk-repcard'; w.setAttribute('data-testid','amk-report-card');
     w.innerHTML='<div class="amk-repcard-t"><b></b><span></span></div><button type="button" class="amk-repcard-open">Open document</button>';
     w.querySelector('b').textContent=(prim.file_name||'Your report').replace(/[.](pdf|docx|xlsx|csv)$/i,'');
-    w.querySelector('span').textContent='Version '+(ver||1)+' - saved to your Vault';
+    w.querySelector('span').textContent='Version '+(ver||1)+' - ';
+    // Where the file lives, in the full workspace (Eric, 2026-11-27). A new tab, like the Map's other /app
+    // handoffs, so this Map session and its open conversation stay as they are.
+    var docs=document.createElement('a'); docs.className='amk-repcard-docs'; docs.setAttribute('data-testid','amk-report-my-documents');
+    docs.href='/app?panel=vault&section=documents'; docs.target='_blank'; docs.rel='noopener'; docs.textContent='Saved to My Documents';
+    w.querySelector('span').appendChild(docs);
     w.querySelector('.amk-repcard-open').onclick=function(){ repOpen(id); };
     aEl.appendChild(w); body.scrollTop=body.scrollHeight;
     return id;
@@ -11783,6 +12218,12 @@ const ASK_MINDY_JS = `<script>(function(){
       },function(){ fail('Your report could not be loaded. Check your connection and try again.',true); });
     try{ if(window.__track) window.__track('tool_use','map_market_report_reopen',{}); }catch(e){}
   }
+  // "Research · Beta" tag (research mode for everyone, labelled beta): from the research mode event of this turn (type mode, mode research,
+  // beta true, with a label), or from the research_mode label History returns. Server text shown as plain text, bounded.
+  // (literal, not a var: renderConversation can run at boot before a var assignment below has executed)
+  function betaLabel(raw){ var BETA_DEFAULT='Research · Beta'; if(typeof raw!=='string') return BETA_DEFAULT; var o=''; for(var i=0;i<raw.length;i++){ var c=raw.charCodeAt(i); o+=(c<32||c===127)?' ':raw.charAt(i); }
+    o=o.replace(/ +/g,' ').trim(); return (o&&o.length<=40)?o:BETA_DEFAULT; }
+  function betaTag(el,label){ if(!el||!label||el.querySelector('.amk-beta')) return; var t=document.createElement('span'); t.className='amk-beta'; t.setAttribute('data-testid','amk-beta-tag'); t.textContent=label; el.insertBefore(t,el.firstChild); }
   function addMsg(role, text){ var d=document.createElement('div'); d.className='amk-msg '+(role==='user'?'u':'a'); d.innerHTML=(role==='user')?esc(text):('<div class="bub"></div>'); if(role!=='user'){ var bb=d.querySelector('.bub'); if(text) paint(bb,text); else bb.textContent=''; } body.appendChild(d); body.scrollTop=body.scrollHeight; return d; }
   function upsell(){ body.innerHTML='<div class="amk-up"><h4>\\ud83d\\udd12 Ask Mindy is a Pro feature</h4><p>Get grounded, real-data answers on set-asides, agencies, opportunities, teaming and proposals \\u2014 with sources.</p><a href="/market-intelligence">Upgrade to Pro</a></div>'; }
   // opts (card chat only): turnId = reuse this question's id (retry/reopen); replay = only fetch the saved answer.
@@ -11816,16 +12257,17 @@ const ASK_MINDY_JS = `<script>(function(){
     if(ctrl){ stopBtn=document.createElement('button'); stopBtn.type='button'; stopBtn.className='amk-stop'; stopBtn.setAttribute('data-testid','amk-stop'); stopBtn.textContent='Stop';
       stopBtn.onclick=function(){ stopped=true; try{ ctrl.abort(); }catch(e){} }; aEl.appendChild(stopBtn); }
     function stoppedEnd(){
-      if(acc){ paint(bub,acc); history.push({role:'user',content:shown}); history.push(ledger?{role:'assistant',content:acc,sources:ledger}:{role:'assistant',content:acc}); }
+      if(acc){ paint(bub,acc); history.push({role:'user',content:shown}); history.push(ledger?{role:'assistant',content:acc,sources:ledger}:{role:'assistant',content:acc}); if(turnTag) history[history.length-1].tag=turnTag; }
       else bub.textContent='';
       var sn=document.createElement('div'); sn.className='amk-credits'; sn.setAttribute('data-testid','amk-stopped'); sn.textContent=acc?'You stopped this answer, so it may be incomplete.':'You stopped this answer.'; aEl.appendChild(sn);
       saveView(); release(); body.scrollTop=body.scrollHeight;
     }
     var acc='', started=false, gotDone=false, gotError=false, ledger=null, turnDoc=false, turnFiles=null, turnReport=null;
+    var actTurn={count:0,noted:false};
     // Research steps ('progress' events): a calm panel, not warnings. Timer, current step, count, Show steps, and a
     // "still working" line after 20 s of quiet. Collapses to "Researched · N steps · m:ss" once the answer starts
     // (or the turn ends any other way). A phase ('writing'|'checking') is the headline, not a step.
-    var rp=null;
+    var rp=null, turnTag=null;
     function rpFmt(ms){ var s=Math.max(0,Math.floor(ms/1000)); var r=s%60; return Math.floor(s/60)+':'+(r<10?'0':'')+r; }
     function rpCount(n){ return n===1?'1 step':(n+' steps'); }
     function rpList(){ var ol=rp.el.querySelector('.amk-rp-steps'); if(!ol)return; ol.innerHTML='';
@@ -11839,12 +12281,13 @@ const ASK_MINDY_JS = `<script>(function(){
       var text=String(ev.message||'').replace(/ +/g,' ').trim().slice(0,200); if(!text)return;
       if(!rp){
         var el=document.createElement('div'); el.className='amk-rp'; el.setAttribute('role','status'); el.setAttribute('aria-live','polite'); el.setAttribute('data-testid','amk-research');
-        el.innerHTML='<div class="amk-rp-hd"><span class="amk-rp-spin" aria-hidden="true"></span><b>Researching</b> <span class="amk-rp-time">0:00</span><span class="amk-rp-n"></span></div><div class="amk-rp-cur"></div><div class="amk-rp-still" hidden>Still working. Research answers can take a few minutes.</div><button type="button" class="amk-rp-tog" aria-expanded="false" data-testid="amk-research-toggle">Show steps</button><ol class="amk-rp-steps" hidden></ol>';
+        el.innerHTML='<div class="amk-rp-hd"><span class="amk-rp-spin" aria-hidden="true"></span><b>Researching</b> <span class="amk-rp-tag"></span><span class="amk-rp-time">0:00</span><span class="amk-rp-n"></span></div><div class="amk-rp-cur"></div><div class="amk-rp-still" hidden>Still working. Research answers can take a few minutes.</div><button type="button" class="amk-rp-tog" aria-expanded="false" data-testid="amk-research-toggle">Show steps</button><ol class="amk-rp-steps" hidden></ol>';
         aEl.insertBefore(el,bub); if(!started) bub.style.display='none';
         rp={steps:[],total:0,headline:null,start:Date.now(),last:Date.now(),el:el,done:false,timer:null};
         var tog=el.querySelector('.amk-rp-tog'), ol=el.querySelector('.amk-rp-steps');
         tog.onclick=function(){ var open=ol.hidden; ol.hidden=!open; tog.textContent=open?'Hide steps':'Show steps'; tog.setAttribute('aria-expanded',open?'true':'false'); if(open) rpList(); };
         rp.timer=setInterval(rpPaint,1000);
+        if(turnTag){ var rt=el.querySelector('.amk-rp-tag'); rt.textContent=turnTag; rt.setAttribute('data-testid','amk-research-tag'); }
       }
       if(rp.done)return;
       rp.last=Date.now();
@@ -11870,8 +12313,10 @@ const ASK_MINDY_JS = `<script>(function(){
     // source ledger saved with the report is what lets "revise it" resolve to THAT document. It rides along as
     // the oldest assistant turn (the server verifies the signature and the owner; a forged one is ignored).
     if(!oppCtx&&!history.length&&rep&&rep.ledger&&rep.email===em){ history.push({role:'assistant',content:'I saved your report'+(rep.title?' "'+rep.title+'"':'')+' to your Vault.',sources:rep.ledger}); }
-    var payload={email:em,message:sendMsg,sessionId:sessionId||undefined,history:history.slice(-8).map(function(h){ return h.sources?{role:h.role,content:h.content,sources:h.sources}:{role:h.role,content:h.content}; }),display:'narrow_panel'};
+    var payload={email:em,message:sendMsg,sessionId:sessionId||undefined,history:history.slice(-8).map(function(h){ return h.sources?{role:h.role,content:h.content,sources:h.sources}:{role:h.role,content:h.content}; }),display:'narrow_panel',surface:'map'};
     if(shotsAtSend.length) payload.images=shotsAtSend.map(function(x){ return {media_type:x.media_type,data:x.data}; });
+    if(amkDrive){ var driveHs=amkDrive.handles(); if(driveHs.length) payload.connectedFiles=driveHs; }
+    if(amkMyDocs){ var myDocIds=amkMyDocs.ids(); if(myDocIds.length) payload.vaultDocuments=myDocIds; }
     if(attAtSend){ payload.context={kind:'opportunity',notice_id:attAtSend.id}; try{ if(window.__track) window.__track('tool_use','ask_mindy_with_notice',{}); }catch(e){} }
     if(oppCtx){ payload.context={kind:'opportunity',notice_id:oppCtx.id}; payload.turn_id=turnId; if(opts.replay)payload.replay_only=true;
       if(!opts.turnId){ try{ if(window.__track) window.__track('tool_use','card_chat_ask',{turn:Math.floor(history.length/2)+1}); }catch(e){} } }
@@ -11914,6 +12359,9 @@ const ASK_MINDY_JS = `<script>(function(){
           parts.forEach(function(p){ var line=p.split('\\n').filter(function(l){return l.indexOf('data:')===0;}).map(function(l){return l.slice(5).trim();}).join(''); if(!line)return;
             var ev; try{ ev=JSON.parse(line); }catch(e){ return; }
             if(ev.type==='session'){ sessionId=ev.sessionId||sessionId; }
+            else if(ev.type==='mode'&&ev.mode==='research'&&ev.beta===true){ turnTag=betaLabel(ev.label); betaTag(aEl,turnTag);
+              if(rp&&!rp.done){ var rt=rp.el.querySelector('.amk-rp-tag'); if(rt){ rt.textContent=turnTag; rt.setAttribute('data-testid','amk-research-tag'); } } }
+            else if(ev.type==='action'){ try{ onAction(ev,aEl,actTurn); }catch(e){} }
             else if(ev.type==='sources'){ ledger=(ev.ledger&&typeof ev.ledger==='object')?ev.ledger:null; if(turnDoc&&rep&&ledger){ rep.ledger=ledger; repWrite(); } }
             // create_document saved a document: a card under the answer and the report opens in the pane (view mode only).
             else if(ev.type==='deliverables'&&Array.isArray(ev.files)&&!oppCtx){ turnDoc=true; turnFiles=ev.files; try{ repOnDeliverables(ev.files,aEl); }catch(e){} }
@@ -11933,6 +12381,7 @@ const ASK_MINDY_JS = `<script>(function(){
           return pump();
         }); }
         function finish(){
+          try{ if(actTurn.pending&&actTurn.pending.length) actFlush(aEl,actTurn,acc+' '+(ledger?JSON.stringify(ledger):'')+' '+(turnReport?JSON.stringify(turnReport):'')); }catch(e){}
           // Card chat: only a FULLY received answer clears the pending question. A stream that ended without
           // its done event lost the connection: keep the turn id so "Get the answer" (or reopening the card)
           // fetches it without a second charge.
@@ -11941,6 +12390,7 @@ const ASK_MINDY_JS = `<script>(function(){
           if(!started&&!acc&&!gotError)bub.textContent='Mindy had no answer for that \\u2014 try rephrasing.';
           if(!(turnId&&gotError&&!acc)){ history.push({role:'user',content:shown}); history.push(ledger?{role:'assistant',content:acc,sources:ledger}:{role:'assistant',content:acc}); }
           if(turnFiles&&history.length&&history[history.length-1].role==='assistant') history[history.length-1].files=turnFiles;
+          if(turnTag&&history.length&&history[history.length-1].role==='assistant') history[history.length-1].tag=turnTag;
           if(turnReport&&history.length&&history[history.length-1].role==='assistant') history[history.length-1].report=turnReport;
           saveCard(); saveView(); if(acc)paint(bub,acc);
           // Follow-ups only after a real outcome (report/files) or a finished Q&A answer — never mid-gather.
@@ -12361,7 +12811,9 @@ export async function GET(request: NextRequest) {
     // <div>, so anything after it gets parsed INTO that hidden .lgm-ov (display:none) and the
     // fixed FAB/drawer compute to 0×0. Leading the body keeps the mobile chrome a direct <body> child.
     // MARKET_FEEDBACK_JS precedes VIEWPORT_JS so window.__mf exists before the first fetch round reports to it.
-    const bodyInject = MOBILE_HTML + DRAWER_HTML + ASK_MINDY_HTML + LOGIN_MODAL_HTML + DIBBS_FLAG_JS + WATCH_SCOPE_SCRIPT + HIERARCHY_HORIZON_LIMIT_JS + PLAYERS_COPY_JS + LAYOUT_MOVE_JS + MARKET_FEEDBACK_JS + VIEWPORT_JS + DRAW_JS + SAVE_JS + DRAWER_JS + BOOT_VIEW_JS + SEARCH_PANEL_JS + SORT_EXTRA_JS + CARD_CHAT_FLAG_JS + SAFE_MARKDOWN_SCRIPT + ASK_MINDY_JS + LOGIN_MODAL_JS + ACCOUNT_MENU_JS + ZHEAD_HEIGHT_JS + CARD_TRACK_JS + MOBILE_JS + '</body>';
+    // ?tour=1 (from /live-demo): the presentation-only guided tour. Never on ?embed=.
+    const tourJs = mapTourRequested(reqUrl.searchParams) ? MAP_TOUR_JS : '';
+    const bodyInject = MOBILE_HTML + DRAWER_HTML + ASK_MINDY_HTML + LOGIN_MODAL_HTML + DIBBS_FLAG_JS + WATCH_SCOPE_SCRIPT + MAP_DIALOG_SCRIPT + HIERARCHY_HORIZON_LIMIT_JS + PLAYERS_COPY_JS + LAYOUT_MOVE_JS + MARKET_FEEDBACK_JS + VIEWPORT_JS + DRAW_JS + SAVE_JS + DRAWER_JS + BOOT_VIEW_JS + SEARCH_PANEL_JS + SORT_EXTRA_JS + CARD_CHAT_FLAG_JS + SAFE_MARKDOWN_SCRIPT + ASK_MINDY_JS + LOGIN_MODAL_JS + ACCOUNT_MENU_JS + ZHEAD_HEIGHT_JS + CARD_TRACK_JS + MOBILE_JS + tourJs + '</body>';
     html = html.replace('</body>', () => bodyInject);
     html = html.replace('__STATE_CENTROIDS__', () => JSON.stringify(STATE_CENTROIDS));
     // Code→name for the State picker (50 states + DC). Already a shared constant — the Filters

@@ -17,7 +17,7 @@
  * parent does not make an Army or Air Force award a DHA predecessor; the check
  * compares at the SUB-AGENCY / component level when the requirement names one.
  */
-import type { GroundedField, Requirement } from './types';
+import type { EvidenceRef, GroundedField, Requirement } from './types';
 import { callTool, metaDegraded, metaGrounded, type ToolCall } from './mindy-client';
 import { degraded, evidence, unknown, unknownFromError, value } from './grounding';
 import {
@@ -30,9 +30,18 @@ import {
   type RetrievalManifest,
   type ScopeExpansionRecord,
 } from './market-scope';
-import { awardRelevance, type AwardRelevance } from './award-relevance';
+import { awardRelevance, countRelevance, relevanceSummary, type AwardRelevance } from './award-relevance';
 import { queryAwardsByAwardingOffice, type OfficeAwardLookup, type OfficeAwardRow } from './office-awards';
 import { usaSpendingSubtierRewrite } from '@/lib/usaspending/awarding-agency-filter';
+import {
+  applyParentVehicleFallback,
+  competitionFactsFor,
+  setAsideLabelFromRecord,
+  usaspendingCompetitionLookup,
+  type CompetitionFacts,
+  type CompetitionLookup,
+} from '@/lib/opportunities/competition-facts';
+import { parseAwardLineage } from '@/lib/recompete/award-lineage';
 
 export interface AwardRow {
   contractNumber: GroundedField<string>;
@@ -41,6 +50,13 @@ export interface AwardRow {
   procurementMethod: GroundedField<string>;
   offerors: GroundedField<number>;
   amount: GroundedField<{ value: number; label: string }>;
+  /**
+   * The award's other reported dollar facts, each with its own label (obligated, current award amount, ceiling are
+   * DIFFERENT facts). Shown under the amount figure; never summed or swapped.
+   */
+  otherAmounts?: Array<{ value: number; label: string }>;
+  /** award_record = this award's own USAspending record; parent_vehicle = the vehicle the order sits under. */
+  offerorsSource?: 'award_record' | 'parent_vehicle';
   periodOfPerformance: GroundedField<string>;
   naics: GroundedField<string>;
   psc: GroundedField<string>;
@@ -78,11 +94,25 @@ export interface Section9 {
   retrievalManifests: RetrievalManifest[];
   expansions: ScopeExpansionRecord[];
   calls: ToolCall[];
+  /**
+   * Set to the row limit when the award lookup returned exactly that many rows (MRR audit M5): the rows are the
+   * first N the source returned, never a total. Absent when the source returned fewer rows than the limit.
+   */
+  awardsRetrievalCap?: number;
 }
+
+/** Row limit for §9 award-history lookups. A full page means "at least this many", never a total. */
+export const SECTION9_AWARD_LIMIT = 25;
 
 export interface BuildSection9Opts {
   officeAwardLookup?: OfficeAwardLookup;
+  /** The shared award-record competition lookup (default: USAspending, cached 7 days). */
+  competitionLookup?: CompetitionLookup;
 }
+
+/** How many of the largest office awards get their competition read from the award record (cost + time bound). */
+export const SECTION9_COMPETITION_ROWS = 8;
+const SECTION9_COMPETITION_BUDGET_MS = 6000;
 
 const norm = (s: unknown): string => String(s ?? '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
 
@@ -98,6 +128,31 @@ const norm = (s: unknown): string => String(s ?? '').toLowerCase().replace(/[^a-
  * specific activity against the candidate's most specific one.
  */
 const DEPARTMENT_ONLY = /^(department|dept)\b/i;
+
+/** True when `needle` appears in `hay` as whole words (both already normalised by `norm`). */
+export function containsWords(hay: string, needle: string): boolean {
+  if (!hay || !needle) return false;
+  return ` ${hay} `.includes(` ${needle} `);
+}
+
+/** Department acronyms a requirement may use, mapped to the words USASpending uses in the awarding-agency name. */
+const AGENCY_ACRONYMS: Record<string, string> = {
+  va: 'veterans affairs',
+  dva: 'veterans affairs',
+  dod: 'defense',
+  dhs: 'homeland security',
+  hhs: 'health and human services',
+  doe: 'energy',
+  doj: 'justice',
+  dot: 'transportation',
+  doi: 'interior',
+  dol: 'labor',
+  usda: 'agriculture',
+  gsa: 'general services administration',
+  nasa: 'national aeronautics and space administration',
+  epa: 'environmental protection agency',
+  ssa: 'social security administration',
+};
 
 /** True when the two component names denote different components of one department. */
 function differentComponent(target: string, candidateSub: string, candidateAgency: string): boolean {
@@ -134,8 +189,11 @@ export function checkAgencyConsistency(
     return { name: 'agency consistency', passed: false, detail: 'requirement names no awarding activity' };
   }
 
-  // Token-containment either direction handles "Defense Health Agency" vs "DEFENSE HEALTH AGENCY (DHA)".
-  const hit = haystack.find((h) => h.includes(target) || target.includes(h));
+  // WHOLE-WORD containment either direction handles "Defense Health Agency" vs "DEFENSE HEALTH AGENCY (DHA)". It used to
+  // be raw substring containment, so "VA" matched "NAVAL SEA SYSTEMS COMMAND" (MRR audit M4). A known department acronym
+  // is also compared by its full name ("VA" → "veterans affairs"), since USASpending names spell it out.
+  const targets = [target, ...(AGENCY_ACRONYMS[target] ? [AGENCY_ACRONYMS[target]] : [])];
+  const hit = haystack.find((h) => targets.some((t) => containsWords(h, t) || containsWords(t, h)));
 
   // A department-only match is NOT enough when the candidate names a different
   // component: DoD==DoD while the award is Army's does not make it a DHA predecessor.
@@ -288,6 +346,13 @@ function amountField(row: Record<string, unknown>, ev: ReturnType<typeof evidenc
   return unknown('the source did not report an award amount for this row', [ev]);
 }
 
+/** The reported amounts after the one shown as the figure, each labelled (obligated → current → ceiling). */
+function otherAmounts(row: Record<string, unknown>): Array<{ value: number; label: string }> {
+  const keys: Array<[string, string]> = [['obligated', 'obligated'], ['currentValue', 'current award amount (base and exercised options)'], ['ceiling', 'ceiling (base and all options)']];
+  const present = keys.filter(([k]) => typeof row[k] === 'number' && Number.isFinite(row[k] as number));
+  return present.slice(1).map(([k, label]) => ({ value: row[k] as number, label }));
+}
+
 function str(row: Record<string, unknown>, keys: string[]): string | undefined {
   for (const k of keys) {
     const v = row[k];
@@ -309,7 +374,7 @@ function awardRowFromSource(
   const url = str(row, ['usaSpendingUrl', 'usaspending_link', 'usaspendingUrl']);
   const office = str(row, ['awardingOffice', 'awarding_office', 'awardingOfficeCode']);
   return {
-    contractNumber: fieldFrom(row, ['awardId', 'piid', 'contract_number', 'generatedId'], 'the source did not report a contract number', ev),
+    contractNumber: fieldFrom(row, ['displayContractNumber', 'awardId', 'piid', 'contract_number', 'generatedId'], 'the source did not report a contract number', ev),
     recipient: fieldFrom(row, ['recipientName', 'recipient', 'recipient_name'], 'the source did not report a recipient', ev),
     awardType: fieldFrom(row, ['awardType', 'contractType', 'type_of_contract_pricing', 'pricingType'], 'the source did not report a contract type', ev),
     procurementMethod: fieldFrom(row, ['procurementMethod', 'extentCompeted', 'extent_competed', 'setAside', 'set_aside'], 'the source did not report a procurement method / extent competed', ev),
@@ -323,6 +388,7 @@ function awardRowFromSource(
       return unknown('the source did not report the number of offerors', [ev]);
     })(),
     amount: amountField(row, ev),
+    ...(otherAmounts(row).length ? { otherAmounts: otherAmounts(row) } : {}),
     periodOfPerformance: (() => {
       const s = str(row, ['startDate', 'popStart', 'period_of_performance_start_date']);
       const e = str(row, ['endDate', 'popEnd', 'period_of_performance_current_end_date']);
@@ -339,13 +405,27 @@ function awardRowFromSource(
   };
 }
 
+/**
+ * The contract number as printed. An order's own PIID (often a bare "0063") is meaningless without its vehicle, and
+ * the same short PIID recurs under different vehicles at one office, so an order always prints with its parent.
+ */
+export function officeContractNumber(row: Pick<OfficeAwardRow, 'piid' | 'parentPiid'>): string {
+  const piid = String(row.piid || '').trim();
+  const parent = String(row.parentPiid || '').trim();
+  return parent && parent.toUpperCase() !== piid.toUpperCase() ? `${piid} (order under ${parent})` : piid;
+}
+
 function officeRowAsSource(row: OfficeAwardRow): Record<string, unknown> {
   const gid = row.awardId || '';
   return {
+    displayContractNumber: officeContractNumber(row),
     awardId: row.piid,
     piid: row.piid,
     recipientName: row.recipientName,
-    awardAmount: row.awardAmount,
+    // Separate facts, labelled separately by amountField (obligated first). Never the ceiling as "obligated".
+    obligated: row.obligatedNet ?? undefined,
+    currentValue: row.currentValue ?? undefined,
+    ceiling: row.ceiling ?? undefined,
     description: row.description,
     startDate: row.startDate,
     endDate: row.endDate,
@@ -366,6 +446,102 @@ function officeRowAsSource(row: OfficeAwardRow): Record<string, unknown> {
   };
 }
 
+const EXTENT_LABEL: Record<string, string> = {
+  'FULL AND OPEN COMPETITION': 'Full and open competition',
+  'FULL AND OPEN COMPETITION AFTER EXCLUSION OF SOURCES': 'Competed after exclusion of sources (set-aside)',
+  'NOT COMPETED': 'Not competed',
+  'NOT AVAILABLE FOR COMPETITION': 'Not available for competition',
+  'NOT COMPETED UNDER SAP': 'Not competed (simplified acquisition)',
+  'COMPETED UNDER SAP': 'Competed (simplified acquisition)',
+  'FOLLOW ON TO COMPETED ACTION': 'Follow-on to a competed action',
+  'NON-COMPETITIVE DELIVERY ORDER': 'Non-competitive delivery order',
+};
+
+/**
+ * MRR-04: the authority for a non-competed award, read from the award record's own reason text, which carries the FAR
+ * citation verbatim ("ONLY ONE SOURCE-OTHER (FAR 6.302-1 OTHER)", "URGENCY (FAR 6.302-2)", "SAP NON-COMPETITION (FAR 13)").
+ * Rendered as "FAR 6.302-1 OTHER (only one source-other)". The citation is the source's own text: nothing is mapped or
+ * guessed. A reason without a FAR citation is shown as stated; no reason → null (the cell keeps only the extent).
+ */
+export function competitionAuthority(reason: string | null | undefined): string | null {
+  const r = String(reason ?? '').trim();
+  if (!r) return null;
+  // Split on the FIRST " (FAR " and keep everything after it verbatim (minus the one closing ")"). A pattern like
+  // \(FAR [^)]+\) stops at the first ")" and broke nested cites such as "(FAR 6.302-5(A)(2)(I))" (Reviewer B on #2865).
+  const at = r.search(/\s\(FAR\s/i);
+  if (at < 0 || !r.endsWith(')')) return r; // no citation: shown exactly as the record states it, never re-cased
+  const label = r.slice(0, at).trim().toLowerCase();
+  const cite = r.slice(at).trim().slice(1, -1).replace(/^far\b/i, 'FAR');
+  return label ? `${cite} (${label})` : cite;
+}
+
+function extentLabel(raw: string | null | undefined): string | null {
+  const k = String(raw || '').trim().toUpperCase();
+  if (!k) return null;
+  return EXTENT_LABEL[k] ?? k.charAt(0) + k.slice(1).toLowerCase();
+}
+
+/**
+ * Fill offers / procurement method / options-to for the largest rows from the award record (pure merge into `awards`).
+ * A row whose record could not be read keeps its "not in the warehouse copy" unknowns. Never a zero for unreported.
+ */
+async function enrichFromCompetitionRecords(
+  awards: AwardRow[],
+  rows: OfficeAwardRow[],
+  lookup: CompetitionLookup,
+  calls: ToolCall[],
+): Promise<void> {
+  const n = Math.min(awards.length, rows.length, SECTION9_COMPETITION_ROWS);
+  const ids = rows.slice(0, n).map((r) => r.awardId).filter((id) => /^CONT_(AWD|IDV)_/i.test(id));
+  if (!ids.length) return;
+  const started = Date.now();
+  let facts: Map<string, CompetitionFacts>;
+  try {
+    facts = await competitionFactsFor(ids, lookup, { budgetMs: SECTION9_COMPETITION_BUDGET_MS });
+    const orderParent = new Map<string, string>();
+    for (const id of ids) {
+      const parent = parseAwardLineage({ contract_id: id }).parent_vehicle_id;
+      if (parent) orderParent.set(id, parent);
+    }
+    await applyParentVehicleFallback(facts, orderParent, lookup, SECTION9_COMPETITION_BUDGET_MS - (Date.now() - started));
+  } catch (err) {
+    calls.push({ tool: 'usaspending.award_competition', args: { award_ids: ids }, evidence: evidence('USAspending award record (competition)', { award_ids: ids }), ok: false, error: err instanceof Error ? err.message : String(err) });
+    return;
+  }
+  const checked = [...facts.values()].filter((f) => f.source !== 'none').length;
+  calls.push({ tool: 'usaspending.award_competition', args: { award_ids: ids }, evidence: evidence('USAspending award record (competition)', { award_ids: ids }), ok: true, result: { checked, of: ids.length } });
+  for (let i = 0; i < n; i++) {
+    const row = rows[i]!;
+    const f = facts.get(row.awardId);
+    if (!f || f.source === 'none') continue;
+    const ev = evidence('USAspending award record (competition)', { award_id: row.awardId }, `https://www.usaspending.gov/award/${row.awardId}`);
+    const a = awards[i]!;
+    const fromParent = f.source === 'usaspending_parent_idv';
+    if (f.offers_received != null) {
+      a.offerors = f.offers_received === 0
+        ? ({ state: 'true_zero', value: 0, label: 'offers received, as reported on the award record', evidence: ev } as GroundedField<number>)
+        : value(f.offers_received, ev);
+      a.offerorsSource = f.offers_source === 'usaspending_parent_idv' ? 'parent_vehicle' : 'award_record';
+    }
+    const extent = extentLabel(f.extent_competed);
+    const setAside = setAsideLabelFromRecord(f.set_aside_reported);
+    // The authority is shown only for an award the record says was not competed (or not available for competition).
+    const notCompeted = /NOT COMPETED|NOT AVAILABLE|NON-COMPETITIVE/i.test(String(f.extent_competed ?? '')) || f.class === 'not_competed';
+    const authority = notCompeted ? competitionAuthority(f.sole_source_reason) : null;
+    if (extent || setAside || authority) {
+      const head = [extent, authority].filter(Boolean).join(' / ');
+      const parts = [head || null, setAside ? `set-aside: ${setAside}${f.set_aside_source === 'usaspending_parent_idv' ? ' (from the parent vehicle)' : ''}` : null].filter(Boolean);
+      a.procurementMethod = value(`${parts.join('; ')}${fromParent && extent ? ' (from the parent vehicle; the order record did not state it)' : ''}`, ev);
+    }
+    // Options remaining, from the award's OWN record only (never the vehicle's).
+    const cur = f.award_record?.period_current_end ?? null;
+    const pot = f.award_record?.period_potential_end ?? null;
+    if (cur && pot && pot > cur && a.periodOfPerformance.state === 'value') {
+      a.periodOfPerformance = value(`${(a.periodOfPerformance as { value: string }).value} (options to ${pot})`, a.periodOfPerformance.evidence);
+    }
+  }
+}
+
 export async function buildSection9(
   req: Requirement,
   primaryNaics: string | undefined,
@@ -378,6 +554,7 @@ export async function buildSection9(
 
   const awards: AwardRow[] = [];
   let awardsFinding: GroundedField<string>;
+  let awardsRetrievalCap: number | undefined;
 
   const capabilityGapOffice =
     'search_past_contracts / USASpending spending_by_award cannot filter awarding-office or DoDAAC; office text is not used as a keyword. Buyer history uses bq.usaspending.awards.awarding_office_code when a parseable DoDAAC is present.';
@@ -389,7 +566,7 @@ export async function buildSection9(
       ...(primaryNaics ? { naics: primaryNaics } : {}),
       ...(req.psc ? { psc: req.psc } : {}),
       ...(req.place_of_performance_state ? { popState: req.place_of_performance_state } : {}),
-      limit: 25,
+      limit: SECTION9_AWARD_LIMIT,
     };
     const officeResult = await lookup(officeQuery);
     const officeEv = evidence('bq.usaspending.awards awarding_office_code', officeQuery);
@@ -453,26 +630,50 @@ export async function buildSection9(
         strictScopeResult: 'unknown',
       }));
     } else if (officeResult.rows.length === 0) {
-      awardsFinding = {
-        state: 'true_zero',
-        value: 0,
-        label: `No matching buyer-history awards for contracting office ${scope.contractingOfficeCode} under the stated NAICS/PSC/geography. Strict scope was not expanded.`,
-        evidence: officeEv,
-      };
+      // Zero under the strict scope is only a finding if the office itself is real.
+      // A mistyped or non-awarding code also returns nothing; that is "unavailable",
+      // never "Measured zero" (2026-10-07: VA 36C250 was queried as "OFFICE").
+      const officeOnly = await lookup({ officeCode: scope.contractingOfficeCode, limit: 1 });
+      calls.push({
+        tool: 'bq.awards.awarding_office_code',
+        args: { officeCode: scope.contractingOfficeCode, limit: 1, purpose: 'office exists check' },
+        evidence: evidence('bq.usaspending.awards awarding_office_code', { officeCode: scope.contractingOfficeCode, limit: 1 }),
+        ok: officeOnly.ok,
+        ...(officeOnly.ok ? { result: { count: officeOnly.rows.length } } : {}),
+        ...(officeOnly.error ? { error: officeOnly.error } : {}),
+      });
+      if (!officeOnly.ok) console.warn(`[mrr §9] office exists check failed for ${scope.contractingOfficeCode}: ${officeOnly.error ?? 'unknown error'}`);
+      awardsFinding = !officeOnly.ok
+        ? unknown(
+            `could not confirm that contracting office ${scope.contractingOfficeCode} exists, so buyer history is unavailable, not zero`,
+            [officeEv],
+          )
+        : officeOnly.rows.length === 0
+          ? unknown(
+              `contracting office code ${scope.contractingOfficeCode} has no awards at all in the federal award data. It may be mistyped or not an awarding office. Buyer history is unavailable, not zero.`,
+              [officeEv],
+            )
+          : {
+              state: 'true_zero',
+              value: 0,
+              label: `Contracting office ${scope.contractingOfficeCode} has federal awards, but none under the stated NAICS/PSC/geography. Strict scope was not expanded.`,
+              evidence: officeEv,
+            };
       retrievalManifests.push(retrievalManifest({
         section: '9',
         tool: 'bq.awards.awarding_office_code',
         requested: scope,
         consumed,
         unsupported,
-        resultCount: 0,
-        grounded: true,
+        resultCount: awardsFinding.state === 'true_zero' ? 0 : null,
+        grounded: awardsFinding.state === 'true_zero' ? true : null,
         source: 'bq.usaspending.awards',
         asOf: officeResult.retrievedAt,
-        evidenceClass: 'in_scope',
-        strictScopeResult: 'empty',
+        evidenceClass: awardsFinding.state === 'true_zero' ? 'in_scope' : 'unresolved',
+        strictScopeResult: awardsFinding.state === 'true_zero' ? 'empty' : 'unknown',
       }));
     } else {
+      const inScope: OfficeAwardRow[] = [];
       for (const row of officeResult.rows) {
         const src = officeRowAsSource(row);
         const klass = classifyAwardAgainstScope(scope, src);
@@ -480,9 +681,18 @@ export async function buildSection9(
         const url = typeof src.usaSpendingUrl === 'string' ? src.usaSpendingUrl : undefined;
         const ev = evidence(officeEv.source, { ...officeQuery, award: row.piid }, url);
         awards.push(awardRowFromSource(src, ev, 'in_scope'));
+        inScope.push(row);
       }
+      // The warehouse copy carries no offers / extent-competed columns. Read them (and the set-aside and options) from
+      // each award's own USAspending record for the largest rows, with orders falling back to their parent vehicle,
+      // labelled: the same shared lookup and rule as get_expiring_contracts and the Map recompete card.
+      await enrichFromCompetitionRecords(awards, inScope, opts?.competitionLookup ?? usaspendingCompetitionLookup, calls);
+      // M5: a full page is the N LARGEST awards, not the office's total.
+      if (officeResult.rows.length >= SECTION9_AWARD_LIMIT) awardsRetrievalCap = SECTION9_AWARD_LIMIT;
       awardsFinding = value(
-        `${awards.length} award(s) made by contracting office ${scope.contractingOfficeCode}, matched on the awarding office code (BUYER / CONTRACTING HISTORY). Work at the installation bought by another agency is listed separately as installation context.`,
+        awardsRetrievalCap
+          ? `The ${awards.length} largest award(s) made by contracting office ${scope.contractingOfficeCode} (the lookup returns at most ${SECTION9_AWARD_LIMIT}, largest first, so this is not the office's total), matched on the awarding office code (BUYER / CONTRACTING HISTORY). Work at the installation bought by another agency is listed separately as installation context.`
+          : `${awards.length} award(s) made by contracting office ${scope.contractingOfficeCode}, matched on the awarding office code (BUYER / CONTRACTING HISTORY). Work at the installation bought by another agency is listed separately as installation context.`,
         officeEv,
       );
       retrievalManifests.push(retrievalManifest({
@@ -506,7 +716,7 @@ export async function buildSection9(
       ...(req.agency ? { agency: req.agency } : {}),
       ...(req.place_of_performance_state ? { state: req.place_of_performance_state, state_scope: 'pop' } : {}),
       include_idv: true,
-      limit: 25,
+      limit: SECTION9_AWARD_LIMIT,
     };
     const pastCall = await callTool('search_past_contracts', searchArgs);
     calls.push(pastCall);
@@ -600,14 +810,34 @@ export async function buildSection9(
         if (klass !== 'in_scope') continue;
         awards.push(awardRowFromSource(row, ev, 'in_scope'));
       }
+      if (rows.length >= SECTION9_AWARD_LIMIT) awardsRetrievalCap = SECTION9_AWARD_LIMIT;
+      // M4: the search returns at most SECTION9_AWARD_LIMIT rows and the agency/scope check runs AFTER it. Rows that came
+      // back but none confirmed in scope means "not established", never "no award history" (a measured zero needs an
+      // empty search).
+      const noneConfirmed = awards.length === 0 && rows.length > 0;
       awardsFinding = awards.length > 0
-        ? value(`${awards.length} in-scope buyer-history award row(s) for the stated filters.`, pastCall.evidence)
-        : {
-            state: 'true_zero',
-            value: 0,
-            label: 'No matching award history found for the stated filters. Strict scope was not expanded.',
-            evidence: pastCall.evidence,
-          };
+        ? value(
+            awardsRetrievalCap
+              ? `${awards.length} in-scope buyer-history award row(s) among the first ${rows.length} returned for the stated filters (the search returns at most ${SECTION9_AWARD_LIMIT}, so this is not a total).`
+              : `${awards.length} in-scope buyer-history award row(s) for the stated filters.`,
+            pastCall.evidence,
+          )
+        : noneConfirmed
+          ? unknown(
+              `The award search returned ${rows.length} row(s) for the stated filters, but none could be confirmed as this buyer's awards. Buyer history is not established; this is not a finding of no awards. Strict scope was not expanded.`,
+              [pastCall.evidence],
+            )
+        : req.office
+          ? unknown(
+              `contracting office "${req.office}" has no recognisable office code, so its buyer history could not be retrieved. Buyer history is unavailable, not zero`,
+              [pastCall.evidence],
+            )
+          : {
+              state: 'true_zero',
+              value: 0,
+              label: 'No matching award history found for the stated filters. Strict scope was not expanded.',
+              evidence: pastCall.evidence,
+            };
       retrievalManifests.push(retrievalManifest({
         section: '9',
         tool: 'search_past_contracts',
@@ -618,8 +848,8 @@ export async function buildSection9(
         grounded: true,
         source: pastCall.evidence.source,
         asOf: pastCall.evidence.retrievedAt,
-        evidenceClass: 'in_scope',
-        strictScopeResult: awards.length > 0 ? 'populated' : 'empty',
+        evidenceClass: noneConfirmed ? 'unresolved' : 'in_scope',
+        strictScopeResult: awards.length > 0 ? 'populated' : noneConfirmed ? 'unknown' : 'empty',
       }));
     }
   }
@@ -794,6 +1024,16 @@ export async function buildSection9(
       requiredPsc: req.psc ?? null,
     });
   }
+  if (awards.length && awardsFinding.state === 'value') {
+    const counts = countRelevance(awards.map((a) => ({
+      basis: a.relevance?.basis,
+      hasDescription: a.description?.state === 'value' && a.description.value.trim().length > 0,
+    })));
+    if (counts) {
+      const finding = awardsFinding as { state: 'value'; value: string; evidence: EvidenceRef };
+      awardsFinding = value(`${finding.value} ${relevanceSummary(counts, { officeQueried: Boolean(scope.contractingOfficeCode) })}`, finding.evidence);
+    }
+  }
 
   return {
     awards,
@@ -808,5 +1048,6 @@ export async function buildSection9(
     retrievalManifests,
     expansions,
     calls,
+    ...(awardsRetrievalCap ? { awardsRetrievalCap } : {}),
   };
 }
