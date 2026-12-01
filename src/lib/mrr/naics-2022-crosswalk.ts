@@ -38,6 +38,19 @@ export interface NaicsCurrent {
   note: string | null;
 }
 
+/** Codes to include when measuring a market that spans the 2017 and 2022 NAICS vintages.
+ *  A retired 2017 code includes itself and its 2022 successor, not its siblings.
+ *  A 2022 code includes the 2017 codes that merged into it, so pre-2022 awards are not dropped.
+ *  Anything else is only itself. */
+export function naicsCodesForMarket(code: string): string[] {
+  const c = String(code || '').trim();
+  if (!c) return [];
+  const successor = NAICS_2022_MERGES[c];
+  if (successor) return [c, successor];
+  const predecessors = Object.entries(NAICS_2022_MERGES).filter(([, into]) => into === c).map(([from]) => from);
+  return predecessors.length ? [c, ...predecessors] : [c];
+}
+
 export function currentNaics(code: string): NaicsCurrent {
   const c = String(code || '').trim();
   const merged = NAICS_2022_MERGES[c];

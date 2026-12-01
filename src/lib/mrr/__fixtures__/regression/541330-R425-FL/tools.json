@@ -494,8 +494,7 @@
       "_meta": {
         "count": 50,
         "degraded": false,
-        "grounded": true,
-        "total": 312
+        "grounded": true
       },
       "awards": [
         {

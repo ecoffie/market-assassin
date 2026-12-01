@@ -10,6 +10,7 @@
  * share; §15 says so instead of estimating one.
  */
 import { BQ_TABLES, bqJobOptions, bqQuery } from '@/lib/bigquery/client';
+import { naicsCodesForMarket } from './naics-2022-crosswalk';
 
 export interface CodedMarketQuery {
   naics: string;
@@ -31,6 +32,8 @@ export interface CodedMarketResult {
   top: Array<{ uei: string; name: string; obligated: number }>;
   query: CodedMarketQuery;
   retrievedAt: string;
+  /** The named agency matched no awarding agency or sub-agency. Not a measured zero. */
+  agencyUnresolved?: boolean;
 }
 
 export type CodedMarketLookup = (q: CodedMarketQuery) => Promise<CodedMarketResult>;
@@ -43,8 +46,9 @@ const num = (v: unknown): number | null => {
 
 export async function queryCodedMarket(q: CodedMarketQuery): Promise<CodedMarketResult> {
   const retrievedAt = new Date().toISOString();
+  const naicsCodes = naicsCodesForMarket(q.naics);
   const params = {
-    naics: q.naics.trim(),
+    naicsCodes,
     psc: q.psc?.trim().toUpperCase() || '',
     office: q.officeCode?.trim().toUpperCase() || '',
     agency: q.officeCode ? '' : (q.agency?.trim() || ''),
@@ -68,7 +72,7 @@ export async function queryCodedMarket(q: CodedMarketQuery): Promise<CodedMarket
           FROM (
             SELECT * FROM ${BQ_TABLES.awards}
             WHERE fiscal_year BETWEEN @fyFrom AND @fyTo
-              AND naics_code = @naics
+              AND naics_code IN UNNEST(@naicsCodes)
               AND (@psc = '' OR psc_code = @psc)
               AND (@office = '' OR awarding_office_code = @office)
               AND (@agency = '' OR awarding_agency = @agency OR awarding_sub_agency = @agency)
@@ -96,6 +100,39 @@ export async function queryCodedMarket(q: CodedMarketQuery): Promise<CodedMarket
     // No aggregate row, or no recipient count: the result is unknown, never an empty market.
     if (!r || recipients === null) {
       return { ok: false, error: 'coded-market aggregate returned no count', obligated: null, awardCount: null, recipients: null, top: [], query: q, retrievedAt };
+    }
+    // A free-text agency that matches no awarding agency or sub-agency is unresolved.
+    // Dropping the filter would silently broaden the search; reporting 0 would invent a measured empty market.
+    if (recipients === 0 && params.agency) {
+      const known = await bqQuery<{ known: number }>({
+        query: `
+          -- agency name resolution: does this exact name exist as an awarding agency or sub-agency?
+          SELECT 1 AS known
+          FROM ${BQ_TABLES.awards}
+          WHERE awarding_agency = @agency OR awarding_sub_agency = @agency
+          LIMIT 1
+        `,
+        params: { agency: params.agency },
+        ...bqJobOptions({
+          feature: 'mrr',
+          tool: 'coded-market',
+          queryFamily: 'coded-market-agency-name',
+          maximumBytesBilled: String(20 * 1024 * 1024 * 1024),
+        }),
+      });
+      if (known.length === 0) {
+        return {
+          ok: false,
+          agencyUnresolved: true,
+          error: `agency name did not match an awarding agency or sub-agency: ${params.agency}`,
+          obligated: null,
+          awardCount: null,
+          recipients: null,
+          top: [],
+          query: q,
+          retrievedAt,
+        };
+      }
     }
     return {
       ok: true,

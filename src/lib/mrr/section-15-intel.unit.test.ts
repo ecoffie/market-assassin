@@ -362,3 +362,26 @@ describe('§15 reuses §12\'s set-aside assessment (Reviewer B, #2870)', () => {
   });
 });
 });
+
+describe('§15 coded market: an unresolved agency is Unknown, never zero', () => {
+  it('names the agency that did not match and does not report 0', async () => {
+    const { codedMarketFields } = await import('./section-15-intel');
+    const ev = { source: 'bq.usaspending.awards coded market', retrievedAt: '2026-11-30T12:00:00.000Z', query: {} };
+    const out = codedMarketFields({
+      ok: false,
+      agencyUnresolved: true,
+      error: 'agency name did not match',
+      obligated: null,
+      awardCount: null,
+      recipients: null,
+      top: [],
+      query: { naics: '541330', agency: 'Not A Real Agency', fyFrom: 2023, fyTo: 2025 },
+      retrievedAt: '2026-11-30T12:00:00.000Z',
+    }, 'NAICS 541330, Not A Real Agency', ev);
+    const text = JSON.stringify(out);
+    expect(out.codedMarket.state).toBe('unknown');
+    expect(text).toMatch(/Not A Real Agency/);
+    expect(text).toMatch(/unresolved/);
+    expect(text).not.toMatch(/"state":"true_zero"|"value":0/);
+  });
+});

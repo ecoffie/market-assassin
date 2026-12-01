@@ -825,13 +825,15 @@ export async function buildSection9(
         awards.push(awardRowFromSource(row, ev, 'in_scope'));
       }
       if (rows.length >= SECTION9_AWARD_LIMIT) awardsRetrievalCap = SECTION9_AWARD_LIMIT;
-      const reportedTotal = (pastCall.result as { _meta?: { total?: unknown } })._meta?.total;
-      if (typeof reportedTotal === 'number' && Number.isFinite(reportedTotal) && reportedTotal >= rows.length) {
+      // _meta.total is a matching count only when search_past_contracts set total_is_count from
+      // spending_by_award_count. Anything else is page-size arithmetic and is not printed.
+      const meta = (pastCall.result as { _meta?: { total?: unknown; total_is_count?: unknown } })._meta;
+      const reportedTotal = meta?.total;
+      if (meta?.total_is_count === true && typeof reportedTotal === 'number' && Number.isFinite(reportedTotal) && reportedTotal >= rows.length) {
         awardsMatchingTotal = reportedTotal;
-        awardsMatchingTotalEstimated = true;
       }
       const searchOfTotal = awardsMatchingTotal !== undefined
-        ? `, of about ${awardsMatchingTotal.toLocaleString('en-US')} awards matching the filters (the search's own estimate)`
+        ? `, of ${awardsMatchingTotal.toLocaleString('en-US')} matching awards`
         : `; at least ${rows.length} awards match, and the total was not reported`;
       // M4: the search returns at most SECTION9_AWARD_LIMIT rows and the agency/scope check runs AFTER it. Rows that came
       // back but none confirmed in scope means "not established", never "no award history" (a measured zero needs an
