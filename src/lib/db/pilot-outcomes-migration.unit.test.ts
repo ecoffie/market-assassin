@@ -224,6 +224,53 @@ describe('pilot outcomes migration', () => {
     ]);
   });
 
+  it('a real §12 corrected through a demo by a real §9 counts only the §9 tip', async () => {
+    const db = await fresh();
+    await db.exec(PILOT);
+    await db.exec(`INSERT INTO public.pilot_outcomes
+      (pilot_id, observed_at, deliverable_ref, outcome_type, standard_ref, result, ground_truth_source, recorded_by, evidence_class)
+      VALUES ('acc-orlando-mrr-2026', now(), 'run-chain', 'acceptance_check', 'MRR-§12', 'pass', 'automated_check', 'recorder', 'real')`);
+    const first = await db.query<{ id: string }>(`SELECT id::text FROM public.pilot_outcomes`);
+    await db.exec(`INSERT INTO public.pilot_outcomes
+      (pilot_id, observed_at, deliverable_ref, outcome_type, standard_ref, result, recorded_by, preset_id, evidence_class, supersedes_id)
+      VALUES ('acc-orlando-mrr-2026', now(), 'run-chain', 'correction', 'MRR-§12', 'unknown', 'recorder', 'acc-orlando', 'demo', ${first.rows[0].id})`);
+    const demo = await db.query<{ id: string }>(`SELECT id::text FROM public.pilot_outcomes ORDER BY id DESC LIMIT 1`);
+    await db.exec(`INSERT INTO public.pilot_outcomes
+      (pilot_id, observed_at, deliverable_ref, outcome_type, standard_ref, result, ground_truth_source, recorded_by, evidence_class, supersedes_id)
+      VALUES ('acc-orlando-mrr-2026', now(), 'run-chain', 'correction', 'MRR-§9', 'pass', 'automated_check', 'reviewer', 'real', ${demo.rows[0].id})`);
+    const evidence = await db.query<{ standard_ref: string; supporting: number; contradicting: number }>(
+      `SELECT standard_ref, supporting::int, contradicting::int
+       FROM public.pilot_standard_evidence
+       WHERE standard_ref IN ('MRR-§9', 'MRR-§12')
+       ORDER BY standard_ref`);
+    expect(evidence.rows).toEqual([{ standard_ref: 'MRR-§9', supporting: 1, contradicting: 0 }]);
+  });
+
+  it('a longer cross-standard chain that ends not_applicable counts no earlier real', async () => {
+    const db = await fresh();
+    await db.exec(PILOT);
+    await db.exec(`INSERT INTO public.pilot_outcomes
+      (pilot_id, observed_at, deliverable_ref, outcome_type, standard_ref, result, ground_truth_source, recorded_by, evidence_class)
+      VALUES ('acc-orlando-mrr-2026', now(), 'run-long', 'acceptance_check', 'MRR-§12', 'pass', 'automated_check', 'recorder', 'real')`);
+    const step1 = await db.query<{ id: string }>(`SELECT id::text FROM public.pilot_outcomes ORDER BY id DESC LIMIT 1`);
+    await db.exec(`INSERT INTO public.pilot_outcomes
+      (pilot_id, observed_at, deliverable_ref, outcome_type, standard_ref, result, ground_truth_source, recorded_by, evidence_class, supersedes_id)
+      VALUES ('acc-orlando-mrr-2026', now(), 'run-long', 'correction', 'MRR-§5', 'pass', 'automated_check', 'reviewer', 'real', ${step1.rows[0].id})`);
+    const step2 = await db.query<{ id: string }>(`SELECT id::text FROM public.pilot_outcomes ORDER BY id DESC LIMIT 1`);
+    await db.exec(`INSERT INTO public.pilot_outcomes
+      (pilot_id, observed_at, deliverable_ref, outcome_type, standard_ref, result, recorded_by, preset_id, evidence_class, supersedes_id)
+      VALUES ('acc-orlando-mrr-2026', now(), 'run-long', 'correction', 'MRR-§5', 'unknown', 'recorder', 'acc-orlando', 'demo', ${step2.rows[0].id})`);
+    const step3 = await db.query<{ id: string }>(`SELECT id::text FROM public.pilot_outcomes ORDER BY id DESC LIMIT 1`);
+    await db.exec(`INSERT INTO public.pilot_outcomes
+      (pilot_id, observed_at, deliverable_ref, outcome_type, standard_ref, result, ground_truth_source, recorded_by, evidence_class, supersedes_id)
+      VALUES ('acc-orlando-mrr-2026', now(), 'run-long', 'correction', 'MRR-§9', 'not_applicable', 'automated_check', 'reviewer', 'real', ${step3.rows[0].id})`);
+    const evidence = await db.query<{ supporting: number; outcomes: number }>(
+      `SELECT coalesce(sum(supporting), 0)::int AS supporting, coalesce(sum(outcomes), 0)::int AS outcomes
+       FROM public.pilot_standard_evidence
+       WHERE standard_ref IN ('MRR-§12', 'MRR-§5', 'MRR-§9')`);
+    expect(evidence.rows[0]).toEqual({ supporting: 0, outcomes: 0 });
+  });
+
   it('a later real correction replaces a real outcome across an intervening demo correction', async () => {
     const db = await fresh();
     await db.exec(PILOT);

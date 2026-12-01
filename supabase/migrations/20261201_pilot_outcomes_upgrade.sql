@@ -1,8 +1,8 @@
--- Upgrade for databases that already applied 20261130_pilot_outcomes.sql.
--- NOT APPLIED. scripts/migrate.ts will not re-run the 20261130 file once it is in the ledger,
--- so every change after that file lives here. Apply only after Eric's go:
+-- Upgrade after 20261130_pilot_outcomes.sql. Neither file is applied in production.
+-- scripts/migrate.ts will not re-run a file once it is in the ledger. Apply only after
+-- Eric's go, in this order:
 --   npm run migrate:status
---   npm run migrate -- --go --only 20261201_pilot_outcomes_upgrade.sql
+--   npm run migrate -- --go --only 20261130_pilot_outcomes.sql,20261201_pilot_outcomes_upgrade.sql
 --
 -- This file does not UPDATE or DELETE pilot_outcomes, and it does not drop the append-only
 -- triggers. Legacy rows stay as they were written. A later copy of an import key is not
@@ -107,27 +107,48 @@ WITH RECURSIVE chain AS (
   JOIN chain ON child.supersedes_id = chain.id
   WHERE NOT (child.id = ANY (chain.seen))
 ),
-real_rows AS (
-  SELECT c.id,
-         c.result,
-         c.pilot_id,
-         c.standard_ref,
-         chain.root_id,
-         root.pilot_id AS root_pilot_id,
-         root.deliverable_ref AS root_deliverable_ref,
-         root.standard_ref AS root_standard_ref,
-         root.observed_at AS root_observed_at
-  FROM public.pilot_outcomes c
-  JOIN chain ON chain.id = c.id
-  JOIN public.pilot_outcomes root ON root.id = chain.root_id
-  WHERE c.evidence_class = 'real'
-    AND c.preset_id IS NULL
+-- The terminal row of a chain is the one nothing supersedes. Walk from the root first.
+-- A cycle has no null supersedes_id, so it is not in chain and is not counted.
+tip AS (
+  SELECT c.root_id, t.id AS tip_id
+  FROM chain c
+  JOIN public.pilot_outcomes t ON t.id = c.id
+  WHERE NOT EXISTS (
+    SELECT 1 FROM public.pilot_outcomes child WHERE child.supersedes_id = t.id
+  )
 ),
--- Latest is the highest id. DISTINCT ON keeps that row per group before not_applicable
--- is dropped, so a newer not_applicable correction does not fall back to an older pass.
--- Copies of one import key share a group. A chain with no import key groups on its own
--- root, so a demo row between two reals does not leave both reals counted. A different
--- standard or pilot on the correction stays its own outcome.
+-- One real candidate per chain, chosen before any grouping by standard. If the tip is
+-- real, that tip is the candidate (its standard, not an earlier standard in the chain).
+-- If the tip is not real, the highest-id real in the chain remains: a demo correction
+-- alone does not hide a real outcome. Latest means the highest id.
+chain_real AS (
+  SELECT DISTINCT ON (tip.root_id)
+    tip.root_id,
+    r.id,
+    r.result,
+    r.pilot_id,
+    r.standard_ref,
+    root.pilot_id AS root_pilot_id,
+    root.deliverable_ref AS root_deliverable_ref,
+    root.standard_ref AS root_standard_ref,
+    root.observed_at AS root_observed_at
+  FROM tip
+  JOIN public.pilot_outcomes t ON t.id = tip.tip_id
+  JOIN chain c ON c.root_id = tip.root_id
+  JOIN public.pilot_outcomes r ON r.id = c.id
+  JOIN public.pilot_outcomes root ON root.id = tip.root_id
+  WHERE r.evidence_class = 'real'
+    AND r.preset_id IS NULL
+    AND (
+      (t.evidence_class = 'real' AND t.preset_id IS NULL AND r.id = t.id)
+      OR t.evidence_class <> 'real'
+      OR t.preset_id IS NOT NULL
+    )
+  ORDER BY tip.root_id, r.id DESC
+),
+-- Copies of one import key collapse after the tip is chosen. Group by the chosen
+-- real row's standard and pilot. Drop not_applicable only after that choice, so an
+-- older pass is not restored.
 counted_real AS (
   SELECT id
   FROM (
@@ -141,7 +162,7 @@ counted_real AS (
       standard_ref
     )
       id, result
-    FROM real_rows
+    FROM chain_real
     ORDER BY
       CASE WHEN root_deliverable_ref IS NULL THEN root_id END,
       CASE WHEN root_deliverable_ref IS NOT NULL THEN root_pilot_id END,
