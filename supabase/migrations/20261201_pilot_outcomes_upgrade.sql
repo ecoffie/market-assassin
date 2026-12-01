@@ -75,27 +75,6 @@ CREATE TRIGGER trg_pilot_outcomes_import_identity
   BEFORE INSERT ON public.pilot_outcomes
   FOR EACH ROW EXECUTE FUNCTION public.pilot_outcomes_enforce_import_identity();
 
--- Walk a correction chain to the source row. The view uses that source's import key so two
--- real corrections of two legacy copies of one key count once. No row is rewritten.
-CREATE OR REPLACE FUNCTION public.pilot_outcomes_import_root_id(start_id bigint)
-RETURNS bigint
-LANGUAGE sql
-STABLE
-SET search_path TO 'public'
-AS $fn$
-  WITH RECURSIVE walk AS (
-    SELECT id, supersedes_id, ARRAY[id] AS seen
-    FROM public.pilot_outcomes
-    WHERE id = start_id
-    UNION ALL
-    SELECT p.id, p.supersedes_id, w.seen || p.id
-    FROM walk w
-    JOIN public.pilot_outcomes p ON p.id = w.supersedes_id
-    WHERE NOT (p.id = ANY (w.seen))
-  )
-  SELECT id FROM walk WHERE supersedes_id IS NULL
-$fn$;
-
 DROP INDEX IF EXISTS public.uq_pilot_outcomes_import_key;
 CREATE UNIQUE INDEX uq_pilot_outcomes_import_key
   ON public.pilot_outcomes (pilot_id, deliverable_ref, standard_ref, observed_at)
@@ -107,8 +86,52 @@ CREATE UNIQUE INDEX uq_pilot_outcomes_import_key
 -- "unclassified" column would land, which fails with:
 --   cannot change name of view column "pilots" to "unclassified"
 -- Drop the view, then create it. unclassified is last so the earlier names stay in order.
+-- The chain walk is one recursive CTE: each row is resolved to its source once.
+-- Latest means the highest id.
+DROP FUNCTION IF EXISTS public.pilot_outcomes_import_root_id(bigint);
 DROP VIEW IF EXISTS public.pilot_standard_evidence;
 CREATE VIEW public.pilot_standard_evidence WITH (security_invoker = true) AS
+WITH RECURSIVE chain AS (
+  SELECT id, id AS root_id, ARRAY[id] AS seen
+  FROM public.pilot_outcomes
+  WHERE supersedes_id IS NULL
+  UNION ALL
+  SELECT child.id, chain.root_id, chain.seen || child.id
+  FROM public.pilot_outcomes child
+  JOIN chain ON child.supersedes_id = chain.id
+  WHERE NOT (child.id = ANY (chain.seen))
+),
+current_real AS (
+  SELECT c.id,
+         c.pilot_id,
+         c.standard_ref,
+         root.pilot_id AS root_pilot_id,
+         root.deliverable_ref AS root_deliverable_ref,
+         root.standard_ref AS root_standard_ref,
+         root.observed_at AS root_observed_at
+  FROM public.pilot_outcomes c
+  JOIN chain ON chain.id = c.id
+  JOIN public.pilot_outcomes root ON root.id = chain.root_id
+  WHERE c.evidence_class = 'real'
+    AND c.preset_id IS NULL
+    AND c.result <> 'not_applicable'
+    AND root.deliverable_ref IS NOT NULL
+    AND NOT EXISTS (
+      SELECT 1 FROM public.pilot_outcomes s
+      WHERE s.supersedes_id = c.id
+        AND s.preset_id IS NULL
+        AND s.evidence_class = c.evidence_class
+        AND s.evidence_class IN ('real', 'unclassified'))
+),
+-- Latest is the highest id. Corrections collapse only when they share that source key
+-- and the correction's own standard and pilot. A later §12 correction does not drop an
+-- earlier §9 correction of another copy of the same source key.
+latest_real AS (
+  SELECT max(id) AS id
+  FROM current_real
+  GROUP BY root_pilot_id, root_deliverable_ref, root_standard_ref, root_observed_at,
+           pilot_id, standard_ref
+)
 SELECT
   o.standard_ref,
   p.agency,
@@ -135,7 +158,8 @@ SELECT
   count(*) FILTER (WHERE o.evidence_class = 'unclassified')          AS unclassified
 FROM public.pilot_outcomes o
 JOIN public.pilots p ON p.pilot_id = o.pilot_id
-JOIN public.pilot_outcomes root ON root.id = public.pilot_outcomes_import_root_id(o.id)
+JOIN chain ON chain.id = o.id
+JOIN public.pilot_outcomes root ON root.id = chain.root_id
 WHERE o.result <> 'not_applicable'
   AND o.preset_id IS NULL
   AND o.evidence_class IN ('real', 'unclassified')
@@ -146,9 +170,9 @@ WHERE o.result <> 'not_applicable'
       AND s.evidence_class = o.evidence_class
       AND s.evidence_class IN ('real', 'unclassified'))
   -- Legacy duplicates stay in the table. The view counts the earliest source id for an import key.
-  -- A real correction is exempt from that earliest-source rule, but only the latest current real
-  -- outcome for the source import key is counted. Two real corrections of two legacy copies are
-  -- one observation. Unclassified legacy corrections may still be counted with the earliest source.
+  -- A real correction is exempt from that earliest-source rule. Latest is the highest id, and
+  -- it is chosen per source key plus the correction's own standard and pilot.
+  -- Unclassified legacy corrections may still be counted with the earliest source.
   AND (
     o.deliverable_ref IS NULL
     OR o.supersedes_id IS NOT NULL
@@ -162,24 +186,7 @@ WHERE o.result <> 'not_applicable'
   AND (
     o.evidence_class <> 'real'
     OR root.deliverable_ref IS NULL
-    OR o.id = (
-      SELECT max(c.id)
-      FROM public.pilot_outcomes c
-      JOIN public.pilot_outcomes rc ON rc.id = public.pilot_outcomes_import_root_id(c.id)
-      WHERE c.evidence_class = 'real'
-        AND c.preset_id IS NULL
-        AND c.result <> 'not_applicable'
-        AND rc.deliverable_ref IS NOT NULL
-        AND rc.pilot_id = root.pilot_id
-        AND rc.deliverable_ref = root.deliverable_ref
-        AND rc.standard_ref = root.standard_ref
-        AND rc.observed_at = root.observed_at
-        AND NOT EXISTS (
-          SELECT 1 FROM public.pilot_outcomes s
-          WHERE s.supersedes_id = c.id
-            AND s.preset_id IS NULL
-            AND s.evidence_class = c.evidence_class
-            AND s.evidence_class IN ('real', 'unclassified'))))
+    OR o.id IN (SELECT id FROM latest_real))
 GROUP BY o.standard_ref, p.agency;
 
 REVOKE ALL ON TABLE public.pilots FROM PUBLIC, anon, authenticated, service_role;
@@ -189,8 +196,6 @@ REVOKE ALL ON SEQUENCE public.pilot_outcomes_id_seq FROM PUBLIC, anon, authentic
 REVOKE ALL ON FUNCTION public.pilot_outcomes_append_only() FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION public.pilots_touch_updated_at() FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION public.pilot_outcomes_enforce_import_identity() FROM PUBLIC, anon, authenticated, service_role;
-REVOKE ALL ON FUNCTION public.pilot_outcomes_import_root_id(bigint) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.pilot_outcomes_import_root_id(bigint) TO service_role;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.pilots TO service_role;
 GRANT SELECT, INSERT ON TABLE public.pilot_outcomes TO service_role;
 GRANT SELECT ON TABLE public.pilot_standard_evidence TO service_role;
