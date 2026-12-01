@@ -71,6 +71,8 @@ export interface PastContractsToolResult {
     degraded: boolean;
     count: number;
     total: number | null;
+    /** True only when total came from spending_by_award_count. Absent or false means the total was not reported. */
+    total_is_count?: boolean;
     state_scope: StateScope;
     /** True when the default 'pop' scope returned 0 and we auto-retried the widest scope (FM-05). */
     auto_widened?: boolean;
