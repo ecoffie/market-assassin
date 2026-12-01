@@ -19,8 +19,12 @@ permissions:
   pull-requests: read
 
 jobs:
-  merge-gate:
-    if: github.event_name != 'check_run' || github.event.check_run.name != 'merge-gate'
+  # The job must not be named merge-gate. Actions would otherwise publish its own
+  # successful merge-gate check when this job exits 0, and that check would satisfy
+  # the ruleset even when the verdict below is failure.
+  record:
+    name: record-merge-gate
+    if: github.event_name != 'check_run' || (github.event.check_run.name != 'merge-gate' && github.event.check_run.name != 'record-merge-gate')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
