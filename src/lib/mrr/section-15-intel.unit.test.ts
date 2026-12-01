@@ -139,7 +139,8 @@ describe('§15 Market Intelligence', () => {
     const s = await buildSection15(REQ, '541512', S5_OK, S12_OK);
     expect(s.sbFootprint.state).toBe('value');
     if (s.sbFootprint.state === 'value') {
-      expect(s.sbFootprint.value).toMatch(/Rule of Two met/);
+      expect(s.sbFootprint.value).toMatch(/small-business set-aside supported/);
+      expect(s.sbFootprint.value).not.toMatch(/Rule of Two (met|not met)/);
       expect(s.sbFootprint.value).toMatch(/3 capable/);
       expect(s.sbFootprint.value).toContain('Recommendation (from §12)');
     }
@@ -326,4 +327,15 @@ describe('§15 repeats §12 honestly (Ralph, 2026-11-29)', () => {
     expect(txt).toMatch(/996 small businesses are registered/);
     expect(txt).not.toMatch(/not met|truncated sample/i);
   });
+
+describe('§15 reuses §12\'s set-aside assessment (Reviewer B, #2870)', () => {
+  it('prints the assessment, never "did not determine the Rule of Two"', async () => {
+    const s12 = { ...S12_OK, determination: value('undetermined' as const, EV), assessment: value('The evidence supports considering a small-business set-aside: 2 capable small-business parent companies were found.', EV), capableFamilyCount: value(2, EV) };
+    const s = await buildSection15(REQ, '541512', S5_OK, s12 as never);
+    expect(s.sbFootprint.state).toBe('value');
+    const t = (s.sbFootprint as { value: string }).value;
+    expect(t).toMatch(/^The evidence supports considering a small-business set-aside: 2 .* 2 capable small-business parent companies counted among the firms §11\/§12 evaluated/);
+    expect(t).not.toMatch(/did not determine the Rule of Two/);
+  });
+});
 });
