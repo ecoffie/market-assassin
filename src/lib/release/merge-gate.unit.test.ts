@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_CODEX_LOGIN, GITHUB_ACTIONS_APP_ID, GITHUB_ACTIONS_SLUG, actionsCheckRuns, appCheckRuns, codexApproved, evaluateMergeGate, type MergeGateInput, type OwnerCheck, type PullReview } from './merge-gate';
+import { DEFAULT_CODEX_LOGIN, GITHUB_ACTIONS_APP_ID, GITHUB_ACTIONS_SLUG, actionsCheckRuns, appCheckRuns, codexApproved, codexTimestamps, evaluateMergeGate, type MergeGateInput, type OwnerCheck, type PullReview } from './merge-gate';
 import { newestCheck } from './train';
 
 const HEAD = 'a'.repeat(40);
@@ -149,6 +149,46 @@ describe('Codex verdict', () => {
   it('rejects a non-bot account that uses the bot login text', () => {
     expect(pass({ userType: 'User' }).ok).toBe(false);
     expect(pass({ appSlug: 'someone-else' }).ok).toBe(false);
+  });
+
+  it('rejects an edited FAIL turned into PASS', () => {
+    const forged = codex({
+      body: `Codex verdict: PASS ${HEAD}`,
+      submittedAt: '2026-12-01T00:00:00Z',
+      lastEditedAt: '2026-12-01T02:00:00Z',
+      editorLogin: 'ecoffie',
+      editorType: 'User',
+    });
+    expect(codexApproved([forged], null, HEAD).ok).toBe(false);
+    expect(codexTimestamps('2026-12-01T00:00:00Z', '2026-12-01T02:00:00Z')).toEqual({ submittedAt: '2026-12-01T00:00:00Z', lastEditedAt: '2026-12-01T02:00:00Z' });
+  });
+
+  it('accepts an unedited PASS', () => {
+    expect(pass({ lastEditedAt: null, editorLogin: null, editorType: null }).ok).toBe(true);
+    expect(codexTimestamps('2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z').lastEditedAt).toBeNull();
+  });
+
+  it('rejects a PASS edited by a non-bot, and accepts one edited by the bot', () => {
+    expect(pass({ lastEditedAt: '2026-12-01T02:00:00Z', editorLogin: 'ecoffie', editorType: 'User' }).ok).toBe(false);
+    expect(pass({ lastEditedAt: '2026-12-01T02:00:00Z', editorLogin: null, editorType: null }).ok).toBe(false);
+    expect(pass({ lastEditedAt: '2026-12-01T02:00:00Z', editorLogin: DEFAULT_CODEX_LOGIN, editorType: 'Bot' }).ok).toBe(true);
+  });
+
+  it('a later bot P0 or P1 without a verdict line cancels an earlier PASS', () => {
+    const later = codexApproved([
+      codex({ submittedAt: '2026-12-01T00:00:00Z' }),
+      codex({ submittedAt: '2026-12-01T01:00:00Z', body: 'P1 badge still open', commitId: HEAD }),
+    ], null, HEAD);
+    expect(later.ok).toBe(false);
+    expect(later.reason).toMatch(/P0 or P1/);
+    expect(codexApproved([
+      codex({ submittedAt: '2026-12-01T00:00:00Z' }),
+      codex({ submittedAt: '2026-12-01T01:00:00Z', body: 'P2: a nit', commitId: HEAD }),
+    ], null, HEAD).ok).toBe(true);
+    expect(codexApproved([
+      codex({ submittedAt: '2026-12-01T00:00:00Z' }),
+      codex({ submittedAt: '2026-12-01T01:00:00Z', body: 'P1 on an older commit', commitId: OLD }),
+    ], null, HEAD).ok).toBe(true);
   });
 });
 

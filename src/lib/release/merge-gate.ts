@@ -32,12 +32,19 @@ export interface PullReview {
   state: string;
   /** The commit a review was submitted on. Null for a pull-request conversation comment. */
   commitId: string | null;
+  /** When the bot created the review or comment. Ordering uses this, never an edit time. */
   submittedAt: string;
   body?: string | null;
   /** GitHub user.type. Codex counts only when this is Bot. */
   userType?: string | null;
   /** performed_via_github_app.slug, when GitHub sent it. */
   appSlug?: string | null;
+  /** Set when the body was edited. An edit counts only if the editor is the Codex bot. */
+  lastEditedAt?: string | null;
+  editorLogin?: string | null;
+  editorType?: string | null;
+  /** A review body whose edit history could not be read. It does not count. */
+  editUnchecked?: boolean;
 }
 
 export interface MergeGateInput {
@@ -122,11 +129,37 @@ function unresolvedBlockingFinding(body: string): boolean {
 }
 
 /**
+ * An unedited bot body is the original. A write-access user can edit the bot's
+ * comment and the author stays the bot, so an edit counts only when the editor
+ * is the bot itself. A missing editor on an edited body is not the bot.
+ */
+export function codexEditTrusted(review: PullReview, login: string | null | undefined): boolean {
+  if (review.editUnchecked) return false;
+  if (!review.lastEditedAt) return true;
+  const who = codexLoginOf(login);
+  const editor = review.editorLogin ?? '';
+  const sameBot = editor === who || (!editor.endsWith('[bot]') && `${editor}[bot]` === who);
+  return review.editorType === 'Bot' && sameBot && editor.toLowerCase() !== 'ecoffie';
+}
+
+/**
+ * Created time, not the edit time. updated_at after created_at means the body was edited
+ * when GraphQL did not already say. Equal instants are unedited.
+ */
+export function codexTimestamps(created: string | null | undefined, updated: string | null | undefined): { submittedAt: string; lastEditedAt: string | null } {
+  const submittedAt = created || updated || '';
+  if (!created || !updated || !Number.isFinite(Date.parse(created)) || !Number.isFinite(Date.parse(updated)) || Date.parse(created) === Date.parse(updated)) {
+    return { submittedAt, lastEditedAt: null };
+  }
+  return { submittedAt: created, lastEditedAt: updated };
+}
+
+/**
  * Codex counts only as a Bot whose login is exactly CODEX_REVIEWER_LOGIN (default
  * chatgpt-codex-connector[bot]), never ecoffie, and only with a clean verdict line
  * for this head. A review's commit_id must be this head when it has one. A later
- * FAIL, or an unresolved P0/P1 line, invalidates an earlier PASS. APPROVED is not
- * how this bot reviews.
+ * FAIL, a later P0 or P1, or an unresolved P0/P1 line invalidates an earlier PASS.
+ * APPROVED is not how this bot reviews.
  */
 export function isCodexActor(review: PullReview, login: string | null | undefined): boolean {
   const who = codexLoginOf(login);
@@ -141,17 +174,19 @@ export function isCodexActor(review: PullReview, login: string | null | undefine
 export function codexApproved(reviews: PullReview[], login: string | null | undefined, headSha: string): { ok: boolean; reason: string } {
   const who = codexLoginOf(login);
   if (who.toLowerCase() === 'ecoffie') return { ok: false, reason: 'CODEX_REVIEWER_LOGIN cannot be ecoffie' };
-  const mine = reviews.filter((r) => {
-    if (!isCodexActor(r, who)) return false;
-    if (!codexVerdictOn(r.body ?? '', headSha)) return false;
+  const onHead = reviews.filter((r) => {
+    if (!isCodexActor(r, who) || !codexEditTrusted(r, who)) return false;
     if (r.commitId && r.commitId.toLowerCase() !== headSha.toLowerCase()) return false;
     return true;
   }).sort((a, b) => a.submittedAt.localeCompare(b.submittedAt) || a.login.localeCompare(b.login));
-  const latest = mine.at(-1);
+  const verdicts = onHead.filter((r) => codexVerdictOn(r.body ?? '', headSha));
+  const latest = verdicts.at(-1);
   if (!latest) return { ok: false, reason: `no ${who} verdict on ${headSha.slice(0, 9)}` };
   const verdict = codexVerdictOn(latest.body ?? '', headSha);
   if (verdict === 'FAIL') return { ok: false, reason: `${who} verdict on ${headSha.slice(0, 9)} is FAIL` };
   if (unresolvedBlockingFinding(latest.body ?? '')) return { ok: false, reason: `${who} verdict on ${headSha.slice(0, 9)} has an unresolved P0 or P1` };
+  const laterFinding = onHead.some((r) => r !== latest && r.submittedAt > latest.submittedAt && unresolvedBlockingFinding(r.body ?? ''));
+  if (laterFinding) return { ok: false, reason: `${who} posted a later unresolved P0 or P1 on ${headSha.slice(0, 9)}` };
   if (verdict !== 'PASS' && verdict !== 'PASS WITH NITS') return { ok: false, reason: `no ${who} verdict on ${headSha.slice(0, 9)}` };
   return { ok: true, reason: `${who} verdict ${verdict} on ${headSha.slice(0, 9)}` };
 }

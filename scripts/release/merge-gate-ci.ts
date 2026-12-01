@@ -8,7 +8,8 @@
  */
 import { readFileSync } from 'node:fs';
 import { installationToken } from '../../src/lib/orbital/github-app';
-import { MERGE_GATE_CHECK, OWNER_APPROVAL_CHECK, actionsCheckRuns, evaluateMergeGate, type OwnerCheck, type PullReview } from '../../src/lib/release/merge-gate';
+import { readCodexThread } from '../../src/lib/release/codex-thread';
+import { MERGE_GATE_CHECK, OWNER_APPROVAL_CHECK, actionsCheckRuns, evaluateMergeGate, type OwnerCheck } from '../../src/lib/release/merge-gate';
 import { newestVerify } from '../../src/lib/release/train';
 import type { ChangedFile } from '../../src/lib/release/risk-tier';
 
@@ -70,38 +71,8 @@ async function checkRunsOf(token: string, sha: string): Promise<Array<{ id: numb
   return out;
 }
 
-interface GhActor { login: string; type?: string | null }
-interface GhVia { slug?: string | null }
-
-async function reviewsOf(token: string, pr: number): Promise<PullReview[]> {
-  const out: PullReview[] = [];
-  for (let page = 1; page <= 10; page++) {
-    const batch = await gh<Array<{ user: GhActor | null; state: string; commit_id: string | null; submitted_at: string | null; body?: string | null; performed_via_github_app?: GhVia | null }>>(token, 'GET', `repos/${REPO}/pulls/${pr}/reviews?per_page=100&page=${page}`);
-    out.push(...batch.filter((r) => r.user && r.submitted_at).map((r) => ({
-      login: r.user!.login,
-      state: r.state,
-      commitId: r.commit_id,
-      submittedAt: r.submitted_at!,
-      body: r.body ?? '',
-      userType: r.user!.type ?? null,
-      appSlug: r.performed_via_github_app?.slug ?? null,
-    })));
-    if (batch.length < 100) break;
-  }
-  for (let page = 1; page <= 10; page++) {
-    const batch = await gh<Array<{ user: GhActor | null; body?: string | null; created_at?: string; updated_at?: string; performed_via_github_app?: GhVia | null }>>(token, 'GET', `repos/${REPO}/issues/${pr}/comments?per_page=100&page=${page}`);
-    out.push(...batch.filter((c) => c.user && (c.updated_at || c.created_at)).map((c) => ({
-      login: c.user!.login,
-      state: 'COMMENTED',
-      commitId: null,
-      submittedAt: c.updated_at || c.created_at!,
-      body: c.body ?? '',
-      userType: c.user!.type ?? null,
-      appSlug: c.performed_via_github_app?.slug ?? null,
-    })));
-    if (batch.length < 100) break;
-  }
-  return out;
+function reviewsOf(token: string, pr: number) {
+  return readCodexThread(token, REPO, pr);
 }
 
 async function main(): Promise<number> {

@@ -9,7 +9,8 @@ import { getReadClient } from '@/lib/supabase/server-clients';
 import { isRevert } from '@/lib/ops/process-benchmarks';
 import { deriveStations, sessionFromMessage, stationForSession, type DerivedStation, type HeadCommit, type MainCommit } from './stations';
 import { classifyMerge } from '@/lib/release/merge-tier';
-import { actionsCheckRuns, codexApproved, displayOwnerApproval, unresolvedChangesRequested, type OwnerCheck, type PullReview } from '@/lib/release/merge-gate';
+import { readCodexThread } from '@/lib/release/codex-thread';
+import { actionsCheckRuns, codexApproved, displayOwnerApproval, unresolvedChangesRequested, type OwnerCheck } from '@/lib/release/merge-gate';
 import { decisionBucket } from './buckets';
 import { newestVerify } from '@/lib/release/train';
 import { inProdFromProdCompare, nyDayStart, unavailable, type CredHealth, type CronSummary, type Gathered, type MergedPr, type OpenPr, type Shipped, type StatusRow, type Unavailable } from './state';
@@ -45,33 +46,6 @@ async function prFiles(n: number): Promise<Array<{ filename: string; status: str
   return out;
 }
 
-interface GhActor { login: string; type?: string | null }
-interface GhVia { slug?: string | null }
-
-async function allReviews(n: number): Promise<PullReview[]> {
-  const out: PullReview[] = [];
-  for (let page = 1; page <= 10; page++) {
-    const batch = await gh<Array<{ user: GhActor | null; state: string; commit_id: string | null; submitted_at: string | null; body?: string | null; performed_via_github_app?: GhVia | null }>>(`repos/${REPO}/pulls/${n}/reviews?per_page=100&page=${page}`);
-    out.push(...batch.filter((r) => r.user && r.submitted_at).map((r) => ({
-      login: r.user!.login, state: r.state, commitId: r.commit_id, submittedAt: r.submitted_at!, body: r.body ?? '', userType: r.user!.type ?? null, appSlug: r.performed_via_github_app?.slug ?? null,
-    })));
-    if (batch.length < 100) break;
-  }
-  return out;
-}
-
-async function allComments(n: number): Promise<PullReview[]> {
-  const out: PullReview[] = [];
-  for (let page = 1; page <= 10; page++) {
-    const batch = await gh<Array<{ user: GhActor | null; body?: string | null; created_at?: string; updated_at?: string; performed_via_github_app?: GhVia | null }>>(`repos/${REPO}/issues/${n}/comments?per_page=100&page=${page}`);
-    out.push(...batch.filter((c) => c.user && (c.updated_at || c.created_at)).map((c) => ({
-      login: c.user!.login, state: 'COMMENTED', commitId: null, submittedAt: c.updated_at || c.created_at!, body: c.body ?? '', userType: c.user!.type ?? null, appSlug: c.performed_via_github_app?.slug ?? null,
-    })));
-    if (batch.length < 100) break;
-  }
-  return out;
-}
-
 async function openPrs(withVerify: boolean): Promise<OpenPr[] | Unavailable> {
   try {
     const list = await gh<Array<{ number: number; title: string; draft: boolean; updated_at: string; head: { sha: string } }>>(`repos/${REPO}/pulls?state=open&sort=updated&direction=desc&per_page=40`);
@@ -88,13 +62,11 @@ async function openPrs(withVerify: boolean): Promise<OpenPr[] | Unavailable> {
         verify = newestVerify(actionsCheckRuns(runs));
         const owner: OwnerCheck[] = runs.filter((r) => r.name === 'orbital/owner-approval').map((r) => ({ name: r.name, sha: r.head_sha, conclusion: r.conclusion, status: r.status, appId: r.app?.id ?? null, appSlug: r.app?.slug ?? null, startedAt: r.started_at, id: r.id }));
         owner_approval = displayOwnerApproval(owner, { appId: process.env.GH_APP_ID || null, appSlug: process.env.GH_APP_SLUG || null });
-        const [files, reviews, comments, pull] = await Promise.all([
+        const [files, mapped, pull] = await Promise.all([
           prFiles(p.number),
-          allReviews(p.number),
-          allComments(p.number),
+          readCodexThread(process.env.GITHUB_TOKEN ?? null, REPO, p.number),
           gh<{ mergeable: boolean | null; mergeable_state: string | null; user?: { login?: string }; labels?: Array<{ name: string }> }>(`repos/${REPO}/pulls/${p.number}`),
         ]);
-        const mapped: PullReview[] = [...reviews, ...comments];
         const merge = classifyMerge(files.map((f) => ({ filename: f.filename, status: f.status })), (pull.labels ?? []).map((l) => l.name));
         const author = pull.user?.login ?? '';
         const decided = decisionBucket({

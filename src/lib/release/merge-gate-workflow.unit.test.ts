@@ -10,6 +10,7 @@ const root = join(__dirname, '../../..');
 const workflow = readFileSync(join(root, '.github/workflows/merge-gate.yml'), 'utf8');
 const review = readFileSync(join(root, '.github/workflows/merge-gate-on-review.yml'), 'utf8');
 const script = readFileSync(join(root, 'scripts/release/merge-gate-ci.ts'), 'utf8');
+const thread = readFileSync(join(root, 'src/lib/release/codex-thread.ts'), 'utf8');
 const train = readFileSync(join(root, 'scripts/release/train.ts'), 'utf8');
 
 describe('merge-gate workflow cannot grade itself', () => {
@@ -48,6 +49,9 @@ describe('merge-gate workflow cannot grade itself', () => {
     expect(workflow).not.toMatch(/pull_request_review:/);
     expect(script).toMatch(/pull\.merged \|\| pull\.state !== 'open'/);
     expect(script).toMatch(/page=\$\{page\}/);
+    expect(script).toMatch(/readCodexThread/);
+    expect(thread).toMatch(/codexTimestamps\(created, updated\)/);
+    expect(thread).toMatch(/pulls\/\$\{pr\}\/comments/);
   });
 
   it('the train accepts merge-gate only from the App and verify only from Actions', () => {
