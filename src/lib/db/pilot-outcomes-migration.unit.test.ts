@@ -162,6 +162,35 @@ describe('pilot outcomes migration', () => {
     expect(evidence.rows[0]).toEqual({ unclassified: 2, supporting: 0 });
   });
 
+  it('counts one current real outcome when each legacy copy of an import key has its own real correction', async () => {
+    const db = await mainSchema();
+    await db.exec(`
+      ${PILOT};
+      INSERT INTO public.pilot_outcomes
+        (pilot_id, observed_at, deliverable_ref, outcome_type, standard_ref, result, recorded_by)
+      VALUES
+        ('acc-orlando-mrr-2026', '2026-11-01T00:00:00Z', 'run-1', 'acceptance_check', 'MRR-§12', 'unknown', 'recorder'),
+        ('acc-orlando-mrr-2026', '2026-11-01T00:00:00Z', 'run-1', 'acceptance_check', 'MRR-§12', 'unknown', 'recorder');
+    `);
+    await db.exec(UPGRADE);
+    const ids = await db.query<{ id: string }>(`SELECT id::text FROM public.pilot_outcomes ORDER BY id`);
+    await db.exec(`
+      INSERT INTO public.pilot_outcomes
+        (pilot_id, observed_at, deliverable_ref, outcome_type, standard_ref, result, ground_truth_source, recorded_by, evidence_class, supersedes_id)
+      VALUES
+        ('acc-orlando-mrr-2026', '2026-11-02T00:00:00Z', 'run-1', 'correction', 'MRR-§12', 'pass', 'automated_check', 'reviewer', 'real', ${ids.rows[0].id});
+      INSERT INTO public.pilot_outcomes
+        (pilot_id, observed_at, deliverable_ref, outcome_type, standard_ref, result, ground_truth_source, defect_class, recorded_by, evidence_class, supersedes_id)
+      VALUES
+        ('acc-orlando-mrr-2026', '2026-11-03T00:00:00Z', 'run-1', 'correction', 'MRR-§12', 'fail', 'independent_review', 'wrong', 'reviewer', 'real', ${ids.rows[1].id});
+    `);
+    const kept = await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM public.pilot_outcomes`);
+    expect(kept.rows[0].n).toBe(4);
+    const evidence = await db.query<{ supporting: number; contradicting: number; outcomes: number; unclassified: number }>(
+      `SELECT supporting::int, contradicting::int, outcomes::int, unclassified::int FROM public.pilot_standard_evidence`);
+    expect(evidence.rows[0]).toEqual({ supporting: 0, contradicting: 1, outcomes: 1, unclassified: 1 });
+  });
+
   it('rejects a blank reviewer, a self reviewer, and a reviewer who is the recorder in another case', async () => {
     const db = await fresh();
     await db.exec(PILOT);

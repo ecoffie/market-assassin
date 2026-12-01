@@ -75,6 +75,27 @@ CREATE TRIGGER trg_pilot_outcomes_import_identity
   BEFORE INSERT ON public.pilot_outcomes
   FOR EACH ROW EXECUTE FUNCTION public.pilot_outcomes_enforce_import_identity();
 
+-- Walk a correction chain to the source row. The view uses that source's import key so two
+-- real corrections of two legacy copies of one key count once. No row is rewritten.
+CREATE OR REPLACE FUNCTION public.pilot_outcomes_import_root_id(start_id bigint)
+RETURNS bigint
+LANGUAGE sql
+STABLE
+SET search_path TO 'public'
+AS $fn$
+  WITH RECURSIVE walk AS (
+    SELECT id, supersedes_id, ARRAY[id] AS seen
+    FROM public.pilot_outcomes
+    WHERE id = start_id
+    UNION ALL
+    SELECT p.id, p.supersedes_id, w.seen || p.id
+    FROM walk w
+    JOIN public.pilot_outcomes p ON p.id = w.supersedes_id
+    WHERE NOT (p.id = ANY (w.seen))
+  )
+  SELECT id FROM walk WHERE supersedes_id IS NULL
+$fn$;
+
 DROP INDEX IF EXISTS public.uq_pilot_outcomes_import_key;
 CREATE UNIQUE INDEX uq_pilot_outcomes_import_key
   ON public.pilot_outcomes (pilot_id, deliverable_ref, standard_ref, observed_at)
@@ -114,6 +135,7 @@ SELECT
   count(*) FILTER (WHERE o.evidence_class = 'unclassified')          AS unclassified
 FROM public.pilot_outcomes o
 JOIN public.pilots p ON p.pilot_id = o.pilot_id
+JOIN public.pilot_outcomes root ON root.id = public.pilot_outcomes_import_root_id(o.id)
 WHERE o.result <> 'not_applicable'
   AND o.preset_id IS NULL
   AND o.evidence_class IN ('real', 'unclassified')
@@ -124,6 +146,9 @@ WHERE o.result <> 'not_applicable'
       AND s.evidence_class = o.evidence_class
       AND s.evidence_class IN ('real', 'unclassified'))
   -- Legacy duplicates stay in the table. The view counts the earliest source id for an import key.
+  -- A real correction is exempt from that earliest-source rule, but only the latest current real
+  -- outcome for the source import key is counted. Two real corrections of two legacy copies are
+  -- one observation. Unclassified legacy corrections may still be counted with the earliest source.
   AND (
     o.deliverable_ref IS NULL
     OR o.supersedes_id IS NOT NULL
@@ -134,6 +159,27 @@ WHERE o.result <> 'not_applicable'
         AND d.standard_ref = o.standard_ref
         AND d.observed_at = o.observed_at
         AND d.supersedes_id IS NULL))
+  AND (
+    o.evidence_class <> 'real'
+    OR root.deliverable_ref IS NULL
+    OR o.id = (
+      SELECT max(c.id)
+      FROM public.pilot_outcomes c
+      JOIN public.pilot_outcomes rc ON rc.id = public.pilot_outcomes_import_root_id(c.id)
+      WHERE c.evidence_class = 'real'
+        AND c.preset_id IS NULL
+        AND c.result <> 'not_applicable'
+        AND rc.deliverable_ref IS NOT NULL
+        AND rc.pilot_id = root.pilot_id
+        AND rc.deliverable_ref = root.deliverable_ref
+        AND rc.standard_ref = root.standard_ref
+        AND rc.observed_at = root.observed_at
+        AND NOT EXISTS (
+          SELECT 1 FROM public.pilot_outcomes s
+          WHERE s.supersedes_id = c.id
+            AND s.preset_id IS NULL
+            AND s.evidence_class = c.evidence_class
+            AND s.evidence_class IN ('real', 'unclassified'))))
 GROUP BY o.standard_ref, p.agency;
 
 REVOKE ALL ON TABLE public.pilots FROM PUBLIC, anon, authenticated, service_role;
@@ -143,6 +189,8 @@ REVOKE ALL ON SEQUENCE public.pilot_outcomes_id_seq FROM PUBLIC, anon, authentic
 REVOKE ALL ON FUNCTION public.pilot_outcomes_append_only() FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION public.pilots_touch_updated_at() FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION public.pilot_outcomes_enforce_import_identity() FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION public.pilot_outcomes_import_root_id(bigint) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.pilot_outcomes_import_root_id(bigint) TO service_role;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.pilots TO service_role;
 GRANT SELECT, INSERT ON TABLE public.pilot_outcomes TO service_role;
 GRANT SELECT ON TABLE public.pilot_standard_evidence TO service_role;
