@@ -50,6 +50,15 @@ describe('past performance with nothing on file', () => {
     expect(r.draft).toMatch(/could not be loaded/);
   });
 
+  it('a THROWN vault read is "unavailable", never "no past performance saved"', async () => {
+    loadVaultContext.mockRejectedValue(new Error('connection reset'));
+    const r = await generateV2Draft({ email: 'x@firm.com', sectionType: 'past_performance', sourceText: RFP });
+    expect(callLLM).not.toHaveBeenCalled();
+    expect(r.meta.pastPerformanceGap).toBe('unavailable');
+    expect(r.draft).toMatch(/could not be loaded/);
+    expect(r.draft).not.toMatch(/No past performance is saved/);
+  });
+
   it('with real past performance on file the model drafts as before', async () => {
     loadVaultContext.mockResolvedValue({ has_any: true, past_performance: [{ contract_name: 'Grounds maintenance, City of Dayton' }] });
     const r = await generateV2Draft({ email: 'x@firm.com', sectionType: 'past_performance', sourceText: RFP });

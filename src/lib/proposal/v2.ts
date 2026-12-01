@@ -154,7 +154,12 @@ export async function buildV2Prompt(opts: {
     loadBidderProfile(email),
     loadVaultContext(email, sectionType).catch((err) => {
       console.error('[proposal/v2] vault load failed:', err);
-      return { has_any: false } as Awaited<ReturnType<typeof loadVaultContext>>;
+      // A thrown read is UNKNOWN, not empty: mark every section unavailable so callers
+      // (e.g. the past-performance gap) never report "nothing saved" for a failed read.
+      return {
+        has_any: false,
+        unavailable: ['identity', 'past_performance', 'capabilities', 'team'],
+      } as Awaited<ReturnType<typeof loadVaultContext>>;
     }),
     retrieveRagContext({
       query: ragQuery,
