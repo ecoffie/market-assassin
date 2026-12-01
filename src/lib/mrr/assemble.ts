@@ -11,7 +11,7 @@
  */
 import { naicsBasisWithAwardEvidence, type Section5 } from './section-5-taxonomy';
 import type { Section9 } from './section-9-history';
-import type { Section11 } from './section-11-suppliers';
+import { sizeCoverageField, type Section11 } from './section-11-suppliers';
 import type { Section12 } from './section-12-rule-of-two';
 import type { Section15 } from './section-15-intel';
 import type { Requirement } from './types';
@@ -127,8 +127,11 @@ function fillSection12(blocks: string[], collector: EvidenceCollector, s12: Sect
   let end = anchor + 1;
   while (end < blocks.length && !blockText(blocks[end]).startsWith('13. Mandatory')) end++;
 
-  const det = collector.render('§12 Rule of Two determination', s12.determination, determinationLabel);
+  // MRR-01: the template asks for an ASSESSMENT of set-aside opportunity, never a "Rule of Two determination".
+  const assess = collector.render('§12 Set-aside assessment', s12.assessment);
   const rec = collector.render('§12 Set-aside recommendation', s12.recommendation);
+  const seg = collector.render('§12 Suitable for small business / segmentation', s12.segmentation);
+  const dfars = collector.render('§12 Other socioeconomic programs (DFARS Part 226)', s12.dfars226);
   const n = collector.render('§12 Capable small-business parent companies counted', s12.capableFamilyCount);
   collector.render(
     '§12 Share of registered firms with federal contract history',
@@ -154,14 +157,17 @@ function fillSection12(blocks: string[], collector: EvidenceCollector, s12: Sect
       : `Capable small-business parent companies counted: ${n.text}.`;
 
   const body = [
-    paragraph(`Rule of Two determination: ${det.text}`, { bold: true }),
-    paragraph(`Recommendation: ${rec.text}`),
+    paragraph(`Set-aside assessment: ${assess.text}`, { bold: true }),
+    // When the assessment IS the rationale (the scope guard's sentence), print it once.
+    ...(rec.text.trim() === assess.text.trim() ? [] : [paragraph(`Rationale: ${rec.text}`)]),
     paragraph(counted),
     ...(s12.countedFamilies.length ? [paragraph(`Counted parent companies: ${listed}`)] : []),
     ...(s12.excluded.length ? [paragraph(`Not counted toward the Rule of Two: ${summarizeExclusions(s12.excluded)}`)] : []),
     ...(s12.countedFamilies.length
       ? [paragraph(`Socioeconomic designations listed in SAM for the counted parent companies (SBA certification not confirmed here): ${socioLines.join(' · ')}`)]
       : []),
+    paragraph(`Suitable for small business or able to be segmented: ${seg.text}`),
+    paragraph(`Opportunity to support other socioeconomic programs (DFARS Part 226): ${dfars.text}`),
     paragraph(`Agency small-business context: ${goal.text}`),
     ...limitationParagraphs('§12 limitations', s12.limitations),
   ];
@@ -175,12 +181,6 @@ function limitationParagraphs(heading: string, items: string[]): string[] {
   return [paragraph(`${heading}:`, { bold: true }), ...unique.map((item) => paragraph(`• ${item}`))];
 }
 
-function determinationLabel(v: string): string {
-  if (v === 'met') return 'Met';
-  if (v === 'not_met') return 'Not met';
-  if (v === 'undetermined') return 'Not determined';
-  return v;
-}
 
 /** Summarize RoT exclusions: group by reason, list a few UEIs, avoid URL spam. */
 function summarizeExclusions(excluded: Array<{ uei: string; reason: string }>): string {
@@ -223,6 +223,17 @@ function fillSection11(blocks: string[], collector: EvidenceCollector, s11: Sect
     blocks.splice(anchor + 1, tblIdx - (anchor + 1));
     tblIdx = findTableIndexAfter(blocks, anchor);
   }
+
+  // MRR-07 / MRR-08: above the table, what the list is (sources identified, not contacted) and how much SAM size data
+  // exists here, so an empty table never reads as an empty market.
+  const coverage = collector.render('§11 SAM size-data coverage', sizeCoverageField(s11));
+  blocks.splice(
+    tblIdx,
+    0,
+    paragraph('Sources identified from public data (SAM registrations and USASpending awards). None of these firms has been contacted.'),
+    paragraph(coverage.text),
+  );
+  tblIdx += 2;
 
   const original = blocks[tblIdx];
   const header = withRowProps(tableRows(original)[0], { header: true, cantSplit: true });
@@ -278,7 +289,8 @@ function fillSection11(blocks: string[], collector: EvidenceCollector, s11: Sect
           tableCell(concise(cage), WIDTHS[1]),
           tableCell(sizeCell, WIDTHS[2]),
           tableCell(concise(loc), WIDTHS[3]),
-          tableCell(concise(poc), WIDTHS[4]),
+          // MRR-08: SAM publishes no POC email/phone; a missing name is the preparer's to complete, not "Unknown".
+          tableCell(poc.state === 'unknown' ? '[To be completed by preparer]' : poc.text, WIDTHS[4]),
           tableCell(capText, WIDTHS[5]),
         ],
         { cantSplit: true },

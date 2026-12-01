@@ -41,6 +41,8 @@ type Section5Slice = {
 };
 
 type Section12Slice = {
+  /** §12's set-aside assessment (MRR-01). §15 reuses it instead of restating a determination. */
+  assessment?: GroundedField<string>;
   capableFamilyCount: GroundedField<number>;
   determination: GroundedField<'met' | 'not_met' | 'undetermined'>;
   recommendation: GroundedField<string>;
@@ -255,6 +257,16 @@ function buildSbFootprint(s12: Section12Slice): GroundedField<string> {
 
   const detTxt = det.state === 'value' ? det.value : null;
 
+  // MRR-01 (Reviewer B, #2870): reuse §12's set-aside ASSESSMENT verbatim, so §15 never says "did not determine" while
+  // §12 says "supports considering".
+  if (s12.assessment?.state === 'value' && (count.state === 'value' || count.state === 'true_zero')) {
+    const n = count.state === 'value' ? count.value : 0;
+    return value(
+      `${s12.assessment.value} ${n} capable small-business parent compan${n === 1 ? 'y' : 'ies'} counted among the firms §11/§12 evaluated (not a market-wide supplier census).`,
+      s12.assessment.evidence,
+    );
+  }
+
   // Undetermined RoT must not be narrated as a market-wide "0 capable" footprint.
   if (detTxt === 'undetermined') {
     return unknown(
@@ -284,15 +296,18 @@ function buildSbFootprint(s12: Section12Slice): GroundedField<string> {
     );
   }
 
+  // MRR-01: §15 reuses §12's set-aside ASSESSMENT wording, never a "Rule of Two met / not met" determination.
   const detLabel =
-    detTxt === 'met' ? 'met' : detTxt === 'not_met' ? 'not met' : 'undetermined';
+    detTxt === 'met' ? 'set-aside supported'
+      : detTxt === 'not_met' ? 'set-aside not supported'
+        : 'set-aside not established on this evidence';
   const recTail =
     rec.state === 'value' && rec.value.trim()
       ? ` Recommendation (from §12): ${rec.value}`
       : '';
 
   const text =
-    `Small-business footprint (reused from §12): Rule of Two ${detLabel}; ` +
+    `Small-business footprint (reused from §12): small-business ${detLabel}; ` +
     `${countTxt} capable small-business corporate famil${countTxt === '1' ? 'y' : 'ies'} counted ` +
     `(parent-deduplicated among the evaluated §11/§12 sample — not a market-wide supplier census).` +
     recTail;
