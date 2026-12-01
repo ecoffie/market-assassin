@@ -9,7 +9,7 @@
  * `[To be completed — Phase 2]` — the document structure stays intact and
  * nothing is faked.
  */
-import type { Section5 } from './section-5-taxonomy';
+import { naicsBasisWithAwardEvidence, type Section5 } from './section-5-taxonomy';
 import type { Section9 } from './section-9-history';
 import type { Section11 } from './section-11-suppliers';
 import type { Section12 } from './section-12-rule-of-two';
@@ -66,7 +66,7 @@ export function assembleMrr(
   fillSection12(blocks, collector, s12);
   fillSection11(blocks, collector, s11);
   fillSection9(blocks, parts, collector, s9);
-  fillSection5(blocks, collector, s5);
+  fillSection5(blocks, collector, s5, s9);
   fillSection1(blocks, req, generatedAt, runId);
 
   // ---------- Phase-2 markers on every out-of-scope section ----------
@@ -127,8 +127,11 @@ function fillSection12(blocks: string[], collector: EvidenceCollector, s12: Sect
   let end = anchor + 1;
   while (end < blocks.length && !blockText(blocks[end]).startsWith('13. Mandatory')) end++;
 
-  const det = collector.render('§12 Rule of Two determination', s12.determination, determinationLabel);
+  // MRR-01: the template asks for an ASSESSMENT of set-aside opportunity, never a "Rule of Two determination".
+  const assess = collector.render('§12 Set-aside assessment', s12.assessment);
   const rec = collector.render('§12 Set-aside recommendation', s12.recommendation);
+  const seg = collector.render('§12 Suitable for small business / segmentation', s12.segmentation);
+  const dfars = collector.render('§12 Other socioeconomic programs (DFARS Part 226)', s12.dfars226);
   const n = collector.render('§12 Capable small-business parent companies counted', s12.capableFamilyCount);
   collector.render(
     '§12 Share of registered firms with federal contract history',
@@ -154,14 +157,17 @@ function fillSection12(blocks: string[], collector: EvidenceCollector, s12: Sect
       : `Capable small-business parent companies counted: ${n.text}.`;
 
   const body = [
-    paragraph(`Rule of Two determination: ${det.text}`, { bold: true }),
-    paragraph(`Recommendation: ${rec.text}`),
+    paragraph(`Set-aside assessment: ${assess.text}`, { bold: true }),
+    // When the assessment IS the rationale (the scope guard's sentence), print it once.
+    ...(rec.text.trim() === assess.text.trim() ? [] : [paragraph(`Rationale: ${rec.text}`)]),
     paragraph(counted),
     ...(s12.countedFamilies.length ? [paragraph(`Counted parent companies: ${listed}`)] : []),
     ...(s12.excluded.length ? [paragraph(`Not counted toward the Rule of Two: ${summarizeExclusions(s12.excluded)}`)] : []),
     ...(s12.countedFamilies.length
       ? [paragraph(`Socioeconomic designations listed in SAM for the counted parent companies (SBA certification not confirmed here): ${socioLines.join(' · ')}`)]
       : []),
+    paragraph(`Suitable for small business or able to be segmented: ${seg.text}`),
+    paragraph(`Opportunity to support other socioeconomic programs (DFARS Part 226): ${dfars.text}`),
     paragraph(`Agency small-business context: ${goal.text}`),
     ...limitationParagraphs('§12 limitations', s12.limitations),
   ];
@@ -175,12 +181,6 @@ function limitationParagraphs(heading: string, items: string[]): string[] {
   return [paragraph(`${heading}:`, { bold: true }), ...unique.map((item) => paragraph(`• ${item}`))];
 }
 
-function determinationLabel(v: string): string {
-  if (v === 'met') return 'Met';
-  if (v === 'not_met') return 'Not met';
-  if (v === 'undetermined') return 'Not determined';
-  return v;
-}
 
 /** Summarize RoT exclusions: group by reason, list a few UEIs, avoid URL spam. */
 function summarizeExclusions(excluded: Array<{ uei: string; reason: string }>): string {
@@ -479,7 +479,7 @@ function fillSection9(
   blocks.splice(tblIdx + scopeBanner.length + 1, 0, ...after);
 }
 
-function fillSection5(blocks: string[], collector: EvidenceCollector, s5: Section5): void {
+function fillSection5(blocks: string[], collector: EvidenceCollector, s5: Section5, s9?: Pick<Section9, 'awards'>): void {
   const s5Anchor = findAnchorIndex(blocks, '5. Taxonomy');
   let end = s5Anchor + 1;
   while (end < blocks.length && !blockText(blocks[end]).startsWith('6. Description')) end++;
@@ -489,7 +489,8 @@ function fillSection5(blocks: string[], collector: EvidenceCollector, s5: Sectio
   const naics = collector.render('§5 Primary NAICS', s5.primaryNaics);
   const naicsT = collector.render('§5 NAICS description', s5.naicsTitle);
   const size = collector.render('§5 SBA size standard', s5.sizeStandard, formatSizeStandard);
-  const basis = collector.render('§5 Basis for NAICS selection', s5.naicsBasis);
+  // MRR-03: the basis names the code's definition and the §9 award evidence, never prior use alone.
+  const basis = collector.render('§5 Basis for NAICS selection', s9 ? naicsBasisWithAwardEvidence(s5, s9.awards) : s5.naicsBasis);
   const market = collector.render('§5 Measured market total', s5.marketTotal, money);
   const cov = collector.render('§5 Cumulative coverage', s5.cumulativeCoveragePct, (v) => `${(v * 100).toFixed(0)}%`);
   const kw = collector.render('§5 Coverage keyword', s5.coverageKeyword);

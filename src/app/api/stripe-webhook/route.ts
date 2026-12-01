@@ -26,6 +26,7 @@ import { grantBriefingsAccess, revokeBriefingsAccessBothSides } from '@/lib/brie
 import { endAppAccessIfNoOtherSource, isMindyAppSubscription, isTerminalStatus } from '@/lib/billing/app-subscription-end';
 import { isAlertProSubscription as isAlertProSub, isFhcSubscription, planAlertProAccessEnd, planFhcAccessEnd, type PurchaseRow } from '@/lib/billing/fhc-subscription-end';
 import { sendOpsAlert } from '@/lib/ops-alert';
+import { detectDuplicateTrial, withCheckTimeout } from '@/lib/billing/duplicate-trial-guard';
 import { fetchActivePurchases, listSubscriptionsForPerson } from '@/lib/billing/access-end-sources';
 import { isAdvocateAccount } from '@/lib/mindy/advocate-accounts';
 import { ensureNotificationSettings } from '@/lib/onboarding/ensure-notification-settings';
@@ -165,6 +166,40 @@ export async function POST(request: NextRequest) {
     }
 
     console.log(`Checkout completed: ${email}, tier: ${tier}, bundle: ${bundle}`);
+
+    // Duplicate free trial? (The same email already has an older live Mindy app subscription.) FLAG it for the admin
+    // team and process the checkout as normal. Never cancel, link or merge: we cannot know which subscription the
+    // person wants to keep (Eric, 2026-11-30), and different emails are separate customers. Fails safe: a lookup error
+    // is logged and the checkout proceeds.
+    if (session.mode === 'subscription' && session.subscription) {
+      try {
+        const subId = typeof session.subscription === 'string' ? session.subscription : session.subscription.id;
+        // Bounded: the whole lookup (retrieve + every customer/subscription list) gets DUPLICATE_TRIAL_CHECK_TIMEOUT_MS.
+        const dup = await withCheckTimeout((async () => {
+          const newSub = await stripe.subscriptions.retrieve(subId);
+          return detectDuplicateTrial(email, newSub, {
+            listSubscriptionsForEmail: (e) => listSubscriptionsForPerson(stripe, { endedSub: newSub, emails: [e] }),
+          });
+        })());
+        if (dup.action === 'duplicate') {
+          console.warn(`[stripe-webhook] duplicate trial flagged: ${dup.duplicateId} (original ${dup.originalId}, ${dup.originalStatus})`);
+          const alerted = await sendOpsAlert({
+            subject: 'Duplicate Mindy trial on one email: nothing cancelled, admin team to confirm which to keep',
+            html: `<p>${email} started trial subscription ${dup.duplicateId} while ${dup.originalId} (${dup.originalStatus}) is still live on the same email. Both will charge when their trials end unless one is cancelled.</p><p>Nothing was cancelled. Ask the person which subscription to keep, then cancel the other in Stripe by hand.</p><p>Event: ${event.id}</p>`,
+            alertKey: 'stripe_webhook_duplicate_trial',
+            // A Stripe retry of the same event must not alert twice.
+            dedupe: { key: 'stripe_webhook_duplicate_trial', fingerprint: dup.duplicateId },
+          }).catch((e: unknown) => ({ ok: false, error: e instanceof Error ? e.message : String(e) }));
+          // The checkout must still succeed, so a failed post is logged loudly (and sendOpsAlert records the outcome in
+          // the alert fires log) rather than failing the webhook, which Stripe would retry into a second grant.
+          if (!alerted.ok) console.error(`[stripe-webhook] DUPLICATE TRIAL NOT ALERTED: ${dup.duplicateId} (original ${dup.originalId}): ${alerted.error ?? 'unknown'}`);
+        } else if (dup.action === 'check_failed') {
+          console.error('[stripe-webhook] duplicate-trial check failed (processing normally):', dup.detail);
+        }
+      } catch (dupErr) {
+        console.error('[stripe-webhook] duplicate-trial check threw (processing normally):', dupErr);
+      }
+    }
 
     // Get line items for product_id
     const lineItems = await stripe.checkout.sessions.listLineItems(session.id);
@@ -822,6 +857,67 @@ export async function POST(request: NextRequest) {
         : invoice.customer.id;
       const customer = await stripe.customers.retrieve(customerId);
       if (!customer.deleted) email = customer.email;
+    }
+
+    // "Mindy Teams Lifetime" is sold on a manual invoice: no checkout session, so this is the ONLY
+    // place it can be provisioned. Before this, the buyer got Pro (lifetime classification) and
+    // could not invite a teammate (src/lib/billing/lifetime-team.ts). Every step is idempotent
+    // (flags set to true, workspace provisioning re-runs safely), so a failure returns 500 and
+    // Stripe retries rather than silently losing a $6,000 entitlement.
+    const { invoiceGrantsLifetimeTeam, teamLifetimeAction, TEAM_LIFETIME_TIER } = await import('@/lib/billing/lifetime-team');
+    if (invoiceGrantsLifetimeTeam(invoice)) {
+      // A failing $6,000 entitlement must reach a person before Stripe stops retrying (Reviewer A on #2826). Deduped
+      // per invoice, so every retry of the same event does not post again.
+      const alertTeamLifetimeFailure = async (why: string) => {
+        const r = await sendOpsAlert({
+          subject: 'Teams Lifetime paid but Team access NOT granted: Stripe is retrying, needs a person',
+          html: `<p>Invoice ${invoice.id} paid for Mindy Teams Lifetime, but the grant failed: ${why}.</p><p>Stripe will retry this event; grant Team access by hand if retries keep failing.</p><p>Event: ${event.id}</p>`,
+          alertKey: 'stripe_webhook_team_lifetime_grant_failed',
+          dedupe: { key: 'stripe_webhook_team_lifetime_grant_failed', fingerprint: invoice.id },
+        }).catch((e: unknown) => ({ ok: false, error: e instanceof Error ? e.message : String(e) }));
+        if (!r.ok) console.error(`[stripe-webhook] Teams Lifetime failure alert NOT delivered for ${invoice.id}: ${r.error ?? 'unknown'}`);
+      };
+      if (!email) {
+        console.error('[stripe-webhook] Teams Lifetime invoice has no customer email (will retry):', invoice.id);
+        await alertTeamLifetimeFailure('no customer email on the invoice');
+        return NextResponse.json({ error: 'team_lifetime_no_email' }, { status: 500 });
+      }
+      // Already has Team (manual grant or an earlier delivery)? Do nothing: no rewrite, no duplicate audit row.
+      // A profile READ error leaves existingProfile null and falls through to the grant: its writes are true-only, so
+      // the worst case is one extra audit row, never a downgrade or a lost entitlement.
+      const { data: existingProfile } = supabase
+        ? await supabase.from('user_profiles').select('access_team, access_briefings').eq('email', email.toLowerCase().trim()).maybeSingle()
+        : { data: null };
+      if (teamLifetimeAction(existingProfile as { access_team?: boolean; access_briefings?: boolean } | null) === 'already_has_team') {
+        console.log(`[stripe-webhook] Teams Lifetime ${invoice.id}: account already has Team; nothing written`);
+      } else {
+        const teamUpdates = await updateAccessFlags(email, TEAM_LIFETIME_TIER);
+        if (!teamUpdates.access_team) {
+          console.error('[stripe-webhook] Teams Lifetime access_team write failed (will retry):', email, invoice.id);
+          await alertTeamLifetimeFailure(`access_team was not written for ${email}`);
+          return NextResponse.json({ error: 'team_lifetime_grant_failed' }, { status: 500 });
+        }
+        const wroteKv = teamUpdates.access_briefings ? await grantBriefingsAccess(email) : false;
+        await recordAccessGrant({
+          email,
+          capability: 'team',
+          source: 'stripe_webhook',
+          tier: TEAM_LIFETIME_TIER,
+          actor: 'stripe',
+          reason: `invoice.paid — ${invoice.lines?.data?.[0]?.description || 'Mindy Teams Lifetime'}`,
+          wroteProfile: true,
+          wroteKv,
+          metadata: { event_id: event.id, invoice_id: invoice.id, amount_paid: invoice.amount_paid },
+        });
+        try {
+          const { provisionTeamWorkspace } = await import('@/lib/app/workspace');
+          await provisionTeamWorkspace(email);
+        } catch (provisionErr) {
+          // Non-fatal, same as the checkout path: POST /api/app/team/upgrade self-heals the workspace.
+          console.error('[stripe-webhook] Teams Lifetime workspace provisioning failed (non-fatal):', provisionErr);
+        }
+        console.log(`[stripe-webhook] granted Teams Lifetime (team) to ${email} from ${invoice.id}`);
+      }
     }
 
     if (grossCents > 0 && email) {

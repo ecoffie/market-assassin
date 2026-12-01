@@ -73,7 +73,7 @@ export function helpWidgetScript(): string {
 
   return '(function(){try{'
     + 'if(window.__mindyHelp)return;window.__mindyHelp=1;'
-    + 'function excluded(){var p=location.pathname;return /^\\/(admin|support|oauth)(\\/|$)/.test(p)||/^\\/app\\/?$/.test(p)||/[?&]embed=/.test(location.search);}'
+    + 'function excluded(){var p=location.pathname;return /^\\/(admin|support|oauth)(\\/|$)/.test(p)||/^\\/app\\/?$/.test(p)||/[?&](embed|shell)=/.test(location.search);}'
     + 'if(excluded())return;'
     + 'function start(){if(document.querySelector(".mhw-btn"))return;'
     + 'var st=document.createElement("style");st.textContent=' + js(css) + ';document.head.appendChild(st);'

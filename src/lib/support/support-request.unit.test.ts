@@ -85,6 +85,6 @@ describe('help widget script', () => {
     const s = helpWidgetScript();
     expect(s).toContain('/api/support');
     expect(s).toContain('admin|support|oauth');
-    expect(s).toContain('embed=');
+    expect(s).toContain('(embed|shell)=');
   });
 });

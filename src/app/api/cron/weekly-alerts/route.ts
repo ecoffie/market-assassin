@@ -1,3 +1,4 @@
+import { loadLegacyProBuyerEmails } from '@/lib/billing/legacy-tool-buyers';
 import { hasProAccess } from '@/lib/access/resolve-access';
 import { unsubscribeUrl as signedUnsubscribeUrl } from '@/lib/email/unsubscribe';
 import { NextRequest, NextResponse } from 'next/server';
@@ -72,41 +73,16 @@ const PRO_TIER_PRODUCTS = [
   'pro-giant-bundle',
 ];
 
-// Cache for buyer emails (refreshed on each cron run)
-let buyerEmailsCache: Set<string> | null = null;
-
 /**
- * Fetch buyer emails from shop.govcongiants.com purchases
+ * Legacy tool buyers for the run, from our own records (purchases_canonical + user_profiles flags; the shop is no
+ * longer used), or null when a read failed. Unknown is never "no buyers": a user whose tier then rests on this list is
+ * marked lookupFailed, not silently free.
  */
-async function fetchBuyerEmails(): Promise<Set<string>> {
-  if (buyerEmailsCache) return buyerEmailsCache;
-
-  try {
-    const res = await fetch('https://shop.govcongiants.com/api/admin/purchases-report?days=365', {
-      headers: { 'x-admin-password': 'admin123' },
-    });
-    if (!res.ok) {
-      console.log('[Weekly Alerts] Could not fetch buyer list, defaulting to free tier');
-      return new Set();
-    }
-    const data = await res.json();
-    const purchases = data.purchases || [];
-
-    // Build set of emails who bought pro-tier products
-    const proEmails = new Set<string>();
-    for (const p of purchases) {
-      const productId = (p.productId || '').toLowerCase();
-      if (PRO_TIER_PRODUCTS.some(tier => productId.includes(tier))) {
-        proEmails.add(p.email.toLowerCase());
-      }
-    }
-    buyerEmailsCache = proEmails;
-    console.log(`[Weekly Alerts] Loaded ${proEmails.size} pro tier buyers`);
-    return proEmails;
-  } catch (err) {
-    console.error('[Weekly Alerts] Error fetching buyers:', err);
-    return new Set();
-  }
+async function fetchBuyerEmails(): Promise<Set<string> | null> {
+  const emails = await loadLegacyProBuyerEmails(getSupabase());
+  if (!emails) return null;
+  console.log(`[Weekly Alerts] Loaded ${emails.size} pro tier buyers`);
+  return emails;
 }
 
 type AlertTier = { limit: number; tier: 'free' | 'pro'; lookupFailed?: boolean };
@@ -116,7 +92,7 @@ type AlertTier = { limit: number; tier: 'free' | 'pro'; lookupFailed?: boolean }
  * `buyerEmails` is the run's shop buyer list, fetched ONCE by the caller (fetchBuyerEmails does not
  * cache a failed fetch, so calling it per user would re-hit the shop on every lookup).
  */
-async function getAlertLimit(email: string, buyerEmails: ReadonlySet<string>): Promise<AlertTier> {
+async function getAlertLimit(email: string, buyerEmails: ReadonlySet<string> | null): Promise<AlertTier> {
   const normalizedEmail = email.toLowerCase();
   let lookupFailed = false;
 
@@ -126,13 +102,14 @@ async function getAlertLimit(email: string, buyerEmails: ReadonlySet<string>): P
     if (await hasProAccess(normalizedEmail)) return { limit: ALERT_LIMITS.pro, tier: 'pro' };
   } catch (err) {
     lookupFailed = true;
-    console.warn('[Weekly Alerts] Pro check failed; falling back to the purchase list', err);
+    console.warn(`[Weekly Alerts] Pro check failed; falling back to the purchase list${buyerEmails ? '' : ' (records unreadable this run: tier unverified)'}`, err);
   }
 
-  if (buyerEmails.has(normalizedEmail)) {
+  if (buyerEmails?.has(normalizedEmail)) {
     return { limit: ALERT_LIMITS.pro, tier: 'pro', lookupFailed };
   }
-  return { limit: ALERT_LIMITS.free, tier: 'free', lookupFailed };
+  // No shop list this run: the free limit is a fail-safe default, flagged as an unverified tier.
+  return { limit: ALERT_LIMITS.free, tier: 'free', lookupFailed: lookupFailed || buyerEmails === null };
 }
 
 // TIER RESOLUTION (fixed 2026-11-23). #2009 added hasProAccess() to getAlertLimit, and the
@@ -153,7 +130,7 @@ interface TierResolution {
 
 async function resolveTiers(
   emails: readonly string[],
-  buyerEmails: ReadonlySet<string>,
+  buyerEmails: ReadonlySet<string> | null,
   deadline: number,
 ): Promise<TierResolution> {
   const unique = [...new Set(emails.map((e) => e.toLowerCase()))];
@@ -372,7 +349,6 @@ async function runWeeklyAlertJob(options: WeeklyAlertJobOptions = {}): Promise<N
     }
 
     // Refresh buyer cache first — fetched ONCE for the whole run.
-    buyerEmailsCache = null;
     const buyerEmails = await fetchBuyerEmails();
 
     // Suppress fallback weekly alerts for users already receiving the richer Weekly Deep Dive.
@@ -391,7 +367,7 @@ async function runWeeklyAlertJob(options: WeeklyAlertJobOptions = {}): Promise<N
     const tierByEmail = tierResolution.tiers;
     const jobName = new Date().getUTCDay() === 1 ? 'weekly-alerts-mon' : 'weekly-alerts';
     if (tierResolution.lookupFailed.length > 0) {
-      console.warn(`[Weekly Alerts] Pro check failed for ${tierResolution.lookupFailed.length} user(s); they fell back to the purchase list`);
+      console.warn(`[Weekly Alerts] tier unverified for ${tierResolution.lookupFailed.length} user(s): ${buyerEmails ? 'the Pro check failed and they fell back to the purchase list' : 'the purchase records could not be read this run (free limit applied as a fail-safe)'}`);
     }
 
     if (tierResolution.stoppedForBudget) {
