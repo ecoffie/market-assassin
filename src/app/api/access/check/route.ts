@@ -5,14 +5,32 @@ import { resolveAccess } from '@/lib/access/resolve-access';
 import { resolveCoachAccess } from '@/lib/mindy/coach-access';
 import { requireMIAuthSession } from '@/lib/two-factor-session';
 
-// Has the user saved a real profile yet? Drives the new-user → onboarding gate on
-// /app (every login lands here, including password logins that skip OAuth's
-// onboarding redirect). On error → true (never force-onboard a real user).
+// Has the user finished company setup? Drives the new-user → /welcome gate on /app
+// (every login lands here, including password logins that skip OAuth's onboarding
+// redirect). On error → true (never force-onboard a real user).
+//
+// Two signals, either one is enough:
+//   - user_notification_settings.naics_codes is non-empty (they kept codes), or
+//   - a user_business_profiles row exists for the email.
+// Skipping the NAICS suggestions on /welcome/company writes the description into
+// user_business_profiles and writes no codes (company-setup/route.ts). Counting only
+// naics_codes left those accounts needsOnboarding forever (customer report, 2026-12-01).
+// The row's existence is the signal — extracted_naics_codes defaults to [] and is not
+// read here. Alert targeting still requires codes or keywords (hasDailyTargeting,
+// hasNoProfileAtAll); this function is the onboarding gate only.
 async function hasSavedProfile(email: string): Promise<boolean> {
   try {
     const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
-    const { data } = await sb.from('user_notification_settings').select('naics_codes').eq('user_email', email).maybeSingle();
-    return Array.isArray(data?.naics_codes) && (data!.naics_codes as string[]).length > 0;
+    const [settings, business] = await Promise.all([
+      sb.from('user_notification_settings').select('naics_codes').eq('user_email', email).maybeSingle(),
+      sb.from('user_business_profiles').select('user_email').eq('user_email', email).maybeSingle(),
+    ]);
+    const codes = settings.data?.naics_codes;
+    const hasNaics = Array.isArray(codes) && (codes as string[]).length > 0;
+    if (hasNaics) return true;
+    // A failed profile read is not "no row". Fail open, same as the catch below.
+    if (business.error) return true;
+    return business.data != null;
   } catch { return true; }
 }
 
