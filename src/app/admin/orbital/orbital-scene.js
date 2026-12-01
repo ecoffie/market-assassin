@@ -850,7 +850,7 @@ export async function mountOrbital(root, fetchState) {
     if (!G.ok) return; const c = document.getElementById('stage').getBoundingClientRect();
     const proj = (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(G.camera); return {x: (v.x + 1) / 2 * c.width, y: (1 - v.y) / 2 * c.height}; };
     // Eric: "move all the text to the outside of the spacecrafts … don't cover the rockets, vehicles." Every label sits in
-    // the outer margins (label-layout.js marginLayout); fitMargins() zooms the view so the vehicles stay inside the safe rect.
+    // a fixed perimeter slot (label-layout.js perimeterSlots); fitMargins() zooms the view so the vehicles stay inside the safe rect.
     const labsEl = document.getElementById('labels'), nodes = [...labsEl.querySelectorAll('.lab3d')].filter((n) => POS[n.dataset.key]);
     const items = nodes.map((n) => { const p = POS[n.dataset.key], a = proj(p[0], STATIONS.includes(n.dataset.key) ? SHIP_Y : 2, p[2]); return {key: n.dataset.key, n, ax: a.x, ay: a.y, w: n.offsetWidth || 150, h: n.offsetHeight || 30}; });
     const sig = c.width + 'x' + c.height + ':' + labsEl.classList.contains('compact') + ':' + nodes.map((n) => n.textContent).join('|'); // not the measured widths: placing caps them

@@ -50,10 +50,11 @@ export function checkMrrCells(cells: RenderedCell[]): MrrCheck[] {
     byLabel(cells, /^§9 /).filter((c) => /not reported by usa ?spending/i.test(c.text)).map((c) => `${c.label}: ${c.text}`));
 
   // ---- §12 / §15 Rule of Two
-  const det = cells.find((c) => c.label === '§12 Rule of Two determination');
+  // MRR-01 renamed the cell to the template's "Set-aside assessment"; stored runs may still carry the old label.
+  const det = cells.find((c) => c.label === '§12 Set-aside assessment') ?? cells.find((c) => c.label === '§12 Rule of Two determination');
   const counted = cells.find((c) => c.label === '§12 Capable small-business parent companies counted');
   const countedN = counted && counted.state !== 'unknown' && counted.state !== 'degraded' ? firstNumber(counted.text) : null;
-  const notMet = !!det && /\bnot met\b/i.test(det.text);
+  const notMet = !!det && /\bnot met\b|does not support a small-business set-aside/i.test(det.text);
   add('s12-no-not-met-from-empty-pool', '§12', 'never "Not met" from an empty or unknown supplier pool',
     notMet && (countedN === null || countedN === 0) ? [{ determination: det!.text, counted: counted?.text ?? null }] : []);
   add('s12-no-full-sample', '§12/§15', 'a fully scored pool is never called "a sample (N of N)"',
