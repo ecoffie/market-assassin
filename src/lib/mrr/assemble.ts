@@ -9,7 +9,7 @@
  * `[To be completed — Phase 2]` — the document structure stays intact and
  * nothing is faked.
  */
-import type { Section5 } from './section-5-taxonomy';
+import { naicsBasisWithAwardEvidence, type Section5 } from './section-5-taxonomy';
 import type { Section9 } from './section-9-history';
 import type { Section11 } from './section-11-suppliers';
 import type { Section12 } from './section-12-rule-of-two';
@@ -66,7 +66,7 @@ export function assembleMrr(
   fillSection12(blocks, collector, s12);
   fillSection11(blocks, collector, s11);
   fillSection9(blocks, parts, collector, s9);
-  fillSection5(blocks, collector, s5);
+  fillSection5(blocks, collector, s5, s9);
   fillSection1(blocks, req, generatedAt, runId);
 
   // ---------- Phase-2 markers on every out-of-scope section ----------
@@ -479,7 +479,7 @@ function fillSection9(
   blocks.splice(tblIdx + scopeBanner.length + 1, 0, ...after);
 }
 
-function fillSection5(blocks: string[], collector: EvidenceCollector, s5: Section5): void {
+function fillSection5(blocks: string[], collector: EvidenceCollector, s5: Section5, s9?: Pick<Section9, 'awards'>): void {
   const s5Anchor = findAnchorIndex(blocks, '5. Taxonomy');
   let end = s5Anchor + 1;
   while (end < blocks.length && !blockText(blocks[end]).startsWith('6. Description')) end++;
@@ -489,7 +489,8 @@ function fillSection5(blocks: string[], collector: EvidenceCollector, s5: Sectio
   const naics = collector.render('§5 Primary NAICS', s5.primaryNaics);
   const naicsT = collector.render('§5 NAICS description', s5.naicsTitle);
   const size = collector.render('§5 SBA size standard', s5.sizeStandard, formatSizeStandard);
-  const basis = collector.render('§5 Basis for NAICS selection', s5.naicsBasis);
+  // MRR-03: the basis names the code's definition and the §9 award evidence, never prior use alone.
+  const basis = collector.render('§5 Basis for NAICS selection', s9 ? naicsBasisWithAwardEvidence(s5, s9.awards) : s5.naicsBasis);
   const market = collector.render('§5 Measured market total', s5.marketTotal, money);
   const cov = collector.render('§5 Cumulative coverage', s5.cumulativeCoveragePct, (v) => `${(v * 100).toFixed(0)}%`);
   const kw = collector.render('§5 Coverage keyword', s5.coverageKeyword);
