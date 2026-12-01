@@ -62,21 +62,29 @@ async function runCheck(c: Check): Promise<{ fails: string[]; unverified: string
 /**
  * Confirm getmindy.ai is serving a build that contains main's latest commit.
  * Exit 0 match or deferred (main is younger than 20 minutes and a deploy may still be building).
- * Exit 1 mismatch. Exit 2 unknown (the serving commit could not be read). Unknown is not a mismatch.
+ * Exit 1 mismatch. Exit 2 unknown (the serving commit could not be read). Exit 4 firewall.
+ * Unknown and firewall are not a mismatch.
  */
 async function servesMain(): Promise<number> {
   const tip = await gh<{ sha: string; commit: { committer: { date: string } | null } }>(`repos/${REPO}/commits/main`);
   let servingSha: string | null = null;
+  let firewall = false;
   try {
     const serving = await servingDeployment();
     servingSha = serving.sha;
-    if (!serving.sha) console.error(`? production serving commit unreadable: ${'reason' in serving ? serving.reason : 'unknown'}`);
+    if (serving.sha === null) {
+      if (serving.firewall) {
+        firewall = true;
+        console.error(`? firewall: ${serving.reason}`);
+      } else console.error(`? production serving commit unreadable: ${serving.reason}`);
+    }
   } catch (e) {
     console.error(`? production serving commit unreadable: ${(e as Error).message}`);
   }
   const age = Date.now() - Date.parse(tip.commit.committer?.date ?? '');
   const contains = servingSha ? await containsCommit(servingSha, tip.sha) : false;
-  const verdict = serveVerdict(servingSha, contains, age);
+  const verdict = serveVerdict(servingSha, contains, age, firewall);
+  if (verdict === 'firewall') return 4;
   if (verdict === 'unknown') return 2;
   if (verdict === 'deferred') {
     console.log(`… main ${tip.sha.slice(0, 9)} is under 20 minutes old and production does not contain it yet. Not a mismatch.`);

@@ -31,6 +31,11 @@ describe('open PR triage', () => {
     expect(filesAlreadyOnMain([{ status: 'modified', headSha: 'blob', mainSha: 'other' }])).toBe(false);
     expect(filesAlreadyOnMain([{ status: 'removed', headSha: 'blob', mainSha: null }])).toBe(true);
     expect(filesAlreadyOnMain([{ status: 'removed', headSha: 'blob', mainSha: 'still' }])).toBe(false);
+    expect(filesAlreadyOnMain([{ status: 'removed', headSha: 'blob', mainSha: 'unknown' }])).toBe(false);
+    expect(filesAlreadyOnMain([{ status: 'modified', headSha: 'blob', mainSha: 'unknown' }])).toBe(false);
+    expect(filesAlreadyOnMain([{ status: 'renamed', headSha: 'blob', mainSha: 'blob', previousSha: null }])).toBe(true);
+    expect(filesAlreadyOnMain([{ status: 'renamed', headSha: 'blob', mainSha: 'blob', previousSha: 'old' }])).toBe(false);
+    expect(filesAlreadyOnMain([{ status: 'renamed', headSha: 'blob', mainSha: 'blob', previousSha: 'unknown' }])).toBe(false);
   });
 
   it('puts customer-facing rows first and reads Fixes/Closes/Resolves issue numbers', () => {

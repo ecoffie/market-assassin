@@ -4,16 +4,17 @@
  *
  * Conflicting uses each PR's own mergeable field (the list endpoint omits it).
  * Superseded means every changed file's blob already matches main, or a removal is already gone,
- * or a Fixes/Closes/Resolves issue is closed. It is not a three-dot diff.
+ * or a rename's new path matches and the old path is gone, or a Fixes/Closes/Resolves issue is closed.
+ * Blob identity comes from one recursive tree of main. An unreadable tree is unknown, not "not on main".
  */
-import { classifyOpenPr, filesAlreadyOnMain, issueRefs, mergeableFromDetail, orderTriage, type TriageClass, type TriageInput } from '../../src/lib/release/triage';
+import { classifyOpenPr, filesAlreadyOnMain, issueRefs, mergeableFromDetail, orderTriage, type MainBlob, type TriageClass, type TriageInput } from '../../src/lib/release/triage';
 import { REPO, gh } from './lib/production';
 
 interface Listed { number: number; title: string; draft: boolean; updated_at: string; body: string | null; head: { sha: string } }
 interface Detail { mergeable: boolean | null }
 interface Commit { commit: { committer: { date: string } | null } }
-interface PrFile { filename: string; sha: string; status: string }
-interface Content { sha: string }
+interface PrFile { filename: string; sha: string; status: string; previous_filename?: string }
+interface GitTree { truncated?: boolean; tree?: Array<{ path: string; sha: string; type: string }> }
 interface Issue { state: string }
 
 const LABEL: Record<TriageClass, string> = {
@@ -41,22 +42,40 @@ async function allFiles(n: number): Promise<PrFile[]> {
   return out;
 }
 
-async function mainSha(path: string): Promise<string | null> {
+/** One recursive tree of main. null means the read failed or was truncated: every lookup is unknown. */
+async function mainBlobs(): Promise<Map<string, string> | null> {
   try {
-    const file = await gh<Content>(`repos/${REPO}/contents/${encodeURIComponent(path).replace(/%2F/g, '/')}?ref=main`);
-    return file.sha;
-  } catch {
+    const tree = await gh<GitTree>(`repos/${REPO}/git/trees/main?recursive=1`);
+    if (tree.truncated || !tree.tree) {
+      console.error('main tree is truncated or unreadable; file identity is unknown, not absent');
+      return null;
+    }
+    const map = new Map<string, string>();
+    for (const entry of tree.tree) if (entry.type === 'blob') map.set(entry.path, entry.sha);
+    return map;
+  } catch (e) {
+    console.error(`main tree unreadable (${(e as Error).message}); file identity is unknown, not absent`);
     return null;
   }
 }
 
-async function one(listed: Listed): Promise<TriageInput> {
+function presence(tree: Map<string, string> | null, path: string): MainBlob {
+  if (!tree) return 'unknown';
+  return tree.has(path) ? tree.get(path)! : null;
+}
+
+async function one(listed: Listed, tree: Map<string, string> | null): Promise<TriageInput> {
   const [detail, commit, files] = await Promise.all([
     gh<Detail>(`repos/${REPO}/pulls/${listed.number}`),
     gh<Commit>(`repos/${REPO}/commits/${listed.head.sha}`),
     allFiles(listed.number),
   ]);
-  const compared = await mapPool(files, async (f) => ({ status: f.status, headSha: f.sha, mainSha: await mainSha(f.filename) }));
+  const compared = files.map((f) => ({
+    status: f.status,
+    headSha: f.sha,
+    mainSha: presence(tree, f.filename),
+    previousSha: f.status === 'renamed' ? (f.previous_filename ? presence(tree, f.previous_filename) : 'unknown' as const) : undefined,
+  }));
   const refs = issueRefs(listed.body);
   const issues = await mapPool(refs, async (n) => {
     try {
@@ -82,7 +101,8 @@ async function main(): Promise<number> {
     pulls.push(...batch);
     if (batch.length < 50) break;
   }
-  const rows = orderTriage((await mapPool(pulls, one)).map((p) => classifyOpenPr(p, Date.now())).filter((r) => r.classes.length));
+  const tree = await mainBlobs();
+  const rows = orderTriage((await mapPool(pulls, (p) => one(p, tree))).map((p) => classifyOpenPr(p, Date.now())).filter((r) => r.classes.length));
   const lines = [`# Open PR triage`, ``, `Generated ${new Date().toISOString()}. ${rows.length} of ${pulls.length} open PRs matched a class.`, ``];
   for (const key of ['customer', 'conflicting', 'stale', 'superseded', 'draft'] as TriageClass[]) {
     const group = rows.filter((r) => r.classes.includes(key));

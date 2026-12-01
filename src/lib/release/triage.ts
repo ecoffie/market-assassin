@@ -56,13 +56,23 @@ export function mergeableFromDetail(detail: { mergeable?: boolean | null } | nul
   return detail.mergeable;
 }
 
+/** A blob sha on main, null when that path is confirmed absent, or unknown when the read failed. */
+export type MainBlob = string | null | 'unknown';
+
 /**
- * Content already on main: each head blob matches main, and a removal is already absent.
+ * Content already on main: each head blob matches main, a removal is confirmed absent,
+ * and a rename's new path matches while the old path is confirmed absent.
+ * unknown is not "not on main": an API error does not count as identical.
  * An empty file list (the PR changes nothing) is identical.
  */
-export function filesAlreadyOnMain(files: Array<{ status: string; headSha: string; mainSha: string | null }>): boolean {
+export function filesAlreadyOnMain(files: Array<{ status: string; headSha: string; mainSha: MainBlob; previousSha?: MainBlob }>): boolean {
   if (files.length === 0) return true;
-  return files.every((f) => (f.status === 'removed' ? f.mainSha === null : f.mainSha !== null && f.mainSha === f.headSha));
+  return files.every((f) => {
+    if (f.mainSha === 'unknown' || f.previousSha === 'unknown') return false;
+    if (f.status === 'removed') return f.mainSha === null;
+    if (f.status === 'renamed') return f.mainSha === f.headSha && f.previousSha === null;
+    return f.mainSha !== null && f.mainSha === f.headSha;
+  });
 }
 
 export function issueRefs(body: string | null): number[] {
