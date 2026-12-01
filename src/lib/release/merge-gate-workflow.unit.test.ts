@@ -19,6 +19,17 @@ describe('merge-gate workflow cannot grade itself', () => {
     expect(script).toMatch(/return code;/);
   });
 
+  it('the Actions token cannot post merge-gate; the GitHub App does, and the ruleset does not accept Actions for that check', () => {
+    expect(workflow).not.toMatch(/checks:\s*write/);
+    expect(workflow).toMatch(/secrets\.GH_APP_PRIVATE_KEY/);
+    expect(script).toMatch(/installationToken\(/);
+    expect(script).not.toMatch(/GITHUB_TOKEN/);
+    const ruleset = JSON.parse(readFileSync(join(root, 'docs/ops/main-ruleset.json'), 'utf8')) as { rules: Array<{ type: string; parameters?: { required_status_checks?: Array<{ context: string; integration_id: number }> } }> };
+    const gate = ruleset.rules.find((r) => r.type === 'required_status_checks')!.parameters!.required_status_checks!.find((c) => c.context === 'merge-gate')!;
+    expect(gate.integration_id).toBe(0);
+    expect(gate.integration_id).not.toBe(15368);
+  });
+
   it('runs the default-branch workflow and checks out that branch, never the pull request head', () => {
     expect(workflow).toMatch(/pull_request_target:/);
     expect(workflow).not.toMatch(/^ {2}pull_request:\s*$/m);

@@ -24,10 +24,11 @@ on:
     workflows: ["decision-chain"]
     types: [completed]
 
+# The Actions token cannot create checks. merge-gate is posted by the GitHub App,
+# and the ruleset pins that check to the App id (not 15368). A pull request workflow
+# that posts merge-gate as Actions does not satisfy the ruleset.
 permissions:
   contents: read
-  checks: write
-  pull-requests: read
 
 jobs:
   record:
@@ -46,8 +47,9 @@ jobs:
       - run: npm ci
       - name: Post merge-gate
         env:
-          GITHUB_TOKEN: ${{ github.token }}
-          GH_APP_ID: ${{ vars.GH_APP_ID }}
+          GH_APP_ID: ${{ secrets.GH_APP_ID }}
+          GH_APP_PRIVATE_KEY: ${{ secrets.GH_APP_PRIVATE_KEY }}
+          GH_APP_INSTALLATION_ID: ${{ secrets.GH_APP_INSTALLATION_ID }}
           GH_APP_SLUG: ${{ vars.GH_APP_SLUG }}
           CODEX_REVIEWER_LOGIN: ${{ vars.CODEX_REVIEWER_LOGIN }}
           GITHUB_EVENT_NAME: ${{ github.event_name }}

@@ -98,8 +98,10 @@ describe('main ruleset', () => {
     expect(checks.parameters.strict_required_status_checks_policy).toBe(true);
     expect(checks.parameters.required_status_checks).toEqual([
       { context: 'verify', integration_id: 15368 },
-      { context: 'merge-gate', integration_id: 15368 },
+      { context: 'merge-gate', integration_id: 0 },
     ]);
+    const gate = checks.parameters.required_status_checks.find((c: { context: string }) => c.context === 'merge-gate');
+    expect(gate.integration_id).not.toBe(15368);
     const pr = ruleset.rules.find((r: { type: string }) => r.type === 'pull_request');
     expect(pr.parameters.dismiss_stale_reviews_on_push).toBe(true);
     expect(pr.parameters.required_review_thread_resolution).toBe(true);
