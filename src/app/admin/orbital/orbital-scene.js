@@ -908,6 +908,7 @@ export async function mountOrbital(root, fetchState, actions) {
       }
     }
     const a4 = agentState(agents.agent4), inReview = items.filter(i => phaseOf(i) === 'review').length;
+    // TODO: this pill still shows agent4 (Max). Codex has no station state of its own yet, so the dock cannot show Codex's review state without new data.
     const rl = document.querySelector('#labels .lab3d[data-key="review"] .st'); if (rl) { rl.className = 'status st st-' + a4.st; rl.textContent = inReview ? `Reviewing ${inReview}` : STAT_TXT[a4.st]; }
     if (G.ok) { G.docks.review.scan.visible = inReview > 0; G.sweep.visible = inReview > 0; }
     const n = items.filter(i => phaseOf(i) === 'eric').length;

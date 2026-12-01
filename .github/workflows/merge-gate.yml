@@ -50,7 +50,7 @@ jobs:
     environment: orbital-merge-gate
     if: >-
       (github.event_name != 'check_run' || (github.event.check_run.name != 'merge-gate' && github.event.check_run.name != 'record-merge-gate'))
-      && (github.event_name != 'issue_comment' || (github.event.issue.pull_request && github.event.comment.user.type == 'Bot' && github.event.comment.user.login != 'ecoffie' && (github.event.comment.user.login == 'chatgpt-codex-connector[bot]' || github.event.comment.user.login == vars.CODEX_REVIEWER_LOGIN)))
+      && (github.event_name != 'issue_comment' || (github.event.issue.pull_request && github.event.comment.user.type == 'Bot' && github.event.comment.user.login == 'chatgpt-codex-connector[bot]'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -68,7 +68,6 @@ jobs:
           GH_APP_PRIVATE_KEY: ${{ secrets.GH_APP_PRIVATE_KEY }}
           GH_APP_INSTALLATION_ID: ${{ secrets.GH_APP_INSTALLATION_ID }}
           GH_APP_SLUG: ${{ vars.GH_APP_SLUG }}
-          CODEX_REVIEWER_LOGIN: ${{ vars.CODEX_REVIEWER_LOGIN }}
           GITHUB_EVENT_NAME: ${{ github.event_name }}
           GITHUB_EVENT_PATH: ${{ github.event_path }}
           GITHUB_REPOSITORY: ${{ github.repository }}

@@ -105,9 +105,11 @@ export function unresolvedChangesRequested(reviews: PullReview[], headSha: strin
   return `changes requested by ${blocking.map((r) => r.login).join(', ')} on ${headSha.slice(0, 9)}`;
 }
 
-export function codexLoginOf(login: string | null | undefined): string {
+/** Only the Codex connector bot. Any other login, including a repo-variable override, is refused. */
+export function codexLoginOf(login: string | null | undefined): string | null {
   const who = (login ?? '').trim();
-  return who || DEFAULT_CODEX_LOGIN;
+  if (!who || who === DEFAULT_CODEX_LOGIN) return DEFAULT_CODEX_LOGIN;
+  return null;
 }
 
 function codexAppSlug(login: string): string {
@@ -125,7 +127,53 @@ export function codexVerdictOn(body: string, headSha: string): 'PASS' | 'PASS WI
 }
 
 function unresolvedBlockingFinding(body: string): boolean {
-  return body.split(/\r?\n/).some((line) => /\bP[01]\b/.test(line) && !/\bresolved\b/i.test(line));
+  return body.split(/\r?\n/).some((line) => {
+    if (!/\bP[01]\b/.test(line)) return false;
+    if (/\b(?:unresolved|not\s+resolved)\b/i.test(line)) return true;
+    if (/\bresolved\b/i.test(line)) return false;
+    return true;
+  });
+}
+
+export type NativeCodexVerdict = 'PASS' | 'PASS WITH NITS' | 'FAIL' | null;
+
+/**
+ * Codex's own summary comment. Absent when this is not that comment.
+ * null when it is that comment but it is not a completed verdict for this head
+ * (still running, or a different SHA). 'invalid' when the JSON is missing,
+ * unparsable, or missing a required field: that is not a PASS.
+ */
+export function nativeCodexVerdict(body: string, headSha: string): NativeCodexVerdict | 'invalid' {
+  if (!body.includes('<!-- codex-pull-request-review-summary -->')) return null;
+  const marker = 'codex-review-state:v1';
+  const at = body.indexOf(marker);
+  if (at < 0) return 'invalid';
+  const start = body.indexOf('{', at);
+  if (start < 0) return 'invalid';
+  let depth = 0;
+  let end = -1;
+  for (let i = start; i < body.length; i++) {
+    if (body[i] === '{') depth++;
+    else if (body[i] === '}') {
+      depth--;
+      if (depth === 0) { end = i; break; }
+    }
+  }
+  if (end < 0 || !body.slice(end + 1, end + 12).includes('-->')) return 'invalid';
+  let parsed: unknown;
+  try { parsed = JSON.parse(body.slice(start, end + 1)); } catch { return 'invalid'; }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return 'invalid';
+  const code = (parsed as { code_review?: unknown }).code_review;
+  if (!code || typeof code !== 'object' || Array.isArray(code)) return 'invalid';
+  const rec = code as Record<string, unknown>;
+  if (!('status' in rec) || !('commit_sha' in rec) || !('has_unresolved_findings' in rec) || !('has_any_findings' in rec)) return 'invalid';
+  if (typeof rec.status !== 'string') return 'invalid';
+  if (rec.status !== 'completed') return null;
+  if (typeof rec.commit_sha !== 'string' || !/^[0-9a-fA-F]{40}$/.test(rec.commit_sha)) return 'invalid';
+  if (rec.commit_sha.toLowerCase() !== headSha.toLowerCase()) return null;
+  if (typeof rec.has_unresolved_findings !== 'boolean' || typeof rec.has_any_findings !== 'boolean') return 'invalid';
+  if (rec.has_unresolved_findings) return 'FAIL';
+  return rec.has_any_findings ? 'PASS WITH NITS' : 'PASS';
 }
 
 /**
@@ -137,6 +185,7 @@ export function codexEditTrusted(review: PullReview, login: string | null | unde
   if (review.editUnchecked) return false;
   if (!review.lastEditedAt) return true;
   const who = codexLoginOf(login);
+  if (!who) return false;
   const editor = review.editorLogin ?? '';
   const sameBot = editor === who || (!editor.endsWith('[bot]') && `${editor}[bot]` === who);
   return review.editorType === 'Bot' && sameBot && editor.toLowerCase() !== 'ecoffie';
@@ -155,15 +204,13 @@ export function codexTimestamps(created: string | null | undefined, updated: str
 }
 
 /**
- * Codex counts only as a Bot whose login is exactly CODEX_REVIEWER_LOGIN (default
- * chatgpt-codex-connector[bot]), never ecoffie, and only with a clean verdict line
- * for this head. A review's commit_id must be this head when it has one. A later
- * FAIL, a later P0 or P1, or an unresolved P0/P1 line invalidates an earlier PASS.
- * APPROVED is not how this bot reviews.
+ * Codex counts only as chatgpt-codex-connector[bot]. A verdict line or the native
+ * summary comment (`codex-review-state:v1`) can pass. Any unresolved bot P0/P1
+ * on this head cancels a PASS, including one posted before the verdict.
  */
 export function isCodexActor(review: PullReview, login: string | null | undefined): boolean {
   const who = codexLoginOf(login);
-  if (who.toLowerCase() === 'ecoffie') return false;
+  if (!who) return false;
   if (review.login.toLowerCase() === 'ecoffie') return false;
   if (review.login !== who) return false;
   if (review.userType !== 'Bot') return false;
@@ -171,24 +218,34 @@ export function isCodexActor(review: PullReview, login: string | null | undefine
   return true;
 }
 
+function signalVerdict(body: string, headSha: string): NativeCodexVerdict {
+  const native = nativeCodexVerdict(body, headSha);
+  if (native === 'invalid') return null;
+  const line = codexVerdictOn(body, headSha);
+  if (native === 'FAIL' || line === 'FAIL') return 'FAIL';
+  if (native === 'PASS WITH NITS' || line === 'PASS WITH NITS') return 'PASS WITH NITS';
+  if (native === 'PASS' || line === 'PASS') return 'PASS';
+  return null;
+}
+
 export function codexApproved(reviews: PullReview[], login: string | null | undefined, headSha: string): { ok: boolean; reason: string } {
   const who = codexLoginOf(login);
-  if (who.toLowerCase() === 'ecoffie') return { ok: false, reason: 'CODEX_REVIEWER_LOGIN cannot be ecoffie' };
+  if (!who) return { ok: false, reason: 'Codex reviewer must be chatgpt-codex-connector[bot]' };
   const onHead = reviews.filter((r) => {
     if (!isCodexActor(r, who) || !codexEditTrusted(r, who)) return false;
     if (r.commitId && r.commitId.toLowerCase() !== headSha.toLowerCase()) return false;
     return true;
   }).sort((a, b) => a.submittedAt.localeCompare(b.submittedAt) || a.login.localeCompare(b.login));
-  const verdicts = onHead.filter((r) => codexVerdictOn(r.body ?? '', headSha));
+  const verdicts = onHead.flatMap((r) => {
+    const verdict = signalVerdict(r.body ?? '', headSha);
+    return verdict ? [{ at: r.submittedAt, verdict }] : [];
+  });
   const latest = verdicts.at(-1);
   if (!latest) return { ok: false, reason: `no ${who} verdict on ${headSha.slice(0, 9)}` };
-  const verdict = codexVerdictOn(latest.body ?? '', headSha);
-  if (verdict === 'FAIL') return { ok: false, reason: `${who} verdict on ${headSha.slice(0, 9)} is FAIL` };
-  if (unresolvedBlockingFinding(latest.body ?? '')) return { ok: false, reason: `${who} verdict on ${headSha.slice(0, 9)} has an unresolved P0 or P1` };
-  const laterFinding = onHead.some((r) => r !== latest && r.submittedAt > latest.submittedAt && unresolvedBlockingFinding(r.body ?? ''));
-  if (laterFinding) return { ok: false, reason: `${who} posted a later unresolved P0 or P1 on ${headSha.slice(0, 9)}` };
-  if (verdict !== 'PASS' && verdict !== 'PASS WITH NITS') return { ok: false, reason: `no ${who} verdict on ${headSha.slice(0, 9)}` };
-  return { ok: true, reason: `${who} verdict ${verdict} on ${headSha.slice(0, 9)}` };
+  if (latest.verdict === 'FAIL') return { ok: false, reason: `${who} verdict on ${headSha.slice(0, 9)} is FAIL` };
+  if (onHead.some((r) => unresolvedBlockingFinding(r.body ?? ''))) return { ok: false, reason: `${who} has an unresolved P0 or P1 on ${headSha.slice(0, 9)}` };
+  if (latest.verdict !== 'PASS' && latest.verdict !== 'PASS WITH NITS') return { ok: false, reason: `no ${who} verdict on ${headSha.slice(0, 9)}` };
+  return { ok: true, reason: `${who} verdict ${latest.verdict} on ${headSha.slice(0, 9)}` };
 }
 
 export function ownerApprovalOk(owner: OwnerCheck | null, headSha: string, expected: { appId?: string | null; appSlug?: string | null }): { ok: boolean; reason: string } {

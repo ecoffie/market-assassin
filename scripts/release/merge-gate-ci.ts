@@ -4,7 +4,7 @@
  * so the check_suite event caused by posting the check does not loop.
  *
  *   GH_APP_ID / GH_APP_SLUG     the GitHub App that must have created orbital/owner-approval
- *   CODEX_REVIEWER_LOGIN        GitHub login of the Codex bot. Empty uses chatgpt-codex-connector[bot].
+ *   The Codex reviewer is pinned to chatgpt-codex-connector[bot]. A repo variable cannot change it.
  */
 import { readFileSync } from 'node:fs';
 import { installationToken } from '../../src/lib/orbital/github-app';
@@ -114,7 +114,7 @@ async function main(): Promise<number> {
     appId: process.env.GH_APP_ID || null,
     appSlug: process.env.GH_APP_SLUG || null,
     reviews,
-    codexLogin: process.env.CODEX_REVIEWER_LOGIN || null,
+    codexLogin: null,
   });
   const conclusion = result.pass ? 'success' : 'failure';
   const appId = process.env.GH_APP_ID || '';

@@ -73,7 +73,7 @@ async function openPrs(withVerify: boolean): Promise<OpenPr[] | Unavailable> {
           verify, draft: p.draft, mergeable: pull.mergeable, behind: pull.mergeable_state === 'behind',
           changesRequested: unresolvedChangesRequested(mapped, p.head.sha) !== null,
           independentReview: mapped.some((r) => r.state === 'APPROVED' && r.commitId === p.head.sha && r.login.toLowerCase() !== author.toLowerCase()),
-          codexApproved: codexApproved(mapped, process.env.CODEX_REVIEWER_LOGIN, p.head.sha).ok,
+          codexApproved: codexApproved(mapped, null, p.head.sha).ok,
           tier: merge.tier, needsCodex: merge.needsCodex, needsOwner: merge.needsOwner, ownerApproval: owner_approval,
         });
         return { number: p.number, title: p.title, draft: p.draft, head_sha: p.head.sha, verify, owner_approval, bucket: decided.bucket, outstanding: decided.outstanding, tier_reason: decided.tierReason, updated_at: p.updated_at };

@@ -2,6 +2,58 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_CODEX_LOGIN, GITHUB_ACTIONS_APP_ID, GITHUB_ACTIONS_SLUG, actionsCheckRuns, appCheckRuns, codexApproved, codexTimestamps, evaluateMergeGate, type MergeGateInput, type OwnerCheck, type PullReview } from './merge-gate';
+
+/** Exact summary comment body from market-assassin#1616 comment 7312548077. */
+const NATIVE_SHA = 'e3603c18dc74ef302b879800bf4cc0601f2cffb4';
+const NATIVE_SUMMARY = `<!-- codex-pull-request-review-summary -->
+<!-- codex-review-state:v1 {"code_review":{"commit_sha":"${NATIVE_SHA}","has_any_findings":false,"has_unresolved_findings":false,"status":"completed"},"security_review":{"commit_sha":null,"has_any_findings":null,"has_unresolved_findings":null,"status":null}} -->
+
+<details>
+<summary><strong>Codex Review Summary</strong>: ✅ Completed</summary>
+
+This comment shows the latest Codex review activity on this pull request.
+
+| Review | Status | Commit | Review trigger |
+| --- | --- | --- | --- |
+| 📝 **Code Review** | ✅ **Completed** <relative-time datetime="2026-12-01T13:24:52.331444Z">2026-12-01T13:24:52.331444Z</relative-time> | \`e3603c1\` | Manual request |
+
+
+
+<details> <summary>ℹ️ About Codex in GitHub</summary>
+<br/>
+
+[Your team has set up Codex to review pull requests in this repo](https://chatgpt.com/codex/cloud/settings/general). Reviews are triggered when you
+- Open a pull request for review
+- Mark a draft as ready
+- Comment "@codex review" or "@codex security review".
+
+Codex reacts with 👀 while any review is running, comments if it has suggestions, and reacts with 👍 once all reviews finish with no findings.
+
+</details>
+
+</details>`;
+const NATIVE_RECEIPT = `<!-- codex-review-receipt:v1 -->
+
+Codex Review: Didn't find any major issues. Keep it up!
+
+**Reviewed commit:** \`e3603c18dc\`
+
+<details> <summary>ℹ️ About Codex in GitHub</summary>
+<br/>
+
+[Your team has set up Codex to review pull requests in this repo](https://chatgpt.com/codex/cloud/settings/general). Reviews are triggered when you
+- Open a pull request for review
+- Mark a draft as ready
+- Comment "@codex review".
+
+If Codex has suggestions, it will comment; otherwise it will react with 👍.
+
+
+
+
+Codex can also answer questions or update the PR. Try commenting "@codex address that feedback".
+            
+</details>`;
 import { newestCheck } from './train';
 
 const HEAD = 'a'.repeat(40);
@@ -189,6 +241,51 @@ describe('Codex verdict', () => {
       codex({ submittedAt: '2026-12-01T00:00:00Z' }),
       codex({ submittedAt: '2026-12-01T01:00:00Z', body: 'P1 on an older commit', commitId: OLD }),
     ], null, HEAD).ok).toBe(true);
+    expect(codexApproved([
+      codex({ submittedAt: '2026-12-01T00:00:00Z', body: 'P1 not resolved', commitId: HEAD }),
+      codex({ submittedAt: '2026-12-01T01:00:00Z' }),
+    ], null, HEAD).ok).toBe(false);
+    expect(pass({ body: `Codex verdict: PASS ${HEAD}\nP1 unresolved` }).ok).toBe(false);
+  });
+
+  it('refuses any reviewer login other than the Codex bot', () => {
+    expect(pass().ok).toBe(true);
+    expect(codexApproved([codex()], 'github-actions[bot]', HEAD).ok).toBe(false);
+  });
+});
+
+describe('native Codex summary from #1616', () => {
+  const summary = (body: string, over: Partial<PullReview> = {}): PullReview => ({
+    login: DEFAULT_CODEX_LOGIN,
+    state: 'COMMENTED',
+    commitId: null,
+    submittedAt: '2026-12-01T13:23:42Z',
+    body,
+    userType: 'Bot',
+    appSlug: 'chatgpt-codex-connector',
+    lastEditedAt: '2026-12-01T13:24:53Z',
+    editorLogin: 'chatgpt-codex-connector',
+    editorType: 'Bot',
+    ...over,
+  });
+
+  it('accepts the exact summary on its SHA, including the bot editing Running to Completed', () => {
+    const result = codexApproved([summary(NATIVE_SUMMARY)], null, NATIVE_SHA);
+    expect(result.ok).toBe(true);
+    expect(result.reason).toMatch(/PASS/);
+    expect(result.reason).not.toMatch(/NITS/);
+  });
+
+  it('does not pass on a different SHA, a running review, unresolved findings, a bad JSON, or a non-bot edit', () => {
+    const other = 'f'.repeat(40);
+    expect(codexApproved([summary(NATIVE_SUMMARY)], null, other).ok).toBe(false);
+    expect(codexApproved([summary(NATIVE_SUMMARY.replace('"status":"completed"', '"status":"running"'))], null, NATIVE_SHA).ok).toBe(false);
+    expect(codexApproved([summary(NATIVE_SUMMARY.replace('"has_unresolved_findings":false', '"has_unresolved_findings":true'))], null, NATIVE_SHA).ok).toBe(false);
+    expect(codexApproved([summary(NATIVE_SUMMARY.replace('"has_any_findings":false', '"has_any_findings":true'))], null, NATIVE_SHA).reason).toMatch(/PASS WITH NITS/);
+    expect(codexApproved([summary(NATIVE_SUMMARY.replace('{"code_review":', '{'))], null, NATIVE_SHA).ok).toBe(false);
+    expect(codexApproved([summary(NATIVE_SUMMARY.replace('"has_unresolved_findings":false,', ''))], null, NATIVE_SHA).ok).toBe(false);
+    expect(codexApproved([summary(NATIVE_SUMMARY, { editorLogin: 'ecoffie', editorType: 'User' })], null, NATIVE_SHA).ok).toBe(false);
+    expect(codexApproved([summary(NATIVE_RECEIPT)], null, NATIVE_SHA).ok).toBe(false);
   });
 });
 
