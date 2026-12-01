@@ -1,15 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import nextConfig from '../../../next.config';
 
-// Team tracking links (2026-11-30): getmindy.ai/go/<person>/<channel> must land on the homepage with
-// the person in utm_content and the channel in utm_source, so AttributionTracker records both.
+// Team tracking links (2026-11-30): getmindy.ai/go/<person> (homepage) and /go/<person>/pricing must carry
+// the person in utm_content, so AttributionTracker records who drove each sign-up and trial.
 describe('team /go tracking links', () => {
-  it('redirects /go/:person/:channel to the homepage with per-person UTM tags', async () => {
+  it('sends /go/:person to the homepage and /go/:person/pricing to pricing, tagged with the person', async () => {
     const redirects = await nextConfig.redirects!();
-    const r = redirects.find((x) => x.source === '/go/:person/:channel');
-    expect(r).toBeDefined();
-    expect(r!.permanent).toBe(false);
-    expect(r!.destination).toBe('/?utm_source=:channel&utm_medium=social&utm_campaign=team-posts&utm_content=:person');
-    expect(r!.has).toEqual([{ type: 'host', value: 'getmindy.ai' }]);
+    const idx = (src: string) => redirects.findIndex((x) => x.source === src);
+    const home = redirects[idx('/go/:person')];
+    const pricing = redirects[idx('/go/:person/pricing')];
+    expect(home.destination).toBe('/?utm_source=team&utm_medium=social&utm_campaign=team-posts&utm_content=:person');
+    expect(pricing.destination).toBe('/pricing?utm_source=team&utm_medium=social&utm_campaign=team-posts&utm_content=:person');
+    for (const r of [home, pricing]) {
+      expect(r.permanent).toBe(false);
+      expect(r.has).toEqual([{ type: 'host', value: 'getmindy.ai' }]);
+    }
+    expect(idx('/go/:person/pricing')).toBeLessThan(idx('/go/:person'));
   });
 });
