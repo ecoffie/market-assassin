@@ -323,6 +323,16 @@ describe('§15 Market Intelligence', () => {
     expect(s.limitations.join(' ')).toMatch(/supporting data, not the Government estimate/);
   });
 
+  it('names the exact-phrase amount as the earlier exact-phrase figure', async () => {
+    calls.impl = () => PRICING_OK;
+    const s = await buildSection15(REQ, '541512', S5_OK, S12_OK);
+    const estimates = s.limitations.find((l) => l.startsWith('Estimates / proxies:'));
+    expect(estimates).toContain(
+      'the earlier exact-phrase figure: a lower bound on spending for work described by this exact phrase, not limited to the codes above; it may be zero',
+    );
+    expect(estimates).not.toContain('narrower than the coded market');
+  });
+
   it('does not invent concentration from a degraded coverage set', async () => {
     calls.impl = () => PRICING_OK;
     const s5 = {

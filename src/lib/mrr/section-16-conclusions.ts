@@ -15,7 +15,7 @@
  * Nothing here invents a value: a failed lookup is Unknown, an empty grounded lookup is a measured zero.
  */
 import { callTool } from './mindy-client';
-import { evidence, unknown, value } from './grounding';
+import { evidence, measuredZero, unknown, value } from './grounding';
 import type { EvidenceRef, GroundedField, Requirement } from './types';
 import type { ToolCall } from './mindy-client';
 import type { Section9 } from './section-9-history';
@@ -148,9 +148,9 @@ export async function buildSection16(
       const exhaustive = hasNextPage === false;
       if (vehicleRows.length === 0) {
         vehicles = Array.isArray(returned) && meta?.grounded === true && returnedCount === 0
-          ? ({ state: 'true_zero', value: 0, label: `No base contract vehicles (IDIQ/GWAC/BPA) were found for ${scope} in USASpending. Category Management schedules not recorded there (e.g. GSA MAS orders) were not searched.`, evidence: call.evidence } as unknown as GroundedField<string>)
+          ? measuredZero<string>(`No base contract vehicles (IDIQ/GWAC/BPA) were found for ${scope} in USASpending. Category Management schedules not recorded there (e.g. GSA MAS orders) were not searched.`, call.evidence)
           : Array.isArray(returned) && returnedCount > 0 && exhaustive && meta?.grounded === true
-            ? ({ state: 'true_zero', value: 0, label: `No active base contract vehicles (IDIQ/GWAC/BPA) were found for ${scope} in USASpending: all ${returnedCount} returned have ended. Category Management schedules not recorded there (e.g. GSA MAS orders) were not searched.`, evidence: call.evidence } as unknown as GroundedField<string>)
+            ? measuredZero<string>(`No active base contract vehicles (IDIQ/GWAC/BPA) were found for ${scope} in USASpending: all ${returnedCount} returned have ended. Category Management schedules not recorded there (e.g. GSA MAS orders) were not searched.`, call.evidence)
             : returnedCount > 0
               ? unknown(
                 `The first ${returnedCount} contract vehicles returned for ${scope} have ended, ` +

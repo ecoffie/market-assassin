@@ -21,7 +21,7 @@ vi.mock('./mindy-client', async (orig) => {
 });
 
 import { buildSection16, firstSentence, KO_OWNED_ITEMS, vehicleRowsFrom } from './section-16-conclusions';
-import { evidence, unknown, value } from './grounding';
+import { evidence, measuredZero, unknown, value } from './grounding';
 
 const ev = evidence('fixture', {});
 const NOW = new Date('2026-11-30T00:00:00.000Z');
@@ -62,6 +62,9 @@ describe('§16 vehicles (built first)', () => {
     const empty = await buildSection16(REQ, '541512', S9(), S12(), S15, { now: NOW });
     expect(empty.vehicles.state).toBe('true_zero');
     expect(JSON.stringify(empty.vehicles)).toMatch(/No base contract vehicles/);
+    const emptyLabel = 'No base contract vehicles (IDIQ/GWAC/BPA) were found for NAICS 541512 awarded by Department of Defense in USASpending. Category Management schedules not recorded there (e.g. GSA MAS orders) were not searched.';
+    expect(empty.vehicles).toEqual(measuredZero<string>(emptyLabel, empty.calls[0].evidence));
+    expect(empty.vehicles).toEqual({ state: 'true_zero', value: 0, label: emptyLabel, evidence: empty.calls[0].evidence });
     // a full page (10) of ended vehicles with more matching → not established
     calls.impl = () => ({ contracts: Array.from({ length: 10 }, (_, i) => vehicle(`E${i}`, '2020-01-01', 1)), _meta: { grounded: true, degraded: false, total: 40 } });
     const full = await buildSection16(REQ, '541512', S9(), S12(), S15, { now: NOW });
@@ -73,6 +76,9 @@ describe('§16 vehicles (built first)', () => {
     const ex = await buildSection16(REQ, '541512', S9(), S12(), S15, { now: NOW });
     expect(ex.vehicles.state).toBe('true_zero');
     expect(JSON.stringify(ex.vehicles)).toMatch(/all 3 returned have ended/);
+    const endedLabel = 'No active base contract vehicles (IDIQ/GWAC/BPA) were found for NAICS 541512 awarded by Department of Defense in USASpending: all 3 returned have ended. Category Management schedules not recorded there (e.g. GSA MAS orders) were not searched.';
+    expect(ex.vehicles).toEqual(measuredZero<string>(endedLabel, ex.calls[0].evidence));
+    expect(ex.vehicles).toEqual({ state: 'true_zero', value: 0, label: endedLabel, evidence: ex.calls[0].evidence });
     // a full page whose _meta.total is just the page length, with another page, is not "all of them ended"
     calls.impl = () => ({
       contracts: Array.from({ length: 10 }, (_, i) => vehicle(`P${i}`, '2020-01-01', 1)),
