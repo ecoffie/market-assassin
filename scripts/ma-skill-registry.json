@@ -5,7 +5,8 @@
     "map-contract-verify",
     "data-provenance",
     "cross-surface-parity",
-    "encode-post-fix-lesson"
+    "encode-post-fix-lesson",
+    "mindy-verification"
   ],
   "mapContract": {
     "browser": [
@@ -124,6 +125,51 @@
     "gates": [
       "scripts/audit-repair-ledger.mjs",
       ".githooks/pre-push"
+    ]
+  },
+  "mindyVerification": {
+    "commands": [
+      ".claude/commands/verify-mindy.md"
+    ],
+    "docs": [
+      "docs/agents/verification.md",
+      "docs/agents/data-integrity.md",
+      "docs/agents/release-and-worktrees.md",
+      ".claude/commands/verify-prod.md"
+    ],
+    "askMindy": [
+      ".claude/skills/verify-ask-mindy/SKILL.md",
+      "scripts/ask-mindy-baseline.mts",
+      "tests/fixtures/ask-mindy-regression.json",
+      "tests/fixtures/ask-mindy-competition.json"
+    ],
+    "appMap": [
+      ".cursor/skills/map-contract-verify/SKILL.md",
+      "scripts/acceptance/map-consistency.mts",
+      "scripts/verify-maps-account.mjs",
+      "scripts/verify-map-chrome.mjs",
+      "scripts/browser-verify.mjs",
+      "scripts/verify-filter-contract.mjs",
+      "scripts/journey-anonymous.mjs",
+      "scripts/journey-authenticated.mjs",
+      "scripts/journey-mobile.mjs"
+    ],
+    "dataCore": [
+      "scripts/data-integrity-gates.mjs",
+      "scripts/verify-oracles.mjs",
+      "scripts/daily-acquisition-scorecard.mjs",
+      "scripts/verify-live.mjs",
+      "scripts/db.mjs",
+      "scripts/verify-migration.ts"
+    ],
+    "designOutput": [
+      "scripts/acceptance/map-report-pane.mjs",
+      "scripts/acceptance/ask-mindy-viewports.mjs",
+      "scripts/acceptance/poteto-market-report-presentation.mts",
+      "scripts/documents/render-fixture.ts"
+    ],
+    "prodProof": [
+      "scripts/release/prod-check.ts"
     ]
   }
 }
