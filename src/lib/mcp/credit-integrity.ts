@@ -136,6 +136,7 @@ export const REQUIRED_ONE_OF: Readonly<Record<string, readonly string[]>> = {
   lookup_sam_entity: ['uei', 'name'],
   match_company_to_pathways: ['uei', 'company_name', 'cage', 'cai'],
   understand_customer: ['notice_id', 'agency'],
+  get_agency_intel: ['agency', 'program_keyword'],
   derive_company_keywords: ['description', 'past_performance', 'capabilities', 'code_titles'],
   extract_compliance_matrix: ['notice_id', 'rfp_text'],
   extract_statement_of_work: ['notice_id', 'rfp_text'],
@@ -143,6 +144,8 @@ export const REQUIRED_ONE_OF: Readonly<Record<string, readonly string[]>> = {
   search_agency_opps_by_office: ['agency', 'dodaac'],
   // A nationwide all-industry office ranking is refused by the tool itself; refuse it here first.
   get_buying_offices: ['state', 'naics', 'psc'],
+  // Events need a buyer or a place: agency, or a state / "City, ST" location filter (2026-11-27).
+  search_federal_events: ['agency', 'state', 'near'],
   get_current_acquisition_intelligence: [
     'agency', 'office', 'dodaac', 'capability', 'keywords', 'naics', 'psc', 'notice_ids', 'contract_ids', 'piids',
   ],

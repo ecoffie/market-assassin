@@ -25,6 +25,7 @@ import { reportCronOutcome } from '@/lib/cron-self-report';
 import { capNewEvents, NEW_SAM_EVENTS_PER_RUN } from '@/lib/events/capture-plan';
 import { extractCapturedLinks, linkColumns, samNoticeSourceUrl } from '@/lib/events/event-links';
 import { collectSbaEvents } from '@/lib/events/sba-calendar';
+import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
 
 export const maxDuration = 300;
 
@@ -80,7 +81,7 @@ export async function GET(request: NextRequest) {
   const dryRun = searchParams.get('dry_run') === 'true';
 
   const isAuthorized =
-    password === ADMIN_PASSWORD || cronSecret === process.env.CRON_SECRET;
+    password === ADMIN_PASSWORD || hasValidCronSecret(request);
 
   if (!isAuthorized) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });

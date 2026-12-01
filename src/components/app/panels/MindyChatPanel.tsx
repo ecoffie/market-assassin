@@ -8,22 +8,37 @@
  * resumable history).
  *
  * Layout: thin header → scrolling message list (auto-scroll on new) →
- * sticky input row. Empty state shows 4 starter prompt chips.
+ * sticky input row. Empty state is blank (no starter prompt ideas).
  *
  * Streaming render: tokens flush into the in-progress assistant
  * bubble as they arrive. After the stream emits `citations`, those
  * render as a small footer under that bubble.
  */
 
+import { canBrowseKnowledgeBase } from '@/lib/knowledge-base/access';
 import { customerErrorMessage, CUSTOMER_ERROR_MESSAGES } from '@/lib/chat/customer-errors';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Menu, MessageCircle, BookOpen, Lock, FileText, X } from 'lucide-react';
 import type { AppTier, AppPanel } from '../UnifiedSidebar';
 import { authedFetch } from '../authHeaders';
 import { ChatAttachments } from '../chat/ChatAttachments';
+import { MyDocumentsPicker, type PickedVaultDoc } from '../chat/MyDocumentsPicker';
+import { ConnectedFiles, type ConnectedFile } from '../chat/ConnectedFiles';
+import type { GeneratedDownloadFile } from '../chat/GeneratedDownloadChips';
+import { NavActionCard } from '../chat/NavActionCard';
+import { parseNavAction, type NavAction } from '@/lib/app/nav-destinations';
+import { ChatReportPreview, validReportId, type ChatInlineReport, type ChatSavedReport } from '../chat/ChatReportPreview';
 import { useVaultCapabilities } from '../chat/useVaultCapabilities';
+import { useChatCapabilities } from '../chat/useChatCapabilities';
+import { ChatScreenshots } from '../chat/ChatScreenshots';
+import {
+  prepareScreenshot, imageFilesFrom, screenshotsField, screenshotMarker,
+  SCREENSHOT_MAX_COUNT, SCREENSHOT_MESSAGES, SCREENSHOT_DEFAULT_PROMPT, screenshotRefusalNote, screenshotsFit, type PreparedScreenshot,
+} from '@/lib/chat/screenshot-client';
+import { ResearchProgressView } from '../chat/ResearchProgressView';
+import { researchTagFromEvent, cleanResearchLabel } from '@/lib/chat/research-mode-tag';
+import { addProgress, startProgress, type ResearchProgress } from '@/lib/chat/research-progress';
 import { UpgradeModal } from '../UpgradeModal';
-import { DEFAULT_STARTER_PROMPTS } from '@/lib/chat/starter-prompts';
 import { renderSafeMarkdown } from '@/lib/chat/safe-markdown';
 import { startProposalFromNotice } from '@/lib/chat/start-proposal';
 import {
@@ -77,6 +92,21 @@ interface ChatMessage {
   notices?: string[];   // server notices: data tools unavailable, a lookup failed, answer cut off
   /** P3: the compact source ledger returned with this answer; re-sent with history so "#12" resolves. */
   ledger?: unknown;
+  /** W2: create_document files saved this turn — in-chat download chips mint signed URLs on click. */
+  deliverables?: GeneratedDownloadFile[];
+  deliverablePdfNote?: string | null;
+  /** Ask Mindy "take me to…": navigation cards proposed this turn (app.navigate, at most 3). Never auto-run. */
+  navActions?: NavAction[];
+  /** Packaged generate_market_report: the rendered report HTML, read in the chat (not persisted in History). */
+  report?: ChatInlineReport;
+  /** A packaged market report in a reopened conversation: History keeps its id and title; the pane reloads it. */
+  savedReport?: ChatSavedReport;
+  /** "Research · Beta": set by the turn's mode event, or by History for a saved research answer. */
+  modeLabel?: string;
+  /** Live research steps for this turn ('progress' events). Not persisted; the answer is what History keeps. */
+  progress?: ResearchProgress;
+  /** When the answer started arriving: the research summary's elapsed time stops here. */
+  progressDoneAt?: number;
 }
 
 
@@ -86,10 +116,15 @@ interface ChatMessage {
 // chat history readable without a backfill migration. Also collapses
 // any trailing space or double-space the strip leaves behind.
 export function renderMessageContent(content: string, asMarkdown = false) {
+  // Export lives in the open report pane — never show vault download paths as chat bullets.
   const cleaned = content
     .replace(/\s*\[→\s*[^\]]+\]\s*/g, ' ')
+    .replace(/^\s*[-*•]\s*(?:\[[^\]]*\]\()?\/?api\/app\/vault\/documents\/download[^\n)]*\)?\s*$/gim, '')
+    .replace(/(?:https?:\/\/[^\s)]+)?\/api\/app\/vault\/documents\/download\?[^\s)]+/gi, '')
     .replace(/ {2,}/g, ' ')
-    .replace(/ ([.,;:!?])/g, '$1');
+    .replace(/ ([.,;:!?])/g, '$1')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
   if (!asMarkdown) return <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{cleaned}</span>;
   // Assistant answers: the shared SAFE renderer (src/lib/chat/safe-markdown.ts) HTML-escapes the model text
   // first and only then writes its own markup for a small markdown subset (http(s) links only), so this
@@ -102,6 +137,9 @@ export function renderMessageContent(content: string, asMarkdown = false) {
     />
   );
 }
+
+// At or above this width the history list sits beside the chat; below it, it starts closed and overlays.
+const PHONE_SIDEBAR_QUERY = '(min-width: 768px)';
 
 const MD_CLASSES = [
   'mindy-md [overflow-wrap:anywhere] break-words',
@@ -121,6 +159,8 @@ const MD_CLASSES = [
 ].join(' ');
 
 export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChatPanelProps) {
+  // "Saved to My Documents" under a document Mindy made: in-app jump to Vault → Documents.
+  const openMyDocuments = onPanelChange ? () => onPanelChange('vault', { section: 'documents' }) : undefined;
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [isStreaming, setIsStreaming] = useState(false);
@@ -133,6 +173,43 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
   const isFree = tier === 'free';
   // Attach button: on only when the SERVER says this account may upload (global flag or allowlist).
   const vaultCaps = useVaultCapabilities(email);
+  // Pasted screenshots: on only when the SERVER says it will read them for this account. They live here until
+  // Send, go with exactly one turn, and are never put in history, retries, storage or the Vault.
+  const chatCaps = useChatCapabilities(email);
+  const canPasteShots = chatCaps.screenshots && !isFree;
+  const [shots, setShots] = useState<PreparedScreenshot[]>([]);
+  const [shotNote, setShotNote] = useState<string | null>(null);
+  const shotsRef = useRef<PreparedScreenshot[]>([]);
+  shotsRef.current = shots;
+  useEffect(() => () => { shotsRef.current.forEach((x) => URL.revokeObjectURL(x.previewUrl)); }, []);
+  const addScreenshots = useCallback(async (dt: DataTransfer | null): Promise<boolean> => {
+    const { files, rejectedType } = imageFilesFrom(dt);
+    if (!files.length) {
+      if (rejectedType) setShotNote(SCREENSHOT_MESSAGES.type);
+      return false;
+    }
+    setShotNote(rejectedType ? SCREENSHOT_MESSAGES.type : null);
+    const room = SCREENSHOT_MAX_COUNT - shotsRef.current.length;
+    if (room <= 0) { setShotNote(SCREENSHOT_MESSAGES.count); return true; }
+    if (files.length > room) setShotNote(SCREENSHOT_MESSAGES.count);
+    for (const f of files.slice(0, room)) {
+      const r = await prepareScreenshot(f);
+      if (!r.ok) { setShotNote(SCREENSHOT_MESSAGES[r.reason]); continue; }
+      setShots((prev) => {
+        if (prev.length >= SCREENSHOT_MAX_COUNT) { URL.revokeObjectURL(r.shot.previewUrl); return prev; }
+        return [...prev, r.shot];
+      });
+    }
+    return true;
+  }, []);
+  const removeScreenshot = useCallback((id: string) => {
+    setShots((prev) => {
+      const gone = prev.find((x) => x.id === id);
+      if (gone) URL.revokeObjectURL(gone.previewUrl);
+      return prev.filter((x) => x.id !== id);
+    });
+    setShotNote(null);
+  }, []);
   const [sessionId, setSessionId] = useState<string | null>(null);
   // Attaching a file before the first question needs a conversation id: mint one here; the upload route
   // creates the conversation row only when the file is actually saved.
@@ -145,11 +222,21 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
   // The opportunity this conversation is about (from the Map drawer's "Open in full workspace"). Shown as a
   // removable chip; only its id is sent.
   const [attachedOpp, setAttachedOpp] = useState<AttachedOpportunity | null>(null);
+  // Files picked from a connected Drive / OneDrive (CONNECTED_APPS): signed handles sent with each question.
+  const [connectedFiles, setConnectedFiles] = useState<ConnectedFile[]>([]);
+  // "Use a file from My Documents": Vault documents picked for this conversation (ids sent with each question).
+  const [pickedDocs, setPickedDocs] = useState<PickedVaultDoc[]>([]);
   const [proposalState, setProposalState] = useState<'idle' | 'working' | 'failed'>('idle');
+  // Set when the Map hands off into this workspace — shows "Back to Map" without dropping the session.
+  const [fromMap, setFromMap] = useState(false);
   // Conversation history sidebar.
   const [sessions, setSessions] = useState<Array<{ id: string; title: string | null; message_count: number; updated_at: string }>>([]);
   const [loadingSession, setLoadingSession] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  // Phones: the 240px history list starts closed and, when opened, overlays the chat instead of squeezing it
+  // (open by default it left an 80–150px chat column and widened the page past the screen).
+  const isPhoneWidth = useCallback(() => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && !window.matchMedia(PHONE_SIDEBAR_QUERY).matches, []);
+  useEffect(() => { if (isPhoneWidth()) setSidebarOpen(false); }, [isPhoneWidth]);
   // Document drawer state: when set, opens RagDocDrawer with the
   // requested mindy_rag_documents.id loaded from /api/app/rag-doc.
   const [drawerDocId, setDrawerDocId] = useState<string | null>(null);
@@ -169,35 +256,15 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
     inputRef.current?.focus();
   }, []);
 
-  // Empty-state starter chips. Seeded with the generic v2 set (showcases the Data
-  // Core tools: pipeline · live SAM · contractor intel · Vault); swapped for a
-  // profile-personalized set once /api/app/chat/suggestions returns (their real
-  // NAICS, whether they have pursuits). Never blocks — falls back to generic.
-  const [starterPrompts, setStarterPrompts] = useState<string[]>(DEFAULT_STARTER_PROMPTS);
-  useEffect(() => {
-    if (!email) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        const res = await authedFetch(`/api/app/chat/suggestions?email=${encodeURIComponent(email)}`, email);
-        if (!res.ok) return;
-        const data = await res.json();
-        if (!cancelled && Array.isArray(data?.prompts) && data.prompts.length) {
-          setStarterPrompts(data.prompts);
-        }
-      } catch {
-        // keep the generic set on any failure
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [email]);
-
   // Track whether we've already consumed a voice-pivot seed for this
   // mount so React StrictMode's double-invoke can't fire it twice.
   const seedHandledRef = useRef(false);
 
-  const sendMessage = useCallback(async (rawText: string) => {
-    const text = rawText.trim();
+  const sendMessage = useCallback(async (rawText: string, opts?: { withScreenshots?: boolean }) => {
+    // Only the composer's own Send attaches screenshots; a follow-up chip or a seeded question never does.
+    const turnShots = opts?.withScreenshots && canPasteShots ? shots : [];
+    const typed = rawText.trim();
+    const text = typed || (turnShots.length ? SCREENSHOT_DEFAULT_PROMPT : '');
     if (!text || isStreaming || !email) return;
 
     // Pro gate: don't even send for free users — show the upgrade modal.
@@ -205,6 +272,9 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
       setShowUpgrade(true);
       return;
     }
+
+    // The route caps the images' base64 in total (Vercel body limit): refuse plainly before sending, keep everything.
+    if (turnShots.length && !screenshotsFit(turnShots)) { setShotNote(SCREENSHOT_MESSAGES.total); return; }
 
     // Build the history payload from existing messages BEFORE we mutate state
     const historyForServer = messages
@@ -215,7 +285,8 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
     const userMsg: ChatMessage = {
       id: `u-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       role: 'user',
-      content: text,
+      // The transcript carries a marker, never the image (the server stores the same marker).
+      content: turnShots.length ? `${text}\n\n${screenshotMarker(turnShots.length)}` : text,
     };
     const assistantMsg: ChatMessage = {
       id: `a-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -227,6 +298,9 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
     setMessages(prev => [...prev, userMsg, assistantMsg]);
     setInput('');
     setIsStreaming(true);
+    // Hand the screenshots to this turn: off the composer now; restored only if the server refuses them.
+    let shotsRestored = false;
+    if (turnShots.length) { setShots([]); setShotNote(null); }
 
     const controller = new AbortController();
     abortRef.current = controller;
@@ -241,11 +315,27 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
           email,
           message: text,
           sessionId: sessionId || undefined,
+          // Which surface is asking, so the server offers only /app actions (app-actions/propose.ts).
+          surface: 'app',
           history: historyForServer,
           ...opportunityContextField(attachedOpp),
+          ...(connectedFiles.length ? { connectedFiles: connectedFiles.map((f) => f.handle) } : {}),
+          ...(pickedDocs.length ? { vaultDocuments: pickedDocs.map((d) => d.id) } : {}),
+          ...screenshotsField(turnShots),
         }),
         signal: controller.signal,
       });
+
+      if (turnShots.length && (res.status === 400 || res.status === 413 || res.status === 415 || res.status === 422)) {
+        // The server would not read the screenshot(s). Nothing was answered: drop the optimistic bubbles and give
+        // the customer back exactly what they typed and attached, with a plain note.
+        setMessages(prev => prev.filter(m => m.id !== userMsg.id && m.id !== assistantMsg.id));
+        setInput(rawText);
+        setShots(turnShots);
+        shotsRestored = true;
+        setShotNote(screenshotRefusalNote(await res.json().catch(() => null)));
+        return;
+      }
 
       if (res.status === 403) {
         // Server says Pro-required (e.g. tier prop stale after a downgrade).
@@ -270,6 +360,10 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
       const decoder = new TextDecoder();
       let leftover = '';
       let finalContent = ''; // full answer text — used to fetch contextual follow-ups
+      // Follow-ups only after a real outcome: a downloadable/report, or a finished
+      // Q&A answer. Never invent "what next?" chips while the turn is still gathering.
+      let sawOutcome = false;
+      let turnErrored = false;
 
       while (true) {
         const { done, value } = await reader.read();
@@ -284,26 +378,74 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
           if (!payload) continue;
           try {
             const evt = JSON.parse(payload);
-            if (evt.type === 'session' && evt.sessionId) {
+            if (evt.type === 'mode') {
+              const label = researchTagFromEvent(evt);
+              if (label) setMessages(prev => prev.map(m => m.id === assistantMsg.id ? { ...m, modeLabel: label } : m));
+            } else if (evt.type === 'session' && evt.sessionId) {
               setSessionId(evt.sessionId);
             } else if (evt.type === 'token' && typeof evt.content === 'string') {
               finalContent += evt.content;
               setMessages(prev => prev.map(m =>
-                m.id === assistantMsg.id ? { ...m, content: m.content + evt.content } : m
+                m.id === assistantMsg.id
+                  ? { ...m, content: m.content + evt.content, ...(m.progress && !m.progressDoneAt ? { progressDoneAt: Date.now() } : {}) }
+                  : m
               ));
+            } else if (evt.type === 'action') {
+              // Only an app.navigate to a known destination becomes a card; anything else renders nothing.
+              const nav = parseNavAction(evt);
+              if (nav) {
+                setMessages(prev => prev.map(m =>
+                  m.id === assistantMsg.id && !(m.navActions || []).some((a) => a.id === nav.id) && (m.navActions || []).length < 3
+                    ? { ...m, navActions: [...(m.navActions || []), nav] }
+                    : m
+                ));
+              }
+            } else if (evt.type === 'deliverables' && Array.isArray(evt.files)) {
+              const files = (evt.files as GeneratedDownloadFile[]).filter(
+                (f) => f && typeof f.document_id === 'string' && typeof f.format === 'string',
+              );
+              if (files.length) {
+                sawOutcome = true;
+                setMessages(prev => prev.map(m =>
+                  m.id === assistantMsg.id
+                    ? {
+                        ...m,
+                        deliverables: files,
+                        ...(typeof evt.pdf_note === 'string' ? { deliverablePdfNote: evt.pdf_note } : {}),
+                      }
+                    : m
+                ));
+              }
+            } else if (evt.type === 'market_report' && typeof evt.html === 'string' && evt.html) {
+              sawOutcome = true;
+              const report: ChatInlineReport = {
+                html: evt.html,
+                title: typeof evt.title === 'string' && evt.title ? evt.title : 'Market report',
+                url: typeof evt.url === 'string' ? evt.url : null,
+                reportId: validReportId(evt.report_id) ? evt.report_id : null,
+              };
+              setMessages(prev => prev.map(m => m.id === assistantMsg.id ? { ...m, report } : m));
             } else if (evt.type === 'sources' && evt.ledger && typeof evt.ledger === 'object') {
               setMessages(prev => prev.map(m =>
                 m.id === assistantMsg.id ? { ...m, ledger: evt.ledger } : m
               ));
             } else if (evt.type === 'citations' && Array.isArray(evt.sources)) {
+              if (evt.sources.length) sawOutcome = true;
               setMessages(prev => prev.map(m =>
                 m.id === assistantMsg.id ? { ...m, citations: evt.sources } : m
               ));
-            } else if ((evt.type === 'notice' || evt.type === 'truncated') && typeof evt.message === 'string') {
+            } else if (evt.type === 'progress' && typeof evt.message === 'string') {
+              // A research step, not a warning: it goes in the progress panel (timer, current step, Show steps).
+              const at = Date.now();
+              setMessages(prev => prev.map(m =>
+                m.id === assistantMsg.id ? { ...m, progress: addProgress(m.progress ?? startProgress(at), evt, at) } : m
+              ));
+            } else if (evt.type === 'notice' && typeof evt.message === 'string') {
               setMessages(prev => prev.map(m =>
                 m.id === assistantMsg.id ? { ...m, notices: [...(m.notices || []), evt.message] } : m
               ));
             } else if (evt.type === 'error') {
+              turnErrored = true;
               setMessages(prev => prev.map(m =>
                 m.id === assistantMsg.id
                   // B2: only messages from the fixed customer-safe table are displayed verbatim.
@@ -321,14 +463,15 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
         }
       }
 
-      // Contextual "what next?" chips — fetched AFTER the answer completes so
-      // they never add latency to the response. Fire-and-forget; no chips on any
-      // failure. Skipped for empty/errored answers.
-      if (finalContent.trim().length > 0) {
+      // Contextual "what next?" chips — only after an outcome lands (files, report,
+      // citations, or a finished Q&A answer). Never while the turn failed or is empty.
+      const answerOutcome = !turnErrored && finalContent.trim().length >= 80;
+      if (sawOutcome || answerOutcome) {
         authedFetch('/api/app/chat/suggestions', email, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, message: text, answer: finalContent }),
+          // The customer's earlier messages, so a next step never asks for something already said (2026-11-22).
+          body: JSON.stringify({ email, message: text, answer: finalContent, earlier: historyForServer.filter((h) => h.role === 'user').slice(-6).map((h) => customerText(String(h.content || ''))) }),
         })
           .then(r => r.json())
           .then(d => {
@@ -345,11 +488,12 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
           : m
       ));
     } finally {
+      if (!shotsRestored) turnShots.forEach((x) => URL.revokeObjectURL(x.previewUrl));
       setIsStreaming(false);
       abortRef.current = null;
       inputRef.current?.focus();
     }
-  }, [email, isStreaming, messages, sessionId, isFree, attachedOpp]);
+  }, [email, isStreaming, messages, sessionId, isFree, attachedOpp, connectedFiles, pickedDocs, canPasteShots, shots]);
 
   // --- Conversation history ----------------------------------------
   const loadSessions = useCallback(async () => {
@@ -378,18 +522,38 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
       const res = await authedFetch(`/api/app/chat-sessions?email=${encodeURIComponent(email)}&sessionId=${encodeURIComponent(sid)}`, email);
       const data = await res.json().catch(() => null);
       if (data?.success) {
-        setMessages((data.messages || []).map((m: { id: string; role: 'user' | 'assistant'; content: string; cited_sources?: CitedSource[] }) => ({
-          id: m.id,
-          role: m.role,
-          content: m.content,
-          citations: Array.isArray(m.cited_sources) ? m.cited_sources : undefined,
-        })));
+        setMessages((data.messages || []).map((m: {
+          id: string;
+          role: 'user' | 'assistant';
+          content: string;
+          cited_sources?: CitedSource[];
+          deliverables?: { files?: GeneratedDownloadFile[]; pdf_note?: string };
+          market_report?: { report_id?: unknown; title?: unknown };
+          research_mode?: { label?: unknown };
+        }) => {
+          const files = Array.isArray(m.deliverables?.files)
+            ? m.deliverables!.files!.filter((f) => f && typeof f.document_id === 'string' && typeof f.format === 'string')
+            : undefined;
+          return {
+            id: m.id,
+            role: m.role,
+            content: m.content,
+            citations: Array.isArray(m.cited_sources) ? m.cited_sources : undefined,
+            ...(files?.length ? { deliverables: files } : {}),
+            ...(typeof m.deliverables?.pdf_note === 'string' ? { deliverablePdfNote: m.deliverables.pdf_note } : {}),
+            ...(m.role === 'assistant' && validReportId(m.market_report?.report_id)
+              ? { savedReport: { id: m.market_report!.report_id as string, title: typeof m.market_report?.title === 'string' && m.market_report.title ? m.market_report.title.slice(0, 160) : 'Market report' } }
+              : {}),
+            ...(m.role === 'assistant' && m.research_mode ? { modeLabel: cleanResearchLabel(m.research_mode.label) } : {}),
+          };
+        }));
         setSessionId(sid);
+        if (isPhoneWidth()) setSidebarOpen(false);
       }
     } catch { /* non-fatal */ } finally {
       setLoadingSession(false);
     }
-  }, [email, loadingSession, sessionId]);
+  }, [email, loadingSession, sessionId, isPhoneWidth]);
 
   // Drop a Map selection the customer explicitly dismissed (chip X / New chat) so remount does not re-attach it.
   const clearMapSelectedOpp = useCallback(() => {
@@ -401,10 +565,13 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
     setMessages([]);
     setSessionId(null);
     setAttachedOpp(null);
+    setConnectedFiles([]);
+    setPickedDocs([]);
     try { sessionStorage.removeItem(LAST_CHAT_SESSION_KEY); } catch { /* unavailable */ }
     clearMapSelectedOpp();
+    if (isPhoneWidth()) setSidebarOpen(false);
     inputRef.current?.focus();
-  }, [clearMapSelectedOpp]);
+  }, [clearMapSelectedOpp, isPhoneWidth]);
 
   // Delete a conversation from history.
   const deleteSession = useCallback(async (sid: string) => {
@@ -460,15 +627,19 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
     let handoffRaw: string | null = null;
     let mapRaw: string | null = null;
     let lastRaw: string | null = null;
+    let fromMapFlag = false;
     try {
       handoffRaw = sessionStorage.getItem(CHAT_HANDOFF_KEY);
       if (handoffRaw) sessionStorage.removeItem(CHAT_HANDOFF_KEY);
       mapRaw = sessionStorage.getItem(MAP_SELECTED_OPP_KEY);
       lastRaw = sessionStorage.getItem(LAST_CHAT_SESSION_KEY);
+      fromMapFlag = sessionStorage.getItem('mindy_chat_from_map') === '1';
+      if (fromMapFlag) sessionStorage.removeItem('mindy_chat_from_map');
     } catch { /* sessionStorage unavailable */ }
     const h = parseChatHandoff(handoffRaw);
     const mapOpp = parseMapSelectedOpp(mapRaw);
     const lastSid = parseLastChatSessionId(lastRaw);
+    if (fromMapFlag || h || mapOpp) setFromMap(true);
     if (h?.opportunity) setAttachedOpp(h.opportunity);
     else if (mapOpp) setAttachedOpp(mapOpp);
     if (h?.sessionId) openSession(h.sessionId);
@@ -498,7 +669,23 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
     if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
     if (e.shiftKey) return;
     e.preventDefault();
-    if (!isStreaming) sendMessage(input);
+    if (!isStreaming) sendMessage(input, { withScreenshots: true });
+  };
+
+  const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    if (!canPasteShots || isStreaming) return;
+    const hasFile = Array.from(e.clipboardData?.items || []).some((i) => i.kind === 'file');
+    if (!hasFile) return; // ordinary text paste
+    e.preventDefault();
+    void addScreenshots(e.clipboardData);
+  };
+  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    if (!canPasteShots || isStreaming || !e.dataTransfer?.files?.length) return;
+    e.preventDefault();
+    void addScreenshots(e.dataTransfer);
+  };
+  const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
+    if (canPasteShots && Array.from(e.dataTransfer?.types || []).includes('Files')) e.preventDefault();
   };
 
   const handleStop = () => {
@@ -515,10 +702,11 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
   }
 
   return (
-    <div className="flex h-[calc(100vh-73px)] bg-ground-deep text-white">
+    // dvh tracks the visible area under mobile browser toolbars (100vh is taller than what is on screen).
+    <div className="relative flex h-[calc(100dvh-73px)] bg-ground-deep text-white">
       {/* Conversation history sidebar */}
       {sidebarOpen && (
-        <aside className="w-60 shrink-0 border-r border-surface bg-ground/40 flex flex-col">
+        <aside className="absolute inset-y-0 left-0 z-20 w-60 max-w-[85%] shadow-xl bg-ground-deep md:static md:max-w-none md:shadow-none md:bg-ground/40 shrink-0 border-r border-surface flex flex-col">
           <div className="p-3 shrink-0">
             <button
               onClick={startNewChat}
@@ -561,9 +749,9 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
       {/* Main chat column */}
       <div className="flex flex-col flex-1 min-w-0">
       {/* Header */}
-      <header className="px-6 py-3 border-b border-surface bg-ground-deep/95 backdrop-blur shrink-0">
-        <div className="flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
+      <header className="px-4 md:px-6 py-3 [@media(max-height:500px)]:py-1.5 border-b border-surface bg-ground-deep/95 backdrop-blur shrink-0">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <div className="flex items-center gap-3 min-w-0">
             <button
               onClick={() => setSidebarOpen(o => !o)}
               className="inline-flex items-center text-muted hover:text-white p-1 rounded hover:bg-surface transition-colors"
@@ -577,15 +765,26 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
                 <h1 className="inline-flex items-center gap-1.5 text-lg font-semibold"><MessageCircle className="h-5 w-5 shrink-0 text-accent" strokeWidth={2} /> Mindy Chat</h1>
                 <span className="text-[10px] font-semibold tracking-wider px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/30">BETA</span>
               </div>
-              <p className="text-xs text-faint mt-0.5">
-                Ask anything about federal contracting. Mindy cites her sources from your 8-year knowledge base.
+              <p className="text-xs text-faint mt-0.5 [@media(max-height:500px)]:hidden">
+                Ask anything about federal contracting. Mindy cites her sources from live federal data.
               </p>
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">
+            {fromMap && onPanelChange && (
+              <button
+                type="button"
+                data-testid="back-to-map"
+                onClick={() => onPanelChange('map')}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-200 hover:text-white px-3 py-1.5 rounded border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/15 transition-colors"
+                title="Return to the Opportunity Map — this conversation stays in History"
+              >
+                ← Back to Map
+              </button>
+            )}
             {/* KB entry point (Eric: KB lives off the sidebar; reached from chat
                 where its citations come from). */}
-            {onPanelChange && (
+            {onPanelChange && canBrowseKnowledgeBase(email) && (
               <button
                 onClick={() => onPanelChange('knowledge-base')}
                 className="inline-flex items-center gap-1.5 text-xs text-muted hover:text-slate-200 px-3 py-1.5 rounded border border-hairline hover:border-slate-600 transition-colors"
@@ -607,7 +806,7 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
       </header>
 
       {/* Message list */}
-      <div ref={scrollRef} className="flex-1 overflow-y-auto px-6 py-6">
+      <div ref={scrollRef} data-testid="chat-scroll" className="flex-1 min-h-[7rem] overflow-y-auto px-4 md:px-6 py-6 [@media(max-height:500px)]:py-3">
         {isFree && messages.length === 0 ? (
           // Pro-locked empty state — Mindy Chat retrieves from the proprietary
           // knowledge base, so it's a Pro feature. Show the value + a CTA.
@@ -620,8 +819,8 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
               <h2 className="text-xl font-semibold text-white mb-1">Mindy Chat is a Pro feature</h2>
               <p className="text-sm text-muted max-w-lg mx-auto">
                 Ask Mindy anything about federal contracting and get a straight answer,
-                grounded in 743 podcast interviews, real proposal templates, and 8 years
-                of teaching — with her sources cited.
+                grounded in live federal data (open opportunities, award history, recompetes
+                and forecasts), with her sources cited.
               </p>
             </div>
             <div className="text-center">
@@ -632,64 +831,58 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
                 Upgrade to Pro to chat
               </button>
             </div>
-            <div className="mt-6 grid grid-cols-1 md:grid-cols-2 gap-3 opacity-50 pointer-events-none">
-              {starterPrompts.map((prompt: string) => (
-                <div
-                  key={prompt}
-                  className="text-left rounded-lg border border-surface bg-ground/50 p-4"
-                >
-                  <div className="text-sm text-ink-soft">{prompt}</div>
-                </div>
-              ))}
-            </div>
           </div>
         ) : messages.length === 0 ? (
-          <div className="max-w-2xl mx-auto pt-12">
-            <div className="text-center mb-8">
-              <MessageCircle className="h-10 w-10 mx-auto mb-3 text-accent" strokeWidth={1.5} />
-              <h2 className="text-xl font-semibold text-white mb-1">What do you want to know?</h2>
-              <p className="text-sm text-muted">
-                Mindy draws on 743 podcast interviews, real proposal templates, and 8 years of federal contracting teaching.
-              </p>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {starterPrompts.map((prompt: string) => (
-                <button
-                  key={prompt}
-                  onClick={() => sendMessage(prompt)}
-                  disabled={isStreaming}
-                  className="text-left rounded-lg border border-surface bg-ground/50 hover:border-purple-500/40 hover:bg-purple-500/5 transition-colors p-4 group disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  <div className="text-sm text-slate-200 group-hover:text-white">{prompt}</div>
-                </button>
-              ))}
-            </div>
-          </div>
+          // Blank start — no starter chips, no how-to, no prompt ideas. The input is the product.
+          <div className="flex-1" data-testid="ask-mindy-blank" aria-hidden />
         ) : (
           <div className="max-w-3xl mx-auto space-y-6">
             {messages.map(msg => (
               <div key={msg.id} className={msg.role === 'user' ? 'flex justify-end' : 'flex justify-start'}>
                 <div className={msg.role === 'user'
                   ? 'max-w-[80%] rounded-2xl rounded-tr-md bg-surface border border-hairline px-4 py-3'
-                  : 'max-w-[85%]'
+                  : (msg.report || msg.deliverables?.length) ? 'w-full' : 'max-w-[85%]'
                 }>
                   {msg.role === 'assistant' && (
                     <div className="flex items-center gap-2 mb-1.5">
                       <span className="text-xs font-semibold text-purple-300">Mindy</span>
+                      {msg.modeLabel && (
+                        <span data-testid="research-beta-tag" className="rounded-full border border-purple-400/40 bg-purple-500/10 px-2 py-0.5 text-[10.5px] font-medium text-purple-200">
+                          {msg.modeLabel}
+                        </span>
+                      )}
                       {msg.isStreaming && (
                         <span className="inline-block w-1.5 h-1.5 rounded-full bg-purple-400 animate-pulse" />
                       )}
                     </div>
+                  )}
+                  {/* Report first; Export lives in the open pane header (Claude/ChatGPT), not under the answer. */}
+                  {msg.role === 'assistant' && msg.progress && (
+                    <ResearchProgressView progress={msg.progress} running={!!msg.isStreaming && !msg.content && !msg.errored} finishedAt={msg.progressDoneAt} tag={msg.modeLabel} />
+                  )}
+                  {msg.role === 'assistant' && !msg.isStreaming && !msg.errored && email && msg.report && (
+                    <ChatReportPreview email={email} inline={msg.report} files={msg.deliverables} pdfNote={msg.deliverablePdfNote} onOpenDocuments={openMyDocuments} />
+                  )}
+                  {msg.role === 'assistant' && !msg.isStreaming && !msg.errored && email && !msg.report && msg.savedReport && (
+                    <ChatReportPreview email={email} savedReport={msg.savedReport} files={msg.deliverables} pdfNote={msg.deliverablePdfNote} onOpenDocuments={openMyDocuments} />
+                  )}
+                  {msg.role === 'assistant' && !msg.isStreaming && !msg.errored && email && !msg.report && !msg.savedReport && !!msg.deliverables?.length && (
+                    <ChatReportPreview email={email} files={msg.deliverables} pdfNote={msg.deliverablePdfNote} onOpenDocuments={openMyDocuments} />
                   )}
                   <div className={`text-[14.5px] leading-relaxed ${msg.errored ? 'text-red-300' : msg.role === 'user' ? 'text-slate-100' : 'text-slate-200'}`}>
                     {msg.content
                       // A Map conversation's user turn carries the Map view preamble for the model; the
                       // bubble shows only what the customer typed (history still sends msg.content as stored).
                       ? renderMessageContent(msg.role === 'user' ? customerText(msg.content) : msg.content, msg.role === 'assistant' && !msg.errored)
-                      : msg.isStreaming
+                      : msg.isStreaming && !msg.progress
                         ? <span className="text-faint italic">Thinking…</span>
                         : null}
                   </div>
+                  {msg.role === 'assistant' && !msg.isStreaming && !msg.errored && !!msg.navActions?.length && (
+                    <div className="flex flex-wrap gap-2" data-testid="nav-actions">
+                      {msg.navActions.map((a) => <NavActionCard key={a.id} action={a} tier={tier} onPanelChange={onPanelChange} />)}
+                    </div>
+                  )}
                   {msg.role === 'assistant' && !!msg.citations?.length && !msg.isStreaming && (
                     <div className="mt-3 pt-3 border-t border-surface/50">
                       <div className="text-[10px] font-semibold tracking-wider text-faint mb-1.5">SOURCES</div>
@@ -702,6 +895,14 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
                           // Falls back to the inline drawer if navigation isn't
                           // wired.
                           const target = citationTarget(c);
+                          if (target === 'kb' && c.document_id && !canBrowseKnowledgeBase(email)) {
+                            // Customers cannot open corpus documents: the source shows as a plain label.
+                            return (
+                              <span key={i} className="inline-flex items-center gap-1 text-[11px] px-2 py-1 rounded bg-surface/60 border border-hairline/60 text-ink-soft">
+                                <FileText className="h-3 w-3 shrink-0" strokeWidth={2} /> {label}
+                              </span>
+                            );
+                          }
                           if (target === 'kb' && c.document_id) {
                             return (
                               <button
@@ -779,7 +980,7 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
       </div>
 
       {/* Input */}
-      <div className="px-6 py-4 border-t border-surface bg-ground-deep shrink-0">
+      <div className="px-4 md:px-6 py-4 [@media(max-height:500px)]:py-2 border-t border-surface bg-ground-deep shrink-0">
         <div className="max-w-3xl mx-auto">
           {attachedOpp && (
             <div data-testid="attached-opp" className="mb-2 flex items-center gap-2 rounded-lg border border-purple-500/30 bg-purple-500/10 px-3 py-1.5 text-[12.5px] text-purple-100">
@@ -809,13 +1010,23 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
           {vaultCaps.uploads && email && !isFree && (
             <ChatAttachments email={email} sessionId={sessionId} ensureSessionId={ensureSessionId} disabled={isStreaming} />
           )}
-          <div className="relative">
+          {vaultCaps.uploads && email && !isFree && (
+            <MyDocumentsPicker email={email} picked={pickedDocs} onChange={setPickedDocs} disabled={isStreaming} />
+          )}
+          {email && !isFree && (
+            <ConnectedFiles email={email} files={connectedFiles} onChange={setConnectedFiles} disabled={isStreaming} />
+          )}
+          {canPasteShots && (
+            <ChatScreenshots shots={shots} note={shotNote} onRemove={removeScreenshot} disabled={isStreaming} />
+          )}
+          <div className="relative" onDrop={handleDrop} onDragOver={handleDragOver}>
             <textarea
               ref={inputRef}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder={isStreaming ? 'Mindy is thinking…' : 'Ask Mindy anything about federal contracting…'}
+              onPaste={handlePaste}
+              placeholder={isStreaming ? 'Mindy is thinking…' : canPasteShots ? 'Ask Mindy anything — type a company or person, or paste a screenshot…' : 'Ask Mindy anything about federal contracting…'}
               disabled={isStreaming}
               rows={2}
               maxLength={2000}
@@ -831,8 +1042,8 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
                 </button>
               ) : (
                 <button
-                  onClick={() => sendMessage(input)}
-                  disabled={!input.trim()}
+                  onClick={() => sendMessage(input, { withScreenshots: true })}
+                  disabled={!input.trim() && !(canPasteShots && shots.length)}
                   className="px-3 py-1.5 text-xs rounded-md bg-purple-600 hover:bg-purple-500 disabled:bg-surface disabled:text-slate-600 text-white font-medium transition-colors"
                 >
                   Send <span className="text-[10px] text-purple-200">↵</span>
@@ -840,7 +1051,7 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
               )}
             </div>
           </div>
-          <div className="mt-2 flex items-center justify-between text-[11px] text-faint">
+          <div className="mt-2 flex items-center justify-between text-[11px] text-faint [@media(max-height:500px)]:hidden">
             <span>Press <span className="text-muted font-mono">Enter</span> to send, <span className="text-muted font-mono">Shift + Enter</span> for a new line</span>
             <span>{input.length} / 2000</span>
           </div>

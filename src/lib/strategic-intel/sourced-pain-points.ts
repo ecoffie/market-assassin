@@ -54,13 +54,17 @@ export interface AgencyIntelligenceBundle {
   legacy: SourcedPainPoint[];
   /** Sourced first, then legacy — never merged into one provenance class. */
   painPoints: SourcedPainPoint[];
-  /** Legacy priorities only (no living priority pipeline yet). */
+  /** Live agency_priorities_db when that table has rows; otherwise the fixed file. */
   priorities: SourcedPainPoint[];
   meta: {
     sourcedCount: number;
     legacyCount: number;
     legacyPriorityCount: number;
     provenanceAvailable: boolean;
+    /** Which store `priorities` came from. legacyPriorityCount stays the file count so sort inputs that use it do not move. */
+    priorityBasis?: 'live_table' | 'static_file' | 'static_file_live_unmeasured';
+    /** True when the living-table read threw. Empty sourced is not the same thing. */
+    sourcedReadFailed: boolean;
   };
 }
 
@@ -151,19 +155,32 @@ interface InstituteRow {
   publication_date: string | null;
   title: string;
   canonical_agency: string | null;
-  raw: unknown;
+  /** Present only when includeAcquisitionRaw is true. Holds recommendation text. */
+  raw?: unknown;
 }
+
+/** Public institute columns. Omits raw (recommendation / resolution). */
+export const INSTITUTE_SOURCE_PUBLIC_SELECT =
+  'id,document_number,source_url,publication_date,title,canonical_agency';
+
+/** Full institute select used by customer surfaces that show recommendations. */
+export const INSTITUTE_SOURCE_CUSTOMER_SELECT = `${INSTITUTE_SOURCE_PUBLIC_SELECT},raw`;
 
 /**
  * Load living sourced pain points for an agency from canonical tables.
  * Requires service-role (or RLS-open) access to institute_sources + agency_pain_points_db.
+ *
+ * Set includeAcquisitionRaw: false for the scorecard findability path. That
+ * path must not select institute_sources.raw (recommendation text); the
+ * scorecard_reader role is not granted that column.
  */
 export async function loadSourcedPainPointsForAgency(
   agencyQuery: string,
-  opts: { client?: SupabaseClient; limit?: number } = {},
+  opts: { client?: SupabaseClient; limit?: number; includeAcquisitionRaw?: boolean } = {},
 ): Promise<SourcedPainPoint[]> {
   const client = opts.client ?? sb();
   const limit = opts.limit ?? 50;
+  const includeAcquisitionRaw = opts.includeAcquisitionRaw !== false;
   const { canonical, searchKeys } = resolveAgencyQuery(agencyQuery);
   if (searchKeys.length === 0) return [];
 
@@ -186,10 +203,16 @@ export async function loadSourcedPainPointsForAgency(
 
   const byId = new Map<string, InstituteRow>();
   if (sourceIds.length > 0) {
-    const { data: sources, error: sErr } = await client
-      .from('institute_sources')
-      .select('id,document_number,source_url,publication_date,title,canonical_agency,raw')
-      .in('id', sourceIds);
+    // Two literal .select() calls keep the PostgREST client types happy and
+    // keep the scorecard path from asking for raw.
+    const instituteQuery = includeAcquisitionRaw
+      ? client
+        .from('institute_sources')
+        .select('id,document_number,source_url,publication_date,title,canonical_agency,raw')
+      : client
+        .from('institute_sources')
+        .select('id,document_number,source_url,publication_date,title,canonical_agency');
+    const { data: sources, error: sErr } = await instituteQuery.in('id', sourceIds);
     if (sErr) throw new Error(`loadSourcedPainPointsForAgency institute: ${sErr.message}`);
     for (const s of (sources ?? []) as InstituteRow[]) byId.set(s.id, s);
   }
@@ -200,7 +223,7 @@ export async function loadSourcedPainPointsForAgency(
     const inst = sid ? byId.get(sid) : undefined;
     const docNum = inst?.document_number ?? extractDocumentNumber(row.pain_point);
     const url = row.source_url || inst?.source_url || null;
-    const acquired = readAcquiredFields(inst?.raw);
+    const acquired = includeAcquisitionRaw ? readAcquiredFields(inst?.raw) : null;
 
     // Living pipeline cites the source's own wording → SOURCE_FACT.
     // Anything without an Institute id or URL is not promoted to SOURCE_FACT.
@@ -341,25 +364,94 @@ export function loadLegacyPainPointsForAgency(agencyQuery: string, limit = 50): 
 /**
  * THE shared customer read: sourced-first, legacy-fallback, distinguishable.
  */
+export function choosePriorities(
+  table: 'empty' | 'unmeasured' | 'ready',
+  live: SourcedPainPoint[],
+  legacy: SourcedPainPoint[],
+): { priorities: SourcedPainPoint[]; priorityBasis: 'live_table' | 'static_file' | 'static_file_live_unmeasured' } {
+  if (table === 'unmeasured') return { priorities: legacy, priorityBasis: 'static_file_live_unmeasured' };
+  if (live.length > 0) return { priorities: live, priorityBasis: 'live_table' };
+  return { priorities: legacy, priorityBasis: 'static_file' };
+}
+
+async function probePriorityTable(
+  client: SupabaseClient,
+  agencyKeys: string[],
+): Promise<{ table: 'empty' | 'unmeasured' | 'ready'; rows: SourcedPainPoint[] }> {
+  try {
+    const { count, error } = await client.from('agency_priorities_db').select('id', { count: 'exact', head: true });
+    if (error || count == null) return { table: 'unmeasured', rows: [] };
+    if (count === 0) return { table: 'empty', rows: [] };
+    const { data, error: readError } = await client.from('agency_priorities_db')
+      .select('agency, priority_description, source_url, fiscal_year')
+      .in('agency', agencyKeys.length ? agencyKeys : ['__none__'])
+      .limit(40);
+    if (readError) return { table: 'unmeasured', rows: [] };
+    const rows: SourcedPainPoint[] = [];
+    for (const row of (data ?? []) as Array<Record<string, unknown>>) {
+      const text = typeof row.priority_description === 'string' ? row.priority_description.trim() : '';
+      const sourceUrl = typeof row.source_url === 'string' ? row.source_url : null;
+      if (!text || !sourceUrl) continue;
+      rows.push({
+        agency: String(row.agency ?? ''),
+        pain_point: text,
+        source_type: 'other',
+        source_url: sourceUrl,
+        document_number: null,
+        published_at: null,
+        institute_source_id: null,
+        provenance: 'SOURCE_FACT',
+        legacy_source_tag: null,
+      });
+    }
+    return { table: 'ready', rows };
+  } catch {
+    return { table: 'unmeasured', rows: [] };
+  }
+}
+
 export async function getAgencySourcedIntelligence(
   agencyQuery: string,
-  opts: { client?: SupabaseClient; sourcedLimit?: number; legacyLimit?: number } = {},
+  opts: {
+    client?: SupabaseClient;
+    sourcedLimit?: number;
+    legacyLimit?: number;
+    /** Default true. Scorecard findability must pass false (no institute_sources.raw). */
+    includeAcquisitionRaw?: boolean;
+    priorityProbe?: () => Promise<{ table: 'empty' | 'unmeasured' | 'ready'; rows: SourcedPainPoint[] }>;
+  } = {},
 ): Promise<AgencyIntelligenceBundle> {
-  const { canonical } = resolveAgencyQuery(agencyQuery);
+  const { canonical, searchKeys } = resolveAgencyQuery(agencyQuery);
   let sourced: SourcedPainPoint[] = [];
+  let sourcedReadFailed = false;
   try {
     sourced = await loadSourcedPainPointsForAgency(agencyQuery, {
       client: opts.client,
       limit: opts.sourcedLimit ?? 50,
+      includeAcquisitionRaw: opts.includeAcquisitionRaw,
     });
   } catch (err) {
     // Fail open to legacy rather than blanking the customer surface — but never
-    // upgrade legacy to sourced.
+    // upgrade legacy to sourced. The flag keeps a failed read distinct from
+    // a completed read that found no rows.
+    sourcedReadFailed = true;
     console.error('[sourced-pain-points] living read failed:', err);
   }
 
   const legacyBundle = loadLegacyPainPointsForAgency(agencyQuery, opts.legacyLimit ?? 50);
   const legacy = dedupeLegacyAgainstSourced(sourced, legacyBundle.painPoints);
+  let priorityBasis: AgencyIntelligenceBundle['meta']['priorityBasis'] = 'static_file_live_unmeasured';
+  let priorities = legacyBundle.priorities;
+  try {
+    const probe = opts.priorityProbe
+      ? await opts.priorityProbe()
+      : await probePriorityTable(opts.client ?? sb(), searchKeys);
+    const chosen = choosePriorities(probe.table, probe.rows, legacyBundle.priorities);
+    priorities = chosen.priorities;
+    priorityBasis = chosen.priorityBasis;
+  } catch (err) {
+    console.error('[sourced-pain-points] priority table read failed:', err);
+  }
 
   return {
     agency: agencyQuery,
@@ -367,18 +459,25 @@ export async function getAgencySourcedIntelligence(
     sourced,
     legacy,
     painPoints: [...sourced, ...legacy],
-    priorities: legacyBundle.priorities,
+    priorities,
     meta: {
       sourcedCount: sourced.length,
       legacyCount: legacy.length,
       legacyPriorityCount: legacyBundle.priorities.length,
       provenanceAvailable: sourced.length > 0,
+      priorityBasis,
+      sourcedReadFailed,
     },
   };
 }
 
 /** Display helper: string list for surfaces that still need strings, with provenance suffix. */
 export function formatPainPointForDisplay(p: SourcedPainPoint): string {
+  if (p.provenance === 'SOURCE_FACT' && p.source_url && !p.document_number) {
+    let host = 'source';
+    try { host = new URL(p.source_url).host; } catch { /* keep the generic label */ }
+    return `${p.pain_point} (Source: ${host})`;
+  }
   if (p.provenance === 'SOURCE_FACT' && p.document_number && p.source_url) {
     // Claim already carries (Source: GAO-…) from derive; ensure provenance is visible.
     return p.pain_point.includes(p.document_number)

@@ -75,6 +75,10 @@ function boot(opts: { flag: boolean; signedIn?: boolean; accessFails?: boolean; 
 }
 
 describe('Map drawer attach', () => {
+  it('file input accept includes spreadsheet extensions', () => {
+    expect(MAP).toContain('accept=".pdf,.docx,.txt,.xlsx,.xls,.csv"');
+  });
+
   it('server says no (flag off or not allowlisted) → no attach row at all', async () => {
     const { doc, calls, settle } = boot({ flag: false });
     await settle();
@@ -82,10 +86,12 @@ describe('Map drawer attach', () => {
     expect(doc.querySelector('[data-testid="amk-attach"]')).toBeNull();
   });
 
-  it('server says yes → says "Saved privately to your Vault"', async () => {
+  it('server says yes → says "Saved privately" (no Vault push in the attach line)', async () => {
     const { doc, settle } = boot({ flag: true });
     await settle();
-    expect(doc.querySelector('[data-testid="amk-attach"]')?.textContent).toContain('Saved privately to your Vault');
+    const txt = doc.querySelector('[data-testid="amk-attach"]')?.textContent || '';
+    expect(txt).toContain('Saved privately');
+    expect(txt).not.toMatch(/Vault/i);
   });
 
   it('nothing is baked into the page: no window flag turns the row on, and a failed check shows nothing', async () => {

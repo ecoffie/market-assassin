@@ -40,6 +40,9 @@ interface UnifiedSettingsPanelProps {
   tier: AppTier;
   /** Deep link (/app?panel=settings&section=…) — opens the tab holding that card and scrolls to it. */
   initialSection?: SettingsSection;
+  /** The navigation context that carried initialSection. A NEW object re-applies it, so asking for a section while
+   *  Settings is already open (sidebar, Ask Mindy) jumps there even when the section is the same as last time. */
+  sectionRequest?: unknown;
 }
 
 interface SettingsForm {
@@ -61,16 +64,25 @@ interface SettingsForm {
   alert_mode: AlertMode;
 }
 
-export default function UnifiedSettingsPanel({ email, tier, initialSection }: UnifiedSettingsPanelProps) {
+export default function UnifiedSettingsPanel({ email, tier, initialSection, sectionRequest }: UnifiedSettingsPanelProps) {
   useScrollToAnchor(initialSection ? SETTINGS_SECTION_ANCHORS[initialSection] : null);
   // Which tab is open. A deep link's ?section= picks it; if the panel is re-rendered with a
   // different deep link, follow it (render-time sync, no effect).
   const [tab, setTab] = useState<SettingsTab>(() => tabForSection(initialSection));
-  const [tabFor, setTabFor] = useState(initialSection);
-  if (tabFor !== initialSection) {
-    setTabFor(initialSection);
+  const [tabFor, setTabFor] = useState<{ section: SettingsSection | undefined; request: unknown }>({ section: initialSection, request: sectionRequest });
+  if (tabFor.section !== initialSection || (initialSection && tabFor.request !== sectionRequest)) {
+    setTabFor({ section: initialSection, request: sectionRequest });
     setTab(tabForSection(initialSection));
   }
+  // A repeat request for a section re-scrolls to its card (useScrollToAnchor lands once per mount).
+  const firstRequest = useRef(sectionRequest);
+  useEffect(() => {
+    if (!initialSection || sectionRequest === firstRequest.current || typeof document === 'undefined') return;
+    const anchor = SETTINGS_SECTION_ANCHORS[initialSection];
+    if (!anchor) return;
+    const id = window.setTimeout(() => document.getElementById(anchor)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0);
+    return () => window.clearTimeout(id);
+  }, [initialSection, sectionRequest]);
   // Keep the address bar on the open tab (replaceState — no reload, no history entry).
   const switchTab = useCallback((next: SettingsTab) => {
     setTab(next);
@@ -845,6 +857,7 @@ export default function UnifiedSettingsPanel({ email, tier, initialSection }: Un
                 className="h-10 flex-1 rounded-lg border border-hairline bg-ground px-3 text-sm text-white placeholder-faint focus:border-purple-500 focus:outline-none"
               />
               <button
+                data-tip="settings-suggest-codes"
                 onClick={runDescribeSuggest}
                 disabled={describing || !describeText.trim()}
                 className="h-10 shrink-0 rounded-lg bg-purple-600 px-5 text-sm font-semibold text-white hover:bg-purple-500 disabled:opacity-50"
@@ -1410,6 +1423,7 @@ function SaveBar({
     <div className="flex flex-wrap items-center justify-end gap-3">
       {unsaved && !saving && <span className="text-xs text-amber-300">Unsaved changes</span>}
       <button
+        data-tip="settings-save"
         onClick={onSave}
         disabled={saving}
         className="px-5 py-2 bg-purple-600 hover:bg-purple-700 disabled:opacity-60 text-white rounded-lg font-medium transition-colors"
