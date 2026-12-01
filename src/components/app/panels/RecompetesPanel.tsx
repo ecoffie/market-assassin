@@ -1,11 +1,12 @@
 'use client';
 
+import { reportedOffers } from '@/lib/opportunities/offers';
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { MapPin, Landmark, Building2, Flame, Zap, CalendarClock, type LucideIcon } from 'lucide-react';
 import type { AppTier } from '../UnifiedSidebar';
 import { getMIApiHeaders, authedFetch } from '../authHeaders';
 import { SaveToPipelineButton } from '@/components/briefings/SaveToPipelineButton';
-import { formatMindyCurrency } from '@/lib/mindy/formatters';
+import { formatAwardCeiling, formatMindyCurrency, formatReportedAmount } from '@/lib/mindy/formatters';
 import ContractorLink from '../contractors/ContractorLink';
 import { NaicsAutocompleteInput } from '../../codes/NaicsAutocompleteInput';
 import AwardDetailDrawer from '../awards/AwardDetailDrawer';
@@ -21,6 +22,9 @@ import StaleDataBanner from '@/components/app/StaleDataBanner';
 import { resolveEligibleSetAsides } from '@/lib/vault/certifications';
 import { mapLinkForRecompete } from '@/lib/maps/map-links';
 import MindyLoader from '@/components/app/MindyLoader';
+import TabAskBox from '@/components/app/TabAskBox';
+import { isTabAskEnabled, type TabAskCount } from '@/lib/app/tab-ask';
+import { recompetesAskAdapter, type RecompetesAskParams } from '@/lib/app/tab-ask-adapters/recompetes';
 
 interface RecompetesPanelProps {
   email: string | null;
@@ -43,7 +47,8 @@ interface ExpiringContract {
   startDate: string;          // period_of_performance_start — when the incumbent's term began
   expirationDate: string;
   daysUntilExpiration: number;
-  bidsReceived: number;
+  /** Offers received on the current award. null = NOT REPORTED (never 0, never 1). */
+  bidsReceived: number | null;
   competitionLevel: string;
   competitionType: string;
   location: { city?: string; state?: string; zip?: string };
@@ -80,7 +85,8 @@ interface IDVRow {
 
 // The full Contract Summary (#50 award-detail), fetched on drill-down.
 interface AwardDetail {
-  obligated: number; ceiling: number;
+  obligated: number | null; ceiling: number; // obligated null = USASpending omitted it (#2784)
+  ceilingSource?: string | null; // 'not_reported' → ceiling 0 means not reported, never $0
   parentIdvPiid: string | null; parentIdvId: string | null;
   popStart: string | null; popEnd: string | null; popPotentialEnd: string | null;
   recipientCity: string; recipientState: string; recipientCongressionalDistrict: string;
@@ -91,7 +97,8 @@ interface AwardDetail {
 interface ContractSummary {
   totalContracts: number;
   totalValue: number;
-  avgBidsPerContract: number;
+  /** null when no returned contract reports an offer count (unknown, never 0). */
+  avgBidsPerContract: number | null;
   soleSourceContracts: number;
   lowCompetitionContracts: number;
   urgentContracts: number;
@@ -179,18 +186,23 @@ function uniqueStrings(values: Array<string | null | undefined>): string[] {
     .filter(Boolean)));
 }
 
-function getCompetitionLevel(contract: RecompeteApiContract): string {
+/**
+ * Competition signal from the row's own fields. 'unknown' when neither the competition type nor an offer count is
+ * reported — absent data is not "full competition" (it used to return 'full').
+ */
+export function getCompetitionLevel(contract: Pick<RecompeteApiContract, 'competition_type' | 'number_of_offers'>): string {
   const competitionType = (contract.competition_type || '').toLowerCase();
-  const offers = contract.number_of_offers || 0;
+  const offers = reportedOffers(contract.number_of_offers);
 
   if (competitionType.includes('not competed') || competitionType.includes('sole source') || offers === 1) {
     return 'sole_source';
   }
 
-  if (offers > 1 && offers <= 3) {
+  if (offers !== null && offers > 1 && offers <= 3) {
     return 'low';
   }
 
+  if (!competitionType && offers === null) return 'unknown';
   return 'full';
 }
 
@@ -231,7 +243,7 @@ function mapRecompeteContract(contract: RecompeteApiContract): ExpiringContract 
     startDate: contract.period_of_performance_start || '',
     expirationDate,
     daysUntilExpiration: getDaysUntil(expirationDate),
-    bidsReceived: contract.number_of_offers || 0,
+    bidsReceived: reportedOffers(contract.number_of_offers),
     competitionLevel: getCompetitionLevel(contract),
     competitionType: contract.competition_type || contract.recompete_likelihood || 'Recompete candidate',
     location: {
@@ -383,16 +395,16 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
     });
 
     const totalValue = mappedContracts.reduce((sum, contract) => sum + contract.value, 0);
-    const offersWithValues = mappedContracts.filter(contract => contract.bidsReceived > 0);
+    const offersWithValues = mappedContracts.filter((contract): contract is typeof contract & { bidsReceived: number } => contract.bidsReceived !== null);
     const avgBids = offersWithValues.length > 0
       ? offersWithValues.reduce((sum, contract) => sum + contract.bidsReceived, 0) / offersWithValues.length
-      : 0;
+      : null;
 
     setContracts(mappedContracts);
     setSummary({
       totalContracts: mappedContracts.length,
       totalValue,
-      avgBidsPerContract: Math.round(avgBids * 10) / 10,
+      avgBidsPerContract: avgBids === null ? null : Math.round(avgBids * 10) / 10,
       soleSourceContracts: mappedContracts.filter(contract => contract.competitionLevel === 'sole_source').length,
       lowCompetitionContracts: mappedContracts.filter(contract => contract.competitionLevel === 'low').length,
       urgentContracts: mappedContracts.filter(contract =>
@@ -402,6 +414,7 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
         contract.locationMatch === 'hq' || contract.locationMatch === 'service' || contract.locationMatch === 'neighbor'
       ).length,
     });
+    return mappedContracts.length;
   }, []);
 
   // Search the LIVE recompete_opportunities table via /api/recompete.
@@ -417,7 +430,10 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
     months: string,
     competition: string,
     defaults?: SavedProfileDefaults | null,
-  ) => {
+    // Ask Mindy only (OFF unless NEXT_PUBLIC_TAB_ASK=on): the route's existing `state` param and the
+    // asked set-aside lanes. Absent on every other call, so those requests are unchanged.
+    ask?: { state: string; eligibleFor: string[] },
+  ): Promise<TabAskCount> => {
     setSearching(true);
     setError(null);
 
@@ -428,11 +444,14 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
       const codes = uniqueStrings(naics.split(/[, ]+/)).map(extractNaicsCode).filter(Boolean);
       if (codes.length > 0) params.set('naics', codes.join(','));
       params.set('months', months === 'all' ? '60' : months);
+      if (ask?.state) params.set('state', ask.state);
       // Opt-in eligibility narrowing. Sends the user's OWN lanes; the API also
       // keeps every unknown-set-aside contract, so this never hides work whose
       // eligibility we simply don't know.
       const eligible = defaults?.eligibleSetAsides ?? profileDefaults?.eligibleSetAsides ?? [];
-      if (eligibleOnly && eligible.length) params.set('eligibleFor', eligible.join(','));
+      if (ask) {
+        if (ask.eligibleFor.length) params.set('eligibleFor', ask.eligibleFor.join(','));
+      } else if (eligibleOnly && eligible.length) params.set('eligibleFor', eligible.join(','));
       params.set('limit', '200');
       params.set('sort', 'value');
       params.set('order', 'desc');
@@ -451,15 +470,19 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
       // The TRUTHFUL count of vehicles matching these filters server-side — the page
       // below is capped at 200, so this is the only honest "how many are there".
       // `capped` means the server's scan stopped early → the number is a floor ("N+").
-      setMatchTotal(typeof data.pagination?.total === 'number' ? data.pagination.total : null);
-      setMatchCapped(Boolean(data.pagination?.capped));
+      const total = typeof data.pagination?.total === 'number' ? data.pagination.total : null;
+      const capped = Boolean(data.pagination?.capped);
+      setMatchTotal(total);
+      setMatchCapped(capped);
 
       // Prefer the VEHICLE-grouped view (1 card per IDIQ, awardees listed) over
       // raw awardee rows, so a 196-winner vehicle isn't 196 duplicate cards
       // (Eric, Jun 25). Falls back to contracts if vehicles isn't present.
       const source = (data.vehicles?.length ? data.vehicles : data.contracts) || [];
       const mappedContracts = (source as RecompeteApiContract[]).map(mapRecompeteContract);
-      applyFilters(mappedContracts, naics, months, competition, defaults ?? null);
+      const shown = applyFilters(mappedContracts, naics, months, competition, defaults ?? null);
+      // Same "is there more" rule as the panel's own "Showing N of M" line; total unknown ⇒ not claimed.
+      return { shown, more: capped || (total !== null && total > shown) };
     } catch (err) {
       console.error('Contract search error:', err);
       setError('Failed to connect to server');
@@ -470,6 +493,7 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
       setSearching(false);
       setLoading(false);
     }
+    return null;
   }, [applyFilters, email, eligibleOnly, profileDefaults]);
 
   // Fetch task orders (subcontracting targets) on demand. limit=100 + the API
@@ -615,6 +639,49 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
     searchContracts('', 'all', '', null);
   };
 
+  // ── Ask Mindy on this tab (OFF unless NEXT_PUBLIC_TAB_ASK=on) ────────────────────────────────
+  // The question becomes THIS tab's filters and reloads THIS tab's list through /api/recompete; Clear
+  // puts back exactly what was on screen before the first question (filters + rows), with no request.
+  const tabAskOn = isTabAskEnabled();
+  const [askSnapshot, setAskSnapshot] = useState<null | {
+    naics: string; usingProfile: boolean; myStatesOnly: boolean; eligibleOnly: boolean;
+    awardType: 'definitive' | 'task'; contracts: ExpiringContract[]; summary: ContractSummary | null;
+    matchTotal: number | null; matchCapped: boolean; degraded: { servedAt: string | null } | null; error: string | null;
+  }>(null);
+
+  const handleTabAsk = async (p: RecompetesAskParams): Promise<TabAskCount> => {
+    if (!askSnapshot) {
+      setAskSnapshot({
+        naics: naicsFilter, usingProfile: usingProfileDefaults, myStatesOnly, eligibleOnly, awardType,
+        contracts, summary, matchTotal, matchCapped, degraded, error,
+      });
+    }
+    // The answer is an expiring-contracts list, shown unnarrowed by the profile-only toggles (the
+    // asked set-aside travels in the request itself).
+    setAwardType('definitive');
+    setMyStatesOnly(false);
+    setEligibleOnly(false);
+    setUsingProfileDefaults(false);
+    setNaicsFilter(p.naics);
+    return searchContracts(p.naics, monthsFilter, competitionFilter, null, { state: p.state, eligibleFor: p.eligibleFor });
+  };
+
+  const clearTabAsk = () => {
+    if (!askSnapshot) return;
+    setNaicsFilter(askSnapshot.naics);
+    setUsingProfileDefaults(askSnapshot.usingProfile);
+    setMyStatesOnly(askSnapshot.myStatesOnly);
+    setEligibleOnly(askSnapshot.eligibleOnly);
+    setAwardType(askSnapshot.awardType);
+    setContracts(askSnapshot.contracts);
+    setSummary(askSnapshot.summary);
+    setMatchTotal(askSnapshot.matchTotal);
+    setMatchCapped(askSnapshot.matchCapped);
+    setDegraded(askSnapshot.degraded);
+    setError(askSnapshot.error);
+    setAskSnapshot(null);
+  };
+
   const getCompetitionBadge = (level: string) => {
     switch (level) {
       case 'sole_source':
@@ -721,6 +788,10 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
         </div>
       </div>
 
+      {tabAskOn && (
+        <TabAskBox adapter={recompetesAskAdapter} onAsk={handleTabAsk} onClear={clearTabAsk} />
+      )}
+
       {/* Summary Cards — reflect the ACTIVE view (Eric: was stuck on the 804
           expiring numbers when switched to Subcontracting). */}
       {awardType === 'definitive' && visibleSummary && (
@@ -821,7 +892,7 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
           </span>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4">
+        <div data-tip="recompetes-filters" className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4">
           <div>
             <label className="block text-xs text-faint mb-1">NAICS Code(s)</label>
             <NaicsAutocompleteInput
@@ -1068,7 +1139,7 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
                         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                           <div>
                             <div className="text-[10px] uppercase tracking-wider text-faint">Obligated → Ceiling</div>
-                            <div className="text-sm font-semibold text-emerald-300">{formatCurrency(d.obligated)} → {formatCurrency(d.ceiling)}</div>
+                            <div className="text-sm font-semibold text-emerald-300">{formatReportedAmount(d.obligated)} → {formatAwardCeiling(d.ceiling, d.ceilingSource)}</div>
                             <div className="text-[10px] text-slate-600">the real prize size</div>
                           </div>
                           <div>
@@ -1173,7 +1244,7 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
 
                       {/* Title — the whole card toggles now, so this is just the
                           visual affordance (no nested button inside a clickable card). */}
-                      <div className="group mb-1 flex w-full items-start gap-2">
+                      <div data-tip="recompetes-result" className="group mb-1 flex w-full items-start gap-2">
                         <h4 className="text-white font-medium line-clamp-2 group-hover:text-purple-200">
                           {contract.title || 'Contract'}
                         </h4>
@@ -1283,7 +1354,7 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
                       <div className={`text-xs mt-1 ${urgency.text}`}>
                         {contract.daysUntilExpiration} days left
                       </div>
-                      <div className="mt-3 flex flex-col items-end gap-1" onClick={(e) => e.stopPropagation()}>
+                      <div data-tip="recompetes-track" className="mt-3 flex flex-col items-end gap-1" onClick={(e) => e.stopPropagation()}>
                         <div className="text-[11px] uppercase tracking-wider text-slate-600">Add to My Pursuits</div>
                         <SaveToPipelineButton
                           opportunity={{
@@ -1392,7 +1463,7 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
                             </div>
                             <div className="flex justify-between gap-3">
                               <dt className="text-faint">Offers</dt>
-                              <dd className="text-right text-slate-200">{contract.bidsReceived || 'Unknown'}</dd>
+                              <dd className="text-right text-slate-200">{contract.bidsReceived ?? 'Not reported'}</dd>
                             </div>
                             <div className="flex justify-between gap-3">
                               <dt className="text-faint">Expires</dt>

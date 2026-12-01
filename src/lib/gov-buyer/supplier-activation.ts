@@ -98,8 +98,9 @@ export interface OutreachCandidate {
   /** Socioeconomic status, or 'Not certified' — never blank. */
   sbStatus: string;
   relevantPastPerformance: string;
-  awardCount: number;
-  totalObligated: number;
+  /** null = unknown (the activity lookup was degraded), never 0. */
+  awardCount: number | null;
+  totalObligated: number | null;
   /** Observed in the sampled award record for this office? */
   officeAwardObserved: boolean;
   /** POC name + SAM link. NOT contact details — see the file header. */
@@ -139,6 +140,8 @@ function certLabel(certs: string[]): string {
 }
 
 function pastPerformance(e: ScoredEntity): string {
+  // Unknown is never "no history" (CLAUDE.md rule 5): a degraded activity lookup proves nothing about this firm.
+  if (e.awardCount == null || e.totalObligated == null) return 'Award history could not be checked right now';
   if (!e.awardCount) return 'No federal award history on record';
   const usd = '$' + Math.round(e.totalObligated).toLocaleString('en-US');
   return `${e.awardCount} federal award${e.awardCount === 1 ? '' : 's'}, ${usd} obligated`;
@@ -148,10 +151,10 @@ function pastPerformance(e: ScoredEntity): string {
 function whyMatched(e: ScoredEntity, naics: string): string {
   const bits: string[] = [];
   bits.push(e.primaryNaics === naics ? `NAICS ${naics} primary` : `Registered in NAICS ${naics}`);
-  if (e.awardCount) {
+  if (e.awardCount && e.totalObligated != null) {
     bits.push(`${e.awardCount} federal award${e.awardCount === 1 ? '' : 's'} totaling $${Math.round(e.totalObligated).toLocaleString('en-US')}`);
   }
-  if (e.distinctAgencyCount > 1) bits.push(`${e.distinctAgencyCount} agencies`);
+  if (e.distinctAgencyCount != null && e.distinctAgencyCount > 1) bits.push(`${e.distinctAgencyCount} agencies`);
   if (e.certifications.length) bits.push(e.certifications.join(', '));
   if (e.state) bits.push(e.state);
   return bits.join('; ') + '.';

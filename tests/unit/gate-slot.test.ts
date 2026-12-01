@@ -5,7 +5,7 @@
  */
 import { describe, it, expect, afterEach } from 'vitest';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, mkdirSync, chmodSync, rmSync, existsSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, chmodSync, rmSync, existsSync, readdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -97,7 +97,13 @@ describe('gate-slot: queue, never skip', () => {
     const b = holder(env, go);
     // Event-driven: both holders announce HELD; a holder that dies first fails the test with its output.
     await Promise.all([a.held, b.held]);
-    expect(heldSlots(dir)).toHaveLength(2);
+    // On failure, say which slot each run believed it held and what is on disk (the next failure names its cause).
+    const state = () => readdirSync(dir).filter((n) => n.startsWith('slot-')).map((n) => {
+      let pid = '(no pid)';
+      try { pid = readFileSync(path.join(dir, n, 'pid'), 'utf8').trim(); } catch { /* none */ }
+      return `${n}=${pid}`;
+    }).join(', ');
+    expect(heldSlots(dir), `on disk: ${state()}`).toHaveLength(2);
     const cRun = bashLive('gate_slot_acquire && echo GOT', { ...env, MINDY_GATE_SLOT_TIMEOUT_S: '15' });
     // c must be queued behind the two holders before any slot frees up.
     await waitForOutput(cRun.out, /waiting for a gate slot \(2 in use/);
@@ -111,6 +117,65 @@ describe('gate-slot: queue, never skip', () => {
     expect(ra.code).toBe(0);
     expect(rb.code).toBe(0);
   }, 30_000);
+
+  // Root cause of "expected [ 'slot-1' ] to have a length of 2 but got 1" (#2593, #2633; the test ran in ~25 ms, so it
+  // was not slowness): between a holder's mkdir and its pid write, a peer's stale-slot reclaim can remove the dir and
+  // re-create it. The old helper returned "held" anyway, so two runs held ONE slot. A `mkdir` stand-in forces each
+  // interleaving deterministically (no timing): it creates the slot, then plays the peer, once.
+  function racingMkdir(dir: string, peer: 'removes' | 'retakes'): string {
+    const shim = path.join(dir, 'shim-bin');
+    mkdirSync(shim);
+    const realMkdir = ['/bin/mkdir', '/usr/bin/mkdir'].find((p) => existsSync(p))!;
+    const marker = path.join(dir, 'peer-done');
+    // The peer pid must be ALIVE so nothing treats its slot as stale: the test runner's own pid.
+    const peerAct = peer === 'removes'
+      ? `rmdir "$last"`
+      : `rmdir "$last" && ${realMkdir} "$last" && printf '%s\\n' ${process.pid} > "$last/pid"`;
+    writeFileSync(path.join(shim, 'mkdir'), [
+      '#!/bin/sh',
+      `${realMkdir} "$@" || exit $?`,
+      'for last; do :; done',
+      `case "$last" in */slot-1) if [ ! -f "${marker}" ]; then : > "${marker}"; ${peerAct}; fi ;; esac`,
+      'exit 0',
+      '',
+    ].join('\n'));
+    chmodSync(path.join(shim, 'mkdir'), 0o755);
+    return shim;
+  }
+
+  it('a slot removed by a peer between mkdir and the pid write is NOT reported held; the run takes another slot', async () => {
+    const dir = slotDir();
+    const shim = racingMkdir(dir, 'removes');
+    const slots = path.join(dir, 'slots');
+    const r = await bash('gate_slot_acquire && echo "GOT $GATE_SLOT_HELD $(cat "$GATE_SLOT_HELD/pid") $$"', {
+      MINDY_GATE_SLOT_DIR: slots, MINDY_GATE_SLOTS: '2', MINDY_GATE_SLOT_POLL_S: '0.1', MINDY_GATE_SLOT_TIMEOUT_S: '5',
+      PATH: `${shim}:${process.env.PATH ?? ''}`,
+    });
+    expect(existsSync(path.join(dir, 'peer-done'))).toBe(true); // the race really happened
+    expect(r.code).toBe(0);
+    const m = r.out.match(/GOT (\S+) (\d+) (\d+)/);
+    expect(m, r.out).not.toBeNull();
+    expect(path.basename(m![1])).toBe('slot-2');
+    expect(m![2]).toBe(m![3]); // the slot it reports holds ITS pid
+  }, 15_000);
+
+  it('a peer that re-takes the slot first keeps it: the late pid write never overwrites, so one slot never has two holders', async () => {
+    const dir = slotDir();
+    const shim = racingMkdir(dir, 'retakes');
+    const slots = path.join(dir, 'slots');
+    const r = await bash('gate_slot_acquire && echo "GOT $GATE_SLOT_HELD $(cat "$GATE_SLOT_HELD/pid") $$"', {
+      MINDY_GATE_SLOT_DIR: slots, MINDY_GATE_SLOTS: '2', MINDY_GATE_SLOT_POLL_S: '0.1', MINDY_GATE_SLOT_TIMEOUT_S: '5',
+      PATH: `${shim}:${process.env.PATH ?? ''}`,
+    });
+    expect(existsSync(path.join(dir, 'peer-done'))).toBe(true);
+    expect(r.code).toBe(0);
+    const m = r.out.match(/GOT (\S+) (\d+) (\d+)/);
+    expect(m, r.out).not.toBeNull();
+    expect(path.basename(m![1])).toBe('slot-2');
+    expect(m![2]).toBe(m![3]);
+    // The peer still owns slot-1, untouched.
+    expect(readFileSync(path.join(slots, 'slot-1', 'pid'), 'utf8').trim()).toBe(String(process.pid));
+  }, 15_000);
 
   it('a holder that dies before acquiring fails the wait AT ONCE with its own output (no blind timeout)', async () => {
     const dir = slotDir();

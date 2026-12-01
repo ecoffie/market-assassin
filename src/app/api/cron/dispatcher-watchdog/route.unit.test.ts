@@ -16,6 +16,7 @@ type Row = Record<string, unknown>;
 const tables: Record<string, Row[]> = {};
 let incidentsBroken = false;
 let runningReadBroken = false;
+let continuingReadBroken = false;
 
 function builder(table: string) {
   const filters: ((r: Row) => boolean)[] = [];
@@ -31,6 +32,9 @@ function builder(table: string) {
   const exec = async () => {
     if (table === 'ops_incidents' && incidentsBroken) {
       return { data: null, count: null, error: { code: '42P01', message: 'relation "ops_incidents" does not exist' } };
+    }
+    if (table === 'cron_job_runs' && continuingReadBroken && statusEq === 'continuing') {
+      return { data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } };
     }
     if (table === 'cron_job_runs' && runningReadBroken && statusEq === 'running') {
       return { data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } };
@@ -105,9 +109,20 @@ beforeEach(() => {
   sent.length = 0;
   incidentsBroken = false;
   runningReadBroken = false;
+  continuingReadBroken = false;
 });
 
 describe('dispatcher-watchdog incident wiring', () => {
+  it('a failure already owned by an ops incident ([ops-incident] note) opens no second watchdog incident', async () => {
+    seed('2026-10-05T05:59:00Z');
+    tables.cron_job_runs = (tables.cron_job_runs as Array<Record<string, unknown>>).map((r) =>
+      r.job_name === 'epa-source-watch' && r.status === 'timeout' ? { ...r, status: 'error', error: '[ops-incident] credential:X failing' } : r);
+    const r = await (await call('2026-10-05T06:00:29Z')).json();
+    expect(r.failing).toEqual(['saved-search-alerts']);
+    expect(r.opsIncidentOwned).toEqual(['epa-source-watch']);
+    expect(sent[0].text).not.toContain('epa-source-watch');
+  });
+
   it('posts once for the 2026-10-05 failures, then stays silent on later passes', async () => {
     seed('2026-10-05T05:59:00Z');
     const r1 = await (await call('2026-10-05T06:00:29Z')).json();
@@ -180,3 +195,67 @@ describe('dispatcher-watchdog incident wiring', () => {
     expect(r.unclosedError).toContain('statement timeout');
   });
 });
+
+describe('dispatcher-watchdog: stuck handoff (newest run continuing, no later window)', () => {
+  // weekly-alerts-mon fires every 10 min 00:00–00:30, so OVERDUE (single-time schedules only) can never see a
+  // missed final window. A newest run left at `continuing` past timeout + 60 min is the only signal.
+  const seedHandoff = (newest: Array<Record<string, unknown>>) => {
+    tables.cron_jobs = [
+      { job_name: 'weekly-alerts-mon', cron_expr: '0,10,20,30 0 * * 1', enabled: true, last_run_at: '2026-11-30T00:20:00Z', last_status: 'continuing', locked_at: null, timeout_ms: 290000 },
+    ];
+    tables.cron_job_runs = [
+      { job_name: 'weekly-alerts-mon', started_at: '2026-11-30T00:10:00Z', status: 'continuing', error: 'weekly cycle 2026-11-29: handoff, 400 of 1936 eligible pending; the next window continues' },
+      ...newest,
+      { job_name: 'heartbeat', started_at: '2026-11-30T01:59:00Z', status: 'success', error: null },
+    ];
+  };
+  const stale = { job_name: 'weekly-alerts-mon', started_at: '2026-11-30T00:20:00Z', status: 'continuing', error: 'weekly cycle 2026-11-29: handoff, 90 of 1936 eligible pending; the next window continues' };
+
+  it('alarms when the newest run is still continuing past timeout + 60 min (the final window never ran)', async () => {
+    seedHandoff([stale]);
+    const r = await (await call('2026-11-30T02:00:00Z')).json();
+    expect(r.stuckHandoff).toEqual(['weekly-alerts-mon']);
+    expect(r.ok).toBe(false);
+    expect(sent).toHaveLength(1);
+    expect(sent[0].text).toContain('weekly-alerts-mon');
+    expect(sent[0].text).toContain('handed off (continuing) and no later window ran');
+  });
+
+  it('stays quiet while the handoff is fresh (within timeout + 60 min)', async () => {
+    seedHandoff([stale]);
+    vi.setSystemTime(new Date('2026-11-30T00:50:00Z'));
+    tables.cron_job_runs.push({ job_name: 'heartbeat', started_at: '2026-11-30T00:49:00Z', status: 'success', error: null });
+    const r = await (await call('2026-11-30T00:50:00Z')).json();
+    expect(r.stuckHandoff).toEqual([]);
+    expect(sent.filter((m) => (m.text || '').includes('weekly-alerts-mon'))).toHaveLength(0);
+  });
+
+  it('stays quiet once a later window reported success (keyed on the newest run, not last_status)', async () => {
+    seedHandoff([stale, { job_name: 'weekly-alerts-mon', started_at: '2026-11-30T00:30:00Z', status: 'success', error: null }]);
+    const r = await (await call('2026-11-30T02:00:00Z')).json();
+    expect(r.stuckHandoff).toEqual([]);
+  });
+
+  it('the legacy fallback alert names a stuck handoff too', async () => {
+    incidentsBroken = true;
+    seedHandoff([stale]);
+    await call('2026-11-30T02:00:00Z');
+    const legacy = sent.find((m) => (m.subject || '').includes('incident dedupe unavailable'));
+    expect(legacy?.text).toContain('stuck_handoff=[weekly-alerts-mon]');
+  });
+});
+
+describe('dispatcher-watchdog: a failed stuck-handoff read never silences the other alerts', () => {
+  it('reports the stuck-handoff check as UNKNOWN (null + reason) and still alarms on failing jobs', async () => {
+    continuingReadBroken = true;
+    seed('2026-10-05T05:59:00Z');
+    const res = await call('2026-10-05T06:00:29Z');
+    expect(res.status).toBe(200);
+    const r = await res.json();
+    expect(r.stuckHandoff).toBeNull();
+    expect(r.stuckHandoffError).toContain('statement timeout');
+    expect(r.failing.sort()).toEqual(['epa-source-watch', 'saved-search-alerts']);
+    expect(sent).toHaveLength(1);
+  });
+});
+
