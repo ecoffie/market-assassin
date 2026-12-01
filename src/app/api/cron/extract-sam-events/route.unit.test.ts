@@ -20,9 +20,10 @@ const db: {
   deletes: string[][];
   updates: string[][];
   cronLogInsertError: string | null;
+  sbaIdsError: string | null;
 } = {
   sam_opportunities: [], sam_events: [], cron_logs: [], cron_job_runs: [], upserts: [], deletes: [], updates: [],
-  cronLogInsertError: null,
+  cronLogInsertError: null, sbaIdsError: null,
 };
 type Table = 'sam_opportunities' | 'sam_events' | 'cron_logs' | 'cron_job_runs';
 
@@ -32,6 +33,7 @@ function query(table: Table) {
   let lo = 0;
   let hi = Infinity;
   let single = false;
+  let sbaIds = false;
   let op: 'select' | 'upsert' | 'delete' | 'insert' = 'select';
   let payload: Row[] = [];
   const b: Record<string, unknown> = {
@@ -42,6 +44,7 @@ function query(table: Table) {
     is: (col: string, v: unknown) => { filters.push((r) => (v === null ? r[col] == null : r[col] === v)); return b; },
     like: (col: string, pattern: string) => {
       const prefix = pattern.replace(/%/g, '');
+      if (prefix === 'sba:') sbaIds = true;
       filters.push((r) => String(r[col] ?? '').startsWith(prefix));
       return b;
     },
@@ -86,6 +89,7 @@ function query(table: Table) {
         }
         return resolve({ data: payload.map((_, i) => ({ id: i })), error: null });
       }
+      if (sbaIds && db.sbaIdsError) return resolve({ data: null, error: { message: db.sbaIdsError } });
       let rows = db[table].filter((r) => filters.every((f) => f(r)));
       if (op === 'update') {
         let updated = db[table].filter((r) => filters.every((f) => f(r)));
@@ -144,6 +148,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   db.sam_opportunities = []; db.sam_events = []; db.cron_logs = []; db.cron_job_runs = []; db.upserts = []; db.deletes = []; db.updates = [];
   db.cronLogInsertError = null;
+  db.sbaIdsError = null;
   delete process.env.SAM_EVENTS_PRUNE;
   vi.stubGlobal('fetch', vi.fn(async () => new Response('no calendar', { status: 503 })));
 });
@@ -274,6 +279,25 @@ describe('extract-sam-events route', () => {
     for (const r of sam) expect(r.source, String(r.notice_id)).toBe('sam_gov');
     for (const r of sba) expect(r.source, String(r.notice_id)).toBe('official_calendar');
     for (const e of db.sam_events) expect(e.source, String(e.notice_id)).toBeTruthy();
+  });
+
+  it('when stored SBA ids cannot be read, the SBA cap result is reported degraded, not ok', async () => {
+    vi.setSystemTime(new Date('2026-11-18T12:00:00Z'));
+    db.sam_opportunities = [opp(TSA_AMD1)];
+    db.sbaIdsError = 'simulated sba id read failure';
+    const listing = readFileSync(join(process.cwd(), 'src/lib/events/__fixtures__/sba-listing.html'), 'utf8');
+    const detail = readFileSync(join(process.cwd(), 'src/lib/events/__fixtures__/sba-detail.html'), 'utf8');
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (String(url).includes('/event/86550')) return new Response(detail, { status: 200 });
+      if (String(url).includes('keyword=matchmaking') && String(url).includes('page=0')) return new Response(listing, { status: 200 });
+      return new Response('<div class="sba-events-header"><p>of 0 events</p></div>', { status: 200 });
+    }));
+    const { status, body } = await run();
+    expect(status).toBe(200);
+    const calendar = (body as unknown as { capture: { calendar: Record<string, unknown> } }).capture.calendar;
+    expect(calendar.status).toBe('degraded');
+    expect(calendar.deferred).toBeNull();
+    expect(String(calendar.knownIdsError)).toContain('simulated sba id read failure');
   });
 
   it('writes every new SAM event in one run; there is no per-run cap on SAM notices', async () => {
