@@ -22,7 +22,6 @@ import { readNoticeEvent } from '@/lib/events/event-currency';
 import { loadActiveCandidates, loadFamilyPool, loadListedRows, loadNoticesById, type ListedEventRow } from '@/lib/events/event-currency-live';
 import { buildCandidateSet, familiesToLoad, planEvents, planRetirements, pruneMode } from '@/lib/events/extract-run';
 import { reportCronOutcome } from '@/lib/cron-self-report';
-import { capNewEvents, NEW_SAM_EVENTS_PER_RUN } from '@/lib/events/capture-plan';
 import { extractCapturedLinks, linkColumns, samNoticeSourceUrl } from '@/lib/events/event-links';
 import { collectSbaEvents } from '@/lib/events/sba-calendar';
 import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
@@ -151,7 +150,7 @@ export async function GET(request: NextRequest) {
     contact_info: string | null;
     source_notice_type: string;
     solicitation_number: string | null;
-    source?: string;
+    source: string;
     inferred_dodaac: string | null;
     inferred_office: string | null;
     inferred_subagency: string | null;
@@ -193,10 +192,13 @@ export async function GET(request: NextRequest) {
       agency: notice.department,
       event_date: event.date,
       event_location: location,
-    description: notice.description?.substring(0, 2000) || null,
-    registration_url: links.registration_url,
-    contact_info: links.contact_info,
-    source_notice_type: notice.notice_type,
+      description: notice.description?.substring(0, 2000) || null,
+      registration_url: links.registration_url,
+      contact_info: links.contact_info,
+      source_notice_type: notice.notice_type,
+      // Explicit, so a batch that also carries SBA rows (source='official_calendar') cannot null it:
+      // PostgREST upserts the union of a batch's keys and writes null where a row lacks one.
+      source: 'sam_gov',
       solicitation_number: notice.solicitation_number || null,
       inferred_dodaac: office.dodaac,
       inferred_office: office.office,
@@ -231,27 +233,11 @@ export async function GET(request: NextRequest) {
     error: e instanceof Error ? e.message : String(e),
   }));
 
-  // Cap NEW SAM notice ids. Already-stored rows stay in the write so a date correction still lands.
-  // If we cannot read which ids exist, write the SAM set uncapped rather than drop corrections.
-  let existingIds: Set<string> | null = new Set();
-  try {
-    const samIds = events.map((e) => e.notice_id);
-    for (let i = 0; i < samIds.length; i += 150) {
-      const chunk = samIds.slice(i, i + 150);
-      if (!chunk.length) continue;
-      // truncation-ok: the IN list is at most 150 ids, so the response cannot reach PostgREST's 1,000-row cap
-      const { data, error } = await getSupabase().from('sam_events').select('notice_id').in('notice_id', chunk).limit(150);
-      if (error) throw new Error(error.message);
-      for (const row of data || []) existingIds!.add(String(row.notice_id));
-    }
-  } catch {
-    existingIds = null;
-  }
-  const samCap = capNewEvents(events, existingIds, NEW_SAM_EVENTS_PER_RUN);
-  const writes = [...samCap.writes, ...calendar.events];
+  // Every SAM event is written (no per-run cap, as on main). Only new SBA rows are capped, inside collectSbaEvents.
+  const writes = [...events, ...calendar.events];
 
   // Upsert events in chunks — one statement for thousands of rows is what times out the SAM
-  // full sync (audit 2026-11-09 §2.4). Inserts of notice ids we do not already store are capped.
+  // full sync (audit 2026-11-09 §2.4).
   let upsertedCount = 0;
   if (!dryRun && writes.length > 0) {
     for (let i = 0; i < writes.length; i += UPSERT_CHUNK) {
@@ -411,8 +397,6 @@ export async function GET(request: NextRequest) {
       evaluatedWithoutDescription,
       eventsFound: events.length,
       eventsUpserted: upsertedCount,
-      samNewInserts: existingIds ? samCap.fresh : null,
-      samDeferred: existingIds ? samCap.deferred : null,
       durationSeconds: duration,
     },
     prune: {
@@ -425,9 +409,6 @@ export async function GET(request: NextRequest) {
       proposals: retirement.proposals,
     },
     capture: {
-      samNewCap: NEW_SAM_EVENTS_PER_RUN,
-      samNew: existingIds ? samCap.fresh : null,
-      samDeferred: existingIds ? samCap.deferred : null,
       // A failed SBA read is unavailable or degraded with a null count. It is not zero,
       // and it does not change the SAM extract's HTTP status.
       calendar: {

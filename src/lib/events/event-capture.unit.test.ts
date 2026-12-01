@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { classifyEvent, extractEventDate } from './classify';
-import { capNewEvents, NEW_CALENDAR_EVENTS_PER_RUN, NEW_SAM_EVENTS_PER_RUN } from './capture-plan';
+import { NEW_CALENDAR_EVENTS_PER_RUN } from './capture-plan';
 import { extractCapturedLinks, linkColumns, samNoticeSourceUrl } from './event-links';
 import { collectSbaEvents, parseSbaDetail, parseSbaListing, sbaEventFromParts, sbaNoticeId } from './sba-calendar';
 
@@ -60,21 +60,9 @@ describe('event links', () => {
 });
 
 describe('insert cap', () => {
-  it('updates every stored notice and inserts only up to the cap', () => {
-    const events = ['a', 'b', 'c', 'd', 'e'].map((notice_id) => ({ notice_id }));
-    const { writes, deferred, fresh } = capNewEvents(events, new Set(['a', 'b']), 2);
-    expect(writes.map((e) => e.notice_id)).toEqual(['a', 'b', 'c', 'd']);
-    expect(fresh).toBe(2);
-    expect(deferred).toBe(1);
-    expect(NEW_SAM_EVENTS_PER_RUN).toBeGreaterThan(0);
-    expect(NEW_CALENDAR_EVENTS_PER_RUN).toBeGreaterThan(0);
+  it('only new SBA calendar rows are limited per run; SAM notices are not capped', () => {
+    expect(NEW_CALENDAR_EVENTS_PER_RUN).toBe(15);
   });
-
-  it('an unknown existing-id set is not treated as empty, so updates are not dropped', () => {
-    const events = [{ notice_id: 'a' }, { notice_id: 'b' }];
-    expect(capNewEvents(events, null, 1).writes).toEqual(events);
-  });
-
 });
 
 describe('SBA calendar parser', () => {

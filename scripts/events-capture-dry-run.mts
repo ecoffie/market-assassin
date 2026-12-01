@@ -7,7 +7,7 @@
  *   npx tsx scripts/events-capture-dry-run.mts
  */
 import { collectSbaEvents } from '../src/lib/events/sba-calendar';
-import { NEW_CALENDAR_EVENTS_PER_RUN, NEW_SAM_EVENTS_PER_RUN } from '../src/lib/events/capture-plan';
+import { NEW_CALENDAR_EVENTS_PER_RUN } from '../src/lib/events/capture-plan';
 
 const today = new Date();
 const result = await collectSbaEvents({ today, runAt: today.toISOString(), cap: NEW_CALENDAR_EVENTS_PER_RUN });
@@ -38,8 +38,8 @@ console.log(JSON.stringify({
   },
   samNotices: {
     measured: false,
-    reason: 'SAM candidates are the notices already in sam_opportunities. This checkout has no Supabase credentials, so the new-notice count is unmeasured. The run cap for those inserts is NEW_SAM_EVENTS_PER_RUN.',
-    cap: NEW_SAM_EVENTS_PER_RUN,
+    reason: 'SAM candidates are the notices already in sam_opportunities. This checkout has no Supabase credentials, so the new-notice count is unmeasured. SAM notices are not capped per run.',
+    cap: null,
   },
 }, null, 2));
 
