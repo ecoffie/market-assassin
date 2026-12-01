@@ -89,6 +89,7 @@ describe('§16 vehicles (built first)', () => {
     expect(JSON.stringify(f.vehicles)).toMatch(/not a finding that none exist/);
   });
 
+  // The live tool publishes an omitted hasNext as null. "and more exist" is only for an explicit true.
   it('a full page of ended vehicles whose USASpending response omitted hasNext is not a measured zero', async () => {
     const { idvContracts } = await import('@/mcp/tools/idv-contracts');
     const rows = Array.from({ length: 10 }, (_, i) => ({
