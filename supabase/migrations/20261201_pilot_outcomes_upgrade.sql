@@ -123,27 +123,36 @@ real_rows AS (
   WHERE c.evidence_class = 'real'
     AND c.preset_id IS NULL
 ),
--- Latest is the highest id, including a not_applicable correction. Copies of one import
--- key collapse together. A chain with no import key collapses on its own root, so a demo
--- row between two reals does not leave both reals counted. A different standard or pilot
--- on the correction stays its own outcome.
-latest_real AS (
-  SELECT max(id) AS id
-  FROM real_rows
-  GROUP BY
-    CASE WHEN root_deliverable_ref IS NULL THEN root_id END,
-    CASE WHEN root_deliverable_ref IS NOT NULL THEN root_pilot_id END,
-    root_deliverable_ref,
-    CASE WHEN root_deliverable_ref IS NOT NULL THEN root_standard_ref END,
-    CASE WHEN root_deliverable_ref IS NOT NULL THEN root_observed_at END,
-    pilot_id,
-    standard_ref
-),
+-- Latest is the highest id. DISTINCT ON keeps that row per group before not_applicable
+-- is dropped, so a newer not_applicable correction does not fall back to an older pass.
+-- Copies of one import key share a group. A chain with no import key groups on its own
+-- root, so a demo row between two reals does not leave both reals counted. A different
+-- standard or pilot on the correction stays its own outcome.
 counted_real AS (
-  SELECT r.id
-  FROM real_rows r
-  JOIN latest_real ON latest_real.id = r.id
-  WHERE r.result <> 'not_applicable'
+  SELECT id
+  FROM (
+    SELECT DISTINCT ON (
+      CASE WHEN root_deliverable_ref IS NULL THEN root_id END,
+      CASE WHEN root_deliverable_ref IS NOT NULL THEN root_pilot_id END,
+      root_deliverable_ref,
+      CASE WHEN root_deliverable_ref IS NOT NULL THEN root_standard_ref END,
+      CASE WHEN root_deliverable_ref IS NOT NULL THEN root_observed_at END,
+      pilot_id,
+      standard_ref
+    )
+      id, result
+    FROM real_rows
+    ORDER BY
+      CASE WHEN root_deliverable_ref IS NULL THEN root_id END,
+      CASE WHEN root_deliverable_ref IS NOT NULL THEN root_pilot_id END,
+      root_deliverable_ref,
+      CASE WHEN root_deliverable_ref IS NOT NULL THEN root_standard_ref END,
+      CASE WHEN root_deliverable_ref IS NOT NULL THEN root_observed_at END,
+      pilot_id,
+      standard_ref,
+      id DESC
+  ) latest
+  WHERE result <> 'not_applicable'
 )
 SELECT
   o.standard_ref,
@@ -215,3 +224,5 @@ GRANT SELECT ON TABLE public.pilot_standard_evidence TO service_role;
 GRANT USAGE, SELECT ON SEQUENCE public.pilot_outcomes_id_seq TO service_role;
 
 NOTIFY pgrst, 'reload schema';
+
+ANALYZE public.pilot_outcomes;

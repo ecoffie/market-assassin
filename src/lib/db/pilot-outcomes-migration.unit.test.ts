@@ -320,32 +320,39 @@ describe('pilot outcomes migration', () => {
     expect(idx.rows[0].indexdef).not.toMatch(/UNIQUE/i);
   });
 
-  it('returns the evidence view for about 2,000 rows within 15 seconds', async () => {
-    const db = await mainSchema();
-    await db.exec(PILOT);
-    await db.exec(`
-      INSERT INTO public.pilot_outcomes
-        (pilot_id, observed_at, deliverable_ref, outcome_type, standard_ref, result, recorded_by)
-      SELECT 'acc-orlando-mrr-2026', '2026-11-01T00:00:00Z', 'run-' || g,
-             'acceptance_check', 'MRR-§12', 'unknown', 'recorder'
-      FROM generate_series(1, 1500) AS g;
-    `);
-    await db.exec(UPGRADE);
-    await db.exec(`
-      INSERT INTO public.pilot_outcomes
-        (pilot_id, observed_at, deliverable_ref, outcome_type, standard_ref, result, ground_truth_source, recorded_by, evidence_class, supersedes_id)
-      SELECT pilot_id, observed_at, deliverable_ref, 'correction', standard_ref, 'pass',
-             'automated_check', 'reviewer', 'real', id
-      FROM public.pilot_outcomes
-      WHERE supersedes_id IS NULL AND id % 3 = 1;
-    `);
-    const seeded = await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM public.pilot_outcomes`);
-    expect(seeded.rows[0].n).toBeGreaterThanOrEqual(2000);
-    const started = Date.now();
-    const evidence = await db.query(`SELECT count(*)::int AS n FROM public.pilot_standard_evidence`);
-    expect(Date.now() - started).toBeLessThan(15_000);
-    expect(Number(evidence.rows[0].n)).toBeGreaterThan(0);
-  }, 60_000);
+  it('returns the evidence view quickly after analyze at 2,000, 5,000, and 10,000 rows', async () => {
+    const boundMs: Record<number, number> = { 2000: 2_000, 5000: 3_000, 10000: 5_000 };
+    for (const total of [2000, 5000, 10000]) {
+      const db = await mainSchema();
+      const legacy = Math.round(total * 3 / 4);
+      await db.exec(PILOT);
+      await db.exec(`
+        INSERT INTO public.pilot_outcomes
+          (pilot_id, observed_at, deliverable_ref, outcome_type, standard_ref, result, recorded_by)
+        SELECT 'acc-orlando-mrr-2026', '2026-11-01T00:00:00Z', 'run-' || g,
+               'acceptance_check', 'MRR-§12', 'unknown', 'recorder'
+        FROM generate_series(1, ${legacy}) AS g;
+      `);
+      await db.exec(UPGRADE);
+      await db.exec(`
+        INSERT INTO public.pilot_outcomes
+          (pilot_id, observed_at, deliverable_ref, outcome_type, standard_ref, result, ground_truth_source, recorded_by, evidence_class, supersedes_id)
+        SELECT pilot_id, observed_at, deliverable_ref, 'correction', standard_ref, 'pass',
+               'automated_check', 'reviewer', 'real', id
+        FROM public.pilot_outcomes
+        WHERE supersedes_id IS NULL AND id % 3 = 1;
+      `);
+      const seeded = await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM public.pilot_outcomes`);
+      expect(seeded.rows[0].n).toBeGreaterThanOrEqual(total);
+      await db.exec('ANALYZE public.pilot_outcomes');
+      const started = Date.now();
+      const evidence = await db.query(`SELECT count(*)::int AS n FROM public.pilot_standard_evidence`);
+      expect(Date.now() - started).toBeLessThan(boundMs[total]);
+      expect(Number(evidence.rows[0].n)).toBeGreaterThan(0);
+      await db.close();
+      pg = undefined;
+    }
+  }, 120_000);
 
   it('rejects a blank reviewer, a self reviewer, and a reviewer who is the recorder in another case', async () => {
     const db = await fresh();
