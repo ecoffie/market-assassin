@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { directoryOfficeName, directoryRefreshOutcome, nameThatIsNotTheCode } from './directory-office-name';
 
@@ -36,8 +38,24 @@ describe('buying-office directory names', () => {
   it('a failed current-name pass is not a successful refresh', () => {
     const failed = directoryRefreshOutcome({ samNamesError: 'sam read failed' });
     expect(failed.success).toBe(false);
-    expect(failed.httpStatus).toBe(500);
+    expect(failed.httpStatus).toBe(503);
     expect(failed.cronOutcome).toBe('partial');
+    expect(failed.disclosure).toBe('sam_office_name: sam read failed');
     expect(directoryRefreshOutcome({ samNamesError: null }).success).toBe(true);
+  });
+
+  it('agrees with the cron record on main: an early-signal failure is partial too', () => {
+    const failed = directoryRefreshOutcome({ samNamesError: null, earlySignalError: 'bq timeout' });
+    expect(failed).toMatchObject({ success: false, httpStatus: 503, cronOutcome: 'partial', disclosure: 'early_signal: bq timeout' });
+    expect(directoryRefreshOutcome({ samNamesError: null, earlySignalError: null })).toMatchObject({ success: true, httpStatus: 200 });
+  });
+
+  it('the route returns the same verdict it reports', () => {
+    const route = readFileSync(join(process.cwd(), 'src/app/api/cron/refresh-dodaac-directory/route.ts'), 'utf8');
+    expect(route).toContain('directoryRefreshOutcome({ samNamesError, earlySignalError })');
+    expect(route).toContain('reportCronOutcome(JOB, outcome.cronOutcome');
+    expect(route).toContain('success: outcome.success');
+    expect(route).toContain('{ status: outcome.httpStatus }');
+    expect(route).toContain('!dryRun && viaDispatcher');
   });
 });

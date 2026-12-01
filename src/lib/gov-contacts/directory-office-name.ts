@@ -1,3 +1,4 @@
+import { cronOutcomeHttpStatus } from '@/lib/cron-self-report';
 import { createClient } from '@supabase/supabase-js';
 
 /**
@@ -32,16 +33,21 @@ export function directoryOfficeName(row: {
 }
 
 /**
- * Pass 1 can write historical names while the current-name pass throws.
- * That run is not a success. The early-signal score is not a name, so its
- * failure stays in the body and does not flip this verdict.
+ * Pass 1 can write historical names while a later pass throws. That run is not a
+ * success. The verdict matches what the route writes onto cron_jobs on main (#2837):
+ * a failed current-name or early-signal pass is `partial` (503), and the response
+ * says the same thing instead of HTTP 200 success: true.
  */
 export function directoryRefreshOutcome(input: {
   samNamesError: string | null;
+  earlySignalError?: string | null;
 }): { success: boolean; httpStatus: number; cronOutcome: 'success' | 'partial'; disclosure: string } {
-  const disclosure = (input.samNamesError ?? '').slice(0, 500);
-  if (!disclosure) return { success: true, httpStatus: 200, cronOutcome: 'success', disclosure: '' };
-  return { success: false, httpStatus: 500, cronOutcome: 'partial', disclosure };
+  const failures = [
+    input.samNamesError && `sam_office_name: ${input.samNamesError}`,
+    input.earlySignalError && `early_signal: ${input.earlySignalError}`,
+  ].filter(Boolean) as string[];
+  if (!failures.length) return { success: true, httpStatus: 200, cronOutcome: 'success', disclosure: '' };
+  return { success: false, httpStatus: cronOutcomeHttpStatus('partial'), cronOutcome: 'partial', disclosure: failures.join('; ').slice(0, 500) };
 }
 
 /**
