@@ -18,6 +18,7 @@ import Stripe from 'stripe';
 import { MEMBERSHIP_PRO_PRODUCTS } from '../src/lib/billing/app-subscription-end';
 import { MEMBERSHIP_GRANT_ACTOR } from '../src/lib/billing/membership-pro';
 import { applyMemberGrant, getMemberStatus } from '../src/lib/admin/member-grants';
+import { hasPaidProductTier } from '../src/lib/access/tier-rank';
 
 const go = process.argv.includes('--go');
 const restampArg = process.argv[process.argv.indexOf('--restamp') + 1];
@@ -44,7 +45,7 @@ async function main() {
   const alreadyPro: string[] = [];
   for (const email of members.keys()) {
     const s = await getMemberStatus(email);
-    if (s.tier === 'pro' || s.tier === 'team') alreadyPro.push(email);
+    if (hasPaidProductTier(s.tier)) alreadyPro.push(email);
     else toGrant.push(email);
   }
   const toRestamp = [...restamp].filter((e) => members.has(e) && alreadyPro.includes(e));

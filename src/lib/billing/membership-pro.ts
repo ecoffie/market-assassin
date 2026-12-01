@@ -20,6 +20,7 @@
  */
 import type Stripe from 'stripe';
 import { isMembershipProSubscription, isMindyAppSubscription, isTerminalStatus } from './app-subscription-end';
+import { hasPaidProductTier } from '@/lib/access/tier-rank';
 
 export const MEMBERSHIP_GRANT_ACTOR = 'membership@stripe-webhook';
 
@@ -33,7 +34,7 @@ export function planMembershipProGrant(opts: { email: string | null; isMembershi
   if (!opts.isMembership) return { action: 'skip', reason: 'not_membership' };
   if (!opts.email) return { action: 'skip', reason: 'no_email' };
   if (!(opts.amountPaidCents > 0)) return { action: 'skip', reason: 'not_paid' };
-  if (opts.currentTier === 'pro' || opts.currentTier === 'team') return { action: 'skip', reason: 'already_pro' };
+  if (hasPaidProductTier(opts.currentTier)) return { action: 'skip', reason: 'already_pro' };
   return { action: 'grant' };
 }
 
