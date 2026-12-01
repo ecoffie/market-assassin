@@ -1,0 +1,79 @@
+import { describe, it, expect } from 'vitest';
+import { judgeBenchmark, mergeJudge, contains } from './benchmark-judge';
+import { gradeDeterministic } from './benchmark-grade';
+
+/** A fake Anthropic client that returns queued JSON replies and records the requests. */
+function fakeClient(replies: unknown[]) {
+  const calls: Array<Record<string, unknown>> = [];
+  return {
+    calls,
+    messages: {
+      create: async (body: Record<string, unknown>) => {
+        calls.push(body);
+        return { stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(replies.shift()) }], usage: { input_tokens: 1, output_tokens: 1 } };
+      },
+    },
+  } as unknown as Parameters<typeof judgeBenchmark>[1]['client'] & { calls: Array<Record<string, unknown>> };
+}
+
+const BASE = {
+  answer: 'Notice W912HN-27-R-0004 is open; responses due January 9, 2027. The incumbent is Acme Facilities. Contact Jane Roe. Also, Fort X has a $40M program.',
+  evidence: '{"solicitationNumber":"W912HN-27-R-0004","responseDeadLine":"2027-01-09","incumbent":"Acme Facilities","poc":"Jane Roe"}',
+};
+const EXTRACT = { facts: [
+  { fact: 'W912HN-27-R-0004 is open, due Jan 9 2027', kind: 'open_notice', supported: true, evidence_quote: '"solicitationNumber":"W912HN-27-R-0004"' },
+  { fact: 'The incumbent is Acme Facilities', kind: 'incumbent', supported: true, evidence_quote: '"incumbent":"Acme Facilities"' },
+  { fact: 'Contact Jane Roe', kind: 'contracting_officer', supported: true, evidence_quote: 'Jane Roe' },
+  { fact: 'Fort X has a $40M program', kind: 'other', supported: true, evidence_quote: '$40M program' }, // quote not in evidence
+] };
+
+describe('judgeBenchmark (model claims are checked in software)', () => {
+  it('keeps supported facts only when the quote is in the baseline evidence; the rest are baseline errors', async () => {
+    const client = fakeClient([EXTRACT, { checks: [
+      { index: 0, status: 'present', answer_quote: 'W912HN-27-R-0004' },
+      { index: 1, status: 'paraphrased', answer_quote: 'Acme held it before' }, // quote not in answer → missing
+      { index: 2, status: 'missing', answer_quote: '' },
+    ], invented_entities: ['Bob Smith', 'W912HN-27-R-0004', 'Ghost Office'] }]);
+    const ask = { answer: 'Open: W912HN-27-R-0004, due January 9, 2027. Talk to Bob Smith.', evidence: '{"solicitationNumber":"W912HN-27-R-0004"}' };
+    const r = await judgeBenchmark({ ask, baseline: BASE }, { client, model: 'judge-x' });
+    expect(r.facts_supported.map((f) => f.kind)).toEqual(['open_notice', 'incumbent', 'contracting_officer']);
+    expect(r.baseline_errors).toEqual(['Fort X has a $40M program']);
+    expect(r.checks.map((c) => c.status)).toEqual(['present', 'missing', 'missing']);
+    // 'W912HN…' is in the evidence and 'Ghost Office' is not in the answer: both dropped. Bob Smith stays.
+    expect(r.invented_entities).toEqual(['Bob Smith']);
+    expect(r.unsupported_judgments).toBe(4); // $40M quote, bad paraphrase quote, 2 bad entities
+  });
+  it('refuses to judge with the answering model; no baseline means only the entity check runs', async () => {
+    await expect(judgeBenchmark({ ask: { answer: 'x', evidence: '' }, baseline: null }, { client: fakeClient([]), model: 'm', answeringModel: 'm' })).rejects.toThrow(/answering model/);
+    const client = fakeClient([{ checks: [], invented_entities: [] }]);
+    const r = await judgeBenchmark({ ask: { answer: 'x', evidence: '' }, baseline: null }, { client, model: 'judge-x' });
+    expect(client.calls).toHaveLength(1);
+    expect(r.facts_supported).toEqual([]);
+  });
+  it('contains() ignores case, curly quotes and whitespace', () => {
+    expect(contains('The  incumbent is “Acme”', 'the incumbent is "acme"')).toBe(true);
+    expect(contains('abc', '')).toBe(false);
+  });
+});
+
+describe('mergeJudge', () => {
+  const det = gradeDeterministic({ ask: { answer: 'clean', evidence: '' }, baseline: { answer: 'clean', evidence: '' }, dimensions: ['facts', 'missed_facts', 'dates'] });
+  const judge = (over: Partial<Parameters<typeof mergeJudge>[1]>) => ({ facts_supported: [], baseline_errors: [], checks: [], invented_entities: [], unsupported_judgments: 0, model: 'j', ...over });
+  it('a missing decision-critical fact is a HARD worse; a missing "other" fact is not', () => {
+    const fs = [{ fact: 'incumbent Acme', kind: 'incumbent' as const, evidence_quote: 'Acme' }, { fact: 'a figure', kind: 'other' as const, evidence_quote: 'x' }];
+    const g1 = mergeJudge(det, judge({ facts_supported: fs, checks: [{ fact: 'incumbent Acme', kind: 'incumbent', status: 'missing', answer_quote: '' }, { fact: 'a figure', kind: 'other', status: 'present', answer_quote: 'x' }] }), ['facts', 'missed_facts']);
+    expect(g1.hard.missed_facts.verdict).toBe('worse');
+    expect(g1.blocks_release).toBe(true);
+    const g2 = mergeJudge(det, judge({ facts_supported: fs, checks: [{ fact: 'incumbent Acme', kind: 'incumbent', status: 'present', answer_quote: 'Acme' }, { fact: 'a figure', kind: 'other', status: 'missing', answer_quote: '' }] }), ['facts', 'missed_facts']);
+    expect(g2.hard.missed_facts).toMatchObject({ verdict: 'same', ask: ['other: a figure'] });
+    expect(g2.blocks_release).toBe(false);
+  });
+  it('invented entities make facts worse vs a clean baseline; the input grade is not mutated', () => {
+    const g = mergeJudge(det, judge({ invented_entities: ['Bob Smith'] }), ['facts']);
+    expect(g.hard.facts).toMatchObject({ verdict: 'worse', ask: ['entity: Bob Smith'] });
+    expect(det.hard.facts.ask).toEqual([]);
+  });
+  it('no baseline facts at all leaves missed_facts not graded', () => {
+    expect(mergeJudge(det, judge({}), ['missed_facts']).hard.missed_facts.verdict).toBe('not_graded');
+  });
+});

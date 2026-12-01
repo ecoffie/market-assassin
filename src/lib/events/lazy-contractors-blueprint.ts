@@ -22,13 +22,16 @@ export const LAZY_CONTRACTORS_BLUEPRINT = {
   ghlTag: 'MD Lazy Contractors Blueprint',
   /** Extra tag when the registrant checks the SMS consent box. */
   smsOptInTag: 'sms-opt-in',
-  /** Live-only form: registered attendees claim extra Mindy credits, granted on submit. */
+  /** Typed a name + email on the form but did not register. A GHL email workflow nudges these
+   *  (email only — no text consent was given); removed when they register. */
+  startedTag: 'lcb-started-not-registered',
+  /** Claim form: any signed-in Mindy account claims extra credits, granted on submit. */
   claimPath: '/lazy-contractors-blueprint/claim',
-  claimCredits: 250,
-  /** Claim window: Sat Nov 28, 11:00 AM – 3:00 PM ET (EST, UTC-5). */
+  claimCredits: 1000,
+  /** Claim window: Sat Nov 28, 11:00 AM ET through the end of Mon Nov 30 (owner extended it, 2026-11-28). EST, UTC-5. */
   claimOpensAt: '2026-11-28T16:00:00Z',
-  claimClosesAt: '2026-11-28T20:00:00Z',
-  /** Tag written on a successful claim (the dashboard's "Claimed $50" step reads it). */
+  claimClosesAt: '2026-12-01T05:00:00Z',
+  /** Tag written on a successful claim (the dashboard's "Claimed credits" step reads it). */
   claimTag: 'mindy-day-bonus-claimed',
   /** GHL contact field that holds each registrant's personal Zoom link ({{contact.zoom_join_link}}). */
   ghlZoomFieldId: 'Gis0uE1EkzuqDwcl2Gdo',
@@ -55,10 +58,12 @@ export function lazyBlueprintZoomEvent(): { kind: 'webinar' | 'meeting'; id: str
   return { kind: process.env.LCB_ZOOM_EVENT_TYPE === 'meeting' ? 'meeting' : 'webinar', id };
 }
 
+/** Midnight ET at the end of Nov 28 = 2026-11-29T05:00Z (EST, UTC-5): the event day is over. */
+export const LAZY_BLUEPRINT_OVER_AT = '2026-11-29T05:00:00Z';
+
 /** True once the event day is over (ET). The banner hides itself after this. */
 export function lazyBlueprintIsOver(now: Date = new Date()): boolean {
-  // Midnight ET at the end of Nov 28 = 2026-11-29T05:00Z (EST, UTC-5).
-  return now.getTime() >= Date.parse('2026-11-29T05:00:00Z');
+  return now.getTime() >= Date.parse(LAZY_BLUEPRINT_OVER_AT);
 }
 
 /** 'before' | 'open' | 'after' for the live credit claim. */

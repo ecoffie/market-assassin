@@ -1,5 +1,6 @@
 'use client';
 
+import { forecastsLabel } from '@/lib/marketing-stats';
 import MindyLoader from '@/components/app/MindyLoader';
 import { useState, useEffect, useCallback, useRef, Suspense } from 'react';
 import { WELCOME_PATH } from '@/lib/mindy/post-signup-destination';
@@ -7,6 +8,7 @@ import { encodePendingNext, oauthOnboardingRedirect, onboardingRedirectPath, PEN
 import { useSearchParams } from 'next/navigation';
 import UnifiedSidebar, { type AppPanel, type AppTier } from '@/components/app/UnifiedSidebar';
 import AppNavTabs from '@/components/app/AppNavTabs';
+import AskMindyFab from '@/components/app/AskMindyFab';
 import GlobalLookup from '@/components/app/GlobalLookup';
 import ProductTour from '@/components/app/ProductTour';
 import PanelContainer from '@/components/app/panels';
@@ -25,6 +27,18 @@ import { sendAppEngagement } from '@/components/app/track';
 import { getStoredPartnerRef } from '@/lib/mindy/partner-referral-client';
 import { signInWithGoogle, signInWithMicrosoft } from '@/lib/supabase/auth';
 import { parseAppDeepLink } from '@/lib/app/deep-link-params';
+import { magicLinkErrorMessage } from '@/lib/mindy/magic-link-error';
+import { MAP_SHELL_HOME_EVENT, isMapShellPanel } from '@/lib/app/map-shell';
+import { KNOWN_PANELS } from '@/lib/app/known-panels';
+import { dedicatedRouteForPanelParam } from '@/components/app/nav-groups';
+import { homePanel, isTodayHomeEnabled, isTodayPanelParam } from '@/lib/app/today-home';
+import { TAB_ASK_CHAT_EVENT } from '@/lib/app/tab-ask';
+import TrialOfferBanner from '@/components/app/TrialOfferBanner';
+import { TRIAL_CTA_LABEL } from '@/lib/public-site/trial-cta';
+
+// The "Today" home (src/lib/app/today-home.ts) — default OFF. While off, HOME_PANEL is 'dashboard' exactly as before.
+const TODAY_HOME = isTodayHomeEnabled();
+const HOME_PANEL: AppPanel = homePanel(TODAY_HOME, 'dashboard');
 
 /** The shared account-menu script (map + public pages) without its <script> wrapper. */
 const ACCOUNT_MENU_SCRIPT = ACCOUNT_MENU_JS.replace(/^<script>/, '').replace(/<\/script>[\s\S]*$/, '');
@@ -49,13 +63,7 @@ function DashboardLoading() {
   );
 }
 
-// Panels that may be deep-linked via ?panel=<id>. Keep in sync with AppPanel.
-const KNOWN_PANELS = new Set<AppPanel>([
-  'chat', 'dashboard', 'alerts', 'market-intel', 'research', 'forecasts',
-  'recompetes', 'contractors', 'decision-makers', 'pipeline', 'contacts',
-  'team', 'settings', 'vault', 'library', 'knowledge-base', 'coach',
-  'pricing', 'proposals', 'target-list', 'grants', 'dibbs', 'partner-finder',
-]);
+
 
 // Wrap in Suspense for useSearchParams
 export default function AppPage() {
@@ -75,6 +83,8 @@ export default function AppPage() {
 function AppDashboard() {
   const [email, setEmail] = useState<string | null>(null);
   const [tier, setTier] = useState<AppTier>('free');
+  // True once /api/access/check has answered, so the free-only trial banner never flashes for Pro.
+  const [tierResolved, setTierResolved] = useState(false);
   const [coachModeAllowed, setCoachModeAllowed] = useState(false);
   // Internal staff (govcongiants / getmindy team). Kept for staff-only treatment;
   // no longer gates the prototype demo tabs.
@@ -83,7 +93,7 @@ function AppDashboard() {
   // tabs (Vehicle Expiry Watch, SMB Market Research, Market Research Report). Off by
   // default for everyone — incl. staff & demo accounts — so they get the clean view.
   const [canSeePrototypes, setCanSeePrototypes] = useState(false);
-  const [activePanel, setActivePanel] = useState<AppPanel>('dashboard');
+  const [activePanel, setActivePanel] = useState<AppPanel>(HOME_PANEL);
   // Optional context the previous panel can pass to the next (e.g.
   // PipelinePanel sets { pursuit_id } when user clicks 'Draft Proposal'
   // so ProposalsPanel knows which pursuit to auto-load docs for).
@@ -160,7 +170,7 @@ function AppDashboard() {
   }, [oauthRedirectTo]);
   // Apple sign-in disabled until Apple OAuth provider is connected — handler removed;
   // restore it + signInWithApple import + the button when configured.
-  const activePanelRef = useRef<AppPanel>('dashboard');
+  const activePanelRef = useRef<AppPanel>(HOME_PANEL);
   // Single-flight guards so a burst of concurrent 401s triggers ONE recovery,
   // and so the proactive refresh only runs once per app load.
   // Holds the in-flight token-refresh promise so concurrent 401s share ONE
@@ -183,18 +193,6 @@ function AppDashboard() {
   useEffect(() => {
     if (wantsSignup) setIsSignUpMode(true);
   }, [wantsSignup]);
-
-  // Signup grant size for the "free to start" line, from the PUBLIC catalog endpoint
-  // (reads SIGNUP_CREDITS server-side). Fetched, not hardcoded, so the promise can't
-  // drift from the grant. 0 until it loads → the line simply doesn't render, rather
-  // than flashing a possibly-wrong number.
-  const [signupCredits, setSignupCredits] = useState(0);
-  useEffect(() => {
-    fetch('/api/mcp/catalog')
-      .then((r) => r.json())
-      .then((d) => { if (typeof d?.signupCredits === 'number') setSignupCredits(d.signupCredits); })
-      .catch(() => {});
-  }, []);
 
   const getTwoFactorHeaders = useCallback((): Record<string, string> => {
     if (typeof window === 'undefined') return {};
@@ -326,6 +324,7 @@ function AppDashboard() {
 
       setEmail(userEmail);
       setTier(userTier);
+      setTierResolved(true);
       setCoachModeAllowed(!!accessData?.coachMode?.allowed);
       setIsStaff(!!accessData?.isStaff);
       setCanSeePrototypes(!!accessData?.canSeePrototypes);
@@ -648,16 +647,25 @@ function AppDashboard() {
   const syncAppUrl = useCallback((panel: AppPanel, context?: Record<string, unknown>) => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams();
-    if (panel !== 'dashboard') params.set('panel', panel);
+    if (panel !== HOME_PANEL) params.set('panel', panel);
     if (panel === 'research' && context?.keyword) {
       params.set('keyword', String(context.keyword));
     }
+    if ((panel === 'vault' || panel === 'settings') && typeof context?.section === 'string') params.set('section', context.section);
     const qs = params.toString();
     window.history.replaceState(null, '', qs ? `/app?${qs}` : '/app');
   }, []);
 
   const handlePanelChange = useCallback((nextPanel: AppPanel, context?: Record<string, unknown>) => {
-    if (nextPanel === activePanelRef.current && !context) return;
+    if (nextPanel === activePanelRef.current && !context) {
+      // Map re-clicked while it shows one of its sub-pages (Pursuits, Proposal …) → back to the map.
+      if (nextPanel === 'map') window.dispatchEvent(new Event(MAP_SHELL_HOME_EVENT));
+      return;
+    }
+    // Map → Ask Mindy: mark the chat so it can offer "Back to Map" without losing the session.
+    if (activePanelRef.current === 'map' && nextPanel === 'chat') {
+      try { sessionStorage.setItem('mindy_chat_from_map', '1'); } catch { /* unavailable */ }
+    }
     flushPanelTime(activePanelRef.current, 'panel_change');
     activePanelRef.current = nextPanel;
     panelStartedAtRef.current = Date.now();
@@ -669,6 +677,14 @@ function AppDashboard() {
     syncAppUrl(nextPanel, context);
     trackEngagement('page_view', { panel: nextPanel, tier });
   }, [flushPanelTime, tier, trackEngagement, syncAppUrl]);
+
+  // Ask Mindy on a tab → "Ask Mindy in chat instead": the box already seeded the question in the chat
+  // panel's existing seed key; open the chat. Only ever fired by TabAskBox (NEXT_PUBLIC_TAB_ASK).
+  useEffect(() => {
+    const openChat = () => handlePanelChange('chat');
+    window.addEventListener(TAB_ASK_CHAT_EVENT, openChat);
+    return () => window.removeEventListener(TAB_ASK_CHAT_EVENT, openChat);
+  }, [handlePanelChange]);
 
   // The top-right account avatar (shared with the map and public pages) is the ONE way to reach
   // Settings and Sign out. Inside /app its Settings link switches panels in place and its Sign out
@@ -931,9 +947,10 @@ function AppDashboard() {
     const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
     const isReload = nav?.type === 'reload';
 
-    if (isReload) {
-      setActivePanel('dashboard');
-      activePanelRef.current = 'dashboard';
+    // A reload of the in-app map keeps its view: the URL mirrors the map's own (src/lib/app/map-shell.ts).
+    if (isReload && !isMapShellPanel(searchParams.get('panel'))) {
+      setActivePanel(HOME_PANEL);
+      activePanelRef.current = HOME_PANEL;
       if (typeof window !== 'undefined') {
         window.history.replaceState(null, '', '/app');
       }
@@ -941,7 +958,14 @@ function AppDashboard() {
     }
 
     const panelParam = searchParams.get('panel');
-    if (panelParam && KNOWN_PANELS.has(panelParam as AppPanel)) {
+    // A panel that has its own page (micc-mrr → /app/market-research) is not rendered here, so ?panel=<id> opened
+    // nothing (Claude Local, 2026-11-28). Send the visitor to that page, as the sidebar link does.
+    const dedicatedRoute = dedicatedRouteForPanelParam(panelParam, KNOWN_PANELS as ReadonlySet<string>);
+    if (dedicatedRoute) {
+      if (typeof window !== 'undefined') window.location.replace(dedicatedRoute);
+      return;
+    }
+    if (panelParam && (KNOWN_PANELS.has(panelParam as AppPanel) || isTodayPanelParam(panelParam, TODAY_HOME))) {
       setActivePanel(panelParam as AppPanel);
       activePanelRef.current = panelParam as AppPanel;
     }
@@ -967,6 +991,17 @@ function AppDashboard() {
       setPanelContext((prev) => ({ ...(prev || {}), ...deepLink }));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // A one-time sign-in link that was already used / superseded / expired lands here with an error
+  // hash and no session. Say so (and point to a new link or the password) instead of silently
+  // showing the form; strip the hash so a refresh does not repeat it. Display only — no auth change.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const linkError = magicLinkErrorMessage(window.location.hash);
+    if (!linkError) return;
+    setAuthError(linkError);
+    window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
   }, []);
 
   // Load user profile on mount
@@ -1100,14 +1135,23 @@ function AppDashboard() {
                 >
                   Sign in
                 </button>
-                <button
-                  onClick={() => { setIsSignUpMode(true); setAuthError(null); setAuthMessage(null); }}
-                  className={`flex-1 py-2 px-4 rounded-md text-sm font-medium transition-colors ${
-                    isSignUpMode ? 'bg-purple-600 text-white' : 'text-gray-400 hover:text-white'
-                  }`}
-                >
-                  Create free account
-                </button>
+                {/* No free plan for new users (Nov 2026): new visitors start the 14-day trial on
+                    /pricing (card required). ?signup=1 still opens the create-account form below. */}
+                {isSignUpMode ? (
+                  <button
+                    type="button"
+                    className="flex-1 py-2 px-4 rounded-md text-sm font-medium transition-colors bg-purple-600 text-white"
+                  >
+                    Create account
+                  </button>
+                ) : (
+                  <a
+                    href="/pricing"
+                    className="flex-1 py-2 px-4 rounded-md text-sm font-medium text-center transition-colors text-gray-400 hover:text-white"
+                  >
+                    {TRIAL_CTA_LABEL}
+                  </a>
+                )}
               </div>
             )}
 
@@ -1117,24 +1161,11 @@ function AppDashboard() {
                 : magicLinkSent && !isSignUpMode
                   ? 'Check your email'
                   : isSignUpMode
-                    ? 'Create your free account'
+                    ? 'Create your account'
                     : authStep === 'credentials'
                       ? 'Sign in to Mindy'
                       : 'Enter verification code'}
             </h2>
-
-            {/* Say what they GET. "Create your free account" alone doesn't tell anyone
-                there are credits waiting — that's the actual hook, and it was nowhere in
-                the signup flow (Eric, 2026-07-27). The number is FETCHED from the public
-                /api/mcp/catalog (which reads SIGNUP_CREDITS server-side), not hardcoded:
-                this file is 'use client' and importing credits.ts would drag the
-                service-role Supabase client into the browser bundle. Fetching keeps the
-                promise tied to the grant without crossing that boundary. */}
-            {isSignUpMode && !signUpSent && signupCredits > 0 && (
-              <p className="-mt-2 mb-4 text-center text-sm text-gray-400">
-                Free to start — <span className="font-semibold text-emerald-400">{signupCredits} credits</span> included, no card required.
-              </p>
-            )}
 
             {resetSuccess && authStep === 'credentials' && !isSignUpMode && (
               <div className="mb-4 rounded-lg border border-emerald-500/40 bg-emerald-950/40 px-4 py-3 text-sm text-emerald-200">
@@ -1147,7 +1178,7 @@ function AppDashboard() {
               </div>
             )}
 
-            {/* OAuth — shown for both Sign in and Create free account modes,
+            {/* OAuth — shown for both Sign in and Create account modes,
                 hidden during 2FA step + after sign-up confirmation. */}
             {!signUpSent && authStep === 'credentials' && (
               <>
@@ -1271,7 +1302,7 @@ function AppDashboard() {
                 className="space-y-4"
               >
                 <div className="text-center text-gray-400 text-sm mb-4">
-                  Get started with a free Mindy account. No credit card required.
+                  Create your Mindy account.
                 </div>
                 <input
                   type="email"
@@ -1286,11 +1317,8 @@ function AppDashboard() {
                   disabled={authLoading}
                   className="w-full px-4 py-3 bg-purple-600 hover:bg-purple-500 disabled:bg-gray-700 disabled:text-gray-400 text-white font-medium rounded-lg transition-colors"
                 >
-                  {authLoading ? 'Creating account...' : 'Create free account'}
+                  {authLoading ? 'Creating account...' : 'Create account'}
                 </button>
-                <div className="text-center text-gray-500 text-xs">
-                  Free includes: Daily alerts, market research (4 reports), opportunity search
-                </div>
               </form>
             ) : authStep === 'credentials' && magicLinkSent && !isSignUpMode ? (
               <div className="text-center space-y-4">
@@ -1482,9 +1510,9 @@ function AppDashboard() {
           {/* Feature Preview */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-16">
             {[
-              { icon: '📊', title: 'AI Briefings', desc: 'Daily/Weekly/Pursuit' },
-              { icon: '🎯', title: 'Market Research', desc: '10 reports' },
-              { icon: '🔮', title: 'Forecasts', desc: '33,000+ opps' },
+              { icon: '📊', title: 'Daily Briefings', desc: 'Daily + Weekly' },
+              { icon: '🎯', title: 'Market Research', desc: 'Market reports' },
+              { icon: '🔮', title: 'Forecasts', desc: `${forecastsLabel} opps` },
               { icon: '📈', title: 'Pipeline', desc: 'Track pursuits' },
             ].map((feature) => (
               <div
@@ -1503,6 +1531,7 @@ function AppDashboard() {
   }
 
   // Logged in - show dashboard
+  const isMapShell = isMapShellPanel(activePanel);
   return (
     <div className="min-h-screen bg-ground-deep flex">
       {/* Interactive product tour — drives the app for new users. */}
@@ -1526,7 +1555,15 @@ function AppDashboard() {
 
 
       {/* Main Content */}
-      <main className="flex-1 min-h-screen overflow-y-auto overflow-x-hidden pb-24 md:pb-0 w-full min-w-0">
+      {/* The in-app map fills the viewport under the top bar: a fixed-height column, no page scroll
+          (the map scrolls its own list), so there are never two scrollbars. */}
+      <main className={isMapShell
+        ? 'flex-1 h-screen h-dvh flex flex-col overflow-hidden w-full min-w-0'
+        : 'flex-1 min-h-screen overflow-y-auto overflow-x-hidden pb-24 md:pb-0 w-full min-w-0'}>
+        {/* Free members only: start the 14-day Pro trial — the first thing on the page, above the
+            top bar, whole strip clickable, no close button (owner, 2026-11-17). */}
+        {tierResolved && tier === 'free' && !isStaff && <TrialOfferBanner />}
+
         {/* Top Bar */}
         <header className="sticky top-0 z-30 bg-ground-deep/90 backdrop-blur border-b border-surface px-4 md:px-6 py-3 md:py-4">
           <div className="flex items-center justify-between gap-3">
@@ -1566,7 +1603,7 @@ function AppDashboard() {
 
         {/* Thin-profile nudge: users on generic-only codes get a one-line describe
             prompt → real keywords + sharper matches (reuses onboarding's describe path). */}
-        <CapabilityNudge email={email} />
+        {!isMapShell && <CapabilityNudge email={email} />}
 
         {/* Tabs for the active sidebar group (nav-groups.ts) — only when it has 2+ pages.
             Tab clicks use the same handlePanelChange as the sidebar. */}
@@ -1589,20 +1626,26 @@ function AppDashboard() {
         />
       </main>
 
+      {/* Floating Ask Mindy (owner, 2026-11-27): replaces the public Get help button inside /app. */}
+      {email && (
+        <AskMindyFab activePanel={activePanel} isMapShell={isMapShell} onOpen={() => handlePanelChange('chat')} />
+      )}
+
       {/* Mobile-first voice capture FAB. Visible on small screens
           only — desktop users use the in-panel "Add by voice" button
           on PipelinePanel (#119). Always-accessible because field
           captures shouldn't require panel-hunting. */}
       {email && (
         <>
-          <button
+          {/* Hidden over the in-app map: it would sit on the map's own bottom List/Map toggle. */}
+          {!isMapShell && <button
             onClick={() => setIsVoiceCaptureOpen(true)}
             className="md:hidden fixed bottom-5 right-5 z-40 w-14 h-14 rounded-full bg-purple-600 hover:bg-purple-500 text-white shadow-2xl shadow-black/60 ring-4 ring-slate-950/70 flex items-center justify-center transition-transform active:scale-95"
             aria-label="Voice capture"
             title="Voice capture"
           >
             <Mic className="w-6 h-6" strokeWidth={1.75} />
-          </button>
+          </button>}
           <VoiceCaptureModal
             email={email}
             isOpen={isVoiceCaptureOpen}

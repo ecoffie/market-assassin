@@ -14,6 +14,7 @@
  * access decision, and so the grouping is unit-testable (nav-groups.unit.test.ts asserts every
  * panel the sidebar used to expose lands in exactly one group).
  */
+import { forecastsLabel } from '@/lib/marketing-stats';
 import {
   type LucideIcon,
   MessageSquare,
@@ -36,7 +37,6 @@ import {
   Search,
   Sparkles,
   CalendarClock,
-  Trophy,
   CircleUser,
   Shield,
 } from 'lucide-react';
@@ -103,7 +103,7 @@ export const NAV_PANELS: Record<string, NavPanelDef> = {
     id: 'forecasts',
     legacyLabel: 'Upcoming Buys',
     icon: Telescope,
-    description: '33,000+ planned',
+    description: `${forecastsLabel} planned`,
     tier: ['pro', 'team', 'enterprise'],
   },
   recompetes: {
@@ -285,14 +285,19 @@ export const NAV_GROUPS: NavGroup[] = [
       { panel: 'target-list', tab: 'Offices' },
     ],
   },
+  // Proposals and Pricing were one "Win the bid" group with two tabs; split into their own
+  // sidebar rows (Eric, 2026-11-17).
   {
-    id: 'win',
-    label: 'Win the bid',
-    icon: Trophy,
-    members: [
-      { panel: 'pricing', tab: 'Pricing' },
-      { panel: 'proposals', tab: 'Proposals' },
-    ],
+    id: 'proposals',
+    label: 'Proposals',
+    icon: FileText,
+    members: [{ panel: 'proposals', tab: 'Proposals' }],
+  },
+  {
+    id: 'pricing',
+    label: 'Pricing',
+    icon: DollarSign,
+    members: [{ panel: 'pricing', tab: 'Pricing' }],
   },
   {
     id: 'research',
@@ -353,6 +358,18 @@ export interface NavAccessContext {
 
 export function panelDef(panel: AppPanel): NavPanelDef | undefined {
   return NAV_PANELS[panel];
+}
+
+/**
+ * `/app?panel=<id>` for a panel that lives on its OWN route (e.g. micc-mrr → /app/market-research) and is not rendered
+ * inside /app: the route to send the visitor to. null for every in-app panel and every unknown id, so those keep
+ * today's handling. Only same-origin paths from this file's own table are ever returned (never the query value).
+ */
+export function dedicatedRouteForPanelParam(panelParam: string | null | undefined, inAppPanels: ReadonlySet<string>): string | null {
+  if (!panelParam || inAppPanels.has(panelParam)) return null;
+  if (!Object.prototype.hasOwnProperty.call(NAV_PANELS, panelParam)) return null;
+  const href = NAV_PANELS[panelParam as AppPanel]?.href;
+  return typeof href === 'string' && href.startsWith('/') && !href.startsWith('//') ? href : null;
 }
 
 /** prototypeOnly panels are HIDDEN (not just locked) unless the account is allowlisted. */

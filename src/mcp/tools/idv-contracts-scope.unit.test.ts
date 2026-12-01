@@ -82,3 +82,23 @@ describe('scoped search', () => {
     expect(searchScopedTaskOrders).not.toHaveBeenCalled();
   });
 });
+
+describe('unknown is never zero (audit 2026-11-29)', () => {
+  const order = (potential_total_value: number | null) => ({
+    contract_id: 'CONT_AWD_SYN_1', piid: 'SYN-1', recipient_name: 'R', recipient_uei: 'U', agency: 'DOD', sub_agency: 'ARMY',
+    description: 'd', naics_code: '541611', naics_description: 'x', psc_description: 'y', potential_total_value,
+    total_obligation: null, period_end: '2027-01-01', place_of_performance_state: 'VA', on_map: false,
+    parent: null, work_evidence: [], usaspending_url: 'u',
+  });
+  const page = (orders: unknown[]) => ({
+    status: 'ok', reason: null, scope: { status: 'resolved', kind: 'vehicle', label: 'OASIS+' }, population: 'p', total: orders.length,
+    mapped_total: 0, unmapped_total: orders.length, parent_orders_in_population: 1, unattributed_orders: 0, page: 1, limit: 25,
+    has_next_page: false, map_url: 'https://getmindy.ai/opportunity-map', orders,
+  });
+  it('an order with no recorded ceiling reports awardAmount null, never $0; a real value passes through', async () => {
+    searchScopedTaskOrders.mockResolvedValue(page([order(null), order(250_000)]));
+    const r = await idvContracts({ vehicle: 'OASIS+', search_type: 'task' });
+    const amounts = (r.contracts as Array<{ awardAmount: number | null }>).map((c) => c.awardAmount);
+    expect(amounts).toEqual([null, 250_000]);
+  });
+});

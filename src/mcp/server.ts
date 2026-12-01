@@ -148,7 +148,9 @@ server.registerTool(
       'premium price-to-win rates, small-vs-large business gap, top labor categories, and top ' +
       'competing vendors. Returns grounded=false when CALC has no rates for the input — in that ' +
       'case tell the user no pricing data was found and suggest a broader/sibling term; do NOT ' +
-      'invent rates. Rates are GSA Schedule ceiling rates only (not commercial).',
+      'invent rates. Rates are GSA Schedule ceiling rates only (not commercial). rate_summary gives every rate with ' +
+      'its population and n (aggressive 25th <= competitive = market median 50th <= premium 75th, one population); ' +
+      'per_title_medians are single-title subsets. Quote rate_summary.statement to state all three.',
     inputSchema: {
       naics: z
         .string()
@@ -293,7 +295,9 @@ server.registerTool(
       'Full USASpending detail for one federal award: obligated→ceiling (the real prize size), the ' +
       'parent IDV/vehicle you must hold to compete, period of performance (recompete timing), recipient, ' +
       'NAICS/PSC, funding account. Pass a contract number (PIID) OR a generated_internal_id. Returns ' +
-      'grounded=false when no award matches — do not invent figures.',
+      'grounded=false when no award matches — do not invent figures. Also returns status (active | expired | ' +
+      'not_started | unknown vs today), days_until_end, and a successor probe (likely follow-ons with evidence, ' +
+      'or none_found with what was checked) when expired or ending within 180 days.',
     inputSchema: {
       piid: z.string().optional().describe('Contract number (PIID), e.g. "140F0822D0024".'),
       id: z.string().optional().describe('USASpending generated_internal_id, if already known (skips the resolve).'),
@@ -458,7 +462,10 @@ server.registerTool(
     annotations: { readOnlyHint: true, openWorldHint: true },
     description:
       'Target-research read on a federal agency: resolves it by name / abbreviation / CGAC code, then returns ' +
-      'identity + hierarchy, curated GovCon pain points & priorities, and (when available) live USASpending ' +
+      'identity + hierarchy, pain points, and priorities (live rows for an agency that has been acquired, ' +
+      'otherwise the fixed file — priorityBasis says which). program_keyword lists growing federal-account ' +
+      'obligations for that word from budget_programs; an empty table is unavailable, not zero agencies. ' +
+      'Also (when available) live USASpending ' +
       'obligations for the fiscal year with top NAICS. The "size up a buyer before I pursue them" lookup. Pain ' +
       'points are curated intel, not an official statement. Also returns `legislation`: the NDAA record Mindy ' +
       'holds for the department — each bill and version with its stage and law status and a congress.gov link. ' +
@@ -467,17 +474,21 @@ server.registerTool(
     inputSchema: {
       agency: z
         .string()
-        .min(1)
-        .describe('Agency name, abbreviation, or CGAC code, e.g. "VA", "Department of Defense", or "069".'),
+        .optional()
+        .describe('Agency name, abbreviation, or CGAC code, e.g. "VA", "Department of Defense", or "069". Optional when program_keyword is set.'),
       fiscal_year: z
         .number()
         .int()
         .optional()
         .describe('Optional fiscal year for spending (defaults to current federal FY).'),
+      program_keyword: z
+        .string()
+        .optional()
+        .describe('Optional. USASpending federal-account obligations whose name matches and whose trend is growing or surging. These are obligations, not agency budgetary resources.'),
     },
   },
-  async ({ agency, fiscal_year }) => {
-    const result = await getAgencyIntel({ agency, fiscal_year });
+  async ({ agency, fiscal_year, program_keyword }) => {
+    const result = await getAgencyIntel({ agency, fiscal_year, program_keyword });
     return {
       content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
       structuredContent: result as unknown as Record<string, unknown>,
@@ -729,9 +740,9 @@ server.registerTool(
       'suggested capture start (PoP end − 12 months), not a recompete date; estimated_recompete_date is null. grounded=false — widen months_window. ' +
       'For market FIND across three horizons prefer find_opportunities.',
     inputSchema: {
-      naics: z.string().optional().describe('NAICS code; ≤5 digits = prefix, 6 = exact.'),
+      naics: z.string().optional().describe('NAICS code or comma-separated codes (OR); ≤5 digits = prefix, 6 = exact.'),
       agency: z.string().optional().describe('Agency name, case-insensitive partial.'),
-      state: z.string().optional().describe('2-letter place-of-performance state.'),
+      state: z.string().optional().describe('Place-of-performance state: 2-letter code or name; several comma-separated (OR).'),
       months_window: z.number().int().min(1).max(60).optional().describe('Expiration window in months (default 18).'),
       months_min: z.number().int().min(0).max(60).optional().describe('Skip contracts ending sooner than this many months. Capture window: months_min=6, months_window=18.'),
       min_value: z.number().optional().describe('Minimum obligated dollars.'),
@@ -742,10 +753,12 @@ server.registerTool(
         + 'Narrows results to contracts competed under one of these, PLUS any whose set-aside is unknown (unknown is never treated as ineligible). '
         + 'Use it whenever the user says what they are certified as — a small business should not be shown $90M Full & Open work held by a top-10 prime.'),
       limit: z.number().int().min(1).max(200).optional().describe('Max results (default 25).'),
+      max_offers: z.number().int().min(1).max(10).optional().describe('"One or two offers last time": keep only contracts whose recorded offer count is 1..max_offers. Offers not reported are left out and counted, never treated as low.'),
+      competition: z.enum(['not_competed']).optional().describe('"Sole source / no competition last time": keep only contracts recorded as not competed. With max_offers, either matches.'),
     },
   },
-  async ({ naics, agency, state, months_window, months_min, min_value, max_value, likelihood, eligible_set_asides, limit }) => {
-    const result = await expiringContracts({ naics, agency, state, months_window, months_min, min_value, max_value, likelihood, eligible_set_asides, limit });
+  async ({ naics, agency, state, months_window, months_min, min_value, max_value, likelihood, eligible_set_asides, limit, max_offers, competition }) => {
+    const result = await expiringContracts({ naics, agency, state, months_window, months_min, min_value, max_value, likelihood, eligible_set_asides, limit, max_offers, competition });
     return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], structuredContent: result as unknown as Record<string, unknown> };
   },
 );
@@ -841,23 +854,29 @@ server.registerTool(
       'Awarded federal prime contracts (past/historical, USASpending) BY LOCATION + NAICS / PSC / agency / recipient / ' +
       'value / date. state_scope: "pop" (place of performance, default), "recipient" (awardee HQ), or "both" (union). ' +
       'Already-awarded contracts — for open solicitations use search_sam_opportunities; for one firm use ' +
-      'get_contractor_award_history. grounded=false when nothing matches; do not invent awards.',
+      'get_contractor_award_history. grounded=false when nothing matches; do not invent awards. keyword = a phrase from ' +
+      'the award description; piid_prefix = contract-number prefix (office DoDAAC, e.g. "W912EQ"). Only pass filters the ' +
+      'user asked for. _meta.applied_filters lists what was applied; _meta.lag_note flags a window inside the ~90-day ' +
+      'DoD publication delay (say "not yet published", not "none").',
     inputSchema: {
       state: z.string().optional().describe('State — full name ("Florida") or 2-letter code ("FL").'),
       state_scope: z.enum(['pop', 'recipient', 'both']).optional().describe('Which location to match (default "pop").'),
       naics: z.string().optional().describe('NAICS — 6-digit exact or 2-5 digit prefix.'),
       psc: z.string().optional().describe('Product/Service Code.'),
-      agency: z.string().optional().describe('Awarding agency name (toptier).'),
+      agency: z.string().optional().describe('Awarding agency name (military departments matched as sub-tier).'),
       recipient: z.string().optional().describe('Recipient company-name keyword.'),
       min_value: z.number().optional().describe('Minimum award amount (dollars).'),
       date_from: z.string().optional().describe('Action-date lower bound (YYYY-MM-DD).'),
       date_to: z.string().optional().describe('Action-date upper bound (YYYY-MM-DD).'),
       include_idv: z.boolean().optional().describe('Also include IDV vehicles (default false).'),
       limit: z.number().int().min(1).max(100).optional().describe('Max awards (default 25).'),
+      keyword: z.string().optional().describe('Phrase matched against award description / id / recipient (exact phrase).'),
+      piid_prefix: z.string().optional().describe('Contract-number prefix, e.g. office DoDAAC "W912EQ".'),
+      include_status: z.boolean().optional().describe('Also return status_checks (active/expired, days to end, likely successor) for the top 3 matches.'),
     },
   },
-  async ({ state, state_scope, naics, psc, agency, recipient, min_value, date_from, date_to, include_idv, limit }) => {
-    const result = await searchPastContracts({ state, state_scope, naics, psc, agency, recipient, min_value, date_from, date_to, include_idv, limit });
+  async ({ state, state_scope, naics, psc, agency, recipient, min_value, date_from, date_to, include_idv, limit, keyword, piid_prefix, include_status }) => {
+    const result = await searchPastContracts({ state, state_scope, naics, psc, agency, recipient, min_value, date_from, date_to, include_idv, limit, keyword, piid_prefix, include_status });
     return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], structuredContent: result as unknown as Record<string, unknown> };
   },
 );
@@ -1134,7 +1153,9 @@ server.registerTool(
       'before attending). Attendable events first; event_type="rfi" is a notice, not an event. grounded=false when none match. ' +
       'include_ics also returns a base64 .ics calendar of the dated events.',
     inputSchema: {
-      agency: z.string().describe('Agency name, e.g. "Department of Defense", "Navy", "GSA".'),
+      agency: z.string().optional().describe('Agency name, e.g. "Department of Defense", "Navy", "GSA". Optional when state or near is given.'),
+      state: z.union([z.string(), z.array(z.string())]).optional().describe('Optional location filter: state code(s)/name(s), e.g. "CT". Matches the notice place of performance, else the buying office state; no-location events are counted, never shown as matches. Adds regional_events (state matchmakers, APEX events).'),
+      near: z.string().optional().describe('Optional "City, ST" (e.g. "Hartford, CT").'),
       months_ahead: z.number().int().min(1).max(12).optional().describe('Look-ahead window in months (default 4).'),
       include_ai_discovery: z.boolean().optional().describe('Also web-search for association conferences not in SAM (slower). Default false.'),
       limit: z.number().int().min(1).max(100).optional().describe('Max SAM events (default 25).'),
@@ -1144,8 +1165,8 @@ server.registerTool(
         .describe('Return `ics`: base64 .ics of the matching events for one-shot calendar import. Dated events only. Default false.'),
     },
   },
-  async ({ agency, months_ahead, include_ai_discovery, limit, include_ics }) => {
-    const result = await searchFederalEvents({ agency, months_ahead, include_ai_discovery, limit, include_ics });
+  async ({ agency, state, near, months_ahead, include_ai_discovery, limit, include_ics }) => {
+    const result = await searchFederalEvents({ agency, state, near, months_ahead, include_ai_discovery, limit, include_ics });
     return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], structuredContent: result as unknown as Record<string, unknown> };
   },
 );
@@ -1240,8 +1261,8 @@ server.registerTool(
     description:
       'The Office of Small Business Programs (OSBP/OSDBU) — the small-business front door — for a federal command ' +
       'or agency. Pass a command/agency name or abbreviation ("NAVFAC", "USACE", "Department of the Navy"). Returns ' +
-      'the OSBP office, director (+ director_verified YYYY-MM stamp; names rotate, mailboxes are stable), contact ' +
-      'info, acquisition office, forecast URL, and key capabilities. A parent-agency input returns all its commands\' ' +
+      'the OSBP office, director (+ director_verified YYYY-MM stamp; names rotate), contact info with email_status ' +
+      '(verified|unverified|none — never present an unverified address as confirmed), acquisition office, forecast URL, and key capabilities. A parent-agency input returns all its commands\' ' +
       'offices. grounded=false = not in the curated (DoD/DLA/Navy/Army-weighted) directory — do NOT invent a contact.',
     inputSchema: {
       agency: z
@@ -1317,7 +1338,10 @@ server.registerTool(
       'roster, then the 3,502-prime DB — the hand-verified moat), then a LIVE BigQuery fallback that confirms an ' +
       'out-of-snapshot company is a real federal prime + returns live award context. A blank name/email (including ' +
       'every BigQuery-tier match — BQ has award data, not SBLO contacts) means no public SBLO was found; it surfaces ' +
-      'the supplier portal and NEVER invents a contact. grounded=false = not curated and not a matching prime.',
+      'the supplier portal and NEVER invents a contact. When no named SBLO is curated, returns registered_points_of_contact: ' +
+      'the people listed on the firm\'s SAM registration (from Mindy\'s stored SAM data), labelled ' +
+      '"registered SAM point of contact, not a designated small business liaison". SAM redacts POC email/phone; never ' +
+      'invent them. grounded=false = not curated, not a matching prime, and no registered POC held.',
     inputSchema: {
       company: z.string().describe('Prime contractor / company name, e.g. "AECOM", "Leidos".'),
     },
@@ -1381,17 +1405,17 @@ server.registerTool(
     title: 'Get Agency Budget Trends (OMB/CBJ)',
     annotations: { readOnlyHint: true, openWorldHint: true },
     description:
-      "An agency's discretionary budget authority + the FY2025→FY2026 trend (growing / cut / stable) — where the money " +
-      'is moving BEFORE it becomes awards. Pass an agency name or abbreviation ("VA", "Department of Defense", "NASA", ' +
+      "An agency's discretionary budget authority + the FY2025→FY2026 trend (growing / cut / stable) — a budget signal " +
+      'from budgetary resources. Pass an agency name or abbreviation ("VA", "Department of Defense", "NASA", ' +
       '"EPA"). Returns FY25 (enacted) + FY26 (President\'s request) budget authority, $ + % change, and the trend. ' +
-      'DISCRETIONARY budget authority only (not total obligations); FY26 is a request, not enacted. grounded=false = ' +
+      'DISCRETIONARY budget authority, not the agency\'s whole budget. FY26 on the fixed file is a request, not enacted. Live years are USASpending budgetary resources. grounded=false = ' +
       'agency not in the 47-agency toptier set — do NOT invent a number.',
     inputSchema: {
       agency: z.string().describe('Agency name or abbreviation, e.g. "VA", "Department of Defense", "NASA".'),
     },
   },
   async ({ agency }) => {
-    const result = getAgencyBudgetTrends({ agency });
+    const result = await getAgencyBudgetTrends({ agency });
     return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], structuredContent: result as unknown as Record<string, unknown> };
   },
 );
@@ -1406,17 +1430,23 @@ server.registerTool(
       'by MEANING. NAICS is the wrong discovery key; a company\'s real vocabulary finds the market its codes miss. Pass a ' +
       'description and/or past-performance scope descriptions (the richest signal). Returns ranked keywords to feed an ' +
       'opportunity search. Semantic embeddings (no BigQuery); fails soft to lexical order if embeddings are down ' +
-      '(_meta.ranked). grounded=false = not enough input text — do NOT invent keywords.',
+      '(_meta.ranked). grounded=false = not enough input text — do NOT invent keywords. City/state names and the ' +
+      'company name are never returned as keywords (excluded_terms). Candidates also come from grounded market ' +
+      'sources (naics_vocabulary, GSA CALC+ labor-category titles, SAM solicitation text); keyword_sources names the ' +
+      'source and count of every keyword.',
     inputSchema: {
       description: z.string().optional().describe('What the company does — one-liner / pitch / capability summary.'),
       past_performance: z.array(z.string()).optional().describe('Past-performance scope descriptions (richest signal).'),
       capabilities: z.array(z.string()).optional().describe('Capability / service descriptions.'),
       code_titles: z.array(z.string()).optional().describe('NAICS/PSC title text the caller already knows (optional).'),
       limit: z.number().int().min(1).max(25).optional().describe('Max keywords (default 12).'),
+      brand_exclude: z.array(z.string()).optional().describe("The company's own name / brand / proper nouns to keep out of the keywords. Only brand-distinctive words are removed."),
+      naics: z.array(z.string()).optional().describe('Optional 6-digit NAICS codes for the market sources. Inferred when omitted.'),
+      include_market_terms: z.boolean().optional().describe('Add grounded market terms (vocabulary, CALC labor categories, solicitation text). Default true.'),
     },
   },
-  async ({ description, past_performance, capabilities, code_titles, limit }) => {
-    const result = await deriveCompanyKeywords({ description, past_performance, capabilities, code_titles, limit });
+  async ({ description, past_performance, capabilities, code_titles, limit, brand_exclude, naics, include_market_terms }) => {
+    const result = await deriveCompanyKeywords({ description, past_performance, capabilities, code_titles, limit, brand_exclude, naics, include_market_terms: include_market_terms ?? true });
     return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], structuredContent: result as unknown as Record<string, unknown> };
   },
 );
@@ -1598,9 +1628,10 @@ server.registerTool(
     title: 'SBA Goaling Share (goals vs. actual set-asides)',
     annotations: { readOnlyHint: true, openWorldHint: true },
     description:
-      'The statutory government-wide small-business goals (SB 23% · WOSB 5% · SDB/8(a) 5% · SDVOSB 3% · HUBZone 3%) set ' +
-      "against an agency's ACTUAL set-aside obligations from USASpending, per category, with the gap and a meets/below " +
-      'flag. Actuals measure set-aside CODE dollars — a floor on, not identical to, the official SBA Scorecard number.',
+      'The statutory government-wide small-business goals (SB 23% · WOSB 5% · SDB/8(a) 5% · SDVOSB 3% through FY2024 and 5% from FY2025 per Pub. L. 118-31 §863 · HUBZone 3%) set ' +
+      "against an agency's ACTUAL set-aside obligations from USASpending, per category, with the gap and an above/below " +
+      'flag. A SET-ASIDE-BASED INDICATOR, not an official SBA goaling scorecard: actuals measure set-aside CODE dollars — ' +
+      'a floor on, not identical to, the official SBA Scorecard number.',
     inputSchema: {
       agency: z.string().describe('Agency name or abbreviation, e.g. "Department of Defense", "VA", "NASA".'),
       fiscal_year: z.number().optional().describe('Fiscal year (defaults to the latest complete FY).'),

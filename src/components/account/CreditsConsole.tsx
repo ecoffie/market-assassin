@@ -28,6 +28,7 @@ import {
 import { TeamSection } from './team-section';
 import { CREDIT_PACKAGES } from '@/lib/mcp/packages';
 import { isPublicMcpTool } from '@/lib/mcp/public-catalog-config';
+import { confirmDialog } from '@/components/app/ConfirmDialog';
 
 type Section = 'usage' | 'activity' | 'billing' | 'team' | 'keys' | 'crm' | 'referrals' | 'settings';
 const SECTIONS: { id: Section; label: string; icon: string }[] = ([
@@ -187,7 +188,7 @@ export default function CreditsConsole({ embedded = false }: { embedded?: boolea
 
   const revokeKey = useCallback(async (id: string) => {
     if (!email) return;
-    if (!window.confirm('Revoke this key? Any agent using it will stop working immediately.')) return;
+    if (!(await confirmDialog({ title: 'Revoke this key?', message: 'Any agent using it will stop working immediately.', confirmLabel: 'Revoke key', cancelLabel: 'Keep key', danger: true }))) return;
     setKeyBusy(true);
     try {
       const res = await fetch(`/api/mcp/keys?id=${encodeURIComponent(id)}&email=${encodeURIComponent(email)}`, { method: 'DELETE', headers: getMIApiHeaders(email) });
@@ -222,7 +223,7 @@ export default function CreditsConsole({ embedded = false }: { embedded?: boolea
   }, [crmToken, crmLocation, refreshCrm]);
 
   const disconnectCrm = useCallback(async () => {
-    if (!window.confirm('Disconnect this CRM? Agents will no longer be able to add contacts to it.')) return;
+    if (!(await confirmDialog({ title: 'Disconnect this CRM?', message: 'Agents will no longer be able to add contacts to it.', confirmLabel: 'Disconnect', cancelLabel: 'Stay connected', danger: true }))) return;
     setCrmBusy(true);
     try {
       const res = await fetch('/api/mcp/crm-connection', { method: 'DELETE', headers: getMIApiHeaders() });
@@ -328,7 +329,9 @@ export default function CreditsConsole({ embedded = false }: { embedded?: boolea
           <Link href="/mcp/pricing" className="rounded-lg bg-emerald-500 px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-emerald-400">Top up</Link>
         </div>
       </div>
-      <SubscriptionsCard email={email} upgradeHref="/mcp/pricing" />
+      {/* Embedded in Settings → Billing & credits, the subscriptions card already sits right above
+          this console — showing it again here put the plan (and its trial-upgrade offer) on screen twice. */}
+      {!embedded && <SubscriptionsCard email={email} upgradeHref="/mcp/pricing" />}
       {usage && usage.totalCalls > 0 ? (
         <>
           <UsageKpis usage={usage} />
@@ -352,8 +355,9 @@ export default function CreditsConsole({ embedded = false }: { embedded?: boolea
 
   const billingBody = (
     <div className="space-y-5">
-      {/* Every plan they're on (Mindy Pro/Team, MCP credits plan) + Manage / cancel for each. */}
-      <SubscriptionsCard email={email} upgradeHref="/mcp/pricing" />
+      {/* Every plan they're on (Mindy Pro/Team, MCP credits plan) + Manage / cancel for each.
+          Not when embedded: Settings shows the same card directly above the console. */}
+      {!embedded && <SubscriptionsCard email={email} upgradeHref="/mcp/pricing" />}
 
       {/* Balance + top up */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[0.07] bg-surface px-4 py-3.5">

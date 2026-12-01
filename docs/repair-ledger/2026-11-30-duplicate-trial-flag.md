@@ -1,0 +1,3 @@
+| Date | Area | Fix | Proof anchor | Verified | Status |
+|---|---|---|---|---|---|
+| 2026-11-30 | Billing / duplicate free trials | Supersedes #2641. A new Mindy trial on an email that already has an older live Mindy subscription is FLAGGED to the admin team (ops alert) and processed as normal. Nothing is cancelled, linked or merged automatically (Eric: we cannot know which one the person keeps). `scripts/list-duplicate-trials.ts` is a read-only dry run that identifies existing duplicates (ids only on stdout; emails only to MINDY_PRIVATE_DIR). | `stripe_webhook_duplicate_trial` → `src/app/api/stripe-webhook/route.ts` | `duplicate-trial-guard.unit.test.ts` (incl. no `subscriptions.cancel(` in the webhook) | ACTIVE |

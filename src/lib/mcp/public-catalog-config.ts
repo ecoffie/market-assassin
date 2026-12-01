@@ -45,7 +45,6 @@ export const PUBLIC_MCP_TOOLS: readonly string[] = [
   'get_sblo_contact',
   'get_solicitation_documents',
   'get_solicitation_incumbent',
-  'get_winning_playbook',
   'list_market_schedules',
   'lookup_federal_osbp',
   'lookup_sam_entity',
@@ -63,7 +62,6 @@ export const PUBLIC_MCP_TOOLS: readonly string[] = [
   'search_govcon_jobs',
   'search_idv_contracts',
   'search_past_contracts',
-  'search_podcast_lessons',
   'search_sam_opportunities',
   'understand_customer',
   'update_market_schedule',
@@ -71,6 +69,14 @@ export const PUBLIC_MCP_TOOLS: readonly string[] = [
 
 /** Registered but not listed to external MCP hosts. Implementation is kept. */
 export const HIDDEN_FROM_PUBLIC_MCP: Readonly<Record<string, HiddenToolEntry>> = {
+  get_winning_playbook: {
+    decision: 'hide',
+    reason: 'Unused, and built partly from podcast content (Eric, 2026-11-27); Ask Mindy already blocks it.',
+  },
+  search_podcast_lessons: {
+    decision: 'hide',
+    reason: 'Podcast corpus removed from every customer-facing surface (Eric, 2026-11-27); Ask Mindy already blocks it.',
+  },
   verify_m_scale: {
     decision: 'hide',
     reason: 'QA oracle (npm run verify:m-scale), not a customer job.',
@@ -114,6 +120,17 @@ export const HIDDEN_FROM_PUBLIC_MCP: Readonly<Record<string, HiddenToolEntry>> =
   get_incumbent_financials: {
     decision: 'hide',
     reason: 'Composed inside build_pursuit_dossier; 1 customer call in 90 days as a standalone tool.',
+  },
+  // Ask Mindy Phase 1 (2026-11-14): built for native Ask Mindy only. `hide` (not hide_until_fixed)
+  // so chat offers them as allowed_read. Publishing to external MCP hosts, or pricing them for MCP,
+  // needs a separate owner review.
+  get_buying_offices: {
+    decision: 'hide',
+    reason: 'Ask Mindy only (Phase 1 R4). Not yet reviewed for public MCP availability or pricing.',
+  },
+  get_vehicle_spend_mix: {
+    decision: 'hide',
+    reason: 'Ask Mindy only (Phase 1 R9). Not yet reviewed for public MCP availability or pricing.',
   },
 };
 
