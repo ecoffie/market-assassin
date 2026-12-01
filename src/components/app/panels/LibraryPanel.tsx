@@ -13,6 +13,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { BookOpen, Inbox } from 'lucide-react';
 import type { AppTier } from '../UnifiedSidebar';
 import { authedFetch } from '../authHeaders';
+import { confirmDialog, noticeDialog } from '@/components/app/ConfirmDialog';
+import { useToast } from '@/components/app/Toast';
 
 interface Props {
   email: string | null;
@@ -189,6 +191,7 @@ function LibraryContentView({ selected }: { selected: DetailEntry }) {
 }
 
 export default function LibraryPanel({ email, tier }: Props) {
+  const { showToast } = useToast();
   void tier;
   const [type, setType] = useState<ContentType>('');
   const [query, setQuery] = useState('');
@@ -251,7 +254,7 @@ export default function LibraryPanel({ email, tier }: Props) {
       if (!res.ok || !data.success) throw new Error(data.error);
       setSelected(data.entry);
     } catch (e) {
-      alert(`Could not load entry: ${e instanceof Error ? e.message : String(e)}`);
+      void noticeDialog({ title: 'Couldn’t open this entry', message: e instanceof Error ? e.message : String(e) });
     } finally {
       setSelectedLoading(false);
     }
@@ -259,7 +262,7 @@ export default function LibraryPanel({ email, tier }: Props) {
 
   const archive = async (id: string) => {
     if (!email) return;
-    if (!confirm('Remove this from your library?')) return;
+    if (!(await confirmDialog({ title: 'Remove this from your library?', confirmLabel: 'Remove', cancelLabel: 'Keep it', danger: true }))) return;
     await authedFetch(`/api/app/library?email=${encodeURIComponent(email)}&id=${id}`, email, {
       method: 'DELETE',
     });
@@ -398,8 +401,10 @@ export default function LibraryPanel({ email, tier }: Props) {
                 <button
                   onClick={() => {
                     const draft = (selected.content as { draft?: string })?.draft || selected.content_text || JSON.stringify(selected.content, null, 2);
-                    navigator.clipboard.writeText(draft);
-                    alert('Copied to clipboard');
+                    navigator.clipboard.writeText(draft).then(
+                      () => showToast({ message: 'Copied to clipboard', variant: 'success', durationMs: 2500 }),
+                      () => showToast({ message: 'Couldn’t copy. Select the text and copy it instead.', variant: 'error' }),
+                    );
                   }}
                   className="px-3 py-1.5 text-xs bg-surface hover:bg-input text-white rounded"
                 >

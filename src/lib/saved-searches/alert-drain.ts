@@ -1,10 +1,25 @@
 import type { SavedSearchAlertFrequency } from './constants';
+import { CONFIG_ACTION_CLASSES, SUPPRESSION_CLASSES } from '@/lib/cron/watchdog-incidents';
 
 /**
  * Per-fetch bound — not the day's work. One invocation keeps requesting the
  * next oldest-due page until the audience is drained or a safety ceiling hits.
  */
 export const SAVED_SEARCH_ALERT_BATCH_SIZE = 50;
+
+/**
+ * Failure classes that are action items for a recipient or a search owner — never a job outage.
+ * Same sets the watchdog / delivery-readiness classifier uses, so the drain outcome and the
+ * MCP delivery_state cannot disagree about whether suppressions/config made the job "fail".
+ *
+ * Measured 2026-11-21: every daily run since 2026-09-30 self-reported `error` because
+ * `recipient_suppressed` incremented `failed`, the route returned HTTP 500, and MCP told
+ * customers alert delivery was degraded (Sherizan / Mortgage Link1 Claude session).
+ */
+export const ACTION_ITEM_FAILURE_CLASSES: ReadonlySet<string> = new Set([
+  ...SUPPRESSION_CLASSES,
+  ...CONFIG_ACTION_CLASSES,
+]);
 
 /**
  * Hard row ceiling for a single invocation. Must stay well below a
@@ -74,6 +89,8 @@ export type SavedSearchAlertEvalCounts = {
   skippedConcurrent?: number;
   failed?: number;
   failureClass?: SavedSearchAlertFailureClass;
+  /** What failed, when the evaluator knows (e.g. the PostgREST code + message). Reported with the search id. */
+  failureDetail?: string;
   /** Unknown NAICS codes stored on a search that still evaluated (it also has valid codes). Reported, never dropped. */
   invalidNaics?: string[];
   /**
@@ -131,7 +148,7 @@ export type SavedSearchAlertDrainResult = {
    * WHICH searches failed, not just how many — a class count alone made a single malformed customer search
    * indistinguishable from a systemic failure. Capped at SAVED_SEARCH_FAILED_LIST_CAP; failuresByClass is complete.
    */
-  failedSearches: Array<{ id: string; failureClass: SavedSearchAlertFailureClass }>;
+  failedSearches: Array<{ id: string; failureClass: SavedSearchAlertFailureClass; detail?: string }>;
   /** Searches that evaluated but carry unknown NAICS codes (mixed valid/invalid). Not failures; never hidden. */
   invalidNaicsSearches: Array<{ id: string; codes: string[] }>;
   /** Canonical Forecast engine only; empty under the legacy engine. */
@@ -209,16 +226,44 @@ function summarizeDrain(results: SavedSearchAlertDrainResult): string | undefine
   return parts.length ? parts.join(',') : undefined;
 }
 
+/** Processing failures only — action-item classes stay in failuresByClass but do not red the job. */
+export function processingFailureCount(
+  failuresByClass: Partial<Record<SavedSearchAlertFailureClass, number>>,
+): number {
+  let n = 0;
+  for (const [name, count] of Object.entries(failuresByClass)) {
+    if (!count || ACTION_ITEM_FAILURE_CLASSES.has(name)) continue;
+    n += count;
+  }
+  return n;
+}
+
+/**
+ * Run-level failure classes: the job could not read its own work. Always a whole-job `error`.
+ * Same set delivery-readiness treats as run-level (RUN_LEVEL_CLASSES).
+ */
+export const RUN_LEVEL_FAILURE_CLASSES: ReadonlySet<string> = new Set(['saved_search_query_failed']);
+
+/**
+ * The run's outcome, decided ONCE here so cron_job_runs and MCP delivery readiness cannot disagree
+ * (Agent 4 review of #2234):
+ *   - error   — a run-level failure (the due-search read failed), or EVERY evaluated search failed
+ *               processing (nothing was delivered; a per-search label would understate it).
+ *   - partial — some searches failed processing (attributed, per-search) while the rest were
+ *               evaluated, and/or capacity ran out with searches still due.
+ *   - success — every due search evaluated without a processing failure. Action items
+ *               (suppressions, invalid saved NAICS) do not count against it.
+ */
 function resolveOutcome(results: SavedSearchAlertDrainResult): SavedSearchAlertDrainOutcome {
   if (results.stopReason === 'query_failed') return 'error';
+  if (Object.keys(results.failuresByClass).some((k) => RUN_LEVEL_FAILURE_CLASSES.has(k))) return 'error';
+  const processingFailed = processingFailureCount(results.failuresByClass);
+  if (processingFailed > 0 && processingFailed >= results.processed) return 'error';
   const leftover = results.remaining === null || results.remaining > 0;
-  if (
-    leftover
-    && (results.stopReason === 'time_budget' || results.stopReason === 'row_ceiling')
-  ) {
-    return results.failed > 0 ? 'error' : 'partial';
-  }
-  return results.failed > 0 ? 'error' : 'success';
+  const capacityStop = leftover
+    && (results.stopReason === 'time_budget' || results.stopReason === 'row_ceiling');
+  if (processingFailed > 0 || capacityStop) return 'partial';
+  return 'success';
 }
 
 /**
@@ -325,7 +370,7 @@ export async function runSavedSearchAlertDrain(opts: {
       }
       addCounts(results, counts);
       if (counts.failureClass && results.failedSearches.length < SAVED_SEARCH_FAILED_LIST_CAP) {
-        results.failedSearches.push({ id: row.id, failureClass: counts.failureClass });
+        results.failedSearches.push({ id: row.id, failureClass: counts.failureClass, ...(counts.failureDetail ? { detail: counts.failureDetail } : {}) });
       }
       if (counts.invalidNaics?.length && results.invalidNaicsSearches.length < SAVED_SEARCH_FAILED_LIST_CAP) {
         results.invalidNaicsSearches.push({ id: row.id, codes: counts.invalidNaics });

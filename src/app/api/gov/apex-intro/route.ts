@@ -16,6 +16,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabase } from '@/lib/supabase/client';
 import { sendOpsAlert } from '@/lib/ops-alert';
+import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit';
+import { APEX_RATE_LIMIT, appendIntroduction, isHoneypotHit, isUniqueViolation } from '@/lib/gov/apex-intro';
+import { getWriteClient } from '@/lib/supabase/server-clients';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -29,6 +32,11 @@ export async function POST(req: NextRequest) {
   } catch {
     return NextResponse.json({ success: false, error: 'Invalid request' }, { status: 400 });
   }
+
+  // Bot filled the hidden field: look successful, save and alert nothing.
+  if (isHoneypotHit(body)) return NextResponse.json({ success: true });
+  const limited = await checkRateLimit(`gov-apex-intro:${getClientIP(req)}`, APEX_RATE_LIMIT.perIp, APEX_RATE_LIMIT.windowSeconds);
+  if (!limited.allowed) return rateLimitResponse(limited);
 
   const str = (v: unknown, max = 300) => String(v ?? '').trim().slice(0, max);
   const name = str(body.name, 120);
@@ -81,7 +89,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: false, error: 'Could not save — we have been alerted' }, { status: 500 });
   }
 
-  const { error } = await sb.from('leads').insert(record);
+  let { error } = await sb.from('leads').insert(record);
+  if (error && isUniqueViolation(error)) {
+    // The counselor already has a lead row (leads.email unique). Keep the first introduction and append this one,
+    // rather than failing their second introduction.
+    // On the SERVER write client (the anon key must not read or rewrite leads); 0 rows touched is an error.
+    error = (await appendIntroduction(getWriteClient(), email, record.context)).error as typeof error;
+  }
   if (error) {
     // Surface it AND still alert — losing a conference introduction to a schema
     // error would be the worst possible failure here.
@@ -93,8 +107,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: false, error: 'Could not save — we have been alerted' }, { status: 500 });
   }
 
-  // Fire-and-forget: a Slack failure must not fail the counselor's submission.
-  sendOpsAlert({
+  // Awaited (a serverless function can be frozen once the response is sent, dropping an un-awaited post). The lead is
+  // already saved, so a failed alert never fails the counselor's submission; it is logged loudly instead.
+  const alerted = await sendOpsAlert({
     subject: `APEX introduction: ${org} → ${buyer}`,
     html:
       `<p><b>${name}</b> (${org}) is introducing <b>${buyer}</b> — ${agencyType}.</p>`
@@ -102,7 +117,8 @@ export async function POST(req: NextRequest) {
       + `<p>Reply to: ${email}${record.context.phone ? ` · ${record.context.phone}` : ''}</p>`
       + (record.context.notes ? `<p>Notes: ${record.context.notes}</p>` : '')
       + `<p>Source: <code>${record.source}</code></p>`,
-  }).catch((e) => console.error('[gov/apex-intro] alert failed:', e));
+  }).catch((e: unknown) => ({ ok: false, error: e instanceof Error ? e.message : String(e) }));
+  if (!alerted.ok) console.error(`[gov/apex-intro] SAVED but the team alert failed (follow up from the leads table): ${alerted.error ?? 'unknown'}`);
 
   return NextResponse.json({ success: true });
 }
