@@ -1,0 +1,25 @@
+# A review must re-run the gate. pull_request_review executes the workflow file
+# from the pull request, so this job has no secrets and no checks permission.
+# It only asks the default-branch merge-gate workflow to run, on main, where
+# the orbital-merge-gate environment allows the App key.
+name: merge-gate-on-review
+
+on:
+  pull_request_review:
+    types: [submitted, dismissed]
+
+permissions:
+  actions: write
+
+jobs:
+  dispatch:
+    name: dispatch-merge-gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Rerun the trusted gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -X POST "repos/${{ github.repository }}/actions/workflows/merge-gate.yml/dispatches" \
+            -f ref=main \
+            -f "inputs[pr]=${{ github.event.pull_request.number }}"

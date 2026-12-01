@@ -1,13 +1,17 @@
 # Deterministic merge gate. No model calls. A new push is a new SHA, so nothing carries over.
 #
 # This file is trusted only once it is on the default branch. pull_request and
-# pull_request_review are not used: those events run the workflow from the pull
-# request, so a PR could post its own merge-gate check. pull_request_target,
-# check_run, check_suite and workflow_run all run the workflow from the default
-# branch. The job checks out that branch and never the pull request head.
+# pull_request_review are not triggers here: those events run the workflow file
+# from the pull request. A review is heard by merge-gate-on-review.yml, which
+# has no secrets and dispatches THIS workflow on main (workflow_dispatch).
+# pull_request_target, check_run, check_suite and workflow_run run the default
+# branch copy. The job checks out that branch and never the pull request head.
 # check_run does not fire for GitHub Actions checks, so verify finishing is
-# heard through workflow_run on decision-chain. A Codex review is read the next
-# time one of these events runs.
+# heard through workflow_run on decision-chain.
+#
+# The App private key is an environment secret on orbital-merge-gate, and that
+# environment allows the main branch only. A same-repo pull_request workflow
+# cannot read it. Do not also store the key as a repository secret.
 #
 # The job is not named merge-gate. Actions would otherwise publish its own
 # check of that name, and a green job would satisfy the ruleset.
@@ -23,6 +27,12 @@ on:
   workflow_run:
     workflows: ["decision-chain"]
     types: [completed]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number to recheck after a review
+        required: false
+        type: string
 
 # The Actions token cannot create checks. merge-gate is posted by the GitHub App,
 # and the ruleset pins that check to the App id (not 15368). A pull request workflow
@@ -33,6 +43,7 @@ permissions:
 jobs:
   record:
     name: record-merge-gate
+    environment: orbital-merge-gate
     if: github.event_name != 'check_run' || (github.event.check_run.name != 'merge-gate' && github.event.check_run.name != 'record-merge-gate')
     runs-on: ubuntu-latest
     steps:

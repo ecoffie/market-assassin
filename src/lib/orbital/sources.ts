@@ -9,7 +9,7 @@ import { getReadClient } from '@/lib/supabase/server-clients';
 import { isRevert } from '@/lib/ops/process-benchmarks';
 import { deriveStations, sessionFromMessage, stationForSession, type DerivedStation, type HeadCommit, type MainCommit } from './stations';
 import { classifyMerge } from '@/lib/release/merge-tier';
-import { codexApproved, displayOwnerApproval, unresolvedChangesRequested, type OwnerCheck, type PullReview } from '@/lib/release/merge-gate';
+import { actionsCheckRuns, codexApproved, displayOwnerApproval, unresolvedChangesRequested, type OwnerCheck, type PullReview } from '@/lib/release/merge-gate';
 import { decisionBucket } from './buckets';
 import { newestVerify } from '@/lib/release/train';
 import { inProdFromProdCompare, nyDayStart, unavailable, type CredHealth, type CronSummary, type Gathered, type MergedPr, type OpenPr, type Shipped, type StatusRow, type Unavailable } from './state';
@@ -35,6 +35,16 @@ function isMissingTable(err: { code?: string; message?: string } | null): boolea
   return !!err && (err.code === '42P01' || err.code === 'PGRST205' || /does not exist|could not find the table/i.test(err.message ?? ''));
 }
 
+async function prFiles(n: number): Promise<Array<{ filename: string; status: string }>> {
+  const out: Array<{ filename: string; status: string }> = [];
+  for (let page = 1; page <= 20; page++) {
+    const batch = await gh<Array<{ filename: string; status: string }>>(`repos/${REPO}/pulls/${n}/files?per_page=100&page=${page}`);
+    out.push(...batch);
+    if (batch.length < 100) break;
+  }
+  return out;
+}
+
 async function openPrs(withVerify: boolean): Promise<OpenPr[] | Unavailable> {
   try {
     const list = await gh<Array<{ number: number; title: string; draft: boolean; updated_at: string; head: { sha: string } }>>(`repos/${REPO}/pulls?state=open&sort=updated&direction=desc&per_page=40`);
@@ -42,12 +52,17 @@ async function openPrs(withVerify: boolean): Promise<OpenPr[] | Unavailable> {
       let verify: OpenPr['verify'] = 'unknown';
       let owner_approval: OpenPr['owner_approval'] = 'unknown';
       if (withVerify && i < 20) try {
-        const runs = (await gh<{ check_runs: Array<{ id: number; name: string; status: string; conclusion: string | null; started_at: string | null; head_sha: string; app: { id: number; slug: string } | null }> }>(`repos/${REPO}/commits/${p.head.sha}/check-runs?per_page=100`)).check_runs;
-        verify = newestVerify(runs);
+        const runs: Array<{ id: number; name: string; status: string; conclusion: string | null; started_at: string | null; head_sha: string; app: { id: number; slug: string } | null }> = [];
+        for (let page = 1; page <= 10; page++) {
+          const batch = (await gh<{ check_runs: typeof runs }>(`repos/${REPO}/commits/${p.head.sha}/check-runs?per_page=100&page=${page}`)).check_runs;
+          runs.push(...batch);
+          if (batch.length < 100) break;
+        }
+        verify = newestVerify(actionsCheckRuns(runs));
         const owner: OwnerCheck[] = runs.filter((r) => r.name === 'orbital/owner-approval').map((r) => ({ name: r.name, sha: r.head_sha, conclusion: r.conclusion, status: r.status, appId: r.app?.id ?? null, appSlug: r.app?.slug ?? null, startedAt: r.started_at, id: r.id }));
         owner_approval = displayOwnerApproval(owner, { appId: process.env.GH_APP_ID || null, appSlug: process.env.GH_APP_SLUG || null });
         const [files, reviews, pull] = await Promise.all([
-          gh<Array<{ filename: string; status: string }>>(`repos/${REPO}/pulls/${p.number}/files?per_page=100`),
+          prFiles(p.number),
           gh<Array<{ user: { login: string } | null; state: string; commit_id: string; submitted_at: string | null }>>(`repos/${REPO}/pulls/${p.number}/reviews?per_page=100`),
           gh<{ mergeable: boolean | null; mergeable_state: string | null; user?: { login?: string }; labels?: Array<{ name: string }> }>(`repos/${REPO}/pulls/${p.number}`),
         ]);

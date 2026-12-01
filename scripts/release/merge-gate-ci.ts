@@ -8,7 +8,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { installationToken } from '../../src/lib/orbital/github-app';
-import { GITHUB_ACTIONS_APP_ID, GITHUB_ACTIONS_SLUG, MERGE_GATE_CHECK, OWNER_APPROVAL_CHECK, evaluateMergeGate, type OwnerCheck, type PullReview } from '../../src/lib/release/merge-gate';
+import { MERGE_GATE_CHECK, OWNER_APPROVAL_CHECK, actionsCheckRuns, evaluateMergeGate, type OwnerCheck, type PullReview } from '../../src/lib/release/merge-gate';
 import { newestVerify } from '../../src/lib/release/train';
 import type { ChangedFile } from '../../src/lib/release/risk-tier';
 
@@ -30,6 +30,10 @@ async function gh<T>(token: string, method: string, path: string, body?: unknown
 }
 
 function eventTarget(eventName: string, event: Record<string, unknown>): { pr: number; sha: string } | null {
+  if (eventName === 'workflow_dispatch') {
+    const n = Number((event.inputs as { pr?: string } | undefined)?.pr);
+    if (Number.isInteger(n) && n > 0) return { pr: n, sha: '' };
+  }
   const pr = event.pull_request as { number?: number; head?: { sha?: string } } | undefined;
   if (eventName === 'pull_request_target' && pr?.number && pr.head?.sha) return { pr: pr.number, sha: pr.head.sha };
   const run = event.workflow_run as { head_sha?: string; pull_requests?: Array<{ number: number }> } | undefined;
@@ -47,6 +51,16 @@ async function filesOf(token: string, pr: number): Promise<ChangedFile[]> {
     const batch = await gh<Array<{ filename: string; status: string; patch?: string }>>(token, 'GET', `repos/${REPO}/pulls/${pr}/files?per_page=100&page=${page}`);
     out.push(...batch.map((f) => ({ filename: f.filename, status: f.status, patch: f.patch })));
     if (batch.length < 100) break;
+  }
+  return out;
+}
+
+async function checkRunsOf(token: string, sha: string): Promise<Array<{ id: number; name: string; status: string; conclusion: string | null; started_at: string | null; head_sha: string; app: { id: number; slug: string } | null; output?: { summary?: string | null } }>> {
+  const out: Array<{ id: number; name: string; status: string; conclusion: string | null; started_at: string | null; head_sha: string; app: { id: number; slug: string } | null; output?: { summary?: string | null } }> = [];
+  for (let page = 1; page <= 10; page++) {
+    const batch = await gh<{ check_runs: typeof out }>(token, 'GET', `repos/${REPO}/commits/${sha}/check-runs?per_page=100&page=${page}`);
+    out.push(...batch.check_runs);
+    if (batch.check_runs.length < 100) break;
   }
   return out;
 }
@@ -73,22 +87,24 @@ async function main(): Promise<number> {
       || (event.check_suite as { head_sha?: string } | undefined)?.head_sha
       || (event.workflow_run as { head_sha?: string } | undefined)?.head_sha;
     if (sha) {
-      const prs = await gh<Array<{ number: number }>>(token, 'GET', `repos/${REPO}/commits/${sha}/pulls`);
-      if (prs[0]) target = { pr: prs[0].number, sha };
+      const prs = await gh<Array<{ number: number; state?: string }>>(token, 'GET', `repos/${REPO}/commits/${sha}/pulls`);
+      const open = prs.find((p) => p.state === 'open');
+      if (open) target = { pr: open.number, sha };
     }
   }
-  if (!target) { console.log('no pull request on this event; nothing to check'); return 0; }
+  if (!target) { console.log('no open pull request on this event; nothing to check'); return 0; }
 
-  const pull = await gh<{ head: { sha: string }; labels: Array<{ name: string }> }>(token, 'GET', `repos/${REPO}/pulls/${target.pr}`);
+  const pull = await gh<{ state: string; merged: boolean; head: { sha: string }; labels: Array<{ name: string }> }>(token, 'GET', `repos/${REPO}/pulls/${target.pr}`);
+  if (pull.merged || pull.state !== 'open') { console.log(`#${target.pr} is not open; not posting merge-gate`); return 0; }
   const headSha = pull.head.sha;
   const [files, reviews, runs] = await Promise.all([
     filesOf(token, target.pr),
     reviewsOf(token, target.pr),
-    gh<{ check_runs: Array<{ id: number; name: string; status: string; conclusion: string | null; started_at: string | null; head_sha: string; app: { id: number; slug: string } | null; output?: { summary?: string | null } }> }>(token, 'GET', `repos/${REPO}/commits/${headSha}/check-runs?per_page=100`),
+    checkRunsOf(token, headSha),
   ]);
-  const ownerRun = runs.check_runs.filter((r) => r.name === OWNER_APPROVAL_CHECK).sort((a, b) => (Date.parse(b.started_at ?? '') || 0) - (Date.parse(a.started_at ?? '') || 0) || b.id - a.id)[0];
+  const ownerRun = runs.filter((r) => r.name === OWNER_APPROVAL_CHECK).sort((a, b) => (Date.parse(b.started_at ?? '') || 0) - (Date.parse(a.started_at ?? '') || 0) || b.id - a.id)[0];
   const owner: OwnerCheck | null = ownerRun ? { name: ownerRun.name, sha: ownerRun.head_sha, conclusion: ownerRun.conclusion, status: ownerRun.status, appId: ownerRun.app?.id ?? null, appSlug: ownerRun.app?.slug ?? null } : null;
-  const actionsRuns = runs.check_runs.filter((r) => r.app?.slug === GITHUB_ACTIONS_SLUG || r.app?.id === GITHUB_ACTIONS_APP_ID);
+  const actionsRuns = actionsCheckRuns(runs);
   const result = evaluateMergeGate({
     files,
     labels: pull.labels.map((l) => l.name),
@@ -103,7 +119,7 @@ async function main(): Promise<number> {
   const conclusion = result.pass ? 'success' : 'failure';
   const appId = process.env.GH_APP_ID || '';
   const appSlug = process.env.GH_APP_SLUG || '';
-  const existing = runs.check_runs.filter((r) => r.name === MERGE_GATE_CHECK && ((appId && String(r.app?.id) === appId) || (appSlug && r.app?.slug === appSlug))).sort((a, b) => b.id - a.id)[0];
+  const existing = runs.filter((r) => r.name === MERGE_GATE_CHECK && ((appId && String(r.app?.id) === appId) || (appSlug && r.app?.slug === appSlug))).sort((a, b) => b.id - a.id)[0];
   const code = result.pass ? 0 : 1;
   if (existing && existing.conclusion === conclusion && (existing.output?.summary ?? '') === result.summary) {
     console.log(`merge-gate already ${conclusion} on ${headSha.slice(0, 9)}; not posting again`);

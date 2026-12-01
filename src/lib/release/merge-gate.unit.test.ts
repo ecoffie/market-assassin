@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { GITHUB_ACTIONS_APP_ID, GITHUB_ACTIONS_SLUG, evaluateMergeGate, type MergeGateInput, type OwnerCheck, type PullReview } from './merge-gate';
+import { GITHUB_ACTIONS_APP_ID, GITHUB_ACTIONS_SLUG, actionsCheckRuns, appCheckRuns, evaluateMergeGate, type MergeGateInput, type OwnerCheck, type PullReview } from './merge-gate';
+import { newestCheck } from './train';
 
 const HEAD = 'a'.repeat(40);
 const OLD = 'b'.repeat(40);
@@ -25,6 +26,20 @@ function gate(over: Partial<MergeGateInput> = {}) {
     ...over,
   });
 }
+
+describe('which app a check must come from', () => {
+  const actions = { id: 2, name: 'merge-gate', status: 'completed', conclusion: 'success' as const, started_at: '2026-12-01T00:00:00Z', app: { id: GITHUB_ACTIONS_APP_ID, slug: GITHUB_ACTIONS_SLUG } };
+  const app = { ...actions, id: 1, app: { id: 999001, slug: 'mindy-orbital' } };
+  const otherVerify = { id: 3, name: 'verify', status: 'completed', conclusion: 'success' as const, started_at: '2026-12-01T00:00:00Z', app: { id: 1, slug: 'someone-else' } };
+  const actionsVerify = { ...otherVerify, id: 4, app: { id: GITHUB_ACTIONS_APP_ID, slug: GITHUB_ACTIONS_SLUG } };
+
+  it('an Actions merge-gate success is missing, and verify from any other app is missing', () => {
+    expect(newestCheck(appCheckRuns([actions], APP), 'merge-gate')).toBe('missing');
+    expect(newestCheck(appCheckRuns([app, actions], APP), 'merge-gate')).toBe('success');
+    expect(newestCheck(actionsCheckRuns([otherVerify]), 'verify')).toBe('missing');
+    expect(newestCheck(actionsCheckRuns([otherVerify, actionsVerify]), 'verify')).toBe('success');
+  });
+});
 
 describe('merge-gate', () => {
   it('LOW passes on green verify with no owner check and no Codex review', () => {

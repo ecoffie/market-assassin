@@ -26,6 +26,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { actionsCheckRuns, appCheckRuns } from '../../src/lib/release/merge-gate';
 import { newestCheck, runTrain, summary, type ApprovalRecord, type ApprovedBy, type DeclaredTier, type PrInfo, type TrainDeps } from '../../src/lib/release/train';
 import type { ChangedFile, MainMerge, SelfMergeSwitch } from '../../src/lib/release/risk-tier';
 import type { ObservedResponse } from '../../src/lib/release/prod-check';
@@ -49,12 +50,20 @@ async function getPr(n: number): Promise<PrInfo> {
   return { number: p.number, headSha: p.head.sha, headRef: p.head.ref, baseRef: p.base.ref, mergeable: p.mergeable, merged: p.merged, body: p.body, labels: p.labels.map((l) => l.name), mergeCommitSha: p.merge_commit_sha };
 }
 
-async function checkState(sha: string, name: string): Promise<'success' | 'failure' | 'pending' | 'missing'> {
-  const r = await gh<{ check_runs: Array<{ id: number; name: string; status: string; conclusion: string | null; started_at: string | null }> }>(`repos/${REPO}/commits/${sha}/check-runs?check_name=${encodeURIComponent(name)}&per_page=50`);
-  return newestCheck(r.check_runs, name);
+async function listedChecks(sha: string, name: string): Promise<Array<{ id: number; name: string; status: string; conclusion: string | null; started_at: string | null; app: { id: number; slug: string } | null }>> {
+  const out: Array<{ id: number; name: string; status: string; conclusion: string | null; started_at: string | null; app: { id: number; slug: string } | null }> = [];
+  for (let page = 1; page <= 10; page++) {
+    const r = await gh<{ check_runs: typeof out }>(`repos/${REPO}/commits/${sha}/check-runs?check_name=${encodeURIComponent(name)}&per_page=100&page=${page}`);
+    out.push(...r.check_runs);
+    if (r.check_runs.length < 100) break;
+  }
+  return out;
 }
 async function verifyState(sha: string): Promise<'success' | 'failure' | 'pending' | 'missing'> {
-  return checkState(sha, 'verify');
+  return newestCheck(actionsCheckRuns(await listedChecks(sha, 'verify')), 'verify');
+}
+async function mergeGateState(sha: string): Promise<'success' | 'failure' | 'pending' | 'missing'> {
+  return newestCheck(appCheckRuns(await listedChecks(sha, 'merge-gate'), { appId: process.env.GH_APP_ID || null, appSlug: process.env.GH_APP_SLUG || null }), 'merge-gate');
 }
 
 async function changedFiles(n: number): Promise<ChangedFile[]> {
@@ -189,7 +198,7 @@ async function main(): Promise<number> {
   const approvedBy: ApprovedBy = (approvedRaw as ApprovedBy | undefined) ?? 'reviewer';
 
   const deps: TrainDeps = {
-    getPr, verifyState, mergeGateState: (sha) => checkState(sha, 'merge-gate'), changedFiles, recentMainMerges, mainFilesSince, selfMergeSwitch, approvalRecord, isAncestor, servingSha, http, prepareRevert,
+    getPr, verifyState, mergeGateState, changedFiles, recentMainMerges, mainFilesSince, selfMergeSwitch, approvalRecord, isAncestor, servingSha, http, prepareRevert,
     sleep: async (ms) => { await sleep(ms); },
     mainTip: async () => (await gh<{ sha: string }>(`repos/${REPO}/commits/main`)).sha,
     merge: async (n, sha) => {

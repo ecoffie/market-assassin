@@ -53,6 +53,20 @@ export interface MergeGateResult {
   summary: string;
 }
 
+export function isActionsApp(app: { id?: number | null; slug?: string | null } | null | undefined): boolean {
+  return app?.slug === GITHUB_ACTIONS_SLUG || String(app?.id ?? '') === String(GITHUB_ACTIONS_APP_ID);
+}
+
+/** `verify` counts only when GitHub Actions (app 15368) created it. */
+export function actionsCheckRuns<T extends { app?: { id?: number | null; slug?: string | null } | null }>(runs: T[]): T[] {
+  return runs.filter((r) => isActionsApp(r.app));
+}
+
+/** `merge-gate` counts only when the configured GitHub App created it. Actions never matches. */
+export function appCheckRuns<T extends { app?: { id?: number | null; slug?: string | null } | null }>(runs: T[], expected: { appId?: string | null; appSlug?: string | null }): T[] {
+  return runs.filter((r) => appMatches({ appId: r.app?.id ?? null, appSlug: r.app?.slug ?? null }, expected));
+}
+
 export function appMatches(check: { appId: number | string | null; appSlug: string | null }, expected: { appId?: string | null; appSlug?: string | null }): boolean {
   if (check.appSlug === GITHUB_ACTIONS_SLUG || String(check.appId ?? '') === String(GITHUB_ACTIONS_APP_ID)) return false;
   const idSet = !!expected.appId;

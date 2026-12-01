@@ -8,7 +8,9 @@ import { describe, expect, it } from 'vitest';
 
 const root = join(__dirname, '../../..');
 const workflow = readFileSync(join(root, '.github/workflows/merge-gate.yml'), 'utf8');
+const review = readFileSync(join(root, '.github/workflows/merge-gate-on-review.yml'), 'utf8');
 const script = readFileSync(join(root, 'scripts/release/merge-gate-ci.ts'), 'utf8');
+const train = readFileSync(join(root, 'scripts/release/train.ts'), 'utf8');
 
 describe('merge-gate workflow cannot grade itself', () => {
   it('the Actions job is not named merge-gate, and a failing verdict exits non-zero', () => {
@@ -28,6 +30,25 @@ describe('merge-gate workflow cannot grade itself', () => {
     const gate = ruleset.rules.find((r) => r.type === 'required_status_checks')!.parameters!.required_status_checks!.find((c) => c.context === 'merge-gate')!;
     expect(gate.integration_id).toBe(0);
     expect(gate.integration_id).not.toBe(15368);
+  });
+
+  it('the App key is an environment secret, and a review only dispatches the trusted workflow', () => {
+    expect(workflow).toMatch(/environment:\s*orbital-merge-gate/);
+    expect(workflow).not.toMatch(/pull_request_review:/);
+    expect(review).toMatch(/pull_request_review:/);
+    expect(review).toMatch(/submitted/);
+    expect(review).toMatch(/dismissed/);
+    expect(review).toMatch(/ref=main/);
+    expect(review).not.toMatch(/GH_APP_PRIVATE_KEY/);
+    expect(review).not.toMatch(/checks:\s*write/);
+    expect(script).toMatch(/workflow_dispatch/);
+    expect(script).toMatch(/pull\.merged \|\| pull\.state !== 'open'/);
+    expect(script).toMatch(/page=\$\{page\}/);
+  });
+
+  it('the train accepts merge-gate only from the App and verify only from Actions', () => {
+    expect(train).toMatch(/actionsCheckRuns\(await listedChecks\(sha, 'verify'\)\)/);
+    expect(train).toMatch(/appCheckRuns\(await listedChecks\(sha, 'merge-gate'\)/);
   });
 
   it('runs the default-branch workflow and checks out that branch, never the pull request head', () => {
