@@ -73,6 +73,36 @@ describe('keyword / piid_prefix', () => {
   });
 });
 
+describe('spending_by_award_count is the only matching total', () => {
+  it('a page with no total uses the count endpoint with the same filters, and never the page length', async () => {
+    const f = vi.fn(async (url: unknown, init?: { body?: string }) => {
+      const u = String(url);
+      const body = JSON.parse(String(init?.body));
+      if (u.includes('spending_by_award_count')) {
+        expect(body.filters.naics_codes).toEqual({ require: ['541330'] });
+        return { ok: true, status: 200, json: async () => ({ results: { contracts: 640 } }) };
+      }
+      return { ok: true, status: 200, json: async () => ({ results: [row('A1', 'ENG', 10), row('A2', 'ENG', 9)], page_metadata: { hasNext: true } }) };
+    });
+    vi.stubGlobal('fetch', f);
+    const r = await searchAwardsByLocation({ naics: '541330', limit: 50 });
+    expect(r.awards).toHaveLength(2);
+    expect(r.totalIsCount).toBe(true);
+    expect(r.totalEstimate).toBe(640);
+  });
+
+  it('when the count endpoint fails, the total is unavailable, not the number of rows returned', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: unknown) => {
+      if (String(url).includes('spending_by_award_count')) return { ok: false, status: 500, json: async () => ({}) };
+      return { ok: true, status: 200, json: async () => ({ results: [row('A1', 'ENG', 10)], page_metadata: {} }) };
+    }));
+    const r = await searchAwardsByLocation({ naics: '541512' });
+    expect(r.awards).toHaveLength(1);
+    expect(r.totalIsCount).toBe(false);
+    expect(r.totalEstimate).toBeNull();
+  });
+});
+
 describe('military departments go to USASpending as SUB-tier agencies', () => {
   it('search_past_contracts (awards-search) — Navy → subtier Department of the Navy', async () => {
     const f = mockFetch(() => ({ results: [] }));
