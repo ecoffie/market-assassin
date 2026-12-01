@@ -67,8 +67,8 @@ describe('§16 vehicles (built first)', () => {
     const full = await buildSection16(REQ, '541512', S9(), S12(), S15, { now: NOW });
     expect(full.vehicles.state).toBe('unknown');
     expect(JSON.stringify(full.vehicles)).toMatch(/first 10 contract vehicles returned .* have ended, and more exist/);
-    // an exhaustive page (3 of 3) where all have ended → measured zero of ACTIVE vehicles
-    calls.impl = () => ({ contracts: [vehicle('E1', '2020-01-01', 1), vehicle('E2', '2021-01-01', 1), vehicle('E3', '2022-01-01', 1)], _meta: { grounded: true, degraded: false, total: 3 } });
+    // an explicit "no next page" where all have ended → measured zero of ACTIVE vehicles
+    calls.impl = () => ({ contracts: [vehicle('E1', '2020-01-01', 1), vehicle('E2', '2021-01-01', 1), vehicle('E3', '2022-01-01', 1)], has_next_page: false, _meta: { grounded: true, degraded: false, total: 3 } });
     const ex = await buildSection16(REQ, '541512', S9(), S12(), S15, { now: NOW });
     expect(ex.vehicles.state).toBe('true_zero');
     expect(JSON.stringify(ex.vehicles)).toMatch(/all 3 returned have ended/);
@@ -86,6 +86,34 @@ describe('§16 vehicles (built first)', () => {
     const f = await buildSection16(REQ, '541512', S9(), S12(), S15, { now: NOW });
     expect(f.vehicles.state).toBe('unknown');
     expect(JSON.stringify(f.vehicles)).toMatch(/not a finding that none exist/);
+  });
+
+  it('a full page of ended vehicles whose USASpending response omitted hasNext is not a measured zero', async () => {
+    const { idvContracts } = await import('@/mcp/tools/idv-contracts');
+    const rows = Array.from({ length: 10 }, (_, i) => ({
+      'Award ID': `E${i}`,
+      'Recipient Name': 'Holder',
+      'Award Amount': 1000,
+      'End Date': '2020-01-01',
+      'Awarding Agency': 'Department of Defense',
+      'Awarding Sub Agency': 'Department of the Army',
+      generated_internal_id: `CONT_IDV_E${i}_9700`,
+    }));
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ results: rows, page_metadata: {} }),
+    })));
+    try {
+      const tool = await idvContracts({ naics: '541512', agency: 'Department of Defense', search_type: 'idv', limit: 10 });
+      expect(tool.has_next_page).toBeNull();
+      calls.impl = () => tool;
+      const s = await buildSection16(REQ, '541512', S9(), S12(), S15, { now: NOW });
+      expect(s.vehicles.state).not.toBe('true_zero');
+      expect(JSON.stringify(s.vehicles)).not.toMatch(/all 10 returned have ended/);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('no NAICS → not searched, Unknown, no tool call', async () => {

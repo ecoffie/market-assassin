@@ -143,9 +143,9 @@ export async function buildSection16(
       const returned = (call.result as { contracts?: unknown; has_next_page?: unknown })?.contracts;
       const returnedCount = Array.isArray(returned) ? returned.length : 0;
       const hasNextPage = (call.result as { has_next_page?: unknown })?.has_next_page;
-      // Exhaustive only when the tool says there is no next page. _meta.total is the page length
-      // (spending_by_award has no total), so a full page with total === page is not the whole market.
-      const exhaustive = hasNextPage === false || (hasNextPage !== true && returnedCount < SECTION16_VEHICLE_LIMIT);
+      // Exhaustive only when the tool explicitly says there is no next page. A missing flag is
+      // unknown, including a full page: the live search used to publish that omission as false.
+      const exhaustive = hasNextPage === false;
       if (vehicleRows.length === 0) {
         vehicles = Array.isArray(returned) && meta?.grounded === true && returnedCount === 0
           ? ({ state: 'true_zero', value: 0, label: `No base contract vehicles (IDIQ/GWAC/BPA) were found for ${scope} in USASpending. Category Management schedules not recorded there (e.g. GSA MAS orders) were not searched.`, evidence: call.evidence } as unknown as GroundedField<string>)
