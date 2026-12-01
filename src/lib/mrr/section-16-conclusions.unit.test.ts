@@ -46,7 +46,7 @@ describe('§16 vehicles (built first)', () => {
     const s = await buildSection16(REQ, '541512', S9(), S12(), S15, { now: NOW });
     expect(s.vehicleRows.map((v) => v.awardId)).toEqual(['V1', 'V3']);
     const t = (s.vehicles as { value: string }).value;
-    expect(t).toMatch(/^2 active base contract vehicles \(IDIQ\/GWAC\/BPA\) under NAICS 541512 awarded by Department of Defense could be considered/);
+    expect(t).toMatch(/^2 active base contract vehicles \(IDIQ\/GWAC\/BPA\) under NAICS 541512 awarded by Department of Defense \(more vehicles may exist beyond this page\) could be considered/);
     expect(t).not.toMatch(/about/);
     expect(t).toMatch(/V1 held by Holder \(Department of the Army \/ Department of Defense\), ordering period ends 2029-01-01, reported value \$500,000,000/);
     expect(t).toMatch(/V3 .* value not reported/); // null is not $0
@@ -66,7 +66,8 @@ describe('§16 vehicles (built first)', () => {
     calls.impl = () => ({ contracts: Array.from({ length: 10 }, (_, i) => vehicle(`E${i}`, '2020-01-01', 1)), _meta: { grounded: true, degraded: false, total: 40 } });
     const full = await buildSection16(REQ, '541512', S9(), S12(), S15, { now: NOW });
     expect(full.vehicles.state).toBe('unknown');
-    expect(JSON.stringify(full.vehicles)).toMatch(/first 10 contract vehicles returned .* have ended, and more exist/);
+    expect(JSON.stringify(full.vehicles)).toMatch(/did not report whether more vehicles exist/);
+    expect(JSON.stringify(full.vehicles)).not.toMatch(/and more exist/);
     // an explicit "no next page" where all have ended → measured zero of ACTIVE vehicles
     calls.impl = () => ({ contracts: [vehicle('E1', '2020-01-01', 1), vehicle('E2', '2021-01-01', 1), vehicle('E3', '2022-01-01', 1)], has_next_page: false, _meta: { grounded: true, degraded: false, total: 3 } });
     const ex = await buildSection16(REQ, '541512', S9(), S12(), S15, { now: NOW });
@@ -110,7 +111,80 @@ describe('§16 vehicles (built first)', () => {
       calls.impl = () => tool;
       const s = await buildSection16(REQ, '541512', S9(), S12(), S15, { now: NOW });
       expect(s.vehicles.state).not.toBe('true_zero');
-      expect(JSON.stringify(s.vehicles)).not.toMatch(/all 10 returned have ended/);
+      const text = JSON.stringify(s.vehicles);
+      expect(text).toMatch(/did not report whether more vehicles exist/);
+      expect(text).not.toMatch(/and more exist/);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('hasNext true and a page of ended vehicles says more exist', async () => {
+    const { idvContracts } = await import('@/mcp/tools/idv-contracts');
+    const rows = Array.from({ length: 10 }, (_, i) => ({
+      'Award ID': `T${i}`,
+      'Recipient Name': 'Holder',
+      'Award Amount': 1000,
+      'End Date': '2020-01-01',
+      'Awarding Agency': 'Department of Defense',
+      'Awarding Sub Agency': 'Department of the Army',
+      generated_internal_id: `CONT_IDV_T${i}_9700`,
+    }));
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ results: rows, page_metadata: { hasNext: true } }),
+    })));
+    try {
+      const tool = await idvContracts({ naics: '541512', agency: 'Department of Defense', search_type: 'idv', limit: 10 });
+      expect(tool.has_next_page).toBe(true);
+      calls.impl = () => tool;
+      const s = await buildSection16(REQ, '541512', S9(), S12(), S15, { now: NOW });
+      const text = JSON.stringify(s.vehicles);
+      expect(text).toMatch(/and more exist/);
+      expect(text).not.toMatch(/did not report whether more vehicles exist/);
+      expect(s.vehicles.state).not.toBe('true_zero');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('a page that omits hasNext and still has an active vehicle says more may exist', async () => {
+    const { idvContracts } = await import('@/mcp/tools/idv-contracts');
+    const rows = [
+      {
+        'Award ID': 'A1',
+        'Recipient Name': 'Holder',
+        'Award Amount': 1000,
+        'End Date': '2029-01-01',
+        'Awarding Agency': 'Department of Defense',
+        'Awarding Sub Agency': 'Department of the Army',
+        generated_internal_id: 'CONT_IDV_A1_9700',
+      },
+      {
+        'Award ID': 'E1',
+        'Recipient Name': 'Holder',
+        'Award Amount': 1000,
+        'End Date': '2020-01-01',
+        'Awarding Agency': 'Department of Defense',
+        'Awarding Sub Agency': 'Department of the Army',
+        generated_internal_id: 'CONT_IDV_E1_9700',
+      },
+    ];
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ results: rows, page_metadata: {} }),
+    })));
+    try {
+      const tool = await idvContracts({ naics: '541512', agency: 'Department of Defense', search_type: 'idv', limit: 10 });
+      expect(tool.has_next_page).toBeNull();
+      calls.impl = () => tool;
+      const s = await buildSection16(REQ, '541512', S9(), S12(), S15, { now: NOW });
+      expect(s.vehicles.state).toBe('value');
+      const text = (s.vehicles as { value: string }).value;
+      expect(text).toMatch(/more vehicles may exist beyond this page/);
+      expect(text).not.toMatch(/and more exist/);
     } finally {
       vi.unstubAllGlobals();
     }

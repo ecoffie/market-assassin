@@ -152,7 +152,13 @@ export async function buildSection16(
           : Array.isArray(returned) && returnedCount > 0 && exhaustive && meta?.grounded === true
             ? ({ state: 'true_zero', value: 0, label: `No active base contract vehicles (IDIQ/GWAC/BPA) were found for ${scope} in USASpending: all ${returnedCount} returned have ended. Category Management schedules not recorded there (e.g. GSA MAS orders) were not searched.`, evidence: call.evidence } as unknown as GroundedField<string>)
             : returnedCount > 0
-              ? unknown(`The first ${returnedCount} contract vehicles returned for ${scope} have ended, and more exist, so active vehicles are not established.`, [call.evidence])
+              ? unknown(
+                `The first ${returnedCount} contract vehicles returned for ${scope} have ended, ` +
+                  (hasNextPage === true
+                    ? 'and more exist, so active vehicles are not established.'
+                    : 'and the search did not report whether more vehicles exist, so active vehicles are not established.'),
+                [call.evidence],
+              )
               : unknown(`The contract-vehicle search returned no base vehicles for ${scope}, and did not confirm the result, so whether any exist is not established. GSA MAS and other Category Management solutions were not searched.`, [call.evidence]);
       } else {
         const list = vehicleRows.map((v) =>
@@ -162,7 +168,7 @@ export async function buildSection16(
         );
         vehicles = value(
           `${vehicleRows.length} active base contract vehicle${vehicleRows.length === 1 ? '' : 's'} (IDIQ/GWAC/BPA) under ${scope}` +
-            `${hasNextPage === true ? ' (more matching vehicles exist beyond this page, so this is not the whole set)' : ''}` +
+            `${hasNextPage === false ? '' : ' (more vehicles may exist beyond this page)'}` +
             ` could be considered before a new standalone contract: ${list.join('; ')}.` +
             ' Whether this office may order from each vehicle (multi-agency or single-agency, scope, remaining ceiling) is not established here; confirm it in the vehicle\'s ordering guide.',
           call.evidence,
