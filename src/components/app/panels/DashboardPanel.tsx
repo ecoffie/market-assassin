@@ -19,11 +19,16 @@ import { CollabHotCard } from '../CollabHotCard';
 import TargetingCard from './TargetingCard';
 import StartHereCard from './StartHereCard';
 import HiddenWorkNudge from './HiddenWorkNudge';
+import TodaysThree, { type TodaysPick } from './TodaysThree';
+import { BOOK_CALL_URL, BOOK_CALL_LABEL } from '@/lib/mindy/book-call';
 import { getNaics } from '@/lib/codes/lookup';
 import ShareButton from '@/components/briefings/ShareButton';
 import SamAttachmentLinks from '@/components/app/SamAttachmentLinks';
 import { mapLinkForOpportunity } from '@/lib/maps/map-links';
 import { samNoticeIdFrom } from '../mapRecordIds';
+import TabAskBox from '@/components/app/TabAskBox';
+import { isTabAskEnabled, type TabAskCount } from '@/lib/app/tab-ask';
+import { dashboardAskAdapter, type DashboardAskParams } from '@/lib/app/tab-ask-adapters/dashboard';
 
 interface DashboardPanelProps {
   email: string | null;
@@ -973,8 +978,24 @@ export default function DashboardPanel({ email, tier, onPanelChange }: Dashboard
   const briefingItems = useMemo(() => getBriefingItems(selectedBriefing), [selectedBriefing]);
   const summary = useMemo(() => getBriefingSummary(selectedBriefing), [selectedBriefing]);
 
-  const filteredItems = useMemo(() => {
-    const query = searchTerm.toLowerCase().trim();
+  // Today's 3 (owner 2026-11-19): the first three items of the NEWEST briefing, whatever briefing
+  // is selected in the list below. Ids are the stable notice id, the same one the pipeline dedups on.
+  const latestItems = useMemo(() => getBriefingItems(briefings[0] || null), [briefings]);
+  const todaysPicks = useMemo<TodaysPick[]>(() => latestItems.slice(0, 3).map(item => ({
+    id: getStableNoticeId(item),
+    title: item.title,
+    buyer: getBriefingItemBuyer(item, liveBuyers).full || item.buyerName || '',
+    noticeType: getBriefingItemNoticeType(item, liveNoticeTypes) || undefined,
+    setAside: resolveFromLive(item, liveSetAside) || undefined,
+    naics: resolveFromLive(item, liveNaics) || undefined,
+    deadline: item.deadline,
+    amount: item.amount,
+  })), [latestItems, liveBuyers, liveNoticeTypes, liveSetAside, liveNaics]);
+
+  // The tab's ONE list filter (Search box + chip). The rendered list and Ask Mindy both go through it.
+  const filterBriefingItems = useCallback((term: string, filter: BriefingFilter) => {
+    const query = term.toLowerCase().trim();
+    const activeFilter = filter;
     return briefingItems.filter(item => {
       if (dismissedItems.has(item.id)) return false;
       const matchesSearch = !query || [
@@ -999,7 +1020,32 @@ export default function DashboardPanel({ email, tier, onPanelChange }: Dashboard
 
       return matchesSearch && matchesFilter;
     });
-  }, [activeFilter, briefingItems, dismissedItems, liveBuyers, liveDescriptions, liveLocations, liveNoticeTypes, searchTerm]);
+  }, [briefingItems, dismissedItems, liveBuyers, liveDescriptions, liveLocations, liveNoticeTypes]);
+
+  const filteredItems = useMemo(
+    () => filterBriefingItems(searchTerm, activeFilter),
+    [filterBriefingItems, searchTerm, activeFilter],
+  );
+
+  // ── Ask Mindy on this tab (OFF unless NEXT_PUBLIC_TAB_ASK=on) ────────────────────────────────
+  // The question becomes THIS tab's Search box text + filter chip, so the answer is exactly the rows
+  // those filters show. Clear puts back the Search text and chip from before the first question.
+  const tabAskOn = isTabAskEnabled();
+  const [askSnapshot, setAskSnapshot] = useState<null | { search: string; filter: BriefingFilter }>(null);
+
+  const handleTabAsk = async (p: DashboardAskParams): Promise<TabAskCount> => {
+    if (!askSnapshot) setAskSnapshot({ search: searchTerm, filter: activeFilter });
+    setSearchTerm(p.search);
+    setActiveFilter(p.filter);
+    return { shown: filterBriefingItems(p.search, p.filter).length, more: false };
+  };
+
+  const clearTabAsk = () => {
+    if (!askSnapshot) return;
+    setSearchTerm(askSnapshot.search);
+    setActiveFilter(askSnapshot.filter);
+    setAskSnapshot(null);
+  };
 
 
   // ── BEST-FIT IMPRESSIONS ────────────────────────────────────────────────────
@@ -1335,6 +1381,25 @@ export default function DashboardPanel({ email, tier, onPanelChange }: Dashboard
             the codes/keywords editor discoverable from the home surface (Eric QC:
             users couldn't find how to see/reset them). */}
         <TargetingCard email={email} variant="compact" surface="dashboard" onEdit={onPanelChange} />
+        {/* Today's 3 — a 30-second daily pick from the newest briefing (owner 2026-11-19). */}
+        {!isLoading && (
+          <TodaysThree
+            email={email}
+            picks={todaysPicks}
+            alreadyPursued={(id) => pipelineSaved.has(id)}
+            getAuthHeaders={getAuthHeaders}
+            onPursue={(id) => { const it = latestItems.find(i => getStableNoticeId(i) === id); if (it) void handleTrackInPipeline(it); }}
+            onPass={(id) => { const it = latestItems.find(i => getStableNoticeId(i) === id); if (it) dismissItem(it); }}
+          />
+        )}
+        {/* Streak + ranking live in the top bar beside credits (owner 2026-11-19), not here. */}
+        {/* Paid members can book a call with the Mindy team (owner 2026-11-19). For you is Pro/Team/trial only. */}
+        <section aria-label="Talk to the team" data-testid="book-call-card" className="rounded-xl border border-surface bg-ground px-4 py-3 mb-4 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-muted">Get help with your market, a pursuit or a proposal. A 30-minute call, free with your plan.</p>
+          <a href={BOOK_CALL_URL} target="_blank" rel="noopener noreferrer" className="h-10 px-4 rounded-lg bg-[#006aff] hover:bg-[#0057d1] text-white text-sm font-semibold inline-flex items-center">
+            {BOOK_CALL_LABEL}
+          </a>
+        </section>
       </div>
 
       {isLoading ? (
@@ -1417,6 +1482,9 @@ export default function DashboardPanel({ email, tier, onPanelChange }: Dashboard
             </div>
 
             <div className="mb-6 space-y-3">
+              {tabAskOn && (
+                <TabAskBox adapter={dashboardAskAdapter} onAsk={handleTabAsk} onClear={clearTabAsk} />
+              )}
               <input
                 type="text"
                 value={searchTerm}
@@ -1553,6 +1621,7 @@ export default function DashboardPanel({ email, tier, onPanelChange }: Dashboard
                                 event.stopPropagation();
                                 toggleItem(item.id);
                               }}
+                              data-tip="dashboard-review-fit"
                               className="inline-flex min-h-[44px] items-center justify-center rounded bg-emerald-600 px-2.5 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-500 sm:px-3 md:min-h-0 md:py-1.5"
                             >
                               {isExpanded ? 'Hide Fit' : 'Review Fit'}
@@ -1706,7 +1775,7 @@ export default function DashboardPanel({ email, tier, onPanelChange }: Dashboard
                           </div>
                         )}
 
-                        <div className="mt-4 border-t border-surface pt-4">
+                        <div data-tip="dashboard-tune" className="mt-4 border-t border-surface pt-4">
                           <p className="text-xs uppercase tracking-wider text-faint mb-2">Tune Mindy</p>
                           <div className="flex flex-wrap gap-2">
                             {FEEDBACK_OPTIONS.map(option => {

@@ -32,7 +32,7 @@ import { NAICS_TOP_100 } from '@/data/naics-top100';
 import { getSubpageRowCounts } from '@/lib/seo/subpage-row-counts';
 import { subpageSitemapEligible } from '@/lib/seo/subpage-contract';
 import { contractorIndexable, CONTRACTOR_TABS_INDEXABLE } from '@/lib/seo/contractor-index-tier';
-import { AGENCIES_SEO } from '@/data/agencies-seo';
+import { listPublicAgencies } from '@/lib/seo/public-agency-pages';
 import { getFacetSlugsForSitemap } from '@/lib/seo/facets';
 import { COMPETITORS } from '@/data/competitors';
 import { LISTICLES } from '@/data/top-listicles';
@@ -119,6 +119,9 @@ export function staticEntries(): SitemapEntry[] {
     // /pricing — primary conversion surface. Mirrors the SoftwareApplication
     // offers in JSON-LD so Google can surface price in rich snippets.
     { url: `${SITE_URL}/pricing`,               changeFrequency: 'monthly', priority: 0.8 },
+    // Data trust (public since 2026-11-28; /app/trust redirects here). Prospects and security reviewers search for it.
+    { url: `${SITE_URL}/trust`,                 changeFrequency: 'monthly', priority: 0.6 },
+    { url: `${SITE_URL}/trust/enterprise`,      changeFrequency: 'monthly', priority: 0.5 },
     // /bd-assist removed 2026-09-21 — it 307-redirects to /briefings (an app route).
     // Glossary index — definition-intent SEO surface. Per-term pages
     // are emitted below as their own block so Google sees the full
@@ -137,7 +140,8 @@ export function staticEntries(): SitemapEntry[] {
     { url: `${SITE_URL}/blog`,                  changeFrequency: 'daily',   priority: 0.8 },
     // Agencies index — buyer-intent SEO surface for "[agency] contract
     // opportunities" queries. Per-agency detail pages emitted in their
-    // own block below so Google sees the full set of 49 federal agencies.
+    // own block below so Google sees every public agency page, including
+    // agencies added after the generated snapshot.
     { url: `${SITE_URL}/agencies`,              changeFrequency: 'weekly',  priority: 0.7 },
     // Set-asides index — hub for the four SBA program landing pages
     // (8(a), HUBZone, SDVOSB, WOSB). Priority 0.8 because the program
@@ -175,6 +179,11 @@ export function staticEntries(): SitemapEntry[] {
     // The Mindy Institute — the public research index (front door) + each PUBLISHED publication
     // (Class A). The children auto-list from the registry so every future publication is
     // discoverable the moment it flips to status:'published' with a slug.
+    // Government front door (route handlers): missing from the sitemap until the /gov audit, 2026-11-30.
+    { url: `${SITE_URL}/gov`,                   changeFrequency: 'weekly',  priority: 0.7 },
+    { url: `${SITE_URL}/gov/apex`,              changeFrequency: 'monthly', priority: 0.6 },
+    { url: `${SITE_URL}/pilot`,                 changeFrequency: 'monthly', priority: 0.6 },
+    { url: `${SITE_URL}/institute`,             changeFrequency: 'weekly',  priority: 0.6 },
     { url: `${SITE_URL}/research`,              changeFrequency: 'weekly',  priority: 0.7 },
     { url: `${SITE_URL}/research/about`,        changeFrequency: 'monthly', priority: 0.5 },
     { url: `${SITE_URL}/research/how-we-publish`, changeFrequency: 'weekly', priority: 0.5 },
@@ -195,7 +204,7 @@ export function staticEntries(): SitemapEntry[] {
   const naics: SitemapEntry[] = NAICS_TOP_100.map((e) => ({
     url: `${SITE_URL}/naics/${e.code}`, changeFrequency: 'monthly', priority: 0.5,
   }));
-  const agencies: SitemapEntry[] = AGENCIES_SEO.map((a) => ({
+  const agencies: SitemapEntry[] = listPublicAgencies().map((a) => ({
     url: `${SITE_URL}/agencies/${a.slug}`, changeFrequency: 'monthly', priority: 0.6,
   }));
   const setAsides: SitemapEntry[] = ['8a', 'hubzone', 'sdvosb', 'wosb'].map((slug) => ({
