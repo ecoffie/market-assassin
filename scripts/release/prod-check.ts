@@ -2,6 +2,9 @@
  * Run a merged PR's declared production checks (the fenced `prod-check` block in its body).
  *
  *   npx tsx scripts/release/prod-check.ts <pr-number> [--timeout-min 20] [--no-wait] [--checks-file <path>]
+ *   npx tsx scripts/release/prod-check.ts --serves-main
+ *
+ * --serves-main does not read a PR. It fails when getmindy.ai is not serving a build that contains main's latest commit.
  *
  * --checks-file reads the checks from a file (fenced block or bare lines) instead of the PR body; for trying checks
  * against an already-merged PR.
@@ -55,7 +58,25 @@ async function runCheck(c: Check): Promise<{ fails: string[]; unverified: string
   return { fails: [], unverified: null };
 }
 
+/** Confirm getmindy.ai is serving a build that contains main's latest commit. Exit 1 on mismatch, 2 if unreadable. */
+async function servesMain(): Promise<number> {
+  const tip = await gh<{ sha: string }>(`repos/${REPO}/commits/main`);
+  const serving = await servingDeployment();
+  if (!serving.sha) {
+    console.error(`✗ production serving commit unreadable: ${'reason' in serving ? serving.reason : 'unknown'}`);
+    return 2;
+  }
+  const ok = await containsCommit(serving.sha, tip.sha);
+  if (!ok) {
+    console.error(`✗ getmindy.ai serves ${serving.sha} which does not contain main ${tip.sha}`);
+    return 1;
+  }
+  console.log(`✓ getmindy.ai serves ${serving.sha.slice(0, 9)}, which contains main ${tip.sha.slice(0, 9)}`);
+  return 0;
+}
+
 async function main(): Promise<number> {
+  if (process.argv.includes('--serves-main')) return servesMain();
   const pr = Number(process.argv[2]);
   if (!Number.isInteger(pr) || pr <= 0) {
     console.error('usage: npx tsx scripts/release/prod-check.ts <pr-number> [--timeout-min 20] [--no-wait] [--checks-file <path>]');

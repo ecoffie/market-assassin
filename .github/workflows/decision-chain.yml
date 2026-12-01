@@ -6,6 +6,10 @@
 name: decision-chain
 
 on:
+  schedule:
+    # live-smoke only. verify and maps-account-prod do not run on this event.
+    - cron: '30 13 * * *'
+  workflow_dispatch:
   pull_request:
     # labeled/unlabeled: the allowlist ratchet reads the PR's labels from the event payload, and a re-run reuses the
     # ORIGINAL payload, so without these a reviewer's `allowlist-growth-reviewed` label was only seen after the next push.
@@ -16,7 +20,7 @@ on:
 
 jobs:
   verify:
-    if: github.event_name != 'deployment_status'
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

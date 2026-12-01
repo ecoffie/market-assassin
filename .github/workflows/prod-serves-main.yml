@@ -1,0 +1,50 @@
+# Hourly: getmindy.ai must be serving a build that contains main's latest commit.
+# On mismatch the job fails and opens or updates one issue. No model calls.
+name: prod-serves-main
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - id: serve
+        run: npx tsx scripts/release/prod-check.ts --serves-main
+        continue-on-error: true
+      - name: Open or update the mismatch issue
+        if: steps.serve.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          title='Production is not serving main'
+          body="getmindy.ai is not serving main's latest commit.
+
+          Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          n=$(gh issue list --state open --limit 20 --search "$title in:title" --json number,title --jq ".[] | select(.title==\"$title\") | .number" | head -1)
+          if [ -n "$n" ]; then gh issue comment "$n" --body "$body"; else gh issue create --title "$title" --body "$body"; fi
+      - name: Close the mismatch issue when production matches
+        if: steps.serve.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          title='Production is not serving main'
+          n=$(gh issue list --state open --limit 20 --search "$title in:title" --json number,title --jq ".[] | select(.title==\"$title\") | .number" | head -1)
+          if [ -n "$n" ]; then gh issue close "$n" --comment "getmindy.ai is serving main again."; fi
+      - name: Fail the job on mismatch
+        if: steps.serve.outcome == 'failure'
+        run: exit 1
