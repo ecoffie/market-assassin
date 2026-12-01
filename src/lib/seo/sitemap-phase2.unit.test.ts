@@ -162,7 +162,11 @@ describe('opportunities: open / closed / awarded', () => {
     expect(opportunityStatus({ notice_type: 'Award Notice', response_deadline: null }, NOW)).toBe('awarded');
     expect(opportunityStatus({ notice_type: 'Solicitation', response_deadline: '2026-11-01T00:00:00Z' }, NOW)).toBe('closed');
     expect(opportunityStatus({ notice_type: 'Solicitation', response_deadline: '2026-12-01T00:00:00Z' }, NOW)).toBe('open');
-    expect(opportunityStatus({ notice_type: 'Sources Sought', response_deadline: null }, NOW)).toBe('closed');
+    expect(opportunityStatus({ notice_type: 'Sources Sought', response_deadline: null }, NOW)).toBe('open');
+    expect(opportunityStatus({ notice_type: 'Solicitation', response_deadline: null }, NOW)).toBe('open');
+    expect(opportunityStatus({ notice_type: 'Justification', response_deadline: null, active: true }, NOW)).toBe('closed');
+    expect(opportunityStatus({ notice_type: 'Presolicitation', response_deadline: null, active: true }, NOW)).toBe('closed');
+    expect(opportunityStatus({ notice_type: 'Special Notice', response_deadline: null, active: true }, NOW)).toBe('closed');
   });
 });
 
@@ -270,8 +274,8 @@ describe('closed opportunities: honest label, own sitemap child', () => {
     expect(opportunityStatus({ notice_type: 'Solicitation', response_deadline: '2027-01-01T00:00:00Z', active: false }, NOW)).toBe('closed');
     expect(opportunityStatus({ notice_type: 'Solicitation', response_deadline: null, active: false }, NOW)).toBe('closed');
     expect(opportunityStatus({ notice_type: 'Award Notice', response_deadline: null, active: false }, NOW)).toBe('awarded');
-    // Null deadline cannot claim open (active omitted or true) — unknown ≠ open.
-    expect(opportunityStatus({ notice_type: 'Solicitation', response_deadline: null }, NOW)).toBe('closed');
+    // #1557: a solicitation with no deadline stays open. Non-respondable types do not.
+    expect(opportunityStatus({ notice_type: 'Solicitation', response_deadline: null }, NOW)).toBe('open');
   });
 
   it('labels state only what the row establishes', () => {
@@ -288,6 +292,8 @@ describe('closed opportunities: honest label, own sitemap child', () => {
     expect(opportunityStatusLabel({ notice_type: 'Award Notice', awardee_name: '  ' }, NOW).label).toBe('Award notice');
     expect(opportunityStatusLabel({ notice_type: 'Solicitation', response_deadline: '2026-12-01T00:00:00Z', active: true }, NOW).label)
       .toBe('Open for responses');
+    expect(opportunityStatusLabel({ notice_type: 'Justification', response_deadline: null, active: true }, NOW).label)
+      .toBe('Not open for responses — no deadline is recorded on this notice type');
   });
 
   it('lists past-deadline, non-award notices (active or archived) within the window, newest first', async () => {
@@ -351,7 +357,7 @@ describe('closed opportunities: honest label, own sitemap child', () => {
   it('related links are OPEN-only and scoped in the query before the limit (NAICS, then agency)', async () => {
     const open = (i: number, extra: Record<string, unknown> = {}) => ({
       notice_id: `O${i}xyzxyz`, title: `Custodial services ${i}`, department: 'VA', notice_type: 'Solicitation',
-      response_deadline: '2026-12-20T00:00:00Z', naics_code: '561720', ...extra,
+      response_deadline: '2026-12-20T00:00:00Z', naics_code: '561720', description: 'd'.repeat(250), ...extra,
     });
     m.oppPages = [
       { data: [], error: null }, // NAICS scope: nothing open
@@ -368,7 +374,7 @@ describe('closed opportunities: honest label, own sitemap child', () => {
     ]));
     expect(agencyCall.filters).toContain('eq:department|VA');
     // The scope is applied BEFORE the limit: the limit is the last thing on the request.
-    expect(agencyCall.filters[agencyCall.filters.length - 1]).toBe('limit:12');
+    expect(agencyCall.filters[agencyCall.filters.length - 1]).toBe('limit:24');
   });
 
   it('a related-links read error renders no block (null), not a "none found" list', async () => {

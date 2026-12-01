@@ -27,9 +27,11 @@ import {
 import { staleDaysForCadence } from '@/lib/data-sources/freshness';
 import { TABLE_MEASURED_SOURCES, classifyTableFreshness, isTableMeasured } from '@/lib/data-sources/table-measured';
 import { decideStamp } from '@/lib/data-sources/stamp-guard';
+import { LIVE_SYNC_CHECKS, classifyCoverage, classifyLiveSync } from '@/lib/data-sources/live-sync-checks';
 import eventsCatalog from '@/data/federal-events-sources.json';
 import { CATALOG_KEY, catalogDateFindings, catalogLinkFindings, type EventCatalog } from '@/lib/events/catalog-freshness';
 import { measureEventDrift } from '@/lib/events/event-currency-live';
+import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -38,7 +40,7 @@ export const maxDuration = 60; // the weekly catalog link check adds up to ~45s 
 export async function GET(request: NextRequest) {
   const auth = request.headers.get('authorization') || '';
   const pw = request.nextUrl.searchParams.get('password');
-  const ok = (process.env.CRON_SECRET && auth === `Bearer ${process.env.CRON_SECRET}`)
+  const ok = (process.env.CRON_SECRET && hasValidCronSecret(request))
     || pw === (process.env.ADMIN_PASSWORD);
   if (!ok) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
 
@@ -161,22 +163,39 @@ export async function GET(request: NextRequest) {
   // row: if the pipeline has gone quiet past its window the cron is likely down,
   // so we flag it like a stale source and the same alert fires. Closes the gap
   // where a silently-broken daily federal_contacts sync raised no alarm.
+  const parked: Array<{ key: string; name: string; since: string; reason: string; status: string; ageDays: number | null }> = [];
+  const coverage: Record<string, { status: string; fraction: number | null; detail: string }> = {};
   for (const lc of LIVE_SYNC_CHECKS) {
     try {
-      const { data: latest } = await sb
-        .from(lc.table)
-        .select(lc.column)
-        .order(lc.column, { ascending: false })
+      let q = sb.from(lc.table).select(lc.column);
+      if (lc.where) q = q.eq(lc.where.column, lc.where.equals);
+      const { data: latest, error: readErr } = await q
+        .order(lc.column, { ascending: false, nullsFirst: false })
         .limit(1)
         .maybeSingle();
-      const ts = (latest as Record<string, string> | null)?.[lc.column];
-      if (!ts) {
+      const v = classifyLiveSync(lc, { error: readErr, timestamp: (latest as Record<string, string> | null)?.[lc.column] ?? null }, now);
+      if (lc.parked) {
+        // Deliberately switched off: measured and reported, never alerted (its staleness is expected).
+        parked.push({ key: lc.key, name: lc.name, since: lc.parked.since, reason: lc.parked.reason, status: v.status, ageDays: v.status === 'stale' || v.status === 'fresh' ? v.ageDays : null });
+      } else if (v.status === 'unreadable') {
+        stale.push({ key: lc.key, name: lc.name, cadence: 'live-sync', ageDays: -1, refreshWith: `${lc.refreshWith} (UNREADABLE — clock could not be read: ${v.error}; not fresh)` });
+      } else if (v.status === 'no_timestamp') {
         stale.push({ key: lc.key, name: lc.name, cadence: 'live-sync', ageDays: 9999, refreshWith: `${lc.refreshWith} (table empty / no timestamp)` });
-        continue;
-      }
-      const ageDays = Math.round((now - new Date(ts).getTime()) / 86400_000);
-      if (ageDays > lc.staleDays) {
-        stale.push({ key: lc.key, name: lc.name, cadence: 'live-sync', ageDays, refreshWith: lc.refreshWith });
+      } else if (v.status === 'stale') {
+        stale.push({ key: lc.key, name: lc.name, cadence: 'live-sync', ageDays: v.ageDays, refreshWith: `${lc.refreshWith} (threshold ${lc.staleHours != null ? `${lc.staleHours}h, age ${v.ageHours}h` : `${lc.staleDays}d`})` });
+      } else if (lc.coverage) {
+        // The newest row is recent; for a multi-writer table that is not enough. Judge the share of ALL rows refreshed in
+        // the window (HEAD counts, exact). Unknown counts are never fresh.
+        const since = new Date(now - lc.staleDays * 86_400_000).toISOString();
+        const [all, recent] = await Promise.all([
+          sb.from(lc.table).select(lc.column, { count: 'exact', head: true }),
+          sb.from(lc.table).select(lc.column, { count: 'exact', head: true }).gte(lc.column, since),
+        ]);
+        const c = classifyCoverage(lc, { total: all.count ?? null, recent: recent.count ?? null, error: all.error?.message ?? recent.error?.message ?? null });
+        coverage[lc.key] = { status: c.status, fraction: c.fraction, detail: c.detail };
+        if (c.status !== 'fresh') {
+          stale.push({ key: lc.key, name: lc.name, cadence: 'live-sync', ageDays: v.ageDays, refreshWith: `${lc.refreshWith} (${c.status === 'unreadable' ? 'UNREADABLE — not fresh: ' : ''}${c.detail})` });
+        }
       }
     } catch (e) {
       stale.push({ key: lc.key, name: lc.name, cadence: 'live-sync', ageDays: -1, refreshWith: `${lc.refreshWith} (check failed: ${e instanceof Error ? e.message : 'unknown'})` });
@@ -274,6 +293,8 @@ export async function GET(request: NextRequest) {
     staleCount: stale.length,
     stale,
     tableMeasured,
+    parked,
+    coverage,
     eventCurrency,
     eventsCatalog: { lastFullReview: (eventsCatalog as EventCatalog).lastFullReview ?? null, findings: catalogFindings, links: catalogLinks },
     notified,
@@ -290,45 +311,7 @@ export async function GET(request: NextRequest) {
 // down. Add a row here to bring another live pipeline under the watchdog.
 const EVENT_CURRENCY_KEY = 'sam_events_currency';
 
-const LIVE_SYNC_CHECKS: Array<{ key: string; name: string; table: string; column: string; staleDays: number; refreshWith: string }> = [
-  {
-    // extracted_at is written on EVERY upsert (R4), so its max is "when the extractor last re-read
-    // the corpus" — it used to be first-insert only and could not serve as this clock.
-    key: 'sam_events_reread',
-    name: 'Federal events (SAM notice re-read, daily 07:00 UTC)',
-    table: 'sam_events',
-    column: 'extracted_at',
-    staleDays: 2,
-    refreshWith: 'live sync — verify /api/cron/extract-sam-events is running (cron_job_runs.http_status)',
-  },
-  {
-    key: 'federal_contacts_sync',
-    name: 'Government contacts (SAM POC daily sync)',
-    table: 'federal_contacts',
-    column: 'updated_at',
-    staleDays: 3, // daily sync; 3d of silence = pipeline likely broken
-    refreshWith: 'live sync — verify /api/cron/sync-gov-buyer-data is running',
-  },
-  {
-    // Honesty only (specialty repair stays PARKED): max(synced_at) is last REAL data, not last
-    // cron attempt. sync-dibbs disabled 2026-11-02; control plane still said current.
-    key: 'dibbs_rfqs_data',
-    name: 'DLA DIBBS RFQs (last real data via synced_at)',
-    table: 'dibbs_rfqs',
-    column: 'synced_at',
-    staleDays: 3,
-    refreshWith: 'sync-dibbs is DISABLED (Apify cost) — do not re-enable without Eric; mark control plane content_stale',
-  },
-  {
-    // Empty table / no synced_at → ageDays 9999 in the loop above. Stops silent false green.
-    key: 'dod_sbir_topics_data',
-    name: 'DoD SBIR topics cache (dod_sbir_topics)',
-    table: 'dod_sbir_topics',
-    column: 'synced_at',
-    staleDays: 2,
-    refreshWith: 'sync-dod-sbir — empty corpus or api-down must not report success; park until sbir.gov advances',
-  },
-];
+// LIVE_SYNC_CHECKS moved to src/lib/data-sources/live-sync-checks.ts (data-age alarm, 2026-11-25) so thresholds are unit-tested.
 
 // How to refresh each curated source (the runnable path — keep in sync with the
 // registry doc's "Refresh ownership" section).

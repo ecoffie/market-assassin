@@ -22,9 +22,10 @@
 GATE_SLOT_HELD=""
 
 _gate_slot_reclaim_if_stale() {
-  local slot="$1" pid
+  local slot="$1" pid=""
   [ -d "$slot" ] || return 0
-  pid="$(cat "$slot/pid" 2>/dev/null || true)"
+  # Builtin read, not $(cat): no subprocess to fail under load.
+  IFS= read -r pid < "$slot/pid" 2>/dev/null || true
   if [ -n "$pid" ]; then
     kill -0 "$pid" 2>/dev/null && return 0   # owner alive → keep
     rm -rf "$slot"                            # owner gone → reclaim
@@ -40,21 +41,36 @@ gate_slot_acquire() {
   local timeout="${MINDY_GATE_SLOT_TIMEOUT_S:-2700}"
   local poll="${MINDY_GATE_SLOT_POLL_S:-5}"
   local owner="${GATE_SLOT_OWNER_PID:-$$}"
-  local start now waited last_note=0 i slot
+  local start waited last_note=0 i slot
   mkdir -p "$dir" 2>/dev/null || { echo "✗ gate slot: cannot create $dir — blocking push." >&2; return 1; }
-  start=$(date +%s)
+  # Bash builtins only inside the loop ($SECONDS, C-style for): no $(seq)/$(date) subprocess per iteration.
+  # Under heavy load a failed fork there silently skipped the slot scan or broke the clock (#2348 CI,
+  # 2026-11-22). Both work in macOS's bash 3.2.
+  start=$SECONDS
   while :; do
-    for i in $(seq 1 "$slots"); do
+    for ((i = 1; i <= slots; i++)); do
       slot="$dir/slot-$i"
       _gate_slot_reclaim_if_stale "$slot"
       if mkdir "$slot" 2>/dev/null; then
-        printf '%s\n' "$owner" > "$slot/pid"
-        printf '%s\n' "${GATE_SLOT_LABEL:-$PWD}" > "$slot/label" 2>/dev/null || true
-        GATE_SLOT_HELD="$slot"
-        return 0
+        # The slot is ours only once our pid is IN it. Between mkdir and this write a peer can remove the dir (its
+        # stale-slot reclaim); the write then fails, the peer re-creates the slot, and before this check BOTH runs
+        # returned "held" for one slot (CI: "expected [ 'slot-1' ] to have a length of 2", #2593/#2633). So write,
+        # read it back with a builtin (no fork), and keep scanning unless it is our pid. The write never overwrites
+        # (noclobber): if the peer already re-created the slot and wrote ITS pid, ours fails instead of taking it.
+        local got="" had_c=""
+        case $- in *C*) had_c=1 ;; esac
+        set -C
+        printf '%s\n' "$owner" > "$slot/pid" 2>/dev/null || true
+        [ -n "$had_c" ] || set +C
+        IFS= read -r got < "$slot/pid" 2>/dev/null || true
+        if [ "$got" = "$owner" ]; then
+          printf '%s\n' "${GATE_SLOT_LABEL:-$PWD}" > "$slot/label" 2>/dev/null || true
+          GATE_SLOT_HELD="$slot"
+          return 0
+        fi
       fi
     done
-    now=$(date +%s); waited=$((now - start))
+    waited=$((SECONDS - start))
     if [ "$waited" -ge "$timeout" ]; then
       echo "✗ gate slot: all $slots slots busy for ${waited}s — push BLOCKED (fail closed). Retry when other gate runs finish; never --no-verify." >&2
       for slot in "$dir"/slot-*; do [ -d "$slot" ] && echo "    held by pid $(cat "$slot/pid" 2>/dev/null) — $(cat "$slot/label" 2>/dev/null)" >&2; done

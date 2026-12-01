@@ -25,6 +25,11 @@
  *      they have failed FAILING_STREAK_THRESHOLD times in a row. Read from
  *      cron_job_runs, not the sticky cron_jobs.last_status, so a transient blip
  *      that self-heals on the next run does not alert every 3h until the next day.
+ *   5. UNCLOSED  — cron_job_runs rows still `running` / `dispatched` past the job's timeout_ms
+ *      plus a margin: a run the platform killed never closes its row, and FAILING reads only
+ *      error/timeout. Read-only detection — the rows are reported, never mutated. `dispatched`
+ *      is judged only for jobs proven to self-report (src/lib/cron/unclosed-runs.ts); a read
+ *      failure reports the check as UNKNOWN (null), never as "nothing unclosed".
  *
  * NOTIFICATIONS ARE INCIDENT-BASED (src/lib/cron/watchdog-incidents.ts, 2026-10-05). This
  * route used to post to Slack on EVERY 3-hourly pass while a problem existed — replaying it
@@ -44,10 +49,23 @@
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { OPS_INCIDENT_MARKER } from '@/lib/ops/alert-incidents';
 import { sendOpsAlert } from '@/lib/ops-alert';
 import { isMissed } from '@/lib/cron/cron-expr';
-import { runWatchdogIncidents, type WatchdogObservation } from '@/lib/cron/watchdog-incidents';
+import { classifyObservation, runWatchdogIncidents, type WatchdogObservation } from '@/lib/cron/watchdog-incidents';
 import { createSupabaseIncidentStore } from '@/lib/cron/watchdog-incident-store';
+import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
+import {
+  findUnclosedRuns,
+  describeUnclosed,
+  isLongJob,
+  LONG_JOB_ACK_MS,
+  SELF_REPORT_STATUSES,
+  SELF_REPORT_EVIDENCE_LOOKBACK_DAYS,
+  UNCLOSED_LOOKBACK_HOURS,
+  type OpenRunRow,
+  type UnclosedJobFinding,
+} from '@/lib/cron/unclosed-runs';
 
 const INCIDENT_SOURCE = 'dispatcher-watchdog';
 
@@ -70,6 +88,13 @@ const LIVENESS_MINUTES = 150;
 // covers dispatcher/Vercel-cron jitter; a genuinely stuck dispatcher is caught by
 // the separate LIVENESS check, so a longer grace here costs no real detection.
 const OVERDUE_GRACE_MINUTES = 15;
+
+// STUCK HANDOFF. A multi-window job (e.g. weekly-alerts-mon, every 10 min 00:00–00:30) self-reports
+// `continuing` when it hands work to its next window. If no later window ever runs, nothing else alarms:
+// `continuing` is not a failure, and OVERDUE (isMissed) only covers single-time daily schedules. So a job
+// whose NEWEST run is still `continuing` past its timeout + this margin is flagged.
+const STUCK_HANDOFF_MARGIN_MS = 60 * 60_000;
+const HANDOFF_LOOKBACK_HOURS = 48;
 
 // How many CONSECUTIVE failed runs before a job counts as "failing".
 //
@@ -115,7 +140,7 @@ export async function GET(request: NextRequest) {
   const password = searchParams.get('password');
   const cronSecret = request.headers.get('authorization')?.replace('Bearer ', '');
   const dryRun = searchParams.get('dry_run') === 'true';
-  const isVercelCron = request.headers.get('x-vercel-cron') === '1';
+  const isVercelCron = hasValidCronSecret(request);
 
   const authorized =
     password === ADMIN_PASSWORD ||
@@ -185,7 +210,15 @@ export async function GET(request: NextRequest) {
   // recovered blip from a job that is still down. One query per candidate, and
   // candidates are rare (2 jobs over the last 7 days).
   const notRecovered: string[] = [];
+  // One incident per condition: a job that raised its OWN ops incident for this failure (src/lib/ops/alert-incidents.ts)
+  // marks its reportCronOutcome note with OPS_INCIDENT_MARKER. That incident owns the failure; opening a second
+  // `failing:<job>` incident here would page twice for one problem (ops alert audit 2026-11-29, noise #5).
+  const opsIncidentOwned: string[] = [];
   for (const [jobName, failureTimes] of failuresByJob) {
+    if (newestFailure.get(jobName)?.error?.startsWith(OPS_INCIDENT_MARKER)) {
+      opsIncidentOwned.push(jobName);
+      continue;
+    }
     const { data: lastSuccess, error: lastSuccessErr } = await supabase
       .from('cron_job_runs')
       .select('started_at')
@@ -213,6 +246,106 @@ export async function GET(request: NextRequest) {
   }
   const notRecoveredSet = new Set(notRecovered);
 
+  // ATTRIBUTED PER-SEARCH CLASSES ON A NON-ERROR RUN (PR #2234). saved-search-alerts now records
+  //   - confirmed suppressions / invalid saved searches (action items) on a `success` run, and
+  //   - attributed per-search processing failures (opportunity_query_failed, …) on a `partial` run,
+  // and the failure query above reads only error/timeout. Without this both went silent in Slack.
+  // Read success/partial rows that CARRY a class list (free-text summaries are skipped), keep the
+  // newest per enabled job, and raise it only while it is still that job's newest run. The incident
+  // layer classifies it exactly as before: action items alone → "🛡️ suppression opened"; any
+  // processing class → a processing incident. Same `failing:<job>` key, so open incidents continue.
+  // A read failure here is logged, never fatal: it must not block outage monitoring.
+  const enabledNames = new Set(enabledJobs.map((j) => j.job_name));
+  const attributedRuns = new Map<string, FailedRun>();
+  const { data: notedRuns, error: notedErr } = await supabase
+    .from('cron_job_runs')
+    .select('job_name, started_at, status, error')
+    .in('status', ['success', 'partial'])
+    .not('error', 'is', null)
+    .gte('started_at', lookbackFrom)
+    .order('started_at', { ascending: false });
+  if (notedErr) console.error('[dispatcher-watchdog] attributed-run read failed:', notedErr.message);
+  const seen = new Set<string>();
+  for (const r of (notedRuns || []) as FailedRun[]) {
+    if (seen.has(r.job_name) || notRecoveredSet.has(r.job_name) || !enabledNames.has(r.job_name)) continue;
+    seen.add(r.job_name);
+    const c = classifyObservation({ key: `failing:${r.job_name}`, kind: 'failing', status: r.status, error: r.error });
+    if (c.signature.includes('|msg:')) continue; // free text, not a class list
+    const raise = c.actionItemsOnly || (r.status === 'partial' && Object.keys(c.processing).length > 0);
+    if (raise) attributedRuns.set(r.job_name, r);
+  }
+  for (const [jobName, r] of [...attributedRuns]) {
+    const { data: newest, error: newestErr } = await supabase
+      .from('cron_job_runs')
+      .select('started_at')
+      .eq('job_name', jobName)
+      .in('status', ['success', 'error', 'partial', 'timeout'])
+      .order('started_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (newestErr || !newest || newest.started_at !== r.started_at) attributedRuns.delete(jobName);
+  }
+
+  // 5) UNCLOSED — runs that never reached a terminal status (read-only).
+  // Unknown is never zero: any read failure makes the whole check `null` + an error, so the
+  // response can never claim "nothing unclosed" when it could not look.
+  let unclosed: UnclosedJobFinding[] | null = null;
+  const unclosedErrors: string[] = [];
+  {
+    const openFrom = new Date(now.getTime() - UNCLOSED_LOOKBACK_HOURS * 3600_000).toISOString();
+    const evidenceFrom = new Date(now.getTime() - SELF_REPORT_EVIDENCE_LOOKBACK_DAYS * 86400_000).toISOString();
+    const longJobs = enabledJobs.filter((j) => isLongJob(j.timeout_ms));
+
+    // Self-report evidence per long job: the oldest run in the window that a route closed after
+    // the dispatcher's ack window. One indexed (job_name, started_at) lookup per long job.
+    const selfReportEvidence = new Map<string, string>();
+    await Promise.all(longJobs.map(async (j) => {
+      const { data, error } = await supabase
+        .from('cron_job_runs')
+        .select('started_at')
+        .eq('job_name', j.job_name)
+        .in('status', [...SELF_REPORT_STATUSES])
+        .gte('duration_ms', LONG_JOB_ACK_MS)
+        .gte('started_at', evidenceFrom)
+        .order('started_at', { ascending: true })
+        .limit(1)
+        .maybeSingle();
+      if (error) unclosedErrors.push(`self-report evidence (${j.job_name}): ${error.message}`);
+      else if (data?.started_at) selfReportEvidence.set(j.job_name, data.started_at as string);
+    }));
+
+    const openRuns: OpenRunRow[] = [];
+    // `running` for every job (always anomalous once past its deadline) …
+    const { data: running, error: runningErr } = await supabase
+      .from('cron_job_runs')
+      .select('id, job_name, started_at, status')
+      .eq('status', 'running')
+      .gte('started_at', openFrom)
+      .order('started_at', { ascending: false })
+      .limit(1000);
+    if (runningErr) unclosedErrors.push(`running rows: ${runningErr.message}`);
+    else openRuns.push(...((running || []) as OpenRunRow[]));
+    // … `dispatched` only for jobs proven to self-report (for the rest it is the healthy record).
+    if (selfReportEvidence.size > 0) {
+      const { data: dispatched, error: dispatchedErr } = await supabase
+        .from('cron_job_runs')
+        .select('id, job_name, started_at, status')
+        .eq('status', 'dispatched')
+        .in('job_name', [...selfReportEvidence.keys()])
+        .gte('started_at', openFrom)
+        .order('started_at', { ascending: false })
+        .limit(1000);
+      if (dispatchedErr) unclosedErrors.push(`dispatched rows: ${dispatchedErr.message}`);
+      else openRuns.push(...((dispatched || []) as OpenRunRow[]));
+    }
+
+    if (unclosedErrors.length === 0) {
+      unclosed = findUnclosedRuns({ openRuns, jobs: enabledJobs, selfReportEvidence, now });
+    } else {
+      console.error('[dispatcher-watchdog] unclosed-run check UNKNOWN:', unclosedErrors.join('; '));
+    }
+  }
+
   const lastRunAt = lastRun?.started_at ? new Date(lastRun.started_at) : null;
   const minutesSinceLastRun = lastRunAt
     ? Math.round((now.getTime() - lastRunAt.getTime()) / 60000)
@@ -221,6 +354,51 @@ export async function GET(request: NextRequest) {
   // recently — an empty registry isn't an outage.
   const dispatcherLikelyDown =
     enabledJobs.length > 0 && (minutesSinceLastRun === null || minutesSinceLastRun > LIVENESS_MINUTES);
+
+  // 5) Stuck handoff: the job's NEWEST cron_job_runs row is `continuing` and older than timeout + margin.
+  // Keyed on run history (not the sticky cron_jobs.last_status), so a later window that reports anything
+  // (success, error, another continuing) clears or replaces it.
+  // An auxiliary check: a failed read makes it UNKNOWN (null + stuckHandoffError), never a 500 that would
+  // abort the pass and silence the failing / stuck / overdue / dispatcher-down alerts (same pattern as unclosed).
+  const found: { job: string; startedAt: string; error: string | null }[] = [];
+  const stuckHandoffErrors: string[] = [];
+  {
+    const since = new Date(now.getTime() - HANDOFF_LOOKBACK_HOURS * 3600_000).toISOString();
+    const { data: handoffs, error: handoffErr } = await supabase
+      .from('cron_job_runs')
+      // truncation-ok: only 'continuing' runs in a 48h window (a few per weekly cycle); used for a distinct job list, not a count.
+      .select('job_name, started_at')
+      .eq('status', 'continuing')
+      .gte('started_at', since)
+      .order('started_at', { ascending: false });
+    if (handoffErr) stuckHandoffErrors.push(`handoff runs: ${handoffErr.message}`);
+    const timeoutByJob = new Map(enabledJobs.map((j) => [j.job_name, j.timeout_ms]));
+    const candidates = [...new Set(((handoffs || []) as { job_name: string }[]).map((r) => r.job_name))]
+      .filter((name) => timeoutByJob.has(name));
+    for (const name of candidates) {
+      const { data: newest, error: newestErr } = await supabase
+        .from('cron_job_runs')
+        .select('job_name, started_at, status, error')
+        .eq('job_name', name)
+        .order('started_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (newestErr) {
+        stuckHandoffErrors.push(`newest run (${name}): ${newestErr.message}`);
+        continue;
+      }
+      const n = newest as { started_at: string; status: string; error: string | null } | null;
+      if (!n || n.status !== 'continuing') continue;
+      const ageMs = now.getTime() - new Date(n.started_at).getTime();
+      if (ageMs > (timeoutByJob.get(name) ?? 0) + STUCK_HANDOFF_MARGIN_MS) {
+        found.push({ job: name, startedAt: n.started_at, error: n.error });
+      }
+    }
+  }
+  // null = the check could not run (see stuckHandoffError); [] = checked, nothing stuck.
+  const stuckHandoff: { job: string; startedAt: string; error: string | null }[] | null =
+    stuckHandoffErrors.length ? null : found;
+  if (stuckHandoff === null) console.error('[dispatcher-watchdog] stuck-handoff check UNKNOWN:', stuckHandoffErrors.join('; '));
 
   // 2/3/4) Per-job overdue / stuck / failing.
   const overdue: string[] = [];
@@ -253,7 +431,8 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  const problems = dispatcherLikelyDown || overdue.length > 0 || stuck.length > 0 || failing.length > 0;
+  const problems = dispatcherLikelyDown || overdue.length > 0 || stuck.length > 0 || failing.length > 0
+    || (unclosed?.length ?? 0) > 0 || (stuckHandoff?.length ?? 0) > 0;
 
   // Incident observations — one per problem. An empty list still runs, so open incidents
   // that are no longer observed get their single recovery post.
@@ -271,8 +450,23 @@ export async function GET(request: NextRequest) {
       detail: f ? `last failed run ${f.started_at.slice(0, 16)}Z (${f.status})` : null,
     });
   }
+  for (const [j, r] of attributedRuns) {
+    observations.push({
+      key: `failing:${j}`, kind: 'failing', jobName: j, status: r.status, error: r.error,
+      detail: `last run ${r.started_at.slice(0, 16)}Z (${r.status}, attributed per-search classes)`,
+    });
+  }
   for (const j of stuck) observations.push({ key: `stuck:${j}`, kind: 'stuck', jobName: j });
   for (const j of overdue) observations.push({ key: `overdue:${j}`, kind: 'overdue', jobName: j });
+  for (const h of stuckHandoff ?? []) {
+    observations.push({
+      key: `stuck_handoff:${h.job}`, kind: 'stuck_handoff', jobName: h.job,
+      detail: `last run ${h.startedAt.slice(0, 16)}Z handed off (continuing) and no later window ran${h.error ? `: ${h.error}` : ''}`,
+    });
+  }
+  for (const u of unclosed ?? []) {
+    observations.push({ key: `unclosed:${u.job_name}:${u.status}`, kind: 'unclosed', jobName: u.job_name, detail: describeUnclosed(u) });
+  }
 
   const incidents = await runWatchdogIncidents({
     store: createSupabaseIncidentStore(supabase),
@@ -299,6 +493,8 @@ export async function GET(request: NextRequest) {
     if (failing.length) lines.push(`<p><strong>❌ Failing (last run errored):</strong> ${failing.join(', ')}</p>`);
     if (stuck.length) lines.push(`<p><strong>🔒 Stuck (lock never released):</strong> ${stuck.join(', ')}</p>`);
     if (overdue.length) lines.push(`<p><strong>⏰ Overdue (daily job past due, not run today):</strong> ${overdue.join(', ')}</p>`);
+    if (stuckHandoff?.length) lines.push(`<p><strong>⏸️ Stuck handoff (continuing, no later window ran):</strong> ${stuckHandoff.map((h) => h.job).join(', ')}</p>`);
+    if (unclosed?.length) lines.push(`<p><strong>🧟 Unclosed runs (still running/dispatched past timeout):</strong> ${unclosed.map((u) => `${u.job_name} (${u.status} ×${u.runs})`).join(', ')}</p>`);
 
     await sendOpsAlert({
       to: ALERT_TO,
@@ -306,7 +502,7 @@ export async function GET(request: NextRequest) {
       emailType: 'dispatcher_watchdog',
       subject: `⚠️ Cron dispatcher health alert${dispatcherLikelyDown ? ' — DISPATCHER DOWN' : ''} (incident dedupe unavailable)`,
       html: `<h2>Cron dispatcher watchdog</h2>${lines.join('')}<p style="color:#888">Enabled jobs: ${enabledJobs.length}. Checked ${now.toISOString()}.</p>`,
-      text: `Cron dispatcher health alert. down=${dispatcherLikelyDown} failing=[${failing.join(',')}] stuck=[${stuck.join(',')}] overdue=[${overdue.join(',')}]`,
+      text: `Cron dispatcher health alert. down=${dispatcherLikelyDown} failing=[${failing.join(',')}] stuck=[${stuck.join(',')}] overdue=[${overdue.join(',')}] unclosed=[${(unclosed ?? []).map((u) => `${u.job_name}:${u.status}`).join(',')}] stuck_handoff=[${(stuckHandoff ?? []).map((h) => h.job).join(',')}]`,
     });
   }
 
@@ -318,8 +514,15 @@ export async function GET(request: NextRequest) {
     dispatcherLikelyDown,
     poked,
     failing,
+    opsIncidentOwned,
+    attributedRuns: [...attributedRuns.keys()],
     stuck,
     overdue,
+    stuckHandoff: stuckHandoff ? stuckHandoff.map((h) => h.job) : null,
+    stuckHandoffError: stuckHandoffErrors.length ? stuckHandoffErrors.join('; ') : null,
+    // null = the check could not run (see unclosedError); [] = checked, nothing unclosed.
+    unclosed,
+    unclosedError: unclosedErrors.length ? unclosedErrors.join('; ') : null,
     incidents: {
       storeAvailable: incidents.storeAvailable,
       claimed: incidents.claimed,

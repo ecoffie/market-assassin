@@ -11,13 +11,23 @@
  *
  * Honesty (2026-11-18): api-down / empty corpus MUST NOT report success. The prior reachability gate
  * returned HTTP 200 + success:true while dod_sbir_topics stayed at 0 — a false green. Outcome is
- * decided by decideDodSbirExecuteOutcome; the job is also parked in cron_jobs pending upstream recovery.
+ * decided by decideDodSbirExecuteOutcome.
+ *
+ * Recovery (Eric 2026-11-18): keep this cron ENABLED. A down probe retries a few times inside the
+ * run, then returns HTTP 503. The next dispatcher tick drains automatically when the source returns.
+ * Do not park sync-dod-sbir for temporary unavailability.
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { fetchDodSbirPage, type DodSbirTopic } from '@/lib/sbir/dod-sbir';
-import { decideDodSbirExecuteOutcome, type DodSbirStop } from '@/lib/sbir/dod-sbir-outcome';
+import { fetchDodPortalOpenTopics } from '@/lib/sbir/dod-topics-portal';
+import {
+  decideDodSbirExecuteOutcome,
+  probeDodSbirWithRetries,
+  type DodSbirStop,
+} from '@/lib/sbir/dod-sbir-outcome';
 import { reportCronOutcome } from '@/lib/cron-self-report';
+import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -29,16 +39,16 @@ function sb() {
   return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
 }
 
-async function heldCount(client: ReturnType<typeof sb>): Promise<number> {
+async function heldCount(client: ReturnType<typeof sb>): Promise<number | null> {
   const { count, error } = await client.from('dod_sbir_topics').select('*', { count: 'exact', head: true });
-  if (error || count == null) return 0;
+  if (error || count == null) return null;
   return count;
 }
 
 export async function GET(request: NextRequest) {
-  const isVercelCron = request.headers.get('x-vercel-cron') === '1';
+  const isVercelCron = hasValidCronSecret(request);
   const authHeader = request.headers.get('authorization');
-  const hasSecret = Boolean(process.env.CRON_SECRET) && authHeader === `Bearer ${process.env.CRON_SECRET}`;
+  const hasSecret = Boolean(process.env.CRON_SECRET) && hasValidCronSecret(request);
   const pw = new URL(request.url).searchParams.get('password');
   const hasPw = Boolean(process.env.ADMIN_PASSWORD) && pw === process.env.ADMIN_PASSWORD;
   if (!isVercelCron && !hasSecret && !hasPw) {
@@ -51,15 +61,29 @@ export async function GET(request: NextRequest) {
   const budgetMs = Number.parseInt(params.get('budgetMs') || '120000', 10);
   const PAGE = 100;
 
-  // PREVIEW — one page, no writes: surfaces the live shape + whether the API is reachable right now.
+  // PREVIEW — no writes. The DSIP public list is the source that answered on 2026-11-20.
+  // sbir.gov is reported too, because a 403 there is why this cron used to look healthy with 0 rows.
   if (mode === 'preview') {
+    const portal = await fetchDodPortalOpenTopics({ pageSize: 5, maxPages: 1 });
     const first = await fetchDodSbirPage({ scope, rows: PAGE, start: 0 });
     return NextResponse.json({
-      success: true, mode, scope,
-      apiReachable: !first.rateLimited && !first.degraded,
-      rateLimited: first.rateLimited, degraded: first.degraded,
-      solicitations_on_page: first.raw, topics_on_page: first.rows.length,
-      sample: first.rows.slice(0, 3),
+      success: portal.complete, mode, scope,
+      portal: {
+        complete: portal.complete,
+        degraded: portal.degraded,
+        reportedTotal: portal.reportedTotal,
+        topics_on_page: portal.rows.length,
+        error: portal.error,
+        sample: portal.rows.slice(0, 3),
+      },
+      sbirGov: {
+        apiReachable: !first.rateLimited && !first.degraded,
+        rateLimited: first.rateLimited,
+        degraded: first.degraded,
+        solicitations_on_page: first.raw,
+        topics_on_page: first.rows.length,
+      },
+      sample: (portal.rows.length ? portal.rows : first.rows).slice(0, 3),
     });
   }
 
@@ -69,19 +93,56 @@ export async function GET(request: NextRequest) {
   let stopped: DodSbirStop = 'last-page';
   const client = sb();
 
-  // Reachability gate: one page up front. api-down is reported as failure (not success) so
-  // cron_jobs / cron_job_runs cannot manufacture health over an empty corpus.
-  const probe = await fetchDodSbirPage({ scope, rows: PAGE, start: 0 });
+  // DSIP public open/pre-release list. sbir.gov stays the fallback and still fails loud.
+  const portal = await fetchDodPortalOpenTopics();
+  if (portal.complete && portal.rows.length > 0) {
+    const byNum = new Map<string, DodSbirTopic>();
+    for (const t of portal.rows) byNum.set(t.topic_number, t);
+    const rows = [...byNum.values()].map((t) => ({ ...t, synced_at: new Date().toISOString() }));
+    const { error } = await client.from('dod_sbir_topics').upsert(rows, { onConflict: 'topic_number' });
+    const held = await heldCount(client);
+    if (error) {
+      const outcome = decideDodSbirExecuteOutcome({ stopped: 'error', upserted: 0, heldRows: held });
+      const disclosure = `DSIP topics upsert failed: ${error.message}. ${outcome.disclosure}`;
+      await reportCronOutcome(JOB_NAME, outcome.cronOutcome, disclosure);
+      return NextResponse.json({
+        success: false, mode, scope, source: 'dodsbirsttr.mil',
+        pages: portal.pages, upserted: 0, stopped: 'error',
+        reportedTotal: portal.reportedTotal, heldRows: held, disclosure,
+        elapsedMs: Date.now() - started,
+      }, { status: outcome.httpStatus });
+    }
+    const outcome = decideDodSbirExecuteOutcome({ stopped: 'last-page', upserted: rows.length, heldRows: held });
+    const disclosure = `DSIP public topics list: ${rows.length} open/pre-release topics (reported ${portal.reportedTotal}).`;
+    await reportCronOutcome(JOB_NAME, outcome.cronOutcome, disclosure);
+    return NextResponse.json({
+      success: outcome.success, mode, scope, source: 'dodsbirsttr.mil',
+      pages: portal.pages, upserted: rows.length, stopped: 'last-page',
+      reportedTotal: portal.reportedTotal, heldRows: held, disclosure,
+      sample: rows.slice(0, 3).map((t) => t.topic_number),
+      elapsedMs: Date.now() - started,
+    }, { status: outcome.httpStatus });
+  }
+
+  // Reachability gate with controlled retries. api-down is reported as failure (not success)
+  // so cron_jobs / cron_job_runs cannot manufacture health over an empty corpus — and the
+  // job stays enabled so a later tick recovers when a source returns.
+  const { page: probe, attemptsUsed: probeAttempts } = await probeDodSbirWithRetries(
+    () => fetchDodSbirPage({ scope, rows: PAGE, start: 0 }),
+  );
   if (probe.rateLimited || probe.degraded) {
     const held = await heldCount(client);
     const outcome = decideDodSbirExecuteOutcome({ stopped: 'api-down', upserted: 0, heldRows: held });
-    await reportCronOutcome(JOB_NAME, outcome.cronOutcome, outcome.disclosure);
+    const disclosure =
+      `DSIP public list: ${portal.error ?? 'incomplete'}. ${outcome.disclosure} (probeAttempts=${probeAttempts}; cron stays enabled for recovery)`;
+    await reportCronOutcome(JOB_NAME, outcome.cronOutcome, disclosure);
     return NextResponse.json({
       success: outcome.success, mode, scope, pages: 0, upserted: 0,
       stopped: 'api-down' as const, apiReachable: false,
       heldRows: held,
-      disclosure: outcome.disclosure,
-      note: outcome.disclosure,
+      probeAttempts,
+      disclosure,
+      note: disclosure,
       elapsedMs: Date.now() - started,
     }, { status: outcome.httpStatus });
   }
@@ -122,6 +183,7 @@ export async function GET(request: NextRequest) {
     success: outcome.success,
     mode, scope, pages, upserted, rateLimitHits, stopped,
     heldRows: held,
+    probeAttempts,
     disclosure: outcome.disclosure || undefined,
     nextStart: stopped === 'budget' ? start : 0,
     elapsedMs: Date.now() - started,
