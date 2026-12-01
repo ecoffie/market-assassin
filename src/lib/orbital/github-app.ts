@@ -66,7 +66,8 @@ export async function loadPullForApproval(pr: number): Promise<PullHead> {
   if (!headSha) throw new Error(`PR #${pr} has no head SHA`);
   const runs = await gh(token, 'GET', `repos/${REPO}/commits/${headSha}/check-runs?check_name=verify&per_page=50`);
   if (runs.status !== 200) throw new Error(`verify checks HTTP ${runs.status}`);
-  const checkRuns = (runs.json as { check_runs?: Array<{ id: number; name: string; status: string; conclusion: string | null; started_at: string | null }> }).check_runs ?? [];
+  const checkRuns = ((runs.json as { check_runs?: Array<{ id: number; name: string; status: string; conclusion: string | null; started_at: string | null; app?: { id?: number; slug?: string } | null }> }).check_runs ?? [])
+    .filter((r) => r.app?.slug === 'github-actions' || r.app?.id === 15368);
   return { headSha, verify: newestVerify(checkRuns) };
 }
 

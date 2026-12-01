@@ -1,16 +1,27 @@
 # Deterministic merge gate. No model calls. A new push is a new SHA, so nothing carries over.
-# Posts one required check named merge-gate. It passes only when verify is green, a HIGH or Eric-only
-# PR has orbital/owner-approval from the configured GitHub App, a HIGH PR has Codex's approval on that
-# SHA, and nobody still has changes requested on that SHA.
+#
+# This file is trusted only once it is on the default branch. pull_request and
+# pull_request_review are not used: those events run the workflow from the pull
+# request, so a PR could post its own merge-gate check. pull_request_target,
+# check_run, check_suite and workflow_run all run the workflow from the default
+# branch. The job checks out that branch and never the pull request head.
+# check_run does not fire for GitHub Actions checks, so verify finishing is
+# heard through workflow_run on decision-chain. A Codex review is read the next
+# time one of these events runs.
+#
+# The job is not named merge-gate. Actions would otherwise publish its own
+# check of that name, and a green job would satisfy the ruleset.
 name: merge-gate
 
 on:
-  pull_request:
+  pull_request_target:
     types: [opened, synchronize, reopened, labeled]
-  pull_request_review:
   check_run:
     types: [completed]
   check_suite:
+    types: [completed]
+  workflow_run:
+    workflows: ["decision-chain"]
     types: [completed]
 
 permissions:
@@ -19,15 +30,15 @@ permissions:
   pull-requests: read
 
 jobs:
-  # The job must not be named merge-gate. Actions would otherwise publish its own
-  # successful merge-gate check when this job exits 0, and that check would satisfy
-  # the ruleset even when the verdict below is failure.
   record:
     name: record-merge-gate
     if: github.event_name != 'check_run' || (github.event.check_run.name != 'merge-gate' && github.event.check_run.name != 'record-merge-gate')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '24'

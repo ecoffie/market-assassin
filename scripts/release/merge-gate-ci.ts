@@ -7,7 +7,7 @@
  *   CODEX_REVIEWER_LOGIN        GitHub login whose APPROVED review counts for HIGH
  */
 import { readFileSync } from 'node:fs';
-import { MERGE_GATE_CHECK, OWNER_APPROVAL_CHECK, evaluateMergeGate, type OwnerCheck, type PullReview } from '../../src/lib/release/merge-gate';
+import { GITHUB_ACTIONS_APP_ID, GITHUB_ACTIONS_SLUG, MERGE_GATE_CHECK, OWNER_APPROVAL_CHECK, evaluateMergeGate, type OwnerCheck, type PullReview } from '../../src/lib/release/merge-gate';
 import { newestVerify } from '../../src/lib/release/train';
 import type { ChangedFile } from '../../src/lib/release/risk-tier';
 
@@ -31,7 +31,9 @@ async function gh<T>(method: string, path: string, body?: unknown): Promise<T> {
 
 function eventTarget(eventName: string, event: Record<string, unknown>): { pr: number; sha: string } | null {
   const pr = event.pull_request as { number?: number; head?: { sha?: string } } | undefined;
-  if ((eventName === 'pull_request' || eventName === 'pull_request_review') && pr?.number && pr.head?.sha) return { pr: pr.number, sha: pr.head.sha };
+  if (eventName === 'pull_request_target' && pr?.number && pr.head?.sha) return { pr: pr.number, sha: pr.head.sha };
+  const run = event.workflow_run as { head_sha?: string; pull_requests?: Array<{ number: number }> } | undefined;
+  if (eventName === 'workflow_run' && run?.head_sha && run.pull_requests?.[0]) return { pr: run.pull_requests[0].number, sha: run.head_sha };
   const cr = event.check_run as { head_sha?: string; pull_requests?: Array<{ number: number }> } | undefined;
   if (eventName === 'check_run' && cr?.head_sha && cr.pull_requests?.[0]) return { pr: cr.pull_requests[0].number, sha: cr.head_sha };
   const cs = event.check_suite as { head_sha?: string; pull_requests?: Array<{ number: number }> } | undefined;
@@ -65,7 +67,9 @@ async function main(): Promise<number> {
   const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH || '/dev/null', 'utf8')) as Record<string, unknown>;
   let target = eventTarget(eventName, event);
   if (!target) {
-    const sha = (event.check_run as { head_sha?: string } | undefined)?.head_sha || (event.check_suite as { head_sha?: string } | undefined)?.head_sha;
+    const sha = (event.check_run as { head_sha?: string } | undefined)?.head_sha
+      || (event.check_suite as { head_sha?: string } | undefined)?.head_sha
+      || (event.workflow_run as { head_sha?: string } | undefined)?.head_sha;
     if (sha) {
       const prs = await gh<Array<{ number: number }>>('GET', `repos/${REPO}/commits/${sha}/pulls`);
       if (prs[0]) target = { pr: prs[0].number, sha };
@@ -82,11 +86,12 @@ async function main(): Promise<number> {
   ]);
   const ownerRun = runs.check_runs.filter((r) => r.name === OWNER_APPROVAL_CHECK).sort((a, b) => (Date.parse(b.started_at ?? '') || 0) - (Date.parse(a.started_at ?? '') || 0) || b.id - a.id)[0];
   const owner: OwnerCheck | null = ownerRun ? { name: ownerRun.name, sha: ownerRun.head_sha, conclusion: ownerRun.conclusion, status: ownerRun.status, appId: ownerRun.app?.id ?? null, appSlug: ownerRun.app?.slug ?? null } : null;
+  const actionsRuns = runs.check_runs.filter((r) => r.app?.slug === GITHUB_ACTIONS_SLUG || r.app?.id === GITHUB_ACTIONS_APP_ID);
   const result = evaluateMergeGate({
     files,
     labels: pull.labels.map((l) => l.name),
     headSha,
-    verify: newestVerify(runs.check_runs),
+    verify: newestVerify(actionsRuns),
     owner,
     appId: process.env.GH_APP_ID || null,
     appSlug: process.env.GH_APP_SLUG || null,
@@ -95,9 +100,10 @@ async function main(): Promise<number> {
   });
   const conclusion = result.pass ? 'success' : 'failure';
   const existing = runs.check_runs.filter((r) => r.name === MERGE_GATE_CHECK && r.app?.slug === 'github-actions').sort((a, b) => b.id - a.id)[0];
+  const code = result.pass ? 0 : 1;
   if (existing && existing.conclusion === conclusion && (existing.output?.summary ?? '') === result.summary) {
     console.log(`merge-gate already ${conclusion} on ${headSha.slice(0, 9)}; not posting again`);
-    return 0;
+    return code;
   }
   await gh('POST', `repos/${REPO}/check-runs`, {
     name: MERGE_GATE_CHECK,
@@ -108,7 +114,7 @@ async function main(): Promise<number> {
     output: { title: result.pass ? `merge-gate passed (${result.tier})` : `merge-gate failed (${result.tier})`, summary: result.summary },
   });
   console.log(`merge-gate ${conclusion} on ${headSha} (#${target.pr}): ${result.summary}`);
-  return 0;
+  return code;
 }
 
 main().then((code) => process.exit(code)).catch((e) => { console.error((e as Error).message); process.exit(1); });

@@ -22,6 +22,12 @@ describe('merge tiers reuse the existing classifier', () => {
     }
   });
 
+  it('the merge gate files are HIGH: a PR cannot lower the gate by an unclassified path', () => {
+    for (const f of ['src/lib/release/merge-gate.ts', 'scripts/release/merge-gate-ci.ts', '.github/workflows/merge-gate.yml', 'docs/ops/main-ruleset.json']) {
+      expect(mergeTierForFile(f).tier, f).toBe('HIGH');
+    }
+  });
+
   it('lockfiles, the rest of .github, the tier map, the ruleset, and core intelligence are HIGH', () => {
     for (const f of [
       'package-lock.json',

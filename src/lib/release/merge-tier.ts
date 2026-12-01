@@ -16,7 +16,11 @@ import { classifyFile, type ChangedFile, type RiskTier } from './risk-tier';
 
 export type MergeTier = RiskTier | 'ERIC_ONLY';
 
-/** GitHub label Eric applies to mark a PR Eric-only (destructive prod data or a product-direction call). */
+/**
+ * GitHub label Eric applies to mark a PR Eric-only (destructive prod data or a product-direction call).
+ * Known limit: anyone who can edit labels can remove it, and a non-HIGH PR then drops the owner requirement.
+ * The label is not a lock. Paths in ERIC_ONLY_PATHS are.
+ */
 export const ERIC_ONLY_LABEL = 'eric-only';
 
 /**
