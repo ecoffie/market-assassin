@@ -137,11 +137,13 @@ def idv(n, agency, sub, naics, amount, end, recipient):
     }
 
 
-def idvs(naics, rows, total):
-    # An intentional empty result is still grounded: §16 may then say measured zero. grounded:false is a
-    # failed or unconfirmed search, which must stay Unknown (never a measured zero).
-    return {'queried': {'naics': naics}, 'search_type': 'idv_contracts', 'contracts': rows, 'has_next_page': False,
-            '_meta': {'grounded': True, 'degraded': False, 'count': len(rows), 'total': total}}
+def idvs(naics, rows, has_next_page=False):
+    # Real search_idv_contracts shape: has_next_page, and no total. spending_by_award has none, and a page
+    # length must not be stored as one. An intentional empty result is still grounded: §16 may then say
+    # measured zero. grounded:false is a failed or unconfirmed search, which must stay Unknown.
+    return {'queried': {'naics': naics}, 'search_type': 'idv_contracts', 'contracts': rows,
+            'has_next_page': has_next_page,
+            '_meta': {'grounded': True, 'degraded': False, 'count': len(rows), 'total': None}}
 
 
 NO_INCUMBENT = {'incumbent': None, '_meta': {'grounded': False, 'degraded': False}}
@@ -195,7 +197,7 @@ CASES = {
                     'Synthetic Vehicle Holder B'),
                 idv(3, 'Department of Defense', 'Department of the Navy', '541330', 20_000_000, '2024-06-30',
                     'Synthetic Vehicle Holder C'),
-            ], 14),
+            ], True),
         },
         'bq': {
             # Coded market (MRR-05): NAICS 541330 + PSC R425, Navy, last three complete FYs.
@@ -251,7 +253,7 @@ CASES = {
             'get_sba_goaling_share': goaling('Department of the Army'),
             'get_pricing_intel': {'queried': {'naics': '333318'}, 'pricing': None,
                                   '_meta': {'grounded': False, 'degraded': False}},
-            'search_idv_contracts': idvs('333318', [], 0),
+            'search_idv_contracts': idvs('333318', []),
         },
         # Coded market: one dominant recipient (concentration).
         'bq': {'codedMarket': {'obligated': 61_000_000, 'award_count': 12, 'recipients': 3, 'top': [
@@ -296,7 +298,7 @@ CASES = {
                     '2030-12-31', 'Synthetic Vehicle Holder D'),
                 idv(12, 'Department of Defense', 'Department of the Army', '541512', None, '2028-01-31',
                     'Synthetic Vehicle Holder E'),
-            ], 2),
+            ], False),
         },
         # Coded market (MRR-05): a measured aggregate, like the other two cases. A failed query stays Unknown
         # and is covered by coded-market.unit.test.ts, not by leaving one of the three reports unmeasured.

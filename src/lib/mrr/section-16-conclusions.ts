@@ -107,7 +107,6 @@ export async function buildSection16(
   const today = (opts?.now ?? new Date()).toISOString().slice(0, 10);
   const naics = primaryNaics ?? req.naics;
   const sectionEv = evidence('MRR §16 Conclusions and Recommendations', { naics: naics ?? null, agency: req.agency ?? null });
-  void s15; // reserved for MRR-05's coded-market concentration; §15's NAICS share is not supplier concentration.
 
   // ---- 1. Existing contract vehicles (built first) ----
   let vehicles: GroundedField<string>;
@@ -131,13 +130,12 @@ export async function buildSection16(
     } else {
       vehicleRows = vehicleRowsFrom(call.result, today);
       const scope = `NAICS ${naics}${req.agency ? ` awarded by ${req.agency}` : ''}`;
-      const returned = (call.result as { contracts?: unknown })?.contracts;
+      const returned = (call.result as { contracts?: unknown; has_next_page?: unknown })?.contracts;
       const returnedCount = Array.isArray(returned) ? returned.length : 0;
-      const reportedTotal = typeof meta?.total === 'number' ? meta.total : null;
-      // A measured "none active" needs a grounded search whose page was EXHAUSTIVE (Reviewer B, #2872): fewer rows than
-      // the limit, or a reported total no larger than the page. Ended vehicles are dropped after a limited page, so a
-      // full page of ended vehicles does not show that no active one exists.
-      const exhaustive = returnedCount < SECTION16_VEHICLE_LIMIT || (reportedTotal !== null && reportedTotal <= returnedCount);
+      const hasNextPage = (call.result as { has_next_page?: unknown })?.has_next_page;
+      // Exhaustive only when the tool says there is no next page. _meta.total is the page length
+      // (spending_by_award has no total), so a full page with total === page is not the whole market.
+      const exhaustive = hasNextPage === false || (hasNextPage !== true && returnedCount < SECTION16_VEHICLE_LIMIT);
       if (vehicleRows.length === 0) {
         vehicles = Array.isArray(returned) && meta?.grounded === true && returnedCount === 0
           ? ({ state: 'true_zero', value: 0, label: `No base contract vehicles (IDIQ/GWAC/BPA) were found for ${scope} in USASpending. Category Management schedules not recorded there (e.g. GSA MAS orders) were not searched.`, evidence: call.evidence } as unknown as GroundedField<string>)
@@ -147,7 +145,6 @@ export async function buildSection16(
               ? unknown(`The first ${returnedCount} contract vehicles returned for ${scope} have ended, and more exist, so active vehicles are not established.`, [call.evidence])
               : unknown(`The contract-vehicle search returned no base vehicles for ${scope}, and did not confirm the result, so whether any exist is not established. GSA MAS and other Category Management solutions were not searched.`, [call.evidence]);
       } else {
-        const total = typeof meta?.total === 'number' ? meta.total : null;
         const list = vehicleRows.map((v) =>
           `${v.awardId} held by ${v.holder} (${v.agency})` +
           `${v.endDate ? `, ordering period ends ${v.endDate.slice(0, 10)}` : ', end date not reported'}` +
@@ -155,7 +152,7 @@ export async function buildSection16(
         );
         vehicles = value(
           `${vehicleRows.length} active base contract vehicle${vehicleRows.length === 1 ? '' : 's'} (IDIQ/GWAC/BPA) under ${scope}` +
-            `${total !== null && total > vehicleRows.length ? ` (of about ${total.toLocaleString('en-US')} matching, the search's estimate)` : ''}` +
+            `${hasNextPage === true ? ' (more matching vehicles exist beyond this page, so this is not the whole set)' : ''}` +
             ` could be considered before a new standalone contract: ${list.join('; ')}.` +
             ' Whether this office may order from each vehicle (multi-agency or single-agency, scope, remaining ceiling) is not established here; confirm it in the vehicle\'s ordering guide.',
           call.evidence,
@@ -190,8 +187,12 @@ export async function buildSection16(
     risks.push(`Incumbent: ${firstSentence(s9.predecessor.value)} An incumbent's knowledge of the work can thin competition, a factor the contracting officer may weigh in source selection.`);
     riskEv.push(s9.predecessor.evidence);
   }
-  // Concentration among the buyer-history awards (§9): one holder with at least half of 3+ awards. §15's "largest NAICS
-  // share" is a market-composition figure, not supplier concentration, so it is not used here.
+  // §15's measured supplier concentration, when the coded market produced one. Unknown stays unknown.
+  if (s15.supplierConcentration.state === 'value') {
+    risks.push(`Concentration (from §15): ${firstSentence(s15.supplierConcentration.value)}`);
+    riskEv.push(s15.supplierConcentration.evidence);
+  }
+  // Concentration among the buyer-history awards (§9): one holder with at least half of 3+ awards.
   const holders = new Map<string, number>();
   for (const a of s9.awards) if (a.recipient.state === 'value') holders.set(a.recipient.value, (holders.get(a.recipient.value) ?? 0) + 1);
   const awardTotal = [...holders.values()].reduce((x, y) => x + y, 0);
@@ -229,7 +230,7 @@ export async function buildSection16(
   }
   const sourceSelectionRisks: GroundedField<string> = risks.length
     ? value(risks.join(' '), riskEv[0])
-    : unknown('No evidence-based source-selection risk was established: the report found no confirmed incumbent, no measured concentration, and no thin-competition signal. This is not a finding that there are no risks.', [sectionEv]);
+    : unknown('No evidence-based source-selection risk was established: the report found no confirmed incumbent, supplier concentration was not established, and no thin-competition signal. This is not a finding that there are no risks.', [sectionEv]);
 
   return {
     vehicles,

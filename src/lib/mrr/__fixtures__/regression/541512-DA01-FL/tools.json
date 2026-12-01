@@ -391,7 +391,7 @@
         "count": 2,
         "degraded": false,
         "grounded": true,
-        "total": 2
+        "total": null
       },
       "contracts": [
         {

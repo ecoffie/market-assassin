@@ -199,7 +199,7 @@
         "count": 0,
         "degraded": false,
         "grounded": true,
-        "total": 0
+        "total": null
       },
       "contracts": [],
       "has_next_page": false,

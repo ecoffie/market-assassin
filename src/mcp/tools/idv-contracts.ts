@@ -240,7 +240,8 @@ export async function idvContracts(input: IdvContractsToolInput): Promise<IdvCon
     search_type: res?.searchType ?? (input.search_type === 'task' ? 'task_orders' : 'idv_contracts'),
     contracts,
     has_next_page: res?.hasNextPage ?? false,
-    _meta: { grounded, degraded, count: contracts.length, total: res?.totalCount ?? contracts.length },
+    // spending_by_award has no total. totalCount is this page's length, so it is not published.
+    _meta: { grounded, degraded, count: contracts.length, total: null },
   };
 
   if (mcpFlags.aiHint) {
@@ -250,7 +251,7 @@ export async function idvContracts(input: IdvContractsToolInput): Promise<IdvCon
       summary: degraded
         ? 'IDV search errored — retry; do not state there are no vehicles.'
         : grounded
-        ? `${contracts.length} ${isTask ? 'task order(s)' : 'IDV(s)'} of ~${res!.totalCount} matching. Top: ${top.recipientName} — ${top.description?.slice(0, 80) ?? 'n/a'} (${top.agency}).`
+        ? `${contracts.length} ${isTask ? 'task order(s)' : 'IDV(s)'} returned${result.has_next_page ? '; more exist beyond this page' : ''}. Top: ${top.recipientName} — ${top.description?.slice(0, 80) ?? 'n/a'} (${top.agency}).`
         : `No ${isTask ? 'task orders' : 'IDVs'} matched. Broaden the NAICS/PSC or drop the agency filter.`,
       how_to_use: grounded
         ? isTask

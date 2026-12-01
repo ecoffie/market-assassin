@@ -423,7 +423,7 @@
         "count": 3,
         "degraded": false,
         "grounded": true,
-        "total": 14
+        "total": null
       },
       "contracts": [
         {
@@ -484,7 +484,7 @@
           "usaSpendingUrl": "https://www.usaspending.gov/award/CONT_IDV_SYNIDV0003_9700"
         }
       ],
-      "has_next_page": false,
+      "has_next_page": true,
       "queried": {
         "naics": "541330"
       },

@@ -238,6 +238,7 @@ export async function searchIDVContracts(options: IDVSearchOptions = {}): Promis
 
   return {
     contracts,
+    // Page length only. spending_by_award has no total; callers must use hasNextPage, not this number.
     totalCount: contracts.length,
     page,
     hasNextPage: data.page_metadata?.hasNext || false,

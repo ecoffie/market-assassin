@@ -44,7 +44,8 @@ describe('§16 vehicles (built first)', () => {
     const s = await buildSection16(REQ, '541512', S9(), S12(), S15, { now: NOW });
     expect(s.vehicleRows.map((v) => v.awardId)).toEqual(['V1', 'V3']);
     const t = (s.vehicles as { value: string }).value;
-    expect(t).toMatch(/^2 active base contract vehicles \(IDIQ\/GWAC\/BPA\) under NAICS 541512 awarded by Department of Defense \(of about 9 matching/);
+    expect(t).toMatch(/^2 active base contract vehicles \(IDIQ\/GWAC\/BPA\) under NAICS 541512 awarded by Department of Defense could be considered/);
+    expect(t).not.toMatch(/about/);
     expect(t).toMatch(/V1 held by Holder \(Department of the Army \/ Department of Defense\), ordering period ends 2029-01-01, reported value \$500,000,000/);
     expect(t).toMatch(/V3 .* value not reported/); // null is not $0
     expect(t).toMatch(/not established here; confirm it in the vehicle's ordering guide/);
@@ -69,6 +70,16 @@ describe('§16 vehicles (built first)', () => {
     const ex = await buildSection16(REQ, '541512', S9(), S12(), S15, { now: NOW });
     expect(ex.vehicles.state).toBe('true_zero');
     expect(JSON.stringify(ex.vehicles)).toMatch(/all 3 returned have ended/);
+    // a full page whose _meta.total is just the page length, with another page, is not "all of them ended"
+    calls.impl = () => ({
+      contracts: Array.from({ length: 10 }, (_, i) => vehicle(`P${i}`, '2020-01-01', 1)),
+      has_next_page: true,
+      _meta: { grounded: true, degraded: false, count: 10, total: 10 },
+    });
+    const pageLie = await buildSection16(REQ, '541512', S9(), S12(), S15, { now: NOW });
+    expect(pageLie.vehicles.state).not.toBe('true_zero');
+    expect(JSON.stringify(pageLie.vehicles)).toMatch(/more exist/);
+    expect(JSON.stringify(pageLie.vehicles)).not.toMatch(/all 10 returned have ended|about/);
     calls.impl = () => new Error('boom');
     const f = await buildSection16(REQ, '541512', S9(), S12(), S15, { now: NOW });
     expect(f.vehicles.state).toBe('unknown');
@@ -115,12 +126,23 @@ describe('§16 strategy and risks', () => {
     expect(t).toMatch(/1 of the 3 §9 awards with a reported offer count was awarded without competition\./);
     expect(t).toMatch(/a factor the contracting officer may weigh in source selection/);
     expect(t).not.toMatch(/consider it when setting evaluation factors/);
-    expect(t).not.toMatch(/NAICS share/); // §15's market composition is not supplier concentration
+    expect(t).toMatch(/Concentration \(from §15\): Largest NAICS share 60%/);
+  });
+
+  it('uses §15 measured concentration when present, and does not claim it is absent when it is unknown', async () => {
+    calls.impl = () => ({ contracts: [], has_next_page: false, _meta: { grounded: true, degraded: false, count: 0, total: null } });
+    const measured = await buildSection16(REQ, '541512', S9(), S12({ capableFamilyCount: value(5, ev) }), S15, { now: NOW });
+    expect((measured.sourceSelectionRisks as { value: string }).value).toMatch(/Concentration \(from §15\): Largest NAICS share 60%/);
+    const missing = await buildSection16(REQ, '541512', S9(), S12({ capableFamilyCount: value(5, ev) }), { supplierConcentration: unknown('not measured') } as never, { now: NOW });
+    expect(missing.sourceSelectionRisks.state).toBe('unknown');
+    const text = JSON.stringify(missing.sourceSelectionRisks);
+    expect(text).not.toMatch(/no measured concentration/);
+    expect(text).toMatch(/concentration was not established/);
   });
 
   it('no risk evidence → Unknown, "not a finding that there are no risks"', async () => {
     calls.impl = () => ({ contracts: [], _meta: { grounded: false, degraded: false, total: 0 } });
-    const s = await buildSection16(REQ, '541512', S9(), S12(), S15, { now: NOW });
+    const s = await buildSection16(REQ, '541512', S9(), S12(), { supplierConcentration: unknown('not measured') } as never, { now: NOW });
     expect(s.sourceSelectionRisks.state).toBe('unknown');
     expect(JSON.stringify(s.sourceSelectionRisks)).toMatch(/not a finding that there are no risks/);
   });
