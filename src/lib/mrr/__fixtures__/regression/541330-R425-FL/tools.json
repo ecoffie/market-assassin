@@ -1,0 +1,754 @@
+{
+  "bq": {
+    "parentEdges": [
+      {
+        "as_of": "2026-05-01",
+        "award_count": 4,
+        "parent_name": "Synthetic Parent Holdings",
+        "parent_uei": "SYN000000900",
+        "recipient_uei": "SYN000000002"
+      },
+      {
+        "as_of": "2025-12-01",
+        "award_count": 3,
+        "parent_name": "Synthetic Parent Holdings",
+        "parent_uei": "SYN000000900",
+        "recipient_uei": "SYN000000003"
+      },
+      {
+        "as_of": "2026-09-15",
+        "award_count": 14,
+        "parent_name": "Synthetic Firm 01 LLC",
+        "parent_uei": "SYN000000001",
+        "recipient_uei": "SYN000000001"
+      },
+      {
+        "as_of": "2026-10-01",
+        "award_count": 20,
+        "parent_name": "Synthetic Firm 04 LLC",
+        "parent_uei": "SYN000000004",
+        "recipient_uei": "SYN000000004"
+      },
+      {
+        "as_of": "2026-03-01",
+        "award_count": 5,
+        "parent_name": "Synthetic Firm 05 LLC",
+        "parent_uei": "SYN000000005",
+        "recipient_uei": "SYN000000005"
+      },
+      {
+        "as_of": "2024-08-01",
+        "award_count": 1,
+        "parent_name": "Synthetic Firm 06 LLC",
+        "parent_uei": "SYN000000006",
+        "recipient_uei": "SYN000000006"
+      }
+    ]
+  },
+  "tools": {
+    "assess_market_depth": {
+      "_meta": {
+        "businesses_available": 6,
+        "businesses_returned": 6,
+        "capable_depth": 5,
+        "degraded": false,
+        "grounded": true,
+        "market_depth": 6,
+        "result_state": "results"
+      },
+      "businesses": [
+        {
+          "awardCount": 14,
+          "cageCode": "S0001",
+          "certificationStatus": [],
+          "certifications": [],
+          "certificationsExpired": [],
+          "city": "Synthetic City",
+          "distinctAgencyCount": 2,
+          "lastActionDate": "2026-09-15",
+          "legalBusinessName": "Synthetic Firm 01 LLC",
+          "pocName": null,
+          "primaryNaics": "541330",
+          "registrationExpiry": "2027-06-30",
+          "registrationStatus": "Active",
+          "samUrl": "https://sam.gov/entity/SYN000000001",
+          "score": 85,
+          "sizeStatus": "Y",
+          "sizeStatusNaics": "541330",
+          "sizeStatusSource": "sam_bulk_extract:SYNTHETIC",
+          "state": "FL",
+          "tier": "active_performer",
+          "totalObligated": 9500000,
+          "uei": "SYN000000001"
+        },
+        {
+          "awardCount": 4,
+          "cageCode": "S0002",
+          "certificationStatus": [
+            {
+              "expires_on": null,
+              "note": "listed in SAM as SDVOSB; SBA certification not confirmed here",
+              "program": "SDVOSB",
+              "status": "not_confirmed"
+            }
+          ],
+          "certifications": [
+            "SDVOSB"
+          ],
+          "certificationsExpired": [],
+          "city": "Synthetic City",
+          "distinctAgencyCount": 1,
+          "lastActionDate": "2026-05-01",
+          "legalBusinessName": "Synthetic Firm 02 LLC",
+          "pocName": null,
+          "primaryNaics": "541330",
+          "registrationExpiry": "2027-06-30",
+          "registrationStatus": "Active",
+          "samUrl": "https://sam.gov/entity/SYN000000002",
+          "score": 55,
+          "sizeStatus": "Y",
+          "sizeStatusNaics": "541330",
+          "sizeStatusSource": "sam_bulk_extract:SYNTHETIC",
+          "state": "FL",
+          "tier": "capable",
+          "totalObligated": 1200000,
+          "uei": "SYN000000002"
+        },
+        {
+          "awardCount": 3,
+          "cageCode": "S0003",
+          "certificationStatus": [],
+          "certifications": [],
+          "certificationsExpired": [],
+          "city": "Synthetic City",
+          "distinctAgencyCount": 1,
+          "lastActionDate": "2025-12-01",
+          "legalBusinessName": "Synthetic Firm 03 LLC",
+          "pocName": null,
+          "primaryNaics": "541330",
+          "registrationExpiry": "2027-06-30",
+          "registrationStatus": "Active",
+          "samUrl": "https://sam.gov/entity/SYN000000003",
+          "score": 55,
+          "sizeStatus": "Y",
+          "sizeStatusNaics": "541330",
+          "sizeStatusSource": "sam_bulk_extract:SYNTHETIC",
+          "state": "FL",
+          "tier": "capable",
+          "totalObligated": 800000,
+          "uei": "SYN000000003"
+        },
+        {
+          "awardCount": 20,
+          "cageCode": "S0004",
+          "certificationStatus": [],
+          "certifications": [],
+          "certificationsExpired": [],
+          "city": "Synthetic City",
+          "distinctAgencyCount": 3,
+          "lastActionDate": "2026-10-01",
+          "legalBusinessName": "Synthetic Firm 04 LLC",
+          "pocName": null,
+          "primaryNaics": "541330",
+          "registrationExpiry": "2027-06-30",
+          "registrationStatus": "Active",
+          "samUrl": "https://sam.gov/entity/SYN000000004",
+          "score": 85,
+          "sizeStatus": "E",
+          "sizeStatusNaics": "541330",
+          "sizeStatusSource": "sam_bulk_extract:SYNTHETIC",
+          "state": "FL",
+          "tier": "active_performer",
+          "totalObligated": 14000000,
+          "uei": "SYN000000004"
+        },
+        {
+          "awardCount": 5,
+          "cageCode": "S0005",
+          "certificationStatus": [],
+          "certifications": [],
+          "certificationsExpired": [],
+          "city": "Synthetic City",
+          "distinctAgencyCount": 1,
+          "lastActionDate": "2026-03-01",
+          "legalBusinessName": "Synthetic Firm 05 LLC",
+          "pocName": null,
+          "primaryNaics": "541330",
+          "registrationExpiry": "2027-06-30",
+          "registrationStatus": "Active",
+          "samUrl": "https://sam.gov/entity/SYN000000005",
+          "score": 55,
+          "sizeStatus": "E",
+          "sizeStatusNaics": "541330",
+          "sizeStatusSource": "sam_bulk_extract:SYNTHETIC",
+          "state": "FL",
+          "tier": "capable",
+          "totalObligated": 2000000,
+          "uei": "SYN000000005"
+        },
+        {
+          "awardCount": 1,
+          "cageCode": "S0006",
+          "certificationStatus": [
+            {
+              "expires_on": null,
+              "note": "listed in SAM as WOSB; SBA certification not confirmed here",
+              "program": "WOSB",
+              "status": "not_confirmed"
+            }
+          ],
+          "certifications": [
+            "WOSB"
+          ],
+          "certificationsExpired": [],
+          "city": "Synthetic City",
+          "distinctAgencyCount": 1,
+          "lastActionDate": "2024-08-01",
+          "legalBusinessName": "Synthetic Firm 06 LLC",
+          "pocName": null,
+          "primaryNaics": "541330",
+          "registrationExpiry": "2027-06-30",
+          "registrationStatus": "Active",
+          "samUrl": "https://sam.gov/entity/SYN000000006",
+          "score": 30,
+          "sizeStatus": "Y",
+          "sizeStatusNaics": "541330",
+          "sizeStatusSource": "sam_bulk_extract:SYNTHETIC",
+          "state": "FL",
+          "tier": "emerging",
+          "totalObligated": 90000,
+          "uei": "SYN000000006"
+        }
+      ],
+      "capable_contract_holders_in_sample": 5,
+      "capable_depth": 5,
+      "capable_in_sample": 5,
+      "caveats": [
+        "SAMPLED, NOT EXHAUSTIVE: synthetic fixture."
+      ],
+      "contract_holders_in_sample": 5,
+      "counts": {
+        "active_performer": 2,
+        "capable": 3,
+        "emerging": 1,
+        "registered_only": 0
+      },
+      "data_as_of": "2026-11-01T00:00:00.000Z",
+      "eligible_population": 120,
+      "market_depth": 6,
+      "market_depth_in_sample": 6,
+      "matching_uei_count": 18,
+      "queried": {
+        "naics": "541330",
+        "set_aside": "Small Business",
+        "state": "FL"
+      },
+      "registered_only_count": 0,
+      "rule_of_two_conclusive": true,
+      "rule_of_two_determination": "met",
+      "rule_of_two_met": true,
+      "sample_coverage": 0.15,
+      "sample_size": 6,
+      "size_status_coverage": 0.42,
+      "small_status_exception": 580,
+      "small_status_n": 120,
+      "small_status_unknown": 0,
+      "small_status_y": 300
+    },
+    "derive_company_keywords": {
+      "_meta": {
+        "degraded": false,
+        "grounded": true
+      },
+      "keywords": [
+        "simulation",
+        "training",
+        "engineering"
+      ]
+    },
+    "find_predecessor_award": {
+      "_meta": {
+        "degraded": false,
+        "grounded": false
+      },
+      "incumbent": null
+    },
+    "get_keyword_coverage": {
+      "_meta": {
+        "degraded": false,
+        "grounded": true,
+        "naics_count": 2,
+        "total_market": 180000000
+      },
+      "coverage": {
+        "allNaics": [
+          {
+            "amount": 108000000,
+            "code": "541330",
+            "name": "Engineering Services",
+            "pct": 0.6
+          },
+          {
+            "amount": 36000000,
+            "code": "541715",
+            "name": "Research and Development in the Physical, Engineering, and Life Sciences",
+            "pct": 0.2
+          }
+        ],
+        "coverageCodes": [
+          "541330",
+          "541715"
+        ],
+        "coveragePct": 0.8,
+        "topPsc": {
+          "code": "R425",
+          "name": "Support- Professional: Engineering/Technical"
+        },
+        "totalMarket": 180000000
+      }
+    },
+    "get_pricing_intel": {
+      "_meta": {
+        "categories": 1,
+        "degraded": false,
+        "from_cache": false,
+        "grounded": true,
+        "records_analyzed": 40,
+        "vendors": 0
+      },
+      "pricing": {
+        "businessSizeComparison": {
+          "gapPercent": 10,
+          "largeBusiness": {
+            "avg": 124.43,
+            "count": 25,
+            "median": 124.43
+          },
+          "smallBusiness": {
+            "avg": 112.57,
+            "count": 15,
+            "median": 112.57
+          }
+        },
+        "laborCategories": [
+          {
+            "avg": 118.5,
+            "category": "Systems Engineer",
+            "max": 213.3,
+            "median": 118.5,
+            "min": 71.1,
+            "nextYearMedian": null,
+            "percentile25": 100.72,
+            "percentile75": 136.27,
+            "recordCount": 40
+          }
+        ],
+        "naicsCode": "541330",
+        "naicsDescription": "Engineering Services",
+        "priceToWinGuidance": {
+          "aggressiveRate": 100.72,
+          "competitiveRate": 118.5,
+          "premiumRate": 136.27
+        },
+        "queryDate": "2026-11-01",
+        "rateDistribution": [],
+        "searchTermsUsed": [
+          "systems engineer"
+        ],
+        "topVendors": [],
+        "totalRecordsAnalyzed": 40
+      },
+      "queried": {
+        "naics": "541330"
+      }
+    },
+    "get_sba_goaling_share": {
+      "_meta": {
+        "basis": "synthetic fixture",
+        "degraded": false,
+        "fiscal_year": 2025,
+        "grounded": true,
+        "meets_small_business_goal": false,
+        "small_business_setaside_share": 21
+      },
+      "agency": "Department of the Navy",
+      "fiscal_year": 2025,
+      "goals": [
+        {
+          "actual_setaside_pct": 21,
+          "category": "Small Business (prime)",
+          "gap_pct": -2,
+          "goal_pct": 23,
+          "meets_goal": false
+        }
+      ],
+      "total_obligated": 1000000000
+    },
+    "get_solicitation_incumbent": {
+      "_meta": {
+        "degraded": false,
+        "grounded": false
+      },
+      "incumbent": null
+    },
+    "search_past_contracts": {
+      "_meta": {
+        "count": 25,
+        "degraded": false,
+        "grounded": true
+      },
+      "awards": [
+        {
+          "agency": "Department of Defense",
+          "awardAmount": 2150000,
+          "awardId": "SYNAWD00001",
+          "awardType": "DEFINITIVE CONTRACT",
+          "description": "SIMULATION AND TRAINING ENGINEERING SUPPORT",
+          "endDate": "2026-09-30",
+          "naicsCode": "541330",
+          "pscCode": "R425",
+          "recipientName": "Synthetic Firm 02 LLC",
+          "startDate": "2023-10-01",
+          "subAgency": "Department of the Navy",
+          "usaSpendingUrl": "https://www.usaspending.gov/award/SYNAWD00001"
+        },
+        {
+          "agency": "Department of Defense",
+          "awardAmount": 2300000,
+          "awardId": "SYNAWD00002",
+          "awardType": "DEFINITIVE CONTRACT",
+          "description": "SIMULATION AND TRAINING ENGINEERING SUPPORT",
+          "endDate": "2026-09-30",
+          "naicsCode": "541330",
+          "pscCode": "R425",
+          "recipientName": "Synthetic Firm 03 LLC",
+          "startDate": "2023-10-01",
+          "subAgency": "Department of the Navy",
+          "usaSpendingUrl": "https://www.usaspending.gov/award/SYNAWD00002"
+        },
+        {
+          "agency": "Department of Defense",
+          "awardAmount": 2450000,
+          "awardId": "SYNAWD00003",
+          "awardType": "DEFINITIVE CONTRACT",
+          "description": "SIMULATION AND TRAINING ENGINEERING SUPPORT",
+          "endDate": "2026-09-30",
+          "naicsCode": "541330",
+          "pscCode": "R425",
+          "recipientName": "Synthetic Firm 04 LLC",
+          "startDate": "2023-10-01",
+          "subAgency": "Department of the Navy",
+          "usaSpendingUrl": "https://www.usaspending.gov/award/SYNAWD00003"
+        },
+        {
+          "agency": "Department of Defense",
+          "awardAmount": 2600000,
+          "awardId": "SYNAWD00004",
+          "awardType": "DEFINITIVE CONTRACT",
+          "description": "SIMULATION AND TRAINING ENGINEERING SUPPORT",
+          "endDate": "2026-09-30",
+          "naicsCode": "541330",
+          "pscCode": "R425",
+          "recipientName": "Synthetic Firm 05 LLC",
+          "startDate": "2023-10-01",
+          "subAgency": "Department of the Navy",
+          "usaSpendingUrl": "https://www.usaspending.gov/award/SYNAWD00004"
+        },
+        {
+          "agency": "Department of Defense",
+          "awardAmount": 2750000,
+          "awardId": "SYNAWD00005",
+          "awardType": "DEFINITIVE CONTRACT",
+          "description": "SIMULATION AND TRAINING ENGINEERING SUPPORT",
+          "endDate": "2026-09-30",
+          "naicsCode": "541330",
+          "pscCode": "R425",
+          "recipientName": "Synthetic Firm 06 LLC",
+          "startDate": "2023-10-01",
+          "subAgency": "Department of the Navy",
+          "usaSpendingUrl": "https://www.usaspending.gov/award/SYNAWD00005"
+        },
+        {
+          "agency": "Department of Defense",
+          "awardAmount": 2900000,
+          "awardId": "SYNAWD00006",
+          "awardType": "DEFINITIVE CONTRACT",
+          "description": "SIMULATION AND TRAINING ENGINEERING SUPPORT",
+          "endDate": "2026-09-30",
+          "naicsCode": "541330",
+          "pscCode": "R425",
+          "recipientName": "Synthetic Firm 07 LLC",
+          "startDate": "2023-10-01",
+          "subAgency": "Department of the Navy",
+          "usaSpendingUrl": "https://www.usaspending.gov/award/SYNAWD00006"
+        },
+        {
+          "agency": "Department of Defense",
+          "awardAmount": 3050000,
+          "awardId": "SYNAWD00007",
+          "awardType": "DEFINITIVE CONTRACT",
+          "description": "SIMULATION AND TRAINING ENGINEERING SUPPORT",
+          "endDate": "2026-09-30",
+          "naicsCode": "541330",
+          "pscCode": "R425",
+          "recipientName": "Synthetic Firm 01 LLC",
+          "startDate": "2023-10-01",
+          "subAgency": "Department of the Navy",
+          "usaSpendingUrl": "https://www.usaspending.gov/award/SYNAWD00007"
+        },
+        {
+          "agency": "Department of Defense",
+          "awardAmount": 3200000,
+          "awardId": "SYNAWD00008",
+          "awardType": "DEFINITIVE CONTRACT",
+          "description": "SIMULATION AND TRAINING ENGINEERING SUPPORT",
+          "endDate": "2026-09-30",
+          "naicsCode": "541330",
+          "pscCode": "R425",
+          "recipientName": "Synthetic Firm 02 LLC",
+          "startDate": "2023-10-01",
+          "subAgency": "Department of the Navy",
+          "usaSpendingUrl": "https://www.usaspending.gov/award/SYNAWD00008"
+        },
+        {
+          "agency": "Department of Defense",
+          "awardAmount": 3350000,
+          "awardId": "SYNAWD00009",
+          "awardType": "DEFINITIVE CONTRACT",
+          "description": "SIMULATION AND TRAINING ENGINEERING SUPPORT",
+          "endDate": "2026-09-30",
+          "naicsCode": "541330",
+          "pscCode": "R425",
+          "recipientName": "Synthetic Firm 03 LLC",
+          "startDate": "2023-10-01",
+          "subAgency": "Department of the Navy",
+          "usaSpendingUrl": "https://www.usaspending.gov/award/SYNAWD00009"
+        },
+        {
+          "agency": "Department of Defense",
+          "awardAmount": 3500000,
+          "awardId": "SYNAWD00010",
+          "awardType": "DEFINITIVE CONTRACT",
+          "description": "SIMULATION AND TRAINING ENGINEERING SUPPORT",
+          "endDate": "2026-09-30",
+          "naicsCode": "541330",
+          "pscCode": "R425",
+          "recipientName": "Synthetic Firm 04 LLC",
+          "startDate": "2023-10-01",
+          "subAgency": "Department of the Navy",
+          "usaSpendingUrl": "https://www.usaspending.gov/award/SYNAWD00010"
+        },
+        {
+          "agency": "Department of Defense",
+          "awardAmount": 3650000,
+          "awardId": "SYNAWD00011",
+          "awardType": "DEFINITIVE CONTRACT",
+          "description": "SIMULATION AND TRAINING ENGINEERING SUPPORT",
+          "endDate": "2026-09-30",
+          "naicsCode": "541330",
+          "pscCode": "R425",
+          "recipientName": "Synthetic Firm 05 LLC",
+          "startDate": "2023-10-01",
+          "subAgency": "Department of the Navy",
+          "usaSpendingUrl": "https://www.usaspending.gov/award/SYNAWD00011"
+        },
+        {
+          "agency": "Department of Defense",
+          "awardAmount": 3800000,
+          "awardId": "SYNAWD00012",
+          "awardType": "DEFINITIVE CONTRACT",
+          "description": "SIMULATION AND TRAINING ENGINEERING SUPPORT",
+          "endDate": "2026-09-30",
+          "naicsCode": "541330",
+          "pscCode": "R425",
+          "recipientName": "Synthetic Firm 06 LLC",
+          "startDate": "2023-10-01",
+          "subAgency": "Department of the Navy",
+          "usaSpendingUrl": "https://www.usaspending.gov/award/SYNAWD00012"
+        },
+        {
+          "agency": "Department of Defense",
+          "awardAmount": 3950000,
+          "awardId": "SYNAWD00013",
+          "awardType": "DEFINITIVE CONTRACT",
+          "description": "SIMULATION AND TRAINING ENGINEERING SUPPORT",
+          "endDate": "2026-09-30",
+          "naicsCode": "541330",
+          "pscCode": "R425",
+          "recipientName": "Synthetic Firm 07 LLC",
+          "startDate": "2023-10-01",
+          "subAgency": "Department of the Navy",
+          "usaSpendingUrl": "https://www.usaspending.gov/award/SYNAWD00013"
+        },
+        {
+          "agency": "Department of Defense",
+          "awardAmount": 4100000,
+          "awardId": "SYNAWD00014",
+          "awardType": "DEFINITIVE CONTRACT",
+          "description": "SIMULATION AND TRAINING ENGINEERING SUPPORT",
+          "endDate": "2026-09-30",
+          "naicsCode": "541330",
+          "pscCode": "R425",
+          "recipientName": "Synthetic Firm 01 LLC",
+          "startDate": "2023-10-01",
+          "subAgency": "Department of the Navy",
+          "usaSpendingUrl": "https://www.usaspending.gov/award/SYNAWD00014"
+        },
+        {
+          "agency": "Department of Defense",
+          "awardAmount": 4250000,
+          "awardId": "SYNAWD00015",
+          "awardType": "DEFINITIVE CONTRACT",
+          "description": "SIMULATION AND TRAINING ENGINEERING SUPPORT",
+          "endDate": "2026-09-30",
+          "naicsCode": "541330",
+          "pscCode": "R425",
+          "recipientName": "Synthetic Firm 02 LLC",
+          "startDate": "2023-10-01",
+          "subAgency": "Department of the Navy",
+          "usaSpendingUrl": "https://www.usaspending.gov/award/SYNAWD00015"
+        },
+        {
+          "agency": "Department of Defense",
+          "awardAmount": 4400000,
+          "awardId": "SYNAWD00016",
+          "awardType": "DEFINITIVE CONTRACT",
+          "description": "SIMULATION AND TRAINING ENGINEERING SUPPORT",
+          "endDate": "2026-09-30",
+          "naicsCode": "541330",
+          "pscCode": "R425",
+          "recipientName": "Synthetic Firm 03 LLC",
+          "startDate": "2023-10-01",
+          "subAgency": "Department of the Navy",
+          "usaSpendingUrl": "https://www.usaspending.gov/award/SYNAWD00016"
+        },
+        {
+          "agency": "Department of Defense",
+          "awardAmount": 4550000,
+          "awardId": "SYNAWD00017",
+          "awardType": "DEFINITIVE CONTRACT",
+          "description": "SIMULATION AND TRAINING ENGINEERING SUPPORT",
+          "endDate": "2026-09-30",
+          "naicsCode": "541330",
+          "pscCode": "R425",
+          "recipientName": "Synthetic Firm 04 LLC",
+          "startDate": "2023-10-01",
+          "subAgency": "Department of the Navy",
+          "usaSpendingUrl": "https://www.usaspending.gov/award/SYNAWD00017"
+        },
+        {
+          "agency": "Department of Defense",
+          "awardAmount": 4700000,
+          "awardId": "SYNAWD00018",
+          "awardType": "DEFINITIVE CONTRACT",
+          "description": "SIMULATION AND TRAINING ENGINEERING SUPPORT",
+          "endDate": "2026-09-30",
+          "naicsCode": "541330",
+          "pscCode": "R425",
+          "recipientName": "Synthetic Firm 05 LLC",
+          "startDate": "2023-10-01",
+          "subAgency": "Department of the Navy",
+          "usaSpendingUrl": "https://www.usaspending.gov/award/SYNAWD00018"
+        },
+        {
+          "agency": "Department of Defense",
+          "awardAmount": 4850000,
+          "awardId": "SYNAWD00019",
+          "awardType": "DEFINITIVE CONTRACT",
+          "description": "SIMULATION AND TRAINING ENGINEERING SUPPORT",
+          "endDate": "2026-09-30",
+          "naicsCode": "541330",
+          "pscCode": "R425",
+          "recipientName": "Synthetic Firm 06 LLC",
+          "startDate": "2023-10-01",
+          "subAgency": "Department of the Navy",
+          "usaSpendingUrl": "https://www.usaspending.gov/award/SYNAWD00019"
+        },
+        {
+          "agency": "Department of Defense",
+          "awardAmount": 5000000,
+          "awardId": "SYNAWD00020",
+          "awardType": "DEFINITIVE CONTRACT",
+          "description": "SIMULATION AND TRAINING ENGINEERING SUPPORT",
+          "endDate": "2026-09-30",
+          "naicsCode": "541330",
+          "pscCode": "R425",
+          "recipientName": "Synthetic Firm 07 LLC",
+          "startDate": "2023-10-01",
+          "subAgency": "Department of the Navy",
+          "usaSpendingUrl": "https://www.usaspending.gov/award/SYNAWD00020"
+        },
+        {
+          "agency": "Department of Defense",
+          "awardAmount": 5150000,
+          "awardId": "SYNAWD00021",
+          "awardType": "DEFINITIVE CONTRACT",
+          "description": "SIMULATION AND TRAINING ENGINEERING SUPPORT",
+          "endDate": "2026-09-30",
+          "naicsCode": "541330",
+          "pscCode": "R425",
+          "recipientName": "Synthetic Firm 01 LLC",
+          "startDate": "2023-10-01",
+          "subAgency": "Department of the Navy",
+          "usaSpendingUrl": "https://www.usaspending.gov/award/SYNAWD00021"
+        },
+        {
+          "agency": "Department of Defense",
+          "awardAmount": 5300000,
+          "awardId": "SYNAWD00022",
+          "awardType": "DEFINITIVE CONTRACT",
+          "description": "SIMULATION AND TRAINING ENGINEERING SUPPORT",
+          "endDate": "2026-09-30",
+          "naicsCode": "541330",
+          "pscCode": "R425",
+          "recipientName": "Synthetic Firm 02 LLC",
+          "startDate": "2023-10-01",
+          "subAgency": "Department of the Navy",
+          "usaSpendingUrl": "https://www.usaspending.gov/award/SYNAWD00022"
+        },
+        {
+          "agency": "Department of Defense",
+          "awardAmount": 5450000,
+          "awardId": "SYNAWD00023",
+          "awardType": "DEFINITIVE CONTRACT",
+          "description": "SIMULATION AND TRAINING ENGINEERING SUPPORT",
+          "endDate": "2026-09-30",
+          "naicsCode": "541330",
+          "pscCode": "R425",
+          "recipientName": "Synthetic Firm 03 LLC",
+          "startDate": "2023-10-01",
+          "subAgency": "Department of the Navy",
+          "usaSpendingUrl": "https://www.usaspending.gov/award/SYNAWD00023"
+        },
+        {
+          "agency": "Department of Defense",
+          "awardAmount": 5600000,
+          "awardId": "SYNAWD00024",
+          "awardType": "DEFINITIVE CONTRACT",
+          "description": "SIMULATION AND TRAINING ENGINEERING SUPPORT",
+          "endDate": "2026-09-30",
+          "naicsCode": "541330",
+          "pscCode": "R425",
+          "recipientName": "Synthetic Firm 04 LLC",
+          "startDate": "2023-10-01",
+          "subAgency": "Department of the Navy",
+          "usaSpendingUrl": "https://www.usaspending.gov/award/SYNAWD00024"
+        },
+        {
+          "agency": "Department of Defense",
+          "awardAmount": 5750000,
+          "awardId": "SYNAWD00025",
+          "awardType": "DEFINITIVE CONTRACT",
+          "description": "SIMULATION AND TRAINING ENGINEERING SUPPORT",
+          "endDate": "2026-09-30",
+          "naicsCode": "541330",
+          "pscCode": "R425",
+          "recipientName": "Synthetic Firm 05 LLC",
+          "startDate": "2023-10-01",
+          "subAgency": "Department of the Navy",
+          "usaSpendingUrl": "https://www.usaspending.gov/award/SYNAWD00025"
+        }
+      ]
+    }
+  }
+}
