@@ -198,7 +198,7 @@
       "_meta": {
         "count": 0,
         "degraded": false,
-        "grounded": false,
+        "grounded": true,
         "total": 0
       },
       "contracts": [],

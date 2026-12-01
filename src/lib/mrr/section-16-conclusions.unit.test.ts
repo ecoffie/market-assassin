@@ -54,6 +54,11 @@ describe('§16 vehicles (built first)', () => {
   it('measured zero only from a GROUNDED, exhaustive page; grounded:false or a full page of ended vehicles is Unknown (Reviewer B, #2872)', async () => {
     calls.impl = () => ({ contracts: [], _meta: { grounded: false, degraded: false, total: 0 } });
     expect((await buildSection16(REQ, '541512', S9(), S12(), S15, { now: NOW })).vehicles.state).toBe('unknown');
+    // a grounded empty page is a measured zero, not "none exist" inferred from an unconfirmed search
+    calls.impl = () => ({ contracts: [], _meta: { grounded: true, degraded: false, total: 0 } });
+    const empty = await buildSection16(REQ, '541512', S9(), S12(), S15, { now: NOW });
+    expect(empty.vehicles.state).toBe('true_zero');
+    expect(JSON.stringify(empty.vehicles)).toMatch(/No base contract vehicles/);
     // a full page (10) of ended vehicles with more matching → not established
     calls.impl = () => ({ contracts: Array.from({ length: 10 }, (_, i) => vehicle(`E${i}`, '2020-01-01', 1)), _meta: { grounded: true, degraded: false, total: 40 } });
     const full = await buildSection16(REQ, '541512', S9(), S12(), S15, { now: NOW });
