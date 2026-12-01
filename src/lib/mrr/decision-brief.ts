@@ -133,7 +133,7 @@ export function buildDecisionBrief(input: DecisionBriefInput): DecisionBrief {
   const capNote = input.buyerAwardCount && input.buyerAwardRetrievalCap
     ? ` These come from the first ${input.buyerAwardRetrievalCap} awards the lookup returned` +
       (typeof input.buyerAwardMatchingTotal === 'number'
-        ? `, of ${input.buyerAwardMatchingTotalEstimated ? 'about ' : ''}${input.buyerAwardMatchingTotal.toLocaleString('en-US')} matching, so the count is not a total.`
+        ? `, of ${input.buyerAwardMatchingTotal.toLocaleString('en-US')} matching, so the count is not a total.`
         : ', so the count is not a total.')
     : '';
   const capacityClause = input.naicsMissing

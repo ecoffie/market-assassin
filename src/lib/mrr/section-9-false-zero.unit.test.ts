@@ -117,13 +117,27 @@ describe('M5: a full page is never a total', () => {
     expect(s.awardsMatchingTotal).toBeUndefined();
   });
 
-  it('MRR-02 search path: a full page with the tool\'s total → "of about N matching", marked as an estimate', async () => {
+  it('MRR-02 search path: _meta.total is not a count (it is summed page sizes) → "at least N", never "about"', async () => {
     const rows = Array.from({ length: SECTION9_AWARD_LIMIT }, (_, i) => vaRow(i));
     calls.impl = (t) => (t === 'search_past_contracts' ? { awards: rows, _meta: { grounded: true, degraded: false, count: rows.length, total: 1234 } } : NO_INCUMBENT);
     const s = await buildSection9(vaReq(), '561720');
-    expect(JSON.stringify(s.awardsFinding)).toMatch(/among the first 50 returned, of about 1,234 awards matching the filters \(the search's own estimate\)/);
+    const text = JSON.stringify(s.awardsFinding);
+    expect(text).toMatch(/at least 50 awards match, and the total was not reported/);
+    expect(text).not.toMatch(/about|1,234/);
+    expect(s.awardsMatchingTotal).toBeUndefined();
+  });
+
+  it('MRR-02 search path: a spending_by_award_count total is "of N matching", never "about"', async () => {
+    const rows = Array.from({ length: SECTION9_AWARD_LIMIT }, (_, i) => vaRow(i));
+    calls.impl = (t) => (t === 'search_past_contracts'
+      ? { awards: rows, _meta: { grounded: true, degraded: false, count: rows.length, total: 1234, total_is_count: true } }
+      : NO_INCUMBENT);
+    const s = await buildSection9(vaReq(), '561720');
+    const text = JSON.stringify(s.awardsFinding);
+    expect(text).toMatch(/of 1,234 matching awards/);
+    expect(text).not.toMatch(/about/);
     expect(s.awardsMatchingTotal).toBe(1234);
-    expect(s.awardsMatchingTotalEstimated).toBe(true);
+    expect(s.awardsMatchingTotalEstimated).toBeUndefined();
   });
 
   it('MRR-02: a reported total smaller than the page is not trusted', async () => {
@@ -171,7 +185,7 @@ describe('M5: a full page is never a total', () => {
     expect(buildDecisionBrief({ ...base, buyerAwardCount: 50, buyerAwardRetrievalCap: 50, buyerAwardMatchingTotal: 640 }).found)
       .toMatch(/first 50 awards the lookup returned, of 640 matching, so the count is not a total/);
     expect(buildDecisionBrief({ ...base, buyerAwardCount: 50, buyerAwardRetrievalCap: 50, buyerAwardMatchingTotal: 1234, buyerAwardMatchingTotalEstimated: true }).found)
-      .toMatch(/of about 1,234 matching/);
+      .not.toMatch(/about/);
     expect(buildDecisionBrief({ ...base, buyerAwardCount: 7 }).found).not.toMatch(/not a total/);
   });
 });

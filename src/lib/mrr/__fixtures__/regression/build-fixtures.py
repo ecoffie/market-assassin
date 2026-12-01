@@ -151,7 +151,8 @@ CASES = {
                                  2_000_000 + i * 150_000, 'SIMULATION AND TRAINING ENGINEERING SUPPORT')
                            for i in range(1, 51)],
                 # A full page (the §9 limit is 50) with the search's own total estimate (MRR-02: returned vs matching).
-                '_meta': {'grounded': True, 'degraded': False, 'count': 50, 'total': 312},
+                # spending_by_award has no total. Do not invent one; §9 says "at least N".
+                '_meta': {'grounded': True, 'degraded': False, 'count': 50},
             },
             'find_predecessor_award': NO_INCUMBENT,
             'get_solicitation_incumbent': NO_INCUMBENT,
