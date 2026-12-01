@@ -73,7 +73,6 @@ function lastCompleteFy(now: Date = new Date()): number {
   return now.getUTCFullYear() - 1;
 }
 
-const usd = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`;
 const pct = (part: number, whole: number) => `${((part / whole) * 100).toFixed(1)}%`;
 
 /** Pure: §15's coded-market fields from the aggregate. Failure → Unknown; an empty grounded result → measured zero. */
