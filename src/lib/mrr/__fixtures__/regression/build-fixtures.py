@@ -7,7 +7,7 @@ or real vendor identity appears. The shapes copy the real tool outputs (assess_m
 get_keyword_coverage, get_pricing_intel, get_sba_goaling_share) so the generator runs its real parsing paths.
 
 Each case is designed to exercise a path later MRR items change:
-  541330-R425-FL  thin, partially sampled market with SBA size-exception (E) firms, a full (capped) §9 page
+  541330-R425-FL  thin, partially sampled market with SBA size-exception (E) firms, a full (capped) §9 page of 50 with a reported total
   333318-6910-FL  state-scoped manufacturing NAICS, exhaustive sample, zero capable (MRR-01 scope guard)
   541512-DA01-FL  a deep market where two capable families prove "met"; an empty §9 search
 
@@ -149,8 +149,10 @@ CASES = {
             'search_past_contracts': {
                 'awards': [award(i, 'Department of Defense', 'Department of the Navy', '541330', 'R425',
                                  2_000_000 + i * 150_000, 'SIMULATION AND TRAINING ENGINEERING SUPPORT')
-                           for i in range(1, 26)],
-                '_meta': {'grounded': True, 'degraded': False, 'count': 25},
+                           for i in range(1, 51)],
+                # A full page (the §9 limit is 50) with the search's own total estimate (MRR-02: returned vs matching).
+                # spending_by_award has no total. Do not invent one; §9 says "at least N".
+                '_meta': {'grounded': True, 'degraded': False, 'count': 50},
             },
             'find_predecessor_award': NO_INCUMBENT,
             'get_solicitation_incumbent': NO_INCUMBENT,

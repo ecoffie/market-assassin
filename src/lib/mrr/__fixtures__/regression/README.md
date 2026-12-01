@@ -25,6 +25,6 @@ query prints its first lines. Add the response to `tools.json` through `build-fi
 
 | Case | What it exercises |
 |---|---|
-| `541330-R425-FL` | A thin, partially sampled market with SBA size-exception firms, two firms under one parent, and a full (capped) §9 page of 25 awards. |
+| `541330-R425-FL` | A thin, partially sampled market with SBA size-exception firms, two firms under one parent, and a full (capped) §9 page of 50 awards with the search's total estimate (312). |
 | `333318-6910-FL` | A state-scoped manufacturing NAICS whose only registered small business is capable. Today §12 prints "Not met"; MRR-01's scope guard must change that. |
 | `541512-DA01-FL` | A deeper market with three capable parent companies on a sample, an other-than-small capable firm, and an empty §9 search (a measured zero). |
