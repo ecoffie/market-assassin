@@ -11,3 +11,7 @@ COMMENT ON COLUMN sam_events.expired_at IS
   'Set by extract-sam-events when event_date is before the run date. The row stays. Null means not marked. SAM_EVENTS_PRUNE does not use this column.';
 
 NOTIFY pgrst, 'reload schema';
+
+-- ROLLBACK (manual, only if Eric approves reverting; drops the marks, no event row is lost):
+--   ALTER TABLE sam_events DROP COLUMN IF EXISTS expired_at;
+--   NOTIFY pgrst, 'reload schema';
