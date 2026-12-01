@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { buildState, openPrPhase, inProdFromCompare, inProdFromProdCompare, nyDayStart, stripEmails, unavailable, validateStatusWrite, type Gathered } from './state';
+import { allowedReleaseChatUrl, buildState, openPrPhase, inProdFromCompare, inProdFromProdCompare, nyDayStart, sanitizeAgentName, stripEmails, unavailable, validateStatusWrite, type Gathered } from './state';
 
 const NOW = '2026-11-29T12:00:00.000Z';
 const base = (over: Partial<Gathered> = {}): Gathered => ({
@@ -80,6 +80,44 @@ describe('status writes', () => {
     expect((b as { row: { data: Record<string, unknown> } }).row.data).not.toHaveProperty('approved');
     expect(validateStatusWrite({ kind: 'sql', q: 'drop table' }, NOW, 'admin').ok).toBe(false);
   });
+  it('an optional agent name is stored only after it is sanitized', () => {
+    const named = validateStatusWrite({ kind: 'agent', agent: 'reviewerA', state: 'working', name: '  Max: Reviewer A  ' }, NOW, 'admin');
+    expect(named).toMatchObject({ ok: true, row: { key: 'agent:reviewerA', data: { name: 'Max: Reviewer A' } } });
+    const messy = validateStatusWrite({ kind: 'agent', agent: 'agent4', state: 'idle', name: '<b>Max</b>\nfor a@b.com' }, NOW, 'admin');
+    expect(messy).toMatchObject({ ok: true, row: { data: { name: 'Max for [email removed]' } } });
+    expect(sanitizeAgentName('!!!')).toBeNull();
+    expect(sanitizeAgentName(12)).toBeNull();
+    const omitted = validateStatusWrite({ kind: 'agent', agent: 'reviewerB', state: 'idle', name: '<<<>>>' }, NOW, 'admin');
+    expect(omitted).toMatchObject({ ok: true, row: { data: {} } });
+    expect((omitted as { row: { data: Record<string, unknown> } }).row.data).not.toHaveProperty('name');
+    expect(sanitizeAgentName('x'.repeat(80))!.length).toBe(60);
+  });
+});
+
+describe('ORBITAL_RELEASE_CHAT_URL allowlist', () => {
+  const GROK = 'grokbot://app/v1/agent?id=121e2a5a-87af-4448-b68d-9c23e81524e7';
+  it('accepts https://claude.ai/ and the Grok Bot deep link', () => {
+    expect(allowedReleaseChatUrl('https://claude.ai/chat/abc-123')).toBe('https://claude.ai/chat/abc-123');
+    expect(allowedReleaseChatUrl('https://claude.ai/')).toBe('https://claude.ai/');
+    expect(allowedReleaseChatUrl(GROK)).toBe(GROK);
+  });
+  it('the state gather uses this allowlist and not a claude.ai-only prefix', () => {
+    const src = readFileSync(join(__dirname, 'sources.ts'), 'utf8');
+    expect(src).toMatch(/releaseChatUrl: allowedReleaseChatUrl\(process\.env\.ORBITAL_RELEASE_CHAT_URL\)/);
+    expect(src).not.toMatch(/claude\\.ai/);
+  });
+  it('refuses other schemes, hosts, and extra grokbot parameters', () => {
+    for (const bad of [
+      null, undefined, '', '   ',
+      'javascript:alert(1)', 'JavaScript:alert(1)', 'data:text/html,hi', 'vbscript:msg', 'file:///etc/passwd',
+      'http://claude.ai/chat/1', 'https://claude.ai', 'https://evil.example/claude.ai/',
+      'https://claude.ai.evil.com/chat', 'https://user:pass@claude.ai/chat/1',
+      'https://claude.ai/chat/1\njavascript:alert(1)', 'https://claude.ai/chat/%0ajavascript:alert(1)',
+      'grokbot://evil', 'grokbot://app/v1/other?id=121e2a5a-87af-4448-b68d-9c23e81524e7',
+      'grokbot://app/v1/agent?id=not-a-uuid',
+      `${GROK}&next=1`, `${GROK}#frag`, 'grokbot://javascript/alert(1)',
+    ]) expect(allowedReleaseChatUrl(bad as string)).toBeNull();
+  });
 });
 
 describe('client code never carries a secret', () => {
@@ -136,8 +174,8 @@ describe('orbital_status is never approval evidence', () => {
     const s = buildState(base({ status: [{ key: 'batch', kind: 'batch', state: 'approved', job: 'Morning batch', data: { items: [{ pr: '#1', note: null }], approved: true, say: 'merge batch' }, updated_at: NOW, updated_by: 'admin' }] }));
     expect(s.batch).toMatchObject({ approved: false, say: 'merge batch' });
   });
-  it('the scene says it is waiting for Eric in Release Bay', () => {
-    expect(readFileSync(join(root, 'src/app/admin/orbital/orbital-scene.js'), 'utf8')).toMatch(/Waiting for Eric\\u2019s approval in Release Bay/);
+  it('the scene says it is waiting for Eric in the chat with Max (Grok Bot)', () => {
+    expect(readFileSync(join(root, 'src/app/admin/orbital/orbital-scene.js'), 'utf8')).toMatch(/Waiting for Eric\\u2019s approval in your chat with Max \(Grok Bot\)/);
   });
   it('no file outside Orbital reads orbital_status (release tooling never uses it as approval)', () => {
     const files = execFileSync('git', ['ls-files', 'src', 'scripts'], { cwd: root, encoding: 'utf8' }).split('\n').filter((f) => /\.(ts|tsx|js|mjs)$/.test(f));
@@ -175,7 +213,7 @@ describe('GitHub-derived stations', () => {
   it('unavailable GitHub stations leave stations absent ("No report"), never invented', () => {
     const a = buildState(base({ githubStations: unavailable('GitHub commits: HTTP 403') })).agents;
     expect(Object.keys(a).sort()).toEqual(['agent4', 'local', 'reviewerA', 'reviewerB', 'watcher']); // only honest labels
-    for (const k of ['agent4', 'local', 'reviewerA', 'reviewerB', 'watcher']) expect(a[k]).toMatchObject({ state: null, job: 'Work not visible on GitHub \u2014 reported by Release Bay' });
+    for (const k of ['agent4', 'local', 'reviewerA', 'reviewerB', 'watcher']) expect(a[k]).toMatchObject({ state: null, job: 'Work not visible on GitHub \u2014 reported by Max (Grok Bot)' });
     // a committing station seen on GitHub keeps its real work, not the label
     const seen = buildState(base({ githubStations: { agent4: { state: 'working', job: '#1 x', updated: NOW, prs: [1], source: 'github' as const } } })).agents;
     expect(seen.agent4).toMatchObject({ state: 'working', job: '#1 x' });
@@ -187,7 +225,7 @@ describe('work queue from GitHub (no writer needed)', () => {
   it('open PRs become items: checks / review / queue (unknown said so), never "eric" or approved', () => {
     const s = buildState(base({ open: [op(1, 'success'), op(2, 'failure'), op(3, 'pending'), op(4, 'unknown'), op(5, 'missing')], prStation: { 1: 'design' } }));
     const by = Object.fromEntries(s.items.map((i) => [i.pr, i]));
-    expect(by['#1']).toMatchObject({ phase: 'review', station: 'design', source: 'github', approve: false });
+    expect(by['#1']).toMatchObject({ phase: 'review', station: 'design', source: 'github', approve: false, why: 'verify green; approval is tracked with Max (Grok Bot)' });
     expect(by['#2']!.phase).toBe('checks');
     expect(by['#3']!.phase).toBe('checks');
     expect(by['#4']).toMatchObject({ phase: 'queue', why: 'verify not read (anonymous GitHub mode)' });
@@ -249,17 +287,28 @@ describe('writer-token rows are reported, never verified', () => {
   it('agents and items from the token carry source channel; items say so; the batch heartbeat still flips Needs you', () => {
     const s = buildState(base({ status: [ch('agent:reviewerB', 'agent', 'working'), ch('item:pr-1', 'item', 'eric', { pr: '#1', title: 'x', approve: true, say: 'merge #1' }), ch('batch', 'batch', 'pending', { items: [] })] }));
     expect(s.agents.reviewerB).toMatchObject({ state: 'working', source: 'channel' });
-    expect(s.items.find((i) => i.pr === '#1')).toMatchObject({ phase: 'eric', source: 'channel', why: expect.stringMatching(/^Reported via Release Bay channel \(not verified\)/) });
+    expect(s.items.find((i) => i.pr === '#1')).toMatchObject({ phase: 'eric', source: 'channel', why: expect.stringMatching(/^Reported via Max \(Grok Bot\), not verified/) });
     expect(s.needs_you_reported).toBe(true);
     expect(s.batch).toMatchObject({ approved: false });
   });
-  it('the scene labels channel rows and sends approvals to Release Bay', () => {
+  it('the scene labels channel rows and sends approvals to Max (Grok Bot)', () => {
     const src = readFileSync(join(__dirname, '../../..', 'src/app/admin/orbital/orbital-scene.js'), 'utf8');
-    expect(src).toMatch(/via \? 'via Release Bay \\u00b7 ' : ''/);
-    expect(src).toMatch(/reported via Release Bay channel, not verified/);
-    expect(src).toMatch(/NA\.plaqueText\(WAITING, batch\)/); // "N waiting · approve in Release Bay" (needs-alert.js)
-    expect(readFileSync(join(__dirname, '../../..', 'src/app/admin/orbital/needs-alert.js'), 'utf8')).toMatch(/waiting \u00b7 approve in Release Bay/);
-    expect(src).toMatch(/reported for your decision \\u2014 approve in Release Bay/);
+    expect(src).toMatch(/via \? 'via Max \(Grok Bot\) \\u00b7 ' : ''/);
+    expect(src).toMatch(/reported via Max \(Grok Bot\), not verified/);
+    expect(src).toMatch(/NA\.plaqueText\(WAITING, batch\)/); // "N waiting · approve with Max (Grok Bot)" (needs-alert.js)
+    expect(readFileSync(join(__dirname, '../../..', 'src/app/admin/orbital/needs-alert.js'), 'utf8')).toMatch(/waiting \u00b7 approve with Max \(Grok Bot\)/);
+    expect(src).toMatch(/reported for your decision \\u2014 approve with Max \(Grok Bot\)/);
+    expect(src).toMatch(/agent4: 'Max \(Grok Bot\)', design: 'Design & Output', local: 'Claude Local', watcher: 'Watcher', reviewerA: 'Max: Reviewer A', reviewerB: 'Max: Reviewer B'/);
+    expect(src).toMatch(/const agentName = \(id\) => \(agents\[id\] && agents\[id\]\.name\) \|\|/);
+    expect(src).toMatch(/paste this in your chat with Max \(Grok Bot\)/);
+    expect(src).toMatch(/Release approvals are typed in your chat with Max \(Grok Bot\)/);
+    expect(src).not.toMatch(/Release Bay/);
     expect(src).not.toMatch(/need your decision`/);
+  });
+  it('a sanitized name on a status row is what the board shows for that station', () => {
+    const row = validateStatusWrite({ kind: 'agent', agent: 'reviewerA', state: 'working', job: 'reading #1', name: 'Max: Reviewer A' }, NOW, 'release-bay-writer');
+    if (!row.ok) throw new Error(row.error);
+    const s = buildState(base({ status: [row.row] }));
+    expect(s.agents.reviewerA).toMatchObject({ name: 'Max: Reviewer A', source: 'channel', state: 'working' });
   });
 });

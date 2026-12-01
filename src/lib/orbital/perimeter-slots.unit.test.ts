@@ -33,7 +33,7 @@ describe('Eric’s perimeter: agents left/right in fixed even slots, docks along
     const gaps = left.slice(1).map((s, i) => Math.round(s.y1 - left[i].y2));
     expect(new Set(gaps).size).toBe(1);
   });
-  it('cards in a column are equal size; the three docks are equal-width boxes in the order Review Dock, Approval, Release Bay', () => {
+  it('cards in a column are equal size; the three docks are equal-width boxes in the order Review Dock, Approval, Max (Grok Bot)', () => {
     const { slots } = perimeterSlots(items(1370), 1370, 690, ORDER);
     const right = slots.filter((s) => s.side === 'r');
     expect(new Set(right.map((s) => Math.round(s.x2 - s.x1))).size).toBe(1);

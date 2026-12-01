@@ -1,12 +1,12 @@
 /**
- * Orbital approval alerts: tell Eric when something needs his OK, so he knows to click over to Release Bay.
+ * Orbital approval alerts: tell Eric when something needs his OK, so he knows to click over to Max (Grok Bot).
  *
- * Driven ONLY by a fresh Release Bay batch row with items:
- *   - "fresh" is the state route's `needs_you_reported` (Release Bay's batch row was written in the last 24 h);
+ * Driven ONLY by a fresh Max (Grok Bot) batch row with items:
+ *   - "fresh" is the state route's `needs_you_reported` (Max (Grok Bot)'s batch row was written in the last 24 h);
  *   - unreported or stale = null: no gold, no toast, no tab-title prefix, no notification. The board keeps
  *     saying "Not reported", never 0;
  *   - a heartbeat batch with no items = 0: nothing lights up.
- * Approval itself always happens in Release Bay. Nothing here approves, and orbital_status is never approval evidence.
+ * Approval itself always happens with Max (Grok Bot). Nothing here approves, and orbital_status is never approval evidence.
  * Plain JS (imported by orbital-scene.js) so the unit tests exercise the exact code the page runs.
  */
 
@@ -53,24 +53,24 @@ export function plaqueText(n, batch) {
   if (n == null) return 'Not reported to Orbital yet';
   if (n === 0) return 'None reported waiting';
   const say = firstSay(batch);
-  return `${n} waiting · approve in Release Bay` + (say ? ` · “${clip(say, 60)}”` : '');
+  return `${n} waiting · approve with Max (Grok Bot)` + (say ? ` · “${clip(say, 60)}”` : '');
 }
 
-/** The Release Bay station's label. */
+/** The Max (Grok Bot) station's label. */
 export function bayLabel(n) {
-  return typeof n === 'number' && n > 0 ? `Release Bay · ${n} waiting for Eric` : 'Release Bay';
+  return typeof n === 'number' && n > 0 ? `Max (Grok Bot) · ${n} waiting for Eric` : 'Max (Grok Bot)';
 }
 
 /** Toast and notification text. */
 export function alertText(n, batch) {
   const say = firstSay(batch);
-  return `${n} waiting for your approval in Release Bay` + (say ? ` · ${clip(say, 90)}` : '');
+  return `${n} waiting for your approval with Max (Grok Bot)` + (say ? ` · ${clip(say, 90)}` : '');
 }
 
 export const BAY_GOLD = 0xffc04d;
 export const BAY_GREEN = 0x4be3a0;
 /**
- * Emissive intensity for the Release Bay launch-light rings, or null when off (count 0 or unreported).
+ * Emissive intensity for the Max (Grok Bot) launch-light rings, or null when off (count 0 or unreported).
  * A slow pulse (about 5 s a cycle), or a steady glow under Reduce motion.
  */
 export function bayGlow(n, reduced, t) {
@@ -127,7 +127,7 @@ export function macApproval(agents, nowMs) {
 }
 
 /**
- * Everything waiting on Eric: the fresh Release Bay batch (null when unreported/stale) plus a pending Mac prompt.
+ * Everything waiting on Eric: the fresh Max (Grok Bot) batch (null when unreported/stale) plus a pending Mac prompt.
  * Unknown is never zero: with no batch report and no Mac prompt the total stays null ("Not reported").
  */
 export function needsTotal(state, nowMs) {

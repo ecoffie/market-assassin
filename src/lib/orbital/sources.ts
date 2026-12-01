@@ -8,7 +8,7 @@
 import { getReadClient } from '@/lib/supabase/server-clients';
 import { isRevert } from '@/lib/ops/process-benchmarks';
 import { deriveStations, sessionFromMessage, stationForSession, type DerivedStation, type HeadCommit, type MainCommit } from './stations';
-import { inProdFromProdCompare, nyDayStart, unavailable, type CredHealth, type CronSummary, type Gathered, type MergedPr, type OpenPr, type Shipped, type StatusRow, type Unavailable } from './state';
+import { allowedReleaseChatUrl, inProdFromProdCompare, nyDayStart, unavailable, type CredHealth, type CronSummary, type Gathered, type MergedPr, type OpenPr, type Shipped, type StatusRow, type Unavailable } from './state';
 
 const REPO = 'ecoffie/market-assassin';
 /** ops_alert_fires' timestamp column (supabase/migrations/20261129_ops_alert_fires.sql). Tested against the migration. */
@@ -188,10 +188,9 @@ export async function gatherOrbital(nowMs = Date.now()): Promise<Gathered> {
     countOrUnavailable('ops_alert_fires', (q) => q.select('id', { count: 'exact', head: true }).gte(ALERT_FIRES_TIME_COLUMN, since)).catch((e) => unavailable(`ops_alert_fires: ${(e as Error).message}`)),
     statusRows().catch((e) => unavailable(`orbital_status: ${(e as Error).message}`)),
   ]);
-  const chat = process.env.ORBITAL_RELEASE_CHAT_URL;
   return {
     now: new Date(nowMs).toISOString(), prodSha, open: ghCache.open, merged: ghCache.merged, cron, credentialHealth: cred, openIncidents: incidents, alertFires24h: fires, status,
-    releaseChatUrl: chat && /^https:\/\/claude\.ai\//.test(chat) ? chat : null,
+    releaseChatUrl: allowedReleaseChatUrl(process.env.ORBITAL_RELEASE_CHAT_URL),
     shipped: ghCache.shipped, githubMode: withToken ? 'token' : 'anonymous', githubStations: isUnavailableList(ghCache.stations) ? ghCache.stations : ghCache.stations.stations,
     prStation: isUnavailableList(ghCache.stations) ? {} : ghCache.stations.prStation,
   };

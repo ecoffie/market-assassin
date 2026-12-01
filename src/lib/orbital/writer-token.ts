@@ -1,14 +1,14 @@
 /**
- * The Release Bay writer token for Orbital (Eric chose option 1, 2026-11-29).
+ * The Orbital writer token (Eric chose option 1, 2026-11-29). The stored actor stays `release-bay-writer`.
  *
  * ORBITAL_WRITER_TOKEN (server env only) lets a non-admin writer post rows to POST /api/admin/orbital/status, and
  * nothing else: no other admin route, no reads. Sent as the `x-orbital-token` header, compared in constant time.
  * Unset, or shorter than 32 characters, means no token is accepted (the kill switch is unsetting it).
  *
  * The credential is saved on an ENVIRONMENT, and the network proxy injects it for every session in that environment,
- * so "only Release Bay holds it" is not guaranteed. That is acceptable only because orbital_status is display-only and
- * never approval evidence: rows written with the token are labelled "reported via Release Bay channel", never
- * verified, and the board always sends approvals to Release Bay.
+ * so "only Max (Grok Bot) holds it" is not guaranteed. That is acceptable only because orbital_status is display-only and
+ * never approval evidence: rows written with the token are labelled "reported via Max (Grok Bot), not verified",
+ * and the board always sends approvals to the chat with Max (Grok Bot).
  */
 import { createHash, timingSafeEqual } from 'node:crypto';
 

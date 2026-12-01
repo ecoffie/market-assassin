@@ -1,5 +1,5 @@
 /**
- * Orbital stations derived from GitHub, with no new secret (Release Bay, 2026-11-29).
+ * Orbital stations derived from GitHub, with no new secret (2026-11-29).
  *
  * Every agent commit ends with a `Claude-Session: https://claude.ai/code/session_…` trailer. A station is the agent whose
  * session id that is. Its state comes from what it actually pushed, never a guess:
@@ -20,18 +20,21 @@ export const STATION_SESSIONS: Array<{ session: string; station: string }> = [
   { session: 'session_01Ca6bgmegHoEvAevt9xb1bj', station: 'reviewerA' },
   { session: 'session_01Ca6bgnsKauW87kowzrBnoR', station: 'reviewerB' },
   { session: 'session_01Ca6bgps1YYWPpY6xsT5xKF', station: 'watcher' },
-  { session: 'session_01Ca6bgqvmHQzcFG57Ryi4uW', station: 'agent4' }, // Release Bay
+  { session: 'session_01Ca6bgqvmHQzcFG57Ryi4uW', station: 'agent4' }, // Max (Grok Bot); the station key stays agent4
   { session: 'session_01Ca6bgnN7AvPkPDS8wzaeac', station: 'local' },   // Claude Local
 ];
 
-/** Stations whose work does not show up as commits: until Release Bay's writer reports them, the board says so. */
-export const NOT_ON_GITHUB = 'Work not visible on GitHub \u2014 reported by Release Bay';
+/** User-facing name of the release channel. The station key stays `agent4`. */
+export const CHANNEL_LABEL = 'Max (Grok Bot)';
+
+/** Stations whose work does not show up as commits: until Max (Grok Bot) reports them, the board says so. */
+export const NOT_ON_GITHUB = `Work not visible on GitHub \u2014 reported by ${CHANNEL_LABEL}`;
 export const NON_COMMITTING_STATIONS: Record<string, string> = {
   reviewerA: NOT_ON_GITHUB,
   reviewerB: NOT_ON_GITHUB,
   watcher: NOT_ON_GITHUB,
   local: NOT_ON_GITHUB,
-  agent4: NOT_ON_GITHUB, // Release Bay
+  agent4: NOT_ON_GITHUB,
 };
 
 /** The LAST Claude-Session trailer in a commit message, or null. */

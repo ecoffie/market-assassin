@@ -29,7 +29,7 @@ describe('GET /api/admin/orbital/state', () => {
   });
 });
 
-describe('the Release Bay writer token (x-orbital-token)', () => {
+describe('the Orbital writer token (x-orbital-token); stored actor stays release-bay-writer', () => {
   const TOKEN = 't'.repeat(40);
   const post = (headers: Record<string, string>, body: unknown) => req('/api/admin/orbital/status', { method: 'POST', headers, body: JSON.stringify(body) });
   it('writes on the status route with updated_by release-bay-writer; approved is still dropped', async () => {

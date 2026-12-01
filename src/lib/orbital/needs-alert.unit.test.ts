@@ -21,7 +21,7 @@ function fakeNotification(permission: 'default' | 'granted' | 'denied', answer: 
   return { N, shown };
 }
 
-describe('approvals waiting come ONLY from a fresh Release Bay batch row with items', () => {
+describe('approvals waiting come ONLY from a fresh Max (Grok Bot) batch row with items', () => {
   it('unreported or stale is null (never 0); a fresh heartbeat with no items is 0; items are counted', () => {
     expect(waitingFrom({ needs_you_reported: false, batch: batch([{ pr: '#1' }]) })).toBeNull(); // stale: row older than 24 h
     expect(waitingFrom({ needs_you_reported: false, batch: null })).toBeNull(); // never reported
@@ -78,16 +78,16 @@ describe('what Eric sees', () => {
   it('the plaque shows the count and the first say-text; unreported stays "Not reported"', () => {
     expect(plaqueText(null, batch([{ pr: '#1' }]))).toBe('Not reported to Orbital yet');
     expect(plaqueText(0, batch([]))).toBe('None reported waiting');
-    expect(plaqueText(2, batch([{ pr: '#2778', title: 'labels' }], 'merge #2778 and #2780'))).toBe('2 waiting · approve in Release Bay · “merge #2778 and #2780”');
+    expect(plaqueText(2, batch([{ pr: '#2778', title: 'labels' }], 'merge #2778 and #2780'))).toBe('2 waiting · approve with Max (Grok Bot) · “merge #2778 and #2780”');
     expect(plaqueText(1, batch([{ pr: '#2778', title: 'labels' }]))).toContain('#2778 labels'); // no say: first item
     expect(plaqueText(1, batch([{ pr: '#1' }], 'x'.repeat(200))).length).toBeLessThan(110);
   });
-  it('the Release Bay label reads "Release Bay · N waiting for Eric" only when N > 0', () => {
-    expect(bayLabel(2)).toBe('Release Bay · 2 waiting for Eric');
-    expect(bayLabel(0)).toBe('Release Bay');
-    expect(bayLabel(null)).toBe('Release Bay');
+  it('the channel label reads "Max (Grok Bot) · N waiting for Eric" only when N > 0', () => {
+    expect(bayLabel(2)).toBe('Max (Grok Bot) · 2 waiting for Eric');
+    expect(bayLabel(0)).toBe('Max (Grok Bot)');
+    expect(bayLabel(null)).toBe('Max (Grok Bot)');
   });
-  it('the Release Bay rings glow gold and pulse slowly; steady under Reduce motion; off at 0 or unreported', () => {
+  it('the channel rings glow gold and pulse slowly; steady under Reduce motion; off at 0 or unreported', () => {
     expect(bayGlow(0, false, 1)).toBeNull();
     expect(bayGlow(null, false, 1)).toBeNull();
     expect(bayGlow(2, true, 0)).toBe(bayGlow(2, true, 3.7)); // steady
@@ -95,8 +95,8 @@ describe('what Eric sees', () => {
     expect(a).not.toBe(b); // pulses
     for (let t = 0; t < 6; t += 0.3) { const g = bayGlow(1, false, t)!; expect(g).toBeGreaterThanOrEqual(0.6); expect(g).toBeLessThanOrEqual(1.5); }
   });
-  it('toast text names the count and points to Release Bay', () => {
-    expect(alertText(2, batch([{ pr: '#1' }], 'merge #1'))).toBe('2 waiting for your approval in Release Bay · merge #1');
+  it('toast text names the count and points to Max (Grok Bot)', () => {
+    expect(alertText(2, batch([{ pr: '#1' }], 'merge #1'))).toBe('2 waiting for your approval with Max (Grok Bot) · merge #1');
   });
 });
 
@@ -147,18 +147,18 @@ describe('the scene is wired to these rules', () => {
     expect(src.match(/NA\.enableAlerts\(/g)).toHaveLength(1);
     expect(src).toMatch(/getElementById\('alertsBtn'\)\.onclick = async \(\) => \{ await NA\.enableAlerts\(/);
   });
-  it('gold header pulses with a Reduce-motion guard, and the Release Bay tag lights the same way', () => {
+  it('gold header pulses with a Reduce-motion guard, and the Max (Grok Bot) tag lights the same way', () => {
     expect(src).toMatch(/\.pill\.alert\{[^}]*animation:orbNeedsPulse/);
     expect(src).toMatch(/\.lab3d\.dock\.waiting\{[^}]*animation:orbNeedsPulse/);
     expect(src).toMatch(/\.reduced \*,\.reduced \*::before,\.reduced \*::after\{animation:none!important/);
     expect(src).toMatch(/@media \(prefers-reduced-motion:reduce\)\{\*,\*::before,\*::after\{animation:none!important/);
     expect(src).toMatch(/NA\.bayGlow\(WAITING, reduced, t\)/);
   });
-  it('"Open Release Bay" is server-provided and hidden when unset', () => {
-    expect(src).toMatch(/id=\\"rbLink\\"[^>]*hidden>Open Release Bay</);
+  it('"Open Max (Grok Bot)" is server-provided and hidden when unset', () => {
+    expect(src).toMatch(/id=\\"rbLink\\"[^>]*hidden>Open Max \(Grok Bot\)</);
     expect(src).toMatch(/if \(RELEASE_CHAT\) \{ rb\.href = RELEASE_CHAT; rb\.hidden = false; \} else \{ rb\.hidden = true;/);
   });
-  it('clicking Release Bay opens the waiting items with the button; a stale batch is not shown as waiting', () => {
+  it('clicking Max (Grok Bot) opens the waiting items with the button; a stale batch is not shown as waiting', () => {
     expect(src).toMatch(/function panelBay\(d\) \{\n\s+if \(typeof WAITING === 'number' && WAITING > 0\) \{[^\n]*batchCard\(d\);/);
     expect(src).toMatch(/!batch\.items\.length \|\| !\(typeof WAITING === 'number' && WAITING > 0\)\) return;/);
   });

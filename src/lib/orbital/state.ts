@@ -7,14 +7,14 @@
  *   - in_prod is true only when GitHub says the merge commit is an ancestor of (or equal to) the production build SHA;
  *     a failed comparison is null (unknown), never false.
  *   - Agent job text is internal ops text, but anything email-shaped is removed on write AND on read.
- *   - Rows written with the Release Bay writer token carry source 'channel': the board labels them "reported via
- *     Release Bay channel", never verified (the token is shared by every session in its environment).
+ *   - Rows written with the writer token (actor `release-bay-writer`, unchanged) carry source 'channel': the board
+ *     labels them "reported via Max (Grok Bot), not verified" (the token is shared by every session in its environment).
  *   - orbital_status is NEVER approval evidence: any admin-auth holder can write it. There is no `approved` field: the
- *     board shows "waiting for Eric's approval in Release Bay" plus the text to paste. Nothing in the release tooling
- *     (scripts/release/*, src/lib/release/*) reads this table; a test enforces that.
+ *     board shows "waiting for Eric's approval in your chat with Max (Grok Bot)" plus the text to paste. Nothing in
+ *     the release tooling (scripts/release/*, src/lib/release/*) reads this table; a test enforces that.
  */
 
-import { NON_COMMITTING_STATIONS } from './stations';
+import { CHANNEL_LABEL, NON_COMMITTING_STATIONS } from './stations';
 import { WRITER_ACTOR } from './writer-token';
 
 export type Unavailable = { unavailable: true; reason: string };
@@ -25,6 +25,59 @@ const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g
 /** Replace anything email-shaped with "[email removed]". */
 export function stripEmails(s: string): string {
   return s.replace(EMAIL, '[email removed]');
+}
+
+/**
+ * Optional display name on an agent status write. Tags, emails and control characters are removed.
+ * Empty after that is omitted, so the board keeps its default label (Max (Grok Bot), Max: Reviewer A, …).
+ */
+export function sanitizeAgentName(v: unknown): string | null {
+  if (typeof v !== 'string') return null;
+  const cleaned = stripEmails(v.replace(/<[^>]*>/g, ' '))
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/[<>"'`\\]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 60);
+  if (!/[A-Za-z0-9]/.test(cleaned)) return null;
+  return cleaned;
+}
+
+const CLAUDE_CHAT = /^https:\/\/claude\.ai\/[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]*$/;
+const GROK_CHAT = /^grokbot:\/\/app\/v1\/agent\?id=[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+
+/**
+ * ORBITAL_RELEASE_CHAT_URL, or null when it is unset or not on the allowlist.
+ * `https://claude.ai/<path>` stays valid. A Grok Bot deep link is
+ * `grokbot://app/v1/agent?id=<uuid>` with that single query parameter.
+ * javascript:, data:, file:, and any other scheme are refused.
+ */
+export function allowedReleaseChatUrl(raw: string | null | undefined): string | null {
+  if (typeof raw !== 'string' || raw.length === 0 || raw.length > 500) return null;
+  if (/[\s\u0000-\u001f\u007f\\<>"`]/.test(raw)) return null;
+  if (/%00|%0a|%0d|%09/i.test(raw)) return null;
+  if (/javascript:|data:|vbscript:|file:/i.test(raw)) return null;
+  if (GROK_CHAT.test(raw)) {
+    try {
+      const u = new URL(raw);
+      if (u.protocol !== 'grokbot:' || u.hostname !== 'app' || u.pathname !== '/v1/agent') return null;
+      if (u.username || u.password || u.hash) return null;
+      const keys = [...u.searchParams.keys()];
+      if (keys.length !== 1 || keys[0] !== 'id') return null;
+      return raw;
+    } catch {
+      return null;
+    }
+  }
+  if (!CLAUDE_CHAT.test(raw)) return null;
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== 'https:' || u.hostname !== 'claude.ai') return null;
+    if (u.username || u.password) return null;
+    return raw;
+  } catch {
+    return null;
+  }
 }
 function stripDeep<T>(v: T): T {
   if (typeof v === 'string') return stripEmails(v) as unknown as T;
@@ -50,7 +103,8 @@ export function validateStatusWrite(body: unknown, nowIso: string, actor: string
   if (b.kind === 'agent') {
     if (!AGENT_KEYS.includes(b.agent as (typeof AGENT_KEYS)[number])) return { ok: false, error: `agent must be one of ${AGENT_KEYS.join(', ')}` };
     if (!AGENT_STATES.includes(b.state as (typeof AGENT_STATES)[number])) return { ok: false, error: `state must be one of ${AGENT_STATES.join(', ')}` };
-    return { ok: true, row: { key: `agent:${b.agent}`, kind: 'agent', state: b.state as string, job: str(b.job, 500), data: {}, updated_at: nowIso, updated_by: by } };
+    const name = sanitizeAgentName(b.name);
+    return { ok: true, row: { key: `agent:${b.agent}`, kind: 'agent', state: b.state as string, job: str(b.job, 500), data: name ? { name } : {}, updated_at: nowIso, updated_by: by } };
   }
   if (b.kind === 'item') {
     const id = typeof b.id === 'string' && /^[a-z0-9][a-z0-9._-]{0,63}$/i.test(b.id) ? b.id : null;
@@ -99,7 +153,7 @@ export function inProdFromProdCompare(status: string | null, notLive: Set<string
 
 /** An open PR's phase from GitHub alone. Unknown verify is said so, never guessed. */
 export function openPrPhase(p: OpenPr, mode: 'token' | 'anonymous'): { phase: 'checks' | 'review' | 'queue'; why: string | null } {
-  if (p.verify === 'success') return { phase: 'review', why: 'verify green; approval is tracked in Release Bay' };
+  if (p.verify === 'success') return { phase: 'review', why: `verify green; approval is tracked with ${CHANNEL_LABEL}` };
   if (p.verify === 'failure') return { phase: 'checks', why: 'verify failed' };
   if (p.verify === 'pending') return { phase: 'checks', why: 'verify running' };
   if (p.verify === 'missing') return { phase: 'queue', why: 'no verify run yet' };
@@ -147,8 +201,8 @@ export interface OrbitalState {
   agents: Record<string, { name?: string; state: string | null; job: string | null; updated: string; source?: 'github' | 'status' | 'channel' }>;
   items: Array<{ id: string; phase: string; pr: string | null; title: string | null; agent: string | null; station?: string | null; why: string | null; say: string | null; next: string | null; approve: boolean; moved: string; source?: 'github' | 'status' | 'channel' }>;
   /**
-   * True only when Release Bay's writer keeps a batch row in orbital_status (its heartbeat). Until then the board says
-   * "Not reported to Orbital yet: approvals are in Release Bay" for Needs you, Desk and the approval plaque, never 0.
+   * True only when the writer keeps a batch row in orbital_status (its heartbeat). Until then the board says
+   * "Not reported to Orbital yet: approvals are in your chat with Max (Grok Bot)" for Needs you, Desk and the approval plaque, never 0.
    */
   needs_you_reported: boolean;
   batch: { items: Array<{ pr: string; note: string | null }>; approved: false; say: string | null; title: string | null; updated: string } | null;
@@ -170,14 +224,17 @@ export function buildState(g: Gathered): OrbitalState {
   if (g.githubStations && !isUnavailable(g.githubStations)) for (const [k, v] of Object.entries(g.githubStations)) agents[k] = { state: v.state, job: v.job, updated: v.updated, source: 'github' };
   for (const r of rows.filter((x) => x.kind === 'agent')) {
     const k = r.key.slice('agent:'.length);
-    if (!agents[k] || Date.parse(r.updated_at) >= Date.parse(agents[k]!.updated)) agents[k] = { state: r.state, job: r.job, updated: r.updated_at, source: r.updated_by === WRITER_ACTOR ? 'channel' : 'status' };
+    if (!agents[k] || Date.parse(r.updated_at) >= Date.parse(agents[k]!.updated)) {
+      const name = sanitizeAgentName((r.data as { name?: unknown } | null)?.name);
+      agents[k] = { ...(name ? { name } : {}), state: r.state, job: r.job, updated: r.updated_at, source: r.updated_by === WRITER_ACTOR ? 'channel' : 'status' };
+    }
   }
-  // Stations whose work is not commits (reviewers, Watcher, Claude Local, Release Bay): say so when nothing else reported
+  // Stations whose work is not commits (reviewers, Watcher, Claude Local, Max): say so when nothing else reported
   // them (status stays unknown), never blank and never an invented state.
   for (const [k, why] of Object.entries(NON_COMMITTING_STATIONS)) if (!agents[k]) agents[k] = { state: null, job: why, updated: g.now, source: 'github' };
   const statusItems: OrbitalState['items'] = rows.filter((x) => x.kind === 'item').map((r) => {
     const d = r.data as Record<string, unknown>;
-    return { id: r.key.slice('item:'.length), phase: r.state ?? 'queue', pr: (d.pr as string) ?? null, title: (d.title as string) ?? r.job, agent: (d.agent as string) ?? null, station: (d.agent as string) ?? null, why: r.updated_by === WRITER_ACTOR ? `Reported via Release Bay channel (not verified). ${(d.why as string) ?? ''}`.trim() : ((d.why as string) ?? null), say: (d.say as string) ?? null, next: (d.next as string) ?? null, approve: d.approve === true, moved: r.updated_at, source: r.updated_by === WRITER_ACTOR ? ('channel' as const) : ('status' as const) };
+    return { id: r.key.slice('item:'.length), phase: r.state ?? 'queue', pr: (d.pr as string) ?? null, title: (d.title as string) ?? r.job, agent: (d.agent as string) ?? null, station: (d.agent as string) ?? null, why: r.updated_by === WRITER_ACTOR ? `Reported via ${CHANNEL_LABEL}, not verified. ${(d.why as string) ?? ''}`.trim() : ((d.why as string) ?? null), say: (d.say as string) ?? null, next: (d.next as string) ?? null, approve: d.approve === true, moved: r.updated_at, source: r.updated_by === WRITER_ACTOR ? ('channel' as const) : ('status' as const) };
   });
   // The work queue from GitHub (no writer needed). A status item for the same PR wins. Never invents "approved":
   // GitHub alone cannot know an approval, so a green PR is "review", not "eric".

@@ -1,8 +1,8 @@
 /**
- * POST /api/admin/orbital/status: agents and Release Bay update the Orbital board (admin only).
- * Body (JSON): { kind: 'agent', agent, state, job } · { kind: 'item', id, phase, pr?, title?, agent?, why?, say?,
+ * POST /api/admin/orbital/status: agents and Max (Grok Bot) update the Orbital board (admin only).
+ * Body (JSON): { kind: 'agent', agent, state, job, name? } · { kind: 'item', id, phase, pr?, title?, agent?, why?, say?,
  * next?, approve? } · { kind: 'batch', items: [{ pr, note? }], approved?, say?, title? } · { kind: 'delete_item', id }.
- * Auth: admin (session, 2FA, or the shared password in `x-admin-password`), OR the Release Bay writer token in
+ * Auth: admin (session, 2FA, or the shared password in `x-admin-password`), OR the writer token in
  * `x-orbital-token` (ORBITAL_WRITER_TOKEN; this route only; see src/lib/orbital/writer-token.ts). A request that
  * presents the token is judged on the token alone. Anything email-shaped is stripped before it is stored.
  * Writes only to orbital_status (service role). It cannot approve, merge or deploy anything.
