@@ -18,9 +18,9 @@ How an assignment becomes a pull request. This page names the loop. The rules st
 
 - **Max (Grok Bot)** is the coordinator, the release controller, and the independent reviewer.
 - **MRR** owns MRR reporting. **datacore** owns Data Core. Each is a specialist owner.
-- **Codex Cloud** (`@codex review` through chatgpt-codex-connector) is independent PR review capacity. It is the second reviewer for a HIGH tier (`docs/agents/release-trains.md`).
+- **Codex Cloud** (`@codex review` through chatgpt-codex-connector) is independent PR review capacity. A HIGH tier needs an independent second review (currently Codex Cloud via `@codex review`) and Eric's explicit OK. `docs/agents/release-trains.md` requires a second reviewer plus Eric's explicit OK. A Codex review alone does not clear HIGH.
 - **Local Codex** (in Eric's Cursor) and **Cursor agents** are implementation capacity.
-- **Claude engineering sessions** stay paused until Eric authorizes them.
+- **Claude engineering sessions** are paused by Eric's direction (Dec 2026) until he authorizes their return.
 - **Eric** is the owner. He makes only genuine owner decisions.
 
 ## Outer loop (Max)

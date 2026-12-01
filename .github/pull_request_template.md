@@ -4,7 +4,7 @@
 
 ## Problem
 
-<!-- What is wrong. -->
+<!-- What is wrong, in plain words. -->
 
 ## Root cause
 
@@ -12,11 +12,13 @@
 
 ## Fix
 
-<!-- The smallest change. -->
+<!-- The smallest change, and why. -->
 
 ## Proof
 
-<!-- Tests, gates, and what was run. -->
+<!-- Tests, gates, and what was run. Screenshots for UI changes. -->
+
+- [ ] Bug fix: regression check added (test or gate) that fails on `main` (docs/agents/data-integrity.md)
 
 ## Risk
 
@@ -24,21 +26,8 @@
 
 ## Production verification
 
-<!-- How to confirm the merge is live. Write none when nothing public changes. Loop: docs/agents/engineering-workflow.md. -->
-
-## What
-
-<!-- What changed and why, in plain words. -->
-
-## Tests
-
-<!-- What proves it: tests added, gates run, screenshots for UI changes. -->
-
-- [ ] Bug fix: regression check added (test or gate) that fails on `main` (docs/agents/data-integrity.md)
-
-## Production checks
-
 <!--
+How to confirm the merge is live. Write none when nothing public changes.
 Run after merge by `npx tsx scripts/release/prod-check.ts <this PR number>`, once production serves the merge commit.
 One check per line: METHOD target -> status [location] [clause ...], with optional extra "-> status" steps to
 follow a redirect.
@@ -46,6 +35,7 @@ follow a redirect.
 - v1 rules: GET or HEAD only, no sign-in, only getmindy.ai / www.getmindy.ai / mcp.getmindy.ai.
 - Paths starting with / resolve on https://getmindy.ai.
 Delete the examples and add what proves THIS change is live. Write `none` in a comment if nothing public changes.
+Loop: docs/agents/engineering-workflow.md.
 -->
 
 ```prod-check
