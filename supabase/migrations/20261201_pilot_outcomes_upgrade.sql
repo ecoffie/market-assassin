@@ -85,11 +85,17 @@ CREATE UNIQUE INDEX uq_pilot_outcomes_import_key
 -- CREATE OR REPLACE cannot rename view columns. Main's view has "pilots" where an inserted
 -- "unclassified" column would land, which fails with:
 --   cannot change name of view column "pilots" to "unclassified"
--- Drop the view, then create it. unclassified is last so the earlier names stay in order.
+-- Drop the view before the function: an earlier apply of this upgrade created a view that
+-- depends on pilot_outcomes_import_root_id, and dropping the function first aborts.
 -- The chain walk is one recursive CTE: each row is resolved to its source once.
--- Latest means the highest id.
-DROP FUNCTION IF EXISTS public.pilot_outcomes_import_root_id(bigint);
+-- Latest means the highest id. It is chosen before not_applicable rows are dropped, and
+-- across an intervening demo correction. A demo correction with no later real does not hide
+-- the real row it corrects.
 DROP VIEW IF EXISTS public.pilot_standard_evidence;
+DROP FUNCTION IF EXISTS public.pilot_outcomes_import_root_id(bigint);
+CREATE INDEX IF NOT EXISTS idx_pilot_outcomes_source_key
+  ON public.pilot_outcomes (pilot_id, deliverable_ref, standard_ref, observed_at)
+  WHERE supersedes_id IS NULL;
 CREATE VIEW public.pilot_standard_evidence WITH (security_invoker = true) AS
 WITH RECURSIVE chain AS (
   SELECT id, id AS root_id, ARRAY[id] AS seen
@@ -101,10 +107,12 @@ WITH RECURSIVE chain AS (
   JOIN chain ON child.supersedes_id = chain.id
   WHERE NOT (child.id = ANY (chain.seen))
 ),
-current_real AS (
+real_rows AS (
   SELECT c.id,
+         c.result,
          c.pilot_id,
          c.standard_ref,
+         chain.root_id,
          root.pilot_id AS root_pilot_id,
          root.deliverable_ref AS root_deliverable_ref,
          root.standard_ref AS root_standard_ref,
@@ -114,23 +122,28 @@ current_real AS (
   JOIN public.pilot_outcomes root ON root.id = chain.root_id
   WHERE c.evidence_class = 'real'
     AND c.preset_id IS NULL
-    AND c.result <> 'not_applicable'
-    AND root.deliverable_ref IS NOT NULL
-    AND NOT EXISTS (
-      SELECT 1 FROM public.pilot_outcomes s
-      WHERE s.supersedes_id = c.id
-        AND s.preset_id IS NULL
-        AND s.evidence_class = c.evidence_class
-        AND s.evidence_class IN ('real', 'unclassified'))
 ),
--- Latest is the highest id. Corrections collapse only when they share that source key
--- and the correction's own standard and pilot. A later §12 correction does not drop an
--- earlier §9 correction of another copy of the same source key.
+-- Latest is the highest id, including a not_applicable correction. Copies of one import
+-- key collapse together. A chain with no import key collapses on its own root, so a demo
+-- row between two reals does not leave both reals counted. A different standard or pilot
+-- on the correction stays its own outcome.
 latest_real AS (
   SELECT max(id) AS id
-  FROM current_real
-  GROUP BY root_pilot_id, root_deliverable_ref, root_standard_ref, root_observed_at,
-           pilot_id, standard_ref
+  FROM real_rows
+  GROUP BY
+    CASE WHEN root_deliverable_ref IS NULL THEN root_id END,
+    CASE WHEN root_deliverable_ref IS NOT NULL THEN root_pilot_id END,
+    root_deliverable_ref,
+    CASE WHEN root_deliverable_ref IS NOT NULL THEN root_standard_ref END,
+    CASE WHEN root_deliverable_ref IS NOT NULL THEN root_observed_at END,
+    pilot_id,
+    standard_ref
+),
+counted_real AS (
+  SELECT r.id
+  FROM real_rows r
+  JOIN latest_real ON latest_real.id = r.id
+  WHERE r.result <> 'not_applicable'
 )
 SELECT
   o.standard_ref,
@@ -170,11 +183,12 @@ WHERE o.result <> 'not_applicable'
       AND s.evidence_class = o.evidence_class
       AND s.evidence_class IN ('real', 'unclassified'))
   -- Legacy duplicates stay in the table. The view counts the earliest source id for an import key.
-  -- A real correction is exempt from that earliest-source rule. Latest is the highest id, and
-  -- it is chosen per source key plus the correction's own standard and pilot.
-  -- Unclassified legacy corrections may still be counted with the earliest source.
+  -- A real row is counted only when it is the latest real in its group (highest id) and that
+  -- latest result is not not_applicable. Unclassified legacy corrections may still be counted
+  -- with the earliest source. A demo correction alone does not hide a real outcome.
   AND (
-    o.deliverable_ref IS NULL
+    o.evidence_class = 'real'
+    OR o.deliverable_ref IS NULL
     OR o.supersedes_id IS NOT NULL
     OR o.id = (
       SELECT min(d.id) FROM public.pilot_outcomes d
@@ -185,8 +199,7 @@ WHERE o.result <> 'not_applicable'
         AND d.supersedes_id IS NULL))
   AND (
     o.evidence_class <> 'real'
-    OR root.deliverable_ref IS NULL
-    OR o.id IN (SELECT id FROM latest_real))
+    OR o.id IN (SELECT id FROM counted_real))
 GROUP BY o.standard_ref, p.agency;
 
 REVOKE ALL ON TABLE public.pilots FROM PUBLIC, anon, authenticated, service_role;

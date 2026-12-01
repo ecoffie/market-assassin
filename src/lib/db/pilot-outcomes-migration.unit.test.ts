@@ -224,6 +224,102 @@ describe('pilot outcomes migration', () => {
     ]);
   });
 
+  it('a later real correction replaces a real outcome across an intervening demo correction', async () => {
+    const db = await fresh();
+    await db.exec(PILOT);
+    await db.exec(`INSERT INTO public.pilot_outcomes
+      (pilot_id, observed_at, outcome_type, standard_ref, result, ground_truth_source, recorded_by, evidence_class)
+      VALUES ('acc-orlando-mrr-2026', now(), 'acceptance_check', 'MRR-§12', 'pass', 'automated_check', 'recorder', 'real')`);
+    const root = await db.query<{ id: string }>(`SELECT id::text FROM public.pilot_outcomes`);
+    await db.exec(`INSERT INTO public.pilot_outcomes
+      (pilot_id, observed_at, outcome_type, standard_ref, result, recorded_by, preset_id, evidence_class, supersedes_id)
+      VALUES ('acc-orlando-mrr-2026', now(), 'correction', 'MRR-§12', 'unknown', 'recorder', 'acc-orlando', 'demo', ${root.rows[0].id})`);
+    const demo = await db.query<{ id: string }>(`SELECT id::text FROM public.pilot_outcomes ORDER BY id DESC LIMIT 1`);
+    await db.exec(`INSERT INTO public.pilot_outcomes
+      (pilot_id, observed_at, outcome_type, standard_ref, result, ground_truth_source, defect_class, recorded_by, evidence_class, supersedes_id)
+      VALUES ('acc-orlando-mrr-2026', now(), 'correction', 'MRR-§12', 'fail', 'independent_review', 'wrong', 'reviewer', 'real', ${demo.rows[0].id})`);
+    const evidence = await db.query<{ supporting: number; contradicting: number; outcomes: number }>(
+      `SELECT supporting::int, contradicting::int, outcomes::int FROM public.pilot_standard_evidence`);
+    expect(evidence.rows).toEqual([{ supporting: 0, contradicting: 1, outcomes: 1 }]);
+  });
+
+  it('a latest not_applicable real correction removes the older applicable correction', async () => {
+    const db = await mainSchema();
+    await db.exec(`
+      ${PILOT};
+      INSERT INTO public.pilot_outcomes
+        (pilot_id, observed_at, deliverable_ref, outcome_type, standard_ref, result, recorded_by)
+      VALUES
+        ('acc-orlando-mrr-2026', '2026-11-01T00:00:00Z', 'run-1', 'acceptance_check', 'MRR-§12', 'unknown', 'recorder'),
+        ('acc-orlando-mrr-2026', '2026-11-01T00:00:00Z', 'run-1', 'acceptance_check', 'MRR-§12', 'unknown', 'recorder');
+    `);
+    await db.exec(UPGRADE);
+    const ids = await db.query<{ id: string }>(`SELECT id::text FROM public.pilot_outcomes ORDER BY id`);
+    await db.exec(`
+      INSERT INTO public.pilot_outcomes
+        (pilot_id, observed_at, deliverable_ref, outcome_type, standard_ref, result, ground_truth_source, recorded_by, evidence_class, supersedes_id)
+      VALUES
+        ('acc-orlando-mrr-2026', '2026-11-02T00:00:00Z', 'run-1', 'correction', 'MRR-§12', 'pass', 'automated_check', 'reviewer', 'real', ${ids.rows[0].id});
+      INSERT INTO public.pilot_outcomes
+        (pilot_id, observed_at, deliverable_ref, outcome_type, standard_ref, result, ground_truth_source, recorded_by, evidence_class, supersedes_id)
+      VALUES
+        ('acc-orlando-mrr-2026', '2026-11-03T00:00:00Z', 'run-1', 'correction', 'MRR-§12', 'not_applicable', 'automated_check', 'reviewer', 'real', ${ids.rows[1].id});
+    `);
+    const evidence = await db.query<{ supporting: number; outcomes: number }>(
+      `SELECT coalesce(sum(supporting), 0)::int AS supporting, coalesce(sum(outcomes), 0)::int AS outcomes
+       FROM public.pilot_standard_evidence WHERE standard_ref = 'MRR-§12'`);
+    expect(evidence.rows[0]).toEqual({ supporting: 0, outcomes: 0 });
+  });
+
+  it('two real pass corrections of legacy copies of one import key count once', async () => {
+    const db = await mainSchema();
+    await db.exec(`
+      ${PILOT};
+      INSERT INTO public.pilot_outcomes
+        (pilot_id, observed_at, deliverable_ref, outcome_type, standard_ref, result, recorded_by)
+      VALUES
+        ('acc-orlando-mrr-2026', '2026-11-01T00:00:00Z', 'run-1', 'acceptance_check', 'MRR-§12', 'unknown', 'recorder'),
+        ('acc-orlando-mrr-2026', '2026-11-01T00:00:00Z', 'run-1', 'acceptance_check', 'MRR-§12', 'unknown', 'recorder');
+    `);
+    await db.exec(UPGRADE);
+    const ids = await db.query<{ id: string }>(`SELECT id::text FROM public.pilot_outcomes ORDER BY id`);
+    await db.exec(`
+      INSERT INTO public.pilot_outcomes
+        (pilot_id, observed_at, deliverable_ref, outcome_type, standard_ref, result, ground_truth_source, recorded_by, evidence_class, supersedes_id)
+      VALUES
+        ('acc-orlando-mrr-2026', '2026-11-02T00:00:00Z', 'run-1', 'correction', 'MRR-§12', 'pass', 'automated_check', 'reviewer', 'real', ${ids.rows[0].id}),
+        ('acc-orlando-mrr-2026', '2026-11-03T00:00:00Z', 'run-1', 'correction', 'MRR-§12', 'pass', 'automated_check', 'reviewer', 'real', ${ids.rows[1].id});
+    `);
+    const evidence = await db.query<{ supporting: number; outcomes: number }>(
+      `SELECT supporting::int, outcomes::int FROM public.pilot_standard_evidence`);
+    expect(evidence.rows).toEqual([{ supporting: 1, outcomes: 1 }]);
+  });
+
+  it('re-applies after a view that depends on pilot_outcomes_import_root_id', async () => {
+    const db = await mainSchema();
+    await db.exec(`
+      CREATE FUNCTION public.pilot_outcomes_import_root_id(start_id bigint) RETURNS bigint
+      LANGUAGE sql AS $$ SELECT start_id $$;
+      DROP VIEW public.pilot_standard_evidence;
+      CREATE VIEW public.pilot_standard_evidence AS
+        SELECT public.pilot_outcomes_import_root_id(id) AS root_id FROM public.pilot_outcomes;
+    `);
+    await db.exec(UPGRADE);
+    const cols = await db.query<{ column_name: string }>(
+      `SELECT column_name FROM information_schema.columns
+       WHERE table_name = 'pilot_standard_evidence' AND column_name = 'supporting'`);
+    expect(cols.rows.map((r) => r.column_name)).toEqual(['supporting']);
+  });
+
+  it('indexes source import keys without making legacy duplicates unique', async () => {
+    const db = await fresh();
+    const idx = await db.query<{ indexdef: string }>(
+      `SELECT indexdef FROM pg_indexes WHERE indexname = 'idx_pilot_outcomes_source_key'`);
+    expect(idx.rows).toHaveLength(1);
+    expect(idx.rows[0].indexdef).toMatch(/supersedes_id IS NULL/);
+    expect(idx.rows[0].indexdef).not.toMatch(/UNIQUE/i);
+  });
+
   it('returns the evidence view for about 2,000 rows within 15 seconds', async () => {
     const db = await mainSchema();
     await db.exec(PILOT);
