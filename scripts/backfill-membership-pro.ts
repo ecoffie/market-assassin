@@ -54,7 +54,7 @@ async function main() {
   for (const email of members.keys()) {
     const state = await readProState(email, {
       async readProfile(e) {
-        const { data, error } = await sb.from('user_profiles').select('access_briefings, access_team').eq('email', e).maybeSingle();
+        const { data, error } = await sb.from('user_profiles').select('access_briefings, access_team').eq('email', e).limit(1).maybeSingle();
         if (error) throw new Error(error.message);
         return data;
       },
