@@ -194,6 +194,20 @@
       },
       "incumbent": null
     },
+    "search_idv_contracts": {
+      "_meta": {
+        "count": 0,
+        "degraded": false,
+        "grounded": false,
+        "total": null
+      },
+      "contracts": [],
+      "has_next_page": false,
+      "queried": {
+        "naics": "333318"
+      },
+      "search_type": "idv_contracts"
+    },
     "search_past_contracts": {
       "_meta": {
         "count": 3,
