@@ -29,6 +29,12 @@ the code is actually fine. This ledger is the source of truth for "is fix X stil
 
 ---
 
+## 2026-11-30 — SAM entity slices land when a page repeats a UEI
+
+| Date | Area | Fix | Proof anchor | Verified | Status |
+|---|---|---|---|---|---|
+| 2026-11-30 | Data Core / SAM entity registrations | SAM's entity search listed one UEI twice on a page, so Postgres rejected each slice's `ON CONFLICT (uei)` upsert ("cannot affect row a second time"). The checkpoint then reset `last_error` to null, so all eight slices looked clean while `sam_entities.synced_at` stayed at 2026-11-27. Rows are deduped by UEI before the upsert, and a failed write keeps `status: error`, its `last_error`, and the last page that landed. | `dedupeEntityRowsByUei` / `entitySliceCheckpoint` → `src/lib/sam/entity-sync-outcome.ts` | `entity-sync-outcome.unit.test.ts`. Production Postgres log 2026-11-30 01:04 UTC (8× the error). No production write. | BUILT, NOT MERGED |
+
 ## 2026-11-21 — Sourced claims use the collector poll
 
 | Date | Area | Fix | Proof anchor | Verified | Status |
