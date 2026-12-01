@@ -36,11 +36,7 @@ CREATE TABLE IF NOT EXISTS public.pilot_outcomes (
   id                  bigserial PRIMARY KEY,
   pilot_id            text NOT NULL REFERENCES public.pilots (pilot_id),
   observed_at         timestamptz NOT NULL,
-  deliverable_ref     text,                  -- the MRR run id (isSafeMrrRunId) / report id; never raw requirement text
-  report_version      int CHECK (report_version IS NULL OR report_version > 0),  -- MRR_REPORT_VERSION that produced it
-  preset_id           text CHECK (preset_id IS NULL OR preset_id ~ '^[a-z0-9][a-z0-9-]{1,31}$'),  -- set only for a demo preset
-  -- real = confirmed requirement evidence; demo = a preset run; unclassified = legacy rows whose provenance was not recorded
-  evidence_class      text NOT NULL DEFAULT 'unclassified' CHECK (evidence_class IN ('real', 'demo', 'unclassified')),
+  deliverable_ref     text,                  -- report id / requirement hash; never raw requirement text
   outcome_type        text NOT NULL CHECK (outcome_type IN (
                         'acceptance_check',  -- a deterministic check on a delivered artifact (e.g. MRR §12 rule)
                         'buyer_decision',    -- what the buyer actually decided vs what Mindy indicated
@@ -58,59 +54,13 @@ CREATE TABLE IF NOT EXISTS public.pilot_outcomes (
   evidence_ref        text,                  -- where the proof lives (a repair-ledger row, an artifact id)
   supersedes_id       bigint REFERENCES public.pilot_outcomes (id),
   recorded_by         text NOT NULL,         -- the session or role that recorded it
-  reviewed_by         text,                  -- a SECOND person for staff-entered buyer decisions (Agent 2, 2026-11-30)
   created_at          timestamptz NOT NULL DEFAULT now(),
   -- A claim of correctness needs ground truth: pass/fail/agree/disagree must say where the truth came from.
   CONSTRAINT pilot_outcomes_truth_required CHECK (
     result IN ('unknown', 'not_applicable') OR ground_truth_source IS NOT NULL),
   CONSTRAINT pilot_outcomes_defect_on_failure CHECK (
-    result NOT IN ('fail', 'disagree') OR defect_class IS NOT NULL),
-  -- A reviewer is a second person. Blank and whitespace are not a review.
-  CONSTRAINT pilot_outcomes_second_reviewer CHECK (
-    reviewed_by IS NULL OR (btrim(reviewed_by) <> '' AND reviewed_by <> recorded_by))
+    result NOT IN ('fail', 'disagree') OR defect_class IS NOT NULL)
 );
--- CREATE TABLE IF NOT EXISTS does nothing when an earlier pilot_outcomes already exists, so the columns the
--- view needs are added explicitly. Nullable, no fabricated default, except evidence_class which is unclassified
--- until a reliable record says otherwise.
-ALTER TABLE public.pilot_outcomes ADD COLUMN IF NOT EXISTS report_version int CHECK (report_version IS NULL OR report_version > 0);
-ALTER TABLE public.pilot_outcomes ADD COLUMN IF NOT EXISTS preset_id text CHECK (preset_id IS NULL OR preset_id ~ '^[a-z0-9][a-z0-9-]{1,31}$');
-ALTER TABLE public.pilot_outcomes ADD COLUMN IF NOT EXISTS reviewed_by text;
-ALTER TABLE public.pilot_outcomes ADD COLUMN IF NOT EXISTS evidence_class text NOT NULL DEFAULT 'unclassified' CHECK (evidence_class IN ('real', 'demo', 'unclassified'));
-ALTER TABLE public.pilot_outcomes DROP CONSTRAINT IF EXISTS pilot_outcomes_second_reviewer;
-ALTER TABLE public.pilot_outcomes ADD CONSTRAINT pilot_outcomes_second_reviewer CHECK (
-  reviewed_by IS NULL OR (btrim(reviewed_by) <> '' AND reviewed_by <> recorded_by));
--- The append-only trigger blocks the one-time backfill and duplicate link, so it is dropped and restored below.
-DROP TRIGGER IF EXISTS trg_pilot_outcomes_append_only ON public.pilot_outcomes;
-DROP TRIGGER IF EXISTS trg_pilot_outcomes_no_truncate ON public.pilot_outcomes;
--- A named preset is a demo. A missing preset is not backfilled to "real": that provenance was never recorded.
-UPDATE public.pilot_outcomes SET evidence_class = 'demo'
-  WHERE preset_id IS NOT NULL AND evidence_class IS DISTINCT FROM 'demo';
--- Existing duplicate import keys stay in the table. Each later copy points at the previous row, so the evidence
--- is kept and only the earliest row remains the source import.
-WITH ranked AS (
-  SELECT id,
-         lag(id) OVER (PARTITION BY pilot_id, deliverable_ref, standard_ref, observed_at ORDER BY id) AS prev_id,
-         row_number() OVER (PARTITION BY pilot_id, deliverable_ref, standard_ref, observed_at ORDER BY id) AS n
-  FROM public.pilot_outcomes
-  WHERE deliverable_ref IS NOT NULL AND supersedes_id IS NULL
-)
-UPDATE public.pilot_outcomes o SET supersedes_id = ranked.prev_id
-FROM ranked WHERE o.id = ranked.id AND ranked.n > 1;
-DO $$ BEGIN
-  IF EXISTS (
-    SELECT 1 FROM public.pilot_outcomes
-    WHERE deliverable_ref IS NOT NULL AND supersedes_id IS NULL
-    GROUP BY pilot_id, deliverable_ref, standard_ref, observed_at
-    HAVING count(*) > 1
-  ) THEN
-    RAISE EXCEPTION 'pilot_outcomes import key is not unique; duplicate source rows were not reconciled';
-  END IF;
-END $$;
--- Source-import identity only. A review or correction (supersedes_id set) may reuse the same observed_at.
-DROP INDEX IF EXISTS public.uq_pilot_outcomes_import_key;
-CREATE UNIQUE INDEX uq_pilot_outcomes_import_key
-  ON public.pilot_outcomes (pilot_id, deliverable_ref, standard_ref, observed_at)
-  WHERE deliverable_ref IS NOT NULL AND supersedes_id IS NULL;
 CREATE INDEX IF NOT EXISTS idx_pilot_outcomes_standard ON public.pilot_outcomes (standard_ref, observed_at DESC);
 CREATE INDEX IF NOT EXISTS idx_pilot_outcomes_pilot ON public.pilot_outcomes (pilot_id, observed_at DESC);
 CREATE INDEX IF NOT EXISTS idx_pilots_agency ON public.pilots (agency, pilot_id);
@@ -144,62 +94,36 @@ DROP TRIGGER IF EXISTS trg_pilots_touch_updated_at ON public.pilots;
 CREATE TRIGGER trg_pilots_touch_updated_at BEFORE UPDATE ON public.pilots
   FOR EACH ROW EXECUTE FUNCTION public.pilots_touch_updated_at();
 
--- Confirmed real evidence only. A demo preset, or a legacy row whose provenance was never recorded, is not supporting.
--- A successor hides a row only when that successor is itself confirmed real evidence, so a demo correction cannot
--- suppress a real outcome.
+-- What feeds a standard: the CURRENT evidence (rows not superseded), bucketed per standard AND agency, so a standard
+-- is matured by evidence across ACC, VA and Navy rather than by one buyer. Unknown is never folded into a pass.
 CREATE OR REPLACE VIEW public.pilot_standard_evidence WITH (security_invoker = true) AS
 SELECT
   o.standard_ref,
   p.agency,
-  count(*) FILTER (WHERE o.evidence_class = 'real')                  AS outcomes,
-  count(*) FILTER (WHERE o.evidence_class = 'real'
-                     AND o.result IN ('pass', 'agree')
-                     AND (o.outcome_type <> 'buyer_decision'
-                          OR (o.reviewed_by IS NOT NULL AND btrim(o.reviewed_by) <> ''))) AS supporting,
-  count(*) FILTER (WHERE o.evidence_class = 'real'
-                     AND o.result IN ('fail', 'disagree')
-                     AND (o.outcome_type <> 'buyer_decision'
-                          OR (o.reviewed_by IS NOT NULL AND btrim(o.reviewed_by) <> ''))) AS contradicting,
-  count(*) FILTER (WHERE o.evidence_class = 'real'
-                     AND (o.result = 'unknown'
-                          OR (o.outcome_type = 'buyer_decision'
-                              AND (o.reviewed_by IS NULL OR btrim(o.reviewed_by) = '')
-                              AND o.result IN ('pass', 'agree', 'fail', 'disagree')))) AS unknown,
-  count(*) FILTER (WHERE o.evidence_class = 'unclassified')          AS unclassified,
-  count(DISTINCT o.pilot_id) FILTER (WHERE o.evidence_class = 'real') AS pilots,
-  min(o.observed_at) FILTER (WHERE o.evidence_class = 'real')        AS first_observed,
-  max(o.observed_at) FILTER (WHERE o.evidence_class = 'real')        AS last_observed
+  count(*)                                                        AS outcomes,
+  count(*) FILTER (WHERE o.result IN ('pass', 'agree'))           AS supporting,
+  count(*) FILTER (WHERE o.result IN ('fail', 'disagree'))        AS contradicting,
+  count(*) FILTER (WHERE o.result = 'unknown')                    AS unknown,
+  count(DISTINCT o.pilot_id)                                      AS pilots,
+  min(o.observed_at)                                              AS first_observed,
+  max(o.observed_at)                                              AS last_observed
 FROM public.pilot_outcomes o
 JOIN public.pilots p ON p.pilot_id = o.pilot_id
 WHERE o.result <> 'not_applicable'
-  AND o.preset_id IS NULL
-  AND o.evidence_class IN ('real', 'unclassified')
-  AND NOT EXISTS (
-    SELECT 1 FROM public.pilot_outcomes s
-    WHERE s.supersedes_id = o.id
-      AND s.preset_id IS NULL
-      AND s.evidence_class = o.evidence_class
-      AND s.evidence_class IN ('real', 'unclassified'))
+  AND NOT EXISTS (SELECT 1 FROM public.pilot_outcomes s WHERE s.supersedes_id = o.id)
 GROUP BY o.standard_ref, p.agency;
-
--- Supabase roles, created only when this file is applied somewhere they do not already exist.
-DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN CREATE ROLE anon NOLOGIN; END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN CREATE ROLE service_role NOLOGIN BYPASSRLS; END IF;
-END $$;
 
 ALTER TABLE public.pilots ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.pilot_outcomes ENABLE ROW LEVEL SECURITY;
 -- House convention: FORCE, so not even the table owner bypasses RLS (20261129_orbital_status.sql).
 ALTER TABLE public.pilots FORCE ROW LEVEL SECURITY;
 ALTER TABLE public.pilot_outcomes FORCE ROW LEVEL SECURITY;
-REVOKE ALL ON TABLE public.pilots FROM PUBLIC, anon, authenticated, service_role;
-REVOKE ALL ON TABLE public.pilot_outcomes FROM PUBLIC, anon, authenticated, service_role;
-REVOKE ALL ON TABLE public.pilot_standard_evidence FROM PUBLIC, anon, authenticated, service_role;
-REVOKE ALL ON SEQUENCE public.pilot_outcomes_id_seq FROM PUBLIC, anon, authenticated, service_role;
-REVOKE ALL ON FUNCTION public.pilot_outcomes_append_only() FROM PUBLIC, anon, authenticated, service_role;
-REVOKE ALL ON FUNCTION public.pilots_touch_updated_at() FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON TABLE public.pilots FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON TABLE public.pilot_outcomes FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON TABLE public.pilot_standard_evidence FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON SEQUENCE public.pilot_outcomes_id_seq FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.pilot_outcomes_append_only() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.pilots_touch_updated_at() FROM PUBLIC, anon, authenticated;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.pilots TO service_role;
 GRANT SELECT, INSERT ON TABLE public.pilot_outcomes TO service_role;
 GRANT SELECT ON TABLE public.pilot_standard_evidence TO service_role;

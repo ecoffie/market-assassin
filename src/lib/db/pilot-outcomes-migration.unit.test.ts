@@ -1,69 +1,40 @@
 /**
- * Behaviour of supabase/migrations/20261130_pilot_outcomes.sql against a throwaway in-process Postgres.
- * The file is NOT applied to any shared or production database.
+ * Behaviour of the pilot-outcomes migrations against a throwaway in-process Postgres.
+ * 20261130 is main's file, unchanged. 20261201 is the upgrade. Neither file is applied
+ * to any shared or production database.
  */
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { PGlite } from '@electric-sql/pglite';
 
-const MIGRATION = readFileSync('supabase/migrations/20261130_pilot_outcomes.sql', 'utf8');
-
-const OLD_SHAPE = `
-CREATE TABLE public.pilots (
-  pilot_id text PRIMARY KEY,
-  agency text NOT NULL,
-  buyer_org_key text NOT NULL,
-  buyer_kind text NOT NULL DEFAULT 'government_buyer',
-  product text NOT NULL,
-  status text NOT NULL DEFAULT 'active',
-  created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now()
-);
-CREATE TABLE public.pilot_outcomes (
-  id bigserial PRIMARY KEY,
-  pilot_id text NOT NULL REFERENCES public.pilots (pilot_id),
-  observed_at timestamptz NOT NULL,
-  deliverable_ref text,
-  outcome_type text NOT NULL,
-  standard_ref text NOT NULL,
-  result text NOT NULL,
-  ground_truth_source text,
-  defect_class text,
-  supersedes_id bigint REFERENCES public.pilot_outcomes (id),
-  recorded_by text NOT NULL,
-  created_at timestamptz NOT NULL DEFAULT now()
-);`;
+const MAIN = readFileSync('supabase/migrations/20261130_pilot_outcomes.sql', 'utf8');
+const UPGRADE = readFileSync('supabase/migrations/20261201_pilot_outcomes_upgrade.sql', 'utf8');
 
 let pg: PGlite | undefined;
 afterEach(async () => { await pg?.close(); pg = undefined; });
 
-async function fresh(): Promise<PGlite> {
+async function open(): Promise<PGlite> {
   pg = new PGlite();
-  await pg.exec(MIGRATION);
-  return pg;
-}
-
-async function upgraded(): Promise<PGlite> {
-  pg = new PGlite();
+  // Main's file revokes from these roles. Supabase already has them; PGlite does not.
   await pg.exec(`
     CREATE ROLE anon NOLOGIN;
     CREATE ROLE authenticated NOLOGIN;
     CREATE ROLE service_role NOLOGIN BYPASSRLS;
   `);
-  await pg.exec(OLD_SHAPE);
-  await pg.exec(`
-    INSERT INTO public.pilots (pilot_id, agency, buyer_org_key, product)
-    VALUES ('acc-orlando-mrr-2026', 'ACC', 'N00189', 'mrr');
-    INSERT INTO public.pilot_outcomes
-      (pilot_id, observed_at, deliverable_ref, outcome_type, standard_ref, result, recorded_by)
-    VALUES
-      ('acc-orlando-mrr-2026', '2026-11-01T00:00:00Z', 'run-1', 'acceptance_check', 'MRR-§12', 'unknown', 'recorder'),
-      ('acc-orlando-mrr-2026', '2026-11-01T00:00:00Z', 'run-1', 'acceptance_check', 'MRR-§12', 'unknown', 'recorder');
-    GRANT ALL ON TABLE public.pilot_outcomes TO service_role;
-    GRANT UPDATE (recorded_by) ON TABLE public.pilot_outcomes TO service_role;
-  `);
-  await pg.exec(MIGRATION);
   return pg;
+}
+
+/** The schema main's applied migration actually creates, including its view. */
+async function mainSchema(): Promise<PGlite> {
+  const db = await open();
+  await db.exec(MAIN);
+  return db;
+}
+
+async function fresh(): Promise<PGlite> {
+  const db = await mainSchema();
+  await db.exec(UPGRADE);
+  return db;
 }
 
 async function rejects(db: PGlite, sql: string): Promise<string> {
@@ -75,7 +46,19 @@ async function rejects(db: PGlite, sql: string): Promise<string> {
   }
 }
 
+const PILOT = `INSERT INTO public.pilots (pilot_id, agency, buyer_org_key, product)
+  VALUES ('acc-orlando-mrr-2026', 'ACC', 'N00189', 'mrr')`;
+
 describe('pilot outcomes migration', () => {
+  it('leaves the already-applied 20261130 file as main wrote it', () => {
+    expect(MAIN).not.toContain('evidence_class');
+    expect(MAIN).not.toContain('DROP VIEW');
+    expect(MAIN).toContain('CREATE OR REPLACE VIEW public.pilot_standard_evidence');
+    expect(UPGRADE).toContain('DROP VIEW IF EXISTS public.pilot_standard_evidence');
+    expect(UPGRADE).not.toContain('UPDATE public.pilot_outcomes');
+    expect(UPGRADE).not.toContain('DROP TRIGGER IF EXISTS trg_pilot_outcomes_append_only');
+  });
+
   it('a fresh database has the columns, the evidence view, and only the intended service-role grants', async () => {
     const db = await fresh();
     const cols = await db.query<{ column_name: string }>(
@@ -96,36 +79,48 @@ describe('pilot outcomes migration', () => {
     expect(anon.rows).toEqual([]);
   });
 
-  it('replaying the migration on a fresh database does not fail', async () => {
+  it('replaying the upgrade on a fresh database does not fail', async () => {
     const db = await fresh();
-    await db.exec(MIGRATION);
+    await db.exec(UPGRADE);
     const cols = await db.query(`SELECT count(*)::int AS n FROM information_schema.columns
       WHERE table_name = 'pilot_outcomes' AND column_name = 'reviewed_by'`);
     expect(cols.rows[0]).toEqual({ n: 1 });
   });
 
-  it('an existing table without the new columns gains them, keeps both duplicate rows, and still installs the view', async () => {
-    const db = await upgraded();
-    const cols = await db.query<{ column_name: string }>(
-      `SELECT column_name FROM information_schema.columns
-       WHERE table_name = 'pilot_outcomes' AND column_name IN ('report_version', 'preset_id', 'reviewed_by')
-       ORDER BY column_name`);
-    expect(cols.rows.map((r) => r.column_name)).toEqual(['preset_id', 'report_version', 'reviewed_by']);
+  it('upgrades the schema main\'s real file created, keeps both duplicate rows, and counts the earliest once', async () => {
+    const db = await mainSchema();
+    await db.exec(`
+      ${PILOT};
+      INSERT INTO public.pilot_outcomes
+        (pilot_id, observed_at, deliverable_ref, outcome_type, standard_ref, result, recorded_by)
+      VALUES
+        ('acc-orlando-mrr-2026', '2026-11-01T00:00:00Z', 'run-1', 'acceptance_check', 'MRR-§12', 'unknown', 'recorder'),
+        ('acc-orlando-mrr-2026', '2026-11-01T00:00:00Z', 'run-1', 'acceptance_check', 'MRR-§12', 'unknown', 'recorder');
+    `);
+    await db.exec(UPGRADE);
     const kept = await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM public.pilot_outcomes`);
     expect(kept.rows[0].n).toBe(2);
     const open = await db.query<{ n: number }>(
       `SELECT count(*)::int AS n FROM public.pilot_outcomes WHERE supersedes_id IS NULL`);
-    expect(open.rows[0].n).toBe(1);
+    expect(open.rows[0].n).toBe(2);
     const evidence = await db.query<{ unclassified: number; supporting: number }>(
       `SELECT unclassified::int, supporting::int FROM public.pilot_standard_evidence`);
     expect(evidence.rows[0]).toEqual({ unclassified: 1, supporting: 0 });
+    const rewritten = await rejects(db, `UPDATE public.pilot_outcomes SET recorded_by = 'other' WHERE id = 1`);
+    expect(rewritten).toMatch(/append-only/);
   });
 
   it('a correction may reuse the import key, and a second source row with that key may not', async () => {
-    const db = await upgraded();
-    const source = await db.query<{ id: string }>(
-      `SELECT o.id FROM public.pilot_outcomes o
-       WHERE NOT EXISTS (SELECT 1 FROM public.pilot_outcomes s WHERE s.supersedes_id = o.id)`);
+    const db = await mainSchema();
+    await db.exec(`
+      ${PILOT};
+      INSERT INTO public.pilot_outcomes
+        (pilot_id, observed_at, deliverable_ref, outcome_type, standard_ref, result, recorded_by)
+      VALUES
+        ('acc-orlando-mrr-2026', '2026-11-01T00:00:00Z', 'run-1', 'acceptance_check', 'MRR-§12', 'unknown', 'recorder');
+    `);
+    await db.exec(UPGRADE);
+    const source = await db.query<{ id: string }>(`SELECT id FROM public.pilot_outcomes`);
     await db.exec(`INSERT INTO public.pilot_outcomes
       (pilot_id, observed_at, deliverable_ref, outcome_type, standard_ref, result, recorded_by, evidence_class, supersedes_id)
       VALUES ('acc-orlando-mrr-2026', '2026-11-01T00:00:00Z', 'run-1', 'correction', 'MRR-§12', 'unknown', 'reviewer', 'real', ${source.rows[0].id})`);
@@ -134,13 +129,42 @@ describe('pilot outcomes migration', () => {
       VALUES ('acc-orlando-mrr-2026', '2026-11-01T00:00:00Z', 'run-1', 'acceptance_check', 'MRR-§12', 'unknown', 'recorder', 'real')`);
     expect(dup).toMatch(/duplicate key|uq_pilot_outcomes_import_key/);
     const n = await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM public.pilot_outcomes`);
-    expect(n.rows[0].n).toBe(3);
+    expect(n.rows[0].n).toBe(2);
   });
 
-  it('a blank or self reviewer is rejected, and an unreviewed buyer decision is unknown rather than supporting', async () => {
+  it('upgrades when a legacy duplicate already has a correction pointing at it, and does not rewrite those rows', async () => {
+    const db = await mainSchema();
+    await db.exec(`
+      ${PILOT};
+      INSERT INTO public.pilot_outcomes
+        (pilot_id, observed_at, deliverable_ref, outcome_type, standard_ref, result, recorded_by)
+      VALUES
+        ('acc-orlando-mrr-2026', '2026-11-01T00:00:00Z', 'run-1', 'acceptance_check', 'MRR-§12', 'unknown', 'recorder'),
+        ('acc-orlando-mrr-2026', '2026-11-01T00:00:00Z', 'run-1', 'acceptance_check', 'MRR-§12', 'unknown', 'recorder'),
+        ('acc-orlando-mrr-2026', '2026-11-01T00:00:00Z', 'run-1', 'acceptance_check', 'MRR-§12', 'unknown', 'recorder');
+    `);
+    const ids = await db.query<{ id: string }>(`SELECT id::text FROM public.pilot_outcomes ORDER BY id`);
+    const duplicateId = ids.rows[1].id;
+    await db.exec(`INSERT INTO public.pilot_outcomes
+      (pilot_id, observed_at, deliverable_ref, outcome_type, standard_ref, result, recorded_by, supersedes_id)
+      VALUES ('acc-orlando-mrr-2026', '2026-11-01T00:00:00Z', 'run-1', 'correction', 'MRR-§12', 'unknown', 'reviewer', ${duplicateId})`);
+    await db.exec(UPGRADE);
+    const rows = await db.query<{ id: string; supersedes_id: string | null }>(
+      `SELECT id::text, supersedes_id::text FROM public.pilot_outcomes ORDER BY id`);
+    expect(rows.rows).toEqual([
+      { id: ids.rows[0].id, supersedes_id: null },
+      { id: ids.rows[1].id, supersedes_id: null },
+      { id: ids.rows[2].id, supersedes_id: null },
+      { id: String(Number(ids.rows[2].id) + 1), supersedes_id: duplicateId },
+    ]);
+    const evidence = await db.query<{ unclassified: number; supporting: number }>(
+      `SELECT unclassified::int, supporting::int FROM public.pilot_standard_evidence`);
+    expect(evidence.rows[0]).toEqual({ unclassified: 2, supporting: 0 });
+  });
+
+  it('rejects a blank reviewer, a self reviewer, and a reviewer who is the recorder in another case', async () => {
     const db = await fresh();
-    await db.exec(`INSERT INTO public.pilots (pilot_id, agency, buyer_org_key, product)
-      VALUES ('acc-orlando-mrr-2026', 'ACC', 'N00189', 'mrr')`);
+    await db.exec(PILOT);
     const blank = await rejects(db, `INSERT INTO public.pilot_outcomes
       (pilot_id, observed_at, outcome_type, standard_ref, result, ground_truth_source, recorded_by, reviewed_by, evidence_class)
       VALUES ('acc-orlando-mrr-2026', now(), 'buyer_decision', 'MRR-§12', 'pass', 'buyer_feedback', 'recorder', '   ', 'real')`);
@@ -149,6 +173,14 @@ describe('pilot outcomes migration', () => {
       (pilot_id, observed_at, outcome_type, standard_ref, result, ground_truth_source, recorded_by, reviewed_by, evidence_class)
       VALUES ('acc-orlando-mrr-2026', now(), 'buyer_decision', 'MRR-§12', 'pass', 'buyer_feedback', 'recorder', 'recorder', 'real')`);
     expect(self).toMatch(/pilot_outcomes_second_reviewer/);
+    const spaced = await rejects(db, `INSERT INTO public.pilot_outcomes
+      (pilot_id, observed_at, outcome_type, standard_ref, result, ground_truth_source, recorded_by, reviewed_by, evidence_class)
+      VALUES ('acc-orlando-mrr-2026', now(), 'buyer_decision', 'MRR-§12', 'pass', 'buyer_feedback', 'REC', ' rec', 'real')`);
+    expect(spaced).toMatch(/pilot_outcomes_second_reviewer/);
+    const cased = await rejects(db, `INSERT INTO public.pilot_outcomes
+      (pilot_id, observed_at, outcome_type, standard_ref, result, ground_truth_source, recorded_by, reviewed_by, evidence_class)
+      VALUES ('acc-orlando-mrr-2026', now(), 'buyer_decision', 'MRR-§12', 'pass', 'buyer_feedback', 'rec', 'REC', 'real')`);
+    expect(cased).toMatch(/pilot_outcomes_second_reviewer/);
     await db.exec(`INSERT INTO public.pilot_outcomes
       (pilot_id, observed_at, outcome_type, standard_ref, result, ground_truth_source, recorded_by, evidence_class)
       VALUES ('acc-orlando-mrr-2026', now(), 'buyer_decision', 'MRR-§12', 'pass', 'buyer_feedback', 'recorder', 'real')`);
@@ -159,8 +191,7 @@ describe('pilot outcomes migration', () => {
 
   it('a demo correction does not hide a real outcome, and an unclassified legacy row is not supporting', async () => {
     const db = await fresh();
-    await db.exec(`INSERT INTO public.pilots (pilot_id, agency, buyer_org_key, product)
-      VALUES ('acc-orlando-mrr-2026', 'ACC', 'N00189', 'mrr')`);
+    await db.exec(PILOT);
     await db.exec(`INSERT INTO public.pilot_outcomes
       (pilot_id, observed_at, outcome_type, standard_ref, result, ground_truth_source, recorded_by, evidence_class)
       VALUES ('acc-orlando-mrr-2026', now(), 'acceptance_check', 'MRR-§12', 'pass', 'automated_check', 'recorder', 'real')`);
@@ -180,7 +211,12 @@ describe('pilot outcomes migration', () => {
   });
 
   it('service_role keeps only select and insert, and anon cannot read the table', async () => {
-    const db = await upgraded();
+    const db = await mainSchema();
+    await db.exec(`
+      GRANT ALL ON TABLE public.pilot_outcomes TO service_role;
+      GRANT UPDATE (recorded_by) ON TABLE public.pilot_outcomes TO service_role;
+    `);
+    await db.exec(UPGRADE);
     const privs = await db.query<{ privilege_type: string }>(
       `SELECT DISTINCT privilege_type FROM information_schema.column_privileges
        WHERE grantee = 'service_role' AND table_name = 'pilot_outcomes' ORDER BY privilege_type`);
