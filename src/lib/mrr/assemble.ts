@@ -11,7 +11,7 @@
  */
 import { naicsBasisWithAwardEvidence, type Section5 } from './section-5-taxonomy';
 import type { Section9 } from './section-9-history';
-import type { Section11 } from './section-11-suppliers';
+import { sizeCoverageField, type Section11 } from './section-11-suppliers';
 import type { Section12 } from './section-12-rule-of-two';
 import type { Section15 } from './section-15-intel';
 import type { Section16 } from './section-16-conclusions';
@@ -140,7 +140,7 @@ function fillSection15(blocks: string[], collector: EvidenceCollector, s15: Sect
       '(template item b) remains Phase 2 / KO-owned and is not asserted here.',
     ),
     paragraph(`Coded market (primary): ${coded.text.replace(/\.$/, '')}. Basis: ${s15.codedMarketBasis}.`),
-    paragraph(`Exact-phrase measure (the narrower earlier figure: a lower bound on spending for work described by this exact phrase, not limited to the codes above; it may be zero): ${total.text}. Measurement basis: ${s15.marketBasis}`),
+    paragraph(`Exact-phrase measure (the earlier exact-phrase figure: a lower bound on spending for work described by this exact phrase, not limited to the codes above; it may be zero): ${total.text}. Measurement basis: ${s15.marketBasis}`),
     paragraph(`NAICS composition of the exact-phrase measure: ${composition.text}`),
     paragraph(`Supplier concentration: ${conc.text}`),
     paragraph(`Market diversity: ${div.text}`),
@@ -258,6 +258,17 @@ function fillSection11(blocks: string[], collector: EvidenceCollector, s11: Sect
     tblIdx = findTableIndexAfter(blocks, anchor);
   }
 
+  // MRR-07 / MRR-08: above the table, what the list is (sources identified, not contacted) and how much SAM size data
+  // exists here, so an empty table never reads as an empty market.
+  const coverage = collector.render('§11 SAM size-data coverage', sizeCoverageField(s11));
+  blocks.splice(
+    tblIdx,
+    0,
+    paragraph('Sources identified from public data (SAM registrations and USASpending awards). None of these firms has been contacted.'),
+    paragraph(coverage.text),
+  );
+  tblIdx += 2;
+
   const original = blocks[tblIdx];
   const header = withRowProps(tableRows(original)[0], { header: true, cantSplit: true });
   // Template vendor table: Vendor · CAGE · Size · Location · POC · Capability (sum 9360)
@@ -312,7 +323,8 @@ function fillSection11(blocks: string[], collector: EvidenceCollector, s11: Sect
           tableCell(concise(cage), WIDTHS[1]),
           tableCell(sizeCell, WIDTHS[2]),
           tableCell(concise(loc), WIDTHS[3]),
-          tableCell(concise(poc), WIDTHS[4]),
+          // MRR-08: SAM publishes no POC email/phone; a missing name is the preparer's to complete, not "Unknown".
+          tableCell(poc.state === 'unknown' ? '[To be completed by preparer]' : poc.text, WIDTHS[4]),
           tableCell(capText, WIDTHS[5]),
         ],
         { cantSplit: true },
