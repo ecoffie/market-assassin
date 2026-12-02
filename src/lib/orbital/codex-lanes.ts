@@ -286,7 +286,7 @@ function finish(id: CodexLaneId, name: string, bag: Bag, unsupported: CodexUnsup
   if (!bag.sawAssignment && !activity && !bag.sawCompletion && !blocked) state = 'unknown';
   else if (blocked) state = 'blocked';
   else if (working) state = 'working';
-  else if (bag.sawCompletion) state = 'inactive';
+  else if (bag.sawCompletion) state = bag.assignments.length ? 'assigned' : 'inactive';
   else if (activity) state = bag.assignments.length ? 'assigned' : 'inactive';
   else if (bag.sawAssignment) state = 'assigned';
   const evidence: CodexEvidence[] | CodexUnknown = bag.evidence.length ? dedupeEvidence(bag.evidence) : bag.evidenceUnread ? unk(bag.evidenceUnread) : [];
@@ -296,6 +296,7 @@ function finish(id: CodexLaneId, name: string, bag: Bag, unsupported: CodexUnsup
     : state === 'blocked' ? `Blocked. ${bag.blockers[0]}`
     : state === 'working' && activity ? `Confirmed activity: ${activity.source}`
     : state === 'assigned' && activityField && typeof activityField === 'object' && 'unknown' in activityField ? `Assigned. Activity is unknown. ${activityField.reason}`
+    : state === 'assigned' && bag.sawCompletion ? 'Assigned. Completion evidence is on the lane. This is not in-progress work.'
     : state === 'assigned' && activity ? `Assigned. Last confirmed activity is older than ${WORKING_WINDOW_MS / 60_000} minutes: ${activity.source}`
     : state === 'assigned' ? 'Assigned. No confirmed activity event yet.'
     : state === 'inactive' && bag.sawCompletion ? 'No active assignment. Completion evidence is on the lane. This is not in-progress work.'

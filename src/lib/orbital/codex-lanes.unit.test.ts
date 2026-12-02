@@ -90,6 +90,21 @@ describe('lane A is a Codex Cloud issue, not a review and not local Codex', () =
     ]));
   });
 
+  it('an open Codex Cloud issue stays assigned after a related pull request merges green', () => {
+    const cloud = lane(snap({
+      issues: [{ number: 10, title: '[Codex Cloud] wire the lanes', labels: [], state: 'open', htmlUrl: 'https://github.com/ecoffie/market-assassin/issues/10', createdAt: OLD, body: '' }],
+      comments: { 10: [], 4: [] }, links: { 10: [] }, commits: { 4: [] }, reviewComments: { 4: [] },
+      prs: [pull({ number: 4, body: 'Fixes #10', state: 'closed', merged: true, closedAt: OLD, verify: 'success', verifyRun: { id: 99, htmlUrl: 'https://github.com/ecoffie/market-assassin/runs/99', at: OLD }, headSha: SHA })],
+    }), 'cloud');
+    expect(cloud.state).toBe('assigned');
+    expect(cloud.assignments.map((a) => a.number)).toEqual([10]);
+    expect(cloud.reason).not.toMatch(/No active assignment/);
+    expect(cloud.evidence).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: 'check', ref: 'verify 99' }),
+      expect.objectContaining({ kind: 'commit', ref: SHA }),
+    ]));
+  });
+
   it('a merged pull request whose verify was not read is not completion evidence', () => {
     const cloud = lane(snap({
       issues: [{ number: 10, title: '[Codex Cloud] wire the lanes', labels: [], state: 'open', htmlUrl: null, createdAt: OLD, body: '' }],
@@ -140,8 +155,9 @@ describe('lane B is an @codex review, and lane C is an explicit local assignment
       comments: { 9: [comment({ id: 1, at: OLD, body: '@codex review' })] },
       reviews: { 9: [{ id: 77, at: RECENT, userLogin: CODEX_BOT, userType: 'Bot', commitSha: SHA, body: `${marker('completed')}\nCodex Review Summary`, state: 'commented', htmlUrl: 'https://github.com/ecoffie/market-assassin/pull/9#pullrequestreview-77' }] },
     }), 'review');
-    expect(review.state).toBe('inactive');
-    expect(review.reason).toMatch(/No active assignment/);
+    expect(review.state).toBe('assigned');
+    expect(review.reason).toMatch(/Completion evidence/);
+    expect(review.reason).not.toMatch(/No active assignment/);
     expect(review.evidence).toEqual(expect.arrayContaining([
       expect.objectContaining({ kind: 'review', ref: 'review 77' }),
       expect.objectContaining({ kind: 'commit', ref: SHA }),
