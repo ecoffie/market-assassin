@@ -105,6 +105,37 @@ describe('lane A is a Codex Cloud issue, not a review and not local Codex', () =
     ]));
   });
 
+  it('a review completion comment does not make the Cloud lane working', () => {
+    const cloud = lane(snap({
+      prs: [pull({ number: 1, headRef: 'codex/open', state: 'open', createdAt: OLD })],
+      comments: { 1: [botComment(9, RECENT, `${marker('completed')}\nReview summary`)] },
+      commits: { 1: [] },
+      reviewComments: { 1: [] },
+    }), 'cloud');
+    expect(cloud.state).toBe('assigned');
+    expect(cloud.state).not.toBe('working');
+    expect(cloud.activity == null || (typeof cloud.activity === 'object' && !('source' in cloud.activity && String(cloud.activity.source).includes('comment 9')))).toBe(true);
+  });
+
+  it('an open codex pull request stays current when the Cloud issue it names is closed', () => {
+    const base = {
+      issues: [{ number: 10, title: '[Codex Cloud] old', labels: [] as string[], state: 'closed' as const, htmlUrl: 'https://github.com/ecoffie/market-assassin/issues/10', createdAt: OLD, body: '' }],
+      comments: { 10: [], 4: [] },
+      links: { 10: [] },
+      reviewComments: { 4: [] },
+    };
+    const assigned = lane(snap({ ...base, prs: [pull({ number: 4, body: 'Fixes #10', headRef: 'codex/lanes', state: 'open', createdAt: OLD })], commits: { 4: [] } }), 'cloud');
+    expect(assigned.assignments.map((a) => a.number)).toEqual([4]);
+    expect(assigned.state).toBe('assigned');
+    const working = lane(snap({
+      ...base,
+      prs: [pull({ number: 4, body: 'Fixes #10', headRef: 'codex/lanes', state: 'open', createdAt: OLD })],
+      commits: { 4: [{ sha: 'abc123', at: RECENT, message: 'still going', authorLogin: CODEX_BOT, htmlUrl: null }] },
+    }), 'cloud');
+    expect(working.assignments.map((a) => a.number)).toEqual([4]);
+    expect(working.state).toBe('working');
+  });
+
   it('a fresh commit on one Cloud pull request stays working when another Cloud pull request merged later', () => {
     const cloud = lane(snap({
       prs: [

@@ -197,6 +197,10 @@ function localAssignment(text: string | null | undefined): boolean {
 
 const MARKER = /<!--\s*codex-review-state:v1\s+(\{[\s\S]*?\})\s*-->/g;
 interface ReviewMarker { status: string; sha: string | null; unresolved: boolean | null }
+/** A connector review summary is review-lane traffic, not Cloud engineering activity. */
+function reviewReply(body: string): boolean {
+  return reviewMarker(body) != null || reviewStarted(body) || /review completed/i.test(body);
+}
 function reviewMarker(body: string): ReviewMarker | 'invalid' | null {
   const all = [...body.matchAll(MARKER)];
   if (!all.length) return null;
@@ -431,15 +435,22 @@ function cloudLane(snap: CodexSnapshot, now: number): CodexLane {
   for (const issue of cloudIssues) if (issue.state === 'open') issueItem(issue);
   const referenced = new Set<number>();
   if (prs) {
-    for (const p of prs) if (issueMentions(`${p.title}\n${p.body ?? ''}`).some((id) => cloudNums.has(id))) referenced.add(p.number);
+    for (const p of prs) {
+      const mentioned = issueMentions(`${p.title}\n${p.body ?? ''}`).filter((id) => cloudNums.has(id));
+      if (mentioned.some((id) => cloudIssues.find((i) => i.number === id)?.state === 'open')) referenced.add(p.number);
+    }
   } else unsupported.push({ field: 'pull_requests', reason: 'Pull requests were not read' });
   if (prs) for (const p of prs) if (isCloudPull(p) && !referenced.has(p.number)) prItem(p);
 
-  const targetsFor = (p: CodexPull, hitsIssue: boolean): Item[] => {
-    if (!hitsIssue) return [prItem(p)];
+  const targetsFor = (p: CodexPull, hitsOpenIssue: boolean): Item[] => {
     const ids = issueMentions(`${p.title}\n${p.body ?? ''}`).filter((id) => cloudNums.has(id));
-    const found = ids.map((id) => cloudIssues.find((i) => i.number === id)).filter((i): i is CodexIssue => !!i).map(issueItem);
-    return found.length ? found : [prItem(p)];
+    const found = ids.map((id) => cloudIssues.find((i) => i.number === id)).filter((i): i is CodexIssue => !!i);
+    const openFound = found.filter((i) => i.state === 'open');
+    if (hitsOpenIssue && openFound.length) return openFound.map(issueItem);
+    // An open Cloud pull request stays current work even when every issue it names is closed.
+    if (prIsOpen(p) && isCloudPull(p)) return [prItem(p)];
+    const closedFound = found.filter((i) => i.state !== 'open');
+    return closedFound.length ? closedFound.map(issueItem) : [prItem(p)];
   };
   const touch = (p: CodexPull, hitsIssue: boolean) => {
     const targets = targetsFor(p, hitsIssue);
@@ -459,7 +470,7 @@ function cloudLane(snap: CodexSnapshot, now: number): CodexLane {
     const comments = snap.comments === null ? null : snap.comments[p.number];
     if (snap.comments === null || comments == null) for (const item of targets) noteItem(item, `comments on #${p.number} were not read`);
     else for (const c of comments) {
-      if (!bot(c.userLogin, c.userType) || reviewRequest(c.body)) continue;
+      if (!bot(c.userLogin, c.userType) || reviewRequest(c.body) || reviewReply(c.body)) continue;
       for (const item of targets) {
         item.activities.push({ at: c.at, source: `issue_comment ${c.id} by ${CODEX_BOT}` });
         commentBlockers(item, c);
@@ -485,7 +496,7 @@ function cloudLane(snap: CodexSnapshot, now: number): CodexLane {
     const comments = snap.comments === null ? null : snap.comments[issue.number];
     if (snap.comments === null || comments == null) noteItem(item, `comments on issue #${issue.number} were not read`);
     else for (const c of comments) {
-      if (!bot(c.userLogin, c.userType) || reviewRequest(c.body)) continue;
+      if (!bot(c.userLogin, c.userType) || reviewRequest(c.body) || reviewReply(c.body)) continue;
       item.activities.push({ at: c.at, source: `issue_comment ${c.id} by ${CODEX_BOT}` });
       commentBlockers(item, c);
     }
@@ -494,8 +505,9 @@ function cloudLane(snap: CodexSnapshot, now: number): CodexLane {
     else for (const l of links) item.activities.push({ at: l.at, source: `${l.source} ${l.kind} ${l.ref}` });
   }
   if (prs) for (const p of prs) {
-    const hits = issueMentions(`${p.title}\n${p.body ?? ''}`).some((id) => cloudNums.has(id));
-    if (hits || isCloudPull(p)) touch(p, hits);
+    const mentioned = issueMentions(`${p.title}\n${p.body ?? ''}`).filter((id) => cloudNums.has(id));
+    const hitsOpen = mentioned.some((id) => cloudIssues.find((i) => i.number === id)?.state === 'open');
+    if (hitsOpen || isCloudPull(p) || mentioned.length) touch(p, hitsOpen);
   }
   const blockersUnread = snap.comments === null && snap.reviewComments === null && (prs === null || prs.every((p) => p.verify === 'unread'));
   const openCount = [...items.values()].filter((i) => i.open && i.assignment).length;
