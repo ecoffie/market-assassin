@@ -138,7 +138,7 @@ export function findingLead(r: Pick<MarketResearchResult, 'capableDepth' | 'mark
   const n = r.capableDepth;
   const emerging = Math.max(0, r.marketDepth - r.capableDepth);
   const found = `Market research identified ${n} small business${n === 1 ? '' : 'es'} with demonstrated capability (recent relevant award history) for this requirement`
-    + (emerging > 0 ? `, plus ${emerging} emerging firm${emerging === 1 ? '' : 's'} without proven performance that ${emerging === 1 ? 'does' : 'do'} not count toward the Rule of Two` : '')
+    + (emerging > 0 ? `, plus ${emerging} emerging firm${emerging === 1 ? '' : 's'} with limited or no award history in this NAICS that ${emerging === 1 ? 'does' : 'do'} not count toward the Rule of Two` : '')
     + '.';
   if (r.ruleOfTwoDetermination === 'met') {
     return `${found} Based on this analysis, the Rule of Two is MET — there is a reasonable expectation of receiving offers from two or more responsible small business concerns at fair market prices.`;
