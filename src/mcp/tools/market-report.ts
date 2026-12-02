@@ -510,7 +510,7 @@ export async function gatherMarketEvidence(input: MarketReportInput): Promise<Ma
   // nor the required measurement.
   const pinnedPsc = coverage?.pinnedPscCodes?.length ? coverage.pinnedPscCodes : null;
   const pinnedOutcome: SectionOutcome<Awaited<ReturnType<typeof codeMarketSize>>> = pinnedPsc
-    ? await runSection(codeMarketSize({ pscCodes: pinnedPsc, agency: agency || undefined, strict: true }), (m) => !!m && (m.totalMarket ?? 0) > 0)
+    ? await runSection(codeMarketSize({ pscCodes: pinnedPsc, agency: agency || undefined, strict: true }), (m) => !!m && typeof m.totalMarket === 'number' && m.totalMarket > 0)
     : { status: 'empty', value: null };
   const pinnedSize = pinnedPsc ? pinnedOutcome.value : null;
   const marketSize = pinnedPsc ? pinnedSize : keyword ? coverage : codeSizeOutcome.value;
