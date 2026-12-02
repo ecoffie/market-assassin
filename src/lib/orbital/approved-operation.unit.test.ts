@@ -222,6 +222,27 @@ describe('runApprovedOperation', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
+  it('a thrown final write still returns evidence-not-saved with the redacted status and result', async () => {
+    const inner = memoryOperationStore();
+    const store: OperationStore = {
+      insert: (row) => inner.insert(row),
+      read: (key) => inner.read(key),
+      compareAndSet: async () => { throw new Error(`write failed ${SECRET}`); },
+    };
+    const fetchImpl = vi.fn(async () => new Response(`ran ${SECRET}`, { status: 200 }));
+    // A rethrow from the catch fails this await. Dropping `evidence` fails the field checks below.
+    const result = await run(store, fetchImpl);
+    expect(result.ok).toBe(false);
+    if (result.ok || result.code !== 'evidence-not-saved') throw new Error('expected evidence-not-saved');
+    expect(result.evidence).toMatchObject({ http_status: 200, outcome: 'ok' });
+    expect(result.evidence.result).toContain('[redacted]');
+    expect(result.evidence.result).not.toContain(SECRET);
+    expect(result.message).toContain('[redacted]');
+    expect(result.message).not.toContain(SECRET);
+    expect(JSON.stringify(result)).not.toContain(SECRET);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
   it('calls the fixed entity pull and records redacted evidence without the email', async () => {
     const store = memoryOperationStore();
     const leaked = `ok ${SECRET} contact person@example.com phone 202-555-0100 ${'x'.repeat(900)}`;
@@ -373,6 +394,57 @@ describe('runApprovedOperation', () => {
     expect(inserts).toBe(1);
     expect(fetchImpl).not.toHaveBeenCalled();
     expect(existing.data).toEqual({ result: 'kept' });
+  });
+
+  it('the final supabase write filters on data->>claim_id', async () => {
+    const eqs: Array<[string, string]> = [];
+    let written: OrbitalItemRow | null = null;
+    const client = {
+      from(table: string) {
+        expect(table).toBe('orbital_status');
+        return {
+          update(row: OrbitalItemRow) {
+            written = row;
+            eqs.length = 0;
+            const api = {
+              eq(column: string, value: string) {
+                eqs.push([column, value]);
+                return api;
+              },
+              select() {
+                const claim = eqs.find(([column]) => column === 'data->>claim_id');
+                const state = eqs.find(([column]) => column === 'state');
+                const key = eqs.find(([column]) => column === 'key');
+                const matches = claim?.[1] === row.data.claim_id && state?.[1] === 'running' && key?.[1] === row.key;
+                return Promise.resolve({ data: matches ? [{ key: row.key }] : [], error: null });
+              },
+            };
+            return api;
+          },
+          insert() {
+            return Promise.resolve({ error: null });
+          },
+          select() {
+            return { eq: () => ({ maybeSingle: () => Promise.resolve({ data: null, error: null }) }) };
+          },
+        };
+      },
+    };
+    const fetchImpl = vi.fn(async () => new Response(`ran ${SECRET}`, { status: 200 }));
+    const result = await runApprovedOperation(SYNC_GOV_BUYER_ENTITIES_ID, OWNER, undefined, {
+      ...deps(memoryOperationStore(), fetchImpl),
+      store: supabaseOperationStore(client as never),
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.evidence.http_status).toBe(200);
+    expect(result.evidence.result).toContain('[redacted]');
+    expect(JSON.stringify(result)).not.toContain(SECRET);
+    expect(eqs).toContainEqual(['key', KEY]);
+    expect(eqs).toContainEqual(['state', 'running']);
+    const claim = eqs.find(([column]) => column === 'data->>claim_id');
+    expect(claim?.[1]).toBe(written?.data.claim_id);
+    expect(claim?.[1]).toMatch(/^[0-9a-f-]{36}$/i);
   });
 
   it('origin uses the site URL, never VERCEL_URL, and refuses loopback in production', () => {
