@@ -15,11 +15,14 @@
  * on awards (unlike SAM opportunity notices, where pop_state is ~36% filled).
  */
 
+import { awardRowStatus } from '@/lib/usaspending/award-status';
+import { AWARD_SEARCH_NESTED_FIELDS, awardNaics, awardPopCity, awardPopState, awardPsc, awardRecipientState } from '@/lib/usaspending/award-search-fields';
 import { isoDay } from '@/lib/usaspending/freshness';
 import { CONTRACT_CODES, IDV_CODES } from '@/lib/usaspending/award-type-codes';
 import { usaSpendingAwardingAgencyFilter } from '@/lib/usaspending/awarding-agency-filter';
 
 const API_URL = 'https://api.usaspending.gov/api/v2/search/spending_by_award/';
+const COUNT_URL = 'https://api.usaspending.gov/api/v2/search/spending_by_award_count/';
 
 // CONTRACT_CODES / IDV_CODES: shared canonical groups (cannot mix in one call).
 
@@ -73,6 +76,10 @@ export interface AwardRow {
   recipientState: string;
   /** Place of performance state (not recipient HQ). */
   popState: string;
+  /** current / ended / not_started / unknown, from this award's own start/end (a holder is current only if current). */
+  award_status?: 'current' | 'ended' | 'not_started' | 'unknown';
+  /** Place of performance city (not recipient HQ). Empty when USASpending reports none. */
+  popCity: string;
   awardType: string;
   generatedId: string;
   usaSpendingUrl: string;
@@ -84,8 +91,13 @@ export interface AwardRow {
 export interface AwardsByLocationResult {
   awards: AwardRow[];
   count: number;
-  /** Approximate matched total across the fired requests (page_metadata sum). */
-  totalEstimate: number;
+  /**
+   * Matching-award count from spending_by_award_count with the same filters, or null when that
+   * count was not returned. Never a page length. spending_by_award has no total.
+   */
+  totalEstimate: number | null;
+  /** True only when totalEstimate came from spending_by_award_count. */
+  totalIsCount: boolean;
   requestsFired: number;
   degraded: boolean;
   /** How keyword / piid_prefix were applied (server-side vs client-side), for _meta.applied_filters. */
@@ -143,6 +155,8 @@ const FIELDS = [
   'Contract Award Type',
   'Recipient State Code',
   'Place of Performance State Code',
+  // Current object-shaped names: the flat NAICS/PSC/recipient-state columns above return null (2026-11-28).
+  ...AWARD_SEARCH_NESTED_FIELDS,
   // generated_internal_id is the id the award-detail API + /award/ deep link need
   // (generated_unique_award_id is null for contracts/IDVs). Request both.
   'generated_internal_id',
@@ -151,10 +165,35 @@ const FIELDS = [
 
 interface FireResult {
   rows: AwardRow[];
-  total: number;
+  /** spending_by_award_count for these filters, or null when the count endpoint did not return one. */
+  total: number | null;
+  countIsExact: boolean;
   ok: boolean;
   scanned?: number;
   truncated?: boolean;
+}
+
+/**
+ * spending_by_award's page has no total. The count endpoint uses the same filters and returns
+ * bucket counts. A missing or failed count is null — never the page length.
+ */
+async function countMatchingAwards(filters: Record<string, unknown>, awardTypeCodes: string[]): Promise<number | null> {
+  try {
+    const resp = await fetch(COUNT_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ filters }),
+    });
+    if (!resp.ok) return null;
+    const data = await resp.json() as { results?: Record<string, unknown> };
+    const bucket = data.results;
+    if (!bucket) return null;
+    const idv = awardTypeCodes.some((c) => (IDV_CODES as readonly string[]).includes(c));
+    const n = idv ? bucket.idvs : bucket.contracts;
+    return typeof n === 'number' && Number.isFinite(n) && n >= 0 ? n : null;
+  } catch {
+    return null;
+  }
 }
 
 /** USASpending spending_by_award often returns NAICS/PSC/office/state as null
@@ -170,8 +209,10 @@ export function mapAwardRow(
 ): AwardRow {
   const gid = (c['generated_internal_id'] || c['generated_unique_award_id'] || '') as string;
   const awardId = (c['Award ID'] as string) || '';
-  const sourceNaics = String(c['NAICS Code'] || '').trim();
-  const sourcePsc = String(c['Product or Service Code'] || '').trim();
+  const naics = awardNaics(c);
+  const psc = awardPsc(c);
+  const sourceNaics = naics.code;
+  const sourcePsc = psc.code;
   const qNaics = String(filter.naics || '').trim();
   const qPsc = String(filter.psc || '').trim().toUpperCase();
   return {
@@ -186,11 +227,13 @@ export function mapAwardRow(
     subAgency: (c['Awarding Sub Agency'] as string) || '',
     awardingOffice: (c['Awarding Office'] as string) || '',
     naicsCode: sourceNaics,
-    naicsDescription: (c['NAICS Description'] as string) || '',
+    naicsDescription: naics.description,
     pscCode: sourcePsc,
-    pscDescription: (c['Product or Service Code Description'] as string) || '',
-    recipientState: (c['Recipient State Code'] as string) || '',
-    popState: (c['Place of Performance State Code'] as string) || '',
+    pscDescription: psc.description,
+    recipientState: awardRecipientState(c),
+    popState: awardPopState(c),
+    award_status: awardRowStatus((c['Start Date'] as string) || null, (c['End Date'] as string) || null),
+    popCity: awardPopCity(c),
     awardType: (c['Contract Award Type'] as string) || '',
     generatedId: gid,
     usaSpendingUrl: gid
@@ -278,12 +321,12 @@ async function fireOne(
 
   if (!scanMode) {
     const p = await fetchPage(1);
-    if (!p.ok) return { rows: [], total: 0, ok: false };
+    if (!p.ok) return { rows: [], total: null, countIsExact: false, ok: false };
     const rows = keepPrefix(p.rows);
-    // With a prefix check the server total can include non-prefix keyword hits; report what we kept
-    // unless the server total is the only signal of more rows.
-    const total = prefix ? (p.hasNext ? Math.max(rows.length, p.total ?? rows.length) : rows.length) : (p.total ?? rows.length);
-    return { rows, total, ok: true };
+    // spending_by_award has no total. The count endpoint uses these same filters. A page length is not a count.
+    const counted = await countMatchingAwards(filters, awardTypeCodes);
+    const total = counted !== null && counted >= rows.length ? counted : null;
+    return { rows, total, countIsExact: total !== null, ok: true };
   }
 
   // Scan mode: page the prefix population (batches of parallel pages), keep keyword matches.
@@ -306,8 +349,9 @@ async function fireOne(
     const last = pages[pages.length - 1];
     more = !!(last?.ok && last.hasNext);
   }
-  if (!anyOk) return { rows: [], total: 0, ok: false, scanned: 0, truncated: false };
-  return { rows: kept, total: kept.length, ok: true, scanned, truncated: more };
+  if (!anyOk) return { rows: [], total: null, countIsExact: false, ok: false, scanned: 0, truncated: false };
+  // A client-side keyword scan's kept length is not the matching total.
+  return { rows: kept, total: null, countIsExact: false, ok: true, scanned, truncated: more };
 }
 
 function locationFiltersFor(state: string | undefined, scope: StateScope): (Record<string, unknown> | null)[] {
@@ -346,13 +390,11 @@ export async function searchAwardsByLocation(opts: AwardsByLocationOptions = {})
 
   // Merge + dedupe by generatedId (fallback awardId). Keep the larger amount.
   const byId = new Map<string, AwardRow>();
-  let totalEstimate = 0;
   let anyOk = false;
   let scanned = 0;
   let scanTruncated = false;
   for (const r of results) {
     if (r.ok) anyOk = true;
-    totalEstimate += r.total;
     scanned += r.scanned ?? 0;
     if (r.truncated) scanTruncated = true;
     for (const row of r.rows) {
@@ -363,9 +405,12 @@ export async function searchAwardsByLocation(opts: AwardsByLocationOptions = {})
   }
 
   const merged = [...byId.values()].sort((a, b) => b.awardAmount - a.awardAmount).slice(0, limit);
-  // With a single request the page_metadata total is exact; when we union
-  // multiple requests it double-counts overlap, so only trust it for one job.
-  const total = results.length === 1 ? totalEstimate : Math.max(totalEstimate, merged.length);
+  // One request's spending_by_award_count is the matching total. Summing several requests
+  // (place-of-performance plus recipient, or contracts plus IDVs) double-counts, so that
+  // total is unavailable rather than a fabricated sum of page sizes.
+  const sole = results.length === 1 ? results[0] : undefined;
+  const totalIsCount = !!(sole?.ok && sole.countIsExact && typeof sole.total === 'number');
+  const total = totalIsCount ? sole!.total : null;
 
   const prefix = normalizePiidPrefix(opts.piidPrefix);
   const keyword = opts.keyword?.trim() || '';
@@ -381,6 +426,7 @@ export async function searchAwardsByLocation(opts: AwardsByLocationOptions = {})
     awards: merged,
     count: merged.length,
     totalEstimate: total,
+    totalIsCount,
     requestsFired: jobs.length,
     degraded: !anyOk,
     ...(prefix || keyword ? { textFilters } : {}),

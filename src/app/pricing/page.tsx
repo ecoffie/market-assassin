@@ -18,8 +18,11 @@
  * penalty risk and we don't have real ones yet.
  */
 import type { Metadata } from 'next';
+import { isTeamSeatPricingEnabled } from '@/lib/public-site/team-seat-pricing';
+import { teamSeatPlan } from '@/lib/billing/team-seat-plans';
 import { siteShareImages } from '@/lib/seo/share-image';
 import SimplePricing from '@/components/public-site/pricing/SimplePricing';
+import PricingInAction from '@/components/public-site/pricing/PricingInAction';
 import { appPricingFaqs } from '@/components/public-site/pricing/faqs';
 // Server component, so the credit constants are imported directly — the same values
 // /api/mcp/catalog serves as `tierCredits` and the grant cron actually pays out.
@@ -27,6 +30,12 @@ import { PRO_MONTHLY_CREDITS, SUBSCRIPTION_PLANS, TEAM_MONTHLY_CREDITS } from '@
 // Corpus counts come from ONE place — see the file header for why (they were hand-typed
 // in 32 spots and every one understated the real table by 4.3x).
 import { forecastsLabel } from '@/lib/marketing-stats';
+import { mindyDayPromoLine } from '@/lib/billing/mindy-day-annual-promo';
+
+// The Mindy Day promo line is a SERVER-side date check, so the page re-renders every 5 minutes
+// (ISR) instead of freezing whatever was true at build time. The line therefore appears and
+// disappears within 5 minutes of the window's edges (Nov 28 / Dec 6 00:00 New York).
+export const revalidate = 300;
 
 // Checkout links live in src/components/public-site/pricing/app-plan-links.ts.
 // FAQ is mirrored in JSON-LD below — same list the page renders.
@@ -40,10 +49,18 @@ const creditPlans = SUBSCRIPTION_PLANS.filter((p) => p.id !== 'agency').map((p) 
   annualPerMonthUsd: p.annual?.usdPerMonth ?? null, annualHref: p.annual?.checkoutUrl ?? null,
 }));
 
+// Team's entry price: the 2-user seat plan when the seat picker is on, else the old $499 Team.
+const TEAM_FROM_USD = teamSeatPlan(2)?.monthlyUsd ?? 249;
+const TEAM_LD_USD = isTeamSeatPricingEnabled() ? TEAM_FROM_USD : 499;
+
 export const metadata: Metadata = {
   title: 'Pricing — Pro, Team and Enterprise | Mindy',
-  description:
-    'Pro at $149/mo, Team at $499/mo, both with a 14-day free trial. Save up to 33% billed annually. GovWin runs $15K–$50K/yr.',
+  // Search snippet follows what /pricing actually shows: with the Team seat picker on, Team starts
+  // at $249/mo for 2 users and yearly is paid up front (no trial), so only Pro claims the trial.
+  // "Save on yearly plans" stays true through the Mindy Day week (2 months free) and after (33%).
+  description: isTeamSeatPricingEnabled()
+    ? `Pro at $149/mo with a 14-day free trial. Team from $${TEAM_FROM_USD}/mo for 2 users. Save on yearly plans. GovWin runs $15K–$50K/yr.`
+    : 'Pro at $149/mo, Team at $499/mo, both with a 14-day free trial. Save on yearly plans. GovWin runs $15K–$50K/yr.',
   alternates: {
     canonical: 'https://getmindy.ai/pricing',
   },
@@ -65,6 +82,7 @@ export const metadata: Metadata = {
 };
 
 export default function PricingPage() {
+  const promoLine = mindyDayPromoLine(new Date(), { proCredits: PRO_MONTHLY_CREDITS, teamCredits: TEAM_MONTHLY_CREDITS });
   // JSON-LD graph. Organization @id matches the landing + comparison
   // pages so Google consolidates brand entity. SoftwareApplication
   // offers mirror the visible price cards (Pro, Team; Enterprise is quote-only).
@@ -107,11 +125,11 @@ export default function PricingPage() {
           {
             '@type': 'Offer',
             name: 'Team',
-            price: '499',
+            price: String(TEAM_LD_USD),
             priceCurrency: 'USD',
             priceSpecification: {
               '@type': 'UnitPriceSpecification',
-              price: '499',
+              price: String(TEAM_LD_USD),
               priceCurrency: 'USD',
               unitCode: 'MON',
             },
@@ -136,7 +154,8 @@ export default function PricingPage() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
-      <SimplePricing proCredits={PRO_MONTHLY_CREDITS} teamCredits={TEAM_MONTHLY_CREDITS} forecastsLabel={forecastsLabel} faqs={faqs} creditPlans={creditPlans} />
+      <SimplePricing proCredits={PRO_MONTHLY_CREDITS} teamCredits={TEAM_MONTHLY_CREDITS} forecastsLabel={forecastsLabel} faqs={faqs} creditPlans={creditPlans} promoLine={promoLine} />
+      <PricingInAction />
     </>
   );
 }
