@@ -50,7 +50,7 @@ const CSS = `
 .rd-badge{display:inline-block;font:700 10px var(--mp-font-sans);letter-spacing:.08em;padding:3px 10px;border-radius:999px;white-space:nowrap}
 .rd-badge--once{background:var(--mp-navy);color:var(--mp-surface)}
 .rd-badge--repeat{background:var(--mp-surface);color:var(--mp-navy);border:1px solid var(--mp-navy)}
-.rd-body .rd-in{padding:28px 0 72px;display:grid;gap:36px}
+.rd-body .rd-in{padding:28px 0 72px;display:grid;grid-template-columns:minmax(0,1fr);gap:36px}
 .rd-progress{padding:12px 0;border-bottom:1px solid var(--mp-hair);display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 .rd-ptxt{font:600 14px var(--mp-font-sans);color:var(--mp-ink);font-variant-numeric:tabular-nums}
 .rd-pbar{flex:1;min-width:140px;height:8px;background:var(--mp-hair);border-radius:8px;overflow:hidden}
@@ -74,6 +74,7 @@ const CSS = `
 .rd-learn a{font:600 15px var(--mp-font-sans);color:var(--mp-navy);text-decoration:none;white-space:nowrap}
 .rd-learn a:hover{text-decoration:underline}
 .rd-learn .rd-soon{font:600 15px var(--mp-font-sans);color:var(--mp-muted);white-space:nowrap}
+@media (max-width:480px){.rd-learn a,.rd-learn .rd-soon{white-space:normal}}
 .rd-close{background:var(--mp-navy);color:var(--mp-surface);border-radius:16px;padding:30px 28px;display:grid;gap:10px;justify-items:start}
 .rd-close h2{font:700 clamp(1.5rem,3.4vw,2rem)/1.15 var(--mp-font-sans);margin:0;color:var(--mp-surface);text-wrap:balance}
 .rd-close p{font:400 16px/1.55 var(--mp-font-sans);margin:0;max-width:56ch;color:var(--mp-navy-wash)}

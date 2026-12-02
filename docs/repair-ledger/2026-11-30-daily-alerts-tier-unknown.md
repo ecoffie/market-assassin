@@ -1,0 +1,3 @@
+| Date | Area | Fix | Proof anchor | Verified | Status |
+|---|---|---|---|---|---|
+| 2026-11-30 | Alerts / daily tier gate | The daily-alerts route said "PAID TIER ONLY", but since 2026-06-03 every daily-frequency user gets daily alerts (the paid gate runs only when DAILY_ALERT_BETA=off). Stale text fixed. If the gate is ever switched on, a failed tier lookup is now `unknown` (counted, skipped this run, retried) instead of silently `free`. No behaviour change while the flag is unset. | `tier lookup failed (tier unknown, user retried next run)` → `src/lib/alerts/daily-alert-tier.ts` | `daily-alert-tier.unit.test.ts` | ACTIVE |

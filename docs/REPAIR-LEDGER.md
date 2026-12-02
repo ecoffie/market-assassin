@@ -29,6 +29,12 @@ the code is actually fine. This ledger is the source of truth for "is fix X stil
 
 ---
 
+## 2026-11-30 — SAM entity slices land when a page repeats a UEI
+
+| Date | Area | Fix | Proof anchor | Verified | Status |
+|---|---|---|---|---|---|
+| 2026-11-30 | Data Core / SAM entity registrations | SAM's entity search listed one UEI twice on a page, so Postgres rejected each slice's `ON CONFLICT (uei)` upsert ("cannot affect row a second time"). The checkpoint then reset `last_error` to null, so all eight slices looked clean while `sam_entities.synced_at` stayed at 2026-11-27. Rows are deduped by UEI before the upsert, and a failed write keeps `status: error`, its `last_error`, and the last page that landed. | `dedupeEntityRowsByUei` / `entitySliceCheckpoint` → `src/lib/sam/entity-sync-outcome.ts` | `entity-sync-outcome.unit.test.ts`. Production Postgres log 2026-11-30 01:04 UTC (8× the error). No production write. | BUILT, NOT MERGED |
+
 ## 2026-11-21 — Sourced claims use the collector poll
 
 | Date | Area | Fix | Proof anchor | Verified | Status |
@@ -46,6 +52,12 @@ the code is actually fine. This ledger is the source of truth for "is fix X stil
 | Date | Area | Fix | Proof anchor | Verified | Status |
 |---|---|---|---|---|---|
 | 2026-11-21 | Data Core / job postings | A confirmed empty USAJobs read stays on USAJobs with a real zero. An API error stays unavailable. Only a missing key falls through to the funnels feed. A missing posted date is not stamped 1970. | `customerJobBoardChoice` → `src/lib/jobs/usajobs-direct.ts` | `usajobs-direct.unit.test.ts` | BUILT, NOT MERGED |
+
+## 2026-11-21 — Directory refresh does not call a code a name
+
+| Date | Area | Fix | Proof anchor | Verified | Status |
+|---|---|---|---|---|---|
+| 2026-11-21 | Data Core / buying offices | A directory value that is only the office code stays unnamed. A thrown SAM current-name pass is a partial failure, not `success: true`. | `directoryRefreshOutcome` → `src/lib/gov-contacts/directory-office-name.ts` | `directory-office-name.unit.test.ts` | BUILT, NOT MERGED |
 
 ## 2026-11-20 — Scorecard second slot confirms before it publishes
 
@@ -127,6 +139,12 @@ the code is actually fine. This ledger is the source of truth for "is fix X stil
 |---|---|---|---|---|---|
 | 2026-11-18 | Cron observability | extract-sam-events and refresh-contracts wrote run detail to `cron_logs`, which has 0 production rows and is not what the admin cron page or the watchdog read. The prune proposal and the refresh outcome now go to `cron_job_runs` via a direct insert and `reportCronOutcome`. Prune stays report-only unless `SAM_EVENTS_PRUNE=apply`. A failed prune-report insert still returns 500. | `from('cron_job_runs').insert` → `src/app/api/cron/extract-sam-events/route.ts` · `mode=preview; contract file not written` → `src/app/api/cron/refresh-contracts/route.ts` | extract-sam-events route test (report-only, apply, failed insert) + refresh-contracts source test. `SAM_EVENTS_PRUNE` left unset. | DRAFT PR |
 
+## 2026-11-18 — Government contracting events
+
+| Date | Area | Fix | Proof anchor | Verified | Status |
+|---|---|---|---|---|---|
+| 2026-11-18 | Industry days and SBA events | `extract-sam-events` already reads Special Notices, Presolicitations, and Sources Sought from `sam_opportunities` (no live SAM call). It now also keeps a register link, a virtual-meeting link, and the official notice URL, and it treats a dated sources-sought briefing, pre-solicitation conference, or matchmaking/outreach line as an attendable event. New notice ids are capped (25 SAM, 15 SBA) per run; already-stored rows still update. The same run reads the public SBA events HTML (legacy.sba.gov, no key). A fetch or parse failure is `unavailable` or `degraded` with a null count, not zero, and does not fail the SAM extract. Upserts use existing columns only. `SAM_EVENTS_PRUNE` is unchanged. | `export async function collectSbaEvents` → `src/lib/events/sba-calendar.ts` · `NEW_SAM_EVENTS_PER_RUN` → `src/lib/events/capture-plan.ts` | `event-capture.unit.test.ts`, `extract-sam-events/route.unit.test.ts`. Live SBA dry run writes nothing. | BUILT, NOT MERGED |
+
 ## 2026-11-18 — Collection freshness clocks (DIBBS and grants)
 
 | Date | Area | Fix | Proof anchor | Verified | Status |
@@ -156,6 +174,12 @@ the code is actually fine. This ledger is the source of truth for "is fix X stil
 | 2026-11-18 | GAO merge guard + events prune log | #2165 (merge `b4d275843`) already skips `gao_high_risk`, refuses `--merge` on a `(Source: GAO)` leak, and returns 500 when the prune-report insert fails. This row locks that code with a regression test after rebasing off the duplicate edit. Prune stays report-only unless `SAM_EVENTS_PRUNE=apply`. The 278 served strings, the 51 replacements, and the 53 event ids are not changed. Decision-pack files from #2165 stay documentation; they are not a data write. | `REFUSED: converted set still contains "(Source: GAO)" pain points.` → `scripts/merge-agency-intelligence.js` · `prune report not recorded:` → `src/app/api/cron/extract-sam-events/route.ts` | `gao-events-safeguards.unit.test.ts` against main's #2165 code. No pain-point JSON edit. No event delete. | BUILT, NOT MERGED |
 
 ---
+
+## 2026-11-18 — Grants partial ingest was success
+
+| Date | Area | Fix | Proof anchor | Verified | Status |
+|---|---|---|---|---|---|
+| 2026-11-18 | sync-grants partial false success | A mid-run Grants.gov failure set `degraded` and the cron still returned HTTP 200 `success: true`, so the dispatcher recorded a healthy run over a partial corpus. Zero fetches were already errors. A degraded run is now non-2xx. Rows already upserted stay. This is not a retention or dedupe change. | `export function classifyGrantsSync` → `src/lib/grants/sync-outcome.ts` | `sync-outcome.unit.test.ts`. No live Grants.gov call. | BUILT, NOT MERGED |
 
 ## 2026-11-18 — Forecast currency release + Ask Mindy Map bridge
 
@@ -276,6 +300,7 @@ the code is actually fine. This ledger is the source of truth for "is fix X stil
 
 | Date | Area | Fix | Proof anchor | Verified | Status |
 |---|---|---|---|---|---|
+| 2026-11-13 | Public nav / tablets (follow-up) | **The tablet menu ran past the bottom of the screen.** Its height was capped at the screen minus a fixed 140px, but the event banner above the bar wraps to 123px at 768px, so the bar ends at 187px and the menu overran by 17px (at 1000px tall) or more on shorter screens; on /opportunity-map at 768px the last item could not be clicked. Opening the menu now records where the bar actually ends (`--mp-menu-top`) and the tablet cap uses it. Same run: on /opportunity-map the map's filters, markers and map/list toggle (z-index up to 1600) covered 12-25% of the open menu at phone and tablet widths, because the bar sits at z-index 40; while the menu is open the bar, the menu and the bar's direct parent (the map wraps the bar in its own header at z-index 20) now sit at 2000 (still under the account modal and the event pop-up). Found by the live acceptance run after #2007 shipped. | `src/lib/public-site/site-nav.ts` `max-height:calc(100dvh - var(--mp-menu-top,140px))` | `html.unit.test.ts` (fails without the fix); headless /pricing, /opportunity-map, / at 640/768/900 wide x 1000 and 700 tall | In review |
 | 2026-11-13 | Public nav / tablets | **No navigation at 621–980px.** The bar hid its links at <=980px but the menu button only appeared at <=620px, so tablets had neither. The button and menu now show at <=980px; on tablets the menu drops down from the sticky top bar and leaves out its Sign in / Start for free footer (the bar still shows both). Phones unchanged. | `.mp-menu{position:absolute;top:100%;bottom:auto` → `src/lib/public-site/site-nav.ts` | `html.unit.test.ts` pins the button to the links' breakpoint; headless: /pricing, /opportunity-map, /home at 390–1440px, 115/115; prod baseline had no navigation at 768/900px | LIVE on merge |
 
 ## 2026-11-13 — Map: Players, M-Win, Save to CRM and the proposal workspace are Pro
