@@ -25,6 +25,8 @@ function builder(table: string) {
   let countMode = false;
   let order: { col: string; asc: boolean } | null = null;
   let limit: number | null = null;
+  let rangeFrom: number | null = null;
+  let rangeTo: number | null = null;
   let single = false;
   let ignoreDup = false;
   let statusEq: unknown = undefined;
@@ -53,7 +55,8 @@ function builder(table: string) {
       return { data: null, count: countMode ? hit.length : null, error: null };
     }
     if (order) hit = [...hit].sort((a, b) => String(a[order!.col]).localeCompare(String(b[order!.col])) * (order!.asc ? 1 : -1));
-    if (limit != null) hit = hit.slice(0, limit);
+    if (rangeFrom != null) hit = hit.slice(rangeFrom, (rangeTo ?? hit.length - 1) + 1);
+    else if (limit != null) hit = hit.slice(0, limit);
     hit = JSON.parse(JSON.stringify(hit));
     return { data: single ? hit[0] ?? null : hit, error: null };
   };
@@ -66,6 +69,7 @@ function builder(table: string) {
     gte: (c: string, v: string) => { filters.push((r) => String(r[c]) >= v); return b; },
     order: (col: string, o?: { ascending?: boolean }) => { order = { col, asc: !!o?.ascending }; return b; },
     limit: (n: number) => { limit = n; return b; },
+    range: (from: number, to: number) => { rangeFrom = from; rangeTo = to; return b; },
     maybeSingle: () => { single = true; return exec(); },
     update: (p: Row, o?: { count?: string }) => { op = 'update'; payload = p; countMode = o?.count === 'exact'; return b; },
     upsert: (p: Row, o?: { ignoreDuplicates?: boolean }) => { op = 'upsert'; payload = p; ignoreDup = !!o?.ignoreDuplicates; return b; },

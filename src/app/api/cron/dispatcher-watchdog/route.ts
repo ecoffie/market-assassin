@@ -55,6 +55,7 @@ import { isMissed } from '@/lib/cron/cron-expr';
 import { classifyObservation, runWatchdogIncidents, type WatchdogObservation } from '@/lib/cron/watchdog-incidents';
 import { createSupabaseIncidentStore } from '@/lib/cron/watchdog-incident-store';
 import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
+import { fetchAllPaged } from '@/lib/supabase/paged-read';
 import {
   findUnclosedRuns,
   describeUnclosed,
@@ -74,6 +75,7 @@ import {
   findStalledSweepSlices,
   type MissingJobFinding,
   type StalledSweepFinding,
+  type SweepSliceRow,
 } from '@/lib/sam/entity-sweep-guard';
 
 const INCIDENT_SOURCE = 'dispatcher-watchdog';
@@ -449,15 +451,25 @@ export async function GET(request: NextRequest) {
     const { data: expectedRows, error: expectedErr } = await supabase
       .from('cron_jobs')
       .select('job_name, enabled')
-      .in('job_name', EXPECTED_ENABLED_JOBS.map((e) => e.job));
+      .in('job_name', EXPECTED_ENABLED_JOBS.map((e) => e.job))
+      // job_name is UNIQUE, so this equals the filter list and cannot drop a row under the 1,000 cap.
+      .limit(EXPECTED_ENABLED_JOBS.length);
     if (expectedErr) guardErrors.push(`expected jobs: ${expectedErr.message}`);
     else missingJobs = findMissingExpectedJobs((expectedRows || []) as Array<{ job_name: string; enabled: boolean }>);
 
-    const { data: sliceRows, error: sliceErr } = await supabase
-      .from('sam_entities_sync_state')
-      .select('naics_code, state_code, status, last_synced_at, last_error');
-    if (sliceErr) guardErrors.push(`entity sweep slices: ${sliceErr.message}`);
-    else stalledSweep = findStalledSweepSlices(sliceRows || [], now.getTime());
+    try {
+      // id is the primary key, so pages cannot overlap or skip. The gate scans forward from
+      // .select() only, so the waiver sits on that line even though fetchAllPaged wraps it.
+      const sliceRows = await fetchAllPaged<SweepSliceRow>(() =>
+        supabase
+          .from('sam_entities_sync_state')
+          .select('naics_code, state_code, status, last_synced_at, last_error') // truncation-ok: fetchAllPaged applies .range() until a short page
+          .order('id', { ascending: true }),
+      );
+      stalledSweep = findStalledSweepSlices(sliceRows, now.getTime());
+    } catch (err) {
+      guardErrors.push(`entity sweep slices: ${err instanceof Error ? err.message : String(err)}`);
+    }
   }
 
   const problems = dispatcherLikelyDown || overdue.length > 0 || stuck.length > 0 || failing.length > 0
