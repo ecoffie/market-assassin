@@ -412,6 +412,17 @@ function commentBlockers(item: Item, c: CodexComment) {
   if (usageLimit(c.body)) item.blockers.push(`usage limit reply on comment ${c.id}`);
   else if (notConnected(c.body)) item.blockers.push(`Codex connector is not connected (comment ${c.id})`);
 }
+/** Every blocker a pull request can put on an open Cloud issue. Closed pull requests contribute none of them. */
+function openPullBlockers(item: Item, p: CodexPull, comments: CodexComment[] | null, inline: CodexReviewComment[] | null) {
+  if (!prIsOpen(p) || !item.open) return;
+  if (p.verify === 'failure') item.blockers.push(`verify failed on #${p.number}`);
+  if (comments) for (const c of comments) {
+    if (!bot(c.userLogin, c.userType) || reviewRequest(c.body) || reviewReply(c.body)) continue;
+    commentBlockers(item, c);
+    findings(item, c.body, c.id, null, false);
+  }
+  if (inline) for (const c of inline) if (bot(c.userLogin, c.userType)) findings(item, c.body, c.id, c.resolved, false);
+}
 
 function verifyEvidence(p: CodexPull): CodexEvidence[] {
   const rows: CodexEvidence[] = [
@@ -470,12 +481,22 @@ function cloudLane(snap: CodexSnapshot, now: number): CodexLane {
     const closedFound = found.filter((i) => i.state !== 'open');
     return closedFound.length ? closedFound.map(issueItem) : [prItem(p)];
   };
+  const sawComplete = new Set<Item>();
+  const dropUnread = (item: Item) => {
+    item.open = false;
+    item.assignment = null;
+    item.blockers = [];
+    item.activities = [];
+    item.evidence = [];
+    item.completionMs = NaN;
+    item.activityUnread = null;
+    item.evidenceUnread = null;
+  };
   const touch = (p: CodexPull, hitsIssue: boolean) => {
     const targets = targetsFor(p, hitsIssue);
-    if (readCutOff(snap, p.number)) {
-      for (const item of targets) { item.open = false; item.assignment = null; item.blockers = []; item.activities = []; }
-      return;
-    }
+    // A cut-off list drops only this pull request. A shared issue stays until no complete read remains.
+    if (readCutOff(snap, p.number)) return;
+    for (const item of targets) sawComplete.add(item);
     if (hitsIssue) for (const item of targets) item.activities.push({ at: p.createdAt, source: `pull_request #${p.number}${p.headRef ? ` branch ${p.headRef}` : ''} references the Codex Cloud issue` });
     const commits = snap.commits === null ? null : snap.commits[p.number];
     if (snap.commits === null || commits == null) for (const item of targets) noteItem(item, `commits on #${p.number} were not read`);
@@ -489,15 +510,10 @@ function cloudLane(snap: CodexSnapshot, now: number): CodexLane {
     if (snap.comments === null || comments == null) for (const item of targets) noteItem(item, `comments on #${p.number} were not read`);
     else for (const c of comments) {
       if (!bot(c.userLogin, c.userType) || reviewRequest(c.body) || reviewReply(c.body)) continue;
-      for (const item of targets) {
-        item.activities.push({ at: c.at, source: `issue_comment ${c.id} by ${CODEX_BOT}` });
-        commentBlockers(item, c);
-        findings(item, c.body, c.id, null, false);
-      }
+      for (const item of targets) item.activities.push({ at: c.at, source: `issue_comment ${c.id} by ${CODEX_BOT}` });
     }
     const closed = p.merged || p.state === 'closed' || !!p.closedAt;
     for (const item of targets) {
-      if (p.verify === 'failure' && item.open && prIsOpen(p)) item.blockers.push(`verify failed on #${p.number}`);
       if (closed && p.verify === 'success') {
         completeItem(item, p.closedAt || p.updatedAt || p.createdAt);
         item.evidence.push(...verifyEvidence(p));
@@ -505,12 +521,13 @@ function cloudLane(snap: CodexSnapshot, now: number): CodexLane {
     }
     const inline = snap.reviewComments === null ? null : snap.reviewComments[p.number];
     if (inline == null) unsupported.push({ field: 'inline_findings', reason: `Inline review comments on #${p.number} were not read, so a P0 or P1 there is unknown` });
-    else for (const c of inline) if (bot(c.userLogin, c.userType)) for (const item of targets) findings(item, c.body, c.id, c.resolved, false);
+    for (const item of targets) openPullBlockers(item, p, comments, inline);
   };
   for (const issue of cloudIssues) {
     if (issue.state !== 'open') continue;
     const item = issueItem(issue);
-    if (readCutOff(snap, issue.number)) { item.open = false; item.assignment = null; item.blockers = []; item.activities = []; continue; }
+    if (readCutOff(snap, issue.number)) continue;
+    sawComplete.add(item);
     const comments = snap.comments === null ? null : snap.comments[issue.number];
     if (snap.comments === null || comments == null) noteItem(item, `comments on issue #${issue.number} were not read`);
     else for (const c of comments) {
@@ -527,6 +544,7 @@ function cloudLane(snap: CodexSnapshot, now: number): CodexLane {
     const hitsOpen = mentioned.some((id) => cloudIssues.find((i) => i.number === id)?.state === 'open');
     if (hitsOpen || isCloudPull(p) || mentioned.length) touch(p, hitsOpen);
   }
+  for (const item of items.values()) if (!sawComplete.has(item)) dropUnread(item);
   const blockersUnread = snap.comments === null && snap.reviewComments === null && (prs === null || prs.every((p) => p.verify === 'unread'));
   const openCount = [...items.values()].filter((i) => i.open && i.assignment).length;
   const none = issues === null && prs === null

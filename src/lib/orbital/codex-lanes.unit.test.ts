@@ -154,6 +154,103 @@ describe('lane A is a Codex Cloud issue, not a review and not local Codex', () =
     expect(cloud.blockers).toEqual([]);
   });
 
+  it('a usage-limit reply and a P0 on a closed pull request do not block the open Cloud issue', () => {
+    const cloud = lane(snap({
+      issues: [{ number: 10, title: '[Codex Cloud] lanes', labels: [], state: 'open', htmlUrl: null, createdAt: OLD, body: '' }],
+      prs: [
+        pull({ number: 4, body: 'Fixes #10', state: 'closed', closedAt: OLD, headRef: 'codex/old' }),
+        pull({ number: 5, body: 'Fixes #10', state: 'open', headRef: 'codex/next', createdAt: OLD }),
+      ],
+      comments: { 10: [], 4: [botComment(41, RECENT, "You've hit your usage limit.")], 5: [] },
+      links: { 10: [] },
+      commits: { 4: [], 5: [{ sha: 'abc123', at: RECENT, message: 'replacement', authorLogin: CODEX_BOT, htmlUrl: null }] },
+      reviewComments: {
+        4: [{ id: 44, reviewId: null, at: RECENT, userLogin: CODEX_BOT, userType: 'Bot', body: 'P0: old gate', commitSha: SHA, htmlUrl: null, resolved: null }],
+        5: [],
+      },
+    }), 'cloud');
+    expect(cloud.assignments.map((a) => a.number)).toEqual([10]);
+    expect(cloud.state).toBe('working');
+    expect(cloud.blockers).toEqual([]);
+  });
+
+  it('a truncated read on one pull request does not hide the other pull request on the same Cloud issue', () => {
+    const cloud = lane(snap({
+      issues: [{ number: 10, title: '[Codex Cloud] lanes', labels: [], state: 'open', htmlUrl: null, createdAt: OLD, body: '' }],
+      prs: [
+        pull({ number: 4, body: 'Fixes #10', state: 'closed', closedAt: OLD, headRef: 'codex/old' }),
+        pull({ number: 5, body: 'Fixes #10', state: 'open', headRef: 'codex/next', createdAt: OLD }),
+      ],
+      comments: { 10: [], 4: [], 5: [] },
+      links: { 10: [] },
+      commits: {
+        4: [{ sha: 'oldsha', at: RECENT, message: 'cut off', authorLogin: CODEX_BOT, htmlUrl: null }],
+        5: [{ sha: 'abc123', at: RECENT, message: 'still going', authorLogin: CODEX_BOT, htmlUrl: null }],
+      },
+      reviewComments: { 4: [], 5: [] },
+      incomplete: { comments: [], commits: [4] },
+    }), 'cloud');
+    expect(cloud.assignments.map((a) => a.number)).toEqual([10]);
+    expect(cloud.state).toBe('working');
+    expect(cloud.activity).toMatchObject({ source: expect.stringContaining('commit abc123 on #5') });
+    expect(JSON.stringify(cloud.activity)).not.toContain('oldsha');
+    const issueCutOff = lane(snap({
+      issues: [{ number: 10, title: '[Codex Cloud] lanes', labels: [], state: 'open', htmlUrl: null, createdAt: OLD, body: '' }],
+      prs: [pull({ number: 5, body: 'Fixes #10', state: 'open', headRef: 'codex/next', createdAt: OLD })],
+      comments: { 5: [] },
+      links: {},
+      commits: { 5: [{ sha: 'abc123', at: RECENT, message: 'still going', authorLogin: CODEX_BOT, htmlUrl: null }] },
+      reviewComments: { 5: [] },
+      incomplete: { comments: [10], commits: [] },
+    }), 'cloud');
+    expect(issueCutOff.assignments.map((a) => a.number)).toEqual([10]);
+    expect(issueCutOff.state).toBe('working');
+    const noneLeft = lane(snap({
+      issues: [{ number: 10, title: '[Codex Cloud] lanes', labels: [], state: 'open', htmlUrl: null, createdAt: OLD, body: '' }],
+      prs: [
+        pull({ number: 4, body: 'Fixes #10', state: 'closed', closedAt: OLD, headRef: 'codex/old' }),
+        pull({ number: 5, body: 'Fixes #10', state: 'open', headRef: 'codex/next', createdAt: OLD }),
+      ],
+      comments: {},
+      links: {},
+      commits: {},
+      reviewComments: {},
+      incomplete: { comments: [10], commits: [4, 5] },
+    }), 'cloud');
+    expect(noneLeft.assignments).toEqual([]);
+    expect(noneLeft.state).toBe('unknown');
+    expect(noneLeft.state).not.toBe('assigned');
+    expect(noneLeft.state).not.toBe('working');
+  });
+
+  it('a closed predecessor and an open successor carry every blocker, and only the open pull request blocks', () => {
+    const inline = (id: number, body: string) => ({ id, reviewId: null, at: RECENT, userLogin: CODEX_BOT, userType: 'Bot', body, commitSha: SHA, htmlUrl: null, resolved: null as boolean | null });
+    const cloud = lane(snap({
+      issues: [{ number: 10, title: '[Codex Cloud] lanes', labels: [], state: 'open', htmlUrl: null, createdAt: OLD, body: '' }],
+      prs: [
+        pull({ number: 4, body: 'Fixes #10', state: 'closed', closedAt: OLD, verify: 'failure', headRef: 'codex/old' }),
+        pull({ number: 5, body: 'Fixes #10', state: 'open', verify: 'failure', headRef: 'codex/next', createdAt: OLD }),
+      ],
+      comments: {
+        10: [],
+        4: [botComment(41, RECENT, "You've hit your usage limit."), botComment(42, RECENT, 'create a Codex account and connect'), botComment(43, RECENT, 'P0: old gate')],
+        5: [botComment(51, RECENT, "You've hit your usage limit."), botComment(52, RECENT, 'create a Codex account and connect'), botComment(53, RECENT, 'P1: current gate')],
+      },
+      links: { 10: [] },
+      commits: { 4: [], 5: [{ sha: 'abc123', at: RECENT, message: 'replacement', authorLogin: CODEX_BOT, htmlUrl: null }] },
+      reviewComments: { 4: [inline(44, 'P1: old inline')], 5: [inline(54, 'P0: current inline')] },
+    }), 'cloud');
+    expect(cloud.assignments.map((a) => a.number)).toEqual([10]);
+    expect(cloud.state).toBe('blocked');
+    expect(cloud.blockers).toEqual([
+      'verify failed on #5',
+      'usage limit reply on comment 51',
+      'Codex connector is not connected (comment 52)',
+      'P1 on review comment 53 (resolution not read)',
+      'P0 on review comment 54 (resolution not read)',
+    ]);
+  });
+
   it('a fresh commit on one Cloud pull request stays working when another Cloud pull request merged later', () => {
     const cloud = lane(snap({
       prs: [
