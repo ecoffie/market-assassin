@@ -96,6 +96,15 @@ export function computeAwardStatus(
   };
 }
 
+/** Row-level status for list results (Agent 4 D2: a JV whose contract ended 2024-08-31 was named a current holder). */
+export type AwardRowStatus = 'current' | 'ended' | 'not_started' | 'unknown';
+
+/** Pure. current = the CURRENT period end is today or later; ended = it has passed; unknown = no end date reported. */
+export function awardRowStatus(start: string | null | undefined, end: string | null | undefined, now: Date = new Date()): AwardRowStatus {
+  const s = computeAwardStatus({ popStart: start ?? null, popEnd: end ?? null, popPotentialEnd: null } as never, now).status;
+  return s === 'active' ? 'current' : s === 'expired' ? 'ended' : s;
+}
+
 // ── successor probe ───────────────────────────────────────────────────────────────────────────────
 
 /** Days before the old end date a follow-on may start (bridge/early award) and days after. */

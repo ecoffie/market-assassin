@@ -1,0 +1,451 @@
+{
+  "bq": {
+    "codedMarket": {
+      "award_count": 64,
+      "obligated": 148000000,
+      "recipients": 22,
+      "top": [
+        {
+          "name": "Synthetic Firm 21 LLC",
+          "obligated": 46000000,
+          "uei": "SYN000000021"
+        },
+        {
+          "name": "Synthetic Firm 22 LLC",
+          "obligated": 31000000,
+          "uei": "SYN000000022"
+        },
+        {
+          "name": "Synthetic Firm 24 LLC",
+          "obligated": 18000000,
+          "uei": "SYN000000024"
+        },
+        {
+          "name": "Synthetic Firm 23 LLC",
+          "obligated": 9000000,
+          "uei": "SYN000000023"
+        }
+      ]
+    },
+    "parentEdges": [
+      {
+        "as_of": "2026-10-20",
+        "award_count": 30,
+        "parent_name": "Synthetic Firm 21 LLC",
+        "parent_uei": "SYN000000021",
+        "recipient_uei": "SYN000000021"
+      },
+      {
+        "as_of": "2026-09-01",
+        "award_count": 18,
+        "parent_name": "Synthetic Firm 22 LLC",
+        "parent_uei": "SYN000000022",
+        "recipient_uei": "SYN000000022"
+      },
+      {
+        "as_of": "2026-06-15",
+        "award_count": 6,
+        "parent_name": "Synthetic Firm 23 LLC",
+        "parent_uei": "SYN000000023",
+        "recipient_uei": "SYN000000023"
+      },
+      {
+        "as_of": "2026-08-01",
+        "award_count": 9,
+        "parent_name": "Synthetic Firm 24 LLC",
+        "parent_uei": "SYN000000024",
+        "recipient_uei": "SYN000000024"
+      },
+      {
+        "as_of": "2025-01-10",
+        "award_count": 1,
+        "parent_name": "Synthetic Firm 25 LLC",
+        "parent_uei": "SYN000000025",
+        "recipient_uei": "SYN000000025"
+      }
+    ]
+  },
+  "tools": {
+    "assess_market_depth": {
+      "_meta": {
+        "businesses_available": 5,
+        "businesses_returned": 5,
+        "capable_depth": 4,
+        "degraded": false,
+        "grounded": true,
+        "market_depth": 5,
+        "result_state": "results"
+      },
+      "businesses": [
+        {
+          "awardCount": 30,
+          "cageCode": "S0021",
+          "certificationStatus": [
+            {
+              "expires_on": null,
+              "note": "listed in SAM as 8(a); no dated SBA record, certification not confirmed here",
+              "program": "8(a)",
+              "status": "unknown"
+            }
+          ],
+          "certifications": [
+            "8(a)"
+          ],
+          "certificationsExpired": [],
+          "city": "Synthetic City",
+          "distinctAgencyCount": 4,
+          "lastActionDate": "2026-10-20",
+          "legalBusinessName": "Synthetic Firm 21 LLC",
+          "pocName": null,
+          "primaryNaics": "541512",
+          "registrationExpiry": "2027-06-30",
+          "registrationStatus": "Active",
+          "samUrl": "https://sam.gov/entity/SYN000000021",
+          "score": 85,
+          "sizeStatus": "Y",
+          "sizeStatusNaics": "541512",
+          "sizeStatusSource": "sam_bulk_extract:SYNTHETIC",
+          "state": "FL",
+          "tier": "active_performer",
+          "totalObligated": 22000000,
+          "uei": "SYN000000021"
+        },
+        {
+          "awardCount": 18,
+          "cageCode": "S0022",
+          "certificationStatus": [],
+          "certifications": [],
+          "certificationsExpired": [],
+          "city": "Synthetic City",
+          "distinctAgencyCount": 3,
+          "lastActionDate": "2026-09-01",
+          "legalBusinessName": "Synthetic Firm 22 LLC",
+          "pocName": null,
+          "primaryNaics": "541512",
+          "registrationExpiry": "2027-06-30",
+          "registrationStatus": "Active",
+          "samUrl": "https://sam.gov/entity/SYN000000022",
+          "score": 85,
+          "sizeStatus": "Y",
+          "sizeStatusNaics": "541512",
+          "sizeStatusSource": "sam_bulk_extract:SYNTHETIC",
+          "state": "FL",
+          "tier": "active_performer",
+          "totalObligated": 12000000,
+          "uei": "SYN000000022"
+        },
+        {
+          "awardCount": 6,
+          "cageCode": "S0023",
+          "certificationStatus": [
+            {
+              "expires_on": null,
+              "note": "listed in SAM as SDVOSB; SBA certification not confirmed here",
+              "program": "SDVOSB",
+              "status": "not_confirmed"
+            }
+          ],
+          "certifications": [
+            "SDVOSB"
+          ],
+          "certificationsExpired": [],
+          "city": "Synthetic City",
+          "distinctAgencyCount": 2,
+          "lastActionDate": "2026-06-15",
+          "legalBusinessName": "Synthetic Firm 23 LLC",
+          "pocName": null,
+          "primaryNaics": "541512",
+          "registrationExpiry": "2027-06-30",
+          "registrationStatus": "Active",
+          "samUrl": "https://sam.gov/entity/SYN000000023",
+          "score": 55,
+          "sizeStatus": "Y",
+          "sizeStatusNaics": "541512",
+          "sizeStatusSource": "sam_bulk_extract:SYNTHETIC",
+          "state": "FL",
+          "tier": "capable",
+          "totalObligated": 2500000,
+          "uei": "SYN000000023"
+        },
+        {
+          "awardCount": 9,
+          "cageCode": "S0024",
+          "certificationStatus": [],
+          "certifications": [],
+          "certificationsExpired": [],
+          "city": "Synthetic City",
+          "distinctAgencyCount": 2,
+          "lastActionDate": "2026-08-01",
+          "legalBusinessName": "Synthetic Firm 24 LLC",
+          "pocName": null,
+          "primaryNaics": "541512",
+          "registrationExpiry": "2027-06-30",
+          "registrationStatus": "Active",
+          "samUrl": "https://sam.gov/entity/SYN000000024",
+          "score": 55,
+          "sizeStatus": "N",
+          "sizeStatusNaics": "541512",
+          "sizeStatusSource": "sam_bulk_extract:SYNTHETIC",
+          "state": "FL",
+          "tier": "capable",
+          "totalObligated": 6000000,
+          "uei": "SYN000000024"
+        },
+        {
+          "awardCount": 1,
+          "cageCode": "S0025",
+          "certificationStatus": [],
+          "certifications": [],
+          "certificationsExpired": [],
+          "city": "Synthetic City",
+          "distinctAgencyCount": 1,
+          "lastActionDate": "2025-01-10",
+          "legalBusinessName": "Synthetic Firm 25 LLC",
+          "pocName": null,
+          "primaryNaics": "541512",
+          "registrationExpiry": "2027-06-30",
+          "registrationStatus": "Active",
+          "samUrl": "https://sam.gov/entity/SYN000000025",
+          "score": 30,
+          "sizeStatus": "Y",
+          "sizeStatusNaics": "541512",
+          "sizeStatusSource": "sam_bulk_extract:SYNTHETIC",
+          "state": "FL",
+          "tier": "emerging",
+          "totalObligated": 120000,
+          "uei": "SYN000000025"
+        }
+      ],
+      "capable_contract_holders_in_sample": 4,
+      "capable_depth": 4,
+      "capable_in_sample": 4,
+      "caveats": [
+        "SAMPLED, NOT EXHAUSTIVE: synthetic fixture."
+      ],
+      "contract_holders_in_sample": 4,
+      "counts": {
+        "active_performer": 2,
+        "capable": 2,
+        "emerging": 1,
+        "registered_only": 0
+      },
+      "data_as_of": "2026-11-01T00:00:00.000Z",
+      "eligible_population": 400,
+      "market_depth": 5,
+      "market_depth_in_sample": 5,
+      "matching_uei_count": 40,
+      "queried": {
+        "naics": "541512",
+        "set_aside": "Small Business",
+        "state": "FL"
+      },
+      "registered_only_count": 0,
+      "rule_of_two_conclusive": true,
+      "rule_of_two_determination": "met",
+      "rule_of_two_met": true,
+      "sample_coverage": 0.1,
+      "sample_size": 5,
+      "size_status_coverage": 0.95,
+      "small_status_exception": 0,
+      "small_status_n": 20,
+      "small_status_unknown": 20,
+      "small_status_y": 380
+    },
+    "derive_company_keywords": {
+      "_meta": {
+        "degraded": false,
+        "grounded": true
+      },
+      "keywords": [
+        "simulation",
+        "software"
+      ]
+    },
+    "find_predecessor_award": {
+      "_meta": {
+        "degraded": false,
+        "grounded": false
+      },
+      "incumbent": null
+    },
+    "get_keyword_coverage": {
+      "_meta": {
+        "degraded": false,
+        "grounded": true,
+        "naics_count": 2,
+        "total_market": 260000000
+      },
+      "coverage": {
+        "allNaics": [
+          {
+            "amount": 156000000,
+            "code": "541512",
+            "name": "Computer Systems Design Services",
+            "pct": 0.6
+          },
+          {
+            "amount": 52000000,
+            "code": "541511",
+            "name": "Custom Computer Programming Services",
+            "pct": 0.2
+          }
+        ],
+        "coverageCodes": [
+          "541512",
+          "541511"
+        ],
+        "coveragePct": 0.8,
+        "topPsc": {
+          "code": "DA01",
+          "name": "IT and Telecom - Business Application/Application Development"
+        },
+        "totalMarket": 260000000
+      }
+    },
+    "get_pricing_intel": {
+      "_meta": {
+        "categories": 1,
+        "degraded": false,
+        "from_cache": false,
+        "grounded": true,
+        "records_analyzed": 40,
+        "vendors": 0
+      },
+      "pricing": {
+        "businessSizeComparison": {
+          "gapPercent": 10,
+          "largeBusiness": {
+            "avg": 109.2,
+            "count": 25,
+            "median": 109.2
+          },
+          "smallBusiness": {
+            "avg": 98.8,
+            "count": 15,
+            "median": 98.8
+          }
+        },
+        "laborCategories": [
+          {
+            "avg": 104.0,
+            "category": "Software Engineer",
+            "max": 187.2,
+            "median": 104.0,
+            "min": 62.4,
+            "nextYearMedian": null,
+            "percentile25": 88.4,
+            "percentile75": 119.6,
+            "recordCount": 40
+          }
+        ],
+        "naicsCode": "541512",
+        "naicsDescription": "Computer Systems Design Services",
+        "priceToWinGuidance": {
+          "aggressiveRate": 88.4,
+          "competitiveRate": 104.0,
+          "premiumRate": 119.6
+        },
+        "queryDate": "2026-11-01",
+        "rateDistribution": [],
+        "searchTermsUsed": [
+          "software engineer"
+        ],
+        "topVendors": [],
+        "totalRecordsAnalyzed": 40
+      },
+      "queried": {
+        "naics": "541512"
+      }
+    },
+    "get_sba_goaling_share": {
+      "_meta": {
+        "basis": "synthetic fixture",
+        "degraded": false,
+        "fiscal_year": 2025,
+        "grounded": true,
+        "meets_small_business_goal": false,
+        "small_business_setaside_share": 21
+      },
+      "agency": "Department of Defense",
+      "fiscal_year": 2025,
+      "goals": [
+        {
+          "actual_setaside_pct": 21,
+          "category": "Small Business (prime)",
+          "gap_pct": -2,
+          "goal_pct": 23,
+          "meets_goal": false
+        }
+      ],
+      "total_obligated": 1000000000
+    },
+    "get_solicitation_incumbent": {
+      "_meta": {
+        "degraded": false,
+        "grounded": false
+      },
+      "incumbent": null
+    },
+    "search_idv_contracts": {
+      "_meta": {
+        "count": 2,
+        "degraded": false,
+        "grounded": true,
+        "total": null
+      },
+      "contracts": [
+        {
+          "agency": "Department of Defense",
+          "awardAmount": 1200000000,
+          "awardId": "SYNIDV0011",
+          "description": "SYNTHETIC BASE VEHICLE",
+          "endDate": "2030-12-31",
+          "generatedId": "CONT_IDV_SYNIDV0011_9700",
+          "naicsCode": "541512",
+          "naicsDescription": "",
+          "popState": "FL",
+          "pscCode": "",
+          "pscDescription": "",
+          "recipientName": "Synthetic Vehicle Holder D",
+          "recipientState": "FL",
+          "recipientUei": "SYN000000811",
+          "startDate": "2022-01-01",
+          "subAgency": "Defense Information Systems Agency",
+          "usaSpendingUrl": "https://www.usaspending.gov/award/CONT_IDV_SYNIDV0011_9700"
+        },
+        {
+          "agency": "Department of Defense",
+          "awardAmount": null,
+          "awardId": "SYNIDV0012",
+          "description": "SYNTHETIC BASE VEHICLE",
+          "endDate": "2028-01-31",
+          "generatedId": "CONT_IDV_SYNIDV0012_9700",
+          "naicsCode": "541512",
+          "naicsDescription": "",
+          "popState": "FL",
+          "pscCode": "",
+          "pscDescription": "",
+          "recipientName": "Synthetic Vehicle Holder E",
+          "recipientState": "FL",
+          "recipientUei": "SYN000000812",
+          "startDate": "2022-01-01",
+          "subAgency": "Department of the Army",
+          "usaSpendingUrl": "https://www.usaspending.gov/award/CONT_IDV_SYNIDV0012_9700"
+        }
+      ],
+      "has_next_page": false,
+      "queried": {
+        "naics": "541512"
+      },
+      "search_type": "idv_contracts"
+    },
+    "search_past_contracts": {
+      "_meta": {
+        "count": 0,
+        "degraded": false,
+        "grounded": true
+      },
+      "awards": []
+    }
+  }
+}

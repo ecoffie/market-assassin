@@ -1,12 +1,15 @@
 'use client';
 
+import { forecastsLabel } from '@/lib/marketing-stats';
 import MindyLoader from '@/components/app/MindyLoader';
 import { useState, useEffect, useCallback, useRef, Suspense } from 'react';
 import { WELCOME_PATH } from '@/lib/mindy/post-signup-destination';
+import { shouldRouteToWelcome, WELCOME_CHOSEN_KEY, welcomeChosenBy } from '@/lib/mindy/welcome-gate';
 import { encodePendingNext, oauthOnboardingRedirect, onboardingRedirectPath, PENDING_NEXT_KEY, readPendingNext, signInReturnPath } from '@/lib/mindy/sign-in-return';
 import { useSearchParams } from 'next/navigation';
 import UnifiedSidebar, { type AppPanel, type AppTier } from '@/components/app/UnifiedSidebar';
 import AppNavTabs from '@/components/app/AppNavTabs';
+import AskMindyFab from '@/components/app/AskMindyFab';
 import GlobalLookup from '@/components/app/GlobalLookup';
 import ProductTour from '@/components/app/ProductTour';
 import PanelContainer from '@/components/app/panels';
@@ -28,7 +31,9 @@ import { parseAppDeepLink } from '@/lib/app/deep-link-params';
 import { magicLinkErrorMessage } from '@/lib/mindy/magic-link-error';
 import { MAP_SHELL_HOME_EVENT, isMapShellPanel } from '@/lib/app/map-shell';
 import { KNOWN_PANELS } from '@/lib/app/known-panels';
+import { dedicatedRouteForPanelParam } from '@/components/app/nav-groups';
 import { homePanel, isTodayHomeEnabled, isTodayPanelParam } from '@/lib/app/today-home';
+import { TAB_ASK_CHAT_EVENT } from '@/lib/app/tab-ask';
 import TrialOfferBanner from '@/components/app/TrialOfferBanner';
 import { TRIAL_CTA_LABEL } from '@/lib/public-site/trial-cta';
 
@@ -331,10 +336,20 @@ function AppDashboard() {
       // flag). OAuth already redirects to onboarding; this covers password/session
       // logins. Loop-safe: a profiled user is never needsOnboarding, and onboarding
       // only bounces PROFILED users back to /app (Eric Jun 25: "wire the routing").
+      // ⚠️ Only an account that arrived WITHOUT an intent belongs in /welcome. A signed-in map
+      // visit lands here as /app?panel=map (app-shell.ts SIGNED_IN_APP_REDIRECT_JS), and sending
+      // that to bare /welcome made "Open the Map" a loop for every new account (2026-12-01).
+      // An explicit ?panel= or an earlier /welcome choice skips the router (welcome-gate.ts).
+      let welcomeChosen = false;
+      try { welcomeChosen = welcomeChosenBy(localStorage.getItem(WELCOME_CHOSEN_KEY), userEmail); } catch { /* storage blocked → not chosen */ }
       if (
-        accessData?.needsOnboarding
-        && typeof window !== 'undefined'
-        && !window.location.pathname.startsWith('/app/onboarding')
+        typeof window !== 'undefined'
+        && shouldRouteToWelcome({
+          needsOnboarding: !!accessData?.needsOnboarding,
+          pathname: window.location.pathname,
+          search: window.location.search,
+          chosen: welcomeChosen,
+        })
       ) {
         // Stamp the email FIRST + only redirect when the MI token is present — the
         // onboarding page needs BOTH in localStorage to auth a password/session
@@ -647,6 +662,7 @@ function AppDashboard() {
     if (panel === 'research' && context?.keyword) {
       params.set('keyword', String(context.keyword));
     }
+    if ((panel === 'vault' || panel === 'settings') && typeof context?.section === 'string') params.set('section', context.section);
     const qs = params.toString();
     window.history.replaceState(null, '', qs ? `/app?${qs}` : '/app');
   }, []);
@@ -672,6 +688,14 @@ function AppDashboard() {
     syncAppUrl(nextPanel, context);
     trackEngagement('page_view', { panel: nextPanel, tier });
   }, [flushPanelTime, tier, trackEngagement, syncAppUrl]);
+
+  // Ask Mindy on a tab → "Ask Mindy in chat instead": the box already seeded the question in the chat
+  // panel's existing seed key; open the chat. Only ever fired by TabAskBox (NEXT_PUBLIC_TAB_ASK).
+  useEffect(() => {
+    const openChat = () => handlePanelChange('chat');
+    window.addEventListener(TAB_ASK_CHAT_EVENT, openChat);
+    return () => window.removeEventListener(TAB_ASK_CHAT_EVENT, openChat);
+  }, [handlePanelChange]);
 
   // The top-right account avatar (shared with the map and public pages) is the ONE way to reach
   // Settings and Sign out. Inside /app its Settings link switches panels in place and its Sign out
@@ -945,6 +969,13 @@ function AppDashboard() {
     }
 
     const panelParam = searchParams.get('panel');
+    // A panel that has its own page (micc-mrr → /app/market-research) is not rendered here, so ?panel=<id> opened
+    // nothing (Claude Local, 2026-11-28). Send the visitor to that page, as the sidebar link does.
+    const dedicatedRoute = dedicatedRouteForPanelParam(panelParam, KNOWN_PANELS as ReadonlySet<string>);
+    if (dedicatedRoute) {
+      if (typeof window !== 'undefined') window.location.replace(dedicatedRoute);
+      return;
+    }
     if (panelParam && (KNOWN_PANELS.has(panelParam as AppPanel) || isTodayPanelParam(panelParam, TODAY_HOME))) {
       setActivePanel(panelParam as AppPanel);
       activePanelRef.current = panelParam as AppPanel;
@@ -1491,8 +1522,8 @@ function AppDashboard() {
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-16">
             {[
               { icon: '📊', title: 'Daily Briefings', desc: 'Daily + Weekly' },
-              { icon: '🎯', title: 'Market Research', desc: '10 reports' },
-              { icon: '🔮', title: 'Forecasts', desc: '33,000+ opps' },
+              { icon: '🎯', title: 'Market Research', desc: 'Market reports' },
+              { icon: '🔮', title: 'Forecasts', desc: `${forecastsLabel} opps` },
               { icon: '📈', title: 'Pipeline', desc: 'Track pursuits' },
             ].map((feature) => (
               <div
@@ -1605,6 +1636,11 @@ function AppDashboard() {
           panelContext={panelContext}
         />
       </main>
+
+      {/* Floating Ask Mindy (owner, 2026-11-27): replaces the public Get help button inside /app. */}
+      {email && (
+        <AskMindyFab activePanel={activePanel} isMapShell={isMapShell} onOpen={() => handlePanelChange('chat')} />
+      )}
 
       {/* Mobile-first voice capture FAB. Visible on small screens
           only — desktop users use the in-panel "Add by voice" button

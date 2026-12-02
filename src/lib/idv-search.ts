@@ -51,7 +51,7 @@ export interface IDVSearchResult {
   contracts: IDVContract[];
   totalCount: number;
   page: number;
-  hasNextPage: boolean;
+  hasNextPage: boolean | null;
   searchType: 'idv_contracts' | 'task_orders';
 }
 
@@ -92,7 +92,12 @@ export async function searchIDVContracts(options: IDVSearchOptions = {}): Promis
       contracts: merged,
       totalCount: merged.length,
       page,
-      hasNextPage: recip.hasNextPage || pop.hasNextPage,
+      // true only if either side said another page exists. An omitted flag stays unknown, not false.
+      hasNextPage: recip.hasNextPage === true || pop.hasNextPage === true
+        ? true
+        : recip.hasNextPage === false && pop.hasNextPage === false
+          ? false
+          : null,
       searchType: recip.searchType,
     };
   }
@@ -238,9 +243,11 @@ export async function searchIDVContracts(options: IDVSearchOptions = {}): Promis
 
   return {
     contracts,
+    // Page length only. spending_by_award has no total; callers must use hasNextPage, not this number.
     totalCount: contracts.length,
     page,
-    hasNextPage: data.page_metadata?.hasNext || false,
+    // Missing page_metadata.hasNext is unknown. false is only the API's own false.
+    hasNextPage: typeof data.page_metadata?.hasNext === 'boolean' ? data.page_metadata.hasNext : null,
     searchType: isTaskOrderSearch ? 'task_orders' : 'idv_contracts'
   };
 }
