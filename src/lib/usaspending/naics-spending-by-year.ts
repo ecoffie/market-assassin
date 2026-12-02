@@ -120,7 +120,9 @@ async function overTime(
   const out = new Map<number, number>();
   for (const r of j.results) {
     const fy = Number(r.time_period?.fiscal_year);
-    if (Number.isFinite(fy)) out.set(fy, Number(r.aggregated_amount) || 0);
+    const amount = r.aggregated_amount === null || r.aggregated_amount === undefined ? NaN : Number(r.aggregated_amount);
+    // A row without a usable amount is left out (unknown), never recorded as $0.
+    if (Number.isFinite(fy) && Number.isFinite(amount)) out.set(fy, amount);
   }
   return out;
 }

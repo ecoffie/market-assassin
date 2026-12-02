@@ -55,6 +55,14 @@ export interface NaicsSpendingToolResult {
   };
 }
 
+/** null = unknown (the source did not answer), never $0 / 0%. */
+function usdOrUnknown(n: number | null | undefined): string {
+  return typeof n === 'number' ? usd(n) : 'an unknown amount';
+}
+function pctOrUnknown(n: number | null | undefined): string {
+  return typeof n === 'number' ? `${n}%` : 'an unknown share';
+}
+
 function usd(n: number): string {
   return n >= 1e9 ? `$${(n / 1e9).toFixed(2)}B` : n >= 1e6 ? `$${(n / 1e6).toFixed(1)}M` : `$${Math.round(n).toLocaleString()}`;
 }
@@ -85,7 +93,7 @@ export async function naicsSpendingByYear(input: NaicsSpendingToolInput): Promis
 
   if (r.trace.length) console.error('[naics-spending-by-year]', r.trace.join(' | '));
 
-  const grounded = !r.validation_error && r.years.some((y) => (y.total_obligated ?? 0) > 0);
+  const grounded = !r.validation_error && r.years.some((y) => typeof y.total_obligated === 'number' && y.total_obligated > 0);
   const degraded = r.failed.length > 0;
 
   const result: NaicsSpendingToolResult = {
@@ -126,7 +134,7 @@ export async function naicsSpendingByYear(input: NaicsSpendingToolInput): Promis
         }
       : grounded
         ? {
-            summary: `NAICS ${r.naics.join(', ')}${r.state ? ` in ${r.state}` : ''}, FY${r.from_fy}–FY${r.to_fy}: ${usd(t.total_obligated ?? 0)} obligated; small businesses won ${t.small_business_won_pct ?? 0}% (${usd(t.small_business_won ?? 0)}); ${t.sb_set_aside_pct ?? 0}% via set-asides.`,
+            summary: `NAICS ${r.naics.join(', ')}${r.state ? ` in ${r.state}` : ''}, FY${r.from_fy}–FY${r.to_fy}: ${usdOrUnknown(t.total_obligated)} obligated; small businesses won ${pctOrUnknown(t.small_business_won_pct)} (${usdOrUnknown(t.small_business_won)}); ${pctOrUnknown(t.sb_set_aside_pct)} via set-asides.`,
             how_to_use: 'Compare industries with one call per NAICS (or pass several codes to combine them). Use years[] for the trend.',
             key_caveats: ['Small-business share is not the official SBA Scorecard number.', 'Current FY (if included) is partial.'],
           }

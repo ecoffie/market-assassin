@@ -8,6 +8,8 @@
  * /reports/[id] page (follow-on PR) can reuse the exact same renderer.
  */
 
+import { INTER_LATIN_FONT_FACE } from '@/lib/fonts/inter-latin-embedded';
+
 type Row = Record<string, unknown>;
 const s = (v: unknown): string => (v == null ? '' : String(v));
 function esc(v: unknown): string {
@@ -79,7 +81,33 @@ export function prettyRange(rangeText: unknown, valueMax: unknown, valueMin: unk
 }
 
 /** Minimal report shape (kept loose to avoid a type import cycle with the tool). */
+/** Ask Mindy's checked decision (intelligence gate). When present, the report leads with it. */
+export interface ReportDecision {
+  headline: string;
+  pursuits: Array<{ contract_id: string; title: string; why: string[]; barrier: string | null; next_move: string }>;
+  also_consider?: string[];
+  ruled_out: string;
+  gaps: string[];
+}
+
+/** The executive brief: the decision first, the market figures after it. */
+export function renderDecisionBrief(d: ReportDecision): string {
+  const pursuits = d.pursuits.length
+    ? `<ol class="brief-pursuits">${d.pursuits.map((p) => `<li><h3>${esc(p.title)}</h3>
+        <ul>${p.why.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>
+        ${p.barrier ? `<p class="note"><b>What stands in the way:</b> ${esc(p.barrier)}</p>` : ''}
+        <p><b>Next move:</b> ${esc(p.next_move)}</p></li>`).join('')}</ol>`
+    : '<p class="note">No contract in this market is a pursuit you can act on yet. See what would change that below.</p>';
+  return `<section class="sec brief"><h2>What to pursue</h2><p class="lead">${esc(d.headline)}</p>${pursuits}
+    ${d.also_consider?.length ? `<p class="sub"><b>Also worth a look:</b></p><ul>${d.also_consider.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+    ${d.ruled_out ? `<p class="sub"><b>Ruled out:</b> ${esc(d.ruled_out)}</p>` : ''}
+    ${d.gaps.length ? `<p class="sub"><b>Not yet established:</b></p><ul>${d.gaps.map((g) => `<li>${esc(g)}</li>`).join('')}</ul>` : ''}
+  </section>`;
+}
+
 interface ReportLike {
+  /** Ask Mindy's checked decision; the brief renders first when present. */
+  decision?: ReportDecision | null;
   subject: string;
   generated_for: string | null;
   basis?: {
@@ -194,6 +222,52 @@ function kpi(status: string | undefined, n: unknown): string {
   return num(n);
 }
 
+/**
+ * DATA AND SOURCES — when and where each section's figures come from, built ONLY from metadata the stored report
+ * already carries (Design & Output, Track C3). Nothing is inferred: a section with no stated source or date is left
+ * out of the table, never filled in. Known source keys get their public name; an unknown key is not shown.
+ */
+const SOURCE_NAMES: Record<string, string> = {
+  bigquery_usaspending_awards: 'USASpending.gov award records',
+};
+function hostOf(v: unknown): string {
+  try { return typeof v === 'string' && /^https?:\/\//.test(v) ? new URL(v).hostname.replace(/^www\./, '') : ''; } catch { return ''; }
+}
+
+export interface ProvenanceRow { section: string; source: string; window: string }
+
+/**
+ * Where each section's figures come from. Sources and data WINDOWS (fiscal years, the method) only: customer-facing
+ * output carries no data-freshness or provenance dates (Eric, 2026-11-27: "as of", "last synced", "through"). The
+ * stored report keeps those fields.
+ */
+export function provenanceRows(report: Pick<ReportLike, 'summary' | 'sections'>): ProvenanceRow[] {
+  const rows: ProvenanceRow[] = [];
+  const ms = (report.sections.market_size ?? null) as { source?: unknown; windowLabel?: unknown; sourceMaxActionDate?: unknown } | null;
+  if (ms) {
+    const source = typeof ms.source === 'string' ? SOURCE_NAMES[ms.source] ?? '' : '';
+    const window = typeof ms.windowLabel === 'string' ? ms.windowLabel : '';
+    if (source || window) rows.push({ section: 'Total market and market composition', source, window });
+  }
+  const basisTier = (report.summary.size_tiers ?? []).find((t) => t.role === 'sections_basis');
+  if (basisTier?.method) rows.push({ section: 'Who is buying · Competitive landscape', source: '', window: basisTier.method });
+  const contacts = report.sections.contacts as { source_label?: unknown; as_of?: unknown; as_of_label?: unknown; people?: unknown[] } | null | undefined;
+  if (contacts && contacts.people?.length) {
+    const source = typeof contacts.source_label === 'string' ? contacts.source_label : '';
+    if (source) rows.push({ section: 'Who to call', source, window: '' });
+  }
+  // Recompetes: each row's own provenance (Data Core #2399); a stored report from before it has only last_synced_at.
+  const recompetes = report.sections.recompetes as { contracts: unknown[]; sources?: Array<{ label?: unknown; count?: unknown }> };
+  const recSources = (recompetes.sources ?? [])
+    .filter((x) => typeof x.label === 'string' && typeof x.count === 'number' && x.count > 0)
+    .map((x) => (x.label === 'not_stated' ? `not stated (${x.count})` : `${String(x.label)} (${x.count})`));
+  if (recSources.length) rows.push({ section: 'Recompetes on the horizon', source: recSources.join(', '), window: '' });
+  const forecasts = report.sections.forecasts.forecasts as Row[];
+  const hosts = [...new Set(forecasts.map((f) => hostOf(f.source_url)).filter(Boolean))];
+  if (hosts.length) rows.push({ section: 'Upcoming forecasts', source: hosts.join(', '), window: '' });
+  return rows;
+}
+
 const FOOTER_HTML = 'Powered by <b>Mindy</b> · getmindy.ai — federal contracting intelligence.<br>\n  '
   + 'Figures are federal contract obligations over the reporting window (USASpending/SAM), not budget authority.';
 
@@ -246,7 +320,6 @@ export function renderMarketReportHtml(report: ReportLike, opts: { date?: string
   const { subject, summary, sections, generated_for } = report;
   const statusByName = new Map((report._meta.section_status ?? []).map((x) => [x.name, x.status]));
   const st = (name: string) => statusByName.get(name);
-  const date = opts.date || new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
 
   // Every section states WHAT IT MEASURED. An unlabelled figure loses the "your data is
   // wrong" argument even when it's the more accurate one.
@@ -477,6 +550,8 @@ export function renderMarketReportHtml(report: ReportLike, opts: { date?: string
     : '';
 
   const body = [
+    // Executive brief: the decision first (Ask Mindy intelligence gate). Absent = unchanged report.
+    report.decision ? renderDecisionBrief(report.decision) : '',
     // Summary band
     `<section class="summary">
       ${statCard(
@@ -553,6 +628,13 @@ export function renderMarketReportHtml(report: ReportLike, opts: { date?: string
       }`,
       table(['Title', 'Agency', 'NAICS', 'Value', 'FY', 'Set-aside'], forecastRows, emptyText(st('forecasts')), [1, 5])),
     agencyDetailHtml,
+    (() => {
+      const prov = provenanceRows(report);
+      return prov.length
+        ? section('Data and sources', 'Where each section\u2019s figures come from, as recorded in this report\u2019s data. Sections without a stated source are not listed.',
+            `<div class="prov">${table(['Section', 'Source', 'Window'], prov.map((r) => [esc(r.section), esc(r.source || '—'), esc(r.window || '—')]), undefined, [1, 2])}</div>`)
+        : '';
+    })(),
   ].join('\n');
 
   const degradedNote = report._meta.degraded
@@ -565,13 +647,18 @@ export function renderMarketReportHtml(report: ReportLike, opts: { date?: string
   // The NAICS / PSC columns (.two > div) may continue on the next page: kept whole, a tall pair jumped to a
   // new page and left the page before it with one line (full report fixture: page 2 = 58 characters). Rows,
   // KPI tiles, subtitles and notes still never split.
+  // In print the page wrapper keeps no bottom padding: 56px of trailing padding after the closing note started a
+  // blank last page (only the running footer on it) whenever the report ended near the foot of a page.
+  // The report embeds its own font (Inter latin subset, data: URI): the PDF renders with JavaScript and network
+  // off, so without it the page used whatever the machine had (Open Sans on production, DejaVu/Liberation on CI).
   // No comments inside the emitted HTML/CSS: client HTML carries no engineering notes (tested).
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Market Report — ${esc(displayTitle(subject))}</title>
 <style>
+  ${INTER_LATIN_FONT_FACE}
   :root { --navy:#1e3a8a; --purple:#7c3aed; --ink:#1e2230; --muted:#6b7280; --line:#e5e7eb; --bg:#f7f7fb; --card:#fff; }
   * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.55 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.55 'Mindy Report Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; }
   .wrap { max-width:1000px; margin:0 auto; padding:32px 24px 56px; }
   header.rp { background:linear-gradient(135deg,var(--navy),var(--purple)); color:#fff; border-radius:16px; padding:28px 30px; }
   header.rp .kick { font-size:12px; letter-spacing:.12em; text-transform:uppercase; opacity:.85; font-weight:700; }
@@ -601,8 +688,20 @@ export function renderMarketReportHtml(report: ReportLike, opts: { date?: string
   .tier-tag { font-weight:400; color:var(--muted); font-size:.85em; }
   .tier-terms { color:var(--muted); margin-top:4px; font-size:.9em; }
   .tier-note { margin-top:4px; font-size:.92em; }
+  .prov td { white-space:normal; }
   .rowsub { color:var(--muted); font-weight:400; font-size:.88em; margin-top:2px; white-space:normal; }
   .note { color:#b45309; font-size:12.5px; }
+  .brief .lead { font-size:16px; font-weight:600; line-height:1.45; color:var(--ink,#0f172a); margin:8px 0 14px; }
+  .brief-pursuits { margin:0 0 6px; padding-left:22px; }
+  .brief-pursuits > li { padding:12px 0 4px; border-top:1px solid var(--line); }
+  .brief-pursuits > li:first-child { border-top:0; padding-top:4px; }
+  .brief-pursuits > li::marker { font-weight:800; color:var(--navy); }
+  .brief .brief-pursuits h3 { font-size:15px; text-transform:none; letter-spacing:0; color:var(--navy); margin:0 0 6px; }
+  .brief ul { margin:4px 0 8px; padding-left:20px; }
+  .brief li li { margin:2px 0; }
+  .brief .note { font-size:13.5px; }
+  .brief p { margin:6px 0; }
+  .brief .sub { margin:12px 0 4px; }
   .rec { border-color:#c7b7f5; background:linear-gradient(180deg,#faf8ff,#fff); }
   .rec h2 { color:var(--purple); }
   footer.rp { margin-top:28px; text-align:center; color:var(--muted); font-size:12px; }
@@ -625,6 +724,9 @@ export function renderMarketReportHtml(report: ReportLike, opts: { date?: string
     .sec h2, .sec h3, .sec .sub { break-after: avoid; }
     .stat, .sub, .note { break-inside: avoid; }
     .two > div { break-inside: auto; }
+    .brief-pursuits > li { break-inside: avoid; }
+    .brief .lead { break-after: avoid; }
+    .wrap { padding-bottom: 0; }
     footer.rp { display: none; }
     .rp-print { display: block; margin-top: 14px; text-align: center; color: var(--muted); font-size: 12px; break-before: avoid; break-inside: avoid; }
     .rp-print b { color: var(--purple); }
@@ -636,7 +738,7 @@ export function renderMarketReportHtml(report: ReportLike, opts: { date?: string
   <header class="rp" style="position:relative">
     <div class="kick">Federal Market Report</div>
     <h1>${esc(displayTitle(subject))}</h1>
-    <div class="meta">${generated_for ? `Prepared for ${esc(generated_for)} · ` : ''}${esc(date)}</div>
+    <div class="meta">${generated_for ? `Prepared for ${esc(generated_for)}` : 'Federal market intelligence from Mindy'}</div>
     ${opts.pdfUrl
       ? `<a class="pdfbtn" href="${esc(opts.pdfUrl)}" download>Download PDF</a>`
       : '<button class="pdfbtn" onclick="window.print()">Save as PDF</button>'}
