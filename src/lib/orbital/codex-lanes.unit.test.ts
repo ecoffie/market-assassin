@@ -136,6 +136,24 @@ describe('lane A is a Codex Cloud issue, not a review and not local Codex', () =
     expect(working.state).toBe('working');
   });
 
+  it('a failed verify on a closed pull request does not block the open Cloud issue a successor is working on', () => {
+    const cloud = lane(snap({
+      issues: [{ number: 10, title: '[Codex Cloud] lanes', labels: [], state: 'open', htmlUrl: null, createdAt: OLD, body: '' }],
+      prs: [
+        pull({ number: 4, body: 'Fixes #10', state: 'closed', closedAt: OLD, verify: 'failure', headRef: 'codex/old' }),
+        pull({ number: 5, body: 'Fixes #10', state: 'open', headRef: 'codex/next', createdAt: OLD }),
+      ],
+      comments: { 10: [], 4: [], 5: [] },
+      links: { 10: [] },
+      commits: { 4: [], 5: [{ sha: 'abc123', at: RECENT, message: 'replacement', authorLogin: CODEX_BOT, htmlUrl: null }] },
+      reviewComments: { 4: [], 5: [] },
+    }), 'cloud');
+    expect(cloud.assignments.map((a) => a.number)).toEqual([10]);
+    expect(cloud.state).toBe('working');
+    expect(cloud.state).not.toBe('blocked');
+    expect(cloud.blockers).toEqual([]);
+  });
+
   it('a fresh commit on one Cloud pull request stays working when another Cloud pull request merged later', () => {
     const cloud = lane(snap({
       prs: [
@@ -225,6 +243,21 @@ describe('lane B is an @codex review, and lane C is an explicit local assignment
     expect(review.reason).not.toMatch(/No active assignment/);
     expect(review.evidence).toEqual(expect.arrayContaining([
       expect.objectContaining({ kind: 'review', ref: 'review 77' }),
+      expect.objectContaining({ kind: 'commit', ref: SHA }),
+    ]));
+  });
+
+  it('a completed security review is evidence and does not stay working', () => {
+    const body = `<!-- codex-review-state:v1 {"code_review":{"commit_sha":null,"status":null},"security_review":{"commit_sha":"${SHA}","has_unresolved_findings":false,"status":"completed"}} -->`;
+    const review = lane(snap({
+      prs: [pull({ number: 9 })],
+      comments: { 9: [comment({ id: 1, at: OLD, body: '@codex security review', eyes: 1 })] },
+      reactions: [{ commentId: 1, at: RECENT, userLogin: CODEX_BOT, userType: 'Bot', content: 'eyes' }],
+      reviews: { 9: [{ id: 88, at: RECENT, userLogin: CODEX_BOT, userType: 'Bot', commitSha: SHA, body, state: 'commented', htmlUrl: null }] },
+    }), 'review');
+    expect(review.state).not.toBe('working');
+    expect(review.evidence).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: 'review', ref: 'review 88' }),
       expect.objectContaining({ kind: 'commit', ref: SHA }),
     ]));
   });

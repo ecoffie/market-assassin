@@ -187,6 +187,9 @@ function notConnected(body: string): boolean {
 function reviewRequest(body: string): boolean {
   return /(?:^|[^A-Za-z0-9_])@codex(?:\s+security)?\s+review\b/i.test(body);
 }
+function reviewSubject(requestBody: string): 'code_review' | 'security_review' {
+  return reviewRequest(requestBody) && /\bsecurity\s+review\b/i.test(requestBody) ? 'security_review' : 'code_review';
+}
 function reviewStarted(body: string): boolean {
   return /review started/i.test(body);
 }
@@ -201,13 +204,13 @@ interface ReviewMarker { status: string; sha: string | null; unresolved: boolean
 function reviewReply(body: string): boolean {
   return reviewMarker(body) != null || reviewStarted(body) || /review completed/i.test(body);
 }
-function reviewMarker(body: string): ReviewMarker | 'invalid' | null {
+function reviewMarker(body: string, subject: 'code_review' | 'security_review' = 'code_review'): ReviewMarker | 'invalid' | null {
   const all = [...body.matchAll(MARKER)];
   if (!all.length) return null;
   if (all.length !== 1) return 'invalid';
   try {
-    const j = JSON.parse(all[0]![1]!) as { code_review?: { status?: unknown; commit_sha?: unknown; has_unresolved_findings?: unknown } };
-    const cr = j.code_review;
+    const j = JSON.parse(all[0]![1]!) as { code_review?: { status?: unknown; commit_sha?: unknown; has_unresolved_findings?: unknown }; security_review?: { status?: unknown; commit_sha?: unknown; has_unresolved_findings?: unknown } };
+    const cr = j[subject];
     if (!cr || typeof cr.status !== 'string') return 'invalid';
     return { status: cr.status, sha: typeof cr.commit_sha === 'string' ? cr.commit_sha : null, unresolved: typeof cr.has_unresolved_findings === 'boolean' ? cr.has_unresolved_findings : null };
   } catch { return 'invalid'; }
@@ -494,7 +497,7 @@ function cloudLane(snap: CodexSnapshot, now: number): CodexLane {
     }
     const closed = p.merged || p.state === 'closed' || !!p.closedAt;
     for (const item of targets) {
-      if (p.verify === 'failure' && item.open) item.blockers.push(`verify failed on #${p.number}`);
+      if (p.verify === 'failure' && item.open && prIsOpen(p)) item.blockers.push(`verify failed on #${p.number}`);
       if (closed && p.verify === 'success') {
         completeItem(item, p.closedAt || p.updatedAt || p.createdAt);
         item.evidence.push(...verifyEvidence(p));
@@ -572,7 +575,7 @@ function reviewLane(snap: CodexSnapshot, now: number): CodexLane {
       for (const c of snap.comments?.[num] ?? []) {
         if (!bot(c.userLogin, c.userType) || !after(c.at) || c.id === req.id) continue;
         commentBlockers(item, c);
-        const marker = reviewMarker(c.body);
+        const marker = reviewMarker(c.body, reviewSubject(req.body));
         if (marker && marker !== 'invalid' && marker.status === 'completed') {
           completeItem(item, c.at);
           item.evidence.push({ kind: 'review', ref: `comment ${c.id}`, url: safeUrl(c.htmlUrl) });
@@ -602,7 +605,7 @@ function reviewLane(snap: CodexSnapshot, now: number): CodexLane {
       if (!bot(c.userLogin, c.userType) || !after(c.at) || c.id === req.id) continue;
       commentBlockers(item, c);
       if (reviewStarted(c.body)) item.activities.push({ at: c.at, source: `issue_comment ${c.id} review started` });
-      const marker = reviewMarker(c.body);
+      const marker = reviewMarker(c.body, reviewSubject(req.body));
       if (marker && marker !== 'invalid' && (marker.status === 'running' || marker.status === 'in_progress')) item.activities.push({ at: c.at, source: `issue_comment ${c.id} review ${marker.status}` });
       if (marker && marker !== 'invalid' && marker.status === 'completed') {
         completeItem(item, c.at);
@@ -615,7 +618,7 @@ function reviewLane(snap: CodexSnapshot, now: number): CodexLane {
     if (snap.reviews === null) unsupported.push({ field: 'review_id', reason: `Pull request reviews were not read for #${num}, so a review id is unknown unless the summary comment is enough` });
     else if (reviews) for (const r of reviews) {
       if (!bot(r.userLogin, r.userType) || !after(r.at)) continue;
-      const marker = reviewMarker(r.body);
+      const marker = reviewMarker(r.body, reviewSubject(req.body));
       if (marker && marker !== 'invalid' && (marker.status === 'running' || marker.status === 'in_progress')) item.activities.push({ at: r.at, source: `pull_request_review ${r.id} ${marker.status}` });
       if ((marker && marker !== 'invalid' && marker.status === 'completed') || /review completed/i.test(r.body)) {
         completeItem(item, r.at);
