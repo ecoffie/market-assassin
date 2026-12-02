@@ -462,9 +462,10 @@ fi
 echo -e "  ${BOLD}7e/13${NC} repeated-mistake guards…"
 if { node scripts/audit-test-clock.mjs --self-test && node scripts/audit-test-clock.mjs \
   && node scripts/audit-view-shape.mjs --self-test && node scripts/audit-view-shape.mjs \
-  && node scripts/audit-doc-paths.mjs --self-test && node scripts/audit-doc-paths.mjs; } \
+  && node scripts/audit-doc-paths.mjs --self-test && node scripts/audit-doc-paths.mjs \
+  && node scripts/audit-mrr-idv-fixtures.mjs --self-test && node scripts/audit-mrr-idv-fixtures.mjs; } \
   > $PREPUSH_LOG_DIR/correct.log 2>&1; then
-  echo -e "      ${GREEN}✓ no new time-bomb dates, view-shape hits, or missing doc paths${NC}"
+  echo -e "      ${GREEN}✓ no new time-bomb dates, view-shape hits, missing doc paths, or invented IDV fields${NC}"
 else
   echo -e "      ${RED}✗ repeated-mistake guard failed — push blocked${NC}"
   cat $PREPUSH_LOG_DIR/correct.log | sed 's/^/        /'

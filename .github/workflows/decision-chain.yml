@@ -73,6 +73,7 @@ jobs:
           node scripts/audit-test-clock.mjs --self-test && node scripts/audit-test-clock.mjs
           node scripts/audit-view-shape.mjs --self-test && node scripts/audit-view-shape.mjs
           node scripts/audit-doc-paths.mjs --self-test && node scripts/audit-doc-paths.mjs
+          node scripts/audit-mrr-idv-fixtures.mjs --self-test && node scripts/audit-mrr-idv-fixtures.mjs
 
       - name: Maps account chrome (source)
         run: npm run verify:maps-account

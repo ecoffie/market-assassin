@@ -70,6 +70,7 @@ A session never approves its own production release. When this file and a chat i
 | A new near-now date in `*.test.ts` needs `vi.useFakeTimers`, `vi.setSystemTime`, or an injected fixed `now` | `scripts/audit-test-clock.mjs` |
 | A new chain view picks one tip before grouping, and does not OR a cross-alias equality into the join | `scripts/audit-view-shape.mjs` |
 | A new doc or skill path cited in markdown exists, or that line says `(planned)` | `scripts/audit-doc-paths.mjs` |
+| A new MRR base-IDV fixture leaves `endDate` empty and `awardAmount` 0 | `scripts/audit-mrr-idv-fixtures.mjs` |
 
 ---
 
