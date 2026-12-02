@@ -1,0 +1,3 @@
+| Date | Area | Fix | Proof anchor | Verified | Status |
+|---|---|---|---|---|---|
+| 2026-11-30 | Gov site / analytics + SEO | /gov audit items 5-6. The route-handler gov pages (govPage) now load the same env-gated GA4/Ads gtag as the root layout and write the same first-party `gca_attr` attribution as AttributionTracker, so NAPEX QR visits are visible. /gov, /gov/apex, /pilot, /institute and /institute/evidence carry self-referencing canonicals; the first four are in the sitemap. | `GOV_ATTRIBUTION_JS` → `src/lib/gov/gov-analytics.ts` | `gov-analytics.unit.test.ts` (attribution executed against fakes; parity with AttributionTracker) | ACTIVE |

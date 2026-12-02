@@ -27,7 +27,7 @@ interface DashboardData {
     dailyFrequencyConfigured: number;
     weeklyFrequencyConfigured: number;
     postBetaPaidDailyEligible: number;
-    postBetaFreeWeeklyFallback: number;
+    postBetaFreeWeeklyFallback: number | null;
     briefingsProfileIncomplete: number;
     briefingsProfileIncompleteEmails: string[];
     briefingsEnabled: number;
@@ -44,7 +44,7 @@ interface DashboardData {
     eligibleTotal: number;
     eligibleWithNaics: number;
     explicitWeeklyUsers: number;
-    freeFallbackUsers: number;
+    freeFallbackUsers: number | null;
     processedFreeFallback: number;
     eligibleWithCustomNaics: number;
     eligibleWithDefaultNaicsOnly: number;

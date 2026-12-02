@@ -9,11 +9,12 @@
  * `[To be completed — Phase 2]` — the document structure stays intact and
  * nothing is faked.
  */
-import type { Section5 } from './section-5-taxonomy';
+import { naicsBasisWithAwardEvidence, type Section5 } from './section-5-taxonomy';
 import type { Section9 } from './section-9-history';
-import type { Section11 } from './section-11-suppliers';
+import { sizeCoverageField, type Section11 } from './section-11-suppliers';
 import type { Section12 } from './section-12-rule-of-two';
 import type { Section15 } from './section-15-intel';
+import type { Section16 } from './section-16-conclusions';
 import type { Requirement } from './types';
 import { EvidenceCollector, value, type RenderedCell } from './grounding';
 import { formatSizeStandard } from './sba-size-standards';
@@ -33,7 +34,6 @@ const PHASE2_SECTIONS = [
   '10. Non-Commercial Rationale (RFA)',
   '13. Mandatory Sources (FAR Part 8 / DFARS Part 208)',
   '14. Market Research Techniques Used',
-  '16. Conclusions and Recommendations',
 ];
 
 const money = (n: number) => `$${n.toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
@@ -53,6 +53,7 @@ export function assembleMrr(
   outPath: string,
   generatedAt: string,
   runId: string,
+  s16?: Section16,
 ): AssembleResult {
   assertTemplateUnchanged();
   const collector = new EvidenceCollector();
@@ -62,11 +63,16 @@ export function assembleMrr(
   const blocks = splitBlocks(xml);
 
   // Fill later anchors first so earlier indices stay stable.
+  if (s16) fillSection16(blocks, collector, s16);
+  else {
+    // No §16 evidence (a caller that predates MRR-06): keep the Phase-2 marker rather than an empty section.
+    try { blocks.splice(findAnchorIndex(blocks, '16. Conclusions and Recommendations') + 1, 0, paragraph(PHASE2, { bold: true })); } catch { /* template without §16 */ }
+  }
   fillSection15(blocks, collector, s15);
   fillSection12(blocks, collector, s12);
   fillSection11(blocks, collector, s11);
   fillSection9(blocks, parts, collector, s9);
-  fillSection5(blocks, collector, s5);
+  fillSection5(blocks, collector, s5, s9);
   fillSection1(blocks, req, generatedAt, runId);
 
   // ---------- Phase-2 markers on every out-of-scope section ----------
@@ -79,7 +85,7 @@ export function assembleMrr(
   // ---------- prototype banner at the very top ----------
   blocks.unshift(paragraph(
     `${PROTOTYPE_BANNER} — generated from a rebuilt editable template. Sections 5, 9, 11, 12, and 15 ` +
-    'are populated from sourced data; remaining sections are Phase 2 placeholders. ' +
+    `${s16 ? 'and three §16 recommendations ' : ''}are populated from sourced data; remaining sections are Phase 2 placeholders. ` +
     'Not a signed government determination.',
     { bold: true },
   ));
@@ -90,12 +96,38 @@ export function assembleMrr(
   return { cells: collector.all(), outPath };
 }
 
+/**
+ * §16 Conclusions and Recommendations (MRR-06): the three recommendations Mindy can source, then the five the template
+ * lists that are the contracting officer's, each marked "KO-owned — not generated" (never filled in).
+ */
+function fillSection16(blocks: string[], collector: EvidenceCollector, s16: Section16): void {
+  const anchor = findAnchorIndex(blocks, '16. Conclusions and Recommendations');
+  let end = anchor + 1;
+  while (end < blocks.length && !blockText(blocks[end]).startsWith('Part 4')) end++;
+  const vehicles = collector.render('§16 Category Management and existing contract vehicles', s16.vehicles);
+  const strategy = collector.render('§16 Acquisition strategy', s16.acquisitionStrategy);
+  const risks = collector.render('§16 Relevant risks for source selection', s16.sourceSelectionRisks);
+  const concentration = collector.render('§16 Measured supplier concentration', s16.measuredConcentration);
+  const body = [
+    paragraph('Summary of the analysis with recommendations, from the evidence in this report:'),
+    paragraph(`Category Management opportunities and existing contract vehicles: ${vehicles.text}`),
+    paragraph(`Acquisition strategy: ${strategy.text}`),
+    paragraph(`Measured supplier concentration (from §15): ${concentration.text}`),
+    paragraph(`Relevant risks for source selection: ${risks.text}`),
+    ...s16.koOwned.map((item) => paragraph(`${item}: KO-owned — not generated.`)),
+    ...limitationParagraphs('§16 limitations', s16.limitations),
+  ];
+  blocks.splice(anchor + 1, end - (anchor + 1), ...body);
+}
+
 function fillSection15(blocks: string[], collector: EvidenceCollector, s15: Section15): void {
   const anchor = findAnchorIndex(blocks, '15. Market Intelligence / Industry Analysis');
   let end = anchor + 1;
   while (end < blocks.length && !blockText(blocks[end]).startsWith('Part 3')) end++;
 
+  const coded = collector.render('§15 Coded market', s15.codedMarket, money);
   const total = collector.render('§15 Total measured market', s15.totalMarket, money);
+  const composition = collector.render('§15 Exact-phrase NAICS composition', s15.phraseComposition);
   const conc = collector.render('§15 Supplier concentration', s15.supplierConcentration);
   const div = collector.render('§15 Market diversity', s15.marketDiversity);
   const sb = collector.render('§15 Small business footprint', s15.sbFootprint);
@@ -107,7 +139,9 @@ function fillSection15(blocks: string[], collector: EvidenceCollector, s15: Sect
       'a. Measured market and supplier structure (AUTO — sourced). Commerciality determination ' +
       '(template item b) remains Phase 2 / KO-owned and is not asserted here.',
     ),
-    paragraph(`Total measured market: ${total.text}. Measurement basis: ${s15.marketBasis}`),
+    paragraph(`Coded market (primary): ${coded.text.replace(/\.$/, '')}. Basis: ${s15.codedMarketBasis}.`),
+    paragraph(`Exact-phrase measure (the earlier exact-phrase figure: a lower bound on spending for work described by this exact phrase, not limited to the codes above; it may be zero): ${total.text}. Measurement basis: ${s15.marketBasis}`),
+    paragraph(`NAICS composition of the exact-phrase measure: ${composition.text}`),
     paragraph(`Supplier concentration: ${conc.text}`),
     paragraph(`Market diversity: ${div.text}`),
     paragraph(`Small business footprint (from §12): ${sb.text}`),
@@ -127,8 +161,11 @@ function fillSection12(blocks: string[], collector: EvidenceCollector, s12: Sect
   let end = anchor + 1;
   while (end < blocks.length && !blockText(blocks[end]).startsWith('13. Mandatory')) end++;
 
-  const det = collector.render('§12 Rule of Two determination', s12.determination, determinationLabel);
+  // MRR-01: the template asks for an ASSESSMENT of set-aside opportunity, never a "Rule of Two determination".
+  const assess = collector.render('§12 Set-aside assessment', s12.assessment);
   const rec = collector.render('§12 Set-aside recommendation', s12.recommendation);
+  const seg = collector.render('§12 Suitable for small business / segmentation', s12.segmentation);
+  const dfars = collector.render('§12 Other socioeconomic programs (DFARS Part 226)', s12.dfars226);
   const n = collector.render('§12 Capable small-business parent companies counted', s12.capableFamilyCount);
   collector.render(
     '§12 Share of registered firms with federal contract history',
@@ -154,14 +191,17 @@ function fillSection12(blocks: string[], collector: EvidenceCollector, s12: Sect
       : `Capable small-business parent companies counted: ${n.text}.`;
 
   const body = [
-    paragraph(`Rule of Two determination: ${det.text}`, { bold: true }),
-    paragraph(`Recommendation: ${rec.text}`),
+    paragraph(`Set-aside assessment: ${assess.text}`, { bold: true }),
+    // When the assessment IS the rationale (the scope guard's sentence), print it once.
+    ...(rec.text.trim() === assess.text.trim() ? [] : [paragraph(`Rationale: ${rec.text}`)]),
     paragraph(counted),
     ...(s12.countedFamilies.length ? [paragraph(`Counted parent companies: ${listed}`)] : []),
     ...(s12.excluded.length ? [paragraph(`Not counted toward the Rule of Two: ${summarizeExclusions(s12.excluded)}`)] : []),
     ...(s12.countedFamilies.length
-      ? [paragraph(`Socioeconomic status of counted parent companies (from SAM): ${socioLines.join(' · ')}`)]
+      ? [paragraph(`Socioeconomic designations listed in SAM for the counted parent companies (SBA certification not confirmed here): ${socioLines.join(' · ')}`)]
       : []),
+    paragraph(`Suitable for small business or able to be segmented: ${seg.text}`),
+    paragraph(`Opportunity to support other socioeconomic programs (DFARS Part 226): ${dfars.text}`),
     paragraph(`Agency small-business context: ${goal.text}`),
     ...limitationParagraphs('§12 limitations', s12.limitations),
   ];
@@ -175,12 +215,6 @@ function limitationParagraphs(heading: string, items: string[]): string[] {
   return [paragraph(`${heading}:`, { bold: true }), ...unique.map((item) => paragraph(`• ${item}`))];
 }
 
-function determinationLabel(v: string): string {
-  if (v === 'met') return 'Met';
-  if (v === 'not_met') return 'Not met';
-  if (v === 'undetermined') return 'Not determined';
-  return v;
-}
 
 /** Summarize RoT exclusions: group by reason, list a few UEIs, avoid URL spam. */
 function summarizeExclusions(excluded: Array<{ uei: string; reason: string }>): string {
@@ -223,6 +257,17 @@ function fillSection11(blocks: string[], collector: EvidenceCollector, s11: Sect
     blocks.splice(anchor + 1, tblIdx - (anchor + 1));
     tblIdx = findTableIndexAfter(blocks, anchor);
   }
+
+  // MRR-07 / MRR-08: above the table, what the list is (sources identified, not contacted) and how much SAM size data
+  // exists here, so an empty table never reads as an empty market.
+  const coverage = collector.render('§11 SAM size-data coverage', sizeCoverageField(s11));
+  blocks.splice(
+    tblIdx,
+    0,
+    paragraph('Sources identified from public data (SAM registrations and USASpending awards). None of these firms has been contacted.'),
+    paragraph(coverage.text),
+  );
+  tblIdx += 2;
 
   const original = blocks[tblIdx];
   const header = withRowProps(tableRows(original)[0], { header: true, cantSplit: true });
@@ -278,7 +323,8 @@ function fillSection11(blocks: string[], collector: EvidenceCollector, s11: Sect
           tableCell(concise(cage), WIDTHS[1]),
           tableCell(sizeCell, WIDTHS[2]),
           tableCell(concise(loc), WIDTHS[3]),
-          tableCell(concise(poc), WIDTHS[4]),
+          // MRR-08: SAM publishes no POC email/phone; a missing name is the preparer's to complete, not "Unknown".
+          tableCell(poc.state === 'unknown' ? '[To be completed by preparer]' : poc.text, WIDTHS[4]),
           tableCell(capText, WIDTHS[5]),
         ],
         { cantSplit: true },
@@ -415,6 +461,15 @@ function fillSection9(
       const off = collector.render(`§9 Award ${n} offerors`, a.offerors);
       const amt = collector.render(`§9 Award ${n} amount`, a.amount, (v) => `${money(v.value)} — ${v.label}`);
       const amtFigure = a.amount.state === 'value' ? money((a.amount as { value: { value: number } }).value.value) : amt.text;
+      // The figure is labelled, and the award's other reported amounts sit under it with their own labels
+      // (obligated ≠ current award amount ≠ ceiling). Registered so the appendix carries the same values.
+      const amtLabel = a.amount.state === 'value' ? (a.amount as { value: { label: string } }).value.label : '';
+      const others = (a.otherAmounts ?? []).map((o) => `${money(o.value)} ${o.label}`);
+      if (others.length && a.contractNumber.state === 'value') {
+        collector.render(`§9 Award ${n} other amounts`, value(others.join('; '), a.contractNumber.evidence));
+      }
+      const amtSub = [amtLabel, ...others].filter(Boolean).join('; ');
+      const offText = off.state === 'unknown' ? '—¹' : `${off.text}${a.offerorsSource === 'parent_vehicle' ? ' (on the parent vehicle, not this order)' : ''}`;
       const pop = collector.render(`§9 Award ${n} period of performance`, a.periodOfPerformance);
 
       const desc = a.description ? collector.render(`§9 Award ${n} description`, a.description) : null;
@@ -437,8 +492,8 @@ function fillSection9(
           firstCell,
           tableCell(typ.text, WIDTHS[1]),
           tableCell(met.state === 'unknown' ? '—¹' : met.text, WIDTHS[2]),
-          tableCell(off.state === 'unknown' ? '—¹' : off.text, WIDTHS[3]),
-          tableCellAmount(amtFigure, '', WIDTHS[4]),
+          tableCell(offText, WIDTHS[3]),
+          tableCellAmount(amtFigure, amtSub, WIDTHS[4]),
           tableCell(pop.text, WIDTHS[5]),
         ],
         { cantSplit: true },
@@ -452,8 +507,11 @@ function fillSection9(
   const pred = collector.render('§9 Predecessor / incumbent', s9.predecessor);
   const after: string[] = [];
   after.push(paragraph(
-    '¹ — means USASpending did not report the procurement method or number of offers for that award. It is not zero. ' +
-    'Amounts are each award’s lifetime obligations to date, as reported by USASpending.',
+    '¹ — the procurement method or number of offers is not in the award data Mindy holds for that award (Mindy’s copy of ' +
+    'USAspending award transactions does not carry those fields). It is not zero. For the largest awards Mindy reads them ' +
+    'from the award’s own USAspending record, and an order’s figure taken from its parent vehicle is labelled as such. ' +
+    'Each amount is labelled: obligated (net dollars obligated to date), current award amount (base and exercised ' +
+    'options) or ceiling (base and all options). They are different figures and are never added together.',
   ));
   if (findingCell) after.push(paragraph(`Award history: ${findingCell.text}`));
   after.push(paragraph(`Predecessor / incumbent: ${pred.text}`));
@@ -467,7 +525,7 @@ function fillSection9(
   blocks.splice(tblIdx + scopeBanner.length + 1, 0, ...after);
 }
 
-function fillSection5(blocks: string[], collector: EvidenceCollector, s5: Section5): void {
+function fillSection5(blocks: string[], collector: EvidenceCollector, s5: Section5, s9?: Pick<Section9, 'awards'>): void {
   const s5Anchor = findAnchorIndex(blocks, '5. Taxonomy');
   let end = s5Anchor + 1;
   while (end < blocks.length && !blockText(blocks[end]).startsWith('6. Description')) end++;
@@ -477,7 +535,8 @@ function fillSection5(blocks: string[], collector: EvidenceCollector, s5: Sectio
   const naics = collector.render('§5 Primary NAICS', s5.primaryNaics);
   const naicsT = collector.render('§5 NAICS description', s5.naicsTitle);
   const size = collector.render('§5 SBA size standard', s5.sizeStandard, formatSizeStandard);
-  const basis = collector.render('§5 Basis for NAICS selection', s5.naicsBasis);
+  // MRR-03: the basis names the code's definition and the §9 award evidence, never prior use alone.
+  const basis = collector.render('§5 Basis for NAICS selection', s9 ? naicsBasisWithAwardEvidence(s5, s9.awards) : s5.naicsBasis);
   const market = collector.render('§5 Measured market total', s5.marketTotal, money);
   const cov = collector.render('§5 Cumulative coverage', s5.cumulativeCoveragePct, (v) => `${(v * 100).toFixed(0)}%`);
   const kw = collector.render('§5 Coverage keyword', s5.coverageKeyword);
@@ -488,6 +547,7 @@ function fillSection5(blocks: string[], collector: EvidenceCollector, s5: Sectio
     paragraph(`PSC: ${psc.text}   PSC Description: ${pscT.text}`),
     paragraph(`NAICS Code: ${naics.text}   Size Standard: ${size.text}`),
     paragraph(`NAICS Description / Index Category: ${naicsT.text}`),
+    ...(s5.naicsCrosswalkNote ? [paragraph(s5.naicsCrosswalkNote)] : []),
     paragraph(`Basis for NAICS selection: ${basis.text}`),
     paragraph(`Measured market for keyword "${kw.text}": ${market.text}; cumulative coverage ${cov.text}.`),
     paragraph(`Measurement basis: ${s5.marketBasis}`),
