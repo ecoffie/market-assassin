@@ -94,7 +94,18 @@ export async function recordOwnerDecision(input: { pr: number; headSha: string; 
   });
   const checkId = (check.json as { id?: number }).id;
   if (check.status !== 201 || !checkId) return { ok: false, error: `check run HTTP ${check.status}` };
-  const comment = await gh(token, 'POST', `repos/${REPO}/issues/${input.pr}/comments`, { body: summary });
-  if (comment.status !== 201) return { ok: false, error: `check run ${checkId} was created, but the PR comment returned HTTP ${comment.status}` };
+  // check_run does not fire when the head SHA already has GitHub Actions checks, and the
+  // issue_comment trigger only accepts Codex. Dispatch the trusted workflow on main.
+  // That endpoint answers 204 with an empty body. Requiring 201 makes a recorded decision a 502.
+  const dispatched = await gh(token, 'POST', `repos/${REPO}/actions/workflows/merge-gate.yml/dispatches`, {
+    ref: 'main',
+    inputs: { pr: String(input.pr) },
+  });
+  // The comment is the human record. The check is the decision. A 403 here (the App can
+  // write checks without being allowed to comment) must not turn the approval into a 502.
+  try { await gh(token, 'POST', `repos/${REPO}/issues/${input.pr}/comments`, { body: summary }); } catch { /* recorded on the check */ }
+  if (dispatched.status !== 204 && dispatched.status !== 200) {
+    return { ok: false, error: `check run ${checkId} was created, but merge-gate dispatch returned HTTP ${dispatched.status}` };
+  }
   return { ok: true, checkId };
 }

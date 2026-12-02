@@ -253,7 +253,7 @@ export function codexApproved(reviews: PullReview[], login: string | null | unde
   const latest = verdicts.at(-1);
   if (!latest) return { ok: false, reason: `no ${who} verdict on ${headSha.slice(0, 9)}` };
   if (latest.verdict === 'FAIL') return { ok: false, reason: `${who} verdict on ${headSha.slice(0, 9)} is FAIL` };
-  if (onHead.some((r) => !codexEditTrusted(r, who) && r.submittedAt > latest.at)) return { ok: false, reason: `${who} has untrusted evidence after the PASS on ${headSha.slice(0, 9)}` };
+  if (onHead.some((r) => !codexEditTrusted(r, who) && r.submittedAt >= latest.at)) return { ok: false, reason: `${who} has untrusted evidence after the PASS on ${headSha.slice(0, 9)}` };
   if (trusted.some((r) => r.threadResolved !== true && hasBlockingPriority(r.body ?? ''))) return { ok: false, reason: `${who} has an unresolved P0 or P1 on ${headSha.slice(0, 9)}` };
   if (latest.verdict !== 'PASS' && latest.verdict !== 'PASS WITH NITS') return { ok: false, reason: `no ${who} verdict on ${headSha.slice(0, 9)}` };
   return { ok: true, reason: `${who} verdict ${latest.verdict} on ${headSha.slice(0, 9)}` };

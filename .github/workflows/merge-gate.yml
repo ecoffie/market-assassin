@@ -10,6 +10,9 @@
 # bot, whose verdict is a comment, not an APPROVED review.
 # check_run does not fire for GitHub Actions checks, so verify finishing is
 # heard through workflow_run on decision-chain.
+# An owner approval or decline does not arrive as a Codex comment, and check_run
+# is suppressed when the head SHA already has Actions checks. Orbital dispatches
+# THIS workflow on main after either decision (inputs.pr). HTTP 204 is success.
 #
 # The App private key is an environment secret on orbital-merge-gate, and that
 # environment allows the main branch only. A same-repo pull_request workflow

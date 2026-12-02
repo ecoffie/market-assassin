@@ -36,10 +36,10 @@ function isMissingTable(err: { code?: string; message?: string } | null): boolea
   return !!err && (err.code === '42P01' || err.code === 'PGRST205' || /does not exist|could not find the table/i.test(err.message ?? ''));
 }
 
-async function prFiles(n: number): Promise<Array<{ filename: string; status: string }>> {
-  const out: Array<{ filename: string; status: string }> = [];
+async function prFiles(n: number): Promise<Array<{ filename: string; status: string; patch?: string }>> {
+  const out: Array<{ filename: string; status: string; patch?: string }> = [];
   for (let page = 1; page <= 20; page++) {
-    const batch = await gh<Array<{ filename: string; status: string }>>(`repos/${REPO}/pulls/${n}/files?per_page=100&page=${page}`);
+    const batch = await gh<Array<{ filename: string; status: string; patch?: string }>>(`repos/${REPO}/pulls/${n}/files?per_page=100&page=${page}`);
     out.push(...batch);
     if (batch.length < 100) break;
   }
@@ -67,7 +67,7 @@ async function openPrs(withVerify: boolean): Promise<OpenPr[] | Unavailable> {
           readCodexThread(process.env.GITHUB_TOKEN ?? null, REPO, p.number),
           gh<{ mergeable: boolean | null; mergeable_state: string | null; user?: { login?: string }; labels?: Array<{ name: string }> }>(`repos/${REPO}/pulls/${p.number}`),
         ]);
-        const merge = classifyMerge(files.map((f) => ({ filename: f.filename, status: f.status })), (pull.labels ?? []).map((l) => l.name));
+        const merge = classifyMerge(files.map((f) => ({ filename: f.filename, status: f.status, patch: f.patch })), (pull.labels ?? []).map((l) => l.name));
         const author = pull.user?.login ?? '';
         const decided = decisionBucket({
           verify, draft: p.draft, mergeable: pull.mergeable, behind: pull.mergeable_state === 'behind',

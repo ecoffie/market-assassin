@@ -248,6 +248,20 @@ describe('Codex verdict', () => {
     expect(pass({ body: `Codex verdict: PASS ${HEAD}\nP1 unresolved` }).ok).toBe(false);
   });
 
+  it('untrusted evidence at the same instant as the PASS does not leave the PASS standing', () => {
+    const result = codexApproved([
+      codex({ submittedAt: '2026-12-01T00:00:00Z' }),
+      codex({
+        submittedAt: '2026-12-01T00:00:00Z',
+        body: `Codex verdict: FAIL ${HEAD}`,
+        lastEditedAt: '2026-12-01T02:00:00Z',
+        editorLogin: 'ecoffie',
+        editorType: 'User',
+      }),
+    ], null, HEAD);
+    expect(result.ok).toBe(false);
+  });
+
   it('a human-edited FAIL after a PASS does not leave the PASS standing', () => {
     const result = codexApproved([
       codex({ submittedAt: '2026-12-01T00:00:00Z' }),
