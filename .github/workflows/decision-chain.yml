@@ -109,4 +109,4 @@ jobs:
         env:
           MCP_LIVE_URL: ${{ secrets.MCP_LIVE_URL }}
           MCP_LIVE_TOKEN: ${{ secrets.MCP_LIVE_TOKEN }}
-        run: npm run test:chain:live
+        run: npx vitest run --config vitest.live.config.ts src/mcp/decision-chain/*.live.test.ts
