@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { buildState, type Gathered } from './state';
 import { CODEX_GATHER_CAPS } from './sources';
 import {
-  CODEX_BOT, deriveCodexLanes, detailPullNumbers, isCloudIssue, linksFromTimeline,
+  CODEX_BOT, commitListQuery, deriveCodexLanes, detailPullNumbers, isCloudIssue, linksFromTimeline, newestCommentQuery, pageIsComplete,
   type CodexComment, type CodexLane, type CodexPull, type CodexSnapshot,
 } from './codex-lanes';
 
@@ -225,6 +225,48 @@ describe('lane B is an @codex review, and lane C is an explicit local assignment
     expect(local.blockers).toEqual([]);
     expect(local.state).toBe('inactive');
     expect(local.evidence).toEqual(expect.arrayContaining([expect.objectContaining({ kind: 'check', ref: 'verify 5' })]));
+  });
+
+  it('a long thread whose latest event is past page 1 stays unknown, not a guessed state', () => {
+    expect(pageIsComplete('<https://api.github.com/repos/ecoffie/market-assassin/issues/8/comments?page=2>; rel="next"')).toBe(false);
+    expect(pageIsComplete(null)).toBe(true);
+    expect(newestCommentQuery()).toContain('direction=desc');
+    expect(newestCommentQuery()).toContain('per_page=100');
+    expect(commitListQuery()).toContain('per_page=100');
+    const local = lane(snap({
+      localIssues: [],
+      prs: [pull({ number: 8, body: 'Owner: Local Codex', state: 'open' })],
+      comments: { 8: [comment({ id: 1, at: OLD, body: 'first page only' })] },
+      commits: { 8: [] },
+      incomplete: { comments: [8], commits: [] },
+    }), 'local');
+    expect(local.state).toBe('unknown');
+    expect(local.state).not.toBe('assigned');
+    expect(local.state).not.toBe('working');
+    expect(local.state).not.toBe('blocked');
+    const cloud = lane(snap({
+      prs: [pull({ number: 1, headRef: 'codex/open', state: 'open' })],
+      comments: { 1: [] },
+      commits: { 1: [{ sha: 'oldpage', at: OLD, message: 'first page', authorLogin: CODEX_BOT, htmlUrl: null }] },
+      incomplete: { comments: [], commits: [1] },
+      reviewComments: { 1: [] },
+    }), 'cloud');
+    expect(cloud.state).toBe('unknown');
+    expect(cloud.state).not.toBe('working');
+    expect(cloud.state).not.toBe('assigned');
+  });
+
+  it('a closed issue assigned only by a comment is not assigned', () => {
+    const local = lane(snap({
+      issues: [{ number: 15, title: 'old work', labels: [], state: 'closed', htmlUrl: null, createdAt: OLD, body: '' }],
+      localIssues: [],
+      prs: [],
+      comments: { 15: [comment({ id: 3, at: RECENT, body: 'Owner: Local Codex' })] },
+    }), 'local');
+    expect(local.assignments).toEqual([]);
+    expect(local.state).not.toBe('assigned');
+    expect(local.state).not.toBe('working');
+    expect(local.state).not.toBe('blocked');
   });
 
   it('an Owner: Local Codex pull request is a detail candidate so its commits are read', () => {

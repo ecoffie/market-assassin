@@ -7,7 +7,7 @@
  */
 import { getReadClient } from '@/lib/supabase/server-clients';
 import { isRevert } from '@/lib/ops/process-benchmarks';
-import { detailPullNumbers, isCloudIssue, isCloudPull, issueMentions, linksFromTimeline, type CodexComment, type CodexCommit, type CodexIssue, type CodexPull, type CodexReaction, type CodexReview, type CodexReviewComment, type CodexSnapshot } from './codex-lanes';
+import { commitListQuery, detailPullNumbers, isCloudIssue, isCloudPull, issueMentions, lastPagePath, linksFromTimeline, newestCommentQuery, pageIsComplete, type CodexComment, type CodexCommit, type CodexIssue, type CodexPull, type CodexReaction, type CodexReview, type CodexReviewComment, type CodexSnapshot } from './codex-lanes';
 
 /** Bounds on the Codex gather. A number past the cap is not read, so that lane stays unknown rather than working. */
 export const CODEX_GATHER_CAPS = { cloudIssues: 5, localIssues: 5, commentThreads: 6, detailPulls: 3, reactionReads: 4, timelines: 3 } as const;
@@ -19,7 +19,7 @@ const REPO = 'ecoffie/market-assassin';
 export const ALERT_FIRES_TIME_COLUMN = 'sent_at';
 const DAY = 86_400_000;
 
-async function gh<T>(path: string): Promise<T> {
+async function ghResponse(path: string): Promise<{ json: unknown; link: string | null }> {
   const token = process.env.GITHUB_TOKEN;
   const res = await fetch(`https://api.github.com/${path}`, {
     headers: { accept: 'application/vnd.github+json', 'user-agent': 'mindy-orbital', ...(token ? { authorization: `Bearer ${token}` } : {}) },
@@ -27,7 +27,10 @@ async function gh<T>(path: string): Promise<T> {
     signal: AbortSignal.timeout(10_000),
   });
   if (!res.ok) throw new Error(`GitHub HTTP ${res.status}`);
-  return (await res.json()) as T;
+  return { json: await res.json(), link: res.headers.get('link') };
+}
+async function gh<T>(path: string): Promise<T> {
+  return (await ghResponse(path)).json as T;
 }
 
 /** A PostgREST/Postgres "relation does not exist" error means the table is not there yet: unavailable, not empty. */
@@ -178,7 +181,7 @@ function toCodexIssue(i: { number: number; title?: string; state?: string; body?
 
 async function loadCodex(openPulls: CodexPull[] | null, closedPulls: CodexPull[] | null, withToken: boolean, nowIso: string): Promise<CodexSnapshot> {
   const prs = openPulls === null && closedPulls === null ? null : [...(openPulls ?? []), ...(closedPulls ?? [])];
-  const base = (): CodexSnapshot => ({ now: nowIso, issues: null, prs, comments: null, reactions: null, reviews: null, reviewComments: null, commits: null, links: null, localIssues: null });
+  const base = (): CodexSnapshot => ({ now: nowIso, issues: null, prs, comments: null, reactions: null, reviews: null, reviewComments: null, commits: null, links: null, localIssues: null, incomplete: { comments: [], commits: [] } });
   if (!withToken) return base();
   const pulls = (prs ?? []).map((p) => ({ ...p }));
   let issues: CodexIssue[] | null = null;
@@ -206,9 +209,12 @@ async function loadCodex(openPulls: CodexPull[] | null, closedPulls: CodexPull[]
   const ranked = [...pulls].sort((a, b) => Number(isCloudPull(b)) - Number(isCloudPull(a)) || b.updatedAt.localeCompare(a.updatedAt));
   for (const p of ranked) pushNum(p.number);
   const comments: Record<number, CodexComment[]> = {};
+  const incomplete = { comments: [] as number[], commits: [] as number[] };
   for (const n of commentNums) {
     try {
-      const list = await gh<Array<{ id: number; created_at: string; body?: string; html_url?: string; user?: { login?: string; type?: string } | null; reactions?: { eyes?: number } }>>(`repos/${REPO}/issues/${n}/comments?per_page=30`);
+      const res = await ghResponse(`repos/${REPO}/issues/${n}/comments?${newestCommentQuery()}`);
+      if (!pageIsComplete(res.link)) { incomplete.comments.push(n); continue; }
+      const list = res.json as Array<{ id: number; created_at: string; body?: string; html_url?: string; user?: { login?: string; type?: string } | null; reactions?: { eyes?: number } }>;
       comments[n] = list.map((c) => ({ id: c.id, at: c.created_at, userLogin: c.user?.login ?? '', userType: c.user?.type ?? '', body: c.body ?? '', htmlUrl: c.html_url ?? null, eyes: c.reactions && typeof c.reactions.eyes === 'number' ? c.reactions.eyes : null }));
     } catch { /* this number stays unread */ }
   }
@@ -230,7 +236,14 @@ async function loadCodex(openPulls: CodexPull[] | null, closedPulls: CodexPull[]
       reviewComments[n] = list.map((c) => ({ id: c.id, reviewId: c.pull_request_review_id ?? null, at: c.created_at, userLogin: c.user?.login ?? '', userType: c.user?.type ?? '', body: c.body ?? '', commitSha: c.commit_id ?? '', htmlUrl: c.html_url ?? null, resolved: null }));
     } catch { /* unread */ }
     try {
-      const list = await gh<Array<{ sha: string; html_url?: string; commit?: { message?: string; committer?: { date?: string }; author?: { date?: string } }; author?: { login?: string } | null }>>(`repos/${REPO}/pulls/${n}/commits?per_page=20`);
+      const res = await ghResponse(`repos/${REPO}/pulls/${n}/commits?${commitListQuery()}`);
+      if (!pageIsComplete(res.link)) {
+        const last = lastPagePath(res.link);
+        if (last) { try { await ghResponse(last); } catch { /* newest page unread; the list stays incomplete */ } }
+        incomplete.commits.push(n);
+        continue;
+      }
+      const list = res.json as Array<{ sha: string; html_url?: string; commit?: { message?: string; committer?: { date?: string }; author?: { date?: string } }; author?: { login?: string } | null }>;
       commits[n] = list.map((c) => ({ sha: c.sha, at: c.commit?.committer?.date ?? c.commit?.author?.date ?? nowIso, message: c.commit?.message ?? '', authorLogin: c.author?.login ?? null, htmlUrl: c.html_url ?? null }));
     } catch { /* unread */ }
   }
@@ -254,6 +267,7 @@ async function loadCodex(openPulls: CodexPull[] | null, closedPulls: CodexPull[]
     commits: detail.length === 0 ? {} : Object.keys(commits).length ? commits : null,
     links: issues === null ? null : linkMap,
     localIssues,
+    incomplete,
   };
 }
 

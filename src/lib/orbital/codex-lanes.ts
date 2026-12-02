@@ -125,6 +125,11 @@ export interface CodexSnapshot {
    * null means that search did not happen. The Codex Cloud `issues` list is not this search.
    */
   localIssues: CodexIssue[] | null;
+  /**
+   * Numbers whose comment or commit list was cut off by the page cap.
+   * Those items stay unknown. A partial first page is not a state.
+   */
+  incomplete?: { comments: number[]; commits: number[] };
 }
 
 export interface CodexLane {
@@ -286,6 +291,35 @@ function prIsOpen(p: { state: string; merged: boolean; closedAt: string | null }
   return p.state === 'open' && !p.merged && !p.closedAt;
 }
 
+/** One GitHub list page. Issue comments are newest-first. 100 is the API maximum. */
+export const GITHUB_LIST_PAGE = 100;
+export function newestCommentQuery(): string {
+  return `per_page=${GITHUB_LIST_PAGE}&sort=created&direction=desc`;
+}
+export function commitListQuery(): string {
+  return `per_page=${GITHUB_LIST_PAGE}`;
+}
+/** A `rel="next"` link means this page is not the whole collection. */
+export function pageIsComplete(link: string | null | undefined): boolean {
+  if (!link) return true;
+  return !/rel="next"/i.test(link);
+}
+/** Path from a Link header `rel="last"` (the newest commit page when order is oldest-first). */
+export function lastPagePath(link: string | null | undefined): string | null {
+  if (!link) return null;
+  const m = link.match(/<([^>]+)>;\s*rel="last"/i);
+  if (!m) return null;
+  try {
+    const u = new URL(m[1]!);
+    return `${u.pathname.replace(/^\//, '')}${u.search}`;
+  } catch { return null; }
+}
+function readCutOff(snap: CodexSnapshot, n: number): boolean {
+  const inc = snap.incomplete;
+  if (!inc) return false;
+  return inc.comments.includes(n) || inc.commits.includes(n);
+}
+
 /** Pull requests whose commits, reviews, and inline comments the gather should read. Local Codex assignments are included, or their later commits never reach the lane. */
 export function detailPullNumbers(pulls: Array<Pick<CodexPull, 'number' | 'body' | 'headRef' | 'authorLogin' | 'authorType' | 'title' | 'updatedAt'>>, comments: Record<number, Array<{ body: string }>> | null, cloudIssueNumbers: Iterable<number>, cap: number): number[] {
   const cloud = new Set(cloudIssueNumbers);
@@ -409,6 +443,10 @@ function cloudLane(snap: CodexSnapshot, now: number): CodexLane {
   };
   const touch = (p: CodexPull, hitsIssue: boolean) => {
     const targets = targetsFor(p, hitsIssue);
+    if (readCutOff(snap, p.number)) {
+      for (const item of targets) { item.open = false; item.assignment = null; item.blockers = []; item.activities = []; }
+      return;
+    }
     if (hitsIssue) for (const item of targets) item.activities.push({ at: p.createdAt, source: `pull_request #${p.number}${p.headRef ? ` branch ${p.headRef}` : ''} references the Codex Cloud issue` });
     const commits = snap.commits === null ? null : snap.commits[p.number];
     if (snap.commits === null || commits == null) for (const item of targets) noteItem(item, `commits on #${p.number} were not read`);
@@ -443,6 +481,7 @@ function cloudLane(snap: CodexSnapshot, now: number): CodexLane {
   for (const issue of cloudIssues) {
     if (issue.state !== 'open') continue;
     const item = issueItem(issue);
+    if (readCutOff(snap, issue.number)) { item.open = false; item.assignment = null; item.blockers = []; item.activities = []; continue; }
     const comments = snap.comments === null ? null : snap.comments[issue.number];
     if (snap.comments === null || comments == null) noteItem(item, `comments on issue #${issue.number} were not read`);
     else for (const c of comments) {
@@ -494,6 +533,7 @@ function reviewLane(snap: CodexSnapshot, now: number): CodexLane {
   };
   const items: Item[] = [];
   for (const [num, req] of requests) {
+    if (readCutOff(snap, num)) { items.push(newItem(null, false)); continue; }
     const pr = snap.prs?.find((p) => p.number === num);
     const issue = snap.issues?.find((i) => i.number === num);
     const open = pr ? prIsOpen(pr) : issue ? issue.state === 'open' : true;
@@ -570,8 +610,9 @@ function localLane(snap: CodexSnapshot, now: number): CodexLane {
       const p = snap.prs?.find((x) => x.number === number);
       if (p && !prIsOpen(p)) { closedEvidence(p); return; }
     }
+    if (readCutOff(snap, number)) return;
     if (kind === 'issue') {
-      const issue = snap.localIssues?.find((x) => x.number === number);
+      const issue = snap.localIssues?.find((x) => x.number === number) ?? snap.issues?.find((x) => x.number === number);
       if (issue && issue.state !== 'open') return;
     }
     const key = `${kind}:${number}`;
