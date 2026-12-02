@@ -40,6 +40,7 @@ export async function GET(req: NextRequest) {
     rows = await fetchAllPaged<NewRegistrantRow>(() =>
       sb
         .from('sam_entities')
+        // truncation-ok: read through fetchAllPaged (1,000-row pages, stable order by date then uei), so every row is read.
         .select(NEW_REGISTRANT_COLUMNS.join(','))
         .gte('initial_registration_date', range.from)
         .lte('initial_registration_date', range.to)
