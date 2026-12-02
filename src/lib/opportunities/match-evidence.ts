@@ -86,7 +86,7 @@ export function purchaseTypeFor(psc: unknown): 'product' | 'service' | null {
 }
 
 export function productNote(psc: unknown): string {
-  return purchaseTypeFor(psc) === 'product' ? ' It buys equipment or supplies (a product), not a service.' : '';
+  return purchaseTypeFor(psc) === 'product' ? ' It buys a product (equipment, supplies or a software license), not a service.' : '';
 }
 
 /**

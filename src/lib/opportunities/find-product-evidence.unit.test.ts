@@ -44,7 +44,7 @@ describe('product buys are labelled as what they are', () => {
     );
     const eq = res.horizons.open_now.items.find((i) => i.notice_id === 'eq1');
     expect(eq?.purchase_type).toBe('product');
-    expect(eq?.why_this_matched).toMatch(/equipment or supplies \(a product\), not a service/);
+    expect(eq?.why_this_matched).toMatch(/It buys a product \(equipment, supplies or a software license\), not a service/);
   });
 
   it('purchaseTypeFor', () => {
