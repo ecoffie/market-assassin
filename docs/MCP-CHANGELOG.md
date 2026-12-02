@@ -18,7 +18,7 @@ Authoritative counts (never trust a grep — tools register via two paths: expli
 - **Respond early:** Open items whose structured SAM notice type is Sources Sought, Request for
   Information or Presolicitation carry `respond_early` (what it means, what to do).
   `summary.respond_early` counts them among RETURNED items only, and a host rule (added only when
-  there are any) tells the host to point them out first. Title keywords never trigger it.
+  there are any) tells the host to flag them clearly (a label, never a reorder). Title keywords never trigger it.
 - **Purchase type:** Open and Coming back items carry `purchase_type` (`product` when the PSC starts
   with a digit, `service` when it starts with a letter); a product row's `why_this_matched` says so.
 
