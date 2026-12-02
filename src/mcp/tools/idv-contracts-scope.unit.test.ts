@@ -27,6 +27,15 @@ describe('unscoped task-order search is unchanged', () => {
     });
     expect(Object.keys(r).sort()).toEqual(['_meta', 'contracts', 'has_next_page', 'queried', 'search_type']);
   });
+
+  it('does not publish the page length as _meta.total; has_next_page says whether more exist', async () => {
+    const contracts = Array.from({ length: 10 }, (_, i) => ({ awardId: `A${i}`, recipientName: 'X', description: 'd', agency: 'GSA' }));
+    searchIDVContracts.mockResolvedValue({ contracts, totalCount: 10, page: 1, hasNextPage: true, searchType: 'idv_contracts' });
+    const r = await idvContracts({ naics: '541330', search_type: 'idv', limit: 10 });
+    expect(r.has_next_page).toBe(true);
+    expect(r._meta.count).toBe(10);
+    expect(r._meta.total).toBeNull();
+  });
 });
 
 describe('scoped search', () => {

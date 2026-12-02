@@ -26,7 +26,7 @@ export interface Section15 {
    */
   codedMarket: GroundedField<number>;
   codedMarketBasis: string;
-  /** The exact-phrase keyword-coverage measure: a labelled SUBSET of the coded market (a lower bound, may be zero). */
+  /** The earlier exact-phrase figure: a lower bound on spending for this exact phrase, not limited to the coded market's codes. It may be zero. */
   totalMarket: GroundedField<number>;
   marketBasis: string;
   /** NAICS composition of the exact-phrase subset (was mislabelled "supplier concentration"; MRR audit M7). */
@@ -509,7 +509,7 @@ function buildLimitations(
   const estimates: string[] = [];
   const unknowns: string[] = [];
 
-  // MRR-05: the coded market is primary; the exact-phrase figure is a separate, narrower measure.
+  // MRR-05: the coded market is primary. The exact-phrase amount is the earlier exact-phrase figure.
   if (coded.state === 'value') {
     measured.push(`coded market ${money(coded.value)} (${codedBasis})`);
   } else if (coded.state === 'true_zero') {
@@ -563,7 +563,7 @@ function buildLimitations(
     '§15 does not auto-fill commerciality (§15b) — that determination remains Phase 2 / KO-owned',
   );
   estimates.push(
-    'the exact-phrase measure reuses §5 keyword coverage (a single fiscal year, exact phrase), so it is narrower than the coded market and is not limited to its codes',
+    'the exact-phrase measure reuses §5 keyword coverage (a single fiscal year, exact phrase) and is the earlier exact-phrase figure: a lower bound on spending for work described by this exact phrase, not limited to the codes above; it may be zero',
   );
   estimates.push(
     'the award record carries no business-size or set-aside field, so the small-business and socioeconomic lines come from §12\'s evaluated firms, not from the coded market',
@@ -594,7 +594,7 @@ export async function buildSection15(
   const marketBasis = s5.marketBasis;
 
   // MRR-05: the CODED market is the primary measure; concentration and diversity derive from it. The exact-phrase
-  // coverage above stays as a labelled subset, and its NAICS shares are reported as what they are (composition).
+  // coverage above is the earlier exact-phrase figure, and its NAICS shares are reported as composition.
   const naics = primaryNaics ?? req.naics;
   const scope0 = marketScopeFromRequirement(naics ? { ...req, naics } : req);
   const fyTo = lastCompleteFy();
