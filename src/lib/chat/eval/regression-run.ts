@@ -63,7 +63,8 @@ export interface AskResult {
   sessionId: string | null;
 }
 
-export type Ask = (p: RegressionPrompt, history: Array<{ role: 'user' | 'assistant'; content: string }>, sessionId: string | null) => Promise<AskResult>;
+/** limits.timeLeftMs: wall time this fire may still use; the caller bounds its request to it (2026-11-30). */
+export type Ask = (p: RegressionPrompt, history: Array<{ role: 'user' | 'assistant'; content: string }>, sessionId: string | null, limits?: { timeLeftMs: number }) => Promise<AskResult>;
 
 /** Prompts still to run in this run, parents before follow-ups (fixture order already guarantees it). */
 export function remaining(prompts: RegressionPrompt[], done: RegressionResult[]): RegressionPrompt[] {
@@ -71,16 +72,32 @@ export function remaining(prompts: RegressionPrompt[], done: RegressionResult[])
   return prompts.filter((p) => !finished.has(`${p.set}:${p.id}`));
 }
 
-const EXCERPT = 600;
+/**
+ * The stored answer: the whole answer, capped (Release Bay, 2026-11-29). 600 characters was too short to tell a wrong
+ * answer from a too-strict grader, and a resumed run feeds the stored answer back as a follow-up's parent history.
+ * Internal, service-role-only table (RLS forced by 20261130). The column keeps its name, answer_excerpt.
+ */
+export const ANSWER_CAP = 20_000;
+
+/** Checks that read the turn's records or app actions; text-only checks (gates, freshness, limits, trade) are not enough on their own. */
+const EVIDENCE_OR_ACTION_CHECKS: ReadonlySet<string> = new Set(['save_confirm_card', 'coverage', 'not_reported_never_counted', 'set_aside_labelled', 'no_set_aside_mixing', 'geography', 'places_from_counts', 'contacts_cite_notice_date']);
 
 export function gradeTurn(p: RegressionPrompt, a: AskResult, runId: string, opts: { profileTrade?: string | null; requireEvidence?: boolean } = {}): RegressionResult {
-  const base = { run_id: runId, set: p.set, prompt_id: p.id, answer_excerpt: a.answer.slice(0, EXCERPT), engine: a.error ? null : a.engine, ms: a.ms };
+  const base = { run_id: runId, set: p.set, prompt_id: p.id, answer_excerpt: a.answer.slice(0, ANSWER_CAP), engine: a.error ? null : a.engine, ms: a.ms };
   if (a.error || !a.answer.trim()) return { ...base, pass: null, failed_checks: [], error: a.error ?? 'empty answer' };
   // Without tool evidence the graders can only read the text: never call that a pass. On production this means the
   // test account is not in ASK_MINDY_TRACE_ACCOUNTS; a mostly-ungraded run alerts (shouldAlert).
-  if (opts.requireEvidence && !a.evidence.length) return { ...base, pass: null, failed_checks: [], error: 'no tool evidence (trace not enabled for this account, or no tool was called)' };
+  // A save or a plan follow-up answers from the conversation or proposes an app action; it need not call a data tool.
+  const toolOptional = p.competition?.kind === 'save' || p.competition?.kind === 'plan';
+  if (opts.requireEvidence && !a.evidence.length && !toolOptional) return { ...base, pass: null, failed_checks: [], error: 'no tool evidence (trace not enabled for this account, or no tool was called)' };
   if (p.set === 'competition' && p.competition) {
     const g = gradeCompetition(p.competition, { answer: a.answer, evidence: evidenceText(a.evidence), tools: a.evidence.map((e) => e.tool), actions: a.actions }, opts);
+    // A save / plan turn graded without tool evidence must pass on something real (the save card), not because every
+    // evidence-based check came back "does not apply" (Reviewer A on #2802). Text-only checks do not count.
+    if (toolOptional && !a.evidence.length) {
+      const substantive = g.checks.filter((c) => c.pass !== null && EVIDENCE_OR_ACTION_CHECKS.has(c.check));
+      if (!substantive.length) return { ...base, pass: null, failed_checks: [], error: 'no tool evidence and nothing substantive to grade' };
+    }
     return { ...base, pass: g.pass, failed_checks: g.checks.filter((c) => c.pass === false).map((c) => `${c.check}: ${c.detail}`), error: null };
   }
   if (p.set === 'baseline' && p.baseline) {
@@ -114,6 +131,13 @@ export async function runBatch(opts: {
   estimateMs?: number;
   profileTrade?: string | null;
   requireEvidence?: boolean;
+  /**
+   * Hard wall-time limit for this fire (the function's maxDuration minus headroom). A turn is never started with less
+   * than minTurnMs left, and each ask gets the time left so its request ends before the function is killed (a killed
+   * fire saves nothing and retries the same prompt forever).
+   */
+  hardDeadlineMs?: number;
+  minTurnMs?: number;
 }): Promise<BatchOutcome> {
   const start = opts.now();
   const run = (await opts.store.openRun()) ?? (await opts.store.startRun(opts.newRunId(), new Date(start).toISOString()));
@@ -128,10 +152,12 @@ export async function runBatch(opts: {
   const ran: string[] = [];
   for (const p of remaining(opts.prompts, done)) {
     if (opts.now() - start + slowest > opts.budgetMs) break;
+    const timeLeftMs = opts.hardDeadlineMs === undefined ? Number.POSITIVE_INFINITY : opts.hardDeadlineMs - (opts.now() - start);
+    if (timeLeftMs < (opts.minTurnMs ?? 60_000)) break;
     const parent = p.follow_up_of ? answers.get(`${p.set}:${p.follow_up_of}`) : undefined;
     const history = parent ? [{ role: 'user' as const, content: parent.prompt }, { role: 'assistant' as const, content: parent.answer }] : [];
     const t0 = opts.now();
-    const a = await opts.ask(p, history, parent?.sessionId ?? null).catch((e): AskResult => ({ answer: '', evidence: [], engine: 'standard', error: `request: ${e instanceof Error ? e.message : String(e)}`, ms: opts.now() - t0, sessionId: null }));
+    const a = await opts.ask(p, history, parent?.sessionId ?? null, { timeLeftMs }).catch((e): AskResult => ({ answer: '', evidence: [], engine: 'standard', error: `request: ${e instanceof Error ? e.message : String(e)}`, ms: opts.now() - t0, sessionId: null }));
     slowest = timed ? Math.max(slowest, opts.now() - t0) : opts.now() - t0;
     timed = true;
     const r = gradeTurn(p, a, run.run_id, { profileTrade: opts.profileTrade, requireEvidence: opts.requireEvidence });

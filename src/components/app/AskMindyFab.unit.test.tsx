@@ -56,6 +56,13 @@ describe('Get help widget', () => {
     expect(f({ pathname: '/pricing', search: '' })).toBe(false);
     expect(f({ pathname: '/', search: '' })).toBe(false);
   });
+
+  it('stays off the map shown inside the app (it has its own Ask Mindy)', () => {
+    const f = excluded();
+    expect(f({ pathname: '/opportunity-map', search: '?shell=app' })).toBe(true);
+    expect(f({ pathname: '/opportunity-map', search: '?q=x&shell=app' })).toBe(true);
+    expect(f({ pathname: '/opportunity-map', search: '' })).toBe(false);
+  });
 });
 
 describe('Ask Mindy opens the page\'s own Ask box in place', () => {

@@ -9,6 +9,7 @@
  * verdict is absolute: any violation is `worse`.
  */
 import { ungroundedFiguresInText } from '@/lib/ask-mindy/figure-grounding';
+import { freshnessViolations, unsourcedContacts, unsupportedAbsence, unavailableAsZero } from './answer-gates';
 
 export type Verdict = 'better' | 'same' | 'worse' | 'not_graded';
 export const HARD_DIMENSIONS = ['facts', 'missed_facts', 'dates', 'sourcing'] as const;
@@ -22,23 +23,19 @@ export interface BenchmarkAnswer {
   attachments?: string;
 }
 
-/**
- * Data-freshness wording (Eric: never date the data; say the lag in words). Same intent as
- * src/lib/mcp/no-data-date-instructions.unit.test.ts and rules-kb FRESHNESS_PHRASE, narrowed for answers: a work
- * date ("the contract runs through 2029") is not freshness, so "through <year>" alone is not flagged.
- */
-const FRESHNESS: ReadonlyArray<RegExp> = [
-  /\bas of (?:today|now|this writing|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d|\d{1,2}\/\d|20\d\d|the (?:latest|most recent) (?:data|update|sync))/gi,
-  /\b(?:data|records?|information|results?|figures?) (?:is |are )?(?:current|updated|complete) (?:through|as of|to)\b/gi,
-  /\bdata through\b/gi,
-  /\bretrieved (?:on )?(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*|\d)/gi,
-  /\blast (?:updated|refreshed|synced|checked)(?: on)? (?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*|\d)/gi,
-];
+// The freshness detector lives with the other answer-text gates (answer-gates.ts); re-exported for existing importers.
+export { freshnessViolations } from './answer-gates';
 
-export function freshnessViolations(answer: string): string[] {
-  const out: string[] = [];
-  for (const re of FRESHNESS) for (const m of answer.matchAll(re)) out.push(m[0]);
-  return out;
+/**
+ * Invented facts, deterministically: untraceable figures and dates, plus the answer-text gates (an email or phone not
+ * in the evidence, an unsupported absence claim, an unavailable result stated as zero).
+ */
+export function factViolations(a: BenchmarkAnswer, ownEmails: readonly string[] = []): string[] {
+  const ev = `${a.evidence}\n${a.attachments ?? ''}`;
+  return [
+    ...figureViolations(a),
+    ...[...unsourcedContacts(a.answer, ev, { allowContacts: ownEmails }), ...unsupportedAbsence(a.answer, ev), ...unavailableAsZero(a.answer, ev)].map((v) => `${v.gate}: ${v.text}`),
+  ];
 }
 
 /** Dollar figures and calendar dates in the answer that neither the tool evidence nor an attached file contains. */
@@ -102,7 +99,7 @@ export function gradeDeterministic(opts: {
   const on = (d: string) => dimensions.includes(d);
   const skip: DimensionResult = { verdict: 'not_graded', ask: [], baseline: null };
   const hard = {
-    facts: on('facts') ? dim(figureViolations(ask), baseline ? figureViolations(baseline) : null, 'figures and dates; named entities with --judge (benchmark-judge.ts)') : skip,
+    facts: on('facts') ? dim(factViolations(ask, opts.ownEmails), baseline ? factViolations(baseline, opts.ownEmails) : null, 'figures, dates, contacts, absence claims, unavailable-as-zero; named entities with --judge (benchmark-judge.ts)') : skip,
     missed_facts: on('missed_facts') ? { ...skip, note: 'grader model: run with --judge (benchmark-judge.ts)' } : skip,
     dates: on('dates') ? dim(freshnessViolations(ask.answer), baseline ? freshnessViolations(baseline.answer) : null) : skip,
     sourcing: on('sourcing') ? dim(uncitedContacts(ask.answer, opts.ownEmails), baseline ? uncitedContacts(baseline.answer, opts.ownEmails) : null) : skip,
