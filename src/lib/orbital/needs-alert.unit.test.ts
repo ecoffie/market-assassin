@@ -32,6 +32,20 @@ describe('approvals waiting come ONLY from a fresh Release Bay batch row with it
   });
 });
 
+describe('merged or live batch items are not waiting on Eric', () => {
+  it('Eric 2026-11-30: a batch of 15 with 14 merged counts 1, not 15', () => {
+    const items = Array.from({ length: 15 }, (_, i) => ({ pr: '#' + (2800 + i) }));
+    const merged = Array.from({ length: 14 }, (_, i) => ({ number: 2800 + i, in_prod: i % 2 === 0 }));
+    expect(waitingFrom({ needs_you_reported: true, batch: { items }, gh: { merged } })).toBe(1);
+  });
+  it('all merged = 0 (nothing waiting), unreported stays null, and no GitHub data means nothing is excluded', () => {
+    const items = [{ pr: '#2801' }, { pr: '#2802' }];
+    expect(waitingFrom({ needs_you_reported: true, batch: { items }, gh: { merged: [{ number: 2801 }, { number: 2802 }] } })).toBe(0);
+    expect(waitingFrom({ needs_you_reported: false, batch: { items }, gh: { merged: [] } })).toBeNull();
+    expect(waitingFrom({ needs_you_reported: true, batch: { items } })).toBe(2);
+  });
+});
+
 describe('alert only when the count INCREASES while the page is open', () => {
   it('the first snapshot records without alerting', () => {
     expect(nextAlert(null, 3, false)).toEqual({ alert: false, prev: 3 });

@@ -35,6 +35,17 @@ already reads the Vault, but an MCP user could neither see nor fill it.
 
 ---
 
+## December 2026 — `find_opportunities` respond early + purchase-type labels (presentation only: no recall, ranking or price change)
+
+- **Respond early:** Open items whose structured SAM notice type is Sources Sought, Request for
+  Information or Presolicitation carry `respond_early` (what it means, what to do).
+  `summary.respond_early` counts them among RETURNED items only, and a host rule (added only when
+  there are any) tells the host to flag them clearly (a label, never a reorder). Title keywords never trigger it.
+- **Purchase type:** Open and Coming back items carry `purchase_type` (`product` when the PSC starts
+  with a digit, `service` when it starts with a letter); a product row's `why_this_matched` says so.
+
+---
+
 ## November 2026 — get_winning_playbook unlisted (public 53 → 52, internal 65)
 
 **`get_winning_playbook`** is no longer in the public catalog (Eric, 2026-11-27: unused, and built partly
