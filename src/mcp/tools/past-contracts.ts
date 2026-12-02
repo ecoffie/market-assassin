@@ -70,7 +70,9 @@ export interface PastContractsToolResult {
     grounded: boolean;
     degraded: boolean;
     count: number;
-    total: number;
+    total: number | null;
+    /** True only when total came from spending_by_award_count. Absent or false means the total was not reported. */
+    total_is_count?: boolean;
     state_scope: StateScope;
     /** True when the default 'pop' scope returned 0 and we auto-retried the widest scope (FM-05). */
     auto_widened?: boolean;
@@ -281,7 +283,9 @@ export async function searchPastContracts(input: PastContractsToolInput): Promis
       grounded,
       degraded: res.degraded,
       count: res.count,
-      total: res.totalEstimate,
+      // Only a spending_by_award_count result. A page length is not a total, so it is null, never 0.
+      total: res.totalIsCount && typeof res.totalEstimate === 'number' ? res.totalEstimate : null,
+      total_is_count: res.totalIsCount === true,
       state_scope: scope,
       ...(autoWidened ? { auto_widened: true } : {}),
       requests_fired: res.requestsFired,
@@ -311,7 +315,7 @@ export async function searchPastContracts(input: PastContractsToolInput): Promis
       summary: res.degraded
         ? 'USASpending award search errored — retry; do not state there are no awards.'
         : grounded
-        ? `${autoWidened ? '(auto-widened to state_scope:"both" — the default place-of-performance scope returned 0) ' : ''}${res.count} of ~${res.totalEstimate} awards ${where} ${state ?? 'the filtered scope'}. Top: ${top.recipientName} — $${Math.round(top.awardAmount).toLocaleString()} (${top.agency}).`
+        ? `${autoWidened ? '(auto-widened to state_scope:"both" — the default place-of-performance scope returned 0) ' : ''}${res.totalIsCount && res.totalEstimate != null ? `${res.count} returned, of ${res.totalEstimate} matching` : `${res.count} awards returned; the matching total was not reported`} ${where} ${state ?? 'the filtered scope'}. Top: ${top.recipientName} — $${Math.round(top.awardAmount).toLocaleString()} (${top.agency}).`
         : lag.applies
         ? `No published awards matched yet. ${lag.note}`
         : `No awards matched${autoWidened ? ' even after auto-widening to state_scope:"both"' : ''}. Broaden the NAICS/PSC or widen the date range.`,

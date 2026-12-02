@@ -1,5 +1,27 @@
 {
   "bq": {
+    "codedMarket": {
+      "award_count": 12,
+      "obligated": 61000000,
+      "recipients": 3,
+      "top": [
+        {
+          "name": "Synthetic Firm 40 LLC",
+          "obligated": 59300000,
+          "uei": "SYN000000040"
+        },
+        {
+          "name": "Synthetic Firm 10 LLC",
+          "obligated": 1400000,
+          "uei": "SYN000000010"
+        },
+        {
+          "name": "Synthetic Firm 41 LLC",
+          "obligated": 300000,
+          "uei": "SYN000000041"
+        }
+      ]
+    },
     "parentEdges": [
       {
         "as_of": "2026-04-01",
@@ -171,6 +193,20 @@
         "grounded": false
       },
       "incumbent": null
+    },
+    "search_idv_contracts": {
+      "_meta": {
+        "count": 0,
+        "degraded": false,
+        "grounded": false,
+        "total": null
+      },
+      "contracts": [],
+      "has_next_page": false,
+      "queried": {
+        "naics": "333318"
+      },
+      "search_type": "idv_contracts"
     },
     "search_past_contracts": {
       "_meta": {
