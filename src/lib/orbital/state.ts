@@ -202,7 +202,9 @@ export function buildState(g: Gathered): OrbitalState {
     return { ...item, head_sha: p?.head_sha ?? null, owner_approval: p?.owner_approval ?? 'unknown' };
   };
   const statusItems: OrbitalState['items'] = [];
-  for (const r of rows.filter((x) => x.kind === 'item')) {
+  // Only `item:` keys are cards. `op:` is the one-shot operation lock (approved-operation.ts).
+  // The status writer cannot emit that prefix, and a writer-token delete must not clear it.
+  for (const r of rows.filter((x) => x.kind === 'item' && x.key.startsWith('item:'))) {
     const d = r.data as Record<string, unknown>;
     const pr = (d.pr as string) ?? null;
     const n = pr && /^#(\d+)$/.exec(pr);
