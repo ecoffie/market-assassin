@@ -370,7 +370,26 @@ describe('lane B is an @codex review, and lane C is an explicit local assignment
     expect(review.assignments.map((a) => a.number)).toEqual([9]);
     expect(review.blockers).toMatchObject({ unknown: true });
     expect(review.state).not.toBe('blocked');
-    expect(reviewCommentListQuery()).toContain('per_page=100');
+    expect(reviewCommentListQuery()).toBe(reviewListQuery());
+    expect(reviewCommentListQuery()).toBe(commitListQuery());
+  });
+
+  it('a truncated inline list on a closed pull request does not hide a clear open review', () => {
+    const review = lane(snap({
+      prs: [
+        pull({ number: 8, state: 'closed', closedAt: OLD }),
+        pull({ number: 9, state: 'open' }),
+      ],
+      comments: {
+        8: [comment({ id: 1, at: OLD, body: '@codex review' })],
+        9: [comment({ id: 2, at: OLD, body: '@codex review' })],
+      },
+      reviewComments: { 8: [], 9: [] },
+      incomplete: { comments: [], commits: [], reviewComments: [8] },
+    }), 'review');
+    expect(review.assignments.map((a) => a.number)).toEqual([9]);
+    expect(review.blockers).toEqual([]);
+    expect(review.state).not.toBe('unknown');
   });
 
   it('a completed review event yields the review id and the commit SHA, and is not working', () => {

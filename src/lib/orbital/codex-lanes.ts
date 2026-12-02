@@ -303,16 +303,18 @@ export const GITHUB_LIST_PAGE = 100;
 export function newestCommentQuery(): string {
   return `per_page=${GITHUB_LIST_PAGE}&sort=created&direction=desc`;
 }
+/** Oldest-first GitHub list page. 100 is the API maximum. Commits, reviews, and inline comments share it. */
+function oldestFirstListQuery(): string {
+  return `per_page=${GITHUB_LIST_PAGE}`;
+}
 export function commitListQuery(): string {
-  return `per_page=${GITHUB_LIST_PAGE}`;
+  return oldestFirstListQuery();
 }
-/** Pull-request reviews are oldest-first. 100 is the API maximum. */
 export function reviewListQuery(): string {
-  return `per_page=${GITHUB_LIST_PAGE}`;
+  return oldestFirstListQuery();
 }
-/** Inline pull-request review comments are oldest-first. 100 is the API maximum. */
 export function reviewCommentListQuery(): string {
-  return `per_page=${GITHUB_LIST_PAGE}`;
+  return oldestFirstListQuery();
 }
 /** True when the next page is also the last page, so one more request covers the list. */
 export function nextPageIsLast(link: string | null | undefined): boolean {
@@ -659,8 +661,9 @@ function reviewLane(snap: CodexSnapshot, now: number): CodexLane {
       }
       findings(item, r.body, r.id, null, true);
     }
-    if (inlineListCutOff(snap, num)) inlineUnread = true;
-    const inline = inlineUnread && inlineListCutOff(snap, num) ? null : snap.reviewComments === null ? null : snap.reviewComments[num];
+    const inlineCut = inlineListCutOff(snap, num);
+    if (inlineCut && open) inlineUnread = true;
+    const inline = inlineCut || snap.reviewComments === null ? null : snap.reviewComments[num];
     if (inline) for (const c of inline) {
       if (!bot(c.userLogin, c.userType) || !after(c.at)) continue;
       findings(item, c.body, c.id, c.resolved, true);
