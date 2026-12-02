@@ -233,7 +233,46 @@ function hasIndependentHashKey(body, open, close) {
     }
   }
   const remainder = `${body.slice(start, open)} ${body.slice(close + 1, end)}`;
-  return hasCrossAliasEq(withoutOrGroups(remainder));
+  if (hasCrossAliasEq(withoutOrGroups(remainder))) return true;
+  const clause = wordEndingAt(body, start - 1).toUpperCase();
+  if (clause !== 'WHERE' && clause !== 'HAVING') return false;
+  return priorOnHashes(body, start, aliasPairs(body.slice(open, close + 1)));
+}
+
+function aliasPairs(text) {
+  const pairs = new Set();
+  for (const m of stripSubqueries(text).matchAll(/\b([A-Za-z_][\w]*)\.[A-Za-z_][\w]*\s*=\s*([A-Za-z_][\w]*)\.[A-Za-z_][\w]*/g)) {
+    if (m[1].toLowerCase() === m[2].toLowerCase()) continue;
+    pairs.add([m[1].toLowerCase(), m[2].toLowerCase()].sort().join('\0'));
+  }
+  return pairs;
+}
+
+/** An ON equality between the same two aliases can hash the join a WHERE residual filters. A later join's key does not. */
+function priorOnHashes(body, before, pairs) {
+  if (!pairs.size) return false;
+  const re = /\bON\b/gi;
+  for (const m of body.matchAll(re)) {
+    if (m.index >= before || parenDepth(body, m.index) !== 0) continue;
+    const clause = readUntilClause(body, m.index + m[0].length);
+    const keys = aliasPairs(clause);
+    for (const pair of pairs) if (keys.has(pair)) return true;
+  }
+  return false;
+}
+
+function readUntilClause(body, start) {
+  let depth = 0;
+  for (let i = start; i < body.length; i++) {
+    if (body[i] === '(') depth++;
+    else if (body[i] === ')') {
+      if (depth === 0) return body.slice(start, i);
+      depth--;
+    } else if (depth === 0 && /^(JOIN|WHERE|ON|HAVING|GROUP|ORDER|LIMIT|UNION|WINDOW|SELECT)\b/i.test(body.slice(i)) && !/[A-Za-z0-9_]/.test(body[i - 1] ?? '')) {
+      return body.slice(start, i);
+    }
+  }
+  return body.slice(start);
 }
 
 /**
@@ -300,6 +339,7 @@ function bareOrSamples(body) {
     if (parts.length < 2) continue;
     const flags = parts.map(hasCrossAliasEq);
     if (!(flags.some(Boolean) && flags.some((f) => !f))) continue;
+    if (/^(WHERE|HAVING)$/i.test(m[1]) && priorOnHashes(body, m.index, aliasPairs(clause))) continue;
     samples.push(clause.replace(/\s+/g, ' ').trim().slice(0, 160));
   }
   return samples;
@@ -436,6 +476,14 @@ SELECT a.id FROM a JOIN b ON (a.id = b.id OR a.active) WHERE a.k = c.k;`;
   else console.log('✓ JOIN b ON (a.id = b.id OR a.active) JOIN c is flagged');
   if (!viewHits(laterWhere).some((h) => h.hit.startsWith('or-join'))) failures.push('an OR join followed by WHERE was not flagged');
   else console.log('✓ JOIN b ON (a.id = b.id OR a.active) WHERE a.k = c.k is flagged');
+
+  const whereResidual = `CREATE VIEW public.example AS
+SELECT a.id FROM a JOIN b ON a.id = b.a_id WHERE (a.category = b.category OR a.active);`;
+  const bareResidual = `CREATE VIEW public.example AS
+SELECT a.id FROM a JOIN b ON a.id = b.a_id WHERE a.category = b.category OR a.active;`;
+  if (viewHits(whereResidual).some((h) => h.hit.startsWith('or-join')) || viewHits(bareResidual).some((h) => h.hit.startsWith('or-join'))) {
+    failures.push('a WHERE residual beside its own ON hash key was flagged');
+  } else console.log('✓ WHERE (a.category = b.category OR a.active) keeps the ON a.id = b.a_id hash key');
 
   if (failures.length) {
     console.error(`✗ audit-view-shape self-test: ${failures.length} failure(s)`);

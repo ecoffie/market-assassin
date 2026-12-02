@@ -60,6 +60,15 @@ export function missingCitations(fromFile, text, exists) {
   return citations(fromFile, text).filter((c) => !c.planned && !exists(c.path));
 }
 
+/**
+ * Hits that were not already broken on the base. `existsOnBase` must answer from the base tree:
+ * a file deleted in the worktree still existed on the base, so a citation of it is new.
+ */
+export function newlyMissing(hits, baseSrc, fromFile, existsOnBase) {
+  const baseMissing = new Set(missingCitations(fromFile, baseSrc ?? '', existsOnBase).map((h) => h.path));
+  return hits.filter((h) => !baseMissing.has(h.path));
+}
+
 function git(args) {
   return execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 }
@@ -99,10 +108,17 @@ function scan(ref) {
     if (!hits.length) continue;
     const base = baseText(ref, rel);
     if (base === undefined) return { unreadable: true, fresh, kept };
-    const baseMissing = new Set(missingCitations(rel, base ?? '', exists).map((h) => h.path));
-    for (const hit of hits) {
-      if (baseMissing.has(hit.path)) kept++;
-      else fresh.push(`${rel}:${hit.line}: ${hit.path} is cited and does not exist. Add the file or mark the line (planned).`);
+    let baseUnreadable = false;
+    const existsOnBase = (p) => {
+      const text = baseText(ref, p);
+      if (text === undefined) { baseUnreadable = true; return false; }
+      return text !== null;
+    };
+    const added = newlyMissing(hits, base, rel, existsOnBase);
+    if (baseUnreadable) return { unreadable: true, fresh, kept };
+    kept += hits.length - added.length;
+    for (const hit of added) {
+      fresh.push(`${rel}:${hit.line}: ${hit.path} is cited and does not exist. Add the file or mark the line (planned).`);
     }
   }
   return { unreadable: false, fresh, kept };
@@ -128,10 +144,14 @@ function selfTest() {
   else console.log('✓ the same citation passes when .claude/commands/verify-mindy.md exists');
 
   const oldLine = design;
-  const baseHits = new Set(missingCitations('docs/example.md', oldLine, () => false).map((h) => h.path));
-  const again = missingCitations('docs/example.md', oldLine, () => false).filter((h) => !baseHits.has(h.path));
+  const again = newlyMissing(missingCitations('docs/example.md', oldLine, () => false), oldLine, 'docs/example.md', () => false);
   if (again.length) failures.push('a missing path already cited on the base was treated as new');
   else console.log('✓ a missing path already cited on the base is not a new violation');
+  const deleted = 'See `docs/agents/gone.md`.\n';
+  const deletedHits = missingCitations('docs/a.md', deleted, () => false);
+  const caught = newlyMissing(deletedHits, deleted, 'docs/a.md', () => true);
+  if (!caught.some((h) => h.path === 'docs/agents/gone.md')) failures.push('deleting a doc that exists on the base was grandfathered');
+  else console.log('✓ a citation of a doc deleted in this branch is new when the base still has the file');
   const added = missingCitations('docs/example.md', '`docs/agents/not-written-yet.md`\n', () => false);
   if (!added.length) failures.push('a new missing path was allowed');
   else console.log('✓ a missing path the base file does not cite is a new violation');
