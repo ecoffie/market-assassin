@@ -274,3 +274,96 @@ describe('live-schema gate: fail closed, check TYPES not just names', () => {
     expect(state.ok).toBe(true);
   });
 });
+
+describe('build-derived.sql (full rebuild) carries each transaction key once', () => {
+  const sql = read(BUILD_DERIVED);
+  const create = sql.indexOf('CREATE OR REPLACE TABLE `market-assasin.usaspending.awards`');
+  const step1End = sql.indexOf(';', create);
+  const step1 = sql.slice(create, step1End);
+
+  it('step 1 keeps one row per non-blank contract_transaction_unique_key and never collapses blank keys', () => {
+    expect(norm(step1)).toContain(norm(`QUALIFY NULLIF(contract_transaction_unique_key, '') IS NULL
+      OR ROW_NUMBER() OVER ( PARTITION BY contract_transaction_unique_key`));
+    expect(norm(step1)).toMatch(/\) = 1$/);
+  });
+
+  it('the keeper is the copy with the most exec fields filled (the 1c rule): exec_* exist only via this rebuild', () => {
+    const order = step1.slice(step1.indexOf('ORDER BY', step1.indexOf('QUALIFY')));
+    for (let i = 1; i <= 5; i++) {
+      for (const f of ['name', 'amount']) expect(order).toContain(`IF(NULLIF(highly_compensated_officer_${i}_${f}, '') IS NULL, 0, 1)`);
+    }
+    // Most-filled first, then the old tie-breakers, then a content fingerprint so ties are deterministic.
+    expect(order.indexOf(') DESC')).toBeGreaterThan(-1);
+    expect(order.indexOf(') DESC')).toBeLessThan(order.indexOf('action_date, modification_number'));
+    expect(order.indexOf('action_date, modification_number')).toBeLessThan(order.indexOf('FARM_FINGERPRINT('));
+  });
+
+  it('the conflicting-version guard runs on awards_raw BEFORE the CREATE and compares EVERY business column', () => {
+    const marker = sql.indexOf('-- awards-txn-dedupe: v2');
+    expect(marker).toBeGreaterThan(-1);
+    expect(marker).toBeLessThan(create);
+    const guard = sql.slice(marker, create);
+    expect(guard).toMatch(/ASSERT NOT EXISTS \(/);
+    expect(guard).toMatch(/FROM `market-assasin\.usaspending\.awards_raw`/);
+    expect(guard).toMatch(/GROUP BY contract_transaction_unique_key/);
+    // A full-row fingerprint, not a three-column comparison: copies that differ on recipient, NAICS, PSC, office,
+    // description or amounts must refuse, not be collapsed (Reviewer B on #2817).
+    expect(guard).toMatch(/FARM_FINGERPRINT\(TO_JSON_STRING\(t\)\)/);
+    expect(guard).toMatch(/HAVING COUNT\(DISTINCT business_fp\) > 1/);
+    expect(norm(guard)).toContain('SELECT * EXCEPT (');
+    // Only the exec columns are excluded from the comparison.
+    const except = guard.slice(guard.indexOf('EXCEPT ('), guard.indexOf(')', guard.indexOf('EXCEPT (')));
+    const excluded = except.match(/[a-z_0-9]+/g)!.filter((w) => w !== 'EXCEPT');
+    expect(excluded.sort()).toEqual([1, 2, 3, 4, 5].flatMap((i) => [`highly_compensated_officer_${i}_amount`, `highly_compensated_officer_${i}_name`]).sort());
+    // Same population as step 1, so the guard and the QUALIFY judge the same rows.
+    expect(norm(guard)).toContain('WHERE recipient_uei IS NOT NULL AND SAFE_CAST(action_date_fiscal_year AS INT64) BETWEEN 2015 AND 2030');
+  });
+
+  it('an ASSERT right after step 1 proves the rebuilt table has no duplicated txn_id', () => {
+    const after = sql.slice(step1End, sql.indexOf('CREATE OR REPLACE TABLE', step1End));
+    expect(norm(after)).toContain(norm(`SELECT COUNTIF(txn_id IS NOT NULL AND txn_id != '') - COUNT(DISTINCT NULLIF(txn_id, ''))
+      FROM \`market-assasin.usaspending.awards\``));
+    expect(after).toMatch(/\) = 0 AS 'awards rebuild produced a duplicated txn_id'/);
+  });
+});
+
+describe('the 0b duplicate report and the 0c EXCEPT list name real awards_raw columns (Release Bay JOB 51)', () => {
+  const sql = read(BUILD_DERIVED);
+  const create = sql.indexOf('CREATE OR REPLACE TABLE `market-assasin.usaspending.awards`');
+  const exceptList = (from: number) => {
+    const i = sql.indexOf('EXCEPT (', from);
+    return sql.slice(i + 'EXCEPT ('.length, sql.indexOf(')', i)).match(/[a-z_0-9]+/g)!.sort();
+  };
+  // awards_raw's schema is the CSV header, sanitised by load-to-bq.sh (gsub("\\W"; "_")). awards-schema.ts records each
+  // derived column's SOURCE header name, and step 1 of this same script reads those names from awards_raw on every
+  // rebuild, so a wrong name would already have failed every past rebuild.
+  const execSources = AWARDS_COLUMNS.filter((c) => /^exec_[1-5]_(name|amount)$/.test(c.target)).map((c) => c.source).sort();
+
+  it('the excluded columns are exactly the exec SOURCE columns, and step 1 reads each of them from awards_raw', () => {
+    expect(execSources).toHaveLength(10);
+    const step1 = sql.slice(create, sql.indexOf(';', create));
+    for (const c of execSources) expect(step1).toMatch(new RegExp(`\\b${c}\\b`));
+    expect(exceptList(sql.indexOf('-- awards-txn-dedupe: v2'))).toEqual(execSources);
+    expect(exceptList(sql.indexOf('-- awards-txn-dedupe-report: v1'))).toEqual(execSources);
+  });
+
+  it('load-to-bq.sh builds the awards_raw schema from the CSV header with \\W → _ (so header tokens are the column names)', () => {
+    const loader = read('scripts/usaspending-ingest/load-to-bq.sh');
+    expect(loader).toMatch(/HEADER=\$\(gcloud storage cat "\$SAMPLE_FILE"/);
+    expect(loader).toContain(`gsub("\\\\W"; "_")`);
+    expect(loader).toMatch(/--replace/);
+  });
+
+  it('the report runs BEFORE the 0c guard, persists to a table, uses the same population, and is printed', () => {
+    const report = sql.indexOf('-- awards-txn-dedupe-report: v1');
+    const guard = sql.indexOf('-- awards-txn-dedupe: v2');
+    expect(report).toBeGreaterThan(-1);
+    expect(report).toBeLessThan(guard);
+    const body = sql.slice(report, guard);
+    expect(body).toContain('CREATE OR REPLACE TABLE `market-assasin.usaspending.awards_raw_dup_report`');
+    expect(norm(body)).toContain('WHERE recipient_uei IS NOT NULL AND SAFE_CAST(action_date_fiscal_year AS INT64) BETWEEN 2015 AND 2030');
+    for (const f of ['duplicate_keys', 'conflicted_keys', 'conflicted_rows', 'differing_columns']) expect(body).toContain(f);
+    expect(body).toMatch(/LIMIT 5/);
+    expect(body).toContain('SELECT * FROM `market-assasin.usaspending.awards_raw_dup_report`;');
+  });
+});

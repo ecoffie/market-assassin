@@ -26,13 +26,15 @@ function sectionOf(dataTrial: string): string {
 }
 
 describe('homepage trial buttons say a card is required', () => {
-  it.each(['home_hero', 'home_steps', 'home_final'])('%s section mentions the card', (cta) => {
+  // The steps-section button ("Start step 1 now") is handled by its own change (ecoffie/market-assassin#2884),
+  // which renames it and adds "Next: enter a card" under it, so this change leaves that section alone.
+  it.each(['home_hero', 'home_final'])('%s section mentions the card', (cta) => {
     expect(sectionOf(cta)).toMatch(/Card required/);
   });
 
-  it('hero and steps fine print', () => {
+  it('hero fine print', () => {
     const fine = '<p class="fine">14-day free trial · Card required, not charged until day 14 · Cancel anytime</p>';
-    expect(html.split(fine).length - 1).toBe(2);
+    expect(html.split(fine).length - 1).toBe(1);
   });
 
   it('final band copy', () => {
