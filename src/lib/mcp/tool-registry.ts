@@ -98,6 +98,13 @@ export interface McpToolContext {
    * MCP transports never set it, so hosted MCP behaviour is unchanged.
    */
   vaultEmail?: string;
+  /**
+   * Ask Mindy research mode (Eric, 2026-11-25: "we have sam cache no need to make live calls"): tools that would reach
+   * live SAM serve Mindy's SAM cache instead, and say so in _meta. MCP transports never set it, so hosted MCP
+   * behaviour is unchanged. Wired: lookup_sam_entity, find_opportunities (company anchor), get_solicitation_incumbent,
+   * get_solicitation_documents.
+   */
+  samCacheOnly?: boolean;
 }
 
 /**
@@ -351,7 +358,7 @@ const REGULATORY_DEMAND_TOOL_DEF = {
     name: 'get_regulatory_demand',
     description:
       'Leading "demand before SAM" indicator: recent Federal Register rules/notices for a topic or ' +
-      'agency. A proposed/final rule often precedes agency solicitations by 6-18 months. Federal ' +
+      'agency. A proposed/final rule can precede agency solicitations by months. Federal ' +
       'Register does NOT tag items to NAICS — any NAICS mapping is inference, not data. Pass at least ' +
       'one of query/agency. Federal Register regulation only (rules, proposed rules, notices) — NOT ' +
       'congressional bills, NDAA status or public-law status: use get_legislation_status for those.',
@@ -529,7 +536,7 @@ const GRANTS_TOOL_DEF = {
   function: {
     name: 'search_grants',
     description:
-      'Federal GRANT opportunities from Grants.gov ($700B+ of assistance funding — a different lane than ' +
+      'Federal GRANT opportunities from Grants.gov (assistance funding — a different lane than ' +
       'SAM.gov contracts). Search by keyword / agency / funding category. Returns title, agency, close date, ' +
       'award ceiling, CFDA, link. Grants are assistance (a different application path than contracts). ' +
       'grounded=false when nothing matches — broaden the keyword; do not invent grants.',
@@ -578,13 +585,13 @@ const FORECASTS_TOOL_DEF = {
   function: {
     name: 'get_agency_forecasts',
     description:
-      'Upcoming federal procurement FORECASTS — planned buys 6-18 months before a solicitation posts (the ' +
+      'Upcoming federal procurement FORECASTS — planned buys, often months before a solicitation posts (the ' +
       '"get in early" signal, ~33,000 records across 21 agencies and 388 buying offices). Filter by NAICS / ' +
       'agency / state / set-aside / ' +
       'fiscal year / keyword. Returns title, agency, NAICS, fiscal year+quarter, estimated value, set-aside, ' +
       'incumbent. A forecast is a PLAN, not a posted opportunity — dates slip and some cancel. grounded=false ' +
       'when nothing matches (may be a coverage gap, not absence of demand). ' +
-      'LOCATION CAVEAT: 37% of forecasts (12,276 of 33,075) carry NO place of performance — the agency said "TBD" or ' +
+      'LOCATION CAVEAT: many forecasts carry NO place of performance — the agency said "TBD" or ' +
       '"vendor\'s facility", withheld it, or published no location field at all. A state filter therefore ' +
       'CANNOT see them, and a state-filtered result is a subset, never the whole market. Say so rather than ' +
       'implying the state has no upcoming work.',
@@ -869,6 +876,9 @@ const EXPIRING_CONTRACTS_TOOL_DEF = {
         max_value: { type: 'number', description: 'Maximum obligated dollars.' },
         likelihood: { type: 'string', enum: ['high', 'medium', 'low'], description: 'Recompete-likelihood filter.' },
         limit: { type: 'number', description: 'Max results (default 50, max 200). Local table — a larger set has no per-call cost.' },
+        eligible_set_asides: { type: 'array', items: { type: 'string' }, description: 'Set-aside codes the bidder may compete for ("8(a)", "SDVOSB", "VOSB", "WOSB", "EDWOSB", "HUBZone", "SB-Total", "Full & Open"). Keeps those PLUS contracts whose set-aside is unknown (unknown is never ineligible). Pass it when the user names what they are or a set-aside.' },
+        max_offers: { type: 'number', description: '"One or two offers last time": keep only contracts whose recorded offer count is 1..max_offers (1-10). Offers not reported are left out and counted, never treated as low.' },
+        competition: { type: 'string', enum: ['not_competed'], description: '"Sole source / no competition last time": keep only contracts recorded as not competed. With max_offers, either matches.' },
       },
     },
   },
@@ -949,7 +959,7 @@ const ANNUAL_OBLIGATIONS_TOOL_DEF = {
       'tells you whether a parent record existed. ' +
       "USE THIS INSTEAD OF summing search_past_contracts: that returns each award's LIFETIME total, unchanged by " +
       'its date filter, so the same dollars come back in every window and summing double-counts (measured: one ' +
-      'award returns an identical $2.09B in both an FY2023 and an FY2024 window, and its period of performance ' +
+      'award returns the identical lifetime total in both an FY2023 and an FY2024 window, and its period of performance ' +
       'ended in 2021). Optionally scope to one NAICS or awarding agency. ' +
       'Obligations are NOT recognized revenue - timing can lead or lag, and this is prime-only, so subcontract ' +
       'earnings never appear. grounded=false when nothing matches: try the exact legal entity name or the UEI ' +
@@ -986,7 +996,7 @@ const PAST_CONTRACTS_TOOL_DEF = {
       '"W912EQ" = USACE Memphis District, "N00189" = NAVSUP FLC Norfolk). Only pass the filters the user asked ' +
       'for: do NOT add a state the user did not name. _meta.applied_filters lists every filter applied. When the ' +
       'date window is recent, _meta.lag_note explains that DoD awards publish with a ~90-day delay: report "not ' +
-      'yet published / data current through <date>", never "no award was made".',
+      'yet published; recent awards may not appear yet" (in words, no data date), never "no award was made".',
     parameters: {
       type: 'object',
       properties: {
@@ -1439,7 +1449,13 @@ const FEDERAL_EVENTS_TOOL_DEF = {
     parameters: {
       type: 'object',
       properties: {
-        agency: { type: 'string', description: 'Agency name, e.g. "Department of Defense", "Navy", "GSA". Messy raw names resolve via normalization.' },
+        agency: { type: 'string', description: 'Agency name, e.g. "Department of Defense", "Navy", "GSA". Messy raw names resolve via normalization. Optional when state or near is given.' },
+        state: {
+          type: 'string',
+          description:
+            'Optional LOCATION filter: state code(s) or name(s), e.g. "CT", "Connecticut", "CT, MA". SAM events match on the notice\'s place of performance, else the buying office\'s state (never free text); events with no stated location are counted in _meta.location_filter.location_unknown, never shown as matches. Also returns regional_events (state matchmakers, APEX Accelerator events) and regional_coverage.',
+        },
+        near: { type: 'string', description: 'Optional "City, ST" (e.g. "Hartford, CT"): filters to that state and lists that city\'s regional events first.' },
         months_ahead: { type: 'number', description: 'Look-ahead window in months (default 4, max 12).' },
         include_ai_discovery: { type: 'boolean', description: 'Also run a web search for association conferences not in SAM (slower, best-effort). Default false.' },
         limit: { type: 'number', description: 'Max SAM rows to return (default 50, max 100). Attendable events fill it first; notices keep at least a fifth of it when they exist. Local table — a larger set has no per-call cost.' },
@@ -1450,7 +1466,7 @@ const FEDERAL_EVENTS_TOOL_DEF = {
             'Only events with a real source date are included (undated ones are counted in _meta.ics_skipped_undated, never guessed onto a day). Default false.',
         },
       },
-      required: ['agency'],
+      required: [],
     },
   },
 };
@@ -1585,7 +1601,7 @@ const SBLO_CONTACT_TOOL_DEF = {
       'BigQuery-tier match — BQ has award data, NOT SBLO contacts) means no public SBLO was found, so it surfaces the ' +
       'supplier portal and NEVER invents a contact. When no named SBLO is curated (most small firms), returns ' +
       'registered_points_of_contact: the people the firm listed on its SAM registration (names/titles, from Mindy\'s ' +
-      'stored SAM data, dated by as_of), labelled "registered SAM point of contact, not a designated small business ' +
+      'stored SAM data), labelled "registered SAM point of contact, not a designated small business ' +
       'liaison". SAM redacts POC email/phone; never invent them. grounded=false = not curated, not a matching federal ' +
       'prime, and no registered POC held.',
     parameters: {
@@ -1883,9 +1899,10 @@ const SBA_GOALING_TOOL_DEF = {
   function: {
     name: 'get_sba_goaling_share',
     description:
-      'The "is this a good small-business market?" read: the STATUTORY government-wide small-business goals (Small ' +
-      'Business 23% · WOSB 5% · SDB/8(a) 5% · SDVOSB 3% · HUBZone 3%) set against an agency\'s ACTUAL set-aside ' +
-      'obligations from USASpending, per category, with the gap and a meets/below flag. NOTE: actuals measure dollars ' +
+      'The "is this a good small-business market?" read: the STATUTORY government-wide small-business goals (15 U.S.C. 644(g): Small ' +
+      'Business 23% · WOSB 5% · SDB/8(a) 5% · SDVOSB 3% through FY2024 and 5% from FY2025 per Pub. L. 118-31 §863 · HUBZone 3%) set against an agency\'s ACTUAL set-aside ' +
+      'obligations from USASpending, per category, with the gap and an above/below flag. It is a SET-ASIDE-BASED ' +
+      'INDICATOR, not an official SBA goaling scorecard: every row carries measure "set_aside_code_share". NOTE: actuals measure dollars ' +
       'through set-aside CODES — a floor on, not identical to, the official SBA Scorecard small-business achievement ' +
       '(small firms also win full-and-open); it is not the Scorecard number and does not assert an agency\'s own ' +
       'negotiated goals. grounded=false = no agency matched.',
@@ -2344,7 +2361,7 @@ async function dispatchMcpTool(
     const result = (await getSolicitationIncumbent({
       solicitation_number: typeof args.solicitation_number === 'string' ? args.solicitation_number : undefined,
       notice_id: typeof args.notice_id === 'string' ? args.notice_id : undefined,
-    })) as unknown as Record<string, unknown>;
+    }, { samCacheOnly: ctx.samCacheOnly === true })) as unknown as Record<string, unknown>;
     return { result, credits };
   }
 
@@ -2354,7 +2371,7 @@ async function dispatchMcpTool(
       name: typeof args.name === 'string' ? args.name : undefined,
       state: typeof args.state === 'string' ? args.state : undefined,
       limit: typeof args.limit === 'number' ? args.limit : undefined,
-    })) as unknown as Record<string, unknown>;
+    }, { cacheOnly: ctx.samCacheOnly === true })) as unknown as Record<string, unknown>;
     return { result, credits };
   }
 
@@ -2484,7 +2501,7 @@ async function dispatchMcpTool(
         ? (args.states as unknown[]).filter((s): s is string => typeof s === 'string')
         : typeof args.states === 'string' ? args.states : undefined,
       stage: typeof args.stage === 'string' ? args.stage : undefined,
-    })) as unknown as Record<string, unknown>;
+    }, { samCacheOnly: ctx.samCacheOnly === true })) as unknown as Record<string, unknown>;
     // Result contract: report the coerced arguments the tool DID apply, so a string `states`
     // (schema: array) or a normalized `stage` ("market research" -> MARKET_RESEARCH) is not
     // reported as ignored. An unrecognizable stage stays reported (the enum check flags it).
@@ -2554,7 +2571,10 @@ async function dispatchMcpTool(
       max_value: typeof args.max_value === 'number' ? args.max_value : undefined,
       likelihood: args.likelihood === 'high' || args.likelihood === 'medium' || args.likelihood === 'low' ? args.likelihood : undefined,
       limit: typeof args.limit === 'number' ? args.limit : undefined,
-    })) as unknown as Record<string, unknown>;
+      eligible_set_asides: Array.isArray(args.eligible_set_asides) ? args.eligible_set_asides.map((x) => String(x)) : typeof args.eligible_set_asides === 'string' ? args.eligible_set_asides.split(',').map((x) => x.trim()).filter(Boolean) : undefined,
+      max_offers: typeof args.max_offers === 'number' ? args.max_offers : undefined,
+      competition: args.competition === 'not_competed' ? 'not_competed' : undefined,
+    }, { competition: true })) as unknown as Record<string, unknown>;
     return { result, credits };
   }
 
@@ -2767,6 +2787,8 @@ async function dispatchMcpTool(
   if (name === 'search_federal_events') {
     const result = (await searchFederalEvents({
       agency: typeof args.agency === 'string' ? args.agency : '',
+      state: typeof args.state === 'string' || Array.isArray(args.state) ? (args.state as string | string[]) : undefined,
+      near: typeof args.near === 'string' ? args.near : undefined,
       months_ahead: typeof args.months_ahead === 'number' ? args.months_ahead : undefined,
       include_ai_discovery: args.include_ai_discovery === true,
       limit: typeof args.limit === 'number' ? args.limit : undefined,
@@ -2787,7 +2809,7 @@ async function dispatchMcpTool(
       continuation: typeof args.continuation === 'string' ? args.continuation : undefined,
       // The VERIFIED caller from the transport — never an argument — binds continuation tokens.
       userEmail: ctx.userEmail,
-    })) as unknown as Record<string, unknown>;
+    }, { samCacheOnly: ctx.samCacheOnly === true })) as unknown as Record<string, unknown>;
     return { result, credits };
   }
 

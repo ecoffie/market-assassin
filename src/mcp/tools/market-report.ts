@@ -48,6 +48,12 @@ import {
   dedupeRecompetes,
   normalizeForecastSetAside,
   presentRecompete,
+  recompeteProvenance,
+  recompeteSourceSummary,
+  contactsAsOf,
+  CONTACTS_SOURCE_LABEL,
+  type RecompeteProvenance,
+  type RecompeteSourceLabel,
 } from '@/lib/market/report-presentation';
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://getmindy.ai';
@@ -229,7 +235,16 @@ export interface MarketReportContacts {
   /** The buying office the roster is anchored on, when one is identifiable. */
   office: string | null;
   /** A few real, emailable POCs (CO / small-business / specialists). */
-  people: Array<{ name: string; role: string; email: string; office: string | null }>;
+  people: Array<{
+    name: string; role: string; email: string; office: string | null;
+    /** Row provenance: the SAM notice this person was listed on as POC. null fields = not stated (never a default). */
+    source: { kind: 'sam_notice_poc'; solicitation_number: string | null; notice_posted: string | null };
+  }>;
+  /** Where these people come from (federal_contacts, government buyers only). */
+  source_label?: typeof CONTACTS_SOURCE_LABEL;
+  /** Newest notice_posted among the shown people; null when none states one. */
+  as_of?: string | null;
+  as_of_label?: 'most recent notice listing these contacts';
   /** Total matched (before the display cap) so truncation is explicit. */
   total: number;
   /**
@@ -280,6 +295,8 @@ export interface MarketReportBasis {
 }
 
 export interface MarketReportResult {
+  /** Ask Mindy's checked decision (intelligence gate). Saved with the payload so the hosted report leads with it. */
+  decision?: import('@/lib/market/market-report-html').ReportDecision | null;
   subject: string;
   generated_for: string | null;
   summary: MarketReportSummary;
@@ -295,7 +312,11 @@ export interface MarketReportResult {
      *  when nothing was cut. */
     top_agencies_total: number;
     competition: { contractors: unknown[]; count: number };
-    recompetes: { contracts: unknown[]; count: number };
+    recompetes: {
+      contracts: unknown[]; count: number;
+      /** Distinct row source labels with counts (contracts[i].provenance); "not_stated" = no evidence on the row. */
+      sources?: Array<{ label: RecompeteSourceLabel | 'not_stated'; count: number }>;
+    };
     forecasts: { forecasts: unknown[]; count: number };
     /** Who to call — the market's #1 buyer's office + a few real contacts. */
     contacts: MarketReportContacts | null;
@@ -428,7 +449,12 @@ export function marketOfficeCodes(contracts: Array<Record<string, unknown>>, max
   return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, max).map(([c]) => c);
 }
 
-export async function generateMarketReport(input: MarketReportInput): Promise<MarketReportResult> {
+/**
+ * Evidence only: every section measured, statuses and publication state set, NOTHING rendered or saved.
+ * Ask Mindy reads this, decides what to recommend, and only then publishes (publishMarketReport).
+ * generateMarketReport = gather + publish, unchanged for MCP callers.
+ */
+export async function gatherMarketEvidence(input: MarketReportInput): Promise<MarketReportResult> {
   const keyword = (input.keyword || '').trim();
   const naicsIn = (input.naics || '').trim();
   // A saved search's FULL code set — parse the comma list into exact 6-digit codes and
@@ -641,7 +667,9 @@ export async function generateMarketReport(input: MarketReportInput): Promise<Ma
 
   const contractors = competitionR.value?.contractors ?? [];
   // LIST — one row per customer-visible record, labelled for what it is.
-  const contracts = dedupeRecompetes((recompetesR.value?.contracts ?? []) as Array<Record<string, unknown>>).map((c) => presentRecompete(c));
+  // Each row carries its own provenance, from evidence on the row (report-presentation.recompeteProvenance).
+  const contracts = dedupeRecompetes((recompetesR.value?.contracts ?? []) as Array<Record<string, unknown>>)
+    .map((c) => ({ ...presentRecompete(c), provenance: recompeteProvenance(c) }));
   const forecastDedupe = dedupeForecasts(forecastsR.value?.forecasts ?? []);
   const forecasts = forecastDedupe.rows.map((f) => ({
     ...f,
@@ -679,7 +707,17 @@ export async function generateMarketReport(input: MarketReportInput): Promise<Ma
       name: displayContactName(c.contact_fullname) || '',
       role: c.role_category_label || c.contact_title || c.role || '',
       email: c.contact_email || '',
-      office: c.derived_office || c.sub_agency || null,
+      // Name the contracting office AND its code ("NETWORK CONTRACT OFFICE 8 (36C248)") so a reader knows which
+      // buying office this person posts for (Claude Local, 2026-11-22). Code only when the roster derived one.
+      office: c.office_code
+        ? `${c.derived_office || 'Contracting office'} (${c.office_code})`
+        : (c.derived_office || c.sub_agency || null),
+      office_code: c.office_code ?? null,
+      source: {
+        kind: 'sam_notice_poc' as const,
+        solicitation_number: c.notice_solicitation_number ?? null,
+        notice_posted: c.notice_posted_date ?? null,
+      },
     }))
     .filter((p) => p.name && p.email)
     .slice(0, CONTACTS_CAP);
@@ -696,6 +734,7 @@ export async function generateMarketReport(input: MarketReportInput): Promise<Ma
         agency: contactAgency || String((recompetesR.value?.contracts?.[0] as { awarding_agency?: string } | undefined)?.awarding_agency || ''),
         office: people[0].office, people, total: roster?.total ?? people.length,
         basis: 'market_awarding_offices', office_codes: officeCodes,
+        source_label: CONTACTS_SOURCE_LABEL, as_of: contactsAsOf(people), as_of_label: 'most recent notice listing these contacts',
       };
     }
   }
@@ -710,6 +749,7 @@ export async function generateMarketReport(input: MarketReportInput): Promise<Ma
         people,
         total: roster?.total ?? people.length,
         basis: 'department_roster',
+        source_label: CONTACTS_SOURCE_LABEL, as_of: contactsAsOf(people), as_of_label: 'most recent notice listing these contacts',
       };
     }
   }
@@ -916,7 +956,7 @@ export async function generateMarketReport(input: MarketReportInput): Promise<Ma
     top_agencies: topAgencies,
     top_agencies_total: agenciesWithSpend.length,
     competition: { contractors, count: contractors.length },
-    recompetes: { contracts, count: contracts.length },
+    recompetes: { contracts, count: contracts.length, sources: recompeteSourceSummary(contracts.map((c) => c.provenance as RecompeteProvenance)) },
     forecasts: { forecasts, count: forecasts.length },
     contacts: contactsSection,
     agency_detail: agencyDetailR.value ?? null,
@@ -1046,17 +1086,33 @@ export async function generateMarketReport(input: MarketReportInput): Promise<Ma
     },
   };
 
-  /**
-   * Client-ready deliverable (Mindy-branded, self-contained) — ONLY above the
-   * evidence bar.
-   *
-   * ⚠️ The gate withheld `deliverable.url` and persistence but still RENDERED and
-   * returned the branded HTML, and the HTML is the artifact a customer actually
-   * forwards to their client. Withholding the link while handing over the page
-   * reads as "we published it, here it is inline" — the refusal has to cover both
-   * or it covers neither. The caller keeps every structured section (the data is
-   * honest and it paid for it); what is withheld is the client-facing page.
-   */
+  return result;
+}
+
+/** The persisted request params, normalized exactly as gatherMarketEvidence normalizes them. */
+function reportParams(input: MarketReportInput) {
+  return {
+    keyword: (input.keyword || '').trim(),
+    naics: (input.naics || '').trim(),
+    agency: normalizeAgencyToToptier(input.agency || ''),
+    state: (input.state && normalizeStateCode(input.state)) || undefined,
+    set_aside: (input.set_aside || '').trim() || undefined,
+    client_name: input.client_name || null,
+  };
+}
+
+/**
+ * Publication: render the client-facing page and save the shareable copy, ONLY above the evidence bar.
+ *
+ * ⚠️ The gate withheld `deliverable.url` and persistence but still RENDERED and
+ * returned the branded HTML, and the HTML is the artifact a customer actually
+ * forwards to their client. Withholding the link while handing over the page
+ * reads as "we published it, here it is inline" — the refusal has to cover both
+ * or it covers neither. The caller keeps every structured section (the data is
+ * honest and it paid for it); what is withheld is the client-facing page.
+ */
+export async function publishMarketReport(result: MarketReportResult, input: MarketReportInput): Promise<MarketReportResult> {
+  const deliverableWorthy = result._meta.publication_state === 'publish';
   result.deliverable.html = deliverableWorthy ? renderMarketReportHtml(result) : '';
 
   // Persist → shareable link. Only for a verified caller, and only when we actually
@@ -1066,9 +1122,9 @@ export async function generateMarketReport(input: MarketReportInput): Promise<Ma
     const { deliverable: _omit, ...payload } = result; // store the payload; HTML re-renders on view
     const id = await saveMarketReport({
       ownerEmail: input.userEmail,
-      subject,
+      subject: result.subject,
       clientName: input.client_name?.trim() || null,
-      params: { keyword, naics: naicsIn, agency, state, set_aside: setAside, client_name: input.client_name || null },
+      params: reportParams(input),
       payload: payload as unknown as Record<string, unknown>,
     });
     if (id) {
@@ -1083,6 +1139,10 @@ export async function generateMarketReport(input: MarketReportInput): Promise<Ma
   }
 
   return result;
+}
+
+export async function generateMarketReport(input: MarketReportInput): Promise<MarketReportResult> {
+  return publishMarketReport(await gatherMarketEvidence(input), input);
 }
 
 function buildHint(r: MarketReportResult): NonNullable<MarketReportResult['_ai_hint']> {
