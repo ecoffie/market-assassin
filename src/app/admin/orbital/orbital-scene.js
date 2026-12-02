@@ -1140,7 +1140,8 @@ export async function mountOrbital(root, fetchState) {
   function codexRoll(c) {
     const roll = c && c.rollup;
     if (roll === 'assigned') return {st: 'waiting', txt: 'Assigned'};
-    if (roll === 'working' || roll === 'blocked' || roll === 'idle') return {st: roll, txt: STAT_TXT[roll]};
+    if (roll === 'working' || roll === 'blocked') return {st: roll, txt: STAT_TXT[roll]};
+    if (roll === 'inactive') return {st: 'unknown', txt: 'No active assignment'};
     return {st: 'unknown', txt: STAT_TXT.unknown};
   }
   function codexField(v, empty) {
@@ -1150,7 +1151,7 @@ export async function mountOrbital(root, fetchState) {
     return empty;
   }
   function codexLaneNodes(lane) {
-    const nodes = [el('div', null, 'State: ' + (lane.state === 'assigned' ? 'Assigned' : lane.state === 'idle' ? 'Standby' : lane.state === 'working' ? 'Working' : lane.state === 'blocked' ? 'Blocked' : 'Status unknown'))];
+    const nodes = [el('div', null, 'State: ' + (lane.state === 'assigned' ? 'Assigned' : lane.state === 'inactive' ? 'No active assignment' : lane.state === 'working' ? 'Working' : lane.state === 'blocked' ? 'Blocked' : 'Status unknown'))];
     if (lane.reason) nodes.push(el('div', 'note', String(lane.reason)));
     const ul = el('ul');
     const list = Array.isArray(lane.assignments) ? lane.assignments : [];

@@ -8,6 +8,9 @@
 import { getReadClient } from '@/lib/supabase/server-clients';
 import { isRevert } from '@/lib/ops/process-benchmarks';
 import { isCloudIssue, isCloudPull, issueMentions, linksFromTimeline, type CodexComment, type CodexCommit, type CodexIssue, type CodexPull, type CodexReaction, type CodexReview, type CodexReviewComment, type CodexSnapshot } from './codex-lanes';
+
+/** Bounds on the Codex gather. A number past the cap is not read, so that lane stays unknown rather than working. */
+export const CODEX_GATHER_CAPS = { cloudIssues: 5, localIssues: 5, commentThreads: 6, detailPulls: 3, reactionReads: 4, timelines: 3 } as const;
 import { deriveStations, sessionFromMessage, stationForSession, type DerivedStation, type HeadCommit, type MainCommit } from './stations';
 import { inProdFromProdCompare, nyDayStart, unavailable, type CredHealth, type CronSummary, type Gathered, type MergedPr, type OpenPr, type Shipped, type StatusRow, type Unavailable } from './state';
 
@@ -163,32 +166,43 @@ let ghCache: { at: number; prodSha: string | null; open: OpenPr[] | Unavailable;
 
 /**
  * Codex facts for the three lanes. Anonymous mode adds no GitHub calls: pull requests already fetched are passed
- * through and every comment, reaction, review, and issue read stays unread (unknown, never idle). With a token,
- * one issue search plus a capped set of comment, timeline, review, and check reads. No Codex or OpenAI API.
+ * through and every comment, reaction, review, and issue read stays unread (unknown, never working). With a token,
+ * two issue searches (Codex Cloud, then Local Codex owner text) plus the caps in CODEX_GATHER_CAPS. No Codex or OpenAI API.
  */
+function toCodexIssue(i: { number: number; title?: string; state?: string; body?: string | null; html_url?: string; created_at?: string; labels?: Array<{ name?: string }> }, nowIso: string): CodexIssue {
+  return {
+    number: i.number, title: i.title ?? '', labels: (i.labels ?? []).map((l) => l.name ?? '').filter(Boolean),
+    state: i.state === 'closed' ? 'closed' : 'open', htmlUrl: i.html_url ?? null, createdAt: i.created_at ?? nowIso, body: typeof i.body === 'string' ? i.body : null,
+  };
+}
+
 async function loadCodex(openPulls: CodexPull[] | null, closedPulls: CodexPull[] | null, withToken: boolean, nowIso: string): Promise<CodexSnapshot> {
   const prs = openPulls === null && closedPulls === null ? null : [...(openPulls ?? []), ...(closedPulls ?? [])];
-  const base = (): CodexSnapshot => ({ now: nowIso, issues: null, prs, comments: null, reactions: null, reviews: null, reviewComments: null, commits: null, links: null });
+  const base = (): CodexSnapshot => ({ now: nowIso, issues: null, prs, comments: null, reactions: null, reviews: null, reviewComments: null, commits: null, links: null, localIssues: null });
   if (!withToken) return base();
   const pulls = (prs ?? []).map((p) => ({ ...p }));
   let issues: CodexIssue[] | null = null;
   try {
     const q = `repo:${REPO} is:issue "[Codex Cloud]" in:title OR repo:${REPO} is:issue label:codex-cloud`;
-    const found = await gh<{ items?: Array<{ number: number; title?: string; state?: string; body?: string | null; html_url?: string; created_at?: string; labels?: Array<{ name?: string }>; pull_request?: unknown }> }>(`search/issues?q=${encodeURIComponent(q)}&per_page=10&sort=updated`);
-    issues = (found.items ?? []).filter((i) => !i.pull_request).slice(0, 5).map((i) => ({
-      number: i.number, title: i.title ?? '', labels: (i.labels ?? []).map((l) => l.name ?? '').filter(Boolean),
-      state: i.state === 'closed' ? 'closed' : 'open', htmlUrl: i.html_url ?? null, createdAt: i.created_at ?? nowIso, body: typeof i.body === 'string' ? i.body : null,
-    }));
+    const found = await gh<{ items?: Array<{ number: number; title?: string; state?: string; body?: string | null; html_url?: string; created_at?: string; labels?: Array<{ name?: string }>; pull_request?: unknown }> }>(`search/issues?q=${encodeURIComponent(q)}&per_page=${CODEX_GATHER_CAPS.cloudIssues}&sort=updated`);
+    issues = (found.items ?? []).filter((i) => !i.pull_request).slice(0, CODEX_GATHER_CAPS.cloudIssues).map((i) => toCodexIssue(i, nowIso));
   } catch { issues = null; }
+  let localIssues: CodexIssue[] | null = null;
+  try {
+    const q = `repo:${REPO} is:issue "Owner: Local Codex" in:body OR repo:${REPO} is:issue "assigned to local Codex" in:body`;
+    const found = await gh<{ items?: Array<{ number: number; title?: string; state?: string; body?: string | null; html_url?: string; created_at?: string; labels?: Array<{ name?: string }>; pull_request?: unknown }> }>(`search/issues?q=${encodeURIComponent(q)}&per_page=${CODEX_GATHER_CAPS.localIssues}&sort=updated`);
+    localIssues = (found.items ?? []).filter((i) => !i.pull_request).slice(0, CODEX_GATHER_CAPS.localIssues).map((i) => toCodexIssue(i, nowIso));
+  } catch { localIssues = null; }
   const cloudNums = new Set((issues ?? []).filter(isCloudIssue).map((i) => i.number));
-  for (const p of pulls.filter((p) => p.verify === 'unread' && (p.merged || p.state === 'closed') && (isCloudPull(p) || issueMentions(`${p.title}\n${p.body ?? ''}`).some((n) => cloudNums.has(n)) || /local codex/i.test(p.body ?? ''))).slice(0, 3)) {
+  for (const p of pulls.filter((p) => p.verify === 'unread' && (p.merged || p.state === 'closed') && (isCloudPull(p) || issueMentions(`${p.title}\n${p.body ?? ''}`).some((n) => cloudNums.has(n)) || /local codex/i.test(p.body ?? ''))).slice(0, CODEX_GATHER_CAPS.detailPulls)) {
     const got = await readVerify(p.headSha);
     p.verify = got.verify;
     p.verifyRun = got.run;
   }
   const commentNums: number[] = [];
-  const pushNum = (n: number) => { if (!commentNums.includes(n) && commentNums.length < 6) commentNums.push(n); };
+  const pushNum = (n: number) => { if (!commentNums.includes(n) && commentNums.length < CODEX_GATHER_CAPS.commentThreads) commentNums.push(n); };
   for (const n of cloudNums) pushNum(n);
+  for (const i of localIssues ?? []) pushNum(i.number);
   const ranked = [...pulls].sort((a, b) => Number(isCloudPull(b)) - Number(isCloudPull(a)) || b.updatedAt.localeCompare(a.updatedAt));
   for (const p of ranked) pushNum(p.number);
   const comments: Record<number, CodexComment[]> = {};
@@ -199,11 +213,11 @@ async function loadCodex(openPulls: CodexPull[] | null, closedPulls: CodexPull[]
     } catch { /* this number stays unread */ }
   }
   const linkMap: Record<number, ReturnType<typeof linksFromTimeline>> = {};
-  for (const n of [...cloudNums].slice(0, 3)) {
+  for (const n of [...cloudNums].slice(0, CODEX_GATHER_CAPS.timelines)) {
     try { linkMap[n] = linksFromTimeline(await gh<unknown[]>(`repos/${REPO}/issues/${n}/timeline?per_page=40`)); } catch { /* unread */ }
   }
   const detail: number[] = [];
-  const addDetail = (n: number) => { if (pulls.some((p) => p.number === n) && !detail.includes(n) && detail.length < 3) detail.push(n); };
+  const addDetail = (n: number) => { if (pulls.some((p) => p.number === n) && !detail.includes(n) && detail.length < CODEX_GATHER_CAPS.detailPulls) detail.push(n); };
   for (const p of ranked) if (isCloudPull(p)) addDetail(p.number);
   for (const [n, list] of Object.entries(comments)) if (list.some((c) => /(?:^|[^A-Za-z0-9_])@codex(?:\s+security)?\s+review\b/i.test(c.body))) addDetail(Number(n));
   for (const p of ranked) if (issueMentions(`${p.title}\n${p.body ?? ''}`).some((n) => cloudNums.has(n))) addDetail(p.number);
@@ -228,7 +242,7 @@ async function loadCodex(openPulls: CodexPull[] | null, closedPulls: CodexPull[]
   let reactionsFailed = false;
   let reactionReads = 0;
   for (const list of Object.values(comments)) for (const c of list) {
-    if (c.eyes == null || c.eyes <= 0 || reactionReads >= 4) continue;
+    if (c.eyes == null || c.eyes <= 0 || reactionReads >= CODEX_GATHER_CAPS.reactionReads) continue;
     reactionReads++;
     try {
       const rows = await gh<Array<{ created_at?: string; content?: string; user?: { login?: string; type?: string } | null }>>(`repos/${REPO}/issues/comments/${c.id}/reactions?per_page=20`);
@@ -243,6 +257,7 @@ async function loadCodex(openPulls: CodexPull[] | null, closedPulls: CodexPull[]
     reviewComments: detail.length === 0 ? {} : Object.keys(reviewComments).length ? reviewComments : null,
     commits: detail.length === 0 ? {} : Object.keys(commits).length ? commits : null,
     links: issues === null ? null : linkMap,
+    localIssues,
   };
 }
 

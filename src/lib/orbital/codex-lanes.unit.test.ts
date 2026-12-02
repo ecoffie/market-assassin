@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { buildState, type Gathered } from './state';
+import { CODEX_GATHER_CAPS } from './sources';
 import {
   CODEX_BOT, deriveCodexLanes, isCloudIssue, linksFromTimeline,
   type CodexComment, type CodexLane, type CodexPull, type CodexSnapshot,
@@ -27,7 +28,7 @@ const pull = (over: Partial<CodexPull> & Pick<CodexPull, 'number'>): CodexPull =
 });
 
 function snap(over: Partial<CodexSnapshot> = {}): CodexSnapshot {
-  return { now: NOW, issues: [], prs: [], comments: {}, reactions: [], reviews: {}, reviewComments: {}, commits: {}, links: {}, ...over };
+  return { now: NOW, issues: [], prs: [], comments: {}, reactions: [], reviews: {}, reviewComments: {}, commits: {}, links: {}, localIssues: null, ...over };
 }
 const lane = (s: CodexSnapshot, id: CodexLane['id']) => deriveCodexLanes(s).lanes.find((l) => l.id === id)!;
 const marker = (status: string, sha = SHA) => `<!-- codex-review-state:v1 {"code_review":{"commit_sha":"${sha}","has_any_findings":false,"has_unresolved_findings":false,"status":"${status}"},"security_review":{"commit_sha":null,"has_any_findings":null,"has_unresolved_findings":null,"status":null}} -->`;
@@ -80,7 +81,8 @@ describe('lane A is a Codex Cloud issue, not a review and not local Codex', () =
       comments: { 10: [], 4: [] }, links: { 10: [] }, commits: { 4: [] }, reviewComments: { 4: [] },
       prs: [pull({ number: 4, body: 'Fixes #10', state: 'closed', merged: true, closedAt: OLD, verify: 'success', verifyRun: { id: 99, htmlUrl: 'https://github.com/ecoffie/market-assassin/runs/99', at: OLD }, headSha: SHA })],
     }), 'cloud');
-    expect(cloud.state).toBe('idle');
+    expect(cloud.state).toBe('inactive');
+    expect(cloud.reason).toMatch(/No active assignment/);
     expect(cloud.evidence).toEqual(expect.arrayContaining([
       expect.objectContaining({ kind: 'pr', ref: '#4 merged' }),
       expect.objectContaining({ kind: 'check', ref: 'verify 99' }),
@@ -138,7 +140,8 @@ describe('lane B is an @codex review, and lane C is an explicit local assignment
       comments: { 9: [comment({ id: 1, at: OLD, body: '@codex review' })] },
       reviews: { 9: [{ id: 77, at: RECENT, userLogin: CODEX_BOT, userType: 'Bot', commitSha: SHA, body: `${marker('completed')}\nCodex Review Summary`, state: 'commented', htmlUrl: 'https://github.com/ecoffie/market-assassin/pull/9#pullrequestreview-77' }] },
     }), 'review');
-    expect(review.state).toBe('idle');
+    expect(review.state).toBe('inactive');
+    expect(review.reason).toMatch(/No active assignment/);
     expect(review.evidence).toEqual(expect.arrayContaining([
       expect.objectContaining({ kind: 'review', ref: 'review 77' }),
       expect.objectContaining({ kind: 'commit', ref: SHA }),
@@ -176,6 +179,32 @@ describe('lane B is an @codex review, and lane C is an explicit local assignment
     expect(review.evidence).toEqual([expect.objectContaining({ ref: 'P2 comment 6' })]);
   });
 
+  it('a later connector usage-limit comment on a Local Codex pull request blocks the lane', () => {
+    const local = lane(snap({
+      prs: [pull({ number: 8, body: 'Owner: Local Codex', createdAt: OLD })],
+      comments: { 8: [botComment(12, RECENT, "You've hit your usage limit.")] },
+      commits: { 8: [] }, links: { 8: [] },
+    }), 'local');
+    expect(local.state).toBe('blocked');
+    expect(local.blockers).toEqual(['usage limit reply on comment 12']);
+  });
+
+  it('a Codex Cloud issue list is not a Local Codex body scan; a searched owner issue is assigned', () => {
+    const missed = lane(snap({
+      issues: [{ number: 3, title: 'notes', labels: [], state: 'open', htmlUrl: null, createdAt: OLD, body: 'Owner: Local Codex' }],
+      localIssues: null, prs: [], comments: {},
+    }), 'local');
+    expect(missed.state).toBe('unknown');
+    expect(missed.assignments).toEqual([]);
+    expect(missed.unsupported).toEqual(expect.arrayContaining([expect.objectContaining({ field: 'issue_bodies' })]));
+    const found = lane(snap({
+      localIssues: [{ number: 12, title: 'lanes', labels: [], state: 'open', htmlUrl: 'https://github.com/ecoffie/market-assassin/issues/12', createdAt: OLD, body: 'Owner: Local Codex' }],
+      comments: { 12: [] },
+    }), 'local');
+    expect(found.state).toBe('assigned');
+    expect(found.assignments.map((a) => a.number)).toEqual([12]);
+  });
+
   it('Owner: Local Codex with no later artifact stays assigned, and in-progress stays unknown', () => {
     const local = lane(snap({
       prs: [pull({ number: 8, body: 'Owner: Local Codex\nDone-when: CI is green', createdAt: OLD })],
@@ -200,6 +229,7 @@ describe('unread and unsupported fields stay unknown', () => {
       expect(l.activity).toMatchObject({ unknown: true });
       expect(l.state).not.toBe('working');
       expect(l.state).not.toBe('idle');
+      expect(l.state).not.toBe('inactive');
     }
     const cloud = lane(snap({
       issues: [{ number: 10, title: '[Codex Cloud] wire the lanes', labels: [], state: 'open', htmlUrl: null, createdAt: OLD, body: '' }],
@@ -267,5 +297,9 @@ describe('timeline links and the board payload', () => {
     expect(src).not.toMatch(/ORBITAL_WRITER_TOKEN|api\.openai\.com|chatgpt\.com\/backend-api/);
     expect(src).toMatch(/label:codex-cloud/);
     expect(src).toMatch(/\[Codex Cloud\]/);
+    expect(src).toMatch(/Owner: Local Codex/);
+    expect(CODEX_GATHER_CAPS).toEqual({ cloudIssues: 5, localIssues: 5, commentThreads: 6, detailPulls: 3, reactionReads: 4, timelines: 3 });
+    expect(scene).toMatch(/No active assignment/);
+    expect(scene).not.toMatch(/lane\.state === 'idle'/);
   });
 });

@@ -16,7 +16,8 @@ export const CODEX_BOT = 'chatgpt-codex-connector[bot]';
 export const CLOUD_LABEL = 'codex-cloud';
 
 export type CodexLaneId = 'cloud' | 'review' | 'local';
-export type CodexLaneState = 'assigned' | 'working' | 'blocked' | 'idle' | 'unknown';
+/** `inactive` is "no active assignment": finished or stale, and not Standby. */
+export type CodexLaneState = 'assigned' | 'working' | 'blocked' | 'inactive' | 'unknown';
 export interface CodexUnknown { unknown: true; reason: string }
 export interface CodexAssignment { kind: 'issue' | 'pr'; number: number; title: string; url: string | null }
 export interface CodexActivity { at: string; source: string }
@@ -119,6 +120,11 @@ export interface CodexSnapshot {
   reviewComments: Record<number, CodexReviewComment[]> | null;
   commits: Record<number, CodexCommit[]> | null;
   links: Record<number, CodexLink[]> | null;
+  /**
+   * Issues whose bodies were searched for a Local Codex owner line.
+   * null means that search did not happen. The Codex Cloud `issues` list is not this search.
+   */
+  localIssues: CodexIssue[] | null;
 }
 
 export interface CodexLane {
@@ -245,7 +251,7 @@ function dedupeEvidence(rows: CodexEvidence[]): CodexEvidence[] {
   return out;
 }
 
-const RANK: Record<CodexLaneState, number> = { blocked: 5, working: 4, assigned: 3, idle: 2, unknown: 1 };
+const RANK: Record<CodexLaneState, number> = { blocked: 5, working: 4, assigned: 3, inactive: 2, unknown: 1 };
 
 function blankLane(id: CodexLaneId, name: string, reason: string, unsupported: CodexUnsupported[]): CodexLane {
   return { id, name, state: 'unknown', reason, assignments: [], activity: unk(reason), blockers: unk(reason), evidence: unk(reason), unsupported };
@@ -280,8 +286,8 @@ function finish(id: CodexLaneId, name: string, bag: Bag, unsupported: CodexUnsup
   if (!bag.sawAssignment && !activity && !bag.sawCompletion && !blocked) state = 'unknown';
   else if (blocked) state = 'blocked';
   else if (working) state = 'working';
-  else if (bag.sawCompletion) state = 'idle';
-  else if (activity) state = 'idle';
+  else if (bag.sawCompletion) state = 'inactive';
+  else if (activity) state = bag.assignments.length ? 'assigned' : 'inactive';
   else if (bag.sawAssignment) state = 'assigned';
   const evidence: CodexEvidence[] | CodexUnknown = bag.evidence.length ? dedupeEvidence(bag.evidence) : bag.evidenceUnread ? unk(bag.evidenceUnread) : [];
   const blockers: string[] | CodexUnknown = bag.blockers.length ? [...new Set(bag.blockers)] : bag.blockersUnread ? unk('blocker sources were not read') : [];
@@ -290,9 +296,10 @@ function finish(id: CodexLaneId, name: string, bag: Bag, unsupported: CodexUnsup
     : state === 'blocked' ? `Blocked. ${bag.blockers[0]}`
     : state === 'working' && activity ? `Confirmed activity: ${activity.source}`
     : state === 'assigned' && activityField && typeof activityField === 'object' && 'unknown' in activityField ? `Assigned. Activity is unknown. ${activityField.reason}`
+    : state === 'assigned' && activity ? `Assigned. Last confirmed activity is older than ${WORKING_WINDOW_MS / 60_000} minutes: ${activity.source}`
     : state === 'assigned' ? 'Assigned. No confirmed activity event yet.'
-    : state === 'idle' && bag.sawCompletion ? 'Completion evidence is on the lane. This is not in-progress work.'
-    : activity ? `Last confirmed activity is older than ${WORKING_WINDOW_MS / 60_000} minutes: ${activity.source}`
+    : state === 'inactive' && bag.sawCompletion ? 'No active assignment. Completion evidence is on the lane. This is not in-progress work.'
+    : state === 'inactive' && activity ? `No active assignment. Last confirmed activity is older than ${WORKING_WINDOW_MS / 60_000} minutes: ${activity.source}`
     : noneReason;
   return { id, name, state, reason, assignments: bag.assignments, activity: activityField, blockers, evidence, unsupported };
 }
@@ -512,8 +519,8 @@ function localLane(snap: CodexSnapshot, now: number): CodexLane {
     if (Number.isFinite(t) && t < prev) assignedAt.set(number, t);
     bag.sawAssignment = true;
   };
-  if (snap.issues === null) unsupported.push({ field: 'issues', reason: 'Issue bodies were not read for a Local Codex owner line' });
-  else for (const i of snap.issues) consider('issue', i.number, i.title, i.htmlUrl, i.body, i.createdAt);
+  if (snap.localIssues === null) unsupported.push({ field: 'issue_bodies', reason: 'Issue bodies were not searched for a Local Codex owner line. The Codex Cloud issue list is not that search.' });
+  else for (const i of snap.localIssues) consider('issue', i.number, i.title, i.htmlUrl, i.body, i.createdAt);
   if (snap.prs === null) unsupported.push({ field: 'pull_requests', reason: 'Pull request bodies were not read for a Local Codex owner line' });
   else for (const p of snap.prs) consider('pr', p.number, p.title, p.htmlUrl, p.body, p.createdAt);
   if (snap.comments) for (const [num, list] of Object.entries(snap.comments)) {
@@ -533,9 +540,13 @@ function localLane(snap: CodexSnapshot, now: number): CodexLane {
     else for (const c of comments) {
       if (ms(c.at) <= since) continue;
       if (localAssignment(c.body) && ms(c.at) === since) continue;
+      // Usage-limit replies from the connector are blockers. LOCAL_IGNORE must not drop them.
+      if (usageLimit(c.body) && (bot(c.userLogin, c.userType) || c.userLogin === 'cursor[bot]')) {
+        bag.blockers.push(`usage limit reply on comment ${c.id}`);
+        continue;
+      }
       if (reviewRequest(c.body) || LOCAL_IGNORE.has(c.userLogin)) continue;
-      if (usageLimit(c.body) && (bot(c.userLogin, c.userType) || c.userLogin === 'cursor[bot]')) bag.blockers.push(`usage limit reply on comment ${c.id}`);
-      else bag.activities.push({ at: c.at, source: `issue_comment ${c.id} by ${c.userLogin || 'unknown actor'}` });
+      bag.activities.push({ at: c.at, source: `issue_comment ${c.id} by ${c.userLogin || 'unknown actor'}` });
       const sha = c.body.match(/\b([0-9a-f]{40})\b/i)?.[1];
       if (sha) bag.evidence.push({ kind: 'commit', ref: sha, url: safeUrl(c.htmlUrl) });
     }
@@ -552,7 +563,9 @@ function localLane(snap: CodexSnapshot, now: number): CodexLane {
     if (pr?.verify === 'success' && pr.verifyRun) bag.evidence.push({ kind: 'check', ref: `verify ${pr.verifyRun.id}`, url: safeUrl(pr.verifyRun.htmlUrl) });
     else if (pr && (pr.verify === 'unread' || pr.verify === 'unknown')) bag.evidenceUnread = bag.evidence.length ? null : `verify on #${a.number} was not read`;
   }
-  const none = 'No Local Codex assignment (Owner: Local Codex, or assigned to local Codex) in the GitHub text that was read';
+  const none = snap.localIssues === null
+    ? 'Issue bodies were not searched for Local Codex. A Codex Cloud issue list is not that scan.'
+    : 'No Local Codex assignment (Owner: Local Codex, or assigned to local Codex) in the GitHub text that was read';
   return finish('local', 'Local Codex', bag, dedupeUnsupported(unsupported), now, bag.sawAssignment ? 'Assigned. No confirmed activity event yet.' : none);
 }
 
