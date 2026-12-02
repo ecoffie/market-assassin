@@ -11,7 +11,7 @@ import { getFederalEventSeries, seriesQueryScore } from '@/mcp/tools/event-serie
 import { searchFederalEvents } from '@/mcp/tools/federal-events';
 import { classifyBillingOutcome } from '@/lib/mcp/credit-integrity';
 
-type Row = { title: string; event_type: string | null; event_date: string };
+type Row = { title: string; event_type: string | null; event_date: string; source?: string | null; notice_id?: string };
 const state: { rows: Row[]; fail: boolean; orFilters: string[] } = { rows: [], fail: false, orFilters: [] };
 
 vi.mock('@supabase/supabase-js', () => ({
@@ -83,6 +83,26 @@ describe('queryFederalEvents ranking', () => {
     const res = await queryFederalEvents({ agency: 'Veterans Affairs', monthsAhead: 12, currentYear: 2026 });
     expect(res.catalogCount).toBe(0);
     expect(res.events.some((e) => e.source === 'catalog')).toBe(false);
+  });
+});
+
+describe('event source labels', () => {
+  // Review of #2186: every non-AI table row was labeled 'sam', so an SBA calendar event reached
+  // customers and search_federal_events as a SAM.gov notice.
+  it('an SBA calendar row is labeled sba, a SAM row sam, an AI row ai', async () => {
+    state.rows = [
+      { title: 'SBA matchmaking', event_type: 'matchmaking', event_date: inDays(10), source: 'official_calendar', notice_id: 'sba:86550' },
+      { title: 'Army industry day', event_type: 'industry_day', event_date: inDays(11), source: 'sam_gov', notice_id: 'abc' },
+      { title: 'Legacy SAM row', event_type: 'industry_day', event_date: inDays(12), source: null, notice_id: 'def' },
+      { title: 'AI found row', event_type: 'conference', event_date: inDays(13), source: 'ai_web_search', notice_id: 'ai-1' },
+    ];
+    const res = await queryFederalEvents({ agency: 'Army', currentYear: 2026 });
+    const by = Object.fromEntries(res.events.map((e) => [e.title, e.source]));
+    expect(by).toEqual({ 'SBA matchmaking': 'sba', 'Army industry day': 'sam', 'Legacy SAM row': 'sam', 'AI found row': 'ai' });
+    // SBA and AI rows are not counted as SAM.gov.
+    expect(res.samCount).toBe(2);
+    expect(res.sbaCount).toBe(1);
+    expect(res.aiCount).toBe(1);
   });
 });
 

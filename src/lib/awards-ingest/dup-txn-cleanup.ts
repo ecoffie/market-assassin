@@ -43,6 +43,11 @@ export interface DupRow {
   obligation: string | null;
   /** FARM_FINGERPRINT(TO_JSON_STRING(row)) as a string. */
   row_fp: string;
+  /**
+   * TO_JSON_STRING(row): the whole row, so the keeper rule can see completeness (2026-11-30). Used to choose the keeper and
+   * to prove the dropped copy holds nothing the keeper lacks; stripped before the plan payload is written.
+   */
+  row_json?: string;
 }
 
 export type DupClass = 'identical_core' | 'redated' | 'changed_same_date';
@@ -63,7 +68,8 @@ export function dupSelectionSql(awards: string): string {
     )
     SELECT t.txn_id, t.award_id, t.fiscal_year, CAST(t.action_date AS STRING) AS action_date, t.mod_number,
            CAST(CAST(t.obligation_amount AS BIGNUMERIC) AS STRING) AS obligation,
-           CAST(FARM_FINGERPRINT(TO_JSON_STRING(t)) AS STRING) AS row_fp
+           CAST(FARM_FINGERPRINT(TO_JSON_STRING(t)) AS STRING) AS row_fp,
+           TO_JSON_STRING(t) AS row_json
     FROM ${awards} t JOIN d USING (txn_id)
     ORDER BY t.txn_id, t.action_date`;
 }
@@ -109,10 +115,97 @@ export function verifyDupPopulation(rows: DupRow[], approved: { dupKeys: number;
   const classes: Record<string, number> = {};
   for (const p of pairs) {
     const spans = new Set(p.rows.map((r) => Number(r.fiscal_year))).size > 1;
-    const k = p.cls === 'redated' ? (spans ? 'redated_spans_fy' : 'redated_same_fy') : p.cls;
+    // identical_core_spans_fy: same date/mod/amount but the copies sit in different fiscal_year partitions (the keeper
+    // rule then keeps the copy in the fiscal year its action_date implies).
+    const k = p.cls === 'redated' ? (spans ? 'redated_spans_fy' : 'redated_same_fy') : spans ? `${p.cls}_spans_fy` : p.cls;
     classes[k] = (classes[k] ?? 0) + 1;
   }
   return { pairs, extraObligation, classes };
+}
+
+/**
+ * Columns excluded from the value-conflict check because they describe the LOAD, not the transaction. The awards schema
+ * (awards-schema.ts, 58 columns) has none today; add one here only with a reason.
+ */
+export const LOAD_METADATA_COLUMNS: ReadonlySet<string> = new Set<string>();
+
+function rowObject(row: Pick<DupRow, 'row_json'>): Record<string, unknown> | null {
+  if (!row.row_json) return null;
+  try { return JSON.parse(row.row_json) as Record<string, unknown>; } catch { return null; }
+}
+const isFilled = (v: unknown) => v !== null && v !== undefined && v !== '';
+
+/** Columns with a real value (not null, not ''). Unknown row content (no row_json) → empty set. */
+export function filledColumns(row: Pick<DupRow, 'row_json'>): Set<string> {
+  const obj = rowObject(row);
+  if (!obj) return new Set();
+  return new Set(Object.entries(obj).filter(([, v]) => isFilled(v)).map(([k]) => k));
+}
+
+export const filledCount = (row: Pick<DupRow, 'row_json'>) => filledColumns(row).size;
+
+export interface DroppedExtra {
+  txn_id: string;
+  /** Columns the dropped copy fills and the keeper leaves empty. */
+  columns: string[];
+  /** Columns both copies fill with DIFFERENT values (the dropped value would be lost). Load metadata excluded. */
+  conflicts: string[];
+}
+
+/**
+ * What the cleanup would destroy, per pair: columns a DROPPED copy fills that its keeper lacks, AND columns both fill
+ * with different values (Reviewer B on #2796: names alone miss two different exec_* values). Must be empty for every
+ * pair; the dry run asserts dropped_extra = 0. Throws when a row's content is unknown (no row_json): unknown is never
+ * "nothing lost".
+ */
+export function droppedExtra(pairs: DupPair[], keepers: Keeper[]): DroppedExtra[] {
+  const out: DroppedExtra[] = [];
+  for (const p of pairs) {
+    if (p.rows.some((r) => !rowObject(r))) throw new Error(`refused: ${p.txn_id} has a row without row_json, so what the cleanup drops is unknown`);
+    const k = keepers.find((x) => x.txn_id === p.txn_id);
+    if (!k) throw new Error(`refused: no keeper for ${p.txn_id}`);
+    const keeperIdx = p.rows.findIndex((r) => r.row_fp === k.keep_fp);
+    if (keeperIdx < 0) throw new Error(`refused: keeper fingerprint not found for ${p.txn_id}`);
+    const kept = rowObject(p.rows[keeperIdx])!;
+    const lost = new Set<string>();
+    const conflicts = new Set<string>();
+    p.rows.forEach((r, i) => {
+      if (i === keeperIdx) return;
+      for (const [c, v] of Object.entries(rowObject(r)!)) {
+        if (!isFilled(v)) continue;
+        if (!isFilled(kept[c])) lost.add(c);
+        else if (!LOAD_METADATA_COLUMNS.has(c) && JSON.stringify(kept[c]) !== JSON.stringify(v)) conflicts.add(c);
+      }
+    });
+    if (lost.size || conflicts.size) out.push({ txn_id: p.txn_id, columns: [...lost].sort(), conflicts: [...conflicts].sort() });
+  }
+  return out;
+}
+
+/** The plan payload never carries whole rows: keep only what the apply needs. */
+export function stripRowJson(pairs: DupPair[]): DupPair[] {
+  return pairs.map((p) => ({ ...p, rows: p.rows.map(({ row_json: _drop, ...r }) => r) }));
+}
+
+/** The federal fiscal year an action date falls in (FY starts Oct 1): 2025-10-02 → 2026, 2025-09-30 → 2025. */
+export function fiscalYearOf(actionDate: string): number {
+  const y = Number(actionDate.slice(0, 4));
+  const m = Number(actionDate.slice(5, 7));
+  return m >= 10 ? y + 1 : y;
+}
+
+/**
+ * Sample rows for the dry-run plan: exactly ONE row per pair is marked keep. Byte-identical copies share a fingerprint,
+ * so comparing fingerprints alone marked both (a display artifact — the apply always keeps one row per txn_id).
+ */
+export function sampleRows(p: DupPair, keeper: Keeper): Array<{ fy: number; action_date: string; obligation: string | null; keep: boolean; byte_identical_copies: boolean }> {
+  const identical = new Set(p.rows.map((r) => r.row_fp)).size === 1;
+  let marked = false;
+  return p.rows.map((r) => {
+    const keep = !marked && r.row_fp === keeper.keep_fp;
+    if (keep) marked = true;
+    return { fy: Number(r.fiscal_year), action_date: r.action_date, obligation: r.obligation, keep, byte_identical_copies: identical };
+  });
 }
 
 /** USASpending's id for one of our transactions. */
@@ -129,7 +222,17 @@ export function chooseKeepers(pairs: DupPair[], sourceDates: Map<string, string 
   const keepers: Keeper[] = [];
   for (const p of pairs) {
     if (p.cls === 'identical_core') {
-      const fp = [...p.rows].sort((a, b) => (BigInt(a.row_fp) < BigInt(b.row_fp) ? -1 : 1))[0].row_fp;
+      // Same action_date / mod / amount, but the copies can still sit in DIFFERENT fiscal_year partitions (the 1b fill
+      // aligned dates on pairs that were redated across a fiscal-year boundary). Keep only a copy whose fiscal_year is
+      // the one its action_date implies; the lowest fingerprint only breaks ties among those. None → refuse.
+      const rightFy = p.rows.filter((r) => Number(r.fiscal_year) === fiscalYearOf(r.action_date));
+      if (!rightFy.length) {
+        refused.push(`${p.txn_id} (no copy's fiscal_year matches its action_date ${p.rows[0].action_date}: ${p.rows.map((r) => r.fiscal_year).join(' / ')})`);
+        continue;
+      }
+      // Most complete copy first (JOB 34b, 2026-11-30: 24 pairs differed only in exec_1..5 name/amount, one copy filled and
+      // the other empty, and in 9 the lowest-fingerprint rule kept the EMPTY copy). Fingerprint only breaks ties.
+      const fp = [...rightFy].sort((a, b) => (filledCount(b) - filledCount(a)) || (BigInt(a.row_fp) < BigInt(b.row_fp) ? -1 : 1))[0].row_fp;
       keepers.push({ txn_id: p.txn_id, keep_fp: fp, rule: 'identical_lowest_fingerprint' });
       continue;
     }
@@ -141,7 +244,7 @@ export function chooseKeepers(pairs: DupPair[], sourceDates: Map<string, string 
     }
     keepers.push({ txn_id: p.txn_id, keep_fp: match[0].row_fp, rule: 'redated_matches_source', source_action_date: src });
   }
-  if (refused.length) throw new Error(`refused: ${refused.length} redated pair(s) have no single copy matching USASpending's current action_date — ${refused.slice(0, 5).join('; ')}`);
+  if (refused.length) throw new Error(`refused: ${refused.length} pair(s) have no valid keeper (redated: no single copy matching USASpending's current action_date; identical: no copy in the fiscal year its action_date implies) — ${refused.slice(0, 5).join('; ')}`);
   return keepers;
 }
 

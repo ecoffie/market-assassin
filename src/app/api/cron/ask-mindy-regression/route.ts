@@ -21,9 +21,11 @@ import { join } from 'node:path';
 import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
 import { getWriteClient } from '@/lib/supabase/server-clients';
 import { sendOpsAlert } from '@/lib/ops-alert';
+import { shouldSendAlert, fingerprint } from '@/lib/ops-alert-dedup';
 import { runBatch, regressionPrompts, regressionReport, shouldAlert, type RegressionPrompt } from '@/lib/chat/eval/regression-run';
 import { supabaseRegressionStore, recordRunSummary } from '@/lib/chat/eval/regression-store';
-import { askChat, tokenExpiryWarning } from '@/lib/chat/eval/chat-client';
+import { askChat, tokenExpiryWarning, normalizeRegressionToken } from '@/lib/chat/eval/chat-client';
+import { RESEARCH_DEADLINE_MS } from '@/lib/ask-mindy/research-mode';
 import type { CompetitionPrompt } from '@/lib/chat/eval/competition-grade';
 import type { BenchmarkPrompt } from '@/lib/chat/eval/benchmark-run';
 
@@ -34,6 +36,15 @@ export const maxDuration = 800;
 /** Work budget per fire: leaves headroom under maxDuration for the last turn, the diff and the email. */
 const BUDGET_MS = 600_000;
 const STALE_MS = 24 * 60 * 60 * 1000;
+/**
+ * Hard limit for one fire: maxDuration minus headroom for the last save, the diff and the alert (2026-11-30). A research
+ * turn can run 720 s (RESEARCH_DEADLINE_MS), longer than askChat's 240 s default, so the long baseline prompts timed out
+ * every fire; each turn now gets the time actually left, capped at the research deadline plus a margin.
+ */
+export const HARD_DEADLINE_MS = maxDuration * 1000 - 45_000;
+export function turnTimeoutMs(timeLeftMs: number): number {
+  return Math.max(30_000, Math.min(RESEARCH_DEADLINE_MS + 30_000, timeLeftMs - 15_000));
+}
 
 function loadPrompts(): { prompts: RegressionPrompt[]; attachmentsFor: (p: RegressionPrompt) => Array<{ name: string; text: string }> } {
   const root = process.cwd();
@@ -45,13 +56,47 @@ function loadPrompts(): { prompts: RegressionPrompt[]; attachmentsFor: (p: Regre
   };
 }
 
+export const SKIP_ALERT_KEY = 'ask-mindy-regression-skipped';
+const SKIP_MESSAGES: Record<'not_configured' | 'token_malformed', string> = {
+  not_configured: 'ASK_MINDY_REGRESSION_EMAIL or ASK_MINDY_REGRESSION_TOKEN is not set, so the scheduled Ask Mindy regression did not run.',
+  token_malformed: 'ASK_MINDY_REGRESSION_TOKEN is not a token even after removing whitespace, a literal \\n and quotes, so the scheduled Ask Mindy regression did not run. Re-mint it with scripts/provision-regression-account.ts and set it without a trailing newline.',
+};
+
+/**
+ * A skipped fire is never silent (Release Bay, 2026-11-30: "a regression check that quietly stops running is exactly
+ * what we don't want"). One ops alert per UTC day per reason: the fingerprint carries the date, so the dedupe gate
+ * re-opens daily, and sendOpsAlert commits the dedupe state only after Slack accepts the post (a failed post retries).
+ */
+async function skipFire(reason: 'not_configured' | 'token_malformed'): Promise<NextResponse> {
+  let alerted = false;
+  try {
+    const db = getWriteClient();
+    const fp = fingerprint([reason, new Date().toISOString().slice(0, 10)]);
+    const gate = await shouldSendAlert(db, SKIP_ALERT_KEY, fp);
+    if (gate.send) {
+      alerted = (await sendOpsAlert({
+        subject: `Ask Mindy regression skipped: ${reason}`,
+        html: SKIP_MESSAGES[reason],
+        dedupe: { key: SKIP_ALERT_KEY, fingerprint: fp },
+      }).catch(() => ({ ok: false }))).ok;
+    }
+  } catch (e) {
+    console.error('[ask-mindy-regression] skip alert failed:', e instanceof Error ? e.message : e);
+  }
+  return NextResponse.json({ ok: true, skipped: reason, alerted });
+}
+
 async function handle(request: NextRequest) {
   if (!hasValidCronSecret(request)) return new NextResponse(null, { status: 401 });
 
   const email = (process.env.ASK_MINDY_REGRESSION_EMAIL || '').trim().toLowerCase();
-  const token = (process.env.ASK_MINDY_REGRESSION_TOKEN || '').trim();
+  // Hardening (2026-11-30): also strips a literal \n / quotes that a hand-set env value can carry, which .trim() keeps.
+  const norm = normalizeRegressionToken(process.env.ASK_MINDY_REGRESSION_TOKEN);
+  const token = norm.token;
   const host = (process.env.ASK_MINDY_REGRESSION_HOST || 'https://getmindy.ai').replace(/\/+$/, '');
-  if (!email || !token) return NextResponse.json({ ok: true, skipped: 'not_configured' });
+  if (!email || !token) return skipFire('not_configured');
+  // Not token-shaped even after cleaning: skip the fire (no 43 doomed requests), like an unset token (Reviewer A on #2803).
+  if (!norm.valid) return skipFire('token_malformed');
 
   const db = getWriteClient();
   const { prompts, attachmentsFor } = loadPrompts();
@@ -65,10 +110,11 @@ async function handle(request: NextRequest) {
   try {
     const out = await runBatch({
       store, prompts, now: () => Date.now(), newRunId: () => `amr-${new Date().toISOString().slice(0, 10)}-${randomUUID().slice(0, 8)}`,
-      budgetMs: BUDGET_MS, profileTrade: process.env.ASK_MINDY_REGRESSION_PROFILE_TRADE || null, requireEvidence: true,
-      ask: async (p, history, sessionId) => {
+      budgetMs: BUDGET_MS, hardDeadlineMs: HARD_DEADLINE_MS, profileTrade: process.env.ASK_MINDY_REGRESSION_PROFILE_TRADE || null, requireEvidence: true,
+      ask: async (p, history, sessionId, limits) => {
         const t0 = Date.now();
-        const turn = await askChat({ host, email, token, message: p.prompt, sessionId: sessionId ?? randomUUID(), history, surface: p.surface, attachments: attachmentsFor(p) });
+        const timeoutMs = turnTimeoutMs(limits?.timeLeftMs ?? HARD_DEADLINE_MS);
+        const turn = await askChat({ host, email, token, message: p.prompt, sessionId: sessionId ?? randomUUID(), history, surface: p.surface, attachments: attachmentsFor(p), timeoutMs });
         if (!turn.error && !turn.evidence.length) noEvidence++;
         return { answer: turn.answer, evidence: turn.evidence, actions: turn.actions, engine: turn.engine, error: turn.error, ms: Date.now() - t0, sessionId: turn.sessionId };
       },
