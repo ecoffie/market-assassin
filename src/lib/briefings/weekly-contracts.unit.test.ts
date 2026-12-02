@@ -50,6 +50,9 @@ describe('rankWeeklyContracts — filter to saved market before the limit', () =
         keywords: ['Identity'],
         agencies: [],
       },
+      15,
+      // Pinned clock: the fixture's 2026-12-01 expiry must stay in the future (it went red on 2026-12-02).
+      new Date('2026-09-01T00:00:00Z'),
     );
     expect(ranked.map((row) => row.contractNumber)).toEqual(['IN-MARKET']);
     expect(ranked[0].matchFactors).toContain('NAICS');
