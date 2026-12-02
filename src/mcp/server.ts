@@ -753,10 +753,12 @@ server.registerTool(
         + 'Narrows results to contracts competed under one of these, PLUS any whose set-aside is unknown (unknown is never treated as ineligible). '
         + 'Use it whenever the user says what they are certified as — a small business should not be shown $90M Full & Open work held by a top-10 prime.'),
       limit: z.number().int().min(1).max(200).optional().describe('Max results (default 25).'),
+      max_offers: z.number().int().min(1).max(10).optional().describe('"One or two offers last time": keep only contracts whose recorded offer count is 1..max_offers. Offers not reported are left out and counted, never treated as low.'),
+      competition: z.enum(['not_competed']).optional().describe('"Sole source / no competition last time": keep only contracts recorded as not competed. With max_offers, either matches.'),
     },
   },
-  async ({ naics, agency, state, months_window, months_min, min_value, max_value, likelihood, eligible_set_asides, limit }) => {
-    const result = await expiringContracts({ naics, agency, state, months_window, months_min, min_value, max_value, likelihood, eligible_set_asides, limit });
+  async ({ naics, agency, state, months_window, months_min, min_value, max_value, likelihood, eligible_set_asides, limit, max_offers, competition }) => {
+    const result = await expiringContracts({ naics, agency, state, months_window, months_min, min_value, max_value, likelihood, eligible_set_asides, limit, max_offers, competition });
     return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], structuredContent: result as unknown as Record<string, unknown> };
   },
 );
@@ -1152,7 +1154,9 @@ server.registerTool(
       'before attending). Attendable events first; event_type="rfi" is a notice, not an event. grounded=false when none match. ' +
       'include_ics also returns a base64 .ics calendar of the dated events.',
     inputSchema: {
-      agency: z.string().describe('Agency name, e.g. "Department of Defense", "Navy", "GSA".'),
+      agency: z.string().optional().describe('Agency name, e.g. "Department of Defense", "Navy", "GSA". Optional when state or near is given.'),
+      state: z.union([z.string(), z.array(z.string())]).optional().describe('Optional location filter: state code(s)/name(s), e.g. "CT". Matches the notice place of performance, else the buying office state; no-location events are counted, never shown as matches. Adds regional_events (state matchmakers, APEX events).'),
+      near: z.string().optional().describe('Optional "City, ST" (e.g. "Hartford, CT").'),
       months_ahead: z.number().int().min(1).max(12).optional().describe('Look-ahead window in months (default 4).'),
       include_ai_discovery: z.boolean().optional().describe('Also web-search for association conferences not in SAM (slower). Default false.'),
       limit: z.number().int().min(1).max(100).optional().describe('Max SAM events (default 25).'),
@@ -1162,8 +1166,8 @@ server.registerTool(
         .describe('Return `ics`: base64 .ics of the matching events for one-shot calendar import. Dated events only. Default false.'),
     },
   },
-  async ({ agency, months_ahead, include_ai_discovery, limit, include_ics }) => {
-    const result = await searchFederalEvents({ agency, months_ahead, include_ai_discovery, limit, include_ics });
+  async ({ agency, state, near, months_ahead, include_ai_discovery, limit, include_ics }) => {
+    const result = await searchFederalEvents({ agency, state, near, months_ahead, include_ai_discovery, limit, include_ics });
     return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], structuredContent: result as unknown as Record<string, unknown> };
   },
 );
@@ -1336,7 +1340,7 @@ server.registerTool(
       'out-of-snapshot company is a real federal prime + returns live award context. A blank name/email (including ' +
       'every BigQuery-tier match — BQ has award data, not SBLO contacts) means no public SBLO was found; it surfaces ' +
       'the supplier portal and NEVER invents a contact. When no named SBLO is curated, returns registered_points_of_contact: ' +
-      'the people listed on the firm\'s SAM registration (from Mindy\'s stored SAM data, dated by as_of), labelled ' +
+      'the people listed on the firm\'s SAM registration (from Mindy\'s stored SAM data), labelled ' +
       '"registered SAM point of contact, not a designated small business liaison". SAM redacts POC email/phone; never ' +
       'invent them. grounded=false = not curated, not a matching prime, and no registered POC held.',
     inputSchema: {
@@ -1625,9 +1629,10 @@ server.registerTool(
     title: 'SBA Goaling Share (goals vs. actual set-asides)',
     annotations: { readOnlyHint: true, openWorldHint: true },
     description:
-      'The statutory government-wide small-business goals (SB 23% · WOSB 5% · SDB/8(a) 5% · SDVOSB 3% · HUBZone 3%) set ' +
-      "against an agency's ACTUAL set-aside obligations from USASpending, per category, with the gap and a meets/below " +
-      'flag. Actuals measure set-aside CODE dollars — a floor on, not identical to, the official SBA Scorecard number.',
+      'The statutory government-wide small-business goals (SB 23% · WOSB 5% · SDB/8(a) 5% · SDVOSB 3% through FY2024 and 5% from FY2025 per Pub. L. 118-31 §863 · HUBZone 3%) set ' +
+      "against an agency's ACTUAL set-aside obligations from USASpending, per category, with the gap and an above/below " +
+      'flag. A SET-ASIDE-BASED INDICATOR, not an official SBA goaling scorecard: actuals measure set-aside CODE dollars — ' +
+      'a floor on, not identical to, the official SBA Scorecard number.',
     inputSchema: {
       agency: z.string().describe('Agency name or abbreviation, e.g. "Department of Defense", "VA", "NASA".'),
       fiscal_year: z.number().optional().describe('Fiscal year (defaults to the latest complete FY).'),

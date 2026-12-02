@@ -30,7 +30,7 @@ vi.mock('@vercel/kv', () => ({
   },
 }));
 
-import { GET, PDF_OPTIONS, PDF_LIMIT_PER_IP_HOUR, PDF_FALLBACK_PER_IP_HOUR, PDF_FALLBACK_PER_REPORT_HOUR, PDF_FALLBACK_INSTANCE_HOUR } from '../route';
+import { GET, pdfOptions, PDF_LIMIT_PER_IP_HOUR, PDF_FALLBACK_PER_IP_HOUR, PDF_FALLBACK_PER_REPORT_HOUR, PDF_FALLBACK_INSTANCE_HOUR } from '../route';
 import { resetFallbackWindows } from '@/lib/pdf/render-rate-limit';
 import { GET as PAGE } from '../../route';
 import { renderStoredReportHtml } from '@/lib/market/stored-report-html';
@@ -67,7 +67,7 @@ describe('GET /reports/[id]/pdf — download response', () => {
     expect(htmlToPdf).toHaveBeenCalledTimes(1);
     const [html, opts, mode] = htmlToPdf.mock.calls[0];
     expect(html).toBe(renderStoredReportHtml(REPORT as never));
-    expect(opts).toEqual(PDF_OPTIONS);
+    expect(opts).toEqual(pdfOptions(REPORT.subject));
     expect(mode).toEqual({ lockdown: true });
 
     const page = await (await PAGE(new Request('https://getmindy.ai/x'), params(REPORT.id))).text();
@@ -75,9 +75,10 @@ describe('GET /reports/[id]/pdf — download response', () => {
     expect(strip(page)).toBe(strip(html));
   });
 
-  it('uses the report’s own date, not today’s, so a later download still matches the preview', async () => {
+  it('prints no generation or freshness date, so a later download still matches the preview (Eric, 2026-11-27)', async () => {
     const [html] = (await GET(req(), params(REPORT.id)), htmlToPdf.mock.calls[0]);
-    expect(html).toContain('July 16, 2026');
+    expect(html).not.toContain('July 16, 2026');
+    expect(html).not.toContain(new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }));
   });
 });
 

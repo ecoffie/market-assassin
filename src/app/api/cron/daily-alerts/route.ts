@@ -1,4 +1,6 @@
+import { getDailyAlertTier } from '@/lib/alerts/daily-alert-tier';
 import { NextRequest, NextResponse } from 'next/server';
+import { unsubscribeUrl as signedUnsubscribeUrl } from '@/lib/email/unsubscribe';
 import { dailyAlertViewAllCta } from '@/lib/alerts/daily-alert-view-all';
 import { MINDY_DAY } from '@/lib/mindy/mindy-day';
 import { createClient } from '@supabase/supabase-js';
@@ -43,6 +45,7 @@ import {
 } from '@/lib/alerts/coming-back-to-market';
 import { prioritiesFromAggregated } from '@/lib/alerts/naics-priorities';
 import { knownNaicsForMatch } from '@/lib/codes/validate-market-codes';
+import { planDailyBatch, shouldFailForPending, NO_TARGETING_REASON, FINAL_RUN_UTC_HOUR, FINAL_RUN_UTC_MINUTE } from '@/lib/alerts/daily-pending';
 import { userInRollout } from '@/lib/intelligence/feature-flag';
 import { appendEmailUtm, createEmailTrackingToken, generateTrackedLink, generateTrackingPixel } from '@/lib/engagement';
 import { generateEmailToken } from '@/lib/api-auth';
@@ -147,52 +150,6 @@ interface AlertUser {
   last_alert_sent?: string;
   created_at?: string | null;
   total_alerts_sent?: number | null;
-}
-
-// Alert tier types
-type AlertTier = 'free' | 'paid';
-
-// Products that grant paid tier (daily alerts)
-const PAID_TIER_ACCESS_FLAGS = [
-  'access_hunter_pro',       // Alert Pro subscription
-  'access_assassin_standard',
-  'access_assassin_premium',
-  'access_recompete',
-  'access_contractor_db',
-  'access_content_standard',
-  'access_content_full_fix',
-  'access_briefings',
-];
-
-/**
- * Check if user has paid tier access (any product purchase)
- * Free tier users should use weekly-alerts cron instead
- */
-async function getUserAlertTier(email: string): Promise<AlertTier> {
-  try {
-    // Check user_profiles for any access flag
-    const { data: profile } = await getSupabase()
-      .from('user_profiles')
-      .select('*')
-      .eq('email', email.toLowerCase())
-      .single();
-
-    if (!profile) {
-      return 'free';
-    }
-
-    // Check if user has ANY paid access flag
-    for (const flag of PAID_TIER_ACCESS_FLAGS) {
-      if ((profile as any)[flag] === true) {
-        return 'paid';
-      }
-    }
-
-    return 'free';
-  } catch (error) {
-    console.error(`[Daily Alerts] Error checking tier for ${email}:`, error);
-    return 'free'; // Default to free on error
-  }
 }
 
 interface SentOpportunity {
@@ -362,9 +319,8 @@ async function retryFailedAlerts(): Promise<{ retried: number; succeeded: number
 }
 
 /**
- * Core job logic - PAID TIER ONLY
- * Free tier users are skipped (they get weekly alerts via weekly-alerts cron)
- * Paid tier = any product purchase (MA, Recompete, Content, Database, etc.)
+ * Core job logic. Every user with alert_frequency='daily' gets daily alerts (PERMANENT MODEL, decided 2026-06-03;
+ * see the DAILY_ALERT_BETA note in the loop). The paid-only gate exists but is OFF unless DAILY_ALERT_BETA=off.
  */
 async function runDailyAlertJob(options?: {
   skipTimezoneCheck?: boolean;
@@ -397,7 +353,7 @@ async function runDailyAlertJob(options?: {
   }
 
   try {
-    console.log('[Daily Alerts] Starting daily alert job (PAID TIER ONLY)...');
+    console.log('[Daily Alerts] Starting daily alert job (all daily-frequency users; paid-only gate off unless DAILY_ALERT_BETA=off)...');
 
     // First, retry any failed alerts from previous runs
     const retryResults = await retryFailedAlerts();
@@ -520,23 +476,58 @@ async function runDailyAlertJob(options?: {
     // shortfall (see BATCH_SIZE + the cron schedule for that) — it stops the shortfall
     // always landing on the same inboxes, which is the part that reads as "Mindy
     // stopped sending me alerts" to one specific user while looking fine in aggregate.
-    const pending = (users as AlertUser[]).filter(u => !alreadyProcessedEmails.has(u.user_email));
+    //
+    // PARTITION BEFORE BATCHING (2026-11-10, src/lib/alerts/daily-pending.ts). Users not
+    // due today and users with no targeting used to be sliced INTO the batch and then
+    // dropped by a bare `continue` with no alert_log row — so they stayed "pending" all
+    // day, were re-selected by every run and ate batch slots (~38 real users/run of 70).
+    // Now only due + targeted users compete for slots.
     const dayOfYear = Math.floor(
       (Date.parse(today) - Date.parse(`${new Date(today).getUTCFullYear()}-01-01`)) / 86_400_000
     );
-    // Offset is a fraction of the FULL audience so the start point sweeps the whole
-    // alphabet over a cycle, then wraps. Slice from the offset and wrap around so a
-    // short batch still takes a contiguous, deterministic window (no gaps, no repeats).
-    const rotateBy = pending.length > 0 ? (dayOfYear * BATCH_SIZE) % pending.length : 0;
-    const rotated = rotateBy === 0
-      ? pending
-      : [...pending.slice(rotateBy), ...pending.slice(0, rotateBy)];
-    const usersToProcess = rotated.slice(0, BATCH_SIZE);
+    // Offset is a fraction of the pending list so the start point sweeps the whole
+    // alphabet over a cycle, then wraps (contiguous window, no gaps, no repeats).
+    const plan = planDailyBatch({
+      users: users as AlertUser[],
+      processed: alreadyProcessedEmails,
+      utcDay: new Date().getUTCDay(),
+      batchSize: BATCH_SIZE,
+      dayOfYear,
+      skipDayCheck: !!options?.testEmail,
+    });
+    const usersToProcess = plan.batch;
 
-    const remainingAfterFilter = (users as AlertUser[]).filter(u => !alreadyProcessedEmails.has(u.user_email)).length;
+    // No-targeting users: one VISIBLE 'skipped' row per user per day. The row is what
+    // takes them out of every later run's pending set. A write failure is non-fatal —
+    // they are excluded from the batch either way, so they can never eat slots.
+    let noTargetingRecorded = 0;
+    if (plan.noTargeting.length > 0) {
+      const rows = plan.noTargeting.map((u) => ({
+        user_email: u.user_email,
+        alert_date: today,
+        alert_type: 'daily',
+        opportunities_count: 0,
+        opportunities_data: [],
+        delivery_status: 'skipped',
+        error_message: NO_TARGETING_REASON,
+        retry_count: 0,
+      }));
+      for (let k = 0; k < rows.length; k += 200) {
+        const chunk = rows.slice(k, k + 200);
+        try {
+          await upsertAlertLog(getSupabase(), chunk);
+          noTargetingRecorded += chunk.length;
+        } catch (e) {
+          console.error('[Daily Alerts] Failed to record no_targeting skipped rows:', e);
+        }
+      }
+      console.log(`[Daily Alerts] ${plan.noTargeting.length} due user(s) have no NAICS and no keywords — recorded skipped '${NO_TARGETING_REASON}' (${noTargetingRecorded} written)`);
+    }
+
+    const remainingAfterFilter = plan.pending.length;
     const remainingAfterBatch = remainingAfterFilter - usersToProcess.length;
 
-    console.log(`[Daily Alerts] Batching: ${alreadyProcessedCount} already processed today, processing ${usersToProcess.length} of ${remainingAfterFilter} remaining (${remainingAfterBatch} for next run)`);
+    console.log(`[Daily Alerts] Batching: ${alreadyProcessedCount} already processed today, ${plan.notDueToday.length} not due today, ${plan.noTargeting.length} no targeting, processing ${usersToProcess.length} of ${remainingAfterFilter} due+targeted remaining (${remainingAfterBatch} for next run)`);
 
     if (usersToProcess.length === 0) {
       console.log('[Daily Alerts] All users already processed today');
@@ -546,6 +537,9 @@ async function runDailyAlertJob(options?: {
         sent: 0,
         alreadyProcessed: alreadyProcessedCount,
         totalEligible,
+        notDueToday: plan.notDueToday.length,
+        noTargeting: plan.noTargeting.length,
+        pendingAfterRun: 0,
         retryResults
       });
     }
@@ -560,16 +554,20 @@ async function runDailyAlertJob(options?: {
       skipped: 0,
       failed: 0,
       noNaics: 0,
-      noTargeting: 0, // no NAICS AND no keywords → skipped, not given a default profile
+      noTargeting: plan.noTargeting.length, // no NAICS AND no keywords → recorded skipped 'no_targeting', never batched
       noOpps: 0,
       openSearchFailed: 0, // the Open query errored — recorded failed + retryable, never counted as noOpps
       openUnavailablePartial: 0, // final attempt still failing; other useful sections sent with the 'could not be checked' line (also counted in sent)
       wrongTimezone: 0,
       deduplicated: 0,
-      freeTierSkipped: 0, // Free tier users (they get weekly alerts instead)
+      freeTierSkipped: 0, // Free tier users (they get weekly alerts instead); only when DAILY_ALERT_BETA=off
+      tierUnknownSkipped: 0, // tier lookup failed: skipped this run, not recorded as sent, retried next run (never treated as free)
       errors: [] as string[],
     };
 
+    // Users this run actually started (a guardrail break stops early). pendingAfterRun is
+    // derived from it so an interrupted run reports the users it never reached.
+    let attempted = 0;
     for (const user of usersToProcess) {
       // Check guardrails before processing each user
       const guardrailCheck = guardrails.check();
@@ -590,6 +588,7 @@ async function runDailyAlertJob(options?: {
         break; // Stop processing more users
       }
 
+      attempted++;
       try {
         // DISABLED: Timezone filtering removed Apr 17, 2026
         // All daily-frequency users receive alerts in same batch (not staggered by timezone)
@@ -598,18 +597,8 @@ async function runDailyAlertJob(options?: {
         //   continue;
         // }
 
-        // Day-of-week skip for partial-week frequencies.
-        // 0 = Sun, 1 = Mon, 2 = Tue, ... 6 = Sat.
-        if (!options?.testEmail) {
-          const dayOfWeek = new Date().getUTCDay();
-          const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
-          const isMWF = dayOfWeek === 1 || dayOfWeek === 3 || dayOfWeek === 5;
-          const isTTh = dayOfWeek === 2 || dayOfWeek === 4;
-          if (user.alert_frequency === 'weekdays' && isWeekend) continue;
-          if (user.alert_frequency === 'weekends' && !isWeekend) continue;
-          if (user.alert_frequency === 'mwf' && !isMWF) continue;
-          if (user.alert_frequency === 'tth' && !isTTh) continue;
-        }
+        // Day-of-week gating now happens BEFORE batching (planDailyBatch → notDueToday),
+        // so a not-due user never occupies a batch slot.
 
         // Note: This route ONLY processes users where alert_frequency='daily' (line 327 query filter)
         // Users with alert_frequency='weekly' go through weekly-alerts route instead.
@@ -628,7 +617,12 @@ async function runDailyAlertJob(options?: {
 
         if (!isBetaPeriod) {
           // Post-beta: Check tier - free tier users should use weekly alerts
-          const tier = await getUserAlertTier(user.user_email);
+          const tier = await getDailyAlertTier(getSupabase(), user.user_email);
+          if (tier === 'unknown') {
+            results.tierUnknownSkipped++;
+            metrics.recordUserSkipped();
+            continue;
+          }
           if (tier === 'free') {
             console.log(`[Daily Alerts] ${user.user_email} is free tier - will receive weekly alerts instead`);
             results.freeTierSkipped++;
@@ -660,8 +654,12 @@ async function runDailyAlertJob(options?: {
         const hasKeywords = (user.keywords || []).length > 0;
 
         if (userNaics.length === 0 && !hasKeywords) {
+          // Unreachable in normal runs: planDailyBatch removes these before batching
+          // (same knownNaicsForMatch + keywords test). Kept as a guard — and it records
+          // the row, so it can never become an invisible re-selected user again.
           results.noTargeting++;
           console.log(`[Daily Alerts] SKIP ${user.user_email}: no NAICS and no keywords — nothing to match on (was: generic default profile)`);
+          await saveSkippedAlert(user.user_email, NO_TARGETING_REASON).catch(() => {});
           continue;
         }
 
@@ -1098,6 +1096,9 @@ async function runDailyAlertJob(options?: {
         // Send email - now includes all active opportunities for deadline tracking and action tips
         try {
           metrics.recordEmailAttempted();
+          // The guard's exact reason (suppressed:<r> / suppression_check_failed /
+          // synthetic_client_address). Kept in the row's context, not error_message.
+          let guardReason: string | null = null;
           const emailDelivered = await sendDailyAlertEmail(
             user.user_email,
             scoredOpps,
@@ -1111,6 +1112,7 @@ async function runDailyAlertJob(options?: {
               openKeywordNote: openUnavailable ? undefined : (openMarketNote(openKeywordOutcome ?? 'no_keywords_configured', keywordScan) ?? undefined),
               comingBack,
               openUnavailable: !!openUnavailable,
+              onBlocked: (reason) => { guardReason = reason; },
             },
             todaysLens,
             isUsingFallback,
@@ -1123,10 +1125,13 @@ async function runDailyAlertJob(options?: {
           // NO email actually left — making a real non-delivery invisible to every
           // "who didn't get an alert" query. Record it as a visible skip instead.
           if (emailDelivered === false) {
+            // error_message stays exactly 'send_guard_blocked' (watch-key-accounts and
+            // throughput-digest match on it); the reason rides in the context object.
             await saveSkippedAlert(user.user_email, 'send_guard_blocked', {
               opportunitiesCount: scoredOpps.length + scoredGrants.length,
+              guard_reason: guardReason,
             });
-            console.warn(`[Daily Alerts] ⚠️ Send guard blocked ${user.user_email} (suppression or daily cap) — recorded as skipped, NOT sent`);
+            console.warn(`[Daily Alerts] ⚠️ Send guard blocked ${user.user_email} (${guardReason ?? 'reason not reported'}) — recorded as skipped, NOT sent`);
             results.skipped++;
             continue;
           }
@@ -1247,7 +1252,7 @@ async function runDailyAlertJob(options?: {
       }
     }
 
-    console.log(`[Daily Alerts] Complete. Batch: ${usersToProcess.length}/${totalEligible}, Sent: ${results.sent}, No Opps: ${results.noOpps}, No NAICS: ${results.noNaics}, Free Tier: ${results.freeTierSkipped}, Failed: ${results.failed}, Open search failed: ${results.openSearchFailed}, Remaining: ${remainingAfterBatch}`);
+    console.log(`[Daily Alerts] Complete. Batch: ${usersToProcess.length}/${totalEligible}, Sent: ${results.sent}, No Opps: ${results.noOpps}, No NAICS: ${results.noNaics}, Free Tier: ${results.freeTierSkipped}, Tier unknown: ${results.tierUnknownSkipped}, Failed: ${results.failed}, Open search failed: ${results.openSearchFailed}, Remaining: ${remainingAfterBatch}`);
 
     // Save metrics to database
     await metrics.save();
@@ -1261,20 +1266,40 @@ async function runDailyAlertJob(options?: {
       duration: metrics.getSnapshot().duration_ms,
     });
 
+    // Due, targeted users still unprocessed after this run. On the FINAL run of the send
+    // window that is a delivery failure: return non-2xx so cron_job_runs.http_status shows
+    // it, and log to tool_errors. Nothing about what was sent changes.
+    const pendingAfterRun = Math.max(0, plan.pending.length - attempted);
+    const failForPending = !options?.testEmail && shouldFailForPending(new Date(), pendingAfterRun);
+    if (failForPending) {
+      const msg = `Daily alert window ended with ${pendingAfterRun} due, targeted recipient(s) unprocessed (final run >= ${FINAL_RUN_UTC_HOUR}:${String(FINAL_RUN_UTC_MINUTE).padStart(2, '0')} UTC, batch ${BATCH_SIZE}, eligible ${totalEligible}, processed today ${alreadyProcessedCount + attempted}).`;
+      console.error(`[Daily Alerts] ${msg}`);
+      await logToolError({
+        tool: ToolNames.ALERTS,
+        errorType: ErrorTypes.INTERNAL,
+        errorMessage: msg,
+        requestPath: '/api/cron/daily-alerts',
+      }).catch(() => {});
+    }
+
     return NextResponse.json({
-      success: true,
+      success: !failForPending,
       results,
       batching: {
         batchSize: BATCH_SIZE,
         totalEligible,
         alreadyProcessedToday: alreadyProcessedCount,
+        notDueToday: plan.notDueToday.length,
+        noTargeting: plan.noTargeting.length,
+        noTargetingRecorded,
         processedThisRun: usersToProcess.length,
         remainingForNextRun: remainingAfterBatch,
       },
+      pendingAfterRun,
       retryResults,
       metrics: metrics.getSnapshot(),
       guardrailStats: guardrails.getStats(),
-    });
+    }, { status: failForPending ? 500 : 200 });
   } catch (error: any) {
     console.error('[Daily Alerts] Error:', error);
 
@@ -1370,7 +1395,7 @@ export async function GET(request: NextRequest) {
 
   // Otherwise return documentation
   return NextResponse.json({
-    message: 'Daily Alerts Cron Job (PAID TIER ONLY)',
+    message: 'Daily Alerts Cron Job',
     usage: {
       test: 'GET ?email=xxx&test=true to send test alert',
       manual: 'POST with Authorization: Bearer {CRON_SECRET}',
@@ -1378,12 +1403,11 @@ export async function GET(request: NextRequest) {
     },
     schedule: 'Every day at 6 AM local time (based on user timezone)',
     tiers: {
-      free: 'Free tier users get WEEKLY alerts (5 opps max via weekly-alerts cron)',
-      paid: 'Paid tier users get DAILY alerts (unlimited opps via this cron)',
+      current: 'Every user with daily frequency gets daily alerts (decided 2026-06-03)',
+      paidOnlyGate: 'Off unless DAILY_ALERT_BETA=off; then free users go to weekly and a failed tier lookup is retried, never treated as free',
     },
     features: [
-      'Paid tier users only (any product purchase)',
-      'Free tier users redirected to weekly-alerts cron',
+      'All daily-frequency users (paid-only gate off by default)',
       'Deduplication (won\'t send same opp twice in 7 days)',
       'Retry failed emails (up to 3 attempts)',
       'Timezone-aware delivery (~6 AM local)',
@@ -1618,6 +1642,8 @@ async function sendDailyAlertEmail(
     comingBack?: ComingBackDecision;
     /** Open search failed on every same-day attempt: render OPEN_UNAVAILABLE_LINE, claim no count and no zero. */
     openUnavailable?: boolean;
+    /** Passed through to sendEmail(): receives the send guard's reason when it blocks. */
+    onBlocked?: (reason: string) => void;
   },
   todaysLens?: TodaysLens | null,
   /**
@@ -1705,7 +1731,7 @@ async function sendDailyAlertEmail(
     if (user.location_state) p.set('state', user.location_state);
     return `${MINDY_SITE_URL}/opportunity-map?${p.toString()}`;
   };
-  const unsubscribeUrl = `${MINDY_SITE_URL}/api/alerts/unsubscribe?email=${encodedEmail}`;
+  const unsubscribeUrl = signedUnsubscribeUrl(email, 'daily_alert');
   const preferencesUrl = `${MINDY_SITE_URL}/alerts/preferences?email=${encodedEmail}&token=${encodeURIComponent(preferencesAuth.token)}&ts=${preferencesAuth.ts}`;
   const mindyDashboardUrl = mindyDashboardUrlFor(email);
   const alertCta = getAlertEmailCta(preferencesUrl, mindyDashboardUrl, user);
@@ -2070,6 +2096,7 @@ function mindyDayBannerHtml(): string {
     emailType: 'daily_alert',
     eventSource: 'daily_alert',
     transactional: sendOptions?.transactional,
+    onBlocked: sendOptions?.onBlocked,
     tags: {
       email_type: 'daily_alert',
       alert_type: 'daily',

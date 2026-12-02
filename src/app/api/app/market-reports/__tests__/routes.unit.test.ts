@@ -132,7 +132,7 @@ describe('not-yours and missing are identical (no metadata leaks)', () => {
       expect(missing.status, name).toBe(404);
       const a = await notYours.text();
       expect(a, name).toBe(await missing.text());
-      for (const leak of ['drones', 'Acme', 'revoked', 'expires', 'live']) expect(a, name).not.toContain(leak);
+      for (const leak of ['drones', 'acme', 'revoked', 'expires', 'live']) expect(a.toLowerCase(), name).not.toContain(leak); // case-insensitive: the renderer title-cases the subject
     }
     expect(db.rows).toHaveLength(1);
     expect(db.rows[0].revoked_at).toBeNull();
@@ -166,7 +166,7 @@ describe('the owner keeps access after the public link stops working', () => {
     expect(v.status).toBe(200);
     const j = await v.json();
     expect(j.report.status).toBe('revoked');
-    expect(j.html).toContain('drones');
+    expect(j.html).toMatch(/drones/i); // the renderer title-cases the subject
     expect(j.html).toContain('Acme Corp');
   });
 
@@ -175,7 +175,7 @@ describe('the owner keeps access after the public link stops working', () => {
     expect((await PUBLIC_PAGE(new Request(`https://getmindy.ai/reports/${ID}`), p(ID))).status).toBe(410);
     const j = await (await VIEW(req(`/x/${ID}`), p(ID))).json();
     expect(j.report.status).toBe('expired');
-    expect(j.html).toContain('drones');
+    expect(j.html).toMatch(/drones/i); // the renderer title-cases the subject
     expect(db.rows).toHaveLength(1);
   });
 

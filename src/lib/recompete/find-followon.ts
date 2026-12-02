@@ -39,6 +39,28 @@ export interface FindFollowOnOptions {
 
 type AwardRow = Record<string, unknown>;
 const str = (v: unknown): string => (v == null ? '' : String(v)).trim();
+
+/**
+ * USASpending's spending_by_award `NAICS` field is an OBJECT ({ code, description }), not a string.
+ * `String(obj)` stored the literal "[object Object]" as a follow-on row's naics_code; the staleness
+ * queue then handed that "NAICS" to the sync, and USASpending rejected it on every attempt
+ * ("Invalid value in 'filters|naics_codes'"). Accept the object, a "541611" string, or a
+ * "541611 - Description" string; anything else yields null so the caller falls back to the parent's
+ * code, never a made-up one.
+ */
+export function parseUsaspendingNaics(v: unknown): { code: string | null; description: string | null } {
+  if (v && typeof v === 'object') {
+    const o = v as { code?: unknown; description?: unknown };
+    const code = typeof o.code === 'string' || typeof o.code === 'number' ? String(o.code).trim() : '';
+    const description = typeof o.description === 'string' ? o.description.trim() : '';
+    return { code: /^\d{2,6}$/.test(code) ? code : null, description: description || null };
+  }
+  if (typeof v === 'string' || typeof v === 'number') {
+    const m = String(v).trim().match(/^(\d{2,6})\s*(?:-\s*(.*))?$/);
+    if (m) return { code: m[1], description: m[2]?.trim() || null };
+  }
+  return { code: null, description: null };
+}
 const num = (v: unknown): number => {
   const n = Number.parseFloat(String(v ?? ''));
   return Number.isFinite(n) ? n : 0;
@@ -145,8 +167,8 @@ export async function findFollowOnAward(
     awarding_sub_agency: str(w['Awarding Sub Agency']) || null,
     awarding_office: null,
     funding_agency: null,
-    naics_code: str(w['NAICS']) || naics,
-    naics_description: null,
+    naics_code: parseUsaspendingNaics(w['NAICS']).code || naics,
+    naics_description: parseUsaspendingNaics(w['NAICS']).description,
     psc_code: null,
     description: null,
     total_obligation: amount,

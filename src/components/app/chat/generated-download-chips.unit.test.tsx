@@ -59,19 +59,33 @@ describe('GeneratedDownloadChips', () => {
     expect(el.textContent).toMatch(/PDF could not be produced/);
   });
 
-  it('mints a signed URL then navigates', async () => {
+  // Production 2026-11-28: the signed URL is an attachment, so assigning it downloads the file and the page stays. A
+  // pre-opened tab sent to it after the fetch stayed blank and delivered nothing, so that path is gone.
+  async function exportAs(format: 'pdf' | 'docx', url: string | null) {
+    fetchMock.mockReset();
+    fetchMock.mockResolvedValue(url ? { ok: true, json: async () => ({ url }) } : { ok: false, json: async () => ({ error: 'gone' }) });
+    const el = await mount([{ format, document_id: format === 'pdf' ? 'p1' : 'w1' }]);
+    await act(async () => { (el.querySelector('[data-testid="export-toggle"]') as HTMLButtonElement).click(); });
+    await act(async () => { (el.querySelector(`[data-testid="download-${format}"]`) as HTMLButtonElement).click(); });
+    return el;
+  }
+
+  it.each([['pdf', 'https://signed.example/file.pdf'], ['docx', 'https://signed.example/file.docx']] as const)('%s: mints the signed attachment URL and hands it to the browser; no new tab', async (format, url) => {
     const assign = vi.fn();
     Object.defineProperty(window, 'location', { value: { ...window.location, assign }, writable: true });
-    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ url: 'https://signed.example/file.pdf' }) });
-    const el = await mount([{ format: 'pdf', document_id: 'p1' }]);
-    await act(async () => {
-      (el.querySelector('[data-testid="export-toggle"]') as HTMLButtonElement).click();
-    });
-    await act(async () => {
-      (el.querySelector('[data-testid="download-pdf"]') as HTMLButtonElement).click();
-    });
-    expect(fetchMock).toHaveBeenCalled();
-    expect(String(fetchMock.mock.calls[0][0])).toContain('id=p1');
-    expect(assign).toHaveBeenCalledWith('https://signed.example/file.pdf');
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    await exportAs(format, url);
+    expect(String(fetchMock.mock.calls[0][0])).toContain(format === 'pdf' ? 'id=p1' : 'id=w1');
+    expect(assign).toHaveBeenCalledWith(url);
+    expect(open).not.toHaveBeenCalled();
+    open.mockRestore();
+  });
+
+  it('a failed mint says so and never navigates', async () => {
+    const assign = vi.fn();
+    Object.defineProperty(window, 'location', { value: { ...window.location, assign }, writable: true });
+    const el = await exportAs('pdf', null);
+    expect(assign).not.toHaveBeenCalled();
+    expect(el.querySelector('[role="alert"]')?.textContent).toMatch(/could not be downloaded/);
   });
 });

@@ -45,7 +45,8 @@ export function linkStatus(r: Pick<SavedReport, 'expires_at' | 'revoked_at'>, no
   if (r.revoked_at) return 'revoked';
   if (r.expires_at) {
     const t = Date.parse(r.expires_at);
-    if (Number.isFinite(t) && t <= nowMs) return 'expired';
+    // An access control fails CLOSED: an expiry that is set but unreadable is treated as expired, never as "no expiry".
+    if (!Number.isFinite(t) || t <= nowMs) return 'expired';
   }
   return 'live';
 }
