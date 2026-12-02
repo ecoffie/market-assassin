@@ -94,3 +94,138 @@ export function describeStalledSweep(f: StalledSweepFinding): string {
   const worst = f.slices.map((s) => s.ageHours).filter((h): h is number => h !== null).sort((a, b) => b - a)[0];
   return `${f.stalled} of ${f.total} entity sweep slices not complete and not advanced${worst !== undefined ? ` (oldest ${worst}h)` : ''}; check the sync-sam-entities schedule and the chain from sync-sam-opportunities`;
 }
+
+/**
+ * The sweep clock query is `max(synced_at) where source = sam_entity_api`. Prod EXPLAIN (2026-12-02, read-only)
+ * uses Index Scan Backward on idx_sam_entities_synced_at and filters source, so a sweep whose rows are old walks
+ * a large span of the index. Bounding synced_at to this many days lets that scan stop. 35 days is the coverage
+ * window. A row inside the bound is still judged against SWEEP_STALL_HOURS; no row inside the bound is FAILED.
+ */
+export const SWEEP_CLOCK_WINDOW_DAYS = 35;
+
+/** Share of sam_entities rows that must be inside the coverage window. Same number as sam_entities_registrations. */
+export const SWEEP_COVERAGE_MIN_FRACTION = 0.8;
+
+export type StalledSweepStatus =
+  | { status: 'ok' }
+  | ({ status: 'stalled' } & StalledSweepFinding)
+  | { status: 'check_failed'; error: string };
+
+/** A read error is check_failed. An empty finding is ok. A finding is stalled. Never one null for both. */
+export function toStalledSweepStatus(
+  rows: readonly SweepSliceRow[] | null,
+  nowMs: number,
+  readError?: string | null,
+): StalledSweepStatus {
+  if (readError) return { status: 'check_failed', error: readError };
+  if (rows == null) return { status: 'check_failed', error: 'slice read returned nothing' };
+  const finding = findStalledSweepSlices(rows, nowMs);
+  if (!finding) return { status: 'ok' };
+  return { status: 'stalled', ...finding };
+}
+
+export type GuardLegStatus = 'ok' | 'failed' | 'unknown';
+
+export type EntitySweepReport = {
+  schedule: { status: GuardLegStatus; detail: string };
+  execution: { status: GuardLegStatus; lastAttempt: string | null; lastSuccess: string | null; detail: string };
+  advancement: { status: GuardLegStatus; detail: string };
+  coverage: { status: GuardLegStatus; label: 'coverage'; detail: string };
+};
+
+function latestIso(times: Array<string | null | undefined>): string | null {
+  let best: string | null = null;
+  let bestMs = -Infinity;
+  for (const t of times) {
+    if (!t) continue;
+    const ms = Date.parse(t);
+    if (Number.isFinite(ms) && ms >= bestMs) {
+      best = t;
+      bestMs = ms;
+    }
+  }
+  return best;
+}
+
+function withinHours(iso: string | null, nowMs: number, hours: number): boolean {
+  if (!iso) return false;
+  const t = Date.parse(iso);
+  return Number.isFinite(t) && nowMs - t <= hours * 3_600_000;
+}
+
+/**
+ * Four separate answers for one sweep. A run that executes and writes nothing is execution ok and
+ * advancement failed. A missing schedule row is schedule failed; execution is failed when no run is
+ * recorded and unknown only when the run read itself failed.
+ */
+export function assessEntitySweep(input: {
+  nowMs: number;
+  schedule: { readError?: string | null; row: { enabled: boolean } | null };
+  execution: {
+    readError?: string | null;
+    /** Dispatcher last_run_at and cron_job_runs.started_at. The newest is the last attempt. */
+    attempts: Array<string | null | undefined>;
+    /** cron_job_runs success started_at, and last_run_at when the dispatcher recorded success. */
+    successes: Array<string | null | undefined>;
+  };
+  advancement: {
+    clockReadError?: string | null;
+    /** Newest source=sam_entity_api synced_at inside SWEEP_CLOCK_WINDOW_DAYS. Null means none in the window. */
+    newestSyncedAt: string | null;
+    slices: StalledSweepStatus;
+  };
+  coverage: { readError?: string | null; fraction: number | null; minFraction?: number };
+}): EntitySweepReport {
+  const schedule: EntitySweepReport['schedule'] = input.schedule.readError
+    ? { status: 'unknown', detail: `schedule read failed: ${input.schedule.readError}` }
+    : !input.schedule.row
+      ? { status: 'failed', detail: `${SAM_ENTITY_JOB} has no cron_jobs row` }
+      : input.schedule.row.enabled
+        ? { status: 'ok', detail: `${SAM_ENTITY_JOB} cron_jobs row is enabled` }
+        : { status: 'failed', detail: `${SAM_ENTITY_JOB} cron_jobs row is disabled` };
+
+  const lastAttempt = latestIso(input.execution.attempts);
+  const lastSuccess = latestIso(input.execution.successes);
+  const execution: EntitySweepReport['execution'] = input.execution.readError
+    ? { status: 'unknown', lastAttempt, lastSuccess, detail: `run read failed: ${input.execution.readError}` }
+    : withinHours(lastAttempt, input.nowMs, SWEEP_STALL_HOURS)
+      ? { status: 'ok', lastAttempt, lastSuccess, detail: `last attempt ${lastAttempt}; last success ${lastSuccess ?? 'none'}` }
+      : {
+          status: 'failed',
+          lastAttempt,
+          lastSuccess,
+          detail: lastAttempt
+            ? `last attempt ${lastAttempt} is older than ${SWEEP_STALL_HOURS}h`
+            : 'no run recorded in cron_jobs or cron_job_runs',
+        };
+
+  const clockOld = !input.advancement.clockReadError && (
+    !input.advancement.newestSyncedAt || !withinHours(input.advancement.newestSyncedAt, input.nowMs, SWEEP_STALL_HOURS)
+  );
+  const slicesStalled = input.advancement.slices.status === 'stalled';
+  const slicesUnknown = input.advancement.slices.status === 'check_failed';
+  const clockUnknown = !!input.advancement.clockReadError;
+  let advancement: EntitySweepReport['advancement'];
+  if (clockOld || slicesStalled) {
+    const parts: string[] = [];
+    if (!input.advancement.newestSyncedAt) parts.push(`no sam_entity_api row with synced_at in the last ${SWEEP_CLOCK_WINDOW_DAYS} days`);
+    else if (clockOld) parts.push(`newest sam_entity_api synced_at ${input.advancement.newestSyncedAt} is older than ${SWEEP_STALL_HOURS}h`);
+    if (slicesStalled && input.advancement.slices.status === 'stalled') parts.push(describeStalledSweep(input.advancement.slices));
+    advancement = { status: 'failed', detail: parts.join('; ') };
+  } else if (clockUnknown || slicesUnknown) {
+    const why = input.advancement.clockReadError
+      || (input.advancement.slices.status === 'check_failed' ? input.advancement.slices.error : 'read failed');
+    advancement = { status: 'unknown', detail: `advancement read failed: ${why}` };
+  } else {
+    advancement = { status: 'ok', detail: `newest sam_entity_api synced_at ${input.advancement.newestSyncedAt}` };
+  }
+
+  const min = input.coverage.minFraction ?? SWEEP_COVERAGE_MIN_FRACTION;
+  const coverage: EntitySweepReport['coverage'] = input.coverage.readError || input.coverage.fraction == null
+    ? { status: 'unknown', label: 'coverage', detail: `coverage read failed${input.coverage.readError ? `: ${input.coverage.readError}` : ''}` }
+    : input.coverage.fraction >= min
+      ? { status: 'ok', label: 'coverage', detail: `${Math.round(input.coverage.fraction * 1000) / 10}% of sam_entities rows are inside ${SWEEP_CLOCK_WINDOW_DAYS} days (minimum ${Math.round(min * 1000) / 10}%)` }
+      : { status: 'failed', label: 'coverage', detail: `${Math.round(input.coverage.fraction * 1000) / 10}% of sam_entities rows are inside ${SWEEP_CLOCK_WINDOW_DAYS} days (minimum ${Math.round(min * 1000) / 10}%)` };
+
+  return { schedule, execution, advancement, coverage };
+}

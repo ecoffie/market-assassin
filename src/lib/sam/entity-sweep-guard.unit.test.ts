@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   EXPECTED_ENABLED_JOBS,
+  SWEEP_CLOCK_WINDOW_DAYS,
   SWEEP_STALL_HOURS,
+  assessEntitySweep,
   describeStalledSweep,
   findMissingExpectedJobs,
   findStalledSweepSlices,
+  toStalledSweepStatus,
   type SweepSliceRow,
 } from './entity-sweep-guard';
 import { SAM_ENTITY_JOB } from './entity-sync-outcome';
@@ -94,5 +97,76 @@ describe('stalled entity sweep slices', () => {
     const f = findStalledSweepSlices(rows, at('2026-12-02T09:30:00Z'));
     expect(f?.stalled).toBe(1);
     expect(f?.slices[0].slice).toBe('541519/ALL');
+  });
+});
+
+describe('stalledSweep status is explicit', () => {
+  const now = at('2026-12-02T13:05:00Z');
+  it('ok, stalled, and check_failed are different values', () => {
+    expect(toStalledSweepStatus([], now).status).toBe('ok');
+    expect(toStalledSweepStatus(INCIDENT_SLICES, now)).toMatchObject({ status: 'stalled', stalled: 8, total: 8 });
+    expect(toStalledSweepStatus(null, now, 'statement timeout')).toEqual({ status: 'check_failed', error: 'statement timeout' });
+  });
+});
+
+describe('four-way entity sweep report', () => {
+  const now = at('2026-12-02T13:05:00Z');
+  const coverageOk = { fraction: 903_866 / 910_000, minFraction: 0.8 };
+
+  it('the incident: schedule missing is (a) failed and no run recorded is (b) failed; coverage stays ok', () => {
+    const slices = toStalledSweepStatus(INCIDENT_SLICES, now);
+    const r = assessEntitySweep({
+      nowMs: now,
+      schedule: { row: null },
+      execution: { attempts: [], successes: [] },
+      advancement: { newestSyncedAt: '2026-12-01T09:07:41.970Z', slices },
+      coverage: coverageOk,
+    });
+    expect(r.schedule.status).toBe('failed');
+    expect(r.execution.status).toBe('failed');
+    expect(r.execution.lastAttempt).toBeNull();
+    expect(r.advancement.status).toBe('failed');
+    expect(r.coverage).toMatchObject({ status: 'ok', label: 'coverage' });
+    expect(r.schedule.detail).not.toMatch(/freshness/i);
+    expect(r.coverage.detail).not.toMatch(/freshness/i);
+  });
+
+  it('a run that executes but writes nothing is (b) ok and (c) failed', () => {
+    const r = assessEntitySweep({
+      nowMs: now,
+      schedule: { row: { enabled: true } },
+      execution: { attempts: ['2026-12-02T12:00:00Z'], successes: ['2026-12-02T12:00:00Z'] },
+      advancement: { newestSyncedAt: '2026-12-01T09:07:41.970Z', slices: { status: 'ok' } },
+      coverage: coverageOk,
+    });
+    expect(r.schedule.status).toBe('ok');
+    expect(r.execution).toMatchObject({ status: 'ok', lastAttempt: '2026-12-02T12:00:00Z', lastSuccess: '2026-12-02T12:00:00Z' });
+    expect(r.advancement.status).toBe('failed');
+    expect(r.advancement.detail).toContain('2026-12-01T09:07:41.970Z');
+  });
+
+  it('no sam_entity_api row inside the 35-day window is (c) failed', () => {
+    const r = assessEntitySweep({
+      nowMs: now,
+      schedule: { row: { enabled: true } },
+      execution: { attempts: ['2026-12-02T12:00:00Z'], successes: ['2026-12-02T12:00:00Z'] },
+      advancement: { newestSyncedAt: null, slices: { status: 'ok' } },
+      coverage: coverageOk,
+    });
+    expect(r.advancement.status).toBe('failed');
+    expect(r.advancement.detail).toContain(`${SWEEP_CLOCK_WINDOW_DAYS} days`);
+    expect(r.execution.status).toBe('ok');
+  });
+
+  it('a failed run read is (b) unknown, not a clean miss', () => {
+    const r = assessEntitySweep({
+      nowMs: now,
+      schedule: { row: null },
+      execution: { readError: 'statement timeout', attempts: [], successes: [] },
+      advancement: { newestSyncedAt: '2026-12-02T12:00:00Z', slices: { status: 'ok' } },
+      coverage: coverageOk,
+    });
+    expect(r.schedule.status).toBe('failed');
+    expect(r.execution.status).toBe('unknown');
   });
 });

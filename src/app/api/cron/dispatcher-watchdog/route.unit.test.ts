@@ -33,6 +33,7 @@ function builder(table: string) {
   let ignoreDup = false;
   let statusEq: unknown = undefined;
   let selected = '';
+  let head = false;
 
   const exec = async () => {
     if (table === 'ops_incidents' && incidentsBroken) {
@@ -44,7 +45,7 @@ function builder(table: string) {
     if (table === 'cron_job_runs' && runningReadBroken && statusEq === 'running') {
       return { data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } };
     }
-    if (table === 'cron_jobs' && expectedJobsReadBroken && selected === 'job_name, enabled') {
+    if (table === 'cron_jobs' && expectedJobsReadBroken && selected === 'job_name, enabled, last_run_at, last_status') {
       return { data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } };
     }
     if (table === 'sam_entities_sync_state' && sliceReadBroken) {
@@ -59,6 +60,7 @@ function builder(table: string) {
       return { data: null, count: 1, error: null };
     }
     let hit = rows.filter((r) => filters.every((f) => f(r)));
+    if (head) return { data: null, count: hit.length, error: null };
     if (op === 'update') {
       hit.forEach((r) => Object.assign(r, JSON.parse(JSON.stringify(payload))));
       return { data: null, count: countMode ? hit.length : null, error: null };
@@ -71,7 +73,7 @@ function builder(table: string) {
   };
 
   const b: Record<string, unknown> = {
-    select: (cols?: string) => { selected = cols ?? ''; return b; },
+    select: (cols?: string, opts?: { head?: boolean }) => { selected = cols ?? ''; head = !!opts?.head; return b; },
     eq: (c: string, v: unknown) => { if (c === 'status') statusEq = v; filters.push((r) => r[c] === v || String(r[c]) === String(v)); return b; },
     in: (c: string, vs: unknown[]) => { filters.push((r) => vs.includes(r[c])); return b; },
     not: (c: string, o: string, v: unknown) => { filters.push((r) => !(o === 'is' && v === null && (r[c] ?? null) === null)); return b; },
@@ -289,6 +291,8 @@ describe('dispatcher-watchdog: SAM entity sweep guard (2026-12-01 incident repla
     tables.sam_entities_sync_state = ['541519', '561210', '541330', '541611', '541511', '541990', '541512', '518210'].map((n) => ({
       naics_code: n, state_code: 'ALL', status: 'in_progress', last_error: null, last_synced_at: '2026-12-01T09:07:41.970Z',
     }));
+    // The extract-sized mirror is still inside 35 days, so coverage stays green while the sweep clock is the 09:07 row.
+    tables.sam_entities = [{ source: 'sam_entity_api', synced_at: '2026-12-01T09:07:41.970Z' }];
   };
 
   it('FAILS on the incident state: raises a missing-job incident and, once past 20h, a stalled-sweep incident', async () => {
@@ -296,7 +300,11 @@ describe('dispatcher-watchdog: SAM entity sweep guard (2026-12-01 incident repla
     const r = await (await call('2026-12-02T13:05:00Z')).json();
     expect(r.ok).toBe(false);
     expect(r.missingJobs).toEqual([expect.objectContaining({ job: 'sync-sam-entities', state: 'missing' })]);
-    expect(r.stalledSweep).toMatchObject({ stalled: 8, total: 8 });
+    expect(r.stalledSweep).toMatchObject({ status: 'stalled', stalled: 8, total: 8 });
+    expect(r.entitySweep.schedule.status).toBe('failed');
+    expect(r.entitySweep.execution.status).toBe('failed');
+    expect(r.entitySweep.advancement.status).toBe('failed');
+    expect(r.entitySweep.coverage).toMatchObject({ status: 'ok', label: 'coverage' });
     const text = sent.map((m) => m.text).join('\n');
     expect(text).toContain('sync-sam-entities');
     expect(text).toContain('8 of 8 entity sweep slices not complete and not advanced');
@@ -306,8 +314,22 @@ describe('dispatcher-watchdog: SAM entity sweep guard (2026-12-01 incident repla
     seedIncident();
     const r = await (await call('2026-12-02T02:00:00Z')).json();
     expect(r.missingJobs).toHaveLength(1);
-    expect(r.stalledSweep).toBeNull();
+    expect(r.stalledSweep).toEqual({ status: 'ok' });
+    expect(r.entitySweep.schedule.status).toBe('failed');
+    expect(r.entitySweep.execution.status).toBe('failed');
     expect(r.ok).toBe(false);
+  });
+
+  it('a run that executes but writes nothing is execution ok and advancement failed', async () => {
+    seedIncident();
+    (tables.cron_jobs as Row[]).push({ job_name: 'sync-sam-entities', cron_expr: '0 0 1 1 *', enabled: true, last_run_at: '2026-12-02T12:00:00Z', last_status: 'success', locked_at: null, timeout_ms: 280000 });
+    (tables.cron_job_runs as Row[]).push({ job_name: 'sync-sam-entities', started_at: '2026-12-02T12:00:00Z', status: 'success', error: null });
+    for (const s of tables.sam_entities_sync_state) s.last_synced_at = '2026-12-02T12:00:00Z';
+    const r = await (await call('2026-12-02T13:05:00Z')).json();
+    expect(r.entitySweep.execution.status).toBe('ok');
+    expect(r.entitySweep.advancement.status).toBe('failed');
+    expect(r.entitySweep.advancement.detail).toContain('2026-12-01T09:07:41.970Z');
+    expect(r.stalledSweep).toEqual({ status: 'ok' });
   });
 
   it('a failed guard read does not post RECOVERED for an incident that is still open', async () => {
@@ -319,7 +341,8 @@ describe('dispatcher-watchdog: SAM entity sweep guard (2026-12-01 incident repla
     sliceReadBroken = true;
     const r = await (await call('2026-12-02T16:05:00Z')).json();
     expect(r.missingJobs).toBeNull();
-    expect(r.stalledSweep).toBeNull();
+    expect(r.stalledSweep).toMatchObject({ status: 'check_failed' });
+    expect(r.entitySweep.schedule.status).toBe('unknown');
     expect(r.guardError).toContain('statement timeout');
     expect(sent.slice(posted).map((m) => m.text || '').join('\n')).not.toContain('RECOVERED');
     const open = (tables.ops_incidents as Row[]).filter((i) => i.status === 'open').map((i) => i.incident_key);
@@ -330,8 +353,14 @@ describe('dispatcher-watchdog: SAM entity sweep guard (2026-12-01 incident repla
     seedIncident();
     (tables.cron_jobs as Row[]).push({ job_name: 'sync-sam-entities', cron_expr: '0 0 1 1 *', enabled: true, last_run_at: '2026-12-02T11:23:27Z', last_status: 'success', locked_at: null, timeout_ms: 280000 });
     for (const s of tables.sam_entities_sync_state) s.last_synced_at = '2026-12-02T11:23:40Z';
+    tables.sam_entities = [{ source: 'sam_entity_api', synced_at: '2026-12-02T11:23:40Z' }];
+    (tables.cron_job_runs as Row[]).push({ job_name: 'sync-sam-entities', started_at: '2026-12-02T11:23:27Z', status: 'success', error: null });
     const r = await (await call('2026-12-02T13:05:00Z')).json();
     expect(r.missingJobs).toEqual([]);
-    expect(r.stalledSweep).toBeNull();
+    expect(r.stalledSweep).toEqual({ status: 'ok' });
+    expect(r.entitySweep.schedule.status).toBe('ok');
+    expect(r.entitySweep.execution.status).toBe('ok');
+    expect(r.entitySweep.advancement.status).toBe('ok');
+    expect(r.entitySweep.coverage).toMatchObject({ status: 'ok', label: 'coverage' });
   });
 });

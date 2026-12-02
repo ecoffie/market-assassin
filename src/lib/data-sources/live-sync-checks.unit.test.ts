@@ -56,10 +56,14 @@ describe('a different writer never masks a stale bulk clock (Agent 4 review) —
     expect(classifyCoverage(c(), { total: null, recent: 5, error: 'statement timeout' }).status).toBe('unreadable');
     expect(classifyCoverage(c(), { total: 0, recent: 0 }).status).toBe('stale');
   });
-  it('the route runs the coverage counts for coverage checks', () => {
+  it('the route runs the coverage counts and labels the check coverage, not a freshness clock', () => {
+    expect(c().label).toBe('coverage');
+    expect(c().name.toLowerCase()).not.toContain('freshness');
     const route = readFileSync(join(process.cwd(), 'src/app/api/cron/check-data-freshness/route.ts'), 'utf8');
-    expect(route).toMatch(/else if \(lc\.coverage\)/);
+    expect(route).toMatch(/if \(lc\.coverage\)/);
     expect(route).toMatch(/classifyCoverage\(lc,/);
+    expect(route).toMatch(/label: 'coverage'/);
+    expect(route).toMatch(/cadence: 'coverage'/);
   });
 });
 
@@ -106,9 +110,12 @@ describe('parked producers', () => {
 
 describe('sam_entities_sweep (the sweep\'s own clock, 2026-12-01 incident)', () => {
   const c = () => check('sam_entities_sweep');
-  it('reads only rows the entity-API sweep wrote, so the 2026-11-27 extract stamp cannot mask it', () => {
-    expect(c()).toMatchObject({ table: 'sam_entities', column: 'synced_at', staleHours: 20, where: { column: 'source', equals: 'sam_entity_api' } });
+  it('reads only rows the entity-API sweep wrote, bounded to 35 days so the synced_at index scan stops', () => {
+    expect(c()).toMatchObject({ table: 'sam_entities', column: 'synced_at', staleHours: 20, notBeforeDays: 35, where: { column: 'source', equals: 'sam_entity_api' } });
     expect(c().coverage).toBeUndefined();
+    expect(c().label).toBeUndefined();
+    const route = readFileSync(join(process.cwd(), 'src/app/api/cron/check-data-freshness/route.ts'), 'utf8');
+    expect(route).toMatch(/if \(lc\.notBeforeDays != null\) q = q\.gte\(lc\.column/);
   });
   it('FAILS on the incident: newest sweep row 2026-12-01 09:07:41Z, judged at the next daily pass 2026-12-02 13:05Z', () => {
     const v = classifyLiveSync(c(), { timestamp: '2026-12-01T09:07:41.980Z' }, Date.parse('2026-12-02T13:05:00Z'));

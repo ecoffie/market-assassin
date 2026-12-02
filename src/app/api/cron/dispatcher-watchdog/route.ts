@@ -68,15 +68,20 @@ import {
   type UnclosedJobFinding,
 } from '@/lib/cron/unclosed-runs';
 
+import { LIVE_SYNC_CHECKS } from '@/lib/data-sources/live-sync-checks';
 import {
   EXPECTED_ENABLED_JOBS,
+  SWEEP_CLOCK_WINDOW_DAYS,
+  assessEntitySweep,
   describeStalledSweep,
   findMissingExpectedJobs,
-  findStalledSweepSlices,
+  toStalledSweepStatus,
+  type EntitySweepReport,
   type MissingJobFinding,
-  type StalledSweepFinding,
+  type StalledSweepStatus,
   type SweepSliceRow,
 } from '@/lib/sam/entity-sweep-guard';
+import { SAM_ENTITY_JOB } from '@/lib/sam/entity-sync-outcome';
 
 const INCIDENT_SOURCE = 'dispatcher-watchdog';
 
@@ -442,47 +447,115 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  // 6) MISSING JOB + 7) STALLED SWEEP — a schedule that exists only in code (2026-12-01 sync-sam-entities).
-  // Unknown is never clean: a read failure leaves the result `null` and reports the error.
+  // 6) ENTITY SWEEP — four separate answers (schedule, execution, advancement, coverage).
+  // Unknown is never clean: a read failure is `unknown` / `check_failed` and reports guardError.
   let missingJobs: MissingJobFinding[] | null = null;
-  let stalledSweep: StalledSweepFinding | null | undefined;
-  let sliceReadFailed = false;
+  let stalledSweep: StalledSweepStatus = { status: 'check_failed', error: 'not run' };
+  let scheduleRow: { enabled: boolean; last_run_at: string | null; last_status: string | null } | null = null;
+  let scheduleReadError: string | null = null;
   const guardErrors: string[] = [];
   {
     const { data: expectedRows, error: expectedErr } = await supabase
       .from('cron_jobs')
-      .select('job_name, enabled')
+      .select('job_name, enabled, last_run_at, last_status')
       .in('job_name', EXPECTED_ENABLED_JOBS.map((e) => e.job))
       // job_name is UNIQUE, so this equals the filter list and cannot drop a row under the 1,000 cap.
       .limit(EXPECTED_ENABLED_JOBS.length);
-    if (expectedErr) guardErrors.push(`expected jobs: ${expectedErr.message}`);
-    else missingJobs = findMissingExpectedJobs((expectedRows || []) as Array<{ job_name: string; enabled: boolean }>);
+    if (expectedErr) {
+      scheduleReadError = expectedErr.message;
+      guardErrors.push(`expected jobs: ${expectedErr.message}`);
+    } else {
+      const rows = (expectedRows || []) as Array<{ job_name: string; enabled: boolean; last_run_at: string | null; last_status: string | null }>;
+      missingJobs = findMissingExpectedJobs(rows);
+      scheduleRow = rows.find((r) => r.job_name === SAM_ENTITY_JOB) ?? null;
+    }
 
+    let sliceRows: SweepSliceRow[] | null = null;
+    let sliceReadError: string | null = null;
     try {
       // id is the primary key, so pages cannot overlap or skip. The gate scans forward from
       // .select() only, so the waiver sits on that line even though fetchAllPaged wraps it.
-      const sliceRows = await fetchAllPaged<SweepSliceRow>(() =>
+      sliceRows = await fetchAllPaged<SweepSliceRow>(() =>
         supabase
           .from('sam_entities_sync_state')
           .select('naics_code, state_code, status, last_synced_at, last_error') // truncation-ok: fetchAllPaged applies .range() until a short page
           .order('id', { ascending: true }),
       );
-      stalledSweep = findStalledSweepSlices(sliceRows, now.getTime());
     } catch (err) {
-      sliceReadFailed = true;
-      guardErrors.push(`entity sweep slices: ${err instanceof Error ? err.message : String(err)}`);
+      sliceReadError = err instanceof Error ? err.message : String(err);
+      guardErrors.push(`entity sweep slices: ${sliceReadError}`);
     }
+    stalledSweep = toStalledSweepStatus(sliceRows, now.getTime(), sliceReadError);
   }
+  const clockSince = new Date(now.getTime() - SWEEP_CLOCK_WINDOW_DAYS * 86_400_000).toISOString();
+  const { data: clockRow, error: clockErr } = await supabase
+    .from('sam_entities')
+    .select('synced_at')
+    .eq('source', 'sam_entity_api')
+    .gte('synced_at', clockSince)
+    .order('synced_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (clockErr) guardErrors.push(`entity sweep clock: ${clockErr.message}`);
+  const { data: attemptRow, error: attemptErr } = await supabase
+    .from('cron_job_runs')
+    .select('started_at')
+    .eq('job_name', SAM_ENTITY_JOB)
+    .order('started_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const { data: successRow, error: successErr } = await supabase
+    .from('cron_job_runs')
+    .select('started_at')
+    .eq('job_name', SAM_ENTITY_JOB)
+    .eq('status', 'success')
+    .order('started_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const runReadError = attemptErr?.message || successErr?.message || null;
+  if (runReadError) guardErrors.push(`entity sweep runs: ${runReadError}`);
+  const coverageCheck = LIVE_SYNC_CHECKS.find((c) => c.key === 'sam_entities_registrations');
+  const coverageSince = new Date(now.getTime() - (coverageCheck?.staleDays ?? SWEEP_CLOCK_WINDOW_DAYS) * 86_400_000).toISOString();
+  const [coverageAll, coverageRecent] = await Promise.all([
+    supabase.from('sam_entities').select('synced_at', { count: 'exact', head: true }),
+    supabase.from('sam_entities').select('synced_at', { count: 'exact', head: true }).gte('synced_at', coverageSince),
+  ]);
+  const coverageError = coverageAll.error?.message ?? coverageRecent.error?.message ?? null;
+  if (coverageError) guardErrors.push(`entity coverage: ${coverageError}`);
+  const entitySweep: EntitySweepReport = assessEntitySweep({
+    nowMs: now.getTime(),
+    schedule: { readError: scheduleReadError, row: scheduleReadError ? null : scheduleRow ? { enabled: scheduleRow.enabled } : null },
+    execution: {
+      readError: runReadError,
+      attempts: [scheduleRow?.last_run_at ?? null, attemptRow?.started_at ?? null],
+      successes: [
+        successRow?.started_at ?? null,
+        scheduleRow?.last_status === 'success' ? scheduleRow.last_run_at : null,
+      ],
+    },
+    advancement: {
+      clockReadError: clockErr?.message ?? null,
+      newestSyncedAt: clockErr ? null : ((clockRow as { synced_at?: string | null } | null)?.synced_at ?? null),
+      slices: stalledSweep,
+    },
+    coverage: {
+      readError: coverageError,
+      fraction: coverageError || coverageAll.count == null || coverageRecent.count == null
+        ? null
+        : coverageAll.count === 0 ? 0 : coverageRecent.count / coverageAll.count,
+      minFraction: coverageCheck?.coverage?.minFraction,
+    },
+  });
   // A failed read must not look like "nothing found": the incident layer treats a missing
   // observation as recovery. Hold the keys this pass could not check.
   const holdKeys = [
     ...(missingJobs === null ? EXPECTED_ENABLED_JOBS.map((e) => `missing_job:${e.job}`) : []),
-    ...(sliceReadFailed ? ['stalled_sweep:sam-entities'] : []),
+    ...(stalledSweep.status === 'check_failed' ? ['stalled_sweep:sam-entities'] : []),
   ];
 
   const problems = dispatcherLikelyDown || overdue.length > 0 || stuck.length > 0 || failing.length > 0
     || (unclosed?.length ?? 0) > 0 || (stuckHandoff?.length ?? 0) > 0
-    || (missingJobs?.length ?? 0) > 0 || !!stalledSweep;
+    || (missingJobs?.length ?? 0) > 0 || stalledSweep.status === 'stalled';
 
   // Incident observations — one per problem. An empty list still runs, so open incidents
   // that are no longer observed get their single recovery post.
@@ -521,7 +594,7 @@ export async function GET(request: NextRequest) {
   for (const m of missingJobs ?? []) {
     observations.push({ key: `missing_job:${m.job}`, kind: 'missing_job', jobName: m.job, detail: `cron_jobs row ${m.state}: ${m.why}` });
   }
-  if (stalledSweep) {
+  if (stalledSweep.status === 'stalled') {
     observations.push({ key: 'stalled_sweep:sam-entities', kind: 'stalled_sweep', jobName: 'sync-sam-entities', detail: describeStalledSweep(stalledSweep) });
   }
 
@@ -553,7 +626,7 @@ export async function GET(request: NextRequest) {
     if (overdue.length) lines.push(`<p><strong>⏰ Overdue (daily job past due, not run today):</strong> ${overdue.join(', ')}</p>`);
     if (stuckHandoff?.length) lines.push(`<p><strong>⏸️ Stuck handoff (continuing, no later window ran):</strong> ${stuckHandoff.map((h) => h.job).join(', ')}</p>`);
     if (missingJobs?.length) lines.push(`<p><strong>🕳️ Expected cron job missing:</strong> ${missingJobs.map((m) => `${m.job} (${m.state})`).join(', ')}</p>`);
-    if (stalledSweep) lines.push(`<p><strong>🧊 SAM entity sweep stalled:</strong> ${describeStalledSweep(stalledSweep)}</p>`);
+    if (stalledSweep.status === 'stalled') lines.push(`<p><strong>🧊 SAM entity sweep stalled:</strong> ${describeStalledSweep(stalledSweep)}</p>`);
     if (unclosed?.length) lines.push(`<p><strong>🧟 Unclosed runs (still running/dispatched past timeout):</strong> ${unclosed.map((u) => `${u.job_name} (${u.status} ×${u.runs})`).join(', ')}</p>`);
 
     await sendOpsAlert({
@@ -583,9 +656,11 @@ export async function GET(request: NextRequest) {
     // null = the check could not run (see unclosedError); [] = checked, nothing unclosed.
     unclosed,
     unclosedError: unclosedErrors.length ? unclosedErrors.join('; ') : null,
-    // null = the check could not run (see guardError); [] / absent = checked, nothing found.
+    // null = the schedule check could not run (see guardError); [] = checked, nothing missing.
     missingJobs,
-    stalledSweep: stalledSweep ?? null,
+    // ok = nothing stalled, stalled = slices stopped, check_failed = the read failed (also guardError).
+    stalledSweep,
+    entitySweep,
     guardError: guardErrors.length ? guardErrors.join('; ') : null,
     incidents: {
       storeAvailable: incidents.storeAvailable,
