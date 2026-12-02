@@ -133,18 +133,14 @@ chain_real AS (
     root.standard_ref AS root_standard_ref,
     root.observed_at AS root_observed_at
   FROM tip
-  JOIN public.pilot_outcomes t ON t.id = tip.tip_id
   JOIN chain c ON c.root_id = tip.root_id
   JOIN public.pilot_outcomes r ON r.id = c.id
   JOIN public.pilot_outcomes root ON root.id = tip.root_id
   WHERE r.evidence_class = 'real'
     AND r.preset_id IS NULL
-    AND (
-      (t.evidence_class = 'real' AND t.preset_id IS NULL AND r.id = t.id)
-      OR t.evidence_class <> 'real'
-      OR t.preset_id IS NOT NULL
-    )
-  ORDER BY tip.root_id, r.id DESC
+  -- r is already a real row with no preset. When the tip is that kind of row it sorts
+  -- first, so it is the candidate. Otherwise the highest id remains.
+  ORDER BY tip.root_id, (r.id = tip.tip_id) DESC, r.id DESC
 ),
 -- Copies of one import key collapse after the tip is chosen. Group by the chosen
 -- real row's standard and pilot. Drop not_applicable only after that choice, so an
