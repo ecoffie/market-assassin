@@ -50,8 +50,8 @@ a build *after* `vercel env add` — trigger a fresh deploy.
 Referencing a command that doesn't exist is worse than referencing none — the model burns turns
 looking for it. **If you add or remove one, update this table in the same commit.**
 
-`/verify-mindy` is the shared entry for Claude, Codex and Grok. The command file only opens
-`.cursor/skills/mindy-verification/SKILL.md`. That skill is the one procedure. Do not copy it.
+`/verify-mindy` is a Claude Code command. It only opens `.cursor/skills/mindy-verification/SKILL.md`.
+Cursor, Codex and Grok read that skill directly. That file is the one procedure. Do not add another wrapper.
 
 | Invoke | Kind | Does |
 |---|---|---|
@@ -71,7 +71,7 @@ looking for it. **If you add or remove one, update this table in the same commit
 | `npx tsx scripts/acceptance/map-consistency.mts [base-url] [--json out.json]` | script | Map CONSISTENCY guard (2026-11-23, after a customer saw a count that ignored the horizon filter and "28 results" beside one pin). Opens `/opportunity-map` (default `https://getmindy.ai`, or a preview URL) in headless Chrome via puppeteer (`CHROME_PATH=/usr/bin/google-chrome` to use an installed Chrome) for 8 deep-linked combos — each horizon alone, Open + Coming soon, all three, set-aside SDVOSB, NAICS 541512, keyword "cybersecurity" — plus one session that toggles horizons with `window.toggleHorizon`. Waits for a SETTLED, quiet round, reads `__horizonCounts` / `__mapMatchTotals` / `__roundEnabled` / `__unplacedForecastTotal`, the `#rescount` header, the `#mapCount` pill, the list `rows` and the drawn layer (pins + cluster members), and runs `checkMapConsistency()` from `src/lib/maps/consistency.ts`: header = Σ enabled horizon totals + list-only rows; horizons loaded = horizons asked; no count for an off horizon; list ≤ matched; plotted + list-only ≤ matched; every located list row is on the map; pill total = header and pill "shown" = plotted; list not empty while matches are in view; the header moves when the horizons change. Read-only, anonymous. Exit 1 on any `error`. An unknown count (failed horizon, `countsSkipped`) is reported `unchecked`, never compared as 0. Add new symptoms as checks in `consistency.ts` with a unit test. |
 | `npm run tidy:branches` | script | Prunes LOCAL branches already fully merged into origin/main — the residue GitHub's `delete_branch_on_merge` can NEVER clear (it deletes its copy of the branch, not yours; verified 2026-08-17 that the setting was already ON and working — 0 merged branches on origin — while the local list had reached 516). **Dry-run by default; `-- --go` deletes.** Refuses to touch main, the current branch, any branch checked out in a WORKTREE (~25 live here), and anything with ≥1 unmerged commit. Uses `git branch -d`, never `-D`: the safe form refuses a branch whose UPSTREAM has commits the local ref lacks, and that refusal is information. ⚠️ "Remote is gone" is NOT evidence the work landed — a SQUASH merge rewrites the commit so the original ref never looks merged; measured, 39 of 44 gone-remote branches still held unmerged commits. Only the commit count decides. A `post-merge` hook REPORTS the count on main (never deletes on its own). |
 | `/ui-fix` | command | Render fixes — only after the data is proven right |
-| `/verify-mindy` `/check-access` `/kv` `/admin-endpoint` `/email-template` `/stripe-handler` `/product-page` `/test-sam-api` | commands | Repo-specific recipes (`.claude/commands/`) |
+| `/check-access` `/kv` `/admin-endpoint` `/email-template` `/stripe-handler` `/product-page` `/test-sam-api` | commands | Repo-specific recipes (`.claude/commands/`) |
 | `/deploy` `/rootcause` `/from-screenshot` `/email` `/plan-first` `/session-update` `/reconcile-todo` | commands | Global (`~/.claude/commands/`) |
 | **fix-and-ship** | agent | The whole loop: symptom → cause → fix → proof → live |
 | **ship** | agent | Working tree → deployed → confirmed on the live URL |

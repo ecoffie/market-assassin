@@ -2,7 +2,7 @@ Verify a Mindy customer-facing change with the one shared procedure. Optional fo
 
 Open and follow `.cursor/skills/mindy-verification/SKILL.md`. Path list authority is `scripts/ma-skill-registry.json` under `mindyVerification`.
 
-Claude, Codex and Grok use that skill. Do not copy the procedure into a second file.
+This file is the Claude Code command. Cursor, Codex and Grok read that skill directly. Do not add another wrapper, and do not copy the procedure into a second file.
 
 Offline skill-layer check (no app drive):
 

@@ -140,6 +140,7 @@
     "askMindy": [
       ".claude/skills/verify-ask-mindy/SKILL.md",
       "scripts/ask-mindy-baseline.mts",
+      "scripts/provision-regression-account.ts",
       "tests/fixtures/ask-mindy-regression.json",
       "tests/fixtures/ask-mindy-competition.json"
     ],

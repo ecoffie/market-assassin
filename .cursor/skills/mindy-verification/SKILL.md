@@ -9,7 +9,7 @@ disable-model-invocation: true
 Run customer-behavior verification with existing harnesses. Do not create new audit surfaces when these already exist.
 Path authority lives in `scripts/ma-skill-registry.json` under `mindyVerification`.
 
-Claude, Codex and Grok enter through `/verify-mindy` (`.claude/commands/verify-mindy.md`). This file is the only procedure. Do not copy it into another command, skill or agent note.
+This file is the only procedure. `/verify-mindy` (`.claude/commands/verify-mindy.md`) is the Claude Code command, and it only opens this file. Cursor, Codex and Grok read this file directly. Do not add another wrapper, and do not copy the procedure into a second file.
 
 ## Scope and safety
 
@@ -28,42 +28,51 @@ Run the relevant stream(s); do not run a full app audit unless explicitly reques
 Use the existing Ask Mindy regression harness and grading flow:
 
 ```bash
-npx tsx scripts/ask-mindy-baseline.mts --host <preview-or-local> --email <test-email> --out /tmp/ask-mindy/<label>
-npx tsx scripts/ask-mindy-baseline.mts --set competition --host <preview-or-local> --email <test-email> --profile-trade <trade> --out /tmp/ask-mindy/<label>-competition
+# MI_AUTH_TOKEN must already be set. Without --email and a token the script exits 2.
+npx tsx scripts/ask-mindy-baseline.mts --host http://127.0.0.1:3000 --email <regression-account-email> --out /tmp/ask-mindy/<label>
+npx tsx scripts/ask-mindy-baseline.mts --set competition --host http://127.0.0.1:3000 --email <regression-account-email> --profile-trade <trade> --out /tmp/ask-mindy/<label>-competition
 npx tsx scripts/ask-mindy-baseline.mts --compare /tmp/ask-mindy/<before> /tmp/ask-mindy/<after> --md /tmp/ask-mindy/table.md
 ```
 
 Rules:
-- Use a test account only; never customer auth.
-- Use preview/local with trace events on; production trace is intentionally off.
-- Treat any regression in compare output as a release blocker.
-- Keep model judge optional (`--judge`) and non-authoritative; deterministic grader output is primary.
+- `scripts/ask-mindy-baseline.mts` requires `--email` and `--token` or `MI_AUTH_TOKEN`. Either gap exits 2.
+- Mint the token with the existing provisioner: `npx tsx scripts/provision-regression-account.ts --mint-token`. It writes a mode-0600 temp file and does not print the token. Put that value in `MI_AUTH_TOKEN`. Do not pass the token on a shared command line, and do not write the token, the email, or a password into the repo, a PR, or a log.
+- Follow `.claude/skills/verify-ask-mindy/SKILL.md`. Do not add a second auth system.
+- Use a test account only.
+- These examples pass `--host` because the harness defaults to production `getmindy.ai` when `--host` is omitted. Point it at a preview or local host.
+- Trace events are for preview or local. Production ignores `ASK_MINDY_TRACE_EVENTS`.
+- `--compare` exits 1 on a regression. That blocks release.
+- `--judge` is optional and non-authoritative. The deterministic grader is the result.
 
-Primary references: `.claude/skills/verify-ask-mindy/SKILL.md`, `scripts/ask-mindy-baseline.mts`.
+Primary references: `.claude/skills/verify-ask-mindy/SKILL.md`, `scripts/ask-mindy-baseline.mts`, `scripts/provision-regression-account.ts`.
 
 ### 2) Mindy App / Opportunity Map (search, filters, navigation, customer functionality)
 
 Use the existing map contract and acceptance harnesses:
 
 ```bash
-# Contract/unit/browser mix for map behavior
-node scripts/verify-filter-contract.mjs
+# --base and the map-consistency URL are explicit. Both default to production getmindy.ai when omitted.
+node scripts/verify-filter-contract.mjs --base http://127.0.0.1:3000
 node scripts/journey-authenticated.mjs
 node scripts/journey-anonymous.mjs
 node scripts/journey-mobile.mjs
-npx tsx scripts/acceptance/map-consistency.mts <host>
+npx tsx scripts/acceptance/map-consistency.mts http://127.0.0.1:3000
 
-# Regression checks for account/navigation chrome and serving build stamp
-node scripts/verify-maps-account.mjs --live --expect-sha <sha>
+# --host is a hostname and the script always uses https. Omitting it targets getmindy.ai.
+node scripts/verify-maps-account.mjs --live --host <preview-host> --expect-sha <sha>
 ```
 
-For targeted UI symptom verification (without inventing new tooling):
+The journey scripts default `JOURNEY_BASE` to `http://localhost:3000`. `scripts/journey-authenticated.mjs` writes a dummy `journey@example.com` localStorage payload. That run does not prove a signed-in `/app` session.
+
+For a targeted UI check, pass `--base`. It defaults to `https://getmindy.ai`:
 
 ```bash
-npx tsx scripts/browser-verify.mjs --url <route> --contains "<text>" --selector "<css>" --min-count 1
+npx tsx scripts/browser-verify.mjs --base http://127.0.0.1:3000 --url <route> --contains "<text>" --selector "<css>" --min-count 1
 ```
 
-A signed-in `/app` panel that stops on the sign-in screen is unverified. Do not treat that as a pass.
+`--seed-auth` injects an MI token for `ASK_MINDY_REGRESSION_EMAIL` or `CLICKTHROUGH_EMAIL`. On a gated `/app` route, a rendered sign-in screen is `UNVERIFIED` (exit 1), never PASS.
+
+Issue #2899 is open and owned by local Codex. Checked 2026-12-01: it is an issue, not a pull request, and no pull request carries the signed-in harness. Codex's latest recorded preview run stayed `UNVERIFIED` because the session did not survive reload. This skill does not change `scripts/browser-verify.mjs` and does not copy that harness. The signed-in procedure stays on #2899.
 
 Primary references: `.cursor/skills/map-contract-verify/SKILL.md`, `scripts/acceptance/map-consistency.mts`, `scripts/verify-maps-account.mjs`.
 
@@ -75,11 +84,12 @@ Run existing integrity and oracle gates:
 node scripts/data-integrity-gates.mjs
 npm run verify:oracles
 node scripts/daily-acquisition-scorecard.mjs --out-dir /tmp/acquisition-scorecard
-npm run verify:live -- /api/<route> --min-rows 1
+npm run verify:live -- /api/<route> --host <preview-host> --min-rows 1
 npm run db -- <table> --count
 ```
 
 Rules:
+- `--host` on `verify:live` is a hostname. The script always uses `https://`. Omitting it targets `getmindy.ai`.
 - Unknown is not zero; unmeasured is not pass.
 - Separate "source stale" from "our ingest broken" per existing scripts.
 - Prefer route+DB evidence over narrative claims.
