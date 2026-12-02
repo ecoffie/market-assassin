@@ -24,7 +24,7 @@ describe('/briefings page authenticates from the verified session', () => {
   it('a reader is loaded only from the session entry or the signed-in account', () => {
     const loads = [...page.matchAll(/verifyAndLoadUser\(([^)]*)\)/g)].map((m) => m[1].trim()).filter((a) => a !== 'userEmail: string');
     expect(loads.sort()).toEqual(['entry.email', 'entry.email', 'trimmed'].sort());
-    expect(page).toMatch(/if \(trimmed === storedMIEmail\(\)\) \{\s*await verifyAndLoadUser\(trimmed\);/);
+    expect(page).toMatch(/if \(!needsVerification && trimmed === storedMIEmail\(\)\) \{\s*await verifyAndLoadUser\(trimmed\);/);
   });
 
   it('the secure link returns the reader to /briefings', () => {
@@ -40,5 +40,11 @@ describe('/briefings page authenticates from the verified session', () => {
     expect(authCheck).toBeLessThan(deniedCheck);
     expect(verify.slice(authCheck, deniedCheck)).toContain('setNeedsVerification(true)');
     expect(verify.slice(authCheck, deniedCheck)).not.toContain("setStatus('denied')");
+  });
+
+  it('after a rejected session, "Email me a secure sign-in link" sends the link instead of re-verifying', () => {
+    // A stored-but-expired token still decodes to the same email; re-verifying it just 401s again.
+    const submit = page.slice(page.indexOf('const handleSubmit'), page.indexOf('const handleSendSecureLink'));
+    expect(submit).toContain('!needsVerification && trimmed === storedMIEmail()');
   });
 });

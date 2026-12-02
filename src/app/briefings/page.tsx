@@ -1109,8 +1109,9 @@ function BriefingsDashboardContent() {
     if (!trimmed) return;
     setError('');
     // A typed address is not identity. If it is the signed-in account, load; otherwise send the
-    // one-time sign-in link to that mailbox.
-    if (trimmed === storedMIEmail()) {
+    // one-time sign-in link to that mailbox. When the stored session was just rejected
+    // (needsVerification), re-verifying it would only 401 again, so send the link instead.
+    if (!needsVerification && trimmed === storedMIEmail()) {
       await verifyAndLoadUser(trimmed);
       return;
     }
