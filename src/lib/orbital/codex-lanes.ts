@@ -129,7 +129,7 @@ export interface CodexSnapshot {
    * Numbers whose comment, commit, or review list was cut off by the page cap.
    * Those items stay unknown. A partial first page is not a state.
    */
-  incomplete?: { comments: number[]; commits: number[]; reviews?: number[] };
+  incomplete?: { comments: number[]; commits: number[]; reviews?: number[]; reviewComments?: number[] };
 }
 
 export interface CodexLane {
@@ -310,6 +310,10 @@ export function commitListQuery(): string {
 export function reviewListQuery(): string {
   return `per_page=${GITHUB_LIST_PAGE}`;
 }
+/** Inline pull-request review comments are oldest-first. 100 is the API maximum. */
+export function reviewCommentListQuery(): string {
+  return `per_page=${GITHUB_LIST_PAGE}`;
+}
 /** True when the next page is also the last page, so one more request covers the list. */
 export function nextPageIsLast(link: string | null | undefined): boolean {
   if (!link) return false;
@@ -340,6 +344,9 @@ function readCutOff(snap: CodexSnapshot, n: number): boolean {
 function reviewListCutOff(snap: CodexSnapshot, n: number): boolean {
   return !!snap.incomplete?.reviews?.includes(n);
 }
+function inlineListCutOff(snap: CodexSnapshot, n: number): boolean {
+  return !!snap.incomplete?.reviewComments?.includes(n);
+}
 
 /** Pull requests whose commits, reviews, and inline comments the gather should read. Local Codex assignments are included, or their later commits never reach the lane. */
 export function detailPullNumbers(pulls: Array<Pick<CodexPull, 'number' | 'body' | 'headRef' | 'authorLogin' | 'authorType' | 'title' | 'updatedAt'>>, comments: Record<number, Array<{ body: string }>> | null, cloudIssueNumbers: Iterable<number>, cap: number): number[] {
@@ -368,7 +375,7 @@ function openItemState(item: Item, now: number): 'working' | 'assigned' | 'block
 
 const OPEN_RANK = { blocked: 4, working: 3, assigned: 2, unknown: 1 } as const;
 
-function rollupLane(id: CodexLaneId, name: string, items: Item[], unsupported: CodexUnsupported[], now: number, noneReason: string, blockersUnread: boolean): CodexLane {
+function rollupLane(id: CodexLaneId, name: string, items: Item[], unsupported: CodexUnsupported[], now: number, noneReason: string, blockersUnread: boolean, blockerReason = 'blocker sources were not read'): CodexLane {
   const evidenceRows = dedupeEvidence(items.flatMap((i) => i.evidence));
   const evidenceUnread = items.map((i) => i.evidenceUnread).find((r) => r) ?? null;
   const open = items.filter((i) => i.open && i.assignment);
@@ -384,7 +391,7 @@ function rollupLane(id: CodexLaneId, name: string, items: Item[], unsupported: C
   const activityUnread = open.find((i) => i.activityUnread && !i.activities.length)?.activityUnread ?? null;
   const activityField: CodexActivity | null | CodexUnknown = activity ?? (state === 'assigned' && activityUnread ? unk(activityUnread) : null);
   const evidence: CodexEvidence[] | CodexUnknown = evidenceRows.length ? evidenceRows : evidenceUnread ? unk(evidenceUnread) : [];
-  const blockerField: string[] | CodexUnknown = blockers.length ? blockers : blockersUnread ? unk('blocker sources were not read') : [];
+  const blockerField: string[] | CodexUnknown = blockers.length ? blockers : blockersUnread ? unk(blockerReason) : [];
   const reason = state === 'unknown' ? noneReason
     : state === 'blocked' ? `Blocked. ${blockers[0]}`
     : state === 'working' && activity ? `Confirmed activity: ${activity.source}`
@@ -482,6 +489,7 @@ function cloudLane(snap: CodexSnapshot, now: number): CodexLane {
     return closedFound.length ? closedFound.map(issueItem) : [prItem(p)];
   };
   const sawComplete = new Set<Item>();
+  let findingsUnread = false;
   const dropUnread = (item: Item) => {
     item.open = false;
     item.assignment = null;
@@ -497,20 +505,22 @@ function cloudLane(snap: CodexSnapshot, now: number): CodexLane {
     // A cut-off list drops only this pull request. A shared issue stays until no complete read remains.
     if (readCutOff(snap, p.number)) return;
     for (const item of targets) sawComplete.add(item);
-    if (hitsIssue) for (const item of targets) item.activities.push({ at: p.createdAt, source: `pull_request #${p.number}${p.headRef ? ` branch ${p.headRef}` : ''} references the Codex Cloud issue` });
-    const commits = snap.commits === null ? null : snap.commits[p.number];
-    if (snap.commits === null || commits == null) for (const item of targets) noteItem(item, `commits on #${p.number} were not read`);
-    else for (const c of commits) {
-      const opened = ms(p.createdAt);
-      const t = ms(c.at);
-      if (!hitsIssue && Number.isFinite(opened) && Number.isFinite(t) && t <= opened + OPEN_GRACE_MS) continue;
-      for (const item of targets) item.activities.push({ at: c.at, source: `commit ${c.sha} on #${p.number}` });
-    }
     const comments = snap.comments === null ? null : snap.comments[p.number];
-    if (snap.comments === null || comments == null) for (const item of targets) noteItem(item, `comments on #${p.number} were not read`);
-    else for (const c of comments) {
-      if (!bot(c.userLogin, c.userType) || reviewRequest(c.body) || reviewReply(c.body)) continue;
-      for (const item of targets) item.activities.push({ at: c.at, source: `issue_comment ${c.id} by ${CODEX_BOT}` });
+    if (prIsOpen(p)) {
+      if (hitsIssue) for (const item of targets) item.activities.push({ at: p.createdAt, source: `pull_request #${p.number}${p.headRef ? ` branch ${p.headRef}` : ''} references the Codex Cloud issue` });
+      const commits = snap.commits === null ? null : snap.commits[p.number];
+      if (snap.commits === null || commits == null) for (const item of targets) noteItem(item, `commits on #${p.number} were not read`);
+      else for (const c of commits) {
+        const opened = ms(p.createdAt);
+        const t = ms(c.at);
+        if (!hitsIssue && Number.isFinite(opened) && Number.isFinite(t) && t <= opened + OPEN_GRACE_MS) continue;
+        for (const item of targets) item.activities.push({ at: c.at, source: `commit ${c.sha} on #${p.number}` });
+      }
+      if (snap.comments === null || comments == null) for (const item of targets) noteItem(item, `comments on #${p.number} were not read`);
+      else for (const c of comments) {
+        if (!bot(c.userLogin, c.userType) || reviewRequest(c.body) || reviewReply(c.body)) continue;
+        for (const item of targets) item.activities.push({ at: c.at, source: `issue_comment ${c.id} by ${CODEX_BOT}` });
+      }
     }
     const closed = p.merged || p.state === 'closed' || !!p.closedAt;
     for (const item of targets) {
@@ -519,8 +529,10 @@ function cloudLane(snap: CodexSnapshot, now: number): CodexLane {
         item.evidence.push(...verifyEvidence(p));
       } else if (closed && (p.verify === 'unread' || p.verify === 'unknown')) item.evidenceUnread = `verify on #${p.number} was not read, so a ${p.merged ? 'merged' : 'closed'} pull request is not completion evidence`;
     }
-    const inline = snap.reviewComments === null ? null : snap.reviewComments[p.number];
-    if (inline == null) unsupported.push({ field: 'inline_findings', reason: `Inline review comments on #${p.number} were not read, so a P0 or P1 there is unknown` });
+    const inlineCut = prIsOpen(p) && inlineListCutOff(snap, p.number);
+    if (inlineCut) findingsUnread = true;
+    const inline = inlineCut || snap.reviewComments === null ? null : snap.reviewComments[p.number];
+    if (!inlineCut && inline == null) unsupported.push({ field: 'inline_findings', reason: `Inline review comments on #${p.number} were not read, so a P0 or P1 there is unknown` });
     for (const item of targets) openPullBlockers(item, p, comments, inline);
   };
   for (const issue of cloudIssues) {
@@ -545,14 +557,14 @@ function cloudLane(snap: CodexSnapshot, now: number): CodexLane {
     if (hitsOpen || isCloudPull(p) || mentioned.length) touch(p, hitsOpen);
   }
   for (const item of items.values()) if (!sawComplete.has(item)) dropUnread(item);
-  const blockersUnread = snap.comments === null && snap.reviewComments === null && (prs === null || prs.every((p) => p.verify === 'unread'));
+  const blockersUnread = findingsUnread || (snap.comments === null && snap.reviewComments === null && (prs === null || prs.every((p) => p.verify === 'unread')));
   const openCount = [...items.values()].filter((i) => i.open && i.assignment).length;
   const none = issues === null && prs === null
     ? 'Codex Cloud issues and pull requests were not read'
     : issues === null && !openCount
       ? 'The GitHub issue list was not read, so Codex Cloud assignments are unknown'
       : 'No Codex Cloud issue, codex-cloud label, or Codex Cloud pull request in the GitHub read';
-  return rollupLane('cloud', 'Codex Cloud engineering', [...items.values()], dedupeUnsupported(unsupported), now, none, blockersUnread);
+  return rollupLane('cloud', 'Codex Cloud engineering', [...items.values()], dedupeUnsupported(unsupported), now, none, blockersUnread, findingsUnread ? 'Inline review comments were cut off, so a P0 or P1 is unknown' : 'blocker sources were not read');
 }
 
 function reviewLane(snap: CodexSnapshot, now: number): CodexLane {
@@ -581,6 +593,7 @@ function reviewLane(snap: CodexSnapshot, now: number): CodexLane {
   };
   const items: Item[] = [];
   let reviewsCutOff = false;
+  let inlineUnread = false;
   for (const [num, req] of requests) {
     if (readCutOff(snap, num)) { items.push(newItem(null, false)); continue; }
     if (reviewListCutOff(snap, num)) {
@@ -646,7 +659,8 @@ function reviewLane(snap: CodexSnapshot, now: number): CodexLane {
       }
       findings(item, r.body, r.id, null, true);
     }
-    const inline = snap.reviewComments === null ? null : snap.reviewComments[num];
+    if (inlineListCutOff(snap, num)) inlineUnread = true;
+    const inline = inlineUnread && inlineListCutOff(snap, num) ? null : snap.reviewComments === null ? null : snap.reviewComments[num];
     if (inline) for (const c of inline) {
       if (!bot(c.userLogin, c.userType) || !after(c.at)) continue;
       findings(item, c.body, c.id, c.resolved, true);
@@ -656,7 +670,7 @@ function reviewLane(snap: CodexSnapshot, now: number): CodexLane {
   const none = snap.comments === null ? 'Review comments were not read'
     : reviewsCutOff ? 'Pull request reviews were cut off, so the review lane is unknown'
     : 'No @codex review request in the comments that were read';
-  return rollupLane('review', 'Codex reviews', items, dedupeUnsupported(unsupported), now, none, snap.comments === null);
+  return rollupLane('review', 'Codex reviews', items, dedupeUnsupported(unsupported), now, none, snap.comments === null || inlineUnread, inlineUnread ? 'Inline review comments were cut off, so a P0 or P1 is unknown' : 'blocker sources were not read');
 }
 
 const LOCAL_IGNORE = new Set([CODEX_BOT, 'vercel[bot]', 'github-actions[bot]']);
