@@ -126,10 +126,10 @@ export interface CodexSnapshot {
    */
   localIssues: CodexIssue[] | null;
   /**
-   * Numbers whose comment or commit list was cut off by the page cap.
+   * Numbers whose comment, commit, or review list was cut off by the page cap.
    * Those items stay unknown. A partial first page is not a state.
    */
-  incomplete?: { comments: number[]; commits: number[] };
+  incomplete?: { comments: number[]; commits: number[]; reviews?: number[] };
 }
 
 export interface CodexLane {
@@ -303,6 +303,17 @@ export function newestCommentQuery(): string {
 export function commitListQuery(): string {
   return `per_page=${GITHUB_LIST_PAGE}`;
 }
+/** Pull-request reviews are oldest-first. 100 is the API maximum. */
+export function reviewListQuery(): string {
+  return `per_page=${GITHUB_LIST_PAGE}`;
+}
+/** True when the next page is also the last page, so one more request covers the list. */
+export function nextPageIsLast(link: string | null | undefined): boolean {
+  if (!link) return false;
+  const next = link.match(/<([^>]+)>;\s*rel="next"/i)?.[1];
+  const last = link.match(/<([^>]+)>;\s*rel="last"/i)?.[1];
+  return !!next && next === last;
+}
 /** A `rel="next"` link means this page is not the whole collection. */
 export function pageIsComplete(link: string | null | undefined): boolean {
   if (!link) return true;
@@ -323,6 +334,9 @@ function readCutOff(snap: CodexSnapshot, n: number): boolean {
   if (!inc) return false;
   return inc.comments.includes(n) || inc.commits.includes(n);
 }
+function reviewListCutOff(snap: CodexSnapshot, n: number): boolean {
+  return !!snap.incomplete?.reviews?.includes(n);
+}
 
 /** Pull requests whose commits, reviews, and inline comments the gather should read. Local Codex assignments are included, or their later commits never reach the lane. */
 export function detailPullNumbers(pulls: Array<Pick<CodexPull, 'number' | 'body' | 'headRef' | 'authorLogin' | 'authorType' | 'title' | 'updatedAt'>>, comments: Record<number, Array<{ body: string }>> | null, cloudIssueNumbers: Iterable<number>, cap: number): number[] {
@@ -331,6 +345,7 @@ export function detailPullNumbers(pulls: Array<Pick<CodexPull, 'number' | 'body'
   const detail: number[] = [];
   const add = (n: number) => { if (pulls.some((p) => p.number === n) && !detail.includes(n) && detail.length < cap) detail.push(n); };
   for (const p of ranked) if (localAssignment(p.body)) add(p.number);
+  if (comments) for (const p of ranked) if (comments[p.number]?.some((c) => localAssignment(c.body))) add(p.number);
   for (const p of ranked) if (isCloudPull(p)) add(p.number);
   if (comments) for (const [n, list] of Object.entries(comments)) if (list.some((c) => reviewRequest(c.body))) add(Number(n));
   for (const p of ranked) if (issueMentions(`${p.title}\n${p.body ?? ''}`).some((id) => cloud.has(id))) add(p.number);
@@ -544,8 +559,32 @@ function reviewLane(snap: CodexSnapshot, now: number): CodexLane {
     return { kind: 'pr', number: n, title: `GitHub #${n}`, url: null };
   };
   const items: Item[] = [];
+  let reviewsCutOff = false;
   for (const [num, req] of requests) {
     if (readCutOff(snap, num)) { items.push(newItem(null, false)); continue; }
+    if (reviewListCutOff(snap, num)) {
+      reviewsCutOff = true;
+      const pr = snap.prs?.find((p) => p.number === num);
+      const issue = snap.issues?.find((i) => i.number === num);
+      const open = pr ? prIsOpen(pr) : issue ? issue.state === 'open' : true;
+      const item = newItem(titleFor(num), open);
+      const after = (at: string) => { const t = ms(at); const r = ms(req.at); return Number.isFinite(t) && Number.isFinite(r) && t >= r; };
+      for (const c of snap.comments?.[num] ?? []) {
+        if (!bot(c.userLogin, c.userType) || !after(c.at) || c.id === req.id) continue;
+        commentBlockers(item, c);
+        const marker = reviewMarker(c.body);
+        if (marker && marker !== 'invalid' && marker.status === 'completed') {
+          completeItem(item, c.at);
+          item.evidence.push({ kind: 'review', ref: `comment ${c.id}`, url: safeUrl(c.htmlUrl) });
+          if (marker.sha) item.evidence.push({ kind: 'commit', ref: marker.sha, url: null });
+        }
+        findings(item, c.body, c.id, null, true);
+      }
+      if (pr?.verify === 'failure' && item.open) item.blockers.push(`verify failed on #${num}`);
+      const seen = Number.isFinite(item.completionMs) || item.blockers.length > 0 || item.evidence.length > 0;
+      items.push(seen ? item : newItem(null, false));
+      continue;
+    }
     const pr = snap.prs?.find((p) => p.number === num);
     const issue = snap.issues?.find((i) => i.number === num);
     const open = pr ? prIsOpen(pr) : issue ? issue.state === 'open' : true;
@@ -593,7 +632,9 @@ function reviewLane(snap: CodexSnapshot, now: number): CodexLane {
     }
     if (pr?.verify === 'failure' && item.open) item.blockers.push(`verify failed on #${num}`);
   }
-  const none = snap.comments === null ? 'Review comments were not read' : 'No @codex review request in the comments that were read';
+  const none = snap.comments === null ? 'Review comments were not read'
+    : reviewsCutOff ? 'Pull request reviews were cut off, so the review lane is unknown'
+    : 'No @codex review request in the comments that were read';
   return rollupLane('review', 'Codex reviews', items, dedupeUnsupported(unsupported), now, none, snap.comments === null);
 }
 

@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { buildState, type Gathered } from './state';
 import { CODEX_GATHER_CAPS } from './sources';
 import {
-  CODEX_BOT, commitListQuery, deriveCodexLanes, detailPullNumbers, isCloudIssue, linksFromTimeline, newestCommentQuery, pageIsComplete,
+  CODEX_BOT, commitListQuery, deriveCodexLanes, detailPullNumbers, isCloudIssue, linksFromTimeline, newestCommentQuery, nextPageIsLast, pageIsComplete, reviewListQuery,
   type CodexComment, type CodexLane, type CodexPull, type CodexSnapshot,
 } from './codex-lanes';
 
@@ -196,6 +196,24 @@ describe('lane B is an @codex review, and lane C is an explicit local assignment
     expect(review.activity).toMatchObject({ source: 'reaction eyes on comment 1' });
   });
 
+  it('a truncated review list does not keep the review lane working from an eyes reaction', () => {
+    const review = lane(snap({
+      prs: [pull({ number: 9, state: 'open' })],
+      comments: { 9: [comment({ id: 1, at: OLD, body: '@codex review', eyes: 1 })] },
+      reactions: [{ commentId: 1, at: RECENT, userLogin: CODEX_BOT, userType: 'Bot', content: 'eyes' }],
+      reviews: { 9: [] },
+      incomplete: { comments: [], commits: [], reviews: [9] },
+    }), 'review');
+    expect(review.state).toBe('unknown');
+    expect(review.state).not.toBe('working');
+    expect(review.state).not.toBe('assigned');
+    expect(review.evidence).toEqual([]);
+    expect(reviewListQuery()).toContain('per_page=100');
+    const page2 = 'https://api.github.com/repos/ecoffie/market-assassin/pulls/9/reviews?per_page=100&page=2';
+    expect(nextPageIsLast(`<${page2}>; rel="next", <${page2}>; rel="last"`)).toBe(true);
+    expect(nextPageIsLast(`<${page2}>; rel="next", <https://api.github.com/repos/ecoffie/market-assassin/pulls/9/reviews?per_page=100&page=5>; rel="last"`)).toBe(false);
+  });
+
   it('a completed review event yields the review id and the commit SHA, and is not working', () => {
     const review = lane(snap({
       prs: [pull({ number: 9 })],
@@ -307,6 +325,23 @@ describe('lane B is an @codex review, and lane C is an explicit local assignment
     ], {}, [], 3);
     expect(picked).toContain(8);
     expect(picked).not.toContain(9);
+  });
+
+  it('an Owner comment on an ordinary pull request is a detail candidate so its later commits are read', () => {
+    const picked = detailPullNumbers([
+      pull({ number: 8, body: 'ordinary diff', headRef: 'cursor/local', updatedAt: RECENT }),
+      pull({ number: 9, body: '', headRef: 'cursor/other', updatedAt: OLD }),
+    ], { 8: [{ body: 'Owner: Local Codex' }] }, [], 3);
+    expect(picked).toEqual([8]);
+    const local = lane(snap({
+      localIssues: [],
+      prs: [pull({ number: 8, body: 'ordinary diff', createdAt: OLD, state: 'open' })],
+      comments: { 8: [comment({ id: 4, at: OLD, body: 'Owner: Local Codex' })] },
+      commits: { 8: [{ sha: SHA, at: RECENT, message: 'fix', authorLogin: 'ecoffie', htmlUrl: null }] },
+      links: { 8: [] },
+    }), 'local');
+    expect(local.assignments.map((a) => a.number)).toEqual([8]);
+    expect(local.state).toBe('working');
   });
 
   it('a later connector usage-limit comment on a Local Codex pull request blocks the lane', () => {

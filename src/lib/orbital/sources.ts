@@ -7,7 +7,7 @@
  */
 import { getReadClient } from '@/lib/supabase/server-clients';
 import { isRevert } from '@/lib/ops/process-benchmarks';
-import { commitListQuery, detailPullNumbers, isCloudIssue, isCloudPull, issueMentions, lastPagePath, linksFromTimeline, newestCommentQuery, pageIsComplete, type CodexComment, type CodexCommit, type CodexIssue, type CodexPull, type CodexReaction, type CodexReview, type CodexReviewComment, type CodexSnapshot } from './codex-lanes';
+import { commitListQuery, detailPullNumbers, isCloudIssue, isCloudPull, issueMentions, lastPagePath, linksFromTimeline, newestCommentQuery, nextPageIsLast, pageIsComplete, reviewListQuery, type CodexComment, type CodexCommit, type CodexIssue, type CodexPull, type CodexReaction, type CodexReview, type CodexReviewComment, type CodexSnapshot } from './codex-lanes';
 
 /** Bounds on the Codex gather. A number past the cap is not read, so that lane stays unknown rather than working. */
 export const CODEX_GATHER_CAPS = { cloudIssues: 5, localIssues: 5, commentThreads: 6, detailPulls: 3, reactionReads: 4, timelines: 3 } as const;
@@ -209,7 +209,7 @@ async function loadCodex(openPulls: CodexPull[] | null, closedPulls: CodexPull[]
   const ranked = [...pulls].sort((a, b) => Number(isCloudPull(b)) - Number(isCloudPull(a)) || b.updatedAt.localeCompare(a.updatedAt));
   for (const p of ranked) pushNum(p.number);
   const comments: Record<number, CodexComment[]> = {};
-  const incomplete = { comments: [] as number[], commits: [] as number[] };
+  const incomplete = { comments: [] as number[], commits: [] as number[], reviews: [] as number[] };
   for (const n of commentNums) {
     try {
       const res = await ghResponse(`repos/${REPO}/issues/${n}/comments?${newestCommentQuery()}`);
@@ -228,8 +228,23 @@ async function loadCodex(openPulls: CodexPull[] | null, closedPulls: CodexPull[]
   const commits: Record<number, CodexCommit[]> = {};
   for (const n of detail) {
     try {
-      const list = await gh<Array<{ id: number; submitted_at?: string | null; commit_id?: string; body?: string; state?: string; html_url?: string; user?: { login?: string; type?: string } | null }>>(`repos/${REPO}/pulls/${n}/reviews?per_page=20`);
-      reviews[n] = list.map((r) => ({ id: r.id, at: r.submitted_at ?? nowIso, userLogin: r.user?.login ?? '', userType: r.user?.type ?? '', commitSha: r.commit_id ?? '', body: r.body ?? '', state: r.state ?? '', htmlUrl: r.html_url ?? null }));
+      type ReviewRow = { id: number; submitted_at?: string | null; commit_id?: string; body?: string; state?: string; html_url?: string; user?: { login?: string; type?: string } | null };
+      const res = await ghResponse(`repos/${REPO}/pulls/${n}/reviews?${reviewListQuery()}`);
+      let rows = res.json as ReviewRow[];
+      let cut = false;
+      if (!pageIsComplete(res.link)) {
+        const last = nextPageIsLast(res.link) ? lastPagePath(res.link) : null;
+        if (!last) cut = true;
+        else {
+          try {
+            const more = await ghResponse(last);
+            if (!pageIsComplete(more.link)) cut = true;
+            else rows = rows.concat(more.json as ReviewRow[]);
+          } catch { cut = true; }
+        }
+      }
+      if (cut) incomplete.reviews.push(n);
+      else reviews[n] = rows.map((r) => ({ id: r.id, at: r.submitted_at ?? nowIso, userLogin: r.user?.login ?? '', userType: r.user?.type ?? '', commitSha: r.commit_id ?? '', body: r.body ?? '', state: r.state ?? '', htmlUrl: r.html_url ?? null }));
     } catch { /* unread */ }
     try {
       const list = await gh<Array<{ id: number; pull_request_review_id?: number | null; created_at: string; commit_id?: string; body?: string; html_url?: string; user?: { login?: string; type?: string } | null }>>(`repos/${REPO}/pulls/${n}/comments?per_page=30`);
