@@ -40,7 +40,7 @@ export function ruleOfTwoCountLine(r: Pick<MarketResearchResult, 'capableDepth' 
         .map((k) => `${ex[k]} ${RULE_OF_TWO_EXCLUSION_LABEL[k]}`)
     : [];
   return `Counted toward the Rule of Two: ${r.capableDepth} (capable tier, small for NAICS ${r.query.naics}` +
-    `${r.query.setAside && !/^(small business|sba|sb|small)$/i.test(r.query.setAside) ? `, ${r.query.setAside} certification current` : ''}).` +
+    `${r.query.setAside && !/^(small business|sba|sb|small)$/i.test(r.query.setAside) ? `, ${r.query.setAside} certification not known to be expired` : ''}).` +
     (parts.length ? ` Not counted: ${parts.join('; ')}.` : '');
 }
 

@@ -192,6 +192,18 @@ export function ruleOfTwoEligibility(input: {
   return { counts: true, exclusion: null };
 }
 
+/**
+ * Order for the exported list (Codex review on #2859). Sorting by score alone is wrong once a firm can be demoted: an
+ * other-NAICS performer keeps its high score but is emerging, so enough of them filled the 15-firm list ahead of firms
+ * that count, and MRR §11/§12, which read only the capable tiers from that list, saw no capable suppliers. Bands:
+ * 0 counts toward the Rule of Two, 1 other capable-tier firms (excluded for size or certification), 2 emerging, 3 registered-only.
+ * Score descending inside a band, so firms in the same band keep their previous relative order. Sorts in place.
+ */
+export function sortScoredForReport<T extends Pick<ScoredEntity, 'countsTowardRuleOfTwo' | 'tier' | 'score'>>(list: T[]): T[] {
+  const band = (b: T) => (b.countsTowardRuleOfTwo ? 0 : b.tier === 'active_performer' || b.tier === 'capable' ? 1 : b.tier === 'emerging' ? 2 : 3);
+  return list.sort((a, b) => band(a) - band(b) || b.score - a.score);
+}
+
 export interface MarketResearchParams {
   naics: string;
   state?: string;
@@ -892,9 +904,8 @@ const GENERAL_SMALL_BUSINESS = new Set(['small business', 'sba', 'sb', 'small'])
     };
   });
 
-  // Highest score first — performers surface, Emerging/Registered-Only
-  // remain visible below (never hidden).
-  scored.sort((a, b) => b.score - a.score);
+  // Firms that count first, then the other capable-tier firms, then Emerging/Registered-Only (never hidden).
+  sortScoredForReport(scored);
 
   const counts: Record<Tier, number> = {
     active_performer: 0, capable: 0, emerging: 0, registered_only: 0,

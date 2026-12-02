@@ -9,7 +9,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ruleOfTwoEligibility, scoreEntity } from './market-research';
+import { ruleOfTwoEligibility, scoreEntity, sortScoredForReport } from './market-research';
 
 const src = readFileSync(join(__dirname, 'market-research.ts'), 'utf8');
 
@@ -96,7 +96,7 @@ describe('display reconciliation (Reviewer A / B on #2859)', () => {
       query: { naics: '541330', setAside: 'SDVOSB' },
       ruleOfTwoExclusions: { not_small_for_naics: 1, size_exception: 5, size_not_stated: 0, certification_not_current: 0, no_award_in_target_naics: 3 },
     });
-    expect(line).toBe('Counted toward the Rule of Two: 2 (capable tier, small for NAICS 541330, SDVOSB certification current). '
+    expect(line).toBe('Counted toward the Rule of Two: 2 (capable tier, small for NAICS 541330, SDVOSB certification not known to be expired). '
       + 'Not counted: 1 not small for this NAICS in SAM; 5 SBA size exception (not evaluated); 3 no award in this NAICS.');
     expect(ruleOfTwoCell({ countsTowardRuleOfTwo: true, ruleOfTwoExclusion: null })).toBe('Counted');
     expect(ruleOfTwoCell({ countsTowardRuleOfTwo: false, ruleOfTwoExclusion: 'size_exception' })).toBe('Not counted: SBA size exception (not evaluated)');
@@ -117,5 +117,33 @@ describe('display reconciliation (Reviewer A / B on #2859)', () => {
     expect(memo).not.toContain('Emerging (qualified, registered, limited past performance)');
     expect(csv).toContain("'Why Matched', 'Rule of Two',");
     expect(csv).toContain('c.whyMatched, c.ruleOfTwo,');
+  });
+});
+
+describe('export order (Codex review on #2859)', () => {
+  const f = (name: string, score: number, tier: 'active_performer' | 'capable' | 'emerging' | 'registered_only', counts: boolean) =>
+    ({ name, score, tier, countsTowardRuleOfTwo: counts });
+  it('firms that count come before demoted high scorers, so a capped list never hides them', () => {
+    const list = [
+      f('registered', 95, 'registered_only', false),
+      f('demoted-other-naics', 90, 'emerging', false),
+      f('excluded-capable', 80, 'capable', false),
+      f('counted-low', 60, 'capable', true),
+      f('counted-high', 70, 'active_performer', true),
+    ];
+    const out = sortScoredForReport(list).map((x) => x.name);
+    expect(out).toEqual(['counted-high', 'counted-low', 'excluded-capable', 'demoted-other-naics', 'registered']);
+    expect(out.slice(0, 2)).toEqual(['counted-high', 'counted-low']);
+  });
+  it('15 demoted high scorers no longer push counted firms past a 15-firm cap, and nothing is dropped', () => {
+    const demoted = Array.from({ length: 15 }, (_, i) => f(`d${i}`, 99 - i, 'emerging', false));
+    const counted = [f('c1', 40, 'capable', true), f('c2', 30, 'capable', true)];
+    const out = sortScoredForReport([...demoted, ...counted]);
+    expect(out).toHaveLength(17);
+    expect(out.slice(0, 15).filter((x) => x.countsTowardRuleOfTwo)).toHaveLength(2);
+  });
+  it('inside a band the order is still score descending', () => {
+    const out = sortScoredForReport([f('a', 10, 'capable', true), f('b', 50, 'capable', true), f('c', 30, 'capable', true)]).map((x) => x.name);
+    expect(out).toEqual(['b', 'c', 'a']);
   });
 });
