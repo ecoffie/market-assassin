@@ -44,8 +44,29 @@ describe('/pricing Mindy Day line', () => {
       expect(p!.textContent).toContain('Pro');
       expect(p!.textContent).toContain((PRO_MONTHLY_CREDITS * 2).toLocaleString('en-US'));
       expect(p!.textContent).toContain('6,000 to 15,000 on Team');
-      expect(p!.querySelector('[data-mindy-day-cta]')?.textContent).toBe('See annual prices');
+      expect(p!.querySelector('[data-mindy-day-cta]')?.getAttribute('href')).toBe('#plans');
     } finally { vi.unstubAllEnvs(); }
+  });
+
+  it('opens on Annual during the deal, so the doubled Team credits show without a click', async () => {
+    vi.stubEnv('NEXT_PUBLIC_TEAM_SEAT_PRICING', 'on');
+    try {
+      at('2026-11-29T15:00:00Z');
+      const el = await render(PricingPage());
+      const annualBtn = [...el.querySelectorAll('[aria-label="Billing period"] button')].find((b) => /^Annual/.test(b.textContent || ''));
+      expect(annualBtn?.getAttribute('aria-pressed')).toBe('true');
+      const team = [...el.querySelectorAll('article')].find((c) => /Team/.test(c.querySelector('h2')?.textContent || ''))!;
+      expect(team.querySelector('.usage')?.textContent).toContain('6,000 credits / month');
+      expect(team.querySelector('.usage')?.textContent).toContain('Mindy Day deal');
+      expect(team.querySelector('[data-mindy-day-card-tag]')?.textContent).toBe('Mindy Day special: 2× credits');
+    } finally { vi.unstubAllEnvs(); }
+  });
+
+  it('opens on Monthly outside the deal window', async () => {
+    at('2026-12-06T05:00:00Z');
+    const el = await render(PricingPage());
+    const monthlyBtn = [...el.querySelectorAll('[aria-label="Billing period"] button')].find((b) => b.textContent === 'Monthly');
+    expect(monthlyBtn?.getAttribute('aria-pressed')).toBe('true');
   });
 
   it('shows inside the window, with doubled numbers from the constants, next to the Monthly/Annual toggle', async () => {
@@ -56,7 +77,10 @@ describe('/pricing Mindy Day line', () => {
     expect(p!.textContent).toContain('Dec 5');
     expect(p!.textContent).toContain((PRO_MONTHLY_CREDITS * 2).toLocaleString('en-US'));
     expect(p!.textContent).toContain((TEAM_MONTHLY_CREDITS * 2).toLocaleString('en-US'));
-    expect(p!.previousElementSibling?.getAttribute('aria-label')).toBe('Billing period');
+    // Owner: the special is the most obvious thing on the page, so it is the FIRST block in <main>.
+    expect(p!.parentElement?.tagName).toBe('MAIN');
+    expect([...p!.parentElement!.children].filter((c) => c.tagName !== 'STYLE')[0]).toBe(p);
+    expect(p!.textContent).toContain('Mindy Day special');
   });
 
   it('shows from 00:00 Nov 28 New York time', async () => {

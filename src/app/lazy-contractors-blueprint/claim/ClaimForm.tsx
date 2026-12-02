@@ -92,9 +92,9 @@ export default function ClaimForm({ initialState, credits }: { initialState: Sta
     return (
       <div className="mp-panel" style={{ display: 'grid', gap: 14 }}>
         <p className="mp-label">Sign in to claim</p>
-        <p className="mp-standfirst">Already use Mindy? Sign in with the email you registered with. You&apos;ll come right back here.</p>
+        <p className="mp-standfirst">Already use Mindy? Sign in to your account. You&apos;ll come right back here.</p>
         <div><ButtonLink href={SIGN_IN_HREF}>Sign in to claim {credits} credits</ButtonLink></div>
-        <p className="mp-meta">New to Mindy? First <a className="mp-link" href={TRIAL_HREF}>start your 14-day free trial</a> using the same email you registered with, then come back to this page and sign in.</p>
+        <p className="mp-meta">New to Mindy? First <a className="mp-link" href={TRIAL_HREF}>start your 14-day free trial</a>, then come back to this page and sign in.</p>
       </div>
     );
   }
@@ -160,7 +160,7 @@ export default function ClaimForm({ initialState, credits }: { initialState: Sta
         {status === 'sending' ? 'Adding your credits…' : `Claim ${credits} credits`}
       </Button>
       {needsSignIn && <a className="mp-link" href={SIGN_IN_HREF}>Sign in with a different email</a>}
-      <p className="mp-meta">One claim per registered email.</p>
+      <p className="mp-meta">One claim per Mindy account.</p>
     </form>
   );
 }

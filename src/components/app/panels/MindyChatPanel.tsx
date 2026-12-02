@@ -22,8 +22,11 @@ import { Menu, MessageCircle, BookOpen, Lock, FileText, X } from 'lucide-react';
 import type { AppTier, AppPanel } from '../UnifiedSidebar';
 import { authedFetch } from '../authHeaders';
 import { ChatAttachments } from '../chat/ChatAttachments';
+import { MyDocumentsPicker, type PickedVaultDoc } from '../chat/MyDocumentsPicker';
 import { ConnectedFiles, type ConnectedFile } from '../chat/ConnectedFiles';
 import type { GeneratedDownloadFile } from '../chat/GeneratedDownloadChips';
+import { NavActionCard } from '../chat/NavActionCard';
+import { parseNavAction, type NavAction } from '@/lib/app/nav-destinations';
 import { ChatReportPreview, validReportId, type ChatInlineReport, type ChatSavedReport } from '../chat/ChatReportPreview';
 import { useVaultCapabilities } from '../chat/useVaultCapabilities';
 import { useChatCapabilities } from '../chat/useChatCapabilities';
@@ -92,6 +95,8 @@ interface ChatMessage {
   /** W2: create_document files saved this turn — in-chat download chips mint signed URLs on click. */
   deliverables?: GeneratedDownloadFile[];
   deliverablePdfNote?: string | null;
+  /** Ask Mindy "take me to…": navigation cards proposed this turn (app.navigate, at most 3). Never auto-run. */
+  navActions?: NavAction[];
   /** Packaged generate_market_report: the rendered report HTML, read in the chat (not persisted in History). */
   report?: ChatInlineReport;
   /** A packaged market report in a reopened conversation: History keeps its id and title; the pane reloads it. */
@@ -219,6 +224,8 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
   const [attachedOpp, setAttachedOpp] = useState<AttachedOpportunity | null>(null);
   // Files picked from a connected Drive / OneDrive (CONNECTED_APPS): signed handles sent with each question.
   const [connectedFiles, setConnectedFiles] = useState<ConnectedFile[]>([]);
+  // "Use a file from My Documents": Vault documents picked for this conversation (ids sent with each question).
+  const [pickedDocs, setPickedDocs] = useState<PickedVaultDoc[]>([]);
   const [proposalState, setProposalState] = useState<'idle' | 'working' | 'failed'>('idle');
   // Set when the Map hands off into this workspace — shows "Back to Map" without dropping the session.
   const [fromMap, setFromMap] = useState(false);
@@ -308,9 +315,12 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
           email,
           message: text,
           sessionId: sessionId || undefined,
+          // Which surface is asking, so the server offers only /app actions (app-actions/propose.ts).
+          surface: 'app',
           history: historyForServer,
           ...opportunityContextField(attachedOpp),
           ...(connectedFiles.length ? { connectedFiles: connectedFiles.map((f) => f.handle) } : {}),
+          ...(pickedDocs.length ? { vaultDocuments: pickedDocs.map((d) => d.id) } : {}),
           ...screenshotsField(turnShots),
         }),
         signal: controller.signal,
@@ -380,6 +390,16 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
                   ? { ...m, content: m.content + evt.content, ...(m.progress && !m.progressDoneAt ? { progressDoneAt: Date.now() } : {}) }
                   : m
               ));
+            } else if (evt.type === 'action') {
+              // Only an app.navigate to a known destination becomes a card; anything else renders nothing.
+              const nav = parseNavAction(evt);
+              if (nav) {
+                setMessages(prev => prev.map(m =>
+                  m.id === assistantMsg.id && !(m.navActions || []).some((a) => a.id === nav.id) && (m.navActions || []).length < 3
+                    ? { ...m, navActions: [...(m.navActions || []), nav] }
+                    : m
+                ));
+              }
             } else if (evt.type === 'deliverables' && Array.isArray(evt.files)) {
               const files = (evt.files as GeneratedDownloadFile[]).filter(
                 (f) => f && typeof f.document_id === 'string' && typeof f.format === 'string',
@@ -473,7 +493,7 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
       abortRef.current = null;
       inputRef.current?.focus();
     }
-  }, [email, isStreaming, messages, sessionId, isFree, attachedOpp, connectedFiles, canPasteShots, shots]);
+  }, [email, isStreaming, messages, sessionId, isFree, attachedOpp, connectedFiles, pickedDocs, canPasteShots, shots]);
 
   // --- Conversation history ----------------------------------------
   const loadSessions = useCallback(async () => {
@@ -546,6 +566,7 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
     setSessionId(null);
     setAttachedOpp(null);
     setConnectedFiles([]);
+    setPickedDocs([]);
     try { sessionStorage.removeItem(LAST_CHAT_SESSION_KEY); } catch { /* unavailable */ }
     clearMapSelectedOpp();
     if (isPhoneWidth()) setSidebarOpen(false);
@@ -857,6 +878,11 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
                         ? <span className="text-faint italic">Thinking…</span>
                         : null}
                   </div>
+                  {msg.role === 'assistant' && !msg.isStreaming && !msg.errored && !!msg.navActions?.length && (
+                    <div className="flex flex-wrap gap-2" data-testid="nav-actions">
+                      {msg.navActions.map((a) => <NavActionCard key={a.id} action={a} tier={tier} onPanelChange={onPanelChange} />)}
+                    </div>
+                  )}
                   {msg.role === 'assistant' && !!msg.citations?.length && !msg.isStreaming && (
                     <div className="mt-3 pt-3 border-t border-surface/50">
                       <div className="text-[10px] font-semibold tracking-wider text-faint mb-1.5">SOURCES</div>
@@ -983,6 +1009,9 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
           )}
           {vaultCaps.uploads && email && !isFree && (
             <ChatAttachments email={email} sessionId={sessionId} ensureSessionId={ensureSessionId} disabled={isStreaming} />
+          )}
+          {vaultCaps.uploads && email && !isFree && (
+            <MyDocumentsPicker email={email} picked={pickedDocs} onChange={setPickedDocs} disabled={isStreaming} />
           )}
           {email && !isFree && (
             <ConnectedFiles email={email} files={connectedFiles} onChange={setConnectedFiles} disabled={isStreaming} />

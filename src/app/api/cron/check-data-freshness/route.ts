@@ -27,7 +27,7 @@ import {
 import { staleDaysForCadence } from '@/lib/data-sources/freshness';
 import { TABLE_MEASURED_SOURCES, classifyTableFreshness, isTableMeasured } from '@/lib/data-sources/table-measured';
 import { decideStamp } from '@/lib/data-sources/stamp-guard';
-import { LIVE_SYNC_CHECKS, classifyLiveSync } from '@/lib/data-sources/live-sync-checks';
+import { LIVE_SYNC_CHECKS, classifyCoverage, classifyLiveSync } from '@/lib/data-sources/live-sync-checks';
 import eventsCatalog from '@/data/federal-events-sources.json';
 import { CATALOG_KEY, catalogDateFindings, catalogLinkFindings, type EventCatalog } from '@/lib/events/catalog-freshness';
 import { measureEventDrift } from '@/lib/events/event-currency-live';
@@ -163,19 +163,39 @@ export async function GET(request: NextRequest) {
   // row: if the pipeline has gone quiet past its window the cron is likely down,
   // so we flag it like a stale source and the same alert fires. Closes the gap
   // where a silently-broken daily federal_contacts sync raised no alarm.
+  const parked: Array<{ key: string; name: string; since: string; reason: string; status: string; ageDays: number | null }> = [];
+  const coverage: Record<string, { label: 'coverage'; status: string; fraction: number | null; detail: string }> = {};
   for (const lc of LIVE_SYNC_CHECKS) {
     try {
+      if (lc.coverage) {
+        // Coverage is not a freshness clock. The share of ALL rows inside the window is the verdict.
+        const since = new Date(now - lc.staleDays * 86_400_000).toISOString();
+        const [all, recent] = await Promise.all([
+          sb.from(lc.table).select(lc.column, { count: 'exact', head: true }),
+          sb.from(lc.table).select(lc.column, { count: 'exact', head: true }).gte(lc.column, since),
+        ]);
+        const c = classifyCoverage(lc, { total: all.count ?? null, recent: recent.count ?? null, error: all.error?.message ?? recent.error?.message ?? null });
+        coverage[lc.key] = { label: 'coverage', status: c.status, fraction: c.fraction, detail: c.detail };
+        if (c.status !== 'fresh') {
+          stale.push({ key: lc.key, name: lc.name, cadence: 'coverage', ageDays: -1, refreshWith: `${lc.refreshWith} (${c.status === 'unreadable' ? 'UNREADABLE — not fresh: ' : ''}${c.detail})` });
+        }
+        continue;
+      }
       let q = sb.from(lc.table).select(lc.column);
       if (lc.where) q = q.eq(lc.where.column, lc.where.equals);
+      if (lc.notBeforeDays != null) q = q.gte(lc.column, new Date(now - lc.notBeforeDays * 86_400_000).toISOString());
       const { data: latest, error: readErr } = await q
         .order(lc.column, { ascending: false, nullsFirst: false })
         .limit(1)
         .maybeSingle();
       const v = classifyLiveSync(lc, { error: readErr, timestamp: (latest as Record<string, string> | null)?.[lc.column] ?? null }, now);
-      if (v.status === 'unreadable') {
+      if (lc.parked) {
+        // Deliberately switched off: measured and reported, never alerted (its staleness is expected).
+        parked.push({ key: lc.key, name: lc.name, since: lc.parked.since, reason: lc.parked.reason, status: v.status, ageDays: v.status === 'stale' || v.status === 'fresh' ? v.ageDays : null });
+      } else if (v.status === 'unreadable') {
         stale.push({ key: lc.key, name: lc.name, cadence: 'live-sync', ageDays: -1, refreshWith: `${lc.refreshWith} (UNREADABLE — clock could not be read: ${v.error}; not fresh)` });
       } else if (v.status === 'no_timestamp') {
-        stale.push({ key: lc.key, name: lc.name, cadence: 'live-sync', ageDays: 9999, refreshWith: `${lc.refreshWith} (table empty / no timestamp)` });
+        stale.push({ key: lc.key, name: lc.name, cadence: 'live-sync', ageDays: 9999, refreshWith: `${lc.refreshWith} (${lc.notBeforeDays != null ? `no row in the last ${lc.notBeforeDays}d` : 'table empty / no timestamp'})` });
       } else if (v.status === 'stale') {
         stale.push({ key: lc.key, name: lc.name, cadence: 'live-sync', ageDays: v.ageDays, refreshWith: `${lc.refreshWith} (threshold ${lc.staleHours != null ? `${lc.staleHours}h, age ${v.ageHours}h` : `${lc.staleDays}d`})` });
       }
@@ -275,6 +295,8 @@ export async function GET(request: NextRequest) {
     staleCount: stale.length,
     stale,
     tableMeasured,
+    parked,
+    coverage,
     eventCurrency,
     eventsCatalog: { lastFullReview: (eventsCatalog as EventCatalog).lastFullReview ?? null, findings: catalogFindings, links: catalogLinks },
     notified,

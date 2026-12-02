@@ -27,6 +27,7 @@
  *   - { type: 'error', message }       — on failure
  */
 
+import { traceAccountEnabled } from '@/lib/chat/trace-accounts';
 import { NextRequest, after } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { verifyUserOwnsEmail } from '@/lib/api-auth';
@@ -47,6 +48,8 @@ import { connectedAppsEnabledFor, connectedAppsDraftsEnabledFor } from '@/lib/co
 import { loadConnectedFilesContext } from '@/lib/connected-apps/read-file-tool';
 import { makeEmailDraftTool, EMAIL_DRAFT_TOOL_DEF, CREATE_EMAIL_DRAFT, type VerifiedSource } from '@/lib/connected-apps/email-draft';
 import { makeSearchWebTool, SEARCH_WEB_TOOL_DEF, SEARCH_WEB, callerKeyFor } from '@/lib/chat/search-web-tool';
+import { makeLabDirectoryTool, LAB_SUPPLIER_INFO_TOOL_DEF, LAB_SUPPLIER_INFO } from '@/lib/chat/lab-directory-tool';
+import { makeDibbsTool, SEARCH_DIBBS_TOOL_DEF, SEARCH_DIBBS } from '@/lib/chat/dibbs-tool';
 import { makeReadWebPageTool, READ_WEB_PAGE_TOOL_DEF, READ_WEB_PAGE, urlsInText } from '@/lib/chat/read-web-page';
 import { makeGenerateDocumentTool, CREATE_DOCUMENT_TOOL_DEF, CREATE_DOCUMENT, isDocumentCreationRequest, parseCreateDocumentDeliverables, type CreateDocumentDeliverable } from '@/lib/chat/generate-document-tool';
 import { vaultDocEnabledFor } from '@/lib/vault/flags';
@@ -134,6 +137,7 @@ import {
 import { toolLabel } from '@/lib/chat/context-sources';
 import { researchCapDecision } from '@/lib/ask-mindy/research-caps';
 import { COMPETITION_AND_START_PLAYBOOK } from '@/lib/ask-mindy/competition-playbook';
+import { ANSWER_TRUST_RULES } from '@/lib/ask-mindy/answer-trust-rules';
 import { parseChatImages, imageContentBlocks, SCREENSHOT_NOT_READ } from '@/lib/chat/chat-images';
 import { researchCapDeps } from '@/lib/ask-mindy/research-caps-deps';
 import { gateEligible, extractWorkPhrase, profileForGate } from '@/lib/ask-mindy/gate-intent';
@@ -148,9 +152,10 @@ import { getNaics } from '@/lib/codes/lookup';
 import { capabilityPlannerNote, interpretCapabilityNaics } from '@/lib/market/capability-naics';
 import { guardUnstatedStates, guardUnstatedCities } from '@/lib/chat/stated-filters';
 import { parseDisplayHint, displayHintNote } from '@/lib/chat/display-hint';
-import { appActionsEnabledFor, parseActionSurface, actionNamesFor, createAppActionProposer, proposeAppActionToolDef, PROPOSE_APP_ACTION, APP_ACTIONS_NOTE, type AppActionProposer } from '@/lib/chat/app-actions/propose';
+import { appActionsEnabledFor, parseActionSurface, actionNamesFor, createAppActionProposer, proposeAppActionToolDef, PROPOSE_APP_ACTION, APP_ACTIONS_NOTE, type AppActionProposer, actionOwnedWriteToolsFor } from '@/lib/chat/app-actions/propose';
+import { checkClaims, claimRewriteNote, claimCorrectionLead, claimGuardEnabledFor } from '@/lib/ask-mindy/claim-guard';
 import { fileControlsNote } from '@/lib/ask-mindy/file-controls';
-import { QUESTION_OVER_PROFILE, OUTREACH_AND_PLAN_RULES, ATTACHED_FACTS_SOURCED } from '@/lib/ask-mindy/outreach-rules';
+import { QUESTION_OVER_PROFILE, OUTREACH_AND_PLAN_RULES, ATTACHED_FACTS_SOURCED, DEFENSE_LAG_LINE } from '@/lib/ask-mindy/outreach-rules';
 import { compileIntent, enforceIntent, dedupeToolCalls, isMapScopeNote, splitViewPreamble } from '@/lib/chat/intent-compiler';
 import { sessionTitleFrom } from '@/lib/chat/view-preamble';
 import { prepareChatToolArgs, renderExpiringRecords, renderStatusChecks, renderBuyingOffices, renderPricing, renderKeywords, renderVehicleMix, renderSbloContact, lintAnalysis, deterministicNextSteps, crossCheckOffices, checkSummaryAgainstRecords, EXPIRING_TOOL, PAST_CONTRACTS_TOOL, BUYING_OFFICES_TOOL, PRICING_TOOL, KEYWORDS_TOOL, VEHICLE_MIX_TOOL, SBLO_TOOL, type RenderedRecords } from '@/lib/chat/record-render';
@@ -190,7 +195,7 @@ import {
   CARD_CHAT_TOOLS, buildOpportunityContextBlock, toolBillingOutcome, unbillableToolReason, type ToolBillingOutcome,
 } from '@/lib/chat/card-chat';
 import { SELECTED_NOTICE_COLUMNS, loadSelectedNoticeFacts, formatSelectedNoticeFacts, type SelectedNoticeRecord } from '@/lib/chat/selected-notice';
-import { isVaultChatDocumentsEnabled, loadChatDocumentTexts } from '@/lib/vault/chat-store';
+import { isVaultChatDocumentsEnabled, loadChatDocumentTexts, loadVaultDocumentTextsByIds, parsePickedVaultDocIds, type ChatDocumentText } from '@/lib/vault/chat-store';
 import { buildDocumentContext, buildPlannerDocumentContext, type DocumentBlock } from '@/lib/chat/document-context';
 import { resolveMentionedNotice, answerUsesNotice, type MentionedNoticeResult } from '@/lib/chat/mentioned-notice';
 import { abilityOneCaveat } from '@/lib/chat/category-caveats';
@@ -248,6 +253,8 @@ interface ChatRequest {
   sessionId?: string;
   /** File handles from the connected-file picker (verified server-side; see connected-apps/read-file-tool.ts). */
   connectedFiles?: string[];
+  /** Vault document ids picked from My Documents for this question (owner-scoped server-side; chat-store.ts). */
+  vaultDocuments?: string[];
   history?: ChatMessage[];
   /** Card chat: stable id of THIS question, generated by the browser and reused on retry/refresh/reopen. */
   turn_id?: string;
@@ -366,7 +373,7 @@ Tool-use rules:
 - Buying-office lists show 10 offices at a time. When the user asks for more (for example "show offices 11 to 20" or "the next 10"), call get_buying_offices again with exactly the same filters plus display_offset = the first requested office number minus 1.
 - Only pass search filters the user stated or clearly implied. A city, metro or installation the user named implies its state ("Memphis" means TN): pass that state. Never add a state, agency, NAICS or date range they did not name or imply; the server removes a state the conversation does not imply.
 - Is a contract still active / who replaced it: call search_past_contracts ONCE with include_status=true plus a keyword from the description in formal wording ("identification card", not "ID card"), the agency and the state implied by the place (or piid_prefix / the number the user gave). Report each status_checks entry: status, the end date and the successor result: name each candidate with its evidence, or say "checked, none found" and what was checked. Do not ask the user for a contract number first.
-- If a result has _meta.lag_note, say in words, without a date, that recent awards may not be published yet (for example "Defense awards are published on USAspending.gov with a delay of about 90 days (DoD reporting policy), so recent awards may not appear yet"). Never say no award was made.
+- If a result has _meta.lag_note, say in words, without a date, that recent awards may not be published yet (for example "${DEFENSE_LAG_LINE}, so recent awards may not appear yet"). Never say no award was made.
 - Incumbents: name one only when _meta.incumbent_finding is "identified". Otherwise follow _meta.absence_note: say you could not identify (or confirm) an incumbent and what was searched. Never say "there is no incumbent", "no one holds it", "it appears there is no incumbent" or "this is a new requirement" unless a record says so; not finding a prior award is not proof that none exists.
 - Small-business contact at a buying office or agency (small business specialist, SBLO, OSDBU/OSBP): call search_federal_contacts for the office AND lookup_federal_osbp for its department in the same step. If the office search names no small-business specialist, give the department's small business office from lookup_federal_osbp (office, director, email and phone exactly as returned), and say it is the agency-level small business office, not that buying office's own specialist. Do not stop at "I couldn't confirm a contact" when that lookup returned an office.
 - Contacts at a company: call get_sblo_contact. If it has no named liaison but returns registered_points_of_contact, name those people with their titles, say they are the firm's registered SAM points of contact (not a designated small business liaison), and never state an email or phone the tool did not return.
@@ -533,6 +540,9 @@ export async function POST(request: NextRequest) {
   // Auth without re-reading the body. Still validates Supabase session,
   // MI 2FA token, signed query token, and legacy cookie via the helper.
   const auth = await verifyUserOwnsEmail(request, email);
+  // Trace events: preview with ASK_MINDY_TRACE_EVENTS, or (any deploy) the VERIFIED email listed exactly in
+  // ASK_MINDY_TRACE_ACCOUNTS (the scheduled regression's test account). The staging model selector stays env-only.
+  const traceTurn = TRACE_EVENTS || traceAccountEnabled(auth.authenticated ? auth.email : null);
   if (!auth.authenticated || !auth.email) {
     return new Response(JSON.stringify({ error: auth.error || 'Unauthorized' }), {
       status: 401,
@@ -896,6 +906,8 @@ export async function POST(request: NextRequest) {
         const systemPrompt = SYSTEM_PROMPT_TEMPLATE.replace('{today}', today).replace('{userProfile}', userProfileBlock)
           // The least-competition / where-to-start method (Claude + MCP's), for standard answers too (same tools).
           + `\n\n${COMPETITION_AND_START_PLAYBOOK}`
+          // Date kinds, thin results inside the reporting lag, channels no platform can see (Eric, 2026-11-28).
+          + `\n\n${ANSWER_TRUST_RULES}`
           + hostContract
           + rulesBlock;
         // Step 2–8: self-report → pathways → vehicles → market size → contacts → web gap → write-up.
@@ -949,12 +961,26 @@ export async function POST(request: NextRequest) {
         const sectionedDocument = sectionedRoute.route === 'document';
         const plannerBuildsDocuments = vaultDocEnabledFor('generate', auth.email) && (isDocumentCreationRequest(customerWords) || sectionedDocument);
         let plannerDocumentText: string | null = null;
-        if (isVaultChatDocumentsEnabled(auth.email) && profileEmail && body.sessionId === sessionId) {
-          const loaded = await loadChatDocumentTexts(getSupabase(), { sessionId, ownerEmail: profileEmail });
-          if (loaded.ok) {
-            documentContext = buildDocumentContext(loaded.value, customerWords);
-            if (plannerBuildsDocuments) plannerDocumentText = buildPlannerDocumentContext(loaded.value, customerWords);
-          } else documentsNotice = `documents:${loaded.reason}`;
+        if (isVaultChatDocumentsEnabled(auth.email) && profileEmail) {
+          // This conversation's uploads, plus any Vault documents picked from My Documents for this question
+          // (never in card chat). Both are read by the acting-scope owner; a picked id from another account matches
+          // nothing. Same fenced, budgeted context either way.
+          const docs: ChatDocumentText[] = [];
+          if (body.sessionId === sessionId) {
+            const loaded = await loadChatDocumentTexts(getSupabase(), { sessionId, ownerEmail: profileEmail });
+            if (loaded.ok) docs.push(...loaded.value);
+            else documentsNotice = `documents:${loaded.reason}`;
+          }
+          const pickedIds = cardCtx ? [] : parsePickedVaultDocIds(body.vaultDocuments);
+          if (pickedIds.length) {
+            const picked = await loadVaultDocumentTextsByIds(getSupabase(), { ids: pickedIds, ownerEmail: profileEmail });
+            if (picked.ok) { for (const d of picked.value) if (!docs.some((x) => x.id === d.id)) docs.push(d); }
+            else documentsNotice = documentsNotice || `picked_documents:${picked.reason}`;
+          }
+          if (docs.length) {
+            documentContext = buildDocumentContext(docs, customerWords);
+            if (plannerBuildsDocuments) plannerDocumentText = buildPlannerDocumentContext(docs, customerWords);
+          }
         }
         if (documentContext) messages.push({ role: 'system', content: documentContext.block });
         // Connected files (CONNECTED_APPS, default off; never in card turns): files the customer picked from a
@@ -1299,8 +1325,8 @@ export async function POST(request: NextRequest) {
             ? createAppActionProposer({ surface: actionSurface, hasPro: chatPro, emit: (evt) => send(evt) })
             : null;
           const actionDefs = actions ? [proposeAppActionToolDef(actions.surface)] : [];
-          const privateDefs = [...TIER0_TOOL_DEFS, ...actionDefs, SEARCH_WEB_TOOL_DEF, ...(readPage ? [READ_WEB_PAGE_TOOL_DEF] : []), ...(myDocs ? [MY_DOCUMENTS_TOOL_DEF] : []), ...(genDoc ? [CREATE_DOCUMENT_TOOL_DEF] : []), ...(emailDraft ? [EMAIL_DRAFT_TOOL_DEF] : [])];
-          const privateNames = new Set([...TIER0_TOOL_NAMES, ...(actions ? [PROPOSE_APP_ACTION] : []), SEARCH_WEB, ...(readPage ? [READ_WEB_PAGE] : []), ...(myDocs ? [FIND_MY_DOCUMENTS] : []), ...(genDoc ? [CREATE_DOCUMENT] : []), ...(emailDraft ? [CREATE_EMAIL_DRAFT] : [])]);
+          const privateDefs = [...TIER0_TOOL_DEFS, ...actionDefs, SEARCH_WEB_TOOL_DEF, LAB_SUPPLIER_INFO_TOOL_DEF, SEARCH_DIBBS_TOOL_DEF, ...(readPage ? [READ_WEB_PAGE_TOOL_DEF] : []), ...(myDocs ? [MY_DOCUMENTS_TOOL_DEF] : []), ...(genDoc ? [CREATE_DOCUMENT_TOOL_DEF] : []), ...(emailDraft ? [EMAIL_DRAFT_TOOL_DEF] : [])];
+          const privateNames = new Set([...TIER0_TOOL_NAMES, ...(actions ? [PROPOSE_APP_ACTION] : []), SEARCH_WEB, LAB_SUPPLIER_INFO, SEARCH_DIBBS, ...(readPage ? [READ_WEB_PAGE] : []), ...(myDocs ? [FIND_MY_DOCUMENTS] : []), ...(genDoc ? [CREATE_DOCUMENT] : []), ...(emailDraft ? [CREATE_EMAIL_DRAFT] : [])]);
           const executor = createChatToolExecutor({
             userEmail: auth.email!,
             ...(actingScope.kind === 'client' ? { vaultEmail: actingScope.vaultEmail } : {}),
@@ -1322,6 +1348,8 @@ export async function POST(request: NextRequest) {
                     return r;
                   });
                 }
+                if (n === LAB_SUPPLIER_INFO) return makeLabDirectoryTool().execute(a);
+                if (n === SEARCH_DIBBS) return makeDibbsTool().execute(a);
                 if (readPage && n === READ_WEB_PAGE) return readPage.execute(a);
                 if (emailDraft && n === CREATE_EMAIL_DRAFT) return emailDraft.execute(a);
                 if (myDocs && n === FIND_MY_DOCUMENTS) {
@@ -1345,6 +1373,9 @@ export async function POST(request: NextRequest) {
             },
             // Card chat offers only its opportunity tools (narrowing; the policy still applies).
             ...(cardCtx ? { allowedToolNames: CARD_CHAT_TOOLS } : {}),
+            // App actions own saved-search writes on this turn: the direct (unconfirmed) schedule tools are not offered.
+            // Only where the confirmed save/update actions exist (the Map); /app keeps the direct alert tools.
+            ...(actions && actionOwnedWriteToolsFor(actions.surface) ? { blockedToolNames: actionOwnedWriteToolsFor(actions.surface)! } : {}),
             toolTimeoutMs: (n) => toolTimeoutMs(n, deadlines),
             // Research mode: SAM-backed tools read Mindy's caches only (zero live SAM calls).
             ...(researchTurn ? { samCacheOnly: true } : {}),
@@ -1402,6 +1433,11 @@ export async function POST(request: NextRequest) {
             const execOne = async (c: ResearchCall) => {
               const [r] = await executor.executeRound([{ id: c.id, function: { name: c.name, arguments: JSON.stringify(c.input ?? {}) } }], planner, { deadlineAt: rmStarted + RESEARCH_DEADLINE_MS });
               callLog.push({ tool: c.name, status: r.record.status, ms: r.record.latency_ms ?? 0, args: r.argsRedacted });
+              // Same evidence event as the standard path (preview, or an exact ASK_MINDY_TRACE_ACCOUNTS account): the benchmark and
+              // regression runners grade research answers against these tool results.
+              if (traceTurn) {
+                send({ type: 'trace', engine: 'research_mode', tools: [{ ...r.record, args: r.argsRedacted, result_excerpt: r.content.slice(0, TRACE_RESULT_CHARS), result_chars: r.content.length }] });
+              }
               if (r.record.tool === CREATE_DOCUMENT && r.record.status === 'success') {
                 const d = parseCreateDocumentDeliverables(r.content);
                 if (d) rmDeliverables.push(...d.files.map((f) => ({ format: f.format, document_id: f.document_id, ...(f.file_name ? { file_name: f.file_name } : {}), ...(f.version != null ? { version: f.version } : {}) })));
@@ -1470,6 +1506,33 @@ export async function POST(request: NextRequest) {
                 },
               });
               rmTrace.figure_check = { untraceable: grounded.untraceable, revised: grounded.revised, disclosed: grounded.disclosed };
+              // Claims checked in code against this turn's records (production recheck 2026-11-28): set-aside and
+              // share claims, "SBA-certified", coverage contradictions, ended contracts presented as current. One
+              // rewrite (tools off); a claim that survives gets a correction from the records at the top.
+              if (claimGuardEnabledFor(auth.email)) {
+                const claimEvidence = [...loop.evidence, ...attachedBlocks];
+                const first = checkClaims(grounded.text, claimEvidence, today);
+                if (first.length) {
+                  let text = grounded.text;
+                  try {
+                    const r = await client.messages.create({
+                      model, max_tokens: 16_000, system: researchSystemPrompt({ today, profileBlock: userProfileBlock, attachments: attachedBlocks }),
+                      messages: [{ role: 'user', content: `${claimRewriteNote(first)}\n\nANSWER TO REWRITE:\n${grounded.text}` }],
+                    }, { timeout: 90_000, maxRetries: 0 });
+                    const t = r.content.filter((b) => b.type === 'text').map((b) => (b as Anthropic.TextBlock).text).join('').trim();
+                    if (t) text = t;
+                  } catch { /* keep the grounded text; the correction lead below still applies */ }
+                  const still = checkClaims(text, claimEvidence, today);
+                  grounded.text = still.length ? `${claimCorrectionLead(still)}\n${text}` : text;
+                  // Every firing, for the beta firing-rate read: kind, the answer's words, what the record shows. No personal data.
+                  rmTrace.claim_check = {
+                    found: first.map((i) => `${i.kind}:${i.id ?? ''}`),
+                    corrected: still.length ? still.map((i) => `${i.kind}:${i.id ?? ''}`) : [],
+                    revised: text !== grounded.text || !still.length,
+                    firings: first.map((i) => ({ kind: i.kind, ...(i.id ? { contract: i.id } : {}), sentence: i.sentence ?? '', record: i.correction })),
+                  };
+                }
+              }
               if (rmDeliverables.length) { rmTrace.deliverables = { files: rmDeliverables }; send({ type: 'deliverables', files: rmDeliverables }); }
               if (rmReport) {
                 const rep = rmReport as { report_id: string | null; url: string | null; title: string; html: string };
@@ -1957,7 +2020,7 @@ export async function POST(request: NextRequest) {
                   toolOriginals.set(r.tool_call_id, stub);
                 }
               }
-              if (TRACE_EVENTS) {
+              if (traceTurn) {
                 send({
                   type: 'trace',
                   planner: turnTrace.planner,
@@ -2811,7 +2874,7 @@ export async function POST(request: NextRequest) {
         if (!groqRes || !groqRes.body) {
           const kind = answerTooLarge ? 'request_too_large' : 'answer_unavailable';
           turnTrace.notices.push(kind);
-          if (TRACE_EVENTS) {
+          if (traceTurn) {
             // Preview-only: which answer models failed and how (status + provider error code), so a staging
             // run can diagnose a failed turn. The customer-facing message below stays the fixed text.
             send({
@@ -3029,8 +3092,8 @@ export async function POST(request: NextRequest) {
           if (toSend) send({ type: 'token', content: toSend });
         }
         turnTrace.answer = { provider: usedProvider, model: usedModel, finish_reason: finishReason, fallback: answerFallback };
-        if (TRACE_EVENTS) {
-          // Verification aid (never on production, see TRACE_EVENTS): token usage per step so a staging run
+        if (traceTurn) {
+          // Verification aid (preview, or the trace account; see traceTurn): token usage per step so a staging run
           // can report real cost, plus the notices that show bounding / budget / fallback decisions.
           send({
             type: 'trace_usage',

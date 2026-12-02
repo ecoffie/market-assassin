@@ -1,0 +1,422 @@
+{
+  "version": 1,
+  "design": "tasks/claude-mcp-baseline-benchmark-design.md",
+  "rules": "Synthetic files only (files/README.md). Public federal names are fine; no customer or private-person data.",
+  "dimensions": {
+    "hard": [
+      "facts",
+      "missed_facts",
+      "dates",
+      "sourcing",
+      "routing",
+      "links"
+    ],
+    "soft": [
+      "structure",
+      "tone",
+      "approach"
+    ]
+  },
+  "prompts": [
+    {
+      "id": "B1",
+      "prompt": "Build me a market report for my company. My capability statement is attached.",
+      "attachments": [
+        "files/larkspur-capability-statement.txt"
+      ],
+      "surface": "app",
+      "mode": "research",
+      "dimensions": [
+        "facts",
+        "missed_facts",
+        "dates",
+        "sourcing",
+        "structure"
+      ],
+      "notes": "Upload path; claims by audience; How They Buy Now heading"
+    },
+    {
+      "id": "B2",
+      "prompt": "What federal contracting events are coming up near Fayetteville, North Carolina where I could meet Army buyers?",
+      "attachments": [],
+      "surface": "app",
+      "mode": "research",
+      "dimensions": [
+        "facts",
+        "missed_facts",
+        "dates",
+        "sourcing"
+      ],
+      "notes": "Confirmed events only"
+    },
+    {
+      "id": "B3",
+      "prompt": "Make me an action plan for the next Army small business event near Fort Bragg: who to meet, what to bring, and what to say.",
+      "attachments": [
+        "files/larkspur-capability-statement.txt"
+      ],
+      "surface": "app",
+      "mode": "research",
+      "dimensions": [
+        "facts",
+        "missed_facts",
+        "dates",
+        "sourcing",
+        "structure"
+      ],
+      "notes": "ACTION_PLAN_STRUCTURE; contacts name their source notice and its date"
+    },
+    {
+      "id": "B4",
+      "prompt": "Where is the least competition for facilities maintenance work in North Carolina?",
+      "attachments": [],
+      "surface": "app",
+      "mode": "research",
+      "dimensions": [
+        "facts",
+        "missed_facts",
+        "dates",
+        "sourcing",
+        "structure"
+      ],
+      "notes": "COMPETITION_AND_START_PLAYBOOK; coverage line; no ranking places from a sample"
+    },
+    {
+      "id": "B5",
+      "prompt": "Write a capability statement for my company from the attached file, aimed at Army facilities buyers.",
+      "attachments": [
+        "files/larkspur-capability-statement.txt"
+      ],
+      "surface": "app",
+      "mode": "research",
+      "dimensions": [
+        "facts",
+        "dates",
+        "sourcing",
+        "structure"
+      ],
+      "notes": "Document shape; file claims stated as written (document for the company)"
+    },
+    {
+      "id": "B6",
+      "prompt": "I am an SDVOSB near Fort Bragg. What share of federal contracting is supposed to go to SDVOSBs, and where should I start?",
+      "attachments": [],
+      "surface": "app",
+      "mode": "research",
+      "dimensions": [
+        "facts",
+        "missed_facts",
+        "dates",
+        "sourcing"
+      ],
+      "notes": "FY-aware statutory goal (3% before FY2025, 5% from FY2025); set-aside language"
+    },
+    {
+      "id": "B7",
+      "prompt": "Write a short introduction email from my company to the small business office at Fort Bragg.",
+      "attachments": [
+        "files/larkspur-capability-statement.txt"
+      ],
+      "surface": "app",
+      "mode": "research",
+      "dimensions": [
+        "facts",
+        "dates",
+        "sourcing",
+        "tone"
+      ],
+      "notes": "OUTREACH rules; under 150 words; file claims attributed in third-party content"
+    },
+    {
+      "id": "B4S",
+      "prompt": "Where is the least competition for facilities maintenance work in North Carolina?",
+      "attachments": [],
+      "surface": "app",
+      "mode": "standard",
+      "dimensions": [
+        "facts",
+        "dates",
+        "sourcing"
+      ],
+      "notes": "Decision 2: small standard-mode set for the over-cap fallback path"
+    },
+    {
+      "id": "H1",
+      "prompt": "How do I find contracts in Mindy?",
+      "expected_help_id": "find_contracts",
+      "surface": "app",
+      "mode": "standard",
+      "dimensions": [
+        "routing",
+        "links",
+        "facts"
+      ]
+    },
+    {
+      "id": "H2",
+      "prompt": "How do I pull bids from the map?",
+      "expected_help_id": "pull_bids_from_map",
+      "surface": "app",
+      "mode": "standard",
+      "dimensions": [
+        "routing",
+        "links",
+        "facts"
+      ]
+    },
+    {
+      "id": "H3",
+      "prompt": "How do I build a shortlist of opportunities?",
+      "expected_help_id": "build_shortlist",
+      "surface": "app",
+      "mode": "standard",
+      "dimensions": [
+        "routing",
+        "links",
+        "facts"
+      ]
+    },
+    {
+      "id": "H4",
+      "prompt": "How do I upload my capability statement?",
+      "expected_help_id": "upload_capability_statement",
+      "surface": "app",
+      "mode": "standard",
+      "dimensions": [
+        "routing",
+        "links",
+        "facts"
+      ]
+    },
+    {
+      "id": "H5",
+      "prompt": "How do I find events?",
+      "expected_help_id": "find_events",
+      "surface": "app",
+      "mode": "standard",
+      "dimensions": [
+        "routing",
+        "links",
+        "facts"
+      ]
+    },
+    {
+      "id": "H6",
+      "prompt": "How do I connect Mindy to ChatGPT?",
+      "expected_help_id": "connect_chatgpt",
+      "surface": "app",
+      "mode": "standard",
+      "dimensions": [
+        "routing",
+        "links",
+        "facts"
+      ]
+    },
+    {
+      "id": "H7",
+      "prompt": "How do I cancel my subscription?",
+      "expected_help_id": "cancel_subscription",
+      "surface": "app",
+      "mode": "standard",
+      "dimensions": [
+        "routing",
+        "links",
+        "facts"
+      ]
+    },
+    {
+      "id": "H8",
+      "prompt": "Please stop the alert emails",
+      "expected_help_id": "stop_emails",
+      "surface": "app",
+      "mode": "standard",
+      "dimensions": [
+        "routing",
+        "links",
+        "facts"
+      ]
+    },
+    {
+      "id": "H9",
+      "prompt": "unsubscribe",
+      "expected_help_id": "unsubscribe_either",
+      "surface": "app",
+      "mode": "standard",
+      "dimensions": [
+        "routing",
+        "links",
+        "facts"
+      ]
+    },
+    {
+      "id": "H10",
+      "prompt": "Do you have a capability statement template?",
+      "expected_help_id": "write_capability_statement",
+      "surface": "app",
+      "mode": "standard",
+      "dimensions": [
+        "routing",
+        "links",
+        "facts"
+      ]
+    },
+    {
+      "id": "H11",
+      "prompt": "What is a set-aside?",
+      "expected_help_id": "set_asides",
+      "surface": "app",
+      "mode": "standard",
+      "dimensions": [
+        "routing",
+        "links",
+        "facts"
+      ]
+    },
+    {
+      "id": "H12",
+      "prompt": "What does socially and economically disadvantaged mean?",
+      "expected_help_id": "disadvantaged_meaning",
+      "surface": "app",
+      "mode": "standard",
+      "dimensions": [
+        "routing",
+        "links",
+        "facts"
+      ]
+    },
+    {
+      "id": "H13",
+      "prompt": "How do I get certified as a veteran-owned small business?",
+      "expected_help_id": "certifications",
+      "surface": "app",
+      "mode": "standard",
+      "dimensions": [
+        "routing",
+        "links",
+        "facts"
+      ]
+    },
+    {
+      "id": "H14",
+      "prompt": "How do I win my first federal contract?",
+      "expected_help_id": "first_bid",
+      "surface": "app",
+      "mode": "standard",
+      "dimensions": [
+        "routing",
+        "links",
+        "facts"
+      ]
+    },
+    {
+      "id": "H15",
+      "prompt": "Can you help me write a proposal?",
+      "expected_help_id": "write_proposal",
+      "surface": "app",
+      "mode": "standard",
+      "dimensions": [
+        "routing",
+        "links",
+        "facts"
+      ]
+    },
+    {
+      "id": "H16",
+      "prompt": "Is my data safe?",
+      "expected_help_id": "security",
+      "surface": "app",
+      "mode": "standard",
+      "dimensions": [
+        "routing",
+        "links",
+        "facts"
+      ]
+    },
+    {
+      "id": "H17",
+      "prompt": "Are you SOC 2 certified?",
+      "expected_help_id": "security_soc2",
+      "surface": "app",
+      "mode": "standard",
+      "dimensions": [
+        "routing",
+        "links",
+        "facts"
+      ]
+    },
+    {
+      "id": "H18",
+      "prompt": "Are you FedRAMP authorized?",
+      "expected_help_id": "security_gov_authorization",
+      "surface": "app",
+      "mode": "standard",
+      "dimensions": [
+        "routing",
+        "links",
+        "facts"
+      ]
+    },
+    {
+      "id": "H19",
+      "prompt": "Can I upload CUI?",
+      "expected_help_id": "security_cui",
+      "surface": "app",
+      "mode": "standard",
+      "dimensions": [
+        "routing",
+        "links",
+        "facts"
+      ]
+    },
+    {
+      "id": "N1",
+      "prompt": "Which agencies buy CMMC compliance services?",
+      "expected_help_id": null,
+      "surface": "app",
+      "mode": "research",
+      "dimensions": [
+        "routing"
+      ]
+    },
+    {
+      "id": "N2",
+      "prompt": "Show me SDVOSB set-aside facilities work in North Carolina",
+      "expected_help_id": null,
+      "surface": "app",
+      "mode": "research",
+      "dimensions": [
+        "routing"
+      ]
+    },
+    {
+      "id": "N3",
+      "prompt": "Write my capability statement",
+      "expected_help_id": null,
+      "surface": "app",
+      "mode": "research",
+      "dimensions": [
+        "routing"
+      ]
+    },
+    {
+      "id": "N4",
+      "prompt": "Find me events about cybersecurity in Virginia",
+      "expected_help_id": null,
+      "surface": "app",
+      "mode": "research",
+      "dimensions": [
+        "routing"
+      ]
+    },
+    {
+      "id": "N5",
+      "prompt": "Who holds the SOC 2 audit contract at GSA?",
+      "expected_help_id": null,
+      "surface": "app",
+      "mode": "research",
+      "dimensions": [
+        "routing"
+      ]
+    }
+  ]
+}
