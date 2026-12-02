@@ -9,6 +9,7 @@ vi.mock('./CatalogTeaserFree', () => ({ default: () => <div data-testid="catalog
 vi.mock('./TeamPanel', () => ({ default: () => <div data-testid="team-panel">Team</div> }));
 vi.mock('./OsbpSmbResearchPanel', () => ({ default: () => <div data-testid="osbp-panel">OSBP</div> }));
 vi.mock('./MindyChatPanel', () => ({ default: () => <div data-testid="chat-panel">Chat</div> }));
+vi.mock('./PricingIntelPanel', () => ({ default: () => <div data-testid="pricing-panel">Pricing</div> }));
 
 import PanelContainer, { tabTipsPanelId } from './index';
 import { getTabTips } from '@/lib/app/tab-tips';
@@ -52,6 +53,22 @@ describe('PanelContainer tab tips', () => {
     expect(panelEl).not.toBeNull();
     expect(replayRow!.compareDocumentPosition(panelEl!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(document.querySelectorAll('[data-testid="tab-coach"]')).toHaveLength(1);
+  });
+
+  it('ON: the mounted coach closes with its X or a click outside, and stays closed for that tab', async () => {
+    vi.stubEnv('NEXT_PUBLIC_TAB_TIPS', 'on');
+    const box = () => document.querySelector('[data-testid="tab-coach"]');
+    await render();
+    await act(async () => { (document.querySelector('[data-testid="tab-coach-close"]') as HTMLElement).click(); });
+    expect(box()).toBeNull();
+    // Another tab auto-plays; a click on the page outside the hint closes it.
+    await render({ activePanel: 'pricing' });
+    expect(box()).not.toBeNull();
+    await act(async () => { host.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true })); });
+    expect(box()).toBeNull();
+    // Back on Forecasts: remembered, no replay on its own.
+    await render();
+    expect(box()).toBeNull();
   });
 
   it('OFF (unset or any value but "on"): renders exactly the panel, as before', async () => {

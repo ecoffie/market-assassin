@@ -21,10 +21,13 @@
  *    replay on its own; the small "?" button replays it.
  *  - prefers-reduced-motion: no slide, pulse, nudge or smooth scroll.
  *  - Keyboard: Esc skips, Enter / ArrowRight go to the next step. Non-modal dialog; focus is never trapped.
+ *  - Always dismissible (customer onboarding call, 2026-12-01: users were stuck pressing Next): an X on every
+ *    step and the Tip screen, and a click anywhere outside the card closes it too. A click on the highlighted
+ *    element (doing the step) or the "?" button does not. Every way out is remembered like Skip.
  */
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowDown, ArrowUp, HelpCircle } from 'lucide-react';
+import { ArrowDown, ArrowUp, HelpCircle, X } from 'lucide-react';
 import {
   TAB_TIPS_DEFAULT_TITLE,
   TAB_TIPS_IFRAME_PANELS,
@@ -281,6 +284,22 @@ export default function TabCoach({ panelId, tips }: { panelId: string; tips: Tab
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onTip, finish, next]);
 
+  // Click outside the card closes it (remembered, like Skip). The overlay is pointer-events:none, so the
+  // press lands on the page; capture phase, so a panel that stops propagation cannot keep the coach open.
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (e: Event) => {
+      const t = e.target;
+      if (!(t instanceof Node)) return;
+      if (boxRef.current?.contains(t) || replayRef.current?.contains(t)) return;
+      const highlighted = anchor ? findTabCoachAnchor(anchor, boxRef.current) : null;
+      if (highlighted && highlighted.contains(t)) return; // doing the step keeps the hint
+      finish();
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return () => document.removeEventListener('pointerdown', onPointerDown, true);
+  }, [open, anchor, finish]);
+
   if (phase === null) return null;
 
   const replayButton = (
@@ -375,9 +394,21 @@ export default function TabCoach({ panelId, tips }: { panelId: string; tips: Tab
       >
         <div className="flex items-center justify-between gap-3">
           <h2 id={titleId} className={`text-base font-bold leading-snug ${COACH_CLASSES.title}`} style={{ fontFamily: COACH_SERIF, letterSpacing: '-0.01em' }} data-testid="tab-coach-title">{title}</h2>
-          <span className={`shrink-0 text-xs ${COACH_CLASSES.muted}`} data-testid="tab-coach-progress">
-            {onTip ? 'Tip' : `${index + 1} of ${steps.length}`}
-          </span>
+          <div className="flex shrink-0 items-center gap-1">
+            <span className={`text-xs ${COACH_CLASSES.muted}`} data-testid="tab-coach-progress">
+              {onTip ? 'Tip' : `${index + 1} of ${steps.length}`}
+            </span>
+            <button
+              type="button"
+              onClick={finish}
+              aria-label="Close"
+              title="Close"
+              data-testid="tab-coach-close"
+              className={`-mr-1.5 inline-flex h-7 w-7 items-center justify-center rounded-lg transition-colors ${COACH_CLASSES.skip}`}
+            >
+              <X className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+            </button>
+          </div>
         </div>
         <p id={textId} aria-live="polite" className="mt-2 break-words leading-relaxed" data-testid="tab-coach-text">
           {onTip

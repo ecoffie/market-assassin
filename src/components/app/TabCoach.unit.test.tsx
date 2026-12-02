@@ -207,6 +207,44 @@ describe('TabCoach', () => {
     expect(q('tab-coach-ring')).toBeNull();
   });
 
+  it('an X close button is on every step and on the Tip screen, and closing is remembered', async () => {
+    await mount();
+    const x = q('tab-coach-close')!;
+    expect(x).not.toBeNull();
+    expect(x.getAttribute('aria-label')).toBe('Close');
+    await click('tab-coach-next');
+    await click('tab-coach-next');
+    await click('tab-coach-next');
+    expect(progress()).toBe('Tip');
+    expect(q('tab-coach-close')).not.toBeNull(); // the Tip screen has no Skip, but always an X
+    await click('tab-coach-close');
+    expect(coach()).toBeNull();
+    expect(window.localStorage.getItem(tabTipsStorageKey('forecasts'))).toBe('1');
+    act(() => root.unmount());
+    root = createRoot(host);
+    await mount();
+    expect(coach()).toBeNull();
+  });
+
+  it('clicking outside the hint closes it and remembers; clicks inside it or on the highlighted element do not', async () => {
+    const target = addTarget('t-filters');
+    await mount();
+    const press = async (el: Element) => {
+      await act(async () => { el.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true })); });
+    };
+    await press(q('tab-coach-text')!);
+    expect(coach()).not.toBeNull();
+    await press(target); // following the step on the highlighted control keeps the hint
+    expect(coach()).not.toBeNull();
+    await press(q('tab-coach-replay')!);
+    expect(coach()).not.toBeNull();
+    const page = document.createElement('main');
+    document.body.appendChild(page);
+    await press(page);
+    expect(coach()).toBeNull();
+    expect(window.localStorage.getItem(tabTipsStorageKey('forecasts'))).toBe('1');
+  });
+
   it('keyboard: Enter / ArrowRight advance, Esc skips; typing in a field is left alone', async () => {
     await mount();
     await key('ArrowRight');
