@@ -178,15 +178,75 @@ function prevWord(body, index) {
   return body.slice(i + 1, end + 1).toUpperCase();
 }
 
+function wordEndingAt(body, index) {
+  if (!/[A-Za-z_]/.test(body[index] ?? '')) return '';
+  if (index + 1 < body.length && /[A-Za-z0-9_]/.test(body[index + 1])) return '';
+  let i = index;
+  while (i >= 0 && /[A-Za-z_]/.test(body[i])) i--;
+  return body.slice(i + 1, index + 1);
+}
+
+/** Drop parenthesized OR groups so a leftover equality is one the planner can still hash. */
+function withoutOrGroups(text) {
+  const flat = stripSubqueries(text);
+  let out = '';
+  for (let i = 0; i < flat.length; i++) {
+    if (flat[i] === '(') {
+      const close = matchParen(flat, i);
+      if (close > i && splitOr(flat.slice(i + 1, close)).length >= 2) {
+        i = close;
+        continue;
+      }
+    }
+    out += flat[i];
+  }
+  return out;
+}
+
+/**
+ * The ON/WHERE/HAVING text around this paren, with the paren itself removed.
+ * A cross-alias equality that remains is an independent hash key.
+ */
+function hasIndependentHashKey(body, open, close) {
+  let depth = 0;
+  let start = 0;
+  for (let i = open - 1; i >= 0; i--) {
+    if (body[i] === ')') depth++;
+    else if (body[i] === '(') {
+      if (depth === 0) { start = i + 1; break; }
+      depth--;
+    } else if (depth === 0 && /^(WHERE|ON|HAVING|SELECT|FROM|GROUP|ORDER|LIMIT|UNION|WINDOW)$/i.test(wordEndingAt(body, i))) {
+      start = i + 1;
+      break;
+    }
+  }
+  depth = 0;
+  let end = body.length;
+  for (let i = close + 1; i < body.length; i++) {
+    if (body[i] === '(') depth++;
+    else if (body[i] === ')') {
+      if (depth === 0) { end = i; break; }
+      depth--;
+    } else if (depth === 0 && /^(GROUP|ORDER|LIMIT|UNION|WINDOW|SELECT)\b/i.test(body.slice(i)) && (i === 0 || !/[A-Za-z0-9_]/.test(body[i - 1]))) {
+      end = i;
+      break;
+    }
+  }
+  const remainder = `${body.slice(start, open)} ${body.slice(close + 1, end)}`;
+  return hasCrossAliasEq(withoutOrGroups(remainder));
+}
+
 /**
  * An OR whose equality `a.col = b.col` is only in some branches cannot be hashed when that OR
- * constrains the join (WHERE / AND / OR / ON / HAVING). A SELECT-list expression such as
- * `(a.id = b.id OR a.active) AS matches` is not a join predicate. FILTER (WHERE ...) is a row predicate.
+ * is the join's only cross-table equality (WHERE / AND / OR / ON / HAVING / NOT). A separate
+ * `a.id = b.id AND (a.category = b.category OR a.active)` keeps the hash key. A SELECT-list
+ * expression such as `(a.id = b.id OR a.active) AS matches` is not a join predicate.
+ * FILTER (WHERE ...) is a row predicate.
  */
 export function orJoinHits(body) {
   const spans = filterSpans(body);
   const inFilter = (i) => spans.some(([a, b]) => i >= a && i <= b);
-  const predicate = new Set(['WHERE', 'AND', 'OR', 'ON', 'HAVING']);
+  const predicate = new Set(['WHERE', 'AND', 'OR', 'ON', 'HAVING', 'NOT']);
   const hits = [];
   const seen = new Set();
   for (let i = 0; i < body.length; i++) {
@@ -198,6 +258,7 @@ export function orJoinHits(body) {
     if (parts.length < 2) continue;
     const flags = parts.map(hasCrossAliasEq);
     if (!(flags.some(Boolean) && flags.some((f) => !f))) continue;
+    if (hasIndependentHashKey(body, i, close)) continue;
     const sample = inner.replace(/\s+/g, ' ').trim().slice(0, 160);
     if (seen.has(sample)) continue;
     seen.add(sample);
@@ -293,6 +354,20 @@ FROM a
 JOIN b ON a.id = b.a_id;`;
   if (viewHits(projection).length) failures.push('a SELECT-list OR was flagged as an or-join');
   else console.log('✓ a SELECT-list (a.id = b.id OR a.active) is not a join predicate');
+
+  const hashed = `CREATE VIEW public.example AS
+SELECT a.id
+FROM a
+JOIN b ON a.id = b.a_id AND (a.category = b.category OR a.active);`;
+  if (viewHits(hashed).some((h) => h.hit.startsWith('or-join'))) failures.push('an OR beside an independent join equality was flagged');
+  else console.log('✓ ON a.id = b.a_id AND (a.category = b.category OR a.active) keeps its hash key');
+
+  const onlyOr = `CREATE VIEW public.example AS
+SELECT a.id
+FROM a
+JOIN b ON (a.id = b.a_id OR a.active);`;
+  if (!viewHits(onlyOr).some((h) => h.hit.startsWith('or-join'))) failures.push('an OR that is the whole join condition was not flagged');
+  else console.log('✓ ON (a.id = b.a_id OR a.active) is flagged');
 
   if (failures.length) {
     console.error(`✗ audit-view-shape self-test: ${failures.length} failure(s)`);
