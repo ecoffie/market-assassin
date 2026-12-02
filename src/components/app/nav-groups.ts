@@ -360,6 +360,18 @@ export function panelDef(panel: AppPanel): NavPanelDef | undefined {
   return NAV_PANELS[panel];
 }
 
+/**
+ * `/app?panel=<id>` for a panel that lives on its OWN route (e.g. micc-mrr → /app/market-research) and is not rendered
+ * inside /app: the route to send the visitor to. null for every in-app panel and every unknown id, so those keep
+ * today's handling. Only same-origin paths from this file's own table are ever returned (never the query value).
+ */
+export function dedicatedRouteForPanelParam(panelParam: string | null | undefined, inAppPanels: ReadonlySet<string>): string | null {
+  if (!panelParam || inAppPanels.has(panelParam)) return null;
+  if (!Object.prototype.hasOwnProperty.call(NAV_PANELS, panelParam)) return null;
+  const href = NAV_PANELS[panelParam as AppPanel]?.href;
+  return typeof href === 'string' && href.startsWith('/') && !href.startsWith('//') ? href : null;
+}
+
 /** prototypeOnly panels are HIDDEN (not just locked) unless the account is allowlisted. */
 export function isPanelVisible(panel: AppPanel, ctx: NavAccessContext): boolean {
   const def = panelDef(panel);

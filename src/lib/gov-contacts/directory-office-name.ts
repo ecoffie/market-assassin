@@ -1,3 +1,4 @@
+import { cronOutcomeHttpStatus } from '@/lib/cron-self-report';
 import { createClient } from '@supabase/supabase-js';
 
 /**
@@ -10,15 +11,43 @@ export interface DirectoryOfficeName {
   source: 'sam_office_name' | 'fpds_office_name';
 }
 
+/** A stored value that is only the office code is not a name. */
+export function nameThatIsNotTheCode(code: string | null | undefined, raw: string | null | undefined): string {
+  const name = (raw ?? '').trim();
+  if (!name) return '';
+  const key = (code ?? '').trim();
+  if (key && name.toUpperCase() === key.toUpperCase()) return '';
+  return name;
+}
+
 export function directoryOfficeName(row: {
+  dodaac?: string | null;
   sam_office_name?: string | null;
   office_name?: string | null;
 } | null | undefined): DirectoryOfficeName | null {
-  const sam = row?.sam_office_name?.trim() ?? '';
+  const sam = nameThatIsNotTheCode(row?.dodaac, row?.sam_office_name);
   if (sam) return { name: sam, source: 'sam_office_name' };
-  const fpds = row?.office_name?.trim() ?? '';
+  const fpds = nameThatIsNotTheCode(row?.dodaac, row?.office_name);
   if (fpds) return { name: fpds, source: 'fpds_office_name' };
   return null;
+}
+
+/**
+ * Pass 1 can write historical names while a later pass throws. That run is not a
+ * success. The verdict matches what the route writes onto cron_jobs on main (#2837):
+ * a failed current-name or early-signal pass is `partial` (503), and the response
+ * says the same thing instead of HTTP 200 success: true.
+ */
+export function directoryRefreshOutcome(input: {
+  samNamesError: string | null;
+  earlySignalError?: string | null;
+}): { success: boolean; httpStatus: number; cronOutcome: 'success' | 'partial'; disclosure: string } {
+  const failures = [
+    input.samNamesError && `sam_office_name: ${input.samNamesError}`,
+    input.earlySignalError && `early_signal: ${input.earlySignalError}`,
+  ].filter(Boolean) as string[];
+  if (!failures.length) return { success: true, httpStatus: 200, cronOutcome: 'success', disclosure: '' };
+  return { success: false, httpStatus: cronOutcomeHttpStatus('partial'), cronOutcome: 'partial', disclosure: failures.join('; ').slice(0, 500) };
 }
 
 /**
