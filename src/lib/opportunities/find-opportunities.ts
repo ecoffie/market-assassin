@@ -76,7 +76,6 @@ import {
   holderSignalWhy,
   buyerNameWhy,
   relatedCodeWhy,
-  designServiceWhy,
   purchaseTypeFor,
   productNote,
   companyCodeWhy,
@@ -1243,7 +1242,6 @@ async function queryComingBack(
           ? holderSignalWhy(phraseBack, r as { incumbent_name?: string; naics_code?: string; psc_code?: string })
           : basis[0] === 'buyer_name' ? buyerNameWhy(phraseBack)
           : basis[0] === 'related_market_code' ? relatedCodeWhy(phraseBack, r as { naics_code?: string; naics_description?: string })
-          : basis[0] === 'design_service_code' ? designServiceWhy(phraseBack, r as { psc_code?: string })
           : evidenceWhy(cls, phraseBack) + productNote(r.psc_code),
       identity: { kind: 'contract_id', id: String(r.contract_id || '') },
       ...(cls ? { evidence_class: cls } : {}),
