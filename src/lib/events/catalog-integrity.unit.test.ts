@@ -74,6 +74,7 @@ describe('federal events catalog integrity', () => {
       start: '2026-12-08',
       end: '2026-12-09',
       location: 'Huntington Convention Center, Cleveland, OH',
+      state: 'OH', // structured venue state for the location filter (2026-11-27)
       registration_url: 'https://portal.vetbiz.va.gov/nvsbe/2026/reg-fees/',
       verified_at: '2026-11-07',
       source_url: 'https://www.va.gov/osdbu/nvsbe/',
@@ -87,7 +88,9 @@ describe('federal events catalog integrity', () => {
   });
 
   it('one-off events are not labelled annual', () => {
-    const dot = getFederalEventSeries({ query: 'DOT Veteran-Owned Small Business Summit' }).series[0];
-    expect(dot.cadence).toMatch(/^dated event/);
+    // The DOT VOSB Summit (held 2026-11-19) left the catalog; the remaining one-off is GSA's Dec 15 cloud webinar.
+    const gsa = getFederalEventSeries({ query: 'Cloud Small Business on the GSA Multiple Award Schedule' }).series[0];
+    expect(gsa.name).toMatch(/Cloud Small Business/);
+    expect(gsa.cadence).toMatch(/^dated event/);
   });
 });

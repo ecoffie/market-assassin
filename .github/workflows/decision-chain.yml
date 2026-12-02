@@ -7,6 +7,9 @@ name: decision-chain
 
 on:
   pull_request:
+    # labeled/unlabeled: the allowlist ratchet reads the PR's labels from the event payload, and a re-run reuses the
+    # ORIGINAL payload, so without these a reviewer's `allowlist-growth-reviewed` label was only seen after the next push.
+    types: [opened, synchronize, reopened, labeled, unlabeled]
   push:
     branches: [main]
   deployment_status:
@@ -39,6 +42,11 @@ jobs:
         env:
           RUN_LIVE_BQ_TESTS: '1'
         run: npm run test:unit
+
+      # Data-integrity gates (docs/agents/data-integrity.md): unknown-is-never-zero, swallowed errors, rank-then-filter,
+      # 1,000-row truncation. Each baselines existing debt; only NEW violations fail. Static, no network.
+      - name: Data-integrity gates
+        run: node scripts/data-integrity-gates.mjs
 
       # BigQuery safety: an ordinary build must make zero live BigQuery calls. CI has no KV,
       # so every cache miss exercises the guard (src/lib/bigquery/guard.ts). Credentials are
