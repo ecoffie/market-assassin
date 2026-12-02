@@ -27,17 +27,17 @@ describe('a permission prompt on Eric’s Mac is a needs-Eric item', () => {
   });
 });
 
-describe('the Needs you count: batch plus a pending Mac prompt; unknown is never zero', () => {
-  const batch = (n: number) => ({ items: Array.from({ length: n }, (_, i) => ({ pr: '#' + i })), say: null });
-  it('no batch report and no prompt stays null, not 0', () => {
-    expect(needsTotal({ needs_you_reported: false, agents: {} }, NOW)).toBeNull();
+describe('the Needs you count: owner decisions plus a pending Mac prompt; unknown is never zero', () => {
+  const owners = (n: number) => ({ github_mode: 'token', gh: { ok: true, merged: [] }, items: Array.from({ length: n }, (_, i) => ({ pr: '#' + i, bucket: 'owner' })) });
+  it('GitHub not read and no prompt stays null, not 0', () => {
+    expect(needsTotal({ agents: {} }, NOW)).toBeNull();
   });
-  it('a pending prompt alone counts 1, even with no batch report', () => {
-    expect(needsTotal({ needs_you_reported: false, agents: local('waiting', ASK) }, NOW)).toBe(1);
+  it('a pending prompt alone counts 1, even when GitHub was not read', () => {
+    expect(needsTotal({ agents: local('waiting', ASK) }, NOW)).toBe(1);
   });
-  it('adds to a fresh batch; a heartbeat batch with nothing waiting plus no prompt is 0', () => {
-    expect(needsTotal({ needs_you_reported: true, batch: batch(2), agents: local('waiting', ASK) }, NOW)).toBe(3);
-    expect(needsTotal({ needs_you_reported: true, batch: batch(0), agents: local('idle', 'done') }, NOW)).toBe(0);
+  it('adds to owner decisions; a read feed with nothing waiting and no prompt is 0', () => {
+    expect(needsTotal({ ...owners(2), agents: local('waiting', ASK) }, NOW)).toBe(3);
+    expect(needsTotal({ ...owners(0), agents: local('idle', 'done') }, NOW)).toBe(0);
   });
   it('a new prompt while the page is open alerts; the tab title reads "(1) Needs you · Mindy Orbital"', () => {
     expect(nextAlert(null, 1, true).alert).toBe(true);

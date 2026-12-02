@@ -8,6 +8,11 @@
 import { getReadClient } from '@/lib/supabase/server-clients';
 import { isRevert } from '@/lib/ops/process-benchmarks';
 import { deriveStations, sessionFromMessage, stationForSession, type DerivedStation, type HeadCommit, type MainCommit } from './stations';
+import { classifyMerge } from '@/lib/release/merge-tier';
+import { readCodexThread } from '@/lib/release/codex-thread';
+import { actionsCheckRuns, codexApproved, displayOwnerApproval, unresolvedChangesRequested, type OwnerCheck } from '@/lib/release/merge-gate';
+import { decisionBucket } from './buckets';
+import { newestVerify } from '@/lib/release/train';
 import { inProdFromProdCompare, nyDayStart, unavailable, type CredHealth, type CronSummary, type Gathered, type MergedPr, type OpenPr, type Shipped, type StatusRow, type Unavailable } from './state';
 
 const REPO = 'ecoffie/market-assassin';
@@ -31,20 +36,49 @@ function isMissingTable(err: { code?: string; message?: string } | null): boolea
   return !!err && (err.code === '42P01' || err.code === 'PGRST205' || /does not exist|could not find the table/i.test(err.message ?? ''));
 }
 
+async function prFiles(n: number): Promise<Array<{ filename: string; status: string; patch?: string }>> {
+  const out: Array<{ filename: string; status: string; patch?: string }> = [];
+  for (let page = 1; page <= 20; page++) {
+    const batch = await gh<Array<{ filename: string; status: string; patch?: string }>>(`repos/${REPO}/pulls/${n}/files?per_page=100&page=${page}`);
+    out.push(...batch);
+    if (batch.length < 100) break;
+  }
+  return out;
+}
+
 async function openPrs(withVerify: boolean): Promise<OpenPr[] | Unavailable> {
   try {
     const list = await gh<Array<{ number: number; title: string; draft: boolean; updated_at: string; head: { sha: string } }>>(`repos/${REPO}/pulls?state=open&sort=updated&direction=desc&per_page=40`);
     return await Promise.all(list.map(async (p, i) => {
       let verify: OpenPr['verify'] = 'unknown';
+      let owner_approval: OpenPr['owner_approval'] = 'unknown';
       if (withVerify && i < 20) try {
-        // the NEWEST non-skipped run decides
-        const runs = (await gh<{ check_runs: Array<{ id: number; name: string; status: string; conclusion: string | null; started_at: string | null }> }>(`repos/${REPO}/commits/${p.head.sha}/check-runs?check_name=verify&per_page=20`)).check_runs
-          .filter((c) => c.name === 'verify' && c.conclusion !== 'skipped' && c.conclusion !== 'neutral')
-          .sort((a, b) => (Date.parse(b.started_at ?? '') || 0) - (Date.parse(a.started_at ?? '') || 0) || b.id - a.id);
-        const v = runs[0];
-        verify = !v ? 'missing' : v.status !== 'completed' ? 'pending' : v.conclusion === 'success' ? 'success' : 'failure';
-      } catch { verify = 'unknown'; }
-      return { number: p.number, title: p.title, draft: p.draft, head_sha: p.head.sha, verify, updated_at: p.updated_at };
+        const runs: Array<{ id: number; name: string; status: string; conclusion: string | null; started_at: string | null; head_sha: string; app: { id: number; slug: string } | null }> = [];
+        for (let page = 1; page <= 10; page++) {
+          const batch = (await gh<{ check_runs: typeof runs }>(`repos/${REPO}/commits/${p.head.sha}/check-runs?per_page=100&page=${page}`)).check_runs;
+          runs.push(...batch);
+          if (batch.length < 100) break;
+        }
+        verify = newestVerify(actionsCheckRuns(runs));
+        const owner: OwnerCheck[] = runs.filter((r) => r.name === 'orbital/owner-approval').map((r) => ({ name: r.name, sha: r.head_sha, conclusion: r.conclusion, status: r.status, appId: r.app?.id ?? null, appSlug: r.app?.slug ?? null, startedAt: r.started_at, id: r.id }));
+        owner_approval = displayOwnerApproval(owner, { appId: process.env.GH_APP_ID || null, appSlug: process.env.GH_APP_SLUG || null });
+        const [files, mapped, pull] = await Promise.all([
+          prFiles(p.number),
+          readCodexThread(process.env.GITHUB_TOKEN ?? null, REPO, p.number),
+          gh<{ mergeable: boolean | null; mergeable_state: string | null; user?: { login?: string }; labels?: Array<{ name: string }> }>(`repos/${REPO}/pulls/${p.number}`),
+        ]);
+        const merge = classifyMerge(files.map((f) => ({ filename: f.filename, status: f.status, patch: f.patch })), (pull.labels ?? []).map((l) => l.name));
+        const author = pull.user?.login ?? '';
+        const decided = decisionBucket({
+          verify, draft: p.draft, mergeable: pull.mergeable, behind: pull.mergeable_state === 'behind',
+          changesRequested: unresolvedChangesRequested(mapped, p.head.sha) !== null,
+          independentReview: mapped.some((r) => r.state === 'APPROVED' && r.commitId === p.head.sha && r.login.toLowerCase() !== author.toLowerCase()),
+          codexApproved: codexApproved(mapped, null, p.head.sha).ok,
+          tier: merge.tier, needsCodex: merge.needsCodex, needsOwner: merge.needsOwner, ownerApproval: owner_approval,
+        });
+        return { number: p.number, title: p.title, draft: p.draft, head_sha: p.head.sha, verify, owner_approval, bucket: decided.bucket, outstanding: decided.outstanding, tier_reason: decided.tierReason, updated_at: p.updated_at };
+      } catch { verify = 'unknown'; owner_approval = 'unknown'; }
+      return { number: p.number, title: p.title, draft: p.draft, head_sha: p.head.sha, verify, owner_approval, updated_at: p.updated_at };
     }));
   } catch (e) {
     return unavailable(`GitHub open PRs: ${(e as Error).message}`);

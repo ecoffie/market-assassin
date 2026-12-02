@@ -59,8 +59,8 @@ describe('a second line only for real work', () => {
     expect(hasWorkLine({ job: '#2761 follow-ups' }, 'unknown')).toBe(true); // stale status, real PR
   });
   it('"not visible on GitHub", no job, or an unknown status without a PR: name and dot only', () => {
-    expect(hasWorkLine({ job: 'Work not visible on GitHub — reported by Release Bay' }, 'idle')).toBe(false);
-    expect(hasWorkLine({ job: 'Work not visible on GitHub — reported by Release Bay' }, 'unknown')).toBe(false);
+    expect(hasWorkLine({ job: 'Work not visible on GitHub — reported by Max (Grok Bot)' }, 'idle')).toBe(false);
+    expect(hasWorkLine({ job: 'Work not visible on GitHub — reported by Max (Grok Bot)' }, 'unknown')).toBe(false);
     expect(hasWorkLine(null, 'unknown')).toBe(false);
     expect(hasWorkLine({ job: '' }, 'working')).toBe(false);
     expect(hasWorkLine({ job: 'No report' }, 'unknown')).toBe(false);
