@@ -65,6 +65,16 @@ describe('TrialRepeatGuard', () => {
     expect(trialNav.go).toHaveBeenCalledWith(TRIAL_AGAIN_URL);
   });
 
+  it('lets a signed-in (free) member through to checkout even after a trial was recorded in this browser', async () => {
+    // Regression 2026-12-02: a free member was looped to "create your account" on /app/signup.
+    window.localStorage.setItem(TRIAL_STARTED_KEY, String(Date.now() - 60_000));
+    window.localStorage.setItem('mi_beta_auth_token', 'signed-in-token');
+    await mountAt('/pricing');
+    const ev = clickLink(PRO_TRIAL_MONTHLY);
+    expect(ev.defaultPrevented).toBe(false);
+    expect(trialNav.go).not.toHaveBeenCalled();
+  });
+
   it('lets the first trial click through', async () => {
     await mountAt('/pricing');
     const ev = clickLink(PRO_TRIAL_MONTHLY);

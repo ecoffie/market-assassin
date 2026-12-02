@@ -12,6 +12,9 @@
  *     /app/signup?paid=1&again=1 (finish creating the account) instead of opening Stripe again.
  *   - The signup page offers "Starting a trial for someone else?", which clears the record.
  *
+ * Signed-in browsers are never redirected (hasSignedInSession): they already have an account, and a
+ * signed-in user who still sees a trial button is on the Free plan and must be able to reach checkout.
+ *
  * Browser storage only: a different device or browser is not covered, and storage errors (private
  * mode) simply mean no guard.
  */
@@ -57,6 +60,17 @@ export function markTrialStarted(storage: KV, now: number = Date.now()): void {
 
 export function clearTrialStarted(storage: KV): void {
   try { storage.removeItem(TRIAL_STARTED_KEY); } catch { /* storage blocked */ }
+}
+
+/**
+ * True when this browser holds a signed-in Mindy session (the same token /pricing sends to
+ * /api/app/me). The guard covers the gap BEFORE sign-in only: a signed-in Pro / Team / trial account
+ * never sees a trial button, so a signed-in user who clicks one is on the Free plan, and "finish
+ * creating your account" is a dead end for them — they already have one (2026-12-02: a free member
+ * reported "Not able to upgrade from the free plan" from /app/signup). Let them reach checkout.
+ */
+export function hasSignedInSession(storage: Pick<Storage, 'getItem'>): boolean {
+  try { return !!storage.getItem('mi_beta_auth_token'); } catch { return false; }
 }
 
 export function trialStartedRecently(storage: KV, now: number = Date.now()): boolean {

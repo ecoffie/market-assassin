@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PRO_TRIAL_ANNUAL, PRO_TRIAL_MONTHLY, TEAM_TRIAL_MONTHLY } from '@/components/public-site/pricing/app-plan-links';
 import {
-  clearTrialStarted, isPostCheckoutPage, isTrialCheckoutHref, markTrialStarted, TRIAL_STARTED_KEY, trialStartedRecently,
+  clearTrialStarted, hasSignedInSession, isPostCheckoutPage, isTrialCheckoutHref, markTrialStarted, TRIAL_STARTED_KEY, trialStartedRecently,
 } from './trial-repeat-guard';
 
 function mem() {
@@ -59,5 +59,15 @@ describe('trial started record', () => {
     expect(() => markTrialStarted(blocked)).not.toThrow();
     expect(() => clearTrialStarted(blocked)).not.toThrow();
     expect(trialStartedRecently(blocked)).toBe(false);
+  });
+});
+
+describe('hasSignedInSession', () => {
+  it('is true only when the Mindy session token is present, and never throws', () => {
+    const s = mem();
+    expect(hasSignedInSession(s)).toBe(false);
+    s.setItem('mi_beta_auth_token', 'tok');
+    expect(hasSignedInSession(s)).toBe(true);
+    expect(hasSignedInSession({ getItem: () => { throw new Error('blocked'); } })).toBe(false);
   });
 });

@@ -7,7 +7,7 @@
  */
 import { useEffect } from 'react';
 import { usePathname } from 'next/navigation';
-import { isPostCheckoutPage, isTrialCheckoutHref, markTrialStarted, TRIAL_AGAIN_URL, trialNav, trialStartedRecently } from '@/lib/billing/trial-repeat-guard';
+import { hasSignedInSession, isPostCheckoutPage, isTrialCheckoutHref, markTrialStarted, TRIAL_AGAIN_URL, trialNav, trialStartedRecently } from '@/lib/billing/trial-repeat-guard';
 
 export default function TrialRepeatGuard() {
   const pathname = usePathname();
@@ -28,7 +28,10 @@ export default function TrialRepeatGuard() {
       const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
       if (!a || !isTrialCheckoutHref(a.href)) return;
       let started = false;
-      try { started = trialStartedRecently(window.localStorage); } catch { started = false; }
+      try {
+        // A signed-in member already has an account: never send them to "create your account".
+        started = !hasSignedInSession(window.localStorage) && trialStartedRecently(window.localStorage);
+      } catch { started = false; }
       if (!started) return;
       e.preventDefault();
       e.stopPropagation();
