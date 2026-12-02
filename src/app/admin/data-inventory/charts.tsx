@@ -23,6 +23,7 @@ import {
   EyeOff, Hand, Lock, TrendingDown, TrendingUp, TriangleAlert, Users, Minus, LogIn, LogOut,
 } from 'lucide-react';
 import type { Dataset, FreshnessState, InventoryData, Observation, SurfaceState } from './types';
+import { attentionItems } from '@/lib/data-core/inventory-attention';
 
 // ── Tokens ──────────────────────────────────────────────────────────────────────
 export const BLUE = '#3987e5';
@@ -538,17 +539,8 @@ export function AwardWarehouseCard({ d }: { d: Dataset | undefined }) {
 // Attention items — "What needs attention, in one list?"
 // ═════════════════════════════════════════════════════════════════════════════
 export function AttentionItems({ data, onJump }: { data: InventoryData; onJump: (k: string) => void }) {
-  const items: Array<{ key: string; kind: string; text: string; target?: string }> = [];
-  for (const d of data.datasets) {
-    if (STATE_META[d.freshness.state].attention) items.push({ key: `f-${d.key}`, kind: STATE_META[d.freshness.state].label, text: d.label, target: d.key });
-    if (d.kind === 'source_corpus' && d.stored === 0) items.push({ key: `e-${d.key}`, kind: 'Empty', text: `${d.label} holds 0 rows`, target: d.key });
-    for (const s of d.freshness.schedules ?? []) {
-      if (['failed', 'not_yet_reproven', 'no_terminal_status'].includes(s.recurrence)) {
-        items.push({ key: `s-${s.job}`, kind: 'Collector', text: `${s.job}: ${s.recurrence.replace(/_/g, ' ')}`, target: d.key });
-      }
-    }
-  }
-  if (data.registryDebt.length) items.push({ key: 'debt', kind: 'Registry', text: `${data.registryDebt.length} control-plane counts disagree with measurement` });
+  // The same function the header count uses, so the two can never disagree.
+  const items = attentionItems(data);
   return (
     <Panel title="Attention items" question="What needs attention, in one list?">
       <ul className="max-h-[320px] space-y-1 overflow-y-auto">
@@ -556,7 +548,7 @@ export function AttentionItems({ data, onJump }: { data: InventoryData; onJump: 
           <li key={it.key}>
             <button type="button" disabled={!it.target} onClick={() => it.target && onJump(it.target)}
               className="flex w-full items-baseline gap-2 rounded px-1 py-0.5 text-left text-xs hover:bg-surface/40 disabled:hover:bg-transparent">
-              <span className="w-20 shrink-0 text-[10px] font-semibold uppercase tracking-wider text-amber-300">{it.kind}</span>
+              <span className="w-20 shrink-0 text-[10px] font-semibold uppercase tracking-wider text-amber-300">{it.badge}</span>
               <span className="text-ink-soft">{it.text}</span>
             </button>
           </li>

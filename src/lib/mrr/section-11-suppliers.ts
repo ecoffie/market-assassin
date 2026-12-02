@@ -156,6 +156,23 @@ function pickSocio(certs: string[] | undefined): string[] {
 }
 
 /**
+ * The program names behind §11's socio-economic cell. The cell holds QUALIFIED labels ("8(a) (SBA-certified, record
+ * valid through …)", "WOSB (listed in SAM; …)") since #2608; a consumer that counts programs must parse them, not match
+ * the whole label (MRR audit 2026-11-30: §12 matched whole labels and printed "8(a) 0 · HUBZone 0 …" beside a §11 table
+ * listing those firms). Exact program match: "WOSB" never matches "EDWOSB".
+ */
+export function socioPrograms(labels: readonly string[] | undefined): string[] {
+  if (!Array.isArray(labels)) return [];
+  const out: string[] = [];
+  for (const l of labels) {
+    const t = String(l ?? '').trim();
+    const program = t.includes(' (') ? t.slice(0, t.indexOf(' (')).trim() : t;
+    if (SOCIO_LABELS.has(program) && !out.includes(program)) out.push(program);
+  }
+  return out;
+}
+
+/**
  * The §11 socio-economic cell, qualified (MRR audit, 2026-11-28). A bare "8(a), WOSB" in an acquisition document
  * reads as held certifications. Only a CURRENT dated SBA record says "SBA-certified"; everything else (an undated
  * HUBZone, a WOSB / SDVOSB / VOSB only listed in SAM, or no status from the source) says "listed in SAM; SBA
@@ -885,4 +902,35 @@ export async function buildSection11(
     limitations,
     ...supplierContractMeta(req, primaryNaics, args, depthCall, rawCount, true),
   };
+}
+
+/**
+ * MRR-07: the §11 header line on SAM size-data coverage for the NAICS and area, from the market-depth call's own
+ * size-status composition. It sits ABOVE the supplier table so a short or empty table reads as "SAM has little size data
+ * here", never "the market is empty". Unknown when the depth call failed or did not report the composition.
+ */
+export function sizeCoverageField(s11: Pick<Section11, 'calls'>, naicsIn?: string): GroundedField<string> {
+  const call = s11.calls.find((c) => c.tool === 'assess_market_depth');
+  const naics = naicsIn ?? (typeof call?.args?.naics === 'string' ? call.args.naics : undefined);
+  if (!call || !call.ok) {
+    return unknown('SAM size-data coverage was not reported: the market-depth check did not complete.', call ? [call.evidence] : undefined);
+  }
+  const r = (call.result ?? {}) as {
+    size_status_coverage?: number | null; small_status_y?: number; small_status_n?: number;
+    small_status_exception?: number; small_status_unknown?: number;
+  };
+  const cov = r.size_status_coverage;
+  const y = r.small_status_y, n = r.small_status_n, e = r.small_status_exception, u = r.small_status_unknown;
+  if (typeof cov !== 'number' || ![y, n, e, u].every((v) => typeof v === 'number')) {
+    return unknown('SAM size-data coverage was not reported by the market-depth check.', [call.evidence]);
+  }
+  const total = (y as number) + (n as number) + (e as number) + (u as number);
+  const pctText = `${(cov * 100).toFixed(cov > 0 && cov < 0.01 ? 1 : 0)}%`;
+  const parts = [
+    `SAM size data: a small-business size is stated for ${pctText} of the ${total.toLocaleString('en-US')} registered firm${total === 1 ? '' : 's'}${naics ? ` in NAICS ${naics}` : ''} in this area`,
+    `(small ${(y as number).toLocaleString('en-US')} · not small ${(n as number).toLocaleString('en-US')} · SBA size exception ${(e as number).toLocaleString('en-US')} · not stated ${(u as number).toLocaleString('en-US')}).`,
+  ];
+  if ((e as number) > 0) parts.push(`Firms under an SBA size exception are not evaluated against the exception standard here, so they are not counted as small.`);
+  if (cov < 0.5) parts.push('Most firms here have no usable size status in SAM, so a short or empty supplier table reflects missing size data, not an empty market.');
+  return value(parts.join(' '), call.evidence);
 }

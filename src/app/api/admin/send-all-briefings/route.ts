@@ -19,6 +19,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { createClient } from '@supabase/supabase-js';
 import { sendEmail } from '@/lib/send-email';
 import { fetchSamOpportunities, fetchSamOpportunitiesFromCache, SAMOpportunity } from '@/lib/briefings/pipelines/sam-gov';
+import { openSearchFailureReason } from '@/lib/alerts/open-search-failure';
 import agencySatData from '@/data/agency-sat-friendliness.json';
 import { MINDY_PREFERENCES_URL } from '@/lib/mindy/email-branding';
 
@@ -242,7 +243,7 @@ function getSupabase() {
   // 1. SAM.gov Opportunities for Daily Brief (ACTIVE solicitations)
   const SAM_API_KEY = process.env.SAM_API_KEY || '';
   let samOpportunities: SAMOpportunity[] = [];
-  let samDebug: { keyPresent: boolean; keyPrefix: string; fetchError?: string; totalRecords?: number } = {
+  let samDebug: { keyPresent: boolean; keyPrefix: string; totalRecords?: number } = {
     keyPresent: !!SAM_API_KEY,
     keyPrefix: SAM_API_KEY ? SAM_API_KEY.substring(0, 15) + '...' : 'NO KEY',
   };
@@ -256,12 +257,18 @@ function getSupabase() {
       naicsCodes: expandedNaics.slice(0, 10),
       limit: 50,
     });
+    if (samResult.queryStatus === 'error') {
+      return NextResponse.json({ success: false, error: openSearchFailureReason(samResult.queryError) }, { status: 503 });
+    }
     samOpportunities = samResult.opportunities;
     samDebug.totalRecords = samResult.totalRecords;
     console.log(`[SendAllBriefings] SAM.gov CACHE: ${samOpportunities.length} active opportunities found (total: ${samResult.totalRecords})`);
   } catch (err) {
     console.error('[SendAllBriefings] SAM.gov cache fetch error:', err);
-    samDebug.fetchError = err instanceof Error ? err.message : String(err);
+    return NextResponse.json({
+      success: false,
+      error: openSearchFailureReason({ message: err instanceof Error ? err.message : String(err) }),
+    }, { status: 503 });
   }
 
   // 2. USASpending for Weekly Deep Dive (RECOMPETE intel)

@@ -19,8 +19,11 @@
  *      (heuristic_obligated). A PIID that cannot be read unambiguously (for example a 9th
  *      character D, which is both schedules and IDIQs) stays "unresolved", never guessed.
  *
- * The warehouse carries no IDV rows (verified 2026-11-14: award_or_idv_flag and idv_type_code
- * are empty), which is why step 2 reads USASpending rather than joining in BigQuery.
+ * IDV rows in the warehouse (corrected 2026-11-29; the 2026-11-14 note that it "carries no IDV rows" is stale):
+ * the IDV identity columns were added on 2026-10-04 and FY2026 now holds 220,330 IDV rows (read-only W1,
+ * tasks/usaspending-live-vs-warehouse-audit-2026-11-29.md §2b). But rows loaded before that DDL and never re-pulled
+ * carry a NULL award_or_idv_flag (~28% of FY2026), so a BigQuery join would still miss vehicle types for older
+ * parents. Step 2 therefore keeps reading USASpending for the vehicle type until the identity backfills land.
  *
  * Registered in the shared registry for Ask Mindy only. Hidden from the public MCP catalog.
  */

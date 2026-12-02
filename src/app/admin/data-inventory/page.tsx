@@ -19,6 +19,7 @@
 
 import { useCallback, useState } from 'react';
 import type { Dataset, InventoryData, Kind, SurfaceState } from './types';
+import { attentionSummary } from '@/lib/data-core/inventory-attention';
 import {
   TipProvider, OwnedCompositionChart, PlatformHealthChart, CustomerCoverageChart, TransformationStack,
   FreshnessWall, StoredServedChart, AwardWarehouseCard, AttentionItems, MoatModel, ObservationPipeline, UeiCoverageCard,
@@ -94,7 +95,9 @@ export default function DataInventoryPage() {
   const u = data.upstreams;
   const now = new Date(data.generatedAt);
   const warehouse = data.datasets.find((d) => d.grain === 'transaction');
-  const attentionCount = data.datasets.filter((d) => STATE_META[d.freshness.state].attention).length;
+  // One number from one function: the same items the Attention panel lists (freshness, empty, unmeasured, collector, registry).
+  const attention = attentionSummary(data);
+  const attentionCount = attention.items;
   const floorNote = t.unmeasuredSources.length ? ` · floor — unmeasured: ${t.unmeasuredSources.join(', ')}` : '';
 
   return (
@@ -144,7 +147,7 @@ export default function DataInventoryPage() {
               <Kpi label="Static / manual" value={compact(t.staticRecords)} sub="hand-authored records" />
               <Kpi label="Live passthrough" value={String(t.passthroughCapabilities)} sub="capabilities · 0 rows" />
               <Kpi label="Upstream publishers" value={String(u.total)} sub={`${u.persisted.length} feeds + ${u.forecastIssuers.length} issuers`} />
-              <Kpi label="Need attention" value={String(attentionCount)} sub="unhealthy datasets" warn={attentionCount > 0} />
+              <Kpi label="Need attention" value={String(attentionCount)} sub={`items across ${attention.datasets} datasets`} warn={attentionCount > 0} />
             </div>
           </div>
 

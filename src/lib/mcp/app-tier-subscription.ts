@@ -40,8 +40,8 @@ import { teamSeatPlanForPriceId } from '@/lib/billing/team-seat-plans';
 import { mindyDayPromoHasStarted, promoMultiplier, type PromoSubscription } from '@/lib/billing/mindy-day-annual-promo';
 
 /** App-tier price amounts (cents). Mirrors grant-mcp-pro-credits so the two agree. */
-const PRO_AMOUNTS = new Set([14900, 149000, 4900]);   // Pro $149/mo · $1,490/yr · $49 grandfathered
-const TEAM_AMOUNTS = new Set([49900, 499000, 402700]);        // Team $499/mo · $4,990/yr · $4,027/yr (current annual)
+export const PRO_AMOUNTS = new Set([14900, 149000, 4900]);   // Pro $149/mo · $1,490/yr · $49 grandfathered
+export const TEAM_AMOUNTS = new Set([49900, 499000, 402700]);        // Team $499/mo · $4,990/yr · $4,027/yr (current annual)
 /** The yearly amounts above — used only when an invoice line carries no billing interval. */
 const ANNUAL_AMOUNTS = new Set([149000, 499000, 402700]);
 

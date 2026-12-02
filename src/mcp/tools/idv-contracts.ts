@@ -39,13 +39,17 @@ export interface IdvContractsToolInput {
   lead_months?: number;
 }
 
-type ScopedContract = IDVContract & Pick<ScopedTaskOrderRow, 'parent' | 'work_evidence' | 'on_map'> & { contractId: string; award_status?: 'current' | 'ended' | 'not_started' | 'unknown' };
+/**
+ * A scoped task order. awardAmount is the order's potential_total_value: null = NOT REPORTED, never $0 (CLAUDE.md
+ * rule 5; audit 2026-11-29). Local to this tool, so the shared IDVContract type is unchanged.
+ */
+type ScopedContract = Omit<IDVContract, 'awardAmount'> & { awardAmount: number | null } & Pick<ScopedTaskOrderRow, 'parent' | 'work_evidence' | 'on_map'> & { contractId: string; award_status?: 'current' | 'ended' | 'not_started' | 'unknown' };
 
 export interface IdvContractsToolResult {
   queried: Record<string, string | number>;
   search_type: 'idv_contracts' | 'task_orders';
   contracts: Array<IDVContract & { award_status?: 'current' | 'ended' | 'not_started' | 'unknown' }> | ScopedContract[];
-  has_next_page: boolean;
+  has_next_page: boolean | null;
   /** Vehicle/parent-scoped searches only. */
   status?: ScopedTaskOrderResult['status'];
   reason?: string | null;
@@ -71,7 +75,7 @@ function toScopedContract(r: ScopedTaskOrderRow): ScopedContract {
     contractId: r.contract_id,
     recipientName: r.recipient_name ?? '',
     recipientUei: r.recipient_uei ?? '',
-    awardAmount: r.potential_total_value ?? 0,
+    awardAmount: r.potential_total_value ?? null,
     description: r.description ?? '',
     startDate: '',
     endDate: r.period_end ?? '',
@@ -235,8 +239,9 @@ export async function idvContracts(input: IdvContractsToolInput): Promise<IdvCon
     queried,
     search_type: res?.searchType ?? (input.search_type === 'task' ? 'task_orders' : 'idv_contracts'),
     contracts,
-    has_next_page: res?.hasNextPage ?? false,
-    _meta: { grounded, degraded, count: contracts.length, total: res?.totalCount ?? contracts.length },
+    has_next_page: typeof res?.hasNextPage === 'boolean' ? res.hasNextPage : null,
+    // spending_by_award has no total. totalCount is this page's length, so it is not published.
+    _meta: { grounded, degraded, count: contracts.length, total: null },
   };
 
   if (mcpFlags.aiHint) {
@@ -246,7 +251,7 @@ export async function idvContracts(input: IdvContractsToolInput): Promise<IdvCon
       summary: degraded
         ? 'IDV search errored — retry; do not state there are no vehicles.'
         : grounded
-        ? `${contracts.length} ${isTask ? 'task order(s)' : 'IDV(s)'} of ~${res!.totalCount} matching. Top: ${top.recipientName} — ${top.description?.slice(0, 80) ?? 'n/a'} (${top.agency}).`
+        ? `${contracts.length} ${isTask ? 'task order(s)' : 'IDV(s)'} returned${result.has_next_page ? '; more exist beyond this page' : ''}. Top: ${top.recipientName} — ${top.description?.slice(0, 80) ?? 'n/a'} (${top.agency}).`
         : `No ${isTask ? 'task orders' : 'IDVs'} matched. Broaden the NAICS/PSC or drop the agency filter.`,
       how_to_use: grounded
         ? isTask

@@ -5,6 +5,7 @@ import { addZoomRegistrant, getZoomAttendance, zoomConfigured } from '@/lib/zoom
 import { changeContactTags, listContactsByTag, updateContactFields, type TaggedContact } from '@/lib/ghl/event-registration';
 import { classifyAttendance, hasZoomLink } from '@/lib/events/lazy-blueprint-attendance';
 import { LAZY_BLUEPRINT_REMINDER_TAG, lazyBlueprintGeneralJoinUrl, sendLazyBlueprintReminder } from '@/lib/events/lazy-blueprint-reminder-email';
+import { LAZY_BLUEPRINT_REPLAY_TAG, sendLazyBlueprintReplay } from '@/lib/events/lazy-blueprint-replay-email';
 
 import { sendSmsToContact } from '@/lib/ghl/sms';
 
@@ -48,6 +49,10 @@ function setup() {
  * POST /api/admin/lazy-blueprint-zoom?password=…&action=reminder[&mode=execute][&limit=N]
  *      Emails every registrant their join link (from Mindy, via Resend). Preview by default.
  *      Each sent contact is tagged lcb-join-reminder-sent and skipped on any re-run.
+ * POST /api/admin/lazy-blueprint-zoom?password=…&action=replay[&mode=execute][&limit=N]
+ *      Emails every registrant the YouTube replay (from Mindy, via Resend). Preview by default.
+ *      Marketing mail: suppression and unsubscribe apply. Each sent contact is tagged
+ *      lcb-replay-sent and skipped on any re-run.
  */
 export async function GET(req: NextRequest) {
   if (!verifyAdminPassword(req.nextUrl.searchParams.get('password'))) {
@@ -162,6 +167,36 @@ export async function POST(req: NextRequest) {
       }, { status: errors.length ? 207 : 200 });
     }
 
+    if (action === 'replay') {
+      const has = (c: TaggedContact) => c.tags.some((t) => t.toLowerCase() === LAZY_BLUEPRINT_REPLAY_TAG);
+      const todo = registrants.filter((c) => c.email && !has(c));
+      const limit = Number(sp.get('limit')) || todo.length;
+      const batch = todo.slice(0, limit);
+      const summary = {
+        registrants: registrants.length,
+        alreadySent: registrants.filter(has).length,
+        noEmail: registrants.filter((c) => !c.email).length,
+        toSend: todo.length,
+      };
+      if (sp.get('mode') !== 'execute') {
+        return NextResponse.json({ success: true, message: 'Preview only. Add mode=execute to send.', data: summary });
+      }
+      let sent = 0;
+      const notSent: string[] = [];
+      const errors = await each(batch, 4, async (c) => {
+        // false = blocked by the send guard (unsubscribed, bounced, daily cap) or refused by Resend.
+        if (!(await sendLazyBlueprintReplay({ to: c.email, firstName: c.firstName }))) { notSent.push(c.email); return; }
+        sent++;
+        await changeContactTags(c.id, [LAZY_BLUEPRINT_REPLAY_TAG], 'add');
+      });
+      return NextResponse.json({
+        success: errors.length === 0,
+        message: `Sent ${sent} of ${batch.length} replay emails`,
+        data: { ...summary, attempted: batch.length, sent, notSent: notSent.length, remaining: todo.length - sent },
+        ...(errors.length ? { errors: errors.slice(0, 20) } : {}),
+      }, { status: errors.length ? 207 : 200 });
+    }
+
     if (action === 'live-sms') {
       // One pass over the list in a single request, so a re-run can't double-text from a
       // stale tag search. Only contacts who opted in to texts at registration.
@@ -189,7 +224,7 @@ export async function POST(req: NextRequest) {
       }, { status: errors.length ? 207 : 200 });
     }
 
-    return NextResponse.json({ success: false, message: 'Unknown action: use action=backfill, action=attendance, action=reminder or action=live-sms' }, { status: 400 });
+    return NextResponse.json({ success: false, message: 'Unknown action: use action=backfill, action=attendance, action=reminder, action=replay or action=live-sms' }, { status: 400 });
   } catch (err) {
     return NextResponse.json({ success: false, message: err instanceof Error ? err.message : 'Failed' }, { status: 500 });
   }
