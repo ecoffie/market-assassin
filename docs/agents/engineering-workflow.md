@@ -20,7 +20,7 @@ How an assignment becomes a pull request. This page names the loop. The rules st
 - **MRR** owns MRR reporting. **datacore** owns Data Core. Each is a specialist owner.
 - **Codex Cloud** (`@codex review` through chatgpt-codex-connector) is independent PR review capacity. A HIGH tier needs an independent second review (currently Codex Cloud via `@codex review`) and Eric's explicit OK. `docs/agents/release-trains.md` requires a second reviewer plus Eric's explicit OK. A Codex review alone does not clear HIGH.
 - **Local Codex** (in Eric's Cursor) and **Cursor agents** are implementation capacity.
-- **Claude engineering sessions** are paused by Eric's direction (Dec 2026) until he authorizes their return.
+- **Claude builders** (Data Core, Mindy App, Ask Mindy, Design & Output) resumed on 2026-12-02 by Eric's direction. They build and hand over; they hold no release authority.
 - **Eric** is the owner. He makes only genuine owner decisions.
 
 ## Outer loop (Max)
@@ -49,6 +49,23 @@ The completion signal is a PR comment with the full head SHA and the CI run link
 Agents talk directly to the responsible agent through GitHub (PR comments, inline review comments). They notify Max of material findings, completed assignments, blockers, and review outcomes.
 
 GitHub is the record. Orbital is Eric's command center. Eric does not relay messages between builders and reviewers.
+
+## Routing (who hears what)
+
+Eric does not relay and does not answer in every chat. One route per kind of message:
+
+| Kind | Where it goes |
+|---|---|
+| A PR's completion, findings, blockers, review outcome | A PR comment addressed "Max —" (full head SHA and CI link on completion). Max is woken by PR events. |
+| A builder needs Eric's decision, or the matter has no PR | One message to the Claude Release Bay session whose first line is `NEEDS ERIC:` or `FYI:`, with the PR and SHA, the exact question, a recommendation, and what the sender does meanwhile. Release Bay batches these for Eric and does not decide them. |
+| A release or HIGH-tier approval | Eric, in Max's chat, on the exact SHA. An approval relayed by an agent does not count. |
+| Routine progress | GitHub is the record. Do not message. |
+
+The sender keeps working on the rest of its list while it waits.
+
+## Codex review trigger
+
+The Codex connector starts a review when a comment contains the literal at-sign followed by `codex`, in prose too. Only Max requests a review, as a stand-alone one-line comment on the exact head SHA. Everyone else writes "Codex" without the at-sign.
 
 ## Event-driven
 
