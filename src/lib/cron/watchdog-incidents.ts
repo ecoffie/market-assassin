@@ -487,8 +487,14 @@ export async function runWatchdogIncidents(opts: {
   /** Decide + render only; no writes, no send. */
   preview?: boolean;
   sendTimeoutMs?: number;
+  /**
+   * Incident keys whose check did not run (the read failed). Absence is not recovery:
+   * an open incident on one of these keys stays open until a successful check omits it.
+   */
+  holdKeys?: readonly string[];
 }): Promise<IncidentRunResult> {
   const { store, source, now, send, preview } = opts;
+  const holdUnknown = new Set(opts.holdKeys ?? []);
   const nowIso = now.toISOString();
   const result: IncidentRunResult = {
     storeAvailable: true, claimed: [], silentRepeats: [], lostRaces: [], sent: false, summarySent: false,
@@ -515,7 +521,9 @@ export async function runWatchdogIncidents(opts: {
 
   for (const key of keys) {
     const prev = byKey.get(key) ?? null;
-    let d = decideIncident(source, key, prev, obsByKey.get(key) ?? null, nowIso);
+    const obs = obsByKey.get(key) ?? null;
+    // A failed read has no observation. That is unknown, not "the problem cleared".
+    let d = !obs && holdUnknown.has(key) ? null : decideIncident(source, key, prev, obs, nowIso);
     if (!d && prev?.notify_pending) {
       const { version: _v, ...rest } = prev;
       d = { event: null, next: rest };

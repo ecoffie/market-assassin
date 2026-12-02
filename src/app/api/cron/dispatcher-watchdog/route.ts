@@ -446,6 +446,7 @@ export async function GET(request: NextRequest) {
   // Unknown is never clean: a read failure leaves the result `null` and reports the error.
   let missingJobs: MissingJobFinding[] | null = null;
   let stalledSweep: StalledSweepFinding | null | undefined;
+  let sliceReadFailed = false;
   const guardErrors: string[] = [];
   {
     const { data: expectedRows, error: expectedErr } = await supabase
@@ -468,9 +469,16 @@ export async function GET(request: NextRequest) {
       );
       stalledSweep = findStalledSweepSlices(sliceRows, now.getTime());
     } catch (err) {
+      sliceReadFailed = true;
       guardErrors.push(`entity sweep slices: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
+  // A failed read must not look like "nothing found": the incident layer treats a missing
+  // observation as recovery. Hold the keys this pass could not check.
+  const holdKeys = [
+    ...(missingJobs === null ? EXPECTED_ENABLED_JOBS.map((e) => `missing_job:${e.job}`) : []),
+    ...(sliceReadFailed ? ['stalled_sweep:sam-entities'] : []),
+  ];
 
   const problems = dispatcherLikelyDown || overdue.length > 0 || stuck.length > 0 || failing.length > 0
     || (unclosed?.length ?? 0) > 0 || (stuckHandoff?.length ?? 0) > 0
@@ -521,6 +529,7 @@ export async function GET(request: NextRequest) {
     store: createSupabaseIncidentStore(supabase),
     source: INCIDENT_SOURCE,
     observations,
+    holdKeys,
     now,
     preview: dryRun,
     send: (msg) => sendOpsAlert({ to: ALERT_TO, transactional: true, emailType: 'dispatcher_watchdog', ...msg }),

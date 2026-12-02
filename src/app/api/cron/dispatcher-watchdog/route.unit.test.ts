@@ -17,6 +17,8 @@ const tables: Record<string, Row[]> = {};
 let incidentsBroken = false;
 let runningReadBroken = false;
 let continuingReadBroken = false;
+let expectedJobsReadBroken = false;
+let sliceReadBroken = false;
 
 function builder(table: string) {
   const filters: ((r: Row) => boolean)[] = [];
@@ -30,6 +32,7 @@ function builder(table: string) {
   let single = false;
   let ignoreDup = false;
   let statusEq: unknown = undefined;
+  let selected = '';
 
   const exec = async () => {
     if (table === 'ops_incidents' && incidentsBroken) {
@@ -39,6 +42,12 @@ function builder(table: string) {
       return { data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } };
     }
     if (table === 'cron_job_runs' && runningReadBroken && statusEq === 'running') {
+      return { data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } };
+    }
+    if (table === 'cron_jobs' && expectedJobsReadBroken && selected === 'job_name, enabled') {
+      return { data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } };
+    }
+    if (table === 'sam_entities_sync_state' && sliceReadBroken) {
       return { data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } };
     }
     const rows = (tables[table] ||= []);
@@ -62,7 +71,7 @@ function builder(table: string) {
   };
 
   const b: Record<string, unknown> = {
-    select: () => b,
+    select: (cols?: string) => { selected = cols ?? ''; return b; },
     eq: (c: string, v: unknown) => { if (c === 'status') statusEq = v; filters.push((r) => r[c] === v || String(r[c]) === String(v)); return b; },
     in: (c: string, vs: unknown[]) => { filters.push((r) => vs.includes(r[c])); return b; },
     not: (c: string, o: string, v: unknown) => { filters.push((r) => !(o === 'is' && v === null && (r[c] ?? null) === null)); return b; },
@@ -117,6 +126,8 @@ beforeEach(() => {
   incidentsBroken = false;
   runningReadBroken = false;
   continuingReadBroken = false;
+  expectedJobsReadBroken = false;
+  sliceReadBroken = false;
 });
 
 describe('dispatcher-watchdog incident wiring', () => {
@@ -297,6 +308,22 @@ describe('dispatcher-watchdog: SAM entity sweep guard (2026-12-01 incident repla
     expect(r.missingJobs).toHaveLength(1);
     expect(r.stalledSweep).toBeNull();
     expect(r.ok).toBe(false);
+  });
+
+  it('a failed guard read does not post RECOVERED for an incident that is still open', async () => {
+    seedIncident();
+    await call('2026-12-02T13:05:00Z');
+    expect(sent.some((m) => (m.text || '').includes('RECOVERED'))).toBe(false);
+    const posted = sent.length;
+    expectedJobsReadBroken = true;
+    sliceReadBroken = true;
+    const r = await (await call('2026-12-02T16:05:00Z')).json();
+    expect(r.missingJobs).toBeNull();
+    expect(r.stalledSweep).toBeNull();
+    expect(r.guardError).toContain('statement timeout');
+    expect(sent.slice(posted).map((m) => m.text || '').join('\n')).not.toContain('RECOVERED');
+    const open = (tables.ops_incidents as Row[]).filter((i) => i.status === 'open').map((i) => i.incident_key);
+    expect(open).toEqual(expect.arrayContaining(['missing_job:sync-sam-entities', 'stalled_sweep:sam-entities']));
   });
 
   it('is quiet when the row is enabled and the slices are advancing', async () => {
