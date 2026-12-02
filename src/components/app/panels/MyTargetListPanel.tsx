@@ -56,7 +56,7 @@ interface TargetRow {
 // annual conferences (typical_month only). The 3 source types
 // surface distinct UI cues so the user knows which is which.
 interface TargetEvent {
-  source: 'sam' | 'ai' | 'static_series' | 'static_conference';
+  source: 'sam' | 'sba' | 'ai' | 'static_series' | 'static_conference';
   title: string;
   event_type: string;
   event_date: string | null;
@@ -1134,12 +1134,14 @@ function EventSection({
           const EventIcon = EVENT_TYPE_ICONS[ev.event_type] || EVENT_TYPE_ICONS.other;
           const sourceLabel = ev.source === 'sam'
             ? 'SAM.gov'
+            : ev.source === 'sba'
+              ? 'SBA events'
             : ev.source === 'ai'
               ? '✨ Mindy found'
               : ev.source === 'static_conference'
                 ? 'Annual conference'
                 : 'Event series';
-          const sourceColor = ev.source === 'sam'
+          const sourceColor = ev.source === 'sam' || ev.source === 'sba'
             ? 'text-emerald-400'
             : ev.source === 'ai'
               ? 'text-sky-300'

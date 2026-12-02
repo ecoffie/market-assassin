@@ -111,6 +111,8 @@ export interface Phase1ReviewSource {
     predecessorText?: string | null;
     /** The award lookup returned a full page of this many rows: the rows are not a total (MRR audit M5). */
     awardsRetrievalCap?: number | null;
+    awardsMatchingTotal?: number | null;
+    awardsMatchingTotalEstimated?: boolean;
   };
   supplierScope?: {
     scopeLabel: string;
@@ -346,6 +348,8 @@ function historyFromLiveResult(result: Phase1ReviewSource): Phase1ReviewSource['
       expansions?: ScopeExpansionRecord[];
       scope?: MarketScope;
       awardsRetrievalCap?: number;
+      awardsMatchingTotal?: number;
+      awardsMatchingTotalEstimated?: boolean;
     };
   };
   const section9 = live.section9;
@@ -378,6 +382,8 @@ function historyFromLiveResult(result: Phase1ReviewSource): Phase1ReviewSource['
     predecessorId,
     predecessorText: groundedString(section9.predecessor),
     awardsRetrievalCap: section9.awardsRetrievalCap ?? null,
+    awardsMatchingTotal: section9.awardsMatchingTotal ?? null,
+    awardsMatchingTotalEstimated: section9.awardsMatchingTotalEstimated === true,
   };
 }
 
@@ -451,6 +457,8 @@ export function createPhase1ReviewDto(result: Phase1ReviewSource): Phase1ReviewD
     // No rows on an UNKNOWN finding is "not established", never "returned no in-scope awards" (MRR audit M4).
     buyerAwardCount: buyerHistoryUnknown && buyerAwardCount === 0 ? null : buyerAwardCount,
     buyerAwardRetrievalCap: history?.awardsRetrievalCap ?? null,
+    buyerAwardMatchingTotal: history?.awardsMatchingTotal ?? null,
+    buyerAwardMatchingTotalEstimated: history?.awardsMatchingTotalEstimated === true,
     buyerHistoryEmpty: buyerAwardCount === 0,
     buyerHistoryUnknown,
     installationContextPresent: evidenceBuckets.installationContext.rows.length > 0,

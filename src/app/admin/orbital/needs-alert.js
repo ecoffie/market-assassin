@@ -15,8 +15,12 @@ export function waitingFrom(state) {
   if (!state || state.needs_you_reported !== true) return null;
   const b = state.batch;
   if (!b || !Array.isArray(b.items)) return null;
-  return b.items.length;
+  // an item whose PR has merged (live or on its way) is no longer waiting on Eric: it shows as Live in the list, but
+  // never counts in Needs you, the tab title or "N waiting" (Eric saw "Needs you 15" with 14 already Live)
+  const merged = new Set((state.gh && Array.isArray(state.gh.merged) ? state.gh.merged : []).map((m) => Number(m && m.number)));
+  return b.items.filter((it) => !merged.has(prNumber(it && it.pr))).length;
 }
+const prNumber = (v) => { const m = String(v ?? '').match(/(\d{3,6})/); return m ? Number(m[1]) : NaN; };
 
 /**
  * Should this snapshot alert (toast + optional notification)? Only when the count INCREASES while the page is open.

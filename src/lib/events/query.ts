@@ -21,6 +21,9 @@ import { searchEventsViaAI } from '@/lib/events/ai-event-discovery';
 import { catalogOccurrencesForAgency, catalogOccurrencesForStates } from '@/lib/events/catalog-occurrences';
 import { regionalCoverage, regionalEventsForStates, type RegionalEvent } from '@/lib/events/regional-catalog';
 import { cleanEventLocation } from '@/lib/events/location';
+import { eventRowSource } from '@/lib/events/event-source';
+
+export { eventRowSource };
 import { loadHiddenRows, loadRetiredSourceNoticeIds, notInList } from '@/lib/events/event-currency-live';
 import type { HiddenReason } from '@/lib/events/event-currency';
 
@@ -75,7 +78,7 @@ export function eventStateFor(loc: { pop_state?: string | null; office_address?:
 }
 
 export interface FederalEvent {
-  source: 'sam' | 'ai' | 'catalog';
+  source: 'sam' | 'sba' | 'ai' | 'catalog';
   title: string;
   event_type: string;
   event_date: string | null; // YYYY-MM-DD; null for undated AI-discovered series
@@ -99,6 +102,8 @@ export interface FederalEvent {
 export interface FederalEventsResult {
   events: FederalEvent[];
   samCount: number;
+  /** Rows from SBA's public events calendar (sam_events.source = 'official_calendar'). Not SAM.gov. */
+  sbaCount: number;
   aiCount: number;
   catalogCount: number;
   /** Exact SAM rows in the window, before the limit. null = unreadable, never 0. */
@@ -255,9 +260,10 @@ export async function queryFederalEvents(input: FederalEventsInput): Promise<Fed
     }
     const slots = allocateEventSlots(attendable.length, notices.length, limit);
     for (const row of [...attendable.slice(0, slots.attendable), ...notices.slice(0, slots.notices)]) {
-      const isAi = row.source === 'ai_web_search'; // AI rows already backfilled into the table
+      const label = eventRowSource(row);
+      const isAi = label === 'ai'; // AI rows already backfilled into the table
       events.push({
-        source: isAi ? 'ai' : 'sam',
+        source: label,
         title: row.title,
         event_type: row.event_type || 'event',
         event_date: row.event_date,
@@ -271,7 +277,8 @@ export async function queryFederalEvents(input: FederalEventsInput): Promise<Fed
       });
     }
   }
-  const samCount = events.length;
+  const samCount = events.filter((e) => e.source === 'sam').length;
+  const sbaCount = events.filter((e) => e.source === 'sba').length;
 
   // ── Source 1b: curated catalog occurrences with a verified date in the window ──
   // Placed among the attendable rows by date. A SAM row with the same title stays and the catalog
@@ -336,11 +343,11 @@ export async function queryFederalEvents(input: FederalEventsInput): Promise<Fed
       }
     }
   }
-  const aiCount = events.length - samCount - catalogCount;
+  const aiCount = events.filter((e) => e.source === 'ai').length;
 
   const regional = hasStates ? regionalEventsForStates(states, todayStr, horizonStr, input.nearCity) : [];
   return {
-    events, samCount, aiCount, catalogCount, samAttendableTotal, samNoticeTotal, aiDiscovery, degraded,
+    events, samCount, sbaCount, aiCount, catalogCount, samAttendableTotal, samNoticeTotal, aiDiscovery, degraded,
     locationFilter, regional, regionalCoverage: hasStates ? regionalCoverage(states) : null,
   };
 }
