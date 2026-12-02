@@ -1,22 +1,26 @@
 /**
  * One-shot operations Eric approves from Orbital.
  *
- * #2890 owns the Approve button and POST /api/admin/orbital/approve. This module does not
- * render that button and does not replace that route. After #2890 has accepted the owner
- * session, its handler calls runApprovedOperation(itemId, approver) for an operation item.
+ * POST /api/admin/orbital/run-operation calls runApprovedOperation. #2890's approve route
+ * stays a PR-commit approval and is not branched. The client may send only an operation id.
+ * The URL, method, and params live in ALLOWLIST.
  *
- * The client may send only an operation id. The URL, method, and params live in ALLOWLIST.
- * CRON_SECRET is read from the environment here and is never returned, stored, or logged.
+ * The claim row is orbital_status key `op:<id>`. validateStatusWrite only emits `item:`,
+ * `agent:`, and `batch`, so the status route cannot overwrite or delete this row.
+ * CRON_SECRET is read here and is never returned, stored, or logged.
  *
- * One approval runs at most once. The claim is a conditional state change on orbital_status
- * (ready → running, or an insert of running). A row already running or done is not run again.
+ * TODO(#2890): Max will extract the owner-session checks into a shared helper. This module
+ * and the run-operation route call orbitalOwnerEmails and ownerMfaOk directly until that lands.
  */
 import { randomUUID } from 'node:crypto';
 import { getWriteClient } from '@/lib/supabase/server-clients';
+import { githubAppConfigured, installationToken } from '@/lib/orbital/github-app';
 import { orbitalOwnerEmails, ownerMfaOk } from '@/lib/orbital/owner-auth';
 import { stripEmails } from '@/lib/orbital/state';
 
 export const SYNC_GOV_BUYER_ENTITIES_ID = 'sync-gov-buyer-entities';
+export const OPERATION_ABORT_MS = 280_000;
+export const OPERATION_ISSUE = 2888;
 
 const RESULT_LIMIT = 500;
 const RESULT_SCAN = 8_000;
@@ -26,12 +30,10 @@ export interface FixedOperation {
   id: typeof SYNC_GOV_BUYER_ENTITIES_ID;
   method: 'GET';
   path: '/api/cron/sync-gov-buyer-data';
-  /** Serialized query. Not taken from the client. */
   query: 'pull=entities';
   params: { readonly pull: 'entities' };
 }
 
-/** The only operation this runner will call. Params are fixed here. */
 export const SYNC_GOV_BUYER_ENTITIES: FixedOperation = {
   id: SYNC_GOV_BUYER_ENTITIES_ID,
   method: 'GET',
@@ -44,12 +46,14 @@ const ALLOWLIST: Record<string, FixedOperation> = {
   [SYNC_GOV_BUYER_ENTITIES.id]: SYNC_GOV_BUYER_ENTITIES,
 };
 
+export type OperationOutcome = 'ok' | 'rejected-not-run' | 'failed' | 'unknown';
+
 export interface OperationApprover {
-  /** Supabase user id when the approve handler has one. */
+  /** Supabase user id when the caller has one. An email is never stored. */
   id?: string | null;
-  /** Owner email. Required, and it must be in ORBITAL_OWNER_EMAILS. */
+  /** Used only to check ORBITAL_OWNER_EMAILS. Not written to the row or the evidence. */
   email?: string | null;
-  /** Must be aal2. The approve handler reads this from the access token. */
+  /** Must be aal2. The route reads this from the access token after verifyUserSession. */
   aal?: string | null;
 }
 
@@ -58,8 +62,10 @@ export interface OperationEvidence {
   orbital_key: string;
   operation_id: string;
   params: { pull: 'entities' };
+  /** User id, or the literal `owner`. Never an email. */
   approver: string;
   approved_at: string;
+  outcome: Exclude<OperationOutcome, 'rejected-not-run'>;
   http_status: number | null;
   result: string;
 }
@@ -70,11 +76,13 @@ export type OperationRejectionCode =
   | 'rejected-client'
   | 'replay'
   | 'in-flight'
-  | 'misconfigured';
+  | 'misconfigured'
+  | 'evidence-not-saved';
 
 export type ApprovedOperationResult =
   | { ok: true; evidence: OperationEvidence }
-  | { ok: false; code: OperationRejectionCode; message: string };
+  | { ok: false; code: 'evidence-not-saved'; message: string; evidence: OperationEvidence }
+  | { ok: false; code: Exclude<OperationRejectionCode, 'evidence-not-saved'>; message: string; outcome: 'rejected-not-run' };
 
 export interface OrbitalItemRow {
   key: string;
@@ -87,10 +95,7 @@ export interface OrbitalItemRow {
 }
 
 export interface OperationStore {
-  /**
-   * Write `row` only when the stored row's state (and claim id, when given) still match.
-   * One statement. A miss means someone else owns the row.
-   */
+  /** Write `row` only when state (and claim id, when given) still match. One statement. */
   compareAndSet(key: string, expect: { state: string; claimId?: string }, row: OrbitalItemRow): Promise<'updated' | 'miss'>;
   /** Insert. A primary-key collision is `conflict` and must not overwrite. */
   insert(row: OrbitalItemRow): Promise<'inserted' | 'conflict' | { error: string }>;
@@ -102,32 +107,49 @@ export interface OperationDeps {
   fetch?: typeof fetch;
   origin?: string;
   now?: () => string;
-  /** Test override. Production reads process.env.CRON_SECRET. #2890 must not pass this. */
+  /** Test override. Production reads process.env.CRON_SECRET. The route must not pass this. */
   cronSecret?: string;
+  /** Test override. Production uses AbortSignal.timeout(OPERATION_ABORT_MS). */
+  signal?: AbortSignal;
+  env?: NodeJS.ProcessEnv;
 }
 
 const CLIENT_KEYS = new Set(['operationId']);
+const TERMINAL = new Set(['ok', 'failed', 'unknown', 'done']);
 
 export function operationItemKey(operationId: string): string {
-  return `item:${operationId}`;
+  return `op:${operationId}`;
 }
 
-/** Current deployment, else the configured site URL, else this machine. Never a hard-coded production host. */
-export function operationOrigin(env: NodeJS.ProcessEnv = process.env): string {
-  const vercel = env.VERCEL_URL?.trim();
-  if (vercel) return `https://${vercel.replace(/^https?:\/\//, '').replace(/\/$/, '')}`;
-  const site = env.NEXT_PUBLIC_SITE_URL?.trim();
-  if (site) return site.replace(/\/$/, '');
-  return 'http://127.0.0.1:3000';
+/** Pinned site URL. The deployment hostname is not used: that host answers with a login wall. */
+export function operationOrigin(env: NodeJS.ProcessEnv = process.env): { ok: true; origin: string } | { ok: false; message: string } {
+  const raw = (env.NEXT_PUBLIC_SITE_URL || env.VERCEL_PROJECT_PRODUCTION_URL || '').trim();
+  const production = env.NODE_ENV === 'production';
+  if (!raw) {
+    if (production) return { ok: false, message: 'Refusing to call the operation without an https site URL.' };
+    return { ok: true, origin: 'http://127.0.0.1:3000' };
+  }
+  const withScheme = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+  let url: URL;
+  try { url = new URL(withScheme); } catch { return { ok: false, message: 'The site URL is not a valid origin.' }; }
+  const origin = url.origin;
+  if (production) {
+    if (url.protocol !== 'https:') return { ok: false, message: 'Refusing a non-https origin in production.' };
+    if (url.hostname === 'localhost' || url.hostname === '127.0.0.1' || url.hostname === '::1') {
+      return { ok: false, message: 'Refusing a loopback origin in production.' };
+    }
+  }
+  return { ok: true, origin };
 }
 
-/** Remove the cron secret, bearer tokens, emails, and phone numbers, then keep the first 500 characters. */
 export function redactOperationText(text: string, secret: string | undefined): string {
   let s = text.slice(0, RESULT_SCAN);
   if (secret && secret.length >= SECRET_MIN) {
     s = s.split(secret).join('[redacted]');
     const encoded = encodeURIComponent(secret);
     if (encoded !== secret) s = s.split(encoded).join('[redacted]');
+    const jsonEsc = JSON.stringify(secret).slice(1, -1);
+    if (jsonEsc !== secret) s = s.split(jsonEsc).join('[redacted]');
   }
   s = s.replace(/bearer\s+\S+/gi, 'Bearer [redacted]');
   s = s.replace(/\b(?:authorization|x-admin-password)\b\s*[:=]\s*\S+/gi, '[redacted]');
@@ -141,14 +163,14 @@ function allowlisted(itemId: string): FixedOperation | null {
   return ALLOWLIST[itemId] ?? null;
 }
 
-function ownerGate(approver: OperationApprover | null | undefined): { ok: true; email: string } | { ok: false; message: string } {
+function ownerGate(approver: OperationApprover | null | undefined): { ok: true } | { ok: false; message: string } {
   const email = approver?.email?.trim().toLowerCase() ?? '';
   if (!email || !orbitalOwnerEmails().has(email)) {
     return { ok: false, message: email ? 'This account is not in ORBITAL_OWNER_EMAILS.' : 'Sign in with the owner account. The admin password is not accepted here.' };
   }
   const mfa = ownerMfaOk(approver?.aal ?? null);
   if (!mfa.ok) return { ok: false, message: mfa.reason };
-  return { ok: true, email };
+  return { ok: true };
 }
 
 function clientRejection(itemId: string, body: unknown): { code: 'rejected-client' | 'not-allowlisted'; message: string } | null {
@@ -175,19 +197,20 @@ function clientRejection(itemId: string, body: unknown): { code: 'rejected-clien
   return null;
 }
 
-function approverIdentity(approver: OperationApprover, email: string, secret: string): string {
-  const id = approver.id?.trim() ?? '';
-  const raw = id && !id.includes('@') && id.length <= 80 ? id : email;
-  return raw.split(secret).join('[redacted]').slice(0, 200);
-}
-
-function writerActor(identity: string): string {
-  if (!identity || identity.includes('@') || identity.length > 80) return 'owner';
-  return identity;
+/** User id when it is not an email. Otherwise the literal `owner`. */
+export function approverLabel(approver: OperationApprover | null | undefined, secret?: string): string {
+  const id = approver?.id?.trim() ?? '';
+  if (!id || id.includes('@') || id.length > 80) return 'owner';
+  if (secret && secret.length >= SECRET_MIN && id.includes(secret)) return 'owner';
+  return id;
 }
 
 function operationUrl(origin: string, op: FixedOperation): string {
   return `${origin.replace(/\/$/, '')}${op.path}?${op.query}`;
+}
+
+function rejected(code: Exclude<OperationRejectionCode, 'evidence-not-saved'>, message: string): ApprovedOperationResult {
+  return { ok: false, code, message, outcome: 'rejected-not-run' };
 }
 
 export function memoryOperationStore(seed?: OrbitalItemRow[]): OperationStore {
@@ -228,9 +251,7 @@ interface StatusTable {
   };
 }
 
-/** orbital_status via the service role. The claim filter is part of the update, not a prior read. */
 export function supabaseOperationStore(client?: { from(table: string): StatusTable }): OperationStore {
-  // supabase-js builders are thenable; the cast is the call shape this store uses.
   const db = client ?? (getWriteClient() as unknown as { from(table: string): StatusTable });
   const table = () => db.from('orbital_status');
   return {
@@ -255,9 +276,8 @@ export function supabaseOperationStore(client?: { from(table: string): StatusTab
   };
 }
 
+/** Insert is the claim. There is no `ready` row to transition from. */
 async function claimRun(store: OperationStore, row: OrbitalItemRow, secret: string): Promise<{ ok: true } | { ok: false; code: 'replay' | 'in-flight'; message: string }> {
-  const ready = await store.compareAndSet(row.key, { state: 'ready' }, row);
-  if (ready === 'updated') return { ok: true };
   const inserted = await store.insert(row);
   if (inserted === 'inserted') return { ok: true };
   if (typeof inserted === 'object') {
@@ -265,12 +285,12 @@ async function claimRun(store: OperationStore, row: OrbitalItemRow, secret: stri
   }
   const cur = await store.read(row.key);
   if (cur?.state === 'running') return { ok: false, code: 'in-flight', message: 'This operation is already running.' };
-  if (cur?.state === 'done') return { ok: false, code: 'replay', message: 'This operation already ran. A replayed approval is rejected.' };
+  if (cur && TERMINAL.has(cur.state)) return { ok: false, code: 'replay', message: 'This operation already ran. A replayed approval is rejected.' };
   if (cur) return { ok: false, code: 'replay', message: redactOperationText(`This operation item is ${cur.state} and was not run.`, secret) };
   return { ok: false, code: 'in-flight', message: 'Could not claim the operation.' };
 }
 
-function evidenceFrom(row: OrbitalItemRow, httpStatus: number | null, result: string): OperationEvidence {
+function evidenceFrom(row: OrbitalItemRow, httpStatus: number | null, result: string, outcome: OperationEvidence['outcome']): OperationEvidence {
   const params = row.data.params as { pull: 'entities' };
   return {
     item_id: String(row.data.operation_id),
@@ -279,16 +299,57 @@ function evidenceFrom(row: OrbitalItemRow, httpStatus: number | null, result: st
     params: { pull: params.pull },
     approver: String(row.data.approver),
     approved_at: String(row.data.approved_at),
+    outcome,
     http_status: httpStatus,
     result,
   };
 }
 
+async function readPrefix(response: Response, max = RESULT_SCAN): Promise<string> {
+  if (!response.body) return '';
+  const reader = response.body.getReader();
+  const parts: Uint8Array[] = [];
+  let bytes = 0;
+  try {
+    while (bytes < max) {
+      const { done, value } = await reader.read();
+      if (done || !value) break;
+      const room = max - bytes;
+      const slice = value.byteLength > room ? value.subarray(0, room) : value;
+      parts.push(slice);
+      bytes += slice.byteLength;
+      if (value.byteLength > room) {
+        await reader.cancel();
+        break;
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const merged = new Uint8Array(bytes);
+  let offset = 0;
+  for (const part of parts) {
+    merged.set(part, offset);
+    offset += part.byteLength;
+  }
+  return new TextDecoder().decode(merged);
+}
+
+function classify(status: number | null, threw: boolean): OperationEvidence['outcome'] {
+  if (threw || status == null) return 'unknown';
+  if (status >= 200 && status < 300) return 'ok';
+  return 'failed';
+}
+
+function scrub(data: Record<string, unknown>, secret: string): Record<string, unknown> {
+  if (!secret || secret.length < SECRET_MIN) return data;
+  if (!JSON.stringify(data).includes(secret) && !JSON.stringify(data).includes(JSON.stringify(secret).slice(1, -1))) return data;
+  return { ...data, result: '[redacted]' };
+}
+
 /**
- * Run the allowlisted operation for this Orbital item.
- *
- * `itemId` is the operation id (`sync-gov-buyer-entities`). `approver` is the session #2890
- * already checked. `clientBody`, when present, may be `{ operationId }` and nothing else.
+ * Run the allowlisted operation.
+ * `itemId` is the operation id. `clientBody`, when present, may be `{ operationId }` and nothing else.
  */
 export async function runApprovedOperation(
   itemId: string,
@@ -296,28 +357,32 @@ export async function runApprovedOperation(
   clientBody?: unknown,
   deps?: OperationDeps,
 ): Promise<ApprovedOperationResult> {
+  const env = deps?.env ?? process.env;
   const owner = ownerGate(approver);
-  if (!owner.ok) return { ok: false, code: 'not-owner', message: owner.message };
+  if (!owner.ok) return rejected('not-owner', owner.message);
 
   const client = clientRejection(itemId, clientBody);
-  if (client) return { ok: false, code: client.code, message: client.message };
+  if (client) return rejected(client.code, client.message);
 
   const op = allowlisted(itemId);
-  if (!op) return { ok: false, code: 'not-allowlisted', message: 'That operation id is not on the allowlist.' };
+  if (!op) return rejected('not-allowlisted', 'That operation id is not on the allowlist.');
 
-  const secret = deps?.cronSecret ?? process.env.CRON_SECRET ?? '';
+  const secret = deps?.cronSecret ?? env.CRON_SECRET ?? '';
   if (secret.length < SECRET_MIN) {
-    return { ok: false, code: 'misconfigured', message: 'CRON_SECRET is not set, so the operation was not called.' };
+    return rejected('misconfigured', 'CRON_SECRET is not set, so the operation was not called.');
   }
 
-  const origin = deps?.origin ?? operationOrigin();
-  const url = operationUrl(origin, op);
+  const origin = deps?.origin != null
+    ? (env.NODE_ENV === 'production' ? operationOrigin({ ...env, NEXT_PUBLIC_SITE_URL: deps.origin, VERCEL_PROJECT_PRODUCTION_URL: '' }) : { ok: true as const, origin: deps.origin })
+    : operationOrigin(env);
+  if (!origin.ok) return rejected('misconfigured', origin.message);
+  const url = operationUrl(origin.origin, op);
   if (url.includes(secret) || url.includes(encodeURIComponent(secret))) {
-    return { ok: false, code: 'misconfigured', message: 'Refusing to call an operation URL that contains the cron secret.' };
+    return rejected('misconfigured', 'Refusing to call an operation URL that contains the cron secret.');
   }
 
   const now = (deps?.now ?? (() => new Date().toISOString()))();
-  const identity = approverIdentity(approver ?? {}, owner.email, secret);
+  const identity = approverLabel(approver, secret);
   const claimId = randomUUID();
   const row: OrbitalItemRow = {
     key: operationItemKey(op.id),
@@ -332,10 +397,10 @@ export async function runApprovedOperation(
       approver: identity,
       approved_at: now,
       claim_id: claimId,
-      run_state: 'running',
+      outcome: 'unknown',
     },
     updated_at: now,
-    updated_by: writerActor(identity),
+    updated_by: identity,
   };
 
   const store = deps?.store ?? supabaseOperationStore();
@@ -343,45 +408,93 @@ export async function runApprovedOperation(
   try {
     claim = await claimRun(store, row, secret);
   } catch (err) {
-    return { ok: false, code: 'misconfigured', message: redactOperationText(err instanceof Error ? err.message : String(err), secret) };
+    return rejected('misconfigured', redactOperationText(err instanceof Error ? err.message : String(err), secret));
   }
-  if (!claim.ok) return claim;
+  if (!claim.ok) return rejected(claim.code, claim.message);
 
   const fetchImpl = deps?.fetch ?? fetch;
+  const signal = deps?.signal ?? AbortSignal.timeout(OPERATION_ABORT_MS);
   let httpStatus: number | null = null;
-  let result: string;
+  let threw = false;
+  let raw = '';
   try {
     const response = await fetchImpl(url, {
       method: op.method,
       headers: { authorization: `Bearer ${secret}` },
       cache: 'no-store',
       redirect: 'manual',
+      signal,
     });
     httpStatus = response.status;
-    result = redactOperationText(await response.text(), secret);
+    raw = await readPrefix(response);
   } catch (err) {
-    result = redactOperationText(err instanceof Error ? err.message : String(err), secret);
+    threw = true;
+    raw = err instanceof Error ? err.message : String(err);
   }
-
+  const outcome = classify(httpStatus, threw);
+  const result = redactOperationText(raw, secret);
   const finishedAt = (deps?.now ?? (() => new Date().toISOString()))();
   const done: OrbitalItemRow = {
     ...row,
-    state: 'done',
+    state: outcome,
     updated_at: finishedAt,
-    data: { ...row.data, run_state: 'done', http_status: httpStatus, result },
+    data: scrub({ ...row.data, outcome, http_status: httpStatus, result }, secret),
   };
-  if (JSON.stringify(done.data).includes(secret)) {
-    done.data = { ...done.data, result: '[redacted]' };
-  }
+  const evidence = evidenceFrom(done, httpStatus, String(done.data.result), outcome);
 
   try {
     const wrote = await store.compareAndSet(row.key, { state: 'running', claimId }, done);
     if (wrote !== 'updated') {
-      return { ok: false, code: 'in-flight', message: 'The operation finished but the evidence row was no longer ours.' };
+      return { ok: false, code: 'evidence-not-saved', message: 'The operation finished but the evidence row was no longer ours.', evidence };
     }
   } catch (err) {
-    return { ok: false, code: 'misconfigured', message: redactOperationText(err instanceof Error ? err.message : String(err), secret) };
+    return {
+      ok: false,
+      code: 'evidence-not-saved',
+      message: redactOperationText(err instanceof Error ? err.message : String(err), secret),
+      evidence,
+    };
   }
 
-  return { ok: true, evidence: evidenceFrom(done, httpStatus, String(done.data.result)) };
+  return { ok: true, evidence };
+}
+
+/** Best-effort comment on #2888. A failed post does not change the claim row. No email, no secret. */
+export async function postOperationEvidence(
+  evidence: OperationEvidence,
+  deps?: { fetch?: typeof fetch; token?: string | null },
+): Promise<{ posted: boolean }> {
+  let token = deps?.token;
+  if (token === undefined) {
+    if (!githubAppConfigured()) return { posted: false };
+    try { token = await installationToken(); } catch { return { posted: false }; }
+  }
+  if (!token) return { posted: false };
+  const secret = process.env.CRON_SECRET;
+  const body = redactOperationText([
+    `Orbital operation ${evidence.operation_id}`,
+    `params: pull=${evidence.params.pull}`,
+    `approved_at: ${evidence.approved_at}`,
+    `approver: ${evidence.approver}`,
+    `outcome: ${evidence.outcome}`,
+    `http_status: ${evidence.http_status ?? 'none'}`,
+    `result: ${evidence.result}`,
+  ].join('\n'), secret);
+  const repo = process.env.ORBITAL_GITHUB_REPO || 'ecoffie/market-assassin';
+  const fetchImpl = deps?.fetch ?? fetch;
+  try {
+    const res = await fetchImpl(`https://api.github.com/repos/${repo}/issues/${OPERATION_ISSUE}/comments`, {
+      method: 'POST',
+      headers: {
+        accept: 'application/vnd.github+json',
+        authorization: `Bearer ${token}`,
+        'content-type': 'application/json',
+        'user-agent': 'mindy-orbital-owner',
+      },
+      body: JSON.stringify({ body }),
+    });
+    return { posted: res.status === 201 };
+  } catch {
+    return { posted: false };
+  }
 }
