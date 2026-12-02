@@ -74,6 +74,8 @@ const ACCOUNT_MENU_BASE_CSS =
   + '.mindy-game svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}'
   + '.mindy-game.streak{color:#92400e;border-color:#f5d9a8;background:#fff8ec}'
   + '.mindy-game.streak svg{stroke:#b45309}'
+  + '.mindy-acct-menu a .two{display:flex;flex-direction:column;gap:2px;min-width:0;white-space:normal;line-height:1.3}'
+  + '.mindy-acct-menu a .two .sub{font:500 12px Inter,system-ui,sans-serif;color:var(--sub,#6b7787)}'
   + '.mindy-acct-menu a.cred-row{justify-content:space-between;font-weight:700}'
   + '.mindy-acct-menu a.cred-row span.n{font:700 13px ui-monospace,Menlo,monospace;color:#005ee0;background:#eff5ff;padding:3px 8px;border-radius:6px}'
   + '@media(max-width:640px){.mindy-cred,.mindy-game{display:none}}'
@@ -166,6 +168,10 @@ export function accountMenuHtml(identity?: { email?: string | null; name?: strin
   + '<a href="/learn" role="menuitem"><svg viewBox="0 0 24 24"><path d="M2 7l10-4 10 4-10 4z"/><path d="M6 9v5c0 1.7 2.7 3 6 3s6-1.3 6-3V9"/><path d="M22 7v6"/></svg>Your Action Plan</a>'
   // Example prompts + 2027 Roadmap (2026-11-26): both were reachable only from the public site's top
   // bar (src/lib/public-site/chrome.ts), so signed-in users left the app by editing the URL to find them.
+  // Connect Mindy to your AI (2026-12-02): a new user had no in-app way to the step-by-step guide and
+  // could not tell whether the connector worked. Links to the guide (not a copy of it) and names a
+  // free check: get_balance costs 0 credits.
+  + '<a href="/mcp/setup" role="menuitem" style="box-sizing:border-box"><svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 007.5.5l3-3a5 5 0 00-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 00-7.5-.5l-3 3a5 5 0 007 7l1.7-1.7"/></svg><span class="two"><span>Connect Mindy to Claude or ChatGPT</span><span class="sub">To check, ask your AI: “What is my Mindy balance?”</span></span></a>'
   + '<a href="/mcp/gallery" role="menuitem"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>Example prompts for your AI</a>'
   + '<a href="/roadmap" role="menuitem"><svg viewBox="0 0 24 24"><path d="M4 22V4"/><path d="M4 4h13l-2 4 2 4H4"/></svg>2027 Roadmap</a>'
   + '<div class="sep"></div>'
