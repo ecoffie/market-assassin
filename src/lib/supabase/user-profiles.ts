@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { fetchActivePurchases } from '@/lib/billing/access-end-sources';
 
 // Use service role key for server-side operations
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -280,12 +281,7 @@ export async function reconcileEntitlementsFromPurchases(email: string): Promise
   const normalizedEmail = email.toLowerCase().trim();
   if (!supabase) return { tiers: [], applied: {} };
 
-  const { data: paid } = await supabase
-    .from('purchases')
-    .select('tier, bundle, status, superseded_by')
-    .eq('user_email', normalizedEmail)
-    .eq('status', 'completed')
-    .is('superseded_by', null);
+  const { data: paid } = await fetchActivePurchases(supabase, normalizedEmail, 'tier, bundle, status, superseded_by');
 
   const rows = (paid || []) as Array<{ tier?: string | null; bundle?: string | null }>;
   if (rows.length === 0) return { tiers: [], applied: {} };
@@ -442,7 +438,7 @@ export async function grantProductAccess(
   const normalizedEmail = email.toLowerCase().trim();
 
   // Get or create profile first
-  let profile = await getOrCreateProfile(normalizedEmail, options?.name);
+  const profile = await getOrCreateProfile(normalizedEmail, options?.name);
   if (!profile) return null;
 
   // Get the access flag for this tier
@@ -560,7 +556,8 @@ export async function updateAccessFlags(
     // gates still light up automatically). Per-seat invite flow
     // is a separate workstream — see TODO-stripe-team-pricing.md
     // Step 6.
-    if (tier === 'team_monthly' || tier === 'team_annual') {
+    // team_lifetime = "Mindy Teams Lifetime", a one-time manual invoice (src/lib/billing/lifetime-team.ts).
+    if (tier === 'team_monthly' || tier === 'team_annual' || tier === 'team_lifetime') {
       updates.access_team = true;
       updates.access_briefings = true;
     }

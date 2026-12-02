@@ -9,12 +9,14 @@
  * - Points of contact
  */
 
+import { markSamKeyRejected } from '@/lib/sam/key-health';
 import {
   getSAMAPIConfig,
   makeSAMRequest, getAllDistinctSAMKeys} from './utils';
 import { fromEntityApiNaicsList, type NaicsSbMap } from './naics-small-business';
 import { filterBlankPscList } from '@/lib/contractor/award-history-shape';
 import { interpretSbaCertifications, certFlag, type CertificationRecord } from './certification-status';
+import { registrationPurposeReadiness, type RegistrationPurposeReadiness } from './registration-purpose';
 
 // Types
 export interface SAMEntity {
@@ -22,9 +24,14 @@ export interface SAMEntity {
   cageCode: string;
   legalBusinessName: string;
   dbaName?: string;
+  /** SAM coreData.entityInformation.entityURL, verbatim (the company's self-reported website). Absent = not stated. */
+  entityUrl?: string;
   registrationStatus: 'Active' | 'Inactive' | 'Expired' | 'Unknown';
   registrationExpirationDate?: string;
+  /** SAM purposeOfRegistrationDesc, verbatim (e.g. "All Awards", "Federal Assistance Awards"). */
   purposeOfRegistration?: string;
+  /** SAM purposeOfRegistrationCode, verbatim (Z1 = Federal Assistance Awards, Z2 = All Awards). Absent = SAM did not say. */
+  purposeOfRegistrationCode?: string;
   entityStructure?: string;
   physicalAddress?: {
     addressLine1?: string;
@@ -163,6 +170,12 @@ function selfCertLabel(entry: unknown): string | null {
 /**
  * Transform raw API response to our SAMEntity type
  */
+function entityUrlOf(core: Record<string, unknown>): string | undefined {
+  const info = (core.entityInformation as Record<string, unknown>) || {};
+  const u = typeof info.entityURL === 'string' ? info.entityURL.trim() : '';
+  return u || undefined;
+}
+
 export function transformEntity(raw: Record<string, unknown>): SAMEntity {
   // SAM v3 Entity API response shape is nested:
   //   entityRegistration: { ueiSAM, legalBusinessName, registrationStatus, ... }
@@ -243,12 +256,15 @@ export function transformEntity(raw: Record<string, unknown>): SAMEntity {
     ? String(primaryNaicsRaw).trim()
     : undefined;
   const naicsRaw = (goodsServices.naicsList as Array<Record<string, unknown>>) || (raw.naicsList as Array<Record<string, unknown>>) || [];
-  const naicsList = naicsRaw.map(n => ({
-    naicsCode: String(n.naicsCode || ''),
+  // SAM ships a single placeholder row ({naicsCode:null}) on registrations with no NAICS — the
+  // assistance-only (Z1) case. Emitting it as naicsCode "" told clients a NAICS row existed.
+  // Drop it: an empty list is SAM's real answer.
+  const naicsList = naicsRaw.filter(n => n && n.naicsCode != null && String(n.naicsCode).trim() !== '').map(n => ({
+    naicsCode: String(n.naicsCode).trim(),
     naicsDescription: String(n.naicsDescription || ''),
     isPrimary: Boolean(
       n.isPrimary === 'Y' || n.isPrimary === true || n.primaryNaics === 'Y'
-      || (primaryNaics != null && String(n.naicsCode || '') === primaryNaics),
+      || (primaryNaics != null && String(n.naicsCode).trim() === primaryNaics),
     ),
     // P0-3: SAM ships per-NAICS small-business status here and this parser used to drop it,
     // leaving market-research.ts with no size signal — so it substituted socioeconomic
@@ -294,9 +310,15 @@ export function transformEntity(raw: Record<string, unknown>): SAMEntity {
     cageCode: String(er.cageCode || raw.cageCode || ''),
     legalBusinessName: String(er.legalBusinessName || raw.legalBusinessName || ''),
     dbaName: er.dbaName ? String(er.dbaName) : raw.dbaName ? String(raw.dbaName) : undefined,
+    // Website as identity evidence (Agent 4, 2026-11-25). The gov-buyer sync already writes `entity_url` from
+    // e.entityUrl, which this transformer never set, so the cache column stayed empty.
+    ...(entityUrlOf(core) ? { entityUrl: entityUrlOf(core) } : {}),
     registrationStatus: status as SAMEntity['registrationStatus'],
     registrationExpirationDate: expirationDate,
     purposeOfRegistration: er.purposeOfRegistrationDesc ? String(er.purposeOfRegistrationDesc) : undefined,
+    ...(er.purposeOfRegistrationCode != null && String(er.purposeOfRegistrationCode).trim()
+      ? { purposeOfRegistrationCode: String(er.purposeOfRegistrationCode).trim() }
+      : {}),
     entityStructure: (core.entityStructure as Record<string, unknown>)?.entityStructureDesc as string | undefined,
     physicalAddress: {
       addressLine1: physAddr.addressLine1 ? String(physAddr.addressLine1) : undefined,
@@ -432,6 +454,8 @@ export async function searchEntities(
   const keyUnusable = (st?: number) => st === 429 || st === 401 || st === 403;
 
   if (keyUnusable(result.error?.status)) {
+    // Remember a REJECTED key (401/403) for the process so no path re-tries it (key-health.ts, 2026-11-25).
+    if (result.error?.status) markSamKeyRejected(config.apiKey, result.error.status, result.error.message);
     const pool = getAllDistinctSAMKeys().filter((k) => k !== config.apiKey);
     for (const key of pool) {
       console.warn(`[SAM Entity] key unusable (${result.error?.status}) — failing over (${pool.indexOf(key) + 1}/${pool.length})`);
@@ -439,6 +463,7 @@ export async function searchEntities(
         entityData: Record<string, unknown>[];
         totalRecords: number;
       }>({ ...config, apiKey: key }, '/entities', queryParams);
+      if (result.error?.status) markSamKeyRejected(key, result.error.status, result.error.message);
       if (!keyUnusable(result.error?.status)) break;
     }
   }
@@ -511,6 +536,8 @@ export async function verifySAMStatus(uei: string): Promise<{
   status: string;
   expirationDate?: string;
   daysUntilExpiration?: number;
+  /** Whether SAM's registration purpose covers contract awards (Z1 = assistance only → warning). */
+  registrationPurpose?: RegistrationPurposeReadiness;
 }> {
   const entity = await getEntityByUEI(uei);
 
@@ -527,7 +554,8 @@ export async function verifySAMStatus(uei: string): Promise<{
     isActive: entity.isActive,
     status: entity.registrationStatus,
     expirationDate: entity.registrationExpirationDate,
-    daysUntilExpiration: entity.daysUntilExpiration
+    daysUntilExpiration: entity.daysUntilExpiration,
+    registrationPurpose: registrationPurposeReadiness(entity.purposeOfRegistrationCode, entity.purposeOfRegistration),
   };
 }
 

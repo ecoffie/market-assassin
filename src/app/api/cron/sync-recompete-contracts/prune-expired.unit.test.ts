@@ -56,3 +56,13 @@ describe('sync-recompete cron captures follow-ons for expiring contracts', () =>
     expect(route).toContain('FOLLOWON_CAP');
   });
 });
+
+describe('sync-recompete cron: an unknown amount never erases a known one', () => {
+  it('loads total_obligation and carries known amounts forward BEFORE the diff and upsert', () => {
+    expect(route).toContain("'total_obligation', 'psc_code'");
+    const carry = route.indexOf('carryKnownAmounts(c,');
+    expect(carry).toBeGreaterThan(-1);
+    expect(carry).toBeLessThan(route.indexOf('diffContracts(existing, incoming'));
+    expect(route).toContain('incoming.map((c) => preserveRicherEnrichment(');
+  });
+});
