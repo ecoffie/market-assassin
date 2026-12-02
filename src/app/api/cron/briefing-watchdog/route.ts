@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { deliveryLogDate, getTemplateDateForBriefingType } from '@/lib/briefings/watchdog-dates';
+import { deliveryCreatedSince, deliveryLogDate, getTemplateDateForBriefingType } from '@/lib/briefings/watchdog-dates';
 import { createClient } from '@supabase/supabase-js';
 import { sendOpsAlert } from '@/lib/ops-alert';
 import { authorizeCronRequest } from '@/lib/cron/cron-request-auth';
@@ -209,7 +209,7 @@ async function checkBriefingHealth(briefingType: string, date: string): Promise<
     .select('delivery_status, user_email')
     .eq('briefing_date', logDate)
     .eq('briefing_type', briefingType)
-    .gte('created_at', `${date}T00:00:00Z`);
+    .gte('created_at', deliveryCreatedSince(briefingType, date));
 
   // Surface, don't swallow (silent-failure follow-up, 2026-07-28): this is a WATCHDOG — if the
   // briefing_log read fails and we swallow it, `logs` is null → usersSent/Failed/Skipped all read 0,
