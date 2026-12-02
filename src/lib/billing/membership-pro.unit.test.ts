@@ -13,13 +13,13 @@ function deps(over: Partial<MembershipEndDeps> = {}): MembershipEndDeps {
     listSubscriptionsForEmail: vi.fn().mockResolvedValue([]),
     listPurchases: vi.fn().mockResolvedValue([]),
     isAdvocate: () => false,
-    lastProGrantActor: vi.fn().mockResolvedValue({ actor: MEMBERSHIP_GRANT_ACTOR, action: 'grant' }),
+    lastAccessGrant: vi.fn().mockResolvedValue({ actor: MEMBERSHIP_GRANT_ACTOR, action: 'grant', tier: 'pro' }),
     ...over,
   };
 }
 
 describe('planMembershipProGrant', () => {
-  const base = { email: 'm@x.com', isMembership: true, amountPaidCents: 9900 };
+  const base = { email: 'm@x.com', isMembership: true, amountPaidCents: 9900, subStatus: 'active' };
   it('grants Pro on a paid membership invoice to someone known to be below Pro', () => {
     expect(planMembershipProGrant({ ...base, proState: 'below_pro' })).toEqual({ action: 'grant' });
   });
@@ -28,6 +28,12 @@ describe('planMembershipProGrant', () => {
   });
   it('NEVER grants when the current state is unknown (review on #2881: unknown is not free)', () => {
     expect(planMembershipProGrant({ ...base, proState: 'unknown' })).toEqual({ action: 'skip', reason: 'status_unknown' });
+  });
+  it('NEVER grants on a late or replayed paid invoice once the membership has ended (re-review on #2881)', () => {
+    for (const subStatus of ['canceled', 'unpaid', 'incomplete_expired', 'past_due', 'incomplete', 'paused']) {
+      expect(planMembershipProGrant({ ...base, subStatus, proState: 'below_pro' })).toEqual({ action: 'skip', reason: 'sub_not_live' });
+    }
+    expect(planMembershipProGrant({ ...base, subStatus: 'trialing', proState: 'below_pro' })).toEqual({ action: 'grant' });
   });
   it('skips non-membership, unpaid and no-email invoices', () => {
     expect(planMembershipProGrant({ ...base, isMembership: false, proState: 'below_pro' }).action).toBe('skip');
@@ -52,7 +58,7 @@ describe('readProState', () => {
     expect(await readProState('m@x.com', profileFails)).toBe('unknown');
     const kvFails = { readProfile: vi.fn().mockResolvedValue(null), readBriefingsKv: vi.fn().mockRejectedValue(new Error('kv down')) };
     expect(await readProState('m@x.com', kvFails)).toBe('unknown');
-    expect(planMembershipProGrant({ email: 'm@x.com', isMembership: true, amountPaidCents: 9900, proState: await readProState('m@x.com', profileFails) }).action).toBe('skip');
+    expect(planMembershipProGrant({ email: 'm@x.com', isMembership: true, amountPaidCents: 9900, subStatus: 'active', proState: await readProState('m@x.com', profileFails) }).action).toBe('skip');
   });
   it('a failed read on one side still says pro when the other side proves it', async () => {
     const r = { readProfile: vi.fn().mockRejectedValue(new Error('pg down')), readBriefingsKv: vi.fn().mockResolvedValue('true') };
@@ -69,10 +75,17 @@ describe('planMembershipProEnd', () => {
     expect((await planMembershipProEnd('m@x.com', sub('sub_a', MINDY_APP_PRODUCT, 'canceled'), deps())).action).toBe('not_applicable');
   });
   it('keeps Pro when a person granted it (comp, ambassador, staff)', async () => {
-    const d = deps({ lastProGrantActor: vi.fn().mockResolvedValue({ actor: 'admin@command-center', action: 'grant' }) });
+    const d = deps({ lastAccessGrant: vi.fn().mockResolvedValue({ actor: 'admin@command-center', action: 'grant', tier: 'pro' }) });
     expect(await planMembershipProEnd('m@x.com', sub('sub_m', MEMBER, 'canceled'), d)).toEqual({ action: 'kept', keep: 'granted_elsewhere' });
-    const none = deps({ lastProGrantActor: vi.fn().mockResolvedValue(null) });
+    const none = deps({ lastAccessGrant: vi.fn().mockResolvedValue(null) });
     expect(await planMembershipProEnd('m@x.com', sub('sub_m', MEMBER, 'canceled'), none)).toEqual({ action: 'kept', keep: 'granted_elsewhere' });
+  });
+  it('keeps access when staff granted Team after the link granted Pro (re-review on #2881)', async () => {
+    const team = deps({ lastAccessGrant: vi.fn().mockResolvedValue({ actor: 'admin@command-center', action: 'grant', tier: 'team' }) });
+    expect(await planMembershipProEnd('m@x.com', sub('sub_m', MEMBER, 'canceled'), team)).toEqual({ action: 'kept', keep: 'granted_elsewhere' });
+    // Even a Team row written by the link's actor is not a link Pro grant: never revoke on it.
+    const linkTeam = deps({ lastAccessGrant: vi.fn().mockResolvedValue({ actor: MEMBERSHIP_GRANT_ACTOR, action: 'grant', tier: 'team' }) });
+    expect(await planMembershipProEnd('m@x.com', sub('sub_m', MEMBER, 'canceled'), linkTeam)).toEqual({ action: 'kept', keep: 'granted_elsewhere' });
   });
   it('keeps Pro while another membership or a Mindy subscription is live', async () => {
     const other = deps({ listSubscriptionsForEmail: vi.fn().mockResolvedValue([sub('sub_m2', MEMBER_ALT, 'active')]) });
@@ -86,7 +99,7 @@ describe('planMembershipProEnd', () => {
     expect(await planMembershipProEnd('m@x.com', sub('sub_m', MEMBER, 'canceled'), deps({ isAdvocate: () => true }))).toEqual({ action: 'kept', keep: 'advocate' });
   });
   it('keeps Pro on any lookup error (fail safe)', async () => {
-    const d = deps({ lastProGrantActor: vi.fn().mockRejectedValue(new Error('db down')) });
+    const d = deps({ lastAccessGrant: vi.fn().mockRejectedValue(new Error('db down')) });
     expect(await planMembershipProEnd('m@x.com', sub('sub_m', MEMBER, 'canceled'), d)).toMatchObject({ action: 'kept', keep: 'check_failed' });
   });
 });

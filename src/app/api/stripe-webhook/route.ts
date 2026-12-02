@@ -860,7 +860,7 @@ export async function POST(request: NextRequest) {
               })
             : 'unknown';
           const decision = planMembershipProGrant({
-            email: memEmail, isMembership: true, amountPaidCents: memPaidCents, proState,
+            email: memEmail, isMembership: true, amountPaidCents: memPaidCents, proState, subStatus: memSub.status,
           });
           if (decision.action === 'skip' && decision.reason === 'status_unknown' && memEmail) {
             const delivery = await sendOpsAlert({
@@ -1228,14 +1228,16 @@ export async function POST(request: NextRequest) {
           return (data || []) as Array<{ product_id: string | null; product_name: string | null }>;
         },
         isAdvocate: (e) => isAdvocateAccount(e),
-        async lastProGrantActor(e) {
+        async lastAccessGrant(e) {
           if (!supabase) throw new Error('supabase not configured');
           const { data, error } = await supabase.from('mi_admin_grants')
-            .select('actor_email, action').eq('target_email', e).eq('tier', 'pro')
+            .select('actor_email, action, tier').eq('target_email', e).in('tier', ['pro', 'team'])
             .order('created_at', { ascending: false }).limit(1);
           if (error) throw new Error(error.message);
-          const row = (data || [])[0] as { actor_email?: string; action?: string } | undefined;
-          return row ? { actor: String(row.actor_email || ''), action: row.action === 'revoke' ? 'revoke' : 'grant' } : null;
+          const row = (data || [])[0] as { actor_email?: string; action?: string; tier?: string } | undefined;
+          return row
+            ? { actor: String(row.actor_email || ''), action: row.action === 'revoke' ? 'revoke' : 'grant', tier: row.tier === 'team' ? 'team' : 'pro' }
+            : null;
         },
       });
       console.log(`[stripe-webhook] membership Pro end for ${email}:`, memPlan);

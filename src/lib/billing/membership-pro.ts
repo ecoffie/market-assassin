@@ -5,14 +5,15 @@
  * is a Mindy Pro source that ENDS when the membership ends. Until now it was only observed (shadow); members had
  * to be granted Pro by hand, and a hand grant never ended. This wires it into the Stripe webhook:
  *
- *   GRANT  on every paid membership invoice (first and renewals): if the person does not already have Pro, grant it
+ *   GRANT  on every paid membership invoice (first and renewals) while the membership is active/trialing (a late or
+ *          replayed invoice for an ended membership never grants): if the person does not already have Pro, grant it
  *          through the same path as a staff grant, with actor MEMBERSHIP_GRANT_ACTOR and NO welcome email.
  *          Someone who already has Pro is left exactly as they are (their grant stays whoever made it).
  *   REVOKE when a membership subscription reaches a TERMINAL status, only if ALL hold:
  *          - no other live membership or Mindy app subscription for the email,
  *          - no lifetime purchase, not an advocate account,
- *          - the most recent Pro grant on record was made BY THIS LINK (so a comp, ambassador or staff grant made by
- *            a person is never taken away by a membership ending).
+ *          - the most recent Pro OR Team grant on record is this link's Pro grant (so a comp, ambassador, staff or
+ *            later Team grant made by a person is never taken away by a membership ending).
  *          Any lookup error keeps access (fail safe).
  *
  * App only: this grants the Pro app gate (access_briefings + briefings KV). It grants NO monthly MCP credits; that
@@ -29,7 +30,10 @@ const LIFETIME_NAME = /ultimate|giant|lifetime|founder|bundle/i;
 
 export type GrantDecision =
   | { action: 'grant' }
-  | { action: 'skip'; reason: 'already_pro' | 'status_unknown' | 'no_email' | 'not_membership' | 'not_paid' };
+  | { action: 'skip'; reason: 'already_pro' | 'status_unknown' | 'no_email' | 'not_membership' | 'not_paid' | 'sub_not_live' };
+
+/** Membership subscription statuses that may GRANT Pro. past_due grants nothing new (D6); a recovered payment arrives as active. */
+const GRANT_STATUSES = new Set(['active', 'trialing']);
 
 /**
  * Current Pro state. 'unknown' is NOT 'below_pro' (review on #2881): a failed or missing read must never grant, or a
@@ -54,8 +58,11 @@ export async function readProState(email: string, r: ProStateReaders): Promise<P
   return 'below_pro';
 }
 
-export function planMembershipProGrant(opts: { email: string | null; isMembership: boolean; amountPaidCents: number; proState: ProState }): GrantDecision {
+export function planMembershipProGrant(opts: { email: string | null; isMembership: boolean; amountPaidCents: number; proState: ProState; subStatus: string }): GrantDecision {
   if (!opts.isMembership) return { action: 'skip', reason: 'not_membership' };
+  // Stripe does not order events and retries for days: a late/replayed invoice.paid after the membership ended must
+  // never grant, because no end event would follow to take it back (re-review on #2881).
+  if (!GRANT_STATUSES.has(opts.subStatus)) return { action: 'skip', reason: 'sub_not_live' };
   if (!opts.email) return { action: 'skip', reason: 'no_email' };
   if (!(opts.amountPaidCents > 0)) return { action: 'skip', reason: 'not_paid' };
   if (opts.proState === 'pro') return { action: 'skip', reason: 'already_pro' };
@@ -67,8 +74,11 @@ export interface MembershipEndDeps {
   listSubscriptionsForEmail(email: string): Promise<Stripe.Subscription[]>;
   listPurchases(email: string): Promise<Array<{ product_id: string | null; product_name: string | null }>>;
   isAdvocate(email: string): boolean;
-  /** Actor of the most recent Pro grant/revoke row on record for this email, or null when there is none. */
-  lastProGrantActor(email: string): Promise<{ actor: string; action: 'grant' | 'revoke' } | null>;
+  /**
+   * The most recent Pro OR Team grant/revoke row on record for this email (mi_admin_grants tier in ('pro','team')),
+   * or null when there is none. Team counts because a Team grant also sets the briefings gate (re-review on #2881).
+   */
+  lastAccessGrant(email: string): Promise<{ actor: string; action: 'grant' | 'revoke'; tier: 'pro' | 'team' } | null>;
 }
 
 export type MembershipEndPlan =
@@ -81,13 +91,14 @@ export async function planMembershipProEnd(email: string, endedSub: Stripe.Subsc
   const e = email.toLowerCase().trim();
   if (deps.isAdvocate(e)) return { action: 'kept', keep: 'advocate' };
   try {
-    const [subs, purchases, last] = await Promise.all([deps.listSubscriptionsForEmail(e), deps.listPurchases(e), deps.lastProGrantActor(e)]);
+    const [subs, purchases, last] = await Promise.all([deps.listSubscriptionsForEmail(e), deps.listPurchases(e), deps.lastAccessGrant(e)]);
     const otherLive = subs.some((s) => s.id !== endedSub.id && LIVE.has(s.status) && (isMembershipProSubscription(s) || isMindyAppSubscription(s)));
     if (otherLive) return { action: 'kept', keep: 'other_live_subscription' };
     if (purchases.some((p) => LIFETIME_PRODUCT_IDS.has((p.product_id || '').toLowerCase()) || LIFETIME_NAME.test(p.product_name || ''))) {
       return { action: 'kept', keep: 'lifetime_purchase' };
     }
-    if (!last || last.action !== 'grant' || last.actor !== MEMBERSHIP_GRANT_ACTOR) return { action: 'kept', keep: 'granted_elsewhere' };
+    // Revoke only when the latest Pro/Team row is THIS link's Pro grant; a later Team (or any person's) grant keeps access.
+    if (!last || last.action !== 'grant' || last.tier !== 'pro' || last.actor !== MEMBERSHIP_GRANT_ACTOR) return { action: 'kept', keep: 'granted_elsewhere' };
     return { action: 'revoke' };
   } catch (err) {
     return { action: 'kept', keep: 'check_failed', detail: err instanceof Error ? err.message : String(err) };
