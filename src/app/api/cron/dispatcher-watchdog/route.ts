@@ -553,9 +553,16 @@ export async function GET(request: NextRequest) {
     ...(stalledSweep.status === 'check_failed' ? ['stalled_sweep:sam-entities'] : []),
   ];
 
+  // ok is the whole sweep, not only the incident keys. A run that moves slice clocks and writes
+  // no sam_entity_api rows is advancement failed, so ok is false, and a failed slice read
+  // (check_failed) is a problem too. Incident open/recover still follows observations only.
   const problems = dispatcherLikelyDown || overdue.length > 0 || stuck.length > 0 || failing.length > 0
     || (unclosed?.length ?? 0) > 0 || (stuckHandoff?.length ?? 0) > 0
-    || (missingJobs?.length ?? 0) > 0 || stalledSweep.status === 'stalled';
+    || (missingJobs?.length ?? 0) > 0
+    || stalledSweep.status === 'stalled'
+    || stalledSweep.status === 'check_failed'
+    || entitySweep.execution.status === 'failed'
+    || entitySweep.advancement.status === 'failed';
 
   // Incident observations — one per problem. An empty list still runs, so open incidents
   // that are no longer observed get their single recovery post.

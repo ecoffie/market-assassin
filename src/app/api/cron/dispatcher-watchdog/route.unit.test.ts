@@ -330,6 +330,22 @@ describe('dispatcher-watchdog: SAM entity sweep guard (2026-12-01 incident repla
     expect(r.entitySweep.advancement.status).toBe('failed');
     expect(r.entitySweep.advancement.detail).toContain('2026-12-01T09:07:41.970Z');
     expect(r.stalledSweep).toEqual({ status: 'ok' });
+    expect(r.ok).toBe(false);
+    expect(sent).toHaveLength(0);
+  });
+
+  it('slice clocks that advance with no sam_entity_api rows written are advancement failed and ok false', async () => {
+    seedIncident();
+    tables.sam_entities = [];
+    (tables.cron_jobs as Row[]).push({ job_name: 'sync-sam-entities', cron_expr: '0 0 1 1 *', enabled: true, last_run_at: '2026-12-02T12:00:00Z', last_status: 'success', locked_at: null, timeout_ms: 280000 });
+    (tables.cron_job_runs as Row[]).push({ job_name: 'sync-sam-entities', started_at: '2026-12-02T12:00:00Z', status: 'success', error: null });
+    for (const s of tables.sam_entities_sync_state) s.last_synced_at = '2026-12-02T12:30:00Z';
+    const r = await (await call('2026-12-02T13:05:00Z')).json();
+    expect(r.stalledSweep).toEqual({ status: 'ok' });
+    expect(r.entitySweep.execution.status).toBe('ok');
+    expect(r.entitySweep.advancement.status).toBe('failed');
+    expect(r.ok).toBe(false);
+    expect(sent).toHaveLength(0);
   });
 
   it('a failed guard read does not post RECOVERED for an incident that is still open', async () => {
@@ -362,5 +378,6 @@ describe('dispatcher-watchdog: SAM entity sweep guard (2026-12-01 incident repla
     expect(r.entitySweep.execution.status).toBe('ok');
     expect(r.entitySweep.advancement.status).toBe('ok');
     expect(r.entitySweep.coverage).toMatchObject({ status: 'ok', label: 'coverage' });
+    expect(r.ok).toBe(true);
   });
 });
