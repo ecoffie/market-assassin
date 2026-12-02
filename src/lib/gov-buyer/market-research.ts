@@ -144,7 +144,7 @@ export interface ScoredEntity {
   sizeStatusSource: string | null;
   /**
    * Whether this firm counts toward the Rule-of-Two depth (gov-buyer audit 2026-11-30 #2/#5, MRR M3): capable tier
-   * (which needs an award in the target NAICS), SAM small for THIS NAICS, and the set-aside's certification current.
+   * (which needs an award in the target NAICS), SAM small for THIS NAICS, and the set-aside's certification not known to be expired.
    */
   countsTowardRuleOfTwo: boolean;
   /** Why a capable-tier firm does NOT count; null when it counts or is not capable-tier. */
@@ -172,7 +172,7 @@ export const RULE_OF_TWO_EXCLUSION_LABEL: Record<RuleOfTwoExclusion, string> = {
 /**
  * Pure. Whether a scored firm counts toward the Rule of Two. Applies the NAICS size test to EVERY count, not only a
  * general small-business set-aside (#2: an 8(a) / HUBZone / SDVOSB / WOSB / no-set-aside count included firms SAM marks
- * other-than-small for the NAICS), and requires the set-aside's certification to be current (#5: an expired 8(a) or a
+ * other-than-small for the NAICS), and requires the set-aside's certification not to be known-expired (#5: an expired 8(a) or a
  * dated-expired HUBZone stayed in the count after certificationCurrency stripped it).
  */
 export function ruleOfTwoEligibility(input: {
@@ -218,7 +218,7 @@ export interface MarketResearchResult {
   // includes Emerging unless includeEmerging=false)
   marketDepth: number;
   capableDepth: number;      // active_performer + capable ONLY — the Rule-of-Two basis (FM-03)
-  /** Capable-tier firms left out of capableDepth, by reason (size for the NAICS, or a non-current certification). */
+  /** Capable-tier firms left out of capableDepth, by reason (size for the NAICS, or a known-expired certification). */
   ruleOfTwoExclusions: Record<RuleOfTwoExclusion, number>;
   /** DEFECT-9A: exhaustive SQL count of the eligible population (NOT sampled). */
   eligiblePopulation: number | null;
@@ -517,7 +517,9 @@ function resultCacheKey(p: MarketResearchParams): string {
     // added so reports can state how the populations overlap.
     // v5 → v6 (2026-11-30, gov-buyer audit #2/#5/#9): countsTowardRuleOfTwo / ruleOfTwoExclusion on ScoredEntity,
     // ruleOfTwoExclusions on the result, capable needs a target-NAICS award, exact size composition (#3).
-    'gov-buyer:mr:v6',
+    // v6 → v7 (2026-12-02, Max's review of #2859): the exported list ORDER changed (firms that count first). The shape
+    // is the same, so the shape guard would not reject a v6 entry written by an earlier preview of this branch.
+    'gov-buyer:mr:v7',
     p.naics,
     (p.state || '').toUpperCase(),
     p.setAside || '',

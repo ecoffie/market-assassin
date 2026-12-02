@@ -76,9 +76,16 @@ describe('engine wiring (source guards)', () => {
     expect(src).toMatch(/exhaustive && !unresolvedExceptions && unresolvedSampleExclusions === 0\) \? 'not_met'/);
   });
 
-  it('the cache version was bumped for the new ScoredEntity shape', () => {
-    expect(src).toContain("'gov-buyer:mr:v6'");
-    expect(src).not.toContain("'gov-buyer:mr:v5',");
+  it('the engine orders its exported list with sortScoredForReport, not by score alone', () => {
+    // Without this guard the helper's own tests pass even if the old `scored.sort((a, b) => b.score - a.score)` comes
+    // back, which brings back the Codex P1 failure (MRR §11/§12 see no capable suppliers). Max's review on #2859.
+    expect(src).toContain('sortScoredForReport(scored);');
+    expect(src).not.toMatch(/scored\.sort\(/);
+  });
+
+  it('the cache version was bumped for the new ScoredEntity shape and the new list order', () => {
+    expect(src).toContain("'gov-buyer:mr:v7'");
+    expect(src).not.toContain("'gov-buyer:mr:v6',");
   });
 });
 
