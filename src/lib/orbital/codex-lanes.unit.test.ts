@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { buildState, type Gathered } from './state';
 import { CODEX_GATHER_CAPS } from './sources';
 import {
-  CODEX_BOT, deriveCodexLanes, isCloudIssue, linksFromTimeline,
+  CODEX_BOT, deriveCodexLanes, detailPullNumbers, isCloudIssue, linksFromTimeline,
   type CodexComment, type CodexLane, type CodexPull, type CodexSnapshot,
 } from './codex-lanes';
 
@@ -105,6 +105,22 @@ describe('lane A is a Codex Cloud issue, not a review and not local Codex', () =
     ]));
   });
 
+  it('a fresh commit on one Cloud pull request stays working when another Cloud pull request merged later', () => {
+    const cloud = lane(snap({
+      prs: [
+        pull({ number: 1, headRef: 'codex/open', state: 'open', createdAt: OLD, updatedAt: RECENT }),
+        pull({ number: 2, headRef: 'codex/done', state: 'closed', merged: true, closedAt: '2026-12-02T01:55:00.000Z', createdAt: OLD, verify: 'success', verifyRun: { id: 50, htmlUrl: 'https://github.com/ecoffie/market-assassin/runs/50', at: '2026-12-02T01:55:00.000Z' }, headSha: SHA }),
+      ],
+      comments: { 1: [], 2: [] },
+      commits: { 1: [{ sha: 'abc123', at: RECENT, message: 'work', authorLogin: CODEX_BOT, htmlUrl: null }], 2: [] },
+      reviewComments: { 1: [], 2: [] },
+    }), 'cloud');
+    expect(cloud.state).toBe('working');
+    expect(cloud.activity).toMatchObject({ source: expect.stringContaining('commit abc123 on #1') });
+    expect(cloud.assignments.map((a) => a.number)).toEqual([1]);
+    expect(cloud.evidence).toEqual(expect.arrayContaining([expect.objectContaining({ kind: 'check', ref: 'verify 50' })]));
+  });
+
   it('a merged pull request whose verify was not read is not completion evidence', () => {
     const cloud = lane(snap({
       issues: [{ number: 10, title: '[Codex Cloud] wire the lanes', labels: [], state: 'open', htmlUrl: null, createdAt: OLD, body: '' }],
@@ -193,6 +209,31 @@ describe('lane B is an @codex review, and lane C is an explicit local assignment
     expect(review.state).toBe('blocked');
     expect(review.blockers).toEqual(['P0 on review comment 5 (resolution not read)']);
     expect(review.evidence).toEqual([expect.objectContaining({ ref: 'P2 comment 6' })]);
+  });
+
+  it('a merged Local Codex pull request is not a current assignment and its old usage-limit reply does not block', () => {
+    const local = lane(snap({
+      localIssues: [],
+      prs: [pull({ number: 8, body: 'Owner: Local Codex', state: 'closed', merged: true, closedAt: OLD, createdAt: OLD, verify: 'success', verifyRun: { id: 5, htmlUrl: 'https://github.com/ecoffie/market-assassin/runs/5', at: OLD }, headSha: SHA })],
+      comments: { 8: [botComment(12, OLD, "You've hit your usage limit.")] },
+      commits: { 8: [] }, links: { 8: [] },
+    }), 'local');
+    expect(local.assignments).toEqual([]);
+    expect(local.state).not.toBe('assigned');
+    expect(local.state).not.toBe('blocked');
+    expect(local.state).not.toBe('working');
+    expect(local.blockers).toEqual([]);
+    expect(local.state).toBe('inactive');
+    expect(local.evidence).toEqual(expect.arrayContaining([expect.objectContaining({ kind: 'check', ref: 'verify 5' })]));
+  });
+
+  it('an Owner: Local Codex pull request is a detail candidate so its commits are read', () => {
+    const picked = detailPullNumbers([
+      pull({ number: 8, body: 'Owner: Local Codex', headRef: 'cursor/local', updatedAt: RECENT }),
+      pull({ number: 9, body: '', headRef: 'cursor/other', updatedAt: OLD }),
+    ], {}, [], 3);
+    expect(picked).toContain(8);
+    expect(picked).not.toContain(9);
   });
 
   it('a later connector usage-limit comment on a Local Codex pull request blocks the lane', () => {

@@ -7,7 +7,7 @@
  */
 import { getReadClient } from '@/lib/supabase/server-clients';
 import { isRevert } from '@/lib/ops/process-benchmarks';
-import { isCloudIssue, isCloudPull, issueMentions, linksFromTimeline, type CodexComment, type CodexCommit, type CodexIssue, type CodexPull, type CodexReaction, type CodexReview, type CodexReviewComment, type CodexSnapshot } from './codex-lanes';
+import { detailPullNumbers, isCloudIssue, isCloudPull, issueMentions, linksFromTimeline, type CodexComment, type CodexCommit, type CodexIssue, type CodexPull, type CodexReaction, type CodexReview, type CodexReviewComment, type CodexSnapshot } from './codex-lanes';
 
 /** Bounds on the Codex gather. A number past the cap is not read, so that lane stays unknown rather than working. */
 export const CODEX_GATHER_CAPS = { cloudIssues: 5, localIssues: 5, commentThreads: 6, detailPulls: 3, reactionReads: 4, timelines: 3 } as const;
@@ -216,11 +216,7 @@ async function loadCodex(openPulls: CodexPull[] | null, closedPulls: CodexPull[]
   for (const n of [...cloudNums].slice(0, CODEX_GATHER_CAPS.timelines)) {
     try { linkMap[n] = linksFromTimeline(await gh<unknown[]>(`repos/${REPO}/issues/${n}/timeline?per_page=40`)); } catch { /* unread */ }
   }
-  const detail: number[] = [];
-  const addDetail = (n: number) => { if (pulls.some((p) => p.number === n) && !detail.includes(n) && detail.length < CODEX_GATHER_CAPS.detailPulls) detail.push(n); };
-  for (const p of ranked) if (isCloudPull(p)) addDetail(p.number);
-  for (const [n, list] of Object.entries(comments)) if (list.some((c) => /(?:^|[^A-Za-z0-9_])@codex(?:\s+security)?\s+review\b/i.test(c.body))) addDetail(Number(n));
-  for (const p of ranked) if (issueMentions(`${p.title}\n${p.body ?? ''}`).some((n) => cloudNums.has(n))) addDetail(p.number);
+  const detail = detailPullNumbers(ranked, comments, cloudNums, CODEX_GATHER_CAPS.detailPulls);
   const reviews: Record<number, CodexReview[]> = {};
   const reviewComments: Record<number, CodexReviewComment[]> = {};
   const commits: Record<number, CodexCommit[]> = {};

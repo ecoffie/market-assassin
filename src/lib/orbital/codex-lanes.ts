@@ -257,77 +257,104 @@ function blankLane(id: CodexLaneId, name: string, reason: string, unsupported: C
   return { id, name, state: 'unknown', reason, assignments: [], activity: unk(reason), blockers: unk(reason), evidence: unk(reason), unsupported };
 }
 
-interface Bag {
-  assignments: CodexAssignment[];
+/** One assignment, or a closed item that can only contribute evidence. Completion does not leak onto another item. */
+interface Item {
+  assignment: CodexAssignment | null;
+  open: boolean;
   activities: CodexActivity[];
+  completionMs: number;
   evidence: CodexEvidence[];
   blockers: string[];
   activityUnread: string | null;
   evidenceUnread: string | null;
-  blockersUnread: boolean;
-  sawAssignment: boolean;
-  sawCompletion: boolean;
-  /** Latest completion timestamp. A later activity can still mean the lane is working. */
-  completionMs: number;
 }
 
-function emptyBag(): Bag {
-  return { assignments: [], activities: [], evidence: [], blockers: [], activityUnread: null, evidenceUnread: null, blockersUnread: false, sawAssignment: false, sawCompletion: false, completionMs: NaN };
+function newItem(assignment: CodexAssignment | null, open: boolean): Item {
+  return { assignment: open ? assignment : null, open, activities: [], completionMs: NaN, evidence: [], blockers: [], activityUnread: null, evidenceUnread: null };
 }
 
-function finish(id: CodexLaneId, name: string, bag: Bag, unsupported: CodexUnsupported[], now: number, noneReason: string): CodexLane {
-  const activity = latest(bag.activities);
-  const activityAt = activity ? ms(activity.at) : NaN;
-  const doneAt = bag.completionMs;
-  const blocked = bag.blockers.length > 0;
-  // An activity at or before completion is the completion itself, not in-progress work.
-  const working = !!activity && fresh(activity.at, now) && !(Number.isFinite(doneAt) && activityAt <= doneAt);
+function completeItem(item: Item, at: string) {
+  const t = ms(at);
+  if (Number.isFinite(t) && !(t < item.completionMs)) item.completionMs = t;
+}
+
+function noteItem(item: Item, field: string | null) {
+  if (field && !item.activityUnread) item.activityUnread = field;
+}
+
+function prIsOpen(p: { state: string; merged: boolean; closedAt: string | null }): boolean {
+  return p.state === 'open' && !p.merged && !p.closedAt;
+}
+
+/** Pull requests whose commits, reviews, and inline comments the gather should read. Local Codex assignments are included, or their later commits never reach the lane. */
+export function detailPullNumbers(pulls: Array<Pick<CodexPull, 'number' | 'body' | 'headRef' | 'authorLogin' | 'authorType' | 'title' | 'updatedAt'>>, comments: Record<number, Array<{ body: string }>> | null, cloudIssueNumbers: Iterable<number>, cap: number): number[] {
+  const cloud = new Set(cloudIssueNumbers);
+  const ranked = [...pulls].sort((a, b) => Number(isCloudPull(b)) - Number(isCloudPull(a)) || b.updatedAt.localeCompare(a.updatedAt));
+  const detail: number[] = [];
+  const add = (n: number) => { if (pulls.some((p) => p.number === n) && !detail.includes(n) && detail.length < cap) detail.push(n); };
+  for (const p of ranked) if (localAssignment(p.body)) add(p.number);
+  for (const p of ranked) if (isCloudPull(p)) add(p.number);
+  if (comments) for (const [n, list] of Object.entries(comments)) if (list.some((c) => reviewRequest(c.body))) add(Number(n));
+  for (const p of ranked) if (issueMentions(`${p.title}\n${p.body ?? ''}`).some((id) => cloud.has(id))) add(p.number);
+  return detail;
+}
+
+function openItemState(item: Item, now: number): 'working' | 'assigned' | 'blocked' | 'unknown' {
+  if (!item.open || !item.assignment) return 'unknown';
+  if (item.blockers.length) return 'blocked';
+  const activity = latest(item.activities);
+  const at = activity ? ms(activity.at) : NaN;
+  // Only this assignment's completion can suppress its own activity.
+  const working = !!activity && fresh(activity.at, now) && !(Number.isFinite(item.completionMs) && at <= item.completionMs);
+  if (working) return 'working';
+  return 'assigned';
+}
+
+const OPEN_RANK = { blocked: 4, working: 3, assigned: 2, unknown: 1 } as const;
+
+function rollupLane(id: CodexLaneId, name: string, items: Item[], unsupported: CodexUnsupported[], now: number, noneReason: string, blockersUnread: boolean): CodexLane {
+  const evidenceRows = dedupeEvidence(items.flatMap((i) => i.evidence));
+  const evidenceUnread = items.map((i) => i.evidenceUnread).find((r) => r) ?? null;
+  const open = items.filter((i) => i.open && i.assignment);
+  const ranked = open.map((i) => ({ i, s: openItemState(i, now) }));
+  const best = ranked.reduce<(typeof ranked)[number] | null>((b, x) => (!b || OPEN_RANK[x.s] > OPEN_RANK[b.s] ? x : b), null);
+  const completed = items.some((i) => Number.isFinite(i.completionMs) || i.evidence.length);
   let state: CodexLaneState = 'unknown';
-  if (!bag.sawAssignment && !activity && !bag.sawCompletion && !blocked) state = 'unknown';
-  else if (blocked) state = 'blocked';
-  else if (working) state = 'working';
-  else if (bag.sawCompletion) state = bag.assignments.length ? 'assigned' : 'inactive';
-  else if (activity) state = bag.assignments.length ? 'assigned' : 'inactive';
-  else if (bag.sawAssignment) state = 'assigned';
-  const evidence: CodexEvidence[] | CodexUnknown = bag.evidence.length ? dedupeEvidence(bag.evidence) : bag.evidenceUnread ? unk(bag.evidenceUnread) : [];
-  const blockers: string[] | CodexUnknown = bag.blockers.length ? [...new Set(bag.blockers)] : bag.blockersUnread ? unk('blocker sources were not read') : [];
-  const activityField: CodexActivity | null | CodexUnknown = activity ?? (bag.activityUnread ? unk(bag.activityUnread) : null);
+  if (best && best.s !== 'unknown') state = best.s;
+  else if (completed) state = 'inactive';
+  const blockers = [...new Set(open.flatMap((i) => i.blockers))];
+  const focus = ranked.filter((x) => x.s === state);
+  const activity = latest(focus.flatMap((x) => x.i.activities));
+  const activityUnread = open.find((i) => i.activityUnread && !i.activities.length)?.activityUnread ?? null;
+  const activityField: CodexActivity | null | CodexUnknown = activity ?? (state === 'assigned' && activityUnread ? unk(activityUnread) : null);
+  const evidence: CodexEvidence[] | CodexUnknown = evidenceRows.length ? evidenceRows : evidenceUnread ? unk(evidenceUnread) : [];
+  const blockerField: string[] | CodexUnknown = blockers.length ? blockers : blockersUnread ? unk('blocker sources were not read') : [];
   const reason = state === 'unknown' ? noneReason
-    : state === 'blocked' ? `Blocked. ${bag.blockers[0]}`
+    : state === 'blocked' ? `Blocked. ${blockers[0]}`
     : state === 'working' && activity ? `Confirmed activity: ${activity.source}`
     : state === 'assigned' && activityField && typeof activityField === 'object' && 'unknown' in activityField ? `Assigned. Activity is unknown. ${activityField.reason}`
-    : state === 'assigned' && bag.sawCompletion ? 'Assigned. Completion evidence is on the lane. This is not in-progress work.'
+    : state === 'assigned' && open.some((i) => Number.isFinite(i.completionMs)) ? 'Assigned. Completion evidence is on the lane. This is not in-progress work.'
     : state === 'assigned' && activity ? `Assigned. Last confirmed activity is older than ${WORKING_WINDOW_MS / 60_000} minutes: ${activity.source}`
     : state === 'assigned' ? 'Assigned. No confirmed activity event yet.'
-    : state === 'inactive' && bag.sawCompletion ? 'No active assignment. Completion evidence is on the lane. This is not in-progress work.'
-    : state === 'inactive' && activity ? `No active assignment. Last confirmed activity is older than ${WORKING_WINDOW_MS / 60_000} minutes: ${activity.source}`
+    : state === 'inactive' ? 'No active assignment. Completion evidence is on the lane. This is not in-progress work.'
     : noneReason;
-  return { id, name, state, reason, assignments: bag.assignments, activity: activityField, blockers, evidence, unsupported };
+  return { id, name, state, reason, assignments: open.map((i) => i.assignment!), activity: activityField, blockers: blockerField, evidence, unsupported };
 }
 
-function markCompletion(bag: Bag, at: string) {
-  bag.sawCompletion = true;
-  const t = ms(at);
-  if (Number.isFinite(t) && !(t < bag.completionMs)) bag.completionMs = t;
-}
-
-function note(bag: Bag, field: string | null) {
-  if (field && !bag.activityUnread) bag.activityUnread = field;
-}
-
-function findings(bag: Bag, body: string, id: number, resolved: boolean | null, evidence: boolean) {
+function findings(item: Item, body: string, id: number, resolved: boolean | null, evidence: boolean) {
+  if (!item.open) return;
   if (resolved === true) return;
   const res = resolved === null ? ' (resolution not read)' : '';
   for (const sev of severities(body)) {
-    if (sev === 'P0' || sev === 'P1') bag.blockers.push(`${sev} on review comment ${id}${res}`);
-    else if (evidence) bag.evidence.push({ kind: 'review', ref: `${sev} comment ${id}`, url: null });
+    if (sev === 'P0' || sev === 'P1') item.blockers.push(`${sev} on review comment ${id}${res}`);
+    else if (evidence) item.evidence.push({ kind: 'review', ref: `${sev} comment ${id}`, url: null });
   }
 }
 
-function commentBlockers(bag: Bag, c: CodexComment) {
-  if (!bot(c.userLogin, c.userType)) return;
-  if (usageLimit(c.body)) bag.blockers.push(`usage limit reply on comment ${c.id}`);
-  else if (notConnected(c.body)) bag.blockers.push(`Codex connector is not connected (comment ${c.id})`);
+function commentBlockers(item: Item, c: CodexComment) {
+  if (!item.open || !bot(c.userLogin, c.userType)) return;
+  if (usageLimit(c.body)) item.blockers.push(`usage limit reply on comment ${c.id}`);
+  else if (notConnected(c.body)) item.blockers.push(`Codex connector is not connected (comment ${c.id})`);
 }
 
 function verifyEvidence(p: CodexPull): CodexEvidence[] {
@@ -342,94 +369,107 @@ function verifyEvidence(p: CodexPull): CodexEvidence[] {
 
 function cloudLane(snap: CodexSnapshot, now: number): CodexLane {
   const unsupported: CodexUnsupported[] = [{ field: 'cloud_task_progress', reason: 'Codex Cloud internal task progress has no GitHub event' }];
-  const bag = emptyBag();
+  const items = new Map<string, Item>();
   const issues = snap.issues;
   const prs = snap.prs;
   if (issues === null) unsupported.push({ field: 'issues', reason: 'The GitHub issue list was not read, so a [Codex Cloud] issue or codex-cloud label would be unknown' });
   const cloudIssues = (issues ?? []).filter(isCloudIssue);
   const cloudNums = new Set(cloudIssues.map((i) => i.number));
-  for (const issue of cloudIssues) {
-    if (issue.state === 'open') bag.assignments.push({ kind: 'issue', number: issue.number, title: clip(issue.title), url: safeUrl(issue.htmlUrl) });
-  }
+  const issueItem = (issue: CodexIssue): Item => {
+    const key = `issue:${issue.number}`;
+    let item = items.get(key);
+    if (!item) {
+      const open = issue.state === 'open';
+      item = newItem(open ? { kind: 'issue', number: issue.number, title: clip(issue.title), url: safeUrl(issue.htmlUrl) } : null, open);
+      items.set(key, item);
+    }
+    return item;
+  };
+  const prItem = (p: CodexPull): Item => {
+    const key = `pr:${p.number}`;
+    let item = items.get(key);
+    if (!item) {
+      item = newItem(prIsOpen(p) ? { kind: 'pr', number: p.number, title: clip(p.title), url: safeUrl(p.htmlUrl) } : null, prIsOpen(p));
+      items.set(key, item);
+    }
+    return item;
+  };
+  for (const issue of cloudIssues) if (issue.state === 'open') issueItem(issue);
   const referenced = new Set<number>();
   if (prs) {
-    for (const p of prs) {
-      const ids = [...issueMentions(p.title), ...issueMentions(p.body)];
-      if (ids.some((id) => cloudNums.has(id))) referenced.add(p.number);
-    }
+    for (const p of prs) if (issueMentions(`${p.title}\n${p.body ?? ''}`).some((id) => cloudNums.has(id))) referenced.add(p.number);
   } else unsupported.push({ field: 'pull_requests', reason: 'Pull requests were not read' });
+  if (prs) for (const p of prs) if (isCloudPull(p) && !referenced.has(p.number)) prItem(p);
 
-  if (prs) {
-    for (const p of prs) {
-      if (!isCloudPull(p) || referenced.has(p.number)) continue;
-      if (p.state === 'open' && !p.merged) bag.assignments.push({ kind: 'pr', number: p.number, title: clip(p.title), url: safeUrl(p.htmlUrl) });
-    }
-  }
-  bag.sawAssignment = bag.assignments.length > 0;
-
-  const touchActivity = (p: CodexPull, hitsIssue: boolean) => {
-    if (hitsIssue) bag.activities.push({ at: p.createdAt, source: `pull_request #${p.number}${p.headRef ? ` branch ${p.headRef}` : ''} references the Codex Cloud issue` });
+  const targetsFor = (p: CodexPull, hitsIssue: boolean): Item[] => {
+    if (!hitsIssue) return [prItem(p)];
+    const ids = issueMentions(`${p.title}\n${p.body ?? ''}`).filter((id) => cloudNums.has(id));
+    const found = ids.map((id) => cloudIssues.find((i) => i.number === id)).filter((i): i is CodexIssue => !!i).map(issueItem);
+    return found.length ? found : [prItem(p)];
+  };
+  const touch = (p: CodexPull, hitsIssue: boolean) => {
+    const targets = targetsFor(p, hitsIssue);
+    if (hitsIssue) for (const item of targets) item.activities.push({ at: p.createdAt, source: `pull_request #${p.number}${p.headRef ? ` branch ${p.headRef}` : ''} references the Codex Cloud issue` });
     const commits = snap.commits === null ? null : snap.commits[p.number];
-    if (snap.commits === null || commits == null) note(bag, `commits on #${p.number} were not read`);
-    else {
-      for (const c of commits) {
-        const opened = ms(p.createdAt);
-        const t = ms(c.at);
-        if (!hitsIssue && Number.isFinite(opened) && Number.isFinite(t) && t <= opened + OPEN_GRACE_MS) continue;
-        bag.activities.push({ at: c.at, source: `commit ${c.sha} on #${p.number}` });
-      }
+    if (snap.commits === null || commits == null) for (const item of targets) noteItem(item, `commits on #${p.number} were not read`);
+    else for (const c of commits) {
+      const opened = ms(p.createdAt);
+      const t = ms(c.at);
+      if (!hitsIssue && Number.isFinite(opened) && Number.isFinite(t) && t <= opened + OPEN_GRACE_MS) continue;
+      for (const item of targets) item.activities.push({ at: c.at, source: `commit ${c.sha} on #${p.number}` });
     }
     const comments = snap.comments === null ? null : snap.comments[p.number];
-    if (snap.comments === null || comments == null) note(bag, `comments on #${p.number} were not read`);
-    else {
-      for (const c of comments) {
-        if (!bot(c.userLogin, c.userType) || reviewRequest(c.body)) continue;
-        bag.activities.push({ at: c.at, source: `issue_comment ${c.id} by ${CODEX_BOT}` });
-        commentBlockers(bag, c);
-        findings(bag, c.body, c.id, null, false);
+    if (snap.comments === null || comments == null) for (const item of targets) noteItem(item, `comments on #${p.number} were not read`);
+    else for (const c of comments) {
+      if (!bot(c.userLogin, c.userType) || reviewRequest(c.body)) continue;
+      for (const item of targets) {
+        item.activities.push({ at: c.at, source: `issue_comment ${c.id} by ${CODEX_BOT}` });
+        commentBlockers(item, c);
+        findings(item, c.body, c.id, null, false);
       }
     }
     const closed = p.merged || p.state === 'closed' || !!p.closedAt;
-    if (p.verify === 'failure') bag.blockers.push(`verify failed on #${p.number}`);
-    if (closed && p.verify === 'success') {
-      markCompletion(bag, p.closedAt || p.updatedAt || p.createdAt);
-      bag.evidence.push(...verifyEvidence(p));
-    } else if (closed && (p.verify === 'unread' || p.verify === 'unknown')) {
-      bag.evidenceUnread = `verify on #${p.number} was not read, so a ${p.merged ? 'merged' : 'closed'} pull request is not completion evidence`;
+    for (const item of targets) {
+      if (p.verify === 'failure' && item.open) item.blockers.push(`verify failed on #${p.number}`);
+      if (closed && p.verify === 'success') {
+        completeItem(item, p.closedAt || p.updatedAt || p.createdAt);
+        item.evidence.push(...verifyEvidence(p));
+      } else if (closed && (p.verify === 'unread' || p.verify === 'unknown')) item.evidenceUnread = `verify on #${p.number} was not read, so a ${p.merged ? 'merged' : 'closed'} pull request is not completion evidence`;
     }
     const inline = snap.reviewComments === null ? null : snap.reviewComments[p.number];
     if (inline == null) unsupported.push({ field: 'inline_findings', reason: `Inline review comments on #${p.number} were not read, so a P0 or P1 there is unknown` });
-    else for (const c of inline) if (bot(c.userLogin, c.userType)) findings(bag, c.body, c.id, c.resolved, false);
+    else for (const c of inline) if (bot(c.userLogin, c.userType)) for (const item of targets) findings(item, c.body, c.id, c.resolved, false);
   };
-
   for (const issue of cloudIssues) {
+    if (issue.state !== 'open') continue;
+    const item = issueItem(issue);
     const comments = snap.comments === null ? null : snap.comments[issue.number];
-    if (snap.comments === null || comments == null) note(bag, `comments on issue #${issue.number} were not read`);
+    if (snap.comments === null || comments == null) noteItem(item, `comments on issue #${issue.number} were not read`);
     else for (const c of comments) {
       if (!bot(c.userLogin, c.userType) || reviewRequest(c.body)) continue;
-      bag.activities.push({ at: c.at, source: `issue_comment ${c.id} by ${CODEX_BOT}` });
-      commentBlockers(bag, c);
+      item.activities.push({ at: c.at, source: `issue_comment ${c.id} by ${CODEX_BOT}` });
+      commentBlockers(item, c);
     }
     const links = snap.links === null ? null : snap.links[issue.number];
-    if (snap.links === null || links == null) note(bag, `linked branches for issue #${issue.number} were not read`);
-    else for (const l of links) bag.activities.push({ at: l.at, source: `${l.source} ${l.kind} ${l.ref}` });
+    if (snap.links === null || links == null) noteItem(item, `linked branches for issue #${issue.number} were not read`);
+    else for (const l of links) item.activities.push({ at: l.at, source: `${l.source} ${l.kind} ${l.ref}` });
   }
   if (prs) for (const p of prs) {
-    const hits = [...issueMentions(p.title), ...issueMentions(p.body)].some((id) => cloudNums.has(id));
-    if (hits || isCloudPull(p)) touchActivity(p, hits);
+    const hits = issueMentions(`${p.title}\n${p.body ?? ''}`).some((id) => cloudNums.has(id));
+    if (hits || isCloudPull(p)) touch(p, hits);
   }
-  if (snap.comments === null && snap.reviewComments === null && (prs === null || prs.every((p) => p.verify === 'unread'))) bag.blockersUnread = bag.blockers.length === 0;
+  const blockersUnread = snap.comments === null && snap.reviewComments === null && (prs === null || prs.every((p) => p.verify === 'unread'));
+  const openCount = [...items.values()].filter((i) => i.open && i.assignment).length;
   const none = issues === null && prs === null
     ? 'Codex Cloud issues and pull requests were not read'
-    : issues === null && !bag.sawAssignment
+    : issues === null && !openCount
       ? 'The GitHub issue list was not read, so Codex Cloud assignments are unknown'
       : 'No Codex Cloud issue, codex-cloud label, or Codex Cloud pull request in the GitHub read';
-  return finish('cloud', 'Codex Cloud engineering', bag, dedupeUnsupported(unsupported), now, none);
+  return rollupLane('cloud', 'Codex Cloud engineering', [...items.values()], dedupeUnsupported(unsupported), now, none, blockersUnread);
 }
 
 function reviewLane(snap: CodexSnapshot, now: number): CodexLane {
   const unsupported: CodexUnsupported[] = [];
-  const bag = emptyBag();
   if (snap.comments === null && snap.reviews === null) {
     return blankLane('review', 'Codex reviews', 'Review comments and reviews were not read', unsupported);
   }
@@ -452,73 +492,121 @@ function reviewLane(snap: CodexSnapshot, now: number): CodexLane {
     if (issue) return { kind: 'issue', number: n, title: clip(issue.title), url: safeUrl(issue.htmlUrl) };
     return { kind: 'pr', number: n, title: `GitHub #${n}`, url: null };
   };
+  const items: Item[] = [];
   for (const [num, req] of requests) {
-    bag.assignments.push(titleFor(num));
-    bag.sawAssignment = true;
+    const pr = snap.prs?.find((p) => p.number === num);
+    const issue = snap.issues?.find((i) => i.number === num);
+    const open = pr ? prIsOpen(pr) : issue ? issue.state === 'open' : true;
+    const item = newItem(titleFor(num), open);
+    items.push(item);
     const after = (at: string) => { const t = ms(at); const r = ms(req.at); return Number.isFinite(t) && Number.isFinite(r) && t >= r; };
     if (snap.reactions === null) {
-      if (req.eyes != null && req.eyes > 0) note(bag, `eyes count on comment ${req.id} has no actor, so it is not a confirmed Codex reaction`);
+      if (req.eyes != null && req.eyes > 0) noteItem(item, `eyes count on comment ${req.id} has no actor, so it is not a confirmed Codex reaction`);
     } else {
       const eyes = snap.reactions.find((r) => r.commentId === req.id && r.content === 'eyes' && bot(r.userLogin, r.userType) && after(r.at));
-      if (eyes) bag.activities.push({ at: eyes.at, source: `reaction eyes on comment ${req.id}` });
+      if (eyes) item.activities.push({ at: eyes.at, source: `reaction eyes on comment ${req.id}` });
     }
     const list = snap.comments?.[num] ?? [];
     for (const c of list) {
       if (!bot(c.userLogin, c.userType) || !after(c.at) || c.id === req.id) continue;
-      commentBlockers(bag, c);
-      if (reviewStarted(c.body)) bag.activities.push({ at: c.at, source: `issue_comment ${c.id} review started` });
+      commentBlockers(item, c);
+      if (reviewStarted(c.body)) item.activities.push({ at: c.at, source: `issue_comment ${c.id} review started` });
       const marker = reviewMarker(c.body);
-      if (marker && marker !== 'invalid' && (marker.status === 'running' || marker.status === 'in_progress')) bag.activities.push({ at: c.at, source: `issue_comment ${c.id} review ${marker.status}` });
+      if (marker && marker !== 'invalid' && (marker.status === 'running' || marker.status === 'in_progress')) item.activities.push({ at: c.at, source: `issue_comment ${c.id} review ${marker.status}` });
       if (marker && marker !== 'invalid' && marker.status === 'completed') {
-        markCompletion(bag, c.at);
-        bag.evidence.push({ kind: 'review', ref: `comment ${c.id}`, url: safeUrl(c.htmlUrl) });
-        if (marker.sha) bag.evidence.push({ kind: 'commit', ref: marker.sha, url: null });
+        completeItem(item, c.at);
+        item.evidence.push({ kind: 'review', ref: `comment ${c.id}`, url: safeUrl(c.htmlUrl) });
+        if (marker.sha) item.evidence.push({ kind: 'commit', ref: marker.sha, url: null });
       }
-      findings(bag, c.body, c.id, null, true);
+      findings(item, c.body, c.id, null, true);
     }
     const reviews = snap.reviews === null ? null : snap.reviews[num];
     if (snap.reviews === null) unsupported.push({ field: 'review_id', reason: `Pull request reviews were not read for #${num}, so a review id is unknown unless the summary comment is enough` });
     else if (reviews) for (const r of reviews) {
       if (!bot(r.userLogin, r.userType) || !after(r.at)) continue;
       const marker = reviewMarker(r.body);
-      if (marker && marker !== 'invalid' && (marker.status === 'running' || marker.status === 'in_progress')) bag.activities.push({ at: r.at, source: `pull_request_review ${r.id} ${marker.status}` });
+      if (marker && marker !== 'invalid' && (marker.status === 'running' || marker.status === 'in_progress')) item.activities.push({ at: r.at, source: `pull_request_review ${r.id} ${marker.status}` });
       if ((marker && marker !== 'invalid' && marker.status === 'completed') || /review completed/i.test(r.body)) {
-        markCompletion(bag, r.at);
-        bag.evidence.push({ kind: 'review', ref: `review ${r.id}`, url: safeUrl(r.htmlUrl) });
+        completeItem(item, r.at);
+        item.evidence.push({ kind: 'review', ref: `review ${r.id}`, url: safeUrl(r.htmlUrl) });
         const sha = marker && marker !== 'invalid' && marker.sha ? marker.sha : r.commitSha;
-        if (sha) bag.evidence.push({ kind: 'commit', ref: sha, url: null });
+        if (sha) item.evidence.push({ kind: 'commit', ref: sha, url: null });
       }
-      findings(bag, r.body, r.id, null, true);
+      findings(item, r.body, r.id, null, true);
     }
     const inline = snap.reviewComments === null ? null : snap.reviewComments[num];
     if (inline) for (const c of inline) {
       if (!bot(c.userLogin, c.userType) || !after(c.at)) continue;
-      findings(bag, c.body, c.id, c.resolved, true);
+      findings(item, c.body, c.id, c.resolved, true);
     }
-    const pr = snap.prs?.find((p) => p.number === num);
-    if (pr?.verify === 'failure') bag.blockers.push(`verify failed on #${num}`);
+    if (pr?.verify === 'failure' && item.open) item.blockers.push(`verify failed on #${num}`);
   }
-  if (snap.comments === null) bag.blockersUnread = true;
   const none = snap.comments === null ? 'Review comments were not read' : 'No @codex review request in the comments that were read';
-  return finish('review', 'Codex reviews', bag, dedupeUnsupported(unsupported), now, none);
+  return rollupLane('review', 'Codex reviews', items, dedupeUnsupported(unsupported), now, none, snap.comments === null);
 }
 
 const LOCAL_IGNORE = new Set([CODEX_BOT, 'vercel[bot]', 'github-actions[bot]']);
 
 function localLane(snap: CodexSnapshot, now: number): CodexLane {
   const unsupported: CodexUnsupported[] = [{ field: 'in_progress', reason: 'Local Codex in-progress state has no GitHub event. Only a later commit, push, or comment on the assigned PR is visible, and the actor login is not a separate Codex identity.' }];
-  const bag = emptyBag();
-  if (snap.issues === null && snap.prs === null && snap.comments === null) {
+  if (snap.issues === null && snap.prs === null && snap.comments === null && snap.localIssues === null) {
     return blankLane('local', 'Local Codex', 'Local Codex assignments were not read', unsupported);
   }
-  const assignedAt = new Map<number, number>();
+  const items = new Map<string, Item>();
+  const closedEvidence = (p: CodexPull) => {
+    if (prIsOpen(p)) return;
+    const key = `closed:${p.number}`;
+    if (items.has(key)) return;
+    const item = newItem(null, false);
+    if ((p.merged || p.state === 'closed' || p.closedAt) && p.verify === 'success') {
+      completeItem(item, p.closedAt || p.updatedAt || p.createdAt);
+      item.evidence.push(...verifyEvidence(p));
+    }
+    items.set(key, item);
+  };
   const consider = (kind: 'issue' | 'pr', number: number, title: string, url: string | null, body: string | null, at: string) => {
     if (!localAssignment(body)) return;
-    bag.assignments.push({ kind, number, title: clip(title), url: safeUrl(url) });
+    if (kind === 'pr') {
+      const p = snap.prs?.find((x) => x.number === number);
+      if (p && !prIsOpen(p)) { closedEvidence(p); return; }
+    }
+    if (kind === 'issue') {
+      const issue = snap.localIssues?.find((x) => x.number === number);
+      if (issue && issue.state !== 'open') return;
+    }
+    const key = `${kind}:${number}`;
+    const prev = items.get(key);
     const t = ms(at);
-    const prev = assignedAt.get(number) ?? Infinity;
-    if (Number.isFinite(t) && t < prev) assignedAt.set(number, t);
-    bag.sawAssignment = true;
+    if (prev) return;
+    const item = newItem({ kind, number, title: clip(title), url: safeUrl(url) }, true);
+    items.set(key, item);
+    const since = t;
+    const comments = snap.comments === null ? null : snap.comments[number];
+    if (snap.comments === null || comments == null) noteItem(item, `comments on #${number} were not read`);
+    else for (const c of comments) {
+      if (ms(c.at) <= since) continue;
+      if (localAssignment(c.body) && ms(c.at) === since) continue;
+      if (usageLimit(c.body) && (bot(c.userLogin, c.userType) || c.userLogin === 'cursor[bot]')) {
+        item.blockers.push(`usage limit reply on comment ${c.id}`);
+        continue;
+      }
+      if (reviewRequest(c.body) || LOCAL_IGNORE.has(c.userLogin)) continue;
+      item.activities.push({ at: c.at, source: `issue_comment ${c.id} by ${c.userLogin || 'unknown actor'}` });
+      const sha = c.body.match(/\b([0-9a-f]{40})\b/i)?.[1];
+      if (sha) item.evidence.push({ kind: 'commit', ref: sha, url: safeUrl(c.htmlUrl) });
+    }
+    const commits = snap.commits === null ? null : snap.commits[number];
+    if (snap.commits === null || commits == null) noteItem(item, `commits on #${number} were not read`);
+    else for (const c of commits) if (ms(c.at) > since) {
+      item.activities.push({ at: c.at, source: `commit ${c.sha} on #${number}${c.authorLogin ? ` by ${c.authorLogin}` : ''}` });
+      item.evidence.push({ kind: 'commit', ref: c.sha, url: safeUrl(c.htmlUrl) });
+    }
+    const links = snap.links === null ? null : snap.links[number];
+    if (links) for (const l of links) if (ms(l.at) > since) item.activities.push({ at: l.at, source: `${l.source} ${l.kind} ${l.ref}` });
+    const pr = snap.prs?.find((p) => p.number === number);
+    if (pr?.verify === 'failure') item.blockers.push(`verify failed on #${number}`);
+    if (pr?.verify === 'success' && pr.verifyRun) item.evidence.push({ kind: 'check', ref: `verify ${pr.verifyRun.id}`, url: safeUrl(pr.verifyRun.htmlUrl) });
+    else if (pr && (pr.verify === 'unread' || pr.verify === 'unknown')) item.evidenceUnread = item.evidence.length ? null : `verify on #${number} was not read`;
   };
   if (snap.localIssues === null) unsupported.push({ field: 'issue_bodies', reason: 'Issue bodies were not searched for a Local Codex owner line. The Codex Cloud issue list is not that search.' });
   else for (const i of snap.localIssues) consider('issue', i.number, i.title, i.htmlUrl, i.body, i.createdAt);
@@ -529,45 +617,10 @@ function localLane(snap: CodexSnapshot, now: number): CodexLane {
       consider(snap.prs?.some((p) => p.number === Number(num)) ? 'pr' : 'issue', Number(num), `GitHub #${num}`, c.htmlUrl, c.body, c.at);
     }
   } else unsupported.push({ field: 'comments', reason: 'Comments were not read for a Local Codex assignment' });
-
-  // One assignment per number (body and a later comment can both match).
-  const seen = new Set<string>();
-  bag.assignments = bag.assignments.filter((a) => { const k = `${a.kind}:${a.number}`; if (seen.has(k)) return false; seen.add(k); return true; });
-
-  for (const a of bag.assignments) {
-    const since = assignedAt.get(a.number) ?? -Infinity;
-    const comments = snap.comments === null ? null : snap.comments[a.number];
-    if (snap.comments === null || comments == null) note(bag, `comments on #${a.number} were not read`);
-    else for (const c of comments) {
-      if (ms(c.at) <= since) continue;
-      if (localAssignment(c.body) && ms(c.at) === since) continue;
-      // Usage-limit replies from the connector are blockers. LOCAL_IGNORE must not drop them.
-      if (usageLimit(c.body) && (bot(c.userLogin, c.userType) || c.userLogin === 'cursor[bot]')) {
-        bag.blockers.push(`usage limit reply on comment ${c.id}`);
-        continue;
-      }
-      if (reviewRequest(c.body) || LOCAL_IGNORE.has(c.userLogin)) continue;
-      bag.activities.push({ at: c.at, source: `issue_comment ${c.id} by ${c.userLogin || 'unknown actor'}` });
-      const sha = c.body.match(/\b([0-9a-f]{40})\b/i)?.[1];
-      if (sha) bag.evidence.push({ kind: 'commit', ref: sha, url: safeUrl(c.htmlUrl) });
-    }
-    const commits = snap.commits === null ? null : snap.commits[a.number];
-    if (snap.commits === null || commits == null) note(bag, `commits on #${a.number} were not read`);
-    else for (const c of commits) if (ms(c.at) > since) {
-      bag.activities.push({ at: c.at, source: `commit ${c.sha} on #${a.number}${c.authorLogin ? ` by ${c.authorLogin}` : ''}` });
-      bag.evidence.push({ kind: 'commit', ref: c.sha, url: safeUrl(c.htmlUrl) });
-    }
-    const links = snap.links === null ? null : snap.links[a.number];
-    if (links) for (const l of links) if (ms(l.at) > since) bag.activities.push({ at: l.at, source: `${l.source} ${l.kind} ${l.ref}` });
-    const pr = snap.prs?.find((p) => p.number === a.number);
-    if (pr?.verify === 'failure') bag.blockers.push(`verify failed on #${a.number}`);
-    if (pr?.verify === 'success' && pr.verifyRun) bag.evidence.push({ kind: 'check', ref: `verify ${pr.verifyRun.id}`, url: safeUrl(pr.verifyRun.htmlUrl) });
-    else if (pr && (pr.verify === 'unread' || pr.verify === 'unknown')) bag.evidenceUnread = bag.evidence.length ? null : `verify on #${a.number} was not read`;
-  }
   const none = snap.localIssues === null
     ? 'Issue bodies were not searched for Local Codex. A Codex Cloud issue list is not that scan.'
     : 'No Local Codex assignment (Owner: Local Codex, or assigned to local Codex) in the GitHub text that was read';
-  return finish('local', 'Local Codex', bag, dedupeUnsupported(unsupported), now, bag.sawAssignment ? 'Assigned. No confirmed activity event yet.' : none);
+  return rollupLane('local', 'Local Codex', [...items.values()], dedupeUnsupported(unsupported), now, none, false);
 }
 
 function dedupeUnsupported(rows: CodexUnsupported[]): CodexUnsupported[] {
