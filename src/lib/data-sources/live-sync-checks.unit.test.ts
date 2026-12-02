@@ -103,3 +103,21 @@ describe('parked producers', () => {
     for (const c of parked) expect(c.parked).toMatchObject({ since: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), reason: expect.stringMatching(/\S{10,}/) });
   });
 });
+
+describe('sam_entities_sweep (the sweep\'s own clock, 2026-12-01 incident)', () => {
+  const c = () => check('sam_entities_sweep');
+  it('reads only rows the entity-API sweep wrote, so the 2026-11-27 extract stamp cannot mask it', () => {
+    expect(c()).toMatchObject({ table: 'sam_entities', column: 'synced_at', staleHours: 20, where: { column: 'source', equals: 'sam_entity_api' } });
+    expect(c().coverage).toBeUndefined();
+  });
+  it('FAILS on the incident: newest sweep row 2026-12-01 09:07:41Z, judged at the next daily pass 2026-12-02 13:05Z', () => {
+    const v = classifyLiveSync(c(), { timestamp: '2026-12-01T09:07:41.980Z' }, Date.parse('2026-12-02T13:05:00Z'));
+    expect(v).toMatchObject({ status: 'stale', ageHours: 28 });
+  });
+  it('is fresh on a healthy day: the worst gap at the 13:05Z pass is the 01:04Z chain, 12h old', () => {
+    expect(classifyLiveSync(c(), { timestamp: '2026-12-02T01:04:29Z' }, Date.parse('2026-12-02T13:05:00Z')).status).toBe('fresh');
+  });
+  it('no sweep rows at all is not fresh', () => {
+    expect(classifyLiveSync(c(), { timestamp: null }, NOW).status).toBe('no_timestamp');
+  });
+});

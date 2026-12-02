@@ -67,6 +67,15 @@ import {
   type UnclosedJobFinding,
 } from '@/lib/cron/unclosed-runs';
 
+import {
+  EXPECTED_ENABLED_JOBS,
+  describeStalledSweep,
+  findMissingExpectedJobs,
+  findStalledSweepSlices,
+  type MissingJobFinding,
+  type StalledSweepFinding,
+} from '@/lib/sam/entity-sweep-guard';
+
 const INCIDENT_SOURCE = 'dispatcher-watchdog';
 
 export const dynamic = 'force-dynamic';
@@ -431,8 +440,29 @@ export async function GET(request: NextRequest) {
     }
   }
 
+  // 6) MISSING JOB + 7) STALLED SWEEP — a schedule that exists only in code (2026-12-01 sync-sam-entities).
+  // Unknown is never clean: a read failure leaves the result `null` and reports the error.
+  let missingJobs: MissingJobFinding[] | null = null;
+  let stalledSweep: StalledSweepFinding | null | undefined;
+  const guardErrors: string[] = [];
+  {
+    const { data: expectedRows, error: expectedErr } = await supabase
+      .from('cron_jobs')
+      .select('job_name, enabled')
+      .in('job_name', EXPECTED_ENABLED_JOBS.map((e) => e.job));
+    if (expectedErr) guardErrors.push(`expected jobs: ${expectedErr.message}`);
+    else missingJobs = findMissingExpectedJobs((expectedRows || []) as Array<{ job_name: string; enabled: boolean }>);
+
+    const { data: sliceRows, error: sliceErr } = await supabase
+      .from('sam_entities_sync_state')
+      .select('naics_code, state_code, status, last_synced_at, last_error');
+    if (sliceErr) guardErrors.push(`entity sweep slices: ${sliceErr.message}`);
+    else stalledSweep = findStalledSweepSlices(sliceRows || [], now.getTime());
+  }
+
   const problems = dispatcherLikelyDown || overdue.length > 0 || stuck.length > 0 || failing.length > 0
-    || (unclosed?.length ?? 0) > 0 || (stuckHandoff?.length ?? 0) > 0;
+    || (unclosed?.length ?? 0) > 0 || (stuckHandoff?.length ?? 0) > 0
+    || (missingJobs?.length ?? 0) > 0 || !!stalledSweep;
 
   // Incident observations — one per problem. An empty list still runs, so open incidents
   // that are no longer observed get their single recovery post.
@@ -468,6 +498,13 @@ export async function GET(request: NextRequest) {
     observations.push({ key: `unclosed:${u.job_name}:${u.status}`, kind: 'unclosed', jobName: u.job_name, detail: describeUnclosed(u) });
   }
 
+  for (const m of missingJobs ?? []) {
+    observations.push({ key: `missing_job:${m.job}`, kind: 'missing_job', jobName: m.job, detail: `cron_jobs row ${m.state}: ${m.why}` });
+  }
+  if (stalledSweep) {
+    observations.push({ key: 'stalled_sweep:sam-entities', kind: 'stalled_sweep', jobName: 'sync-sam-entities', detail: describeStalledSweep(stalledSweep) });
+  }
+
   const incidents = await runWatchdogIncidents({
     store: createSupabaseIncidentStore(supabase),
     source: INCIDENT_SOURCE,
@@ -494,6 +531,8 @@ export async function GET(request: NextRequest) {
     if (stuck.length) lines.push(`<p><strong>🔒 Stuck (lock never released):</strong> ${stuck.join(', ')}</p>`);
     if (overdue.length) lines.push(`<p><strong>⏰ Overdue (daily job past due, not run today):</strong> ${overdue.join(', ')}</p>`);
     if (stuckHandoff?.length) lines.push(`<p><strong>⏸️ Stuck handoff (continuing, no later window ran):</strong> ${stuckHandoff.map((h) => h.job).join(', ')}</p>`);
+    if (missingJobs?.length) lines.push(`<p><strong>🕳️ Expected cron job missing:</strong> ${missingJobs.map((m) => `${m.job} (${m.state})`).join(', ')}</p>`);
+    if (stalledSweep) lines.push(`<p><strong>🧊 SAM entity sweep stalled:</strong> ${describeStalledSweep(stalledSweep)}</p>`);
     if (unclosed?.length) lines.push(`<p><strong>🧟 Unclosed runs (still running/dispatched past timeout):</strong> ${unclosed.map((u) => `${u.job_name} (${u.status} ×${u.runs})`).join(', ')}</p>`);
 
     await sendOpsAlert({
@@ -523,6 +562,10 @@ export async function GET(request: NextRequest) {
     // null = the check could not run (see unclosedError); [] = checked, nothing unclosed.
     unclosed,
     unclosedError: unclosedErrors.length ? unclosedErrors.join('; ') : null,
+    // null = the check could not run (see guardError); [] / absent = checked, nothing found.
+    missingJobs,
+    stalledSweep: stalledSweep ?? null,
+    guardError: guardErrors.length ? guardErrors.join('; ') : null,
     incidents: {
       storeAvailable: incidents.storeAvailable,
       claimed: incidents.claimed,

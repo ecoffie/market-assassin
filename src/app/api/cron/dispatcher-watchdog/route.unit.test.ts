@@ -84,6 +84,9 @@ function seed(now: string) {
   tables.cron_jobs = [
     { job_name: 'saved-search-alerts', cron_expr: '0 11 * * *', enabled: true, last_run_at: '2026-10-04T11:00:27Z', last_status: 'error', locked_at: null, timeout_ms: 290000 },
     { job_name: 'epa-source-watch', cron_expr: '50 14 * * *', enabled: true, last_run_at: '2026-10-04T14:50:27Z', last_status: 'timeout', locked_at: null, timeout_ms: 50000 },
+    // The entity sweep's registry row, so the expected-job guard is quiet for the incident-wiring tests below.
+    // Yearly expr: this row exists for the expected-job guard only and must not enter the overdue check.
+    { job_name: 'sync-sam-entities', cron_expr: '0 0 1 1 *', enabled: true, last_run_at: '2026-01-01T00:00:27Z', last_status: 'success', locked_at: null, timeout_ms: 280000 },
   ];
   tables.cron_job_runs = [
     run('saved-search-alerts', '2026-10-03T11:00:27Z', 'error', 'unexpected_schedule_error=1,recipient_suppressed=3'),
@@ -259,3 +262,45 @@ describe('dispatcher-watchdog: a failed stuck-handoff read never silences the ot
   });
 });
 
+
+describe('dispatcher-watchdog: SAM entity sweep guard (2026-12-01 incident replay)', () => {
+  // Real production state at 2026-12-02 ~02:00 UTC: no sync-sam-entities cron_jobs row; eight slices in_progress,
+  // last_error null, last_synced_at 2026-12-01 09:07 UTC.
+  const seedIncident = () => {
+    tables.cron_jobs = [
+      { job_name: 'sync-sam-opportunities-full', cron_expr: '0 1 * * *', enabled: true, last_run_at: '2026-12-02T01:00:27Z', last_status: 'success', locked_at: null, timeout_ms: 290000 },
+    ];
+    tables.cron_job_runs = [{ job_name: 'sync-sam-opportunities-full', started_at: '2026-12-02T01:00:27Z', status: 'success', error: null }];
+    tables.sam_entities_sync_state = ['541519', '561210', '541330', '541611', '541511', '541990', '541512', '518210'].map((n) => ({
+      naics_code: n, state_code: 'ALL', status: 'in_progress', last_error: null, last_synced_at: '2026-12-01T09:07:41.970Z',
+    }));
+  };
+
+  it('FAILS on the incident state: raises a missing-job incident and, once past 20h, a stalled-sweep incident', async () => {
+    seedIncident();
+    const r = await (await call('2026-12-02T13:05:00Z')).json();
+    expect(r.ok).toBe(false);
+    expect(r.missingJobs).toEqual([expect.objectContaining({ job: 'sync-sam-entities', state: 'missing' })]);
+    expect(r.stalledSweep).toMatchObject({ stalled: 8, total: 8 });
+    const text = sent.map((m) => m.text).join('\n');
+    expect(text).toContain('sync-sam-entities');
+    expect(text).toContain('8 of 8 entity sweep slices not complete and not advanced');
+  });
+
+  it('inside the threshold only the missing row alarms (in_progress alone is normal)', async () => {
+    seedIncident();
+    const r = await (await call('2026-12-02T02:00:00Z')).json();
+    expect(r.missingJobs).toHaveLength(1);
+    expect(r.stalledSweep).toBeNull();
+    expect(r.ok).toBe(false);
+  });
+
+  it('is quiet when the row is enabled and the slices are advancing', async () => {
+    seedIncident();
+    (tables.cron_jobs as Row[]).push({ job_name: 'sync-sam-entities', cron_expr: '0 0 1 1 *', enabled: true, last_run_at: '2026-12-02T11:23:27Z', last_status: 'success', locked_at: null, timeout_ms: 280000 });
+    for (const s of tables.sam_entities_sync_state) s.last_synced_at = '2026-12-02T11:23:40Z';
+    const r = await (await call('2026-12-02T13:05:00Z')).json();
+    expect(r.missingJobs).toEqual([]);
+    expect(r.stalledSweep).toBeNull();
+  });
+});

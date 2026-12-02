@@ -61,7 +61,7 @@
 
 export type Counts = Record<string, number>;
 
-export type IncidentKind = 'failing' | 'stuck' | 'overdue' | 'dispatcher_down' | 'unclosed' | 'stuck_handoff';
+export type IncidentKind = 'failing' | 'stuck' | 'overdue' | 'dispatcher_down' | 'unclosed' | 'stuck_handoff' | 'missing_job' | 'stalled_sweep';
 
 export type WatchdogObservation = {
   key: string;
@@ -331,6 +331,8 @@ const KIND_LABEL: Record<string, string> = {
   overdue: 'overdue (scheduled run missed)',
   unclosed: 'unclosed run (still running/dispatched past timeout — likely killed)',
   stuck_handoff: 'stuck handoff (handed off as continuing; no later window ran)',
+  missing_job: 'expected cron job missing from cron_jobs (or disabled)',
+  stalled_sweep: 'SAM entity sweep stalled (slices not advancing)',
   dispatcher_down: 'DISPATCHER LIKELY DOWN',
 };
 

@@ -112,6 +112,20 @@ export const LIVE_SYNC_CHECKS: readonly LiveSyncCheck[] = [
     refreshWith: 'check the entity-API sweep (sync-gov-buyer-data ?pull=entities, sam_entity_sync state) in cron_job_runs; the monthly extract workflow (.github/workflows/sam-entity-extract.yml, plan mode first) is the bulk path',
   },
   {
+    // The entity-API sweep's OWN clock. The coverage check above cannot see this sweep stop: ~904K rows carry the monthly
+    // extract's 2026-11-27 stamp, so a sweep that writes nothing for a month still reads 80%+ fresh. Filtering to
+    // source='sam_entity_api' reads only rows the sweep wrote (entityToRow stamps source on every upsert). The sweep runs
+    // twice a day; this daily check (13:05 UTC) sees at most ~12h of age when healthy, so 20h is one missed pass.
+    key: 'sam_entities_sweep',
+    name: 'SAM entity sweep (newest sam_entity_api row)',
+    table: 'sam_entities',
+    column: 'synced_at',
+    staleDays: 1,
+    staleHours: 20,
+    where: { column: 'source', equals: 'sam_entity_api' },
+    refreshWith: 'the sweep is sync-gov-buyer-data?pull=entities; verify cron_jobs has an enabled sync-sam-entities row and sam_entities_sync_state.last_synced_at is moving',
+  },
+  {
     // Open-now notices. The SAM delta/full syncs run several times a day and every new notice gets created_at; two
     // days with no new notice means the sync is down (SAM posts hundreds daily). Keyset index (created_at, notice_id).
     key: 'sam_opportunities_new',
