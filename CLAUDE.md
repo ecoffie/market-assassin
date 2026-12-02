@@ -63,6 +63,14 @@ A session never approves its own production release. When this file and a chat i
 
 `docs/agents/claude-md-anchor-manifest.json` maps every heading and rule of the previous single-file version to its new location. `scripts/audit-claude-md.mjs` fails if any of them goes missing or this file grows past its size budget.
 
+## Rules and what enforces them
+
+| Rule | Enforced by |
+|---|---|
+| A new near-now date in `*.test.ts` needs `vi.useFakeTimers`, `vi.setSystemTime`, or an injected fixed `now` | `scripts/audit-test-clock.mjs` |
+| A new chain view picks one tip before grouping, and does not OR a cross-alias equality into the join | `scripts/audit-view-shape.mjs` |
+| A new doc or skill path cited in markdown exists, or that line says `(planned)` | `scripts/audit-doc-paths.mjs` |
+
 ---
 
 <!-- Kept in the root on purpose: ~/.claude/hooks/inflight-context.sh extracts this section from here at every session start. scripts/audit-claude-md.mjs fails if it moves. -->
