@@ -98,6 +98,7 @@ export async function planMembershipProEnd(email: string, endedSub: Stripe.Subsc
       return { action: 'kept', keep: 'lifetime_purchase' };
     }
     // Revoke only when the latest Pro/Team row is THIS link's Pro grant; a later Team (or any person's) grant keeps access.
+    // tier-display-ok: identifies the ledger row's kind (exact match is correct), not a plan gate.
     if (!last || last.action !== 'grant' || last.tier !== 'pro' || last.actor !== MEMBERSHIP_GRANT_ACTOR) return { action: 'kept', keep: 'granted_elsewhere' };
     return { action: 'revoke' };
   } catch (err) {

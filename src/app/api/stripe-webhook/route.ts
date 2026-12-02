@@ -1235,9 +1235,10 @@ export async function POST(request: NextRequest) {
             .order('created_at', { ascending: false }).limit(1);
           if (error) throw new Error(error.message);
           const row = (data || [])[0] as { actor_email?: string; action?: string; tier?: string } | undefined;
-          return row
-            ? { actor: String(row.actor_email || ''), action: row.action === 'revoke' ? 'revoke' : 'grant', tier: row.tier === 'team' ? 'team' : 'pro' }
-            : null;
+          if (!row) return null;
+          // tier-display-ok: reads which grant-ledger row this is (pro vs team), not a plan gate.
+          const rowTier: 'pro' | 'team' = row.tier === 'team' ? 'team' : 'pro';
+          return { actor: String(row.actor_email || ''), action: row.action === 'revoke' ? 'revoke' : 'grant', tier: rowTier };
         },
       });
       console.log(`[stripe-webhook] membership Pro end for ${email}:`, memPlan);
