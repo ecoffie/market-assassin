@@ -49,6 +49,8 @@ describe('product buys are labelled as what they are', () => {
 
   it('purchaseTypeFor', () => {
     expect(purchaseTypeFor('3750')).toBe('product');
+    expect(purchaseTypeFor('7A21')).toBe('product'); // perpetual-license software
+    expect(purchaseTypeFor('7B22')).toBe('product');
     expect(purchaseTypeFor('S208')).toBe('service');
     expect(purchaseTypeFor(null)).toBeNull();
   });
