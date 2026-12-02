@@ -71,7 +71,7 @@ export function slackEscape(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
-function htmlEscape(s: string): string {
+export function htmlEscape(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
@@ -103,15 +103,20 @@ export function supportEmail(i: SupportRequestInput): { subject: string; html: s
   return { subject, html, text };
 }
 
-export async function deliverSupportRequest(i: SupportRequestInput): Promise<{ ok: boolean; via?: string; error?: string }> {
-  const { text, blocks } = supportBlocks(i);
+/**
+ * Post a message to the support channel: SLACK_BOT_TOKEN → chat.postMessage to SLACK_SUPPORT_CHANNEL
+ * (falls back to SLACK_OPS_CHANNEL, then SLACK_SALES_CHANNEL), then SLACK_LEAD_WEBHOOK_URL.
+ * Shared by help requests and the admin support-reply copy so both land in the same place.
+ */
+export async function postToSupportChannel(msg: { text: string; blocks: unknown[] }): Promise<{ ok: boolean; via?: string; errors: string[] }> {
+  const { text, blocks } = msg;
   const channel = process.env.SLACK_SUPPORT_CHANNEL || process.env.SLACK_OPS_CHANNEL || process.env.SLACK_SALES_CHANNEL;
   const errors: string[] = [];
 
   if (process.env.SLACK_BOT_TOKEN && channel) {
     try {
       const r = await postSlackMessage({ channel, text, blocks });
-      if (r.ok) return { ok: true, via: `bot:${channel}` };
+      if (r.ok) return { ok: true, via: `bot:${channel}`, errors };
       errors.push(`bot:${r.error}`);
     } catch (err) {
       errors.push(`bot:${(err as Error).message}`);
@@ -122,12 +127,20 @@ export async function deliverSupportRequest(i: SupportRequestInput): Promise<{ o
   if (url) {
     try {
       const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, blocks }) });
-      if (res.ok) return { ok: true, via: 'webhook' };
+      if (res.ok) return { ok: true, via: 'webhook', errors };
       errors.push(`webhook:HTTP ${res.status}`);
     } catch (err) {
       errors.push(`webhook:${(err as Error).message}`);
     }
   }
+
+  return { ok: false, errors };
+}
+
+export async function deliverSupportRequest(i: SupportRequestInput): Promise<{ ok: boolean; via?: string; error?: string }> {
+  const slack = await postToSupportChannel(supportBlocks(i));
+  if (slack.ok) return { ok: true, via: slack.via };
+  const errors = [...slack.errors];
 
   // Last resort: the team inbox. Reply-To is the customer so "Reply" answers them directly.
   try {
