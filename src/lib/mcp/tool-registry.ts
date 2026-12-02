@@ -876,6 +876,9 @@ const EXPIRING_CONTRACTS_TOOL_DEF = {
         max_value: { type: 'number', description: 'Maximum obligated dollars.' },
         likelihood: { type: 'string', enum: ['high', 'medium', 'low'], description: 'Recompete-likelihood filter.' },
         limit: { type: 'number', description: 'Max results (default 50, max 200). Local table — a larger set has no per-call cost.' },
+        eligible_set_asides: { type: 'array', items: { type: 'string' }, description: 'Set-aside codes the bidder may compete for ("8(a)", "SDVOSB", "VOSB", "WOSB", "EDWOSB", "HUBZone", "SB-Total", "Full & Open"). Keeps those PLUS contracts whose set-aside is unknown (unknown is never ineligible). Pass it when the user names what they are or a set-aside.' },
+        max_offers: { type: 'number', description: '"One or two offers last time": keep only contracts whose recorded offer count is 1..max_offers (1-10). Offers not reported are left out and counted, never treated as low.' },
+        competition: { type: 'string', enum: ['not_competed'], description: '"Sole source / no competition last time": keep only contracts recorded as not competed. With max_offers, either matches.' },
       },
     },
   },
@@ -2568,6 +2571,9 @@ async function dispatchMcpTool(
       max_value: typeof args.max_value === 'number' ? args.max_value : undefined,
       likelihood: args.likelihood === 'high' || args.likelihood === 'medium' || args.likelihood === 'low' ? args.likelihood : undefined,
       limit: typeof args.limit === 'number' ? args.limit : undefined,
+      eligible_set_asides: Array.isArray(args.eligible_set_asides) ? args.eligible_set_asides.map((x) => String(x)) : typeof args.eligible_set_asides === 'string' ? args.eligible_set_asides.split(',').map((x) => x.trim()).filter(Boolean) : undefined,
+      max_offers: typeof args.max_offers === 'number' ? args.max_offers : undefined,
+      competition: args.competition === 'not_competed' ? 'not_competed' : undefined,
     }, { competition: true })) as unknown as Record<string, unknown>;
     return { result, credits };
   }

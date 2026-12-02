@@ -190,8 +190,10 @@ export function ChatReportPreview({
       data-testid="chat-report-preview"
       aria-label="Report"
     >
-      <header className="flex items-center gap-2 border-b border-surface/60 px-3 py-2">
-        <div className="min-w-0 flex-1">
+      {/* Phone width: the title takes its own row and the controls wrap in a second row (up to six of them never fit
+          one 390px row); Expand and Close are 40px touch targets. */}
+      <header className="flex flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-surface/60 px-3 py-2" data-testid="chat-report-header">
+        <div className="min-w-0 basis-full sm:basis-0 sm:flex-1">
           <div className="truncate text-[13px] font-semibold text-slate-50" data-testid="chat-report-title">
             {state.kind === 'ready' ? state.title : 'Your report'}
           </div>
@@ -203,6 +205,7 @@ export function ChatReportPreview({
             </div>
           )}
         </div>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5" data-testid="chat-report-controls">
         {state.kind === 'ready' && state.reportId ? (
           // A real link the customer clicks, opening the PDF in a new tab: the browser saves the attachment and a
           // failure shows the route's readable error page (the Map's #2369 pattern; script-driven downloads were
@@ -242,7 +245,7 @@ export function ChatReportPreview({
           <button
             type="button"
             onClick={() => setExpanded((v) => !v)}
-            className="inline-flex items-center gap-1 rounded-md border border-surface px-2 py-1 text-[11px] text-slate-200 hover:border-emerald-500/40"
+            className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center gap-1 rounded-md border border-surface px-2.5 py-1 text-[11px] text-slate-200 hover:border-emerald-500/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
             data-testid="chat-report-toggle"
           >
             {expanded ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
@@ -254,12 +257,13 @@ export function ChatReportPreview({
             type="button"
             onClick={() => setDocOpen(false)}
             aria-label="Close document"
-            className="inline-flex items-center rounded-md border border-surface p-1 text-slate-200 hover:border-emerald-500/40"
+            className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-md border border-surface p-1 text-slate-200 hover:border-emerald-500/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
             data-testid="chat-document-close"
           >
-            <X className="h-3.5 w-3.5" />
+            <X className="h-4 w-4" />
           </button>
         )}
+        </div>
       </header>
       {state.kind === 'ready' && (
         <iframe

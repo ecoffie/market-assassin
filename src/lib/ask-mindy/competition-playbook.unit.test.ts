@@ -101,3 +101,20 @@ describe('35-prompt production run fixes (2026-11-28: 28 pass / 7 fail)', () => 
     expect(COMPETITION_ANSWER_RULES).toMatch(/if any tool result in this conversation gives a fact \(a response deadline, an incumbent, an end date\), use it\. Never say a fact "could not be established" when another result in the same conversation contains it/);
   });
 });
+
+describe('search depth wording', () => {
+  it('keeps "Ranked N … looked up the top M" and never overclaims the market', async () => {
+    const { COMPETITION_ANSWER_RULES } = await import('./competition-playbook');
+    expect(COMPETITION_ANSWER_RULES).toMatch(/ranked_from is "all_matching", the coverage line starts "Ranked N matching contracts on stored signals …; looked up the top M\."/);
+    expect(COMPETITION_ANSWER_RULES).toMatch(/Never say "the N least competitive contracts in the market"/);
+  });
+});
+
+describe('intent → arguments', () => {
+  it('maps the phrasing to max_offers, competition, max_value and eligible_set_asides, and never adds one unasked', async () => {
+    const { COMPETITION_AND_START_PLAYBOOK } = await import('./competition-playbook');
+    for (const re of [/"one or two offers \/ one or two bidders \/ few bids" → max_offers = 2/, /"sole source \/ no competition \/ not competed" → competition = "not_competed"/, /"small \(contracts\) \/ under \$X" → max_value/, /a named set-aside or "I'm an SDVOSB\/WOSB\/8\(a\)\/HUBZone" → eligible_set_asides = \[that code\]/, /Never add an intent argument the question did not ask for/, /When _meta\.competition\.intent is present, quote its line/]) {
+      expect(COMPETITION_AND_START_PLAYBOOK).toMatch(re);
+    }
+  });
+});

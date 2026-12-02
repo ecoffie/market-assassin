@@ -2039,7 +2039,7 @@ keyword corroboration for high/medium; specific anchors keep high) +
 `scripts/drain-cta-tags.ts` (bulk local drain, rule #7). Verified live: 31,281 active opps
 100% processed; advanced_materials 5,444 suppressed vs 55 shown; all 14 CTAs populated
 (directed_energy 164, microelectronics 129, network_systems 124, …). Audit:
-`projects/edc-mbda-partnerships/CTA-TAGGER-AUDIT.md`.
+the CTA tagger audit (kept in the private repo).
 
 ---
 
