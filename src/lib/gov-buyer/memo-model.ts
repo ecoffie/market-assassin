@@ -17,7 +17,7 @@
  * is "the lookup failed".
  */
 
-import type { MarketResearchResult, ScoredEntity } from '@/lib/gov-buyer/market-research';
+import { RULE_OF_TWO_EXCLUSION_LABEL, type MarketResearchResult, type RuleOfTwoExclusion, type ScoredEntity } from '@/lib/gov-buyer/market-research';
 import type { AcquisitionContext } from '@/lib/gov-buyer/acquisition-context';
 import type { CompetitionDepth } from '@/lib/analytics/competition-depth';
 
@@ -27,6 +27,29 @@ export const TIER_LABEL: Record<string, string> = {
   emerging: 'Emerging',
   registered_only: 'Registered Only',
 };
+
+/**
+ * §3's reconciliation line (Reviewer A on #2859): the tier tallies include capable-tier firms that are NOT counted
+ * (size for the NAICS, certification), so say how many count and why the rest do not, next to the tallies.
+ */
+export function ruleOfTwoCountLine(r: Pick<MarketResearchResult, 'capableDepth' | 'ruleOfTwoExclusions' | 'query'>): string {
+  const ex = r.ruleOfTwoExclusions;
+  const parts = ex
+    ? (Object.keys(RULE_OF_TWO_EXCLUSION_LABEL) as RuleOfTwoExclusion[])
+        .filter((k) => (ex[k] ?? 0) > 0)
+        .map((k) => `${ex[k]} ${RULE_OF_TWO_EXCLUSION_LABEL[k]}`)
+    : [];
+  return `Counted toward the Rule of Two: ${r.capableDepth} (capable tier, small for NAICS ${r.query.naics}` +
+    `${r.query.setAside && !/^(small business|sba|sb|small)$/i.test(r.query.setAside) ? `, ${r.query.setAside} certification not known to be expired` : ''}).` +
+    (parts.length ? ` Not counted: ${parts.join('; ')}.` : '');
+}
+
+/** The per-firm Rule-of-Two cell: Counted, Not counted (reason), or — for firms outside the capable tiers. */
+export function ruleOfTwoCell(b: Pick<ScoredEntity, 'countsTowardRuleOfTwo' | 'ruleOfTwoExclusion'>): string {
+  if (b.countsTowardRuleOfTwo) return 'Counted';
+  if (b.ruleOfTwoExclusion) return `Not counted: ${RULE_OF_TWO_EXCLUSION_LABEL[b.ruleOfTwoExclusion]}`;
+  return '—';
+}
 
 export function usd(n: number | null): string {
   if (n === null || n === undefined) return 'Not measured';
@@ -115,7 +138,7 @@ export function findingLead(r: Pick<MarketResearchResult, 'capableDepth' | 'mark
   const n = r.capableDepth;
   const emerging = Math.max(0, r.marketDepth - r.capableDepth);
   const found = `Market research identified ${n} small business${n === 1 ? '' : 'es'} with demonstrated capability (recent relevant award history) for this requirement`
-    + (emerging > 0 ? `, plus ${emerging} emerging firm${emerging === 1 ? '' : 's'} without proven performance that ${emerging === 1 ? 'does' : 'do'} not count toward the Rule of Two` : '')
+    + (emerging > 0 ? `, plus ${emerging} emerging firm${emerging === 1 ? '' : 's'} with limited or no award history in this NAICS that ${emerging === 1 ? 'does' : 'do'} not count toward the Rule of Two` : '')
     + '.';
   if (r.ruleOfTwoDetermination === 'met') {
     return `${found} Based on this analysis, the Rule of Two is MET — there is a reasonable expectation of receiving offers from two or more responsible small business concerns at fair market prices.`;
@@ -174,7 +197,8 @@ export function buildMemoModel(input: {
     paragraphs: [
       `Active Performer (won relevant work recently): ${r.counts.active_performer}`,
       `Capable (registered, qualified, some history): ${r.counts.capable}`,
-      `Emerging (qualified, registered, limited past performance): ${r.counts.emerging}`,
+      `Emerging (registered; limited or no award history in this NAICS): ${r.counts.emerging}`,
+      ruleOfTwoCountLine(r),
       `Registered Only (registered, no relevant award history — shown for completeness, excluded from the depth count): ${r.registeredOnlyCount}`,
       `The market-depth count above ${includeEmerging ? 'includes' : 'excludes'} Emerging firms. ` +
       `Emerging firms are qualified, registered small businesses building past performance; they are ` +
@@ -188,11 +212,12 @@ export function buildMemoModel(input: {
     heading: `4. Identified Businesses (top ${listed.length} by capability)`,
     paragraphs: [],
     table: {
-      headers: ['Business', 'State', 'Tier', '5yr Federal $', 'Awards', 'Certifications'],
+      headers: ['Business', 'State', 'Tier', 'Rule of Two', '5yr Federal $', 'Awards', 'Certifications'],
       rows: listed.map((b: ScoredEntity) => [
         b.legalBusinessName,
         b.state || '—',
         TIER_LABEL[b.tier] || b.tier,
+        ruleOfTwoCell(b),
         // A firm with no award history shows "—", never $0; unknown activity (degraded lookup) says so.
         b.awardCount == null ? 'Unknown' : b.awardCount > 0 && b.totalObligated != null ? usd(b.totalObligated) : '—',
         b.awardCount == null ? 'Unknown' : b.awardCount ? String(b.awardCount) : '—',
