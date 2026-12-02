@@ -215,7 +215,7 @@ function hasIndependentHashKey(body, open, close) {
     else if (body[i] === '(') {
       if (depth === 0) { start = i + 1; break; }
       depth--;
-    } else if (depth === 0 && /^(WHERE|ON|HAVING|SELECT|FROM|GROUP|ORDER|LIMIT|UNION|WINDOW)$/i.test(wordEndingAt(body, i))) {
+    } else if (depth === 0 && /^(WHERE|ON|HAVING|JOIN|SELECT|FROM|GROUP|ORDER|LIMIT|UNION|WINDOW)$/i.test(wordEndingAt(body, i))) {
       start = i + 1;
       break;
     }
@@ -227,7 +227,7 @@ function hasIndependentHashKey(body, open, close) {
     else if (body[i] === ')') {
       if (depth === 0) { end = i; break; }
       depth--;
-    } else if (depth === 0 && /^(GROUP|ORDER|LIMIT|UNION|WINDOW|SELECT)\b/i.test(body.slice(i)) && (i === 0 || !/[A-Za-z0-9_]/.test(body[i - 1]))) {
+    } else if (depth === 0 && /^(JOIN|WHERE|ON|HAVING|GROUP|ORDER|LIMIT|UNION|WINDOW|SELECT)\b/i.test(body.slice(i)) && (i === 0 || !/[A-Za-z0-9_]/.test(body[i - 1]))) {
       end = i;
       break;
     }
@@ -262,9 +262,56 @@ export function orJoinHits(body) {
     const sample = inner.replace(/\s+/g, ' ').trim().slice(0, 160);
     if (seen.has(sample)) continue;
     seen.add(sample);
-    hits.push(`or-join: this OR keeps a cross-alias equality in only some branches (${sample}). The planner nested-loops that join. Order the chosen row first (ORDER BY (r.id = tip.tip_id) DESC) instead of OR-ing the join. #2844, fixed at a7156c833.`);
+    hits.push(orJoinMessage(sample));
+  }
+  for (const sample of bareOrSamples(body)) {
+    if (seen.has(sample)) continue;
+    seen.add(sample);
+    hits.push(orJoinMessage(sample));
   }
   return hits;
+}
+
+function orJoinMessage(sample) {
+  return `or-join: this OR keeps a cross-alias equality in only some branches (${sample}). The planner nested-loops that join. Order the chosen row first (ORDER BY (r.id = tip.tip_id) DESC) instead of OR-ing the join. #2844, fixed at a7156c833.`;
+}
+
+/** An OR written without parentheses, at the top of one ON/WHERE/HAVING clause. The next JOIN is a different clause. */
+function bareOrSamples(body) {
+  const samples = [];
+  const re = /\b(ON|WHERE|HAVING)\b/gi;
+  for (const m of body.matchAll(re)) {
+    if (parenDepth(body, m.index) !== 0) continue;
+    const start = m.index + m[0].length;
+    let depth = 0;
+    let end = body.length;
+    for (let i = start; i < body.length; i++) {
+      if (body[i] === '(') depth++;
+      else if (body[i] === ')') {
+        if (depth === 0) { end = i; break; }
+        depth--;
+      } else if (depth === 0 && /^(JOIN|WHERE|ON|HAVING|GROUP|ORDER|LIMIT|UNION|WINDOW|SELECT)\b/i.test(body.slice(i)) && !/[A-Za-z0-9_]/.test(body[i - 1] ?? '')) {
+        end = i;
+        break;
+      }
+    }
+    const clause = body.slice(start, end);
+    const parts = splitOr(clause);
+    if (parts.length < 2) continue;
+    const flags = parts.map(hasCrossAliasEq);
+    if (!(flags.some(Boolean) && flags.some((f) => !f))) continue;
+    samples.push(clause.replace(/\s+/g, ' ').trim().slice(0, 160));
+  }
+  return samples;
+}
+
+function parenDepth(body, index) {
+  let depth = 0;
+  for (let i = 0; i < index; i++) {
+    if (body[i] === '(') depth++;
+    else if (body[i] === ')') depth--;
+  }
+  return depth;
 }
 
 export function viewHits(sql) {
@@ -368,6 +415,27 @@ FROM a
 JOIN b ON (a.id = b.a_id OR a.active);`;
   if (!viewHits(onlyOr).some((h) => h.hit.startsWith('or-join'))) failures.push('an OR that is the whole join condition was not flagged');
   else console.log('✓ ON (a.id = b.a_id OR a.active) is flagged');
+
+  const bare = [
+    'SELECT a.id FROM a JOIN b ON a.id = b.id OR a.active',
+    'SELECT a.id FROM a JOIN b ON a.active OR a.id = b.id',
+    'SELECT a.id FROM a, b WHERE a.id = b.id OR a.active',
+    'SELECT a.id FROM a JOIN b ON a.k = b.k AND a.id = b.id OR a.active',
+  ];
+  for (const sql of bare) {
+    const view = `CREATE VIEW public.example AS ${sql};`;
+    if (!viewHits(view).some((h) => h.hit.startsWith('or-join'))) failures.push(`unparenthesised OR was not flagged: ${sql}`);
+  }
+  if (!failures.some((f) => f.startsWith('unparenthesised'))) console.log('✓ unparenthesised OR join conditions are flagged');
+
+  const laterJoin = `CREATE VIEW public.example AS
+SELECT a.id FROM a JOIN b ON (a.id = b.id OR a.active) JOIN c ON c.id = a.id;`;
+  const laterWhere = `CREATE VIEW public.example AS
+SELECT a.id FROM a JOIN b ON (a.id = b.id OR a.active) WHERE a.k = c.k;`;
+  if (!viewHits(laterJoin).some((h) => h.hit.startsWith('or-join'))) failures.push('an OR join followed by another JOIN was not flagged');
+  else console.log('✓ JOIN b ON (a.id = b.id OR a.active) JOIN c is flagged');
+  if (!viewHits(laterWhere).some((h) => h.hit.startsWith('or-join'))) failures.push('an OR join followed by WHERE was not flagged');
+  else console.log('✓ JOIN b ON (a.id = b.id OR a.active) WHERE a.k = c.k is flagged');
 
   if (failures.length) {
     console.error(`✗ audit-view-shape self-test: ${failures.length} failure(s)`);
