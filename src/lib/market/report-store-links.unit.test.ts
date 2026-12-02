@@ -38,6 +38,15 @@ describe('linkStatus', () => {
   it('revoked wins over a future expiry', () => {
     expect(linkStatus({ expires_at: new Date(NOW + DAY).toISOString(), revoked_at: new Date(NOW).toISOString() }, NOW)).toBe('revoked');
   });
+  it('fails CLOSED: an expiry that is set but unreadable is expired, never "no expiry"', () => {
+    for (const bad of ['not-a-date', 'undefined', '0000-00-00', '2026-13-45T99:99:99Z', ' ']) {
+      expect(linkStatus({ expires_at: bad }, NOW), JSON.stringify(bad)).toBe('expired');
+    }
+    // the legacy "no expiry" cases are untouched: only a SET value is judged
+    expect(linkStatus({ expires_at: null }, NOW)).toBe('live');
+    expect(linkStatus({ expires_at: undefined }, NOW)).toBe('live');
+    expect(linkStatus({ expires_at: '' }, NOW)).toBe('live');
+  });
 });
 
 describe('saveMarketReport', () => {
