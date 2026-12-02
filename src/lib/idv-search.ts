@@ -35,6 +35,11 @@ export interface IDVContract {
   description: string;
   startDate: string;
   endDate: string;
+  /**
+   * Last date to order on a base IDV ("Last Date to Order" in USASpending). spending_by_award reports End Date as
+   * null for IDVs, so this is the only ordering-end date it gives for a vehicle. '' = not reported.
+   */
+  lastDateToOrder?: string;
   agency: string;
   subAgency: string;
   naicsCode: string;
@@ -119,6 +124,7 @@ export async function searchIDVContracts(options: IDVSearchOptions = {}): Promis
       "Description",
       "Start Date",
       "End Date",
+      "Last Date to Order",
       "Awarding Agency",
       "Awarding Sub Agency",
       "NAICS Code",
@@ -224,6 +230,7 @@ export async function searchIDVContracts(options: IDVSearchOptions = {}): Promis
     description: c['Description'] as string || '',
     startDate: c['Start Date'] as string || '',
     endDate: c['End Date'] as string || '',
+    lastDateToOrder: c['Last Date to Order'] as string || '',
     agency: c['Awarding Agency'] as string || '',
     subAgency: c['Awarding Sub Agency'] as string || '',
     naicsCode: c['NAICS Code'] as string || '',

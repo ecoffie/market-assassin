@@ -61,7 +61,11 @@ function str(v: unknown): string {
   return typeof v === 'string' ? v.trim() : '';
 }
 
-/** Pure: the vehicle rows from a search_idv_contracts result, dropping vehicles that already ended (before `today`). */
+/**
+ * Pure: the vehicle rows from a search_idv_contracts result, dropping vehicles that already ended (before `today`).
+ * A base IDV's ordering end is its Last Date to Order: USASpending reports End Date as null for IDVs. A row with
+ * neither date is kept, but nothing calls it active.
+ */
 export function vehicleRowsFrom(result: unknown, today: string): VehicleRow[] {
   const contracts = (result as { contracts?: unknown })?.contracts;
   if (!Array.isArray(contracts)) return [];
@@ -69,7 +73,7 @@ export function vehicleRowsFrom(result: unknown, today: string): VehicleRow[] {
   for (const c of contracts as Array<Record<string, unknown>>) {
     const awardId = str(c.awardId) || str(c.generatedId);
     if (!awardId) continue;
-    const endDate = str(c.endDate) || null;
+    const endDate = str(c.endDate) || str(c.lastDateToOrder) || null;
     if (endDate && endDate.slice(0, 10) < today) continue;
     const amount = c.awardAmount;
     rows.push({
@@ -124,8 +128,12 @@ export async function buildSection16(
   if (!naics) {
     vehicles = unknown('Not searched: no NAICS code was provided, so existing contract vehicles were not looked up.', [sectionEv]);
   } else {
+    const psc = req.psc?.trim() || undefined;
     const args: Record<string, unknown> = {
       naics,
+      // The requirement's PSC, as §15 uses it. NAICS alone returns construction A-E vehicles for an engineering
+      // support requirement.
+      ...(psc ? { psc } : {}),
       ...(req.agency ? { agency: req.agency } : {}),
       search_type: 'idv',
       limit: SECTION16_VEHICLE_LIMIT,
@@ -139,7 +147,7 @@ export async function buildSection16(
       vehicles = unknown("Couldn't look up existing contract vehicles: the contract-vehicle search returned incomplete data. This is not a finding that none exist.", [call.evidence]);
     } else {
       vehicleRows = vehicleRowsFrom(call.result, today);
-      const scope = `NAICS ${naics}${req.agency ? ` awarded by ${req.agency}` : ''}`;
+      const scope = `NAICS ${naics}${psc ? ` and PSC ${psc}` : ''}${req.agency ? ` awarded by ${req.agency}` : ''}`;
       const returned = (call.result as { contracts?: unknown; has_next_page?: unknown })?.contracts;
       const returnedCount = Array.isArray(returned) ? returned.length : 0;
       const hasNextPage = (call.result as { has_next_page?: unknown })?.has_next_page;
@@ -163,11 +171,17 @@ export async function buildSection16(
       } else {
         const list = vehicleRows.map((v) =>
           `${v.awardId} held by ${v.holder} (${v.agency})` +
-          `${v.endDate ? `, ordering period ends ${v.endDate.slice(0, 10)}` : ', end date not reported'}` +
+          `${v.endDate ? `, ordering period ends ${v.endDate.slice(0, 10)}` : ', ordering end date not reported'}` +
           `${v.ceiling !== null ? `, reported value ${money(v.ceiling)}` : ', value not reported'}`,
         );
+        const undated = vehicleRows.filter((v) => v.endDate === null).length;
+        const plural = vehicleRows.length === 1 ? '' : 's';
+        const headline = undated === 0
+          ? `${vehicleRows.length} active base contract vehicle${plural} (IDIQ/GWAC/BPA) under ${scope}`
+          : `${vehicleRows.length} base contract vehicle${plural} (IDIQ/GWAC/BPA) under ${scope} not shown as ended ` +
+            `(${undated} with no reported ordering end date, so whether ${undated === 1 ? 'it is' : 'they are'} still open is not established)`;
         vehicles = value(
-          `${vehicleRows.length} active base contract vehicle${vehicleRows.length === 1 ? '' : 's'} (IDIQ/GWAC/BPA) under ${scope}` +
+          headline +
             `${hasNextPage === false ? '' : ' (more vehicles may exist beyond this page)'}` +
             ` could be considered before a new standalone contract: ${list.join('; ')}.` +
             ' Whether this office may order from each vehicle (multi-agency or single-agency, scope, remaining ceiling) is not established here; confirm it in the vehicle\'s ordering guide.',
@@ -188,7 +202,10 @@ export async function buildSection16(
     strategyEv.push(s12Finding.evidence);
   }
   if (vehicles.state === 'value') {
-    strategyParts.push(`Existing vehicles (above): ${vehicleRows.length} active base vehicle${vehicleRows.length === 1 ? '' : 's'} may allow an order instead of a new contract, subject to ordering eligibility.`);
+    const active = vehicleRows.filter((v) => v.endDate !== null).length;
+    strategyParts.push(active > 0
+      ? `Existing vehicles (above): ${active} active base vehicle${active === 1 ? '' : 's'} may allow an order instead of a new contract, subject to ordering eligibility.`
+      : `Existing vehicles (above): ${vehicleRows.length} base vehicle${vehicleRows.length === 1 ? '' : 's'} with no reported ordering end date may allow an order only if still open, subject to ordering eligibility.`);
     strategyEv.push(vehicles.evidence);
   }
   const acquisitionStrategy: GroundedField<string> = strategyParts.length
