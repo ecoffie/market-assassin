@@ -110,11 +110,15 @@ export function clockControlled(src) {
   return false;
 }
 
+function lineHasDate(line, date) {
+  return new RegExp(`['"\`]${date}(?=['"\`T])`).test(line);
+}
+
 function excused(src, date, todayMs) {
   const lines = src.split('\n');
   let seen = false;
   for (let i = 0; i < lines.length; i++) {
-    if (!lines[i].includes(`'${date}'`) && !lines[i].includes(`"${date}"`) && !lines[i].includes(`\`${date}`)) continue;
+    if (!lineHasDate(lines[i], date)) continue;
     seen = true;
     const blob = `${lines[i - 1] ?? ''}\n${lines[i]}`;
     const m = DATE_OK.exec(blob);
@@ -247,6 +251,13 @@ function selfTest() {
   const added = newNearDates(`const posted = '2026-12-04';\n`, `const posted = '2026-11-01';\n`, PRE_2903_TODAY);
   if (added.status !== 'new') failures.push('a newly added near date was allowed');
   else console.log('✓ a near date that the base file does not contain is a new violation');
+
+  const stamped = `const expiry = '2026-12-01T00:00:00Z'; // date-ok: intentional expiry boundary (expires 2027-01-01)\n`;
+  const quoted = `const expiry = "2026-12-01T00:00:00Z"; // date-ok: intentional expiry boundary (expires 2027-01-01)\n`;
+  if (nearDates(stamped, PRE_2903_TODAY).length || nearDates(quoted, PRE_2903_TODAY).length) failures.push('a timestamp with a valid date-ok was flagged');
+  else console.log('✓ a quoted ISO timestamp with date-ok is excused');
+  if (!nearDates(`const expiry = '2026-12-01T00:00:00Z';\n`, PRE_2903_TODAY).some((h) => h.date === '2026-12-01')) failures.push('a timestamp without date-ok was not flagged');
+  else console.log('✓ a quoted ISO timestamp without date-ok is flagged');
 
   if (failures.length) {
     console.error(`✗ audit-test-clock self-test: ${failures.length} failure(s)`);
