@@ -7,6 +7,7 @@ import { useSearchParams } from 'next/navigation';
 import { signInWithGoogle, signInWithMicrosoft } from '@/lib/supabase/auth';
 import { capturePartnerRefFromSearchParams, getStoredPartnerRef } from '@/lib/mindy/partner-referral-client';
 import { getPartnerReferralByCode } from '@/lib/mindy/partner-referrals';
+import { clearTrialStarted } from '@/lib/billing/trial-repeat-guard';
 
 /**
  * Read the attribution AttributionTracker stored (gca_attribution) so signup can
@@ -37,6 +38,7 @@ export default function MindySignupPage() {
 function MindySignupContent() {
   const searchParams = useSearchParams();
   const paidCheckout = searchParams.has('paid');
+  const repeatTrial = paidCheckout && searchParams.has('again');
   const [partnerRef, setPartnerRef] = useState<string | null>(null);
   const [email, setEmail] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -171,6 +173,23 @@ function MindySignupContent() {
                   or from a partner/referral link; everyone else is sent to /pricing (src/proxy.ts). */}
               <h1 className="su-h">{paidCheckout ? 'Create your account' : 'Start your 14-day trial'}</h1>
               <p className="su-sub">{paidCheckout ? 'Use the same email you used at checkout.' : 'Create your account to get started.'}</p>
+              {/* Sent here by TrialRepeatGuard instead of a second trial checkout from this browser. */}
+              {repeatTrial && (
+                <div className="su-again" role="status">
+                  You already started your free trial, so there&apos;s no need to check out again.
+                  Create your account below with the email you used at checkout.{' '}
+                  <button
+                    type="button"
+                    className="su-link"
+                    onClick={() => {
+                      try { clearTrialStarted(window.localStorage); } catch { /* storage blocked */ }
+                      window.location.assign('/pricing');
+                    }}
+                  >
+                    Starting a trial for someone else?
+                  </button>
+                </div>
+              )}
               <MemberProof />
               {/* The credit grant is the real hook for a stranger — it is what they get the moment
                   they finish signing up (granted automatically at oauth/token by
@@ -272,6 +291,8 @@ const SIGNUP_CSS = [
   '.su-h-sm{font-size:30px}',
   '.su-sub{margin:10px 0 0;text-align:center;font-size:17px;color:var(--mp-body)}',
   '.su-offer{margin:14px auto 0;max-width:340px;text-align:center;font-size:14px;font-weight:600;color:var(--mp-ok);background:var(--mp-ok-bg);border-radius:999px;padding:7px 14px}',
+  '.su-again{margin:16px 0 0;text-align:center;font-size:15px;line-height:1.5;color:var(--mp-ink);background:var(--mp-ok-bg);border-radius:12px;padding:12px 14px}',
+  '.su-link{margin-top:6px;display:inline-block;background:none;border:0;padding:0;font:inherit;font-size:14px;color:var(--mp-navy);text-decoration:underline;cursor:pointer}',
   '.su-form{margin-top:28px}',
   '.su-label{display:block;font-size:16px;font-weight:500;margin-bottom:8px}',
   '.su-input{width:100%;height:52px;padding:0 16px;border:1.5px solid var(--mp-line);border-radius:12px;font:400 17px var(--mp-font-sans);color:var(--mp-ink);background:var(--mp-surface)}',

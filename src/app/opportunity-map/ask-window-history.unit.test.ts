@@ -55,6 +55,7 @@ function boot(opts: { session?: Store; local?: Store; chat?: Array<Array<Record<
     const js = (status: number, json: unknown = {}) => Promise.resolve({ ok: status < 300, status, json: async () => json });
     if (url.startsWith('/api/app/vault/')) p = js(200, { uploads: false, generate: true, success: true, title: 'R', version: 1, html: '<p>R</p>', files: [] });
     else if (url.startsWith('/api/app/chat/suggestions')) p = js(200, { suggestions: [] });
+    else if (url.startsWith('/api/app/chat/capabilities')) p = js(200, { screenshots: false });
     else if (url.startsWith('/reports/')) {
       const h = opts.hosted ?? { status: 200, html: HOSTED_HTML };
       p = h === 'network-error' ? Promise.reject(new Error('offline')) : Promise.resolve({ ok: h.status < 300, status: h.status, text: async () => h.html ?? '' });
@@ -157,6 +158,7 @@ describe('History (GET /api/app/chat-sessions)', () => {
     expect(t.doc.getElementById('amk')!.classList.contains('amk-hist-open')).toBe(false);
     expect(t.bubbles()).toEqual(['U: Drone market?', 'A: Here is the report.']);
     expect(t.doc.querySelector('[data-testid="amk-report-card"] b')?.textContent).toBe('Drones');
+    expect(t.doc.querySelector('[data-testid="amk-report-card"] [data-testid="amk-report-my-documents"]')?.getAttribute('href')).toBe('/app?panel=vault&section=documents'); // reopened card keeps the link
     expect(t.calls.some((c) => c.url.startsWith('/api/app/vault/documents/preview'))).toBe(false); // card only, no auto-open
     await t.send('Revise it');
     expect(t.chatBodies[0].sessionId).toBe(SID2);
@@ -218,7 +220,7 @@ describe('a packaged market report comes back with its conversation (Claude Loca
   // Before: reopening a saved conversation (History) or reloading showed the answer text only. The market
   // report's card, preview and Export menu were gone, so the PDF download could not be reached.
   const pane = (doc: Document) => doc.querySelector('[data-testid="amk-report-pane"]') as HTMLElement | null;
-  const pdfItem = (doc: Document) => doc.querySelector('.amk-exp-panel button[data-fmt="pdf"]') as HTMLButtonElement | null;
+  const pdfItem = (doc: Document) => doc.querySelector('.amk-exp-panel [data-fmt="pdf"]') as HTMLButtonElement | null;
   const ONE = { success: true, session: { id: SID2, title: 'Facilities' }, messages: [
     { id: 'm1', role: 'user', content: 'Market report for facilities maintenance' },
     { id: 'm2', role: 'assistant', content: 'Here is your report.', market_report: { report_id: REPORT_ID, title: 'Facilities maintenance' } },
@@ -237,6 +239,9 @@ describe('a packaged market report comes back with its conversation (Claude Loca
     await reopen(t);
     const card = t.doc.querySelector('[data-testid="amk-report-card"]');
     expect(card?.querySelector('b')?.textContent).toBe('Facilities maintenance');
+    expect(card?.querySelector('.amk-repcard-open')?.textContent).toBe('Open market report'); // same label as the live card
+    const chat = t.doc.getElementById('amkBody') as HTMLElement;
+    expect(chat.scrollTop).toBe(chat.scrollHeight); // the reopened conversation shows its end, with the card
     expect(t.calls.some((c) => c.url.startsWith('/reports/'))).toBe(false); // card only, no auto-load
     t.click('[data-testid="amk-report-card"] .amk-repcard-open');
     await t.settle();
@@ -246,11 +251,11 @@ describe('a packaged market report comes back with its conversation (Claude Loca
     expect(f.srcdoc).toContain('HOSTED REPORT BODY');
     expect(f.srcdoc).toContain('.pdfbtn{display:none!important}');
     expect(pdfItem(t.doc)?.textContent).toBe('Download PDF');
-    expect([...t.doc.querySelectorAll('.amk-rep-exp a')].map((a) => (a as HTMLAnchorElement).getAttribute('href'))).toEqual([`https://getmindy.ai/reports/${REPORT_ID}`]);
+    expect([...t.doc.querySelectorAll('.amk-rep-exp > a')].map((a) => (a as HTMLAnchorElement).getAttribute('href'))).toEqual([`https://getmindy.ai/reports/${REPORT_ID}`]);
     expect(t.doc.querySelectorAll('[data-testid="amk-report-card"]').length).toBe(1); // opening adds no second card
-    // Download PDF is the #2354 hidden-frame navigation.
-    pdfItem(t.doc)!.click();
-    expect((t.doc.querySelector('[data-testid="amk-report-pdf-frame"]') as HTMLIFrameElement).getAttribute('src')).toBe(`/reports/${REPORT_ID}/pdf`);
+    // Download PDF is a real link to the PDF route (opens a new tab).
+    expect(pdfItem(t.doc)!.getAttribute('href')).toBe(`/reports/${REPORT_ID}/pdf`);
+    expect(pdfItem(t.doc)!.getAttribute('target')).toBe('_blank');
   });
 
   it('a reload in the same tab keeps the card (the live turn records the report id and title)', async () => {
@@ -297,3 +302,43 @@ describe('a packaged market report comes back with its conversation (Claude Loca
     expect(t.calls.some((c) => c.url.startsWith('/reports/'))).toBe(false);
   });
 });
+
+describe('Research · Beta tag (research mode for everyone, labelled beta)', () => {
+  const tagTexts = (doc: Document) => [...doc.querySelectorAll('[data-testid="amk-beta-tag"]')].map((t) => t.textContent);
+  const LIST = { success: true, sessions: [{ id: SID2, title: 'Ridgeline', message_count: 4, updated_at: '2026-11-27T10:00:00Z' }] };
+  it('a research turn is tagged, the tag survives a reload, and it is never sent back to the server', async () => {
+    const a = boot({ chat: [[{ type: 'session', sessionId: SID }, { type: 'mode', mode: 'research', beta: true, label: 'Research · Beta' }, { type: 'token', content: 'Research answer.' }, { type: 'done' }]] });
+    a.open();
+    await a.send('Assess Ridgeline Digital');
+    expect(tagTexts(a.doc)).toEqual(['Research · Beta']);
+    const b = boot({ session: a.session, local: a.local });
+    b.open();
+    expect(tagTexts(b.doc)).toEqual(['Research · Beta']);
+    await b.send('Next?');
+    expect(JSON.stringify(b.chatBodies[0].history)).not.toContain('Research · Beta');
+  });
+
+  it('a standard turn is not tagged; a non-beta mode event adds no tag', async () => {
+    const a = boot({ chat: [[{ type: 'mode', mode: 'research', beta: false, label: 'x' }, { type: 'token', content: 'Plain.' }, { type: 'done' }]] });
+    a.open();
+    await a.send('hello');
+    expect(tagTexts(a.doc)).toEqual([]);
+  });
+
+  it('reopening from History tags only the research answer', async () => {
+    const one = { success: true, session: { id: SID2, title: 'Ridgeline' }, messages: [
+      { id: '1', role: 'user', content: 'Assess Ridgeline' },
+      { id: '2', role: 'assistant', content: 'Research answer.', research_mode: { label: 'Research · Beta' } },
+      { id: '3', role: 'user', content: 'thanks' },
+      { id: '4', role: 'assistant', content: 'Standard answer.' },
+    ] };
+    const t = boot({ sessions: { list: { status: 200, json: LIST }, one: { status: 200, json: one } } });
+    t.open();
+    t.click('[data-testid="amk-history-btn"]'); await t.settle();
+    t.click('.amk-hist-item'); await t.settle();
+    expect(tagTexts(t.doc)).toEqual(['Research · Beta']);
+    const tagged = t.doc.querySelector('[data-testid="amk-beta-tag"]')!.parentElement!;
+    expect(tagged.textContent).toContain('Research answer.');
+  });
+});
+

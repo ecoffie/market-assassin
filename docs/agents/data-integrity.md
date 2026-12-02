@@ -205,3 +205,68 @@ it's OK. **Prove a rule change, don't trust it:** inject a scopeless
 expect exit 1 → add `state` → expect exit 0 → revert (done when this gate shipped).
 
 ---
+
+## Evaluation lessons (2026-11-29)
+
+Three rules from one night's evaluation. Each one caught a real defect that passing tests had missed.
+
+1. **Test the serving shape.** Every data feature has at least one acceptance check that runs against rows exactly
+   as production stores and returns them (the real table, the real API response). Objects built locally in a test
+   don't count.
+   - *Example:* the `kb_rule_claims` keywords were lost on the way into the database. Local tests built the rows
+     in memory and passed, while the live lookups went 2 of 5. Fix: Agent 1's keyword PR (number to be added).
+2. **Graders check meaning, not presence.** A validator that only asks "does this number appear in a cited fact?"
+   can be gamed. Each number must carry its label, and the sentence must state that label.
+   - *Example:* in the capability-statement validator
+     ([#2684](https://github.com/ecoffie/market-assassin/pull/2684)), a contract ceiling would have passed as an
+     obligated amount. Each award fact now holds one labelled value (obligated / current award amount / ceiling),
+     and a sentence stating it must say which one.
+3. **Bulk loads verify themselves.** A loader exits non-zero unless the post-write row count, read back from the
+   table, equals the planned count; a client "ok" is not proof. Non-text control characters are stripped at ingest,
+   before any derived field is built.
+   - *Model:* `scripts/kb/ingest-rules-kb.ts` re-counts `kb_rule_claims` after `--go` and sets a non-zero exit on a
+     mismatch.
+   - *Example:* [#2687](https://github.com/ecoffie/market-assassin/pull/2687). One official Federal Register passage
+     carried 12 NUL characters. Postgres refused the whole write ("unsupported Unicode escape sequence"), so nothing
+     landed even though the dry run matched. Passages are now stripped of C0 controls (except tab and newlines)
+     before `search_text` is built.
+
+## Data-integrity gates in CI (2026-11-29)
+
+CI `verify` runs every data-integrity gate in one step: `node scripts/data-integrity-gates.mjs` (`npm run gates:data`).
+Before this they ran only in the local pre-push hook, so a push that bypassed the hook was never checked.
+
+| Gate | Catches | Script |
+|---|---|---|
+| unknown-zero | a count/total/amount read from a DB or API coalesced to 0 with `?? 0` / `\|\| 0` (Rule #11, wider than rule B: any count-like name, not only a destructured `count`) | `scripts/audit-unknown-zero.mjs` |
+| ops-alert-delivery | an ops alert whose delivery result is discarded (`sendOpsAlert` returns `{ ok: false }`, it never throws); same allowlist ratchet as unknown-zero, 33 grandfathered at launch | `scripts/audit-ops-alert-delivery.mjs` |
+| supabase-errors | swallowed-error reads (rule A) and `count ?? 0` with no error bound (rule B) | `scripts/audit-supabase-errors.mjs` |
+| rank-then-filter | ranked by dollars and limited, then filtered to the user's scope | `scripts/audit-rank-then-filter.mjs` |
+| api-truncation | an unpaginated population read in an API route (PostgREST 1,000-row cap) | `scripts/audit-api-truncation.mjs` |
+| unranged-selects | an unranged select that can silently truncate | `scripts/audit-unranged-selects.mjs` |
+
+**unknown-zero allowlist:** `tests/fixtures/unknown-zero-allowlist.json`. It held 477 grandfathered sites when the gate
+shipped and 561 after the detector widened (`Number(x.total) || 0`, template literals, multi-line). Each entry names
+its file, the exact line text (whitespace-normalised, so moving a line does not break it) and a reason. It is a
+**ratchet**: the recorded `count` only goes down; a fixed site leaves a stale entry that fails the gate until
+`--prune` removes it; growth needs `--allow-growth`, for a reviewed detector change only. CI also compares the `count`
+with origin/main's copy and fails on any increase unless the PR carries the `allowlist-growth-reviewed` label, added by
+**the release controller** (Agent 4) after a HIGH review (gate allowlists are HIGH risk); an unreadable base fails
+closed. The comparison is by ENTRY, not only by count: an entry the base does not have (a new site, or a grandfathered
+line whose text another change edited) needs the label even when the count is unchanged. Builders never add the label
+themselves. Adding or removing it re-runs `verify` (the workflow listens for `labeled` / `unlabeled`). A new line where 0 really is
+the truth carries an inline reason of 10+ characters: `// zero-ok: <why>`. Never re-baseline to get a push through.
+Known gaps (destructuring and parameter defaults, ternaries, reduce seeds, non-count names) are listed in the script
+header.
+
+## Every bug fixed adds a check (2026-11-29)
+
+A fix is not done until something would catch the bug if it came back. Every bug-fix PR adds a regression check:
+
+- a **test** that fails on `main` and passes with the fix (the default); or
+- a **gate**: a static check, or a new rule in one of the gates above, when the bug is a code PATTERN that can recur
+  elsewhere.
+
+Prove it: run the check against `main` (or revert the fix locally) and see it fail. Name the check in the PR under
+"Tests". The PR template has a checkbox for this. Why: the same bug classes kept returning (silent zeros, rank-then-
+filter, 1,000-row truncation) until each got a gate; the gates are what stopped them, not the one-off fixes.

@@ -5,6 +5,7 @@ import AttributionTracker from "@/components/AttributionTracker";
 import PartnerReferralClaimer from "@/components/mindy/PartnerReferralClaimer";
 import RefCapture from "@/components/RefCapture";
 import ChunkReloadGuard from "@/components/ChunkReloadGuard";
+import TrialRepeatGuard from "@/components/TrialRepeatGuard";
 import "./globals.css";
 // Self-hosted fonts (formerly next/font/google, whose build-time download failed production builds).
 import "./self-hosted-fonts.css";
@@ -106,6 +107,8 @@ export default function RootLayout({
             product's numbers out of the marketing site's). */}
         {/* One-time pop-up for the Nov 28 live event (src/lib/events/event-popup.ts). */}
         <Script src="/event-popup.js" strategy="lazyOnload" />
+        {/* "Get help" button on every page (src/lib/support/help-widget.ts). */}
+        <Script src="/help-widget.js" strategy="lazyOnload" />
         {GTAG_LOADER_ID && (
           <>
             <Script
@@ -127,6 +130,7 @@ export default function RootLayout({
         <AttributionTracker />
         <PartnerReferralClaimer />
         <RefCapture />
+        <TrialRepeatGuard />
         {children}
         <SpeedInsights />
       </body>
