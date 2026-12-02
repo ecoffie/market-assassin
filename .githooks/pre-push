@@ -455,10 +455,10 @@ else
   fail=1
 fi
 
-# 7e) HARD BLOCK: three repeated agent mistakes. Each script's --self-test fails on the real
+# 7e) HARD BLOCK: four repeated agent mistakes. Each script's --self-test fails on the real
 #     past case (pre-#2903 clock, #2844 chain-tip and OR-join, a cited doc/skill path that is
-#     not in the tree). The gate itself fails only when this branch adds a new one. An unreadable
-#     origin/main fails closed.
+#     not in the tree, MRR-09 base IDVs with an invented endDate). The gate itself fails only
+#     when this branch adds a new one. An unreadable origin/main fails closed.
 echo -e "  ${BOLD}7e/13${NC} repeated-mistake guards…"
 if { node scripts/audit-test-clock.mjs --self-test && node scripts/audit-test-clock.mjs \
   && node scripts/audit-view-shape.mjs --self-test && node scripts/audit-view-shape.mjs \

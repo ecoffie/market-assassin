@@ -170,14 +170,27 @@ function filterSpans(body) {
   return spans;
 }
 
-/** An OR whose equality `a.col = b.col` is only in some branches cannot be hashed. FILTER (WHERE ...) is a row predicate. */
+function prevWord(body, index) {
+  let i = index - 1;
+  while (i >= 0 && /\s/.test(body[i])) i--;
+  const end = i;
+  while (i >= 0 && /[A-Za-z_]/.test(body[i])) i--;
+  return body.slice(i + 1, end + 1).toUpperCase();
+}
+
+/**
+ * An OR whose equality `a.col = b.col` is only in some branches cannot be hashed when that OR
+ * constrains the join (WHERE / AND / OR / ON / HAVING). A SELECT-list expression such as
+ * `(a.id = b.id OR a.active) AS matches` is not a join predicate. FILTER (WHERE ...) is a row predicate.
+ */
 export function orJoinHits(body) {
   const spans = filterSpans(body);
   const inFilter = (i) => spans.some(([a, b]) => i >= a && i <= b);
+  const predicate = new Set(['WHERE', 'AND', 'OR', 'ON', 'HAVING']);
   const hits = [];
   const seen = new Set();
   for (let i = 0; i < body.length; i++) {
-    if (body[i] !== '(' || inFilter(i)) continue;
+    if (body[i] !== '(' || inFilter(i) || !predicate.has(prevWord(body, i))) continue;
     const close = matchParen(body, i);
     if (close < 0) continue;
     const inner = body.slice(i + 1, close);
@@ -273,6 +286,13 @@ function selfTest() {
   if (or.some((h) => h.hit.startsWith('chain-tip'))) failures.push('OR-join fixture was also flagged as chain-tip (the tip reduction should pass)');
   if (fixed.length) failures.push(`fixed view was flagged:\n${fixed.map((h) => h.hit).join('\n')}`);
   else console.log('✓ a7156c833 view passes both checks');
+
+  const projection = `CREATE VIEW public.example AS
+SELECT a.id, (a.id = b.id OR a.active) AS matches
+FROM a
+JOIN b ON a.id = b.a_id;`;
+  if (viewHits(projection).length) failures.push('a SELECT-list OR was flagged as an or-join');
+  else console.log('✓ a SELECT-list (a.id = b.id OR a.active) is not a join predicate');
 
   if (failures.length) {
     console.error(`✗ audit-view-shape self-test: ${failures.length} failure(s)`);

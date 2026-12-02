@@ -6,7 +6,8 @@
  * 'Award Amount' into awardAmount. On a base IDV those fields come back '' and 0. The ordering
  * deadline is 'Last Date to Order' (src/lib/recompete/usaspending-sync.ts), and that mapper does
  * not copy it. MRR-09's idv() helper filled both fields, so §16 treated a vehicle as dated and
- * priced. A later PR corrects the fixtures. This guard does not edit them.
+ * priced. A later PR corrects the fixtures. This guard does not edit them. The self-test uses
+ * pinned copies under tests/fixtures/correct/, so correcting the live files does not fail --self-test.
  *
  * A hit is a search_idv_contracts contract whose generatedId starts with CONT_IDV_ and whose
  * endDate is non-empty or whose awardAmount is not 0, or the idv() builder in build-fixtures.py
@@ -121,20 +122,20 @@ function scan(ref) {
 
 function selfTest() {
   const failures = [];
-  const builder = readFileSync(join(ROOT, BUILDER), 'utf8');
+  const builder = readFileSync(join(ROOT, 'tests/fixtures/correct/idv-builder-invented.py'), 'utf8');
   const built = builderHits(builder);
-  if (!built.length) failures.push('build-fixtures.py idv() was not flagged');
-  else console.log(`✓ build-fixtures.py idv() flagged: ${built[0].message}`);
-  const fixedBuilder = builder.replace(/def idv\([\s\S]*?\n(?=def )/, (fn) => fn
+  if (!built.length) failures.push('pinned idv() was not flagged');
+  else console.log(`✓ pinned idv() flagged: ${built[0].message}`);
+  const fixedBuilder = builder
     .replace("'awardAmount': amount", "'awardAmount': 0")
-    .replace("'endDate': end", "'endDate': ''"));
+    .replace("'endDate': end", "'endDate': ''");
   if (builderHits(fixedBuilder).length) failures.push('a builder that sets endDate \'\' and awardAmount 0 was flagged');
   else console.log('✓ idv() with endDate \'\' and awardAmount 0 passes');
 
-  const tools = readFileSync(join(ROOT, `${FIXTURE_DIR}/541330-R425-FL/tools.json`), 'utf8');
-  const rows = contractHits(tools, `${FIXTURE_DIR}/541330-R425-FL/tools.json`);
+  const tools = readFileSync(join(ROOT, 'tests/fixtures/correct/idv-contract-invented.json'), 'utf8');
+  const rows = contractHits(tools, 'tests/fixtures/correct/idv-contract-invented.json');
   if (!rows.some((h) => h.key === 'SYNIDV0001')) failures.push(`SYNIDV0001 was not flagged: ${JSON.stringify(rows.map((h) => h.key))}`);
-  else console.log('✓ 541330-R425-FL SYNIDV0001 flagged (endDate and awardAmount filled in)');
+  else console.log('✓ pinned SYNIDV0001 flagged (endDate and awardAmount filled in)');
   const corrected = JSON.parse(tools);
   for (const c of corrected.tools.search_idv_contracts.contracts) {
     c.endDate = '';
