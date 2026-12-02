@@ -138,11 +138,31 @@ describe('needsOnboarding after a skipped NAICS step', () => {
     expect(profileOnly.body.needsOnboarding).toBe(false);
   });
 
+  it('a blank or whitespace description with empty NAICS still needs onboarding', async () => {
+    db.settings = [{ user_email: SKIPPED, naics_codes: [] }];
+    for (const business_description of ['', '   \n\t', null]) {
+      db.business = [{ user_email: SKIPPED, business_description }];
+      const res = await check(SKIPPED);
+      expect(res.body.needsOnboarding, JSON.stringify(business_description)).toBe(true);
+      expect(res.body.tier).toBe('pro');
+    }
+  });
+
   it('a non-empty NAICS list still counts, with no business-profile row', async () => {
     db.settings = [{ user_email: CODES, naics_codes: ['238990'] }];
+    db.business = [{ user_email: CODES, business_description: '   ' }];
     const coded = await check(CODES);
     expect(coded.body.needsOnboarding).toBe(false);
     expect(coded.body.tier).toBe('pro');
+  });
+
+  it('a failed settings read does not force onboarding', async () => {
+    db.errorTable = 'user_notification_settings';
+    const res = await check(NEITHER);
+    expect(res.status).toBe(200);
+    expect(res.body.needsOnboarding).toBe(false);
+    expect(res.body.tier).toBe('pro');
+    expect(res.body.access.mi_pro).toBe(true);
   });
 
   it('a profile lookup that throws or errors does not force onboarding', async () => {
