@@ -195,7 +195,7 @@ describe('Codex verdict', () => {
     expect(fail.ok).toBe(false);
     expect(fail.reason).toMatch(/FAIL/);
     expect(pass({ body: `Codex verdict: PASS ${HEAD}\nP0: still open` }).ok).toBe(false);
-    expect(pass({ body: `Codex verdict: PASS ${HEAD}\nP1: resolved in the diff` }).ok).toBe(true);
+    expect(pass({ body: `Codex verdict: PASS ${HEAD}\nP1: resolved in the diff` }).ok).toBe(false);
   });
 
   it('rejects a non-bot account that uses the bot login text', () => {
@@ -246,6 +246,40 @@ describe('Codex verdict', () => {
       codex({ submittedAt: '2026-12-01T01:00:00Z' }),
     ], null, HEAD).ok).toBe(false);
     expect(pass({ body: `Codex verdict: PASS ${HEAD}\nP1 unresolved` }).ok).toBe(false);
+  });
+
+  it('a human-edited FAIL after a PASS does not leave the PASS standing', () => {
+    const result = codexApproved([
+      codex({ submittedAt: '2026-12-01T00:00:00Z' }),
+      codex({
+        submittedAt: '2026-12-01T01:00:00Z',
+        body: `Codex verdict: FAIL ${HEAD}`,
+        lastEditedAt: '2026-12-01T02:00:00Z',
+        editorLogin: 'ecoffie',
+        editorType: 'User',
+      }),
+    ], null, HEAD);
+    expect(result.ok).toBe(false);
+  });
+
+  it('a FAIL review with unreadable edit metadata after a PASS does not leave the PASS standing', () => {
+    const result = codexApproved([
+      codex({ submittedAt: '2026-12-01T00:00:00Z', commitId: null }),
+      codex({
+        submittedAt: '2026-12-01T01:00:00Z',
+        commitId: HEAD,
+        body: `Codex verdict: FAIL ${HEAD}`,
+        editUnchecked: true,
+      }),
+    ], null, HEAD);
+    expect(result.ok).toBe(false);
+  });
+
+  it('an unresolved [P1] titled Preserve resolved tenant permissions blocks', () => {
+    const titled = codex({ body: '[P1] Preserve resolved tenant permissions', submittedAt: '2026-12-01T01:00:00Z', threadResolved: false });
+    expect(codexApproved([codex(), titled], null, HEAD).ok).toBe(false);
+    expect(codexApproved([codex(), { ...titled, threadResolved: null }], null, HEAD).ok).toBe(false);
+    expect(codexApproved([codex(), { ...titled, threadResolved: true }], null, HEAD).ok).toBe(true);
   });
 
   it('refuses any reviewer login other than the Codex bot', () => {

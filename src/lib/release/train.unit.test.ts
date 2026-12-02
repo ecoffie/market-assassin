@@ -128,6 +128,17 @@ describe('declared tier at the exact head', () => {
     const p = await preflight([{ pr: 1, sha: SHA(1), tier: 'HIGH' }], w.deps, { approvedBy: 'reviewer', selfMerge: null });
     expect(p[0]).toMatchObject({ ok: true, tier: 'HIGH', needsGate: true });
   });
+  it('a docs-only PR pinned HIGH with no owner approval and no Codex fails preflight', async () => {
+    const w = world({
+      prs: [pr(1)],
+      files: { 1: ['docs/ops/published-urls.txt'] },
+      mergeGate: { [SHA(1)]: 'success' },
+      approvals: {},
+    });
+    const p = await preflight([{ pr: 1, sha: SHA(1), tier: 'HIGH' }], w.deps, { approvedBy: 'reviewer', selfMerge: null });
+    expect(p[0]!.ok).toBe(false);
+    expect(p[0]!.reasons.join()).toMatch(/Codex|owner approval/i);
+  });
   it('a declared LOW does not override high-risk paths', async () => {
     const w = world({ prs: [pr(1)], files: { 1: ['src/lib/release/train.ts'] } });
     expect((await preflight([{ pr: 1, sha: SHA(1), tier: 'LOW' }], w.deps))[0]!.reasons.join()).toMatch(/release tooling/);

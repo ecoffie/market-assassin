@@ -216,6 +216,7 @@ export async function preflight(items: TrainItem[], deps: TrainDeps, opts: Prefl
         if (items.length > 1) reasons.push('HIGH releases one at a time');
         const g = await deps.mergeGateState(info.headSha);
         if (g !== 'success') reasons.push(`merge-gate is ${g} on ${info.headSha.slice(0, 9)} (HIGH releases on that check, not a chat approval record)${risk.tier === 'HIGH' ? `: ${risk.reasons.join(', ')}` : ''}`);
+        if (it.tier === 'HIGH' && !gate.needsCodex) reasons.push('reviewer declared HIGH, but this head has no proof of Codex PASS and owner approval');
       } else if (opts.approvedBy === 'reviewer') {
         if (!opts.selfMerge?.on) reasons.push(`self-merge is off (${opts.selfMerge?.reason ?? 'unknown'}): needs Eric's approval`);
         let rec: ApprovalRecord | null = null;

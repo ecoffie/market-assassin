@@ -132,13 +132,9 @@ export function codexVerdictOn(body: string, headSha: string): 'PASS' | 'PASS WI
   return found;
 }
 
-function unresolvedBlockingFinding(body: string): boolean {
-  return body.split(/\r?\n/).some((line) => {
-    if (!/\bP[01]\b/.test(line)) return false;
-    if (/\b(?:unresolved|not\s+resolved)\b/i.test(line)) return true;
-    if (/\bresolved\b/i.test(line)) return false;
-    return true;
-  });
+/** A P0 or P1 badge. Body wording such as "resolved" does not clear it. */
+function hasBlockingPriority(body: string): boolean {
+  return /\bP[01]\b/.test(body);
 }
 
 export type NativeCodexVerdict = 'PASS' | 'PASS WITH NITS' | 'FAIL' | null;
@@ -245,18 +241,20 @@ export function codexApproved(reviews: PullReview[], login: string | null | unde
   const who = codexLoginOf(login);
   if (!who) return { ok: false, reason: 'Codex reviewer must be chatgpt-codex-connector[bot]' };
   const onHead = reviews.filter((r) => {
-    if (!isCodexActor(r, who) || !codexEditTrusted(r, who)) return false;
+    if (!isCodexActor(r, who)) return false;
     if (r.commitId && r.commitId.toLowerCase() !== headSha.toLowerCase()) return false;
     return true;
   }).sort((a, b) => a.submittedAt.localeCompare(b.submittedAt) || a.login.localeCompare(b.login));
-  const verdicts = onHead.flatMap((r) => {
+  const trusted = onHead.filter((r) => codexEditTrusted(r, who));
+  const verdicts = trusted.flatMap((r) => {
     const verdict = signalVerdict(r.body ?? '', headSha);
     return verdict ? [{ at: r.submittedAt, verdict }] : [];
   });
   const latest = verdicts.at(-1);
   if (!latest) return { ok: false, reason: `no ${who} verdict on ${headSha.slice(0, 9)}` };
   if (latest.verdict === 'FAIL') return { ok: false, reason: `${who} verdict on ${headSha.slice(0, 9)} is FAIL` };
-  if (onHead.some((r) => r.threadResolved !== true && unresolvedBlockingFinding(r.body ?? ''))) return { ok: false, reason: `${who} has an unresolved P0 or P1 on ${headSha.slice(0, 9)}` };
+  if (onHead.some((r) => !codexEditTrusted(r, who) && r.submittedAt > latest.at)) return { ok: false, reason: `${who} has untrusted evidence after the PASS on ${headSha.slice(0, 9)}` };
+  if (trusted.some((r) => r.threadResolved !== true && hasBlockingPriority(r.body ?? ''))) return { ok: false, reason: `${who} has an unresolved P0 or P1 on ${headSha.slice(0, 9)}` };
   if (latest.verdict !== 'PASS' && latest.verdict !== 'PASS WITH NITS') return { ok: false, reason: `no ${who} verdict on ${headSha.slice(0, 9)}` };
   return { ok: true, reason: `${who} verdict ${latest.verdict} on ${headSha.slice(0, 9)}` };
 }
