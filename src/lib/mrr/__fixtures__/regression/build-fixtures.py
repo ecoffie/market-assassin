@@ -128,9 +128,12 @@ def goaling(agency):
 
 
 def idv(n, agency, sub, naics, amount, end, recipient):
+    # Live spending_by_award shape for a base IDV: End Date is null (mapped to ''), the ordering end is Last Date
+    # to Order, and Award Amount is 0. `amount` is kept in the call sites for reading only.
     return {
-        'awardId': f'SYNIDV{n:04d}', 'recipientName': recipient, 'recipientUei': uei(800 + n), 'awardAmount': amount,
-        'description': 'SYNTHETIC BASE VEHICLE', 'startDate': '2022-01-01', 'endDate': end, 'agency': agency,
+        'awardId': f'SYNIDV{n:04d}', 'recipientName': recipient, 'recipientUei': uei(800 + n), 'awardAmount': 0,
+        'description': 'SYNTHETIC BASE VEHICLE', 'startDate': '2022-01-01', 'endDate': '', 'lastDateToOrder': end,
+        'agency': agency,
         'subAgency': sub, 'naicsCode': naics, 'naicsDescription': '', 'pscCode': '', 'pscDescription': '',
         'recipientState': 'FL', 'popState': 'FL', 'generatedId': f'CONT_IDV_SYNIDV{n:04d}_9700',
         'usaSpendingUrl': f'https://www.usaspending.gov/award/CONT_IDV_SYNIDV{n:04d}_9700',
