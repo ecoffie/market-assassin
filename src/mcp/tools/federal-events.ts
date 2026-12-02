@@ -45,6 +45,8 @@ export interface FederalEventsToolResult {
     degraded: boolean;
     count: number;
     sam_count: number;
+    /** SBA public events calendar rows. Not SAM.gov. */
+    sba_count: number;
     ai_count: number;
     /** Dated rows from the curated catalog, each read from the organizer's page. */
     catalog_count: number;
@@ -118,7 +120,7 @@ export async function searchFederalEvents(input: FederalEventsToolInput): Promis
 
   // A failed SAM read with only curated rows left is still a failed search: return the rows, but do
   // not report (or bill) it as a completed lookup.
-  const onlyCatalogAfterFailure = res.degraded && res.samCount === 0 && res.aiCount === 0;
+  const onlyCatalogAfterFailure = res.degraded && res.samCount === 0 && res.sbaCount === 0 && res.aiCount === 0;
   const grounded = (res.events.length > 0 || res.regional.length > 0) && !onlyCatalogAfterFailure;
   const attendableCount = res.events.filter((e) => isAttendableType(e.event_type)).length;
   const result: FederalEventsToolResult = {
@@ -130,6 +132,7 @@ export async function searchFederalEvents(input: FederalEventsToolInput): Promis
       degraded: res.degraded,
       count: res.events.length,
       sam_count: res.samCount,
+      sba_count: res.sbaCount,
       ai_count: res.aiCount,
       catalog_count: res.catalogCount,
       attendable_count: attendableCount,
@@ -164,10 +167,10 @@ export async function searchFederalEvents(input: FederalEventsToolInput): Promis
       summary: res.degraded
         ? 'Event lookup errored — retry; do not state there are no events.'
         : grounded
-        ? `${res.events.length} event(s) for "${agency}" in the next ${months} month(s) (${res.samCount} from SAM.gov, ${res.catalogCount} from the curated catalog, ${res.aiCount} AI-discovered), attendable events first, then notices, each soonest first. Top: ${top.title}${top.event_date ? ` on ${top.event_date}` : ' (date TBD)'}${top.location ? ` — ${top.location}` : ''}.`
+        ? `${res.events.length} event(s) for "${agency}" in the next ${months} month(s) (${res.samCount} from SAM.gov, ${res.sbaCount} from the SBA events calendar, ${res.catalogCount} from the curated catalog, ${res.aiCount} AI-discovered), attendable events first, then notices, each soonest first. Top: ${top.title}${top.event_date ? ` on ${top.event_date}` : ' (date TBD)'}${top.location ? ` — ${top.location}` : ''}.`
         : `No upcoming events found for "${agency}" in the next ${months} month(s). Widen months_ahead${res.aiDiscovery === 'off' ? ', or set include_ai_discovery to search the web for association conferences' : ''}.`,
       how_to_use: grounded
-        ? `source="sam" events are grounded SAM.gov notices (trust the date). event_type="rfi" is a sources-sought notice to respond to, not an event to attend. source="catalog" events are curated, with the date read from the organizer's page (see source_url, verified_at). source="ai" events are web-discovered — treat confidence as a verify-before-attending signal, and confirm the date/registration on the linked page. matched_office is the decoded buying office. registration_url is where to sign up.${
+        ? `source="sam" events are grounded SAM.gov notices (trust the date). source="sba" events come from SBA's public events calendar (registration_url is the SBA or host page), not SAM.gov. event_type="rfi" is a sources-sought notice to respond to, not an event to attend. source="catalog" events are curated, with the date read from the organizer's page (see source_url, verified_at). source="ai" events are web-discovered — treat confidence as a verify-before-attending signal, and confirm the date/registration on the linked page. matched_office is the decoded buying office. registration_url is where to sign up.${
             result.ics
               ? ' `ics` is a base64 .ics — decode it to a file the user imports into Google/Outlook/Apple Calendar to add every dated event at once.'
               : ''

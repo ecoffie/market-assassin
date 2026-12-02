@@ -122,3 +122,46 @@ export function bandHeightFor(items, W, H) {
   }
   return worst + MARGIN_GAP;
 }
+
+/**
+ * Eric's perimeter spec: agent panels in FIXED, evenly spaced slots down the LEFT and RIGHT edges; the docks (Review
+ * Dock, the Eric approval checkpoint, Release Bay) in a row along the LOWER edge. Slots depend only on the stage size,
+ * the label sizes and a stable order (each side sorted once by its vehicles' default positions), never on the moving
+ * camera, so panels stay put while only the leader lines follow the ships. Returns {key, side, x1, x2, y1, y2} and
+ * the safe rect the vehicles must fit in.
+ */
+export const DOCK_KEYS = ['review', 'gate', 'bay'];
+export function perimeterSlots(items, W, H, order) {
+  const top = TOP_INSET, gap = MARGIN_GAP;
+  const docks = items.filter((it) => DOCK_KEYS.includes(it.key));
+  const agents = items.filter((it) => !DOCK_KEYS.includes(it.key));
+  const rank = (k) => { const i = order.indexOf(k); return i < 0 ? 1e9 : i; };
+  const narrow = W < 620;
+  const out = [];
+  // bottom row (Eric's sample): the docks as equal-width boxes centred across the lower perimeter, in stable order
+  const dW = docks.length ? Math.floor(Math.min(narrow ? 1e9 : 340, (W - 2 * gap - 12 * (docks.length - 1)) / docks.length)) : 0;
+  const dH = Math.max(0, ...docks.map((d) => d.h));
+  const bottomH = docks.length ? dH + 2 * gap : 0;
+  { const total = dW * docks.length + 12 * Math.max(0, docks.length - 1); let x = (W - total) / 2; const y1 = H - gap - dH;
+    for (const d of [...docks].sort((a, b) => rank(a.key) - rank(b.key))) { out.push({ key: d.key, side: 'b', x1: x, x2: x + dW, y1, y2: y1 + dH }); x += dW + 12; } }
+  if (narrow) {
+    // phone: agents in a top band (rows of equal-height chips), docks already at the bottom
+    const r2 = [[]]; let x = gap; const aH = Math.max(0, ...agents.map((a) => a.h)) + 4;
+    for (const a of [...agents].sort((p, q) => rank(p.key) - rank(q.key))) { const w = Math.min(a.w, W - 2 * gap); if (x + w > W - gap && r2[r2.length - 1].length) { r2.push([]); x = gap; } r2[r2.length - 1].push({ a, x, w }); x += w + 6; }
+    r2.forEach((row, r) => { for (const { a, x: rx, w } of row) out.push({ key: a.key, side: 't', x1: rx, x2: rx + w, y1: top + r * aH, y2: top + r * aH + a.h }); });
+    const topH = agents.length ? r2.length * aH : 0;
+    return { slots: out, safe: { x1: gap, x2: W - gap, y1: top + topH + gap, y2: H - bottomH - gap } };
+  }
+  // side columns (Eric's sample): equal-size cards hugging the left and right edges, evenly spaced down the column
+  const colW = Math.round(Math.max(160, Math.min(230, W * 0.16)));
+  const colBottom = H - bottomH - gap;
+  for (const side of ['l', 'r']) {
+    const col = agents.filter((a) => a.side === side).sort((p, q) => rank(p.key) - rank(q.key)); // side is fixed per station, never from the moving camera
+    if (!col.length) continue;
+    const h = Math.max(...col.map((a) => a.h)), n = col.length;
+    const free = Math.max(0, colBottom - top - n * h), step = n > 1 ? Math.min(free / (n - 1), 3 * h) : 0;
+    let y = top + Math.max(0, (free - step * (n - 1)) / 2);
+    for (const a of col) { const x1 = side === 'l' ? gap : W - gap - colW; out.push({ key: a.key, side, x1, x2: x1 + colW, y1: y, y2: y + h }); y += h + step; }
+  }
+  return { slots: out, safe: { x1: colW + 2 * gap, x2: W - colW - 2 * gap, y1: top, y2: colBottom - gap } };
+}

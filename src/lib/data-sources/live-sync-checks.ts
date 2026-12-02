@@ -28,6 +28,14 @@ export interface LiveSyncCheck {
    */
   where?: { column: string; equals: string };
   /**
+   * Lower bound on `column`, in days, applied to the clock read (`column >= now - N days`).
+   * For sam_entities_sweep this stops the synced_at index scan (idx_sam_entities_synced_at filters source
+   * after the scan). No row inside the bound is an empty clock, which classifies as not fresh.
+   */
+  notBeforeDays?: number;
+  /** Set on a coverage check so callers label it coverage, not a freshness clock. */
+  label?: 'coverage';
+  /**
    * A producer deliberately switched off (ops alert audit 2026-11-29, noise #1). Its staleness is EXPECTED: it is
    * still measured and reported in the JSON (`parked`), but never alerts and never fails the run. Remove the field when
    * the producer is re-enabled.
@@ -108,8 +116,24 @@ export const LIVE_SYNC_CHECKS: readonly LiveSyncCheck[] = [
     table: 'sam_entities',
     column: 'synced_at',
     staleDays: 35,
+    label: 'coverage',
     coverage: { minFraction: 0.8 },
     refreshWith: 'check the entity-API sweep (sync-gov-buyer-data ?pull=entities, sam_entity_sync state) in cron_job_runs; the monthly extract workflow (.github/workflows/sam-entity-extract.yml, plan mode first) is the bulk path',
+  },
+  {
+    // The entity-API sweep's OWN clock. The coverage check above cannot see this sweep stop: ~904K rows carry the monthly
+    // extract's 2026-11-27 stamp, so a sweep that writes nothing for a month still reads 80%+ fresh. Filtering to
+    // source='sam_entity_api' reads only rows the sweep wrote (entityToRow stamps source on every upsert). The sweep runs
+    // twice a day; this daily check (13:05 UTC) sees at most ~12h of age when healthy, so 20h is one missed pass.
+    key: 'sam_entities_sweep',
+    name: 'SAM entity sweep (newest sam_entity_api row)',
+    table: 'sam_entities',
+    column: 'synced_at',
+    staleDays: 1,
+    staleHours: 20,
+    notBeforeDays: 35,
+    where: { column: 'source', equals: 'sam_entity_api' },
+    refreshWith: 'the sweep is sync-gov-buyer-data?pull=entities; verify cron_jobs has an enabled sync-sam-entities row and sam_entities_sync_state.last_synced_at is moving',
   },
   {
     // Open-now notices. The SAM delta/full syncs run several times a day and every new notice gets created_at; two
