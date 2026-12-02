@@ -28,7 +28,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const NEAR_DAYS = 120;
-const PRE_2903 = 'tests/fixtures/correct/weekly-contracts.pre-2903.ts';
+const PRE_2903 = 'tests/fixtures/correct/weekly-contracts.pre-2903.ts.txt';
 const PRE_2903_SHA = '8bbd4ce524c0fc4337eaacf90df96fb18c03acba0f0c62b2421fec22c5e470c0';
 const PRE_2903_TODAY = '2026-12-02';
 const DATE_OK = /\/\/\s*date-ok:\s*\S.{9,}.*\(expires\s+(\d{4}-\d{2}-\d{2})\)/;
