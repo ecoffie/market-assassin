@@ -49,7 +49,7 @@ export interface IdvContractsToolResult {
   queried: Record<string, string | number>;
   search_type: 'idv_contracts' | 'task_orders';
   contracts: Array<IDVContract & { award_status?: 'current' | 'ended' | 'not_started' | 'unknown' }> | ScopedContract[];
-  has_next_page: boolean;
+  has_next_page: boolean | null;
   /** Vehicle/parent-scoped searches only. */
   status?: ScopedTaskOrderResult['status'];
   reason?: string | null;
@@ -239,8 +239,9 @@ export async function idvContracts(input: IdvContractsToolInput): Promise<IdvCon
     queried,
     search_type: res?.searchType ?? (input.search_type === 'task' ? 'task_orders' : 'idv_contracts'),
     contracts,
-    has_next_page: res?.hasNextPage ?? false,
-    _meta: { grounded, degraded, count: contracts.length, total: res?.totalCount ?? contracts.length },
+    has_next_page: typeof res?.hasNextPage === 'boolean' ? res.hasNextPage : null,
+    // spending_by_award has no total. totalCount is this page's length, so it is not published.
+    _meta: { grounded, degraded, count: contracts.length, total: null },
   };
 
   if (mcpFlags.aiHint) {
@@ -250,7 +251,7 @@ export async function idvContracts(input: IdvContractsToolInput): Promise<IdvCon
       summary: degraded
         ? 'IDV search errored — retry; do not state there are no vehicles.'
         : grounded
-        ? `${contracts.length} ${isTask ? 'task order(s)' : 'IDV(s)'} of ~${res!.totalCount} matching. Top: ${top.recipientName} — ${top.description?.slice(0, 80) ?? 'n/a'} (${top.agency}).`
+        ? `${contracts.length} ${isTask ? 'task order(s)' : 'IDV(s)'} returned${result.has_next_page ? '; more exist beyond this page' : ''}. Top: ${top.recipientName} — ${top.description?.slice(0, 80) ?? 'n/a'} (${top.agency}).`
         : `No ${isTask ? 'task orders' : 'IDVs'} matched. Broaden the NAICS/PSC or drop the agency filter.`,
       how_to_use: grounded
         ? isTask

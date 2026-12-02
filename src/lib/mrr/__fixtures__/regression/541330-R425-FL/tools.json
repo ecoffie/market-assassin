@@ -1,5 +1,32 @@
 {
   "bq": {
+    "codedMarket": {
+      "award_count": 188,
+      "obligated": 312400000,
+      "recipients": 41,
+      "top": [
+        {
+          "name": "Synthetic Firm 01 LLC",
+          "obligated": 88000000,
+          "uei": "SYN000000001"
+        },
+        {
+          "name": "Synthetic Firm 04 LLC",
+          "obligated": 51000000,
+          "uei": "SYN000000004"
+        },
+        {
+          "name": "Synthetic Firm 31 LLC",
+          "obligated": 30500000,
+          "uei": "SYN000000031"
+        },
+        {
+          "name": "Synthetic Firm 32 LLC",
+          "obligated": 22000000,
+          "uei": "SYN000000032"
+        }
+      ]
+    },
     "parentEdges": [
       {
         "as_of": "2026-05-01",
@@ -390,6 +417,78 @@
         "grounded": false
       },
       "incumbent": null
+    },
+    "search_idv_contracts": {
+      "_meta": {
+        "count": 3,
+        "degraded": false,
+        "grounded": true,
+        "total": null
+      },
+      "contracts": [
+        {
+          "agency": "Department of Defense",
+          "awardAmount": 450000000,
+          "awardId": "SYNIDV0001",
+          "description": "SYNTHETIC BASE VEHICLE",
+          "endDate": "2029-09-30",
+          "generatedId": "CONT_IDV_SYNIDV0001_9700",
+          "naicsCode": "541330",
+          "naicsDescription": "",
+          "popState": "FL",
+          "pscCode": "",
+          "pscDescription": "",
+          "recipientName": "Synthetic Vehicle Holder A",
+          "recipientState": "FL",
+          "recipientUei": "SYN000000801",
+          "startDate": "2022-01-01",
+          "subAgency": "Department of the Navy",
+          "usaSpendingUrl": "https://www.usaspending.gov/award/CONT_IDV_SYNIDV0001_9700"
+        },
+        {
+          "agency": "Department of Defense",
+          "awardAmount": 98000000,
+          "awardId": "SYNIDV0002",
+          "description": "SYNTHETIC BASE VEHICLE",
+          "endDate": "2027-03-31",
+          "generatedId": "CONT_IDV_SYNIDV0002_9700",
+          "naicsCode": "541330",
+          "naicsDescription": "",
+          "popState": "FL",
+          "pscCode": "",
+          "pscDescription": "",
+          "recipientName": "Synthetic Vehicle Holder B",
+          "recipientState": "FL",
+          "recipientUei": "SYN000000802",
+          "startDate": "2022-01-01",
+          "subAgency": "Department of the Navy",
+          "usaSpendingUrl": "https://www.usaspending.gov/award/CONT_IDV_SYNIDV0002_9700"
+        },
+        {
+          "agency": "Department of Defense",
+          "awardAmount": 20000000,
+          "awardId": "SYNIDV0003",
+          "description": "SYNTHETIC BASE VEHICLE",
+          "endDate": "2024-06-30",
+          "generatedId": "CONT_IDV_SYNIDV0003_9700",
+          "naicsCode": "541330",
+          "naicsDescription": "",
+          "popState": "FL",
+          "pscCode": "",
+          "pscDescription": "",
+          "recipientName": "Synthetic Vehicle Holder C",
+          "recipientState": "FL",
+          "recipientUei": "SYN000000803",
+          "startDate": "2022-01-01",
+          "subAgency": "Department of the Navy",
+          "usaSpendingUrl": "https://www.usaspending.gov/award/CONT_IDV_SYNIDV0003_9700"
+        }
+      ],
+      "has_next_page": true,
+      "queried": {
+        "naics": "541330"
+      },
+      "search_type": "idv_contracts"
     },
     "search_past_contracts": {
       "_meta": {

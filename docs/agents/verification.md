@@ -83,3 +83,5 @@ A number/label on screen looks wrong → diagnose in THIS order before touching 
 3. **UI RENDER?** Data is right, presentation wrong → the component. Apply standing UI standards (counts at top · names not codes · chips clickable · spinner on load · legible contrast · vertical bars · no dead empty-state · jargon defined).
 Then: `/ui-fix` (render) → `/verify-panel` (prove) → `/deploy` → `/verify-prod`. Or hand the whole
 loop to the **fix-and-ship** agent, which owns symptom → cause → fix → proof → live in one shot.
+
+The assignment and pull-request loop that uses these recipes is `docs/agents/engineering-workflow.md`.
