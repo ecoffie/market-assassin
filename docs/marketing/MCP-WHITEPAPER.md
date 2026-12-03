@@ -1,6 +1,6 @@
 # Mindy MCP: Federal Contracting Intelligence for Any AI Agent
 
-### How Mindy exposes 52 GovCon intelligence tools to Claude, Cursor, or any agent you build — grounded in real federal data and a proprietary data moat, with a contract that never fabricates
+### How Mindy exposes 54 GovCon intelligence tools to Claude, Cursor, or any agent you build — grounded in real federal data and a proprietary data moat, with a contract that never fabricates
 
 ---
 
@@ -29,11 +29,11 @@ Wrapping a public API is the price of entry. The moat is the intelligence that t
 
 ---
 
-## What Mindy MCP gives an agent — 52 tools across four layers
+## What Mindy MCP gives an agent — 54 tools across four layers
 Among them: `get_current_acquisition_intelligence` (8 credits) — what changed about how a buyer is buying for a capability, and what to do differently (LIVE compose only). `match_company_to_pathways` (8 credits) — which of those doors a company’s public record can support (two-sided PATHWAY FIT; `no_proven_door` is success).
 
 
-The hosted server exposes **52 tools**: 47 credit-metered, plus 5 free (the `get_balance` check and the four saved-search schedule tools). They fall into four layers:
+The hosted server exposes **54 tools**: 47 credit-metered, plus 7 free (the `get_balance` check, the four saved-search schedule tools, and the two company-profile tools `get_company_profile` and `save_past_performance`). They fall into four layers:
 
 ### Public data & search
 
@@ -182,7 +182,7 @@ Public data is labeled public; curated intelligence is labeled curated; an hones
 
 ## The bottom line
 
-Mindy MCP is not "an API wrapper for federal contracting." It's a grounded intelligence layer for AI agents — **52 tools** spanning the public data any agent needs, a full proposal pipeline, and the proprietary intelligence no competitor can copy, all under a contract that returns real data or honestly returns nothing.
+Mindy MCP is not "an API wrapper for federal contracting." It's a grounded intelligence layer for AI agents — **54 tools** spanning the public data any agent needs, a full proposal pipeline, and the proprietary intelligence no competitor can copy, all under a contract that returns real data or honestly returns nothing.
 
 - **Commodity done right** — the public-data tools are fast, cached, and useful on call one.
 - **Moat where it counts** — office-level buying contacts and SBLO teaming that took years to build.
