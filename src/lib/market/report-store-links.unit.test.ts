@@ -1,5 +1,5 @@
 /**
- * Hosted report link controls in the store (report sharing Option 1, Eric 2026-11-22).
+ * Hosted report link controls in the store (report sharing Option 1, Eric).
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fakeMarketReportsDb } from './__tests__/fake-market-reports-db';
@@ -13,7 +13,7 @@ import {
 } from './report-store';
 
 const DAY = 86_400_000;
-const NOW = Date.parse('2026-11-22T12:00:00Z');
+const NOW = Date.parse('2020-06-01T12:00:00Z');
 
 beforeEach(() => {
   db.rows.length = 0;

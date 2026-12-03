@@ -1,5 +1,5 @@
 /**
- * Owner link controls for hosted market reports (report sharing Option 1, Eric 2026-11-22).
+ * Owner link controls for hosted market reports (report sharing Option 1, Eric).
  *
  * Pins:
  * - strong auth;
@@ -200,9 +200,9 @@ describe('the owner keeps access after the public link stops working', () => {
   });
 
   it('revoking twice is harmless and keeps the first revocation time', async () => {
-    seed({ revoked_at: '2026-11-01T00:00:00.000Z' });
+    seed({ revoked_at: '2020-05-01T00:00:00.000Z' });
     const j = await (await REVOKE(req(`/x/${ID}`, 'sue@example.com', { method: 'POST' }), p(ID))).json();
-    expect(j.report.revoked_at).toBe('2026-11-01T00:00:00.000Z');
+    expect(j.report.revoked_at).toBe('2020-05-01T00:00:00.000Z');
   });
 });
 
