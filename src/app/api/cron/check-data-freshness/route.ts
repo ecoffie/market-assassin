@@ -18,8 +18,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { sendOpsAlert } from '@/lib/ops-alert';
 import { classifyLookupFreshness, parseLookupStatus } from '@/lib/awards-ingest/lookup-freshness';
+import { classifyAdvancement, decodeAdvancement } from '@/lib/awards-ingest/advancement';
 import {
   classifyFreshness,
+  decodeAwardsIngestClocks,
   resolveAwardsIngestClocks,
   shouldFailWhenEmailFails,
   type AwardsFreshness,
@@ -104,6 +106,15 @@ export async function GET(request: NextRequest) {
           ageDays: freshness.runAgeDays ?? freshness.sourceAgeDays ?? -1,
           refreshWith: REFRESH_SCRIPTS[s.key],
           classification: freshness.status,
+        });
+      }
+      // The ingest's own ADVANCEMENT record (src/lib/awards-ingest/advancement.ts): a green run that moved nothing,
+      // or a DoD frontier past the cap, is a finding even when the clocks look fresh. A stamped run with no record of
+      // its own is a finding too (missing_record), so a failed write is never silent.
+      for (const f of classifyAdvancement(decodeAdvancement(s.notes), new Date(now), decodeAwardsIngestClocks(s.notes))) {
+        stale.push({
+          key: s.key, name: `${s.name} — ${f.code}`, cadence: s.refresh_cadence, ageDays: -1,
+          refreshWith: f.detail,
         });
       }
       continue;

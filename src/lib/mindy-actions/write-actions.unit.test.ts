@@ -165,3 +165,14 @@ describe('remove_from_pursuits', () => {
     expect(r).toMatchObject({ ok: true, already: true });
   });
 });
+
+describe('remove_from_pursuits on a pursuit removed elsewhere (Grok MRR item 3, #2679)', () => {
+  it('is a safe no-op: ok, already, nothing removed, no activity recorded', async () => {
+    const recordActivity = vi.fn(async () => {});
+    const d = deps({ removeOwnedPursuit: vi.fn(async () => ({ kind: 'not_found' as const })), recordActivity });
+    const r = await executeWriteAction(act('remove_from_pursuits', { pursuit_id: '11111111-1111-4111-8111-111111111111' }), 'a', CTX, d);
+    expect(r).toMatchObject({ ok: true, already: true, message: 'That item is not in My Pursuits (nothing to remove).' });
+    expect(recordActivity).not.toHaveBeenCalled();
+  });
+});
+
