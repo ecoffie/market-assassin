@@ -48,7 +48,8 @@ vi.mock('@/mcp/tools/agency-spending-detail', () => ({ getAgencySpendingDetailTo
 vi.mock('@/mcp/tools/sba-goaling', () => ({ getSbaGoalingShare: vi.fn(async () => ({ _meta: { grounded: false } })) }));
 vi.mock('@/lib/market/report-store', () => ({ saveMarketReport: vi.fn(async () => null) }));
 
-import { generateMarketReport } from './market-report';
+import { generateMarketReport, buildHint } from './market-report';
+import { keywordCoverage } from '@/lib/market/keyword-coverage';
 
 beforeEach(() => { calls.codeMarketSize.length = 0; calls.expiring.length = 0; calls.forecasts.length = 0; });
 
@@ -61,10 +62,19 @@ describe('a pinned term of art defines the market (VA hospital construction)', (
     expect(r.summary.naics_count).toBeNull(); // the 163 description-match NAICS are not this market
     expect(r.summary.size_tiers).toBeNull();
     expect(r.summary.total_market_basis).toMatchObject({ source: 'psc_term_of_art', agency_scoped: true, requested_agency: 'Department of Veterans Affairs' });
+    expect(buildHint(r).summary).not.toMatch(/several NAICS/);
+    expect(buildHint(r).summary).toContain('PSC Y1DA');
   });
   it('recompetes and forecasts are bounded by the term\'s curated NAICS (236220), not the generic trade set', async () => {
     await generateMarketReport({ keyword: 'hospital construction renovation', agency: 'Department of Veterans Affairs' });
     expect(calls.expiring[0]).toMatchObject({ naicsCodes: ['236220'], agency: 'Department of Veterans Affairs' });
     expect(calls.forecasts[0]).toMatchObject({ naics: '236220', agency: 'Department of Veterans Affairs' });
+  });
+  it('a pin scopes forecasts by the curated NAICS even when the literal phrase also matched (no literal title filter)', async () => {
+    const base = await (keywordCoverage as unknown as () => Promise<Record<string, unknown>>)();
+    vi.mocked(keywordCoverage).mockResolvedValueOnce({ ...base, identityResolvedVia: undefined } as never);
+    await generateMarketReport({ keyword: 'hospital construction', agency: 'Department of Veterans Affairs' });
+    expect(calls.forecasts[0]).toMatchObject({ naics: '236220', agency: 'Department of Veterans Affairs' });
+    expect((calls.forecasts[0] as { keyword?: string }).keyword).toBeUndefined();
   });
 });

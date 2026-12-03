@@ -646,12 +646,14 @@ export async function gatherMarketEvidence(input: MarketReportInput): Promise<Ma
     // renovation"), the literal is not a usable title filter (it matched 0 forecasts while VA publishes
     // construction forecasts); the measured subject NAICS set scopes it instead, as for recompetes.
     (() => {
-      const literalMeasuredNothing = Boolean(coverage?.identityResolvedVia?.length);
+      // A PSC pin defines the market whether or not the literal phrase also matched: scope by the term's curated
+      // NAICS and drop the literal title filter, which would keep only forecasts that spell the exact phrase.
+      const curatedScope = Boolean(coverage?.identityResolvedVia?.length) || Boolean(pinnedPsc);
       const forecastNaics = naicsCodes.length
         ? naicsCodes.join(',')
-        : (literalMeasuredNothing && subjectNaicsSet.length ? subjectNaicsSet.join(',') : primaryNaics);
+        : (curatedScope && subjectNaicsSet.length ? subjectNaicsSet.join(',') : primaryNaics);
       return guard(agencyForecasts({
-        keyword: keyword && !literalMeasuredNothing ? keyword : undefined,
+        keyword: keyword && !curatedScope ? keyword : undefined,
         naics: forecastNaics,
         agency: agency || undefined,
         state, set_aside: setAside, limit: 15,
@@ -1175,7 +1177,7 @@ export function buildHint(r: MarketReportResult): NonNullable<MarketReportResult
   }
   const dollars = r.summary.total_market ? `$${Math.round(r.summary.total_market).toLocaleString()}` : 'an unstated total';
   return {
-    summary: `Market report for "${r.subject}": ${dollars} across ${r.summary.naics_count ?? 'several'} NAICS, ${r.summary.buying_agencies} top buying agencies, ${r.summary.top_contractors} leading contractors, ${r.summary.recompetes} recompetes, ${r.summary.forecasts} forecasts.${
+    summary: `Market report for "${r.subject}": ${dollars} ${r.summary.naics_count != null ? `across ${r.summary.naics_count} NAICS` : r.summary.top_psc ? `in PSC ${r.summary.top_psc.code} and related facility PSCs` : 'across the matched codes'}, ${r.summary.buying_agencies} top buying agencies, ${r.summary.top_contractors} leading contractors, ${r.summary.recompetes} recompetes, ${r.summary.forecasts} forecasts.${
       r.deliverable.url ? ` Shareable report: ${r.deliverable.url}${linkExpiryNote(r.deliverable.expires_at)}` : ''
     }`,
     how_to_use: r.deliverable.url

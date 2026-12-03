@@ -19,6 +19,28 @@ describe('hospital construction term of art', () => {
       expect(termOfArtPscCodes(k)).toBeNull();
     }
   });
+  it('never pins work bought FOR a hospital that is not on the facility (equipment, IT, software, services)', () => {
+    for (const k of ['hospital equipment repair', 'medical center construction management software', 'hospital IT maintenance',
+      'biomedical equipment maintenance at a VA hospital', 'clinic software build-out', 'hospital network renovation', 'infirmary supplies repair']) {
+      expect(termOfArtPscCodes(k)).toBeNull();
+      expect(termOfArtNaicsCodes(k)).toBeNull();
+    }
+  });
+  it('never pins equipment or clinical repair at a hospital (Reviewer A cases)', () => {
+    for (const k of ['biomedical equipment repair at VA clinics', 'hospital bed repair', 'x-ray machine repair hospital',
+      'dental clinic repair services', 'medical equipment maintenance for VA hospitals', 'hospital IT systems maintenance',
+      'clinic software maintenance']) {
+      expect(termOfArtPscCodes(k), k).toBeNull();
+      expect(termOfArtNaicsCodes(k), k).toBeNull();
+    }
+  });
+  it('still pins building work at a hospital, including systems of the building', () => {
+    expect(termOfArtPscCodes('hospital HVAC systems maintenance')).toEqual(['Z1DA']);
+    expect(termOfArtPscCodes('hospital imaging suite renovation')).not.toBeNull();
+  });
+  it('the ordinary word "it" does not exclude a facility ask (IT is matched case-sensitively)', () => {
+    expect(termOfArtPscCodes('renovate the hospital and maintain it')).toEqual(['Y1DA', 'Z2DA', 'Y1DZ', 'Z1DA']);
+  });
   it('a pinned coverage ranks sections by PSC only — the literal phrase is not ANDed back in', () => {
     const f = buildMarketFilter({ coverage: { keyword: 'hospital construction renovation', pinnedPscCodes: ['Y1DA', 'Z2DA', 'Y1DZ'] } as never })!;
     expect(f.psc_codes).toEqual(['Y1DA', 'Z2DA', 'Y1DZ']);
