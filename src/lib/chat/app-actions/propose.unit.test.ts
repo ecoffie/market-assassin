@@ -214,7 +214,7 @@ describe('app.navigate: "take me to ..." (Phase A, approved for Mindy Day 2026-1
     expect(sent[0]).not.toHaveProperty('needs_confirm');
   });
   it('each destination has its own "where it is" label', () => {
-    const want: Record<string, string> = { my_documents: 'My Documents', my_pursuits: 'My Pursuits', alert_settings: 'Settings → Alerts & matching', billing: 'Settings → Billing & credits' };
+    const want: Record<string, string> = { my_documents: 'My Documents', my_pursuits: 'Pipeline', alert_settings: 'Settings → Alerts & matching', billing: 'Settings → Billing & credits' };
     for (const [d, label] of Object.entries(want)) {
       const { p } = mk({ surface: 'app' });
       expect(String(p.propose({ name: 'app.navigate', args: { destination: d } }).note)).toContain(`It's in ${label}.`);
@@ -233,7 +233,7 @@ describe('app.navigate: "take me to ..." (Phase A, approved for Mindy Day 2026-1
     expect(p.propose({ name: 'app.navigate', args: { destination: 'billing' } })).toMatchObject({ status: 'rejected', reason: 'surface' });
   });
   it('the system note teaches the "where it is" line and forbids claiming the page opened', () => {
-    expect(APP_ACTIONS_NOTE).toMatch(/propose app\.navigate and say in one line where it is \(My Documents; My Pursuits; Settings → Alerts & matching; Settings → Billing & credits\), then "Click Open below"; never say the page opened/);
+    expect(APP_ACTIONS_NOTE).toMatch(/propose app\.navigate and say in one line where it is \(My Documents; Pipeline; Settings → Alerts & matching; Settings → Billing & credits\), then "Click Open below"; never say the page opened/);
   });
 });
 

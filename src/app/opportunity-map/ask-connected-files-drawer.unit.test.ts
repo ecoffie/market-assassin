@@ -84,8 +84,9 @@ function boot(opts: { caps?: boolean; list?: Reply; pickerToken?: Reply; selecti
   const q = (sel: string) => doc.querySelector(sel) as HTMLElement | null;
   const ask = async (text: string) => { (doc.getElementById('amkIn') as HTMLTextAreaElement).value = text; (doc.getElementById('amkSend') as HTMLButtonElement).click(); await settle(); };
   const chatBodies = () => calls.filter((c) => c.url === '/api/app/chat' && c.method === 'POST').map((c) => c.body!);
-  const finishPicker = (action: 'picked' | 'cancel') => pickerCb?.(action === 'picked' ? { action, docs: [{ id: opts.pickedId ?? 'gfile-1' }] } : { action });
-  return { w, doc, q, calls, settle, ask, chatBodies, finishPicker };
+  const finishPicker = (action: 'picked' | 'cancel' | 'error') => pickerCb?.(action === 'picked' ? { action, docs: [{ id: opts.pickedId ?? 'gfile-1' }] } : { action });
+  const removePickerDialog = () => { w.document.querySelectorAll('.picker-dialog, .picker-dialog-bg').forEach((n) => n.remove()); };
+  return { w, doc, q, calls, settle, ask, chatBodies, finishPicker, removePickerDialog };
 }
 const listWith = (connections: Conn[]): Reply => ({ status: 200, json: { connections, providers: [{ provider: 'google', available: true }, { provider: 'microsoft', available: true }] } });
 const google = (scopes: string[] = [DRIVE_FILE], status = 'connected'): Conn => ({ id: 'c-g', provider: 'google', connected_email: 'pat@acme.example.com', status, granted_scopes: scopes });
@@ -258,6 +259,55 @@ describe('Map drawer: Drive / OneDrive', () => {
     t.finishPicker('cancel');
     t.doc.dispatchEvent(new t.w.KeyboardEvent('keydown', { key: 'Escape' }));
     expect(t.doc.getElementById('amk')!.classList.contains('show')).toBe(false);
+  });
+
+  describe('the picker guard never outlives the picker (no PICKED/CANCEL callback)', () => {
+    async function openPicker() {
+      const t = boot({ list: listWith([google()]), holdPicker: true });
+      await open(t);
+      t.q('[data-testid="amk-drive-open"]')!.click();
+      t.q('[data-testid="amk-drive-pick-google"]')!.click();
+      await t.settle();
+      return t;
+    }
+    const isOpen = (t: Awaited<ReturnType<typeof openPicker>>) => t.doc.getElementById('amk')!.classList.contains('show');
+
+    it('the dialog disappears without a callback: the overlay closes the drawer again', async () => {
+      const t = await openPicker();
+      t.removePickerDialog();
+      t.doc.getElementById('amkOv')!.click();
+      expect(isOpen(t)).toBe(false);
+    });
+
+    it('the dialog disappears without a callback: Esc closes the drawer again', async () => {
+      const t = await openPicker();
+      t.removePickerDialog();
+      t.doc.dispatchEvent(new t.w.KeyboardEvent('keydown', { key: 'Escape' }));
+      expect(isOpen(t)).toBe(false);
+    });
+
+    it("the Picker's error action releases the guard", async () => {
+      const t = await openPicker();
+      t.finishPicker('error');
+      t.removePickerDialog();
+      t.doc.getElementById('amkOv')!.click();
+      expect(isOpen(t)).toBe(false);
+    });
+
+    it('window focus while the dialog is still on screen keeps the guard (tabbing away and back)', async () => {
+      const t = await openPicker();
+      t.w.dispatchEvent(new t.w.Event('focus'));
+      t.doc.getElementById('amkOv')!.click();
+      expect(isOpen(t)).toBe(true);
+    });
+
+    it('window focus after the dialog is gone clears the guard', async () => {
+      const t = await openPicker();
+      t.removePickerDialog();
+      t.w.dispatchEvent(new t.w.Event('focus'));
+      t.doc.dispatchEvent(new t.w.KeyboardEvent('keydown', { key: 'Escape' }));
+      expect(isOpen(t)).toBe(false);
+    });
   });
 
   it('the stylesheet lifts Google\'s picker dialog above the drawer', () => {

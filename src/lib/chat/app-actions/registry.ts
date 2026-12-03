@@ -49,7 +49,7 @@ export const NAV_DESTINATION_IDS = ['my_documents', 'my_pursuits', 'alert_settin
 export type NavDestination = (typeof NAV_DESTINATION_IDS)[number];
 export const NAV_DESTINATION_LABELS: Record<NavDestination, string> = {
   my_documents: 'My Documents',
-  my_pursuits: 'My Pursuits',
+  my_pursuits: 'Pipeline',
   alert_settings: 'Settings → Alerts & matching',
   billing: 'Settings → Billing & credits',
 };

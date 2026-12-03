@@ -3,8 +3,11 @@
  * Post-ingest verification against the LIVE register (read-only): row count, every official passage present, and the
  * five acceptance queries return the right entry with its source and status.
  *
- *   npx tsx scripts/kb/verify-rules-kb.ts
+ *   npx tsx scripts/kb/verify-rules-kb.ts     # reads .env.local (run from the main checkout)
  */
+import { config } from 'dotenv';
+config({ path: '.env.local' });
+
 import { createClient } from '@supabase/supabase-js';
 import { searchRuleClaims, readRuleRegister } from '../../src/lib/knowledge/rules-kb-db';
 
@@ -17,7 +20,10 @@ const QUERIES: Array<[string, string]> = [
 ];
 
 async function main() {
-  const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) throw new Error('NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY not set: run from the main checkout with .env.local (npm run env:link-worktree -- <worktree> for a worktree)');
+  const db = createClient(url, key);
   const read = await readRuleRegister(db);
   if (!read.ok) throw new Error(`register unreadable: ${read.error}`);
   let fail = 0;

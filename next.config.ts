@@ -4,6 +4,7 @@ import type { NextConfig } from "next";
 import { agencySlugRedirects } from "./src/lib/seo/agency-slug-redirects";
 import { authAliasRedirects } from "./src/lib/seo/auth-alias-redirects";
 import { trustAliasRedirects } from "./src/lib/seo/trust-alias-redirects";
+import { govWorkspaceRedirects } from "./src/lib/seo/gov-workspace-redirects";
 
 /**
  * Git worktrees live at `.claude/worktrees/<slug>` inside the parent checkout.
@@ -105,6 +106,10 @@ const nextConfig: NextConfig = {
     // Scoped to the ONE route that needs a browser rather than '/api/**/*' — 65MB on
     // every API function would be wasteful and risks the function size ceiling.
     '/api/cron/sync-dibbs/**/*': ['./node_modules/@sparticuz/chromium/bin/**/*'],
+    // The scheduled Ask Mindy regression reads its prompt fixtures (and the synthetic attachment) at run time.
+    '/api/cron/ask-mindy-regression/**/*': ['./tests/fixtures/ask-mindy-competition.json', './tests/fixtures/claude-mcp-baseline/**/*'],
+    // The daily published-URL check reads its committed list at runtime (src/app/api/cron/published-urls).
+    '/api/cron/published-urls/**/*': ['./docs/ops/published-urls.txt'],
     // Same requirement, second browser route: the Market Research memo renders
     // HTML -> PDF for a contracting officer. Verified on prod 2026-08-17 — the
     // export answered `content-type: text/html` with the identical
@@ -452,8 +457,10 @@ const nextConfig: NextConfig = {
       ...agencySlugRedirects(),
       // /login, /sign-in -> /signin and /register -> /pricing (they used to 404).
       ...authAliasRedirects(),
-      // /trust, /security -> /app/trust and /trust/enterprise -> /app/trust/enterprise (they 404ed).
+      // /app/trust -> /trust, /app/trust/enterprise -> /trust/enterprise, /security -> /trust (the trust pages are public now).
       ...trustAliasRedirects(),
+      // /agency (broken sign-in) and /gov/market-research (old workspace) -> /app/market-research (/gov audit, 2026-11-30).
+      ...govWorkspaceRedirects(),
       // ── RETIRED LEGACY STOREFRONT (Eric, 2026-07-28) ────────────────────────────────
       // These 7 routes are pure SALES pages for products we no longer sell. Their Stripe
       // payment links were deactivated the same day (10 links: GovCon Starter Bundle $697,
@@ -511,6 +518,13 @@ const nextConfig: NextConfig = {
       //
       // ⚠️ Do NOT delete public/contracts-data.js — public/prime-lookup.html still
       // <script src>'s it and is live (that's why #302 left it in place).
+      // /prime-lookup had no route (404) while the purchase-success page and older emails linked to it;
+      // the tool is the static public/prime-lookup.html. 308: the clean URL never existed as a page.
+      {
+        source: '/prime-lookup',
+        destination: '/prime-lookup.html',
+        permanent: true,
+      },
       {
         source: '/recompete.html',
         destination: '/app?panel=recompetes',
@@ -543,6 +557,23 @@ const nextConfig: NextConfig = {
         has: [{ type: 'host', value: 'getmindy.ai' }],
         destination:
           '/?utm_source=youtube&utm_medium=video&utm_campaign=:slug',
+        permanent: false,
+      },
+      // Team tracking links (weekly meeting, 2026-11-30): one short, ad-free link per team member to
+      // the homepage and one to pricing, e.g. getmindy.ai/go/usama and getmindy.ai/go/usama/pricing.
+      // utm_content = the person, so sign-ups and trials are attributable per person in gca_attr.
+      // 307 so the params can change later. Replaces free Bitly links, which show an ad first.
+      // The /pricing rule must precede the bare /go/:person rule.
+      {
+        source: '/go/:person/pricing',
+        has: [{ type: 'host', value: 'getmindy.ai' }],
+        destination: '/pricing?utm_source=team&utm_medium=social&utm_campaign=team-posts&utm_content=:person',
+        permanent: false,
+      },
+      {
+        source: '/go/:person',
+        has: [{ type: 'host', value: 'getmindy.ai' }],
+        destination: '/?utm_source=team&utm_medium=social&utm_campaign=team-posts&utm_content=:person',
         permanent: false,
       },
       // Legacy onboarding pages RETIRED — the real onboarding is /app/onboarding.

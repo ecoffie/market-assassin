@@ -1460,6 +1460,39 @@ export async function getTopRecipientsForSitemap(
   });
 }
 
+/**
+ * Re-materialize the sitemap's recipient list in KV (the same key and SQL as
+ * getTopRecipientsForSitemap). CRON-ONLY: called by /api/cron/warm-contractor-pages
+ * when that list is cold, never from a crawler-reachable route.
+ *
+ * Why it exists (2026-11-30): the key has a 90-day TTL and nothing scheduled rebuilt it.
+ * It expired ~90 days after the v4 DATA_VERSION bump, the contractor, contracts and
+ * contractor-tab sitemaps went 503, and the hourly warmer (which reads the same list)
+ * silently warmed nothing. One small scan (~0.016 GB), at most once per expiry.
+ */
+export async function warmTopRecipientsForSitemap(
+  limit = 12000,
+): Promise<SitemapRecipientRow[]> {
+  return queryCached<SitemapRecipientRow>({
+    cacheKey: `sitemap:top-recipients:${limit}:v6`,
+    query: `
+      SELECT
+        rollup_uei,
+        rollup_name AS recipient_name,
+        total_obligated,
+        award_count,
+        distinct_agency_count,
+        distinct_naics_count
+      FROM ${BQ_TABLES.recipientsRollup}
+      WHERE rollup_name IS NOT NULL AND rollup_name != ''
+      ORDER BY total_obligated DESC
+      LIMIT @limit
+    `,
+    params: { limit },
+    cacheOnly: false,
+  });
+}
+
 export async function getSimilarRecipients(
   ueis: string[],
   rollupUei: string,

@@ -300,6 +300,25 @@ export interface RegisterRow extends Omit<RuleEntry, 'sources'> {
  * Merge the parsed entries with the fetched snapshot. A source the snapshot does not cover is `fetch_failed`
  * ("not in snapshot") — never silently treated as fetched; the entry is always kept.
  */
+/**
+ * C0 control characters except tab, newline and carriage return. Postgres text/jsonb refuses \u0000 ("unsupported
+ * Unicode escape sequence"): KB-10's govinfo passage carried 12 NULs (page-layout separators), so the 2026-11-29
+ * ingest --go failed atomically. Stripped from every passage before search_text is built, and from every string a
+ * row carries.
+ */
+// eslint-disable-next-line no-control-regex
+const C0_CONTROLS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g;
+export function stripControlChars(s: string): string {
+  return s.replace(C0_CONTROLS, '');
+}
+/** Every string in a value (nested objects and arrays included), with control characters stripped. */
+export function scrubStrings<T>(v: T): T {
+  if (typeof v === 'string') return stripControlChars(v) as unknown as T;
+  if (Array.isArray(v)) return v.map((x) => scrubStrings(x)) as unknown as T;
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, scrubStrings(x)])) as T;
+  return v;
+}
+
 export function buildRegisterRows(entries: RuleEntry[], snapshot: SourcesSnapshot): RegisterRow[] {
   return entries.map((e) => {
     const sources = e.sources.map((s) => {
@@ -311,7 +330,7 @@ export function buildRegisterRows(entries: RuleEntry[], snapshot: SourcesSnapsho
       return {
         ...s,
         fetch_status: p.fetch_status,
-        passage: p.passage,
+        passage: p.passage == null ? null : stripControlChars(p.passage),
         fetched_from: meta?.fetched_from ?? null,
         fetched_at: p.fetch_status === 'ok' ? snapshot.fetched_at : null,
         fetch_error: p.fetch_error,
@@ -322,7 +341,7 @@ export function buildRegisterRows(entries: RuleEntry[], snapshot: SourcesSnapsho
       e.claim_id, e.claim, e.keywords.join('; '), e.change, e.status_text, e.affects, e.common_mistake, e.how_to_use, e.practice_text, e.notes,
       ...sources.map((s) => s.passage),
     ].filter(Boolean).join('\n');
-    return { ...e, kb_doc: RULES_KB_DOC, sources, superseded_by: null, search_text };
+    return scrubStrings({ ...e, kb_doc: RULES_KB_DOC, sources, superseded_by: null, search_text });
   });
 }
 
@@ -401,7 +420,7 @@ export interface VerificationFile {
  * never "dead". Evidence dates live in sources, never in the claim text.
  */
 export function buildVerificationRows(file: VerificationFile): RegisterRow[] {
-  return file.rows.map((v, i) => {
+  return file.rows.map((v, i) => scrubStrings((() => {
     const sources = v.sources.map((s) => ({
       url: s.url, kind: s.kind,
       fetch_status: 'research_note' as const,
@@ -431,5 +450,54 @@ export function buildVerificationRows(file: VerificationFile): RegisterRow[] {
       kb_doc: file.doc,
       search_text: [v.claim_id, v.claim, v.name, v.short, v.notes, ...v.sources.map((s) => s.evidence)].filter(Boolean).join('\n'),
     };
+  })()));
+}
+
+// ── The table's row shape (one definition for the ingest and the reader) ─────────────────────
+
+/**
+ * Exactly the columns kb_rule_claims stores and the code writes/reads (migrations 20261127_kb_rule_claims.sql +
+ * 20261129_kb_rule_claims_keywords.sql). Generated/managed columns (search_tsv, created_at) are not listed.
+ * 2026-11-29: `keywords` was missing, so live rows ranked on text alone and verify-rules-kb passed 2 of 5 lookups.
+ * kb-db-row.unit.test.ts checks this list against the migrations.
+ */
+export const KB_DB_COLUMNS = [
+  'claim_id', 'kb_doc', 'entry_no', 'part', 'claim', 'change', 'source_text', 'status_text', 'affects',
+  'common_mistake', 'how_to_use', 'practice_text', 'keywords', 'sources', 'legal_status', 'effective_date', 'verified',
+  'caveats', 'verified_on', 'recheck_interval_days', 'status', 'supersedes', 'superseded_by', 'notes', 'search_text',
+  'updated_at',
+] as const;
+export type KbDbColumn = (typeof KB_DB_COLUMNS)[number];
+export type KbDbRow = Record<KbDbColumn, unknown>;
+
+/** The row the ingest upserts: exactly KB_DB_COLUMNS, strings scrubbed of control characters. */
+export function toDbRow(r: RegisterRow, now: string): KbDbRow {
+  return scrubStrings({
+    claim_id: r.claim_id, kb_doc: r.kb_doc, entry_no: r.entry_no, part: r.part, claim: r.claim,
+    change: r.change, source_text: r.source_text, status_text: r.status_text, affects: r.affects,
+    common_mistake: r.common_mistake, how_to_use: r.how_to_use, practice_text: r.practice_text,
+    keywords: r.keywords ?? [], sources: r.sources, legal_status: r.legal_status, effective_date: r.effective_date,
+    verified: r.verified, caveats: r.caveats, verified_on: r.verified_on, recheck_interval_days: r.recheck_interval_days,
+    status: r.status, supersedes: r.supersedes, superseded_by: r.superseded_by, notes: r.notes,
+    search_text: r.search_text, updated_at: now,
   });
+}
+
+/** A row read back from the table, as a RegisterRow. A table without the keywords column yet gives keywords []. */
+export function fromDbRow(d: Record<string, unknown>): RegisterRow {
+  const arr = (v: unknown) => (Array.isArray(v) ? v.map((x) => String(x)) : []);
+  const date = (v: unknown) => (v == null ? null : String(v).slice(0, 10));
+  return {
+    claim_id: String(d.claim_id), kb_doc: String(d.kb_doc ?? ''), entry_no: Number(d.entry_no), part: d.part as RegisterRow['part'],
+    claim: String(d.claim ?? ''), change: (d.change as string | null) ?? null, source_text: (d.source_text as string | null) ?? null,
+    status_text: (d.status_text as string | null) ?? null, affects: (d.affects as string | null) ?? null,
+    common_mistake: (d.common_mistake as string | null) ?? null, how_to_use: (d.how_to_use as string | null) ?? null,
+    practice_text: (d.practice_text as string | null) ?? null, keywords: arr(d.keywords),
+    sources: (Array.isArray(d.sources) ? d.sources : []) as RegisterRow['sources'],
+    legal_status: d.legal_status as RegisterRow['legal_status'], effective_date: date(d.effective_date),
+    verified: !!d.verified, caveats: arr(d.caveats), recheck_interval_days: Number(d.recheck_interval_days),
+    status: d.status as RegisterRow['status'], verified_on: String(date(d.verified_on) ?? ''),
+    supersedes: (d.supersedes as string | null) ?? null, superseded_by: (d.superseded_by as string | null) ?? null,
+    notes: (d.notes as string | null) ?? null, search_text: String(d.search_text ?? ''),
+  };
 }

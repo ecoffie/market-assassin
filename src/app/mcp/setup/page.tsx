@@ -44,7 +44,8 @@ export const metadata: Metadata = {
 
 const MCP_URL = 'https://mcp.getmindy.ai/mcp';
 
-interface Step { n: number; title: string; body: string; img?: string }
+/** `address`: show the connector address with a Copy button inside the step (where it is pasted). */
+interface Step { n: number; title: string; body: string; img?: string; address?: boolean }
 
 /**
  * Bold the UI targets inside step copy. A setup guide is scanned, not read — the reader
@@ -77,7 +78,7 @@ const CLAUDE: Step[] = [
 
 const CHATGPT: Step[] = [
   { n: 1, title: 'First, turn on Developer mode', body: 'You must do this before you can add Mindy. *Settings → Security and login → Developer mode*, and switch it on. You will see an "elevated risk" warning — that is ChatGPT’s standard notice for any custom tool. Mindy is safe; continue.', img: 'step-09.jpg' },
-  { n: 2, title: 'Go back to Plugins and add Mindy', body: 'With Developer mode on, the custom-plugin option now works. Open *Plugins*, click the *+* at the top right. Name it *Mindy*, set *Connection → Server URL* to the address below, set *Authentication* to *OAuth*, agree to continue, and click *Create*.', img: 'step-10.jpg' },
+  { n: 2, title: 'Open Plugins and add Mindy', body: 'With Developer mode on, the custom-plugin option now works. Open *Plugins*, then click the *+* at the top right. Name it *Mindy*, paste this address into *Connection → Server URL*, set *Authentication* to *OAuth*, agree to continue, and click *Create*.', img: 'step-10.jpg', address: true },
   { n: 3, title: 'Click "Sign in with Mindy"', body: 'This is the step that connects the plugin to your account.', img: 'step-11.jpg' },
   { n: 4, title: 'Sign in to Mindy', body: 'A Mindy window opens. Sign in to your account. New to Mindy? Start a 14-day free trial of Pro or Team first at [getmindy.ai/pricing](/pricing) (no charge for 14 days). When you finish, it connects back to ChatGPT automatically.', img: 'step-12.jpg' },
   { n: 5, title: 'Allow permissions', body: 'Choose what Mindy is allowed to do. Pick *Allow low-risk actions* (the default) — Mindy can pull federal data without nagging you, and still asks before anything sensitive.', img: 'step-13.jpg' },
@@ -94,6 +95,12 @@ function StepList({ steps }: { steps: Step[] }) {
             <div className="min-w-0">
               <h3 className="text-[15px] font-semibold text-(--mp-ink)">{s.title}</h3>
               <p className="mt-1 text-[14px] leading-relaxed text-(--mp-muted)">{emphasize(s.body)}</p>
+              {s.address && (
+                <div data-testid="step-address" className="mt-2 flex flex-col items-start gap-2 rounded-none border border-(--mp-line) bg-(--mp-surface) px-3 py-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                  <code className="block max-w-full truncate font-(family-name:--mp-font-mono) text-[14px] text-(--mp-navy)">{MCP_URL}</code>
+                  <CopyAddressButton text={MCP_URL} />
+                </div>
+              )}
             </div>
           </div>
           {s.img && (
@@ -223,7 +230,9 @@ export default function McpSetupPage() {
         <div className="mt-14 flex flex-wrap items-center gap-3 border-t border-(--mp-line) pt-6 text-[13px] text-(--mp-muted)">
           <Link href="/mcp" className="text-(--mp-navy) underline underline-offset-2 hover:text-(--mp-navy-hover)">Back to Connect</Link>
           <span>·</span>
-          <Link href="/mcp/pricing" className="text-(--mp-muted) underline underline-offset-2 hover:text-(--mp-body)">See pricing</Link>
+          {/* The trial steps above send a new person to getmindy.ai/pricing (Pro or Team trial).
+              This link goes there too, not to /mcp/pricing (credit-only plans). */}
+          <Link href="/pricing?src=mcp_setup" className="text-(--mp-muted) underline underline-offset-2 hover:text-(--mp-body)">See pricing</Link>
           <span>·</span>
           <span>Questions? admin@getmindy.ai</span>
         </div>
