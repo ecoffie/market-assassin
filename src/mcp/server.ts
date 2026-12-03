@@ -896,8 +896,9 @@ server.registerTool(
       'ONE-SHOT full market report. Give a keyword (best), NAICS, or agency and get the entire market in one call: ' +
       'total market $ + all buying NAICS + top PSC, top buying agencies, competitive landscape, recompetes, forecasts, ' +
       'and (with an agency) an agency deep-dive + set-aside gap. Returns structured sections PLUS a client-ready ' +
-      'Mindy-branded deliverable: deliverable.url (hosted, shareable — send it to a client) + deliverable.html ' +
-      '(inline). Prefer a keyword over one NAICS. grounded=false only when nothing is found.',
+      'Mindy-branded deliverable: deliverable.url (hosted, shareable — send it to a client; read ' +
+      'deliverable.expires_at for when the link stops working, null = no expiry recorded) + deliverable.html (inline). Prefer a ' +
+      'keyword over one NAICS. grounded=false only when nothing is found.',
     inputSchema: {
       keyword: z.string().optional().describe('What the market is about (e.g. "drones"). Best axis — captures the whole market.'),
       naics: z.string().optional().describe('NAICS code, for a code-anchored report instead of a keyword.'),
