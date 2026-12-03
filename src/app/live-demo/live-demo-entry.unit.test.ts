@@ -23,4 +23,11 @@ describe('Front-door calls to action', () => {
     expect(pia).not.toContain('>Try it live');
     expect(readFileSync('src/app/pricing/page.tsx', 'utf8')).toContain('<PricingInAction />');
   });
+  it('the page description does not promise "no sign-up" (the tour asks for a work email)', async () => {
+    const { metadata } = await import('./page');
+    expect(metadata.description).toContain('Just a work email, no password or card.');
+    expect(String(metadata.description).toLowerCase()).not.toContain('no sign-up');
+    const pia = readFileSync('src/components/public-site/pricing/PricingInAction.tsx', 'utf8');
+    expect(pia.toLowerCase()).not.toContain('no sign-up');
+  });
 });
