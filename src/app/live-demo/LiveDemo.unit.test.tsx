@@ -42,6 +42,13 @@ describe('/live-demo welcome', () => {
     expect($('a.ld-demo').getAttribute('href')).toBe('https://calendly.com/admin-getmindy/30min');
   });
 
+  it('the fine print does not promise "no sign-up" next to the required email box', () => {
+    // The email is required to start, so the fine print must not say "No sign-up".
+    expect($('#ld-email').hasAttribute('required')).toBe(true);
+    expect($('.ld-fine').textContent).toBe('Real federal data. No password or card needed.');
+    expect(host.textContent?.toLowerCase()).not.toContain('no sign-up');
+  });
+
   it('Select all fills the checklist with every chapter and its step count', () => {
     act(() => { ($('.ld-all') as HTMLButtonElement).click(); });
     expect(host.textContent).not.toContain('Tasks will appear here');
