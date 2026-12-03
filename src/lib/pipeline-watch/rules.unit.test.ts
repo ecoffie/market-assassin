@@ -55,19 +55,19 @@ describe('inPipeline (the old backlog stays out)', () => {
 });
 
 describe('evaluate', () => {
-  it('flags a lane PR with no review at its head after 4 hours, and names the lane reviewer', () => {
+  it('flags a lane PR with no review at its head after 1 hour, and names the lane reviewer', () => {
     const f = evaluate(pr({ comments: [handoff(5)] }), NOW);
     expect(f).toHaveLength(1);
     expect(f[0]).toMatchObject({ rule: 'ready-unreviewed', who: 'Grok datacore', lane: 'lane:data' });
   });
-  it('stays quiet inside 4 hours and once the head has a review', () => {
-    expect(evaluate(pr({ comments: [handoff(3)] }), NOW)).toEqual([]);
+  it('stays quiet inside 1 hour and once the head has a review', () => {
+    expect(evaluate(pr({ comments: [handoff(0.5)] }), NOW)).toEqual([]);
     expect(evaluate(pr({ comments: [handoff(9), review(2)] }), NOW)).toEqual([]);
   });
   it('a review of an OLDER head does not count: a new push restarts the wait from the new handoff', () => {
     const oldReview = c(20, '## Independent review\nHead `deadbeef` PASS');
     expect(evaluate(pr({ comments: [oldReview, handoff(5)] }), NOW)[0]?.rule).toBe('ready-unreviewed');
-    expect(evaluate(pr({ comments: [oldReview, handoff(1)] }), NOW)).toEqual([]);
+    expect(evaluate(pr({ comments: [oldReview, handoff(0.5)] }), NOW)).toEqual([]);
   });
   it('flags a ready PR with no lane label after 1 hour, addressed to Max', () => {
     const f = evaluate(pr({ labels: [], comments: [handoff(2)] }), NOW);
@@ -127,6 +127,15 @@ describe('formatting', () => {
     expect(n.toLowerCase()).not.toContain('@codex');
     expect(formatSummary([f], NOW, [12]).toLowerCase()).not.toContain('@codex');
   });
+  it('an owed review is addressed to the lane Grok in the accepted assignment form, with the marker', () => {
+    const g: Finding = { rule: 'ready-unreviewed', pr: 9, title: 't', head: 'abcd1234', ageHours: 2.4, lane: 'lane:data', who: 'Grok datacore', detail: 'd' };
+    const n = formatNudge([g]);
+    expect(n.startsWith('Assignment for Grok datacore — ')).toBe(true);
+    expect(n).toContain('abcd1234');
+    expect(n).toContain(marker(g));
+    expect(n.toLowerCase()).not.toContain('@codex');
+    expect(formatNudge([{ ...g, who: 'the Grok Max assigns' }]).startsWith('Max — ')).toBe(true);
+  });
   it('the summary says nothing is stale when it is true, and lists age and owner when not', () => {
     expect(formatSummary([], NOW, [])).toContain('Nothing stale');
     const s = formatSummary([f], NOW, [12]);
@@ -138,7 +147,7 @@ describe('formatting', () => {
 
 describe('thresholds', () => {
   it('match the numbers Eric and Max were told', () => {
-    expect(THRESHOLDS.unreviewedHours).toBe(4);
+    expect(THRESHOLDS.unreviewedHours).toBe(1);
     expect(THRESHOLDS.requiredChangeHours).toBe(24);
     expect(THRESHOLDS.nudgeEveryHours).toBe(6);
   });

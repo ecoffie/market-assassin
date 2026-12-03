@@ -6,7 +6,7 @@ A deterministic check (no model) for the gaps between agents. It runs on the own
 
 | Rule | Fires when | Waiting on |
 |---|---|---|
-| `ready-unreviewed` | a ready PR with a `lane:*` label has no "Independent review" at its current head for 4 hours | the lane reviewer (Max assigns for `lane:app-design`) |
+| `ready-unreviewed` | a ready PR with a `lane:*` label has no "Independent review" at its current head for 1 hour; the nudge is addressed "Assignment for Grok <name> —" | the lane reviewer (Max assigns for `lane:app-design`) |
 | `no-lane-label` | a ready PR in the pipeline has no `lane:*` label for 1 hour | Max |
 | `required-change-open` | a review asked for changes 24 hours ago and no new "Max —" handoff has answered it | the builder |
 | `codex-unresolved` | Codex Cloud completed a review of the CURRENT head, its machine-readable status says it has unresolved findings, and 4 hours have passed with no newer "Max —" handoff that mentions Codex | the builder |

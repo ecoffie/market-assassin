@@ -49,7 +49,7 @@ export interface Finding {
 }
 
 export const THRESHOLDS = {
-  unreviewedHours: 4,
+  unreviewedHours: 1,
   noLaneHours: 1,
   requiredChangeHours: 24,
   codexUnresolvedHours: 4,
@@ -214,12 +214,17 @@ export function recentlyNudged(pr: WatchPr, f: Finding, now: Date): boolean {
   return pr.comments.some((c) => c.body.includes(m) && hours(c.createdAt, now) < THRESHOLDS.nudgeEveryHours);
 }
 
-/** One comment per PR per run, always addressed to the release controller, who owns routing. No model, no at-signs. */
+/** One comment per PR per run, addressed to the lane reviewer when a review is owed, otherwise to the release controller. No model, no at-signs. */
 export function formatNudge(findings: Finding[]): string {
   const f0 = findings[0];
   const lines = findings.map((f) => `- **${f.rule}**: ${f.detail}`);
+  // A reviewer who owes a review is addressed in the exact form Grok sessions accept: "Assignment for Grok <name> —".
+  const owed = findings.find((f) => f.rule === 'ready-unreviewed' && /^Grok (datacore|MRR)$/.test(f.who));
+  const opener = owed
+    ? `Assignment for ${owed.who} — independent review of #${f0.pr} (${f0.title}) at its current head ${owed.head}. It has waited ${Math.floor(owed.ageHours)}h with no review at this head. Post "## Independent review (${owed.who})" naming the full head SHA, or say on the PR why you cannot:`
+    : `Max — pipeline watch on #${f0.pr} (${f0.title}):`;
   return [
-    `Max — pipeline watch on #${f0.pr} (${f0.title}):`,
+    opener,
     '',
     ...lines,
     '',
