@@ -94,3 +94,10 @@ export async function resolveRecompeteDetail(
   }
   throw new DetailFetchError(contractId);
 }
+
+/** Terminal outcome of one execute run. A run where every attempted row failed is never a success. */
+export function enrichOutcome(r: { attempted: number; stamped: number; failed: number }): 'success' | 'partial' | 'error' {
+  if (r.attempted > 0 && r.stamped === 0 && r.failed > 0) return 'error';
+  if (r.failed > 0) return 'partial';
+  return 'success';
+}
