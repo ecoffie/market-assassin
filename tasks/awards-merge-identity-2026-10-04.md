@@ -3,7 +3,7 @@
 **Status: BUILT + TESTED. NOT run against production.** No production ingest or write happened.
 Review comes first: the next scheduled Sunday ingest will execute this code once it is merged.
 
-## The defect (A1, `tasks/bq-dod-awards-integrity-2026-10-04.md` F3)
+## The defect (A1, `tasks/bq-dod-awards-integrity-2026-10-04.md` F3) (planned)
 
 The weekly MERGE matched `ON T.txn_id = S.txn_id AND T.action_date >= window_start − 2 days`.
 - When USASpending **re-dated** an existing transaction INTO the pull window, the existing row

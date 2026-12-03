@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { buildState, type Gathered } from './state';
 import { CODEX_GATHER_CAPS } from './sources';
 import {
-  CODEX_BOT, commitListQuery, deriveCodexLanes, detailPullNumbers, isCloudIssue, linksFromTimeline, newestCommentQuery, nextPageIsLast, pageIsComplete, reviewListQuery,
+  CODEX_BOT, commitListQuery, deriveCodexLanes, detailPullNumbers, isCloudIssue, linksFromTimeline, newestCommentQuery, nextPageIsLast, pageIsComplete, reviewCommentListQuery, reviewListQuery,
   type CodexComment, type CodexLane, type CodexPull, type CodexSnapshot,
 } from './codex-lanes';
 
@@ -103,6 +103,37 @@ describe('lane A is a Codex Cloud issue, not a review and not local Codex', () =
       expect.objectContaining({ kind: 'check', ref: 'verify 99' }),
       expect.objectContaining({ kind: 'commit', ref: SHA }),
     ]));
+  });
+
+  it('a commit and a connector comment on a closed unmerged pull request do not make the open Cloud issue working', () => {
+    const cloud = lane(snap({
+      issues: [{ number: 10, title: '[Codex Cloud] lanes', labels: [], state: 'open', htmlUrl: null, createdAt: OLD, body: '' }],
+      prs: [pull({ number: 4, body: 'Fixes #10', state: 'closed', closedAt: '2026-12-02T01:55:00.000Z', verify: 'failure', headRef: 'codex/old' })],
+      comments: { 10: [], 4: [botComment(41, RECENT, 'pushed the fix')] },
+      links: { 10: [] },
+      commits: { 4: [{ sha: 'abc123', at: RECENT, message: 'work', authorLogin: CODEX_BOT, htmlUrl: null }] },
+      reviewComments: { 4: [] },
+    }), 'cloud');
+    expect(cloud.assignments.map((a) => a.number)).toEqual([10]);
+    expect(cloud.state).toBe('assigned');
+    expect(cloud.state).not.toBe('working');
+    expect(JSON.stringify(cloud.activity)).not.toContain('abc123');
+    expect(JSON.stringify(cloud.activity)).not.toContain('comment 41');
+  });
+
+  it('a truncated inline review list does not leave a Cloud assignment looking clear of blockers', () => {
+    const cloud = lane(snap({
+      issues: [{ number: 10, title: '[Codex Cloud] lanes', labels: [], state: 'open', htmlUrl: null, createdAt: OLD, body: '' }],
+      prs: [pull({ number: 5, body: 'Fixes #10', state: 'open', headRef: 'codex/next', createdAt: OLD })],
+      comments: { 10: [], 5: [] },
+      links: { 10: [] },
+      commits: { 5: [{ sha: 'abc123', at: RECENT, message: 'work', authorLogin: CODEX_BOT, htmlUrl: null }] },
+      reviewComments: { 5: [] },
+      incomplete: { comments: [], commits: [], reviewComments: [5] },
+    }), 'cloud');
+    expect(cloud.assignments.map((a) => a.number)).toEqual([10]);
+    expect(cloud.blockers).toMatchObject({ unknown: true });
+    expect(cloud.state).not.toBe('blocked');
   });
 
   it('a review completion comment does not make the Cloud lane working', () => {
@@ -327,6 +358,38 @@ describe('lane B is an @codex review, and lane C is an explicit local assignment
     const page2 = 'https://api.github.com/repos/ecoffie/market-assassin/pulls/9/reviews?per_page=100&page=2';
     expect(nextPageIsLast(`<${page2}>; rel="next", <${page2}>; rel="last"`)).toBe(true);
     expect(nextPageIsLast(`<${page2}>; rel="next", <https://api.github.com/repos/ecoffie/market-assassin/pulls/9/reviews?per_page=100&page=5>; rel="last"`)).toBe(false);
+  });
+
+  it('a truncated inline review list does not leave the review lane looking clear of blockers', () => {
+    const review = lane(snap({
+      prs: [pull({ number: 9, state: 'open' })],
+      comments: { 9: [comment({ id: 1, at: OLD, body: '@codex review' })] },
+      reviewComments: { 9: [] },
+      incomplete: { comments: [], commits: [], reviewComments: [9] },
+    }), 'review');
+    expect(review.assignments.map((a) => a.number)).toEqual([9]);
+    expect(review.blockers).toMatchObject({ unknown: true });
+    expect(review.state).not.toBe('blocked');
+    expect(reviewCommentListQuery()).toBe(reviewListQuery());
+    expect(reviewCommentListQuery()).toBe(commitListQuery());
+  });
+
+  it('a truncated inline list on a closed pull request does not hide a clear open review', () => {
+    const review = lane(snap({
+      prs: [
+        pull({ number: 8, state: 'closed', closedAt: OLD }),
+        pull({ number: 9, state: 'open' }),
+      ],
+      comments: {
+        8: [comment({ id: 1, at: OLD, body: '@codex review' })],
+        9: [comment({ id: 2, at: OLD, body: '@codex review' })],
+      },
+      reviewComments: { 8: [], 9: [] },
+      incomplete: { comments: [], commits: [], reviewComments: [8] },
+    }), 'review');
+    expect(review.assignments.map((a) => a.number)).toEqual([9]);
+    expect(review.blockers).toEqual([]);
+    expect(review.state).not.toBe('unknown');
   });
 
   it('a completed review event yields the review id and the commit SHA, and is not working', () => {

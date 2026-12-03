@@ -125,7 +125,7 @@ export default function McpConsole() {
           setAuthState('in');
           // Light balance pull for the nav chip only.
           fetch('/api/mcp/account', { headers: getMIApiHeaders() })
-            .then((r) => r.json()).then((a) => { if (a?.success) setBalance(a.balance ?? 0); })
+            .then((r) => r.json()).then((a) => { if (a?.success) setBalance(typeof a.balance === 'number' ? a.balance : null); })
             .catch(() => { /* chip just omits the number */ });
         } else {
           setAuthState('out');
