@@ -208,9 +208,10 @@ function footer(): string {
 }
 
 /** The only environment the Codex process receives. Nothing from the caller's environment is passed through. */
-export function minimalEnv(parent: NodeJS.ProcessEnv): Record<string, string> {
+export function minimalEnv(parent: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const keep = ['PATH', 'HOME', 'USER', 'LANG', 'TERM', 'CODEX_HOME', 'TMPDIR', 'SHELL'];
-  const out: Record<string, string> = {};
+  // Cast: this repo's ProcessEnv type requires NODE_ENV, which we deliberately do not pass.
+  const out = {} as NodeJS.ProcessEnv;
   for (const k of keep) {
     const v = parent[k];
     if (typeof v === 'string' && v.length > 0) out[k] = v;
