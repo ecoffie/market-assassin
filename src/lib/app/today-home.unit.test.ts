@@ -115,9 +115,10 @@ describe('call sites in /app', () => {
   const panels = read('components', 'app', 'panels', 'index.tsx');
   const todayPanel = read('components', 'app', 'panels', 'TodayPanel.tsx');
 
-  it('/app starts on HOME_PANEL, which is the dashboard unless the switch is on', () => {
+  it('/app starts on HOME_PANEL — Opportunities → SAM Dashboard, never Today or the Map (Eric, 2026-12-03)', () => {
     expect(page).toContain("const TODAY_HOME = isTodayHomeEnabled();");
-    expect(page).toContain("const HOME_PANEL: AppPanel = homePanel(TODAY_HOME, 'dashboard');");
+    expect(page).toContain("const HOME_PANEL: AppPanel = 'market-intel';");
+    expect(page).not.toContain('homePanel(TODAY_HOME');
     expect(page).toContain('useState<AppPanel>(HOME_PANEL)');
     expect(page).toContain('useRef<AppPanel>(HOME_PANEL)');
     expect(page).not.toContain("useState<AppPanel>('dashboard')");

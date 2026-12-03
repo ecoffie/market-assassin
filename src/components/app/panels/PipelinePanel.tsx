@@ -838,7 +838,7 @@ export default function PipelinePanel({ email, tier, onPanelChange }: PipelinePa
   };
 
   const sectionTabs = (
-    <div className="flex flex-wrap gap-1 bg-surface rounded-lg p-1 w-fit" role="tablist" aria-label="My Pursuits views">
+    <div className="flex flex-wrap gap-1 bg-surface rounded-lg p-1 w-fit" role="tablist" aria-label="Pipeline views">
       {([
         ['pursuits', 'Pursuits'],
         ['saved', 'Saved on the map'],
@@ -861,7 +861,7 @@ export default function PipelinePanel({ email, tier, onPanelChange }: PipelinePa
   if (section !== 'pursuits') {
     return (
       <div className="p-3 md:p-6 space-y-4 md:space-y-6 overflow-x-hidden">
-        <h1 className="text-2xl font-bold text-white">My Pursuits</h1>
+        <h1 className="text-2xl font-bold text-white">Pipeline</h1>
         {sectionTabs}
         {section === 'saved' ? (
           <SavedOnMapList
@@ -905,7 +905,7 @@ export default function PipelinePanel({ email, tier, onPanelChange }: PipelinePa
       {/* Compact Header */}
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-4">
-          <h1 className="text-2xl font-bold text-white">My Pursuits</h1>
+          <h1 className="text-2xl font-bold text-white">Pipeline</h1>
           <div className="flex items-center gap-2">
             {/* "Tracking" = active pursuits the user is working now, NOT
                 lifetime history. Completed (won/lost/no-bid) and archived
