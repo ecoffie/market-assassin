@@ -1,15 +1,20 @@
 'use client';
 
+import { canBrowseKnowledgeBase } from '@/lib/knowledge-base/access';
 import { Suspense, lazy } from 'react';
 import type { AppPanel, AppTier } from '../UnifiedSidebar';
 import { parseSettingsSection, parseVaultSection } from '@/lib/app/deep-link-params';
 import { isTodayHomeEnabled } from '@/lib/app/today-home';
+import { getTabTips, isTabTipsEnabled } from '@/lib/app/tab-tips';
+import TabCoach from '../TabCoach';
 
 // Lazy load panels for better performance
 const MindyChatPanel = lazy(() => import('./MindyChatPanel'));
 const DashboardPanel = lazy(() => import('./DashboardPanel'));
 const MarketDossierPanel = lazy(() => import('./MarketDossierPanel'));
 const AlertsPanel = lazy(() => import('./AlertsPanel'));
+// SAM Dashboard — Opportunities' first tab and the signed-in landing. The same body as /app/market-intel.
+const MarketIntelPanel = lazy(() => import('./MarketIntelPanel'));
 const MarketResearchPanel = lazy(() => import('./MarketResearchPanel'));
 const ForecastsPanel = lazy(() => import('./ForecastsPanel'));
 const RecompetesPanel = lazy(() => import('./RecompetesPanel'));
@@ -68,6 +73,18 @@ function PanelLoading() {
   );
 }
 
+// Panels whose signed-in FREE tier renders a different surface (a teaser / preview) instead of the
+// full panel. Their tips describe the full panel, so the free variant shows no tips box.
+const FREE_VARIANT_PANELS = new Set<AppPanel>(['forecasts', 'recompetes', 'contractors', 'decision-makers', 'pipeline']);
+
+/** The panel id whose tips describe what is actually rendered for `activePanel` (aliases resolved). */
+export function tabTipsPanelId(activePanel: AppPanel, email: string | null, tier: AppTier, todayHome = TODAY_HOME): AppPanel | null {
+  if (email && tier === 'free' && FREE_VARIANT_PANELS.has(activePanel)) return null;
+  if (activePanel === 'today' && !todayHome) return 'dashboard';
+  if (activePanel === 'library') return 'vault';
+  return activePanel;
+}
+
 export default function PanelContainer({ activePanel, email, tier, onPanelChange, panelContext }: PanelContainerProps) {
   const renderPanel = () => {
     switch (activePanel) {
@@ -86,6 +103,8 @@ export default function PanelContainer({ activePanel, email, tier, onPanelChange
         return <DashboardPanel email={email} tier={tier} onPanelChange={onPanelChange} />;
       case 'my-market':
         return <MarketDossierPanel email={email} onNavigate={onPanelChange} />;
+      case 'market-intel':
+        return <MarketIntelPanel email={email} onPanelChange={onPanelChange} />;
       case 'alerts':
         return <AlertsPanel email={email} tier={tier} onPanelChange={onPanelChange} />;
       case 'research':
@@ -120,6 +139,7 @@ export default function PanelContainer({ activePanel, email, tier, onPanelChange
             email={email}
             tier={tier}
             initialSection={parseSettingsSection(typeof panelContext?.section === 'string' ? panelContext.section : null)}
+            sectionRequest={panelContext}
           />
         );
       case 'proposals':
@@ -129,7 +149,10 @@ export default function PanelContainer({ activePanel, email, tier, onPanelChange
       case 'target-list':
         return <MyTargetListPanel email={email} tier={tier} onPanelChange={onPanelChange} />;
       case 'knowledge-base':
-        return <KnowledgeBasePanel email={email} initialDocId={typeof panelContext?.doc === 'string' ? panelContext.doc : undefined} />;
+        // Staff only (Eric, 2026-11-27). A customer who follows an old link lands in Mindy Chat instead.
+        return canBrowseKnowledgeBase(email)
+          ? <KnowledgeBasePanel email={email} initialDocId={typeof panelContext?.doc === 'string' ? panelContext.doc : undefined} />
+          : <MindyChatPanel email={email} tier={tier} onPanelChange={onPanelChange} />;
       case 'coach':
         return <CoachPanel email={email} onPanelChange={onPanelChange} />;
       case 'grants':
@@ -150,6 +173,7 @@ export default function PanelContainer({ activePanel, email, tier, onPanelChange
             email={email}
             tier={tier}
             initialSection={parseVaultSection(typeof panelContext?.section === 'string' ? panelContext.section : null)}
+            sectionRequest={panelContext}
           />
         );
       case 'library':
@@ -160,9 +184,22 @@ export default function PanelContainer({ activePanel, email, tier, onPanelChange
     }
   };
 
-  return (
+  const panel = (
     <Suspense fallback={<PanelLoading />}>
       {renderPanel()}
     </Suspense>
+  );
+
+  // "How to use this tab" coach (NEXT_PUBLIC_TAB_TIPS, default OFF). Mounted once here, above the active
+  // panel, keyed by panel id — never inside a panel. OFF (or no entry) = exactly the panel, as before.
+  if (!isTabTipsEnabled()) return panel;
+  const tipsId = tabTipsPanelId(activePanel, email, tier);
+  const tips = getTabTips(tipsId);
+  if (!tipsId || !tips) return panel;
+  return (
+    <>
+      <TabCoach key={tipsId} panelId={tipsId} tips={tips} />
+      {panel}
+    </>
   );
 }
