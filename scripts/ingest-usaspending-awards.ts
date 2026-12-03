@@ -442,7 +442,8 @@ async function main() {
     // ADVANCEMENT RECORD (2026-11-29, src/lib/awards-ingest/advancement.ts): what this run actually changed, written
     // BEFORE the gates below so a run that later fails still records it. check-data-freshness alerts on zero
     // advancement / a DoD lag over the cap. Weekly incremental runs only (a --from/--to backfill is not the weekly
-    // signal). A failed write is logged loudly; it never undoes the MERGE.
+    // signal). A failed write is logged loudly and never undoes the MERGE; once this run stamps its clocks, the watchdog
+    // reports the missing record (missing_record), so the failure is never silent.
     if (!fromArg && !IDV_ONLY) {
       try {
         const frontierAfter = (await currentWatermarks()).dod;
@@ -470,7 +471,7 @@ async function main() {
           .update({ notes: encodeAdvancement(row.notes, advancement) }).eq('key', 'bq_awards').select('key').limit(1).maybeSingle();
         if (updErr || !upd) throw new Error(updErr?.message || 'advancement update touched no row');
       } catch (e) {
-        log(`ERROR: advancement record NOT written (${e instanceof Error ? e.message : e}) — the watchdog will report it stale`);
+        log(`ERROR: advancement record NOT written (${e instanceof Error ? e.message : e}) — if this run stamps its clocks, the watchdog reports missing_record`);
       }
     }
 

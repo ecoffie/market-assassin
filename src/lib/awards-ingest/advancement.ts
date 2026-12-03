@@ -56,12 +56,39 @@ export function dodLagDays(today: string, frontier: string | null): number | nul
   return frontier ? days(today, frontier) : null;
 }
 
-export interface AdvancementFinding { code: 'zero_advancement' | 'dod_lag_over_cap' | 'dod_unmeasured' | 'stale_record'; detail: string }
+export interface AdvancementFinding { code: 'zero_advancement' | 'dod_lag_over_cap' | 'dod_unmeasured' | 'stale_record' | 'missing_record'; detail: string }
 
-/** null record → no findings (the run predates this record; the clock-based freshness check still covers it). */
-export function classifyAdvancement(adv: AwardsIngestAdvancement | null, now: Date): AdvancementFinding[] {
-  if (!adv) return [];
+/**
+ * Runs stamped (v1 clock block, mergedAt) on or after this instant are expected to have written an advancement record.
+ * Earlier stamped runs predate the record, so their absence is not a finding. The first weekly run after this PR ships
+ * is Sunday 2026-12-06 (workflow cron '0 14 * * 0').
+ */
+export const ADVANCEMENT_RECORD_SINCE = '2026-12-04T00:00:00.000Z';
+
+/**
+ * `clocks` is the v1 clock block (decodeAwardsIngestClocks), never the legacy last_built synthesis. When the latest
+ * stamped run (mergedAt, on or after ADVANCEMENT_RECORD_SINCE) left no record of its own, that is `missing_record`:
+ * its advancement write failed, or it was a full `--from` backfill (which stamps clocks but is not the weekly signal).
+ * Without that, a failed write with no earlier record would be silent (Grok datacore on #2699).
+ * A null record with no qualifying stamped run → no findings (the run predates this record).
+ */
+export function classifyAdvancement(
+  adv: AwardsIngestAdvancement | null,
+  now: Date,
+  clocks: { mergedAt: string } | null = null,
+): AdvancementFinding[] {
   const out: AdvancementFinding[] = [];
+  const mergedMs = clocks ? Date.parse(clocks.mergedAt) : NaN;
+  if (Number.isFinite(mergedMs) && mergedMs >= Date.parse(ADVANCEMENT_RECORD_SINCE)
+    && (!adv || !(Date.parse(adv.runAt) >= mergedMs))) {
+    out.push({
+      code: 'missing_record',
+      detail: `the ingest run stamped at ${clocks!.mergedAt} left no advancement record`
+        + (adv ? ` (latest record is from ${adv.runAt})` : ' (none stored)')
+        + ': its advancement write failed (see the run log for "advancement record NOT written"), or it was a full --from backfill',
+    });
+  }
+  if (!adv) return out;
   const today = now.toISOString().slice(0, 10);
   const age = days(today, adv.runAt);
   if (age > ADVANCEMENT_STALE_DAYS) out.push({ code: 'stale_record', detail: `last ingest advancement record is ${age} days old (weekly run expected)` });

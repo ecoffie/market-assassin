@@ -32,14 +32,17 @@ import { magicLinkErrorMessage } from '@/lib/mindy/magic-link-error';
 import { MAP_SHELL_HOME_EVENT, isMapShellPanel } from '@/lib/app/map-shell';
 import { KNOWN_PANELS } from '@/lib/app/known-panels';
 import { dedicatedRouteForPanelParam } from '@/components/app/nav-groups';
-import { homePanel, isTodayHomeEnabled, isTodayPanelParam } from '@/lib/app/today-home';
+import { isTodayHomeEnabled, isTodayPanelParam } from '@/lib/app/today-home';
 import { TAB_ASK_CHAT_EVENT } from '@/lib/app/tab-ask';
 import TrialOfferBanner from '@/components/app/TrialOfferBanner';
 import { TRIAL_CTA_LABEL } from '@/lib/public-site/trial-cta';
 
-// The "Today" home (src/lib/app/today-home.ts) — default OFF. While off, HOME_PANEL is 'dashboard' exactly as before.
+// The "Today" page (src/lib/app/today-home.ts) — default OFF; while on it is a sidebar row and ?panel=today.
 const TODAY_HOME = isTodayHomeEnabled();
-const HOME_PANEL: AppPanel = homePanel(TODAY_HOME, 'dashboard');
+// Where a signed-in user lands on /app: Opportunities → SAM Dashboard (Eric, 2026-12-03 — "not the Map /
+// Today"). It was Today's Intel ('dashboard'), or Today while that switch was on. Every tier can open it.
+// An explicit ?panel=<id> still wins (deep-link effect below).
+const HOME_PANEL: AppPanel = 'market-intel';
 
 /** The shared account-menu script (map + public pages) without its <script> wrapper. */
 const ACCOUNT_MENU_SCRIPT = ACCOUNT_MENU_JS.replace(/^<script>/, '').replace(/<\/script>[\s\S]*$/, '');
@@ -378,8 +381,8 @@ function AppDashboard() {
       }
 
       // If the currently-active panel is gated for this tier, swap to the
-      // first accessible one. Default panel is 'dashboard' (AI briefings) —
-      // gated to Pro+, so free users would otherwise land on a locked screen.
+      // first accessible one. A ?panel=dashboard deep link (Intel, AI briefings)
+      // is Pro+, so free users would otherwise land on a locked screen.
       // For free users we surface 'alerts' (Source Feed = their Daily Alerts).
       if (userTier === 'free' && activePanelRef.current === 'dashboard') {
         activePanelRef.current = 'alerts';
@@ -391,8 +394,8 @@ function AppDashboard() {
         && userTier !== 'team'
         && userTier !== 'enterprise'
       ) {
-        activePanelRef.current = 'dashboard';
-        setActivePanel(userTier === 'free' ? 'alerts' : 'dashboard');
+        activePanelRef.current = HOME_PANEL;
+        setActivePanel(HOME_PANEL);
       }
 
       // Store email in localStorage
