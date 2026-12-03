@@ -835,16 +835,24 @@ export default function AlertsPanel({ email, tier, onPanelChange }: AlertsPanelP
     }
   };
 
+  // Every client-side filter EXCEPT the type pill (dismissed, state, search). The pill counts come
+  // from these rows, so they agree with the list shown (they used to count rows before the state filter).
+  const baseVisibleAlerts = useMemo(
+    () => visibleAlerts(alerts, { dismissed: dismissedAlertIds, filter: 'all', search: searchQuery, state: stateFilter }),
+    [alerts, dismissedAlertIds, searchQuery, stateFilter],
+  );
+
   const filterCounts = useMemo<Record<AlertFilter, number>>(() => ({
-    all: alerts.length,
-    solicitation: alerts.filter(alert => matchesFilter(alert, 'solicitation')).length,
-    sources: alerts.filter(alert => matchesFilter(alert, 'sources')).length,
-    setaside: alerts.filter(alert => matchesFilter(alert, 'setaside')).length,
-    urgent: alerts.filter(alert => matchesFilter(alert, 'urgent')).length,
-  }), [alerts]);
+    all: baseVisibleAlerts.length,
+    solicitation: baseVisibleAlerts.filter(alert => matchesFilter(alert, 'solicitation')).length,
+    sources: baseVisibleAlerts.filter(alert => matchesFilter(alert, 'sources')).length,
+    setaside: baseVisibleAlerts.filter(alert => matchesFilter(alert, 'setaside')).length,
+    urgent: baseVisibleAlerts.filter(alert => matchesFilter(alert, 'urgent')).length,
+  }), [baseVisibleAlerts]);
 
   const filteredAlerts = useMemo(() => {
-    return visibleAlerts(alerts, { dismissed: dismissedAlertIds, filter, search: searchQuery, state: stateFilter })
+    return baseVisibleAlerts
+      .filter(alert => matchesFilter(alert, filter))
       .sort((a, b) => {
         if (sortMode === 'recommendation') {
           // Server already sorted by recommendationScore (set-aside fit +
@@ -860,7 +868,7 @@ export default function AlertsPanel({ email, tier, onPanelChange }: AlertsPanelP
         }
         return new Date(a.responseDeadline || 8640000000000000).getTime() - new Date(b.responseDeadline || 8640000000000000).getTime();
       });
-  }, [alerts, dismissedAlertIds, filter, searchQuery, sortMode, stateFilter]);
+  }, [baseVisibleAlerts, filter, sortMode]);
 
   const availableStates = useMemo(() => {
     const set = new Set<string>();
@@ -1006,7 +1014,7 @@ export default function AlertsPanel({ email, tier, onPanelChange }: AlertsPanelP
               </div>
               <p className="text-sm text-muted mt-1">
                 {todayFormatted}
-                {totalCount > 0 && <span className="text-emerald-400 ml-2">• {totalCount} matches found</span>}
+                {filteredAlerts.length > 0 && <span className="text-emerald-400 ml-2">• {filteredAlerts.length} matches found</span>}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2 shrink-0">
