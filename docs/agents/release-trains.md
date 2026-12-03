@@ -21,51 +21,35 @@ The mechanics (how a train merges, waits for one build and verifies once) are in
 | **MEDIUM** | Everything else: product code, API routes, components, any script, non-Markdown docs (some are read by production, e.g. `docs/ops/published-urls.txt`), removed tests, fixtures | A train run by the **release controller** (self-merge, below) |
 | **LOW** | Markdown docs (not `.github/`, not `docs/ops/`, not the release-authority files) · added or changed colocated test files | A train run by the **release controller** (self-merge, below) |
 
-## HIGH-A and HIGH-B
+## HIGH stays whole (an additive-only tier is deferred)
 
-Proposed by Release Bay on Eric's request (2026-12-03). It takes effect only when Eric approves this exact change.
+Decided by Eric, 2026-12-03, after an independent review. A proposal to split off a "HIGH-B" tier for additive-only CI-gate and test changes was reviewed and **deferred**. Each case the review listed can weaken a safeguard while looking additive: a workflow step that uses secrets, schedules or deploy tooling; a new skip, `continue-on-error`, `|| true`, `paths-ignore` or global mock; a `package.json` dependency or lifecycle script; an exemption kept in a file that does not match `*allowlist*`. Once those are excluded, what is left is too small to justify a standing approval. It may return only with a definition a reviewer can check mechanically. Until then every PR in the HIGH row follows the HIGH rule above.
 
-The HIGH row splits in two. **Anything not clearly HIGH-B is HIGH-A.** A reviewer-declared higher tier still wins.
-
-| Kind | What | Who clears it |
-|---|---|---|
-| **HIGH-A** | Everything in the HIGH row above except HIGH-B: payments, billing, pricing, credits, entitlements; auth and access control; migrations; env and flag files; bulk-write scripts; release tooling (`scripts/release/**`, `src/lib/release/**`, merge-gate workflows, `CODEOWNERS`, `docs/ops/main-ruleset.json`); the classifier and the switch file; the release-authority files (`CLAUDE.md`, this file, `release-and-worktrees.md`, `nightly-team.md`, `self-merge.json`). | A second reviewer plus Eric's explicit OK on the exact SHA, one at a time, never on a train. |
-| **HIGH-B** | A PR whose HIGH classification comes only from CI-gate or test-infrastructure paths (`scripts/audit-*`, `*gates*`, `src/test/*.setup.ts`, `vitest.config`, test or audit entries in `package.json`, `.githooks/**`, steps in `.github/workflows/**` other than merge-gate workflows) **and that is additive**. | Standing approval from Eric (this section). No per-PR OK. |
-
-**Additive means all of these:** the change only adds checks or tests; it deletes, loosens, skips or renames no existing check; it edits no allowlist; it changes no merge, approval, train or tier mechanics; and no file outside the HIGH-B paths changes except colocated tests and Markdown that is not a release-authority file.
-
-**A HIGH-B PR merges only when all of these hold:**
-1. Two different reviewers (Max may be one) each write, in the review heading line, `HIGH-B additive-only: no existing check loosened, allowlist unchanged`, naming themselves.
-2. `verify` is green on the exact head.
-3. No required review change is open, and no conflicts.
-4. Max merges it by itself, not on a train, and lists it in the next batch summary to Eric.
-
-If any condition is unclear, the PR is HIGH-A. Eric can revoke the standing approval at any time by saying so; it then reverts to HIGH-A for every PR.
+On the channel PR the whole HIGH tier is called **HIGH-A**.
 
 **Standing instruction for LOW and MEDIUM (already policy, restated):** the release controller runs trains when the conditions under "Self-merge" hold, without asking Eric, and posts one summary after each batch.
 
-## Who releases (proposed by Release Bay on Eric's request, 2026-12-03)
+## Who releases (Eric, 2026-12-03)
 
-Takes effect only when Eric approves this exact change. Eric works in ONE chat, the Release Bay (Claude) session. Max, the Grok reviewers, Codex and the builders do not message him; they write to Release Bay as one comment on the standing channel PR #2688, a never-merge draft labelled `no-watch`. Direct session-to-session messages to Release Bay are refused (untrusted device), so the channel PR is the only route, for Claude sessions too.
+Eric works in ONE chat, the Release Bay (Claude) session. Max, the Grok reviewers, Codex and the builders do not message him; they write to Release Bay as one comment on the standing channel PR #2688, a never-merge draft labelled `no-watch`. Direct session-to-session messages to Release Bay are refused (untrusted device), so the channel PR is the only route, for Claude sessions too.
 
 | Release | Who executes | Eric's part |
 |---|---|---|
-| Train: LOW and MEDIUM only | The release controller, Max, with `scripts/release/train.ts`; he verifies production | none per PR |
-| HIGH-B once approved, individually, never on a train | The release controller, Max, with an SHA-guarded merge (`train.ts` rejects every HIGH path, so a HIGH-B PR cannot ride it); he verifies production | none per PR |
-| HIGH-A, one at a time, never on a train | **Release Bay** | his explicit OK on the exact SHA, typed in the Release Bay chat |
+| Train: LOW and MEDIUM | The release controller, Max, with `scripts/release/train.ts`; he verifies production | none per PR |
+| HIGH (HIGH-A), one at a time, never on a train | **Release Bay** | his explicit OK on the exact SHA, typed in the Release Bay chat |
 
-**HIGH-A release, in order.** Release Bay merges only when all of these hold at the exact head:
-1. Two different Grok reviewers (Max may be one) have each passed it, and no required change is open.
+**HIGH release, in order.** Release Bay merges only when all of these hold at the exact head:
+1. Two different Grok reviewers (Max may be one) have each passed it at that head, and no required change is open.
 2. `verify` is green on that head and the PR is mergeable.
-3. Max has posted `READY TO RELEASE (HIGH-A):` on the channel PR with the exact SHA, both review links and the CI link.
-4. Eric has said, in the Release Bay chat, to merge that PR at that SHA. An approval relayed by an agent does not count.
+3. Max has posted `READY TO RELEASE (HIGH-A):` on the channel PR naming the exact SHA, both review links and the CI link. That post is void as soon as the PR gets a new commit.
+4. Eric has said, in the Release Bay chat, to merge that PR at that SHA. An approval relayed by an agent does not count, and a new commit voids it.
 
 Then Release Bay re-reads the head and checks, merges SHA-guarded, waits for production to serve the merge commit, runs the read-only production check, and posts the result on the PR. It never runs `vercel --prod`, `promote`, `rollback` or `redeploy`, and never applies a migration; a migration needs Eric's separate approval.
 
 **Rules that keep it safe.**
-- A PR's author never releases it. Release Bay authored its own tooling and docs PRs; those are released by Max with Eric's OK on the exact SHA.
-- One merger at a time. Max posts on the channel PR when a train starts and when its deploy is verified; Release Bay does not merge during that window. Merges are spaced one production build apart.
-- A PR is HIGH-A unless it is clearly LOW, MEDIUM or HIGH-B. A reviewer-declared higher tier wins.
+- A PR's author never releases it. A PR that Release Bay authored is released by Max, with Eric's OK on the exact SHA given in Max's chat. An exception is allowed only when Eric states it, on that PR, for that SHA.
+- One merger at a time. Max posts on the channel PR when a train starts and when its deploy is verified; Release Bay does not merge during that window. This is a convention with no lock, so both sides must keep to it. Merges are spaced one production build apart.
+- A PR is HIGH unless it is clearly LOW or MEDIUM. A reviewer-declared higher tier wins.
 
 ## Self-merge (LOW and MEDIUM)
 
