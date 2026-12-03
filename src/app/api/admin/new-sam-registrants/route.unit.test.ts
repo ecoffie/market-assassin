@@ -47,7 +47,7 @@ beforeEach(() => {
 });
 afterEach(() => { if (real === undefined) delete process.env.ADMIN_PASSWORD; else process.env.ADMIN_PASSWORD = real; });
 
-const BASE = 'https://getmindy.ai/api/admin/new-sam-registrants?from=2026-11-17&to=2026-11-23';
+const BASE = 'https://getmindy.ai/api/admin/new-sam-registrants?from=2015-11-17&to=2015-11-23';
 const call = async (url: string, headers: Record<string, string> = { 'x-admin-password': PW }) => {
   const { GET } = await import('./route');
   return GET(new NextRequest(url, { headers }));
@@ -82,14 +82,14 @@ describe('honest empty state', () => {
     expect(csv.status).toBe(409);
   });
   it('dates stored only before the range: before_range, CSV refused', async () => {
-    state.populated = 900; state.newest = '2026-11-01';
+    state.populated = 900; state.newest = '2015-11-01';
     const json = await (await call(`${BASE}&format=json`)).json();
     expect(json.data.coverage.state).toBe('before_range');
     expect((await call(BASE)).status).toBe(409);
   });
   it('current data: the count is real and the CSV downloads with its coverage state', async () => {
-    state.populated = 900; state.newest = '2026-11-23';
-    state.rows = [{ uei: 'ABC123DEF456', legal_business_name: 'Acme LLC', initial_registration_date: '2026-11-20' }];
+    state.populated = 900; state.newest = '2015-11-23';
+    state.rows = [{ uei: 'ABC123DEF456', legal_business_name: 'Acme LLC', initial_registration_date: '2015-11-20' }];
     const json = await (await call(`${BASE}&format=json`)).json();
     expect(json.data.count).toBe(1);
     expect(json.data.coverage.state).toBe('current');
@@ -107,11 +107,11 @@ describe('honest empty state', () => {
 
 describe('query', () => {
   it('filters the range, excludes grants-only (Z1) but keeps unknown purpose, stable order', async () => {
-    state.populated = 1; state.newest = '2026-11-23';
+    state.populated = 1; state.newest = '2015-11-23';
     await call(`${BASE}&format=json`);
     const read = state.calls.filter(([m]) => m.startsWith('read.'));
-    expect(read).toContainEqual(['read.gte', ['initial_registration_date', '2026-11-17']]);
-    expect(read).toContainEqual(['read.lte', ['initial_registration_date', '2026-11-23']]);
+    expect(read).toContainEqual(['read.gte', ['initial_registration_date', '2015-11-17']]);
+    expect(read).toContainEqual(['read.lte', ['initial_registration_date', '2015-11-23']]);
     expect(read).toContainEqual(['read.or', ['purpose_of_registration.is.null,purpose_of_registration.neq.Z1']]);
     expect(read).toContainEqual(['read.order', ['uei', { ascending: true }]]);
   });

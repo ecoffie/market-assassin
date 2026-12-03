@@ -12,12 +12,12 @@ function record(values: Record<number, string>): string[] {
 
 describe('SAM registration dates from the public extract', () => {
   it('reads purpose and the three dates from their extract positions', () => {
-    const f = record({ 6: 'Z2', 7: '20261120', 10: '20261121', 24: '20261118' });
+    const f = record({ 6: 'Z2', 7: '20151120', 10: '20151121', 24: '20151118' });
     expect(registrationColumns(f)).toEqual({
       purpose_of_registration: 'Z2',
-      sam_registration_date: '2026-11-20',
-      sam_activation_date: '2026-11-21',
-      initial_registration_date: '2026-11-18',
+      sam_registration_date: '2015-11-20',
+      sam_activation_date: '2015-11-21',
+      initial_registration_date: '2015-11-18',
     });
   });
 

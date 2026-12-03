@@ -3,12 +3,12 @@ import { describeRegistrantCoverage, resolveRegistrantRange, toRegistrantCsv, MA
 
 describe('new SAM registrants — date range', () => {
   it('defaults to the last 7 days ending today (inclusive)', () => {
-    expect(resolveRegistrantRange(null, null, '2026-11-23')).toEqual({ from: '2026-11-17', to: '2026-11-23' });
+    expect(resolveRegistrantRange(null, null, '2015-11-23')).toEqual({ from: '2015-11-17', to: '2015-11-23' });
   });
   it('rejects bad, reversed or oversized ranges instead of guessing', () => {
-    expect(resolveRegistrantRange('2026-02-30', '2026-03-01', '2026-11-23')).toHaveProperty('error');
-    expect(resolveRegistrantRange('2026-11-20', '2026-11-10', '2026-11-23')).toHaveProperty('error');
-    expect(resolveRegistrantRange('2026-01-01', '2026-11-23', '2026-11-23')).toHaveProperty('error');
+    expect(resolveRegistrantRange('2026-02-30', '2026-03-01', '2015-11-23')).toHaveProperty('error');
+    expect(resolveRegistrantRange('2015-11-20', '2015-11-10', '2015-11-23')).toHaveProperty('error');
+    expect(resolveRegistrantRange('2015-01-01', '2015-11-23', '2015-11-23')).toEqual({ error: 'Range is 327 days; max is 92' });
     expect(MAX_RANGE_DAYS).toBe(92);
   });
 });
@@ -17,7 +17,7 @@ describe('new SAM registrants — CSV', () => {
   const csv = toRegistrantCsv([
     {
       legal_business_name: 'Acme, "Federal" LLC', uei: 'ABC123DEF456', physical_state: 'VA',
-      naics_codes: ['541512', '541611'], certifications: [], initial_registration_date: '2026-11-20',
+      naics_codes: ['541512', '541611'], certifications: [], initial_registration_date: '2015-11-20',
       purpose_of_registration: 'Z2',
     },
     { legal_business_name: '=HYPERLINK("x")', uei: 'ZZZ', purpose_of_registration: null },
@@ -43,7 +43,7 @@ describe('new SAM registrants — CSV', () => {
 });
 
 describe('new SAM registrants — honest empty state', () => {
-  const range = { from: '2026-11-17', to: '2026-11-23' };
+  const range = { from: '2015-11-17', to: '2015-11-23' };
   it('no stored first-registration date is not_backfilled, never a zero, and not downloadable', () => {
     const r = describeRegistrantCoverage({ populatedRows: 0, newestDate: null }, range, 0);
     expect(r.state).toBe('not_backfilled');
@@ -51,21 +51,21 @@ describe('new SAM registrants — honest empty state', () => {
     expect(r.message).toMatch(/not a count of zero/);
   });
   it('an uncountable coverage is unknown', () => {
-    expect(describeRegistrantCoverage({ populatedRows: null, newestDate: '2026-11-20' }, range, 3).state).toBe('unknown');
+    expect(describeRegistrantCoverage({ populatedRows: null, newestDate: '2015-11-20' }, range, 3).state).toBe('unknown');
   });
   it('data that ends before the range says the range is not imported yet', () => {
-    const r = describeRegistrantCoverage({ populatedRows: 500, newestDate: '2026-11-01' }, range, 0);
+    const r = describeRegistrantCoverage({ populatedRows: 500, newestDate: '2015-11-01' }, range, 0);
     expect(r.state).toBe('before_range');
     expect(r.downloadable).toBe(false);
-    expect(r.message).toContain('2026-11-01');
+    expect(r.message).toContain('2015-11-01');
   });
   it('data that ends inside the range is partial and says where it stops', () => {
-    const r = describeRegistrantCoverage({ populatedRows: 500, newestDate: '2026-11-20' }, range, 12);
+    const r = describeRegistrantCoverage({ populatedRows: 500, newestDate: '2015-11-20' }, range, 12);
     expect(r).toMatchObject({ state: 'partial', downloadable: true });
-    expect(r.message).toBe('12 new contractors from 2026-11-17 to 2026-11-20. Dates after 2026-11-20 are not imported yet.');
+    expect(r.message).toBe('12 new contractors from 2015-11-17 to 2015-11-20. Dates after 2015-11-20 are not imported yet.');
   });
   it('data through the range end is current', () => {
-    const r = describeRegistrantCoverage({ populatedRows: 500, newestDate: '2026-11-23' }, range, 0);
-    expect(r).toMatchObject({ state: 'current', downloadable: true, message: '0 new contractors from 2026-11-17 to 2026-11-23.' });
+    const r = describeRegistrantCoverage({ populatedRows: 500, newestDate: '2015-11-23' }, range, 0);
+    expect(r).toMatchObject({ state: 'current', downloadable: true, message: '0 new contractors from 2015-11-17 to 2015-11-23.' });
   });
 });
