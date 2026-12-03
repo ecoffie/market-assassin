@@ -33,6 +33,7 @@ const ROUTES: Array<[string, string]> = [
   ['src/app/api/cron/fco-roster-watch/route.ts', 'fco-roster-watch'],
   // JOB 48 (2026-11-30): stuck "dispatched" with http null since 11-06.
   ['src/app/api/cron/refresh-dodaac-directory/route.ts', 'refresh-dodaac-directory'],
+  ['src/app/api/cron/enrich-recompete-detail/route.ts', 'enrich-recompete-detail'],
 ];
 
 describe('every newly wired long route reports its own outcome', () => {

@@ -1,5 +1,5 @@
 /**
- * Deterministic graders for the Claude + Mindy MCP baseline benchmark (tasks/claude-mcp-baseline-benchmark-design.md
+ * Deterministic graders for the Claude + Mindy MCP baseline benchmark (tasks/claude-mcp-baseline-benchmark-design.md (planned)
  * §4, build step 3). No model calls: these are the checks a regex or the figure tracer can settle. The grader-model
  * checks (facts the baseline found that Ask Mindy missed; invented named entities) are build step 4 and come back
  * here as 'not_graded' until then.
