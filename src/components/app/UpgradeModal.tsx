@@ -24,7 +24,7 @@ import { X, Check, Sparkles } from 'lucide-react';
 const FEATURE_PITCH: Record<string, { title: string; line: string }> = {
   dashboard: { title: "Today's Intel", line: 'Your AI-prioritized daily brief — the opportunities that actually fit, ranked and explained.' },
   chat: { title: 'Mindy Chat', line: 'Ask Mindy anything about opportunities, agencies, or competitors and get a straight answer.' },
-  pipeline: { title: 'My Pursuits', line: 'Track every opportunity you’re chasing, with amendment alerts so you never miss a change.' },
+  pipeline: { title: 'Pipeline', line: 'Track every opportunity you’re chasing, with amendment alerts so you never miss a change.' },
   forecasts: { title: 'Upcoming Buys', line: `${forecastsLabel} agency forecasts — see what’s coming 6–18 months before it hits SAM.gov.` },
   recompetes: { title: 'Expiring Contracts', line: 'Find contracts about to re-compete so you can position before the RFP drops.' },
   grants: { title: 'Federal Grants', line: 'Federal grant funding, searchable by your profile.' },

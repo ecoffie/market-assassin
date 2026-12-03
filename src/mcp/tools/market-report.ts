@@ -19,8 +19,9 @@
  * `deliverable.url` (/reports/<id>) — the link Sue actually sends a client. Saving is
  * best-effort: if storage is down the caller still gets the full JSON + inline HTML,
  * just without a link (they paid credits for this call — never lose the result).
- * PDF = the hosted page's Save-as-PDF (server-side HTML→PDF would need Chromium in
- * the lambda; puppeteer is a devDependency). See tasks/one-shot-tools-plan.md.
+ * PDF = /reports/<id>/pdf (the hosted page's renderer + the shared Chromium path). New links carry an
+ * expiry (deliverable.expires_at; null = no expiry recorded).
+ * See tasks/one-shot-tools-plan.md.
  */
 import { termOfArtNaicsCodes } from '@/lib/market/sector-expansions';
 import { keywordCoverage, codeMarketSize, marketKeywords, type KeywordCoverage } from '@/lib/market/keyword-coverage';
@@ -329,7 +330,8 @@ export interface MarketReportResult {
    * client. `url` is null when the report could not be saved (storage unavailable or
    * no verified caller); the html is still valid.
    */
-  deliverable: { html: string; url: string | null; report_id: string | null };
+  /** expires_at: when the hosted link stops working (ISO). Null = no expiry recorded, or no link at all. */
+  deliverable: { html: string; url: string | null; report_id: string | null; expires_at: string | null };
   _meta: {
     grounded: boolean;
     degraded: boolean;
@@ -1047,7 +1049,7 @@ export async function gatherMarketEvidence(input: MarketReportInput): Promise<Ma
     basis,
     reconciliation,
     sections,
-    deliverable: { html: '', url: null, report_id: null },
+    deliverable: { html: '', url: null, report_id: null, expires_at: null },
     _meta: {
       grounded: sectionsGrounded > 0,
       degraded,
@@ -1120,16 +1122,18 @@ export async function publishMarketReport(result: MarketReportResult, input: Mar
   // Best-effort: a storage failure must not lose the report the caller paid for.
   if (input.userEmail && deliverableWorthy) {
     const { deliverable: _omit, ...payload } = result; // store the payload; HTML re-renders on view
-    const id = await saveMarketReport({
+    const saved = await saveMarketReport({
       ownerEmail: input.userEmail,
       subject: result.subject,
       clientName: input.client_name?.trim() || null,
       params: reportParams(input),
       payload: payload as unknown as Record<string, unknown>,
     });
+    const id = saved?.id ?? null;
     if (id) {
       result.deliverable.report_id = id;
       result.deliverable.url = `${SITE_URL.replace(/\/$/, '')}/reports/${id}`;
+      result.deliverable.expires_at = saved?.expires_at ?? null;
       result._meta.saved = true;
     }
   }
@@ -1141,11 +1145,20 @@ export async function publishMarketReport(result: MarketReportResult, input: Mar
   return result;
 }
 
+/** " The link expires on <date>." ('' when there is no expiry). */
+export function linkExpiryNote(expiresAt: string | null | undefined): string {
+  if (!expiresAt) return '';
+  const d = new Date(expiresAt);
+  if (Number.isNaN(d.getTime())) return '';
+  const day = d.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
+  return ` The link expires on ${day}.`;
+}
+
 export async function generateMarketReport(input: MarketReportInput): Promise<MarketReportResult> {
   return publishMarketReport(await gatherMarketEvidence(input), input);
 }
 
-function buildHint(r: MarketReportResult): NonNullable<MarketReportResult['_ai_hint']> {
+export function buildHint(r: MarketReportResult): NonNullable<MarketReportResult['_ai_hint']> {
   if (r._meta.degraded && r._meta.sections_grounded === 0) {
     return {
       summary: `A market report for "${r.subject}" could not be assembled — upstream sources errored.`,
@@ -1163,10 +1176,10 @@ function buildHint(r: MarketReportResult): NonNullable<MarketReportResult['_ai_h
   const dollars = r.summary.total_market ? `$${Math.round(r.summary.total_market).toLocaleString()}` : 'an unstated total';
   return {
     summary: `Market report for "${r.subject}": ${dollars} across ${r.summary.naics_count ?? 'several'} NAICS, ${r.summary.buying_agencies} top buying agencies, ${r.summary.top_contractors} leading contractors, ${r.summary.recompetes} recompetes, ${r.summary.forecasts} forecasts.${
-      r.deliverable.url ? ` Shareable report: ${r.deliverable.url}` : ''
+      r.deliverable.url ? ` Shareable report: ${r.deliverable.url}${linkExpiryNote(r.deliverable.expires_at)}` : ''
     }`,
     how_to_use: r.deliverable.url
-      ? `Use the structured sections for facts. Give the user deliverable.url (${r.deliverable.url}) — a hosted, client-ready page they can send straight to a client, with a Save-as-PDF button. deliverable.html is the same report inline. Every figure traces to a returned section.`
+      ? `Use the structured sections for facts. Give the user deliverable.url (${r.deliverable.url}) — a hosted, client-ready page they can send straight to a client, with a Download PDF link.${linkExpiryNote(r.deliverable.expires_at)} Say when the link expires if you share it. deliverable.html is the same report inline. Every figure traces to a returned section.`
       : 'Use the structured sections for facts; hand deliverable.html to the client as the report. No hosted link was created for this run — do NOT invent a report URL. Every figure traces to a returned section.',
     key_caveats: 'Only cite sections that returned rows. NAICS totals are contract obligations (FY window), not budget authority. Place-of-performance/agency filters are as labeled.',
   };
