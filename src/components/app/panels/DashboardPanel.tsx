@@ -29,6 +29,8 @@ import { samNoticeIdFrom } from '../mapRecordIds';
 import TabAskBox from '@/components/app/TabAskBox';
 import { isTabAskEnabled, type TabAskCount } from '@/lib/app/tab-ask';
 import { dashboardAskAdapter, type DashboardAskParams } from '@/lib/app/tab-ask-adapters/dashboard';
+import ClosedSection from '@/components/app/ClosedSection';
+import { splitByDue } from '@/lib/app/split-by-due';
 
 interface DashboardPanelProps {
   email: string | null;
@@ -57,6 +59,9 @@ interface BriefingItem {
   parentAgency?: string;
   amount?: string;
   deadline?: string;
+  /** The deadline exactly as the briefing stored it (before display formatting), for the
+   *  closed-or-past-due split. Absent when the item has no response deadline (e.g. a teaming window). */
+  deadlineRaw?: string;
   location?: string;
   actionUrl?: string;
   actionLabel?: string;
@@ -451,6 +456,7 @@ function collectGeneratedItems(content: Record<string, unknown>): BriefingItem[]
         parentAgency: buyer.parent,
         amount: text(item.amount),
         deadline: formatDeadline(text(item.deadline)),
+        deadlineRaw: text(item.deadline) || undefined,
         location: getLocationFromRecord(item),
         actionUrl: text(item.actionUrl),
         actionLabel: text(item.actionLabel, 'View details'),
@@ -479,6 +485,7 @@ function collectGreenItems(content: Record<string, unknown>): BriefingItem[] {
       parentAgency: buyer.parent,
       amount: narrative.quickWinAssessment,
       deadline: formatDeadline(text(item.responseDeadline)),
+      deadlineRaw: text(item.responseDeadline) || undefined,
       location: getLocationFromRecord(item),
       actionUrl: text(item.samLink),
       actionLabel: 'View on SAM.gov',
@@ -535,6 +542,7 @@ function collectGreenItems(content: Record<string, unknown>): BriefingItem[] {
         ? `Due in ${daysRemaining} day${daysRemaining === 1 ? '' : 's'}`
         : 'Upcoming deadline',
       deadline: formatDeadline(text(item.deadline)),
+      deadlineRaw: text(item.deadline) || undefined,
       location: getLocationFromRecord(item),
       actionUrl: text(item.samLink),
       actionLabel: 'View on SAM.gov',
@@ -1036,6 +1044,12 @@ export default function DashboardPanel({ email, tier, onPanelChange }: Dashboard
     () => filterBriefingItems(searchTerm, activeFilter),
     [filterBriefingItems, searchTerm, activeFilter],
   );
+  // Past-due items move to a collapsed "Closed or past due" list under the main one (owner, 2026-12-03).
+  // Only items whose stored deadline is known AND already past; no deadline → stays in the main list.
+  const { upcoming: openItems, closed: closedItems } = useMemo(
+    () => splitByDue(filteredItems, (item) => item.deadlineRaw),
+    [filteredItems],
+  );
 
   // ── Ask Mindy on this tab (OFF unless NEXT_PUBLIC_TAB_ASK=on) ────────────────────────────────
   // The question becomes THIS tab's Search box text + filter chip, so the answer is exactly the rows
@@ -1512,7 +1526,11 @@ export default function DashboardPanel({ email, tier, onPanelChange }: Dashboard
                   <FilterButton label="Opportunities" count={counts.opportunity} active={activeFilter === 'opportunity'} onClick={() => filterTo('opportunity')} />
                   <FilterButton label="Teaming" count={counts.teaming} active={activeFilter === 'teaming'} onClick={() => filterTo('teaming')} />
                 </div>
-                <div className="text-sm text-faint">{filteredItems.length} shown</div>
+                <div className="text-sm text-faint">
+                  {closedItems.length > 0
+                    ? `${openItems.length} open · ${closedItems.length} closed or past due`
+                    : `${filteredItems.length} shown`}
+                </div>
               </div>
             </div>
 
@@ -1547,7 +1565,8 @@ export default function DashboardPanel({ email, tier, onPanelChange }: Dashboard
                 {activeFilter !== 'all' && <span className="ml-2 text-sm font-normal text-muted">· filtered: {activeFilter} ({filteredItems.length})</span>}
               </h3>
               <div className="space-y-3">
-                {filteredItems.map(item => {
+                {(() => {
+                const renderItem = (item: BriefingItem) => {
                   const isExpanded = expandedItems.has(item.id);
                   const itemLocation = getBriefingItemLocation(item, liveLocations);
                   const itemBuyer = getBriefingItemBuyer(item, liveBuyers);
@@ -1816,7 +1835,21 @@ export default function DashboardPanel({ email, tier, onPanelChange }: Dashboard
                       </div>
                     </article>
                   );
-                })}
+                };
+                return (
+                  <>
+                    {openItems.map(renderItem)}
+                    {openItems.length === 0 && closedItems.length > 0 && (
+                      <div className="border border-surface bg-ground p-8 text-center text-muted">
+                        Nothing here is still open — every item is past its deadline.
+                      </div>
+                    )}
+                    <ClosedSection count={closedItems.length} bodyClassName="mt-3 space-y-3">
+                      {closedItems.map(renderItem)}
+                    </ClosedSection>
+                  </>
+                );
+                })()}
 
                 {filteredItems.length === 0 && (
                   <div className="border border-surface bg-ground p-8 text-center text-muted">

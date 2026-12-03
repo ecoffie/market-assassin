@@ -41,6 +41,8 @@ import {
 import TabAskBox from '@/components/app/TabAskBox';
 import { isTabAskEnabled, type TabAskCount } from '@/lib/app/tab-ask';
 import { recompetesAskAdapter, type RecompetesAskParams } from '@/lib/app/tab-ask-adapters/recompetes';
+import ClosedSection from '@/components/app/ClosedSection';
+import { splitByDue } from '@/lib/app/split-by-due';
 
 interface RecompetesPanelProps {
   email: string | null;
@@ -181,6 +183,13 @@ function formatDate(dateStr: string): string {
   } catch {
     return dateStr;
   }
+}
+
+/** A contract end date is a calendar day — keep only YYYY-MM-DD so it counts as running through that day. */
+function contractEndDay(dateStr?: string | null): string | undefined {
+  const v = (dateStr || '').trim();
+  if (!v) return undefined;
+  return /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : v;
 }
 
 function getDaysUntil(dateStr?: string | null): number {
@@ -738,6 +747,11 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
     };
   }, [summary, myStatesOnly, visibleContracts]);
 
+  // How many of the rendered (first 1,000) awards have already passed their end date — header breakdown.
+  const endedCount = useMemo(
+    () => splitByDue(visibleContracts.slice(0, 1000), (c) => contractEndDay(c.expirationDate)).closed.length,
+    [visibleContracts],
+  );
   const shownContractsCount = (myStatesOnly ? visibleContracts.length : summary?.totalContracts) || 0;
 
   // The honest count of what MATCHES the current filters server-side. Rendered "N+"
@@ -1142,6 +1156,11 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
           <div className="px-5 py-4 border-b border-surface">
             <h3 className="text-sm font-semibold text-muted uppercase tracking-wider">
               {visibleContracts.length.toLocaleString()} Expiring Awards{myStatesOnly ? ' · in your states' : ''}
+              {endedCount > 0 && (
+                <span className="ml-2 normal-case tracking-normal font-normal text-faint">
+                  · {(Math.min(visibleContracts.length, 1000) - endedCount).toLocaleString()} still running · {endedCount.toLocaleString()} ended{visibleContracts.length > 1000 ? ' in the first 1,000' : ''}
+                </span>
+              )}
               {searching && <span className="ml-2 normal-case text-faint animate-pulse">updating…</span>}
             </h3>
           </div>
@@ -1153,8 +1172,12 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
               </button>
             </div>
           ) : (
-          <div className="divide-y divide-slate-800">
-            {visibleContracts.slice(0, 1000).map((contract) => {
+          (() => {
+          // A contract whose current end date has already passed moves to a collapsed list
+          // (owner, 2026-12-03). The end date is a calendar day: it still counts as ahead all that day.
+          const capped = visibleContracts.slice(0, 1000);
+          const { upcoming: aheadContracts, closed: endedContracts } = splitByDue(capped, (c) => contractEndDay(c.expirationDate));
+          const renderContract = (contract: ExpiringContract) => {
               const urgency = getUrgencyBadge(contract.daysUntilExpiration);
               const isExpanded = expandedContracts.has(contract.piid);
 
@@ -1456,13 +1479,31 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
                   )}
                 </div>
               );
-            })}
+          };
+          return (
+          <>
+          <div className="divide-y divide-slate-800">
+            {aheadContracts.map(renderContract)}
+            {aheadContracts.length === 0 && (
+              <div className="px-5 py-6 text-center text-sm text-faint">Every award shown here has already passed its end date.</div>
+            )}
             {visibleContracts.length > 1000 && (
               <div className="p-5 text-center text-sm text-muted">
                 Showing first 1,000 by value. Narrow the filters or open the full tool for export.
               </div>
             )}
           </div>
+          <ClosedSection
+            count={endedContracts.length}
+            label="Ended — past the end date"
+            className="mx-5 mb-4"
+            bodyClassName="mt-2 divide-y divide-surface"
+          >
+            {endedContracts.map(renderContract)}
+          </ClosedSection>
+          </>
+          );
+          })()
           )}
         </div>
       )}

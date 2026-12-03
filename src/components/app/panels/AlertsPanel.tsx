@@ -25,6 +25,8 @@ import { samNoticeIdFrom } from '../mapRecordIds';
 import TabAskBox from '@/components/app/TabAskBox';
 import { isTabAskEnabled, type TabAskCount } from '@/lib/app/tab-ask';
 import { alertsAskAdapter, type AlertsAskParams } from '@/lib/app/tab-ask-adapters/alerts';
+import ClosedSection from '@/components/app/ClosedSection';
+import { splitByDue } from '@/lib/app/split-by-due';
 
 interface AlertsPanelProps {
   email: string | null;
@@ -936,8 +938,11 @@ export default function AlertsPanel({ email, tier, onPanelChange }: AlertsPanelP
     const urgent: Alert[] = [];
     const recentlyPosted: Alert[] = [];
     const allOther: Alert[] = [];
+    // Past-due matches go to a collapsed "Closed or past due" list (owner, 2026-12-03). Only a KNOWN
+    // response deadline that has passed; no deadline stays in the buckets below.
+    const { upcoming, closed } = splitByDue(filteredAlerts, (a) => a.responseDeadline, null, new Date(now));
 
-    for (const alert of filteredAlerts) {
+    for (const alert of upcoming) {
       if (alert.isUrgent) {
         urgent.push(alert);
         continue;
@@ -950,7 +955,7 @@ export default function AlertsPanel({ email, tier, onPanelChange }: AlertsPanelP
       allOther.push(alert);
     }
 
-    return { urgent, recentlyPosted, allOther };
+    return { urgent, recentlyPosted, allOther, closed };
   }, [filteredAlerts]);
 
   const todayFormatted = useMemo(() => {
@@ -1502,14 +1507,9 @@ export default function AlertsPanel({ email, tier, onPanelChange }: AlertsPanelP
             { key: 'urgent', label: 'Urgent — Closing this week', items: sectionedAlerts.urgent, accent: 'text-red-300' },
             { key: 'recent', label: 'Recently posted', items: sectionedAlerts.recentlyPosted, accent: 'text-emerald-300' },
             { key: 'all', label: 'All matching opportunities', items: sectionedAlerts.allOther, accent: 'text-ink-soft' },
-          ] as const).filter(s => s.items.length > 0).map(section => (
-            <section key={section.key}>
-              <h2 className={`text-sm font-semibold uppercase tracking-wider mb-3 ${section.accent}`}>
-                {section.label}
-                <span className="text-faint font-normal normal-case ml-2">({section.items.length})</span>
-              </h2>
-              <div className="space-y-3">
-                {section.items.map((alert) => (
+            { key: 'closed', label: 'Closed or past due', items: sectionedAlerts.closed, accent: 'text-faint' },
+          ] as const).filter(s => s.items.length > 0).map(section => {
+            const cards = section.items.map((alert) => (
             <div
               key={alert.id}
               role="button"
@@ -1812,10 +1812,26 @@ export default function AlertsPanel({ email, tier, onPanelChange }: AlertsPanelP
                 </div>
               </div>
             </div>
-                ))}
+                ));
+            if (section.key === 'closed') {
+              return (
+                <ClosedSection key={section.key} count={section.items.length} bodyClassName="mt-3 space-y-3">
+                  {cards}
+                </ClosedSection>
+              );
+            }
+            return (
+            <section key={section.key}>
+              <h2 className={`text-sm font-semibold uppercase tracking-wider mb-3 ${section.accent}`}>
+                {section.label}
+                <span className="text-faint font-normal normal-case ml-2">({section.items.length})</span>
+              </h2>
+              <div className="space-y-3">
+                {cards}
               </div>
             </section>
-          ))}
+            );
+          })}
         </div>
       )}
 

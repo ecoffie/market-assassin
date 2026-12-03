@@ -35,6 +35,8 @@ import {
   FilterSubmit,
   ProfileChips,
 } from '@/components/app/filters/FilterCard';
+import ClosedSection from '@/components/app/ClosedSection';
+import { splitByDue } from '@/lib/app/split-by-due';
 import type { AppPanel } from '@/components/app/UnifiedSidebar';
 
 interface NoticeTypeInfo {
@@ -1088,10 +1090,15 @@ export function MarketIntelDashboard({ variant = 'page', email: shellEmail = nul
                 Clear filters
               </button>
             </div>
-          ) : (
-            opportunities
-              .filter(opp => !dismissedNoticeIds.has(opp.notice_id))
-              .map(opp => {
+          ) : (() => {
+            // Closed / past-due rows move to a collapsed section under the list (owner, 2026-12-03).
+            // Only the rows on THIS page are split (the list is server-paginated). The Inactive
+            // view IS the archive the user asked for, so it is not split.
+            const visibleOpps = opportunities.filter(opp => !dismissedNoticeIds.has(opp.notice_id));
+            const { upcoming: openOpps, closed: closedOpps } = status === 'inactive'
+              ? { upcoming: visibleOpps, closed: [] as Opportunity[] }
+              : splitByDue(visibleOpps, (o) => o.response_deadline);
+            const renderOpp = (opp: Opportunity) => {
               const colors = NOTICE_TYPE_COLORS[opp.notice_type || ''] || { bg: 'bg-gray-500/10', text: 'text-gray-400', border: 'border-gray-500/30' };
               const isExpanded = expandedId === opp.id;
               const isSaved = savedNoticeIds.has(opp.notice_id);
@@ -1534,8 +1541,19 @@ export function MarketIntelDashboard({ variant = 'page', email: shellEmail = nul
                   )}
                 </div>
               );
-            })
-          )}
+            };
+            return (
+              <>
+                {openOpps.map(renderOpp)}
+                {openOpps.length === 0 && closedOpps.length > 0 && (
+                  <p className="text-center py-6 text-sm text-faint">Nothing still open on this page.</p>
+                )}
+                <ClosedSection count={closedOpps.length} scopeNote={pagination && pagination.totalPages > 1 ? 'on this page' : undefined}>
+                  {closedOpps.map(renderOpp)}
+                </ClosedSection>
+              </>
+            );
+          })()}
         </div>
 
         {/* Pagination */}
