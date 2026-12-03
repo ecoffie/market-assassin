@@ -1,7 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const { inserted, loadVaultContext, loadBidderProfileResult, embedVaultRow } = vi.hoisted(() => ({
+const { inserted, existing, loadVaultContext, loadBidderProfileResult, embedVaultRow } = vi.hoisted(() => ({
   inserted: [] as Array<Record<string, unknown>>,
+  /** Rows already in the owner's Vault before the save (for the count read). */
+  existing: { rows: [] as Array<Record<string, unknown>>, error: null as null | { message: string } },
   loadVaultContext: vi.fn(),
   loadBidderProfileResult: vi.fn(),
   embedVaultRow: vi.fn(async () => true),
@@ -14,7 +16,13 @@ vi.mock('@supabase/supabase-js', () => ({
         inserted.push(row);
         return { select: () => ({ maybeSingle: async () => ({ data: { id: 'pp-1', ...row }, error: null }) }) };
       },
-      select: () => ({ eq: () => ({ is: async () => ({ count: inserted.length, error: null }) }) }),
+      select: () => ({
+        eq: () => ({
+          is: () => ({
+            limit: async () => (existing.error ? { data: null, error: existing.error } : { data: [...existing.rows, ...inserted], error: null }),
+          }),
+        }),
+      }),
     }),
   }),
 }));
@@ -29,6 +37,8 @@ const REAL = { title: 'Grounds maintenance, Dayton parks', customer: 'City of Da
 
 beforeEach(() => {
   inserted.length = 0;
+  existing.rows = [];
+  existing.error = null;
   loadVaultContext.mockReset();
   loadBidderProfileResult.mockReset();
   loadBidderProfileResult.mockResolvedValue({ status: 'ok', profile: {} });
@@ -64,6 +74,24 @@ describe('save_past_performance', () => {
     await savePastPerformance({ ...REAL, userEmail: 'coach@x.com', vaultEmail: 'client@clients.getmindy.ai' });
     expect(inserted[0].user_email).toBe('coach@x.com');
   });
+
+  // Reviewer A item 2 on #2472: the count after a save must agree with get_company_profile.
+  it('past_performance_count excludes Vault onboarding templates (same rule as get_company_profile)', async () => {
+    existing.rows = [
+      { id: 't1', contract_title: '[Contract Title]', scope_description: '[Describe the scope of work you performed]\n\n📝 Replace this with a real project you delivered.' },
+      { id: 't2', contract_title: '[Contract Title]', scope_description: '[Describe the scope of work you performed]\n\n📝 Replace this with a real project you delivered.' },
+    ];
+    const r = await savePastPerformance({ ...REAL, userEmail: 'owner@x.com' });
+    expect(r.saved).toBe(true);
+    expect(r.past_performance_count).toBe(1); // the one real project just saved, not 3
+  });
+
+  it('a failed count read is null (unknown), never a number', async () => {
+    existing.error = { message: 'boom' };
+    const r = await savePastPerformance({ ...REAL, userEmail: 'owner@x.com' });
+    expect(r.saved).toBe(true);
+    expect(r.past_performance_count).toBeNull();
+  });
 });
 
 describe('get_company_profile', () => {
@@ -82,6 +110,31 @@ describe('get_company_profile', () => {
     expect(r.missing).not.toContain('past performance');
     expect(r.past_performance_guidance).toBeUndefined();
     expect(r._meta.degraded).toBe(true);
+  });
+
+  // Reviewer A item 1 on #2472: a failed identity read is unavailable, not "missing UEI".
+  it('identity unavailable: UEI and company name are not listed as missing', async () => {
+    loadVaultContext.mockResolvedValue({ has_any: false, identity: null, past_performance: [], capabilities: [{}], team: [{}], unavailable: ['identity'] });
+    const r = await getCompanyProfile({ userEmail: 'x@x.com' });
+    expect(r.unavailable).toContain('identity');
+    expect(r.missing).not.toContain('UEI');
+    expect(r.missing).not.toContain('company name');
+    expect(r._meta.degraded).toBe(true);
+  });
+
+  it('settings profile unavailable: company name is not listed as missing, UEI still is when identity was read', async () => {
+    loadVaultContext.mockResolvedValue({ has_any: false, identity: {}, past_performance: [], capabilities: [{}], team: [{}] });
+    loadBidderProfileResult.mockResolvedValue({ status: 'unavailable', profile: {}, error: 'boom' });
+    const r = await getCompanyProfile({ userEmail: 'x@x.com' });
+    expect(r.unavailable).toContain('settings_profile');
+    expect(r.missing).not.toContain('company name');
+    expect(r.missing).toContain('UEI');
+  });
+
+  it('both sources read and empty: UEI and company name are missing', async () => {
+    loadVaultContext.mockResolvedValue({ has_any: false, identity: {}, past_performance: [], capabilities: [{}], team: [{}] });
+    const r = await getCompanyProfile({ userEmail: 'x@x.com' });
+    expect(r.missing).toEqual(expect.arrayContaining(['UEI', 'company name']));
   });
 
   it('returns saved projects', async () => {

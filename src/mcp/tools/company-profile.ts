@@ -120,9 +120,13 @@ export async function getCompanyProfile(input: { userEmail: string; vaultEmail?:
     team: count('team', vault.team?.length ?? 0),
   };
 
+  // Unknown is never a finding (Reviewer A, #2472): UEI is missing only when the identity section was READ, and the
+  // name (identity, else the settings profile) only when both sources were read. A failed read is in `unavailable`.
+  const identityRead = !unavailable.includes('identity');
+  const profileRead = !unavailable.includes('settings_profile');
   const missing: string[] = [];
-  if (!company.name) missing.push('company name');
-  if (!company.uei) missing.push('UEI');
+  if (!company.name && identityRead && profileRead) missing.push('company name');
+  if (!company.uei && identityRead) missing.push('UEI');
   if (counts.past_performance === 0) missing.push('past performance');
   if (counts.capabilities === 0) missing.push('capabilities');
   if (counts.team === 0) missing.push('key personnel');
@@ -248,16 +252,23 @@ export async function savePastPerformance(input: SavePastPerformanceInput): Prom
   try { await embedVaultRow(client, 'past_performance', data, new Date().toISOString()); } catch (e) { console.error('[mcp/save_past_performance] embed failed:', e); }
   void invalidateCapabilityVector(owner);
 
-  const { count, error: cErr } = await client
+  // The count matches get_company_profile (Reviewer A, #2472): only REAL projects, never Vault onboarding templates.
+  // Read the rows and apply the same filterRealRows; a failed read, or a page at the cap, is unknown (null), never a guess.
+  const COUNT_CAP = 1000;
+  const { data: rows, error: cErr } = await client
     .from('user_past_performance')
-    .select('id', { count: 'exact', head: true })
+    .select('id, contract_title, scope_description, outcomes')
     .eq('user_email', owner)
-    .is('archived_at', null);
+    .is('archived_at', null)
+    .limit(COUNT_CAP);
+  const realCount = cErr || !Array.isArray(rows) || rows.length >= COUNT_CAP
+    ? null
+    : filterRealRows(rows as Array<Record<string, unknown>>).length;
 
   return {
     saved: true,
     id: String((data as { id: unknown }).id),
-    past_performance_count: cErr ? null : count ?? null,
+    past_performance_count: realCount,
     _meta: { grounded: true, degraded: false },
   };
 }
