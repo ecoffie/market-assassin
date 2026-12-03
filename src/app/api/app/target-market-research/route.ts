@@ -45,7 +45,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { assertRankingComplete } from '@/lib/integrity/postconditions';
 import { fetchAllPaged } from '@/lib/supabase/paged-read';
 import { createClient } from '@supabase/supabase-js';
-import { verifyMIAccess } from '@/lib/api-auth';
+import { verifyMIAccess, verifyClaimedIdentity, identityFailureResponse } from '@/lib/api-auth';
 import { expandNAICSCodes, parseNAICSInput } from '@/lib/utils/naics-expansion';
 import {
   getPainPointsForAgency,
@@ -64,6 +64,8 @@ import { SIMPLIFIED_ACQUISITION_THRESHOLD } from '@/lib/utils/agency-priority';
 export const maxDuration = 120;
 import { dodaacCodesForAgency } from '@/lib/gov-contacts/dodaac-directory';
 import { normalizeAgencyKey } from '@/lib/gov-contacts/agency-key';
+import { observeProGateIdentity } from '@/lib/auth-observability';
+import { shadowEntitlement } from '@/lib/entitlements/shadow';
 
 const FREE_TIER_ROW_LIMIT = 10;
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -327,6 +329,8 @@ export async function POST(request: NextRequest) {
       refresh?: boolean;       // staff-only: bypass the 24h cache to force a fresh compute (verification)
     };
 
+    // R0 observability (behaviour-neutral): records whether this claimed email carried a verified identity.
+    observeProGateIdentity(request, email);
     if (!email) {
       return NextResponse.json({ error: 'email is required' }, { status: 400 });
     }
@@ -414,8 +418,17 @@ export async function POST(request: NextRequest) {
     const marketFilter = buildMarketFilter({ coverage, pscCode: psc, keyword: keywordForCoverage });
 
     // Tier check. Free users still see data, just fewer rows.
-    const access = await verifyMIAccess(email);
+    // R1: only a VERIFIED identity can raise the tier. An anonymous caller gets the Free result
+    // (the same rows a Free account sees); a claim that contradicts the session is refused.
+    const identity = await verifyClaimedIdentity(request, email);
+    if (identity.status === 'mismatch') return identityFailureResponse(identity);
+    const access = identity.status === 'verified'
+      ? await verifyMIAccess(identity.email)
+      : { tier: 'free' as const, isStaff: false };
     const isFree = access.tier === 'free' && !access.isStaff;
+    if (identity.status === 'verified') {
+      shadowEntitlement({ route: 'app/target-market-research POST', capability: 'market_research.full', email: identity.email, identityVerified: true, currentAllow: !isFree });
+    }
 
     // Normalize the states filter so it participates in the cache key (different
     // state selections = different markets = different cache rows). No states column

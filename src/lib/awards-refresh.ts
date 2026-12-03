@@ -1,8 +1,9 @@
 import { kv } from '@vercel/kv';
 import { createHash } from 'node:crypto';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { bqQuery } from './bigquery/client';
+import { bqQuery, bqJobOptions } from './bigquery/client';
 import { DATA_VERSION } from './bigquery/cache';
+import { COMPUTED_SLUG_SQL } from './bigquery/recipients';
 import { sendOpsAlert } from './ops-alert';
 import { readAllPages } from './paged-read';
 
@@ -111,6 +112,7 @@ export async function readUpstreamSourceAsOf(): Promise<{ date: string | null; a
       FROM \`market-assasin.usaspending.awards\``,
     maximumBytesBilled: String(2 * 1024 ** 3),
     bulkJob: 'awards-refresh-freshness-probe',
+    labels: bqJobOptions({ feature: 'awards-serving', tool: 'awards-refresh', queryFamily: 'freshness-probe' }).labels,
   });
   const r = rows[0];
   if (!r) return { date: null, ageDays: null };
@@ -196,12 +198,38 @@ export function evaluateFreshness(
 }
 
 export const BUILD_QUERY = `
-WITH elig AS (
-  SELECT rollup_uei FROM \`market-assasin.usaspending.recipients_rollup_merged\`
+WITH rollups AS (
+  SELECT rollup_uei, child_ueis, total_obligated, ${COMPUTED_SLUG_SQL('rollup_name')} AS slug
+  FROM \`market-assasin.usaspending.recipients_rollup_merged\`
   WHERE rollup_name IS NOT NULL AND rollup_name != ''
-  ORDER BY total_obligated DESC LIMIT ${ELIGIBLE_LIMIT}
 ),
-scoped AS (SELECT a.* FROM \`market-assasin.usaspending.awards\` a JOIN elig e ON e.rollup_uei = a.recipient_uei),
+rollup_rank AS (
+  SELECT rollup_uei, child_ueis,
+    ROW_NUMBER() OVER (ORDER BY total_obligated DESC) AS spend_rank,
+    -- The page resolves a slug to its highest-spend rollup; only that rollup is reachable.
+    ROW_NUMBER() OVER (PARTITION BY slug ORDER BY total_obligated DESC) AS slug_rank
+  FROM rollups
+),
+-- The top ${ELIGIBLE_LIMIT} by spend, PLUS every contractor production already serves
+-- (@retain_ueis: the active and previous generations) that is still a rollup and still the
+-- canonical owner of its slug. A contractor whose rank slips below the cut keeps its pages
+-- (build 12 dropped 251 that way). One with no positive-obligation award action produces no
+-- rows below, so it falls out on its own, and the coverage check reports why.
+elig AS (
+  SELECT rollup_uei, child_ueis FROM rollup_rank
+  WHERE spend_rank <= ${ELIGIBLE_LIMIT}
+     OR (rollup_uei IN UNNEST(@retain_ueis) AND slug_rank = 1)
+),
+-- Every UEI the contractor page reads: the rollup's child_ueis, exactly what the live reader
+-- passes as @ueis (recipient_uei IN UNNEST(child_ueis)). DISTINCT so a UEI listed twice is
+-- never double counted. Rows stay keyed by the ROLLUP uei, which is what the page looks up.
+elig_ueis AS (
+  SELECT DISTINCT e.rollup_uei, u AS uei FROM elig e, UNNEST(e.child_ueis) AS u
+),
+scoped AS (
+  SELECT u.rollup_uei AS recipient_uei, a.* EXCEPT (recipient_uei)
+  FROM \`market-assasin.usaspending.awards\` a JOIN elig_ueis u ON a.recipient_uei = u.uei
+),
 counts AS (
   SELECT recipient_uei,
     COUNT(DISTINCT IF(obligation_amount > 0, award_id, NULL)) AS contract_count,
@@ -243,6 +271,8 @@ export interface ValidationResult {
   recipients: number;
   pages: number;
   rows: number;
+  /** Every recipient in the staging generation (for the coverage comparison). */
+  recipientUeis?: string[];
 }
 
 /**
@@ -267,7 +297,13 @@ export async function validateGeneration(version: string): Promise<ValidationRes
       .select('recipient_uei, page_number, row_count, contract_count, displayed_action_count, total_action_count, payload_checksum, source_as_of')
       .eq('data_version', version)
       .eq('lifecycle', 'staging')
-      .order('recipient_uei', { ascending: true }) as never,
+      // (recipient_uei, page_number) is UNIQUE within a generation, so this order is total and
+      // range pagination reads every page exactly once. recipient_uei alone is NOT unique
+      // (up to 3 pages per contractor): Postgres may order ties differently per request, so a
+      // page can be read twice and another skipped. Build 12 (2026-11-14) reported 1,435,307
+      // rows against 1,435,246 in the table for exactly that reason.
+      .order('recipient_uei', { ascending: true })
+      .order('page_number', { ascending: true }) as never,
   );
 
   if (read.error) {
@@ -295,6 +331,25 @@ export async function validateGeneration(version: string): Promise<ValidationRes
   if (rows.some((r) => (r.displayed_action_count ?? 0) > (r.total_action_count ?? 0)))
     failures.push('displayed_action_count exceeds total_action_count');
   if (rows.some((r) => (r.page_number ?? 0) > MAX_PAGES)) failures.push('page beyond MAX_PAGES');
+  // Every (recipient, page) exactly once, and each recipient's pages contiguous from 1. A
+  // duplicate means the read was not in a total order (pages double-read, others skipped); a
+  // gap means a page is missing. Either way the counts above cannot be trusted.
+  const pagesByRecipient = new Map<string, number[]>();
+  for (const r of rows) {
+    const list = pagesByRecipient.get(r.recipient_uei) ?? [];
+    list.push(r.page_number);
+    pagesByRecipient.set(r.recipient_uei, list);
+  }
+  let duplicatePages = 0;
+  let gappedRecipients = 0;
+  for (const list of pagesByRecipient.values()) {
+    const uniq = new Set(list);
+    duplicatePages += list.length - uniq.size;
+    const max = Math.max(...list);
+    if (uniq.size !== max || !uniq.has(1)) gappedRecipients++;
+  }
+  if (duplicatePages > 0) failures.push(`${duplicatePages} page(s) read more than once`);
+  if (gappedRecipients > 0) failures.push(`${gappedRecipients} recipient(s) with missing pages`);
   // source_as_of is a property of each RECIPIENT's records, not a generation-wide
   // constant — a healthy build legitimately holds ~970 distinct dates. Requiring
   // one value failed every real build. Check what actually matters: present,
@@ -310,28 +365,280 @@ export async function validateGeneration(version: string): Promise<ValidationRes
   if (recipients < TOLERANCE.minRecipients)
     failures.push(`only ${recipients} recipients (min ${TOLERANCE.minRecipients})`);
 
-  return { ok: failures.length === 0, failures, recipients, pages: rows.length, rows: totalRows };
+  return {
+    ok: failures.length === 0, failures, recipients, pages: rows.length, rows: totalRows,
+    recipientUeis: [...pagesByRecipient.keys()],
+  };
 }
 
 /**
- * Step 6. Plausibility. Validation proves a build is internally coherent;
- * this asks whether it is a believable SUCCESSOR to what is live. A build that
- * halves the corpus can be perfectly valid and still catastrophic to promote.
+ * One-time, per-job authorization to promote a build whose size moved beyond TOLERANCE.
+ * Stored on the job row (awards_build_jobs.size_override), never in env or config, so it can
+ * only ever apply to the build it names. See 20261114_awards_build_jobs_supersede_override.sql.
  */
-export async function checkPlausibility(next: { recipients: number; pages: number }): Promise<{ ok: boolean; reason?: string }> {
-  const supa = db();
-  const { count: livePages } = await supa
-    .from('awards_serving_pages')
-    .select('id', { count: 'exact', head: true })
-    .eq('lifecycle', 'live')
-    .eq('data_version', DATA_VERSION);
-  if (!livePages) return { ok: true }; // nothing to compare against
+export interface SizeOverride {
+  source_version: string;
+  authorized_by: string;
+  authorized_at: string;
+  reason: string;
+  expected: { recipients: [number, number]; pages: [number, number] };
+}
 
-  const drift = Math.abs(next.pages - livePages) / livePages * 100;
-  if (drift > TOLERANCE.pagesPct) {
-    return { ok: false, reason: `page count moved ${drift.toFixed(1)}% (${livePages} → ${next.pages}), tolerance ${TOLERANCE.pagesPct}%` };
+/** An override older than this is refused: authorization is for a build about to run, not a standing waiver. */
+export const SIZE_OVERRIDE_MAX_AGE_DAYS = 7;
+
+export interface GenerationSize { recipients: number; pages: number }
+
+export interface PlausibilityResult {
+  ok: boolean;
+  reason?: string;
+  usedOverride: boolean;
+  /** Old and new counts, and the override applied (if any), for the job's telemetry. */
+  record: {
+    live: GenerationSize | null;
+    next: GenerationSize;
+    driftPct: { recipients: number | null; pages: number | null };
+    tolerancePct: { recipients: number; pages: number };
+    override: SizeOverride | null;
+  };
+}
+
+const pct = (next: number, live: number) => (live > 0 ? ((next - live) / live) * 100 : null);
+const inRange = (n: number, r: unknown) =>
+  Array.isArray(r) && r.length === 2 && Number.isFinite(r[0]) && Number.isFinite(r[1]) && n >= r[0] && n <= r[1];
+
+/** Why an override cannot be used for this job, or null when it is valid for it. */
+export function overrideRejection(raw: unknown, sourceVersion: string, now: Date): string | null {
+  if (!raw || typeof raw !== 'object') return 'no override';
+  const o = raw as Partial<SizeOverride>;
+  if (o.source_version !== sourceVersion) return `override names source ${o.source_version ?? '(none)'}, job is ${sourceVersion}`;
+  if (!o.authorized_by?.trim()) return 'override has no authorized_by';
+  if (!o.reason?.trim()) return 'override has no reason';
+  const at = Date.parse(String(o.authorized_at ?? ''));
+  if (!Number.isFinite(at)) return 'override has no valid authorized_at';
+  if (at > now.getTime() + 60_000) return 'override authorized_at is in the future';
+  if (now.getTime() - at > SIZE_OVERRIDE_MAX_AGE_DAYS * 86_400_000) return `override is older than ${SIZE_OVERRIDE_MAX_AGE_DAYS} days`;
+  if (!o.expected || !Array.isArray(o.expected.recipients) || !Array.isArray(o.expected.pages)) return 'override has no expected ranges';
+  return null;
+}
+
+/**
+ * Step 6 (pure). Plausibility: is this build a believable successor to what is live?
+ * Validation proves a build is internally coherent; a build that halves the corpus can be
+ * perfectly valid and still catastrophic to promote.
+ *
+ * Checks BOTH recipients and pages against the live generation. Beyond TOLERANCE, only a valid
+ * override on THIS job, whose expected ranges contain the new counts, lets it through.
+ */
+export function evaluatePlausibility(
+  live: GenerationSize | null,
+  next: GenerationSize,
+  job: { source_version: string; size_override?: unknown },
+  now: Date = new Date(),
+): PlausibilityResult {
+  const driftPct = live
+    ? { recipients: pct(next.recipients, live.recipients), pages: pct(next.pages, live.pages) }
+    : { recipients: null, pages: null };
+  const record: PlausibilityResult['record'] = {
+    live, next, driftPct,
+    tolerancePct: { recipients: TOLERANCE.recipientsPct, pages: TOLERANCE.pagesPct },
+    override: null,
+  };
+  if (!live || live.pages === 0) return { ok: true, usedOverride: false, record }; // first build
+
+  const over: string[] = [];
+  if (Math.abs(driftPct.recipients ?? 0) > TOLERANCE.recipientsPct)
+    over.push(`recipients moved ${driftPct.recipients!.toFixed(1)}% (${live.recipients} → ${next.recipients})`);
+  if (Math.abs(driftPct.pages ?? 0) > TOLERANCE.pagesPct)
+    over.push(`pages moved ${driftPct.pages!.toFixed(1)}% (${live.pages} → ${next.pages})`);
+  if (over.length === 0) return { ok: true, usedOverride: false, record };
+
+  const why = overrideRejection(job.size_override, job.source_version, now);
+  if (why) {
+    return { ok: false, usedOverride: false, record, reason: `${over.join('; ')}; tolerance ±${TOLERANCE.recipientsPct}%/${TOLERANCE.pagesPct}% (${why})` };
   }
-  return { ok: true };
+  const o = job.size_override as SizeOverride;
+  if (!inRange(next.recipients, o.expected.recipients) || !inRange(next.pages, o.expected.pages)) {
+    return {
+      ok: false, usedOverride: false, record,
+      reason: `${over.join('; ')}; outside the authorized ranges (recipients ${JSON.stringify(o.expected.recipients)}, pages ${JSON.stringify(o.expected.pages)})`,
+    };
+  }
+  record.override = o;
+  return { ok: true, usedOverride: true, record };
+}
+
+/**
+ * Step 6. Size of the generation production is serving NOW: resolved through the active
+ * pointer, never `lifecycle='live'` + DATA_VERSION (the worker's versions never equal
+ * DATA_VERSION, so the old comparison counted 0 live rows and always passed).
+ * Page 1 exists exactly once per recipient, so its count is the recipient count.
+ */
+export async function readLiveGenerationSize(): Promise<GenerationSize | null> {
+  const supa = db();
+  const { data: ptr, error: ptrErr } = await supa
+    .from('awards_active_version').select('active_version').eq('id', 1).limit(1).maybeSingle();
+  if (ptrErr) throw new Error(`active pointer unreadable: ${ptrErr.message}`);
+  if (!ptr?.active_version) return null;
+  const [pages, recipients] = await Promise.all([
+    supa.from('awards_serving_pages').select('id', { count: 'exact', head: true })
+      .eq('data_version', ptr.active_version),
+    supa.from('awards_serving_pages').select('id', { count: 'exact', head: true })
+      .eq('data_version', ptr.active_version).eq('page_number', 1),
+  ]);
+  if (pages.error || recipients.error) {
+    throw new Error(`live generation size unreadable: ${(pages.error ?? recipients.error)!.message}`);
+  }
+  return { recipients: recipients.count ?? 0, pages: pages.count ?? 0 };
+}
+
+export async function checkPlausibility(
+  next: GenerationSize,
+  job: { source_version: string; size_override?: unknown },
+): Promise<PlausibilityResult> {
+  return evaluatePlausibility(await readLiveGenerationSize(), next, job);
+}
+
+// ── coverage: never silently drop a contractor production serves ──────────────────────────
+
+/** A served contractor absent from staging is acceptable only for one of these reasons. */
+export type RemovalReason = 'not-a-rollup' | 'not-canonical-for-slug' | 'no-qualifying-awards' | 'unexplained';
+
+/** Explained removals above this share of the active generation still stop for review. */
+export const REMOVAL_REVIEW_PCT = 2;
+
+export interface ServedRecipients {
+  activeVersion: string | null;
+  previousVersion: string | null;
+  active: Set<string>;
+  previous: Set<string>;
+  /** active ∪ previous, sorted: what the build retains. */
+  retain: string[];
+}
+
+async function readPage1Recipients(version: string): Promise<string[]> {
+  const supa = db();
+  const read = await readAllPages<{ recipient_uei: string }>(() =>
+    supa.from('awards_serving_pages').select('recipient_uei')
+      .eq('data_version', version).eq('page_number', 1)
+      // Unique within a version (one page 1 per recipient), so range pagination is exact.
+      .order('recipient_uei', { ascending: true }) as never,
+  );
+  if (read.error || !read.exhausted) throw new Error(`served recipients unreadable for ${version}: ${read.error ?? 'incomplete read'}`);
+  return read.rows.map((r) => r.recipient_uei);
+}
+
+/** Contractors the active and previous production generations serve. Throws if unreadable. */
+export async function readServedRecipients(): Promise<ServedRecipients> {
+  const { data: ptr, error } = await db()
+    .from('awards_active_version').select('active_version, previous_version').eq('id', 1).limit(1).maybeSingle();
+  if (error) throw new Error(`active pointer unreadable: ${error.message}`);
+  const activeVersion = ptr?.active_version ?? null;
+  const previousVersion = ptr?.previous_version ?? null;
+  const active = new Set(activeVersion ? await readPage1Recipients(activeVersion) : []);
+  const previous = new Set(previousVersion ? await readPage1Recipients(previousVersion) : []);
+  return { activeVersion, previousVersion, active, previous, retain: [...new Set([...active, ...previous])].sort() };
+}
+
+/** BigQuery rejects an untyped empty array parameter; a sentinel no UEI can equal avoids that. */
+export const retainParam = (retain: string[]) => (retain.length ? retain : ['__none__']);
+
+/**
+ * Why each removed contractor fell out, VERIFIED against the warehouse, not inferred:
+ * not a rollup any more (merged/renamed), no longer the canonical owner of its slug, or a
+ * canonical rollup with zero positive-obligation actions across its child UEIs. A removed
+ * contractor that still has qualifying actions is 'unexplained'.
+ */
+export async function classifyRemovals(removed: string[]): Promise<Map<string, RemovalReason>> {
+  const out = new Map<string, RemovalReason>();
+  if (removed.length === 0) return out;
+  const rows = await bqQuery<{ rollup_uei: string; slug_rank: number; positive_actions: number }>({
+    query: `
+      WITH rollups AS (
+        SELECT rollup_uei, child_ueis, total_obligated, ${COMPUTED_SLUG_SQL('rollup_name')} AS slug
+        FROM \`market-assasin.usaspending.recipients_rollup_merged\`
+        WHERE rollup_name IS NOT NULL AND rollup_name != ''
+      ),
+      ranked AS (
+        SELECT rollup_uei, child_ueis,
+          ROW_NUMBER() OVER (PARTITION BY slug ORDER BY total_obligated DESC) AS slug_rank
+        FROM rollups
+      ),
+      hit AS (SELECT * FROM ranked WHERE rollup_uei IN UNNEST(@removed)),
+      ueis AS (SELECT DISTINCT h.rollup_uei, u FROM hit h, UNNEST(h.child_ueis) u)
+      SELECT h.rollup_uei, h.slug_rank,
+        (SELECT COUNTIF(a.obligation_amount > 0) FROM \`market-assasin.usaspending.awards\` a
+          JOIN ueis x ON a.recipient_uei = x.u WHERE x.rollup_uei = h.rollup_uei) AS positive_actions
+      FROM hit h`,
+    params: { removed },
+    maximumBytesBilled: String(MAX_BYTES_BILLED),
+    bulkJob: 'awards-build-coverage-check',
+    labels: bqJobOptions({ feature: 'awards-serving', tool: 'awards-build-worker', queryFamily: 'coverage-check' }).labels,
+  });
+  const byUei = new Map(rows.map((r) => [r.rollup_uei, r]));
+  for (const uei of removed) {
+    const r = byUei.get(uei);
+    if (!r) out.set(uei, 'not-a-rollup');
+    else if (Number(r.slug_rank) > 1) out.set(uei, 'not-canonical-for-slug');
+    else if (Number(r.positive_actions) === 0) out.set(uei, 'no-qualifying-awards');
+    else out.set(uei, 'unexplained');
+  }
+  return out;
+}
+
+export interface CoverageReport {
+  ok: boolean;
+  reason?: string;
+  retained: number;
+  added: number;
+  removed: number;
+  restoredFromPrevious: number;
+  removedByReason: Partial<Record<RemovalReason, number>>;
+  removedSample: Array<{ recipient_uei: string; reason: RemovalReason }>;
+  pages: { live: number | null; staging: number; delta: number | null };
+}
+
+/**
+ * Pure. Staging vs the active generation: retained / added / removed, every removal with its
+ * verified reason. Promotion stops on ANY unexplained removal, and on explained removals above
+ * REMOVAL_REVIEW_PCT of the active generation (a mass merge deserves a human look).
+ */
+export function compareCoverage(
+  served: Pick<ServedRecipients, 'active' | 'previous'>,
+  staging: Set<string>,
+  reasons: Map<string, RemovalReason>,
+  pages: { live: number | null; staging: number },
+): CoverageReport {
+  let retained = 0;
+  for (const u of served.active) if (staging.has(u)) retained++;
+  let added = 0;
+  let restoredFromPrevious = 0;
+  for (const u of staging) {
+    if (!served.active.has(u)) {
+      added++;
+      if (served.previous.has(u)) restoredFromPrevious++;
+    }
+  }
+  const removedList = [...served.active].filter((u) => !staging.has(u)).sort();
+  const removedByReason: Partial<Record<RemovalReason, number>> = {};
+  for (const u of removedList) {
+    const r = reasons.get(u) ?? 'unexplained';
+    removedByReason[r] = (removedByReason[r] ?? 0) + 1;
+  }
+  const report: CoverageReport = {
+    ok: true, retained, added, removed: removedList.length, restoredFromPrevious, removedByReason,
+    removedSample: removedList.slice(0, 50).map((u) => ({ recipient_uei: u, reason: reasons.get(u) ?? 'unexplained' })),
+    pages: { live: pages.live, staging: pages.staging, delta: pages.live === null ? null : pages.staging - pages.live },
+  };
+  const unexplained = removedByReason.unexplained ?? 0;
+  if (unexplained > 0) {
+    return { ...report, ok: false, reason: `${unexplained} served contractor(s) removed with qualifying award data (unexplained)` };
+  }
+  const cap = (served.active.size * REMOVAL_REVIEW_PCT) / 100;
+  if (served.active.size > 0 && removedList.length > cap) {
+    return { ...report, ok: false, reason: `${removedList.length} served contractors removed (> ${REMOVAL_REVIEW_PCT}% of ${served.active.size}); review before promoting` };
+  }
+  return report;
 }
 
 export async function alert(subject: string, html: string): Promise<void> {

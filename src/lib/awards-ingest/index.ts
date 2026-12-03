@@ -2,12 +2,15 @@ export * from './awards-schema';
 export * from './acquisition-poll';
 export * from './clocks';
 export * from './cohort-completeness';
+export * from './completeness-gate';
 export * from './csv-first-record';
 export * from './csv-validate';
 export * from './ingest-window';
+export * from './job-bytes';
 export * from './merge-sql';
 export * from './pipeline';
 export * from './post-apply-verify';
+export * from './source-counts';
 export * from './split-member-lead';
 export * from './staging-errors';
 export * from './staging-load';
@@ -23,3 +26,4 @@ export function shouldFailWhenEmailFails(input: {
 }): boolean {
   return input.staleCount > 0 && input.notify && !input.emailOk;
 }
+export * from './advancement';

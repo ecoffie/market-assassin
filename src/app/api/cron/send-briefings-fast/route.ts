@@ -17,11 +17,13 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { authorizeCronRequest } from '@/lib/cron/cron-request-auth';
 import { createClient } from '@supabase/supabase-js';
 import { fetchSamOpportunitiesFromCache, fetchSamOpportunityNoticeSummaryFromCache } from '@/lib/briefings/pipelines/sam-gov';
 import { buildSamGreenBriefing, generateSamGreenEmailHtml } from '@/lib/briefings/delivery/sam-green-email-template';
 import { applyOpenAlertMode, filterMarketToSavedIndustry } from '@/lib/alerts/open-contract-d';
 import { alertModeFromAggregated } from '@/lib/alerts/alert-mode';
+import { openSearchFailureReason } from '@/lib/alerts/open-search-failure';
 import { getMindyFeedbackSignals } from '@/lib/mindy/feedback-scoring';
 import {
   recordBriefingProgramDelivery,
@@ -30,6 +32,7 @@ import {
 import { sendEmail } from '@/lib/send-email';
 import { logToolError, recordToolSuccess, ToolNames, ErrorTypes } from '@/lib/tool-errors';
 import { createEmailTrackingToken } from '@/lib/engagement';
+import { isInternalTestAccount } from '@/lib/mindy/campaign-exclusions';
 
 // Process up to 200 users per cron run (~150ms each = 30 seconds total)
 // Increased from 100 to ensure all 958+ users are covered in 10 cron runs
@@ -65,21 +68,11 @@ export async function GET(request: NextRequest) {
   const testEmail = request.nextUrl.searchParams.get('email');
   const isTest = request.nextUrl.searchParams.get('test') === 'true';
 
-  // Verify cron secret
-  const isVercelCron = request.headers.get('x-vercel-cron') === '1';
-  const authHeader = request.headers.get('authorization');
-  const hasCronSecret = authHeader === `Bearer ${process.env.CRON_SECRET}`;
-
-  if (!isVercelCron && !hasCronSecret && !(testEmail && isTest)) {
-    if (process.env.NODE_ENV === 'production') {
-      return NextResponse.json({
-        message: 'Send Briefings (Fast) - GREEN SAM.gov Format',
-        description: 'Fetches SAM.gov cache, sends GREEN active solicitations email',
-        schedule: '7 AM UTC daily',
-        capacity: '500+ users per run',
-      });
-    }
-  }
+  // AUTH: the CRON_SECRET bearer (sent by /api/cron/dispatch) for any run; ?test=true also
+  // accepts verified admin auth. ?email= is only a test FILTER, never authorization, and
+  // x-vercel-cron is client-supplied, so it is not trusted. Rejected before any LLM call or send.
+  const cronAuth = await authorizeCronRequest(request, { isTest });
+  if (!cronAuth.ok) return cronAuth.response;
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let _supabase: any = null;
@@ -108,6 +101,10 @@ export async function GET(request: NextRequest) {
     const audienceResolution = await resolveBriefingAudience(getSupabase());
     let usersToProcess = audienceResolution.users;
     const activeCohortId = audienceResolution.activeCohort?.id || null;
+
+    // Internal test accounts never receive a scheduled briefing; an explicit
+    // ?email= QA run below can still reach one on purpose.
+    if (!testEmail) usersToProcess = usersToProcess.filter(u => !isInternalTestAccount(u.email));
 
     // Filter to test email if specified
     if (testEmail) {
@@ -196,6 +193,34 @@ export async function GET(request: NextRequest) {
           savedNaics: userNaics,
         });
 
+        const noticeSummary = samResult.queryStatus === 'error' ? null : await fetchSamOpportunityNoticeSummaryFromCache({
+          naicsCodes: userNaics.slice(0, 10),
+          pscCodes: userPsc.slice(0, 10),
+          keywords: userKeywords.slice(0, 10),
+          states: userStates.slice(0, 10),
+        });
+        if (!noticeSummary || noticeSummary.complete === false) {
+          const reason = openSearchFailureReason(noticeSummary
+            ? { code: 'notice_summary_incomplete', message: 'SAM notice summary could not be completed' }
+            : samResult.queryError);
+          briefingsFailed++;
+          errors.push(`${user.email}: ${reason}`);
+          // No market was measured. A failed row remains eligible under the sent/skipped dedup guard.
+          const { error: logError } = await getSupabase().from('briefing_log').upsert({
+            user_email: user.email,
+            briefing_date: today,
+            briefing_type: 'daily',
+            briefing_content: { message: reason },
+            tools_included: ['sam_cache_green', 'open_search_failed'],
+            delivery_status: 'failed',
+            error_message: reason,
+            created_at: new Date().toISOString(),
+          }, { onConflict: 'user_email,briefing_date,briefing_type' });
+          if (logError) console.error('[SendBriefingsFast] Could not record failed SAM search:', logError.message);
+          await queueForRetry(getSupabase(), user.email, userNaics, reason, today);
+          continue;
+        }
+
         const appliedOpen = applyOpenAlertMode(
           {
             rows: samResult.opportunities,
@@ -214,13 +239,6 @@ export async function GET(request: NextRequest) {
         if (industry.droppedOffIndustry > 0) {
           console.log(`[SendBriefingsFast] ${user.email}: dropped ${industry.droppedOffIndustry} off-industry rows`);
         }
-
-        const noticeSummary = await fetchSamOpportunityNoticeSummaryFromCache({
-          naicsCodes: userNaics.slice(0, 10),
-          pscCodes: userPsc.slice(0, 10),
-          keywords: userKeywords.slice(0, 10),
-          states: userStates.slice(0, 10), // Filter by user's location_states
-        });
 
         if (matchedOpportunities.length === 0) {
           noOpportunitiesCount++;

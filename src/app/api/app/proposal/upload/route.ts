@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireMIAuthSession } from '@/lib/two-factor-session';
+import { isProEmail, proRequiredResponse } from '@/lib/access/require-pro';
 import { resolveActiveWorkspace, clientNotificationEmail } from '@/lib/app/workspace';
 import { createClient } from '@supabase/supabase-js';
+import { inferKind, extractByKind, type ExtractResult } from '@/lib/documents/extract';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -18,63 +20,6 @@ function getSupabase() {
   return _supabase;
 }
 
-type ExtractResult = {
-  text: string;
-  pageCount?: number;
-};
-
-async function extractPdf(buffer: Buffer): Promise<ExtractResult> {
-  const { PDFParse } = await import('pdf-parse');
-  const parser = new PDFParse({ data: new Uint8Array(buffer) });
-  try {
-    const result = await parser.getText();
-    return { text: result.text || '', pageCount: result.total };
-  } finally {
-    await parser.destroy().catch(() => {});
-  }
-}
-
-async function extractDocx(buffer: Buffer): Promise<ExtractResult> {
-  const mammoth = await import('mammoth');
-  const result = await mammoth.extractRawText({ buffer });
-  return { text: result.value || '' };
-}
-
-// Pricing schedules are usually .xlsx (Eric: "we DID support xlsx, what
-// changed?"). The xlsx lib is already a dependency; flatten every sheet to text
-// (CSV per sheet) so pricing line items + CLINs become readable.
-async function extractXlsx(buffer: Buffer): Promise<ExtractResult> {
-  const XLSX = await import('xlsx');
-  const wb = XLSX.read(buffer, { type: 'buffer' });
-  const parts: string[] = [];
-  for (const sheetName of wb.SheetNames) {
-    const sheet = wb.Sheets[sheetName];
-    const csv = XLSX.utils.sheet_to_csv(sheet, { blankrows: false });
-    if (csv.trim()) parts.push(`### Sheet: ${sheetName}\n${csv}`);
-  }
-  return { text: parts.join('\n\n') };
-}
-
-function inferKind(name: string, mime: string): 'pdf' | 'docx' | 'txt' | 'xlsx' | null {
-  const lower = name.toLowerCase();
-  if (mime === 'application/pdf' || lower.endsWith('.pdf')) return 'pdf';
-  if (
-    mime === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ||
-    lower.endsWith('.docx')
-  ) {
-    return 'docx';
-  }
-  if (
-    mime === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' ||
-    mime === 'application/vnd.ms-excel' ||
-    lower.endsWith('.xlsx') || lower.endsWith('.xls')
-  ) {
-    return 'xlsx';
-  }
-  if (mime === 'text/plain' || lower.endsWith('.txt')) return 'txt';
-  return null;
-}
-
 export async function POST(request: NextRequest) {
   const email = request.nextUrl.searchParams.get('email');
   if (!email) {
@@ -83,6 +28,8 @@ export async function POST(request: NextRequest) {
 
   const authSession = requireMIAuthSession(request, email);
   if (!authSession.ok) return authSession.response;
+  // The proposal workspace is a Pro feature (owner decision 2026-11-13).
+  if (!(await isProEmail(authSession.session.email))) return proRequiredResponse();
   // Coach Mode: the pursuit + uploaded doc belong to the ACTIVE CLIENT, so the
   // ownership check + document rows must key on the client (else the client's
   // pursuit fails the ownership check and the doc never attaches).
@@ -122,11 +69,7 @@ export async function POST(request: NextRequest) {
   const buffer = Buffer.from(await file.arrayBuffer());
 
   try {
-    let extract: ExtractResult;
-    if (kind === 'pdf') extract = await extractPdf(buffer);
-    else if (kind === 'docx') extract = await extractDocx(buffer);
-    else if (kind === 'xlsx') extract = await extractXlsx(buffer);
-    else extract = { text: buffer.toString('utf-8') };
+    const extract: ExtractResult = await extractByKind(kind, buffer);
 
     const text = (extract.text || '').trim();
 

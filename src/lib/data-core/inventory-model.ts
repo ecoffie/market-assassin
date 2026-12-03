@@ -30,6 +30,8 @@
  *   passthrough          — fetched live, not persisted. NEVER a record count.
  */
 
+import { classifyGaoFreshness, type GaoClocks } from '@/lib/institute/source-clocks';
+
 export type DatasetKind =
   | 'source_corpus'
   | 'derived_intelligence'
@@ -99,6 +101,11 @@ export interface InstanceFreshness {
 
 export interface Freshness {
   state: FreshnessState;
+  /**
+   * Structured ingest health where a producer publishes its own clocks (today: the award
+   * warehouse). Kept separate from `detail` so a visual can plot lag without parsing prose.
+   */
+  ingest?: { status: string; sourceAgeDays: number | null; runAgeDays: number | null; staleAfterDays: number };
   /** The data's own clock (last advance / last sync / file date). null = unknown. */
   asOf: string | null;
   /** Which clock `asOf` and `state` were read from — never implied. */
@@ -156,6 +163,12 @@ export interface InventoryDataset {
   /** Upstream publisher ids (keys of UPSTREAM_PUBLISHERS). Empty for internal corpora. */
   upstreams: string[];
   provenance: string;
+  /**
+   * Keys of the datasets this one is BUILT FROM (derived intelligence and indexes only).
+   * Drives the transformation view; a test asserts every key exists. Not a claim that
+   * every parent record flows into the child.
+   */
+  derivedFrom?: string[];
   proseAttributions?: ProseAttribution[];
   note?: string;
 }
@@ -185,6 +198,8 @@ export const UPSTREAM_PUBLISHERS: Record<string, { name: string; kind: 'external
   gsa_calc: { name: 'GSA CALC+', kind: 'external' },
   sec_edgar: { name: 'SEC EDGAR', kind: 'external' },
   federal_register: { name: 'Federal Register', kind: 'external' },
+  jsearch: { name: 'JSearch (RapidAPI) — aggregated private-sector job postings', kind: 'external' },
+  usajobs: { name: 'USAJobs (OPM) — federal job postings', kind: 'external' },
   govcon_giants: { name: 'GovCon Giants (internal teaching, podcast, proposal corpus)', kind: 'internal' },
 };
 
@@ -303,8 +318,17 @@ export function inventoryViolations(datasets: InventoryDataset[]): string[] {
     if (d.grain === 'transaction' && d.kind !== 'source_corpus') {
       v.push(`${d.key}: transaction grain is only meaningful on a source corpus`);
     }
+    if ((d.kind === 'derived_intelligence' || d.kind === 'derived_index') && d.derivedFrom === undefined) {
+      v.push(`${d.key}: a ${d.kind} dataset must declare derivedFrom (use [] when built from a live API)`);
+    }
     if (d.surface.state === 'withheld' && d.surface.tools.length > 0) {
       v.push(`${d.key}: a withheld dataset cannot list customer tools`);
+    }
+  }
+  const known = new Set(datasets.map((d) => d.key));
+  for (const d of datasets) {
+    for (const parent of d.derivedFrom ?? []) {
+      if (!known.has(parent)) v.push(`${d.key}: derivedFrom references unknown dataset ${parent}`);
     }
   }
   return v;
@@ -327,12 +351,76 @@ export function mapSourceState(sourceState: string | null | undefined): Freshnes
   }
 }
 
+/**
+ * Display freshness for one control-plane instance — refuses false greens.
+ *
+ * Measured 2026-11-18: dibbs_dla_flat_files / sam_opportunities_sam_gov /
+ * grants_gov_api / forecast_dhs_apfs / forecast_doe_osbp all stored
+ * source_state=current with NULL last_verified_ingest AND last_data_advance
+ * while DIBBS sync was disabled. `current` without an advancement clock is
+ * UNKNOWN; a disabled producer can never read CURRENT (STALE at best).
+ *
+ * Distinguishes last-attempt (scheduleTruth / last_poll) from last-real-data
+ * (last_data_advance / last_verified_ingest) — this function only grants CURRENT
+ * when a data clock exists.
+ */
+/**
+ * One rule for every surface: a disabled collector is never CURRENT.
+ * A recent last_verified_ingest does not override a disabled producer.
+ */
+export function freshnessStateForCollector(
+  state: FreshnessState,
+  producerEnabled: boolean | null | undefined,
+): FreshnessState {
+  if (producerEnabled === false && state === 'CURRENT') return 'STALE';
+  return state;
+}
+
+export const DISABLED_COLLECTOR_WARNING =
+  'Collector is disabled. A past ingest does not make this feed current.';
+
+export function honestInstanceState(input: {
+  sourceState: string | null | undefined;
+  lastVerifiedIngest?: string | null;
+  lastDataAdvance?: string | null;
+  producerEnabled?: boolean | null;
+}): FreshnessState {
+  if (input.producerEnabled === false) {
+    return freshnessStateForCollector(mapSourceState(input.sourceState), false);
+  }
+  const mapped = mapSourceState(input.sourceState);
+  if (mapped === 'CURRENT') {
+    const hasProof = Boolean(input.lastVerifiedIngest || input.lastDataAdvance);
+    if (!hasProof) return 'UNKNOWN';
+  }
+  return mapped;
+}
+
 const SEVERITY: FreshnessState[] = ['UNREACHABLE', 'STALE', 'UNKNOWN', 'CURRENT'];
 
 /** A multi-feed dataset is only as fresh as its worst feed — never averaged away. */
 export function worstState(states: FreshnessState[]): FreshnessState {
   for (const s of SEVERITY) if (states.includes(s)) return s;
   return 'UNKNOWN';
+}
+
+/**
+ * Corpus tile for a dataset that is several feeds.
+ *
+ * UNREACHABLE only when every monitored feed is unreachable (or the only
+ * non-dead feeds are UNKNOWN — we have not proved anything is alive).
+ * A living feed (CURRENT or STALE) beside an unreachable sibling is STALE:
+ * the dead feed is named in the tile detail, and the corpus is not painted
+ * as if the stored rows cannot be read. Never CURRENT while any feed is
+ * unreachable. Never a zero.
+ */
+export function corpusFreshness(states: FreshnessState[]): FreshnessState {
+  if (!states.length) return 'UNKNOWN';
+  const living = states.some((s) => s === 'CURRENT' || s === 'STALE');
+  const dead = states.some((s) => s === 'UNREACHABLE');
+  if (dead && !living) return 'UNREACHABLE';
+  if (dead && living) return 'STALE';
+  return worstState(states);
 }
 
 export function summarizeStates(states: FreshnessState[]): string {
@@ -342,9 +430,156 @@ export function summarizeStates(states: FreshnessState[]): string {
 }
 
 /**
+ * Contractor + federal job postings.
+ *
+ * Federal openings on /jobs and search_govcon_jobs are a live USAJobs read
+ * (Eric, 2026-11-09) whenever the persisted mirror is empty or has no
+ * last_seen_at. That path is live, not stale, and a mirror of 0 is not the
+ * customer job count. A mirror that is actually serving keeps its data clock.
+ */
+export function classifyJobPostingHealth(input: {
+  held: number | null;
+  asOf: string | null;
+  cadenceHours: number;
+  now: Date;
+}): {
+  state: FreshnessState;
+  stored: number | null;
+  headlineContribution: number | null;
+  basis: string;
+  detail: string;
+  mirrorRows: number | null;
+} {
+  const serving = input.held != null && input.held > 0 && !!input.asOf;
+  if (!serving) {
+    const detail = input.held == null
+      ? 'Persisted mirror unmeasured. That is not zero jobs.'
+      : input.held === 0
+        ? 'Persisted mirror holds 0 rows. Customers are not shown that as the job count; federal openings are read live.'
+        : 'Persisted mirror has rows but no last_seen_at. Customer federal jobs stay the live query.';
+    return {
+      state: 'PASSTHROUGH',
+      stored: null,
+      headlineContribution: null,
+      basis: 'Customer federal jobs are a live USAJobs query (6h cache) via /jobs and search_govcon_jobs. The persisted mirror is not the serving clock.',
+      detail,
+      mirrorRows: input.held,
+    };
+  }
+  return {
+    state: timestampState(input.asOf, input.cadenceHours, input.now),
+    stored: input.held,
+    headlineContribution: input.held,
+    basis: 'MAX(contractor_job_postings.last_seen_at)',
+    detail: 'Persisted mirror is serving. The live USAJobs read remains the fallback when this mirror is empty.',
+    mirrorRows: input.held,
+  };
+}
+
+/**
+ * DoD SBIR/STTR health. A down source is UNREACHABLE (degraded). A failed
+ * count is UNKNOWN, never a manufactured zero. The collector stays enabled.
+ */
+export function classifyDodSbirHealth(input: {
+  held: number | null;
+  httpStatus: number | null;
+  runStatus: string | null;
+}): { state: FreshnessState; detail: string } {
+  const down = input.httpStatus === 503
+    || input.httpStatus === 502
+    || input.runStatus === 'error';
+  if (down) {
+    const held = input.held == null
+      ? 'Held count unmeasured — not zero.'
+      : input.held === 0
+        ? 'dod_sbir_topics holds 0 rows.'
+        : `${input.held} held rows were not advanced.`;
+    return {
+      state: 'UNREACHABLE',
+      detail: `DoD topic source degraded (DSIP public list, then sbir.gov). ${held} sync-dod-sbir stays enabled; do not park it.`,
+    };
+  }
+  if (input.held == null) {
+    return { state: 'UNKNOWN', detail: 'Held count unmeasured — not zero.' };
+  }
+  if (input.held === 0) {
+    return {
+      state: 'UNKNOWN',
+      detail: '0 rows measured and no degraded run is on record. An empty corpus is not a current feed.',
+    };
+  }
+  return {
+    state: 'UNKNOWN',
+    detail: 'Rows are held. A missing synced_at clock is not current.',
+  };
+}
+
+/**
+ * Source-backed pain points follow the GAO collector's three clocks.
+ * last_evidence_at moves only when a new claim is inserted, so a 24-hour
+ * cadence on that column calls a quiet, healthy day stale.
+ * A missing poll is UNKNOWN. A failed poll is UNREACHABLE. A poll older than
+ * the collector window is STALE. A quiet publication stretch stays CURRENT.
+ */
+export function classifySourcedClaimsFreshness(input: {
+  clocks: GaoClocks | null;
+  pollFailed: boolean;
+  evidenceAt: string | null;
+  now: Date;
+}): { state: FreshnessState; asOf: string | null; basis: string; detail: string } {
+  const judged = classifyGaoFreshness({
+    clocks: input.clocks,
+    now: input.now.toISOString(),
+    pollFailed: input.pollFailed,
+  });
+  const evidence = input.evidenceAt
+    ? `Newest claim recorded ${input.evidenceAt}. That timestamp is not the collector clock.`
+    : 'No claim timestamp is on file. That is not zero claims.';
+  const source = input.clocks?.lastSourceAdvance
+    ? `Newest observed publication date is ${input.clocks.lastSourceAdvance}.`
+    : 'No publication date is on file.';
+  const basis = 'institute-gao-sync last poll, newest GAO publication date, and newest claim. A missing poll is unknown, not stale and not zero.';
+  if (input.pollFailed) {
+    return {
+      state: 'UNREACHABLE',
+      asOf: input.clocks?.lastPoll ?? null,
+      basis,
+      detail: `The latest collector run failed. ${evidence}`,
+    };
+  }
+  if (judged.status === 'unmeasured') {
+    return {
+      state: 'UNKNOWN',
+      asOf: null,
+      basis,
+      detail: `The collector clock was not read. ${evidence}`,
+    };
+  }
+  if (judged.status === 'ingest_broken') {
+    return {
+      state: input.clocks?.lastPoll ? 'STALE' : 'UNREACHABLE',
+      asOf: input.clocks?.lastPoll ?? null,
+      basis,
+      detail: input.clocks?.lastPoll
+        ? `Last poll ${input.clocks.lastPoll} is outside the collector window. ${source} ${evidence}`
+        : `The collector poll failed. ${evidence}`,
+    };
+  }
+  return {
+    state: 'CURRENT',
+    asOf: input.clocks?.lastPoll ?? null,
+    basis,
+    detail: judged.status === 'upstream_quiet'
+      ? `The collector is polling. GAO has not published inside the quiet window. ${source} ${evidence}`
+      : `The collector polled and the publication date is inside the quiet window. ${source} ${evidence}`,
+  };
+}
+
+/**
  * Freshness from a data timestamp and the producer's cadence. With no known cadence
  * the age cannot be judged, so the state is UNKNOWN (the date is still shown).
  */
+
 export function timestampState(
   asOf: string | null,
   cadenceHours: number | null,

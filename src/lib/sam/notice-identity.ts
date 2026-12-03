@@ -20,14 +20,35 @@ export function normalizeNoticeUuid(s: string): string | null {
   return t.length === 32 && /^[a-f0-9]{32}$/.test(t) ? t : null;
 }
 
-/** Calendar-day comparison. Timezone/offset noise is not a real deadline change. */
+const ET_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' });
+
+/** A timestamp that names an instant: date + time + an explicit zone (Z or ±hh:mm). */
+const INSTANT_RE = /^\s*\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?\s*(Z|[+-]\d{2}(:?\d{2})?)\s*$/i;
+
+/**
+ * Calendar-day comparison. Timezone/offset noise is not a real deadline change.
+ *
+ * The day is the US EASTERN calendar day of the instant (federal business day), never the UTC date: a deadline
+ * stored as 2026-12-17T01:00:00Z is 8:00 PM ET on Dec 16, and reading it as Dec 17 flagged a false conflict
+ * against a notice that said Dec 16 (29 Palms, N6247327R0011, 2026-11-28). A date-only value, or a time with no
+ * zone, is taken as written (its zone is unknown, so it is not shifted).
+ */
 export function deadlineDay(value: string | null | undefined): string | null {
   if (!value) return null;
-  const m = String(value).match(/(\d{4}-\d{2}-\d{2})/);
+  const v = String(value);
+  if (INSTANT_RE.test(v)) {
+    // Postgres may render the offset as +00 (no minutes); JS needs +00:00.
+    const d = new Date(v.trim().replace(' ', 'T').replace(/\s+/g, '').replace(/([+-]\d{2})$/, '$1:00'));
+    if (!Number.isNaN(d.getTime())) return ET_DAY.format(d);
+  }
+  const m = v.match(/(\d{4}-\d{2}-\d{2})/);
   if (m) return m[1];
-  const d = new Date(value);
+  // Anything else ("December 17, 2026", "12/17/2026") is a WRITTEN date with no zone: JS parses it as local
+  // midnight, so read the local date parts back — never shift it through a timezone (that would turn Dec 17 into
+  // Dec 16, the same bug in reverse), and never toISOString() (it shifts on a server east of UTC).
+  const d = new Date(v);
   if (Number.isNaN(d.getTime())) return null;
-  return d.toISOString().slice(0, 10);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 export function deadlinesConflict(a: string | null | undefined, b: string | null | undefined): boolean {

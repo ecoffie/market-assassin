@@ -21,7 +21,21 @@
  * isolation guarantee is auditable in one place.
  */
 
-import { loadVaultContext } from '@/lib/proposal/loaders';
+import { loadVaultContext, ALL_VAULT_SECTIONS } from '@/lib/proposal/loaders';
+import { vaultEmailFor, WORKSPACE_UNCONFIRMED_NOTE, type ChatActingScope } from '@/lib/chat/chat-acting-scope';
+import { matchRequirementsToEvidence } from '@/lib/proposal/evidence-match';
+import { parseRetrieveArgs, retrieveVault, RETRIEVAL_POOL_LIMITS, type VaultRetrievalDeps } from './vault-retrieval';
+import { visiblePipelineRows, pipelineCounts, type PipelineCounts, type PipelineVisibilityRow } from '@/lib/pipeline/visibility';
+
+/** Production retrieval deps: the shared loader (all sections) + the shared hybrid matcher. */
+const defaultVaultDeps: VaultRetrievalDeps = {
+  loadVault: (email) => loadVaultContext(email, 'exec_summary', { sections: ALL_VAULT_SECTIONS, limits: RETRIEVAL_POOL_LIMITS }),
+  matchEvidence: async (email, query) => {
+    // useRerank:false keeps this a retrieval step (no LLM call). One "requirement" = the question.
+    const [res] = await matchRequirementsToEvidence(email, [{ id: 'q', requirement: query }], { useRerank: false, topN: 12 });
+    return res?.evidence ?? [];
+  },
+};
 
 // The subset of the Supabase client surface these tools use. Kept structural so
 // tests can pass a stub without importing the real client.
@@ -74,8 +88,23 @@ export const TIER0_TOOL_DEFS = [
     function: {
       name: 'search_my_vault',
       description:
-        "Return the signed-in user's OWN Vault: their company identity, past performance (contracts/CPARS), and capability library. Call this when they ask about their own experience, past performance, capabilities, or want you to reference their real record when drafting.",
-      parameters: { type: 'object', properties: {}, required: [], additionalProperties: false },
+        "Retrieve records from the signed-in user's OWN Vault (company identity, past performance/CPARS, capability library, team and key personnel) that are relevant to the question. Pass `query` with what the user is asking about in their words (e.g. 'DLA spare parts', 'cybersecurity past performance', 'who is cleared'); only the matching records come back. Without `query` you get an overview (identity summary, counts and titles), not full records. If nothing matches, say so; never substitute unrelated records.",
+      parameters: {
+        type: 'object',
+        properties: {
+          query: {
+            type: 'string',
+            description: "What the user is asking about, in their words. Used to pick the relevant Vault records.",
+          },
+          sections: {
+            type: 'array',
+            items: { type: 'string', enum: ['past_performance', 'capabilities', 'team'] },
+            description: 'Optional: only these record sections.',
+          },
+        },
+        required: [],
+        additionalProperties: false,
+      },
     },
   },
 ];
@@ -84,7 +113,40 @@ export const TIER0_TOOL_NAMES = new Set(TIER0_TOOL_DEFS.map((t) => t.function.na
 
 const PIPELINE_STAGES = new Set(['tracking', 'pursuing', 'bidding', 'submitted', 'won', 'lost']);
 
-interface PipelineRow {
+/** Items returned to the model (deadline-first). The total is counted separately and never capped. */
+export const PIPELINE_ITEM_CAP = 25;
+/** Rows in scope read for the visibility rule + counts. A full page leaves the counts unknown. */
+const PIPELINE_SCAN_CAP = 2000;
+
+/**
+ * Pure. total / showing / stage_counts / active_total / completed_total for get_my_pipeline.
+ * Unknown is never zero: a failed or missing count leaves total null unless the item list itself was not capped.
+ */
+export function pipelineTotals(shown: number, counts: PipelineCounts | null, scopeKind: 'own' | 'client' = 'own'): Record<string, unknown> {
+  // Own scope reads only the user's own rows; the Pipeline page also shows team-workspace pursuits. Say so on every
+  // count, so a lower number is never presented as the page's total (Agent 4, 2026-11-28).
+  const whose = scopeKind === 'client' ? "This client workspace's pursuits" : 'Your own pursuits';
+  const gap = scopeKind === 'client' ? '' : ' Team-workspace pursuits, if you have any, are counted only on the Pipeline page.';
+  if (!counts) {
+    return {
+      total: null, showing: shown, truncated: null, stage_counts: null, active_total: null, completed_total: null,
+      count_note: `${whose}: showing ${shown} (soonest deadlines first). The total and stage breakdown could not be counted — do not state a total or per-stage counts; point to the Pipeline page for them.`,
+    };
+  }
+  return {
+    total: counts.total,
+    showing: shown,
+    truncated: counts.total > shown,
+    stage_counts: counts.stage_counts,
+    active_total: counts.active_total,
+    completed_total: counts.completed_total,
+    count_note: counts.total > shown
+      ? `${whose}: showing ${shown} of ${counts.total} (soonest deadlines first; ${counts.active_total} active, ${counts.completed_total} completed), counted the way the Pipeline page counts (duplicates and archived pursuits excluded).${gap} Use total, stage_counts, active_total and completed_total — never the number of items.`
+      : `${whose}: all ${counts.total} are listed (${counts.active_total} active, ${counts.completed_total} completed; duplicates and archived pursuits excluded, as on the Pipeline page).${gap}`,
+  };
+}
+
+interface PipelineRow extends PipelineVisibilityRow {
   title?: string;
   agency?: string;
   stage?: string;
@@ -102,39 +164,74 @@ interface PipelineRow {
  * supplied and is treated as UNTRUSTED — only whitelisted, validated fields are
  * ever used, and NEVER an identity field.
  */
-export function makeTier0Tools(db: Tier0Db, email: string) {
-  const boundEmail = email; // closure — the model cannot reach or override this
+export function makeTier0Tools(
+  db: Tier0Db,
+  emailOrScope: string | ChatActingScope,
+  vaultDeps: VaultRetrievalDeps = defaultVaultDeps,
+) {
+  // Closure — the model cannot reach or override any of this. A plain email is the
+  // caller's own scope (unchanged behaviour). A coach acting in an authorized client
+  // workspace gets that client's rows ONLY (see chat-acting-scope.ts).
+  const scope: ChatActingScope =
+    typeof emailOrScope === 'string' ? { kind: 'own', email: emailOrScope } : emailOrScope;
+  const boundEmail = scope.email;
+  const workspaceNote = scope.kind === 'client' ? { workspace: 'client' as const } : {};
+  const unavailable = { ok: false, error: 'workspace_unavailable', count: 0, items: [],
+    note: WORKSPACE_UNCONFIRMED_NOTE };
 
   async function getMyPipeline(args: { stage?: unknown }): Promise<Record<string, unknown>> {
     // Validate the ONLY model-supplied field. Anything unexpected is ignored.
     const stage =
       typeof args?.stage === 'string' && PIPELINE_STAGES.has(args.stage) ? args.stage : null;
 
+    // The page's visibility fields come along so the SAME rule (src/lib/pipeline/visibility.ts) decides what counts.
     const cols =
-      'title, agency, stage, response_deadline, value_estimate, naics_code, set_aside, priority, next_action';
-    let q = db.from('user_pipeline').select(cols).eq('user_email', boundEmail);
-    // deadline-ascending so "due first" is row 0; nulls last.
-    const base = q.order('response_deadline', { ascending: true, nullsFirst: false });
-    const runnable = stage ? base.eq('stage', stage).order('response_deadline', { ascending: true, nullsFirst: false }) : base;
-    const { data, error } = await runnable.limit(25);
+      'id, notice_id, owner_email, user_email, created_at, is_archived, title, agency, stage, response_deadline, value_estimate, naics_code, set_aside, priority, next_action';
+    if (scope.kind === 'unavailable') return unavailable;
+    // Scope unchanged: client workspace = that workspace's pursuits (pipeline GET's asClient branch); otherwise the
+    // signed-in user's own rows. (The page also ORs in team-workspace rows; widening that here is an access review.)
+    const q = scope.kind === 'client'
+      ? db.from('user_pipeline').select(cols).eq('workspace_id', scope.workspaceId)
+      : db.from('user_pipeline').select(cols).eq('user_email', boundEmail);
+    // All rows in scope (archived included): the page de-dupes BEFORE hiding archived rows, and the order matters.
+    const { data, error } = await q.order('response_deadline', { ascending: true, nullsFirst: false }).limit(PIPELINE_SCAN_CAP);
 
     if (error) {
-      return { ok: false, error: 'pipeline_unavailable', count: 0, items: [] };
+      return { ok: false, error: 'pipeline_unavailable', count: 0, items: [], ...workspaceNote };
     }
-    const rows = (data || []) as PipelineRow[];
+    const all = (data || []) as PipelineRow[];
+    const visible = visiblePipelineRows(all);
+    const inStage = stage ? visible.filter((r) => r.stage === stage) : visible;
+    // Soonest deadline first, nulls last (the de-dupe keeps first-seen order; re-sort to be exact).
+    const sorted = [...inStage].sort((a, b) => {
+      const da = a.response_deadline ? Date.parse(a.response_deadline) : Number.POSITIVE_INFINITY;
+      const dbb = b.response_deadline ? Date.parse(b.response_deadline) : Number.POSITIVE_INFINITY;
+      return da - dbb;
+    });
+    const rows = sorted.slice(0, PIPELINE_ITEM_CAP);
+    // A full scan page means rows may exist past it: counts are then unknown (null), never a floor read as a total.
+    const totals = pipelineTotals(rows.length, all.length >= PIPELINE_SCAN_CAP ? null : pipelineCounts(inStage), scope.kind === 'client' ? 'client' : 'own');
     if (rows.length === 0) {
       return {
         ok: true,
         count: 0,
+        ...totals,
         items: [],
-        note: stage
-          ? `You have no pursuits in the "${stage}" stage.`
-          : 'You have no pursuits in your pipeline yet.',
+        note: scope.kind === 'client'
+          ? (stage ? `This client workspace has no pursuits in the "${stage}" stage.` : 'This client workspace has no pursuits yet.')
+          : stage
+            // Own scope reads only rows saved under the user's own email (team-workspace rows
+            // are not searched here), so the note must not claim the user has nothing.
+            ? `No pursuits in the "${stage}" stage are saved under your own account. Team-workspace pursuits aren't searched here.`
+            : "No pursuits are saved under your own account. Team-workspace pursuits aren't searched here.",
+        ...workspaceNote,
       };
     }
     return {
       ok: true,
+      ...workspaceNote,
       count: rows.length,
+      ...totals,
       items: rows.map((r) => ({
         title: r.title ?? null,
         agency: r.agency ?? null,
@@ -149,20 +246,18 @@ export function makeTier0Tools(db: Tier0Db, email: string) {
     };
   }
 
-  async function searchMyVault(): Promise<Record<string, unknown>> {
-    // Reuse the proposal loader — already email-scoped, already the safe pattern.
-    // 'exec_summary' pulls identity + past performance + capabilities (the broad set).
-    const vault = await loadVaultContext(boundEmail, 'exec_summary');
-    if (!vault.has_any) {
-      return { ok: true, has_any: false, note: 'Your Vault is empty — no identity, past performance, or capabilities saved yet.' };
-    }
-    return {
-      ok: true,
-      has_any: true,
-      identity: vault.identity ?? null,
-      past_performance: vault.past_performance ?? [],
-      capabilities: vault.capabilities ?? [],
-    };
+  async function searchMyVault(args: Record<string, unknown>): Promise<Record<string, unknown>> {
+    // Retrieval, not a dump: the whole Vault is loaded server-side as the pool, and
+    // only the records relevant to `query` go back to the model (vault-retrieval.ts).
+    // The Vault is the acting scope's: a coach in an authorized client workspace reads
+    // the client's Vault (its synthetic owner email), never their own. Loader AND
+    // matcher get the same email. Unresolved scope → read nothing.
+    const vaultEmail = vaultEmailFor(scope);
+    if (!vaultEmail) return unavailable;
+    const out = await retrieveVault(vaultEmail, parseRetrieveArgs(args), vaultDeps, {
+      owner: scope.kind === 'client' ? 'client' : 'own',
+    });
+    return { ...out, ...workspaceNote };
   }
 
   return {
@@ -171,7 +266,7 @@ export function makeTier0Tools(db: Tier0Db, email: string) {
         case 'get_my_pipeline':
           return getMyPipeline(args || {});
         case 'search_my_vault':
-          return searchMyVault();
+          return searchMyVault(args || {});
         default:
           // A name outside the Tier-0 set must never silently succeed.
           return { ok: false, error: `unknown_tool:${name}` };

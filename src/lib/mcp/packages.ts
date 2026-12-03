@@ -34,26 +34,10 @@ export interface CreditPackage {
  * metadata `type=mcp_credit_topup` + `package=refill`; the webhook grants credits
  * SERVER-SIDE from the package id (never a raw credits number).
  *
- * Locked model (2026-07-19): ONE premium "ran out mid-month" valve — 500 cr / $119
- * (~$0.238/cr, the priciest per-credit in the whole ladder ON PURPOSE, so it never
- * undercuts subscribing). Also the SKU auto-recharge draws from. Product/link/price
+ * Locked model (2026-07-19): ONE premium "ran out mid-month" valve at $119. It launched
+ * at 500 cr; since Phase 3 (2026-09-15) it grants 1,000 cr (~$0.119/cr). Also the SKU auto-recharge draws from. Product/link/price
  * created live 2026-07-19; the 4 legacy top-ups ($79/300, $149/700, $99/5,000, $49/2,000)
  * were ARCHIVED in Stripe the same pass (prices + payment links deactivated).
- */
-/**
- * ⚠️ PHASE 3 DECISION (Eric, 2026-09-15) — NOT YET IMPLEMENTED. Do not apply early.
- *
- * The $119 pack becomes **1,000 credits** (from 500), **non-expiring**, and **preserved
- * through renewal** — a balance must survive a subscription renewal rather than being
- * reset or replaced by the monthly allowance.
- *
- * Until that release the current 500-credit pack stays EXACTLY as is. Prices unchanged.
- *
- * Context that makes the current shape worth fixing, measured 2026-09-15 against live
- * Stripe: the paywall's PRIMARY offer to a blocked user is Entry at $99/mo — a RECURRING
- * subscription — while the "one-time" $119 pack is the only true one-off and costs MORE
- * for the same 500 credits. Phase 3 resolves that product structure; changing credit
- * quantities before then would make the comparison worse, not better.
  */
 export const CREDIT_PACKAGES: readonly CreditPackage[] = [
   // PHASE 3 (Eric, 2026-09-15): $119 buys 1,000 credits. Price UNCHANGED; the pack
@@ -133,6 +117,15 @@ export const PRO_MONTHLY_CREDITS = Math.max(
 );
 
 /**
+ * One-time bonus for ending a Pro/Team free trial early and paying now (owner, 2026-11-13:
+ * "on the free trials give them the option to upgrade and get an extra 500 credits").
+ * Granted ONCE per subscription by the Stripe webhook, only after the invoice that ends the
+ * trial is PAID (src/lib/mcp/trial-upgrade-bonus.ts). Ledger reason `trial_upgrade_bonus`
+ * (promotional, does not reset the ChatGPT attribution window — see grant-reasons.ts).
+ */
+export const TRIAL_UPGRADE_BONUS_CREDITS = 500;
+
+/**
  * Credits included with an active Team ($499/mo) subscription, granted monthly.
  *
  * 750 -> 1,000 (Eric, 2026-08-02) so the allowance can be stated on /pricing. The
@@ -156,10 +149,37 @@ export const PRO_MONTHLY_CREDITS = Math.max(
  * ⚠️ Env-overridable: MCP_TEAM_MONTHLY_CREDITS wins over this default if set in
  * Vercel. Not set in production as of 2026-08-02 (verified), so this default applies.
  */
+// 2026-11-12: raised to 7,000 shared (owner decision, with the Fyxer-style pricing page).
+// 2026-11-27: 7,500 shared, so the 5-user Team plan matches 5 seats x 1,500 (team-seat-plans.ts).
 export const TEAM_MONTHLY_CREDITS = Math.max(
   0,
-  Number(process.env.MCP_TEAM_MONTHLY_CREDITS ?? '1000') || 0,
+  Number(process.env.MCP_TEAM_MONTHLY_CREDITS ?? '7500') || 0,
 );
+
+/**
+ * POOLED (multi-seat) plan configuration — tasks/PRD-pooled-team-credits.md.
+ *
+ * A credit pool is a capability of ANY subscription configured with more than one seat
+ * (Eric, 2026-09-29) — not of one price. These are the DEFAULTS a newly provisioned
+ * organization receives; the live values are stored on the organization
+ * (`seat_limit`, `pool_monthly_credits`) so a negotiated deal (e.g. a 2-seat Growth
+ * subscription) is configured per org via the admin provisioning endpoint.
+ *
+ * ⚠️ NOT TARGET PRICING. Team is seeded with today's economics (5 seats, the
+ * TEAM_MONTHLY_CREDITS allowance) only so existing behaviour is unchanged when a pool
+ * replaces the personal grant. Eric explicitly rejected 1,000 credits / 5 seats as the
+ * target; the seat-and-credit pricing proposal comes back to him before any public
+ * pricing change, and changing a number here is that change.
+ *
+ * A plan absent from this map is single-seat by default (no pool) until configured.
+ */
+export interface PooledPlanDefault {
+  seats: number;
+  monthlyCredits: number;
+}
+export const POOLED_PLAN_DEFAULTS: Readonly<Record<string, PooledPlanDefault>> = {
+  team: { seats: 5, monthlyCredits: TEAM_MONTHLY_CREDITS },
+};
 
 /**
  * Internal team (Eric, Branden, the dev team) monthly comp allowance — deliberately HIGH so
@@ -248,18 +268,22 @@ export const SUBSCRIPTION_PLANS: readonly SubscriptionPlan[] = [
     // 1,500 -> 2,000 (Eric, 2026-09-15). At 1,500 Mid had no defensible buyer: app Pro
     // gives the same 1,500 for $149 WITH the whole application, so a $249 credit-only
     // plan at equal capacity was dominated. 2,000 is the smallest quantity that clears it.
-    creditsPerMonth: 2000,
+    // 2,000 -> 3,000 (Eric, 2026-11-13). Price and Stripe price ids UNCHANGED; the grant is
+    // resolved by price id from this file, so this raises renewals for current Mid
+    // subscribers too (an increase, never a cut). The Stripe product description must be
+    // updated to match in the dashboard; it is display-only and grants nothing.
+    creditsPerMonth: 3000,
     monthly: {
       priceId: 'price_1TuxApK5zyiZ50PBPV40eCvG',
       usd: 249,
-      credits: 2000,
+      credits: 3000,
       checkoutUrl: 'https://buy.stripe.com/8x29AUgjcfvA5d30CsfnO0Z',
     },
     annual: {
       priceId: 'price_1TuyGyK5zyiZ50PBaBguu8be',
       usd: 2490, // 2 months free vs $249/mo
       usdPerMonth: 208,
-      credits: 24000, // 12× upfront (2,000/mo)
+      credits: 36000, // 12× upfront (3,000/mo)
       checkoutUrl: 'https://buy.stripe.com/bJeeVeaYSgzE8pf2KAfnO13',
     },
   },
@@ -270,18 +294,19 @@ export const SUBSCRIPTION_PLANS: readonly SubscriptionPlan[] = [
     // for +$150 at both rungs, so upgrading never buys a worse deal.
     id: 'growth',
     label: 'Growth',
-    creditsPerMonth: 3500,
+    // 3,500 -> 5,000 (Eric, 2026-11-13). Price + price ids unchanged; see the Mid note.
+    creditsPerMonth: 5000,
     monthly: {
       priceId: 'price_1UG0qlK5zyiZ50PBQLTBrEAV',
       usd: 399,
-      credits: 3500,
+      credits: 5000,
       checkoutUrl: 'https://buy.stripe.com/3cI9AU3wq3MS5d3clafnO16',
     },
     annual: {
       priceId: 'price_1UG0qlK5zyiZ50PBkT40I5mP',
       usd: 3990, // 2 months free vs $399/mo
       usdPerMonth: 333,
-      credits: 42000, // 12× upfront (3,500/mo)
+      credits: 60000, // 12× upfront (5,000/mo)
       checkoutUrl: 'https://buy.stripe.com/fZufZiff80AGcFvdpefnO17',
     },
   },
