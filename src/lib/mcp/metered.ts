@@ -13,6 +13,7 @@ import { creditsFor, isMcpTool, isProprietaryTool, PROPRIETARY_TOOLS, runMcpTool
 import { getBalance, debitCredits, logCall, type CallStatus } from './credits';
 import { isFreeDocumentContinuation } from './doc-continuation';
 import { resolvePayer, debitResolvedPayer, isChargeable, getPoolBalance, type PayerResolution } from './payer';
+import { alertDebitFailed } from './debit-failure-alert';
 import { recordSearchAxes } from '@/lib/search-history';
 import { AUTORECHARGE_SIGNAL_FLOOR } from './autorecharge';
 import { mcpFlags } from './flags';
@@ -342,6 +343,9 @@ export async function runMeteredTool(
   );
   } catch (err) {
     console.error('[mcp/metered] debit failed after tool success:', name, err instanceof Error ? err.message : err);
+    // A debit outage would otherwise make every paid call free with no signal (Reviewer A, #1972): post a deduped ops
+    // alert (one per tool per hour) so it is seen and reconciled. Never throws; bounded so the result is not held up.
+    await alertDebitFailed({ toolName: name, error: err instanceof Error ? err.message : String(err), charge, payer: payer.kind, channel: ctx.channel ?? null });
     await logCall({ userEmail: ctx.userEmail, toolName: name, status: 'uncharged', creditsCharged: 0, latencyMs, apiKeyId: ctx.apiKeyId, channel: ctx.channel, outcome: { ...telemetry, errorCode: 'debit_failed' } });
     return { ok: true, result, creditsCharged: 0, balance: null, needsRecharge: false, funding: poolFunding(payer) };
   }

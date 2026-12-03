@@ -30,7 +30,10 @@ vi.mock('./payer', () => ({
   debitResolvedPayer: vi.fn(),
 }));
 
+vi.mock('./debit-failure-alert', () => ({ alertDebitFailed: vi.fn().mockResolvedValue(undefined) }));
+
 import { runMeteredTool } from './metered';
+import { alertDebitFailed } from './debit-failure-alert';
 import * as registry from './tool-registry';
 import * as credits from './credits';
 import * as payer from './payer';
@@ -65,6 +68,11 @@ describe('runMeteredTool — debit failure after the tool ran', () => {
     const logged = m(credits.logCall).mock.calls[0][0];
     expect(logged).toMatchObject({ status: 'uncharged', creditsCharged: 0, toolName: 'search_sam_opportunities' });
     expect(logged.outcome?.errorCode).toBe('debit_failed');
+    // Reviewer A: the outage is not silent. One deduped ops alert, with no customer email.
+    expect(alertDebitFailed).toHaveBeenCalledTimes(1);
+    expect(m(alertDebitFailed).mock.calls[0][0]).toEqual({
+      toolName: 'search_sam_opportunities', error: 'debitCredits failed: canceling statement due to statement timeout', charge: 5, payer: 'personal', channel: null,
+    });
   });
 
   it('a successful debit is unchanged', async () => {
@@ -72,5 +80,6 @@ describe('runMeteredTool — debit failure after the tool ran', () => {
     const r = await runMeteredTool('search_sam_opportunities', { query: 'x' }, ctx);
     expect(r).toMatchObject({ ok: true, creditsCharged: 5, balance: 95 });
     expect(m(credits.logCall).mock.calls[0][0]).toMatchObject({ status: 'success', creditsCharged: 5 });
+    expect(alertDebitFailed).not.toHaveBeenCalled();
   });
 });
