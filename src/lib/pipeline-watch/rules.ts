@@ -35,7 +35,7 @@ export interface WatchPr {
   comments: WatchComment[];
 }
 
-export type Rule = 'ready-unreviewed' | 'no-lane-label' | 'required-change-open' | 'codex-unresolved';
+export type Rule = 'ready-unreviewed' | 'no-lane-label' | 'required-change-open' | 'codex-unresolved' | 'approved-not-advanced';
 
 export interface Finding {
   rule: Rule;
@@ -51,7 +51,8 @@ export interface Finding {
 export const THRESHOLDS = {
   unreviewedHours: 1,
   noLaneHours: 1,
-  requiredChangeHours: 24,
+  requiredChangeHours: 1,
+  approvedHours: 2,
   codexUnresolvedHours: 4,
   nudgeEveryHours: 6,
   maxNudgesPerKey: 3,
@@ -114,6 +115,18 @@ export function asksForChanges(c: WatchComment): boolean {
   return CHANGES_VERDICT.test(c.body);
 }
 
+/** Every review posted at the CURRENT head, oldest first. Several reviewers can disagree; the continuity rules look at all of them. */
+export function reviewsAtHead(pr: WatchPr): WatchComment[] {
+  return pr.comments.filter((c) => isReviewAtHead(c, pr.headSha)).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+const APPROVING_VERDICT = /(?:^|\n)\s*[*_]*verdict[*_]*\s*:?\s*[*_]*\s*(?:approved?|pass|no blocking)\b/i;
+
+/** An explicit approving verdict that does not also carry a required change ("PASS WITH REQUIRED CHANGE" is not an approval). */
+export function approves(c: WatchComment): boolean {
+  return APPROVING_VERDICT.test(c.body) && !asksForChanges(c) && !/verdict[^\n]*required change/i.test(c.body);
+}
+
 export interface CodexState {
   commitSha: string;
   hasUnresolved: boolean | null;
@@ -167,11 +180,27 @@ export function evaluate(pr: WatchPr, now: Date): Finding[] {
     }
   }
 
-  if (review && asksForChanges(review)) {
-    const age = hours(review.createdAt, now);
-    const answered = pr.comments.some((c) => isHandoff(c) && c.createdAt > review.createdAt);
+  // Table row "NEEDS CHANGES -> wake the responsible builder": any review at this head that asked for changes, with no
+  // builder handoff after it, is a dead end. The nudge goes to Max, who owns waking the builder (comments cannot).
+  const asking = reviewsAtHead(pr).filter(asksForChanges);
+  const firstAsk = asking[0];
+  if (firstAsk) {
+    const age = hours(firstAsk.createdAt, now);
+    const answered = pr.comments.some((c) => isHandoff(c) && c.createdAt > firstAsk.createdAt);
     if (age >= THRESHOLDS.requiredChangeHours && !answered) {
-      out.push({ ...base, rule: 'required-change-open', ageHours: age, who: 'the builder', detail: `a review at head ${head} asked for changes ${Math.floor(age)}h ago with no new handoff since. Builder: address each item and re-hand over.` });
+      out.push({ ...base, rule: 'required-change-open', ageHours: age, who: 'Max (wake the builder)', detail: `a review at head ${head} asked for changes ${Math.floor(age)}h ago with no new handoff since. Wake the responsible builder with the numbered findings (send_message to its session; a PR comment does not reach it).` });
+    }
+  }
+
+  // Table row "PASS -> advance toward release": an approval at this head, no request for changes at it, and nothing
+  // posted since, is a dead end. LOW/MEDIUM go to the train; HIGH needs its second review and the owner's OK on the exact SHA.
+  const approvals = reviewsAtHead(pr).filter(approves);
+  const lastApproval = approvals[approvals.length - 1];
+  if (lastApproval && asking.length === 0) {
+    const age = hours(lastApproval.createdAt, now);
+    const moved = pr.comments.some((c) => c.createdAt > lastApproval.createdAt && !c.body.includes('<!-- pipeline-watch:'));
+    if (age >= THRESHOLDS.approvedHours && !moved) {
+      out.push({ ...base, rule: 'approved-not-advanced', ageHours: age, who: 'Max', detail: `approved at head ${head} ${Math.floor(age)}h ago and nothing has happened since. LOW/MEDIUM: put it on the train. HIGH: confirm a second independent review, then surface it for the owner's OK on this exact SHA.` });
     }
   }
 
