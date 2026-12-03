@@ -50,7 +50,8 @@ Takes effect only when Eric approves this exact change. Eric works in ONE chat, 
 
 | Release | Who executes | Eric's part |
 |---|---|---|
-| Train: LOW, MEDIUM, and HIGH-B once approved | The release controller, Max, with `scripts/release/train.ts`; he verifies production | none per PR |
+| Train: LOW and MEDIUM only | The release controller, Max, with `scripts/release/train.ts`; he verifies production | none per PR |
+| HIGH-B once approved, individually, never on a train | The release controller, Max, with an SHA-guarded merge (`train.ts` rejects every HIGH path, so a HIGH-B PR cannot ride it); he verifies production | none per PR |
 | HIGH-A, one at a time, never on a train | **Release Bay** | his explicit OK on the exact SHA, typed in the Release Bay chat |
 
 **HIGH-A release, in order.** Release Bay merges only when all of these hold at the exact head:
