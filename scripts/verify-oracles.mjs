@@ -26,11 +26,16 @@
  *      instead of the cap-as-a-hard-total lie (the documented "9,450 total in database" bug).
  *  10. FORECAST MATCH — an Upcoming-Buys NAICS filter returns forecasts that ALL carry that exact
  *      code (no sibling-code leak), and a bogus NAICS returns 0 (honest miss, never fabricated).
+ *  14. EVENTS CURRENCY — every listed attendable event equals what the extractor reads on the current
+ *      version of its notice's solicitation family (frozen rows / amendment drift, audit 2026-11-09).
+ *  11. AWARDS SCHEMA — live `usaspending.awards` columns/types match awards-schema.ts (the list the
+ *      MERGE, the IDV DDL and the destructive full rebuild all derive from).
  *
  * Run:  npm run verify:oracles          (needs .env.local — vercel env pull)
  *       npm run verify:oracles -- --json
  *       npm run verify:oracles -- --only contacts   (run one check while iterating)
- *       --only <scope|report|contacts|alert|pricing|mwin|filters|strategy|freshness|recompete-count|forecast-match>
+ *       --only <scope|report|contacts|alert|pricing|mwin|filters|strategy|freshness|recompete-count|forecast-match|awards-schema|players|events>
+ *       --players-preview  (with --only players) build Players in an ephemeral BQ session — code proof, not acceptance
  */
 
 import { config } from 'dotenv';
@@ -50,9 +55,14 @@ if (!url || !key) {
 const sb = createClient(url, key);
 
 const results = [];
-function record(name, pass, detail) {
-  results.push({ name, pass, detail });
-  if (!JSON_OUT) console.log((pass ? '\x1b[32m✓\x1b[0m ' : '\x1b[31m✗ FAIL\x1b[0m ') + name + '  \x1b[2m' + detail + '\x1b[0m');
+// status: 'pass' | 'fail' | 'unmeasured'. UNMEASURED = the check could not observe its surface
+// (e.g. a degraded/timed-out query). It is neither a pass nor a FAIL, and it is never rendered as
+// a zero — "0 people" from a timeout is the lie this state exists to prevent.
+function record(name, pass, detail, status = pass ? 'pass' : 'fail') {
+  results.push({ name, pass: status === 'pass', status, detail });
+  if (JSON_OUT) return;
+  const tag = status === 'pass' ? '\x1b[32m✓\x1b[0m ' : status === 'unmeasured' ? '\x1b[33m? UNMEASURED\x1b[0m ' : '\x1b[31m✗ FAIL\x1b[0m ';
+  console.log(tag + name + '  \x1b[2m' + detail + '\x1b[0m');
 }
 const want = (id) => !ONLY || ONLY === id;
 
@@ -65,15 +75,11 @@ const want = (id) => !ONLY || ONLY === id;
 if (want('contacts')) {
   try {
     const { queryFederalContacts } = await import('@/lib/gov-contacts/contact-roster');
+    const { classifyContactsRoster } = await import('@/lib/gov-contacts/contacts-oracle');
     const r = await queryFederalContacts({ dodaac: 'W912PL', limit: 10 });
-    const people = r.contacts || r.people || r.roster || [];
-    const emails = people.map((p) => (p.contact_email || p.email || '').toLowerCase()).filter(Boolean);
-    const usace = emails.filter((e) => e.includes('usace.army.mil')).length;
-    const deptWideFallback = emails.some((e) => /osd\.osbp|osd\.mil/i.test(e));
-    // Correct = a real roster (≥3), majority the district's own domain, and NO dept-wide leak.
-    const pass = people.length >= 3 && usace >= Math.ceil(people.length / 2) && !deptWideFallback;
-    record('contacts: W912PL → LA District USACE roster (not dept-wide DoD)', pass,
-      `${people.length} people, ${usace} @usace.army.mil, dept-wide-fallback=${deptWideFallback}`);
+    // A degraded roster (timeout/query error) is UNMEASURED — never "0 people".
+    const v = classifyContactsRoster(r);
+    record('contacts: W912PL → LA District USACE roster (not dept-wide DoD)', v.status === 'pass', v.detail, v.status);
   } catch (e) {
     record('contacts: W912PL → LA District USACE roster (not dept-wide DoD)', false, 'threw: ' + (e?.message || e));
   }
@@ -391,6 +397,30 @@ if (want('freshness')) {
     record('freshness: BQ awards unmeasured', true,
       'WARN; clocks unreadable, so the oracle cannot prove ingest_broken: ' + String(e?.message || e).slice(0, 120));
   }
+
+  // 8b. COMPLETENESS — the second derivation. MAX(action_date) stayed fresh (civilian agencies
+  // publish within days) while ~1.2M DoD transactions dated 2026-01-25..2026-05-03 were absent,
+  // so the check above printed healthy over a warehouse missing half of Robins Mech-Elec II's
+  // orders. This compares each SETTLED month per cohort (DoD / civilian) with the same month a
+  // year earlier; a settled month under 40% of its baseline is a hole and FAILS the oracle.
+  // Proven on the 2026-09-23 state: dod 2026-02/03/04 at 0.0% → FAIL (cohort-completeness.unit.test.ts).
+  try {
+    const { bqQuery, BQ_TABLES } = await import('@/lib/bigquery/client');
+    const { buildCohortMonthlyCountsSql, classifyCohortCompleteness, describeCohortHoles } = await import('@/lib/awards-ingest');
+    const asOf = new Date().toISOString().slice(0, 10);
+    const rows = await bqQuery({ query: buildCohortMonthlyCountsSql(BQ_TABLES.awards, asOf) });
+    const completeness = classifyCohortCompleteness(
+      rows.map((r) => ({ cohort: r.cohort, month: r.month, n: Number(r.n) })), asOf);
+    if (completeness.status === 'unmeasured') {
+      record('freshness: BQ awards cohort completeness unmeasured', true, 'WARN; ' + describeCohortHoles(completeness));
+    } else {
+      record(`freshness: BQ awards cohort completeness ${completeness.status}`,
+        completeness.status === 'complete', describeCohortHoles(completeness));
+    }
+  } catch (e) {
+    record('freshness: BQ awards cohort completeness unmeasured', true,
+      'WARN; BQ probe unavailable, completeness NOT proven: ' + String(e?.message || e).slice(0, 160));
+  }
 }
 
 // ── 9. RECOMPETE COUNT — the "N results" is a real count, and the 6000-cap FLOOR flags itself ──
@@ -477,13 +507,142 @@ if (want('forecast-match')) {
   }
 }
 
+// ── 11. AWARDS SCHEMA — the live `usaspending.awards` matches the canonical 58-column schema ─────
+// src/lib/awards-ingest/awards-schema.ts owns the column list every writer derives from. Reads
+// INFORMATION_SCHEMA.COLUMNS (names AND types; ~10 MiB). FAILS on a type mismatch, a missing
+// legacy column, a PARTIAL IDV DDL, or a live column the canonical schema does not know (the full
+// rebuild would drop it, and its guard would refuse to run). The 58-column requirement is enforced
+// only once IDV_IDENTITY_REQUIRED is flipped; before that the current state is REPORTED honestly.
+if (want('awards-schema')) {
+  try {
+    const { bqQuery } = await import('@/lib/bigquery/client');
+    const { awardsColumnsQuery, classifyAwardsSchema, AWARDS_COLUMNS, IDV_IDENTITY_REQUIRED } = await import('@/lib/awards-ingest');
+    const rows = await bqQuery({ query: awardsColumnsQuery() });
+    if (!rows || rows.length === 0) throw new Error('INFORMATION_SCHEMA returned 0 columns for awards');
+    const state = classifyAwardsSchema(rows.map((r) => ({ name: r.column_name, dataType: r.data_type })));
+    const problems = [...state.problems];
+    if (state.unknownColumns.length) {
+      problems.push(`live column(s) unknown to awards-schema.ts (a rebuild would DROP them): ${state.unknownColumns.join(', ')}`);
+    }
+    const pass = problems.length === 0;
+    record(`awards-schema: live awards matches the canonical schema (${IDV_IDENTITY_REQUIRED ? `${AWARDS_COLUMNS.length} required` : 'IDV not yet required'})`, pass,
+      `columns=${state.columnCount}/${AWARDS_COLUMNS.length}, idv=${state.idvMode}, required=${IDV_IDENTITY_REQUIRED}` +
+      (pass ? '' : ' — ' + problems.join(' | ')));
+  } catch (e) {
+    // Could not observe the schema — UNMEASURED, never a pass (and never "0 columns").
+    record('awards-schema: live awards schema unmeasured', false,
+      'BQ probe unavailable, schema NOT proven: ' + String(e?.message || e).slice(0, 160), 'unmeasured');
+  }
+}
+
+// ── 13. PLAYERS — Players counts reconcile with unique canonical awardee UEIs per (NAICS, HQ state) ──
+// Audit 2026-10-04 (tasks/players-naics-coverage-audit-2026-10-04.md): Maps Players + MCP
+// search_contractors read the national top-50 listicle rollup as a population, so 541512/TX showed
+// 0 Players against 327 real awardees and 45.9% of NAICS×state cells were a false zero. Truth is
+// derived from awards + recipients directly (never from the Players table). Cells = the 4 regression
+// fixtures + largest/median/smallest state for 15 sector-spread NAICS. A partial or unknown answer
+// NEVER reconciles. On today's production (legacy source) this check FAILS — that is the point.
+//   --players-preview  build the canonical dataset in an EPHEMERAL BigQuery session temp table and run
+//                      the canonical query against it (code proof; NOT production acceptance).
+if (want('players')) {
+  const PREVIEW = process.argv.includes('--players-preview');
+  try {
+    const { BQ_TABLES } = await import('@/lib/bigquery/client');
+    const { queryCached } = await import('@/lib/bigquery/cache');
+    const { buildPlayersTruthSql, buildPlayersDatasetSql } = await import('@/lib/players/dataset');
+    const { PLAYERS_BROAD_NAICS, PLAYERS_REGRESSION_FIXTURES, selectSampleCells, evaluateCells, datasetMismatchRate, buildPlayersCellCountsSql } = await import('@/lib/players/reconcile');
+    const naicsList = Array.from(new Set([...PLAYERS_BROAD_NAICS, ...PLAYERS_REGRESSION_FIXTURES.map((f) => f.naics)]));
+    const truth = await queryCached({
+      cacheOnly: false, ttlSeconds: 12 * 3600,
+      cacheKey: `players-oracle-truth:${naicsList.join('_')}:v1`,
+      query: buildPlayersTruthSql({ awards: BQ_TABLES.awards, recipients: BQ_TABLES.recipients }, 'naics'),
+      params: { naics: naicsList },
+    });
+    if (!truth.length) throw new Error('truth query returned no rows (BigQuery unavailable?)');
+    const cells = selectSampleCells(truth);
+    const measured = new Map();
+    let source = 'production';
+    let datasetNote = '';
+    if (PREVIEW) {
+      source = 'preview (session temp table)';
+      const { openBqSession, asSessionTempTable, SESSION_PLAYERS_TABLE } = await import('@/lib/players/bq-session');
+      const { buildPlayersQuery } = await import('@/lib/players/query');
+      const target = BQ_TABLES.playersNaicsRecipients;
+      const sess = await openBqSession(asSessionTempTable(buildPlayersDatasetSql({ awards: BQ_TABLES.awards, recipients: BQ_TABLES.recipients, target }), target));
+      try {
+        for (const c of cells) {
+          const { sql, params } = buildPlayersQuery(SESSION_PLAYERS_TABLE, { naicsCodes: [c.naics], state: c.state, sortBy: 'total_obligated', limit: 1, offset: 0 });
+          const rows = await sess.query(sql, params);
+          const total = rows.length ? Number(rows[0].total_rows) : 0;
+          measured.set(`${c.naics}|${c.state}`, { total, status: total > 0 ? 'success_nonzero' : 'success_zero' });
+        }
+        // Dataset-level: EVERY (NAICS, state) cell in the warehouse vs truth.
+        const allTruth = await sess.query(buildPlayersTruthSql({ awards: BQ_TABLES.awards, recipients: BQ_TABLES.recipients }, 'all'));
+        const allPlayers = await sess.query(buildPlayersCellCountsSql(SESSION_PLAYERS_TABLE));
+        const d = datasetMismatchRate(allTruth.map((r) => ({ ...r, proven_players: Number(r.proven_players) })), allPlayers.map((r) => ({ ...r, proven_players: Number(r.proven_players) })));
+        datasetNote = `; dataset ${d.cells} cells, ${d.mismatched} mismatched` + (d.examples.length ? ` e.g. ${d.examples.slice(0, 3).join(', ')}` : '');
+        if (d.mismatched > 0) measured.set('__dataset__', { total: null, status: 'dataset_mismatch' });
+      } finally {
+        await sess.close();
+      }
+    } else {
+      const { searchRecipients } = await import('@/lib/bigquery/recipients');
+      const { playersSourceMode } = await import('@/lib/players/source');
+      source = `production (${playersSourceMode()})`;
+      for (const c of cells) {
+        const r = await searchRecipients({ naics: c.naics, state: c.state, sortBy: 'total_obligated', limit: 1, liveBq: true });
+        measured.set(`${c.naics}|${c.state}`, { total: r.status === 'unavailable' ? null : r.total, status: r.status });
+      }
+    }
+    const { results, failed } = evaluateCells(cells, truth, measured);
+    const datasetBad = measured.has('__dataset__');
+    const fx = results.filter((r) => PLAYERS_REGRESSION_FIXTURES.some((f) => f.naics === r.naics && f.state === r.state))
+      .map((r) => `${r.naics}/${r.state} ${r.players ?? '?'}/${r.truth}${r.ok ? '' : ` [${r.status}]`}`).join(' · ');
+    const pass = failed.length === 0 && !datasetBad;
+    record(`players: ${source} reconciles with awardee UEIs (${results.length} cells)`, pass,
+      `fixtures ${fx}; ${failed.length} cell(s) off` +
+      (failed.length ? ` e.g. ${failed.filter((f) => !PLAYERS_REGRESSION_FIXTURES.some((x) => x.naics === f.naics && x.state === f.state)).slice(0, 4).map((f) => `${f.naics}/${f.state} ${f.players ?? '?'}/${f.truth}`).join(', ')}` : '') + datasetNote);
+  } catch (e) {
+    record('players: reconciliation unmeasured', false, 'could not observe Players or truth: ' + String(e?.message || e).slice(0, 200), 'unmeasured');
+  }
+}
+
+// ── 14. EVENTS CURRENCY — listed events equal extractor(current version of their notice family) ──
+// Oracle: re-run the production classifier over the CURRENT text of each listed attendable event's
+// notice, reconciled against its solicitation family's newest version (selectCanonicalVersion).
+// A stored row that disagrees is drift. Excluded and reported, never hidden: the documented
+// blank-solicitation bound (no linkable identity — title merges are forbidden) and rows whose
+// notice or family member arrived after the last extractor run (the next run's job).
+// Measured 2026-11-17 before the fix: 64 countable drift rows, 144 of 158 upcoming rows frozen.
+if (want('events')) {
+  try {
+    const { measureEventDrift } = await import('@/lib/events/event-currency-live');
+    const d = await measureEventDrift(sb);
+    const counted = d.drift.filter((f) => !f.blankSolBound && !f.pendingNextRun);
+    // no_event rows stay listed until pruning is approved (SAM_EVENTS_PRUNE=apply) — still drift.
+    const byReason = Object.entries(counted.reduce((a, f) => ((a[f.reason] = (a[f.reason] || 0) + 1), a), {})).map(([k, v]) => `${k}=${v}`).join(' ');
+    const sample = counted.slice(0, 3)
+      .map((f) => `${f.notice_id.slice(0, 8)} ${f.reason} ${f.stored.type}/${f.stored.date}→${f.expected.type}/${f.expected.date}`).join('; ');
+    record(
+      'events: listed attendable rows == extractor(current family version)',
+      d.countable === 0,
+      `drift=${d.countable}${byReason ? ` (${byReason}${counted.some((f) => f.reason === 'no_event') ? '; no_event awaits prune approval' : ''})` : ''} of ${d.examined} examined (listed ${d.listed}); excluded: blank-sol=${d.blankSolBound}, pending-next-run=${d.pendingNextRun}; retired-source hidden=${d.retiredSourceHidden}; last run ${d.lastRunAt ?? 'never'}${sample ? ` — e.g. ${sample}` : ''}`,
+    );
+  } catch (e) {
+    record('events: listed attendable rows == extractor(current family version)', false, `probe errored: ${e?.message ?? e}`, 'unmeasured');
+  }
+}
+
 // ── SUMMARY ──────────────────────────────────────────────────────────────────────────────────
-const failed = results.filter((r) => !r.pass);
+const failed = results.filter((r) => r.status === 'fail');
+const unmeasured = results.filter((r) => r.status === 'unmeasured');
 if (JSON_OUT) {
-  console.log(JSON.stringify({ ok: failed.length === 0, results }, null, 2));
+  console.log(JSON.stringify({ ok: failed.length === 0 && unmeasured.length === 0, failed: failed.length, unmeasured: unmeasured.length, results }, null, 2));
 } else {
   console.log('');
-  if (failed.length === 0) console.log(`\x1b[32m✓ all ${results.length} oracle checks passed\x1b[0m`);
-  else console.log(`\x1b[31m✗ ${failed.length}/${results.length} oracle checks FAILED\x1b[0m`);
+  if (failed.length > 0) console.log(`\x1b[31m✗ ${failed.length}/${results.length} oracle checks FAILED\x1b[0m`);
+  if (unmeasured.length > 0) console.log(`\x1b[33m? ${unmeasured.length}/${results.length} oracle checks UNMEASURED (could not observe — not a pass)\x1b[0m`);
+  if (failed.length === 0 && unmeasured.length === 0) console.log(`\x1b[32m✓ all ${results.length} oracle checks passed\x1b[0m`);
 }
-process.exit(failed.length === 0 ? 0 : 1);
+// 0 = every check measured and passed · 1 = a check FAILED · 3 = none failed but some were UNMEASURED.
+process.exit(failed.length > 0 ? 1 : unmeasured.length > 0 ? 3 : 0);

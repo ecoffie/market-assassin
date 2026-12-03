@@ -44,22 +44,10 @@
       "limit": 5000
     },
     {
-      "fingerprint": "52d7a52cf6aba2a8",
-      "file": "src/lib/analytics/competition-health.ts",
-      "table": "sam_opportunities",
-      "limit": 4000
-    },
-    {
       "fingerprint": "53089df8bf269eda",
       "file": "src/app/api/admin/upgrade-intent/route.ts",
       "table": "stripe_subscriptions",
       "limit": 2000
-    },
-    {
-      "fingerprint": "5729f8acd759bed6",
-      "file": "src/lib/analytics/competition-health.ts",
-      "table": "recompete_opportunities",
-      "limit": 4000
     },
     {
       "fingerprint": "59fb4b10d5103e20",
@@ -78,12 +66,6 @@
       "file": "src/app/api/admin/backfill-flash-sale/route.ts",
       "table": "user_notification_settings",
       "limit": 2000
-    },
-    {
-      "fingerprint": "61e73b50cef51177",
-      "file": "src/lib/seo/facets.ts",
-      "table": "sam_opportunities",
-      "limit": 50000
     },
     {
       "fingerprint": "64c49c7f9dc08162",
@@ -122,28 +104,10 @@
       "limit": 20000
     },
     {
-      "fingerprint": "788e9d37bc51d50a",
-      "file": "src/app/api/market-overview/route.ts",
-      "table": "agency_forecasts",
-      "limit": 5000
-    },
-    {
-      "fingerprint": "7f9a68e3b924e9a9",
-      "file": "src/app/api/app/contacts-map/route.ts",
-      "table": "federal_contacts",
-      "limit": 4000
-    },
-    {
       "fingerprint": "8849139036efad5b",
       "file": "scripts/clean-generic-keywords.ts",
       "table": "user_notification_settings",
       "limit": 5000
-    },
-    {
-      "fingerprint": "886259965d3874f9",
-      "file": "src/app/api/market-overview/route.ts",
-      "table": "recompete_opportunities",
-      "limit": 3000
     },
     {
       "fingerprint": "8c52d776fb3314f5",
@@ -252,6 +216,12 @@
       "file": "src/app/api/admin/access-split/route.ts",
       "table": "user_profiles",
       "limit": 2000
+    },
+    {
+      "fingerprint": "e94d85f31d784305",
+      "file": "src/app/api/app/contacts-map/route.ts",
+      "table": "federal_contacts",
+      "limit": 4000
     },
     {
       "fingerprint": "fa32d7627f41788d",

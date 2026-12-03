@@ -7,7 +7,7 @@
  * - One corporate family / two UEIs → raw=2, deduplicatedFamilyCount=1
  */
 import { describe, it, expect } from 'vitest';
-import { buildSection11 } from './section-11-suppliers';
+import { buildSection11, qualifiedSocioLabels } from './section-11-suppliers';
 import { normalizeRequirement } from './normalizer';
 import type { CorporateFamilyResolution, EvidenceRef } from './types';
 
@@ -91,9 +91,13 @@ describe('§11 missing NAICS', () => {
     expect(s.rawUeiCount.state).toBe('unknown');
     expect(s.deduplicatedFamilyCount.state).toBe('unknown');
     expect(s.effortsToLocate.state).toBe('value');
-    expect((s.effortsToLocate as { value: string }).value).toMatch(/primary NAICS/i);
+    expect((s.effortsToLocate as { value: string }).value).toMatch(/no NAICS code was provided/i);
     expect(s.calls).toHaveLength(0);
-    expect(s.limitations.some((l) => /Primary NAICS missing/i.test(l))).toBe(true);
+    // Missing input is never described as a failed lookup.
+    expect(s.notRun).toBe('missing_naics');
+    expect(s.funnel.ran).toBe(false);
+    expect(s.limitations.some((l) => /missing input, not a failed lookup/i.test(l))).toBe(true);
+    expect(JSON.stringify(s)).not.toMatch(/lookup failed|the stated NAICS/i);
   });
 });
 
@@ -188,9 +192,11 @@ describe('§11 mutation: truncated sample is not a population', () => {
       resolveFamily: async (uei) => family(uei),
     });
     expect(s.rawUeiCount).toMatchObject({ state: 'value', value: 2 });
-    expect(s.limitations.some((l) => /sample_coverage\)?=0\.05|sample_coverage=0\.05/.test(l))).toBe(true);
-    expect(s.limitations.some((l) => /not the eligible population/i.test(l))).toBe(true);
-    expect((s.effortsToLocate as { value: string }).value).toMatch(/sample_coverage=0\.05/);
+    expect(s.limitations.some((l) => /a sample, not a census/i.test(l))).toBe(true);
+    const efforts = (s.effortsToLocate as { value: string }).value;
+    // Every figure names its population; no raw engine ratio reaches the reader.
+    expect(efforts).toMatch(/400 firms are registered in SAM as small under the ordinary size standard for NAICS 561720 in Florida \(firms whose SAM size status is an SBA exception are not in this count\); 2 of them \(0\.5%\) hold a current or recently ended federal prime contract/);
+    expect(efforts).not.toMatch(/sample_coverage|0\.05/);
     // Must not claim the sample size is the population
     expect(JSON.stringify(s.limitations)).not.toMatch(/complete population/i);
     expect(JSON.stringify(s)).not.toMatch(/matching\/eligible population/i);
@@ -302,7 +308,7 @@ describe('§11 field honesty', () => {
     expect(row.businessSize.state).toBe('unknown');
     expect(JSON.stringify(row.cage)).not.toContain('"value":""');
     expect(JSON.stringify(row.businessSize)).not.toMatch(/"value":false/);
-    expect(row.socioeconomic).toMatchObject({ state: 'value', value: ['HUBZone'] });
+    expect(row.socioeconomic).toMatchObject({ state: 'value', value: ['HUBZone (listed in SAM; SBA certification not confirmed here)'] });
     expect(row.capabilityEvidence.state).toBe('value');
     expect(row.relevantAwardEvidence.state).toBe('value');
   });
@@ -384,14 +390,16 @@ describe('§11 field honesty', () => {
       depthEvidence: EV,
       resolveFamily: async (uei) => family(uei),
     });
+    // Exact arguments live on the call record (rendered in the appendix calls table).
+    expect(s.calls[0].args).toMatchObject({
+      naics: '561720',
+      set_aside: 'Small Business',
+      limit: 50,
+      state: 'FL',
+    });
     const efforts = (s.effortsToLocate as { value: string }).value;
-    expect(efforts).toContain('assess_market_depth');
-    expect(efforts).toContain('"naics":"561720"');
-    expect(efforts).toContain('"set_aside":"Small Business"');
-    expect(efforts).toContain('"limit":50');
-    expect(efforts).toContain('"state":"FL"');
-    expect(efforts).toMatch(/tool-reported matching UEIs \(depth result\)=1/);
-    expect(efforts).toMatch(/UEIs submitted for family resolution=1/);
+    expect(efforts).toMatch(/NAICS 561720 located in Florida/);
+    expect(efforts).toMatch(/does not filter by contracting office/);
     expect(efforts).not.toMatch(/matching\/eligible population/i);
     expect(s.evaluatedUeiCount).toMatchObject({ state: 'value', value: 1 });
     expect(s.toolLimit).toMatchObject({ state: 'value', value: 50 });
@@ -414,9 +422,6 @@ describe('§11 field honesty', () => {
       resolveFamily: async (uei) => family(uei),
     });
     expect(s.limitations.some((l) => /Rule of Two is MET/i.test(l))).toBe(false);
-    expect(
-      s.limitations.some((l) => /ignored\. §12 owns the parent-deduplicated Rule-of-Two/i.test(l)),
-    ).toBe(true);
     expect(s.limitations.some((l) => /SAM-registered, active entities/i.test(l))).toBe(true);
   });
 });
@@ -470,16 +475,16 @@ describe('§11 sample semantics — matching census vs evaluated sample vs eligi
     expect(s.eligiblePopulation).toMatchObject({ state: 'value', value: 39848 });
     expect(s.suppliers.length).toBeGreaterThanOrEqual(25);
 
-    const efforts = (s.effortsToLocate as { value: string }).value;
-    expect(efforts).toMatch(/tool-reported matching UEIs \(depth result\)=1366/);
-    expect(efforts).toMatch(/UEIs submitted for family resolution=50/);
-    expect(efforts).toMatch(/resolved corporate families among submitted UEIs=32/);
-    expect(efforts).toMatch(/ambiguous\/unresolved parents among submitted UEIs=18/);
-    expect(efforts).toMatch(/NOT a dedup of all matching UEIs/);
-    expect(efforts).toMatch(/\(1366\/39848\)/);
-    expect(efforts).toMatch(/\(50\/1366\)/);
+    const steps = Object.fromEntries(s.funnel.steps.map((step) => [step.key, step]));
+    expect(steps.registered.count).toBe(39848);
+    expect(steps.performers).toMatchObject({ count: 1366, share: '3.4% of the 39,848 registered firms' });
+    expect(steps.scored).toMatchObject({ count: 50, share: '0.1% of the 39,848 registered firms' });
+    expect(steps.returned.count).toBe(50);
+    expect(steps.families).toMatchObject({ count: 32, label: 'distinct parent companies among the 50 capable listed firms' });
+    expect(steps.unresolved.count).toBe(18);
+    expect(steps.returned.label).toMatch(/50 of them capable or active/);
     expect(JSON.stringify(s.deduplicatedFamilyCount)).not.toMatch(/1366|39848/);
-    expect(efforts).not.toMatch(/complete market population of 32/i);
+    expect(s.funnel.summary).not.toMatch(/complete market/i);
   });
 
   it('does not describe 43 capable/active UEIs as the complete 50-row sample', async () => {
@@ -506,13 +511,71 @@ describe('§11 sample semantics — matching census vs evaluated sample vs eligi
     expect(s.excludedBeforeFamilyResolution).toMatchObject({ state: 'value', value: 7 });
     expect(s.rawUeiCount).toMatchObject({ state: 'value', value: 791 });
     const blob = JSON.stringify(s);
-    expect(blob).toMatch(
-      /50 suppliers sampled; 43 met the capable\/active evaluation gate; 7 were excluded before corporate-family resolution/,
-    );
-    expect((s.effortsToLocate as { value: string }).value).toMatch(/family-resolution coverage of matching UEIs=5\.4% \(43\/791\)/);
-    expect((s.effortsToLocate as { value: string }).value).toMatch(/sample coverage of matching UEIs=6\.3% \(50\/791\)/);
-    expect((s.effortsToLocate as { value: string }).value).toMatch(/matching coverage of eligible population=.*\(791\/39848\)/);
+    const steps = Object.fromEntries(s.funnel.steps.map((step) => [step.key, step]));
+    expect(steps.returned.count).toBe(50);
+    expect(steps.returned.label).toMatch(/43 of them capable or active/);
+    expect(steps.families.label).toBe('distinct parent companies among the 43 capable listed firms');
+    expect(steps.performers.share).toBe('2.0% of the 39,848 registered firms');
+    expect(s.funnel.summary).toMatch(/43 of them capable or active/);
     expect(blob).not.toMatch(/43-row bounded sample/);
     expect(blob).not.toMatch(/complete 50-row sample of 43/);
+  });
+});
+
+describe('§11 socio-economic labels are qualified (no bare designation in an acquisition document)', () => {
+  it('only a current dated SBA record says SBA-certified; everything else is "listed in SAM; not confirmed"', () => {
+    expect(qualifiedSocioLabels({
+      certifications: ['8(a)', 'HUBZone', 'WOSB', 'SDVOSB', 'Minority Owned'],
+      certificationStatus: [
+        { program: '8(a)', status: 'current', expires_on: '2029-08-14' },
+        { program: 'HUBZone', status: 'unknown', expires_on: null },
+        { program: 'WOSB', status: 'not_confirmed', expires_on: null },
+      ],
+    })).toEqual([
+      '8(a) (SBA-certified, record valid through 2029-08-14)',
+      'HUBZone (listed in SAM; SBA certification not confirmed here)',
+      'WOSB (listed in SAM; SBA certification not confirmed here)',
+      'SDVOSB (listed in SAM; SBA certification not confirmed here)',
+    ]);
+  });
+  it('no status from the source (older evidence) never upgrades to SBA-certified', () => {
+    expect(qualifiedSocioLabels({ certifications: ['8(a)'] })).toEqual(['8(a) (listed in SAM; SBA certification not confirmed here)']);
+    expect(qualifiedSocioLabels({ certifications: [] })).toEqual([]);
+  });
+});
+
+
+
+describe("§11 limitations are customer wording, never the tool's host instructions (Ralph, 2026-11-29)", () => {
+  // Verbatim from assess_market_depth (src/lib/gov-buyer/market-research.ts).
+  const CERT_CAVEAT = 'Certification source matters: 8(a) and HUBZone come from SAM’s SBA-certified field (vetted); certificationStatus says whether each is current or expired (dated record vs today) or unknown (no dated record — say "not confirmed", never "certified"). An expired one is listed in certificationsExpired and is NOT held. WOSB, EDWOSB, SDVOSB and VOSB are listed in SAM as business types: SBA may certify them, but this data cannot confirm it — use certificationStatus[].note ("listed in SAM as <type>; SBA certification not confirmed here"); never say "self-certified", and never "SBA-certified" without a record. The rubric weights confirmed certifications higher; verify certification with SBA before a set-aside determination.';
+  const EXCEPTION_CAVEAT =
+    'SBA SIZE-STANDARD EXCEPTIONS APPLY: 996 firms in NAICS 541330 carry an exception flag in SAM, so the ordinary size standard does ' +
+    'not determine their status. Mindy has not yet evaluated those exception-specific standards and therefore CANNOT conclusively determine ' +
+    'that fewer than two qualifying small businesses exist. Size-status coverage 61.0% (small 2 · not-small 140 · exception 996 · not stated 12).';
+  const HOST = /\b[a-z]+[A-Z][A-Za-z]+\b|\[\]|never say|say "|self-certified|quote the note/;
+
+  it('the certification caveat becomes the one customer sentence (no field names, no "say …" instructions)', async () => {
+    const { customerCaveat, CERTIFICATION_LIMITATION } = await import('./section-11-suppliers');
+    expect(HOST.test(CERT_CAVEAT)).toBe(true); // the raw caveat really is host text
+    const out = customerCaveat(CERT_CAVEAT)!;
+    expect(out).toBe(CERTIFICATION_LIMITATION);
+    expect(out).not.toMatch(HOST);
+    expect(out).toMatch(/listed in SAM; SBA certification not confirmed here/);
+  });
+
+  it('the exception-flag caveat explains the scope plainly next to the small-business headline', async () => {
+    const { customerCaveat } = await import('./section-11-suppliers');
+    const out = customerCaveat(EXCEPTION_CAVEAT)!;
+    expect(out).toMatch(/996 firms registered under NAICS 541330 carry an SBA size-standard exception flag/);
+    expect(out).toMatch(/counted neither as small nor as other-than-small/);
+    expect(out).toMatch(/small 2, not small 140, exception 996, not stated 12/);
+    expect(out).not.toMatch(/CANNOT|APPLY:/);
+  });
+
+  it('any other caveat with host text is left out; a plain one is kept', async () => {
+    const { customerCaveat } = await import('./section-11-suppliers');
+    expect(customerCaveat('Each business carries certificationStatus with a note: quote the note.')).toBeNull();
+    expect(customerCaveat('Activity (award history, revenue) is sourced from USASpending.')).toBe('Activity (award history, revenue) is sourced from USASpending.');
   });
 });

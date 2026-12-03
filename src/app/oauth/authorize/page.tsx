@@ -27,6 +27,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { getMIApiHeaders } from '@/components/app/authHeaders';
 import { getSupabase } from '@/lib/supabase/client';
+import { isChatgptResource } from '@/lib/mcp/oauth/resources';
 
 /**
  * Who am I, per the server. Returns the email the MI token's signature PROVES,
@@ -72,18 +73,6 @@ export default function AuthorizePage() {
   const [email, setEmail] = useState<string | null>(null);
   const [params, setParams] = useState<AuthzParams | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // Signup grant size, from the PUBLIC catalog endpoint (it reads SIGNUP_CREDITS
-  // server-side). Fetched rather than hardcoded so the number shown can't drift from
-  // the number granted. Falls back to 100 only if the request fails.
-  const [signupCredits, setSignupCredits] = useState(100);
-
-  useEffect(() => {
-    fetch('/api/mcp/catalog')
-      .then((r) => r.json())
-      .then((d) => { if (typeof d?.signupCredits === 'number') setSignupCredits(d.signupCredits); })
-      .catch(() => {});
-  }, []);
-
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const p = readParams();
@@ -185,9 +174,9 @@ export default function AuthorizePage() {
   }, [params, email]);
 
   return (
-    <main className="grid min-h-dvh place-items-center bg-[#0a0f1e] px-6 text-slate-100 [color-scheme:dark]">
+    <main className="grid min-h-dvh place-items-center bg-ground px-6 text-slate-100">
       <div className="w-full max-w-md rounded-2xl border border-white/[0.08] bg-white/[0.02] p-6 text-center">
-        <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-2xl bg-gradient-to-br from-indigo-500 to-emerald-400 text-lg font-bold text-[#0a0f1e]">M</div>
+        <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-2xl bg-gradient-to-br from-indigo-500 to-emerald-400 text-lg font-bold text-white">M</div>
 
         {stage === 'loading' && <p className="text-sm text-slate-400">Loading…</p>}
 
@@ -197,24 +186,19 @@ export default function AuthorizePage() {
             <p className="mt-2 text-sm text-slate-400">
               Connect{params?.client_id ? ' this app' : ''} to your Mindy account. This tab continues automatically once you&apos;re signed in.
             </p>
-            {/* The free-credit promise belongs HERE — this is where a stranger decides
-                whether to bother. It used to say only "Sign in to Mindy", which told a
-                brand-new user to sign in to an account they don't have and never
-                mentioned that signing up is free (Eric's friend, 2026-07-27).
-                The number comes from /api/mcp/catalog (public, no auth), which reads
-                SIGNUP_CREDITS server-side — so the promise can never drift from the
-                grant. Same pattern /mcp and /mcp/pricing already use. */}
+            {/* No free plan for new users (Nov 2026): a brand-new visitor starts the 14-day trial
+                on /pricing (Pro or Team, card required, no charge for 14 days), then comes back
+                here to connect. The old "creating an account is free — N credits" promise is gone. */}
             <p className="mt-3 rounded-xl border border-emerald-500/20 bg-emerald-500/[0.07] px-3 py-2.5 text-[13px] text-emerald-200">
-              New here? Creating an account is <strong className="font-semibold">free</strong> — you get{' '}
-              <strong className="font-semibold">{signupCredits} credits</strong> to try it, no card required.
+              New here? Start a <strong className="font-semibold">14-day free trial</strong> of Pro or Team, then come back to connect.
             </p>
             <a
-              href="/app?signup=1"
+              href="/pricing"
               target="_blank"
               rel="noopener noreferrer"
-              className="mt-4 inline-flex w-full items-center justify-center rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-[#06120c] hover:bg-emerald-400"
+              className="mt-4 inline-flex w-full items-center justify-center rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-400"
             >
-              Create a free account ↗
+              Start for free ↗
             </a>
             <a
               href="/app"
@@ -235,16 +219,29 @@ export default function AuthorizePage() {
               Forgot password?
             </a>
             <p className="mt-3 text-[12px] text-slate-500">Waiting for sign-in…</p>
+            {/* The sign-in is detected in THIS browser only. An emailed sign-in link opened in another
+                browser or app (a phone mail app, a different default browser) signs in THERE, and this
+                tab keeps waiting — the Mindy Day "only the password worked" report. */}
+            <p className="mt-2 text-[12px] text-slate-500">
+              Using an emailed sign-in link? Open it in this same browser, or sign in with your password instead.
+            </p>
           </>
         )}
 
         {stage === 'consent' && (
           <>
             <h1 className="text-xl font-semibold">Connect to Mindy?</h1>
-            <p className="mt-2 text-sm text-slate-400">
-              Allow this app to connect to your Mindy account? It can search SAM, pull playbooks, financials &amp; pricing, and{' '}
-              <strong className="text-slate-300">spend your credits</strong> on your behalf.
-            </p>
+            {isChatgptResource(params?.resource) ? (
+              <p className="mt-2 text-sm text-slate-400">
+                Allow ChatGPT to connect to your Mindy account? It can search federal opportunities, awards, contractors,
+                grants, agencies and events, and <strong className="text-slate-300">use your existing credits</strong> on your behalf.
+              </p>
+            ) : (
+              <p className="mt-2 text-sm text-slate-400">
+                Allow this app to connect to your Mindy account? It can search SAM, pull award history, contacts &amp; pricing, and{' '}
+                <strong className="text-slate-300">spend your credits</strong> on your behalf.
+              </p>
+            )}
             <p className="mt-3 text-[12px] text-slate-500">Signed in as <span className="text-slate-300">{email}</span></p>
             <button
               type="button"
@@ -255,7 +252,7 @@ export default function AuthorizePage() {
             </button>
             <div className="mt-5 grid grid-cols-2 gap-3">
               <button onClick={deny} className="rounded-xl border border-white/[0.12] px-4 py-2.5 text-sm font-medium text-slate-300 hover:bg-white/[0.04]">Deny</button>
-              <button onClick={allow} className="rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-[#06120c] hover:bg-emerald-400">Allow</button>
+              <button onClick={allow} className="rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-400">Allow</button>
             </div>
           </>
         )}

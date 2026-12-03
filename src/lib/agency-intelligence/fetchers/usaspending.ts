@@ -3,8 +3,51 @@
 // API: https://api.usaspending.gov/api/v2
 
 import { AgencyIntelligence, FetcherOptions } from '../types';
+import { currentFederalFiscalYear, lastCompleteFederalFiscalYear } from '@/lib/contractor/award-history-shape';
 
 const USASPENDING_API = 'https://api.usaspending.gov/api/v2';
+
+/**
+ * Describe ONE agency's spending from the toptier_agencies payload.
+ *
+ * ⚠️ `current_total_budget_authority_amount` is a GOVERNMENT-WIDE CONSTANT — the
+ * denominator behind `percentage_of_total_budget_authority`. Measured live
+ * 2026-09-20: exactly ONE distinct value across all 111 agencies
+ * ($15,495,311,418,794.12). It is not agency-specific and it is not an outlay.
+ *
+ * It was previously emitted per agency as "Congressional justification outlay",
+ * which stamped the same multi-trillion-dollar figure onto every agency and
+ * reached 549 customer-visible opportunities (NASA shown as a $13,541.1B
+ * "Congressional justification outlay" against a real ~$20.6B obligated).
+ * It is NEVER emitted again. There is no agency-specific source for that claim,
+ * so the correct replacement is NO CLAIM — not a better-looking number.
+ *
+ * `budget_authority_amount` is ALSO not obligations; it was mislabeled "Total
+ * obligated" while the real `obligated_amount` sat unused in the same payload.
+ * Each figure is now emitted under its own name, and a figure the payload does
+ * not carry is OMITTED rather than defaulted to zero (Bug Prevention Rule #11).
+ */
+export function describeAgencySpending(agency: {
+  obligated_amount?: number | null;
+  outlay_amount?: number | null;
+  budget_authority_amount?: number | null;
+}): string | undefined {
+  const b = (v: number | null | undefined): string | null =>
+    typeof v === 'number' && Number.isFinite(v)
+      ? `$${(v / 1_000_000_000).toFixed(1)}B`
+      : null;
+
+  const parts: string[] = [];
+  const obligated = b(agency.obligated_amount);
+  const outlay = b(agency.outlay_amount);
+  const authority = b(agency.budget_authority_amount);
+  if (obligated) parts.push(`Obligated: ${obligated}`);
+  if (outlay) parts.push(`Outlayed: ${outlay}`);
+  if (authority) parts.push(`Budget authority: ${authority}`);
+
+  // No establishable figure → no sentence. Never a fabricated or zero-filled claim.
+  return parts.length > 0 ? parts.join('. ') : undefined;
+}
 
 /**
  * Fetch agency spending patterns from USASpending
@@ -12,7 +55,8 @@ const USASPENDING_API = 'https://api.usaspending.gov/api/v2';
 export async function fetchAgencySpendingPatterns(
   options: FetcherOptions = {}
 ): Promise<AgencyIntelligence[]> {
-  const { fiscalYear = new Date().getFullYear(), limit = 200, dryRun = false } = options;
+  // LABEL only: toptier_agencies reports USAspending's CURRENT federal FY, so the row is named for it.
+  const { fiscalYear = currentFederalFiscalYear(), limit = 200, dryRun = false } = options;
 
   const results: AgencyIntelligence[] = [];
 
@@ -43,7 +87,7 @@ export async function fetchAgencySpendingPatterns(
         agency_code: agency.toptier_code,
         intelligence_type: 'contract_pattern',
         title: `FY${fiscalYear} Contract Spending: ${agency.agency_name}`,
-        description: `Total obligated: $${(agency.budget_authority_amount / 1_000_000_000).toFixed(1)}B. Congressional justification outlay: $${(agency.current_total_budget_authority_amount / 1_000_000_000).toFixed(1)}B`,
+        description: describeAgencySpending(agency),
         keywords: ['spending', 'contracts', 'procurement', 'budget'],
         fiscal_year: fiscalYear,
         source_name: 'USASpending API',
@@ -64,7 +108,9 @@ export async function fetchNAICSSpending(
   naicsCode: string,
   options: FetcherOptions = {}
 ): Promise<AgencyIntelligence[]> {
-  const { fiscalYear = new Date().getFullYear(), limit = 20, dryRun = false } = options;
+  // QUERY WINDOW (Oct 1 FY-1 .. Sep 30 FY): a spending PATTERN uses the latest COMPLETE federal FY, never the current
+  // partial one (in November the current FY holds ~2 months of data and would be stored as a full year).
+  const { fiscalYear = lastCompleteFederalFiscalYear(), limit = 20, dryRun = false } = options;
 
   const results: AgencyIntelligence[] = [];
 
