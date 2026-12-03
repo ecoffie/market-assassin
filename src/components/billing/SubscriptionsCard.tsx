@@ -9,6 +9,12 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import { authedFetch } from '@/components/app/authHeaders';
+import NoRefundNote from '@/components/NoRefundNote';
+import {
+  TRIAL_UPGRADE_ENDPOINT, TRIAL_UPGRADE_SUCCESS_TEXT, TRIAL_UPGRADE_TITLE,
+  canOfferTrialUpgrade, trialUpgradeChargeNote,
+} from '@/lib/billing/trial-upgrade-offer';
+import { teamPoolCreditsLine, type TeamPoolCopyInput as TeamPool } from '@/lib/billing/team-pool-copy';
 
 type Sub = {
   id: string;
@@ -20,14 +26,17 @@ type Sub = {
   currentPeriodEnd: string | null;
   cancelAtPeriodEnd: boolean;
   billedTo: string;
+  trialUpgradeEligible?: boolean;
 };
 
 type Data = {
   plan: 'free' | 'pro' | 'team' | 'enterprise' | null;
   planLabel: string | null;
   subscriptions: Sub[] | null;
-  /** Pro plans only: does this access carry a recurring monthly MCP allowance? */
+  /** Pro plans (and Team pools): does this access carry a recurring monthly MCP allowance? */
   monthlyMcpCredits?: 'included' | 'not_included' | 'unknown' | null;
+  /** Set when this person's MCP calls bill a Team pool (src/lib/mcp/credit-account.ts). */
+  teamPool?: TeamPool | null;
 };
 
 const fmt = (iso: string | null) =>
@@ -45,6 +54,12 @@ export default function SubscriptionsCard({ email, upgradeHref = '/pricing' }: {
   const [failed, setFailed] = useState(false);
   const [opening, setOpening] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  // "Upgrade now, get +500 credits": confirm step, then POST; refresh the list after.
+  const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [upgrading, setUpgrading] = useState<string | null>(null);
+  const [upgradeMsg, setUpgradeMsg] = useState<string | null>(null);
+  const [upgradeErr, setUpgradeErr] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     if (!email) return;
@@ -54,13 +69,38 @@ export default function SubscriptionsCard({ email, upgradeHref = '/pricing' }: {
         const r = await authedFetch(`/api/app/billing/subscriptions?email=${encodeURIComponent(email)}`, email);
         const j = await r.json();
         if (off) return;
-        if (r.ok && j?.success) setData({ plan: j.plan, planLabel: j.planLabel, subscriptions: j.subscriptions, monthlyMcpCredits: j.monthlyMcpCredits ?? null });
+        if (r.ok && j?.success) setData({ plan: j.plan, planLabel: j.planLabel, subscriptions: j.subscriptions, monthlyMcpCredits: j.monthlyMcpCredits ?? null, teamPool: j.teamPool ?? null });
         else setFailed(true);
       } catch {
         if (!off) setFailed(true);
       }
     })();
     return () => { off = true; };
+  }, [email, reloadKey]);
+
+  const upgradeNow = useCallback(async (sub: Sub) => {
+    if (!email) return;
+    setUpgrading(sub.id);
+    setUpgradeErr(null);
+    try {
+      const r = await authedFetch(TRIAL_UPGRADE_ENDPOINT, email, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, subscriptionId: sub.id }),
+      });
+      const j = await r.json().catch(() => null);
+      if (r.ok && j?.success) {
+        setConfirmId(null);
+        setUpgradeMsg(TRIAL_UPGRADE_SUCCESS_TEXT);
+        setReloadKey((k) => k + 1);
+      } else {
+        setUpgradeErr(j?.error || 'Could not upgrade right now. Nothing was charged.');
+      }
+    } catch {
+      setUpgradeErr('Could not upgrade right now. Please try again.');
+    } finally {
+      setUpgrading(null);
+    }
   }, [email]);
 
   const manage = useCallback(async (sub: Sub) => {
@@ -102,7 +142,12 @@ export default function SubscriptionsCard({ email, upgradeHref = '/pricing' }: {
               <p className="text-[11px] uppercase tracking-[0.08em] text-slate-500">Mindy plan</p>
               <p className="text-[14px] font-semibold text-slate-100">{data?.planLabel ?? 'Unknown'}</p>
               {/* Only when it is ESTABLISHED as absent; 'unknown' renders nothing. */}
-              {data?.plan === 'pro' && data.monthlyMcpCredits === 'not_included' && (
+              {data?.teamPool && teamPoolCreditsLine(data.teamPool) && (
+                <p className="mt-0.5 text-[12px] text-slate-400" data-testid="team-pool-monthly-credits">
+                  {teamPoolCreditsLine(data.teamPool)}
+                </p>
+              )}
+              {!data?.teamPool && data?.plan === 'pro' && data.monthlyMcpCredits === 'not_included' && (
                 <p className="mt-0.5 text-[12px] text-slate-400" data-testid="monthly-mcp-credits-not-included">
                   Monthly MCP credits: not included with this access.
                 </p>
@@ -115,6 +160,8 @@ export default function SubscriptionsCard({ email, upgradeHref = '/pricing' }: {
 
           {subs === null ? (
             <p className="text-[12px] text-amber-300">We couldn&apos;t check your paid subscriptions right now. Refresh to try again.</p>
+          ) : subs.length === 0 && data?.plan === 'free' ? (
+            <p className="text-[12px] text-slate-400" data-testid="nothing-to-cancel">You&apos;re on the free plan, so there&apos;s nothing to cancel. Credit top-ups are one-time and don&apos;t renew.</p>
           ) : subs.length === 0 ? (
             <p className="text-[12px] text-slate-500">No paid subscriptions. Credit top-ups are one-time and don&apos;t renew.</p>
           ) : (
@@ -132,7 +179,7 @@ export default function SubscriptionsCard({ email, upgradeHref = '/pricing' }: {
                         {price && <span className="ml-2 font-normal text-slate-400">{price}</span>}
                       </p>
                       <p className="mt-1 flex flex-wrap items-center gap-2 text-[12px]">
-                        <span className={`rounded-full px-2 py-0.5 font-medium ${ok && !s.cancelAtPeriodEnd ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-500/15 text-amber-300'}`}>
+                        <span data-status-color className={`rounded-full px-2 py-0.5 font-medium ${ok && !s.cancelAtPeriodEnd ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-500/15 text-amber-300'}`}>
                           {s.cancelAtPeriodEnd ? 'Cancelling' : statusLabel(s.status)}
                         </span>
                         {date && <span className="text-slate-500">{s.cancelAtPeriodEnd ? `Ends ${date}` : `Renews ${date}`}</span>}
@@ -150,18 +197,55 @@ export default function SubscriptionsCard({ email, upgradeHref = '/pricing' }: {
                       {opening === s.id ? 'Opening…' : 'Manage / cancel'}
                     </button>
                   </div>
+                  {canOfferTrialUpgrade(s) && (
+                    <div className="mt-2.5 rounded-lg border border-emerald-500/25 bg-emerald-500/[0.06] px-3 py-2.5" data-testid="trial-upgrade-offer">
+                      <p className="text-[13px] font-semibold text-emerald-200">{TRIAL_UPGRADE_TITLE}</p>
+                      <p className="mt-0.5 text-[12px] text-slate-300">{trialUpgradeChargeNote(s.amount, s.interval)}</p>
+                      {confirmId === s.id ? (
+                        <div className="mt-2 flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => upgradeNow(s)}
+                            disabled={upgrading !== null}
+                            className="rounded-lg bg-emerald-500 px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-emerald-400 disabled:opacity-60"
+                          >
+                            {upgrading === s.id ? 'Upgrading…' : 'Confirm: charge my card now'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmId(null)}
+                            disabled={upgrading !== null}
+                            className="rounded-lg border border-white/10 px-3 py-1.5 text-[12px] text-slate-300 hover:bg-white/[0.06] disabled:opacity-60"
+                          >
+                            Keep my trial
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => { setConfirmId(s.id); setUpgradeErr(null); }}
+                          className="mt-2 rounded-lg bg-emerald-500 px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-emerald-400"
+                        >
+                          Upgrade now
+                        </button>
+                      )}
+                      <NoRefundNote align="left" style={{ fontSize: 11 }} />
+                    </div>
+                  )}
                 </div>
               );
             })
           )}
 
           {hasPaidPlanWithoutSub && (
-            <p className="text-[12px] text-slate-500">
-              Your {data?.planLabel} access isn&apos;t a personal subscription here (it comes from a team, bundle or grant), so there&apos;s nothing to cancel.{' '}
+            <p className="text-[12px] text-slate-400" data-testid="nothing-to-cancel">
+              Your {data?.planLabel} access isn&apos;t a subscription you pay for here (it&apos;s lifetime access, or it comes from a team, bundle or grant), so there&apos;s nothing to cancel.{' '}
               <a href="mailto:admin@getmindy.ai" className="text-emerald-300 underline underline-offset-2">Questions? Contact support</a>
             </p>
           )}
           <p className="text-[11px] text-slate-500">Cancel, change plan, update your card or download invoices on Stripe&apos;s secure page.</p>
+          {upgradeMsg && <p className="text-[12px] text-emerald-300" data-testid="trial-upgrade-success">{upgradeMsg}</p>}
+          {upgradeErr && <p className="text-[12px] text-red-300">{upgradeErr}</p>}
           {err && <p className="text-[12px] text-red-300">{err}</p>}
         </div>
       )}

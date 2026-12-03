@@ -13,6 +13,7 @@
 
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { encodeWelcomeChosen, WELCOME_CHOSEN_KEY } from '@/lib/mindy/welcome-gate';
 
 export type WelcomeChoice = 'explore_map' | 'connect_mcp' | 'personalize_company';
 
@@ -28,6 +29,14 @@ export function ChoiceLink({
   next?: string | null;
 }) {
   const record = () => {
+    // The router has done its job once a door is chosen: remember it in THIS browser so /app never
+    // sends this account back to /welcome (welcome-gate.ts). Synchronous, before navigation, and
+    // never a gate — a blocked storage write just means the panel rule has to carry it.
+    try {
+      localStorage.setItem(WELCOME_CHOSEN_KEY, encodeWelcomeChosen(email || readEmail(), choice, Date.now()));
+    } catch {
+      /* storage blocked */
+    }
     try {
       const payload = JSON.stringify({ choice, email: email || readEmail(), intent, next });
       if (typeof navigator !== 'undefined' && navigator.sendBeacon) {

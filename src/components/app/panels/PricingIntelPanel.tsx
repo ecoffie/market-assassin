@@ -25,6 +25,9 @@ import type { AppTier } from '../UnifiedSidebar';
 import { useAppTracker } from '../track';
 import { useToast } from '../Toast';
 import { authedFetch } from '../authHeaders';
+import TabAskBox from '@/components/app/TabAskBox';
+import { isTabAskEnabled, type TabAskCount } from '@/lib/app/tab-ask';
+import { pricingAskAdapter, type PricingAskParams } from '@/lib/app/tab-ask-adapters/pricing';
 
 interface LaborCategory {
   category: string;
@@ -51,12 +54,13 @@ interface PricingData {
     competitiveRate: number;
     premiumRate: number;
   };
-  topVendors: Array<{
+  /** Missing/null = the API did not return a vendor list (unknown, never 0). An empty array = none found. */
+  topVendors?: Array<{
     name: string;
     avgRate: number;
     recordCount: number;
     businessSize: string;
-  }>;
+  }> | null;
   naicsCode: string;
   naicsDescription: string;
   totalRecordsAnalyzed: number;
@@ -68,6 +72,12 @@ interface Props {
 }
 
 const fmtMoney = (n: number) => `$${n.toFixed(2)}`;
+
+/** "Top vendors found" tile: a real count only when the API returned a vendor list; unknown is never 0. */
+export function vendorCountStat(topVendors: PricingData['topVendors']): { value: string; hint: string } {
+  if (!Array.isArray(topVendors)) return { value: 'Not available', hint: 'vendor list not returned' };
+  return { value: String(topVendors.length), hint: 'ranked by record count' };
+}
 
 export default function PricingIntelPanel({ email, tier }: Props) {
   const isFree = tier === 'free';
@@ -100,18 +110,12 @@ export default function PricingIntelPanel({ email, tier }: Props) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [email]);
 
-  const runQuery = useCallback(async () => {
-    if (!email) {
-      showToast({ message: 'Sign in before running pricing intel', variant: 'error' });
-      return;
-    }
+  // The tab's ONE report load (GET /api/app/pricing-intel). Resolves to the labor categories it showed,
+  // or null when it could not show any (failed, upgrade teaser — unknown, never reported as 0).
+  // The Run button and Ask Mindy both go through it.
+  const loadPricing = useCallback(async (mode: 'naics' | 'role', value: string): Promise<TabAskCount> => {
+    if (!email) return null;
     const isRole = mode === 'role';
-    const value = (isRole ? roleInput : naicsInput).trim();
-    if (!value) {
-      showToast({ message: isRole ? 'Enter a role / labor category' : 'Enter a NAICS code', variant: 'error' });
-      return;
-    }
-
     setLoading(true);
     setError(null);
     setUpgradeTeaser(null);
@@ -127,11 +131,11 @@ export default function PricingIntelPanel({ email, tier }: Props) {
 
       if (res.status === 402 && payload?.upgrade_required) {
         setUpgradeTeaser(payload.teaser);
-        return;
+        return null;
       }
       if (!res.ok || !payload?.success) {
         setError(payload?.message || payload?.error || 'Could not load pricing intel');
-        return;
+        return null;
       }
 
       setData(payload.data as PricingData);
@@ -141,13 +145,61 @@ export default function PricingIntelPanel({ email, tier }: Props) {
         query: value,
         categories_returned: payload.data?.laborCategories?.length || 0,
       });
+      const cats = (payload.data as PricingData | undefined)?.laborCategories;
+      return Array.isArray(cats) ? { shown: cats.length, more: false } : null;
     } catch (err) {
       console.error('[PricingIntelPanel] error:', err);
       setError('Network error — could not load pricing intel');
     } finally {
       setLoading(false);
     }
-  }, [email, mode, naicsInput, roleInput, showToast, track]);
+    return null;
+  }, [email, track]);
+
+  const runQuery = useCallback(async () => {
+    if (!email) {
+      showToast({ message: 'Sign in before running pricing intel', variant: 'error' });
+      return;
+    }
+    const isRole = mode === 'role';
+    const value = (isRole ? roleInput : naicsInput).trim();
+    if (!value) {
+      showToast({ message: isRole ? 'Enter a role / labor category' : 'Enter a NAICS code', variant: 'error' });
+      return;
+    }
+    await loadPricing(mode, value);
+  }, [email, mode, naicsInput, roleInput, showToast, loadPricing]);
+
+  // ── Ask Mindy on this tab (OFF unless NEXT_PUBLIC_TAB_ASK=on) ────────────────────────────────
+  // The question becomes THIS tab's NAICS or Labor Category input and reruns THIS tab's report;
+  // Clear puts back exactly what was on screen before the first question, without another request.
+  const tabAskOn = isTabAskEnabled();
+  const [askSnapshot, setAskSnapshot] = useState<null | {
+    mode: 'naics' | 'role'; naicsInput: string; roleInput: string; data: PricingData | null;
+    error: string | null; upgradeTeaser: { note: string; sample_categories: string[] } | null;
+  }>(null);
+
+  const handleTabAsk = async (p: PricingAskParams): Promise<TabAskCount> => {
+    if (!email) {
+      showToast({ message: 'Sign in before running pricing intel', variant: 'error' });
+      return null;
+    }
+    if (!askSnapshot) setAskSnapshot({ mode, naicsInput, roleInput, data, error, upgradeTeaser });
+    setMode(p.mode);
+    if (p.mode === 'naics') setNaicsInput(p.value); else setRoleInput(p.value);
+    return loadPricing(p.mode, p.value);
+  };
+
+  const clearTabAsk = () => {
+    if (!askSnapshot) return;
+    setMode(askSnapshot.mode);
+    setNaicsInput(askSnapshot.naicsInput);
+    setRoleInput(askSnapshot.roleInput);
+    setData(askSnapshot.data);
+    setError(askSnapshot.error);
+    setUpgradeTeaser(askSnapshot.upgradeTeaser);
+    setAskSnapshot(null);
+  };
 
   return (
     <div className="p-6 space-y-6">
@@ -179,11 +231,15 @@ export default function PricingIntelPanel({ email, tier }: Props) {
         </ul>
       </div>
 
+      {tabAskOn && (
+        <TabAskBox adapter={pricingAskAdapter} onAsk={handleTabAsk} onClear={clearTabAsk} />
+      )}
+
       {/* Query bar — NAICS in, "Run" out. Defaults to user's primary
           NAICS from their profile (fetched on mount). */}
       <div className="bg-ground/60 border border-surface rounded-lg p-3 space-y-3">
         {/* Mode toggle: NAICS (industry) vs Labor Category (the native CALC way). */}
-        <div className="inline-flex rounded-md border border-hairline overflow-hidden text-xs">
+        <div data-tip="pricing-mode" className="inline-flex rounded-md border border-hairline overflow-hidden text-xs">
           <button type="button" onClick={() => setMode('naics')}
             className={`px-3 py-1.5 ${mode === 'naics' ? 'bg-emerald-600 text-white' : 'bg-ground-deep text-muted hover:text-white'}`}>
             By NAICS
@@ -194,7 +250,7 @@ export default function PricingIntelPanel({ email, tier }: Props) {
           </button>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div data-tip="pricing-query" className="flex items-center gap-3">
           {mode === 'naics' ? (
             <>
               <label className="text-sm text-muted whitespace-nowrap">NAICS Code:</label>
@@ -317,8 +373,7 @@ export default function PricingIntelPanel({ email, tier }: Props) {
               />
               <StatCard
                 label="Top vendors found"
-                value={String(data.topVendors.length)}
-                hint="ranked by record count"
+                {...vendorCountStat(data.topVendors)}
               />
             </div>
           </div>
@@ -328,7 +383,7 @@ export default function PricingIntelPanel({ email, tier }: Props) {
           <h3 className="text-sm font-semibold text-white mb-2">
             Your price-to-win targets <span className="font-normal text-faint">— blended hourly labor rate</span>
           </h3>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div data-tip="pricing-rates" className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <RateTile
               label="Aggressive"
               rate={data.priceToWinGuidance.aggressiveRate}
@@ -383,7 +438,7 @@ export default function PricingIntelPanel({ email, tier }: Props) {
           </div>
 
           {/* Top vendors — quick view of who's competing in this NAICS */}
-          {data.topVendors.length > 0 && (
+          {Array.isArray(data.topVendors) && data.topVendors.length > 0 && (
             <div className="rounded-lg border border-surface bg-ground/40 overflow-hidden">
               <div className="px-4 py-3 border-b border-surface">
                 <h3 className="text-sm font-semibold text-white">Top Vendors</h3>
@@ -447,8 +502,8 @@ function RateTile({
   return (
     <div className={`rounded-lg border bg-ground/40 p-4 ${accent.split(' ')[0]}`}>
       <div className={`text-xs font-semibold uppercase tracking-wider ${accent.split(' ')[1]}`}>{label}</div>
-      <div className="mt-1 text-3xl font-bold text-white">{fmtMoney(rate)}</div>
-      <div className="mt-1 text-xs text-faint">{hint}/hr · {hint}</div>
+      <div className="mt-1 text-3xl font-bold text-white">{fmtMoney(rate)}<span className="text-sm font-normal text-faint">/hr</span></div>
+      <div className="mt-1 text-xs text-faint">{hint}</div>
     </div>
   );
 }

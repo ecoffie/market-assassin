@@ -1,5 +1,5 @@
 {
-  "lastUpdated": "2026-11-09",
+  "lastUpdated": "2026-11-23",
   "lastFullReview": "2026-11-09",
   "eventSources": {
     "apex_accelerators": {
@@ -166,9 +166,9 @@
       "value": "high",
       "verification": {
         "status": "verified_upcoming",
-        "checked_at": "2026-11-09",
+        "checked_at": "2026-11-17",
         "source_url": "https://www.ncmahq.org/events",
-        "note": "Lists Nov 12, 2026; Feb 21-23, 2027; Jul 25-28, 2027."
+        "note": "Checked 2026-11-17: Warfighter Acquisition Forum Nov 12, 2026 (past); upcoming: Nexus Feb 21-23, 2027; World Congress Jul 25-28, 2027."
       }
     },
     "act_iac": {
@@ -402,9 +402,9 @@
       "value": "high",
       "verification": {
         "status": "verified_upcoming",
-        "checked_at": "2026-11-09",
+        "checked_at": "2026-11-17",
         "source_url": "https://www.energy.gov/osbp/events",
-        "note": "Lists INL Industry Days Nov 11-12, 2026."
+        "note": "Checked 2026-11-17: INL Industry Days Nov 11-12, 2026 (past); next listed: 2027 DOE Small Business Forum and Expo, Jun 1-3, 2027, Aurora CO."
       }
     },
     "immixgroup": {
@@ -595,6 +595,7 @@
         "start": "2026-12-08",
         "end": "2026-12-09",
         "location": "Huntington Convention Center, Cleveland, OH",
+        "state": "OH",
         "registration_url": "https://portal.vetbiz.va.gov/nvsbe/2026/reg-fees/",
         "verified_at": "2026-11-07",
         "source_url": "https://www.va.gov/osdbu/nvsbe/"
@@ -618,6 +619,7 @@
         "start": "2027-05-11",
         "end": "2027-05-13",
         "location": "Baltimore Convention Center, Baltimore, MD",
+        "state": "MD",
         "registration_url": "https://events.afcea.org/afceacyber27/",
         "verified_at": "2026-11-09",
         "source_url": "https://events.afcea.org/afceacyber27/public/Content.aspx?ID=125260&sortMenu=101001"
@@ -641,6 +643,7 @@
         "start": "2027-02-16",
         "end": "2027-02-18",
         "location": "San Diego Convention Center, San Diego, CA",
+        "state": "CA",
         "registration_url": "https://www.westconference.org/WEST27/",
         "verified_at": "2026-11-09",
         "source_url": "https://www.westconference.org/West27/Public/Content.aspx?ID=123773&sortMenu=101001"
@@ -724,6 +727,7 @@
         "start": "2026-12-08",
         "end": "2026-12-09",
         "location": "Hyatt Regency Crystal City, Arlington, VA (also virtual)",
+        "state": "VA",
         "registration_url": "https://www.pscouncil.org/Shared_Content/Events/Event_Display_with_Program_Items?EventKey=26VISION",
         "verified_at": "2026-11-09",
         "source_url": "https://www.pscouncil.org/Shared_Content/Events/Event_Display_with_Program_Items?EventKey=26VISION"
@@ -762,6 +766,7 @@
         "start": "2026-12-10",
         "end": "2026-12-11",
         "location": "Gaylord National Resort & Convention Center, Oxon Hill, MD",
+        "state": "MD",
         "registration_url": null,
         "verified_at": "2026-11-09",
         "source_url": "https://www.actiac.org/upcoming-major-events"
@@ -785,6 +790,7 @@
         "start": "2027-07-25",
         "end": "2027-07-28",
         "location": "Gaylord Rockies, Aurora, CO",
+        "state": "CO",
         "registration_url": null,
         "verified_at": "2026-11-09",
         "source_url": "https://www.ncmahq.org/events"
@@ -822,6 +828,7 @@
         "start": "2027-06-14",
         "end": "2027-06-17",
         "location": "Gaylord Palms Resort, FL",
+        "state": "FL",
         "registration_url": null,
         "verified_at": "2026-11-09",
         "source_url": "https://www.wbenc.org/conference/"
@@ -830,78 +837,6 @@
         "status": "verified_upcoming",
         "checked_at": "2026-11-09",
         "source_url": "https://www.wbenc.org/conference/"
-      }
-    },
-    {
-      "name": "U.S. DOT Veteran-Owned Small Business Summit",
-      "typical_month": "November",
-      "location": "Washington, DC",
-      "audience": "Veteran-owned small businesses; open to all small businesses",
-      "registration_cost": "Free",
-      "value": "DOT OSDBU summit with SBA and DoW: sessions plus one-on-one matchmaking with agency representatives. Registration closes Nov 12, 2026.",
-      "url": "https://www.transportation.gov/mission/administrations/office-small-and-disadvantaged-business-utilization/VOSB%20Summit",
-      "agencies": ["DOT", "Department of Transportation"],
-      "one_off": true,
-      "next_occurrence": {
-        "start": "2026-11-19",
-        "end": "2026-11-19",
-        "location": "U.S. DOT Headquarters, 1200 New Jersey Ave SE, Washington, DC",
-        "registration_url": "https://www.transportation.gov/mission/administrations/office-small-and-disadvantaged-business-utilization/VOSB%20Summit",
-        "verified_at": "2026-11-09",
-        "source_url": "https://www.transportation.gov/mission/administrations/office-small-and-disadvantaged-business-utilization/VOSB%20Summit"
-      },
-      "verification": {
-        "status": "verified_upcoming",
-        "checked_at": "2026-11-09",
-        "source_url": "https://www.transportation.gov/mission/administrations/office-small-and-disadvantaged-business-utilization/VOSB%20Summit"
-      }
-    },
-    {
-      "name": "GSA: How to do business with GSA and find opportunities",
-      "typical_month": "November",
-      "location": "Online",
-      "audience": "Small businesses new to GSA",
-      "registration_cost": "Free",
-      "value": "GSA Office of Small Business webinar.",
-      "url": "https://www.gsa.gov/events/how-to-do-business-with-gsa-and-find-opportunities",
-      "agencies": ["GSA", "General Services Administration"],
-      "one_off": true,
-      "next_occurrence": {
-        "start": "2026-11-17",
-        "end": "2026-11-17",
-        "location": "Online (1:00-2:00 PM ET)",
-        "registration_url": "https://www.gsa.gov/events/how-to-do-business-with-gsa-and-find-opportunities",
-        "verified_at": "2026-11-09",
-        "source_url": "https://www.gsa.gov/about-gsa/gsa-events"
-      },
-      "verification": {
-        "status": "verified_upcoming",
-        "checked_at": "2026-11-09",
-        "source_url": "https://www.gsa.gov/about-gsa/gsa-events"
-      }
-    },
-    {
-      "name": "GSA Monthly OSB National Training (MONT): Small Business Resources Overview, Part 2",
-      "typical_month": "November",
-      "location": "Online",
-      "audience": "Small businesses",
-      "registration_cost": "Free",
-      "value": "GSA Office of Small Business monthly national training.",
-      "url": "https://www.gsa.gov/events/monthly-osb-national-training-mont-series-small-business-resources-overview-part-2",
-      "agencies": ["GSA", "General Services Administration"],
-      "one_off": true,
-      "next_occurrence": {
-        "start": "2026-11-19",
-        "end": "2026-11-19",
-        "location": "Online (1:00-2:00 PM ET)",
-        "registration_url": "https://www.gsa.gov/events/monthly-osb-national-training-mont-series-small-business-resources-overview-part-2",
-        "verified_at": "2026-11-09",
-        "source_url": "https://www.gsa.gov/about-gsa/gsa-events"
-      },
-      "verification": {
-        "status": "verified_upcoming",
-        "checked_at": "2026-11-09",
-        "source_url": "https://www.gsa.gov/about-gsa/gsa-events"
       }
     },
     {
@@ -918,6 +853,7 @@
         "start": "2026-12-15",
         "end": "2026-12-15",
         "location": "Online (1:00-1:45 PM ET)",
+        "state": null,
         "registration_url": "https://www.gsa.gov/events/how-to-get-a-cloud-small-business-on-the-gsa-multiple-award-schedule",
         "verified_at": "2026-11-09",
         "source_url": "https://www.gsa.gov/about-gsa/gsa-events"
@@ -937,18 +873,11 @@
       "value": "Listed by DOE Office of Small Business Programs.",
       "url": "https://www.energy.gov/osbp/events",
       "agencies": ["DOE", "Department of Energy"],
-      "next_occurrence": {
-        "start": "2026-11-11",
-        "end": "2026-11-12",
-        "location": "Idaho Falls, ID",
-        "registration_url": null,
-        "verified_at": "2026-11-09",
-        "source_url": "https://www.energy.gov/osbp/events"
-      },
       "verification": {
-        "status": "verified_upcoming",
-        "checked_at": "2026-11-09",
-        "source_url": "https://www.energy.gov/osbp/events"
+        "status": "no_next_announced",
+        "checked_at": "2026-11-17",
+        "source_url": "https://www.energy.gov/osbp/events",
+        "note": "Nov 11-12, 2026 edition held. As of 2026-11-17 the DOE OSBP events page lists no later INL Industry Days. INL's own page (inl.gov) refused automated access (403), so it was not checked."
       }
     },
     {
@@ -959,18 +888,11 @@
       "registration_cost": "See organizer",
       "value": "NCMA forum on defense acquisition.",
       "url": "https://www.ncmahq.org/events",
-      "next_occurrence": {
-        "start": "2026-11-12",
-        "end": "2026-11-12",
-        "location": "Ronald Reagan Building, 1300 Pennsylvania Ave NW, Washington, DC",
-        "registration_url": null,
-        "verified_at": "2026-11-09",
-        "source_url": "https://www.ncmahq.org/events"
-      },
       "verification": {
-        "status": "verified_upcoming",
-        "checked_at": "2026-11-09",
-        "source_url": "https://www.ncmahq.org/events"
+        "status": "no_next_announced",
+        "checked_at": "2026-11-17",
+        "source_url": "https://www.ncmahq.org/events",
+        "note": "Nov 12, 2026 edition held. As of 2026-11-17 NCMA's events page lists no 2027 Warfighter Acquisition Forum (its 2027 dates are Nexus Feb 21-23 and World Congress Jul 25-28)."
       }
     },
     {
@@ -986,6 +908,7 @@
         "start": "2026-11-30",
         "end": "2026-12-03",
         "location": "Orange County Convention Center (South Concourse), Orlando, FL",
+        "state": "FL",
         "registration_url": "https://www.iitsec.org/",
         "verified_at": "2026-11-09",
         "source_url": "https://www.iitsec.org/-/media/sites/iitsec/agenda/2026/iitsec2026program102826.pdf"
@@ -1009,6 +932,7 @@
         "start": "2027-02-08",
         "end": "2027-02-11",
         "location": "The Broadmoor Hotel, Colorado Springs, CO",
+        "state": "CO",
         "registration_url": "https://events.afcea.org/RMCS27/",
         "verified_at": "2026-11-09",
         "source_url": "https://www.afcea.org/events"
@@ -1031,6 +955,7 @@
         "start": "2027-02-21",
         "end": "2027-02-23",
         "location": "Grand Hyatt San Antonio River Walk, San Antonio, TX",
+        "state": "TX",
         "registration_url": null,
         "verified_at": "2026-11-09",
         "source_url": "https://www.ncmahq.org/events"

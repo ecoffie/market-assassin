@@ -15,10 +15,12 @@ import { lookupLocalEntitiesByName, lookupLocalEntityByUEI } from '@/lib/sam/ent
 import { classifyNameHits } from '@/lib/contractor/name-resolution';
 import { filterBlankPscList } from '@/lib/contractor/award-history-shape';
 import { mcpFlags } from '@/lib/mcp/flags';
+import { lookupCachedEntityPocs, REGISTERED_POC_LABEL } from '@/lib/sam/registered-poc';
 import {
   certFlag, downgradeOnExtractConflict, downgradeUncheckedPlaceholderNegatives, unestablishedPrograms,
   type CertProgram, type CertificationRecord,
 } from '@/lib/sam/certification-status';
+import { registrationPurposeReadiness, type RegistrationPurposeReadiness } from '@/lib/sam/registration-purpose';
 
 type CertCrossCheck = 'not_needed' | 'checked' | 'unavailable';
 
@@ -128,6 +130,13 @@ export interface SamEntityResult {
   certification_status?: CertificationRecord[];
   /** Present only when some program is not_established — the sentence to repeat, not override. */
   certification_note?: string;
+  /**
+   * Whether SAM's registration PURPOSE covers contract awards (purposeOfRegistrationCode/Desc).
+   * `warning` is present only when SAM positively lists an assistance-only purpose (Z1) — repeat it.
+   * `contract_awards: 'unknown'` + `note` when the field is absent (e.g. a mirror record): never a
+   * warning, never "registered". Present whenever `entity` is.
+   */
+  registration_readiness?: RegistrationPurposeReadiness;
   _ai_hint?: { summary: string; how_to_use: string; key_caveats: string[] };
   _meta: {
     grounded: boolean;
@@ -145,6 +154,15 @@ export interface SamEntityResult {
      * `unavailable` = the check could not run, so placeholder negatives were made not_established.
      */
     certification_cross_check?: CertCrossCheck;
+    /**
+     * Where entity.pointsOfContact came from. sam_api_cache = the stored raw SAM response for this
+     * UEI (dated by points_of_contact_as_of); none = no registered POC held. Never a live call
+     * beyond the entity lookup itself.
+     */
+    points_of_contact_source?: 'sam_live' | 'local_registry' | 'sam_api_cache' | 'none';
+    points_of_contact_as_of?: string | null;
+    /** These are registered SAM POCs, not a designated small business liaison. */
+    points_of_contact_label?: string;
     /**
      * found = unique entity. ambiguous = several hits, none selected.
      * not_found = both live and local agreed there is no row.
@@ -206,7 +224,7 @@ function pickUniqueEntity(
   return { entity: null, status: 'not_found' };
 }
 
-export async function lookupSamEntity(input: SamEntityInput): Promise<SamEntityResult> {
+export async function lookupSamEntity(input: SamEntityInput, opts: { cacheOnly?: boolean } = {}): Promise<SamEntityResult> {
   const uei = String(input.uei ?? '').trim().toUpperCase();
   const name = String(input.name ?? '').trim();
   const state = String(input.state ?? '').trim().toUpperCase();
@@ -226,48 +244,8 @@ export async function lookupSamEntity(input: SamEntityInput): Promise<SamEntityR
   let localHits = 0;
   let localStatus: 'ok' | 'unavailable' | 'skipped' = 'skipped';
 
-  try {
-    if (mode === 'uei') {
-      entity = await getEntityByUEI(uei);
-      if (entity) lookupStatus = 'found';
-    } else if (mode === 'name') {
-      const legal = await searchEntities({ legalBusinessName: name, stateCode: state || undefined, size: limit });
-      liveLegalHits = (legal.entities || []).length;
-      let dbaEntities: SAMEntity[] = [];
-      try {
-        const dba = await searchEntities({ dbaName: name, stateCode: state || undefined, size: limit });
-        dbaEntities = dba.entities || [];
-        liveDbaHits = dbaEntities.length;
-        liveDbaStatus = 'ok';
-      } catch (dbaErr) {
-        liveDbaStatus = 'unavailable';
-        console.warn('[mcp:lookup_sam_entity] DBA live search failed; legal-name results still used:', dbaErr);
-      }
-      matches = mergeEntities([legal.entities || [], dbaEntities]);
-      const picked = pickUniqueEntity(name, matches);
-      lookupStatus = picked.status;
-      entity = picked.entity;
-      const topUei = String(entity?.ueiSAM || '').trim();
-      if (topUei) {
-        const detail = await getEntityByUEI(topUei).catch(() => null);
-        if (detail) {
-          entity = detail;
-          matches = matches.map((m) => (m.ueiSAM === topUei ? detail : m));
-        }
-      }
-    }
-  } catch (err) {
-    degraded = true;
-    console.error('[mcp:lookup_sam_entity] live SAM failed:', err);
-
-    // ── LOCAL REGISTRY FALLBACK (DEFECT-7) ────────────────────────────────────────────────
-    // Live SAM is down/throttled/rejected. We hold ~910K SAM entities locally, so a basic
-    // identity lookup must not become unusable because SAM is having a bad day. Measured on
-    // the failing case: the live path returned nothing while EIGHT matching rows sat in
-    // `sam_entities`. Live SAM should ENRICH the record, not be its single point of failure.
-    //
-    // ⚠️ `degraded` STAYS TRUE on this path. The data is a CACHED registration, not a live
-    // one — the caller must be able to say "as of <date>" instead of implying a fresh check.
+  // The mirror lookup, shared by the live-failure fallback and research mode's cache-only path.
+  const localLookup = async (): Promise<void> => {
     try {
       if (mode === 'uei') {
         const looked = await lookupLocalEntityByUEI(uei);
@@ -275,7 +253,7 @@ export async function lookupSamEntity(input: SamEntityInput): Promise<SamEntityR
         else if (looked.status === 'unavailable') { lookupStatus = 'lookup_failed'; localStatus = 'unavailable'; }
         else { localStatus = 'ok'; localHits = 0; }
       } else if (mode === 'name') {
-        const looked = await lookupLocalEntitiesByName(name, limit);
+        const looked = await lookupLocalEntitiesByName(name, limit, state);
         if (looked.status === 'found') {
           matches = looked.hits.map((h) => h.entity);
           localHits = looked.hits.length;
@@ -298,6 +276,59 @@ export async function lookupSamEntity(input: SamEntityInput): Promise<SamEntityR
       localStatus = 'unavailable';
       console.error('[mcp:lookup_sam_entity] local fallback also failed:', fallbackErr);
     }
+  };
+
+  if (opts.cacheOnly) {
+    // Research mode (Eric, 2026-11-25: "we have sam cache no need to make live calls"): the mirror only. A miss is a
+    // cached-source miss; an unreadable mirror is lookup_failed + degraded, never "unregistered".
+    await localLookup();
+    if ((localStatus as string) === 'unavailable') degraded = true; // set inside localLookup (TS cannot see closure writes)
+    usedLocal = true; // every answer on this path, including a miss, is the cache's
+  } else {
+    try {
+      if (mode === 'uei') {
+        entity = await getEntityByUEI(uei);
+        if (entity) lookupStatus = 'found';
+      } else if (mode === 'name') {
+        const legal = await searchEntities({ legalBusinessName: name, stateCode: state || undefined, size: limit });
+        liveLegalHits = (legal.entities || []).length;
+        let dbaEntities: SAMEntity[] = [];
+        try {
+          const dba = await searchEntities({ dbaName: name, stateCode: state || undefined, size: limit });
+          dbaEntities = dba.entities || [];
+          liveDbaHits = dbaEntities.length;
+          liveDbaStatus = 'ok';
+        } catch (dbaErr) {
+          liveDbaStatus = 'unavailable';
+          console.warn('[mcp:lookup_sam_entity] DBA live search failed; legal-name results still used:', dbaErr);
+        }
+        matches = mergeEntities([legal.entities || [], dbaEntities]);
+        const picked = pickUniqueEntity(name, matches);
+        lookupStatus = picked.status;
+        entity = picked.entity;
+        const topUei = String(entity?.ueiSAM || '').trim();
+        if (topUei) {
+          const detail = await getEntityByUEI(topUei).catch(() => null);
+          if (detail) {
+            entity = detail;
+            matches = matches.map((m) => (m.ueiSAM === topUei ? detail : m));
+          }
+        }
+      }
+    } catch (err) {
+      degraded = true;
+      console.error('[mcp:lookup_sam_entity] live SAM failed:', err);
+
+      // ── LOCAL REGISTRY FALLBACK (DEFECT-7) ────────────────────────────────────────────────
+      // Live SAM is down/throttled/rejected. We hold ~910K SAM entities locally, so a basic
+      // identity lookup must not become unusable because SAM is having a bad day. Measured on
+      // the failing case: the live path returned nothing while EIGHT matching rows sat in
+      // `sam_entities`. Live SAM should ENRICH the record, not be its single point of failure.
+      //
+      // ⚠️ `degraded` STAYS TRUE on this path. The data is a CACHED registration, not a live
+      // one — the caller must be able to say "as of <date>" instead of implying a fresh check.
+      await localLookup();
+    }
   }
 
   // ── CHAIN-1 (2026-08-25) + DBA uniqueness (2026-09-20) ────────────────────────────────
@@ -305,7 +336,7 @@ export async function lookupSamEntity(input: SamEntityInput): Promise<SamEntityR
   // absence of a DBA: "Monarch Yachts" can return several Monarch* legal names while
   // the DBA sits on one local/live row. Reconcile the mirror whenever the lookup
   // did not uniquely pick — never only when matches.length === 0.
-  if (!degraded && lookupStatus !== 'found' && !usedLocal && mode !== 'empty') {
+  if (!opts.cacheOnly && !degraded && lookupStatus !== 'found' && !usedLocal && mode !== 'empty') {
     try {
       if (mode === 'uei') {
         const looked = await lookupLocalEntityByUEI(uei);
@@ -313,7 +344,7 @@ export async function lookupSamEntity(input: SamEntityInput): Promise<SamEntityR
         else if (looked.status === 'unavailable') { degraded = true; lookupStatus = 'lookup_failed'; localStatus = 'unavailable'; }
         else { localStatus = 'ok'; localHits = 0; }
       } else {
-        const looked = await lookupLocalEntitiesByName(name, limit);
+        const looked = await lookupLocalEntitiesByName(name, limit, state);
         if (looked.status === 'found') {
           localHits = looked.hits.length;
           localStatus = 'ok';
@@ -363,6 +394,32 @@ export async function lookupSamEntity(input: SamEntityInput): Promise<SamEntityR
     }
   }
 
+  // Registered POCs (R8, 2026-11-13). The local path used to return no pointsOfContact even when
+  // Mindy held them: the mirror column was not mapped, and the stored raw SAM response for the
+  // UEI (sam_api_cache) was never consulted. Cache-only read, no live SAM call.
+  let pocSource: 'sam_live' | 'local_registry' | 'sam_api_cache' | 'none' = 'none';
+  let pocAsOf: string | null = null;
+  if (entity) {
+    if (entity.pointsOfContact?.some((p) => (p.name || '').trim())) {
+      pocSource = usedLocal ? 'local_registry' : 'sam_live';
+    } else if (usedLocal || degraded) {
+      // Only when the answer did not come from a live SAM detail record: a live record without a
+      // POC block is SAM's current answer, and an older cached block must not override it.
+      try {
+        const cached = await lookupCachedEntityPocs(entity.ueiSAM);
+        if (cached.status === 'found') {
+          const before = entity;
+          entity = { ...entity, pointsOfContact: cached.pocs };
+          matches = matches.map((m) => (m === before || m.ueiSAM === before.ueiSAM ? { ...m, pointsOfContact: cached.pocs } : m));
+          pocSource = 'sam_api_cache';
+          pocAsOf = cached.asOf;
+        }
+      } catch (pocErr) {
+        console.warn('[mcp:lookup_sam_entity] cached POC read failed:', pocErr);
+      }
+    }
+  }
+
   // Name search sets `entity` to the top match's full registration AND keeps every
   // hit in `matches`. Counting the detail record made _meta.match_count 1 while
   // matches held 18 (Tanaq family, 2026-09-16). UEI mode is one record or none.
@@ -396,8 +453,19 @@ export async function lookupSamEntity(input: SamEntityInput): Promise<SamEntityR
     add('EDWOSB', statusOf('EDWOSB') === 'active', 'sba');
   }
 
+  const registrationReadiness = entity
+    ? registrationPurposeReadiness(entity.purposeOfRegistrationCode, entity.purposeOfRegistration)
+    : undefined;
+
   const reconciliation: SamEntityReconciliation | undefined =
-    mode === 'name' && lookupStatus === 'not_found'
+    mode === 'name' && lookupStatus === 'not_found' && opts.cacheOnly
+      ? {
+          outcome: 'not_found',
+          sources_checked: [{ source: 'local_registry', hits: localHits, status: localStatus === 'skipped' ? 'unavailable' : localStatus }],
+          note: 'Mindy\'s SAM cache (legal and DBA names, whole words) returned no unique match. Live SAM was not consulted (research mode). '
+            + 'The business may be registered under a different legal name, or not registered.',
+        }
+      : mode === 'name' && lookupStatus === 'not_found'
       ? {
           outcome: 'not_found',
           sources_checked: [
@@ -428,6 +496,7 @@ export async function lookupSamEntity(input: SamEntityInput): Promise<SamEntityR
     ...(certProvenance.length ? { cert_provenance: certProvenance } : {}),
     ...(entity?.certificationStatus ? { certification_status: entity.certificationStatus } : {}),
     ...(certificationNote(entity?.certificationStatus) ? { certification_note: certificationNote(entity?.certificationStatus) } : {}),
+    ...(registrationReadiness ? { registration_readiness: registrationReadiness } : {}),
     _meta: {
       grounded, degraded, match_count: matchCount, mode,
       // Where the answer came from. A consumer must not present a cached row as a live SAM
@@ -437,7 +506,14 @@ export async function lookupSamEntity(input: SamEntityInput): Promise<SamEntityR
       // Shared vocabulary with get_contractor_profile (resolution) and award history (match_status).
       match_status: lookupStatus === 'found' ? 'unique' : lookupStatus,
       ...(entity ? { certification_cross_check: certCrossCheck } : {}),
-      ...(usedLocal ? { as_of: localAsOf, source_note: 'Live SAM was unavailable; served from Mindy\'s local SAM mirror. Registration details are as of the date shown, not re-verified just now.' } : {}),
+      ...(entity ? {
+        points_of_contact_source: pocSource,
+        ...(pocSource === 'sam_api_cache' ? { points_of_contact_as_of: pocAsOf } : {}),
+        ...(pocSource !== 'none' ? { points_of_contact_label: REGISTERED_POC_LABEL } : {}),
+      } : {}),
+      ...(opts.cacheOnly
+        ? { as_of: localAsOf, source_note: 'Served from Mindy\'s SAM cache (research mode: no live SAM call). Registration details may be out of date (not re-verified just now); confirm on SAM.gov before relying on them.' }
+        : usedLocal ? { as_of: localAsOf, source_note: 'Live SAM was unavailable; served from Mindy\'s local SAM mirror. Registration details may be out of date (not re-verified just now); confirm on SAM.gov before relying on them.' } : {}),
       ...(reconciliation ? { reconciliation } : {}),
     },
   };
@@ -464,6 +540,7 @@ export async function lookupSamEntity(input: SamEntityInput): Promise<SamEntityR
         'Set-aside eligibility depends on the CURRENT registration status + certifications shown — not on past awards.',
         'SDVOSB is SAM SELF-IDENTIFIED, not the authoritative SBA VetCert determination. 8(a), HUBZone, and WOSB/EDWOSB when cert_provenance says "sba" come from SBA certifications listed in SAM.gov. See cert_provenance.',
         'certification_status "not_established" means UNKNOWN — never say the firm is not certified. An absent has8a/hasHUBZone/hasWOSB flag means the same. Repeat certification_note when present.',
+        ...(registrationReadiness?.warning ? [registrationReadiness.warning] : []),
         ...(reconciliation
           ? ['See _meta.reconciliation for the legal / DBA / local hit counts that established this miss.']
           : []),

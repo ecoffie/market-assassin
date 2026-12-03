@@ -28,6 +28,7 @@ import {
 import { TeamSection } from './team-section';
 import { CREDIT_PACKAGES } from '@/lib/mcp/packages';
 import { isPublicMcpTool } from '@/lib/mcp/public-catalog-config';
+import { confirmDialog } from '@/components/app/ConfirmDialog';
 
 type Section = 'usage' | 'activity' | 'billing' | 'team' | 'keys' | 'crm' | 'referrals' | 'settings';
 const SECTIONS: { id: Section; label: string; icon: string }[] = ([
@@ -47,7 +48,10 @@ const SECTIONS: { id: Section; label: string; icon: string }[] = ([
   (s) => s.id !== 'crm' || isPublicMcpTool('add_contacts_to_crm'),
 );
 
-interface AccountData { balance: number; recentCalls: McpCall[]; usage: UsageSummary | null }
+/** A Team pool the person's calls bill (see src/lib/mcp/credit-account.ts). */
+interface TeamPool { orgName: string; balance: number | null; monthlyCredits: number | null; seatLimit: number | null }
+/** `balance` is the SPENDABLE balance (the team pool for a pooled member); null = unknown, never 0. */
+interface AccountData { balance: number | null; personalBalance: number | null; teamPool: TeamPool | null; recentCalls: McpCall[]; usage: UsageSummary | null }
 interface AutoRecharge {
   enabled: boolean; thresholdCredits: number; refillPackage: string;
   hasCard: boolean; cardBrand: string | null; cardLast4: string | null;
@@ -109,7 +113,13 @@ export default function CreditsConsole({ embedded = false }: { embedded?: boolea
     try {
       const res = await fetch('/api/mcp/account', { headers: getMIApiHeaders() });
       const j = await res.json().catch(() => null);
-      if (res.ok && j?.success) setAccount({ balance: j.balance ?? 0, recentCalls: j.recentCalls ?? [], usage: j.usage ?? null });
+      if (res.ok && j?.success) setAccount({
+        balance: typeof j.balance === 'number' ? j.balance : null,
+        personalBalance: typeof j.personalBalance === 'number' ? j.personalBalance : null,
+        teamPool: j.teamPool ?? null,
+        recentCalls: j.recentCalls ?? [],
+        usage: j.usage ?? null,
+      });
     } catch { /* keep prior */ }
     finally { setAccountLoading(false); }
   }, []);
@@ -187,7 +197,7 @@ export default function CreditsConsole({ embedded = false }: { embedded?: boolea
 
   const revokeKey = useCallback(async (id: string) => {
     if (!email) return;
-    if (!window.confirm('Revoke this key? Any agent using it will stop working immediately.')) return;
+    if (!(await confirmDialog({ title: 'Revoke this key?', message: 'Any agent using it will stop working immediately.', confirmLabel: 'Revoke key', cancelLabel: 'Keep key', danger: true }))) return;
     setKeyBusy(true);
     try {
       const res = await fetch(`/api/mcp/keys?id=${encodeURIComponent(id)}&email=${encodeURIComponent(email)}`, { method: 'DELETE', headers: getMIApiHeaders(email) });
@@ -222,7 +232,7 @@ export default function CreditsConsole({ embedded = false }: { embedded?: boolea
   }, [crmToken, crmLocation, refreshCrm]);
 
   const disconnectCrm = useCallback(async () => {
-    if (!window.confirm('Disconnect this CRM? Agents will no longer be able to add contacts to it.')) return;
+    if (!(await confirmDialog({ title: 'Disconnect this CRM?', message: 'Agents will no longer be able to add contacts to it.', confirmLabel: 'Disconnect', cancelLabel: 'Stay connected', danger: true }))) return;
     setCrmBusy(true);
     try {
       const res = await fetch('/api/mcp/crm-connection', { method: 'DELETE', headers: getMIApiHeaders() });
@@ -310,6 +320,20 @@ export default function CreditsConsole({ embedded = false }: { embedded?: boolea
 
   const balance = account?.balance ?? null;
   const usage = account?.usage ?? null;
+  const teamPool = account?.teamPool ?? null;
+  // Unknown is never zero: a balance that could not be read shows a dash.
+  const balanceText = typeof balance === 'number' ? balance.toLocaleString() : '—';
+  const balanceLabel = teamPool ? 'team credits remaining' : 'credits remaining';
+  // A pooled member's calls bill the TEAM pool, never their personal balance (payer.ts).
+  const teamPoolNote = teamPool ? (
+    <p className="mt-1 text-[12px] text-slate-400" data-testid="team-pool-balance-note">
+      Shared by {teamPool.orgName || 'your team'}
+      {teamPool.seatLimit ? ` (${teamPool.seatLimit} seats)` : ''}
+      {teamPool.monthlyCredits ? `, refilled to ${teamPool.monthlyCredits.toLocaleString()} credits each month` : ''}.
+      {' '}Your tool calls use these team credits.
+      {account?.personalBalance ? ` Your personal balance (${account.personalBalance.toLocaleString()}) is kept separately.` : ''}
+    </p>
+  ) : null;
 
   // ---- Section bodies --------------------------------------------------------
   const sectionTitle: Record<Section, string> = {
@@ -319,16 +343,21 @@ export default function CreditsConsole({ embedded = false }: { embedded?: boolea
   const usageBody = (
     <div className="space-y-7">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-        <div className="flex items-baseline gap-2.5">
-          <span className="text-3xl font-bold tabular-nums text-emerald-300">{(balance ?? 0).toLocaleString()}</span>
-          <span className="text-sm text-slate-400">credits remaining</span>
+        <div>
+          <div className="flex items-baseline gap-2.5">
+            <span className="text-3xl font-bold tabular-nums text-emerald-300">{balanceText}</span>
+            <span className="text-sm text-slate-400">{balanceLabel}</span>
+          </div>
+          {teamPoolNote}
         </div>
         <div className="flex items-center gap-2">
           <button onClick={refreshAccount} disabled={accountLoading} className="rounded-lg border border-white/10 bg-white/[0.06] px-3 py-1.5 text-[12px] text-slate-300 hover:bg-white/10 disabled:opacity-60">{accountLoading ? 'Refreshing…' : 'Refresh'}</button>
           <Link href="/mcp/pricing" className="rounded-lg bg-emerald-500 px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-emerald-400">Top up</Link>
         </div>
       </div>
-      <SubscriptionsCard email={email} upgradeHref="/mcp/pricing" />
+      {/* Embedded in Settings → Billing & credits, the subscriptions card already sits right above
+          this console — showing it again here put the plan (and its trial-upgrade offer) on screen twice. */}
+      {!embedded && <SubscriptionsCard email={email} upgradeHref="/mcp/pricing" />}
       {usage && usage.totalCalls > 0 ? (
         <>
           <UsageKpis usage={usage} />
@@ -352,14 +381,18 @@ export default function CreditsConsole({ embedded = false }: { embedded?: boolea
 
   const billingBody = (
     <div className="space-y-5">
-      {/* Every plan they're on (Mindy Pro/Team, MCP credits plan) + Manage / cancel for each. */}
-      <SubscriptionsCard email={email} upgradeHref="/mcp/pricing" />
+      {/* Every plan they're on (Mindy Pro/Team, MCP credits plan) + Manage / cancel for each.
+          Not when embedded: Settings shows the same card directly above the console. */}
+      {!embedded && <SubscriptionsCard email={email} upgradeHref="/mcp/pricing" />}
 
       {/* Balance + top up */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[0.07] bg-surface px-4 py-3.5">
-        <div className="flex items-baseline gap-2.5">
-          <span className="text-2xl font-bold tabular-nums text-emerald-300">{(balance ?? 0).toLocaleString()}</span>
-          <span className="text-[13px] text-slate-400">credits remaining</span>
+        <div>
+          <div className="flex items-baseline gap-2.5">
+            <span className="text-2xl font-bold tabular-nums text-emerald-300">{balanceText}</span>
+            <span className="text-[13px] text-slate-400">{balanceLabel}</span>
+          </div>
+          {teamPoolNote}
         </div>
         <Link href="/mcp/pricing" className="rounded-lg bg-emerald-500 px-3.5 py-2 text-[13px] font-semibold text-white hover:bg-emerald-400">Top up credits</Link>
       </div>

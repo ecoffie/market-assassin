@@ -14,28 +14,40 @@
  * shared.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import MemberProof from '@/components/public-site/MemberProof';
 import Link from 'next/link';
-import { getMIApiHeaders } from '@/components/app/authHeaders';
+import { getMIApiHeaders, hasMIAuth } from '@/components/app/authHeaders';
 import { Catalog, MCP_URL, EXAMPLES, exampleCost } from './catalog-ui';
-import { McpPublicNav } from './public-ui';
-import { Container } from '@/components/public-site/ui';
 
-type ClientId = 'claude-desktop' | 'claude-code' | 'cursor' | 'other';
-const CLIENTS: { id: ClientId; name: string }[] = [
-  { id: 'claude-desktop', name: 'Claude Desktop' },
+export type ClientId = 'claude-desktop' | 'chatgpt' | 'claude-code' | 'cursor' | 'other';
+// 'claude-desktop' covers the Claude desktop app AND claude.ai on the web (same menus).
+export const CLIENTS: { id: ClientId; name: string }[] = [
+  { id: 'claude-desktop', name: 'Claude' },
+  { id: 'chatgpt', name: 'ChatGPT' },
   { id: 'claude-code', name: 'Claude Code' },
   { id: 'cursor', name: 'Cursor' },
   { id: 'other', name: 'Other agent' },
 ];
 
-interface ConnectInfo { lead: React.ReactNode; code?: string; steps: React.ReactNode[] }
+interface ConnectInfo { lead: React.ReactNode; code?: string; steps: React.ReactNode[]; guide?: string }
 
 /**
  * Keyless connect instructions per client. You add the endpoint as a connector and
  * sign in through the browser — no API key.
  */
-function connectFor(client: ClientId): ConnectInfo {
+export function connectFor(client: ClientId): ConnectInfo {
   switch (client) {
+    // Same path as the ChatGPT section of /mcp/setup (keep the two in step).
+    case 'chatgpt':
+      return {
+        lead: <>ChatGPT takes more steps than Claude. Do them once, in order. The guide shows every click.</>,
+        guide: '/mcp/setup#chatgpt',
+        steps: [
+          <>Copy the link above.</>,
+          <>ChatGPT → Settings → Security and login → turn on <span className="text-(--mp-body)">Developer mode</span>.</>,
+          <>Open Plugins → <span className="text-(--mp-body)">+</span> → name it Mindy, paste the link as the Server URL, set Authentication to OAuth → Create → sign in with Mindy → Allow.</>,
+        ],
+      };
     case 'claude-code':
       return {
         lead: <>Claude Code does the sign-in for you — one command, no key.</>,
@@ -64,13 +76,14 @@ function connectFor(client: ClientId): ConnectInfo {
           <>Connect → sign in with Mindy → Allow.</>,
         ],
       };
-    default: // claude-desktop
+    default: // claude-desktop: the Claude desktop app or claude.ai. Same path as /mcp/setup#claude.
       return {
-        lead: <>Add a connector, sign in, done — no key to paste.</>,
+        lead: <>In the Claude desktop app or on claude.ai. Add Mindy, sign in, done. No key to paste.</>,
+        guide: '/mcp/setup#claude',
         steps: [
-          <>Copy the link above.</>,
-          <>Claude Desktop → Settings → Connectors → <span className="text-(--mp-body)">Add custom connector</span> → paste the URL.</>,
-          <>Click <span className="text-(--mp-body)">Connect</span> → sign in with Mindy → Allow. Then ask Claude to use Mindy.</>,
+          <>Claude → Settings → open <span className="text-(--mp-body)">Plugins</span>, then the <span className="text-(--mp-body)">Connectors</span> tab.</>,
+          <>Click <span className="text-(--mp-body)">Browse plugins</span>, search Mindy, then click <span className="text-(--mp-body)">Add</span>. Don&rsquo;t see Mindy? Choose Add custom connector and paste the link above.</>,
+          <>Sign in with Mindy → <span className="text-(--mp-body)">Allow</span>. Then ask Claude to use Mindy.</>,
         ],
       };
   }
@@ -82,7 +95,7 @@ export default function McpConsole() {
   const [balance, setBalance] = useState<number | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
   const [client, setClient] = useState<ClientId>('claude-desktop');
-  // Public catalog (tool costs + trial size) for the example grid + hero copy.
+  // Public catalog (tool costs) for the example grid.
   const [catalog, setCatalog] = useState<Catalog | null>(null);
 
   // Identity: ask the server who our signed token proves we are. Never trust the
@@ -100,7 +113,11 @@ export default function McpConsole() {
       .catch(() => { /* falls back to static copy */ });
     (async () => {
       try {
-        const res = await fetch('/api/mcp/session', { headers: getMIApiHeaders() });
+        // No sign-in token → the session route can only say 401. Skip it (no failed
+        // request in a signed-out visitor's console) and show the sign-in gate.
+        const headers = getMIApiHeaders();
+        if (!hasMIAuth(headers)) { setAuthState('out'); return; }
+        const res = await fetch('/api/mcp/session', { headers });
         const j = await res.json().catch(() => null);
         if (res.ok && j?.email) {
           try { localStorage.setItem('mi_beta_email', j.email); } catch { /* ignore */ }
@@ -108,7 +125,7 @@ export default function McpConsole() {
           setAuthState('in');
           // Light balance pull for the nav chip only.
           fetch('/api/mcp/account', { headers: getMIApiHeaders() })
-            .then((r) => r.json()).then((a) => { if (a?.success) setBalance(a.balance ?? 0); })
+            .then((r) => r.json()).then((a) => { if (a?.success) setBalance(typeof a.balance === 'number' ? a.balance : null); })
             .catch(() => { /* chip just omits the number */ });
         } else {
           setAuthState('out');
@@ -126,7 +143,6 @@ export default function McpConsole() {
   }, []);
 
   const conn = useMemo(() => connectFor(client), [client]);
-  const trial = catalog?.signupCredits ?? 100;
   const displayTools = catalog?.tools ?? []; // catalog tool costs power the example prices
 
   // ---- Shared: keyless connect card (client tabs rewrite the steps) ----------
@@ -176,7 +192,7 @@ export default function McpConsole() {
           </div>
         )}
         <Link
-          href="/mcp/setup"
+          href={conn.guide ?? '/mcp/setup'}
           className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-(--mp-navy-wash) px-5 py-4 transition hover:bg-(--mp-wash)"
         >
           <span className="text-[15px] text-(--mp-body)">
@@ -185,7 +201,7 @@ export default function McpConsole() {
           </span>
           <span className="shrink-0 text-[15px] font-semibold text-(--mp-navy)">Open the guide →</span>
         </Link>
-        <p className="mt-4 text-[13px] text-(--mp-muted)">No API key needed: you sign in through your browser. Running it headless or in CI? Get a key in <Link href="/app?panel=settings&section=credits&tab=keys" className="underline underline-offset-2 hover:text-(--mp-body)">Account → API keys</Link>.</p>
+        <p className="mt-4 text-[13px] text-(--mp-muted)">No API key needed: you sign in through your browser. Connecting a script or server instead of a chat app? Get a key in <Link href="/app?panel=settings&section=credits&tab=keys" className="underline underline-offset-2 hover:text-(--mp-body)">Account → API keys</Link>.</p>
       </div>
     </section>
   );
@@ -194,7 +210,7 @@ export default function McpConsole() {
   const examplesSection = displayTools.length > 0 && (
     <section className="mx-auto mt-24 max-w-5xl">
       <h2 className="text-balance text-center font-(family-name:--mp-font-serif) text-[34px] font-normal leading-[1.15] tracking-[-0.015em] sm:text-[46px]">What you can ask</h2>
-      <p className="mx-auto mt-3 max-w-xl text-center text-[17px] text-(--mp-body)">Each answer costs a few credits. Chain a few and you&apos;ve done a real BD task.</p>
+      <p className="mx-auto mt-3 max-w-xl text-center text-[17px] text-(--mp-body)">Each answer costs a few credits. Ask a few in a row to finish a real task, like sizing up a bid.</p>
       <div className="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-2">
         {EXAMPLES.map((ex) => {
           const cost = exampleCost(displayTools, ex.tools);
@@ -206,11 +222,12 @@ export default function McpConsole() {
               </div>
               <div className="mt-2 text-[15px] leading-relaxed text-(--mp-body)">{ex.desc}</div>
               {/* The actual call chain — names come from EXAMPLES, priced off the live catalog. */}
-              <div className="mt-4 flex flex-wrap items-center gap-1.5 border-t border-(--mp-line) pt-4">
+              <div data-tools-line className="mt-4 flex flex-wrap items-center gap-1.5 border-t border-(--mp-line) pt-4 text-[11px] text-(--mp-muted)">
+                <span>Tools it uses:</span>
                 {ex.tools.map((t, i) => (
                   <span key={`${t}-${i}`} className="flex items-center gap-1.5">
                     {i > 0 && <span className="text-(--mp-muted)">→</span>}
-                    <code className="rounded-md bg-(--mp-wash) px-2 py-0.5 font-(family-name:--mp-font-mono) text-[12px] text-(--mp-body)">{t}</code>
+                    <code className="rounded px-1 font-(family-name:--mp-font-mono) text-[11px] text-(--mp-muted)">{t}</code>
                   </span>
                 ))}
               </div>
@@ -243,11 +260,6 @@ export default function McpConsole() {
 
   return (
     <main className="min-h-dvh bg-(--mp-surface) text-(--mp-ink)">
-      <div className="py-4">
-        <Container width="wide">
-          <McpPublicNav active="connect" signedIn={signedIn} balance={signedIn ? balance : undefined} />
-        </Container>
-      </div>
 
       {/* Hero — split like the homepage: words left, an example right */}
       <section className="bg-(--mp-navy-wash)/60">
@@ -258,6 +270,7 @@ export default function McpConsole() {
             <p className="mt-5 max-w-xl text-[19px] leading-relaxed text-(--mp-body)">
               Ask Claude, ChatGPT or Cursor about open bids, incumbents, pricing and buyers. Mindy answers with real federal data, not guesses.
             </p>
+            <MemberProof align="left" />
             {signedIn ? (
               <div className="mt-8 flex flex-wrap gap-3.5">
                 <Link href="/app?panel=settings&section=credits" className={primary}>
@@ -268,10 +281,10 @@ export default function McpConsole() {
             ) : (
               <>
                 <div className="mt-8 flex flex-wrap gap-3.5">
-                  <a href={connectHref} className={primary}>Connect free</a>
+                  <Link href="/pricing" className={primary}>Start 14-day free trial</Link>
                   <Link href="/mcp/pricing" className={ghost}>See pricing</Link>
                 </div>
-                <p className="mt-4 text-[15px] text-(--mp-muted)">{trial} free credits when you connect · No credit card</p>
+                <p className="mt-4 text-[15px] text-(--mp-muted)">14-day free trial · Already have an account? <a href={connectHref} className="underline underline-offset-2 hover:text-(--mp-body)">Sign in to connect</a></p>
               </>
             )}
             {authState === 'loading' && <p className="mt-3 text-[13px] text-(--mp-muted)">Checking your session…</p>}
@@ -326,9 +339,9 @@ export default function McpConsole() {
       {/* Closing band, like the homepage */}
       <section className="mt-24 bg-(--mp-navy) px-4 py-20 text-center text-white sm:px-6">
         <h2 className="mx-auto max-w-3xl text-balance text-[34px] font-bold leading-tight tracking-[-0.02em] sm:text-[44px]">Ask your AI about federal contracts today.</h2>
-        <p className="mx-auto mt-4 max-w-xl text-[17px] leading-relaxed text-white/85">{trial} free credits when you connect. No credit card needed.</p>
+        <p className="mx-auto mt-4 max-w-xl text-[17px] leading-relaxed text-white/85">Start a 14-day free trial of Pro or Team, then connect Mindy to your AI.</p>
         <div className="mt-8 flex flex-wrap justify-center gap-3.5">
-          <a href={signedIn ? '#connect' : connectHref} className={`${pill} bg-(--mp-surface) text-(--mp-navy) hover:-translate-y-0.5`}>{signedIn ? 'How to connect' : 'Connect free'}</a>
+          <a href={signedIn ? '#connect' : '/pricing'} className={`${pill} bg-(--mp-surface) text-(--mp-navy) hover:-translate-y-0.5`}>{signedIn ? 'How to connect' : 'Start 14-day free trial'}</a>
           <Link href="/mcp/pricing" className={`${pill} border border-white/50 text-white hover:-translate-y-0.5 hover:border-white`}>See pricing</Link>
         </div>
       </section>
