@@ -126,6 +126,14 @@ async function main() {
        '{"acquisition":{"resolution_status":"open","recommendation":"PRIVATE_RECOMMENDATION_SENTINEL"}}'::jsonb)
     ON CONFLICT (id) DO NOTHING
   `);
+  await admin.query(`
+    INSERT INTO public.cron_jobs (job_name, enabled, route) VALUES ('ci-job', true, '/private') ON CONFLICT DO NOTHING;
+    INSERT INTO public.cron_job_runs (job_name, started_at, status, http_status) VALUES ('ci-job', now(), 'ok', 200);
+    INSERT INTO public.sam_opportunities (created_at) VALUES (now());
+    INSERT INTO public.agency_forecasts (created_at, title) VALUES (now(), 'ci');
+    INSERT INTO public.agency_pain_points_db (id, agency, created_at)
+      VALUES ('33333333-3333-4333-8333-333333333333', 'ci', now()) ON CONFLICT DO NOTHING;
+  `);
 
   const first = await admin.query(
     `SELECT password, expires_at FROM public.scorecard_rotate_reader_password($1,$2,$3,$4,$5,$6)`,
@@ -157,6 +165,11 @@ async function main() {
   if (seen.rows[0].n !== 1 || sources.rows[0].n !== 2) {
     console.error('scorecard privilege ci: RLS hid a row the reader must count');
     process.exit(1);
+  }
+  // Every table the reader is granted must show the reader its rows: RLS that hides them reads as zero.
+  for (const table of ['cron_jobs', 'cron_job_runs', 'sam_opportunities', 'agency_forecasts', 'agency_pain_points_db']) {
+    const visible = await reader.query(`SELECT count(*)::int AS n FROM public.${table}`);
+    if (visible.rows[0].n < 1) die(`RLS hid every row of ${table} from the reader`);
   }
   for (const sql of [
     'SELECT raw FROM public.institute_sources',
@@ -256,6 +269,24 @@ async function main() {
   if (!replayed) {
     console.error('scorecard privilege ci: a replayed jti was accepted');
     process.exit(1);
+  }
+
+  // The workflow ref must be EXACTLY this repository's workflow on main, never a substring match.
+  for (const [jti, ref] of [
+    ['ci-jti-wf-1', 'ecoffie/market-assassin/.github/workflows/daily-acquisition-scorecard.yml@refs/heads/main-x'],
+    ['ci-jti-wf-2', 'someone/fork/.github/workflows/daily-acquisition-scorecard.yml@refs/heads/main'],
+    ['ci-jti-wf-3', '.github/workflows/daily-acquisition-scorecard.yml@refs/heads/main'],
+  ]) {
+    let refused = '';
+    try {
+      await admin.query(
+        `SELECT password FROM public.scorecard_rotate_reader_password($1,$2,$3,$4,$5,$6)`,
+        [jti, 'ci-run-wf', 'ci', 'schedule', 'ecoffie/market-assassin', ref],
+      );
+    } catch (err) {
+      refused = String(err.message);
+    }
+    if (!refused.includes('refused: workflow')) die(`workflow ref ${ref} was not refused (${refused || 'accepted'})`);
   }
 
   await admin.query(`ALTER ROLE scorecard_rotator PASSWORD 'ci-rotator-not-production'`);
@@ -416,6 +447,14 @@ async function rerunAndDrift(admin) {
     ['a PUBLIC column grant', 'GRANT SELECT (error) ON public.cron_job_runs TO PUBLIC', 'effective column'],
     ['a divergent audit table', 'ALTER TABLE public.scorecard_credential_audit ADD COLUMN password text', 'audit table'],
     ['an object owned by the reader', 'CREATE TABLE public.ci_owned (x int); ALTER TABLE public.ci_owned OWNER TO scorecard_reader', 'owner'],
+    ['RLS with no policy on a granted table', 'ALTER TABLE public.cron_jobs ENABLE ROW LEVEL SECURITY', 'rls: public.cron_jobs'],
+    ['RLS with only a conditional PUBLIC policy',
+      `ALTER TABLE public.cron_job_runs ENABLE ROW LEVEL SECURITY;
+       CREATE POLICY ci_cond ON public.cron_job_runs FOR SELECT USING (current_setting('ci.user', true) = 'x')`,
+      'rls: public.cron_job_runs'],
+    ['a restrictive PUBLIC policy',
+      'CREATE POLICY ci_restrict ON public.data_source_instances AS RESTRICTIVE FOR SELECT USING (false)',
+      'restrictive policy ci_restrict'],
   ];
   for (const [label, drift, expected] of refusals) {
     await admin.query('BEGIN');
@@ -431,6 +470,17 @@ async function rerunAndDrift(admin) {
       die(`${label} did not fail the migration (${message.slice(0, 160)})`);
     }
   }
+  await admin.query('BEGIN');
+  await admin.query(`ALTER TABLE public.agency_forecasts ENABLE ROW LEVEL SECURITY;
+    CREATE POLICY ci_public_read ON public.agency_forecasts FOR SELECT USING (true)`);
+  let allowed = 'ok';
+  try {
+    await admin.query(appliedSql());
+  } catch (err) {
+    allowed = String(err.message);
+  }
+  await admin.query('ROLLBACK');
+  if (allowed !== 'ok') die(`RLS with a PUBLIC USING (true) policy failed the migration (${allowed.slice(0, 160)})`);
   await admin.query('DROP ROLE IF EXISTS stray_role');
 }
 

@@ -322,8 +322,9 @@ BEGIN
   IF p_event_name NOT IN ('schedule', 'workflow_dispatch') THEN
     RAISE EXCEPTION 'scorecard rotation refused: event' USING ERRCODE = '42501';
   END IF;
-  IF p_workflow_ref IS NULL
-     OR position('.github/workflows/daily-acquisition-scorecard.yml@refs/heads/main' IN p_workflow_ref) = 0 THEN
+  -- Exact match, never a substring: '...@refs/heads/main-x' or another repository's copy must not pass.
+  IF p_workflow_ref IS DISTINCT FROM
+     'ecoffie/market-assassin/.github/workflows/daily-acquisition-scorecard.yml@refs/heads/main' THEN
     RAISE EXCEPTION 'scorecard rotation refused: workflow' USING ERRCODE = '42501';
   END IF;
 
@@ -608,6 +609,46 @@ BEGIN
     WHERE ('scorecard_reader' = ANY (roles) OR 'scorecard_rotator' = ANY (roles))
       AND NOT (policyname = 'scorecard_reader_select' AND schemaname = 'public'
                AND tablename IN ('data_source_instances', 'institute_sources'))
+  );
+
+  -- 8. Row visibility. RLS with no applicable SELECT policy returns ZERO rows, not an error, so the scorecard
+  --    would report a measured zero for an unknown. Every table the reader can SELECT (any column) must either
+  --    have RLS off, or carry a permissive SELECT/ALL policy for scorecard_reader or PUBLIC whose USING clause is
+  --    literally true. A conditional PUBLIC policy (e.g. on auth.uid()) evaluates to null for this role and hides
+  --    every row just the same, so it does not count. FORCE RLS is not checked: it only affects the table owner,
+  --    and the reader owns nothing (section 5).
+  bad := bad || ARRAY(
+    SELECT format('rls: %s has row level security and no SELECT USING (true) policy for scorecard_reader or PUBLIC, so the reader would read zero rows', n.nspname || '.' || c.relname)
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f')
+      AND n.nspname NOT IN ('pg_catalog', 'information_schema')
+      AND has_any_column_privilege(reader, c.oid, 'SELECT')
+      AND c.relrowsecurity
+      AND NOT EXISTS (
+        SELECT 1 FROM pg_policy pol
+        WHERE pol.polrelid = c.oid
+          AND pol.polpermissive
+          AND pol.polcmd IN ('r', '*')
+          AND (pol.polroles @> ARRAY[reader] OR pol.polroles @> ARRAY[0::oid])
+          AND pg_get_expr(pol.polqual, pol.polrelid) = 'true'
+      )
+    ORDER BY 1
+  );
+  -- A RESTRICTIVE policy that applies to the reader (directly or through PUBLIC) is ANDed in and can hide rows
+  -- even when a permissive policy passes.
+  bad := bad || ARRAY(
+    SELECT format('rls: restrictive policy %s on %s applies to scorecard_reader and can hide rows', pol.polname, n.nspname || '.' || c.relname)
+    FROM pg_policy pol
+    JOIN pg_class c ON c.oid = pol.polrelid
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE c.relrowsecurity
+      AND has_any_column_privilege(reader, c.oid, 'SELECT')
+      AND NOT pol.polpermissive
+      AND pol.polcmd IN ('r', '*')
+      AND (pol.polroles @> ARRAY[reader] OR pol.polroles @> ARRAY[0::oid])
+      AND pg_get_expr(pol.polqual, pol.polrelid) IS DISTINCT FROM 'true'
+    ORDER BY 1
   );
 
   IF cardinality(bad) > 0 THEN
