@@ -46,7 +46,7 @@ If any condition is unclear, the PR is HIGH-A. Eric can revoke the standing appr
 
 ## Who releases (proposed by Release Bay on Eric's request, 2026-12-03)
 
-Takes effect only when Eric approves this exact change. Eric works in ONE chat, the Release Bay (Claude) session. Max, the Grok reviewers, Codex and the builders do not message him; they write to Release Bay (a direct message for Claude sessions; a comment on the standing channel PR #2688, a never-merge draft labelled `no-watch`, for everyone else).
+Takes effect only when Eric approves this exact change. Eric works in ONE chat, the Release Bay (Claude) session. Max, the Grok reviewers, Codex and the builders do not message him; they write to Release Bay as one comment on the standing channel PR #2688, a never-merge draft labelled `no-watch`. Direct session-to-session messages to Release Bay are refused (untrusted device), so the channel PR is the only route, for Claude sessions too.
 
 | Release | Who executes | Eric's part |
 |---|---|---|
