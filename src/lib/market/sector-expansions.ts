@@ -70,10 +70,10 @@ export function sectorSubTradeKeywords(keyword: string): string[] | null {
 // claim that the customer builds, renovates or maintains the building — these phrasings are not that.
 const HOSPITAL_NON_FACILITY: RegExp[] = [
   // Never facility work, whatever else the phrase says.
-  /\b(software|apps?|applications?|information\s+technology|networks?|cyber\w*|ehr|emr|telehealth|staffing|janitorial|custodial|laundry|food\s+services?|pharmac\w*|supplies)\b/i,
+  /\b(software|apps?|applications?|information\s+technology|networks?|cyber\w*|ehr|emr|telehealth|staffing|janitorial|custodial|food\s+services?|supplies)\b/i,
   /\bIT\b/,
   // Equipment / clinical repair — excluded unless a strong construction word makes it facility work.
-  /^(?!.*\b(construct\w*|renovat\w*|alteration\w*|build-?out|remodel\w*)\b).*\b(equipment|devices?|instruments?|beds?|machines?|machinery|x-?rays?|mri|ct\s+scanners?|scanners?|imaging|biomedical|dental|vehicles?|ambulances?)\b/i,
+  /^(?!.*\b(construct\w*|renovat\w*|alteration\w*|build-?out|remodel\w*)\b).*\b(equipment|devices?|instruments?|beds?|machines?|machinery|x-?rays?|mri|ct\s+scanners?|scanners?|imaging|biomedical|dental|vehicles?|ambulances?|pharmac\w*|laundry)\b/i,
 ];
 
 export const TERM_OF_ART_EXPANSIONS: { match: RegExp; exclude?: RegExp[]; keywords: string[]; pscCodes?: string[]; naicsCodes?: string[] }[] = [

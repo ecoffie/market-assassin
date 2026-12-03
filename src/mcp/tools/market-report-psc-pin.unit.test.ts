@@ -77,4 +77,14 @@ describe('a pinned term of art defines the market (VA hospital construction)', (
     expect(calls.forecasts[0]).toMatchObject({ naics: '236220', agency: 'Department of Veterans Affairs' });
     expect((calls.forecasts[0] as { keyword?: string }).keyword).toBeUndefined();
   });
+
+  it('the hint names the PSC only for a PSC term-of-art pin, never for a NAICS-code report', () => {
+    const base = { subject: 'x', deliverable: { html: '<p/>' }, _meta: { degraded: false, sections_grounded: 3 } };
+    const sum = { total_market: 5_000_000, buying_agencies: 2, top_contractors: 3, recompetes: 0, forecasts: 0, top_psc: { code: 'R425', name: 'ENGINEERING' } };
+    const naicsReport = buildHint({ ...base, summary: { ...sum, naics_count: null, total_market_basis: { source: 'explicit_code' } } } as never).summary;
+    expect(naicsReport).not.toMatch(/facility PSCs/);
+    expect(naicsReport).toMatch(/NAICS/);
+    const pinned = buildHint({ ...base, summary: { ...sum, naics_count: null, top_psc: { code: 'Y1DA', name: 'HOSPITALS' }, total_market_basis: { source: 'psc_term_of_art' } } } as never).summary;
+    expect(pinned).toContain('in PSC Y1DA and related facility PSCs');
+  });
 });
