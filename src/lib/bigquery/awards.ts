@@ -8,9 +8,14 @@
  *   - Detail pages: top 10K awards by obligation amount get their own
  *     URL (these are the awards search engines actually rank for)
  */
-import { BQ_TABLES } from './client';
-import { queryCached } from './cache';
+import { BQ_TABLES, getTableLastModified } from './client';
+import { dedupeInFlight } from '@/lib/seo/dedupe-in-flight';
+import { bqUnavailable, queryCached, DATA_VERSION } from './cache';
+import { kv } from '@vercel/kv';
 import { seoLiveBqEnabled } from '@/lib/seo/live-bq';
+import { allowAwardColdLookup } from '@/lib/seo/award-cold-budget';
+import { recordColdOutcome } from '@/lib/seo/lookup-metrics';
+import { currentFederalFiscalYear } from '@/lib/contractor/award-history-shape';
 
 export interface AwardListRow {
   award_id: string;
@@ -47,13 +52,23 @@ export interface AwardDetailRow extends AwardListRow {
   fiscal_year: number;
 }
 
+/** queryCached keys for the /awards landing lists — one definition for reader, page and materializer. */
+export const awardListKey = (kind: 'latest' | 'largest', limit: number) => `awards:${kind}:${limit}`;
+
 /**
  * Latest N awards across all agencies, dollar-bearing only.
  * Powers /awards landing page table.
  */
-export async function getLatestAwards(limit = 50): Promise<AwardListRow[]> {
+/**
+ * `opts.liveBq` is for the scheduled materializer (/api/cron/seo-materialize) ONLY: this query
+ * scans ~10-15 GB and must never run from a page request. Pages read cache-only and answer 5xx
+ * when the materialized list is missing.
+ */
+export async function getLatestAwards(limit = 50, opts: { liveBq?: boolean; forceRefresh?: boolean } = {}): Promise<AwardListRow[]> {
   return queryCached<AwardListRow>({
-    cacheKey: `awards:latest:${limit}`,
+    cacheOnly: !opts.liveBq,
+    forceRefresh: opts.forceRefresh,
+    cacheKey: awardListKey('latest', limit),
     // Even with the fiscal_year >= currentYear-1 filter, ORDER BY
     // action_date DESC on dollar-bearing rows scans the recent
     // partitions fully (~10-15 GB). Cache hit cost is zero —
@@ -74,7 +89,7 @@ export async function getLatestAwards(limit = 50): Promise<AwardListRow[]> {
         description
       FROM ${BQ_TABLES.awards}
       WHERE obligation_amount > 0
-        AND fiscal_year >= ${new Date().getFullYear() - 1}
+        AND fiscal_year >= ${currentFederalFiscalYear() - 1}
       ORDER BY action_date DESC
       LIMIT @limit
     `,
@@ -88,9 +103,12 @@ export async function getLatestAwards(limit = 50): Promise<AwardListRow[]> {
  * generateStaticParams on /awards/[id] (so the top 10K are
  * prerendered/sitemapped).
  */
-export async function getLargestAwards(limit = 50): Promise<AwardListRow[]> {
+/** Same contract as getLatestAwards: ~17 GB scan, materializer-only live reads. */
+export async function getLargestAwards(limit = 50, opts: { liveBq?: boolean; forceRefresh?: boolean } = {}): Promise<AwardListRow[]> {
   return queryCached<AwardListRow>({
-    cacheKey: `awards:largest:${limit}`,
+    cacheOnly: !opts.liveBq,
+    forceRefresh: opts.forceRefresh,
+    cacheKey: awardListKey('largest', limit),
     // Full-table sort by obligation_amount across 63M rows scans
     // ~17 GB. Bumped from default 5 GiB. Cache hit cost is zero,
     // and KV TTL is 7 days so this runs ~weekly.
@@ -117,27 +135,35 @@ export async function getLargestAwards(limit = 50): Promise<AwardListRow[]> {
   });
 }
 
+export type AwardLookup =
+  | { state: 'hit'; award: AwardDetailRow }
+  | { state: 'missing'; award: null }       // BigQuery answered: no such award
+  | { state: 'unavailable'; award: null };  // not cached and not looked up — NOT "not found"
+
 /**
- * One award detail by award_id.
- * Powers /awards/[id] page.
+ * One award detail by award_id. Powers /awards/[id].
+ *
+ * Warm KV first (free). On a cold miss, look it up live when ENABLE_SEO_LIVE_BQ is on OR the
+ * daily cold budget (src/lib/seo/award-cold-budget.ts) has room — the lookup is partition-
+ * pruned (~10 MB billed) and caches 90 days, positive or negative. Before 2026-11-12 a cold
+ * miss returned null and the page said "Award Not Found" for real contracts (25K visitors/28d).
+ *
+ * generateMetadata + the page body share ONE lookup (and one budget unit) per request through
+ * dedupeInFlight. React cache() was relied on here and was measured NOT to dedupe those two
+ * renders in production (2026-11-12, contractor pages: 2 budget units per cold request).
+ * `allowCold:false` (OG image) never spends budget.
  */
-export async function getAwardById(awardId: string): Promise<AwardDetailRow | null> {
-  if (!isValidAwardId(awardId)) return null;
-  const rows = await queryCached<AwardDetailRow>({
-    cacheKey: `awards:detail:${awardId}`,
-    // Opt INTO live BQ on a cold miss (same reasoning as getAwardIdByPiid) —
-    // BUT ONLY when the SEO live-BQ switch is on. Crawler cold-scans of the
-    // award long tail (×3 per page: metadata + body + OG image) drained the BQ
-    // daily quota, so this is gated OFF by default (seoLiveBqEnabled()===false):
-    // a cold award 404s instead of scanning. Warmed awards still serve from KV.
-    // isValidAwardId() guards bot garbage, the bucket filter + 100 MiB cap bound
-    // the cold read, and the result caches 90d. Re-enable with ENABLE_SEO_LIVE_BQ=1.
-    cacheOnly: !seoLiveBqEnabled(),
-    // Reads the hash-partitioned award_detail_lookup table. The
-    // `bucket = MOD(...)` filter prunes to ONE of 1024 partitions so a cold
-    // lookup scans ~10-25 MB (measured 10 MB billed) instead of the ~27 GB an
-    // unpartitioned scan cost. BQ computes the hash from @id, so JS never has
-    // to reproduce FARM_FINGERPRINT. 100 MiB cap is a generous hard ceiling.
+export const getAwardLookup = dedupeInFlight(
+  (awardId: string, allowCold: boolean = true) => `award:${awardId}:${allowCold !== false}`,
+  async (awardId: string, allowCold: boolean = true): Promise<AwardLookup> => {
+  if (!isValidAwardId(awardId)) return { state: 'missing', award: null };
+  const cacheKey = `awards:detail:${awardId}`;
+  const run = (cacheOnly: boolean) => queryCached<AwardDetailRow>({
+    cacheKey,
+    cacheOnly,
+    // Live reads skip the KV read: a legacy cached [] must not answer for BigQuery.
+    forceRefresh: !cacheOnly,
+    cacheEmpty: false,
     maximumBytesBilled: String(100 * 1024 * 1024),
     query: `
       SELECT
@@ -177,7 +203,81 @@ export async function getAwardById(awardId: string): Promise<AwardDetailRow | nu
     `,
     params: { id: awardId },
   });
-  return rows[0] ?? null;
+  // Positive answers stay in the shared 90-day cache. NEGATIVE answers do not (cacheEmpty:false):
+  // award_detail_lookup is a derived table rebuilt by hand after ingests, and on 2026-11-13 it
+  // stopped at 2026-04-23 while the warehouse ran to 2026-11-04 — so "not found" mostly meant
+  // "newer than the lookup table", and the old 90-day negative cache turned each of those into a
+  // 404 that outlived the rebuild by months. Negatives now live in their own record, expire in 7
+  // days, and are tied to the table's build time (see readNegative/writeNegative below).
+  let rows = await run(true);
+  if (rows.length) return { state: 'hit', award: rows[0] };
+  // A cached [] under the positive key is a LEGACY 90-day negative written before this change.
+  // It is not trusted: fall through to the versioned negative record instead.
+  const lookupBuild = await awardLookupBuildVersion();
+  const neg = await readNegative(awardId);
+  if (neg && (lookupBuild === null || neg.build === lookupBuild)) {
+    return { state: 'missing', award: null }; // confirmed against THIS build of the table
+  }
+  if (allowCold && (seoLiveBqEnabled() || (await allowAwardColdLookup(awardId)))) {
+    rows = await run(false);
+    if (rows.length) { await recordColdOutcome('award', 'found'); return { state: 'hit', award: rows[0] }; }
+    if (!bqUnavailable(cacheKey, 0)) {
+      // The query ran and found nothing: a confirmed absence for this build of the table.
+      await writeNegative(awardId, cacheKey, lookupBuild);
+      await recordColdOutcome('award', 'missing');
+      return { state: 'missing', award: null };
+    }
+    await recordColdOutcome('award', 'failed');
+  }
+  // Not looked up (budget spent) or the query FAILED: unknown, never "missing".
+  return { state: 'unavailable', award: null };
+  },
+);
+
+/** How long a confirmed "no such award" is trusted, even when the table build is unchanged. */
+export const AWARD_NEGATIVE_TTL_SECONDS = 7 * 24 * 60 * 60;
+const negativeKey = (awardId: string) => `bq:${DATA_VERSION}:awards:detail-missing:v1:${awardId}`;
+
+let buildMemo: { value: string | null; at: number } | null = null;
+const BUILD_MEMO_MS = 10 * 60 * 1000;
+
+/**
+ * award_detail_lookup's last rebuild time (table metadata, memoized 10 min). A negative recorded
+ * against an older build is stale the moment the table is rebuilt. null = unknown → TTL alone.
+ */
+export async function awardLookupBuildVersion(now = Date.now()): Promise<string | null> {
+  if (buildMemo && now - buildMemo.at < BUILD_MEMO_MS) return buildMemo.value;
+  const value = await getTableLastModified('award_detail_lookup');
+  buildMemo = { value, at: now };
+  return value;
+}
+/** Test hook. */
+export function resetAwardLookupBuildMemo(): void {
+  buildMemo = null;
+}
+
+async function readNegative(awardId: string): Promise<{ build: string | null } | null> {
+  try {
+    const v = await kv.get<{ build: string | null }>(negativeKey(awardId));
+    return v && typeof v === 'object' ? v : null;
+  } catch {
+    return null; // unreadable → not a confirmed absence
+  }
+}
+
+async function writeNegative(awardId: string, positiveCacheKey: string, build: string | null): Promise<void> {
+  try {
+    await kv.set(negativeKey(awardId), { build, at: new Date().toISOString() }, { ex: AWARD_NEGATIVE_TTL_SECONDS });
+    // Retire any legacy 90-day [] under the positive key so it cannot be mistaken for knowledge.
+    await kv.del(`bq:${DATA_VERSION}:${positiveCacheKey}`);
+  } catch (err) {
+    console.warn('[awards] negative-cache write failed:', err instanceof Error ? err.message : err);
+  }
+}
+
+/** Back-compat: the award, or null when missing OR unknown. Prefer getAwardLookup. */
+export async function getAwardById(awardId: string, allowCold = true): Promise<AwardDetailRow | null> {
+  return (await getAwardLookup(awardId, allowCold)).award;
 }
 
 /**

@@ -5,7 +5,9 @@
  * title-casing, and that every opportunity renders a card with its labeled fields + a link.
  */
 import { describe, it, expect } from 'vitest';
-import { buildEmail, agencyCase, SET_ASIDE_CHIP, noticeTypeLabel, postedAgo } from './saved-search-email';
+import {
+  buildEmail, agencyCase, SET_ASIDE_CHIP, noticeTypeLabel, postedAgo, syncedAgo, dateActivityChip,
+} from './saved-search-email';
 
 const soon = (days: number) => new Date(Date.now() + days * 86400000).toISOString();
 
@@ -43,6 +45,60 @@ describe('postedAgo', () => {
     expect(postedAgo(soon(-1))).toBe('Posted 1 day ago');
     expect(postedAgo(soon(-3))).toBe('Posted 3 days ago');
     expect(postedAgo(soon(0))).toBe('Posted today');
+  });
+});
+
+describe('syncedAgo', () => {
+  it('renders a relative sync string — never "Posted"', () => {
+    expect(syncedAgo(soon(-1))).toBe('Synced 1 day ago');
+    expect(syncedAgo(soon(-3))).toBe('Synced 3 days ago');
+    expect(syncedAgo(soon(0))).toBe('Synced today');
+    expect(syncedAgo(soon(-1))).not.toMatch(/Posted/i);
+  });
+});
+
+describe('dateActivityChip', () => {
+  it('SAM cards keep Posted from a real posted_date', () => {
+    expect(dateActivityChip({
+      notice_type: 'Solicitation',
+      posted_date: soon(-2),
+    })).toBe('Posted 2 days ago');
+  });
+
+  it('Forecast cards use Synced from last_synced_at — never Posted', () => {
+    const label = dateActivityChip({
+      notice_type: 'Forecast · Q3 FY2026',
+      posted_date: null,
+      last_synced_at: soon(-2),
+    });
+    expect(label).toBe('Synced 2 days ago');
+    expect(label).not.toMatch(/Posted/i);
+  });
+
+  it('Forecast with only synced_at also uses Synced', () => {
+    expect(dateActivityChip({
+      notice_type: 'Forecast',
+      synced_at: soon(-1),
+    })).toBe('Synced 1 day ago');
+  });
+
+  it('Forecast with neither posted nor synced omits the chip (no "Recently posted" lie)', () => {
+    expect(dateActivityChip({
+      notice_type: 'Forecast',
+      posted_date: null,
+      last_synced_at: null,
+    })).toBeNull();
+  });
+
+  it('does not treat a Forecast sync clock as Posted even if posted_date is wrongly set', () => {
+    // Defense in depth: notice_type wins — Forecast never calls postedAgo.
+    const label = dateActivityChip({
+      notice_type: 'Forecast · FY2027',
+      posted_date: soon(-5),
+      last_synced_at: soon(-2),
+    });
+    expect(label).toBe('Synced 2 days ago');
+    expect(label).not.toMatch(/Posted/i);
   });
 });
 
@@ -90,6 +146,28 @@ describe('buildEmail', () => {
     const { html } = buildEmail({ id: 's1', name: 'Cyber' }, many);
     expect((html.match(/opportunity-map\?opp=/g) || []).length).toBe(3);
     expect(html).toContain('view all on the map');
+  });
+
+  it('high-volume Forecast summary (total > evidence): says the rows are EXAMPLES, not the complete set, in html AND text', () => {
+    // Eric 2026-09-24: one summary email per completed interval — the COMPLETE count plus up to 3 examples, and the
+    // reader must not mistake the 3 for everything that is new. `total` is the canonical Forecast engine's interval
+    // count; the rendered rows are evidence only.
+    const evidence = [opp({ notice_id: 'f1' }), opp({ notice_id: 'f2' }), opp({ notice_id: 'f3' })];
+    const { subject, html, text } = buildEmail({ id: 's1', name: 'Cyber' }, evidence, [], { total: 1237 });
+    expect(subject).toBe('1237 new matches in “Cyber”');
+    expect((html.match(/opportunity-map\?opp=/g) || []).length).toBe(3);
+    for (const body of [html, text]) {
+      expect(body).toMatch(/3 examples/i);
+      expect(body).toMatch(/not the complete set of 1,?237/i);
+    }
+    // Fewer than 3 examples still discloses, with the true number shown.
+    const two = buildEmail({ id: 's1', name: 'Cyber' }, evidence.slice(0, 2), [], { total: 9 });
+    expect(two.html).toMatch(/2 examples/i);
+    expect(two.text).toMatch(/not the complete set of 9/i);
+    // Everything is shown → no disclaimer (it would be false).
+    expect(buildEmail({ name: 'x' }, evidence, [], { total: 3 }).html).not.toMatch(/examples/i);
+    // Legacy callers (no total) are unchanged.
+    expect(buildEmail({ id: 's1', name: 'Cyber' }, Array.from({ length: 30 }, () => opp())).html).not.toMatch(/examples/i);
   });
 
   it('text fallback lists each opp with agency/naics/set-aside/notice/due', () => {

@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   calendarEntriesFromSources,
   parseVerifiedDateIso,
@@ -8,10 +8,20 @@ import {
 } from './calendar-sanitize';
 
 describe('sanitizeBriefingCalendar — source-grounded, no year repair', () => {
+  // Fixture dates (2026-10-01, 2026-11-15, 2026-12-18) are written relative to
+  // 2026-09-25. Freeze the clock so "past" contracts stay past only by design.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-09-25T12:00:00Z'));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   const sources = [
     verifiedCalendarSource({
       sourceId: 'N00178-21-D-1234',
-      date: '2026-09-18',
+      date: '2026-12-18',
       event: 'NIWC cyber expires',
     })!,
     verifiedCalendarSource({
@@ -25,9 +35,9 @@ describe('sanitizeBriefingCalendar — source-grounded, no year repair', () => {
     const { kept, dropped } = sanitizeBriefingCalendar(
       [
         { date: '2023-03-15', event: 'Industry day' },
-        { date: '2026-09-18', event: 'Invented this year, no source' },
+        { date: '2026-12-18', event: 'Invented this year, no source' },
         { date: 'March 30, 2026', event: 'Unparseable prose date', sourceId: 'N00178-21-D-1234' },
-        { sourceId: 'N00178-21-D-1234', date: '2026-09-18', event: 'Grounded' },
+        { sourceId: 'N00178-21-D-1234', date: '2026-12-18', event: 'Grounded' },
       ],
       sources,
     );
@@ -53,9 +63,9 @@ describe('sanitizeBriefingCalendar — source-grounded, no year repair', () => {
 
   it('send-time cached templates: omit rows without sourceId or ISO date', () => {
     const { kept, dropped } = sanitizeBriefingCalendar([
-      { date: '2026-09-18', event: 'LLM leftover' },
+      { date: '2026-12-18', event: 'LLM leftover' },
       { sourceId: 'N00178-21-D-1234', date: 'not a date', event: 'Bad date' },
-      { sourceId: 'N00178-21-D-1234', date: '2026-09-18', event: 'Cached grounded' },
+      { sourceId: 'N00178-21-D-1234', date: '2026-12-18', event: 'Cached grounded' },
       { sourceId: 'OLD', date: '2015-12-31', event: 'Verified but already past' },
     ]);
     expect(dropped).toHaveLength(3);
@@ -78,6 +88,6 @@ describe('sanitizeBriefingCalendar — source-grounded, no year repair', () => {
 
   it('rejects impossible calendar days instead of rolling them', () => {
     expect(parseVerifiedDateIso('2026-02-30')).toBeNull();
-    expect(parseVerifiedDateIso('2026-09-18')).toBe('2026-09-18');
+    expect(parseVerifiedDateIso('2026-12-18')).toBe('2026-12-18');
   });
 });

@@ -155,8 +155,8 @@ function SuccessContent() {
             )}
             <p className="text-sm text-gray-500">
               Need help? Contact us at{' '}
-              <a href="mailto:support@getmindy.ai" className="text-blue-600 hover:underline">
-                support@getmindy.ai
+              <a href="mailto:admin@getmindy.ai" className="text-blue-600 hover:underline">
+                admin@getmindy.ai
               </a>
             </p>
           </div>
@@ -186,12 +186,12 @@ function SuccessContent() {
             >
               Recompete Contracts
             </Link>
-            <Link
-              href="/prime-lookup"
+            <a
+              href="/prime-lookup.html"
               className="px-4 py-3 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg text-center text-sm transition-colors"
             >
               Prime Lookup
-            </Link>
+            </a>
             <Link
               href="/content-generator-product"
               className="px-4 py-3 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg text-center text-sm transition-colors"

@@ -1,8 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { clearUnsubscribeSuppression, frequencyToRestore } from '@/lib/email/unsubscribe-apply';
+import { naicsSourceForUserWrite } from '@/lib/profile/naics-provenance';
+import { KEYWORD_MAX_COUNT, validateKeywordSave } from '@/lib/keywords/sanitize';
 import { createClient } from '@supabase/supabase-js';
 import { hashNaicsProfile } from '@/lib/briefings/naics-profile-hash';
 import { verifyUserOwnsEmail } from '@/lib/api-auth';
-import { deriveBusinessDescriptionFromKeywords } from '@/lib/alerts/profile-setup';
+import {
+  cleanBusinessDescription,
+  mayDeriveBusinessDescription,
+  resolveBusinessDescriptionWrite,
+} from '@/lib/alerts/business-description-patch';
 import { resolveActiveWorkspace, clientNotificationEmail } from '@/lib/app/workspace';
 import {
   mergePrioritiesIntoAggregated,
@@ -225,7 +232,7 @@ export async function POST(request: NextRequest) {
     // from NAICS when they're still empty (the slurpee never populated this field).
     const { data: existing, error: existingErr } = await getSupabase()
       .from('user_notification_settings')
-      .select('user_email, agencies, keywords, aggregated_profile, naics_codes')
+      .select('user_email, agencies, keywords, aggregated_profile, naics_codes, alert_frequency')
       .eq('user_email', rowEmail)
       .maybeSingle();
     if (existingErr) console.error('[alerts/preferences] settings query error:', existingErr.message);
@@ -259,6 +266,11 @@ export async function POST(request: NextRequest) {
 
     if (alertsEnabled !== undefined) {
       record.alerts_enabled = Boolean(alertsEnabled);
+      // Turning alerts ON without naming a cadence: a row left at 'paused' (unsubscribe) would stay silent. Restore the
+      // cadence stored at unsubscribe time, else the default — never leave alerts "on" but paused.
+      if (record.alerts_enabled && frequency === undefined && (existing?.alert_frequency ?? 'paused') === 'paused') {
+        record.alert_frequency = await frequencyToRestore(getSupabase(), rowEmail);
+      }
     }
 
     // Briefings
@@ -314,22 +326,35 @@ export async function POST(request: NextRequest) {
         }, { status: 400 });
       }
       record.naics_codes = persist.codes;
+      // Record who chose these codes when the set actually changes (see naics-provenance.ts):
+      // the exact placeholder is never a choice; re-sending the unchanged set says nothing new.
+      const naicsSource = naicsSourceForUserWrite(persist.codes, existing?.naics_codes as string[] | undefined);
+      // A failed read of the existing row is UNKNOWN, not empty — never claim provenance then.
+      if (naicsSource !== undefined && !existingErr) record.naics_source = naicsSource;
       // Store profile hash for template matching
       record.naics_profile_hash = persist.codes.length > 0 ? hashNaicsProfile(persist.codes) : null;
       record.profile_updated_at = new Date().toISOString();
     }
 
     if (keywords !== undefined) {
-      // Normalize on write (was storing the raw client array): trim, drop empties,
-      // drop bare NAICS numbers (the #239 pollution class — a code typed into the
-      // keyword box), and CASE-INSENSITIVE dedupe. This is the path that had let
-      // mixed-case duplicates ("ERP","ERP"...) accumulate across re-saves. Cap 40.
-      const seen = new Set<string>();
-      record.keywords = (Array.isArray(keywords) ? keywords : [])
-        .map((k: unknown) => String(k).trim())
-        .filter((k: string) => k.length > 0 && !/^\d{2,6}$/.test(k))
-        .filter((k: string) => { const lc = k.toLowerCase(); if (seen.has(lc)) return false; seen.add(lc); return true; })
-        .slice(0, 40);
+      // ONE normalizer for every keyword writer (validateKeywordSave): split real
+      // separators, trim, case-insensitive dedupe keeping the first spelling. An
+      // unusable entry (over-long blob, bare NAICS code) or more than
+      // KEYWORD_MAX_COUNT keywords REJECTS the save before any write, so the
+      // previously saved settings stay untouched. This used to be a silent
+      // .slice(0, 40) (2026-09-24: 53 saved as 40) and did not split pastes, so a
+      // comma blob counted as ONE keyword here and many on the onboarding path.
+      const checked = validateKeywordSave(keywords);
+      if (!checked.ok) {
+        return NextResponse.json({
+          success: false,
+          error: checked.error,
+          code: checked.code,
+          submitted: checked.submitted,
+          max: KEYWORD_MAX_COUNT,
+        }, { status: 400 });
+      }
+      record.keywords = checked.keywords;
     }
 
     // NAICS or keywords changed → the capability vector (hidden-match base-wide
@@ -506,26 +531,55 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (businessDescription !== undefined || keywords !== undefined) {
-      let cleanDescription = typeof businessDescription === 'string'
-        ? businessDescription.trim()
-        : '';
-      if (!cleanDescription && Array.isArray(keywords) && keywords.length > 0) {
-        cleanDescription = deriveBusinessDescriptionFromKeywords(keywords) || '';
-      }
-
+    // Mirror the business description to user_business_profiles — PARTIAL update:
+    // an omitted/blank description is untouched, and a keywords-derived one only
+    // ever fills an empty (or previously auto-derived) description. It used to run
+    // on every keywords save, overwriting the user's own text with
+    // "Federal contractor: …" — or NULL on `keywords: []` (the profile reset).
+    // Rules: src/lib/alerts/business-description-patch.ts.
+    const userWroteDescription = cleanBusinessDescription(businessDescription) !== null;
+    if (userWroteDescription || mayDeriveBusinessDescription({ businessDescription, keywords: record.keywords })) {
       try {
-        await getSupabase()
-          .from('user_business_profiles')
-          .upsert({
-            user_email: rowEmail,
-            business_description: cleanDescription || null,
-            business_description_updated_at: cleanDescription ? new Date().toISOString() : null,
-            updated_at: new Date().toISOString(),
-          }, { onConflict: 'user_email' });
+        let storedDescription: string | null = null;
+        if (!userWroteDescription) {
+          // Only a derived fill needs the stored value. A failed read is UNKNOWN,
+          // not empty — skip the write rather than risk overwriting user text.
+          const { data: storedProfile, error: storedErr } = await getSupabase()
+            .from('user_business_profiles')
+            .select('business_description')
+            .eq('user_email', rowEmail)
+            .maybeSingle();
+          if (storedErr) throw storedErr;
+          storedDescription = storedProfile?.business_description ?? null;
+        }
+        const nextDescription = resolveBusinessDescriptionWrite({
+          businessDescription,
+          keywords: record.keywords,
+          storedDescription,
+          previousKeywords: existing?.keywords,
+        });
+        if (nextDescription) {
+          const nowIso = new Date().toISOString();
+          const { error: mirrorErr } = await getSupabase()
+            .from('user_business_profiles')
+            .upsert({
+              user_email: rowEmail,
+              business_description: nextDescription,
+              business_description_updated_at: nowIso,
+              updated_at: nowIso,
+            }, { onConflict: 'user_email' });
+          if (mirrorErr) throw mirrorErr;
+        }
       } catch (businessProfileError) {
         console.warn('[Notification Preferences] Could not mirror business description:', businessProfileError);
       }
+    }
+
+    // Re-subscribe (one-click unsubscribe wrote an 'unsubscribe' suppression, which blocks all non-transactional
+    // mail): the verified owner turning alerts or briefings back on clears it. Bounce/complaint rows are untouched.
+    if (data.alerts_enabled || data.briefings_enabled) {
+      const cleared = await clearUnsubscribeSuppression(getSupabase(), String(data.user_email));
+      if (!cleared.ok) console.error('[Notification Preferences] could not clear unsubscribe suppression:', cleared.error);
     }
 
     return NextResponse.json({

@@ -30,7 +30,10 @@
  * <date>" rather than implying it re-checked SAM this second. Never present cached data as live.
  */
 import { createClient } from '@supabase/supabase-js';
+import { legalNameSearchStem } from '@/lib/contractor/legal-name-stem';
 import type { SAMEntity } from './entity-api';
+import { CERT_PROGRAMS, certFlag, type CertProgram, type CertificationRecord } from './certification-status';
+import { deriveRegistrationStatus } from './registration-status';
 
 export interface LocalEntityHit {
   entity: SAMEntity;
@@ -53,7 +56,7 @@ function db() {
 const LOCAL_ENTITY_COLUMNS =
   'uei, cage_code, legal_business_name, dba_name, physical_city, physical_state, physical_zip, '
   + 'physical_country, primary_naics, naics_codes, certifications, certification_records, '
-  + 'registration_status, registration_expiry, exclusion_flag, sam_url, synced_at';
+  + 'registration_status, registration_expiry, exclusion_flag, sam_url, entity_url, points_of_contact, synced_at';
 
 /**
  * Shape a `sam_entities` row into the same SAMEntity the live API returns.
@@ -92,26 +95,64 @@ function toSamEntity(r: Record<string, unknown>): SAMEntity {
    * Tri-state per program. `true` = the mirror asserts it, `false` = the mirror holds an
    * expired record for it, `undefined` = we do not know. Only the first two are claims.
    */
+  // Same CertificationRecord shape as the live path. ⚠️ The two extract columns can DISAGREE:
+  // Jordon (N4BAZDMM7DV7) has `certifications` ["HUBZone"] while certification_records says
+  // HUBZone expired 2024-03-18 — and live SAM shows a 2024-04-05 re-entry. When the columns
+  // disagree neither is believed: not_established (2026-11-09 audit).
+  const extractRecord = (program: CertProgram): CertificationRecord => {
+    const rec = records.find((x) => x.certification_type === program);
+    const inList = certs.includes(program);
+    const st = rec ? String(rec.certification_status ?? '') : '';
+    const exp = rec && typeof rec.certification_expires_on === 'string' ? rec.certification_expires_on.slice(0, 10) : null;
+    const base = {
+      program, basis: 'sam_extract' as const,
+      source_label: 'Mindy\'s stored SAM extract (not a live check)',
+      sam_codes: rec && typeof rec.source_code === 'string' ? [rec.source_code] : [],
+      entry_date: null,
+    };
+    if (inList && st === 'expired') return { ...base, status: 'not_established', exit_date: exp, reasons: ['conflicting_extract_fields'] };
+    if (inList || st === 'current') return { ...base, status: 'active', exit_date: exp, reasons: exp ? [] : ['dates_not_provided'] };
+    if (st === 'expired') return { ...base, status: 'inactive', exit_date: exp, reasons: ['exit_date_passed'] };
+    // Not in either column, or a status the extract could not read: the mirror is silent.
+    // Silence is NOT a negative claim — the caller must be able to tell "unknown" from "no".
+    return { ...base, status: 'not_established', exit_date: null, reasons: [rec ? 'extract_status_unknown' : 'extract_silent'] };
+  };
+  const certificationStatus = CERT_PROGRAMS.map(extractRecord);
+
+  /** Tri-state per program. `undefined` = we do not know — the key is then left ABSENT. */
   const certState = (label: string): boolean | undefined => {
-    if (certs.includes(label)) return true;
-    const rec = records.find((x) => x.certification_type === label);
-    if (rec) return rec.certification_status === 'current';
-    // Not in either list: the mirror is silent. Silence is NOT a negative claim, so the
-    // field stays undefined and the caller can tell "unknown" from "no".
-    return undefined;
+    if (label === 'SDVOSB') return certs.includes('SDVOSB') ? true : undefined;
+    if (label === 'WOSB') return certFlag(certificationStatus, 'WOSB', 'EDWOSB');
+    return certFlag(certificationStatus, label as CertProgram);
   };
 
-  const naics = arr(r.naics_codes);
+  // Never emit a blank NAICS row (naicsCode "") — same rule as the live transformer.
+  const naics = arr(r.naics_codes).map((c) => c.trim()).filter(Boolean);
   const primary = str(r.primary_naics);
+
+  // Registered SAM POCs (R8, 2026-11-13): the mirror stores the same {name,title,phone,email,type}
+  // shape the live transformer emits. This mapper used to drop the column, so a local answer lost
+  // the names a live answer carries. Empty array = the mirror holds none (left ABSENT, not []),
+  // so a caller can still try the stored raw SAM response (lib/sam/registered-poc.ts).
+  const pocs = Array.isArray(r.points_of_contact)
+    ? (r.points_of_contact as Array<Record<string, unknown>>)
+        .filter((p) => p && typeof p === 'object' && str(p.name).trim())
+        .map((p) => ({ name: str(p.name).trim(), title: str(p.title), phone: str(p.phone), email: str(p.email), type: str(p.type) }))
+    : [];
 
   return {
     ueiSAM: str(r.uei),
     cageCode: str(r.cage_code),
     legalBusinessName: str(r.legal_business_name),
     dbaName: str(r.dba_name) || undefined,
-    // Honest provenance: this is the status AS OF `synced_at`, not a live re-check. The
-    // caller receives `as_of` alongside it and must present it that way.
-    registrationStatus: str(r.registration_status) || 'Unknown',
+    ...(str(r.entity_url).trim() ? { entityUrl: str(r.entity_url).trim() } : {}),
+    // Honest provenance: derived from registration_expiry when present, so an
+    // Active flag with a past expiry never reads Active (157k-row class, 2026-11-18).
+    // Still AS OF `synced_at` — the caller receives `as_of` alongside it.
+    registrationStatus: deriveRegistrationStatus(
+      str(r.registration_status) || null,
+      str(r.registration_expiry) || null,
+    ),
     registrationExpirationDate: str(r.registration_expiry) || undefined,
     ...(typeof r.exclusion_flag === 'boolean' ? { hasExclusions: r.exclusion_flag } : {}),
     physicalAddress: {
@@ -129,7 +170,9 @@ function toSamEntity(r: Record<string, unknown>): SAMEntity {
     ...(certState('SDVOSB') !== undefined ? { hasSDVOSB: certState('SDVOSB') } : {}),
     ...(certState('WOSB') !== undefined ? { hasWOSB: certState('WOSB') } : {}),
     ...(certs.length ? { businessTypes: certs } : {}),
+    certificationStatus,
     ...(str(r.sam_url) ? { samUrl: str(r.sam_url) } : {}),
+    ...(pocs.length ? { pointsOfContact: pocs } : {}),
   } as SAMEntity;
 }
 
@@ -172,19 +215,103 @@ export async function localEntityByUEI(uei: string): Promise<LocalEntityHit | nu
   return r.status === 'found' ? r.hit : null;
 }
 
-/** Look a legal business name up in the local mirror. */
-export async function localEntitiesByName(name: string, limit = 10): Promise<LocalEntityHit[]> {
+/**
+ * Look a legal business name up in the local mirror.
+ * Uses the legal-name stem so ", LLC" and "LLC" resolve to the same row.
+ * Also searches DBA so a trade name is not reported as unregistered.
+ */
+/**
+ * Whole-word name filters for the local mirror (Eric, 2026-11-25: name-only entity resolution, EFS Digital case).
+ * The plain `%stem%` ILIKE matched INSIDE words: "EFS" returned CHIEFS, REEFS, DEFSEC, BELIEFS and filled the
+ * 25-row cap with them, and the name path ignored the caller's state. The ILIKE stays as the index-friendly
+ * prefilter (tokens in order, any separator); a POSIX word-boundary regex then keeps only whole-word matches.
+ */
+export function localNameFilters(name: string): { ilike: string; regex: string } | null {
+  const stem = legalNameSearchStem(name).replace(/[%_]/g, '').trim() || name.replace(/[%_]/g, '').trim();
+  const tokens = stem.split(/[^A-Za-z0-9]+/).filter(Boolean);
+  if (!tokens.length) return null;
+  const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return {
+    ilike: `%${tokens.join('%')}%`,
+    regex: `\\m${tokens.map(esc).join('[^[:alnum:]]+')}\\M`,
+  };
+}
+
+export async function lookupLocalEntitiesByName(name: string, limit = 10, state?: string): Promise<
+  | { status: 'found'; hits: LocalEntityHit[] }
+  | { status: 'absent' }
+  | { status: 'unavailable'; detail: string }
+> {
   const sb = db();
-  if (!sb || !name.trim()) return [];
+  if (!sb) return { status: 'unavailable', detail: 'Supabase client unavailable' };
+  if (!name.trim()) return { status: 'absent' };
+  const cap = Math.min(Math.max(limit, 1), 25);
+  const f = localNameFilters(name);
+  if (!f) return { status: 'absent' };
+  const st = String(state ?? '').trim().toUpperCase();
+  const byName = (col: 'legal_business_name' | 'dba_name') => {
+    let q = sb.from('sam_entities').select(LOCAL_ENTITY_COLUMNS).ilike(col, f.ilike).filter(col, 'imatch', f.regex);
+    if (/^[A-Z]{2}$/.test(st)) q = q.eq('physical_state', st);
+    return q.limit(cap);
+  };
+
+  const { data: legal, error: legalErr } = await byName('legal_business_name');
+  if (legalErr) {
+    console.error('[sam-local-fallback] legal-name query failed:', legalErr.message);
+    return { status: 'unavailable', detail: legalErr.message };
+  }
+
+  const { data: dba, error: dbaErr } = await byName('dba_name');
+  if (dbaErr) {
+    console.error('[sam-local-fallback] dba-name query failed:', dbaErr.message);
+    return { status: 'unavailable', detail: dbaErr.message };
+  }
+
+  const byUei = new Map<string, LocalEntityHit>();
+  for (const row of [...(legal || []), ...(dba || [])] as unknown as Record<string, unknown>[]) {
+    const hit: LocalEntityHit = {
+      entity: toSamEntity(row),
+      asOf: typeof row.synced_at === 'string' ? row.synced_at : null,
+    };
+    const uei = hit.entity.ueiSAM || String(row.uei || '');
+    if (!uei || byUei.has(uei)) continue;
+    byUei.set(uei, hit);
+    if (byUei.size >= cap) break;
+  }
+  if (byUei.size === 0) return { status: 'absent' };
+  return { status: 'found', hits: [...byUei.values()] };
+}
+
+/**
+ * Registrations whose SAM entityURL is on `domain` (bare host, e.g. "efsdigital.com"). The ILIKE is a prefilter;
+ * the caller confirms the exact host. Most mirror rows hold no entityURL today: absence proves nothing.
+ */
+export async function lookupLocalEntitiesByWebsite(domain: string, limit = 10): Promise<
+  | { status: 'found'; hits: LocalEntityHit[] }
+  | { status: 'absent' }
+  | { status: 'unavailable'; detail: string }
+> {
+  const sb = db();
+  if (!sb) return { status: 'unavailable', detail: 'Supabase client unavailable' };
+  const d = domain.replace(/[%_]/g, '').trim();
+  if (!d) return { status: 'absent' };
   const { data, error } = await sb
     .from('sam_entities')
     .select(LOCAL_ENTITY_COLUMNS)
-    .ilike('legal_business_name', `%${name.trim()}%`)
+    .ilike('entity_url', `%${d}%`)
     .limit(Math.min(Math.max(limit, 1), 25));
-  if (error) { console.error('[sam-local-fallback] name query failed:', error.message); return []; }
-  if (!data?.length) return [];
-  return (data as unknown as Record<string, unknown>[]).map((row) => ({
+  if (error) {
+    console.error('[sam-local-fallback] website query failed:', error.message);
+    return { status: 'unavailable', detail: error.message };
+  }
+  const hits = ((data || []) as unknown as Record<string, unknown>[]).map((row) => ({
     entity: toSamEntity(row),
     asOf: typeof row.synced_at === 'string' ? row.synced_at : null,
   }));
+  return hits.length ? { status: 'found', hits } : { status: 'absent' };
+}
+
+export async function localEntitiesByName(name: string, limit = 10, state?: string): Promise<LocalEntityHit[]> {
+  const r = await lookupLocalEntitiesByName(name, limit, state);
+  return r.status === 'found' ? r.hits : [];
 }

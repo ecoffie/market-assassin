@@ -6,6 +6,7 @@
  * states. Binary yes/no is forbidden.
  */
 import type { EvidenceClass } from './market-scope';
+import { relevanceSummary, type RelevanceCounts } from './award-relevance';
 import type { GroundedField, RuleOfTwoDetermination } from './types';
 import type { ReviewFinding } from './workspace-dto';
 
@@ -28,6 +29,11 @@ export interface DecisionBriefInput {
   determination: GroundedField<RuleOfTwoDetermination> | ReviewFinding;
   recommendation: GroundedField<string> | ReviewFinding;
   buyerAwardCount: number | null;
+  /** Set when the award lookup returned a full page of this many rows, so the count is not a total (MRR audit M5). */
+  buyerAwardRetrievalCap?: number | null;
+  /** Awards matching the filters before the row limit, when the source reported it (MRR-02). */
+  buyerAwardMatchingTotal?: number | null;
+  buyerAwardMatchingTotalEstimated?: boolean;
   buyerHistoryEmpty: boolean;
   buyerHistoryUnknown: boolean;
   installationContextPresent: boolean;
@@ -36,6 +42,14 @@ export interface DecisionBriefInput {
   supplierEvidenceClass?: EvidenceClass | null;
   pricingUnknown: boolean;
   pricingDegraded: boolean;
+  /** No NAICS was provided, so §11/§12/pricing never ran (missing input, not a failure). */
+  naicsMissing?: boolean;
+  /** Denominator-labelled supplier funnel summary, when the supplier search ran. */
+  supplierSummary?: string | null;
+  /** Buyer-history awards counted by how they relate to the requirement (null = not assessed). */
+  buyerRelevance?: RelevanceCounts | null;
+  /** True only when the buyer history was queried by the contracting office code. */
+  buyerOfficeQueried?: boolean;
 }
 
 function fieldState(
@@ -71,29 +85,87 @@ function determinationValue(
   return null;
 }
 
+/**
+ * KO-facing decision copy must not surface engine field names.
+ * Raw `sample_coverage` stays under Evidence & methodology.
+ */
+export function forDecisionCopy(text: string): string {
+  return text
+    .replace(
+      /\bmatching coverage of eligible population\s*\(sample_coverage\)\s*=\s*[\d.]+(?:\s*\([^)]*\))?/gi,
+      'matching coverage of the eligible population is incomplete',
+    )
+    .replace(
+      /\bsample_coverage\s*=\s*[\d.]+(?:\s*\([^)]*\))?/gi,
+      'the scored sample is not exhaustive',
+    )
+    .replace(/\bsample_coverage\b/gi, 'sample coverage')
+    .replace(/\s*—\s*—+/g, ' —')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/\s+([,.;])/g, '$1')
+    .trim();
+}
+
+function present(brief: DecisionBrief): DecisionBrief {
+  return {
+    state: brief.state,
+    stateLabel: forDecisionCopy(brief.stateLabel),
+    found: forDecisionCopy(brief.found),
+    supports: forDecisionCopy(brief.supports),
+    doesNotSupport: forDecisionCopy(brief.doesNotSupport),
+    nextAction: forDecisionCopy(brief.nextAction),
+  };
+}
+
 export function buildDecisionBrief(input: DecisionBriefInput): DecisionBrief {
   const detState = fieldState(input.determination);
   const detValue = determinationValue(input.determination);
-  const recommendation = fieldText(input.recommendation);
+  const recommendation = forDecisionCopy(fieldText(input.recommendation));
   const awardClause =
     input.buyerAwardCount == null
       ? 'Buyer-history award count was not established.'
       : input.buyerAwardCount === 0
-        ? 'The scoped contracting office returned no in-scope awards for this requirement.'
-        : `The scoped contracting office has ${input.buyerAwardCount} in-scope award${input.buyerAwardCount === 1 ? '' : 's'} in the retrieved buyer history.`;
+        ? (input.buyerOfficeQueried === false ? 'The retrieved buyer history returned no in-scope awards for this requirement.' : 'The scoped contracting office returned no in-scope awards for this requirement.')
+        : input.buyerRelevance
+          ? `${input.buyerOfficeQueried ? 'The scoped contracting office has' : 'The retrieved buyer history has'} ${input.buyerAwardCount} award${input.buyerAwardCount === 1 ? '' : 's'}. ${relevanceSummary(input.buyerRelevance, { officeQueried: Boolean(input.buyerOfficeQueried) })}`
+            : `${input.buyerOfficeQueried === false ? 'The retrieved buyer history has' : 'The scoped contracting office has'} ${input.buyerAwardCount} in-scope award${input.buyerAwardCount === 1 ? '' : 's'}${input.buyerOfficeQueried === false ? '' : ' in the retrieved buyer history'}.`;
 
-  const capacityClause = input.supplierScopeLabel
-    ? `Supplier evidence is ${input.supplierScopeLabel}.`
-    : 'Broader market-capacity evidence was not separately labeled.';
+  const capNote = input.buyerAwardCount && input.buyerAwardRetrievalCap
+    ? ` These come from the first ${input.buyerAwardRetrievalCap} awards the lookup returned` +
+      (typeof input.buyerAwardMatchingTotal === 'number'
+        ? `, of ${input.buyerAwardMatchingTotal.toLocaleString('en-US')} matching, so the count is not a total.`
+        : ', so the count is not a total.')
+    : '';
+  const capacityClause = input.naicsMissing
+    ? 'Supplier search was not run because no NAICS code was provided.'
+    : input.supplierSummary
+      ? `${input.supplierSummary} Scope: ${input.supplierScopeLabel ?? 'broader market capacity'}, not the contracting office’s own suppliers.`
+      : input.supplierScopeLabel
+        ? `Supplier evidence is ${input.supplierScopeLabel}.`
+        : 'Broader market-capacity evidence was not separately labeled.';
 
-  const found = [awardClause, capacityClause].join(' ');
+  const found = [awardClause + capNote, capacityClause].join(' ');
+
+  if (input.naicsMissing) {
+    return present({
+      state: 'MORE RESEARCH NEEDED',
+      stateLabel: 'A NAICS code is needed before suppliers and small-business evidence can be researched.',
+      found,
+      supports:
+        `${input.buyerAwardCount ? 'The buyer history below.' : 'Only the buyer-history search, which found no in-scope awards.'} ` +
+        'Potential suppliers, the Rule-of-Two evidence and pricing evidence were not researched because no NAICS code was provided. This is missing input, not a failed lookup and not a finding of zero small businesses.',
+      doesNotSupport:
+        'It does not support a set-aside, an unrestricted award decision, or any statement about how many small businesses can perform.',
+      nextAction: 'Add the NAICS code for this requirement and run the research again.',
+    });
+  }
 
   if (
     detState === 'degraded' ||
     detState === 'Degraded' ||
     input.predecessorEvidenceClass === 'contextual' && /conflict/i.test(recommendation)
   ) {
-    return {
+    return present({
       state: 'CONFLICTING EVIDENCE',
       stateLabel: 'Sources disagree materially.',
       found,
@@ -104,7 +176,7 @@ export function buildDecisionBrief(input: DecisionBriefInput): DecisionBrief {
       nextAction: input.installationContextPresent
         ? 'Review the identified predecessor as installation / mission context — not as this office’s buyer history — and resolve the conflicting source before choosing a strategy.'
         : 'Reconcile the disagreeing sources before choosing an acquisition strategy.',
-    };
+    });
   }
 
   if (
@@ -115,23 +187,23 @@ export function buildDecisionBrief(input: DecisionBriefInput): DecisionBrief {
   ) {
     const unavailable = input.buyerHistoryEmpty || input.buyerHistoryUnknown || detState === 'unknown' || detState === 'Unknown';
     if (unavailable && (input.buyerHistoryEmpty || input.buyerHistoryUnknown)) {
-      return {
+      return present({
         state: 'DATA UNAVAILABLE',
         stateLabel: 'Required evidence could not be established.',
         found,
         supports:
-          'The empty or unknown buyer-history result is itself a finding: Ralph did not invent awards for this office.',
+          'The empty or unknown buyer-history result is itself a finding: Mindy did not invent awards for this office.',
         doesNotSupport:
           'It does not support a Rule-of-Two set-aside or an unrestricted strategy, and it does not support treating installation-context work as this office’s history.',
         nextAction: input.installationContextPresent
           ? 'Validate incumbent and buyer history at the scoped office, and review the identified predecessor only as installation context.'
           : 'Validate incumbent and buyer history for this office and requirement pairing before proceeding.',
-      };
+      });
     }
   }
 
   if (detValue === 'met') {
-    return {
+    return present({
       state: 'SUPPORTED',
       stateLabel: 'Evidence supports the acquisition conclusion.',
       found,
@@ -141,11 +213,11 @@ export function buildDecisionBrief(input: DecisionBriefInput): DecisionBrief {
           ? 'It does not establish a supplier census for the scoped contracting office — the supplier sample is broader market capacity.'
           : 'It does not replace the contracting officer’s independent determination, estimate, or signature.',
       nextAction: 'Proceed with the supported small-business set-aside strategy, subject to contracting-officer review.',
-    };
+    });
   }
 
   if (detValue === 'not_met') {
-    return {
+    return present({
       state: 'SUPPORTED',
       stateLabel: 'Evidence supports the acquisition conclusion.',
       found,
@@ -153,7 +225,7 @@ export function buildDecisionBrief(input: DecisionBriefInput): DecisionBrief {
       doesNotSupport:
         'It does not support claiming two capable small businesses at this scope, and it does not convert an incomplete sample into a set-aside.',
       nextAction: 'Proceed with the supported unrestricted acquisition strategy, subject to contracting-officer review.',
-    };
+    });
   }
 
   let nextAction = 'Obtain the missing evidence that currently blocks a defensible Rule-of-Two conclusion.';
@@ -171,7 +243,7 @@ export function buildDecisionBrief(input: DecisionBriefInput): DecisionBrief {
     // Keep Sources Sought off the default abstention path unless the engine said it.
   }
 
-  return {
+  return present({
     state: 'MORE RESEARCH NEEDED',
     stateLabel: 'Evidence is insufficient for a defensible conclusion.',
     found,
@@ -181,5 +253,5 @@ export function buildDecisionBrief(input: DecisionBriefInput): DecisionBrief {
     doesNotSupport:
       'It does not support a set-aside, an unrestricted award decision, or converting installation-context awards into this office’s buyer history.',
     nextAction,
-  };
+  });
 }
