@@ -7,8 +7,10 @@
  * award's LIFETIME amount, unchanged by its date filter, so summing it gives a
  * figure with no accounting meaning. See src/lib/usaspending/annual-obligations.ts
  * for the measured proof and for why a name-search sum is also wrong.
- * credits: 10 (two live USASpending calls). `_meta` always ships; `_ai_hint` OFF
- * by default.
+ * credits: 10. Dollars come from the award warehouse first (summed per UEI over the parent's family); the live
+ * USASpending path is a labelled fallback that also sums per UEI — never the parent-level recipient id, which drops
+ * transactions recorded before a parent link existed (Cole Engineering FY2024: −$18.19M, 17%).
+ * `_meta` always ships; `_ai_hint` OFF by default.
  */
 import { getRecipientAnnualObligations, type FiscalYearObligation, type ResolvedRecipient } from '@/lib/usaspending/annual-obligations';
 import { mcpFlags } from '@/lib/mcp/flags';
@@ -26,7 +28,9 @@ export interface AnnualObligationsToolResult {
   /** WHO these numbers are for — never assume the query matched what you meant. */
   resolved: ResolvedRecipient | null;
   years: FiscalYearObligation[];
-  total: number;
+  /** Null when spending data is unavailable — never a fabricated $0. */
+  total: number | null;
+  amount_status: 'unavailable' | 'zero' | 'positive' | 'unresolved';
   /** What the numbers ARE. An unlabelled figure invites "your data is wrong". */
   basis: {
     measure: string;
@@ -41,6 +45,16 @@ export interface AnnualObligationsToolResult {
     degraded: boolean;
     years_returned: number;
     rolled_up_to_parent: boolean;
+    amount_status: 'unavailable' | 'zero' | 'positive' | 'unresolved';
+    /** 'warehouse' (award warehouse, weekly) or 'usaspending_live' (fallback); null when no money read happened. */
+    source: 'warehouse' | 'usaspending_live' | null;
+    /** The UEIs summed: the parent's own + its children. */
+    ueis_counted: string[];
+    source_note: string | null;
+    /** 'family' = the parent's own UEI + its children, summed; 'single' = one recipient, nothing rolled up. */
+    scope_kind: 'family' | 'single';
+    /** Defense publication lag; present only when Defense dollars are in scope. Say it in words, without a date. */
+    lag_note?: string;
   };
 }
 
@@ -75,12 +89,17 @@ export async function getAnnualObligations(
     resolved: res.resolved,
     years: res.years,
     total: res.total,
+    amount_status: res.amount_status,
     basis: {
       measure: 'Obligations recorded WITHIN each federal fiscal year (Oct 1 – Sep 30). A flow, not a ceiling.',
       scope: isParent
-        ? "Consolidated across the PARENT's whole corporate family, using USASpending's own parent/child mapping (so subsidiaries and acquisitions are included)."
+        ? `Consolidated across the PARENT's corporate family: ${res.ueis_counted.length} UEI(s) — the parent's own plus every UEI recorded under it — each summed in full.`
         : 'This recipient only — USASpending had NO parent record for it, so nothing is rolled up. If the company has subsidiaries, they are NOT in these figures.',
-      source: 'USASpending spending_over_time (group=fiscal_year) filtered by parent recipient_id. One aggregate per year — no per-entity list, so nothing is capped or truncated.',
+      source: res.source === 'warehouse'
+        ? "Mindy's award warehouse (USASpending transactions, loaded weekly): net obligations per fiscal year, summed per UEI, each transaction counted once, IDV vehicles excluded. The most recent months of DoD data lag ~90 days at the source."
+        : res.source === 'usaspending_live'
+        ? `Live USASpending spending_over_time, summed per UEI (never the parent-level recipient id, which drops transactions recorded before a parent link existed). Used because ${res.source_note ?? 'the warehouse could not answer'}.`
+        : 'No dollars were read (see amount_status).',
       award_types: 'Prime contracts only (award_type_codes A, B, C, D). Excludes grants, loans, and IDV vehicles.',
       caveat:
         'Federal obligations are NOT recognized revenue: obligation timing can lead or lag revenue recognition, and this is prime-only — a firm can earn federal money as a subcontractor without appearing here at all.',
@@ -90,6 +109,12 @@ export async function getAnnualObligations(
       degraded: res.degraded,
       years_returned: res.years.length,
       rolled_up_to_parent: isParent,
+      amount_status: res.amount_status,
+      source: res.source,
+      ueis_counted: res.ueis_counted,
+      source_note: res.source_note,
+      scope_kind: isParent ? 'family' : 'single',
+      ...(res.lag_note ? { lag_note: res.lag_note } : {}),
     },
   };
 
@@ -97,9 +122,11 @@ export async function getAnnualObligations(
     const series = res.years.map((y) => `${y.label} $${Math.round(y.obligated).toLocaleString()}`).join(', ');
     result._ai_hint = {
       summary: res.degraded
-        ? 'USASpending errored — retry. Do NOT report a partial series as complete, and do not state the company has no federal work.'
+        ? 'USASpending errored — spending data is UNAVAILABLE, not $0. Do NOT report a partial series as complete, and do not state the company has no federal work.'
         : !res.resolved
         ? `No USASpending recipient matched "${res.query}". Try the exact legal entity name or the UEI before concluding there is no federal work — do not report $0.`
+        : res.amount_status === 'zero'
+        ? `${res.resolved.name} resolved, but no prime obligations in the requested years (measured $0, not a missing source).`
         : grounded
         ? `${res.resolved.name}${isParent ? ' (parent, consolidated)' : ' (no parent record — this entity only)'}: ${series}.`
         : `${res.resolved.name} resolved, but no prime obligations in the requested years.`,

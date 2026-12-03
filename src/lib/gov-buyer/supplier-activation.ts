@@ -26,6 +26,7 @@
 
 import type { ScoredEntity, MarketResearchResult } from '@/lib/gov-buyer/market-research';
 import type { ProcurementHistory } from '@/lib/gov-buyer/acquisition-context';
+import { ruleOfTwoCell } from '@/lib/gov-buyer/memo-model';
 
 /** Normalize a business name for incumbent matching. */
 function norm(name: string): string {
@@ -98,8 +99,9 @@ export interface OutreachCandidate {
   /** Socioeconomic status, or 'Not certified' — never blank. */
   sbStatus: string;
   relevantPastPerformance: string;
-  awardCount: number;
-  totalObligated: number;
+  /** null = unknown (the activity lookup was degraded), never 0. */
+  awardCount: number | null;
+  totalObligated: number | null;
   /** Observed in the sampled award record for this office? */
   officeAwardObserved: boolean;
   /** POC name + SAM link. NOT contact details — see the file header. */
@@ -110,6 +112,8 @@ export interface OutreachCandidate {
   /** Requirement-specific qualification. Always 'Unknown' today — Stage 2 is unbuilt. */
   qualificationStatus: 'Unknown';
   group: ReachGroup;
+  /** Whether the firm counts toward the Rule of Two, and why not ('Counted' / 'Not counted: …' / '—'). */
+  ruleOfTwo: string;
 }
 
 export interface ReachGap {
@@ -139,6 +143,8 @@ function certLabel(certs: string[]): string {
 }
 
 function pastPerformance(e: ScoredEntity): string {
+  // Unknown is never "no history" (CLAUDE.md rule 5): a degraded activity lookup proves nothing about this firm.
+  if (e.awardCount == null || e.totalObligated == null) return 'Award history could not be checked right now';
   if (!e.awardCount) return 'No federal award history on record';
   const usd = '$' + Math.round(e.totalObligated).toLocaleString('en-US');
   return `${e.awardCount} federal award${e.awardCount === 1 ? '' : 's'}, ${usd} obligated`;
@@ -148,10 +154,10 @@ function pastPerformance(e: ScoredEntity): string {
 function whyMatched(e: ScoredEntity, naics: string): string {
   const bits: string[] = [];
   bits.push(e.primaryNaics === naics ? `NAICS ${naics} primary` : `Registered in NAICS ${naics}`);
-  if (e.awardCount) {
+  if (e.awardCount && e.totalObligated != null) {
     bits.push(`${e.awardCount} federal award${e.awardCount === 1 ? '' : 's'} totaling $${Math.round(e.totalObligated).toLocaleString('en-US')}`);
   }
-  if (e.distinctAgencyCount > 1) bits.push(`${e.distinctAgencyCount} agencies`);
+  if (e.distinctAgencyCount != null && e.distinctAgencyCount > 1) bits.push(`${e.distinctAgencyCount} agencies`);
   if (e.certifications.length) bits.push(e.certifications.join(', '));
   if (e.state) bits.push(e.state);
   return bits.join('; ') + '.';
@@ -199,6 +205,7 @@ export function buildSupplierActivation(input: {
       whyMatched: whyMatched(e, naics),
       qualificationStatus: 'Unknown',
       group: observed ? 'observed_in_awards' : 'not_in_sample',
+      ruleOfTwo: ruleOfTwoCell(e),
     };
   });
 
@@ -226,7 +233,7 @@ export function buildSupplierActivation(input: {
 const CSV_HEADERS = [
   'Company', 'UEI', 'CAGE', 'Location', 'Small Business Status',
   'Relevant Past Performance', `${'Office Award Observed'}`,
-  'Requirement Qualification', 'POC Name (SAM)', 'SAM.gov Record', 'Why Matched',
+  'Requirement Qualification', 'POC Name (SAM)', 'SAM.gov Record', 'Why Matched', 'Rule of Two',
 ] as const;
 
 function csvCell(v: string | number | null): string {
@@ -281,7 +288,7 @@ export function activationToCsv(input: {
       c.company, c.uei, c.cage ?? 'Not recorded', c.location, c.sbStatus,
       c.relevantPastPerformance,
       c.officeAwardObserved ? 'Yes — in sampled awards' : 'Not in sampled awards',
-      c.qualificationStatus, c.pocName ?? 'Not published', c.samUrl, c.whyMatched,
+      c.qualificationStatus, c.pocName ?? 'Not published', c.samUrl, c.whyMatched, c.ruleOfTwo,
     ].map(csvCell).join(','));
   }
 

@@ -11,11 +11,15 @@
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { fetchPricingIntel, fetchPricingIntelByKeywords } from '@/lib/utils/calc-rates';
-import { verifyMIAccess } from '@/lib/api-auth';
+import { verifyMIAccess, verifyClaimedIdentity, identityFailureResponse } from '@/lib/api-auth';
+import { observeProGateIdentity } from '@/lib/auth-observability';
+import { shadowEntitlement } from '@/lib/entitlements/shadow';
 
 export async function GET(request: NextRequest) {
   const url = new URL(request.url);
   const email = url.searchParams.get('email');
+  // R0 observability (behaviour-neutral): records whether this claimed email carried a verified identity.
+  observeProGateIdentity(request, email);
   const naics = url.searchParams.get('naics');
   // Native CALC search: query labor categories directly by role keyword(s).
   const keyword = url.searchParams.get('keyword');
@@ -30,7 +34,11 @@ export async function GET(request: NextRequest) {
   // Pro gate. verifyMIAccess returns { tier, email, isStaff, ... } —
   // free users see a 402 upgrade teaser matching the Mindy Analyst
   // pattern (c9004f4). Staff bypass the tier check.
-  const access = await verifyMIAccess(email);
+  // R1: the tier comes from the VERIFIED identity; the email is only a claim that must match it.
+  const identity = await verifyClaimedIdentity(request, email);
+  if (identity.status !== 'verified') return identityFailureResponse(identity);
+  const access = await verifyMIAccess(identity.email);
+  shadowEntitlement({ route: 'app/pricing-intel GET', capability: 'pricing_intel.view', email: identity.email, identityVerified: true, currentAllow: !(access.tier === 'free' && !access.isStaff) });
   if (access.tier === 'free' && !access.isStaff) {
     return NextResponse.json(
       {

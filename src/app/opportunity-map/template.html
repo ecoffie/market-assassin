@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="mindy-map">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Mindy Map</title>
 <link rel="icon" type="image/png" href="/brand/mindy-logo-icon.png"/>
 <link rel="apple-touch-icon" href="/brand/mindy-logo-icon.png"/>
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<link rel="stylesheet" href="/vendor/leaflet/1.9.4/leaflet.css"/>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap');
   :root{
@@ -144,6 +144,10 @@
   .chip{font-family:var(--mono);font-size:9.5px;font-weight:600;letter-spacing:.07em;
     padding:3px 7px;border-radius:5px;text-transform:uppercase}
   .chip.SAM{background:#e7f4ee;color:var(--sam)}
+  /* Saved affordance — a kept listing says so on the card. Same chip scale as
+     the source chips; emerald to read as 'kept', not as a source label. */
+  .chip.saved{background:#e7f4ee;color:#0f7a4d}
+  .crow1.savedrow{margin:0 0 6px}
   .chip.RECOMPETE{background:#fdf1e3;color:var(--recomp)}
   .chip.DLA{background:#e4f1fb;color:var(--dlac)}
   .chip.SBIR{background:#f0ebfd;color:var(--sbir)}
@@ -331,8 +335,8 @@
     letter-spacing:-.01em}
   .mapcount[hidden]{display:none!important}
 
-  /* tile load status */
-  .tilestatus{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);z-index:520;
+  /* tile load status: above the legend + attribution strip (at 16px it covered both) */
+  .tilestatus{position:absolute;bottom:44px;left:50%;transform:translateX(-50%);z-index:520;
     background:#fff;border:1px solid var(--line);border-radius:9px;padding:8px 14px;
     font-size:12.5px;font-weight:500;color:var(--sub);box-shadow:var(--sh2);max-width:78%;
     text-align:center;display:none}
@@ -491,9 +495,9 @@
          Network legend variant instead of hiding"). -->
     <div class="maplegend" id="mapLegend" aria-hidden="false">
       <span class="lg-grp lg-opps">
-        <span class="lg"><i style="background:var(--grnd)"></i>Open</span>
-        <span class="lg"><i style="background:var(--recomp)"></i>Recompete</span>
-        <span class="lg"><i style="background:var(--forecast)"></i>Forecast</span>
+        <span class="lg"><i style="background:var(--grnd)"></i>Open Now</span>
+        <span class="lg"><i style="background:var(--recomp)"></i>Coming Back</span>
+        <span class="lg"><i style="background:var(--forecast)"></i>Coming Soon</span>
       </span>
       <span class="lg-grp lg-net">
         <span class="lg"><i style="background:#7c3aed"></i>Contractors</span>
@@ -527,7 +531,7 @@
 </div>
 <button class="railbtn" id="railBtn" title="Hide list" aria-label="Hide list">‹</button>
 
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="/vendor/leaflet/1.9.4/leaflet.js"></script>
 <script>
 
 // EVC Opportunity Map dataset — Jul 21, 2026
@@ -541,6 +545,13 @@ const OPPS = __OPPS_JSON__;
 
 </script>
 <script>
+// BOOT TRACE (#1696): what the first seconds of a Maps load actually did — every size change, moveend,
+// discovery round, horizon request and abort, in page time. Always on, bounded (200 events), local
+// only. window.__mapPerf records only rounds that SETTLE, so a superseded boot round never appeared in
+// it — which is how a duplicate round (and its orphaned Postgres work) stayed invisible.
+window.__mapBootTrace=window.__mapBootTrace||[];
+window.__btrace=function(type,data){ try{ var e={t:Math.round(performance.now()),type:type}; if(data)for(var k in data)e[k]=data[k];
+  var a=window.__mapBootTrace; a.push(e); if(a.length>200)a.shift(); }catch(_){} };
 // TODAY = the viewer's ACTUAL local date, anchored to noon so day-diff math (daysOut / postedAgo /
 // "closes today") never crosses a boundary due to time-of-day. This WAS hardcoded to 2026-07-21 (a
 // prototype build-time date) — which made every card compute "days left" / "posted N days ago"
@@ -567,7 +578,7 @@ const AGENCY={VA:"Veterans Affairs",DoD:"Dept of Defense",GSA:"General Services 
 const SETFULL={SDVOSB:"Service-Disabled Veteran-Owned",SB:"Small Business",
  "8(a)":"8(a) Competed",EDWOSB:"Economically Disadv. WOSB",WOSB:"Women-Owned Small Business",
  "Veteran SA":"Veteran-Owned",ISBEE:"Indian Small Business",
- "Buy Indian":"Buy Indian Set-Aside",None:"Open / unrestricted","":"—"};
+ "Buy Indian":"Buy Indian Set-Aside",None:"Not stated","":"—"};
 const SETGROUPS=[
  {key:"SDVOSB",label:"SDVOSB",col:"--grnd",match:s=>s==="SDVOSB"||s==="Veteran SA"},
  {key:"SB",label:"Small Business",col:"--jan",match:s=>s==="SB"},
@@ -781,6 +792,9 @@ function refreshFacets(){
   }catch(e){}
 }
 let rows=[],markers=new Map(),selected=null;
+// Progressive rail (drawFeed): first screenful synchronously, the rest in frame-sized chunks.
+let _feedGen=0;
+const FEED_FIRST_PAINT=40, FEED_CHUNK=200;
 
 // ---------- filter sheets ----------
 const sheet=document.getElementById('sheet');
@@ -883,7 +897,7 @@ function mountTiles(i){
   let idx=i;
   while(idx<PROVIDERS.length && !PROVIDERS[idx].keyless) idx++;
   if(idx>=PROVIDERS.length){
-    setTileStatus('Map tiles unavailable. Pins still work — try the basemap button.','err');
+    setTileStatus('Map tiles unavailable. Pins still work.','err');
     return;
   }
   if(idx!==i) provIdx=idx;
@@ -898,7 +912,7 @@ function mountTiles(i){
     errs++;
     if(errs>=6 && okTiles===0){
       if(idx+1<PROVIDERS.length){provIdx=idx+1;mountTiles(provIdx);}
-      else setTileStatus('Map tiles blocked by your network. Pins still work — try the basemap button.','err');
+      else setTileStatus('Map tiles blocked by your network. Pins still work.','err');
     }
   });
   tiles.addTo(map);
@@ -926,9 +940,12 @@ function resize(){
   if(h>0)mapEl.style.height=h+'px';
   else mapEl.style.height=Math.max(400,window.innerHeight-0)+'px'; // last-resort fallback
   if(w>0)mapEl.style.width=w+'px';
+  var _s0=map.getSize();
   map.invalidateSize({animate:false});
+  var _s1=map.getSize(); if(_s0.x!==_s1.x||_s0.y!==_s1.y)window.__btrace('resize',{from:_s0.x+'x'+_s0.y,to:_s1.x+'x'+_s1.y});
 }
 [0,50,120,250,450,800,1400].forEach(t=>setTimeout(resize,t));
+window.__mapSyncSize=resize;   // #1696: boot syncs the map to its container before the first discovery round
 /* Zillow opens to YOUR area, not the whole world (Eric 2026-08-04). The boot fitView() fit all
    markers — including global outliers — so the map opened at world zoom. BOOT_VIEW_JS now owns the
    initial view (centers on the signed-in user's home state, else CONUS); this load handler only
@@ -1155,9 +1172,9 @@ function lcHeader(o){
   if(o.src!=='RECOMPETE'&&o.src!=='FORECAST'&&isFinite(_dOpen)&&_dOpen>=0&&_dOpen<=14){
     _urgent = _dOpen===0?'DUE TODAY':_dOpen===1?'1 DAY LEFT':_dOpen+' DAYS LEFT';
   }
-  var kind = o.src==='RECOMPETE' ? {c:'recomp',t:'Recompete',when:o.exp?('Expires '+shortDate(o.exp)):''}
-    : (o.src==='FORECAST' ? {c:'fore',t:'Forecast',when:(_ft&&!/^forecast$/i.test(_ft))?_ft:''}
-      : {c:'open',t:'Open now',when:_urgent});
+  var kind = o.src==='RECOMPETE' ? {c:'recomp',t:'Coming Back',when:o.exp?('Expires '+shortDate(o.exp)):''}
+    : (o.src==='FORECAST' ? {c:'fore',t:'Coming Soon',when:(_ft&&!/^forecast$/i.test(_ft))?_ft:''}
+      : {c:'open',t:'Open Now',when:_urgent});
   // urgent OPEN deadlines get the alert color (≤3d hot); the rest are quiet.
   var whenCls = (kind.c==='open'&&_urgent) ? (_dOpen<=3?'lcwhen urg':'lcwhen soon') : 'lcwhen';
   return '<div class="lchdr '+kind.c+'"><span class="lcdot"></span>'+kind.t
@@ -1357,7 +1374,7 @@ function cardHTML(o){
    ?`<div class="st"><div class="k">Contract value</div><div class="v money">${(Number(o.valueNum)>0?estMoneyExact(o.valueNum):(o.value||'—'))}</div></div>
      <div class="st"><div class="k">Win odds</div><div class="v ${o.prob==='high'?'hi':'med'}">${(o.prob||'—').replace(/^./,c=>c.toUpperCase())}</div></div>
      <div class="st"><div class="k">Expires</div><div class="v">${shortDate(o.exp)}</div></div>`
-   :`<div class="st"><div class="k">Set-aside</div><div class="v ${o.set==='SDVOSB'?'sd':''}">${o.set==='None'?'Open':o.set}</div></div>
+   :`<div class="st"><div class="k">Set-aside</div><div class="v ${o.set==='SDVOSB'?'sd':''}">${o.set==='None'?(o.setOpen?'Open':'Not stated'):o.set}</div></div>
      <div class="st"><div class="k">NAICS</div><div class="v">${o.naics}</div></div>
      <div class="st"><div class="k">Due</div><div class="v">${shortDate(o.close)}</div></div>`;
   // The status pill only earns its place when the TIMING is genuinely actionable — otherwise it
@@ -1387,7 +1404,7 @@ function cardHTML(o){
     <div class="cmeta">${o.src==='RECOMPETE'&&o.cat?'<span class="ind">'+o.cat+'</span><span class="dot"></span>':''}${o.noPin?('<span class="loc noloc">○ '+(o.noLoc||o.loc)+'</span>'):('<span class="loc">'+o.loc+'</span>')}</div>
     <div class="stats">${stats}</div>
     <div class="cfoot">
-      <span class="solno">${o.noPin?'Forecast — not yet on SAM':o.sol}</span>
+      <span class="solno">${o.noPin?'Coming Soon — not yet on SAM':o.sol}</span>
       <a class="act" href="${samURL(o)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">SAM.gov</a>
       <a class="act pri" href="${draftURL(o)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${draftCTA(o)}</a>
     </div></div>`;
@@ -1508,9 +1525,13 @@ function render(){
     // allowed on purpose. mkPin/pinMoney are hoisted globals from PIN_JS.
     const _txt=(typeof pinFace==='function')?pinFace(o,map):((typeof pinMoney==='function')?pinMoney(o):'');
     const _approx=(o.locSrc==='office');
+    // Popup content is built when the popup OPENS, not for every pin on every repaint: building
+    // ~1,500 popups' HTML up front cost ~70 ms of each render (Maps P0, measured 2026-09-24) for
+    // popups nobody opens. Leaflet evaluates a function content on open; same HTML, same row.
+    const _pop=()=>popupHTML(o);
     const m=(typeof mkPin==='function')
-      ? mkPin(o,col,_txt,_approx).bindPopup(popupHTML(o),{maxWidth:300,closeButton:true})
-      : L.circleMarker([o.lat,o.lng],{radius:6,color:'#ffffff',weight:2,fillColor:col,fillOpacity:.95}).bindPopup(popupHTML(o),{maxWidth:300,closeButton:true});
+      ? mkPin(o,col,_txt,_approx).bindPopup(_pop,{maxWidth:300,closeButton:true})
+      : L.circleMarker([o.lat,o.lng],{radius:6,color:'#ffffff',weight:2,fillColor:col,fillOpacity:.95}).bindPopup(_pop,{maxWidth:300,closeButton:true});
     m.on('click',()=>{
       // FUNNEL: pin_clicked — the second funnel step (map_open→pin_clicked→popup_open→…). Distinct
       // from popup_open: a pin click that fails to open a popup shows as pin_clicked WITHOUT a
@@ -1560,8 +1581,67 @@ function render(){
   if(typeof updateHeader==='function'){ try{ updateHeader(); }catch(e){} }
   drawFeed();
 }
+// "Show matching locations" (the list's no-matches-in-view state). Moves the viewport only — every
+// filter stays. Outcomes are said, never swallowed: a market whose matches have no location, or a
+// lookup that failed, gets its own sentence instead of a button that silently does nothing.
+window.__showMatchingLocationsFromFeed=function(btn){
+  if(!btn||btn.disabled||typeof window.__showMatchingLocations!=='function')return;
+  var was=btn.textContent; btn.disabled=true; btn.textContent='Finding locations\u2026';
+  window.__showMatchingLocations({done:function(r){
+    if(r&&r.ok)return;   // the viewport moved; the next round repaints the list
+    btn.disabled=false; btn.textContent=was;
+    var p=btn.parentNode&&btn.parentNode.querySelector('p');
+    if(p&&r&&r.reason==='none_located')p.textContent='None of these matches has a map location, so there is nowhere to move the map. Your filters are unchanged.';
+    else if(p)p.textContent='Couldn\u2019t look up where the matches are. Try again \u2014 your filters are unchanged.';
+  }});
+};
 function drawFeed(){
   const feed=document.getElementById('feed');
+  // Unavailable is not "no matches": every enabled horizon has no forecast publisher for the buyer
+  // asked (canonical coverage 'unestablished'). Say what is missing — never an empty-result state.
+  // Needs a positive scope: the query only said what to LEAVE OUT ("-computers"), so nothing was
+  // searched. Show the server's refinement — an empty feed here would read as "0 results".
+  if(!rows.length && window.__needsScope){
+    feed.innerHTML=`<div class="empty"><h4>Add what you sell to this search</h4>
+      <p>${esc(window.__needsScope)}</p>
+      <button onclick="var z=document.getElementById('zsearchInput');if(z){z.removeAttribute('readonly');z.focus();}">Edit search</button></div>`;
+    return;
+  }
+  if(!rows.length && window.__coverageAllUnavailable){
+    feed.innerHTML=`<div class="empty"><h4>Coming Soon coverage unavailable</h4>
+      <p>${esc(window.__coverageNote||'We hold no forecasts from this buyer.')}. This is a coverage gap, not zero upcoming buys.</p>
+      <button onclick="document.getElementById('clrAll').click()">Clear all filters</button></div>`;
+    return;
+  }
+  // THREE different empties (2026-10-04). Only the last is "no matches", and only it may suggest
+  // clearing filters — telling someone whose search HAS matches to clear it would delete the search.
+  //   1. matches exist, none in this view   → "No matches in this map view" + Show matching locations
+  //   2. matches exist, none has a location  → say so (they are counted on the map pill, not lost)
+  //   3. the search matches nothing          → the original state
+  // window.__mapMatchTotals is published by the round (VIEWPORT_JS) right before render().
+  var _mt=window.__mapMatchTotals||null;
+  if(!rows.length && _mt && _mt.total>0 && typeof window.__showMatchingLocations==='function'){
+    var _um=(typeof _mt.unmapped==='number'&&_mt.unmapped>0)?(' (plus '+_mt.unmapped.toLocaleString()+' without a map location)'):'';
+    feed.innerHTML=`<div class="empty" id="viewEmpty"><h4>No matches in this map view</h4>
+      <p>${_mt.total.toLocaleString()}${_mt.capped?'+':''} ${_mt.total===1&&!_mt.capped?'opportunity matches':'opportunities match'} your filters in other locations${_um}. Your filters are unchanged.</p>
+      <button type="button" data-act="show-locations" onclick="window.__showMatchingLocationsFromFeed(this)">Show matching locations</button></div>`;
+    return;
+  }
+  if(!rows.length && _mt && _mt.settled && !_mt.anyFailed && _mt.total===0 && typeof _mt.unmapped==='number' && _mt.unmapped>0){
+    feed.innerHTML=`<div class="empty" id="viewEmpty"><h4>No matches can be placed on the map</h4>
+      <p>${_mt.unmapped.toLocaleString()} ${_mt.unmapped===1?'opportunity matches':'opportunities match'} your filters, but ${_mt.unmapped===1?'it has':'none has'} a map location yet, so ${_mt.unmapped===1?'it can’t':'they can’t'} be shown here. Your filters are unchanged.</p></div>`;
+    return;
+  }
+  // NOT A ZERO: a round still loading, a source that failed, or a count that never arrived. None of
+  // these may say "No opportunities match" or suggest clearing filters (an unknown is never a zero).
+  if(!rows.length && _mt && (!_mt.settled || _mt.anyFailed || _mt.totalKnown===false)){
+    var _ld=!_mt.settled&&!_mt.anyFailed;
+    feed.innerHTML=_ld
+      ? `<div class="empty" id="viewEmpty"><h4>Still loading results\u2026</h4><p>Nothing in this view yet \u2014 the rest is still loading. Your filters are unchanged.</p></div>`
+      : `<div class="empty" id="viewEmpty"><h4>Some results couldn\u2019t load</h4><p>At least one source didn\u2019t answer, so this isn\u2019t a count of zero. Your filters are unchanged.</p>
+         <button type="button" data-act="retry-round" onclick="if(window.__mapRefetch)window.__mapRefetch()">Try again</button></div>`;
+    return;
+  }
   if(!rows.length){
     feed.innerHTML=`<div class="empty"><h4>No opportunities match</h4>
       <p>Try removing a filter or widening your service lines.</p>
@@ -1569,28 +1649,59 @@ function drawFeed(){
     return;
   }
   feed.innerHTML='';
-  rows.forEach(o=>{
+  // PROGRESSIVE RAIL (Maps P0, 2026-09-24). Building every card synchronously cost ~185 ms for
+  // ~1,500 rows (measured) — on EVERY repaint, including a horizon toggle that needs no network.
+  // The first screenful paints now; the rest append in frame-sized chunks. Same rows, same order,
+  // same card: only WHEN the off-screen cards are built changes. A newer drawFeed cancels an
+  // older one's remaining chunks (_feedGen), so two lists never interleave.
+  const list=rows, gen=++_feedGen;
+  const mk=o=>{
     const c=document.createElement('article');
-    c.className='card';c.dataset.sol=o.sol;c.tabIndex=0;
+    // data-sol = solicitation_number (the card's existing select/highlight key).
+    // data-nid = the CANONICAL sam_opportunities.notice_id. They are different
+    // values on 99.0% of open SAM rows, so anything keyed on the notice id
+    // (the anonymous shortlist restore) must read data-nid, never data-sol.
+    c.className='card';c.dataset.sol=o.sol;c.dataset.nid=o.nid||'';c.tabIndex=0;
+    if(selected&&o.sol===selected)c.classList.add('sel');   // a card built after select() still shows it
     c.innerHTML=cardHTML(o);
     c.onclick=()=>select(o.sol,true);
     c.onkeydown=e=>{if(e.key==='Enter')select(o.sol,true);};
     c.onmouseenter=()=>highlight(o.sol,true,true);
     c.onmouseleave=()=>highlight(o.sol,false,true);
-    feed.appendChild(c);
-  });
+    return c;
+  };
+  let i=0;
+  const chunk=n=>{
+    const f=document.createDocumentFragment(), end=Math.min(list.length,i+n);
+    for(;i<end;i++)f.appendChild(mk(list[i]));
+    // Keep the standing "forecasts with no mapped location" row LAST.
+    const foot=document.getElementById('unplacedFoot');
+    if(foot&&foot.parentNode===feed)feed.insertBefore(f,foot); else feed.appendChild(f);
+  };
+  chunk(FEED_FIRST_PAINT);
+  const more=()=>{ if(gen!==_feedGen||i>=list.length)return; chunk(FEED_CHUNK); if(i<list.length)requestAnimationFrame(more); };
+  if(i<list.length)requestAnimationFrame(more);
 }
 // Fetch-failure banner — a FAILED viewport fetch (network blip / mid-deploy chunk mismatch) must
 // NOT read as a genuine "No opportunities match". _showFetchError paints an honest retry state and
 // leaves any already-rendered cards in place; _clearFetchError removes it on the next good fetch.
 // (The live viewport JS in route.ts calls these when every enabled horizon's fetch failed.)
+// NOTHING rendered yet (first load — the full page no longer ships a placeholder list): a failure must not
+// read as a market of zero. Replace the feed's "No opportunities match" and the header's "0 results" with the
+// failure itself; the next good fetch re-renders both.
 function _showFetchError(){
   var feed=document.getElementById('feed'); if(!feed)return;
   if(document.getElementById('fetchErr'))return; // already shown — don't stack
+  var haveCards=!!feed.querySelector('.card');
   var b=document.createElement('div'); b.id='fetchErr'; b.className='empty';
   b.innerHTML='<h4>Couldn’t load this view</h4>'
-    +'<p>The map hit a network hiccup. Your results are still here — try again.</p>'
+    +(haveCards?'<p>The map hit a network hiccup. Your results are still here — try again.</p>'
+               :'<p>Mindy couldn’t reach the opportunity data. This is a loading error, not zero results — try again.</p>')
     +'<button onclick="if(window.__mapRefetch)window.__mapRefetch()">Retry</button>';
+  if(!haveCards){
+    feed.innerHTML='';
+    var rc=document.getElementById('rescount'); if(rc)rc.textContent='Results unavailable';
+  }
   feed.insertBefore(b, feed.firstChild);
 }
 function _clearFetchError(){ var e=document.getElementById('fetchErr'); if(e)e.remove(); }

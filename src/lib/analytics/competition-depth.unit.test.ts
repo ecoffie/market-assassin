@@ -10,7 +10,7 @@
  * env, so withCache degrades to a straight fetcher call.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { computeCompetitionDepth } from './competition-depth';
+import { computeCompetitionDepth, proportionCi } from './competition-depth';
 
 const SEARCH = 'spending_by_award';
 
@@ -81,7 +81,7 @@ describe('competition-depth grounding contract', () => {
     expect(d.sampled).toBe(20);
     expect(d.sampledWithData).toBe(20);
     expect(d.avgBidders).toBe(3); // (10*1 + 10*5)/20 = 3.0
-    expect(d.singleBidCount).toBe(10); // offers <= 1
+    expect(d.singleBidCount).toBe(10); // exactly one reported offer
     expect(d.singleBidPct).toBe(50);
     // PROVE THE BUYER: the sample is stamped with the RESOLVED USASpending agency it queried.
     expect(d.resolvedAgency).toBe('Department of Veterans Affairs');
@@ -112,5 +112,195 @@ describe('competition-depth grounding contract', () => {
     expect(d.sampledWithData).toBe(15); // the 10 offer-less awards are excluded, not zeroed
     expect(d.avgBidders).toBe(4);
     expect(d.singleBidCount).toBe(0);
+  });
+
+  // ── OBS-009 v1.1 (2026-10-06): exactly one reported offer; 0/missing excluded; recency order ──
+
+  it('single-bid = EXACTLY one reported offer; a reported 0 is excluded from numerator AND denominator', async () => {
+    // 5 awards report 0, 6 report 1, 6 report 3, 3 report nothing.
+    // v1.0 counted the zeros as single-bid (11/17 = 64.7%); v1.1 → 6/12 = 50%, avg (6+18)/12 = 2.
+    const ids = Array.from({ length: 20 }, (_, i) => `id${i}`);
+    const offersById: Record<string, number | null> = {};
+    ids.forEach((id, i) => { offersById[id] = i < 5 ? 0 : i < 11 ? 1 : i < 17 ? 3 : null; });
+    globalThis.fetch = stubFetch({ ids, offersById }) as unknown as typeof fetch;
+    const d = await computeCompetitionDepth('VETERANS AFFAIRS, DEPARTMENT OF');
+    expect(d.sampled).toBe(20);
+    expect(d.sampledWithData).toBe(12);
+    expect(d.singleBidCount).toBe(6);
+    expect(d.singleBidPct).toBe(50);
+    expect(d.avgBidders).toBe(2);
+  });
+
+  it('requests an explicit recent-first ordering (not Award ID / default order)', async () => {
+    const fetchSpy = stubFetch({ ids: [] });
+    globalThis.fetch = fetchSpy as unknown as typeof fetch;
+    await computeCompetitionDepth('DEPT OF DEFENSE');
+    const searchCall = fetchSpy.mock.calls.find((c) => String(c[0]).includes(SEARCH))!;
+    const body = JSON.parse((searchCall[1] as RequestInit).body as string);
+    expect(body.sort).toBe('Base Obligation Date');
+    expect(body.order).toBe('desc');
+    expect(body.fields).toContain('Base Obligation Date');
+    expect(body.sort).not.toBe('Award ID');
+  });
+
+  it('publishes n and a sample-scoped interval (never an agency-wide estimate) with every grounded rate', async () => {
+    const ids = Array.from({ length: 12 }, (_, i) => `id${i}`);
+    const offersById: Record<string, number | null> = {};
+    ids.forEach((id, i) => { offersById[id] = i < 6 ? 1 : 4; });
+    globalThis.fetch = stubFetch({ ids, offersById }) as unknown as typeof fetch;
+    const d = await computeCompetitionDepth('VETERANS AFFAIRS, DEPARTMENT OF');
+    expect(d.sampledWithData).toBe(12);
+    expect(d.singleBidSampleInterval).toEqual({ low: 21.7, high: 78.3 }); // 50% ± 28.3 at n=12
+    expect(d.intervalScope).toMatch(/recency-selected, non-random/);
+    expect(d.intervalScope).toMatch(/not an estimate for the agency/);
+    expect(d.sampleOrder).toContain('most recent');
+    expect(proportionCi(57.5, 80)).toEqual({ low: 46.7, high: 68.3 }); // the screenshot's figure, honestly bounded
+    expect(proportionCi(null, 80)).toBeNull();
+  });
+});
+
+describe('competition-depth cache contract (cache-miss path)', () => {
+  it('a cache miss fetches once and stores under a NEW semantics version (v1 "<=1" entries are not served)', async () => {
+    vi.resetModules();
+    const seen: { apiType: string; params: Record<string, unknown> }[] = [];
+    vi.doMock('@/lib/mcp/external-cache', () => ({
+      withCache: async (apiType: string, params: Record<string, unknown>, _ttl: number, fetcher: () => Promise<unknown>) => {
+        seen.push({ apiType, params });
+        return { value: await fetcher(), fromCache: false };
+      },
+    }));
+    const ids = Array.from({ length: 12 }, (_, i) => `id${i}`);
+    const offersById: Record<string, number | null> = Object.fromEntries(ids.map((id) => [id, 2]));
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = stubFetch({ ids, offersById }) as unknown as typeof fetch;
+    try {
+      const { computeCompetitionDepth: fresh } = await import('./competition-depth');
+      const d = await fresh('DEPT OF DEFENSE');
+      expect(d.grounded).toBe(true);
+      expect(seen).toHaveLength(1);
+      expect(seen[0].apiType).toBe('fpds_competition_depth');
+      // Keyed by the RESOLVED identity (JOB 48): every spelling of DoD shares one entry.
+      expect(seen[0].params).toMatchObject({ agency: 'toptier:Department of Defense', sampleSize: 100, v: 3 });
+      expect(d.agency).toBe('DEPT OF DEFENSE'); // the caller's own spelling on the returned value
+    } finally {
+      globalThis.fetch = realFetch;
+      vi.doUnmock('@/lib/mcp/external-cache');
+      vi.resetModules();
+    }
+  });
+
+  it('an unsupported agency never reaches the cache or the network', async () => {
+    vi.resetModules();
+    const withCache = vi.fn();
+    vi.doMock('@/lib/mcp/external-cache', () => ({ withCache }));
+    const fetchSpy = vi.fn();
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = fetchSpy as unknown as typeof fetch;
+    try {
+      const { computeCompetitionDepth: fresh } = await import('./competition-depth');
+      const d = await fresh('SOME MADE-UP OFFICE');
+      expect(d.grounded).toBe(false);
+      expect(withCache).not.toHaveBeenCalled();
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      globalThis.fetch = realFetch;
+      vi.doUnmock('@/lib/mcp/external-cache');
+      vi.resetModules();
+    }
+  });
+});
+
+describe('OBS-009 v1.2: stand-alone awards only (2026-11-30)', () => {
+  const realFetch = globalThis.fetch;
+  beforeEach(() => { delete process.env.NEXT_PUBLIC_SUPABASE_URL; delete process.env.SUPABASE_SERVICE_ROLE_KEY; });
+  afterEach(() => { globalThis.fetch = realFetch; });
+  const ids = Array.from({ length: 20 }, (_, i) => `A${i}`);
+
+  it('the depth sample requests purchase orders + definitive contracts only (never delivery orders / BPA calls)', async () => {
+    const fetchSpy = stubFetch({ ids, offersById: Object.fromEntries(ids.map((id) => [id, 2])) });
+    globalThis.fetch = fetchSpy as unknown as typeof fetch;
+    await computeCompetitionDepth('DEPT OF DEFENSE');
+    const searches = fetchSpy.mock.calls.filter((c) => String(c[0]).includes(SEARCH)).map((c) => JSON.parse((c[1] as RequestInit).body as string));
+    expect(searches[0].filters.award_type_codes).toEqual(['B', 'D']);
+    // The only all-types search is the separate orders-share CONTEXT read.
+    expect(searches.slice(1).every((b) => b.fields.includes('Contract Award Type'))).toBe(true);
+  });
+
+  it('a failed detail fetch is UNREAD (detailFailed), never counted as "no offers"', async () => {
+    const offers = Object.fromEntries(ids.map((id) => [id, 2]));
+    const base = stubFetch({ ids, offersById: offers });
+    globalThis.fetch = vi.fn(async (url: string, init?: RequestInit) => {
+      if (String(url).includes('/awards/A0') || String(url).includes('/awards/A1/')) return { ok: false, status: 429, json: async () => ({}) } as Response;
+      return base(url, init as never);
+    }) as unknown as typeof fetch;
+    const d = await computeCompetitionDepth('DEPT OF DEFENSE');
+    expect(d.detailFailed).toBe(2);
+    expect(d.sampledWithData).toBe(18);
+    expect(d.note).toMatch(/could not be read/);
+  });
+
+  it('orders-share context counts delivery orders and BPA calls among recent awards (context, not the metric)', async () => {
+    globalThis.fetch = vi.fn(async (url: string, init?: RequestInit) => {
+      if (String(url).includes(SEARCH)) {
+        const body = JSON.parse(init!.body as string);
+        if (body.fields.includes('Contract Award Type')) {
+          const types = [...Array(9).fill('DELIVERY ORDER'), 'BPA CALL', ...Array(2).fill('DEFINITIVE CONTRACT')];
+          return { ok: true, status: 200, json: async () => ({ results: types.map((t, i) => ({ generated_internal_id: `X${i}`, 'Contract Award Type': t })) }) } as Response;
+        }
+        return { ok: true, status: 200, json: async () => ({ results: ids.map((id) => ({ generated_internal_id: id })) }) } as Response;
+      }
+      return { ok: true, status: 200, json: async () => ({ latest_transaction_contract_data: { number_of_offers_received: 3 } }) } as Response;
+    }) as unknown as typeof fetch;
+    const d = await computeCompetitionDepth('DEPT OF DEFENSE');
+    expect(d.ordersContext).toEqual(expect.objectContaining({ recentAwards: 12, ordersUnderVehicles: 10 }));
+    expect(d.ordersContext!.note).toMatch(/10 of the agency's 12 most recent awards are orders under vehicles/);
+    expect(d.avgBidders).toBe(3); // the metric itself is unchanged by the context
+  });
+
+  it('a throttled run (unread share above MAX_UNREAD_SHARE) is ungrounded and NOT cached', async () => {
+    const offers = Object.fromEntries(ids.map((id) => [id, 2]));
+    const base = stubFetch({ ids, offersById: offers });
+    let failures = 0;
+    globalThis.fetch = vi.fn(async (url: string, init?: RequestInit) => {
+      // 5 of 20 detail reads fail = 25% > 20%.
+      if (String(url).includes('/awards/') && failures < 5) { failures++; return { ok: false, status: 429, json: async () => ({}) } as Response; }
+      return base(url, init as never);
+    }) as unknown as typeof fetch;
+    const d = await computeCompetitionDepth('DEPT OF DEFENSE');
+    expect(d.grounded).toBe(false);
+    expect(d.avgBidders).toBeNull();
+    expect(d.note).toMatch(/5 of 20 award details could not be read/);
+    expect(d.note).toMatch(/not reported or cached/);
+  });
+
+  it('the throttled path never stores to the cache (spy on the store)', async () => {
+    vi.resetModules();
+    const stored: unknown[] = [];
+    // Same semantics as the real withCache: it stores only what the fetcher RETURNS.
+    vi.doMock('@/lib/mcp/external-cache', () => ({
+      withCache: async (_t: string, _p: Record<string, unknown>, _ttl: number, fetcher: () => Promise<unknown>) => {
+        const value = await fetcher();
+        stored.push(value);
+        return { value, fromCache: false };
+      },
+    }));
+    const realFetch2 = globalThis.fetch;
+    const offers = Object.fromEntries(ids.map((id) => [id, 2]));
+    const base = stubFetch({ ids, offersById: offers });
+    let failures = 0;
+    globalThis.fetch = vi.fn(async (url: string, init?: RequestInit) => {
+      if (String(url).includes('/awards/') && failures < 6) { failures++; return { ok: false, status: 429, json: async () => ({}) } as Response; }
+      return base(url, init as never);
+    }) as unknown as typeof fetch;
+    try {
+      const { computeCompetitionDepth: fresh } = await import('./competition-depth');
+      const d = await fresh('DEPT OF DEFENSE');
+      expect(d.grounded).toBe(false);
+      expect(stored).toHaveLength(0); // nothing pinned for 24 h
+    } finally {
+      globalThis.fetch = realFetch2;
+      vi.doUnmock('@/lib/mcp/external-cache');
+      vi.resetModules();
+    }
   });
 });
