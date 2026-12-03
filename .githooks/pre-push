@@ -455,6 +455,23 @@ else
   fail=1
 fi
 
+# 7e) HARD BLOCK: four repeated agent mistakes. Each script's --self-test fails on the real
+#     past case (pre-#2903 clock, #2844 chain-tip and OR-join, a cited doc/skill path that is
+#     not in the tree, MRR-09 base IDVs with an invented endDate). The gate itself fails only
+#     when this branch adds a new one. An unreadable origin/main fails closed.
+echo -e "  ${BOLD}7e/13${NC} repeated-mistake guards…"
+if { node scripts/audit-test-clock.mjs --self-test && node scripts/audit-test-clock.mjs \
+  && node scripts/audit-view-shape.mjs --self-test && node scripts/audit-view-shape.mjs \
+  && node scripts/audit-doc-paths.mjs --self-test && node scripts/audit-doc-paths.mjs \
+  && node scripts/audit-mrr-idv-fixtures.mjs --self-test && node scripts/audit-mrr-idv-fixtures.mjs; } \
+  > $PREPUSH_LOG_DIR/correct.log 2>&1; then
+  echo -e "      ${GREEN}✓ no new time-bomb dates, view-shape hits, missing doc paths, or invented IDV fields${NC}"
+else
+  echo -e "      ${RED}✗ repeated-mistake guard failed — push blocked${NC}"
+  cat $PREPUSH_LOG_DIR/correct.log | sed 's/^/        /'
+  fail=1
+fi
+
 # 8) HARD BLOCK: no NEW persist path storing a QUERY-TIME NAICS expansion. Broadening
 #    codes for MATCHING is correct; STORING the broadened set rewrites the user's own
 #    choices. One "Professional Services" preset click (['541']) persisted all 51 codes
