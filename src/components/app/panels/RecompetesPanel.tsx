@@ -4,6 +4,7 @@ import { reportedOffers } from '@/lib/opportunities/offers';
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { MapPin, Landmark, Building2, Flame, Zap, CalendarClock, type LucideIcon } from 'lucide-react';
 import type { AppTier } from '../UnifiedSidebar';
+import { CURRENT_END_LABEL, CURRENT_END_NOTE } from '@/lib/recompete/current-end-label';
 import { getMIApiHeaders, authedFetch } from '../authHeaders';
 import { SaveToPipelineButton } from '@/components/briefings/SaveToPipelineButton';
 import { formatAwardCeiling, formatMindyCurrency, formatReportedAmount } from '@/lib/mindy/formatters';
@@ -1348,8 +1349,12 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
                           <span className="text-faint">Start date —</span>
                         )}
                       </div>
-                      <div className="text-sm font-medium text-white">
-                        Expires {formatDate(contract.expirationDate)}
+                      {/* The current period's end, not the re-bid date (a reader took "Expires" for it). */}
+                      <div className="text-sm font-medium text-white" data-testid="recompete-current-end">
+                        {CURRENT_END_LABEL} {formatDate(contract.expirationDate)}
+                      </div>
+                      <div className="text-[11px] text-faint max-w-[220px]" data-testid="recompete-current-end-note">
+                        {CURRENT_END_NOTE}
                       </div>
                       <div className={`text-xs mt-1 ${urgency.text}`}>
                         {contract.daysUntilExpiration} days left
@@ -1466,7 +1471,7 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
                               <dd className="text-right text-slate-200">{contract.bidsReceived ?? 'Not reported'}</dd>
                             </div>
                             <div className="flex justify-between gap-3">
-                              <dt className="text-faint">Expires</dt>
+                              <dt className="text-faint">{CURRENT_END_LABEL}</dt>
                               <dd className="text-right text-slate-200">{formatDate(contract.expirationDate)}</dd>
                             </div>
                           </dl>
