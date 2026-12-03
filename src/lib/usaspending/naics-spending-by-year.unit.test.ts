@@ -38,9 +38,9 @@ describe('naics-spending-by-year', () => {
     });
     const r = await getNaicsSpendingByYear({ naics: '541512', from_fy: 2025, to_fy: 2026, state: 'Florida' }, f, NOW);
     expect(r.years).toEqual([
-      { fiscal_year: 2025, total_obligated: 1000, small_business_won: 400, small_business_won_pct: 40, sb_set_aside_obligated: 200, sb_set_aside_pct: 20 },
+      { fiscal_year: 2025, total_obligated: 1000, small_business_won: 400, small_business_won_pct: 40, sb_set_aside_obligated: 200, sb_set_aside_pct: 20, partial_year: false },
       // set-aside call SUCCEEDED with no 2026 row → a real $0, not null
-      { fiscal_year: 2026, total_obligated: 2000, small_business_won: 500, small_business_won_pct: 25, sb_set_aside_obligated: 0, sb_set_aside_pct: 0 },
+      { fiscal_year: 2026, total_obligated: 2000, small_business_won: 500, small_business_won_pct: 25, sb_set_aside_obligated: 0, sb_set_aside_pct: 0, partial_year: false },
     ]);
     expect(r.totals.small_business_won_pct).toBe(30);
     expect(r.state).toBe('FL');

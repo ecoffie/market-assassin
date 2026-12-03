@@ -51,6 +51,8 @@ export interface NaicsFiscalYearRow {
   small_business_won_pct: number | null;
   sb_set_aside_obligated: number | null;
   sb_set_aside_pct: number | null;
+  /** True for a fiscal year that has not ended yet (after the latest complete FY): year-to-date, not a full year. */
+  partial_year: boolean;
 }
 
 export interface NaicsSpendingResult {
@@ -66,7 +68,11 @@ export interface NaicsSpendingResult {
     small_business_won_pct: number | null;
     sb_set_aside_obligated: number | null;
     sb_set_aside_pct: number | null;
+    /** True when the range includes a fiscal year still in progress, so the sum mixes full years and year-to-date. */
+    includes_partial_year: boolean;
   };
+  /** The latest fiscal year that has ended (Sep 30). A row after it is partial. */
+  latest_complete_fy: number;
   validation_error: string | null;
   failed: Array<'total' | 'small_business' | 'set_aside'>;
   trace: string[];
@@ -137,6 +143,7 @@ export async function getNaicsSpendingByYear(
   const range = resolveFyRange(input.from_fy, input.to_fy, now);
   const state = input.state ? normalizeStateCode(input.state) : null;
   const trace: string[] = [];
+  const latestComplete = latestCompleteFiscalYear(now);
 
   const empty = (validation_error: string): NaicsSpendingResult => ({
     naics: valid,
@@ -145,7 +152,8 @@ export async function getNaicsSpendingByYear(
     from_fy: range.from,
     to_fy: range.to,
     years: [],
-    totals: { total_obligated: null, small_business_won: null, small_business_won_pct: null, sb_set_aside_obligated: null, sb_set_aside_pct: null },
+    totals: { total_obligated: null, small_business_won: null, small_business_won_pct: null, sb_set_aside_obligated: null, sb_set_aside_pct: null, includes_partial_year: false },
+    latest_complete_fy: latestComplete,
     validation_error,
     failed: [],
     trace,
@@ -199,6 +207,8 @@ export async function getNaicsSpendingByYear(
       small_business_won_pct: pct(s, t),
       sb_set_aside_obligated: a,
       sb_set_aside_pct: pct(a, t),
+      // Reviewer A (#2398): resolveFyRange allows the FY in progress; mark it so a year-to-date row never reads as a full year.
+      partial_year: fy > latestComplete,
     });
   }
 
@@ -221,7 +231,9 @@ export async function getNaicsSpendingByYear(
       small_business_won_pct: pct(sTot, tTot),
       sb_set_aside_obligated: aTot,
       sb_set_aside_pct: pct(aTot, tTot),
+      includes_partial_year: years.some((y) => y.partial_year),
     },
+    latest_complete_fy: latestComplete,
     validation_error: null,
     failed,
     trace,
