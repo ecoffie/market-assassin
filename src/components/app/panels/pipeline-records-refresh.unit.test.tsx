@@ -22,9 +22,9 @@ vi.mock('@/components/app/TabAskBox', async () => {
 
 const EMAIL = 'pipeline-ask@example.com';
 const PURSUITS = [
-  { id: 'p1', title: 'Navy zero trust cybersecurity services', agency: 'DEPT OF THE NAVY', naics_code: '541512', stage: 'tracking', user_email: EMAIL, created_at: '2026-10-01T00:00:00Z' },
-  { id: 'p2', title: 'VA cloud migration support', agency: 'VETERANS AFFAIRS, DEPARTMENT OF', naics_code: '541519', stage: 'pursuing', user_email: EMAIL, created_at: '2026-10-02T00:00:00Z' },
-  { id: 'p3', title: 'Army janitorial services', agency: 'ARMY', naics_code: '561720', stage: 'bidding', user_email: EMAIL, created_at: '2026-10-03T00:00:00Z' },
+  { id: 'p1', title: 'Navy zero trust cybersecurity services', agency: 'DEPT OF THE NAVY', naics_code: '541512', stage: 'tracking', user_email: EMAIL, created_at: '2026-01-01T00:00:00Z' },
+  { id: 'p2', title: 'VA cloud migration support', agency: 'VETERANS AFFAIRS, DEPARTMENT OF', naics_code: '541519', stage: 'pursuing', user_email: EMAIL, created_at: '2026-01-02T00:00:00Z' },
+  { id: 'p3', title: 'Army janitorial services', agency: 'ARMY', naics_code: '561720', stage: 'bidding', user_email: EMAIL, created_at: '2026-01-03T00:00:00Z' },
 ];
 const requests: string[] = [];
 
