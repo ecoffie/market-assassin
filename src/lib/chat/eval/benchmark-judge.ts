@@ -1,5 +1,5 @@
 /**
- * Grader-model checks for the Claude + Mindy MCP baseline benchmark (tasks/claude-mcp-baseline-benchmark-design.md
+ * Grader-model checks for the Claude + Mindy MCP baseline benchmark (tasks/claude-mcp-baseline-benchmark-design.md (planned)
  * §4, build step 4): the two HARD checks a regex cannot settle.
  *
  *   missed_facts      facts the baseline found (and its own tool results support) that Ask Mindy's answer lacks.

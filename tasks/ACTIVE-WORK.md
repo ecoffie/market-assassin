@@ -114,7 +114,7 @@ ammunition NAICS or present Boeing/Raytheon as peers.
 | **GAP-A** GSA vehicle prefixes | `47QMCA` fails the DoDAAC shape check, so attribution + anchoring never run. Central Kenworth: 161 awards, all "Unattributed", 0 pursuits | the directory ALREADY resolves 47QMCA → GSA/FAS AUTOMOTIVE CENTER; the pattern blocked it, not the data |
 | **GAP-B** UEI the award mirror doesn't use | 3 Booz Allen UEIs in `sam_entities`, all 398 award rows credit a 4th → 0 awards found | the refusal says "no award history was established" when the truth is "we hold 398 and could not link them" — different claims |
 | **CHAIN-2B** award-history plumbing | `get_contractor_award_history` still returns `award_count: 0` for Fluidyne | contradiction closed (#1351); the tool still cannot SHOW the 33 awards |
-| `usaspending_awards` 880 rows | corpus-shaped table, sync never scheduled | `tasks/DEFECT-usaspending-awards-880-rows.md` |
+| `usaspending_awards` 880 rows | corpus-shaped table, sync never scheduled | `tasks/DEFECT-usaspending-awards-880-rows.md` (planned) |
 | `recipient-certs.ts` | calls `getEntityByUEI` directly, NOT audited in the P0 sweep | caching path, not a user-facing answer |
 
 Both GAPs are **reachability, not correctness** — no company in the blind test received a
