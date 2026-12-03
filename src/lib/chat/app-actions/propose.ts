@@ -102,6 +102,12 @@ export const APP_ACTIONS_NOTE =
   + ' a record). Use it only when they asked to see, filter, open or go somewhere, once per intent, and always answer in words'
   + ' too. Saving a search or changing its alerts goes ONLY through map.save_search / map.update_alert (frequencies: daily,'
   + ' weekly or off; say plainly that other schedules, such as certain weekdays, are not available).'
+  + ' To change their own email settings ("make my alerts weekly", "turn off briefings", "stop the emails"), propose'
+  + ' settings.set_alerts, settings.set_briefings or settings.stop_emails: each shows a confirm button and nothing changes'
+  + ' until they click it. Stopping emails never changes the paid plan; for cancelling the plan, point to the page.'
+  + ' To add something to their pursuits, move a pursuit to a stage, remove a pursuit or save an opportunity, propose'
+  + ' pursuits.add, pursuits.set_stage, pursuits.remove or opportunities.save, only with an id from a tool result in this'
+  + ' answer (call get_my_pipeline first to find a pursuit); each shows a confirm button.'
   + ' To take the customer somewhere in the app ("where are my documents", "take me to billing"), propose app.navigate and'
   + ' say in one line where it is (My Documents; My Pursuits; Settings → Alerts & matching; Settings → Billing & credits),'
   + ' then "Click Open below"; never say the page opened.'
@@ -118,6 +124,15 @@ export const WRITE_CONFIRM_HINTS: Record<string, { button: string; does: string 
   'map.update_alert': { button: 'Change', does: 'change how often that search sends alerts' },
   'map.add_to_pursuits': { button: 'Add', does: 'save it to My Pursuits' },
   'map.remove_from_pursuits': { button: 'Remove', does: 'remove it from My Pursuits' },
+  // Phase B settings writes (/app card, Agent 2): the button labels the card shows.
+  'settings.set_alerts': { button: 'Change', does: 'change your opportunity alert emails' },
+  'settings.set_briefings': { button: 'Change', does: 'change your briefing emails' },
+  'settings.stop_emails': { button: 'Stop emails', does: 'stop those Mindy emails (your paid plan is not changed)' },
+  // Phase C records writes (/app card, Agent 2).
+  'pursuits.add': { button: 'Add', does: 'add it to My Pursuits' },
+  'pursuits.set_stage': { button: 'Move', does: 'change that pursuit\'s stage' },
+  'pursuits.remove': { button: 'Remove', does: 'remove it from My Pursuits' },
+  'opportunities.save': { button: 'Save', does: 'save it to your saved opportunities' },
 };
 
 /** The reply text the model gets back for an accepted write: pending, with the exact sentence to use. */
@@ -127,6 +142,19 @@ function pendingDoes(name: string, args: Record<string, unknown> | undefined, fa
   const freqWords = freq === 'off' ? 'with alerts paused' : freq ? `with ${freq} alerts` : '';
   if (name === 'map.save_search' && typeof args?.name === 'string') return `save this view as "${args.name}"${freqWords ? ` ${freqWords}` : ''}`;
   if (name === 'map.update_alert' && freq) return freq === 'off' ? 'pause that search\'s alerts' : `switch that search to ${freq} alerts`;
+  if (name === 'settings.set_alerts' || name === 'settings.set_briefings') {
+    const what = name === 'settings.set_alerts' ? 'opportunity alert emails' : 'briefing emails';
+    const f = typeof args?.frequency === 'string' ? args.frequency : null;
+    const label = f === 'mwf' ? 'Monday, Wednesday and Friday' : f === 'tth' ? 'Tuesday and Thursday' : f;
+    if (args?.enabled === false || f === 'paused') return `pause your ${what}`;
+    if (label) return `send your ${what} ${label === 'weekdays' || label === 'weekends' ? `on ${label}` : label === 'daily' || label === 'weekly' ? label : `on ${label}`}`;
+    if (args?.enabled === true) return `turn your ${what} back on`;
+  }
+  if (name === 'pursuits.set_stage' && typeof args?.stage === 'string') return `move that pursuit to ${args.stage}`;
+  if (name === 'settings.stop_emails') {
+    const s = args?.scope === 'alerts' ? 'opportunity alert emails' : args?.scope === 'briefings' ? 'briefing emails' : 'all Mindy emails';
+    return `stop ${s} (your paid plan is not changed)`;
+  }
   return fallback;
 }
 
@@ -141,6 +169,12 @@ export function pendingWriteNote(name: string, args?: Record<string, unknown>): 
     + ' Never write "I\'ve added", "I\'ve sent", "I\'ve saved", "I\'ve set up", "I\'ve created", "I\'ve changed", "I\'ve updated",'
     + ' "I\'ve removed", "saved", "added", "set up", "is now set" or "done" about it in this answer.';
 }
+
+/**
+ * Phase C records writes act on ids the model names. Like map.open_record, each id must have appeared in a tool result
+ * in THIS answer (an id typed from memory or read from an injected page is refused).
+ */
+export const SOURCED_ID_ACTIONS: ReadonlySet<string> = new Set(['pursuits.add', 'pursuits.set_stage', 'pursuits.remove', 'opportunities.save']);
 
 export interface ActionEvent {
   type: 'action';
@@ -200,6 +234,12 @@ export function createAppActionProposer(opts: {
         const nid = String(check.action.args.notice_id);
         if (!evidence.some((t) => t.includes(nid))) {
           return refuse(name, 'unsourced', 'Only an opportunity returned by a tool in this answer can be opened. Answer in words.');
+        }
+      }
+      if (SOURCED_ID_ACTIONS.has(check.action.name)) {
+        const ids = ['notice_id', 'contract_id', 'pursuit_id'].map((k) => check.action.args[k]).filter((v): v is string => typeof v === 'string');
+        if (!ids.length || !ids.every((id) => evidence.some((t) => t.includes(id)))) {
+          return refuse(name, 'unsourced', 'Only a record returned by a tool in this answer can be changed. Look it up first (for pursuits, get_my_pipeline), or answer in words.');
         }
       }
       accepted += 1;
