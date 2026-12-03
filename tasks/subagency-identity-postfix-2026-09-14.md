@@ -1,7 +1,7 @@
 # SUBAGENCY FORECAST IDENTITY — POST-FIX EVIDENCE
 
 **Shipped:** 2026-09-14 · **PR [#1512](https://github.com/ecoffie/market-assassin/pull/1512)** · merge `6767d6ec` · **verified on `https://getmindy.ai`**
-Implements `tasks/subagency-forecast-anchor-audit-2026-09-14.md` (planned) — that audit doc is in open PR [#1509](https://github.com/ecoffie/market-assassin/pull/1509), not yet on main. Extends the #1508 resolver — no second resolver.
+Implements `tasks/subagency-forecast-anchor-audit-2026-09-14.md`. Extends the #1508 resolver — no second resolver.
 
 **Constraints honored:** no new Forecast sources · no Air Force discovery · `agency_forecasts` unmodified · no title/description inference · the 8,380 parent-generic rows untouched · NAVSUP not shipped.
 
