@@ -24,6 +24,14 @@ export const UEI_COVERAGE_KEYS = {
   activeAccountsWithUei: 'active_accounts_with_uei',
 } as const;
 
+/**
+ * Shown under the card. The timing caveat matters: snapshot-metrics stamps every row with YESTERDAY's date
+ * (it runs just after midnight UTC and reports the day that just ended), but these four keys are read from the
+ * live tables at run time. So the value under date D is the state at the START of D+1, not an average over D.
+ */
+export const UEI_COVERAGE_BASIS =
+  'Distinct accounts with a well-formed UEI on user_identity_profile, out of pursuit owners (user_pipeline) and active accounts (user_notification_settings.is_active). Snapshotted daily by snapshot-metrics; metrics-excluded accounts removed. Timing: the row is dated the previous day (UTC) but measured when the job runs, so a date shows the state at the start of the following day. The outcome loop can only say "won" for an owner with a UEI.';
+
 export type UeiCoverageKey = (typeof UEI_COVERAGE_KEYS)[keyof typeof UEI_COVERAGE_KEYS];
 
 const UEI_SHAPE = /^[A-Z0-9]{12}$/;
