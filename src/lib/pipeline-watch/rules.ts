@@ -108,7 +108,7 @@ export function latestReviewAtHead(pr: WatchPr): WatchComment | null {
   return rs.length ? rs[rs.length - 1] : null;
 }
 
-const CHANGES_VERDICT = /(?:^|\n)\s*(?:#{1,3}\s*[^\n]*|[*_]*verdict[*_]*\s*:?\s*[*_]*\s*[^\n]*?)\b(?:needs changes|needs work|changes requested|blocked)\b/i;
+const CHANGES_VERDICT = /(?:^|\n)\s*(?:#{1,3}\s*[^\n]*|[*_]*verdict[*_]*\s*:?\s*[*_]*\s*[^\n]*?)(?<!\bnot\s)(?<!\bno\s)\b(?:needs changes|needs work|changes requested|blocked)\b/i;
 
 /** True only for an explicit verdict (a heading or a Verdict line saying needs changes / blocked), never for "no required changes". */
 export function asksForChanges(c: WatchComment): boolean {

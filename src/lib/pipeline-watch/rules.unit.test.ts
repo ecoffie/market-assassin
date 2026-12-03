@@ -39,6 +39,9 @@ describe('helpers', () => {
     expect(asksForChanges(c(1, '## Max: re-review NEEDS CHANGES at abcd1234'))).toBe(true);
     expect(asksForChanges(c(1, '**Verdict:** BLOCKED'))).toBe(true);
     expect(asksForChanges(c(1, 'PASS'))).toBe(false);
+    expect(asksForChanges(c(1, '### Not blocked by CI'))).toBe(false);
+    expect(asksForChanges(c(1, '**Verdict:** not blocked, no changes requested'))).toBe(false);
+    expect(asksForChanges(c(1, '**Verdict:** BLOCKED'))).toBe(true);
   });
 });
 
