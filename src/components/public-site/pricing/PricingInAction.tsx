@@ -52,7 +52,7 @@ export default function PricingInAction() {
           </figure>
         ))}
       </div>
-      <p className="pia-cta"><a href="/live-demo">Try it live, no sign-up</a></p>
+      <p className="pia-cta"><a href="/live-demo">Try it live, no password or card</a></p>
     </section>
   );
 }
