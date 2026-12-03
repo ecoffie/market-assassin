@@ -130,6 +130,17 @@ describe('SettingsActionCard', () => {
     expect(t.q('[data-testid="settings-action"]')?.getAttribute('data-state')).toBe('coach');
   });
 
+  it('switching into a client workspace after a change was applied blocks Undo: the coach\'s values never reach the client row', async () => {
+    const t = await mount('settings.set_alerts', { frequency: 'weekly' });
+    await t.click('[data-testid="settings-action-confirm"]');
+    expect(posts).toEqual([{ email: 'pat@example.com', frequency: 'weekly' }]);
+    ws.id = 'w-9'; // the coach opens a client workspace in another tab
+    await t.click('[data-testid="settings-action-undo"]');
+    expect(posts).toHaveLength(1); // no restore patch was sent
+    expect(server).toMatchObject({ frequency: 'weekly' });
+    expect(t.q('[data-testid="settings-action"]')?.getAttribute('data-state')).toBe('coach');
+  });
+
   it('an unreadable read never writes; a failed write says so and offers Settings', async () => {
     fetchMock.mockImplementation(async () => json(500, {}));
     const t = await mount('settings.set_alerts', { frequency: 'weekly' });
