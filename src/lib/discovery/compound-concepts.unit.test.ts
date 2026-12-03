@@ -19,7 +19,7 @@ import { buildTextMatcher, matchesText, textPredicate, classifyWord } from './ma
 import { interpretCapability, classifyRecord, namesRoadBridgeWork } from '@/lib/opportunities/market-interpretation';
 import { RBA_FEDERAL_MARKET_PROFILE_PROMPT } from '@/lib/chat/__fixtures__/rba-federal-market-profile';
 
-const CTX: PlanContext = { today: '2026-09-22', fiscalYear: 2026 };
+const CTX: PlanContext = { today: '2026-09-22', fiscalYear: 2026 }; // date-ok: injected PlanContext.today, the plan never reads the system clock (expires 2027-06-30)
 const RBA: DiscoveryInput = { query: 'bridge and highway heavy civil construction', state: 'VA,MD,DC' };
 const plan = (i: DiscoveryInput) => buildDiscoveryPlan(i, MCP_POLICY, CTX);
 const labels = (cs: Array<{ label: string }>) => cs.map((c) => c.label);
