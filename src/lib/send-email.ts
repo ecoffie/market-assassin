@@ -1,10 +1,23 @@
-import nodemailer from 'nodemailer';
 import { assertNoLegacyDestinations } from '@/lib/email/legacy-destination-guard';
+import { fillUnsubscribePlaceholder, fillUnsubscribePlaceholderText, listUnsubscribeHeaders, UNSUBSCRIBE_URL_PLACEHOLDER } from '@/lib/email/unsubscribe';
+
+// No signing secret: the signed-in-safe preferences page (never the token-only /alerts/preferences).
+const MINDY_UNSUB_FALLBACK = MINDY_PREFERENCES_URL;
 import { Resend } from 'resend';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { createSecureAccessUrl } from '@/lib/access-links';
+import { appendEmailUtm } from '@/lib/engagement';
+import { MINDY_PREFERENCES_URL } from '@/lib/mindy/email-branding';
 
-// Primary: Resend (more reliable)
+// Where a PAYING customer lands from a purchase email: the product (the Map). Not
+// /market-intelligence — that is an upgrade page (plan cards + trial links) whose email box
+// routes to legacy /briefings (src/lib/email/legacy-destination-guard.ts).
+const MINDY_PRODUCT_URL = 'https://getmindy.ai/opportunity-map';
+
+// Resend is the ONLY Mindy product-email provider. There is no fallback: the old
+// Office365 SMTP fallback authenticated as a govcongiants.com mailbox, so a Resend
+// failure silently moved Mindy mail onto another company's domain (last fired
+// 2026-08-03, 27 profile_reminder sends). A Resend failure now throws.
 const resendApiKey = process.env.RESEND_API_KEY?.replace(/\\n$/, '').trim();
 const resend = resendApiKey ? new Resend(resendApiKey) : null;
 
@@ -20,19 +33,9 @@ function getSupabase() {
   return _supabase;
 }
 
-// Fallback: Office365 SMTP
-const transporter = nodemailer.createTransport({
-  host: process.env.SMTP_HOST || 'smtp.office365.com',
-  port: parseInt(process.env.SMTP_PORT || '587'),
-  secure: false,
-  auth: {
-    user: process.env.SMTP_USER || 'alerts@govcongiants.com',
-    pass: process.env.SMTP_PASSWORD,
-  },
-});
-
 /**
- * Generic email sending function - uses Resend as primary, Office365 as fallback
+ * Generic email sending function - Resend only. A provider failure throws; it never
+ * changes the sender domain.
  */
 interface SendEmailParams {
   to: string;
@@ -61,30 +64,72 @@ interface SendEmailParams {
   onBlocked?: (reason: string) => void;
   /**
    * Called once a provider has ACCEPTED the message (the only case sendEmail returns true),
-   * with which provider took it and its message id when the provider gives one (Resend does;
-   * Office365 SMTP returns its own Message-ID). Acceptance is not delivery — bounces arrive
+   * with which provider took it and its message id. Acceptance is not delivery — bounces arrive
    * later through the Resend webhook. Callers that must report what actually happened read it
    * here; `true` alone cannot say which provider, or prove which message.
    */
-  onSent?: (info: { provider: 'resend' | 'office365'; providerMessageId: string | null }) => void;
+  onSent?: (info: { provider: 'resend'; providerMessageId: string | null }) => void;
   /**
    * Opt-in for callers that must report exactly what happened (the Mindy Launch confirmation).
    * Default false keeps today's behaviour for every other stream.
    *
    * When true: if Resend's outcome is UNKNOWN — no response (network error, timeout, lost
-   * response) or a 5xx — sendEmail does NOT fall back to Office365, because Resend may already
-   * have accepted the message and the fallback would send a second copy. It throws
-   * EmailOutcomeUnknownError instead. An explicit Resend rejection (4xx, e.g. validation or rate
-   * limit) still falls back: Resend definitely did not take it. An Office365 failure with no SMTP
-   * reply code is also unknown (the connection may have dropped after the server took it).
+   * response) or a 5xx — sendEmail throws EmailOutcomeUnknownError, because Resend may already
+   * have accepted the message. An explicit Resend rejection (4xx, e.g. validation or rate limit)
+   * throws a plain Error: Resend definitely did not take it. Without strictOutcome every Resend
+   * failure throws a plain Error.
    */
   strictOutcome?: boolean;
 }
 
+/**
+ * The only domain Mindy product email may be sent FROM: the Resend-verified sending domain.
+ * Verified 2026-10-27 against Resend's domain list (mail.getmindy.ai = verified; nothing else
+ * we own is). Any other sender, and *@govcongiants.com in particular, is refused before the
+ * provider call, so a stray EMAIL_FROM or caller override can never put Mindy mail on another
+ * company's domain.
+ */
+export const MINDY_SENDER_DOMAINS: ReadonlySet<string> = new Set(['mail.getmindy.ai']);
+
+/** Domain of a From header (`Name <a@b.c>` or `a@b.c`), lowercased; null if unparseable. */
+export function senderDomain(fromAddress: string): string | null {
+  const addr = (fromAddress.match(/<([^>]+)>/)?.[1] ?? fromAddress).trim();
+  const at = addr.lastIndexOf('@');
+  if (at < 1 || at === addr.length - 1) return null;
+  return addr.slice(at + 1).toLowerCase();
+}
+
+/** Thrown when a send would use a From domain outside MINDY_SENDER_DOMAINS. Nothing is sent. */
+export class UnapprovedSenderError extends Error {
+  readonly fromAddress: string;
+  constructor(fromAddress: string) {
+    super(`refusing to send: From "${fromAddress}" is not an approved Mindy sender domain (${[...MINDY_SENDER_DOMAINS].join(', ')})`);
+    this.name = 'UnapprovedSenderError';
+    this.fromAddress = fromAddress;
+  }
+}
+
+/**
+ * Thrown when Resend returns an error and the message definitely was not sent (or, without
+ * `strictOutcome`, for every Resend error). Carries Resend's status + error name so callers can
+ * tell a bad recipient (422 "Invalid `to` field") from an outage without parsing a string.
+ */
+export class ResendSendError extends Error {
+  readonly provider = 'resend' as const;
+  readonly statusCode: number | null;
+  readonly resendName: string | null;
+  constructor(statusCode: number | null, resendName: string | null, detail: string) {
+    super(`Resend send failed${statusCode ? ` (${statusCode})` : ''}: ${detail}`);
+    this.name = 'ResendSendError';
+    this.statusCode = statusCode;
+    this.resendName = resendName;
+  }
+}
+
 /** Thrown only under `strictOutcome`: a provider may or may not have accepted the message. */
 export class EmailOutcomeUnknownError extends Error {
-  readonly provider: 'resend' | 'office365';
-  constructor(provider: 'resend' | 'office365', detail: string) {
+  readonly provider: 'resend';
+  constructor(provider: 'resend', detail: string) {
     super(`outcome unknown at ${provider}: ${detail}`);
     this.name = 'EmailOutcomeUnknownError';
     this.provider = provider;
@@ -99,12 +144,6 @@ export class EmailOutcomeUnknownError extends Error {
 export function resendErrorIsExplicitRejection(error: { statusCode?: number | null } | null | undefined): boolean {
   const code = error?.statusCode;
   return typeof code === 'number' && code >= 400 && code < 500;
-}
-
-/** nodemailer sets `responseCode` when the SMTP server replied with an error. No reply → unknown. */
-function smtpErrorIsExplicitRejection(error: unknown): boolean {
-  const code = (error as { responseCode?: unknown } | null)?.responseCode;
-  return typeof code === 'number' && code >= 400;
 }
 
 // Transactional emailTypes that ALWAYS bypass the cap/suppression — an EXPLICIT
@@ -275,7 +314,7 @@ async function recordProviderSend({
   metadata,
   status,
 }: {
-  provider: 'resend' | 'office365';
+  provider: 'resend';
   providerMessageId?: string | null;
   to: string;
   subject: string;
@@ -290,8 +329,8 @@ async function recordProviderSend({
     // idx_eps_provider_msg is PARTIAL (WHERE provider_message_id IS NOT NULL),
     // and PostgREST's onConflict cannot target a partial index — so the old
     // upsert threw 42P10 for every Resend send (which always has a message id)
-    // and the catch below silently dropped the row. Only Office365 rows (null
-    // message id → no onConflict) ever recorded. A plain insert records both;
+    // and the catch below silently dropped the row. Only the (since-removed)
+    // Office365 fallback rows ever recorded. A plain insert records both;
     // the partial unique index still rejects a true duplicate (same
     // provider+message_id), which lands in the catch as a harmless no-op.
     await getSupabase()
@@ -307,7 +346,7 @@ async function recordProviderSend({
         metadata: metadata || {},
         status,
         sent_at: new Date().toISOString(),
-      });
+    });
   } catch (error) {
     console.error('[SendEmail] Failed to record provider send:', error);
   }
@@ -354,92 +393,92 @@ export async function sendEmail({
   // Replies to transactional email route to the support Google Group unless the caller
   // set an explicit reply-to (e.g. event follow-ups reply to the user). Marketing/bulk
   // (reply-to hello@getmindy.ai) is sent via GHL, not this path.
-  const replyToAddress = replyTo || process.env.EMAIL_REPLY_TO || 'support@getmindy.ai';
+  const replyToAddress = replyTo || process.env.EMAIL_REPLY_TO || 'admin@getmindy.ai';
 
-  // Try Resend first (primary)
-  if (resend) {
-    try {
-      const resendTags = toResendTags(tags);
-      const { data, error } = await resend.emails.send({
-        from: fromAddress,
-        to: [to],
-        replyTo: replyToAddress,
-        subject,
-        html,
-        text: text || html.replace(/<[^>]*>/g, ''),
-        tags: resendTags.length > 0 ? resendTags : undefined,
-        headers: {
-          'X-GCG-Email-Type': sanitizeResendTagValue(emailType || 'general'),
-          'X-GCG-Event-Source': sanitizeResendTagValue(eventSource || 'general'),
-        },
-      });
-
-      if (error) {
-        console.error(`[SendEmail] Resend error for ${to}:`, error);
-        if (strictOutcome && !resendErrorIsExplicitRejection(error as { statusCode?: number | null })) {
-          // Resend may have accepted it; an Office365 fallback could send a second copy.
-          throw new EmailOutcomeUnknownError('resend', `${(error as { statusCode?: number | null }).statusCode ?? 'no response'}: ${error.message}`);
-        }
-        throw new Error(error.message);
-      }
-
-      await recordProviderSend({
-        provider: 'resend',
-        providerMessageId: data?.id,
-        to,
-        subject,
-        emailType,
-        eventSource,
-        tags,
-        metadata,
-        status: 'sent',
-      });
-
-      console.log(`[SendEmail] ✅ Sent via Resend to ${to}: ${subject}`);
-      try { onSent?.({ provider: 'resend', providerMessageId: data?.id ?? null }); } catch { /* reporting must never turn a send into a throw */ }
-      return true;
-    } catch (resendError: unknown) {
-      const message = resendError instanceof Error ? resendError.message : String(resendError);
-      if (resendError instanceof EmailOutcomeUnknownError) {
-        console.error(`[SendEmail] Resend outcome unknown for ${to}; NOT falling back (could duplicate):`, message);
-        throw resendError;
-      }
-      console.error(`[SendEmail] Resend failed, trying Office365 fallback:`, message);
-    }
+  // Sender isolation: refuse any From outside the verified Mindy domain BEFORE any provider
+  // call. Definite non-send, so a plain error (never "outcome unknown").
+  const domain = senderDomain(fromAddress);
+  if (!domain || !MINDY_SENDER_DOMAINS.has(domain)) {
+    console.error(`[SendEmail] ❌ unapproved sender "${fromAddress}" for ${to}; not sending`);
+    throw new UnapprovedSenderError(fromAddress);
   }
 
-  // Fallback to Office365 SMTP
+  // Resend is the only provider. No API key = a definite non-send: fail loudly rather
+  // than reaching for another transport (or another company's domain).
+  if (!resend) {
+    console.error(`[SendEmail] ❌ RESEND_API_KEY not configured; not sending to ${to}`);
+    throw new Error('Email provider unavailable: RESEND_API_KEY is not configured (Mindy has no fallback sender)');
+  }
+
+  // ONE-CLICK UNSUBSCRIBE (Eric, 2026-11-27). Every non-transactional send carries RFC 8058 List-Unsubscribe headers
+  // (Gmail/Yahoo bulk-sender requirement) and the footer placeholder becomes this recipient's signed link
+  // (src/lib/email/unsubscribe.ts). Transactional mail (receipts, password, 2FA) carries no unsubscribe.
+  const isTransactional = !!transactional || isTransactionalType(emailType);
+  let unsubHeaders: Record<string, string> = {};
   try {
-    const smtpInfo = await transporter.sendMail({
+    if (!isTransactional) unsubHeaders = listUnsubscribeHeaders(to, emailType);
+    html = fillUnsubscribePlaceholder(html, to, emailType);
+    if (text) text = fillUnsubscribePlaceholderText(text, to, emailType);
+  } catch (e) {
+    // No signing secret: never ship a raw placeholder or an unsigned link. The footer falls back to the
+    // preferences page (sign-in), and the missing header is logged loudly.
+    console.error('[SendEmail] unsubscribe link could not be signed; footer falls back to preferences:', e instanceof Error ? e.message : e);
+    html = html.split(UNSUBSCRIBE_URL_PLACEHOLDER).join(`${MINDY_UNSUB_FALLBACK}`);
+    if (text) text = text.split(UNSUBSCRIBE_URL_PLACEHOLDER).join(MINDY_UNSUB_FALLBACK);
+  }
+
+  const resendTags = toResendTags(tags);
+  let sendResult: Awaited<ReturnType<typeof resend.emails.send>>;
+  try {
+    sendResult = await resend.emails.send({
       from: fromAddress,
-      to,
+      to: [to],
       replyTo: replyToAddress,
       subject,
       html,
       text: text || html.replace(/<[^>]*>/g, ''),
+      tags: resendTags.length > 0 ? resendTags : undefined,
+      headers: {
+        'X-GCG-Email-Type': sanitizeResendTagValue(emailType || 'general'),
+        'X-GCG-Event-Source': sanitizeResendTagValue(eventSource || 'general'),
+        ...unsubHeaders,
+      },
     });
-
-    await recordProviderSend({
-      provider: 'office365',
-      to,
-      subject,
-      emailType,
-      eventSource,
-      tags,
-      metadata,
-      status: 'sent',
-    });
-
-    console.log(`[SendEmail] ✅ Sent via Office365 to ${to}: ${subject}`);
-    try { onSent?.({ provider: 'office365', providerMessageId: smtpInfo?.messageId ?? null }); } catch { /* reporting must never turn a send into a throw */ }
-    return true;
-  } catch (error) {
-    console.error(`[SendEmail] ❌ Both providers failed for ${to}:`, error);
-    if (strictOutcome && !smtpErrorIsExplicitRejection(error)) {
-      throw new EmailOutcomeUnknownError('office365', error instanceof Error ? error.message : String(error));
-    }
-    throw error;
+  } catch (thrown) {
+    // SDK 6.x reports failures as `{ error }` rather than throwing, so a throw here is
+    // unexpected and we cannot tell whether Resend took the message.
+    const detail = thrown instanceof Error ? thrown.message : String(thrown);
+    console.error(`[SendEmail] ❌ Resend threw for ${to} (no fallback):`, detail);
+    if (strictOutcome) throw new EmailOutcomeUnknownError('resend', `threw: ${detail}`);
+    throw thrown;
   }
+  const { data, error } = sendResult;
+
+  if (error) {
+    const status = (error as { statusCode?: number | null }).statusCode;
+    console.error(`[SendEmail] ❌ Resend failed for ${to} (no fallback):`, error);
+    if (strictOutcome && !resendErrorIsExplicitRejection(error as { statusCode?: number | null })) {
+      // Resend may have accepted it; the caller must not report failed or retry blindly.
+      throw new EmailOutcomeUnknownError('resend', `${status ?? 'no response'}: ${error.message}`);
+    }
+    throw new ResendSendError(status ?? null, (error as { name?: string }).name ?? null, error.message);
+  }
+
+  await recordProviderSend({
+    provider: 'resend',
+    providerMessageId: data?.id,
+    to,
+    subject,
+    emailType,
+    eventSource,
+    tags,
+    metadata,
+    status: 'sent',
+  });
+
+  console.log(`[SendEmail] ✅ Sent via Resend to ${to}: ${subject}`);
+  try { onSent?.({ provider: 'resend', providerMessageId: data?.id ?? null }); } catch { /* reporting must never turn a send into a throw */ }
+  return true;
 }
 
 interface SendAccessCodeEmailParams {
@@ -488,10 +527,9 @@ export async function sendDatabaseAccessEmail({
     <p>Your payment has been confirmed. You now have <strong>lifetime access</strong> to our Federal Contractor Database featuring:</p>
 
     <ul style="color: #4b5563;">
-      <li><strong>3,500+</strong> federal prime contractors</li>
-      <li><strong>$430B+</strong> in contract data</li>
-      <li><strong>800+</strong> SBLO contacts with emails</li>
-      <li><strong>115+</strong> supplier portal links</li>
+      <li><strong>Federal prime contractors</strong> with their contract history</li>
+      <li><strong>SBLO contacts</strong> with emails where published</li>
+      <li><strong>Supplier portal links</strong> for primes that run them</li>
       <li>Searchable and filterable by NAICS, agency, contract size</li>
     </ul>
 
@@ -551,10 +589,9 @@ Your payment has been confirmed. You now have lifetime access to our Federal Con
 Access your database here: ${accessLink}
 
 Features included:
-- 3,500+ federal prime contractors
-- $430B+ in contract data
-- 800+ SBLO contacts with emails
-- 115+ supplier portal links
+- Federal prime contractors with their contract history
+- SBLO contacts with emails where published
+- Supplier portal links for primes that run them
 - Searchable and filterable by NAICS, agency, contract size
 
 Pro Tips:
@@ -654,7 +691,7 @@ export async function sendAccessCodeEmail({
     </div>
 
     <p style="text-align: center; color: #64748b;">
-      Questions? Reply to this email or contact us at hello@getmindy.ai
+      Questions? Reply to this email or contact us at admin@getmindy.ai
     </p>
 
     <div class="footer">
@@ -984,7 +1021,7 @@ export async function sendLicenseKeyEmail({
 
     <p style="color: #6b7280; font-size: 12px; text-align: center;">
       <strong>Keep this email safe!</strong> Your license key is your proof of purchase.<br>
-      Questions? Reply to this email or contact support@getmindy.ai
+      Questions? Reply to this email or contact admin@getmindy.ai
     </p>
 
     <p style="text-align: center; color: #9ca3af; font-size: 12px;">
@@ -1016,7 +1053,7 @@ How to Activate:
 ${accessLink ? `Direct Access Link: ${accessLink}` : ''}
 
 Keep this email safe! Your license key is your proof of purchase.
-Questions? Reply to this email or contact support@getmindy.ai
+Questions? Reply to this email or contact admin@getmindy.ai
 
 - GovCon Giants Team`,
     emailType: 'license_key',
@@ -1187,7 +1224,7 @@ export async function sendRecompeteEmail({
     <div style="background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%); border: 2px solid #059669; border-radius: 12px; padding: 20px; margin: 25px 0;">
       <h3 style="color: #065f46; margin: 0 0 15px 0;">📋 What You Can Do:</h3>
       <ul style="color: #047857; margin: 0; padding-left: 20px;">
-        <li><strong>6,900+ expiring contracts</strong> ready to recompete</li>
+        <li><strong>Expiring contracts</strong> ready to recompete</li>
         <li><strong>Filter by NAICS, agency, state, value</strong></li>
         <li><strong>See incumbent contractors</strong> and contract history</li>
         <li><strong>Export to CSV</strong> for your BD pipeline</li>
@@ -1250,7 +1287,7 @@ Hi${customerName ? ` ${customerName}` : ''},
 Thank you for your purchase! Your Recompete Tracker access is now active.
 
 What You Can Do:
-- 6,900+ expiring contracts ready to recompete
+- Expiring contracts ready to recompete
 - Filter by NAICS, agency, state, value
 - See incumbent contractors and contract history
 - Export to CSV for your BD pipeline
@@ -1296,63 +1333,70 @@ export async function sendBundleEmail({
       name: 'GovCon Starter Bundle',
       tools: [
         { name: 'Opportunity Hunter Pro', link: 'https://getmindy.ai/opportunity-hunter', description: 'Find agencies that buy what you sell' },
-        { name: 'Recompete Tracker', link: 'https://getmindy.ai/recompete', description: '6,900+ expiring contracts to pursue' },
-        { name: 'Federal Contractor Database', link: 'https://getmindy.ai/contractor-database', description: '3,500+ prime contractors with SBLO contacts' },
+        { name: 'Recompete Tracker', link: 'https://getmindy.ai/recompete', description: 'Expiring contracts to pursue' },
+        { name: 'Federal Contractor Database', link: 'https://getmindy.ai/contractor-database', description: 'Prime contractors with SBLO contacts' },
       ],
     },
     'govcon-starter-bundle': {
       name: 'GovCon Starter Bundle',
       tools: [
         { name: 'Opportunity Hunter Pro', link: 'https://getmindy.ai/opportunity-hunter', description: 'Find agencies that buy what you sell' },
-        { name: 'Recompete Tracker', link: 'https://getmindy.ai/recompete', description: '6,900+ expiring contracts to pursue' },
-        { name: 'Federal Contractor Database', link: 'https://getmindy.ai/contractor-database', description: '3,500+ prime contractors with SBLO contacts' },
+        { name: 'Recompete Tracker', link: 'https://getmindy.ai/recompete', description: 'Expiring contracts to pursue' },
+        { name: 'Federal Contractor Database', link: 'https://getmindy.ai/contractor-database', description: 'Prime contractors with SBLO contacts' },
       ],
     },
     'pro': {
       name: 'Pro Giant Bundle',
       tools: [
-        { name: 'Federal Contractor Database', link: 'https://getmindy.ai/contractor-database', description: '3,500+ prime contractors with SBLO contacts' },
-        { name: 'Recompete Tracker', link: 'https://getmindy.ai/recompete', description: '6,900+ expiring contracts to pursue' },
+        { name: 'Federal Contractor Database', link: 'https://getmindy.ai/contractor-database', description: 'Prime contractors with SBLO contacts' },
+        { name: 'Recompete Tracker', link: 'https://getmindy.ai/recompete', description: 'Expiring contracts to pursue' },
         { name: 'Market Assassin Standard', link: 'https://getmindy.ai/market-assassin', description: 'Strategic market intelligence reports' },
         { name: 'Content Reaper', link: 'https://getmindy.ai/content-generator', description: 'AI-powered LinkedIn content generator' },
-        { name: 'Mindy AI - 1 Year Access', link: 'https://getmindy.ai/market-intelligence', description: 'Daily federal opportunity intelligence and briefings included for 1 year' },
+        { name: 'Mindy AI - 1 Year Access', link: MINDY_PRODUCT_URL, description: 'Daily federal opportunity intelligence and briefings included for 1 year' },
       ],
     },
     'pro-giant-bundle': {
       name: 'Pro Giant Bundle',
       tools: [
-        { name: 'Federal Contractor Database', link: 'https://getmindy.ai/contractor-database', description: '3,500+ prime contractors with SBLO contacts' },
-        { name: 'Recompete Tracker', link: 'https://getmindy.ai/recompete', description: '6,900+ expiring contracts to pursue' },
+        { name: 'Federal Contractor Database', link: 'https://getmindy.ai/contractor-database', description: 'Prime contractors with SBLO contacts' },
+        { name: 'Recompete Tracker', link: 'https://getmindy.ai/recompete', description: 'Expiring contracts to pursue' },
         { name: 'Market Assassin Standard', link: 'https://getmindy.ai/market-assassin', description: 'Strategic market intelligence reports' },
         { name: 'Content Reaper', link: 'https://getmindy.ai/content-generator', description: 'AI-powered LinkedIn content generator' },
-        { name: 'Mindy AI - 1 Year Access', link: 'https://getmindy.ai/market-intelligence', description: 'Daily federal opportunity intelligence and briefings included for 1 year' },
+        { name: 'Mindy AI - 1 Year Access', link: MINDY_PRODUCT_URL, description: 'Daily federal opportunity intelligence and briefings included for 1 year' },
       ],
     },
     'ultimate': {
       name: 'Ultimate GovCon Bundle',
       tools: [
         { name: 'Content Reaper Full Fix', link: 'https://getmindy.ai/content-generator', description: 'Advanced AI content with quote graphics' },
-        { name: 'Federal Contractor Database', link: 'https://getmindy.ai/contractor-database', description: '3,500+ prime contractors with SBLO contacts' },
-        { name: 'Recompete Tracker', link: 'https://getmindy.ai/recompete', description: '6,900+ expiring contracts to pursue' },
+        { name: 'Federal Contractor Database', link: 'https://getmindy.ai/contractor-database', description: 'Prime contractors with SBLO contacts' },
+        { name: 'Recompete Tracker', link: 'https://getmindy.ai/recompete', description: 'Expiring contracts to pursue' },
         { name: 'Market Assassin Premium', link: 'https://getmindy.ai/market-assassin', description: 'All 8 strategic intelligence reports' },
         { name: 'Opportunity Hunter Pro', link: 'https://getmindy.ai/opportunity-hunter', description: 'Find agencies that buy what you sell' },
-        { name: 'Mindy AI - Lifetime Access', link: 'https://getmindy.ai/market-intelligence', description: 'Daily federal opportunity intelligence and briefings included for life' },
+        { name: 'Mindy AI - Lifetime Access', link: MINDY_PRODUCT_URL, description: 'Daily federal opportunity intelligence and briefings included for life' },
       ],
     },
     'ultimate-govcon-bundle': {
       name: 'Ultimate GovCon Bundle',
       tools: [
         { name: 'Content Reaper Full Fix', link: 'https://getmindy.ai/content-generator', description: 'Advanced AI content with quote graphics' },
-        { name: 'Federal Contractor Database', link: 'https://getmindy.ai/contractor-database', description: '3,500+ prime contractors with SBLO contacts' },
-        { name: 'Recompete Tracker', link: 'https://getmindy.ai/recompete', description: '6,900+ expiring contracts to pursue' },
+        { name: 'Federal Contractor Database', link: 'https://getmindy.ai/contractor-database', description: 'Prime contractors with SBLO contacts' },
+        { name: 'Recompete Tracker', link: 'https://getmindy.ai/recompete', description: 'Expiring contracts to pursue' },
         { name: 'Market Assassin Premium', link: 'https://getmindy.ai/market-assassin', description: 'All 8 strategic intelligence reports' },
         { name: 'Opportunity Hunter Pro', link: 'https://getmindy.ai/opportunity-hunter', description: 'Find agencies that buy what you sell' },
-        { name: 'Mindy AI - Lifetime Access', link: 'https://getmindy.ai/market-intelligence', description: 'Daily federal opportunity intelligence and briefings included for life' },
+        { name: 'Mindy AI - Lifetime Access', link: MINDY_PRODUCT_URL, description: 'Daily federal opportunity intelligence and briefings included for life' },
       ],
     },
   };
 
-  const bundleInfo = bundleContents[bundle] || bundleContents['starter'];
+  const selected = bundleContents[bundle] || bundleContents['starter'];
+  // Tag our product link so the bundle email's effect on activation is measurable.
+  const bundleInfo = {
+    ...selected,
+    tools: selected.tools.map((t) => (t.link === MINDY_PRODUCT_URL
+      ? { ...t, link: appendEmailUtm(t.link, { campaign: 'bundle_welcome', content: bundle }) }
+      : t)),
+  };
 
   const toolsHtml = bundleInfo.tools.map(tool => `
     <tr>
@@ -1475,6 +1519,7 @@ export async function sendMarketIntelligenceWelcomeEmail({
   customerName?: string;
 }): Promise<boolean> {
   const setupLink = await createSecureAccessUrl(to, 'preferences');
+  const openMindyUrl = appendEmailUtm(MINDY_PRODUCT_URL, { campaign: 'paid_welcome', content: 'open_mindy' });
 
   return sendEmail({
     to,
@@ -1494,7 +1539,7 @@ export async function sendMarketIntelligenceWelcomeEmail({
         <p>Hi${customerName ? ` ${customerName}` : ''},</p>
         <p>Your GovCon Giants Mindy AI purchase is active. Use your purchase email, <strong>${to}</strong>, to access your dashboard and briefings.</p>
         <p style="margin: 28px 0;">
-          <a href="https://getmindy.ai/market-intelligence" style="background: #1e40af; color: white; padding: 14px 22px; border-radius: 8px; text-decoration: none; font-weight: 700;">Open Mindy AI</a>
+          <a href="${openMindyUrl}" style="background: #1e40af; color: white; padding: 14px 22px; border-radius: 8px; text-decoration: none; font-weight: 700;">Open Mindy AI</a>
         </p>
         <div style="background: #f0fdf4; border: 1px solid #86efac; border-radius: 8px; padding: 18px; margin: 24px 0;">
           <strong>Set up your briefing preferences</strong>
@@ -1511,7 +1556,7 @@ Hi${customerName ? ` ${customerName}` : ''},
 Your GovCon Giants Mindy AI purchase is active.
 
 Access Mindy AI:
-https://getmindy.ai/market-intelligence
+${openMindyUrl}
 
 Set up briefing preferences:
 ${setupLink}
@@ -1784,7 +1829,7 @@ export async function sendAlertProWelcomeEmail({
 
   <div style="background: #f1f5f9; padding: 18px; border-radius: 0 0 12px 12px; text-align: center;">
     <p style="color: #64748b; font-size: 12px; margin: 0;">
-      Questions? Reply to this email or contact <a href="mailto:hello@getmindy.ai" style="color: #059669;">hello@getmindy.ai</a>
+      Questions? Reply to this email or contact <a href="mailto:admin@getmindy.ai" style="color: #059669;">admin@getmindy.ai</a>
     </p>
     <p style="color: #94a3b8; font-size: 11px; margin: 8px 0 0 0;">
       © ${new Date().getFullYear()} GovCon Giants • getmindy.ai
@@ -1819,7 +1864,7 @@ ${maLink}
 Your email: ${to}
 Subscription: $19/month • Cancel anytime
 
-Questions? Reply to this email or contact hello@getmindy.ai
+Questions? Reply to this email or contact admin@getmindy.ai
 
 - GovCon Giants Team`,
     emailType: 'alert_pro_welcome',

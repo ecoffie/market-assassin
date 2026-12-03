@@ -1,4 +1,6 @@
 import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
+import { lookupOpportunityShare } from '@/lib/share/opportunity-share-lookup';
 import SharedOpportunityClient from './SharedOpportunityClient';
 
 // Dynamic link-preview (OpenGraph) — the viral payload. When someone shares a
@@ -61,10 +63,10 @@ export async function generateMetadata(
 function fallbackMeta(base: string): Metadata {
   return {
     title: 'A federal opportunity shared via Mindy',
-    description: 'See your fit on this federal opportunity and find more like it — Mindy scores 24,000+ daily.',
+    description: 'See your fit on this federal opportunity and find more like it — Mindy scores federal opportunities daily.',
     openGraph: {
       title: 'A federal opportunity shared via Mindy',
-      description: 'See your fit and find more like it — Mindy scores 24,000+ federal opportunities daily.',
+      description: 'See your fit and find more like it — Mindy scores federal opportunities daily.',
       url: `${base}`,
       siteName: 'Mindy',
       images: [{ url: `${base}/opengraph-image`, width: 1200, height: 630 }],
@@ -90,6 +92,13 @@ function fmtDate(d: string): string {
   }
 }
 
-export default function Page() {
+export default async function Page(
+  { params }: { params: Promise<{ shareId: string }> },
+) {
+  const { shareId } = await params;
+  // A dead link must answer HTTP 404, not a 200 "not found" card (soft 404).
+  // Only a confirmed miss 404s; an unknown lookup (DB error) still renders the
+  // client, which shows its own error state.
+  if ((await lookupOpportunityShare(shareId)) === 'missing') notFound();
   return <SharedOpportunityClient />;
 }
