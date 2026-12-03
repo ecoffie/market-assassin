@@ -1322,7 +1322,7 @@ export async function POST(request: NextRequest) {
           // at least one registered action. The model's call is validated against the registry before anything is sent.
           const actionSurface = parseActionSurface(body);
           const actions: AppActionProposer | null = !cardCtx && appActionsEnabledFor(auth.email) && actionNamesFor(actionSurface).length
-            ? createAppActionProposer({ surface: actionSurface, hasPro: chatPro, emit: (evt) => send(evt) })
+            ? createAppActionProposer({ surface: actionSurface, hasPro: chatPro, actingScope: actingScope.kind, emit: (evt) => send(evt) })
             : null;
           const actionDefs = actions ? [proposeAppActionToolDef(actions.surface)] : [];
           const privateDefs = [...TIER0_TOOL_DEFS, ...actionDefs, SEARCH_WEB_TOOL_DEF, LAB_SUPPLIER_INFO_TOOL_DEF, SEARCH_DIBBS_TOOL_DEF, ...(readPage ? [READ_WEB_PAGE_TOOL_DEF] : []), ...(myDocs ? [MY_DOCUMENTS_TOOL_DEF] : []), ...(genDoc ? [CREATE_DOCUMENT_TOOL_DEF] : []), ...(emailDraft ? [EMAIL_DRAFT_TOOL_DEF] : [])];

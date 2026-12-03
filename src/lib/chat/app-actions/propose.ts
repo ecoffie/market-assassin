@@ -183,6 +183,8 @@ export function createAppActionProposer(opts: {
   surface: ActionSurface;
   emit: (evt: ActionEvent) => void;
   hasPro: boolean;
+  /** Whose records this turn acts on (chat-acting-scope). Own-account-only writes are refused unless 'own'. Default 'own'. */
+  actingScope?: 'own' | 'client' | 'unavailable';
   newId?: () => string;
 }): AppActionProposer {
   const evidence: string[] = [];
@@ -214,6 +216,9 @@ export function createAppActionProposer(opts: {
       const def = ACTIONS[check.action.name];
       if (def.gate === 'pro' && !opts.hasPro) {
         return refuse(name, 'gate', 'That change needs a Pro plan, so it was not sent. Answer in words.');
+      }
+      if (def.ownAccountOnly && (opts.actingScope ?? 'own') !== 'own') {
+        return refuse(name, 'scope', 'That change works only in the customer\'s own account, and this chat is acting in a client workspace, so it was not sent. Tell them to switch back to their own account first.');
       }
       if (check.action.name === 'map.open_record') {
         const nid = String(check.action.args.notice_id);

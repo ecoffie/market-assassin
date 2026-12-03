@@ -6,11 +6,12 @@ import {
   PROPOSE_APP_ACTION, APP_ACTIONS_NOTE, ACTION_OWNED_WRITE_TOOLS, actionOwnedWriteToolsFor, WRITE_CONFIRM_HINTS, pendingWriteNote, type ActionEvent,
 } from './propose';
 import { ACTIONS, MAX_ACTIONS_PER_TURN } from './registry';
+import { parseSettingsAction, ALERT_FREQ, BRIEFING_FREQ } from '@/lib/app/settings-writes';
 
-const mk = (o: { surface?: 'map' | 'app'; hasPro?: boolean } = {}) => {
+const mk = (o: { surface?: 'map' | 'app'; hasPro?: boolean; actingScope?: 'own' | 'client' | 'unavailable' } = {}) => {
   const sent: ActionEvent[] = [];
   let n = 0;
-  const p = createAppActionProposer({ surface: o.surface ?? 'map', hasPro: o.hasPro ?? false, emit: (e) => sent.push(e), newId: () => `act-${++n}` });
+  const p = createAppActionProposer({ surface: o.surface ?? 'map', hasPro: o.hasPro ?? false, actingScope: o.actingScope, emit: (e) => sent.push(e), newId: () => `act-${++n}` });
   return { p, sent };
 };
 
@@ -286,5 +287,44 @@ describe('Phase B: settings writes in /app (tasks/ask-mindy-operates-mindy-plan.
   });
   it('/app still keeps the direct saved-search tools (no confirmed save action there)', () => {
     expect(actionOwnedWriteToolsFor('app')).toBeNull();
+  });
+  // Own account only (#2679 review, server half): the routes write to the ACTIVE workspace, so in a client workspace a
+  // settings change would land on the client's account. The card refuses too; the server never offers it.
+  it.each(['client', 'unavailable'] as const)('acting scope %s: every settings write is refused and nothing is sent', (actingScope) => {
+    const { p, sent } = mk({ surface: 'app', actingScope });
+    for (const [name, args] of [['settings.set_alerts', { frequency: 'weekly' }], ['settings.set_briefings', { frequency: 'daily' }], ['settings.stop_emails', { scope: 'all' }]] as const) {
+      const r = p.propose({ name, args });
+      expect(r).toMatchObject({ status: 'rejected', reason: 'scope' });
+      expect(String(r.message)).toMatch(/switch back to their own account/);
+    }
+    expect(sent).toEqual([]);
+    // A view action is not a write on anyone's record: still offered in a client workspace.
+    expect(p.propose({ name: 'app.navigate', args: { destination: 'my_pursuits' } })).toMatchObject({ status: 'proposed' });
+  });
+  it('acting scope own (and the default): settings writes are proposed', () => {
+    expect(mk({ surface: 'app', actingScope: 'own' }).p.propose({ name: 'settings.stop_emails', args: { scope: 'alerts' } })).toMatchObject({ status: 'proposed' });
+    expect(mk({ surface: 'app' }).p.propose({ name: 'settings.stop_emails', args: { scope: 'alerts' } })).toMatchObject({ status: 'proposed' });
+  });
+  it('the chat route passes its acting scope to the proposer', () => {
+    const src = readFileSync(join(process.cwd(), 'src/app/api/app/chat/route.ts'), 'utf8');
+    expect(src).toMatch(/createAppActionProposer\(\{[^}]*actingScope: actingScope\.kind/);
+  });
+  // Contract with the merged client (#2644): every event this server can send renders a card; the client parser
+  // accepts exactly what the server emits.
+  it('every proposed settings event is accepted by the /app card parser, unchanged', () => {
+    const cases: Array<[string, Record<string, unknown>]> = [
+      ...ALERT_FREQ.map((frequency) => ['settings.set_alerts', { frequency }] as [string, Record<string, unknown>]),
+      ['settings.set_alerts', { enabled: false }], ['settings.set_alerts', { enabled: true, frequency: 'daily' }],
+      ...BRIEFING_FREQ.map((frequency) => ['settings.set_briefings', { frequency }] as [string, Record<string, unknown>]),
+      ['settings.set_briefings', { enabled: true }],
+      ...(['alerts', 'briefings', 'all'] as const).map((scope) => ['settings.stop_emails', { scope }] as [string, Record<string, unknown>]),
+    ];
+    for (const [name, args] of cases) {
+      const { p, sent } = mk({ surface: 'app' });
+      expect(p.propose({ name, args })).toMatchObject({ status: 'proposed' });
+      const parsed = parseSettingsAction(sent[0]);
+      expect(parsed, `${name} ${JSON.stringify(args)}`).not.toBeNull();
+      expect(parsed).toMatchObject({ name, args });
+    }
   });
 });

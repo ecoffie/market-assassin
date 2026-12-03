@@ -37,6 +37,12 @@ export interface ActionDef {
   args: readonly string[];
   /** JSON Schema for the args (additionalProperties: false); mirrors validateAction. */
   argsSchema: JsonSchema;
+  /**
+   * Writes the CALLER's own account only. The routes write to the active workspace, so in a client workspace (Coach
+   * Mode) the change would land on the client's record: the proposer refuses these outside the caller's own scope,
+   * and the /app card refuses again at render and click (#2679 review).
+   */
+  ownAccountOnly?: true;
 }
 
 /**
@@ -118,19 +124,19 @@ export const ACTIONS: Record<string, ActionDef> = {
   // re-reads current settings at click time and writes ONLY the touched field through the existing
   // POST /api/alerts/preferences (the route the Settings page uses). Own account only at launch.
   'settings.set_alerts': {
-    surfaces: ['app'], kind: 'write', needsConfirm: true, gate: 'signed_in',
+    surfaces: ['app'], kind: 'write', needsConfirm: true, gate: 'signed_in', ownAccountOnly: true,
     description: 'Change the customer\'s opportunity alert emails: how often (daily, weekdays, weekends, mwf = Mon/Wed/Fri, tth = Tue/Thu, weekly, paused) and/or turn them on or off. Only when they ask to change their alerts.',
     args: ['frequency', 'enabled'],
     argsSchema: { type: 'object', additionalProperties: false, properties: { frequency: { type: 'string', enum: [...ALERT_FREQUENCIES] }, enabled: { type: 'boolean' } }, minProperties: 1 },
   },
   'settings.set_briefings': {
-    surfaces: ['app'], kind: 'write', needsConfirm: true, gate: 'signed_in',
+    surfaces: ['app'], kind: 'write', needsConfirm: true, gate: 'signed_in', ownAccountOnly: true,
     description: 'Change the customer\'s briefing emails: daily, weekly or paused, and/or turn them on or off. Only when they ask to change their briefings.',
     args: ['frequency', 'enabled'],
     argsSchema: { type: 'object', additionalProperties: false, properties: { frequency: { type: 'string', enum: [...BRIEFING_FREQUENCIES] }, enabled: { type: 'boolean' } }, minProperties: 1 },
   },
   'settings.stop_emails': {
-    surfaces: ['app'], kind: 'write', needsConfirm: true, gate: 'signed_in',
+    surfaces: ['app'], kind: 'write', needsConfirm: true, gate: 'signed_in', ownAccountOnly: true,
     description: 'Stop Mindy emails: opportunity alerts, briefings, or all of them. This never changes the paid plan. Only when they ask to stop or unsubscribe from emails.',
     args: ['scope'],
     argsSchema: { type: 'object', additionalProperties: false, required: ['scope'], properties: { scope: { type: 'string', enum: ['alerts', 'briefings', 'all'] } } },
