@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * The Expiring Contracts panel labels a row's end date "Current contract ends" with a one-line note that it is not
+ * The Expiring Contracts panel labels a row's end date "Current period ends" with a one-line note that it is not
  * the re-bid date. Before: a bare "Expires <date>" (and an "Expires" detail row), which a reader took as the re-bid date.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -46,7 +46,7 @@ afterEach(() => {
 const flush = async () => { for (let i = 0; i < 6; i++) await act(async () => { await new Promise((r) => setTimeout(r, 0)); }); };
 
 describe('RecompetesPanel — end date label', () => {
-  it('shows "Current contract ends <date>" with the not-the-re-bid-date note, never a bare "Expires"', async () => {
+  it('shows "Current period ends <date>" with the not-the-re-bid-date note, never a bare "Expires"', async () => {
     const { default: RecompetesPanel } = await import('./RecompetesPanel');
     act(() => root.render(<RecompetesPanel email="current-end@example.com" tier={'pro' as never} />));
     await flush();

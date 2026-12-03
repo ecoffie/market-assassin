@@ -7,7 +7,7 @@
  * `_ai_hint` OFF by default.
  */
 import { queryExpiringContracts, type ExpiringContract, type PoolRow } from '@/lib/recompete/query';
-import { CURRENT_END_LABEL, CURRENT_END_NOTE } from '@/lib/recompete/current-end-label';
+import { CURRENT_END_LABEL, CURRENT_END_NOTE, OPTIONS_RUN_TO_RULE } from '@/lib/recompete/current-end-label';
 import {
   resolveVehicleOrderingEnds,
   rollupOrdersByVehicle,
@@ -248,7 +248,7 @@ export const EXPIRING_PRESENTATION = {
   field_labels: { period_of_performance_current_end: CURRENT_END_LABEL },
   current_end_note: CURRENT_END_NOTE,
   host_rules: [
-    `END DATE: show period_of_performance_current_end as "${CURRENT_END_LABEL} <date>" and add once: "${CURRENT_END_NOTE}" Never call it the re-bid, recompete or solicitation date, and never estimate one — no field here establishes it.`,
+    `END DATE: show period_of_performance_current_end as "${CURRENT_END_LABEL} <date>" and add once: "${CURRENT_END_NOTE}" ${OPTIONS_RUN_TO_RULE} Never call it the re-bid, recompete or solicitation date, and never estimate one — no field here establishes it.`,
   ],
 } as const;
 
@@ -365,6 +365,7 @@ export async function expiringContracts(
   if (naicsUnusable || stateUnusable) {
     return {
       queried, contracts: [], vehicles: [], unresolved_orders: [], expiring_orders_in_window: [],
+      presentation: EXPIRING_PRESENTATION,
       _meta: {
         grounded: false, degraded: false, count: 0, total: 0, vehicle_count: 0, orders_rolled_up: 0,
         vehicles_ordering_end_unknown: 0, orders_parent_unknown: 0, expiring_orders_in_window: 0,
