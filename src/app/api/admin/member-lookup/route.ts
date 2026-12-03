@@ -33,11 +33,10 @@ const ENTITLED_TIERS = new Set(['lifetime', '1_year', '6_month', 'subscription',
 // Owning the Ultimate Giant bundle is the MINIMUM requirement for permanent tool
 // access — past buyers still had to buy it regardless of other spend (Eric, 2026-06-29).
 const ULTIMATE_BUNDLE_VALUES = new Set(['ultimate', 'ultimate-govcon-bundle', 'complete']);
-// ⚠️ Imported, NEVER re-listed here. This used to be a hardcoded 5-email copy, and it
-// drifted: by 2026-09-14 the shared set held 9 and this one still held the original 5, so
-// `flags.comp` read FALSE for Ryan (internal team), Kurt and Edwin — and the offer engine
-// below told staff to pitch each of them Founders Lifetime at $4,997. A duplicated list
-// does not fail loudly; it just quietly recommends selling to people we comped on purpose.
+// ⚠️ Imported, NEVER re-listed here. This used to be a hardcoded copy, and it drifted from
+// the shared set, so `flags.comp` read FALSE for people added to the shared set later, and
+// the offer engine below told staff to pitch a paid plan to them. A duplicated list does not
+// fail loudly; it just quietly recommends selling to people we comped on purpose.
 const COMP_TESTIMONIAL = COMP_TESTIMONIAL_EMAILS;
 
 function getSupabase() {
