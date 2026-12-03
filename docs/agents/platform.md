@@ -188,7 +188,7 @@ return (
 **Name:** Market Assassin (GovCon Tools Platform)
 **Framework:** Next.js 16.1.1 with Turbopack, React 19, TypeScript, Tailwind CSS
 **Database:** Supabase (PostgreSQL) | **Payments:** Stripe | **Email:** SMTP | **PDF:** jsPDF
-**Session History:** See [`MEMORY.md`](./MEMORY.md)
+**Session History:** See [`MEMORY.md`](../../MEMORY.md)
 
 ---
 

@@ -9,7 +9,7 @@
  * Rules:
  *  - never on /admin, /support (that page IS the form), embeds (?embed=) or the OAuth screens
  *  - never on the signed-in app page (/app): there the floating button is Ask Mindy (AskMindyFab),
- *    and support is the account menu's "Get help" row (owner, 2026-11-27)
+ *    and support is the account menu's "Help Desk Ticket" row (/support; renamed 2026-12-03)
  *  - the email is prefilled from the signed-in Mindy email when the browser has one
  *  - it sends the page PATH only (no query string)
  *  - success is shown only when the server says it was delivered; otherwise the email fallback
@@ -50,6 +50,10 @@ export function helpWidgetScript(): string {
     '.mhw-ok p{margin:8px 0 0;font:400 15px/1.5 Inter,system-ui,sans-serif;color:#3f4650}',
     '.mhw-hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}',
     '@media (max-width:480px){.mhw-btn{right:12px;bottom:12px}.mhw-p{right:12px;left:12px;width:auto;bottom:68px}}',
+    // Phones (2026-12-03): the full "Get help" pill covered page links near the bottom edge (the
+    // homepage "or see plans & pricing"). Show only a 48px round "?" there; the label stays for
+    // screen readers via aria-label.
+    '@media (max-width:620px){.mhw-btn{width:48px;height:48px;padding:0;justify-content:center;gap:0}.mhw-tx{display:none}.mhw-btn .mhw-dot{width:24px;height:24px;font-size:15px}}',
     '@media print{.mhw-btn,.mhw-p{display:none!important}}',
   ].join('');
 
@@ -78,7 +82,7 @@ export function helpWidgetScript(): string {
     + 'function start(){if(document.querySelector(".mhw-btn"))return;'
     + 'var st=document.createElement("style");st.textContent=' + js(css) + ';document.head.appendChild(st);'
     + 'var btn=document.createElement("button");btn.type="button";btn.className="mhw-btn";btn.setAttribute("aria-haspopup","dialog");btn.setAttribute("aria-expanded","false");'
-    + 'btn.innerHTML=\'<span class="mhw-dot" aria-hidden="true">?</span>Get help\';'
+    + 'btn.setAttribute("aria-label","Get help");btn.innerHTML=\'<span class="mhw-dot" aria-hidden="true">?</span><span class="mhw-tx">Get help</span>\';'
     + 'var p=null;'
     + 'function close(){if(!p)return;p.remove();p=null;btn.setAttribute("aria-expanded","false");document.removeEventListener("keydown",onKey);btn.focus();}'
     + 'function onKey(e){if(e.key==="Escape")close();}'

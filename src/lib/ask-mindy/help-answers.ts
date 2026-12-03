@@ -273,7 +273,7 @@ function addProductEntries() {
     // One step, no retention maze (Eric, 2026-11-27). /account/cancel opens Settings, Billing (signing in first if needed).
     answer: [
       `To cancel, open ${link('getmindy.ai/account/cancel', '/account/cancel')} and click **Manage / cancel**. That opens the secure billing portal, where you can cancel or change your plan.`,
-      'You can also get there from the account menu at the top right: **Manage or cancel subscription**.',
+      'You can also get there from the account menu at the top right: **Settings**, then **Billing & credits**.',
     ].join('\n\n'),
   });
 
