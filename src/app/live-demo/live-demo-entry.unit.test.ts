@@ -1,17 +1,26 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 
-// "Try it live" (2026-11-30): the homepage hero and /pricing both lead to /live-demo.
-describe('Try it live entry points', () => {
-  it('the homepage hero has "Try it live" next to "Find my contracts"', () => {
+// 2026-12-03: "Try it live" was removed. The front door offers only the free trial and "Book a demo".
+const CAL = 'https://calendly.com/admin-getmindy/30min';
+describe('Front-door calls to action', () => {
+  it('the homepage hero has "Book a demo" next to "Find my contracts", and no "Try it live"', () => {
     const home = readFileSync('src/app/home/page.tsx', 'utf8');
-    expect(home).toMatch(/data-trial=\\"home_hero\\">Find my contracts<\/a><a class=\\"btn btn-ghost btn-big\\" href=\\"\/live-demo\\" data-demo=\\"home_hero\\">Try it live<\/a>/);
+    expect(home).toContain(`data-trial=\\"home_hero\\">Find my contracts</a><a class=\\"btn btn-ghost btn-big\\" href=\\"${CAL}\\" target=\\"_blank\\" rel=\\"noopener\\" data-demo=\\"home_hero\\">Book a demo</a>`);
+    expect(home).not.toMatch(/>Try it live</);
+    expect(home).not.toContain('href=\\"/live-demo\\"');
   });
-  it('/pricing shows the product loops with a reduced-motion still and links to the live demo', () => {
+  it('on a phone the hero buttons stack full width instead of running off the screen', () => {
+    const home = readFileSync('src/app/home/page.tsx', 'utf8');
+    expect(home).toContain('@media(max-width:620px){.zh .hero .ctas{flex-direction:column;flex-wrap:nowrap;align-items:stretch');
+    expect(home).toContain('.zh .hero .ctas .btn-big{width:100%');
+  });
+  it('/pricing shows the product loops with a reduced-motion still and a "Book a demo" link', () => {
     const pia = readFileSync('src/components/public-site/pricing/PricingInAction.tsx', 'utf8');
     expect(pia).toContain('autoPlay muted loop playsInline preload="metadata"');
     expect(pia).toContain('prefers-reduced-motion: reduce');
-    expect(pia).toContain('href="/live-demo"');
+    expect(pia).toContain(`href="${CAL}"`);
+    expect(pia).not.toContain('>Try it live');
     expect(readFileSync('src/app/pricing/page.tsx', 'utf8')).toContain('<PricingInAction />');
   });
 });
