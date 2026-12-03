@@ -18,7 +18,8 @@ vi.mock('@supabase/supabase-js', () => ({
     }),
   }),
 }));
-vi.mock('@/lib/proposal/loaders', () => ({ loadVaultContext, loadBidderProfileResult }));
+// The real stub filter (filterRealRows) is kept: only the two readers are mocked.
+vi.mock('@/lib/proposal/loaders', async (orig) => ({ ...(await (orig() as Promise<Record<string, unknown>>)), loadVaultContext, loadBidderProfileResult }));
 vi.mock('@/lib/vault/embed-evidence', () => ({ embedVaultRow }));
 vi.mock('@/lib/alerts/capability-vector', () => ({ invalidateCapabilityVector: vi.fn(async () => {}) }));
 
@@ -94,5 +95,34 @@ describe('get_company_profile', () => {
     expect(r.company).toMatchObject({ name: 'Acme Grounds LLC', uei: 'ABCDEFGHJKLM', naics_codes: ['561730'] });
     expect(r.past_performance[0]).toMatchObject({ title: 'Parks', customer: 'City of Dayton', value: 50000, has_reference: true, period: '2024-01-01 to present' });
     expect(r.missing).toEqual([]);
+  });
+
+  // Codex P2 on #2472: Vault onboarding TEMPLATE rows are not past performance.
+  const TEMPLATE = {
+    id: 't1', contract_title: '[Contract Title]', agency: '[Agency]', role: 'prime',
+    scope_description: '[Describe the scope of work you performed]\n\n📝 Replace this with a real project you delivered.',
+    source: 'ai_coach_sample',
+  };
+
+  it('template-only vault: count 0, missing-performance warning and guidance shown (red before the fix)', async () => {
+    loadVaultContext.mockResolvedValue({ has_any: true, identity: { legal_name: 'Acme', uei: 'ABCDEFGHJKLM' }, past_performance: [TEMPLATE, { ...TEMPLATE, id: 't2' }], capabilities: [{}], team: [{}] });
+    const r = await getCompanyProfile({ userEmail: 'x@x.com' });
+    expect(r.counts.past_performance).toBe(0);
+    expect(r.past_performance).toEqual([]);
+    expect(r.missing).toContain('past performance');
+    expect(r.past_performance_guidance?.length).toBeGreaterThan(0);
+  });
+
+  it('mixed vault: only the real project is listed and counted', async () => {
+    loadVaultContext.mockResolvedValue({
+      has_any: true, identity: { legal_name: 'Acme', uei: 'ABCDEFGHJKLM' },
+      past_performance: [TEMPLATE, { id: 'p1', contract_title: 'Parks maintenance', agency: 'City of Dayton', role: 'prime', scope_description: 'Mowed and maintained 40 acres weekly.' }],
+      capabilities: [{}], team: [{}],
+    });
+    const r = await getCompanyProfile({ userEmail: 'x@x.com' });
+    expect(r.counts.past_performance).toBe(1);
+    expect(r.past_performance.map((p) => p.id)).toEqual(['p1']);
+    expect(r.missing).not.toContain('past performance');
+    expect(r.past_performance_guidance).toBeUndefined();
   });
 });

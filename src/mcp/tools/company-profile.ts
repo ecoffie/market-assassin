@@ -20,7 +20,7 @@
  * through MCP (Agent 4 review, PR #2401). Never an email from args.
  */
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { loadVaultContext, loadBidderProfileResult } from '@/lib/proposal/loaders';
+import { loadVaultContext, loadBidderProfileResult, filterRealRows } from '@/lib/proposal/loaders';
 import { embedVaultRow } from '@/lib/vault/embed-evidence';
 import { invalidateCapabilityVector } from '@/lib/alerts/capability-vector';
 
@@ -93,7 +93,10 @@ export async function getCompanyProfile(input: { userEmail: string; vaultEmail?:
     certifications: strArr(id.certifications).length ? strArr(id.certifications) : prof.certifications || [],
   };
 
-  const pp = (vault.past_performance || []).map((r) => {
+  // Only REAL projects count (Codex P2 on #2472): Vault onboarding templates (source 'ai_coach_sample', bracketed
+  // placeholders and a coaching note) are stubs, exactly as proposal drafting treats them (filterRealRows). Counting them
+  // reported a positive number and hid the missing-performance warning and the guidance.
+  const pp = filterRealRows(vault.past_performance as Array<Record<string, unknown>> | undefined).map((r) => {
     const start = str(r.period_start);
     const end = str(r.period_end);
     const scope = str(r.scope_description);
