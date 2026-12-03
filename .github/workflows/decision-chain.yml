@@ -71,6 +71,14 @@ jobs:
       - name: Awards destructive-writer audit
         run: node scripts/audit-awards-schema-writers.mjs --self-test && node scripts/audit-awards-schema-writers.mjs
 
+      # Repeated agent mistakes. Each self-test fails on the real past case; the gate fails only on a new one.
+      - name: Repeated-mistake guards
+        run: |
+          node scripts/audit-test-clock.mjs --self-test && node scripts/audit-test-clock.mjs
+          node scripts/audit-view-shape.mjs --self-test && node scripts/audit-view-shape.mjs
+          node scripts/audit-doc-paths.mjs --self-test && node scripts/audit-doc-paths.mjs
+          node scripts/audit-mrr-idv-fixtures.mjs --self-test && node scripts/audit-mrr-idv-fixtures.mjs
+
       - name: Maps account chrome (source)
         run: npm run verify:maps-account
 

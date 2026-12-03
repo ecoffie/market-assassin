@@ -24,6 +24,19 @@ export const OVERSIGHT_ORIGIN = 'https://www.oversight.gov';
 export const OVERSIGHT_OPEN_RECOMMENDATIONS_URL = `${OVERSIGHT_ORIGIN}/reports/recommendations`;
 export const OVERSIGHT_FEDERAL_REPORTS_URL = `${OVERSIGHT_ORIGIN}/reports/federal`;
 
+/**
+ * Azure Front Door in front of oversight.gov answers HTTP 406 ("Bad request.")
+ * unless the User-Agent contains `Chrome/` or `Safari/`. Measured 2026-12-01
+ * with this collector's exact GET and Accept: `Mindy-Institute (hello@getmindy.ai)`
+ * is 406 on both listing pages; the same request with `Chrome/` in the UA is
+ * 200, and the existing parsers still read that HTML. Accept is not the cause.
+ * The contact identity stays in the string. GAO RSS does not use these headers.
+ */
+export const OVERSIGHT_REQUEST_HEADERS = {
+  'User-Agent': 'Mozilla/5.0 (compatible; Mindy-Institute/1.0; +https://getmindy.ai; hello@getmindy.ai) Chrome/131.0.0.0',
+  Accept: 'text/html, application/rss+xml, application/xml;q=0.9',
+} as const;
+
 export type ResolutionStatus = 'open' | 'closed' | 'unknown';
 /** Derived only from ResolutionStatus. A missing status is unknown, never historical. */
 export type ResolutionFlag = 'historical' | 'confirmed_unresolved' | 'unknown';
@@ -530,10 +543,7 @@ export async function fetchTextSource(
 ): Promise<SourceFetch> {
   try {
     const res = await fetchImpl(url, {
-      headers: {
-        'User-Agent': 'Mindy-Institute (hello@getmindy.ai)',
-        Accept: 'text/html, application/rss+xml, application/xml;q=0.9',
-      },
+      headers: OVERSIGHT_REQUEST_HEADERS,
     });
     const body = await res.text();
     if (!res.ok) {
