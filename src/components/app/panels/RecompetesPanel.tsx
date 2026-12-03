@@ -842,6 +842,7 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
 
       {/* Search Form — the shared Opportunities filter card (src/components/app/filters/FilterCard),
           the same card, fields and actions as Upcoming buys. */}
+      <div data-tip="recompetes-filters">
       <FilterCard name="recompetes" title="Explore Expiring Contracts">
         {/* Two views (Eric: IDVs already show in Expiring tagged "IDIQ" — drop
             that toggle as redundant. Keep Task Orders = who's winning the work →
@@ -952,6 +953,7 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
           </FilterNote>
         </FilterActions>
       </FilterCard>
+      </div>
 
       {/* Error */}
       {error && (

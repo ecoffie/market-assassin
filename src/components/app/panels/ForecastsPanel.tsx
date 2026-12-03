@@ -528,7 +528,8 @@ export default function ForecastsPanel({ email, tier }: ForecastsPanelProps) {
       )}
 
       {/* Search Form — the shared Opportunities filter card (src/components/app/filters/FilterCard). */}
-      <FilterCard name="forecasts" title="Explore Upcoming Buys" dataTip="forecasts-filters">
+      <div data-tip="forecasts-filters">
+      <FilterCard name="forecasts" title="Explore Upcoming Buys">
         <FilterGrid>
           <FilterField label="NAICS Code(s)">
             <NaicsAutocompleteInput
@@ -607,6 +608,7 @@ export default function ForecastsPanel({ email, tier }: ForecastsPanelProps) {
           {usingProfileDefaults && <FilterNote>Using saved profile NAICS</FilterNote>}
         </FilterActions>
       </FilterCard>
+      </div>
 
       {/* Error */}
       {error && (
