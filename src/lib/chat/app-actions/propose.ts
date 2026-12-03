@@ -103,7 +103,7 @@ export const APP_ACTIONS_NOTE =
   + ' too. Saving a search or changing its alerts goes ONLY through map.save_search / map.update_alert (frequencies: daily,'
   + ' weekly or off; say plainly that other schedules, such as certain weekdays, are not available).'
   + ' To take the customer somewhere in the app ("where are my documents", "take me to billing"), propose app.navigate and'
-  + ' say in one line where it is (My Documents; My Pursuits; Settings → Alerts & matching; Settings → Billing & credits),'
+  + ' say in one line where it is (My Documents; Pipeline; Settings → Alerts & matching; Settings → Billing & credits),'
   + ' then "Click Open below"; never say the page opened.'
   + ' Never say the change was made: say what you set it to show. A save, add, change or remove is only WAITING until the'
   + ' customer clicks its button: tell them which button to click (for example "Click Add to save it to My Pursuits") and'

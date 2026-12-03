@@ -4,6 +4,7 @@ import { reportedOffers } from '@/lib/opportunities/offers';
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { MapPin, Landmark, Building2, Flame, Zap, CalendarClock, type LucideIcon } from 'lucide-react';
 import type { AppTier } from '../UnifiedSidebar';
+import { CURRENT_END_LABEL, CURRENT_END_NOTE } from '@/lib/recompete/current-end-label';
 import { getMIApiHeaders, authedFetch } from '../authHeaders';
 import { SaveToPipelineButton } from '@/components/briefings/SaveToPipelineButton';
 import { formatAwardCeiling, formatMindyCurrency, formatReportedAmount } from '@/lib/mindy/formatters';
@@ -22,9 +23,26 @@ import StaleDataBanner from '@/components/app/StaleDataBanner';
 import { resolveEligibleSetAsides } from '@/lib/vault/certifications';
 import { mapLinkForRecompete } from '@/lib/maps/map-links';
 import MindyLoader from '@/components/app/MindyLoader';
+import {
+  FILTER_INPUT_CLASS,
+  FilterActions,
+  FilterCard,
+  FilterCheckbox,
+  FilterField,
+  FilterGrid,
+  FilterLinkButton,
+  FilterNote,
+  FilterSegmented,
+  FilterSelect,
+  FilterSubmit,
+  ProfileChips,
+  UseSavedProfileButton,
+} from '@/components/app/filters/FilterCard';
 import TabAskBox from '@/components/app/TabAskBox';
 import { isTabAskEnabled, type TabAskCount } from '@/lib/app/tab-ask';
 import { recompetesAskAdapter, type RecompetesAskParams } from '@/lib/app/tab-ask-adapters/recompetes';
+import ClosedSection from '@/components/app/ClosedSection';
+import { splitByDue } from '@/lib/app/split-by-due';
 
 interface RecompetesPanelProps {
   email: string | null;
@@ -165,6 +183,13 @@ function formatDate(dateStr: string): string {
   } catch {
     return dateStr;
   }
+}
+
+/** A contract end date is a calendar day — keep only YYYY-MM-DD so it counts as running through that day. */
+function contractEndDay(dateStr?: string | null): string | undefined {
+  const v = (dateStr || '').trim();
+  if (!v) return undefined;
+  return /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : v;
 }
 
 function getDaysUntil(dateStr?: string | null): number {
@@ -722,6 +747,11 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
     };
   }, [summary, myStatesOnly, visibleContracts]);
 
+  // How many of the rendered (first 1,000) awards have already passed their end date — header breakdown.
+  const endedCount = useMemo(
+    () => splitByDue(visibleContracts.slice(0, 1000), (c) => contractEndDay(c.expirationDate)).closed.length,
+    [visibleContracts],
+  );
   const shownContractsCount = (myStatesOnly ? visibleContracts.length : summary?.totalContracts) || 0;
 
   // The honest count of what MATCHES the current filters server-side. Rendered "N+"
@@ -753,39 +783,15 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
             Existing awards ending soon that may be rebid. Use this to spot recompete targets before the next solicitation.
           </p>
           {profileDefaults && (
-            <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
-              <span className={`px-2 py-1 rounded ${usingProfileDefaults ? 'bg-purple-900 text-purple-300 border border-purple-800' : 'bg-surface text-muted'}`}>
-                {usingProfileDefaults ? 'Using saved profile' : 'Custom search'}
-              </span>
-              {profileDefaults.naicsCodes.length > 0 && (
-                <span className="px-2 py-1 rounded bg-surface text-ink-soft">
-                  NAICS {profileDefaults.naicsCodes.slice(0, 4).join(', ')}
-                  {profileDefaults.naicsCodes.length > 4 ? ` +${profileDefaults.naicsCodes.length - 4}` : ''}
-                </span>
-              )}
-              {profileDefaults.agencies.length > 0 && (
-                <span className="px-2 py-1 rounded bg-surface text-ink-soft">
-                  {profileDefaults.agencies.length} target agencies
-                </span>
-              )}
-              {profileDefaults.states.length > 0 && (
-                <span className="px-2 py-1 rounded bg-surface text-ink-soft">
-                  {profileDefaults.states.join(', ')}
-                </span>
-              )}
-            </div>
+            <ProfileChips
+              usingProfile={usingProfileDefaults}
+              naicsCodes={profileDefaults.naicsCodes}
+              agencyCount={profileDefaults.agencies.length}
+              states={profileDefaults.states}
+            />
           )}
         </div>
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={viewAllContracts}
-            disabled={searching}
-            className="px-4 py-2 bg-surface hover:bg-input disabled:opacity-50 text-ink-soft text-sm rounded-lg transition-colors"
-          >
-            View all expiring awards
-          </button>
-        </div>
+        {profileDefaults && <UseSavedProfileButton onClick={useSavedProfile} disabled={searching} />}
       </div>
 
       {tabAskOn && (
@@ -848,126 +854,80 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
         </div>
       )}
 
-      {/* Search Form */}
-      <div className="bg-ground border border-surface rounded-xl p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-          <div>
-            <h3 className="text-sm font-semibold text-muted uppercase tracking-wider">Profile-Aware Search</h3>
-            <p className="text-xs text-faint mt-1">
-              Defaults come from settings. Change fields here only to explore a different slice.
-            </p>
-          </div>
-          {profileDefaults && (
-            <button
-              onClick={useSavedProfile}
-              disabled={searching}
-              className="px-3 py-1.5 bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white text-sm font-medium rounded-lg transition-colors"
-            >
-              Use Saved Profile
-            </button>
-          )}
-        </div>
-
+      {/* Search Form — the shared Opportunities filter card (src/components/app/filters/FilterCard),
+          the same card, fields and actions as Upcoming buys. */}
+      <div data-tip="recompetes-filters">
+      <FilterCard name="recompetes" title="Explore Expiring Contracts">
         {/* Two views (Eric: IDVs already show in Expiring tagged "IDIQ" — drop
             that toggle as redundant. Keep Task Orders = who's winning the work →
             who to chase for SUBCONTRACTING). */}
-        <div className="flex flex-wrap gap-1.5 mb-4">
-          {([
-            { id: 'definitive', label: 'Expiring contracts', hint: 'Awards ending soon — recompete targets (incumbents, expiry, track)' },
-            { id: 'task', label: 'Subcontracting (task orders)', hint: 'Who is winning task orders now — your subcontracting targets' },
-          ] as const).map(t => (
-            <button
-              key={t.id}
-              onClick={() => switchAwardType(t.id)}
-              title={t.hint}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-                awardType === t.id ? 'bg-accent text-white' : 'bg-surface text-muted hover:text-white hover:bg-input'
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
-          <span className="self-center ml-1 text-[11px] text-faint">
+        <div className="flex flex-wrap items-center gap-2 mb-4">
+          <FilterSegmented
+            ariaLabel="Expiring contracts view"
+            value={awardType}
+            onChange={(v) => switchAwardType(v)}
+            options={[
+              { value: 'definitive', label: 'Expiring contracts', title: 'Awards ending soon — recompete targets (incumbents, expiry, track)' },
+              { value: 'task', label: 'Subcontracting (task orders)', title: 'Who is winning task orders now — your subcontracting targets' },
+            ] as const}
+          />
+          <span className="text-[11px] text-faint">
             {awardType === 'definitive' ? 'Definitive contracts ending soon' : 'Primes winning task orders — approach them to sub'}
           </span>
         </div>
 
-        <div data-tip="recompetes-filters" className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4">
-          <div>
-            <label className="block text-xs text-faint mb-1">NAICS Code(s)</label>
+        <FilterGrid dataTip="recompetes-filters">
+          <FilterField label="NAICS Code(s)">
             <NaicsAutocompleteInput
               value={naicsFilter}
               onChange={setNaicsFilter}
               placeholder="541512, 236, 238"
-              className="w-full px-3 py-2 bg-surface border border-hairline rounded-lg text-white text-sm placeholder-faint focus:border-accent focus:outline-none"
+              className={FILTER_INPUT_CLASS}
             />
-          </div>
-          <div>
-            <label className="block text-xs text-faint mb-1">Expiring Within</label>
-            <select
-              value={monthsFilter}
-              onChange={(e) => setMonthsFilter(e.target.value)}
-              className="w-full px-3 py-2 bg-surface border border-hairline rounded-lg text-white text-sm focus:border-accent focus:outline-none"
-            >
+          </FilterField>
+          <FilterField label="Expiring Within">
+            <FilterSelect value={monthsFilter} onChange={(e) => setMonthsFilter(e.target.value)}>
               <option value="all">All Dates</option>
               <option value="6">6 Months</option>
               <option value="12">12 Months</option>
               <option value="18">18 Months</option>
               <option value="24">24 Months</option>
-            </select>
-          </div>
+            </FilterSelect>
+          </FilterField>
           {/* Competition filter hidden: the static recompete dataset carries no
               number-of-offers / competition_type, so this would always return 0
               (it hardcoded competitionLevel:'full'). Re-enable when the view is
               sourced from /api/recompete, which has the real competition data. */}
-          <div className="flex items-end">
-            <button
-              onClick={handleSearch}
-              disabled={searching}
-              className="w-full px-4 py-2 bg-accent hover:bg-accent-hover disabled:bg-input disabled:cursor-not-allowed text-white font-medium rounded-lg transition-colors"
-            >
-              {searching ? 'Searching...' : 'Search'}
-            </button>
-          </div>
-        </div>
+          <FilterSubmit onClick={handleSearch} disabled={searching}>
+            {searching ? 'Searching...' : 'Search'}
+          </FilterSubmit>
+        </FilterGrid>
         {awardType === 'definitive' && hasStateProfile && (
-          <label className="mt-3 flex items-center gap-2 text-sm text-ink-soft cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={myStatesOnly}
-              onChange={(e) => setMyStatesOnly(e.target.checked)}
-              className="h-4 w-4 rounded border-slate-600 bg-surface text-accent focus:ring-accent"
-            />
-            <span className="font-medium">My states only</span>
-            <span className="text-xs text-faint">
-              {profileDefaults?.states?.join(', ')} — hides out-of-area &amp; overseas work
-            </span>
-          </label>
+          <FilterCheckbox
+            checked={myStatesOnly}
+            onChange={setMyStatesOnly}
+            label="My states only"
+            hint={<>{profileDefaults?.states?.join(', ')} — hides out-of-area &amp; overseas work</>}
+          />
         )}
         {/* Eligibility toggle — only shown when the user actually has certs on
             file, so it never appears as a control that does nothing. OFF by
             default: certs ADD lanes, and unrestricted work is still winnable. */}
         {awardType === 'definitive' && (profileDefaults?.eligibleSetAsides?.length ?? 0) > 0 && (
-          <label className="mt-2 flex items-center gap-2 text-sm text-ink-soft cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={eligibleOnly}
-              onChange={(e) => setEligibleOnly(e.target.checked)}
-              className="h-4 w-4 rounded border-slate-600 bg-surface text-purple-500 focus:ring-purple-500"
-            />
-            <span className="font-medium">Set-asides I qualify for</span>
-            <span className="text-xs text-faint">
-              {profileDefaults?.eligibleSetAsides?.join(', ')} — plus unrestricted &amp; unknown work
-            </span>
-          </label>
+          <FilterCheckbox
+            checked={eligibleOnly}
+            onChange={setEligibleOnly}
+            label="Set-asides I qualify for"
+            hint={<>{profileDefaults?.eligibleSetAsides?.join(', ')} — plus unrestricted &amp; unknown work</>}
+          />
         )}
         {/* Lanes came from the single onboarding business_type, not maintained
             certs. Nudge to confirm — a firm holding 8(a) AND WOSB only gets one
             of them from that field. */}
         {awardType === 'definitive' && profileDefaults?.eligibilitySource === 'business_type' && (
-          <p className="mt-2 text-xs text-faint">
+          <p className="mb-3 text-xs text-faint">
             Based on the certification you gave at signup. Hold more than one?{' '}
-            <a href="/app?panel=vault&section=identity" className="text-purple-300 underline hover:text-purple-200">
+            <a href="/app?panel=vault&section=identity" className="text-amber-400 underline hover:text-amber-300">
               Add them in your Vault
             </a>{' '}
             so nothing reserved for you gets filtered out.
@@ -976,26 +936,37 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
         {/* Nothing on file at all — the toggle cannot render, so tell them what
             they are missing rather than showing an empty space. */}
         {awardType === 'definitive' && profileDefaults?.eligibilitySource === 'none' && (
-          <p className="mt-2 text-xs text-faint">
+          <p className="mb-3 text-xs text-faint">
             Set-aside work is reserved for certified firms.{' '}
-            <a href="/app?panel=vault&section=identity" className="text-purple-300 underline hover:text-purple-200">
+            <a href="/app?panel=vault&section=identity" className="text-amber-400 underline hover:text-amber-300">
               Add your certifications
             </a>{' '}
             to filter this list to what you can actually win.
           </p>
         )}
         {awardType === 'definitive' && usingProfileDefaults && hasMoreThanShown && (
-          <div className="rounded-lg border border-hairline bg-ground-deep/50 p-3 text-sm text-muted">
+          <div className="mb-4 rounded-lg border border-hairline bg-ground-deep/50 p-3 text-sm text-muted">
             Showing {shownContractsCount.toLocaleString()} of {matchTotalLabel} expiring awards{myStatesOnly ? ' in your states' : ' matching your saved profile'}.
             <button
               type="button"
               onClick={viewAllContracts}
-              className="ml-2 font-medium text-purple-300 hover:text-purple-200"
+              className="ml-2 font-medium text-amber-400 hover:text-amber-300"
             >
               View all
             </button>
           </div>
         )}
+        <FilterActions>
+          <FilterLinkButton onClick={viewAllContracts} disabled={searching}>
+            View All Expiring Contracts →
+          </FilterLinkButton>
+          <FilterNote>
+            {usingProfileDefaults
+              ? 'Using saved profile NAICS'
+              : 'Defaults come from settings. Change fields here only to explore a different slice.'}
+          </FilterNote>
+        </FilterActions>
+      </FilterCard>
       </div>
 
       {/* Error */}
@@ -1185,6 +1156,11 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
           <div className="px-5 py-4 border-b border-surface">
             <h3 className="text-sm font-semibold text-muted uppercase tracking-wider">
               {visibleContracts.length.toLocaleString()} Expiring Awards{myStatesOnly ? ' · in your states' : ''}
+              {endedCount > 0 && (
+                <span className="ml-2 normal-case tracking-normal font-normal text-faint">
+                  · {(Math.min(visibleContracts.length, 1000) - endedCount).toLocaleString()} still running · {endedCount.toLocaleString()} ended{visibleContracts.length > 1000 ? ' in the first 1,000' : ''}
+                </span>
+              )}
               {searching && <span className="ml-2 normal-case text-faint animate-pulse">updating…</span>}
             </h3>
           </div>
@@ -1196,8 +1172,12 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
               </button>
             </div>
           ) : (
-          <div className="divide-y divide-slate-800">
-            {visibleContracts.slice(0, 1000).map((contract) => {
+          (() => {
+          // A contract whose current end date has already passed moves to a collapsed list
+          // (owner, 2026-12-03). The end date is a calendar day: it still counts as ahead all that day.
+          const capped = visibleContracts.slice(0, 1000);
+          const { upcoming: aheadContracts, closed: endedContracts } = splitByDue(capped, (c) => contractEndDay(c.expirationDate));
+          const renderContract = (contract: ExpiringContract) => {
               const urgency = getUrgencyBadge(contract.daysUntilExpiration);
               const isExpanded = expandedContracts.has(contract.piid);
 
@@ -1348,8 +1328,12 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
                           <span className="text-faint">Start date —</span>
                         )}
                       </div>
-                      <div className="text-sm font-medium text-white">
-                        Expires {formatDate(contract.expirationDate)}
+                      {/* The current period's end, not the re-bid date (a reader took "Expires" for it). */}
+                      <div className="text-sm font-medium text-white" data-testid="recompete-current-end">
+                        {CURRENT_END_LABEL} {formatDate(contract.expirationDate)}
+                      </div>
+                      <div className="text-[11px] text-faint max-w-[220px]" data-testid="recompete-current-end-note">
+                        {CURRENT_END_NOTE}
                       </div>
                       <div className={`text-xs mt-1 ${urgency.text}`}>
                         {contract.daysUntilExpiration} days left
@@ -1466,7 +1450,7 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
                               <dd className="text-right text-slate-200">{contract.bidsReceived ?? 'Not reported'}</dd>
                             </div>
                             <div className="flex justify-between gap-3">
-                              <dt className="text-faint">Expires</dt>
+                              <dt className="text-faint">{CURRENT_END_LABEL}</dt>
                               <dd className="text-right text-slate-200">{formatDate(contract.expirationDate)}</dd>
                             </div>
                           </dl>
@@ -1495,13 +1479,31 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
                   )}
                 </div>
               );
-            })}
+          };
+          return (
+          <>
+          <div className="divide-y divide-slate-800">
+            {aheadContracts.map(renderContract)}
+            {aheadContracts.length === 0 && (
+              <div className="px-5 py-6 text-center text-sm text-faint">Every award shown here has already passed its end date.</div>
+            )}
             {visibleContracts.length > 1000 && (
               <div className="p-5 text-center text-sm text-muted">
                 Showing first 1,000 by value. Narrow the filters or open the full tool for export.
               </div>
             )}
           </div>
+          <ClosedSection
+            count={endedContracts.length}
+            label="Ended — past the end date"
+            className="mx-5 mb-4"
+            bodyClassName="mt-2 divide-y divide-surface"
+          >
+            {endedContracts.map(renderContract)}
+          </ClosedSection>
+          </>
+          );
+          })()
           )}
         </div>
       )}
