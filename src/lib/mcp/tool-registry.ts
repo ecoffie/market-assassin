@@ -86,7 +86,7 @@ import { getBuyingOffices } from '@/mcp/tools/buying-offices';
 import { getVehicleSpendMix } from '@/mcp/tools/vehicle-spend-mix';
 import { draftProposal, draftProposalSection } from '@/mcp/tools/draft-proposal';
 import { exportProposal } from '@/mcp/tools/export-proposal';
-import { getBalance } from '@/lib/mcp/credits';
+import { creditAccountFor } from '@/lib/mcp/credit-account';
 import { tierFor } from '@/lib/mcp/entitlements';
 
 export interface McpToolContext {
@@ -3022,8 +3022,29 @@ async function dispatchMcpTool(
   }
 
   if (name === 'get_balance') {
-    const balance = await getBalance(ctx.userEmail);
-    return { result: { balance }, credits };
+    // The balance the next call actually spends (credit-account.ts): a pooled Team member's
+    // calls bill the TEAM pool and never their personal balance, so reporting the personal
+    // balance alone told a funded team "0 credits". Same source as the app's Credits console.
+    const account = await creditAccountFor(ctx.userEmail);
+    if (!account.pool) {
+      // Unchanged shape for everyone not on a Team pool.
+      return { result: { balance: account.personalBalance }, credits };
+    }
+    return {
+      result: {
+        balance: account.spendable,
+        billed_to: 'team_pool',
+        team: {
+          name: account.pool.orgName,
+          balance: account.pool.balance,
+          monthly_credits: account.pool.monthlyCredits,
+          seats: account.pool.seatLimit,
+        },
+        personal_balance: account.personalBalance,
+        note: 'Your tool calls are billed to your team\'s shared credit pool, not your personal balance.',
+      },
+      credits,
+    };
   }
 
   throw new Error(`Unknown MCP tool: ${name}`);
