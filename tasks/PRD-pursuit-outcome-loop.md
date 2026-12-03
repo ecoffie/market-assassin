@@ -194,9 +194,9 @@ If (2) is low, step 1 ships SAM award notices plus an explicit "not established"
 | 4 | Normalization misses | Strip suffixes (`-P2`, `-PR16144890`). Exclude values that aren't solicitation numbers (`DetentionFacility…`, `FY27_Maxwell_…`, `RFICode300-01`). |
 | 5 | Pursuit owners with a profile UEI | **81 of 674 (12%).** This is why §5.5 is approved. |
 
-**Why (2) is low:** `awards.solicitation_identifier` is empty before 2026, and in May–mid-June 2026. It's an IDV identity column added on 2026-10-04, and only some windows were re-loaded since. It isn't missing at the source. See `tasks/awards-solicitation-identifier-gap-2026-11-29.md`: the backfill path exists (`repull_window`) and needs Eric's approval per window.
+**Why (2) is low:** `awards.solicitation_identifier` is empty before 2026, and in May–mid-June 2026. It's an IDV identity column added on 2026-10-04, and only some windows were re-loaded since. It isn't missing at the source. See `tasks/awards-solicitation-identifier-gap-2026-11-29.md`: the backfill path exists (`repull_window`) and needs Eric's approval per window. (planned)
 
-DoD is further depressed by USAspending's current ~4-month DoD publication delay (`tasks/awards-dod-publication-lag-2026-11-29.md`).
+DoD is further depressed by USAspending's current ~4-month DoD publication delay (`tasks/awards-dod-publication-lag-2026-11-29.md`). (planned)
 
 **Decision applied (per the rule above and §0.1):**
 - **Step 1 = the SAM Award Notice join as the primary link.** The solicitation number is 100% filled. The awardee UEI is 43.4% filled, and when it's missing the outcome stays `awarded_other` / `not_established` with the awardee name, never `won`.

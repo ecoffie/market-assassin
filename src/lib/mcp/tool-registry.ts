@@ -46,6 +46,7 @@ import { getKeywordCoverage } from '@/mcp/tools/keyword-coverage';
 import { idvContracts } from '@/mcp/tools/idv-contracts';
 import { searchPastContracts } from '@/mcp/tools/past-contracts';
 import { getAnnualObligations } from '@/mcp/tools/annual-obligations';
+import { naicsSpendingByYear } from '@/mcp/tools/naics-spending-by-year';
 import { generateMarketReport } from '@/mcp/tools/market-report';
 import { capabilityMarketMatch } from '@/mcp/tools/capability-market-match';
 import { buildPursuitDossier } from '@/mcp/tools/pursuit-dossier';
@@ -86,7 +87,8 @@ import { getBuyingOffices } from '@/mcp/tools/buying-offices';
 import { getVehicleSpendMix } from '@/mcp/tools/vehicle-spend-mix';
 import { draftProposal, draftProposalSection } from '@/mcp/tools/draft-proposal';
 import { exportProposal } from '@/mcp/tools/export-proposal';
-import { getBalance } from '@/lib/mcp/credits';
+import { creditAccountFor } from '@/lib/mcp/credit-account';
+import { getCompanyProfile, savePastPerformance } from '@/mcp/tools/company-profile';
 import { tierFor } from '@/lib/mcp/entitlements';
 
 export interface McpToolContext {
@@ -164,6 +166,7 @@ export const TOOL_CREDITS: Readonly<Record<string, number>> = {
   assess_market_depth: 10,
   get_agency_spending_detail: 10,
   get_sba_goaling_share: 10,
+  get_naics_spending_by_year: 5,
   // Ask Mindy only (hidden from public MCP). Same tier as the other BigQuery profile reads.
   get_buying_offices: 10,
   get_vehicle_spend_mix: 10,
@@ -173,6 +176,9 @@ export const TOOL_CREDITS: Readonly<Record<string, number>> = {
   update_market_schedule: 0,
   delete_market_schedule: 0,
   list_market_schedules: 0,
+  // Free: reading/filling the caller's OWN company record (Vault) — it makes every draft tool better.
+  get_company_profile: 0,
+  save_past_performance: 0,
   export_proposal: 10,
   build_proposal_structure: 10,
   scan_proposal_compliance: 10,
@@ -978,6 +984,33 @@ const ANNUAL_OBLIGATIONS_TOOL_DEF = {
   },
 };
 
+const NAICS_SPENDING_BY_YEAR_TOOL_DEF = {
+  type: 'function' as const,
+  function: {
+    name: 'get_naics_spending_by_year',
+    description:
+      'An INDUSTRY\'s (NAICS) federal contract spending PER FISCAL YEAR, with the dollars and % SMALL BUSINESSES won ' +
+      'and the dollars and % that went through small-business SET-ASIDES (SB, 8(a), SDVOSB, WOSB, HUBZone). ' +
+      'USE THIS to size or rank industries by spending and small-business wins over time ("which of these NAICS ' +
+      'have the most small-business dollars", "is small-business share in 541512 growing"). Call once per NAICS to ' +
+      'compare/rank; pass several codes in one call to COMBINE them. 6-digit codes are exact; shorter codes include ' +
+      'everything beneath them. Optional place-of-performance state. Defaults to the last 5 complete fiscal years ' +
+      '(max 10). Source: live USASpending, contracts only. Small-business share is the closest public proxy to SBA ' +
+      'goaling but NOT the official Scorecard figure. A null column means the source failed (degraded=true) - never ' +
+      'report it as $0.',
+    parameters: {
+      type: 'object' as const,
+      properties: {
+        naics: { type: 'string', description: 'One or more NAICS codes, comma-separated (2-6 digits each, max 10). Combined into one series.' },
+        from_fy: { type: 'number', description: 'First fiscal year, inclusive. Defaults to to_fy - 4. Max 10-year span. Earliest 2008.' },
+        to_fy: { type: 'number', description: 'Last fiscal year, inclusive. Defaults to the latest COMPLETE fiscal year.' },
+        state: { type: 'string', description: 'Optional place-of-performance state (2-letter code or full name).' },
+      },
+      required: ['naics'],
+    },
+  },
+};
+
 const PAST_CONTRACTS_TOOL_DEF = {
   type: 'function' as const,
   function: {
@@ -1224,6 +1257,54 @@ const SCHEDULE_MARKET_SEARCH_TOOL_DEF = {
         },
       },
       required: ['name', 'filters'],
+    },
+  },
+};
+
+const COMPANY_PROFILE_TOOL_DEF = {
+  type: 'function' as const,
+  function: {
+    name: 'get_company_profile',
+    description:
+      "What Mindy knows about the caller's OWN company: name, UEI, NAICS, certifications, saved past performance " +
+      '(title, customer, role, period, value, scope), and counts of capabilities and key personnel. Every proposal ' +
+      'and capability-statement draft is grounded in this record. Returns `missing` (what to add next) and, when no ' +
+      'past performance is saved, guidance on what legitimately counts. Free read. A section listed in `unavailable` ' +
+      'could not be read — its count is null, never zero.',
+    parameters: { type: 'object', properties: {} },
+  },
+};
+
+const SAVE_PAST_PERFORMANCE_TOOL_DEF = {
+  type: 'function' as const,
+  function: {
+    name: 'save_past_performance',
+    description:
+      "Save ONE real project to the caller's own company record so proposal and capability-statement drafts can cite it. " +
+      'Federal, state/local, commercial and subcontract work all count when relevant. Interview the user for the facts ' +
+      '(what, for whom, role, when, value, what they did, results, a reference) — never invent, embellish or save an ' +
+      'example project. confirm_real=true is required: the user confirms the company or its key personnel actually did ' +
+      'this work. Free. Adds a row; never overwrites.',
+    parameters: {
+      type: 'object',
+      properties: {
+        title: { type: 'string', description: 'Project or contract name, e.g. "Grounds maintenance, Dayton parks".' },
+        customer: { type: 'string', description: 'Who it was for: agency, city/state, commercial client, or the prime you subcontracted to.' },
+        scope: { type: 'string', description: 'What the company did, 2–4 plain sentences.' },
+        role: { type: 'string', enum: ['prime', 'sub', 'jv_partner', 'key_personnel'], description: 'The company\'s role.' },
+        outcomes: { type: 'string', description: 'Results the user can document. Leave out if none.' },
+        period_start: { type: 'string', description: 'YYYY-MM-DD' },
+        period_end: { type: 'string', description: 'YYYY-MM-DD (omit if ongoing)' },
+        value: { type: 'number', description: 'Contract value in dollars.' },
+        contract_number: { type: 'string' },
+        reference_name: { type: 'string' },
+        reference_title: { type: 'string' },
+        reference_email: { type: 'string' },
+        reference_phone: { type: 'string' },
+        naics_codes: { type: 'array', items: { type: 'string' }, description: 'Optional 2–6 digit NAICS codes for this work.' },
+        confirm_real: { type: 'boolean', description: 'Must be true: the user confirmed this is real work the company did.' },
+      },
+      required: ['title', 'customer', 'scope', 'confirm_real'],
     },
   },
 };
@@ -2117,6 +2198,7 @@ export function listMcpTools(): Array<Record<string, unknown>> {
     IDV_CONTRACTS_TOOL_DEF,
     PAST_CONTRACTS_TOOL_DEF,
     ANNUAL_OBLIGATIONS_TOOL_DEF,
+    NAICS_SPENDING_BY_YEAR_TOOL_DEF,
     MARKET_REPORT_TOOL_DEF,
     CAPABILITY_MATCH_TOOL_DEF,
     PURSUIT_DOSSIER_TOOL_DEF,
@@ -2126,6 +2208,8 @@ export function listMcpTools(): Array<Record<string, unknown>> {
     CRM_CONTACTS_TOOL_DEF,
     SCHEDULE_MARKET_SEARCH_TOOL_DEF,
     LIST_MARKET_SCHEDULES_TOOL_DEF,
+    COMPANY_PROFILE_TOOL_DEF,
+    SAVE_PAST_PERFORMANCE_TOOL_DEF,
     UPDATE_MARKET_SCHEDULE_TOOL_DEF,
     DELETE_MARKET_SCHEDULE_TOOL_DEF,
     CONTRACTOR_AWARD_HISTORY_TOOL_DEF,
@@ -2189,6 +2273,7 @@ export function isMcpTool(name: string): boolean {
     name === 'search_idv_contracts' ||
     name === 'search_past_contracts' ||
     name === 'get_recipient_annual_obligations' ||
+    name === 'get_naics_spending_by_year' ||
     name === 'generate_market_report' ||
     name === 'capability_market_match' ||
     name === 'build_pursuit_dossier' ||
@@ -2198,6 +2283,8 @@ export function isMcpTool(name: string): boolean {
     name === 'add_contacts_to_crm' ||
     name === 'schedule_market_search' ||
     name === 'list_market_schedules' ||
+    name === 'get_company_profile' ||
+    name === 'save_past_performance' ||
     name === 'update_market_schedule' ||
     name === 'delete_market_schedule' ||
     name === 'get_contractor_award_history' ||
@@ -2622,6 +2709,16 @@ async function dispatchMcpTool(
     return { result, credits };
   }
 
+  if (name === 'get_naics_spending_by_year') {
+    const result = (await naicsSpendingByYear({
+      naics: typeof args.naics === 'string' || Array.isArray(args.naics) ? (args.naics as string | string[]) : '',
+      from_fy: typeof args.from_fy === 'number' ? args.from_fy : undefined,
+      to_fy: typeof args.to_fy === 'number' ? args.to_fy : undefined,
+      state: typeof args.state === 'string' ? args.state : undefined,
+    })) as unknown as Record<string, unknown>;
+    return { result, credits };
+  }
+
   if (name === 'search_past_contracts') {
     const result = (await searchPastContracts({
       state: typeof args.state === 'string' ? args.state : undefined,
@@ -2736,6 +2833,19 @@ async function dispatchMcpTool(
           ? (args.bbox as { w: number; s: number; e: number; n: number })
           : undefined,
     })) as unknown as Record<string, unknown>;
+    return { result, credits };
+  }
+
+  if (name === 'get_company_profile') {
+    // Owner comes from the VERIFIED caller — never from args.
+    const result = (await getCompanyProfile({ userEmail: ctx.userEmail, vaultEmail: ctx.vaultEmail })) as unknown as Record<string, unknown>;
+    return { result, credits };
+  }
+
+  if (name === 'save_past_performance') {
+    // Owner comes from the VERIFIED caller — never from args.
+    // Writes only to the caller's own record — never a coach's client workspace (ctx.vaultEmail).
+    const result = (await savePastPerformance({ ...args, userEmail: ctx.userEmail, vaultEmail: undefined })) as unknown as Record<string, unknown>;
     return { result, credits };
   }
 
@@ -3023,8 +3133,29 @@ async function dispatchMcpTool(
   }
 
   if (name === 'get_balance') {
-    const balance = await getBalance(ctx.userEmail);
-    return { result: { balance }, credits };
+    // The balance the next call actually spends (credit-account.ts): a pooled Team member's
+    // calls bill the TEAM pool and never their personal balance, so reporting the personal
+    // balance alone told a funded team "0 credits". Same source as the app's Credits console.
+    const account = await creditAccountFor(ctx.userEmail);
+    if (!account.pool) {
+      // Unchanged shape for everyone not on a Team pool.
+      return { result: { balance: account.personalBalance }, credits };
+    }
+    return {
+      result: {
+        balance: account.spendable,
+        billed_to: 'team_pool',
+        team: {
+          name: account.pool.orgName,
+          balance: account.pool.balance,
+          monthly_credits: account.pool.monthlyCredits,
+          seats: account.pool.seatLimit,
+        },
+        personal_balance: account.personalBalance,
+        note: 'Your tool calls are billed to your team\'s shared credit pool, not your personal balance.',
+      },
+      credits,
+    };
   }
 
   throw new Error(`Unknown MCP tool: ${name}`);

@@ -1,5 +1,5 @@
 /**
- * Benchmark fixtures (tasks/claude-mcp-baseline-benchmark-design.md §1, build step 1). Keeps the prompt set valid and
+ * Benchmark fixtures (tasks/claude-mcp-baseline-benchmark-design.md (planned) §1, build step 1). Keeps the prompt set valid and
  * public-safe, and enforces Decision 3 for help prompts now: every help-register entry routes to its own answer and
  * the near-misses never do.
  */

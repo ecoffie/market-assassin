@@ -47,7 +47,9 @@ export function linkView(r: OwnedReportSummary | SavedReport, origin: string, no
     subject: r.subject,
     client_name: r.client_name,
     created_at: r.created_at,
-    expires_at: r.expires_at ?? null,
+    // null = the column was read and the link genuinely has no expiry. Absent (before the migration, or a legacy
+    // column set) is UNKNOWN: `expiry_known: false` and no `expires_at`, never rendered as "never expires".
+    ...(r.expires_at === undefined ? { expiry_known: false as const } : { expiry_known: true as const, expires_at: r.expires_at }),
     revoked_at: r.revoked_at ?? null,
     status: linkStatus(r, nowMs),
     url: `${origin}/reports/${r.id}`,
