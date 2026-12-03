@@ -11,8 +11,9 @@
  *     SERVER-ISSUED confirmation token. Those tokens do not exist yet (Phase 3), so these
  *     tools are blocked in chat until then. A model-supplied `confirm: true` is never a
  *     confirmation — the executor strips it.
- *   - D1: `generate_market_report` is blocked in chat until the confirmation controls ship.
- *     It stays available through its existing app route and MCP.
+ *   - `generate_market_report` is Ask's packaged market-research path (same engine as MCP —
+ *     Mindy IP, not a Claude host chain). Offered as an allowed write so Ask quality can match
+ *     MCP for comprehensive market reports. Still one write per round.
  *   - Low-risk, reversible, owner-scoped writes (create an alert, rename/pause it) run when
  *     clearly requested, capped at one write per tool round.
  *
@@ -51,6 +52,10 @@ const CHAT_OVERRIDES: Readonly<Record<string, ChatToolPolicy>> = {
     decision: 'allowed_write',
     reason: "Saves a NEW generated document (PDF + Word) to the acting scope's own Vault; never overwrites (a revision is a new version row). Non-billable. Offered only when VAULT_GENERATED_FILES is on for the verified caller.",
   },
+  create_email_draft: {
+    decision: 'allowed_write',
+    reason: "Saves an email DRAFT in the caller's own connected Gmail/Outlook (connected apps Slice B). Never sends: the customer reviews and sends it. Offered only when CONNECTED_APPS is on for the verified caller; scope re-resolved per call.",
+  },
   update_market_schedule: {
     decision: 'allowed_write',
     reason: 'Renames or changes the cadence/enabled state of the session user\'s own alert; reversible.',
@@ -69,10 +74,29 @@ const CHAT_OVERRIDES: Readonly<Record<string, ChatToolPolicy>> = {
     userMessage: 'Adding contacts to your CRM is not available from chat yet.',
   },
   generate_market_report: {
-    decision: 'requires_confirmation',
-    reason: 'D1 (2026-11-13): blocked in chat until confirmation controls ship. Creates a public share link; 100-credit operation on MCP.',
-    userMessage:
-      'Creating a saved market report is not available from chat yet. You can generate one from the Market Report page, and I can still research the market for you here.',
+    decision: 'allowed_write',
+    reason:
+      'Packaged market research (Mindy IP — same generateMarketReport engine as MCP). One-shot sections + hosted deliverable; owner from verified session email. Ask uses this instead of ad-hoc tool scraps → create_document.',
+  },
+
+  // ── Chat-local open-web read (Serper; not an MCP tool) ──
+  search_web: {
+    decision: 'allowed_read',
+    reason: 'Open-web search via Serper for public facts Ask does not store (CRS, bills, GAO, PAE press, 8(a) coverage).',
+  },
+  read_web_page: {
+    decision: 'allowed_read',
+    reason: 'Reads one public page (https, SSRF-guarded, pinned, 3/turn) whose URL came from this turn\'s search results or the customer; research mode only (ASK_MINDY_RESEARCH_MODE).',
+  },
+
+  // ── Chat-local static directory (not an MCP tool yet; catalog change deferred) ──
+  get_lab_supplier_info: {
+    decision: 'allowed_read',
+    reason: 'National-lab supplier directory: static curated file (src/data/national-lab-suppliers.json), official lab/DOE sources only.',
+  },
+  search_dibbs_rfqs: {
+    decision: 'allowed_read',
+    reason: 'Read-only search of the stored DLA DIBBS RFQs (dibbs_rfqs). The sync is off (Apify cost), so every result says in words that the listings are not being updated; no freshness dates.',
   },
 
   // ── Chat-specific exceptions ──

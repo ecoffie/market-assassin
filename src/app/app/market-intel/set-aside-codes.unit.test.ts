@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const src = fs.readFileSync(path.join(__dirname, 'page.tsx'), 'utf8');
+// The dashboard body lives in the shared component (the route and the in-shell tab both render it).
+const src = fs.readFileSync(path.join(__dirname, '../../../components/app/panels/MarketIntelPanel.tsx'), 'utf8');
 const map = src.slice(src.indexOf('const SET_ASIDE_LABELS'), src.indexOf('};', src.indexOf('const SET_ASIDE_LABELS')));
 const codes = [...map.matchAll(/'([A-Za-z0-9]+)':/g)].map(m => m[1]);
 

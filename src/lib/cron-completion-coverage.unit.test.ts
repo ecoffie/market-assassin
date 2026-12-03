@@ -30,6 +30,10 @@ const ROUTES: Array<[string, string]> = [
   ['src/app/api/cron/snapshot-multisite/route.ts', 'snapshot-multisite-nih'],
   ['src/app/api/cron/sync-sam-opportunities/route.ts', 'sync-sam-opportunities-full'],
   ['src/app/api/cron/sync-recompete-contracts/route.ts', 'sync-recompete-contracts'],
+  ['src/app/api/cron/fco-roster-watch/route.ts', 'fco-roster-watch'],
+  // JOB 48 (2026-11-30): stuck "dispatched" with http null since 11-06.
+  ['src/app/api/cron/refresh-dodaac-directory/route.ts', 'refresh-dodaac-directory'],
+  ['src/app/api/cron/enrich-recompete-detail/route.ts', 'enrich-recompete-detail'],
 ];
 
 describe('every newly wired long route reports its own outcome', () => {
@@ -55,7 +59,7 @@ describe('reuse, not a second observability system', () => {
   it('the existing self-report module is unchanged', () => {
     const src = read('src/lib/cron-self-report.ts');
     expect(src).toContain('export async function reportCronOutcome');
-    expect(src).toMatch(/export type CronOutcome = 'success' \| 'error' \| 'partial'/);
+    expect(src).toMatch(/export type CronOutcome = 'success' \| 'error' \| 'partial' \| 'continuing'/);
   });
 });
 
@@ -97,7 +101,8 @@ describe('a shared route cannot report for the wrong job', () => {
 describe('a rehearsal must not speak for the scheduled job', () => {
   it('dry runs do not report an outcome', () => {
     const src = strip(read('src/app/api/cron/sync-gov-buyer-data/route.ts'));
-    expect(src).toMatch(/if \(!dry\) await reportCronOutcome/);
+    expect(src).toMatch(/if \(!dry(?: && [^)]+)?\) await reportCronOutcome/);
+    expect(src).not.toMatch(/if \(dry\) await reportCronOutcome/);
   });
   it('multisite dry runs do not report either', () => {
     const src = strip(read('src/app/api/cron/snapshot-multisite/route.ts'));
