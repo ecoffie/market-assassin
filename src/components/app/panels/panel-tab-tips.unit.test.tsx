@@ -64,7 +64,7 @@ describe('PanelContainer tab tips', () => {
     // Another tab auto-plays; a click on the page outside the hint closes it.
     await render({ activePanel: 'pricing' });
     expect(box()).not.toBeNull();
-    await act(async () => { host.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true })); });
+    await act(async () => { host.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })); });
     expect(box()).toBeNull();
     // Back on Forecasts: remembered, no replay on its own.
     await render();

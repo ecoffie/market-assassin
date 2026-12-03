@@ -191,12 +191,13 @@ export default function TabCoach({ panelId, tips }: { panelId: string; tips: Tab
   const anchor = open && !onTip && highlightAllowed ? steps[index]?.anchor : undefined;
   const target = anchor && measured && measured.anchor === anchor ? measured.box : null;
 
-  const finish = useCallback(() => {
+  const finish = useCallback((opts?: { fromOutsideClick?: boolean }) => {
     const hadFocus = !!(boxRef.current && boxRef.current.contains(document.activeElement));
     writeDone(panelId);
     setPhase('closed');
-    // Keep keyboard users in place: focus goes to the "?" button, never lost to <body>.
-    if (hadFocus) requestAnimationFrame(() => replayRef.current?.focus());
+    // Keep keyboard users in place: focus goes to the "?" button, never lost to <body>. Not after a click
+    // outside the card: the person just clicked something else (e.g. a search box), and focus belongs there.
+    if (hadFocus && !opts?.fromOutsideClick) requestAnimationFrame(() => replayRef.current?.focus());
   }, [panelId]);
 
   const next = useCallback(() => {
@@ -288,19 +289,21 @@ export default function TabCoach({ panelId, tips }: { panelId: string; tips: Tab
   }, [open, onTip, finish, next]);
 
   // Click outside the card closes it (remembered, like Skip). The overlay is pointer-events:none, so the
-  // press lands on the page; capture phase, so a panel that stops propagation cannot keep the coach open.
+  // click lands on the page; capture phase, so a panel that stops propagation cannot keep the coach open.
+  // `click`, not `pointerdown`: a touch scroll starts with a pointerdown but never clicks, so scrolling the
+  // page on a phone leaves the hint open.
   useEffect(() => {
     if (!open) return;
-    const onPointerDown = (e: Event) => {
+    const onOutsideClick = (e: Event) => {
       const t = e.target;
       if (!(t instanceof Node)) return;
       if (boxRef.current?.contains(t) || replayRef.current?.contains(t)) return;
       const highlighted = anchor ? findTabCoachAnchor(anchor, boxRef.current) : null;
       if (highlighted && highlighted.contains(t)) return; // doing the step keeps the hint
-      finish();
+      finish({ fromOutsideClick: true });
     };
-    document.addEventListener('pointerdown', onPointerDown, true);
-    return () => document.removeEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('click', onOutsideClick, true);
+    return () => document.removeEventListener('click', onOutsideClick, true);
   }, [open, anchor, finish]);
 
   if (phase === null) return null;
@@ -403,7 +406,7 @@ export default function TabCoach({ panelId, tips }: { panelId: string; tips: Tab
             </span>
             <button
               type="button"
-              onClick={finish}
+              onClick={() => finish()}
               aria-label="Close"
               title="Close"
               data-testid="tab-coach-close"
@@ -422,7 +425,7 @@ export default function TabCoach({ panelId, tips }: { panelId: string; tips: Tab
           {!onTip && (
             <button
               type="button"
-              onClick={finish}
+              onClick={() => finish()}
               data-testid="tab-coach-skip"
               className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${COACH_CLASSES.skip}`}
             >
@@ -432,7 +435,7 @@ export default function TabCoach({ panelId, tips }: { panelId: string; tips: Tab
           <button
             ref={nextRef}
             type="button"
-            onClick={onTip ? finish : next}
+            onClick={onTip ? () => finish() : next}
             data-testid="tab-coach-next"
             className={`${COACH_CLASSES.next} rounded-lg px-4 py-1.5 text-xs font-semibold transition-colors`}
           >
