@@ -24,6 +24,9 @@
  *  - Always dismissible (customer onboarding call, 2026-12-01: users were stuck pressing Next): an X on every
  *    step and the Tip screen, and a click anywhere outside the card closes it too. A click on the highlighted
  *    element (doing the step) or the "?" button does not. Every way out is remembered like Skip.
+ *    Known limits, by design: on the iframe tabs (TAB_TIPS_IFRAME_PANELS) a press inside the iframe never reaches
+ *    this document, so an outside click does not close the card there (the X and Esc still do); and any stray press
+ *    outside the card, the page scrollbar included, counts as Skip for that tab (the "?" button brings it back).
  */
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
