@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ADVANCEMENT_RECORD_SINCE, classifyAdvancement, decodeAdvancement, dodLagDays, dodLagDetail, DOD_LAG_CAP_DAYS, encodeAdvancement, type AwardsIngestAdvancement } from './advancement';
 import { decodeAwardsIngestClocks, encodeAwardsIngestClocks } from './clocks';
 
@@ -78,6 +78,9 @@ describe('the DoD alert states what is known (today: 126 days → ~36 excess)', 
 });
 
 describe('missing_record: a stamped run that left no advancement record is never silent (Grok datacore on #2699)', () => {
+  // The clock is frozen: every `now` below is passed explicitly, and nothing may read the wall clock.
+  beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2026-12-07T12:00:00.000Z')); });
+  afterEach(() => { vi.useRealTimers(); });
   const at = (d: string) => new Date(`${d}T12:00:00.000Z`);
   const stamped = (mergedAt: string) => ({ mergedAt });
   it('first stamped run after the record shipped, no record stored → missing_record (the case that was silent)', () => {
