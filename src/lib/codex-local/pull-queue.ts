@@ -218,3 +218,27 @@ export function minimalEnv(parent: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   }
   return out;
 }
+
+/** How long a lock directory may exist with no pid file before it counts as abandoned rather than still starting. */
+export const LOCK_INIT_GRACE_MS = 30_000;
+
+/**
+ * Decide whether an existing lock still blocks a new run. A lock directory with no pid yet is a run that is still
+ * starting (it creates the directory, then writes its pid), so it is busy until the grace period passes; treating
+ * a missing pid as "dead owner" let two runs delete each other's lock.
+ */
+export function lockVerdict(input: { pid: number | null; ownerAlive: boolean; ageMs: number }): 'busy' | 'stale' {
+  if (input.pid === null) return input.ageMs < LOCK_INIT_GRACE_MS ? 'busy' : 'stale';
+  return input.ownerAlive ? 'busy' : 'stale';
+}
+
+/** The comment posted on a refused issue. Recovery must clear the refusal label, or `decide()` skips the issue forever. */
+export function refusalComment(issueNumber: number, reason: string): string {
+  return [
+    `CODEX LOCAL JOB ${issueNumber} refused`,
+    '',
+    `The pull queue did not run this issue: ${reason}`,
+    '',
+    `To try again: fix the issue text, remove the \`${REFUSED_LABEL}\` label, and add the \`${QUEUE_LABEL}\` label. With both the refusal label and a fixed text still present the issue is skipped.`,
+  ].join('\n');
+}

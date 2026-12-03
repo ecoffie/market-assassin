@@ -15,12 +15,12 @@
  * Exit codes: 0 nothing to do or job finished · 1 a job failed · 2 setup problem, nothing ran.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
   DEFAULT_DAILY_CAP, DONE_LABEL, FAILED_LABEL, JOB_TIMEOUT_MS, QUEUE_LABEL, REFUSED_LABEL, RUNNING_LABEL,
-  buildPrompt, dailyCapReached, formatResultComment, minimalEnv, parseAllowedAuthors, planRun, type QueueIssue,
+  buildPrompt, dailyCapReached, formatResultComment, lockVerdict, minimalEnv, parseAllowedAuthors, planRun, refusalComment, type QueueIssue,
 } from '../../src/lib/codex-local/pull-queue';
 
 const REPO = process.env.CODEX_LOCAL_REPO || 'ecoffie/market-assassin';
@@ -62,24 +62,34 @@ function checkCodexCli(): void {
 
 function acquireLock(): boolean {
   mkdirSync(STATE_DIR, { recursive: true });
-  try {
-    mkdirSync(LOCK_DIR);
-  } catch {
-    const pidFile = join(LOCK_DIR, 'pid');
-    const pid = existsSync(pidFile) ? Number(readFileSync(pidFile, 'utf8')) : NaN;
-    let alive = false;
-    if (Number.isInteger(pid) && pid > 0) {
-      try { process.kill(pid, 0); alive = true; } catch { alive = false; }
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      mkdirSync(LOCK_DIR);
+      writeFileSync(join(LOCK_DIR, 'pid'), String(process.pid));
+      return true;
+    } catch {
+      const pidFile = join(LOCK_DIR, 'pid');
+      let pid: number | null = null;
+      if (existsSync(pidFile)) {
+        const n = Number(readFileSync(pidFile, 'utf8'));
+        pid = Number.isInteger(n) && n > 0 ? n : null;
+      }
+      let ownerAlive = false;
+      if (pid !== null) { try { process.kill(pid, 0); ownerAlive = true; } catch { ownerAlive = false; } }
+      let ageMs = 0;
+      try { ageMs = Date.now() - statSync(LOCK_DIR).mtimeMs; } catch { /* the lock vanished: retry the mkdir */ }
+      if (lockVerdict({ pid, ownerAlive, ageMs }) === 'busy') return false;
+      rmSync(LOCK_DIR, { recursive: true, force: true });   // abandoned; the loop retries once
     }
-    if (alive) return false;
-    rmSync(LOCK_DIR, { recursive: true, force: true });
-    mkdirSync(LOCK_DIR);
   }
-  writeFileSync(join(LOCK_DIR, 'pid'), String(process.pid));
-  return true;
+  return false;
 }
 
+/** Remove the lock only if it is ours, so a late finisher never deletes another run's lock. */
 function releaseLock(): void {
+  try {
+    if (Number(readFileSync(join(LOCK_DIR, 'pid'), 'utf8')) !== process.pid) return;
+  } catch { return; }
   rmSync(LOCK_DIR, { recursive: true, force: true });
 }
 
@@ -128,7 +138,8 @@ function removeLabel(n: number, name: string): void {
   try { gh(['api', '-X', 'DELETE', `repos/${REPO}/issues/${n}/labels/${encodeURIComponent(name)}`]); } catch { /* already gone */ }
 }
 
-function main(): void {
+/** Everything that reads the queue, checks the cap, claims a job and runs it. Called ONLY while the lock is held (or in --dry). */
+function runUnderLock(): void {
   const repoDir = resolve(arg('--repo-dir') || process.cwd());
   const cap = Number(arg('--max-per-day') || DEFAULT_DAILY_CAP);
   const allowed = parseAllowedAuthors(process.env.CODEX_LOCAL_ALLOWED_AUTHORS);
@@ -141,7 +152,7 @@ function main(): void {
     log(`#${r.issue.number} refused: ${r.reason}`);
     if (!DRY) {
       ensureLabels();
-      comment(r.issue.number, `CODEX LOCAL JOB ${r.issue.number} refused\n\nThe pull queue did not run this issue: ${r.reason}\n\nFix the issue text and re-add the \`${QUEUE_LABEL}\` label to try again.`);
+      comment(r.issue.number, refusalComment(r.issue.number, r.reason));
       addLabel(r.issue.number, REFUSED_LABEL);
       removeLabel(r.issue.number, QUEUE_LABEL);
     }
@@ -153,7 +164,6 @@ function main(): void {
   if (DRY) { log(`DRY: would run #${issue.number} (${plan.next.spec.tier}, ${plan.next.spec.mode}): ${issue.title}`); return; }
 
   checkCodexCli();
-  if (!acquireLock()) { log('another run is in progress; exiting'); return; }
   const startedAt = new Date();
   let worktree = '';
   let exit = 0;
@@ -195,9 +205,22 @@ function main(): void {
     if (worktree) {
       try { execFileSync('git', ['-C', repoDir, 'worktree', 'remove', '--force', worktree], { stdio: 'ignore' }); } catch { rmSync(worktree, { recursive: true, force: true }); }
     }
+  }
+  process.exitCode = exit;
+}
+
+/**
+ * The lock is taken BEFORE the queue is read, the cap checked and a job planned, so two overlapping runs cannot both
+ * act on the same stale plan (Codex P2 on #2928). The plan and the cap are always evaluated under the lock.
+ */
+function main(): void {
+  if (DRY) { runUnderLock(); return; }
+  if (!acquireLock()) { log('another run is in progress; exiting'); return; }
+  try {
+    runUnderLock();
+  } finally {
     releaseLock();
   }
-  process.exit(exit);
 }
 
 main();

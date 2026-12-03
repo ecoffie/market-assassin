@@ -19,7 +19,7 @@ What to look at, in plain words. Example: run `git rev-parse origin/main` and `n
 ```
 
 Only `LOW` or `MEDIUM` and only `read-only` are accepted. Anything else is refused with a comment and the label
-`codex-local-refused`. After a run the issue carries `codex-local-done` or `codex-local-failed`; a job never runs twice.
+`codex-local-refused`. To retry after fixing the text, remove `codex-local-refused` and add `codex-local` again. After a run the issue carries `codex-local-done` or `codex-local-failed`; a job never runs twice.
 
 ## What is enforced in code (not in a prompt)
 

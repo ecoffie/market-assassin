@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DONE_LABEL, MAX_BODY_CHARS, QUEUE_LABEL, REFUSED_LABEL, RUNNING_LABEL,
-  buildPrompt, dailyCapReached, decide, formatResultComment, minimalEnv, parseAllowedAuthors, parseJobSpec, planRun, redact,
+  buildPrompt, dailyCapReached, decide, formatResultComment, lockVerdict, LOCK_INIT_GRACE_MS, minimalEnv, parseAllowedAuthors, parseJobSpec, planRun, redact, refusalComment,
   type QueueIssue,
 } from './pull-queue';
 
@@ -178,5 +178,30 @@ describe('queue label constants', () => {
   it('refused jobs are marked so they never re-fire', () => {
     expect(REFUSED_LABEL).toBe('codex-local-refused');
     expect(decide(issue({ labels: [REFUSED_LABEL] }), ALLOWED).kind).toBe('skip');
+  });
+});
+
+describe('lockVerdict (Codex P2 on #2928: a lock with no pid yet is still starting)', () => {
+  it('a live owner blocks; a dead owner is stale', () => {
+    expect(lockVerdict({ pid: 123, ownerAlive: true, ageMs: 1_000_000 })).toBe('busy');
+    expect(lockVerdict({ pid: 123, ownerAlive: false, ageMs: 0 })).toBe('stale');
+  });
+  it('a lock with no pid yet is busy during the grace period and stale only after it', () => {
+    expect(lockVerdict({ pid: null, ownerAlive: false, ageMs: 100 })).toBe('busy');
+    expect(lockVerdict({ pid: null, ownerAlive: false, ageMs: LOCK_INIT_GRACE_MS - 1 })).toBe('busy');
+    expect(lockVerdict({ pid: null, ownerAlive: false, ageMs: LOCK_INIT_GRACE_MS })).toBe('stale');
+  });
+});
+
+describe('refusalComment (Codex P2 on #2928: recovery must clear the refusal label)', () => {
+  it('tells the user to remove the refusal label and add the queue label', () => {
+    const c = refusalComment(9, 'tier "HIGH" is not allowed.');
+    expect(c.split('\n')[0]).toBe('CODEX LOCAL JOB 9 refused');
+    expect(c).toContain('remove the `codex-local-refused` label');
+    expect(c).toContain('add the `codex-local` label');
+  });
+  it('the recovery it describes actually works: with the refusal label gone and the queue label back, decide() runs it', () => {
+    expect(decide(issue({ labels: [QUEUE_LABEL, REFUSED_LABEL] }), ALLOWED).kind).toBe('skip');
+    expect(decide(issue({ labels: [QUEUE_LABEL] }), ALLOWED).kind).toBe('run');
   });
 });
