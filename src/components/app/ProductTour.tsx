@@ -35,7 +35,7 @@ const STEPS: TourStep[] = [
   {
     panel: 'pipeline',
     element: '[data-tour="nav-pipeline"]',
-    title: 'My Pursuits — what you\'re working',
+    title: 'Pipeline — what you\'re working',
     description: 'Everything you Track moves through these stages: tracking → pursuing → bidding → submitted. This is your bid pipeline.',
   },
   {

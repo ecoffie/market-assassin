@@ -24,6 +24,7 @@ import { SUBPAGE_APP_SHELL_CSS, applyAppShell, isAppShellRequest } from '../app-
 import { LOGIN_MODAL_CSS, LOGIN_MODAL_HTML, LOGIN_MODAL_JS } from '../login-modal';
 import { MAPS_HOME_PATH } from '@/lib/mindy/maps-home';
 import { ACCOUNT_MENU_CSS, ACCOUNT_MENU_HTML, ACCOUNT_MENU_JS } from '../account-menu';
+import { MAP_DIALOG_SCRIPT } from '../map-dialog';
 import { PURSUIT_COLLAB_CSS, PURSUIT_COLLAB_JS } from '../pursuit-collab';
 
 export const dynamic = 'force-dynamic';
@@ -1361,7 +1362,7 @@ const PAGE = `<!DOCTYPE html><html lang="en" class="mindy-map"><head>
     fetch('/api/pipeline',{method:'PATCH',headers:hdrs(),body:JSON.stringify(payload)})
       .then(function(r){ return r.json().catch(function(){return {};}).then(function(d){ return {ok:r.ok,d:d}; }); })
       .then(function(res){
-        if(!res.ok || (res.d&&res.d.error)){ alert('Couldn\\u2019t update this pursuit ('+((res.d&&res.d.error)||res.ok===false&&'server error')+'). Try again.'); return; }
+        if(!res.ok || (res.d&&res.d.error)){ window.__mdNotice('Couldn\\u2019t update this pursuit', ((res.d&&res.d.error)||'Server error')+'. Try again.'); return; }
         // GROUNDED analytics: emit only AFTER the PATCH genuinely succeeded. The pre-update row still
         // carries the journey key (notice_id/id). One generic stage_changed + one specific outcome so
         // both the funnel and the win/loss analytics work.
@@ -1380,21 +1381,22 @@ const PAGE = `<!DOCTYPE html><html lang="en" class="mindy-map"><head>
         var p=pursuitById(id); if(p){ for(var k in updates){ if(updates.hasOwnProperty(k)) p[k]=updates[k]; } if(res.d&&res.d.updated_at) p.updated_at=res.d.updated_at; }
         render();
       })
-      .catch(function(){ alert('Couldn\\u2019t reach the server. Try again shortly.'); });
+      .catch(function(){ window.__mdNotice('Couldn\\u2019t reach the server', 'Try again shortly.'); });
   }
   function deletePursuit(id, title){
     fetch('/api/pipeline',{method:'DELETE',headers:hdrs(),body:JSON.stringify({ id:id, user_email:em })})
       .then(function(r){ return r.json().catch(function(){return {};}).then(function(d){ return {ok:r.ok,d:d}; }); })
       .then(function(res){
-        if(!res.ok || (res.d&&res.d.error)){ alert('Couldn\\u2019t remove this pursuit. Try again.'); return; }
+        if(!res.ok || (res.d&&res.d.error)){ window.__mdNotice('Couldn\\u2019t remove this pursuit', 'Try again.'); return; }
         ALL=ALL.filter(function(x){ return String(x.id)!==String(id); });   // drop it locally
         render();
       })
-      .catch(function(){ alert('Couldn\\u2019t reach the server. Try again shortly.'); });
+      .catch(function(){ window.__mdNotice('Couldn\\u2019t reach the server', 'Try again shortly.'); });
   }
 })();
 </script>
 ${ACCOUNT_MENU_JS}
+${MAP_DIALOG_SCRIPT}<script>window.__mdNotice=function(title,msg){ if(typeof window.__mdDialog==='function'){ window.__mdDialog({title:title,message:msg||'',okLabel:'OK',hideCancel:true},function(){}); } else { alert(msg?title+' '+msg:title); } };</script>
 ${LOGIN_MODAL_HTML}${LOGIN_MODAL_JS}${'<script>'}window.__mapsSignIn=function(){var stale=false;try{stale=!!localStorage.getItem('mi_beta_email')&&!localStorage.getItem('mi_beta_auth_token');}catch(e){}var phrase=stale?'continue where you left off':'see your pursuits';if(typeof window.openSignInModal==='function'){window.openSignInModal(phrase,function(){location.reload();});}else{location.href='/app?next='+encodeURIComponent('/opportunity-map/pursuits');}return false;};${'</script>'}</body></html>`;
 
 export async function GET(request?: NextRequest) {

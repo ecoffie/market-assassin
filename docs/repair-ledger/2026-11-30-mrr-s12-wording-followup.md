@@ -1,0 +1,3 @@
+| Date | Area | Fix | Proof anchor | Verified | Status |
+|---|---|---|---|---|---|
+| 2026-11-30 | Market research / §12 wording | Follow-up to #2809 (Reviewer A nit + Design & Output wording). The failed / degraded Rule of Two reads "Not determined. The small-business market lookup did not complete..." with a "No set-aside recommendation can be made from this report" recommendation. The remaining capable-company and designation reasons are plain prose with no em dashes, UEI/familyKey or "parent-deduplicated" wording; one §15 string likewise. | `The small-business market lookup did not complete` → `src/lib/mrr/section-12-rule-of-two.ts` | `section-12-rule-of-two.unit.test.ts` | ACTIVE |

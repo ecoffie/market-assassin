@@ -136,7 +136,9 @@ describe('help-answers: content rules', () => {
     expect(HELP_ENTRIES.write_proposal.offer?.name).toBe('draft_proposal');
     expect(HELP_ENTRIES.cancel_subscription.answer).toContain('**Manage / cancel**');
     expect(HELP_ENTRIES.cancel_subscription.answer).toContain('(https://getmindy.ai/account/cancel)');
-    expect(HELP_ENTRIES.cancel_subscription.answer).toContain('**Manage or cancel subscription**');
+    // The account menu has no cancel row since 2026-12-03 (five items); the route is Settings, Billing & credits.
+    expect(HELP_ENTRIES.cancel_subscription.answer).toContain('**Settings**, then **Billing & credits**');
+    expect(HELP_ENTRIES.cancel_subscription.answer).not.toContain('Manage or cancel subscription');
   });
 });
 
@@ -319,10 +321,10 @@ describe('security help answers (Eric, 2026-11-28: lead with what Mindy HAS; a l
     expect(e.answer).toContain('Mindy reads only the files you pick, when you ask a question about them.');
   });
   it('trust page link and the trust page\'s own contact address, never an invented email', () => {
-    const trust = readFileSync(join(process.cwd(), 'src/app/app/trust/page.tsx'), 'utf8');
+    const trust = readFileSync(join(process.cwd(), 'src/lib/public-site/trust-content.ts'), 'utf8');
     expect(trust).toContain('admin@getmindy.ai');
     for (const x of all) {
-      expect(x.answer).toContain('[the trust page](https://getmindy.ai/app/trust)');
+      expect(x.answer).toContain('[the trust page](https://getmindy.ai/trust)');
       expect(x.answer.match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g) || []).toEqual(['admin@getmindy.ai']);
     }
   });

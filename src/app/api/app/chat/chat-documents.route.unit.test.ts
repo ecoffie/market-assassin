@@ -20,6 +20,8 @@ const state = vi.hoisted(() => ({
   docLoads: [] as Array<{ sessionId: string; ownerEmail: string }>,
   docs: [] as Array<Record<string, unknown>>,
   docsFail: null as null | 'unavailable' | 'error',
+  pickLoads: [] as Array<{ ids: string[]; ownerEmail: string }>,
+  picked: [] as Array<Record<string, unknown>>,
   plannerMessages: [] as Array<Array<{ role: string; content: string }>>,
   answerMessages: [] as Array<Array<{ role: string; content: string }>>,
   inserts: [] as Array<{ table: string; row: Record<string, unknown> }>,
@@ -47,6 +49,10 @@ vi.mock('@/lib/vault/chat-store', async (orig) => ({
     state.docLoads.push(scope);
     if (state.docsFail) return { ok: false, reason: state.docsFail, message: 'x' };
     return { ok: true, value: state.docs };
+  },
+  loadVaultDocumentTextsByIds: async (_db: unknown, scope: { ids: string[]; ownerEmail: string }) => {
+    state.pickLoads.push(scope);
+    return { ok: true, value: state.picked };
   },
 }));
 
@@ -86,7 +92,7 @@ const doc = (over: Record<string, unknown> = {}) => ({
 
 beforeEach(() => {
   state.scope = 'own'; state.sessions = { [SID]: ME, [OTHER_SID]: 'someone@else.com' };
-  state.docLoads = []; state.docs = [doc()]; state.docsFail = null;
+  state.docLoads = []; state.docs = [doc()]; state.docsFail = null; state.pickLoads = []; state.picked = [];
   state.plannerMessages = []; state.answerMessages = []; state.inserts = [];
   vi.stubEnv('VAULT_ASK_MINDY_UPLOADS', 'true');
   vi.stubEnv('OPENAI_API_KEY', 'ok'); vi.stubEnv('GROQ_API_KEY', 'gk');
@@ -224,5 +230,49 @@ describe('Ask Mindy reads the conversation\'s uploaded documents', () => {
     expect(res.status).toBe(200);
     expect(state.answerMessages).toHaveLength(1);
     expect(answerSystem()).not.toContain('UPLOADED_DOCUMENT');
+  });
+});
+
+describe('Use a file from My Documents: picked Vault documents ride with the question', () => {
+  const CAP = '11111111-2222-4333-8444-555555555555';
+  const capStatement = { ...doc({ id: CAP, filename: 'Capability Statement 2026.pdf', extracted_text: 'EFS Digital core competencies: zero trust architecture, cloud migration.' }) };
+
+  it('picked ids are read for the acting-scope owner and reach the answer as a fenced document', async () => {
+    state.docs = [];
+    state.picked = [capStatement];
+    await ask({ vaultDocuments: [CAP, 'not-a-uuid', CAP] });
+    expect(state.pickLoads).toEqual([{ ids: [CAP], ownerEmail: ME }]);
+    const sys = answerSystem();
+    expect(sys).toContain('<<<UPLOADED_DOCUMENT name="Capability Statement 2026.pdf"');
+    expect(sys).toContain('zero trust architecture');
+    expect(sys).toContain('picked from My Documents');
+  });
+
+  it('a coach working as a client reads the CLIENT\'s Vault for picks', async () => {
+    state.scope = 'client';
+    state.picked = [capStatement];
+    await ask({ vaultDocuments: [CAP] });
+    expect(state.pickLoads).toEqual([{ ids: [CAP], ownerEmail: CLIENT_EMAIL }]);
+  });
+
+  it('picks and this conversation\'s uploads are both read; the same document is not read twice', async () => {
+    state.docs = [doc()];
+    state.picked = [capStatement, doc()];
+    await ask({ vaultDocuments: [CAP] });
+    const sys = answerSystem();
+    expect((sys.match(/<<<UPLOADED_DOCUMENT name="rfp-section-l.pdf"/g) || []).length).toBe(1);
+    expect(sys).toContain('<<<UPLOADED_DOCUMENT name="Capability Statement 2026.pdf"');
+  });
+
+  it('no picks, junk only, an unresolved workspace or the flag off: nothing is read', async () => {
+    await ask({ vaultDocuments: ['x', 42, null] });
+    expect(state.pickLoads).toEqual([]);
+    state.scope = 'unavailable';
+    await ask({ vaultDocuments: [CAP] });
+    expect(state.pickLoads).toEqual([]);
+    state.scope = 'own';
+    vi.stubEnv('VAULT_ASK_MINDY_UPLOADS', '');
+    await ask({ vaultDocuments: [CAP] });
+    expect(state.pickLoads).toEqual([]);
   });
 });

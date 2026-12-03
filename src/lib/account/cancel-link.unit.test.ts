@@ -1,6 +1,5 @@
 /**
- * Cancelling must be easy (Eric, 2026-11-27): a "Manage or cancel subscription" row in the shared account menu
- * (/app and every Map page), and one stable address, getmindy.ai/account/cancel, that support and Ask Mindy can
+ * Cancelling must be easy (Eric, 2026-11-27): one stable address, getmindy.ai/account/cancel, that support and Ask Mindy can
  * quote. Signed in: Settings, Billing. Signed out or expired: sign in, then back to Billing.
  */
 import { describe, it, expect } from 'vitest';
@@ -60,15 +59,18 @@ describe('/account/cancel', () => {
   });
 });
 
-describe('account menu: Manage or cancel subscription', () => {
+describe('account menu: cancelling goes through Settings', () => {
+  // Owner, 2026-12-03: the account menu is exactly five items, so the separate "Manage or cancel
+  // subscription" row left it. Cancelling stays one stable address (/account/cancel, above) and the
+  // menu's Settings item opens the Settings panel, whose Billing card has "Manage / cancel".
   const rows = (html: string) => Array.from(html.matchAll(/<a href="([^"]+)"[^>]*role="menuitem"[^>]*>([\s\S]*?)<\/a>/g))
     .map((m) => ({ href: m[1], text: m[2].replace(/<[^>]+>/g, '').trim() }));
 
   for (const [name, html] of [['Map menu', ACCOUNT_MENU_HTML], ['signed-in /app menu', accountMenuHtml({ email: 'pat@example.com' })]] as const) {
-    it(`${name} has one plain row straight to Settings, Billing, always visible`, () => {
-      const r = rows(html).filter((x) => x.text === 'Manage or cancel subscription');
-      expect(r).toEqual([{ href: '/app?panel=settings&section=billing', text: 'Manage or cancel subscription' }]);
-      expect(html).toMatch(/id="mindyAcctCancel" role="menuitem" style="box-sizing:border-box">/); // never display:none
+    it(`${name} has no separate cancel row, and Settings goes to the Settings panel`, () => {
+      expect(rows(html).filter((x) => x.text === 'Manage or cancel subscription')).toEqual([]);
+      expect(html).not.toContain('id="mindyAcctCancel"');
+      expect(rows(html)).toContainEqual({ href: '/app?panel=settings', text: 'Settings' });
     });
   }
 
