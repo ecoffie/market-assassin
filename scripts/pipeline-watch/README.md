@@ -53,3 +53,5 @@ then `launchctl load` it:
 ```
 
 Stop it with `launchctl unload`. Add the `no-watch` label to a PR to exclude it. Needs the Mac on and `gh` signed in.
+
+**Notes (Grok MRR review of #2938):** PR titles are untrusted, so every at-sign is removed from a title before it goes into a nudge or the summary. Bot comments (Vercel, Codex) never count as a PR moving after an approval. A re-handoff at the same head with no push wakes no reviewer; the watcher does not flag that yet.

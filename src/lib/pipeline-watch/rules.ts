@@ -108,7 +108,9 @@ export function latestReviewAtHead(pr: WatchPr): WatchComment | null {
   return rs.length ? rs[rs.length - 1] : null;
 }
 
-const CHANGES_VERDICT = /(?:^|\n)\s*(?:#{1,3}\s*[^\n]*|[*_]*verdict[*_]*\s*:?\s*[*_]*\s*[^\n]*?)(?<!\bnot\s)(?<!\bno\s)\b(?:needs changes|needs work|changes requested|blocked)\b/i;
+// A request for changes is an explicit verdict: a Verdict line, a heading that contains "verdict", or Max's "## Max:" heading.
+// A heading that merely mentions the word elsewhere ("Merge blocked until the base lands", "## Blocked: none") is not one.
+const CHANGES_VERDICT = /(?:^|\n)\s*(?:#{1,3}\s*(?:max:|[^\n]*verdict)[^\n]*?|[*_]*verdict[*_]*\s*:?\s*[*_]*\s*[^\n]*?)(?<!\bnot\s)(?<!\bno\s)\b(?:needs changes|needs work|changes requested|blocked)\b/i;
 
 /** True only for an explicit verdict (a heading or a Verdict line saying needs changes / blocked), never for "no required changes". */
 export function asksForChanges(c: WatchComment): boolean {
@@ -198,7 +200,7 @@ export function evaluate(pr: WatchPr, now: Date): Finding[] {
   const lastApproval = approvals[approvals.length - 1];
   if (lastApproval && asking.length === 0) {
     const age = hours(lastApproval.createdAt, now);
-    const moved = pr.comments.some((c) => c.createdAt > lastApproval.createdAt && !c.body.includes('<!-- pipeline-watch:'));
+    const moved = pr.comments.some((c) => c.createdAt > lastApproval.createdAt && !c.body.includes('<!-- pipeline-watch:') && !(c.author ?? '').endsWith('[bot]'));
     if (age >= THRESHOLDS.approvedHours && !moved) {
       out.push({ ...base, rule: 'approved-not-advanced', ageHours: age, who: 'Max', detail: `approved at head ${head} ${Math.floor(age)}h ago and nothing has happened since. LOW/MEDIUM: put it on the train. HIGH: confirm a second independent review, then surface it for the owner's OK on this exact SHA.` });
     }
@@ -244,14 +246,19 @@ export function recentlyNudged(pr: WatchPr, f: Finding, now: Date): boolean {
 }
 
 /** One comment per PR per run, addressed to the lane reviewer when a review is owed, otherwise to the release controller. No model, no at-signs. */
+/** A PR title is untrusted text. Remove every at-sign so a title can never carry the Codex trigger (or any mention) into a nudge or the summary. */
+export function safeTitle(t: string): string {
+  return t.replace(/@/g, '').replace(/\s+/g, ' ').trim();
+}
+
 export function formatNudge(findings: Finding[]): string {
   const f0 = findings[0];
   const lines = findings.map((f) => `- **${f.rule}**: ${f.detail}`);
   // A reviewer who owes a review is addressed in the exact form Grok sessions accept: "Assignment for <reviewer> —".
   const owed = findings.find((f) => f.rule === 'ready-unreviewed' && /^(Grok (datacore|MRR)|Reviewer [AB])$/.test(f.who));
   const opener = owed
-    ? `Assignment for ${owed.who} — independent review of #${f0.pr} (${f0.title}) at its current head ${owed.head}. It has waited ${Math.floor(owed.ageHours)}h with no review at this head. Post "## Independent review (${owed.who})" naming the full head SHA, or say on the PR why you cannot:`
-    : `Max — pipeline watch on #${f0.pr} (${f0.title}):`;
+    ? `Assignment for ${owed.who} — independent review of #${f0.pr} (${safeTitle(f0.title)}) at its current head ${owed.head}. It has waited ${Math.floor(owed.ageHours)}h with no review at this head. Post "## Independent review (${owed.who})" naming the full head SHA, or say on the PR why you cannot:`
+    : `Max — pipeline watch on #${f0.pr} (${safeTitle(f0.title)}):`;
   return [
     opener,
     '',
@@ -269,7 +276,7 @@ export function formatSummary(findings: Finding[], now: Date, queueStuck: number
   }
   const rows = findings
     .sort((a, b) => b.ageHours - a.ageHours)
-    .map((f) => `| #${f.pr} | ${f.rule} | ${f.who} | ${Math.floor(f.ageHours)}h | ${f.title.replace(/\|/g, '/').slice(0, 70)} |`);
+    .map((f) => `| #${f.pr} | ${f.rule} | ${f.who} | ${Math.floor(f.ageHours)}h | ${safeTitle(f.title).replace(/\|/g, '/').slice(0, 70)} |`);
   const table = rows.length ? ['| PR | Rule | Waiting on | Age | Title |', '|---|---|---|---|---|', ...rows].join('\n') : '';
   const q = queueStuck.length ? `\n\nCodex Local pull-queue jobs stuck in running: ${queueStuck.map((n) => `#${n}`).join(', ')}.` : '';
   return `${stamp}. Limits: unreviewed ${THRESHOLDS.unreviewedHours}h, no lane ${THRESHOLDS.noLaneHours}h, open change ${THRESHOLDS.requiredChangeHours}h.\n\n${table}${q}`;

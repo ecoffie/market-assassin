@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CODEX_BOT, THRESHOLDS, approves, asksForChanges, codexAnswered, evaluate, isHandoff, formatNudge, formatSummary, handoffTime, inPipeline, isReviewAtHead, laneOf, latestCodexState,
-  marker, nudgeKey, recentlyNudged, recordNudge, reviewerFor, shouldNudge, type Finding, type WatchComment, type WatchPr,
+  marker, nudgeKey, safeTitle, recentlyNudged, recordNudge, reviewerFor, shouldNudge, type Finding, type WatchComment, type WatchPr,
 } from './rules';
 
 const NOW = new Date('2026-12-03T20:00:00Z');
@@ -99,7 +99,7 @@ describe('evaluate', () => {
 });
 
 describe('nudge pacing', () => {
-  const f: Finding = { rule: 'ready-unreviewed', pr: 100, title: 't', head: HEAD.slice(0, 8), ageHours: 5, lane: 'lane:data', who: 'Grok datacore', detail: 'd' };
+  const f: Finding = { rule: 'ready-unreviewed', pr: 100, title: 't', head: HEAD.slice(0, 8), ageHours: 5, lane: 'lane:data', who: 'Reviewer B', detail: 'd' };
   it('nudges first, then waits 6 hours, then stops after 3', () => {
     let s = {};
     expect(shouldNudge(f, s, NOW)).toBe(true);
@@ -270,5 +270,30 @@ describe('workflow continuity: every review leads to an action', () => {
   it('an approval at an OLDER head does not count at the new head', () => {
     const old = c(5, '## Independent review (Reviewer B)\nHead `deadbeef`.\n**Verdict:** APPROVED');
     expect(evaluate(pr({ comments: [old, handoff(3)] }), NOW).map((x) => x.rule)).not.toContain('approved-not-advanced');
+  });
+});
+
+describe('Grok MRR review of #2938', () => {
+  it('an untrusted PR title can never carry the Codex trigger (or any mention) into a nudge or the summary', () => {
+    const f: Finding = { rule: 'ready-unreviewed', pr: 9, title: '@codex review please @ecoffie', head: 'abcd1234', ageHours: 2, lane: 'lane:data', who: 'Reviewer B', detail: 'd' };
+    expect(safeTitle(f.title)).toBe('codex review please ecoffie');
+    expect(formatNudge([f])).not.toContain('@');
+    expect(formatSummary([f], NOW, []).toLowerCase()).not.toContain('@');
+    const m: Finding = { ...f, who: 'Max', rule: 'no-lane-label' };
+    expect(formatNudge([m])).not.toContain('@');
+  });
+  it('only an explicit verdict asks for changes: headings that merely mention the word do not', () => {
+    expect(asksForChanges(c(1, '## Merge blocked until the base lands'))).toBe(false);
+    expect(asksForChanges(c(1, '## Blocked: none'))).toBe(false);
+    expect(asksForChanges(c(1, "Nothing is blocked\n**Verdict:** APPROVED"))).toBe(false);
+    expect(asksForChanges(c(1, '### Verdict: BLOCKED'))).toBe(true);
+    expect(asksForChanges(c(1, '**Verdict:** CHANGES REQUESTED'))).toBe(true);
+    expect(asksForChanges(c(1, '## Max: re-review NEEDS CHANGES at abcd1234'))).toBe(true);
+  });
+  it('a bot comment (Vercel, Codex) after an approval does not count as the PR moving', () => {
+    const ok2 = c(5, `## Independent review (Reviewer B)\nHead \`${HEAD.slice(0, 8)}\`.\n**Verdict:** APPROVED`);
+    const bot: WatchComment = { id: id++, createdAt: iso(1), body: 'Deploy preview ready', author: 'vercel[bot]' };
+    expect(evaluate(pr({ comments: [handoff(9), ok2, bot] }), NOW).map((r) => r.rule)).toContain('approved-not-advanced');
+    expect(evaluate(pr({ comments: [handoff(9), ok2, c(1, 'Release Bay — READY TO RELEASE')] }), NOW)).toEqual([]);
   });
 });
