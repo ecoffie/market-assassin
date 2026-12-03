@@ -13,6 +13,7 @@
  * front so we don't repeat the same query for every page view.
  */
 import { BigQuery, type BigQueryOptions } from '@google-cloud/bigquery';
+import { assertLiveBigQueryAllowed } from './guard';
 
 const PROJECT_ID = 'market-assasin';
 const DATASET = 'usaspending';
@@ -116,7 +117,13 @@ export function getServiceAccountEmail(): string {
 }
 
 function getClient(): BigQuery {
+  // Fail closed before credentials are read: no live BigQuery during `next build`, or in the
+  // unit suite without RUN_LIVE_BQ_TESTS=1 (see ./guard.ts). Checked on every call, not just
+  // the first, so a client created earlier in the process cannot be reused during a build.
+  assertLiveBigQueryAllowed('bigquery client');
   if (_client) return _client;
+  // CI's zero-BigQuery build gate fails if this line ever appears in a build log.
+  console.log('[bq-client] created');
 
   const saJson = process.env.GCP_SA_JSON;
   if (saJson) {
@@ -135,6 +142,49 @@ function getClient(): BigQuery {
 }
 
 export const BQ_DATASET = `\`${PROJECT_ID}.${DATASET}\``;
+
+/**
+ * When a dataset table was last rebuilt (BigQuery table metadata — a free API call, not a query).
+ * Used to VERSION cached negative lookups against derived tables like award_detail_lookup: a
+ * "not found" recorded before the table was rebuilt must not outlive the rebuild.
+ * Returns null on any failure; callers then fall back to TTL alone.
+ */
+/**
+ * Atomically replace `dst` with a copy of `src` (same dataset) — a BigQuery COPY job with
+ * WRITE_TRUNCATE: readers see either the old table or the new one, never a missing table, and copy
+ * jobs are not billed. Partition/cluster specs must match (they do when both come from the same
+ * CREATE). Used by the award lookup rebuild (src/lib/awards-ingest/lookup-rebuild.ts).
+ */
+export async function bqCopyTable(src: string, dst: string): Promise<void> {
+  assertLiveBigQueryAllowed('bigquery copy');
+  const ds = getClient().dataset(DATASET);
+  const [job] = await ds.table(src).createCopyJob(ds.table(dst), { writeDisposition: 'WRITE_TRUNCATE' });
+  await job.promise();
+  const [meta] = await job.getMetadata();
+  if (meta?.status?.errorResult) throw new Error(`copy ${src} -> ${dst} failed: ${meta.status.errorResult.message}`);
+}
+
+/** Row count from table metadata (free), or null when the table does not exist. */
+export async function bqTableRows(table: string): Promise<number | null> {
+  try {
+    const [meta] = await getClient().dataset(DATASET).table(table).getMetadata();
+    return Number(meta?.numRows ?? 0);
+  } catch (err) {
+    if ((err as { code?: number })?.code === 404) return null;
+    throw err;
+  }
+}
+
+export async function getTableLastModified(table: string): Promise<string | null> {
+  try {
+    const [meta] = await getClient().dataset(DATASET).table(table).getMetadata();
+    const ms = Number(meta?.lastModifiedTime);
+    return Number.isFinite(ms) && ms > 0 ? new Date(ms).toISOString() : null;
+  } catch (err) {
+    console.warn(`[bq-client] table metadata unavailable for ${table}:`, err instanceof Error ? err.message : err);
+    return null;
+  }
+}
 export const BQ_TABLES = {
   awards: `\`${PROJECT_ID}.${DATASET}.awards\``,
   recipients: `\`${PROJECT_ID}.${DATASET}.recipients\``,
@@ -162,6 +212,11 @@ export const BQ_TABLES = {
   // Unified rollup for the /top/[slug] listicle pages (top contractors by
   // agency / naics / sub_agency / state / set_aside). Same monthly build.
   topContractorsByDimension: `\`${PROJECT_ID}.${DATASET}.top_contractors_by_dimension\``,
+  // Canonical PROVEN PLAYERS (one row per 6-digit NAICS × UEI, HQ geography, NO rank cap). Maps
+  // Players + MCP search_contractors read this when PLAYERS_SOURCE=canonical. Built by
+  // scripts/players-rebuild.ts (src/lib/players/dataset.ts) — never read top_contractors_by_dimension
+  // as a population; it is the national top 50 for the /top/* listicles only.
+  playersNaicsRecipients: `\`${PROJECT_ID}.${DATASET}.players_naics_recipients\``,
   // Clustered lookups (built in build-derived.sql) that replace full-table
   // scans on /contracts/[piid] and /awards/[id]. awards is clustered on
   // (recipient_uei, recipient_name), so lookups by piid / award_id scanned
@@ -320,4 +375,12 @@ export async function bqQuery<T = Record<string, unknown>>(opts: BqQueryParams):
       ?? String(opts.bulkJob ? BULK_MAX_BYTES : RUNTIME_MAX_BYTES),
   });
   return rows as T[];
+}
+
+/**
+ * The guarded client, for callers that need BigQuery features bqQuery() does not expose
+ * (sessions — see src/lib/players/bq-session.ts). Same build/test guard as every other call.
+ */
+export function getBigQueryClient(): BigQuery {
+  return getClient();
 }

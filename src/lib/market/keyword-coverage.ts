@@ -12,7 +12,19 @@
  * the smallest code set that covers ~90% of the spend (for eligibility filtering).
  */
 import { fiscalYearTimePeriod, latestCompleteFiscalYear } from '@/lib/utils/fiscal-year';
-import { termOfArtSynonyms } from './sector-expansions';
+import { termOfArtSynonyms, sectorSubTradeKeywords, termOfArtPscCodes } from './sector-expansions';
+
+/**
+ * How many curated alternates the identity fallback may measure.
+ *
+ * Bounded because each is a live BQ query — but they run in PARALLEL, so the
+ * cost is fan-out width, not latency. It was 4, which silently truncated an
+ * 11-trade construction family to its first four and left "concrete" (the
+ * single largest trade, $441.8M) out of the union — the family then measured
+ * SMALLER than a subtrade it should contain. The curated lists are short and
+ * hand-authored; cover the whole family rather than an arbitrary prefix.
+ */
+export const MAX_IDENTITY_FALLBACK_TERMS = 12;
 import {
   KEYWORD_COVERAGE_PRIMARY_SENSE,
   KEYWORD_COVERAGE_QUESTION,
@@ -193,8 +205,9 @@ export function buildMarketFilter(opts: {
     // TERM-OF-ART PSC PIN (FM-10) — curated product knowledge, not a BQ share.
     // EOD → 1385/1386 even when Facilities Support holds the description-matched $.
     if (coverage.pinnedPscCodes?.length) {
+      // The PSC set IS the market ("what was bought"). ANDing the literal phrase back in returned $0 for a
+      // multi-word phrase that matches no award text (hospital construction, 2026-11-22).
       return {
-        keywords: [coverage.keyword],
         psc_codes: coverage.pinnedPscCodes,
         mode: 'keyword_psc',
         rankingLabel: `keyword "${coverage.keyword}" + PSC ${coverage.pinnedPscCodes.join('/')} (term of art)`,
@@ -204,6 +217,24 @@ export function buildMarketFilter(opts: {
     // user's market. Do not collapse to leadCodePct / topPscPct (HVAC≠236220,
     // drones≠336411, patrol≠shipbuilding). Senses v2 owns interpretation.
     const kw = coverage.keyword;
+    // RC-1 continuity: when the literal phrase measured NOTHING and the market was measured through curated
+    // alternates (identityResolvedVia), the agency/contractor sections must search those SAME terms. Searching
+    // the literal again returned $0 — the VA construction report showed a $1.6B market with no buyers and no
+    // competitors (2026-11-22). USASpending ORs a keywords array, so this is the headline's own measurement set.
+    if (coverage.identityResolvedVia?.length) {
+      const seen = new Set<string>();
+      const terms = [kw, ...coverage.identityResolvedVia].filter((t) => {
+        const k = t.toLowerCase();
+        if (seen.has(k)) return false;
+        seen.add(k);
+        return true;
+      });
+      return {
+        keywords: terms,
+        mode: 'keyword',
+        rankingLabel: `keyword "${kw}" measured via ${terms.length - 1} curated trade term${terms.length - 1 === 1 ? '' : 's'} (${coverage.identityResolvedVia.join(', ')})`,
+      };
+    }
     const expanded = marketKeywords(kw);
     return {
       keywords: expanded,
@@ -242,6 +273,18 @@ export function marketFilterToUsaspending(
 
 export interface KeywordCoverage {
   keyword: string;
+  /**
+   * Set when the literal phrase measured NOTHING and identity was established
+   * from the curated sector/term-of-art corpus instead. The report labels the
+   * market by what the user asked for, and discloses what actually resolved it.
+   */
+  /**
+   * The curated TERMS whose measurements recovered this market. Evidence only —
+   * it does NOT rename the capability. "building construction and renovation"
+   * measured via [roofing, masonry, concrete] is still construction, not roofing.
+   */
+  identityResolvedVia?: string[];
+  identityBasis?: 'literal' | 'curated_sector_family';
   totalMarket: number;            // $ total: SUM(obligation_amount) on description-matched FY actions
   naicsCount: number;             // distinct NAICS that bought it
   // Dollar-sorted. v1 lead = biggest by action obligations in the description-matched
@@ -369,6 +412,58 @@ function coverageCacheKey(keyword: string, coverageTarget: number, awardIdPrefix
   return `${keyword.trim().toLowerCase()}|${coverageTarget}|${awardIdPrefix || 'all'}`;
 }
 
+/**
+ * Union several curated-alternate measurements into ONE market.
+ *
+ * A broad capability ("building construction and renovation") is a FAMILY of
+ * trades, not whichever trade happens to measure biggest. Summing the per-term
+ * NAICS/PSC/agency buckets keeps the market broad and keeps the reported total
+ * consistent with the codes behind it.
+ *
+ * ⚠️ Award-level double counting: the same award can match two terms (a job
+ * described as "roofing and masonry"). The NAICS/PSC/agency buckets are summed
+ * because a dollar bought through 238160 is genuinely 238160 spend under either
+ * term; `uniqueAwardCount` is summed as an UPPER BOUND and labelled as such,
+ * because BQ returns counts, not ids, so exact de-duplication is not available
+ * here. The totals are therefore "at most" figures for a multi-term family —
+ * stated rather than silently precise.
+ */
+function mergeCoverageRows(rows: KeywordCoverageBqRow[], keyword: string): KeywordCoverageBqRow {
+  if (rows.length === 1) return { ...rows[0], keyword };
+  const bucket = (all: { code: string; name: string; amount: number }[]) => {
+    const m = new Map<string, { code: string; name: string; amount: number }>();
+    for (const b of all) {
+      const hit = m.get(b.code);
+      if (hit) hit.amount += b.amount;
+      else m.set(b.code, { ...b });
+    }
+    return [...m.values()].sort((a, b) => b.amount - a.amount);
+  };
+  const agencyMap = new Map<string, { name: string; amount: number }>();
+  for (const r of rows) {
+    for (const a of r.agencies) {
+      const hit = agencyMap.get(a.name);
+      if (hit) hit.amount += a.amount;
+      else agencyMap.set(a.name, { ...a });
+    }
+  }
+  const naics = bucket(rows.flatMap((r) => r.naics));
+  const pscs = bucket(rows.flatMap((r) => r.pscs));
+  return {
+    ...rows[0],
+    keyword,
+    totalMarket: rows.reduce((s, r) => s + r.totalMarket, 0),
+    transactionCount: rows.reduce((s, r) => s + r.transactionCount, 0),
+    uniqueAwardCount: rows.reduce((s, r) => s + r.uniqueAwardCount, 0),
+    naics,
+    pscs,
+    agencies: [...agencyMap.values()].sort((a, b) => b.amount - a.amount),
+    naicsCount: naics.length,
+    pscCount: pscs.length,
+    maxActionDate: rows.map((r) => r.maxActionDate).filter(Boolean).sort().at(-1) ?? null,
+  };
+}
+
 function rowToCoverage(row: KeywordCoverageBqRow, coverageTarget: number): KeywordCoverage {
   const total = row.totalMarket;
   const codes = row.naics
@@ -488,14 +583,90 @@ export async function queryKeywordCoverage(
       awardIdPrefix: opts?.awardIdPrefix,
       signal,
     });
-    // Net-zero obligations with real actions is still a measured market.
+    // ── RC-1 FALLBACK: a multi-word phrase measures NOTHING as an exact literal ──
+    // descriptionMatchPattern escapes the whole phrase, so "building construction
+    // and renovation" becomes \bbuilding construction and renovation\b — which no
+    // award description contains verbatim. "drones" only works because it is ONE
+    // token. The identity is already available (sectorSubTradeKeywords returns the
+    // real trades: electrical contractor, roofing, masonry, concrete…); the query
+    // just never asked. Consult the curated corpus BEFORE declaring no market —
+    // that is what "map the anchor against the authoritative index before
+    // declaring lead_naics:null" means in this codebase.
+    //
+    // Deliberately a FALLBACK, not a replacement: a literal that DOES measure
+    // (drones, roofing) keeps its own evidence and its synonym-driven broad-market
+    // behaviour untouched.
+    if (row.transactionCount === 0) {
+      const alts = sectorSubTradeKeywords(raw) ?? termOfArtSynonyms(raw) ?? [];
+      // Try the curated alternates and keep the one that measures the LARGEST
+      // market. Taking the first hit would pin a broad sector to whichever trade
+      // happens to be listed first ("electrical contractor" = $79K stands in for
+      // the whole construction market). The broad market is the answer; do NOT
+      // reduce a keyword report to one narrow slice.
+      // PARALLEL, not sequential: the caller's deadline bounds the whole report,
+      // and four serial BQ round-trips blew it (observed: deadline_exceeded, which
+      // then reads as "no market" — re-creating the very failure being fixed).
+      // One round-trip's latency, N queries.
+      assertNotAborted(opts?.signal);
+      const settled = await Promise.allSettled(
+        alts.slice(0, MAX_IDENTITY_FALLBACK_TERMS).map((alt) =>
+          runKeywordCoverageBq({
+            keyword: alt,
+            fiscalYear: latestCompleteFiscalYear(),
+            awardIdPrefix: opts?.awardIdPrefix,
+            signal,
+          }).then((row) => ({ row, term: alt })),
+        ),
+      );
+      const measured: { row: KeywordCoverageBqRow; term: string }[] = [];
+      for (const r of settled) {
+        if (r.status === 'rejected') {
+          // A deadline hit during the fan-out is the CALLER's deadline — surface it.
+          if (r.reason instanceof CoverageDeadlineError) throw r.reason;
+          if (isAbortLike(r.reason, opts?.signal) || isAbortLike(r.reason, signal)) {
+            throw new CoverageDeadlineError();
+          }
+          continue; // one alternate failing is not the market failing
+        }
+        if (r.value.row.transactionCount > 0) measured.push(r.value);
+      }
+
+      if (measured.length > 0) {
+        // ── IDENTITY IS NOT THE WINNING SUBTRADE ────────────────────────────
+        // Picking the largest alternate made "building construction and
+        // renovation" silently BECOME "roofing" — roofing is the term that
+        // measured best, not the customer's capability. Identity selection and
+        // market measurement are different questions, so they are answered
+        // separately:
+        //   MEASUREMENT: union every curated alternate that returned rows, so a
+        //     broad phrase stays broad when the evidence supports several
+        //     related trades.
+        //   IDENTITY: stays the phrase the user typed. identityResolvedVia
+        //     records the measurement TERMS as evidence, never as a rename.
+        // A single measuring alternate is still just that one term's market —
+        // no union to build, and nothing broader is claimed.
+        const mergedRow = mergeCoverageRows(measured.map((m) => m.row), raw);
+        const cov = rowToCoverage(mergedRow, coverageTarget);
+        const resolved: KeywordCoverage = {
+          ...cov,
+          identityResolvedVia: measured.map((m) => m.term),
+          identityBasis: 'curated_sector_family',
+          // A term-of-art PSC pin defines the market by what was bought (was never populated: always null).
+          pinnedPscCodes: termOfArtPscCodes(raw),
+        };
+        if (!opts?.signal?.aborted && !signal?.aborted) {
+          _covCache.set(cacheKey, { at: Date.now(), val: resolved });
+        }
+        return { status: 'MARKET_EVIDENCE_FOUND', coverage: resolved, degraded: false };
+      }
+    }
     if (row.transactionCount === 0) {
       if (!opts?.signal?.aborted && !signal?.aborted) {
         _covCache.set(cacheKey, { at: Date.now(), val: null });
       }
       return { status: 'NO_MATCHES_MEASURED', coverage: null, degraded: false };
     }
-    const coverage = rowToCoverage(row, coverageTarget);
+    const coverage = { ...rowToCoverage(row, coverageTarget), pinnedPscCodes: termOfArtPscCodes(raw) };
     if (!opts?.signal?.aborted && !signal?.aborted) {
       _covCache.set(cacheKey, { at: Date.now(), val: coverage });
     }
@@ -537,9 +708,20 @@ export { descriptionMatchPattern };
  */
 export async function codeMarketSize(opts: {
   psc?: string;
+  /** Several PSCs measured as ONE market (a term-of-art pin). Takes precedence over `psc`. */
+  pscCodes?: string[];
+  /** Awarding toptier agency name — scopes the measurement to that buyer (e.g. Department of Veterans Affairs). */
+  agency?: string;
   naics?: string;
   signal?: AbortSignal;
   perFetchMs?: number;
+  /**
+   * Throw when the query for the measured basis FAILS (HTTP error, network error,
+   * malformed body) instead of returning null. null then means only "measured, no
+   * awards". For callers that treat this as REQUIRED evidence (the market report),
+   * where an unreachable upstream must not read as an empty market.
+   */
+  strict?: boolean;
 }): Promise<{
   totalMarket: number;
   topPsc: { code: string; name: string } | null;
@@ -551,7 +733,8 @@ export async function codeMarketSize(opts: {
   questionKind: 'code_pinned_fy_category_total';
   fiscalYear: number;
 } | null> {
-  const psc = (opts.psc || '').trim();
+  const pscList = (opts.pscCodes?.length ? opts.pscCodes : [opts.psc || '']).map((c) => (c || '').trim().toUpperCase()).filter(Boolean);
+  const psc = pscList.join(',');
   const naics = (opts.naics || '').trim();
   if (!psc && !naics) return null;
   assertNotAborted(opts.signal);
@@ -564,10 +747,18 @@ export async function codeMarketSize(opts: {
     time_period: [fyPeriod],
     award_type_codes: ['A', 'B', 'C', 'D'],
   };
-  if (basis === 'psc') filters.psc_codes = [psc];
+  if (basis === 'psc') filters.psc_codes = pscList;
   else filters.naics_codes = [naics];
+  const agencyName = (opts.agency || '').trim();
+  if (agencyName) filters.agencies = [{ type: 'awarding', tier: 'toptier', name: agencyName }];
 
   const covOpts: KeywordCoverageOptions = { signal: opts.signal, perFetchMs: opts.perFetchMs };
+  // In strict mode only the BASIS category is required evidence; the other one is
+  // enrichment (topPsc / leadName) and keeps the lenient [] on failure.
+  const failOn = (cat: 'psc' | 'naics', why: string): never | [] => {
+    if (opts.strict && cat === basis) throw new Error(`codeMarketSize ${cat} query failed: ${why}`);
+    return [];
+  };
   const fetchCat = async (cat: 'psc' | 'naics') => {
     try {
       assertNotAborted(opts.signal);
@@ -576,8 +767,9 @@ export async function codeMarketSize(opts: {
         body: JSON.stringify({ filters, category: cat, limit: 100 }),
         signal: fetchSignal(covOpts),
       });
-      if (!res.ok) return [];
+      if (!res.ok) return failOn(cat, `HTTP ${res.status}`);
       const j = await res.json();
+      if (!Array.isArray(j?.results)) return failOn(cat, 'malformed body (no results array)');
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       return (j.results || []).filter((r: any) => r.code && (r.amount || 0) > 0)
         .sort((a: { amount: number }, b: { amount: number }) => b.amount - a.amount);
@@ -586,6 +778,7 @@ export async function codeMarketSize(opts: {
       if (opts.signal?.aborted || (err instanceof Error && err.name === 'AbortError')) {
         throw new CoverageDeadlineError();
       }
+      if (opts.strict && cat === basis) throw err;
       return [];
     }
   };
@@ -607,7 +800,9 @@ export async function codeMarketSize(opts: {
       basis,
       leadName,
       windowKind: 'latest_complete_fy_live_api',
-      windowLabel: keywordCoverageWindowLabel(fiscalYear) + ' · live USASpending category',
+      // NOT keywordCoverageWindowLabel: that says "description match", and this total
+      // is every award coded to the NAICS/PSC — no description is matched at all.
+      windowLabel: `FY${fiscalYear} (1 complete fiscal year · all awards coded ${basis === 'psc' ? 'PSC' : 'NAICS'} ${basis === 'psc' ? pscList.join('/') : naics}${agencyName ? ` · ${agencyName} only` : ''})`,
       questionKind: 'code_pinned_fy_category_total',
       fiscalYear,
     };
@@ -616,6 +811,7 @@ export async function codeMarketSize(opts: {
     if (opts.signal?.aborted || (err instanceof Error && err.name === 'AbortError')) {
       throw new CoverageDeadlineError();
     }
+    if (opts.strict) throw err;
     return null;
   }
 }

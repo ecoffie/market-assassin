@@ -70,6 +70,32 @@ export function currentFederalFiscalYear(now: Date = new Date()): number {
 }
 
 /**
+ * The latest COMPLETE federal FY, for spending PATTERNS (never a partial year). FY N ends Sep 30 of N, and DoD
+ * reports contract actions with a ~90-day lag, so FY N is complete around Jan 1 of N+1: the latest complete FY is
+ * always (calendar year − 1). Same rule as mrr/section-12-rule-of-two.ts lastCompleteFiscalYear.
+ */
+export function lastCompleteFederalFiscalYear(now: Date = new Date()): number {
+  return now.getUTCFullYear() - 1;
+}
+
+/**
+ * Reference FY for activity classification: the FY the WAREHOUSE has data for,
+ * never later than the wall-clock FY. On Oct 1 the wall clock rolls to a fiscal
+ * year the warehouse holds no rows for yet, which made every contractor's
+ * activity "unknown" (missing reference-year coverage). The data clock decides.
+ */
+export function activityReferenceFiscalYear(
+  warehouseMaxActionDate: string | null | undefined,
+  now: Date = new Date(),
+): number {
+  const wall = currentFederalFiscalYear(now);
+  if (!warehouseMaxActionDate) return wall;
+  const d = new Date(`${String(warehouseMaxActionDate).slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return wall;
+  return Math.min(wall, currentFederalFiscalYear(d));
+}
+
+/**
  * Classify a modification number.
  * Only explicit `0` / `00` / `000` is base. Null/blank stays unknown —
  * the warehouse does not establish that blank means base.
@@ -658,6 +684,7 @@ export function describeCoverageTimestamp(opts: {
   let freshnessNote: string;
   if (warehouse && ingestAttached && freshness) {
     freshnessNote =
+      `Data current through ${warehouse}; this recipient's last action is ${last ?? 'unknown'}. ` +
       `Three clocks: recipient last action ${last ?? 'unknown'}; warehouse awards reach ` +
       `action_date ${warehouse}; ingest freshness=${freshness.status}. ` +
       `freshness_evidence_available=${freshnessEvidenceAvailable}. ` +
@@ -666,6 +693,7 @@ export function describeCoverageTimestamp(opts: {
       `A contractor's quieter last_action_date does not mean the dataset is stale.`;
   } else if (warehouse) {
     freshnessNote =
+      `Data current through ${warehouse}; this recipient's last action is ${last ?? 'unknown'}. ` +
       `Warehouse awards currently reach action_date ${warehouse}. Ingest clocks were not ` +
       `attached — freshness_evidence_available=false; coverage_completeness=not_established. ` +
       `A contractor's quieter last_action_date does not mean the dataset is stale.`;

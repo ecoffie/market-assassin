@@ -33,7 +33,14 @@ export const MINDY_APP_URL = resolveEmailDashboardUrl();
  * "show me opportunities", the other is "change my settings", and collapsing them is how
  * both ended up on /briefings.
  */
-export const MINDY_PREFERENCES_URL = `${MINDY_SITE_URL}/alerts/preferences`;
+/**
+ * Alert & email preferences for a customer WITHOUT a signed preferences token: in-app Settings → Alerts & matching.
+ * The old /alerts/preferences page answers "Unauthorized - please sign in" to a signed-in customer unless the link
+ * carries ?email=&token= (Agent 4, production finding 2026-11-28); /app signs them in first when needed.
+ * Token-carrying links (daily alerts' preferencesUrl, access links) keep /alerts/preferences: those work.
+ */
+export const MINDY_ALERT_SETTINGS_PATH = '/app?panel=settings&section=alerts';
+export const MINDY_PREFERENCES_URL = `${MINDY_SITE_URL}${MINDY_ALERT_SETTINGS_PATH}`;
 
 /**
  * The dashboard URL for an EMAIL CTA — always carrying the recipient's identity.
@@ -49,9 +56,10 @@ export const MINDY_PREFERENCES_URL = `${MINDY_SITE_URL}/alerts/preferences`;
  *
  * Every sibling link already did this correctly — preferencesUrl, unsubscribeUrl and
  * the add-to-pipeline actions all carry ?email=. Only the dashboard CTA did not, in
- * SIX separate senders (daily-alerts, weekly-alerts, send-weekly-fast,
- * send-pursuit-fast, pursuit-brief, weekly-deep-dive). Fixing it here rather than at
- * each call site is what stops the seventh sender reintroducing it.
+ * SIX separate senders (daily-alerts, weekly-alerts, send-weekly-fast, weekly-deep-dive,
+ * plus two pursuit-brief senders deleted 2026-09-28 when Pursuit Brief was retired).
+ * Fixing it here rather than at each call site is what stops the next sender
+ * reintroducing it.
  *
  * The destination reads ?email= to identify the recipient without a login round-trip.
  *

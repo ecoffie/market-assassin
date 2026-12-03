@@ -9,7 +9,6 @@
  * Expansion is an explicit operation (expandMarketScope); Phase 1 may choose
  * not to expand at all.
  */
-import { isValidDodaac } from '@/lib/gov-contacts/agency-key';
 import type { Requirement } from './types';
 
 export const SCOPE_DIMENSIONS = [
@@ -68,11 +67,20 @@ export interface RetrievalManifest {
   strict_scope_result?: StrictScopeResult;
 }
 
+/**
+ * A federal contracting-office code: six characters mixing letters AND digits —
+ * DoD DoDAACs (FA4610, W91247, N00024) and civilian codes (VA 36C250, DHS
+ * 70Z030). A letter-first-only rule rejected 36C250 and then accepted the WORD
+ * "OFFICE" from "250-NETWORK CONTRACT OFFICE 10", so buyer history queried
+ * office "OFFICE" and reported a false zero (2026-10-07).
+ */
+const OFFICE_CODE = /^(?=[A-Z0-9]*[A-Z])(?=[A-Z0-9]*\d)[A-Z0-9]{6}$/;
+
 export function extractDodaac(office: string | undefined): string | undefined {
   if (!office) return undefined;
   const tokens = office.toUpperCase().split(/[^A-Z0-9]+/);
   for (const token of tokens) {
-    if (isValidDodaac(token)) return token;
+    if (OFFICE_CODE.test(token)) return token;
   }
   return undefined;
 }
@@ -201,7 +209,10 @@ export function closeUnsupportedScope(
 
 /** Statewide (or unscoped) market-capacity label — never "this office has N families." */
 export function marketCapacityLabel(scope: MarketScope, naics: string | undefined): string {
-  const code = naics || scope.naics || 'the stated NAICS';
+  const code = naics || scope.naics;
+  if (!code) {
+    return 'Supplier capacity not measured (no NAICS code was provided)';
+  }
   if (scope.geography) {
     return `${geographyName(scope.geography)} small-business capacity for NAICS ${code}`;
   }
@@ -222,7 +233,7 @@ const USPS_NAME: Record<string, string> = {
   WA: 'Washington', WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming',
 };
 
-function geographyName(code: string): string {
+export function geographyName(code: string): string {
   const key = code.trim().toUpperCase();
   return USPS_NAME[key] ?? key;
 }

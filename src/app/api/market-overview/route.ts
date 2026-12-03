@@ -23,9 +23,12 @@ import { createClient } from '@supabase/supabase-js';
 import { queryKeywordCoverage } from '@/lib/market/keyword-coverage';
 import { getReadClient } from '@/lib/supabase/server-clients';
 import { internalBaseUrl } from '@/lib/utils/internal-base-url';
-import { verifyMIAccess } from '@/lib/api-auth';
+import { verifyMIAccess, verifyClaimedIdentity } from '@/lib/api-auth';
 import { fiscalYearTimePeriod } from '@/lib/utils/fiscal-year';
 import primeDb from '@/data/prime-contractors-database.json';
+import { observeProGateIdentity } from '@/lib/auth-observability';
+import { hasPaidProductTier } from '@/lib/access/tier-rank';
+import { shadowEntitlement } from '@/lib/entitlements/shadow';
 
 /** Distinct federal agencies BUYING this market (USASpending). Scopes on PSC ("what was bought")
  *  when a specific/dominant PSC is in hand — else the NAICS set. Best-effort — an external hiccup
@@ -350,6 +353,8 @@ export async function GET(request: NextRequest) {
   // coverageCandidates as if they were passed here — callers must not launder.
   const corroboratedCodes = parseCodes(sp.get('naics'));
   const email = (sp.get('email') || '').toLowerCase().trim();
+  // R0 observability (behaviour-neutral): records whether this claimed email carried a verified identity.
+  observeProGateIdentity(request, email);
 
   if (!keyword && corroboratedCodes.length === 0) {
     return NextResponse.json(
@@ -394,15 +399,19 @@ export async function GET(request: NextRequest) {
 
   // 3) Viewer tier — counts + $ are free for everyone; tier only tells the UI
   //    whether to render the locked-chip CTA (Pro/Team see the real detail).
-  type ViewerTier = 'free' | 'pro' | 'team' | 'none';
+  type ViewerTier = 'free' | 'pro' | 'team' | 'enterprise' | 'none';
   let tier: ViewerTier = 'free';
-  if (email) {
-    try {
-      const access = await verifyMIAccess(email);
+  // R1: only a VERIFIED identity can raise the tier; a bare ?email= (or one that contradicts the
+  // session) is the Free view. Counts and $ are public either way.
+  try {
+    const identity = await verifyClaimedIdentity(request, email || null);
+    if (identity.status === 'verified') {
+      const access = await verifyMIAccess(identity.email);
       tier = (access?.tier as ViewerTier) || 'free';
-    } catch { /* default free */ }
-  }
-  const isPaid = tier === 'pro' || tier === 'team';
+      shadowEntitlement({ route: 'market-overview GET', capability: 'market_research.full', email: identity.email, identityVerified: true, currentAllow: hasPaidProductTier(tier) });
+    }
+  } catch { /* default free */ }
+  const isPaid = hasPaidProductTier(tier);
 
   const tiles: Tile[] = [
     // Omitted when the query failed OR scope not established (null): a tile

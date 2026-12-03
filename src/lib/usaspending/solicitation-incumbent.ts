@@ -25,7 +25,14 @@ import {
   type SolicitationStatus,
 } from '@/lib/sam/resolve-solicitation';
 import { isNoticeUuid, normalizeNoticeUuid } from '@/lib/sam/notice-identity';
-import { groundIncumbent, namedIncumbent, type IncumbentCertainty } from '@/lib/usaspending/incumbent-evidence';
+import {
+  groundIncumbent,
+  namedIncumbent,
+  reconcileMatchConfidence,
+  type ConfidenceConstraint,
+  type IncumbentCertainty,
+} from '@/lib/usaspending/incumbent-evidence';
+import { locationTokens, splitEvidenceHits } from '@/lib/usaspending/incumbent-location-evidence';
 
 const SAM_SEARCH = 'https://api.sam.gov/opportunities/v2/search';
 const SAM_PUBLIC = 'https://sam.gov/api/prod/sgs/v1/search/';
@@ -58,6 +65,8 @@ export interface ResolvedNotice {
   response_deadline: string | null;
   ui_link: string | null;
   source: 'cache' | 'sam_api' | 'sam_public';
+  /** Place of performance across every version of this family — Rule D evidence only. */
+  family_places?: string[];
   active?: boolean | null;
   archive_date?: string | null;
   status?: SolicitationStatus;
@@ -75,8 +84,16 @@ export interface PriorAwardHit extends AwardDetail {
   matchConfidence: 'high' | 'medium' | 'low';
   matchScore: number;
   distinctiveHits?: number;
+  /** Distinctive hits describing the WORK (location tokens excluded) — Rule D. */
+  workHits?: number;
+  /** Distinctive hits that were geography: corroboration only, never identity. */
+  locationHits?: number;
   pscMatch?: boolean;
   naicsMatch?: boolean;
+  noticeSector?: string | null;
+  awardSector?: string | null;
+  /** Why structured evidence lowered the textual confidence (null = it did not). */
+  confidenceConstraint?: ConfidenceConstraint | null;
   incumbent_certainty?: IncumbentCertainty;
 }
 
@@ -99,7 +116,75 @@ export interface SolicitationIncumbentResult {
     notice_ids?: string[];
     incumbent_certainty?: IncumbentCertainty;
     incumbent_reason?: string;
+    /** What the incumbent lookup established. Only 'identified' names an incumbent. */
+    incumbent_finding: IncumbentFinding;
+    /** Present whenever no incumbent is identified: what that does and does not mean. */
+    absence_note?: string;
+    /** 'mentioned_only': the notice found only mentions the queried id; it is not that notice (see MENTIONED_ONLY_NOTE). */
+    notice_identity?: 'identity' | 'mentioned_only';
+    /** The notice that only mentions the queried id (reference only; never this identifier's facts). */
+    mentioned_in?: { notice_id: string; solicitation_number: string | null; notice_type: string | null };
   };
+}
+
+/**
+ * The incumbent lookup's outcome, machine-readable and always present (MCP and Ask Mindy).
+ *
+ * 'not_found' is a SEARCH result, not a fact about the contract: a production answer turned "no prior
+ * awards reported" into "it appears there is no incumbent at this time" (2026-11-15 smoke). Work can be
+ * new, or the predecessor can be recorded under another number, title or code. Never state absence.
+ */
+export type IncumbentFinding = 'identified' | 'candidate_not_confirmed' | 'not_found' | 'search_failed' | 'notice_not_found';
+
+export const INCUMBENT_ABSENCE_NOTES: Record<Exclude<IncumbentFinding, 'identified'>, string> = {
+  candidate_not_confirmed: 'A prior award looks similar but the evidence does not identify it as the incumbent. Say the incumbent could not be confirmed; do not name the candidate as the incumbent, and do not say there is no incumbent.',
+  not_found: 'No prior award was found on USASpending for this solicitation. That is a search result, not proof there is no incumbent: the work may be new, or the predecessor contract may be recorded under another number, title or code. Say Mindy could not identify an incumbent; never say there is no incumbent or that the work is new.',
+  search_failed: 'The prior-award search failed, so whether there is an incumbent is unknown. Say the lookup was unavailable; never say there is no incumbent.',
+  notice_not_found: 'The solicitation itself was not found, so no incumbent could be looked up. If the identifier is a contract (award) number rather than a solicitation number, look it up with get_award_detail. Never say there is no incumbent.',
+};
+
+/** When the only notice found merely mentions the queried identifier (it is not that notice's number). */
+export const MENTIONED_ONLY_NOTE = 'No solicitation has this number. A different notice only mentions it, so that notice is not this identifier and its prior-award guess is NOT the incumbent of the queried identifier. If the identifier is a contract (award) number, look it up with get_award_detail and use only that record for its holder, value and dates. Never present another award as this contract.';
+
+export function incumbentFinding(p: { noticeFound: boolean; degraded: boolean; grounded: boolean; candidate: boolean }): IncumbentFinding {
+  if (p.grounded) return 'identified';
+  if (!p.noticeFound) return p.degraded ? 'search_failed' : 'notice_not_found';
+  if (p.candidate) return 'candidate_not_confirmed';
+  return p.degraded ? 'search_failed' : 'not_found';
+}
+
+/** Compare identifiers by letters and digits only, case-insensitive ("36C248-25-C-0020" == "36C24825C0020"). */
+export function normalizeIdentifier(s: string): string {
+  return s.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+/**
+ * Is this notice the queried identifier itself, or a notice that only MENTIONS it (description match)?
+ * Only identity may name an incumbent: a contract number mentioned in an award notice is not that notice.
+ */
+export function noticeIdentity(query: string, notice: Pick<ResolvedNotice, 'notice_id' | 'solicitation_number' | 'notice_ids' | 'matched_by' | 'source'>): 'identity' | 'mentioned_only' {
+  const want = normalizeIdentifier(query);
+  if (!want) return 'mentioned_only';
+  if (notice.solicitation_number && normalizeIdentifier(notice.solicitation_number) === want) return 'identity';
+  const ids = [notice.notice_id, ...(notice.notice_ids ?? [])].map((x) => normalizeIdentifier(String(x || '')));
+  if (ids.includes(want)) return 'identity';
+  // The cache's description match is the frozen family identity (#1557/#1558): a customer RFP alias such as
+  // N0017426R1003 is a confirmed identifier of its family and keeps resolving. Only a CONTRACT number found in a
+  // notice's text is refused there: a contract is never the notice that mentions it (36C24825C0020).
+  if (notice.source === 'cache' && notice.matched_by === 'description_identifier') {
+    return isAwardShapedPiid(want) ? 'mentioned_only' : 'identity';
+  }
+  return 'mentioned_only';
+}
+
+/**
+ * A FAR 4.1603 award PIID: 6-character office code, 2-digit fiscal year, an AWARD instrument letter in position 9
+ * (C contract, D indefinite-delivery contract, F task or delivery order, P purchase order), then the serial.
+ * Solicitation letters (R, Q, B, T...) are never award-shaped. Shape only says "this is a contract number"; it
+ * never decides which record a number belongs to.
+ */
+export function isAwardShapedPiid(id: string): boolean {
+  return /^[A-Z0-9]{6}\d{2}[CDFP][A-Z0-9]{4,8}$/.test(normalizeIdentifier(id));
 }
 
 function isUuid(s: string): boolean {
@@ -272,13 +357,14 @@ async function fromSamPublic(q: string): Promise<ResolvedNotice | null> {
     if (!res.ok) return null;
     const j = await res.json();
     const results = j?._embedded?.results || [];
-    const want = q.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-    const matched = results.filter((r: { solicitationNumber?: string; _id?: string }) => {
-      const sol = String(r.solicitationNumber || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-      const id = String(r._id || '').replace(/-/g, '').toLowerCase();
-      return sol === want || id === want.toLowerCase() || sol.includes(want);
-    });
-    const pool = matched.length ? matched : results;
+    // IDENTITY ONLY (2026-11-22, 36C24825C0020): the public index is full-text, so a contract number also
+    // hits the award notice that MENTIONS it. Taking the top hit (the old fallback) or a partial match turned
+    // contract 36C24825C0020 into solicitation 36C24824R0177 and named another award as its incumbent. A
+    // notice is used only when its solicitation number or notice id IS the query; otherwise nothing.
+    const want = normalizeIdentifier(q);
+    const pool = results.filter((r: { solicitationNumber?: string; _id?: string }) =>
+      normalizeIdentifier(String(r.solicitationNumber || '')) === want ||
+      String(r._id || '').replace(/-/g, '').toLowerCase() === want.toLowerCase());
     const mapped: ResolvedNotice[] = [];
     for (const opp of pool) {
       const noticeId = String(opp._id || '').replace(/-/g, '');
@@ -327,7 +413,14 @@ async function fromSamPublic(q: string): Promise<ResolvedNotice | null> {
   }
 }
 
-export async function resolveSamNotice(query: string): Promise<{ notice: ResolvedNotice | null; degraded: boolean }> {
+/**
+ * `samCacheOnly` (Ask Mindy research mode, Eric 2026-11-25): Mindy's SAM notice cache only, never the live SAM search
+ * or public endpoints. A cache miss is then "not in Mindy's cache", not "no such solicitation".
+ */
+export async function resolveSamNotice(
+  query: string,
+  opts: { samCacheOnly?: boolean } = {},
+): Promise<{ notice: ResolvedNotice | null; degraded: boolean }> {
   const q = query.trim();
   if (!q) return { notice: null, degraded: false };
   let degraded = false;
@@ -337,6 +430,7 @@ export async function resolveSamNotice(query: string): Promise<{ notice: Resolve
   } catch {
     degraded = true;
   }
+  if (opts.samCacheOnly) return { notice: null, degraded };
   try {
     const live = await fromSamApi(q);
     if (live) return { notice: live, degraded };
@@ -385,27 +479,62 @@ const NONDISTINCTIVE = new Set([
   'facility', 'facilities', 'laboratory', 'laboratories', 'lab', 'labs', 'center', 'centers',
   'base', 'station', 'district', 'region', 'regional', 'installation', 'complex', 'campus', 'site',
   'building', 'buildings', 'plant', 'depot', 'yard', 'field', 'area', 'zone', 'located', 'location',
+  // ⚠️ GEOGRAPHY + GOVERNMENT CONTEXT (RC-3, 2026-09-22). These produced BOTH
+  // known false positives, and in both cases they were the ONLY matching tokens:
+  //   "…East Orange and Lyons" (VA demolition) → AT&T "EAST ORANGE & LYONS NJ
+  //     GUEST WIFI" on East/Orange/Lyons.
+  //   "…Northeastern United States" (DLA fuel) → Lockheed PAC-3 "...FOR THE
+  //     UNITED STATES (US) AND FOREIGN MILITARY SALES" on United/States.
+  // A place name says WHERE the work happens, never WHAT is bought — two
+  // contracts in the same city are not the same contract.
+  'east', 'west', 'north', 'south', 'northeast', 'northwest', 'southeast', 'southwest',
+  'northeastern', 'northwestern', 'southeastern', 'southwestern', 'eastern', 'western',
+  'northern', 'southern', 'central', 'upper', 'lower', 'united', 'states', 'state',
+  'america', 'american', 'usa', 'domestic', 'foreign', 'overseas', 'continental',
+  'county', 'city', 'town', 'township', 'village', 'metro', 'metropolitan', 'valley',
+  'island', 'islands', 'port', 'harbor', 'river', 'lake', 'mountain', 'park',
 ]);
 
-function scoreAwardEvidence(
-  row: { Description?: string; 'Recipient Name'?: string; 'Award Amount'?: number; 'Awarding Agency'?: string; 'Awarding Sub Agency'?: string; 'PSC'?: string; psc_code?: string },
+/**
+ * USASpending `spending_by_award` returns `PSC` as `{ code, description }`, not a
+ * string. `String(obj)` is "[object Object]", so pscMatch was structurally FALSE
+ * on every live candidate — a real same-PSC predecessor could never earn its PSC
+ * evidence, and every candidate looked like a NAICS+PSC dual mismatch.
+ */
+export function awardPscCode(v: unknown): string {
+  if (v && typeof v === 'object') return String((v as { code?: unknown }).code ?? '');
+  return v == null ? '' : String(v);
+}
+
+export function scoreAwardEvidence(
+  row: { Description?: string; 'Recipient Name'?: string; 'Award Amount'?: number; 'Awarding Agency'?: string; 'Awarding Sub Agency'?: string; 'PSC'?: string | { code?: string | null } | null; psc_code?: string },
   titleWords: string[],
   agencyHint: string | null,
   oppPsc?: string | null,
-): { score: number; distinctiveHits: number; pscMatch: boolean } {
+  /** RULE D: this notice's own place tokens (pop_city/pop_state). */
+  noticePlaceTokens?: Set<string>,
+): { score: number; distinctiveHits: number; workHits: number; locationHits: number; pscMatch: boolean } {
   const desc = `${row.Description || ''} ${row['Recipient Name'] || ''}`.toLowerCase();
   let score = 0;
 
   const distinctive = titleWords.filter((w) => w.length >= 3 && !NONDISTINCTIVE.has(w.toLowerCase()));
-  const distinctiveHits = distinctive.filter((w) => desc.includes(w.toLowerCase())).length;
-  const pscMatch = !!(oppPsc && (String(row['PSC'] || row.psc_code || '')).toUpperCase().startsWith(String(oppPsc).toUpperCase().slice(0, 4)));
+  const hitTokens = distinctive.filter((w) => desc.includes(w.toLowerCase()));
+  const distinctiveHits = hitTokens.length;
+  // RULE D — geography may corroborate a match, never carry one. Both production
+  // false positives were built ENTIRELY from place tokens.
+  const { workHits, locationHits } = splitEvidenceHits(hitTokens, noticePlaceTokens);
+  const awardPsc = awardPscCode(row['PSC']) || awardPscCode(row.psc_code);
+  const pscMatch = !!(oppPsc && awardPsc && awardPsc.toUpperCase().startsWith(String(oppPsc).toUpperCase().slice(0, 4)));
   if (distinctive.length > 0 && distinctiveHits === 0 && !pscMatch) {
-    return { score: 0, distinctiveHits, pscMatch };
+    return { score: 0, distinctiveHits, workHits, locationHits, pscMatch };
   }
 
-  score += distinctiveHits * 30;
-  if (distinctiveHits >= 2) score += 25;
-  if (distinctiveHits >= 3) score += 15;
+  // The ladder is driven by WORK evidence. Location earns a small, capped
+  // corroboration bonus and can never reach a tier by itself.
+  score += workHits * 30;
+  if (workHits >= 2) score += 25;
+  if (workHits >= 3) score += 15;
+  score += Math.min(locationHits, 3) * 5;
   if (pscMatch) score += 45;
 
   for (const w of titleWords) {
@@ -423,7 +552,7 @@ function scoreAwardEvidence(
   }
   const amt = Number(row['Award Amount'] || 0);
   score += Math.min(5, Math.log10(Math.max(amt, 1)));
-  return { score, distinctiveHits, pscMatch };
+  return { score, distinctiveHits, workHits, locationHits, pscMatch };
 }
 
 async function searchUsasPendingAwards(opts: {
@@ -483,6 +612,39 @@ async function searchUsasPendingAwards(opts: {
 }
 
 /**
+ * RULE D — the notice's OWN place vocabulary, from SAM's pop_city / pop_state.
+ *
+ * ⚠️ THE BUYER'S NAME IS NOT GEOGRAPHY. This deliberately does NOT read
+ * `agency` / `department`. Folding the buyer name in treated every word of it as a
+ * place, which destroys the work evidence of the agencies whose NAME IS THE WORK:
+ *
+ *   FOREST SERVICE          -> `forest`      (forest thinning, 709 live titles)
+ *   BUREAU OF RECLAMATION   -> `reclamation` (the work itself)
+ *   ARMY CORPS OF ENGINEERS -> `engineers`   (engineering services)
+ *
+ * A Forest Service thinning recompete would have had its single best token
+ * reclassified as scenery. Buyer-name evidence is still removed — by
+ * NONDISTINCTIVE, which holds the generic organisational vocabulary
+ * (`department`, `agency`, `bureau`, `office`, `command`, `federal`, `national`,
+ * `guard`, `army`, `navy`…) and is applied BEFORE this rule — and the buyer is
+ * separately scored on its own axis (the +15 agency-match bonus). Neither path
+ * needs to call the buyer a location.
+ *
+ * Exported so the rule is testable at its own boundary rather than only through a
+ * live fan-out. It deliberately RECEIVES `agency`/`department` and ignores them —
+ * taking the whole notice makes "the buyer is not a place" an asserted contract
+ * instead of an accident of what the caller happened to pass.
+ */
+export function noticePlaceVocabulary(input: {
+  family_places?: string[] | null;
+  agency?: string | null;
+  department?: string | null;
+}): Set<string> {
+  // `input.agency` / `input.department` are intentionally unread.
+  return locationTokens(...(input.family_places ?? []));
+}
+
+/**
  * The shared incumbent/predecessor MATCHER — the single scoring engine behind both
  * the solicitation-number flow (findPriorAwardsForNotice) and the generic
  * opportunity flow (find-predecessor.ts `findPredecessorAward`, which used to have
@@ -496,6 +658,8 @@ export async function findLikelyPriorAwards(input: {
   psc_code?: string | null;   // the solicitation's PSC — a same-PSC award is a strong same-product signal
   agency?: string | null;
   department?: string | null;
+  /** This notice's place-of-performance values across the family (Rule D evidence). */
+  family_places?: string[];
 }): Promise<PriorAwardHit[]> {
   const keywords = titleKeywordCandidates(input.title);
   if (keywords.length === 0 && !input.naics_code) return [];
@@ -511,6 +675,8 @@ export async function findLikelyPriorAwards(input: {
     input.agency ||
     null;
 
+  const noticePlaceTokens = noticePlaceVocabulary(input);
+
   const rows = await searchUsasPendingAwards({
     keywords: keywords.length ? keywords : [input.title || ''].filter(Boolean),
     // Prefer keyword-first discovery; NAICS alone over-selects huge facility awards.
@@ -523,7 +689,7 @@ export async function findLikelyPriorAwards(input: {
   const ranked = rows
     .map((r) => ({
       row: r,
-      evidence: scoreAwardEvidence(r as never, titleWords, agencyHint, input.psc_code ?? null),
+      evidence: scoreAwardEvidence(r as never, titleWords, agencyHint, input.psc_code ?? null, noticePlaceTokens),
     }))
     .filter((x) => x.evidence.score >= 40)
     .sort((a, b) => b.evidence.score - a.evidence.score || Number(b.row['Award Amount'] || 0) - Number(a.row['Award Amount'] || 0))
@@ -548,23 +714,46 @@ export async function findLikelyPriorAwards(input: {
       const naicsMatch = !!(input.naics_code && detail.naicsCode && String(detail.naicsCode).slice(0, 6) === String(input.naics_code).slice(0, 6));
       // NAICS is a recorded signal, never a correctness gate. Do not add it to the score
       // that drives "high" — that is how a same-code unrelated IDV used to look grounded.
-      let matchConfidence: 'high' | 'medium' | 'low' =
+      let textualConfidence: 'high' | 'medium' | 'low' =
         confScore >= 90 ? 'high' : confScore >= 65 ? 'medium' : 'low';
-      if (recencyCap === 'low') matchConfidence = 'low';
-      else if (recencyCap === 'medium' && matchConfidence === 'high') matchConfidence = 'medium';
+      if (recencyCap === 'low') textualConfidence = 'low';
+      else if (recencyCap === 'medium' && textualConfidence === 'high') textualConfidence = 'medium';
+      // 2-digit sector, when BOTH sides are known. A missing code yields null,
+      // which means "cannot compare" — never a silent pass.
+      const noticeSector = input.naics_code ? String(input.naics_code).slice(0, 2) : null;
+      const awardSector = detail.naicsCode ? String(detail.naicsCode).slice(0, 2) : null;
+      // Confidence must agree with the structured evidence (sector conflict /
+      // no taxonomy agreement) — not just the textual score.
+      const { matchConfidence, constraint: confidenceConstraint } = reconcileMatchConfidence(
+        textualConfidence,
+        { naicsMatch, pscMatch: evidence.pscMatch, noticeSector, awardSector, verifiedIdentity: false },
+      );
       const grounding = groundIncumbent({
         distinctiveHits: evidence.distinctiveHits,
+        workHits: evidence.workHits,
+        locationHits: evidence.locationHits,
         pscMatch: evidence.pscMatch,
         naicsMatch,
         matchConfidence,
+        noticeSector,
+        awardSector,
+        // No verified-identity source exists yet (no named predecessor on the
+        // notice, no shared PIID/UEI link). Asserting one here would be exactly
+        // the unearned override the guardrail exists to prevent.
+        verifiedIdentity: false,
       });
       hits.push({
         ...detail,
         matchConfidence,
         matchScore: evidence.score,
         distinctiveHits: evidence.distinctiveHits,
+        workHits: evidence.workHits,
+        locationHits: evidence.locationHits,
         pscMatch: evidence.pscMatch,
         naicsMatch,
+        noticeSector,
+        awardSector,
+        confidenceConstraint,
         incumbent_certainty: grounding.certainty,
       });
     } catch {
@@ -620,9 +809,34 @@ export function summarizeSolicitationIncumbent(
 /**
  * Main entry: solicitation # or notice UUID → notice + likely incumbent.
  */
-export async function resolveSolicitationIncumbent(query: string): Promise<SolicitationIncumbentResult> {
+export async function resolveSolicitationIncumbent(
+  query: string,
+  opts: { samCacheOnly?: boolean } = {},
+): Promise<SolicitationIncumbentResult> {
   const q = query.trim();
-  const { notice, degraded: noticeDegraded } = await resolveSamNotice(q);
+  const { notice, degraded: noticeDegraded } = await resolveSamNotice(q, opts);
+  const identity = notice ? noticeIdentity(q, notice) : undefined;
+  if (notice && identity === 'mentioned_only') {
+    // The queried id is not this notice: never run the prior-award guess for it, never name an incumbent.
+    return {
+      queried: q,
+      notice: null,
+      incumbent: null,
+      prior_awards: [],
+      summary: `No solicitation is numbered ${q}. Notice ${notice.solicitation_number || notice.notice_id} only mentions it, so it is not this identifier; no incumbent is named.`,
+      _meta: {
+        grounded_notice: false,
+        grounded_incumbent: false,
+        degraded: noticeDegraded,
+        notice_source: notice.source,
+        matched_by: notice.matched_by ?? null,
+        notice_identity: 'mentioned_only',
+        mentioned_in: { notice_id: notice.notice_id, solicitation_number: notice.solicitation_number, notice_type: notice.notice_type },
+        incumbent_finding: 'notice_not_found',
+        absence_note: MENTIONED_ONLY_NOTE,
+      },
+    };
+  }
   let prior: PriorAwardHit[] = [];
   let predDegraded = false;
   if (notice) {
@@ -639,6 +853,9 @@ export async function resolveSolicitationIncumbent(query: string): Promise<Solic
     pscMatch: !!incumbent.pscMatch,
     naicsMatch: !!incumbent.naicsMatch,
     matchConfidence: incumbent.matchConfidence,
+    noticeSector: incumbent.noticeSector ?? null,
+    awardSector: incumbent.awardSector ?? null,
+    verifiedIdentity: false,
   } : null);
   if (incumbent) incumbent.incumbent_certainty = grounding.certainty;
   const named = namedIncumbent(grounding, incumbent);
@@ -661,6 +878,12 @@ export async function resolveSolicitationIncumbent(query: string): Promise<Solic
       notice_ids: notice?.notice_ids,
       incumbent_certainty: grounding.certainty,
       incumbent_reason: grounding.reason,
+      ...(identity ? { notice_identity: identity } : {}),
+      ...findingMeta(incumbentFinding({ noticeFound: !!notice, degraded: noticeDegraded || predDegraded, grounded: grounding.grounded, candidate: !!incumbent })),
     },
   };
+}
+
+function findingMeta(finding: IncumbentFinding): { incumbent_finding: IncumbentFinding; absence_note?: string } {
+  return finding === 'identified' ? { incumbent_finding: finding } : { incumbent_finding: finding, absence_note: INCUMBENT_ABSENCE_NOTES[finding] };
 }

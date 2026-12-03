@@ -4,9 +4,9 @@ import { verifyUserSession } from '@/lib/api-auth';
 import { requireMIAuthSession } from '@/lib/two-factor-session';
 import { normalizeNAICSForPersist } from '@/lib/utils/naics-expansion';
 import { checkAmplification } from '@/lib/data-invariants/amplification';
-import { applyPartnerReferralIfEligible } from '@/lib/mindy/apply-partner-referral';
 import { resolveActiveWorkspace, clientNotificationEmail } from '@/lib/app/workspace';
-import { sanitizeKeywords } from '@/lib/keywords/sanitize';
+import { KEYWORD_MAX_COUNT, validateKeywordSave } from '@/lib/keywords/sanitize';
+import { resolveAlertsEnabledWrite } from '@/lib/alerts/alerts-enabled-write';
 import {
   mergePrioritiesIntoAggregated,
   prioritiesFromAggregated,
@@ -20,6 +20,9 @@ import {
   parseAlertMode,
 } from '@/lib/alerts/alert-mode';
 import { validateMarketCodesInput } from '@/lib/codes/validate-market-codes';
+import { freeNotificationSettingsInsert } from '@/lib/onboarding/free-notification-defaults';
+import { buildBusinessProfileInsert, buildBusinessProfileUpdate } from '@/lib/profile/business-profile-patch';
+import { naicsSourceForUserWrite } from '@/lib/profile/naics-provenance';
 
 /**
  * MI Beta Profile API
@@ -41,6 +44,7 @@ export async function POST(request: NextRequest) {
       locationStates,
       locationZip,
       alertFrequency,
+      alertsEnabled,
       onboardingComplete,
       referralCode,
       // precise=true → save the codes EXACTLY as given, no prefix expansion at all.
@@ -122,8 +126,12 @@ export async function POST(request: NextRequest) {
       : [];
 
     // Update user_notification_settings with profile data
+    // alerts_enabled is NOT written here: a partial update changes only explicitly
+    // submitted fields. It used to be hardcoded to true, so every unrelated save
+    // (Market Research "save to profile", the Map settings drawer) turned a user's
+    // alerts back ON after they had turned them off. See resolveAlertsEnabledWrite
+    // below; a brand-new row still gets the default from freeNotificationSettingsInsert.
     const updateData: Record<string, unknown> = {
-      alerts_enabled: true,
       updated_at: new Date().toISOString(),
     };
 
@@ -131,13 +139,21 @@ export async function POST(request: NextRequest) {
     // search signal — far better than back-deriving keywords from NAICS. Persist
     // them directly so onboarding stops throwing them away (the keyword-empty
     // profile bug). Dedup + lowercase + cap to keep the array sane.
-    // Splits paste-blobs and drops over-long entries. This previously deduped
-    // and capped the ARRAY but never checked an individual string's length, so
-    // a pasted capability list stored as one 1,600-char "keyword". 30 stays the
-    // cap for this onboarding path.
-    const { keywords: safeKeywords, dropped: droppedKw } = sanitizeKeywords(keywords, { max: 30 });
-    if (droppedKw.length) {
-      console.warn(`[profile] dropped ${droppedKw.length} unsplittable keyword blob(s) for ${email}`);
+    // The shared normalizer (validateKeywordSave) — the SAME rules as Settings and
+    // add-keywords, so one input behaves the same on every surface. An unusable entry
+    // or more than KEYWORD_MAX_COUNT keywords rejects the save with nothing written.
+    // (This path used its own silent cap of 30 and dropped over-long entries with
+    // only a server log.) The onboarding page shows the returned error.
+    let safeKeywords: string[] = [];
+    if (keywords !== undefined) {
+      const checked = validateKeywordSave(keywords);
+      if (!checked.ok) {
+        return NextResponse.json(
+          { error: checked.error, code: checked.code, submitted: checked.submitted, max: KEYWORD_MAX_COUNT },
+          { status: 400 },
+        );
+      }
+      safeKeywords = checked.keywords;
     }
 
     // Only update fields that were provided
@@ -205,11 +221,6 @@ export async function POST(request: NextRequest) {
       alertFrequency === 'paused'
     ) {
       updateData.alert_frequency = alertFrequency;
-      // Keep alerts_enabled in sync with paused so the daily-alerts cron
-      // doesn't keep emailing users who chose Paused at onboarding.
-      if (alertFrequency === 'paused') {
-        updateData.alerts_enabled = false;
-      }
     }
 
     // Coach Mode: a "save to profile" from Market Research while operating AS a
@@ -220,18 +231,36 @@ export async function POST(request: NextRequest) {
 
     const { data: existingSettings, error: existingSettingsErr } = await supabase
       .from('user_notification_settings')
-      .select('user_email, invitation_source, trial_source, agencies, keywords, aggregated_profile, naics_codes')
+      .select('user_email, invitation_source, trial_source, agencies, keywords, aggregated_profile, naics_codes, alert_frequency')
       .eq('user_email', rowEmail)
       .maybeSingle();
     if (existingSettingsErr) console.error('[profile] existing settings query error:', existingSettingsErr.message);
 
-    if (referralCode && !existingSettings?.invitation_source?.startsWith('partner_')) {
-      try {
-        await applyPartnerReferralIfEligible(supabase, normalizedEmail, referralCode);
-      } catch (partnerError) {
-        console.warn('[Mindy Profile] Partner referral apply failed:', partnerError);
-      }
+    // Provenance for a user-initiated code change. Onboarding, the Map settings drawer and
+    // "save research to profile" all land here; none of them recorded naics_source, so a
+    // user's own codes and an untouched placeholder were indistinguishable. An unchanged set
+    // leaves provenance alone; the exact placeholder is never a choice.
+    // A failed read is UNKNOWN, not empty: never claim provenance against a baseline we did not see.
+    if (Array.isArray(updateData.naics_codes) && !existingSettingsErr) {
+      const naicsSource = naicsSourceForUserWrite(updateData.naics_codes as string[], existingSettings?.naics_codes as string[] | undefined);
+      if (naicsSource !== undefined) updateData.naics_source = naicsSource;
     }
+
+    // Only an explicit instruction changes alerts_enabled: a submitted boolean,
+    // choosing Paused (keeps the daily-alerts cron from emailing a user who paused),
+    // or moving OFF paused to an active frequency.
+    const alertsEnabledWrite = resolveAlertsEnabledWrite({
+      alertsEnabled,
+      alertFrequency,
+      storedFrequency: existingSettings?.alert_frequency ?? null,
+    });
+    if (alertsEnabledWrite !== undefined) {
+      updateData.alerts_enabled = alertsEnabledWrite;
+    }
+
+    // SEC-5d: partner trials are granted ONLY by POST /api/app/partner-referral/claim (verified
+    // session, one per account ever, never touches alerts). A referralCode sent here is ignored.
+    void referralCode;
 
     // AUTO-SEED target agencies from the profile (Eric 2026-07-02) — the OTHER slurpee
     // save path (this route == /api/mindy/profile). Mirror the keyword-first seed added
@@ -314,15 +343,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const baseInsert = {
-      user_email: rowEmail,
-      treatment_type: 'free',
-      alerts_enabled: true,
-      briefings_enabled: false,
-      alert_frequency: 'daily',
-      timezone: 'America/New_York',
-      created_at: new Date().toISOString(),
-    };
+    const baseInsert = freeNotificationSettingsInsert(rowEmail);
     const runWrite = (payload: Record<string, unknown>) => existingSettings
       ? supabase.from('user_notification_settings').update(payload).eq('user_email', rowEmail)
       : supabase.from('user_notification_settings').insert({ ...baseInsert, ...payload });
@@ -370,33 +391,39 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Also update user_business_profiles if it exists
-    const { data: existingProfile } = await supabase
+    // Also update user_business_profiles if it exists. PARTIAL update: a field
+    // this caller omitted is left untouched (see business-profile-patch.ts —
+    // a codes-only save used to wipe the stored business description).
+    const bpInput = {
+      businessDescription,
+      expandedNaicsCodes,
+      setAsides,
+      safeSetAsides,
+      nowIso: new Date().toISOString(),
+    };
+    const { data: existingProfile, error: existingProfileErr } = await supabase
       .from('user_business_profiles')
       .select('user_email')
       .eq('user_email', rowEmail)
       .maybeSingle();
-
-    if (existingProfile) {
-      await supabase
-        .from('user_business_profiles')
-        .update({
-          business_description: businessDescription || null,
-          extracted_naics_codes: expandedNaicsCodes,
-          extracted_set_asides: safeSetAsides,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('user_email', rowEmail);
+    if (existingProfileErr) {
+      console.error('[profile] business profile lookup error:', existingProfileErr.message);
+    } else if (existingProfile) {
+      const bpPatch = buildBusinessProfileUpdate(bpInput);
+      if (bpPatch) {
+        const { error: bpErr } = await supabase
+          .from('user_business_profiles')
+          .update(bpPatch)
+          .eq('user_email', rowEmail);
+        if (bpErr) console.error('[profile] business profile update error:', bpErr.message);
+      }
     } else {
       // Create new business profile
-      await supabase.from('user_business_profiles').insert({
+      const { error: bpErr } = await supabase.from('user_business_profiles').insert({
         user_email: rowEmail,
-        business_description: businessDescription || null,
-        extracted_naics_codes: expandedNaicsCodes,
-        extracted_set_asides: safeSetAsides,
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
+        ...buildBusinessProfileInsert(bpInput),
       });
+      if (bpErr) console.error('[profile] business profile insert error:', bpErr.message);
     }
 
     // Auto-seed My Target List from the user's CHOSEN target agencies (add-only,

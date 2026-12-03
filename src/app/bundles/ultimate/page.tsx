@@ -6,21 +6,18 @@ export default function UltimateBundlePage() {
       title="Ultimate GovCon Bundle"
       tagline="The complete arsenal for dominating federal contracting"
       description="Get EVERYTHING. Every premium tool, every database, every report, and lifetime Market Intelligence access. The Ultimate Bundle is for contractors who are serious about building a dominant GovCon business and want no limitations."
-      primaryColor="#f59e0b"
-      gradientFrom="#f59e0b"
-      gradientTo="#ea580c"
       price={1497}
       originalPrice={3285}
-      checkoutUrl="https://buy.stripe.com/6oU3cwff897ceND84UfnO0t"
+      checkoutUrl="/pricing"
       badge="BEST VALUE - EVERYTHING INCLUDED"
       accessSummary="One-time payment. Lifetime access to every included tool, including Market Intelligence."
       accessBadgeLabel="Lifetime MI Included"
       includedProductsSubtitle="Get lifetime access to every premium product, including Market Intelligence"
-      guaranteeText="30-day money-back guarantee. Lifetime access to the full Ultimate bundle, including Market Intelligence."
+      guaranteeText="All sales final · No refunds. Lifetime access to the full Ultimate bundle, including Market Intelligence."
       includedProducts={[
         {
           name: 'Market Intelligence - Lifetime Access',
-          description: 'Lifetime access to the unified Market Intelligence platform: daily bid targets, weekly market deep dives, pursuit intelligence, pipeline tracking, teaming CRM, and secure team-ready workspace features.',
+          description: 'Lifetime access to the unified Market Intelligence platform: daily bid targets, weekly market deep dives, pipeline tracking, teaming CRM, and secure team-ready workspace features.',
           price: 1497,
           icon: '🚀',
           link: '/market-intelligence',

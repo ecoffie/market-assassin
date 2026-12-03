@@ -19,7 +19,8 @@
  *
  * Four clocks stay distinct, exactly as in the GAO route:
  *   pollOk=false            fetch failure, never "no new legislation"
- *   sourceWatermark         advances ONLY from documents actually parsed
+ *   lastSourceAdvance       newest DATED legislative publication actually parsed —
+ *                           never a bill-record metadata update (legislativeSourceAdvance)
  *   lastInstituteIngest     stamped ONLY when a row was really inserted
  *   lastIntelligenceChange  stamped ONLY when a claim really changed
  *   partial=true            budget ran out mid-run — explicitly NOT "complete"
@@ -36,6 +37,8 @@ import {
   congressApiKey,
   currentCongress,
   chamberOf,
+  fiscalYearFromTitle,
+  measureRole,
   NDAA_TITLE_PATTERN,
   LEGISLATIVE_SOURCE_TYPES,
   type BillRef,
@@ -53,9 +56,12 @@ import { deriveFromInstituteSource } from '@/lib/strategic-intel/derive';
 import {
   encodeLegislationClocks,
   classifyLegislationFreshness,
+  legislativeSourceAdvance,
+  legislationInstancePatch,
   type LegislationClocks,
 } from '@/lib/institute/legislation-clocks';
 import CODES from '@/data/agency-toptier-codes.json';
+import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -76,6 +82,34 @@ function sb() {
  * collapsed "NDAA 2027" record cannot express this at all, which is why versions are
  * separate rows.
  */
+/**
+ * The run-level state is the state of the CURRENT authorization — the newest fiscal
+ * year that has a vehicle — never an aggregate over every family.
+ *
+ * ⚠️ Measured 2026-09-22: the aggregate reported `discoveryState: "enacted"` because
+ * the FY2026 vehicle (S.1071, PL 119-60) became law, while the FY2027 vehicles
+ * (H.R. 8800 passed the House, S. 4784 reported) had not. A monitor reading the
+ * headline would have been told the current NDAA was law.
+ */
+export function fiscalYearStates(families: Array<{ fiscalYear: number | null; role: string; chamber: string; textVersions: number; becameLaw: boolean }>): {
+  current: { fiscalYear: number; state: 'enacted' | 'diverging' | 'introduced' } | null;
+  byFiscalYear: Record<string, 'enacted' | 'diverging' | 'introduced'>;
+} {
+  const groups = new Map<number, { law: boolean; house: number; senate: number }>();
+  for (const f of families) {
+    if (f.role !== 'authorization_vehicle' || f.fiscalYear == null) continue;
+    const g = groups.get(f.fiscalYear) ?? { law: false, house: 0, senate: 0 };
+    if (f.becameLaw) g.law = true;
+    if (f.chamber === 'House') g.house += f.textVersions;
+    if (f.chamber === 'Senate') g.senate += f.textVersions;
+    groups.set(f.fiscalYear, g);
+  }
+  const byFiscalYear: Record<string, 'enacted' | 'diverging' | 'introduced'> = {};
+  for (const [fy, g] of groups) byFiscalYear[String(fy)] = classifyFamilyState({ becameLaw: g.law, houseVersions: g.house, senateVersions: g.senate });
+  const latest = [...groups.keys()].sort((a, b) => b - a)[0];
+  return { current: latest == null ? null : { fiscalYear: latest, state: byFiscalYear[String(latest)] }, byFiscalYear };
+}
+
 export function classifyFamilyState(input: {
   becameLaw: boolean;
   houseVersions: number;
@@ -87,9 +121,9 @@ export function classifyFamilyState(input: {
 }
 
 export async function GET(request: NextRequest) {
-  const isVercelCron = request.headers.get('x-vercel-cron') === '1';
+  const isVercelCron = hasValidCronSecret(request);
   const authHeader = request.headers.get('authorization');
-  const hasSecret = Boolean(process.env.CRON_SECRET) && authHeader === `Bearer ${process.env.CRON_SECRET}`;
+  const hasSecret = Boolean(process.env.CRON_SECRET) && hasValidCronSecret(request);
   const { searchParams } = new URL(request.url);
   const hasPassword =
     Boolean(process.env.ADMIN_PASSWORD) && searchParams.get('password') === process.env.ADMIN_PASSWORD;
@@ -216,6 +250,8 @@ export async function GET(request: NextRequest) {
   type FamilyReport = {
     bill: string;
     chamber: string;
+    fiscalYear: number | null;
+    role: string;
     versions: number;
     committeeReports: number;
     becameLaw: boolean;
@@ -244,9 +280,12 @@ export async function GET(request: NextRequest) {
       if (ch === 'Senate') senateVersions += textCount;
       if (status.becameLaw) anyLaw = true;
 
+      const role = measureRole(ref.title);
       families.push({
         bill: `${ref.billType} ${ref.number}`,
         chamber: ch,
+        fiscalYear: role === 'authorization_vehicle' ? fiscalYearFromTitle(ref.title) : null,
+        role,
         versions: textCount,
         committeeReports: documents.length - textCount,
         becameLaw: status.becameLaw,
@@ -260,6 +299,8 @@ export async function GET(request: NextRequest) {
       families.push({
         bill: `${ref.billType} ${ref.number}`,
         chamber: chamberOf(ref.billType),
+        fiscalYear: null,
+        role: 'unknown',
         versions: -1,
         committeeReports: -1,
         becameLaw: false,
@@ -269,15 +310,14 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  const discoveryState = classifyFamilyState({ becameLaw: anyLaw, houseVersions, senateVersions });
+  // Per fiscal year; the headline is the CURRENT authorization's state (see fiscalYearStates).
+  const fyStates = fiscalYearStates(families.map((f) => ({ fiscalYear: f.fiscalYear, role: f.role, chamber: f.chamber, textVersions: f.versions, becameLaw: f.becameLaw })));
+  const discoveryState = fyStates.current?.state ?? classifyFamilyState({ becameLaw: anyLaw, houseVersions, senateVersions });
 
-  // Watermark comes ONLY from documents we actually parsed.
-  const sourceWatermark =
-    allDocs
-      .map(({ doc }) => doc.sourceWatermark ?? doc.publicationDate)
-      .filter((d): d is string => Boolean(d))
-      .sort()
-      .at(-1) ?? null;
+  // Source advance comes ONLY from DATED documents we actually parsed — an undated
+  // version's per-document watermark is Congress's bill-record updateDate, which is
+  // metadata activity, not publication (see legislativeSourceAdvance).
+  const sourceWatermark = legislativeSourceAdvance(allDocs.map(({ doc }) => doc));
 
   if (mode === 'preview') {
     return NextResponse.json({
@@ -285,6 +325,8 @@ export async function GET(request: NextRequest) {
       mode,
       pollOk: true,
       discoveryState,
+      currentFiscalYear: fyStates.current?.fiscalYear ?? null,
+      fiscalYearStates: fyStates.byFiscalYear,
       coverage: discovery.coverage,
       partial: partial || discovery.coverage !== 'complete',
       congress,
@@ -425,6 +467,8 @@ export async function GET(request: NextRequest) {
     && discovery.coverage === 'complete'
     && Boolean(discovery.nextWatermark);
 
+  let notesStamped = false;
+  let controlPlaneStamped = false;
   if (stampable) {
     let notes = encodeLegislationClocks((srcRow?.notes as string) ?? null, clocks);
     if (watermarkAdvanced && discovery.nextWatermark) {
@@ -435,7 +479,22 @@ export async function GET(request: NextRequest) {
         scanned: discovery.scanned,
       });
     }
-    await db.from('data_sources').update({ last_built: pollAt.slice(0, 10), notes }).eq('key', SOURCE_KEY);
+    const { error: notesErr } = await db.from('data_sources').update({ last_built: pollAt.slice(0, 10), notes }).eq('key', SOURCE_KEY);
+    notesStamped = !notesErr;
+
+    // The control plane is stamped from THIS execution's values — one run, two views,
+    // one set of clocks. Without it the notes said 2026-09-23 while the control plane
+    // still said 2026-09-20 (seed time).
+    const { error: instanceErr } = await db
+      .from('data_source_instances')
+      .update(legislationInstancePatch({
+        pollAt,
+        coverageComplete: discovery.coverage === 'complete',
+        corpusChanged: evidenceInserted + evidenceUpdated > 0,
+        sourceAdvance: clocks.lastSourceAdvance,
+      }))
+      .eq('source_key', SOURCE_KEY);
+    controlPlaneStamped = !instanceErr;
   }
 
   const freshness = classifyLegislationFreshness({ clocks, now: pollAt });
@@ -468,6 +527,8 @@ export async function GET(request: NextRequest) {
     pollOk: true,
     status,
     discoveryState,
+    currentFiscalYear: fyStates.current?.fiscalYear ?? null,
+    fiscalYearStates: fyStates.byFiscalYear,
     coverage: discovery.coverage,
     partial,
     congress,
@@ -493,7 +554,8 @@ export async function GET(request: NextRequest) {
     collectFailures,
     clocks: { ...clocks, lastInstituteIngest },
     freshness,
-    clocksStamped: stampable,
+    clocksStamped: stampable && notesStamped,
+    controlPlaneStamped,
     clocksReadable,
     elapsedMs: Date.now() - started,
   });

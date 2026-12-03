@@ -1,9 +1,98 @@
+### Ask forces packaged market research without the word “report” — 2026-11-21
+
+**What shipped.** `isMarketResearchRequest` now matches “comprehensive/full market research …” and “comprehensive MR …” even when the customer omits “report”. That turns on `forceMarketReport` → `generate_market_report` on the first turn.
+
+**Why it matters.** Map Ask acceptance (“comprehensive MR for Koamana Build”) answered in chat until the user insisted on a document — the force gate never fired because the signal required the word “report”.
+
+**Proof.** Unit table in `current-find.unit.test.ts` (`comprehensive market research for Koamana Build`, `comprehensive MR for Koamana Build`, `full market research on roofing` → true; bare “do you offer market research?” → false).
+
+
+### Ask FMP drops boat-pier / gymnasium forecasts for highway firms — 2026-11-21
+
+**What shipped.** Civil forecast pathway filter no longer treats pier “deck replacement” as highway civil (bare `deck` removed; waterfront titles like Boat Forces Piers are excluded). Clara Barton / GWMP forecasts still qualify. `pathwayNaicsFit` also zeros pier/wharf/boat-forces titles for 2373xx primaries (same class as dredging).
+
+**Why it matters.** A 237310 highway profile was ranking DHS boat-pier forecasts beside Inspection MATOC — wrong market for the speaking/demo story.
+
+**Proof.** Unit: `keeps Clara Barton forecasts and drops gymnasium / boat-pier forecasts for a 237310 firm`; `pathwayNaicsFit` zeros Boat Forces pier titles for 237310.
+
+
+### Ask report Export in the open pane (Claude/ChatGPT pattern) — 2026-11-21
+
+**What shipped.** Map Ask “Open report” cards no longer show PDF/Word/Excel/CSV chips under the answer. Formats live behind one **Export** control in the open report pane (map) and in the /app report preview header. Host rewrite strips vault `/api/app/vault/documents/download` paths and fake download hosts from the chat text instead of appending them as bullets.
+
+**Why it matters.** Customers expect Claude/ChatGPT: open the document, then choose how to download — not four format buttons in the stream.
+
+**Proof.** Units: `ask-report-pane`, `generated-download-chips`, `chat-report-preview`, `rewriteFmpAnswerDownloadLinks`. Live after deploy: create_document → card has Open report only; pane/header Export → PDF/Word; answer text has no vault download URLs.
+
+
+### Ask FMP closer to Claude gold (named pathway lookups) — 2026-11-20
+
+**What shipped.** Pathways phase host-injects named SAM lookups (Inspection MATOC, Capitol Perimeter, JBAB MACC) plus GWMP/parkway forecasts alongside the civil FIND. Ranking is vehicle → sources sought → forecasts → at most one open RFQ. Bare MACC titles that name JBAB/Andrews in the body render as “JBAB and Andrews 8(a) MACC.”
+
+**Why it matters.** Report placement over the map was right; content still lagged Claude — open bridge RFQs filled the six pathways while JBAB, Capitol Perimeter, and GWMP forecasts never entered the tool results on a short name-only ask.
+
+**Proof.** Units: `fmp-writeup-grounding` + `current-find` supplemental pathway calls. Live after deploy: name-only RBA Ask → pathway #1 Inspection MATOC; pathways include Capitol and/or JBAB when active; not a HUMBOLT-led open-bid list.
+
+
+### Map Ask Mindy blank start (same rule as /app chat) — 2026-11-20
+
+**What shipped.** Opportunity Map Ask drawer opens blank (no starter chips). Follow-up chips only after a report/files outcome or a finished answer. Attach line says “Saved privately” (not “to your Vault”).
+
+**Why it matters.** The map sidebar was still coaching prompts and Vault language after /app chat went blank.
+
+**Proof.** `ask-input-prefill` + `card-chat-drawer` unit 23/23. Live: open Ask on the map → empty body, `amk-blank`; no “Who buys 541512” chips.
+
+
+### Ask Mindy blank start + pathway fit (no prompt ideas, no dredging false leads) — 2026-11-20
+
+**What shipped.** New Ask chats open blank (no starter prompt chips / how-to). Follow-up chips only after a real outcome (files, report, citations, or a finished answer). FMP pathway ranking zeros marine dredging/jetty for highway/bridge firms (237310) and prefers award-buyer affinity over sibling-NAICS noise.
+
+**Why it matters.** Customers asked for a blank screen and for Ask to pick the same kind of pathways Claude does (Eastern Federal Lands / inspection vehicles), not the first open 237990 dredging notices.
+
+**Proof.** Unit `fmp-writeup-grounding` 43/43 including dredging demotion. Live verify after deploy: empty Ask has `ask-mindy-blank`; cold RBA profile pathways must not lead with dredging/jetty.
+
+
+### Ask Mindy Federal Market Profile content parity (Claude gold) — 2026-11-20
+
+**What shipped.** Host-built FMP DocModels now assemble The read, metrics, multi-pathway detail, awards table, PAE, buyer pain, named contacts, and readiness from tool JSON — and Ask keeps a rich planner DocModel when it clears the FMP gate instead of always forcing the thin rescue shell. Agency names like Internal Revenue Service can no longer appear as person contacts.
+
+**Why it matters.** The Claude+MCP RBA profile bar is usable from Ask/Vault downloads, not a cover page with a one-paragraph pathways section.
+
+**Proof.** Unit 40/40 `fmp-writeup-grounding`. Live getmindy.ai Ask 2026-11-20 after `d418f4c95` / `dpl_…p8hkhllff`: Vault docx `37dc3e28-8ce2-49da-b10b-47a53d9f0ddb` + PDF `166673d9-87e6-4c77-8a1f-12c6414e59f9` — 6 pages / ~8.4k chars; sections The read → pathways → proven → PAE → pain → who-to-talk → readiness+DSBS; no IRS/DLA/set-aside-as-person; no tax-software/security bridge-contract pathways; NAICS 237310 + $42.5M grounded. Prior blank Ask PDF was 4 pages / ~2.5k chars.
+
+
+### Ask Mindy Federal Market Profile write-up (host-grounded Vault DocModel) — 2026-11-20
+
+**What shipped.** Company-first FMP phase machine ends in a host-built DocModel (`create_document`) that must pass structure + grounding (237310 / market $ / vehicle / DSBS / Navy PAE) and saves Word/PDF/xlsx/csv to Vault. Invented chat download URLs are stripped (Export lives in the open report pane — see 2026-11-21 Export entry), not pasted as vault path bullets.
+
+**Why it matters.** The Claude+MCP RBA Federal Market Profile quality bar is now an Ask Mindy deliverable customers can open from Vault, not a chat-only summary that drifts.
+
+**Proof.** Prod `dpl_9T32zZRwGGcz5oBkKrVftqLtFRPM` on getmindy.ai; cold Ask session `cafa394a-0d45-4971-aed8-5e241379dee5`; Vault doc `2050d353-cd4e-4cf3-afc5-c8694a0f1e60`; grade `.claude-tmp-rba-fmp-doc-grade-FINAL.json` pass=true; notices `fmp_create_document:host_doc_model_forced` + `answer_download_links_rewritten`.
+
 # Mindy — Marketing & Content Literature (June 2026 Feature Release)
 
 > **For the content/SEO team.** Every feature below is LIVE on getmindy.ai. Each
 > entry has: the plain-English value, the SEO angle, content hooks, and the proof
 > point. Mindy's core differentiator throughout: **every number is grounded in
 > real federal data (USASpending, SAM, SBA, GAO) — never an AI guess.**
+
+---
+
+## MCP watch alerts tell the truth about delivery (Nov 2026)
+
+**What:** When Claude (or any MCP host) creates a weekly/daily watch via
+`schedule_market_search`, Mindy no longer reports the whole alert system as
+"degraded" just because a few recipients are on a bounce/complaint suppression
+list. Those are action items for those addresses — the job itself is healthy.
+A single bad saved search still shows as a partial issue, not "alerts are down
+since September."
+
+**Why it matters:** A customer using Mindy inside Claude was told not to trust
+their new glazing watch because "last success was September 29." The watches
+were evaluating; the status was lying.
+
+**Proof:** Saved-search alert cron + MCP schedule delivery meta
+(`delivery_ready` / `saved_search_alerts_job_status`).
 
 ---
 
@@ -16,6 +105,53 @@ the response. Grounded in real government data, not generic AI.**
 SEO primary keywords: *government contracting software, GovCon AI, federal proposal
 writing software, recompete intelligence, SAM.gov alternative, USASpending search
 tool, federal market research.*
+
+---
+
+## Ask Mindy packaged market research (Nov 2026)
+
+**What:** On the Opportunity Map, Ask Mindy builds a comprehensive federal market
+research report with the **same one-shot packaged research engine** MCP agents use
+(`generate_market_report`) — Mindy IP, not a Claude-style ad-hoc tool chain. The
+report opens in the in-chat reading pane; Map filters no longer scope the chat.
+
+**Why:** Same federal data under MCP and Map Ask used to produce different quality
+because Ask assembled scraps into a document. Closing the orchestration gap is how
+Ask stays at (or above) Claude+MCP quality for market research.
+
+**SEO / content hooks:** AI federal market research report · GovCon market research
+in chat · SAM + USASpending market report · client-ready federal market brief.
+
+**Proof:** live `https://getmindy.ai/opportunity-map` serves `placeholder="Ask Mindy…"`,
+empty `ctxPreamble`, `market_report` SSE handler, and "Packaged research" pane copy
+(verified 2026-11-19 after deploy `dpl_3QqhR41H4VUStynt69N9uA2F211Y`). Policy unlock +
+forced `generate_market_report` on market-research asks in
+`src/lib/chat/chat-tool-policy.ts` / `tool-selection.ts` / `src/app/api/app/chat/route.ts`.
+
+---
+
+## Shared team credits for multi-seat subscriptions (Sep 2026) — (coming: built, not yet sold publicly)
+
+**What:** A company buys one subscription, names its users, and every member's Mindy usage
+draws from one shared, company-owned credit pool. The owner invites people by email (only
+the invited address can accept), sees each member's 30-day usage, and removes people in one
+click. The pool refills to its monthly allowance each month, including on annual plans, and
+never stacks or refills what was already spent. Any plan can be set up with more than one
+seat, not just Team.
+
+**Why:** Buyers asked for one invoice and one allowance for a BD team. Until now credits
+lived on one person's account, so a two-person company had no product to buy and a
+proposal could not truthfully say "shared across your team".
+
+**SEO / content hooks:** GovCon software for BD teams · shared AI credits for proposal
+teams · multi-user federal market intelligence · per-seat GovCon subscription.
+
+**Proof:** billing rules in `src/lib/mcp/payer.ts` and `src/lib/mcp/team-pools.ts`;
+database rules in `supabase/migrations/20260929_pooled_team_credits.sql`, proven by a
+PGlite test over the real migration chain. Measured need: 0 shared pools existed in
+production and the one Team subscription's allowance went only to its buyer
+(`mcp_credit_pool`, `mcp_credit_ledger`, 2026-09-29). **Do not market until the rollout
+in `tasks/PRD-pooled-team-credits.md` §11 is complete and seat pricing is approved.**
 
 ---
 
@@ -1231,8 +1367,8 @@ on hidden description field. Gate now matches email promise ("add keywords").
 **SEO:** N/A (conversion / alert onboarding)
 
 **Proof:** `user_engagement` Jun 12–13: 8 unique `alert_keyword_setup` clickers, 1 partial
-keyword save (`keytransportationsolutions@gmail.com`). Gate change clears users like
-`joanne.horowitz@xerox.com` (15 keywords, no description) from repeat red-banner CTAs.
+keyword save (`[email removed]`). Gate change clears users like
+`[email removed]` (15 keywords, no description) from repeat red-banner CTAs.
 
 
 ---
@@ -1903,7 +2039,7 @@ keyword corroboration for high/medium; specific anchors keep high) +
 `scripts/drain-cta-tags.ts` (bulk local drain, rule #7). Verified live: 31,281 active opps
 100% processed; advanced_materials 5,444 suppressed vs 55 shown; all 14 CTAs populated
 (directed_energy 164, microelectronics 129, network_systems 124, …). Audit:
-`projects/edc-mbda-partnerships/CTA-TAGGER-AUDIT.md`.
+the CTA tagger audit (kept in the private repo).
 
 ---
 
@@ -2747,7 +2883,7 @@ to the block verdict — known status never hides a real problem.
 registries (campaign-exclusions, advocate-accounts, partner-referrals);
 `computeVerdict()` short-circuits to an ok-level label for them (unless refunded).
 Verified live: westover105 → "Advocate — Sue Kranes — complimentary Pro" (no
-reason required); aj@cypherintel.com → "Comp / testimonial"; a random email still
+reason required); [email removed] → "Comp / testimonial"; a random email still
 warns + requires a source. Typecheck + full build pass.
 
 ---
@@ -6396,7 +6532,7 @@ an empty market. Recompetes are a later section, not a substitute for Open.
 **SEO.** Daily government contract alerts by NAICS / SAM.gov opportunity email
 that matches your market.
 
-**Proof.** Live replay 2026-09-13T13:41Z for `info@lwppropertysolutions.com`
+**Proof.** Live replay 2026-09-13T13:41Z for `[email removed]`
 (NAICS 561210 / 561720 / 561730 / 561790 / 238990). Old OR pull top titles:
 cubicle upgrade, UPS rental, shaft/tube/switch assembly, FLIR repair. Contract
 D: 30 distinctive hits inside the Open market — janitorial, grounds, facility
@@ -6466,9 +6602,9 @@ company evidence.
 government contracting market.
 
 **Proof.** Live matcher replay 2026-09-13. Radus
-(`john.simmons@radussoftware.com`, keyword `programming`): Peraton 541511
+(`[email removed]`, keyword `programming`): Peraton 541511
 leads; Booz Allen 541611 $211.8M is fifth and `inferred`. Kkurka
-(`kkurka@mac.com`) is `system_default` on every code — starter-market label.
+(`[email removed]`) is `system_default` on every code — starter-market label.
 541611 still wins when the profile has management-consulting evidence. Open D
 7/7. Tests: `src/lib/alerts/coming-back-to-market.unit.test.ts`.
 
@@ -6983,7 +7119,7 @@ no 504; representative drones capability completes grounded under 55s.
 
 **SEO.** Federal recompete alerts, contracts coming back to market, SAM.gov daily alerts vs expiring contracts, 6–18 month capture window.
 
-**Proof.** Live render 2026-09-17 (`scripts/render-coming-back-alert-examples.ts`) for five replay users — each HTML has both headings, Coming Back copy “not confirmed solicitations / prepare capture, not to bid today”, and no mixed Open/Recompete ids: 7hillstransportation@gmail.com Open Now janitorial SAM + Coming Back Goodwill CDC $38.8M / ServiceSource FBI $33.0M (561720, lead_6_18); americanpatriot1872@pm.me Open Now + Coming Back Saliense $24.7M (541512); civelladante@gmail.com roofing distinctive miss retains 238160/236220 (RQ-WM Jordan JV $239.7M, under the existing $250M teaming line); diannewilsoncontact@gmail.com Arrow Arc $32.1M (541910); wednel.joseph@gmail.com generic “construction” does not expand the stored 236220 market. Units: `coming-back-to-market.unit.test.ts` (window order, omit <3 months, miss keeps market, generic does not expand, hit-count not primary), `alert-mode.unit.test.ts` (Coming Back HTML has no “currently soliciting” / “Open Now”), `population-contract.unit.test.ts` (`OPEN_NOW_HEADING`). MINDY-006/007 overlay + preserve-enrichment restored onto this branch so the deploy does not revert them.
+**Proof.** Live render 2026-09-17 (`scripts/render-coming-back-alert-examples.ts`) for five replay users — each HTML has both headings, Coming Back copy “not confirmed solicitations / prepare capture, not to bid today”, and no mixed Open/Recompete ids: [email removed] Open Now janitorial SAM + Coming Back Goodwill CDC $38.8M / ServiceSource FBI $33.0M (561720, lead_6_18); [email removed] Open Now + Coming Back Saliense $24.7M (541512); [email removed] roofing distinctive miss retains 238160/236220 (RQ-WM Jordan JV $239.7M, under the existing $250M teaming line); [email removed] Arrow Arc $32.1M (541910); [email removed] generic “construction” does not expand the stored 236220 market. Units: `coming-back-to-market.unit.test.ts` (window order, omit <3 months, miss keeps market, generic does not expand, hit-count not primary), `alert-mode.unit.test.ts` (Coming Back HTML has no “currently soliciting” / “Open Now”), `population-contract.unit.test.ts` (`OPEN_NOW_HEADING`). MINDY-006/007 overlay + preserve-enrichment restored onto this branch so the deploy does not revert them.
 
 ---
 
@@ -7251,3 +7387,495 @@ and still drops Dale Carnegie / dirty IT slivers.
 **SEO.** NAVSEA priorities / agency intel provenance / LEGACY_MANUAL / Columbia-class / SIOP.
 
 **Proof.** Unit: `omitUnsourcedDollarAmounts` strips `$2.3B` while keeping Columbia-class; dollar-only inputs (`"$2.3B"`, `"Allocated $2.3B"`) empty and are **omitted** (never restored via `out || text`). SOURCE_FACT dollars kept. Agent recheck recorded; audit **not fully closed** (#13 unverified this pass; #12 identity passed / retrieval incomplete; public-domain dollar suppression awaits separately approved release). Tracker: `docs/issue-log-14-tracker.md`.
+
+## POTETO — Market Report Presentation Truth (2026-09-22)
+
+**What.** Every number, row, date, count and status in `generate_market_report` now agrees with what Mindy measured. The report shows every market figure side by side in "How this market was measured" (headline + literal phrase + synonym basis), each labelled with the question it answers. KPIs print "N shown below" when the population is larger than the table. Recompete rows carry the contract number, forecast rows carry the incumbent, cross-listed forecast copies are removed, set-aside flags are never shown as categories, and the old `estimated_recompete_date` is relabelled `capture_start_date` (PoP end − 12 months) with `capture_start_passed`.
+
+**Why.** A client-ready report that contradicts itself loses the "your data is wrong" argument even when every figure is real. Production showed a $90.0M drones headline beside a "$11.0B — this is the market the report measures" tier, a `$0` literal tier beside a $919.7M construction headline, "15 recompetes" above 12 rows, sections marked `ok` with zero rows, and a DHS `true` in the Set-aside column.
+
+**SEO.** Federal market report / market sizing methodology / recompete capture date / agency forecast set-aside / NAICS market reconciliation.
+
+**Proof.** Live gold masters (`scripts/acceptance/poteto-market-report-presentation.mts`): construction grounds 2/7 with 2 `ok` (was 2/7 beside 4 `ok`); the drones two-tier insight holds (336411 = 64% of 17 codes); MA/236220 removes 4 cross-listed forecast copies (Acquisition Gateway listing `7799` ingested as `7799` and `GW-L:7799` — 3,311 such twins in `agency_forecasts`); recompete KPIs read 24,661 / 5,517 / 65 found with 15 shown. Hermetic regressions fail when each fix is reverted.
+
+## POTETO — Incumbent Evidence Truth (2026-09-22)
+
+**What.** When Mindy lists prior-award candidates for a solicitation, each candidate's confidence now agrees with its own evidence. A candidate in a different NAICS sector (construction vs telecom) is labelled low confidence; a candidate that matches neither the notice's NAICS nor its PSC can no longer be labelled high. `find_predecessor_award` no longer presents a different-kind-of-work award as the "likely incumbent". Product Service Code matches are now actually recognised — before this fix they never registered.
+
+**Why.** A contractor asking "who is the incumbent, and how sure are you?" deserves a label that means what it says. Production showed AT&T's guest-WiFi task order marked "high confidence" beside a demolition/asbestos solicitation, on nothing but shared place names (East Orange, Lyons) — and one tool still named AT&T as the likely incumbent.
+
+**SEO.** Federal incumbent contractor lookup / predecessor contract / recompete incumbent / solicitation incumbent confidence / PSC match.
+
+**Proof.** Live gold masters (`scripts/acceptance/poteto-incumbent-evidence.mts`, USAspending + SAM cache): VA `36C24226Q0857` — all 5 candidates now `low` with `sector_conflict`, no incumbent named on either tool; real recompetes still identified with high confidence and matching PSC — Palm Beach Harbor dredging → Weeks Marine (Z1KF), NRS St Paul janitorial → Americlean (S201), WV grounds maintenance → Joliva (S208). Hermetic regressions fail when each fix is reverted.
+
+## POTETO — Credit Integrity (2026-09-22)
+
+**What.** Mindy's MCP credits are now charged only when Mindy actually does the research. A request missing its required input (for example, a pursuit dossier with no solicitation number) is refused before it runs and costs nothing, with a message naming the argument to send. A market report whose required market measurement did not complete is withheld and costs nothing. Legitimate answers still cost the normal price — including "we measured this market and there isn't enough evidence to publish."
+
+**Why.** "Charge me when Mindy successfully performs the requested research." Production showed a 100-credit charge for an empty pursuit dossier returned in 1 ms because the request used an argument name the tool doesn't accept.
+
+**SEO.** Pay-per-result GovCon research API / MCP credits billing / fair usage-based pricing / no charge for failed requests.
+
+**Proof.** Production ledger before the fix: −100 credits at 2026-09-22T17:04:56Z on a 1 ms `build_pursuit_dossier` call (the only such charge across 55 charged dossier calls). After: a hermetic suite drives the real dossier and market-report tools through the real metering path (13 tests; the gold-master tests fail when the fix is reverted), and a live test against the real credit ledger reconciles exactly — 3 billable outcomes debited, invalid input / measurement failure / replays debited 0. Tool prices are unchanged.
+
+**Follow-up (same day) — empty is knowledge, failure is unknown.** Mindy now tells apart "we measured this market and found no federal awards" (a real, billable answer) from "we couldn't measure it" (not billed). Hosted verification showed an empty market being treated as a system failure and not charged; the same distinction now holds on the NAICS path, for malformed warehouse responses, and for a solicitation lookup that reports its own failure. Proof: 11 regressions that fail when the fixes are reverted, and the real credit ledger reconciling empty-market and no-match answers at the normal price while failures stay at 0.
+
+## POTETO — Compliance Matrix Truth (2026-09-22)
+
+**What.** Mindy's compliance matrix now proves every row. Each requirement it returns carries the solicitation's own words, found in a named document at an exact location. It cites a section only when that section is printed in the document. Anything Mindy could not verify is listed separately with the reason, never mixed into the trusted matrix. Mindy also says how much of the package it actually read, document by document.
+
+**Why.** "Tell me what the solicitation actually requires, show me where it came from, and never invent a requirement, quote, section or citation." A compliance matrix is a high-trust artifact: one invented "Section L" or a misquoted submittal can send a proposal team after something the government never asked for.
+
+**SEO.** Federal RFP compliance matrix / verified solicitation requirements / Section L and M shredding / FAR 52.212-1 instructions to offerors / source-cited proposal requirements.
+
+**Proof.** Gold master VA `36C24226Q0857` (7 SAM documents, 257,724 characters, stored package). Before: 68 unverified rows in production, including 13 submittal items paired with an unrelated sentence, 39 rows with section labels the document doesn't print, and a reproduced run citing "Section L" 4 times in a package that has no Section L (its instructions are FAR 52.212-1 in Section E). After: every trusted row re-verifies against the stored source text through an independent checker (`scripts/acceptance/poteto-compliance-matrix-truth.mts`, 24/24). The matrix now also discloses that the extractor reads 50,000 of 257,724 characters, so it never presents a partial read as the complete requirement set.
+
+## POTETO — Compliance Matrix Completeness (2026-09-22)
+
+**What.** Mindy's compliance matrix now reads the whole solicitation package, not the first 50,000 characters of it. Every document is accounted for: requirement-bearing documents are read in full; data payloads (wage-rate tables), exact duplicates and a document uploaded for a different contract are set aside with the reason stated. Every row still carries the solicitation's own words at an exact location, and the matrix says plainly whether it is complete, partial, or unproven — and why.
+
+**Why.** "Read the entire usable solicitation package, find the requirements wherever they appear, and tell me honestly whether the matrix is complete." On a real VA package the evaluation factors — the 5-page Technical Capability Statement limit, seven license and insurance submissions, the staffing and waste-disposal plans — sat past the point Mindy used to stop reading. A matrix that misses how you will be scored is not a compliance matrix.
+
+**SEO.** Full solicitation compliance matrix / RFP shredding across all attachments / FAR 52.212-2 evaluation factors extraction / Section E instructions to offerors / verified proposal requirements.
+
+**Proof.** Gold master VA `36C24226Q0857` (SAM package, 7 attachments, 257,724 characters). Before (production): 50,000 characters read, 60 verified rows, 2 of 17 hand-built recall anchors recovered. After (same day, same model): every requirement-bearing character read (159,939 of 159,939), 186 verified rows, 15 of 17 anchors recovered, each of the 186 quotes independently re-found in its named document, zero invented Section L citations, zero unsupported figures, 20 seconds. Price unchanged (20 credits). Live in production (2026-09-22, hosted re-run): every requirement-bearing character read, 16 of 17 recall anchors, 180 independently verified rows, and an obligation read by two overlapping passes shows up once — with both readings and both sources kept.
+
+## POTETO — NDAA Legislative Intelligence Live (2026-09-22)
+
+**What.** Mindy's NDAA intelligence now says exactly what the law is. Every FY2026 NDAA requirement Mindy shows cites the enacted statute and section (Public Law 119-60), figures are checked against the enacted text, and provisions that were only proposed in a bill that never became law are no longer presented as requirements. Mindy tracks each legislative version separately — introduced, reported, passed, enrolled, enacted — and states each one's legal weight, so a bill's introduced text is never mistaken for law.
+
+**Why.** Contractors plan capture around NDAA mandates. A requirement that was proposed but never enacted, or a threshold stated wrong, sends a proposal in the wrong direction. On audit, most of Mindy's prior FY2026 NDAA items were real, enacted law — they simply carried no citation — while a few misstated the law (the Cost Accounting Standards threshold is $100M, not $35M).
+
+**SEO.** FY2026 NDAA requirements for contractors / Public Law 119-60 / NDAA cost accounting standards threshold / BIOSECURE Act NDAA / FY2027 NDAA status tracker.
+
+**Proof.** Audited against congress.gov texts of PL 119-60 (S. 1071) and S. 2296: 32 of 45 prior claims enacted and now cited by section, 6 corrected, 7 retired, every original preserved with its evidence. Congress truth for the FY2026 and FY2027 NDAA (5 vehicles, 14 text versions, 5 committee reports) is held in full. Live in production 2026-09-23 (weekly Congress sync, health invariant green). The legislative corpus itself is not yet a customer-facing surface; the corrected FY2026 claims are.
+
+## POTETO — Opportunity Share Truth (2026-09-23)
+
+**What.** When someone shares a government opportunity from the Mindy Map, the link preview on Facebook, LinkedIn, X, iMessage or Slack now shows *that opportunity*: its title, the buying agency, the place of performance, the response deadline and the solicitation number. Mindy is a small "via Mindy" credit in the corner, not the headline. Closed, archived and award notices are labelled as such, so an old link never looks like an open bid.
+
+**Why.** A shared link is how a contractor brings a teaming partner in. Before this, every shared opportunity previewed as "GETMINDY.AI / Mindy Map" with a purple logo — the preview named the product and hid the thing being shared, so nobody could tell a mower solicitation from a construction IDIQ without clicking.
+
+**SEO.** Share federal opportunity link / SAM.gov solicitation link preview / government contract opportunity share / teaming partner opportunity share.
+
+**Proof.** Production before (2026-09-23, requested as facebookexternalhit, LinkedInBot, Twitterbot and curl): `/opportunity-map?opp=0fdb5f972b2a46648adf2e2b8a6558ce` returned 200 with zero `og:`/`twitter:` tags and `<title>Mindy Map</title>`. After: server-rendered `og:title` "CES Hillside Mower — Government Opportunity", a 1200×630 card, and a description built only from the `sam_opportunities` row (Dept. of the Army · Place of performance: West Virginia · Responses due Sep 29, 2026 · Solicitation W50S9J-26-Q-0013). Fields SAM does not provide are left off the card, never estimated.
+
+## POTETO — Opportunity Share Attribution (2026-09-23)
+
+**What.** Mindy can now follow a shared opportunity all the way through: the share, the colleague who opened it, whether they signed up, whether they put Mindy to work within a week (saved an opportunity, set a watch, or started a pursuit) and whether they became a customer. Every shared link identifies the individual share, so Mindy knows which opportunity and which sharer brought someone in. It works however the person signs up: email, Google or Microsoft.
+
+**Why.** Contractors share opportunities with teaming partners. That is the growth loop Mindy is built around, and until now it couldn't be measured: every link past the share looked like any other listing link. Google and Microsoft signups also recorded no source at all. The question "how many customers came from shared opportunities?" had no answer.
+
+**SEO.** Internal measurement capability; no public page. Supports "share federal opportunities with teaming partners" positioning, which can now be backed by measured numbers once they accrue.
+
+**Proof.** Audit (2026-09-23): 94 shares by 31 users since Aug 4, with 0 attributable arrivals, signups or purchases; 574 of 1,327 accounts since Jul 6 carried any signup source. After: a real-browser acceptance run against a production build and the live database. One share was opened by four anonymous browsers, which became four accounts through the Google-, Microsoft-, email- and password-signup routes; one of them activated and paid. The funnel query attributed the $149.00 to that share, its opportunity and its sharer. It excluded a fake share id, a real id lifted onto another opportunity, and alert, briefing, saved-search and direct traffic. The activation and payment were inserted in a rolled-back transaction, and every synthetic row was deleted and re-counted to zero. Real numbers accrue from ship date; earlier shares cannot be attributed retroactively.
+
+## Task orders by vehicle — OASIS+ (2026-09-24)
+
+**What.** Mindy can now restrict a task-order search to one contract vehicle or one parent contract. Ask for management consulting under OASIS+ and every order returned was placed under a verified OASIS+ contract. Each one shows the parent contract it was ordered against, the OASIS+ pool that contract came from (Unrestricted, Total Small Business, 8(a), HUBZone, SDVOSB or WOSB), and the words in the order that make it management consulting. The same search opens on the Mindy Map with one link, and the count, the list, the pages and the map all agree. Ask for a vehicle Mindy cannot identify, and it says so instead of showing everything.
+
+**Why.** "What is flowing through the vehicle I hold (or want)?" is the first question a vehicle holder asks. Mindy previously had no way to answer it: a vehicle name typed into a task-order search was ignored, and the orders came back from every vehicle. The obvious shortcut, treating every GSA contract number that starts a certain way as OASIS+, would have mixed in the original OASIS vehicle. Its holders carry similar contract numbers, but it is a different vehicle.
+
+**SEO.** OASIS+ task orders / OASIS+ management consulting task orders / GSA OASIS+ pools small business 8(a) HUBZone SDVOSB WOSB unrestricted / task orders under a contract vehicle / OASIS vs OASIS+.
+
+**Proof.** 5,778 parent contracts checked against their own USASpending award records (the solicitation each was awarded under). 237 are OASIS+ holder contracts under GSA's six published OASIS+ solicitations (47QRCA23R0001–0006), and 2 could not be read and are shown as unknown. Measured live on 2026-09-24, read-only:
+- 285 active OASIS+ orders; 23 of them are management consulting.
+- An independent recount found the same 23.
+- The Map link shows 15 of those orders as pins, lists the 8 that have no location, and draws the same pins.
+- 134 original-OASIS parent contracts in the table; none was counted as OASIS+.
+
+Scope: active orders (period of performance not ended), not the full history. A vehicle's orders say nothing about any company's eligibility or membership.
+
+*Update (same day, after review).* Every narrowing you add is either applied or refused, never silently ignored:
+- **Applied:** state (where the work happens), a minimum order value, NAICS and agency. The result lists which filters it used.
+- **Refused, with a plain reason:** filters the order data can't support, such as PSC codes or action dates.
+
+A bare contract number that appears under two agencies now asks which one you mean. Orders with no recorded parent contract are counted separately, never dropped. Live: OASIS+ management consulting in DC with a minimum order value of $1M returned 6 orders, and the Map showed the same 6.
+
+---
+
+## Ask Mindy where a bill stands in Congress (2026-09-26)
+
+**What.** Any AI agent connected to Mindy can now ask "What is the status of the FY2027 NDAA?",
+"Has it become law?", "Show me H.R. 8800" or "PL 119-60" and get the answer from Mindy's own stored
+Congress record — each House and Senate bill kept separate, every version with its stage and law
+status, the latest stored action, the committee reports, and a congress.gov link for each document.
+
+**Why it matters.** Before this, an agent asked about the NDAA went to the open web even with Mindy
+connected. Now the answer comes from a record that can prove its own coverage, and it says exactly
+what it can't establish.
+
+**Honest scope.** Status and documents, not text: Mindy does not hold bill text, so it will not say
+what a bill requires — it says so instead of guessing. It tracks NDAA bills in the current Congress
+(not appropriations or other bills), and it stores the latest action on each bill, not the full
+voting history. "Reported by committee" is never shown as "passed", and "passed the House" is never
+shown as law.
+
+**SEO.** FY2027 NDAA status / has the NDAA passed / NDAA House vs Senate bill / defense authorization
+bill tracker for contractors.
+
+**Proof.** Production data 2026-09-26: FY2027 → not enacted; H.R. 8800 passed the House (engrossed
+2026-07-22), S. 4784 reported in the Senate with S. Rept. 119-127. FY2026 → enacted as S. 1071,
+Public Law 119-60.
+
+
+---
+
+## Mindy inside ChatGPT: a read-only federal research connector (coming — not yet submitted) (2026-10-02)
+
+**What.** A ChatGPT-specific Mindy connector at `mcp.getmindy.ai/chatgpt/mcp`. A ChatGPT user
+who signs in with their Mindy account can ask federal contracting questions in plain English and
+get answers from public government records: open SAM.gov solicitations, contracts coming up for
+recompete, agency forecasts, the full text and attachments of a solicitation, past awards, the likely
+incumbent behind a solicitation, firms that have won work in a market (competitors or teaming
+partners), contractor award history, SAM.gov registrations and certifications, small-business market
+depth (the Rule of Two), grants, agency research, and NDAA status in Congress. Fifteen read-only
+tools, each described for what the user is trying to do.
+
+**Why it matters.** Many small businesses already ask ChatGPT about federal contracting and get
+answers from memory or the open web. This connector grounds those answers in the actual records,
+with notice IDs, contract numbers and sam.gov / usaspending.gov / grants.gov / congress.gov links the
+user can check, and it says "not found" or "unavailable" instead of filling gaps.
+
+**Honest scope.** Not yet submitted to OpenAI and not yet tested against a live ChatGPT connection.
+Read-only research only: no proposal drafting, no CRM, no saved searches or alerts, no maps or
+widgets inside ChatGPT. It uses an existing Mindy account and its existing credits; it does not
+create free credits and shows no prices or purchase links inside ChatGPT. Submission waits on
+OpenAI's answer about using an existing account balance.
+
+**SEO.** federal contracting ChatGPT plugin / SAM.gov in ChatGPT / find government contracts with
+ChatGPT / who holds this federal contract ChatGPT.
+
+**Proof.** Tool behaviour is the same code the Claude connector already runs. Unit tests prove:
+exactly 15 tools on the ChatGPT endpoint and the Claude endpoint's public catalog unchanged; tokens for one
+endpoint are rejected by the other; no price, purchase link or credit line in any ChatGPT
+description, result or refusal; no free-credit grant and no automatic card recharge triggered from
+a ChatGPT call. Result projection is tested on real captured tool output (find_opportunities,
+lookup_solicitation, get_legislation_status, get_solicitation_documents, find_capable_contractors).
+
+---
+
+## Honest alert status: what YOUR watch can do, not a guess about everyone's (2026-10-05)
+
+**What.** When a customer saves or lists a market watch through Mindy's AI connector, the answer
+starts with THAT watch: saved and valid; blocked (and why); skipped by the last run; waiting for its
+first check (which records today's matches without emailing); no new match yet; or alerts sent. Only
+then, and only if it matters, it says how the "saved-search alerts" job did — a partial failure that
+did not affect this watch, or a confirmed failure of the job — never a claim about all Mindy email.
+
+**Why it matters.** One broken search used to mark the whole nightly alert run as failed, and an AI
+assistant turned that into "Mindy's email alerts are unreliable" for a customer whose watches were
+fine. The reverse error is as bad: calling delivery healthy because a save succeeded. A bounced
+address is now an action item, not an outage; a failed database lookup is an error, not a bounce.
+
+**Honest scope.** Built from Mindy's own job records and the email provider's send ledger. "Sent"
+means the provider accepted the email; inbox placement is not visible to Mindy and is never claimed.
+Watches on filters a data source cannot represent (for example Marine Corps on forecasts) say so.
+
+**SEO.** reliable federal contract alerts / SAM.gov opportunity email alerts / saved search alerts government contracts.
+
+**Proof.** Production run history 2026-09-29 to 2026-10-05: the job reported failures every day
+while the provider ledger shows 46 alert emails accepted on 2026-10-04 (from 118 searches evaluated)
+and 48 on 2026-10-05 (from 134). The status now reads "partial failure" with Oct 5 as the last
+accepted alert, not "no successful sends since Sept 29". End-to-end test: a mixed run (successful
+send, malformed search, bounced address, failed lookup, brand-new watch) produces the right message
+for each customer and one correctly classified ops alert (`mixed-run-release.unit.test.ts`).
+
+---
+
+## "Marine Corps" means the Marine Corps (2026-10-06)
+
+**What.** Filtering opportunities, map views and saved-search alerts by "Marine Corps" (or "USMC")
+now returns Marine Corps contracting offices. Previously it returned nothing, because SAM.gov files
+every Marine Corps notice under the Department of the Navy.
+
+**Why it matters.** Small businesses that target the Marine Corps were getting empty results and
+silent watches. Mindy now reads SAM's own organization hierarchy for the contracting office, so the
+filter selects Marine Corps buying offices without pulling in the rest of the Navy.
+
+**Honest scope.** Covers SAM.gov opportunities (Map open notices, saved-search alerts). A few Navy
+notices that SAM publishes without a contracting-office path cannot be attributed and are not
+included. Recompete and forecast views still use their own agency fields.
+
+**SEO.** Marine Corps contracting opportunities / USMC government contracts / Marine Corps RFPs small business.
+
+**Proof.** SAM.gov opportunity data in Mindy (2026-10-06): 1,135 Marine Corps notices identified
+through the SAM Federal Hierarchy path, 19 open, versus 0 before. Unit test
+`hierarchy-sub-agency.unit.test.ts` checks real Marine Corps and non-Marine Navy notices.
+
+## Mindy does not charge for a request it could not run (2026-11-07)
+
+**What:** A Mindy MCP tool call that is missing the company, solicitation or other identifier the
+tool needs is now refused before it runs and costs nothing. If the request used a wrong parameter
+name, the reply names it and suggests the right one: "Unrecognized parameter company_name. Did you
+mean company?" If a call still runs without a misspelled optional filter, the result lists the
+ignored parameter. Contractor award history and profiles now state how current the data is
+separately from the company's own last contract action.
+
+**Why:** Developers and AI agents guess parameter names. They should not pay for that guess, and a
+quiet company should not make a current report look three months old.
+
+**SEO:** government contracting API, federal contract data MCP server, contractor award history API.
+
+**Proof:** 13 tools measured by calling them with no identifier: each did no work and was billable
+before this change. Source: `REQUIRED_ONE_OF` in `src/lib/mcp/credit-integrity.ts`, and
+`route.unknown-params.unit.test.ts` for real requests on both MCP endpoints.
+---
+
+## Federal events you can actually attend come first (2026-11-07)
+
+**What.** Asking Mindy about an agency's events now lists the ones you can attend (industry days,
+webinars, conferences) ahead of sources-sought notices, and tells you how many of each it found. The
+National Veterans Small Business Engagement (Cleveland, December 8-9, 2026) is now in the catalog with
+its date and registration link, and searching for it by name works.
+
+**Why it matters.** "Where do I show up to win this buyer?" needs a place and a date. Notices are worth
+answering, but they are not events, and they were crowding the real events out of the results.
+
+**Honest scope.** Curated dates are shown only where we read them from the organizer's own page, and each
+says where and when it was read. Most catalog entries still hold a typical month, not a date, and the
+catalog shows when it was last fully reviewed. SAM.gov event labels come from notice text and some are
+imperfect.
+
+**SEO.** National Veterans Small Business Engagement 2026 / NVSBE Cleveland / VA small business events /
+federal industry days for small business.
+
+**Proof.** VA OSDBU NVSBE page (va.gov/osdbu/nvsbe, read 2026-11-07) for date, venue and registration.
+Live `sam_events` query for VA, 3 months: the conference and both labelled industry days appear ahead of
+the notices. Test: `federal-events-ranking.unit.test.ts`.
+## Saved-search alerts tell you when they can't reach you (2026-11-07)
+
+**What.** If a saved search can't send email, its owner now sees why on that search: an invalid NAICS code, or an account email on the do-not-send list after a bounce, complaint or unsubscribe. Connected AI agents also see how far the latest alert got: accepted by the email provider, then taken by the receiving mail server.
+
+**Why it matters.** A blocked search used to look exactly like a quiet market. Someone could wait weeks for an alert that was never going to come. Now the problem is visible where they manage the search, with the step that fixes it.
+
+**Honest scope.** Mindy can see that the receiving mail server took an alert. It cannot see whether the message landed in the inbox or in spam, and it says so. Delivery evidence is per account, because a send isn't tied to one search. The notice appears in the app; Mindy doesn't email the owner about it.
+
+**SEO.** Federal opportunity alerts / saved search email alerts for government contracts / SAM.gov alert delivery.
+
+**Proof.** Live data, 2026-11-07, read-only: `email_provider_events` holds 1,864 delivery events for 1,864 saved-search alerts over 30 days. Latest `cron_job_runs` row: 142 searches evaluated, 78 alerts accepted, 5 searches blocked and now named to their owners.
+
+
+## More credits on Mid and Growth MCP plans, same price (2026-11-13)
+
+**What.** Mindy's credit plans for Claude, Cursor and other AI agents now include more credits at the same prices. Entry stays $99 for 500 credits a month. Mid goes from 2,000 to 3,000 credits a month at $249. Growth goes from 3,500 to 5,000 a month at $399. Annual plans keep the two-months-free price and deliver a full year upfront: 6,000, 36,000 and 60,000 credits.
+
+**Why it matters.** Mid now covers about half again as much opportunity work as before, and Growth about 40% more, with no change to the bill. The plan finder, the usage examples and the comparison table all work from the same numbers, so the recommended plan matches what the account receives.
+
+**Honest scope.** Prices, top-ups and plan names are unchanged. Current subscribers get the new allowance on their next paid invoice. Credits already granted are untouched.
+
+**SEO.** MCP server pricing / AI agent federal contracting credits / Mindy MCP plans.
+
+**Proof.** `src/lib/mcp/packages.ts` SUBSCRIPTION_PLANS is both what the page displays and what the Stripe webhook grants, keyed by price id. Test: `UnifiedPricing.credits.unit.test.tsx` pins the grant for every monthly and annual price and renders the page to check the cards and comparison table.
+
+## Pricing page hero: intelligence for you and your AI agents (2026-11-13)
+
+**What.** The /mcp/pricing hero now reads "Federal market intelligence for you and your AI agents." The line under it names what Mindy does (find opportunities, research competitors, track recompetes) and where it works: Claude, Cursor, and any MCP-compatible agent.
+
+**Why it matters.** The old headline was a price comparison. A visitor arriving from an AI tool couldn't tell at a glance that Mindy runs inside their agent. Now that is in the first screen, next to the trial line, and the plan cards sit higher on the page.
+
+**Honest scope.** Copy and layout only. Plans, prices, credits, trial terms, checkout links and the webinar banner are unchanged. The tools named are the ones the MCP setup page already documents.
+
+**SEO.** Federal market intelligence for AI agents / GovCon MCP server / Mindy for Claude and Cursor.
+
+**Proof.** `UnifiedPricing.hero.unit.test.tsx` pins the headline, supporting copy, agent list and trial line, and checks that plan credits and checkout links render unchanged.
+
+## The 14-day free trial is the hero offer on /mcp/pricing (2026-11-13)
+
+**What.** Directly under the headline, /mcp/pricing now leads with the trial: "Your federal intelligence team. Free for 14 days." and one button, "Start your 14-day free trial". Under the button: 14 days free · Cancel anytime · No sales call. The terms sit right below: Mindy Pro, card required, no charge for 14 days, then $149/mo or $1,490/yr, with a reminder before the first charge.
+
+**Why it matters.** The trial was a small line under the AI-tool badges and easy to miss. It is now the first action on the page. Signed-in Pro, Team and Enterprise accounts don't see the offer at all, so a paying customer is never pointed at a second subscription.
+
+**Honest scope.** Same trial as before: the existing Pro trial checkout, card required, 14 days. No new pricing, no discount, no deadline. Plans, credits and checkout links are unchanged.
+
+**SEO.** Federal market intelligence free trial / GovCon software 14-day trial / Mindy Pro free trial.
+
+**Proof.** `UnifiedPricing.hero.unit.test.tsx` pins the hero order, the CTA's link (the Pro card's own trial link for the selected billing period), the trial terms, and that Pro/Team/Enterprise accounts get no offer.
+
+## See what your AI agent produces before you pick a plan (2026-11-13)
+
+**What.** Mindy's gallery of finished AI agent work is now one click from everywhere a buyer decides. "Mindy in your AI" in the top bar opens a short menu: See examples, Connect your AI, and Pricing for AI agents. The AI agent pricing page opens with a link to the examples, and each activity in the plan finder (find opportunities, vet the incumbent, price the bid, draft a win strategy, build a teaming shortlist, draft the proposal) has a "See example" link to that exact piece of finished work. Every example can be shared by link, and each one ends with a way to connect your AI or see plans.
+
+**Why it matters.** Most contractors have never heard the term MCP. Showing the finished work first (a capture plan, an incumbent check, labor rates, a proposal draft) answers "what would I get?" before asking anyone to estimate credits or pick a plan.
+
+**Honest scope.** Gallery results are samples: company names and figures are illustrative, and the page says so on every example. A real run returns live federal data. Exact prompts stay behind sign-in. Prices, credits and plans are unchanged.
+
+**SEO.** AI agent examples for government contracting / Claude federal contracting examples / MCP server for federal market research.
+
+**Proof.** Examples come from `src/lib/mcp/gallery.ts` (unchanged). The activity-to-example map is `PRICING_TASK_EXAMPLES` in `src/lib/mcp/gallery-links.ts`; `gallery.unit.test.ts` fails if a mapped example or activity stops existing. Headless check: plan finder results identical to the live page.
+
+
+## Ask Mindy: safer actions, clearer answers when data is missing (2026-11-14)
+
+**What.** Ask Mindy now says plainly when a data lookup was unavailable instead of answering without data, flags an answer that ran out of room, uses today's date for every time window, and sends a message on Enter (Shift+Enter for a new line). Behind the scenes every lookup Ask Mindy runs is recorded, and actions that delete or change data outside Mindy now wait for your confirmation instead of running automatically.
+
+**Why it matters.** A research assistant is only useful if "nothing found" means nothing exists. Ask Mindy no longer turns a failed lookup into a confident "none".
+
+**Honest scope.** This is a reliability and safety release, not the full agent upgrade. A few actions are temporarily unavailable from chat (deleting an alert, adding contacts to a CRM, creating a saved market report, exporting a proposal file); each still works from its own screen in Mindy. Underlying search fixes come in the next phase.
+
+**SEO.** AI assistant for federal contracting research / GovCon AI chat / Mindy Ask Mindy.
+
+**Proof.** `src/lib/chat/chat-tool-policy.ts`, `src/lib/chat/chat-tool-executor.ts`, and their unit tests; execution rows in `mcp_call_log` with channel `app_chat`.
+
+## One Mindy account, one set of free credits (2026-11-14, not yet live)
+
+**What.** New Mindy accounts receive the existing introductory credits when they register, whether they start on the Opportunity Map, in the app, or by connecting an AI assistant. Each account receives them once.
+
+**Why it matters.** Until now only people who connected through MCP received the free credits. Someone who signed up on the map started with nothing to try Mindy's research with.
+
+**Honest scope.** Credits are not a Pro trial and grant no Pro features. Starting a Pro trial still requires a card. Existing accounts keep their balances; this applies to accounts created after launch.
+
+**SEO.** Free government contracting research credits / free Mindy account / GovCon AI free trial credits.
+
+**Proof.** Grant amount from production configuration and the credit ledger (299 grants of 100 credits through 2026-11-12). One-grant-per-account enforced by the database's unique index, tested against the real function.
+
+## Ask Mindy about any opportunity, right on the map (2026-11-14, not yet live)
+
+**What.** Every opportunity card on the Opportunity Map can open a conversation with Mindy about that solicitation. Ask what it requires, who held it before, whether it fits your company, or who to contact, without leaving the map or uploading anything.
+
+**Why it matters.** People find opportunities on the map but had to go elsewhere to understand them. Now the answer is one click from the card, and each opportunity keeps its own conversation.
+
+**Honest scope.** Answers come from Mindy's copy of the SAM.gov record and the statement of work when Mindy has extracted it; when something is not in the record, Mindy says so. Free accounts use their existing credits for answers on opportunity cards; Mindy Pro includes it. Ships behind a flag and is off until launch.
+
+**SEO.** Ask questions about a government solicitation / AI for SAM.gov opportunities / understand a federal RFP quickly.
+
+**Proof.** Context is loaded server-side from `sam_opportunities` (89% of open notices carry full notice text, 12% an extracted statement of work, measured 2026-11-14); every answer is sourced to the SAM.gov notice.
+
+## "None" now means none: every Mindy lookup says what it checked (2026-11-14)
+
+**What.** Every Mindy data lookup, in Ask Mindy and through AI agents connected over MCP, now reports what kind of answer it is: results, a verified zero, a filter it could not apply, an incomplete list, or a source that was unavailable. The expiring-contracts lookup now accepts several states and NAICS codes at once ("Tennessee, Mississippi or Arkansas"; "5613, 5611, 4931"), understands state names, and lists every task order ending in the window at the top of the result instead of only inside its parent vehicle.
+
+**Why it matters.** The most damaging research error is a confident "there is nothing" when the filter simply did not run. A contractor who hears "no staffing contracts expiring in Tennessee" walks away from real recompetes. Mindy now refuses to call a dropped filter a zero, and an AI agent using Mindy gets the same signal in machine-readable form.
+
+**Honest scope.** The contract reports what a lookup did; it does not make a source more complete than it is. A list capped by the row limit is labeled incomplete rather than expanded automatically. An unrecognized state or code is reported back, never guessed.
+
+**SEO.** expiring federal contracts by state / recompete contracts Tennessee / federal contracts expiring in the next 18 months / AI federal contract research accuracy.
+
+**Proof.** `src/lib/mcp/result-contract.ts` (shared contract) and `src/mcp/tools/expiring-contracts.ts`. Live read-only check on production data (2026-11-14): NAICS 561320 in Tennessee went from zero listed records (nine orders hidden under vehicles) to nine listed, including 36C24927N0097 (ends 2027-03-31) and 15JA4522F00000022 (ends 2027-09-07); the three-state staffing search returns 28 records with zero out-of-state rows.
+
+## Forecast date labels stay honest (2026-11-18)
+
+**What.** Forecast alert cards, the Forecasts panel, and the map forecast drawer no longer present Mindy's sync time as an agency "posted" date. Sync appears separately as "Synced …" / "Last synced" / "Last synced by Mindy" when established; SAM cards still say "Posted …".
+
+**Why it matters.** Calling a sync clock a posting date invents a fact the agency never published — the same class of honesty failure as fabricating a deadline.
+
+**Honest scope.** Customer-facing copy only. No DB writes. MCP `as_of` / `stale_sources` (#2143) unchanged.
+
+**Proof.** `src/lib/alerts/forecast-alert-row.ts` + `dateActivityChip` in `saved-search-email.ts`; unit tests in `forecast-alert-row.unit.test.ts` and `saved-search-email.unit.test.ts`.
+
+## Ask Mindy workspace: spreadsheet uploads + in-chat document downloads (2026-11-18)
+
+**What.** Ask Mindy accepts Excel and CSV uploads alongside PDF and Word, and when Mindy saves a generated strategy or capability document, Download PDF / Download Word buttons appear under the answer.
+
+**Why it matters.** A research conversation should end with a file the customer can send — without leaving chat to hunt the Vault, and without pasting private download links into the reply.
+
+**Honest scope.** Uploads and generated-file saves stay behind the existing Vault flags and CUI/classified gates. Spreadsheet clearance columns (e.g. a SECRET cell in a rate sheet) are not treated as document banners. XLSX/CSV *export* generation is a later package.
+
+**SEO.** Ask Mindy upload Excel / download capability statement PDF / GovCon AI research report.
+
+**Proof.** PR #2185 — `spreadsheetMarkingBody` + `GeneratedDownloadChips` + SSE `deliverables`; vault/create-document/chip unit tests.
+
+## Ask Mindy delivers Excel and CSV alongside Word and PDF (2026-11-18)
+
+**What.** When a generated Ask Mindy document includes tables — or you ask for a spreadsheet — Mindy also saves Excel and CSV copies you can download from the same in-chat buttons.
+
+**Why it matters.** Strategy work often needs a sheet for the numbers, not only a narrative PDF. One research turn can hand the customer a Word brief, a PDF, and a spreadsheet without leaving the conversation.
+
+**Honest scope.** Spreadsheet export uses the document's table blocks (or a Summary sheet when there are none). CSV cells are formula-injection safe. Still behind the Vault generated-files flag.
+
+**Proof.** `render-spreadsheet.ts` + `create_document` W4 path; sample deliverables in the release package.
+
+## Ask Mindy shows the report in the chat, not just a download (2026-11-20)
+
+**What.** When Ask Mindy builds a Federal Market Profile (or any saved document, or a packaged market report), the report opens right in the conversation, above the answer, with the pathways, awards and "The read" visible. Download PDF / Word buttons sit underneath as the secondary action.
+
+**Why it matters.** Customers used to get only download buttons and never saw the data in chat, so a stale file from an earlier run looked like the answer. Reading the report in place means what you see is what you download.
+
+**Honest scope.** The on-screen report is the saved document rendered by the same engine as the PDF and Word files. Older chats keep their older files; ask again to get the current report.
+
+**Proof.** `ChatReportPreview` + `/api/app/vault/documents/preview`; `chat-report-preview.unit.test.tsx`, `mindy-chat-report-preview.unit.test.tsx`, and the rich-model extraction test in `fmp-writeup-grounding.unit.test.ts`.
+
+## Ask Mindy FMP: gold pathways, named POCs, single download chips (2026-11-20)
+
+**What.** Federal Market Profile reports now keep vehicle / sources-sought / Clara Barton forecast pathways ahead of open RFQs, pull named notice points of contact via solicitation lookup, show the PAE section when DoD buyers appear in tool results (not only when the customer typed "defense"), and show one PDF and one Word download chip instead of five duplicates.
+
+**Why it matters.** A name-only Ask for a civil firm was landing open Sacramento bids and "Firm Fixed Price" as contacts while the gold Claude report had Inspection MATOC → JBAB → Capitol → Clara Barton and named POCs. Duplicate download chips also crushed the report title.
+
+**Honest scope.** Host DocModel + pathway supplements + map/preview chip dedupe. Competitor "where it leads" geography still depends on contractor tool fields when present.
+
+**Proof.** `buildFmpPathwaySupplementalCalls` (Clara Barton / GWMP forecasts + `lookup_solicitation` for gold sols); `enrichPathwayTitle` + open-RFQ cap; `fmpDefenseBuyersAppearFromEvidence`; `cleanFiles` / preview sibling dedupe; `fmp-writeup-grounding.unit.test.ts`.
+
+
+## Stable account identity — MCP credits survive email change (2026-09-14)
+
+**What.** Mindy adopts Supabase `auth.users.id` as the canonical `account_id` for MCP prepaid credits. Monthly Pro grants and Stripe top-ups dual-write `account_id` and use exactly-once keys `pro:acct:<uuid>:<YYYY-MM>` (plus legacy email keys in the same set). Verified change-email updates the email attribute without orphaning balances; consolidation merges two signups onto one account_id.
+
+**Why.** Email-as-primary-key stranded balances when a customer bought on one inbox and signed in on another, or changed email after a grant. Customer-specific billing remaps are banned — ownership follows the stable account, not a support alias table.
+
+**SEO.** GovCon MCP credits / change Mindy account email / prepaid API credits survive email update.
+
+**Proof.** Migration `20260914_account_id_mcp_credits.sql` (hand-run). Unit: `src/lib/identity/pro-monthly-keys.unit.test.ts`, `src/lib/identity/account-credit-invariants.unit.test.ts`. Grant cron skips (logs) when Stripe billing email has no `account_id` — no email-only double-grant path.
+
+## Ask Mindy checks its own recommendation before you see it (coming, flag off), 2026-11-24
+
+**What:** Ask "what open opportunities are there for janitorial services in Florida?" and Mindy now decides before it answers.
+- **Checks every candidate** against its record: the right state (even when the record's state field disagrees with its own description), the right kind of work, whether a nonprofit holds it under a mandatory-source program, whether the set-aside fits you, and whether the deadline or capture window has passed.
+- **Ranks what's left:** the best pursuits, why each one, what stands in the way, and the move to make this week.
+- **Gets reviewed by a separate AI** against a fixed standard (relevant, pursuable, reasoned, actionable, clear) before anything is shown or published. If the answer fails, Mindy fixes it once or tells you plainly what it could not verify.
+
+**Why:** A report full of correct numbers can still leave you guessing. In a Florida janitorial check, 4 of the 7 contracts a standard report listed were in Mississippi or DC, held by a mandatory-source nonprofit, or for different work. Mindy now catches that and tells you which 3 to chase.
+
+**SEO:** federal contract opportunities near me, janitorial government contracts Florida, which government contracts should I bid on, federal recompete opportunities.
+
+**Proof:** Live run 2026-11-24 (USASpending award records via the Mindy warehouse, SAM.gov open notices via find_opportunities). Florida janitorial: 7 coming-back contracts checked, 3 pursuable. 4 open notices checked, none for cleaning, matching Claude + the Mindy MCP the same day. The reviewer passed 5/5; a polished metrics-only answer failed 3 of 5. Source: `src/lib/ask-mindy/intelligence-gate.ts`, fixture `src/lib/ask-mindy/__fixtures__/fl-janitorial-recompetes-2026-11-24.json`. Behind `ASK_MINDY_INTELLIGENCE_GATE` (off).
+
+## Connect your Google Workspace or Microsoft 365 account to Ask Mindy (coming, flag off), 2026-11-24
+
+**What:** Connect a business Google or Microsoft account once. Ask Mindy will be able to use a file you choose (like your capability statement), prepare a buyer email as a draft in your own Gmail or Outlook, and add a follow-up to your calendar, each only after you approve it. First step built: secure account connection with least-privilege permissions, scoped to your workspace, with disconnect anytime.
+
+**Why:** After Mindy finds a contract worth pursuing, the work still happens in five other apps. Connecting the tools you already use turns intelligence into action without copy and paste.
+
+**SEO:** government contracting outreach email, capability statement outreach, federal BD follow-up, Gmail Outlook government contracts assistant.
+
+**Proof:** Not yet customer-visible. Permissions are stated honestly before consent: with Google, Mindy can open only the files you pick (`drive.file`); with Microsoft, the `Files.Read` permission covers all of your OneDrive files, and Mindy opens only the one you choose. This part asks for file access only; mail and calendar permissions come later, with the features that use them, and Mindy never asks for permission to send mail. A consent link only works in the browser that started it. Source: `src/lib/connected-apps/`, spec `docs/connected-apps/CONNECTED-APPS-SPEC-2026-11-24.md`. Behind `CONNECTED_APPS` (off).
+
+## Use a file from your Google Drive or OneDrive in Ask Mindy (coming, flag off), 2026-11-24
+
+**What:** Pick your capability statement or a past-performance write-up straight from your connected Google Drive or OneDrive, and Ask Mindy reads that one file to tailor its answer. It quotes only what the file says and names the file it came from.
+
+**Why:** Your best proof of capability already lives in your drive. Re-uploading it every time is friction, and copy-pasting it loses the source.
+
+**SEO:** use capability statement with AI, government contracting capability statement Google Drive, federal BD AI assistant OneDrive.
+
+**Proof:** Not yet customer-visible. Mindy reads only the file you pick: the selection is signed for your workspace and expires after 24 hours, and Mindy cannot browse or search your drive. File text is treated as reference data, never as instructions. Source: `src/lib/connected-apps/files.ts`, `read-file-tool.ts`. Behind `CONNECTED_APPS` (off).
+
+
+## Deep research reads the file you attach, 2026-11-27
+
+**What:** When you attach your capability statement (uploaded from your computer, or picked from Google Drive or OneDrive) and ask Mindy's deep research for a market report, a capability statement or a plain "what does this company do", Mindy now works from that file. The company in the file is the subject, even when it differs from the company saved in your profile, and names, codes, UEI and CAGE are quoted as the file states them.
+
+**Why:** Consultants and teaming partners research companies other than their own. Before this fix, deep research ignored the attachment and answered for the profile company instead, so a report for a prospect came back about you.
+
+**SEO:** AI market research from capability statement, federal market report for a company, capability statement analysis AI, government contracting research assistant.
+
+**Proof:** Found in the 2026-11-27 production dry run: an uploaded EFS capability statement produced a report on the saved profile company, and a Google Drive file and a OneDrive file each got "no file attached". Tests now prove the attached file's text reaches the research model on every step (`src/lib/ask-mindy/research-attachments.unit.test.ts`, red on the previous code, green with the fix). Deep research is in beta for selected accounts.
+
+## PDFs from Google Drive and OneDrive now read correctly in Ask Mindy, 2026-11-27
+
+**What:** A PDF you pick from your connected Google Drive or OneDrive (a capability statement, a past-performance write-up) is now read by Ask Mindy the same way an uploaded PDF is.
+
+**Why:** Mindy was telling customers a normal text PDF "has no readable text" when it came from Drive or OneDrive, while the same file uploaded from the computer worked.
+
+**SEO:** read capability statement from Google Drive, AI capability statement analysis, OneDrive PDF government contracting assistant.
+
+**Proof:** Found in the 2026-11-27 production re-test: Encore_Capabilities_Statement_Suite380.pdf (a LibreOffice text PDF; Mindy's own extractor reads 2,603 characters from it locally) came back unreadable from Drive. The PDF reader's helper file was not shipped with the chat service; it now is (production build: chat bundle 123 MB of the 250 MB limit). Test: `src/lib/connected-apps/pdf-worker-bundle.unit.test.ts`. Connected apps are in limited release.
+
+## How to sell to a DOE national lab, in Ask Mindy, 2026-11-28
+
+**What:** Ask Mindy now answers "how do I sell to Sandia / Los Alamos / Oak Ridge / the national labs" for all 17 DOE national laboratories. For each lab it gives the operator that does the buying, where suppliers register (Ariba, iSupplier, the lab's own portal, SAM.gov), the published small-business goals, the small-business office's mailbox, what the lab buys most from small businesses, and its published buying rules (for example, Sandia posts RFQs under $350K for 3 business days as "Small Business First"). Every fact links to the lab's or DOE's own page, and anything a lab does not publish is labelled not published.
+
+**Why:** National labs buy through their operating contractors, and much of that buying never appears in SAM.gov or in federal subaward data. The lab's own supplier portal is the way in, and small businesses rarely know which portal, which rules or which office.
+
+**SEO:** how to sell to national labs, Sandia small business, Los Alamos supplier registration Ariba, Oak Ridge National Laboratory small business, DOE national laboratory subcontracting, FFRDC supplier portal.
+
+**Proof:** Sources are official lab pages and DOE's Small Business Program Manager Directory (energy.gov). Coverage: 17 of 17 DOE national labs, with unpublished fields left blank (no operator publishes its UEI). Sandia's operator, NTESS, reports no subawards in federal subaward data for its prime contract, which is why the portal route matters. A unit test fails on any fact without a source (`src/lib/labs/lab-directory.unit.test.ts`). Ask Mindy only for now; not yet on the MCP connector.

@@ -7,15 +7,24 @@
  * no multiple-award-IDIQ vehicle rollup, no snapshot resilience. Just "the top-N
  * contracts expiring within a window that match NAICS/agency/state/value".
  */
+import { federalToday, addMonthsIso } from '@/lib/dates/federal-day';
 import { createClient } from '@supabase/supabase-js';
 import { getNaics } from '@/lib/codes/lookup';
-import { overlayRecompeteTiming } from '@/lib/recompete/timing';
+import { annotateRecompeteRow, type RecompeteRowAnnotations } from '@/lib/recompete/annotate';
+import { dedupeRecompeteRows } from '@/lib/recompete/dedupe-orders';
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY!;
 
 const COLUMNS =
-  'contract_id,piid,incumbent_name,incumbent_uei,awarding_agency,awarding_sub_agency,naics_code,naics_description,psc_code,description,total_obligation,potential_total_value,period_of_performance_start,period_of_performance_current_end,place_of_performance_state,place_of_performance_city,set_aside_type,set_aside_enriched,competition_type,number_of_offers,estimated_recompete_date,lead_time_months,recompete_likelihood';
+  'contract_id,piid,incumbent_name,incumbent_uei,awarding_agency,awarding_sub_agency,naics_code,naics_description,psc_code,description,total_obligation,potential_total_value,period_of_performance_start,period_of_performance_current_end,place_of_performance_state,place_of_performance_city,set_aside_type,set_aside_enriched,competition_type,number_of_offers,estimated_recompete_date,lead_time_months,recompete_likelihood,contract_type,last_synced_at,source_url,data_source';
+
+/**
+ * Extra rows fetched beyond `limit` so collapsing a duplicate award (dedupe-orders.ts) never
+ * leaves a short page. Measured 2026-10-02: 21 visible duplicate pairs in the whole table, and a
+ * pair always sorts adjacent (same end date + value), so 25 spare rows is ample.
+ */
+const DEDUPE_HEADROOM = 25;
 
 /**
  * Digits-only NAICS codes, deduped, order preserved. Accepts a comma/space-separated
@@ -58,6 +67,14 @@ export interface ExpiringContractsInput {
   agency?: string;
   /** 2-letter place-of-performance state. */
   state?: string;
+  /** Clock override for deterministic tests; defaults to now. */
+  now?: Date;
+  /**
+   * Several 2-letter place-of-performance states, OR'd (`IN (...)`). When present this takes
+   * precedence over `state`; callers must pass validated 2-letter codes (the MCP tool normalizes
+   * names like "Tennessee" first). Absent → `state` behaves exactly as before.
+   */
+  states?: string[];
   /** Expiration window in months (default 18). */
   monthsWindow?: number;
   /**
@@ -91,6 +108,13 @@ export interface ExpiringContractsInput {
    * teaser can span the window rather than only see the imminent ones).
    */
   orderBy?: 'expiry' | 'value';
+  /**
+   * Search depth (Agent 4 / Eric, 2026-11-29 "fix the hard stuff"): rank the WHOLE filtered set, not the first `limit`
+   * rows by end date. When set, every matching row's stored signals (id, set-aside, value, end date, stored offers)
+   * are read in pages, `rank` orders them, and the top `top` rows are fetched in full and merged into `contracts`
+   * (deduped). The result's `pool` says how many were ranked and which ids lead.
+   */
+  competitionPool?: { rank: (rows: PoolRow[]) => string[]; top: number; maxRows?: number };
   /**
    * ── NS-2: ANCHOR the result set to a company's own contract vehicles ──────────────────
    * PIID prefixes (typically 6-char DoDAACs) whose contracts must be REACHABLE regardless
@@ -136,15 +160,58 @@ export interface ExpiringContract {
   estimated_recompete_date: string | null;
   lead_time_months: number | null;
   recompete_likelihood: string | null;
+  /** When the sync last refreshed this row — picks the canonical row among duplicate ids. */
+  last_synced_at?: string | null;
+  /** FPDS award type as stored ("DELIVERY ORDER", "DEFINITIVE CONTRACT", …). */
+  contract_type?: string | null;
+  // ── IMI corrections (annotate.ts) — present on every row this query returns ──
+  capture_start_date?: string | null;
+  capture_start_basis?: RecompeteRowAnnotations['capture_start_basis'];
+  capture_start_passed?: boolean | null;
+  award_kind?: RecompeteRowAnnotations['award_kind'];
+  parent_vehicle_piid?: string | null;
+  parent_vehicle_id?: string | null;
+  place_of_performance_source_note?: RecompeteRowAnnotations['place_of_performance_source_note'];
 }
 
 export interface ExpiringContractsResult {
   contracts: ExpiringContract[];
+  /**
+   * Matched awards: the exact DB row `count` MINUS the duplicate-id rows collapsed inside the
+   * fetched window. Exact when the window held the whole matched set; otherwise an UPPER bound
+   * that can over-state by at most the few duplicate pairs outside the window (21 table-wide,
+   * measured 2026-10-02) — never below the true distinct count.
+   */
   total: number;
-  /** Exact head count from `{ count: 'exact' }`. Null means unknown — never treat as 0. */
+  /** Exact DB ROW count from `{ count: 'exact' }` (duplicate ids included). Null = unknown, never 0. */
   count: number | null;
+  /** Rows folded into a canonical sibling because they were the same award under another id. */
+  duplicates_collapsed: number;
   degraded: boolean;
+  /**
+   * The period-of-performance-end window the query actually applied: `after` is exclusive,
+   * `through` inclusive, both YYYY-MM-DD; `as_of` is the date "today" was evaluated.
+   */
+  window?: { after: string; through: string; as_of: string; months: number };
+  /** Search depth: rows ranked on stored signals (the whole filtered set unless truncated) and the ids that lead. */
+  pool?: { ranked: number; top_ids: string[]; truncated: boolean; degraded: boolean };
 }
+
+/** The stored signals a full-set ranking reads per row (cheap columns only). */
+export interface PoolRow {
+  contract_id: string;
+  set_aside_type: string | null;
+  period_of_performance_current_end: string | null;
+  total_obligation: number | null;
+  potential_total_value: number | null;
+  number_of_offers: number | null;
+  competition_type: string | null;
+}
+const POOL_COLUMNS = 'contract_id,set_aside_type,set_aside_enriched,period_of_performance_current_end,total_obligation,potential_total_value,number_of_offers,competition_type';
+/** PostgREST returns at most 1,000 rows per response; a full page is read again from its end. */
+export const POOL_PAGE = 1000;
+/** Upper bound on rows ranked in one call (pages × 1,000); past it the pool says it was truncated. */
+export const POOL_MAX_ROWS_DEFAULT = 10000;
 
 export async function queryExpiringContracts(input: ExpiringContractsInput): Promise<ExpiringContractsResult> {
   // Local recompete_opportunities table (not an external API), so a larger
@@ -154,17 +221,25 @@ export async function queryExpiringContracts(input: ExpiringContractsInput): Pro
   const months = Math.min(Math.max(Number(input.monthsWindow) || 18, 1), 60);
   const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
-  const today = new Date();
-  const todayStr = today.toISOString().split('T')[0];
-  const maxDate = new Date(today);
-  maxDate.setMonth(maxDate.getMonth() + months);
-  const maxStr = maxDate.toISOString().split('T')[0];
+  // One date basis (federal business day, US Eastern) for the window, the status overlay and
+  // award status; see src/lib/dates/federal-day.ts.
+  const today = input.now ?? new Date();
+  const todayStr = federalToday(today);
+  const maxStr = addMonthsIso(todayStr, months);
+  const minMonthsIn = Number(input.minMonthsWindow);
+  let afterStr = todayStr;
+  if (Number.isFinite(minMonthsIn) && minMonthsIn > 0) {
+    afterStr = addMonthsIso(todayStr, Math.min(minMonthsIn, months));
+  }
+  const appliedWindow = { after: afterStr, through: maxStr, as_of: todayStr, months };
 
-  const build = (withQuality: boolean) => {
+  type Shape = { columns: string; count: boolean; ids?: string[]; page?: number };
+  const build = (withQuality: boolean, shape: Shape = { columns: COLUMNS, count: true }) => {
     let q = supabase
       .from('recompete_opportunities')
-      .select(COLUMNS, { count: 'exact' })
+      .select(shape.columns, shape.count ? { count: 'exact' } : undefined)
       .lte('period_of_performance_current_end', maxStr);
+    if (shape.ids) q = q.in('contract_id', shape.ids);
     const minMonths = Number(input.minMonthsWindow);
     if (Number.isFinite(minMonths) && minMonths > 0) {
       const minDate = new Date(today);
@@ -211,8 +286,17 @@ export async function queryExpiringContracts(input: ExpiringContractsInput): Pro
       });
       q = q.or(clauses.join(','));
     }
-    const state = (input.state || '').trim().toUpperCase();
-    if (state) q = q.eq('place_of_performance_state', state);
+    const stateCodes = (input.states || [])
+      .map((x) => String(x || '').trim().toUpperCase())
+      .filter((x) => /^[A-Z]{2}$/.test(x));
+    if (stateCodes.length > 1) {
+      q = q.in('place_of_performance_state', stateCodes);
+    } else if (stateCodes.length === 1) {
+      q = q.eq('place_of_performance_state', stateCodes[0]);
+    } else {
+      const state = (input.state || '').trim().toUpperCase();
+      if (state) q = q.eq('place_of_performance_state', state);
+    }
     if (Number.isFinite(input.minValue)) q = q.gte('total_obligation', Number(input.minValue));
     if (Number.isFinite(input.maxValue)) q = q.lte('total_obligation', Number(input.maxValue));
     if (input.likelihood && ['high', 'medium', 'low'].includes(input.likelihood)) {
@@ -227,23 +311,65 @@ export async function queryExpiringContracts(input: ExpiringContractsInput): Pro
       const inList = elig.map((s) => `"${s.replace(/"/g, '')}"`).join(',');
       q = q.or(`set_aside_enriched.in.(${inList}),set_aside_enriched.is.null`);
     }
+    // Pool pages: a stable order (contract_id) so consecutive ranges never skip or repeat a row.
+    if (shape.page !== undefined) return q.order('contract_id', { ascending: true }).range(shape.page * POOL_PAGE, shape.page * POOL_PAGE + POOL_PAGE - 1);
+    if (shape.ids) return q.limit(shape.ids.length + DEDUPE_HEADROOM);
     const ordered = input.orderBy === 'value'
       ? q.order('total_obligation', { ascending: false, nullsFirst: false })
       : q.order('period_of_performance_current_end', { ascending: true });
-    return ordered.limit(limit);
+    return ordered.limit(limit + DEDUPE_HEADROOM);
   };
 
+  let withQuality = true;
   let res = await build(true);
   // Self-heal: pre-20260619 environments have no quality_flag column → retry without it.
   if (res.error && /quality_flag/.test(res.error.message)) {
+    withQuality = false;
     res = await build(false);
   }
   if (res.error) {
     console.error('[recompete:query] supabase error:', res.error.message);
-    return { contracts: [], total: 0, count: null, degraded: true };
+    return { contracts: [], total: 0, count: null, duplicates_collapsed: 0, degraded: true, window: appliedWindow };
   }
 
-  let rawContracts = (res.data || []) as unknown as ExpiringContract[];
+  // Same award under two contract_ids (a re-parented order / a legacy April id) → ONE row, chosen
+  // by freshest sync. Collapse BEFORE the limit cut so a duplicate never spends a slot, then trim
+  // the headroom back off. See dedupe-orders.ts for the measured root cause.
+  const primary = dedupeRecompeteRows((res.data || []) as unknown as ExpiringContract[]);
+  let rawContracts = primary.rows.slice(0, limit);
+
+  // ── Search depth: rank the whole filtered set on stored signals, then fetch the top rows in full ──
+  let pool: ExpiringContractsResult['pool'];
+  if (input.competitionPool) {
+    const maxRows = Math.max(POOL_PAGE, input.competitionPool.maxRows ?? POOL_MAX_ROWS_DEFAULT);
+    const rows: PoolRow[] = [];
+    let failed = false, truncated = false;
+    for (let page = 0; ; page++) {
+      if (rows.length >= maxRows) break;
+      const pr = await build(withQuality, { columns: POOL_COLUMNS, count: false, page });
+      if (pr.error) { console.error('[recompete:query] pool page failed:', pr.error.message); failed = true; break; }
+      const data = (pr.data || []) as unknown as Array<PoolRow & { set_aside_enriched?: string | null }>;
+      for (const r of data) rows.push({ ...r, set_aside_type: r.set_aside_enriched ?? r.set_aside_type ?? null });
+      if (data.length < POOL_PAGE) break;
+    }
+    if (failed) {
+      pool = { ranked: 0, top_ids: [], truncated: false, degraded: true };
+    } else {
+      const ranked = input.competitionPool.rank(rows);
+      const topIds = ranked.slice(0, Math.max(0, input.competitionPool.top));
+      const have = new Set(rawContracts.map((c) => c.contract_id));
+      const missing = topIds.filter((id) => !have.has(id));
+      let fetchFailed = false;
+      for (let i = 0; i < missing.length; i += 100) {
+        const fr = await build(withQuality, { columns: COLUMNS, count: false, ids: missing.slice(i, i + 100) });
+        if (fr.error) { console.error('[recompete:query] pool row fetch failed:', fr.error.message); fetchFailed = true; break; }
+        rawContracts.push(...((fr.data || []) as unknown as ExpiringContract[]));
+      }
+      // Truncated only when the exact count of matching rows (the list query's) exceeds what was read.
+      truncated = res.count != null ? rows.length < res.count : rows.length >= maxRows;
+      pool = { ranked: new Set(rows.map((r) => r.contract_id)).size, top_ids: topIds, truncated, degraded: fetchFailed };
+    }
+  }
 
   // ── NS-2: pull the company's OWN vehicles into reach ──────────────────────────────────
   // A second query under the SAME market filters, scoped to the anchor prefixes, merged
@@ -283,11 +409,18 @@ export async function queryExpiringContracts(input: ExpiringContractsInput): Pro
     }
   }
 
-  // MINDY-006 (2026-09-17): estimated_recompete_date is PoP-end minus 12 calendar
-  // months (DB trigger / forecast-PRD). Never derived from today, never clamped
-  // to the run date — a past capture date stays past. lead_time_months is a
-  // different quantity: remaining clock to PoP-end, recomputed live.
-  const now = new Date();
+  // Timing, lineage and place of performance all come from annotateRecompeteRow (annotate.ts)
+  // so every surface reading this table shows the same corrected row:
+  //   - PoP end − 12mo is a SUGGESTED capture start (`capture_start_date` + basis), never a
+  //     recompete date; estimated_recompete_date is NULL (the trigger column is overridden).
+  //   - an order under a vehicle is labelled one and carries no standalone recompete date.
+  //   - place_of_performance_state is exposed exactly as USASpending reports it.
+  // Anchored rows can be the stale twin of a general row — collapse again over the merged set.
+  const merged = dedupeRecompeteRows(rawContracts);
+  rawContracts = merged.rows;
+  const collapsed = primary.collapsed + merged.collapsed;
+
+  const now = input.now ?? new Date();
   const contracts = rawContracts.map((c) => {
     // set_aside_type is NULL on every recompete row (the sync omits it); the backfill (2026-07-29)
     // recovered it into set_aside_enriched from BQ awards.set_aside. Coalesce so every downstream
@@ -302,15 +435,8 @@ export async function queryExpiringContracts(input: ExpiringContractsInput): Pro
     // description are NOT derivable from what we store (they live on the per-award
     // detail endpoint) and stay null — an honest miss, never a guess.
     const naics_description = c.naics_description ?? (c.naics_code ? getNaics(c.naics_code)?.title ?? null : null);
-    const timing = overlayRecompeteTiming(c.period_of_performance_current_end, now);
-    if (!timing) return { ...c, set_aside_type, naics_description };
-    return {
-      ...c,
-      set_aside_type,
-      naics_description,
-      lead_time_months: timing.lead_time_months,
-      estimated_recompete_date: timing.estimated_recompete_date,
-    };
+    return annotateRecompeteRow({ ...c, set_aside_type, naics_description }, now);
   });
-  return { contracts, total: res.count ?? contracts.length, count: res.count ?? null, degraded: false };
+  const total = res.count != null ? Math.max(res.count - primary.collapsed, contracts.length) : contracts.length;
+  return { contracts, total, count: res.count ?? null, duplicates_collapsed: collapsed, degraded: false, window: appliedWindow, ...(pool ? { pool } : {}) };
 }

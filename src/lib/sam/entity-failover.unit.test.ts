@@ -97,7 +97,7 @@ describe('local registry fallback keeps identity available during a SAM outage',
     //
     // What must still never happen is FABRICATING a status the row does not carry.
     const c = fb();
-    expect(c).toContain("str(r.registration_status) || 'Unknown'");   // absent -> Unknown, never 'Active'
+    expect(c).toContain('deriveRegistrationStatus');   // expiry overrides Active; absent -> Unknown
     // `code()` strips comments by design, so assert on CODE: the mapper must never
     // hardcode a status, and the hit must carry its freshness date.
     expect(c).not.toMatch(/registrationStatus:\s*'Active'/);
@@ -106,17 +106,24 @@ describe('local registry fallback keeps identity available during a SAM outage',
 });
 
 describe('billing — a degraded, empty paid call is not charged', () => {
+  // Credit Integrity (2026-09-22) moved the rule into credit-integrity.ts's classifier;
+  // metered.ts must still gate the debit on it. Both halves are locked.
+  const rule = () => code(read('src/lib/mcp/credit-integrity.ts'));
+  const metered = () => code(read('src/lib/mcp/metered.ts'));
+
   it('metered.ts skips the debit when degraded && !grounded', () => {
-    const c = code(read('src/lib/mcp/metered.ts'));
-    expect(c).toMatch(/meta\?\.degraded === true && meta\?\.grounded !== true/);
-    expect(c).toContain("status: 'uncharged'");
+    expect(rule()).toMatch(/meta\?\.degraded === true && meta\?\.grounded !== true\) return 'nonbillable_system_failure'/);
+    // The outcome is computed once (billingOutcome) so the charge can follow it (Option D,
+    // 2026-10-04); the guard is the same: a non-billable result is logged uncharged, never debited.
+    expect(metered()).toMatch(/const billingOutcome = classifyBillingOutcome\(result\);\s*if \(!isBillable\(billingOutcome\)\) \{[\s\S]{0,80}status: 'uncharged'/);
   });
 
   it('a GENUINE no-match still bills (that is a real answer)', () => {
     // The guard is deliberately narrow: degraded=false + grounded=false must fall through to
     // the normal debit, because "this company is not registered" is useful and cost a live call.
-    const c = code(read('src/lib/mcp/metered.ts'));
+    const c = rule() + metered();
     expect(c).toMatch(/degraded === true && meta\?\.grounded !== true/);
+    expect(rule()).toMatch(/meta\?\.grounded === false \? 'billable_no_result'/);
     expect(c).not.toMatch(/meta\?\.grounded !== true\)\s*\{[\s\S]{0,40}debitCredits/);
   });
 });

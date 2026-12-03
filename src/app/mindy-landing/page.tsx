@@ -1,4 +1,6 @@
 import Link from 'next/link';
+import NoRefundNote from '@/components/NoRefundNote';
+import { OPPORTUNITY_COUNT, forecastsLabel } from '@/lib/marketing-stats';
 import type { Metadata } from 'next';
 import { MindySignupForm } from '@/components/mindy/MindySignupForm';
 import { MindyDayBar } from '@/components/mindy/MindyDayBar';
@@ -8,7 +10,8 @@ import { MindyLogo } from '@/components/mindy/MindyLogo';
 // referrer captured pre-checkout) is joined to the Stripe purchase event.
 const CHECKOUT_MONTHLY = '/checkout/mindy-pro-monthly'; // $149/mo
 const CHECKOUT_ANNUAL = '/checkout/mindy-pro-annual';   // $1,490/yr
-const FREE_SIGNUP_URL = '/signup';
+// No free plan for new users (Nov 2026): signup CTAs go to /pricing for the 14-day trial.
+const TRIAL_URL = '/pricing';
 const DASHBOARD_URL = '/app';
 
 /**
@@ -43,7 +46,7 @@ export default function MindyLandingPage() {
         url: 'https://getmindy.ai',
         logo: 'https://getmindy.ai/icon.png',
         description: 'AI-powered federal market intelligence for small business contractors.',
-        email: 'hello@getmindy.ai',
+        email: 'admin@getmindy.ai',
         sameAs: ['https://govcongiants.com'],
       },
       {
@@ -52,9 +55,8 @@ export default function MindyLandingPage() {
         name: 'Mindy',
         applicationCategory: 'BusinessApplication',
         operatingSystem: 'Web',
-        description: 'Your 24/7 federal market intelligence analyst. Scans 24,000+ opportunities daily, tracks competitors, and delivers personalized briefings.',
+        description: 'Your 24/7 federal market intelligence analyst. Scans federal opportunities daily, tracks competitors, and delivers personalized briefings.',
         offers: [
-          { '@type': 'Offer', name: 'Free', price: '0', priceCurrency: 'USD' },
           { '@type': 'Offer', name: 'Pro', price: '149', priceCurrency: 'USD', priceSpecification: { '@type': 'UnitPriceSpecification', price: '149', priceCurrency: 'USD', unitCode: 'MON' } },
           { '@type': 'Offer', name: 'Teams', price: '499', priceCurrency: 'USD', priceSpecification: { '@type': 'UnitPriceSpecification', price: '499', priceCurrency: 'USD', unitCode: 'MON' } },
         ],
@@ -76,7 +78,7 @@ export default function MindyLandingPage() {
             name: 'I already have a BD person. Why do I need Mindy?',
             acceptedAnswer: {
               '@type': 'Answer',
-              text: "Mindy doesn't replace your BD team — she supercharges them. She handles the 20 hours/week of searching so your people can focus on relationships and proposals.",
+              text: "Mindy doesn't replace your BD team — she supercharges them. She handles the hours of searching so your people can focus on relationships and proposals.",
             },
           },
           {
@@ -139,17 +141,17 @@ export default function MindyLandingPage() {
               Sign in
             </Link>
             <Link
-              href={FREE_SIGNUP_URL}
+              href={TRIAL_URL}
               className="rounded-lg bg-purple-600 hover:bg-purple-500 px-4 py-2 text-sm font-semibold text-white transition-colors"
             >
-              Start free
+              Start 14-day free trial
             </Link>
           </div>
         </nav>
       </header>
 
       {/* HERO — value proposition + two CTAs + the real product. No login form: that
-          moved to the nav (see above). Primary CTA is "Start free", NOT "Go Pro —
+          moved to the nav (see above). Primary CTA is the 14-day free trial, NOT "Go Pro —
           $149/mo"; HigherGov leads with Demo/Free Trial, and asking a stranger for a
           card before showing value is the wrong order. Paid CTAs live in the pricing
           section further down. */}
@@ -159,16 +161,16 @@ export default function MindyLandingPage() {
             Win more federal contracts.
           </h1>
           <p className="text-lg md:text-xl text-ink-soft max-w-2xl mx-auto mb-8">
-            Mindy scans 88,000+ federal opportunities every night, tracks your competitors,
+            Mindy scans new federal opportunities every night, tracks your competitors,
             and delivers a personalized briefing before your first coffee.
           </p>
 
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-4">
             <Link
-              href={FREE_SIGNUP_URL}
+              href={TRIAL_URL}
               className="px-8 py-4 bg-purple-600 hover:bg-purple-500 text-white rounded-xl font-bold text-lg shadow-xl shadow-purple-900/40 transition-all"
             >
-              Start free
+              Start 14-day free trial
             </Link>
             <a
               href="#product"
@@ -177,7 +179,7 @@ export default function MindyLandingPage() {
               See it in action
             </a>
           </div>
-          <p className="text-sm text-faint mb-12">Free forever · No credit card required</p>
+          <p className="text-sm text-faint mb-12">14-day free trial · Cancel anytime</p>
 
           {/* PRODUCT VISUAL in the hero — the real thing on real federal data. Every
               competitor either shows the product or a concrete data visual; this page
@@ -244,8 +246,8 @@ export default function MindyLandingPage() {
               brand, concrete scale + real usage substitutes for big-name logos. */}
           <div className="mt-8 grid grid-cols-2 md:grid-cols-4 gap-3 max-w-3xl mx-auto">
             {[
-              { n: '88,000+', l: 'opportunities tracked' },
-              { n: '90,000+', l: 'archived solicitations searchable' },
+              { n: `${OPPORTUNITY_COUNT.toLocaleString()}+`, l: 'opportunities tracked' },
+              { n: forecastsLabel, l: 'agency forecasts tracked' },
               { n: '9,900+', l: 'contractors using Mindy' },
               { n: 'Daily 6 AM', l: 'fresh scan, before coffee' },
             ].map((s) => (
@@ -282,11 +284,11 @@ export default function MindyLandingPage() {
       {/* CREATE ACCOUNT / SIGN IN — the form still has a home, just not in the hero.
           The demo video that used to live here was PROMOTED into the hero (a stranger
           should see the product without scrolling), so this slot became the signup
-          block: nav "Start free" and the hero CTA both anchor here. */}
+          block. */}
       <section id="product" className="max-w-md mx-auto px-4 py-16 scroll-mt-20">
-        <h2 className="text-3xl md:text-4xl font-bold text-white text-center mb-3">Get your first briefing free</h2>
+        <h2 className="text-3xl md:text-4xl font-bold text-white text-center mb-3">Sign in to Mindy</h2>
         <p className="text-muted text-center mb-8">
-          No credit card. Your first personalized federal briefing lands tomorrow morning.
+          New here? Start a 14-day free trial — your first personalized federal briefing lands the next morning.
         </p>
         <MindySignupForm />
       </section>
@@ -371,12 +373,12 @@ export default function MindyLandingPage() {
 
         <div className="grid md:grid-cols-3 gap-6 mt-10">
           <div className="bg-surface/50 border border-hairline rounded-xl p-6 text-center">
-            <div className="text-4xl font-bold text-purple-400 mb-2">47</div>
-            <p className="text-ink-soft">People in Lockheed&apos;s BD department</p>
+            <div className="text-4xl font-bold text-purple-400 mb-2">BD teams</div>
+            <p className="text-ink-soft">Large primes staff whole departments to find work</p>
           </div>
           <div className="bg-surface/50 border border-hairline rounded-xl p-6 text-center">
-            <div className="text-4xl font-bold text-purple-400 mb-2">$2M</div>
-            <p className="text-ink-soft">Booz Allen spends on market intel tools</p>
+            <div className="text-4xl font-bold text-purple-400 mb-2">Paid tools</div>
+            <p className="text-ink-soft">And they pay for enterprise market intelligence</p>
           </div>
           <div className="bg-surface/50 border border-hairline rounded-xl p-6 text-center">
             <div className="text-4xl font-bold text-purple-400 mb-2">You?</div>
@@ -389,15 +391,15 @@ export default function MindyLandingPage() {
           <ul className="space-y-3 text-ink-soft">
             <li className="flex items-center gap-3">
               <span className="text-red-400">•</span>
-              <span><strong>1,500+</strong> new opportunities posted daily</span>
+              <span>New opportunities posted <strong>every day</strong></span>
             </li>
             <li className="flex items-center gap-3">
               <span className="text-red-400">•</span>
-              <span><strong>15+</strong> government websites to monitor</span>
+              <span><strong>Separate</strong> government websites to monitor</span>
             </li>
             <li className="flex items-center gap-3">
               <span className="text-red-400">•</span>
-              <span><strong>$750 billion</strong> in annual federal spending</span>
+              <span>Federal spending spread across <strong>every agency</strong></span>
             </li>
           </ul>
           <p className="mt-6 text-xl text-white font-semibold">
@@ -410,7 +412,7 @@ export default function MindyLandingPage() {
       <section className="bg-ground/50 py-20 px-4">
         <div className="max-w-4xl mx-auto">
           <h2 className="text-3xl md:text-4xl font-bold text-white text-center mb-4">
-            Everything a $150K Capture Manager Does.
+            Everything a Full-Time Capture Manager Does.
           </h2>
           <p className="text-xl text-purple-400 text-center mb-12">
             For less than your coffee budget.
@@ -423,7 +425,7 @@ export default function MindyLandingPage() {
                 <h3 className="text-lg font-bold text-white">Find Opportunities</h3>
               </div>
               <p className="text-ink-soft">
-                Scans SAM.gov, Grants.gov, agency forecasts, and 10+ sources — every single day.
+                Scans SAM.gov, Grants.gov, agency forecasts and more sources, every single day.
               </p>
             </div>
 
@@ -433,7 +435,7 @@ export default function MindyLandingPage() {
                 <h3 className="text-lg font-bold text-white">Know What&apos;s Coming</h3>
               </div>
               <p className="text-ink-soft">
-                Tracks 33,000+ forecasts so you&apos;re ready before it posts.
+                Tracks {forecastsLabel} forecasts so you&apos;re ready before it posts.
               </p>
             </div>
 
@@ -480,7 +482,7 @@ export default function MindyLandingPage() {
           <div className="text-center">
             <div className="w-16 h-16 rounded-full bg-purple-600 flex items-center justify-center mx-auto mb-4 text-2xl font-bold text-white">1</div>
             <h3 className="text-lg font-bold text-white mb-2">Tell Mindy About Your Business</h3>
-            <p className="text-muted">Your NAICS codes, target agencies, set-aside status. Takes 2 minutes.</p>
+            <p className="text-muted">Your NAICS codes, target agencies, set-aside status. Quick to set up.</p>
           </div>
 
           <div className="text-center">
@@ -507,39 +509,7 @@ export default function MindyLandingPage() {
             The tagline says it all: The big contractors have armies. You have Mindy.
           </p>
 
-          <div className="grid md:grid-cols-3 gap-6">
-            {/* Free */}
-            <div className="bg-surface border border-hairline rounded-2xl p-8">
-              <h3 className="text-xl font-bold text-white mb-2">Free</h3>
-              <div className="flex items-baseline gap-1 mb-4">
-                <span className="text-4xl font-bold text-white">$0</span>
-                <span className="text-muted">/mo</span>
-              </div>
-              <p className="text-muted text-sm mb-6">Start finding opportunities today</p>
-
-              <ul className="space-y-3 mb-8">
-                <li className="flex items-start gap-2 text-ink-soft text-sm">
-                  <span className="text-emerald-400 mt-0.5">✓</span>
-                  <span>Daily opportunity digest</span>
-                </li>
-                <li className="flex items-start gap-2 text-ink-soft text-sm">
-                  <span className="text-emerald-400 mt-0.5">✓</span>
-                  <span>5 NAICS codes</span>
-                </li>
-                <li className="flex items-start gap-2 text-faint text-sm">
-                  <span className="mt-0.5">—</span>
-                  <span>No AI analysis</span>
-                </li>
-              </ul>
-
-              <Link
-                href={FREE_SIGNUP_URL}
-                className="block w-full py-3 bg-input hover:bg-slate-600 text-white font-semibold rounded-xl text-center transition-colors"
-              >
-                Start Free
-              </Link>
-            </div>
-
+          <div className="grid md:grid-cols-2 gap-6">
             {/* Pro - Most Popular */}
             <div className="bg-gradient-to-br from-purple-900/50 to-slate-800 border-2 border-purple-500 rounded-2xl p-8 relative">
               <div className="absolute -top-3 left-1/2 -translate-x-1/2">
@@ -550,7 +520,7 @@ export default function MindyLandingPage() {
                 <span className="text-4xl font-bold text-white">$149</span>
                 <span className="text-muted">/mo</span>
               </div>
-              <p className="text-purple-300 text-sm mb-6">The $150K capture manager in your pocket</p>
+              <p className="text-purple-300 text-sm mb-6">A capture manager in your pocket</p>
 
               <ul className="space-y-3 mb-8">
                 <li className="flex items-start gap-2 text-ink-soft text-sm">
@@ -573,18 +543,15 @@ export default function MindyLandingPage() {
                   <span className="text-emerald-400 mt-0.5">✓</span>
                   <span>Weekly deep dives</span>
                 </li>
-                <li className="flex items-start gap-2 text-ink-soft text-sm">
-                  <span className="text-emerald-400 mt-0.5">✓</span>
-                  <span>Pursuit briefs</span>
-                </li>
               </ul>
 
               <Link
                 href={CHECKOUT_MONTHLY}
                 className="block w-full py-3 bg-purple-600 hover:bg-purple-500 text-white font-bold rounded-xl text-center transition-colors shadow-lg shadow-purple-500/25"
               >
-                Get Mindy Pro
+                Start 14-day free trial
               </Link>
+              <NoRefundNote className="text-muted" />
             </div>
 
             {/* Teams */}
@@ -616,7 +583,7 @@ export default function MindyLandingPage() {
               </ul>
 
               <Link
-                href="mailto:hello@getmindy.ai?subject=Mindy%20Teams%20Inquiry"
+                href="/contact-sales"
                 className="block w-full py-3 bg-input hover:bg-slate-600 text-white font-semibold rounded-xl text-center transition-colors"
               >
                 Contact Sales
@@ -636,8 +603,9 @@ export default function MindyLandingPage() {
               href={CHECKOUT_ANNUAL}
               className="inline-block px-6 py-2 bg-purple-600 hover:bg-purple-500 text-white rounded-lg font-semibold transition-colors"
             >
-              Get Annual Plan
+              Start free trial (annual)
             </Link>
+            <NoRefundNote className="text-muted" />
           </div>
         </div>
       </section>
@@ -660,7 +628,7 @@ export default function MindyLandingPage() {
           <div className="bg-surface border border-hairline rounded-xl p-6">
             <h3 className="text-lg font-bold text-white mb-2">I already have a BD person. Why do I need Mindy?</h3>
             <p className="text-ink-soft">
-              Mindy doesn&apos;t replace your BD team — she supercharges them. She handles the 20 hours/week
+              Mindy doesn&apos;t replace your BD team — she supercharges them. She handles the hours
               of searching so your people can focus on relationships and proposals.
             </p>
           </div>
@@ -699,10 +667,10 @@ export default function MindyLandingPage() {
           </p>
 
           <Link
-            href={FREE_SIGNUP_URL}
+            href={TRIAL_URL}
             className="inline-block px-10 py-4 bg-white hover:bg-slate-100 text-purple-700 rounded-xl font-bold text-lg shadow-xl transition-all hover:scale-105"
           >
-            Meet Mindy — Get Your First Briefing Free
+            Meet Mindy — Start 14-day free trial
           </Link>
         </div>
       </section>
@@ -719,7 +687,7 @@ export default function MindyLandingPage() {
           <p className="text-faint text-sm mb-4">
             <a href="tel:5082906692" className="text-muted hover:text-white transition">508-290-6692</a>
             <span className="mx-4">•</span>
-            <a href="mailto:hello@getmindy.ai" className="text-muted hover:text-white transition">hello@getmindy.ai</a>
+            <a href="mailto:admin@getmindy.ai" className="text-muted hover:text-white transition">admin@getmindy.ai</a>
             <span className="mx-4">•</span>
             <Link href="/research" className="text-muted hover:text-white transition">Research</Link>
             <span className="mx-4">•</span>
