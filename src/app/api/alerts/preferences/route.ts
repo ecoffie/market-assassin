@@ -1,9 +1,29 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { clearUnsubscribeSuppression, frequencyToRestore } from '@/lib/email/unsubscribe-apply';
+import { naicsSourceForUserWrite } from '@/lib/profile/naics-provenance';
+import { KEYWORD_MAX_COUNT, validateKeywordSave } from '@/lib/keywords/sanitize';
 import { createClient } from '@supabase/supabase-js';
 import { hashNaicsProfile } from '@/lib/briefings/naics-profile-hash';
 import { verifyUserOwnsEmail } from '@/lib/api-auth';
-import { deriveBusinessDescriptionFromKeywords } from '@/lib/alerts/profile-setup';
+import {
+  cleanBusinessDescription,
+  mayDeriveBusinessDescription,
+  resolveBusinessDescriptionWrite,
+} from '@/lib/alerts/business-description-patch';
 import { resolveActiveWorkspace, clientNotificationEmail } from '@/lib/app/workspace';
+import {
+  mergePrioritiesIntoAggregated,
+  prioritiesFromAggregated,
+  validateNaicsPrioritiesInput,
+} from '@/lib/alerts/naics-priorities';
+import {
+  alertModeFromAggregated,
+  canSelectFocused,
+  defaultAlertModeForNewUser,
+  mergeAlertModeIntoAggregated,
+  parseAlertMode,
+} from '@/lib/alerts/alert-mode';
+import { invalidNaicsCodes, invalidPscCodes, persistNaicsWrite, validateMarketCodesInput } from '@/lib/codes/validate-market-codes';
 
 /**
  * Generate MD5 hash of NAICS profile for template matching
@@ -92,6 +112,10 @@ export async function GET(request: NextRequest) {
         businessDescription,
         primaryIndustry: data.primary_industry || null,
         naicsCodes: data.naics_codes || [],
+        naicsPriorities: prioritiesFromAggregated(data.aggregated_profile),
+        alertMode: alertModeFromAggregated(data.aggregated_profile),
+        invalidNaics: invalidNaicsCodes(data.naics_codes || []),
+        invalidPsc: invalidPscCodes(data.psc_codes || []),
         keywords: data.keywords || [],
         businessType: data.business_type,
         setAsides: data.set_aside_preferences || (data.business_type ? [data.business_type] : []),
@@ -175,6 +199,8 @@ export async function POST(request: NextRequest) {
       locationStates, // Multi-state support
       // Primary industry
       primaryIndustry,
+      naicsPriorities,
+      alertMode,
       // Master switch
       isActive,
     } = body;
@@ -206,7 +232,7 @@ export async function POST(request: NextRequest) {
     // from NAICS when they're still empty (the slurpee never populated this field).
     const { data: existing, error: existingErr } = await getSupabase()
       .from('user_notification_settings')
-      .select('user_email, agencies, keywords')
+      .select('user_email, agencies, keywords, aggregated_profile, naics_codes, alert_frequency')
       .eq('user_email', rowEmail)
       .maybeSingle();
     if (existingErr) console.error('[alerts/preferences] settings query error:', existingErr.message);
@@ -240,6 +266,11 @@ export async function POST(request: NextRequest) {
 
     if (alertsEnabled !== undefined) {
       record.alerts_enabled = Boolean(alertsEnabled);
+      // Turning alerts ON without naming a cadence: a row left at 'paused' (unsubscribe) would stay silent. Restore the
+      // cadence stored at unsubscribe time, else the default — never leave alerts "on" but paused.
+      if (record.alerts_enabled && frequency === undefined && (existing?.alert_frequency ?? 'paused') === 'paused') {
+        record.alert_frequency = await frequencyToRestore(getSupabase(), rowEmail);
+      }
     }
 
     // Briefings
@@ -284,27 +315,46 @@ export async function POST(request: NextRequest) {
 
     // Search criteria
     if (naicsCodes !== undefined) {
-      // Only save numeric codes (allow prefixes like '236')
       const cleanCodes = Array.isArray(naicsCodes)
-        ? naicsCodes.filter((c: string) => /^\d+$/.test(c))
+        ? naicsCodes.map((c: string) => String(c).trim()).filter((c: string) => /^\d+$/.test(c))
         : [];
-      record.naics_codes = cleanCodes;
+      const persist = persistNaicsWrite(cleanCodes, existing?.naics_codes);
+      if (!persist.ok) {
+        return NextResponse.json({
+          success: false,
+          error: persist.error,
+        }, { status: 400 });
+      }
+      record.naics_codes = persist.codes;
+      // Record who chose these codes when the set actually changes (see naics-provenance.ts):
+      // the exact placeholder is never a choice; re-sending the unchanged set says nothing new.
+      const naicsSource = naicsSourceForUserWrite(persist.codes, existing?.naics_codes as string[] | undefined);
+      // A failed read of the existing row is UNKNOWN, not empty — never claim provenance then.
+      if (naicsSource !== undefined && !existingErr) record.naics_source = naicsSource;
       // Store profile hash for template matching
-      record.naics_profile_hash = cleanCodes.length > 0 ? hashNaicsProfile(cleanCodes) : null;
+      record.naics_profile_hash = persist.codes.length > 0 ? hashNaicsProfile(persist.codes) : null;
       record.profile_updated_at = new Date().toISOString();
     }
 
     if (keywords !== undefined) {
-      // Normalize on write (was storing the raw client array): trim, drop empties,
-      // drop bare NAICS numbers (the #239 pollution class — a code typed into the
-      // keyword box), and CASE-INSENSITIVE dedupe. This is the path that had let
-      // mixed-case duplicates ("ERP","ERP"...) accumulate across re-saves. Cap 40.
-      const seen = new Set<string>();
-      record.keywords = (Array.isArray(keywords) ? keywords : [])
-        .map((k: unknown) => String(k).trim())
-        .filter((k: string) => k.length > 0 && !/^\d{2,6}$/.test(k))
-        .filter((k: string) => { const lc = k.toLowerCase(); if (seen.has(lc)) return false; seen.add(lc); return true; })
-        .slice(0, 40);
+      // ONE normalizer for every keyword writer (validateKeywordSave): split real
+      // separators, trim, case-insensitive dedupe keeping the first spelling. An
+      // unusable entry (over-long blob, bare NAICS code) or more than
+      // KEYWORD_MAX_COUNT keywords REJECTS the save before any write, so the
+      // previously saved settings stay untouched. This used to be a silent
+      // .slice(0, 40) (2026-09-24: 53 saved as 40) and did not split pastes, so a
+      // comma blob counted as ONE keyword here and many on the onboarding path.
+      const checked = validateKeywordSave(keywords);
+      if (!checked.ok) {
+        return NextResponse.json({
+          success: false,
+          error: checked.error,
+          code: checked.code,
+          submitted: checked.submitted,
+          max: KEYWORD_MAX_COUNT,
+        }, { status: 400 });
+      }
+      record.keywords = checked.keywords;
     }
 
     // NAICS or keywords changed → the capability vector (hidden-match base-wide
@@ -317,6 +367,10 @@ export async function POST(request: NextRequest) {
     // (20260612 migration). Uppercased + deduped; PSCs are alphanumeric (e.g.
     // R425, 1550, P500). Settings now edits these alongside NAICS.
     if (pscCodes !== undefined) {
+      const pscCheck = validateMarketCodesInput(undefined, pscCodes);
+      if (!pscCheck.ok) {
+        return NextResponse.json({ success: false, error: pscCheck.error }, { status: 400 });
+      }
       record.psc_codes = Array.isArray(pscCodes)
         ? Array.from(new Set(pscCodes.map((c: unknown) => String(c).trim().toUpperCase()).filter(Boolean))).slice(0, 30)
         : [];
@@ -386,6 +440,57 @@ export async function POST(request: NextRequest) {
       record.primary_industry = primaryIndustry || null;
     }
 
+    if (naicsPriorities !== undefined || naicsCodes !== undefined) {
+      const stored = Array.isArray(record.naics_codes)
+        ? (record.naics_codes as string[])
+        : Array.isArray(existing?.naics_codes)
+          ? (existing!.naics_codes as string[])
+          : [];
+      if (naicsPriorities !== undefined) {
+        const checked = validateNaicsPrioritiesInput(naicsPriorities, stored);
+        if (!checked.ok) {
+          return NextResponse.json({ success: false, error: checked.error }, { status: 400 });
+        }
+        record.aggregated_profile = mergePrioritiesIntoAggregated(
+          existing?.aggregated_profile,
+          checked.priorities,
+          stored,
+        );
+      } else {
+        record.aggregated_profile = mergePrioritiesIntoAggregated(
+          existing?.aggregated_profile,
+          prioritiesFromAggregated(existing?.aggregated_profile),
+          stored,
+        );
+      }
+    }
+
+    let nextMode = existing
+      ? alertModeFromAggregated(existing.aggregated_profile)
+      : defaultAlertModeForNewUser(effectiveKeywords);
+    if (alertMode !== undefined) {
+      const parsed = parseAlertMode(alertMode);
+      if (!parsed) {
+        return NextResponse.json(
+          { success: false, error: 'alertMode must be market_discovery or focused' },
+          { status: 400 },
+        );
+      }
+      nextMode = parsed;
+    }
+    if (nextMode === 'focused') {
+      const gate = canSelectFocused(effectiveKeywords);
+      if (!gate.ok) {
+        return NextResponse.json({ success: false, error: gate.error }, { status: 400 });
+      }
+    }
+    if (alertMode !== undefined || !existing) {
+      record.aggregated_profile = mergeAlertModeIntoAggregated(
+        record.aggregated_profile ?? existing?.aggregated_profile,
+        nextMode,
+      );
+    }
+
     let data;
     let error;
 
@@ -426,26 +531,55 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (businessDescription !== undefined || keywords !== undefined) {
-      let cleanDescription = typeof businessDescription === 'string'
-        ? businessDescription.trim()
-        : '';
-      if (!cleanDescription && Array.isArray(keywords) && keywords.length > 0) {
-        cleanDescription = deriveBusinessDescriptionFromKeywords(keywords) || '';
-      }
-
+    // Mirror the business description to user_business_profiles — PARTIAL update:
+    // an omitted/blank description is untouched, and a keywords-derived one only
+    // ever fills an empty (or previously auto-derived) description. It used to run
+    // on every keywords save, overwriting the user's own text with
+    // "Federal contractor: …" — or NULL on `keywords: []` (the profile reset).
+    // Rules: src/lib/alerts/business-description-patch.ts.
+    const userWroteDescription = cleanBusinessDescription(businessDescription) !== null;
+    if (userWroteDescription || mayDeriveBusinessDescription({ businessDescription, keywords: record.keywords })) {
       try {
-        await getSupabase()
-          .from('user_business_profiles')
-          .upsert({
-            user_email: rowEmail,
-            business_description: cleanDescription || null,
-            business_description_updated_at: cleanDescription ? new Date().toISOString() : null,
-            updated_at: new Date().toISOString(),
-          }, { onConflict: 'user_email' });
+        let storedDescription: string | null = null;
+        if (!userWroteDescription) {
+          // Only a derived fill needs the stored value. A failed read is UNKNOWN,
+          // not empty — skip the write rather than risk overwriting user text.
+          const { data: storedProfile, error: storedErr } = await getSupabase()
+            .from('user_business_profiles')
+            .select('business_description')
+            .eq('user_email', rowEmail)
+            .maybeSingle();
+          if (storedErr) throw storedErr;
+          storedDescription = storedProfile?.business_description ?? null;
+        }
+        const nextDescription = resolveBusinessDescriptionWrite({
+          businessDescription,
+          keywords: record.keywords,
+          storedDescription,
+          previousKeywords: existing?.keywords,
+        });
+        if (nextDescription) {
+          const nowIso = new Date().toISOString();
+          const { error: mirrorErr } = await getSupabase()
+            .from('user_business_profiles')
+            .upsert({
+              user_email: rowEmail,
+              business_description: nextDescription,
+              business_description_updated_at: nowIso,
+              updated_at: nowIso,
+            }, { onConflict: 'user_email' });
+          if (mirrorErr) throw mirrorErr;
+        }
       } catch (businessProfileError) {
         console.warn('[Notification Preferences] Could not mirror business description:', businessProfileError);
       }
+    }
+
+    // Re-subscribe (one-click unsubscribe wrote an 'unsubscribe' suppression, which blocks all non-transactional
+    // mail): the verified owner turning alerts or briefings back on clears it. Bounce/complaint rows are untouched.
+    if (data.alerts_enabled || data.briefings_enabled) {
+      const cleared = await clearUnsubscribeSuppression(getSupabase(), String(data.user_email));
+      if (!cleared.ok) console.error('[Notification Preferences] could not clear unsubscribe suppression:', cleared.error);
     }
 
     return NextResponse.json({

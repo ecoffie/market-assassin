@@ -58,8 +58,8 @@ describe('local registry fallback keeps identity available during a SAM outage',
 
   it('the tool falls back to the local mirror on a live failure', () => {
     const c = tool();
-    expect(c).toContain('localEntityByUEI');
-    expect(c).toContain('localEntitiesByName');
+    expect(c).toContain('lookupLocalEntityByUEI');
+    expect(c).toContain('lookupLocalEntitiesByName');
   });
 
   it('a local hit is reported HONESTLY — degraded stays true, source is local', () => {
@@ -84,22 +84,46 @@ describe('local registry fallback keeps identity available during a SAM outage',
   });
 
   it('a cached row is never presented as a confirmed active registration', () => {
-    expect(fb()).toContain("registrationStatus: 'Unknown'");
+    // ⚠️ SUPERSEDED BY NS-1 (2026-08-25), and the change is deliberate.
+    //
+    // DEFECT-7 enforced this by HARDCODING registrationStatus:'Unknown'. That suppressed a
+    // fact we actually hold: NORTH STAR GOVERNMENT SERVICES came back "Unknown" with NO
+    // NAICS and 8(a)/HUBZone/WOSB `undefined`, while the stored row held Active, 12 NAICS
+    // and all three certifications. The fallback was returning strictly LESS than the row.
+    //
+    // The real requirement was never "hide the status" — it was "do not imply a LIVE check".
+    // That is now carried by PROVENANCE (`source: 'local_registry'` + `as_of`), which is
+    // strictly more honest: the caller learns the status AND when it was true.
+    //
+    // What must still never happen is FABRICATING a status the row does not carry.
+    const c = fb();
+    expect(c).toContain('deriveRegistrationStatus');   // expiry overrides Active; absent -> Unknown
+    // `code()` strips comments by design, so assert on CODE: the mapper must never
+    // hardcode a status, and the hit must carry its freshness date.
+    expect(c).not.toMatch(/registrationStatus:\s*'Active'/);
+    expect(c).toContain('asOf');
   });
 });
 
 describe('billing — a degraded, empty paid call is not charged', () => {
+  // Credit Integrity (2026-09-22) moved the rule into credit-integrity.ts's classifier;
+  // metered.ts must still gate the debit on it. Both halves are locked.
+  const rule = () => code(read('src/lib/mcp/credit-integrity.ts'));
+  const metered = () => code(read('src/lib/mcp/metered.ts'));
+
   it('metered.ts skips the debit when degraded && !grounded', () => {
-    const c = code(read('src/lib/mcp/metered.ts'));
-    expect(c).toMatch(/meta\?\.degraded === true && meta\?\.grounded !== true/);
-    expect(c).toContain("status: 'uncharged'");
+    expect(rule()).toMatch(/meta\?\.degraded === true && meta\?\.grounded !== true\) return 'nonbillable_system_failure'/);
+    // The outcome is computed once (billingOutcome) so the charge can follow it (Option D,
+    // 2026-10-04); the guard is the same: a non-billable result is logged uncharged, never debited.
+    expect(metered()).toMatch(/const billingOutcome = classifyBillingOutcome\(result\);\s*if \(!isBillable\(billingOutcome\)\) \{[\s\S]{0,80}status: 'uncharged'/);
   });
 
   it('a GENUINE no-match still bills (that is a real answer)', () => {
     // The guard is deliberately narrow: degraded=false + grounded=false must fall through to
     // the normal debit, because "this company is not registered" is useful and cost a live call.
-    const c = code(read('src/lib/mcp/metered.ts'));
+    const c = rule() + metered();
     expect(c).toMatch(/degraded === true && meta\?\.grounded !== true/);
+    expect(rule()).toMatch(/meta\?\.grounded === false \? 'billable_no_result'/);
     expect(c).not.toMatch(/meta\?\.grounded !== true\)\s*\{[\s\S]{0,40}debitCredits/);
   });
 });

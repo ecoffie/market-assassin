@@ -1,10 +1,12 @@
 'use client';
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import MindyLoader from '@/components/app/MindyLoader';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Target, RefreshCw, Check, Lock, Flame, Zap, Star, Users, MapPin, Landmark, Plus, ClipboardList, AlertTriangle, ArrowRight } from 'lucide-react';
 import Link from 'next/link';
 import type { AppTier, AppPanel } from '../UnifiedSidebar';
 import { getMIApiHeaders, authedFetch } from '../authHeaders';
+import TargetingSetupNotice from '../TargetingSetupNotice';
 import { useToast } from '../Toast';
 import { formatOpportunityLocation } from '@/lib/mindy/opportunity-location';
 import { getBuyerAgencyParts } from '@/lib/mindy/agency-display';
@@ -18,6 +20,13 @@ import CollapsibleOpportunityDescription from '@/components/app/CollapsibleOppor
 import OpportunityDetailStrip from '@/components/app/OpportunityDetailStrip';
 import { computeNextAction, nextActionButton } from '@/lib/pipeline/next-action';
 import { computeWhyFit } from '@/lib/opportunities/why-fit';
+import { mapLinkForOpportunity } from '@/lib/maps/map-links';
+import { samNoticeIdFrom } from '../mapRecordIds';
+import TabAskBox from '@/components/app/TabAskBox';
+import { isTabAskEnabled, type TabAskCount } from '@/lib/app/tab-ask';
+import { alertsAskAdapter, type AlertsAskParams } from '@/lib/app/tab-ask-adapters/alerts';
+import ClosedSection from '@/components/app/ClosedSection';
+import { splitByDue } from '@/lib/app/split-by-due';
 
 interface AlertsPanelProps {
   email: string | null;
@@ -128,6 +137,53 @@ function getAlertBuyer(alert: Alert) {
   });
 }
 
+/** The request limit the feed sends to /api/app/opportunities (a full page may mean more rows exist). */
+const FEED_LIMIT = 1000;
+
+function matchesFilter(alert: Alert, alertFilter: AlertFilter) {
+  if (alertFilter === 'all') return true;
+  if (alertFilter === 'solicitation') return alert.noticeType?.toLowerCase().includes('solicitation');
+  if (alertFilter === 'sources') {
+    const noticeType = alert.noticeType?.toLowerCase() || '';
+    return noticeType.includes('sources') || noticeType.includes('request for information');
+  }
+  if (alertFilter === 'setaside') return !!alert.setAside;
+  if (alertFilter === 'urgent') return alert.isUrgent || alert.isClosingSoon;
+  return true;
+}
+
+/** The rows the list shows for these controls (before sorting). The list and Ask Mindy's count share it. */
+function visibleAlerts(
+  alerts: Alert[],
+  opts: { dismissed: Set<string>; filter: AlertFilter; search: string; state: string },
+): Alert[] {
+  const normalizedSearch = opts.search.trim().toLowerCase();
+  return alerts
+    .filter(alert => !opts.dismissed.has(alert.id))
+    .filter(alert => matchesFilter(alert, opts.filter))
+    .filter(alert => !opts.state || alert.popState === opts.state)
+    .filter(alert => {
+      if (!normalizedSearch) return true;
+      return [
+        alert.title,
+        alert.department,
+        alert.office,
+        alert.noticeType,
+        alert.naicsCode,
+        alert.solicitationNumber,
+        alert.popCity,
+        alert.popState,
+        alert.popZip,
+        alert.popCountry,
+      ].some(value => value?.toLowerCase().includes(normalizedSearch));
+    });
+}
+
+/** Identity of the inputs the auto-load effect re-runs on (loadAlerts' dependencies). */
+function feedLoadKey(email: string | null, q: string, filter: AlertFilter, cta: string[]): string {
+  return JSON.stringify([email, q, filter, cta]);
+}
+
 export default function AlertsPanel({ email, tier, onPanelChange }: AlertsPanelProps) {
   const dodaacNames = useDodaacNames();
   const [alerts, setAlerts] = useState<Alert[]>([]);
@@ -203,7 +259,8 @@ export default function AlertsPanel({ email, tier, onPanelChange }: AlertsPanelP
     }),
     [searchCriteria],
   );
-  const mindySetupHref = '/app/onboarding';
+  // Maps-native company setup, not the retired /app profile builder (2026-08-25).
+  const mindySetupHref = '/opportunity-map?setup=company';
   const mindyProHref = '/market-intelligence';
   const getAuthHeaders = useCallback((init?: HeadersInit) => getMIApiHeaders(email, init), [email]);
 
@@ -231,7 +288,9 @@ export default function AlertsPanel({ email, tier, onPanelChange }: AlertsPanelP
     }).catch(() => {});
   }, [email, getAuthHeaders, isFreeTier]);
 
-  const loadAlerts = useCallback(async () => {
+  // The feed's ONE server load (GET /api/app/opportunities). Resolves to the rows it loaded, or null
+  // when the load failed (unknown — never reported as 0). The auto-load effect and Ask Mindy share it.
+  const fetchAlerts = useCallback(async (searchQuery: string, filter: AlertFilter, selectedCtaIds: string[]): Promise<Alert[] | null> => {
     setIsLoading(true);
     setError(null);
     try {
@@ -241,7 +300,7 @@ export default function AlertsPanel({ email, tier, onPanelChange }: AlertsPanelP
       // marketing promise is "never go to SAM.gov again" — capping the
       // feed contradicts that. The API itself protects against runaway
       // queries via its internal fetchLimit (2000).
-      params.set('limit', '1000');
+      params.set('limit', String(FEED_LIMIT));
       if (selectedCtaIds.length > 0) {
         params.set('cta', selectedCtaIds.join(','));
       }
@@ -263,7 +322,8 @@ export default function AlertsPanel({ email, tier, onPanelChange }: AlertsPanelP
       const data = await res.json();
 
       if (data.success) {
-        setAlerts(data.opportunities || []);
+        const rows: Alert[] = data.opportunities || [];
+        setAlerts(rows);
         setTotalCount(data.count || 0);
         setCtaNeedsBackfill(Boolean(data.ctaFilter?.needsBackfill));
         if (data.searchCriteria) {
@@ -276,6 +336,7 @@ export default function AlertsPanel({ email, tier, onPanelChange }: AlertsPanelP
             locationStates: data.searchCriteria.locationStates || [],
           });
         }
+        return rows;
       } else {
         setError(data.error || 'Failed to load opportunities');
         setAlerts([]);
@@ -287,7 +348,17 @@ export default function AlertsPanel({ email, tier, onPanelChange }: AlertsPanelP
     } finally {
       setIsLoading(false);
     }
-  }, [email, selectedCtaIds, searchQuery, filter]);
+    return null;
+  }, [email]);
+
+  const loadAlerts = useCallback(async () => {
+    await fetchAlerts(searchQuery, filter, selectedCtaIds);
+  }, [fetchAlerts, selectedCtaIds, searchQuery, filter]);
+
+  // Ask Mindy loads the feed itself (to count what it shows), then sets the tab's controls; this key
+  // tells the auto-load effect that exact load already happened, so it does not fire a duplicate.
+  // Never set while Ask Mindy is OFF.
+  const skipAutoLoadKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
     fetch('/api/cta/codes')
@@ -307,9 +378,16 @@ export default function AlertsPanel({ email, tier, onPanelChange }: AlertsPanelP
   };
 
   useEffect(() => {
+    if (skipAutoLoadKeyRef.current !== null) {
+      const already = skipAutoLoadKeyRef.current === feedLoadKey(email, searchQuery, filter, selectedCtaIds);
+      skipAutoLoadKeyRef.current = null;
+      if (already) return;
+    }
     // Debounce so typing in the search box doesn't fire a query per keystroke.
     const t = setTimeout(() => { loadAlerts(); }, 350);
     return () => clearTimeout(t);
+    // The key inputs are loadAlerts' own dependencies, so loadAlerts alone decides when this runs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadAlerts]);
 
   // Collaboration signal: how many OTHER users track each shown opp (anonymous,
@@ -759,48 +837,24 @@ export default function AlertsPanel({ email, tier, onPanelChange }: AlertsPanelP
     }
   };
 
-  const matchesFilter = (alert: Alert, alertFilter: AlertFilter) => {
-    if (alertFilter === 'all') return true;
-    if (alertFilter === 'solicitation') return alert.noticeType?.toLowerCase().includes('solicitation');
-    if (alertFilter === 'sources') {
-      const noticeType = alert.noticeType?.toLowerCase() || '';
-      return noticeType.includes('sources') || noticeType.includes('request for information');
-    }
-    if (alertFilter === 'setaside') return !!alert.setAside;
-    if (alertFilter === 'urgent') return alert.isUrgent || alert.isClosingSoon;
-    return true;
-  };
+  // Every client-side filter EXCEPT the type pill (dismissed, state, search). The pill counts come
+  // from these rows, so they agree with the list shown (they used to count rows before the state filter).
+  const baseVisibleAlerts = useMemo(
+    () => visibleAlerts(alerts, { dismissed: dismissedAlertIds, filter: 'all', search: searchQuery, state: stateFilter }),
+    [alerts, dismissedAlertIds, searchQuery, stateFilter],
+  );
 
   const filterCounts = useMemo<Record<AlertFilter, number>>(() => ({
-    all: alerts.length,
-    solicitation: alerts.filter(alert => matchesFilter(alert, 'solicitation')).length,
-    sources: alerts.filter(alert => matchesFilter(alert, 'sources')).length,
-    setaside: alerts.filter(alert => matchesFilter(alert, 'setaside')).length,
-    urgent: alerts.filter(alert => matchesFilter(alert, 'urgent')).length,
-  }), [alerts]);
+    all: baseVisibleAlerts.length,
+    solicitation: baseVisibleAlerts.filter(alert => matchesFilter(alert, 'solicitation')).length,
+    sources: baseVisibleAlerts.filter(alert => matchesFilter(alert, 'sources')).length,
+    setaside: baseVisibleAlerts.filter(alert => matchesFilter(alert, 'setaside')).length,
+    urgent: baseVisibleAlerts.filter(alert => matchesFilter(alert, 'urgent')).length,
+  }), [baseVisibleAlerts]);
 
   const filteredAlerts = useMemo(() => {
-    const normalizedSearch = searchQuery.trim().toLowerCase();
-
-    return alerts
-      .filter(alert => !dismissedAlertIds.has(alert.id))
+    return baseVisibleAlerts
       .filter(alert => matchesFilter(alert, filter))
-      .filter(alert => !stateFilter || alert.popState === stateFilter)
-      .filter(alert => {
-        if (!normalizedSearch) return true;
-        return [
-          alert.title,
-          alert.department,
-          alert.office,
-          alert.noticeType,
-          alert.naicsCode,
-          alert.solicitationNumber,
-          alert.popCity,
-          alert.popState,
-          alert.popZip,
-          alert.popCountry,
-        ].some(value => value?.toLowerCase().includes(normalizedSearch));
-      })
       .sort((a, b) => {
         if (sortMode === 'recommendation') {
           // Server already sorted by recommendationScore (set-aside fit +
@@ -816,7 +870,7 @@ export default function AlertsPanel({ email, tier, onPanelChange }: AlertsPanelP
         }
         return new Date(a.responseDeadline || 8640000000000000).getTime() - new Date(b.responseDeadline || 8640000000000000).getTime();
       });
-  }, [alerts, dismissedAlertIds, filter, searchQuery, sortMode, stateFilter]);
+  }, [baseVisibleAlerts, filter, sortMode]);
 
   const availableStates = useMemo(() => {
     const set = new Set<string>();
@@ -825,6 +879,55 @@ export default function AlertsPanel({ email, tier, onPanelChange }: AlertsPanelP
     }
     return Array.from(set).sort();
   }, [alerts]);
+
+  // ── Ask Mindy on this tab (OFF unless NEXT_PUBLIC_TAB_ASK=on) ────────────────────────────────
+  // The question becomes THIS tab's search box + state dropdown and reloads THIS tab's feed through
+  // its own load; Clear puts back exactly what was on screen before the first question (controls +
+  // rows), without another request.
+  const tabAskOn = isTabAskEnabled();
+  const [askSnapshot, setAskSnapshot] = useState<null | {
+    filter: AlertFilter; search: string; state: string; cta: string[];
+    rows: Alert[]; total: number; ctaNeedsBackfill: boolean;
+  }>(null);
+
+  const sameList = (a: string[], b: string[]) => a.length === b.length && a.every((v, i) => v === b[i]);
+
+  /** Set the controls the auto-load effect watches, telling it a load for them already happened. */
+  const setFeedControls = (next: { filter: AlertFilter; search: string; cta: string[] }) => {
+    const nextCta = sameList(next.cta, selectedCtaIds) ? selectedCtaIds : next.cta;
+    const nowKey = feedLoadKey(email, searchQuery, filter, selectedCtaIds);
+    const nextKey = feedLoadKey(email, next.search, next.filter, nextCta);
+    skipAutoLoadKeyRef.current = nextKey === nowKey ? null : nextKey;
+    setFilter(next.filter);
+    setSearchQuery(next.search);
+    if (nextCta !== selectedCtaIds) setSelectedCtaIds(nextCta);
+  };
+
+  const handleTabAsk = async (p: AlertsAskParams): Promise<TabAskCount> => {
+    if (!askSnapshot) {
+      setAskSnapshot({
+        filter, search: searchQuery, state: stateFilter, cta: selectedCtaIds,
+        rows: alerts, total: totalCount, ctaNeedsBackfill,
+      });
+    }
+    setFeedControls({ filter: 'all', search: p.search, cta: [] });
+    setStateFilter(p.state);
+    const rows = await fetchAlerts(p.search, 'all', []);
+    if (rows === null) return null;
+    const shown = visibleAlerts(rows, { dismissed: dismissedAlertIds, filter: 'all', search: p.search, state: p.state }).length;
+    return { shown, more: rows.length >= FEED_LIMIT };
+  };
+
+  const clearTabAsk = () => {
+    if (!askSnapshot) return;
+    setFeedControls({ filter: askSnapshot.filter, search: askSnapshot.search, cta: askSnapshot.cta });
+    setStateFilter(askSnapshot.state);
+    setAlerts(askSnapshot.rows);
+    setTotalCount(askSnapshot.total);
+    setCtaNeedsBackfill(askSnapshot.ctaNeedsBackfill);
+    setError(null);
+    setAskSnapshot(null);
+  };
 
   // Mirror the daily-alert email's visual rhythm by chunking results into
   // sections instead of one flat list. Each alert lands in the FIRST
@@ -835,8 +938,11 @@ export default function AlertsPanel({ email, tier, onPanelChange }: AlertsPanelP
     const urgent: Alert[] = [];
     const recentlyPosted: Alert[] = [];
     const allOther: Alert[] = [];
+    // Past-due matches go to a collapsed "Closed or past due" list (owner, 2026-12-03). Only a KNOWN
+    // response deadline that has passed; no deadline stays in the buckets below.
+    const { upcoming, closed } = splitByDue(filteredAlerts, (a) => a.responseDeadline, null, new Date(now));
 
-    for (const alert of filteredAlerts) {
+    for (const alert of upcoming) {
       if (alert.isUrgent) {
         urgent.push(alert);
         continue;
@@ -849,7 +955,7 @@ export default function AlertsPanel({ email, tier, onPanelChange }: AlertsPanelP
       allOther.push(alert);
     }
 
-    return { urgent, recentlyPosted, allOther };
+    return { urgent, recentlyPosted, allOther, closed };
   }, [filteredAlerts]);
 
   const todayFormatted = useMemo(() => {
@@ -891,6 +997,8 @@ export default function AlertsPanel({ email, tier, onPanelChange }: AlertsPanelP
 
   return (
     <div className="p-3 md:p-6 space-y-4 md:space-y-6">
+      {/* Why personalized alerts have not started (no targeting / starter codes) + typed-code offers. */}
+      <TargetingSetupNotice email={email} surface="alerts_panel" />
       {/* Branded header card — mirrors the daily-alert email banner so the
           in-app feed has the same visual rhythm as what users see in
           their inbox: title, date, match count, profile filter summary.
@@ -911,7 +1019,7 @@ export default function AlertsPanel({ email, tier, onPanelChange }: AlertsPanelP
               </div>
               <p className="text-sm text-muted mt-1">
                 {todayFormatted}
-                {totalCount > 0 && <span className="text-emerald-400 ml-2">• {totalCount} matches found</span>}
+                {filteredAlerts.length > 0 && <span className="text-emerald-400 ml-2">• {filteredAlerts.length} matches found</span>}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -1192,7 +1300,7 @@ export default function AlertsPanel({ email, tier, onPanelChange }: AlertsPanelP
         <div className="bg-emerald-500/10 border border-emerald-500/20 rounded-xl p-4">
           <h2 className="text-sm font-semibold text-emerald-200">Included raw feed for paid accounts</h2>
           <p className="text-sm text-emerald-100/80 mt-1">
-            Use this when you want to search or validate every SAM.gov match. AI Briefings remains the prioritized daily view with summaries and recommendations.
+            Use this when you want to search or validate every SAM.gov match. Daily Briefings remains the prioritized daily view with summaries and recommendations.
           </p>
         </div>
       )}
@@ -1206,9 +1314,9 @@ export default function AlertsPanel({ email, tier, onPanelChange }: AlertsPanelP
             className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left hover:bg-violet-500/5 transition-colors"
           >
             <div>
-              <p className="text-sm font-semibold text-violet-100">Critical Tech Areas (DoD 14 CTAs)</p>
+              <p className="text-sm font-semibold text-violet-100">Critical Technology Areas (DoD)</p>
               <p className="text-xs text-violet-200/70 mt-0.5">
-                Filter to opportunities aligned with the 35% APEX reporting mandate
+                Filter to opportunities in DoD&apos;s critical technology areas
                 {selectedCtaIds.length > 0 && (
                   <span className="text-violet-300"> · {selectedCtaIds.length} selected</span>
                 )}
@@ -1257,8 +1365,12 @@ export default function AlertsPanel({ email, tier, onPanelChange }: AlertsPanelP
         </div>
       )}
 
+      {tabAskOn && (
+        <TabAskBox adapter={alertsAskAdapter} onAsk={handleTabAsk} onClear={clearTabAsk} />
+      )}
+
       {/* Filters */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2" data-tip="alerts-filters">
         {filterOptions.map(({ key, label }) => (
           <button
             key={key}
@@ -1275,7 +1387,7 @@ export default function AlertsPanel({ email, tier, onPanelChange }: AlertsPanelP
       </div>
 
       {/* Search and Sort */}
-      <div className="flex flex-col md:flex-row gap-3">
+      <div className="flex flex-col md:flex-row gap-3" data-tip="alerts-search">
         <input
           type="search"
           value={searchQuery}
@@ -1380,11 +1492,7 @@ export default function AlertsPanel({ email, tier, onPanelChange }: AlertsPanelP
 
       {/* Loading State */}
       {isLoading && (
-        <div className="space-y-3">
-          {[1, 2, 3].map(i => (
-            <div key={i} className="h-24 bg-surface rounded-xl animate-pulse" />
-          ))}
-        </div>
+<MindyLoader variant="section" title="Loading your matches" steps={["Open opportunities", "Matching your codes and keywords", "Deadlines"]} />
       )}
 
       {/* Alert List — bucketed into Urgent / Recently Posted / All so the
@@ -1399,14 +1507,9 @@ export default function AlertsPanel({ email, tier, onPanelChange }: AlertsPanelP
             { key: 'urgent', label: 'Urgent — Closing this week', items: sectionedAlerts.urgent, accent: 'text-red-300' },
             { key: 'recent', label: 'Recently posted', items: sectionedAlerts.recentlyPosted, accent: 'text-emerald-300' },
             { key: 'all', label: 'All matching opportunities', items: sectionedAlerts.allOther, accent: 'text-ink-soft' },
-          ] as const).filter(s => s.items.length > 0).map(section => (
-            <section key={section.key}>
-              <h2 className={`text-sm font-semibold uppercase tracking-wider mb-3 ${section.accent}`}>
-                {section.label}
-                <span className="text-faint font-normal normal-case ml-2">({section.items.length})</span>
-              </h2>
-              <div className="space-y-3">
-                {section.items.map((alert) => (
+            { key: 'closed', label: 'Closed or past due', items: sectionedAlerts.closed, accent: 'text-faint' },
+          ] as const).filter(s => s.items.length > 0).map(section => {
+            const cards = section.items.map((alert) => (
             <div
               key={alert.id}
               role="button"
@@ -1642,6 +1745,7 @@ export default function AlertsPanel({ email, tier, onPanelChange }: AlertsPanelP
                           event.stopPropagation();
                           saveToPipeline(alert);
                         }}
+                        data-tip="alerts-save"
                         disabled={savingAlertIds.has(alert.id) || savedAlertIds.has(alert.id)}
                         className="text-xs text-blue-300 hover:text-blue-200 disabled:text-faint disabled:cursor-default px-3 py-2 md:px-2 md:py-1 hover:bg-blue-500/10 rounded min-h-[44px] md:min-h-0 inline-flex items-center"
                       >
@@ -1662,6 +1766,7 @@ export default function AlertsPanel({ email, tier, onPanelChange }: AlertsPanelP
                           event.stopPropagation();
                           markInterested(alert);
                         }}
+                        data-tip="alerts-save"
                         disabled={interestedAlertIds.has(alert.id)}
                         className="text-xs text-cyan-300 hover:text-cyan-200 disabled:text-cyan-500/60 disabled:cursor-default px-3 py-2 md:px-2 md:py-1 hover:bg-cyan-500/10 rounded min-h-[44px] md:min-h-0 inline-flex items-center"
                       >
@@ -1680,6 +1785,19 @@ export default function AlertsPanel({ email, tier, onPanelChange }: AlertsPanelP
                     >
                       SAM.gov →
                     </a>
+                    {(() => {
+                      const mapHref = mapLinkForOpportunity(samNoticeIdFrom(alert.id, alert.url));
+                      return mapHref ? (
+                        <a
+                          href={mapHref}
+                          onClick={(event) => event.stopPropagation()}
+                          onMouseDown={() => trackAlertEvent('link_click', alert, 'open_on_map')}
+                          className="text-xs text-emerald-400 hover:text-emerald-300 px-3 py-2 md:px-2 md:py-1 hover:bg-emerald-500/10 rounded min-h-[44px] md:min-h-0 inline-flex items-center"
+                        >
+                          Open on the map →
+                        </a>
+                      ) : null;
+                    })()}
                     <button
                       type="button"
                       onClick={(event) => {
@@ -1694,10 +1812,26 @@ export default function AlertsPanel({ email, tier, onPanelChange }: AlertsPanelP
                 </div>
               </div>
             </div>
-                ))}
+                ));
+            if (section.key === 'closed') {
+              return (
+                <ClosedSection key={section.key} count={section.items.length} bodyClassName="mt-3 space-y-3">
+                  {cards}
+                </ClosedSection>
+              );
+            }
+            return (
+            <section key={section.key}>
+              <h2 className={`text-sm font-semibold uppercase tracking-wider mb-3 ${section.accent}`}>
+                {section.label}
+                <span className="text-faint font-normal normal-case ml-2">({section.items.length})</span>
+              </h2>
+              <div className="space-y-3">
+                {cards}
               </div>
             </section>
-          ))}
+            );
+          })}
         </div>
       )}
 
@@ -2141,6 +2275,18 @@ export default function AlertsPanel({ email, tier, onPanelChange }: AlertsPanelP
                 >
                   Open on SAM.gov
                 </a>
+                {(() => {
+                  const mapHref = mapLinkForOpportunity(samNoticeIdFrom(selectedAlert.id, selectedAlert.url));
+                  return mapHref ? (
+                    <a
+                      href={mapHref}
+                      onClick={() => trackAlertEvent('link_click', selectedAlert, 'open_on_map')}
+                      className="px-4 py-3 text-sm font-medium text-emerald-400 hover:text-emerald-300 text-center"
+                    >
+                      Open on the map →
+                    </a>
+                  ) : null;
+                })()}
                 <button
                   onClick={() => dismissAlert(selectedAlert)}
                   className="px-4 py-3 bg-surface hover:bg-input text-ink-soft rounded-lg transition-colors"

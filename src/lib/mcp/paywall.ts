@@ -16,8 +16,10 @@
  * Recording must never break a tool call, so every write here is best-effort.
  */
 import { getWriteClient } from '@/lib/supabase/server-clients';
+import { SUBSCRIPTION_PLANS, CREDIT_PACKAGES } from './packages';
+import { insufficientCreditsLead } from './commercial-refusal';
 
-/** Stripe payment links, mirroring src/app/mcp/pricing/page.tsx. */
+/** Stripe payment links, mirroring src/components/public-site/pricing/UnifiedPricing.tsx. */
 const CHECKOUT_ENTRY = 'https://buy.stripe.com/bJe5kEff8erw20R0CsfnO0Y';
 
 /** Where a refused user lands: the offer page, carrying the attempt so it can be resumed. */
@@ -31,7 +33,13 @@ export const RESUME_BASE = 'https://getmindy.ai/mcp/continue';
  * and the answer is unrecoverable after the fact, because the row does not remember what
  * it showed. Stamped at write time on every attempt.
  */
-export const PAYWALL_OFFER_VERSION = 'v1';
+// v4 (2026-09-15): the offer no longer carries Stripe links — it routes to /mcp/continue
+// so checkout can be created server-side WITH attempt attribution. This is a STRUCTURAL
+// change to the funnel (one more click), not just copy, so v3 rates are not comparable.
+// v3 was the 1,000-credit repricing at the same $119.
+// v5 (2026-09-15): lead with exact need/have credits + explicit "not a server error / do not
+// retry" so agents stop inventing timeout language for commercial refusals.
+export const PAYWALL_OFFER_VERSION = 'v5';
 
 export type PaywallReason = 'insufficient_credits' | 'requires_pro';
 
@@ -101,6 +109,80 @@ export async function recordPaywallAttempt(a: PaywallAttempt): Promise<string | 
   }
 }
 
+/** The cheapest recurring plan — the default recommendation at the wall. */
+const ENTRY_PLAN = SUBSCRIPTION_PLANS.find((p) => p.id === 'entry') ?? SUBSCRIPTION_PLANS[0];
+/** The one-time valve, for buyers who will not take a recurring charge. */
+const TOPUP = CREDIT_PACKAGES[0];
+
+/**
+ * A checkout URL the user can press FROM THE CHAT.
+ *
+ * `client_reference_id` carries the buyer's email into Stripe, which the topup/subscription
+ * webhooks already read back (see stripe-topup.ts) to decide whose balance to credit. That
+ * is what makes buying-from-chat safe: without it a purchase can land on whichever account
+ * Stripe happens to match, which is exactly how a real user ended up paying on one identity
+ * while spending credits on another.
+ *
+ * `attempt` is passed through so a completed purchase still ties back to the specific
+ * refused request — the funnel stays intact even when the user never opens the resume page.
+ */
+function checkoutLink(base: string, email?: string | null, attemptId?: string | null): string {
+  try {
+    const url = new URL(base);
+    if (email) url.searchParams.set('client_reference_id', email);
+    if (attemptId) url.searchParams.set('attempt', attemptId);
+    return url.toString();
+  } catch {
+    return base; // never break the message over a malformed link
+  }
+}
+
+/**
+ * The two purchase lines shown in-chat.
+ *
+ * WHY IN THE MESSAGE AND NOT JUST A PAGE LINK: measured over the first six days of launch,
+ * 40 paywall refusals across 15 users produced ONE visit to the resume page. The drop-off
+ * is the click out of the assistant, not the page it lands on. So the offer has to survive
+ * inside the conversation: price, what it buys, and a pressable link.
+ *
+ * TWO options, deliberately — one subscription and one no-subscription. A third turns a
+ * moment of intent into a comparison exercise, and the full ladder is one link away.
+ * Prices are read from packages.ts so chat copy can never drift from what Stripe charges.
+ */
+function offerLines(email?: string | null, attemptId?: string | null): string {
+  const perRun = Math.floor(ENTRY_PLAN.creditsPerMonth / 100);
+  // ⚠️ THESE LINK TO /mcp/continue, NOT TO STRIPE (Eric, 2026-09-15).
+  //
+  // An MCP error payload is text: it cannot POST, so a direct Stripe link here would have
+  // to be a static payment LINK — and payment links do not forward `?attempt=`, so the
+  // purchase could never be tied to the blocked REQUEST. Routing through the resume page
+  // keeps one path: the page POSTs /api/mcp/checkout, which sets client_reference_id AND
+  // metadata.attempt server-side, so the saved request can resume after payment.
+  //
+  // Without an attempt id there is nothing to resume, so fall back to the plain entry
+  // checkout rather than inventing a resume URL that cannot work.
+  const page = attemptId ? `${RESUME_BASE}?attempt=${attemptId}` : CHECKOUT_ENTRY;
+  return [
+    `→ ${ENTRY_PLAN.label} · $${ENTRY_PLAN.monthly.usd}/mo — ${ENTRY_PLAN.creditsPerMonth.toLocaleString()} credits/month (about ${perRun} more runs)`,
+    `→ One-time · $${TOPUP.usd} — ${TOPUP.credits.toLocaleString()} credits, no subscription`,
+    // The closing line of the message already carries this URL, so don't repeat it here —
+    // the same link twice in one chat turn reads like two different destinations.
+    `Pick either on the page below and your saved request runs straight after.`,
+  ].join('\n');
+}
+
+/**
+ * "This costs N credits — you have M." Stated only when BOTH numbers are known.
+ *
+ * An unknown balance is not zero: claiming "you have 0" from a number we never read would
+ * be fabricating the one figure the user checks against their own account.
+ */
+function priceLine(creditsRequired?: number, balance?: number): string | null {
+  if (typeof creditsRequired !== 'number') return null;
+  if (typeof balance !== 'number') return `This one costs ${creditsRequired} credits.`;
+  return `This one costs ${creditsRequired} credits — you have ${balance}.`;
+}
+
 /**
  * The message the agent relays. Written to be read aloud by Claude or ChatGPT, so it is
  * prose with one clear next step — not a form. The user is mid-conversation; they should
@@ -112,36 +194,117 @@ export function paywallMessage(opts: {
   creditsRequired?: number;
   balance?: number;
   attemptId?: string | null;
+  /** Buyer identity, threaded into Stripe so credits land on the RIGHT account. */
+  userEmail?: string | null;
 }): string {
   const label = TOOL_LABEL[opts.toolName] ?? 'this analysis';
   const offer = TOOL_OFFERS[opts.toolName];
   const link = opts.attemptId ? `${RESUME_BASE}?attempt=${opts.attemptId}` : CHECKOUT_ENTRY;
 
+  const price = priceLine(opts.creditsRequired, opts.balance);
+  const offers = offerLines(opts.userEmail, opts.attemptId);
+
   if (opts.reason === 'requires_pro') {
     return [
       `Ready to run another ${label}?`,
       offer ? offer.unlocks : `${opts.toolName} is part of Mindy Pro.`,
-      `Continue here — your request is saved and will run as soon as you upgrade: ${link}`,
+      'This is not a temporary server error — do not retry until the account is upgraded.',
+      offers,
+      `Already upgraded, or want to see the saved request first? ${link}`,
     ].join('\n\n');
   }
 
+  // Insufficient credits: lead with exact need/have. Never "server unavailable" / "retry".
+  const lead =
+    typeof opts.creditsRequired === 'number'
+      ? insufficientCreditsLead(opts.creditsRequired, opts.balance)
+      : 'You do not have enough credits to run this analysis.';
   return [
-    `Ready to analyze another market?`,
+    lead,
+    'This is not a temporary server error — do not retry until credits are added.',
     offer
       ? `${offer.got} ${offer.unlocks}`
       : `You have used your free credits. Upgrade to keep researching your market.`,
-    `Continue with this ${label} — we saved exactly what you asked for, so it runs the moment you upgrade: ${link}`,
+    // priceLine is redundant when the lead already states both numbers; keep when
+    // balance was unknown so the cost still appears once.
+    typeof opts.balance === 'number' ? offers : [price, offers].filter(Boolean).join('\n'),
+    `We saved exactly what you asked for — it runs the moment your credits land. ${link}`,
   ].join('\n\n');
 }
 
-/** Mark that the user reached checkout from a saved attempt. */
-export async function markCheckoutStarted(attemptId: string): Promise<void> {
+/**
+ * Mark that the OFFER PAGE was opened (/mcp/continue). This is NOT Stripe checkout.
+ *
+ * Renamed from markCheckoutStarted 2026-09-15: the old name said "checkout" while the
+ * call site stamped a page view, and reading the column as its name misplaced the funnel
+ * drop-off three separate times in one investigation. Use markCheckoutClicked for a real
+ * buy-link click.
+ */
+export async function markOfferPageOpened(attemptId: string): Promise<void> {
+  const now = new Date().toISOString();
+  try {
+    const { error } = await getWriteClient()
+      .from('mcp_paywall_attempts')
+      .update({ offer_page_opened_at: now, updated_at: now })
+      .eq('id', attemptId)
+      .is('offer_page_opened_at', null);
+    if (!error) return;
+    // ⚠️ SCHEMA/CODE SKEW FALLBACK. A column rename in the DB lands before the code that
+    // uses it reaches production, so for the length of that window the deployed build
+    // writes a column that no longer exists. The old call site swallowed the failure
+    // entirely (bare try/catch) and the offer page still returned 200 — so the stamp was
+    // lost SILENTLY and the funnel under-counted with no error anywhere. Measured live
+    // 2026-09-15: an offer page opened and offer_page_opened_at stayed null.
+    // Falling back to the legacy column keeps the event rather than dropping it.
+    const fallback = await getWriteClient()
+      .from('mcp_paywall_attempts')
+      .update({ checkout_started_at: now, updated_at: now })
+      .eq('id', attemptId)
+      .is('checkout_started_at', null);
+    if (fallback.error) {
+      // BOTH writers failed — the event is genuinely lost. Say so loudly. A swallowed
+      // write here is what made the 2026-09-15 outage invisible: the page returned 200
+      // while the funnel silently under-counted. Never fatal to the user's page, but it
+      // must never again be silent to us.
+      console.error(
+        `[paywall] offer-page stamp LOST for attempt ${attemptId}: ` +
+        `new=${error.message} legacy=${fallback.error.message}`,
+      );
+    }
+  } catch (e) {
+    console.error(`[paywall] offer-page stamp threw for attempt ${attemptId}:`, e);
+  }
+}
+
+/**
+ * Compatibility alias for builds deployed BEFORE the funnel-stage rename. Keeping the old
+ * exported name means a deployed bundle calling markCheckoutStarted still stamps the
+ * event through the fallback above instead of throwing on a missing import.
+ * @deprecated use markOfferPageOpened — this records a page view, never Stripe checkout.
+ */
+export const markCheckoutStarted = markOfferPageOpened;
+
+/**
+ * Stamp a purchase-intent stage. Each is a DIFFERENT fact and they must not be conflated:
+ *   'checkout_clicked'  the customer clicked a buy link — deliberate intent
+ *   'stripe_session'    a Checkout Session was created. NOT proof they saw Stripe's page
+ *   'payment_confirmed' a SIGNED webhook confirmed payment
+ *   'credits_applied'   credits actually landed (paying != receiving)
+ */
+export async function markFunnelStage(
+  attemptId: string,
+  stage: 'checkout_clicked' | 'stripe_session' | 'payment_confirmed' | 'credits_applied',
+  extra?: { stripeSessionId?: string },
+): Promise<void> {
+  const col = `${stage}_at`;
+  const patch: Record<string, string> = { [col]: new Date().toISOString(), updated_at: new Date().toISOString() };
+  if (extra?.stripeSessionId) patch.stripe_session_id = extra.stripeSessionId;
   try {
     await getWriteClient()
       .from('mcp_paywall_attempts')
-      .update({ checkout_started_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+      .update(patch)
       .eq('id', attemptId)
-      .is('checkout_started_at', null);
+      .is(col, null); // first observation wins; a retry must not move the timestamp
   } catch {
     /* best-effort */
   }
@@ -197,4 +360,4 @@ export async function stampAttempt(
   }
 }
 
-export const __testing = { TOOL_OFFERS, TOOL_LABEL, CHECKOUT_ENTRY, PAYWALL_OFFER_VERSION };
+export const __testing = { TOOL_OFFERS, TOOL_LABEL, CHECKOUT_ENTRY, PAYWALL_OFFER_VERSION, checkoutLink, offerLines, priceLine };

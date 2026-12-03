@@ -29,10 +29,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { verifyMIAccess } from '@/lib/api-auth';
+import { eventRowSource } from '@/lib/events/event-source';
 import { requireMIAuthSession } from '@/lib/two-factor-session';
 import { resolveActiveWorkspace, clientNotificationEmail } from '@/lib/app/workspace';
 import eventsStaticData from '@/data/federal-events-sources.json';
 import agencyAliasesData from '@/data/agency-aliases.json';
+import { shadowEntitlement } from '@/lib/entitlements/shadow';
 
 const EVENT_HORIZON_DAYS = 90;
 
@@ -58,7 +60,7 @@ interface TargetRow {
 }
 
 interface EventCard {
-  source: 'sam' | 'ai' | 'static_series' | 'static_conference';
+  source: 'sam' | 'sba' | 'ai' | 'static_series' | 'static_conference';
   title: string;
   event_type: string;
   event_date: string | null;   // YYYY-MM-DD when known
@@ -87,6 +89,7 @@ interface StaticConference {
   url?: string;
   registration_cost?: string;
   value?: string;
+  one_off?: boolean;
 }
 
 // --- Agency-name variant builder ---------------------------------
@@ -188,6 +191,7 @@ export async function GET(request: NextRequest) {
 
   // Pro gate. Belt + suspenders since target-list itself is Pro.
   const access = await verifyMIAccess(email);
+  shadowEntitlement({ route: 'app/target-events GET', capability: 'target_list.manage', email: email, identityVerified: true, currentAllow: !(access.tier === 'free' && !access.isStaff) });
   if (access.tier === 'free' && !access.isStaff) {
     return NextResponse.json(
       {
@@ -285,9 +289,10 @@ export async function GET(request: NextRequest) {
         // AI-discovered rows (Slice 5) carry source='ai_web_search' +
         // confidence — surface them as 'ai' so the UI badges them
         // "Mindy found this — verify date". SAM.gov rows stay 'sam'.
-        const isAi = row.source === 'ai_web_search';
+        const label = eventRowSource(row);
+        const isAi = label === 'ai';
         events.push({
-          source: isAi ? 'ai' : 'sam',
+          source: label,
           title: row.title,
           event_type: row.event_type || 'event',
           event_date: row.event_date,
@@ -344,7 +349,7 @@ export async function GET(request: NextRequest) {
           location: conf.location,
           url: conf.url || null,
           description: [
-            `${conf.typical_month} (annual)`,
+            `${conf.typical_month} (${conf.one_off ? 'dated event' : 'annual'})`,
             conf.value,
             conf.registration_cost ? `Reg: ${conf.registration_cost}` : null,
           ].filter(Boolean).join(' · '),

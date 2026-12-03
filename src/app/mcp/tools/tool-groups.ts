@@ -1,7 +1,7 @@
 /**
  * Tool → job grouping for the /mcp/tools reference page.
  *
- * WHY THIS FILE EXISTS: `listMcpTools()` is the source of truth for WHICH tools
+ * WHY THIS FILE EXISTS: `listPublicMcpTools()` is the source of truth for WHICH tools
  * exist, their credits, and their tier — but it carries no "what job is this for"
  * grouping, and it shouldn't (the registry is a dispatch table, not IA). This map
  * adds only the editorial layer: which bucket a tool belongs in, and the one-line
@@ -36,12 +36,16 @@ export const TOOL_GROUPS: ToolGroup[] = [
     label: 'Opportunity Discovery',
     blurb: "What's open, what's coming, what's expiring — across keywords, buying offices, grants, R&D and vehicles.",
     tools: [
+      'find_opportunities',
+      'lookup_solicitation',
+      'get_current_acquisition_intelligence',
+      'match_company_to_pathways',
       'search_sam_opportunities',
       'search_agency_opps_by_office',
       'get_agency_forecasts',
       'get_expiring_contracts',
       'search_grants',
-      'search_sbir',
+      'search_govcon_jobs',
       'search_idv_contracts',
       'search_past_contracts',
       'match_recompete_sow',
@@ -56,7 +60,6 @@ export const TOOL_GROUPS: ToolGroup[] = [
       'search_contractors',
       'get_contractor_profile',
       'get_contractor_award_history',
-      'get_incumbent_financials',
       'get_recipient_annual_obligations',
       'find_predecessor_award',
       'get_solicitation_incumbent',
@@ -70,24 +73,35 @@ export const TOOL_GROUPS: ToolGroup[] = [
     tools: [
       'get_keyword_coverage',
       'get_pricing_intel',
-      'get_regulatory_demand',
       'derive_company_keywords',
       'get_market_vocabulary',
-      'search_podcast_lessons',
       'assess_market_depth',
-      'get_winning_playbook',
     ],
   },
   {
     id: 'agency',
     label: 'Agency & Award Intelligence',
-    blurb: "The buyer's pain points and priorities, its spending and budget trend, and the fine print of one award.",
+    blurb: "The buyer's pain points and priorities, its spending and budget trend, the fine print of one award, and where its NDAA stands in Congress.",
     tools: [
       'get_agency_intel',
-      'get_agency_budget_trends',
+      'understand_customer',
       'get_agency_spending_detail',
       'get_sba_goaling_share',
+      'get_naics_spending_by_year',
       'get_award_detail',
+      'get_legislation_status',
+    ],
+  },
+  {
+    id: 'monitoring',
+    label: 'Market Watches & Scheduling',
+    blurb:
+      'Schedule this search, monitor a market, keep me updated, or create a watch — emailed when new matches appear. Same saved search + cron the app uses.',
+    tools: [
+      'schedule_market_search',
+      'list_market_schedules',
+      'update_market_schedule',
+      'delete_market_schedule',
     ],
   },
   {
@@ -100,24 +114,22 @@ export const TOOL_GROUPS: ToolGroup[] = [
       'get_federal_event_series',
       'search_federal_contacts',
       'get_sblo_contact',
-      'add_contacts_to_crm',
     ],
   },
   {
     id: 'proposal',
     label: 'Proposal Pipeline',
-    blurb: 'Decide, extract, structure, draft, referee, export. Each step runs on what you pass it, so an agent can enter anywhere.',
+    blurb: 'Decide, extract, draft, referee. Each step runs on what you pass it, so an agent can enter anywhere.',
     tools: [
+      'get_company_profile',
+      'save_past_performance',
       'evaluate_bid_decision',
       'extract_compliance_matrix',
-      'extract_statement_of_work',
       'get_solicitation_documents',
-      'build_proposal_structure',
       'draft_proposal',
       'draft_proposal_section',
       'scan_proposal_compliance',
       'referee_proposal_compliance',
-      'export_proposal',
     ],
   },
   {
@@ -128,14 +140,13 @@ export const TOOL_GROUPS: ToolGroup[] = [
       'build_pursuit_dossier',
       'capability_market_match',
       'generate_market_report',
-      'one_click_proposal',
     ],
   },
   {
     id: 'account',
-    label: 'Account & Proof',
-    blurb: 'Free utilities. Check a balance, poll a job, or independently re-verify our branded numbers against their oracle.',
-    tools: ['get_balance', 'get_proposal_job', 'verify_m_scale'],
+    label: 'Account',
+    blurb: 'Free utility. Check your credit balance.',
+    tools: ['get_balance'],
   },
 ];
 

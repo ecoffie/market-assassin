@@ -13,8 +13,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getWriteClient } from '@/lib/supabase/server-clients';
 import { runMeteredTool } from '@/lib/mcp/metered';
-import { stampAttempt, markCheckoutStarted } from '@/lib/mcp/paywall';
+import { stampAttempt, markOfferPageOpened } from '@/lib/mcp/paywall';
+import { getBalance } from '@/lib/mcp/credits';
 import { resolveMcpEmail } from '@/lib/mcp/session-identity';
+import { isPublicMcpTool } from '@/lib/mcp/public-catalog-config';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,8 +37,23 @@ export async function GET(req: NextRequest) {
   const attempt = await loadAttempt(id);
   if (!attempt) return NextResponse.json({ error: 'not found' }, { status: 404 });
 
-  // Viewing the offer is the checkout-started signal.
-  await markCheckoutStarted(id);
+  // Viewing the offer stamps the funnel. This records that the page was OPENED — the
+  // column is now NAMED that (offer_page_opened_at), so it can no longer be misread as
+  // Stripe checkout. A real buy-link click stamps checkout_clicked_at separately.
+  await markOfferPageOpened(id);
+
+  // The balance is what makes this page an OFFER rather than a dead "Run it" button.
+  // Without it the page cannot tell "already paid, just run it" from "needs to buy",
+  // so it showed everyone the same Run button and answered a click from a broke user
+  // with "your upgrade has not landed yet" — for an upgrade they never started.
+  // Never fatal: if the balance cannot be read we return null and the page shows the
+  // purchase options rather than a wrong affordability claim (unknown is not zero).
+  let balance: number | null = null;
+  try {
+    balance = await getBalance(attempt.user_email);
+  } catch {
+    balance = null;
+  }
 
   return NextResponse.json({
     id: attempt.id,
@@ -45,6 +62,7 @@ export async function GET(req: NextRequest) {
     reason: attempt.reason,
     creditsRequired: attempt.credits_required,
     alreadyRun: Boolean(attempt.consumed_at),
+    balance,
   });
 }
 
@@ -65,6 +83,12 @@ export async function POST(req: NextRequest) {
   }
   if (attempt.consumed_at) {
     return NextResponse.json({ error: 'already run', alreadyRun: true }, { status: 409 });
+  }
+
+  // A tool taken out of the public catalog since the attempt was saved is not run and not charged (Eric,
+  // 2026-11-27: search_podcast_lessons unlisted). Same answer a host gets when it names an unlisted tool.
+  if (!isPublicMcpTool(String(attempt.tool_name))) {
+    return NextResponse.json({ ok: false, error: 'not_available', message: 'That tool is no longer available. Nothing was charged.' }, { status: 410 });
   }
 
   await stampAttempt(id, 'resumed');

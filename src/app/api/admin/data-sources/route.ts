@@ -9,6 +9,9 @@
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { isSourceStale } from '@/lib/data-sources/freshness';
+import { isTableMeasured } from '@/lib/data-sources/table-measured';
+import { measureDatasetPopulation } from '@/lib/data-sources/measured-population';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -33,18 +36,52 @@ export async function GET(request: NextRequest) {
     (byCategory[s.category] = byCategory[s.category] || []).push(s);
   }
 
-  // Stale check: built/curated sources whose last_built is older than ~100 days
-  // (a quarter + grace) are flagged for refresh — the discipline #31 enforces.
-  const STALE_DAYS = 100;
   const stale = sources.filter(s => {
     if (s.category === 'live_api' || !s.last_built) return false;
-    const ageDays = (Date.now() - new Date(s.last_built).getTime()) / 86400_000;
-    return ageDays > STALE_DAYS;
+    // Measured from the table's own rows by check-data-freshness; the stamp is not its clock.
+    if (isTableMeasured(s.key)) return false;
+    return isSourceStale({
+      lastBuilt: s.last_built,
+      cadence: s.refresh_cadence,
+    });
   }).map(s => ({ key: s.key, name: s.name, last_built: s.last_built, refresh_cadence: s.refresh_cadence }));
+
+  // MEASURED population beats the catalogue's memory. record_count is hand-typed
+  // and rots (forecast_intelligence has read 7764 since April); the live count is
+  // derived from the canonical store with an exact head count. Unknown stays
+  // unknown — never 0.
+  const populations: Record<string, unknown> = {};
+  for (const s of sources) {
+    const m = await measureDatasetPopulation(sb, s.key, s.record_count ?? null);
+    if (m.measuredFrom) populations[s.key] = m;
+  }
+
+  // Source-level operational truth lives one layer down, in data_source_instances.
+  // interventionsRequired is derived from THIS read, so a silent 1,000-row cap
+  // would under-report interventions — exactly the class the truncation gate
+  // guards. Bound it explicitly and report when the bound is hit rather than
+  // trusting that "a handful today" stays true.
+  const INSTANCE_CAP = 500;
+  const { data: instances, error: instErr } = await sb
+    .from('data_source_instances')
+    .select('dataset_key, source_key, name, ingest_mode, source_state, intervention_state, manual_action_type, runbook_path, latest_upstream_revision, latest_held_revision, upstream_population, held_population, last_poll, last_successful_check, last_source_advance, last_data_advance')
+    .order('source_key')
+    .range(0, INSTANCE_CAP - 1);
+  if (instErr) {
+    return NextResponse.json({ error: instErr.message, hint: 'Run supabase/migrations/20260913_data_source_instances.sql' }, { status: 500 });
+  }
 
   return NextResponse.json({
     success: true,
     totalSources: sources.length,
+    // The live figure. `storedRecordCount` is retained but advisory.
+    measuredPopulations: populations,
+    sourceInstances: instances || [],
+    // TRUE means the list below is incomplete — never render it as a total.
+    sourceInstancesCapped: (instances?.length ?? 0) >= INSTANCE_CAP,
+    interventionsRequired: (instances || [])
+      .filter(i => i.intervention_state === 'required' || i.intervention_state === 'blocked')
+      .map(i => ({ source_key: i.source_key, source_state: i.source_state, intervention_state: i.intervention_state, manual_action_type: i.manual_action_type, runbook_path: i.runbook_path })),
     categories: {
       live_api: byCategory.live_api?.length || 0,
       built_curated: byCategory.built_curated?.length || 0,
