@@ -6,6 +6,7 @@
  *   npm run migrate:baseline -- --go    # ONE TIME: adopt existing history, runs nothing
  *   npm run migrate                     # dry-run: show what WOULD apply
  *   npm run migrate -- --go             # apply pending migrations
+ *   npm run migrate -- --go --only a.sql,b.sql   # apply ONLY these pending files (others stay pending)
  *
  * ---------------------------------------------------------------------------
  * WHY THIS EXISTS
@@ -52,6 +53,9 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { Client } from 'pg';
+import { execFileSync } from 'node:child_process';
+import { checkApplyGuard, parseBuildStamp } from '../src/lib/db/apply-guard';
+import { formatReport, tablesInMigration, verifyMigration, type QueryFn } from '../src/lib/db/verify-migration';
 
 const MIGRATIONS_DIR = join(process.cwd(), 'supabase', 'migrations');
 const GO = process.argv.includes('--go');
@@ -236,6 +240,17 @@ async function cmdStatus(client: Client) {
   console.log(`  the schema is complete — anything missed before baseline stays missed.\n`);
 }
 
+/** Files to APPLY exclusively: `--only a.sql,b.sql` (repeatable). Empty = every pending file. */
+function onlyList(): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < process.argv.length; i++) {
+    if (process.argv[i] === '--only' && process.argv[i + 1]) {
+      out.push(...process.argv[i + 1].split(',').map((s) => s.trim()).filter(Boolean));
+    }
+  }
+  return out;
+}
+
 /**
  * Files to EXCLUDE from baseline: `--except a.sql,b.sql` (repeatable).
  *
@@ -326,7 +341,27 @@ async function cmdApply(client: Client, pooled: boolean) {
   }
 
   const applied = await ledger(client);
-  const { pending, drifted } = classify(files, applied);
+  const { pending: allPending, drifted } = classify(files, applied);
+  // --only: apply a named subset and leave every other pending file alone. Needed because pending is
+  // shared state — a merged migration another change explicitly marked "do not apply yet" would
+  // otherwise ride along with an unrelated --go. Every named file must exist AND be pending; a typo
+  // or an already-applied name stops the run rather than silently applying less than was asked.
+  const only = onlyList();
+  let pending = allPending;
+  if (only.length) {
+    const known = new Set(files.map((f) => f.version));
+    const pend = new Set(allPending.map((m) => m.version));
+    const bad = only.filter((v) => !known.has(v) || !pend.has(v));
+    if (bad.length) {
+      console.error(`\n✗ --only names ${bad.length} file(s) that are not pending migrations:`);
+      for (const v of bad) console.error(`    • ${v}${known.has(v) ? '  (already applied)' : '  (not in supabase/migrations/)'}`);
+      console.error(`  Nothing was applied.\n`);
+      process.exit(1);
+    }
+    pending = allPending.filter((m) => only.includes(m.version));
+    const held = allPending.filter((m) => !only.includes(m.version));
+    if (held.length) console.log(`\n  --only: ${held.length} other pending file(s) left pending: ${held.map((m) => m.version).join(', ')}`);
+  }
 
   if (drifted.length) {
     console.log(`\n⚠ ${drifted.length} applied migration(s) were edited on disk:`);
@@ -342,8 +377,19 @@ async function cmdApply(client: Client, pooled: boolean) {
   for (const m of pending) console.log(`  • ${m.version}${m.noTx ? '  [no-transaction]' : ''}`);
   if (!GO) {
     console.log(`\n  DRY RUN — nothing executed. To apply:\n`);
-    console.log(`      npm run migrate -- --go\n`);
+    // Echo --only back: a bare `--go` would apply EVERY pending file, not the subset shown above.
+    console.log(only.length ? `      npm run migrate -- --go --only ${only.join(',')}\n` : `      npm run migrate -- --go\n`);
     return;
+  }
+
+  // APPLY GUARD (2026-11-29): every file about to run must be on a freshly fetched origin/main, byte-identical
+  // locally, and contained in the production deploy. Unknown = refuse. See src/lib/db/apply-guard.ts.
+  const guard = await checkApplyGuard(pending.map((m) => join('supabase', 'migrations', m.version)), realGuardDeps());
+  console.log('\n  apply guard:');
+  for (const l of guard.lines) console.log(`  ${l}`);
+  if (!guard.ok) {
+    console.error(`\n✗ Apply guard refused. Nothing was applied.\n`);
+    process.exit(1);
   }
 
   // Serialize runners. Two concurrent applies would race on the ledger and could
@@ -419,6 +465,46 @@ async function cmdApply(client: Client, pooled: boolean) {
     }
   }
   console.log(`\n  ✓ Applied ${pending.length} migration(s).\n`);
+
+  // POST-APPLY VERIFY (2026-11-29): read the live catalog for every table each file created (strict) or altered
+  // (--allow-rls-only). A runner "ok" is not proof. A failure here does not undo the apply — it exits 1 and says so.
+  let verifyFailed = false;
+  const q: QueryFn = async (sql, params) => (await client.query(sql, params as unknown[])).rows;
+  for (const m of pending) {
+    const { created, altered } = tablesInMigration(m.sql);
+    for (const t of [...created, ...altered]) {
+      const report = await verifyMigration(q, { table: t, allowRlsOnly: altered.includes(t), migrations: [{ version: m.version, checksum: m.checksum }] });
+      console.log(formatReport(report));
+      if (!report.ok) verifyFailed = true;
+    }
+  }
+  if (verifyFailed) {
+    console.error(`\n✗ Post-apply verification FAILED (the migration IS applied). Inspect the report above before anything reads these tables.\n`);
+    process.exit(1);
+  }
+}
+
+/** Real git + production probes for the apply guard. */
+function realGuardDeps() {
+  const git = (args: string[]) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  try { git(['fetch', '-q', 'origin', 'main']); } catch { /* mainContent reads origin/main as last fetched; a stale ref is caught by the content compare */ }
+  return {
+    mainContent: (path: string) => { try { return git(['show', `origin/main:${path}`]); } catch { return null; } },
+    localContent: (path: string) => readFileSync(join(process.cwd(), path), 'utf8'),
+    lastMainCommit: (path: string) => { try { return git(['log', '-1', '--format=%H', 'origin/main', '--', path]).trim() || null; } catch { return null; } },
+    servingSha: async () => {
+      try {
+        const r = await fetch('https://getmindy.ai/opportunity-map', { headers: { 'User-Agent': 'mindy-migrate-apply-guard' } });
+        return r.ok ? parseBuildStamp(await r.text()) : null;
+      } catch { return null; }
+    },
+    isAncestor: (commit: string, of: string) => {
+      try { git(['cat-file', '-e', `${of}^{commit}`]); } catch { try { git(['fetch', '-q', 'origin', of]); } catch { return null; } }
+      try { git(['merge-base', '--is-ancestor', commit, of]); return true; } catch (e) {
+        return (e as { status?: number }).status === 1 ? false : null;
+      }
+    },
+  };
 }
 
 async function main() {

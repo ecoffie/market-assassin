@@ -9,9 +9,10 @@ const ROUTE = readFileSync(
 
 describe('saved-search-alerts telemetry and same-invocation drain seams', () => {
   it('self-reports the drain outcome, including partial capacity exhaustion', () => {
-    expect(ROUTE).toContain("import { reportCronOutcome } from '@/lib/cron-self-report'");
+    expect(ROUTE).toContain("import { cronOutcomeHttpStatus, reportCronOutcome } from '@/lib/cron-self-report'");
+    expect(ROUTE).toContain('if (dispatcherRun && !preview)');
     expect(ROUTE).toContain('await reportCronOutcome(JOB_NAME, results.outcome, results.errorSummary)');
-    expect(ROUTE).toContain('{ status: results.success ? 200 : 500 }');
+    expect(ROUTE).toContain('{ status: cronOutcomeHttpStatus(results.outcome) }');
     expect(ROUTE).toContain('runSavedSearchAlertDrain');
   });
 
@@ -41,5 +42,15 @@ describe('saved-search-alerts telemetry and same-invocation drain seams', () => 
     expect(ROUTE).toContain('SAVED_SEARCH_ALERT_TIME_BUDGET_MS');
     expect(ROUTE).toContain('SAVED_SEARCH_ALERT_ROW_CEILING');
     expect(ROUTE).toContain('SAVED_SEARCH_ALERT_BATCH_SIZE');
+  });
+
+  it('does not mark matches seen when the send is rejected', () => {
+    const sendStart = ROUTE.indexOf("emailType: 'saved_search_alert'");
+    // A blocked send returns its classified failure (classifySendBlock) BEFORE the seen stamp.
+    const rejected = ROUTE.indexOf('failureClass: classifySendBlock(blockReason)', sendStart);
+    const seenStamp = ROUTE.indexOf('last_seen_notice_ids: cappedSeen', sendStart);
+    expect(sendStart).toBeGreaterThan(-1);
+    expect(rejected).toBeGreaterThan(sendStart);
+    expect(seenStamp).toBeGreaterThan(rejected);
   });
 });

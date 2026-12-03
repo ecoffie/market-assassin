@@ -71,7 +71,7 @@ try {
   console.error(`✓ tools/list → [${names.join(', ')}]`);
   if (!names.includes('get_winning_playbook')) fail('get_winning_playbook not registered');
   for (const t of [
-    'get_pricing_intel', 'get_incumbent_financials', 'get_regulatory_demand',
+    'get_pricing_intel', 'get_incumbent_financials', 'get_regulatory_demand', 'get_legislation_status',
     'get_keyword_coverage', 'search_idv_contracts', 'search_past_contracts', 'get_contractor_award_history', 'assess_market_depth',
     'get_solicitation_documents', 'search_federal_events',
     'scan_proposal_compliance', 'evaluate_bid_decision',
@@ -191,6 +191,24 @@ try {
     const mentioned = firstAgencies.some((a) => frS._ai_hint?.summary?.includes(String(a)));
     if (!mentioned) fail(`regulatory-demand: _ai_hint agency not traceable to rules[0].agencies (${firstAgencies.join(', ')})`);
   }
+
+  // ── get_legislation_status (stored NDAA corpus) ────────────────────────────
+  // Status + metadata only. The invariant the smoke guards: a House-passed or
+  // Senate-reported bill is never reported as law, and bill text is never claimed.
+  console.error('\n→ calling get_legislation_status({ query: "What is the status of the FY2027 NDAA?" })');
+  const ls = await client.callTool({ name: 'get_legislation_status', arguments: { query: 'What is the status of the FY2027 NDAA?' } });
+  const lsS = ls.structuredContent;
+  if (!lsS) fail('legislation-status: no structuredContent');
+  console.error(`✓ outcome=${lsS.resolution?.outcome} · enacted=${lsS.overall_status?.enacted} · docs=${lsS.documents?.map((d) => `${d.bill}:${d.current_stage}`).join(', ')} · coverage=${lsS.coverage?.status}`);
+  if (lsS._meta?.degraded) fail('legislation-status: degraded=true (corpus unreadable)');
+  if (!lsS.limitations?.includes('bill_text_not_held')) fail('legislation-status: bill_text_not_held limitation missing');
+  for (const d of lsS.documents ?? []) {
+    if (d.progress?.enacted && !d.versions?.some((x) => x.evidence_class === 'ENACTED_LAW')) {
+      fail(`legislation-status: ${d.bill} marked enacted without an ENACTED_LAW record`);
+    }
+  }
+  const lsC = await client.callTool({ name: 'get_legislation_status', arguments: { query: 'What does H.R. 8800 say about cybersecurity?' } });
+  if (lsC.structuredContent?.content_status !== 'NOT_HELD') fail('legislation-status: content question did not return content_status=NOT_HELD');
 
   // ── get_award_detail (USASpending) ─────────────────────────────────────────
   // Stable historical DoD award (~$979M ceiling). USASpending retains historical
@@ -316,15 +334,16 @@ try {
   if (ecS._meta?.degraded) fail('expiring-contracts: degraded=true (Supabase recompete_opportunities unreachable)');
   if (!ecS._meta?.grounded) console.error('⚠ expiring-contracts: grounded=false for NAICS 541 in 24mo — NON-FATAL (may be a genuinely thin window)');
 
-  // ── get_keyword_coverage (USASpending spending-by-category) ────────────────
+  // ── get_keyword_coverage (BQ usaspending.awards description match) ────────
   console.error('\n→ calling get_keyword_coverage({ keyword: "drones" })');
   const kc = await client.callTool({ name: 'get_keyword_coverage', arguments: { keyword: 'drones' } });
   const kcS = kc.structuredContent;
   if (!kcS) fail('keyword-coverage: no structuredContent');
-  console.error(`✓ grounded=${kcS._meta?.grounded} · degraded=${kcS._meta?.degraded} · naics_count=${kcS._meta?.naics_count} · total_market=$${kcS._meta?.total_market}${kcS.coverage?.topPsc ? ` · topPSC=${kcS.coverage.topPsc.code} ${kcS.coverage.topPsc.name}` : ''}`);
-  if (kcS._meta?.degraded) console.error('⚠ keyword-coverage: degraded=true (USASpending unreachable/rate-limited) — NON-FATAL');
-  else if (!kcS._meta?.grounded) console.error('⚠ keyword-coverage: grounded=false for "drones" — NON-FATAL (upstream hiccup)');
+  console.error(`✓ grounded=${kcS._meta?.grounded} · degraded=${kcS._meta?.degraded} · status=${kcS._meta?.evidence_status} · naics_count=${kcS._meta?.naics_count} · total_market=${kcS._meta?.total_market}`);
+  if (kcS._meta?.degraded) console.error('⚠ keyword-coverage: NOT_ESTABLISHED (warehouse query failed) — NON-FATAL');
+  else if (!kcS._meta?.grounded) fail('keyword-coverage: grounded=false for "drones" after a healthy BQ query — description-match should find a market');
   else if (kcS.coverage && kcS.coverage.naicsCount < 2) fail('keyword-coverage: "drones" should span many NAICS but naicsCount < 2 — coverage math broken');
+  else if (kcS._meta?.total_market == null) fail('keyword-coverage: grounded but total_market is null');
 
   // ── search_idv_contracts (USASpending live IDV search) ─────────────────────
   console.error('\n→ calling search_idv_contracts({ naics: "541512", search_type: "idv", limit: 5 })');
@@ -401,7 +420,10 @@ try {
   const soBlob = JSON.stringify(soRes.structuredContent || soRes.content || soRes);
   const oppMatch = soBlob.match(/\/opp\/([0-9a-fA-F]{32})/);
   const solMatch = soBlob.match(/"solicitation_number"\s*:\s*"([^"]+)"/);
-  const noticeRef = oppMatch ? oppMatch[1] : solMatch ? solMatch[1] : null;
+  // SMOKE_NOTICE_ID pins a known multi-document notice so the coverage+paging
+  // assertions below actually execute. Without it the search can pick a notice
+  // with no attachments and the whole block silently skips (observed 2026-09-22).
+  const noticeRef = process.env.SMOKE_NOTICE_ID || (oppMatch ? oppMatch[1] : solMatch ? solMatch[1] : null);
   if (!noticeRef) {
     console.error('⚠ solicitation-documents: search returned no notice ref (empty local cache?) — SKIPPING, NON-FATAL');
   } else {
@@ -414,6 +436,42 @@ try {
     if (!['cache', 'on_demand', 'none'].includes(sdS._meta?.source)) fail(`solicitation-documents: unexpected source "${sdS._meta?.source}"`);
     const d0 = sdS.documents[0];
     console.error(`✓ grounded=${sdS._meta?.grounded} · degraded=${sdS._meta?.degraded} · source=${sdS._meta?.source} · doc_count=${sdS._meta?.doc_count} · title=${String(sdS.title).slice(0, 50)}${d0 ? ` · top=${String(d0.filename).slice(0, 40)} (${d0.doc_kind}, ${d0.char_count}ch, url=${d0.download_url ? 'yes' : 'no'})` : ''}`);
+    // Coverage contract: every doc must SAY why its text is or isn't here, and
+    // the notice-level rollup must exist. An empty string alone is not an answer.
+    // Must list EVERY reachable status (solicitation-documents.ts windowText).
+    // container_stub / unreadable_encoding were omitted, so the live smoke would
+    // have failed the first time a PDF Portfolio or font-subset doc appeared —
+    // rejecting the exact statuses we document to customers.
+    const AVAIL = [
+      'complete', 'partial', 'extraction_failed', 'file_unavailable',
+      'extraction_capped', 'container_stub', 'unreadable_encoding',
+    ];
+    if (!sdS.coverage || typeof sdS.coverage.complete !== 'boolean') fail('solicitation-documents: coverage rollup missing');
+    for (const d of sdS.documents) {
+      if (!AVAIL.includes(d.text_availability)) fail(`solicitation-documents: bad text_availability "${d.text_availability}"`);
+      if (!d.document_id) fail('solicitation-documents: document_id missing (paging needs a stable address)');
+      if (!d.text_window || typeof d.text_window.has_more !== 'boolean') fail('solicitation-documents: text_window missing');
+    }
+    console.error(`✓ coverage: complete=${sdS.coverage.complete} · ${sdS.coverage.documents_complete}/${sdS.coverage.documents_total} whole · more=${sdS.coverage.documents_with_more_text} · unavailable=${sdS.coverage.documents_unavailable} · capped=${sdS.coverage.documents_extraction_capped}`);
+
+    // PAGING: a truncated doc must be CONTINUABLE — the remainder cannot be
+    // stranded by the response-size limit (the 20k-cap defect, 2026-09-22).
+    if (sdS.next_page) {
+      const p2 = await client.callTool({
+        name: 'get_solicitation_documents',
+        arguments: { notice_id: noticeRef, document_ids: sdS.next_page.document_ids, documents: sdS.next_page.documents },
+      });
+      const p2S = p2.structuredContent;
+      const want = sdS.next_page.documents[0];
+      const got = p2S?.documents?.find((d) => d.document_id === want.document_id);
+      if (!got) fail('solicitation-documents: next_page did not return the requested document_id');
+      if (got.text_window.offset !== want.offset) fail(`solicitation-documents: paging landed at ${got.text_window.offset}, expected ${want.offset}`);
+      if (got.text_window.returned_chars === 0) fail('solicitation-documents: continuation window returned 0 chars (remainder inaccessible)');
+      console.error(`✓ paging: continued doc at offset ${got.text_window.offset} (+${got.text_window.returned_chars}ch, coverage ${got.text_window.coverage_of_stored_text})`);
+    } else {
+      console.error('✓ paging: nothing truncated for this notice (coverage already complete) — NON-FATAL');
+    }
+
     if (sdS.documents.length > 0) {
       const hasDelivery = sdS.documents.some((d) => d.download_url || (d.extracted_text && d.extracted_text.length > 0));
       if (!hasDelivery) fail('solicitation-documents: documents present but NONE has a download_url or extracted_text (delivery broken)');

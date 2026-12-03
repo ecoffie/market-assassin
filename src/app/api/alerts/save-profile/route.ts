@@ -6,17 +6,24 @@ import { getNAICSForPSC } from '@/lib/utils/psc-crosswalk';
 import { grantBriefingsAccess } from '@/lib/briefings/access';
 import { sendEmail } from '@/lib/send-email';
 import { fetchSamOpportunitiesFromCache } from '@/lib/briefings/pipelines/sam-gov';
+import { openSearchFailureReason } from '@/lib/alerts/open-search-failure';
 import { verifyUserOwnsEmail } from '@/lib/api-auth';
+import { resolveSaveProfileIdentity, SIGN_IN_REQUIRED, type InvitationRow } from '@/lib/alerts/save-profile-identity';
 import {
   logSignupEvent,
   logSignupCompleted,
   logSignupFailed,
+  logExistingAccountRedirect,
   SignupEventType,
   SignupStep,
   extractIpAddress,
   extractUserAgent,
 } from '@/lib/signup-events';
-import { applyPartnerReferralIfEligible, partnerReferralSourceLabel } from '@/lib/mindy/apply-partner-referral';
+import { partnerReferralSourceLabel } from '@/lib/mindy/apply-partner-referral';
+import { defaultAlertModeForNewUser, mergeAlertModeIntoAggregated } from '@/lib/alerts/alert-mode';
+import { validateMarketCodesInput } from '@/lib/codes/validate-market-codes';
+import { saveProfileAlertDeliveryPatch } from '@/lib/alerts/paused-delivery';
+import { buildSaveProfileTargetingPatch } from '@/lib/alerts/save-profile-patch';
 
 // Lazy initialization to avoid build-time errors
 function getSupabase() {
@@ -31,7 +38,7 @@ interface AlertProfileRequest {
   naicsCodes: string[];       // Can be full codes or prefixes (e.g., ["541511", "236"])
   naicsInput?: string;        // Alternative: comma-separated string (e.g., "541511, 236, 238320")
   pscCode?: string;           // If provided, will expand to related NAICS codes
-  businessType: string;
+  businessType?: string | null; // omitted/blank = leave stored business_type untouched
   targetAgencies?: string[];
   locationState?: string;
   locationStates?: string[];
@@ -65,7 +72,7 @@ export async function POST(request: NextRequest) {
       source,
       referralCode,
       inviteToken,
-      stripeCustomerId,
+      // stripeCustomerId from the body is deliberately NOT read — the invitation row supplies it.
       businessDescription,
     } = body;
 
@@ -96,21 +103,40 @@ export async function POST(request: NextRequest) {
     // free_signup / free-signup = MI Free signup from /alerts/signup
     const isFreeSource = source === 'opportunity-hunter-free' || source === 'free-signup' || source === 'free_signup' || source === 'paid_existing';
 
-    // SECURITY: For free signups, we allow creating a profile without prior auth
-    // (user is signing up for the first time). For updates from existing users, verify ownership.
-    let verifiedEmail = email.toLowerCase().trim();
-    if (!isFreeSource) {
-      const auth = await verifyUserOwnsEmail(request, email);
-      if (!auth.authenticated) {
-        // Log auth failure event
-        logSignupFailed(source || 'unknown', new Error(auth.error || 'Unauthorized'), email).catch(() => {});
-        return NextResponse.json(
-          { success: false, error: auth.error || 'Unauthorized' },
-          { status: 401 }
-        );
-      }
-      verifiedEmail = auth.email!;
+    // SECURITY (P0, 2026-09-28): only a VERIFIED identity may mutate a user's saved state —
+    // never the body email, a query email, the plaintext cookie or a claimed staff address.
+    // See src/lib/alerts/save-profile-identity.ts. An anonymous caller may only CREATE a row
+    // for an email with no saved state (enforced below: existing row → 401, pure INSERT).
+    const identity = await resolveSaveProfileIdentity(request, email, {
+      source,
+      inviteToken,
+      lookupInvitation: async (token) => {
+        const { data, error } = await getSupabase()
+          .from('invitation_tokens')
+          .select('email, used_at, expires_at')
+          .eq('token', token)
+          .maybeSingle();
+        return { row: data as InvitationRow | null, error: error ? error.message : null };
+      },
+    });
+    if (identity.kind === 'rejected') {
+      logSignupFailed(source || 'unknown', new Error(identity.code), email).catch(() => {});
+      return NextResponse.json(
+        { success: false, error: identity.error, code: identity.code },
+        { status: identity.status }
+      );
     }
+    // The Pro alert profile (a non-free source) needs a verified identity — it used to accept
+    // the weak cookie / staff claim.
+    if (!isFreeSource && identity.kind !== 'verified') {
+      logSignupFailed(source || 'unknown', new Error('sign_in_required'), email).catch(() => {});
+      return NextResponse.json(
+        { success: false, error: 'Please sign in to save alerts.', code: 'sign_in_required' },
+        { status: 401 }
+      );
+    }
+    const verifiedEmail = identity.email;
+    const anonymous = identity.kind === 'anonymous';
 
     // Collect all NAICS codes from various inputs
     const allNaicsCodes: string[] = [];
@@ -151,6 +177,17 @@ export async function POST(request: NextRequest) {
     // Short prefixes now map to a CURATED coverage set rather than the whole
     // family — one "Professional Services" (['541']) click used to persist all 51
     // codes of the 541 subsector. See normalizeNAICSForPersist.
+    if (allNaicsCodes.length > 0) {
+      const naicsCheck = validateMarketCodesInput(allNaicsCodes, pscCode ? [pscCode] : undefined);
+      if (!naicsCheck.ok) {
+        return NextResponse.json({ success: false, error: naicsCheck.error }, { status: 400 });
+      }
+    } else if (pscCode) {
+      const pscCheck = validateMarketCodesInput(undefined, [pscCode]);
+      if (!pscCheck.ok) {
+        return NextResponse.json({ success: false, error: pscCheck.error }, { status: 400 });
+      }
+    }
     const expandedNaics = allNaicsCodes.length > 0 ? normalizeNAICSForPersist(allNaicsCodes) : [];
     checkAmplification('naics_codes', allNaicsCodes, expandedNaics, {
       route: '/api/alerts/save-profile',
@@ -176,22 +213,48 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    const { data: existingSave, error: existingSaveErr } = await getSupabase()
+      .from('user_notification_settings')
+      .select('user_email, alerts_enabled, alert_frequency, is_active, briefings_enabled')
+      .eq('user_email', verifiedEmail)
+      .maybeSingle();
+    if (existingSaveErr) {
+      console.error('[Alerts] existing settings read failed:', existingSaveErr.message);
+      return NextResponse.json(
+        { success: false, error: 'Could not read current delivery settings' },
+        { status: 500 },
+      );
+    }
+    // An anonymous caller never touches an EXISTING user's state (that was the overwrite hole).
+    if (anonymous && existingSave) {
+      // An EXISTING account re-saving while signed out: a redirect to sign-in, not a failed signup.
+      logExistingAccountRedirect(source || 'unknown', email).catch(() => {});
+      return NextResponse.json(
+        { success: false, error: SIGN_IN_REQUIRED.error, code: SIGN_IN_REQUIRED.code },
+        { status: 401 }
+      );
+    }
+    const delivery = saveProfileAlertDeliveryPatch(existingSave, alertFrequency);
+
     // Build upsert payload
+    // PARTIAL update for an existing row: only fields the request actually carries
+    // are written — an omitted/blank/defaulted business type, agency list, location
+    // or empty NAICS list leaves the stored value untouched. New rows keep defaults.
     const upsertPayload: Record<string, unknown> = {
       user_email: verifiedEmail,
-      naics_codes: expandedNaics.length > 0 ? expandedNaics : [],
-      business_type: businessType || null,
-      agencies: targetAgencies || [],
-      location_state: locationState || null,
-      location_states: Array.isArray(locationStates) ? locationStates : [],
-      location_zip: locationZip || null,
+      ...buildSaveProfileTargetingPatch({
+        rowExists: !!existingSave,
+        expandedNaics,
+        businessType,
+        targetAgencies,
+        locationState,
+        locationStates,
+        locationZip,
+      }),
       is_active: true,
-      alerts_enabled: true,
-      alert_frequency: alertFrequency === 'weekly' ? 'weekly' : 'daily',
+      alerts_enabled: delivery.alerts_enabled,
+      alert_frequency: delivery.alert_frequency,
       updated_at: new Date().toISOString(),
-      // NAICS/keywords changed → capability vector is stale; null the stamp so the
-      // embed-user-capabilities cron re-embeds (hidden-match base-wide fallback).
-      capability_embedded_at: null,
     };
 
     const cleanBusinessDescription = typeof businessDescription === 'string'
@@ -201,31 +264,12 @@ export async function POST(request: NextRequest) {
     // Production does not have user_notification_settings.business_description yet.
     // Store the description in user_business_profiles below until the migration is applied.
 
-    // Partner referral (e.g. NCMBC) — 30-day Pro trial, tagged cohort
-    let partnerReferralApplied = false;
-    if (referralCode) {
-      try {
-        const partnerResult = await applyPartnerReferralIfEligible(
-          getSupabase(),
-          verifiedEmail,
-          referralCode,
-        );
-        partnerReferralApplied = partnerResult.applied;
-        if (partnerResult.applied && partnerResult.partner) {
-          upsertPayload.briefings_enabled = true;
-          upsertPayload.treatment_type = 'briefings';
-          upsertPayload.invitation_source = partnerResult.partner.invitationSource;
-          upsertPayload.trial_source = partnerResult.partner.trialSource;
-          upsertPayload.trial_ends_at = partnerResult.trialEndsAt;
-          console.log(`[Alerts] Partner referral ${partnerResult.partner.code} applied: ${verifiedEmail}`);
-        }
-      } catch (partnerError) {
-        console.warn('[Alerts] Partner referral apply failed:', partnerError);
-      }
-    }
+    // SEC-5d: this route never grants a partner trial — not even to a verified caller. The ONLY
+    // grant path is POST /api/app/partner-referral/claim (verified session, one per account ever).
+    // referralCode is still accepted here for signup attribution (partnerReferralSourceLabel).
 
     // free_signup = MI Free tier signup (alerts only, no AI briefings)
-    if (source === 'free_signup' && !partnerReferralApplied) {
+    if (source === 'free_signup') {
       upsertPayload.briefings_enabled = false;
       upsertPayload.treatment_type = 'alerts';
       console.log(`[Alerts] MI Free signup: ${email} - Daily Alerts only, no briefings`);
@@ -233,39 +277,94 @@ export async function POST(request: NextRequest) {
 
     // paid_existing = subscriber activated via magic link invitation
     // They get FULL Daily Briefings access ($49/mo value), not just Daily Alerts
+    // paid_existing: the invitation is SINGLE-USE. Claim it atomically (used_at IS NULL and
+    // unexpired → exactly one row) BEFORE anything is granted, so a replay or a concurrent
+    // second request finds it used and gets 401. The Stripe customer comes from the
+    // invitation, never the request body. The KV Pro grant runs only after the profile write
+    // succeeds; a failed write releases the claim.
+    let claimedInviteToken: string | null = null;
     if (source === 'paid_existing') {
+      const nowIso = new Date().toISOString();
+      // Exact count, never a RETURNING payload (INT-005): a NULL count is unknown, not success.
+      const { count: claimedCount, error: claimErr } = await getSupabase()
+        .from('invitation_tokens')
+        .update({ used_at: nowIso }, { count: 'exact' })
+        .eq('token', String(inviteToken))
+        .is('used_at', null)
+        .gt('expires_at', nowIso);
+      if (claimErr || claimedCount !== 1) {
+        if (claimErr) console.error('[Alerts] invitation claim failed:', claimErr.message);
+        logSignupFailed(source, new Error('invite_already_used'), email).catch(() => {});
+        return NextResponse.json(
+          { success: false, error: 'This activation link has already been used or has expired.', code: 'invite_required' },
+          { status: 401 }
+        );
+      }
+      claimedInviteToken = String(inviteToken);
       // Enable Daily Briefings (includes Daily Market Intel + Weekly Deep Dive + Pursuit Brief)
       upsertPayload.briefings_enabled = true;
-
-      // Track invitation cohort for 90-day analysis
-      if (inviteToken) {
-        upsertPayload.invitation_sent_at = new Date().toISOString();
-        upsertPayload.invitation_source = 'invitation_campaign';
-      }
-      if (stripeCustomerId) {
-        upsertPayload.stripe_customer_id = stripeCustomerId;
-      }
-
-      // Grant KV access for briefings (gates actual tool access)
-      try {
-        await grantBriefingsAccess(verifiedEmail);
-        console.log(`[Alerts] Granted briefings access to paid subscriber: ${verifiedEmail}`);
-      } catch (kvError) {
-        console.warn(`[Alerts] KV error granting briefings to ${email}:`, kvError);
-        // Continue anyway - database flag will work as fallback
-      }
-
-      console.log(`[Alerts] Paid subscriber activated: ${email} (Stripe: ${stripeCustomerId || 'unknown'}) - Daily Briefings enabled`);
+      upsertPayload.invitation_sent_at = nowIso;
+      upsertPayload.invitation_source = 'invitation_campaign';
+      const { data: inviteRow, error: inviteReadErr } = await getSupabase()
+        .from('invitation_tokens')
+        .select('stripe_customer_id')
+        .eq('token', claimedInviteToken)
+        .maybeSingle();
+      if (inviteReadErr) console.error('[Alerts] invitation customer read failed:', inviteReadErr.message);
+      const inviteCustomer = (inviteRow as { stripe_customer_id?: string | null } | null)?.stripe_customer_id;
+      if (inviteCustomer) upsertPayload.stripe_customer_id = inviteCustomer;
     }
 
-    // Upsert notification settings (unified table)
-    const { data, error } = await getSupabase()
-      .from('user_notification_settings')
-      .upsert(upsertPayload, {
-        onConflict: 'user_email',
-      })
-      .select()
-      .single();
+    if (!existingSave) {
+      upsertPayload.aggregated_profile = mergeAlertModeIntoAggregated(
+        null,
+        defaultAlertModeForNewUser([]),
+      );
+    }
+
+    // Existing row → UPDATE only the submitted columns (an upsert's insert tuple
+    // would need every NOT NULL column). New row → upsert with defaults.
+    const { data, error } = existingSave
+      ? await getSupabase()
+          .from('user_notification_settings')
+          // truncation-ok: eq on the unique user_email — this update cannot return 1,000 rows
+          .update(upsertPayload)
+          .eq('user_email', verifiedEmail)
+          .select()
+          .single()
+      : anonymous
+        // Anonymous → pure INSERT: if a row appeared since the read (a race), the unique
+        // user_email constraint refuses it instead of overwriting someone's state.
+        ? await getSupabase()
+            .from('user_notification_settings')
+            .insert(upsertPayload)
+            .select()
+            .single()
+        : await getSupabase()
+            .from('user_notification_settings')
+            // truncation-ok: one user_email conflict target — this upsert cannot return 1,000 rows
+            .upsert(upsertPayload, {
+              onConflict: 'user_email',
+            })
+            .select()
+            .single();
+
+    if (error && anonymous && (error as { code?: string }).code === '23505') {
+      logSignupFailed(source || 'unknown', new Error(SIGN_IN_REQUIRED.code), email).catch(() => {});
+      return NextResponse.json(
+        { success: false, error: SIGN_IN_REQUIRED.error, code: SIGN_IN_REQUIRED.code },
+        { status: 401 }
+      );
+    }
+
+    if (error && claimedInviteToken) {
+      // The profile did not save — give the invitation back so the subscriber can retry.
+      const { error: releaseErr } = await getSupabase()
+        .from('invitation_tokens')
+        .update({ used_at: null })
+        .eq('token', claimedInviteToken);
+      if (releaseErr) console.error('[Alerts] invitation release failed:', releaseErr.message);
+    }
 
     if (error) {
       console.error('[Alerts] Error saving profile:', error);
@@ -278,6 +377,16 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    if (claimedInviteToken) {
+      // Grant KV access for briefings (gates actual tool access) — only after the write landed.
+      try {
+        await grantBriefingsAccess(verifiedEmail);
+        console.log(`[Alerts] Paid subscriber activated via invitation: ${verifiedEmail} - Daily Briefings enabled`);
+      } catch (kvError) {
+        console.warn(`[Alerts] KV error granting briefings to ${verifiedEmail}:`, kvError);
+      }
+    }
+
     // Log successful signup completion
     logSignupCompleted(signupSource, verifiedEmail, {
       naicsCount: expandedNaics.length,
@@ -287,16 +396,24 @@ export async function POST(request: NextRequest) {
 
     console.log(`[Alerts] Saved alert profile for ${email}: ${expandedNaics.length} NAICS codes, ${targetAgencies?.length || 0} agencies`);
 
-    if (businessDescription !== undefined) {
+    // PARTIAL update: only a non-blank description is written. The signup form's
+    // box is never pre-filled from the stored value and sends `trim() || null`
+    // when left empty — that is an untouched box, NOT a clear, so it must not
+    // wipe a description a returning user already wrote.
+    if (cleanBusinessDescription) {
       try {
-        await getSupabase()
+        const nowIso = new Date().toISOString();
+        const { error: mirrorErr } = await getSupabase()
           .from('user_business_profiles')
           .upsert({
             user_email: verifiedEmail,
-            business_description: cleanBusinessDescription || null,
-            business_description_updated_at: cleanBusinessDescription ? new Date().toISOString() : null,
-            updated_at: new Date().toISOString(),
-          }, { onConflict: 'user_email' });
+            business_description: cleanBusinessDescription,
+            business_description_updated_at: nowIso,
+            updated_at: nowIso,
+            // Anonymous (new-signup) writes are insert-if-absent: never overwrite a business
+            // profile that already exists for this email.
+          }, { onConflict: 'user_email', ignoreDuplicates: anonymous });
+        if (mirrorErr) throw mirrorErr;
       } catch (businessProfileError) {
         console.warn('[Alerts] Could not mirror business description:', businessProfileError);
       }
@@ -348,12 +465,16 @@ async function sendWelcomeEmailWithOpportunities(
   console.log(`[Alerts] Sending welcome email to ${email} with ${naicsCodes.length} NAICS codes`);
 
   // Fetch opportunities matching their profile (top 8)
-  const { opportunities } = await fetchSamOpportunitiesFromCache({
+  const result = await fetchSamOpportunitiesFromCache({
     naicsCodes: naicsCodes.slice(0, 10), // Use top 10 NAICS codes
     agencies: agencies.length > 0 ? agencies : undefined,
     limit: 8,
   });
+  if (result.queryStatus === 'error') {
+    throw new Error(openSearchFailureReason(result.queryError));
+  }
 
+  const { opportunities } = result;
   const oppCount = opportunities.length;
   const today = new Date().toLocaleDateString('en-US', {
     weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'
@@ -454,7 +575,7 @@ async function sendWelcomeEmailWithOpportunities(
       <div style="background:linear-gradient(135deg,#1e3a8a 0%,#7c3aed 100%);border-radius:12px;padding:24px;margin:24px 0;text-align:center;">
         <h3 style="margin:0 0 8px;color:#ffffff;font-size:18px;">🚀 Want More Intelligence?</h3>
         <p style="margin:0 0 16px;color:#e0e7ff;font-size:14px;">
-          Upgrade to <strong>Market Intelligence Pro</strong> for AI briefings, win probability scoring, and weekly deep dives.
+          Upgrade to <strong>Market Intelligence Pro</strong> for daily briefings, win probability scoring, and weekly deep dives.
         </p>
         <a href="https://getmindy.ai/market-intelligence"
            style="display:inline-block;background:#ffffff;color:#7c3aed;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:600;font-size:14px;">
@@ -469,7 +590,7 @@ async function sendWelcomeEmailWithOpportunities(
         You're receiving this because you signed up for Daily Alerts.
       </p>
       <p style="margin:0;color:#9ca3af;font-size:11px;">
-        GovCon Giants AI • <a href="mailto:hello@getmindy.ai" style="color:#7c3aed;">hello@getmindy.ai</a>
+        GovCon Giants AI • <a href="mailto:admin@getmindy.ai" style="color:#7c3aed;">admin@getmindy.ai</a>
       </p>
     </div>
   </div>
@@ -511,7 +632,9 @@ export async function GET(request: NextRequest) {
     }
 
     // SECURITY: Verify user owns this email
-    const auth = await verifyUserOwnsEmail(request, email);
+    // Strong identity only (P0 2026-09-28): the plaintext cookie / claimed staff address used to
+    // read any user's saved targeting here.
+    const auth = await verifyUserOwnsEmail(request, email, { requireStrongAuth: true });
     if (!auth.authenticated) {
       return NextResponse.json(
         { success: false, error: auth.error || 'Unauthorized' },

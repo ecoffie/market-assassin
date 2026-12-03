@@ -20,6 +20,7 @@
  */
 import { kv } from '@vercel/kv';
 import { bqQuery, type BqQueryParams } from './client';
+import { isLiveBigQueryBlocked } from './guard';
 
 // Bump this string whenever the source data is refreshed (QUARTERLY
 // ingest, schema change, derived-table rebuild). All cached keys
@@ -82,10 +83,36 @@ export interface QueryCacheOptions<T> extends BqQueryParams {
   // ALWAYS pair a cacheOnly read with bqUnavailable(key) and render an honest
   // unavailable state + noindex. Never render a zero you cannot prove.
   cacheOnly?: boolean;
+  // When false, a live query that returns ZERO rows is not written to KV. For lookups where
+  // "not found" can be a transient artifact (a derived table behind its source), so the caller
+  // can record the negative itself with a short TTL and a version (see awards.ts). Default true.
+  cacheEmpty?: boolean;
 }
 
 function buildKey(cacheKey: string): string {
   return `bq:${DATA_VERSION}:${cacheKey}`;
+}
+
+/**
+ * Write rows into a queryCached() key WITHOUT going through BigQuery.
+ *
+ * For batch warmers only. The point is cost shape: warming N slugs by calling
+ * the per-slug reader N times is N BigQuery scans, which is precisely the
+ * pattern that exhausted the daily quota and took the authenticated Contractors
+ * panel down (see src/lib/seo/live-bq.ts). A warmer can instead run ONE batched
+ * scan for all N and prime each key from the result.
+ *
+ * Callers own correctness: the rows written here must be the same shape the
+ * matching queryCached() reader expects, or a cache hit will deserialize into
+ * the wrong type. Keep the cacheKey string identical to the reader's, version
+ * suffix included.
+ */
+export async function primeCache<T>(
+  cacheKey: string,
+  rows: T[],
+  ttlSeconds?: number,
+): Promise<void> {
+  await kv.set(buildKey(cacheKey), rows, { ex: ttlSeconds ?? DEFAULT_TTL_SECONDS });
 }
 
 /**
@@ -96,6 +123,9 @@ const DEGRADED = new Map<string, string>();
 const DEGRADED_MAX = 200;
 
 function markDegraded(key: string, reason: string): void {
+  // A mark describes the MOST RECENT call for the key (see bqDegraded). Clear the other kind,
+  // or a stale mark from an earlier call in this lambda instance outranks the current answer.
+  UNAVAILABLE.delete(key);
   if (DEGRADED.size >= DEGRADED_MAX) {
     const oldest = DEGRADED.keys().next().value;
     if (oldest !== undefined) DEGRADED.delete(oldest);
@@ -131,6 +161,10 @@ const UNAVAILABLE = new Map<string, string>();
 const UNAVAILABLE_MAX = 200;
 
 function markUnavailable(key: string, reason: string): void {
+  // Same rule as markDegraded. Without this, a key that FAILED once in this instance (e.g.
+  // during a quota exhaustion) read as 'failed' on every later cold cache-only read, so callers
+  // that branch on failed-vs-unavailable skipped their recovery path (2026-11-12).
+  DEGRADED.delete(key);
   if (UNAVAILABLE.size >= UNAVAILABLE_MAX) {
     const oldest = UNAVAILABLE.keys().next().value;
     if (oldest !== undefined) UNAVAILABLE.delete(oldest);
@@ -210,6 +244,11 @@ export async function queryCached<T = Record<string, unknown>>(
     try {
       const cached = await kv.get<T[]>(key);
       if (cached !== null && cached !== undefined) {
+        // A real answer: clear any mark left by an earlier cache-only miss in this instance,
+        // or a cached "no such row" would keep reading as "unknown" (2026-11-12: /awards pages
+        // for nonexistent ids said "loading" forever instead of "not found").
+        UNAVAILABLE.delete(key);
+        DEGRADED.delete(key);
         return cached;
       }
     } catch (err) {
@@ -250,6 +289,18 @@ export async function queryCached<T = Record<string, unknown>>(
   try {
     rows = await bqQuery<T>(opts);
   } catch (err) {
+    // The execution guard (./guard.ts) refused live BigQuery: `next build`, or the unit suite
+    // without RUN_LIVE_BQ_TESTS. Same contract as a cache-only cold miss: serve stale if KV has
+    // it, else mark UNAVAILABLE (callers noindex) and return []. Never cached, never logged as a
+    // BigQuery failure (the guard already logs one line per operation).
+    if (isLiveBigQueryBlocked(err)) {
+      try {
+        const stale = await kv.get<T[]>(key);
+        if (stale !== null && stale !== undefined) return stale;
+      } catch { /* KV unavailable — fall through */ }
+      markUnavailable(key, 'live-bq-blocked');
+      return [];
+    }
     // BQ can fail hard — most importantly "Custom quota exceeded"
     // (daily QueryUsagePerDay cap), which previously 500'd every
     // contractor page once the quota was hit. Degrade gracefully:
@@ -285,7 +336,9 @@ export async function queryCached<T = Record<string, unknown>>(
   console.log(`[bq-miss] ${key}  (${Date.now() - tBq}ms, ${Array.isArray(rows) ? rows.length : '?'} rows)`);
 
   DEGRADED.delete(key);   // a successful run clears any prior degraded mark
+  UNAVAILABLE.delete(key); // ...and any cache-only miss mark from earlier in this instance
 
+  if (opts.cacheEmpty === false && Array.isArray(rows) && rows.length === 0) return rows;
   try {
     await kv.set(key, rows, { ex: ttl });
   } catch (err) {

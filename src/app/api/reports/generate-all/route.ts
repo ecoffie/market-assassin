@@ -12,11 +12,14 @@ import { buildCachedBudgetCheckup, getBudgetForAgency } from '@/lib/utils/budget
 import { MICRO_PURCHASE_THRESHOLD, SIMPLIFIED_ACQUISITION_THRESHOLD } from '@/lib/utils/agency-priority';
 import { fetchPricingIntel } from '@/lib/utils/calc-rates';
 import { checkReportRateLimit, checkUnauthenticatedIPRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit';
-import { getEmailFromRequest, verifyMIAccess, type MIAccessTier } from '@/lib/api-auth';
+import { getEmailFromRequest, verifyMIAccess, getVerifiedIdentity, type MIAccessTier } from '@/lib/api-auth';
 import { validateReportInputs } from '@/lib/validate';
 import { trackGeneration, isUserBlocked } from '@/lib/abuse-detection';
 import { getMarketAssassinTier } from '@/lib/access-codes';
+import { buildReportAlertProfileBody } from '@/lib/alerts/report-alert-profile-body';
 import { getAgencySpending } from '@/lib/agency-hierarchy/spending-stats';
+import { observeProGateIdentity } from '@/lib/auth-observability';
+import { shadowEntitlement } from '@/lib/entitlements/shadow';
 
 // Free reports available to all users (4 reports)
 const FREE_REPORT_KEYS = ['simplifiedAcquisition', 'budgetCheckup', 'governmentBuyers'];
@@ -125,7 +128,12 @@ export async function POST(request: NextRequest) {
     }
 
     // Rate limiting: email-based if available, stricter IP-based for unauthenticated
-    const email = getEmailFromRequest(request, body);
+    // R0 observability: records whether the claimed email carried a verified identity.
+    observeProGateIdentity(request, getEmailFromRequest(request, body));
+    // R1: the identity is the VERIFIED session, never the legacy access cookie or the body's
+    // userEmail (legacy Market Assassin metadata, not a login). No session = the Free set.
+    const verified = await getVerifiedIdentity(request);
+    const email = verified?.email ?? null;
     if (email) {
       const rl = await checkReportRateLimit(email);
       if (!rl.allowed) return rateLimitResponse(rl);
@@ -136,8 +144,10 @@ export async function POST(request: NextRequest) {
       if (!rl.allowed) return rateLimitResponse(rl);
     }
 
-    // Server-side access verification - MI tiers (free/pro/none)
-    const auth = await verifyMIAccess(email);
+    // Server-side access verification - MI tiers (free/pro/none). Anonymous = the Free set.
+    const auth = email
+      ? await verifyMIAccess(email)
+      : { tier: 'free' as MIAccessTier, email: null, error: undefined as string | undefined };
     if (auth.tier === 'none') {
       console.log('[generate-all] Access denied:', { email, authError: auth.error });
       return NextResponse.json(
@@ -154,11 +164,14 @@ export async function POST(request: NextRequest) {
 
     // Track the access tier for filtering reports later
     const accessTier: MIAccessTier = auth.tier;
+    if (email) {
+      shadowEntitlement({ route: 'reports/generate-all POST', capability: 'market_research.full', email, identityVerified: true, currentAllow: accessTier !== 'free' });
+    }
 
     // Check if user is blocked for abuse
     if (email && await isUserBlocked(email)) {
       return NextResponse.json(
-        { success: false, error: 'Account suspended due to unusual activity. Contact support at hello@getmindy.ai' },
+        { success: false, error: 'Account suspended due to unusual activity. Contact support at admin@getmindy.ai' },
         { status: 403 }
       );
     }
@@ -535,7 +548,9 @@ export async function POST(request: NextRequest) {
             );
 
             // Use OSBP from agency if available (from expanded DOD agencies), otherwise from command lookup
-            const osbpContact = agency.osbp || commandInfo?.smallBusinessContact || null;
+            const osbpContact = agency.osbp
+              || (commandInfo?.osbpSource === 'directory' ? commandInfo.smallBusinessContact : null)
+              || null;
 
             // Debug: Log civilian agencies without OSBP
             if (!osbpContact && agency.parentAgency && !agency.parentAgency.includes('Defense')) {
@@ -980,7 +995,7 @@ export async function POST(request: NextRequest) {
     if (email) {
       const userTier = await getMarketAssassinTier(email);
       if (userTier) {
-        saveAlertProfile(email, inputs, selectedAgencies).catch(err => {
+        saveAlertProfile(email, inputs).catch(err => {
           console.error('[Alerts] Failed to save profile:', err);
         });
       }
@@ -1064,30 +1079,14 @@ export async function POST(request: NextRequest) {
 async function saveAlertProfile(
   email: string,
   inputs: CoreInputs,
-  selectedAgencies: string[]
 ): Promise<void> {
   try {
-    // Build NAICS codes array - handle comma-separated input
-    const naicsCodes: string[] = [];
-    if (inputs.naicsCode) {
-      // Support comma-separated NAICS codes/prefixes (e.g., "236, 238320, 541")
-      const codes = inputs.naicsCode.split(/[,;\s]+/).map(c => c.trim()).filter(c => c);
-      naicsCodes.push(...codes);
-    }
-
     const response = await fetch(
       `${process.env.NEXT_PUBLIC_APP_URL || 'https://getmindy.ai'}/api/alerts/save-profile`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email,
-          naicsCodes,
-          pscCode: inputs.pscCode || null, // PSC code will be expanded to related NAICS
-          businessType: inputs.businessType || null,
-          targetAgencies: selectedAgencies.slice(0, 10), // Top 10 agencies
-          locationZip: inputs.zipCode || null,
-        }),
+        body: JSON.stringify(buildReportAlertProfileBody(email, inputs)),
       }
     );
 

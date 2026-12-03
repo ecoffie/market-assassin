@@ -18,14 +18,18 @@
  * (Map · Watchlist · Saved · Pursuits, with Pursuits active) — mirroring
  * favorites/route.ts. Keep the header/rail markup + chrome CSS in sync with it.
  */
-import { NextResponse } from 'next/server';
+import { STATE_BLOCK_CSS, signedOutStateHtml } from '@/lib/design/state-block';
+import { NextResponse, type NextRequest } from 'next/server';
+import { SUBPAGE_APP_SHELL_CSS, applyAppShell, isAppShellRequest } from '../app-shell';
 import { LOGIN_MODAL_CSS, LOGIN_MODAL_HTML, LOGIN_MODAL_JS } from '../login-modal';
 import { MAPS_HOME_PATH } from '@/lib/mindy/maps-home';
 import { ACCOUNT_MENU_CSS, ACCOUNT_MENU_HTML, ACCOUNT_MENU_JS } from '../account-menu';
+import { MAP_DIALOG_SCRIPT } from '../map-dialog';
+import { PURSUIT_COLLAB_CSS, PURSUIT_COLLAB_JS } from '../pursuit-collab';
 
 export const dynamic = 'force-dynamic';
 
-const PAGE = `<!DOCTYPE html><html lang="en"><head>
+const PAGE = `<!DOCTYPE html><html lang="en" class="mindy-map"><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Pursuits — Mindy</title>
 <style>
@@ -229,6 +233,10 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
   /* when expanded, let the action wrap fully (no truncation) so all detail is legible */
   .prow.expanded .row-action{white-space:normal;overflow:visible}
   .prow.expanded .row-nawrap{flex-wrap:wrap}
+  /* Read-only team activity (comments · bid decision · owner) — revealed on expand, fetched lazily */
+  .prow .pc-collab{display:none}
+  .prow.expanded .pc-collab{display:block}
+  ${PURSUIT_COLLAB_CSS}
   .row-kebab{width:28px;height:28px;border:0;background:none;color:var(--faint);cursor:pointer;border-radius:7px;display:grid;place-items:center}
   .row-kebab:hover{background:var(--hair);color:var(--sub)}
   .row-kebab[aria-expanded="true"]{background:var(--hair);color:var(--ink)}
@@ -354,17 +362,18 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
   .na-save:hover{filter:brightness(1.06)}
   .na-save:disabled{opacity:.55;cursor:default;filter:none;box-shadow:none}
   ${ACCOUNT_MENU_CSS}
-</style><style>${LOGIN_MODAL_CSS}</style></head><body>
+</style><style>${LOGIN_MODAL_CSS}</style><style>${STATE_BLOCK_CSS}</style></head><body>
 <header class="zhead">
   <nav class="zh-left">
     <a href="/opportunity-map">Opportunities</a>
-    <a href="/opportunity-map?mode=buyers">Players</a>
+    <a href="/opportunity-map?mode=companies">Players</a>
     <a href="/opportunity-map/pursuits">Pursuits</a>
     <a href="/opportunity-map/reports">Markets</a>
   </nav>
   <a href="${MAPS_HOME_PATH}" title="Mindy" class="zh-logo"><img src="/brand/mindy-logo-icon.png" alt=""/><span>Mindy</span></a>
   <nav class="zh-right">
     <a href="/bid">Bid with confidence</a>
+    <a href="/learn">Learn</a>
     <a href="/pricing">Pricing</a>
     ${ACCOUNT_MENU_HTML}
   </nav>
@@ -374,6 +383,7 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
   <a href="/opportunity-map/saved" title="Watchlist — saved searches &amp; new matches"><svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9z"/><path d="M13.7 21a2 2 0 01-3.4 0"/></svg><span>Watchlist</span><b class="railbadge" id="savedBadge" hidden></b></a>
   <a href="/opportunity-map/favorites" title="Saved — opportunities you hearted"><svg viewBox="0 0 24 24"><path d="M12 21C5.6 16.5 3 12.9 3 9.1A5 5 0 0112 6a5 5 0 019 3.1c0 3.8-2.6 7.4-9 11.9z"/></svg><span>Saved</span></a>
   <a class="on" href="/opportunity-map/pursuits" title="Pursuits — opportunities you're actively working"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="9"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg><span>Pursuits</span></a>
+  <a href="/app?panel=dashboard" title="Mindy app — briefings, alerts, research and settings"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>App</span></a>
 </nav>
 <div class="main">
 <div class="wrap">
@@ -438,6 +448,7 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
     </div>
   </div>
 </div>
+<script>${PURSUIT_COLLAB_JS}</script>
 <script>
 (function(){
   // ── Auth helpers (verbatim from favorites/route.ts) ──
@@ -479,7 +490,7 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
     }catch(e){}
   }
 
-  if(!t||!em){ body.innerHTML='<div class="signin">Please <a href="#" onclick="return window.__mapsSignIn()">sign in</a> to see your pursuits.</div>'; return; }
+  if(!t||!em){ body.innerHTML=${JSON.stringify(signedOutStateHtml({ title: 'Sign in to see your pursuits', body: 'Track the opportunities you are going after: what needs your attention today and what is waiting on you.' }))}; return; }
 
   // ── Derived-value helpers (grounded rules, never fabrication) ──
   var DAY=86400000;
@@ -850,7 +861,9 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
     var ut=p.updated_at?relTime(p.updated_at):'';
     if(ut) parts.push('<span class="updated">Updated '+esc(ut)+'</span>');
     var meta = parts.length ? ('<div class="row-meta">'+parts.join('<span class="dot"></span>')+'</div>') : '';
-    return '<div class="row-main">'+title+nawrap+meta+'</div>';
+    // Team activity made in /app (comments / bid decision / owner). Read-only; fetched on expand.
+    var collab=(window.__pursuitCollab&&p.id)?window.__pursuitCollab.slot(p):'';
+    return '<div class="row-main">'+title+nawrap+meta+collab+'</div>';
   }
   function actionRowHtml(p, ic, healthHr){
     // No stageCell: its labels (Research/Capture/Proposal/Submitted) are the SAME words as the work
@@ -1022,6 +1035,12 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
       row.addEventListener('click',function(e){
         if(e.target.closest && e.target.closest('button,a,.row-kmenu,.km-pop')) return;
         row.classList.toggle('expanded');
+        // First expand of a row -> load its comment summary (once per page load, cached).
+        var slotEl=row.querySelector('[data-pc-id]');
+        if(row.classList.contains('expanded') && slotEl && window.__pursuitCollab){
+          var cp=pursuitById(slotEl.getAttribute('data-pc-id'));
+          if(cp) window.__pursuitCollab.load(cp,{email:em,headers:hdrs()});
+        }
       });
     });
   }
@@ -1343,7 +1362,7 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
     fetch('/api/pipeline',{method:'PATCH',headers:hdrs(),body:JSON.stringify(payload)})
       .then(function(r){ return r.json().catch(function(){return {};}).then(function(d){ return {ok:r.ok,d:d}; }); })
       .then(function(res){
-        if(!res.ok || (res.d&&res.d.error)){ alert('Couldn\\u2019t update this pursuit ('+((res.d&&res.d.error)||res.ok===false&&'server error')+'). Try again.'); return; }
+        if(!res.ok || (res.d&&res.d.error)){ window.__mdNotice('Couldn\\u2019t update this pursuit', ((res.d&&res.d.error)||'Server error')+'. Try again.'); return; }
         // GROUNDED analytics: emit only AFTER the PATCH genuinely succeeded. The pre-update row still
         // carries the journey key (notice_id/id). One generic stage_changed + one specific outcome so
         // both the funnel and the win/loss analytics work.
@@ -1362,23 +1381,26 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
         var p=pursuitById(id); if(p){ for(var k in updates){ if(updates.hasOwnProperty(k)) p[k]=updates[k]; } if(res.d&&res.d.updated_at) p.updated_at=res.d.updated_at; }
         render();
       })
-      .catch(function(){ alert('Couldn\\u2019t reach the server. Try again shortly.'); });
+      .catch(function(){ window.__mdNotice('Couldn\\u2019t reach the server', 'Try again shortly.'); });
   }
   function deletePursuit(id, title){
     fetch('/api/pipeline',{method:'DELETE',headers:hdrs(),body:JSON.stringify({ id:id, user_email:em })})
       .then(function(r){ return r.json().catch(function(){return {};}).then(function(d){ return {ok:r.ok,d:d}; }); })
       .then(function(res){
-        if(!res.ok || (res.d&&res.d.error)){ alert('Couldn\\u2019t remove this pursuit. Try again.'); return; }
+        if(!res.ok || (res.d&&res.d.error)){ window.__mdNotice('Couldn\\u2019t remove this pursuit', 'Try again.'); return; }
         ALL=ALL.filter(function(x){ return String(x.id)!==String(id); });   // drop it locally
         render();
       })
-      .catch(function(){ alert('Couldn\\u2019t reach the server. Try again shortly.'); });
+      .catch(function(){ window.__mdNotice('Couldn\\u2019t reach the server', 'Try again shortly.'); });
   }
 })();
 </script>
 ${ACCOUNT_MENU_JS}
+${MAP_DIALOG_SCRIPT}<script>window.__mdNotice=function(title,msg){ if(typeof window.__mdDialog==='function'){ window.__mdDialog({title:title,message:msg||'',okLabel:'OK',hideCancel:true},function(){}); } else { alert(msg?title+' '+msg:title); } };</script>
 ${LOGIN_MODAL_HTML}${LOGIN_MODAL_JS}${'<script>'}window.__mapsSignIn=function(){var stale=false;try{stale=!!localStorage.getItem('mi_beta_email')&&!localStorage.getItem('mi_beta_auth_token');}catch(e){}var phrase=stale?'continue where you left off':'see your pursuits';if(typeof window.openSignInModal==='function'){window.openSignInModal(phrase,function(){location.reload();});}else{location.href='/app?next='+encodeURIComponent('/opportunity-map/pursuits');}return false;};${'</script>'}</body></html>`;
 
-export async function GET() {
-  return new NextResponse(PAGE, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
+export async function GET(request?: NextRequest) {
+  // ?shell=app — this page inside the signed-in app (Map panel frame): hide the site top bar + rail.
+  const html = request && isAppShellRequest(new URL(request.url)) ? applyAppShell(PAGE, SUBPAGE_APP_SHELL_CSS) : PAGE;
+  return new NextResponse(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
 }

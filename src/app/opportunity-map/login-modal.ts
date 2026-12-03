@@ -22,18 +22,23 @@
  * Inject all three into a page: CSS in <head>, HTML + JS before </body>.
  */
 
+import { mpFontFaceCss } from '@/lib/public-site/fonts';
+import { TRIAL_CTA_LABEL } from '@/lib/public-site/trial-cta';
+
+// Serif faces for the headings, so this pop-up matches the /signup page.
 export const LOGIN_MODAL_CSS =
-    '.lgm-ov{position:fixed;inset:0;background:rgba(8,15,26,.5);z-index:3200;display:none;align-items:center;justify-content:center;padding:24px}'
+    mpFontFaceCss({ includeInter: false })
+  + '.lgm-ov{position:fixed;inset:0;background:rgba(8,15,26,.5);z-index:3200;display:none;align-items:center;justify-content:center;padding:24px}'
   + '.lgm-ov.show{display:flex}'
-  + '.lgm{width:100%;max-width:392px;background:#fff;border-radius:14px;position:relative;box-shadow:0 24px 60px -14px rgba(8,15,26,.42),0 0 0 1px rgba(8,15,26,.05);animation:lgmpop .2s cubic-bezier(.2,.9,.3,1.2)}'
+  + '.lgm{width:100%;max-width:440px;max-height:calc(100dvh - 32px);overflow-y:auto;background:#fff;border-radius:24px;position:relative;box-shadow:0 24px 60px rgba(27,58,107,.18);border:1px solid #e6eaef;animation:lgmpop .2s cubic-bezier(.2,.9,.3,1.2)}'
   + '@keyframes lgmpop{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:none}}'
   + '.lgm-x{position:absolute;top:12px;right:13px;width:32px;height:32px;border:0;background:transparent;color:#8894a2;font-size:21px;line-height:1;border-radius:8px;cursor:pointer}'
   + '.lgm-x:hover{background:#f6f8fb}'
-  + '.lgm-in{padding:30px 30px 26px}'
-  + '.lgm-brand{display:flex;align-items:center;gap:8px;font:800 19px Inter,system-ui,sans-serif;color:#0b1220;margin-bottom:20px}'
-  + '.lgm-brand b{width:24px;height:19px;border-radius:4px;background:linear-gradient(135deg,#4f46e5,#7c3aed);display:inline-block}'
-  + '.lgm h2{font:800 21px Inter,system-ui,sans-serif;letter-spacing:-.02em;margin:0 0 4px;color:#1a2530}'
-  + '.lgm-fly{margin:0 0 20px;color:#6b7787;font:500 13.5px/1.5 Inter,system-ui,sans-serif}.lgm-fly b{color:#1a2530;font-weight:700}'
+  + '.lgm-in{padding:36px 32px 28px}'
+  + '.lgm-brand{display:flex;align-items:center;justify-content:center;gap:8px;font:700 20px Inter,system-ui,sans-serif;letter-spacing:-.02em;color:#12100e;margin-bottom:22px}'
+  + '.lgm-brand img{width:28px;height:28px;display:block}'
+  + '.lgm h2{font:400 30px/1.15 "Libre Baskerville",Georgia,serif;letter-spacing:-.015em;margin:0 0 8px;color:#12100e;text-align:center}'
+  + '.lgm-fly{margin:0 0 22px;color:#3f4650;font:400 15px/1.5 Inter,system-ui,sans-serif;text-align:center}.lgm-fly b{color:#12100e;font-weight:600}'
   // ── PLAYERS UNLOCK PANEL — the FIRST PAYWALL MOMENT. Aspirational, not restrictive: it shows
   // what is behind the wall (blurred, so the value is SEEN not described) rather than refusing.
   + '.pu-h{margin:0 0 6px;font:800 21px/1.25 Inter,system-ui,sans-serif;color:#0f1e2e;letter-spacing:-.01em}'
@@ -56,10 +61,10 @@ export const LOGIN_MODAL_CSS =
   + '.pu-foot{margin:14px 0 0;color:#8b98a8;font:500 12.5px/1.5 Inter,system-ui,sans-serif;text-align:center}'
   + '.lgm label{display:block;font:700 12.5px Inter,system-ui,sans-serif;color:#3a4a58;margin:0 0 7px 1px}'
   + '.lgm input{width:100%;height:48px;border:1.5px solid #e3e8ee;border-radius:11px;padding:0 14px;font:500 15px Inter,system-ui,sans-serif;color:#1a2530;outline:none;transition:border-color .12s,box-shadow .12s}'
-  + '.lgm input:focus{border-color:#2563eb;box-shadow:0 0 0 3px rgba(37,99,235,.14)}'
-  + '.lgm-cta{width:100%;height:48px;margin-top:16px;border:0;border-radius:11px;background:#2563eb;color:#fff;font:800 15px Inter,system-ui,sans-serif;cursor:pointer;box-shadow:0 3px 10px -3px rgba(37,99,235,.5);transition:filter .12s}'
-  + '.lgm-cta:hover{filter:brightness(1.07)}.lgm-cta:disabled{opacity:.6;cursor:default}'
-  + '.lgm-create{margin:16px 0 0;font:500 13.5px Inter,system-ui,sans-serif;color:#6b7787}.lgm-create a{color:#2563eb;font-weight:700;text-decoration:none;cursor:pointer}'
+  + '.lgm input:focus{border-color:#1b3a6b;box-shadow:0 0 0 3px rgba(27,58,107,.15)}'
+  + '.lgm-cta{width:100%;height:48px;margin-top:16px;border:0;border-radius:12px;background:#1b3a6b;color:#fff;font:700 16px Inter,system-ui,sans-serif;cursor:pointer;transition:background .15s}'
+  + '.lgm-cta:hover{background:#14294a}.lgm-cta:disabled{opacity:.6;cursor:default}'
+  + '.lgm-create{margin:16px 0 0;text-align:center;font:400 14.5px Inter,system-ui,sans-serif;color:#3f4650}.lgm-create a{color:#1b3a6b;text-decoration:underline!important;font-weight:700;text-decoration:none;cursor:pointer}'
   + '.lgm-div{display:flex;align-items:center;gap:12px;margin:22px 0;color:#9aa7b4;font:700 11px Inter,system-ui,sans-serif;letter-spacing:.08em}'
   + '.lgm-div::before,.lgm-div::after{content:"";flex:1;height:1px;background:#e3e8ee}'
   + '.lgm-oauth{display:flex;flex-direction:column;gap:10px}'
@@ -68,7 +73,7 @@ export const LOGIN_MODAL_CSS =
   + '.lgm-fine{margin:20px 0 0;text-align:center;color:#9aa7b4;font:500 11.5px/1.5 Inter,system-ui,sans-serif}.lgm-fine a{color:#7b8794;text-decoration:underline}'
   + '.lgm-back{display:flex;align-items:center;gap:8px;margin:0 0 16px;color:#6b7787;font:600 13px Inter,system-ui,sans-serif;cursor:pointer}.lgm-back svg{width:15px;height:15px}'
   + '.lgm-chip{font:600 13px Inter,system-ui,sans-serif;color:#1a2530}'
-  + '.lgm-forgot{display:block;margin:12px 1px 0;font:700 12.5px Inter,system-ui,sans-serif;color:#2563eb;text-decoration:none;cursor:pointer}'
+  + '.lgm-forgot{display:block;margin:12px 1px 0;font:700 12.5px Inter,system-ui,sans-serif;color:#1b3a6b;text-decoration:none;cursor:pointer}'
   + '.lgm-err{margin:12px 0 0;color:#c0392b;font:600 13px Inter,system-ui,sans-serif}'
   + '.lgm-step2{display:none}'
   + '.lgm-ok{width:52px;height:52px;margin:2px auto 14px;border-radius:50%;background:#eafaf1;color:#15a34a;display:flex;align-items:center;justify-content:center}.lgm-ok svg{width:26px;height:26px}';
@@ -77,7 +82,7 @@ export const LOGIN_MODAL_HTML =
     '<div class="lgm-ov" id="lgmOv"><div class="lgm" role="dialog" aria-modal="true" aria-label="Sign in">'
   +   '<button class="lgm-x" id="lgmX" aria-label="Close">&times;</button>'
   +   '<div class="lgm-in">'
-  +     '<div class="lgm-brand"><b></b>Mindy</div>'
+  +     '<div class="lgm-brand"><img src="/brand/mindy-logo-icon.png" alt="">Mindy</div>'
         // STEP 1 — email-first
   +     '<div class="lgm-step1" id="lgmStep1">'
   +       '<div id="lgmUnlock"></div>'   // Players fills this; empty (and invisible) for every other gated action
@@ -87,7 +92,7 @@ export const LOGIN_MODAL_HTML =
   +       '<input type="email" id="lgmEmail" placeholder="you@company.com" autocomplete="email">'
   +       '<div class="lgm-err" id="lgmErr1" style="display:none"></div>'
   +       '<button class="lgm-cta" id="lgmCont">Continue</button>'
-  +       '<p class="lgm-create">New to Mindy? <a id="lgmCreate">Create a free account</a></p>'
+  +       '<p class="lgm-create">New to Mindy? <a id="lgmCreate" href="/pricing">' + TRIAL_CTA_LABEL + '</a></p>'
   +       '<div class="lgm-div">OR</div>'
   +       '<div class="lgm-oauth">'
   +         '<button id="lgmGoogle"><svg viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23z"/><path fill="#FBBC05" d="M5.84 14.1a6.6 6.6 0 0 1 0-4.2V7.06H2.18a11 11 0 0 0 0 9.88l3.66-2.84z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.46 2.09 14.97 1 12 1A11 11 0 0 0 2.18 7.06L5.84 9.9C6.71 7.31 9.14 5.38 12 5.38z"/></svg>Continue with Google</button>'
@@ -107,11 +112,11 @@ export const LOGIN_MODAL_HTML =
   +       '<button class="lgm-cta" id="lgmSignin">Sign in</button>'
   +       '<p class="lgm-create" style="text-align:center;margin-top:18px" id="lgmSetupRow">No password yet? <a id="lgmSetup">Set up my account</a></p>'
   +     '</div>'
-        // STEP 3 — create a free account (name + email; password is set via the emailed setup link)
+        // STEP 3 — create an account (name + email; password is set via the emailed setup link). Not
+        // opened from "New to Mindy?" any more — that is a link to /pricing (14-day trial, Nov 2026).
   +     '<div class="lgm-step3" id="lgmStep3" style="display:none">'
   +       '<div class="lgm-back" id="lgmBack3"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg>Back</div>'
-  +       '<h2>Create your free account</h2>'
-  +       '<p class="lgm-fly"><b>Free forever.</b> Daily opportunities, market research, and saved searches &mdash; no card required.</p>'
+  +       '<h2>Create your account</h2>'
   +       '<label for="lgmSuName">Name</label>'
   +       '<input type="text" id="lgmSuName" placeholder="Jane Contractor" autocomplete="name">'
   +       '<label for="lgmSuEmail" style="margin-top:14px">Work email</label>'
@@ -208,15 +213,13 @@ export const LOGIN_MODAL_JS = `<script>(function(){
   function toApp(extra){ var n=encodeURIComponent(location.pathname+location.search); location.href='/app?next='+n+(extra||''); }
   var g=document.getElementById('lgmGoogle'); g&&g.addEventListener('click',function(){ toApp('&oauth=google'); });
   var ms=document.getElementById('lgmMs'); ms&&ms.addEventListener('click',function(){ toApp('&oauth=microsoft'); });
-  // "Create a free account" now stays IN the modal (Step 3) — no page leave. Prefill the email if typed.
-  var cr=document.getElementById('lgmCreate'); cr&&cr.addEventListener('click',function(){
-    if(suEmail && emailIn && emailIn.value) suEmail.value=emailIn.value;
-    step(3); setTimeout(function(){ var f=(suName&&!suName.value)?suName:suEmail; f&&f.focus(); },60);
-  });
+  // "Start a 14-day free trial" is a plain link to /pricing (Nov 2026: no free plan for new users —
+  // a new visitor picks Pro or Team there, card required, no charge for 14 days). The in-modal
+  // create-account step (Step 3) is no longer opened from here.
   var su=document.getElementById('lgmSetup'); su&&su.addEventListener('click',function(){ toApp('&setup=1&email='+encodeURIComponent((emailIn.value||'').trim().toLowerCase())); });
   var fg=document.getElementById('lgmForgot'); fg&&fg.addEventListener('click',function(){ toApp('&forgot=1&email='+encodeURIComponent((emailIn.value||'').trim().toLowerCase())); });
 
-  // ── Step 3: create a free account (email-first; password set via the emailed setup link).
+  // ── Step 3: create an account (email-first; password set via the emailed setup link).
   // The pending action (Save/Pursuit) is QUEUED to localStorage BEFORE the email round-trip, so it
   // completes automatically when the user returns via the setup link — the intent is never lost.
   function queueIntent(em){

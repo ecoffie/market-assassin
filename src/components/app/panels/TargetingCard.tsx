@@ -23,6 +23,8 @@ import { AlertTriangle, Globe, Check } from 'lucide-react';
 import type { AppPanel } from '../UnifiedSidebar';
 import { getMIApiHeaders, authedFetch } from '../authHeaders';
 import { isDistinctiveKeyword, sanitizeKeywords } from '@/lib/market/keyword-sanitize';
+import { isAcceptablePscCode, isKnownNaicsCode } from '@/lib/codes/validate-market-codes';
+import TargetingSetupNotice from '../TargetingSetupNotice';
 
 /** Fire-and-forget engagement so we can decide this card's fate with evidence.
  *
@@ -224,8 +226,14 @@ export default function TargetingCard({ email, onEdit, onReset, variant = 'compa
       // NAICS/PSC are single tokens — keep comma/space splitting + validation.
       const tokens = raw.split(/[,\s]+/).map((t) => t.trim()).filter(Boolean);
       clean = field === 'naics'
-        ? tokens.filter((t) => /^\d{2,6}$/.test(t))
-        : tokens.map((t) => t.toUpperCase());
+        ? tokens.filter((t) => isKnownNaicsCode(t))
+        : tokens.filter((t) => isAcceptablePscCode(t.toUpperCase())).map((t) => t.toUpperCase());
+      const skipped = field === 'naics'
+        ? tokens.filter((t) => !isKnownNaicsCode(t))
+        : tokens.filter((t) => !isAcceptablePscCode(t.toUpperCase()));
+      if (skipped.length > 0) {
+        setAddNote(`Skipped ${skipped.join(', ')} — not a known Census/PSC code. Stored codes were not changed.`);
+      }
     }
     if (clean.length === 0) return;
     setData((d) => {
@@ -327,6 +335,8 @@ export default function TargetingCard({ email, onEdit, onReset, variant = 'compa
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, impressionSent, email, data, place]);
 
+  // `data` is null only when the workspace read FAILED (a profile with no targeting still loads,
+  // with empty arrays) — so the setup notice below still reaches every untargeted user.
   if (loading || !data) return null;
 
   const { naics, keywords, psc, states } = data;
@@ -336,7 +346,7 @@ export default function TargetingCard({ email, onEdit, onReset, variant = 'compa
   // words floods matching and produces vague "hot" cards. Flag when the user HAS
   // keywords but none are distinctive (a phrase or a specific term) so we can nudge
   // toward precise phrases — the biggest lever on making matches tight (Eric, Jul 7).
-  const distinctiveCount = keywords.filter((k) => isDistinctiveKeyword(k)).length;
+  const distinctiveCount = keywords.filter((k) => isDistinctiveKeyword(k, keywords)).length;
   const keywordsTooBroad = keywords.length > 0 && distinctiveCount === 0;
   // Also flag a wide code footprint: many NAICS across unrelated 3-digit subsectors
   // is the other half of an over-broad profile (Blue Heron: 8 NAICS, 5 subsectors).
@@ -364,6 +374,8 @@ export default function TargetingCard({ email, onEdit, onReset, variant = 'compa
   const statesLabel = states.length > 0 ? states.join(', ') : 'Nationwide';
 
   return (
+    <>
+    <TargetingSetupNotice email={email} surface={place} />
     <div className="mb-4 rounded-xl border border-surface bg-ground/60 p-4">
       <div className="flex items-start justify-between gap-3">
         <button
@@ -654,7 +666,7 @@ export default function TargetingCard({ email, onEdit, onReset, variant = 'compa
             </>
           ) : (
             <div className="text-xs">
-              <div className="flex items-start gap-1 text-emerald-400 font-medium">
+              <div data-status-color className="flex items-start gap-1 text-emerald-400 font-medium">
                 <Check className="mt-0.5 h-3 w-3 shrink-0" strokeWidth={2.5} /> <span>Full coverage — your {naics.length} code{naics.length !== 1 ? 's' : ''} cover {Math.round((coverage.coveragePct || 0) * 100)}% of your {fmtMoney(coverage.sectorMarket || coverage.totalMarket)} &ldquo;{coverage.keyword}&rdquo; market.</span>
               </div>
               <div className="text-faint mt-1">
@@ -667,5 +679,6 @@ export default function TargetingCard({ email, onEdit, onReset, variant = 'compa
       </>
       )}
     </div>
+    </>
   );
 }
