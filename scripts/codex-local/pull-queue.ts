@@ -20,7 +20,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
   DEFAULT_DAILY_CAP, DONE_LABEL, FAILED_LABEL, JOB_TIMEOUT_MS, QUEUE_LABEL, REFUSED_LABEL, RUNNING_LABEL,
-  buildPrompt, dailyCapReached, formatResultComment, lockVerdict, minimalEnv, parseAllowedAuthors, planRun, refusalComment, type QueueIssue,
+  buildPrompt, collectSecretValues, dailyCapReached, formatResultComment, lockVerdict, minimalEnv, parseAllowedAuthors, planRun, refusalComment, type QueueIssue,
 } from '../../src/lib/codex-local/pull-queue';
 
 const REPO = process.env.CODEX_LOCAL_REPO || 'ecoffie/market-assassin';
@@ -58,6 +58,14 @@ function checkCodexCli(): void {
   const help = `${r.stdout}\n${r.stderr}`;
   if (!/--sandbox/.test(help)) setupError('this Codex CLI has no `--sandbox` option, so a read-only run cannot be guaranteed.');
   if (!/--output-last-message/.test(help)) setupError('this Codex CLI has no `--output-last-message` option; update the CLI.');
+}
+
+/** Secret values this machine holds, read at run time: the repo's .env* files and the Codex login. Used only to withhold output. */
+function loadKnownSecrets(repoDir: string): string[] {
+  const read = (f: string): string => { try { return readFileSync(f, 'utf8'); } catch { return ''; } };
+  const envText = ['.env.local', '.env', '.env.production.local', '.env.development.local'].map((f) => read(join(repoDir, f))).join('\n');
+  const codexHome = process.env.CODEX_HOME || join(process.env.HOME ?? '', '.codex');
+  return collectSecretValues(envText, read(join(codexHome, 'auth.json')));
 }
 
 function acquireLock(): boolean {
@@ -166,6 +174,7 @@ function runUnderLock(): void {
   checkCodexCli();
   const startedAt = new Date();
   let worktree = '';
+  let tempHome = '';
   let exit = 0;
   try {
     ensureLabels();
@@ -179,8 +188,10 @@ function runUnderLock(): void {
     execFileSync('git', ['-C', repoDir, 'worktree', 'add', '--detach', worktree, 'origin/main'], { stdio: 'ignore' });
 
     const outFile = join(mkdtempSync(join(tmpdir(), 'codex-local-out-')), 'last-message.txt');
+    tempHome = mkdtempSync(join(tmpdir(), 'codex-local-home-'));
+    const knownSecrets = loadKnownSecrets(repoDir);
     const r = spawnSync('codex', ['exec', '--sandbox', 'read-only', '-C', worktree, '--output-last-message', outFile, buildPrompt(issue)], {
-      env: minimalEnv(process.env), encoding: 'utf8', timeout: JOB_TIMEOUT_MS, maxBuffer: 32 * 1024 * 1024,
+      env: minimalEnv(process.env, tempHome), encoding: 'utf8', timeout: JOB_TIMEOUT_MS, maxBuffer: 32 * 1024 * 1024,
     });
     const finishedAt = new Date();
     const timedOut = (r.error as NodeJS.ErrnoException | undefined)?.code === 'ETIMEDOUT';
@@ -192,7 +203,7 @@ function runUnderLock(): void {
       comment(issue.number, formatResultComment({ issueNumber: issue.number, startedAt, finishedAt, output: '', outcome: 'failed', failureNote: `codex exited with status ${r.status ?? 'none'} and ${output.trim() ? 'some' : 'no'} output` }));
       addLabel(issue.number, FAILED_LABEL); exit = 1;
     } else {
-      comment(issue.number, formatResultComment({ issueNumber: issue.number, startedAt, finishedAt, output, outcome: 'done' }));
+      comment(issue.number, formatResultComment({ issueNumber: issue.number, startedAt, finishedAt, output, outcome: 'done', knownSecrets }));
       addLabel(issue.number, DONE_LABEL);
     }
     removeLabel(issue.number, RUNNING_LABEL);
@@ -202,6 +213,7 @@ function runUnderLock(): void {
     try { addLabel(issue.number, FAILED_LABEL); removeLabel(issue.number, RUNNING_LABEL); } catch { /* best effort */ }
     exit = 1;
   } finally {
+    if (tempHome) rmSync(tempHome, { recursive: true, force: true });
     if (worktree) {
       try { execFileSync('git', ['-C', repoDir, 'worktree', 'remove', '--force', worktree], { stdio: 'ignore' }); } catch { rmSync(worktree, { recursive: true, force: true }); }
     }

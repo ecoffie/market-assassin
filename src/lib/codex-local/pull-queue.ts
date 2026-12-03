@@ -165,8 +165,33 @@ export interface Redaction {
   emailsRedacted: number;
 }
 
-export function redact(text: string): Redaction {
+/** A known secret value shorter than this is too likely to match ordinary text ("true", "production", a port). */
+export const MIN_SECRET_VALUE_LENGTH = 12;
+
+/**
+ * Secret VALUES the job could have read from this machine (a read-only sandbox restricts writes, not reads).
+ * `envText` is a dotenv file; `jsonText` is a JSON file such as the Codex auth file. Only values are returned, never names.
+ */
+export function collectSecretValues(envText: string, jsonText: string): string[] {
+  const out = new Set<string>();
+  for (const line of envText.split(/\r?\n/)) {
+    const m = /^\s*(?:export\s+)?[A-Za-z_][A-Za-z0-9_]*\s*=\s*(.*)$/.exec(line);
+    if (!m) continue;
+    const v = m[1].trim().replace(/^(["'])(.*)\1$/, '$2');
+    if (v.length >= MIN_SECRET_VALUE_LENGTH) out.add(v);
+  }
+  const walk = (x: unknown): void => {
+    if (typeof x === 'string') { if (x.length >= MIN_SECRET_VALUE_LENGTH) out.add(x); }
+    else if (Array.isArray(x)) x.forEach(walk);
+    else if (x && typeof x === 'object') Object.values(x as Record<string, unknown>).forEach(walk);
+  };
+  try { walk(JSON.parse(jsonText)); } catch { /* not JSON: nothing to add */ }
+  return [...out];
+}
+
+export function redact(text: string, knownSecrets: string[] = []): Redaction {
   const secretHits = SECRET_PATTERNS.filter((p) => p.re.test(text)).map((p) => p.name);
+  if (knownSecrets.some((v) => v.length >= MIN_SECRET_VALUE_LENGTH && text.includes(v))) secretHits.push('a secret value present on this machine');
   let emailsRedacted = 0;
   const cleaned = text.replace(EMAIL, () => {
     emailsRedacted++;
@@ -182,12 +207,14 @@ export interface ResultInput {
   output: string;
   outcome: 'done' | 'failed' | 'timeout';
   failureNote?: string;
+  /** Secret values readable on this machine; the result is withheld if any appears in the output. */
+  knownSecrets?: string[];
 }
 
 export function formatResultComment(r: ResultInput): string {
   const head = `CODEX LOCAL JOB ${r.issueNumber} result`;
   const times = `Started ${r.startedAt.toISOString()}. Finished ${r.finishedAt.toISOString()}.`;
-  const red = redact(r.output);
+  const red = redact(r.output, r.knownSecrets ?? []);
   if (r.outcome === 'timeout') {
     return `${head}\n\n${times}\n\nThe job hit the ${JOB_TIMEOUT_MS / 60000}-minute limit and was stopped. No result was produced.\n\n${footer()}`;
   }
@@ -207,14 +234,27 @@ function footer(): string {
   return '---\n_Posted by the Codex Local pull queue (read-only sandbox, clean checkout of origin/main, no credentials passed)._';
 }
 
-/** The only environment the Codex process receives. Nothing from the caller's environment is passed through. */
-export function minimalEnv(parent: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  const keep = ['PATH', 'HOME', 'USER', 'LANG', 'TERM', 'CODEX_HOME', 'TMPDIR', 'SHELL'];
+/**
+ * The only environment the Codex process receives. Nothing from the caller's environment is passed through.
+ * `tempHome` replaces the real HOME (so dotfiles, SSH keys and shell history are not under it); the Codex login is
+ * reached only through an explicit CODEX_HOME.
+ */
+export function minimalEnv(parent: NodeJS.ProcessEnv, tempHome?: string): NodeJS.ProcessEnv {
+  const keep = ['PATH', 'USER', 'LANG', 'TERM', 'TMPDIR', 'SHELL'];
   // Cast: this repo's ProcessEnv type requires NODE_ENV, which we deliberately do not pass.
   const out = {} as NodeJS.ProcessEnv;
   for (const k of keep) {
     const v = parent[k];
     if (typeof v === 'string' && v.length > 0) out[k] = v;
+  }
+  const realHome = parent.HOME;
+  if (tempHome) {
+    out.HOME = tempHome;
+    const codexHome = parent.CODEX_HOME || (realHome ? `${realHome}/.codex` : '');
+    if (codexHome) out.CODEX_HOME = codexHome;
+  } else {
+    if (realHome) out.HOME = realHome;
+    if (parent.CODEX_HOME) out.CODEX_HOME = parent.CODEX_HOME;
   }
   return out;
 }

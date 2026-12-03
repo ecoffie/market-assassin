@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DONE_LABEL, MAX_BODY_CHARS, QUEUE_LABEL, REFUSED_LABEL, RUNNING_LABEL,
-  buildPrompt, dailyCapReached, decide, formatResultComment, lockVerdict, LOCK_INIT_GRACE_MS, minimalEnv, parseAllowedAuthors, parseJobSpec, planRun, redact, refusalComment,
+  buildPrompt, collectSecretValues, dailyCapReached, decide, formatResultComment, lockVerdict, LOCK_INIT_GRACE_MS, minimalEnv, parseAllowedAuthors, parseJobSpec, planRun, redact, refusalComment,
   type QueueIssue,
 } from './pull-queue';
 
@@ -171,6 +171,42 @@ describe('minimalEnv', () => {
       OPENAI_API_KEY: 'secret', CRON_SECRET: 'secret', CODEX_HOME: '/Users/x/.codex',
     } as NodeJS.ProcessEnv);
     expect(Object.keys(env).sort()).toEqual(['CODEX_HOME', 'HOME', 'PATH']);
+  });
+  it('with a temp HOME the real HOME is replaced and the Codex login is reached only through an explicit CODEX_HOME', () => {
+    const env = minimalEnv({ PATH: '/usr/bin', HOME: '/Users/x' } as NodeJS.ProcessEnv, '/tmp/h');
+    expect(env.HOME).toBe('/tmp/h');
+    expect(env.CODEX_HOME).toBe('/Users/x/.codex');
+    expect(minimalEnv({ PATH: '/p', HOME: '/Users/x', CODEX_HOME: '/c' } as NodeJS.ProcessEnv, '/tmp/h').CODEX_HOME).toBe('/c');
+    expect(JSON.stringify(env)).not.toContain('/Users/x"');
+  });
+});
+
+describe('known secret VALUES (Reviewer B on #2928: a read-only sandbox restricts writes, not reads)', () => {
+  const ENV = 'SUPABASE_SERVICE_ROLE_KEY="s3cr3t-value-abcdef123456"\nexport CRON_SECRET=another-secret-9988776655\nNODE_ENV=production\nPORT=3000\n';
+  it('collects long values from a dotenv file and a JSON auth file, and ignores short ordinary ones', () => {
+    const v = collectSecretValues(ENV, JSON.stringify({ tokens: { access_token: 'tok-abcdefghijklmnop' }, mode: 'chatgpt' }));
+    expect(v).toContain('s3cr3t-value-abcdef123456');
+    expect(v).toContain('another-secret-9988776655');
+    expect(v).toContain('tok-abcdefghijklmnop');
+    expect(v).not.toContain('production');
+    expect(v).not.toContain('3000');
+    expect(v).not.toContain('chatgpt');
+  });
+  it('an unparseable auth file adds nothing and does not throw', () => {
+    expect(collectSecretValues('', 'not json')).toEqual([]);
+  });
+  it('withholds a result that contains a value a job could have read, even with no secret shape', () => {
+    const known = collectSecretValues(ENV, '{}');
+    const r = redact('the file says another-secret-9988776655 is set', known);
+    expect(r.secretHits.length).toBeGreaterThan(0);
+    const c = formatResultComment({ issueNumber: 5, startedAt: new Date(), finishedAt: new Date(), output: 'x s3cr3t-value-abcdef123456 y', outcome: 'done', knownSecrets: known });
+    expect(c).toContain('WITHHELD');
+    expect(c).not.toContain('s3cr3t-value-abcdef123456');
+  });
+  it('a clean result posts, and without known secrets behaviour is unchanged', () => {
+    const known = collectSecretValues(ENV, '{}');
+    expect(redact('all checks passed in 12s', known).secretHits).toEqual([]);
+    expect(redact('another-secret-9988776655').secretHits).toEqual([]);
   });
 });
 

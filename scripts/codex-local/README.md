@@ -69,3 +69,9 @@ Stop it with `launchctl unload` on the same file. Delete the `codex-local` label
 Read-only jobs only. A build mode (draft PRs) is a later change, after read-only jobs have run cleanly. The queue
 reads GitHub as the signed-in `gh` user, and every agent shares that identity, so the author check narrows who can queue
 work but does not prove who did. The label (only collaborators can add one) is the second control.
+
+## What the queue can and cannot prove (Reviewer B, #2928)
+
+- **Secret values:** before a result is posted, the script loads the secret VALUES it can find on this Mac (the repo's `.env*` files and the Codex login file) and withholds the result if any value appears in it, in addition to the secret-shaped patterns. Values shorter than 12 characters are ignored because they would match ordinary text.
+- **HOME:** Codex runs with a temporary `HOME` that is deleted afterwards. The Codex login is reached only through an explicit `CODEX_HOME`.
+- **Network:** the script cannot prove the read-only sandbox blocks network access for commands a job runs; that is a property of the installed Codex CLI, and the Codex process itself must reach the model API. Defence in depth is the allowlisted author, the read-only sandbox, a clean checkout with no `.env.local`, a minimal environment, a temporary HOME and the value scan above. Check it once per Codex CLI upgrade: queue a job that asks Codex to run `curl -sS -m 5 https://example.com` and confirm the result says it failed. If it succeeds, stop the queue.
