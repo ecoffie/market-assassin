@@ -45,7 +45,8 @@ import type { AppPanel, AppTier } from './UnifiedSidebar';
  *  NAV_SECTIONS so tier / badge / prototype / route behaviour does not change. */
 export interface NavPanelDef {
   id: AppPanel;
-  /** The panel's old sidebar label — still used in the group summary line + tooltips. */
+  /** The panel's old sidebar label (pre-grouping). Kept for reference; the sidebar summary
+   *  line now reads the group's TAB names (see groupSummary). */
   legacyLabel: string;
   icon: LucideIcon;
   description: string;
@@ -412,12 +413,14 @@ export function primaryMember(group: NavGroup, ctx: NavAccessContext): NavGroupM
   return visible.find((m) => canAccessPanel(m.panel, ctx)) ?? visible[0];
 }
 
-/** One muted line under the sidebar label: the old page names the group now holds, so a user
- *  looking for "Source Feed" still finds it. A single-member group shows its description. */
+/** One muted line under the sidebar label (and its hover title): the TAB names the group holds,
+ *  exactly as the tab bar shows them, so the sidebar and the tabs never disagree (it used to read
+ *  the retired page names, e.g. "Market Dashboard" for the SAM Dashboard tab). A single-member
+ *  group shows its description. */
 export function groupSummary(group: NavGroup, ctx: NavAccessContext): string {
   const visible = visibleMembers(group, ctx);
   if (visible.length === 1) return panelDef(visible[0].panel)?.description ?? '';
-  return visible.map((m) => panelDef(m.panel)?.legacyLabel ?? m.tab).join(' · ');
+  return visible.map((m) => m.tab).join(' · ');
 }
 
 export type LockedClickAction = 'open' | 'free_preview' | 'upgrade';
