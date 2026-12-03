@@ -535,6 +535,11 @@ export async function POST(request: NextRequest) {
       if (teamSubId) {
         try {
           const { provisionPooledOrg, isPoolSchemaMissing } = await import('@/lib/mcp/team-pools');
+          // Team by seats (incl. Mindy Day yearly prices): the seat plan sets the seat limit and
+          // shared allowance, exactly as the invoice.paid path does. Without this, a checkout
+          // that arrived BEFORE invoice.paid provisioned the classic Team defaults (5 seats),
+          // and invoice.paid then found the org and kept them.
+          const { pooledOrgOverridesForPriceIds } = await import('@/lib/billing/team-seat-plans');
           try {
             await provisionPooledOrg({
               subscriptionId: teamSubId,
@@ -542,6 +547,7 @@ export async function POST(request: NextRequest) {
               ownerEmail: email,
               name: session.customer_details?.name ? `${session.customer_details.name}'s team` : undefined,
               planKey: 'team',
+              ...pooledOrgOverridesForPriceIds(lineItems.data.map((li) => li.price?.id)),
             });
           } catch (poolErr) {
             if (!isPoolSchemaMissing(poolErr)) throw poolErr;

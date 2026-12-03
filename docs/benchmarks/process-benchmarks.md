@@ -64,7 +64,7 @@ Status words: **Adopted** is on main today. **Proposed (#N)** is in an open PR a
 | Practice | Source | Us | Where |
 |---|---|---|---|
 | Only a verdict from an agent that did not write the code counts; green CI and bot reviews are not verdicts | pstack [shipping.md][ps-ship] | **Partial** | Release Bay / Reviewer A/B verdicts at an exact head, enforced by process; a machine-checked approval record is proposed (#2734) |
-| A verdict covers a patch: compare `git patch-id` at the verdict SHA and the head; docs/test drift keeps it | pstack [shipping.md][ps-ship] | **Proposed (#2740)** | `scripts/review/verdict-fresh.ts` (`docs/agents/pstack-practices.md` §1) |
+| A verdict covers a patch: compare `git patch-id` at the verdict SHA and the head; docs/test drift keeps it | pstack [shipping.md][ps-ship] | **Proposed (#2740)** | `scripts/review/verdict-fresh.ts` (`docs/agents/pstack-practices.md` (planned) §1) |
 | Read the PR back after merging (a merge call can only queue) | pstack [shipping.md][ps-ship] | **Proposed (#2731)** | release train read-back |
 | Before merging, re-check trunk drift: re-test when trunk changed the same files; a third rebase means escalate | pstack [autopilot-full.md][ps-auto] | **Proposed (#2734, #2740)** | train trunk-drift skip; escalation rule in `pstack-practices.md` §2 |
 | Failing repro committed before the fix; failing-then-passing output in the PR | pstack [bug-fix.md][ps-bug] | **Partial** | the nightly team already requires a test that fails on main; rule and PR template proposed (#2740). Not enforced by a gate. |

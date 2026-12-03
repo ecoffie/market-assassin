@@ -709,6 +709,16 @@ export default function DashboardPanel({ email, tier, onPanelChange }: Dashboard
   const marketIntelHref = email
     ? `/app/market-intel?email=${encodeURIComponent(email)}`
     : '/app/market-intel';
+  // SAM Dashboard is a tab in the app shell now (Opportunities → SAM Dashboard): switch panels when the
+  // shell gave us its panel switch; the /app/market-intel route stays the fallback for any other host.
+  const openSamDashboard = (e?: { preventDefault: () => void }) => {
+    if (onPanelChange) {
+      e?.preventDefault();
+      onPanelChange('market-intel');
+    } else if (!e) {
+      router.push(marketIntelHref);
+    }
+  };
   const [briefings, setBriefings] = useState<BriefingEntry[]>([]);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
@@ -1328,7 +1338,7 @@ export default function DashboardPanel({ email, tier, onPanelChange }: Dashboard
     <div className="min-h-[calc(100vh-73px)] text-white">
       <ProfileStatsBar
         email={email}
-        onOpenOpportunities={() => router.push(marketIntelHref)}
+        onOpenOpportunities={() => openSamDashboard()}
       />
 
       {/* TODAY'S LENS — the hero. Answers "why open the map today?" and its ONE CTA CONFIGURES the map
@@ -1346,6 +1356,7 @@ export default function DashboardPanel({ email, tier, onPanelChange }: Dashboard
           <div className="flex items-center gap-2 shrink-0">
             <Link
               href={marketIntelHref}
+              onClick={openSamDashboard}
               className="flex-1 md:flex-none text-center px-3 md:px-4 py-2 bg-purple-600/20 text-purple-200 border border-purple-500/30 rounded-lg hover:bg-purple-600/30 transition-colors text-sm md:text-base"
             >
               Open SAM Dashboard

@@ -14,6 +14,11 @@
  *   alerts_sent          — alert_log rows delivery_status='sent' TODAY
  *   zero_alert_users_7d  — active+NAICS users with 0 opps in the last 7 days
  *   setup_emails_sent    — account-setup/welcome/reminder emails sent TODAY
+ *   pursuit_owners / pursuit_owners_with_uei / active_accounts / active_accounts_with_uei
+ *                        — customer UEI coverage (src/lib/data-core/uei-coverage.ts). Point-in-time
+ *                          (as of the run, not the snapshot date). Written only when every read
+ *                          succeeds; on any failure the four keys are skipped (unknown), the
+ *                          other metrics still land, and the response carries uei_coverage_error.
  *
  * Idempotent: re-running the same day overwrites that day's rows (upsert).
  * ?date=YYYY-MM-DD backfills a specific day. With no ?date, defaults to YESTERDAY
@@ -24,6 +29,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getReadClient, getWriteClient, getCountClient } from '@/lib/supabase/server-clients';
 import { isExcludedFromMetrics } from '@/lib/mindy/campaign-exclusions';
 import { authorizeCronRequest } from '@/lib/cron/cron-request-auth';
+import { computeUeiCoverage } from '@/lib/data-core/uei-coverage';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -45,6 +51,20 @@ function sbCount() {
 }
 
 const DEFAULT_NAICS_SET = new Set(['541512', '541611', '541330', '541990', '561210']);
+
+/** Like fetchAll, but a page error THROWS (a truncated read must never become a smaller count). */
+async function fetchAllStrict<T>(label: string, q: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>): Promise<T[]> {
+  const out: T[] = [];
+  const PAGE = 1000;
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await q(from, from + PAGE - 1);
+    if (error) throw new Error(`${label}: ${error.message}`);
+    if (!data || data.length === 0) break;
+    out.push(...data);
+    if (data.length < PAGE) break;
+  }
+  return out;
+}
 
 async function fetchAll<T>(q: (from: number, to: number) => PromiseLike<{ data: T[] | null }>): Promise<T[]> {
   const out: T[] = [];
@@ -76,6 +96,7 @@ export async function GET(request: NextRequest) {
   const sevenDaysAgoIso = `${sevenDaysAgo}T00:00:00.000Z`;
 
   const metrics: Record<string, number> = {};
+  let ueiCoverageError: string | null = null;
 
   try {
     // --- engagement: DAU (today) + WAU (trailing 7 days) ---
@@ -194,6 +215,30 @@ export async function GET(request: NextRequest) {
       metrics.recompete_changes_new = count ?? 0;
     }
 
+    // --- customer UEI coverage (outcome-loop readiness) ---
+    // Isolated: a failure here skips ONLY these four keys (a missing row reads as unknown), never writes a 0,
+    // and never blocks the other metrics. Every read is paged with errors surfaced (fetchAllStrict).
+    // Point-in-time: never written on a ?date= backfill (today's coverage is not that day's history).
+    if (url.searchParams.get('date')) ueiCoverageError = 'skipped: point-in-time metric is not written on a ?date= backfill';
+    else try {
+      const [owners, active, profiles] = await Promise.all([
+        fetchAllStrict<{ user_email: string | null }>('user_pipeline', (from, to) =>
+          supabase.from('user_pipeline').select('user_email').order('id').range(from, to)),
+        fetchAllStrict<{ user_email: string | null }>('user_notification_settings', (from, to) =>
+          supabase.from('user_notification_settings').select('user_email').eq('is_active', true).order('user_email').range(from, to)),
+        fetchAllStrict<{ user_email: string | null; uei: string | null }>('user_identity_profile', (from, to) =>
+          supabase.from('user_identity_profile').select('user_email, uei').not('uei', 'is', null).order('user_email').range(from, to)),
+      ]);
+      Object.assign(metrics, computeUeiCoverage({
+        pursuitOwnerEmails: owners.map((r) => r.user_email),
+        activeAccountEmails: active.map((r) => r.user_email),
+        profiles,
+        isExcluded: (e) => isExcludedFromMetrics(e),
+      }));
+    } catch (e) {
+      ueiCoverageError = e instanceof Error ? e.message : String(e);
+    }
+
     // --- upsert one row per metric for the day ---
     const rows = Object.entries(metrics).map(([metric_key, value]) => ({
       snapshot_date: today,
@@ -208,7 +253,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ success: false, error: error.message, metrics }, { status: 500 });
     }
 
-    return NextResponse.json({ success: true, date: today, captured: rows.length, metrics });
+    return NextResponse.json({ success: true, date: today, captured: rows.length, metrics, ...(ueiCoverageError ? { uei_coverage_error: ueiCoverageError } : {}) });
   } catch (err) {
     return NextResponse.json(
       { success: false, error: err instanceof Error ? err.message : 'snapshot failed', metrics },

@@ -84,7 +84,7 @@ export default function PipelinePreviewFree({ email }: Props) {
   return (
     <LockedPreview
       featureId="pipeline"
-      title="My Pursuits"
+      title="Pipeline"
       subtitle="Everything you're tracking. Upgrade to Pro to move stages, draft responses, and pull contacts + documents."
       ctaLabel="Upgrade to manage"
     >

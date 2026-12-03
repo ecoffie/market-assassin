@@ -7,13 +7,13 @@ accurately from this file.
 
 Authoritative counts (never trust a grep — tools register via two paths: explicit
 `*_TOOL_DEF` consts in `src/lib/mcp/tool-registry.ts` AND the TIER1/TIER2 chat defs):
-- **Internal registry, `listMcpTools()` = 66.** Mindy Chat and tool-to-tool composition use it.
-- **Public catalog, `listPublicMcpTools()` = 53.** What the hosted HTTP edge lists and accepts.
+- **Internal registry, `listMcpTools()` = 68.** Mindy Chat and tool-to-tool composition use it.
+- **Public catalog, `listPublicMcpTools()` = 55.** What the hosted HTTP edge lists and accepts.
   The difference is the hidden set in `src/lib/mcp/public-catalog-config.ts`.
 
 ---
 
-## November 2026 — get_naics_spending_by_year (public 52 → 53, internal 65 → 66)
+## December 2026 — get_naics_spending_by_year (public 54 → 55, internal 67 → 68)
 
 **`get_naics_spending_by_year`** (5 credits) — an industry's (NAICS) federal contract spending PER
 FISCAL YEAR, with the dollars and % small businesses won and the dollars and % that went through
@@ -26,7 +26,27 @@ Small-business share is the closest public proxy to SBA goaling, not the officia
 
 ### Docs kept in sync
 
-- Capabilities artifact (`31ec6de1-1dcf-4a04-aa43-30289bfc6c7c`) — 53 tools.
+- Capabilities artifact (`31ec6de1-1dcf-4a04-aa43-30289bfc6c7c`) — 55 tools (republish at merge).
+
+## December 2026 — Company profile tools (public 52 → 54, internal 65 → 67)
+
+Research (`docs/research/2026-11-22-contractor-problems-and-industries.md`) ranked "no past
+performance" and "proposal workload" among the top three contractor problems. Every draft tool
+already reads the Vault, but an MCP user could neither see nor fill it.
+
+- **`get_company_profile`** (free, read-only): the caller's own company record. It shows name, UEI,
+  NAICS, certifications, saved past performance, counts of capabilities and key personnel, and
+  `missing` (what to add next). When no past performance is saved, it adds guidance on what counts.
+  A section whose read failed is in `unavailable` with a null count, never 0.
+- **`save_past_performance`** (free, additive): adds ONE real project (federal, state/local,
+  commercial or subcontract) to the caller's Vault. It writes the same row the app's Vault page
+  writes (`source='mcp'`), then embeds it for requirement matching. `confirm_real=true` is required.
+  It writes ONLY to the verified caller's own record: never a coach's client workspace, never an
+  email from args.
+
+### Docs kept in sync
+
+- Capabilities artifact (`31ec6de1-1dcf-4a04-aa43-30289bfc6c7c`) — 55 tools.
 
 ---
 
@@ -51,7 +71,7 @@ Pro-gated MCP tool; its `pro` entry in `entitlements.ts` stays for the internal 
 
 ### Docs kept in sync
 
-- Capabilities artifact (`31ec6de1-1dcf-4a04-aa43-30289bfc6c7c`) — 53 tools (republish pending).
+- Capabilities artifact (`31ec6de1-1dcf-4a04-aa43-30289bfc6c7c`) — 55 tools (republish pending).
 
 ---
 
@@ -66,7 +86,7 @@ refused by `/api/mcp/continue` (410 `not_available`, no charge). Ask Mindy alrea
 
 ### Docs kept in sync
 
-- Capabilities artifact (`31ec6de1-1dcf-4a04-aa43-30289bfc6c7c`) — 53 tools (republish pending).
+- Capabilities artifact (`31ec6de1-1dcf-4a04-aa43-30289bfc6c7c`) — 55 tools (republish pending).
 
 ---
 
@@ -82,11 +102,7 @@ getmindy.ai/jobs.
 
 ### Docs kept in sync
 
-- Capabilities artifact (`31ec6de1-1dcf-4a04-aa43-30289bfc6c7c`) — 53 tools.
-
----
-
-- Capabilities artifact (`31ec6de1-1dcf-4a04-aa43-30289bfc6c7c`) — 53 tools.
+- Capabilities artifact (`31ec6de1-1dcf-4a04-aa43-30289bfc6c7c`) — 55 tools.
 
 ---
 
@@ -114,11 +130,7 @@ Source: `tasks/mcp-tool-portfolio-audit-2026-10-02.md` (Phase 0 + Phase 1).
 
 ### Docs kept in sync
 
-- Capabilities artifact (`31ec6de1-1dcf-4a04-aa43-30289bfc6c7c`) — 53 tools.
-
----
-
-- Capabilities artifact (`31ec6de1-1dcf-4a04-aa43-30289bfc6c7c`) — 53 tools.
+- Capabilities artifact (`31ec6de1-1dcf-4a04-aa43-30289bfc6c7c`) — 55 tools.
 
 ---
 
