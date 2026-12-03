@@ -168,6 +168,28 @@ describe('/app sign-in bootstrap survives in-place URL rewrites', () => {
     expect(accessChecks()).toBe(2); // and it does not keep going
   });
 
+  it('(2b) arriving with ?email= and then clicking a tab (which drops ?email=) does not re-run sign-in or remount Settings', async () => {
+    signedInStorage();
+    await mountAt('/app?panel=settings&email=person@example.test');
+    expect(accessChecks()).toBe(1);
+    expect(panel.mounts).toBe(1);
+
+    // The tab buttons rewrite the URL to /app?panel=settings&section=... — no ?email=. Removing the parameter is not a new input.
+    for (const tab of ['tab-billing', 'tab-alerts']) {
+      await act(async () => { $(tab)!.click(); });
+      await settle();
+      expect($('loader')).toBeNull();
+    }
+    expect(window.location.search).not.toContain('email=');
+    expect(accessChecks()).toBe(1);
+    expect(panel.mounts).toBe(1);
+
+    // A genuinely new ?email= value still re-runs it, once.
+    await act(async () => { window.history.replaceState(null, '', '/app?panel=settings&email=other@example.test'); });
+    await settle();
+    expect(accessChecks()).toBe(2);
+  });
+
   it('(3) a reload keeps the open panel instead of dropping to the home panel', async () => {
     signedInStorage();
     const writes: string[] = [];
