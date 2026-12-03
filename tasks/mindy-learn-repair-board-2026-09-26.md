@@ -9,8 +9,8 @@
 - **P2** is cleanup or a superseded surface.
 
 Companion docs:
-- `tasks/mindy-learn-research-2026-09-26.md` (research)
-- `tasks/mindy-learn-mvp-architecture-2026-09-26.md` (architecture, Rev 2)
+- `tasks/mindy-learn-research-2026-09-26.md` (research) (planned)
+- `tasks/mindy-learn-mvp-architecture-2026-09-26.md` (architecture, Rev 2) (planned)
 
 ## Board
 

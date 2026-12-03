@@ -137,7 +137,7 @@ export default function LiveDemo() {
 
             {error && <p className="ld-err" role="alert">{error}</p>}
             <div className="ld-foot">
-              <span className="ld-fine">Real federal data. No sign-up to look.</span>
+              <span className="ld-fine">Real federal data. No password or card needed.</span>
               <button type="submit" className="ld-start" disabled={busy}>{busy ? 'Starting…' : 'Start Tour'}</button>
             </div>
           </form>

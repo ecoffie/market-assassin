@@ -14,4 +14,12 @@ describe('Try it live entry points', () => {
     expect(pia).toContain('href="/live-demo"');
     expect(readFileSync('src/app/pricing/page.tsx', 'utf8')).toContain('<PricingInAction />');
   });
+  it('the page description and the /pricing link do not promise "no sign-up" (the tour asks for a work email)', async () => {
+    const { metadata } = await import('./page');
+    expect(metadata.description).toContain('Just a work email, no password or card.');
+    expect(String(metadata.description).toLowerCase()).not.toContain('no sign-up');
+    const pia = readFileSync('src/components/public-site/pricing/PricingInAction.tsx', 'utf8');
+    expect(pia).toContain('<a href="/live-demo">Try it live, no password or card</a>');
+    expect(pia.toLowerCase()).not.toContain('no sign-up');
+  });
 });

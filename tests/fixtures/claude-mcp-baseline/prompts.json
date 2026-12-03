@@ -1,6 +1,7 @@
 {
   "version": 1,
   "design": "tasks/claude-mcp-baseline-benchmark-design.md",
+  "design_status": "planned",
   "rules": "Synthetic files only (files/README.md). Public federal names are fine; no customer or private-person data.",
   "dimensions": {
     "hard": [
