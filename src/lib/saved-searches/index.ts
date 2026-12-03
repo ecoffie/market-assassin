@@ -19,8 +19,11 @@ export {
   cronWillDeliverAlerts,
   isProfileScopedFilters,
   isUnsupportedAlertScope,
+  noDeliverableHorizonMessage,
   savedSearchRequestsRecompetes,
   savedSearchWantsForecasts,
+  savedSearchWantsOpen,
+  alertableScope,
   unsupportedAlertScopeMessage,
 } from './alert-scope';
 export { normalizeAlertPreferences } from './alert-preferences';
@@ -47,9 +50,12 @@ export type {
   SavedSearchJobStatus,
 } from './delivery-readiness';
 export {
+  alertDeliveryOutcome,
   composeSearchAlertStatus,
   probeFilterReach,
   readRecipientEvidence,
+  readRecipientSuppression,
+  searchAlertBlock,
 } from './search-delivery-status';
 export type {
   AlertHeadline,

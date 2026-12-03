@@ -13,6 +13,8 @@ import {
   getSavedSearch,
   listSavedSearches,
   updateSavedSearch,
+  readRecipientSuppression,
+  searchAlertBlock,
   LAST_SEEN_NOTICE_IDS_CAP,
 } from '@/lib/saved-searches';
 
@@ -89,11 +91,22 @@ export async function GET(request: NextRequest) {
   const listed = await listSavedSearches(email);
   if (!listed.ok) {
     if (listed.code === 'scheduler_unavailable') {
-      return NextResponse.json({ success: true, searches: [] });
+      // The read FAILED: this is unknown, not "no saved searches". Older callers only check
+      // `searches` and keep working; callers that can show an error read `unavailable`.
+      return NextResponse.json({ success: true, searches: [], unavailable: true, error: 'Saved searches could not be loaded right now.' });
     }
     return NextResponse.json({ success: false, error: listed.message }, { status: 500 });
   }
-  return NextResponse.json({ success: true, searches: listed.data.searches });
+  // A blocked search looks identical to a quiet market unless its owner is told. Read once per
+  // account; a failed lookup withholds the recipient notice rather than guessing (NAICS still shows).
+  const suppressed = listed.data.searches.length ? await readRecipientSuppression(email) : null;
+  return NextResponse.json({
+    success: true,
+    searches: listed.data.searches.map((s) => ({
+      ...s,
+      alert_block: searchAlertBlock(s, suppressed)?.ownerMessage ?? null,
+    })),
+  });
 }
 
 export async function POST(request: NextRequest) {
@@ -163,18 +176,20 @@ export async function POST(request: NextRequest) {
 
   if (!created.ok) {
     if (created.code === 'scheduler_unavailable') {
-      return NextResponse.json({ success: false, error: created.message }, { status: 503 });
+      return NextResponse.json({ success: false, error: created.message, code: created.code }, { status: 503 });
     }
     if (
       created.code === 'invalid_filters' ||
       created.code === 'invalid_mode' ||
       created.code === 'invalid_frequency' ||
       created.code === 'unsupported_alert_scope' ||
+      created.code === 'no_deliverable_horizon' ||
       created.code === 'profile_scope_unavailable'
     ) {
-      return NextResponse.json({ success: false, error: created.message }, { status: 400 });
+      // `code` is additive: lets a client explain a deliberate refusal instead of "Couldn't save".
+      return NextResponse.json({ success: false, error: created.message, code: created.code }, { status: 400 });
     }
-    return NextResponse.json({ success: false, error: created.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: created.message, code: created.code }, { status: 500 });
   }
 
   return NextResponse.json({

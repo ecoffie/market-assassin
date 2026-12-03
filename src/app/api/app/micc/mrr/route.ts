@@ -64,7 +64,6 @@ function headerRow(labels: string[]): TableRow {
 }
 
 async function renderDocx(m: MrrResult): Promise<Buffer> {
-  const today = new Date(m.generatedAt).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
   const c: (Paragraph | Table)[] = [];
   const H = (t: string) => c.push(new Paragraph({ heading: HeadingLevel.HEADING_2, spacing: { before: 220, after: 80 }, children: [new TextRun({ text: t, bold: true })] }));
   const P = (t: string, opts: { italic?: boolean; color?: string } = {}) => c.push(new Paragraph({ spacing: { after: 100 }, children: [new TextRun({ text: t, italics: opts.italic, color: opts.color, size: 20 })] }));
@@ -73,7 +72,7 @@ async function renderDocx(m: MrrResult): Promise<Buffer> {
   // Title
   c.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 60 }, children: [new TextRun({ text: 'MARKET RESEARCH REPORT', bold: true, size: 28 })] }));
   c.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 40 }, children: [new TextRun({ text: m.input.title || '[Requirement Title]', size: 22 })] }));
-  c.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 200 }, children: [new TextRun({ text: `Auto-drafted ${today} · data sections from USASpending award data · CO to complete bracketed sections`, italics: true, size: 16, color: '888888' })] }));
+  c.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 200 }, children: [new TextRun({ text: 'Auto-drafted · data sections from USASpending award data · CO to complete bracketed sections', italics: true, size: 16, color: '888888' })] }));
 
   // Part 1 bracketed
   c.push(new Paragraph({ spacing: { after: 60 }, children: [new TextRun({ text: 'Part 1 — General Information', bold: true, size: 22 })] }));
@@ -111,7 +110,7 @@ async function renderDocx(m: MrrResult): Promise<Buffer> {
         ] })),
       ],
     }));
-    P(`Source: USASpending award data, as of ${today}.`, { italic: true, color: '888888' });
+    P('Source: USASpending award data.', { italic: true, color: '888888' });
   }
 
   BRACKET('§10 Non-Commercial Rationale (if applicable) · §13 Mandatory Sources · §14 Market Research Techniques Used: [CO to complete]');
@@ -130,25 +129,27 @@ async function renderDocx(m: MrrResult): Promise<Buffer> {
         ] })),
       ],
     }));
-    P(`Ranked by relevance (won the exact PSC > related > NAICS). Source: USASpending, as of ${today}.`, { italic: true, color: '888888' });
+    P('Ranked by relevance (won the exact PSC > related > NAICS). Source: USASpending.', { italic: true, color: '888888' });
   }
 
   // §12 Small Business Opportunities — auto
   H('§12 Small Business Opportunities (auto-filled)');
-  P(`Recommended approach: ${m.smallBizRecommendation.recommendedSetAside}.`);
+  // Unknown is never printed as a number (or as "null"); the $25M figure is a dollar screen, never "small businesses".
+  const known = (n: number | null) => (n == null ? 'not established' : n.toLocaleString('en-US'));
+  P(`Set-aside approach: ${m.smallBizRecommendation.recommendedSetAside}.`);
   P(m.smallBizRecommendation.rationale);
-  P(`Capable suppliers found: ${m.marketIntel.supplierCount} · small businesses (≤$25M): ${m.marketIntel.smallBusinessCount} · set-aside winners: ${m.marketIntel.setAsideWinners}.`);
+  P(`Firms with relevant award history: ${known(m.marketIntel.supplierCount)} · with a contract total of $25M or less (a dollar screen, not a SAM size determination): ${known(m.marketIntel.smallBusinessCount)} · set-aside winners among the top suppliers shown: ${m.marketIntel.setAsideWinners}.`);
 
   // §15 Market Intelligence — auto
   H('§15 Market Intelligence / Industry Analysis (auto-filled)');
-  P(`Supplier pool: ${m.marketIntel.supplierCount} firms with relevant federal award history (competition: ${m.marketIntel.competition}).`);
-  P(`Small-business footprint: ${m.marketIntel.smallBusinessCount} firms under the small-business ceiling; ${m.marketIntel.setAsideWinners} have won set-aside work — indicating active socioeconomic participation in this market.`);
+  P(`Supplier pool: ${known(m.marketIntel.supplierCount)} firms with relevant federal award history (competition: ${m.marketIntel.competition}).`);
+  P(`Dollar screen: ${known(m.marketIntel.smallBusinessCount)} firms with a contract total of $25M or less (not a SAM size determination); ${m.marketIntel.setAsideWinners} of the top suppliers shown have won set-aside work.`);
   if (m.taxonomy.marketTotal != null) P(`Total federal demand in this space: ${$(m.taxonomy.marketTotal)}.`);
   BRACKET('Commerciality assessment, pricing analysis, and Government leverage: [CO to complete per FAR 2.101 / DFARS PGI 212.001-70].');
 
   // §16 + signatures
   H('§16 Conclusions and Recommendations (draft — CO to finalize)');
-  P(`Based on the market research above, recommend: ${m.smallBizRecommendation.recommendedSetAside}. ${m.smallBizRecommendation.rationale}`, { italic: true });
+  P(`Set-aside approach: ${m.smallBizRecommendation.recommendedSetAside}. ${m.smallBizRecommendation.rationale}`, { italic: true });
   BRACKET('Part 4 Signature Pages: [Prepared by / Technical / Contract Specialist / Contracting Officer — digital signatures per AR 25-50]');
 
   const doc = new Document({ creator: 'Mindy', title: `MRR — ${m.input.title || ''}`, sections: [{ children: c }] });
