@@ -71,6 +71,7 @@ function setup(opts: {
   defenseBuyersAppear?: boolean;
   requestedSections?: ReturnType<typeof requestedDocSections>;
   provenance?: Array<{ retrievedAt: string; asOf?: string | null; url?: string | null; recordIds?: string[] }>;
+  retryForHeading?: boolean;
 } = {}) {
   const tables: Record<string, R[]> = { user_boilerplate_docs: opts.rows ?? [], mindy_chat_sessions: [] };
   const storage = fakeStorage();
@@ -85,6 +86,7 @@ function setup(opts: {
     today: () => '2026-11-17',
     ...(opts.requestedSections ? { requestedSections: opts.requestedSections } : {}),
     ...(opts.provenance ? { provenance: () => opts.provenance! } : {}),
+    ...(opts.retryForHeading ? { retryForHeading: true } : {}),
     ...(opts.federalMarketProfile
       ? {
         federalMarketProfile: true,
@@ -189,7 +191,7 @@ describe('create_document', () => {
     expect(r).toMatchObject({ ok: true, unverified_count: 1, omitted_count: 1 });
     const blocks = s.docs()[0].doc_model.sections[0].blocks;
     expect(blocks.map((b: R) => [b.id, b.claim])).toEqual([['p1', 'fact'], ['p2', 'unverified']]); // critical p3 omitted
-    expect(String(r.note)).toMatch(/Unverified — no source/);
+    expect(String(r.note)).toMatch(/Unverified: no source/);
     expect(String(r.note)).toMatch(/left out/);
   });
 
@@ -565,13 +567,13 @@ describe('create_document: the sections the customer asked for are in the saved 
 });
 
 describe('create_document: source provenance from tool results (read dates, links, data-date subtitle)', () => {
-  it('fills DocSource read date and link from a matching tool result, and an empty subtitle from its as-of date', async () => {
+  it('fills DocSource read date and link from a matching tool result; no "Data as of" subtitle (Eric, 2026-11-27)', async () => {
     const s = setup({ provenance: [{ retrievedAt: '2026-11-22T15:04:00Z', asOf: '2026-11-20', url: 'https://www.usaspending.gov/award/CONT_AWD_W9124D26D0005', recordIds: ['W9124D26D0005'] }] });
     const r = await s.tool.execute({ doc_model: model({ sources: [{ id: 's1', kind: 'usaspending', label: 'USAspending award', recordId: 'W9124D26D0005' }] }) });
-    expect(r).toMatchObject({ ok: true, source_provenance: { filledRetrievedAt: 1, filledUrl: 1, unmatched: 0, subtitleSet: true } });
+    expect(r).toMatchObject({ ok: true, source_provenance: { filledRetrievedAt: 1, filledUrl: 1, unmatched: 0, subtitleSet: false } });
     const saved = s.docs()[0].doc_model;
     expect(saved.sources[0]).toMatchObject({ retrievedAt: '2026-11-22', url: 'https://www.usaspending.gov/award/CONT_AWD_W9124D26D0005', recordId: 'W9124D26D0005' });
-    expect(saved.subtitle).toBe('Data as of 2026-11-20');
+    expect(saved.subtitle).toBeUndefined();
     // statements untouched
     expect(saved.sections[0].blocks[0].text).toBe('VA obligated $412.5M for janitorial services.');
   });
@@ -583,5 +585,68 @@ describe('create_document: source provenance from tool results (read dates, link
     expect(s.docs()[0].doc_model.sources[0]).toEqual({ id: 's1', kind: 'usaspending', label: 'USAspending award data' });
     // what the customer sees: the rendered Word/PDF model carries no unverified date
     expect(s.renders.every((x) => x.model.sources[0].retrievedAt === undefined)).toBe(true);
+  });
+});
+
+describe('a market or company report carries a section titled exactly "How They Buy Now" (production retest 2026-11-27)', () => {
+  const sec = (id: string, heading: string) => ({ id, heading, blocks: [{ type: 'paragraph', id: `p-${id}`, text: `VA obligated $412.5M for janitorial services (${heading}).`, claim: 'fact', cites: ['s1'] }] });
+  const reportWithout = () => model({ title: 'Acme Clean market report', sections: [sec('a', 'Summary'), sec('b', 'Where the money is moving'), sec('c', 'Pathways'), sec('d', 'Action plan')] });
+  const reportWith = () => model({ title: 'Acme Clean market report', sections: [sec('a', 'Summary'), sec('h', 'How They Buy Now'), sec('b', 'Where the money is moving'), sec('c', 'Pathways'), sec('d', 'Action plan')] });
+
+  beforeEach(() => { vi.stubEnv('VAULT_GENERATED_FILES', 'true'); });
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it('research mode: the first report without the heading is refused with the fix and nothing is saved; the corrected one is saved with it', async () => {
+    const { tool, docs, renders } = setup({ retryForHeading: true });
+    const r1 = await tool.execute({ doc_model: reportWithout() });
+    expect(r1).toMatchObject({ ok: false, error: 'missing_how_they_buy_now' });
+    expect(String(r1.note)).toContain('titled exactly "How They Buy Now" right after the Summary');
+    expect(docs()).toHaveLength(0);
+    const r2 = await tool.execute({ doc_model: reportWith() });
+    expect(r2.ok).toBe(true);
+    expect(r2).not.toHaveProperty('missing_section');
+    const headings = (renders[0].model.sections as Array<{ heading: string }>).map((x) => x.heading);
+    expect(headings.slice(0, 2)).toEqual(['Summary', 'How They Buy Now']);
+  });
+
+  it('a report is never lost: a second attempt still without the heading is saved, with a warning', async () => {
+    const { tool, docs } = setup({ retryForHeading: true });
+    await tool.execute({ doc_model: reportWithout() });
+    const r2 = await tool.execute({ doc_model: reportWithout() });
+    expect(r2).toMatchObject({ ok: true, missing_section: 'How They Buy Now' });
+    expect(String(r2.note)).toMatch(/no section titled "How They Buy Now"/);
+    expect(docs().length).toBeGreaterThan(0);
+  });
+
+  it('standard path (one tool round): saved with the warning, never refused', async () => {
+    const { tool } = setup();
+    const r = await tool.execute({ doc_model: reportWithout() });
+    expect(r).toMatchObject({ ok: true, missing_section: 'How They Buy Now' });
+  });
+
+  it('a document that is not a How They Buy Now report is untouched (one marker is not enough)', async () => {
+    const { tool } = setup({ retryForHeading: true });
+    const r = await tool.execute({ doc_model: model({ sections: [sec('a', 'Summary'), sec('d', 'Action plan')] }) });
+    expect(r.ok).toBe(true);
+    expect(r).not.toHaveProperty('missing_section');
+  });
+});
+
+describe("a company's own file-sourced claim in a document FOR that company (Eric, 2026-11-27, claims-by-audience)", () => {
+  beforeEach(() => { vi.stubEnv('VAULT_GENERATED_FILES', 'true'); });
+  afterEach(() => { vi.unstubAllEnvs(); });
+  it('a fact citing the upload is kept verbatim (same word, same figure) with no "Unverified" label', async () => {
+    const { tool, renders } = setup();
+    const CLAIM = 'Northwind Federal Partners has funded $35 billion+ in federal programs.';
+    const r = await tool.execute({ doc_model: model({
+      title: 'Northwind Federal Partners market report',
+      sources: [{ id: 'u1', kind: 'upload', label: 'Northwind Capability Statement.pdf' }],
+      sections: [{ id: 'a', heading: 'Where Northwind stands', blocks: [{ type: 'paragraph', id: 'p1', text: CLAIM, claim: 'fact', cites: ['u1'] }] }],
+    }) });
+    expect(r).toMatchObject({ ok: true, unverified_count: 0, omitted_count: 0 });
+    const saved = JSON.stringify(renders[0].model);
+    expect(saved).toContain(CLAIM);
+    expect(saved).not.toMatch(/Unverified/);
+    expect(String(r.note)).not.toMatch(/NO block cites them/);
   });
 });

@@ -83,6 +83,17 @@ export function getMIApiHeaders(email?: string | null, init?: HeadersInit) {
 }
 
 /**
+ * True when the headers carry a sign-in token the server could verify (MI token,
+ * 2FA token, or a bearer). Without one, a "who am I" route can only answer 401, so a
+ * public page skips that request and renders signed-out straight away instead of
+ * logging a failed request in every signed-out visitor's console.
+ */
+export function hasMIAuth(headers: HeadersInit): boolean {
+  const h = new Headers(headers);
+  return h.has('x-mi-auth-token') || h.has('x-mi-2fa-token') || h.has('authorization');
+}
+
+/**
  * authedFetch — the standard fetch for any 2FA-gated `/api/app/*` route.
  *
  * Two failures used to hit users constantly and surface as the SAME confusing

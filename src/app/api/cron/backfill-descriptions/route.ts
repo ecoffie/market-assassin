@@ -22,8 +22,10 @@
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { isDescriptionLink, fetchNoticeDescription } from '@/lib/sam/notice-description';
+import { classifyDescriptionFailure, isDescriptionLink, fetchNoticeDescription } from '@/lib/sam/notice-description';
+import { reportCronOutcome } from '@/lib/cron-self-report';
 import { getAllDistinctSAMKeys } from '@/lib/sam/utils';
+import { markSamKeyRejected, keyStatusFromError } from '@/lib/sam/key-health';
 import { authorizeCronRequest } from '@/lib/cron/cron-request-auth';
 
 export const runtime = 'nodejs';
@@ -53,7 +55,8 @@ class RateLimitedError extends Error {}
 // worker moves to the next key together; RateLimitedError only throws once the LAST key is exhausted.
 type KeyPool = { keys: string[]; idx: number };
 
-async function processOne(supabase: ReturnType<typeof sb>, row: Row, pool: KeyPool): Promise<'text' | 'empty' | 'fail'> {
+
+async function processOne(supabase: ReturnType<typeof sb>, row: Row, pool: KeyPool): Promise<'text' | 'empty' | 'fail' | 'deferred'> {
   const rawDesc = row.raw_data?.description;
   const link = isDescriptionLink(rawDesc) ? String(rawDesc) : row.notice_id;
   const now = new Date().toISOString();
@@ -69,8 +72,12 @@ async function processOne(supabase: ReturnType<typeof sb>, row: Row, pool: KeyPo
         ]);
         break;
       } catch (e) {
-        if (e instanceof Error && /\b429\b/.test(e.message) && pool.idx < pool.keys.length - 1) {
-          pool.idx++;         // this key's 1000/day is spent → next key
+        // 429 = this key's 1000/day is spent; 401/403 = SAM rejected the key (2026-11-25: expired production keys).
+        // Either way the KEY is unusable, not the notice: move to the next key, never stamp the row as empty.
+        const st = e instanceof Error ? keyStatusFromError(e.message) : null;
+        if (st && (st === 401 || st === 403)) markSamKeyRejected(pool.keys[pool.idx], st);
+        if (st && pool.idx < pool.keys.length - 1) {
+          pool.idx++;
           continue;
         }
         throw e;
@@ -83,13 +90,19 @@ async function processOne(supabase: ReturnType<typeof sb>, row: Row, pool: KeyPo
   } catch (e) {
     // 429 on the LAST key = all quotas exhausted. Do NOT write '' or stamp — leave the row so it's
     // re-claimed after the quota resets. Signal the caller to stop the run cleanly.
-    if (e instanceof Error && /\b429\b/.test(e.message)) {
-      throw new RateLimitedError('SAM 429 (all keys)');
+    // A REJECTED key (401/403) on the last key is the same: an unusable key, not an empty notice.
+    if (e instanceof Error && keyStatusFromError(e.message)) {
+      throw new RateLimitedError(`SAM ${keyStatusFromError(e.message)} (all keys unusable)`);
     }
-    // Genuine failure (404/timeout/hang) → store '' AND stamp checked_at so it's not re-claimed
-    // (the stamp replaces the old ''-as-poison-marker; a NULL stamp still means "re-claimable").
-    await supabase.from('sam_opportunities').update({ description: '', description_checked_at: now }).eq('id', row.id);
-    return 'fail';
+    // Only a NOT-FOUND proves there is no description: store '' and stamp checked_at so it is not re-claimed. A
+    // timeout / network error / 5xx / hang is UNKNOWN: leave the row untouched (NULL stamp = re-claimable) so the next
+    // run retries it. It used to be stamped "checked, empty" too, which turned every transient failure into a
+    // permanent empty description (2026-11-29).
+    if (classifyDescriptionFailure(e instanceof Error ? e.message : String(e)) === 'not_found') {
+      await supabase.from('sam_opportunities').update({ description: '', description_checked_at: now }).eq('id', row.id);
+      return 'fail';
+    }
+    return 'deferred';
   }
 }
 
@@ -118,26 +131,35 @@ export async function GET(request: NextRequest) {
     : q.eq('active', active).or(LINK_FILTER);
 
   // Always report how many still need backfill (cheap head count).
-  const { count: remaining } = await scoped(
+  // A failed count is UNKNOWN (null), never 0 — it used to read as "nothing left to backfill".
+  const { count: remainingCount, error: countErr } = await scoped(
     supabase.from('sam_opportunities').select('notice_id', { count: 'exact', head: true }),
   );
+  const remaining: number | null = countErr ? null : (remainingCount ?? null);
 
   if (mode !== 'execute') {
-    return NextResponse.json({ success: true, mode: 'preview', target: active ? 'active' : 'inactive', scope: resweep ? 'resweep' : 'link', remaining: remaining || 0 });
+    return NextResponse.json({ success: true, mode: 'preview', target: active ? 'active' : 'inactive', scope: resweep ? 'resweep' : 'link', remaining, ...(countErr ? { remainingError: countErr.message } : {}) });
   }
+  // This route is a long dispatcher job: without a self-report its run row stays `dispatched` with no HTTP status, so
+  // its failures were invisible. The two cron_jobs rows share the route; ?inactive=1 is the inactive one.
+  const jobName = active ? 'backfill-descriptions' : 'backfill-descriptions-inactive';
   if (pool.keys.length === 0) {
+    await reportCronOutcome(jobName, 'error', 'no SAM API keys configured');
     return NextResponse.json({ success: false, error: 'No SAM API keys configured' }, { status: 500 });
   }
 
   const { data, error } = await scoped(
     supabase.from('sam_opportunities').select('id, notice_id, raw_data'),
   ).limit(limit);
-  if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+  if (error) {
+    await reportCronOutcome(jobName, 'error', `batch select failed: ${error.code ?? ''} ${error.message}`.trim().slice(0, 300));
+    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+  }
   const rows = (data || []) as Row[];
 
   // Concurrency pool with a soft time budget so we return before the platform kills us.
   const deadline = Date.now() + 240_000; // 4 min soft budget (maxDuration 300)
-  let i = 0, text = 0, empty = 0, fail = 0, processed = 0;
+  let i = 0, text = 0, empty = 0, fail = 0, deferred = 0, processed = 0;
   // When SAM's daily quota (1000/day) is hit, ALL workers stop immediately — no
   // point hammering a 429 for the rest of the run, and we must not burn rows.
   let rateLimited = false;
@@ -147,14 +169,22 @@ export async function GET(request: NextRequest) {
       try {
         const r = await processOne(supabase, row, pool);
         processed++;
-        if (r === 'text') text++; else if (r === 'empty') empty++; else fail++;
+        if (r === 'text') text++; else if (r === 'empty') empty++; else if (r === 'deferred') deferred++; else fail++;
       } catch (e) {
         if (e instanceof RateLimitedError) { rateLimited = true; break; }
         throw e;
       }
     }
   }
-  await Promise.all(Array.from({ length: concurrency }, worker));
+  try {
+    await Promise.all(Array.from({ length: concurrency }, worker));
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    await reportCronOutcome(jobName, 'error', `worker failed after ${processed} rows: ${msg}`.slice(0, 300));
+    return NextResponse.json({ success: false, error: msg, processed }, { status: 500 });
+  }
+  // Quota exhaustion is the normal end of a busy day (rows stay for tomorrow), not a failure.
+  await reportCronOutcome(jobName, 'success');
 
   return NextResponse.json({
     success: true,
@@ -166,11 +196,14 @@ export async function GET(request: NextRequest) {
     withText: text,
     empty,
     failed: fail,
+    // Transient fetch failures left untouched for a retry (never stamped empty).
+    deferred,
     // True when EVERY SAM key's daily quota was exhausted — the unprocessed rows stay null (not
     // burned) and are re-claimed after the midnight-UTC reset.
     rateLimited,
     keysAvailable: pool.keys.length,
     keyUsed: pool.idx,     // 0-based index of the key in use when the run ended (fail-over progress)
-    remainingAfter: Math.max(0, (remaining || 0) - processed),
+    // null = the backlog count could not be read (unknown, not 0).
+    remainingAfter: remaining == null ? null : Math.max(0, remaining - text - empty - fail),
   });
 }

@@ -34,7 +34,7 @@ async function mount(me: Record<string, unknown>) {
     upgrade: d.getElementById('mindyUpg'),
     plan: d.getElementById('mindyPlan'),
     credits: d.getElementById('mindyCred'),
-    menuCredits: d.getElementById('mindyAcctCredRow')?.style.display === 'flex' ? d.getElementById('mindyAcctCredN')?.textContent : null,
+    menuText: d.getElementById('mindyAcctMenu')?.textContent || '',
   };
 }
 
@@ -44,9 +44,9 @@ describe('header plan chip agrees with the server Pro verdict', () => {
     expect(r.upgrade).toBeNull();
     expect(r.plan?.textContent).toBe('Pro');
     expect(r.plan?.getAttribute('href')).toBe('/app?panel=settings&section=credits&tab=billing');
-    // Credits live in the dropdown now, not the top bar (owner 2026-11-19).
+    // Credits are off the top bar (owner 2026-11-19) and out of the dropdown (owner 2026-12-03).
     expect(r.credits).toBeNull();
-    expect(r.menuCredits).toBe('100');
+    expect(r.menuText).not.toContain('100');
   });
   it('proFeatures true alone (trial/staff, whatever plan label) is treated as Pro', async () => {
     const r = await mount({ plan: 'free', credits: 0, proFeatures: true });
