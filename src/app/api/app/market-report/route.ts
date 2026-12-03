@@ -124,7 +124,7 @@ export async function POST(request: NextRequest) {
       success: true,
       url: report.deliverable.url,
       report_id: report.deliverable.report_id,
-      // When the hosted link stops working (null = no expiry); the owner can extend or revoke it.
+      // When the hosted link stops working (null = no expiry recorded).
       expires_at: report.deliverable.expires_at ?? null,
       subject: report.subject,
       summary: report.summary,

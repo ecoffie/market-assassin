@@ -19,8 +19,8 @@
  * `deliverable.url` (/reports/<id>) — the link Sue actually sends a client. Saving is
  * best-effort: if storage is down the caller still gets the full JSON + inline HTML,
  * just without a link (they paid credits for this call — never lose the result).
- * PDF = /reports/<id>/pdf (the hosted page's renderer + the shared Chromium path). New links expire
- * after 90 days (deliverable.expires_at); the owner can extend or revoke them in Mindy.
+ * PDF = /reports/<id>/pdf (the hosted page's renderer + the shared Chromium path). New links carry an
+ * expiry (deliverable.expires_at; null = no expiry recorded).
  * See tasks/one-shot-tools-plan.md.
  */
 import { keywordCoverage, codeMarketSize, marketKeywords, type KeywordCoverage } from '@/lib/market/keyword-coverage';
@@ -329,8 +329,7 @@ export interface MarketReportResult {
    * client. `url` is null when the report could not be saved (storage unavailable or
    * no verified caller); the html is still valid.
    */
-  /** expires_at: when the hosted link stops working (ISO). Null = no expiry, or no link at all. The owner can
-   *  extend or revoke it in Mindy. */
+  /** expires_at: when the hosted link stops working (ISO). Null = no expiry recorded, or no link at all. */
   deliverable: { html: string; url: string | null; report_id: string | null; expires_at: string | null };
   _meta: {
     grounded: boolean;
@@ -1125,13 +1124,13 @@ export async function publishMarketReport(result: MarketReportResult, input: Mar
   return result;
 }
 
-/** " The link expires on <date>; the owner can extend or revoke it in Mindy." ('' when there is no expiry). */
+/** " The link expires on <date>." ('' when there is no expiry). */
 export function linkExpiryNote(expiresAt: string | null | undefined): string {
   if (!expiresAt) return '';
   const d = new Date(expiresAt);
   if (Number.isNaN(d.getTime())) return '';
   const day = d.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
-  return ` The link expires on ${day}; the owner can extend or revoke it in Mindy.`;
+  return ` The link expires on ${day}.`;
 }
 
 export async function generateMarketReport(input: MarketReportInput): Promise<MarketReportResult> {
