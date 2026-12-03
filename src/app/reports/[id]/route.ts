@@ -61,7 +61,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
       'Content-Type': 'text/html; charset=utf-8',
       // A stored report is immutable; let the client's browser cache it, but keep it
       // off shared/CDN caches and out of search results (it's someone's client work).
-      'Cache-Control': 'private, max-age=300',
+      'Cache-Control': 'private, no-cache',
       'X-Robots-Tag': 'noindex, nofollow',
     },
   });

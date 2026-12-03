@@ -25,6 +25,7 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
   const report = await getOwnedMarketReport(id, who.email);
   if (!report) return ownerNotFound();
   if (report.revoked_at) return NextResponse.json({ success: false, error: 'link_revoked' }, { status: 409, headers: NO_STORE });
+  if (report.expires_at === undefined) return NextResponse.json({ success: false, error: 'unavailable' }, { status: 503, headers: NO_STORE });
   if (!report.expires_at) return NextResponse.json({ success: false, error: 'link_has_no_expiry' }, { status: 409, headers: NO_STORE });
   const now = Date.now();
   const expires_at = extendedExpiry(report.expires_at, days, now);

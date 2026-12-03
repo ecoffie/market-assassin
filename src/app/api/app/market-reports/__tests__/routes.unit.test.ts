@@ -148,6 +148,26 @@ describe('not-yours and missing are identical (no metadata leaks)', () => {
     expect(JSON.stringify(j)).not.toContain('secret');
   });
 
+  it('before the migration the expiry is UNKNOWN, never "never expires"; after it, null means genuinely none', async () => {
+    seed();
+    db.state.missingLinkColumns = true; // legacy column set: expires_at is not read at all
+    const legacy = (await (await LIST(req('/api/app/market-reports'))).json()).reports[0];
+    expect(legacy.expiry_known).toBe(false);
+    expect('expires_at' in legacy).toBe(false);
+    const view = (await (await VIEW(req(`/x/${ID}`), p(ID))).json()).report;
+    expect(view.expiry_known).toBe(false);
+    expect('expires_at' in view).toBe(false);
+    // extend must not claim "no expiry" or pretend success when the expiry is unknown
+    const ext = await EXTEND(req(`/x/${ID}`, 'sue@example.com', { method: 'POST', body: '{"days":30}' }), p(ID));
+    expect(ext.status).toBe(503);
+    // migrated, a row whose column was read and is null: known, no expiry
+    db.state.missingLinkColumns = false;
+    db.rows.length = 0;
+    seed({ expires_at: null });
+    const none = (await (await LIST(req('/api/app/market-reports'))).json()).reports[0];
+    expect(none).toMatchObject({ expiry_known: true, expires_at: null, status: 'live' });
+  });
+
   it('a storage failure on the list is a 503, never an empty list', async () => {
     db.state.failNext = 'down';
     expect((await LIST(req('/api/app/market-reports'))).status).toBe(503);
