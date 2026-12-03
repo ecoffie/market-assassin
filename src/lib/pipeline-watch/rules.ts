@@ -64,9 +64,9 @@ export const CODEX_BOT = 'chatgpt-codex-connector[bot]';
 export const SUMMARY_TITLE = 'Pipeline watch';
 
 const LANES: Record<string, string> = {
-  'lane:data': 'Grok datacore',
+  'lane:data': 'Reviewer B',
   'lane:mrr-ask': 'Grok MRR',
-  'lane:app-design': 'the Grok Max assigns',
+  'lane:app-design': 'Reviewer A',
 };
 
 export function laneOf(labels: string[]): string | null {
@@ -218,8 +218,8 @@ export function recentlyNudged(pr: WatchPr, f: Finding, now: Date): boolean {
 export function formatNudge(findings: Finding[]): string {
   const f0 = findings[0];
   const lines = findings.map((f) => `- **${f.rule}**: ${f.detail}`);
-  // A reviewer who owes a review is addressed in the exact form Grok sessions accept: "Assignment for Grok <name> —".
-  const owed = findings.find((f) => f.rule === 'ready-unreviewed' && /^Grok (datacore|MRR)$/.test(f.who));
+  // A reviewer who owes a review is addressed in the exact form Grok sessions accept: "Assignment for <reviewer> —".
+  const owed = findings.find((f) => f.rule === 'ready-unreviewed' && /^(Grok (datacore|MRR)|Reviewer [AB])$/.test(f.who));
   const opener = owed
     ? `Assignment for ${owed.who} — independent review of #${f0.pr} (${f0.title}) at its current head ${owed.head}. It has waited ${Math.floor(owed.ageHours)}h with no review at this head. Post "## Independent review (${owed.who})" naming the full head SHA, or say on the PR why you cannot:`
     : `Max — pipeline watch on #${f0.pr} (${f0.title}):`;

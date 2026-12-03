@@ -20,7 +20,8 @@ describe('helpers', () => {
   it('reads the lane label and the expected reviewer', () => {
     expect(laneOf(['x', 'lane:mrr-ask'])).toBe('lane:mrr-ask');
     expect(laneOf(['x'])).toBeNull();
-    expect(reviewerFor('lane:data')).toBe('Grok datacore');
+    expect(reviewerFor('lane:data')).toBe('Reviewer B');
+    expect(reviewerFor('lane:app-design')).toBe('Reviewer A');
     expect(reviewerFor('lane:mrr-ask')).toBe('Grok MRR');
     expect(reviewerFor(null)).toBe('Max');
   });
@@ -58,7 +59,7 @@ describe('evaluate', () => {
   it('flags a lane PR with no review at its head after 1 hour, and names the lane reviewer', () => {
     const f = evaluate(pr({ comments: [handoff(5)] }), NOW);
     expect(f).toHaveLength(1);
-    expect(f[0]).toMatchObject({ rule: 'ready-unreviewed', who: 'Grok datacore', lane: 'lane:data' });
+    expect(f[0]).toMatchObject({ rule: 'ready-unreviewed', who: 'Reviewer B', lane: 'lane:data' });
   });
   it('stays quiet inside 1 hour and once the head has a review', () => {
     expect(evaluate(pr({ comments: [handoff(0.5)] }), NOW)).toEqual([]);
@@ -131,10 +132,11 @@ describe('formatting', () => {
     const g: Finding = { rule: 'ready-unreviewed', pr: 9, title: 't', head: 'abcd1234', ageHours: 2.4, lane: 'lane:data', who: 'Grok datacore', detail: 'd' };
     const n = formatNudge([g]);
     expect(n.startsWith('Assignment for Grok datacore — ')).toBe(true);
+    expect(formatNudge([{ ...g, who: 'Reviewer A' }]).startsWith('Assignment for Reviewer A — ')).toBe(true);
     expect(n).toContain('abcd1234');
     expect(n).toContain(marker(g));
     expect(n.toLowerCase()).not.toContain('@codex');
-    expect(formatNudge([{ ...g, who: 'the Grok Max assigns' }]).startsWith('Max — ')).toBe(true);
+    expect(formatNudge([{ ...g, who: 'Max' }]).startsWith('Max — ')).toBe(true);
   });
   it('the summary says nothing is stale when it is true, and lists age and owner when not', () => {
     expect(formatSummary([], NOW, [])).toContain('Nothing stale');
