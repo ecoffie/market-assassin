@@ -23,6 +23,8 @@ import TabAskBox from '@/components/app/TabAskBox';
 import { isTabAskEnabled, type TabAskCount } from '@/lib/app/tab-ask';
 import { pipelineAskAdapter, pursuitMatches, type PipelineAskParams } from '@/lib/app/tab-ask-adapters/pipeline';
 import { dedupePipelineRows, COMPLETED_PIPELINE_STAGES } from '@/lib/pipeline/visibility';
+import ClosedSection from '@/components/app/ClosedSection';
+import { splitByDue } from '@/lib/app/split-by-due';
 import { confirmDialog } from '@/components/app/ConfirmDialog';
 
 interface PipelinePanelProps {
@@ -1337,26 +1339,16 @@ export default function PipelinePanel({ email, tier, onPanelChange }: PipelinePa
       )}
 
       {/* List View - Improved Table */}
-      {viewMode === 'list' && opportunities.length > 0 && (
-        <div className="bg-ground border border-surface rounded-xl overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[980px]">
-              <thead>
-                <tr className="border-b border-surface bg-ground/50">
-                  <SortHeader field="title">Opportunity</SortHeader>
-                  {showOwnerColumn && (
-                    <th className="text-center px-2 py-3 text-xs text-faint font-medium w-16">Owner</th>
-                  )}
-                  <th className="text-left px-4 py-3 text-xs text-faint font-medium">Notice Type</th>
-                  <SortHeader field="stage">Stage</SortHeader>
-                  <SortHeader field="deadline">Deadline</SortHeader>
-                  <SortHeader field="priority">Priority</SortHeader>
-                  <th className="text-left px-4 py-3 text-xs text-faint font-medium">Next Action</th>
-                  <th className="text-center px-2 py-3 text-xs text-faint font-medium w-24">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {sortedOpportunities.map(opp => {
+      {viewMode === 'list' && opportunities.length > 0 && (() => {
+        // Closed or past-due pursuits move to a collapsed table under the main one (owner, 2026-12-03):
+        // a KNOWN response deadline that has passed, a completed stage (won / lost / no_bid, listed when
+        // "completed" is on) or an archived row (listed when "archived" is on). No deadline → stays here.
+        const { upcoming: openPursuits, closed: closedPursuits } = splitByDue(
+          sortedOpportunities,
+          (o) => o.response_deadline,
+          (o) => (o.is_archived ? 'archived' : o.stage),
+        );
+        const renderRow = (opp: PipelineOpportunity) => {
                   const urgency = getUrgencyBadge(opp.response_deadline);
                   const stageInfo = STAGES.find(s => s.id === opp.stage);
                   return (
@@ -1599,12 +1591,57 @@ export default function PipelinePanel({ email, tier, onPanelChange }: PipelinePa
                       </td>
                     </tr>
                   );
-                })}
+        };
+        return (
+        <div className="bg-ground border border-surface rounded-xl overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[980px]">
+              <thead>
+                <tr className="border-b border-surface bg-ground/50">
+                  <SortHeader field="title">Opportunity</SortHeader>
+                  {showOwnerColumn && (
+                    <th className="text-center px-2 py-3 text-xs text-faint font-medium w-16">Owner</th>
+                  )}
+                  <th className="text-left px-4 py-3 text-xs text-faint font-medium">Notice Type</th>
+                  <SortHeader field="stage">Stage</SortHeader>
+                  <SortHeader field="deadline">Deadline</SortHeader>
+                  <SortHeader field="priority">Priority</SortHeader>
+                  <th className="text-left px-4 py-3 text-xs text-faint font-medium">Next Action</th>
+                  <th className="text-center px-2 py-3 text-xs text-faint font-medium w-24">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {openPursuits.map(renderRow)}
               </tbody>
             </table>
           </div>
+          {openPursuits.length === 0 && closedPursuits.length > 0 && (
+            <p className="px-4 py-4 text-sm text-faint">Nothing in this view is still open — every pursuit here is closed or past its deadline.</p>
+          )}
+          <ClosedSection count={closedPursuits.length} className="mx-4 mb-4" bodyClassName="mt-2 overflow-x-auto">
+            <table className="w-full min-w-[980px]">
+              <thead>
+                <tr className="border-b border-surface bg-ground/50">
+                  <th className="text-left px-4 py-3 text-xs text-faint font-medium">Opportunity</th>
+                  {showOwnerColumn && (
+                    <th className="text-center px-2 py-3 text-xs text-faint font-medium w-16">Owner</th>
+                  )}
+                  <th className="text-left px-4 py-3 text-xs text-faint font-medium">Notice Type</th>
+                  <th className="text-left px-4 py-3 text-xs text-faint font-medium">Stage</th>
+                  <th className="text-left px-4 py-3 text-xs text-faint font-medium">Deadline</th>
+                  <th className="text-left px-4 py-3 text-xs text-faint font-medium">Priority</th>
+                  <th className="text-left px-4 py-3 text-xs text-faint font-medium">Next Action</th>
+                  <th className="text-center px-2 py-3 text-xs text-faint font-medium w-24">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {closedPursuits.map(renderRow)}
+              </tbody>
+            </table>
+          </ClosedSection>
         </div>
-      )}
+        );
+      })()}
 
       {/* Empty State */}
       {!loading && opportunities.length === 0 && !error && (
