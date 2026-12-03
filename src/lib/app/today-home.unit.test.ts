@@ -121,8 +121,8 @@ describe('call sites in /app', () => {
     expect(page).toContain('useState<AppPanel>(HOME_PANEL)');
     expect(page).toContain('useRef<AppPanel>(HOME_PANEL)');
     expect(page).not.toContain("useState<AppPanel>('dashboard')");
-    // Reload returns home; the URL drops ?panel= only for home.
-    expect(page).toContain('setActivePanel(HOME_PANEL);');
+    // A reload keeps the open panel (panel-url-stability.unit.test.ts); the URL drops ?panel= only for home.
+    expect(page).not.toContain("setActivePanel(HOME_PANEL);\n      activePanelRef.current = HOME_PANEL;\n      if (typeof window !== 'undefined') {\n        window.history.replaceState(null, '', '/app');");
     expect(page).toContain("if (panel !== HOME_PANEL) params.set('panel', panel);");
     // ?panel=today is honoured only through the switch.
     expect(page).toContain('isTodayPanelParam(panelParam, TODAY_HOME)');
