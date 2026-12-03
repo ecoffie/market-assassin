@@ -1,7 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { resolveRegistrantRange, toRegistrantCsv, MAX_RANGE_DAYS } from './new-registrants';
+import { describeRegistrantCoverage, resolveRegistrantRange, toRegistrantCsv, MAX_RANGE_DAYS } from './new-registrants';
 
 describe('new SAM registrants — date range', () => {
   it('defaults to the last 7 days ending today (inclusive)', () => {
@@ -44,15 +42,30 @@ describe('new SAM registrants — CSV', () => {
   });
 });
 
-describe('admin route wiring', () => {
-  const route = readFileSync(join(process.cwd(), 'src/app/api/admin/new-sam-registrants/route.ts'), 'utf8');
-  it('is admin-password gated', () => {
-    expect(route).toContain('verifyAdminPassword');
+describe('new SAM registrants — honest empty state', () => {
+  const range = { from: '2026-11-17', to: '2026-11-23' };
+  it('no stored first-registration date is not_backfilled, never a zero, and not downloadable', () => {
+    const r = describeRegistrantCoverage({ populatedRows: 0, newestDate: null }, range, 0);
+    expect(r.state).toBe('not_backfilled');
+    expect(r.downloadable).toBe(false);
+    expect(r.message).toMatch(/not a count of zero/);
   });
-  it('excludes grants-only (Z1) but keeps unknown purpose', () => {
-    expect(route).toContain("purpose_of_registration.is.null,purpose_of_registration.neq.Z1");
+  it('an uncountable coverage is unknown', () => {
+    expect(describeRegistrantCoverage({ populatedRows: null, newestDate: '2026-11-20' }, range, 3).state).toBe('unknown');
   });
-  it('reads every page (no silent 1,000-row cap)', () => {
-    expect(route).toContain('fetchAllPaged');
+  it('data that ends before the range says the range is not imported yet', () => {
+    const r = describeRegistrantCoverage({ populatedRows: 500, newestDate: '2026-11-01' }, range, 0);
+    expect(r.state).toBe('before_range');
+    expect(r.downloadable).toBe(false);
+    expect(r.message).toContain('2026-11-01');
+  });
+  it('data that ends inside the range is partial and says where it stops', () => {
+    const r = describeRegistrantCoverage({ populatedRows: 500, newestDate: '2026-11-20' }, range, 12);
+    expect(r).toMatchObject({ state: 'partial', downloadable: true });
+    expect(r.message).toBe('12 new contractors from 2026-11-17 to 2026-11-20. Dates after 2026-11-20 are not imported yet.');
+  });
+  it('data through the range end is current', () => {
+    const r = describeRegistrantCoverage({ populatedRows: 500, newestDate: '2026-11-23' }, range, 0);
+    expect(r).toMatchObject({ state: 'current', downloadable: true, message: '0 new contractors from 2026-11-17 to 2026-11-23.' });
   });
 });

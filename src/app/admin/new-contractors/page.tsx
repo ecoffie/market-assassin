@@ -2,7 +2,8 @@
 
 /**
  * /admin/new-contractors — download businesses that are NEW to SAM.gov as a spreadsheet.
- * Data: GET /api/admin/new-sam-registrants (admin password). No emails: SAM's public data has none.
+ * Data: GET /api/admin/new-sam-registrants, admin password in the x-admin-password HEADER (never the URL).
+ * No emails: SAM's public data has none.
  */
 import { useCallback, useEffect, useState } from 'react';
 
@@ -18,7 +19,7 @@ export default function NewContractorsAdmin() {
   const today = ymd(new Date());
   const [from, setFrom] = useState(ymd(new Date(Date.now() - 6 * 86_400_000)));
   const [to, setTo] = useState(today);
-  const [count, setCount] = useState<number | null>(null);
+  const [summary, setSummary] = useState<{ message: string; downloadable: boolean } | null>(null);
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -41,23 +42,48 @@ export default function NewContractorsAdmin() {
     } else setAuthError('Invalid admin password');
   };
 
-  const qs = useCallback(
-    (extra = '') => `/api/admin/new-sam-registrants?password=${encodeURIComponent(password)}&from=${from}&to=${to}${extra}`,
-    [password, from, to],
+  const url = useCallback(
+    (extra = '') => `/api/admin/new-sam-registrants?from=${from}&to=${to}${extra}`,
+    [from, to],
   );
+  const signOut = useCallback(() => { setAuthed(false); try { sessionStorage.removeItem('adminPassword'); } catch { /* */ } }, []);
 
   const preview = useCallback(async () => {
-    setBusy(true); setStatus(''); setCount(null);
+    setBusy(true); setStatus(''); setSummary(null);
     try {
-      const r = await fetch(qs('&format=json'));
+      const r = await fetch(url('&format=json'), { headers: { 'x-admin-password': password } });
+      if (r.status === 401) { signOut(); return; }
       const d = await r.json();
-      if (r.status === 401) { setAuthed(false); try { sessionStorage.removeItem('adminPassword'); } catch { /* */ } return; }
       if (!d.success) { setStatus(d.message || 'Could not load the list'); return; }
-      setCount(d.data.count);
+      setSummary({ message: d.message, downloadable: Boolean(d.data?.coverage?.downloadable) });
     } catch {
       setStatus('Could not load the list');
     } finally { setBusy(false); }
-  }, [qs]);
+  }, [url, password, signOut]);
+
+  // The password goes in a header, so the download is a fetch + blob, never a link carrying it.
+  const download = useCallback(async () => {
+    setBusy(true); setStatus('');
+    try {
+      const r = await fetch(url(), { headers: { 'x-admin-password': password } });
+      if (r.status === 401) { signOut(); return; }
+      if (!r.ok) {
+        const d = await r.json().catch(() => ({}));
+        setStatus(d.message || 'Could not download the list');
+        return;
+      }
+      const href = URL.createObjectURL(await r.blob());
+      const a = document.createElement('a');
+      a.href = href;
+      a.download = `new-sam-registrants-${from}-to-${to}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(href);
+    } catch {
+      setStatus('Could not download the list');
+    } finally { setBusy(false); }
+  }, [url, password, from, to, signOut]);
 
   useEffect(() => { if (authed) void preview(); }, [authed, preview]);
 
@@ -94,17 +120,17 @@ export default function NewContractorsAdmin() {
         <button onClick={preview} disabled={busy} style={{ ...box, background: '#fff', cursor: 'pointer' }}>
           {busy ? 'Counting…' : 'Count'}
         </button>
-        <a href={qs()} download style={{ ...box, background: '#1B3A6B', color: '#fff', border: 'none', fontWeight: 700, textDecoration: 'none' }}>
+        <button onClick={download} disabled={busy || !summary?.downloadable} style={{ ...box, background: '#1B3A6B', color: '#fff', border: 'none', fontWeight: 700, cursor: 'pointer', opacity: busy || !summary?.downloadable ? 0.5 : 1 }}>
           Download spreadsheet (CSV)
-        </a>
+        </button>
       </div>
 
       <p style={{ marginTop: 16, fontSize: 15 }}>
         {status
           ? <span style={{ color: '#b91c1c' }}>{status}</span>
-          : count === null
+          : summary === null
             ? (busy ? 'Counting…' : '')
-            : <><strong>{count.toLocaleString()}</strong> new contractors from {from} to {to}.</>}
+            : <span style={{ color: summary.downloadable ? '#0f172a' : '#92400e' }}>{summary.message}</span>}
       </p>
       <p style={{ marginTop: 8, fontSize: 12, color: '#64748b' }}>Max 92 days per download.</p>
     </main>

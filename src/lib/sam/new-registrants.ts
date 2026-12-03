@@ -93,3 +93,59 @@ export function toRegistrantCsv(rows: NewRegistrantRow[]): string {
   }
   return '﻿' + lines.join('\r\n') + '\r\n';
 }
+
+/** What sam_entities holds for the "new to SAM" signal, independent of the requested range. */
+export interface RegistrantCoverage {
+  /** Rows with initial_registration_date set. null = could not be counted (unknown, never 0). */
+  populatedRows: number | null;
+  /** Newest initial_registration_date stored (YYYY-MM-DD), or null when none is stored. */
+  newestDate: string | null;
+}
+
+export type RegistrantCoverageState = 'unknown' | 'not_backfilled' | 'before_range' | 'partial' | 'current';
+
+/**
+ * Say WHY a list is empty (or short) instead of letting "0 new contractors" read as a fact.
+ * - not_backfilled: no row has a first-registration date yet (migration applied, import not re-run).
+ * - before_range: dates exist but the newest stored one is older than the range start, so this range
+ *   has not been imported yet.
+ * - partial: the newest stored date falls inside the range; days after it are not imported yet.
+ * Only `current` and `partial` lists are downloadable as a spreadsheet; the others would be an empty
+ * file that looks like a measured zero.
+ */
+export function describeRegistrantCoverage(
+  coverage: RegistrantCoverage,
+  range: { from: string; to: string },
+  rowCount: number,
+): { state: RegistrantCoverageState; message: string; downloadable: boolean } {
+  const { populatedRows, newestDate } = coverage;
+  if (populatedRows === null) {
+    return { state: 'unknown', message: 'Could not check whether SAM registration dates are loaded, so this count is unknown.', downloadable: false };
+  }
+  if (populatedRows === 0 || !newestDate) {
+    return {
+      state: 'not_backfilled',
+      message: 'No SAM first-registration dates are stored yet (the extract import has not run since they were added). This is not a count of zero new contractors.',
+      downloadable: false,
+    };
+  }
+  if (newestDate < range.from) {
+    return {
+      state: 'before_range',
+      message: `The newest SAM first-registration date stored is ${newestDate}, before ${range.from}. This range has not been imported yet, so it is not a count of zero.`,
+      downloadable: false,
+    };
+  }
+  if (newestDate < range.to) {
+    return {
+      state: 'partial',
+      message: `${rowCount.toLocaleString('en-US')} new contractors from ${range.from} to ${newestDate}. Dates after ${newestDate} are not imported yet.`,
+      downloadable: true,
+    };
+  }
+  return {
+    state: 'current',
+    message: `${rowCount.toLocaleString('en-US')} new contractors from ${range.from} to ${range.to}.`,
+    downloadable: true,
+  };
+}

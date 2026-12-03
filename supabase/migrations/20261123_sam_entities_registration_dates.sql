@@ -1,5 +1,9 @@
--- NOT APPLIED. Needs Eric's approval + independent review, then:
---   npm run migrate -- --go --only 20261123_sam_entities_registration_dates.sql
+-- NOT APPLIED. Needs Eric's approval in his own words on the PR + independent review, then, in
+-- this order (the importer upserts these columns, so it must not run before this file):
+--   1. npm run migrate -- --go --only 20261123_sam_entities_registration_dates.sql,20261123_sam_entities_registration_dates_index.sql
+--   2. verify the four columns and the index exist (and the index is valid) on the live DB
+--   3. a separate approved run of scripts/import-sam-entity-extract.mjs fills them
+-- Rollback: supabase/rollbacks/20261123_sam_entities_registration_dates.down.sql
 --
 -- SAM registration dates on sam_entities — so Mindy can list businesses that are NEW to SAM.gov.
 --
@@ -14,6 +18,12 @@
 -- ⚠️ ADDITIVE ONLY. No existing count changes. NULL = unknown / not yet backfilled — never
 -- "old" and never "new". Rows fill on the next extract import.
 
+-- Locks: ADD COLUMN of a nullable column with no default is a catalog-only change (no table
+-- rewrite, no scan), but it needs a brief ACCESS EXCLUSIVE lock. lock_timeout makes it fail fast
+-- (and roll back, applying nothing) instead of queueing every reader behind a long-running query.
+-- If it times out, re-run off-peak.
+SET LOCAL lock_timeout = '5s';
+
 ALTER TABLE sam_entities
   ADD COLUMN IF NOT EXISTS purpose_of_registration text,
   ADD COLUMN IF NOT EXISTS initial_registration_date date,
@@ -27,7 +37,5 @@ COMMENT ON COLUMN sam_entities.sam_registration_date IS
 COMMENT ON COLUMN sam_entities.sam_activation_date IS
   'SAM activationDate (extract idx 10): date the current registration went active. NULL = unknown.';
 
--- "Who is new since <date>" reads a recent slice; index only populated rows.
-CREATE INDEX IF NOT EXISTS idx_sam_entities_initial_registration_date
-  ON sam_entities (initial_registration_date DESC)
-  WHERE initial_registration_date IS NOT NULL;
+-- The index is in 20261123_sam_entities_registration_dates_index.sql, built CONCURRENTLY outside a
+-- transaction so it never blocks writes on sam_entities.
