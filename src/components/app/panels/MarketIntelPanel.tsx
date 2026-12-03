@@ -18,6 +18,23 @@ import StaleDataBanner from '@/components/app/StaleDataBanner';
 import CollapsibleOpportunityDescription from '@/components/app/CollapsibleOpportunityDescription';
 import OpportunityDetailStrip from '@/components/app/OpportunityDetailStrip';
 import TargetingCard from '@/components/app/panels/TargetingCard';
+import {
+  FilterActions,
+  FilterCard,
+  FilterChip,
+  FilterChipToggle,
+  FilterClearButton,
+  FilterField,
+  FilterGrid,
+  FilterInput,
+  FilterLinkButton,
+  FilterNote,
+  FilterQuickRow,
+  FilterSegmented,
+  FilterSelect,
+  FilterSubmit,
+  ProfileChips,
+} from '@/components/app/filters/FilterCard';
 import type { AppPanel } from '@/components/app/UnifiedSidebar';
 
 interface NoticeTypeInfo {
@@ -606,6 +623,8 @@ export function MarketIntelDashboard({ variant = 'page', email: shellEmail = nul
     setProfileFilterActive(true);
     updateDashboardScope(true);
   };
+  // Alias without the `use` prefix so calling it inside an event handler does not read as a hook call.
+  const applyProfileScope = useProfileFilters;
 
   const exportToCSV = () => {
     const headers = ['Title', 'Agency', 'NAICS', 'Notice Type', 'Set-Aside', 'Deadline', 'Days Left', 'SAM Link'];
@@ -680,32 +699,33 @@ export function MarketIntelDashboard({ variant = 'page', email: shellEmail = nul
 
   const Body = isPanel ? 'div' : 'main';
 
-  // The profile toggle + CSV export, shared by the route header and the in-shell toolbar.
+  // The profile toggle + CSV export, shared by the route header and the in-shell toolbar. The
+  // toggle is the shared filter segmented control (saved-profile green), not a bespoke purple one.
   const scopeAndExport = (
     <div className="flex flex-wrap items-center gap-2">
       {email && (
-        <div className="flex rounded-lg bg-gray-800 p-1 text-sm">
-          <button
-            onClick={useProfileFilters}
-            className={`px-3 py-1.5 rounded-md transition-colors ${isProfileFiltered ? 'bg-purple-600 text-white' : 'text-gray-400 hover:text-gray-200'}`}
-          >
-            Your Profile
-          </button>
-          <button
-            onClick={() => {
-              setProfileFilterActive(false);
-              updateDashboardScope(false);
-              setPage(1);
-            }}
-            className={`px-3 py-1.5 rounded-md transition-colors ${!isProfileFiltered ? 'bg-gray-700 text-white' : 'text-gray-400 hover:text-gray-200'}`}
-          >
-            All SAM
-          </button>
-        </div>
+        <FilterSegmented
+          ariaLabel="SAM Dashboard scope"
+          size="md"
+          value={isProfileFiltered ? 'profile' : 'all'}
+          onChange={(v) => {
+            if (v === 'profile') {
+              applyProfileScope();
+              return;
+            }
+            setProfileFilterActive(false);
+            updateDashboardScope(false);
+            setPage(1);
+          }}
+          options={[
+            { value: 'profile', label: 'Your Profile', tone: 'profile' },
+            { value: 'all', label: 'All SAM' },
+          ] as const}
+        />
       )}
       <button
         onClick={exportToCSV}
-        className="px-4 py-2 text-sm font-medium rounded-lg bg-purple-600 hover:bg-purple-500 transition-colors flex items-center gap-2"
+        className="px-4 py-2 text-sm font-medium rounded-lg bg-surface border border-hairline text-ink-soft hover:text-white transition-colors flex items-center gap-2"
       >
         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
@@ -715,18 +735,37 @@ export function MarketIntelDashboard({ variant = 'page', email: shellEmail = nul
     </div>
   );
 
+  // Which slice the list shows, in the same chip row as Upcoming buys / Expiring contracts:
+  // the saved-profile status chip, then one chip per active filter.
+  const profileChips = (
+    <ProfileChips
+      usingProfile={isProfileFiltered}
+      offLabel="All SAM opportunities"
+      extra={
+        <>
+          {search && <FilterChip>Search: {search}</FilterChip>}
+          {noticeType && <FilterChip>{noticeType}</FilterChip>}
+          {urgency && <FilterChip>{urgency}</FilterChip>}
+          {setAside && <FilterChip>{SET_ASIDE_LABELS[setAside] || setAside}</FilterChip>}
+          {naicsFilter && <FilterChip>NAICS {naicsFilter}</FilterChip>}
+          {stateFilter && <FilterChip>{stateFilter}</FilterChip>}
+          {agencyFilter && <FilterChip>{agencyFilter}</FilterChip>}
+        </>
+      }
+    />
+  );
+
   return (
     <div className={isPanel ? 'text-white min-w-0' : 'min-h-screen bg-gray-950 text-white'}>
       {isPanel ? (
         // In the app shell: no page chrome (the shell has the sidebar, top bar and the tab bar).
-        <div className="max-w-7xl mx-auto px-4 pt-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2 min-w-0">
-            <h1 className="text-lg font-semibold">SAM Dashboard</h1>
-            {isProfileFiltered && (
-              <span className="px-2 py-0.5 text-xs font-medium rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/30">
-                🎯 Your Profile
-              </span>
-            )}
+        <div className="max-w-7xl mx-auto px-4 pt-6 flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0">
+            <h1 className="text-2xl font-bold text-white">SAM Dashboard</h1>
+            <p className="text-muted mt-1">
+              Live SAM.gov opportunities. Start from your saved profile, or search all of SAM.
+            </p>
+            {profileChips}
           </div>
           {scopeAndExport}
         </div>
@@ -757,6 +796,8 @@ export function MarketIntelDashboard({ variant = 'page', email: shellEmail = nul
 
       {/* A <div> inside the shell: the /app page already owns the <main> landmark. */}
       <Body className="max-w-7xl mx-auto px-4 py-6">
+        {/* The route has its own compact header; its profile chips sit at the top of the body. */}
+        {!isPanel && <div className="mb-6 -mt-3">{profileChips}</div>}
         {/* Your targeting — coverage vs USASpending + gap detection. Editing
             opens the Settings panel (in the shell: a panel switch; on the route: a navigation). */}
         {email && (
@@ -860,57 +901,17 @@ export function MarketIntelDashboard({ variant = 'page', email: shellEmail = nul
           </div>
         )}
 
-        {/* Filters */}
-        <div className="bg-gray-900 border border-gray-800 rounded-xl p-4 mb-6">
-          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="text-gray-500 uppercase tracking-wider">Current view</span>
-              {isProfileFiltered ? (
-                <span className="px-2 py-1 rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/30">
-                  Your saved profile
-                </span>
-              ) : (
-                <span className="px-2 py-1 rounded-full bg-gray-800 text-gray-300 border border-gray-700">
-                  All SAM opportunities
-                </span>
-              )}
-              {search && <span className="px-2 py-1 rounded-full bg-gray-800 text-gray-300">Search: {search}</span>}
-              {noticeType && <span className="px-2 py-1 rounded-full bg-gray-800 text-gray-300">{noticeType}</span>}
-              {urgency && <span className="px-2 py-1 rounded-full bg-gray-800 text-gray-300">{urgency}</span>}
-              {setAside && <span className="px-2 py-1 rounded-full bg-gray-800 text-gray-300">{SET_ASIDE_LABELS[setAside] || setAside}</span>}
-              {naicsFilter && <span className="px-2 py-1 rounded-full bg-gray-800 text-gray-300">NAICS {naicsFilter}</span>}
-              {stateFilter && <span className="px-2 py-1 rounded-full bg-gray-800 text-gray-300">{stateFilter}</span>}
-              {agencyFilter && <span className="px-2 py-1 rounded-full bg-gray-800 text-gray-300">{agencyFilter}</span>}
-            </div>
-            <div className="flex items-center gap-2">
-              {hasLocalFilters && (
-                <button
-                  type="button"
-                  onClick={clearFilters}
-                  className="px-3 py-1.5 text-xs rounded-lg bg-gray-800 text-gray-300 hover:bg-gray-700 transition-colors"
-                >
-                  Clear search filters
-                </button>
-              )}
-              {hasAnyFilter && (
-                <button
-                  type="button"
-                  onClick={clearAllFilters}
-                  className="px-3 py-1.5 text-xs rounded-lg bg-gray-700 text-white hover:bg-gray-600 transition-colors"
-                >
-                  View all opportunities
-                </button>
-              )}
-            </div>
-          </div>
+        {/* Filters — the shared Opportunities filter card (src/components/app/filters/FilterCard):
+            the same card, labelled 3-column grid, orange Search and text actions as Upcoming buys.
+            A <form>, so Enter in any field submits. */}
+        <FilterCard name="sam" title="Explore SAM Opportunities" onSubmit={handleSearchSubmit} className="mb-6">
           {/* Procurement-vehicle quick-search (#60) — the government is shifting
               buying to OTAs / CSOs / BAAs (commercial). These cut across NAICS
               codes (40% have NO naics_code in our cache) so they're invisible to
               code search — keyword is the only way to find them. ALL SAM is the
               right home (Today's Intel already badges the notice type). One click
               sets the search; the fetch effect runs it. */}
-          <div className="flex flex-wrap items-center gap-1.5 mb-3">
-            <span className="text-xs text-gray-500 mr-0.5">Buying vehicles:</span>
+          <FilterQuickRow label="Buying vehicles:">
             {/* Terms chosen by REAL result counts in our cache (Eric: "we're
                 looking to get users RESULTS"). Use the form that yields clean
                 matches: "other transaction" (the "OTA" abbrev is noise — matches
@@ -924,164 +925,130 @@ export function MarketIntelDashboard({ variant = 'page', email: shellEmail = nul
               { kw: 'other transaction', label: 'OTA', hint: 'Other Transaction Authority — prototypes + follow-on production (Army MICC uses this for construction)' },
               { kw: 'blanket purchase', label: 'BPA', hint: 'Blanket Purchase Agreement — recurring buys off a vehicle' },
             ].map(v => (
-              <button
+              <FilterChipToggle
                 key={v.label}
-                type="button"
                 title={v.hint}
+                active={search.toLowerCase() === v.kw}
                 onClick={() => { setSearch(search.toLowerCase() === v.kw ? '' : v.kw); setPage(1); }}
-                className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${search.toLowerCase() === v.kw ? 'bg-purple-600 text-white' : 'bg-gray-800 text-gray-300 hover:bg-gray-700'}`}
               >
                 {v.label}
-              </button>
+              </FilterChipToggle>
             ))}
             {/* "Has SOW/PWS" (#66) — only opps with a real scope document (the
                 serious, evaluable ones you can write a proposal against). */}
-            <span className="mx-1 text-gray-700">|</span>
-            <button
-              type="button"
+            <span className="mx-1 text-faint" aria-hidden="true">|</span>
+            <FilterChipToggle
               title="Show only opportunities that include a Statement of Work / Performance Work Statement — the serious ones you can actually evaluate and bid."
+              active={hasSow}
               onClick={() => { setHasSow(!hasSow); setPage(1); }}
-              className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${hasSow ? 'bg-emerald-600 text-white' : 'bg-gray-800 text-gray-300 hover:bg-gray-700'}`}
             >
               📄 Has SOW/PWS
-            </button>
+            </FilterChipToggle>
             {/* Active / Inactive / All — search the archive too (recompete intel +
                 mining old SOW/PWS), like SAM.gov's status toggle. */}
-            <span className="mx-1 text-gray-700">|</span>
-            <div className="inline-flex rounded-full bg-gray-800 p-0.5" title="Active = biddable now. Inactive = the archive (closed/expired) — for recompete intel and digging up old solicitation documents. All = everything.">
-              {([
-                { v: 'active', label: 'Active' },
-                { v: 'inactive', label: '🗄 Inactive' },
-                { v: 'all', label: 'All' },
-              ] as const).map((s) => (
-                <button
-                  key={s.v}
-                  type="button"
-                  onClick={() => { setStatus(s.v); setPage(1); }}
-                  className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${status === s.v ? 'bg-purple-600 text-white' : 'text-gray-300 hover:text-white'}`}
-                >
-                  {s.label}
-                </button>
-              ))}
-            </div>
-          </div>
-          <form onSubmit={handleSearchSubmit} className="flex flex-wrap gap-3">
-            <div className="flex-1 min-w-[200px]">
-              <div className="relative">
-                <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                </svg>
-                <input
-                  type="text"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search titles, agencies, keywords (try OTA, CSO, IDIQ)..."
-                  className="w-full pl-10 pr-4 py-2 bg-gray-800 border border-gray-700 rounded-lg text-sm text-white placeholder-gray-500 focus:border-purple-500 focus:outline-none"
-                />
-              </div>
-            </div>
+            <span className="mx-1 text-faint" aria-hidden="true">|</span>
+            <span title="Active = biddable now. Inactive = the archive (closed/expired) — for recompete intel and digging up old solicitation documents. All = everything.">
+              <FilterSegmented
+                ariaLabel="Notice status"
+                value={status}
+                onChange={(v) => { setStatus(v); setPage(1); }}
+                options={[
+                  { value: 'active', label: 'Active' },
+                  { value: 'inactive', label: '🗄 Inactive' },
+                  { value: 'all', label: 'All' },
+                ] as const}
+              />
+            </span>
+          </FilterQuickRow>
 
-            <select
-              value={noticeType}
-              onChange={(e) => { setNoticeType(e.target.value); setPage(1); }}
-              className="px-3 py-2 bg-gray-800 border border-gray-700 rounded-lg text-sm text-white focus:border-purple-500 focus:outline-none"
-            >
-              <option value="">All Types</option>
-              <option value="Solicitation">Solicitation</option>
-              <option value="Combined Synopsis/Solicitation">Combined</option>
-              <option value="Sources Sought">Sources Sought</option>
-              <option value="Presolicitation">Pre-Solicitation</option>
-              <option value="Special Notice">Special Notice</option>
-            </select>
-
-            <select
-              value={urgency}
-              onChange={(e) => { setUrgency(e.target.value); setPage(1); }}
-              className="px-3 py-2 bg-gray-800 border border-gray-700 rounded-lg text-sm text-white focus:border-purple-500 focus:outline-none"
-            >
-              <option value="">All Urgency</option>
-              <option value="critical">🔥 Critical (≤3 days)</option>
-              <option value="urgent">⚡ Urgent (≤7 days)</option>
-            </select>
-
-            <select
-              value={sort}
-              onChange={(e) => { setSort(e.target.value as 'soonest' | 'furthest'); setPage(1); }}
-              className="px-3 py-2 bg-gray-800 border border-gray-700 rounded-lg text-sm text-white focus:border-purple-500 focus:outline-none"
-              title="Sort by response deadline"
-            >
-              <option value="soonest">⏱ Due soonest first</option>
-              <option value="furthest">📅 Due furthest first</option>
-            </select>
-
-            <select
-              value={setAside}
-              onChange={(e) => { setSetAside(e.target.value); setPage(1); }}
-              className="px-3 py-2 bg-gray-800 border border-gray-700 rounded-lg text-sm text-white focus:border-purple-500 focus:outline-none"
-            >
-              {/*
-                Driven from SET_ASIDE_LABELS so the dropdown and the label map cannot
-                drift apart. The hardcoded list previously offered value="HUBZone",
-                but SAM's code is HZC — so choosing HUBZone filtered to ZERO results
-                while the feed plainly showed HUBZone opportunities. It also omitted
-                8AN, SDVOSBS, EDWOSB, WOSBSS, SBP and ISBEE entirely, so those set-asides
-                were unfilterable. NONE is excluded here: "Full & Open" is the absence
-                of a set-aside, not one to filter for.
-              */}
-              <option value="">All Set-Asides</option>
-              {Object.entries(SET_ASIDE_LABELS)
-                .filter(([code]) => code !== 'NONE')
-                .map(([code, label]) => (
-                  <option key={code} value={code}>{label}</option>
+          <FilterGrid>
+            <FilterField label="Keyword">
+              <FilterInput
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Titles, agencies, keywords (try OTA, CSO, IDIQ)"
+              />
+            </FilterField>
+            <FilterField label="Notice Type">
+              <FilterSelect value={noticeType} onChange={(e) => { setNoticeType(e.target.value); setPage(1); }}>
+                <option value="">All Types</option>
+                <option value="Solicitation">Solicitation</option>
+                <option value="Combined Synopsis/Solicitation">Combined</option>
+                <option value="Sources Sought">Sources Sought</option>
+                <option value="Presolicitation">Pre-Solicitation</option>
+                <option value="Special Notice">Special Notice</option>
+              </FilterSelect>
+            </FilterField>
+            <FilterField label="Set-Aside">
+              <FilterSelect value={setAside} onChange={(e) => { setSetAside(e.target.value); setPage(1); }}>
+                {/*
+                  Driven from SET_ASIDE_LABELS so the dropdown and the label map cannot
+                  drift apart. The hardcoded list previously offered value="HUBZone",
+                  but SAM's code is HZC — so choosing HUBZone filtered to ZERO results
+                  while the feed plainly showed HUBZone opportunities. It also omitted
+                  8AN, SDVOSBS, EDWOSB, WOSBSS, SBP and ISBEE entirely, so those set-asides
+                  were unfilterable. NONE is excluded here: "Full & Open" is the absence
+                  of a set-aside, not one to filter for.
+                */}
+                <option value="">All Set-Asides</option>
+                {Object.entries(SET_ASIDE_LABELS)
+                  .filter(([code]) => code !== 'NONE')
+                  .map(([code, label]) => (
+                    <option key={code} value={code}>{label}</option>
+                  ))}
+              </FilterSelect>
+            </FilterField>
+            <FilterField label="NAICS Code">
+              <FilterInput
+                value={naicsFilter}
+                onChange={(e) => setNaicsFilter(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                placeholder="541512"
+                inputMode="numeric"
+                maxLength={6}
+              />
+            </FilterField>
+            <FilterField label="Agency">
+              <FilterInput
+                value={agencyFilter}
+                onChange={(e) => setAgencyFilter(e.target.value)}
+                placeholder="Department of the Navy"
+              />
+            </FilterField>
+            <FilterField label="State">
+              <FilterSelect value={stateFilter} onChange={(e) => { setStateFilter(e.target.value); setPage(1); }}>
+                <option value="">All States</option>
+                {US_STATES.map(state => (
+                  <option key={state.code} value={state.code}>{state.code} - {state.name}</option>
                 ))}
-            </select>
-
-            <input
-              type="text"
-              value={naicsFilter}
-              onChange={(e) => setNaicsFilter(e.target.value.replace(/\D/g, '').slice(0, 6))}
-              placeholder="NAICS Code"
-              className="w-28 px-3 py-2 bg-gray-800 border border-gray-700 rounded-lg text-sm text-white placeholder-gray-500 focus:border-purple-500 focus:outline-none"
-              maxLength={6}
-            />
-
-            <select
-              value={stateFilter}
-              onChange={(e) => { setStateFilter(e.target.value); setPage(1); }}
-              className="px-3 py-2 bg-gray-800 border border-gray-700 rounded-lg text-sm text-white focus:border-purple-500 focus:outline-none"
-            >
-              <option value="">All States</option>
-              {US_STATES.map(state => (
-                <option key={state.code} value={state.code}>{state.code} - {state.name}</option>
-              ))}
-            </select>
-
-            <input
-              type="text"
-              value={agencyFilter}
-              onChange={(e) => setAgencyFilter(e.target.value)}
-              placeholder="Agency"
-              className="w-32 px-3 py-2 bg-gray-800 border border-gray-700 rounded-lg text-sm text-white placeholder-gray-500 focus:border-purple-500 focus:outline-none"
-            />
-
-            <button
-              type="submit"
-              className="px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white text-sm font-medium rounded-lg transition-colors"
-            >
-              Search
-            </button>
-
-            {hasLocalFilters && (
-              <button
-                type="button"
-                onClick={clearFilters}
-                className="px-3 py-2 text-sm text-gray-400 hover:text-gray-300"
+              </FilterSelect>
+            </FilterField>
+            <FilterField label="Urgency">
+              <FilterSelect value={urgency} onChange={(e) => { setUrgency(e.target.value); setPage(1); }}>
+                <option value="">All Urgency</option>
+                <option value="critical">🔥 Critical (≤3 days)</option>
+                <option value="urgent">⚡ Urgent (≤7 days)</option>
+              </FilterSelect>
+            </FilterField>
+            <FilterField label="Sort">
+              <FilterSelect
+                value={sort}
+                onChange={(e) => { setSort(e.target.value as 'soonest' | 'furthest'); setPage(1); }}
+                title="Sort by response deadline"
               >
-                Clear search
-              </button>
+                <option value="soonest">⏱ Due soonest first</option>
+                <option value="furthest">📅 Due furthest first</option>
+              </FilterSelect>
+            </FilterField>
+            <FilterSubmit type="submit">Search</FilterSubmit>
+          </FilterGrid>
+          <FilterActions>
+            {hasLocalFilters && <FilterClearButton onClick={clearFilters} />}
+            {hasAnyFilter && (
+              <FilterLinkButton onClick={clearAllFilters}>View All Opportunities →</FilterLinkButton>
             )}
-          </form>
-        </div>
+            {isProfileFiltered && <FilterNote>Using saved profile</FilterNote>}
+          </FilterActions>
+        </FilterCard>
 
         <StaleDataBanner
           degraded={!!degraded}

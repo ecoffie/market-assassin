@@ -145,8 +145,13 @@ describe('nav groups', () => {
     expect(canAccessPanel('settings', free)).toBe(true);
   });
 
-  it('summarises a group by the old page names', () => {
+  it('summarises a group by its tab names (the same words the tab bar shows)', () => {
     const opps = NAV_GROUPS.find((g) => g.id === 'opportunities')!;
-    expect(groupSummary(opps, pro)).toBe("Market Dashboard · Upcoming Buys · Expiring Contracts · Today's Intel · Federal Grants");
+    expect(groupSummary(opps, pro)).toBe('SAM Dashboard · Upcoming buys · Expiring contracts · Intel · Grants');
+    expect(groupSummary(opps, pro)).not.toContain('Market Dashboard');
+    for (const g of NAV_GROUPS) {
+      const members = visibleMembers(g, pro);
+      if (members.length > 1) expect(groupSummary(g, pro)).toBe(members.map((m) => m.tab).join(' · '));
+    }
   });
 });
