@@ -9,6 +9,7 @@ A deterministic check (no model) for the gaps between agents. It runs on the own
 | `ready-unreviewed` | a ready PR with a `lane:*` label has no "Independent review" at its current head for 4 hours | the lane reviewer (Max assigns for `lane:app-design`) |
 | `no-lane-label` | a ready PR in the pipeline has no `lane:*` label for 1 hour | Max |
 | `required-change-open` | a review asked for changes 24 hours ago and no new "Max —" handoff has answered it | the builder |
+| `codex-unresolved` | Codex Cloud completed a review of the CURRENT head, its machine-readable status says it has unresolved findings, and 4 hours have passed with no newer "Max —" handoff that mentions Codex | the builder |
 
 Only PRs that entered the pipeline are watched: not a draft, updated in the last 7 days, no `no-watch` label, and either a
 lane label or a "Max —" handoff comment. The old backlog is out of scope. Production serving main and stale-PR triage

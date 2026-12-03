@@ -69,7 +69,7 @@ function readState(): NudgeState {
 }
 
 interface RawPr { number: number; title: string; draft: boolean; head: { sha: string }; labels: Array<{ name: string }>; updated_at: string }
-interface RawComment { id: number; created_at: string; body: string | null }
+interface RawComment { id: number; created_at: string; updated_at?: string; user?: { login: string } | null; body: string | null }
 interface RawIssue { number: number; title: string; body: string | null; updated_at: string; pull_request?: unknown }
 
 function loadCandidates(now: Date): WatchPr[] {
@@ -77,7 +77,7 @@ function loadCandidates(now: Date): WatchPr[] {
   const prs = getAll<RawPr>(`repos/${REPO}/pulls?state=open`)
     .filter((p) => !p.draft && new Date(p.updated_at).getTime() >= cutoff && !p.labels.some((l) => l.name === NO_WATCH_LABEL));
   return prs.map((p) => {
-    const comments = getAll<RawComment>(`repos/${REPO}/issues/${p.number}/comments`, 3).map((c): WatchComment => ({ id: c.id, createdAt: c.created_at, body: c.body ?? '' }));
+    const comments = getAll<RawComment>(`repos/${REPO}/issues/${p.number}/comments`, 3).map((c): WatchComment => ({ id: c.id, createdAt: c.created_at, updatedAt: c.updated_at, author: c.user?.login, body: c.body ?? '' }));
     return { number: p.number, title: p.title, draft: p.draft, headSha: p.head.sha, labels: p.labels.map((l) => l.name), updatedAt: p.updated_at, comments };
   });
 }

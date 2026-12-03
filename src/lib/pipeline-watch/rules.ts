@@ -5,6 +5,7 @@
  *   ready-unreviewed      a PR in a reviewer lane has had no review at its current head for too long
  *   no-lane-label         a ready PR has no `lane:*` label, so no reviewer is expected to pick it up
  *   required-change-open  a review asked for changes and neither a push nor a new handoff has answered it
+ *   codex-unresolved      Codex Cloud reviewed the CURRENT head, reports unresolved findings, and nothing has answered them
  * Production serving main and stale-PR triage already have their own monitors (#2891). Nothing here calls a model.
  *
  * Only PRs that have entered the pipeline are watched: not a draft, updated recently, no `no-watch` label, and either
@@ -17,6 +18,10 @@
 export interface WatchComment {
   id: number;
   createdAt: string;
+  /** Codex edits its summary comment in place, so its time is updatedAt when present. */
+  updatedAt?: string;
+  /** GitHub login of the commenter. Every agent shares `ecoffie`; only the Codex connector bot is told apart. */
+  author?: string;
   body: string;
 }
 
@@ -30,7 +35,7 @@ export interface WatchPr {
   comments: WatchComment[];
 }
 
-export type Rule = 'ready-unreviewed' | 'no-lane-label' | 'required-change-open';
+export type Rule = 'ready-unreviewed' | 'no-lane-label' | 'required-change-open' | 'codex-unresolved';
 
 export interface Finding {
   rule: Rule;
@@ -47,6 +52,7 @@ export const THRESHOLDS = {
   unreviewedHours: 4,
   noLaneHours: 1,
   requiredChangeHours: 24,
+  codexUnresolvedHours: 4,
   nudgeEveryHours: 6,
   maxNudgesPerKey: 3,
   recentDays: 7,
@@ -54,6 +60,7 @@ export const THRESHOLDS = {
 } as const;
 
 export const NO_WATCH_LABEL = 'no-watch';
+export const CODEX_BOT = 'chatgpt-codex-connector[bot]';
 export const SUMMARY_TITLE = 'Pipeline watch';
 
 const LANES: Record<string, string> = {
@@ -99,6 +106,31 @@ export function asksForChanges(c: WatchComment): boolean {
   return /needs changes|required before merge|required change/i.test(c.body);
 }
 
+export interface CodexState {
+  commitSha: string;
+  hasUnresolved: boolean | null;
+  status: string;
+  at: string;
+}
+
+/** The newest Codex Cloud review summary: a machine-readable state comment posted by the connector bot. */
+export function latestCodexState(pr: WatchPr): CodexState | null {
+  const re = /"code_review":\s*(?:&#123;|\{)\s*"commit_sha":"([0-9a-f]{7,40})","has_any_findings":(true|false|null),"has_unresolved_findings":(true|false|null),"status":"([a-z_]+)"/;
+  const states = pr.comments
+    .filter((c) => c.author === CODEX_BOT && c.body.includes('codex-review-state'))
+    .map((c) => ({ c, m: re.exec(c.body) }))
+    .filter((x): x is { c: WatchComment; m: RegExpExecArray } => x.m !== null)
+    .sort((a, b) => (a.c.updatedAt ?? a.c.createdAt).localeCompare(b.c.updatedAt ?? b.c.createdAt));
+  if (!states.length) return null;
+  const { c, m } = states[states.length - 1];
+  return { commitSha: m[1].toLowerCase(), hasUnresolved: m[3] === 'null' ? null : m[3] === 'true', status: m[4], at: c.updatedAt ?? c.createdAt };
+}
+
+/** A builder answers Codex by posting a newer handoff that mentions Codex (it fixed or rebutted each finding). */
+export function codexAnswered(pr: WatchPr, since: string): boolean {
+  return pr.comments.some((c) => isHandoff(c) && c.createdAt > since && /codex/i.test(c.body));
+}
+
 export function inPipeline(pr: WatchPr, now: Date): boolean {
   if (pr.draft) return false;
   if (pr.labels.includes(NO_WATCH_LABEL)) return false;
@@ -132,6 +164,14 @@ export function evaluate(pr: WatchPr, now: Date): Finding[] {
     const answered = pr.comments.some((c) => isHandoff(c) && c.createdAt > review.createdAt);
     if (age >= THRESHOLDS.requiredChangeHours && !answered) {
       out.push({ ...base, rule: 'required-change-open', ageHours: age, who: 'the builder', detail: `a review at head ${head} asked for changes ${Math.floor(age)}h ago with no new handoff since. Builder: address each item and re-hand over.` });
+    }
+  }
+
+  const cx = latestCodexState(pr);
+  if (cx && cx.status === 'completed' && cx.hasUnresolved === true && head.startsWith(cx.commitSha.slice(0, 8))) {
+    const age = hours(cx.at, now);
+    if (age >= THRESHOLDS.codexUnresolvedHours && !codexAnswered(pr, cx.at)) {
+      out.push({ ...base, rule: 'codex-unresolved', ageHours: age, who: 'the builder', detail: `Codex Cloud reported unresolved findings at head ${head} ${Math.floor(age)}h ago and no newer handoff answers them. Builder: fix or rebut each finding in a new "Max —" handoff that names Codex.` });
     }
   }
   return out;

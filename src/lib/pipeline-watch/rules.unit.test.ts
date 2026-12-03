@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  THRESHOLDS, asksForChanges, evaluate, formatNudge, formatSummary, handoffTime, inPipeline, isReviewAtHead, laneOf,
+  CODEX_BOT, THRESHOLDS, asksForChanges, codexAnswered, evaluate, formatNudge, formatSummary, handoffTime, inPipeline, isReviewAtHead, laneOf, latestCodexState,
   marker, nudgeKey, recentlyNudged, recordNudge, reviewerFor, shouldNudge, type Finding, type WatchComment, type WatchPr,
 } from './rules';
 
@@ -140,5 +140,48 @@ describe('thresholds', () => {
     expect(THRESHOLDS.unreviewedHours).toBe(4);
     expect(THRESHOLDS.requiredChangeHours).toBe(24);
     expect(THRESHOLDS.nudgeEveryHours).toBe(6);
+  });
+});
+
+describe('codex-unresolved', () => {
+  const state = (sha: string, unresolved: string, status = 'completed') =>
+    `<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 &#123;"code_review":{"commit_sha":"${sha}","has_any_findings":true,"has_unresolved_findings":${unresolved},"status":"${status}"},"security_review":{"commit_sha":null,"has_any_findings":null,"has_unresolved_findings":null,"status":null}&#125; -->\nCodex Review Summary`;
+  const codex = (hoursAgo: number, body: string): WatchComment => ({ ...c(hoursAgo, body), author: CODEX_BOT });
+  const withCodex = (extra: WatchComment[], over: Partial<WatchPr> = {}) => pr({ comments: [handoff(30), review(10), ...extra], ...over });
+
+  it('reads the machine-readable state, both with the escaped and the plain brace', () => {
+    const p = withCodex([codex(6, state(HEAD, 'true'))]);
+    expect(latestCodexState(p)).toMatchObject({ commitSha: HEAD, hasUnresolved: true, status: 'completed' });
+    const plain = withCodex([codex(6, state(HEAD, 'false').replace('&#123;', '{'))]);
+    expect(latestCodexState(plain)?.hasUnresolved).toBe(false);
+    expect(latestCodexState(pr())).toBeNull();
+  });
+  it('flags unresolved findings on the CURRENT head after 4 hours, addressed to the builder', () => {
+    const f = evaluate(withCodex([codex(6, state(HEAD, 'true'))]), NOW).filter((x) => x.rule === 'codex-unresolved');
+    expect(f).toHaveLength(1);
+    expect(f[0].who).toBe('the builder');
+  });
+  it('stays quiet when findings are resolved, the review is for an older head, still running, or under 4 hours', () => {
+    const rules = (p: WatchPr) => evaluate(p, NOW).map((x) => x.rule);
+    expect(rules(withCodex([codex(6, state(HEAD, 'false'))]))).not.toContain('codex-unresolved');
+    expect(rules(withCodex([codex(6, state('deadbeefdeadbeef', 'true'))]))).not.toContain('codex-unresolved');
+    expect(rules(withCodex([codex(6, state(HEAD, 'true', 'running'))]))).not.toContain('codex-unresolved');
+    expect(rules(withCodex([codex(3, state(HEAD, 'true'))]))).not.toContain('codex-unresolved');
+    expect(rules(withCodex([codex(6, state(HEAD, 'null'))]))).not.toContain('codex-unresolved');
+  });
+  it('a newer handoff that mentions Codex answers it; one that does not mention Codex does not', () => {
+    const answered = withCodex([codex(6, state(HEAD, 'true')), c(2, 'Max — pushed a fix; closes the Codex P2 on the HIGH-B row.')]);
+    expect(evaluate(answered, NOW).map((x) => x.rule)).not.toContain('codex-unresolved');
+    const silent = withCodex([codex(6, state(HEAD, 'true')), c(2, 'Max — ready again.')]);
+    expect(evaluate(silent, NOW).map((x) => x.rule)).toContain('codex-unresolved');
+    expect(codexAnswered(silent, iso(6))).toBe(false);
+  });
+  it('only the Codex bot counts: a look-alike comment by another author is ignored', () => {
+    const fake: WatchComment = { ...c(6, state(HEAD, 'true')), author: 'ecoffie' };
+    expect(latestCodexState(withCodex([fake]))).toBeNull();
+  });
+  it('uses the in-place edit time, so a re-reviewed summary restarts the wait', () => {
+    const edited: WatchComment = { ...codex(20, state(HEAD, 'true')), updatedAt: iso(1) };
+    expect(evaluate(withCodex([edited]), NOW).map((x) => x.rule)).not.toContain('codex-unresolved');
   });
 });
