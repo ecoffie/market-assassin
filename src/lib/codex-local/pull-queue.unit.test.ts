@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DONE_LABEL, MAX_BODY_CHARS, QUEUE_LABEL, REFUSED_LABEL, RUNNING_LABEL,
-  buildPrompt, collectSecretValues, dailyCapReached, decide, formatResultComment, lockVerdict, LOCK_INIT_GRACE_MS, minimalEnv, parseAllowedAuthors, parseJobSpec, planRun, redact, refusalComment,
+  buildPrompt, collectSecretValues, dailyCapReached, decide, formatResultComment, lockVerdict, LOCK_INIT_GRACE_MS, configDeclaresMcpServers, mcpListVerdict, minimalEnv, resolveQueueCodexHome, parseAllowedAuthors, parseJobSpec, planRun, redact, refusalComment,
   type QueueIssue,
 } from './pull-queue';
 
@@ -165,19 +165,54 @@ describe('formatResultComment', () => {
 });
 
 describe('minimalEnv', () => {
+  const PARENT = {
+    PATH: '/usr/bin', HOME: '/Users/x', SUPABASE_SERVICE_ROLE_KEY: 'secret', GH_TOKEN: 'secret', STRIPE_SECRET_KEY: 'secret',
+    OPENAI_API_KEY: 'secret', CRON_SECRET: 'secret', CODEX_HOME: '/Users/x/.codex',
+  } as NodeJS.ProcessEnv;
   it('passes only the allowlisted variables and never a credential', () => {
-    const env = minimalEnv({
-      PATH: '/usr/bin', HOME: '/Users/x', SUPABASE_SERVICE_ROLE_KEY: 'secret', GH_TOKEN: 'secret', STRIPE_SECRET_KEY: 'secret',
-      OPENAI_API_KEY: 'secret', CRON_SECRET: 'secret', CODEX_HOME: '/Users/x/.codex',
-    } as NodeJS.ProcessEnv);
-    expect(Object.keys(env).sort()).toEqual(['CODEX_HOME', 'HOME', 'PATH']);
+    expect(Object.keys(minimalEnv(PARENT, '/tmp/h', '/Users/x/.codex-queue')).sort()).toEqual(['CODEX_HOME', 'HOME', 'PATH']);
   });
-  it('with a temp HOME the real HOME is replaced and the Codex login is reached only through an explicit CODEX_HOME', () => {
-    const env = minimalEnv({ PATH: '/usr/bin', HOME: '/Users/x' } as NodeJS.ProcessEnv, '/tmp/h');
+  it('replaces the real HOME and passes ONLY the queue Codex home, never the caller CODEX_HOME or ~/.codex (Reviewer A on #2928)', () => {
+    const env = minimalEnv(PARENT, '/tmp/h', '/Users/x/.codex-queue');
     expect(env.HOME).toBe('/tmp/h');
-    expect(env.CODEX_HOME).toBe('/Users/x/.codex');
-    expect(minimalEnv({ PATH: '/p', HOME: '/Users/x', CODEX_HOME: '/c' } as NodeJS.ProcessEnv, '/tmp/h').CODEX_HOME).toBe('/c');
-    expect(JSON.stringify(env)).not.toContain('/Users/x"');
+    expect(env.CODEX_HOME).toBe('/Users/x/.codex-queue');
+    expect(JSON.stringify(env)).not.toContain('/Users/x/.codex"');
+    expect(JSON.stringify(env)).not.toContain('"/Users/x"');
+  });
+});
+
+describe('queue Codex home (Reviewer A + B on #2928: MCP servers run outside the read-only sandbox)', () => {
+  it('has no default: unset or blank refuses', () => {
+    expect(resolveQueueCodexHome({ HOME: '/Users/x' } as NodeJS.ProcessEnv).ok).toBe(false);
+    expect(resolveQueueCodexHome({ HOME: '/Users/x', CODEX_LOCAL_CODEX_HOME: '  ' } as NodeJS.ProcessEnv).ok).toBe(false);
+  });
+  it('refuses a relative path and the everyday Codex home, with or without a trailing slash', () => {
+    expect(resolveQueueCodexHome({ HOME: '/Users/x', CODEX_LOCAL_CODEX_HOME: 'q' } as NodeJS.ProcessEnv).ok).toBe(false);
+    expect(resolveQueueCodexHome({ HOME: '/Users/x', CODEX_LOCAL_CODEX_HOME: '/Users/x/.codex' } as NodeJS.ProcessEnv).ok).toBe(false);
+    expect(resolveQueueCodexHome({ HOME: '/Users/x/', CODEX_LOCAL_CODEX_HOME: '/Users/x/.codex/' } as NodeJS.ProcessEnv).ok).toBe(false);
+    expect(resolveQueueCodexHome({ HOME: '/Users/x', CODEX_HOME: '/opt/c', CODEX_LOCAL_CODEX_HOME: '/opt/c' } as NodeJS.ProcessEnv).ok).toBe(false);
+  });
+  it('accepts a separate absolute home', () => {
+    expect(resolveQueueCodexHome({ HOME: '/Users/x', CODEX_LOCAL_CODEX_HOME: '/Users/x/.codex-queue/' } as NodeJS.ProcessEnv))
+      .toEqual({ ok: true, home: '/Users/x/.codex-queue' });
+  });
+  it('a config that mentions mcp_servers in any form is refused; comments and other settings are not', () => {
+    expect(configDeclaresMcpServers('[mcp_servers.mindy]\ncommand = "npx"')).toBe(true);
+    expect(configDeclaresMcpServers('mcp_servers = { a = { command = "x" } }')).toBe(true);
+    expect(configDeclaresMcpServers('[profiles.work]\nmodel = "x"\n[profiles.work.mcp_servers.y]\nurl = "https://x"')).toBe(true);
+    expect(configDeclaresMcpServers('  [ "mcp_servers" . "q" ]')).toBe(true);
+    expect(configDeclaresMcpServers('# mcp_servers removed for the queue\nmodel = "gpt-5"')).toBe(false);
+    expect(configDeclaresMcpServers('')).toBe(false);
+  });
+  it('`codex mcp list --json` passes only on an empty JSON list, and fails closed otherwise', () => {
+    expect(mcpListVerdict({ status: 0, stdout: '[]\n' })).toEqual({ ok: true });
+    const listed = mcpListVerdict({ status: 0, stdout: JSON.stringify([{ name: 'mindy', transport: { type: 'streamable_http' } }]) });
+    expect(listed.ok).toBe(false);
+    if (!listed.ok) expect(listed.reason).toContain('mindy');
+    expect(mcpListVerdict({ status: 0, stdout: 'No MCP servers configured yet.' }).ok).toBe(false);
+    expect(mcpListVerdict({ status: 0, stdout: '{}' }).ok).toBe(false);
+    expect(mcpListVerdict({ status: 2, stdout: '[]' }).ok).toBe(false);
+    expect(mcpListVerdict({ status: null, stdout: '' }).ok).toBe(false);
   });
 });
 

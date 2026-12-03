@@ -236,10 +236,11 @@ function footer(): string {
 
 /**
  * The only environment the Codex process receives. Nothing from the caller's environment is passed through.
- * `tempHome` replaces the real HOME (so dotfiles, SSH keys and shell history are not under it); the Codex login is
- * reached only through an explicit CODEX_HOME.
+ * `tempHome` replaces the real HOME (so dotfiles, SSH keys and shell history are not under it). CODEX_HOME is ONLY the
+ * queue's dedicated Codex home (Reviewer A on #2928): never the caller's CODEX_HOME and never `~/.codex`, whose
+ * config.toml can declare MCP servers that run outside the read-only sandbox.
  */
-export function minimalEnv(parent: NodeJS.ProcessEnv, tempHome?: string): NodeJS.ProcessEnv {
+export function minimalEnv(parent: NodeJS.ProcessEnv, tempHome: string, queueCodexHome: string): NodeJS.ProcessEnv {
   const keep = ['PATH', 'USER', 'LANG', 'TERM', 'TMPDIR', 'SHELL'];
   // Cast: this repo's ProcessEnv type requires NODE_ENV, which we deliberately do not pass.
   const out = {} as NodeJS.ProcessEnv;
@@ -247,16 +248,55 @@ export function minimalEnv(parent: NodeJS.ProcessEnv, tempHome?: string): NodeJS
     const v = parent[k];
     if (typeof v === 'string' && v.length > 0) out[k] = v;
   }
-  const realHome = parent.HOME;
-  if (tempHome) {
-    out.HOME = tempHome;
-    const codexHome = parent.CODEX_HOME || (realHome ? `${realHome}/.codex` : '');
-    if (codexHome) out.CODEX_HOME = codexHome;
-  } else {
-    if (realHome) out.HOME = realHome;
-    if (parent.CODEX_HOME) out.CODEX_HOME = parent.CODEX_HOME;
-  }
+  out.HOME = tempHome;
+  out.CODEX_HOME = queueCodexHome;
   return out;
+}
+
+/** The env var naming the queue's dedicated Codex home. There is no default: an unset value is a setup error. */
+export const QUEUE_CODEX_HOME_VAR = 'CODEX_LOCAL_CODEX_HOME';
+
+function normalizeDir(p: string): string {
+  return p.replace(/\/+$/, '') || '/';
+}
+
+/**
+ * The queue's Codex home, or why it cannot be used. It must be set explicitly, be an absolute path, and differ from the
+ * everyday Codex home (`$HOME/.codex` or the caller's CODEX_HOME), which is where MCP servers are normally configured.
+ */
+export function resolveQueueCodexHome(env: NodeJS.ProcessEnv): { ok: true; home: string } | { ok: false; reason: string } {
+  const raw = (env[QUEUE_CODEX_HOME_VAR] ?? '').trim();
+  if (!raw) return { ok: false, reason: `${QUEUE_CODEX_HOME_VAR} is not set. The queue needs its own Codex home with only a login and no MCP servers (see scripts/codex-local/README.md).` };
+  if (!raw.startsWith('/')) return { ok: false, reason: `${QUEUE_CODEX_HOME_VAR} must be an absolute path.` };
+  const home = normalizeDir(raw);
+  const everyday = [env.HOME ? `${normalizeDir(env.HOME)}/.codex` : '', env.CODEX_HOME ? normalizeDir(env.CODEX_HOME) : ''].filter(Boolean);
+  if (everyday.includes(home)) return { ok: false, reason: `${QUEUE_CODEX_HOME_VAR} points at your everyday Codex home (${home}); create a separate one for the queue.` };
+  return { ok: true, home };
+}
+
+/**
+ * True when a Codex config.toml mentions `mcp_servers` anywhere outside a comment (a table, a dotted key, a profile).
+ * Deliberately broad: a false positive only stops the queue, a false negative would let a tool run outside the sandbox.
+ */
+export function configDeclaresMcpServers(tomlText: string): boolean {
+  return tomlText.split(/\r?\n/).some((line) => {
+    const code = line.replace(/^\s*#.*$/, '');
+    return /mcp_servers/.test(code);
+  });
+}
+
+/**
+ * Verdict on `codex mcp list --json` run with the queue's CODEX_HOME. Only an empty JSON array passes; a non-zero exit,
+ * unparseable output or any listed server refuses (fail closed).
+ */
+export function mcpListVerdict(r: { status: number | null; stdout: string }): { ok: true } | { ok: false; reason: string } {
+  if (r.status !== 0) return { ok: false, reason: `\`codex mcp list --json\` exited with status ${r.status ?? 'none'}; update the Codex CLI or fix the queue's Codex home.` };
+  let parsed: unknown;
+  try { parsed = JSON.parse(r.stdout.trim()); } catch { return { ok: false, reason: '`codex mcp list --json` did not print JSON, so an empty server list cannot be confirmed.' }; }
+  if (!Array.isArray(parsed)) return { ok: false, reason: '`codex mcp list --json` did not print a list, so an empty server list cannot be confirmed.' };
+  if (parsed.length === 0) return { ok: true };
+  const names = parsed.map((x) => (x && typeof x === 'object' && typeof (x as { name?: unknown }).name === 'string' ? (x as { name: string }).name : '?'));
+  return { ok: false, reason: `the queue's Codex home lists ${parsed.length} MCP server(s) (${names.join(', ')}); MCP tools run outside the read-only sandbox, so the queue must have none.` };
 }
 
 /** How long a lock directory may exist with no pid file before it counts as abandoned rather than still starting. */

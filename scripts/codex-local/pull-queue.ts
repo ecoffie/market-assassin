@@ -12,15 +12,19 @@
  * in a READ-ONLY sandbox on a fresh detached worktree of origin/main (so no .env.local exists in it) with a minimal
  * environment. The script, not Codex, posts the result, after a secret scan.
  *
+ * Codex runs with the queue's OWN Codex home (env CODEX_LOCAL_CODEX_HOME, no default), never ~/.codex: MCP servers run
+ * outside the read-only sandbox, so the script refuses to start unless `codex mcp list --json` is empty for that home.
+ *
  * Exit codes: 0 nothing to do or job finished · 1 a job failed · 2 setup problem, nothing ran.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
   DEFAULT_DAILY_CAP, DONE_LABEL, FAILED_LABEL, JOB_TIMEOUT_MS, QUEUE_LABEL, REFUSED_LABEL, RUNNING_LABEL,
-  buildPrompt, collectSecretValues, dailyCapReached, formatResultComment, lockVerdict, minimalEnv, parseAllowedAuthors, planRun, refusalComment, type QueueIssue,
+  buildPrompt, collectSecretValues, configDeclaresMcpServers, dailyCapReached, formatResultComment, lockVerdict, mcpListVerdict,
+  minimalEnv, parseAllowedAuthors, planRun, refusalComment, resolveQueueCodexHome, type QueueIssue,
 } from '../../src/lib/codex-local/pull-queue';
 
 const REPO = process.env.CODEX_LOCAL_REPO || 'ecoffie/market-assassin';
@@ -60,14 +64,71 @@ function checkCodexCli(): void {
   if (!/--output-last-message/.test(help)) setupError('this Codex CLI has no `--output-last-message` option; update the CLI.');
 }
 
-/** Secret values this machine holds, read at run time: the repo's .env* files and the Codex login. Used only to withhold output. */
-function loadKnownSecrets(repoDir: string): string[] {
-  const read = (f: string): string => { try { return readFileSync(f, 'utf8'); } catch { return ''; } };
-  const envText = ['.env.local', '.env', '.env.production.local', '.env.development.local'].map((f) => read(join(repoDir, f))).join('\n');
-  const codexHome = process.env.CODEX_HOME || join(process.env.HOME ?? '', '.codex');
-  return collectSecretValues(envText, read(join(codexHome, 'auth.json')));
+/** The queue's dedicated Codex home, or a setup error. Never `~/.codex` (Reviewer A on #2928). */
+function queueCodexHome(): string {
+  const r = resolveQueueCodexHome(process.env);
+  if (!r.ok) setupError(r.reason);
+  if (!existsSync(join(r.home, 'auth.json'))) setupError(`${r.home} has no auth.json; sign the queue in once with: CODEX_HOME=${r.home} codex login`);
+  return r.home;
 }
 
+/**
+ * Why the queue must not run Codex from `cwd` with this Codex home, or null when no MCP server is configured. Two checks,
+ * both fail closed: a text scan of the config files Codex can load (the home's config.toml and a project .codex/config.toml),
+ * then `codex mcp list --json` in the exact environment and directory the job will use.
+ */
+function mcpServersProblem(codexHome: string, cwd: string): string | null {
+  for (const f of [join(codexHome, 'config.toml'), join(cwd, '.codex', 'config.toml')]) {
+    if (existsSync(f) && configDeclaresMcpServers(readFileSync(f, 'utf8'))) return `${f} mentions mcp_servers; MCP tools run outside the read-only sandbox, so the queue must have none.`;
+  }
+  const home = mkdtempSync(join(tmpdir(), 'codex-local-check-'));
+  try {
+    const r = spawnSync('codex', ['mcp', 'list', '--json'], { cwd, env: minimalEnv(process.env, home, codexHome), encoding: 'utf8', timeout: 60_000 });
+    const v = mcpListVerdict({ status: r.error ? null : r.status, stdout: r.stdout ?? '' });
+    return v.ok ? null : v.reason;
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+}
+
+/** Every check that must pass before a job is claimed. Returns the queue's Codex home. */
+function checkSetup(): string {
+  checkCodexCli();
+  const codexHome = queueCodexHome();
+  const problem = mcpServersProblem(codexHome, tmpdir());
+  if (problem) setupError(problem);
+  return codexHome;
+}
+
+/**
+ * Secret values this machine holds, read at run time: the repo's .env* files, both Codex logins (the queue's and the
+ * everyday one) and the gh token. Used only to withhold output.
+ */
+function loadKnownSecrets(repoDir: string, codexHome: string): string[] {
+  const read = (f: string): string => { try { return readFileSync(f, 'utf8'); } catch { return ''; } };
+  const envText = ['.env.local', '.env', '.env.production.local', '.env.development.local'].map((f) => read(join(repoDir, f))).join('\n');
+  let ghToken = '';
+  try { ghToken = execFileSync('gh', ['auth', 'token'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { /* not signed in that way */ }
+  const logins = [join(codexHome, 'auth.json'), join(homedir(), '.codex', 'auth.json')];
+  if (process.env.CODEX_HOME) logins.push(join(process.env.CODEX_HOME, 'auth.json'));
+  const values = new Set<string>();
+  for (const f of logins) for (const v of collectSecretValues('', read(f))) values.add(v);
+  for (const v of collectSecretValues(`${envText}\nGH_TOKEN=${ghToken}`, '{}')) values.add(v);
+  return [...values];
+}
+
+function readLockPid(dir: string): number | null {
+  try {
+    const n = Number(readFileSync(join(dir, 'pid'), 'utf8'));
+    return Number.isInteger(n) && n > 0 ? n : null;
+  } catch { return null; }
+}
+
+/**
+ * mkdir is the atomic claim. An abandoned lock is taken over by RENAMING it aside and checking, by inode, that the
+ * directory moved is the one judged abandoned. If another run replaced it in between, it is renamed back and this run
+ * exits, so two runs that both judged the old lock stale can never both proceed (Reviewer A on #2928).
+ */
 function acquireLock(): boolean {
   mkdirSync(STATE_DIR, { recursive: true });
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -76,18 +137,22 @@ function acquireLock(): boolean {
       writeFileSync(join(LOCK_DIR, 'pid'), String(process.pid));
       return true;
     } catch {
-      const pidFile = join(LOCK_DIR, 'pid');
-      let pid: number | null = null;
-      if (existsSync(pidFile)) {
-        const n = Number(readFileSync(pidFile, 'utf8'));
-        pid = Number.isInteger(n) && n > 0 ? n : null;
-      }
+      let ino: number;
+      let ageMs: number;
+      try { const st = statSync(LOCK_DIR); ino = st.ino; ageMs = Date.now() - st.mtimeMs; } catch { continue; }   // vanished: retry the mkdir
+      const pid = readLockPid(LOCK_DIR);
       let ownerAlive = false;
       if (pid !== null) { try { process.kill(pid, 0); ownerAlive = true; } catch { ownerAlive = false; } }
-      let ageMs = 0;
-      try { ageMs = Date.now() - statSync(LOCK_DIR).mtimeMs; } catch { /* the lock vanished: retry the mkdir */ }
       if (lockVerdict({ pid, ownerAlive, ageMs }) === 'busy') return false;
-      rmSync(LOCK_DIR, { recursive: true, force: true });   // abandoned; the loop retries once
+      const aside = `${LOCK_DIR}.stale-${process.pid}-${Date.now()}`;
+      try { renameSync(LOCK_DIR, aside); } catch { continue; }   // another run moved it first: retry the mkdir
+      let movedIno = -1;
+      try { movedIno = statSync(aside).ino; } catch { /* treat as a mismatch */ }
+      if (movedIno !== ino) {
+        try { renameSync(aside, LOCK_DIR); } catch { /* the owner will see its lock gone and exit at release */ }
+        return false;
+      }
+      rmSync(aside, { recursive: true, force: true });   // the abandoned lock; the loop retries the mkdir once
     }
   }
   return false;
@@ -152,6 +217,8 @@ function runUnderLock(): void {
   const cap = Number(arg('--max-per-day') || DEFAULT_DAILY_CAP);
   const allowed = parseAllowedAuthors(process.env.CODEX_LOCAL_ALLOWED_AUTHORS);
 
+  if (DRY) { const home = checkSetup(); log(`DRY: setup OK (Codex CLI flags, queue Codex home ${home}, no MCP servers)`); }
+
   const issues = listQueued();
   if (issues.length === 0) { log('no issue labelled codex-local; nothing to do'); return; }
 
@@ -171,7 +238,7 @@ function runUnderLock(): void {
   if (dailyCapReached(readRuns(), new Date(), cap)) { log(`daily cap of ${cap} reached; leaving #${issue.number} queued`); return; }
   if (DRY) { log(`DRY: would run #${issue.number} (${plan.next.spec.tier}, ${plan.next.spec.mode}): ${issue.title}`); return; }
 
-  checkCodexCli();
+  const codexHome = checkSetup();   // refuses before the job is claimed: CLI flags, the queue's own Codex home, no MCP servers
   const startedAt = new Date();
   let worktree = '';
   let tempHome = '';
@@ -189,9 +256,11 @@ function runUnderLock(): void {
 
     const outFile = join(mkdtempSync(join(tmpdir(), 'codex-local-out-')), 'last-message.txt');
     tempHome = mkdtempSync(join(tmpdir(), 'codex-local-home-'));
-    const knownSecrets = loadKnownSecrets(repoDir);
+    const mcpProblem = mcpServersProblem(codexHome, worktree);   // again, in the job's own directory (a project .codex/ config)
+    if (mcpProblem) throw new Error(`refused before Codex ran: ${mcpProblem}`);
+    const knownSecrets = loadKnownSecrets(repoDir, codexHome);
     const r = spawnSync('codex', ['exec', '--sandbox', 'read-only', '-C', worktree, '--output-last-message', outFile, buildPrompt(issue)], {
-      env: minimalEnv(process.env, tempHome), encoding: 'utf8', timeout: JOB_TIMEOUT_MS, maxBuffer: 32 * 1024 * 1024,
+      env: minimalEnv(process.env, tempHome, codexHome), encoding: 'utf8', timeout: JOB_TIMEOUT_MS, maxBuffer: 32 * 1024 * 1024,
     });
     const finishedAt = new Date();
     const timedOut = (r.error as NodeJS.ErrnoException | undefined)?.code === 'ETIMEDOUT';
