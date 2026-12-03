@@ -1,0 +1,144 @@
+import { describe, expect, it } from 'vitest';
+import {
+  THRESHOLDS, asksForChanges, evaluate, formatNudge, formatSummary, handoffTime, inPipeline, isReviewAtHead, laneOf,
+  marker, nudgeKey, recentlyNudged, recordNudge, reviewerFor, shouldNudge, type Finding, type WatchComment, type WatchPr,
+} from './rules';
+
+const NOW = new Date('2026-12-03T20:00:00Z');
+const HEAD = '9ab9c08c6bfced50497de704e524de62d18efebb';
+const iso = (hoursAgo: number) => new Date(NOW.getTime() - hoursAgo * 3_600_000).toISOString();
+let id = 1;
+const c = (hoursAgo: number, body: string): WatchComment => ({ id: id++, createdAt: iso(hoursAgo), body });
+
+function pr(over: Partial<WatchPr> = {}): WatchPr {
+  return { number: 100, title: 'Report links expire', draft: false, headSha: HEAD, labels: ['lane:data'], updatedAt: iso(1), comments: [], ...over };
+}
+const handoff = (h: number) => c(h, `Max — ready for review.\n- Head: \`${HEAD}\``);
+const review = (h: number, text = 'PASS') => c(h, `## Independent review (Grok datacore)\nHead \`${HEAD.slice(0, 8)}\`. ${text}`);
+
+describe('helpers', () => {
+  it('reads the lane label and the expected reviewer', () => {
+    expect(laneOf(['x', 'lane:mrr-ask'])).toBe('lane:mrr-ask');
+    expect(laneOf(['x'])).toBeNull();
+    expect(reviewerFor('lane:data')).toBe('Grok datacore');
+    expect(reviewerFor('lane:mrr-ask')).toBe('Grok MRR');
+    expect(reviewerFor(null)).toBe('Max');
+  });
+  it('recognises a handoff only when it opens addressed to Max', () => {
+    expect(handoffTime(pr({ comments: [c(5, 'Max — ready'), c(2, 'Max - ready again')] }))).toBe(iso(2));
+    expect(handoffTime(pr({ comments: [c(5, 'I told Max — ready')] }))).toBeNull();
+  });
+  it('recognises a review only at the CURRENT head', () => {
+    expect(isReviewAtHead(review(1), HEAD)).toBe(true);
+    expect(isReviewAtHead(c(1, `## Independent review\nHead \`deadbeef\``), HEAD)).toBe(false);
+    expect(isReviewAtHead(c(1, `looks fine ${HEAD.slice(0, 8)}`), HEAD)).toBe(false);
+  });
+  it('detects a request for changes', () => {
+    expect(asksForChanges(c(1, 'Verdict: NEEDS CHANGES'))).toBe(true);
+    expect(asksForChanges(c(1, '### Required before merge'))).toBe(true);
+    expect(asksForChanges(c(1, 'PASS'))).toBe(false);
+  });
+});
+
+describe('inPipeline (the old backlog stays out)', () => {
+  it('excludes drafts, no-watch, stale and unlabelled PRs with no handoff', () => {
+    expect(inPipeline(pr({ draft: true }), NOW)).toBe(false);
+    expect(inPipeline(pr({ labels: ['lane:data', 'no-watch'] }), NOW)).toBe(false);
+    expect(inPipeline(pr({ updatedAt: iso(24 * 8) }), NOW)).toBe(false);
+    expect(inPipeline(pr({ labels: [] }), NOW)).toBe(false);
+  });
+  it('includes a lane-labelled PR, or an unlabelled one that has a handoff', () => {
+    expect(inPipeline(pr(), NOW)).toBe(true);
+    expect(inPipeline(pr({ labels: [], comments: [handoff(2)] }), NOW)).toBe(true);
+  });
+});
+
+describe('evaluate', () => {
+  it('flags a lane PR with no review at its head after 4 hours, and names the lane reviewer', () => {
+    const f = evaluate(pr({ comments: [handoff(5)] }), NOW);
+    expect(f).toHaveLength(1);
+    expect(f[0]).toMatchObject({ rule: 'ready-unreviewed', who: 'Grok datacore', lane: 'lane:data' });
+  });
+  it('stays quiet inside 4 hours and once the head has a review', () => {
+    expect(evaluate(pr({ comments: [handoff(3)] }), NOW)).toEqual([]);
+    expect(evaluate(pr({ comments: [handoff(9), review(2)] }), NOW)).toEqual([]);
+  });
+  it('a review of an OLDER head does not count: a new push restarts the wait from the new handoff', () => {
+    const oldReview = c(20, '## Independent review\nHead `deadbeef` PASS');
+    expect(evaluate(pr({ comments: [oldReview, handoff(5)] }), NOW)[0]?.rule).toBe('ready-unreviewed');
+    expect(evaluate(pr({ comments: [oldReview, handoff(1)] }), NOW)).toEqual([]);
+  });
+  it('flags a ready PR with no lane label after 1 hour, addressed to Max', () => {
+    const f = evaluate(pr({ labels: [], comments: [handoff(2)] }), NOW);
+    expect(f).toHaveLength(1);
+    expect(f[0]).toMatchObject({ rule: 'no-lane-label', who: 'Max' });
+    expect(evaluate(pr({ labels: [], comments: [handoff(0.5)] }), NOW)).toEqual([]);
+  });
+  it('flags a review that asked for changes 24 hours ago with no later handoff', () => {
+    const asked = review(30, 'NEEDS CHANGES: fix the label.');
+    const f = evaluate(pr({ comments: [handoff(40), asked] }), NOW);
+    expect(f.map((x) => x.rule)).toEqual(['required-change-open']);
+    expect(f[0].who).toBe('the builder');
+  });
+  it('a new handoff after the review answers the request for changes', () => {
+    const asked = review(30, 'NEEDS CHANGES');
+    expect(evaluate(pr({ comments: [handoff(40), asked, handoff(10)] }), NOW).map((x) => x.rule)).not.toContain('required-change-open');
+  });
+  it('requested changes under 24 hours old are not flagged', () => {
+    expect(evaluate(pr({ comments: [handoff(30), review(10, 'NEEDS CHANGES')] }), NOW)).toEqual([]);
+  });
+  it('flags nothing for a draft or a no-watch PR even when stale', () => {
+    expect(evaluate(pr({ draft: true, comments: [handoff(50)] }), NOW)).toEqual([]);
+    expect(evaluate(pr({ labels: ['lane:data', 'no-watch'], comments: [handoff(50)] }), NOW)).toEqual([]);
+  });
+});
+
+describe('nudge pacing', () => {
+  const f: Finding = { rule: 'ready-unreviewed', pr: 100, title: 't', head: HEAD.slice(0, 8), ageHours: 5, lane: 'lane:data', who: 'Grok datacore', detail: 'd' };
+  it('nudges first, then waits 6 hours, then stops after 3', () => {
+    let s = {};
+    expect(shouldNudge(f, s, NOW)).toBe(true);
+    s = recordNudge(f, s, NOW);
+    expect(shouldNudge(f, s, new Date(NOW.getTime() + 3 * 3_600_000))).toBe(false);
+    expect(shouldNudge(f, s, new Date(NOW.getTime() + 7 * 3_600_000))).toBe(true);
+    s = recordNudge(f, s, new Date(NOW.getTime() + 7 * 3_600_000));
+    s = recordNudge(f, s, new Date(NOW.getTime() + 14 * 3_600_000));
+    expect(shouldNudge(f, s, new Date(NOW.getTime() + 100 * 3_600_000))).toBe(false);
+  });
+  it('a new head is a new key, so it can nudge again', () => {
+    const s = recordNudge(f, {}, NOW);
+    expect(nudgeKey({ ...f, head: 'newhead1' })).not.toBe(nudgeKey(f));
+    expect(shouldNudge({ ...f, head: 'newhead1' }, s, NOW)).toBe(true);
+  });
+  it('a lost state file cannot cause a repeat inside the window (marker in the PR comments)', () => {
+    const posted = c(2, `Max — pipeline watch\n${marker(f)}`);
+    expect(recentlyNudged(pr({ comments: [posted] }), f, NOW)).toBe(true);
+    expect(recentlyNudged(pr({ comments: [c(8, marker(f))] }), f, NOW)).toBe(false);
+  });
+});
+
+describe('formatting', () => {
+  const f: Finding = { rule: 'no-lane-label', pr: 7, title: 'a | b', head: 'abcd1234', ageHours: 3.5, lane: null, who: 'Max', detail: 'no label' };
+  it('opens addressed to Max, carries the marker, and never contains the Codex trigger text', () => {
+    const n = formatNudge([f]);
+    expect(n.startsWith('Max — pipeline watch on #7')).toBe(true);
+    expect(n).toContain(marker(f));
+    expect(n.toLowerCase()).not.toContain('@codex');
+    expect(formatSummary([f], NOW, [12]).toLowerCase()).not.toContain('@codex');
+  });
+  it('the summary says nothing is stale when it is true, and lists age and owner when not', () => {
+    expect(formatSummary([], NOW, [])).toContain('Nothing stale');
+    const s = formatSummary([f], NOW, [12]);
+    expect(s).toContain('| #7 | no-lane-label | Max | 3h |');
+    expect(s).toContain('#12');
+    expect(s).not.toContain('a | b');
+  });
+});
+
+describe('thresholds', () => {
+  it('match the numbers Eric and Max were told', () => {
+    expect(THRESHOLDS.unreviewedHours).toBe(4);
+    expect(THRESHOLDS.requiredChangeHours).toBe(24);
+    expect(THRESHOLDS.nudgeEveryHours).toBe(6);
+  });
+});
