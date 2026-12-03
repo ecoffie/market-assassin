@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { classifyAdvancement, decodeAdvancement, dodLagDays, dodLagDetail, DOD_LAG_CAP_DAYS, encodeAdvancement, type AwardsIngestAdvancement } from './advancement';
+import { ADVANCEMENT_RECORD_SINCE, classifyAdvancement, decodeAdvancement, dodLagDays, dodLagDetail, DOD_LAG_CAP_DAYS, encodeAdvancement, type AwardsIngestAdvancement } from './advancement';
 import { decodeAwardsIngestClocks, encodeAwardsIngestClocks } from './clocks';
 
 const NOV22: AwardsIngestAdvancement = {
@@ -67,12 +67,38 @@ describe('wiring', () => {
     expect(ingest).toMatch(/rowsInserted: mergePlan\.expectedRowsAfter - mergePlan\.locatedRows/);
   });
   it('the watchdog alerts on the advancement findings through the same ops alert', () => {
-    expect(watchdog).toMatch(/for \(const f of classifyAdvancement\(decodeAdvancement\(s\.notes\), new Date\(now\)\)\)/);
+    expect(watchdog).toMatch(/for \(const f of classifyAdvancement\(decodeAdvancement\(s\.notes\), new Date\(now\), decodeAwardsIngestClocks\(s\.notes\)\)\)/);
   });
 });
 
 describe('the DoD alert states what is known (today: 126 days → ~36 excess)', () => {
   it('names the expected 90-day delay and the excess', () => {
     expect(dodLagDetail('2026-07-26', 126)).toMatch(/126 days behind[\s\S]*about 36 days are excess/);
+  });
+});
+
+describe('missing_record: a stamped run that left no advancement record is never silent (Grok datacore on #2699)', () => {
+  const at = (d: string) => new Date(`${d}T12:00:00.000Z`);
+  const stamped = (mergedAt: string) => ({ mergedAt });
+  it('first stamped run after the record shipped, no record stored → missing_record (the case that was silent)', () => {
+    const f = classifyAdvancement(null, at('2026-12-07'), stamped('2026-12-06T14:40:00.000Z'));
+    expect(f.map((x) => x.code)).toEqual(['missing_record']);
+    expect(f[0].detail).toMatch(/2026-12-06T14:40:00\.000Z left no advancement record \(none stored\)/);
+  });
+  it('a later stamped run whose write failed, with an older record → missing_record beside the old record\'s findings', () => {
+    const old = { ...NOV22, runAt: '2026-12-06T14:40:00.000Z', dodFrontier: '2026-11-01' };
+    const f = classifyAdvancement(old, at('2026-12-14'), stamped('2026-12-13T14:40:00.000Z'));
+    expect(f.map((x) => x.code)).toContain('missing_record');
+    expect(f.find((x) => x.code === 'missing_record')!.detail).toMatch(/latest record is from 2026-12-06T14:40:00\.000Z/);
+  });
+  it('the record written by the same run (runAt === mergedAt) → no missing_record', () => {
+    const rec = { ...NOV22, runAt: '2026-12-06T14:40:00.000Z', dodFrontier: '2026-11-01' };
+    expect(classifyAdvancement(rec, at('2026-12-07'), stamped('2026-12-06T14:40:00.000Z')).map((x) => x.code)).not.toContain('missing_record');
+  });
+  it('a stamped run before the record shipped, or no v1 clocks → no missing_record (the run predates the record)', () => {
+    expect(classifyAdvancement(null, at('2026-12-01'), stamped('2026-11-29T14:40:00.000Z'))).toEqual([]);
+    expect(Date.parse('2026-11-29T14:40:00.000Z')).toBeLessThan(Date.parse(ADVANCEMENT_RECORD_SINCE));
+    expect(classifyAdvancement(null, at('2026-12-07'), null)).toEqual([]);
+    expect(classifyAdvancement(null, at('2026-12-07'), stamped('not a date'))).toEqual([]);
   });
 });
