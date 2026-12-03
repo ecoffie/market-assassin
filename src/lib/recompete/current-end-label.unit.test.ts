@@ -3,7 +3,7 @@
  * "Coming back" / expiring-contracts output as when the work is re-solicited; the government can extend or re-solicit
  * earlier. Every surface labels it "Current period ends" with a one-line note, and never offers a re-bid estimate.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const queryMock = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/recompete/query', () => ({ queryExpiringContracts: queryMock }));
@@ -11,6 +11,10 @@ vi.mock('@/lib/recompete/query', () => ({ queryExpiringContracts: queryMock }));
 import { CURRENT_END_LABEL, CURRENT_END_NOTE, OPTIONS_RUN_TO_RULE } from './current-end-label';
 import { expiringContracts, EXPIRING_PRESENTATION } from '@/mcp/tools/expiring-contracts';
 import { buildFindPresentation, HOST_RULES_FIND_FIRST_VALUE, FIND_FIRST_VALUE_SECTIONS } from '@/lib/opportunities/find-opportunities';
+
+// The window below is fixture data; freeze `Date` (only) so it never drifts toward "now".
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-12-02T12:00:00Z')); });
+afterEach(() => { vi.useRealTimers(); });
 
 const WINDOW = { after: '2026-12-02', through: '2028-06-02', as_of: '2026-12-02', months: 18 };
 const row = {
