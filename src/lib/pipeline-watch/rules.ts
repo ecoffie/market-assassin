@@ -81,6 +81,8 @@ const hours = (from: string, now: Date): number => (now.getTime() - new Date(fro
 
 /** A "Max —" handoff: the builder's completion comment, addressed to the release controller. */
 export function isHandoff(c: WatchComment): boolean {
+  // The watcher's own nudge opens with "Max —" too; it carries a hidden marker and is never a builder's handoff.
+  if (c.body.includes('<!-- pipeline-watch:')) return false;
   return /^\s*max\s*[—–-]/i.test(c.body);
 }
 
@@ -93,8 +95,11 @@ function shortSha(sha: string): string {
   return sha.slice(0, 8).toLowerCase();
 }
 
+/** A review opens with a heading: "## Independent review (...)" or Max's "## Max: ...". An assignment or handoff that merely quotes the words and the SHA is not one. */
+const REVIEW_HEADING = /^\s*#{1,3}\s*(?:independent review|max:)/i;
+
 export function isReviewAtHead(c: WatchComment, headSha: string): boolean {
-  return /independent review/i.test(c.body) && c.body.toLowerCase().includes(shortSha(headSha));
+  return REVIEW_HEADING.test(c.body) && c.body.toLowerCase().includes(shortSha(headSha));
 }
 
 export function latestReviewAtHead(pr: WatchPr): WatchComment | null {
@@ -102,8 +107,11 @@ export function latestReviewAtHead(pr: WatchPr): WatchComment | null {
   return rs.length ? rs[rs.length - 1] : null;
 }
 
+const CHANGES_VERDICT = /(?:^|\n)\s*(?:#{1,3}\s*[^\n]*|[*_]*verdict[*_]*\s*:?\s*[*_]*\s*[^\n]*?)\b(?:needs changes|needs work|changes requested|blocked)\b/i;
+
+/** True only for an explicit verdict (a heading or a Verdict line saying needs changes / blocked), never for "no required changes". */
 export function asksForChanges(c: WatchComment): boolean {
-  return /needs changes|required before merge|required change/i.test(c.body);
+  return CHANGES_VERDICT.test(c.body);
 }
 
 export interface CodexState {

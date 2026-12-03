@@ -11,6 +11,8 @@ A deterministic check (no model) for the gaps between agents. It runs on the own
 | `required-change-open` | a review asked for changes 24 hours ago and no new "Max —" handoff has answered it | the builder |
 | `codex-unresolved` | Codex Cloud completed a review of the CURRENT head, its machine-readable status says it has unresolved findings, and 4 hours have passed with no newer "Max —" handoff that mentions Codex | the builder |
 
+**Known limitation:** with no "Max —" handoff comment, the waiting clock falls back to the PR's last update, so any push, comment or label resets it (the watcher's own nudge never counts as a handoff). A handoff comment gives a precise clock.
+
 Only PRs that entered the pipeline are watched: not a draft, updated in the last 7 days, no `no-watch` label, and either a
 lane label or a "Max —" handoff comment. The old backlog is out of scope. Production serving main and stale-PR triage
 are separate monitors. The watcher also lists Codex Local pull-queue jobs stuck in `codex-local-running` over 30 minutes.

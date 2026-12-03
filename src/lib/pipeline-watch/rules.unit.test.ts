@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CODEX_BOT, THRESHOLDS, asksForChanges, codexAnswered, evaluate, formatNudge, formatSummary, handoffTime, inPipeline, isReviewAtHead, laneOf, latestCodexState,
+  CODEX_BOT, THRESHOLDS, asksForChanges, codexAnswered, evaluate, isHandoff, formatNudge, formatSummary, handoffTime, inPipeline, isReviewAtHead, laneOf, latestCodexState,
   marker, nudgeKey, recentlyNudged, recordNudge, reviewerFor, shouldNudge, type Finding, type WatchComment, type WatchPr,
 } from './rules';
 
@@ -34,8 +34,9 @@ describe('helpers', () => {
     expect(isReviewAtHead(c(1, `looks fine ${HEAD.slice(0, 8)}`), HEAD)).toBe(false);
   });
   it('detects a request for changes', () => {
-    expect(asksForChanges(c(1, 'Verdict: NEEDS CHANGES'))).toBe(true);
-    expect(asksForChanges(c(1, '### Required before merge'))).toBe(true);
+    expect(asksForChanges(c(1, '**Verdict:** NEEDS CHANGES'))).toBe(true);
+    expect(asksForChanges(c(1, '## Max: re-review NEEDS CHANGES at abcd1234'))).toBe(true);
+    expect(asksForChanges(c(1, '**Verdict:** BLOCKED'))).toBe(true);
     expect(asksForChanges(c(1, 'PASS'))).toBe(false);
   });
 });
@@ -75,17 +76,17 @@ describe('evaluate', () => {
     expect(evaluate(pr({ labels: [], comments: [handoff(0.5)] }), NOW)).toEqual([]);
   });
   it('flags a review that asked for changes 24 hours ago with no later handoff', () => {
-    const asked = review(30, 'NEEDS CHANGES: fix the label.');
+    const asked = review(30, '\n**Verdict:** NEEDS CHANGES');
     const f = evaluate(pr({ comments: [handoff(40), asked] }), NOW);
     expect(f.map((x) => x.rule)).toEqual(['required-change-open']);
     expect(f[0].who).toBe('the builder');
   });
   it('a new handoff after the review answers the request for changes', () => {
-    const asked = review(30, 'NEEDS CHANGES');
+    const asked = review(30, '\n**Verdict:** NEEDS CHANGES');
     expect(evaluate(pr({ comments: [handoff(40), asked, handoff(10)] }), NOW).map((x) => x.rule)).not.toContain('required-change-open');
   });
   it('requested changes under 24 hours old are not flagged', () => {
-    expect(evaluate(pr({ comments: [handoff(30), review(10, 'NEEDS CHANGES')] }), NOW)).toEqual([]);
+    expect(evaluate(pr({ comments: [handoff(30), review(10, '\n**Verdict:** NEEDS CHANGES')] }), NOW)).toEqual([]);
   });
   it('flags nothing for a draft or a no-watch PR even when stale', () => {
     expect(evaluate(pr({ draft: true, comments: [handoff(50)] }), NOW)).toEqual([]);
@@ -183,5 +184,37 @@ describe('codex-unresolved', () => {
   it('uses the in-place edit time, so a re-reviewed summary restarts the wait', () => {
     const edited: WatchComment = { ...codex(20, state(HEAD, 'true')), updatedAt: iso(1) };
     expect(evaluate(withCodex([edited]), NOW).map((x) => x.rule)).not.toContain('codex-unresolved');
+  });
+});
+
+describe('false positives found in review of #2929', () => {
+  it('the watcher\'s own nudge is never a handoff, so it cannot answer a request for changes or reset a clock', () => {
+    const nudge = c(1, 'Max — pipeline watch on #100 (t):\n\n- **required-change-open**: x\n<!-- pipeline-watch:required-change-open:100:9ab9c08c -->');
+    expect(isHandoff(nudge)).toBe(false);
+    const p = pr({ comments: [handoff(40), review(30, '\n**Verdict:** NEEDS CHANGES'), nudge] });
+    expect(evaluate(p, NOW).map((x) => x.rule)).toContain('required-change-open');
+    expect(handoffTime(pr({ comments: [handoff(9), nudge] }))).toBe(iso(9));
+  });
+  it('an assignment or handoff that quotes the review heading and the SHA is not a review', () => {
+    const assignment = c(5, `Assignment for Grok MRR — review at head \`${HEAD}\`: post \`## Independent review (Grok MRR)\` naming that head.`);
+    expect(isReviewAtHead(assignment, HEAD)).toBe(false);
+    expect(evaluate(pr({ comments: [handoff(9), assignment] }), NOW).map((x) => x.rule)).toContain('ready-unreviewed');
+  });
+  it('real review headings count: Independent review, and Max\'s "## Max:" form', () => {
+    expect(isReviewAtHead(c(1, `## Independent review (Grok datacore)\nHead \`${HEAD}\``), HEAD)).toBe(true);
+    expect(isReviewAtHead(c(1, `## Max: HIGH-A review PASS WITH NITS at ${HEAD}`), HEAD)).toBe(true);
+  });
+  it('an approving review that says "no required changes" does not open required-change-open', () => {
+    const approve = c(30, `## Independent review (Grok MRR)\nHead \`${HEAD}\`\n**Verdict: APPROVE**\n### Required changes\nNone. No required changes. The template asks for numbered required changes.`);
+    expect(asksForChanges(approve)).toBe(false);
+    expect(evaluate(pr({ comments: [handoff(40), approve] }), NOW).map((x) => x.rule)).not.toContain('required-change-open');
+  });
+  it('with two Codex summaries the newest by edit time wins, not the newest by creation', () => {
+    const state2 = (u: string) => `<!-- codex-review-state:v1 &#123;"code_review":{"commit_sha":"${HEAD}","has_any_findings":true,"has_unresolved_findings":${u},"status":"completed"},"security_review":{"commit_sha":null,"has_any_findings":null,"has_unresolved_findings":null,"status":null}&#125; -->`;
+    const oldButEdited: WatchComment = { ...c(11, state2('false')), author: CODEX_BOT, updatedAt: iso(1) };
+    const newerUnedited: WatchComment = { ...c(6, state2('true')), author: CODEX_BOT };
+    const p = pr({ comments: [handoff(30), review(10), oldButEdited, newerUnedited] });
+    expect(latestCodexState(p)?.hasUnresolved).toBe(false);
+    expect(evaluate(p, NOW).map((x) => x.rule)).not.toContain('codex-unresolved');
   });
 });
