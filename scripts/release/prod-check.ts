@@ -61,8 +61,8 @@ async function runCheck(c: Check): Promise<{ fails: string[]; unverified: string
 
 /**
  * Confirm getmindy.ai is serving a build that contains main's latest commit.
- * Exit 0 match or deferred (main is younger than 20 minutes and a deploy may still be building).
- * Exit 1 mismatch. Exit 2 unknown (the serving commit could not be read). Exit 4 firewall.
+ * Exit 0 match. Exit 3 deferred (main is younger than 20 minutes and a deploy may still be building; the
+ * workflow treats 3 as green). Exit 1 mismatch. Exit 2 unknown (the serving commit could not be read). Exit 4 firewall.
  * Unknown and firewall are not a mismatch.
  */
 async function servesMain(): Promise<number> {

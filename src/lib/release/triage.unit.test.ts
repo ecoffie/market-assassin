@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { classifyOpenPr, filesAlreadyOnMain, issueRefs, mergeableFromDetail, orderTriage, type TriageInput } from './triage';
+import { classifyOpenPr, filesAlreadyOnMain, issueRefs, mergeableFromDetail, orderTriage, referencedIssueState, type TriageInput } from './triage';
 
-const NOW = Date.parse('2026-12-01T00:00:00Z');
+const FIXED_NOW = new Date('2026-12-01T00:00:00Z');   // injected into classifyOpenPr; the clock is never read
+const NOW = FIXED_NOW.getTime();
 const day = (n: number) => new Date(NOW - n * 86_400_000).toISOString();
 const pr = (over: Partial<TriageInput> = {}): TriageInput => ({
   number: 1, title: 't', draft: false, headDate: day(1), updatedAt: day(1), mergeable: true, files: ['src/lib/a.ts'], identicalOnMain: false, referencedIssues: [], ...over,
@@ -45,5 +46,18 @@ describe('open PR triage', () => {
     ]);
     expect(rows.map((r) => r.number)).toEqual([9, 2]);
     expect(issueRefs('Fixes #12 and closes #3. See #99.')).toEqual([12, 3]);
+  });
+});
+
+describe('referencedIssueState (Reviewer A nit on #2891: a referenced number can be a pull request)', () => {
+  it('an issue reports its state; a pull request is not an issue', () => {
+    expect(referencedIssueState({ state: 'closed' })).toBe('closed');
+    expect(referencedIssueState({ state: 'open' })).toBe('open');
+    expect(referencedIssueState({ state: 'closed', pull_request: { url: 'x' } })).toBeNull();
+    expect(referencedIssueState(null)).toBeNull();
+  });
+  it('a closed referenced PR therefore never marks a PR superseded', () => {
+    const refs = [referencedIssueState({ state: 'closed', pull_request: {} })].filter((s) => s !== null);
+    expect(refs).toEqual([]);
   });
 });

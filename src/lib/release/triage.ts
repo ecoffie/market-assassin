@@ -27,7 +27,7 @@ export interface TriageInput {
    * This is content identity, not a three-dot diff: a squash that landed the same bytes still counts.
    */
   identicalOnMain: boolean;
-  /** Issues this PR references with Fixes/Closes/Resolves. */
+  /** Issues (never pull requests) this PR references with Fixes/Closes/Resolves. */
   referencedIssues: Array<{ number: number; state: 'open' | 'closed' }>;
 }
 
@@ -75,9 +75,23 @@ export function filesAlreadyOnMain(files: Array<{ status: string; headSha: strin
   });
 }
 
+/**
+ * Numbers after a GitHub closing keyword (fix/fixes/fixed, close/closes/closed, resolve/resolves/resolved), anywhere in
+ * the body, the same rule GitHub uses to link them. So prose such as "this fixed #123" counts too. A number may be a
+ * pull request; the caller drops those with referencedIssueState, so a closed PR never marks this one superseded.
+ */
 export function issueRefs(body: string | null): number[] {
   if (!body) return [];
   const ids = new Set<number>();
   for (const m of body.matchAll(/\b(?:fix(?:es|ed)?|close[sd]?|resolve[sd]?)\s+#(\d+)\b/gi)) ids.add(Number(m[1]));
   return [...ids];
+}
+
+/**
+ * State of a referenced number for the superseded rule. GitHub's issues endpoint also returns pull requests (with a
+ * `pull_request` key); those are not issues and return null, so a closed referenced PR never marks a PR superseded.
+ */
+export function referencedIssueState(payload: { state?: string; pull_request?: unknown } | null | undefined): 'open' | 'closed' | null {
+  if (!payload || payload.pull_request !== undefined) return null;
+  return payload.state === 'closed' ? 'closed' : 'open';
 }

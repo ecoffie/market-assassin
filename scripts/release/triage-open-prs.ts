@@ -7,7 +7,7 @@
  * or a rename's new path matches and the old path is gone, or a Fixes/Closes/Resolves issue is closed.
  * Blob identity comes from one recursive tree of main. An unreadable tree is unknown, not "not on main".
  */
-import { classifyOpenPr, filesAlreadyOnMain, issueRefs, mergeableFromDetail, orderTriage, type MainBlob, type TriageClass, type TriageInput } from '../../src/lib/release/triage';
+import { classifyOpenPr, filesAlreadyOnMain, issueRefs, mergeableFromDetail, orderTriage, referencedIssueState, type MainBlob, type TriageClass, type TriageInput } from '../../src/lib/release/triage';
 import { REPO, gh } from './lib/production';
 
 interface Listed { number: number; title: string; draft: boolean; updated_at: string; body: string | null; head: { sha: string } }
@@ -15,7 +15,7 @@ interface Detail { mergeable: boolean | null }
 interface Commit { commit: { committer: { date: string } | null } }
 interface PrFile { filename: string; sha: string; status: string; previous_filename?: string }
 interface GitTree { truncated?: boolean; tree?: Array<{ path: string; sha: string; type: string }> }
-interface Issue { state: string }
+interface Issue { state: string; pull_request?: unknown }
 
 const LABEL: Record<TriageClass, string> = {
   conflicting: 'Conflicting with main',
@@ -77,12 +77,13 @@ async function one(listed: Listed, tree: Map<string, string> | null): Promise<Tr
     previousSha: f.status === 'renamed' ? (f.previous_filename ? presence(tree, f.previous_filename) : 'unknown' as const) : undefined,
   }));
   const refs = issueRefs(listed.body);
-  const issues = await mapPool(refs, async (n) => {
+  const looked = await mapPool(refs, async (n) => {
     try {
-      const issue = await gh<Issue>(`repos/${REPO}/issues/${n}`);
-      return { number: n, state: issue.state === 'closed' ? 'closed' as const : 'open' as const };
-    } catch { return { number: n, state: 'open' as const }; }
+      const state = referencedIssueState(await gh<Issue>(`repos/${REPO}/issues/${n}`));
+      return state === null ? null : { number: n, state };
+    } catch { return { number: n, state: 'open' as const }; }   // unreadable counts as open: never superseded by a failed read
   });
+  const issues = looked.filter((x): x is { number: number; state: 'open' | 'closed' } => x !== null);
   return {
     number: listed.number, title: listed.title, draft: listed.draft,
     headDate: commit.commit.committer?.date ?? listed.updated_at,
