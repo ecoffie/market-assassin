@@ -542,6 +542,22 @@ export const GALLERY_ITEMS: GalleryItem[] = [
     },
   },
   {
+    id: 'resume-capability-statement',
+    category: 'win',
+    title: 'A capability statement from your resume',
+    result:
+      "No company past performance yet? Paste your resume and get a draft capability statement. Relevant work you did at a past or current job can be shown as your key people's experience, which agencies may consider when they rate past performance (FAR 15.305(a)(2)(iii)). Always say where you did the work.",
+    docTitle: 'Capability statement · from a resume',
+    preview: {
+      kind: 'doc',
+      heading: 'Key personnel experience',
+      paragraphs: [
+        'Founder: led a 10-person IT help desk for a federal health client while at a former employer, 2019 to 2024.',
+        'Company past performance: none yet. The work above is the founder’s, listed with where it was done.',
+      ],
+    },
+  },
+  {
     id: 'price-to-win',
     category: 'win',
     title: 'A price-to-win sheet',
@@ -750,6 +766,7 @@ export const GALLERY_STARTERS = [
   'Who is the small business liaison at each prime',
   'Give me a one-pager on VA Sunshine Healthcare: what',
   'Write past performance summaries from my federal award',
+  'Build my capability statement from my resume. I have',
   'What does the government pay per hour for a site',
   'Build me a capture plan for the Robins AFB grounds',
   'Draft my response to this sources sought notice from',
