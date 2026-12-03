@@ -75,6 +75,10 @@ export function SettingsActionCard({ action, email, onOpenSettings }: {
 
   const undo = useCallback(async () => {
     if (phase.k !== 'done' || !phase.undo) return;
+    // The restore values belong to the account that applied the change. If a coach has since switched into a
+    // client workspace (another tab), `authedFetch` would send the client's workspace header and the restore
+    // would overwrite the CLIENT's alert row with the coach's values: check at click time, like `run`.
+    if (activeWorkspaceFor(email)) { setPhase({ k: 'coach' }); return; }
     const line = phase.line;
     setPhase({ k: 'undoing', line });
     const ok = await postEmailSettings(authedFetch, email, phase.undo);
