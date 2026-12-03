@@ -1,0 +1,74 @@
+/**
+ * #2398 review fixes.
+ * - Agent 4 (REQUIRED): invalid input must never be charged. classifyBillingOutcome reads only
+ *   `_meta.validation_error`; the tool used to set it on the result's top level only, so a bad NAICS, state or
+ *   fiscal-year range fell through to `billable_no_result` and cost 5 credits.
+ * - Agent 4 (recommended): when both small-business series fail, the answer has no small-business data and is not billed.
+ * - Max (NEEDS WORK): a returned row with a null amount is UNKNOWN for that year, never $0.
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+// The tool's 12h cache is a database: pass straight through.
+vi.mock('@/lib/mcp/external-cache', () => ({
+  withCache: async (_api: string, _key: unknown, _ttl: number, fetcher: () => Promise<unknown>) => ({ value: await fetcher(), fromCache: false }),
+}));
+
+import { naicsSpendingByYear } from './naics-spending-by-year';
+import { classifyBillingOutcome } from '@/lib/mcp/credit-integrity';
+import { getNaicsSpendingByYear } from '@/lib/usaspending/naics-spending-by-year';
+
+const NOW = new Date('2026-11-22T00:00:00Z');
+
+function stubFetch(byKind: Record<'total' | 'sb' | 'aside', Array<[number, number | null]> | 'fail'>) {
+  const calls: unknown[] = [];
+  const f = vi.fn(async (_url: string, init: { body: string }) => {
+    const filters = JSON.parse(init.body).filters;
+    calls.push(filters);
+    const kind = filters.recipient_type_names ? 'sb' : filters.set_aside_type_codes ? 'aside' : 'total';
+    const spec = byKind[kind as 'total' | 'sb' | 'aside'];
+    if (spec === 'fail') return { ok: false, status: 500, json: async () => ({}) };
+    return { ok: true, status: 200, json: async () => ({ results: spec.map(([fy, amt]) => ({ aggregated_amount: amt, time_period: { fiscal_year: String(fy) } })) }) };
+  });
+  return { f, calls };
+}
+
+describe('invalid input is never charged (Agent 4, REQUIRED)', () => {
+  beforeEach(() => { vi.unstubAllGlobals(); });
+
+  it.each([
+    ['a bad NAICS', { naics: 'abc' }],
+    ['a bad state', { naics: '541512', state: 'Atlantis' }],
+    ['a fiscal-year range that is too wide', { naics: '541512', from_fy: 2009, to_fy: 2026 }],
+  ])('%s → nonbillable_invalid_input, with validation_error in _meta', async (_label, input) => {
+    const { f } = stubFetch({ total: [], sb: [], aside: [] });
+    vi.stubGlobal('fetch', f);
+    const r = await naicsSpendingByYear(input as never);
+    expect(r._meta.validation_error).toBeTruthy();
+    expect(r.validation_error).toBe(r._meta.validation_error);
+    expect(classifyBillingOutcome(r)).toBe('nonbillable_invalid_input');
+    expect(f).not.toHaveBeenCalled(); // nothing was fetched for invalid input
+  });
+});
+
+describe('both small-business series failed → not billed (Agent 4, recommended)', () => {
+  it('sets billing_outcome nonbillable_system_failure', async () => {
+    const { f } = stubFetch({ total: [[2025, 1000], [2026, 2000]], sb: 'fail', aside: 'fail' });
+    vi.stubGlobal('fetch', f);
+    const r = await naicsSpendingByYear({ naics: '541512', from_fy: 2025, to_fy: 2026 } as never);
+    expect(r._meta.billing_outcome).toBe('nonbillable_system_failure');
+    expect(classifyBillingOutcome(r)).toBe('nonbillable_system_failure');
+    vi.unstubAllGlobals();
+  });
+});
+
+describe('a returned row with a null amount is unknown, never $0 (Max, NEEDS WORK)', () => {
+  it('the year is null and the totals are null; an absent year stays a real $0', async () => {
+    const { f } = stubFetch({ total: [[2025, null], [2026, 2000]], sb: [[2025, 100], [2026, 500]], aside: [[2026, 200]] });
+    const r = await getNaicsSpendingByYear({ naics: '541512', from_fy: 2025, to_fy: 2026 }, f as unknown as typeof fetch, NOW);
+    expect(r.years[0].total_obligated).toBeNull();
+    expect(r.years[0].small_business_won_pct).toBeNull(); // no denominator → no share
+    expect(r.totals.total_obligated).toBeNull(); // one unknown year makes the sum unknown
+    expect(r.years[0].sb_set_aside_obligated).toBe(0); // set-aside series succeeded with no 2025 row: a real $0
+    expect(r.years[1].total_obligated).toBe(2000);
+  });
+});

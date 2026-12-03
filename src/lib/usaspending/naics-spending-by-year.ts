@@ -107,7 +107,7 @@ const pct = (part: number | null, whole: number | null): number | null =>
 async function overTime(
   filters: Record<string, unknown>,
   fetcher: Fetcher,
-): Promise<Map<number, number>> {
+): Promise<Map<number, number | null>> {
   const res = await fetcher(OVER_TIME_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -117,12 +117,13 @@ async function overTime(
   if (!res.ok) throw new Error(`spending_over_time → ${res.status}`);
   const j = (await res.json()) as { results?: Array<{ aggregated_amount?: number | null; time_period?: { fiscal_year?: string | number } }> };
   if (!Array.isArray(j.results)) throw new Error('spending_over_time → no results array');
-  const out = new Map<number, number>();
+  const out = new Map<number, number | null>();
   for (const r of j.results) {
     const fy = Number(r.time_period?.fiscal_year);
+    if (!Number.isFinite(fy)) continue;
     const amount = r.aggregated_amount === null || r.aggregated_amount === undefined ? NaN : Number(r.aggregated_amount);
-    // A row without a usable amount is left out (unknown), never recorded as $0.
-    if (Number.isFinite(fy) && Number.isFinite(amount)) out.set(fy, amount);
+    // A row that IS returned but carries no usable amount is UNKNOWN for that year (null), never $0 (Max, #2398).
+    out.set(fy, Number.isFinite(amount) ? amount : null);
   }
   return out;
 }
@@ -179,8 +180,13 @@ export async function getNaicsSpendingByYear(
   if (!sb) failed.push('small_business');
   if (!setAside) failed.push('set_aside');
 
-  // A succeeded call with no row for a year = real $0. A failed call = null (unknown).
-  const at = (m: Map<number, number> | null, fy: number): number | null => (m ? m.get(fy) ?? 0 : null);
+  // A failed call = null (unknown). A returned row with no amount = null (unknown). A succeeded call with NO row for a
+  // year = a real $0 (spending_over_time returns only years that have obligations).
+  const at = (m: Map<number, number | null> | null, fy: number): number | null => {
+    if (!m) return null;
+    if (!m.has(fy)) return 0; // zero-ok: succeeded series, year absent = no obligations that year
+    return m.get(fy) ?? null;
+  };
   const years: NaicsFiscalYearRow[] = [];
   for (let fy = range.from; fy <= range.to; fy++) {
     const t = at(total, fy);

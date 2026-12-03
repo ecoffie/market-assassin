@@ -49,6 +49,10 @@ export interface NaicsSpendingToolResult {
   _meta: {
     grounded: boolean;
     degraded: boolean;
+    /** Invalid input: read by classifyBillingOutcome, so it is never charged (Agent 4, #2398). */
+    validation_error?: string;
+    /** Set when every small-business series failed: the answer has no small-business data, so it is not billed. */
+    billing_outcome?: 'nonbillable_system_failure';
     from_cache: boolean;
     fiscal_years: number;
     failed_series: string[];
@@ -107,7 +111,7 @@ export async function naicsSpendingByYear(input: NaicsSpendingToolInput): Promis
     basis: {
       measure: 'Federal prime-contract obligations (award types A/B/C/D) per fiscal year (Oct 1 – Sep 30). Obligations in that year, not lifetime award values.',
       small_business_won: 'Dollars obligated to recipients USASpending classifies as small business at award time — includes small firms winning full-and-open work. Closest public proxy to SBA goaling achievement; NOT the official SBA Scorecard figure.',
-      sb_set_aside: 'Dollars awarded through a small-business set-aside code (SB, 8(a), SDVOSB, WOSB/EDWOSB, HUBZone). Always <= small_business_won in practice.',
+      sb_set_aside: 'Dollars awarded through a small-business set-aside code (SB, 8(a), SDVOSB, WOSB/EDWOSB, HUBZone). A floor: some set-aside codes (for example WOSBSS, EDWOSBSS, RSB) are not counted. Always <= small_business_won in practice.',
       naics_match: r.naics.some((c) => c.length < 6)
         ? 'Codes shorter than 6 digits include every NAICS beneath them; 6-digit codes are exact.'
         : '6-digit NAICS matched exactly (no subsector sweep).',
@@ -122,7 +126,13 @@ export async function naicsSpendingByYear(input: NaicsSpendingToolInput): Promis
       failed_series: r.failed,
     },
   };
-  if (r.validation_error) result.validation_error = r.validation_error;
+  if (r.validation_error) {
+    result.validation_error = r.validation_error;
+    // classifyBillingOutcome reads _meta.validation_error: without it, a bad NAICS / state / FY range was charged.
+    result._meta.validation_error = r.validation_error;
+  }
+  // Both small-business series failed: the answer carries no small-business data at all, so it is not billed.
+  if (r.failed.includes('small_business') && r.failed.includes('set_aside')) result._meta.billing_outcome = 'nonbillable_system_failure';
 
   if (mcpFlags.aiHint) {
     const t = r.totals;
