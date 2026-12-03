@@ -91,30 +91,40 @@ describe('defect 2 — a redirect is only issued to a serveable canonical', () =
     expect(helper.slice(helper.indexOf('catch'))).toContain('return null');
   });
 
-  const routes = [
+  // Every public contractor route resolves through the shared resolver: the profile and
+  // contracts routes since 2026-11-12, the naics/agencies tabs since 2026-11-13 (their inline,
+  // cache-only alias lookup 404'd aliases whose canonical page was live). The resolver only
+  // ever redirects to what serveableCanonical() confirmed.
+  const resolverRoutes = [
     'src/app/contractors/[slug]/page.tsx',
     'src/app/contractors/[slug]/contracts/[[...page]]/page.tsx',
     'src/app/contractors/[slug]/naics/page.tsx',
     'src/app/contractors/[slug]/agencies/page.tsx',
   ];
 
-  it.each(routes)('%s gates its redirect on serveability', (file) => {
+  it.each(resolverRoutes)('%s redirects only on the shared resolver verdict', (file) => {
     const src = code(read(file));
-    expect(src, `${file} missing`).not.toBe('');
-    expect(src).toContain('serveableCanonical(await resolveCanonicalSlug(slug))');
-    // The raw resolver must not still feed permanentRedirect directly.
-    expect(src).not.toMatch(/const canonical = await resolveCanonicalSlug\(slug\);/);
+    expect(src).toContain('resolveContractorForPage(slug)');
+    expect(src).toMatch(/resolution\.kind === 'redirect'\) permanentRedirect\(`\/contractors\/\$\{resolution\.slug\}/);
+    expect(src).not.toContain('resolveCanonicalSlug(');
   });
 
-  it('every contractor route that can redirect is covered — none left ungated', () => {
-    for (const f of routes) {
+  it('the shared resolver redirects only to a serveable canonical', () => {
+    const wiring = code(read('src/lib/seo/contractor-page-data.ts'));
+    expect(wiring).toContain('serveable: (c) => serveableCanonical(c)');
+    const resolver = code(read('src/lib/seo/contractor-resolve.ts'));
+    // Every redirect verdict is the output of deps.serveable(...), never a raw alias.
+    const redirects = resolver.match(/kind: 'redirect', slug: (\w+)/g) ?? [];
+    expect(redirects.length).toBeGreaterThanOrEqual(2);
+    for (const r of redirects) expect(r).toMatch(/slug: (cachedTarget|target)$/);
+    expect(resolver).toContain('const cachedTarget = await deps.serveable(cachedCanonical)');
+    expect(resolver).toContain('const target = await deps.serveable(canonical)');
+  });
+
+  it('no contractor route keeps an inline alias lookup of its own', () => {
+    for (const f of resolverRoutes) {
       const src = code(read(f));
-      const redirects = (src.match(/permanentRedirect\(`\/contractors\//g) ?? []).length;
-      const gated = (src.match(/serveableCanonical\(/g) ?? []).length;
-      // Each route has one alias redirect (plus /[slug] has a separate
-      // canonical_slug consolidation that is already proven serveable).
-      expect(gated, `${f}: ungated alias redirect`).toBeGreaterThanOrEqual(1);
-      expect(redirects).toBeGreaterThanOrEqual(1);
+      expect(src, `${f}: inline alias lookup`).not.toMatch(/resolveCanonicalSlug\(|serveableCanonical\(/);
     }
   });
 });

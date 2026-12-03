@@ -8,6 +8,7 @@
  *   3. success → atomic debit; failure → debit 0
  * Every outcome writes a mcp_call_log row. Free tools (get_balance) skip billing.
  */
+import { isApprovedAmbassador } from '@/lib/ambassadors/store';
 import { creditsFor, isMcpTool, isProprietaryTool, PROPRIETARY_TOOLS, runMcpTool, type McpToolContext } from './tool-registry';
 import { getBalance, debitCredits, logCall, type CallStatus } from './credits';
 import { isFreeDocumentContinuation } from './doc-continuation';
@@ -18,6 +19,7 @@ import { mcpFlags } from './flags';
 import { isProTool, isProForMcp } from './entitlements';
 import { evaluateExtractionGuard } from './extraction-guard';
 import { classifyBillingOutcome, creditsForOutcome, isBillable, preflightPaidInput } from './credit-integrity';
+import type { UnrecognizedParam } from './unknown-params';
 import { blockedOutcome, classifyCallOutcome, errorOutcome } from './call-outcome';
 import { recordPaywallAttempt, paywallMessage, RESUME_BASE } from './paywall';
 import {
@@ -26,6 +28,7 @@ import {
   type CommercialRefusal,
 } from './commercial-refusal';
 import { neutralInsufficientCreditsMessage, NEUTRAL_REQUIRES_PRO_MESSAGE } from './chatgpt-refusals';
+import { shadowEntitlement } from '@/lib/entitlements/shadow';
 
 export interface MeteredContext extends McpToolContext {
   /** The verified key id, for the call log / ledger attribution. */
@@ -38,6 +41,8 @@ export interface MeteredContext extends McpToolContext {
    * continue_url. Owner decision 2, tasks/chatgpt-plugin-path-a.md.
    */
   channel?: 'chatgpt';
+  /** Argument names the transport received that the tool does not declare (never passed to it). */
+  unrecognizedParams?: readonly UnrecognizedParam[];
 }
 
 export type MeteredError = {
@@ -67,13 +72,17 @@ export async function runMeteredTool(
     return { ok: false, error: { code: 'unknown_tool', message: `Unknown tool: ${name}` }, creditsCharged: 0 };
   }
 
-  // Per-call price, decided before anything runs: equal to the tool's credit price except a
-  // verified get_solicitation_documents continuation, which is free (doc-continuation.ts).
-  const cost = isFreeDocumentContinuation(name, args, ctx.userEmail) ? 0 : creditsFor(name);
+  // Per-call price, decided before anything runs: equal to the tool's credit price except
+  //   - a verified get_solicitation_documents continuation, which is free (doc-continuation.ts), and
+  //   - an APPROVED Mindy Ambassador (owner decision 2026-11-12: "free Pro, truly unlimited").
+  //     Their calls run and are logged like anyone's, with 0 credits charged. Approval lives in the
+  //     `ambassadors` table (src/lib/ambassadors/store.ts); a read error bills normally.
+  const ambassador = await isApprovedAmbassador(ctx.userEmail);
+  const cost = ambassador || isFreeDocumentContinuation(name, args, ctx.userEmail) ? 0 : creditsFor(name);
 
   // Credit integrity — refuse a call that cannot perform its paid job BEFORE anything
   // else (tier gate, paywall capture, payer lookup): an invalid request is not a sale.
-  const rejection = preflightPaidInput(name, args);
+  const rejection = preflightPaidInput(name, args, ctx.unrecognizedParams);
   if (rejection) {
     await logCall({ userEmail: ctx.userEmail, toolName: name, status: 'rejected_invalid_input', creditsCharged: 0, apiKeyId: ctx.apiKeyId, channel: ctx.channel, outcome: blockedOutcome('invalid_input') });
     return { ok: false, error: { code: rejection.code, message: rejection.message }, creditsCharged: 0 };
@@ -85,6 +94,7 @@ export async function runMeteredTool(
   // The `gated` log row is the upsell queue (who hit the wall = who to convert).
   if (mcpFlags.enforceTiers && isProTool(name)) {
     const pro = await isProForMcp(ctx.userEmail);
+    shadowEntitlement({ route: `mcp/${name}`, capability: 'mcp.playbook', email: ctx.userEmail, identityVerified: true, currentAllow: pro });
     if (!pro) {
       await logCall({ userEmail: ctx.userEmail, toolName: name, status: 'gated', creditsCharged: 0, apiKeyId: ctx.apiKeyId, channel: ctx.channel, outcome: blockedOutcome('requires_pro') });
       // ChatGPT channel: no saved purchase retry, no purchase copy.

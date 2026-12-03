@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { siteShareImages } from '@/lib/seo/share-image';
 import PublicShell from '@/components/public-site/PublicShell';
 import Link from 'next/link';
 
@@ -33,6 +34,14 @@ export const metadata: Metadata = {
       'Find federal contracts approaching expiration and get in front of the recompete before the solicitation drops.',
     type: 'website',
     url: 'https://getmindy.ai/recompete',
+    images: siteShareImages(),
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Federal Contract Recompetes — Find Expiring Contracts | Mindy',
+    description:
+      'Find federal contracts approaching expiration and get in front of the recompete before the solicitation drops.',
+    images: siteShareImages(),
   },
 };
 
@@ -125,7 +134,13 @@ export default function RecompeteLayout({
             </li>
           </ul>
 
-          <p className="mt-8 text-sm text-(--mp-muted)">
+          <p className="mt-8 text-(--mp-body)">
+            <Link href="/recompetes" className="text-(--mp-navy) hover:underline">
+              See the federal contracts expiring soonest →
+            </Link>
+          </p>
+
+          <p className="mt-4 text-sm text-(--mp-muted)">
             New to this?{' '}
             <Link href="/glossary" className="text-(--mp-navy) hover:underline">
               The GovCon glossary

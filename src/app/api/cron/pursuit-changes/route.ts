@@ -26,11 +26,14 @@ import { fetchAllPaged, fetchAllByKeys } from '@/lib/supabase/paged-read';
 import { createClient } from '@supabase/supabase-js';
 import { sendEmail } from '@/lib/send-email';
 import { sendViaGHL } from '@/lib/ghl/sms';
+import { suppressedPipelineIds, dropSuppressedFromDigests } from '@/lib/pipeline/side-effect-suppression';
 import {
   detectFamilyNewVersion,
   indexFamiliesByNoticeId,
   type FamilyNoticeRow,
 } from '@/lib/sam/solicitation-family';
+import { authorizeCronRequest } from '@/lib/cron/cron-request-auth';
+import { PURSUIT_CHANGES_EMAIL_CTA_URL, PURSUIT_CHANGES_SMS_LINK } from '@/lib/pipeline/pursuit-change-links';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -98,6 +101,10 @@ const BATCH_SIZE = parseInt(process.env.PURSUIT_CHANGES_BATCH_SIZE || '100', 10)
 const TIME_BUDGET_MS = 45_000; // stay well under the 60s function cap
 
 export async function GET(request: NextRequest) {
+  // Server-side authorization FIRST, before any read, write or send. Only the CRON_SECRET bearer the
+  // dispatcher sends runs this job; a caller-set header never does.
+  const auth = await authorizeCronRequest(request, { isTest: false });
+  if (!auth.ok) return auth.response;
   const startedAt = Date.now();
   const supabase = sb();
   const testEmail = request.nextUrl.searchParams.get('email');
@@ -277,7 +284,7 @@ export async function GET(request: NextRequest) {
     last_current_notice_id: s.last_current_notice_id || null,
   });
 
-  const changesByUser = new Map<string, Array<{ title: string; changes: Change[] }>>();
+  const changesByUser = new Map<string, Array<{ pursuitId: string; title: string; changes: Change[] }>>();
   let totalChanges = 0;
   let processed = 0;
 
@@ -322,7 +329,7 @@ export async function GET(request: NextRequest) {
         }))
       );
       if (!changesByUser.has(owner)) changesByUser.set(owner, []);
-      changesByUser.get(owner)!.push({ title: p.title || 'Untitled pursuit', changes });
+      changesByUser.get(owner)!.push({ pursuitId: p.id, title: p.title || 'Untitled pursuit', changes });
     }
 
     // Upsert the snapshot to the current live state. NOTE: we reuse the existing
@@ -346,6 +353,14 @@ export async function GET(request: NextRequest) {
       await supabase.from('pursuit_monitor_state').upsert(snapPayload);
     }
   }
+
+  // SCANNER-SAVE SUPPRESSION (hotfix 2026-10-06). Pursuits that a mail link scanner created (before
+  // #1845, the email save link was a GET) are recorded in pipeline_side_effect_suppressions. Their
+  // change-log rows above are still written, so the in-app badge and the pipeline stay exactly as
+  // they were; only the outbound digest (email + SMS) leaves them out. Lookup errors fail OPEN.
+  const changedIds = Array.from(changesByUser.values()).flatMap((items) => items.map((it) => it.pursuitId));
+  const { ids: suppressed } = await suppressedPipelineIds(supabase, changedIds, 'change_notifications');
+  const suppressedNotifications = dropSuppressedFromDigests(changesByUser, suppressed);
 
   // SMS opt-in: amendment/deadline changes are time-sensitive, so users who
   // turned on SMS get the same digest as a text. Owner-attributed like the
@@ -376,6 +391,7 @@ export async function GET(request: NextRequest) {
 
   // Email each affected user a digest.
   let emailsSent = 0;
+  let emailsFailed = 0;
   let smsSent = 0;
   for (const [email, items] of changesByUser) {
     const rows = items.map(it => `
@@ -388,19 +404,30 @@ export async function GET(request: NextRequest) {
         <h2 style="color:#1e293b">⚠️ Changes to your tracked pursuits</h2>
         <p style="color:#64748b;font-size:14px">Mindy detected updates on ${items.length} pursuit${items.length === 1 ? '' : 's'} you're tracking. Review before your bid.</p>
         ${rows}
-        <p style="margin-top:18px"><a href="https://getmindy.ai/app" style="background:#7c3aed;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:600">Open My Pursuits →</a></p>
+        <p style="margin-top:18px"><a href="${PURSUIT_CHANGES_EMAIL_CTA_URL}" style="background:#7c3aed;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:600">Open My Pursuits →</a></p>
       </div>`;
-    const ok = await sendEmail({
-      to: email,
-      subject: `⚠️ ${items.reduce((n, it) => n + it.changes.length, 0)} update(s) on your tracked pursuits`,
-      html,
-      emailType: 'pursuit_change_alert',
-      eventSource: 'pursuit-changes-cron',
-    });
+    // sendEmail THROWS on a Resend failure (no fallback provider since 2026-10-27). Catch per
+    // recipient so one rejected address cannot stop the digest for everyone after it. Nothing is
+    // marked emailed on a throw, so the change rows stay emailed=false and the next run retries.
+    let ok = false;
+    try {
+      ok = await sendEmail({
+        to: email,
+        subject: `⚠️ ${items.reduce((n, it) => n + it.changes.length, 0)} update(s) on your tracked pursuits`,
+        html,
+        emailType: 'pursuit_change_alert',
+        eventSource: 'pursuit-changes-cron',
+      });
+    } catch (sendError) {
+      emailsFailed++;
+      console.error(`[pursuit-changes] email failed for ${email} (left emailed=false for retry):`, sendError instanceof Error ? sendError.message : sendError);
+    }
     if (ok) {
       emailsSent++;
-      // Mark those rows emailed.
-      await supabase.from('pursuit_change_log').update({ emailed: true }).eq('user_email', email).eq('emailed', false);
+      // Mark emailed only the rows for pursuits that were actually in this digest (a suppressed
+      // pursuit's change rows stay emailed=false, which is the truth).
+      await supabase.from('pursuit_change_log').update({ emailed: true })
+        .eq('user_email', email).eq('emailed', false).in('pursuit_id', items.map((it) => it.pursuitId));
     }
 
     // SMS (opt-in): a short text with the most urgent change(s). The email is the
@@ -412,7 +439,7 @@ export async function GET(request: NextRequest) {
       const total = flat.length;
       const head = flat.slice(0, 2).join(' | ');
       const more = total > 2 ? ` (+${total - 2} more)` : '';
-      const smsBody = `Mindy: ${total} update${total === 1 ? '' : 's'} on your tracked pursuit${total === 1 ? '' : 's'}. ${head}${more}. getmindy.ai/app`;
+      const smsBody = `Mindy: ${total} update${total === 1 ? '' : 's'} on your tracked pursuit${total === 1 ? '' : 's'}. ${head}${more}. ${PURSUIT_CHANGES_SMS_LINK}`;
       const res = await sendViaGHL(phone, smsBody);
       if (res.success) {
         smsSent++;
@@ -436,12 +463,15 @@ export async function GET(request: NextRequest) {
   // skipped by the time budget. The dispatcher re-fires until remaining hits 0.
   const remainingThisRun = remaining + (pursuits.length - processed);
   return NextResponse.json({
-    success: true,
+    // A failed send is not success: the run reports it rather than claiming a clean pass.
+    success: emailsFailed === 0,
     totalMonitorable,
     processed,
     changes: totalChanges,
     emailsSent,
+    emailsFailed,
     smsSent,
+    suppressedNotifications,
     remaining: remainingThisRun,
     batchSize: BATCH_SIZE,
   });

@@ -41,13 +41,15 @@
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { applyMapFilters, parseMapFilters } from '@/lib/opportunities/map-filters';
+import { applyMapFilters, multiVal, parseMapFilters } from '@/lib/opportunities/map-filters';
 import { sendEmail } from '@/lib/send-email';
+import { savedSearchWantsOpen } from '@/lib/saved-searches/alert-scope';
+import type { SavedSearchMode } from '@/lib/saved-searches/constants';
 import { claimSend, releaseClaim, saveEvaluation } from '@/lib/saved-searches/send-claim';
 import { buildEmail } from '@/lib/alerts/saved-search-email';
 import { applyForecastFilters } from '@/lib/opportunities/map-data';
 import { toAlertRow, type ForecastRowForAlert } from '@/lib/alerts/forecast-alert-row';
-import { reportCronOutcome } from '@/lib/cron-self-report';
+import { cronOutcomeHttpStatus, reportCronOutcome } from '@/lib/cron-self-report';
 import {
   forecastCoverageNotice,
   resolveForecastEngine,
@@ -55,6 +57,7 @@ import {
   type ForecastHorizonOutcome,
 } from '@/lib/saved-searches/forecast-discovery';
 import { decideSavedSearchAlert } from '@/lib/saved-searches/alert-decision';
+import { hierarchyFilterLimitations } from '@/lib/opportunities/hierarchy-sub-agency';
 import {
   evaluateForecastWatermark,
   readForecastSnapshot,
@@ -67,10 +70,13 @@ import {
   SAVED_SEARCH_ALERT_ROW_CEILING,
   SAVED_SEARCH_ALERT_TIME_BUDGET_MS,
   runSavedSearchAlertDrain,
+  classifySendBlock,
   type SavedSearchAlertDueRow,
   type SavedSearchAlertEvalCounts,
 } from '@/lib/saved-searches/alert-drain';
 import { dueSavedSearchFrequenciesAt, isSavedSearchDueAt } from '@/lib/saved-searches';
+import { storedNaicsValidity } from '@/lib/saved-searches/stored-naics';
+import { authorizeCronRequest } from '@/lib/cron/cron-request-auth';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -115,10 +121,30 @@ export type WatermarkColumns = 'absent' | 'present' | 'unknown';
  * search into a new corpus retroactively; that is a surprise alert, not a
  * feature.
  */
+function forecastFilterUnsupported(s: SavedSearch): boolean {
+  return hierarchyFilterLimitations((s.filters || {}) as Record<string, unknown>, ['forecast']).length > 0;
+}
+
 function wantsForecasts(s: SavedSearch): boolean {
   const h = (s.filters as Record<string, unknown>)?.horizons;
   if (h && typeof h === 'object') return (h as Record<string, unknown>).forecast === true;
   return s.mode === 'forecast';
+}
+
+/**
+ * A stored filter value as the string applyForecastFilters expects.
+ *
+ * Saved searches written by the MCP/agent path store lists as JSON ARRAYS (`naics: ['492110', …]`), while
+ * the map stores comma-separated strings. applyForecastFilters calls `.trim()`, so an array threw, the whole
+ * search was reported as forecast_query_failed and never stamped (bcfb5381, every Monday from 2026-10-19).
+ * The Open half already accepts both shapes. Strings pass through UNCHANGED, so existing searches keep their
+ * exact semantics. An array is joined via multiVal, so it builds the same query as its comma-separated twin.
+ * Any other shape becomes "no filter on that field" rather than a throw (same rule as multiVal).
+ */
+function forecastFilterValue(v: unknown): string | null {
+  if (typeof v === 'string') return v;
+  if (Array.isArray(v)) return multiVal(v).join(',') || null;
+  return null;
 }
 
 /**
@@ -132,10 +158,11 @@ function wantsForecasts(s: SavedSearch): boolean {
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function fetchForecastMatches(db: any, s: SavedSearch): Promise<ForecastRowForAlert[]> {
-  const f = (s.filters || {}) as Record<string, string>;
+  const f = (s.filters || {}) as Record<string, unknown>;
   let q = db.from('agency_forecasts').select(FORECAST_COLS).limit(200);
   q = applyForecastFilters(q, {
-    q: f.q ?? null, naics: f.naics ?? null, agency: f.agency ?? null, state: f.state ?? null,
+    q: forecastFilterValue(f.q), naics: forecastFilterValue(f.naics),
+    agency: forecastFilterValue(f.agency), state: forecastFilterValue(f.state),
   });
   const { data, error } = await q.order('last_synced_at', { ascending: false });
   if (error) {
@@ -235,9 +262,23 @@ async function evaluateSavedSearch(
 ): Promise<SavedSearchAlertEvalCounts> {
   if (!isSavedSearchDueAt(s.alert_frequency, now)) return { skippedNotDue: 1 };
 
-  const doOpen = s.mode === 'open';
-  const doForecast = wantsForecasts(s);
-  if (!doOpen && !doForecast) return {};
+  // F2: the saved Open horizon is the user's instruction — a Forecast-only watch gets no Open email.
+  const doOpen = savedSearchWantsOpen(s.mode as SavedSearchMode, (s.filters || {}) as Record<string, unknown>);
+  // A filter forecasts cannot represent (Marine Corps) withholds the Forecast half instead of running it
+  // with the filter silently dropped — that would email every agency's forecasts as this watch's market.
+  const forecastLimited = wantsForecasts(s) && forecastFilterUnsupported(s);
+  const doForecast = wantsForecasts(s) && !forecastLimited;
+  if (!doOpen && !doForecast) return forecastLimited ? { forecastCoverage: 'unsupported_filter' } : {};
+
+  // STORED NAICS VALIDITY (2026-10-05). A code that is not Census 2022 matches nothing, so a search whose
+  // codes are ALL unknown "succeeds" every day with zero results — indistinguishable from a quiet market.
+  // Report it by id and write nothing (its state is preserved for a corrected search). Never drop or replace
+  // an unknown code: dropping the only code would WIDEN the search to every opportunity.
+  const { stored: storedNaics, invalid: badNaics } = storedNaicsValidity(s.filters);
+  if (badNaics.length && badNaics.length === storedNaics.length) {
+    console.error(`[saved-search-alerts] ${s.id}: every stored NAICS is unknown (${badNaics.join(',')}) — not evaluated`);
+    return { failureClass: 'invalid_saved_naics', invalidNaics: badNaics };
+  }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let opps: any[] = [];
@@ -282,12 +323,28 @@ async function evaluateSavedSearch(
       }
       profileOpts = { profileNaics: pn, profileStates: ps };
     }
-    const f = parseMapFilters((k) => savedFilters[k] ?? null, profileOpts);
+    // A stored filter the parser cannot read (sapBuyer saved as `true`, 2026-10-01) is THIS search's
+    // failure, reported by id — never an anonymous unexpected_schedule_error, and nothing is stamped, so
+    // the search's missed interval is preserved for an explicit recovery instead of silently baselined.
+    let f: ReturnType<typeof parseMapFilters>;
+    try {
+      f = parseMapFilters((k) => savedFilters[k] ?? null, profileOpts);
+    } catch (e) {
+      console.error(`[saved-search-alerts] ${s.id}: stored filters cannot be evaluated:`, (e as Error)?.message);
+      return { failureClass: 'invalid_saved_filters' };
+    }
     f.postedDays = f.postedDays || 30;
     let q = db.from('sam_opportunities').select(PIN_COLS).limit(200);
     q = applyMapFilters(q, f);
     const { data, error: qErr } = await q.order('posted_date', { ascending: false });
-    if (qErr) return { failureClass: 'opportunity_query_failed' };
+    if (qErr) {
+      // The failing search used to be anonymous: no id, no error, only a class count in cron_job_runs (recurring daily
+      // 2026-11-25..29). The detail goes to the log and the run's failedSearches list; the cron_job_runs note stays a
+      // pure class list, because the dispatcher watchdog only classifies class lists.
+      const detail = `${qErr.code ?? 'no_code'} ${qErr.message ?? ''}`.trim().slice(0, 160);
+      console.error(`[saved-search-alerts] ${s.id}: open-opportunity query failed: ${detail}`);
+      return { failureClass: 'opportunity_query_failed', failureDetail: detail };
+    }
     opps = data || [];
   }
 
@@ -352,16 +409,18 @@ async function evaluateSavedSearch(
 
   const { subject, html, text } = buildEmail(s, fresh);
   let ok = false;
+  let blockReason: string | undefined;
   try {
     ok = await sendEmail({
       to: s.user_email, subject, html, text,
       emailType: 'saved_search_alert', eventSource: 'saved_search',
+      onBlocked: (r) => { blockReason = r; },
     });
   } catch {
     return { matched: 1, sendAttempts: 1, failureClass: 'email_send_failed' };
   }
 
-  if (!ok) return { matched: 1, sendAttempts: 1, failureClass: 'email_send_rejected' };
+  if (!ok) return { matched: 1, sendAttempts: 1, failureClass: classifySendBlock(blockReason) };
 
   const cappedSeen = decision.nextSeenAfterSend;
   const stamped = await stampSearchEvaluation(db, s.id, {
@@ -458,15 +517,19 @@ async function evaluateCanonicalForecast(
 
   const { subject, html, text } = buildEmail(s, fresh, coverageNotices, { total });
   let ok = false;
+  let blockReason: string | undefined;
   try {
-    ok = await sendEmail({ to: s.user_email, subject, html, text, emailType: 'saved_search_alert', eventSource: 'saved_search' });
+    ok = await sendEmail({
+      to: s.user_email, subject, html, text, emailType: 'saved_search_alert', eventSource: 'saved_search',
+      onBlocked: (r) => { blockReason = r; },
+    });
   } catch {
     await releaseClaim(db, s.id, claim.until).catch(() => {});
     return { matched: 1, sendAttempts: 1, failureClass: 'email_send_failed', ...cov };
   }
   if (!ok) {
     await releaseClaim(db, s.id, claim.until).catch(() => {});
-    return { matched: 1, sendAttempts: 1, failureClass: 'email_send_rejected', ...cov };
+    return { matched: 1, sendAttempts: 1, failureClass: classifySendBlock(blockReason), ...cov };
   }
 
   const after = { ...openSeen, ...forecastState, total_alerts_sent: (s.total_alerts_sent || 0) + 1 };
@@ -482,6 +545,10 @@ async function evaluateCanonicalForecast(
 // buildEmail (the Target-card email) lives in a lib so it's testable + offline-previewable.
 
 export async function GET(request: NextRequest) {
+  // Server-side authorization FIRST, before any read, write or send. Only the CRON_SECRET bearer the
+  // dispatcher sends (or verified admin auth for a preview run) runs this job; a caller-set header never does.
+  const auth = await authorizeCronRequest(request, { isTest: request.nextUrl.searchParams.get('mode') === 'preview' });
+  if (!auth.ok) return auth.response;
   const preview = request.nextUrl.searchParams.get('mode') === 'preview';
   const dispatcherRun = request.headers.get('x-cron-dispatch') === '1';
   const batchSize = Math.min(
@@ -528,10 +595,23 @@ export async function GET(request: NextRequest) {
       if (error || count === null) return null;
       return count;
     },
-    evaluate: (row) => evaluateSavedSearch(db, row, now, preview, previewRows, forecastEngine, watermarkColumns),
+    evaluate: async (row) => {
+      const counts = await evaluateSavedSearch(db, row, now, preview, previewRows, forecastEngine, watermarkColumns);
+      // A filter forecasts cannot represent (Marine Corps) is reported, never run unfiltered (#1840).
+      const withCoverage = wantsForecasts(row) && forecastFilterUnsupported(row) && !counts.forecastCoverage
+        ? { ...counts, forecastCoverage: 'unsupported_filter' as const }
+        : counts;
+      // A search with SOME unknown NAICS still evaluates (its valid codes match); its unknown codes are reported
+      // on every outcome so they are never silently tolerated.
+      if (withCoverage.invalidNaics) return withCoverage;
+      const { invalid } = storedNaicsValidity(row.filters);
+      return invalid.length ? { ...withCoverage, invalidNaics: invalid } : withCoverage;
+    },
   });
 
-  if (dispatcherRun) {
+  // Never self-report a preview — measured 2026-11-21: a preview curl with
+  // x-cron-dispatch overwrote the day's real error summary with success.
+  if (dispatcherRun && !preview) {
     await reportCronOutcome(JOB_NAME, results.outcome, results.errorSummary);
   }
 
@@ -550,6 +630,11 @@ export async function GET(request: NextRequest) {
     );
   }
 
+  // The response carries the SAME status the self-report wrote (cronOutcomeHttpStatus):
+  // success 200 (including action-item-only suppressions / invalid NAICS — those used to 500
+  // and MCP told customers delivery was degraded), partial 503, error 500. A partial must stay
+  // non-2xx: if the self-report write is lost, the dispatcher then records an error, never a
+  // clean success (src/lib/cron/dispatch-final-status.ts).
   return NextResponse.json(
     {
       success: results.success,
@@ -570,8 +655,10 @@ export async function GET(request: NextRequest) {
       batches: results.batches,
       stopReason: results.stopReason,
       failuresByClass: results.failuresByClass,
+      failedSearches: results.failedSearches,
+      invalidNaicsSearches: results.invalidNaicsSearches,
       ...(preview ? { preview: previewRows } : {}),
     },
-    { status: results.success ? 200 : 500 },
+    { status: cronOutcomeHttpStatus(results.outcome) },
   );
 }

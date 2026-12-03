@@ -23,6 +23,7 @@
  * already authorised, so it cannot reach new text beyond the cap.
  */
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import { keyRing, type KeyRing } from '@/lib/crypto/key-ring';
 
 /** Free continuation pages per paid retrieval. 50 × the default 20,000-char window reads one
  *  fully stored document (the extraction cap is 1,000,000 chars). Past the cap the next window
@@ -51,19 +52,24 @@ interface Payload {
   e: number;
 }
 
-function secret(): string {
-  const s = process.env.MCP_OAUTH_SIGNING_SECRET || process.env.ADMIN_PASSWORD;
-  if (!s) throw new Error('doc-continuation: no signing secret');
-  return s;
+/** Sign with the current secret; verify against every accepted one during the overlap (CONTINUATION_TTL_SEC).
+ *  docs/engineering/key-separation-2026-11-29.md */
+function ring(): KeyRing {
+  const r = keyRing('MCP_OAUTH_SIGNING_SECRET', ['ADMIN_PASSWORD']);
+  if (!r) throw new Error('doc-continuation: no signing secret');
+  return r;
 }
 
 const b64url = (b: Buffer) => b.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const sha = (s: string) => createHash('sha256').update(s, 'utf8').digest('hex');
 const userKey = (email: string) => sha((email || '').trim().toLowerCase());
 
-function sign(body: string): string {
+function signWith(secret: string, body: string): string {
   // Domain-separated from the OAuth access tokens that share the secret.
-  return b64url(createHmac('sha256', secret()).update(`doc-continuation:v1.${body}`).digest());
+  return b64url(createHmac('sha256', secret).update(`doc-continuation:v1.${body}`).digest());
+}
+function sign(body: string): string {
+  return signWith(ring().current, body);
 }
 
 /**
@@ -117,10 +123,12 @@ export function verifyContinuation(
   if (typeof token !== 'string' || !token) return { ok: false, reason: 'absent' };
   const [body, sig, extra] = token.split('.');
   if (!body || !sig || extra !== undefined) return { ok: false, reason: 'malformed' };
-  const expected = sign(body);
   const a = Buffer.from(sig);
-  const b = Buffer.from(expected);
-  if (a.length !== b.length || !timingSafeEqual(a, b)) return { ok: false, reason: 'bad_signature' };
+  const signed = ring().accepted.some((secret) => {
+    const b = Buffer.from(signWith(secret, body));
+    return a.length === b.length && timingSafeEqual(a, b);
+  });
+  if (!signed) return { ok: false, reason: 'bad_signature' };
   let payload: Payload;
   try {
     payload = JSON.parse(Buffer.from(body.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'));
