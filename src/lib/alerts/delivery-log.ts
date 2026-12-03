@@ -15,6 +15,8 @@ interface PersistSentAlertParams {
   profileTable?: ProfileTable;
   sentAt?: string;
   alertDate?: string;
+  /** Optional note on a SENT row (e.g. a partial send). Default null — unchanged for every existing caller. */
+  errorMessage?: string | null;
 }
 
 function isMissingConflictConstraintError(error: unknown): boolean {
@@ -38,9 +40,10 @@ function isMissingProfileStatsColumnError(error: unknown): boolean {
   );
 }
 
+/** Accepts one row or several (one round-trip for a batch of same-shape rows). */
 export async function upsertAlertLog(
   supabase: MinimalSupabaseClient,
-  payload: Record<string, unknown>
+  payload: Record<string, unknown> | Record<string, unknown>[]
 ): Promise<void> {
   const preferredConflictTarget = 'user_email,alert_date,alert_type';
   const legacyConflictTarget = 'user_email,alert_date';
@@ -77,6 +80,7 @@ export async function persistSentAlert({
   profileTable = 'user_notification_settings',
   sentAt = new Date().toISOString(),
   alertDate: explicitAlertDate,
+  errorMessage = null,
 }: PersistSentAlertParams): Promise<{ alertDate: string; sentAt: string }> {
   const alertDate = explicitAlertDate || sentAt.split('T')[0];
 
@@ -87,7 +91,7 @@ export async function persistSentAlert({
     opportunities_count: opportunitiesCount,
     sent_at: sentAt,
     delivery_status: 'sent',
-    error_message: null,
+    error_message: errorMessage,
   };
 
   if (opportunitiesData) {

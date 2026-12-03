@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { EventTypes, logEngagement } from '@/lib/engagement';
 import { verifyUserOwnsEmail } from '@/lib/api-auth';
+import { sanitizeShareMetadata } from '@/lib/attribution/share-attribution';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,7 +29,10 @@ export async function POST(request: NextRequest) {
     const email = String(body.email || '').toLowerCase().trim();
     const eventType = String(body.eventType || '');
     const eventSource = typeof body.eventSource === 'string' ? body.eventSource : 'market_intelligence';
-    const metadata = body.metadata && typeof body.metadata === 'object' ? body.metadata : {};
+    // Share fields are CLAIMS from a URL anyone can type: a malformed share id is dropped and a
+    // share-labelled arrival without a well-formed id is relabelled share_invalid, so it can never
+    // be counted as share traffic (real ids are validated again in the funnel query).
+    const metadata = sanitizeShareMetadata(body.metadata && typeof body.metadata === 'object' ? body.metadata : {});
 
     // ── ANONYMOUS VISITORS ────────────────────────────────────────────────────────────────
     // Demo Day (2026-08-22) puts ~800 people on the map, almost none of them signed in on
@@ -58,6 +62,18 @@ export async function POST(request: NextRequest) {
       // which is validated by shape above and can never name a real account.
       const auth = await verifyUserOwnsEmail(request, email, { requireStrongAuth: true });
       if (!auth.authenticated) {
+        // Rejections only (never successes), so this is quiet in a healthy system. It exists
+        // because this exact 401 dropped every signed-in /app beacon for five weeks
+        // (2026-08-21 → 09-26) with nothing anywhere saying so. `had_token=false` means the
+        // PRODUCER forgot the header (a transport bug); `true` means an expired/mismatched
+        // session. Source + reason only — no email in the log line.
+        console.warn('[app/engagement] rejected unauthenticated event', {
+          event_source: eventSource,
+          event_type: eventType,
+          had_token: !!(request.headers.get('x-mi-auth-token') || request.headers.get('x-mi-2fa-token')
+            || request.headers.get('authorization')),
+          reason: auth.error || 'unauthorized',
+        });
         return NextResponse.json({ success: false, error: auth.error || 'Unauthorized' }, { status: 401 });
       }
       resolvedEmail = auth.email!;

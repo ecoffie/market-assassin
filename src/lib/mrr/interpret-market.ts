@@ -1,10 +1,12 @@
 /**
  * Plain-language market intake → a confirmable MarketScope.
  *
- * The operator types one question. Codes (NAICS, PSC, DoDAAC, hierarchy) are
- * resolved from existing Mindy directories and keyword coverage — never required
- * as input. Load-bearing uncertainty asks ONE clarification. Nothing is guessed.
+ * The operator types one question. Offices and buyers are resolved from existing
+ * Mindy directories. Keyword coverage MEASURES a NAICS/PSC distribution; it does
+ * not establish market identity. Load-bearing uncertainty asks ONE clarification.
+ * Nothing is guessed.
  */
+import { readableTitle } from './readable-title';
 import { createClient } from '@supabase/supabase-js';
 import { DLA_DODAAC_LOCATIONS } from '@/data/dla-dodaac-locations';
 import {
@@ -13,8 +15,9 @@ import {
 } from '@/lib/gov-contacts/dodaac-directory';
 import { resolveCommand } from '@/lib/gov-contacts/commands';
 import { resolveOperationalCustomer } from '@/lib/gov-identity/operational-customer';
-import { keywordCoverage, type KeywordCoverage } from '@/lib/market/keyword-coverage';
-import { US_STATE_NAMES, normalizeStateCode } from '@/lib/utils/us-states';
+import { queryKeywordCoverage, type KeywordCoverage } from '@/lib/market/keyword-coverage';
+import { geographyDisplayName, normalizeStateCode } from '@/lib/utils/us-states';
+export { geographyDisplayName };
 import { extractDodaac } from './market-scope';
 import type { Requirement } from './types';
 
@@ -32,7 +35,9 @@ export interface OfficeCandidate {
 
 export interface CoverageSnapshot {
   keyword: string;
+  /** Measured dollar-lead / name-matched candidate. Display only — not confirmation identity. */
   leadNaics?: { code: string; name: string };
+  /** Measured top PSC. Display only — not confirmation identity. */
   topPsc?: { code: string; name: string };
 }
 
@@ -68,6 +73,12 @@ export interface InterpretMarketResult {
   intake?: Requirement;
   clarification?: InterpretClarification;
   unresolved: string[];
+  /**
+   * Shown only when no NAICS was supplied: the NAICS that leads federal spending
+   * matching the requirement phrase. A SUGGESTION for the user to accept or
+   * replace — never written onto `confirmation` or `intake`.
+   */
+  naicsSuggestion?: { code: string; name: string; keyword: string };
 }
 
 export interface InterpretMarketInput {
@@ -87,6 +98,49 @@ function sb() {
 
 function clean(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Codes the operator typed EXPLICITLY are taken as given (Claude Local's live test, 2026-11-28): "office W900KK" was
+ * ignored in favour of a name picker matched on "ACC", and "NAICS 541330, PSC R425" read as "No NAICS code yet".
+ * - NAICS: the word NAICS then six digits.  PSC: the word PSC then four letters/digits.
+ * - Office: "office", "office code", "contracting office", "DoDAAC" or "AAC" then a six-character code with at least
+ *   one letter and one digit (the shape extractDodaac accepts: W900KK, FA4610, 36C250).
+ * Only labelled codes count here, so a bare word like "FY2026" is never read as an office.
+ */
+export interface ExplicitCodes {
+  naics?: string;
+  psc?: string;
+  officeCode?: string;
+}
+
+const EXPLICIT_NAICS = /\bNAICS(?:\s+code)?\s*[:#]?\s*(\d{6})\b/i;
+const EXPLICIT_PSC = /\bPSC(?:\s+code)?\s*[:#]?\s*([A-Z0-9]{4})\b/i;
+const EXPLICIT_OFFICE = /\b(?:contracting\s+office|office|dodaac|aac)(?:\s+code)?\s*[:#]?\s*([A-Z0-9]{6})\b/i;
+const OFFICE_CODE_SHAPE = /^(?=[A-Z0-9]*[A-Z])(?=[A-Z0-9]*\d)[A-Z0-9]{6}$/;
+
+export function extractExplicitCodes(question: string): ExplicitCodes {
+  const out: ExplicitCodes = {};
+  const naics = question.match(EXPLICIT_NAICS)?.[1];
+  if (naics) out.naics = naics;
+  const psc = question.match(EXPLICIT_PSC)?.[1]?.toUpperCase();
+  if (psc) out.psc = psc;
+  const office = question.match(EXPLICIT_OFFICE)?.[1]?.toUpperCase();
+  if (office && OFFICE_CODE_SHAPE.test(office)) out.officeCode = office;
+  return out;
+}
+
+/** The question without the explicit codes, so they never become the requirement phrase or a buyer name. */
+export function withoutExplicitCodes(question: string): string {
+  return clean(
+    question
+      .replace(new RegExp(EXPLICIT_NAICS.source, 'gi'), ' ')
+      .replace(new RegExp(EXPLICIT_PSC.source, 'gi'), ' ')
+      .replace(new RegExp(EXPLICIT_OFFICE.source, 'gi'), ' ')
+      .replace(/\s+([,.;])/g, '$1')
+      .replace(/(?:[,;]\s*){2,}/g, ', ')
+      .replace(/^[\s,;]+|[\s,;]+$/g, ''),
+  );
 }
 
 function extractGeography(question: string): string | undefined {
@@ -126,8 +180,30 @@ function extractBuyerPhrase(question: string): string | undefined {
   return undefined;
 }
 
+/**
+ * "IT help desk support for the VA medical center in Cleveland" names the
+ * requirement BEFORE "for"; "the small-business market for X at Y" names it
+ * after. Use the lead when, once filler and question words are removed, it
+ * still says something — otherwise the buyer phrase became the requirement
+ * (measured 2026-10-07: keyword "the VA medical center" → NAICS 621111).
+ */
+function requirementBeforeFor(question: string): string | undefined {
+  const lead = question.match(/^(.*?)\s+for\s+/i)?.[1];
+  if (!lead) return undefined;
+  const phrase = clean(
+    lead
+      .replace(FILLER, ' ')
+      .replace(/^\s*(what(?:'s| is| are)?|how (?:big|large) is|who|show me|tell me about|is there)\b/i, ' ')
+      .replace(/\b(the|a|an|market|opportunities|suppliers)\b/gi, ' ')
+      .replace(/[?.!]/g, ''),
+  );
+  return /[a-z]{3,}/i.test(phrase) ? clean(lead.replace(/^\s*(the|a|an)\s+/i, '')) : undefined;
+}
+
 function extractKeyword(question: string): string | undefined {
   if (/\bSABER\b/i.test(question)) return 'SABER';
+  const lead = requirementBeforeFor(question);
+  if (lead) return lead;
   const forClause = question.match(
     /\bfor\s+(.+?)\s+(?:at|awarded by|in|for [A-Z]{2} performance)\b/i,
   );
@@ -220,7 +296,7 @@ const GENERIC_NAICS_TOKENS = new Set([
   'general',
 ]);
 
-/** Prefer a coverage NAICS whose name matches the operator's words over a dollar-lead. */
+/** Label a measured coverage candidate. Not market identity — do not write onto confirmation. */
 export function selectCoverageNaics(
   keyword: string,
   candidates: Array<{ code: string; name: string }>,
@@ -257,6 +333,33 @@ export function coverageSnapshotFromKeywordCoverage(
   };
 }
 
+/** Words that start many installation names and identify none of them. */
+const GENERIC_PLACE_WORDS = new Set([
+  'fort', 'ft', 'camp', 'joint', 'base', 'naval', 'navy', 'air', 'station', 'national',
+  'mount', 'mt', 'port', 'the', 'north', 'south', 'east', 'west', 'new', 'saint', 'st',
+  'marine', 'corps', 'army', 'military', 'medical', 'center', 'reserve',
+]);
+
+/**
+ * The one word used to find offices at an installation (SAM office city
+ * ILIKE). It was the FIRST word, so "Fort Bragg" searched every city
+ * containing "Fort" (Fort Riley, Fort Hood, …) and "Louis Stokes" searched
+ * Louisville. Use the first distinctive word before any comma.
+ */
+export function installationSearchToken(place: string): string | undefined {
+  const head = clean(place)
+    .split(',')[0]
+    .replace(/\b(space force base|air force base|sfb|afb)\b/gi, ' ');
+  const words = head.split(/\s+/).filter(Boolean);
+  const distinctive = words.find((word) => !GENERIC_PLACE_WORDS.has(word.toLowerCase()));
+  const token = distinctive ?? words[0];
+  return token && token.length >= 4 ? token : undefined;
+}
+
+function normalizeOfficeName(value: string): string {
+  return value.toUpperCase().replace(/\bCONTRACTING\b/g, 'CONTRACT').replace(/\s+/g, ' ').trim();
+}
+
 export async function defaultInterpretLookups(): Promise<InterpretLookups> {
   return {
     async searchOfficesByName(query: string): Promise<OfficeCandidate[]> {
@@ -264,9 +367,20 @@ export async function defaultInterpretLookups(): Promise<InterpretLookups> {
       if (q.length < 3) return [];
       const dir = await loadDodaacDirectory();
       const hits: OfficeCandidate[] = [];
-      const needle = q.toUpperCase();
+      // "Network Contracting Office 10" is listed as "NETWORK CONTRACT OFFICE 10".
+      const needle = normalizeOfficeName(q);
+      // An exact office code (e.g. 36C250, FA4610) names one office directly.
+      const exact = /^[A-Z0-9]{6}$/i.test(q) ? dir.get(q.toUpperCase()) : undefined;
+      if (exact) {
+        hits.push({
+          dodaac: q.toUpperCase(),
+          officeName: exact.officeName || q.toUpperCase(),
+          subAgency: exact.subAgency,
+          source: 'dodaac_directory',
+        });
+      }
       for (const [dodaac, info] of dir) {
-        const name = (info.officeName || '').toUpperCase();
+        const name = normalizeOfficeName(info.officeName || '');
         if (!name) continue;
         if (name.includes(needle) || needle.includes(name)) {
           hits.push({
@@ -307,8 +421,7 @@ export async function defaultInterpretLookups(): Promise<InterpretLookups> {
     },
 
     async searchOfficesAtInstallation(place: string): Promise<OfficeCandidate[]> {
-      const token = clean(place).replace(/\b(space force base|air force base|sfb|afb|base)\b/gi, '').trim();
-      const search = token.split(/\s+/)[0];
+      const search = installationSearchToken(place);
       if (!search || search.length < 4) return [];
       const client = sb();
       const { data, error } = await client
@@ -349,13 +462,9 @@ export async function defaultInterpretLookups(): Promise<InterpretLookups> {
     },
 
     async coverageFor(keyword: string): Promise<CoverageSnapshot | null> {
-      try {
-        const coverage = await keywordCoverage(keyword);
-        return coverageSnapshotFromKeywordCoverage(coverage);
-      } catch (error) {
-        console.error('[interpret-market] keyword coverage failed', error);
-        return null;
-      }
+      const result = await queryKeywordCoverage(keyword);
+      if (result.status !== 'MARKET_EVIDENCE_FOUND') return null;
+      return coverageSnapshotFromKeywordCoverage(result.coverage);
     },
   };
 }
@@ -370,7 +479,6 @@ function buildConfirmation(args: {
   office: OfficeCandidate;
   installation?: string;
   geography?: string;
-  coverage: CoverageSnapshot | null;
 }): MarketConfirmation {
   const operational = resolveOperationalCustomer({
     subTier: args.office.subAgency,
@@ -412,8 +520,6 @@ function buildConfirmation(args: {
     contractingOfficeCode: args.office.dodaac,
     requirementLabel: args.keyword,
     ...(geography ? { geography } : {}),
-    ...(args.coverage?.leadNaics ? { naics: args.coverage.leadNaics.code } : {}),
-    ...(args.coverage?.topPsc ? { psc: args.coverage.topPsc.code } : {}),
     keyword: args.keyword,
   };
 }
@@ -452,34 +558,6 @@ function rankOfficeOptions(hits: OfficeCandidate[]): OfficeCandidate[] {
   });
 }
 
-function distinctiveKeywordTokens(keyword: string): string[] {
-  return keyword
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter((token) => token.length >= 4 && !GENERIC_NAICS_TOKENS.has(token));
-}
-
-function leadMissesQuestionTokens(keyword: string, leadName: string | undefined): boolean {
-  if (!leadName) return true;
-  const name = leadName.toLowerCase();
-  return distinctiveKeywordTokens(keyword).some((token) => !name.includes(token));
-}
-
-async function coverageForQuestion(
-  live: InterpretLookups,
-  keyword: string,
-): Promise<CoverageSnapshot | null> {
-  const primary = await live.coverageFor(keyword);
-  if (!leadMissesQuestionTokens(keyword, primary?.leadNaics?.name)) return primary;
-  const tighter = distinctiveKeywordTokens(keyword).join(' ');
-  if (!tighter || tighter === keyword.toLowerCase()) return primary;
-  const retry = await live.coverageFor(tighter);
-  if (retry?.leadNaics && !leadMissesQuestionTokens(keyword, retry.leadNaics.name)) {
-    return retry;
-  }
-  return primary;
-}
-
 function pickClarifiedOffice(
   options: OfficeCandidate[],
   value: string,
@@ -512,10 +590,13 @@ export async function interpretMarketQuestion(
   }
 
   const live = lookups ?? (await defaultInterpretLookups());
-  const keyword = extractKeyword(question);
-  const place = extractPlace(question);
-  const buyer = extractBuyerPhrase(question);
-  const geographyFromText = extractGeography(question);
+  // Typed codes are taken as given; the rest of the question is read without them.
+  const codes = extractExplicitCodes(question);
+  const text = withoutExplicitCodes(question);
+  const keyword = extractKeyword(text);
+  const place = extractPlace(text);
+  const buyer = extractBuyerPhrase(text);
+  const geographyFromText = extractGeography(text);
 
   if (!keyword) {
     return {
@@ -523,10 +604,29 @@ export async function interpretMarketQuestion(
       question,
       clarification: {
         dimension: 'requirement',
-        prompt: 'What requirement or category should Ralph research? For example, SABER-type construction or shipbuilding.',
+        prompt: 'What requirement or category should Mindy research? For example, SABER-type construction or shipbuilding.',
       },
       unresolved: ['requirement phrase was not established'],
     };
+  }
+
+  // An office code the operator typed names ONE office: resolve exactly that code and skip name matching (a name
+  // picker built from other words in the question is a guess the operator did not ask for). Not when the operator is
+  // answering an office question: that answer wins.
+  if (codes.officeCode && input.clarification?.dimension !== 'office') {
+    const exact = uniqueOffices(await live.searchOfficesByName(codes.officeCode)).filter((hit) => hit.dodaac === codes.officeCode);
+    if (exact.length !== 1) {
+      return {
+        status: 'needs_clarification',
+        question,
+        clarification: {
+          dimension: 'office',
+          prompt: `Mindy has no contracting office with code ${codes.officeCode} in its office directory. Check the code, or enter the office's name.`,
+        },
+        unresolved: [`office code ${codes.officeCode} not found in the office directory`],
+      };
+    }
+    return readyFor({ question, keyword, office: exact[0]!, place, placeLooksLikeCommand: Boolean(place && resolveCommand(place)), geography: geographyFromText, codes, live, unresolved });
   }
 
   const nameQueries = [buyer, place].filter((value): value is string => Boolean(value));
@@ -555,8 +655,27 @@ export async function interpretMarketQuestion(
   offices = applyConstructionConsFilter(keyword, offices);
 
   if (input.clarification?.dimension === 'office' && input.clarification.value) {
-    const chosen = pickClarifiedOffice(offices.length ? offices : [...namedHits, ...installationHits], input.clarification.value);
+    let chosen = pickClarifiedOffice(offices.length ? offices : [...namedHits, ...installationHits], input.clarification.value);
+    // The options may have come from the user's earlier buyer answer, not from
+    // the question — so the chosen code is not in `offices` here. Resolve the
+    // exact code the user picked; never a broader match.
+    if (!chosen) {
+      chosen = pickClarifiedOffice(
+        uniqueOffices(await live.searchOfficesByName(clean(input.clarification.value))),
+        input.clarification.value,
+      );
+    }
     if (chosen) offices = [chosen];
+  }
+
+  // The user's answer to "which buyer or contracting office?" must be used.
+  // It was ignored, so every answer re-asked the same question (a dead end for
+  // any requirement whose office is not named in the question itself).
+  // Only office names/codes are searched — never a broadened installation guess.
+  const buyerAnswer =
+    input.clarification?.dimension === 'buyer' ? clean(input.clarification.value ?? '') : '';
+  if (offices.length === 0 && buyerAnswer) {
+    offices = uniqueOffices(await live.searchOfficesByName(buyerAnswer));
   }
 
   if (offices.length === 0) {
@@ -566,8 +685,9 @@ export async function interpretMarketQuestion(
       question,
       clarification: {
         dimension: 'buyer',
-        prompt:
-          'Which buyer or contracting office should Ralph research? Name the command, installation, or office.',
+        prompt: buyerAnswer
+          ? `Mindy could not find a contracting office matching "${buyerAnswer}". Enter the contracting office's name or its six-character office code (the first six characters of its SAM solicitation numbers, for example 36C250).`
+          : 'Which buyer or contracting office should Mindy research? Name the command, installation, or office.',
       },
       unresolved,
     };
@@ -579,7 +699,7 @@ export async function interpretMarketQuestion(
       question,
       clarification: {
         dimension: 'office',
-        prompt: 'Which contracting office should Ralph research? Ralph will not guess among these offices.',
+        prompt: 'Which contracting office should Mindy research? Mindy will not guess among these offices.',
         options: rankOfficeOptions(offices).map((hit) => ({
           id: hit.dodaac,
           label: `${officeLabel(hit)} (${hit.dodaac})`,
@@ -589,8 +709,21 @@ export async function interpretMarketQuestion(
     };
   }
 
-  const office = offices[0]!;
-  const coverage = await coverageForQuestion(live, keyword);
+  return readyFor({ question, keyword, office: offices[0]!, place, placeLooksLikeCommand, geography: geographyFromText, codes, live, unresolved });
+}
+
+async function readyFor(args: {
+  question: string;
+  keyword: string;
+  office: OfficeCandidate;
+  place: string | undefined;
+  placeLooksLikeCommand: boolean;
+  geography: string | undefined;
+  codes: ExplicitCodes;
+  live: InterpretLookups;
+  unresolved: string[];
+}): Promise<InterpretMarketResult> {
+  const { question, keyword, office, place, placeLooksLikeCommand, codes, live, unresolved } = args;
   const installation =
     place && !placeLooksLikeCommand
       ? place
@@ -600,9 +733,11 @@ export async function interpretMarketQuestion(
     keyword,
     office,
     installation,
-    geography: geographyFromText,
-    coverage,
+    geography: args.geography,
   });
+  // Typed NAICS / PSC are the operator's own codes: kept as given, never replaced by a measured suggestion.
+  if (codes.naics) confirmation.naics = codes.naics;
+  if (codes.psc) confirmation.psc = codes.psc;
 
   if (!confirmation.buyerDepartment) {
     unresolved.push('buyer / department was not established');
@@ -611,10 +746,26 @@ export async function interpretMarketQuestion(
       question,
       clarification: {
         dimension: 'buyer',
-        prompt: 'Which department or buyer owns this market? Ralph will not guess the buyer.',
+        prompt: 'Which department or buyer owns this market? Mindy will not guess the buyer.',
       },
       unresolved,
     };
+  }
+
+  let naicsSuggestion: InterpretMarketResult['naicsSuggestion'];
+  if (!confirmation.naics) {
+    try {
+      const snapshot = await live.coverageFor(confirmation.keyword);
+      if (snapshot?.leadNaics) {
+        naicsSuggestion = {
+          code: snapshot.leadNaics.code,
+          name: readableTitle(snapshot.leadNaics.name),
+          keyword: confirmation.keyword,
+        };
+      }
+    } catch {
+      naicsSuggestion = undefined;
+    }
   }
 
   return {
@@ -623,10 +774,6 @@ export async function interpretMarketQuestion(
     confirmation,
     intake: confirmationToRequirement(question, confirmation),
     unresolved,
+    ...(naicsSuggestion ? { naicsSuggestion } : {}),
   };
-}
-
-export function geographyDisplayName(code: string | undefined): string | undefined {
-  if (!code) return undefined;
-  return US_STATE_NAMES[code] ?? code;
 }

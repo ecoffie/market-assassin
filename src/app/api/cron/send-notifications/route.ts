@@ -30,6 +30,7 @@
  * Schedule: 13/15/17/19 UTC daily (timezone coverage)
  */
 
+import { unsubscribeUrl as signedUnsubscribeUrl } from '@/lib/email/unsubscribe';
 import { NextRequest, NextResponse } from 'next/server';
 import { eligibleSetAsidesCombined } from '@/lib/market/set-aside-eligibility';
 import { loadVaultEligibility } from '@/lib/market/vault-eligibility';
@@ -43,6 +44,7 @@ import agencySatData from '@/data/agency-sat-friendliness.json';
 import { persistSentAlert } from '@/lib/alerts/delivery-log';
 import { shouldShowAlertSetupNudges } from '@/lib/alerts/profile-setup';
 import { MINDY_APP_URL, MINDY_SITE_URL, renderMindyEmailLogo } from '@/lib/mindy/email-branding';
+import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
 
 // SAT Badge helper
 /**
@@ -293,7 +295,7 @@ async function sendAlertEmail(
   const showSetupNudges = shouldShowAlertSetupNudges(user);
   const primaryCtaUrl = showSetupNudges ? mindySetupUrl : MINDY_APP_URL;
   const primaryCtaLabel = showSetupNudges ? 'Set Up Mindy — Free →' : 'Open Mindy Dashboard →';
-  const unsubscribeUrl = `${MINDY_SITE_URL}/api/alerts/unsubscribe?email=${encodeURIComponent(email)}`;
+  const unsubscribeUrl = signedUnsubscribeUrl(email, 'notification');
 
   const opportunitiesHtml = opportunities.slice(0, 15).map((opp, i) => {
     const daysUntil = getDaysUntil(opp.responseDeadline);
@@ -541,13 +543,15 @@ export async function GET(request: NextRequest) {
   const email = request.nextUrl.searchParams.get('email');
   const test = request.nextUrl.searchParams.get('test') === 'true';
 
+  // `?email=` is a FILTER, never authorization: a test send needs the CRON_SECRET bearer.
   if (email && test) {
+    if (!hasValidCronSecret(request)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     return runNotificationJob({ testEmail: email, skipTimezoneCheck: true });
   }
 
-  const isVercelCron = request.headers.get('x-vercel-cron') === '1';
+  const isVercelCron = hasValidCronSecret(request);
   const authHeader = request.headers.get('authorization');
-  const hasCronSecret = authHeader === `Bearer ${process.env.CRON_SECRET}`;
+  const hasCronSecret = hasValidCronSecret(request);
 
   if (isVercelCron || hasCronSecret) {
     return NextResponse.json({
@@ -577,7 +581,7 @@ export async function GET(request: NextRequest) {
  */
 export async function POST(request: NextRequest) {
   const authHeader = request.headers.get('authorization');
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}` && process.env.NODE_ENV === 'production') {
+  if (!hasValidCronSecret(request) && process.env.NODE_ENV === 'production') {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
