@@ -101,7 +101,7 @@ describe('the source contract: best-match, RFI-free, honest-empty', () => {
   }
 
   it('RFIs can never surface as events (they are opportunities)', () => {
-    expect(src).toMatch(/ATTENDABLE_TYPES\s*=\s*\['industry_day',\s*'forecast',\s*'webinar',\s*'conference'\]/);
+    expect(src).toMatch(/ATTENDABLE_TYPES\s*=\s*\['industry_day',\s*'webinar',\s*'conference'\]/);
     expect(src).toMatch(/\.in\('event_type',\s*ATTENDABLE_TYPES\)/);
   });
 
@@ -138,12 +138,11 @@ describe('event_location is display-guarded (the extractor is unreliable)', () =
     // MEASURED 2026-08-14: 57 of 68 upcoming events carry a truncated fragment instead of a place
     // (e.g. "ion Number: N6134027R1002" — the tail of "Solicitation Number:"), caught in the live
     // drawer. Showing that is worse than showing nothing.
-    expect(src).toMatch(/const cleanLocation/);
-    expect(src).toMatch(/location: cleanLocation\(r\.event_location\)/);
-    // the three rejection rules
-    expect(src).toMatch(/s\.length > 60/);
-    expect(src).toMatch(/number\\s\*:/i);
-    expect(src).toMatch(/\^\[a-z\]/);
+    // The rules now live in ./location.ts (behaviour tested in location.unit.test.ts); both query
+    // paths must go through them.
+    expect(src).toMatch(/location: cleanEventLocation\(r\.event_location\)/);
+    expect(src).toMatch(/location: cleanEventLocation\(row\.event_location\)/);
+    expect(src).not.toMatch(/location: row\.event_location/);
   });
 });
 
@@ -173,10 +172,16 @@ describe('the engagement graph — relationships, not records (Eric 2026-08-15)'
   });
 
   it('dedupes people and drops SAM placeholder rows', () => {
-    // federal_contacts repeats a person across every notice they are named on, and carries ~3.9k
-    // literal "Telephone: 717…" placeholder names.
+    // federal_contacts repeats a person across every notice they are named on, and carries
+    // ~3.9k literal "Telephone: 717…" placeholder names.
     expect(fn).toMatch(/seen\.has\(k\)/);
-    expect(fn).toMatch(/telephone\|phone\|fax\|tel/);
+    // This used to assert a LOCAL copy of the placeholder regex living in this file. That copy
+    // was one of six divergent implementations and never learned about `facsimile`,
+    // "ELECTRONIC MAIL:" or bare role labels, so this surface showed junk the app route hid.
+    // The decision now comes from the one shared contract — asserting the local regex again
+    // would be re-pinning the duplication this replaced.
+    expect(fn).toMatch(/displayContactName\(/);
+    expect(fn).toMatch(/if \(!display\) continue;/);
   });
 
   it('a missing event is an honest null, not an empty shell', () => {

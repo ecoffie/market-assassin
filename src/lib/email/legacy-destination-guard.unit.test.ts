@@ -52,6 +52,17 @@ describe('does not over-fire', () => {
     expect(findLegacyDestinations('<a href="https://getmindy.ai/app/reset-password?t=1">Reset</a>')).toEqual([]);
   });
 
+  it('a documented billing/cancel exception passes (Settings → Billing tab)', () => {
+    expect(findLegacyDestinations('<a href="https://getmindy.ai/app?panel=settings&amp;section=billing&amp;utm_source=resend">Settings</a>')).toEqual([]);
+    expect(findLegacyDestinations(undefined, 'Cancel: https://getmindy.ai/app?panel=settings&section=billing')).toEqual([]);
+  });
+
+  it('the billing exception is NARROW: other /app destinations are still caught', () => {
+    expect(findLegacyDestinations('<a href="https://getmindy.ai/app?panel=settings">x</a>')).toHaveLength(1);
+    expect(findLegacyDestinations('<a href="https://getmindy.ai/app?panel=pipeline&section=billing">x</a>')).toHaveLength(1);
+    expect(findLegacyDestinations('<a href="https://getmindy.ai/app/foo?panel=settings&section=billing">x</a>')).toHaveLength(1);
+  });
+
   it('a path merely CONTAINING the word passes', () => {
     // /alerts/preferences and /my-briefings-archive are not the legacy surfaces.
     expect(findLegacyDestinations('<a href="/alerts/preferences">x</a><a href="/my-briefings-archive">y</a>')).toEqual([]);
@@ -83,7 +94,10 @@ describe('the shared constants no longer resolve to a legacy surface', () => {
     const { MINDY_APP_URL, MINDY_PREFERENCES_URL } = await import('@/lib/mindy/email-branding');
     expect(MINDY_APP_URL).toContain('/opportunity-map');
     expect(MINDY_APP_URL).not.toContain('/briefings');
-    expect(MINDY_PREFERENCES_URL).not.toMatch(/\/(app|briefings)\b/);
+    // Preferences = exactly Settings → Alerts & matching, the one documented exception besides Billing (2026-11-28:
+    // the token-only /alerts/preferences page rejects signed-in customers).
+    expect(MINDY_PREFERENCES_URL).toMatch(/\/app\?panel=settings&section=alerts$/);
+    expect(findLegacyDestinations(`<a href="${MINDY_PREFERENCES_URL}">x</a>`)).toEqual([]);
   });
 
   it('an env override at a legacy surface is REJECTED, not honoured', async () => {

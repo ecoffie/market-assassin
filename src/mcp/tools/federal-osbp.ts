@@ -5,15 +5,19 @@
  * curated DoD command / OSBP directory (src/data/dod-command-info.json), served
  * through the pure src/lib/utils/command-info.ts helpers (no LLM, no network).
  *
- * Honest about staleness: the org STRUCTURE + mailboxes are stable; director NAMES
- * rotate. Each office carries `director_verified` ("YYYY-MM" when the name was last
- * checked) — absent means treat the name as unverified/role-title. tier: metered,
+ * Honest about staleness: director NAMES rotate, and mailboxes are NOT assumed stable.
+ * The 2026-11-17 audit found none of the 48 military placeholder mailboxes published on
+ * any official page (several were pattern-generated). Each office carries
+ * `director_verified` and `email_verified` ("YYYY-MM" when last seen on an official
+ * page) — absent means unverified. A mailbox the audit could not find on a reached
+ * official page is not served at all. tier: metered,
  * credits: 5. `_meta` always ships; `_ai_hint` OFF by default.
  */
 import {
   getCommandInfo,
   getSmallBusinessContact,
   getCommandsByParentAgency,
+  osbpContactForAgency,
   type CommandInfo,
 } from '@/lib/utils/command-info';
 import { mcpFlags } from '@/lib/mcp/flags';
@@ -40,6 +44,19 @@ interface OsbpOffice {
    */
   director_status: 'verified' | 'unverified' | 'none';
   email: string | null;
+  /** "YYYY-MM" when this exact mailbox was last seen on an official agency page; null = unverified. */
+  email_verified: string | null;
+  /** ALWAYS present: never present an unverified mailbox as a confirmed address. */
+  email_status: 'verified' | 'unverified' | 'none';
+  /** The official page the contact was checked against, when known. */
+  contact_source_url: string | null;
+  /**
+   * 'parent_osdbu' = the mailbox is the PARENT department's small-business office (say so; never
+   * present it as this component's own office). 'own_office' = stored for this office. null = no mailbox.
+   */
+  contact_scope: 'own_office' | 'parent_osdbu' | null;
+  /** The parent office the mailbox belongs to, when contact_scope = 'parent_osdbu'. */
+  contact_scope_of: string | null;
   phone: string | null;
   address: string | null;
   website: string | null;
@@ -63,17 +80,42 @@ export interface FederalOsbpToolResult {
     /** How many returned offices carry a verification stamp, and how many do not. */
     directors_verified: number;
     directors_unverified: number;
+    /** Returned offices whose mailbox was seen on an official page vs. not. */
+    emails_verified: number;
+    emails_unverified: number;
+    /**
+     * Distinguish "this agency is not in the curated directory" from
+     * "the directory lists the command but has no OSBP office".
+     */
+    coverage: 'hit' | 'not_in_directory' | 'no_osbp_listed' | 'empty_query';
+    /**
+     * Diagnostic: the OSBP mailbox domain uniquely maps to a different
+     * directory command. Never a promotion veto — identity stays on the office.
+     */
+    email_domain_flag: boolean;
   };
 }
 
-/**
- * Three honest states for a contact name, mirroring the PSC four-state model
- * (lib/codes/psc-status.ts). 'unverified' is NOT 'none' — the name is probably
- * right, it simply has not been re-checked, and the caller should lead with the
- * office mailbox rather than the person.
- */
+export type OsbpCoverage = 'hit' | 'not_in_directory' | 'no_osbp_listed' | 'empty_query';
+
+export function classifyOsbpCoverage(input: {
+  query: string;
+  commandMatched: boolean;
+  officeHasOsbp: boolean;
+  relatedCount: number;
+}): OsbpCoverage {
+  if (!input.query.trim()) return 'empty_query';
+  if (!input.commandMatched && input.relatedCount === 0) return 'not_in_directory';
+  if (!input.officeHasOsbp && input.relatedCount === 0) return 'no_osbp_listed';
+  return 'hit';
+}
 function directorStatus(director: string | null, verified: string | null): 'verified' | 'unverified' | 'none' {
   if (!director) return 'none';
+  return verified ? 'verified' : 'unverified';
+}
+
+function emailStatus(email: string | null | undefined, verified: string | null | undefined): 'verified' | 'unverified' | 'none' {
+  if (!email) return 'none';
   return verified ? 'verified' : 'unverified';
 }
 
@@ -87,7 +129,12 @@ function toOffice(info: CommandInfo): OsbpOffice {
     osbp_director: sb?.director ?? null,
     director_verified: sb?.directorVerified ?? null,
     director_status: directorStatus(sb?.director ?? null, sb?.directorVerified ?? null),
-    email: sb?.email ?? null,
+    email: sb?.email || null,
+    email_verified: sb?.email ? (sb?.emailVerified ?? null) : null,
+    email_status: emailStatus(sb?.email, sb?.emailVerified),
+    contact_source_url: sb?.contactSourceUrl ?? null,
+    contact_scope: sb?.email ? (sb?.contactScope ?? 'own_office') : null,
+    contact_scope_of: sb?.email ? (sb?.contactScopeOf ?? null) : null,
     phone: sb?.phone ?? null,
     address: sb?.address ?? null,
     website: info.website ?? null,
@@ -104,13 +151,20 @@ export function lookupFederalOsbp(input: FederalOsbpToolInput): FederalOsbpToolR
     return {
       office: null,
       related_offices: [],
-      _meta: { grounded: false, degraded: false, match: 'none', office_count: 0, director_verified: false, directors_verified: 0, directors_unverified: 0 },
+      _meta: {
+        grounded: false, degraded: false, match: 'none', office_count: 0,
+        director_verified: false, directors_verified: 0, directors_unverified: 0,
+        emails_verified: 0, emails_unverified: 0,
+        coverage: 'empty_query',
+        email_domain_flag: false,
+      },
     };
   }
 
   // 1. Direct command match (NAVFAC, USACE, DLA Aviation, ...).
   const direct = getCommandInfo(agency);
-  const office = direct ? toOffice(direct) : null;
+  const prepend = osbpContactForAgency(agency);
+  let office = direct && prepend.reason !== 'contradiction' ? toOffice(direct) : null;
 
   // 2. Parent-agency roster (e.g. "Navy" → NAVFAC, NAVSUP, SPAWAR, ...).
   //    Exclude the direct match if it's already surfaced above.
@@ -131,7 +185,12 @@ export function lookupFederalOsbp(input: FederalOsbpToolInput): FederalOsbpToolR
         osbp_director: sb.contact.director ?? null,
         director_verified: sb.contact.directorVerified ?? null,
         director_status: directorStatus(sb.contact.director ?? null, sb.contact.directorVerified ?? null),
-        email: sb.contact.email ?? null,
+        email: sb.contact.email || null,
+        email_verified: sb.contact.email ? (sb.contact.emailVerified ?? null) : null,
+        email_status: emailStatus(sb.contact.email, sb.contact.emailVerified),
+        contact_source_url: sb.contact.contactSourceUrl ?? null,
+        contact_scope: sb.contact.email ? (sb.contact.contactScope ?? 'own_office') : null,
+        contact_scope_of: sb.contact.email ? (sb.contact.contactScopeOf ?? null) : null,
         phone: sb.contact.phone ?? null,
         address: sb.contact.address ?? null,
         website: null,
@@ -149,6 +208,13 @@ export function lookupFederalOsbp(input: FederalOsbpToolInput): FederalOsbpToolR
   const allOffices = [...(resolvedOffice ? [resolvedOffice] : []), ...related];
   const anyVerified =
     (resolvedOffice?.director_verified != null) || related.some((o) => o.director_verified != null);
+  const officeHasOsbp = !!(resolvedOffice?.osbp_office || resolvedOffice?.email);
+  const coverage = classifyOsbpCoverage({
+    query: agency,
+    commandMatched: !!(direct || branchOnly),
+    officeHasOsbp,
+    relatedCount: related.length,
+  });
 
   const result: FederalOsbpToolResult = {
     office: resolvedOffice,
@@ -163,22 +229,29 @@ export function lookupFederalOsbp(input: FederalOsbpToolInput): FederalOsbpToolR
       // was verified read as "these names are checked". Report the split.
       directors_verified: allOffices.filter((o) => o.director_status === 'verified').length,
       directors_unverified: allOffices.filter((o) => o.director_status === 'unverified').length,
+      emails_verified: allOffices.filter((o) => o.email_status === 'verified').length,
+      emails_unverified: allOffices.filter((o) => o.email_status === 'unverified').length,
+      coverage,
+      email_domain_flag: prepend.emailDomainFlag,
     },
   };
 
   if (mcpFlags.aiHint) {
     result._ai_hint = {
-      summary: !grounded
-        ? `No OSBP office found for "${agency}" in the curated DoD command directory. This directory is DoD/DLA/Navy/Army-weighted — a civilian agency or an unusual spelling may simply not be covered.`
+      summary: coverage === 'not_in_directory'
+        ? `No OSBP office found for "${agency}" because this name is not in the curated DoD command directory. That is a coverage gap, not proof the office does not exist.`
+        : coverage === 'no_osbp_listed'
+        ? `The directory has "${agency}" but lists no OSBP/OSDBU office for it. Do not invent a mailbox.`
         : match === 'parent_agency'
         ? `"${agency}" is a parent agency — returned ${related.length} of its commands' OSBP offices. Pick the one whose mission matches the buy.`
-        : `OSBP for ${resolvedOffice?.abbreviation}: ${resolvedOffice?.osbp_office || 'office'}${resolvedOffice?.email ? ` (${resolvedOffice.email})` : ''}.`,
+        : `OSBP for ${resolvedOffice?.abbreviation}: ${resolvedOffice?.osbp_office || 'office'}${resolvedOffice?.email ? ` (${resolvedOffice.email}${resolvedOffice.email_status === 'verified' ? '' : ', unverified'})` : ''}.`,
       how_to_use: grounded
         ? 'The OSBP/OSDBU is the small-business front door — email/call them to request a capability-statement review or a match to upcoming buys. Pair with search_federal_contacts for the buying-office engineers/POCs on a specific solicitation.'
         : 'Not in the directory; do NOT invent a name or email. Suggest the buying office POC on the actual SAM solicitation instead (search_federal_contacts).',
       key_caveats: [
-        'Office structure + mailboxes are STABLE, but director NAMES rotate — trust `director_verified` (YYYY-MM); when it is null, treat the name as an unverified role-title and lead with the office mailbox, not the person.',
-        'Curated directory is DoD/DLA/Navy/Army-weighted — a "none" result is a coverage gap, not proof the office does not exist.',
+        'Director names rotate and mailboxes are not assumed stable: trust `director_verified` / `email_verified` (YYYY-MM). When `email_status` is "unverified", say the address is unconfirmed and point the user to `contact_source_url` / `forecast_url` to confirm it; never present it as a confirmed address. When there is no email, do not invent one.',
+        'When `contact_scope` is "parent_osdbu", the mailbox is the parent department\'s small-business office (`contact_scope_of`), not this component\'s own office — say so.',
+        'Curated directory is DoD/DLA/Navy/Army-weighted — coverage=not_in_directory is a gap, not proof the office does not exist. coverage=no_osbp_listed means the command is known but no OSBP row is stored.',
       ],
     };
   }

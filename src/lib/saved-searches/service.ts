@@ -12,6 +12,7 @@ import {
   cronWillDeliverAlerts,
   isProfileScopedFilters,
   isUnsupportedAlertScope,
+  noDeliverableHorizonMessage,
   unsupportedAlertScopeMessage,
 } from './alert-scope';
 import { savedSearchFingerprint, savedSearchesMatchFingerprint } from './fingerprint';
@@ -65,9 +66,9 @@ async function assertProfileScopeAvailable(
 
   const supabase = getAppSupabase();
   const { data: prof, error } = await supabase
-    .from('user_profiles')
+    .from('user_notification_settings')
     .select('naics_codes')
-    .eq('email', email)
+    .eq('user_email', email)
     .maybeSingle();
 
   if (error) {
@@ -107,11 +108,13 @@ export async function createSavedSearch(
     return { ok: false, code: 'invalid_mode', message: `mode must be one of: ${ALLOWED_SAVED_SEARCH_MODE.join(', ')}` };
   }
 
-  if (input.alertFrequency && !ALLOWED_ALERT_FREQUENCY.includes(input.alertFrequency)) {
+  if (input.alertFrequency && !ALLOWED_ALERT_FREQUENCY.includes(input.alertFrequency as SavedSearchAlertFrequency)) {
     return {
       ok: false,
       code: 'invalid_frequency',
-      message: `alert_frequency must be one of: ${ALLOWED_ALERT_FREQUENCY.join(', ')}`,
+      message:
+        `alert_frequency must be one of: ${ALLOWED_ALERT_FREQUENCY.join(', ')}. ` +
+        `Exact clock times (e.g. 9am) are not supported — explain daily/weekly/paused and confirm before saving.`,
     };
   }
 
@@ -122,8 +125,10 @@ export async function createSavedSearch(
     return { ok: false, code: 'unsupported_alert_scope', message: unsupportedAlertScopeMessage() };
   }
 
+  // Not a recompete request — nothing deliverable is selected (Open and Forecast both off). Its own code,
+  // so the reader is told to turn one on rather than that recompetes are unsupported.
   if (!cronWillDeliverAlerts(mode, validated.filters)) {
-    return { ok: false, code: 'unsupported_alert_scope', message: unsupportedAlertScopeMessage() };
+    return { ok: false, code: 'no_deliverable_horizon', message: noDeliverableHorizonMessage() };
   }
 
   const email = normalizeEmail(input.userEmail);
@@ -132,7 +137,7 @@ export async function createSavedSearch(
 
   const { alertsEnabled, alertFrequency } = normalizeAlertPreferences({
     alertsEnabled: input.alertsEnabled,
-    alertFrequency: input.alertFrequency,
+    alertFrequency: input.alertFrequency as SavedSearchAlertFrequency | undefined,
   });
 
   const fingerprint = savedSearchFingerprint({
@@ -235,6 +240,43 @@ export async function listSavedSearches(
   };
 }
 
+const SAVED_SEARCH_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * One saved search, read AS ITS OWNER — the Map's `?ss=<id>` deep link.
+ *
+ * The id is only a pointer, never a credential: the row is selected by id AND the verified
+ * actor's email, so another account's id comes back exactly like a deleted one (`not_found`).
+ * A malformed id is answered the same way without a query — Postgres would reject the uuid
+ * cast with a 500, which would let a caller tell "bad shape" from "not yours".
+ */
+export async function getSavedSearch(
+  userEmail: string,
+  id: string,
+): Promise<SavedSearchServiceResult<{ search: SavedSearchRow }>> {
+  const actorErr = requireActorEmail(userEmail);
+  if (actorErr) return actorErr;
+
+  const wanted = (id || '').trim();
+  const notFound = { ok: false as const, code: 'not_found' as const, message: 'Saved search not found for this account' };
+  if (!SAVED_SEARCH_ID.test(wanted)) return notFound;
+
+  const supabase = getAppSupabase();
+  const { data, error } = await supabase
+    .from('saved_searches')
+    .select('*')
+    .eq('id', wanted)
+    .eq('user_email', normalizeEmail(userEmail))
+    .maybeSingle();
+
+  if (error) {
+    if (tableMissing(error)) return notFound;
+    return { ok: false, code: 'scheduler_unavailable', message: error.message };
+  }
+  if (!data) return notFound;
+  return { ok: true, data: { search: rowFromDb(data as Record<string, unknown>) } };
+}
+
 export async function updateSavedSearch(
   input: UpdateSavedSearchInput,
 ): Promise<SavedSearchServiceResult<{ search: SavedSearchRow; noop: boolean }>> {
@@ -264,10 +306,20 @@ export async function updateSavedSearch(
   }
   if (!current) return { ok: false, code: 'not_found', message: 'Saved search not found for this account' };
 
+  if (input.alertFrequency && !ALLOWED_ALERT_FREQUENCY.includes(input.alertFrequency as SavedSearchAlertFrequency)) {
+    return {
+      ok: false,
+      code: 'invalid_frequency',
+      message:
+        `alert_frequency must be one of: ${ALLOWED_ALERT_FREQUENCY.join(', ')}. ` +
+        `Exact clock times (e.g. 9am) are not supported — explain daily/weekly/paused and confirm before saving.`,
+    };
+  }
+
   const currentRow = rowFromDb(current as Record<string, unknown>);
   const normalized = normalizeAlertPreferences({
     alertsEnabled: typeof input.alertsEnabled === 'boolean' ? input.alertsEnabled : currentRow.alerts_enabled,
-    alertFrequency: input.alertFrequency ?? currentRow.alert_frequency,
+    alertFrequency: (input.alertFrequency as SavedSearchAlertFrequency | undefined) ?? currentRow.alert_frequency,
   });
 
   const updates: Record<string, unknown> = {};

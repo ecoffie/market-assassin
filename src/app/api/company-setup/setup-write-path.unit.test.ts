@@ -23,6 +23,10 @@ describe('the route delegates, never decides', () => {
     expect(code).not.toMatch(/naics_source\s*[:=]\s*['"]/);
   });
 
+  it('rejects unknown Census/PSC codes before writing', () => {
+    expect(code).toContain('validateMarketCodesInput');
+  });
+
   it('applies the outcome by SPREAD, so skip\'s empty object is a no-op', () => {
     expect(code).toContain('Object.assign(notif, outcome.profile)');
   });
@@ -76,6 +80,15 @@ describe('the screens carry no legacy destinations', () => {
     expect(uiCode).not.toMatch(/\/briefings/);
   });
 
+  // The ONE permitted route through /app is the sign-in ACTION on a 401 save (2026-10-25,
+  // Joseph Boyd): /app is Mindy's only sign-in surface and it returns to `next` = this page.
+  // It must go through the shared signInHref (safeNext-guarded), never a hand-written '/app'.
+  it('sign-in on a 401 goes through signInHref and returns to this page', () => {
+    expect(uiCode).toContain("import { signInHref } from '@/lib/mindy/sign-in-return';");
+    expect(uiCode).toContain('href={signInHref(');
+    expect((uiCode.match(/signInHref\(/g) || []).length).toBe(1);
+  });
+
   it('Skip is present on BOTH screens', () => {
     expect(uiCode).toContain('Skip for now →');                       // header, always visible
     expect(uiCode).toContain("Skip for now — don't save any of this"  // Screen 2, consequence stated
@@ -107,3 +120,28 @@ describe('the screens carry no legacy destinations', () => {
     expect(uiCode).toContain('Show me my market');
   });
 });
+
+describe('the screen sends an identity and never hides a failed save (P0-E)', () => {
+  const ui = readFileSync('src/app/welcome/company/page.tsx', 'utf8');
+  const uiCode = ui.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '))
+                   .replace(/^([^\n]*?)\/\/.*$/gm, '$1');
+  const finish = uiCode.slice(uiCode.indexOf('const finish = async'), uiCode.indexOf('const toggleCert'));
+
+  it('names the account and carries the session token (it used to send neither → 401 every time)', () => {
+    expect(finish).toContain("authedFetch('/api/company-setup', email");
+    expect(finish).toMatch(/body: JSON\.stringify\(\{\s*email,/);
+  });
+
+  it('decides "saved" from the response, not from having sent a request', () => {
+    expect(finish).toMatch(/r\.ok && j\?\.success/);
+  });
+
+  it('a failed SAVE stays on the screen; only skip moves on regardless', () => {
+    const guard = finish.indexOf("if (!saved && action !== 'skip')");
+    const redirect = finish.indexOf('window.location.href');
+    expect(guard).toBeGreaterThan(-1);
+    expect(redirect).toBeGreaterThan(guard);
+    expect(finish.slice(guard, redirect)).toMatch(/return;/);
+  });
+});
+

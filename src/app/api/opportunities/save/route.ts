@@ -1,21 +1,24 @@
 /**
  * POST /api/opportunities/save
  *
- * Save/favorite an opportunity and trigger Pursuit Brief generation.
+ * Save/favorite an opportunity.
  *
  * Body:
  * - email: user email
  * - noticeId: SAM.gov notice ID
  * - opportunityData: full opportunity object (optional, will fetch if not provided)
  * - source: 'daily_alert' | 'daily_brief' | 'manual' | 'opportunity_hunter'
- * - requestPursuitBrief: boolean (default true)
+ * - requestPursuitBrief: IGNORED. Pursuit Briefs were retired by product decision
+ *   (2026-09-28); saving never requests or emails a brief. The field is still
+ *   accepted so older callers (email links, the Opportunity Map) keep working.
  *
- * Returns saved opportunity and optionally triggers pursuit brief generation.
+ * Returns the saved opportunity.
  */
 
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { verifyUserOwnsEmail } from '@/lib/api-auth';
+import { isProEmail, proRequiredResponse } from '@/lib/access/require-pro';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -35,7 +38,6 @@ export async function POST(request: NextRequest) {
       noticeId,
       opportunityData,
       source = 'manual',
-      requestPursuitBrief = true,
     } = body;
 
     if (!email || !noticeId) {
@@ -54,6 +56,12 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Saving a COMPANY or a GOVERNMENT BUYER from the map ("Add to targets" / "Add to CRM") is a
+    // Pro feature (owner decision 2026-11-13). Saving an opportunity stays free for everyone.
+    if ((source === 'company_map' || source === 'buyer_map') && !(await isProEmail(String(email)))) {
+      return proRequiredResponse();
+    }
+
     const supabase = getSupabase();
     if (!supabase) {
       return NextResponse.json(
@@ -62,20 +70,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Check if user has alert settings (they should be backfilled)
-    const { data: userSettings, error: userSettingsErr } = await supabase
-      .from('user_notification_settings')
-      .select('user_email, briefings_enabled')
-      .eq('user_email', email.toLowerCase())
-      .maybeSingle(); // may not exist yet — returns null instead of PGRST116
-    if (userSettingsErr) console.error('[opportunities/save] settings query error:', userSettingsErr.message);
-
-    if (!userSettings) {
-      return NextResponse.json(
-        { error: 'User not found. Please set up your alert preferences first.' },
-        { status: 404 }
-      );
-    }
+    // P0-H (2026-09-27): no settings-row gate. This route used to 404 "User not found" when the
+    // caller had no user_notification_settings row, although nothing below reads that row — so
+    // every company/buyer/recompete Save and popup heart failed for the 24.1% of users without
+    // one. A save needs a verified identity (above), not an alerts row.
 
     // If no opportunityData provided, we'd need to fetch from SAM.gov
     // For now, require it to be passed (comes from the email link)
@@ -105,7 +103,7 @@ export async function POST(request: NextRequest) {
         posted_date: oppData.postedDate || oppData.posted_date,
         estimated_value: oppData.estimatedValue || oppData.estimated_value,
         source,
-        pursuit_brief_requested: requestPursuitBrief,
+        pursuit_brief_requested: false,
         status: 'watching',
       }, {
         onConflict: 'user_email,notice_id',
@@ -121,31 +119,11 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // If pursuit brief requested, trigger async generation
-    if (requestPursuitBrief) {
-      // Fire and forget - call the pursuit brief endpoint
-      const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://getmindy.ai';
-      fetch(`${baseUrl}/api/opportunities/pursuit-brief`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email: email.toLowerCase(),
-          savedOpportunityId: savedOpp.id,
-          noticeId,
-          opportunityData: oppData,
-        }),
-      }).catch(err => {
-        console.error('[Save Opportunity] Failed to trigger pursuit brief:', err);
-      });
-    }
-
     return NextResponse.json({
       success: true,
       savedOpportunity: savedOpp,
-      pursuitBriefRequested: requestPursuitBrief,
-      message: requestPursuitBrief
-        ? 'Opportunity saved! Your Pursuit Brief will be emailed shortly.'
-        : 'Opportunity saved to your watchlist.',
+      pursuitBriefRequested: false,
+      message: 'Opportunity saved to your watchlist.',
     });
 
   } catch (error) {

@@ -4,8 +4,8 @@
  * state-centroid geocoding (the prototype baked lat/lng; we derive it from the state).
  */
 import { getReadClient } from '@/lib/supabase/server-clients';
-import { naicsMatchConds } from './map-filters';
-import { multiAgency, agencyOrExpr } from './agency-match';
+import { naicsMatchConds, parseStateList, NO_MATCH_SENTINEL } from './map-filters';
+import { resolveForecastAgencies, forecastAgencyOrExpr } from '@/lib/forecasts/agency-identity';
 import { resolveQueryIntent, setAsideOrExpr, keywordOrExpr, pscToNaicsCodes } from '@/lib/search/query-intent';
 import { STATE_CENTROIDS, jitter } from '@/lib/geo/state-centroids';
 // CITY_COORDS is the shared board-wide table (also backs contacts-map + recompete-map via
@@ -14,6 +14,7 @@ import { STATE_CENTROIDS, jitter } from '@/lib/geo/state-centroids';
 // chain (ZIP → OCONUS → office fallback) that the simpler shared `geocodeCity()` doesn't need.
 import { CITY_COORDS } from '@/lib/geo/city-geocode';
 import { normalizeStateCode } from '@/lib/utils/us-states';
+import { classifySetAside, type SetAsideKind } from '@/lib/beginner/labels';
 import zipCoordsRaw from '@/data/us-zip-coords.json';
 import worldCityRaw from '@/data/world-city-coords.json';
 import countryCentroidRaw from '@/data/country-centroids.json';
@@ -158,6 +159,41 @@ export function setGroupKey(code: string | null | undefined): string {
   const c = (code || '').toUpperCase().trim();
   return CODE_TO_GROUP.get(c) ?? 'NONE';
 }
+
+const KIND_TO_GROUP: Partial<Record<SetAsideKind, string>> = {
+  sb: 'SB', '8a': '8A', sdvosb: 'SDVOSB', vosb: 'SDVOSB', wosb: 'WOSB', edwosb: 'WOSB', hubzone: 'HZ',
+};
+
+/**
+ * A map pin's set-aside: the FILTER bucket (`key`) and whether the source EXPLICITLY said there is
+ * no set-aside (`open`).
+ *
+ * ⚠️ Absent ≠ unrestricted. `key: 'NONE'` is the Unrestricted/Full-&-Open FILTER bucket, and a
+ * filter may keep NULL there. A LABEL may not: only `open === true` may be rendered as
+ * "Open / unrestricted"; a NONE pin with `open` false reads "Not stated". `open` is a positive
+ * assertion, so a payload that lacks it (stale cache, DLA, grants) degrades to "Not stated" —
+ * never to the stronger claim. (Repair board P1-A; measured 2026-09-26: 17,808 active SAM notices
+ * carry NULL set-aside vs 3,847 an explicit "No Set aside used"; recompetes 101,694 NULL.)
+ *
+ * Accepts a SAM code ("SBA", "NONE") OR descriptive text ("SB-Total", "Full & Open",
+ * "Small Business Set Aside - Total"). Exact SAM codes resolve through SET_GROUPS first; anything
+ * else goes through the canonical `classifySetAside`, so a recompete "SB-Total" is a Small Business
+ * pin — it used to fall through setGroupKey to NONE and render as "Open / unrestricted".
+ * An unrecognized non-empty value is a restriction we can't name → OTHER, never NONE.
+ */
+export function mapSetAside(raw: string | null | undefined): { key: string; open: boolean } {
+  const t = (raw || '').trim();
+  if (!t) return { key: 'NONE', open: false };
+  // "TBD" / "To be determined" (agency forecasts) is a placeholder, not a decision — for the map it
+  // is the same as saying nothing. (classifySetAside keeps it 'unknown' for the eligibility copy.)
+  if (/^(tbd|to be determined)$/i.test(t)) return { key: 'NONE', open: false };
+  const byCode = CODE_TO_GROUP.get(t.toUpperCase());
+  if (byCode && byCode !== 'NONE') return { key: byCode, open: false };
+  const kind = classifySetAside(t);
+  if (kind === 'open') return { key: 'NONE', open: true };
+  if (kind === 'not_stated') return { key: 'NONE', open: false };
+  return { key: KIND_TO_GROUP[kind] ?? 'OTHER', open: false };
+}
 export const SET_COLOR: Record<string, string> = Object.fromEntries(SET_GROUPS.map((g) => [g.key, g.color]));
 export const SET_LABEL: Record<string, string> = Object.fromEntries(SET_GROUPS.map((g) => [g.key, g.label]));
 
@@ -182,7 +218,7 @@ export function naicsCategory(naics: string | null | undefined): string {
 export type MapSrc = 'SAM' | 'DLA' | 'FORECAST' | 'GRANTS';
 
 export type MapOpp = {
-  id: string; title: string; agency: string; set: string; setLabel: string;
+  id: string; title: string; agency: string; set: string; setLabel: string; setOpen?: boolean;
   naics: string; cat: string; loc: string; close: string | null; sol: string;
   uiLink: string | null; lat: number; lng: number; src: MapSrc; locSrc: LocSource;
   // SOW card facts (Tier 1) — present only once the row has been precomputed AND has
@@ -300,8 +336,14 @@ export async function getMapOpportunities(limit = 600): Promise<MapOpp[]> {
       id: String(r.notice_id ?? ''),
       title: String(r.title ?? 'Untitled opportunity'),
       agency: String(r.department ?? ''),
-      set: setGroupKey(r.set_aside_code as string),
-      setLabel: (r.set_aside_description as string) || SET_LABEL[setGroupKey(r.set_aside_code as string)],
+      ...(() => {
+        const sa = mapSetAside((r.set_aside_code as string) || (r.set_aside_description as string));
+        return {
+          set: sa.key,
+          ...(sa.open ? { setOpen: true } : {}),
+          setLabel: (r.set_aside_description as string) || (sa.key === 'NONE' && !sa.open ? 'Not stated' : SET_LABEL[sa.key]),
+        };
+      })(),
       naics: String(r.naics_code ?? ''),
       cat: naicsCategory(r.naics_code as string),
       loc: city ? `${city}, ${state}` : state,
@@ -367,9 +409,10 @@ export async function getDibbsMapPins(limit = 400): Promise<MapOpp[]> {
       title: desc ? (fsc ? `${fsc}-- ${desc}` : desc) : `RFQ ${sol}`,
       agency: office.office, // real DLA center name (dodaac_directory + USASpending agree)
       // DIBBS carries no set-aside field — 'NONE' is the honest value, not an assumption
-      // that these are unrestricted-by-policy. The UI shows it under "Unrestricted".
-      set: 'NONE',
-      setLabel: SET_LABEL.NONE,
+      // that these are unrestricted-by-policy. It sits in the Unrestricted FILTER bucket, but with
+      // no setOpen its LABEL reads "Not stated".
+      set: 'NONE', // no set-aside field in this source → NOT STATED (no setOpen), never "Unrestricted"
+      setLabel: 'Not stated',
       naics: '', // DIBBS is FSC/NSN-coded, not NAICS — leave empty rather than cross-walk a guess
       cat: 'DLA Supply/Parts', // the category the map template already colors (--dla)
       loc: `${office.city}, ${office.state}`,
@@ -449,8 +492,8 @@ export async function getDibbsViewportPins(
       id: sol,
       title: desc ? (fsc ? `${fsc}-- ${desc}` : desc) : `RFQ ${sol}`,
       agency: String(r.map_office ?? 'DLA'),
-      set: 'NONE',
-      setLabel: SET_LABEL.NONE,
+      set: 'NONE', // no set-aside field in this source → NOT STATED (no setOpen), never "Unrestricted"
+      setLabel: 'Not stated',
       naics: '',
       cat: 'DLA Supply/Parts',
       loc: String(r.map_loc ?? ''),
@@ -511,26 +554,50 @@ export function applyForecastFilters(query: any, filters?: ForecastFilters): any
     const codes = naics.split(',').map((c) => c.trim()).filter(Boolean);
     if (codes.length) query = query.or(naicsMatchConds(codes).join(','));
   }
-  // Agency multi-select (pipe-joined; both word orders) → forecast's `department` column.
-  // Match on BOTH columns. `department` is NULL for over half the corpus — NAVY
-  // (8,821), HHS (3,643) and USACE (2,908) all store the agency in
-  // `source_agency` only — so filtering on `department` alone silently returned
-  // ZERO for those sources, on the map and in alerts alike. Found 2026-08-02
-  // while wiring forecast alerts: a saved search for HHS forecasts matched
-  // nothing at all.
-  const needles = multiAgency(filters?.agency || '');
-  const agencyExpr = [agencyOrExpr('department', needles), agencyOrExpr('source_agency', needles)]
-    .filter(Boolean).join(',');
+  // ── AGENCY IDENTITY — resolved, never a substring (audit 2026-09-14) ───────────────────
+  // WAS: `agencyOrExpr('department', needles)` OR `agencyOrExpr('source_agency', needles)` — raw
+  // substring ILIKE on both columns. That failed in BOTH directions at once, measured on prod:
+  //   • FALSE NEGATIVE — the map's own Agency presets send SAM-shaped needles ("DEFENSE",
+  //     "HEALTH AND HUMAN SERVICES"), but forecasts store an abbreviation in `source_agency` and
+  //     `department` is NULL for 78% of rows. 9 of 16 presets returned ZERO: DoD 11,789 rows,
+  //     HHS 5,504, DHS 1,644, DOE 1,301, DOJ 619, NASA 189, EPA 50 — all unreachable by agency.
+  //   • FALSE POSITIVE — `agency=EPA` returned 7,246 rows against a real corpus of 50, because
+  //     "d-EPA-rtment" contains "EPA". `agency=SEC` returned 170 "Social SEC-urity" rows.
+  // NOW: resolveForecastAgencies() maps the needle to EXACT `source_agency` codes (a closed
+  // 20-value vocabulary, 100% populated) and filters with `.in(…)`. Unresolved long-tail needles
+  // fall back to a WORD-BOUNDARY regex, never a bare substring. The SAME resolver backs the MCP
+  // tool and this function's other caller, the saved-search ALERT evaluator — so the map, an
+  // agent, and an email can no longer disagree about what "Navy" means.
+  const agencyExpr = forecastAgencyOrExpr(resolveForecastAgencies(filters?.agency ?? ''));
   if (agencyExpr) query = query.or(agencyExpr);
-  const state = (filters?.state || '').trim();
-  if (state) query = query.eq('pop_state', state.toUpperCase());
+  // State multi-select. TWO bugs fixed here (both measured live 2026-09-12):
+  //  1. NOT NORMALIZED — this did `.eq('pop_state', state.toUpperCase())`, so a full name from
+  //     the picker became `.eq('pop_state','FLORIDA')` and matched almost nothing:
+  //     state=FL -> 372 rows but state=Florida -> 20. Two different answers, same question.
+  //  2. SINGLE-VALUE — "FL,GA" -> `.eq('pop_state','FL,GA')` -> 0.
+  // parseStateList (shared with Open/Awarded) fixes both: per-value normalize, OR within state.
+  // An asked-for filter that resolves to nothing matches NOTHING, never the unfiltered corpus.
+  const states = parseStateList(filters?.state);
+  if (states) {
+    if (states.length) query = query.or(states.map((st) => `pop_state.eq.${st}`).join(','));
+    else query = query.eq('pop_state', NO_MATCH_SENTINEL);
+  }
   return query;
 }
+
+/**
+ * `apply` (optional) replaces the filter step with a caller-supplied query applier. The Maps Forecast
+ * routes pass the canonical discovery plan (maps-forecast-discovery.ts); without it the legacy
+ * applyForecastFilters runs exactly as before, so un-migrated callers are unchanged.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type ForecastQueryApplier = (query: any) => any;
 
 export async function getForecastViewportPins(
   bbox: { west: number; south: number; east: number; north: number },
   limit = 1000,
   filters?: ForecastFilters,
+  apply?: ForecastQueryApplier,
 ): Promise<MapOpp[]> {
   const sb = getReadClient();
   let query = sb
@@ -539,7 +606,7 @@ export async function getForecastViewportPins(
     .not('map_lat', 'is', null)
     .gte('map_lat', bbox.south).lte('map_lat', bbox.north)
     .gte('map_lng', bbox.west).lte('map_lng', bbox.east);
-  query = applyForecastFilters(query, filters);
+  query = apply ? apply(query) : applyForecastFilters(query, filters);
   const { data, error } = await query
     // Soonest anticipated award first (most actionable "position now"), nulls last.
     .order('anticipated_award_date', { ascending: true, nullsFirst: false })
@@ -560,8 +627,13 @@ export async function getForecastViewportPins(
       id: 'fc-' + id,
       title: String(r.title || 'Forecast opportunity'),
       agency,
-      set: (r.set_aside_type ? String(r.set_aside_type) : 'NONE'),
-      setLabel: (r.set_aside_type ? String(r.set_aside_type) : SET_LABEL.NONE),
+      // Forecast set_aside_type is free text ("Small Business", "Full and Open", "TBD", …). It used
+      // to be passed through raw, so the client's SETMAP missed every value and rendered them all
+      // as None/"To be determined" — including 6,804 "Small Business" forecasts. Canonical now.
+      ...(() => {
+        const sa = mapSetAside(r.set_aside_type ? String(r.set_aside_type) : null);
+        return { set: sa.key, ...(sa.open ? { setOpen: true } : {}), setLabel: r.set_aside_type ? String(r.set_aside_type) : 'Not stated' };
+      })(),
       naics: String(r.naics_code || ''),
       cat: 'Forecast · ' + timing,
       loc: city ? `${city}, ${st}` : (st || ''),
@@ -595,20 +667,21 @@ export async function getForecastViewportPins(
  * + a `noLoc` reason so the card can honestly say "no location yet" rather than an empty place.
  */
 export type UnplacedForecastRow = {
-  id: string; title: string; agency: string; set: string; setLabel: string;
+  id: string; title: string; agency: string; set: string; setLabel: string; setOpen?: boolean;
   naics: string; cat: string; noLoc: string; close: string | null; est: number; estRange: string;
 };
 
 export async function getUnplacedForecastRows(
   limit = 200,
   filters?: ForecastFilters,
+  apply?: ForecastQueryApplier,
 ): Promise<UnplacedForecastRow[]> {
   const sb = getReadClient();
   let query = sb
     .from('agency_forecasts')
     .select('id, title, department, source_agency, naics_code, set_aside_type, estimated_value_min, estimated_value_max, estimated_value_range, anticipated_quarter, fiscal_year, anticipated_award_date, pop_city, pop_state')
     .is('map_lat', null);
-  query = applyForecastFilters(query, filters);
+  query = apply ? apply(query) : applyForecastFilters(query, filters);
   const { data, error } = await query
     .order('anticipated_award_date', { ascending: true, nullsFirst: false })
     .limit(limit);
@@ -634,8 +707,13 @@ export async function getUnplacedForecastRows(
       id: 'fc-' + id,
       title: String(r.title || 'Forecast opportunity'),
       agency,
-      set: (r.set_aside_type ? String(r.set_aside_type) : 'NONE'),
-      setLabel: (r.set_aside_type ? String(r.set_aside_type) : SET_LABEL.NONE),
+      // Forecast set_aside_type is free text ("Small Business", "Full and Open", "TBD", …). It used
+      // to be passed through raw, so the client's SETMAP missed every value and rendered them all
+      // as None/"To be determined" — including 6,804 "Small Business" forecasts. Canonical now.
+      ...(() => {
+        const sa = mapSetAside(r.set_aside_type ? String(r.set_aside_type) : null);
+        return { set: sa.key, ...(sa.open ? { setOpen: true } : {}), setLabel: r.set_aside_type ? String(r.set_aside_type) : 'Not stated' };
+      })(),
       naics: String(r.naics_code || ''),
       cat: 'Forecast · ' + timing,
       noLoc,
@@ -691,8 +769,8 @@ export async function getGrantsViewportPins(
       id: 'gr-' + oppNumber,
       title: String(r.title || 'Federal grant'),
       agency: String(r.agency || 'Federal agency'),
-      set: 'NONE',
-      setLabel: SET_LABEL.NONE,
+      set: 'NONE', // no set-aside field in this source → NOT STATED (no setOpen), never "Unrestricted"
+      setLabel: 'Not stated',
       naics: '',
       cat: forecasted ? 'Grant · Upcoming' : 'Grant · ' + String(r.agency_code || 'federal'),
       loc: '',                         // grants have no place of performance
