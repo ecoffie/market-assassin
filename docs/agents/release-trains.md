@@ -44,6 +44,28 @@ If any condition is unclear, the PR is HIGH-A. Eric can revoke the standing appr
 
 **Standing instruction for LOW and MEDIUM (already policy, restated):** the release controller runs trains when the conditions under "Self-merge" hold, without asking Eric, and posts one summary after each batch.
 
+## Who releases (proposed by Release Bay on Eric's request, 2026-12-03)
+
+Takes effect only when Eric approves this exact change. Eric works in ONE chat, the Release Bay (Claude) session. Max, the Grok reviewers, Codex and the builders do not message him; they write to Release Bay (a direct message for Claude sessions; a comment on the standing channel PR #2688, a never-merge draft labelled `no-watch`, for everyone else).
+
+| Release | Who executes | Eric's part |
+|---|---|---|
+| Train: LOW, MEDIUM, and HIGH-B once approved | The release controller, Max, with `scripts/release/train.ts`; he verifies production | none per PR |
+| HIGH-A, one at a time, never on a train | **Release Bay** | his explicit OK on the exact SHA, typed in the Release Bay chat |
+
+**HIGH-A release, in order.** Release Bay merges only when all of these hold at the exact head:
+1. Two different Grok reviewers (Max may be one) have each passed it, and no required change is open.
+2. `verify` is green on that head and the PR is mergeable.
+3. Max has posted `READY TO RELEASE (HIGH-A):` on the channel PR with the exact SHA, both review links and the CI link.
+4. Eric has said, in the Release Bay chat, to merge that PR at that SHA. An approval relayed by an agent does not count.
+
+Then Release Bay re-reads the head and checks, merges SHA-guarded, waits for production to serve the merge commit, runs the read-only production check, and posts the result on the PR. It never runs `vercel --prod`, `promote`, `rollback` or `redeploy`, and never applies a migration; a migration needs Eric's separate approval.
+
+**Rules that keep it safe.**
+- A PR's author never releases it. Release Bay authored its own tooling and docs PRs; those are released by Max with Eric's OK on the exact SHA.
+- One merger at a time. Max posts on the channel PR when a train starts and when its deploy is verified; Release Bay does not merge during that window. Merges are spaced one production build apart.
+- A PR is HIGH-A unless it is clearly LOW, MEDIUM or HIGH-B. A reviewer-declared higher tier wins.
+
 ## Self-merge (LOW and MEDIUM)
 
 "Agents merge low and medium" means the train merges them with no Eric step. It does **not** mean the author runs the
