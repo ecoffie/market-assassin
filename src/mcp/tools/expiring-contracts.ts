@@ -7,6 +7,7 @@
  * `_ai_hint` OFF by default.
  */
 import { queryExpiringContracts, type ExpiringContract, type PoolRow } from '@/lib/recompete/query';
+import { CURRENT_END_LABEL, CURRENT_END_NOTE, OPTIONS_RUN_TO_RULE } from '@/lib/recompete/current-end-label';
 import {
   resolveVehicleOrderingEnds,
   rollupOrdersByVehicle,
@@ -239,6 +240,18 @@ export interface ExpiringContractsToolInput {
   competition?: 'not_competed';
 }
 
+/**
+ * period_of_performance_current_end is when the current period ends, not the re-bid date (a reader took it as the
+ * re-solicitation date). Every host shows it under this label with this note; there is no re-solicitation estimate.
+ */
+export const EXPIRING_PRESENTATION = {
+  field_labels: { period_of_performance_current_end: CURRENT_END_LABEL },
+  current_end_note: CURRENT_END_NOTE,
+  host_rules: [
+    `END DATE: show period_of_performance_current_end as "${CURRENT_END_LABEL} <date>" and add once: "${CURRENT_END_NOTE}" ${OPTIONS_RUN_TO_RULE} Never call it the re-bid, recompete or solicitation date, and never estimate one — no field here establishes it.`,
+  ],
+} as const;
+
 export interface ExpiringContractsToolResult {
   queried: Record<string, string | number>;
   /** Standalone contracts (and rows whose kind is unknown) — the recompete candidates. */
@@ -259,6 +272,8 @@ export interface ExpiringContractsToolResult {
    * only at contracts[] saw zero while in-window orders sat nested.
    */
   expiring_orders_in_window: ExpiringOrderInWindow[];
+  /** How to label period_of_performance_current_end for a reader (always present on a grounded or empty run). */
+  presentation?: typeof EXPIRING_PRESENTATION;
   _ai_hint?: { summary: string; how_to_use: string; key_caveats: string[] };
   _meta: {
     grounded: boolean;
@@ -350,6 +365,7 @@ export async function expiringContracts(
   if (naicsUnusable || stateUnusable) {
     return {
       queried, contracts: [], vehicles: [], unresolved_orders: [], expiring_orders_in_window: [],
+      presentation: EXPIRING_PRESENTATION,
       _meta: {
         grounded: false, degraded: false, count: 0, total: 0, vehicle_count: 0, orders_rolled_up: 0,
         vehicles_ordering_end_unknown: 0, orders_parent_unknown: 0, expiring_orders_in_window: 0,
@@ -499,6 +515,7 @@ export async function expiringContracts(
     expiring_orders_in_window: ordersOut,
     unresolved_orders: unresolved,
     vehicles,
+    presentation: EXPIRING_PRESENTATION,
     _meta: {
       grounded,
       degraded: res.degraded,
@@ -527,7 +544,7 @@ export async function expiringContracts(
         : 'No expiring contracts matched. Widen months_window or drop filters.',
       how_to_use: grounded
         ? 'contracts[] are standalone awards: incumbent_name = who to unseat; period_of_performance_current_end = the current period end (the clock); period_of_performance_potential_end = the end if every option is exercised — a base period ending soon with options running later is not the contract\'s end; total_obligation = dollars obligated to date; potential_total_value = the award ceiling ONLY when a source reported one (ceiling_basis=source_reported) — null with ceiling_basis=not_established means the ceiling is unknown here, never that it equals the obligation; get_award_detail returns the award record\'s ceiling. '
-          + 'capture_start_date is a SUGGESTED capture start derived by rule (capture_start_basis: PoP end − 12 months) — say "Contract ends <end>. Suggested capture start: <date>." Never call it a recompete date. estimated_recompete_date is null: no source establishes when the follow-on will be solicited. '
+          + `capture_start_date is a SUGGESTED capture start derived by rule (capture_start_basis: PoP end − 12 months) — say "${CURRENT_END_LABEL} <end>. Suggested capture start: <date>." Never call either a recompete date. ${CURRENT_END_NOTE} estimated_recompete_date is null: no source establishes when the follow-on will be solicited. `
           + 'unresolved_orders[] are task/delivery orders whose parent vehicle is not recorded (parent_vehicle = UNKNOWN) — not recompetes, and not grouped. '
           + 'vehicles[] are task/delivery orders grouped by parent vehicle — orders are NOT re-competed on their own; ordering_end_date is the vehicle\'s recompete signal, and null means unknown; ordering_period_status=closed means the vehicle already stopped taking orders (its follow-on is not established here). Present them as "work flowing under <vehicle>", a teaming/sub-under lead, never as recompetes. '
           + 'set_aside_type is the ELIGIBILITY GATE and the first thing to surface for a small business: "SB-Total"/"8(a)"/"SDVOSB"/"WOSB"/"HUBZone" mean the large primes are legally barred from bidding, while "Full & Open" means they are not. '
