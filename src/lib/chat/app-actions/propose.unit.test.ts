@@ -373,6 +373,24 @@ describe('Phase C: records writes in /app (pursuits, stage, saved opportunity)',
     for (const r of Object.values(RECORD_ACTION_ROUTES)) if ('name' in r) expect(parser).toContain(`case '${r.name}':`);
     for (const r of Object.values(RECORD_ACTION_ROUTES)) expect(readFileSync(join(process.cwd(), `src/app${r.path}/route.ts`), 'utf8')).toContain(`export async function ${r.method}(`);
   });
+  // Own account only (#2679 review item 2, server half): /api/app/mindy-actions and /api/pipeline write to the ACTIVE
+  // workspace, so in a client workspace a records write would change the client's pursuits. The card refuses too.
+  it.each(['client', 'unavailable'] as const)('acting scope %s: every records write is refused, even with a sourced id', (actingScope) => {
+    const m = mk({ surface: 'app', actingScope });
+    m.p.observeToolResult('get_my_pipeline', `${PID} ${NID}`);
+    for (const [name, args] of [
+      ['pursuits.add', { kind: 'opportunity', notice_id: NID }],
+      ['pursuits.set_stage', { pursuit_id: PID, stage: 'bidding' }],
+      ['pursuits.remove', { pursuit_id: PID }],
+      ['opportunities.save', { notice_id: NID }],
+    ] as const) {
+      expect(m.p.propose({ name, args })).toMatchObject({ status: 'rejected', reason: 'scope' });
+    }
+    expect(m.sent).toEqual([]);
+  });
+  it('every records write is marked own-account only', () => {
+    for (const n of SOURCED_ID_ACTIONS) expect(ACTIONS[n].ownAccountOnly).toBe(true);
+  });
   it('the system note teaches the records writes and the look-it-up-first rule', () => {
     expect(APP_ACTIONS_NOTE).toMatch(/pursuits\.add, pursuits\.set_stage, pursuits\.remove or opportunities\.save, only with an id from a tool result in this answer \(call get_my_pipeline first/);
   });

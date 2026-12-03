@@ -150,7 +150,7 @@ export const ACTIONS: Record<string, ActionDef> = {
   // (add_to_pursuits / remove_from_pursuits); pursuits.set_stage → PATCH /api/pipeline {id, stage};
   // opportunities.save → POST /api/opportunities/save {noticeId}.
   'pursuits.add': {
-    surfaces: ['app'], kind: 'write', needsConfirm: true, gate: 'signed_in',
+    surfaces: ['app'], kind: 'write', needsConfirm: true, gate: 'signed_in', ownAccountOnly: true,
     description: "Add an opportunity (notice_id) or recompete (contract_id) the customer chose to My Pursuits. Only an id that appeared in THIS turn's tool results.",
     args: ['kind', 'notice_id', 'contract_id'],
     argsSchema: {
@@ -159,19 +159,19 @@ export const ACTIONS: Record<string, ActionDef> = {
     },
   },
   'pursuits.set_stage': {
-    surfaces: ['app'], kind: 'write', needsConfirm: true, gate: 'signed_in',
+    surfaces: ['app'], kind: 'write', needsConfirm: true, gate: 'signed_in', ownAccountOnly: true,
     description: "Move one of the customer's pursuits to a stage (tracking, pursuing, bidding, submitted, won, lost). pursuit_id must come from get_my_pipeline in THIS turn.",
     args: ['pursuit_id', 'stage'],
     argsSchema: { type: 'object', additionalProperties: false, required: ['pursuit_id', 'stage'], properties: { pursuit_id: { type: 'string', pattern: UUID_PATTERN }, stage: { type: 'string', enum: [...PURSUIT_STAGES] } } },
   },
   'pursuits.remove': {
-    surfaces: ['app'], kind: 'write', needsConfirm: true, gate: 'signed_in',
+    surfaces: ['app'], kind: 'write', needsConfirm: true, gate: 'signed_in', ownAccountOnly: true,
     description: "Remove an item from My Pursuits (pursuit_id or notice_id). Only an id that appeared in THIS turn's tool results.",
     args: ['pursuit_id', 'notice_id'],
     argsSchema: { type: 'object', additionalProperties: false, properties: { pursuit_id: { type: 'string', pattern: UUID_PATTERN }, notice_id: { type: 'string', pattern: NOTICE_PATTERN } } },
   },
   'opportunities.save': {
-    surfaces: ['app'], kind: 'write', needsConfirm: true, gate: 'signed_in',
+    surfaces: ['app'], kind: 'write', needsConfirm: true, gate: 'signed_in', ownAccountOnly: true,
     description: "Save an opportunity to the customer's saved opportunities (a bookmark, not a pursuit). Only a notice id that appeared in THIS turn's tool results.",
     args: ['notice_id'],
     argsSchema: { type: 'object', additionalProperties: false, required: ['notice_id'], properties: { notice_id: { type: 'string', pattern: NOTICE_PATTERN } } },
