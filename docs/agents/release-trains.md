@@ -21,6 +21,29 @@ The mechanics (how a train merges, waits for one build and verifies once) are in
 | **MEDIUM** | Everything else: product code, API routes, components, any script, non-Markdown docs (some are read by production, e.g. `docs/ops/published-urls.txt`), removed tests, fixtures | A train run by the **release controller** (self-merge, below) |
 | **LOW** | Markdown docs (not `.github/`, not `docs/ops/`, not the release-authority files) · added or changed colocated test files | A train run by the **release controller** (self-merge, below) |
 
+## HIGH-A and HIGH-B
+
+Proposed by Release Bay on Eric's request (2026-12-03). It takes effect only when Eric approves this exact change.
+
+The HIGH row splits in two. **Anything not clearly HIGH-B is HIGH-A.** A reviewer-declared higher tier still wins.
+
+| Kind | What | Who clears it |
+|---|---|---|
+| **HIGH-A** | Everything in the HIGH row above except HIGH-B: payments, billing, pricing, credits, entitlements; auth and access control; migrations; env and flag files; bulk-write scripts; release tooling (`scripts/release/**`, `src/lib/release/**`, merge-gate workflows, `CODEOWNERS`, `docs/ops/main-ruleset.json`); the classifier and the switch file; the release-authority files (`CLAUDE.md`, this file, `release-and-worktrees.md`, `nightly-team.md`, `self-merge.json`). | A second reviewer plus Eric's explicit OK on the exact SHA, one at a time, never on a train. |
+| **HIGH-B** | A PR whose HIGH classification comes only from CI-gate or test-infrastructure paths (`scripts/audit-*`, `*gates*`, `src/test/*.setup.ts`, `vitest.config`, test or audit entries in `package.json`, `.githooks/**`, steps in `.github/workflows/**` other than merge-gate workflows) **and that is additive**. | Standing approval from Eric (this section). No per-PR OK. |
+
+**Additive means all of these:** the change only adds checks or tests; it deletes, loosens, skips or renames no existing check; it edits no allowlist; it changes no merge, approval, train or tier mechanics; and no file outside the HIGH-B paths changes except colocated tests and Markdown that is not a release-authority file.
+
+**A HIGH-B PR merges only when all of these hold:**
+1. Two different reviewers (Max may be one) each write, in the review heading line, `HIGH-B additive-only: no existing check loosened, allowlist unchanged`, naming themselves.
+2. `verify` is green on the exact head.
+3. No required review change is open, and no conflicts.
+4. Max merges it by itself, not on a train, and lists it in the next batch summary to Eric.
+
+If any condition is unclear, the PR is HIGH-A. Eric can revoke the standing approval at any time by saying so; it then reverts to HIGH-A for every PR.
+
+**Standing instruction for LOW and MEDIUM (already policy, restated):** the release controller runs trains when the conditions under "Self-merge" hold, without asking Eric, and posts one summary after each batch.
+
 ## Self-merge (LOW and MEDIUM)
 
 "Agents merge low and medium" means the train merges them with no Eric step. It does **not** mean the author runs the
