@@ -335,6 +335,8 @@ export async function GET(request: NextRequest) {
   // Past events stay in the table. This writes expired_at only. SAM_EVENTS_PRUNE is not involved.
   // The column is added by 20261118_sam_events_expired_at.sql, which is not applied until Eric approves it.
   // If the column is missing, record the error and continue. Do not fail the SAM extract.
+  // "Today" is the UTC date. Between 00:00 and ~05:00 UTC a US-time event dated the previous day reads as past a few
+  // hours early. Accepted for now: expired_at only marks (nothing is deleted) and no reader uses the column yet.
   const todayStr = today.toISOString().slice(0, 10);
   // null = unknown (the candidate read failed or has not run), never 0.
   let expireWouldMark: number | null = null;
