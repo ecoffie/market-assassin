@@ -18,12 +18,14 @@ import { encodeWelcomeChosen, WELCOME_CHOSEN_KEY } from '@/lib/mindy/welcome-gat
 export type WelcomeChoice = 'explore_map' | 'connect_mcp' | 'personalize_company';
 
 export function ChoiceLink({
-  href, choice, className, children, intent, next,
+  href, choice, className, children, email, intent, next,
 }: {
   href: string;
   choice: WelcomeChoice;
   className?: string;
   children: ReactNode;
+  /** Keys the local welcome-gate record only; never sent to the server (it derives identity from the token). */
+  email?: string | null;
   intent?: string | null;
   next?: string | null;
 }) {
@@ -68,6 +70,15 @@ export function ChoiceLink({
 function readToken(): string | null {
   try {
     return localStorage.getItem('mi_beta_auth_token');
+  } catch {
+    return null;
+  }
+}
+
+/** The browser's signed-in email, used only to key the local welcome-gate record (welcome-gate.ts). */
+function readEmail(): string | null {
+  try {
+    return localStorage.getItem('mi_beta_email');
   } catch {
     return null;
   }
