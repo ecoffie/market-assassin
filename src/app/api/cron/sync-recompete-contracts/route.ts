@@ -37,6 +37,11 @@ import { createClient } from '@supabase/supabase-js';
 import { fetchExpiringForNaics, type SyncedContract } from '@/lib/recompete/usaspending-sync';
 import { diffContracts, TRACKED_FIELDS, type ExistingRow } from '@/lib/recompete/change-log';
 import { findFollowOnAward, type FollowOnParent } from '@/lib/recompete/find-followon';
+import { carryKnownAmounts, preserveRicherEnrichment, type EnrichmentFields } from '@/lib/recompete/preserve-enrichment';
+import { reportCronOutcome } from '@/lib/cron-self-report';
+import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
+
+const RECOMPETE_JOB = 'sync-recompete-contracts';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -70,21 +75,23 @@ const WRITE_CHUNK = 500;
  */
 const READ_CHUNK = 100;
 
-/** Fetch stored copies of the contracts we're about to overwrite, for the diff. */
+type ExistingSyncRow = ExistingRow & EnrichmentFields;
+
+/** Fetch stored copies of the contracts we're about to overwrite, for the diff + enrichment preserve. */
 async function loadExisting(
   supabase: ReturnType<typeof sb>,
   contractIds: string[],
-): Promise<ExistingRow[]> {
-  const rows: ExistingRow[] = [];
+): Promise<ExistingSyncRow[]> {
+  const rows: ExistingSyncRow[] = [];
   for (let i = 0; i < contractIds.length; i += READ_CHUNK) {
     const { data, error } = await supabase
       .from('recompete_opportunities')
-      .select(['contract_id', ...TRACKED_FIELDS].join(','))
+      .select(['contract_id', ...TRACKED_FIELDS, 'total_obligation', 'psc_code', 'description', 'psc_description'].join(','))
       .in('contract_id', contractIds.slice(i, i + READ_CHUNK));
     // A failed read here means we cannot tell what changed. Throw rather than
     // diff against a partial "before" and silently log phantom transitions.
     if (error) throw new Error(`existing-row read failed: ${error.message}`);
-    rows.push(...((data ?? []) as unknown as ExistingRow[]));
+    rows.push(...((data ?? []) as unknown as ExistingSyncRow[]));
   }
   return rows;
 }
@@ -132,9 +139,9 @@ async function upsertContracts(supabase: ReturnType<typeof sb>, contracts: Synce
 }
 
 export async function GET(request: NextRequest) {
-  const isVercelCron = request.headers.get('x-vercel-cron') === '1';
+  const isVercelCron = hasValidCronSecret(request);
   const authHeader = request.headers.get('authorization');
-  const hasSecret = Boolean(process.env.CRON_SECRET) && authHeader === `Bearer ${process.env.CRON_SECRET}`;
+  const hasSecret = Boolean(process.env.CRON_SECRET) && hasValidCronSecret(request);
   if (!isVercelCron && !hasSecret) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
@@ -153,6 +160,9 @@ export async function GET(request: NextRequest) {
     lim: limit,
   });
   if (targetErr) {
+    if (mode === 'execute') {
+      await reportCronOutcome(RECOMPETE_JOB, 'error', `staleness scan failed: ${targetErr.message}`).catch(() => {});
+    }
     return NextResponse.json(
       { error: `staleness scan failed: ${targetErr.message}` },
       { status: 500 },
@@ -197,6 +207,14 @@ export async function GET(request: NextRequest) {
     }
 
     const naics = target.naics_code;
+    // A stored naics_code that is not a NAICS code (e.g. the "[object Object]" follow-on rows) can never
+    // succeed upstream. Record it as an error that names the bad value, and spend no USASpending call on it.
+    if (!/^\d{2,6}$/.test(String(naics ?? '').trim())) {
+      const message = `invalid NAICS value stored in recompete_opportunities: ${JSON.stringify(naics)}`;
+      failed[String(naics)] = message;
+      await recordAttempt(supabase, String(naics), 'error', 0, message.slice(0, 500));
+      continue;
+    }
     try {
       const { contracts, truncatedGroups } = await fetchExpiringForNaics({
         naics,
@@ -218,9 +236,17 @@ export async function GET(request: NextRequest) {
       {
         // Diff BEFORE the upsert -- afterwards the old values are gone for good.
         const existing = await loadExisting(supabase, contracts.map((c) => c.contract_id));
-        const changes = diffContracts(existing, contracts, new Date().toISOString());
+        const existingById = new Map(existing.map((row) => [row.contract_id, row]));
+        // An UNKNOWN incoming amount (null) keeps the KNOWN stored one. Done BEFORE the diff, so an omitted
+        // amount is neither erased nor logged as a phantom "value changed to null" event.
+        const incoming = contracts.map((c) =>
+          carryKnownAmounts(c, existingById.get(c.contract_id) as Partial<SyncedContract> | undefined));
+        const changes = diffContracts(existing, incoming, new Date().toISOString());
+        // MINDY-007: spending_by_award returns PSC/description NULL. A less-complete
+        // search payload must not erase richer detail/BQ enrichment already stored.
+        const toWrite = incoming.map((c) => preserveRicherEnrichment(c, existingById.get(c.contract_id)));
 
-        await upsertContracts(supabase, contracts);
+        await upsertContracts(supabase, toWrite);
 
         if (changes.length) {
           // Log AFTER the upsert succeeds: a change record for a write that
@@ -338,6 +364,15 @@ export async function GET(request: NextRequest) {
   // is the exact shape of every bug in this series: an incomplete run that looks
   // complete. The dispatcher records the non-2xx against cron_jobs.
   const incomplete = truncated.length > 0 || Object.keys(failed).length > 0;
+
+  // Long runs outlive the dispatcher's 12s ack. The row stays `dispatched`
+  // unless this write lands. Preview is not the scheduled job.
+  if (mode === 'execute') {
+    const detail = incomplete
+      ? `truncated=${truncated.length} failed=${Object.keys(failed).length}`
+      : undefined;
+    await reportCronOutcome(RECOMPETE_JOB, incomplete ? 'error' : 'success', detail).catch(() => {});
+  }
 
   return NextResponse.json(
     {

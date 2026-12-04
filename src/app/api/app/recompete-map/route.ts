@@ -14,19 +14,21 @@
  * upgrade automatically without another code change). Every pin carries `locPrecision` so the
  * UI never presents a state-centroid guess as an exact city.
  */
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse, after } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { termOfArtNaicsCodes } from '@/lib/market/sector-expansions';
-import { resolveQueryIntent, setAsideOrExpr, pscToNaicsCodes } from '@/lib/search/query-intent';
-import { multiAgency, agencyOrExpr, naicsMatchConds, parseStateList, NO_MATCH_SENTINEL } from '@/lib/opportunities/map-filters';
-import { RECOMPETE_PIN_COLS, toPin } from '@/lib/recompete/map-pin';
+import { mapsRecompeteRequest, mapsRecompeteDiscoveryMeta } from '@/lib/recompete/maps-recompete-discovery';
+import { readOld, readNew, buildRecompeteMapBody, unresolvedScopeBody, compareReads, isOldDegradedOnly, type MarketRead } from '@/lib/recompete/recompete-map-paths';
+import { computeOnceConfig, decide, forcedFromHeaders } from '@/lib/recompete/compute-once-mode';
+import { writeComputeOnceLog, recompeteParams } from '@/lib/recompete/compute-once-log';
+import { wantsMarketCounts } from '@/lib/opportunities/map-counts-mode';
+import { isComputeOnceBusy } from '@/lib/recompete/compute-once-pg';
 // COMPOUND: toPin lives in map-pin.ts. Keep this comment so the 2026-07-27 ledger
 // proof still greps here: map_loc_source==='task_order_city' → precision:'city'.
 
 export const dynamic = 'force-dynamic';
 
-const MAX_PINS = 1000;
-const COLS = RECOMPETE_PIN_COLS;
+// The pin cap, pin columns and page order live in recompete-map-paths.ts (MAX_PINS, RECOMPETE_PIN_COLS),
+// shared by both read paths.
 
 function sb() { return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!); }
 
@@ -39,192 +41,115 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ success: false, error: 'bbox must be west,south,east,north' }, { status: 400 });
   }
   const [west, south, east, north] = parts;
-  const setAside = p.get('setAside') || '';
-  const agency = p.get('agency') || '';
-  let naics = p.get('naics') || '';
-  // TERM-OF-ART search (Eric 2026-07-28) — recompete rows have NO searchable notice text (incumbent
-  // NAME + agency only; description/psc 0% populated), so a text search for "drones" can't match. The
-  // honest equivalent is to filter recompetes IN that industry: resolve a term-of-art `q` to its
-  // CURATED NAICS set (verified codes, not the noisy full-coverage tail) and apply it as the NAICS
-  // filter. Only when the user hasn't already set an explicit NAICS. Non-term-of-art `q` is a no-op
-  // here (there's genuinely nothing to text-search — we don't fabricate a match).
-  const q = (p.get('q') || '').trim();
-  // SEARCH BRAIN (Eric 2026-08-01) — resolve what the user TYPED into an intent, applied the SAME
-  // way as SAM/forecast so "8a"/"236220"/"cyber" mean the same thing across all 3 horizons:
-  //   set-aside term ("8a"/"women owned") → set_aside_type (recompete's set-aside column)
-  //   NAICS code ("236220") / term-of-art phrase ("cybersecurity"→codes) → the naics filter
-  //   free text → keyword ilike on incumbent/naics_desc/agency.
-  // NO PSC branch here: recompete's psc_code is measured 0/125,917 populated (100% NULL) — filtering
-  // it would silently return ZERO (a dead filter). So a PSC search falls through to keyword. This is
-  // the honest "source lacks the data" case, like DLA has no set-aside. (filter-parity gate enforces it.)
-  let qKeyword = '', qSetAside = '';
-  if (q && !naics) {
-    const intent = resolveQueryIntent(q);
-    if (intent.kind === 'setAside' && intent.setAside) {
-      qSetAside = setAsideOrExpr(intent.setAside, { textCols: ['set_aside_type'] });
-    } else if (intent.kind === 'naics' && intent.naics?.length) {
-      naics = intent.naics.join(',');
-    } else if (intent.kind === 'psc' && intent.psc) {
-      // recompete's psc_code is ~100% NULL, so instead of a dead PSC filter, CROSSWALK the PSC to its
-      // equivalent NAICS and filter by industry (the brain solve). No mapping → keyword fallback.
-      const xw = pscToNaicsCodes(intent.psc);
-      if (xw.length) naics = xw.join(','); else qKeyword = intent.psc;
-    } else {
-      // Free text: term-of-art → curated NAICS; else keyword ilike on the populated columns
-      // (incumbent_name/naics_description/awarding_agency).
-      const toaCodes = termOfArtNaicsCodes(q);
-      if (toaCodes && toaCodes.length) naics = toaCodes.join(',');
-      else qKeyword = q;
-    }
+  // ONE canonical plan for this request (Phase C2, 2026-09-22 — src/lib/recompete/maps-recompete-discovery.ts).
+  // It owns the Recompete MARKET: free text (industry preset → term of art → whole-word matcher), agency
+  // identity (multi-select = OR), query-named NAICS / PSC-crosswalk / set-aside / state, exclusions, and
+  // the timing window — not expired, 18 months by policy (`leadMax` sets the window, like MCP's
+  // timeframe.recompete_months). The route keeps only surface filters (set-aside checkbox, sub-agency,
+  // value, SAP contract type, likelihood) and presentation (map_lat bound, bbox, ordering, pin cap).
+  //
+  // Column facts that shaped the old route and still hold: psc_code is ~0% populated (a PSC search is
+  // crosswalked to NAICS by the plan, never a dead psc filter); place_of_performance_state is 99.9%
+  // populated; lead_time_months is STALE (baked at sync), which is why timing is a live date bound.
+  // ⚠️ `?includePast=1` is retired: canonical Recompete policy is "not expired", no caller sent it, and
+  // the table held 0 expired rows when this moved (measured 2026-09-22).
+  const recompeteReq = mapsRecompeteRequest((k) => p.get(k));
+  // A parent/vehicle the registry cannot establish (unknown · ambiguous · no verified members · not an
+  // exact parent id) is answered with its reason and NO read — never widened to every vehicle's orders.
+  if (recompeteReq.surface.parentScope.status === 'unresolved') {
+    return NextResponse.json(unresolvedScopeBody(recompeteReq));
   }
-  // State — place_of_performance_state is 99.9% populated (125,830/125,917 measured
-  // 2026-07-26), so this is a real, honest filter (unlike psc — see below).
-  // State multi-select — "FL,GA" means FL OR GA. Shared parseStateList so all three horizons
-  // agree; a value the user DID supply that resolves to nothing must match NOTHING (fail closed),
-  // never fall through to the unfiltered corpus (measured 2026-09-12: state=FL 4,506 ->
-  // state=FL,GA 106,965 = the entire table).
-  const states = parseStateList(p.get('state'));
-  // Sub-agency — awarding_sub_agency is 100% populated. Free-text ilike, mirrors the
-  // open-opp path's subAgency handling.
-  const subAgency = p.get('subAgency') || '';
-  // Value range — the client already sends minValue/maxValue for recompete (FILT.valueRange).
-  // potential_total_value is populated on 100% of rows (measured 2026-07-26).
-  const minValue = p.get('minValue') ? Number(p.get('minValue')) : null;
-  const maxValue = p.get('maxValue') ? Number(p.get('maxValue')) : null;
-  // "How this buyer buys" as a FILTER (GOS #11) — contract_type is 99% populated (measured
-  // 2026-07-27: DELIVERY ORDER 438 / PURCHASE ORDER 222 / DEFINITIVE 104 / BPA CALL 31 / null 5
-  // in an 800-row sample; fleet split PO 25,860 / DO 77,586). A PURCHASE ORDER is a
-  // simplified-acquisition buy a small firm can win directly; a DELIVERY ORDER is a task order
-  // under a vehicle you must already hold. So `sap=friendly` keeps PO+BPA CALL (the SB-winnable
-  // buys), `sap=gated` keeps DELIVERY ORDER (vehicle-gated). Definitive contracts are neither
-  // bucket's signal, so each filter EXCLUDES them (honest — we only claim the two we can defend).
-  const sap = (p.get('sap') || '').toLowerCase(); // '' | 'friendly' | 'gated'
-  // Recompete likelihood — measured 2026-07-27 the ONLY real values are high (51,591) and
-  // medium (92,011); low is 0 fleet-wide, so there is NO "low" option (would be a dead control).
-  // `likelihood=high` narrows to the strongest recompete signal.
-  const likelihood = (p.get('likelihood') || '').toLowerCase(); // '' | 'high'
-  // Lead time — months until the incumbent's period of performance ends. 100% populated;
-  // measured buckets ≤6 / 7-12 / 13-18 all real (>18 is ~0). "Expiring within N months" = the
-  // recompete-window planning filter. lead_time_months <= N (N ∈ {6,12,18}).
-  const leadMax = p.get('leadMax') ? Number(p.get('leadMax')) : null;
-  // NOTE: psc_code is measured 0/125,917 populated on this table (2026-07-26) — a PSC
-  // filter here would be a dead control (always empty or always everything). Deliberately
-  // NOT wired; the UI hides the PSC control for Awarded (see route.ts syncFilterVis).
+  const b = { west, south, east, north };
+  // counts=0 (map-counts-mode.ts, Maps P0): a pan with a cached intent skips the market-wide counts.
+  const withCounts = wantsMarketCounts(p);
+  const ro = { counts: withCounts };
+  const db = sb();
 
-  // Exclude ALREADY-EXPIRED contracts from the default view (Eric 2026-07-27). A contract past its
-  // period-of-performance end has already recompeted — its follow-on is (or soon will be) awarded, so
-  // it's a dead lead, not a live "get ahead of the rebid" target. Measured 2026-07-27: only 2,150 of
-  // 134,220 rows (1.6%) are past-expiry (0 expired >6mo ago — the sync prunes old ones), so this is a
-  // thin recently-slipped edge, not a scope change. `?includePast=1` opts back in (favorites/audits).
-  // ⚠️ Root cause noted separately: the EXPIRED parent is in the table but its already-awarded
-  // follow-on often is NOT — a sync gap tracked as Layer-2 follow-up, not fixed by this filter.
-  const includePast = p.get('includePast') === '1';
-  const todayYmd = new Date().toISOString().slice(0, 10);
-  // `mapped` controls the coordinate bound so the SAME filter contract can express both halves of
-  // the map-truth disclosure: 'only'  = rows the map can draw (the default, every existing caller),
-  // 'none' = the matching rows it CANNOT (map_lat IS NULL), 'any' = market truth.
-  // ⚠️ This bound used to be hardcoded `.not('map_lat','is',null)`. An unmapped-count query built on
-  // top of it therefore asked for `map_lat IS NOT NULL AND map_lat IS NULL` and always returned 0 —
-  // silently reporting "0 unmapped" for a horizon holding 33,127 of them. The contradiction was
-  // invisible: no error, just a plausible zero. Parameterised so it cannot be self-contradictory.
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const applyFilters = (q: any, mapped: 'only' | 'none' | 'any' = 'only') => {
-    q = q.is('quality_flag', null);
-    if (mapped === 'only') q = q.not('map_lat', 'is', null);
-    else if (mapped === 'none') q = q.is('map_lat', null);
-    if (!includePast) q = q.gte('period_of_performance_current_end', todayYmd);
-    if (setAside) q = q.eq('set_aside_type', setAside);
-    // Agency multi-select — pipe-joined needles OR'd into awarding_agency via agencyOrExpr (matches
-    // both word orders: recompete stores "Department of State", SAM stores "STATE, DEPARTMENT OF").
-    const agencyExpr = agencyOrExpr('awarding_agency', multiAgency(agency));
-    if (agencyExpr) q = q.or(agencyExpr);
-    if (naics) {
-      // Same gold-master rule Open/Forecast use (naicsMatchConds): <6 → prefix LIKE, 6 → exact,
-      // multi → OR. The prior multi-code branch forced exact-only, so Industry presets that emit
-      // short codes behaved differently on Awarded than on Open.
-      const codes = naics.split(',').map((c) => c.trim()).filter(Boolean);
-      const conds = naicsMatchConds(codes);
-      if (conds.length) q = q.or(conds.join(','));
-    }
-    if (states) {
-      if (states.length) q = q.or(states.map((st) => `place_of_performance_state.eq.${st}`).join(','));
-      else q = q.eq('place_of_performance_state', NO_MATCH_SENTINEL); // asked, unresolvable → empty
-    }
-    if (subAgency) q = q.ilike('awarding_sub_agency', `%${subAgency}%`);
-    // Set-aside term from the search brain → recompete's set_aside_type column.
-    if (qSetAside) q = q.or(qSetAside);
-    // (No PSC filter — psc_code is 100% NULL on recompete; a PSC search falls through to keyword.)
-    // Free-text keyword (non-NAICS, non-term-of-art, non-set-aside) → match the incumbent name, NAICS
-    // description, or awarding agency (the searchable recompete columns; no award title in this table).
-    if (qKeyword) {
-      const esc = qKeyword.replace(/[%,()]/g, ' ');
-      q = q.or(`incumbent_name.ilike.%${esc}%,naics_description.ilike.%${esc}%,awarding_agency.ilike.%${esc}%`);
-    }
-    if (minValue != null && Number.isFinite(minValue)) q = q.gte('potential_total_value', minValue);
-    if (maxValue != null && Number.isFinite(maxValue)) q = q.lte('potential_total_value', maxValue);
-    // SAP-friendly (contract_type). friendly = PO + BPA CALL (SB-winnable); gated = DELIVERY ORDER.
-    if (sap === 'friendly') q = q.in('contract_type', ['PURCHASE ORDER', 'BPA CALL']);
-    else if (sap === 'gated') q = q.eq('contract_type', 'DELIVERY ORDER');
-    // Recompete likelihood — only 'high' is offered (medium is the majority default, low=0).
-    if (likelihood === 'high') q = q.eq('recompete_likelihood', 'high');
-    // Expiring within N months (lead time). FM-U06 (Eric/QA 2026-07-29): the stored lead_time_months
-    // is STALE (baked at sync time, often 0), so filter on the LIVE relationship instead — a contract
-    // "expiring within N months" is one whose PoP-end is between today and today+N months. This is the
-    // same live intent the shared queryExpiringContracts computes; the map read the raw column and
-    // bypassed it. Guard the parsed number.
-    if (leadMax != null && Number.isFinite(leadMax)) {
-      const bound = new Date();
-      bound.setMonth(bound.getMonth() + Math.round(leadMax));
-      q = q.lte('period_of_performance_current_end', bound.toISOString().slice(0, 10));
-    }
-    return q;
-  };
+  // ── COMPUTE-ONCE ROLLOUT (Gate 2, 2026-09-24 — shadow → canary → authority) ─────────────────────
+  // readOld = the PostgREST multi-read path (unchanged, the rollback). readNew = ONE read-only statement
+  // generated from the SAME canonical plan (maps-recompete-sql.ts via compute-once-pg.ts). Both feed the
+  // SAME response builder, so presentation cannot drift. RECOMPETE_COMPUTE_ONCE_MODE=off (the default) is
+  // absolute: only readOld runs. Any compute-once failure — including a plan op the serializer does not
+  // recognize (fail closed) — falls back to readOld for THIS request. Comparisons and the rollout log run
+  // in after(): the user never waits for them and never sees a difference.
+  const cfg = computeOnceConfig();
+  const forced = forcedFromHeaders((h) => request.headers.get(h), process.env.CRON_SECRET);
+  const d = decide(cfg, { serve: Math.random(), compare: Math.random() }, forced);
 
+  let served: 'old' | 'new' | 'fallback' = d.serve;
+  let read: MarketRead;
+  let newError: string | null = null;
+  let newBusy = false;
   try {
-    const db = sb();
-    const bbox = (q: ReturnType<typeof applyFilters>) =>
-      q.gte('map_lat', south).lte('map_lat', north).gte('map_lng', west).lte('map_lng', east);
-
-    const totalForFiltersHead = applyFilters(db.from('recompete_opportunities').select('contract_id', { count: 'exact', head: true }));
-    // THE MAP-TRUTH CONTRACT — rows matching the filters that the map CANNOT DRAW. Counted with the
-    // SAME filters plus `map_lat IS NULL`, so the client can disclose what it is not showing.
-    // Awarded carries 45,069 such rows (measured 2026-09-12), so omitting it made the merged pill
-    // under-report badly: with all three horizons on it said "477 not shown" (Open only) against a
-    // denominator that summed all three. Under-disclosure is the exact failure this contract forbids.
-    const unmappedHead = applyFilters(
-      db.from('recompete_opportunities').select('contract_id', { count: 'exact', head: true }),
-      'none',
-    );
-    const [{ count: totalForFilters }, { count: unmappedForFilters }] =
-      await Promise.all([totalForFiltersHead, unmappedHead]);
-
-    const viewQ = bbox(applyFilters(db.from('recompete_opportunities').select(COLS, { count: 'exact' })))
-      .order('period_of_performance_current_end', { ascending: true }).limit(MAX_PINS);
-    // Captured FOLLOW-ONS always expire the LATEST (3-5yr out), so the expiry-ascending sort + the
-    // MAX_PINS cap systematically buries them behind nearer-term rows at a broad zoom — yet they're
-    // the FRESHEST intelligence (the winner of a just-recompeted contract). Fetch them separately
-    // (data_source='usaspending_followon', same filters+bbox) and merge in any the capped set missed,
-    // deduped by contract_id. Small set by construction, so no cap needed here (Eric 2026-07-28).
-    const followOnQ = bbox(applyFilters(db.from('recompete_opportunities').select(COLS)))
-      .eq('data_source', 'usaspending_followon').limit(MAX_PINS);
-    const [{ data, count: totalInView, error }, { data: followOns }] =
-      await Promise.all([viewQ, followOnQ]);
-    if (error) throw error;
-    const cid = (r: unknown) => String((r as { contract_id?: unknown }).contract_id ?? '');
-    const rows = data || [];
-    const seen = new Set(rows.map(cid));
-    const extraFollowOns = (followOns || []).filter((r: unknown) => !seen.has(cid(r)));
-    const pins = [...rows, ...extraFollowOns].map(toPin);
-    return NextResponse.json({
-      success: true, mode: 'recompete',
-      totalForFilters: totalForFilters ?? 0, totalInView: totalInView ?? pins.length,
-      capped: (totalInView ?? 0) > (rows.length),
-      // null = UNKNOWN (the count failed), never 0 — a missing number must not read as
-      // "everything is mapped" (Bug Prevention Rule #11).
-      unmappedForFilters: unmappedForFilters ?? null,
-      pins,
-    });
+    if (d.serve === 'new') {
+      try {
+        read = await readNew(recompeteReq, b, ro);
+      } catch (e) {
+        newError = (e as Error).message;
+        newBusy = isComputeOnceBusy(e);
+        if (!newBusy) console.error('[recompete-map] compute-once failed, serving PostgREST path:', newError);
+        served = 'fallback';
+        read = await readOld(db, recompeteReq, b, ro);
+      }
+    } else {
+      read = await readOld(db, recompeteReq, b, ro);
+    }
   } catch (e) {
     return NextResponse.json({ success: false, error: (e as Error).message }, { status: 500 });
   }
+
+  if (cfg.mode !== 'off') {
+    const servedRead = read;
+    after(async () => {
+      const disc = mapsRecompeteDiscoveryMeta(recompeteReq.plan);
+      const base = {
+        mode: cfg.mode, served, forced: forced != null, params: recompeteParams((k) => p.get(k)), bbox: b,
+        plan_status: disc.status, plan_via: disc.via,
+        market_total: servedRead.total != null && servedRead.unmapped != null ? servedRead.total + servedRead.unmapped : null,
+        in_view: servedRead.inView, pins: servedRead.pins.length, follow_ons: servedRead.followOns.length,
+      };
+      const oldMs = served === 'new' ? null : servedRead.ms;
+      const newMs = served === 'new' ? servedRead.ms : null;
+      if (served === 'fallback') {
+        // new_busy = this instance's pool was saturated, so we did not queue (capacity, not a failure).
+        await writeComputeOnceLog(db, { ...base, compared: false, outcome: newBusy ? 'new_busy' : 'new_error', old_ms: oldMs, new_ms: null, error: newError });
+        return;
+      }
+      if (!d.compare) {
+        await writeComputeOnceLog(db, { ...base, compared: false, outcome: null, old_ms: oldMs, new_ms: newMs });
+        return;
+      }
+      // Run the OTHER path and compare. A difference is re-read on BOTH sides before it counts: two reads
+      // of a live table can straddle an hourly sync write, and that is churn, not a semantic mismatch.
+      let other: MarketRead;
+      try {
+        other = served === 'new' ? await readOld(db, recompeteReq, b, ro) : await readNew(recompeteReq, b, ro);
+      } catch (e) {
+        if (isComputeOnceBusy(e)) {
+          await writeComputeOnceLog(db, { ...base, compared: false, outcome: 'skipped_busy', old_ms: oldMs, new_ms: newMs });
+          return;
+        }
+        await writeComputeOnceLog(db, { ...base, compared: true, outcome: served === 'new' ? 'old_error' : 'new_error', old_ms: oldMs, new_ms: newMs, error: (e as Error).message });
+        return;
+      }
+      const oldRead = served === 'new' ? other : servedRead;
+      const newRead = served === 'new' ? servedRead : other;
+      let fields = compareReads(recompeteReq, oldRead, newRead);
+      let outcome: 'identical' | 'churn' | 'mismatch' | 'old_degraded' = fields.length ? 'mismatch' : 'identical';
+      let lastOld = oldRead, lastNew = newRead;
+      if (fields.length) {
+        try {
+          const [o2, n2] = await Promise.all([readOld(db, recompeteReq, b, ro), readNew(recompeteReq, b, ro)]);
+          const f2 = compareReads(recompeteReq, o2, n2);
+          if (!f2.length) outcome = 'churn'; else { fields = f2; lastOld = o2; lastNew = n2; }
+        } catch { /* keep the first comparison */ }
+      }
+      // Only an old-path LOST COUNT (null = unknown) explains the difference → old_degraded, not a mismatch.
+      if (outcome === 'mismatch' && isOldDegradedOnly(recompeteReq, lastOld, lastNew)) outcome = 'old_degraded';
+      await writeComputeOnceLog(db, { ...base, compared: true, outcome, mismatch_fields: outcome === 'identical' ? null : fields, old_ms: oldRead.ms, new_ms: newRead.ms });
+    });
+  }
+
+  // Which path answered is operational metadata, never a difference — the body is the same either way.
+  return NextResponse.json(buildRecompeteMapBody(recompeteReq, read, ro), { headers: { 'x-recompete-path': served } });
 }

@@ -570,7 +570,7 @@ curl "https://tools.govcongiants.org/api/admin/test-usaspending?password=$ADMIN_
 ## Related Documentation
 
 - [Briefings System](./briefings-system.md) - How briefings use SAM data
-- [Ecosystem](./ecosystem.md) - Full system architecture
+- [Ecosystem](./ecosystem.md) - Full system architecture (planned)
 - [USASpending API](https://api.usaspending.gov) - Fallback data source
 - [SAM.gov Developer Portal](https://api.sam.gov) - Official docs
 

@@ -6,9 +6,6 @@ export default function ProBundlePage() {
       title="Pro Giant Bundle"
       tagline="The complete toolkit for serious government contractors"
       description="Ready to take your GovCon business to the next level? The Pro Giant Bundle combines powerful market intelligence, daily bid targets, and content creation tools to help you find, analyze, and win more contracts."
-      primaryColor="#1e3a8a"
-      gradientFrom="#1e3a8a"
-      gradientTo="#7c3aed"
       price={997}
       originalPrice={1976}
       checkoutUrl="/pricing"
@@ -16,7 +13,7 @@ export default function ProBundlePage() {
       accessSummary="One-time payment. Lifetime access to the core tools, plus 1 year of Market Intelligence included."
       accessBadgeLabel="Lifetime Core Tools + 1 Year MI"
       includedProductsSubtitle="Lifetime access to core tools, plus 1 year of Market Intelligence briefings"
-      guaranteeText="30-day money-back guarantee. Core tools are lifetime access; Market Intelligence is included for 1 year."
+      guaranteeText="All sales final · No refunds. Core tools are lifetime access; Market Intelligence is included for 1 year."
       includedProducts={[
         {
           name: 'Market Intelligence - 1 Year Access',

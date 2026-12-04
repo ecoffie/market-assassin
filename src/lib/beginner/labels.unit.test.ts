@@ -29,10 +29,24 @@ describe('set-aside translation', () => {
     expect(translateSetAside('EDWOSB').kind).toBe('edwosb');
     expect(translateSetAside('SDVOSBC').label).toBe('Service-Disabled Veteran-Owned set-aside');
     expect(translateSetAside('HZC').kind).toBe('hubzone');
+    // A veteran-owned reservation that also says "Small Business" is NOT open to every small business.
+    expect(translateSetAside('Veteran-Owned Small Business Set-Aside').kind).toBe('vosb');
+    expect(translateSetAside('VSA').kind).toBe('vosb');
+    expect(translateSetAside('Total Small Business Set-Aside (FAR 19.5)').kind).toBe('sb');
     expect(translateSetAside('No Set aside used').kind).toBe('open');
     expect(translateSetAside('NONE').kind).toBe('open');
-    expect(translateSetAside(null).kind).toBe('open');
-    expect(translateSetAside('').kind).toBe('open');
+    // CHANGED 2026-09-21: absent ≠ unrestricted. 4,261 of 9,030 active open
+    // notices carry no set-aside at all, and every one of them was rendered
+    // "Who it's for: Any business that can do the work" — a confident
+    // eligibility read produced from an empty field, on 47.2% of the corpus.
+    expect(translateSetAside(null).kind).toBe('not_stated');
+    expect(translateSetAside('').kind).toBe('not_stated');
+    expect(translateSetAside(null).audience).toContain('Not listed');
+    expect(translateSetAside(null).audience).not.toContain('Any business that can do the work');
+    // An EXPLICIT unrestricted statement still reads as open.
+    expect(translateSetAside('No Set aside used').audience).toContain(
+      'Any business that can do the work',
+    );
   });
 
   it('never renders a raw SAM code as the beginner label', () => {

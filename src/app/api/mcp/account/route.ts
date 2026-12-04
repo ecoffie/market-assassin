@@ -2,7 +2,10 @@
  * /api/mcp/account — everything the getmindy.ai/mcp dashboard needs in one read.
  *
  * GET (requireUserAuth) →
- *   { balance, tools[] (name+credits), recentCalls[] (last 50), usage }
+ *   { balance, personalBalance, payer, teamPool, tools[] (name+credits), recentCalls[] (last 50), usage }
+ * `balance` is what the person can SPEND (credit-account.ts): the Team pool for a pooled
+ * member, their personal balance otherwise. A pooled member's calls never touch the personal
+ * balance, so showing it alone read "0 credits" for a funded team.
  * where `usage` is a 30-day rollup for the Overview charts:
  *   { windowDays, totalCredits, totalCalls, byTool[], byDay[], capped }.
  * Keys themselves come from /api/mcp/keys; this is balance + usage.
@@ -12,9 +15,10 @@
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { resolveMcpEmail } from '@/lib/mcp/session-identity';
-import { getBalance } from '@/lib/mcp/credits';
-import { listMcpTools } from '@/lib/mcp/tool-registry';
+import { creditAccountFor } from '@/lib/mcp/credit-account';
+import { listPublicMcpTools } from '@/lib/mcp/public-catalog';
 import { getWriteClient } from '@/lib/supabase/server-clients';
+import { MCP_CHANNEL_OR_FILTER } from '@/lib/mcp/channel-filter';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -31,12 +35,14 @@ export async function GET(request: NextRequest) {
   }
 
   const sinceIso = new Date(Date.now() - WINDOW_DAYS * 86_400_000).toISOString();
-  const [balance, callsRes] = await Promise.all([
-    getBalance(email),
+  const [account, callsRes] = await Promise.all([
+    creditAccountFor(email),
     getWriteClient()
       .from('mcp_call_log')
       .select('tool_name, status, credits_charged, created_at')
       .eq('user_email', email)
+      // MCP usage only: Ask Mindy (channel 'app_chat') calls are not MCP activity.
+      .or(MCP_CHANNEL_OR_FILTER)
       .gte('created_at', sinceIso)
       .order('created_at', { ascending: false })
       .limit(ROW_CAP),
@@ -69,14 +75,23 @@ export async function GET(request: NextRequest) {
     .map(([date, v]) => ({ date, calls: v.calls, credits: v.credits }))
     .sort((a, b) => (a.date < b.date ? -1 : 1));
 
-  const tools = listMcpTools().map((t) => {
+  // PUBLIC catalog only. Usage rows above still include any hidden tool a user called
+  // before it was hidden — history is never rewritten.
+  const tools = listPublicMcpTools().map((t) => {
     const fn = t.function as { name: string; description?: string };
     return { name: fn.name, description: fn.description ?? '', credits: (t._credits as number) ?? 0 };
   });
 
   return NextResponse.json({
     success: true,
-    balance,
+    // Spendable balance. An unreadable POOL is null (unknown, never 0); an unresolved payer
+    // keeps the personal balance (the status quo before pools).
+    balance: account.spendable ?? (account.payer === 'pool' ? null : account.personalBalance),
+    personalBalance: account.personalBalance,
+    payer: account.payer,
+    teamPool: account.pool
+      ? { orgName: account.pool.orgName, balance: account.pool.balance, monthlyCredits: account.pool.monthlyCredits, seatLimit: account.pool.seatLimit }
+      : null,
     tools,
     recentCalls: rows.slice(0, 50),
     usage: {

@@ -15,6 +15,57 @@ The Decision Makers source: named government points-of-contact on SAM notices.
 
 ---
 
+## TWO sources, three physical generations — read this first
+
+| | source 1 | source 2 |
+|---|---|---|
+| `source_key` | `decision_makers_sam_contacts` | `decision_makers_vendor_entity_pocs` |
+| upstream | SAM **notice** POCs | SAM **entity registrations** |
+| physical generations | `AllSamContacts` **and** `sam_opportunities_pointOfContact` | `sam_entities_pocs` |
+| `contact_kind` | `government_buyer` | `vendor_entity_poc` |
+| producer | `buyer-contact-run.ts`, cron `0 */2 * * *` | frozen legacy importer, unscheduled |
+| currentness | measurable | **UNMEASURED — no oracle exists** |
+
+⚠️ **`sam_opportunities_pointOfContact` is NOT a separate source.** It is the FIRST GENERATION of
+source 1: same `<notice_id>::<slot>` key space, and the live drain has re-adopted 94.7% of it in
+place. It is never archived and never relabelled.
+
+### Three columns, three different questions — never conflate them
+
+| column | question it answers | authoritative for |
+|---|---|---|
+| `source_table` | *which importer first wrote this row* | import lineage / history |
+| `contact_kind` | *is this a government buyer or a vendor* | **customer + product semantics** |
+| `data_source_instances` | *which upstream source owns it* | the control plane |
+
+### The `contact_kind` contract
+
+- Values: `government_buyer` · `vendor_entity_poc` · `NULL` (unclassified).
+- **No DB default, ever.** `source` and `role_category` became meaningless precisely because
+  every row inherited a value nobody asserted. Producers state the kind explicitly.
+- Classification is STRUCTURAL (`src/lib/gov-contacts/contact-kind.ts`), never label-based. The
+  two rules are mutually exclusive by construction: vendor needs `department_ind_agency IS NULL`,
+  government needs `IS NOT NULL`.
+- **Surface rule:** every customer government-buyer query goes through `governmentBuyersOnly()`.
+  It FAILS CLOSED — an unclassified row is hidden, not shown. That is only safe because the
+  canonical producer sets the kind on every write; `contact-name-parity.unit.test.ts` asserts
+  both halves together.
+- `buyer-detail`'s direct by-id lookup is scoped too. It is the one query with no scope of its
+  own, and `isUsableContactCard` cannot cover it — `hasOrg` passes on a vendor row because the
+  COMPANY sits in `sub_tier`.
+
+### Held population semantics
+
+Both instances derive `held_population` from `contact_kind`, never from `source_table`. Source 1
+therefore covers BOTH government generations (175,078 + 30,439 = 205,517).
+
+### ⚠️ Legacy importer danger
+
+`scripts/populate-contracting-officers.js` writes source 1's key space while explicitly setting
+`source_table`. A re-run would silently RELABEL rows the live producer owns and land them
+unclassified. It is dry-run by default and needs BOTH `--legacy-replay` and
+`--i-understand-this-relabels-live-rows`, guarded at the write. **Do not run it.**
+
 ## What this source is, and is not
 
 It is a **derived** source. It does not call SAM; it flattens POC arrays out of the notice
@@ -160,6 +211,31 @@ curl -s "https://getmindy.ai/api/cron/sync-gov-buyer-data?pull=contacts&backfill
 | health `ingest_stale` | no verified check in > 3 days | the producer is down — check `cron_job_runs` for `sync-decision-makers` |
 | health `draining` | catch-up in progress | **not an error.** Coverage debt is not a broken producer; it alerts on neither. |
 | cursor not moving across runs | backfill exhausted (`pass_completed_at` set) or the budget is being hit | check `budgetExhausted` per lane in the response |
+
+### ⚠️ `dispatched` is the HEALTHY terminal status — `success` never appears
+
+`timeout_ms` is 290000, which makes this a **long job**. The dispatcher cannot await a long job
+without timing itself out, so it aborts its own client at `LONG_JOB_ACK_MS` (12s) and records
+**`dispatched`** with a NULL `http_status`. The route keeps running on its own instance and
+completes normally. `daily-alerts` shows the same pattern (1,685 `dispatched` alongside its
+successes) and demonstrably works.
+
+So: **do not read `dispatched` as a failure, and do not judge a run by `cron_job_runs` alone.**
+The run takes ~31s while the ack lands at 12s, so for roughly 19 seconds the job is mid-flight
+with its checkpoint not yet written — sampling `decision_makers_sync_state` in that window shows
+the PREVIOUS run's values and looks like nothing happened. (This misled a check on 2026-09-15:
+the 04:00 run was reported as having done nothing when it was simply still running, and had in
+fact advanced `notices_scanned` 30,000 → 40,000.)
+
+**Judge a run by the checkpoint, sampled after it finishes:**
+
+```bash
+npm run db -- decision_makers_sync_state --select lane,notices_scanned,last_run_at
+```
+
+`last_run_at` newer than the dispatch time and a higher `notices_scanned` is the proof. A genuine
+failure shows up as `error` with a real `http_status` (as the first fire did: 401), or as a
+`last_run_at` that never advances past the dispatch.
 
 ### Manual recovery
 

@@ -12,9 +12,15 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'fs';
 import { join } from 'path';
+import { mapsRecompeteRequest, mapsRecompeteSurfaceOps } from '@/lib/recompete/maps-recompete-discovery';
 
 const openSrc = readFileSync(join(__dirname, '../api/app/opportunity-map/route.ts'), 'utf8');
-const recompeteSrc = readFileSync(join(__dirname, '../api/app/recompete-map/route.ts'), 'utf8');
+// Since Phase C2 the Awarded filter contract (incl. the parameterised map_lat bound) lives in the
+// adapter the route calls; the invariant is checked across both files.
+const recompeteSrc = readFileSync(join(__dirname, '../api/app/recompete-map/route.ts'), 'utf8')
+  + readFileSync(join(__dirname, '../../lib/recompete/maps-recompete-discovery.ts'), 'utf8')
+  // Since Recompete Gate 2 the route's reads live in recompete-map-paths.ts (readOld verbatim + readNew).
+  + readFileSync(join(__dirname, '../../lib/recompete/recompete-map-paths.ts'), 'utf8');
 const forecastSrc = readFileSync(join(__dirname, '../api/app/forecast-map/route.ts'), 'utf8');
 const clientSrc = readFileSync(join(__dirname, 'route.ts'), 'utf8');
 
@@ -25,7 +31,9 @@ describe('every horizon reports what it cannot draw', () => {
   });
   it('Awarded reports unmappedForFilters (33,127 rows were invisible)', () => {
     expect(recompeteSrc).toContain('unmappedForFilters');
-    expect(recompeteSrc).toContain("is('map_lat', null)");
+    // Since Recompete Gate 2 the mapped bound is part of the shared surface spec (both appliers read it).
+    const surface = mapsRecompeteRequest(() => null).surface;
+    expect(mapsRecompeteSurfaceOps(surface, 'none')).toContainEqual({ op: 'isnull', col: 'map_lat' });
   });
 
   it('Awarded\'s unmapped query is NOT self-contradictory', () => {
@@ -38,8 +46,13 @@ describe('every horizon reports what it cannot draw', () => {
     //
     // The bound must therefore be PARAMETERISED, never appended by the caller.
     expect(recompeteSrc).toContain("mapped: 'only' | 'none' | 'any'");
-    expect(recompeteSrc).toContain("if (mapped === 'only') q = q.not('map_lat', 'is', null)");
-    expect(recompeteSrc).toContain("else if (mapped === 'none') q = q.is('map_lat', null)");
+    // Behavior, not text (Gate 2 made the bound data): 'only' and 'none' each carry exactly ONE bound,
+    // they are opposite, and 'any' (market truth) carries none — never both at once.
+    const surface = mapsRecompeteRequest(() => null).surface;
+    const bound = (m: 'only' | 'none' | 'any') => mapsRecompeteSurfaceOps(surface, m).filter((o) => o.col === 'map_lat');
+    expect(bound('only')).toEqual([{ op: 'notnull', col: 'map_lat' }]);
+    expect(bound('none')).toEqual([{ op: 'isnull', col: 'map_lat' }]);
+    expect(bound('any')).toEqual([]);
     // And the unmapped head must REQUEST 'none' rather than post-filtering a mapped-only query.
     const head = recompeteSrc.slice(recompeteSrc.indexOf('const unmappedHead'));
     expect(head.slice(0, 220)).toContain("'none'");
@@ -60,10 +73,17 @@ describe('Forecast counts unconditionally', () => {
   it('the COUNT is not gated behind includeUnplaced (only the ROWS are)', () => {
     // It used to sit inside `if (hasSearchKey && includeUnplaced==='1')`, so an unfiltered view
     // reported 0 unmapped forecasts when the truth was ~14,939.
-    const i = forecastSrc.indexOf('let unmappedForFilters');
-    const gate = forecastSrc.indexOf("p.get('includeUnplaced') === '1'");
+    // Maps P0 (2026-09-24): the reads run concurrently, so "before the gate" is now "not inside it".
+    // The unmapped count is gated ONLY on counts=0 (the client already holds it for this intent) —
+    // never on includeUnplaced / a search key.
+    const i = forecastSrc.indexOf('const unmappedP = withCounts');
+    const end = forecastSrc.indexOf('const unplacedP');
     expect(i).toBeGreaterThan(-1);
-    expect(i).toBeLessThan(gate);   // computed BEFORE the gate → unconditional
+    expect(end).toBeGreaterThan(i);
+    const def = forecastSrc.slice(i, end);
+    expect(def).toContain(".is('map_lat', null)");
+    expect(def).not.toContain('includeUnplaced');
+    expect(def).not.toContain('hasSearchKey');
   });
 });
 

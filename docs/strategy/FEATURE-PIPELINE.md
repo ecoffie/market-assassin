@@ -33,7 +33,7 @@ Tool: [which tool this belongs in]
 Quick win or strategic: [quick = <1 day, strategic = larger]
 ```
 
-**Add to:** `tasks/feature-intake.md` (backlog)
+**Add to:** `tasks/feature-intake.md` (backlog) (planned)
 
 ---
 
@@ -131,7 +131,7 @@ Before writing a PRD, answer:
 | Purpose | File |
 |---------|------|
 | Competitor tracking | `COMPETITIVE-INTEL.md` |
-| Feature backlog | `tasks/feature-intake.md` |
+| Feature backlog | `tasks/feature-intake.md` (planned) |
 | Active PRDs | `tasks/prd-*.md` |
 | Current work | `tasks/todo.md` |
 | Roadmap | `market-assassin/TOOL-BUILD.md` |

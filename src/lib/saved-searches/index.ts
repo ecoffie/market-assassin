@@ -19,8 +19,11 @@ export {
   cronWillDeliverAlerts,
   isProfileScopedFilters,
   isUnsupportedAlertScope,
+  noDeliverableHorizonMessage,
   savedSearchRequestsRecompetes,
   savedSearchWantsForecasts,
+  savedSearchWantsOpen,
+  alertableScope,
   unsupportedAlertScopeMessage,
 } from './alert-scope';
 export { normalizeAlertPreferences } from './alert-preferences';
@@ -39,11 +42,31 @@ export type {
   SavedSearchAlertFailureClass,
 } from './alert-drain';
 export { getSavedSearchDeliveryReadiness } from './delivery-readiness';
+export { classifyRunFailures, SAVED_SEARCH_ALERTS_JOB } from './delivery-readiness';
 export type {
   DeliveryExecutionHealth,
   DeliveryState,
   SavedSearchDeliveryReadiness,
+  SavedSearchJobStatus,
 } from './delivery-readiness';
+export {
+  alertDeliveryOutcome,
+  composeSearchAlertStatus,
+  probeFilterReach,
+  readRecipientEvidence,
+  readRecipientSuppression,
+  searchAlertBlock,
+} from './search-delivery-status';
+export type {
+  AlertHeadline,
+  FilterReach,
+  FilterReachResult,
+  FilterSupport,
+  RecipientEvidence,
+  SavedSearchAlertStatus,
+  SearchBaseline,
+  SearchDeliveryStatus,
+} from './search-delivery-status';
 export { buildSavedSearchMapUrl } from './map-url';
 export {
   canonicalizeSavedSearchFilters,
@@ -54,6 +77,7 @@ export { savedSearchFingerprint, savedSearchesMatchFingerprint } from './fingerp
 export {
   createSavedSearch,
   deleteSavedSearch,
+  getSavedSearch,
   listSavedSearches,
   updateSavedSearch,
   savedSearchFiltersDigest,
