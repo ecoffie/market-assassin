@@ -116,30 +116,42 @@ const CASES = [
     url: `/opportunity-map?setAside=${x.key}`,
     truth: async () => sumSetAside(x.codes, x.rc),
     cardMatches: (text) => x.labels.includes(text.replace(/^NAICS\n/, '').trim()),
-    extractCodes: (text) => [...text.matchAll(/Set-aside\s*\n?\s*(SDVOSB|VOSB|VSB)\b/g)].map((m) => m[1]),
+    // Case-INSENSITIVE: the card label is CSS text-transform:uppercase (template.html `.st .k`), and
+    // Chrome's innerText applies it, so the page text reads "SET-ASIDE". The old case-sensitive regex
+    // could never match, which is why every set-aside case reported "no result cards rendered".
+    extractCodes: (text) => [...text.matchAll(/set-aside\s*\n?\s*(SDVOSB|VOSB|VSB)\b/gi)].map((m) => m[1].toUpperCase()),
   })),
 ];
 
-/** Set-aside truth: open SAM rows in the code list + mappable recompete rows with that set_aside_type. */
+/**
+ * Set-aside truth, scoped to what a `?setAside=` link SHOWS.
+ *
+ * A link with no `q` and no `horizon` isolates the OPEN horizon (opportunity-map/route.ts, the deep-link
+ * restore: `__isolateHorizon(_mode)` when the link states no horizons). So the displayed count is the Open
+ * headline only, and the truth here is the Open headline's own filters (api/app/opportunity-map/route.ts
+ * totalForFilters + map-filters.ts): active, deadline still ahead, has map coordinates, set_aside_code in
+ * the list. The old truth also added every mapped recompete and counted inactive and unmapped SAM rows,
+ * so it compared a different universe (VOSB: 3 shown vs 4 open SAM rows + 24 recompetes never requested).
+ *
+ * Not mirrored, so a small gap remains expected: the headline counts DISTINCT listings
+ * (canonical-listing.ts: one per solicitation number), this counts rows.
+ * Recompetes are measured and reported in `parts` as NOT SHOWN by this link, never added to the total.
+ */
 async function sumSetAside(codes, rcValue) {
   const parts = {};
   let total = 0;
   const sam = await db.from('sam_opportunities').select('*', { count: 'exact', head: true })
-    .in('set_aside_code', codes).gte('response_deadline', new Date().toISOString());
-  // A null count with no error is UNKNOWN (e.g. a missing relation), never 0 — the truth is then unusable.
-  if (sam.error) parts.sam_opportunities = `ERR ${sam.error.message}`;
-  else if (sam.count === null) { parts.sam_opportunities = 'UNKNOWN (null count)'; total = NaN; }
-  else { parts.sam_opportunities = sam.count; total += sam.count; }
+    .in('set_aside_code', codes).eq('active', true).gt('response_deadline', new Date().toISOString())
+    .not('map_lat', 'is', null);
+  // A null count with no error is UNKNOWN (e.g. a missing relation), never 0. The truth is then unusable.
+  if (sam.error) { parts.sam_open_mapped = `ERR ${sam.error.message}`; total = NaN; }
+  else if (sam.count === null) { parts.sam_open_mapped = 'UNKNOWN (null count)'; total = NaN; }
+  else { parts.sam_open_mapped = sam.count; total += sam.count; }
   const rc = await db.from('recompete_opportunities').select('*', { count: 'exact', head: true })
     .eq('set_aside_type', rcValue).is('quality_flag', null).not('map_lat', 'is', null);
-  if (rc.error) parts.recompete_opportunities = `ERR ${rc.error.message}`;
-  else if (rc.count === null) { parts.recompete_opportunities = 'UNKNOWN (null count)'; total = NaN; }
-  else {
-    // A measured 0 for a value no recompete row stores (e.g. VSB) is labelled, so the report never
-    // reads as "this market has no recompetes"; the map's adapter sends the same eq and also gets 0.
-    parts.recompete_opportunities = rc.count === 0 ? `0 (no row stores set_aside_type=${rcValue}; measured)` : rc.count;
-    total += rc.count;
-  }
+  parts.recompete_not_shown_by_this_link = rc.error ? `ERR ${rc.error.message}`
+    : rc.count === null ? 'UNKNOWN (null count)'
+    : rc.count === 0 ? `0 (no row stores set_aside_type=${rcValue}; measured)` : rc.count;
   return { total, parts };
 }
 
@@ -205,7 +217,13 @@ async function runCase(browser, c) {
   const stray = c.expectPrefix
     ? distinct.filter((x) => !x.startsWith(c.expectPrefix))
     : distinct.filter((x) => !c.cardMatches(`NAICS\n${x}`));
-  if (!distinct.length) failures.push('no result cards rendered');
+  // Cards are VIEWPORT-scoped. When every match sits outside the current view, the page says so and
+  // offers "Show matching locations" (e.g. VOSB: "3 opportunities match your filters in other locations").
+  // That is an honest empty view, not a missing card list: it passes only when the page's own number
+  // equals the displayed count.
+  const elsewhere = Number(((dom.text.match(/([\d,]+) opportunit\w* match(?:es)? your filters in other locations/) || [])[1] || '').replace(/,/g, '')) || null;
+  const outOfView = !distinct.length && elsewhere != null && displayed != null && elsewhere === displayed;
+  if (!distinct.length && !outOfView) failures.push('no result cards rendered');
   if (stray.length) failures.push(`cards outside the filter: ${stray.join(', ')}`);
 
   // (3) displayed count — the defect this file was written for.
@@ -257,6 +275,7 @@ async function runCase(browser, c) {
     truthParts: truth.parts,
     distinctCodes: distinct,
     cards: codes.length,
+    note: outOfView ? `all ${elsewhere} matches are outside the current view; the page says so and offers "Show matching locations"` : null,
   };
 }
 
@@ -271,6 +290,9 @@ function selfTest() {
   const legacy = byName['setaside-sdvosb'];
   check(legacy && legacy.cardMatches('NAICS\nVSB'), 'legacy SDVOSB must accept VSB cards (VSB stays in the frozen list)');
   check(legacy && legacy.extractCodes('Set-aside\nVSB\nSet-aside\nVOSB').join() === 'VSB,VOSB', 'extractCodes must capture VSB');
+  // The rendered label is CSS-uppercased, so innerText says SET-ASIDE: extraction must still find the cards.
+  check(legacy && legacy.extractCodes('SET-ASIDE\nSDVOSB\nSET-ASIDE\nVOSB').join() === 'SDVOSB,VOSB', 'extractCodes must read the uppercase SET-ASIDE label');
+  check(byName['setaside-vosb'] && byName['setaside-vosb'].extractCodes('SET-ASIDE\nVOSB').join() === 'VOSB', 'VOSB extraction works on the uppercase label');
   const vsb = byName['setaside-vsb'];
   check(vsb && vsb.url === '/opportunity-map?setAside=VSB', 'a setaside-vsb case must exist for the new VSB key');
   check(vsb && vsb.cardMatches('NAICS\nVSB') && !vsb.cardMatches('NAICS\nVOSB'), 'setaside-vsb accepts VSB cards only');
@@ -306,6 +328,7 @@ function selfTest() {
       console.log(`      cards ${r.cards} · distinct ${JSON.stringify(r.distinctCodes)}`);
       console.log(`      displayed ${r.displayed?.toLocaleString() ?? '—'} · true ${r.truth.toLocaleString()} ${JSON.stringify(r.truthParts)}`);
     }
+    if (r.note) console.log(`      · ${r.note}`);
     for (const f of r.failures) console.log(`      ✗ ${f}`);
   }
 
