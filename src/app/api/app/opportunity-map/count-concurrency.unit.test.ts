@@ -1,5 +1,5 @@
 /**
- * ROUTE-LEVEL regression for the headline-count fan-out (countUniqueListingsForFilters).
+ * ROUTE-LEVEL regression for the headline-count fan-out (countOpenMarket, open-market-count.ts).
  *
  * The bug: after the first `count: 'exact'` page, the route fetched EVERY remaining OFFSET page with
  * an unbounded Promise.all — a status=all filter (~200 pages) fired ~200 concurrent PostgREST
@@ -14,7 +14,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { countDistinctListings } from '@/lib/opportunities/canonical-listing';
 import { MAP_COUNT_PAGE_CONCURRENCY } from '@/lib/opportunities/map-count-pages';
 
-type KeyRow = { solicitation_number: string | null; notice_id: string | null };
+type KeyRow = { solicitation_number: string | null; notice_id: string | null; map_lat: number | null };
 
 const PAGE = 1000;
 const TOTAL_ROWS = 50 * PAGE; // 50 pages: 1 count page + 49 remaining
@@ -24,6 +24,7 @@ const TOTAL_ROWS = 50 * PAGE; // 50 pages: 1 count page + 49 remaining
 const CORPUS: KeyRow[] = Array.from({ length: TOTAL_ROWS }, (_, i) => ({
   solicitation_number: i % 5 === 0 ? null : `SOL-${Math.floor(i / 2)}`,
   notice_id: `N-${String(i).padStart(6, '0')}`,
+  map_lat: 38, // every row drawable, so the mapped tally (totalForFilters) == every distinct listing
 }));
 
 const state = {
@@ -38,9 +39,9 @@ const state = {
 function makeBuilder() {
   const q: { select?: string; selectOpts?: { count?: string; head?: boolean }; range?: [number, number] } = {};
   const resolveQuery = async () => {
-    const isKeyPage = q.select === 'solicitation_number, notice_id' && q.range;
+    const isKeyPage = q.select === 'solicitation_number, notice_id, map_lat' && q.range;
     if (!isKeyPage) {
-      // viewport pins / unmapped head count — not under test; return an empty, successful result.
+      // viewport pins — not under test; return an empty, successful result.
       return { data: [], count: 0, error: null };
     }
     const [from, to] = q.range!;
