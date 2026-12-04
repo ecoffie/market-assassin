@@ -16,6 +16,9 @@ import { resolveSetupWrite, type SetupAction } from '@/lib/profile/company-setup
 import { resolveSetupInput, type CertificationAnswer } from '@/lib/profile/company-setup-input';
 import { resolvePostSignupDestination } from '@/lib/mindy/post-signup-destination';
 import { verifyUserOwnsEmail } from '@/lib/api-auth';
+import { validateMarketCodesInput } from '@/lib/codes/validate-market-codes';
+import { ensureFreeSettingsRow } from '@/lib/onboarding/ensure-free-settings-row';
+import { applyLegalName } from '@/lib/vault/legal-name';
 
 const ACTIONS: SetupAction[] = ['confirm', 'accept_all', 'skip'];
 
@@ -52,6 +55,15 @@ export async function POST(request: NextRequest) {
 
     // Screen 2 outcome — the locked semantics. Skip yields `{}`.
     const outcome = resolveSetupWrite(action, body.selection || {});
+    if (outcome.profile.naics_codes || outcome.profile.psc_codes) {
+      const codesCheck = validateMarketCodesInput(
+        outcome.profile.naics_codes,
+        outcome.profile.psc_codes,
+      );
+      if (!codesCheck.ok) {
+        return NextResponse.json({ success: false, error: codesCheck.error, path: destination.path }, { status: 400 });
+      }
+    }
 
     const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
 
@@ -59,22 +71,49 @@ export async function POST(request: NextRequest) {
     // not the same as discarding what the user typed about themselves: a name and a
     // description are their own statements, not Mindy's inference.
     const notif: Record<string, unknown> = {};
-    if (screen1.company_name) notif.company_name = screen1.company_name;
+    // Company name is IDENTITY, not a notification setting (P0-I, option B): it goes to the
+    // Vault (user_identity_profile.legal_name) as user_entered, never onto
+    // user_notification_settings (that column never existed; writing it 500'd every setup
+    // with a name). A SAM-grounded, admin-set or unknown-provenance name is never overwritten.
     if (screen1.set_aside_preferences) notif.set_aside_preferences = screen1.set_aside_preferences;
     if (screen1.location_states) notif.location_states = screen1.location_states;
 
     // ── Screen 2 patch. For skip this is `{}` and adds nothing.
     Object.assign(notif, outcome.profile);
 
+    let createdRow = false;
     if (Object.keys(notif).length) {
-      const { error } = await sb.from('user_notification_settings')
-        .update({ ...notif, updated_at: new Date().toISOString() })
-        .eq('user_email', email);
-      if (error) {
+      // ── A MISSING ROW IS NOT A WRITE (P0-E). A bare `.update()` against a user with no settings
+      // row matched zero rows and answered success. The row is established through the ONE
+      // canonical helper (P0-H: Free defaults if missing, never touches an existing row, safe
+      // under concurrency), then patched with ONLY the keys above via a counted update. A NULL or
+      // zero count is a failure, never "done" (INT-005 / Bug Prevention Rule #11).
+      const fail = (message: string) => {
         // Surface the write failure — a silent one would look identical to a skip.
-        console.error('[company-setup] profile update failed:', error.message);
-        return NextResponse.json({ success: false, error: error.message, path: destination.path }, { status: 500 });
+        console.error('[company-setup] profile update failed:', message);
+        return NextResponse.json({ success: false, error: message, path: destination.path }, { status: 500 });
+      };
+
+      const ensured = await ensureFreeSettingsRow(sb, email);
+      if (ensured.outcome === 'failed') return fail(ensured.error);
+      createdRow = ensured.outcome === 'created';
+
+      const { count: updated, error } = await sb.from('user_notification_settings')
+        .update({ ...notif, updated_at: new Date().toISOString() }, { count: 'exact' })
+        .eq('user_email', email);
+      if (error) return fail(error.message);
+      if (updated == null) return fail('settings update count unknown');
+      if (updated === 0) return fail('settings row could not be written');
+    }
+
+    let companyName: { outcome: string; reason?: string } | null = null;
+    if (screen1.company_name) {
+      const r = await applyLegalName(sb, email, screen1.company_name, 'onboarding');
+      if (r.outcome === 'failed') {
+        console.error('[company-setup] company name write failed:', r.error);
+        return NextResponse.json({ success: false, error: 'Could not save company name', path: destination.path }, { status: 500 });
       }
+      companyName = { outcome: r.outcome, reason: r.reason };
     }
 
     if (screen1.business_description) {
@@ -91,6 +130,10 @@ export async function POST(request: NextRequest) {
       success: true,
       path: destination.path,
       wrote: Object.keys(notif),
+      created_settings_row: createdRow,
+      // 'written' (user_entered) or 'kept' with the reason (protected_sam / protected_admin /
+      // protected_unknown / unchanged) — a kept name is reported, never claimed as saved.
+      company_name: companyName,
       provenance: outcome.profile.naics_source ?? null,
       reason: outcome.reason,
     });

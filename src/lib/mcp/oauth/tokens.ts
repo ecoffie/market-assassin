@@ -8,6 +8,8 @@
  * random strings; only their sha256 is persisted.
  */
 import { createHmac, createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { OAUTH_RESOURCE } from './resources';
+import { keyRing, type KeyRing } from '@/lib/crypto/key-ring';
 
 /** Origin that issues + protects tokens. Same-origin AS+RS (scope decision #1). */
 export const OAUTH_ISSUER = (process.env.MCP_OAUTH_ISSUER || 'https://getmindy.ai').replace(/\/$/, '');
@@ -26,16 +28,29 @@ export const OAUTH_ISSUER = (process.env.MCP_OAUTH_ISSUER || 'https://getmindy.a
  *
  * Keep byte-identical to MCP_URL in src/app/mcp/catalog-ui.tsx.
  */
-export const OAUTH_RESOURCE = (process.env.MCP_OAUTH_RESOURCE || 'https://mcp.getmindy.ai/mcp').replace(/\/$/, '');
+//
+// The value now lives in ./resources.ts (alongside the ChatGPT profile resource) so the
+// client-side consent page can share the resource logic without node:crypto. Re-exported
+// here so every existing import keeps working unchanged.
+export { OAUTH_RESOURCE, OAUTH_RESOURCE_CHATGPT } from './resources';
 export const ACCESS_TTL_SEC = 3600; // 1 hour — refresh tokens renew
 export const REFRESH_TTL_SEC = 60 * 60 * 24 * 60; // 60 days
 export const CODE_TTL_SEC = 300; // 5 minutes, single-use
 export const MCP_SCOPE = 'mcp';
 
-function signingSecret(): string {
-  const s = process.env.MCP_OAUTH_SIGNING_SECRET || process.env.ADMIN_PASSWORD;
-  if (!s) throw new Error('MCP OAuth: no signing secret (set MCP_OAUTH_SIGNING_SECRET)');
-  return s;
+/**
+ * Sign with MCP_OAUTH_SIGNING_SECRET when set (else ADMIN_PASSWORD, as before); VERIFY against both during the
+ * overlap so access tokens minted before the switch stay valid until they expire (ACCESS_TTL_SEC). Refresh tokens
+ * and codes are opaque random strings stored as sha256, so they do not depend on this secret at all.
+ * docs/engineering/key-separation-2026-11-29.md
+ */
+function signingRing(): KeyRing {
+  const ring = keyRing('MCP_OAUTH_SIGNING_SECRET', ['ADMIN_PASSWORD']);
+  if (!ring) throw new Error('MCP OAuth: no signing secret (set MCP_OAUTH_SIGNING_SECRET)');
+  return ring;
+}
+function hs256(secret: string, input: string): string {
+  return b64url(createHmac('sha256', secret).update(input).digest());
 }
 
 // ── base64url ───────────────────────────────────────────────────────────────
@@ -65,11 +80,21 @@ export interface AccessTokenClaims {
   jti: string;
 }
 
-export function issueAccessToken(userEmail: string, clientId: string, scope = MCP_SCOPE): { token: string; expiresIn: number } {
+/**
+ * Mint an access token. `audience` defaults to the full MCP resource, so every existing
+ * caller mints exactly what it minted before; the token endpoint passes the ChatGPT
+ * resource only when the grant was made for it (see resources.ts resolveTokenAudience).
+ */
+export function issueAccessToken(
+  userEmail: string,
+  clientId: string,
+  scope = MCP_SCOPE,
+  audience: string = OAUTH_RESOURCE,
+): { token: string; expiresIn: number } {
   const now = Math.floor(Date.now() / 1000);
   const claims: AccessTokenClaims = {
     sub: userEmail.toLowerCase(),
-    aud: OAUTH_RESOURCE,
+    aud: audience,
     client_id: clientId,
     scope,
     iat: now,
@@ -78,23 +103,35 @@ export function issueAccessToken(userEmail: string, clientId: string, scope = MC
   };
   const header = b64urlJson({ alg: 'HS256', typ: 'JWT' });
   const payload = b64urlJson(claims);
-  const sig = b64url(createHmac('sha256', signingSecret()).update(`${header}.${payload}`).digest());
+  const sig = hs256(signingRing().current, `${header}.${payload}`);
   return { token: `${header}.${payload}.${sig}`, expiresIn: ACCESS_TTL_SEC };
 }
 
-/** Verify signature + exp + audience. Returns claims or null (never throws). */
-export function verifyAccessToken(token: string | null | undefined): AccessTokenClaims | null {
+/**
+ * Verify signature + exp + audience. Returns claims or null (never throws).
+ *
+ * `expectedAudience` defaults to the full MCP resource — the Claude/general edge calls this
+ * with no second argument and so still rejects anything not minted for it (including a
+ * ChatGPT-audience token). The ChatGPT edge passes OAUTH_RESOURCE_CHATGPT and so rejects
+ * every full-endpoint token. One audience per handler.
+ */
+export function verifyAccessToken(
+  token: string | null | undefined,
+  expectedAudience: string = OAUTH_RESOURCE,
+): AccessTokenClaims | null {
   if (!token || token.split('.').length !== 3) return null;
   const [header, payload, sig] = token.split('.');
-  const expected = b64url(createHmac('sha256', signingSecret()).update(`${header}.${payload}`).digest());
-  // constant-time compare
+  // constant-time compare against each accepted secret (current first)
   const a = Buffer.from(sig);
-  const b = Buffer.from(expected);
-  if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
+  const matches = signingRing().accepted.some((secret) => {
+    const b = Buffer.from(hs256(secret, `${header}.${payload}`));
+    return a.length === b.length && timingSafeEqual(a, b);
+  });
+  if (!matches) return null;
   try {
     const claims = JSON.parse(Buffer.from(payload, 'base64').toString('utf8')) as AccessTokenClaims;
     if (!claims.sub || !claims.exp || claims.exp < Math.floor(Date.now() / 1000)) return null;
-    if (claims.aud !== OAUTH_RESOURCE) return null; // reject tokens minted for another resource
+    if (claims.aud !== expectedAudience) return null; // reject tokens minted for another resource
     return claims;
   } catch {
     return null;

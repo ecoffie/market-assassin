@@ -63,7 +63,7 @@ interface PriorContract {
   naics: string | null;
   pscDescription: string | null;
   state: string | null;
-  estimatedRecompete: string | null;
+  periodEnd: string | null;
   recompeteLikelihood: string | null;
   setAside: string | null;
 }
@@ -345,7 +345,7 @@ export default function GovMarketResearchPage() {
   const activityMeasured = pool.filter((b) => b.lastActionDate).length;
 
   return (
-    <div className="min-h-screen bg-[#070c10] text-slate-200">
+    <div className="min-h-screen bg-ground text-slate-200">
       <div className="mx-auto max-w-6xl px-6 py-10">
         <header className="mb-8">
           <div className="text-[11px] uppercase tracking-[0.2em] text-emerald-400">Mindy for Government</div>
@@ -476,7 +476,7 @@ export default function GovMarketResearchPage() {
                 className="h-11 w-full rounded-lg border border-white/10 bg-black/30 px-3.5 text-[14px] text-slate-100 outline-none transition placeholder:text-slate-600 focus:border-emerald-500/60 focus:ring-1 focus:ring-emerald-500/30" />
             </label>
             <button onClick={analyze} disabled={loading || !naics || !email}
-              className="h-11 shrink-0 rounded-lg bg-emerald-500 px-6 text-sm font-semibold text-[#06120c] transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-40">
+              className="h-11 shrink-0 rounded-lg bg-emerald-500 px-6 text-sm font-semibold text-white transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-40">
               {loading ? 'Analyzing market…' : 'Analyze Market'}
             </button>
           </div>
@@ -730,7 +730,7 @@ export default function GovMarketResearchPage() {
                 </p>
               ) : ctx.history.contracts.length === 0 ? (
                 <p className="mt-4 text-[13px] leading-relaxed text-slate-400">
-                  No active contracts with a future recompete date found in the award record for this scope.
+                  No contracts still in their period of performance found in the award record for this scope.
                   That is a measured result, not a failed lookup — it may indicate a genuinely new requirement,
                   or a scope narrower than the award record captures. Broaden the agency or place of
                   performance to widen the search.
@@ -754,7 +754,7 @@ export default function GovMarketResearchPage() {
                           <th className="pb-2 pr-4">Incumbent</th>
                           <th className="pb-2 pr-4">Work</th>
                           <th className="pb-2 pr-4 text-right">Ceiling</th>
-                          <th className="pb-2 pr-4">Est. recompete</th>
+                          <th className="pb-2 pr-4">Contract ends</th>
                           <th className="pb-2">Set-aside</th>
                         </tr>
                       </thead>
@@ -764,7 +764,7 @@ export default function GovMarketResearchPage() {
                             <td className="py-2 pr-4 font-medium text-slate-100">{c.incumbent}</td>
                             <td className="py-2 pr-4 text-slate-400">{c.pscDescription || '—'}</td>
                             <td className="py-2 pr-4 text-right tabular-nums">{c.value !== null ? money(c.value) : '—'}</td>
-                            <td className="py-2 pr-4 tabular-nums text-slate-400">{c.estimatedRecompete || '—'}</td>
+                            <td className="py-2 pr-4 tabular-nums text-slate-400">{c.periodEnd || '—'}</td>
                             {/* NULL set-aside means UNKNOWN, not "unrestricted" —
                                 only 34% of the award record carries one. */}
                             <td className="py-2 text-slate-400">{c.setAside || 'Not recorded'}</td>
@@ -775,8 +775,8 @@ export default function GovMarketResearchPage() {
                   </div>
 
                   <p className="mt-4 text-[12px] leading-relaxed text-slate-500">
-                    Recompete dates are <strong className="text-slate-400">estimated</strong> from award period-of-performance
-                    data — a planning signal, not a commitment that a solicitation issues on that date.
+                    Contract end dates are the current period-of-performance end in the award record —
+                    no recompete or solicitation date is estimated from them.
                     Set-aside is recorded on {ctx.history.setAsideCoverage.withSetAside} of {ctx.history.setAsideCoverage.total} matched
                     rows; &ldquo;Not recorded&rdquo; means unknown, not unrestricted.
                     {ctx.history.note ? ` ${ctx.history.note}` : ''}
@@ -794,10 +794,10 @@ export default function GovMarketResearchPage() {
               ) : (
                 <>
                   <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                    <Stat label={`Recompetes next ${ctx.signals.horizonMonths} months`}
+                    <Stat label={`Contracts ending next ${ctx.signals.horizonMonths} months`}
                       value={ctx.signals.upcomingRecompetes !== null ? ctx.signals.upcomingRecompetes.toLocaleString() : null}
                       accent={(ctx.signals.upcomingRecompetes ?? 0) > 0}
-                      sub="Contracts in this scope coming up for recompete" />
+                      sub="Current period of performance ends in this window" />
                     <Stat label="Engagement events"
                       value={ctx.signals.measured && ctx.signals.samCount >= 0 && agency ? ctx.signals.samCount.toLocaleString() : null}
                       sub="Industry days, sources sought, RFIs from SAM" />
@@ -867,7 +867,7 @@ export default function GovMarketResearchPage() {
                 <div className="mt-5 flex flex-wrap gap-3">
                   <button onClick={() => downloadOutreach(true)}
                     disabled={gap.notInSample === 0}
-                    className="rounded-lg bg-emerald-500 px-5 py-2.5 text-sm font-semibold text-[#06120c] transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-40">
+                    className="rounded-lg bg-emerald-500 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-40">
                     Export outreach list — not in sample ({gap.notInSample})
                   </button>
                   <button onClick={() => downloadOutreach(false)}
@@ -894,7 +894,7 @@ export default function GovMarketResearchPage() {
               </p>
               <div className="mt-4 flex flex-wrap gap-3">
                 <button onClick={() => downloadMemo('docx')}
-                  className="rounded-lg bg-emerald-500 px-5 py-2.5 text-sm font-semibold text-[#06120c] transition hover:bg-emerald-400">
+                  className="rounded-lg bg-emerald-500 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-400">
                   Download memo (.docx)
                 </button>
                 <button onClick={() => downloadMemo('pdf')}

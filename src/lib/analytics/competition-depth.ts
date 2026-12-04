@@ -68,6 +68,23 @@ function resolveSubtier(agency: string): string | null {
   return SUBTIER_BRANCHES[agency.trim().toUpperCase()] ?? null;
 }
 
+/**
+ * CANONICAL AGENCY IDENTITY — the one resolver every Competition Health card uses to name a buyer
+ * in USASpending-shaped data (the per-award API AND `recompete_opportunities.awarding_agency` /
+ * `awarding_sub_agency`, which store the same USASpending names).
+ *
+ * Exported so the awarded set-aside mix stops keyword-matching. That keyword path took the SAM
+ * long-name prefix ("DEPT OF DEFENSE") and ran `awarding_agency ILIKE '%DEPT OF DEFENSE%'`, which
+ * matched 0 of the 24,617 enriched DoD rows stored as "Department of Defense" (measured 2026-10-06).
+ * `resolved:false` means: refuse, do not guess.
+ */
+export function resolveAgencyIdentity(agency: string): { name: string; tier: 'toptier' | 'subtier'; resolved: boolean } {
+  const subtier = resolveSubtier(agency);
+  if (subtier) return { name: subtier, tier: 'subtier', resolved: true };
+  const t = resolveToptier(agency);
+  return { name: t.name, tier: 'toptier', resolved: t.resolved };
+}
+
 // Resolve a SAM long-form name to the USASpending toptier name.
 // `resolved` is TRUE only when we KNOW the mapping (a dictionary hit or the "X, DEPARTMENT OF"
 // pattern). An unmapped agency yields resolved:FALSE — the caller must NOT sample it, because a
@@ -101,18 +118,87 @@ export interface CompetitionDepth {
   sampledWithData: number;   // of those, how many carried a real offers count (denominator)
   avgBidders: number | null; // mean offers received (null when not grounded)
   medianBidders: number | null;
-  singleBidCount: number;    // awards with ≤1 offer
+  singleBidCount: number;    // awards with EXACTLY one reported offer (OBS-009 v1.1)
   singleBidPct: number | null; // % single-bid — the "under-competed" signal
+  /**
+   * Sampling interval on singleBidPct for THIS sample, in percent, clamped to [0,100]. Null when not
+   * grounded. ⚠️ SCOPE: the sample is the most recent awards (recency-selected, NOT random), so this
+   * interval describes only the observed recent sample. It is NOT confidence in the buyer's full
+   * award population and must never be presented as an agency-wide estimate (see INTERVAL_SCOPE).
+   */
+  singleBidSampleInterval: { low: number; high: number } | null;
+  /** The plain-language scope statement that must accompany singleBidSampleInterval wherever shown. */
+  intervalScope: string;
+  /** How the sample was drawn — stated so nobody mistakes it for a random or full-history sample. */
+  sampleOrder: string;
   /** How much weight this number should carry. NOT the same as MIN_SAMPLE (see above). */
   strength: EvidenceStrength;
-  /** 95% CI half-width on singleBidPct, in points — why we do not print a decimal. */
+  /** Half-width of the sampling interval on singleBidPct, in points (same scope caveat as above). */
   singleBidMoe: number | null;
   /** Executive read: "About half" rather than "47.9%". */
   singleBidPlain: string | null;
+  /** Awards whose detail fetch FAILED (not read). Excluded from the with-data count, never read as "no offers". */
+  detailFailed: number;
+  /**
+   * CONTEXT, not part of the depth metric (OBS-009 v1.2): how many of the agency's most recent awards are ORDERS under
+   * vehicles (delivery orders, BPA calls). FPDS records their offers on the vehicle, not the order, so they are not in
+   * the depth sample. Null when the context read failed.
+   */
+  ordersContext: { recentAwards: number; ordersUnderVehicles: number; note: string } | null;
   note: string;
 }
 
 const MIN_SAMPLE = 12; // below this, the average isn't meaningful — say so, don't fake it.
+
+/**
+ * SAMPLE ORDER — explicit, recent-first. Before 2026-10-06 the search used `sort: 'Award ID'` with
+ * no `order`, so the "recent awards" were really the highest Award-ID strings in the window: neither
+ * random nor recent. Base Obligation Date desc is the newest awards first (verified sortable live).
+ */
+const SAMPLE_SORT_FIELD = 'Base Obligation Date';
+const SAMPLE_ORDER_LABEL = 'most recent base obligation date first (last 365 days)';
+
+/**
+ * Cache-key version. The OBS-009 semantics changed in v2 (exactly one offer; zero/missing
+ * excluded; recency ordering), so v1 entries — computed as "≤1 offer" over an Award-ID-ordered
+ * sample — must NOT be served for their remaining 24h. Bumping orphans them; the cost is at most
+ * one USASpending sample per agency, fetched on that agency's next view.
+ */
+// v3 (OBS-009 v1.2, 2026-11-30): stand-alone awards only (B purchase orders + D definitive contracts) and failed detail
+// fetches counted apart. v2 entries mixed in delivery orders that never carry an offers count, so they are not served.
+const DEPTH_SEMANTICS_VERSION = 3;
+
+/**
+ * OBS-009 v1.2 samples STAND-ALONE awards only. Measured 2026-11-30 (DoD, newest first): 36 of 40 A/B/C/D awards were
+ * delivery orders and 2 of 25 orders carried number_of_offers_received (their 25 parent IDVs all did), while purchase
+ * orders (B) and definitive contracts (D) carried it 30 of 30 each. Sampling A/C left ~90% of the sample unusable. The
+ * parent IDV's count is NOT borrowed: it is the vehicle's competition, not the order's.
+ */
+export const DEPTH_AWARD_TYPES = ['B', 'D'] as const;
+/**
+ * Above this share of UNREAD award details (failed fetches, usually throttling) the run is not reported or cached: a
+ * throttled sample is skewed toward whichever awards happened to load, and a 24 h cache would pin it (Reviewer B on #2850).
+ */
+export const MAX_UNREAD_SHARE = 0.2;
+
+/** Orders under vehicles, for the context figure only. */
+const ORDER_TYPE_LABELS = new Set(['DELIVERY ORDER', 'BPA CALL']);
+
+/**
+ * Plain-language scope for the interval. The sample is recency-selected (newest awards first), not a
+ * random draw from the buyer's awards, so no interval computed from it supports inference about the
+ * buyer's full award population. Reviewed 2026-10-06: keep the interval only with this statement.
+ */
+export const INTERVAL_SCOPE =
+  'Describes only this recency-selected, non-random sample of the most recent awards. It is not an estimate for the agency’s full award population.';
+
+/** Interval bounds on a proportion (normal approximation, matching marginOfErrorPct), clamped. */
+export function proportionCi(pct: number | null, n: number): { low: number; high: number } | null {
+  const moe = marginOfErrorPct(pct, n);
+  if (pct == null || moe == null) return null;
+  const clamp = (x: number) => Math.round(Math.min(100, Math.max(0, x)) * 10) / 10;
+  return { low: clamp(pct - moe), high: clamp(pct + moe) };
+}
 
 /**
  * EVIDENCE STRENGTH — separate from MIN_SAMPLE, on purpose.
@@ -173,6 +259,48 @@ export function plainRate(pct: number | null): string | null {
  * comment below already noted 100 grounds more cleanly. The fetch clamps to 100 either way). CACHED 24h via the shared external cache. Best-effort: any fetch failure yields a
  * grounded=false result (never a fabricated average).
  */
+/** The depth cache key: the resolved buyer identity (never the caller's spelling) + scope + semantics version. */
+export function depthCacheParams(p: { identity: string; sampleSize: number; naics?: string; state?: string }): Record<string, string | number> {
+  return { agency: p.identity, sampleSize: p.sampleSize, naics: p.naics ?? '', state: p.state ?? '', v: DEPTH_SEMANTICS_VERSION };
+}
+
+/**
+ * CONTEXT for the depth card (not part of OBS-009): of the agency's most recent awards of every contract type, how many
+ * are orders under vehicles. Best-effort: any failure returns null (shown as unavailable), never 0.
+ */
+async function ordersUnderVehiclesContext(
+  tier: 'toptier' | 'subtier', name: string, start: string, naics?: string, state?: string,
+): Promise<CompetitionDepth['ordersContext']> {
+  try {
+    const r = await fetch(SEARCH_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        filters: {
+          award_type_codes: ['A', 'B', 'C', 'D'],
+          agencies: [{ type: 'awarding', tier, name }],
+          time_period: [{ start_date: start, end_date: new Date().toISOString().slice(0, 10) }],
+          ...(naics ? { naics_codes: [naics] } : {}),
+          ...(state ? { place_of_performance_locations: [{ country: 'USA', state }] } : {}),
+        },
+        fields: ['Award ID', 'Contract Award Type', SAMPLE_SORT_FIELD],
+        limit: 100, sort: SAMPLE_SORT_FIELD, order: 'desc',
+      }),
+    });
+    if (!r.ok) return null;
+    const rows = ((await r.json()).results || []) as Array<Record<string, unknown>>;
+    if (!rows.length) return null;
+    const orders = rows.filter((x) => ORDER_TYPE_LABELS.has(String(x['Contract Award Type'] ?? '').toUpperCase())).length;
+    return {
+      recentAwards: rows.length,
+      ordersUnderVehicles: orders,
+      note: `${orders} of the agency's ${rows.length} most recent awards are orders under vehicles; their competition is recorded on the vehicle, so they are not in this sample.`,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function computeCompetitionDepth(
   agency: string,
   sampleSize = 100,
@@ -184,7 +312,7 @@ export async function computeCompetitionDepth(
   const empty = (note: string, resolvedAgency: string | null = null): CompetitionDepth => ({
     agency: AG, scope: { naics: naics ?? null, state: state ?? null },
     resolvedAgency, grounded: false, sampled: 0, sampledWithData: 0,
-    avgBidders: null, medianBidders: null, singleBidCount: 0, singleBidPct: null, strength: 'insufficient' as EvidenceStrength, singleBidMoe: null, singleBidPlain: null, note,
+    avgBidders: null, medianBidders: null, singleBidCount: 0, singleBidPct: null, singleBidSampleInterval: null, intervalScope: INTERVAL_SCOPE, sampleOrder: SAMPLE_ORDER_LABEL, strength: 'insufficient' as EvidenceStrength, singleBidMoe: null, singleBidPlain: null, detailFailed: 0, ordersContext: null, note,
   });
 
   // ⚠️ PROVE THE BUYER before sampling. If we can't confidently map the SAM long-name to a
@@ -205,7 +333,10 @@ export async function computeCompetitionDepth(
       // re-triggers a USASpending fetch storm. It's an internal string, never user-visible. The
       // DATA is USASpending (see file header); this legacy key name does NOT imply an FPDS source.
       'fpds_competition_depth',
-      { agency: AG, sampleSize, naics: naics ?? '', state: state ?? '' },
+      // Keyed by the RESOLVED identity, not the caller's spelling: "DEPT OF THE NAVY", "Department of the Navy" and
+      // "DEPARTMENT OF THE NAVY" are one buyer, and were cached as three entries with different samples (7.4% vs 60%
+      // single-bid, JOB 48). The caller's own spelling is restored on the returned value below.
+      depthCacheParams({ identity: `${subtier ? 'subtier' : 'toptier'}:${toptier}`, sampleSize, naics, state }),
       24 * 3600,
       async () => {
         // 1) recent awards for this agency (ids only) — filtered to the RESOLVED toptier name.
@@ -216,7 +347,7 @@ export async function computeCompetitionDepth(
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             filters: {
-              award_type_codes: ['A', 'B', 'C', 'D'],
+              award_type_codes: [...DEPTH_AWARD_TYPES],
               agencies: [{ type: 'awarding', tier: subtier ? 'subtier' : 'toptier', name: toptier }],
               time_period: [{ start_date: start, end_date: new Date().toISOString().slice(0, 10) }],
               // Optional narrowing. USASpending accepts naics_codes and
@@ -228,9 +359,10 @@ export async function computeCompetitionDepth(
               ...(naics ? { naics_codes: [naics] } : {}),
               ...(state ? { place_of_performance_locations: [{ country: 'USA', state }] } : {}),
             },
-            fields: ['Award ID'],
+            fields: ['Award ID', SAMPLE_SORT_FIELD],
             limit: Math.min(Math.max(sampleSize, 20), 100),
-            sort: 'Award ID',
+            sort: SAMPLE_SORT_FIELD,
+            order: 'desc',
           }),
         });
         if (!searchRes.ok) return empty(`USASpending search returned ${searchRes.status}`, toptier);
@@ -240,37 +372,53 @@ export async function computeCompetitionDepth(
 
         // 2) offers-received per award, concurrency-limited (8 at a time)
         const offers: number[] = [];
+        let detailFailed = 0;
         for (let i = 0; i < ids.length; i += 8) {
           const batch = ids.slice(i, i + 8);
           const res = await Promise.all(batch.map((id) =>
             fetch(AWARD_URL(id))
-              .then((r) => (r.ok ? r.json() : null))
+              .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`detail ${r.status}`))))
               .then((d) => {
                 const n = d?.latest_transaction_contract_data?.number_of_offers_received;
                 const v = n == null || n === '' ? null : Number(n);
-                return v != null && isFinite(v) && v >= 0 ? v : null;
+                // OBS-009 v1.1: a REPORTED offer count is >= 1. Zero is not a competed award with
+                // no bidders — it is a non-report (an award cannot be made on zero offers), so it
+                // is excluded from numerator AND denominator, exactly like a missing field.
+                return v != null && isFinite(v) && v >= 1 ? v : null;
               })
-              .catch(() => null),
+              // A failed fetch is UNREAD, not "no offers": count it apart (it used to shrink sampledWithData silently;
+              // a throttled run once read 7 of 40 stand-alone awards and reported the rest as carrying no count).
+              .catch(() => { detailFailed++; return null; }),
           ));
           for (const v of res) if (v != null) offers.push(v);
         }
 
         const sampled = ids.length;
         const withData = offers.length;
+        // Throwing here skips the cache write (withCache only stores what the fetcher returns); the catch below turns it
+        // into an ungrounded result naming the reason, so the next request re-samples instead of serving a skewed one.
+        if (sampled > 0 && detailFailed / sampled > MAX_UNREAD_SHARE) {
+          throw new Error(`${detailFailed} of ${sampled} award details could not be read (likely throttling); not reported or cached, will re-sample`);
+        }
+        const ordersContext = await ordersUnderVehiclesContext(subtier ? 'subtier' : 'toptier', toptier, start, naics, state);
+        const failedNote = detailFailed ? ` ${detailFailed} award detail${detailFailed === 1 ? '' : 's'} could not be read and ${detailFailed === 1 ? 'is' : 'are'} excluded (unknown, not "no offers").` : '';
         if (withData < MIN_SAMPLE) {
           // Not enough real offers data to report a meaningful average — say so, and PRESERVE the
           // real counts (`sampled`/`sampledWithData`) so the card can disclose "only N of M carried
           // offers", never a fabricated average.
           return {
-            ...empty(`Only ${withData} of ${sampled} sampled awards carried an offers count${naics ? ` for NAICS ${naics}` : ''}${state ? ` in ${state}` : ''} — too few to report a meaningful average. (IDVs and some SAP awards don't record offers.)`, toptier),
+            ...empty(`Only ${withData} of ${sampled} sampled stand-alone awards carried a reported offer count${naics ? ` for NAICS ${naics}` : ''}${state ? ` in ${state}` : ''} — too few to report a meaningful average.${failedNote}`, toptier),
             sampled,
             sampledWithData: withData,
+            detailFailed,
+            ordersContext,
           };
         }
         offers.sort((a, b) => a - b);
         const avg = Math.round((offers.reduce((s, x) => s + x, 0) / withData) * 10) / 10;
         const median = offers[Math.floor(withData / 2)];
-        const single = offers.filter((x) => x <= 1).length;
+        const single = offers.filter((x) => x === 1).length;
+        const singlePct = Math.round((single / withData) * 1000) / 10;
         const scopeLabel = [naics ? `NAICS ${naics}` : null, state || null]
           .filter(Boolean).join(', ');
         return {
@@ -283,15 +431,20 @@ export async function computeCompetitionDepth(
           avgBidders: avg,
           medianBidders: median,
           singleBidCount: single,
-          singleBidPct: Math.round((single / withData) * 1000) / 10,
+          singleBidPct: singlePct,
+          singleBidSampleInterval: proportionCi(singlePct, withData),
+          intervalScope: INTERVAL_SCOPE,
+          sampleOrder: SAMPLE_ORDER_LABEL,
           strength: evidenceStrength(withData),
-          singleBidMoe: marginOfErrorPct(Math.round((single / withData) * 1000) / 10, withData),
-          singleBidPlain: plainRate(Math.round((single / withData) * 1000) / 10),
-          note: `Sampled ${withData} of ${sampled} recent ${toptier}${scopeLabel ? ` (${scopeLabel})` : ''} awards that carried an offers count. IDVs/SAP awards without an offers field are excluded, not counted as zero.`,
+          singleBidMoe: marginOfErrorPct(singlePct, withData),
+          singleBidPlain: plainRate(singlePct),
+          detailFailed,
+          ordersContext,
+          note: `Sampled ${withData} of ${sampled} ${toptier}${scopeLabel ? ` (${scopeLabel})` : ''} stand-alone awards (purchase orders and definitive contracts, ${SAMPLE_ORDER_LABEL}) that reported at least one offer. Single-bid = exactly one reported offer. Orders under vehicles are not sampled: their offers are recorded on the vehicle. A reported 0 or a missing count is excluded from both numerator and denominator, never counted as zero.${failedNote}`,
         };
       },
     );
-    return value;
+    return { ...value, agency: AG };
   } catch (e) {
     // Pass the RESOLVED toptier through even on failure. Without it a transient blip reported
     // `resolvedAgency: null`, which reads as "we couldn't map this buyer" — a different and much

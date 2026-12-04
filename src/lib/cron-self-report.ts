@@ -27,8 +27,28 @@
  */
 import { createClient } from '@supabase/supabase-js';
 
-/** Only meaningful for jobs the dispatcher fire-and-forgets. */
-export type CronOutcome = 'success' | 'error' | 'partial';
+/**
+ * Only meaningful for jobs the dispatcher fire-and-forgets.
+ *
+ * `continuing` = a multi-window job HANDED OFF on purpose: this run made progress, work remains, and a later
+ * window of the same cycle picks it up. It is NOT an error (the watchdog and health readers key on
+ * error/timeout) and NOT a success (the work is not done). A run that made NO progress while work remains is
+ * still `partial` / `error`, so a stall is never disguised as a handoff.
+ */
+export type CronOutcome = 'success' | 'error' | 'partial' | 'continuing';
+
+/**
+ * HTTP status written onto cron_job_runs when the route finishes after the
+ * dispatcher has already stored `dispatched` with a null http_status.
+ * success must be 2xx or the inventory keeps reading "ran status unrecorded".
+ * partial is non-2xx so a short run cannot look proven.
+ */
+export function cronOutcomeHttpStatus(outcome: CronOutcome): number {
+  if (outcome === 'success') return 200;
+  if (outcome === 'continuing') return 202; // accepted, still in progress: never a failure, never "done".
+  if (outcome === 'partial') return 503;
+  return 500;
+}
 
 /**
  * Write a terminal status for `jobName` into cron_jobs (and close out its most
@@ -71,6 +91,7 @@ export async function reportCronOutcome(
         .from('cron_job_runs')
         .update({
           status: outcome,
+          http_status: cronOutcomeHttpStatus(outcome),
           finished_at: new Date().toISOString(),
           error: errorMessage ?? null,
         })

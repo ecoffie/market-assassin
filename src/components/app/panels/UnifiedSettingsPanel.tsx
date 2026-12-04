@@ -1,19 +1,49 @@
 'use client';
 
+import NoRefundNote from '@/components/NoRefundNote';
+import SubscriptionsCard from '@/components/billing/SubscriptionsCard';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useWindowEvent } from '../useWindowEvent';
 import { MessageSquare, Check, Plus, Compass } from 'lucide-react';
 import type { AppTier } from '../UnifiedSidebar';
 import { getMIApiHeaders, authedFetch } from '../authHeaders';
 import { useAppTracker } from '../track';
 import { useToast } from '../Toast';
 import { NaicsPicker } from '@/components/codes/NaicsPicker';
+import { NaicsCodeRoles } from '@/components/app/NaicsCodeRoles';
+import { suggestedCodesToReview } from '@/lib/alerts/coming-back-to-market';
+import { prioritiesFromAggregated, type NaicsPriorityRole } from '@/lib/alerts/naics-priorities';
+import {
+  FOCUSED_REQUIRES_DISTINCTIVE,
+  alertModeFromAggregated,
+  canSelectFocused,
+  type AlertMode,
+} from '@/lib/alerts/alert-mode';
 import { getPsc } from '@/lib/codes/lookup';
+import { commitNaicsFromTypedInput } from '@/lib/codes/validate-market-codes';
 import TargetingCard from './TargetingCard';
 import { pscStatus } from '@/lib/codes/psc-status';
+import { SETTINGS_SECTION_ANCHORS, type SettingsSection } from '@/lib/app/deep-link-params';
+import {
+  SETTINGS_TABS,
+  settingsSearchForTab,
+  tabForSection,
+  unsavedTabs,
+  type SettingsTab,
+} from '@/lib/app/settings-tabs';
+import CreditsConsole from '@/components/account/CreditsConsole';
+import { useScrollToAnchor } from '../useScrollToAnchor';
+import MindyLoader from '@/components/app/MindyLoader';
+import { tierAtLeast } from '@/lib/access/tier-rank';
 
 interface UnifiedSettingsPanelProps {
   email: string | null;
   tier: AppTier;
+  /** Deep link (/app?panel=settings&section=…) — opens the tab holding that card and scrolls to it. */
+  initialSection?: SettingsSection;
+  /** The navigation context that carried initialSection. A NEW object re-applies it, so asking for a section while
+   *  Settings is already open (sidebar, Ask Mindy) jumps there even when the section is the same as last time. */
+  sectionRequest?: unknown;
 }
 
 interface SettingsForm {
@@ -31,9 +61,40 @@ interface SettingsForm {
   // Coach Mode only: the client's real inbox for daily/weekly alerts (else they
   // send to the synthetic {workspaceId}@clients.getmindy.ai address and bounce).
   alert_recipient_email: string;
+  naics_priorities: Record<string, NaicsPriorityRole>;
+  alert_mode: AlertMode;
 }
 
-export default function UnifiedSettingsPanel({ email, tier }: UnifiedSettingsPanelProps) {
+export default function UnifiedSettingsPanel({ email, tier, initialSection, sectionRequest }: UnifiedSettingsPanelProps) {
+  useScrollToAnchor(initialSection ? SETTINGS_SECTION_ANCHORS[initialSection] : null);
+  // Which tab is open. A deep link's ?section= picks it; if the panel is re-rendered with a
+  // different deep link, follow it (render-time sync, no effect).
+  const [tab, setTab] = useState<SettingsTab>(() => tabForSection(initialSection));
+  const [tabFor, setTabFor] = useState<{ section: SettingsSection | undefined; request: unknown }>({ section: initialSection, request: sectionRequest });
+  if (tabFor.section !== initialSection || (initialSection && tabFor.request !== sectionRequest)) {
+    setTabFor({ section: initialSection, request: sectionRequest });
+    setTab(tabForSection(initialSection));
+  }
+  // A repeat request for a section re-scrolls to its card (useScrollToAnchor lands once per mount).
+  const firstRequest = useRef(sectionRequest);
+  useEffect(() => {
+    if (!initialSection || sectionRequest === firstRequest.current || typeof document === 'undefined') return;
+    const anchor = SETTINGS_SECTION_ANCHORS[initialSection];
+    if (!anchor) return;
+    const id = window.setTimeout(() => document.getElementById(anchor)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0);
+    return () => window.clearTimeout(id);
+  }, [initialSection, sectionRequest]);
+  // Keep the address bar on the open tab (replaceState — no reload, no history entry).
+  const switchTab = useCallback((next: SettingsTab) => {
+    setTab(next);
+    if (typeof window === 'undefined') return;
+    try {
+      const search = settingsSearchForTab(window.location.search, next);
+      window.history.replaceState(null, '', `${window.location.pathname}${search}`);
+    } catch { /* URL sync is a convenience */ }
+  }, []);
+  // Last loaded/saved form — the baseline for the "unsaved changes" dot on the tabs.
+  const [savedForm, setSavedForm] = useState<SettingsForm | null>(null);
   const [form, setForm] = useState<SettingsForm>({
     company_name: '',
     display_name: '',
@@ -46,6 +107,8 @@ export default function UnifiedSettingsPanel({ email, tier }: UnifiedSettingsPan
     onboarding_completed: false,
     location_states: [],
     alert_recipient_email: '',
+    naics_priorities: {},
+    alert_mode: 'market_discovery',
   });
   // True when these Settings are for a coach-managed CLIENT (synthetic
   // @clients.getmindy.ai profile) — gates the "Client alert email" field.
@@ -94,6 +157,7 @@ export default function UnifiedSettingsPanel({ email, tier }: UnifiedSettingsPan
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [targetingRefreshKey, setTargetingRefreshKey] = useState(0);
+  const [storedNaics, setStoredNaics] = useState<string[]>([]);
   // Count of saved BD targets (user_target_list) — used so "Agencies selected" in
   // setup progress reflects the My Target List, not just the alert-agencies field
   // (Eric QC 2026-06-17: had 23 targets but the checkmark was blank — they live in
@@ -171,7 +235,7 @@ export default function UnifiedSettingsPanel({ email, tier }: UnifiedSettingsPan
       // legitimately live on mi_beta_user_settings) from settings.
       const notif = data.profile?.notification || {};
       setWorkspaceName(data.workspace?.name || 'Workspace');
-      setForm({
+      const loaded: SettingsForm = {
         company_name: settings.company_name || notif.company_name || '',
         display_name: settings.display_name || '',
         role_title: settings.role_title || '',
@@ -191,7 +255,12 @@ export default function UnifiedSettingsPanel({ email, tier }: UnifiedSettingsPan
         // surfaced via the alerts preferences endpoint.
         location_states: realLocationStates.map((s) => String(s || '').toUpperCase()),
         alert_recipient_email: prefs?.data?.alertRecipientEmail || '',
-      });
+        naics_priorities: prioritiesFromAggregated(notif.aggregated_profile) || prefs?.data?.naicsPriorities || {},
+        alert_mode: prefs?.data?.alertMode || alertModeFromAggregated(notif.aggregated_profile),
+      };
+      setForm(loaded);
+      setSavedForm(loaded);
+      setStoredNaics((notif.naics_codes || []).map(String));
     } catch (err) {
       console.error('Failed to load settings:', err);
       setError('Failed to load settings');
@@ -414,6 +483,14 @@ export default function UnifiedSettingsPanel({ email, tier }: UnifiedSettingsPan
     setSaving(true);
     setError(null);
     setMessage(null);
+    const { persist: naicsPersist, blockedAdds } = commitNaicsFromTypedInput(
+      parseList(form.naics_codes),
+      storedNaics,
+    );
+    if (blockedAdds.length > 0) {
+      setForm((f) => ({ ...f, naics_codes: naicsPersist.join(', ') }));
+      setError(`${blockedAdds.join(', ')} — Invalid NAICS code`);
+    }
 
     try {
       // TARGETING (naics/keywords/agencies/states/frequency) MUST land in
@@ -472,8 +549,10 @@ export default function UnifiedSettingsPanel({ email, tier }: UnifiedSettingsPan
             frequency: form.email_frequency,
             locationStates: form.location_states,
             keywords: parseList(form.keywords),
+            alertMode: form.alert_mode,
             // Authoritative targeting write → user_notification_settings.
-            naicsCodes: parseList(form.naics_codes),
+            naicsCodes: naicsPersist,
+            naicsPriorities: form.naics_priorities,
             pscCodes: parseList(form.psc_codes),
             targetAgencies: parseList(form.target_agencies),
             // Coach Mode: only send when editing a client profile, so normal saves
@@ -515,6 +594,12 @@ export default function UnifiedSettingsPanel({ email, tier }: UnifiedSettingsPan
       });
 
       setForm(prev => ({ ...prev, onboarding_completed: markComplete }));
+      setSavedForm({
+        ...form,
+        naics_codes: blockedAdds.length > 0 ? naicsPersist.join(', ') : form.naics_codes,
+        onboarding_completed: markComplete,
+      });
+      setStoredNaics(naicsPersist);
       setTargetingRefreshKey(prev => prev + 1);
       // Notify any OTHER open surface (the dashboard TargetingCard, the top drawer)
       // that targeting changed so it re-fetches without a tab-away/back — keeps all
@@ -569,6 +654,7 @@ export default function UnifiedSettingsPanel({ email, tier }: UnifiedSettingsPan
         body: JSON.stringify({
           email,
           naicsCodes: [], pscCodes: [], keywords: [], targetAgencies: [], locationStates: [],
+          alertMode: 'market_discovery',
         }),
       });
       if (!res.ok) {
@@ -590,26 +676,40 @@ export default function UnifiedSettingsPanel({ email, tier }: UnifiedSettingsPan
   };
 
   const focusOpportunityMatching = useCallback(() => {
+    switchTab('matching');
     matchingSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     window.setTimeout(() => {
       const firstField = matchingSectionRef.current?.querySelector<HTMLElement>('input, textarea, button, select');
       firstField?.focus();
     }, 250);
-  }, []);
+  }, [switchTab]);
+
+  const unsaved = unsavedTabs(
+    form as unknown as Record<string, unknown>,
+    savedForm as unknown as Record<string, unknown> | null,
+  );
+
+  // Email settings changed from an Ask Mindy card while Settings is open: re-read so the page shows the truth. Only for
+  // that source (this page's own saves already updated the form), and never over the customer's unsaved edits.
+  const hasUnsavedRef = useRef(false);
+  hasUnsavedRef.current = unsaved.size > 0;
+  useWindowEvent('mindy:settings-saved', (e) => {
+    if ((e.detail as { source?: string } | null)?.source !== 'ask-mindy') return;
+    if (hasUnsavedRef.current) return;
+    void loadSettings();
+  });
 
   if (loading) {
-    return (
-      <div className="p-6">
-        <div className="animate-pulse space-y-4">
-          <div className="h-8 bg-surface rounded w-64" />
-          <div className="h-96 bg-surface rounded-xl" />
-        </div>
-      </div>
-    );
+    return <MindyLoader title="Loading your settings" steps={["Your profile", "Codes and keywords", "Alert settings"]} />;
   }
 
   return (
-    <div className="p-6 space-y-6 max-w-6xl">
+    // data-app-accent="blue": the shared cards rendered here (CreditsConsole, SubscriptionsCard —
+    // also used on /mcp/account — plus TargetingCard / NaicsPicker) use emerald for actions and
+    // highlights; app-map.css remaps emerald to the map blue under this attribute, inside /app only.
+    // Real status marks (VERIFIED, Active, Full coverage, done steps) carry data-status-color and
+    // keep their green.
+    <div className="p-4 sm:p-6 space-y-5 max-w-6xl" data-app-accent="blue">
       {/* Styled "Start over?" confirm — replaces the native window.confirm so it
           matches Mindy's dark UI. */}
       {showResetConfirm && (
@@ -662,492 +762,694 @@ export default function UnifiedSettingsPanel({ email, tier }: UnifiedSettingsPan
         <p className="text-muted mt-1">{workspaceName} • {tierLabel(tier)}</p>
       </div>
 
-      {message && <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-4 text-emerald-300">{message}</div>}
+      {/* Tabs — one group of cards at a time instead of one long page. Every tab stays
+          MOUNTED (inactive ones are display:none), so unsaved Profile / Matching edits survive a
+          tab switch; the dot marks a tab with unsaved edits. Deep links: ?section= → tab
+          (src/lib/app/settings-tabs.ts). */}
+      <div
+        role="tablist"
+        aria-label="Settings sections"
+        className="-mx-4 flex gap-1 overflow-x-auto border-b border-surface px-4 sm:mx-0 sm:px-0 [scrollbar-width:none]"
+      >
+        {SETTINGS_TABS.map((t) => {
+          const on = tab === t.id;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              id={`settings-tabbtn-${t.id}`}
+              aria-selected={on}
+              aria-controls={`settings-tab-${t.id}`}
+              onClick={() => switchTab(t.id)}
+              className={`relative -mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-medium transition-colors ${
+                on ? 'border-accent text-white' : 'border-transparent text-muted hover:text-slate-200'
+              }`}
+            >
+              {t.label}
+              {unsaved.has(t.id) && (
+                <span className="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-amber-400 align-middle" aria-label="unsaved changes" />
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {message && <div className="rounded-lg border border-purple-800 bg-purple-900 p-4 text-purple-300">{message}</div>}
       {error && <div className="rounded-lg border border-red-500/30 bg-red-500/10 p-4 text-red-300">{error}</div>}
 
+      {/* ── Alerts & matching ─────────────────────────────────────────── */}
+      <div role="tabpanel" id="settings-tab-matching" aria-labelledby="settings-tabbtn-matching" className={tab === 'matching' ? 'space-y-5' : 'hidden'}>
       {/* Coverage readout — shows how the codes/keywords below stack up against the
           real USASpending market + flags missing high-value codes. `key` bumps after
           save so the card re-fetches the canonical targeting settings. */}
       <TargetingCard key={`targeting-${targetingRefreshKey}`} email={email} variant="full" surface="settings" onEdit={focusOpportunityMatching} onReset={resetProfile} />
 
-      <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-6">
-        <div className="space-y-5">
-          <section className="bg-ground border border-surface rounded-xl p-6 space-y-5">
-            <SectionTitle title="Profile" />
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <Field label="Display Name" value={form.display_name} onChange={(value) => setForm({ ...form, display_name: value })} placeholder="John Doe" />
-              <Field label="Role / Title" value={form.role_title} onChange={(value) => setForm({ ...form, role_title: value })} placeholder="Founder, BD Lead..." />
-              <Field label="Company" value={form.company_name} onChange={(value) => setForm({ ...form, company_name: value })} placeholder="Company name" />
-              <label className="block">
-                <span className="block text-sm text-muted mb-1">Email Frequency</span>
-                <select
-                  value={form.email_frequency}
-                  onChange={(e) => setForm({ ...form, email_frequency: e.target.value })}
-                  className="w-full px-3 py-2 bg-surface border border-hairline rounded-lg text-white outline-none focus:border-emerald-500"
-                >
-                  <option value="daily">Daily</option>
-                  <option value="mwf">Mon / Wed / Fri</option>
-                  <option value="tth">Tue / Thu</option>
-                  <option value="weekly">Weekly</option>
-                  <option value="paused">Paused</option>
-                </select>
-              </label>
+        <section ref={matchingSectionRef} className="scroll-mt-24 bg-ground border border-surface rounded-xl p-6 space-y-5">
+          <div>
+            <SectionTitle title="Opportunity Matching" />
+            <p className="mt-2 text-sm text-muted">
+              These preferences control what Mindy <span className="text-ink-soft">watches for</span> in alerts,
+              briefings, and forecasts. The company identity Mindy <span className="text-ink-soft">writes into proposals</span>
+              {' '}(legal name, UEI, certifications, past performance, point of contact) lives in
+              {' '}<span className="text-ink-soft">My Vault → Identity</span>.
+            </p>
+          </div>
 
-              {/* SMS alerts — time-sensitive pursuit changes (amendments,
-                  deadline moves, cancels). Double opt-in: verify the number by
-                  code before it's ever texted (TCPA/CTIA + carrier A2P). */}
-              <div className="md:col-span-2 rounded-lg border border-hairline bg-surface/40 p-4">
-                <div className="flex items-start gap-3">
-                  <MessageSquare className="mt-0.5 h-5 w-5 shrink-0 text-muted" strokeWidth={2} />
-                  <div className="min-w-0 flex-1">
-                    <span className="block text-sm font-medium text-white">
-                      Text me when a tracked pursuit changes
-                      {smsVerified && (
-                        <span className="ml-2 inline-flex items-center gap-1 rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300 align-middle"><Check className="h-3 w-3 shrink-0" strokeWidth={2.5} /> VERIFIED</span>
-                      )}
-                    </span>
-                    <span className="block text-xs text-muted mt-0.5">
-                      Amendments, deadline moves, cancellations — the time-sensitive stuff. You still get the full email digest.
-                    </span>
+          <div className="rounded-xl border border-hairline bg-ground-deep/30 p-4 space-y-2">
+            <p className="text-sm font-medium text-white">Alert mode</p>
+            <p className="text-xs text-faint">
+              Market Discovery sends your NAICS/PSC Open market and prefers distinctive keywords.
+              Focused omits Open when those keywords have no in-market hits.
+            </p>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <button
+                type="button"
+                onClick={() => setForm({ ...form, alert_mode: 'market_discovery' })}
+                className={`rounded-lg border px-3 py-2 text-left text-sm ${
+                  form.alert_mode === 'market_discovery'
+                    ? 'border-purple-500/50 bg-purple-500/10 text-purple-100'
+                    : 'border-hairline text-slate-200 hover:bg-input'
+                }`}
+              >
+                Market Discovery
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!canSelectFocused(parseList(form.keywords)).ok) return;
+                  setForm({ ...form, alert_mode: 'focused' });
+                }}
+                className={`rounded-lg border px-3 py-2 text-left text-sm ${
+                  form.alert_mode === 'focused'
+                    ? 'border-purple-500/50 bg-purple-500/10 text-purple-100'
+                    : 'border-hairline text-slate-200 hover:bg-input'
+                } ${!canSelectFocused(parseList(form.keywords)).ok ? 'opacity-50' : ''}`}
+              >
+                Focused
+              </button>
+            </div>
+            {!canSelectFocused(parseList(form.keywords)).ok && (
+              <p className="text-xs text-amber-200">{FOCUSED_REQUIRES_DISTINCTIVE}</p>
+            )}
+          </div>
 
-                    {smsVerified ? (
-                      // Verified state — show the number + turn-off.
-                      <div className="mt-3 flex items-center gap-3">
-                        <span className="text-sm text-slate-200">{smsPhone}</span>
-                        <button
-                          type="button"
-                          onClick={disableSms}
-                          disabled={smsBusy}
-                          className="px-3 py-1.5 text-xs rounded-lg border border-slate-600 text-ink-soft hover:bg-surface disabled:opacity-50"
-                        >
-                          {smsBusy ? '…' : 'Turn off'}
-                        </button>
-                      </div>
-                    ) : (
-                      // Not verified — the send-code → enter-code handshake.
-                      <div className="mt-3 space-y-2">
-                        <div className="flex flex-col sm:flex-row gap-2">
-                          <input
-                            type="tel"
-                            value={smsPhone}
-                            onChange={(e) => { setSmsPhone(e.target.value); setSmsMsg(null); }}
-                            placeholder="(555) 123-4567"
-                            disabled={smsStage === 'code_sent'}
-                            className="flex-1 px-3 py-2 bg-ground border border-hairline rounded-lg text-white outline-none focus:border-emerald-500 disabled:opacity-60"
-                          />
-                          <button
-                            type="button"
-                            onClick={sendSmsCode}
-                            disabled={smsBusy}
-                            className="px-3 py-2 text-sm rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium disabled:opacity-50 whitespace-nowrap"
-                          >
-                            {smsBusy && smsStage === 'idle' ? 'Sending…' : smsStage === 'code_sent' ? 'Resend code' : 'Send code'}
+          {/* UNIFIED describe → codes. One box; Mindy finds the NAICS + PSC so
+              users never have to know which is which. (Manual fields below.) */}
+          <div className="rounded-xl border border-purple-500/30 bg-purple-500/5 p-4">
+            <label className="block text-sm font-medium text-white mb-1">Not sure of the codes? Describe what you do</label>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <input
+                type="text"
+                value={describeText}
+                onChange={(e) => setDescribeText(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); runDescribeSuggest(); } }}
+                placeholder='e.g. "drone repair", "demolition", "IT cybersecurity"'
+                className="h-10 flex-1 rounded-lg border border-hairline bg-ground px-3 text-sm text-white placeholder-faint focus:border-purple-500 focus:outline-none"
+              />
+              <button
+                data-tip="settings-suggest-codes"
+                onClick={runDescribeSuggest}
+                disabled={describing || !describeText.trim()}
+                className="h-10 shrink-0 rounded-lg bg-purple-600 px-5 text-sm font-semibold text-white hover:bg-purple-500 disabled:opacity-50"
+              >
+                {describing ? 'Finding…' : 'Suggest codes'}
+              </button>
+            </div>
+            {(describeNaics.length > 0 || describePsc.length > 0) && (
+              <div className="mt-3 space-y-2">
+                {describeNaics.length > 0 && (
+                  <div>
+                    <div className="text-[11px] uppercase tracking-wide text-faint mb-1">NAICS — tap to add</div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {describeNaics.map((s) => {
+                        const added = parseList(form.naics_codes).includes(s.code);
+                        return (
+                          <button key={s.code} onClick={() => toggleNaicsCode(s.code)} title={s.name}
+                            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs transition-colors ${added ? 'border-purple-600 bg-purple-600 text-white' : 'border-slate-600 bg-surface text-slate-200 hover:bg-input'}`}>
+                            {added ? <Check className="h-3 w-3 shrink-0" strokeWidth={2.5} /> : <Plus className="h-3 w-3 shrink-0" strokeWidth={2.5} />} {s.code} <span className="max-w-[150px] truncate opacity-70">{s.name}</span>
                           </button>
-                        </div>
-                        {smsStage === 'code_sent' && (
-                          <div className="flex flex-col sm:flex-row gap-2">
-                            <input
-                              type="text"
-                              inputMode="numeric"
-                              maxLength={6}
-                              value={smsCode}
-                              onChange={(e) => { setSmsCode(e.target.value.replace(/\D/g, '')); setSmsMsg(null); }}
-                              placeholder="6-digit code"
-                              className="flex-1 px-3 py-2 bg-ground border border-hairline rounded-lg text-white tracking-widest outline-none focus:border-emerald-500"
-                            />
-                            <button
-                              type="button"
-                              onClick={verifySmsCode}
-                              disabled={smsBusy}
-                              className="px-3 py-2 text-sm rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium disabled:opacity-50 whitespace-nowrap"
-                            >
-                              {smsBusy ? 'Verifying…' : 'Verify'}
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    {smsMsg && <p className="mt-2 text-xs text-ink-soft">{smsMsg}</p>}
-
-                    {/* TCPA / CTIA consent + carrier disclosure. Required for A2P. */}
-                    <p className="mt-3 text-[11px] leading-4 text-faint">
-                      By verifying your number you agree to receive automated alert texts from Mindy about
-                      pursuits you track. Message frequency varies. Msg &amp; data rates may apply. Reply STOP
-                      to cancel, HELP for help. Consent is not a condition of purchase. See our{' '}
-                      <a href="/terms" target="_blank" rel="noopener noreferrer" className="text-muted underline">Terms</a>{' '}
-                      and{' '}
-                      <a href="/privacy" target="_blank" rel="noopener noreferrer" className="text-muted underline">Privacy Policy</a>.
-                    </p>
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
-              </div>
-
-              {isClientProfile && (
-                <label className="block md:col-span-2">
-                  <span className="block text-sm text-muted mb-1">Client Alert Email</span>
-                  <input
-                    type="email"
-                    value={form.alert_recipient_email}
-                    onChange={(e) => setForm({ ...form, alert_recipient_email: e.target.value })}
-                    placeholder="client@company.com"
-                    className="w-full px-3 py-2 bg-surface border border-hairline rounded-lg text-white outline-none focus:border-emerald-500"
-                  />
-                  <span className="block text-xs text-faint mt-1">
-                    Daily/weekly alerts for this client go here. Leave blank and they fall back to your inbox.
-                  </span>
-                </label>
-              )}
-            </div>
-          </section>
-
-          <section ref={matchingSectionRef} className="scroll-mt-24 bg-ground border border-surface rounded-xl p-6 space-y-5">
-            <div>
-              <SectionTitle title="Opportunity Matching" />
-              <p className="mt-2 text-sm text-muted">
-                These preferences control what Mindy <span className="text-ink-soft">watches for</span> in alerts,
-                briefings, and forecasts. The company identity Mindy <span className="text-ink-soft">writes into proposals</span>
-                {' '}(legal name, UEI, certifications, past performance, point of contact) lives in
-                {' '}<span className="text-ink-soft">My Vault → Identity</span>.
-              </p>
-            </div>
-
-            {/* UNIFIED describe → codes. One box; Mindy finds the NAICS + PSC so
-                users never have to know which is which. (Manual fields below.) */}
-            <div className="rounded-xl border border-purple-500/30 bg-purple-500/5 p-4">
-              <label className="block text-sm font-medium text-white mb-1">Not sure of the codes? Describe what you do</label>
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <input
-                  type="text"
-                  value={describeText}
-                  onChange={(e) => setDescribeText(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); runDescribeSuggest(); } }}
-                  placeholder='e.g. "drone repair", "demolition", "IT cybersecurity"'
-                  className="h-10 flex-1 rounded-lg border border-hairline bg-ground px-3 text-sm text-white placeholder-faint focus:border-purple-500 focus:outline-none"
-                />
-                <button
-                  onClick={runDescribeSuggest}
-                  disabled={describing || !describeText.trim()}
-                  className="h-10 shrink-0 rounded-lg bg-purple-600 px-5 text-sm font-semibold text-white hover:bg-purple-500 disabled:opacity-50"
-                >
-                  {describing ? 'Finding…' : 'Suggest codes'}
-                </button>
-              </div>
-              {(describeNaics.length > 0 || describePsc.length > 0) && (
-                <div className="mt-3 space-y-2">
-                  {describeNaics.length > 0 && (
-                    <div>
-                      <div className="text-[11px] uppercase tracking-wide text-faint mb-1">NAICS — tap to add</div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {describeNaics.map((s) => {
-                          const added = parseList(form.naics_codes).includes(s.code);
-                          return (
-                            <button key={s.code} onClick={() => toggleNaicsCode(s.code)} title={s.name}
-                              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs transition-colors ${added ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200' : 'border-slate-600 bg-surface text-slate-200 hover:bg-input'}`}>
-                              {added ? <Check className="h-3 w-3 shrink-0" strokeWidth={2.5} /> : <Plus className="h-3 w-3 shrink-0" strokeWidth={2.5} />} {s.code} <span className="max-w-[150px] truncate opacity-70">{s.name}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
+                )}
+                {describePsc.length > 0 && (
+                  <div>
+                    <div className="text-[11px] uppercase tracking-wide text-faint mb-1">PSC — what the gov actually buys — tap to add</div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {describePsc.map((s) => {
+                        const added = parseList(form.psc_codes).includes(s.code);
+                        return (
+                          <button key={s.code} onClick={() => togglePscSuggestion(s.code)} title={s.name}
+                            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs transition-colors ${added ? 'border-purple-600 bg-purple-600 text-white' : 'border-purple-500/40 bg-purple-500/10 text-purple-200 hover:bg-purple-500/20'}`}>
+                            {added ? <Check className="h-3 w-3 shrink-0" strokeWidth={2.5} /> : <Plus className="h-3 w-3 shrink-0" strokeWidth={2.5} />} {s.code} <span className="max-w-[150px] truncate opacity-70">{s.name}</span>
+                          </button>
+                        );
+                      })}
                     </div>
-                  )}
-                  {describePsc.length > 0 && (
-                    <div>
-                      <div className="text-[11px] uppercase tracking-wide text-faint mb-1">PSC — what the gov actually buys — tap to add</div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {describePsc.map((s) => {
-                          const added = parseList(form.psc_codes).includes(s.code);
-                          return (
-                            <button key={s.code} onClick={() => togglePscSuggestion(s.code)} title={s.name}
-                              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs transition-colors ${added ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200' : 'border-purple-500/40 bg-purple-500/10 text-purple-200 hover:bg-purple-500/20'}`}>
-                              {added ? <Check className="h-3 w-3 shrink-0" strokeWidth={2.5} /> : <Plus className="h-3 w-3 shrink-0" strokeWidth={2.5} />} {s.code} <span className="max-w-[150px] truncate opacity-70">{s.name}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* PSC-ADOPTION NUDGE (Eric 2026-07-02). Only 0.4% of users have PSC codes,
-                yet PSC is the most precise targeting signal ("what the gov actually buys").
-                The one-tap PSC picker lived buried inside the collapsed "Fine-tune" section,
-                so nobody found it. Surface a proactive callout when the user has NO PSC but
-                we have suggestions for their market — one tap adds the tightest signal. */}
-            {parseList(form.psc_codes).length === 0 && pscSuggestions.length > 0 && (
-              <div className="rounded-xl border border-purple-500/30 bg-purple-500/5 p-3">
-                <p className="text-sm text-purple-100">
-                  <b>Sharpen your matches with PSC codes.</b> NAICS is your industry; PSC is
-                  exactly <i>what the government buys</i> — the most precise signal Mindy can match on.
-                </p>
-                <div className="mt-2 text-[11px] uppercase tracking-wide text-faint">Top codes for your market — tap to add:</div>
-                <div className="mt-1 flex flex-wrap gap-1.5">
-                  {pscSuggestions.slice(0, 6).map((p) => (
-                    <button
-                      key={p.code}
-                      onClick={() => togglePscSuggestion(p.code)}
-                      title={p.name}
-                      className="inline-flex items-center gap-1 rounded-full border border-purple-500/40 bg-purple-500/10 px-2.5 py-1 text-xs text-purple-200 hover:bg-purple-500/20 transition-colors"
-                    >
-                      + {p.code} <span className="max-w-[150px] truncate opacity-70">{p.name}</span>
-                    </button>
-                  ))}
-                </div>
+                  </div>
+                )}
               </div>
             )}
+          </div>
 
-            {/* Manual fine-tune — collapsed by default so most users just use the
-                describe box above. Power users expand to paste/edit codes directly. */}
-            <button
-              onClick={() => setShowManualCodes((v) => !v)}
-              className="flex items-center gap-1.5 text-sm text-muted hover:text-slate-200"
-            >
-              <span className={`transition-transform ${showManualCodes ? 'rotate-90' : ''}`}>▸</span>
-              Fine-tune codes manually
-              {(parseList(form.naics_codes).length > 0 || parseList(form.psc_codes).length > 0) && (
-                <span className="text-xs text-faint">({parseList(form.naics_codes).length} NAICS · {parseList(form.psc_codes).length} PSC)</span>
-              )}
-            </button>
-
-            {showManualCodes && (
-            <div className="space-y-5 rounded-xl border border-surface bg-ground-deep/30 p-4">
-            <div>
-              <label className="block text-sm font-medium text-ink-soft mb-1">NAICS Codes</label>
-              <NaicsPicker
-                value={parseList(form.naics_codes)}
-                onChange={(codes) => setForm({ ...form, naics_codes: codes.join(', ') })}
-                placeholder='Search by description (e.g. "consulting") or paste a code'
-              />
-            </div>
-            <div>
-              <Field
-                label="PSC Codes"
-                value={form.psc_codes}
-                onChange={(value) => setForm({ ...form, psc_codes: value })}
-                placeholder="e.g. R425, 1550, P500"
-              />
-              <p className="mt-1 text-xs text-faint">
-                Product/Service codes — <b>what the government actually buys</b> (more precise than NAICS). Comma-separated.
+          {/* PSC-ADOPTION NUDGE (Eric 2026-07-02). Only 0.4% of users have PSC codes,
+              yet PSC is the most precise targeting signal ("what the gov actually buys").
+              The one-tap PSC picker lived buried inside the collapsed "Fine-tune" section,
+              so nobody found it. Surface a proactive callout when the user has NO PSC but
+              we have suggestions for their market — one tap adds the tightest signal. */}
+          {parseList(form.psc_codes).length === 0 && pscSuggestions.length > 0 && (
+            <div className="rounded-xl border border-purple-500/30 bg-purple-500/5 p-3">
+              <p className="text-sm text-purple-100">
+                <b>Sharpen your matches with PSC codes.</b> NAICS is your industry; PSC is
+                exactly <i>what the government buys</i> — the most precise signal Mindy can match on.
               </p>
-              {/* Labeled chips for the codes already entered — hover shows the full
-                  PSC title (restores the "hover tells you the code" behavior the
-                  plain text field lost). Read-only; edit in the field above. */}
-              {parseList(form.psc_codes).length > 0 && (
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {parseList(form.psc_codes).map((code) => {
-                    // Say what we actually KNOW. "Unknown PSC" asserted the code
-                    // was not real; what we knew was "not in our reference file"
-                    // — a statement about US. D314 was real, 9% of the user's
-                    // market, and recommended by our own coverage hint (Robert
-                    // Parks, 2026-08-15). He believed the label and swapped in a
-                    // code that added nothing.
-                    const verdict = pscStatus(code);
-                    const entry = verdict.status === 'valid' ? getPsc(code) : null;
-                    const title = `${verdict.code} — ${verdict.label}`;
+              <div className="mt-2 text-[11px] uppercase tracking-wide text-faint">Top codes for your market — tap to add:</div>
+              <div className="mt-1 flex flex-wrap gap-1.5">
+                {pscSuggestions.slice(0, 6).map((p) => (
+                  <button
+                    key={p.code}
+                    onClick={() => togglePscSuggestion(p.code)}
+                    title={p.name}
+                    className="inline-flex items-center gap-1 rounded-full border border-purple-500/40 bg-purple-500/10 px-2.5 py-1 text-xs text-purple-200 hover:bg-purple-500/20 transition-colors"
+                  >
+                    + {p.code} <span className="max-w-[150px] truncate opacity-70">{p.name}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Manual fine-tune — collapsed by default so most users just use the
+              describe box above. Power users expand to paste/edit codes directly. */}
+          {(parseList(form.naics_codes).length > 0 ||
+            suggestedCodesToReview({
+              storedNaics: parseList(form.naics_codes),
+              keywords: parseList(form.keywords),
+            }).length > 0) && (
+            <NaicsCodeRoles
+              codes={parseList(form.naics_codes)}
+              priorities={form.naics_priorities}
+              suggestions={suggestedCodesToReview({
+                storedNaics: parseList(form.naics_codes),
+                keywords: parseList(form.keywords),
+              })}
+              onChange={(naics_priorities) => setForm({ ...form, naics_priorities })}
+              onRemove={(code) => {
+                const next = parseList(form.naics_codes).filter((c) => c !== code);
+                const priorities = { ...form.naics_priorities };
+                delete priorities[code];
+                setForm({ ...form, naics_codes: next.join(', '), naics_priorities: priorities });
+              }}
+              onAddSuggested={(code) => {
+                const next = [...parseList(form.naics_codes), code];
+                setForm({ ...form, naics_codes: next.join(', ') });
+              }}
+            />
+          )}
+
+          <button
+            onClick={() => setShowManualCodes((v) => !v)}
+            className="flex items-center gap-1.5 text-sm text-muted hover:text-slate-200"
+          >
+            <span className={`transition-transform ${showManualCodes ? 'rotate-90' : ''}`}>▸</span>
+            Fine-tune codes manually
+            {(parseList(form.naics_codes).length > 0 || parseList(form.psc_codes).length > 0) && (
+              <span className="text-xs text-faint">({parseList(form.naics_codes).length} NAICS · {parseList(form.psc_codes).length} PSC)</span>
+            )}
+          </button>
+
+          {showManualCodes && (
+          <div className="space-y-5 rounded-xl border border-surface bg-ground-deep/30 p-4">
+          <div>
+            <label className="block text-sm font-medium text-ink-soft mb-1">NAICS Codes</label>
+            <NaicsPicker
+              value={parseList(form.naics_codes)}
+              onChange={(codes) => {
+                const keep = new Set(codes);
+                const naics_priorities = Object.fromEntries(
+                  Object.entries(form.naics_priorities).filter(([code]) => keep.has(code)),
+                );
+                setForm({ ...form, naics_codes: codes.join(', '), naics_priorities });
+              }}
+              placeholder='Search by description (e.g. "consulting") or paste a code'
+            />
+          </div>
+          <div>
+            <Field
+              label="PSC Codes"
+              value={form.psc_codes}
+              onChange={(value) => setForm({ ...form, psc_codes: value })}
+              placeholder="e.g. R425, 1550, P500"
+            />
+            <p className="mt-1 text-xs text-faint">
+              Product/Service codes — <b>what the government actually buys</b> (more precise than NAICS). Comma-separated.
+            </p>
+            {/* Labeled chips for the codes already entered — hover shows the full
+                PSC title (restores the "hover tells you the code" behavior the
+                plain text field lost). Read-only; edit in the field above. */}
+            {parseList(form.psc_codes).length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {parseList(form.psc_codes).map((code) => {
+                  // Say what we actually KNOW. "Unknown PSC" asserted the code
+                  // was not real; what we knew was "not in our reference file"
+                  // — a statement about US. D314 was real, 9% of the user's
+                  // market, and recommended by our own coverage hint (Robert
+                  // Parks, 2026-08-15). He believed the label and swapped in a
+                  // code that added nothing.
+                  const verdict = pscStatus(code);
+                  const entry = verdict.status === 'valid' ? getPsc(code) : null;
+                  const title = `${verdict.code} — ${verdict.label}`;
+                  return (
+                    <span
+                      key={code}
+                      title={title}
+                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs ${
+                        verdict.status === 'valid'
+                          ? 'border-purple-600 bg-purple-600 text-white'
+                          : verdict.status === 'malformed'
+                            ? 'border-red-500/40 bg-red-500/10 text-red-200'
+                            : 'border-amber-500/40 bg-amber-500/10 text-amber-200'
+                      }`}
+                    >
+                      <span className="font-medium">{entry?.code || verdict.code}</span>
+                      <span className="max-w-[220px] truncate opacity-70">{verdict.label}</span>
+                    </span>
+                  );
+                })}
+              </div>
+            )}
+            {pscSuggestions.length > 0 && (
+              <div className="mt-2">
+                <div className="text-[11px] uppercase tracking-wide text-faint mb-1">Top codes for your market — tap to add or remove:</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {pscSuggestions.map((p) => {
+                    const added = parseList(form.psc_codes).includes(p.code);
                     return (
-                      <span
-                        key={code}
-                        title={title}
-                        className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs ${
-                          verdict.status === 'valid'
-                            ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200'
-                            : verdict.status === 'malformed'
-                              ? 'border-red-500/40 bg-red-500/10 text-red-200'
-                              : 'border-amber-500/40 bg-amber-500/10 text-amber-200'
-                        }`}
+                      <button
+                        key={p.code}
+                        onClick={() => togglePscSuggestion(p.code)}
+                        title={added ? `Click to remove ${p.code}` : p.name}
+                        className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs transition-colors ${added ? 'border-purple-600 bg-purple-600 text-white hover:bg-purple-700' : 'border-purple-500/40 bg-purple-500/10 text-purple-200 hover:bg-purple-500/20'}`}
                       >
-                        <span className="font-medium">{entry?.code || verdict.code}</span>
-                        <span className="max-w-[220px] truncate opacity-70">{verdict.label}</span>
-                      </span>
+                        {added ? <Check className="h-3 w-3 shrink-0" strokeWidth={2.5} /> : <Plus className="h-3 w-3 shrink-0" strokeWidth={2.5} />} {p.code} <span className="max-w-[150px] truncate opacity-70">{p.name}</span>
+                      </button>
                     );
                   })}
                 </div>
-              )}
-              {pscSuggestions.length > 0 && (
-                <div className="mt-2">
-                  <div className="text-[11px] uppercase tracking-wide text-faint mb-1">Top codes for your market — tap to add or remove:</div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {pscSuggestions.map((p) => {
-                      const added = parseList(form.psc_codes).includes(p.code);
-                      return (
-                        <button
-                          key={p.code}
-                          onClick={() => togglePscSuggestion(p.code)}
-                          title={added ? `Click to remove ${p.code}` : p.name}
-                          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs transition-colors ${added ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25' : 'border-purple-500/40 bg-purple-500/10 text-purple-200 hover:bg-purple-500/20'}`}
-                        >
-                          {added ? <Check className="h-3 w-3 shrink-0" strokeWidth={2.5} /> : <Plus className="h-3 w-3 shrink-0" strokeWidth={2.5} />} {p.code} <span className="max-w-[150px] truncate opacity-70">{p.name}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-            </div>
-            <div>
-              <Field
-                label="Keywords"
-                value={form.keywords}
-                onChange={(value) => setForm({ ...form, keywords: value })}
-                placeholder="e.g. drone repair, cybersecurity, base operations"
-              />
-              <p className="mt-1 text-xs text-faint">
-                What Mindy searches for in the opportunity TEXT — catches the work your NAICS codes miss.
-                Comma-separated. Tip: run a <span className="text-purple-300">Market Research</span> and click
-                &ldquo;Save this market to my profile&rdquo; to fill these automatically.
-              </p>
-            </div>
-            </div>
+              </div>
             )}
-            <Field label="Target Agencies" value={form.target_agencies} onChange={(value) => setForm({ ...form, target_agencies: value })} placeholder="VA, DHS, Army, GSA" />
-
-            <StatesField
-              value={form.location_states}
-              onChange={(states) => setForm({ ...form, location_states: states })}
+          </div>
+          <div>
+            <Field
+              label="Keywords"
+              value={form.keywords}
+              onChange={(value) => setForm({ ...form, keywords: value })}
+              placeholder="e.g. drone repair, cybersecurity, base operations"
             />
-            {/* "Start over" moved to the top "Your targeting" card header (next to
-                Edit) where it's discoverable — Eric QC 2026-06-17. */}
-          </section>
+            <p className="mt-1 text-xs text-faint">
+              What Mindy can prefer inside your NAICS/PSC market. In Market Discovery they are not required filters.
+              Comma-separated. Tip: run a <span className="text-purple-300">Market Research</span> and click
+              &ldquo;Save this market to my profile&rdquo; to fill these automatically.
+            </p>
+          </div>
+          </div>
+          )}
+          <Field label="Target Agencies" value={form.target_agencies} onChange={(value) => setForm({ ...form, target_agencies: value })} placeholder="VA, DHS, Army, GSA" />
 
-          <div className="flex justify-end gap-3">
-            <button
-              onClick={() => saveSettings(false)}
-              disabled={saving}
-              className="px-5 py-2 bg-surface hover:bg-input disabled:opacity-60 text-slate-200 rounded-lg transition-colors"
-            >
-              {saving ? 'Saving...' : 'Save Settings'}
-            </button>
-            <button
-              onClick={() => saveSettings(true)}
-              disabled={saving}
-              className="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white rounded-lg font-medium transition-colors"
-            >
-              Mark Onboarding Complete
-            </button>
+          <StatesField
+            value={form.location_states}
+            onChange={(states) => setForm({ ...form, location_states: states })}
+          />
+          {/* "Start over" moved to the top "Your targeting" card header (next to
+              Edit) where it's discoverable — Eric QC 2026-06-17. */}
+        </section>
+
+        <SaveBar
+          saving={saving}
+          unsaved={unsaved.size > 0}
+          onSave={() => saveSettings(false)}
+          onComplete={() => saveSettings(true)}
+        />
+      </div>
+
+      {/* ── Profile ───────────────────────────────────────────────────── */}
+      <div role="tabpanel" id="settings-tab-profile" aria-labelledby="settings-tabbtn-profile" className={tab === 'profile' ? 'space-y-5 max-w-3xl' : 'hidden'}>
+        <section className="bg-ground border border-surface rounded-xl p-6 space-y-5">
+          <SectionTitle title="Profile" />
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <Field label="Display Name" value={form.display_name} onChange={(value) => setForm({ ...form, display_name: value })} placeholder="John Doe" />
+            <Field label="Role / Title" value={form.role_title} onChange={(value) => setForm({ ...form, role_title: value })} placeholder="Founder, BD Lead..." />
+            <Field label="Company" value={form.company_name} onChange={(value) => setForm({ ...form, company_name: value })} placeholder="Company name" />
+            <label className="block">
+              <span className="block text-sm text-muted mb-1">Email Frequency</span>
+              <select
+                value={form.email_frequency}
+                onChange={(e) => setForm({ ...form, email_frequency: e.target.value })}
+                className="w-full px-3 py-2 bg-surface border border-hairline rounded-lg text-white outline-none focus:border-purple-500"
+              >
+                <option value="daily">Daily</option>
+                <option value="mwf">Mon / Wed / Fri</option>
+                <option value="tth">Tue / Thu</option>
+                <option value="weekly">Weekly</option>
+                <option value="paused">Paused</option>
+              </select>
+            </label>
+
+            {/* SMS alerts — time-sensitive pursuit changes (amendments,
+                deadline moves, cancels). Double opt-in: verify the number by
+                code before it's ever texted (TCPA/CTIA + carrier A2P). */}
+            <div id="settings-notifications" className="scroll-mt-24 md:col-span-2 rounded-lg border border-hairline bg-surface/40 p-4">
+              <div className="flex items-start gap-3">
+                <MessageSquare className="mt-0.5 h-5 w-5 shrink-0 text-muted" strokeWidth={2} />
+                <div className="min-w-0 flex-1">
+                  <span className="block text-sm font-medium text-white">
+                    Text me when a tracked pursuit changes
+                    {smsVerified && (
+                      <span data-status-color className="ml-2 inline-flex items-center gap-1 rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300 align-middle"><Check className="h-3 w-3 shrink-0" strokeWidth={2.5} /> VERIFIED</span>
+                    )}
+                  </span>
+                  <span className="block text-xs text-muted mt-0.5">
+                    Amendments, deadline moves, cancellations — the time-sensitive stuff. You still get the full email digest.
+                  </span>
+
+                  {smsVerified ? (
+                    // Verified state — show the number + turn-off.
+                    <div className="mt-3 flex items-center gap-3">
+                      <span className="text-sm text-slate-200">{smsPhone}</span>
+                      <button
+                        type="button"
+                        onClick={disableSms}
+                        disabled={smsBusy}
+                        className="px-3 py-1.5 text-xs rounded-lg border border-slate-600 text-ink-soft hover:bg-surface disabled:opacity-50"
+                      >
+                        {smsBusy ? '…' : 'Turn off'}
+                      </button>
+                    </div>
+                  ) : (
+                    // Not verified — the send-code → enter-code handshake.
+                    <div className="mt-3 space-y-2">
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <input
+                          type="tel"
+                          value={smsPhone}
+                          onChange={(e) => { setSmsPhone(e.target.value); setSmsMsg(null); }}
+                          placeholder="(555) 123-4567"
+                          disabled={smsStage === 'code_sent'}
+                          className="flex-1 px-3 py-2 bg-ground border border-hairline rounded-lg text-white outline-none focus:border-purple-500 disabled:opacity-60"
+                        />
+                        <button
+                          type="button"
+                          onClick={sendSmsCode}
+                          disabled={smsBusy}
+                          className="px-3 py-2 text-sm rounded-lg bg-purple-600 hover:bg-purple-700 text-white font-medium disabled:opacity-50 whitespace-nowrap"
+                        >
+                          {smsBusy && smsStage === 'idle' ? 'Sending…' : smsStage === 'code_sent' ? 'Resend code' : 'Send code'}
+                        </button>
+                      </div>
+                      {smsStage === 'code_sent' && (
+                        <div className="flex flex-col sm:flex-row gap-2">
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            maxLength={6}
+                            value={smsCode}
+                            onChange={(e) => { setSmsCode(e.target.value.replace(/\D/g, '')); setSmsMsg(null); }}
+                            placeholder="6-digit code"
+                            className="flex-1 px-3 py-2 bg-ground border border-hairline rounded-lg text-white tracking-widest outline-none focus:border-purple-500"
+                          />
+                          <button
+                            type="button"
+                            onClick={verifySmsCode}
+                            disabled={smsBusy}
+                            className="px-3 py-2 text-sm rounded-lg bg-purple-600 hover:bg-purple-700 text-white font-medium disabled:opacity-50 whitespace-nowrap"
+                          >
+                            {smsBusy ? 'Verifying…' : 'Verify'}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {smsMsg && <p className="mt-2 text-xs text-ink-soft">{smsMsg}</p>}
+
+                  {/* TCPA / CTIA consent + carrier disclosure. Required for A2P. */}
+                  <p className="mt-3 text-[11px] leading-4 text-faint">
+                    By verifying your number you agree to receive automated alert texts from Mindy about
+                    pursuits you track. Message frequency varies. Msg &amp; data rates may apply. Reply STOP
+                    to cancel, HELP for help. Consent is not a condition of purchase. See our{' '}
+                    <a href="/terms" target="_blank" rel="noopener noreferrer" className="text-muted underline">Terms</a>{' '}
+                    and{' '}
+                    <a href="/privacy" target="_blank" rel="noopener noreferrer" className="text-muted underline">Privacy Policy</a>.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {isClientProfile && (
+              <label className="block md:col-span-2">
+                <span className="block text-sm text-muted mb-1">Client Alert Email</span>
+                <input
+                  type="email"
+                  value={form.alert_recipient_email}
+                  onChange={(e) => setForm({ ...form, alert_recipient_email: e.target.value })}
+                  placeholder="client@company.com"
+                  className="w-full px-3 py-2 bg-surface border border-hairline rounded-lg text-white outline-none focus:border-purple-500"
+                />
+                <span className="block text-xs text-faint mt-1">
+                  Daily/weekly alerts for this client go here. Leave blank and they fall back to your inbox.
+                </span>
+              </label>
+            )}
+          </div>
+        </section>
+
+        <SaveBar
+          saving={saving}
+          unsaved={unsaved.size > 0}
+          onSave={() => saveSettings(false)}
+        />
+      </div>
+
+      {/* ── Billing & credits ─────────────────────────────────────────── */}
+      <div role="tabpanel" id="settings-tab-billing" aria-labelledby="settings-tabbtn-billing" className={tab === 'billing' ? 'space-y-5' : 'hidden'}>
+        <div id="settings-billing" className="scroll-mt-24">
+          {/* Same "Your subscriptions" card as the account page: every plan (Mindy Pro/Team,
+              MCP credits plan) with Manage / cancel for each. */}
+          <div className="bg-ground border border-surface rounded-xl p-5 space-y-3">
+            <h2 className="font-semibold text-white">Billing</h2>
+            <SubscriptionsCard email={email} upgradeHref="/pricing" />
+            <LinkEmailControl email={email} getAuthHeaders={getAuthHeaders} />
           </div>
         </div>
 
-        <div className="space-y-4">
-          <BillingCard email={email} tier={tier} getAuthHeaders={getAuthHeaders} />
+        {/* Credits & usage — the console that used to be its own page at /mcp/account (which now
+            redirects here). One Settings page for everything (Eric, 2026-11-10). */}
+        <section id="settings-credits" className="scroll-mt-24 bg-ground border border-surface rounded-xl p-6">
+          <h2 className="font-semibold text-white">Credits &amp; usage</h2>
+          <p className="text-sm text-muted mt-1">Your balance, what you spent, top-ups, auto-recharge, team credits and API keys.</p>
+          <CreditsConsole embedded />
+        </section>
+      </div>
 
-          {/* Solo -> Team upgrade. Shown to paid (pro) solo users; free users
-              upgrade to Pro first via the Billing card above. */}
+      {/* ── Team ──────────────────────────────────────────────────────── */}
+      <div role="tabpanel" id="settings-tab-team" aria-labelledby="settings-tabbtn-team" className={tab === 'team' ? 'space-y-4 max-w-3xl' : 'hidden'}>
+
+        {/* Solo -> Team upgrade. Shown to paid (pro) solo users; free users
+            upgrade to Pro first via the Billing card above. */}
+        <div id="settings-team" className="scroll-mt-24 space-y-4">
           {tier === 'pro' && <TeamUpgradeCard email={email} getAuthHeaders={getAuthHeaders} />}
-
-          <div className="bg-ground border border-surface rounded-xl p-5">
-            <h2 className="font-semibold text-white">Getting started</h2>
-            {/* The guided product tour is NEW-USER onboarding — hide it in Coach
-                Mode (a coach operating inside a client workspace). Eric, Jun 23
-                2026: "coach mode should not require a tour on clients." The setup
-                progress below still helps a coach finish the client's profile. */}
-            {!isClientProfile && (
-              <>
-                <p className="text-sm text-muted mt-1">New to Mindy? Take the 2-minute guided tour of the core workflow.</p>
-                {/* PRIMARY action: launch the tour (Eric: this card should let you
-                    TAKE the tour, not mark it complete). */}
-                <button
-                  onClick={() => window.dispatchEvent(new Event('mindy:start-tour'))}
-                  className="mt-3 w-full flex items-center justify-center gap-2 px-3 py-2.5 text-sm font-semibold text-white bg-purple-600 hover:bg-purple-500 rounded-lg transition-colors"
-                >
-                  <Compass className="h-4 w-4 shrink-0" strokeWidth={2} /> Take the product tour
-                </button>
-              </>
-            )}
-            {/* Quiet setup-progress underneath (informational, not the CTA). */}
-            <div className="mt-4 pt-4 border-t border-surface space-y-2">
-              <p className="text-[11px] uppercase tracking-wider text-faint">Setup progress</p>
-              <ChecklistItem label="Profile saved" done={Boolean(form.display_name || form.company_name)} />
-              <ChecklistItem label="NAICS selected" done={parseList(form.naics_codes).length > 0} />
-              <ChecklistItem label="Agencies selected" done={parseList(form.target_agencies).length > 0 || targetListCount > 0} />
+          {/* Arrived from the map's "Team & workspace" link. Members and invites are managed in
+              the Team panel, not here — say so rather than landing on an unrelated card. */}
+          {initialSection === 'team' && (
+            <div className="bg-ground border border-surface rounded-xl p-5">
+              <h2 className="font-semibold text-white mb-1">Team &amp; workspace</h2>
+              <p className="text-sm text-muted">
+                Teammates, invites and workspace access are managed in Team Access.
+              </p>
+              <a
+                href="/app?panel=team"
+                className="mt-3 inline-flex items-center justify-center w-full px-3 py-2 text-sm font-semibold text-white bg-purple-600 hover:bg-purple-500 rounded-lg transition-colors"
+              >
+                Open Team Access
+              </a>
             </div>
-          </div>
+          )}
+        </div>
 
-          <div className="bg-ground border border-surface rounded-xl p-5">
-            <h2 className="font-semibold text-white mb-2">Session</h2>
-            <p className="text-sm text-muted">
-              Your session is protected by a signed two-factor token and expires after 30 days.
-            </p>
-          </div>
-
-          {/* Change email — moves the whole account (plan, saved work, settings)
-              to a new address. A confirmation link goes to the NEW email; nothing
-              changes until it's clicked, and the current email keeps working. */}
-          <div className="bg-ground border border-surface rounded-xl p-5">
-            <h2 className="font-semibold text-white mb-2">Change email</h2>
-            <p className="text-sm text-muted mb-3">
-              Your current email is <span className="text-white">{email}</span>. We&apos;ll send a
-              confirmation link to your new address — your plan and saved work move with you, and
-              your current email keeps working until you confirm.
-            </p>
-            {changeEmailStage === 'sent' ? (
-              <div className="text-sm text-emerald-400">
-                {changeEmailMsg?.text}
-                <button
-                  onClick={() => { setChangeEmailStage('idle'); setChangeEmailMsg(null); setNewEmail(''); }}
-                  className="ml-2 text-muted underline hover:text-white"
-                >
-                  Use a different email
-                </button>
-              </div>
-            ) : (
-              // STACKED, not sm:flex-row. This card lives in a NARROW right-hand
-              // column, so side-by-side put a whitespace-nowrap button next to a
-              // flex-1 input and the button overflowed the card — "Send confirmatio…"
-              // clipped at the edge (Eric's screenshot, 2026-07-27). The sm: breakpoint
-              // refers to the VIEWPORT, not this column, so it fired even though the
-              // column stayed narrow.
-              <div className="flex flex-col gap-2">
-                <input
-                  type="email"
-                  value={newEmail}
-                  onChange={(e) => setNewEmail(e.target.value)}
-                  placeholder="new@email.com"
-                  className="w-full min-w-0 bg-surface border border-surface rounded-lg px-3 py-2 text-white text-sm placeholder:text-faint focus:outline-none focus:border-accent"
-                />
-                <button
-                  onClick={requestEmailChange}
-                  disabled={changeEmailBusy || !newEmail.trim()}
-                  className="w-full bg-accent text-white text-sm font-semibold px-4 py-2 rounded-lg disabled:opacity-50"
-                >
-                  {changeEmailBusy ? 'Sending…' : 'Send confirmation'}
-                </button>
-              </div>
-            )}
-            {changeEmailStage === 'idle' && changeEmailMsg && (
-              <p className={`text-sm mt-2 ${changeEmailMsg.kind === 'err' ? 'text-red-400' : 'text-emerald-400'}`}>
-                {changeEmailMsg.text}
-              </p>
-            )}
-          </div>
-
-          {/* Change password — Settings previously had Session + Change email but no
-              password control at all. An account created through Google/Microsoft
-              OAuth has NO password, and the MCP connector flow needs one, so those
-              users had no in-app way to create it (they had to guess at
-              /app/forgot-password). Sends the same reset link that page does. */}
-          <div className="bg-ground border border-surface rounded-xl p-5">
-            <h2 className="font-semibold text-white mb-2">Change password</h2>
-            <p className="text-sm text-muted">
-              We&apos;ll email a secure link to <span className="text-ink-soft">{email}</span> to set a new
-              password. Use this to add a password if you signed up with Google or Microsoft.
-            </p>
-            <button
-              onClick={requestPasswordReset}
-              disabled={pwBusy || !email}
-              className="mt-3 w-full bg-accent text-white text-sm font-semibold px-4 py-2 rounded-lg disabled:opacity-50"
-            >
-              {pwBusy ? 'Sending…' : 'Email me a password link'}
-            </button>
-            {pwMsg && (
-              <p className={`text-sm mt-2 ${pwMsg.kind === 'err' ? 'text-red-400' : 'text-emerald-400'}`}>
-                {pwMsg.text}
-              </p>
+        {/* Workspace — My Vault, Team and Clients used to be the sidebar's "Account" group,
+            which is no longer in the sidebar (Eric, 2026-11-10). */}
+        <div className="bg-ground border border-surface rounded-xl p-5">
+          <h2 className="font-semibold text-white">Workspace</h2>
+          <div className="mt-3 space-y-2">
+            <a href="/app?panel=vault" className="block rounded-lg border border-surface px-3 py-2 text-sm text-white hover:bg-surface">
+              My Vault <span className="block text-xs text-muted">Past performance, capabilities, documents</span>
+            </a>
+            {tierAtLeast(tier, 'team') && (
+              <>
+                <a href="/app?panel=team" className="block rounded-lg border border-surface px-3 py-2 text-sm text-white hover:bg-surface">
+                  Team <span className="block text-xs text-muted">Seats and roles</span>
+                </a>
+                <a href="/app?panel=coach" className="block rounded-lg border border-surface px-3 py-2 text-sm text-white hover:bg-surface">
+                  Clients <span className="block text-xs text-muted">Manage multiple businesses</span>
+                </a>
+              </>
             )}
           </div>
         </div>
       </div>
+
+      {/* ── Account ───────────────────────────────────────────────────── */}
+      <div role="tabpanel" id="settings-tab-account" aria-labelledby="settings-tabbtn-account" className={tab === 'account' ? 'grid grid-cols-1 gap-4 md:grid-cols-2 items-start' : 'hidden'}>
+        {/* Security: session, change email and change password sit together — anchor the group. */}
+        <div id="settings-security" className="scroll-mt-24 bg-ground border border-surface rounded-xl p-5">
+          <h2 className="font-semibold text-white mb-2">Session</h2>
+          <p className="text-sm text-muted">
+            Your session is protected by a signed two-factor token and expires after 30 days.
+          </p>
+        </div>
+
+        {/* Change email — moves the whole account (plan, saved work, settings)
+            to a new address. A confirmation link goes to the NEW email; nothing
+            changes until it's clicked, and the current email keeps working. */}
+        <div className="bg-ground border border-surface rounded-xl p-5">
+          <h2 className="font-semibold text-white mb-2">Change email</h2>
+          <p className="text-sm text-muted mb-3">
+            Your current email is <span className="text-white">{email}</span>. We&apos;ll send a
+            confirmation link to your new address — your plan and saved work move with you, and
+            your current email keeps working until you confirm.
+          </p>
+          {changeEmailStage === 'sent' ? (
+            <div className="text-sm text-purple-400">
+              {changeEmailMsg?.text}
+              <button
+                onClick={() => { setChangeEmailStage('idle'); setChangeEmailMsg(null); setNewEmail(''); }}
+                className="ml-2 text-muted underline hover:text-white"
+              >
+                Use a different email
+              </button>
+            </div>
+          ) : (
+            // STACKED, not sm:flex-row. This card lives in a NARROW right-hand
+            // column, so side-by-side put a whitespace-nowrap button next to a
+            // flex-1 input and the button overflowed the card — "Send confirmatio…"
+            // clipped at the edge (Eric's screenshot, 2026-07-27). The sm: breakpoint
+            // refers to the VIEWPORT, not this column, so it fired even though the
+            // column stayed narrow.
+            <div className="flex flex-col gap-2">
+              <input
+                type="email"
+                value={newEmail}
+                onChange={(e) => setNewEmail(e.target.value)}
+                placeholder="new@email.com"
+                className="w-full min-w-0 bg-surface border border-surface rounded-lg px-3 py-2 text-white text-sm placeholder:text-faint focus:outline-none focus:border-accent"
+              />
+              <button
+                onClick={requestEmailChange}
+                disabled={changeEmailBusy || !newEmail.trim()}
+                className="w-full bg-accent text-white text-sm font-semibold px-4 py-2 rounded-lg disabled:opacity-50"
+              >
+                {changeEmailBusy ? 'Sending…' : 'Send confirmation'}
+              </button>
+            </div>
+          )}
+          {changeEmailStage === 'idle' && changeEmailMsg && (
+            <p className={`text-sm mt-2 ${changeEmailMsg.kind === 'err' ? 'text-red-400' : 'text-purple-400'}`}>
+              {changeEmailMsg.text}
+            </p>
+          )}
+        </div>
+
+        {/* Change password — Settings previously had Session + Change email but no
+            password control at all. An account created through Google/Microsoft
+            OAuth has NO password, and the MCP connector flow needs one, so those
+            users had no in-app way to create it (they had to guess at
+            /app/forgot-password). Sends the same reset link that page does. */}
+        <div className="bg-ground border border-surface rounded-xl p-5">
+          <h2 className="font-semibold text-white mb-2">Change password</h2>
+          <p className="text-sm text-muted">
+            We&apos;ll email a secure link to <span className="text-ink-soft">{email}</span> to set a new
+            password. Use this to add a password if you signed up with Google or Microsoft.
+          </p>
+          <button
+            onClick={requestPasswordReset}
+            disabled={pwBusy || !email}
+            className="mt-3 w-full bg-accent text-white text-sm font-semibold px-4 py-2 rounded-lg disabled:opacity-50"
+          >
+            {pwBusy ? 'Sending…' : 'Email me a password link'}
+          </button>
+          {pwMsg && (
+            <p className={`text-sm mt-2 ${pwMsg.kind === 'err' ? 'text-red-400' : 'text-purple-400'}`}>
+              {pwMsg.text}
+            </p>
+          )}
+        </div>
+
+        <div className="bg-ground border border-surface rounded-xl p-5">
+          <h2 className="font-semibold text-white">Getting started</h2>
+          {/* The guided product tour is NEW-USER onboarding — hide it in Coach
+              Mode (a coach operating inside a client workspace). Eric, Jun 23
+              2026: "coach mode should not require a tour on clients." The setup
+              progress below still helps a coach finish the client's profile. */}
+          {!isClientProfile && (
+            <>
+              <p className="text-sm text-muted mt-1">New to Mindy? Take the 2-minute guided tour of the core workflow.</p>
+              {/* PRIMARY action: launch the tour (Eric: this card should let you
+                  TAKE the tour, not mark it complete). */}
+              <button
+                onClick={() => window.dispatchEvent(new Event('mindy:start-tour'))}
+                className="mt-3 w-full flex items-center justify-center gap-2 px-3 py-2.5 text-sm font-semibold text-white bg-purple-600 hover:bg-purple-500 rounded-lg transition-colors"
+              >
+                <Compass className="h-4 w-4 shrink-0" strokeWidth={2} /> Take the product tour
+              </button>
+            </>
+          )}
+          {/* Quiet setup-progress underneath (informational, not the CTA). */}
+          <div className="mt-4 pt-4 border-t border-surface space-y-2">
+            <p className="text-[11px] uppercase tracking-wider text-faint">Setup progress</p>
+            <ChecklistItem label="Profile saved" done={Boolean(form.display_name || form.company_name)} />
+            <ChecklistItem label="NAICS selected" done={parseList(form.naics_codes).length > 0} />
+            <ChecklistItem label="Agencies selected" done={parseList(form.target_agencies).length > 0 || targetListCount > 0} />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Save row shown under Profile and under Alerts & matching — both save the whole form. */
+function SaveBar({
+  saving,
+  unsaved,
+  onSave,
+  onComplete,
+}: {
+  saving: boolean;
+  unsaved: boolean;
+  onSave: () => void;
+  onComplete?: () => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-end gap-3">
+      {unsaved && !saving && <span className="text-xs text-amber-300">Unsaved changes</span>}
+      <button
+        data-tip="settings-save"
+        onClick={onSave}
+        disabled={saving}
+        className="px-5 py-2 bg-purple-600 hover:bg-purple-700 disabled:opacity-60 text-white rounded-lg font-medium transition-colors"
+      >
+        {saving ? 'Saving...' : 'Save Settings'}
+      </button>
+      {onComplete && (
+        <button
+          onClick={onComplete}
+          disabled={saving}
+          className="px-5 py-2 border border-purple-500/50 bg-purple-500/10 hover:bg-purple-500/20 disabled:opacity-60 text-purple-300 rounded-lg font-medium transition-colors"
+        >
+          Mark Onboarding Complete
+        </button>
+      )}
     </div>
   );
 }
@@ -1156,21 +1458,6 @@ function SectionTitle({ title }: { title: string }) {
   return <h2 className="text-sm font-semibold uppercase tracking-wider text-faint">{title}</h2>;
 }
 
-interface BillingState {
-  hasSubscription: boolean;
-  /** Which email the plan was actually found on — differs from the signed-in address when it
-   *  came from a verified linked email. */
-  resolvedVia?: string;
-  subscription?: {
-    status: string;
-    planName: string;
-    amount: number | null;
-    currency: string;
-    interval: string | null;
-    currentPeriodEnd: string | null;
-    cancelAtPeriodEnd: boolean;
-  };
-}
 
 
 /**
@@ -1301,202 +1588,15 @@ function LinkEmailControl({
           />
           <button
             type="button" onClick={confirm} disabled={busy || code.length < 6}
-            className="rounded-md bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+            className="rounded-md bg-purple-600 hover:bg-purple-700 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
           >
             {busy ? 'Checking…' : 'Confirm'}
           </button>
         </div>
       )}
 
-      {msg && <p className="text-[11px] text-emerald-300">{msg}</p>}
+      {msg && <p className="text-[11px] text-purple-300">{msg}</p>}
       {err && <p className="text-[11px] text-red-300">{err}</p>}
-    </div>
-  );
-}
-
-// Billing card — current plan + a single "Manage Billing" button that opens
-// Stripe's hosted Billing Portal (change plan, cancel, update card, download
-// invoices, payment history). All subscription mutations + PCI handled by
-// Stripe; we only read the current state for display.
-function BillingCard({
-  email,
-  tier,
-  getAuthHeaders,
-}: {
-  email: string | null;
-  tier: AppTier;
-  getAuthHeaders: (init?: HeadersInit) => HeadersInit;
-}) {
-  const [state, setState] = useState<BillingState | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [opening, setOpening] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!email) { setLoading(false); return; }
-    let cancelled = false;
-    (async () => {
-      try {
-        const res = await authedFetch(`/api/app/billing?email=${encodeURIComponent(email)}`, email);
-        const data = await res.json();
-        if (!cancelled && data?.success) {
-          setState({ hasSubscription: !!data.hasSubscription, subscription: data.subscription, resolvedVia: data.resolvedVia });
-        }
-      } catch { /* non-fatal — card shows the upgrade fallback */ }
-      finally { if (!cancelled) setLoading(false); }
-    })();
-    return () => { cancelled = true; };
-  }, [email, getAuthHeaders]);
-
-  const openPortal = useCallback(async () => {
-    if (!email) return;
-    setOpening(true);
-    setErr(null);
-    try {
-      const res = await authedFetch('/api/app/billing/portal', email, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, returnUrl: window.location.href }),
-      });
-      const data = await res.json();
-      if (data?.success && data.url) {
-        window.location.href = data.url;
-        return;
-      }
-      setErr(data?.error || 'Could not open billing.');
-    } catch {
-      setErr('Could not open billing.');
-    } finally {
-      setOpening(false);
-    }
-  }, [email, getAuthHeaders]);
-
-  const sub = state?.subscription;
-  const renews = sub?.currentPeriodEnd
-    ? new Date(sub.currentPeriodEnd).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-    : null;
-  const priceLabel = sub && sub.amount != null
-    ? `$${sub.amount}${sub.interval ? `/${sub.interval}` : ''}`
-    : null;
-
-  return (
-    <div className="bg-ground border border-surface rounded-xl p-5">
-      <h2 className="font-semibold text-white mb-3">Billing</h2>
-
-      {loading ? (
-        <div className="h-12 rounded-lg bg-surface/60 animate-pulse" />
-      ) : (tier !== 'free' && !(state?.hasSubscription && sub)) ? (
-        // Already Pro+ but NO personal Stripe subscription — show the plan, NOT an
-        // "Upgrade to Pro" CTA. Pro access is a UNION (bundle / comp / team / access
-        // flag), so a real Pro user can have zero personal Stripe sub. The old code
-        // only special-cased team/enterprise and fell a bundle/comp Pro through to
-        // the free "Upgrade to Pro" button (Candice / Whitty-CAP: sidebar "Pro Plan"
-        // + green "Upgrade to Pro", Jul 8 2026). Manage-billing needs a Stripe sub,
-        // so we don't offer it here — there's nothing to manage.
-        //
-        // …but "nothing to manage" is not the same as "nowhere to go" (Eric, 2026-07-29:
-        // "is there a cancellation option in settings"). This branch is the ONLY thing a
-        // team member, comped account, bundle grant or legacy-flag user ever sees, and it
-        // used to end in a description with no action — so a user wanting to cancel or
-        // change plan had no next step from inside the product. Every path now names WHO
-        // owns the billing and offers a way to reach a human.
-        <div className="rounded-lg border border-emerald-700/40 bg-emerald-900/15 p-3">
-          <span className="text-sm font-medium text-emerald-200">{tierLabel(tier)}</span>
-          <p className="text-xs text-muted mt-1">
-            {tier === 'team'
-              ? 'You have full Pro access through your team. Billing and cancellation are handled by the team owner.'
-              : tier === 'enterprise'
-                ? 'Enterprise — full access. Billing is handled through your enterprise agreement.'
-                : 'You have full Pro access with no personal subscription attached, so there is nothing to cancel here. Your access came from a bundle, a comped grant, or a plan billed elsewhere.'}
-          </p>
-          <a
-            href={`mailto:support@getmindy.ai?subject=${encodeURIComponent(`Billing question — ${tierLabel(tier)}`)}&body=${encodeURIComponent(`Account: ${email || ''}\nPlan shown: ${tierLabel(tier)}\n\nWhat I need help with:\n`)}`}
-            className="mt-2 inline-block text-xs font-medium text-emerald-300 underline underline-offset-2 hover:text-emerald-200"
-          >
-            Need to change or cancel? Contact support →
-          </a>
-        </div>
-      ) : state?.hasSubscription && sub ? (
-        <div className="space-y-3">
-          <div className="rounded-lg border border-surface bg-surface/40 p-3">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-sm font-medium text-white">{sub.planName}</span>
-              {priceLabel && <span className="text-sm text-ink-soft">{priceLabel}</span>}
-            </div>
-            <div className="mt-1 flex items-center gap-2 text-xs">
-              <span className={`inline-flex items-center rounded-full px-2 py-0.5 font-medium ${
-                sub.status === 'active' || sub.status === 'trialing'
-                  ? 'bg-emerald-500/15 text-emerald-300'
-                  : 'bg-amber-500/15 text-amber-300'
-              }`}>
-                {sub.status === 'trialing' ? 'Trial' : sub.status === 'past_due' ? 'Past due' : sub.status === 'active' ? 'Active' : sub.status}
-              </span>
-              {renews && (
-                <span className="text-faint">
-                  {sub.cancelAtPeriodEnd ? `Cancels ${renews}` : `Renews ${renews}`}
-                </span>
-              )}
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={openPortal}
-            disabled={opening}
-            className="w-full px-3 py-2 text-sm font-medium text-white bg-surface hover:bg-input border border-hairline rounded-lg transition-colors disabled:opacity-50"
-          >
-            {opening ? 'Opening…' : 'Manage billing'}
-          </button>
-          <p className="text-[11px] text-faint">
-            Change plan, update your card, cancel, or download invoices — handled securely by Stripe.
-          </p>
-          {/* Buying with one email and signing in with another is NORMAL user behaviour
-              (Eric, 2026-07-29: "our users do this all the time... this is a standard, not a
-              bug"). /api/app/billing now fans out over VERIFIED linked addresses, so if the
-              plan below was found on a different address we say so — and if the user's plan is
-              still missing, they can connect that address themselves rather than emailing
-              support. Alisha Martin's case: signed in on an old $99 coaching sub while her live
-              $149 Mindy sub sat on another address, no cancel button anywhere. */}
-          {state?.resolvedVia && email && state.resolvedVia !== email.toLowerCase() && (
-            <p className="text-[11px] text-amber-300/90">
-              This plan is billed to <span className="font-medium">{state.resolvedVia}</span>, a
-              connected email.
-            </p>
-          )}
-          <LinkEmailControl email={email} getAuthHeaders={getAuthHeaders} />
-        </div>
-      ) : (
-        // No active subscription — free user. Show plan + upgrade CTA.
-        <div className="space-y-3">
-          <div className="rounded-lg border border-surface bg-surface/40 p-3">
-            <span className="text-sm font-medium text-white">{tierLabel(tier)}</span>
-            <p className="text-xs text-faint mt-1">No active paid subscription.</p>
-          </div>
-          <a
-            href="/market-intelligence"
-            className="block w-full px-3 py-2 text-center text-sm font-medium text-white bg-emerald-600 hover:bg-emerald-500 rounded-lg transition-colors"
-          >
-            Upgrade to Pro
-          </a>
-          {/* The one genuinely dangerous case: a user who DID pay but whose subscription
-              didn't resolve (wrong Stripe customer record, checkout email ≠ login email,
-              webhook lag). Without this they are told "no active subscription" and shown a
-              button to buy what they already own, with no way to reach a human. Measured
-              2026-07-29: 13% of live emails have 2+ Stripe customer records, so the lookup
-              CAN miss a real subscriber — that is exactly what /api/app/billing's
-              duplicate-safe resolver was added to reduce. */}
-          <p className="text-[11px] text-faint">
-            Already subscribed?{' '}
-            <a
-              href={`mailto:support@getmindy.ai?subject=${encodeURIComponent('I subscribed but Mindy shows no plan')}&body=${encodeURIComponent(`Account: ${email || ''}\nIf you checked out with a different email, please tell us which one.\n\n`)}`}
-              className="underline underline-offset-2 hover:text-ink-soft"
-            >
-              Tell us — you may have checked out with a different email.
-            </a>
-          </p>
-        </div>
-      )}
-
-      {err && <p className="mt-2 text-xs text-red-300">{err}</p>}
     </div>
   );
 }
@@ -1564,7 +1664,7 @@ function TeamUpgradeCard({
   if (hasTeam || done) {
     if (!done) return null;
     return (
-      <div className="bg-ground border border-emerald-500/30 rounded-xl p-5">
+      <div className="bg-ground border border-purple-800 rounded-xl p-5">
         <h2 className="font-semibold text-white mb-1">You&apos;re on a team 🎉</h2>
         <p className="text-sm text-muted">
           Your team workspace is ready and your pursuits moved over. Invite teammates from Team Access.
@@ -1597,7 +1697,9 @@ function TeamUpgradeCard({
         >
           Upgrade to Team
         </a>
-      ) : (
+      ) : null}
+      {checkoutUrl && !provisioning && <NoRefundNote className="text-muted" />}
+      {provisioning || checkoutUrl ? null : (
         <div className="w-full px-3 py-2 text-center text-sm text-muted bg-surface rounded-lg">
           {configured ? 'Team upgrade unavailable right now.' : 'Team plan coming soon — contact us to get set up.'}
         </div>
@@ -1616,7 +1718,7 @@ function Field({ label, value, onChange, placeholder }: { label: string; value: 
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="w-full px-3 py-2 bg-surface border border-hairline rounded-lg text-white placeholder-faint outline-none focus:border-emerald-500"
+        className="w-full px-3 py-2 bg-surface border border-hairline rounded-lg text-white placeholder-faint outline-none focus:border-purple-500"
       />
     </label>
   );
@@ -1684,7 +1786,7 @@ function StatesField({ value, onChange }: { value: string[]; onChange: (states: 
             key={region.label}
             type="button"
             onClick={() => applyRegion(region.states)}
-            className="px-2.5 py-1 text-xs rounded-md border border-hairline bg-surface/60 text-ink-soft hover:border-emerald-500 hover:text-emerald-300 transition-colors"
+            className="px-2.5 py-1 text-xs rounded-md border border-hairline bg-surface/60 text-ink-soft hover:border-purple-500 hover:text-purple-300 transition-colors"
           >
             + {region.label}
             <span className="text-faint ml-1">({region.states.length})</span>
@@ -1703,7 +1805,7 @@ function StatesField({ value, onChange }: { value: string[]; onChange: (states: 
               onClick={() => toggleState(state)}
               className={`px-1.5 py-1 text-xs rounded font-medium transition-colors ${
                 on
-                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                  ? 'bg-purple-500/20 text-purple-300 border border-purple-500/40'
                   : 'bg-surface/40 text-muted hover:bg-surface hover:text-slate-200'
               }`}
             >
@@ -1722,7 +1824,7 @@ function StatesField({ value, onChange }: { value: string[]; onChange: (states: 
 function ChecklistItem({ label, done }: { label: string; done: boolean }) {
   return (
     <div className="flex items-center gap-3 text-sm">
-      <span className={`h-5 w-5 rounded-full flex items-center justify-center ${done ? 'bg-emerald-500 text-white' : 'bg-surface text-faint'}`}>
+      <span data-status-color className={`h-5 w-5 rounded-full flex items-center justify-center ${done ? 'bg-emerald-500 text-white' : 'bg-surface text-faint'}`}>
         {done && <Check className="h-3 w-3" strokeWidth={3} />}
       </span>
       <span className={done ? 'text-slate-200' : 'text-faint'}>{label}</span>

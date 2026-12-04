@@ -1,5 +1,21 @@
 import type { RenderedCell } from './grounding';
+import { buildDecisionBrief, type DecisionBrief } from './decision-brief';
+import {
+  buildEvidenceBuckets,
+  type EvidenceBuckets,
+  type HistoryAwardLite,
+} from './evidence-buckets';
+import type {
+  EvidenceClass,
+  MarketScope,
+  RetrievalManifest,
+  ScopeExpansionRecord,
+} from './market-scope';
 import { WORKSPACE_PROTOTYPE_BANNER } from './workspace-constants';
+import { awardAmountLabel } from './award-amount';
+import { countRelevance } from './award-relevance';
+import { extractDodaac } from './market-scope';
+import type { SupplierFunnel } from './supplier-funnel';
 import type { EvidenceRef, GroundedField, Requirement, RuleOfTwoDetermination } from './types';
 
 export type ReviewState = 'Sourced' | 'Unknown' | 'Degraded' | 'Measured zero';
@@ -44,6 +60,8 @@ export interface SupplierPopulationReview {
   sampleToMatchingRatio: string | null;
   exclusionNote: string | null;
   completenessWarning: string;
+  /** The single denominator-labelled statement of the supplier counts. */
+  funnel: SupplierFunnel | null;
 }
 
 export interface RuleOfTwoReview {
@@ -73,6 +91,8 @@ export interface Phase1ReviewSource {
     ambiguousParentCount: GroundedField<number>;
     eligiblePopulation: GroundedField<number>;
     limitations: string[];
+    funnel?: SupplierFunnel;
+    notRun?: 'missing_naics' | 'failed' | 'degraded' | null;
   };
   section12: {
     determination: GroundedField<RuleOfTwoDetermination>;
@@ -82,6 +102,26 @@ export interface Phase1ReviewSource {
   section15: {
     pricingEvidence: GroundedField<string>;
     limitations: string[];
+  };
+  history?: {
+    awards: HistoryAwardLite[];
+    awardsFinding?: GroundedField<string>;
+    predecessorEvidenceClass?: EvidenceClass | null;
+    predecessorId?: string | null;
+    predecessorText?: string | null;
+    /** The award lookup returned a full page of this many rows: the rows are not a total (MRR audit M5). */
+    awardsRetrievalCap?: number | null;
+    awardsMatchingTotal?: number | null;
+    awardsMatchingTotalEstimated?: boolean;
+  };
+  supplierScope?: {
+    scopeLabel: string;
+    evidenceClass: EvidenceClass;
+  };
+  methodology?: {
+    marketScope?: MarketScope | null;
+    retrievalManifests: RetrievalManifest[];
+    scopeExpansions: ScopeExpansionRecord[];
   };
 }
 
@@ -103,6 +143,13 @@ export interface Phase1ReviewDto {
   summary: {
     mindyCompleted: string[];
     koMustComplete: string[];
+  };
+  decision: DecisionBrief;
+  evidenceBuckets: EvidenceBuckets;
+  methodology: {
+    marketScope: MarketScope | null;
+    retrievalManifests: RetrievalManifest[];
+    scopeExpansions: ScopeExpansionRecord[];
   };
   downloads: Array<{
     kind: 'mrr' | 'appendix' | 'evidence';
@@ -266,6 +313,115 @@ function displayedRowsFinding(result: Phase1ReviewSource): ReviewFinding {
   };
 }
 
+function groundedString(field: GroundedField<string> | undefined): string | null {
+  if (!field) return null;
+  return field.state === 'value' ? field.value : null;
+}
+
+function groundedAmountLabel(
+  field: GroundedField<{ value: number; label: string }> | undefined,
+): string | null {
+  return awardAmountLabel(field);
+}
+
+function historyFromLiveResult(result: Phase1ReviewSource): Phase1ReviewSource['history'] {
+  if (result.history) return result.history;
+  const live = result as Phase1ReviewSource & {
+    section9?: {
+      awards?: Array<{
+        contractNumber: GroundedField<string>;
+        recipient: GroundedField<string>;
+        awardingAgency: GroundedField<string>;
+        awardingOffice?: string;
+        awardType?: GroundedField<string>;
+        amount?: GroundedField<{ value: number; label: string }>;
+        periodOfPerformance?: GroundedField<string>;
+        evidenceClass: EvidenceClass;
+        description?: GroundedField<string>;
+        relevance?: { basis: 'description' | 'code' | 'none'; label: string };
+      }>;
+      awardsFinding?: GroundedField<string>;
+      predecessorEvidenceClass?: EvidenceClass;
+      predecessor?: GroundedField<string>;
+      predecessorCandidate?: { awardId?: unknown; piid?: unknown };
+      retrievalManifests?: RetrievalManifest[];
+      expansions?: ScopeExpansionRecord[];
+      scope?: MarketScope;
+      awardsRetrievalCap?: number;
+      awardsMatchingTotal?: number;
+      awardsMatchingTotalEstimated?: boolean;
+    };
+  };
+  const section9 = live.section9;
+  if (!section9) return undefined;
+  const predecessorId =
+    section9.predecessorCandidate && typeof section9.predecessorCandidate === 'object'
+      ? (typeof section9.predecessorCandidate.awardId === 'string'
+          ? section9.predecessorCandidate.awardId
+          : typeof section9.predecessorCandidate.piid === 'string'
+            ? section9.predecessorCandidate.piid
+            : null)
+      : null;
+  return {
+    awards: (section9.awards ?? []).map((row) => ({
+      contractNumber: groundedString(row.contractNumber),
+      recipient: groundedString(row.recipient),
+      awardingAgency: groundedString(row.awardingAgency),
+      awardingOffice: row.awardingOffice ?? null,
+      title: groundedString(row.awardType),
+      amountLabel: groundedAmountLabel(row.amount),
+      period: groundedString(row.periodOfPerformance),
+      awardType: groundedString(row.awardType),
+      evidenceClass: row.evidenceClass,
+      description: groundedString(row.description),
+      relevanceBasis: row.relevance?.basis ?? null,
+      relevanceLabel: row.relevance?.label ?? null,
+    })),
+    awardsFinding: section9.awardsFinding,
+    predecessorEvidenceClass: section9.predecessorEvidenceClass ?? null,
+    predecessorId,
+    predecessorText: groundedString(section9.predecessor),
+    awardsRetrievalCap: section9.awardsRetrievalCap ?? null,
+    awardsMatchingTotal: section9.awardsMatchingTotal ?? null,
+    awardsMatchingTotalEstimated: section9.awardsMatchingTotalEstimated === true,
+  };
+}
+
+function supplierScopeFromLiveResult(
+  result: Phase1ReviewSource,
+): Phase1ReviewSource['supplierScope'] {
+  if (result.supplierScope) return result.supplierScope;
+  const live = result as Phase1ReviewSource & {
+    section11?: { scopeLabel?: string; evidenceClass?: EvidenceClass };
+  };
+  if (!live.section11?.scopeLabel || !live.section11.evidenceClass) return undefined;
+  return {
+    scopeLabel: live.section11.scopeLabel,
+    evidenceClass: live.section11.evidenceClass,
+  };
+}
+
+function methodologyFromLiveResult(
+  result: Phase1ReviewSource,
+): Phase1ReviewSource['methodology'] {
+  if (result.methodology) return result.methodology;
+  const live = result as Phase1ReviewSource & {
+    marketScope?: MarketScope;
+    retrievalManifests?: RetrievalManifest[];
+    scopeExpansions?: ScopeExpansionRecord[];
+    section9?: {
+      scope?: MarketScope;
+      retrievalManifests?: RetrievalManifest[];
+      expansions?: ScopeExpansionRecord[];
+    };
+  };
+  return {
+    marketScope: live.marketScope ?? live.section9?.scope ?? null,
+    retrievalManifests: live.retrievalManifests ?? live.section9?.retrievalManifests ?? [],
+    scopeExpansions: live.scopeExpansions ?? live.section9?.expansions ?? [],
+  };
+}
+
 export function createPhase1ReviewDto(result: Phase1ReviewSource): Phase1ReviewDto {
   const sectionCells = (id: string) =>
     result.cells.filter((cell) => cell.label.startsWith(`§${id} `));
@@ -275,6 +431,50 @@ export function createPhase1ReviewDto(result: Phase1ReviewSource): Phase1ReviewD
     'Supporting pricing evidence',
     result.section15.pricingEvidence,
   );
+  const history = historyFromLiveResult(result);
+  const supplierScope = supplierScopeFromLiveResult(result);
+  const methodology = methodologyFromLiveResult(result) ?? {
+    marketScope: null,
+    retrievalManifests: [],
+    scopeExpansions: [],
+  };
+  const evidenceBuckets = buildEvidenceBuckets({
+    awards: history?.awards,
+    awardsFinding: history?.awardsFinding,
+    predecessorEvidenceClass: history?.predecessorEvidenceClass,
+    predecessorId: history?.predecessorId,
+    predecessorText: history?.predecessorText,
+    supplierScopeLabel: supplierScope?.scopeLabel,
+    supplierEvidenceClass: supplierScope?.evidenceClass,
+    officeQueried: Boolean(extractDodaac(result.requirement.normalized.office)),
+  });
+  const buyerAwardCount = evidenceBuckets.buyerHistory.rows.length;
+  const awardsFindingState = history?.awardsFinding?.state;
+  const buyerHistoryUnknown = awardsFindingState === 'unknown' || awardsFindingState === 'degraded';
+  const decision = buildDecisionBrief({
+    determination: s12.determination,
+    recommendation: s12.recommendation,
+    // No rows on an UNKNOWN finding is "not established", never "returned no in-scope awards" (MRR audit M4).
+    buyerAwardCount: buyerHistoryUnknown && buyerAwardCount === 0 ? null : buyerAwardCount,
+    buyerAwardRetrievalCap: history?.awardsRetrievalCap ?? null,
+    buyerAwardMatchingTotal: history?.awardsMatchingTotal ?? null,
+    buyerAwardMatchingTotalEstimated: history?.awardsMatchingTotalEstimated === true,
+    buyerHistoryEmpty: buyerAwardCount === 0,
+    buyerHistoryUnknown,
+    installationContextPresent: evidenceBuckets.installationContext.rows.length > 0,
+    predecessorEvidenceClass: history?.predecessorEvidenceClass,
+    supplierScopeLabel: supplierScope?.scopeLabel,
+    supplierEvidenceClass: supplierScope?.evidenceClass,
+    naicsMissing: s11.notRun === 'missing_naics',
+    buyerRelevance: countRelevance(evidenceBuckets.buyerHistory.rows.map((row) => ({
+      basis: row.relevanceBasis,
+      hasDescription: Boolean(row.description && row.description.trim()),
+    }))),
+    buyerOfficeQueried: Boolean(extractDodaac(result.requirement.normalized.office)),
+    supplierSummary: s11.funnel?.ran ? s11.funnel.summary : null,
+    pricingUnknown: result.section15.pricingEvidence.state === 'unknown',
+    pricingDegraded: result.section15.pricingEvidence.state === 'degraded',
+  });
 
   return {
     runId: result.runId,
@@ -340,7 +540,8 @@ export function createPhase1ReviewDto(result: Phase1ReviewSource): Phase1ReviewD
           ? `${s11.boundedSampleReturned.value} suppliers sampled; ${s11.capableActiveCount.value} met the capable/active evaluation gate; ${s11.excludedBeforeFamilyResolution.value} were excluded before corporate-family resolution.`
           : null,
       completenessWarning:
-        'These counts are separate and must not be interchanged: eligible population, matching UEIs, bounded sample returned, capable/active after tier filtering, UEIs submitted for family resolution, resolved families, ambiguous/unresolved families, and suppliers displayed. Matching coverage is matching UEIs / eligible population. Family-resolution coverage is submitted-for-family-resolution UEIs / matching UEIs. Sample coverage is bounded sample / matching UEIs. Capable/active is never the complete bounded sample when firms were excluded before family resolution. Resolved-family count is never the deduplicated full market unless the evidence establishes complete matching and complete evaluation.',
+        'Each count below is taken from a different population, and each percentage names its denominator. None of them is a complete census of the market.',
+      funnel: s11.funnel ?? null,
     },
     ruleOfTwo: {
       determination: findingFromGrounded(
@@ -366,7 +567,7 @@ export function createPhase1ReviewDto(result: Phase1ReviewSource): Phase1ReviewD
         '§11 Potential Suppliers',
         '§12 Small Business / Rule of Two evidence',
         '§15 Market Intelligence',
-        'MRR DOCX, Sourced Evidence Appendix, and Evidence JSON',
+        'Market research report, sourced evidence appendix and evidence file',
       ],
       koMustComplete: [
         'All Phase 2 sections and acquisition-specific context',
@@ -376,20 +577,27 @@ export function createPhase1ReviewDto(result: Phase1ReviewSource): Phase1ReviewD
         'Human verification of source limitations and supplier-size evidence',
       ],
     },
+    decision,
+    evidenceBuckets,
+    methodology: {
+      marketScope: methodology.marketScope ?? null,
+      retrievalManifests: methodology.retrievalManifests ?? [],
+      scopeExpansions: methodology.scopeExpansions ?? [],
+    },
     downloads: [
       {
         kind: 'mrr',
-        label: 'MRR DOCX',
+        label: 'Market research report (.docx)',
         href: `/api/app/market-research/download?id=${encodeURIComponent(result.runId)}&kind=mrr`,
       },
       {
         kind: 'appendix',
-        label: 'Sourced Evidence Appendix DOCX',
+        label: 'Sourced evidence appendix (.docx)',
         href: `/api/app/market-research/download?id=${encodeURIComponent(result.runId)}&kind=appendix`,
       },
       {
         kind: 'evidence',
-        label: 'Evidence JSON',
+        label: 'Evidence file (.json)',
         href: `/api/app/market-research/download?id=${encodeURIComponent(result.runId)}&kind=evidence`,
       },
     ],
