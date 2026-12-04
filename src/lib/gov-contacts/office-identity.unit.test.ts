@@ -49,7 +49,7 @@ describe('every surface uses the vote', () => {
     const recs = buildDirectoryRecords([
       { dodaac: '70B01C', office_name: CBP.name, agency: CBP.agency, sub_agency: CBP.sub_agency, award_count: 997, total_obligated: 1000 },
       { dodaac: '70B01C', office_name: FTC.name, agency: FTC.agency, sub_agency: FTC.sub_agency, award_count: 3, total_obligated: 5 },
-    ], '2026-11-22T00:00:00.000Z');
+    ], '2026-11-22T00:00:00.000Z'); // date-ok: injected updatedAt stamp, no clock read (expires 2027-12-31)
     expect(recs).toHaveLength(1);
     expect(recs[0]).toMatchObject({ dodaac: '70B01C', agency: CBP.agency, sub_agency: CBP.sub_agency, award_count: 1000, total_obligated: 1005 });
   });

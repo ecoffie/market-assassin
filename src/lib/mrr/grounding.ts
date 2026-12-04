@@ -178,6 +178,14 @@ export function trueZero(label: string, e: EvidenceRef): GroundedField<number> {
   return { state: 'true_zero', value: 0, label, evidence: e };
 }
 
+/**
+ * The same measured-zero record as `trueZero` (`true_zero`, value 0, label, evidence),
+ * typed as `GroundedField<T>` so a prose field can use it directly.
+ */
+export function measuredZero<T>(label: string, e: EvidenceRef): GroundedField<T> {
+  return { state: 'true_zero', value: 0, label, evidence: e };
+}
+
 /** Missing / failed / ungrounded. */
 export function unknown<T>(reason: string, attempted?: EvidenceRef[]): GroundedField<T> {
   return { state: 'unknown', reason, ...(attempted && attempted.length ? { attemptedEvidence: attempted } : {}) };

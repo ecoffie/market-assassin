@@ -23,6 +23,7 @@ import { fetchSamOpportunitiesFromCache, fetchSamOpportunityNoticeSummaryFromCac
 import { buildSamGreenBriefing, generateSamGreenEmailHtml } from '@/lib/briefings/delivery/sam-green-email-template';
 import { applyOpenAlertMode, filterMarketToSavedIndustry } from '@/lib/alerts/open-contract-d';
 import { alertModeFromAggregated } from '@/lib/alerts/alert-mode';
+import { openSearchFailureReason } from '@/lib/alerts/open-search-failure';
 import { getMindyFeedbackSignals } from '@/lib/mindy/feedback-scoring';
 import {
   recordBriefingProgramDelivery,
@@ -192,6 +193,34 @@ export async function GET(request: NextRequest) {
           savedNaics: userNaics,
         });
 
+        const noticeSummary = samResult.queryStatus === 'error' ? null : await fetchSamOpportunityNoticeSummaryFromCache({
+          naicsCodes: userNaics.slice(0, 10),
+          pscCodes: userPsc.slice(0, 10),
+          keywords: userKeywords.slice(0, 10),
+          states: userStates.slice(0, 10),
+        });
+        if (!noticeSummary || noticeSummary.complete === false) {
+          const reason = openSearchFailureReason(noticeSummary
+            ? { code: 'notice_summary_incomplete', message: 'SAM notice summary could not be completed' }
+            : samResult.queryError);
+          briefingsFailed++;
+          errors.push(`${user.email}: ${reason}`);
+          // No market was measured. A failed row remains eligible under the sent/skipped dedup guard.
+          const { error: logError } = await getSupabase().from('briefing_log').upsert({
+            user_email: user.email,
+            briefing_date: today,
+            briefing_type: 'daily',
+            briefing_content: { message: reason },
+            tools_included: ['sam_cache_green', 'open_search_failed'],
+            delivery_status: 'failed',
+            error_message: reason,
+            created_at: new Date().toISOString(),
+          }, { onConflict: 'user_email,briefing_date,briefing_type' });
+          if (logError) console.error('[SendBriefingsFast] Could not record failed SAM search:', logError.message);
+          await queueForRetry(getSupabase(), user.email, userNaics, reason, today);
+          continue;
+        }
+
         const appliedOpen = applyOpenAlertMode(
           {
             rows: samResult.opportunities,
@@ -210,13 +239,6 @@ export async function GET(request: NextRequest) {
         if (industry.droppedOffIndustry > 0) {
           console.log(`[SendBriefingsFast] ${user.email}: dropped ${industry.droppedOffIndustry} off-industry rows`);
         }
-
-        const noticeSummary = await fetchSamOpportunityNoticeSummaryFromCache({
-          naicsCodes: userNaics.slice(0, 10),
-          pscCodes: userPsc.slice(0, 10),
-          keywords: userKeywords.slice(0, 10),
-          states: userStates.slice(0, 10), // Filter by user's location_states
-        });
 
         if (matchedOpportunities.length === 0) {
           noOpportunitiesCount++;

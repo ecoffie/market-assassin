@@ -1,12 +1,15 @@
 'use client';
 
+import { forecastsLabel } from '@/lib/marketing-stats';
 import MindyLoader from '@/components/app/MindyLoader';
 import { useState, useEffect, useCallback, useRef, Suspense } from 'react';
 import { WELCOME_PATH } from '@/lib/mindy/post-signup-destination';
+import { shouldRouteToWelcome, WELCOME_CHOSEN_KEY, welcomeChosenBy } from '@/lib/mindy/welcome-gate';
 import { encodePendingNext, oauthOnboardingRedirect, onboardingRedirectPath, PENDING_NEXT_KEY, readPendingNext, signInReturnPath } from '@/lib/mindy/sign-in-return';
 import { useSearchParams } from 'next/navigation';
 import UnifiedSidebar, { type AppPanel, type AppTier } from '@/components/app/UnifiedSidebar';
 import AppNavTabs from '@/components/app/AppNavTabs';
+import AskMindyFab from '@/components/app/AskMindyFab';
 import GlobalLookup from '@/components/app/GlobalLookup';
 import ProductTour from '@/components/app/ProductTour';
 import PanelContainer from '@/components/app/panels';
@@ -25,10 +28,21 @@ import { sendAppEngagement } from '@/components/app/track';
 import { getStoredPartnerRef } from '@/lib/mindy/partner-referral-client';
 import { signInWithGoogle, signInWithMicrosoft } from '@/lib/supabase/auth';
 import { parseAppDeepLink } from '@/lib/app/deep-link-params';
+import { magicLinkErrorMessage } from '@/lib/mindy/magic-link-error';
 import { MAP_SHELL_HOME_EVENT, isMapShellPanel } from '@/lib/app/map-shell';
 import { KNOWN_PANELS } from '@/lib/app/known-panels';
+import { dedicatedRouteForPanelParam } from '@/components/app/nav-groups';
+import { isTodayHomeEnabled, isTodayPanelParam } from '@/lib/app/today-home';
+import { TAB_ASK_CHAT_EVENT } from '@/lib/app/tab-ask';
 import TrialOfferBanner from '@/components/app/TrialOfferBanner';
 import { TRIAL_CTA_LABEL } from '@/lib/public-site/trial-cta';
+
+// The "Today" page (src/lib/app/today-home.ts) — default OFF; while on it is a sidebar row and ?panel=today.
+const TODAY_HOME = isTodayHomeEnabled();
+// Where a signed-in user lands on /app: Opportunities → SAM Dashboard (Eric, 2026-12-03 — "not the Map /
+// Today"). It was Today's Intel ('dashboard'), or Today while that switch was on. Every tier can open it.
+// An explicit ?panel=<id> still wins (deep-link effect below).
+const HOME_PANEL: AppPanel = 'market-intel';
 
 /** The shared account-menu script (map + public pages) without its <script> wrapper. */
 const ACCOUNT_MENU_SCRIPT = ACCOUNT_MENU_JS.replace(/^<script>/, '').replace(/<\/script>[\s\S]*$/, '');
@@ -83,7 +97,7 @@ function AppDashboard() {
   // tabs (Vehicle Expiry Watch, SMB Market Research, Market Research Report). Off by
   // default for everyone — incl. staff & demo accounts — so they get the clean view.
   const [canSeePrototypes, setCanSeePrototypes] = useState(false);
-  const [activePanel, setActivePanel] = useState<AppPanel>('dashboard');
+  const [activePanel, setActivePanel] = useState<AppPanel>(HOME_PANEL);
   // Optional context the previous panel can pass to the next (e.g.
   // PipelinePanel sets { pursuit_id } when user clicks 'Draft Proposal'
   // so ProposalsPanel knows which pursuit to auto-load docs for).
@@ -160,7 +174,7 @@ function AppDashboard() {
   }, [oauthRedirectTo]);
   // Apple sign-in disabled until Apple OAuth provider is connected — handler removed;
   // restore it + signInWithApple import + the button when configured.
-  const activePanelRef = useRef<AppPanel>('dashboard');
+  const activePanelRef = useRef<AppPanel>(HOME_PANEL);
   // Single-flight guards so a burst of concurrent 401s triggers ONE recovery,
   // and so the proactive refresh only runs once per app load.
   // Holds the in-flight token-refresh promise so concurrent 401s share ONE
@@ -325,10 +339,20 @@ function AppDashboard() {
       // flag). OAuth already redirects to onboarding; this covers password/session
       // logins. Loop-safe: a profiled user is never needsOnboarding, and onboarding
       // only bounces PROFILED users back to /app (Eric Jun 25: "wire the routing").
+      // ⚠️ Only an account that arrived WITHOUT an intent belongs in /welcome. A signed-in map
+      // visit lands here as /app?panel=map (app-shell.ts SIGNED_IN_APP_REDIRECT_JS), and sending
+      // that to bare /welcome made "Open the Map" a loop for every new account (2026-12-01).
+      // An explicit ?panel= or an earlier /welcome choice skips the router (welcome-gate.ts).
+      let welcomeChosen = false;
+      try { welcomeChosen = welcomeChosenBy(localStorage.getItem(WELCOME_CHOSEN_KEY), userEmail); } catch { /* storage blocked → not chosen */ }
       if (
-        accessData?.needsOnboarding
-        && typeof window !== 'undefined'
-        && !window.location.pathname.startsWith('/app/onboarding')
+        typeof window !== 'undefined'
+        && shouldRouteToWelcome({
+          needsOnboarding: !!accessData?.needsOnboarding,
+          pathname: window.location.pathname,
+          search: window.location.search,
+          chosen: welcomeChosen,
+        })
       ) {
         // Stamp the email FIRST + only redirect when the MI token is present — the
         // onboarding page needs BOTH in localStorage to auth a password/session
@@ -357,8 +381,8 @@ function AppDashboard() {
       }
 
       // If the currently-active panel is gated for this tier, swap to the
-      // first accessible one. Default panel is 'dashboard' (AI briefings) —
-      // gated to Pro+, so free users would otherwise land on a locked screen.
+      // first accessible one. A ?panel=dashboard deep link (Intel, AI briefings)
+      // is Pro+, so free users would otherwise land on a locked screen.
       // For free users we surface 'alerts' (Source Feed = their Daily Alerts).
       if (userTier === 'free' && activePanelRef.current === 'dashboard') {
         activePanelRef.current = 'alerts';
@@ -370,8 +394,8 @@ function AppDashboard() {
         && userTier !== 'team'
         && userTier !== 'enterprise'
       ) {
-        activePanelRef.current = 'dashboard';
-        setActivePanel(userTier === 'free' ? 'alerts' : 'dashboard');
+        activePanelRef.current = HOME_PANEL;
+        setActivePanel(HOME_PANEL);
       }
 
       // Store email in localStorage
@@ -637,10 +661,11 @@ function AppDashboard() {
   const syncAppUrl = useCallback((panel: AppPanel, context?: Record<string, unknown>) => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams();
-    if (panel !== 'dashboard') params.set('panel', panel);
+    if (panel !== HOME_PANEL) params.set('panel', panel);
     if (panel === 'research' && context?.keyword) {
       params.set('keyword', String(context.keyword));
     }
+    if ((panel === 'vault' || panel === 'settings') && typeof context?.section === 'string') params.set('section', context.section);
     const qs = params.toString();
     window.history.replaceState(null, '', qs ? `/app?${qs}` : '/app');
   }, []);
@@ -666,6 +691,14 @@ function AppDashboard() {
     syncAppUrl(nextPanel, context);
     trackEngagement('page_view', { panel: nextPanel, tier });
   }, [flushPanelTime, tier, trackEngagement, syncAppUrl]);
+
+  // Ask Mindy on a tab → "Ask Mindy in chat instead": the box already seeded the question in the chat
+  // panel's existing seed key; open the chat. Only ever fired by TabAskBox (NEXT_PUBLIC_TAB_ASK).
+  useEffect(() => {
+    const openChat = () => handlePanelChange('chat');
+    window.addEventListener(TAB_ASK_CHAT_EVENT, openChat);
+    return () => window.removeEventListener(TAB_ASK_CHAT_EVENT, openChat);
+  }, [handlePanelChange]);
 
   // The top-right account avatar (shared with the map and public pages) is the ONE way to reach
   // Settings and Sign out. Inside /app its Settings link switches panels in place and its Sign out
@@ -922,24 +955,19 @@ function AppDashboard() {
   }, []);
 
   // Deep-link to a specific panel via ?panel=<id> (e.g. onboarding lands the user
-  // on the Vault: /app?panel=vault). Hard refresh always returns to Today's Intel
-  // so stale ?panel=research from an old search doesn't stick around.
+  // on the Vault: /app?panel=vault). A reload keeps the panel the user was on: syncAppUrl keeps
+  // ?panel= aligned with the open panel, so the URL is never stale. (Reloads used to reset to the
+  // home panel, so refreshing Proposals or Settings dropped people back on Mindy chat.)
   useEffect(() => {
-    const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
-    const isReload = nav?.type === 'reload';
-
-    // A reload of the in-app map keeps its view: the URL mirrors the map's own (src/lib/app/map-shell.ts).
-    if (isReload && !isMapShellPanel(searchParams.get('panel'))) {
-      setActivePanel('dashboard');
-      activePanelRef.current = 'dashboard';
-      if (typeof window !== 'undefined') {
-        window.history.replaceState(null, '', '/app');
-      }
+    const panelParam = searchParams.get('panel');
+    // A panel that has its own page (micc-mrr → /app/market-research) is not rendered here, so ?panel=<id> opened
+    // nothing (Claude Local, 2026-11-28). Send the visitor to that page, as the sidebar link does.
+    const dedicatedRoute = dedicatedRouteForPanelParam(panelParam, KNOWN_PANELS as ReadonlySet<string>);
+    if (dedicatedRoute) {
+      if (typeof window !== 'undefined') window.location.replace(dedicatedRoute);
       return;
     }
-
-    const panelParam = searchParams.get('panel');
-    if (panelParam && KNOWN_PANELS.has(panelParam as AppPanel)) {
+    if (panelParam && (KNOWN_PANELS.has(panelParam as AppPanel) || isTodayPanelParam(panelParam, TODAY_HOME))) {
       setActivePanel(panelParam as AppPanel);
       activePanelRef.current = panelParam as AppPanel;
     }
@@ -967,9 +995,30 @@ function AppDashboard() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Load user profile on mount
+  // A one-time sign-in link that was already used / superseded / expired lands here with an error
+  // hash and no session. Say so (and point to a new link or the password) instead of silently
+  // showing the form; strip the hash so a refresh does not repeat it. Display only — no auth change.
   useEffect(() => {
-    const emailParam = searchParams.get('email')?.toLowerCase().trim() || null;
+    if (typeof window === 'undefined') return;
+    const linkError = magicLinkErrorMessage(window.location.hash);
+    if (!linkError) return;
+    setAuthError(linkError);
+    window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+  }, []);
+
+  // Load user profile on mount. Keyed on the ?email= VALUE, not the searchParams object: panels
+  // rewrite the URL in place (Settings tabs, panel switches via replaceState), which hands
+  // useSearchParams a new object. Depending on that object re-ran this sign-in check on every
+  // tab click, flashed the loading screen and remounted Settings on its default tab — clicking
+  // "Billing & credits" bounced back to "Alerts & matching".
+  // Removing ?email= (every panel/tab rewrite drops it) is not a new input either, so only a new
+  // non-empty value counts: the last one seen is kept.
+  const rawEmailParam = searchParams.get('email');
+  const lastEmailParamRef = useRef<string | null>(null);
+  if (rawEmailParam) lastEmailParamRef.current = rawEmailParam;
+  const emailParamValue = lastEmailParamRef.current;
+  useEffect(() => {
+    const emailParam = emailParamValue?.toLowerCase().trim() || null;
 
     // Pre-fill the sign-in form regardless — if we end up needing to show it,
     // the email field will already be populated.
@@ -1058,7 +1107,7 @@ function AppDashboard() {
     });
 
     return () => subscription.unsubscribe();
-  }, [searchParams, loadUserProfile, bootstrapFromSupabaseSession, peekSupabaseSessionEmail, maybeRefreshMIToken, returnToNextAfterSignIn]);
+  }, [emailParamValue, loadUserProfile, bootstrapFromSupabaseSession, peekSupabaseSessionEmail, maybeRefreshMIToken, returnToNextAfterSignIn]);
 
   // Loading state
   if (isLoading) {
@@ -1474,8 +1523,8 @@ function AppDashboard() {
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-16">
             {[
               { icon: '📊', title: 'Daily Briefings', desc: 'Daily + Weekly' },
-              { icon: '🎯', title: 'Market Research', desc: '10 reports' },
-              { icon: '🔮', title: 'Forecasts', desc: '33,000+ opps' },
+              { icon: '🎯', title: 'Market Research', desc: 'Market reports' },
+              { icon: '🔮', title: 'Forecasts', desc: `${forecastsLabel} opps` },
               { icon: '📈', title: 'Pipeline', desc: 'Track pursuits' },
             ].map((feature) => (
               <div
@@ -1588,6 +1637,11 @@ function AppDashboard() {
           panelContext={panelContext}
         />
       </main>
+
+      {/* Floating Ask Mindy (owner, 2026-11-27): replaces the public Get help button inside /app. */}
+      {email && (
+        <AskMindyFab activePanel={activePanel} isMapShell={isMapShell} onOpen={() => handlePanelChange('chat')} />
+      )}
 
       {/* Mobile-first voice capture FAB. Visible on small screens
           only — desktop users use the in-panel "Add by voice" button

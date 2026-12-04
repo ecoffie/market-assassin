@@ -832,7 +832,7 @@ For users without NAICS codes set:
 
 #### Documentation Updated
 - `tasks/lessons.md` — 5 new lessons (two-table problem, fallback NAICS, auto-enrollment, snapshot pipeline, testing checklist)
-- `docs/ecosystem.md` — Market Intel pipeline diagram, cron schedule
+- `docs/ecosystem.md` — Market Intel pipeline diagram, cron schedule (planned)
 - `CLAUDE.md` — New endpoints, bug prevention rules
 
 #### Key Takeaways

@@ -19,6 +19,7 @@
  */
 import { voteOfficeIdentity, conflictEvidenceSample } from './office-identity';
 import { createClient } from '@supabase/supabase-js';
+import { nameThatIsNotTheCode } from '@/lib/gov-contacts/directory-office-name';
 import { bqQuery, BQ_TABLES } from '@/lib/bigquery/client';
 
 // Strip a leading copy of the code from FPDS names ("FA7000  10 CONS LGC").
@@ -32,7 +33,7 @@ function cleanName(code: string, raw: string): string {
   // 4-6 chars that contains a digit — but only when real words follow.
   const m = /^([A-Z0-9]{4,6})\s+(.+)$/.exec(n);
   if (m && /\d/.test(m[1]) && /[A-Z]{3,}/.test(m[2])) n = m[2].trim();
-  return n || raw || code;
+  return nameThatIsNotTheCode(code, n || raw);
 }
 
 /**
@@ -52,23 +53,28 @@ export function buildDirectoryRecords(
     const t = totals.get(r.dodaac) ?? { count: 0, obligated: 0, anyName: null };
     t.count += Number(r.award_count || 0);
     t.obligated += Number(r.total_obligated || 0);
-    t.anyName = t.anyName ?? r.office_name;
+    // A name that is only the code is no name (main: nameThatIsNotTheCode); keep the first real one.
+    if (!t.anyName && r.office_name && cleanName(r.dodaac, r.office_name)) t.anyName = r.office_name;
     totals.set(r.dodaac, t);
   }
-  return [...ids.values()].map((id) => {
+  return [...ids.values()].flatMap((id) => {
     const t = totals.get(id.code)!;
+    const voted = id.name ? cleanName(id.code, id.name) : '';
+    const office_name = voted || (t.anyName ? cleanName(id.code, t.anyName) : '');
+    // A code with no real office name is not written (main: never store the code as its own name).
+    if (!office_name) return [];
     // department_only nulls the sub-agency, so an authoritative (SAM/curated) row is protected the same way.
     if (id.identity_basis !== 'majority') conflictingOut?.add(id.code);
-    return {
+    return [{
       dodaac: id.code,
-      office_name: cleanName(id.code, id.name ?? t.anyName ?? id.code),
+      office_name,
       agency: id.agency,
       sub_agency: id.sub_agency,
       award_count: t.count,
       total_obligated: t.obligated,
       source: 'fpds_awards',
       updated_at: updatedAt,
-    };
+    }];
   });
 }
 
