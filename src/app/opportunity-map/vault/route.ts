@@ -27,12 +27,16 @@
  * NO EMOJI — every icon is an inline sized SVG (fill:none;stroke:currentColor). The
  * artifact's pen / target / trend / check / plus glyphs are all replaced with lucide-style SVGs.
  */
-import { NextResponse } from 'next/server';
+import { STATE_BLOCK_CSS, signedOutStateHtml } from '@/lib/design/state-block';
+import { NextResponse, type NextRequest } from 'next/server';
+import { SUBPAGE_APP_SHELL_CSS, applyAppShell, isAppShellRequest } from '../app-shell';
+import { LOGIN_MODAL_CSS, LOGIN_MODAL_HTML, LOGIN_MODAL_JS } from '../login-modal';
+import { MAPS_HOME_PATH } from '@/lib/mindy/maps-home';
 import { ACCOUNT_MENU_CSS, ACCOUNT_MENU_HTML, ACCOUNT_MENU_JS } from '../account-menu';
 
 export const dynamic = 'force-dynamic';
 
-const PAGE = `<!DOCTYPE html><html lang="en"><head>
+const PAGE = `<!DOCTYPE html><html lang="en" class="mindy-map"><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Vault — Mindy</title>
 <style>
@@ -53,6 +57,22 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
   .zh-logo{position:absolute;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;text-decoration:none}
   .zh-logo img{height:25px;width:auto;display:block}
   .zh-logo span{font:700 19px "Inter",system-ui,sans-serif;color:var(--ink);letter-spacing:-.02em}
+  /* MOBILE HEADER (<=700px). The centre logo is position:absolute, so it does NOT take part
+     in the flex layout — at 390px it sat ON TOP of the nav: measured 49px of overlap with
+     "Players", and the logo also collided with "Pricing". A scrollWidth/overflow check
+     cannot catch this (an absolutely-positioned element never widens the page), which is
+     why the mobile journey passed while the header was visibly broken.
+     Fix: below 640px the logo returns to NORMAL FLOW at the left, and the link navs
+     collapse — the account button is what a mobile visitor actually needs. */
+  @media(max-width:640px){
+    .zhead{padding:0 14px;gap:10px}
+    .zh-logo{position:static;transform:none;order:-1;flex:0 0 auto}
+    .zh-left{display:none}
+    .zh-right{gap:12px;margin-left:auto}
+    .zh-right a{display:none}
+    .zh-right .mindy-acct{display:block}
+  }
+
   @media(max-width:1000px){.zh-left,.zh-right{gap:14px}.zh-left a:nth-child(n+3),.zh-right a:first-child{display:none}}
   .zrail{position:fixed;left:0;top:52px;width:64px;height:calc(100vh - 52px);height:calc(100dvh - 52px);
     background:#fff;border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:2px;padding:14px 0;z-index:30;overflow:hidden}
@@ -81,6 +101,20 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
   .idcell{border:1px solid var(--line);border-radius:11px;padding:8px 11px;background:var(--wash)}
   .idcell .k{font:700 9px ui-monospace,Menlo,monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--faint)}
   .idcell .v{font:700 13px ui-monospace,Menlo,monospace;color:var(--ink);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .idcell.editable .k{display:flex;align-items:center;justify-content:space-between;gap:6px}
+  .idedit{border:0;background:none;padding:0;margin:0;cursor:pointer;color:var(--faint);line-height:0;opacity:.55;transition:opacity .12s,color .12s}
+  .idcell.editable:hover .idedit,.idedit:focus-visible{opacity:1;color:var(--blue)}
+  .idedit svg{width:13px;height:13px}
+  .naics-editor{margin-top:4px;display:flex;flex-direction:column;gap:6px}
+  .naics-editor input{width:100%;box-sizing:border-box;font:700 13px ui-monospace,Menlo,monospace;color:var(--ink);border:1px solid var(--blue);border-radius:7px;padding:5px 7px;outline:none}
+  .naics-editor .nhint{font:500 10px Inter,system-ui,sans-serif;color:var(--sub)}
+  .naics-editor .nrow{display:flex;gap:6px}
+  .nbtn{font:700 11px Inter,system-ui,sans-serif;border-radius:7px;padding:5px 10px;cursor:pointer;border:1px solid var(--line)}
+  .nbtn.save{background:var(--blue);color:#fff;border-color:var(--blue)}
+  .nbtn.save:disabled{opacity:.6;cursor:default}
+  .nbtn.cancel{background:#fff;color:var(--sub)}
+  .naics-err{font:500 10px Inter,system-ui,sans-serif;color:#dc2626;display:none}
+  .naics-err.show{display:block}
   .certrow{display:flex;flex-wrap:wrap;gap:7px;margin-top:14px}
   .certpill{display:inline-flex;align-items:center;gap:6px;font:700 11.5px Inter,sans-serif;color:var(--green);background:#eaf7f0;border:1px solid var(--grnd-line);border-radius:999px;padding:4px 11px}
   .certpill svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
@@ -197,17 +231,18 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
   .signin,.loading{padding:60px 20px;text-align:center;color:var(--sub);font-size:15px}
   .signin a{color:var(--blue);font-weight:700;text-decoration:none}
   ${ACCOUNT_MENU_CSS}
-</style></head><body>
+</style><style>${LOGIN_MODAL_CSS}</style><style>${STATE_BLOCK_CSS}</style></head><body>
 <header class="zhead">
   <nav class="zh-left">
     <a href="/opportunity-map">Opportunities</a>
-    <a href="/opportunity-map">Players</a>
+    <a href="/opportunity-map?mode=companies">Players</a>
     <a href="/opportunity-map/pursuits">Pursuits</a>
-    <a href="/opportunity-map/reports">Reports</a>
+    <a href="/opportunity-map/reports">Markets</a>
   </nav>
-  <a href="/app" title="Mindy" class="zh-logo"><img src="/brand/mindy-logo-icon.png" alt=""/><span>Mindy</span></a>
+  <a href="${MAPS_HOME_PATH}" title="Mindy" class="zh-logo"><img src="/brand/mindy-logo-icon.png" alt=""/><span>Mindy</span></a>
   <nav class="zh-right">
     <a href="/bid">Bid with confidence</a>
+    <a href="/learn">Learn</a>
     <a href="/pricing">Pricing</a>
     ${ACCOUNT_MENU_HTML}
   </nav>
@@ -217,8 +252,7 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
   <a href="/opportunity-map/saved" title="Watchlist — saved searches &amp; new matches"><svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9z"/><path d="M13.7 21a2 2 0 01-3.4 0"/></svg><span>Watchlist</span></a>
   <a href="/opportunity-map/favorites" title="Saved — opportunities you hearted"><svg viewBox="0 0 24 24"><path d="M12 21C5.6 16.5 3 12.9 3 9.1A5 5 0 0112 6a5 5 0 019 3.1c0 3.8-2.6 7.4-9 11.9z"/></svg><span>Saved</span></a>
   <a href="/opportunity-map/pursuits" title="Pursuits — opportunities you are actively working"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="9"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg><span>Pursuits</span></a>
-  <a href="/opportunity-map/reports" title="Reports — market intelligence"><svg viewBox="0 0 24 24"><path d="M3 3v18h18"/><rect x="7" y="12" width="3" height="6"/><rect x="12" y="8" width="3" height="10"/><rect x="17" y="5" width="3" height="13"/></svg><span>Reports</span></a>
-  <a class="on" href="/opportunity-map/vault" title="Vault — your company profile Mindy writes from"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.4-3 8.5-7 10-4-1.5-7-5.6-7-10V6z"/><path d="M9.2 12.2l1.9 1.9 3.7-3.9"/></svg><span>Vault</span></a>
+  <a href="/app?panel=dashboard" title="Mindy app — briefings, alerts, research and settings"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>App</span></a>
 </nav>
 <div class="main"><div class="wrap" id="root">
   <div class="loading">Loading your vault&hellip;</div>
@@ -229,7 +263,7 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
   function email(){ try{ var t=tok()||''; var s=t.split('.')[0].replace(/-/g,'+').replace(/_/g,'/'); while(s.length%4)s+='='; var j=JSON.parse(atob(s)); if(j&&j.email)return String(j.email).toLowerCase(); }catch(e){} try{ var b=localStorage.getItem('briefings_access_email'); return b?b.toLowerCase().trim():''; }catch(e2){return '';} }
   var t=tok(), em=email(), root=document.getElementById('root');
   function h(s){ return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
-  if(!t||!em){ root.innerHTML='<div class="signin">Please <a href="/app?next=%2Fopportunity-map%2Fvault">sign in</a> to open your Company Vault.</div>'; return; }
+  if(!t||!em){ root.innerHTML=${JSON.stringify(signedOutStateHtml({ title: 'Sign in to open your Company Vault', body: 'Your company profile and documents, kept in one place.' }))}; return; }
   function hdrs(){ return {'Content-Type':'application/json','x-mi-auth-token':t,'x-user-email':em}; }
 
   // ── SVG icon set (all inline; NO emoji). ──
@@ -352,11 +386,20 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
     var certs=arr(id.certifications);
     var locLine=[loc].filter(Boolean);
     if(certs.length)locLine.push(certs.slice(0,3).join(' / '));
+    // Primary NAICS is INLINE-editable right here (Eric 2026-08-06: "there should be an easier way
+    // rather than reset your whole profile"). Click the cell → it becomes an input → Save → PUTs
+    // ONLY primary_naics (the API is a partial merge, so nothing else on the profile is touched).
+    var naicsVal=arr(id.primary_naics).join(', ')||'\\u2014';
     var idcell=[
       {k:'UEI',v:id.uei||'\\u2014'},
       {k:'CAGE',v:id.cage_code||'\\u2014'},
-      {k:'Primary NAICS',v:(arr(id.primary_naics)[0]||'\\u2014')}
-    ].map(function(x){ return '<div class="idcell"><div class="k">'+h(x.k)+'</div><div class="v">'+h(x.v)+'</div></div>'; }).join('');
+      {k:'Primary NAICS',v:h(naicsVal),edit:true}
+    ].map(function(x){
+      if(x.edit) return '<div class="idcell editable" id="naicsCell"><div class="k">'+h(x.k)
+        + '<button class="idedit" id="naicsEditBtn" title="Edit Primary NAICS" aria-label="Edit Primary NAICS">'+IC.pen+'</button></div>'
+        + '<div class="v" id="naicsView">'+x.v+'</div></div>';
+      return '<div class="idcell"><div class="k">'+h(x.k)+'</div><div class="v">'+h(x.v)+'</div></div>';
+    }).join('');
     var certHTML=certs.length?('<div class="certrow">'+certs.map(function(cx){return '<span class="certpill">'+IC.check+h(cx)+'</span>';}).join('')+'</div>'):'';
     var oneliner=nz(id.one_liner)?('<p class="oneliner">'+h(id.one_liner)+'</p>'):'';
 
@@ -525,7 +568,7 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
       + '<div class="fg"><label>Contract value ($)</label><input data-f="contract_value" placeholder="e.g. 2500000"></div></div>'
       + '<div class="fg2"><div class="fg"><label>Period start</label><input data-f="period_start" placeholder="YYYY-MM-DD"></div>'
       + '<div class="fg"><label>Period end</label><input data-f="period_end" placeholder="YYYY-MM-DD"></div></div>'
-      + '<div class="fg"><label>Scope (what you did)</label><textarea data-f="scope_description" placeholder="2\\u20134 sentences on the work + outcomes"></textarea></div>'
+      + '<div class="fg"><label>Scope (what you did)</label><textarea data-f="scope_description" placeholder="2–4 sentences on the work + outcomes"></textarea></div>'
       + '<div class="fg"><label>NAICS codes (comma-separated)</label><input data-f="naics_codes" placeholder="541512, 541519"></div>'
       + '<div class="formerr" id="err-past_performance"></div>'
       + '<div class="formfoot"><button class="btn" data-save="past_performance">'+IC.plus+'Add contract</button>'
@@ -550,7 +593,7 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
   function addFormCaps(){
     return '<div class="addform" id="form-capabilities"><h4>Add a capability</h4>'
       + '<div class="fg"><label>Capability name *</label><input data-f="capability_name" placeholder="e.g. Penetration Testing"></div>'
-      + '<div class="fg"><label>Description *</label><textarea data-f="description" placeholder="1\\u20133 sentences in your own voice"></textarea></div>'
+      + '<div class="fg"><label>Description *</label><textarea data-f="description" placeholder="1–3 sentences in your own voice"></textarea></div>'
       + '<div class="fg"><label>Related NAICS (comma-separated)</label><input data-f="related_naics" placeholder="541512"></div>'
       + '<div class="fg"><label>Keywords (comma-separated)</label><input data-f="keywords" placeholder="cyber, pentest, NIST"></div>'
       + '<div class="formerr" id="err-capabilities"></div>'
@@ -583,7 +626,7 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
       + '<div class="fg"><label>Title *</label><input data-f="title" placeholder="e.g. Program Manager"></div></div>'
       + '<div class="fg2"><div class="fg"><label>Security clearance</label><input data-f="security_clearance" placeholder="e.g. Secret"></div>'
       + '<div class="fg"><label>Certifications (comma-separated)</label><input data-f="certifications" placeholder="PMP, CISSP"></div></div>'
-      + '<div class="fg"><label>Short bio</label><textarea data-f="bio_short" placeholder="1\\u20132 sentence intro"></textarea></div>'
+      + '<div class="fg"><label>Short bio</label><textarea data-f="bio_short" placeholder="1–2 sentence intro"></textarea></div>'
       + '<div class="formerr" id="err-team"></div>'
       + '<div class="formfoot"><button class="btn" data-save="team">'+IC.plus+'Add person</button>'
       + '<button class="btn ghost" data-cancel="team">Cancel</button></div></div>';
@@ -690,9 +733,44 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
       .catch(function(e){ if(btn)btn.disabled=false; showErr(section, e&&e.message?e.message:'Could not save. Try again.'); });
   }
 
+  // Inline Primary NAICS edit (hero cell) — one-click fix, NOT the full identity form.
+  // Saves ONLY primary_naics; the PUT is a partial merge so every other Vault field is untouched.
+  function openNaicsEditor(){
+    var cell=document.getElementById('naicsCell'); if(!cell)return;
+    var view=document.getElementById('naicsView'); if(!view||cell.querySelector('.naics-editor'))return;
+    var id=(DATA.identity||{});
+    var cur=arr(id.primary_naics).join(', ');
+    var ed=document.createElement('div'); ed.className='naics-editor';
+    ed.innerHTML='<input id="naicsInput" value="'+h(cur)+'" placeholder="e.g. 541512, 541519" autocomplete="off" spellcheck="false">'
+      + '<div class="nhint">Comma-separated. First code is your primary. 2\\u20136 digits each.</div>'
+      + '<div class="naics-err" id="naicsErr"></div>'
+      + '<div class="nrow"><button class="nbtn save" id="naicsSave">Save</button><button class="nbtn cancel" id="naicsCancel">Cancel</button></div>';
+    view.style.display='none'; cell.appendChild(ed);
+    var input=document.getElementById('naicsInput'); if(input){ input.focus(); input.select(); }
+    function close(){ ed.remove(); view.style.display=''; }
+    document.getElementById('naicsCancel').onclick=close;
+    if(input)input.addEventListener('keydown',function(e){ if(e.key==='Escape')close(); if(e.key==='Enter'){e.preventDefault();doSave();} });
+    var errEl=document.getElementById('naicsErr');
+    function doSave(){
+      var codes=splitList((input&&input.value)||'');
+      var bad=codes.filter(function(c){ return !/^\\d{2,6}$/.test(c); });
+      if(codes.length && bad.length){ errEl.textContent='Not a valid NAICS: '+bad.join(', ')+'. Use 2\\u20136 digit codes.'; errEl.classList.add('show'); return; }
+      errEl.classList.remove('show');
+      var btn=document.getElementById('naicsSave'); if(btn)btn.disabled=true;
+      fetch('/api/app/vault/identity',{method:'PUT',headers:hdrs(),body:JSON.stringify({email:em,profile:{primary_naics:codes}})})
+        .then(function(r){ return r.json().then(function(j){ return {ok:r.ok,j:j}; }); })
+        .then(function(res){ if(!res.ok||(res.j&&res.j.success===false))throw new Error((res.j&&res.j.error)||'Save failed'); return reload(); })
+        .catch(function(e){ if(btn)btn.disabled=false; errEl.textContent=(e&&e.message)?e.message:'Could not save. Try again.'; errEl.classList.add('show'); });
+    }
+    document.getElementById('naicsSave').onclick=doSave;
+  }
+
   function wire(){
     // todo deep-links (hero meter)
     root.querySelectorAll('[data-goto]').forEach(function(a){ a.onclick=function(e){ e.preventDefault(); goTab(a.getAttribute('data-goto')); }; });
+    // inline Primary NAICS editor (hero cell) — click the pencil OR the value to edit just NAICS
+    var nb=document.getElementById('naicsEditBtn'); if(nb)nb.onclick=function(e){ e.stopPropagation(); openNaicsEditor(); };
+    var nv=document.getElementById('naicsView'); if(nv){ nv.style.cursor='pointer'; nv.title='Click to edit'; nv.onclick=openNaicsEditor; }
     // tabs
     root.querySelectorAll('[data-tab]').forEach(function(b){ b.onclick=function(){ goTab(b.getAttribute('data-tab')); }; });
     // add buttons -> reveal inline form
@@ -716,8 +794,10 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
 })();
 </script>
 ${ACCOUNT_MENU_JS}
-</body></html>`;
+${LOGIN_MODAL_HTML}${LOGIN_MODAL_JS}${'<script>'}window.__mapsSignIn=function(){var stale=false;try{stale=!!localStorage.getItem('mi_beta_email')&&!localStorage.getItem('mi_beta_auth_token');}catch(e){}var phrase=stale?'continue where you left off':'open your Company Vault';if(typeof window.openSignInModal==='function'){window.openSignInModal(phrase,function(){location.reload();});}else{location.href='/app?next='+encodeURIComponent('/opportunity-map/vault');}return false;};${'</script>'}</body></html>`;
 
-export async function GET() {
-  return new NextResponse(PAGE, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
+export async function GET(request?: NextRequest) {
+  // ?shell=app — this page inside the signed-in app (Map panel frame): hide the site top bar + rail.
+  const html = request && isAppShellRequest(new URL(request.url)) ? applyAppShell(PAGE, SUBPAGE_APP_SHELL_CSS) : PAGE;
+  return new NextResponse(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
 }

@@ -80,6 +80,8 @@ export async function GET(request: NextRequest) {
   // the client doesn't have to make a second call.
   const { data: tracked, error: trackedErr } = await supabase
     .from('user_target_list')
+    // truncation-ok: scoped to ONE user's target list — user_target_list is 981 rows total
+    // (measured 2026-08-23) and each read is user-scoped.
     .select('office_name')
     .eq('user_email', readEmail);
   if (trackedErr) {
@@ -91,6 +93,7 @@ export async function GET(request: NextRequest) {
   // in one query.
   const { data: dismissed, error: dismissedErr } = await supabase
     .from('user_dismissed_targets')
+    // truncation-ok: user_dismissed_targets is 20 rows total.
     .select('office_name, reason, defer_until')
     .eq('user_email', readEmail)
     .eq('naics_profile', naicsProfile);

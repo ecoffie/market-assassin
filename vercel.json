@@ -2,6 +2,11 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "redirects": [
     {
+      "source": "/install",
+      "destination": "/mcp/setup",
+      "permanent": true
+    },
+    {
       "source": "/:path*",
       "has": [
         {
@@ -33,6 +38,14 @@
     {
       "path": "/api/cron/founders-seats-refresh",
       "schedule": "30 */6 * * *"
+    },
+    {
+      "path": "/api/cron/warm-contractor-pages",
+      "schedule": "23 * * * *"
+    },
+    {
+      "path": "/api/cron/lazy-blueprint-sms",
+      "schedule": "*/5 * * * *"
     }
   ]
 }

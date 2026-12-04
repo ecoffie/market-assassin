@@ -34,6 +34,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { sendOpsAlert } from '@/lib/ops-alert';
 import { findBriefingsDrift, type DriftRow } from '@/lib/supabase/briefings-entitlement';
+import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -91,11 +92,11 @@ function todayUtcDate(): string {
 }
 
 export async function GET(request: NextRequest) {
-  const isVercelCron = request.headers.get('x-vercel-cron') === '1';
+  const isVercelCron = hasValidCronSecret(request);
   const passwordOk = request.nextUrl.searchParams.get('password') === process.env.ADMIN_PASSWORD;
   const hasCronSecret =
     !!process.env.CRON_SECRET &&
-    request.headers.get('authorization') === `Bearer ${process.env.CRON_SECRET}`;
+    hasValidCronSecret(request);
   if (!isVercelCron && !passwordOk && !hasCronSecret) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
@@ -120,6 +121,8 @@ export async function GET(request: NextRequest) {
     const isWeekday = dow >= 1 && dow <= 5;
     const { data: todayAlerts, error: alertErr } = await supabase
       .from('alert_log')
+      // construction, regardless of alert_log being 131,217 rows.
+      // truncation-ok: predicate-bounded (see the note above) — measured, not assumed.
       .select('alert_date, alert_type, delivery_status, opportunities_count, sent_at, error_message')
       .eq('user_email', email)
       .eq('alert_date', todayUtcDate())
@@ -233,6 +236,7 @@ export async function GET(request: NextRequest) {
   } else if (drift.rows.length > 0) {
     briefingsDrift = drift.rows;
     const paid = drift.rows.filter(r => r.paid_status).length;
+    const blockedOnEntitlement = drift.rows.filter(r => !r.entitlement_ok).length;
     const sample = drift.rows.slice(0, 5).map(r => r.user_email).join(', ');
     findings.push({
       email: '(fleet)',
@@ -245,7 +249,17 @@ export async function GET(request: NextRequest) {
         `briefings_enabled=false — entitled, with real targeting, never sent a briefing` +
         (paid > 0 ? ` (${paid} PAYING)` : '') +
         `. e.g. ${sample}${drift.rows.length > 5 ? ` +${drift.rows.length - 5} more` : ''}. ` +
-        `Fix: set briefings_enabled=true on their notification settings.`,
+        // Name the gate that is ACTUALLY blocking delivery. Advising a flag
+        // flip for an account blocked on entitlement is advising a no-op —
+        // it gets applied, reported as fixed, and the customer stays silent.
+        (blockedOnEntitlement === drift.rows.length
+          ? `Fix: ALL of these are blocked by customer_classifications (briefings_access) — ` +
+            `setting briefings_enabled=true alone delivers NOTHING. Grant the classification first, then flip the preference.`
+          : blockedOnEntitlement > 0
+            ? `Fix: ${drift.rows.length - blockedOnEntitlement} need briefings_enabled=true; ` +
+              `the other ${blockedOnEntitlement} are ALSO blocked by customer_classifications (briefings_access) ` +
+              `and need that granted FIRST or the flag flip is a no-op.`
+            : `Fix: set briefings_enabled=true on their notification settings.`),
     });
   }
 

@@ -1,4 +1,5 @@
 import { kv } from '@vercel/kv';
+import { createHash } from 'crypto';
 import { SupabaseClient } from '@supabase/supabase-js';
 
 const DEFAULT_PAGE_SIZE = 1000;
@@ -17,7 +18,9 @@ const INTERNAL_BRIEFING_EMAILS = new Set([
   'usamashraf2@gmail.com',
 ]);
 
-export type BriefingProgramType = 'daily_brief' | 'weekly_deep_dive' | 'pursuit_brief';
+// Pursuit Brief is RETIRED (2026-10-03). It is not a program type and never gates rotation:
+// a retired feature must not block a cohort from completing.
+export type BriefingProgramType = 'daily_brief' | 'weekly_deep_dive';
 
 export type BriefingRolloutMode = 'beta_all' | 'rollout';
 
@@ -85,7 +88,6 @@ export interface BriefingRolloutConfig {
   includeSmartProfiles: boolean;
   requiredDailyBriefs: number;
   requiredWeeklyDeepDives: number;
-  requiredPursuitBriefs: number;
   updatedAt: string;
 }
 
@@ -103,10 +105,8 @@ export interface BriefingCohortMemberProgress {
   email: string;
   dailyBriefsSent: number;
   weeklyDeepDivesSent: number;
-  pursuitBriefsSent: number;
   lastDailyBriefAt?: string;
   lastWeeklyDeepDiveAt?: string;
-  lastPursuitBriefAt?: string;
   complete: boolean;
 }
 
@@ -119,12 +119,10 @@ export interface BriefingCohortProgressSummary {
   requirements: {
     dailyBriefs: number;
     weeklyDeepDives: number;
-    pursuitBriefs: number;
   };
   remainingByType: {
     dailyBriefs: number;
     weeklyDeepDives: number;
-    pursuitBriefs: number;
   };
   incompleteMembersSample: BriefingCohortMemberProgress[];
 }
@@ -141,6 +139,8 @@ export interface BriefingAudienceResolution {
     selectedUsers: number;
     selectedProfileReady: number;
     selectedFallback: number;
+    /** Briefings-enabled users the classification gate dropped (reporting only). */
+    droppedByClassification?: number;
   };
 }
 
@@ -162,6 +162,142 @@ function normalizeArray(values: string[] | null | undefined): string[] {
   return Array.isArray(values)
     ? values.filter((value): value is string => typeof value === 'string' && value.trim().length > 0)
     : [];
+}
+
+/**
+ * The briefings_access values that actually entitle an account to delivery.
+ *
+ * Exported because this rule has to be applied in TWO places that must never
+ * disagree: the send path (resolveBriefingAudience, below) and the monitor that
+ * reports who is entitled-but-silent (briefings/entitlement-gap.ts). When the
+ * monitor re-implemented "entitled" without this, it proposed a fix — flip
+ * briefings_enabled — that delivered ZERO briefings, because every account it
+ * named was blocked by THIS gate instead. Import it; do not re-derive it.
+ */
+export const BRIEFING_ENTITLED_ACCESS = new Set([
+  'lifetime',
+  '1_year',
+  '6_month',
+  'subscription',
+  'beta_preview',
+]);
+
+/**
+ * True when a customer_classifications row currently entitles delivery.
+ *
+ * NOTE the expiry semantics, which are easy to get backwards: a NULL
+ * briefings_expiry means "never expires", NOT "expired". Only a non-null
+ * timestamp in the past disqualifies.
+ */
+export function isBriefingEntitled(
+  row: { email?: string | null; briefings_access?: string | null; briefings_expiry?: string | null },
+  now: number = Date.now(),
+): boolean {
+  const email = row.email?.toLowerCase().trim() || '';
+  // Internal users stay entitled even when explicitly marked 'excluded'.
+  if (row.briefings_access === 'excluded' && email && isInternalBriefingRecipient(email)) return true;
+  if (!BRIEFING_ENTITLED_ACCESS.has(row.briefings_access || '')) return false;
+  if (row.briefings_expiry && new Date(row.briefings_expiry).getTime() <= now) return false;
+  return true;
+}
+
+/** Synthetic Coach-Mode workspace addresses ({workspaceId}@clients.getmindy.ai, see
+ *  mindy/coach-provision.ts). They key workspace rows; they are never a customer inbox. */
+const COACH_WORKSPACE_EMAIL_SUFFIX = '@clients.getmindy.ai';
+
+export function isCoachWorkspaceEmail(email: string): boolean {
+  return email.toLowerCase().trim().endsWith(COACH_WORKSPACE_EMAIL_SUFFIX);
+}
+
+/** Non-reversible short tag for logs: never put a raw customer email in a log line. */
+export function redactEmailForLog(email: string): string {
+  // No domain either: a small company's domain alone identifies the customer.
+  const normalized = email.toLowerCase().trim();
+  return `sha256:${createHash('sha256').update(normalized).digest('hex').slice(0, 10)}`;
+}
+
+/**
+ * Why a briefings-enabled user was dropped by the classification gate.
+ * REPORTING ONLY: this never decides who is sent to. The decision is
+ * isBriefingEntitled(); this function calls the same predicate and only
+ * explains the "false" answers.
+ */
+export interface ClassificationDropReport {
+  /** Every enabled email the gate dropped, coach workspaces included. */
+  droppedByClassification: number;
+  /** No customer_classifications row at all. */
+  noRow: number;
+  /** A row exists but its briefings_access does not entitle delivery, keyed by access value. */
+  notEntitling: Record<string, number>;
+  /** An entitling briefings_access whose briefings_expiry has passed. */
+  expired: number;
+  /** Dropped synthetic Coach-Mode workspace addresses, counted apart from the three buckets above. */
+  coachWorkspace: number;
+  /** Up to `sampleSize` redacted examples per reason (never raw emails). */
+  samples: Record<string, string[]>;
+}
+
+export function classifyBriefingClassificationDrops(
+  enabledEmails: Iterable<string>,
+  classificationRows: ReadonlyArray<{ email?: string | null; briefings_access?: string | null; briefings_expiry?: string | null }>,
+  now: number = Date.now(),
+  sampleSize = 3,
+): ClassificationDropReport {
+  const rowsByEmail = new Map<string, Array<(typeof classificationRows)[number]>>();
+  for (const row of classificationRows) {
+    const email = row.email?.toLowerCase().trim();
+    if (!email) continue;
+    const list = rowsByEmail.get(email) || [];
+    list.push(row);
+    rowsByEmail.set(email, list);
+  }
+
+  const report: ClassificationDropReport = {
+    droppedByClassification: 0,
+    noRow: 0,
+    notEntitling: {},
+    expired: 0,
+    coachWorkspace: 0,
+    samples: {},
+  };
+  const addSample = (reason: string, email: string) => {
+    const list = report.samples[reason] || (report.samples[reason] = []);
+    if (list.length < sampleSize) list.push(redactEmailForLog(email));
+  };
+
+  const seen = new Set<string>();
+  for (const raw of enabledEmails) {
+    const email = raw?.toLowerCase().trim();
+    if (!email || seen.has(email)) continue;
+    seen.add(email);
+
+    const rows = rowsByEmail.get(email) || [];
+    // Same predicate, same "any row entitles" rule as fetchBriefingEntitlements.
+    if (rows.some(row => isBriefingEntitled(row, now))) continue;
+
+    report.droppedByClassification += 1;
+    if (isCoachWorkspaceEmail(email)) {
+      report.coachWorkspace += 1;
+      addSample('coach_workspace', email);
+      continue;
+    }
+    if (rows.length === 0) {
+      report.noRow += 1;
+      addSample('no_row', email);
+      continue;
+    }
+    // An entitling access that failed the predicate can only have failed on expiry.
+    if (rows.some(row => BRIEFING_ENTITLED_ACCESS.has(row.briefings_access || ''))) {
+      report.expired += 1;
+      addSample('expired', email);
+      continue;
+    }
+    const access = rows[0].briefings_access || 'null';
+    report.notEntitling[access] = (report.notEntitling[access] || 0) + 1;
+    addSample(`not_entitling:${access}`, email);
+  }
+
+  return report;
 }
 
 function isInternalBriefingRecipient(email: string): boolean {
@@ -230,7 +366,9 @@ async function fetchSmartProfiles(_supabase: SupabaseClient): Promise<SmartProfi
   return [];
 }
 
-async function fetchBriefingEntitlements(supabase: SupabaseClient): Promise<Set<string>> {
+async function fetchBriefingEntitlements(
+  supabase: SupabaseClient
+): Promise<{ entitled: Set<string>; rows: BriefingEntitlementRow[]; now: number }> {
   const rows = await fetchAllRows(async (from, to) => {
     const { data, error } = await supabase
       .from('customer_classifications')
@@ -253,24 +391,14 @@ async function fetchBriefingEntitlements(supabase: SupabaseClient): Promise<Set<
   // NOTE: Removed classification_version filtering (May 15, 2026)
   // The version system was causing orphan users when new classification batches ran.
   // Now we trust briefings_access values regardless of which batch set them.
-  const entitledAccess = new Set(['lifetime', '1_year', '6_month', 'subscription', 'beta_preview']);
-
   for (const row of rows) {
     const email = row.email?.toLowerCase().trim();
     if (!email) continue;
-    // Allow internal users even if marked 'excluded'
-    if (row.briefings_access === 'excluded' && isInternalBriefingRecipient(email)) {
-      entitled.add(email);
-      continue;
-    }
-    if (!entitledAccess.has(row.briefings_access || '')) continue;
-    if (row.briefings_expiry && new Date(row.briefings_expiry).getTime() <= now) {
-      continue;
-    }
-    entitled.add(email);
+    // Single source of truth, shared with the entitlement-gap monitor.
+    if (isBriefingEntitled(row, now)) entitled.add(email);
   }
 
-  return entitled;
+  return { entitled, rows, now };
 }
 
 function buildCandidate(
@@ -319,9 +447,22 @@ export async function fetchBriefingAudienceCandidates(
   supabase: SupabaseClient,
   options?: { includeSmartProfiles?: boolean }
 ): Promise<BriefingAudienceUser[]> {
+  return (await fetchBriefingAudienceCandidatesWithDrops(supabase, options)).candidates;
+}
+
+/**
+ * Same audience as fetchBriefingAudienceCandidates, plus an account of who the
+ * classification gate dropped. Before this the drop was a bare .filter() with no
+ * counter and no log, so "enabled but never sent" was invisible from the sender.
+ * The report is computed alongside the filter and never feeds back into it.
+ */
+export async function fetchBriefingAudienceCandidatesWithDrops(
+  supabase: SupabaseClient,
+  options?: { includeSmartProfiles?: boolean }
+): Promise<{ candidates: BriefingAudienceUser[]; drops: ClassificationDropReport }> {
   const includeSmartProfiles = options?.includeSmartProfiles ?? true;
   const usersByEmail = new Map<string, BriefingAudienceUser>();
-  const entitledEmails = await fetchBriefingEntitlements(supabase);
+  const { entitled: entitledEmails, rows: classificationRows, now } = await fetchBriefingEntitlements(supabase);
 
   const notificationSettings = await fetchNotificationSettings(supabase);
   for (const row of notificationSettings) {
@@ -369,13 +510,24 @@ export async function fetchBriefingAudienceCandidates(
     }
   }
 
-  return Array.from(usersByEmail.values())
+  const candidates = Array.from(usersByEmail.values())
     .filter(user => entitledEmails.has(user.email))
     .map(user => ({
       ...user,
       hasPaidBriefingAccess: true,
     }))
     .sort((a, b) => a.email.localeCompare(b.email));
+
+  const drops = classifyBriefingClassificationDrops(usersByEmail.keys(), classificationRows, now);
+  if (drops.droppedByClassification > 0) {
+    console.warn(
+      `[rollout] droppedByClassification=${drops.droppedByClassification} of ${usersByEmail.size} briefings-enabled ` +
+      `(no_row=${drops.noRow}, expired=${drops.expired}, not_entitling=${JSON.stringify(drops.notEntitling)}, ` +
+      `coach_workspace=${drops.coachWorkspace}) samples=${JSON.stringify(drops.samples)}`
+    );
+  }
+
+  return { candidates, drops };
 }
 
 export async function getBriefingRolloutConfig(): Promise<BriefingRolloutConfig> {
@@ -390,7 +542,6 @@ export async function getBriefingRolloutConfig(): Promise<BriefingRolloutConfig>
     includeSmartProfiles: stored?.includeSmartProfiles ?? true,
     requiredDailyBriefs: clampNumber(stored?.requiredDailyBriefs || 2, 1, 14),
     requiredWeeklyDeepDives: clampNumber(stored?.requiredWeeklyDeepDives || 2, 1, 8),
-    requiredPursuitBriefs: clampNumber(stored?.requiredPursuitBriefs || 2, 1, 14),
     updatedAt: stored?.updatedAt || new Date().toISOString(),
   };
 }
@@ -399,16 +550,18 @@ export async function saveBriefingRolloutConfig(
   partial: Partial<BriefingRolloutConfig>
 ): Promise<BriefingRolloutConfig> {
   const current = await getBriefingRolloutConfig();
+  // Drop any legacy requiredPursuitBriefs a caller still sends, so it is never re-persisted.
+  const { requiredPursuitBriefs: _retired, ...rest } = partial as Partial<BriefingRolloutConfig> & { requiredPursuitBriefs?: unknown };
+  void _retired;
   const next: BriefingRolloutConfig = {
     ...current,
-    ...partial,
+    ...rest,
     cohortSize: clampNumber(partial.cohortSize ?? current.cohortSize, 25, 2000),
     stickyDays: clampNumber(partial.stickyDays ?? current.stickyDays, 14, 30),
     cooldownDays: clampNumber(partial.cooldownDays ?? current.cooldownDays, 1, 90),
     maxFallbackPercent: clampNumber(partial.maxFallbackPercent ?? current.maxFallbackPercent, 0, 100),
     requiredDailyBriefs: clampNumber(partial.requiredDailyBriefs ?? current.requiredDailyBriefs, 1, 14),
     requiredWeeklyDeepDives: clampNumber(partial.requiredWeeklyDeepDives ?? current.requiredWeeklyDeepDives, 1, 8),
-    requiredPursuitBriefs: clampNumber(partial.requiredPursuitBriefs ?? current.requiredPursuitBriefs, 1, 14),
     updatedAt: new Date().toISOString(),
   };
 
@@ -430,14 +583,13 @@ async function getActiveCohort(): Promise<BriefingRolloutCohort | null> {
   };
 }
 
-function isMemberComplete(
+export function isMemberComplete(
   progress: Omit<BriefingCohortMemberProgress, 'email' | 'complete'>,
   config: BriefingRolloutConfig
 ): boolean {
   return (
     progress.dailyBriefsSent >= config.requiredDailyBriefs &&
-    progress.weeklyDeepDivesSent >= config.requiredWeeklyDeepDives &&
-    progress.pursuitBriefsSent >= config.requiredPursuitBriefs
+    progress.weeklyDeepDivesSent >= config.requiredWeeklyDeepDives
   );
 }
 
@@ -457,10 +609,8 @@ async function getCohortProgressSummary(
     const base = {
       dailyBriefsSent: typeof row?.dailyBriefsSent === 'number' ? row.dailyBriefsSent : 0,
       weeklyDeepDivesSent: typeof row?.weeklyDeepDivesSent === 'number' ? row.weeklyDeepDivesSent : 0,
-      pursuitBriefsSent: typeof row?.pursuitBriefsSent === 'number' ? row.pursuitBriefsSent : 0,
       lastDailyBriefAt: row?.lastDailyBriefAt,
       lastWeeklyDeepDiveAt: row?.lastWeeklyDeepDiveAt,
-      lastPursuitBriefAt: row?.lastPursuitBriefAt,
     };
 
     return {
@@ -476,10 +626,9 @@ async function getCohortProgressSummary(
     (acc, member) => {
       if (member.dailyBriefsSent < config.requiredDailyBriefs) acc.dailyBriefs++;
       if (member.weeklyDeepDivesSent < config.requiredWeeklyDeepDives) acc.weeklyDeepDives++;
-      if (member.pursuitBriefsSent < config.requiredPursuitBriefs) acc.pursuitBriefs++;
       return acc;
     },
-    { dailyBriefs: 0, weeklyDeepDives: 0, pursuitBriefs: 0 }
+    { dailyBriefs: 0, weeklyDeepDives: 0 }
   );
 
   return {
@@ -491,7 +640,6 @@ async function getCohortProgressSummary(
     requirements: {
       dailyBriefs: config.requiredDailyBriefs,
       weeklyDeepDives: config.requiredWeeklyDeepDives,
-      pursuitBriefs: config.requiredPursuitBriefs,
     },
     remainingByType,
     incompleteMembersSample: members.filter(member => !member.complete).slice(0, 25),
@@ -511,10 +659,8 @@ export async function recordBriefingProgramDelivery(
   const next = {
     dailyBriefsSent: existing?.dailyBriefsSent || 0,
     weeklyDeepDivesSent: existing?.weeklyDeepDivesSent || 0,
-    pursuitBriefsSent: existing?.pursuitBriefsSent || 0,
     lastDailyBriefAt: existing?.lastDailyBriefAt,
     lastWeeklyDeepDiveAt: existing?.lastWeeklyDeepDiveAt,
-    lastPursuitBriefAt: existing?.lastPursuitBriefAt,
   };
 
   if (type === 'daily_brief') {
@@ -523,9 +669,6 @@ export async function recordBriefingProgramDelivery(
   } else if (type === 'weekly_deep_dive') {
     next.weeklyDeepDivesSent += 1;
     next.lastWeeklyDeepDiveAt = now;
-  } else if (type === 'pursuit_brief') {
-    next.pursuitBriefsSent += 1;
-    next.lastPursuitBriefAt = now;
   }
 
   await kv.set(key, next, { ex: 60 * 60 * 24 * 120 });
@@ -618,7 +761,7 @@ export async function resolveBriefingAudience(
   supabase: SupabaseClient
 ): Promise<BriefingAudienceResolution> {
   const config = await getBriefingRolloutConfig();
-  const candidates = await fetchBriefingAudienceCandidates(supabase, {
+  const { candidates, drops } = await fetchBriefingAudienceCandidatesWithDrops(supabase, {
     includeSmartProfiles: config.includeSmartProfiles,
   });
 
@@ -638,6 +781,7 @@ export async function resolveBriefingAudience(
         selectedUsers: candidates.length,
         selectedProfileReady: profileReadyCandidates,
         selectedFallback: fallbackCandidates,
+        droppedByClassification: drops.droppedByClassification,
       },
     };
   }
@@ -669,6 +813,7 @@ export async function resolveBriefingAudience(
       selectedUsers: finalUsers.length,
       selectedProfileReady: finalUsers.filter(candidate => candidate.hasProfileData).length,
       selectedFallback: finalUsers.filter(candidate => candidate.usesFallback).length,
+      droppedByClassification: drops.droppedByClassification,
     },
   };
 }

@@ -27,7 +27,7 @@ interface DashboardData {
     dailyFrequencyConfigured: number;
     weeklyFrequencyConfigured: number;
     postBetaPaidDailyEligible: number;
-    postBetaFreeWeeklyFallback: number;
+    postBetaFreeWeeklyFallback: number | null;
     briefingsProfileIncomplete: number;
     briefingsProfileIncompleteEmails: string[];
     briefingsEnabled: number;
@@ -44,7 +44,7 @@ interface DashboardData {
     eligibleTotal: number;
     eligibleWithNaics: number;
     explicitWeeklyUsers: number;
-    freeFallbackUsers: number;
+    freeFallbackUsers: number | null;
     processedFreeFallback: number;
     eligibleWithCustomNaics: number;
     eligibleWithDefaultNaicsOnly: number;
@@ -231,10 +231,12 @@ interface DashboardData {
     }>;
   };
   bootcampRollout?: {
-    totalAttendees?: number;
+    /** null = the private attendee list is unavailable (never shown as 0). */
+    attendeeList?: 'available' | 'unavailable';
+    totalAttendees?: number | null;
     totalBootcampUsers: number;
     invitationsSent: number;
-    invitationsRemaining: number;
+    invitationsRemaining: number | null;
     profilesCompleted: number;
     profileCompletionRate: string;
     readyForAlerts: number;
@@ -460,6 +462,7 @@ function getSystemAlertAction(alert: DashboardData['systemAlerts'][number]) {
 // Admin navigation tabs
 const adminTabs = [
   { href: '/admin/dashboard', label: 'Operations', icon: '📊' },
+  { href: '/admin/map-funnel', label: 'Mission Control', icon: '🧭' },
   { href: '/admin', label: 'Access Control', icon: '🔐' },
   { href: '/admin/mi-accounts', label: 'MI Accounts', icon: '👥' },
   { href: '/admin/purchases', label: 'Purchases', icon: '💳' },
@@ -2168,7 +2171,9 @@ export default function AdminDashboard() {
                   <span className="text-gray-300 text-sm font-mono">
                     {rolloutDone
                       ? `Complete — ${bc.invitationsSent.toLocaleString()} sent`
-                      : `${bc.invitationsSent.toLocaleString()} sent, ${bc.invitationsRemaining.toLocaleString()} left`}
+                      : bc.invitationsRemaining === null
+                        ? `${bc.invitationsSent.toLocaleString()} sent, remaining unavailable (attendee list not loaded)`
+                        : `${bc.invitationsSent.toLocaleString()} sent, ${bc.invitationsRemaining.toLocaleString()} left`}
                   </span>
                 </div>
                 {bc.lastInvitationSent && (

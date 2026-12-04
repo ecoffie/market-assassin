@@ -4,11 +4,10 @@ import { MINDY_DAY } from '@/lib/mindy/mindy-day';
 /**
  * Mindy Free Live Launch confirmation — see MINDY_DAY for the current date/time.
  *
- * Sent through the GUARDED sendEmail() (Resend → Office365 fallback) FROM the
- * Resend-verified mail.getmindy.ai domain so it actually lands in the inbox. NOTE:
- * govcongiants.com is NOT verified in Resend (status=failed) — sending as
- * alerts@govcongiants.com 403s at Resend and silently falls back to Office365 SMTP,
- * which fails the domain's SPF/DKIM and gets dropped/spam-filtered by Gmail.
+ * Sent through the GUARDED sendEmail() (Resend only, no fallback) FROM the
+ * Resend-verified mail.getmindy.ai domain so it actually lands in the inbox.
+ * govcongiants.com is NOT a Mindy sender: sendEmail refuses any From outside
+ * mail.getmindy.ai (UnapprovedSenderError) before calling the provider.
  * It gets suppression-list + deliverability tracking like every other Mindy stream.
  * Marked transactional:
  * it's a confirmation the registrant expects in direct response to signing up, so it
@@ -23,26 +22,41 @@ import { MINDY_DAY } from '@/lib/mindy/mindy-day';
  *
  * Facts verified from govcongiants.com/mindy-launch.
  */
+/**
+ * What happened to one confirmation. `accepted` means Resend took the message — not
+ * that it was delivered. `blocked` means the send guard stopped it before any provider
+ * call, so nothing was sent. A provider failure is not a return value: sendEmail throws —
+ * EmailOutcomeUnknownError when Resend may have accepted it (no response, 5xx, SDK throw),
+ * a ResendSendError when Resend explicitly rejected it (4xx).
+ */
+export type MindyLaunchConfirmationOutcome =
+  | { status: 'accepted'; provider: 'resend'; providerMessageId: string | null }
+  | { status: 'blocked'; reason: string }
+  | { status: 'unconfirmed' }; // sendEmail returned true without reporting a provider — should not happen
+
 export async function sendMindyLaunchConfirmationEmail(params: {
   to: string;
   name: string;
   getsZoom?: boolean;
-}): Promise<boolean> {
+}): Promise<MindyLaunchConfirmationOutcome> {
   const firstName = (params.name || '').split(' ')[0] || 'there';
   const eventUrl = 'https://govcongiants.com/mindy-launch';
 
   // Live Zoom join details — included directly so last-minute registrants can
   // join instantly (no waiting on a separate reminder email).
-  const zoomUrl = 'https://us06web.zoom.us/j/89280506481?pwd=zFol5CPiXUW5PtO51FhDlwbuWrLQVi.1';
-  const zoomMeetingId = '892 8050 6481';
-  const zoomPasscode = '206225';
+  // From the single source of truth — this was a stale June meeting id (89280506481), not the
+  // live 2026-08-22 room (86152556791). See the note in launch-reminder-email.ts.
+  const zoomUrl = MINDY_DAY.joinUrl;
+  // Same source as the URL — see the note in launch-reminder-email.ts.
+  const zoomMeetingId = MINDY_DAY.meetingId;
+  const zoomPasscode = MINDY_DAY.passcode;
 
   // Google Calendar add-event link (date/times from MINDY_DAY)
   const calendarUrl =
     'https://www.google.com/calendar/render?action=TEMPLATE' +
     '&text=' + encodeURIComponent('Mindy Free Live Launch — GovCon Giants') +
     '&dates=' + MINDY_DAY.calendarDates +
-    '&details=' + encodeURIComponent(`Free live working session: build your own federal market map with Mindy on real government data. Demo + hands-on workshops + lifetime recording + free Mindy account.\n\nJoin Zoom: ${zoomUrl}\nMeeting ID: ${zoomMeetingId} · Passcode: ${zoomPasscode}\n\nDetails: ${eventUrl}`) +
+    '&details=' + encodeURIComponent(`Free live working session: build your own federal market map with Mindy on real government data. Demo + hands-on workshops + lifetime recording + free Mindy account.\n\nJoin Zoom: ${zoomUrl}\nMeeting ID: ${zoomMeetingId} · Passcode: ${zoomPasscode}\n\nZoom seats ${MINDY_DAY.zoomCapacity} — please join a few minutes early.${MINDY_DAY.livestreamUrl ? `\nIf the room is full: ${MINDY_DAY.livestreamUrl}` : ''}\n\nDetails: ${eventUrl}`) +
     '&location=' + encodeURIComponent(zoomUrl);
 
   // Join card — the real Zoom link, in the confirmation, so anyone who registers
@@ -53,6 +67,12 @@ export async function sendMindyLaunchConfirmationEmail(params: {
             <p style="color: #5b21b6; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 1.5px; margin: 0 0 10px;">Your Zoom link — save this email</p>
             <a href="${zoomUrl}" style="display: inline-block; background-color: #7c3aed; color: #ffffff; padding: 16px 36px; border-radius: 10px; text-decoration: none; font-weight: 800; font-size: 17px;">Join on Zoom</a>
             <p style="color: #64748b; font-size: 13px; margin: 16px 0 0; line-height: 1.6;">Meeting ID: <strong style="color:#0f172a;">${zoomMeetingId}</strong> &nbsp;&middot;&nbsp; Passcode: <strong style="color:#0f172a;">${zoomPasscode}</strong></p>
+            <!-- CAPACITY: 800 registered vs a 500-seat room (2026-08-19). Every registrant
+                 needs to know to arrive early; ~300 will not fit. Degrades honestly when no
+                 livestream URL is set — it never invents an overflow link. -->
+            <p style="color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:12px 14px;font-size:13px;line-height:1.6;margin:14px 0 0;text-align:left;">
+              <strong>Zoom seats ${MINDY_DAY.zoomCapacity.toLocaleString('en-US')} — please join a few minutes early.</strong>${MINDY_DAY.livestreamUrl ? ` If the room is full, we will stream it live here: <a href="${MINDY_DAY.livestreamUrl}" style="color:#7c3aed;text-decoration:none;font-weight:700;">watch the livestream</a>.` : ' If the room is full, watch for the livestream link we will send on the day.'}
+            </p>
             <p style="color: #64748b; font-size: 12px; margin: 8px 0 0; line-height: 1.6;"><a href="${zoomUrl}" style="color:#7c3aed;text-decoration:none;word-break:break-all;">${zoomUrl}</a></p>
           </td>
         </tr>
@@ -243,7 +263,12 @@ export async function sendMindyLaunchConfirmationEmail(params: {
 
   const subject = `${firstName}, you're registered — Mindy Launch, Sat ${MINDY_DAY.shortDate} (10 AM ET)`;
 
-  return sendEmail({
+  // Callbacks fire inside sendEmail; a holder object keeps TypeScript from narrowing to null.
+  const report: {
+    sent?: { provider: 'resend'; providerMessageId: string | null };
+    blockedReason?: string;
+  } = {};
+  const ok = await sendEmail({
     to: params.to,
     subject,
     html,
@@ -252,5 +277,12 @@ export async function sendMindyLaunchConfirmationEmail(params: {
     eventSource: 'mindy_launch',
     transactional: true, // confirmation in direct response to signup — always deliver
     tags: { stream: 'mindy_launch' },
+    // One confirmation per request: an unknown Resend outcome must be reported as
+    // unconfirmed, never failed (a retry could send a second copy). → EmailOutcomeUnknownError.
+    strictOutcome: true,
+    onSent: (info) => { report.sent = info; },
+    onBlocked: (reason) => { report.blockedReason = reason; },
   });
+  if (ok) return report.sent ? { status: 'accepted', ...report.sent } : { status: 'unconfirmed' };
+  return { status: 'blocked', reason: report.blockedReason ?? 'blocked (no reason reported)' };
 }

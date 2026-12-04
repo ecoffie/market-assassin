@@ -89,12 +89,26 @@ describe('toAlertRow', () => {
     expect(r.pop_city).toBeNull();
   });
 
-  it('uses last_synced_at for "posted" — a forecast is never posted', () => {
-    expect(toAlertRow(base, URL).posted_date).toBe('2026-08-02T00:00:00Z');
+  it('never invents posted_date from sync time — last_synced_at is a separate field', () => {
+    // Sync time is when Mindy last saw the row, not when an agency "posted" it.
+    // Mapping it into posted_date made alert emails say "Posted …" for forecasts.
+    const r = toAlertRow(base, URL);
+    expect(r.posted_date).toBeNull();
+    expect(r.last_synced_at).toBe('2026-08-02T00:00:00Z');
   });
 
-  it('links to the forecast horizon on the map', () => {
-    expect(toAlertRow(base, URL).ui_link).toBe('https://getmindy.ai/opportunity-map?horizon=forecast');
+  it('keeps last_synced_at null when the agency row has no sync clock', () => {
+    const { last_synced_at: _s, ...noSync } = base;
+    const r = toAlertRow(noSync, URL);
+    expect(r.posted_date).toBeNull();
+    expect(r.last_synced_at).toBeNull();
+  });
+
+  it('links to the forecast horizon on the map — via ?mode=, the param the map READS', () => {
+    // Was ?horizon=forecast. The intent was always right; the param was wrong — the map has
+    // never read `horizon`, so every forecast row in a live alert email landed on the
+    // unfiltered national map. Measured + corrected 2026-08-16.
+    expect(toAlertRow(base, URL).ui_link).toBe('https://getmindy.ai/opportunity-map?mode=forecast');
   });
 
   it('passes the set-aside label through for the card chip', () => {

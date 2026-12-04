@@ -29,8 +29,11 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { getReadClient } from '@/lib/supabase/server-clients';
+import { getReadClient, getWriteClient } from '@/lib/supabase/server-clients';
 import { isExcludedFromMetrics } from '@/lib/mindy/campaign-exclusions';
+import { computeEmailMapConverter, type EmailMapConverter } from '@/lib/analytics/email-map-converter';
+import { computeMarketPulse } from '@/lib/analytics/market-pulse';
+import { JOURNEY_STEPS, tokensForStep } from '@/lib/analytics/journey-steps';
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
 
@@ -40,32 +43,21 @@ const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
 // build/submit, the Saved->Pursuit hop) joins into ONE read. Add them or those events are excluded.
 const MAP_SOURCES = ['opportunity_map', 'source_feed', 'pursuits', 'proposal', 'saved'];
 
-// The ordered journey. Each step lists the metadata action/kind token(s) that COUNT as that step,
-// and which LOOP it belongs to. The DISCOVERY loop is measured by engagement/return (NOT conversion);
-// the EXECUTION loop is a legitimate funnel and the ONLY place a drop callout may appear.
-// map_open is emitted as action 'map_view' (once/session); the rest are their own tokens. We de-dupe
-// within a step (a user firing popup_open 5x on 5 pins is one reach for the step's user count).
-// Token lists fold in the PRE-EXISTING app-panel tokens observed live in user_engagement
-// (save_to_pipeline, open_details, open_sam …) alongside the map's own tokens.
-type Loop = 'discovery' | 'execution';
-const JOURNEY_STEPS: { step: string; label: string; tokens: string[]; loop: Loop }[] = [
-  // ── DISCOVERY loop — browsing is the point; measured by return, not conversion ──
-  { step: 'map_open',         label: 'Map opened',       tokens: ['map_view'],                          loop: 'discovery' },
-  { step: 'pin_clicked',      label: 'Pin clicked',      tokens: ['pin_clicked'],                       loop: 'discovery' },
-  { step: 'popup_open',       label: 'Popup opened',     tokens: ['popup_open'],                        loop: 'discovery' },
-  // A listing opens via: map __track 'listing_open', __trackCard 'click' (card→drawer), or the app panel's 'open_details'.
-  { step: 'listing_open',     label: 'Listing opened',   tokens: ['listing_open', 'click', 'open_details'], loop: 'discovery' },
-  // "Saved" is the end of the discovery loop — a bookmark, not a commitment to bid.
-  { step: 'saved',            label: 'Saved',            tokens: ['save_to_pipeline', 'pursuit_started', 'start_pursuit_clicked'], loop: 'discovery' },
-  // ── EXECUTION loop — the rare minority path (Principle 01). A pursuit is far rarer than a save,
-  //    and that is healthy. A drop callout is meaningful HERE (a started-but-never-submitted proposal
-  //    is a real stall), and ONLY here. ──
-  { step: 'pursuit_started',  label: 'Pursuit started',  tokens: ['pursuit_started', 'save_to_pipeline', 'start_pursuit_clicked'], loop: 'execution' },
-  { step: 'proposal_started', label: 'Proposal opened',   tokens: ['proposal_started', 'proposal_opened'], loop: 'execution' },
-  { step: 'proposal_built',   label: 'Section drafted',   tokens: ['section_built'],                   loop: 'execution' },
-  { step: 'proposal_exported',label: 'Proposal exported', tokens: ['export_proposal'],                 loop: 'execution' },
-  { step: 'proposal_submitted',label:'Proposal submitted',tokens: ['proposal_submitted'],              loop: 'execution' },
-];
+// The ordered journey now lives in ONE module, `@/lib/analytics/journey-steps`, because it was
+// previously declared here AND hand-copied into the right-column `savedUsers` counter below AND
+// mirrored a third time in the unit test. SAVED / WATCHING / PURSUING are three different states
+// and that mapping is the fact this endpoint is built on, so it has exactly one home.
+//
+// ⚠️ Measured on production 2026-09-21: the discovery "Saved" step and the execution
+// "Pursuit started" step were declared with the SAME three tokens and therefore returned
+// byte-identical numbers (58 users / 108 events each). The endpoint whose stated Principle 01 is
+// "a pursuit is far rarer than a save" defined the two as the same event. At the same time the
+// tokens that record a real save (shortlist_saved / shortlist_attached → anonymous_shortlist) and
+// a real watch (watch_created / watch_claimed → saved_searches) were emitted by the Map and read
+// by NOTHING. See journey-steps.ts; `state-separation.unit.test.ts` fails the build if a save or
+// watch token ever re-enters an execution step.
+// The SAVED step's tokens, derived — never a second hand-written list (that copy is what drifted).
+const SAVED_STEP_TOKENS = new Set(tokensForStep('saved'));
 
 // Terminal PURSUIT OUTCOMES — NOT a funnel step (a pursuit ends won/lost/no-bid, they don't chain),
 // so they're reported as a separate breakdown ("how many pursuits end won/lost/no-bid?").
@@ -161,12 +153,29 @@ export async function GET(request: NextRequest) {
   const stepEvents: Record<string, number> = {};
   for (const s of JOURNEY_STEPS) { stepUsers[s.step] = new Set(); stepEvents[s.step] = 0; }
 
-  const tokenToStep = new Map<string, string>();
-  for (const s of JOURNEY_STEPS) for (const t of s.tokens) tokenToStep.set(t, s.step);
+  // A token can belong to MORE THAN ONE step: `save_to_pipeline` is both the end
+  // of the discovery loop ("Saved") and the start of execution ("Pursuit started").
+  // This was a Map<string,string>, so .set() overwrote — every save token was
+  // reassigned to whichever step was declared LAST (pursuit_started), and the
+  // discovery "Saved" row reported 0 users while engagement.saved, counting the
+  // same tokens with a separate counter, reported 6. Two numbers for one action,
+  // in the same payload. Map token -> ALL steps that claim it.
+  const tokenToSteps = new Map<string, string[]>();
+  for (const s of JOURNEY_STEPS) {
+    for (const t of s.tokens) {
+      const list = tokenToSteps.get(t);
+      if (list) list.push(s.step);
+      else tokenToSteps.set(t, [s.step]);
+    }
+  }
 
   // ── ENGAGEMENT + RETURN (the discovery lens — Principles 01/02) ──
   // Per-user set of distinct active days (any map event) → daily-active + return-visit headline.
   const userActiveDays: Record<string, Set<string>> = {};
+  // Per-user FIRST-SEEN timestamp (rows arrive ordered created_at ASC, so the first row wins).
+  // Required for cohort-eligible retention: a user whose first visit was an hour ago has not
+  // FAILED to return, they have not had the CHANCE to. See the returnVisit block below.
+  const userFirstSeen: Record<string, number> = {};
   // Per-day distinct active users → the daily-active-contractors trend.
   const dayActiveUsers: Record<string, Set<string>> = {};
   // Right-column engagement VOLUME (NOT funnel conversions): listings opened/shared, saved.
@@ -208,10 +217,13 @@ export async function GET(request: NextRequest) {
     if (dk) {
       (userActiveDays[email] ||= new Set()).add(dk);
       (dayActiveUsers[dk] ||= new Set()).add(email);
+      const ts = r.created_at ? Date.parse(r.created_at) : NaN;
+      if (Number.isFinite(ts) && (userFirstSeen[email] === undefined || ts < userFirstSeen[email])) {
+        userFirstSeen[email] = ts;
+      }
     }
 
-    const step = tokenToStep.get(token);
-    if (step) {
+    for (const step of tokenToSteps.get(token) || []) {
       stepUsers[step].add(email);
       stepEvents[step] += 1;
     }
@@ -219,7 +231,10 @@ export async function GET(request: NextRequest) {
     // Right-column engagement volume (measured as VOLUME, never as a conversion rate).
     if (LISTING_OPEN_TOKENS.has(token)) { listingOpenUsers.add(email); listingOpenEvents += 1; listingOpenForRatio += 1; }
     if (SHARE_TOKENS.has(token)) { listingShareUsers.add(email); listingShareEvents += 1; }
-    if (token === 'save_to_pipeline' || token === 'pursuit_started' || token === 'start_pursuit_clicked') { savedUsers.add(email); savedEvents += 1; }
+    // Derived from the SAVED step itself. This was a hand-written copy of that step's tokens, and
+    // the two lists drifted apart once already (the step reported 0 users while this counter
+    // reported 6 — two numbers for one action in the same payload). One list, read twice.
+    if (SAVED_STEP_TOKENS.has(token)) { savedUsers.add(email); savedEvents += 1; }
     if (IMPRESSION_TOKENS.has(token)) impressionEvents += 1;
 
     // Strategy rollup — independent of the funnel steps.
@@ -250,19 +265,49 @@ export async function GET(request: NextRequest) {
   const mapOpenUsers = stepUsers['map_open'].size;
 
   // ── THE RETURN-VISIT HEADLINE (Principle 02: "we optimise return visits") ──
-  // Of the distinct users active in-window, how many came back on a LATER day (>= 2 distinct active
-  // days)? That is the retention signal the Working Backwards doc calls the entire business. Also the
-  // median distinct-active-days. null (not 0%) when there are no active users to divide by.
+  // COHORT-ELIGIBLE retention. The denominator is NOT "everyone active in-window" — that is the
+  // trap this metric fell into. A user whose first-ever event was an hour ago has not FAILED to
+  // return; they have not had the OPPORTUNITY to. Counting them as a non-returner measures how
+  // recently we acquired people and calls the result "habit".
+  //
+  // It broke visibly on 2026-08-22 (Mindy Day): a large cohort arrived, and 334 of 620 in-window
+  // users — 54% — were younger than 24h. The headline read 9.7% and said "return habit is soft";
+  // the true eligible rate was 20.5%, more than double. The number also CLIMBED hour to hour as
+  // the cohort aged, which is the tell that it was measuring cohort age, not behaviour.
+  //
+  // Same failure class as the `ofPrev` removal below: a denominator that does not mean what the
+  // label claims. Here the rule is:
+  //
+  //     No opportunity to return ≠ churn.
+  //
+  // Eligible  = first seen >= RETURN_ELIGIBILITY_MS ago (has had a full day to come back)
+  // Returned  = eligible AND active on a LATER calendar day than their first
+  // Pending   = first seen inside the window — disclosed separately, NEVER in the denominator
+  const RETURN_ELIGIBILITY_MS = 86_400_000; // 24h
+  const eligibilityCutoff = Date.now() - RETURN_ELIGIBILITY_MS;
+
   const activeEmails = Object.keys(userActiveDays);
-  const activeUserCount = activeEmails.length;
-  const returnerCount = activeEmails.filter((e) => userActiveDays[e].size >= 2).length;
+  const activeUserCount = activeEmails.length; // still reported: total active, the reach number
+
+  const eligibleEmails = activeEmails.filter((e) => (userFirstSeen[e] ?? Infinity) <= eligibilityCutoff);
+  const pendingCount = activeUserCount - eligibleEmails.length;
+  // A returner has an active day strictly LATER than the day they first appeared.
+  const returnerCount = eligibleEmails.filter((e) => {
+    const firstDay = dayKey(new Date(userFirstSeen[e]).toISOString());
+    if (!firstDay) return false;
+    for (const d of userActiveDays[e]) if (d > firstDay) return true;
+    return false;
+  }).length;
+  const eligibleCount = eligibleEmails.length;
   const activeDayCounts = activeEmails.map((e) => userActiveDays[e].size).sort((a, b) => a - b);
   const medianActiveDays = activeDayCounts.length
     ? (activeDayCounts.length % 2
         ? activeDayCounts[(activeDayCounts.length - 1) / 2]
         : (activeDayCounts[activeDayCounts.length / 2 - 1] + activeDayCounts[activeDayCounts.length / 2]) / 2)
     : null;
-  const returnRate = activeUserCount > 0 ? Math.round((returnerCount / activeUserCount) * 1000) / 10 : null; // null = no data yet
+  // Divide by the ELIGIBLE cohort, never by everyone active. null (not 0%) when nobody is old
+  // enough to have returned yet — e.g. the morning after a launch, where 0% would be a lie.
+  const returnRate = eligibleCount > 0 ? Math.round((returnerCount / eligibleCount) * 1000) / 10 : null;
 
   // Daily active contractors — today (latest day in window) + the whole-window average.
   const dayKeys = Object.keys(dayActiveUsers).sort();
@@ -273,16 +318,30 @@ export async function GET(request: NextRequest) {
 
   // ── DISCOVERY steps (context, NOT conversion) — counts + a NEUTRAL "N of the step above" ratio.
   //    NO drop is computed or flagged here: a low step ratio is browsing, the normal state (Principle 01).
+  // ⚠️ ofPrev IS GONE ON PURPOSE. Discovery is not a sequence, so "% of the step
+  // above" was arithmetic on unordered things: a listing opens from the map, from
+  // an app panel (open_details) and from email, so "Listing opened" reported
+  // 381.8% OF THE STEP ABOVE IT — a number that cannot mean what a funnel chart
+  // implies. Percentages that exceed 100% of the prior step are the tell that the
+  // steps were never sequential.
+  //
+  // What survives is honest: the raw user/event counts, and `ofMapOpen` — the
+  // share of map-openers who also did this, which is a real denominator because
+  // every discovery step is a thing a map-opener may or may not do.
   const discoveryStepDefs = JOURNEY_STEPS.filter((s) => s.loop === 'discovery');
-  let discPrev = stepUsers[discoveryStepDefs[0].step].size;
-  const discoveryTop = discPrev;
-  const discoverySteps = discoveryStepDefs.map((s, i) => {
+  const discoveryTop = stepUsers[discoveryStepDefs[0].step].size;
+  const discoverySteps = discoveryStepDefs.map((s) => {
     const users = stepUsers[s.step].size;
-    const ofPrev = i === 0 ? null : (discPrev > 0 ? Math.round((users / discPrev) * 1000) / 10 : null); // null = can't divide (unknown, not 0%)
-    const ofTop = discoveryTop > 0 ? Math.round((users / discoveryTop) * 1000) / 10 : null;
-    discPrev = users;
+    // Share of map-openers who did this. Capped disclosure: a step reachable from
+    // OUTSIDE the map can exceed 100%, and when it does we say so rather than
+    // print a ratio that reads as a conversion.
+    const ofMapOpen = discoveryTop > 0 ? Math.round((users / discoveryTop) * 1000) / 10 : null;
+    const reachableOffMap = ofMapOpen !== null && ofMapOpen > 100;
     // NOTE: no `drop`/`isDrop` field — discovery is never scored by conversion.
-    return { step: s.step, label: s.label, users, events: stepEvents[s.step], ofPrev, ofTop };
+    return {
+      step: s.step, label: s.label, users, events: stepEvents[s.step],
+      ofMapOpen, reachableOffMap,
+    };
   });
 
   // ── EXECUTION funnel — a LEGITIMATE conversion funnel, the rare minority path. Conversion vs the
@@ -393,14 +452,21 @@ export async function GET(request: NextRequest) {
   // user_pipeline DOES. So we read WON pursuits from the DB and join their notice_ids → sam_opportunities
   // for agency + state. Every count comes from a real query whose { data, error } is bound + surfaced —
   // a null count is UNKNOWN, never a fabricated 0 (Bug Prevention Rule #11).
-  interface WonPursuitRow { notice_id: string | null; naics_code: string | null; owner_email: string | null; user_email: string | null }
+  //
+  // WINDOW-SCOPED: the day-range toggle (7/30/90) applies here too. A pursuit's WON date is the
+  // changed_at of its pipeline_history row where to_stage='won' (written automatically by the
+  // record_pipeline_stage_change trigger). We keep only wins whose won-transition is >= sinceIso.
+  // A win with NO history row (pre-trigger data) cannot be dated — it is EXCLUDED from the window
+  // and DISCLOSED as wonUndated, never silently kept (which would leak all-time wins into a 7-day
+  // view) nor silently dropped (which would hide that the count is incomplete).
+  interface WonPursuitRow { id: string | null; notice_id: string | null; naics_code: string | null; owner_email: string | null; user_email: string | null }
   async function readWonPursuits(): Promise<{ rows: WonPursuitRow[]; error: string | null }> {
     const out: WonPursuitRow[] = [];
     const PAGE = 1000;
     for (let from = 0; ; from += PAGE) {
       const { data, error } = await supabase
         .from('user_pipeline')
-        .select('notice_id, naics_code, owner_email, user_email')
+        .select('id, notice_id, naics_code, owner_email, user_email')
         .eq('stage', 'won')
         .range(from, from + PAGE - 1);
       if (error) return { rows: out, error: error.message };
@@ -420,7 +486,40 @@ export async function GET(request: NextRequest) {
     );
   }
   // Exclude staff/testimonial/advocate (owner preferred, else the row's user).
-  const wonPursuits = wonRead.rows.filter((r) => !isExcludedFromMetrics((r.owner_email || r.user_email || '').toLowerCase()));
+  const wonAll = wonRead.rows.filter((r) => !isExcludedFromMetrics((r.owner_email || r.user_email || '').toLowerCase()));
+
+  // Date each win by its won-transition (pipeline_history.changed_at where to_stage='won'). Latest
+  // won-transition per pipeline wins (a re-open→re-win keeps the most recent). { data, error } bound.
+  const wonPipelineIds = [...new Set(wonAll.map((r) => r.id).filter((v): v is string => !!v))];
+  const wonAtByPipeline = new Map<string, string>();
+  let histError: string | null = null;
+  for (let i = 0; i < wonPipelineIds.length; i += 200) {
+    const chunk = wonPipelineIds.slice(i, i + 200);
+    const { data, error } = await supabase
+      .from('pipeline_history')
+      .select('pipeline_id, changed_at')
+      .eq('to_stage', 'won')
+      .in('pipeline_id', chunk);
+    if (error) { histError = error.message; break; }
+    for (const row of (data || []) as { pipeline_id: string | null; changed_at: string | null }[]) {
+      if (!row.pipeline_id || !row.changed_at) continue;
+      const prev = wonAtByPipeline.get(row.pipeline_id);
+      if (!prev || row.changed_at > prev) wonAtByPipeline.set(row.pipeline_id, row.changed_at); // keep latest
+    }
+  }
+  if (histError) {
+    return NextResponse.json(
+      { error: `product intelligence read failed (pipeline_history): ${histError}`, instrumented: null },
+      { status: 500 },
+    );
+  }
+  // Split: in-window wins (dated + changed_at >= sinceIso) vs undated (no history row — disclosed, not hidden).
+  let wonUndated = 0;
+  const wonPursuits = wonAll.filter((r) => {
+    const wonAt = r.id ? wonAtByPipeline.get(r.id) : undefined;
+    if (!wonAt) { wonUndated += 1; return false; } // pre-trigger win — can't be placed in the window
+    return wonAt >= sinceIso;
+  });
 
   // Join the won notice_ids → sam_opportunities for agency (sub_tier || department) + state.
   const wonNoticeIds = [...new Set(wonPursuits.map((r) => r.notice_id).filter((v): v is string => !!v))];
@@ -459,8 +558,10 @@ export async function GET(request: NextRequest) {
   const rank = (m: Record<string, number>) =>
     Object.keys(m).map((key) => ({ key, wins: m[key] })).sort((a, b) => b.wins - a.wins).slice(0, 8);
   const productIntelligence = {
-    grounded: wonPursuits.length > 0,           // false = zero won pursuits → the UI shows an honest empty state
-    wonCount: wonPursuits.length,
+    grounded: wonPursuits.length > 0,           // false = zero IN-WINDOW won pursuits → the UI shows an honest empty state
+    windowScoped: true,                         // wins are filtered to the day-range by pipeline_history.changed_at (to_stage='won')
+    wonCount: wonPursuits.length,               // wins whose won-transition falls INSIDE the window
+    wonUndated,                                 // wins with no history row (pre-trigger) — excluded from the window + DISCLOSED, never hidden
     topMarket: rank(marketWins),                // [{ key: naics, wins }]
     topAgency: rank(agencyWins),                // [{ key: agency, wins }]
     topState: rank(stateWins),                  // [{ key: state, wins }]
@@ -475,10 +576,186 @@ export async function GET(request: NextRequest) {
     { metric: 'Proposal completion rate (started → submitted)', needs: 'this IS partly live in the execution funnel; a per-user started-vs-submitted rate needs proposal_started keyed to the same journey_id as proposal_submitted' },
   ];
 
+  // ── EMAIL → MAP CONVERTER (Decide stage) — computed HERE (before Today's Priorities, which cites it).
+  //    Same shared lib the Slack digest + ledger use. THROWS on a read error → 500, matching this route's
+  //    error discipline (a read failure is surfaced, never a fabricated 0).
+  let emailMapConverter: EmailMapConverter;
+  try {
+    emailMapConverter = await computeEmailMapConverter(days);
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e);
+    return NextResponse.json(
+      { error: `email→map converter read failed: ${message}`, instrumented: null },
+      { status: 500 },
+    );
+  }
+  // The dedicated "Open Today's Map" link's click→reach rate — used by Today's Priorities to contrast
+  // against the passive alert-open→map ratio. null when nobody clicked it (no data yet).
+  const emailMapConverterHintPct = emailMapConverter.clickToReachRate;
+
+  // ── DECISION CONFIDENCE (Eric's "measure decisions, not clicks") ──────────────────────────────
+  // Of the users who opened at least one LISTING (engaged with a real opportunity, not just the map),
+  // how deep did they go? Three tiers, classified by the DEEPEST step each user reached:
+  //   - DEEP     = reached save/pursuit (a real commitment signal)
+  //   - CONSIDERED= opened MULTIPLE listings but didn't save (comparing, weighing)
+  //   - SHALLOW  = opened one listing and left (a glance)
+  // This is grounded in the SAME step sets the funnel uses — no new query. Denominator = listing-openers,
+  // so a user who never opened a listing isn't counted as "shallow" (they never entered the decision).
+  // null when nobody opened a listing (no data yet), never a fabricated 0%.
+  const listingOpenerSet = stepUsers['listing_open'];
+  // "DEEP" is the SAVED step — kept it in any form: a real save (anonymous_shortlist) or a pursuit
+  // (user_pipeline). Reading the step rather than re-listing tokens is what keeps this honest to
+  // its own definition; it used to be reachable only by pursuing, so a saver read as "considered".
+  const decisionCommitSet = stepUsers['saved'];
+  // Per-user listing-open EVENT counts (from the raw rows) → distinguishes single vs multi-open.
+  const perUserListingOpens: Record<string, number> = {};
+  for (const r of rows) {
+    const email = (r.user_email || '').toLowerCase();
+    if (!email || isExcludedFromMetrics(email)) continue;
+    const token = r.metadata?.action || r.metadata?.kind || '';
+    if (LISTING_OPEN_TOKENS.has(token)) perUserListingOpens[email] = (perUserListingOpens[email] || 0) + 1;
+  }
+  let deepN = 0, consideredN = 0, shallowN = 0;
+  for (const email of listingOpenerSet) {
+    if (decisionCommitSet.has(email)) deepN += 1;
+    else if ((perUserListingOpens[email] || 0) >= 2) consideredN += 1;
+    else shallowN += 1;
+  }
+  const decisionDenom = listingOpenerSet.size;
+  const decisionConfidence = {
+    deciders: decisionDenom,
+    deep: deepN,
+    considered: consideredN,
+    shallow: shallowN,
+    // shares (null when no deciders) — the UI reads these; deep+considered+shallow always sum to deciders
+    deepPct: decisionDenom > 0 ? Math.round((deepN / decisionDenom) * 1000) / 10 : null,
+    consideredPct: decisionDenom > 0 ? Math.round((consideredN / decisionDenom) * 1000) / 10 : null,
+    shallowPct: decisionDenom > 0 ? Math.round((shallowN / decisionDenom) * 1000) / 10 : null,
+  };
+
+  // ── OPPORTUNITY QUALITY — "which listings become saves/pursuits/wins teaches the algorithm" ────
+  // Grounded in TWO real signals we already have: (a) the DNA strands that DRIVE engagement (strandClick,
+  // the "why this opportunity?" clicks) and (b) the markets that produced WINS (productIntelligence).
+  // We surface the top DNA strands by click volume + the winning markets — the listings/traits that
+  // consistently convert. No fabrication: a strand with 0 clicks doesn't appear.
+  const opportunityQuality = {
+    topStrands: Object.entries(strandClick)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 4)
+      .map(([strand, clicks]) => ({ strand, clicks })),
+    // winning markets come straight from productIntelligence (already grounded in user_pipeline ⋈ opps)
+    winningMarkets: productIntelligence.topMarket,
+    grounded: Object.keys(strandClick).length > 0 || productIntelligence.topMarket.length > 0,
+  };
+
+  // ── TODAY IN THE MARKET (the Bloomberg desk read) — grounded in sam_opportunities + recompete ──
+  // Best-effort: a failure yields grounded:false, never blocks the rest of the dashboard.
+  let marketPulse: Awaited<ReturnType<typeof computeMarketPulse>>;
+  try {
+    // ⚠️ Use the PRIMARY client, NOT the read replica: the pulse uses `{ count:'exact', head:true }`
+    //    head-counts, and the replica returns a NULL count for head:true (memory read_replica_live) —
+    //    which tripped the honest grounded:false guard and blanked the whole strip on prod. The counts
+    //    are cheap + must be accurate, so they go to the primary. (getWriteClient == primary; no writes here.)
+    marketPulse = await computeMarketPulse(getWriteClient(), 7);
+  } catch (e) {
+    marketPulse = { grounded: false, windowDays: 7, signals: [], error: e instanceof Error ? e.message : String(e) };
+  }
+
+  // ── TODAY'S PRIORITIES — the "Head of Product" read. Synthesized SERVER-SIDE from the real metrics
+  //    above so the language is grounded (every sentence cites a number that was actually computed).
+  //    Rule-based, not an LLM guess: each priority fires only when its data condition is met, and the
+  //    numbers in the text ARE the computed values. Colour = 🟢 healthy / 🟡 watch / 🔴 problem.
+  //    Emitted as ranked bullets; the page renders them verbatim.
+  const priorities: { level: 'go' | 'watch' | 'stop'; title: string; body: string; rec: string }[] = [];
+
+  // 🟡 A large not-yet-eligible cohort OUTRANKS the habit read. When most of the window is younger
+  //    than 24h (the morning after a launch), retention is not yet knowable and any verdict on it —
+  //    good or bad — is noise. Say what is actually true: a cohort landed and is still maturing.
+  const pendingShare = activeUserCount > 0 ? pendingCount / activeUserCount : 0;
+  if (pendingCount > 0 && pendingShare >= 0.25) {
+    priorities.push({
+      level: 'watch',
+      title: 'A new cohort just landed — its return window is still open',
+      body: `${pendingCount} of ${activeUserCount} active users first showed up in the last 24h, so they cannot have returned yet. Retention below is measured only on the ${eligibleCount} who have had a full day.`,
+      rec: 'Watch this cohort reach Map → Listing → return over the next 24–72h before drawing conclusions.',
+    });
+  }
+
+  // 🟢 / 🟡 Return habit — is the map a habit? Denominator is the ELIGIBLE cohort, never everyone.
+  if (returnRate != null) {
+    if (returnRate >= 40) {
+      priorities.push({
+        level: 'go',
+        title: 'The map habit is real — keep investing in it',
+        body: `Return rate is ${returnRate}% (${returnerCount} of ${eligibleCount} users who have had a full day came back)${lensCtr != null ? `, and Today's Lens converts at ${lensCtr}% — the briefing→map loop is working` : ''}.`,
+        rec: 'Do more of this. Discovery is the point — protect the daily loop.',
+      });
+    } else {
+      priorities.push({
+        level: 'watch',
+        title: 'Return habit is soft — the loop needs strengthening',
+        body: `${returnerCount} of ${eligibleCount} users who have had a full day to return did (${returnRate}%)${pendingCount > 0 ? `; ${pendingCount} more are still too new to count` : ''}. Habit is what the business runs on.`,
+        rec: 'Find what brought returners back and amplify it (alerts, Today’s Lens).',
+      });
+    }
+  }
+
+  // 🟡 Email → map — the distribution-reaches-destination lever.
+  if (alertToMapRatio.alertOpeners >= 50 && alertToMapRatio.ratio != null && alertToMapRatio.ratio < 10) {
+    priorities.push({
+      level: 'watch',
+      title: 'Email opens are high, but map arrivals are near zero',
+      body: `${alertToMapRatio.alertOpeners.toLocaleString()} people opened an alert email; only ${alertToMapRatio.reachedMap} reached the map (${alertToMapRatio.ratio}%)${emailMapConverterHintPct != null ? `. The dedicated map link converts far better — ${emailMapConverterHintPct}%` : ''}.`,
+      rec: 'Make the map the alert email’s primary CTA, not a footer link.',
+    });
+  }
+
+  // 🔴 Execution stall — the biggest execution drop (only when it's a real 100%-ish wall).
+  //
+  // ⚠️ MINIMUM SAMPLE. A 100% drop off 3 users is arithmetic, not a diagnosis. Calling that "the
+  //    single biggest drop in the system" sends real engineering effort at four people's behaviour.
+  //    Below EXEC_DROP_MIN_USERS we still SHOW the signal — a low number is information — but as an
+  //    early read that names its own sample, never as a verdict. Same house rule as the retention
+  //    fix above: no execution ≠ failure, and a tiny sample ≠ a wall.
+  const EXEC_DROP_MIN_USERS = 20;
+  if (executionDrop && executionDrop.dropPct >= 80) {
+    const fromLabel = executionSteps.find((s) => s.step === executionDrop!.fromStep)?.label || executionDrop.fromStep;
+    const toLabel = executionSteps.find((s) => s.step === executionDrop!.toStep)?.label || executionDrop.toStep;
+    const fromUsers = executionSteps.find((s) => s.step === executionDrop!.fromStep)?.users ?? 0;
+    const toUsers = executionSteps.find((s) => s.step === executionDrop!.toStep)?.users ?? 0;
+    if (fromUsers >= EXEC_DROP_MIN_USERS) {
+      priorities.push({
+        level: 'stop',
+        title: `${toLabel} has almost no activity — a real execution wall`,
+        body: `${fromLabel} → ${toLabel} drops ${executionDrop.dropPct}% (${fromUsers} reached ${fromLabel.toLowerCase()}, almost none advanced). This is the single biggest drop in the system.`,
+        rec: 'Decide: fix the onboarding into this step, or defer the feature. Built-but-unused is a UX gap or a scope call.',
+      });
+    } else {
+      priorities.push({
+        level: 'watch',
+        title: `${toLabel} is early — not yet a diagnosis`,
+        body: `${fromUsers} ${fromUsers === 1 ? 'user' : 'users'} reached ${fromLabel.toLowerCase()}; ${toUsers === 0 ? 'none' : toUsers} advanced to ${toLabel.toLowerCase()}. Too small a sample to call a wall.`,
+        rec: `Collect more execution traffic — revisit once ${EXEC_DROP_MIN_USERS}+ users reach ${fromLabel.toLowerCase()}.`,
+      });
+    }
+  }
+
+  // Cap at the top 3 (Eric: "three bullets"). Priority order: stop > watch > go isn't right —
+  // lead with the WIN (Principle 01: celebrate the healthy loop), then the levers, then the problem.
+  const todaysPriorities = priorities.slice(0, 3);
+
   return NextResponse.json({
     ok: true,
     windowDays: days,
     since: sinceIso,
+    // ══ THE INTELLIGENCE LAYER (Market Intelligence redesign 2026-08-07) — the "what to do today" read. ══
+    // Grounded, rule-based: every priority sentence cites a number computed above; the market pulse reads
+    // sam_opportunities/recompete; decision confidence + opp quality reuse the journey step sets.
+    todaysPriorities,             // 3 ranked 🟢🟡🔴 bullets (the "Head of Product" read)
+    marketPulse,                  // "Today in the Market" — the Bloomberg desk strip (grounded in cached SAM/recompete)
+    decisionConfidence,           // deep/considered/shallow among listing-openers ("measure decisions, not clicks")
+    opportunityQuality,           // which DNA strands + markets convert (teaches the algorithm)
+    emailMapConverter,
     instrumented,                 // false = no map events in-window (NOT a 0% funnel — a quiet/undeployed pipe)
     totalMapEvents: rows.length,  // events SCANNED
     funnelReachedEvents,          // of those, how many were an actual journey-step event ("reached the funnel")
@@ -487,10 +764,13 @@ export async function GET(request: NextRequest) {
     discovery: {
       // The HEADLINE (Principle 02). null when there are no active users to divide by (no data yet).
       returnVisit: {
-        activeUsers: activeUserCount,
-        returners: returnerCount,          // users with >= 2 distinct active days
-        returnRate,                        // % of active users who came back on a later day — THE headline
-        medianActiveDays,                  // median distinct active days per user
+        activeUsers: activeUserCount,      // everyone active in-window (reach, NOT the denominator)
+        eligibleUsers: eligibleCount,      // first seen >= 24h ago — the ONLY valid denominator
+        pendingUsers: pendingCount,        // too new to have returned; disclosed, never counted as failure
+        returners: returnerCount,          // eligible users active on a LATER day than their first
+        returnRate,                        // returners / eligible — THE headline. null when nobody is eligible.
+        eligibilityHours: 24,
+        medianActiveDays,                  // median distinct active days per user (all active users)
       },
       dailyActive: {
         today: dailyActiveToday,           // distinct active contractors on the latest day (null = no active day yet)

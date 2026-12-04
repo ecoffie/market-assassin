@@ -8,10 +8,19 @@ import type { LoiFields } from '@/lib/proposal/loi-fields';
 import { loiFieldsHaveContent } from '@/lib/proposal/loi-fields';
 import { formatDodaacOffice } from '@/lib/gov-contacts/dodaac';
 import ProposalChat from './ProposalChat';
+import ProposalEditor from '../proposal/ProposalEditor';
 import DocManifest from './DocManifest';
 import BidDecisionGate from './BidDecisionGate';
+import { mapLinkForOpportunity } from '@/lib/maps/map-links';
+import { samNoticeIdFrom } from '@/components/app/mapRecordIds';
+import { PROPOSAL_ACTION_TARGETS, parseProposalAction } from '@/lib/app/deep-link-params';
+import { useScrollToAnchor } from '../useScrollToAnchor';
+import { ProposalsHome, NewProposalStart, NewProposalReady } from '@/components/app/proposal/ProposalHome';
+import { ProposalStepTracker, MoreMenu, proposalStep, type ProposalStep, type MoreMenuItem } from '@/components/app/proposal/ProposalSteps';
 import { alignRequirement, priorityOf, type ReqPriority } from '@/lib/proposal/section-alignment';
 import { Zap, Gauge, PenLine, Search, FileText, ClipboardList, AlertTriangle, Sparkles, CheckCircle2, X, FolderArchive, BookOpen, Scale, Check, Circle } from 'lucide-react';
+import ClosedSection from '@/components/app/ClosedSection';
+import { splitByDue } from '@/lib/app/split-by-due';
 
 interface ProposalsPanelProps {
   email: string | null;
@@ -62,6 +71,8 @@ const QUESTION_PROMPTS = [
 
 interface UploadedRfp {
   fileName: string;
+  /** pursuit_documents id for a document Mindy pulled from SAM.gov (opens via doc-download). */
+  docId?: string;
   fileSize: number;
   charCount: number;
   pageCount?: number;
@@ -134,6 +145,8 @@ const LOI_RESPONSE_SECTION_TABS: Array<{ id: SectionType; label: string; targetW
 
 interface SectionDraft {
   draft: string;
+  /** Formatting + images from the Word-style editor (absent until the section is edited there). */
+  html?: string;
   wordCount: number;
   targetWords: number;
   generatedAt: number;
@@ -273,10 +286,28 @@ export default function ProposalsPanel({ email, tier, panelContext }: ProposalsP
     ? panelContext.title
     : null;
   const contextNoticeAgency = typeof panelContext?.agency === 'string' ? panelContext.agency : null;
+  // Arrived from the Opportunity Map as ?notice=<SAM notice id>. The map knows a NOTICE, not a
+  // pursuit row id, so resolve it against the pursuits we already load — no extra request, and it
+  // stays correct if the user tracked the same notice from somewhere else.
+  const contextNoticeId = typeof panelContext?.notice_id === 'string' ? panelContext.notice_id : null;
+  const noticePursuitId = useMemo(() => {
+    if (!contextNoticeId) return null;
+    const hit = opportunities.find((opp) => opp.notice_id && String(opp.notice_id) === contextNoticeId);
+    return hit ? hit.id : null;
+  }, [contextNoticeId, opportunities]);
+  // An explicit pursuit_id (the Pipeline "Draft Proposal" button) still wins — it names the exact
+  // row. The notice is the fallback for links that only know the notice.
+  const resolvedContextPursuitId = contextPursuitId || noticePursuitId;
   const livePursuitIds = useMemo(() => new Set(opportunities.map((opp) => opp.id)), [opportunities]);
-  const contextPursuitIsLive = Boolean(contextPursuitId && livePursuitIds.has(contextPursuitId));
-  const activePursuitId = localPursuitId || (contextPursuitIsLive ? contextPursuitId : null);
+  const contextPursuitIsLive = Boolean(resolvedContextPursuitId && livePursuitIds.has(resolvedContextPursuitId));
+  const activePursuitId = localPursuitId || (contextPursuitIsLive ? resolvedContextPursuitId : null);
   const staleContextPursuit = Boolean(pipelineLoaded && contextPursuitId && !contextPursuitIsLive && !localPursuitId);
+  // A notice we were SENT to but which the user has not tracked yet is a different situation from
+  // a stale pursuit id — there is nothing wrong, they just have not saved it. Say that instead of
+  // dropping them into an empty workbench with no explanation.
+  const untrackedContextNotice = Boolean(
+    pipelineLoaded && contextNoticeId && !noticePursuitId && !contextPursuitId && !localPursuitId
+  );
   // The active pursuit's SAM notice_type (Sources Sought / RFP / RFQ / ...),
   // carried by /api/pipeline. Lets the workbench show the type up front — even
   // with no attachment to parse — so the user knows which briefing to check.
@@ -895,7 +926,6 @@ export default function ProposalsPanel({ email, tier, panelContext }: ProposalsP
   // a live drafting run is never clobbered.
   useEffect(() => {
     if (!email || restoredOnceRef.current) return;
-    restoredOnceRef.current = true;
     let cancelled = false;
     (async () => {
       try {
@@ -903,9 +933,13 @@ export default function ProposalsPanel({ email, tier, panelContext }: ProposalsP
         if (!res.ok) return;
         const data = await res.json();
         const sections = (data?.sections || []) as Array<{
-          section: SectionType; draft: string; wordCount: number; targetWords: number; profileGrounded?: boolean;
+          section: SectionType; draft: string; wordCount: number; targetWords: number; profileGrounded?: boolean; html?: string;
         }>;
-        if (cancelled || sections.length === 0) return;
+        // Mark restored only once a run actually completes: a run cancelled by an effect re-run
+        // (React dev double-invoke, an email change) must not block the next one.
+        if (cancelled) return;
+        restoredOnceRef.current = true;
+        if (sections.length === 0) return;
         setDrafts(prev => {
           // Never overwrite drafts the user generated this session.
           const hasLive = Object.values(prev).some(d => !!d?.draft);
@@ -915,6 +949,7 @@ export default function ProposalsPanel({ email, tier, panelContext }: ProposalsP
             if (!s.section || !s.draft) continue;
             next[s.section] = {
               draft: s.draft,
+              html: s.html,
               wordCount: s.wordCount,
               targetWords: s.targetWords,
               profileGrounded: s.profileGrounded,
@@ -964,12 +999,6 @@ export default function ProposalsPanel({ email, tier, panelContext }: ProposalsP
     return () => clearInterval(interval);
   }, [draftAllLoading]);
 
-  const scrollToReview = useCallback(() => {
-    setShowAdvancedOutputs(true);
-    requestAnimationFrame(() => {
-      reviewSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    });
-  }, []);
 
   const generateDraft = useCallback(async (sectionType: SectionType) => {
     if (!email || !uploadedRfp) return;
@@ -979,7 +1008,9 @@ export default function ProposalsPanel({ email, tier, panelContext }: ProposalsP
       const res = await authedFetch(`/api/app/proposal/draft?email=${encodeURIComponent(email)}`, email, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: uploadedRfp.text, fileName: uploadedRfp.fileName, sectionType, requirements: compliance.map(c => ({ id: c.id, requirement: c.requirement, category: CATEGORY_LABELS[c.category]?.label || c.category, section: c.section })) }),
+        // pipelineId is TELEMETRY ONLY and may legitimately be null (drafting from an
+        // uploaded RFP with no pursuit) — the server omits it rather than inventing one.
+        body: JSON.stringify({ text: uploadedRfp.text, fileName: uploadedRfp.fileName, sectionType, pipelineId: activePursuitId || undefined, requirements: compliance.map(c => ({ id: c.id, requirement: c.requirement, category: CATEGORY_LABELS[c.category]?.label || c.category, section: c.section })) }),
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
@@ -1074,9 +1105,8 @@ export default function ProposalsPanel({ email, tier, panelContext }: ProposalsP
         setActiveSection(data.sections[0].section);
       }
       setShowAdvancedOutputs(true);
-      requestAnimationFrame(() => {
-        reviewSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      });
+      // Land the user in the Word-style editor with every drafted section on the page.
+      if ((data.sections || []).length > 0) setEditorOpen(true);
     } catch (err) {
       // A user-initiated Stop shows a neutral notice, not a scary error.
       if (err instanceof DOMException && err.name === 'AbortError') {
@@ -1110,6 +1140,26 @@ export default function ProposalsPanel({ email, tier, panelContext }: ProposalsP
           wordCount: text.split(/\s+/).filter(Boolean).length,
         },
       };
+    });
+  }, []);
+
+  // Word-style editor (2026-11-17). Edits arrive as text + html; generatedAt is kept so the editor
+  // does not rebuild a section from text under the user's caret. A section typed from scratch is
+  // created with generatedAt 0 (the editor's own marker for "already in sync").
+  const [editorOpen, setEditorOpen] = useState(false);
+  // Once a source is loaded, its documents section folds to one line (step 1 done) until reopened.
+  const [sourceExpanded, setSourceExpanded] = useState(false);
+  // Simple page (owner 2026-11-18): home list → new (drop RFP / pick pursuit) → ready → editor.
+  // 'tools' is the old full page, kept one click away.
+  const [view, setView] = useState<'home' | 'new' | 'tools'>('home');
+  const onEditorSectionChange = useCallback((id: string, text: string, html: string) => {
+    const sectionType = id as SectionType;
+    setDrafts(prev => {
+      const existing = prev[sectionType];
+      const wordCount = text.split(/\s+/).filter(Boolean).length;
+      if (existing) return { ...prev, [sectionType]: { ...existing, draft: text, html, wordCount } };
+      const target = [...RFP_SECTION_TABS, ...LOI_RESPONSE_SECTION_TABS].find(t => t.id === sectionType)?.targetWords || 300;
+      return { ...prev, [sectionType]: { draft: text, html, wordCount, targetWords: target, generatedAt: 0 } };
     });
   }, []);
 
@@ -1457,6 +1507,31 @@ export default function ProposalsPanel({ email, tier, panelContext }: ProposalsP
   // when the cache has what they need.
   const [autoLoadStatus, setAutoLoadStatus] = useState<'idle' | 'loading' | 'loaded' | 'no-docs' | 'error'>('idle');
   const [autoLoadMessage, setAutoLoadMessage] = useState<string | null>(null);
+
+  // ?action=compliance|review|export|submit from the map's proposal workspace. page.tsx parses
+  // and validates it; re-checked here so a stray value from another caller is ignored. It only
+  // applies to the pursuit the link named, and only once that pursuit's documents have settled
+  // (the target sections render after the auto-load), so we never scroll a different pursuit.
+  const contextAction = parseProposalAction(typeof panelContext?.proposal_action === 'string' ? panelContext.proposal_action : null);
+  const actionPursuitMatches = Boolean(contextAction && activePursuitId && activePursuitId === resolvedContextPursuitId);
+  const actionDocsSettled = autoLoadStatus === 'loaded' || autoLoadStatus === 'no-docs' || autoLoadStatus === 'error';
+  // Simple (LOI / Sources Sought) responses keep the matrix behind "More options" — open it.
+  useEffect(() => {
+    if (actionPursuitMatches && contextAction === 'compliance') setShowAdvancedOutputs(true);
+    // A deep link to a specific tool (compliance, bid/no-bid…) opens the full tools page.
+    if (actionPursuitMatches) setView('tools');
+  }, [actionPursuitMatches, contextAction]);
+  const actionAnchorId = (() => {
+    if (!contextAction || !actionPursuitMatches || !actionDocsSettled || driveMode !== 'auto') return null;
+    if (contextAction === 'compliance') return showComplianceMatrix ? 'proposal-compliance-section' : 'proposal-response-template';
+    // RFQs have no Review & Export section at all (it renders only when !isRfqMode), so review,
+    // export and submit all land on the RFQ's response-template block, which holds its export.
+    if (isRfqMode) return showComplianceMatrix ? 'proposal-compliance-section' : 'proposal-response-template';
+    // The independent referee is not offered for LOI responses — land on the final review.
+    if (contextAction === 'review' && isLoiResponseMode) return 'proposal-final-review-section';
+    return PROPOSAL_ACTION_TARGETS[contextAction].anchorId;
+  })();
+  const actionScroll = useScrollToAnchor(actionAnchorId);
   // detectedNoticeType moved up near currentSectionTabs declaration
   // so we can derive the simple-response workflow before consumers need it.
   //
@@ -1521,6 +1596,7 @@ export default function ProposalsPanel({ email, tier, panelContext }: ProposalsP
           .filter(d => d.extracted_text)
           .map(d => ({
             fileName: d.filename,
+            docId: typeof d.id === 'string' ? d.id : undefined,
             fileSize: d.size_bytes || 0,
             charCount: d.char_count || (d.extracted_text?.length ?? 0),
             pageCount: d.page_count,
@@ -1637,12 +1713,143 @@ export default function ProposalsPanel({ email, tier, panelContext }: ProposalsP
     );
   }
 
+  // ── The three steps + one primary button (Eric 2026-11-17: make the page simpler) ──
+  const canDraftAll = driveMode === 'auto' && !isRfqMode && !!uploadedRfp?.text?.trim();
+  const currentStep: ProposalStep = proposalStep({ hasSource: responseOutputsReady, hasDraft: hasAnyDraft });
+  const scrollToId = (id: string) => {
+    if (typeof document === 'undefined') return;
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+  const goToStep = (s: ProposalStep) => {
+    if (s === 1) { setSourceExpanded(true); setTimeout(() => scrollToId('proposal-source-document'), 0); return; }
+    if (s === 2) { scrollToId('proposal-step-2'); return; }
+    setEditorOpen(true);
+  };
+  const primaryAction: { label: string; onClick: () => void; disabled?: boolean } =
+    currentStep === 3
+      ? { label: 'Review and download', onClick: () => setEditorOpen(true) }
+      : currentStep === 2
+        ? canDraftAll
+          ? { label: draftAllLoading ? 'Mindy is drafting…' : 'Draft my proposal', onClick: () => { void generateAllDrafts(); }, disabled: draftAllLoading }
+          : { label: 'Write in the editor', onClick: () => setEditorOpen(true) }
+        : { label: 'Pick a solicitation', onClick: () => goToStep(1) };
+  const moreMenuItems: MoreMenuItem[] = [
+    ...(currentStep === 2 && canDraftAll ? [{ label: 'Write it myself in the editor', onClick: () => setEditorOpen(true) }] : []),
+    ...(activePursuitId || uploadedRfp ? [{ label: 'Start another proposal', onClick: startAnotherProposal }] : []),
+    { label: loading ? 'Refreshing…' : 'Refresh pursuits', onClick: () => { void loadPipeline(); }, disabled: loading },
+  ];
+  const sourceFolded = driveMode === 'auto' && !!uploadedRfp && !sourceExpanded;
+
   const pack = selectedOpportunity ? buildPrepPack(selectedOpportunity) : null;
+
+  if (editorOpen && email) {
+    const due = activePursuit?.response_deadline ? formatDate(activePursuit.response_deadline) : '';
+    return (
+      <ProposalEditor
+        email={email}
+        title={activePursuit?.title || exportContextName.replace(/\.(pdf|docx|txt)$/i, '') || proposalFlowName}
+        subtitle={[activePursuit?.agency, due ? `Due ${due}` : ''].filter(Boolean).join(' · ') || undefined}
+        pipelineId={activePursuitId}
+        rfpText={uploadedRfp?.text || ''}
+        rfpFileName={uploadedRfp?.fileName || ''}
+        saveFileName={uploadedRfp?.fileName || restoredDraftFile || 'untitled RFP'}
+        sections={currentSectionTabs}
+        drafts={drafts}
+        onSectionChange={onEditorSectionChange}
+        onDraftSection={(id) => generateDraft(id as SectionType)}
+        draftingSection={draftLoading}
+        canDraft={!!uploadedRfp?.text?.trim()}
+        draftError={draftError}
+        requirements={compliance.map(c => ({ id: c.id, text: c.requirement, section: c.section, status: c.status }))}
+        onRequirementStatus={(id, status) => updateRequirement(id, { status })}
+        onFindRequirements={uploadedRfp?.text?.trim() ? () => { void generateCompliance(); } : undefined}
+        findingRequirements={complianceLoading}
+        onExportPackage={() => exportProposalPackage()}
+        exportingPackage={exporting}
+        documents={sourceDocuments.map(d => ({ name: d.fileName, pages: d.pageCount }))}
+        onAddDocuments={(files) => { for (const f of files) void handleRfpFile(f); }}
+        addingDocuments={uploading}
+        onRunCheck={() => { void runReferee(); }}
+        checkRunning={refereeRunning}
+        checkResult={refereeResult}
+        checkError={refereeError}
+        onClose={() => setEditorOpen(false)}
+      />
+    );
+  }
+
+  const goHome = () => { startAnotherProposal(); setView('home'); };
+  const pickPursuit = (id: string) => { setSelectedId(id); setLocalPursuitId(id); setView('new'); };
+  const hasSourceChosen = !!activePursuitId || !!uploadedRfp;
+
+  if (view !== 'tools' && !hasSourceChosen) {
+    return view === 'new' ? (
+      <NewProposalStart
+        pursuits={opportunities}
+        uploading={uploading}
+        uploadError={uploadError}
+        onFiles={(files) => { for (const f of files) void handleRfpFile(f); }}
+        onPickPursuit={pickPursuit}
+        onBack={() => setView('home')}
+      />
+    ) : (
+      <ProposalsHome
+        pursuits={opportunities}
+        loading={loading || !pipelineLoaded}
+        lastDraftName={hasAnyDraft ? (restoredDraftFile || 'Your saved draft') : null}
+        onNew={() => setView('new')}
+        onOpenPursuit={pickPursuit}
+        onContinueDraft={() => setEditorOpen(true)}
+        onAllTools={() => setView('tools')}
+      />
+    );
+  }
+
+  if (view !== 'tools') {
+    const due = activePursuit?.response_deadline ? formatDate(activePursuit.response_deadline) : '';
+    return (
+      <NewProposalReady
+        title={activePursuit?.title || uploadedRfp?.fileName || proposalFlowName}
+        subtitle={[activePursuit?.agency, noticeTypeLabel(activePursuit?.notice_type), due ? `Due ${due}` : ''].filter(Boolean).join(' · ') || undefined}
+        documentNames={sourceDocuments.map(d => d.fileName)}
+        documents={sourceDocuments.map(d => ({ name: d.fileName, docId: d.docId }))}
+        samUrl={activePursuit?.notice_id ? `https://sam.gov/opp/${activePursuit.notice_id}/view` : null}
+        onOpenDoc={async (docId) => {
+          // Open the tab first (inside the click) so a popup blocker allows it, then point it at the file.
+          const w = window.open('', '_blank');
+          try {
+            const res = await authedFetch(`/api/app/proposal/doc-download?email=${encodeURIComponent(email || '')}&doc_id=${encodeURIComponent(docId)}`, email);
+            const d = await res.json().catch(() => null);
+            if (d?.url && w) w.location.href = d.url; else w?.close();
+          } catch { w?.close(); }
+        }}
+        loadingDocs={autoLoadStatus === 'loading' || uploading}
+        loadMessage={autoLoadStatus === 'no-docs' || autoLoadStatus === 'error' ? autoLoadMessage : (uploading ? 'Mindy is reading your file…' : autoLoadMessage)}
+        sectionLabels={currentSectionTabs.map(t => t.label)}
+        requirementCount={compliance.length}
+        hasSource={!!uploadedRfp?.text?.trim()}
+        canDraft={canDraftAll}
+        drafting={draftAllLoading}
+        elapsedSec={draftAllElapsedSec}
+        draftError={draftError || uploadError}
+        cancelled={draftAllCancelled}
+        onDraft={() => { void generateAllDrafts(); }}
+        onStop={cancelDraftAll}
+        onOpenEditor={() => setEditorOpen(true)}
+        onAddFiles={(files) => { for (const f of files) void handleRfpFile(f); }}
+        onBack={goHome}
+        onAllTools={() => setView('tools')}
+      />
+    );
+  }
 
   return (
     <div className="p-6 space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
+          <button type="button" onClick={() => setView(hasSourceChosen ? 'new' : 'home')} className="mb-2 text-sm text-muted hover:text-white">
+            ← {hasSourceChosen ? 'Back to the simple view' : 'All proposals'}
+          </button>
           <div className="flex items-center gap-2">
             <h1 className="text-2xl font-bold text-white">Proposal Assist</h1>
             <span className="px-1.5 py-0.5 rounded text-[10px] font-bold tracking-wide bg-purple-500/20 text-purple-300 border border-purple-500/30">
@@ -1658,25 +1865,23 @@ export default function ProposalsPanel({ email, tier, panelContext }: ProposalsP
             A starting draft, not a finished submission — review, edit, and add your own proof before you submit.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          {(activePursuitId || uploadedRfp) && (
-            <button
-              type="button"
-              onClick={startAnotherProposal}
-              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold rounded-lg transition-colors"
-            >
-              Start another
-            </button>
-          )}
+        <div className="flex flex-wrap items-center gap-2">
+          {/* ONE next-step button (Eric 2026-11-17: make the page simpler); the rest lives in More. */}
           <button
-            onClick={loadPipeline}
-            disabled={loading}
-            className="px-4 py-2 bg-surface hover:bg-input disabled:opacity-50 text-ink-soft text-sm rounded-lg transition-colors"
+            type="button"
+            onClick={primaryAction.onClick}
+            disabled={primaryAction.disabled}
+            data-testid="proposal-primary-action"
+            className="px-5 py-2.5 bg-[#006aff] hover:bg-[#0057d1] disabled:opacity-60 text-white text-sm font-semibold rounded-lg transition-colors inline-flex items-center gap-2"
           >
-            {loading ? 'Refreshing...' : 'Refresh Pursuits'}
+            <PenLine className="h-4 w-4" strokeWidth={2} />
+            {primaryAction.label}
           </button>
+          <MoreMenu items={moreMenuItems} />
         </div>
       </div>
+
+      <ProposalStepTracker step={currentStep} onStepClick={goToStep} />
 
       {complianceLoading && (
         <ComplianceMatrixProgress
@@ -1706,6 +1911,17 @@ export default function ProposalsPanel({ email, tier, panelContext }: ProposalsP
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
+              {/* Only a real 32-hex SAM notice id becomes a record link: a pursuit can carry a PIID
+                  (recompete) or a solicitation number, which ?opp= would resolve to some OTHER notice. */}
+              {mapLinkForOpportunity(samNoticeIdFrom(activePursuit.notice_id)) && (
+                <a
+                  href={mapLinkForOpportunity(samNoticeIdFrom(activePursuit.notice_id)) as string}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20"
+                  title="Open this opportunity on the Opportunity Map"
+                >
+                  Open on the map
+                </a>
+              )}
               {activePursuit?.notice_id && (
                 <a
                   href={`https://sam.gov/opp/${activePursuit.notice_id}/view`}
@@ -1734,9 +1950,32 @@ export default function ProposalsPanel({ email, tier, panelContext }: ProposalsP
         </section>
       )}
 
+      {contextAction && actionPursuitMatches && (
+        <div
+          className="rounded-lg border border-purple-500/30 bg-purple-500/10 p-3 text-sm text-purple-100"
+          role="status"
+        >
+          Opened from the map: <span className="font-semibold">{PROPOSAL_ACTION_TARGETS[contextAction].label}</span>.
+          {contextAction === 'submit' && (
+            <> Mindy doesn&apos;t submit for you — walk the final checklist, export the package, then submit on the agency&apos;s portal.</>
+          )}
+          {(!actionDocsSettled || actionScroll === 'waiting') && <> Loading this pursuit&hellip;</>}
+          {actionScroll === 'missing' && (
+            <> That step isn&apos;t available yet for this pursuit — add the solicitation documents below, then it appears.</>
+          )}
+        </div>
+      )}
+
       {staleContextPursuit && (
         <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-100">
           That saved pursuit is no longer available. Choose another live pursuit below, or upload an RFP manually.
+        </div>
+      )}
+
+      {untrackedContextNotice && (
+        <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-100">
+          You haven&apos;t tracked that opportunity yet, so there&apos;s no pursuit to draft against.
+          Track it from the map (or pick a saved pursuit below) and it&apos;ll show up here.
         </div>
       )}
 
@@ -1777,7 +2016,20 @@ export default function ProposalsPanel({ email, tier, panelContext }: ProposalsP
                       const STAGE_RANK: Record<string, number> = { bidding: 0, pursuing: 1, submitted: 2, tracking: 3 };
                       const rank = (o: PipelineOpportunity) => STAGE_RANK[o.stage || 'tracking'] ?? 4;
                       const deadline = (o: PipelineOpportunity) => o.response_deadline ? new Date(o.response_deadline).getTime() : Infinity;
-                      const sorted = [...opportunities].sort((a, b) => rank(a) - rank(b) || deadline(a) - deadline(b));
+                      const allSorted = [...opportunities].sort((a, b) => rank(a) - rank(b) || deadline(a) - deadline(b));
+                      // Pursuits whose response deadline has passed move to a collapsed list at the
+                      // bottom (owner, 2026-12-03). No deadline → stays in the main list.
+                      const { upcoming: sorted, closed: pastDue } = splitByDue(allSorted, (o) => o.response_deadline);
+                      const closedBlock = (rows: PipelineOpportunity[]) => (
+                        <ClosedSection
+                          count={rows.length}
+                          label="Past due"
+                          className="!mt-0 border-t border-surface px-2 py-2"
+                          bodyClassName="mt-1"
+                        >
+                          {rows.map(renderRow)}
+                        </ClosedSection>
+                      );
 
                       const renderRow = (opp: PipelineOpportunity) => {
                         const nt = noticeTypeLabel(opp.notice_type);
@@ -1814,12 +2066,19 @@ export default function ProposalsPanel({ email, tier, panelContext }: ProposalsP
                               <div className="px-3 pt-2 pb-1 text-[10px] uppercase tracking-wider text-slate-600 border-t border-surface">All saved ({rest.length}) — type to search</div>
                             )}
                             {rest.map(renderRow)}
+                            {closedBlock(pastDue)}
                           </>
                         );
                       }
                       const filtered = sorted.filter(matches);
-                      if (filtered.length === 0) return <div className="px-3 py-3 text-xs text-faint">No pursuit matches “{pursuitSearch}”.</div>;
-                      return filtered.map(renderRow);
+                      const filteredPast = pastDue.filter(matches);
+                      if (filtered.length === 0 && filteredPast.length === 0) return <div className="px-3 py-3 text-xs text-faint">No pursuit matches “{pursuitSearch}”.</div>;
+                      return (
+                        <>
+                          {filtered.map(renderRow)}
+                          {closedBlock(filteredPast)}
+                        </>
+                      );
                     })()}
                   </div>
                 </>
@@ -1944,7 +2203,23 @@ export default function ProposalsPanel({ email, tier, panelContext }: ProposalsP
         );
       })()}
 
-      {/* Document Workbench */}
+      {/* Document Workbench — folds to one line once a source is loaded (step 1 done). */}
+      {sourceFolded ? (
+        <section id="proposal-source-document" data-testid="proposal-source-folded" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/[0.06] px-4 py-3">
+          <p className="text-sm text-emerald-300 min-w-0 truncate">
+            <Check className="mr-1.5 inline h-4 w-4" strokeWidth={2.5} />
+            Step 1 done · Mindy has read{' '}
+            <span className="font-semibold">{sourceDocuments.length > 1 ? `${sourceDocuments.length} documents` : (uploadedRfp?.fileName || 'your solicitation')}</span>
+          </p>
+          <button
+            type="button"
+            onClick={() => setSourceExpanded(true)}
+            className="px-3 py-1.5 rounded-lg bg-surface hover:bg-input text-xs text-ink-soft"
+          >
+            Show or add documents
+          </button>
+        </section>
+      ) : (
       <section id="proposal-source-document" className="bg-ground border border-surface rounded-xl p-5">
         {/* Step cue (#55 — Eric: the start screen looked like Open workbench did
             nothing because the docs section sat below it with no relationship).
@@ -1953,7 +2228,10 @@ export default function ProposalsPanel({ email, tier, panelContext }: ProposalsP
         <div className={`mb-4 rounded-lg border px-3 py-2 text-xs ${activePursuitId ? 'border-emerald-500/30 bg-emerald-500/[0.06] text-emerald-300' : 'border-purple-500/30 bg-purple-500/[0.06] text-purple-200'}`}>
           {activePursuitId
             ? '✓ Workbench open — add or extract your documents below, then generate the outputs.'
-            : '② This is your workbench. Pick a pursuit above and click “Open workbench”, or upload a document right here to start — Mindy reads it either way.'}
+            : 'Step 1: pick a pursuit above and click “Open workbench”, or upload a document right here — Mindy reads it either way.'}
+          {driveMode === 'auto' && uploadedRfp && (
+            <button type="button" onClick={() => setSourceExpanded(false)} className="ml-2 underline hover:no-underline">Hide</button>
+          )}
         </div>
         <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
           <div>
@@ -2248,6 +2526,9 @@ export default function ProposalsPanel({ email, tier, panelContext }: ProposalsP
           </div>
         )}
       </section>
+      )}
+
+      <div id="proposal-step-2" className="scroll-mt-4" aria-hidden />
 
       {/* MANUAL MODE — Perplexity-style proposal chat over your uploaded files
           + Vault. You type what you want; Mindy drafts grounded in YOUR docs. */}
@@ -2255,6 +2536,7 @@ export default function ProposalsPanel({ email, tier, panelContext }: ProposalsP
         <ProposalChat
           email={email}
           pipelineId={activePursuitId}
+          opportunity={activePursuit ? { title: activePursuit.title, agency: activePursuit.agency, deadline: activePursuit.response_deadline, noticeId: activePursuit.notice_id } : null}
           rfpText={uploadedRfp?.text || ''}
           rfpFileName={uploadedRfp?.fileName || ''}
           hasVault={!!vaultSummary?.hasIdentity || (vaultSummary?.past_performance ?? 0) > 0 || (vaultSummary?.capabilities ?? 0) > 0}
@@ -2422,7 +2704,7 @@ export default function ProposalsPanel({ email, tier, panelContext }: ProposalsP
               <div className="flex flex-wrap gap-3">
                 <button
                   type="button"
-                  onClick={scrollToReview}
+                  onClick={() => setEditorOpen(true)}
                   className="px-5 py-2.5 text-sm font-semibold rounded-lg bg-purple-600 hover:bg-purple-500 text-white transition-colors"
                 >
                   Review my draft
@@ -3280,7 +3562,7 @@ export default function ProposalsPanel({ email, tier, panelContext }: ProposalsP
 
       {/* Output · Review Checklist + Export */}
       {responseOutputsReady && !isRfqMode && driveMode === 'auto' && (
-        <section className="bg-ground border border-surface rounded-xl p-5">
+        <section id="proposal-final-review-section" className="scroll-mt-24 bg-ground border border-surface rounded-xl p-5">
           <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
             <div>
               <p className="text-xs uppercase tracking-wider text-purple-300 mb-1">Output · Review &amp; Export</p>
@@ -3305,7 +3587,7 @@ export default function ProposalsPanel({ email, tier, panelContext }: ProposalsP
 
           {/* Compliance Referee — independent Claude check (Eric's vision). */}
           {!isLoiResponseMode && (
-            <div className="rounded-xl border border-indigo-500/30 bg-indigo-500/5 p-4 mb-4">
+            <div id="proposal-referee-section" className="scroll-mt-24 rounded-xl border border-indigo-500/30 bg-indigo-500/5 p-4 mb-4">
               <div className="flex items-center justify-between gap-3 mb-2">
                 <div>
                   <h3 className="inline-flex items-center gap-1.5 text-sm font-semibold text-white"><Scale className="h-4 w-4 shrink-0" strokeWidth={2} /> Independent Compliance Check</h3>
@@ -3380,7 +3662,7 @@ export default function ProposalsPanel({ email, tier, panelContext }: ProposalsP
             </ul>
           )}
 
-          <div className="border-t border-surface pt-4 mt-4">
+          <div id="proposal-export-section" className="scroll-mt-24 border-t border-surface pt-4 mt-4">
             <div className="flex flex-wrap items-start justify-between gap-3 mb-3">
               <div className="text-sm text-muted">
                 <p className="text-ink-soft font-medium mb-1">Package will include:</p>

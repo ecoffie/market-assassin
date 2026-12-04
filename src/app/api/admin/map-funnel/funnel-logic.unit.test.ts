@@ -441,12 +441,21 @@ describe('north-star "Opportunities Advanced" — EXECUTION-ONLY', () => {
 });
 
 // PRODUCT INTELLIGENCE aggregation — mirrors the route's marketWins/agencyWins/stateWins + rank().
-interface WonRow { notice_id: string | null; naics_code: string | null; owner_email: string | null; user_email: string | null }
+interface WonRow { id?: string | null; notice_id: string | null; naics_code: string | null; owner_email: string | null; user_email: string | null }
 interface SamRow { department: string | null; sub_tier: string | null; naics_code: string | null; state: string | null }
 // A tiny stand-in for isExcludedFromMetrics (staff domain + a known testimonial address).
-const isExcluded = (email: string) => email.endsWith('@govcongiants.com') || email === 'aj@cypherintel.com';
-function buildProductIntelligence(won: WonRow[], sam: Record<string, SamRow>) {
-  const included = won.filter((r) => !isExcluded((r.owner_email || r.user_email || '').toLowerCase()));
+const isExcluded = (email: string) => email.endsWith('@govcongiants.com') || email === 'fixture-member-1@example.com';
+// wonAt: pipeline id -> won-transition ISO (from pipeline_history where to_stage='won'). sinceIso null = all-time.
+function buildProductIntelligence(won: WonRow[], sam: Record<string, SamRow>, wonAt: Record<string, string> = {}, sinceIso: string | null = null) {
+  const staffOk = won.filter((r) => !isExcluded((r.owner_email || r.user_email || '').toLowerCase()));
+  // WINDOW-SCOPE by the won-transition timestamp. A win with NO history row is undated → excluded + disclosed.
+  let wonUndated = 0;
+  const included = staffOk.filter((r) => {
+    if (!sinceIso) return true;                          // no window → all-time (undated still counts)
+    const at = r.id ? wonAt[r.id] : undefined;
+    if (!at) { wonUndated += 1; return false; }          // pre-trigger win — can't be placed in the window
+    return at >= sinceIso;
+  });
   const marketWins: Record<string, number> = {}, agencyWins: Record<string, number> = {}, stateWins: Record<string, number> = {};
   for (const r of included) {
     const s = r.notice_id ? sam[r.notice_id] : undefined;
@@ -458,7 +467,7 @@ function buildProductIntelligence(won: WonRow[], sam: Record<string, SamRow>) {
     if (state) stateWins[state] = (stateWins[state] || 0) + 1;
   }
   const rank = (m: Record<string, number>) => Object.keys(m).map((key) => ({ key, wins: m[key] })).sort((a, b) => b.wins - a.wins).slice(0, 8);
-  return { grounded: included.length > 0, wonCount: included.length, topMarket: rank(marketWins), topAgency: rank(agencyWins), topState: rank(stateWins) };
+  return { grounded: included.length > 0, windowScoped: sinceIso != null, wonCount: included.length, wonUndated, topMarket: rank(marketWins), topAgency: rank(agencyWins), topState: rank(stateWins) };
 }
 
 describe('product intelligence — grounded in won pursuits ⋈ sam_opportunities', () => {
@@ -507,7 +516,7 @@ describe('product intelligence — grounded in won pursuits ⋈ sam_opportunitie
   it('staff/testimonial won pursuits are EXCLUDED from the aggregation', () => {
     const won: WonRow[] = [
       { notice_id: 'n1', naics_code: '541512', owner_email: 'staff@govcongiants.com', user_email: 'staff@govcongiants.com' }, // staff
-      { notice_id: 'n2', naics_code: '541512', owner_email: 'aj@cypherintel.com', user_email: 'aj@cypherintel.com' },         // testimonial
+      { notice_id: 'n2', naics_code: '541512', owner_email: 'fixture-member-1@example.com', user_email: 'fixture-member-1@example.com' },         // testimonial
       { notice_id: 'n3', naics_code: '236220', owner_email: 'real@customer.com', user_email: 'real@customer.com' },           // real
     ];
     const sam: Record<string, SamRow> = {
@@ -519,6 +528,40 @@ describe('product intelligence — grounded in won pursuits ⋈ sam_opportunitie
     expect(pi.wonCount).toBe(1);                                   // only the real customer counts
     expect(pi.topMarket).toEqual([{ key: '236220', wins: 1 }]);   // staff/testimonial 541512 wins are gone
     expect(pi.topAgency).toEqual([{ key: 'NPS', wins: 1 }]);
+  });
+
+  it('window-scopes by the won-transition timestamp — only wins inside [since, now] count', () => {
+    const won: WonRow[] = [
+      { id: 'p1', notice_id: 'n1', naics_code: '541512', owner_email: 'a@co.com', user_email: 'a@co.com' }, // won 5 days ago
+      { id: 'p2', notice_id: 'n2', naics_code: '541512', owner_email: 'b@co.com', user_email: 'b@co.com' }, // won 100 days ago
+    ];
+    const sam: Record<string, SamRow> = {
+      n1: { department: 'D', sub_tier: 'NAVY', naics_code: '541512', state: 'VA' },
+      n2: { department: 'D', sub_tier: 'NAVY', naics_code: '541512', state: 'VA' },
+    };
+    const wonAt = { p1: '2026-08-01T00:00:00Z', p2: '2026-04-28T00:00:00Z' };
+    const since30d = '2026-07-07T00:00:00Z';                       // p1 inside, p2 outside
+    const pi = buildProductIntelligence(won, sam, wonAt, since30d);
+    expect(pi.windowScoped).toBe(true);
+    expect(pi.wonCount).toBe(1);                                   // only p1 (the 100-day-old win is excluded)
+    expect(pi.wonUndated).toBe(0);                                 // both wins are dated
+    expect(pi.topMarket[0]).toEqual({ key: '541512', wins: 1 });  // NOT wins:2 — the old win did not leak in
+  });
+
+  it('an undated win (no history row) is EXCLUDED from a window + DISCLOSED as wonUndated — never silently kept', () => {
+    const won: WonRow[] = [
+      { id: 'p1', notice_id: 'n1', naics_code: '541512', owner_email: 'a@co.com', user_email: 'a@co.com' }, // dated, in-window
+      { id: 'p2', notice_id: 'n2', naics_code: '236220', owner_email: 'b@co.com', user_email: 'b@co.com' }, // pre-trigger, no wonAt
+    ];
+    const sam: Record<string, SamRow> = {
+      n1: { department: 'D', sub_tier: 'NAVY', naics_code: '541512', state: 'VA' },
+      n2: { department: 'INTERIOR', sub_tier: 'NPS', naics_code: '236220', state: 'CA' },
+    };
+    const wonAt = { p1: '2026-08-01T00:00:00Z' };                  // p2 absent → undated
+    const pi = buildProductIntelligence(won, sam, wonAt, '2026-07-07T00:00:00Z');
+    expect(pi.wonCount).toBe(1);                                   // only the dated in-window win ranks
+    expect(pi.wonUndated).toBe(1);                                 // the pre-trigger win is disclosed, not hidden
+    expect(pi.topMarket).toEqual([{ key: '541512', wins: 1 }]);   // the undated 236220 win is NOT ranked
   });
 });
 
@@ -534,5 +577,110 @@ describe('two-loop split — discovery objects carry NO conversion field; execut
     for (const r of execRows) {
       expect('convFromPrev' in r).toBe(true);     // execution steps DO carry the conversion field
     }
+  });
+});
+
+/**
+ * ── COHORT-ELIGIBLE RETURN RATE ──
+ * Mirrors the returnVisit block in route.ts. The bug this locks out: dividing returners by EVERY
+ * active user, which counts a user who first arrived an hour ago as a failure to return. On
+ * 2026-08-22 (Mindy Day) that reported 9.7% ("return habit is soft") when the true eligible rate
+ * was 20.5% — 54% of the window was too new to have returned at all.
+ *
+ *     No opportunity to return ≠ churn.
+ */
+const DAY_MS = 86_400_000;
+
+interface ActivityRow { user_email: string; created_at: string }
+
+function computeReturnVisit(rows: ActivityRow[], now: number, eligibilityMs = DAY_MS) {
+  const dayKey = (iso: string) => iso.slice(0, 10);
+  const activeDays: Record<string, Set<string>> = {};
+  const firstSeen: Record<string, number> = {};
+  for (const r of rows) {
+    const e = r.user_email.toLowerCase();
+    (activeDays[e] ||= new Set()).add(dayKey(r.created_at));
+    const ts = Date.parse(r.created_at);
+    if (Number.isFinite(ts) && (firstSeen[e] === undefined || ts < firstSeen[e])) firstSeen[e] = ts;
+  }
+  const cutoff = now - eligibilityMs;
+  const all = Object.keys(activeDays);
+  const eligible = all.filter((e) => (firstSeen[e] ?? Infinity) <= cutoff);
+  const returners = eligible.filter((e) => {
+    const first = dayKey(new Date(firstSeen[e]).toISOString());
+    for (const d of activeDays[e]) if (d > first) return true;
+    return false;
+  });
+  return {
+    activeUsers: all.length,
+    eligibleUsers: eligible.length,
+    pendingUsers: all.length - eligible.length,
+    returners: returners.length,
+    returnRate: eligible.length > 0 ? Math.round((returners.length / eligible.length) * 1000) / 10 : null,
+  };
+}
+
+describe('cohort-eligible return rate', () => {
+  const NOW = Date.parse('2026-08-23T12:00:00.000Z');
+  const iso = (msAgo: number) => new Date(NOW - msAgo).toISOString();
+
+  it('excludes users too new to have returned, rather than scoring them as failures', () => {
+    const rows: ActivityRow[] = [
+      // Eligible + returned: first seen 3d ago, active again 1d ago.
+      { user_email: 'returner@x.com', created_at: iso(3 * DAY_MS) },
+      { user_email: 'returner@x.com', created_at: iso(1 * DAY_MS) },
+      // Eligible, never came back.
+      { user_email: 'oneanddone@x.com', created_at: iso(3 * DAY_MS) },
+      // PENDING: arrived an hour ago — cannot have returned.
+      { user_email: 'brandnew@x.com', created_at: iso(3_600_000) },
+      { user_email: 'alsonew@x.com', created_at: iso(3_600_000) },
+    ];
+    const r = computeReturnVisit(rows, NOW);
+    expect(r.activeUsers).toBe(4);
+    expect(r.eligibleUsers).toBe(2);
+    expect(r.pendingUsers).toBe(2);
+    expect(r.returners).toBe(1);
+    expect(r.returnRate).toBe(50); // 1 of 2 eligible — NOT 25% (1 of 4 active)
+  });
+
+  it('the Mindy Day shape: a launch cohort must not drag the rate down', () => {
+    const rows: ActivityRow[] = [];
+    // 10 established users, 4 of whom returned.
+    for (let i = 0; i < 10; i++) {
+      rows.push({ user_email: `old${i}@x.com`, created_at: iso(10 * DAY_MS) });
+      if (i < 4) rows.push({ user_email: `old${i}@x.com`, created_at: iso(2 * DAY_MS) });
+    }
+    // 90 users who all arrived 2 hours ago.
+    for (let i = 0; i < 90; i++) rows.push({ user_email: `new${i}@x.com`, created_at: iso(7_200_000) });
+
+    const r = computeReturnVisit(rows, NOW);
+    expect(r.activeUsers).toBe(100);
+    expect(r.eligibleUsers).toBe(10);
+    expect(r.pendingUsers).toBe(90);
+    expect(r.returnRate).toBe(40); // the real signal
+    // The old formula would have said 4/100 = 4% and called the habit broken.
+    expect(Math.round((r.returners / r.activeUsers) * 1000) / 10).toBe(4);
+  });
+
+  it('returns null (not 0%) when every user is too new to be eligible', () => {
+    const rows: ActivityRow[] = [
+      { user_email: 'a@x.com', created_at: iso(3_600_000) },
+      { user_email: 'b@x.com', created_at: iso(1_800_000) },
+    ];
+    const r = computeReturnVisit(rows, NOW);
+    expect(r.eligibleUsers).toBe(0);
+    expect(r.returnRate).toBeNull(); // 0% would be a lie the morning after a launch
+    expect(r.pendingUsers).toBe(2);
+  });
+
+  it('same-day repeat activity is not a return', () => {
+    const rows: ActivityRow[] = [
+      { user_email: 'busy@x.com', created_at: '2026-08-20T09:00:00.000Z' },
+      { user_email: 'busy@x.com', created_at: '2026-08-20T17:00:00.000Z' },
+    ];
+    const r = computeReturnVisit(rows, NOW);
+    expect(r.eligibleUsers).toBe(1);
+    expect(r.returners).toBe(0);
+    expect(r.returnRate).toBe(0); // genuinely 0 — eligible, had the chance, did not return
   });
 });

@@ -30,10 +30,32 @@ describe('map clustering — source assertions', () => {
     expect(route).toContain('function mkClusterBubble(');
   });
 
-  it('has a zoom THRESHOLD gate — clusters below, individuals at/above', () => {
-    expect(route).toContain('var CLUSTER_MAX_ZOOM=7;');
-    // above the threshold every placed row is an individual pin (clustering off)
+  it('Zillow pin tiers: no pins below PIN_DOT_ZOOM, dots until PIN_TAG_ZOOM, clustering off', () => {
+    // ⚠️ CHANGED 2026-08-15 (Eric: "make the map pins denser so it doesn't look empty").
+    // The thresholds are now EMBED-AWARE. In the interactive map they stay 0 — the Zillow
+    // overlapping-dots model chosen on 08-12 is untouched. In the FRONT-PAGE EMBED clustering is
+    // ON, because the overlapping-dots model assumes the dots are SPREAD and here they are not:
+    // measured, the embed loads 600 real opportunities that collapse onto 76 coordinates, with
+    // 403 of them (67%) stacked on ONE pixel over Columbus OH — DLA parts buys that carry no
+    // place-of-performance (397 of 400 sampled have pop_state NULL), so the depot coordinate is
+    // the only honest one available. 600 live opportunities rendered as ~35 visible dots and the
+    // market read as dead. A "403" bubble states what the stack means; an invisible pile does not.
+    // REVERSED 2026-08-16 (Eric: "we agreed to remove clusters" — the embed too). The measurement
+    // above is kept as the record of what that trade COSTS: without a bubble those 403 stacked
+    // pins are one indistinguishable dot again. Eric chose the dots, knowing that.
+    expect(route).toMatch(/var CLUSTER_MAX_ZOOM\s*=\s*0\s*;/);
+    expect(route).toContain("var REGIONAL_ZOOM=0;");
+    // The embed must actually set the flag, and BEFORE the pin script reads it.
+    expect(route).toContain("window.__EMBED_CLUSTER__=1;");
+    expect(route).toContain('var PIN_DOT_ZOOM=(_EMBCL?0:5);');
+    expect(route).toContain('var PIN_TAG_ZOOM=10;');
+    expect(route).toContain('function pinTooFar(');
+    expect(route).toContain('function pinFace(');
     expect(route).toContain("if(z>=CLUSTER_MAX_ZOOM||!map||!map.project){out.singles=placed;return out;}");
+    const tmpl = readFileSync(join(__dirname, 'template.html'), 'utf8');
+    expect(tmpl).toContain('id="zoomHint"');
+    expect(tmpl).toContain('Zoom in to see opportunities');
+    expect(tmpl).toContain('pinTooFar(map)');
   });
 
   it('label is ENTITY-AWARE — Opportunities+$ vs Contractors/Agencies', () => {
@@ -133,23 +155,31 @@ describe('map clustering — eval on fake rows', () => {
     { sol: 'd', lat: 38.88, lng: -77.01, src: 'RECOMPETE', valueNum: 40_000_000, value: '$40M' },
   ];
 
-  it('LOW zoom collapses a dense group into ONE plural bubble', () => {
-    const { clusters, singles } = H.clusterRows(dc, fakeMap(4), 64);
-    expect(clusters.length).toBe(1);
-    expect(clusters[0].count).toBe(4);
-    expect(singles.length).toBe(0);
+  it('clustering is OFF at every zoom — overlapping dots, not count-bubbles (Zillow)', () => {
+    const far = H.clusterRows(dc, fakeMap(4), 64);
+    expect(far.clusters.length).toBe(0);
+    expect(far.singles.length).toBe(dc.length);
+    const mid = H.clusterRows(dc, fakeMap(6), 64);
+    expect(mid.clusters.length).toBe(0);
+    expect(mid.singles.length).toBe(dc.length);
   });
 
-  it('opportunity label = "N Opportunities · $sum" (sum via NUMERIC fields = $60M)', () => {
-    const { clusters } = H.clusterRows(dc, fakeMap(4), 64);
-    const label = H.clusterLabel(clusters[0].members, 'opps');
+  it('pinTooFar hides pins at country zoom (Zillow "Zoom in to see homes")', () => {
+    expect(H.PIN_DOT_ZOOM).toBe(5);
+    expect(H.pinTooFar(fakeMap(4.5))).toBe(true);  // CONUS boot
+    expect(H.pinTooFar(fakeMap(5))).toBe(false);   // regional → dots
+  });
+
+  it('opportunity label helper still sums NUMERIC fields = $60M (kept for a future toggle)', () => {
+    const label = H.clusterLabel(dc, 'opps');
     expect(label).toMatch(/^4 Opportunities · \$60M$/);
   });
 
-  it('centroid = the members\' average lat/lng (honest, never fabricated)', () => {
-    const { clusters } = H.clusterRows(dc, fakeMap(4), 64);
-    const avgLat = dc.reduce((s, m) => s + m.lat, 0) / dc.length;
-    expect(Math.abs(clusters[0].lat - avgLat)).toBeLessThan(1e-9);
+  it('pinFace is a DOT below PIN_TAG_ZOOM=10 and a $ tag only when close in', () => {
+    expect(H.PIN_TAG_ZOOM).toBe(10);
+    expect(H.pinFace(dc[0], fakeMap(6))).toBe('');  // regional → dot
+    expect(H.pinFace(dc[0], fakeMap(9))).toBe('');  // still a dot (Zillow Midwest)
+    expect(H.pinFace(dc[0], fakeMap(10))).toMatch(/^\$/); // neighborhood → value tag
   });
 
   it('HIGH zoom (>= threshold) renders every placed row as an individual — clustering OFF', () => {
@@ -166,27 +196,23 @@ describe('map clustering — eval on fake rows', () => {
       { lat: 40.3, lng: -75, src: 'OPEN', est: 1 },
       { lat: 40.3005, lng: -75.0005, src: 'OPEN', est: 2 },
     ];
-    const { clusters } = H.clusterRows(open2, fakeMap(4), 64);
-    expect(H.clusterColor(clusters[0].members, 'opps')).toBe('#22a06b');
+    expect(H.clusterColor(open2, 'opps')).toBe('#22a06b');
   });
 
   it('network label = "N Contractors · M Agencies", zero-segment dropped', () => {
     const net: any[] = [];
     for (let i = 0; i < 23; i++) net.push({ lat: 38.9 + i * 1e-5, lng: -77, ctype: 'companies', won: 1_000_000 });
     for (let i = 0; i < 7; i++) net.push({ lat: 38.9 + i * 1e-5, lng: -77, ctype: 'buyers' });
-    const { clusters } = H.clusterRows(net, fakeMap(4), 64);
-    const label = H.clusterLabel(clusters[0].members, 'network');
-    expect(label).toBe('23 Contractors · 7 Agencies');
+    expect(H.clusterLabel(net, 'network')).toBe('23 Contractors · 7 Agencies');
 
     const compOnly = [
       { lat: 40.3, lng: -75, ctype: 'companies', won: 1 },
       { lat: 40.30001, lng: -75, ctype: 'companies', won: 1 },
     ];
-    const c2 = H.clusterRows(compOnly, fakeMap(4), 64);
-    expect(H.clusterLabel(c2.clusters[0].members, 'network')).toBe('2 Contractors'); // no "0 Agencies"
-    expect(H.clusterColor(c2.clusters[0].members, 'network')).toBe('#7c3aed'); // network = purple brand hue
+    expect(H.clusterLabel(compOnly, 'network')).toBe('2 Contractors'); // no "0 Agencies"
+    expect(H.clusterColor(compOnly, 'network')).toBe('#7c3aed'); // network = purple brand hue
     // buyers-majority is STILL purple — one brand color per map, entity mix lives in the filter
-    expect(H.clusterColor(clusters[0].members, 'network')).toBe('#7c3aed');
+    expect(H.clusterColor(net, 'network')).toBe('#7c3aed');
   });
 
   it('circle FACE shows the count only; diameter scales with count (Google/Zillow density)', () => {

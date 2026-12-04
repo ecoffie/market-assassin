@@ -20,6 +20,13 @@ export interface CreditPackage {
   label: string;
   /** Stripe payment-link URL — the dashboard Buy button appends ?client_reference_id=<email>. */
   checkoutUrl: string;
+  /**
+   * Stripe PRICE id. Required for server-created Checkout Sessions, which are the only
+   * way a purchase can carry attempt attribution (payment LINKS do not forward query
+   * params, so `?attempt=` never reaches the webhook). Its absence is why /api/mcp/checkout
+   * returned 400 for `refill` while working for subscription plans.
+   */
+  priceId?: string;
 }
 
 /**
@@ -27,14 +34,18 @@ export interface CreditPackage {
  * metadata `type=mcp_credit_topup` + `package=refill`; the webhook grants credits
  * SERVER-SIDE from the package id (never a raw credits number).
  *
- * Locked model (2026-07-19): ONE premium "ran out mid-month" valve — 500 cr / $119
- * (~$0.238/cr, the priciest per-credit in the whole ladder ON PURPOSE, so it never
- * undercuts subscribing). Also the SKU auto-recharge draws from. Product/link/price
+ * Locked model (2026-07-19): ONE premium "ran out mid-month" valve at $119. It launched
+ * at 500 cr; since Phase 3 (2026-09-15) it grants 1,000 cr (~$0.119/cr). Also the SKU auto-recharge draws from. Product/link/price
  * created live 2026-07-19; the 4 legacy top-ups ($79/300, $149/700, $99/5,000, $49/2,000)
  * were ARCHIVED in Stripe the same pass (prices + payment links deactivated).
  */
 export const CREDIT_PACKAGES: readonly CreditPackage[] = [
-  { id: 'refill', credits: 500, usd: 119, label: 'Top-up — 500 credits', checkoutUrl: 'https://buy.stripe.com/cNiaEYff8bfk8pfetifnO11' },
+  // PHASE 3 (Eric, 2026-09-15): $119 buys 1,000 credits. Price UNCHANGED; the pack
+  // doubled. Credits are non-expiring and preserved through renewal — enforced by the
+  // purchased/allowance pool split, not by copy.
+  { id: 'refill', credits: 1000, usd: 119, label: 'Top-up — 1,000 credits',
+    priceId: 'price_1UFvuQK5zyiZ50PBga7mejqu',
+    checkoutUrl: 'https://buy.stripe.com/28EfZi5Ey97cgVL3OEfnO15' },
 ] as const;
 
 const BY_ID = new Map(CREDIT_PACKAGES.map((p) => [p.id, p]));
@@ -43,6 +54,21 @@ const BY_ID = new Map(CREDIT_PACKAGES.map((p) => [p.id, p]));
  * Credits for a package id, or null if unknown. Returning null (not a default) is the
  * tamper guard: an unrecognized/forged `package` grants NOTHING.
  */
+/**
+ * Credits for a HISTORICAL price id. Fulfilment resolves by the price the customer
+ * actually bought, so a session created against the old 500-credit price still grants
+ * 500 after the pack becomes 1,000. Resolving by the current package config instead
+ * would retroactively re-price completed purchases.
+ */
+const CREDITS_BY_PRICE_ID: Readonly<Record<string, number>> = {
+  price_1TuxArK5zyiZ50PB6WvZ7ZT2: 500,   // retired 2026-09-15; old sessions still fulfil
+  price_1UFvuQK5zyiZ50PBga7mejqu: 1000,  // Phase 3 — $119 / 1,000 credits
+};
+
+export function creditsForPriceId(priceId: string | null | undefined): number | null {
+  return priceId && priceId in CREDITS_BY_PRICE_ID ? CREDITS_BY_PRICE_ID[priceId] : null;
+}
+
 export function creditsForPackage(packageId: string | null | undefined): number | null {
   const p = packageId ? BY_ID.get(packageId) : undefined;
   return p ? p.credits : null;
@@ -50,16 +76,58 @@ export function creditsForPackage(packageId: string | null | undefined): number 
 
 /**
  * Credits included with an active Pro ($149/mo) subscription, granted monthly.
- * Set to 250 (GOS Decision #015, 2026-07-19). This is a TASTE, not a bundle: ≈2–3 flagship
- * runs (a proposal/report ≈100 cr), then the wall → the user buys the separate $99/500 MCP
- * product. Deliberately BELOW the $99/500 MCP entry so it can't substitute for it. Was 1,500.
- * ⚠️ Env-overridable: if MCP_PRO_MONTHLY_CREDITS is set in Vercel it WINS over this default —
- * update it to 250 (or unset it) or Pro silently keeps the old amount.
+ * **1,500 (Eric, 2026-09-08).** Was 250.
+ *
+ * ── THE GOVERNING STRATEGY CHANGED. This is not a tuning tweak. ──────────────
+ * OLD (GOS #015, 2026-07-19): MCP inside Mindy is a TASTE — ≈2–3 flagship runs, then
+ * a wall, so the user buys the separate $99/500 MCP product. 250 was set deliberately
+ * BELOW the standalone entry so it could not substitute for it.
+ *
+ * NEW (2026-09-08): normal interactive MCP use is an INCLUDED way to use Mindy —
+ * "Mindy everywhere". A subscriber should not feel they bought two products to use
+ * Mindy through the web app and a supported AI assistant. Standalone MCP is being
+ * re-aimed at high-volume / developer / machine / external-agent use and is NOT
+ * redesigned here; its packages and prices are untouched.
+ *
+ * ⚠️ CONSEQUENCE, stated plainly: at $149/1,500 the bundled rate is ~$0.099/credit vs
+ * the standalone Entry $99/500 = $0.198. Bundled is now the CHEAPER per-credit path,
+ * which INVERTS the old two-product split. `tier-credits.unit.test.ts` asserted that
+ * invariant; it is rewritten to pin the new strategy rather than silently edited, so
+ * the reversal is a recorded decision instead of a test someone made go green.
+ *
+ * Sizing evidence (measured 2026-09-08, non-staff paying MCP users, n=18 across 30
+ * user-months): interactive consumption P50 135 · P90 795 · P95 925. Reconstructing
+ * SUPPRESSED demand from `rejected_no_credits` attempts priced at their historical
+ * rates lifts the observed max to 1,100. 1,500 sits above every observed and every
+ * reconstructed user-month. It is a fair-use boundary, not a headline number.
+ * ⚠️ That evidence is CENSORED — nobody was permitted past the old wall, so it bounds
+ * observed intent and does not prove sufficiency.
+ *
+ * CUSTOMER-FACING: do NOT headline "1,500 credits". Credits stay the internal
+ * fair-use/resource accounting mechanism; the customer concept is "MCP included".
+ *
+ * ⚠️ Env-overridable: if MCP_PRO_MONTHLY_CREDITS is set in Vercel it WINS over this
+ * default. Verified 2026-09-08 that it is NOT set in any environment (both by
+ * `vercel env ls` and by live read-back of /api/mcp/catalog). If it is ever set,
+ * update it too or Pro silently keeps the old amount.
  */
 export const PRO_MONTHLY_CREDITS = Math.max(
   0,
-  Number(process.env.MCP_PRO_MONTHLY_CREDITS ?? '250') || 0,
+  Number(process.env.MCP_PRO_MONTHLY_CREDITS ?? '1500') || 0,
 );
+
+/**
+ * One-time upgrade bonus: 1,000 credits on a person's FIRST paid Pro/Team payment (owner,
+ * 2026-11-18: "give the free members incentive to upgrade, 1000 credits — give the trial members
+ * the same incentive"; was +500 for ending a trial early, 2026-11-13). Covers a free member who
+ * upgrades, a trial that pays early, and a trial that converts at day 14. Granted by the Stripe
+ * webhook from the paid invoice, once per email, never on a renewal
+ * (src/lib/mcp/trial-upgrade-bonus.ts). Ledger reason `upgrade_bonus` (promotional, does not
+ * reset the ChatGPT attribution window — see grant-reasons.ts).
+ */
+export const UPGRADE_BONUS_CREDITS = 1000;
+/** The trial "Upgrade now" offer shows the same bonus. */
+export const TRIAL_UPGRADE_BONUS_CREDITS = UPGRADE_BONUS_CREDITS;
 
 /**
  * Credits included with an active Team ($499/mo) subscription, granted monthly.
@@ -85,10 +153,37 @@ export const PRO_MONTHLY_CREDITS = Math.max(
  * ⚠️ Env-overridable: MCP_TEAM_MONTHLY_CREDITS wins over this default if set in
  * Vercel. Not set in production as of 2026-08-02 (verified), so this default applies.
  */
+// 2026-11-12: raised to 7,000 shared (owner decision, with the Fyxer-style pricing page).
+// 2026-11-27: 7,500 shared, so the 5-user Team plan matches 5 seats x 1,500 (team-seat-plans.ts).
 export const TEAM_MONTHLY_CREDITS = Math.max(
   0,
-  Number(process.env.MCP_TEAM_MONTHLY_CREDITS ?? '1000') || 0,
+  Number(process.env.MCP_TEAM_MONTHLY_CREDITS ?? '7500') || 0,
 );
+
+/**
+ * POOLED (multi-seat) plan configuration — tasks/PRD-pooled-team-credits.md.
+ *
+ * A credit pool is a capability of ANY subscription configured with more than one seat
+ * (Eric, 2026-09-29) — not of one price. These are the DEFAULTS a newly provisioned
+ * organization receives; the live values are stored on the organization
+ * (`seat_limit`, `pool_monthly_credits`) so a negotiated deal (e.g. a 2-seat Growth
+ * subscription) is configured per org via the admin provisioning endpoint.
+ *
+ * ⚠️ NOT TARGET PRICING. Team is seeded with today's economics (5 seats, the
+ * TEAM_MONTHLY_CREDITS allowance) only so existing behaviour is unchanged when a pool
+ * replaces the personal grant. Eric explicitly rejected 1,000 credits / 5 seats as the
+ * target; the seat-and-credit pricing proposal comes back to him before any public
+ * pricing change, and changing a number here is that change.
+ *
+ * A plan absent from this map is single-seat by default (no pool) until configured.
+ */
+export interface PooledPlanDefault {
+  seats: number;
+  monthlyCredits: number;
+}
+export const POOLED_PLAN_DEFAULTS: Readonly<Record<string, PooledPlanDefault>> = {
+  team: { seats: 5, monthlyCredits: TEAM_MONTHLY_CREDITS },
+};
 
 /**
  * Internal team (Eric, Branden, the dev team) monthly comp allowance — deliberately HIGH so
@@ -174,36 +269,69 @@ export const SUBSCRIPTION_PLANS: readonly SubscriptionPlan[] = [
   {
     id: 'mid',
     label: 'Mid',
-    creditsPerMonth: 1500,
+    // 1,500 -> 2,000 (Eric, 2026-09-15). At 1,500 Mid had no defensible buyer: app Pro
+    // gives the same 1,500 for $149 WITH the whole application, so a $249 credit-only
+    // plan at equal capacity was dominated. 2,000 is the smallest quantity that clears it.
+    // 2,000 -> 3,000 (Eric, 2026-11-13). Price and Stripe price ids UNCHANGED; the grant is
+    // resolved by price id from this file, so this raises renewals for current Mid
+    // subscribers too (an increase, never a cut). The Stripe product description must be
+    // updated to match in the dashboard; it is display-only and grants nothing.
+    creditsPerMonth: 3000,
     monthly: {
       priceId: 'price_1TuxApK5zyiZ50PBPV40eCvG',
       usd: 249,
-      credits: 1500,
+      credits: 3000,
       checkoutUrl: 'https://buy.stripe.com/8x29AUgjcfvA5d30CsfnO0Z',
     },
     annual: {
       priceId: 'price_1TuyGyK5zyiZ50PBaBguu8be',
       usd: 2490, // 2 months free vs $249/mo
       usdPerMonth: 208,
-      credits: 18000, // 12× upfront
+      credits: 36000, // 12× upfront (3,000/mo)
       checkoutUrl: 'https://buy.stripe.com/bJeeVeaYSgzE8pf2KAfnO13',
+    },
+  },
+  {
+    // NEW 2026-09-15 (Eric). The missing middle: nothing existed between Mid ($208/mo
+    // annual equivalent) and Agency ($833). A buyer needing ~3,500/mo had to overbuy
+    // Agency at 2.5x the price. Sized so the step UP matches the step IN: +1,500 credits
+    // for +$150 at both rungs, so upgrading never buys a worse deal.
+    id: 'growth',
+    label: 'Growth',
+    // 3,500 -> 5,000 (Eric, 2026-11-13). Price + price ids unchanged; see the Mid note.
+    creditsPerMonth: 5000,
+    monthly: {
+      priceId: 'price_1UG0qlK5zyiZ50PBQLTBrEAV',
+      usd: 399,
+      credits: 5000,
+      checkoutUrl: 'https://buy.stripe.com/3cI9AU3wq3MS5d3clafnO16',
+    },
+    annual: {
+      priceId: 'price_1UG0qlK5zyiZ50PBkT40I5mP',
+      usd: 3990, // 2 months free vs $399/mo
+      usdPerMonth: 333,
+      credits: 60000, // 12× upfront (5,000/mo)
+      checkoutUrl: 'https://buy.stripe.com/fZufZiff80AGcFvdpefnO17',
     },
   },
   {
     id: 'agency',
     label: 'Agency',
-    creditsPerMonth: 8000,
+    // 8,000 -> 10,000 (Eric, 2026-09-15). At 8,000 Agency sat at 12.49c/credit — a WORSE
+    // rate than the tier below it, so the top of the ladder had the second-worst price per
+    // credit. 10,000 puts it at 9.99c so the highest-volume tier earns the best rate.
+    creditsPerMonth: 10000,
     monthly: {
       priceId: 'price_1TuxAqK5zyiZ50PBJUdzoobH',
       usd: 999,
-      credits: 8000,
+      credits: 10000,
       checkoutUrl: 'https://buy.stripe.com/8x2eVe1oi6Z434VdpefnO10',
     },
     annual: {
       priceId: 'price_1TuyGzK5zyiZ50PBkxhPLK5J',
       usd: 9990, // 2 months free vs $999/mo
       usdPerMonth: 833,
-      credits: 96000, // 12× upfront
+      credits: 120000, // 12× upfront (10,000/mo)
       checkoutUrl: 'https://buy.stripe.com/4gM00k6IC0AGcFvetifnO14',
     },
   },

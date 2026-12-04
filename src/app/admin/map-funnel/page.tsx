@@ -22,7 +22,7 @@
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 
-interface DiscoveryStep { step: string; label: string; users: number; events: number; ofPrev: number | null; ofTop: number | null }
+interface DiscoveryStep { step: string; label: string; users: number; events: number; ofMapOpen: number | null; reachableOffMap: boolean }
 interface ExecStep { step: string; label: string; users: number; events: number; convFromPrev: number | null; convFromTop: number | null }
 interface StrategyCombo { combo: string; strands: string[]; users: number; applies: number }
 interface StrandPop { strand: string; users: number }
@@ -31,12 +31,32 @@ interface AlertToMap { capturable: boolean; instrumented: boolean; alertOpeners:
 interface CardsToListing { instrumented: boolean; impressions: number; listingOpens: number; ratio: number | null }
 interface NorthStarStep { step: string; label: string; users: number }
 interface WinRank { key: string; wins: number }
-interface ProductIntelligence { grounded: boolean; wonCount: number; topMarket: WinRank[]; topAgency: WinRank[]; topState: WinRank[] }
+interface ProductIntelligence { grounded: boolean; windowScoped: boolean; wonCount: number; wonUndated: number; topMarket: WinRank[]; topAgency: WinRank[]; topState: WinRank[] }
 interface NotMeasurable { metric: string; needs: string }
+interface EmailMapClicker { email: string; clicks: number; lastClickAt: string; reachedMap: boolean }
+interface EmailMapConverter {
+  windowDays: number; clicks: number; clickers: number; mapReached: number;
+  clickToReachRate: number | null; recentClickers: EmailMapClicker[];
+}
+// ── The Intelligence layer (Market Intelligence redesign 2026-08-07) ──
+interface Priority { level: 'go' | 'watch' | 'stop'; title: string; body: string; rec: string }
+interface PulseSignal { key: string; label: string; sub: string; delta: string | null; dir: 'up' | 'down' | 'flat' | null }
+interface MarketPulse { grounded: boolean; windowDays: number; signals: PulseSignal[]; error: string | null }
+interface DecisionConfidence {
+  deciders: number; deep: number; considered: number; shallow: number;
+  deepPct: number | null; consideredPct: number | null; shallowPct: number | null;
+}
+interface OpportunityQuality { topStrands: { strand: string; clicks: number }[]; winningMarkets: WinRank[]; grounded: boolean }
+
 interface FunnelData {
   ok: boolean; windowDays: number; instrumented: boolean; totalMapEvents: number; funnelReachedEvents: number;
+  todaysPriorities: Priority[];
+  marketPulse: MarketPulse;
+  decisionConfidence: DecisionConfidence;
+  opportunityQuality: OpportunityQuality;
+  emailMapConverter: EmailMapConverter;
   discovery: {
-    returnVisit: { activeUsers: number; returners: number; returnRate: number | null; medianActiveDays: number | null };
+    returnVisit: { activeUsers: number; eligibleUsers: number; pendingUsers: number; returners: number; returnRate: number | null; eligibilityHours: number; medianActiveDays: number | null };
     dailyActive: { today: number | null; avg: number | null; trend: { date: string; users: number }[]; latestDay: string | null };
     engagement: {
       listingsOpened: { users: number; events: number };
@@ -79,6 +99,11 @@ const nfmt = new Intl.NumberFormat('en-US');
 const pct = (v: number | null) => (v == null ? 'no data yet' : `${v}%`);
 // A metric that is genuinely unmeasured (null) reads "no data yet", never a fabricated 0.
 const numOrNA = (v: number | null) => (v == null ? '—' : nfmt.format(v));
+// Short date for the per-person ledger (e.g. "Aug 5"). Invalid/empty → em-dash, never a fake date.
+const shortDate = (iso: string) => {
+  const t = Date.parse(iso);
+  return Number.isNaN(t) ? '—' : new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).format(new Date(t));
+};
 
 export default function MapFunnelDashboard() {
   const [checking, setChecking] = useState(true);
@@ -161,15 +186,22 @@ export default function MapFunnelDashboard() {
   const execSteps = exec?.steps ?? [];
   const execTop = execSteps[0]?.users ?? 0;
   const trendMax = disc ? Math.max(1, ...disc.dailyActive.trend.map((t) => t.users)) : 1;
+  // Today vs the window average. A large multiple means the average spans a step-change and so
+  // describes neither side of it — surfaced so the comparison is read as two populations, not one.
+  const dauMultiple =
+    disc && disc.dailyActive.today != null && disc.dailyActive.avg != null && disc.dailyActive.avg > 0
+      ? Math.round((disc.dailyActive.today / disc.dailyActive.avg) * 10) / 10
+      : null;
 
   return (
     <Shell>
       {/* Header */}
       <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginBottom: 20 }}>
         <div>
-          <div style={S.eyebrow}>Mission Control · {today}</div>
-          <h1 style={S.h1}>Mission Control &mdash; Discover · Decide · Pursue · Build · Win</h1>
-          <div style={{ fontSize: 13, color: '#94a3b8', marginTop: 4, maxWidth: 720 }}>What should we improve today so contractors make better decisions tomorrow?</div>
+          <a href="/admin/dashboard" style={{ fontSize: 12, color: '#64748b', textDecoration: 'none', display: 'inline-block', marginBottom: 4 }}>&larr; Operations (ops &amp; access)</a>
+          <div style={S.eyebrow}>Mindy · Mission Control · {today}</div>
+          <h1 style={S.h1}>Market Intelligence</h1>
+          <div style={{ fontSize: 13, color: '#94a3b8', marginTop: 4, maxWidth: 720 }}>The procurement discovery observatory. What should we improve today so contractors make better decisions tomorrow? (Business ops &amp; access live in Operations.)</div>
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <div style={{ display: 'flex', gap: 2, background: '#0f172a', border: '1px solid #1e293b', borderRadius: 8, padding: 2 }}>
@@ -191,6 +223,84 @@ export default function MapFunnelDashboard() {
         </div>
       )}
 
+      {/* ═══ THE INTELLIGENCE LAYER (renders as soon as data is present) ═══ */}
+      {data && (
+        <>
+          {/* 1 · TODAY'S PRIORITIES — the "Head of Product" read (grounded, rule-based). */}
+          {data.todaysPriorities.length > 0 && (
+            <div style={{ background: 'linear-gradient(160deg,#131b28,#0b1120)', border: '1px solid #2a3547', borderRadius: 14, padding: '18px 20px', marginBottom: 18, boxShadow: '0 18px 44px rgba(0,0,0,.4)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 9, marginBottom: 14 }}>
+                <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#f5a623', boxShadow: '0 0 10px rgba(245,166,35,.5)' }} />
+                <div style={{ fontSize: 15, fontWeight: 700, color: '#f1f5f9' }}>Today&apos;s Priorities</div>
+                <div style={{ marginLeft: 'auto', fontSize: 12, color: '#64748b' }}>what the team should work on today</div>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {data.todaysPriorities.map((p, i) => <PriorityItem key={i} p={p} />)}
+              </div>
+            </div>
+          )}
+
+          {/* 2 · TODAY IN THE MARKET — the Bloomberg desk read (grounded in cached SAM/recompete). */}
+          {data.marketPulse.grounded && (
+            <div style={{ marginBottom: 18 }}>
+              <SectionHead kicker="Today in the Market" title="The desk read — what moved in federal procurement" sub="Live signals from our cached opportunity + recompete data. Grounded, not a guess." />
+              <div style={{ background: '#0b1120', border: '1px solid #1e293b', borderRadius: 14, overflow: 'hidden' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '11px 16px', borderBottom: '1px solid #1e293b', background: '#0f172a' }}>
+                  <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#3ecf8e', boxShadow: '0 0 8px #3ecf8e' }} />
+                  <span style={{ fontSize: 12, fontWeight: 700, color: '#cbd5e1', letterSpacing: '.04em' }}>Live signals · last {data.marketPulse.windowDays} days</span>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(300px,1fr))' }}>
+                  {data.marketPulse.signals.map((s) => <PulseRow key={s.key} s={s} />)}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* 3 · DECISION CONFIDENCE + OPPORTUNITY QUALITY — decision-native measures. */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(320px,1fr))', gap: 16, marginBottom: 4 }}>
+            <Card title="Decision Confidence" sub="Of contractors who opened a listing, how deep did they go? Measure decisions, not clicks.">
+              {data.decisionConfidence.deciders === 0 ? (
+                <Empty>No listing-openers in this window yet — no decision depth to compute.</Empty>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+                  <ConfRow label="Deep · reached save/pursuit" pct={data.decisionConfidence.deepPct} color="#3ecf8e" />
+                  <ConfRow label="Considered · multi-open" pct={data.decisionConfidence.consideredPct} color="#f5a623" />
+                  <ConfRow label="Shallow · opened & left" pct={data.decisionConfidence.shallowPct} color="#f0616d" />
+                  <div style={{ fontSize: 12.5, color: '#64748b', marginTop: 6, paddingTop: 8, borderTop: '1px solid #1e293b' }}>
+                    <span style={{ color: '#e2e8f0', fontWeight: 600 }}>{data.decisionConfidence.deciders}</span> contractors opened a listing this window. Most browsing without committing is HEALTHY for a discovery product — a save/pursuit is the rare, high-intent signal.
+                  </div>
+                </div>
+              )}
+            </Card>
+            <Card title="Opportunity Quality" sub="Which listing traits + markets convert — this teaches the algorithm.">
+              {!data.opportunityQuality.grounded ? (
+                <Empty>No strand-click or win data in this window yet.</Empty>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  {data.opportunityQuality.topStrands.length > 0 && (
+                    <div>
+                      <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '.04em', color: '#64748b', marginBottom: 6 }}>Top DNA strands by engagement</div>
+                      {data.opportunityQuality.topStrands.map((t) => <StrandRow key={t.strand} strand={t.strand} clicks={t.clicks} max={data.opportunityQuality.topStrands[0].clicks} />)}
+                    </div>
+                  )}
+                  {data.opportunityQuality.winningMarkets.length > 0 && (
+                    <div style={{ paddingTop: 4 }}>
+                      <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '.04em', color: '#64748b', marginBottom: 6 }}>Markets that produced wins</div>
+                      {data.opportunityQuality.winningMarkets.map((m) => (
+                        <div key={m.key} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, padding: '4px 0' }}>
+                          <span style={{ color: '#e2e8f0' }}>{m.key}</span>
+                          <span style={{ color: '#94a3b8', fontVariantNumeric: 'tabular-nums' }}>{m.wins} win{m.wins === 1 ? '' : 's'}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </Card>
+          </div>
+        </>
+      )}
+
       {data && disc && exec && (
         <>
           {/* ═══ HABIT HALF ═══ STAGE 1 · DISCOVER — browsing is the point; measured by return, not conversion. */}
@@ -201,16 +311,43 @@ export default function MapFunnelDashboard() {
           />
 
           {/* THE HEADLINE — return-visit rate (Principle 02). */}
-          <Card title="Came back tomorrow — the headline" sub="Return-visit rate = % of active contractors with 2+ distinct active days. This is the retention signal we optimise for.">
+          <Card
+            title="Came back tomorrow — the headline"
+            sub={`Return-visit rate = returners ÷ contractors who have had a full ${disc.returnVisit.eligibilityHours}h to come back. Anyone newer is PENDING, never counted as a failure — no opportunity to return ≠ churn.`}
+          >
             {disc.returnVisit.activeUsers === 0 ? (
               <Empty>No active contractors in this window yet — no return-visit data to compute.</Empty>
+            ) : disc.returnVisit.eligibleUsers === 0 ? (
+              <Empty>
+                All {nfmt.format(disc.returnVisit.activeUsers)} active contractors first arrived in the last{' '}
+                {disc.returnVisit.eligibilityHours}h — none has had a chance to return yet. Rate is not measurable
+                until the window matures.
+              </Empty>
             ) : (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, alignItems: 'stretch' }}>
-                <Stat big value={pct(disc.returnVisit.returnRate)} label="Return-visit rate" color="#34d399" />
-                <Stat value={nfmt.format(disc.returnVisit.returners)} label="Returners (2+ days)" />
-                <Stat value={nfmt.format(disc.returnVisit.activeUsers)} label="Active contractors" />
-                <Stat value={numOrNA(disc.returnVisit.medianActiveDays)} label="Median active days" />
-              </div>
+              <>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, alignItems: 'stretch' }}>
+                  <Stat big value={pct(disc.returnVisit.returnRate)} label="Return-visit rate" color="#34d399" />
+                  <Stat value={nfmt.format(disc.returnVisit.returners)} label="Returned on a later day" />
+                  <Stat value={nfmt.format(disc.returnVisit.eligibleUsers)} label="Had a full day to return" />
+                  <Stat value={nfmt.format(disc.returnVisit.activeUsers)} label="Active contractors" />
+                  <Stat value={numOrNA(disc.returnVisit.medianActiveDays)} label="Median active days" />
+                </div>
+                {disc.returnVisit.pendingUsers > 0 && (
+                  <p style={{ margin: '12px 0 0', fontSize: 13, color: '#94a3b8', lineHeight: 1.5 }}>
+                    <strong style={{ color: '#fbbf24' }}>
+                      {nfmt.format(disc.returnVisit.pendingUsers)} pending
+                    </strong>{' '}
+                    — first seen in the last {disc.returnVisit.eligibilityHours}h, so they are excluded from the
+                    rate rather than scored as non-returners. Including them would report{' '}
+                    {pct(
+                      disc.returnVisit.activeUsers > 0
+                        ? Math.round((disc.returnVisit.returners / disc.returnVisit.activeUsers) * 1000) / 10
+                        : null,
+                    )}
+                    , which measures how recently we acquired people — not habit.
+                  </p>
+                )}
+              </>
             )}
           </Card>
 
@@ -223,7 +360,16 @@ export default function MapFunnelDashboard() {
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, marginBottom: 14 }}>
                   <Stat value={numOrNA(disc.dailyActive.today)} label={`Today${disc.dailyActive.latestDay ? ' · ' + disc.dailyActive.latestDay : ''}`} />
                   <Stat value={numOrNA(disc.dailyActive.avg)} label="Daily average (window)" />
+                  {dauMultiple != null && <Stat value={`${dauMultiple}×`} label="Today vs window average" color="#fbbf24" />}
                 </div>
+                {dauMultiple != null && dauMultiple >= 3 && (
+                  <p style={{ margin: '0 0 14px', fontSize: 13, color: '#94a3b8', lineHeight: 1.5 }}>
+                    Today is <strong style={{ color: '#fbbf24' }}>{dauMultiple}× the window average</strong>. A
+                    step-change like this usually means an acquisition event, not a change in habit — the average
+                    blends the days before it with the days after, so it describes neither. Read today against the
+                    days since the step-change, not against the blended average.
+                  </p>
+                )}
                 <div style={{ display: 'flex', alignItems: 'flex-end', gap: 3, height: 64 }}>
                   {disc.dailyActive.trend.map((t) => (
                     <div key={t.date} title={`${t.date}: ${t.users} active`} style={{ flex: 1, minWidth: 3, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end' }}>
@@ -236,7 +382,7 @@ export default function MapFunnelDashboard() {
           </Card>
 
           {/* Discovery steps — NEUTRAL context (counts + "N of the step above"). NO drop callout. */}
-          <Card title="Discovery steps — neutral context" sub="Map opened → pin → popup → listing → saved. Counts + share of the step above. NO drop is flagged: a lower step here is browsing, the normal state.">
+          <Card title="Discovery steps — neutral context" sub="Map opened → pin → popup → listing → saved, plus watching a market (a parallel outcome, not a later stage — you can watch without opening a listing). Counts + share of map openers. NO drop is flagged: a lower step here is browsing, the normal state.">
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               {discSteps.map((s, i) => {
                 const w = discTop > 0 ? Math.max((s.users / discTop) * 100, s.users > 0 ? 2 : 0) : 0;
@@ -250,7 +396,14 @@ export default function MapFunnelDashboard() {
                       </div>
                     </div>
                     <div style={{ width: 108, fontSize: 12, textAlign: 'right', flexShrink: 0, fontVariantNumeric: 'tabular-nums', color: '#64748b' }}>
-                      {i === 0 ? 'start' : `${pct(s.ofPrev)} of prior`}
+                      {i === 0
+                        ? 'map openers'
+                        : s.reachableOffMap
+                          // Also reachable without the map (app panels, email), so the
+                          // share of map-openers can exceed 100% — say that instead of
+                          // printing a ratio that reads as a conversion rate.
+                          ? 'also off-map'
+                          : `${pct(s.ofMapOpen)} of map openers`}
                     </div>
                   </div>
                 );
@@ -301,6 +454,53 @@ export default function MapFunnelDashboard() {
               )}
             </Card>
           </div>
+
+          {/* Email → map converter — clicks on the daily alert's Open-Today's-Map button + reach. */}
+          <Card title="Email → map converter" sub="Clicks on the alert's Open-Today's-Map button, and how many reached the map.">
+            {data.emailMapConverter.clicks === 0 ? (
+              <Empty>No map-button clicks in this window yet.</Empty>
+            ) : (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, alignItems: 'stretch' }}>
+                <Stat value={nfmt.format(data.emailMapConverter.clicks)} label="Button clicks" />
+                <Stat value={nfmt.format(data.emailMapConverter.clickers)} label="Distinct clickers" />
+                <Stat value={nfmt.format(data.emailMapConverter.mapReached)} label="Reached the map" />
+                <Stat big value={pct(data.emailMapConverter.clickToReachRate)} label="Click → map reach" color="#34d399" />
+              </div>
+            )}
+          </Card>
+
+          {/* Per-person ledger — which named contractors opened Today's Map from a daily alert. */}
+          <Card title="Who clicked the map from the email" sub="Named contractors who opened Today's Map from a daily alert — newest first.">
+            {data.emailMapConverter.recentClickers.length === 0 ? (
+              <Empty>No map-button clicks in this window yet.</Empty>
+            ) : (
+              <>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+                  <thead>
+                    <tr style={{ color: '#64748b', textAlign: 'left', fontSize: 11, textTransform: 'uppercase', letterSpacing: '.04em' }}>
+                      <th style={{ padding: '4px 0' }}>Email</th>
+                      <th style={{ ...S.thNum }}>Clicks</th>
+                      <th style={{ ...S.thNum }}>Reached map</th>
+                      <th style={{ ...S.thNum }}>Last click</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.emailMapConverter.recentClickers.map((c) => (
+                      <tr key={c.email} style={{ borderTop: '1px solid #1e293b' }}>
+                        <td style={{ padding: '6px 0', color: '#e2e8f0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 320 }}>{c.email}</td>
+                        <td style={S.tdNum}>{nfmt.format(c.clicks)}</td>
+                        <td style={{ ...S.tdNum, color: c.reachedMap ? '#34d399' : '#64748b', fontWeight: c.reachedMap ? 700 : 400 }}>{c.reachedMap ? 'yes' : 'no'}</td>
+                        <td style={S.tdNum}>{shortDate(c.lastClickAt)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {data.emailMapConverter.recentClickers.length >= 200 && (
+                  <div style={{ marginTop: 10, fontSize: 12, color: '#64748b' }}>Showing the 200 most recent clickers.</div>
+                )}
+              </>
+            )}
+          </Card>
 
           {/* ══════════ THE WALL — habit above · execution funnel below ══════════ */}
           <Wall />
@@ -450,17 +650,29 @@ export default function MapFunnelDashboard() {
           <SectionHead
             kicker="Product Intelligence"
             title="What helped people win"
-            sub="Grounded in real won pursuits (user_pipeline stage=won ⋈ sam_opportunities). Which markets, agencies, and states our winners actually won in — never inferred, never fabricated."
+            sub="Grounded in real won pursuits (user_pipeline stage=won ⋈ sam_opportunities), dated by their won-transition (pipeline_history). Which markets, agencies, and states our winners actually won in — never inferred, never fabricated."
           />
-          <Card title={`Winning markets, agencies & states`} sub={data.productIntelligence.grounded ? `${nfmt.format(data.productIntelligence.wonCount)} won pursuit${data.productIntelligence.wonCount === 1 ? '' : 's'} in the record` : undefined}>
+          <Card
+            title={`Winning markets, agencies & states`}
+            sub={data.productIntelligence.grounded
+              ? `${nfmt.format(data.productIntelligence.wonCount)} won pursuit${data.productIntelligence.wonCount === 1 ? '' : 's'} in the last ${data.windowDays} days`
+              : undefined}
+          >
             {!data.productIntelligence.grounded ? (
-              <Empty>No won pursuits recorded yet — nothing to rank. (This fills in as contractors mark pursuits won.)</Empty>
+              <Empty>No pursuits were marked won in this {data.windowDays}-day window{data.productIntelligence.wonUndated > 0 ? ` (${nfmt.format(data.productIntelligence.wonUndated)} older win${data.productIntelligence.wonUndated === 1 ? '' : 's'} predate the stage-history log, so they can't be placed in a window)` : ''} — nothing to rank. Widen the range to 90d, or this fills in as contractors mark pursuits won.</Empty>
             ) : (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(240px,1fr))', gap: 20 }}>
-                <WinRankList title="Top market (NAICS)" rows={data.productIntelligence.topMarket} color="#10b981" />
-                <WinRankList title="Top agency" rows={data.productIntelligence.topAgency} color="#7c3aed" />
-                <WinRankList title="Top state" rows={data.productIntelligence.topState} color="#0ea5e9" />
-              </div>
+              <>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(240px,1fr))', gap: 20 }}>
+                  <WinRankList title="Top market (NAICS)" rows={data.productIntelligence.topMarket} color="#10b981" />
+                  <WinRankList title="Top agency" rows={data.productIntelligence.topAgency} color="#7c3aed" />
+                  <WinRankList title="Top state" rows={data.productIntelligence.topState} color="#0ea5e9" />
+                </div>
+                {data.productIntelligence.wonUndated > 0 && (
+                  <div style={{ marginTop: 12, fontSize: 12, color: '#64748b' }}>
+                    + {nfmt.format(data.productIntelligence.wonUndated)} older win{data.productIntelligence.wonUndated === 1 ? '' : 's'} predate the stage-history log and aren&apos;t dated, so they&apos;re excluded from this window (not hidden).
+                  </div>
+                )}
+              </>
             )}
           </Card>
 
@@ -540,6 +752,62 @@ function WinRankList({ title, rows, color }: { title: string; rows: WinRank[]; c
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+// ── Intelligence-layer sub-components (Market Intelligence redesign) ──────────────────────────────
+const LEVEL_STYLE: Record<Priority['level'], { bg: string; border: string; dot: string }> = {
+  go:    { bg: 'rgba(62,207,142,.10)', border: 'rgba(62,207,142,.24)', dot: '#3ecf8e' },
+  watch: { bg: 'rgba(232,177,58,.10)', border: 'rgba(232,177,58,.24)', dot: '#e8b13a' },
+  stop:  { bg: 'rgba(240,97,109,.10)', border: 'rgba(240,97,109,.26)', dot: '#f0616d' },
+};
+function PriorityItem({ p }: { p: Priority }) {
+  const st = LEVEL_STYLE[p.level];
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: '22px 1fr', gap: 12, alignItems: 'start', padding: '12px 14px', borderRadius: 10, background: st.bg, border: `1px solid ${st.border}` }}>
+      <span style={{ width: 11, height: 11, borderRadius: '50%', marginTop: 4, justifySelf: 'center', background: st.dot, boxShadow: `0 0 10px ${st.dot}88` }} />
+      <div>
+        <div style={{ fontSize: 14, fontWeight: 650, color: '#f1f5f9', marginBottom: 2 }}>{p.title}</div>
+        <div style={{ fontSize: 13, color: '#cbd5e1', lineHeight: 1.5 }}>{p.body}</div>
+        <div style={{ fontSize: 12.5, color: '#7c8899', marginTop: 5 }}><span style={{ color: '#f5a623', fontWeight: 700 }}>&rarr; </span>{p.rec}</div>
+      </div>
+    </div>
+  );
+}
+const PULSE_ICON: Record<string, string> = { new_opps: '▤', top_buyer: '▩', demand_mover: '⌂', recompetes: '▱', closing_soon: '◷' };
+function PulseRow({ s }: { s: PulseSignal }) {
+  const dcolor = s.dir === 'up' ? '#3ecf8e' : s.dir === 'down' ? '#f0616d' : '#94a3b8';
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '13px 16px', borderBottom: '1px solid #1e293b', borderRight: '1px solid #1e293b' }}>
+      <span style={{ width: 30, height: 30, borderRadius: 8, background: '#1c2533', display: 'grid', placeItems: 'center', fontSize: 14, flexShrink: 0, color: '#f5a623' }}>{PULSE_ICON[s.key] || '○'}</span>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontSize: 13.5, color: '#e8edf4', fontWeight: 550 }}>{s.label}</div>
+        <div style={{ fontSize: 11.5, color: '#64748b' }}>{s.sub}</div>
+      </div>
+      {s.delta && <span style={{ fontFamily: 'ui-monospace,SFMono-Regular,Menlo,monospace', fontSize: 13, fontWeight: 600, color: dcolor, fontVariantNumeric: 'tabular-nums' }}>{s.delta}</span>}
+    </div>
+  );
+}
+function ConfRow({ label, pct, color }: { label: string; pct: number | null; color: string }) {
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: '150px 1fr 44px', gap: 11, alignItems: 'center', fontSize: 12.5 }}>
+      <span style={{ color: '#94a3b8' }}>{label}</span>
+      <span style={{ height: 9, borderRadius: 99, background: '#0f172a', overflow: 'hidden' }}>
+        <span style={{ display: 'block', height: '100%', width: `${pct ?? 0}%`, background: color, borderRadius: 99 }} />
+      </span>
+      <span style={{ textAlign: 'right', color: '#e2e8f0', fontWeight: 650, fontVariantNumeric: 'tabular-nums' }}>{pct == null ? '—' : `${pct}%`}</span>
+    </div>
+  );
+}
+function StrandRow({ strand, clicks, max }: { strand: string; clicks: number; max: number }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '5px 0', fontSize: 13 }}>
+      <span style={{ flex: 1, color: '#cbd5e1' }}>{humanize(strand)}</span>
+      <span style={{ width: 74, height: 6, borderRadius: 99, background: '#0f172a', overflow: 'hidden' }}>
+        <span style={{ display: 'block', height: '100%', width: `${(clicks / Math.max(1, max)) * 100}%`, background: '#f5a623', borderRadius: 99 }} />
+      </span>
+      <span style={{ width: 66, textAlign: 'right', color: '#e2e8f0', fontWeight: 600, fontSize: 12, fontVariantNumeric: 'tabular-nums' }}>{clicks} clicks</span>
     </div>
   );
 }

@@ -27,6 +27,7 @@ import { requireMIAuthSession } from '@/lib/two-factor-session';
 import { resolveActiveWorkspace, clientNotificationEmail } from '@/lib/app/workspace';
 import { logToolError, classifyError, ToolNames, AIProviders } from '@/lib/tool-errors';
 import { searchEventsViaAI, type DiscoveredEvent } from '@/lib/events/ai-event-discovery';
+import { shadowEntitlement } from '@/lib/entitlements/shadow';
 
 // Throttle window: one live discovery run per agency per 7 days
 // (roadmap: "Cache TTL: 7 days per (agency, week)").
@@ -81,6 +82,7 @@ export async function POST(request: NextRequest) {
 
   // Pro gate.
   const access = await verifyMIAccess(email);
+  shadowEntitlement({ route: 'app/discover-events POST', capability: 'target_list.manage', email: email, identityVerified: true, currentAllow: !(access.tier === 'free' && !access.isStaff) });
   if (access.tier === 'free' && !access.isStaff) {
     return NextResponse.json(
       {
@@ -196,6 +198,9 @@ export async function POST(request: NextRequest) {
       const { data: upserted, error: upErr } = await supabase
         .from('sam_events')
         .upsert(rows, { onConflict: 'notice_id', ignoreDuplicates: false })
+        // truncation-ok: upsert RECEIPT for ONE discovery batch (rows built from a single API result,
+        // not a table scan). ⚠️ If a batch could ever exceed 1,000, this count becomes a capped
+        // RETURNING payload — use { count: 'exact' } instead (silent-failure registry class 5).
         .select('notice_id');
       if (upErr) {
         console.error('[discover-events] upsert error:', upErr);

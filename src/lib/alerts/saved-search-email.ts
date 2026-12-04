@@ -4,8 +4,9 @@
  * `/opportunity-map` card CSS (Eric 2026-08-01), ported to email-safe table HTML (Gmail/Outlook strip
  * flexbox/grid → nested tables + inline styles only). Anatomy, per card:
  *   • a 3px green top rule (the "new match" accent, live .card-rule)
- *   • a chip row: POSTED-ago (green) + notice-type (grey) on the left, a red-dot "N days left" pill
- *     on the right when the deadline is ≤7 days
+ *   • a chip row: POSTED-ago for SAM / SYNCED-ago for Forecast (green; omitted when neither
+ *     clock exists) + notice-type (grey) on the left, a red-dot "N days left" pill on the right
+ *     when the deadline is ≤7 days
  *   • bold title (18px/700, -.01em) + a buyer line (bold agency + light location)
  *   • a boxed SET-ASIDE / NAICS / DUE grid — labels 9.5px/700 grey, VALUES 14px/600 (NOT bold),
  *     Due red when urgent (date-only — days-left lives ONLY in the pill, no redundancy)
@@ -18,10 +19,37 @@
 
 export const MINDY_URL = 'https://getmindy.ai';
 
-export type SavedSearchLite = { name: string };
+// `id` is required for the map deep link (?ss=<id>). It was previously omitted, so the id was
+// discarded at the type boundary even though the cron selects it and passes the whole row —
+// every "Open the map" CTA landed on the unfiltered national map instead of the saved search.
+// Optional so name-only callers (offline previews) still compile; mapHref() degrades honestly.
+export type SavedSearchLite = { id?: string; name: string };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type AlertOpp = Record<string, any>;
+
+/**
+ * Every map link in this email, built in ONE place so the CTAs cannot drift apart.
+ *
+ * `?ss=<id>` is read by the map at boot (opportunity-map/route.ts ~7165), which loads the
+ * search and runs it through __applySavedSearch — the SAME restorer the in-map picker uses.
+ * `?opp=<notice_id>` is applied by an independent IIFE (~7110), so the two compose: the
+ * drawer opens on that notice while the map behind it stays narrowed to the search.
+ *
+ * No id (older/preview callers) → a bare map link rather than a broken `ss=undefined`.
+ *
+ * ⚠️ `amp` is not cosmetic. Card hrefs are run through esc() at render, which re-escapes the
+ * `&` in `&amp;` and ships `&amp;amp;` — a URL that breaks the deep link. So: pass the RAW '&'
+ * for anything esc() will touch (cards, plain text) and the default '&amp;' for hrefs
+ * interpolated straight into HTML. A unit test pins both shapes.
+ */
+export function mapHref(search: SavedSearchLite, noticeId?: string, amp = '&amp;'): string {
+  const qs: string[] = [];
+  if (noticeId) qs.push(`opp=${encodeURIComponent(String(noticeId))}`);
+  if (search.id) qs.push(`ss=${encodeURIComponent(String(search.id))}`);
+  if (search.id) qs.push('src=saved_search_alert');
+  return `${MINDY_URL}/opportunity-map${qs.length ? `?${qs.join(amp)}` : ''}`;
+}
 
 export function esc(s: unknown): string {
   return String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
@@ -72,6 +100,35 @@ export function postedAgo(iso: string | null | undefined): string {
   return `Posted ${fmtDate(iso)}`;
 }
 
+/** "Synced N days ago" — for forecasts whose only clock is Mindy's last sync. */
+export function syncedAgo(iso: string): string {
+  const d = Math.round((Date.now() - new Date(iso).getTime()) / 86400000);
+  if (d <= 0) return 'Synced today';
+  if (d === 1) return 'Synced 1 day ago';
+  if (d <= 30) return `Synced ${d} days ago`;
+  return `Last synced ${fmtDate(iso)}`;
+}
+
+/**
+ * Green activity chip for an alert card.
+ * Forecasts never say "Posted" — sync time is not an agency posting date.
+ * SAM cards keep postedAgo. Missing both clocks → null (omit the chip; never
+ * lie with "Recently posted").
+ */
+export function dateActivityChip(o: {
+  notice_type?: string | null;
+  posted_date?: string | null;
+  last_synced_at?: string | null;
+  synced_at?: string | null;
+}): string | null {
+  const nt = String(o.notice_type || '');
+  if (nt.startsWith('Forecast')) {
+    const synced = o.last_synced_at || o.synced_at || null;
+    return synced ? syncedAgo(synced) : null;
+  }
+  return postedAgo(o.posted_date);
+}
+
 const FONT = "-apple-system,Segoe UI,Roboto,Arial,sans-serif";
 
 // A rectangular chip (live .tag: radius 6px, 10.5px/700, .03em, UPPERCASE).
@@ -87,16 +144,20 @@ function cell(k: string, v: string, red: boolean, first: boolean): string {
   </td>`;
 }
 
-function renderCard(o: AlertOpp, last: boolean): string {
+function renderCard(o: AlertOpp, last: boolean, search: SavedSearchLite): string {
   const loc = [o.pop_city && String(o.pop_city).replace(/\b\w/g, (c: string) => c.toUpperCase()), o.pop_state].filter(Boolean).join(', ');
   const dueTxt = fmtDate(o.response_deadline) || '—';
   const daysLeft = o.response_deadline ? Math.ceil((new Date(o.response_deadline).getTime() - Date.now()) / 86400000) : null;
   const urgent = daysLeft != null && daysLeft >= 0 && daysLeft <= 7;
-  const link = o.ui_link || `${MINDY_URL}/opportunity-map`;
+  // Open the notice INSIDE the map (drawer), carrying the saved search so the map behind it
+  // stays narrowed. Previously `o.ui_link` sent the reader to SAM.gov — out of the product on
+  // the single highest-intent click in the email. The SAM link still lives on the drawer.
+  const link = o.notice_id ? mapHref(search, o.notice_id, '&') : (o.ui_link || mapHref(search, undefined, '&'));
   const sa = SET_ASIDE_CHIP[String(o.set_aside_code || '').toUpperCase()] || '';
   const noticeLabel = noticeTypeLabel(o.notice_type);
 
-  const postedChip = chip(postedAgo(o.posted_date), '#0f7a4d', '#e8f6ee');
+  const activityLabel = dateActivityChip(o);
+  const postedChip = activityLabel ? chip(activityLabel, '#0f7a4d', '#e8f6ee') : '';
   const noticeChip = noticeLabel ? chip(noticeLabel, '#516074', '#e4e9ee') : '';
   const urgencyChip = urgent
     ? `<span style="display:inline-block;font:700 10.5px/1 ${FONT};letter-spacing:.03em;text-transform:uppercase;color:#e0322f;background:#fdecec;border:1px solid #fdecec;border-radius:6px;padding:4px 9px;white-space:nowrap"><span style="display:inline-block;width:6px;height:6px;border-radius:50%;background:#e0322f;vertical-align:middle;margin-right:5px"></span>${daysLeft} day${daysLeft === 1 ? '' : 's'} left</span>`
@@ -126,38 +187,116 @@ function renderCard(o: AlertOpp, last: boolean): string {
   </table>${last ? '' : '<div style="height:20px;line-height:20px;font-size:0">&nbsp;</div>'}`;
 }
 
-export function buildEmail(search: SavedSearchLite, opps: AlertOpp[]): { subject: string; html: string; text: string } {
-  const n = opps.length;
-  const subject = `${n} new ${n === 1 ? 'match' : 'matches'} for “${search.name}”`;
+/**
+ * `coverageNotices` — canonical coverage copy (forecastCoverageNotice, src/lib/saved-searches/
+ * forecast-discovery.ts), rendered verbatim under the headline. It states what could NOT be measured,
+ * so the count above it is never read as covering an agency Mindy has no forecast publisher for.
+ * Omitted/empty → the email is byte-identical to the legacy output.
+ */
+export function buildEmail(
+  search: SavedSearchLite,
+  opps: AlertOpp[],
+  coverageNotices: readonly string[] = [],
+  opts: { total?: number } = {},
+): { subject: string; html: string; text: string } {
+  // `total` — the real number of new matches when `opps` carries only the evidence rows (the canonical Forecast
+  // engine sends a count plus 3 examples, never thousands of cards). Omitted → legacy behaviour (opps.length).
+  const n = opts.total ?? opps.length;
+  const notices = coverageNotices.filter(Boolean);
+  const noticeHtml = notices.map((t) =>
+    `<p style="font:400 12.5px/1.5 ${FONT};color:#7c5a10;background:#fdf6e3;border:1px solid #f1e3b8;border-radius:8px;padding:9px 12px;margin:14px 0 0 0;">${esc(t)}</p>`).join('');
+  const subject = `${n} new ${n === 1 ? 'match' : 'matches'} in “${search.name}”`;
 
-  const shown = opps.slice(0, 25);
-  const cards = shown.map((o, i) => renderCard(o, i === shown.length - 1)).join('');
+  // ── MAP ALERT (2026-08-19 editorial reset) ────────────────────────────────────────
+  // Positioning (Eric): "the market you explicitly asked Mindy to watch changed."
+  // This recipient BUILT this map, so there is NO teaching copy and NO
+  // market-at-a-glance dashboard — both would explain a product they already use.
+  //
+  // The restored ?ss=<id> map IS the hero: it reopens their exact saved filters
+  // (read at boot in opportunity-map/route.ts ~7165), which is the whole value.
+  // Three opportunities ride along as EVIDENCE that something changed — not as a
+  // list to work through. That job belongs to the map.
+  //
+  // Visual language matches the FREE saved-search alert (frozen 2026-08-19): warm
+  // white, dark ink, thin rules, restrained accents, no gradients, no emoji, no
+  // hosted images (the old 120px logo PNG broke in blocked-image clients).
+  const EVIDENCE = 3;
+  const shown = opps.slice(0, EVIDENCE);
+  const href = mapHref(search);
+  // A caller-supplied `total` (the canonical Forecast interval summary) can be far larger than the rows rendered.
+  // Say plainly that the rows are examples, so 3 cards are never read as everything that is new. Legacy callers
+  // (no `total`) are unchanged.
+  const examplesNote = opts.total !== undefined && n > shown.length && shown.length > 0
+    ? `${shown.length === 1 ? 'This is 1 example' : `These are ${shown.length} examples`}, not the complete set of ${n.toLocaleString('en-US')} new matches.`
+    : '';
 
-  const html = `<div style="background:#f3f5f7;padding:24px 0;font-family:${FONT}">
-    <div style="max-width:460px;margin:0 auto;padding:0 16px">
-      <div style="text-align:center;padding:4px 0 18px">
-        <img src="${MINDY_URL}/brand/mindy-logo-3d.png" width="120" alt="Mindy" style="height:auto;border:0;display:inline-block">
-      </div>
-      <div style="font:700 12px/1 ${FONT};letter-spacing:.06em;color:#006aff;text-transform:uppercase;margin-bottom:6px;padding:0 4px">Saved search &middot; ${esc(search.name)}</div>
-      <div style="font:800 22px/1.3 ${FONT};color:#0f1e2e;margin:0 0 20px;padding:0 4px">${n} new ${n === 1 ? 'opportunity matches' : 'opportunities match'} your search</div>
-      ${cards}
-      ${n > 25 ? `<p style="font:500 13px/1.5 ${FONT};color:#516074;margin:16px 4px 0">+ ${n - 25} more &mdash; <a href="${MINDY_URL}/opportunity-map" style="color:#006aff;text-decoration:none">view all on the map</a></p>` : ''}
-      <div style="text-align:center;padding:26px 0 8px">
-        <a href="${MINDY_URL}/opportunity-map" style="display:inline-block;background:#006aff;color:#fff;font:700 15px/1 ${FONT};padding:14px 28px;border-radius:10px;text-decoration:none">Open the map</a>
-      </div>
-      <p style="font:500 12px/1.6 ${FONT};color:#8b98a8;text-align:center;margin:14px 8px 0">
-        You saved this search on Mindy. Manage or turn off alerts from the map.<br>Reply to this email for help &middot; GovCon Giants AI
+  const rows = shown.map((o) => {
+    // URGENCY IS DATA, not decoration: a deadline inside 7 days is the single fact most
+    // likely to change what the reader does today, so it stays explicit (same ≤7d rule and
+    // red as the original card). Editorial treatment — a small rust word, no pill, no emoji.
+    const dLeft = o.response_deadline
+      ? Math.ceil((new Date(o.response_deadline).getTime() - Date.now()) / 86400000)
+      : null;
+    const isUrgent = dLeft != null && dLeft >= 0 && dLeft <= 7;
+    const due = o.response_deadline ? fmtDate(o.response_deadline) : null;
+    const sa = SET_ASIDE_CHIP[String(o.set_aside_code || '').toUpperCase()];
+    const nt = noticeTypeLabel(o.notice_type);
+    // "Full & open" is EXPLICIT, never an omission. An absent set_aside_code means the work
+    // is open to everyone — a real, useful fact for a small business — and silently dropping
+    // the field would let the reader assume a set-aside they do not have. (Anti-fabrication
+    // contract, pinned by saved-search-email.unit.test.ts.)
+    const meta = [nt, sa || 'Full & open', o.naics_code ? `NAICS ${o.naics_code}` : '']
+      .filter(Boolean).map((x) => esc(String(x))).join(' &middot; ');
+    return `
+      <tr>
+        <td style="padding:14px 0;border-bottom:1px solid #eceff3;">
+          <div style="font:700 11px/1.4 ${FONT};letter-spacing:.06em;color:#64748b;text-transform:uppercase;">${esc(agencyCase(o.department || 'Federal').slice(0, 42))}</div>
+          <div style="font:700 15px/1.35 ${FONT};margin-top:6px;"><a href="${esc(mapHref(search, o.notice_id, '&'))}" style="color:#0f172a;text-decoration:none;">${esc(String(o.title || '').slice(0, 88))}</a></div>
+          ${meta ? `<div style="font:400 12px/1.5 ${FONT};color:#64748b;margin-top:5px;">${meta}</div>` : ''}
+          ${due ? `<div style="font:400 12px/1.5 ${FONT};color:#94a3b8;margin-top:2px;">Due ${due}${isUrgent ? ` <span style="color:#e0322f;font-weight:700;">&middot; ${dLeft} ${dLeft === 1 ? 'day' : 'days'} left</span>` : ''}</div>` : ''}
+        </td>
+      </tr>`;
+  }).join('');
+
+  const html = `<div style="background:#ffffff;font-family:${FONT}">
+    <div style="max-width:600px;margin:0 auto;padding:28px 24px 34px;">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+        <tr>
+          <td style="font:700 11px/1 ${FONT};letter-spacing:1.1px;color:#0f172a;text-transform:uppercase;">Mindy &middot; Map Alert</td>
+          <td align="right" style="font:600 11px/1 ${FONT};letter-spacing:.8px;color:#94a3b8;text-transform:uppercase;white-space:nowrap;">${fmtDate(new Date().toISOString())}</td>
+        </tr>
+      </table>
+      <div style="height:1px;background:#e5e7eb;margin:12px 0 22px 0;"></div>
+
+      <div style="font:700 22px/1.3 ${FONT};color:#0f172a;margin:0;">${n} new ${n === 1 ? 'match' : 'matches'} in &ldquo;${esc(search.name)}&rdquo;</div>${noticeHtml}
+
+      <p style="margin:18px 0 0 0;">
+        <a href="${href}" style="display:inline-block;background:#4f46e5;color:#ffffff;font:700 14px/1 ${FONT};padding:13px 24px;border-radius:8px;text-decoration:none;">Open updated map &rarr;</a>
       </p>
+      <p style="font:400 12px/1.5 ${FONT};color:#94a3b8;margin:9px 0 0 0;">Your filters are restored exactly as you saved them.</p>
+
+      ${examplesNote ? `<p style="font:400 12.5px/1.5 ${FONT};color:#64748b;margin:26px 0 0 0;">${esc(examplesNote)}</p>` : ''}
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-collapse:collapse;margin-top:${examplesNote ? 10 : 26}px;">
+        ${rows}
+      </table>
+      ${n > EVIDENCE ? `<p style="font:600 13px/1.5 ${FONT};margin:16px 0 0 0;"><a href="${mapHref(search)}" style="color:#4f46e5;text-decoration:none;">See all ${n} &mdash; view all on the map &rarr;</a></p>` : ''}
+
+      <div style="height:1px;background:#e5e7eb;margin:28px 0 0 0;"></div>
+      <p style="font:700 13px/1 ${FONT};color:#0f172a;margin:18px 0 0 0;">Mindy</p>
+      <p style="font:400 12px/1.6 ${FONT};color:#94a3b8;margin:3px 0 0 0;">You saved this search. Manage or turn off alerts from the map.</p>
     </div>
   </div>`;
 
-  const text = `${n} new ${n === 1 ? 'opportunity matches' : 'opportunities match'} your saved search "${search.name}":\n\n`
+  const text = `${n} new ${n === 1 ? 'match' : 'matches'} in "${search.name}"\n\n`
+    + notices.map((t) => `Note: ${t}\n\n`).join('')
+    + `Open updated map (your filters restored): ${mapHref(search, undefined, '&')}\n\n`
+    + (examplesNote ? `${examplesNote}\n\n` : '')
     + shown.map((o) => {
       const due = o.response_deadline ? fmtDate(o.response_deadline) : '—';
       const sa = SET_ASIDE_CHIP[String(o.set_aside_code || '').toUpperCase()];
       const nt = noticeTypeLabel(o.notice_type);
       return `• ${o.title}\n  ${agencyCase(o.department || '')}${o.naics_code ? ` · NAICS ${o.naics_code}` : ''}${sa ? ` · ${sa}` : ''}${nt ? ` · ${nt}` : ''} · due ${due}`;
     }).join('\n\n')
-    + `\n\nOpen the map: ${MINDY_URL}/opportunity-map`;
+    + (n > EVIDENCE ? `\n\nSee all ${n} on the map: ${mapHref(search, undefined, '&')}` : '');
   return { subject, html, text };
 }

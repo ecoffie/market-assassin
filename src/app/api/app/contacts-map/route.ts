@@ -29,15 +29,20 @@
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { requireMIAuthSession } from '@/lib/two-factor-session';
-import { statesOverlappingBbox } from '@/lib/geo/state-centroids';
+import { requirePro } from '@/lib/access/require-pro';
 import { geocodeCity, stableSeed, resolveBuyerLocation } from '@/lib/geo/city-geocode';
 import { normalizeStateCode } from '@/lib/utils/us-states';
-import { searchRecipients, getSetAsidesForRecipients, SET_ASIDE_BUCKET_LABEL } from '@/lib/bigquery/recipients';
+import { searchRecipients, getSetAsidesForRecipients, SET_ASIDE_BUCKET_LABEL, type RecipientSearchRow, type RecipientSearchResult } from '@/lib/bigquery/recipients';
+import { resolvePlayersGeoScope } from '@/lib/players/geography';
+import { combinePlayersStatuses, type PlayersStatus, type PlayersCoverage } from '@/lib/players/truth';
+import { recordPlayersResult } from '@/lib/players/telemetry';
 import { termOfArtNaicsCodes } from '@/lib/market/sector-expansions';
-import { isUsableContactCard } from '@/lib/gov-contacts/contact-quality';
+import { isUsableContactCard, placeholderNameFilter, displayContactName } from '@/lib/gov-contacts/contact-quality';
+import { governmentBuyersOnly } from '@/lib/gov-contacts/contact-kind';
 import { formatAgencyDisplay } from '@/lib/mindy/agency-display';
 import { multiAgency, agencyOrExpr } from '@/lib/opportunities/agency-match';
+import { isValidDodaac } from '@/lib/gov-contacts/agency-key';
+import { withDodaacPrefix } from '@/lib/gov-contacts/dodaac-prefix';
 
 export const dynamic = 'force-dynamic';
 
@@ -142,11 +147,13 @@ async function companiesPins(params: {
   // recipient, ranked by $) when this is set — the plain NAICS rollup has no agency column.
   // Threaded into the SAME searchRecipients call as state/naics (never ranked-then-filtered).
 }) {
-  // Explicit state filter wins; otherwise infer the state(s) actually visible in
-  // the current viewport from their centroids (cheap, no polygon data needed —
-  // see statesOverlappingBbox). Capped at 6 states so a zoomed-out view can't
-  // fan out into a dozen parallel BQ calls.
-  const states = params.state ? [params.state] : statesOverlappingBbox(params.bbox, 3, 6);
+  // GEOGRAPHY BEFORE RANK (Players repair, 2026-10-04). The viewport resolves to HQ states — and,
+  // when only part of a state is visible, to the geocodable cities in view — and that scope goes
+  // INTO the query, so ranking happens inside the visible geography. An explicit ?state= is a
+  // filter, so the pins come from that state ∩ the visible cities too (it used to rank the whole
+  // state and crop afterwards: Richmond 541512/VA showed 0). See src/lib/players/geography.ts and
+  // tasks/players-naics-coverage-audit-2026-10-04.md.
+  const geoScope = resolvePlayersGeoScope(params.bbox, params.state || undefined);
 
   const sortBy = SORT_TO_RECIPIENT_SORT[params.sort] || 'total_obligated';
   // Over-fetch per state (300-500 pre-bbox-filter, per task spec) so small
@@ -154,44 +161,75 @@ async function companiesPins(params: {
   // of dominant primes within that same state.
   const PER_STATE_LIMIT = 300;
 
+  // MARKET TRUTH for an explicit state is the whole state, not the slice in view — the same
+  // split every other map horizon makes (totalForFilters ignores the bbox; totalInView does not).
+  // Only needed when the pins query is narrower than the state; LIMIT 1 because only the
+  // window count (total_rows) is read.
+  const explicitStateScope = params.state && geoScope.states[0]?.cities ? params.state : null;
+  const marketP: Promise<RecipientSearchResult> | null = explicitStateScope
+    ? searchRecipients({
+        search: params.search || undefined,
+        naics: params.naics || undefined,
+        agency: params.agency || undefined,
+        state: explicitStateScope,
+        sortBy,
+        limit: 1,
+        liveBq: true,
+      })
+    : null;
+
   let total = 0;
-  const byUei = new Map<string, { r: Awaited<ReturnType<typeof searchRecipients>>['rows'][number] }>();
-  if (states.length === 0) {
-    // No state resolvable from the viewport (e.g. zoomed out to the whole US,
-    // or OCONUS) — fall back to the prior global-top behavior rather than
-    // returning nothing; this only affects the "zoomed way out" case, where
-    // showing the biggest national names is a reasonable default view.
-    const { rows, total: t } = await searchRecipients({
+  const parts: Array<{ status: PlayersStatus; rowCount: number }> = [];
+  let coverage: PlayersCoverage | null = null;
+  const byUei = new Map<string, { r: RecipientSearchRow }>();
+  const absorb = (res: RecipientSearchResult) => {
+    total += res.total;
+    parts.push({ status: res.status, rowCount: res.rows.length });
+    if (!coverage || (res.coverage.incompleteReason && !coverage.incompleteReason)) coverage = res.coverage;
+    for (const r of res.rows) {
+      const key = r.recipient_uei || r.recipient_name;
+      if (!byUei.has(key)) byUei.set(key, { r });
+    }
+  };
+  if (geoScope.states.length === 0) {
+    // No state resolvable from the viewport (zoomed out to the whole US, or OCONUS) — the
+    // national ranking IS the requested geography here, so this is not rank-then-filter.
+    absorb(await searchRecipients({
       search: params.search || undefined,
       naics: params.naics || undefined,
       agency: params.agency || undefined,
       sortBy,
       limit: 100,
       liveBq: true,
-    });
-    total = t;
-    for (const r of rows) byUei.set(r.recipient_uei || r.recipient_name, { r });
+    }));
   } else {
     const results = await Promise.all(
-      states.map((st) =>
-        searchRecipients({
+      geoScope.states.map((g) => {
+        // Part of a state in view but none of its geocodable cities, and its centroid is out of
+        // view → nothing of that state can be drawn. A measured zero, no query.
+        if (g.cities && g.cities.length === 0 && !g.includeUngeocodedCities) {
+          return Promise.resolve<RecipientSearchResult>({
+            rows: [], total: 0, status: 'success_zero', coverage: { source: 'players_canonical' },
+          });
+        }
+        return searchRecipients({
           search: params.search || undefined,
           naics: params.naics || undefined,
           agency: params.agency || undefined,
-          state: st,
+          state: g.state,
+          geo: g.cities ? { cities: g.cities, includeUngeocodedCities: g.includeUngeocodedCities, knownCities: g.knownCities } : undefined,
           sortBy,
           limit: PER_STATE_LIMIT,
           liveBq: true, // authed in-app request — must hit live BQ, else 0 on a cold cache.
-        }),
-      ),
+        });
+      }),
     );
-    for (const { rows, total: t } of results) {
-      total += t;
-      for (const r of rows) {
-        const key = r.recipient_uei || r.recipient_name;
-        if (!byUei.has(key)) byUei.set(key, { r });
-      }
-    }
+    for (const res of results) absorb(res);
+  }
+  if (marketP) {
+    const market = await marketP;
+    total = market.total;
+    parts.push({ status: market.status, rowCount: market.total > 0 ? 1 : 0 });
   }
 
   // Re-rank the merged, deduped set the same way the caller asked (per-state
@@ -292,10 +330,37 @@ async function companiesPins(params: {
   // "tavares" → 26 firms match in-state but 0 land in the visible NE box). Returning BOTH lets the
   // UI show the honest "N in view" instead of claiming 26 while the map is empty (the count/pins
   // mismatch bug). See [[rank_then_filter_starves_local]] — same family, count-vs-pins honesty.
+  // TRUTH STATE. A set-aside filter runs over a bounded candidate pool (SBA certs live in Supabase,
+  // not in the award dataset), and dropped viewport states were never queried — both make any count
+  // a FLOOR. An unavailable part never becomes 0.
+  const postCapFilter = wantBuckets.size > 0;
+  const combined = combinePlayersStatuses(parts);
+  const status: PlayersStatus = combined === 'unavailable' ? 'unavailable'
+    : (postCapFilter || geoScope.droppedStates.length > 0) ? 'coverage_incomplete'
+    : combined;
+  const reasons: string[] = [];
+  const cov = coverage as PlayersCoverage | null;
+  if (cov?.incompleteReason) reasons.push(cov.incompleteReason);
+  if (postCapFilter) reasons.push(`Set-aside filter applied to the top ${CANDIDATE_CAP} firms in view, not every firm.`);
+  if (geoScope.droppedStates.length) reasons.push(`Only the ${geoScope.states.length} states nearest the map center were searched (${geoScope.droppedStates.length} more in view).`);
+  if (combined === 'coverage_incomplete' && parts.some((p) => p.status === 'unavailable')) reasons.push('Some states could not be loaded.');
   return {
     pins,
     totalInView: pins.length,
-    totalForFilters: wantBuckets.size ? placed.length : (total || pins.length),
+    // null = UNKNOWN. Never a 0 that stands in for a failure.
+    totalForFilters: status === 'unavailable' ? null : (wantBuckets.size ? placed.length : (total || pins.length)),
+    status,
+    totalIsFloor: status === 'coverage_incomplete',
+    coverage: {
+      source: cov?.source ?? 'players_canonical',
+      sourceActionMax: cov?.sourceActionMax ?? null,
+      incompleteReason: reasons.length ? reasons.join(' ') : undefined,
+    },
+    geo: {
+      level: geoScope.states.length === 0 ? 'national' : geoScope.states.some((g) => g.cities) ? 'city' : 'state',
+      states: geoScope.states.map((g) => g.state),
+      droppedStates: geoScope.droppedStates.length,
+    },
   };
 }
 
@@ -307,6 +372,11 @@ async function buyersPins(params: {
   agency: string; // filter parity (2026-07-26): department_ind_agency is 100% populated
   // (measured: 98,024/98,024 usable rows) — a real, honest ilike filter, unlike NAICS
   // (contacts have no NAICS column at all — deliberately not added, per task spec).
+  office: string; // a 6-char DoDAAC (W912PL). Matched on the solicitation_number PREFIX,
+  // NEVER on the `office` column: measured 2026-08-14, `office` is NULL on ALL 126,097
+  // usable federal_contacts rows, so an office ILIKE returns 0 every time — the same trap
+  // that made a USACE district card fall back to dept-wide DoD. W912PL by sol-number = 116
+  // real contacts; by office = 0. (Shared rule: src/lib/gov-contacts/agency-key.ts.)
 }) {
   const db = sb();
   // federal_contacts has NO state column, so recover location from the notice the POC
@@ -316,25 +386,29 @@ async function buyersPins(params: {
   //
   // Ghost-card guard (2026-07-26): federal_contacts has ~3,912 rows where
   // contact_fullname is a literal SAM placeholder like "Telephone: 7175503112"
-  // (no real name exists upstream — not recoverable). Excluding the "telephone/
-  // phone/fax/tel:" shape at the QUERY keeps `count` honest for the "N of M"
-  // label; isUsableContactCard below is the belt-and-suspenders in case a row
-  // slips the ILIKE (e.g. a bare digit string with no label prefix).
-  let q = db
+  // (no real name exists upstream — not recoverable). Excluding the labelled shapes at the
+  // QUERY keeps `count` honest for the "N of M" label; isUsableContactCard below is the
+  // belt-and-suspenders in case a row slips the ILIKE (e.g. a bare digit string or role label).
+  let q = placeholderNameFilter(db
     .from('federal_contacts')
     .select('id, contact_fullname, contact_title, department_ind_agency, office, sub_tier, solicitation_number', { count: 'exact' })
     .not('contact_fullname', 'is', null)
-    .not('solicitation_number', 'is', null)
-    .not('contact_fullname', 'ilike', 'telephone:%')
-    .not('contact_fullname', 'ilike', 'phone:%')
-    .not('contact_fullname', 'ilike', 'fax:%')
-    .not('contact_fullname', 'ilike', 'tel:%')
+    .not('solicitation_number', 'is', null))
     .limit(4000);
+  // Government buyers ONLY — the authoritative contact_kind contract. Applied as its own
+  // statement: nesting it inside the other wrapper exceeds TS's generic instantiation depth on
+  // the Supabase builder type (TS2589), same as in contact-roster.ts.
+  q = governmentBuyersOnly(q);
   if (params.search) q = q.ilike('contact_fullname', `%${params.search}%`);
   // Agency multi-select (pipe-joined needles; both word orders) → department_ind_agency ("STATE,
   // DEPARTMENT OF" here). Empty/all-checked sends nothing → no narrowing (whole map).
   const agencyExpr = agencyOrExpr('department_ind_agency', multiAgency(params.agency || ''));
   if (agencyExpr) q = q.or(agencyExpr);
+  // Office (DoDAAC) — the solicitation_number prefix IS the office key here. Applied INSIDE
+  // the query (before the 4000-row limit), never as a post-filter: a post-filter would rank
+  // the whole corpus first and starve a single district of its own people.
+  // Shared trigram-indexed prefix predicate (src/lib/gov-contacts/dodaac-prefix.ts).
+  if (isValidDodaac(params.office)) q = withDodaacPrefix(q, params.office);
 
   const { data, count, error } = await q;
   if (error) throw error;
@@ -420,7 +494,7 @@ async function buyersPins(params: {
     pins.push({
       id: String(r.id),
       lat: at[0], lng: at[1],
-      name: r.contact_fullname,
+      name: displayContactName(r.contact_fullname) ?? r.contact_fullname,
       title,
       // Clean, readable agency ("STATE, DEPARTMENT OF" → "Department of State"), not the
       // bare "State" the client-side clean() produced. Empty → neutral "Government".
@@ -451,7 +525,9 @@ export async function GET(request: NextRequest) {
   const p = new URL(request.url).searchParams;
   const email = (p.get('email') || '').trim().toLowerCase();
 
-  const auth = requireMIAuthSession(request, email || null);
+  // Players (Companies + Government Buyers) is a Pro feature (owner decision 2026-11-13):
+  // signed out → 401, signed in but not Pro → 402 pro_required.
+  const auth = await requirePro(request, email || null);
   if (!auth.ok) return auth.response;
 
   const bboxRaw = p.get('bbox');
@@ -475,6 +551,10 @@ export async function GET(request: NextRequest) {
   // Same `agency` param serves both sub-datasets.
   let naics = (p.get('naics') || '').trim();
   const agency = (p.get('agency') || '').trim();
+  // Office = a 6-char DoDAAC (W912PL). BUYERS-ONLY and deliberately so: a DoDAAC is a
+  // government buying-office code, so it has no meaning for a company pin. An invalid/junk
+  // code is IGNORED (no narrowing) rather than silently returning an empty map.
+  const office = (p.get('office') || '').trim().toUpperCase();
 
   // TERM-OF-ART search on COMPANIES (Eric 2026-07-28) — companies search matches a firm's NAME, so a
   // text search for "drones" finds nothing useful (no firm is named "drones"/"UAS"). The honest
@@ -488,13 +568,39 @@ export async function GET(request: NextRequest) {
     if (toaCodes && toaCodes.length) { naics = toaCodes.join(','); searchCompanies = ''; }
   }
 
+  // An office filter is a GOVERNMENT buying-office code — it cannot describe a company. Rather
+  // than ignore it on the companies dataset (which would leave every firm on screen and read as
+  // "the filter did nothing"), return an honest empty set + a reason the UI can show. Silently
+  // dropping a filter the user set is the same class of bug as the NAICS freetext box.
+  const officeApplied = isValidDodaac(office);
+  if (officeApplied && type === 'companies') {
+    return NextResponse.json({
+      success: true, mode: 'contacts', type, pins: [], totalInView: 0, totalForFilters: 0, status: 'success_zero',
+      notApplicable: `Office ${office} is a government buying office — it applies to Government Buyers, not companies.`,
+    });
+  }
+
+  const t0 = Date.now();
   try {
-    const out = type === 'buyers'
-      ? await buyersPins({ bbox, state, search, agency })
-      : await companiesPins({ bbox, state, search: searchCompanies, sort, setAside, naics, agency });
+    if (type === 'buyers') {
+      const out = await buyersPins({ bbox, state, search, agency, office });
+      return NextResponse.json({
+        success: true, mode: 'contacts', type, ...out,
+        status: out.pins.length > 0 ? 'success_nonzero' : 'success_zero',
+      });
+    }
+    const out = await companiesPins({ bbox, state, search: searchCompanies, sort, setAside, naics, agency });
+    await recordPlayersResult({
+      type: 'companies', naics, geoLevel: out.geo.level as 'national' | 'state' | 'city',
+      states: out.geo.states, droppedStates: out.geo.droppedStates, explicitState: !!state,
+      hasSearch: !!searchCompanies, searchLen: searchCompanies.length, setAside, hasAgency: !!agency,
+      total: out.totalForFilters, shown: out.totalInView, status: out.status,
+      source: out.coverage.source, sourceActionMax: out.coverage.sourceActionMax, ms: Date.now() - t0,
+    });
     return NextResponse.json({ success: true, mode: 'contacts', type, ...out });
   } catch (e) {
     console.error('[contacts-map] error:', (e as Error).message);
-    return NextResponse.json({ success: false, error: (e as Error).message }, { status: 500 });
+    // An error is UNAVAILABLE — the client must never render it as 0 Players or as sales copy.
+    return NextResponse.json({ success: false, status: 'unavailable', error: (e as Error).message }, { status: 500 });
   }
 }

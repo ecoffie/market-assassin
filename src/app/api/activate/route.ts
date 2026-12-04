@@ -101,6 +101,7 @@ export async function POST(request: NextRequest) {
     // SOURCE 2: Check purchases table (fallback)
     // ============================================
     if (supabase && tools.length === 0) {
+      // truncation-ok: scoped to ONE email — purchases is 292 rows total.
       let query = supabase.from('purchases').select('*').eq('user_email', normalizedEmail).eq('status', 'completed');
       if (license_key) {
         query = query.eq('license_key', license_key);
@@ -212,7 +213,7 @@ export async function POST(request: NextRequest) {
     if (tools.length === 0) {
       return NextResponse.json({
         success: false,
-        error: 'No purchases found for this email. Please check the email you used during checkout, or contact support@getmindy.ai',
+        error: 'No purchases found for this email. Please check the email you used during checkout, or contact admin@getmindy.ai',
         tools: [],
       });
     }
@@ -256,7 +257,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error('Activation error:', error);
     return NextResponse.json(
-      { error: 'Failed to activate. Please try again or contact support@getmindy.ai', success: false, tools: [] },
+      { error: 'Failed to activate. Please try again or contact admin@getmindy.ai', success: false, tools: [] },
       { status: 500 }
     );
   }

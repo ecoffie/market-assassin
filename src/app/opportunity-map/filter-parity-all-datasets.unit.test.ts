@@ -17,6 +17,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { mapsRecompeteRequest, mapsRecompeteSurfaceOps } from '@/lib/recompete/maps-recompete-discovery';
 
 const routeSrc = readFileSync(join(__dirname, 'route.ts'), 'utf8');
 
@@ -229,13 +230,25 @@ describe('opportunity-map filter parity — fetchView param wiring', () => {
     // 2026-07-31: the per-mode fetchView param blocks moved into _buildOppUrl(m) (the Opportunities
     // map now MERGES horizons, so the URL builder is parameterized on `m`, not the global MODE).
     // Anchor on the recompete param block inside it.
-    const anchor = "if(m==='recompete'){\n        if(FILT.state)";
+    // Anchored on the block opener only. 2026-08-23: FILT.naics was added ABOVE FILT.state
+    // (the header summed recompete's whole unfiltered corpus -- 114,354 shown vs 86 true),
+    // and an anchor that pinned the FIRST line broke on a correct change.
+    const anchor = "if(m==='recompete'){";
     const start = routeSrc.indexOf(anchor);
     expect(start, 'expected the _buildOppUrl recompete param block').toBeGreaterThan(-1);
     const end = routeSrc.indexOf('}', start);
-    const block = routeSrc.slice(start, end);
+    // Strip comments: the block now DOCUMENTS why psc is excluded, and a naive matcher would
+    // fail on that explanation.
+    const block = routeSrc.slice(start, end)
+      .replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
     expect(block).toContain("FILT.state");
     expect(block).toContain("FILT.subAgency");
+    // NAICS must be sent: without it the Awarded horizon returned its entire corpus while
+    // the header summed every horizon's total.
+    expect(block).toContain("FILT.naics");
+    // PSC must NOT be: recompete_opportunities.psc_code is 5.7% populated (9,108/159,647),
+    // so filtering on it would silently drop 94% of matching rows. A dead filter is worse
+    // than no filter.
     expect(block).not.toContain('psc');
   });
 
@@ -264,29 +277,41 @@ describe('opportunity-map filter parity — fetchView param wiring', () => {
 });
 
 describe('recompete-map route — new params backed by measured-populated columns only', () => {
-  const recomputeSrc = readFileSync(
-    join(__dirname, '../api/app/recompete-map/route.ts'),
-    'utf8',
-  );
+  // Since Phase C2 (2026-09-22) the route delegates to maps-recompete-discovery.ts: the canonical plan
+  // owns state/NAICS/query meaning, the adapter applies the surface filters. Checked across both.
+  const recomputeSrc = readFileSync(join(__dirname, '../api/app/recompete-map/route.ts'), 'utf8')
+    + readFileSync(join(__dirname, '../../lib/recompete/maps-recompete-discovery.ts'), 'utf8');
+  const recompeteOps = (params: Record<string, string>) =>
+    mapsRecompeteRequest((k) => params[k] ?? null, { ctx: { today: '2026-09-22', fiscalYear: 2026 } }).plan.horizons.recompete.ops;
 
   it('wires state, subAgency, minValue/maxValue', () => {
-    expect(recomputeSrc).toContain("place_of_performance_state', state");
-    expect(recomputeSrc).toContain("awarding_sub_agency', `%${subAgency}%`");
-    expect(recomputeSrc).toContain("potential_total_value', minValue");
-    expect(recomputeSrc).toContain("potential_total_value', maxValue");
+    // State is a MULTI-SELECT since 2026-09-12 (was `.eq(col, state)`, a single value that
+    // FAILED OPEN on "FL,GA" — 4,506 -> 106,965, the whole table). It ORs each resolved code, and
+    // an asked-for but unresolvable value still narrows (to a code no row carries) — fail closed.
+    expect(recompeteOps({ state: 'FL,GA' })).toContainEqual({ op: 'or', expr: 'place_of_performance_state.eq.FL,place_of_performance_state.eq.GA' });
+    const bad = recompeteOps({ state: 'ZZZZ' }).find((o) => o.op === 'or' && /place_of_performance_state/.test(o.expr));
+    expect(bad, 'an unresolvable state must still narrow, never fall open').toBeTruthy();
+    // Surface filters are one shared spec since Recompete Gate 2 — assert the filter itself, not its text.
+    const surf = (p: Record<string, string>) => mapsRecompeteSurfaceOps(mapsRecompeteRequest((k) => p[k] ?? null).surface, 'only');
+    expect(surf({ subAgency: 'Navy' })).toContainEqual({ op: 'ilike', col: 'awarding_sub_agency', val: '%Navy%' });
+    expect(surf({ minValue: '1000' })).toContainEqual({ op: 'gte', col: 'potential_total_value', val: 1000 });
+    expect(surf({ maxValue: '5000' })).toContainEqual({ op: 'lte', col: 'potential_total_value', val: 5000 });
   });
 
   it('wires the SAP-friendly / likelihood / lead-time filters on real columns (2026-07-27)', () => {
     // contract_type: friendly = PO+BPA CALL (SB-winnable), gated = DELIVERY ORDER.
-    expect(recomputeSrc).toContain("contract_type', ['PURCHASE ORDER', 'BPA CALL']");
-    expect(recomputeSrc).toContain("contract_type', 'DELIVERY ORDER'");
+    const surf = (p: Record<string, string>) => mapsRecompeteSurfaceOps(mapsRecompeteRequest((k) => p[k] ?? null).surface, 'only');
+    expect(surf({ sap: 'friendly' })).toContainEqual({ op: 'in', col: 'contract_type', vals: ['PURCHASE ORDER', 'BPA CALL'] });
+    expect(surf({ sap: 'gated' })).toContainEqual({ op: 'eq', col: 'contract_type', val: 'DELIVERY ORDER' });
     // recompete_likelihood: only 'high' is a real narrowing value.
-    expect(recomputeSrc).toContain("recompete_likelihood', 'high'");
+    expect(surf({ likelihood: 'high' })).toContainEqual({ op: 'eq', col: 'recompete_likelihood', val: 'high' });
+    expect(surf({ likelihood: 'low' }).some((o) => o.col === 'recompete_likelihood')).toBe(false);
     // lead-time / expiring-within window. FM-U06 (2026-07-29): the stored lead_time_months is STALE
     // (often 0), so the filter now uses the LIVE relationship — PoP-end <= today + N months — matching
     // the shared queryExpiringContracts instead of the raw column.
-    expect(recomputeSrc).toContain("period_of_performance_current_end', bound");
-    expect(recomputeSrc).not.toContain("lead_time_months', leadMax"); // the stale-column filter is gone
+    // Since Phase C2 lead time is canonical TIMING POLICY (the plan's recompete window), not a column.
+    expect(recompeteOps({ leadMax: '6' })).toContainEqual({ op: 'lte', col: 'period_of_performance_current_end', val: '2027-03-22' });
+    expect(recomputeSrc).not.toContain("lead_time_months'"); // the stale-column filter is gone
   });
 
   it('never wires a psc filter (measured 0/125,917 populated) — no query call touches psc_code', () => {

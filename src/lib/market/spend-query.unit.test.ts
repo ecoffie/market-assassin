@@ -78,8 +78,15 @@ describe('resolveMarketScope', () => {
 
   // The bug this lib exists to kill: fpds-top-n returned
   // `No federal market found for keyword "security guard"` — for a $6B market.
-  describe('dominant-NAICS fall-through (was a 404)', () => {
-    const dominant = (over: Partial<KeywordCoverage> = {}) => cov({
+  /**
+   * Updated 2026-08-15 (the hypersonics scope leak). This block used to assert that a
+   * dominant keyword resolved to basis 'naics' with marketFilter null — which ALSO
+   * dropped the keyword, so every section measured the whole code. The intent it was
+   * protecting (rank by the LEAD code, never the coverage set) is unchanged and still
+   * asserted; it is now expressed as a 'keyword_naics' filter that keeps the keyword.
+   */
+  describe('coverage lead share does not become NAICS identity', () => {
+    const concentrated = (over: Partial<KeywordCoverage> = {}) => cov({
       keyword: 'security guard',
       allNaics: [{ code: '561612', name: 'Security Guards and Patrol Services', amount: 5_991_000_000, pct: 0.998 }],
       coverageCodes: ['561612'],
@@ -88,24 +95,20 @@ describe('resolveMarketScope', () => {
       ...over,
     });
 
-    it('returns a real NAICS scope instead of null/no-market', async () => {
-      keywordCoverageMock.mockResolvedValue(dominant());
+    it('returns a real keyword scope instead of null/no-market', async () => {
+      keywordCoverageMock.mockResolvedValue(concentrated());
       const s = (await resolveMarketScope({ keyword: 'security guard' }))!;
       expect(s).not.toBeNull();
-      expect(s.basis).toBe('naics');
-      expect(s.rankedByDominantNaics).toBe(true);
-      expect(s.naicsCodes).toEqual(['561612']);
-      expect(s.marketFilter).toBeNull();
-      expect(s.label).toContain('561612');
-      expect(s.coverage).not.toBeNull(); // coverage still rides along for the lesson
+      expect(s.basis).toBe('keyword');
+      expect(s.rankedByDominantNaics).toBe(false);
+      expect(s.marketFilter).not.toBeNull();
+      expect(s.marketFilter!.naics_codes).toBeUndefined();
+      expect(s.marketFilter!.keywords).toEqual(['security guard']);
+      expect(s.label).toContain('security guard');
+      expect(s.coverage).not.toBeNull();
     });
 
-    /**
-     * The roofing case. Its coverage set carries 236220 General Building Construction,
-     * where roofing is a $79M sliver of a $60B+ code — filtering on the SET measured all
-     * federal building construction ($77.7B top-3) instead of roofing ($1.34B).
-     */
-    it('uses the LEAD code only — never the whole coverage set', async () => {
+    it('does not collapse roofing to 238160 because the lead share is high', async () => {
       keywordCoverageMock.mockResolvedValue(cov({
         keyword: 'roofing',
         allNaics: [
@@ -117,15 +120,16 @@ describe('resolveMarketScope', () => {
         leadCodePct: 0.779,
       }));
       const s = (await resolveMarketScope({ keyword: 'roofing' }))!;
-      expect(s.naicsCodes).toEqual(['238160']);
-      expect(s.naicsCodes).not.toContain('236220'); // the $60B+ code must not leak in
-      expect(filtersForScope(s).naics_codes).toEqual(['238160']);
+      const f = filtersForScope(s);
+      expect(f.naics_codes).toBeUndefined();
+      expect(f.keywords).toEqual(['roofing']);
+      expect(s.rankedByDominantNaics).toBe(false);
     });
 
-    it('labels the basis with the lead code and its real share', async () => {
-      keywordCoverageMock.mockResolvedValue(dominant());
+    it('labels the basis as the keyword, not the lead NAICS', async () => {
+      keywordCoverageMock.mockResolvedValue(concentrated());
       const s = (await resolveMarketScope({ keyword: 'security guard' }))!;
-      expect(s.label).toBe('NAICS 561612 (100% of this market)');
+      expect(s.label).toBe('keyword "security guard"');
     });
   });
 

@@ -21,6 +21,15 @@
  *      in SAM POCs; role_category leaves empty buckets for them). See
  *      docs/PRD-gov-buyer-market-research.md §7.
  *
+ *      ⚠️ THE CONTACTS PULL IS NOW A REGISTERED, CHECKPOINTED SOURCE.
+ *      It is `decision_makers_sam_contacts` in `data_source_instances`, it owns a durable
+ *      cursor in `decision_makers_sync_state`, and it is scheduled by its OWN `cron_jobs`
+ *      row — NOT by being chained off sync-sam-opportunities. The implementation lives in
+ *      src/lib/gov-contacts/buyer-contact-run.ts; this route is only the HTTP edge.
+ *      It used to re-read the newest 10 pages with `offset` reset to 0 each run, which is
+ *      an ~11-day rolling window over 207,986 notices — 50.8% of held rows had not been
+ *      revisited in 90+ days. Do NOT reintroduce a head-only sweep here.
+ *
  * Modes (?pull=):
  *   - both     (default) run gov POCs + a slice of SB entities
  *   - contacts gov POC harvest only
@@ -32,9 +41,32 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { reportCronOutcome } from '@/lib/cron-self-report';
+
+/**
+ * ⚠️ The cron_jobs row is named `sync-decision-makers` while this ROUTE is
+ * `sync-gov-buyer-data`. reportCronOutcome writes by JOB name, so the mapping is
+ * stated explicitly here rather than inferred from the path.
+ */
+const CRON_JOB_NAME = 'sync-decision-makers';
 import { createClient } from '@supabase/supabase-js';
 import { searchEntities } from '@/lib/sam/entity-api';
-import { isUsableContactName } from '@/lib/gov-contacts/contact-quality';
+import { withEntityPage5xxRetry } from '@/lib/sam/entity-page-retry';
+import {
+  SAM_ENTITY_JOB,
+  dedupeEntityRowsByUei,
+  entityPullStampsDecisionMakers,
+  entitySliceCheckpoint,
+  entitySyncOutcome,
+} from '@/lib/sam/entity-sync-outcome';
+import { runDecisionMakersSync } from '@/lib/gov-contacts/buyer-contact-run';
+import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
+
+// The contacts drain runs under a soft wall-clock budget (budgetMs, default 210s). Without an
+// explicit ceiling the platform default would kill the run BEFORE the checkpoint write at the
+// end of the handler — contact rows would land but the cursor would never advance, so the drain
+// would redo the same page forever while looking like it was working.
+export const maxDuration = 300;
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
 
@@ -70,27 +102,6 @@ function getSupabase() {
 }
 
 // ───────────────────────── helpers ─────────────────────────
-
-function normalize(v: unknown): string | null {
-  if (v === null || v === undefined) return null;
-  const s = String(v).trim();
-  return s.length ? s : null;
-}
-
-// A SAM POC "fullName" is garbage when an agency (e.g. DLA) stuffs the
-// field with buyer-lookup instructions, OR when SAM itself has no real name
-// and falls back to a "Telephone: 7175503112" placeholder (measured
-// 2026-07-26: 1,348 federal_contacts rows via this exact importer carried
-// that placeholder verbatim as the contact's "name"). Mirror the filter in
-// scripts/populate-contracting-officers.js; isUsableContactName is the
-// shared placeholder/phone-shape check reused by the read side too.
-function isGarbageName(name: string | null): boolean {
-  if (!name) return true;
-  if (name.length > 80) return true;          // paragraph, not a name
-  if (/\b(see|visit|email|contact the|please)\b/i.test(name)) return true;
-  if (!isUsableContactName(name)) return true; // "Telephone: ###" / bare digits
-  return false;
-}
 
 // Map a transformed SAMEntity → sam_entities row.
 // Exported so the dry-run (scripts/dry-run-gov-buyer-entities.ts) tests
@@ -129,6 +140,15 @@ export function entityToRow(e: any) {
     naics_codes: naicsCodes,
     psc_codes: pscCodes,
     certifications: certs,
+    // P0-3: per-NAICS small-business representation, preserved as a tri-state map
+    // ({"561720":"Y"}; absent key = SAM did not say) plus a derived array for indexed
+    // containment queries. certifications[] answers a DIFFERENT question (socioeconomic
+    // set-asides) and must not be used as a size proxy — doing so is the P0-3 defect.
+    naics_small_business: e.certifications?.naicsSmallBusiness || {},
+    small_business_naics: Object.entries(e.certifications?.naicsSmallBusiness || {})
+      .filter(([, v]) => v === 'Y').map(([c]) => c).sort(),
+    naics_sb_source: 'sam_entity_api',
+    naics_sb_observed_at: new Date().toISOString(),
     registration_status: e.registrationStatus || null,
     registration_expiry: e.registrationExpirationDate
       ? new Date(e.registrationExpirationDate).toISOString().slice(0, 10)
@@ -157,19 +177,28 @@ async function syncEntities() {
   // (bug 2026-06-04: checkpoints never advanced, table stuck re-pulling
   // pages 1-5). A non-null sentinel makes the conflict target work.
   for (const naics of SEED_NAICS) {
-    await sb.from('sam_entities_sync_state')
+    const { error: seedErr } = await sb.from('sam_entities_sync_state')
       .upsert({ naics_code: naics, state_code: 'ALL' }, { onConflict: 'naics_code,state_code', ignoreDuplicates: true });
+    if (seedErr) errors.push(`seed ${naics}: ${seedErr.message}`);
   }
 
-  const { data: slices } = await sb
+  const { data: slices, error: sliceErr } = await sb
     .from('sam_entities_sync_state')
     .select('*')
     .order('last_synced_at', { ascending: true, nullsFirst: true })
     .limit(ENTITY_SLICES_PER_RUN);
+  if (sliceErr) errors.push(`checkpoint read: ${sliceErr.message}`);
 
   const debug: Array<Record<string, unknown>> = [];
   for (const slice of slices || []) {
     slicesRun++;
+    // Hoisted so a throw after some pages have landed can still checkpoint them.
+    // page is the page being fetched; the last page that landed is page - 1.
+    let page = (slice.last_page || 0) + 1;
+    let sliceRows = 0;
+    let totalCount = slice.total_records || 0;
+    let hasMore = true;
+    let sliceError: string | null = null;
     try {
       await sb.from('sam_entities_sync_state')
         .update({ status: 'in_progress' })
@@ -177,28 +206,29 @@ async function syncEntities() {
 
       // Pull several small (size=10) pages per slice this run. SAM caps
       // entity page size at 10, so we page through to make real progress.
-      let page = (slice.last_page || 0) + 1;
-      let sliceRows = 0;
-      let totalCount = slice.total_records || 0;
-      let hasMore = true;
+      // A 5xx is retried once here. 429/401/403 failover stays inside searchEntities.
       for (let p = 0; p < ENTITY_PAGES_PER_SLICE && hasMore; p++) {
-        const result = await searchEntities({
+        const result = await withEntityPage5xxRetry(() => searchEntities({
           naicsCode: slice.naics_code,
           // 'ALL' sentinel = nationwide → no state filter.
           stateCode: slice.state_code && slice.state_code !== 'ALL' ? slice.state_code : undefined,
           registrationStatus: 'Active',
           page,
           size: ENTITY_PAGE_SIZE,
-        });
+        }));
         totalCount = result.totalCount;
         hasMore = result.hasMore;
 
-        const rows = result.entities.filter((e) => e.ueiSAM).map(entityToRow);
+        const rows = dedupeEntityRowsByUei(result.entities.filter((e) => e.ueiSAM).map(entityToRow));
         if (rows.length) {
           const { error } = await sb
             .from('sam_entities')
             .upsert(rows, { onConflict: 'uei', ignoreDuplicates: false });
-          if (error) { errors.push(`entities ${slice.naics_code} p${page}: ${error.message}`); break; }
+          if (error) {
+            sliceError = `entities ${slice.naics_code} p${page}: ${error.message}`;
+            errors.push(sliceError);
+            break;
+          }
           upserted += rows.length;
           sliceRows += rows.length;
         }
@@ -209,20 +239,29 @@ async function syncEntities() {
 
       // Advance / complete the checkpoint. last_page = next page to fetch;
       // reset to 0 when we've swept the whole NAICS so it re-checks later.
+      // A failed page keeps last_page on the last page that landed, so the next run retries it.
       const done = !hasMore;
       await sb.from('sam_entities_sync_state').update({
-        last_page: done ? 0 : page - 1,
+        ...entitySliceCheckpoint({ done, nextPage: page - 1, sliceError }),
         total_records: totalCount,
         entities_upserted: (slice.entities_upserted || 0) + sliceRows,
-        status: done ? 'complete' : 'in_progress',
-        last_error: null,
         last_synced_at: new Date().toISOString(),
       }).eq('id', slice.id);
     } catch (err) {
+      // 2026-12-02: a 504 after pages had already upserted wrote only status,
+      // last_error and last_synced_at. Those rows stayed stamped, the slice
+      // counters did not move, and the next run refetched pages that had landed.
+      // Keep that progress and resume at the failed page (last page that landed).
       const msg = err instanceof Error ? err.message : String(err);
-      errors.push(`entities ${slice.naics_code}: ${msg}`);
+      sliceError = `entities ${slice.naics_code} p${page}: ${msg}`;
+      errors.push(sliceError);
       await sb.from('sam_entities_sync_state')
-        .update({ status: 'error', last_error: msg, last_synced_at: new Date().toISOString() })
+        .update({
+          ...entitySliceCheckpoint({ done: false, nextPage: page - 1, sliceError }),
+          total_records: totalCount,
+          entities_upserted: (slice.entities_upserted || 0) + sliceRows,
+          last_synced_at: new Date().toISOString(),
+        })
         .eq('id', slice.id);
     }
   }
@@ -231,101 +270,80 @@ async function syncEntities() {
 }
 
 // ───────────────────────── gov POC pull ─────────────────────────
-
-async function syncContacts() {
-  const sb = getSupabase();
-  const errors: string[] = [];
-  let upserted = 0;
-  const PAGE = 1000;
-  let offset = 0;
-
-  // Sweep sam_opportunities pages, flatten points_of_contact → rows.
-  // Bounded by CONTACT_MAX_PAGES so a single run stays cheap; the unique
-  // source_row_key makes re-runs idempotent so daily passes converge.
-  const MAX_PAGES = Number(process.env.GOV_BUYER_CONTACT_PAGES_PER_RUN || 10);
-
-  for (let p = 0; p < MAX_PAGES; p++) {
-    const { data: opps, error } = await sb
-      .from('sam_opportunities')
-      .select('notice_id, solicitation_number, department, office, sub_tier, posted_date, points_of_contact')
-      .order('posted_date', { ascending: false })
-      .range(offset, offset + PAGE - 1);
-
-    if (error) { errors.push(`contacts page ${p}: ${error.message}`); break; }
-    if (!opps || opps.length === 0) break;
-
-    const rows: Record<string, unknown>[] = [];
-    for (const row of opps) {
-      const pocs = Array.isArray(row.points_of_contact) ? row.points_of_contact : [];
-      pocs.forEach((c: Record<string, unknown>, idx: number) => {
-        const fullName = normalize(c.fullName as string);
-        const email = normalize(c.email as string);
-        const phone = normalize(c.phone as string);
-        if (isGarbageName(fullName)) return;
-        if (!email && !phone) return;            // useless for outreach
-        rows.push({
-          source_row_key: `${row.notice_id}::${idx}`,
-          contact_fullname: fullName,
-          contact_title: normalize(c.title as string) ||
-            (c.type === 'primary' ? 'Primary Contact' : c.type === 'secondary' ? 'Secondary Contact' : null),
-          contact_email: email,
-          contact_phone: phone,
-          department_ind_agency: normalize(row.department),
-          office: normalize(row.office),
-          sub_tier: normalize(row.sub_tier),
-          role_category: 'contracting',          // the only role SAM POCs yield
-          solicitation_number: normalize(row.solicitation_number),
-          posted_date: normalize(row.posted_date),
-          source: 'sam_opportunities_poc',
-          raw_data: c,
-          updated_at: new Date().toISOString(),
-        });
-      });
-    }
-
-    if (rows.length) {
-      const { error: upErr } = await sb
-        .from('federal_contacts')
-        .upsert(rows, { onConflict: 'source_row_key', ignoreDuplicates: false });
-      if (upErr) errors.push(`contacts upsert page ${p}: ${upErr.message}`);
-      else upserted += rows.length;
-    }
-
-    if (opps.length < PAGE) break;
-    offset += PAGE;
-  }
-
-  return { upserted, errors };
-}
+//
+// Delegates to the registered source runner. The extraction logic, the checkpoint algebra
+// and the clock semantics are all unit-tested in src/lib/gov-contacts/buyer-contact-source.ts.
 
 // ───────────────────────── handler ─────────────────────────
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
 
-  // Auth: Vercel cron header OR admin password (mirrors other crons).
-  const isVercelCron = request.headers.get('x-vercel-cron') === '1';
+  // Auth: the cron DISPATCHER's bearer, a direct Vercel cron header, or an admin password.
+  //
+  // ⚠️ The dispatcher bearer is load-bearing and was missing. This route only accepted
+  // `x-vercel-cron` / `?password=`, but the dispatcher (src/app/api/cron/dispatch) calls jobs
+  // with `authorization: Bearer $CRON_SECRET` + `x-cron-dispatch: 1` and never sets
+  // `x-vercel-cron`. So the FIRST scheduled fire of `sync-decision-makers` came back 401
+  // (2026-09-15T02:00:27Z) — registered, enabled, firing on time, and unable to authenticate.
+  // Matches the shape used by every other dispatcher-run job (see fco-roster-watch).
+  const auth = request.headers.get('authorization');
+  const isVercelCron = hasValidCronSecret(request);
+  const isDispatcher = Boolean(process.env.CRON_SECRET) && hasValidCronSecret(request);
   const password = searchParams.get('password');
-  if (!isVercelCron && password !== ADMIN_PASSWORD) {
+  if (!isVercelCron && !isDispatcher && password !== ADMIN_PASSWORD) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
   const pull = searchParams.get('pull') || 'both';
+  // dry=1 means ZERO persistent writes: no contact rows, no checkpoint move, no lease, no
+  // clocks, no alert state. It is a read-only rehearsal, not a quieter run.
+  const dry = searchParams.get('dry') === '1';
+  const num = (k: string, d: number) => {
+    const v = Number(searchParams.get(k));
+    return Number.isFinite(v) && v > 0 ? v : d;
+  };
   const started = Date.now();
-  const out: Record<string, unknown> = { pull };
+  const out: Record<string, unknown> = { pull, dry };
 
   try {
     if (pull === 'both' || pull === 'contacts') {
-      out.contacts = await syncContacts();
+      out.contacts = await runDecisionMakersSync(getSupabase(), {
+        dry,
+        pageSize: num('pageSize', 500),
+        refreshPages: num('refreshPages', 12),
+        backfillPages: num('backfillPages', 20),
+        refreshWindowDays: num('refreshWindowDays', 3),
+        budgetMs: num('budgetMs', 210_000),
+      });
     }
-    if (pull === 'both' || pull === 'entities') {
-      out.entities = await syncEntities();
+    let entityResult: { slicesRun: number; upserted: number; errors: string[] } | null = null;
+    if ((pull === 'both' || pull === 'entities') && !dry) {
+      entityResult = await syncEntities();
+      out.entities = entityResult;
     }
     out.durationSeconds = Math.round((Date.now() - started) / 1000);
-    out.success = true;
-    return NextResponse.json(out);
+    const entityOutcome = entityResult ? entitySyncOutcome(entityResult) : null;
+    // Contacts and entities are different jobs. An entities-only chain must not
+    // stamp sync-decision-makers success over a contacts run that did not happen.
+    const contactsRan = entityPullStampsDecisionMakers(pull);
+    const entityOnlyFailed = pull === 'entities' && entityOutcome != null && !entityOutcome.success;
+    out.success = !entityOnlyFailed;
+    if (entityOutcome && !entityOutcome.success && contactsRan) out.entitySyncDegraded = true;
+    if (!dry && contactsRan) await reportCronOutcome(CRON_JOB_NAME, 'success');
+    if (!dry && entityOutcome) {
+      out.entitySync = entityOutcome;
+      await reportCronOutcome(SAM_ENTITY_JOB, entityOutcome.cronOutcome, entityOutcome.disclosure || undefined);
+    }
+    return NextResponse.json(out, { status: entityOnlyFailed ? 500 : 200 });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
+    if (!dry && entityPullStampsDecisionMakers(pull)) {
+      await reportCronOutcome(CRON_JOB_NAME, 'error', msg).catch(() => {});
+    }
+    if (!dry && (pull === 'entities' || pull === 'both')) {
+      await reportCronOutcome(SAM_ENTITY_JOB, 'error', msg).catch(() => {});
+    }
     return NextResponse.json({ success: false, error: msg, ...out }, { status: 500 });
   }
 }
