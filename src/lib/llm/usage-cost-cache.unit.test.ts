@@ -32,6 +32,9 @@ describe('costOf prices the cache at the real rates', () => {
   it('OpenAI cached input: gpt-6-luna 1M prompt with 800K cached = 200K × $0.10 + 800K × $0.01', () => {
     expect(costOf('gpt-6-luna', { prompt_tokens: M, completion_tokens: 0, cached_input_tokens: 800_000 })).toBeCloseTo(0.02 + 0.008, 6);
   });
+  it('gpt-6-terra cached input is priced at 0.1x until the 0.05x page line is confirmed (Reviewer B, #2971)', () => {
+    expect(costOf('gpt-6.1-terra', { prompt_tokens: M, completion_tokens: 0, cached_input_tokens: M })).toBeCloseTo(0.10, 6);
+  });
   it('reasoning tokens are inside completion_tokens: not billed twice', () => {
     expect(costOf('gpt-6-luna', { prompt_tokens: 0, completion_tokens: M, reasoning_tokens: 700_000 })).toBeCloseTo(0.5, 6);
   });
