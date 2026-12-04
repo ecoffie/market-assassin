@@ -60,11 +60,28 @@ const SIDE_EFFECT_FN = new RegExp(
     'pg_(?:try_)?advisory_(?:xact_)?lock(?:_shared)?', 'pg_advisory_unlock(?:_shared|_all)?',
     'lo_(?:import|export|unlink|create|creat|put|from_bytea|truncate|truncate64|open|write)', 'lowrite',
     'pg_read_file', 'pg_read_binary_file', 'pg_ls_\\w+', 'pg_stat_file', 'pg_file_\\w+',
-    'dblink\\w*', 'nextval', 'setval', 'pg_notify',
+    'nextval', 'setval', 'pg_notify',
     'txid_current(?:_if_assigned)?', 'pg_current_xact_id(?:_if_assigned)?', 'pg_create_restore_point', 'pg_switch_wal',
     'pg_promote', 'pg_wal_replay_(?:pause|resume)', 'pg_backup_(?:start|stop)', 'pg_(?:start|stop)_backup',
     'pg_logical_emit_message', 'pg_create_(?:logical|physical)_replication_slot', 'pg_drop_replication_slot',
     'pg_copy_(?:logical|physical)_replication_slot', 'pg_replication_origin_\\w+', 'pg_log_backend_memory_contexts',
+    'pg_replication_slot_advance', 'pg_import_system_collations',
+    // Statistics resets (Reviewer B, #2958): wipe shared monitoring state.
+    'pg_stat_reset\\w*', 'pg_stat_statements_reset',
+  ].join('|') + ')\\s*\\(',
+  'i',
+);
+
+/**
+ * Functions that EXECUTE SQL handed to them as a string (Reviewer B, #2958):
+ * query_to_xml('SELECT pg_terminate_backend(1)', ...) or ts_stat('SELECT pg_sleep(600)...') would run a denied call that
+ * the name check above cannot see, because callableText blanks string contents. They are refused by name whatever the
+ * argument: a read-only pack never needs to run SQL text.
+ */
+const SQL_TEXT_FN = new RegExp(
+  '(?<![\\w$])(' + [
+    'query_to_xml(?:_and_xmlschema)?', 'query_to_xmlschema', 'cursor_to_xml(?:schema)?',
+    'ts_stat', 'ts_rewrite', 'dblink\\w*',
   ].join('|') + ')\\s*\\(',
   'i',
 );
@@ -85,7 +102,10 @@ export function assertReadOnly(sql: string, name = 'pack'): void {
   if (code.includes(';')) throw new Error(`pack ${name}: exactly one statement (found a ';' before the end)`);
   const w = WRITE.exec(code);
   if (w) throw new Error(`pack ${name}: refused — contains ${w[1].toUpperCase()} (packs are read-only)`);
-  const f = SIDE_EFFECT_FN.exec(callableText(sql));
+  const callable = callableText(sql);
+  const t = SQL_TEXT_FN.exec(callable);
+  if (t) throw new Error(`pack ${name}: refused — calls ${t[1].toLowerCase()}() (executes SQL text; packs are read-only)`);
+  const f = SIDE_EFFECT_FN.exec(callable);
   if (f) throw new Error(`pack ${name}: refused — calls ${f[1].toLowerCase()}() (side-effect function; packs are read-only)`);
 }
 

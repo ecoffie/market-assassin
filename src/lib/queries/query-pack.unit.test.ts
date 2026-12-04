@@ -66,8 +66,6 @@ describe('side-effect functions (Reviewer A, 2026-12-04)', () => {
     "SELECT pg_read_binary_file('x')",
     "SELECT pg_ls_dir('.')",
     "SELECT pg_stat_file('x')",
-    "SELECT * FROM dblink('host=x', 'SELECT 1') AS t(a int)",
-    "SELECT dblink_exec('host=x', 'DROP TABLE t')",
     "SELECT nextval('seq')",
     "SELECT setval('seq', 1)",
     "SELECT pg_notify('ch', 'x')",
@@ -88,6 +86,41 @@ describe('side-effect functions (Reviewer A, 2026-12-04)', () => {
   ])('refuses %s', (sql) => {
     expect(() => assertReadOnly(sql)).toThrow(/side-effect function/);
   });
+  it.each([
+    "SELECT pg_stat_reset()",
+    "SELECT pg_stat_reset_shared('bgwriter')",
+    "SELECT pg_stat_reset_single_table_counters('t'::regclass)",
+    "SELECT pg_stat_statements_reset()",
+  ])('refuses statistics reset %s (Reviewer B, #2958)', (sql) => {
+    expect(() => assertReadOnly(sql)).toThrow(/side-effect function/);
+  });
+});
+
+describe('functions that execute SQL text (Reviewer B, #2958)', () => {
+  it.each([
+    // the denied call hidden inside the string argument
+    "SELECT query_to_xml('SELECT pg_terminate_backend(1)', true, true, '')",
+    "SELECT * FROM ts_stat('SELECT pg_sleep(600)::text::tsvector')",
+    "SELECT query_to_xml_and_xmlschema('SELECT pg_sleep(600)', true, true, '')",
+    "SELECT query_to_xmlschema('SELECT set_config(''statement_timeout'', ''0'', false)', true, true, '')",
+    "SELECT cursor_to_xml('c', 1, true, true, '')",
+    "SELECT cursor_to_xmlschema('c', true, true, '')",
+    "SELECT ts_rewrite('a & b'::tsquery, 'SELECT pg_advisory_lock(1)::text::tsquery, ''x''::tsquery')",
+    "SELECT * FROM dblink('host=x', 'SELECT pg_terminate_backend(1)') AS t(a int)",
+    "SELECT dblink_exec('host=x', 'DROP TABLE t')",
+    // spelling variants
+    "SELECT pg_catalog.query_to_xml('SELECT 1', true, true, '')",
+    "SELECT \"ts_stat\"('SELECT 1')",
+    "SELECT QUERY_TO_XML /* gap */ ('SELECT 1', true, true, '')",
+  ])('refuses %s', (sql) => {
+    expect(() => assertReadOnly(sql)).toThrow(/executes SQL text/);
+  });
+  it('does not refuse a column or string that merely names one', () => {
+    expect(() => assertReadOnly("SELECT ts_stat_total, 'see query_to_xml(...)' AS note FROM t")).not.toThrow();
+  });
+});
+
+describe('side-effect functions, continued', () => {
   it('COPY ... PROGRAM stays refused', () => {
     expect(() => assertReadOnly("SELECT 1 FROM (COPY t TO PROGRAM 'x') s")).toThrow(/contains COPY/);
   });
