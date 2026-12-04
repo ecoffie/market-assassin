@@ -1,12 +1,14 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { isPlaceholderNaicsSet } from '@/lib/profile/naics-provenance';
 import { safeNext } from '@/lib/mindy/safe-next';
 import { MAPS_HOME_PATH } from '@/lib/mindy/maps-home';
 import { useRouter } from 'next/navigation';
 import SampleOpportunitiesPicker from '@/components/briefings/SampleOpportunitiesPicker';
 import MarketDataMap from '@/components/app/market/MarketDataMap';
 import OnboardingScan, { type RevealData } from '@/components/app/onboarding/OnboardingScan';
+import InvitePartnerStep from '@/components/app/onboarding/InvitePartnerStep';
 import { MindyLogo } from '@/components/mindy/MindyLogo';
 import { getSupabase } from '@/lib/supabase/client';
 import { useAppTracker } from '@/components/app/track';
@@ -326,6 +328,8 @@ function inferProfileSuggestions(description: string): ProfileSuggestions | null
 export default function OnboardingPage() {
   const router = useRouter();
   const [step, setStep] = useState(1);
+  // Set when onboarding saves: show the invite-a-partner step, then go here.
+  const [finishTo, setFinishTo] = useState<string | null>(null);
   const [email, setEmail] = useState('');
   // Tracker: fires onboarding_step on each goToStep + a final
   // onboarding_step with completed=true on successful save. Critical
@@ -432,7 +436,9 @@ export default function OnboardingPage() {
         if (res.ok) {
           const data = await res.json();
           const codes: string[] = data?.data?.naicsCodes || [];
-          if (codes.length > 0) {
+          // The 5-code placeholder is not a profile. Email signups were given it before this
+          // page loaded, so `codes.length > 0` waved them past setup they never did.
+          if (codes.length > 0 && !isPlaceholderNaicsSet(codes)) {
             // Honor ?next= so a returning user lands back where they started sign-in.
             // ⚠️ This used to declare a LOCAL `const safeNext` that SHADOWED the imported
             // guard — and its inline check was weaker: it accepted "/app…" (re-entering the
@@ -555,7 +561,7 @@ export default function OnboardingPage() {
       const companyNaics = (profile?.naics || []).filter((c: string) => /^\d{2,6}$/.test(c));
       if (companyNaics.length) qs.set('naics', companyNaics.join(','));
       if (email) qs.set('email', email);
-      const r = await fetch(`/api/market-overview?${qs.toString()}`);
+      const r = await fetch(`/api/market-overview?${qs.toString()}`, { headers: getMIApiHeaders() });
       const j = await r.json();
       if (j?.success) setOverview(j);
     } catch { /* reveal degrades gracefully */ }
@@ -755,7 +761,7 @@ export default function OnboardingPage() {
       // origin still lands somewhere that completes their profile — but it is now a Maps
       // destination, not /app.
       const rawNext = new URLSearchParams(window.location.search).get('next');
-      router.push(safeNext(rawNext, `${MAPS_HOME_PATH}?onboarded=1`));
+      setFinishTo(safeNext(rawNext, `${MAPS_HOME_PATH}?onboarded=1`));
     } catch {
       setError('Failed to save your profile. Please try again.');
     } finally { setSaving(false); }
@@ -1066,7 +1072,7 @@ export default function OnboardingPage() {
       // would have left one path still ending in the legacy product. Explicit safe `next`
       // wins; otherwise the Maps front door.
       await ensureMIToken();
-      router.push(safeNext(
+      setFinishTo(safeNext(
         new URLSearchParams(window.location.search).get('next'),
         `${MAPS_HOME_PATH}?onboarded=1`,
       ));
@@ -1423,6 +1429,10 @@ export default function OnboardingPage() {
         </div>
       </main>
     );
+  }
+
+  if (finishTo) {
+    return <InvitePartnerStep onDone={() => router.push(finishTo)} track={(m) => track('onboarding_step', 'onboarding', { step: 'invite_partner', ...m })} />;
   }
 
   return (

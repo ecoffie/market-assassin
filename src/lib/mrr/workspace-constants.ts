@@ -1,3 +1,17 @@
+/**
+ * Bump when the report, appendix or review wording/format changes. A completed
+ * run built by an older generator is rebuilt when the same question is asked
+ * again, so a buyer never re-opens a superseded document. v2 = 2026-10-07
+ * (supplier funnel, eCFR size standard, Mindy branding, durable files).
+ * v3 = 2026-10-07 (supplier populations stated as overlapping subsets, not a
+ * funnel; contract-holder label; buyer-history descriptions and relevance).
+ * v4 = 2026-10-07 (office codes starting with digits, e.g. VA 36C250 — v3 runs
+ * for such offices queried the word "OFFICE" and saved a false zero).
+ * v5 = 2026-11-30 (office history that only matches the code is not presented
+ * as prior purchases; unknown office codes are "unavailable", never zero).
+ */
+export const MRR_REPORT_VERSION = 5;
+
 export const WORKSPACE_PROTOTYPE_BANNER =
   'PROTOTYPE — PUBLIC-DATA DEMO — NOT FOR SIGNATURE';
 

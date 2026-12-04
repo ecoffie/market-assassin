@@ -21,6 +21,7 @@
  * 60 seconds — no setup."
  */
 
+import { KEYWORD_MAX_COUNT, mergeDerivedKeywords } from '@/lib/keywords/sanitize';
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { verifyUserOwnsEmail } from '@/lib/api-auth';
@@ -28,6 +29,7 @@ import { resolveActiveWorkspace, clientNotificationEmail } from '@/lib/app/works
 import { getEntityByUEI } from '@/lib/sam/entity-api';
 import { resolveLegalNamePatch, normalizeLegalName, type LegalNameWriter } from '@/lib/vault/legal-name';
 import { resolveUei, ueiMessage } from '@/lib/sam/resolve-uei';
+import { registrationPurposeReadiness } from '@/lib/sam/registration-purpose';
 import { retrieveRagContext, formatChunksForPrompt } from '@/lib/rag/retrieve';
 import { getNaics } from '@/lib/codes/lookup';
 import { deriveSemanticKeywords } from '@/lib/market/semantic-keywords';
@@ -359,6 +361,9 @@ export async function GET(request: NextRequest) {
     summary: {
       sam_registration_status: entity.registrationStatus,
       sam_active: entity.isActive,
+      // Purpose of registration (Z1 = assistance only → not registered for contract awards).
+      // contract_awards 'unknown' when SAM did not send it (e.g. a mirror record) — never a warning.
+      sam_registration_purpose: registrationPurposeReadiness(entity.purposeOfRegistrationCode, entity.purposeOfRegistration),
       contracts_found: awards.length,
       total_value: awards.reduce((acc, a) => acc + (a.contract_value || 0), 0),
       capabilities_drafted: ai_coach?.capabilities.length || 0,
@@ -588,9 +593,16 @@ export async function POST(request: NextRequest) {
         .eq('user_email', userEmail)
         .maybeSingle();
       const existing = Array.isArray(cur?.keywords)
-        ? cur!.keywords.map((k: unknown) => String(k).toLowerCase().trim()).filter(Boolean)
+        ? cur!.keywords.map((k: unknown) => String(k).trim()).filter(Boolean) // kept as saved — never re-cased
         : [];
-      const merged = Array.from(new Set([...existing, ...derived])).slice(0, 40);
+      // The documented exception to "reject, never truncate": derived terms are not
+      // user input, so they fill only the room left under the shared limit
+      // (mergeDerivedKeywords). Existing keywords are never trimmed; what did not
+      // fit is reported in `errors`, not dropped silently.
+      const { merged, skipped } = mergeDerivedKeywords(existing, derived);
+      if (skipped.length > 0) {
+        errors.push(`keywords (non-fatal): ${skipped.length} derived keyword(s) not added — profile is at the ${KEYWORD_MAX_COUNT}-keyword limit`);
+      }
       if (merged.length > existing.length) {
         await supabase
           .from('user_notification_settings')

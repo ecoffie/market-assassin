@@ -12,12 +12,18 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getWriteClient } from '@/lib/supabase/server-clients';
 import { computeCompetitionHealth, buildCompetitionPriorities } from '@/lib/analytics/competition-health';
-
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
+import { verifyAdminAuth } from '@/lib/admin-identity';
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
-  if (searchParams.get('password') !== ADMIN_PASSWORD) {
+  // The admin password travels in the `x-admin-password` HEADER (the house convention), never the query string: a
+  // query-string secret lands in access logs, proxies and browser history (audit 2026-11-30). An admin session also
+  // works (verifyAdminAuth). A `?password=` is refused outright so an old bookmark fails loudly instead of leaking.
+  if (searchParams.has('password')) {
+    return NextResponse.json({ error: 'Send the admin password in the x-admin-password header, not the URL.' }, { status: 400 });
+  }
+  const auth = await verifyAdminAuth(request, request.headers.get('x-admin-password'));
+  if (!auth.ok) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
   // Default to a well-populated agency so the admin preview never renders empty on first load.

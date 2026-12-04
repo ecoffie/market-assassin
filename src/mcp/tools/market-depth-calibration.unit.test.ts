@@ -13,7 +13,11 @@ const tool = readFileSync(join(__dirname, 'market-depth.ts'), 'utf8');
 
 describe('Rule of Two gates on CAPABLE depth, not emerging (FM-03)', () => {
   it('capableDepth = active_performer + capable ONLY (no emerging)', () => {
-    expect(research).toContain('const capableDepth = counts.active_performer + counts.capable;');
+    // 2026-11-30 (gov-buyer audit #2/#5, MRR M3): capableDepth counts capable-tier firms that ALSO pass the NAICS size
+    // and certification test (ruleOfTwoEligibility, which never counts emerging or registered_only).
+    expect(research).toContain('const capableDepth = countedCapable;');
+    expect(research).toContain('scored.filter((s) => s.countsTowardRuleOfTwo).length');
+    expect(research).toMatch(/if \(input\.tier !== 'active_performer' && input\.tier !== 'capable'\) return \{ counts: false/);
     // and the gate uses capableDepth, NOT marketDepth.
     // Matched as a pattern rather than an exact string: 2026-08-23 the expression gained a
     // degraded guard (`activityDegraded ? null : capableDepth >= 2`) so a BigQuery failure

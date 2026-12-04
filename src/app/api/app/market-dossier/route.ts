@@ -14,11 +14,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { fetchSamOpportunitiesFromCache } from '@/lib/briefings/pipelines/sam-gov';
+import { openSearchFailureReason } from '@/lib/alerts/open-search-failure';
 import { getPSCsForNAICS } from '@/lib/utils/psc-crosswalk';
-import { verifyMIAccess } from '@/lib/api-auth';
+import { verifyMIAccess, verifyClaimedIdentity, identityFailureResponse } from '@/lib/api-auth';
 import { resolveActiveWorkspace, clientNotificationEmail } from '@/lib/app/workspace';
 import { observeProGateIdentity } from '@/lib/auth-observability';
 import { hasPaidProductTier } from '@/lib/access/tier-rank';
+import { shadowEntitlement } from '@/lib/entitlements/shadow';
 
 export const dynamic = 'force-dynamic';
 
@@ -68,6 +70,9 @@ export async function GET(request: NextRequest) {
   // R0 observability (behaviour-neutral): records whether this claimed email carried a verified identity.
   observeProGateIdentity(request, email);
   if (!email) return NextResponse.json({ success: false, error: 'email is required' }, { status: 400 });
+  // R1: the tier comes from the VERIFIED identity; the email is only a claim that must match it.
+  const identity = await verifyClaimedIdentity(request, email);
+  if (identity.status !== 'verified') return identityFailureResponse(identity);
   if (!supabaseUrl || !supabaseKey) return NextResponse.json({ success: false, error: 'not configured' }, { status: 500 });
 
   const supabase = createClient(supabaseUrl, supabaseKey);
@@ -105,7 +110,12 @@ export async function GET(request: NextRequest) {
     .join(',');
 
   const [samResult, recompeteRes] = await Promise.all([
-    fetchSamOpportunitiesFromCache({ naicsCodes, pscCodes, keywords, limit: 40 }).catch(() => ({ opportunities: [] as unknown[] })),
+    fetchSamOpportunitiesFromCache({ naicsCodes, pscCodes, keywords, limit: 40 }).catch((err: unknown) => {
+      console.error('[market-dossier] SAM cache query failed:', openSearchFailureReason({
+        message: err instanceof Error ? err.message : String(err),
+      }));
+      return null;
+    }),
     naicsCodes.length
       ? supabase
           .from('recompete_opportunities')
@@ -119,6 +129,15 @@ export async function GET(request: NextRequest) {
           .limit(18)
       : Promise.resolve({ data: [] as unknown[] }),
   ]);
+
+  if (!samResult || samResult.queryStatus === 'error') {
+    if (samResult) console.error('[market-dossier] SAM cache query failed:', openSearchFailureReason(samResult.queryError));
+    return NextResponse.json({
+      success: false,
+      code: 'open_search_unavailable',
+      error: 'Open opportunities are temporarily unavailable. Try again shortly.',
+    }, { status: 503 });
+  }
 
   const opps: DossierOpp[] = [];
 
@@ -189,9 +208,10 @@ export async function GET(request: NextRequest) {
   //    each, with the remainder locked behind a Pro upgrade. Counts stay FULL so
   //    the UI can say "5 of 23" and the locked CTA shows the real prize. Pro/Team/
   //    Enterprise get the whole dossier.
-  const access = await verifyMIAccess(email).catch(() => null);
+  const access = await verifyMIAccess(identity.email).catch(() => null);
   const tier = access?.tier || 'free';
   const isPaid = hasPaidProductTier(tier);
+  shadowEntitlement({ route: 'app/market-dossier GET', capability: 'market_research.full', email: identity.email, identityVerified: true, currentAllow: isPaid });
 
   const FREE_OPEN_CAP = 5;
   const FREE_RECOMPETE_CAP = 3;

@@ -4,6 +4,7 @@
  *
  * This does not run a new retrieval and must not drop the office predicate.
  */
+import { countRelevance, relevanceSummary } from './award-relevance';
 import type { EvidenceClass } from './market-scope';
 import type { GroundedField } from './types';
 
@@ -16,6 +17,9 @@ export interface EvidenceBucketRow {
   amountLabel?: string | null;
   period?: string | null;
   awardType?: string | null;
+  description?: string | null;
+  relevanceBasis?: 'description' | 'code' | 'none' | null;
+  relevanceLabel?: string | null;
   whyItMatters: string;
   evidenceClass: EvidenceClass;
 }
@@ -45,6 +49,9 @@ export interface HistoryAwardLite {
   period?: string | null;
   awardType?: string | null;
   evidenceClass?: EvidenceClass | null;
+  description?: string | null;
+  relevanceBasis?: 'description' | 'code' | 'none' | null;
+  relevanceLabel?: string | null;
 }
 
 export interface EvidenceBucketSource {
@@ -55,6 +62,8 @@ export interface EvidenceBucketSource {
   predecessorText?: string | null;
   supplierScopeLabel?: string | null;
   supplierEvidenceClass?: EvidenceClass | null;
+  /** True when buyer history was queried by the contracting office code; false on the agency-wide search path. */
+  officeQueried?: boolean;
 }
 
 function findingText(
@@ -68,10 +77,24 @@ function findingText(
   return undefined;
 }
 
-function whyItMatters(evidenceClass: EvidenceClass): string {
+function whyItMatters(evidenceClass: EvidenceClass, relevance?: HistoryAwardLite['relevanceBasis'], hasDescription = true, officeQueried = true): string {
+  // Say "the scoped contracting office" only when the office code was queried (Reviewer A on #2813).
+  const buyer = officeQueried ? 'the scoped contracting office' : 'the stated buyer';
+  if (evidenceClass === 'in_scope' && relevance === 'code' && !hasDescription) {
+    return `Bought by ${buyer} under the same code. The source gave no description, so the work is not confirmed.`;
+  }
+  if (evidenceClass === 'in_scope' && relevance === 'code') {
+    return `Bought by ${buyer} under the same code. The description does not show it is this kind of work.`;
+  }
+  if (evidenceClass === 'in_scope' && relevance === 'none' && !hasDescription) {
+    return `Another purchase by ${buyer}. No matching code and no description, so nothing shows it is this kind of work.`;
+  }
+  if (evidenceClass === 'in_scope' && relevance === 'none') {
+    return `Another purchase by ${buyer}, not this kind of work.`;
+  }
   switch (evidenceClass) {
     case 'in_scope':
-      return 'Procured by the scoped contracting office — buyer history for this market.';
+      return `Procured by ${buyer}: buyer history for this market.`;
     case 'contextual':
       return 'Related work at this installation, procured by another buyer — not this office’s history.';
     case 'expanded':
@@ -83,7 +106,7 @@ function whyItMatters(evidenceClass: EvidenceClass): string {
   }
 }
 
-function toRow(row: HistoryAwardLite, evidenceClass: EvidenceClass): EvidenceBucketRow {
+function toRow(row: HistoryAwardLite, evidenceClass: EvidenceClass, officeQueried = true): EvidenceBucketRow {
   return {
     contractNumber: row.contractNumber ?? null,
     recipient: row.recipient ?? null,
@@ -93,9 +116,20 @@ function toRow(row: HistoryAwardLite, evidenceClass: EvidenceClass): EvidenceBuc
     amountLabel: row.amountLabel ?? null,
     period: row.period ?? null,
     awardType: row.awardType ?? null,
-    whyItMatters: whyItMatters(evidenceClass),
+    description: row.description ?? null,
+    relevanceBasis: row.relevanceBasis ?? null,
+    relevanceLabel: row.relevanceLabel ?? null,
+    whyItMatters: whyItMatters(evidenceClass, row.relevanceBasis, Boolean(row.description && row.description.trim()), officeQueried),
     evidenceClass,
   };
+}
+
+function buyerSummary(rows: HistoryAwardLite[], officeQueried = true): string {
+  const base = officeQueried
+    ? 'Work procured by the scoped contracting office. Installation work bought by another agency is not listed here.'
+    : 'Work procured by the stated buyer (agency-wide search; no contracting office code was queried).';
+  const counts = countRelevance(rows.map((r) => ({ basis: r.relevanceBasis, hasDescription: Boolean(r.description && r.description.trim()) })));
+  return counts ? `${base} ${relevanceSummary(counts, { officeQueried })}` : base;
 }
 
 export function buildEvidenceBuckets(source: EvidenceBucketSource): EvidenceBuckets {
@@ -129,15 +163,14 @@ export function buildEvidenceBuckets(source: EvidenceBucketSource): EvidenceBuck
   return {
     buyerHistory: {
       title: 'Buyer history',
-      summary:
-        'Work procured by the scoped contracting office. Installation work bought by another agency is not listed here.',
-      rows: buyerRows.map((row) => toRow(row, 'in_scope')),
+      summary: buyerSummary(buyerRows, source.officeQueried ?? true),
+      rows: buyerRows.map((row) => toRow(row, 'in_scope', source.officeQueried ?? true)),
       ...(buyerEmpty
         ? {
             emptyReason: 'No buyer-specific history was found for this exact scope.',
             emptyNote: awardsFinding
-              ? `Ralph did not broaden the search automatically. ${awardsFinding}`
-              : 'Ralph did not broaden the search automatically.',
+              ? `Mindy did not broaden the search automatically. ${awardsFinding}`
+              : 'Mindy did not broaden the search automatically.',
           }
         : {}),
     },

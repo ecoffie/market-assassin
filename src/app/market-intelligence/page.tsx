@@ -1,19 +1,22 @@
 'use client';
 
+import NoRefundNote from '@/components/NoRefundNote';
 import { useRef, useState, useEffect, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { persistAccessEmail } from '@/lib/access-cookie';
+import { getMIApiHeaders } from '@/components/app/authHeaders';
+import { PRO_TRIAL_ANNUAL, PRO_TRIAL_MONTHLY, TEAM_TRIAL_ANNUAL, TEAM_TRIAL_MONTHLY } from '@/components/public-site/pricing/app-plan-links';
 
 // Public pricing — anchor prices for the upgrade page.
 //
 // Pro tier ($149/mo or $1,490/yr) is the default selection because
 // most upgrades are single-seat. Team tier ($499/mo or $4,990/yr,
 // 5 seats included) ships as a toggle option for small BD teams.
-const CHECKOUT_MONTHLY      = 'https://buy.stripe.com/dRmfZi9UO3MS20RdpefnO0C'; // Pro $149/mo
-const CHECKOUT_ANNUAL       = 'https://buy.stripe.com/eVqfZi5Eydns0WNgBqfnO0D'; // Pro $1,490/yr
-const CHECKOUT_TEAM_MONTHLY = 'https://buy.stripe.com/9B63cw0ke8388pfclafnO0E'; // Team $499/mo
-const CHECKOUT_TEAM_ANNUAL  = 'https://buy.stripe.com/4gM14oc2W97c20R3OEfnO0F'; // Team $4,990/yr
+const CHECKOUT_MONTHLY      = PRO_TRIAL_MONTHLY;  // 14-day trial, then Pro $149/mo
+const CHECKOUT_ANNUAL       = PRO_TRIAL_ANNUAL;   // 14-day trial, then Pro $1,490/yr
+const CHECKOUT_TEAM_MONTHLY = TEAM_TRIAL_MONTHLY; // 14-day trial, then Team $499/mo
+const CHECKOUT_TEAM_ANNUAL  = TEAM_TRIAL_ANNUAL;  // 14-day trial, then Team annual
 
 // Private loyalty pricing (for email campaigns to past customers only - NOT shown on public page)
 // const CHECKOUT_LOYALTY_MONTHLY = 'https://buy.stripe.com/00wfZigjc97ceND3OEfnO0z'; // $49/mo
@@ -121,13 +124,17 @@ function MarketIntelligenceContent() {
     try {
       const response = await fetch('/api/briefings/verify', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        // The session (if any) proves who is asking; naming the TYPED address here would make
+        // getMIApiHeaders purge a session that belongs to a different account.
+        headers: getMIApiHeaders(undefined, { 'Content-Type': 'application/json' }),
         body: JSON.stringify({ email }),
       });
 
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
 
-      if (data.hasAccess) {
+      // Not signed in as this address: the typed email is only a hint. /briefings sends the
+      // one-time secure sign-in link to that mailbox, and access is decided after sign-in.
+      if (response.status === 401 || data.hasAccess) {
         persistAccessEmail(email);
         setRedirecting(true);
         await new Promise((resolve) => setTimeout(resolve, 120));
@@ -238,7 +245,7 @@ function MarketIntelligenceContent() {
         </h2>
         <p className="text-(--mp-muted) text-center text-sm mb-4">
           {tier === 'pro'
-            ? 'Full Mindy AI workspace + AI briefings + FHC training.'
+            ? 'Full Mindy AI workspace + daily briefings + FHC training.'
             : '5 seats · shared pipeline · team admin dashboard · priority support.'}
         </p>
 
@@ -358,9 +365,6 @@ function MarketIntelligenceContent() {
               <span className="text-(--mp-ok)">✓</span> Weekly deep dives
             </li>
             <li className="flex items-center gap-1.5 text-(--mp-body) text-xs">
-              <span className="text-(--mp-ok)">✓</span> Pursuit briefs
-            </li>
-            <li className="flex items-center gap-1.5 text-(--mp-body) text-xs">
               <span className="text-(--mp-ok)">✓</span> {/* tier-display-ok: pricing plan selector */ tier === 'team' ? 'Shared pipeline + CRM' : 'Saved target list + outreach log'}
             </li>
             <li className="flex items-center gap-1.5 text-(--mp-body) text-xs">
@@ -404,28 +408,14 @@ function MarketIntelligenceContent() {
             } text-(--mp-surface) font-bold text-base rounded-lg text-center transition-colors`}
           >
             {tier === 'pro'
-              ? (billingPeriod === 'monthly' ? 'Upgrade to Pro — Monthly →' : 'Upgrade to Pro — Annual →')
-              : (billingPeriod === 'monthly' ? 'Start Team — Monthly →' : 'Start Team — Annual →')}
+              ? (billingPeriod === 'monthly' ? 'Start 14-day free trial — Monthly →' : 'Start 14-day free trial — Annual →')
+              : (billingPeriod === 'monthly' ? 'Start 14-day Team trial — Monthly →' : 'Start 14-day Team trial — Annual →')}
           </a>
           <p className="text-center text-xs text-(--mp-muted) mt-2">
-            Secure checkout via Stripe · Cancel anytime
+            Secure checkout via Stripe · Cancel anytime · All sales final · No refunds
           </p>
         </div>
 
-        {/* Ultimate Bundle callout — keeps the existing copy
-            but moves it under the new pricing card. */}
-        <div className="mt-6 bg-(--mp-wash) border border-(--mp-line) rounded-lg p-4 text-center">
-          <p className="text-(--mp-muted) text-xs mb-1">Planning to go all-in?</p>
-          <p className="text-(--mp-ink) text-sm mb-2">
-            The <span className="text-(--mp-navy) font-medium">Ultimate Bundle ($1,497)</span> includes lifetime Mindy AI access.
-          </p>
-          <Link
-            href="/bundles/ultimate"
-            className="text-(--mp-navy) hover:text-(--mp-navy-hover) text-xs font-medium"
-          >
-            Compare with Ultimate →
-          </Link>
-        </div>
       </div>
 
       {/* Pro vs. Team vs. Enterprise tier-card section removed
@@ -440,7 +430,7 @@ function MarketIntelligenceContent() {
       <div className="max-w-6xl mx-auto px-4 pb-16">
         <h2 className="text-2xl font-bold text-(--mp-ink) text-center mb-4 font-(family-name:--mp-font-serif)">Compare Plans</h2>
         <p className="text-(--mp-muted) text-center mb-10 max-w-2xl mx-auto">
-          Pick the tier that fits your team. Save $700+/month vs. Deltek GovWin at every tier.
+          Pick the tier that fits your team.
         </p>
 
         <div className="overflow-x-auto">
@@ -484,9 +474,9 @@ function MarketIntelligenceContent() {
                 <td className="py-2.5 px-3 text-center text-(--mp-ok) bg-(--mp-navy-wash)">✓ + AI</td>
                 <td className="py-2.5 px-3 text-center text-(--mp-ok) bg-(--mp-wash)">✓ + AI</td>
               </tr>
-              {/* AI Briefings */}
+              {/* Daily Briefings */}
               <tr className="border-b border-(--mp-line) hover:bg-(--mp-wash)">
-                <td className="py-2.5 px-3 text-(--mp-body)">AI Briefings</td>
+                <td className="py-2.5 px-3 text-(--mp-body)">Daily Briefings</td>
                 <td className="py-2.5 px-3 text-center text-(--mp-ok) bg-(--mp-navy-wash)">✓</td>
                 <td className="py-2.5 px-3 text-center text-(--mp-ok) bg-(--mp-navy-wash)">✓</td>
                 <td className="py-2.5 px-3 text-center text-(--mp-ok) bg-(--mp-wash)">✓</td>
@@ -556,8 +546,9 @@ function MarketIntelligenceContent() {
                     href={CHECKOUT_MONTHLY}
                     className="inline-block px-4 py-2 bg-(--mp-navy) hover:bg-(--mp-navy-hover) text-white rounded-lg font-semibold transition-colors text-xs"
                   >
-                    Get Pro →
+                    Try Pro free →
                   </a>
+                  <NoRefundNote />
                 </td>
                 <td className="py-4 px-3 text-center bg-(--mp-navy-wash)">
                   <a
@@ -566,10 +557,11 @@ function MarketIntelligenceContent() {
                   >
                     Start Team →
                   </a>
+                  <NoRefundNote />
                 </td>
                 <td className="py-4 px-3 text-center bg-(--mp-wash)">
                   <a
-                    href="mailto:hello@getmindy.ai?subject=MI%20Enterprise%20Inquiry"
+                    href="/contact-sales"
                     className="inline-block px-4 py-2 bg-(--mp-navy) hover:bg-(--mp-navy-hover) text-white rounded-lg font-semibold transition-colors text-xs"
                   >
                     Contact Sales
@@ -589,15 +581,21 @@ function MarketIntelligenceContent() {
           <div className="grid md:grid-cols-3 gap-6 text-sm">
             <div>
               <p className="text-(--mp-navy) font-semibold mb-1">Mindy Pro: $149/mo</p>
-              <p className="text-(--mp-muted)">AI-powered briefings, personalized by your NAICS + geography. Daily, weekly, and pursuit briefs with win probability scoring. Includes FHC training access.</p>
+              <p className="text-(--mp-muted)">Daily briefings, personalized by your NAICS + geography. Daily and weekly briefs with win probability scoring. Includes FHC training access.</p>
             </div>
             <div>
-              <p className="text-(--mp-muted) font-semibold mb-1">Deltek GovWin: $800-1,200/mo</p>
+              <p className="text-(--mp-muted) font-semibold mb-1">Deltek GovWin</p>
               <p className="text-(--mp-muted)">Enterprise platform with extensive data. Overkill for small businesses. Requires training.</p>
             </div>
             <div>
-              <p className="text-(--mp-ok) font-semibold mb-1">Your Savings: 85%+</p>
-              <p className="text-(--mp-muted)">Get the intelligence you need at a fraction of the cost. Built for small GovCon firms, not enterprise.</p>
+              <p className="text-(--mp-ok) font-semibold mb-1">Built for small GovCon firms</p>
+              <p className="text-(--mp-muted)">
+                Get the intelligence you need without an enterprise contract.{' '}
+                <Link href="/compare/govwin" className="text-(--mp-navy) hover:underline">
+                  See the full Mindy vs. GovWin comparison
+                </Link>
+                .
+              </p>
             </div>
           </div>
         </div>
@@ -663,7 +661,7 @@ function MarketIntelligenceContent() {
               View Dashboard
             </Link>
             <span className="mx-4">•</span>
-            <a href="mailto:hello@getmindy.ai" className="text-(--mp-muted) hover:text-(--mp-ink)">
+            <a href="mailto:admin@getmindy.ai" className="text-(--mp-muted) hover:text-(--mp-ink)">
               Support
             </a>
           </p>

@@ -6,6 +6,7 @@
  * tokens.ts; `scripts/audit-public-design.mjs` enforces that for every opted-in file.
  */
 import { ACCOUNT_MENU_CSS } from '@/app/opportunity-map/account-menu';
+import { SITE_NAV_CSS } from './site-nav';
 import { MP_COLORS, MP_FONT_STACKS, MP_LAYOUT, MP_RADIUS } from './tokens';
 import { mpFontFaceCss } from './fonts';
 
@@ -31,7 +32,7 @@ export function mpTokenDeclarations(): string {
  */
 export const MP_ROOT_PAINT_CSS =
   `html{background-color:${MP_COLORS.paper};color-scheme:light}`
-  + `html body{background-color:${MP_COLORS.paper};color:${MP_COLORS.ink}}`
+  + `html body{background-color:${MP_COLORS.paper};color:${MP_COLORS.ink};margin:0}`
   + `::-webkit-scrollbar-track{background:${MP_COLORS.wash}}`
   + `::-webkit-scrollbar-thumb{background:${MP_COLORS.line}}`
   + `::-webkit-scrollbar-thumb:hover{background:${MP_COLORS.faint}}`;
@@ -55,7 +56,8 @@ export function mpA11yCss(scope: string): string {
     + 'transition-duration:.01ms!important;scroll-behavior:auto!important}}';
 }
 
-const SITE_COMPONENTS = [
+/** The `mp-*` component rules (shell, header, footer, typography, controls). Shared by React and raw HTML. */
+export const MP_COMPONENTS_CSS = [
   // Shell
   `.mp-site{${mpTokenDeclarations()};min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;`
     + 'background:var(--mp-paper);color:var(--mp-ink);font-family:var(--mp-font-sans);'
@@ -67,21 +69,13 @@ const SITE_COMPONENTS = [
     + 'padding:10px 16px;font:600 14px var(--mp-font-sans);text-decoration:none}',
   '.mp-skip:focus{top:8px}',
 
-  // Header: the homepage's .zhead, without the signed-in rail.
-  '.mp-head{position:sticky;top:0;height:var(--mp-header-height);display:flex;align-items:center;'
-    + 'justify-content:space-between;padding:0 22px;border-bottom:1px solid var(--mp-line);'
-    + 'background:var(--mp-surface);z-index:40}',
-  '.mp-head-left,.mp-head-right{display:flex;align-items:center;gap:22px}',
-  '.mp-head-left a{font:700 16px var(--mp-font-sans);color:var(--mp-ink);text-decoration:none;white-space:nowrap;letter-spacing:-.01em}',
-  '.mp-head-right>a{font:700 15px var(--mp-font-sans);color:var(--mp-ink);text-decoration:none;white-space:nowrap;letter-spacing:-.01em}',
-  '.mp-head-left a:hover,.mp-head-right>a:hover{color:var(--mp-navy)}',
-  '.mp-head a[aria-current="page"]{color:var(--mp-navy)}',
-  '.mp-logo{position:absolute;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;text-decoration:none}',
-  '.mp-logo img{height:25px;width:auto;display:block}',
-  '.mp-logo span{font:700 19px var(--mp-font-sans);color:var(--mp-ink);letter-spacing:-.02em}',
-  '@media(max-width:1000px){.mp-head-left,.mp-head-right{gap:14px}.mp-head-left a:nth-child(n+3),.mp-head-right>a:first-child{display:none}}',
-  '@media(max-width:640px){.mp-head{padding:0 14px;gap:10px}.mp-logo{position:static;transform:none;order:-1;flex:0 0 auto}'
-    + '.mp-head-left{display:none}.mp-head-right{gap:12px;margin-left:auto}.mp-head-right>a{display:none}}',
+  // Header: see site-nav.ts (SITE_NAV_CSS, appended after the account CSS below).
+
+  // Swipe indicator (SwipeDots.tsx): dots under every horizontal scroller; the current one is a pill.
+  '.mp-dots{display:flex;justify-content:center;align-items:center;gap:8px;margin:14px 0 4px}',
+  '.mp-dots[hidden]{display:none}',
+  '.mp-dot{width:10px;height:10px;padding:0;border:0;border-radius:99px;background:var(--mp-line);cursor:pointer;transition:width .2s,background .2s}',
+  '.mp-dot.on{width:28px;background:var(--mp-navy)}',
 
   // Footer: the homepage's .sfoot.
   '.mp-foot{border-top:1px solid var(--mp-line);margin-top:72px;padding:34px var(--mp-gutter) 48px}',
@@ -191,12 +185,31 @@ const SITE_COMPONENTS = [
   '.mp-code code{font:inherit}',
   '.mp-code{font:400 13px/1.6 var(--mp-font-mono);background:var(--mp-wash);border:1px solid var(--mp-hair);color:var(--mp-ink);padding:16px 18px;overflow-x:auto;margin:0}',
   ':not(pre)>code.mp-code-inline{font:400 .9em var(--mp-font-mono);background:var(--mp-wash);border:1px solid var(--mp-hair);border-radius:var(--mp-radius-chip);padding:1px 5px}',
+
+  // Print: a printed public page is the document, not the site. Everything marked as shared
+  // chrome (skip link, header, footer) is dropped, and the sticky header cannot repeat on every
+  // page. Family stylesheets (papers, the Observatory report) add their own print rules on top.
+  '@media print{.mp-site [data-mp-chrome]{display:none!important}.mp-site{min-height:0}}',
 ].join('');
 
 /** Everything a React public page needs, scoped to `.mp-site`. Font faces exclude Inter (see fonts.ts). */
 export const MP_SITE_CSS =
   mpFontFaceCss({ includeInter: false })
-  + SITE_COMPONENTS
+  + MP_COMPONENTS_CSS
   + ACCOUNT_MENU_CSS
   + MP_ACCOUNT_OVERRIDES_CSS
+  + SITE_NAV_CSS
+  + mpA11yCss('.mp-site');
+
+/**
+ * The same stylesheet for raw-HTML route handlers (/gov, /institute, /research, /bid, the
+ * Observatory report). Identical rules to MP_SITE_CSS plus the static Inter file, because a
+ * route handler cannot use the root layout's next/font Inter. Pair it with MP_ROOT_PAINT_CSS.
+ */
+export const MP_RAW_SITE_CSS =
+  mpFontFaceCss({ includeInter: true })
+  + MP_COMPONENTS_CSS
+  + ACCOUNT_MENU_CSS
+  + MP_ACCOUNT_OVERRIDES_CSS
+  + SITE_NAV_CSS
   + mpA11yCss('.mp-site');

@@ -14,7 +14,9 @@
  * 4. Send email with teaming plays, calendar, competitive landscape
  */
 
+import { reportedOffers, offersCompetitionLevel } from '@/lib/opportunities/offers';
 import { NextRequest, NextResponse } from 'next/server';
+import { authorizeCronRequest } from '@/lib/cron/cron-request-auth';
 import { expandNaicsForBriefing as expandNaicsCodes } from '@/lib/briefings/naics-briefing-expansion';
 import { createClient } from '@supabase/supabase-js';
 import { sendEmail } from '@/lib/send-email';
@@ -44,7 +46,8 @@ interface ContractForBriefing {
   daysUntilExpiration: number;
   setAside: string;
   description: string;
-  numberOfBids?: number;
+  /** null = not reported on the award (never 0). */
+  numberOfBids?: number | null;
   competitionLevel?: string;
 }
 
@@ -90,29 +93,12 @@ export async function GET(request: NextRequest) {
   const testEmail = request.nextUrl.searchParams.get('email');
   const isTest = request.nextUrl.searchParams.get('test') === 'true';
 
-  const isVercelCron = request.headers.get('x-vercel-cron') === '1';
-  const authHeader = request.headers.get('authorization');
-  const hasCronSecret = authHeader === `Bearer ${process.env.CRON_SECRET}`;
 
-  if (!isVercelCron && !hasCronSecret && !(testEmail && isTest)) {
-    if (process.env.NODE_ENV === 'production') {
-      return NextResponse.json({
-        message: 'Weekly Deep Dive Cron Job (FREE FOR EVERYONE)',
-        usage: {
-          test: 'GET ?email=xxx&test=true to send test deep dive',
-          manual: 'Triggered by Vercel cron or CRON_SECRET',
-        },
-        schedule: 'Every Sunday at 10 AM UTC',
-        features: [
-          'FREE for all users (no paywall)',
-          'Full competitive landscape analysis',
-          'Teaming play recommendations',
-          'Key dates calendar',
-          'Market signals & news',
-        ],
-      });
-    }
-  }
+  // AUTH: the CRON_SECRET bearer (sent by /api/cron/dispatch) for any run; ?test=true also
+  // accepts verified admin auth. ?email= is only a test FILTER, never authorization, and
+  // x-vercel-cron is client-supplied, so it is not trusted. Rejected before any LLM call or send.
+  const cronAuth = await authorizeCronRequest(request, { isTest });
+  if (!cronAuth.ok) return cronAuth.response;
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let _supabase: any = null;
@@ -292,7 +278,9 @@ async function fetchContractsForNaics(naicsCodes: string[]): Promise<ContractFor
             const endDate = periodPerf.end_date || award['End Date'] || '';
             const daysUntil = endDate ? Math.ceil((new Date(endDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24)) : 180;
 
-            const numberOfBids = parseInt(contractData.number_of_offers_received || '0', 10) || 0;
+            // Not reported → null + 'unknown' — never "0 bids" / sole source (offers.ts).
+            const numberOfBids = reportedOffers(contractData.number_of_offers_received);
+            const competitionLevel = offersCompetitionLevel(numberOfBids);
 
             allContracts.push({
               contractNumber: detail.piid || award['Award ID'],
@@ -303,10 +291,10 @@ async function fetchContractsForNaics(naicsCodes: string[]): Promise<ContractFor
               naicsCode: naics,
               expirationDate: endDate,
               daysUntilExpiration: daysUntil,
-              setAside: contractData.extent_competed_description || 'Full & Open',
+              setAside: contractData.type_set_aside_description || 'Not reported',
               description: detail.description || '',
               numberOfBids,
-              competitionLevel: numberOfBids <= 2 ? 'low' : numberOfBids <= 5 ? 'medium' : 'high',
+              competitionLevel,
             });
           }
         } catch {
@@ -338,6 +326,7 @@ Generate JSON with:
 
 Focus on contracts with:
 - Low numberOfBids (1-2 bids = vulnerable incumbent)
+- numberOfBids null / competitionLevel "unknown" means the offer count was NOT REPORTED: say "offers not reported", never "0 bids", "sole source" or "1 bidder"
 - competitionLevel "low"
 - Near-term expiration (daysUntilExpiration < 180)
 
