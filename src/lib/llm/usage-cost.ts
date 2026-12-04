@@ -19,7 +19,9 @@ export { normalizeUsage, addUsage, type TokenUsage } from './usage-normalize';
 //   OpenAI  developers.openai.com/api/docs/pricing (Standard tier, read 2026-12-04).
 //   Claude  Claude API models reference (cached 2026-11-03). Cache reads are 0.1x input except Opus 5.5 /
 //           Sonnet 5.5 (0.05x) and Fable 5.1 / 5.2 (0.025x); cache writes 1.25x (5m) and 2x (1h) on every model.
-const MODEL_PRICES: Array<{ match: RegExp; in: number; cachedIn: number; out: number }> = [
+// `long`: a model whose whole request is billed at a higher tier once the prompt passes `over` tokens.
+type Price = { match: RegExp; in: number; cachedIn: number; out: number; long?: { over: number; in: number; cachedIn: number; out: number } };
+const MODEL_PRICES: Price[] = [
   { match: /gpt-6(\.\d+)?-astra/i,      in: 10.0, cachedIn: 1.00,  out: 50.0 },
   { match: /gpt-6(\.\d+)?-sol/i,        in: 2.00, cachedIn: 0.20,  out: 10.0 },
   // terra: the pricing page as relayed listed cached input at $0.05 (0.05x, unlike its 0.1x siblings). Until that
@@ -41,7 +43,8 @@ const MODEL_PRICES: Array<{ match: RegExp; in: number; cachedIn: number; out: nu
   { match: /claude-opus-4-[678]/i,       in: 5.00, cachedIn: 0.50,  out: 25.0 },
   { match: /claude-sonnet-5-5/i,         in: 2.00, cachedIn: 0.10,  out: 10.0 },
   { match: /claude-sonnet-5\b/i,         in: 2.00, cachedIn: 0.20,  out: 10.0 },
-  { match: /claude-haiku-5-5/i,          in: 0.10, cachedIn: 0.01,  out: 0.50 },
+  // Haiku 5.5: $0.10/$0.50 up to 100K prompt tokens, $0.50/$2.50 beyond (Claude models reference; Reviewer A on #2971).
+  { match: /claude-haiku-5-5/i,          in: 0.10, cachedIn: 0.01,  out: 0.50, long: { over: 100_000, in: 0.50, cachedIn: 0.05, out: 2.50 } },
   // Haiku 4.5 (callLLM's default Claude model) was priced at Haiku 3.5's 0.80/4.00 here; it is 1.00/5.00.
   { match: /claude-haiku-4-5/i,          in: 1.00, cachedIn: 0.10,  out: 5.00 },
   { match: /claude.*opus/i,              in: 15.0, cachedIn: 1.50,  out: 75.0 },
@@ -91,9 +94,10 @@ export function whisperCost(audioSeconds: number): number {
  */
 export function costOf(model: string | undefined, usage: TokenUsage | undefined): number {
   if (!model || !usage) return 0;
-  const price = MODEL_PRICES.find(p => p.match.test(model));
-  if (!price) return 0;
+  const base = MODEL_PRICES.find(p => p.match.test(model));
+  if (!base) return 0;
   const prompt = usage.prompt_tokens || 0;
+  const price = base.long && prompt > base.long.over ? base.long : base;
   const read = Math.min(usage.cached_input_tokens || 0, prompt);
   const write = Math.min(usage.cache_write_tokens || 0, prompt - read);
   const write1h = Math.min(usage.cache_write_1h_tokens || 0, write);

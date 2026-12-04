@@ -78,3 +78,11 @@ describe('unknown spend is never a partial sum or 0 (Reviewer B on #2971)', () =
   });
 });
 
+
+describe('Haiku 5.5 long-prompt tier (Reviewer A on #2971)', () => {
+  it('up to 100K prompt tokens: $0.10/$0.50; beyond: the whole request at $0.50/$2.50', async () => {
+    const { costOf } = await import('./usage-cost');
+    expect(costOf('claude-haiku-5-5', { prompt_tokens: 100_000, completion_tokens: 1_000 })).toBeCloseTo(0.01 + 0.0005, 6);
+    expect(costOf('claude-haiku-5-5', { prompt_tokens: 200_000, completion_tokens: 1_000 })).toBeCloseTo(0.1 + 0.0025, 6);
+  });
+});
