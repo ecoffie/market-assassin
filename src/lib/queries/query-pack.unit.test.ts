@@ -45,6 +45,92 @@ describe('read-only enforcement', () => {
   });
 });
 
+describe('side-effect functions (Reviewer A, 2026-12-04)', () => {
+  it.each([
+    'SELECT pg_terminate_backend(123)',
+    'SELECT pg_cancel_backend(pid) FROM pg_stat_activity',
+    "SELECT set_config('statement_timeout', '0', false)",
+    'SELECT pg_reload_conf()',
+    'SELECT pg_rotate_logfile()',
+    'SELECT pg_sleep(600)',
+    "SELECT pg_sleep_for('5 minutes')",
+    'SELECT pg_advisory_lock(1)',
+    'SELECT pg_advisory_xact_lock(1)',
+    'SELECT pg_try_advisory_lock(1)',
+    'SELECT pg_advisory_lock_shared(1)',
+    'SELECT pg_try_advisory_xact_lock_shared(1)',
+    "SELECT lo_import('/etc/passwd')",
+    "SELECT lo_export(1, '/tmp/x')",
+    'SELECT lo_unlink(1)',
+    "SELECT pg_read_file('postgresql.conf')",
+    "SELECT pg_read_binary_file('x')",
+    "SELECT pg_ls_dir('.')",
+    "SELECT pg_stat_file('x')",
+    "SELECT nextval('seq')",
+    "SELECT setval('seq', 1)",
+    "SELECT pg_notify('ch', 'x')",
+    'SELECT txid_current()',
+    "SELECT pg_create_restore_point('x')",
+    'SELECT pg_switch_wal()',
+    'SELECT pg_promote()',
+    "SELECT pg_logical_emit_message(true, 'p', 'x')",
+    "SELECT pg_create_logical_replication_slot('s', 'pgoutput')",
+    "SELECT pg_drop_replication_slot('s')",
+    // spelling variants
+    'SELECT PG_SLEEP (1)',
+    'SELECT pg_catalog.pg_sleep(1)',
+    'SELECT "pg_sleep"(1)',
+    'SELECT pg_catalog."pg_terminate_backend"(1)',
+    'SELECT pg_sleep/* gap */(1)',
+    'WITH x AS (SELECT pg_advisory_lock(42)) SELECT * FROM x',
+  ])('refuses %s', (sql) => {
+    expect(() => assertReadOnly(sql)).toThrow(/side-effect function/);
+  });
+  it.each([
+    "SELECT pg_stat_reset()",
+    "SELECT pg_stat_reset_shared('bgwriter')",
+    "SELECT pg_stat_reset_single_table_counters('t'::regclass)",
+    "SELECT pg_stat_statements_reset()",
+  ])('refuses statistics reset %s (Reviewer B, #2958)', (sql) => {
+    expect(() => assertReadOnly(sql)).toThrow(/side-effect function/);
+  });
+});
+
+describe('functions that execute SQL text (Reviewer B, #2958)', () => {
+  it.each([
+    // the denied call hidden inside the string argument
+    "SELECT query_to_xml('SELECT pg_terminate_backend(1)', true, true, '')",
+    "SELECT * FROM ts_stat('SELECT pg_sleep(600)::text::tsvector')",
+    "SELECT query_to_xml_and_xmlschema('SELECT pg_sleep(600)', true, true, '')",
+    "SELECT query_to_xmlschema('SELECT set_config(''statement_timeout'', ''0'', false)', true, true, '')",
+    "SELECT cursor_to_xml('c', 1, true, true, '')",
+    "SELECT cursor_to_xmlschema('c', true, true, '')",
+    "SELECT ts_rewrite('a & b'::tsquery, 'SELECT pg_advisory_lock(1)::text::tsquery, ''x''::tsquery')",
+    "SELECT * FROM dblink('host=x', 'SELECT pg_terminate_backend(1)') AS t(a int)",
+    "SELECT dblink_exec('host=x', 'DROP TABLE t')",
+    // spelling variants
+    "SELECT pg_catalog.query_to_xml('SELECT 1', true, true, '')",
+    "SELECT \"ts_stat\"('SELECT 1')",
+    "SELECT QUERY_TO_XML /* gap */ ('SELECT 1', true, true, '')",
+  ])('refuses %s', (sql) => {
+    expect(() => assertReadOnly(sql)).toThrow(/executes SQL text/);
+  });
+  it('does not refuse a column or string that merely names one', () => {
+    expect(() => assertReadOnly("SELECT ts_stat_total, 'see query_to_xml(...)' AS note FROM t")).not.toThrow();
+  });
+});
+
+describe('side-effect functions, continued', () => {
+  it('COPY ... PROGRAM stays refused', () => {
+    expect(() => assertReadOnly("SELECT 1 FROM (COPY t TO PROGRAM 'x') s")).toThrow(/contains COPY/);
+  });
+  it('does not refuse columns, aliases or strings that merely contain a denied name', () => {
+    expect(() => assertReadOnly('SELECT set_config_note, nextval_cache, pg_sleep_total FROM ops_log')).not.toThrow();
+    expect(() => assertReadOnly("SELECT 'call pg_sleep(1) later' AS note, my_set_config(1) FROM t")).not.toThrow();
+    expect(() => assertReadOnly('SELECT current_setting(\'timezone\'), count(*)::int FROM t -- pg_sleep(1)')).not.toThrow();
+  });
+});
+
 describe('parameters', () => {
   const pack = parsePack('t.sql', "-- @title T test pack\n-- @about about text for the test pack\n-- @param state text = FL\n-- @param since date\n-- @param n int = 5\nSELECT :state, :since, :state, count(*)::int FROM x LIMIT :n");
   it('Postgres binds :name → $n (never interpolated), reusing an index for a repeated name; casts untouched', () => {
