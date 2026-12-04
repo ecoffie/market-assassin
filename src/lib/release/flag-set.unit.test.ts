@@ -4,6 +4,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { classifyValue, ledgerValue, setFlag, validate, type FlagDeps, type FlagRequest } from './flag-set';
 
 const LINKED = JSON.stringify({ projectId: 'prj_x', orgId: 'team_y', projectName: 'market-assassin' });
+// Fixed clock for the ledger timestamp; the setFlag deps take an injected now.
+const FIXED_NOW = new Date('2026-11-29T09:02:00Z');
+
 function deps(o: { project?: string | null; existing?: string[] } = {}) {
   const names = new Set(o.existing ?? []);
   const ledger: string[] = [];
@@ -15,7 +18,7 @@ function deps(o: { project?: string | null; existing?: string[] } = {}) {
     servingSha: async () => 'a5f2375138e10ed92a930bd5deefe41c5087352f',
     appendLedger: (l) => ledger.push(l),
     operator: () => 'claude-local',
-    now: () => new Date('2026-11-29T09:02:00Z'),
+    now: () => FIXED_NOW,
   };
   return { d, ledger, names };
 }
