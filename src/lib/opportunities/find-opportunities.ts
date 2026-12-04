@@ -85,6 +85,7 @@ import {
 } from '@/lib/opportunities/match-evidence';
 // IMI Workstream C (2026-09-22): region (multi-state) + acquisition-stage intent.
 import { normalizeStateCode } from '@/lib/utils/us-states';
+import { regionForToken } from '@/lib/geo/named-regions';
 import { competitionFactsFor, competitionCounts, orderCompetedFirst, compactCompetition, usaspendingCompetitionLookup, type CompetitionLookup, type CompetitionClass, type CompetitionFacts } from './competition-facts';
 import {
   parseStageGroup,
@@ -609,7 +610,10 @@ export function resolveRegion(input: Pick<FindOpportunitiesInput, 'location' | '
   const unresolved: string[] = [];
   for (const t of tokens) {
     const code = normalizeStateCode(t);
+    // A named region ("New England") is its states (src/lib/geo/named-regions.ts), never "not a US state".
+    const region = code ? null : regionForToken(t);
     if (code) { if (!states.includes(code)) states.push(code); }
+    else if (region) { for (const st of region.states) if (!states.includes(st)) states.push(st); }
     else if (!unresolved.includes(t)) unresolved.push(t);
   }
   return { requested: tokens, states, unresolved };
@@ -1257,7 +1261,9 @@ async function queryComingBack(
       potential_total_value: a.potential_total_value,
       ceiling_basis: a.ceiling_basis,
       total_obligation: r.total_obligation ?? null,
-      recompete_likelihood: (r.recompete_likelihood as string) || null,
+      // The read-time correction (annotate.ts): one-time construction is not_recurring, never the DB's 'high'.
+      recompete_likelihood: a.recompete_likelihood ?? ((r.recompete_likelihood as string) || null),
+      ...(a.recompete_likelihood_basis ? { recompete_likelihood_basis: a.recompete_likelihood_basis } : {}),
       set_aside_type: (r.set_aside_type as string) || null,
       naics_code: (r.naics_code as string) || null,
       psc_code: (r.psc_code as string) || null,
