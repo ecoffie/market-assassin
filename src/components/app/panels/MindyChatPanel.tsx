@@ -22,8 +22,15 @@ import { Menu, MessageCircle, BookOpen, Lock, FileText, X } from 'lucide-react';
 import type { AppTier, AppPanel } from '../UnifiedSidebar';
 import { authedFetch } from '../authHeaders';
 import { ChatAttachments } from '../chat/ChatAttachments';
+import { MyDocumentsPicker, type PickedVaultDoc } from '../chat/MyDocumentsPicker';
 import { ConnectedFiles, type ConnectedFile } from '../chat/ConnectedFiles';
 import type { GeneratedDownloadFile } from '../chat/GeneratedDownloadChips';
+import { NavActionCard } from '../chat/NavActionCard';
+import { NAV_DESTINATIONS, parseNavAction, type NavAction } from '@/lib/app/nav-destinations';
+import { SettingsActionCard } from '../chat/SettingsActionCard';
+import { parseSettingsAction, type SettingsAction } from '@/lib/app/settings-writes';
+import { RecordActionCard } from '../chat/RecordActionCard';
+import { parseRecordAction, type RecordAction } from '@/lib/app/record-writes';
 import { ChatReportPreview, validReportId, type ChatInlineReport, type ChatSavedReport } from '../chat/ChatReportPreview';
 import { useVaultCapabilities } from '../chat/useVaultCapabilities';
 import { useChatCapabilities } from '../chat/useChatCapabilities';
@@ -92,6 +99,12 @@ interface ChatMessage {
   /** W2: create_document files saved this turn — in-chat download chips mint signed URLs on click. */
   deliverables?: GeneratedDownloadFile[];
   deliverablePdfNote?: string | null;
+  /** Ask Mindy "take me to…": navigation cards proposed this turn (app.navigate, at most 3). Never auto-run. */
+  navActions?: NavAction[];
+  /** Phase B: a confirm card for the customer's own email settings (one per answer; nothing changes until clicked). */
+  settingsAction?: SettingsAction;
+  /** Phase C: confirm cards for the customer's records (add/remove/move a pursuit, save an opportunity). At most 3. */
+  recordActions?: RecordAction[];
   /** Packaged generate_market_report: the rendered report HTML, read in the chat (not persisted in History). */
   report?: ChatInlineReport;
   /** A packaged market report in a reopened conversation: History keeps its id and title; the pane reloads it. */
@@ -219,6 +232,8 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
   const [attachedOpp, setAttachedOpp] = useState<AttachedOpportunity | null>(null);
   // Files picked from a connected Drive / OneDrive (CONNECTED_APPS): signed handles sent with each question.
   const [connectedFiles, setConnectedFiles] = useState<ConnectedFile[]>([]);
+  // "Use a file from My Documents": Vault documents picked for this conversation (ids sent with each question).
+  const [pickedDocs, setPickedDocs] = useState<PickedVaultDoc[]>([]);
   const [proposalState, setProposalState] = useState<'idle' | 'working' | 'failed'>('idle');
   // Set when the Map hands off into this workspace — shows "Back to Map" without dropping the session.
   const [fromMap, setFromMap] = useState(false);
@@ -226,6 +241,10 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
   const [sessions, setSessions] = useState<Array<{ id: string; title: string | null; message_count: number; updated_at: string }>>([]);
   const [loadingSession, setLoadingSession] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  // History delete is permanent, so the row asks first (same step as the Map's Ask Mindy history).
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [deleteErrorId, setDeleteErrorId] = useState<string | null>(null);
   // Phones: the 240px history list starts closed and, when opened, overlays the chat instead of squeezing it
   // (open by default it left an 80–150px chat column and widened the page past the screen).
   const isPhoneWidth = useCallback(() => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && !window.matchMedia(PHONE_SIDEBAR_QUERY).matches, []);
@@ -308,9 +327,12 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
           email,
           message: text,
           sessionId: sessionId || undefined,
+          // Which surface is asking, so the server offers only /app actions (app-actions/propose.ts).
+          surface: 'app',
           history: historyForServer,
           ...opportunityContextField(attachedOpp),
           ...(connectedFiles.length ? { connectedFiles: connectedFiles.map((f) => f.handle) } : {}),
+          ...(pickedDocs.length ? { vaultDocuments: pickedDocs.map((d) => d.id) } : {}),
           ...screenshotsField(turnShots),
         }),
         signal: controller.signal,
@@ -380,6 +402,29 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
                   ? { ...m, content: m.content + evt.content, ...(m.progress && !m.progressDoneAt ? { progressDoneAt: Date.now() } : {}) }
                   : m
               ));
+            } else if (evt.type === 'action') {
+              // Only an app.navigate to a known destination, or a settings write the client re-validates, becomes a
+              // card; anything else renders nothing.
+              const settingsAct = parseSettingsAction(evt);
+              if (settingsAct) {
+                setMessages(prev => prev.map(m => (m.id === assistantMsg.id && !m.settingsAction ? { ...m, settingsAction: settingsAct } : m)));
+              }
+              const recordAct = settingsAct ? null : parseRecordAction(evt);
+              if (recordAct) {
+                setMessages(prev => prev.map(m =>
+                  m.id === assistantMsg.id && !(m.recordActions || []).some((a) => a.id === recordAct.id) && (m.recordActions || []).length < 3
+                    ? { ...m, recordActions: [...(m.recordActions || []), recordAct] }
+                    : m
+                ));
+              }
+              const nav = settingsAct || recordAct ? null : parseNavAction(evt);
+              if (nav) {
+                setMessages(prev => prev.map(m =>
+                  m.id === assistantMsg.id && !(m.navActions || []).some((a) => a.id === nav.id) && (m.navActions || []).length < 3
+                    ? { ...m, navActions: [...(m.navActions || []), nav] }
+                    : m
+                ));
+              }
             } else if (evt.type === 'deliverables' && Array.isArray(evt.files)) {
               const files = (evt.files as GeneratedDownloadFile[]).filter(
                 (f) => f && typeof f.document_id === 'string' && typeof f.format === 'string',
@@ -473,7 +518,7 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
       abortRef.current = null;
       inputRef.current?.focus();
     }
-  }, [email, isStreaming, messages, sessionId, isFree, attachedOpp, connectedFiles, canPasteShots, shots]);
+  }, [email, isStreaming, messages, sessionId, isFree, attachedOpp, connectedFiles, pickedDocs, canPasteShots, shots]);
 
   // --- Conversation history ----------------------------------------
   const loadSessions = useCallback(async () => {
@@ -546,25 +591,35 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
     setSessionId(null);
     setAttachedOpp(null);
     setConnectedFiles([]);
+    setPickedDocs([]);
     try { sessionStorage.removeItem(LAST_CHAT_SESSION_KEY); } catch { /* unavailable */ }
     clearMapSelectedOpp();
     if (isPhoneWidth()) setSidebarOpen(false);
     inputRef.current?.focus();
   }, [clearMapSelectedOpp, isPhoneWidth]);
 
-  // Delete a conversation from history.
+  // Delete a conversation from history. Called only from the row's confirm step. The row is removed only once
+  // the server says the delete worked: a non-2xx (or a network error) keeps it and says so, so a conversation
+  // never looks deleted when it was not.
   const deleteSession = useCallback(async (sid: string) => {
     if (!email) return;
-    setSessions(prev => prev.filter(s => s.id !== sid));  // optimistic
-    if (sid === sessionId) startNewChat();
+    setDeletingId(sid);
+    setDeleteErrorId(null);
+    let ok = false;
     try {
-      await authedFetch('/api/app/chat-sessions', email, {
+      const res = await authedFetch('/api/app/chat-sessions', email, {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, sessionId: sid }),
       });
-    } catch { loadSessions(); /* rollback by refetch */ }
-  }, [email, sessionId, startNewChat, loadSessions]);
+      ok = res.ok;
+    } catch { ok = false; }
+    setDeletingId(null);
+    if (!ok) { setDeleteErrorId(sid); return; }
+    setConfirmDeleteId(null);
+    setSessions(prev => prev.filter(s => s.id !== sid));
+    if (sid === sessionId) startNewChat();
+  }, [email, sessionId, startNewChat]);
 
   // Voice-pivot handoff: when the voice modal classifies the user's
   // recording as a question (not a pursuit), it stashes the transcript
@@ -700,8 +755,8 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
               <div className="px-2 py-2 text-xs text-slate-600">No saved conversations yet.</div>
             ) : (
               sessions.map(s => (
+                <div key={s.id} data-testid="chat-history-row">
                 <div
-                  key={s.id}
                   className={`group flex items-center gap-1 rounded-md px-2 py-1.5 text-sm cursor-pointer transition-colors ${
                     s.id === sessionId ? 'bg-surface text-white' : 'text-ink-soft hover:bg-surface/60'
                   }`}
@@ -710,14 +765,43 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
                   <span className="min-w-0 flex-1 truncate" title={s.title || 'Untitled'}>
                     {s.title || 'Untitled'}
                   </span>
-                  <button
-                    onClick={(e) => { e.stopPropagation(); deleteSession(s.id); }}
-                    className="shrink-0 opacity-0 group-hover:opacity-100 text-faint hover:text-red-400 text-xs px-1"
-                    title="Delete conversation"
-                    aria-label="Delete conversation"
-                  >
-                    ×
-                  </button>
+                  {confirmDeleteId !== s.id && (
+                    <button
+                      onClick={(e) => { e.stopPropagation(); setDeleteErrorId(null); setConfirmDeleteId(s.id); }}
+                      className="shrink-0 opacity-0 group-hover:opacity-100 focus:opacity-100 text-faint hover:text-red-400 text-xs px-1"
+                      title="Delete conversation"
+                      aria-label="Delete conversation"
+                    >
+                      ×
+                    </button>
+                  )}
+                </div>
+                {confirmDeleteId === s.id && (
+                  <div role="group" aria-label="Confirm delete" data-testid="chat-history-confirm" className="flex flex-wrap items-center gap-2 px-2 pb-2 text-xs text-ink-soft">
+                    <span>Delete this conversation?</span>
+                    <button
+                      type="button"
+                      data-testid="chat-history-delete-yes"
+                      disabled={deletingId === s.id}
+                      onClick={() => { void deleteSession(s.id); }}
+                      className="rounded bg-red-700 hover:bg-red-600 disabled:opacity-60 px-2 py-0.5 font-semibold text-white"
+                    >
+                      Delete
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="chat-history-delete-no"
+                      autoFocus
+                      onClick={() => { setConfirmDeleteId(null); setDeleteErrorId(null); }}
+                      className="rounded border border-surface px-2 py-0.5 font-semibold text-ink-soft hover:bg-surface/60"
+                    >
+                      Cancel
+                    </button>
+                    {deleteErrorId === s.id && (
+                      <span role="alert" className="basis-full text-red-400">Couldn&apos;t delete. Try again.</span>
+                    )}
+                  </div>
+                )}
                 </div>
               ))
             )}
@@ -857,6 +941,23 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
                         ? <span className="text-faint italic">Thinking…</span>
                         : null}
                   </div>
+                  {msg.role === 'assistant' && !msg.isStreaming && !msg.errored && !!msg.navActions?.length && (
+                    <div className="flex flex-wrap gap-2" data-testid="nav-actions">
+                      {msg.navActions.map((a) => <NavActionCard key={a.id} action={a} tier={tier} onPanelChange={onPanelChange} />)}
+                    </div>
+                  )}
+                  {msg.role === 'assistant' && !msg.isStreaming && !msg.errored && email && msg.settingsAction && (
+                    <SettingsActionCard
+                      action={msg.settingsAction}
+                      email={email}
+                      onOpenSettings={onPanelChange ? () => onPanelChange(NAV_DESTINATIONS.alert_settings.panel, { ...NAV_DESTINATIONS.alert_settings.context }) : undefined}
+                    />
+                  )}
+                  {msg.role === 'assistant' && !msg.isStreaming && !msg.errored && email && !!msg.recordActions?.length && (
+                    <div data-testid="record-actions">
+                      {msg.recordActions.map((a) => <RecordActionCard key={a.id} action={a} email={email} />)}
+                    </div>
+                  )}
                   {msg.role === 'assistant' && !!msg.citations?.length && !msg.isStreaming && (
                     <div className="mt-3 pt-3 border-t border-surface/50">
                       <div className="text-[10px] font-semibold tracking-wider text-faint mb-1.5">SOURCES</div>
@@ -983,6 +1084,9 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
           )}
           {vaultCaps.uploads && email && !isFree && (
             <ChatAttachments email={email} sessionId={sessionId} ensureSessionId={ensureSessionId} disabled={isStreaming} />
+          )}
+          {vaultCaps.uploads && email && !isFree && (
+            <MyDocumentsPicker email={email} picked={pickedDocs} onChange={setPickedDocs} disabled={isStreaming} />
           )}
           {email && !isFree && (
             <ConnectedFiles email={email} files={connectedFiles} onChange={setConnectedFiles} disabled={isStreaming} />

@@ -5,6 +5,7 @@
  * independent envelopes. One horizon failure never becomes a market-wide zero.
  * Does NOT change map viewport APIs. Cross-class dedupe is intentionally absent.
  */
+import { CURRENT_END_LABEL, CURRENT_END_NOTE, OPTIONS_RUN_TO_RULE } from '@/lib/recompete/current-end-label';
 import { forecastLinkFields } from '@/lib/forecasts/forecast-link';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { forecastSyncClock } from '@/lib/forecasts/query';
@@ -76,13 +77,15 @@ import {
   holderSignalWhy,
   buyerNameWhy,
   relatedCodeWhy,
+  purchaseTypeFor,
+  productNote,
   companyCodeWhy,
   type ComingBackClass,
   type MatchBasis,
 } from '@/lib/opportunities/match-evidence';
 // IMI Workstream C (2026-09-22): region (multi-state) + acquisition-stage intent.
 import { normalizeStateCode } from '@/lib/utils/us-states';
-import { competitionFactsFor, competitionCounts, orderCompetedFirst, usaspendingCompetitionLookup, type CompetitionLookup, type CompetitionClass, type CompetitionFacts } from './competition-facts';
+import { competitionFactsFor, competitionCounts, orderCompetedFirst, compactCompetition, usaspendingCompetitionLookup, type CompetitionLookup, type CompetitionClass, type CompetitionFacts } from './competition-facts';
 import {
   parseStageGroup,
   stageOrExpr,
@@ -92,6 +95,7 @@ import {
   ACQUISITION_STAGE_GROUPS,
   type AcquisitionStageGroup,
 } from '@/lib/opportunities/acquisition-stage';
+import { respondEarlyFor, respondEarlySummary, HOST_RULES_RESPOND_EARLY, type RespondEarly, type RespondEarlySummary } from '@/lib/opportunities/respond-early';
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY!;
@@ -193,6 +197,8 @@ export interface HorizonItemBase {
   match_basis?: MatchBasis[];
   /** Company-anchored FIND only (input.uei). Separate from relevance. */
   eligibility?: EligibilityVerdict;
+  /** Open now only: early-stage notice (sources sought / RFI / presolicitation), from the structured notice_type. */
+  respond_early?: RespondEarly;
 }
 
 export type HorizonItem = HorizonItemBase & Record<string, unknown>;
@@ -323,6 +329,8 @@ export interface FindOpportunitiesResult {
       holder_signal: number | null;
     };
     coming_soon: { status: HorizonStatus; matched_count: number | null };
+    /** Early-stage Open items among those RETURNED (presentation only; never a market-wide count). */
+    respond_early: RespondEarlySummary;
     headline: string;
     claim_hygiene: string;
   };
@@ -364,6 +372,7 @@ export const HOST_RULES_FIND_FIRST_VALUE = [
   'COMING SOON PARTIAL: if coming_soon status is partial, its count covers only the buyers with a forecast publisher. Name the buyers listed in coverage.gaps as not measured — never say they have zero upcoming buys.',
   'COMPETITION: a Coming back item may carry `competition`, read from that award\'s own USASpending record. Use competition.label for how the current award was made, in preference to set_aside_type. not_competed rows (for example "Not competed · AbilityOne" or "8(a) sole source") are not equally realistic targets: rank them after competed and not-established rows in every list, short list or table (items already arrive in that order; never open a list with a not-competed row), and say why in plain words (an AbilityOne award goes to a nonprofit that employs people with disabilities without competition; an 8(a) sole-source award goes to one 8(a) firm without competition). unknown means not established: say "not established", never "full and open". competition describes the CURRENT award only; never say the follow-on cannot be won.',
   'BODY-ONLY: an Open now item with match_location "description" or "statement_of_work" mentions the words only in the notice body, not in its title or codes. Never present it as core demand for what they sell or count it as a fit without reading the notice; title and code matches come first.',
+  `CURRENT END: a Coming back item's current_end (relevant_date_label "current_end") is when the current period of performance ends — show it as "${CURRENT_END_LABEL} <date>" and say once: "${CURRENT_END_NOTE}" ${OPTIONS_RUN_TO_RULE} Never call it the re-bid, recompete or solicitation date, and never estimate one; capture_start_date is a suggested start, not a re-bid date either.`,
   'HOLDER_SIGNAL: a Coming back row labelled HOLDER_SIGNAL matched only on the incumbent\'s NAME (the company name contains the search words). It is NOT a direct match and NOT demand for this work — never count it with DIRECT_MATCH. At most say the holder\'s name suggests related work worth checking; the contract itself (see naics_code / psc_code) may be something else entirely.',
 ] as const;
 
@@ -383,7 +392,7 @@ export const FIND_FIRST_VALUE_SECTIONS = {
   },
   coming_back: {
     display_title: 'Coming back',
-    provenance_label: 'Contracts likely to recompete — not a live solicitation number',
+    provenance_label: `Contracts likely to recompete — not a live solicitation number. Dates are "${CURRENT_END_LABEL}", not re-bid dates`,
   },
   coming_soon: {
     display_title: 'Coming soon',
@@ -420,11 +429,12 @@ export const HOST_RULES_REGION = [
 
 export function buildFindPresentation(
   companyAnchored = false,
-  extra: { stage?: boolean; regionUnresolved?: boolean } = {},
+  extra: { stage?: boolean; regionUnresolved?: boolean; respondEarly?: boolean } = {},
 ): FindOpportunitiesResult['presentation'] {
   return {
     host_rules: [
       ...HOST_RULES_FIND_FIRST_VALUE,
+      ...(extra.respondEarly ? HOST_RULES_RESPOND_EARLY : []),
       ...(companyAnchored ? HOST_RULES_COMPANY_ANCHORED : []),
       ...(extra.stage ? HOST_RULES_STAGE : []),
       ...(extra.regionUnresolved ? HOST_RULES_REGION : []),
@@ -1013,6 +1023,7 @@ async function queryOpenNow(
       const eligibility = eligibilityFor(p.company, 'notice', r);
       const st = String(r.pop_state || office?.state || '');
       const city = String(r.pop_city || office?.city || '');
+      const early = respondEarlyFor(r.notice_type);
       return {
         horizon: 'open_now',
         title: String(r.title || 'Untitled opportunity'),
@@ -1022,19 +1033,21 @@ async function queryOpenNow(
         relevant_date_label: 'response_deadline',
         value_label: null,
         source,
-        why_this_matched: loc === 'description' || loc === 'statement_of_work' ? BODY_ONLY_WHY(phrase, loc) : openWhy(label, phrase, r),
+        why_this_matched: (loc === 'description' || loc === 'statement_of_work' ? BODY_ONLY_WHY(phrase, loc) : openWhy(label, phrase, r)) + productNote(r.psc_code),
         identity: { kind: 'notice_id', id: String(r.notice_id || '') },
         evidence_class: cls === 'WEAK_NON_MARKET' ? undefined : cls,
         match_basis: label.basis,
         ...(loc ? { match_location: loc } : {}),
         ...(eligibility ? { eligibility } : {}),
         ...(stage ? { acquisition_stage: stageMatchFor(r, stage) } : {}),
+        ...(early ? { respond_early: early } : {}),
         notice_id: String(r.notice_id || ''),
         solicitation_number: String(r.solicitation_number || '') || null,
         response_deadline: (r.response_deadline as string) || null,
         set_aside: (r.set_aside_description as string) || (r.set_aside_code as string) || null,
         sam_url: (r.ui_link as string) || null,
         notice_type: (r.notice_type as string) || null,
+        purchase_type: purchaseTypeFor(r.psc_code),
         naics_code: (r.naics_code as string) || null,
         psc_code: (r.psc_code as string) || null,
         sub_agency: (r.sub_tier as string) || null,
@@ -1231,7 +1244,7 @@ async function queryComingBack(
           ? holderSignalWhy(phraseBack, r as { incumbent_name?: string; naics_code?: string; psc_code?: string })
           : basis[0] === 'buyer_name' ? buyerNameWhy(phraseBack)
           : basis[0] === 'related_market_code' ? relatedCodeWhy(phraseBack, r as { naics_code?: string; naics_description?: string })
-          : evidenceWhy(cls, phraseBack),
+          : evidenceWhy(cls, phraseBack) + productNote(r.psc_code),
       identity: { kind: 'contract_id', id: String(r.contract_id || '') },
       ...(cls ? { evidence_class: cls } : {}),
       match_basis: basis,
@@ -1248,6 +1261,7 @@ async function queryComingBack(
       set_aside_type: (r.set_aside_type as string) || null,
       naics_code: (r.naics_code as string) || null,
       psc_code: (r.psc_code as string) || null,
+      purchase_type: purchaseTypeFor(r.psc_code),
       description: (r.description as string) || null,
       awarding_sub_agency: (r.awarding_sub_agency as string) || null,
       // Structured place of performance for the shared fit scorer (#2252); null = USASpending reported none.
@@ -1263,12 +1277,12 @@ async function queryComingBack(
     let competitionCountsOut: Record<CompetitionClass, number> | null = null;
     if (competitionLookup && items.length) {
       const facts = await competitionFactsFor(items.map((i) => String(i.contract_id || '')), competitionLookup);
-      // Compact on the item ({class, label}): the full facts would push a 25-row result past the chat's
+      // Compact on the item (compactCompetition: class, label, offers, set_aside, current/potential end): the full facts would push a 25-row result past the chat's
       // 60K evidence budget (measured: FL janitorial 51K → 63K, Coming back cut from 25 rows to 12).
       const all: CompetitionFacts[] = [];
       for (const it of items) {
         const f = facts.get(String(it.contract_id || ''));
-        if (f) { it.competition = { class: f.class, label: f.label }; all.push(f); }
+        if (f) { it.competition = compactCompetition(f); all.push(f); }
       }
       competitionCountsOut = competitionCounts(all);
       // Within each evidence class, rows whose current award was competed (or not established) come before
@@ -1297,7 +1311,7 @@ async function queryComingBack(
       error: null,
       allowed_handoffs: BACK_HANDOFFS,
       semantics_note: note + ' DIRECT_MATCH requires buy-side evidence (description / PSC / NAICS). HOLDER_SIGNAL rows matched only on the holder\'s name.' + orderNote
-        + (competitionCountsOut ? ' competition {class,label} = how the CURRENT award was made, from its USASpending record (source_url): not_competed covers AbilityOne mandatory-source and 8(a) sole-source awards; unknown = not established, never assume competed. It does not decide how the follow-on will be bought.' : ''),
+        + (competitionCountsOut ? ' competition {class,label,offers,set_aside,current_end,potential_end} = how the CURRENT award was made, from its USASpending record (source_url); offers/set_aside null = not reported on the record (never zero); potential_end later than current_end = options remain, so current_end is not the contract\'s end: not_competed covers AbilityOne mandatory-source and 8(a) sole-source awards; unknown = not established, never assume competed. It does not decide how the follow-on will be bought.' : ''),
       evidence_counts,
       orders_excluded: ordersExcluded === null ? null : ordersExcluded + ordersDroppedInJs,
       ...(competitionCountsOut ? { competition_counts: competitionCountsOut } : {}),
@@ -1718,6 +1732,7 @@ export async function findOpportunities(
           holder_signal: null,
         },
         coming_soon: { status: 'unavailable', matched_count: null },
+        respond_early: { returned_count: 0, notice_ids: [] },
         headline: 'query required',
         claim_hygiene:
           'Counts are per-horizon matches under this query — not unique procurements across horizons.',
@@ -1797,6 +1812,7 @@ export async function findOpportunities(
     ? 'Related-market rows are labeled RELATED_MARKET_CANDIDATE and are not confirmed capability demand. '
     : '';
 
+  const respondEarly = respondEarlySummary(open_now.items);
   return {
     query_summary: {
       query: interpreted.searchText,
@@ -1825,6 +1841,7 @@ export async function findOpportunities(
       open_now: { status: open_now.status, matched_count: open_now.matched_count },
       coming_back: comingBackSummary(coming_back),
       coming_soon: { status: coming_soon.status, matched_count: coming_soon.matched_count },
+      respond_early: respondEarly,
       headline: headlineFor(horizons),
       claim_hygiene:
         relatedNote +
@@ -1853,6 +1870,7 @@ export async function findOpportunities(
     presentation: buildFindPresentation(!!company, {
       stage: !!interpreted.stage && interpreted.stage !== 'invalid',
       regionUnresolved: !!interpreted.region?.unresolved.length,
+      respondEarly: respondEarly.returned_count > 0,
     }),
   };
 }
