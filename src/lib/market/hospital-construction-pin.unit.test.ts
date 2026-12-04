@@ -26,6 +26,10 @@ describe('hospital construction term of art', () => {
       expect(termOfArtNaicsCodes(k)).toBeNull();
     }
   });
+  it('pharmacy and laundry asks without a construction word stay unpinned', () => {
+    expect(termOfArtPscCodes('hospital pharmacy services maintenance')).toBeNull();
+    expect(termOfArtPscCodes('hospital laundry maintenance')).toBeNull();
+  });
   it('never pins equipment or clinical repair at a hospital (Reviewer A cases)', () => {
     for (const k of ['biomedical equipment repair at VA clinics', 'hospital bed repair', 'x-ray machine repair hospital',
       'dental clinic repair services', 'medical equipment maintenance for VA hospitals', 'hospital IT systems maintenance',
@@ -35,6 +39,8 @@ describe('hospital construction term of art', () => {
     }
   });
   it('still pins building work at a hospital, including systems of the building', () => {
+    expect(termOfArtPscCodes('pharmacy renovation at VA medical center')).not.toBeNull();
+    expect(termOfArtPscCodes('hospital laundry renovation')).not.toBeNull();
     expect(termOfArtPscCodes('hospital HVAC systems maintenance')).toEqual(['Z1DA']);
     expect(termOfArtPscCodes('hospital imaging suite renovation')).not.toBeNull();
   });
