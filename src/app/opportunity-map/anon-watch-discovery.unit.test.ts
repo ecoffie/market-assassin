@@ -8,6 +8,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { signedOutStateHtml } from '@/lib/design/state-block';
 
 const SAVED = readFileSync(join(process.cwd(), 'src/app/opportunity-map/saved/route.ts'), 'utf8');
 const MAP = readFileSync(join(process.cwd(), 'src/app/opportunity-map/route.ts'), 'utf8');
@@ -17,7 +18,11 @@ const AID = 'anon:3f2b8c1e-7a4d-4b8e-9c1f-2a6d5e8b7c90';
 const BRANCH = (() => {
   const a = SAVED.indexOf('  if(!t||!em){');
   const b = SAVED.indexOf('  function hdrs()', a);
-  return SAVED.slice(a, b).replace(/\\\\/g, '\\');
+  return SAVED.slice(a, b).replace(/\\\\/g, '\\')
+    // The signed-out state is interpolated on the server (\${JSON.stringify(signedOutStateHtml({...}))}); resolve it
+    // with the real helper so this runs what the browser receives.
+    .replace(/\$\{JSON\.stringify\(signedOutStateHtml\((\{[\s\S]*?\})\)\)\}/g,
+      (_m, obj: string) => JSON.stringify(signedOutStateHtml(new Function(`return ${obj}`)() as Parameters<typeof signedOutStateHtml>[0])));
 })();
 
 async function render(opts: { aid?: string | null; resp?: unknown; fail?: boolean }) {
