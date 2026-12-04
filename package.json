@@ -69,6 +69,7 @@
     "ingest:awards:apply": "npx tsx scripts/ingest-usaspending-awards.ts --apply",
     "ingest:dhs-forecast:dry": "npx tsx scripts/ingest-dhs-forecast-allrecords.ts",
     "db": "node scripts/db.mjs",
+    "q": "npx tsx scripts/q.ts",
     "audit:purchases": "tsx scripts/audit-purchase-resolution.mts",
     "verify:cutover": "tsx scripts/verify-webhook-cutover.mts",
     "db:check": "node scripts/db.mjs --check",

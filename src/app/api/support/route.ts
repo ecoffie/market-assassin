@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
 import { checkRateLimit, getClientIP } from '@/lib/rate-limit';
+import { kv } from '@vercel/kv';
+import { supportRequestKvKey, SUPPORT_REQUEST_TTL_SECONDS } from '@/lib/support/support-reply';
 import { deliverSupportRequest, parseSupportRequest, sendSupportReceipt, SUPPORT_INBOX_DEFAULT } from '@/lib/support/support-request';
 
 export const dynamic = 'force-dynamic';
@@ -36,6 +38,10 @@ export async function POST(request: Request) {
     return NextResponse.json({ success: false, message: FALLBACK }, { status: 502 });
   }
   if (sent.error) console.warn(`[support] request ${sent.requestId} delivered via ${sent.via}; partial failure: ${sent.error}`);
+  // Remember who asked, so /api/admin/support-reply can only answer this reporter. Non-fatal: a KV miss only means
+  // a later fast-lane reply is refused and goes to a person.
+  await kv.set(supportRequestKvKey(sent.requestId), JSON.stringify({ email: sent.envelope.email, at: sent.envelope.submittedAt }), { ex: SUPPORT_REQUEST_TTL_SECONDS })
+    .catch((err) => console.error(`[support] could not record reporter for ${sent.requestId}:`, err));
   // sendSupportReceipt never throws; the catch is a belt for the "receipt never fails the request" contract.
   await sendSupportReceipt(sent.envelope).catch((err) => console.error('[support] receipt threw:', err));
   return NextResponse.json({ success: true, message: 'Sent' });
