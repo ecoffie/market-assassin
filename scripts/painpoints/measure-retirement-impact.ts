@@ -1,5 +1,5 @@
 /**
- * READ-ONLY. What would change if the 278 legacy "(Source: GAO)" pain points were
+ * READ-ONLY. What would change if the legacy "(Source: GAO)" pain points (265 today) were
  * retired and the proposed candidates adopted? Prints markdown tables.
  *
  *   npx tsx scripts/painpoints/measure-retirement-impact.ts
@@ -79,7 +79,7 @@ for (const c of proposal.candidates) {
 
 const totalBefore = Object.values(json.agencies).reduce((n, e) => n + (e.painPoints?.length ?? 0), 0);
 console.log('## Totals\n');
-console.log('| measure | today | if the 278 were retired | change |');
+console.log(`| measure | today | if the ${tagged.length} were retired | change |`);
 console.log('|---|---:|---:|---:|');
 console.log(`| pain point strings in the served JSON | ${totalBefore} | ${totalBefore - tagged.length} | -${tagged.length} |`);
 console.log(`| agencies with at least one pain point | ${agenciesWithAny} | ${agenciesWithAnyAfter} | ${agenciesWithAnyAfter - agenciesWithAny} |`);
