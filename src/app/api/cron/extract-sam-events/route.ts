@@ -353,15 +353,15 @@ export async function GET(request: NextRequest) {
     expireWouldMark = ids.length;
     if (!dryRun && ids.length) {
       // The SAME predicates as the read, inside the UPDATE: an event rescheduled into the future, or already expired by
-      // a concurrent run, between the read and this write is not (re)marked. Count only the rows the UPDATE returns.
-      const { data: markedRows, error: markErr } = await getSupabase().from('sam_events')
-        .update({ expired_at: runAt })
+      // a concurrent run, between the read and this write is not (re)marked. `marked` is the database's own exact count of
+      // rows this UPDATE changed (not a RETURNING payload, which PostgREST caps); unknown when no count comes back.
+      const { count: markedCount, error: markErr } = await getSupabase().from('sam_events')
+        .update({ expired_at: runAt }, { count: 'exact' })
         .in('id', ids)
         .lt('event_date', todayStr)
-        .is('expired_at', null)
-        .select('id');
+        .is('expired_at', null);
       if (markErr) throw new Error(markErr.message);
-      expireMarked = Array.isArray(markedRows) ? markedRows.length : null;
+      expireMarked = typeof markedCount === 'number' ? markedCount : null;
     }
   } catch (e) {
     // A failed read leaves wouldMark null (unknown); a failed write keeps the known candidate count.
