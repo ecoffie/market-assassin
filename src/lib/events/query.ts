@@ -20,6 +20,7 @@ import { displayContactName } from '@/lib/gov-contacts/contact-quality';
 import { searchEventsViaAI } from '@/lib/events/ai-event-discovery';
 import { catalogOccurrencesForAgency, catalogOccurrencesForStates } from '@/lib/events/catalog-occurrences';
 import { regionalCoverage, regionalEventsForStates, type RegionalEvent } from '@/lib/events/regional-catalog';
+import { eventAgencyOrClause, resolveEventAgencyScope } from '@/lib/events/agency-scope';
 import { cleanEventLocation } from '@/lib/events/location';
 import { eventRowSource } from '@/lib/events/event-source';
 
@@ -173,11 +174,10 @@ export async function queryFederalEvents(input: FederalEventsInput): Promise<Fed
   const todayStr = today.toISOString().slice(0, 10);
   const horizonStr = horizon.toISOString().slice(0, 10);
 
-  // Match term: the normalized agency key ("Department of Defense" → "DEFENSE")
-  // catches the messy raw values; fall back to the raw string if normalization
-  // strips everything (all-stopword input).
-  const key = normalizeAgencyKey(agency) || agency;
-  const term = key.replace(/[%_,]/g, ' ').trim();
+  // Agency scope (agency-scope.ts): aliases resolve ("VA" → Veterans Affairs), a department request
+  // matches the department column only (so "Department of Energy" never pulls DLA ENERGY), and every
+  // match is on word boundaries (so "VA" never matches NAVAL / SAVANNAH). '' = no agency filter.
+  const term = eventAgencyOrClause(resolveEventAgencyScope(agency));
   const states = [...new Set((input.states || []).map((x) => x.trim().toUpperCase()).filter((x) => /^[A-Z]{2}$/.test(x)))];
   const hasStates = states.length > 0;
   // With a location filter the SAM read takes the whole window (the upcoming attendable set is small, ~100 rows),
@@ -194,7 +194,7 @@ export async function queryFederalEvents(input: FederalEventsInput): Promise<Fed
   // ── Source 1: sam_events (grounded, dated) ────────────────────────────────
   if (term || hasStates) {
     const byAgency = (q: ReturnType<ReturnType<typeof supabase.from>['select']>) =>
-      (term ? q.or(`agency.ilike.%${term}%,inferred_office.ilike.%${term}%,inferred_subagency.ilike.%${term}%`) : q)
+      (term ? q.or(term) : q)
         .order('event_date', { ascending: true, nullsFirst: false })
         .limit(readLimit);
     // An attendable event whose notice states no date keeps event_date NULL (the extractor no
