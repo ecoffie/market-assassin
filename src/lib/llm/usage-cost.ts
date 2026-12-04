@@ -19,7 +19,9 @@ export { normalizeUsage, addUsage, type TokenUsage } from './usage-normalize';
 //   OpenAI  developers.openai.com/api/docs/pricing (Standard tier, read 2026-12-04).
 //   Claude  Claude API models reference (cached 2026-11-03). Cache reads are 0.1x input except Opus 5.5 /
 //           Sonnet 5.5 (0.05x) and Fable 5.1 / 5.2 (0.025x); cache writes 1.25x (5m) and 2x (1h) on every model.
-const MODEL_PRICES: Array<{ match: RegExp; in: number; cachedIn: number; out: number }> = [
+// `long`: a model whose whole request is billed at a higher tier once the prompt passes `over` tokens.
+type Price = { match: RegExp; in: number; cachedIn: number; out: number; long?: { over: number; in: number; cachedIn: number; out: number } };
+const MODEL_PRICES: Price[] = [
   { match: /gpt-6(\.\d+)?-astra/i,      in: 10.0, cachedIn: 1.00,  out: 50.0 },
   { match: /gpt-6(\.\d+)?-sol/i,        in: 2.00, cachedIn: 0.20,  out: 10.0 },
   // terra: the pricing page as relayed listed cached input at $0.05 (0.05x, unlike its 0.1x siblings). Until that
@@ -41,7 +43,8 @@ const MODEL_PRICES: Array<{ match: RegExp; in: number; cachedIn: number; out: nu
   { match: /claude-opus-4-[678]/i,       in: 5.00, cachedIn: 0.50,  out: 25.0 },
   { match: /claude-sonnet-5-5/i,         in: 2.00, cachedIn: 0.10,  out: 10.0 },
   { match: /claude-sonnet-5\b/i,         in: 2.00, cachedIn: 0.20,  out: 10.0 },
-  { match: /claude-haiku-5-5/i,          in: 0.10, cachedIn: 0.01,  out: 0.50 },
+  // Haiku 5.5: $0.10/$0.50 up to 100K prompt tokens, $0.50/$2.50 beyond (Claude models reference; Reviewer A on #2971).
+  { match: /claude-haiku-5-5/i,          in: 0.10, cachedIn: 0.01,  out: 0.50, long: { over: 100_000, in: 0.50, cachedIn: 0.05, out: 2.50 } },
   // Haiku 4.5 (callLLM's default Claude model) was priced at Haiku 3.5's 0.80/4.00 here; it is 1.00/5.00.
   { match: /claude-haiku-4-5/i,          in: 1.00, cachedIn: 0.10,  out: 5.00 },
   { match: /claude.*opus/i,              in: 15.0, cachedIn: 1.50,  out: 75.0 },
@@ -91,9 +94,10 @@ export function whisperCost(audioSeconds: number): number {
  */
 export function costOf(model: string | undefined, usage: TokenUsage | undefined): number {
   if (!model || !usage) return 0;
-  const price = MODEL_PRICES.find(p => p.match.test(model));
-  if (!price) return 0;
+  const base = MODEL_PRICES.find(p => p.match.test(model));
+  if (!base) return 0;
   const prompt = usage.prompt_tokens || 0;
+  const price = base.long && prompt > base.long.over ? base.long : base;
   const read = Math.min(usage.cached_input_tokens || 0, prompt);
   const write = Math.min(usage.cache_write_tokens || 0, prompt - read);
   const write1h = Math.min(usage.cache_write_1h_tokens || 0, write);
@@ -177,15 +181,17 @@ export const SPEND_PAGE_ROWS = 1000;
 export const SPEND_MAX_PAGES = 50;
 
 /**
- * Current-month LLM spend ($) for a user. 0 on any error (fail-open: a telemetry read never blocks a customer).
- * Every row of the month is summed: the read is paged, because a single PostgREST response stops at 1,000 rows and a
- * heavy user's spend was under-counted (2026-11-25).
+ * Current-month LLM spend for a user, with whether every row was read. Every row of the month is summed: the read is
+ * paged, because a single PostgREST response stops at 1,000 rows and a heavy user's spend was under-counted
+ * (2026-11-25). `complete: false` means a page failed (or the page bound was hit): `usd` is then only what was read,
+ * a LOWER BOUND, never the month's spend (Reviewer B on #2971: it used to return that partial sum, or 0 on a throw,
+ * as if it were the total). NULL cost_usd rows (unpriced models) add nothing: their cost is unknown, not $0.
  */
-export async function getUserMonthSpend(userEmail: string, db: () => ReturnType<typeof sb> = sb): Promise<number> {
+export async function readMonthSpend(userEmail: string, db: () => ReturnType<typeof sb> = sb): Promise<{ usd: number; complete: boolean }> {
+  let usd = 0;
   try {
     const start = new Date();
     const monthStart = `${start.getUTCFullYear()}-${String(start.getUTCMonth() + 1).padStart(2, '0')}-01`;
-    let total = 0;
     for (let page = 0; page < SPEND_MAX_PAGES; page++) {
       const from = page * SPEND_PAGE_ROWS;
       const { data, error } = await db()
@@ -195,13 +201,21 @@ export async function getUserMonthSpend(userEmail: string, db: () => ReturnType<
         .gte('created_at', monthStart)
         .order('created_at', { ascending: true })
         .range(from, from + SPEND_PAGE_ROWS - 1);
-      if (error) return total;
+      if (error) return { usd, complete: false };
       const rows = (data || []) as Array<{ cost_usd?: number | string | null }>;
-      total += rows.reduce((sum, r) => sum + (Number(r.cost_usd) || 0), 0);
-      if (rows.length < SPEND_PAGE_ROWS) break;
+      usd += rows.reduce((sum, r) => sum + (Number(r.cost_usd) || 0), 0); // zero-ok: a NULL cost is unpriced (unknown) and adds nothing to a sum
+      if (rows.length < SPEND_PAGE_ROWS) return { usd, complete: true };
     }
-    return total;
-  } catch { return 0; }
+    return { usd, complete: false }; // page bound hit: more rows may exist
+  } catch {
+    return { usd, complete: false };
+  }
+}
+
+/** Current-month LLM spend ($), or null when it could not be read in full (unknown, never a partial sum or 0). */
+export async function getUserMonthSpend(userEmail: string, db: () => ReturnType<typeof sb> = sb): Promise<number | null> {
+  const r = await readMonthSpend(userEmail, db);
+  return r.complete ? r.usd : null;
 }
 
 // Per-user monthly compute budget on the $149 plan. A user at this much LLM cost
@@ -215,6 +229,11 @@ export async function isUserOverBudget(userEmail?: string | null): Promise<boole
   // Admin, staff and the internal team are never held to the monthly dollar limit (Eric, 2026-11-25).
   const e = userEmail.trim().toLowerCase();
   if (getStaffRole(e) !== 'none' || INTERNAL_TEAM_EMAILS.has(e)) return false;
-  const spend = await getUserMonthSpend(userEmail);
-  return spend >= USER_MONTHLY_LLM_BUDGET_USD;
+  const { usd, complete } = await readMonthSpend(userEmail);
+  // What was read is a lower bound: past the budget is over, read in full or not.
+  if (usd >= USER_MONTHLY_LLM_BUDGET_USD) return true;
+  // Unknown spend FAILS OPEN, by policy: a telemetry read must never downgrade a customer. It is deliberate and
+  // logged, not a silent 0.
+  if (!complete) console.warn('[llm-budget] month spend unreadable; budget cap not applied (fail-open)');
+  return false;
 }
