@@ -102,6 +102,9 @@ export const APP_ACTIONS_NOTE =
   + ' a record). Use it only when they asked to see, filter, open or go somewhere, once per intent, and always answer in words'
   + ' too. Saving a search or changing its alerts goes ONLY through map.save_search / map.update_alert (frequencies: daily,'
   + ' weekly or off; say plainly that other schedules, such as certain weekdays, are not available).'
+  + ' To change their own email settings ("make my alerts weekly", "turn off briefings", "stop the emails"), propose'
+  + ' settings.set_alerts, settings.set_briefings or settings.stop_emails: each shows a confirm button and nothing changes'
+  + ' until they click it. Stopping emails never changes the paid plan; for cancelling the plan, point to the page.'
   + ' To take the customer somewhere in the app ("where are my documents", "take me to billing"), propose app.navigate and'
   + ' say in one line where it is (My Documents; Pipeline; Settings → Alerts & matching; Settings → Billing & credits),'
   + ' then "Click Open below"; never say the page opened.'
@@ -118,6 +121,10 @@ export const WRITE_CONFIRM_HINTS: Record<string, { button: string; does: string 
   'map.update_alert': { button: 'Change', does: 'change how often that search sends alerts' },
   'map.add_to_pursuits': { button: 'Add', does: 'save it to My Pursuits' },
   'map.remove_from_pursuits': { button: 'Remove', does: 'remove it from My Pursuits' },
+  // Phase B settings writes (/app card, Agent 2): the button labels the card shows.
+  'settings.set_alerts': { button: 'Change', does: 'change your opportunity alert emails' },
+  'settings.set_briefings': { button: 'Change', does: 'change your briefing emails' },
+  'settings.stop_emails': { button: 'Stop emails', does: 'stop those Mindy emails (your paid plan is not changed)' },
 };
 
 /** The reply text the model gets back for an accepted write: pending, with the exact sentence to use. */
@@ -127,6 +134,18 @@ function pendingDoes(name: string, args: Record<string, unknown> | undefined, fa
   const freqWords = freq === 'off' ? 'with alerts paused' : freq ? `with ${freq} alerts` : '';
   if (name === 'map.save_search' && typeof args?.name === 'string') return `save this view as "${args.name}"${freqWords ? ` ${freqWords}` : ''}`;
   if (name === 'map.update_alert' && freq) return freq === 'off' ? 'pause that search\'s alerts' : `switch that search to ${freq} alerts`;
+  if (name === 'settings.set_alerts' || name === 'settings.set_briefings') {
+    const what = name === 'settings.set_alerts' ? 'opportunity alert emails' : 'briefing emails';
+    const f = typeof args?.frequency === 'string' ? args.frequency : null;
+    const label = f === 'mwf' ? 'Monday, Wednesday and Friday' : f === 'tth' ? 'Tuesday and Thursday' : f;
+    if (args?.enabled === false || f === 'paused') return `pause your ${what}`;
+    if (label) return `send your ${what} ${label === 'weekdays' || label === 'weekends' ? `on ${label}` : label === 'daily' || label === 'weekly' ? label : `on ${label}`}`;
+    if (args?.enabled === true) return `turn your ${what} back on`;
+  }
+  if (name === 'settings.stop_emails') {
+    const s = args?.scope === 'alerts' ? 'opportunity alert emails' : args?.scope === 'briefings' ? 'briefing emails' : 'all Mindy emails';
+    return `stop ${s} (your paid plan is not changed)`;
+  }
   return fallback;
 }
 
@@ -164,6 +183,8 @@ export function createAppActionProposer(opts: {
   surface: ActionSurface;
   emit: (evt: ActionEvent) => void;
   hasPro: boolean;
+  /** Whose records this turn acts on (chat-acting-scope). Own-account-only writes are refused unless 'own'. Default 'own'. */
+  actingScope?: 'own' | 'client' | 'unavailable';
   newId?: () => string;
 }): AppActionProposer {
   const evidence: string[] = [];
@@ -195,6 +216,9 @@ export function createAppActionProposer(opts: {
       const def = ACTIONS[check.action.name];
       if (def.gate === 'pro' && !opts.hasPro) {
         return refuse(name, 'gate', 'That change needs a Pro plan, so it was not sent. Answer in words.');
+      }
+      if (def.ownAccountOnly && (opts.actingScope ?? 'own') !== 'own') {
+        return refuse(name, 'scope', 'That change works only in the customer\'s own account, and this chat is acting in a client workspace, so it was not sent. Tell them to switch back to their own account first.');
       }
       if (check.action.name === 'map.open_record') {
         const nid = String(check.action.args.notice_id);

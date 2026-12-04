@@ -6,11 +6,12 @@ import {
   PROPOSE_APP_ACTION, APP_ACTIONS_NOTE, ACTION_OWNED_WRITE_TOOLS, actionOwnedWriteToolsFor, WRITE_CONFIRM_HINTS, pendingWriteNote, type ActionEvent,
 } from './propose';
 import { ACTIONS, MAX_ACTIONS_PER_TURN } from './registry';
+import { parseSettingsAction, ALERT_FREQ, BRIEFING_FREQ } from '@/lib/app/settings-writes';
 
-const mk = (o: { surface?: 'map' | 'app'; hasPro?: boolean } = {}) => {
+const mk = (o: { surface?: 'map' | 'app'; hasPro?: boolean; actingScope?: 'own' | 'client' | 'unavailable' } = {}) => {
   const sent: ActionEvent[] = [];
   let n = 0;
-  const p = createAppActionProposer({ surface: o.surface ?? 'map', hasPro: o.hasPro ?? false, emit: (e) => sent.push(e), newId: () => `act-${++n}` });
+  const p = createAppActionProposer({ surface: o.surface ?? 'map', hasPro: o.hasPro ?? false, actingScope: o.actingScope, emit: (e) => sent.push(e), newId: () => `act-${++n}` });
   return { p, sent };
 };
 
@@ -47,11 +48,11 @@ describe('proposeAppActionToolDef', () => {
     expect((params.properties as { name: { enum: string[] } }).name.enum).toEqual(actionNamesFor('map'));
     for (const n of actionNamesFor('map')) expect(def.function.description).toContain(n);
   });
-  it('the app surface has exactly app.navigate (Phase A); the Map keeps its own actions', () => {
-    expect(actionNamesFor('app')).toEqual(['app.navigate']);
+  it('the app surface has app.navigate (Phase A) and the settings writes (Phase B); the Map keeps its own actions', () => {
+    expect(actionNamesFor('app')).toEqual(['app.navigate', 'settings.set_alerts', 'settings.set_briefings', 'settings.stop_emails']);
     expect(actionNamesFor('map')).not.toContain('app.navigate');
     const def = proposeAppActionToolDef('app');
-    expect((def.function.parameters as { properties: { name: { enum: string[] } } }).properties.name.enum).toEqual(['app.navigate']);
+    expect((def.function.parameters as { properties: { name: { enum: string[] } } }).properties.name.enum).toEqual(['app.navigate', 'settings.set_alerts', 'settings.set_briefings', 'settings.stop_emails']);
     expect(def.function.description).toContain('app.navigate');
   });
 });
@@ -119,9 +120,9 @@ describe('createAppActionProposer', () => {
 });
 
 describe('pending writes are worded as waiting, never as done (prod: "I\'ve sent … to your pursuits" before Add)', () => {
-  it('every registered write has a hint, and its button matches the Map client\'s ACT_WRITES label', () => {
-    const writes = Object.entries(ACTIONS).filter(([, d]) => d.needsConfirm).map(([n]) => n).sort();
-    expect(Object.keys(WRITE_CONFIRM_HINTS).sort()).toEqual(writes);
+  it('every registered write has a hint, and each MAP write\'s button matches the Map client\'s ACT_WRITES label', () => {
+    expect(Object.keys(WRITE_CONFIRM_HINTS).sort()).toEqual(Object.entries(ACTIONS).filter(([, d]) => d.needsConfirm).map(([n]) => n).sort());
+    const writes = Object.entries(ACTIONS).filter(([, d]) => d.needsConfirm && d.surfaces.includes('map')).map(([n]) => n).sort();
     const mapSrc = readFileSync(join(process.cwd(), 'src/app/opportunity-map/route.ts'), 'utf8');
     const m = mapSrc.match(/var ACT_WRITES=(\{[^}]*\});/);
     expect(m).not.toBeNull();
@@ -241,5 +242,89 @@ describe('the saved-search deny-list follows the surface (only where the confirm
   it('Map: deny-listed; /app (app.navigate only): not deny-listed, so chat there can still create alerts', () => {
     expect(actionOwnedWriteToolsFor('map')).toBe(ACTION_OWNED_WRITE_TOOLS);
     expect(actionOwnedWriteToolsFor('app')).toBeNull();
+  });
+});
+
+describe('Phase B: settings writes in /app (tasks/ask-mindy-operates-mindy-plan.md)', () => {
+  const app = () => mk({ surface: 'app' });
+  it('alerts: a valid change is a confirmed write with a specific "click to" sentence', () => {
+    const { p, sent } = app();
+    const r = p.propose({ name: 'settings.set_alerts', args: { frequency: 'weekly' } });
+    expect(r).toMatchObject({ status: 'proposed' });
+    expect(String(r.note)).toContain('Say exactly: "Click Change to send your opportunity alert emails weekly."');
+    expect(String(r.note)).toMatch(/^NOT DONE YET/);
+    expect(sent[0]).toMatchObject({ name: 'settings.set_alerts', args: { frequency: 'weekly' }, needs_confirm: true });
+  });
+  it('alerts: Mon/Wed/Fri, pause and turn back on read plainly', () => {
+    const say = (args: Record<string, unknown>) => String(app().p.propose({ name: 'settings.set_alerts', args }).note);
+    expect(say({ frequency: 'mwf' })).toContain('"Click Change to send your opportunity alert emails on Monday, Wednesday and Friday."');
+    expect(say({ enabled: false })).toContain('"Click Change to pause your opportunity alert emails."');
+    expect(say({ enabled: true })).toContain('"Click Change to turn your opportunity alert emails back on."');
+  });
+  it('briefings and stop-emails: the paid plan is never changed, and the sentence says so', () => {
+    expect(String(app().p.propose({ name: 'settings.set_briefings', args: { frequency: 'daily' } }).note)).toContain('"Click Change to send your briefing emails daily."');
+    const r = app().p.propose({ name: 'settings.stop_emails', args: { scope: 'all' } });
+    expect(String(r.note)).toContain('"Click Stop emails to stop all Mindy emails (your paid plan is not changed)."');
+  });
+  it('refuses bad values, empty args, a contradiction (off + daily), unknown args and the Map surface', () => {
+    const { p, sent } = app();
+    expect(p.propose({ name: 'settings.set_alerts', args: { frequency: 'hourly' } })).toMatchObject({ status: 'rejected', reason: 'frequency' });
+    expect(p.propose({ name: 'settings.set_alerts', args: {} })).toMatchObject({ status: 'rejected', reason: 'empty' });
+    expect(p.propose({ name: 'settings.set_alerts', args: { enabled: false, frequency: 'daily' } })).toMatchObject({ status: 'rejected', reason: 'conflict' });
+    expect(p.propose({ name: 'settings.set_briefings', args: { frequency: 'weekdays' } })).toMatchObject({ status: 'rejected', reason: 'frequency' });
+    expect(p.propose({ name: 'settings.stop_emails', args: { scope: 'plan' } })).toMatchObject({ status: 'rejected', reason: 'scope' });
+    expect(p.propose({ name: 'settings.set_alerts', args: { frequency: 'weekly', email: 'x@y.com' } })).toMatchObject({ status: 'rejected', reason: 'arg:email' });
+    expect(sent).toEqual([]);
+    expect(mk({ surface: 'map' }).p.propose({ name: 'settings.set_alerts', args: { frequency: 'weekly' } })).toMatchObject({ status: 'rejected', reason: 'surface' });
+  });
+  it('frequency values are exactly what POST /api/alerts/preferences accepts', () => {
+    const src = readFileSync(join(process.cwd(), 'src/app/api/alerts/preferences/route.ts'), 'utf8');
+    expect(src).toContain("const valid = ['daily', 'weekdays', 'weekends', 'mwf', 'tth', 'weekly', 'paused'];");
+    expect(src).toContain("['daily', 'weekly', 'paused'].includes(briefingFrequency)");
+  });
+  it('the system note teaches the settings writes, the click rule and that the plan is never changed', () => {
+    expect(APP_ACTIONS_NOTE).toMatch(/propose settings\.set_alerts, settings\.set_briefings or settings\.stop_emails: each shows a confirm button and nothing changes until they click it\. Stopping emails never changes the paid plan/);
+  });
+  it('/app still keeps the direct saved-search tools (no confirmed save action there)', () => {
+    expect(actionOwnedWriteToolsFor('app')).toBeNull();
+  });
+  // Own account only (#2679 review, server half): the routes write to the ACTIVE workspace, so in a client workspace a
+  // settings change would land on the client's account. The card refuses too; the server never offers it.
+  it.each(['client', 'unavailable'] as const)('acting scope %s: every settings write is refused and nothing is sent', (actingScope) => {
+    const { p, sent } = mk({ surface: 'app', actingScope });
+    for (const [name, args] of [['settings.set_alerts', { frequency: 'weekly' }], ['settings.set_briefings', { frequency: 'daily' }], ['settings.stop_emails', { scope: 'all' }]] as const) {
+      const r = p.propose({ name, args });
+      expect(r).toMatchObject({ status: 'rejected', reason: 'scope' });
+      expect(String(r.message)).toMatch(/switch back to their own account/);
+    }
+    expect(sent).toEqual([]);
+    // A view action is not a write on anyone's record: still offered in a client workspace.
+    expect(p.propose({ name: 'app.navigate', args: { destination: 'my_pursuits' } })).toMatchObject({ status: 'proposed' });
+  });
+  it('acting scope own (and the default): settings writes are proposed', () => {
+    expect(mk({ surface: 'app', actingScope: 'own' }).p.propose({ name: 'settings.stop_emails', args: { scope: 'alerts' } })).toMatchObject({ status: 'proposed' });
+    expect(mk({ surface: 'app' }).p.propose({ name: 'settings.stop_emails', args: { scope: 'alerts' } })).toMatchObject({ status: 'proposed' });
+  });
+  it('the chat route passes its acting scope to the proposer', () => {
+    const src = readFileSync(join(process.cwd(), 'src/app/api/app/chat/route.ts'), 'utf8');
+    expect(src).toMatch(/createAppActionProposer\(\{[^}]*actingScope: actingScope\.kind/);
+  });
+  // Contract with the merged client (#2644): every event this server can send renders a card; the client parser
+  // accepts exactly what the server emits.
+  it('every proposed settings event is accepted by the /app card parser, unchanged', () => {
+    const cases: Array<[string, Record<string, unknown>]> = [
+      ...ALERT_FREQ.map((frequency) => ['settings.set_alerts', { frequency }] as [string, Record<string, unknown>]),
+      ['settings.set_alerts', { enabled: false }], ['settings.set_alerts', { enabled: true, frequency: 'daily' }],
+      ...BRIEFING_FREQ.map((frequency) => ['settings.set_briefings', { frequency }] as [string, Record<string, unknown>]),
+      ['settings.set_briefings', { enabled: true }],
+      ...(['alerts', 'briefings', 'all'] as const).map((scope) => ['settings.stop_emails', { scope }] as [string, Record<string, unknown>]),
+    ];
+    for (const [name, args] of cases) {
+      const { p, sent } = mk({ surface: 'app' });
+      expect(p.propose({ name, args })).toMatchObject({ status: 'proposed' });
+      const parsed = parseSettingsAction(sent[0]);
+      expect(parsed, `${name} ${JSON.stringify(args)}`).not.toBeNull();
+      expect(parsed).toMatchObject({ name, args });
+    }
   });
 });
