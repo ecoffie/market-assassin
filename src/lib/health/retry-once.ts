@@ -4,7 +4,7 @@
  * passed with the first failure kept in its message. Checks that SEND something (signup / lead capture email a real
  * mailbox) must not be retried — the caller passes retry=false for those.
  */
-export interface CheckOutcome { passed: boolean; message: string; details?: string }
+export interface CheckOutcome { passed: boolean; message: string; details?: string; unknown?: boolean }
 
 export async function runWithOneRetry(
   fn: () => Promise<CheckOutcome>,

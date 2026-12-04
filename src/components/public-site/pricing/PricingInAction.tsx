@@ -1,6 +1,6 @@
 /**
  * "See it in action" on /pricing (2026-11-30): two short muted product loops (the same recordings
- * the homepage plays, public/demo/) and a "Try it live" link to /live-demo, the GovDash pattern of
+ * the homepage plays, public/demo/) and a "Book a demo" link (Calendly; replaced "Try it live" 2026-12-03), the pattern of
  * showing the product beside the price. Reduced motion: the videos are hidden and their poster
  * frames shown instead. Server component, no client JS.
  */
@@ -52,7 +52,7 @@ export default function PricingInAction() {
           </figure>
         ))}
       </div>
-      <p className="pia-cta"><a href="/live-demo">Try it live, no sign-up</a></p>
+      <p className="pia-cta"><a href="https://calendly.com/admin-getmindy/30min" target="_blank" rel="noopener">Book a demo</a></p>
     </section>
   );
 }

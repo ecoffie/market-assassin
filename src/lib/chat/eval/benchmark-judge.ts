@@ -1,5 +1,5 @@
 /**
- * Grader-model checks for the Claude + Mindy MCP baseline benchmark (tasks/claude-mcp-baseline-benchmark-design.md
+ * Grader-model checks for the Claude + Mindy MCP baseline benchmark (tasks/claude-mcp-baseline-benchmark-design.md (planned)
  * §4, build step 4): the two HARD checks a regex cannot settle.
  *
  *   missed_facts      facts the baseline found (and its own tool results support) that Ask Mindy's answer lacks.
@@ -16,6 +16,7 @@
  */
 import Anthropic from '@anthropic-ai/sdk';
 import type { DeterministicGrade, Verdict } from './benchmark-grade';
+import { recordLlmUsage } from '@/lib/llm/usage-cost';
 
 export const JUDGE_MODEL_DEFAULT = 'claude-sonnet-5-5';
 const CALL_TIMEOUT_MS = 90_000;
@@ -80,6 +81,8 @@ async function callJson<T>(client: Client, model: string, system: string, schema
     output_config: { effort: 'medium', format: { type: 'json_schema', schema: schema as Record<string, unknown> } },
     messages: [{ role: 'user', content }],
   } as Anthropic.MessageCreateParamsNonStreaming, { timeout: CALL_TIMEOUT_MS, maxRetries: 1 });
+  // Cost attribution (#2970): this direct Claude call logged nothing.
+  void recordLlmUsage({ tool: 'eval_judge', job: 'benchmark', provider: 'claude', model, usage: msg.usage });
   if (msg.stop_reason === 'refusal' || msg.stop_reason === 'max_tokens') throw new Error(`judge stopped: ${msg.stop_reason}`);
   return JSON.parse(msg.content.filter((b) => b.type === 'text').map((b) => (b as Anthropic.TextBlock).text).join('')) as T;
 }
