@@ -20,6 +20,7 @@
  * step that was making the Proposal panel feel like dead weight.
  */
 
+import { isSideEffectSuppressed } from '@/lib/pipeline/side-effect-suppression';
 import { createClient } from '@supabase/supabase-js';
 import { getRotatedSAMKey } from './utils';
 import { extractPdf, extractDocx, extractTxt, extractXlsx } from './pdf-extract';
@@ -32,7 +33,7 @@ const SAM_OPPS_URL = 'https://api.sam.gov/opportunities/v2/search';
 const SAM_FILE_URL_PREFIX = 'https://sam.gov/api/prod/opps/v3/opportunities/resources/files/';
 const SUPABASE_BUCKET = 'pursuit-documents';
 const MAX_FILE_SIZE = 20 * 1024 * 1024;  // 20MB — bigger than the manual upload cap because we're not bottlenecked by Vercel formData
-const MAX_EXTRACTED_TEXT_CHARS = 200_000; // Generous cap; AI calls will further truncate
+export const MAX_EXTRACTED_TEXT_CHARS = 1_000_000; // Extraction ceiling per file. Was 200_000, which silently DISCARDED real text: DLA SPE60525R0222 'Attachment B - Schedule.pdf' (274pp) extracts to 573,558 chars, so 373,558 chars of the priced schedule were dropped before any cap the caller could see. Text past this is NEVER read, so a stored length sitting exactly here means the file's tail is missing and only the raw file reaches it. Exported so readers test this number, not a copy.
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let _supabase: any = null;
@@ -437,11 +438,16 @@ export async function fetchPursuitDocs(opts: {
   solicitationNumber?: string | null;
   title?: string | null;
   agency?: string | null;
+  /** A person explicitly asked for this pursuit's documents (e.g. Proposal Assist). Bypasses the
+   *  scanner-save suppression: acting on a row is evidence a human wants it. */
+  userInitiated?: boolean;
 }): Promise<{
   attempted: number;
   succeeded: number;
   failed: number;
   status: 'ready' | 'none' | 'failed';
+  /** Set when the fetch was skipped because the pursuit is a recorded scanner-created row. */
+  suppressed?: boolean;
   // Optional diagnostics — populated on the cold/download path only.
   downloadNulls?: number;
   lastInsertError?: string | null;
@@ -449,6 +455,13 @@ export async function fetchPursuitDocs(opts: {
 }> {
   const { pipelineId, userEmail } = opts;
   const supabase = getSupabase();
+
+  // SCANNER-SAVE SUPPRESSION (hotfix 2026-10-06): an automatic fetch for a pursuit a mail link
+  // scanner created is skipped BEFORE any write (including the notice-id normalization below), so
+  // the row is left exactly as it is. User-initiated fetches always run. Lookup errors fail OPEN.
+  if (!opts.userInitiated && (await isSideEffectSuppressed(supabase, pipelineId, 'doc_fetch'))) {
+    return { attempted: 0, succeeded: 0, failed: 0, status: 'none', suppressed: true, discoverTrace: ['skipped: scanner-created pursuit (pipeline_side_effect_suppressions)'] };
+  }
 
   // Normalize the stored id up front: strip leaked 'opp-'/'deadline-' render-key
   // prefixes and collapse dashed UUIDs to bare 32-hex. Everything below (dedup,

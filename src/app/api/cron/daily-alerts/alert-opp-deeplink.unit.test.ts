@@ -100,8 +100,11 @@ describe('the delayed __applySavedSearch path cannot touch an ?opp= link', () =>
     // exact-opportunity destination 1-2s after boot.
     const at = MAP.indexOf("var posted=P('posted'), mode=P('mode'), horizon=P('horizon');");
     expect(at).toBeGreaterThan(-1);
-    const guard = MAP.slice(at, at + 400);
-    expect(guard).toMatch(/if\(!agency&&!naics&&!state&&!setAside&&!psc&&!q&&!posted&&!mode&&!horizon&&!office&&!subAgency\)return;/);
+    const guard = MAP.slice(at, at + 700);
+    // vehicle / parent / work (parent-contract scope, 2026-09-24) are MARKET params — a record link
+    // (?opp=) still carries none of them, so it still bails here.
+    expect(guard).toMatch(/if\(!agency&&!naics&&!state&&!setAside&&!psc&&!q&&!posted&&!mode&&!horizon&&!office&&!subAgency&&!vehicle&&!parent&&!work\)return;/);
+    expect(guard).not.toMatch(/P\('opp'\)/);
   });
 
   it('"opp" is not one of the params that IIFE reads', () => {
@@ -111,13 +114,15 @@ describe('the delayed __applySavedSearch path cannot touch an ?opp= link', () =>
   });
 
   it('the exact-opportunity handler is the one that owns ?opp=', () => {
-    const at = MAP.indexOf('window.openOppDrawer(nid)');
-    expect(at).toBeGreaterThan(-1);
-    const handler = MAP.slice(at - 280, at + 200);
-    expect(handler).toContain('match(/[?&]opp=([^&]+)/)');
+    // ONE owner since 2026-10-03 (two handlers opened the drawer twice): SHARED-LINK OPEN.
+    const start = MAP.indexOf('SHARED-LINK OPEN (?opp=');
+    expect(start).toBeGreaterThan(-1);
+    const handler = MAP.slice(start, MAP.indexOf('window.openOppDrawer=function', start));
+    expect(handler).toContain("_sp.get('opp')");
+    expect(handler).toContain('window.openOppDrawer(_id,true)');
     // Retries until the drawer JS defines openOppDrawer — without it a cold load silently
     // no-ops, which reads as "the deep link is broken, but only sometimes".
-    expect(handler).toMatch(/tries\+\+|setTimeout/);
+    expect(handler).toContain('setInterval');
   });
 });
 
@@ -134,14 +139,16 @@ describe('both ends of the contract agree', () => {
 
   it('?opp= is honored with NO auth — logged-out and authenticated both work', () => {
     // The handler reads location.search and calls openOppDrawer directly; there is no token
-    // gate on this path (unlike ?ss=, which requires an email + token and bails signed-out).
+    // gate on this path (unlike ?ss=, which requires a signed-in session and asks a signed-out reader to sign in).
     const at = MAP.indexOf('window.openOppDrawer(nid)');
     const handler = MAP.slice(at - 280, at + 200);
     expect(handler).not.toContain('mi_beta_auth_token');
     expect(handler).not.toContain('_uemail');
-    // The contrasting ?ss= handler DOES gate — proving the distinction is real, not assumed.
-    const ssAt = MAP.indexOf("var m=(location.search||'').match(/[?&]ss=([^&]+)/)");
-    expect(MAP.slice(ssAt, ssAt + 700)).toContain('mi_beta_auth_token');
+    // The contrasting ?ss= handler DOES gate (on the shared map session) — proving the
+    // distinction is real, not assumed. A saved search is an account's record; a listing is public.
+    const ssAt = MAP.indexOf("var m=(location.search||'').match(/[?&]ss=([^&]+)/);");
+    expect(ssAt).toBeGreaterThan(0);
+    expect(MAP.slice(ssAt, MAP.indexOf('// Deep-link: scope params', ssAt))).toContain('window.__mapSession()');
   });
 
   it('a notice with no id still avoids the bare 136K-pin map, without the reader state', () => {

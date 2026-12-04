@@ -122,18 +122,45 @@ export async function getActiveAwardsVersion(): Promise<string | null> {
   return value;
 }
 
+/**
+ * Tri-state read of one served page (2026-11-12).
+ *
+ *   hit     — the table answered with the page.
+ *   absent  — the table answered: no row for this (uei, page) in the active generation.
+ *             NOT proof the contractor has no awards: the table only materializes the served
+ *             population and SERVED_MAX_PAGES pages of it.
+ *   error   — the table could not answer (no client, unreadable version pointer, PostgREST
+ *             error). The caller must treat this as TEMPORARY, never as "no awards".
+ *
+ * readServedPage() collapses absent and error into null; that conflation is fine for callers
+ * that only render on a hit, and wrong for anything deciding between 404 and 5xx.
+ */
+export type ServedPageState =
+  | { status: 'hit'; page: ServedPage }
+  | { status: 'absent' }
+  | { status: 'error'; reason: string };
+
 export async function readServedPage(
   recipientUei: string,
   pageNumber: number,
   pageSize: number,
 ): Promise<ServedPage | null> {
+  const r = await readServedPageState(recipientUei, pageNumber, pageSize);
+  return r.status === 'hit' ? r.page : null;
+}
+
+export async function readServedPageState(
+  recipientUei: string,
+  pageNumber: number,
+  pageSize: number,
+): Promise<ServedPageState> {
   const supabase = serviceClient();
-  if (!supabase) return null;
+  if (!supabase) return { status: 'error', reason: 'no-service-client' };
 
   // Resolve the ACTIVE generation, never `lifecycle='live'` — see
   // getActiveAwardsVersion() for the zero-live window that motivated this.
   const version = await getActiveAwardsVersion();
-  if (!version) return null;
+  if (!version) return { status: 'error', reason: 'active-version-unreadable' };
 
   const { data, error } = await supabase
     .from('awards_serving_pages')
@@ -154,22 +181,30 @@ export async function readServedPage(
       `[awards-serving] read failed for ${recipientUei} p${pageNumber}:`,
       error.message,
     );
-    return null;
+    return { status: 'error', reason: `postgrest: ${error.message}` };
   }
-  if (!data) return null;
+  if (!data) return { status: 'absent' };
+  // The columns are NOT NULL, so a missing count means the read shape is wrong: fail the read, never publish 0
+  // (CLAUDE.md rule 5; audit 2026-11-29).
+  const countsPresent = [data.contract_count, data.displayed_action_count, data.total_action_count, data.displayed_obligated]
+    .every((v) => v !== null && v !== undefined && Number.isFinite(Number(v)));
+  if (!countsPresent) {
+    console.error(`[awards-serving] counts missing for ${recipientUei} p${pageNumber}`);
+    return { status: 'error', reason: 'counts missing from awards_serving_pages row' };
+  }
 
-  return {
+  return { status: 'hit', page: {
     rows: (data.payload ?? []) as ServedAwardRow[],
     counts: {
-      contracts: data.contract_count ?? 0,
-      displayedActions: data.displayed_action_count ?? 0,
-      totalActions: data.total_action_count ?? 0,
-      displayedObligated: Number(data.displayed_obligated ?? 0),
+      contracts: Number(data.contract_count),
+      displayedActions: Number(data.displayed_action_count),
+      totalActions: Number(data.total_action_count),
+      displayedObligated: Number(data.displayed_obligated),
     },
     sourceAsOf: data.source_as_of ?? null,
     generatedAt: data.generated_at,
     servedFrom: 'table',
-  };
+  } };
 }
 
 /**
@@ -246,32 +281,45 @@ export async function getAwardsSourceAsOf(recipientUei: string): Promise<string 
  * asserted-but-noindex one is the contradiction that demoted the cluster.
  */
 export async function getServedContractsUeis(): Promise<Set<string>> {
+  const r = await getServedContractsAsOf();
+  return r.ok ? new Set(r.asOf.keys()) : new Set(); // fail closed — never a partial set
+}
+
+/**
+ * Every recipient with a page-1 serving row in the ACTIVE generation, with its `source_as_of`
+ * (MAX(action_date) of the data behind the page — a data date, used as the sitemap lastmod).
+ * `ok:false` on any read failure so the caller can answer "unavailable" instead of publishing
+ * an empty family.
+ */
+export async function getServedContractsAsOf(): Promise<
+  { ok: true; asOf: Map<string, string | null> } | { ok: false; reason: string }
+> {
   const supabase = serviceClient();
-  if (!supabase) return new Set();
+  if (!supabase) return { ok: false, reason: 'no-service-client' };
 
   // Gate on the ACTIVE generation, so the sitemap and the pages agree about
   // which version is live even mid-promotion.
   const version = await getActiveAwardsVersion();
-  if (!version) return new Set();
+  if (!version) return { ok: false, reason: 'active-version-unreadable' };
 
-  const out = new Set<string>();
+  const out = new Map<string, string | null>();
   const PAGE = 1000;
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await supabase
       .from('awards_serving_pages')
-      .select('recipient_uei')
+      .select('recipient_uei, source_as_of')
       .eq('data_version', version)
       .eq('page_number', 1) // page 1 is what a /contracts URL resolves to
       .order('recipient_uei', { ascending: true })
       .range(from, from + PAGE - 1);
     if (error) {
       console.error('[awards-serving] served-UEI scan failed:', error.message);
-      return new Set(); // fail closed — never a partial set
+      return { ok: false, reason: `postgrest: ${error.message}` };
     }
     const rows = data ?? [];
-    for (const r of rows) out.add(r.recipient_uei as string);
+    for (const r of rows) out.set(r.recipient_uei as string, (r.source_as_of as string | null) ?? null);
     if (rows.length < PAGE) break;
     if (out.size > 200_000) break; // backstop
   }
-  return out;
+  return { ok: true, asOf: out };
 }

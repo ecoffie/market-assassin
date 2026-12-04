@@ -17,10 +17,13 @@
  *     selection RULE is fixed in code and the selected phrase plus the rule are
  *     both recorded and rendered.
  */
+import { readableTitle } from './readable-title';
+import { currentNaics } from './naics-2022-crosswalk';
+import { NAICS_TITLE_SOURCE, PSC_TITLE_SOURCE, naicsReference, pscReference } from './code-titles';
 import type { GroundedField, Requirement } from './types';
 import { callTool, metaDegraded, metaGrounded, type ToolCall } from './mindy-client';
 import { degraded, evidence, unknown, unknownFromError, value } from './grounding';
-import { formatSizeStandard, sizeStandardFor, tableCitation, type SizeStandard } from './sba-size-standards';
+import { formatSizeStandard, resolveSizeStandard, type SizeStandard } from './sba-size-standards';
 import {
   marketScopeFromRequirement,
   retrievalManifest,
@@ -38,6 +41,8 @@ export interface Section5 {
   /** 'supplied' when the requirement carried it; 'derived' when coverage produced it. */
   primaryNaicsOrigin: 'supplied' | 'derived' | 'none';
   naicsTitle: GroundedField<string>;
+  /** Set when the supplied NAICS was retired in NAICS 2022 (the sentence the report prints). */
+  naicsCrosswalkNote?: string | null;
   coverageSet: GroundedField<NaicsShare[]>;
   cumulativeCoveragePct: GroundedField<number>;
   marketTotal: GroundedField<number>;
@@ -68,7 +73,12 @@ export const SELECTION_RULE =
   'substituted, because USASpending keyword search is exact-phrase and substituting ' +
   'a broader phrase would silently change the measured market.';
 
-export async function buildSection5(req: Requirement): Promise<Section5> {
+export interface BuildSection5Opts {
+  /** The eCFR size-table loader (tests inject one; production reads eCFR, cached). */
+  sizeTableLoader?: Parameters<typeof resolveSizeStandard>[1];
+}
+
+export async function buildSection5(req: Requirement, opts?: BuildSection5Opts): Promise<Section5> {
   const calls: ToolCall[] = [];
 
   // --- 1. derive_company_keywords: VOCABULARY ONLY, never codes ---
@@ -155,10 +165,16 @@ export async function buildSection5(req: Requirement): Promise<Section5> {
   if (req.naics) {
     primaryNaics = value(req.naics, evidence('Requirement intake (operator-supplied)', { naics: req.naics }));
     primaryNaicsOrigin = 'supplied';
-    const match = (coverageSet.state === 'value' ? coverageSet.value : []).find((n) => n.code === req.naics);
-    naicsTitle = match
-      ? value(match.name, covCall.evidence)
-      : unknown(`no title for NAICS ${req.naics} in the grounded coverage set`, [covCall.evidence]);
+    const cur = currentNaics(req.naics).current;
+    // MRR-03: the Census NAICS 2022 table is the authority for the title. A retired 2017 code is titled under the code
+    // it merged into (the crosswalk note says so). Not in the table → coverage, then the size table, else Unknown.
+    const ref = naicsReference(cur) ?? naicsReference(req.naics);
+    const match = (coverageSet.state === 'value' ? coverageSet.value : []).find((n) => n.code === req.naics || n.code === cur);
+    naicsTitle = ref
+      ? value(ref.title, evidence(NAICS_TITLE_SOURCE, { naics: ref.code }))
+      : match
+        ? value(readableTitle(match.name), covCall.evidence)
+        : unknown(`no title for NAICS ${req.naics} in the Census NAICS 2022 table or the grounded coverage set`, [covCall.evidence]);
   } else {
     primaryNaics = unknown('no NAICS supplied; keyword coverage does not establish market identity', [covCall.evidence]);
     primaryNaicsOrigin = 'none';
@@ -172,17 +188,29 @@ export async function buildSection5(req: Requirement): Promise<Section5> {
   if (req.psc) {
     primaryPsc = value(req.psc, evidence('Requirement intake (operator-supplied)', { psc: req.psc }));
     primaryPscOrigin = 'supplied';
-    pscTitle = measuredTopPsc && measuredTopPsc.code === req.psc
-      ? value(measuredTopPsc.name, covCall.evidence)
-      : unknown(`no title for PSC ${req.psc} in the grounded coverage result`, [covCall.evidence]);
+    // MRR-03: the GSA PSC Manual (active codes) is the authority for the title; coverage only if the code is absent.
+    const ref = pscReference(req.psc);
+    pscTitle = ref
+      ? value(ref.title, evidence(PSC_TITLE_SOURCE, { psc: ref.code, official_name: ref.officialTitle }))
+      : measuredTopPsc && measuredTopPsc.code === req.psc
+        ? value(measuredTopPsc.name, covCall.evidence)
+        : unknown(`no title for PSC ${req.psc} in the GSA PSC Manual (active codes) or the grounded coverage result`, [covCall.evidence]);
   } else {
     primaryPsc = unknown('no PSC supplied; keyword coverage does not establish product identity', [covCall.evidence]);
     primaryPscOrigin = 'none';
     pscTitle = unknown('no primary PSC established', [covCall.evidence]);
   }
 
-  // --- 5. size standard from the versioned fixture ---
-  const sizeStandard = sizeStandardFor(primaryNaics.state === 'value' ? primaryNaics.value : undefined);
+  // --- 5. size standard from the regulation (eCFR 13 CFR 121.201), fixture fallback ---
+  // The table is NAICS 2022: a retired 2017 code is looked up under the code it was merged into, and said so.
+  const crosswalk = primaryNaics.state === 'value' ? currentNaics(primaryNaics.value) : null;
+  const resolvedSize = await resolveSizeStandard(crosswalk?.current, opts?.sizeTableLoader);
+  const sizeStandard = resolvedSize.field;
+  // No title from keyword coverage: use the regulation's own title for the code (eCFR row), never "Unknown" when the
+  // table has it.
+  if (naicsTitle.state === 'unknown' && sizeStandard.state === 'value' && sizeStandard.value.title) {
+    naicsTitle = value(readableTitle(sizeStandard.value.title), sizeStandard.evidence);
+  }
 
   // --- 6. the §5 "basis for NAICS selection" the template REQUIRES ---
   // The template says an explanation that only states the code was used on the
@@ -248,18 +276,19 @@ export async function buildSection5(req: Requirement): Promise<Section5> {
     primaryNaics,
     primaryNaicsOrigin,
     naicsTitle,
+    ...(crosswalk?.note ? { naicsCrosswalkNote: crosswalk.note } : {}),
     coverageSet,
     cumulativeCoveragePct,
     marketTotal,
     marketBasis:
-      'Federal prime-contract obligations matching the exact keyword phrase, as measured by Mindy get_keyword_coverage over USASpending. ' +
+      'Federal prime-contract obligations matching the exact keyword phrase, as measured by Mindy from USASpending. ' +
       'Keyword coverage is measured over a single fiscal year and is an exact-phrase match, so it is a lower bound on the addressable PHRASE market. ' +
       'It is not a census of the entire primary-NAICS market and must not be silently equated with one.',
     primaryPsc,
     primaryPscOrigin,
     pscTitle,
     sizeStandard,
-    sizeStandardCitation: tableCitation(),
+    sizeStandardCitation: resolvedSize.citation,
     naicsBasis,
     retrievalManifests,
     calls,
@@ -267,3 +296,46 @@ export async function buildSection5(req: Requirement): Promise<Section5> {
 }
 
 export { formatSizeStandard };
+
+/**
+ * MRR-03: the §5 "basis for NAICS selection", completed with the §9 award evidence (built after §9, in assemble).
+ *
+ * The template forbids "it was used on the last procurement" as a SOLE basis. So prior use is stated as supporting
+ * evidence next to the code's official definition (Census NAICS 2022 title) and the measured market. When neither the
+ * definition nor the measured market is known, prior use alone does not become a basis: the field stays as §5 left it.
+ */
+export function naicsBasisWithAwardEvidence(
+  s5: Pick<Section5, 'primaryNaics' | 'naicsTitle' | 'naicsBasis'>,
+  awards: Array<{ naics: GroundedField<string> }>,
+): GroundedField<string> {
+  if (s5.primaryNaics.state !== 'value') return s5.naicsBasis;
+  const code = s5.primaryNaics.value;
+  const current = currentNaics(code).current;
+  const withNaics = awards.filter((a) => a.naics.state === 'value' && /\d{6}/.test((a.naics as { value: string }).value));
+  const codeOf = (a: { naics: GroundedField<string> }) => ((a.naics as { value: string }).value.match(/\d{6}/) ?? [''])[0];
+  const same = withNaics.filter((a) => codeOf(a) === code || codeOf(a) === current).length;
+  const title = s5.naicsTitle.state === 'value' ? s5.naicsTitle.value : null;
+
+  // A retired 2017 code is titled under the 2022 code it merged into: say so, never attribute that title to the old code.
+  const definition = title
+    ? current !== code
+      ? `NAICS ${code} was merged into ${current} in NAICS 2022, which is defined as "${title}" (Census NAICS 2022).`
+      : `NAICS ${code} is defined as "${title}" (Census NAICS 2022).`
+    : null;
+  const awardSentence = withNaics.length
+    ? `Of the ${withNaics.length} award${withNaics.length === 1 ? '' : 's'} listed in §9 that report a NAICS code, ${same} ${same === 1 ? 'was' : 'were'} coded ${code}${current !== code ? ` or its NAICS 2022 successor ${current}` : ''}. Prior use is supporting evidence only, not the basis on its own.`
+    : null;
+  if (!awardSentence && !definition) return s5.naicsBasis;
+
+  if (s5.naicsBasis.state === 'value') {
+    return value([definition, s5.naicsBasis.value, awardSentence].filter(Boolean).join(' '), s5.naicsBasis.evidence);
+  }
+  // No measured market: the definition can carry a basis; prior use alone never does.
+  if (definition && s5.naicsTitle.state === 'value') {
+    return value(
+      [definition, 'The measured keyword market could not be established, so the selection rests on the code definition.', awardSentence].filter(Boolean).join(' '),
+      s5.naicsTitle.evidence,
+    );
+  }
+  return s5.naicsBasis;
+}

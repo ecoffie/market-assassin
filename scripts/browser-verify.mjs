@@ -13,8 +13,7 @@
  *   - GATED /app panels: /app needs a SUPABASE session bootstrap, NOT the MI token alone,
  *     so localStorage injection lands on the sign-in screen. We DETECT that and report
  *     UNVERIFIED-GATED with the reason + fall back to the feeding API / DB count so the
- *     data is still proven real. We never fake a pass. (When /app gets a token-only test
- *     path, --seed-auth will start working end-to-end automatically.)
+ *     data can be checked separately. A signed-in browser check needs a real session.
  *
  * Usage:
  *   npx tsx scripts/browser-verify.mjs --url <full-or-path> [assertions/options]
@@ -33,7 +32,8 @@
  *
  * Options:
  *   --viewport 1440x1000       (default) — use 390x844 to check mobile
- *   --seed-auth [email]        attempt MI-token localStorage seed (gated /app; may be UNVERIFIED)
+ *   --seed-auth                use ASK_MINDY_REGRESSION_EMAIL or CLICKTHROUGH_EMAIL for the MI seed
+ *   --allow-production-seed-auth  explicitly allow an MI seed on getmindy.ai
  *   --shot <path>              screenshot path (default: scratchpad/browser-verify-<ts>.png)
  *   --timeout 20000            per-wait timeout ms
  *
@@ -41,12 +41,11 @@
  */
 
 import dotenv from 'dotenv';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
 import puppeteer from 'puppeteer';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-dotenv.config({ path: join(__dirname, '..', '.env.local') });
 
 // ---- tiny arg parser (supports repeated flags) ----
 function parseArgs(argv) {
@@ -64,34 +63,62 @@ function parseArgs(argv) {
   }
   return a;
 }
-const args = parseArgs(process.argv.slice(2));
-
-if (!args.url) {
-  console.error('ERROR: --url is required. Example:\n  npx tsx scripts/browser-verify.mjs --url /pricing --contains "Pro" --selector "[data-price]" --min-count 1');
-  process.exit(1);
+export function seedAuthOptions(target, seedAuth, allowProduction, env) {
+  if (!seedAuth) return {};
+  const host = new URL(target).hostname.replace(/\.$/, '');
+  if ((host === 'getmindy.ai' || host.endsWith('.getmindy.ai')) && allowProduction !== true) {
+    return { reason: 'Refusing --seed-auth against production getmindy.ai without --allow-production-seed-auth.' };
+  }
+  const email = env.ASK_MINDY_REGRESSION_EMAIL?.trim() || env.CLICKTHROUGH_EMAIL?.trim();
+  if (seedAuth !== true || !email) {
+    return { reason: '--seed-auth requires ASK_MINDY_REGRESSION_EMAIL or CLICKTHROUGH_EMAIL. Use the flag without an email argument.' };
+  }
+  return { email };
 }
 
-const BASE = args.base || 'https://getmindy.ai';
-const target = args.url.startsWith('http') ? args.url : `${BASE}${args.url.startsWith('/') ? '' : '/'}${args.url}`;
-const [vw, vh] = (args.viewport || '1440x1000').split('x').map(Number);
-const TIMEOUT = Number(args.timeout || 20000);
-const ts = new Date().toISOString().replace(/[:.]/g, '-');
-const SCRATCH = process.env.CLAUDE_SCRATCHPAD || '/tmp';
-const SHOT = args.shot || join(SCRATCH, `browser-verify-${ts}.png`);
-
-function fail(reason, extra = {}) {
-  console.log(JSON.stringify({ verdict: 'FAIL', target, reason, screenshot: extra.shot || null, ...extra }, null, 2));
-  process.exit(1);
-}
-function unverified(reason, extra = {}) {
-  console.log(JSON.stringify({ verdict: 'UNVERIFIED', target, reason, ...extra }, null, 2));
-  process.exit(1);
+export function renderedAppSignIn(target, landedUrl, bodyText) {
+  return /^\/app(?:\/|$)/.test(new URL(target).pathname) && (
+    /\/(?:login|sign-in|signin)(?:\/|$)/.test(new URL(landedUrl).pathname)
+    || /sign in to (?:continue|mindy|your account)|enter your email|enter verification code|two-factor|log in to your account/i.test(bodyText)
+  );
 }
 
-async function main() {
-  const browser = await puppeteer.launch({ headless: true, args: ['--no-sandbox'] });
+export async function main(argv = process.argv.slice(2)) {
+  dotenv.config({ path: join(__dirname, '..', '.env.local'), quiet: true });
+  const args = parseArgs(argv);
+  if (typeof args.url !== 'string') {
+    console.error('ERROR: --url is required. Example:\n  npx tsx scripts/browser-verify.mjs --url /pricing --contains "Pro" --selector "[data-price]" --min-count 1');
+    return 1;
+  }
+
+  const targetUrl = new URL(args.url, args.base || 'https://getmindy.ai');
+  if (!['http:', 'https:'].includes(targetUrl.protocol) || targetUrl.username || targetUrl.password) {
+    console.error('ERROR: --url must be an HTTP(S) URL without credentials.');
+    return 1;
+  }
+  const target = targetUrl.href;
+  const [vw, vh] = (args.viewport || '1440x1000').split('x').map(Number);
+  const TIMEOUT = Number(args.timeout || 20000);
+  const ts = new Date().toISOString().replace(/[:.]/g, '-');
+  const SCRATCH = process.env.CLAUDE_SCRATCHPAD || '/tmp';
+  const SHOT = args.shot || join(SCRATCH, `browser-verify-${ts}.png`);
+
+  function fail(reason, extra = {}) {
+    console.log(JSON.stringify({ verdict: 'FAIL', target, reason, screenshot: extra.shot || null, ...extra }, null, 2));
+    return 1;
+  }
+  function unverified(reason, extra = {}) {
+    console.log(JSON.stringify({ verdict: 'UNVERIFIED', target, reason, ...extra }, null, 2));
+    return 1;
+  }
+
+  const seed = seedAuthOptions(target, args['seed-auth'], args['allow-production-seed-auth'], process.env);
+  if (seed.reason) return unverified(seed.reason);
+
+  let browser;
   const findings = { asserts: [] };
   try {
+    browser = await puppeteer.launch({ headless: true, args: ['--no-sandbox'] });
     const page = await browser.newPage();
     await page.setViewport({ width: vw || 1440, height: vh || 1000 });
     const consoleErrors = [];
@@ -100,21 +127,26 @@ async function main() {
 
     // ---- navigate ----
     const resp = await page.goto(target, { waitUntil: 'domcontentloaded', timeout: TIMEOUT }).catch((e) => ({ __err: e.message }));
-    if (resp?.__err) fail(`navigation failed: ${resp.__err}`);
+    if (resp?.__err) return fail(seed.email ? 'Navigation failed during seeded verification.' : `navigation failed: ${resp.__err}`);
     const httpStatus = resp?.status?.() ?? 0;
     findings.httpStatus = httpStatus;
 
     // ---- optional MI-token seed for gated /app (may still be gated) ----
-    if (args['seed-auth']) {
-      const email = typeof args['seed-auth'] === 'string' ? args['seed-auth'] : (process.env.CLICKTHROUGH_EMAIL || 'eric@koamana.com');
+    if (seed.email) {
+      if (new URL(page.url()).origin !== targetUrl.origin) {
+        return unverified('Refusing --seed-auth after navigation left the requested origin.', { httpStatus });
+      }
       try {
         const { createMIAuthSessionToken } = await import('../src/lib/two-factor-session.ts').catch(() => ({}));
         if (createMIAuthSessionToken) {
-          const token = createMIAuthSessionToken(email);
-          await page.evaluate((tok, em) => {
+          const token = createMIAuthSessionToken(seed.email);
+          const seeded = await page.evaluate((origin, tok, em) => {
+            if (location.origin !== origin) return false;
             localStorage.setItem('mi_beta_auth_token', tok);
             localStorage.setItem('mi_beta_email', em);
-          }, token, email);
+            return true;
+          }, targetUrl.origin, token, seed.email);
+          if (!seeded) return unverified('Refusing --seed-auth after navigation left the requested origin.', { httpStatus });
           await page.reload({ waitUntil: 'networkidle0', timeout: TIMEOUT }).catch(() => {});
         }
       } catch { /* fall through to gated detection */ }
@@ -136,11 +168,12 @@ async function main() {
 
     // ---- gated-app detection (honest) ----
     const bodyText = await page.evaluate(() => document.body?.innerText || '');
-    const looksGated = /sign in to (continue|mindy)|enter your email|two-factor|log in to your account/i.test(bodyText)
-      && /\/app(\/|$|\?)/.test(target);
+    if (seed.email && new URL(page.url()).origin !== targetUrl.origin) {
+      return unverified('Seeded verification left the requested origin.', { httpStatus });
+    }
     await page.screenshot({ path: SHOT, fullPage: false }).catch(() => {});
-    if (looksGated) {
-      unverified(
+    if (renderedAppSignIn(target, page.url(), bodyText)) {
+      return unverified(
         'Route is a gated /app panel and rendered the sign-in screen (localStorage token alone does not bootstrap the Supabase session — known limit). ' +
         'Verify the feeding API + DB count instead, or run against a local dev server with a real session.',
         { httpStatus, shot: SHOT, hint: 'Use /verify-panel to curl the feeding API for non-empty rows, or check the source DB count with the supabase-readonly MCP.' },
@@ -167,7 +200,8 @@ async function main() {
       if (!ok) allPass = false;
     }
 
-    findings.consoleErrors = consoleErrors.slice(0, 10);
+    if (seed.email) findings.consoleErrorCount = consoleErrors.length;
+    else findings.consoleErrors = consoleErrors.slice(0, 10);
     findings.screenshot = SHOT;
 
     // If no assertions were given, a clean 200 + non-sign-in render is a soft pass.
@@ -177,12 +211,17 @@ async function main() {
 
     const verdict = allPass ? 'PASS' : 'FAIL';
     console.log(JSON.stringify({ verdict, target, httpStatus, ...findings }, null, 2));
-    process.exit(allPass ? 0 : 1);
+    return allPass ? 0 : 1;
   } catch (e) {
-    fail(`unexpected error: ${String(e?.message || e)}`, { shot: SHOT });
+    return fail(seed.email ? 'Unexpected browser error during seeded verification.' : `unexpected error: ${String(e?.message || e)}`, { shot: SHOT });
   } finally {
-    await browser.close().catch(() => {});
+    await browser?.close().catch(() => {});
   }
 }
 
-main();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().then((code) => { process.exitCode = code; }).catch(() => {
+    console.error('ERROR: browser verification could not start. Check the URL and options.');
+    process.exitCode = 1;
+  });
+}

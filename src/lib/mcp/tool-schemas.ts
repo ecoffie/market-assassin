@@ -12,7 +12,7 @@
  * default, so a schema quirk can never block an otherwise-valid tool call.
  */
 import { z, type ZodRawShape, type ZodTypeAny } from 'zod';
-import { listMcpTools } from './tool-registry';
+import { listPublicMcpTools } from './public-catalog';
 import { SCHEDULE_MARKET_SEARCH_TITLE } from './schedule-discovery';
 
 interface JsonSchemaProp {
@@ -118,6 +118,8 @@ const TOOL_META: Readonly<Record<string, ToolMeta>> = {
   add_contacts_to_crm: { title: 'Add Contacts to CRM (one-shot)', write: 'destructive' },
   schedule_market_search: { title: SCHEDULE_MARKET_SEARCH_TITLE, write: 'additive' },
   list_market_schedules: { title: 'List Market Watches / Schedules' },
+  get_company_profile: { title: 'Get Company Profile (your Vault)' },
+  save_past_performance: { title: 'Save Past Performance (to your Vault)', write: 'additive' },
   update_market_schedule: { title: 'Update Market Watch / Schedule', write: 'additive' },
   delete_market_schedule: { title: 'Delete Market Watch / Schedule', write: 'destructive' },
   assess_market_depth: { title: 'Assess Market Depth (Rule of Two)' },
@@ -150,8 +152,10 @@ const TOOL_META: Readonly<Record<string, ToolMeta>> = {
   get_keyword_coverage: { title: 'Get Keyword Coverage' },
   get_market_vocabulary: { title: 'Get Market Vocabulary' },
   get_pricing_intel: { title: 'Get Pricing Intel (GSA CALC)' },
+  get_legislation_status: { title: 'Legislation Status (NDAA · Bills · Public Law)' },
   get_regulatory_demand: { title: 'Get Regulatory Demand' },
   get_sba_goaling_share: { title: 'Get SBA Goaling Share' },
+  get_naics_spending_by_year: { title: 'Get Industry Spending by Year' },
   get_sblo_contact: { title: 'Get SBLO Contact' },
   get_solicitation_documents: { title: 'Get Solicitation Documents' },
   get_solicitation_incumbent: { title: 'Get Solicitation Incumbent' },
@@ -166,6 +170,7 @@ const TOOL_META: Readonly<Record<string, ToolMeta>> = {
   search_federal_contacts: { title: 'Search Federal Contacts' },
   search_federal_events: { title: 'Search Federal Events' },
   search_grants: { title: 'Search Grants' },
+  search_govcon_jobs: { title: 'Search GovCon Jobs' },
   search_idv_contracts: { title: 'Search IDV Contracts' },
   search_past_contracts: { title: 'Search Past Contracts' },
   search_podcast_lessons: { title: 'Search Podcast Lessons' },
@@ -177,6 +182,15 @@ const TOOL_META: Readonly<Record<string, ToolMeta>> = {
   understand_customer: { title: 'Understand This Customer (Opportunity · Agency · Emphasize)' },
   search_sbir: { title: 'Search SBIR' },
 };
+
+/**
+ * The write classification for a tool, or undefined for a read-only tool. Ask Mindy's
+ * chat tool policy (src/lib/chat/chat-tool-policy.ts) reads this so a write is classified
+ * in exactly ONE place — this map — and a newly added write tool is caught fail-closed.
+ */
+export function toolWriteKind(name: string): 'destructive' | 'additive' | undefined {
+  return TOOL_META[name]?.write;
+}
 
 /** Fallback title for a tool added to the registry but not yet in TOOL_META. */
 function fallbackTitle(name: string): string {
@@ -209,12 +223,14 @@ export interface McpRegistrationEntry {
 }
 
 /**
- * Every MCP tool as { name, description, Zod input shape } — ready to loop into
- * `server.registerTool`. Derived from `listMcpTools()`, so adding a tool to the
- * registry automatically surfaces it on the transport.
+ * Every PUBLIC MCP tool as { name, description, Zod input shape } — ready to loop into
+ * `server.registerTool` on the external transport. Derived from `listPublicMcpTools()`
+ * (public-catalog.ts), NOT listMcpTools(): a registered tool reaches external hosts only
+ * once it is on the public allowlist. Hidden tools are neither listed nor callable on
+ * the transport, but stay registered for Mindy Chat and internal composition.
  */
 export function mcpRegistrationList(): McpRegistrationEntry[] {
-  return listMcpTools().map((raw) => {
+  return listPublicMcpTools().map((raw) => {
     const fn = (raw as { function: { name: string; description?: string; parameters?: JsonSchema } }).function;
     const params = fn.parameters ?? { type: 'object', properties: {} };
     const required = new Set(params.required ?? []);

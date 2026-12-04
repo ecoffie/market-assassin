@@ -5,14 +5,14 @@
  * GET /api/admin/dashboard?password=$ADMIN_PASSWORD
  */
 
+import { loadLegacyProBuyerEmails } from '@/lib/billing/legacy-tool-buyers';
 import { NextRequest, NextResponse } from 'next/server';
+import { loadBootcampAttendees } from '@/lib/bootcamp/attendee-list';
 import { getReadClient, getCountClient } from '@/lib/supabase/server-clients';
 import { kv } from '@vercel/kv';
 import { isExcludedFromMetrics } from '@/lib/mindy/campaign-exclusions';
 import { hasCustomNaics as hasCustomNaicsLib } from '@/lib/mindy/upgrade-intent';
 import { hasCustomProfile } from '@/lib/ghl/tag-sync';
-import fs from 'fs';
-import path from 'path';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -41,7 +41,6 @@ const PRO_TIER_PRODUCTS = [
   'pro-giant-bundle',
 ];
 const PROFILE_REMINDER_LAST_RUN_KEY = 'admin:profile-reminder:last-run';
-const BOOTCAMP_ATTENDEE_FILE = path.join(process.cwd(), 'data/bootcamp-attendees-to-enroll.txt');
 
 // This whole dashboard route is a PURE READ (no inserts/updates) of already-synced
 // data → point it at the read replica so its heavy full-table scans don't compete
@@ -292,7 +291,7 @@ async function getBootcampRolloutCached() {
   } catch { /* KV miss → compute live */ }
   const fresh = await getBootcampRollout();
   // Only cache a real result (attendees found) — not an errored/empty fallback.
-  if (fresh && fresh.totalAttendees > 0) {
+  if (fresh && fresh.totalBootcampUsers > 0) {
     try { await kv.set(BOOTCAMP_CACHE_KEY, fresh, { ex: BOOTCAMP_TTL_SECONDS }); } catch { /* non-fatal */ }
   }
   return fresh;
@@ -300,14 +299,17 @@ async function getBootcampRolloutCached() {
 
 function emptyBootcampRollout() {
   return {
-    totalAttendees: 0,
+    // Attendee-derived figures need the private attendee list (BOOTCAMP_ATTENDEE_FILE). Without it
+    // they are UNAVAILABLE (null / 'unavailable'), never 0 — enrolled users are not attendees.
+    attendeeList: 'unavailable' as 'available' | 'unavailable',
+    totalAttendees: null as number | null,
     totalBootcampUsers: 0,
     invitationsSent: 0,
-    invitationsRemaining: 0,
+    invitationsRemaining: null as number | null,
     profilesCompleted: 0,
     profileCompletionRate: '0%',
     readyForAlerts: 0,
-    conversionRate: '0%',
+    conversionRate: 'unavailable',
     lastInvitationSent: null as string | null,
     // treatment_type buckets from the 2026-06-30 cleanup. NOTE: this label went
     // stale — many needs_setup users have since configured a profile. Kept for
@@ -341,13 +343,10 @@ async function getBootcampRollout() {
       invitation_source?: string | null;
     }> | null = null;
 
-    if (fs.existsSync(BOOTCAMP_ATTENDEE_FILE)) {
-      const attendeeEmails = Array.from(new Set(
-        fs.readFileSync(BOOTCAMP_ATTENDEE_FILE, 'utf8')
-          .split(/\r?\n/)
-          .map(email => email.toLowerCase().trim())
-          .filter(email => email && email.includes('@') && !email.includes(' '))
-      ));
+    const attendeeList = loadBootcampAttendees();
+    if (attendeeList.ok) {
+      const attendeeEmails = attendeeList.emails;
+      rollout.attendeeList = 'available';
       rollout.totalAttendees = attendeeEmails.length;
       bootcampUsers = [];
 
@@ -369,7 +368,7 @@ async function getBootcampRollout() {
       // matches 8,803 rows today — so the fallback used to compute the reignite audience
       // (configuredReal / needsSetupReal) from the first 1,000 and report it as the whole
       // population. The PRIMARY path above already chunks by 500; this branch, which runs
-      // whenever data/bootcamp-attendees-to-enroll.txt is absent from the deploy, did not.
+      // whenever the private attendee list (BOOTCAMP_ATTENDEE_FILE) is unavailable, did not.
       // Measured 2026-08-22 while auditing every admin dashboard for the same
       // exact-vs-sampled defect found on Competition Health.
       const PAGE = 1000;
@@ -400,7 +399,7 @@ async function getBootcampRollout() {
       if (fallbackError) console.error('[dashboard] bootcamp fallback query failed:', fallbackError.message);
       const fallbackUsers = data || [];
       bootcampUsers = fallbackUsers;
-      rollout.totalAttendees = fallbackUsers.length;
+      // No attendee list: enrolled users are counted as users, never as attendees.
     }
 
     if (bootcampUsers) {
@@ -448,11 +447,11 @@ async function getBootcampRollout() {
       }
       rollout.treatmentActivated = rollout.treatmentAlerts + rollout.treatmentBriefings;
 
-      rollout.invitationsRemaining = Math.max(rollout.totalAttendees - rollout.invitationsSent, 0);
+      rollout.invitationsRemaining = rollout.totalAttendees === null ? null : Math.max(rollout.totalAttendees - rollout.invitationsSent, 0);
       rollout.profileCompletionRate = rollout.invitationsSent > 0
         ? `${Math.round((rollout.profilesCompleted / rollout.invitationsSent) * 100)}%`
         : '0%';
-      rollout.conversionRate = rollout.totalAttendees > 0
+      rollout.conversionRate = rollout.totalAttendees === null ? 'unavailable' : rollout.totalAttendees > 0
         ? `${Math.round((rollout.readyForAlerts / rollout.totalAttendees) * 100)}%`
         : '0%';
     }
@@ -612,7 +611,9 @@ async function getUserHealth() {
     dailyFrequencyConfigured: 0,
     weeklyFrequencyConfigured: 0,
     postBetaPaidDailyEligible: 0,
-    postBetaFreeWeeklyFallback: 0,
+    /** null when the legacy buyer records could not be read (unknown, not 0). */
+    postBetaFreeWeeklyFallback: 0 as number | null,
+    buyerRecords: 'available' as 'available' | 'unavailable',
     briefingsProfileIncomplete: 0,
     briefingsProfileIncompleteEmails: [] as string[],
     briefingsEnabled: 0,
@@ -662,6 +663,10 @@ async function getUserHealth() {
       fetchWeeklyAlertBuyerEmails(),
     ]);
 
+    if (!proBuyerEmails) {
+      health.buyerRecords = 'unavailable';
+      health.postBetaFreeWeeklyFallback = null;
+    }
     const latestClassificationVersion = dominantClassificationVersion(classificationRows);
     const entitledAccess = new Set(['lifetime', '1_year', '6_month', 'subscription', 'beta_preview']);
     const now = Date.now();
@@ -752,8 +757,8 @@ async function getUserHealth() {
                 health.postBetaPaidDailyEligible++;
               }
 
-              if (!proBuyerEmails.has(normalizedEmail)) {
-                health.postBetaFreeWeeklyFallback++;
+              if (proBuyerEmails && !proBuyerEmails.has(normalizedEmail)) {
+                health.postBetaFreeWeeklyFallback = (health.postBetaFreeWeeklyFallback ?? 0) + 1;
               }
             }
 
@@ -824,7 +829,10 @@ async function getWeeklyAlertHealth() {
     eligibleWithDefaultNaicsOnly: 0,
     eligibleNoNaics: 0,
     explicitWeeklyUsers: 0,
-    freeFallbackUsers: 0,
+    /** null when the legacy buyer records could not be read: free-fallback eligibility is then unknown, and the eligible
+     *  counts cover explicit weekly users only (a lower bound). */
+    freeFallbackUsers: 0 as number | null,
+    buyerRecords: 'available' as 'available' | 'unavailable',
     processedFreeFallback: 0,
     processedExplicitWeekly: 0,
     sent: 0,
@@ -869,12 +877,16 @@ async function getWeeklyAlertHealth() {
       ),
     ]);
 
+    if (!proBuyerEmails) {
+      health.buyerRecords = 'unavailable';
+      health.freeFallbackUsers = null;
+    }
     const eligibleEmails = new Set<string>();
 
     for (const user of settings || []) {
       const email = user.user_email.toLowerCase();
       const isExplicitWeekly = user.alert_frequency === 'weekly';
-      const isFreeFallback = !proBuyerEmails.has(email);
+      const isFreeFallback = proBuyerEmails ? !proBuyerEmails.has(email) : false;
 
       if (!isExplicitWeekly && !isFreeFallback) {
         continue;
@@ -898,7 +910,7 @@ async function getWeeklyAlertHealth() {
         health.explicitWeeklyUsers++;
       }
       if (isFreeFallback) {
-        health.freeFallbackUsers++;
+        health.freeFallbackUsers = (health.freeFallbackUsers ?? 0) + 1;
       }
     }
 
@@ -1002,7 +1014,8 @@ function emptyUserHealth() {
     dailyFrequencyConfigured: 0,
     weeklyFrequencyConfigured: 0,
     postBetaPaidDailyEligible: 0,
-    postBetaFreeWeeklyFallback: 0,
+    postBetaFreeWeeklyFallback: 0 as number | null,
+    buyerRecords: 'available' as 'available' | 'unavailable',
     briefingsProfileIncomplete: 0,
     briefingsProfileIncompleteEmails: [] as string[],
     briefingsEnabled: 0,
@@ -1023,7 +1036,8 @@ function emptyWeeklyAlertHealth() {
     eligibleTotal: 0,
     eligibleWithNaics: 0,
     explicitWeeklyUsers: 0,
-    freeFallbackUsers: 0,
+    freeFallbackUsers: 0 as number | null,
+    buyerRecords: 'available' as 'available' | 'unavailable',
     processedFreeFallback: 0,
     eligibleWithCustomNaics: 0,
     eligibleWithDefaultNaicsOnly: 0,
@@ -1880,8 +1894,8 @@ async function getBetaHealth() {
 
     const activeSettings = settings.filter(user => user.is_active !== false && user.alerts_enabled !== false);
     const completedProfiles = activeSettings.filter(user => (user.naics_codes || []).length > 0);
-    const weeklyActiveEmails = new Set(engagement7d.map(row => row.user_email).filter(Boolean) as string[]);
-    const dailyActiveEmails = new Set(engagementToday.map(row => row.user_email).filter(Boolean) as string[]);
+    const weeklyActiveEmails = new Set(engagement7d.map(row => row.user_email).filter((e): e is string => Boolean(e) && !isExcludedFromMetrics(e)));
+    const dailyActiveEmails = new Set(engagementToday.map(row => row.user_email).filter((e): e is string => Boolean(e) && !isExcludedFromMetrics(e)));
     const firstClickEmails = new Set(
       engagement7d
         .filter(row => row.event_type === 'link_click')
@@ -2107,55 +2121,20 @@ async function getMatchingQuality() {
   return quality;
 }
 
-// The pro-buyer list comes from a cross-site fetch to shop.govcongiants.com pulling
-// a FULL YEAR of purchases (~6.7s) — and it's called 3× per dashboard load (userHealth,
-// matchingQuality, revenue). It was the dominant dashboard bottleneck (instrumented
-// 2026-07-07). Three fixes so it stops costing ~6.7s×3:
-//   1) in-request memoization — the 3 calls in one load share ONE fetch
-//   2) KV cache (10-min TTL) — most loads skip the shop call entirely
-//   3) 8s timeout — a slow/hung shop can't block the dashboard indefinitely
-// The buyer list changes slowly, so a few minutes of staleness is fine here.
-const WEEKLY_BUYER_CACHE_KEY = 'dashboard:weekly-alert-buyers:v1';
+// The legacy pro-buyer list is read from our own records (purchases_canonical + user_profiles tool flags; the
+// shop.govcongiants.com report it used to fetch is no longer used, 2026-11-30). It is called 3x per dashboard load
+// (userHealth, matchingQuality, revenue), so it keeps: 1) in-request memoization, 2) a 10-min KV cache of SUCCESSFUL
+// reads only. The buyer list changes slowly, so a few minutes of staleness is fine here.
+const WEEKLY_BUYER_CACHE_KEY = 'dashboard:weekly-alert-buyers:v2'; // v2: own records, not the shop report
 const WEEKLY_BUYER_TTL_SECONDS = 600; // 10 min
-let _weeklyBuyerInflight: Promise<Set<string>> | null = null;
+let _weeklyBuyerInflight: Promise<Set<string> | null> | null = null;
 
-async function fetchWeeklyAlertBuyerEmailsUncached(): Promise<Set<string>> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 8000);
-  try {
-    const res = await fetch('https://shop.govcongiants.com/api/admin/purchases-report?days=365', {
-      headers: { 'x-admin-password': process.env.SHOP_ADMIN_PASSWORD || 'admin123' },
-      signal: controller.signal,
-    });
-
-    if (!res.ok) {
-      console.log('[Dashboard] Could not fetch weekly-alert buyer list, defaulting to no pro buyers');
-      return new Set();
-    }
-
-    const data = await res.json();
-    const purchases = data.purchases || [];
-    const proEmails = new Set<string>();
-
-    for (const purchase of purchases) {
-      const productId = String(purchase.productId || '').toLowerCase();
-      const email = String(purchase.email || '').toLowerCase();
-
-      if (email && PRO_TIER_PRODUCTS.some(tier => productId.includes(tier))) {
-        proEmails.add(email);
-      }
-    }
-
-    return proEmails;
-  } catch (error) {
-    console.error('[Dashboard] Error fetching weekly-alert buyer list:', error);
-    return new Set();
-  } finally {
-    clearTimeout(timeout);
-  }
+/** Legacy tool buyers from our own records (the shop is no longer used). null = a read failed: unknown, never "no pro buyers". */
+async function fetchWeeklyAlertBuyerEmailsUncached(): Promise<Set<string> | null> {
+  return loadLegacyProBuyerEmails(getSupabase());
 }
 
-async function fetchWeeklyAlertBuyerEmails(): Promise<Set<string>> {
+async function fetchWeeklyAlertBuyerEmails(): Promise<Set<string> | null> {
   // 1) share one fetch across the 3 concurrent callers in a single request.
   if (_weeklyBuyerInflight) return _weeklyBuyerInflight;
 
@@ -2167,9 +2146,8 @@ async function fetchWeeklyAlertBuyerEmails(): Promise<Set<string>> {
     } catch { /* KV miss/unavailable → fall through to live fetch */ }
 
     const fresh = await fetchWeeklyAlertBuyerEmailsUncached();
-    // Only cache a non-empty result — an empty set usually means the shop call
-    // failed/timed out, and we don't want to pin "no pro buyers" for 10 min.
-    if (fresh.size > 0) {
+    // Only cache a SUCCESSFUL result; an unavailable list (null) is never pinned for 10 min.
+    if (fresh) {
       try { await kv.set(WEEKLY_BUYER_CACHE_KEY, [...fresh], { ex: WEEKLY_BUYER_TTL_SECONDS }); } catch { /* non-fatal */ }
     }
     return fresh;

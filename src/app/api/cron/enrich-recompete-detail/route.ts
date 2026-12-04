@@ -32,7 +32,9 @@
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { resolveRecompeteDetail, DetailFetchError } from '@/lib/recompete/detail-enrich';
+import { reportCronOutcome } from '@/lib/cron-self-report';
+import { resolveRecompeteDetail, DetailFetchError, enrichOutcome } from '@/lib/recompete/detail-enrich';
+import { authorizeCronRequest } from '@/lib/cron/cron-request-auth';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -44,7 +46,16 @@ function sb() {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** cron_jobs.job_name. The dispatcher fire-and-forgets this long job (records `dispatched` at ~12s with a
+ *  null http_status), so the route must report its own terminal outcome or every run reads "unconfirmed". */
+const JOB = 'enrich-recompete-detail';
+
+
 export async function GET(request: NextRequest) {
+  // Server-side authorization FIRST, before any read, write or send. Only the CRON_SECRET bearer the
+  // dispatcher sends runs this job; a caller-set header never does.
+  const auth = await authorizeCronRequest(request, { isTest: false });
+  if (!auth.ok) return auth.response;
   const startedAt = Date.now();
   const supabase = sb();
   const p = request.nextUrl.searchParams;
@@ -83,6 +94,7 @@ export async function GET(request: NextRequest) {
     .is('quality_flag', null)
     .is('detail_checked_at', null);
   if (remainingRes.error) {
+    if (mode === 'execute') await reportCronOutcome(JOB, 'error', `count failed: ${remainingRes.error.message}`.slice(0, 300));
     return NextResponse.json({ error: `count failed: ${remainingRes.error.message}` }, { status: 500 });
   }
   const remaining = remainingRes.count ?? 0;
@@ -101,16 +113,18 @@ export async function GET(request: NextRequest) {
     .order('contract_id', { ascending: true })
     .limit(limit);
   if (error) {
+    await reportCronOutcome(JOB, 'error', `claim failed: ${error.message}`.slice(0, 300));
     return NextResponse.json({ error: `claim failed: ${error.message}` }, { status: 500 });
   }
   const batch = (rows || []) as { contract_id: string }[];
 
-  let stamped = 0, withPsc = 0, withDesc = 0, empty = 0, failed = 0;
+  let stamped = 0, withPsc = 0, withDesc = 0, empty = 0, failed = 0, attempted = 0;
   // SERIAL: one request at a time + delay. The throttle trips on parallel/burst load,
   // so concurrency > 1 is deliberately NOT offered here.
   for (const r of batch) {
     if (Date.now() - startedAt > budgetMs) break; // soft budget — never get platform-killed
     if (delayMs > 0) await sleep(delayMs);
+    attempted++;
     try {
       const f = await resolveRecompeteDetail(r.contract_id);
       const { error: upErr } = await supabase
@@ -137,9 +151,17 @@ export async function GET(request: NextRequest) {
     }
   }
 
+  const outcome = enrichOutcome({ attempted, stamped, failed });
+  await reportCronOutcome(
+    JOB,
+    outcome,
+    outcome === 'success' ? undefined : `${failed} of ${attempted} rows failed (stamped ${stamped})`,
+  );
+
   return NextResponse.json({
     success: true,
     mode: 'execute',
+    outcome,
     processed: stamped,
     withPsc,
     withDesc,

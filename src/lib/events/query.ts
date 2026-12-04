@@ -18,6 +18,14 @@ import { createClient } from '@supabase/supabase-js';
 import { normalizeAgencyKey, isValidDodaac } from '@/lib/gov-contacts/agency-key';
 import { displayContactName } from '@/lib/gov-contacts/contact-quality';
 import { searchEventsViaAI } from '@/lib/events/ai-event-discovery';
+import { catalogOccurrencesForAgency, catalogOccurrencesForStates } from '@/lib/events/catalog-occurrences';
+import { regionalCoverage, regionalEventsForStates, type RegionalEvent } from '@/lib/events/regional-catalog';
+import { cleanEventLocation } from '@/lib/events/location';
+import { eventRowSource } from '@/lib/events/event-source';
+
+export { eventRowSource };
+import { loadHiddenRows, loadRetiredSourceNoticeIds, notInList } from '@/lib/events/event-currency-live';
+import type { HiddenReason } from '@/lib/events/event-currency';
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY!;
@@ -31,30 +39,125 @@ export interface FederalEventsInput {
   monthsAhead?: number;
   /** Run the paid AI web discovery pass (Serper + Groq). Default false. */
   includeAiDiscovery?: boolean;
+  /**
+   * Also return dated occurrences from the curated catalog (source="catalog"). Default false:
+   * callers that report SAM evidence (acquisition context, Current Acquisition Intelligence) must
+   * not count a curated row as a SAM event.
+   */
+  includeCatalog?: boolean;
+  /**
+   * History view: also return rows readers normally hide (retired source notice, or an undated event
+   * behind a closed notice), each labelled with `hidden_reason`. Hidden rows are never deleted or
+   * altered, so this is the complete record. Default false.
+   */
+  includeHidden?: boolean;
   /** Current year, passed in for the AI year-biasing (e.g. "AFCEA 2026"). */
   currentYear: number;
   limit?: number;
+  /**
+   * Optional LOCATION filter: 2-letter state codes (normalized by the caller). SAM rows match on the notice's place
+   * of performance (sam_opportunities.pop_state), else the buying office's state (office_address.state) — never on
+   * the free-text event_location. Rows whose location cannot be established are COUNTED (locationUnknownCount),
+   * never returned as matches and never silently dropped. With states set, agency becomes optional.
+   */
+  states?: string[];
+  /** Optional city inside the requested state(s): orders that city's regional rows first. Never widens the filter. */
+  nearCity?: string | null;
+}
+
+/** How a SAM event's state was established for the location filter. */
+export type EventStateBasis = 'place_of_performance' | 'buying_office' | 'unknown';
+
+/** Pure: the state a SAM event is placed in, from its notice's own fields. Free-text location is never used. */
+export function eventStateFor(loc: { pop_state?: string | null; office_address?: { state?: string | null } | null } | null | undefined): { state: string | null; basis: EventStateBasis } {
+  const pop = (loc?.pop_state || '').trim().toUpperCase();
+  if (/^[A-Z]{2}$/.test(pop)) return { state: pop, basis: 'place_of_performance' };
+  const off = (loc?.office_address?.state || '').trim().toUpperCase();
+  if (/^[A-Z]{2}$/.test(off)) return { state: off, basis: 'buying_office' };
+  return { state: null, basis: 'unknown' };
 }
 
 export interface FederalEvent {
-  source: 'sam' | 'ai';
+  source: 'sam' | 'sba' | 'ai' | 'catalog';
   title: string;
   event_type: string;
   event_date: string | null; // YYYY-MM-DD; null for undated AI-discovered series
+  /** Inclusive last day of a multi-day event. Catalog rows only. */
+  event_end_date?: string | null;
+  /** Official page the catalog date was read from, and when. Catalog rows only. */
+  source_url?: string | null;
+  verified_at?: string | null;
   location: string | null;
   url: string | null;
   description: string | null;
   matched_office: string | null; // the decoded buying office, not "DEFENSE"
   confidence: number | null; // AI rows only (0..1); null for grounded SAM rows
+  /** Set when a state filter ran: the event's state and how it was established. */
+  state?: string | null;
+  state_basis?: EventStateBasis | 'catalog_venue';
+  /** Set only with `includeHidden`: why a normal listing leaves this row out. */
+  hidden_reason?: HiddenReason | null;
 }
 
 export interface FederalEventsResult {
   events: FederalEvent[];
   samCount: number;
+  /** Rows from SBA's public events calendar (sam_events.source = 'official_calendar'). Not SAM.gov. */
+  sbaCount: number;
   aiCount: number;
+  catalogCount: number;
+  /** Exact SAM rows in the window, before the limit. null = unreadable, never 0. */
+  samAttendableTotal: number | null;
+  samNoticeTotal: number | null;
   /** off = not requested; ran = executed; unavailable = requested but Serper/Groq not configured. */
   aiDiscovery: 'off' | 'ran' | 'unavailable';
   degraded: boolean; // the grounded SAM read hard-failed
+  /**
+   * Location filter report (null when no state filter ran). location_unknown = SAM rows in the window whose state
+   * could not be established — reported as "N more with no stated location", never shown as matches. null = the
+   * location lookup itself failed (unknown, not zero).
+   */
+  locationFilter: {
+    states: string[];
+    matched: number;
+    matched_by_place_of_performance: number;
+    matched_by_buying_office: number;
+    other_states: number;
+    location_unknown: number | null;
+  } | null;
+  /** State/regional matchmakers + APEX events for the requested states (official organizer pages only). */
+  regional: RegionalEvent[];
+  regionalCoverage: { covered: string[]; not_covered: string[]; fallback: { name: string; url: string } } | null;
+}
+
+type SamEventRow = {
+  notice_id?: string | null;
+  title: string;
+  event_type: string | null;
+  event_date: string | null;
+  event_location: string | null;
+  description: string | null;
+  registration_url: string | null;
+  source: string | null;
+  confidence: number | null;
+  inferred_office: string | null;
+  inferred_subagency: string | null;
+  agency: string | null;
+};
+
+export function isAttendableType(type: string | null | undefined): boolean {
+  return ATTENDABLE_TYPES.includes(type || '');
+}
+
+/**
+ * Split `limit` between attendable events and notices. Sources-sought notices outnumber attendable
+ * events several to one, so a single date-ordered read lets them fill the limit and hide every
+ * industry day. Attendable rows go first, but notices keep up to a fifth of a full page so a busy
+ * agency's result still shows them.
+ */
+export function allocateEventSlots(attendable: number, notices: number, limit: number): { attendable: number; notices: number } {
+  const noticeSlots = Math.min(notices, Math.max(limit - attendable, Math.floor(limit / 5)));
+  return { attendable: Math.min(attendable, limit - noticeSlots), notices: noticeSlots };
 }
 
 export async function queryFederalEvents(input: FederalEventsInput): Promise<FederalEventsResult> {
@@ -75,50 +178,144 @@ export async function queryFederalEvents(input: FederalEventsInput): Promise<Fed
   // strips everything (all-stopword input).
   const key = normalizeAgencyKey(agency) || agency;
   const term = key.replace(/[%_,]/g, ' ').trim();
+  const states = [...new Set((input.states || []).map((x) => x.trim().toUpperCase()).filter((x) => /^[A-Z]{2}$/.test(x)))];
+  const hasStates = states.length > 0;
+  // With a location filter the SAM read takes the whole window (the upcoming attendable set is small, ~100 rows),
+  // then filters by the joined notice location, then applies the limit.
+  const readLimit = hasStates ? 500 : limit;
+  let locationFilter: FederalEventsResult['locationFilter'] = null;
 
   let degraded = false;
   const events: FederalEvent[] = [];
   const seen = new Set<string>();
+  let samAttendableTotal: number | null = null;
+  let samNoticeTotal: number | null = null;
 
   // ── Source 1: sam_events (grounded, dated) ────────────────────────────────
-  if (term) {
-    const { data, error } = await supabase
-      .from('sam_events')
-      .select(COLUMNS)
-      .gte('event_date', todayStr)
-      .lte('event_date', horizonStr)
-      .or(`agency.ilike.%${term}%,inferred_office.ilike.%${term}%,inferred_subagency.ilike.%${term}%`)
-      .order('event_date', { ascending: true })
-      .limit(limit);
+  if (term || hasStates) {
+    const byAgency = (q: ReturnType<ReturnType<typeof supabase.from>['select']>) =>
+      (term ? q.or(`agency.ilike.%${term}%,inferred_office.ilike.%${term}%,inferred_subagency.ilike.%${term}%`) : q)
+        .order('event_date', { ascending: true, nullsFirst: false })
+        .limit(readLimit);
+    // An attendable event whose notice states no date keeps event_date NULL (the extractor no
+    // longer substitutes the response deadline). Those are returned as "date unknown" when the
+    // notice was re-read recently, so an industry day is not hidden just because its date is.
+    const undatedSince = new Date(today);
+    undatedSince.setDate(undatedSince.getDate() - UNDATED_EVENT_DAYS);
+    const typeList = `(${ATTENDABLE_TYPES.join(',')})`;
+    // R5: a row whose source notice is inactive AND past its response window is not listed.
+    // Excluded inside the query, so the totals stay exact.
+    const hiddenRows = await loadHiddenRows(supabase, today);
+    const hiddenById = new Map((hiddenRows || []).map((h) => [h.notice_id, h.reason]));
+    const retired = input.includeHidden ? null : notInList(hiddenRows ? hiddenRows.map((h) => h.notice_id) : null);
+    const live = <Q extends { not: (c: string, o: string, v: string) => Q }>(q: Q): Q => (retired ? q.not('notice_id', 'in', retired) : q);
+    const [attendableRes, noticeRes] = await Promise.all([
+      live(byAgency(supabase.from('sam_events').select(COLUMNS, { count: 'exact' }))
+        .in('event_type', ATTENDABLE_TYPES)
+        .or(`and(event_date.gte.${todayStr},event_date.lte.${horizonStr}),and(event_date.is.null,extracted_at.gte.${undatedSince.toISOString().slice(0, 10)})`)),
+      live(byAgency(supabase.from('sam_events').select(COLUMNS, { count: 'exact' }))
+        .gte('event_date', todayStr)
+        .lte('event_date', horizonStr)
+        .or(`event_type.is.null,event_type.not.in.${typeList}`)),
+    ]);
 
-    if (error) {
-      console.error('[events:query] sam_events read failed:', error.message);
+    if (attendableRes.error || noticeRes.error) {
+      console.error('[events:query] sam_events read failed:', attendableRes.error?.message || noticeRes.error?.message);
       degraded = true;
-    } else {
-      for (const row of data || []) {
-        const isAi = row.source === 'ai_web_search'; // AI rows already backfilled into the table
+    }
+    samAttendableTotal = attendableRes.error ? null : attendableRes.count ?? null;
+    samNoticeTotal = noticeRes.error ? null : noticeRes.count ?? null;
+
+    // Dedup BEFORE allocating, so a repeated title cannot use up a slot.
+    const dedup = (rows: unknown) => {
+      const unique: SamEventRow[] = [];
+      for (const row of (rows || []) as SamEventRow[]) {
         const dedupKey = (row.title || '').toLowerCase().slice(0, 60);
         if (seen.has(dedupKey)) continue;
         seen.add(dedupKey);
-        events.push({
-          source: isAi ? 'ai' : 'sam',
-          title: row.title,
-          event_type: row.event_type || 'event',
-          event_date: row.event_date,
-          location: row.event_location ?? null,
-          url: row.registration_url ?? null,
-          description: row.description ?? null,
-          matched_office: row.inferred_office || row.inferred_subagency || row.agency || null,
-          confidence: isAi && typeof row.confidence === 'number' ? row.confidence : null,
-        });
+        unique.push(row);
       }
+      return unique;
+    };
+    let attendable = dedup(attendableRes.data);
+    let notices = dedup(noticeRes.data);
+    const stateOf = new Map<string, { state: string | null; basis: EventStateBasis }>();
+    if (hasStates) {
+      const ids = [...new Set([...attendable, ...notices].map((r) => r.notice_id).filter(Boolean) as string[])];
+      const locs = await loadNoticeLocations(supabase, ids);
+      const lf = { states, matched: 0, matched_by_place_of_performance: 0, matched_by_buying_office: 0, other_states: 0, location_unknown: 0 as number | null };
+      const keep = (r: SamEventRow) => {
+        const s0 = locs ? eventStateFor(locs.get(r.notice_id || '')) : { state: null, basis: 'unknown' as const };
+        stateOf.set(r.notice_id || r.title, s0);
+        if (!s0.state) { if (lf.location_unknown != null) lf.location_unknown++; return false; }
+        if (!states.includes(s0.state)) { lf.other_states++; return false; }
+        lf.matched++;
+        if (s0.basis === 'place_of_performance') lf.matched_by_place_of_performance++; else lf.matched_by_buying_office++;
+        return true;
+      };
+      attendable = attendable.filter(keep);
+      notices = notices.filter(keep);
+      if (!locs) lf.location_unknown = null; // the lookup failed: unknown, not zero
+      locationFilter = lf;
+    }
+    const slots = allocateEventSlots(attendable.length, notices.length, limit);
+    for (const row of [...attendable.slice(0, slots.attendable), ...notices.slice(0, slots.notices)]) {
+      const label = eventRowSource(row);
+      const isAi = label === 'ai'; // AI rows already backfilled into the table
+      events.push({
+        source: label,
+        title: row.title,
+        event_type: row.event_type || 'event',
+        event_date: row.event_date,
+        location: cleanEventLocation(row.event_location),
+        url: row.registration_url ?? null,
+        description: row.description ?? null,
+        matched_office: row.inferred_office || row.inferred_subagency || row.agency || null,
+        confidence: isAi && typeof row.confidence === 'number' ? row.confidence : null,
+        ...(input.includeHidden ? { hidden_reason: hiddenById.get(row.notice_id || '') ?? null } : {}),
+        ...(hasStates ? { state: stateOf.get(row.notice_id || row.title)?.state ?? null, state_basis: stateOf.get(row.notice_id || row.title)?.basis ?? 'unknown' } : {}),
+      });
     }
   }
-  const samCount = events.length;
+  const samCount = events.filter((e) => e.source === 'sam').length;
+  const sbaCount = events.filter((e) => e.source === 'sba').length;
+
+  // ── Source 1b: curated catalog occurrences with a verified date in the window ──
+  // Placed among the attendable rows by date. A SAM row with the same title stays and the catalog
+  // row is dropped, so one event never appears twice.
+  let catalogCount = 0;
+  if (input.includeCatalog) {
+    const base = hasStates
+      ? (agency ? catalogOccurrencesForAgency(agency, todayStr, horizonStr).filter((o) => o.state && states.includes(o.state)) : catalogOccurrencesForStates(states, todayStr, horizonStr))
+      : catalogOccurrencesForAgency(agency, todayStr, horizonStr);
+    const rows = base.filter((o) => !seen.has(o.title.toLowerCase().slice(0, 60)));
+    for (const o of rows) {
+      seen.add(o.title.toLowerCase().slice(0, 60));
+      // Undated events sort after every dated one.
+      const at = events.findIndex((e) => !isAttendableType(e.event_type) || (e.event_date ?? '9999-12-31') > o.event_date);
+      events.splice(at === -1 ? events.length : at, 0, {
+        source: 'catalog',
+        title: o.title,
+        event_type: 'conference',
+        event_date: o.event_date,
+        event_end_date: o.event_end_date,
+        location: o.location,
+        url: o.url,
+        description: o.description,
+        matched_office: null,
+        confidence: null,
+        source_url: o.source_url,
+        verified_at: o.verified_at,
+        ...(hasStates ? { state: o.state, state_basis: 'catalog_venue' as const } : {}),
+      });
+    }
+    catalogCount = rows.length;
+  }
 
   // ── Source 2: on-demand AI web discovery (optional, paid) ─────────────────
   let aiDiscovery: FederalEventsResult['aiDiscovery'] = 'off';
-  if (input.includeAiDiscovery && agency) {
+  // AI discovery stays agency-scoped and is skipped under a location filter: its rows carry no structured state.
+  if (input.includeAiDiscovery && agency && !hasStates) {
     const ai = await searchEventsViaAI({
       agency,
       horizonDays: months * 30,
@@ -146,9 +343,29 @@ export async function queryFederalEvents(input: FederalEventsInput): Promise<Fed
       }
     }
   }
-  const aiCount = events.length - samCount;
+  const aiCount = events.filter((e) => e.source === 'ai').length;
 
-  return { events, samCount, aiCount, aiDiscovery, degraded };
+  const regional = hasStates ? regionalEventsForStates(states, todayStr, horizonStr, input.nearCity) : [];
+  return {
+    events, samCount, sbaCount, aiCount, catalogCount, samAttendableTotal, samNoticeTotal, aiDiscovery, degraded,
+    locationFilter, regional, regionalCoverage: hasStates ? regionalCoverage(states) : null,
+  };
+}
+
+/**
+ * pop_state + office_address for the notices behind SAM events. null when the read fails (callers report the
+ * location as unknown, never as zero). Chunked to stay well inside PostgREST URL limits.
+ */
+async function loadNoticeLocations(
+  supabase: { from: (t: string) => any }, ids: string[], // eslint-disable-line @typescript-eslint/no-explicit-any
+): Promise<Map<string, { pop_state: string | null; office_address: { state?: string | null } | null }> | null> {
+  const out = new Map<string, { pop_state: string | null; office_address: { state?: string | null } | null }>();
+  for (let i = 0; i < ids.length; i += 150) {
+    const { data, error } = await supabase.from('sam_opportunities').select('notice_id, pop_state, office_address').in('notice_id', ids.slice(i, i + 150));
+    if (error) { console.error('[events:query] notice location read failed:', error.message); return null; }
+    for (const r of (data || []) as Array<{ notice_id: string; pop_state: string | null; office_address: { state?: string | null } | null }>) out.set(r.notice_id, r);
+  }
+  return out;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -173,7 +390,13 @@ export async function queryFederalEvents(input: FederalEventsInput): Promise<Fed
 // events count inheriting the whole-DoD number, 2026-06-29). So agency matches are
 // returned but LABELLED `agency` (and for a department-level agency, flagged
 // `broad:true`) so the UI can say "department-wide" instead of implying relevance.
-const ATTENDABLE_TYPES = ['industry_day', 'forecast', 'webinar', 'conference'];
+/** How recently an undated attendable event's notice must have been re-read to still be listed. */
+export const UNDATED_EVENT_DAYS = 30;
+
+// `forecast` is NOT attendable: measured 2026-11-09, 19 of 20 upcoming forecast rows were
+// procurement forecasts, projection/RPOW lists or weather notices ("NWS Forecast Office"),
+// not something to attend. They stay in sam_events and list as notices.
+export const ATTENDABLE_TYPES = ['industry_day', 'webinar', 'conference'];
 
 /** Department-level agency strings whose event set is too broad to imply relevance. */
 const DEPT_LEVEL = /\b(DEPT OF DEFENSE|DEFENSE, DEPARTMENT OF|DEPARTMENT OF DEFENSE)\b/i;
@@ -228,8 +451,10 @@ export async function queryScopedEvents(input: {
   const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
   const COLS = 'title, event_type, event_date, event_location, agency, inferred_office, inferred_dodaac, notice_id, solicitation_number';
 
-  const base = () =>
-    supabase
+  // R5: never list an event whose source notice is inactive AND past its response window.
+  const retired = notInList(await loadRetiredSourceNoticeIds(supabase, today));
+  const base = () => {
+    const q = supabase
       .from('sam_events')
       .select(COLS)
       .in('event_type', ATTENDABLE_TYPES)      // never RFIs — those are opportunities
@@ -237,26 +462,21 @@ export async function queryScopedEvents(input: {
       .lte('event_date', horizonStr)
       .order('event_date', { ascending: true })
       .limit(limit);
+    return retired ? q.not('notice_id', 'in', retired) : q;
+  };
 
   // The extractor's event_location is UNRELIABLE: measured 2026-08-14, 57 of 68 upcoming events
   // carry a truncated fragment rather than a place ("ion Number: N6134027R1002" — the tail of
   // "Solicitation Number:"). Showing that is worse than showing nothing, so anything that does not
-  // look like a place is dropped to null. NOT a data fix — the column stays as-is; this is display
-  // honesty until the extractor is corrected.
-  const cleanLocation = (v: unknown): string | null => {
-    const s = String(v ?? '').trim();
-    if (!s || s.length > 60) return null;
-    if (/number\s*:/i.test(s)) return null;          // "…ion Number: N6134027R1002"
-    if (/^[a-z]/.test(s)) return null;               // starts mid-word = a truncation
-    return s;
-  };
+  // look like a place is dropped to null. NOT a data fix — the column stays as-is. The guard and the
+  // corrected extractor live in ./location.ts and also cover queryFederalEvents (the MCP path).
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const toEvent = (r: any, tier: EventMatchTier): ScopedEvent => ({
     title: r.title,
     event_type: r.event_type,
     event_date: r.event_date ?? null,
-    location: cleanLocation(r.event_location),
+    location: cleanEventLocation(r.event_location),
     agency: r.agency ?? null,
     office: r.inferred_office ?? null,
     notice_id: r.notice_id ?? null,
@@ -340,9 +560,12 @@ export function eventsSummary(r: ScopedEventsResult): { headline: string; sub: s
  * MEASURED (past 12 months, attendable only) before naming any signal, so a badge is
  * never asserted without its own evidence:
  *   · industry_day — 326 events across 54 offices  → "Runs Industry Days" is well-grounded
- *   · forecast     —  21 events across  3 offices  → "Forecasts Frequently" is REAL but RARE;
- *                                                     it earns a badge for those 3, and is
- *                                                     simply ABSENT elsewhere (never inferred)
+ *   · forecast     —  RETIRED 2026-11-09. "Forecasts Frequently — N forecast sessions" was
+ *                     withdrawn: re-measured, 0 of 45 forecast-typed rows in the past year were
+ *                     sessions (weather/NWS buys, sole-source notices, published forecast
+ *                     DOCUMENTS such as USTRANSCOM/MARFORSOC). Forecasts are no longer attendable
+ *                     (ATTENDABLE_TYPES), so this query cannot see them anyway. Do NOT add a
+ *                     replacement badge without a source that actually records forecast sessions.
  *   · small-business flavored — 26 events          → the weakest: a title/description KEYWORD
  *                                                     match, not a structured field, so it is
  *                                                     labeled as outreach *mentioned*, never a
@@ -352,7 +575,7 @@ export function eventsSummary(r: ScopedEventsResult): { headline: string; sub: s
  */
 export interface BuyerEventDna {
   /** Named signals, strongest evidence first. Empty array → the surface renders nothing. */
-  signals: Array<{ key: 'runs_industry_days' | 'forecasts_frequently' | 'small_business_outreach'; label: string; detail: string; count: number }>;
+  signals: Array<{ key: 'runs_industry_days' | 'small_business_outreach'; label: string; detail: string; count: number }>;
   pastYear: number;
   lastHeld: string | null;
 }
@@ -391,7 +614,6 @@ export async function queryBuyerEventDna(input: {
 
   const rows = data as Array<{ event_date: string; event_type: string; title: string | null; description: string | null }>;
   const industryDays = rows.filter((r) => r.event_type === 'industry_day').length;
-  const forecasts = rows.filter((r) => r.event_type === 'forecast').length;
   const SB = /small business|8\(a\)|sdvosb|hubzone|\bwosb\b|small-business/i;
   const smallBiz = rows.filter((r) => SB.test(`${r.title || ''} ${r.description || ''}`)).length;
 
@@ -402,14 +624,6 @@ export async function queryBuyerEventDna(input: {
       label: 'Runs Industry Days',
       detail: `${industryDays} in the past year`,
       count: industryDays,
-    });
-  }
-  if (forecasts >= 2) {
-    signals.push({
-      key: 'forecasts_frequently',
-      label: 'Forecasts Frequently',
-      detail: `${forecasts} forecast sessions in the past year`,
-      count: forecasts,
     });
   }
   if (smallBiz >= 2) {

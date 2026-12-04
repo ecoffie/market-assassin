@@ -10,8 +10,11 @@ import { parseMapFilters, applyMapFilters } from '@/lib/opportunities/map-filter
 import {
   createSavedSearch,
   deleteSavedSearch,
+  getSavedSearch,
   listSavedSearches,
   updateSavedSearch,
+  readRecipientSuppression,
+  searchAlertBlock,
   LAST_SEEN_NOTICE_IDS_CAP,
 } from '@/lib/saved-searches';
 
@@ -42,12 +45,20 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ success: false, error: error.message }, { status: 500 });
     }
     const fresh = new Set<string>();
-    const perSearch: Array<{ id: string; count: number }> = [];
+    const perSearch: Array<{ id: string; count: number | null; invalidFilters?: true }> = [];
     for (const s of searches || []) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const sf = s as any;
       const seen = new Set<string>(Array.isArray(sf.last_seen_notice_ids) ? sf.last_seen_notice_ids : []);
-      const f = parseMapFilters((k) => (sf.filters as Record<string, string>)?.[k] ?? null);
+      // A search whose stored filters cannot be parsed made the whole badge request throw (2026-10-01
+      // sapBuyer:true row). Report THAT search as unknown — never 0, which would claim "nothing new".
+      let f: ReturnType<typeof parseMapFilters>;
+      try {
+        f = parseMapFilters((k) => (sf.filters as Record<string, string>)?.[k] ?? null);
+      } catch {
+        perSearch.push({ id: sf.id, count: null, invalidFilters: true });
+        continue;
+      }
       f.postedDays = f.postedDays || 30;
       let q = supabase.from('sam_opportunities').select('notice_id').limit(200);
       q = applyMapFilters(q, f);
@@ -62,14 +73,40 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ success: true, count: fresh.size, perSearch });
   }
 
+  // ?id=<uuid> — ONE saved search, for the Map's ?ss= deep link. Owner-scoped: a deleted id and
+  // another account's id both answer 404 with the same body, so an id never confirms that a
+  // search exists for someone else. 401 (above) means the session itself is missing/expired.
+  const id = request.nextUrl.searchParams.get('id');
+  if (id != null) {
+    const one = await getSavedSearch(email, id);
+    if (!one.ok) {
+      if (one.code === 'not_found') {
+        return NextResponse.json({ success: false, code: 'not_found', error: one.message }, { status: 404 });
+      }
+      return NextResponse.json({ success: false, code: one.code, error: one.message }, { status: 503 });
+    }
+    return NextResponse.json({ success: true, search: one.data.search });
+  }
+
   const listed = await listSavedSearches(email);
   if (!listed.ok) {
     if (listed.code === 'scheduler_unavailable') {
-      return NextResponse.json({ success: true, searches: [] });
+      // The read FAILED: this is unknown, not "no saved searches". Older callers only check
+      // `searches` and keep working; callers that can show an error read `unavailable`.
+      return NextResponse.json({ success: true, searches: [], unavailable: true, error: 'Saved searches could not be loaded right now.' });
     }
     return NextResponse.json({ success: false, error: listed.message }, { status: 500 });
   }
-  return NextResponse.json({ success: true, searches: listed.data.searches });
+  // A blocked search looks identical to a quiet market unless its owner is told. Read once per
+  // account; a failed lookup withholds the recipient notice rather than guessing (NAICS still shows).
+  const suppressed = listed.data.searches.length ? await readRecipientSuppression(email) : null;
+  return NextResponse.json({
+    success: true,
+    searches: listed.data.searches.map((s) => ({
+      ...s,
+      alert_block: searchAlertBlock(s, suppressed)?.ownerMessage ?? null,
+    })),
+  });
 }
 
 export async function POST(request: NextRequest) {
@@ -91,10 +128,20 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: error.message }, { status: 500 });
     }
     let cleared = 0;
+    const skipped: string[] = [];
     for (const s of searches || []) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const sf = s as any;
-      const f = parseMapFilters((k) => (sf.filters as Record<string, string>)?.[k] ?? null);
+      // One search whose stored filters cannot be parsed must not abort the action for every other search —
+      // and it must NOT be marked seen: writing its current matches into last_seen would silently consume an
+      // interval it never delivered (2026-10-01 sapBuyer:true row). Skip it and report it.
+      let f: ReturnType<typeof parseMapFilters>;
+      try {
+        f = parseMapFilters((k) => (sf.filters as Record<string, string>)?.[k] ?? null);
+      } catch {
+        skipped.push(String(sf.id));
+        continue;
+      }
       f.postedDays = f.postedDays || 30;
       let q = supabase.from('sam_opportunities').select('notice_id').limit(200);
       q = applyMapFilters(q, f);
@@ -108,7 +155,7 @@ export async function POST(request: NextRequest) {
         .eq('id', sf.id);
       if (!upErr) cleared++;
     }
-    return NextResponse.json({ success: true, cleared });
+    return NextResponse.json({ success: true, cleared, ...(skipped.length ? { skippedInvalidFilters: skipped } : {}) });
   }
 
   const name = String(body.name || '').trim();
@@ -129,18 +176,20 @@ export async function POST(request: NextRequest) {
 
   if (!created.ok) {
     if (created.code === 'scheduler_unavailable') {
-      return NextResponse.json({ success: false, error: created.message }, { status: 503 });
+      return NextResponse.json({ success: false, error: created.message, code: created.code }, { status: 503 });
     }
     if (
       created.code === 'invalid_filters' ||
       created.code === 'invalid_mode' ||
       created.code === 'invalid_frequency' ||
       created.code === 'unsupported_alert_scope' ||
+      created.code === 'no_deliverable_horizon' ||
       created.code === 'profile_scope_unavailable'
     ) {
-      return NextResponse.json({ success: false, error: created.message }, { status: 400 });
+      // `code` is additive: lets a client explain a deliberate refusal instead of "Couldn't save".
+      return NextResponse.json({ success: false, error: created.message, code: created.code }, { status: 400 });
     }
-    return NextResponse.json({ success: false, error: created.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: created.message, code: created.code }, { status: 500 });
   }
 
   return NextResponse.json({
