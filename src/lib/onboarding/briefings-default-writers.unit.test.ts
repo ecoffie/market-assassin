@@ -30,6 +30,27 @@ describe('paid provisioning never relies on the briefings_enabled column default
     expect(upsert).toMatch(/briefings_enabled:\s*true/);
   });
 
+  it('the FHC membership upsert in the Stripe webhook writes the flag (FHC grants access_briefings)', () => {
+    const src = read('src/app/api/stripe-webhook/route.ts');
+    const fhc = src.slice(src.indexOf('// Set alert frequency to daily for FHC members'));
+    const upsert = fhc.slice(fhc.indexOf('.upsert('), fhc.indexOf("onConflict: 'user_email'"));
+    expect(upsert).toMatch(/briefings_enabled:\s*true/);
+  });
+
+  it('the workspace-member targeting seed never writes the flag (membership is not a briefings entitlement)', () => {
+    const src = read('src/app/api/app/workspace/route.ts');
+    const seed = src.slice(src.indexOf('const patch = {'), src.indexOf("insert({ user_email: memberEmail"));
+    expect(seed).not.toMatch(/briefings_enabled\s*:/);
+    expect(src).toMatch(/briefings_enabled deliberately omitted \(SEC-5b\)/);
+  });
+
+  it('ships a rollback that restores the old default', () => {
+    const sql = read('supabase/rollbacks/20261003_briefings_enabled_default_false.down.sql')
+      .split('\n').filter((l) => !l.trim().startsWith('--')).join('\n');
+    expect(sql).toMatch(/ALTER COLUMN briefings_enabled SET DEFAULT true/);
+    expect(sql).not.toMatch(/\bUPDATE\b/i);
+  });
+
   it('the migration only changes the default, never existing rows', () => {
     const sql = read('supabase/migrations/20261003_briefings_enabled_default_false.sql')
       .split('\n').filter((l) => !l.trim().startsWith('--')).join('\n');
