@@ -122,3 +122,13 @@ describe('military departments go to USASpending as SUB-tier agencies', () => {
     expect(bodies(f)[0].filters.agencies).toEqual([{ type: 'awarding', tier: 'toptier', name: 'Department of Veterans Affairs' }]);
   });
 });
+
+describe('IDV search — ordering end date', () => {
+  it('asks for Last Date to Order and maps it, because End Date is null on a base IDV', async () => {
+    const f = mockFetch(() => ({ results: [{ ...row('SYNIDV0001', 'BASE VEHICLE', 0), 'End Date': null, 'Last Date to Order': '2031-07-31' }] }));
+    const r = await searchIDVContracts({ naicsCode: '541330', searchType: 'idv' });
+    expect(bodies(f)[0].fields).toContain('Last Date to Order');
+    expect(r.contracts[0].endDate).toBe('');
+    expect(r.contracts[0].lastDateToOrder).toBe('2031-07-31');
+  });
+});

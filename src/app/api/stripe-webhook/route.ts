@@ -536,6 +536,11 @@ export async function POST(request: NextRequest) {
       if (teamSubId) {
         try {
           const { provisionPooledOrg, isPoolSchemaMissing } = await import('@/lib/mcp/team-pools');
+          // Team by seats (incl. Mindy Day yearly prices): the seat plan sets the seat limit and
+          // shared allowance, exactly as the invoice.paid path does. Without this, a checkout
+          // that arrived BEFORE invoice.paid provisioned the classic Team defaults (5 seats),
+          // and invoice.paid then found the org and kept them.
+          const { pooledOrgOverridesForPriceIds } = await import('@/lib/billing/team-seat-plans');
           try {
             await provisionPooledOrg({
               subscriptionId: teamSubId,
@@ -543,6 +548,7 @@ export async function POST(request: NextRequest) {
               ownerEmail: email,
               name: session.customer_details?.name ? `${session.customer_details.name}'s team` : undefined,
               planKey: 'team',
+              ...pooledOrgOverridesForPriceIds(lineItems.data.map((li) => li.price?.id)),
             });
           } catch (poolErr) {
             if (!isPoolSchemaMissing(poolErr)) throw poolErr;
@@ -706,6 +712,14 @@ export async function POST(request: NextRequest) {
           const subId = typeof session.subscription === 'string' ? session.subscription : session.subscription.id;
           const sub = await stripe.subscriptions.retrieve(subId);
           if (isMindyAppSubscription(sub)) {
+            // Trial users get 500 Mindy credits once (owner 2026-11-18): the monthly grant only
+            // counts paid subscriptions. Non-fatal: a failed grant never blocks access or email.
+            try {
+              const { grantTrialCredits } = await import('@/lib/mcp/trial-credits');
+              await grantTrialCredits(sub, email);
+            } catch (creditErr) {
+              console.error('[stripe-webhook] trial credits grant failed (non-fatal):', creditErr);
+            }
             const { trialContextFromSubscription, sendTrialStepEmail, firstNameOf } = await import('@/lib/billing/trial-onboarding-emails');
             const ctx = trialContextFromSubscription(sub, email, firstNameOf(customerName));
             if (ctx) {
