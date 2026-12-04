@@ -177,15 +177,17 @@ export const SPEND_PAGE_ROWS = 1000;
 export const SPEND_MAX_PAGES = 50;
 
 /**
- * Current-month LLM spend ($) for a user. 0 on any error (fail-open: a telemetry read never blocks a customer).
- * Every row of the month is summed: the read is paged, because a single PostgREST response stops at 1,000 rows and a
- * heavy user's spend was under-counted (2026-11-25).
+ * Current-month LLM spend for a user, with whether every row was read. Every row of the month is summed: the read is
+ * paged, because a single PostgREST response stops at 1,000 rows and a heavy user's spend was under-counted
+ * (2026-11-25). `complete: false` means a page failed (or the page bound was hit): `usd` is then only what was read,
+ * a LOWER BOUND, never the month's spend (Reviewer B on #2971: it used to return that partial sum, or 0 on a throw,
+ * as if it were the total). NULL cost_usd rows (unpriced models) add nothing: their cost is unknown, not $0.
  */
-export async function getUserMonthSpend(userEmail: string, db: () => ReturnType<typeof sb> = sb): Promise<number> {
+export async function readMonthSpend(userEmail: string, db: () => ReturnType<typeof sb> = sb): Promise<{ usd: number; complete: boolean }> {
+  let usd = 0;
   try {
     const start = new Date();
     const monthStart = `${start.getUTCFullYear()}-${String(start.getUTCMonth() + 1).padStart(2, '0')}-01`;
-    let total = 0;
     for (let page = 0; page < SPEND_MAX_PAGES; page++) {
       const from = page * SPEND_PAGE_ROWS;
       const { data, error } = await db()
@@ -195,13 +197,21 @@ export async function getUserMonthSpend(userEmail: string, db: () => ReturnType<
         .gte('created_at', monthStart)
         .order('created_at', { ascending: true })
         .range(from, from + SPEND_PAGE_ROWS - 1);
-      if (error) return total;
+      if (error) return { usd, complete: false };
       const rows = (data || []) as Array<{ cost_usd?: number | string | null }>;
-      total += rows.reduce((sum, r) => sum + (Number(r.cost_usd) || 0), 0);
-      if (rows.length < SPEND_PAGE_ROWS) break;
+      usd += rows.reduce((sum, r) => sum + (Number(r.cost_usd) || 0), 0); // zero-ok: a NULL cost is unpriced (unknown) and adds nothing to a sum
+      if (rows.length < SPEND_PAGE_ROWS) return { usd, complete: true };
     }
-    return total;
-  } catch { return 0; }
+    return { usd, complete: false }; // page bound hit: more rows may exist
+  } catch {
+    return { usd, complete: false };
+  }
+}
+
+/** Current-month LLM spend ($), or null when it could not be read in full (unknown, never a partial sum or 0). */
+export async function getUserMonthSpend(userEmail: string, db: () => ReturnType<typeof sb> = sb): Promise<number | null> {
+  const r = await readMonthSpend(userEmail, db);
+  return r.complete ? r.usd : null;
 }
 
 // Per-user monthly compute budget on the $149 plan. A user at this much LLM cost
@@ -215,6 +225,11 @@ export async function isUserOverBudget(userEmail?: string | null): Promise<boole
   // Admin, staff and the internal team are never held to the monthly dollar limit (Eric, 2026-11-25).
   const e = userEmail.trim().toLowerCase();
   if (getStaffRole(e) !== 'none' || INTERNAL_TEAM_EMAILS.has(e)) return false;
-  const spend = await getUserMonthSpend(userEmail);
-  return spend >= USER_MONTHLY_LLM_BUDGET_USD;
+  const { usd, complete } = await readMonthSpend(userEmail);
+  // What was read is a lower bound: past the budget is over, read in full or not.
+  if (usd >= USER_MONTHLY_LLM_BUDGET_USD) return true;
+  // Unknown spend FAILS OPEN, by policy: a telemetry read must never downgrade a customer. It is deliberate and
+  // logged, not a silent 0.
+  if (!complete) console.warn('[llm-budget] month spend unreadable; budget cap not applied (fail-open)');
+  return false;
 }
