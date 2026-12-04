@@ -62,6 +62,7 @@ import { createMarkupFilter } from '@/lib/chat/tool-markup-filter';
 import { budgetDowngradeActive, resolvePlannerChain, plannerKey, anthropicSupportsForcedToolChoice, resolveAnswerChain, answerKey, ANSWER_ENDPOINTS, openAiChatParams, type PlannerTarget } from '@/lib/chat/planner-config';
 import { fitMessages, inputBudget, type MsgKind } from '@/lib/chat/token-budget';
 import { stagingModelConfig, STAGING_CONFIG_HEADER } from '@/lib/chat/staging-model-config';
+import { usageDetail, addStepUsage, type StepUsage } from '@/lib/chat/usage-detail';
 import { customerErrorMessage } from '@/lib/chat/customer-errors';
 import { boundToolResult, perResultBudget } from '@/lib/chat/bound-tool-result';
 import {
@@ -1164,7 +1165,7 @@ export async function POST(request: NextRequest) {
         // tool executor (src/lib/chat/chat-tool-executor.ts); the planner is chosen by
         // resolvePlannerChain (gpt-4o default, no untested fallbacks); failures are recorded.
         let toolProvider = ''; let toolModel = '';
-        let toolUsageForCost: { prompt_tokens?: number; completion_tokens?: number } | null = null;
+        let toolUsageForCost: StepUsage | null = null;
         // Per-turn trace (persisted on the assistant message). Ids, names and statuses only:
         // never tool arguments or result bodies.
         const turnTrace: {
@@ -1577,12 +1578,17 @@ export async function POST(request: NextRequest) {
           if (toolOffer.marketResearch) turnTrace.notices.push('intent:market_research');
           // Industry codes the CUSTOMER typed (a planner-chosen code is not passed to find_opportunities).
           const customerTypedCodes = interpretCapabilityNaics(customerAskForContract).typedCodes;
-          const notOfferedThisTurn = new Set(toolOffer.removed);
-          for (const n of toolOffer.removed) turnTrace.notices.push(`tool_not_offered:${n}:${n === SAM_ONLY_TOOL ? 'current_find_uses_three_horizons' : 'open_opportunity_question'}`);
+          // Eval only (#2970 step 2D, preview staging config): the full offered list in its fixed order, so the
+          // planner's prompt prefix is identical across turns. Intent metadata (FMP, open-only, find args) is kept.
+          const fixedToolOrder = staging?.config.fixedToolOrder === true;
+          if (fixedToolOrder) turnTrace.notices.push('staging:fixed_tool_order');
+          const removedThisTurn = fixedToolOrder ? [] : toolOffer.removed;
+          const notOfferedThisTurn = new Set(removedThisTurn);
+          for (const n of removedThisTurn) turnTrace.notices.push(`tool_not_offered:${n}:${n === SAM_ONLY_TOOL ? 'current_find_uses_three_horizons' : 'open_opportunity_question'}`);
           // Document text in the planner (a create_document turn, or a "revise that document" turn): create_document
           // is the only write tool. Removed tools join notOfferedThisTurn, so a planned call to one is refused
           // before execution.
-          let ALL_TOOL_DEFS = toolOffer.defs;
+          let ALL_TOOL_DEFS = fixedToolOrder ? executor.offeredToolDefs() : toolOffer.defs;
           if (plannerDocumentText || revision) {
             const restricted = restrictWritesWhenDocumentText(ALL_TOOL_DEFS, executor.policyFor);
             ALL_TOOL_DEFS = restricted.defs;
@@ -1787,7 +1793,7 @@ export async function POST(request: NextRequest) {
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             const u = (first.json as any)?.usage;
             toolProvider = first.provider; toolModel = first.model;
-            if (u) toolUsageForCost = { prompt_tokens: u.prompt_tokens, completion_tokens: u.completion_tokens };
+            if (u) toolUsageForCost = { prompt_tokens: u.prompt_tokens, completion_tokens: u.completion_tokens, ...usageDetail(u) };
             if (Array.isArray(rawCalls) && rawCalls.length > 0) {
               // Every call gets a stable id so each result pairs with its call.
               const displayOffsets = new Map<string, number>();
@@ -2203,10 +2209,7 @@ export async function POST(request: NextRequest) {
                   // eslint-disable-next-line @typescript-eslint/no-explicit-any
                   const uf = (rf.json as any)?.usage;
                   if (uf) {
-                    toolUsageForCost = {
-                      prompt_tokens: (toolUsageForCost?.prompt_tokens || 0) + (uf.prompt_tokens || 0),
-                      completion_tokens: (toolUsageForCost?.completion_tokens || 0) + (uf.completion_tokens || 0),
-                    };
+                    toolUsageForCost = addStepUsage(toolUsageForCost, uf);
                   }
                   // eslint-disable-next-line @typescript-eslint/no-explicit-any
                   const choiceF = (rf.json as any)?.choices?.[0]?.message;
@@ -2592,10 +2595,7 @@ export async function POST(request: NextRequest) {
                   // eslint-disable-next-line @typescript-eslint/no-explicit-any
                   const u2 = (r2.json as any)?.usage;
                   if (u2) {
-                    toolUsageForCost = {
-                      prompt_tokens: (toolUsageForCost?.prompt_tokens || 0) + (u2.prompt_tokens || 0),
-                      completion_tokens: (toolUsageForCost?.completion_tokens || 0) + (u2.completion_tokens || 0),
-                    };
+                    toolUsageForCost = addStepUsage(toolUsageForCost, u2);
                   }
                   // eslint-disable-next-line @typescript-eslint/no-explicit-any
                   const choice2 = (r2.json as any)?.choices?.[0]?.message;
@@ -2778,7 +2778,8 @@ export async function POST(request: NextRequest) {
           // chunk after the deltas. Without it, a streaming call returns NO usage
           // object, so cost attribution (esp. gpt-4o Chat) would log $0. The extra
           // frame is usage-only (empty choices) and the SSE parser already tolerates it.
-          body: JSON.stringify({ model, messages: msgs, ...openAiChatParams(model, { temperature: TEMPERATURE, maxTokens: MAX_TOKENS }), stream: true, stream_options: { include_usage: true } }),
+          // reasoningEffort: undefined ('none') unless a preview staging config names one (#2970). Answer step only.
+          body: JSON.stringify({ model, messages: msgs, ...openAiChatParams(model, { temperature: TEMPERATURE, maxTokens: MAX_TOKENS, reasoningEffort: staging?.config.answerReasoningEffort }), stream: true, stream_options: { include_usage: true } }),
         });
 
         // B2: explicit answer chain (primary, then supported fallbacks), each provider checked
@@ -2917,7 +2918,7 @@ export async function POST(request: NextRequest) {
         const modelTextStart = assistantContent.length;
         let tokensUsed: number | null = null;
         // Full usage object (prompt/completion split) for cost attribution.
-        let usageForCost: { prompt_tokens?: number; completion_tokens?: number } | null = null;
+        let usageForCost: StepUsage | null = null;
         let answerUsageRecorded = false;
         const recordAnswerUsage = () => {
           if (answerUsageRecorded) return;
@@ -2980,6 +2981,8 @@ export async function POST(request: NextRequest) {
                 usageForCost = {
                   prompt_tokens: parsed.usage.prompt_tokens,
                   completion_tokens: parsed.usage.completion_tokens,
+                  // Trace-only detail (#2970): cached input and reasoning tokens, when the provider reports them.
+                  ...usageDetail(parsed.usage),
                 };
               }
             } catch {
