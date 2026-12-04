@@ -3,6 +3,8 @@
  * staff and the internal team are never held to the monthly dollar limit (Eric, 2026-11-25).
  */
 import { describe, it, expect, vi } from 'vitest';
+const noted = vi.hoisted(() => ({ n: 0 }));
+vi.mock('./budget-fail-open-alert', () => ({ noteBudgetFailOpen: async () => { noted.n++; return 'counted'; } }));
 
 const rows = vi.hoisted(() => ({ all: [] as Array<{ cost_usd: number }>, ranges: [] as Array<[number, number]>, failFrom: null as number | null, throws: false }));
 vi.mock('@supabase/supabase-js', () => ({
@@ -74,6 +76,8 @@ describe('unknown spend is never a partial sum or 0 (Reviewer B on #2971)', () =
     const { isUserOverBudget } = await import('./usage-cost');
     expect(await isUserOverBudget('customer@example.com')).toBe(false);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('fail-open'));
+    await new Promise((r) => setTimeout(r, 0)); await new Promise((r) => setTimeout(r, 0));
+    expect(noted.n).toBeGreaterThan(0); // counted + alert path taken (Reviewer A on #2975)
     warn.mockRestore(); rows.failFrom = null;
   });
 });

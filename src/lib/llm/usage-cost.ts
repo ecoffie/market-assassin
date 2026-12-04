@@ -234,6 +234,10 @@ export async function isUserOverBudget(userEmail?: string | null): Promise<boole
   if (usd >= USER_MONTHLY_LLM_BUDGET_USD) return true;
   // Unknown spend FAILS OPEN, by policy: a telemetry read must never downgrade a customer. It is deliberate and
   // logged, not a silent 0.
-  if (!complete) console.warn('[llm-budget] month spend unreadable; budget cap not applied (fail-open)');
+  if (!complete) {
+    console.warn('[llm-budget] month spend unreadable; budget cap not applied (fail-open)');
+    // Counted + a rate-limited ops alert, so a cap that stops working is noticed (Reviewer A on #2975). Never awaited.
+    void import('./budget-fail-open-alert').then((m) => m.noteBudgetFailOpen()).catch(() => undefined);
+  }
   return false;
 }
