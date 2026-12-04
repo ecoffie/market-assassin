@@ -1,5 +1,6 @@
 'use client';
 
+import NoRefundNote from '@/components/NoRefundNote';
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 
@@ -237,7 +238,7 @@ export default function ProductPageAppSumo({
 
       {/* Product Nav */}
       <div className="border-b border-(--mp-line) bg-(--mp-surface)">
-        <div className="max-w-7xl mx-auto px-6 flex gap-8 items-center">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 pb-3 sm:pb-0 flex flex-wrap gap-x-5 sm:gap-x-8 items-center">
           <a href="#overview" className="py-4 text-sm font-semibold border-b-2 border-(--mp-navy) text-(--mp-navy)">Overview</a>
           <a href="#features" className="py-4 text-(--mp-muted) text-sm font-medium border-b-2 border-transparent hover:border-(--mp-line) hover:text-(--mp-ink)">Features</a>
           <a href="#pricing" className="py-4 text-(--mp-muted) text-sm font-medium border-b-2 border-transparent hover:border-(--mp-line) hover:text-(--mp-ink)">Pricing</a>
@@ -579,6 +580,7 @@ export default function ProductPageAppSumo({
                 {currentPrice === 'FREE' ? 'Get Free Access' : 'Buy now'}
               </a>
             )}
+            {currentPrice !== 'FREE' && <NoRefundNote style={{ margin: '-14px 0 18px' }} />}
 
             {/* Trust Badges */}
             <div className="space-y-3 mb-6">
@@ -587,12 +589,12 @@ export default function ProductPageAppSumo({
                 <span className="text-(--mp-body)">Lifetime access</span>
               </div>
               <div className="flex items-center gap-3 text-sm">
-                <span className="text-lg text-(--mp-navy)">↩</span>
-                <span className="text-(--mp-body)">Refundable up to 30 days</span>
+                <span className="text-lg text-(--mp-navy)">⚡</span>
+                <span className="text-(--mp-body)">Instant access after checkout</span>
               </div>
               <div className="flex items-center gap-3 text-sm">
-                <span className="text-lg text-(--mp-accent)">♥</span>
-                <span className="text-(--mp-body)">Money-back guarantee</span>
+                <span className="text-lg text-(--mp-accent)">🔒</span>
+                <span className="text-(--mp-body)">Secure checkout through Stripe</span>
               </div>
             </div>
 
@@ -627,6 +629,7 @@ export default function ProductPageAppSumo({
                   >
                     Upgrade to {upgradeProduct.title}
                   </a>
+                  <NoRefundNote style={{ margin: '0 0 8px' }} />
                   <Link
                     href={upgradeProduct.linkUrl}
                     className="block w-full text-center py-2 text-sm font-medium text-(--mp-navy) hover:text-(--mp-navy-hover) hover:underline transition-colors"

@@ -108,7 +108,11 @@ vi.mock('@supabase/supabase-js', () => ({
     },
   }),
 }));
-vi.mock('@/lib/cron-self-report', () => ({ reportCronOutcome: vi.fn(async () => {}) }));
+vi.mock('@/lib/cron-self-report', async (importOriginal) => ({
+  // The real HTTP mapping the route answers with (200 / 503 partial / 500).
+  cronOutcomeHttpStatus: (await importOriginal<typeof import('@/lib/cron-self-report')>()).cronOutcomeHttpStatus,
+  reportCronOutcome: vi.fn(async () => {}),
+}));
 vi.mock('@/lib/send-email', () => ({
   sendEmail: vi.fn(async (m: { to: string; subject: string; html: string; text: string }) => { if (state.sendGate) await state.sendGate; state.sends.push(m); return true; }),
 }));
@@ -461,5 +465,57 @@ describe('DELIVERY GUARANTEES — overlapping runs, failure before send, save fa
     expect(c.body.sent).toBe(1);
     expect(forecastEmails()).toHaveLength(2);                              // the documented duplicate — never a silent loss
     expect(state.search!.forecast_seen_through).toBe('2026-09-24T11:00:00.000Z');
+  });
+});
+
+describe('a filter forecasts cannot represent (Marine Corps) — the Forecast half is withheld, never run unfiltered', () => {
+  for (const engine of ['canonical', 'legacy'] as const) {
+    it(`${engine}: no forecast query, no forecast email, coverage says unsupported_filter; Open still evaluated`, async () => {
+      if (engine === 'legacy') delete process.env.SAVED_SEARCH_FORECAST_CANONICAL;
+      state.search = search({ naics: '541611', subAgency: 'Marine Corps', horizons: { open: true, forecast: true } }, engine === 'legacy' ? { forecast_seen_through: null } : {});
+      state.forecasts = [fc('VA', '2026-09-24T02:00:00Z'), fc('DHS', '2026-09-24T03:00:00Z')];
+      const { status, body } = await run();
+      expect(status).toBe(200);
+      expect(state.forecastQueries).toHaveLength(0);
+      expect(forecastEmails()).toHaveLength(0);
+      expect(body.forecastCoverage).toEqual({ unsupported_filter: 1 });
+      expect(body.processed).toBe(1);
+    });
+  }
+
+  it('control: the same search WITHOUT the Marine Corps filter still runs the Forecast half', async () => {
+    state.search = search({ naics: '541611', subAgency: 'DEPT OF THE NAVY', horizons: { open: true, forecast: true } });
+    state.forecasts = [fc('VA', '2026-09-24T02:00:00Z')];
+    const { body } = await run();
+    expect(state.forecastQueries.length).toBeGreaterThan(0);
+    expect(body.forecastCoverage?.unsupported_filter).toBeUndefined();
+  });
+});
+
+// F2 (2026-10-10): a watch saved with the Open chip UNCHECKED was emailed Open listings, because the
+// cron gated Open on `mode === 'open'` alone. Measured on prod: 9 Forecast-only watches, 6 users, 8
+// already carrying sent Open ids. The saved horizon is the instruction — in BOTH engines.
+describe('F2 — a Forecast-only watch never receives Open listings', () => {
+  const FORECAST_ONLY = { naics: '541512', horizons: { open: false, recompete: false, forecast: true } };
+  for (const engine of ['canonical', 'legacy'] as const) {
+    it(`${engine}: only the forecast is emailed; the Open seen list is untouched`, async () => {
+      if (engine === 'legacy') { delete process.env.SAVED_SEARCH_FORECAST_CANONICAL; state.columns = 'absent'; }
+      state.search = search(FORECAST_ONLY, engine === 'legacy' ? { forecast_seen_through: null } : {});
+      state.open = [{ notice_id: 'OPEN-NEW', title: 'Open listing the user did not ask for' }];
+      state.forecasts = [fc('DHS', '2026-09-24T01:00:00Z')];
+      await run();
+      expect(state.sends).toHaveLength(1);
+      expect(state.sends[0].html).not.toContain('Open listing the user did not ask for');
+      expect(state.sends[0].subject).toBe('1 new match in “My market”');
+      const seen = state.updates.map((u) => u.payload.last_seen_notice_ids).find(Boolean) as string[] | undefined;
+      expect(seen ?? []).not.toContain('OPEN-NEW');
+    });
+  }
+
+  it('control: Open checked (or a pre-horizon search) still gets Open', async () => {
+    state.search = search({ naics: '541512', horizons: { open: true, forecast: true } });
+    state.open = [{ notice_id: 'OPEN-OLD', title: 'o' }, { notice_id: 'OPEN-NEW', title: 'Open listing' }];
+    await run();
+    expect(state.sends[0].html).toContain('Open listing');
   });
 });

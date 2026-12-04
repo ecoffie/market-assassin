@@ -9,13 +9,23 @@
  * for 3.5 weeks, because the only enumerator stopped at 8,000 rows of a 9,225-row source.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { runFcoCensus, type FcoCensus } from './fco-census';
+import { runFcoCensus, parseCensusProgress, type FcoCensus, type FcoCensusProgress } from './fco-census';
+import { gatewayWatchState } from './gateway-watch-state';
 import { evaluateFcoWatch, type FcoEvent, type FcoWatchState } from './fco-roster-watch';
 
 export const FCO_SOURCE_KEY = 'forecast_gsa_gateway';
 
 export interface FcoWatchRun {
-  census: Pick<FcoCensus, 'reportedTotal' | 'uniqueRows' | 'uniqueListingIds' | 'maxChanged' | 'fingerprint' | 'complete' | 'pagesFetched' | 'pagesFailed'> & { departments: number };
+  census: Pick<FcoCensus, 'reportedTotal' | 'uniqueRows' | 'uniqueListingIds' | 'maxChanged' | 'fingerprint' | 'complete' | 'pagesFetched' | 'pagesFailed'> & {
+    departments: number;
+    /** Runs this census spans; > 1 means it resumed from stored progress. */
+    runsSpanned: number;
+    censusStartedAt: string | null;
+    /** Page the next run resumes at; null when complete or a new census starts at page 0. */
+    nextPage: number | null;
+    restartReason: string | null;
+    incompleteReason: string | null;
+  };
   events: FcoEvent[];
   heldCanonical: number;
   /** What we actually wrote to the instance row — for an explainable run. */
@@ -42,10 +52,30 @@ export async function countCanonicalGatewayHeld(sb: SupabaseClient): Promise<num
 }
 
 /** Prior observation, stored on the instance row's fingerprint/revision fields. */
-function parsePrevious(row: Record<string, unknown> | null): FcoWatchState | null {
-  const raw = row?.upstream_fingerprint;
+function parseFingerprint(raw: unknown): Record<string, unknown> | null {
   if (typeof raw !== 'string' || !raw.startsWith('{')) return null;
-  try { return JSON.parse(raw) as FcoWatchState; } catch { return null; }
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    return parsed && typeof parsed === 'object' ? parsed as Record<string, unknown> : null;
+  } catch { return null; }
+}
+
+function parsePrevious(row: Record<string, unknown> | null): FcoWatchState | null {
+  const parsed = parseFingerprint(row?.upstream_fingerprint);
+  if (!parsed || !Array.isArray(parsed.departments)) return null;
+  return parsed as unknown as FcoWatchState;
+}
+
+/**
+ * Cross-run census progress stored beside the last good roster.
+ *
+ * ⚠️ The legacy shape `{ resumePage, partial: true }` carried a cursor WITHOUT the rows seen
+ * before it, so a run resuming from it could never reach the reported total — and because it was
+ * only rewritten when a new cursor existed, it was never cleared. It is deliberately IGNORED here
+ * (a new census starts at page 0) and dropped on the next write.
+ */
+function parseCarry(row: Record<string, unknown> | null): FcoCensusProgress | null {
+  return parseCensusProgress(parseFingerprint(row?.upstream_fingerprint)?.census_progress);
 }
 
 export async function runFcoWatch(
@@ -61,7 +91,12 @@ export async function runFcoWatch(
     .maybeSingle();
   if (instErr) throw new Error(instErr.message);
 
-  const census = await runFcoCensus({ concurrency: opts.concurrency, budgetMs: opts.budgetMs });
+  const census = await runFcoCensus({
+    concurrency: opts.concurrency ?? 1,
+    budgetMs: opts.budgetMs,
+    progress: parseCarry(inst as Record<string, unknown> | null),
+    retryBaseMs: 1_000,
+  });
   const heldCanonical = await countCanonicalGatewayHeld(sb);
 
   const result = evaluateFcoWatch({
@@ -84,10 +119,33 @@ export async function runFcoWatch(
     if (result.clocks.lastSourceAdvance) clocks.last_source_advance = result.clocks.lastSourceAdvance;
     // held_population is the VERIFIED canonical count — never an aspirational future number.
     clocks.held_population = heldCanonical;
-    // Behind upstream is CONTENT_STALE, not "current". A successful watch never implies currency.
-    clocks.source_state = heldCanonical < census.uniqueListingIds ? 'content_stale' : 'current';
-  } else if (census.pagesFetched === 0) {
-    clocks.source_state = 'unreachable';
+  }
+  // A page we could read is not unreachable, even when the census is incomplete
+  // (the source throttles and page=1 can repeat page=2). Unreachable only when
+  // nothing was read. current only from gatewayWatchState on a complete census.
+  const watched = gatewayWatchState({
+    pagesFetched: census.pagesFetched,
+    reportedTotal: census.reportedTotal,
+    complete: census.complete,
+    heldCanonical,
+    uniqueListingIds: census.uniqueListingIds,
+  });
+  if (watched) clocks.source_state = watched;
+  if (watched === 'content_stale' && !result.clocks.lastSuccessfulCheck && census.reportedTotal > 0) {
+    clocks.upstream_population = census.reportedTotal;
+  }
+  // Census progress lives beside the last good roster. A partial run must not erase departments,
+  // and EVERY incomplete run rewrites the progress: a stale cursor (legacy `resumePage`/`partial`,
+  // or progress for a census that has since ended or restarted) never survives a run.
+  if (!census.complete) {
+    const prior = parseFingerprint(inst?.upstream_fingerprint);
+    if (prior || census.progress) {
+      const { resumePage: _drop, partial: _partial, census_progress: _progress, ...roster } = prior ?? {};
+      void _drop; void _partial; void _progress;
+      clocks.upstream_fingerprint = JSON.stringify(
+        census.progress ? { ...roster, census_progress: census.progress } : roster,
+      );
+    }
   }
 
   if (!dry) {
@@ -102,6 +160,11 @@ export async function runFcoWatch(
       fingerprint: census.fingerprint, complete: census.complete,
       pagesFetched: census.pagesFetched, pagesFailed: census.pagesFailed,
       departments: census.departments.length,
+      runsSpanned: census.runsSpanned ?? 1,
+      censusStartedAt: census.censusStartedAt ?? null,
+      nextPage: census.progress?.next_page ?? null,
+      restartReason: census.restartReason ?? null,
+      incompleteReason: census.incompleteReason ?? null,
     },
     events: result.events,
     heldCanonical,

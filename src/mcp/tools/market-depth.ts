@@ -44,6 +44,10 @@ export interface MarketDepthToolResult {
   /** null = unknown coverage (population count failed). */
   sample_coverage: number | null;
   capable_in_sample: number;
+  /** Scored firms that are matching contract holders (seeded first). */
+  contract_holders_in_sample: number | null;
+  /** Contract holders among the capable/active scored firms. */
+  capable_contract_holders_in_sample: number | null;
   market_depth_in_sample: number;
   /**
    * met = >=2 found (conclusive at any coverage) · not_met = <2 AND exhaustive ·
@@ -59,6 +63,12 @@ export interface MarketDepthToolResult {
   small_status_n: number;
   small_status_exception: number;
   small_status_unknown: number;
+  /**
+   * Capable-tier firms NOT counted in capable_depth, by reason: not_small_for_naics (SAM says other-than-small for this
+   * NAICS), size_not_stated / size_exception (UNKNOWN — they also block "not_met"), certification_not_current (the
+   * set-aside's certification is expired). Each business carries countsTowardRuleOfTwo + ruleOfTwoExclusion.
+   */
+  rule_of_two_exclusions: Record<string, number> | null;
   /** DEPRECATED. null = could not assess (#1289). false is AMBIGUOUS (DEFECT-9A). */
   rule_of_two_met: boolean | null;
   counts: Record<string, number>;
@@ -132,6 +142,8 @@ export async function assessMarketDepth(input: MarketDepthToolInput): Promise<Ma
     sample_size: res?.sampleSize ?? 0,
     sample_coverage: res?.sampleCoverage ?? null,
     capable_in_sample: res?.capableInSample ?? 0,
+    contract_holders_in_sample: res?.contractHoldersInSample ?? null,
+    capable_contract_holders_in_sample: res?.capableContractHoldersInSample ?? null,
     market_depth_in_sample: res?.marketDepthInSample ?? 0,
     // A degraded lookup is ALSO 'undetermined' — same principle, different cause.
     rule_of_two_determination: res?.ruleOfTwoDetermination ?? 'undetermined',
@@ -142,6 +154,8 @@ export async function assessMarketDepth(input: MarketDepthToolInput): Promise<Ma
     small_status_n: res?.smallStatusN ?? 0,
     small_status_exception: res?.smallStatusException ?? 0,
     small_status_unknown: res?.smallStatusUnknown ?? 0,
+    // null when the engine did not run, never zeros (rule 5).
+    rule_of_two_exclusions: res?.ruleOfTwoExclusions ?? null,
     counts: res?.counts ?? {},
     registered_only_count: res?.registeredOnlyCount ?? 0,
     businesses,
@@ -167,14 +181,14 @@ export async function assessMarketDepth(input: MarketDepthToolInput): Promise<Ma
         : grounded
         // Headline is CAPABLE depth, not raw market_depth (FM-03) — so a "wide but shallow" market
         // (many emerging, 0 capable) reads honestly as NOT met, with the emerging count as context.
-        ? `${capableDepth} CAPABLE small business(es) for NAICS ${naics}${input.set_aside ? ` (${input.set_aside})` : ''}${input.state ? ` in ${input.state}` : ''} → Rule of Two ${res!.ruleOfTwoMet === null ? 'COULD NOT BE ASSESSED (award-history lookup unavailable — do NOT report this as "not met")' : res!.ruleOfTwoMet ? 'MET (set-aside supportable)' : 'NOT met'}.${emergingCount ? ` ${emergingCount} emerging (registered, unproven) — the field is ${capableDepth < 2 && emergingCount >= 2 ? 'WIDE but SHALLOW' : 'developing'}.` : ''} Data as of ${res!.dataAsOf || 'n/a'}.`
+        ? `${capableDepth} CAPABLE small business(es) for NAICS ${naics}${input.set_aside ? ` (${input.set_aside})` : ''}${input.state ? ` in ${input.state}` : ''} → Rule of Two ${res!.ruleOfTwoMet === null ? 'COULD NOT BE ASSESSED (award-history lookup unavailable — do NOT report this as "not met")' : res!.ruleOfTwoMet ? 'MET (set-aside supportable)' : 'NOT met'}.${emergingCount ? ` ${emergingCount} emerging (registered, unproven) — the field is ${capableDepth < 2 && emergingCount >= 2 ? 'WIDE but SHALLOW' : 'developing'}.` : ''}`
         : `No capable small businesses found for NAICS ${naics}${input.set_aside ? ` (${input.set_aside})` : ''}. Rule of Two not met on this data.`,
       how_to_use: grounded
         ? 'Rule of Two = ≥2 CAPABLE small businesses (active_performer + capable) at a fair price → the requirement SHOULD be set aside. It is gated on capable_depth, NOT market_depth — EMERGING firms (registered but no proven performance) never satisfy the Rule of Two, though they show the field is developing. registered_only_count is shown separately and never counts. Use the tiered businesses list (active_performer > capable > emerging) for the memo.'
         : 'No grounded depth; report the Rule of Two as unmet rather than inventing vendors.',
       key_caveats: [
         'A determination is only as current as data_as_of (latest SAM entities sync); verify active registration before relying on it.',
-        'Set-aside eligibility uses SAM certifications: 8(a)/HUBZone are SBA-vetted; WOSB/SDVOSB/VOSB are self-certified — weight accordingly.',
+        'Set-aside eligibility uses SAM certifications. 8(a)/HUBZone can be confirmed from SBA\'s dated record; WOSB/EDWOSB/SDVOSB/VOSB are only listed in SAM here (SBA may certify them, but this data cannot confirm it). Each business carries certificationStatus (current / expired / unknown / not_confirmed) with a note: quote the note. An expired certification is in certificationsExpired, is NOT held, and is not in certifications[]. Never say "self-certified", and never "SBA-certified" without a current record.',
       ],
     };
   }

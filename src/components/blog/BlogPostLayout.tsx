@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import type { BlogPostMeta } from '@/data/blog-posts';
+import { TRIAL_CTA_LABEL } from '@/lib/public-site/trial-cta';
 
 /**
  * Shared chrome for every blog post.
@@ -103,8 +104,8 @@ export function BlogPostLayout({
       </article>
 
       {/* Final CTA card — same offer on every post. Goal: convert the
-          reader who finished the article. "Start free, no credit card"
-          is the wording the landing page uses, so we stay consistent. */}
+          reader who finished the article. The label is the homepage's
+          trial wording (TRIAL_CTA_LABEL): /pricing has no free plan. */}
       <section className="max-w-3xl mx-auto px-4 pb-16">
         <div className="rounded-lg border border-(--mp-line) p-8 md:p-10 text-center bg-(--mp-wash)">
           <h2 className="text-2xl md:text-3xl font-bold text-(--mp-ink) mb-3 font-(family-name:--mp-font-serif)">
@@ -115,13 +116,13 @@ export function BlogPostLayout({
             to your business — every morning, before your first coffee.
           </p>
           <Link
-            href="/signup"
+            href="/pricing"
             className="inline-block px-8 py-3 bg-white hover:bg-(--mp-wash) text-(--mp-navy) font-bold rounded-lg transition-colors"
           >
-            Start Free — No Credit Card
+            {TRIAL_CTA_LABEL}
           </Link>
           <p className="text-xs text-(--mp-muted) mt-4">
-            Free forever plan. Upgrade to Pro ($149/mo) when you&apos;re ready.
+            Pro ($149/mo) or Team. No charge for 14 days. Cancel anytime.
           </p>
         </div>
       </section>
@@ -173,10 +174,10 @@ export function BlogPostLayout({
             </Link>
             <span className="mx-3">·</span>
             <a
-              href="mailto:hello@getmindy.ai"
+              href="mailto:admin@getmindy.ai"
               className="text-(--mp-muted) hover:text-(--mp-ink) transition"
             >
-              hello@getmindy.ai
+              admin@getmindy.ai
             </a>
           </p>
           <p className="text-(--mp-body) text-xs mt-2 italic">
