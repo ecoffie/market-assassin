@@ -9,38 +9,62 @@
 import { getStaffRole, INTERNAL_TEAM_EMAILS } from '@/lib/access/staff-role';
 import { createClient } from '@supabase/supabase-js';
 
-type TokenUsage = { prompt_tokens?: number; completion_tokens?: number };
+import { normalizeUsage, type TokenUsage } from './usage-normalize';
+export { normalizeUsage, addUsage, type TokenUsage } from './usage-normalize';
 
-// $ per 1M tokens [input, output]. Keyed by model substring (matched loosely).
-// GPT-6 family (OpenAI pricing, 2026-11-14). These MUST be priced: an unpriced model costs $0 here,
-// which silently disables the per-user budget cap and zeroes the cost dashboard for that model.
-const MODEL_PRICES: Array<{ match: RegExp; in: number; out: number }> = [
-  { match: /gpt-6(\.\d+)?-astra/i,      in: 10.0, out: 50.0 },
-  { match: /gpt-6(\.\d+)?-sol/i,        in: 2.00, out: 10.0 },
-  { match: /gpt-6(\.\d+)?-terra/i,      in: 1.00, out: 5.00 },
-  { match: /gpt-6(\.\d+)?-luna/i,       in: 0.10, out: 0.50 },
-  { match: /gpt-oss-120b/i,              in: 0.15, out: 0.60 },
-  { match: /gpt-4o-mini|gpt-4\.1-mini/i, in: 0.15, out: 0.60 },
-  { match: /gpt-4o|gpt-4\.1\b/i,         in: 2.50, out: 10.0 },
-  // Current Claude list prices (Claude API models reference, checked 2026-11-25). Specific families first:
-  // the old catch-alls priced Opus 5.5 at 3.75x and Sonnet 5.x at 1.5x, which overstated Claude turns.
-  { match: /claude-opus-5-5/i,           in: 4.00, out: 20.0 },
-  { match: /claude-opus-5\b/i,           in: 5.00, out: 25.0 },
-  { match: /claude-sonnet-5/i,           in: 2.00, out: 10.0 },
-  { match: /claude.*opus/i,              in: 15.0, out: 75.0 },
-  { match: /claude.*sonnet/i,            in: 3.00, out: 15.0 },
-  { match: /claude.*haiku/i,             in: 0.80, out: 4.00 },
-  { match: /llama.*70b|groq.*70/i,       in: 0.59, out: 0.79 },
-  { match: /llama.*8b|groq.*8/i,         in: 0.05, out: 0.08 },
-  { match: /grok/i,                      in: 2.00, out: 10.0 },
+// $ per 1M tokens: in, cached-in (cache read), out. Keyed by model substring (first match wins, so specific
+// families come first). An unpriced model costs $0 here, which silently disables the per-user budget cap
+// and zeroes the cost dashboard for that model, so every routable model must be listed.
+// Sources:
+//   OpenAI  developers.openai.com/api/docs/pricing (Standard tier, read 2026-12-04).
+//   Claude  Claude API models reference (cached 2026-11-03). Cache reads are 0.1x input except Opus 5.5 /
+//           Sonnet 5.5 (0.05x) and Fable 5.1 / 5.2 (0.025x); cache writes 1.25x (5m) and 2x (1h) on every model.
+const MODEL_PRICES: Array<{ match: RegExp; in: number; cachedIn: number; out: number }> = [
+  { match: /gpt-6(\.\d+)?-astra/i,      in: 10.0, cachedIn: 1.00,  out: 50.0 },
+  { match: /gpt-6(\.\d+)?-sol/i,        in: 2.00, cachedIn: 0.20,  out: 10.0 },
+  { match: /gpt-6(\.\d+)?-terra/i,      in: 1.00, cachedIn: 0.05,  out: 5.00 },
+  { match: /gpt-6(\.\d+)?-luna/i,       in: 0.10, cachedIn: 0.01,  out: 0.50 },
+  // Groq's page lists no cached price for GPT-OSS: cached input is priced as input (never under-counted).
+  { match: /gpt-oss-120b/i,              in: 0.15, cachedIn: 0.15,  out: 0.60 },
+  // gpt-4.1-mini was priced as gpt-4o-mini here (0.15/0.60); OpenAI lists 0.40/1.60.
+  { match: /gpt-4\.1-mini/i,             in: 0.40, cachedIn: 0.10,  out: 1.60 },
+  { match: /gpt-4o-mini/i,               in: 0.15, cachedIn: 0.075, out: 0.60 },
+  // gpt-4.1 was priced as gpt-4o here (2.50/10); OpenAI lists 2.00/8.00.
+  { match: /gpt-4\.1\b/i,                in: 2.00, cachedIn: 0.50,  out: 8.00 },
+  { match: /gpt-4o/i,                    in: 2.50, cachedIn: 1.25,  out: 10.0 },
+  { match: /claude-fable-5-2|claude-mythos-5-2/i, in: 8.00, cachedIn: 0.20, out: 40.0 },
+  { match: /claude-(fable|mythos)-5(-1)?\b/i,     in: 10.0, cachedIn: 0.25, out: 50.0 },
+  { match: /claude-opus-5-5/i,           in: 4.00, cachedIn: 0.20,  out: 20.0 },
+  { match: /claude-opus-5\b/i,           in: 5.00, cachedIn: 0.50,  out: 25.0 },
+  { match: /claude-opus-4-[678]/i,       in: 5.00, cachedIn: 0.50,  out: 25.0 },
+  { match: /claude-sonnet-5-5/i,         in: 2.00, cachedIn: 0.10,  out: 10.0 },
+  { match: /claude-sonnet-5\b/i,         in: 2.00, cachedIn: 0.20,  out: 10.0 },
+  { match: /claude-haiku-5-5/i,          in: 0.10, cachedIn: 0.01,  out: 0.50 },
+  // Haiku 4.5 (callLLM's default Claude model) was priced at Haiku 3.5's 0.80/4.00 here; it is 1.00/5.00.
+  { match: /claude-haiku-4-5/i,          in: 1.00, cachedIn: 0.10,  out: 5.00 },
+  { match: /claude.*opus/i,              in: 15.0, cachedIn: 1.50,  out: 75.0 },
+  { match: /claude.*sonnet/i,            in: 3.00, cachedIn: 0.30,  out: 15.0 },
+  { match: /claude.*haiku/i,             in: 0.80, cachedIn: 0.08,  out: 4.00 },
+  { match: /llama.*70b|groq.*70/i,       in: 0.59, cachedIn: 0.59,  out: 0.79 },
+  { match: /llama.*8b|groq.*8/i,         in: 0.05, cachedIn: 0.05,  out: 0.08 },
+  { match: /grok/i,                      in: 2.00, cachedIn: 2.00,  out: 10.0 },
 ];
 
-/** Compute the $ cost of a call from its model + token usage. */
+/**
+ * The $ cost of a call from its model + normalized usage. Cache reads are billed at the cache-read price,
+ * cache writes at 1.25x (5-minute) or 2x (1-hour) input, the rest of the prompt at the input price, and all
+ * output (reasoning included: it is inside completion_tokens) at the output price.
+ */
 export function costOf(model: string | undefined, usage: TokenUsage | undefined): number {
   if (!model || !usage) return 0;
   const price = MODEL_PRICES.find(p => p.match.test(model));
   if (!price) return 0;
-  const pIn = (usage.prompt_tokens || 0) / 1e6 * price.in;
+  const prompt = usage.prompt_tokens || 0;
+  const read = Math.min(usage.cached_input_tokens || 0, prompt);
+  const write = Math.min(usage.cache_write_tokens || 0, prompt - read);
+  const write1h = Math.min(usage.cache_write_1h_tokens || 0, write);
+  const plain = prompt - read - write;
+  const pIn = (plain * price.in + read * price.cachedIn + (write - write1h) * price.in * 1.25 + write1h * price.in * 2) / 1e6;
   const pOut = (usage.completion_tokens || 0) / 1e6 * price.out;
   return Number((pIn + pOut).toFixed(5));
 }
@@ -49,27 +73,65 @@ function sb() {
   return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
 }
 
-/** Fire-and-forget: log one LLM call's usage + cost. Never throws. */
-export async function recordLlmUsage(params: {
+/** The usage row, legacy columns first. Exported for tests. */
+export function usageRow(params: RecordLlmUsageParams): { legacy: Record<string, unknown>; extended: Record<string, unknown> } {
+  // Normalized here too, so a caller that passes a provider's raw usage object still logs it correctly.
+  const u = normalizeUsage(params.usage);
+  const cost = params.costUsd != null && Number.isFinite(params.costUsd) ? Number(params.costUsd.toFixed(5)) : costOf(params.model, u);
+  const legacy = {
+    user_email: params.userEmail || null,
+    tool: params.tool,
+    job: params.job || null,
+    provider: params.provider || null,
+    model: params.model || null,
+    prompt_tokens: u?.prompt_tokens || 0,
+    completion_tokens: u?.completion_tokens || 0,
+    cost_usd: cost,
+  };
+  // New columns (20261204_llm_usage_cache_reasoning_tokens.sql). null = the provider did not report it.
+  const extended = {
+    ...legacy,
+    cached_input_tokens: u?.cached_input_tokens ?? null,
+    cache_write_tokens: u?.cache_write_tokens ?? null,
+    reasoning_tokens: u?.reasoning_tokens ?? null,
+    billed_units: params.billedUnits ?? null,
+    billed_unit: params.billedUnit ?? null,
+  };
+  return { legacy, extended };
+}
+
+export type RecordLlmUsageParams = {
   userEmail?: string | null;
   tool: string;
   job?: string;
   provider?: string;
   model?: string;
-  usage?: TokenUsage;
-}): Promise<void> {
+  /** Normalized usage, or a provider's raw usage object (normalizeUsage detects OpenAI vs Anthropic). */
+  usage?: TokenUsage | object;
+  /** For calls not billed per token (Whisper per minute, Perplexity per request): the computed $ cost. */
+  costUsd?: number;
+  /** The non-token billing quantity and its unit, e.g. 42.5 'audio_second' or 1 'request'. */
+  billedUnits?: number;
+  billedUnit?: string;
+};
+
+/** A PostgREST error that means "this column is not in the table yet" (the migration is not applied). */
+function isMissingColumn(err: { code?: string; message?: string } | null | undefined): boolean {
+  if (!err) return false;
+  return err.code === 'PGRST204' || err.code === '42703' || /column .* (does not exist|of relation)|could not find the '.*' column/i.test(err.message || '');
+}
+
+/**
+ * Fire-and-forget: log one LLM call's usage + cost. Never throws.
+ * Until the column migration is applied, the extended row is refused as a missing column and the legacy row
+ * is written instead, so logging never stops and cost_usd is correct either way.
+ */
+export async function recordLlmUsage(params: RecordLlmUsageParams, db: () => ReturnType<typeof sb> = sb): Promise<void> {
   try {
-    const cost = costOf(params.model, params.usage);
-    await sb().from('llm_usage_log').insert({
-      user_email: params.userEmail || null,
-      tool: params.tool,
-      job: params.job || null,
-      provider: params.provider || null,
-      model: params.model || null,
-      prompt_tokens: params.usage?.prompt_tokens || 0,
-      completion_tokens: params.usage?.completion_tokens || 0,
-      cost_usd: cost,
-    });
+    const { legacy, extended } = usageRow(params);
+    const client = db();
+    const r = await client.from('llm_usage_log').insert(extended);
+    if (r?.error && isMissingColumn(r.error)) await client.from('llm_usage_log').insert(legacy);
   } catch { /* telemetry must never break the request */ }
 }
 
