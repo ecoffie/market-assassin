@@ -29,11 +29,11 @@ the code is actually fine. This ledger is the source of truth for "is fix X stil
 
 ---
 
-## 2026-10-03 — C-5: surfaces say when email alerts are off
+## 2026-10-03 — N-1: an agency acronym never becomes a state
 
 | Date | Area | Fix | Proof anchor | Verified | Status |
 |---|---|---|---|---|---|
-| 2026-10-03 | Map settings drawer + Market Research / alert state | 8,674 users have alerts_enabled false with a daily/weekly frequency still stored. The Map settings drawer highlighted that frequency as if they were being emailed, and Market Research's "Save to profile" confirmed "Saved — your daily alerts now track X" (false for them, and "daily" was hardcoded). The drawer now shows "Email alerts are off" with an explicit Turn alerts on (the only path that sends alertsEnabled true; C-2's invariant that an unrelated save never re-enables is kept, and a move off a stored Paused shows it will turn on, mirroring resolveAlertsEnabledWrite). Market Research copy goes through `alert-state-copy.ts`: a delivery claim only when alerts are known on; off says so; unknown claims nothing. | `export function profileSavedMessage(` → `src/lib/alerts/alert-state-copy.ts` | `settings-drawer-alerts-off.unit.test.ts` runs the real drawer HTML+JS in jsdom, 5 cases (5 red on origin/main); `alert-state-copy.unit.test.ts` 3 cases; alerts + drawer suites 193/193; tsc clean | Draft PR, not merged |
+| 2026-10-03 | Profile from text (onboarding + coach seeding) | The shared text-to-profile engine counted any capitalized two-letter state code as a place, so "VA medical centers" (Veterans Affairs) seeded location_states VA (Virginia); IN, OR, OK, ME, PA, HI, DE, LA are words and acronyms too. A state code now counts only inside an explicit place phrase: an address ("Norfolk, VA 23511", the word before the comma must be a Capitalized place word, not an all-caps acronym or an organisation word such as Affairs), a list of two or more codes ("DC, MD, VA", "DC/MD/VA") or "based/located/headquartered in" plus the code. Full state names are unchanged. No backfill of existing profiles. | `function detectStateCodes(text: string)` → `src/lib/market/profile-from-text.ts` | `profile-from-text-states.unit.test.ts` 16 cases: 7 red on origin/main, all green after; market + mindy suites 486/486 | Draft PR, not merged |
 
 ## 2026-11-30 — SAM entity slices land when a page repeats a UEI
 
