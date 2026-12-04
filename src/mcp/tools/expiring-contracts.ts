@@ -33,6 +33,15 @@ import {
  */
 export const COMPETITION_LOOKUP_CAP = 50;
 
+/**
+ * Default page size when the caller names no limit (Ask Mindy Backend Spec, Nov 21 2026: "default to a
+ * summary plus the top 25 rows; page the rest"). Measured 2026-11-21 with production-shaped rows: the old
+ * 50-row default returned 74–107K characters of text and limit=200 returned 292–355K (about 1,470 per row),
+ * before the hosted transport repeats the result as structuredContent. An explicit limit (max 200) is
+ * still honoured: Ask Mindy chat fetches the whole matched set on purpose and renders its own pages.
+ */
+export const EXPIRING_DEFAULT_PAGE_SIZE = 25;
+
 /** An order under a vehicle, listed at top level so an in-window order is never only nested. */
 /**
  * How the CURRENT award was competed, from that award's own USASpending record (competition-facts.ts).
@@ -234,6 +243,8 @@ export interface ExpiringContractsToolInput {
    */
   eligible_set_asides?: string[];
   limit?: number;
+  /** 0-based index of the first matched record (paging). Use _meta.page.next_offset to continue. */
+  offset?: number;
   /** "One or two offers last time": keep contracts whose recorded or looked-up offer count is 1..max_offers. */
   max_offers?: number;
   /** "Sole source / no competition last time": keep contracts recorded or looked up as not competed. */
@@ -299,6 +310,11 @@ export interface ExpiringContractsToolResult {
     window?: { after: string; through: string; as_of: string; months: number };
     /** Set when more rows matched than were returned. */
     incomplete_reason?: string;
+    /**
+     * Paging over the matched DB records (before rollup). `next_offset` is null on the last page.
+     * `total` is the matched count (an upper bound by at most a few collapsed duplicates).
+     */
+    page?: { offset: number; limit: number; returned: number; total: number; has_more: boolean; next_offset: number | null };
     result_state?: 'filter_not_applied';
     /**
      * Competition lookup coverage (only when the caller asked for it). checked = rows looked up; not_checked = rows
@@ -373,6 +389,8 @@ export async function expiringContracts(
       },
     };
   }
+  const pageLimit = Math.min(Math.max(Math.floor(Number(input.limit) || EXPIRING_DEFAULT_PAGE_SIZE), 1), 200);
+  const pageOffset = Math.max(Math.floor(Number(input.offset) || 0), 0);
   const res = await queryExpiringContracts({
     naicsCodes: naicsArg.codes.length ? naicsArg.codes : undefined,
     agency: input.agency,
@@ -383,7 +401,8 @@ export async function expiringContracts(
     maxValue: input.max_value,
     likelihood: input.likelihood,
     eligibleSetAsides: input.eligible_set_asides,
-    limit: input.limit,
+    limit: pageLimit,
+    offset: pageOffset,
     // Search depth: with competition on, rank the WHOLE filtered set on stored signals and bring the top rows in.
     ...(deps.competition ? { competitionPool: { rank: (rows: PoolRow[]) => orderLookupCandidates(rows, input.eligible_set_asides, intentKey), top: COMPETITION_LOOKUP_CAP } } : {}),
   });
@@ -504,9 +523,15 @@ export async function expiringContracts(
   if (intentFilter.max_offers) applied.max_offers = intentFilter.max_offers;
   if (intentFilter.competition) applied.competition = intentFilter.competition;
   if (input.max_offers !== undefined && !intentFilter.max_offers) ignored.push({ arg: 'max_offers', value: String(input.max_offers), reason: 'invalid_value', detail: 'a whole number from 1 to 10' });
-  const rowsReturned = res.contracts.length;
-  const incomplete = !res.degraded && res.total > rowsReturned
-    ? `returned ${rowsReturned} of ${res.total} matching records (row limit); raise limit (max 200) or narrow the filters before saying this is the full list`
+  // Advance by the rows taken from the requested page; pooled top-ranked rows (page 1 only) are extra.
+  const rowsReturned = res.page_returned ?? res.contracts.length;
+  // Advance by RAW rows consumed (collapsed twins count), never by rows shown: `total` and `offset`
+  // index raw records, so advancing by the deduplicated count would repeat rows on the next page.
+  const rawConsumed = res.page_consumed ?? rowsReturned;
+  const hasMore = !res.degraded && res.total > pageOffset + rawConsumed;
+  const nextOffset = hasMore ? pageOffset + rawConsumed : null;
+  const incomplete = hasMore
+    ? `returned records ${pageOffset + 1}-${pageOffset + rawConsumed} of ${res.total} matching; call again with offset=${nextOffset} for the next page, or narrow the filters, before saying this is the full list`
     : undefined;
   const result: ExpiringContractsToolResult = {
     queried,
@@ -531,6 +556,9 @@ export async function expiringContracts(
       ignored_args: ignored,
       ...(res.window ? { window: res.window } : {}),
       ...(incomplete ? { incomplete_reason: incomplete } : {}),
+      ...(!res.degraded ? {
+        page: { offset: pageOffset, limit: pageLimit, returned: rowsReturned, total: res.total, has_more: hasMore, next_offset: nextOffset },
+      } : {}),
       ...(competitionMeta ? { competition: competitionMeta } : {}),
     },
   };
