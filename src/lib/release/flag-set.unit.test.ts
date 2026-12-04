@@ -68,12 +68,12 @@ describe('setFlag', () => {
   });
 });
 
-describe('production is human-only (Reviewer B #1)', () => {
-  it('refuses production with no TTY (an agent or CI), even with an --approval; nothing is listed, added or recorded', async () => {
+describe('production type-back is an accident guard (Reviewer B #1, Reviewer A #1)', () => {
+  it('refuses production with no TTY, even with an --approval; nothing is listed, added or recorded', async () => {
     const { d, ledger } = deps({ tty: 'no-tty' });
     const r = await setFlag(REQ, d);
     expect(r.ok).toBe(false);
-    expect(r.lines[0]).toMatch(/production needs a human at a terminal[\s\S]*Eric or a named human operator only/);
+    expect(r.lines[0]).toMatch(/production needs the variable name typed back at a terminal[\s\S]*accident guard, not an access control/);
     expect(d.add).not.toHaveBeenCalled();
     expect(ledger).toEqual([]);
   });
@@ -102,9 +102,17 @@ describe('production is human-only (Reviewer B #1)', () => {
     expect(src).toMatch(/try \{ fd = openSync\('\/dev\/tty', 'r\+'\); \} catch \{ return 'no-tty'; \}/);
     expect(src).toMatch(/confirmProduction: async \(n, env\) => confirmAtTty\(n, env\)/);
   });
-  it('docs mark production use as Eric / human-operator only', () => {
+  it('docs say who changes production, and call the type-back an accident guard enforced by credentials', () => {
     const doc = readFileSync(join(process.cwd(), 'docs/agents/verification.md'), 'utf8');
-    expect(doc).toMatch(/flag-set\.ts[^\n]*Production: Eric or a named human operator only[^\n]*agents may use `preview` and `development`/);
+    expect(doc).toMatch(/flag-set\.ts[^\n]*Production is changed by Eric or a named human operator[^\n]*accident guard[^\n]*not an access control[^\n]*production-capable Vercel credentials out of agent environments/);
+  });
+  it('no file claims the TTY check stops an agent (a pseudo-terminal passes it: Reviewer A #1)', () => {
+    const files = ['scripts/release/flag-set.ts', 'src/lib/release/flag-set.ts', 'docs/agents/verification.md', 'docs/ops/flag-ledger.md'];
+    for (const f of files) {
+      const text = readFileSync(join(process.cwd(), f), 'utf8');
+      expect(text, f).not.toMatch(/human[- ]only|by construction|named human operator only|needs a human at a terminal/i);
+      expect(text, f).toMatch(/accident guard/i);
+    }
   });
 });
 

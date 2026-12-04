@@ -10,8 +10,11 @@
  * goes to `vercel env add` on stdin, never on the command line. Appends a public-safe line to docs/ops/flag-ledger.md.
  * NEVER redeploys: production picks the change up on its next build, which needs Eric's explicit OK.
  *
- * PRODUCTION IS HUMAN-ONLY: with --env production the script opens /dev/tty (not stdin, so --secret's pipe still works)
- * and the operator must type the variable name back. With no terminal (an agent session, CI) it refuses.
+ * PRODUCTION TYPE-BACK (an accident guard, NOT an access control): with --env production the script opens /dev/tty (not
+ * stdin, so --secret's pipe still works) and the variable name must be typed back; with no terminal it refuses. Any
+ * process can get a pseudo-terminal and pass this, so it only catches a mistyped --env. CLAUDE.md's never-list (agents
+ * never change production env vars) is enforced by keeping production-capable Vercel credentials out of agent
+ * environments.
  */
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, closeSync, existsSync, openSync, readFileSync, readSync, writeFileSync, writeSync } from 'node:fs';

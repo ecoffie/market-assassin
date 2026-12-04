@@ -11,9 +11,11 @@
  *   - the name is not UPPER_SNAKE_CASE, or --approval is missing / names an email address (the ledger is in a PUBLIC repo);
  *   - the variable already exists in that environment, unless --replace;
  *   - the value is '*' for any *_ALLOWLIST / *_ACCOUNTS variable, unless --allow-star.
- *   - --env production and no human confirms at a terminal: the runner opens /dev/tty and the operator must type the
- *     variable name back. No TTY (an agent, CI, a piped session) = refused by construction. --approval alone is never
- *     enough for production (CLAUDE.md: agents never change production env vars or flags).
+ *   - --env production and the variable name is not typed back at a terminal: the runner opens /dev/tty and the operator
+ *     must type the name back; with no terminal it refuses. This is an ACCIDENT GUARD against a mistyped --env, not an
+ *     access control: any process can get a pseudo-terminal (e.g. `script`) and pass it. CLAUDE.md's never-list (agents
+ *     never change production env vars or flags) is enforced by keeping production-capable Vercel credentials out of
+ *     agent environments, not by this script. --approval alone is never enough for production.
  * Never redeploys. Reports that the change is NOT live until the next build of that environment.
  * --replace prefers the CLI's in-place `vercel env update`; when the CLI has no update command it falls back to rm then
  * add, and if the add fails after the rm, it prints REMOVED, NOT RE-ADDED and writes that state to the ledger.
@@ -54,8 +56,9 @@ export interface FlagDeps {
   /** Variable names present in `env`: `vercel env ls <env> --format json` first, text parsing only as a fallback. */
   listNames(env: Env): Listing;
   /**
-   * Production only: ask the human at the terminal (/dev/tty, not stdin) to type `name` back.
-   * 'no-tty' when no terminal can be opened (agents, CI); 'mismatch' when the typed text differs.
+   * Production only: ask at the terminal (/dev/tty, not stdin) for `name` to be typed back. An accident guard, not an
+   * access control (a pseudo-terminal passes it). 'no-tty' when no terminal can be opened; 'mismatch' when the typed
+   * text differs.
    */
   confirmProduction(name: string, env: Env): Promise<Confirmation>;
   /** In-place `vercel env update NAME env`, value on stdin. 'unsupported' when the CLI has no update command; throws on a real failure. */
@@ -119,7 +122,7 @@ export async function setFlag(req: FlagRequest, deps: FlagDeps): Promise<FlagRes
 
   if (req.env === 'production') {
     const c = await deps.confirmProduction(req.name, req.env);
-    if (c === 'no-tty') return { ok: false, lines: ['✗ production needs a human at a terminal: no TTY could be opened, so nothing was changed. Production env vars are set by Eric or a named human operator only (CLAUDE.md); agents may use preview and development.'] };
+    if (c === 'no-tty') return { ok: false, lines: ['✗ production needs the variable name typed back at a terminal: no TTY could be opened, so nothing was changed. Production env vars are changed by Eric or a named human operator (CLAUDE.md never-list); agents use preview and development. This check is an accident guard, not an access control.'] };
     if (c !== 'confirmed') return { ok: false, lines: [`✗ confirmation did not match ${req.name}; nothing was changed`] };
   }
 
@@ -171,7 +174,9 @@ export const LEDGER_HEADER = `# Flag ledger
 
 Every Vercel environment-variable change made with \`scripts/release/flag-set.ts\`. **This file is public**: values are
 recorded only for booleans and small integers; lists are a count, and secrets and free text are never written.
-Production changes are made by Eric or a named human operator only (the script asks for terminal confirmation).
+Production changes are Eric's or a named human operator's (CLAUDE.md never-list). The script's terminal type-back is an
+accident guard, not an access control: the never-list is enforced by keeping production-capable Vercel credentials
+out of agent environments.
 Approvals cite references (PR, verdict, message link), never people other than Eric. A \`REMOVED, NOT RE-ADDED\` row means
 a \`--replace\` lost the variable and it must be re-added; \`UNCONFIRMED\` means the CLI reported success but the listing did
 not show the variable.
