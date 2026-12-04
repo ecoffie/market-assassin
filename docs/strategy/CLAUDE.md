@@ -34,7 +34,7 @@ cd /Users/ericcoffie/govcon-funnels && npm run dev
 ### 2. Market Assassin (Dev/Staging Tools)
 **Location:** `./market-assassin` (subfolder)
 **Purpose:** Development environment for GovCon tools
-**Has its own CLAUDE.md:** Yes - see `./market-assassin/CLAUDE.md`
+**Has its own CLAUDE.md:** Yes - see `./market-assassin/CLAUDE.md` (planned)
 
 **Current ops notes (April 25, 2026):**
 - Weekly alerts use a cache-backed Sunday/Monday batch window in `market-assassin/vercel.json`.
@@ -83,7 +83,7 @@ cd /Users/ericcoffie/govcon-shop && npm run dev
 
 ## Tool Development Roadmap
 
-**See:** [`market-assassin/TOOL-BUILD.md`](./market-assassin/TOOL-BUILD.md)
+**See:** [`market-assassin/TOOL-BUILD.md`](./market-assassin/TOOL-BUILD.md) (planned)
 
 Comprehensive feature list and development priorities for all GovCon tools:
 - Federal Market Assassin enhancements

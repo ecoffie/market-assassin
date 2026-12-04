@@ -44,7 +44,6 @@
     "src/lib/learn",
     "src/app/mcp/page.tsx",
     "src/app/mcp/mcp-console.tsx",
-    "src/app/mcp/public-ui.tsx",
     "src/app/mcp/about",
     "src/app/mcp/pricing",
     "src/app/mcp/tools",
@@ -85,7 +84,12 @@
     "src/app/mdeat",
     "src/app/lazy-contractors-blueprint",
     "src/app/jobs",
-    "src/app/course"
+    "src/app/course",
+    "src/app/features",
+    "src/app/ambassadors",
+    "src/app/customers",
+    "src/app/roadmap",
+    "src/app/event-action-plan"
   ],
   "runtimeRoutes": [
     "/today",
@@ -171,7 +175,18 @@
     "/ncmbc",
     "/mdeat",
     "/lazy-contractors-blueprint",
-    "/lazy-contractors-blueprint/claim"
+    "/lazy-contractors-blueprint/claim",
+    "/features/opportunity-map",
+    "/features/mindy-in-your-ai",
+    "/features/recompetes",
+    "/features/forecasts",
+    "/features/players",
+    "/features/market-research",
+    "/features/bid-with-confidence",
+    "/ambassadors",
+    "/customers",
+    "/roadmap",
+    "/event-action-plan"
   ],
   "parityRoutes": [
     "/today",

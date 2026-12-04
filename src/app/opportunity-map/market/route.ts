@@ -19,7 +19,8 @@
  * Chrome MIRRORS opportunity-map/saved/route.ts (which mirrors favorites, which mirrors the map
  * ZHEAD/ZRAIL). Keep them in sync. The account avatar is shared verbatim via ./account-menu.
  */
-import { NextResponse } from 'next/server';
+import { NextResponse, type NextRequest } from 'next/server';
+import { SUBPAGE_APP_SHELL_CSS, applyAppShell, isAppShellRequest } from '../app-shell';
 import { LOGIN_MODAL_CSS, LOGIN_MODAL_HTML, LOGIN_MODAL_JS } from '../login-modal';
 import { MAPS_HOME_PATH } from '@/lib/mindy/maps-home';
 import { ACCOUNT_MENU_CSS, ACCOUNT_MENU_HTML, ACCOUNT_MENU_JS } from '../account-menu';
@@ -52,7 +53,7 @@ const HUB_AGENCIES_JSON = JSON.stringify(TOP_AGENCIES);
 const HUB_NAICS_JSON = JSON.stringify(TOP_NAICS.map((n) => ({ ...n, valueLabel: fmtV(n.value) })));
 void fmtB; // (agency budgets are pre-formatted client-side below)
 
-const PAGE = `<!DOCTYPE html><html lang="en"><head>
+const PAGE = `<!DOCTYPE html><html lang="en" class="mindy-map"><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Market research — Mindy</title>
 <style>
@@ -165,8 +166,11 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
   .hubhd{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:12px}
   .hubhd h2{font:800 18px Inter,sans-serif;letter-spacing:-.01em}
   .hubhd a{font:700 13px Inter,sans-serif;color:var(--jan);text-decoration:none}.hubhd a:hover{text-decoration:underline}
-  .hubgrid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
-  @media(max-width:640px){.hubgrid{grid-template-columns:1fr}}
+  /* minmax(0,1fr), not 1fr: a plain 1fr track can't shrink below its min-content, and each row's
+     title is nowrap, so the longest agency / industry name set the column width and pushed the page
+     to 1046px on a 390px phone (amounts off-screen). With 0 as the floor the existing ellipsis works. */
+  .hubgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+  @media(max-width:640px){.hubgrid{grid-template-columns:minmax(0,1fr)}}
   .hubrow{display:flex;align-items:center;justify-content:space-between;gap:12px;border:1px solid var(--line);border-radius:11px;background:#fff;padding:13px 15px;text-decoration:none;transition:border-color .14s,box-shadow .14s}
   .hubrow:hover{border-color:#c4cfda;box-shadow:0 3px 12px -5px rgba(16,24,40,.16)}
   .hubrow .l{min-width:0}
@@ -198,6 +202,7 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
   <a href="/opportunity-map/saved" title="Watchlist — saved searches &amp; new matches"><svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9z"/><path d="M13.7 21a2 2 0 01-3.4 0"/></svg><span>Watchlist</span></a>
   <a href="/opportunity-map/favorites" title="Saved — opportunities you hearted"><svg viewBox="0 0 24 24"><path d="M12 21C5.6 16.5 3 12.9 3 9.1A5 5 0 0112 6a5 5 0 019 3.1c0 3.8-2.6 7.4-9 11.9z"/></svg><span>Saved</span></a>
   <a href="/opportunity-map/pursuits" title="Pursuits — opportunities you are actively working"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="9"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg><span>Pursuits</span></a>
+  <a href="/app?panel=dashboard" title="Mindy app — briefings, alerts, research and settings"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>App</span></a>
 </nav>
 <div class="main">
 <div class="wrap">
@@ -372,6 +377,8 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
 ${ACCOUNT_MENU_JS}
 ${LOGIN_MODAL_HTML}${LOGIN_MODAL_JS}${'<script>'}window.__mapsSignIn=function(){var stale=false;try{stale=!!localStorage.getItem('mi_beta_email')&&!localStorage.getItem('mi_beta_auth_token');}catch(e){}var phrase=stale?'continue where you left off':'run the market report for this search';if(typeof window.openSignInModal==='function'){window.openSignInModal(phrase,function(){location.reload();});}else{location.href='/app?next='+encodeURIComponent('/opportunity-map/market');}return false;};${'</script>'}</body></html>`;
 
-export async function GET() {
-  return new NextResponse(PAGE, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
+export async function GET(request?: NextRequest) {
+  // ?shell=app — this page inside the signed-in app (Map panel frame): hide the site top bar + rail.
+  const html = request && isAppShellRequest(new URL(request.url)) ? applyAppShell(PAGE, SUBPAGE_APP_SHELL_CSS) : PAGE;
+  return new NextResponse(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
 }
