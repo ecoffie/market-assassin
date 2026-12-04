@@ -21,9 +21,11 @@ const db: {
   updates: string[][];
   cronLogInsertError: string | null;
   sbaIdsError: string | null;
+  expireReadError: string | null;
+  beforeUpdate: (() => void) | null;
 } = {
   sam_opportunities: [], sam_events: [], cron_logs: [], cron_job_runs: [], upserts: [], deletes: [], updates: [],
-  cronLogInsertError: null, sbaIdsError: null,
+  cronLogInsertError: null, sbaIdsError: null, expireReadError: null, beforeUpdate: null,
 };
 type Table = 'sam_opportunities' | 'sam_events' | 'cron_logs' | 'cron_job_runs';
 
@@ -34,6 +36,7 @@ function query(table: Table) {
   let hi = Infinity;
   let single = false;
   let sbaIds = false;
+  let expiryFilter = false;
   let op: 'select' | 'upsert' | 'delete' | 'insert' = 'select';
   let payload: Row[] = [];
   const b: Record<string, unknown> = {
@@ -41,7 +44,7 @@ function query(table: Table) {
     in: (col: string, vals: unknown[]) => { filters.push((r) => vals.includes(r[col])); return b; },
     eq: (col: string, v: unknown) => { filters.push((r) => r[col] === v); return b; },
     lt: (col: string, v: unknown) => { filters.push((r) => r[col] != null && String(r[col]) < String(v)); return b; },
-    is: (col: string, v: unknown) => { filters.push((r) => (v === null ? r[col] == null : r[col] === v)); return b; },
+    is: (col: string, v: unknown) => { if (col === 'expired_at') expiryFilter = true; filters.push((r) => (v === null ? r[col] == null : r[col] === v)); return b; },
     like: (col: string, pattern: string) => {
       const prefix = pattern.replace(/%/g, '');
       if (prefix === 'sba:') sbaIds = true;
@@ -90,8 +93,10 @@ function query(table: Table) {
         return resolve({ data: payload.map((_, i) => ({ id: i })), error: null });
       }
       if (sbaIds && db.sbaIdsError) return resolve({ data: null, error: { message: db.sbaIdsError } });
+      if (expiryFilter && op === 'select' && db.expireReadError) return resolve({ data: null, error: { message: db.expireReadError } });
       let rows = db[table].filter((r) => filters.every((f) => f(r)));
       if (op === 'update') {
+        db.beforeUpdate?.(); // a concurrent writer between the route's read and its write
         let updated = db[table].filter((r) => filters.every((f) => f(r)));
         updated = updated.slice(lo, hi === Infinity ? undefined : hi + 1);
         for (const r of updated) Object.assign(r, payload[0]);
@@ -134,9 +139,9 @@ const filler = (i: number, posted: string): Row => opp({
   notice_type: 'Sources Sought', posted_date: posted, response_deadline: '2026-12-30T00:00:00Z', solicitation_number: `FILL${i}X26`, active: true,
 });
 
-async function run(): Promise<{ status: number; body: { stats: Record<string, unknown> } }> {
+async function run(query = ''): Promise<{ status: number; body: { stats: Record<string, unknown> } }> {
   const { GET } = await import('./route');
-  const res = await GET(new NextRequest('http://localhost/api/cron/extract-sam-events', { headers: { authorization: 'Bearer test-secret' } }));
+  const res = await GET(new NextRequest(`http://localhost/api/cron/extract-sam-events${query}`, { headers: { authorization: 'Bearer test-secret' } }));
   return { status: res.status, body: await res.json() };
 }
 const written = (id: string) => db.upserts.flat().filter((r) => r.notice_id === id);
@@ -149,6 +154,8 @@ beforeEach(() => {
   db.sam_opportunities = []; db.sam_events = []; db.cron_logs = []; db.cron_job_runs = []; db.upserts = []; db.deletes = []; db.updates = [];
   db.cronLogInsertError = null;
   db.sbaIdsError = null;
+  db.expireReadError = null;
+  db.beforeUpdate = null;
   delete process.env.SAM_EVENTS_PRUNE;
   vi.stubGlobal('fetch', vi.fn(async () => new Response('no calendar', { status: 503 })));
 });
@@ -244,6 +251,56 @@ describe('extract-sam-events route', () => {
     expect(db.deletes).toEqual([]);
     expect(db.sam_events.find((r) => r.id === 'past-row')?.expired_at).toBe('2026-11-18T07:00:00.000Z');
     expect((body as unknown as { capture: { expire: { marked: number } } }).capture.expire.marked).toBe(1);
+  });
+
+  describe('expiry at a frozen UTC date boundary (Codex review on #2190)', () => {
+    const ev = (id: string, event_date: string | null, extra: Row = {}): Row => ({
+      id, notice_id: `${id}-n`, event_type: 'industry_day', event_date, source: 'sam_gov', extracted_at: '2026-10-01T00:00:00Z', ...extra,
+    });
+    type Expire = { wouldMark: number | null; marked: number | null; error: string | null };
+    const expireOf = (body: unknown) => (body as { capture: { expire: Expire } }).capture.expire;
+    beforeEach(() => {
+      // 00:00:30 UTC on Nov 18: "today" is 2026-11-18 in UTC; an event on the 17th is past, the 18th is not.
+      vi.setSystemTime(new Date('2026-11-18T00:00:30Z'));
+      db.sam_opportunities = [opp(VA)];
+      db.sam_events = [ev('past', '2026-11-17'), ev('today', '2026-11-18'), ev('future', '2026-12-01'), ev('undated', null)];
+    });
+
+    it('marks only the past row; today, future and undated rows are untouched', async () => {
+      const { body } = await run();
+      const exp = (id: string) => db.sam_events.find((r) => r.id === id)?.expired_at ?? null;
+      expect(exp('past')).toBe('2026-11-18T00:00:30.000Z');
+      expect([exp('today'), exp('future'), exp('undated')]).toEqual([null, null, null]);
+      expect(expireOf(body)).toMatchObject({ wouldMark: 1, marked: 1, error: null });
+    });
+
+    it('a reschedule between the read and the write is not marked; marked counts only the rows the UPDATE returned', async () => {
+      db.sam_events.push(ev('resched', '2026-11-10'));
+      db.beforeUpdate = () => { const r = db.sam_events.find((x) => x.id === 'resched'); if (r) r.event_date = '2026-12-15'; };
+      const { body } = await run();
+      expect(db.sam_events.find((r) => r.id === 'resched')?.expired_at ?? null).toBeNull();
+      expect(expireOf(body)).toMatchObject({ wouldMark: 2, marked: 1 });
+    });
+
+    it('a row a concurrent run already expired keeps its timestamp', async () => {
+      db.beforeUpdate = () => { const r = db.sam_events.find((x) => x.id === 'past'); if (r) r.expired_at = '2026-11-17T23:59:00Z'; };
+      const { body } = await run();
+      expect(db.sam_events.find((r) => r.id === 'past')?.expired_at).toBe('2026-11-17T23:59:00Z');
+      expect(expireOf(body)).toMatchObject({ wouldMark: 1, marked: 0 });
+    });
+
+    it('a failed candidate read is unknown (null), never 0, and the extract still succeeds', async () => {
+      db.expireReadError = 'column sam_events.expired_at does not exist';
+      const { status, body } = await run();
+      expect(status).toBe(200);
+      expect(expireOf(body)).toEqual(expect.objectContaining({ wouldMark: null, marked: null, error: expect.stringContaining('expired_at') }));
+    });
+
+    it('dry run through the route: reports wouldMark, writes nothing', async () => {
+      const { body } = await run('?dry_run=true');
+      expect(db.sam_events.every((r) => r.expired_at == null)).toBe(true);
+      expect(expireOf(body)).toMatchObject({ wouldMark: 1, marked: null });
+    });
   });
 
   it('an SBA fetch failure is unavailable, not zero, and the SAM extract still returns 200', async () => {

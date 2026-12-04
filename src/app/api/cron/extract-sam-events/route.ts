@@ -336,7 +336,8 @@ export async function GET(request: NextRequest) {
   // The column is added by 20261118_sam_events_expired_at.sql, which is not applied until Eric approves it.
   // If the column is missing, record the error and continue. Do not fail the SAM extract.
   const todayStr = today.toISOString().slice(0, 10);
-  let expireWouldMark = 0;
+  // null = unknown (the candidate read failed or has not run), never 0.
+  let expireWouldMark: number | null = null;
   let expireMarked: number | null = dryRun ? null : 0;
   let expireError: string | null = null;
   try {
@@ -351,11 +352,19 @@ export async function GET(request: NextRequest) {
     const ids = (past || []).map((r: { id?: string }) => r.id).filter((id: string | undefined): id is string => Boolean(id));
     expireWouldMark = ids.length;
     if (!dryRun && ids.length) {
-      const { error: markErr } = await getSupabase().from('sam_events').update({ expired_at: runAt }).in('id', ids);
+      // The SAME predicates as the read, inside the UPDATE: an event rescheduled into the future, or already expired by
+      // a concurrent run, between the read and this write is not (re)marked. Count only the rows the UPDATE returns.
+      const { data: markedRows, error: markErr } = await getSupabase().from('sam_events')
+        .update({ expired_at: runAt })
+        .in('id', ids)
+        .lt('event_date', todayStr)
+        .is('expired_at', null)
+        .select('id');
       if (markErr) throw new Error(markErr.message);
-      expireMarked = ids.length;
+      expireMarked = Array.isArray(markedRows) ? markedRows.length : null;
     }
   } catch (e) {
+    // A failed read leaves wouldMark null (unknown); a failed write keeps the known candidate count.
     expireError = e instanceof Error ? e.message : String(e);
     expireMarked = null;
   }
