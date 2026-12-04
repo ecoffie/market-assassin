@@ -42,9 +42,9 @@ async function mount(opts: { token?: string | null; meStatus?: number; path?: st
 const DAY = 24 * 60 * 60 * 1000;
 
 describe('account chip reflects a LIVE session, not a present token', () => {
-  it('no token → Log In, no /me call', async () => {
+  it('no token → Start for free, no /me call', async () => {
     const { btn, fetchMock } = await mount({ token: null });
-    expect(btn.textContent).toBe('Log In');
+    expect(btn.textContent).toBe('Start 14-day free trial');
     expect(fetchMock.mock.calls.some((c) => String(c[0]).startsWith('/api/app/me'))).toBe(false);
   });
 
@@ -54,16 +54,16 @@ describe('account chip reflects a LIVE session, not a present token', () => {
     expect(btn.classList.contains('mindy-acct-signin')).toBe(false);
   });
 
-  it('expired token → Log In (was: initials), and it never asks /me', async () => {
+  it('expired token → Start for free (was: initials), and it never asks /me', async () => {
     const { btn, fetchMock } = await mount({ token: token({ email: 'jb@example.com', exp: Date.now() - 1000 }) });
-    expect(btn.textContent).toBe('Log In');
+    expect(btn.textContent).toBe('Start 14-day free trial');
     expect(btn.classList.contains('mindy-acct-signin')).toBe(true);
     expect(fetchMock.mock.calls.some((c) => String(c[0]).startsWith('/api/app/me'))).toBe(false);
   });
 
-  it('unexpired token the server rejects (/me 401) → Log In', async () => {
+  it('unexpired token the server rejects (/me 401) → Start for free', async () => {
     const { btn, w } = await mount({ token: token({ email: 'jb@example.com', exp: Date.now() + DAY }), meStatus: 401 });
-    expect(btn.textContent).toBe('Log In');
+    expect(btn.textContent).toBe('Start 14-day free trial');
     expect(w.document.getElementById('mindyAcctHd')!.style.display).toBe('none');
   });
 
@@ -84,14 +84,56 @@ describe('account chip reflects a LIVE session, not a present token', () => {
     expect(btn.classList.contains('mindy-acct-signin')).toBe(false);
   });
 
-  it('Log In from an expired session is the sign-in action (menu stays closed), returning here via ?next=', async () => {
+  it('Start for free from an expired session goes to /pricing, not the sign-in pop-up (menu stays closed)', async () => {
     const { btn, w } = await mount({ token: token({ email: 'jb@example.com', exp: Date.now() - 1000 }), path: '/learn/find-your-buyers' });
     let opened = '';
     (w as unknown as { openSignInModal: (t: string) => void }).openSignInModal = (t) => { opened = t; };
     btn.click();
-    expect(opened).toBe('Log in to Mindy');
+    expect(opened).toBe('');
     expect(w.document.getElementById('mindyAcctMenu')!.classList.contains('open')).toBe(false);
-    // Without a modal on the page (e.g. /learn) it navigates to /app with this page as next.
+    expect(ACCOUNT_MENU_JS).toContain('if(signup){location.href="/pricing";return;}');
+    // Sign in without a modal on the page (e.g. /learn) navigates to /app with this page as next.
     expect(ACCOUNT_MENU_JS).toContain('location.href="/app?next="+encodeURIComponent(location.pathname+location.search)');
+  });
+});
+
+describe('logged-out top bar (Zoom-style)', () => {
+  it('no token → html.mindy-anon (rail hidden) + Sign in · Start for free, in that order (no Contact sales)', async () => {
+    const { w } = await mount({ token: null });
+    expect(w.document.documentElement.classList.contains('mindy-anon')).toBe(true);
+    const wrap = w.document.getElementById('mindyAcct')!;
+    const signIn = w.document.getElementById('mindyAnonSignIn')!;
+    expect(signIn.textContent).toBe('Sign in');
+    expect(w.document.getElementById('mindyAnonSales')).toBeNull();
+    expect(signIn.nextElementSibling).toBe(wrap);
+  });
+
+  it('a valid session never gets the anon chrome', async () => {
+    const { w } = await mount({ token: token({ email: 'jb@example.com', exp: Date.now() + DAY }) });
+    expect(w.document.documentElement.classList.contains('mindy-anon')).toBe(false);
+    expect(w.document.getElementById('mindyAnonSignIn')).toBeNull();
+  });
+
+  it('Sign in opens the same pop-up; Start for free never opens the create-account step', async () => {
+    const { btn, w } = await mount({ token: null });
+    let opened = '';
+    let created = 0;
+    (w as unknown as { openSignInModal: (t: string) => void }).openSignInModal = (t) => { opened = t; };
+    const create = w.document.createElement('a');
+    create.id = 'lgmCreate';
+    create.addEventListener('click', () => { created += 1; });
+    w.document.body.appendChild(create);
+    (w.document.getElementById('mindyAnonSignIn') as HTMLAnchorElement).click();
+    expect(opened).toBe('Log in to Mindy');
+    expect(created).toBe(0);
+    opened = '';
+    btn.click();
+    expect(opened).toBe('');
+    expect(created).toBe(0);
+  });
+
+  it('a 401 after paint adds the links only once', async () => {
+    const { w } = await mount({ token: token({ email: 'jb@example.com', exp: Date.now() + DAY }), meStatus: 401 });
+    expect(w.document.querySelectorAll('#mindyAnonSignIn').length).toBe(1);
   });
 });

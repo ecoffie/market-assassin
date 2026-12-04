@@ -42,14 +42,17 @@
  * &mdash;); \\uXXXX escapes appear ONLY inside JS single-quoted strings assigned via
  * innerHTML/textContent — never in raw HTML.
  */
-import { NextResponse } from 'next/server';
+import { NextResponse, type NextRequest } from 'next/server';
+import { SUBPAGE_APP_SHELL_CSS, applyAppShell, isAppShellRequest } from '../app-shell';
 import { LOGIN_MODAL_CSS, LOGIN_MODAL_HTML, LOGIN_MODAL_JS } from '../login-modal';
 import { MAPS_HOME_PATH } from '@/lib/mindy/maps-home';
 import { ACCOUNT_MENU_CSS, ACCOUNT_MENU_HTML, ACCOUNT_MENU_JS } from '../account-menu';
+import { MAP_DIALOG_SCRIPT } from '../map-dialog';
+import { PURSUIT_COLLAB_CSS, PURSUIT_COLLAB_JS } from '../pursuit-collab';
 
 export const dynamic = 'force-dynamic';
 
-const PAGE = `<!DOCTYPE html><html lang="en"><head>
+const PAGE = `<!DOCTYPE html><html lang="en" class="mindy-map"><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Proposal Workspace — Mindy</title>
 <style>
@@ -228,6 +231,8 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
   .teamrow .tnm{font:600 12.5px Inter,sans-serif;color:var(--ink)}
   .teamrow .tct{font:600 11px Inter,sans-serif;color:var(--faint);margin-left:auto}
   .rempty{font:500 12.5px Inter,sans-serif;color:var(--sub);line-height:1.5;padding:4px 0}
+  ${PURSUIT_COLLAB_CSS}
+  .rcard-bd .pc-collab{margin-top:0}
   .rempty a,.rempty button{color:var(--jan);font-weight:700;background:none;border:0;cursor:pointer;padding:0;text-decoration:none}
   .rnote{font:600 11.5px Inter,sans-serif;color:var(--con);padding:4px 0}
   /* ── Bottom action bar ── */
@@ -314,10 +319,12 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
   <a href="/opportunity-map/saved" title="Watchlist"><svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9z"/><path d="M13.7 21a2 2 0 01-3.4 0"/></svg><span>Watchlist</span></a>
   <a href="/opportunity-map/favorites" title="Saved"><svg viewBox="0 0 24 24"><path d="M12 21C5.6 16.5 3 12.9 3 9.1A5 5 0 0112 6a5 5 0 019 3.1c0 3.8-2.6 7.4-9 11.9z"/></svg><span>Saved</span></a>
   <a class="on" href="/opportunity-map/pursuits" title="Pursuits"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="9"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg><span>Pursuits</span></a>
+  <a href="/app?panel=dashboard" title="Mindy app — briefings, alerts, research and settings"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>App</span></a>
 </nav>
 <div class="main" id="wsroot">
   <div class="signin" id="gate">Loading&hellip;</div>
 </div>
+<script>${PURSUIT_COLLAB_JS}</script>
 <script>
 (function(){
   function tok(){ try{return localStorage.getItem('mi_beta_auth_token');}catch(e){return null;} }
@@ -675,7 +682,7 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
     var pr = draftable ? sectionProgressFromDraft(d) : stageProgress(st);
     var pill = pr.state==='done'?'<span class="pill approved">Approved</span>':(pr.state==='in_progress'?'<span class="pill draft">Draft</span>':'<span class="pill pending">Not started</span>');
 
-    var upsell = S.gated ? ('<div class="upsell"><h4>Building sections is a Pro feature</h4><p>Draft Vault-grounded sections, run compliance, and export your package with Mindy Pro.</p><a href="/pricing">Upgrade to Pro '+IC.arrow+'</a></div>') : '';
+    var upsell = S.gated ? ('<div class="upsell"><h4>Building sections is a Pro feature</h4><p>Draft Vault-grounded sections, run compliance, and export your package with Mindy Pro.</p><a href="/pricing">Start 14-day free trial '+IC.arrow+'</a></div>') : '';
 
     var head = '<div class="ed-head"><div class="ed-title">'+esc(st.label)+'</div>'+pill
       + (draftable?'<button class="btn-build" id="buildBtn" onclick="window.__wsBuild()">'+IC.check+'Build this section</button>':'')+'</div>'
@@ -787,7 +794,14 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
     }
     var teamHd='<div class="rcard"><div class="rcard-hd"><span class="t">'+IC.users+'Team'+(team.length?' <span class="dmeta" style="color:var(--faint);font-weight:700">'+team.length+' member'+(team.length===1?'':'s')+'</span>':'')+'</span><button class="act" onclick="window.__wsSelect(\\'compliance\\')">Manage</button></div>'+teamBd+'</div>';
 
-    el.innerHTML = det + docHd + sugHd + teamHd;
+    // Team activity made in /app — comments, bid decision, owner (read-only; edit in the app).
+    // Only for a resolved pursuit row: an empty shell has nothing to summarise.
+    var collabHd='';
+    if(p.id && window.__pursuitCollab){
+      collabHd='<div class="rcard"><div class="rcard-hd"><span class="t">'+IC.users+'Team activity</span></div><div class="rcard-bd">'+window.__pursuitCollab.slot(p)+'</div></div>';
+    }
+
+    el.innerHTML = det + collabHd + docHd + sugHd + teamHd;
   }
 
   function renderActionBar(){
@@ -829,6 +843,7 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
         // Management / Submit Proposal, because nothing repainted it. A unit test on the
         // source could never catch this; only the browser did.
         renderHero(); renderRight(); renderRail(); renderCenter(); renderActionBar();
+        if(row && row.id && window.__pursuitCollab){ window.__pursuitCollab.load(row,{email:em,headers:hdrs()}); }
         loadMwin();          // M-Win needs the opp facts
       }).catch(function(){ S.pursuit=S.pursuit||{}; var el=document.getElementById('hero'); });
   }
@@ -883,19 +898,19 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
 
   // ── Interactions ──
   window.__wsSelect=function(key){ S.selected=key; renderRail(); renderCenter(); };
-  window.__wsShare=function(){ try{ if(navigator.share){navigator.share({title:'Proposal Workspace',url:location.href});return;} }catch(e){} try{ navigator.clipboard.writeText(location.href); alert('Workspace link copied to clipboard.'); }catch(e2){ alert('Copy this URL to share: '+location.href); } };
+  window.__wsShare=function(){ try{ if(navigator.share){navigator.share({title:'Proposal Workspace',url:location.href});return;} }catch(e){} try{ navigator.clipboard.writeText(location.href); window.__mdNotice('Workspace link copied','Share it with your teammates.'); }catch(e2){ if(typeof window.__mdDialog==='function'){ window.__mdDialog({title:'Copy this link',message:'The link is selected. Copy it, then press Done.',input:{label:'Link',value:location.href},okLabel:'Done',hideCancel:true},function(){}); } else { alert('Copy this URL to share: '+location.href); } } };
   window.__wsEdit=function(){ var p=S.pursuit||{}; var href=p.notice_id?('/opportunity-map?opp='+encodeURIComponent(p.notice_id)):'/opportunity-map/pursuits'; location.href=href; };
-  window.__wsWhy=function(){ var m=S.mwin; if(!m||m.grounded!==true){ alert('Complete your company profile to see your M-Win breakdown.'); return; } var lines=[]; if(m.summary)lines.push(m.summary); if(Array.isArray(m.why)&&m.why.length)lines.push('Win factors:\\n- '+m.why.join('\\n- ')); if(Array.isArray(m.risks)&&m.risks.length)lines.push('Risks:\\n- '+m.risks.join('\\n- ')); alert(lines.join('\\n\\n')||('M-Win '+m.score+'%')); };
+  window.__wsWhy=function(){ var m=S.mwin; if(!m||m.grounded!==true){ window.__mdNotice('Complete your company profile','Then Mindy can show your M-Win breakdown.'); return; } var lines=[]; if(m.summary)lines.push(m.summary); if(Array.isArray(m.why)&&m.why.length)lines.push('Win factors:\\n- '+m.why.join('\\n- ')); if(Array.isArray(m.risks)&&m.risks.length)lines.push('Risks:\\n- '+m.risks.join('\\n- ')); window.__mdNotice('M-Win '+m.score+'%', lines.join('\\n\\n')); };
   // The map-native vault, not /app (Eric 2026-08-13). This is the map's OWN workspace, so sending
   // the user to the old panel to read their vault threw them out of the surface they were working
   // in — and out of the redesign — mid-draft.
   window.__wsVaultDetails=function(){ location.href='/opportunity-map/vault'; };
   window.__wsManageDocs=function(){ var p=S.pursuit||{}; location.href='/app?panel=proposals'+(PURSUIT_ID?('&pursuit_id='+encodeURIComponent(PURSUIT_ID)):''); };
-  window.__wsAddSection=function(){ alert('Custom sections are managed in the Proposals panel.'); location.href='/app?panel=proposals'; };
+  window.__wsAddSection=function(){ var go=function(){ location.href='/app?panel=proposals'; }; if(typeof window.__mdDialog==='function'){ window.__mdDialog({title:'Custom sections live in Proposals',message:'Add and manage custom sections in the Proposals panel.',okLabel:'Open Proposals',cancelLabel:'Stay here'},function(ok){ if(ok)go(); }); } else { alert('Custom sections are managed in the Proposals panel.'); go(); } };
   window.__wsFmt=function(cmd){ var ta=document.getElementById('editor'); if(!ta)return; ta.focus(); /* visual-only toolbar in v1; the textarea is the editable draft */ };
 
   window.__wsBuild=function(){
-    var st=findStage(S.selected); if(!st||!st.section){ alert('Select a draftable section first.'); return; }
+    var st=findStage(S.selected); if(!st||!st.section){ window.__mdNotice('Select a section to draft first','Pick a section in the outline, then build it.'); return; }
     var btn=document.getElementById('buildBtn'); if(btn){ btn.disabled=true; btn.innerHTML='Building\\u2026'; }
     var reqs=(S.compliance||[]).map(function(r){return {id:r.req_key,requirement:r.requirement,category:r.category,section:r.section};}).filter(function(r){return r.requirement;});
     var body={ sectionType:st.section, fileName:S.fileName||'untitled RFP', rfpAgency:(S.pursuit&&S.pursuit.agency)||null, requirements:reqs, text:sourceTextForDraft() };
@@ -903,7 +918,7 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
     fetch('/api/app/proposal/draft?email='+encodeURIComponent(em),{method:'POST',headers:hdrs(),body:JSON.stringify(body)})
       .then(function(r){ if(r.status===402){S.gated=true;renderCenter();throw new Error('gated');} return r.ok?r.json():r.json().then(function(j){throw new Error((j&&j.error)||'draft failed');}); })
       .then(function(d){ if(d&&d.success){ S.drafts[st.section]={draft:d.draft,wordCount:d.wordCount,status:'draft'}; track('section_built', { section: st.section }); renderRail(); renderProgress(); renderCenter(); } else { throw new Error((d&&d.error)||'draft failed'); } })
-      .catch(function(e){ if(String(e.message)!=='gated'){ if(btn){btn.disabled=false;btn.innerHTML='Build this section';} alert('Could not build this section. '+(e.message||'')); } });
+      .catch(function(e){ if(String(e.message)!=='gated'){ if(btn){btn.disabled=false;btn.innerHTML='Build this section';} window.__mdNotice('Couldn\\u2019t build this section', e.message||'Try again in a moment.'); } });
   };
   // Draft grounding text = the RFP/SOW text we have. In v1 we pass the pursuit title +
   // any compliance requirement text as the source (the engine also weaves the Vault); a
@@ -918,13 +933,13 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
   window.__wsGenerateNext=function(){
     // Find the first draftable section with no draft, and build it.
     var next=null; STAGES.forEach(function(st){ if(st.section && !next && !(S.drafts[st.section]&&(S.drafts[st.section].draft||'').trim())) next=st.section; if(st.children){ st.children.forEach(function(c){ if(c.section && !next && !(S.drafts[c.section]&&(S.drafts[c.section].draft||'').trim())) next=c.section; }); } });
-    if(!next){ alert('All drafted sections are complete. Review the proposal before submission.'); return; }
+    if(!next){ window.__mdNotice('All drafted sections are complete','Review the proposal before submission.'); return; }
     S.selected=next; renderRail(); renderCenter(); setTimeout(function(){ window.__wsBuild(); },50);
   };
   window.__wsReview=function(){
     var reqs=(S.compliance||[]).map(function(r){return {requirement:r.requirement,category:r.category,section:r.section};}).filter(function(r){return r.requirement;});
     var draft=Object.keys(S.drafts).map(function(k){return S.drafts[k].draft||'';}).join('\\n\\n').trim();
-    if(reqs.length===0 || !draft){ alert('Run compliance and draft at least one section before reviewing.'); return; }
+    if(reqs.length===0 || !draft){ window.__mdNotice('Not ready to review yet','Run compliance and draft at least one section first.'); return; }
     // Fired only AFTER the guard passes = a real review launch (referee runs in the Proposals panel).
     track('proposal_reviewed', {});
     location.href='/app?panel=proposals'+(PURSUIT_ID?('&pursuit_id='+encodeURIComponent(PURSUIT_ID)):'')+'&action=review';
@@ -945,8 +960,11 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
 })();
 </script>
 ${ACCOUNT_MENU_JS}
+${MAP_DIALOG_SCRIPT}<script>window.__mdNotice=function(title,msg){ if(typeof window.__mdDialog==='function'){ window.__mdDialog({title:title,message:msg||'',okLabel:'OK',hideCancel:true},function(){}); } else { alert(msg?title+' '+msg:title); } };</script>
 ${LOGIN_MODAL_HTML}${LOGIN_MODAL_JS}${'<script>'}window.__mapsSignIn=function(){var stale=false;try{stale=!!localStorage.getItem('mi_beta_email')&&!localStorage.getItem('mi_beta_auth_token');}catch(e){}var phrase=stale?'continue where you left off':'open the Proposal Workspace';if(typeof window.openSignInModal==='function'){window.openSignInModal(phrase,function(){location.reload();});}else{location.href='/app?next='+encodeURIComponent('/opportunity-map/proposal');}return false;};${'</script>'}</body></html>`;
 
-export async function GET() {
-  return new NextResponse(PAGE, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
+export async function GET(request?: NextRequest) {
+  // ?shell=app — this page inside the signed-in app (Map panel frame): hide the site top bar + rail.
+  const html = request && isAppShellRequest(new URL(request.url)) ? applyAppShell(PAGE, SUBPAGE_APP_SHELL_CSS) : PAGE;
+  return new NextResponse(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
 }
