@@ -88,13 +88,13 @@ describe('OBS-009 — minimum observation threshold (standard ↔ engine)', () =
 
   it('publishes the threshold as part of the METHOD, not a footnote', () => {
     expect(OBS9).toMatch(/minimum observation threshold/i);
-    expect(OBS9).toMatch(/A missing result is preferable to a misleading one/i);
+    expect(OBS9).toMatch(/no figure is published for the buyer \(not a zero, not an estimate\)/i);
   });
 
   it('states that a withheld buyer is ABSENT, not scored low', () => {
     // The dangerous misreading: "not listed" taken as "uncompetitive".
-    expect(OBS9).toMatch(/not been measured, which is a different statement/i);
-    expect(OBS9).toMatch(/An absent figure carries information/i);
+    expect(OBS9).toMatch(/has not been judged uncompetitive; it has not been measured/i);
+    expect(OBS9).toMatch(/An absent figure means the sample was too thin to measure, not that competition is poor/i);
   });
 
   it('the engine actually withholds below the threshold (prose ↔ code)', () => {
@@ -110,7 +110,7 @@ describe('OBS-009 — minimum observation threshold (standard ↔ engine)', () =
   });
 
   it('bumped the version and recorded WHY (invariant #4)', () => {
-    expect(OBS9).toContain("version: 'v1.1-beta'");
-    expect(OBS9).toMatch(/versionHistory[\s\S]*v1\.1-beta/);
+    expect(OBS9).toContain("version: 'v1.3-beta'");
+    expect(OBS9).toMatch(/versionHistory[\s\S]*v1\.3-beta[\s\S]*minimum observation threshold/);
   });
 });
