@@ -52,6 +52,49 @@ if (sample) {
   });
 }
 
+if (process.argv.includes('--inspect-unmarked')) {
+  // Diagnostic only: what do decisions with text but no "Matter of:" marker look like? Counts candidate
+  // markers and the year spread, then prints the opening of a few samples. Writes nothing.
+  const candidates: Record<string, RegExp> = {
+    'matter of (any case/space, no colon needed)': /matter[\s ]+of\b/i,
+    'File: B-': /File:[\s ]*B-\d/,
+    'DECISION heading': /\bDECISION\b/,
+    'Comptroller General': /Comptroller General/i,
+    'DIGEST': /\bDIGEST\b/,
+    'protest is denied|sustained|dismissed': /protest is (?:denied|sustained|dismissed)/i,
+    'pdf/attachment wording': /\.pdf\b|download/i,
+  };
+  const counts: Record<string, number> = Object.fromEntries(Object.keys(candidates).map((k) => [k, 0]));
+  const byYear: Record<string, number> = {};
+  const lengths: number[] = [];
+  for (const r of noMarker) {
+    const t = r.raw_text ?? '';
+    lengths.push(t.length);
+    byYear[r.published_date.slice(0, 4)] = (byYear[r.published_date.slice(0, 4)] ?? 0) + 1;
+    for (const [k, re] of Object.entries(candidates)) if (re.test(t)) counts[k]++;
+  }
+  lengths.sort((a, b) => a - b);
+  const pct = (p: number) => lengths[Math.min(lengths.length - 1, Math.floor(p * lengths.length))] ?? 0;
+  const withMarkerByYear: Record<string, number> = {};
+  for (const r of records) {
+    if (r.decision_text) withMarkerByYear[r.published_date.slice(0, 4)] = (withMarkerByYear[r.published_date.slice(0, 4)] ?? 0) + 1;
+  }
+  console.log('\n--- unmarked decisions:', noMarker.length);
+  console.log('candidate markers (decisions containing each):', counts);
+  console.log('by year (unmarked / with marker):', Object.keys({ ...byYear, ...withMarkerByYear }).sort()
+    .map((y) => `${y}: ${byYear[y] ?? 0} / ${withMarkerByYear[y] ?? 0}`));
+  console.log('raw_text length p10/p50/p90:', pct(0.1), pct(0.5), pct(0.9));
+  const step = Math.max(1, Math.floor(noMarker.length / 4));
+  for (const r of [0, step, 2 * step, 3 * step].map((i) => noMarker[i]).filter(Boolean)) {
+    const t = (r.raw_text ?? '').replace(/\s+/g, ' ');
+    const b = r.b_numbers[0] ? t.indexOf(r.b_numbers[0], 200) : -1;
+    console.log(`\n# ${r.published_date} | ${r.case_name} | ${r.b_number_field} | ${t.length} chars`);
+    console.log('  opening:', t.slice(0, 400));
+    console.log('  last 300:', t.slice(-300));
+    if (b >= 0) console.log('  around B-number:', t.slice(Math.max(0, b - 200), b + 300));
+  }
+}
+
 if (!go) {
   console.log('Dry run only. Nothing written.');
   process.exit(0);
