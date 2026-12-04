@@ -8,6 +8,10 @@ import {
   type ProbeResult,
 } from './db-health-alert';
 
+// Fixed probe time (the 2026-09-15 incident); alert builders take it as an argument.
+const FIXED_NOW = new Date('2026-09-15T00:00:32.740Z');
+const AT = FIXED_NOW.toISOString();
+
 const probesElevated: ProbeResult[] = [
   { name: 'reachability', ok: true, ms: 3970 },
   { name: 'alert-count', ok: true, ms: 137, detail: 'active=10993' },
@@ -29,7 +33,7 @@ const probesElevated: ProbeResult[] = [
 
 describe('db-health-alert copy', () => {
   it('degraded subject + title report data API latency, not DB DEGRADED', () => {
-    const subject = buildAlertSubject('degraded', 'healthy', '2026-09-15T00:00:32.740Z');
+    const subject = buildAlertSubject('degraded', 'healthy', AT);
     expect(subject).toContain('data API latency elevated');
     expect(subject).not.toMatch(/DEGRADED/i);
 
@@ -101,13 +105,13 @@ describe('parsePgStatsDetail', () => {
 describe('probe timing samples', () => {
   it('builds the four timing fields', () => {
     const sample = buildProbeTimingSample({
-      at: '2026-09-15T00:00:32.740Z',
+      at: AT,
       status: 'degraded',
       probes: probesElevated,
       overallMs: 4514,
     });
     expect(sample).toEqual({
-      at: '2026-09-15T00:00:32.740Z',
+      at: AT,
       status: 'degraded',
       reachability_ms: 3970,
       alert_count_ms: 137,
