@@ -15,7 +15,6 @@
     "src/app/api/admin/user-health-scores/route.ts#unpaginated-population:b9de79d5a2",
     "src/app/api/app/discover-events/route.ts#unpaginated-population:1cfc2e7996",
     "src/app/api/app/discover-events/route.ts#unpaginated-population:32f720506a",
-    "src/app/api/cron/aggregate-profiles/route.ts#unpaginated-population:43041e13de",
     "src/app/api/cron/snapshot-awards/route.ts#unpaginated-population:c72639e0f1",
     "src/app/api/cron/snapshot-multisite/route.ts#unpaginated-population:b9a36b9fee",
     "src/app/api/cron/snapshot-opportunities/route.ts#unpaginated-population:9db5333a25",
