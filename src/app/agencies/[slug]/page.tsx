@@ -44,6 +44,7 @@ import { recipientSlug } from '@/lib/bigquery/recipients';
 import { formatCompanyName as fmtCompanyName } from '@/lib/format-name';
 import { formatMoneyCompact as fmtMoneyCompact } from '@/lib/format-money';
 import { getForecastLinksForAgencySlug, type RelatedForecast } from '@/lib/seo/forecast-pages';
+import { TRIAL_CTA_LABEL } from '@/lib/public-site/trial-cta';
 
 // Pre-compute the set of NAICS codes we have landing pages for so we
 // can conditionally link rather than 404-ing users.
@@ -262,7 +263,7 @@ export default async function AgencyPage({
             href="/pricing"
             className="inline-block px-8 py-4 bg-(--mp-navy) hover:bg-(--mp-navy-hover) text-white rounded-lg font-bold text-lg transition-colors"
           >
-            Start for free
+            {TRIAL_CTA_LABEL}
           </Link>
           <p className="text-(--mp-muted) text-sm mt-4">
             14-day free trial. Cancel anytime. First briefing lands tomorrow morning.
@@ -588,7 +589,7 @@ function SmallBusinessNote({ agency }: { agency: AgencySeo }) {
   // and from a curated list of agencies known to have strong programs.
   const STRONG_SB: Record<string, string> = {
     'department-of-veterans-affairs':
-      'VA is the most SDVOSB-friendly buyer in the federal government — the Vets First contracting program requires SDVOSB consideration before any other socioeconomic category. Get CVE verified and you have a structural advantage.',
+      'VA is the most SDVOSB-friendly buyer in the federal government — the Vets First contracting program requires SDVOSB consideration before any other socioeconomic category. Get certified through SBA’s Veteran Small Business Certification program (VetCert, veterans.certify.sba.gov) and you have a structural advantage.',
     'small-business-administration':
       'SBA sets small business policy and self-imposes high set-aside goals — 8(a), HUBZone, and WOSB awards are heavily concentrated here.',
     'department-of-agriculture':
@@ -598,7 +599,7 @@ function SmallBusinessNote({ agency }: { agency: AgencySeo }) {
     'general-services-administration':
       'GSA Multiple Award Schedule (MAS) is the gateway — once you&apos;re on Schedule, every federal agency can buy from you without re-competing.',
     'national-aeronautics-and-space-administration':
-      'NASA SBIR/STTR program is one of the most accessible R&D entry points in the federal market. Phase I awards are around $150K.',
+      'NASA SBIR/STTR program is one of the most accessible R&D entry points in the federal market.',
   };
 
   const note = STRONG_SB[agency.slug];
@@ -858,7 +859,7 @@ function HowMindyTracks({ agency }: { agency: AgencySeo }) {
             recompete signals land in a single morning email.
           </p>
           <p className="text-(--mp-muted) text-sm">
-            No more checking 12 portals. No more reading 80-page
+            No more checking portal after portal. No more reading long
             solicitations to figure out if you&apos;re even eligible.
           </p>
         </div>
@@ -878,7 +879,7 @@ function InlineCta({ agency }: { agency: AgencySeo }) {
         href="/pricing"
         className="inline-block px-6 py-3 bg-(--mp-navy) hover:bg-(--mp-navy-hover) text-white rounded-lg font-semibold transition"
       >
-        Start for free
+        {TRIAL_CTA_LABEL}
       </Link>
     </div>
   );
