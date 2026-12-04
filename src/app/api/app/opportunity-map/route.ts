@@ -30,6 +30,7 @@ import { isRepeatBuyer } from '@/lib/opportunities/repeat-buyer';
 import { loadDodaacEarlySignal } from '@/lib/gov-contacts/dodaac-directory';
 import { normalizeStateCode, US_STATE_NAMES } from '@/lib/utils/us-states';
 import { wantsMarketCounts } from '@/lib/opportunities/map-counts-mode';
+import { fetchRemainingOffsetPages } from '@/lib/opportunities/map-count-pages';
 
 export const dynamic = 'force-dynamic';
 
@@ -155,7 +156,7 @@ async function loadProfile(email: string): Promise<{ naics: string[]; states: st
 
 export async function GET(request: NextRequest) {
   const p = new URL(request.url).searchParams;
-  const setGroups = SET_GROUPS.map((g) => ({ key: g.key, label: g.label, color: g.color }));
+  const setGroups = SET_GROUPS.map((g) => ({ key: g.pin ?? g.key, label: g.label, color: g.color })); // pin display buckets (pin.set)
 
   // LEGACY list mode — no bbox (existing callers / simple pin dumps).
   const bbox = p.get('bbox');
@@ -231,7 +232,8 @@ export async function GET(request: NextRequest) {
     // pan, so this route gated the whole interaction.
     //
     // The first page carries `count: 'exact'` for the filtered set, so ONE round-trip tells us how
-    // many pages exist; the rest are fetched concurrently. Same rows, same order, same key.
+    // many pages exist; the rest are fetched concurrently, at most MAP_COUNT_PAGE_CONCURRENCY in
+    // flight (map-count-pages.ts). Same rows, same order, same key.
     //
     // ⚠️ Deliberately still PostgREST + applyFilters (the canonical-plan adapter) + countDistinctListings,
     // NOT a hand-written SQL RPC. The same adapter builds the viewport query; re-expressing those
@@ -271,14 +273,15 @@ export async function GET(request: NextRequest) {
 
       if (keyRows.length >= count) return countDistinctListings(keyRows);
 
-      const offsets: number[] = [];
-      for (let from = PAGE; from < count; from += PAGE) offsets.push(from);
-      const pages = await Promise.all(offsets.map(async (from) => {
+      // Remaining pages: concurrent but CAPPED (MAP_COUNT_PAGE_CONCURRENCY), reassembled in
+      // OFFSET order; any page error rejects the whole count (no partial number). Unbounded,
+      // a status=all/closed filter fired ~200 concurrent OFFSET queries from one pan/zoom.
+      const rest = await fetchRemainingOffsetPages<(typeof keyRows)[number]>(count, async (from) => {
         const { data: page, error: pErr } = await pageQuery(from, false);
         if (pErr) throw pErr;
         return (page ?? []) as typeof keyRows;
-      }));
-      for (const page of pages) keyRows.push(...page);
+      }, { pageSize: PAGE });
+      keyRows.push(...rest);
       return countDistinctListings(keyRows);
     }
     /**
@@ -415,6 +418,14 @@ export async function GET(request: NextRequest) {
     // active, the layer is skipped — otherwise every in-view topic was counted and pinned as a
     // "match" for e.g. SDVOSB + NAICS (customer 2026-11-23; sbir-open-filters.ts).
     let sbirPins: ReturnType<typeof toPin>[] = [];
+    // SBIR/STTR topics carry NO set-aside (set 'None'). They were appended regardless of the set-aside
+    // filter, so any set-aside selection (e.g. VOSB/SDVOSB) showed SBIR pins as if they matched it
+    // (Claude Local, 2026-11-22: 25 SBIR pins under the veteran filters). With a set-aside filter active
+    // they are left out — and the response says so — instead of being presented as matches.
+    // One gate (sbir-open-filters.ts): set-aside, Full & Open, NAICS, PSC, notice type, profile. The sbirNote
+    // reports the set-aside / Full & Open case from the same list, so the note and the pins never disagree.
+    const sbirExcluding = sbirExcludingFilters((k) => p.get(k), { profileNaics });
+    const sbirExcludedBySetAside = sbirExcluding.includes('setAside') || sbirExcluding.includes('fullOpen');
     if (wantSbirSources(p.get('sources')) && sbirExcludingFilters((k) => p.get(k), { profileNaics }).length === 0) {
       try {
         const all = await getSbirMapPins(400);
@@ -472,6 +483,7 @@ export async function GET(request: NextRequest) {
       : { SAM: pins.length, DLA: dlaPins.length, SBIR: sbirPins.length };
     return NextResponse.json({
       success: true, mode: 'viewport', setGroups,
+      ...(sbirExcludedBySetAside && wantSbirSources(p.get('sources')) ? { sbirNote: 'SBIR/STTR topics carry no set-aside, so they are not shown while a set-aside filter is active.' } : {}),
       // Canonical discovery status for the Open query. needs_positive_scope / needs_refinement mean
       // "not a searchable market yet" — the SAM counts are then 0 by construction, not market truth.
       discovery: mapsOpenDiscoveryMeta(openReq.plan),

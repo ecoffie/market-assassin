@@ -1,0 +1,878 @@
+{
+  "5413": {
+    "open_now": {
+      "cls": "intentional_canonical_change",
+      "why": "#2284 adds the notice_id tie-break to ORDER BY response_deadline: rows sharing a deadline now keep one order (needed for stable paging). Same ids reordered at tied positions; matched_count and evidence unchanged. Proof A (JOB 7420795059): attributable to the ordering only.",
+      "before": {
+        "status": "grounded",
+        "matched_count": 215,
+        "top": "bd7d195309c0",
+        "evidence": "c96c2239dbc9"
+      },
+      "after": {
+        "status": "grounded",
+        "matched_count": 215,
+        "top": "6054bf18ba4a",
+        "evidence": "c96c2239dbc9"
+      }
+    },
+    "coming_soon": {
+      "cls": "intentional_canonical_change",
+      "why": "#2284 gives the Coming soon fetch ORDER BY id (the merge-base had none, so its 200-row window was arbitrary heap order). Different window -> different ranked page; matched_count = count - duplicates removed INSIDE the window, so it moves while the raw count is unchanged (JOB 7420795059 Proof B: raw equal OLD vs NEW on all 7 fixtures). Proof A: removing only the ordering returns OLD's page (drift-sized).",
+      "before": {
+        "status": "grounded",
+        "matched_count": 816,
+        "top": "d1e62e6dfe2c",
+        "evidence": "74234e98afe7"
+      },
+      "after": {
+        "status": "grounded",
+        "matched_count": 814,
+        "top": "828060d9ca4d",
+        "evidence": "74234e98afe7"
+      }
+    }
+  },
+  "541320": {
+    "open_now": {
+      "cls": "intentional_canonical_change",
+      "why": "#2284 adds the notice_id tie-break to ORDER BY response_deadline: rows sharing a deadline now keep one order (needed for stable paging). Same ids reordered at tied positions; matched_count and evidence unchanged. Proof A (JOB 7420795059): attributable to the ordering only.",
+      "before": {
+        "status": "grounded",
+        "matched_count": 3,
+        "top": "c9713fb50ab6",
+        "evidence": "2cbce76af47d"
+      },
+      "after": {
+        "status": "grounded",
+        "matched_count": 3,
+        "top": "3c2d333f871b",
+        "evidence": "2cbce76af47d"
+      }
+    }
+  },
+  "541512 -computers": {
+    "open_now": {
+      "cls": "intentional_canonical_change",
+      "why": "#2284 adds the notice_id tie-break to ORDER BY response_deadline: rows sharing a deadline now keep one order (needed for stable paging). Same ids reordered at tied positions; matched_count and evidence unchanged. Proof A (JOB 7420795059): attributable to the ordering only.",
+      "before": {
+        "status": "grounded",
+        "matched_count": 34,
+        "top": "8950acd645c4",
+        "evidence": "00d771c2b6eb"
+      },
+      "after": {
+        "status": "grounded",
+        "matched_count": 34,
+        "top": "0ae3b3245db6",
+        "evidence": "00d771c2b6eb"
+      }
+    },
+    "coming_back": {
+      "cls": "intentional_canonical_change",
+      "why": "#2284 adds the contract_id tie-break to ORDER BY period_of_performance_current_end: awards sharing an end date now keep one order (needed for stable paging). Same ids reordered at tied positions; matched_count and evidence unchanged. Proof A (JOB 7420795059): attributable to the ordering only.",
+      "before": {
+        "status": "grounded",
+        "matched_count": 463,
+        "top": "b5b19cf01d9c",
+        "evidence": "a95f84e217b2"
+      },
+      "after": {
+        "status": "grounded",
+        "matched_count": 463,
+        "top": "7ffe56298a3c",
+        "evidence": "a95f84e217b2"
+      }
+    },
+    "coming_soon": {
+      "cls": "intentional_canonical_change",
+      "why": "#2284 gives the Coming soon fetch ORDER BY id (the merge-base had none, so its 200-row window was arbitrary heap order). Different window -> different ranked page; matched_count = count - duplicates removed INSIDE the window, so it moves while the raw count is unchanged (JOB 7420795059 Proof B: raw equal OLD vs NEW on all 7 fixtures). Proof A: removing only the ordering returns OLD's page (drift-sized).",
+      "before": {
+        "status": "grounded",
+        "matched_count": 84,
+        "top": "69d8c7e288f5",
+        "evidence": "74234e98afe7"
+      },
+      "after": {
+        "status": "grounded",
+        "matched_count": 84,
+        "top": "fffa0ad89ea2",
+        "evidence": "74234e98afe7"
+      }
+    }
+  },
+  "8a": {
+    "open_now": {
+      "cls": "intentional_canonical_change",
+      "why": "#2284 adds the notice_id tie-break to ORDER BY response_deadline: rows sharing a deadline now keep one order (needed for stable paging). Same ids reordered at tied positions; matched_count and evidence unchanged. Proof A (JOB 7420795059): attributable to the ordering only.",
+      "before": {
+        "status": "grounded",
+        "matched_count": 58,
+        "top": "8f1ddabc68f3",
+        "evidence": "ed596c845c40"
+      },
+      "after": {
+        "status": "grounded",
+        "matched_count": 58,
+        "top": "2f703d9011b9",
+        "evidence": "ed596c845c40"
+      }
+    },
+    "coming_back": {
+      "cls": "intentional_canonical_change",
+      "why": "#2284 adds the contract_id tie-break to ORDER BY period_of_performance_current_end: awards sharing an end date now keep one order (needed for stable paging). Same ids reordered at tied positions; matched_count and evidence unchanged. Proof A (JOB 7420795059): attributable to the ordering only.",
+      "before": {
+        "status": "grounded",
+        "matched_count": 2079,
+        "top": "a15411ef3987",
+        "evidence": "a95f84e217b2"
+      },
+      "after": {
+        "status": "grounded",
+        "matched_count": 2079,
+        "top": "8e9c39288f73",
+        "evidence": "a95f84e217b2"
+      }
+    },
+    "coming_soon": {
+      "cls": "intentional_canonical_change",
+      "why": "#2284 gives the Coming soon fetch ORDER BY id (the merge-base had none, so its 200-row window was arbitrary heap order). Different window -> different ranked page; matched_count = count - duplicates removed INSIDE the window, so it moves while the raw count is unchanged (JOB 7420795059 Proof B: raw equal OLD vs NEW on all 7 fixtures). Proof A: removing only the ordering returns OLD's page (drift-sized).",
+      "before": {
+        "status": "grounded",
+        "matched_count": 565,
+        "top": "20d51aeaf197",
+        "evidence": "74234e98afe7"
+      },
+      "after": {
+        "status": "grounded",
+        "matched_count": 570,
+        "top": "e45887c90f51",
+        "evidence": "74234e98afe7"
+      }
+    }
+  },
+  "IT services + location=VA": {
+    "open_now": {
+      "cls": "intentional_canonical_change",
+      "why": "#2284 adds the notice_id tie-break to ORDER BY response_deadline: rows sharing a deadline now keep one order (needed for stable paging). Same ids reordered at tied positions; matched_count and evidence unchanged. Proof A (JOB 7420795059): attributable to the ordering only.",
+      "before": {
+        "status": "grounded",
+        "matched_count": 60,
+        "top": "b5980e7026dd",
+        "evidence": "f2a980622c69"
+      },
+      "after": {
+        "status": "grounded",
+        "matched_count": 60,
+        "top": "b7f6e45967a9",
+        "evidence": "f2a980622c69"
+      }
+    },
+    "coming_soon": {
+      "cls": "intentional_canonical_change",
+      "why": "#2284 gives the Coming soon fetch ORDER BY id (the merge-base had none, so its 200-row window was arbitrary heap order). Different window -> different ranked page; matched_count = count - duplicates removed INSIDE the window, so it moves while the raw count is unchanged (JOB 7420795059 Proof B: raw equal OLD vs NEW on all 7 fixtures). Proof A: removing only the ordering returns OLD's page (drift-sized).",
+      "before": {
+        "status": "grounded",
+        "matched_count": 13,
+        "top": "4b1a2754502b",
+        "evidence": "74234e98afe7"
+      },
+      "after": {
+        "status": "grounded",
+        "matched_count": 13,
+        "top": "7da31480ad02",
+        "evidence": "74234e98afe7"
+      }
+    }
+  },
+  "Pro Audio": {
+    "open_now": {
+      "cls": "intentional_canonical_change",
+      "why": "#2284 adds the notice_id tie-break to ORDER BY response_deadline: rows sharing a deadline now keep one order (needed for stable paging). Same ids reordered at tied positions; matched_count and evidence unchanged. Proof A (JOB 7420795059): attributable to the ordering only.",
+      "before": {
+        "status": "grounded",
+        "matched_count": 91,
+        "top": "1c3e3d881515",
+        "evidence": "a516924bd879"
+      },
+      "after": {
+        "status": "grounded",
+        "matched_count": 91,
+        "top": "d7591df753ee",
+        "evidence": "a516924bd879"
+      }
+    },
+    "coming_soon": {
+      "cls": "intentional_canonical_change",
+      "why": "#2284 gives the Coming soon fetch ORDER BY id (the merge-base had none, so its 200-row window was arbitrary heap order). Different window -> different ranked page; matched_count = count - duplicates removed INSIDE the window, so it moves while the raw count is unchanged (JOB 7420795059 Proof B: raw equal OLD vs NEW on all 7 fixtures). Proof A: removing only the ordering returns OLD's page (drift-sized).",
+      "before": {
+        "status": "grounded",
+        "matched_count": 21,
+        "top": "75beb3299e97",
+        "evidence": "74234e98afe7"
+      },
+      "after": {
+        "status": "grounded",
+        "matched_count": 21,
+        "top": "65b3e402e0f8",
+        "evidence": "74234e98afe7"
+      }
+    }
+  },
+  "Show me USDA opportunities": {
+    "open_now": {
+      "cls": "intentional_canonical_change",
+      "why": "#2284 adds the notice_id tie-break to ORDER BY response_deadline: rows sharing a deadline now keep one order (needed for stable paging). Same ids reordered at tied positions; matched_count and evidence unchanged. Proof A (JOB 7420795059): attributable to the ordering only.",
+      "before": {
+        "status": "grounded",
+        "matched_count": 166,
+        "top": "515d053fff5b",
+        "evidence": "32bd70441ff7"
+      },
+      "after": {
+        "status": "grounded",
+        "matched_count": 166,
+        "top": "781d4c651b72",
+        "evidence": "32bd70441ff7"
+      }
+    },
+    "coming_back": {
+      "cls": "intentional_canonical_change",
+      "why": "#2284 adds the contract_id tie-break to ORDER BY period_of_performance_current_end: awards sharing an end date now keep one order (needed for stable paging). Same ids reordered at tied positions; matched_count and evidence unchanged. Proof A (JOB 7420795059): attributable to the ordering only.",
+      "before": {
+        "status": "grounded",
+        "matched_count": 1375,
+        "top": "b943f89c9851",
+        "evidence": "a95f84e217b2"
+      },
+      "after": {
+        "status": "grounded",
+        "matched_count": 1375,
+        "top": "451f8d118148",
+        "evidence": "a95f84e217b2"
+      }
+    },
+    "coming_soon": {
+      "cls": "intentional_canonical_change",
+      "why": "#2284 gives the Coming soon fetch ORDER BY id (the merge-base had none, so its 200-row window was arbitrary heap order). Different window -> different ranked page; matched_count = count - duplicates removed INSIDE the window, so it moves while the raw count is unchanged (JOB 7420795059 Proof B: raw equal OLD vs NEW on all 7 fixtures). Proof A: removing only the ordering returns OLD's page (drift-sized).",
+      "before": {
+        "status": "grounded",
+        "matched_count": 1623,
+        "top": "380eb837a0fb",
+        "evidence": "74234e98afe7"
+      },
+      "after": {
+        "status": "grounded",
+        "matched_count": 1620,
+        "top": "2f67fb1f47f8",
+        "evidence": "74234e98afe7"
+      }
+    }
+  },
+  "ai governance": {
+    "open_now": {
+      "cls": "intentional_canonical_change",
+      "why": "#2284 adds the notice_id tie-break to ORDER BY response_deadline: rows sharing a deadline now keep one order (needed for stable paging). Same ids reordered at tied positions; matched_count and evidence unchanged. Proof A (JOB 7420795059): attributable to the ordering only.",
+      "before": {
+        "status": "grounded",
+        "matched_count": 27,
+        "top": "1785e3b54db0",
+        "evidence": "2c68014c1479"
+      },
+      "after": {
+        "status": "grounded",
+        "matched_count": 27,
+        "top": "b69026c6d27d",
+        "evidence": "2c68014c1479"
+      }
+    },
+    "coming_soon": {
+      "cls": "intentional_canonical_change",
+      "why": "#2284 gives the Coming soon fetch ORDER BY id (the merge-base had none, so its 200-row window was arbitrary heap order). Different window -> different ranked page; matched_count = count - duplicates removed INSIDE the window, so it moves while the raw count is unchanged (JOB 7420795059 Proof B: raw equal OLD vs NEW on all 7 fixtures). Proof A: removing only the ordering returns OLD's page (drift-sized).",
+      "before": {
+        "status": "grounded",
+        "matched_count": 2,
+        "top": "0161380064ce",
+        "evidence": "74234e98afe7"
+      },
+      "after": {
+        "status": "grounded",
+        "matched_count": 2,
+        "top": "cb02fb34cd23",
+        "evidence": "74234e98afe7"
+      }
+    }
+  },
+  "artificial intelligence governance": {
+    "open_now": {
+      "cls": "intentional_canonical_change",
+      "why": "#2284 adds the notice_id tie-break to ORDER BY response_deadline: rows sharing a deadline now keep one order (needed for stable paging). Same ids reordered at tied positions; matched_count and evidence unchanged. Proof A (JOB 7420795059): attributable to the ordering only.",
+      "before": {
+        "status": "grounded",
+        "matched_count": 27,
+        "top": "1785e3b54db0",
+        "evidence": "2c68014c1479"
+      },
+      "after": {
+        "status": "grounded",
+        "matched_count": 27,
+        "top": "b69026c6d27d",
+        "evidence": "2c68014c1479"
+      }
+    }
+  },
+  "cyber cloud compliance network server": {
+    "open_now": {
+      "cls": "intentional_canonical_change",
+      "why": "#2284 adds the notice_id tie-break to ORDER BY response_deadline. matched_count is unchanged; the EVIDENCE hash moved because evidence_counts are computed over the fixed ranked window (500), and the tie-break changes which rows that share a deadline fill the window's edge. VARIANT differs from NEW only by the ordering (JOB 7420795059 Proof A), so the ordering alone causes this.",
+      "before": {
+        "status": "grounded",
+        "matched_count": 781,
+        "top": "025f49cde223",
+        "evidence": "56318425745e"
+      },
+      "after": {
+        "status": "grounded",
+        "matched_count": 781,
+        "top": "84dd7a6617be",
+        "evidence": "23e6f5b12153"
+      }
+    },
+    "coming_back": {
+      "cls": "intentional_canonical_change",
+      "why": "#2284 adds the contract_id tie-break to ORDER BY period_of_performance_current_end. matched_count is unchanged (2861); the EVIDENCE hash moved because evidence_counts are computed over the fixed related-market window (200), and the tie-break changes which awards that share an end date fill the window's edge (the same 51f0\u2192d0e8 shift on all three cyber fixtures, one window). VARIANT differs from NEW only by the ordering (JOB 7420795059 Proof A), so the ordering alone causes this.",
+      "before": {
+        "status": "grounded",
+        "matched_count": 2861,
+        "top": "e04099474c3c",
+        "evidence": "51f099958330"
+      },
+      "after": {
+        "status": "grounded",
+        "matched_count": 2861,
+        "top": "e04099474c3c",
+        "evidence": "d0e80821b8c0"
+      }
+    },
+    "coming_soon": {
+      "cls": "intentional_canonical_change",
+      "why": "#2284 gives the Coming soon fetch ORDER BY id (the merge-base had none, so its 200-row window was arbitrary heap order). Different window -> different ranked page; matched_count = count - duplicates removed INSIDE the window, so it moves while the raw count is unchanged (JOB 7420795059 Proof B: raw equal OLD vs NEW on all 7 fixtures). Proof A: removing only the ordering returns OLD's page (drift-sized).",
+      "before": {
+        "status": "grounded",
+        "matched_count": 291,
+        "top": "ef90490142f3",
+        "evidence": "74234e98afe7"
+      },
+      "after": {
+        "status": "grounded",
+        "matched_count": 302,
+        "top": "7eec84cb4fdf",
+        "evidence": "74234e98afe7"
+      }
+    }
+  },
+  "cyber, cloud": {
+    "coming_back": {
+      "cls": "intentional_canonical_change",
+      "why": "#2284 adds the contract_id tie-break to ORDER BY period_of_performance_current_end. matched_count is unchanged (2861); the EVIDENCE hash moved because evidence_counts are computed over the fixed related-market window (200), and the tie-break changes which awards that share an end date fill the window's edge (the same 51f0\u2192d0e8 shift on all three cyber fixtures, one window). VARIANT differs from NEW only by the ordering (JOB 7420795059 Proof A), so the ordering alone causes this.",
+      "before": {
+        "status": "grounded",
+        "matched_count": 2861,
+        "top": "81f5a8972f71",
+        "evidence": "51f099958330"
+      },
+      "after": {
+        "status": "grounded",
+        "matched_count": 2861,
+        "top": "81f5a8972f71",
+        "evidence": "d0e80821b8c0"
+      }
+    },
+    "coming_soon": {
+      "cls": "intentional_canonical_change",
+      "why": "#2284 gives the Coming soon fetch ORDER BY id (the merge-base had none, so its 200-row window was arbitrary heap order). Different window -> different ranked page; matched_count = count - duplicates removed INSIDE the window, so it moves while the raw count is unchanged (JOB 7420795059 Proof B: raw equal OLD vs NEW on all 7 fixtures). Proof A: removing only the ordering returns OLD's page (drift-sized).",
+      "before": {
+        "status": "grounded",
+        "matched_count": 224,
+        "top": "e9c329aaf617",
+        "evidence": "74234e98afe7"
+      },
+      "after": {
+        "status": "grounded",
+        "matched_count": 228,
+        "top": "9485358a26d0",
+        "evidence": "74234e98afe7"
+      }
+    }
+  },
+  "cybersecurity": {
+    "open_now": {
+      "cls": "intentional_canonical_change",
+      "why": "#2284 adds the notice_id tie-break to ORDER BY response_deadline: rows sharing a deadline now keep one order (needed for stable paging). Same ids reordered at tied positions; matched_count and evidence unchanged. Proof A (JOB 7420795059): attributable to the ordering only.",
+      "before": {
+        "status": "grounded",
+        "matched_count": 640,
+        "top": "b3323e5e540d",
+        "evidence": "0d14833cc838"
+      },
+      "after": {
+        "status": "grounded",
+        "matched_count": 640,
+        "top": "8b030b2d05c0",
+        "evidence": "0d14833cc838"
+      }
+    },
+    "coming_back": {
+      "cls": "intentional_canonical_change",
+      "why": "#2284 adds the contract_id tie-break to ORDER BY period_of_performance_current_end. matched_count is unchanged (2861); the EVIDENCE hash moved because evidence_counts are computed over the fixed related-market window (200), and the tie-break changes which awards that share an end date fill the window's edge (the same 51f0\u2192d0e8 shift on all three cyber fixtures, one window). VARIANT differs from NEW only by the ordering (JOB 7420795059 Proof A), so the ordering alone causes this.",
+      "before": {
+        "status": "grounded",
+        "matched_count": 2861,
+        "top": "44658ccc5bc8",
+        "evidence": "51f099958330"
+      },
+      "after": {
+        "status": "grounded",
+        "matched_count": 2861,
+        "top": "e1d7ad8e5cf8",
+        "evidence": "d0e80821b8c0"
+      }
+    },
+    "coming_soon": {
+      "cls": "intentional_canonical_change",
+      "why": "#2284 gives the Coming soon fetch ORDER BY id (the merge-base had none, so its 200-row window was arbitrary heap order). Different window -> different ranked page; matched_count = count - duplicates removed INSIDE the window, so it moves while the raw count is unchanged (JOB 7420795059 Proof B: raw equal OLD vs NEW on all 7 fixtures). Proof A: removing only the ordering returns OLD's page (drift-sized).",
+      "before": {
+        "status": "grounded",
+        "matched_count": 120,
+        "top": "8f1391426930",
+        "evidence": "74234e98afe7"
+      },
+      "after": {
+        "status": "grounded",
+        "matched_count": 120,
+        "top": "3d37ff6e5004",
+        "evidence": "74234e98afe7"
+      }
+    }
+  },
+  "drones": {
+    "open_now": {
+      "cls": "intentional_canonical_change",
+      "why": "#2284 adds the notice_id tie-break to ORDER BY response_deadline: rows sharing a deadline now keep one order (needed for stable paging). Same ids reordered at tied positions; matched_count and evidence unchanged. Proof A (JOB 7420795059): attributable to the ordering only.",
+      "before": {
+        "status": "grounded",
+        "matched_count": 91,
+        "top": "e161efc22b84",
+        "evidence": "cfdbeeb09a42"
+      },
+      "after": {
+        "status": "grounded",
+        "matched_count": 91,
+        "top": "1e16bef95e0b",
+        "evidence": "cfdbeeb09a42"
+      }
+    },
+    "coming_back": {
+      "cls": "intentional_canonical_change",
+      "why": "#2284 adds the contract_id tie-break to ORDER BY period_of_performance_current_end: awards sharing an end date now keep one order (needed for stable paging). Same ids reordered at tied positions; matched_count and evidence unchanged. Proof A (JOB 7420795059): attributable to the ordering only.",
+      "before": {
+        "status": "grounded",
+        "matched_count": 1627,
+        "top": "b38d4add79f2",
+        "evidence": "a95f84e217b2"
+      },
+      "after": {
+        "status": "grounded",
+        "matched_count": 1627,
+        "top": "0389018ce59f",
+        "evidence": "a95f84e217b2"
+      }
+    },
+    "coming_soon": {
+      "cls": "intentional_canonical_change",
+      "why": "#2284 gives the Coming soon fetch ORDER BY id (the merge-base had none, so its 200-row window was arbitrary heap order). Different window -> different ranked page; matched_count = count - duplicates removed INSIDE the window, so it moves while the raw count is unchanged (JOB 7420795059 Proof B: raw equal OLD vs NEW on all 7 fixtures). Proof A: removing only the ordering returns OLD's page (drift-sized).",
+      "before": {
+        "status": "grounded",
+        "matched_count": 11,
+        "top": "42b9492ba75c",
+        "evidence": "74234e98afe7"
+      },
+      "after": {
+        "status": "grounded",
+        "matched_count": 11,
+        "top": "0c3d5eadd0e9",
+        "evidence": "74234e98afe7"
+      }
+    }
+  },
+  "follow-on support": {
+    "coming_back": {
+      "cls": "intentional_canonical_change",
+      "why": "#2284 adds the contract_id tie-break to ORDER BY period_of_performance_current_end: awards sharing an end date now keep one order (needed for stable paging). Same ids reordered at tied positions; matched_count and evidence unchanged. Proof A (JOB 7420795059): attributable to the ordering only.",
+      "before": {
+        "status": "grounded",
+        "matched_count": 119,
+        "top": "e7d1558933bb",
+        "evidence": "a95f84e217b2"
+      },
+      "after": {
+        "status": "grounded",
+        "matched_count": 119,
+        "top": "4a5bb2c9a9f4",
+        "evidence": "a95f84e217b2"
+      }
+    },
+    "coming_soon": {
+      "cls": "intentional_canonical_change",
+      "why": "#2284 gives the Coming soon fetch ORDER BY id (the merge-base had none, so its 200-row window was arbitrary heap order). Different window -> different ranked page; matched_count = count - duplicates removed INSIDE the window, so it moves while the raw count is unchanged (JOB 7420795059 Proof B: raw equal OLD vs NEW on all 7 fixtures). Proof A: removing only the ordering returns OLD's page (drift-sized).",
+      "before": {
+        "status": "grounded",
+        "matched_count": 239,
+        "top": "0e1ac490615d",
+        "evidence": "74234e98afe7"
+      },
+      "after": {
+        "status": "grounded",
+        "matched_count": 240,
+        "top": "3b51df638ee3",
+        "evidence": "74234e98afe7"
+      }
+    }
+  },
+  "janitorial": {
+    "open_now": {
+      "cls": "intentional_canonical_change",
+      "why": "#2284 adds the notice_id tie-break to ORDER BY response_deadline: rows sharing a deadline now keep one order (needed for stable paging). Same ids reordered at tied positions; matched_count and evidence unchanged. Proof A (JOB 7420795059): attributable to the ordering only.",
+      "before": {
+        "status": "grounded",
+        "matched_count": 185,
+        "top": "070d77497881",
+        "evidence": "d1c5d78a5c4e"
+      },
+      "after": {
+        "status": "grounded",
+        "matched_count": 185,
+        "top": "144af4233483",
+        "evidence": "d1c5d78a5c4e"
+      }
+    },
+    "coming_back": {
+      "cls": "intentional_canonical_change",
+      "why": "#2284 adds the contract_id tie-break to ORDER BY period_of_performance_current_end: awards sharing an end date now keep one order (needed for stable paging). Same ids reordered at tied positions; matched_count and evidence unchanged. Proof A (JOB 7420795059): attributable to the ordering only.",
+      "before": {
+        "status": "grounded",
+        "matched_count": 2046,
+        "top": "78928b8d67f7",
+        "evidence": "d79e580ab707"
+      },
+      "after": {
+        "status": "grounded",
+        "matched_count": 2046,
+        "top": "129bca643d56",
+        "evidence": "d79e580ab707"
+      }
+    },
+    "coming_soon": {
+      "cls": "intentional_canonical_change",
+      "why": "#2284 gives the Coming soon fetch ORDER BY id (the merge-base had none, so its 200-row window was arbitrary heap order). Different window -> different ranked page; matched_count = count - duplicates removed INSIDE the window, so it moves while the raw count is unchanged (JOB 7420795059 Proof B: raw equal OLD vs NEW on all 7 fixtures). Proof A: removing only the ordering returns OLD's page (drift-sized).",
+      "before": {
+        "status": "grounded",
+        "matched_count": 67,
+        "top": "a490dfc53f6f",
+        "evidence": "74234e98afe7"
+      },
+      "after": {
+        "status": "grounded",
+        "matched_count": 67,
+        "top": "e678d314ba58",
+        "evidence": "74234e98afe7"
+      }
+    }
+  },
+  "janitorial + agency=USDA": {
+    "open_now": {
+      "cls": "intentional_canonical_change",
+      "why": "#2284 adds the notice_id tie-break to ORDER BY response_deadline: rows sharing a deadline now keep one order (needed for stable paging). Same ids reordered at tied positions; matched_count and evidence unchanged. Proof A (JOB 7420795059): attributable to the ordering only.",
+      "before": {
+        "status": "grounded",
+        "matched_count": 10,
+        "top": "fffb5724169e",
+        "evidence": "299621734bab"
+      },
+      "after": {
+        "status": "grounded",
+        "matched_count": 10,
+        "top": "9501562df4f5",
+        "evidence": "299621734bab"
+      }
+    },
+    "coming_back": {
+      "cls": "intentional_canonical_change",
+      "why": "#2284 adds the contract_id tie-break to ORDER BY period_of_performance_current_end: awards sharing an end date now keep one order (needed for stable paging). Same ids reordered at tied positions; matched_count and evidence unchanged. Proof A (JOB 7420795059): attributable to the ordering only.",
+      "before": {
+        "status": "grounded",
+        "matched_count": 104,
+        "top": "edfe1bde5311",
+        "evidence": "7b6d263ce3eb"
+      },
+      "after": {
+        "status": "grounded",
+        "matched_count": 104,
+        "top": "e73481e007fd",
+        "evidence": "7b6d263ce3eb"
+      }
+    }
+  },
+  "janitorial + agency=VA": {
+    "open_now": {
+      "cls": "intentional_canonical_change",
+      "why": "#2284 adds the notice_id tie-break to ORDER BY response_deadline: rows sharing a deadline now keep one order (needed for stable paging). Same ids reordered at tied positions; matched_count and evidence unchanged. Proof A (JOB 7420795059): attributable to the ordering only.",
+      "before": {
+        "status": "grounded",
+        "matched_count": 27,
+        "top": "206141e0cf4b",
+        "evidence": "c6b3703eee58"
+      },
+      "after": {
+        "status": "grounded",
+        "matched_count": 27,
+        "top": "ca7fb89d5410",
+        "evidence": "c6b3703eee58"
+      }
+    },
+    "coming_back": {
+      "cls": "intentional_canonical_change",
+      "why": "#2284 adds the contract_id tie-break to ORDER BY period_of_performance_current_end: awards sharing an end date now keep one order (needed for stable paging). Same ids reordered at tied positions; matched_count and evidence unchanged. Proof A (JOB 7420795059): attributable to the ordering only.",
+      "before": {
+        "status": "grounded",
+        "matched_count": 295,
+        "top": "fc3ca09f1030",
+        "evidence": "024b25438bbd"
+      },
+      "after": {
+        "status": "grounded",
+        "matched_count": 295,
+        "top": "52ba257c0125",
+        "evidence": "024b25438bbd"
+      }
+    }
+  },
+  "janitorial or landscaping": {
+    "coming_back": {
+      "cls": "intentional_canonical_change",
+      "why": "#2284 adds the contract_id tie-break to ORDER BY period_of_performance_current_end: awards sharing an end date now keep one order (needed for stable paging). Same ids reordered at tied positions; matched_count and evidence unchanged. Proof A (JOB 7420795059): attributable to the ordering only.",
+      "before": {
+        "status": "grounded",
+        "matched_count": 2046,
+        "top": "34a05729e249",
+        "evidence": "4bcca7802c35"
+      },
+      "after": {
+        "status": "grounded",
+        "matched_count": 2046,
+        "top": "6c95d86f1885",
+        "evidence": "4bcca7802c35"
+      }
+    },
+    "coming_soon": {
+      "cls": "intentional_canonical_change",
+      "why": "#2284 gives the Coming soon fetch ORDER BY id (the merge-base had none, so its 200-row window was arbitrary heap order). Different window -> different ranked page; matched_count = count - duplicates removed INSIDE the window, so it moves while the raw count is unchanged (JOB 7420795059 Proof B: raw equal OLD vs NEW on all 7 fixtures). Proof A: removing only the ordering returns OLD's page (drift-sized).",
+      "before": {
+        "status": "grounded",
+        "matched_count": 93,
+        "top": "e43373bb29b6",
+        "evidence": "74234e98afe7"
+      },
+      "after": {
+        "status": "grounded",
+        "matched_count": 93,
+        "top": "468208543c81",
+        "evidence": "74234e98afe7"
+      }
+    }
+  },
+  "management": {
+    "open_now": {
+      "cls": "intentional_canonical_change",
+      "why": "#2284 adds the notice_id tie-break to ORDER BY response_deadline: rows sharing a deadline now keep one order (needed for stable paging). Same ids reordered at tied positions; matched_count and evidence unchanged. Proof A (JOB 7420795059): attributable to the ordering only.",
+      "before": {
+        "status": "grounded",
+        "matched_count": 2623,
+        "top": "09bf32c48807",
+        "evidence": "74c87f712c58"
+      },
+      "after": {
+        "status": "grounded",
+        "matched_count": 2623,
+        "top": "5021160502f1",
+        "evidence": "74c87f712c58"
+      }
+    },
+    "coming_back": {
+      "cls": "intentional_canonical_change",
+      "why": "#2284 adds the contract_id tie-break to ORDER BY period_of_performance_current_end: awards sharing an end date now keep one order (needed for stable paging). Same ids reordered at tied positions; matched_count and evidence unchanged. Proof A (JOB 7420795059): attributable to the ordering only.",
+      "before": {
+        "status": "grounded",
+        "matched_count": 3564,
+        "top": "1679529ec1ff",
+        "evidence": "d80476c9d347"
+      },
+      "after": {
+        "status": "grounded",
+        "matched_count": 3564,
+        "top": "25c68ebbfddf",
+        "evidence": "d80476c9d347"
+      }
+    },
+    "coming_soon": {
+      "cls": "intentional_canonical_change",
+      "why": "#2284 gives the Coming soon fetch ORDER BY id (the merge-base had none, so its 200-row window was arbitrary heap order). Different window -> different ranked page; matched_count = count - duplicates removed INSIDE the window, so it moves while the raw count is unchanged (JOB 7420795059 Proof B: raw equal OLD vs NEW on all 7 fixtures). Proof A: removing only the ordering returns OLD's page (drift-sized).",
+      "before": {
+        "status": "grounded",
+        "matched_count": 1094,
+        "top": "4ee5e288e7a1",
+        "evidence": "74234e98afe7"
+      },
+      "after": {
+        "status": "grounded",
+        "matched_count": 1098,
+        "top": "2c9ce19bbd8f",
+        "evidence": "74234e98afe7"
+      }
+    }
+  },
+  "market research": {
+    "open_now": {
+      "cls": "intentional_canonical_change",
+      "why": "#2284 adds the notice_id tie-break to ORDER BY response_deadline: rows sharing a deadline now keep one order (needed for stable paging). Same ids reordered at tied positions; matched_count and evidence unchanged. Proof A (JOB 7420795059): attributable to the ordering only.",
+      "before": {
+        "status": "grounded",
+        "matched_count": 1017,
+        "top": "2e9b01ba65db",
+        "evidence": "4ed521fefe57"
+      },
+      "after": {
+        "status": "grounded",
+        "matched_count": 1017,
+        "top": "af0bcc1021a7",
+        "evidence": "4ed521fefe57"
+      }
+    },
+    "coming_back": {
+      "cls": "intentional_canonical_change",
+      "why": "#2284 adds the contract_id tie-break to ORDER BY period_of_performance_current_end: awards sharing an end date now keep one order (needed for stable paging). Same ids reordered at tied positions; matched_count and evidence unchanged. Proof A (JOB 7420795059): attributable to the ordering only.",
+      "before": {
+        "status": "grounded",
+        "matched_count": 55,
+        "top": "4f3431fac53d",
+        "evidence": "a95f84e217b2"
+      },
+      "after": {
+        "status": "grounded",
+        "matched_count": 55,
+        "top": "194c0d2d1d62",
+        "evidence": "a95f84e217b2"
+      }
+    },
+    "coming_soon": {
+      "cls": "intentional_canonical_change",
+      "why": "#2284 gives the Coming soon fetch ORDER BY id (the merge-base had none, so its 200-row window was arbitrary heap order). Different window -> different ranked page; matched_count = count - duplicates removed INSIDE the window, so it moves while the raw count is unchanged (JOB 7420795059 Proof B: raw equal OLD vs NEW on all 7 fixtures). Proof A: removing only the ordering returns OLD's page (drift-sized).",
+      "before": {
+        "status": "grounded",
+        "matched_count": 32,
+        "top": "04901faa9657",
+        "evidence": "74234e98afe7"
+      },
+      "after": {
+        "status": "grounded",
+        "matched_count": 32,
+        "top": "ef37709d17fe",
+        "evidence": "74234e98afe7"
+      }
+    }
+  },
+  "pam": {
+    "open_now": {
+      "cls": "intentional_canonical_change",
+      "why": "#2284 adds the notice_id tie-break to ORDER BY response_deadline: rows sharing a deadline now keep one order (needed for stable paging). Same ids reordered at tied positions; matched_count and evidence unchanged. Proof A (JOB 7420795059): attributable to the ordering only.",
+      "before": {
+        "status": "grounded",
+        "matched_count": 18,
+        "top": "507d1764de58",
+        "evidence": "2cbce76af47d"
+      },
+      "after": {
+        "status": "grounded",
+        "matched_count": 18,
+        "top": "880624dd3e9a",
+        "evidence": "2cbce76af47d"
+      }
+    },
+    "coming_soon": {
+      "cls": "intentional_canonical_change",
+      "why": "#2284 gives the Coming soon fetch ORDER BY id (the merge-base had none, so its 200-row window was arbitrary heap order). Different window -> different ranked page; matched_count = count - duplicates removed INSIDE the window, so it moves while the raw count is unchanged (JOB 7420795059 Proof B: raw equal OLD vs NEW on all 7 fixtures). Proof A: removing only the ordering returns OLD's page (drift-sized).",
+      "before": {
+        "status": "grounded",
+        "matched_count": 9,
+        "top": "2d4e1041d9db",
+        "evidence": "74234e98afe7"
+      },
+      "after": {
+        "status": "grounded",
+        "matched_count": 9,
+        "top": "edbc97a266cf",
+        "evidence": "74234e98afe7"
+      }
+    }
+  },
+  "veterans affairs": {
+    "open_now": {
+      "cls": "intentional_canonical_change",
+      "why": "#2284 adds the notice_id tie-break to ORDER BY response_deadline: rows sharing a deadline now keep one order (needed for stable paging). Same ids reordered at tied positions; matched_count and evidence unchanged. Proof A (JOB 7420795059): attributable to the ordering only.",
+      "before": {
+        "status": "grounded",
+        "matched_count": 577,
+        "top": "533641c75908",
+        "evidence": "a5844162b697"
+      },
+      "after": {
+        "status": "grounded",
+        "matched_count": 577,
+        "top": "ffd1f577edfe",
+        "evidence": "a5844162b697"
+      }
+    },
+    "coming_back": {
+      "cls": "intentional_canonical_change",
+      "why": "#2284 adds the contract_id tie-break to ORDER BY period_of_performance_current_end: awards sharing an end date now keep one order (needed for stable paging). Same ids reordered at tied positions; matched_count and evidence unchanged. Proof A (JOB 7420795059): attributable to the ordering only.",
+      "before": {
+        "status": "grounded",
+        "matched_count": 6435,
+        "top": "31b98d06076f",
+        "evidence": "a95f84e217b2"
+      },
+      "after": {
+        "status": "grounded",
+        "matched_count": 6435,
+        "top": "39369190f8ca",
+        "evidence": "a95f84e217b2"
+      }
+    },
+    "coming_soon": {
+      "cls": "intentional_canonical_change",
+      "why": "#2284 gives the Coming soon fetch ORDER BY id (the merge-base had none, so its 200-row window was arbitrary heap order). Different window -> different ranked page; matched_count = count - duplicates removed INSIDE the window, so it moves while the raw count is unchanged (JOB 7420795059 Proof B: raw equal OLD vs NEW on all 7 fixtures). Proof A: removing only the ordering returns OLD's page (drift-sized).",
+      "before": {
+        "status": "grounded",
+        "matched_count": 67,
+        "top": "8d7fe381ecf3",
+        "evidence": "74234e98afe7"
+      },
+      "after": {
+        "status": "grounded",
+        "matched_count": 67,
+        "top": "f1e28248ec7e",
+        "evidence": "74234e98afe7"
+      }
+    }
+  }
+}

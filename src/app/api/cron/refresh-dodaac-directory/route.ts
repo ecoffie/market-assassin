@@ -12,6 +12,7 @@ import {
   refreshSamOfficeNames,
   refreshOfficeEarlySignal,
 } from '@/lib/gov-contacts/refresh-dodaac-directory';
+import { directoryRefreshOutcome } from '@/lib/gov-contacts/directory-office-name';
 import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
 import { reportCronOutcome } from '@/lib/cron-self-report';
 
@@ -80,13 +81,14 @@ export async function GET(request: NextRequest) {
     // ended (live 2026-11-30: stuck since 11-06). Report the real outcome at the end. A dry run reports nothing.
     // Only a DISPATCHER-authorised run (the CRON_SECRET bearer) writes the job's outcome: a manual ?password= run must not
     // overwrite the record of a missed scheduled run with a fresh "success" (Reviewer B on #2837).
+    // The response carries the same verdict, so a failed pass is never a 200 success: true.
+    const outcome = directoryRefreshOutcome({ samNamesError, earlySignalError });
     if (!dryRun && viaDispatcher) {
-      const failures = [samNamesError && `sam_office_name: ${samNamesError}`, earlySignalError && `early_signal: ${earlySignalError}`].filter(Boolean);
-      await reportCronOutcome(JOB, failures.length ? 'partial' : 'success', failures.length ? failures.join('; ') : undefined);
+      await reportCronOutcome(JOB, outcome.cronOutcome, outcome.disclosure || undefined);
     }
     return NextResponse.json({
-      success: true, dryRun, refresh, samNames, samNamesError, earlySignal, earlySignalError,
-    });
+      success: outcome.success, dryRun, refresh, samNames, samNamesError, earlySignal, earlySignalError,
+    }, { status: outcome.httpStatus });
   } catch (e) {
     if (!dryRun && viaDispatcher) await reportCronOutcome(JOB, 'error', (e as Error).message);
     return NextResponse.json({ success: false, error: (e as Error).message }, { status: 500 });

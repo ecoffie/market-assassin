@@ -23,7 +23,12 @@ import {
 import { getOrCreateProfile, updateAccessFlags } from '@/lib/supabase/user-profiles';
 import { recordAccessGrant } from '@/lib/access/grant-audit';
 import { grantBriefingsAccess, revokeBriefingsAccessBothSides } from '@/lib/briefings/access';
-import { endAppAccessIfNoOtherSource, isMindyAppSubscription, isTerminalStatus } from '@/lib/billing/app-subscription-end';
+import { endAppAccessIfNoOtherSource, isMembershipProSubscription, isMindyAppSubscription, isTerminalStatus } from '@/lib/billing/app-subscription-end';
+import {
+  MEMBERSHIP_GRANT_ACTOR, MEMBERSHIP_PRO_GRANDFATHER_CUTOFF, claimMembershipWelcome, membershipGrandfatherStatus,
+  membershipWelcomeKey, planMembershipProCredits, planMembershipProEnd,
+  planMembershipProGrant, readProState, type ProState,
+} from '@/lib/billing/membership-pro';
 import { isAlertProSubscription as isAlertProSub, isFhcSubscription, planAlertProAccessEnd, planFhcAccessEnd, type PurchaseRow } from '@/lib/billing/fhc-subscription-end';
 import { sendOpsAlert } from '@/lib/ops-alert';
 import { detectDuplicateTrial, withCheckTimeout } from '@/lib/billing/duplicate-trial-guard';
@@ -535,6 +540,11 @@ export async function POST(request: NextRequest) {
       if (teamSubId) {
         try {
           const { provisionPooledOrg, isPoolSchemaMissing } = await import('@/lib/mcp/team-pools');
+          // Team by seats (incl. Mindy Day yearly prices): the seat plan sets the seat limit and
+          // shared allowance, exactly as the invoice.paid path does. Without this, a checkout
+          // that arrived BEFORE invoice.paid provisioned the classic Team defaults (5 seats),
+          // and invoice.paid then found the org and kept them.
+          const { pooledOrgOverridesForPriceIds } = await import('@/lib/billing/team-seat-plans');
           try {
             await provisionPooledOrg({
               subscriptionId: teamSubId,
@@ -542,6 +552,7 @@ export async function POST(request: NextRequest) {
               ownerEmail: email,
               name: session.customer_details?.name ? `${session.customer_details.name}'s team` : undefined,
               planKey: 'team',
+              ...pooledOrgOverridesForPriceIds(lineItems.data.map((li) => li.price?.id)),
             });
           } catch (poolErr) {
             if (!isPoolSchemaMissing(poolErr)) throw poolErr;
@@ -705,6 +716,14 @@ export async function POST(request: NextRequest) {
           const subId = typeof session.subscription === 'string' ? session.subscription : session.subscription.id;
           const sub = await stripe.subscriptions.retrieve(subId);
           if (isMindyAppSubscription(sub)) {
+            // Trial users get 500 Mindy credits once (owner 2026-11-18): the monthly grant only
+            // counts paid subscriptions. Non-fatal: a failed grant never blocks access or email.
+            try {
+              const { grantTrialCredits } = await import('@/lib/mcp/trial-credits');
+              await grantTrialCredits(sub, email);
+            } catch (creditErr) {
+              console.error('[stripe-webhook] trial credits grant failed (non-fatal):', creditErr);
+            }
             const { trialContextFromSubscription, sendTrialStepEmail, firstNameOf } = await import('@/lib/billing/trial-onboarding-emails');
             const ctx = trialContextFromSubscription(sub, email, firstNameOf(customerName));
             if (ctx) {
@@ -829,6 +848,103 @@ export async function POST(request: NextRequest) {
       if (tierGrant.handled) console.log('[stripe-webhook] app-tier subscription invoice:', tierGrant);
     } catch (tierErr) {
       console.error('[stripe-webhook] app-tier credit grant failed (non-fatal):', tierErr);
+    }
+
+    // $99 Pro Member plan → Mindy Pro (membership-pro.ts). On the first AND every renewal invoice, so current
+    // members pick it up at their next charge. GRANDFATHERED (pre-cutoff) memberships only, owner 2026-12-04.
+    // The full Pro package, like a $149 subscriber (owner 2026-12-04):
+    // app access, the monthly MCP allowance, and the normal Pro welcome once on the below-Pro → Pro grant. Non-fatal.
+    try {
+      const { subscriptionIdFromInvoice } = await import('@/lib/mcp/team-pools');
+      const memSubId = subscriptionIdFromInvoice(invoice);
+      // Unknown amount is not $0: only a known, positive amount counts as a paid membership invoice.
+      const memPaidCents = typeof invoice.amount_paid === 'number' ? invoice.amount_paid : null;
+      if (memSubId && memPaidCents !== null && memPaidCents > 0) {
+        const memSub = await stripe.subscriptions.retrieve(memSubId);
+        if (isMembershipProSubscription(memSub)) {
+          const memCustId = typeof memSub.customer === 'string' ? memSub.customer : memSub.customer.id;
+          const memCust = await stripe.customers.retrieve(memCustId);
+          const memEmail = !memCust.deleted && memCust.email ? memCust.email.toLowerCase().trim() : null;
+          const { applyMemberGrant } = await import('@/lib/admin/member-grants');
+          // Strict read: a failed profile or KV read is UNKNOWN and never grants (review on #2881).
+          const proState: ProState = memEmail
+            ? await readProState(memEmail, {
+                async readProfile(e) {
+                  if (!supabase) throw new Error('supabase not configured');
+                  const { data, error } = await supabase.from('user_profiles')
+                    .select('access_briefings, access_team').eq('email', e).maybeSingle();
+                  if (error) throw new Error(error.message);
+                  return data as { access_briefings?: boolean | null; access_team?: boolean | null } | null;
+                },
+                readBriefingsKv: (e) => kv.get(`briefings:${e}`),
+              })
+            : 'unknown';
+          // Owner 2026-12-04: only EXISTING members (subscription created before MEMBERSHIP_PRO_GRANDFATHER_CUTOFF) get
+          // Pro / welcome / credits. A new membership (a re-subscribe included) gets nothing; unreadable is never a yes.
+          const grandfather = membershipGrandfatherStatus(memSub);
+          if (grandfather === 'unknown') {
+            const delivery = await sendOpsAlert({
+              subject: 'Pro Member paid, but the membership start date could not be read: Pro NOT granted, needs review',
+              html: `<p>A $99 Pro Member invoice (${invoice.id}, subscription ${memSubId}) was paid by ${memEmail ?? 'an unknown email'}, but the subscription's created date could not be read, so it could not be checked against the grandfather cutoff (${MEMBERSHIP_PRO_GRANDFATHER_CUTOFF}). Nothing was granted. Grant by hand only if this membership existed before the cutoff.</p><p>Event: ${event.id}</p>`,
+              alertKey: 'stripe_webhook_membership_grandfather_unknown',
+            }).catch((e: unknown) => ({ ok: false as const, error: e instanceof Error ? e.message : String(e) }));
+            if (!delivery?.ok) console.error('[stripe-webhook] membership grandfather-unknown alert NOT delivered:', memSubId, delivery);
+          }
+          const decision = planMembershipProGrant({
+            email: memEmail, isMembership: true, grandfather, amountPaidCents: memPaidCents, proState, subStatus: memSub.status,
+          });
+          if (decision.action === 'skip' && decision.reason === 'status_unknown' && memEmail) {
+            const delivery = await sendOpsAlert({
+              subject: 'Pro Member paid, but their current Mindy access could not be read: Pro NOT granted, needs review',
+              html: `<p>A $99 Pro Member invoice (${invoice.id}, subscription ${memSubId}) was paid by ${memEmail}, but the profile or KV read failed, so Mindy Pro was not granted (unknown is not "free"). Grant by hand if they do not already have Pro.</p><p>Event: ${event.id}</p>`,
+              alertKey: 'stripe_webhook_membership_status_unknown',
+            }).catch((e: unknown) => ({ ok: false as const, error: e instanceof Error ? e.message : String(e) }));
+            if (!delivery?.ok) console.error('[stripe-webhook] membership status-unknown alert NOT delivered:', memEmail, delivery);
+          }
+          if (decision.action === 'grant' && memEmail) {
+            // The normal Pro welcome, once: only on this below-Pro → Pro grant, and only on this subscription's
+            // first claim (a replayed or concurrent invoice cannot send it twice).
+            const sendWelcome = await claimMembershipWelcome(memSubId, (k) => kv.set(k, 1, { nx: true, ex: 400 * 86400 }));
+            const g = await applyMemberGrant({
+              targetEmail: memEmail, actorEmail: MEMBERSHIP_GRANT_ACTOR, tier: 'pro', action: 'grant', sendWelcome,
+              customerName: !memCust.deleted ? memCust.name || undefined : undefined,
+              grantSource: 'stripe', note: `$99 Pro Member plan ${memSubId} (invoice ${invoice.id})`, accessSource: 'membership',
+            });
+            console.log(`[stripe-webhook] membership Pro grant for ${memEmail}:`, g.success ? 'granted' : g.error, `welcome=${g.welcomeEmailSent}`);
+            // A failed grant sent no welcome: release the claim so the retry / next invoice that grants can send it.
+            if (!g.success && sendWelcome) await kv.del(membershipWelcomeKey(memSubId)).catch(() => undefined);
+            if (g.success) {
+              await recordAccessGrant({
+                email: memEmail, capability: 'briefings', action: 'grant', source: 'stripe_webhook', tier: 'briefings',
+                actor: MEMBERSHIP_GRANT_ACTOR, reason: `invoice.paid — $99 Pro Member plan ${memSubId}`, wroteKv: true, wroteProfile: true,
+                metadata: { event_id: event.id, invoice_id: invoice.id, subscription_id: memSubId, via: 'membership' },
+              }).catch((e: unknown) => console.error('[stripe-webhook] membership grant audit failed (non-fatal):', e));
+            }
+          } else {
+            console.log(`[stripe-webhook] membership Pro grant skipped (${decision.action === 'skip' ? decision.reason : ''}) for ${memEmail ?? memSubId}`);
+          }
+
+          // This month's Pro MCP allowance, exactly as a $149 Pro invoice gets it (owner 2026-12-04): independent of
+          // the Pro state above, same key `pro:<email>:<YYYY-MM>` as the $149 path and the daily cron, so a renewal
+          // or replay in the same month never grants twice. Its own try: a credit failure never undoes access.
+          const creditPlan = planMembershipProCredits({
+            email: memEmail, isMembership: true, grandfather, amountPaidCents: memPaidCents, subStatus: memSub.status,
+          });
+          if (creditPlan.action === 'grant' && memEmail) {
+            try {
+              const { handleMembershipProInvoice } = await import('@/lib/mcp/app-tier-subscription');
+              const c = await handleMembershipProInvoice(invoice, memEmail);
+              console.log(`[stripe-webhook] membership Pro allowance for ${memEmail}:`, c);
+            } catch (credErr) {
+              console.error('[stripe-webhook] membership Pro allowance failed (non-fatal; the daily cron self-heals):', credErr);
+            }
+          } else {
+            console.log(`[stripe-webhook] membership Pro allowance skipped (${creditPlan.action === 'skip' ? creditPlan.reason : ''}) for ${memEmail ?? memSubId}`);
+          }
+        }
+      }
+    } catch (memErr) {
+      console.error('[stripe-webhook] membership Pro grant failed (non-fatal):', memErr);
     }
 
     // "Upgrade now, get +500 credits": the bonus for ending a trial early is granted ONLY here,
@@ -1009,12 +1125,19 @@ export async function POST(request: NextRequest) {
     // past_due is not terminal (Stripe is still retrying), so it is a no-op here.
     // Shared by the Mindy app, Alert Pro and FHC branches below.
     // Stripe will not redeliver an event we answered 200, so a fail-safe keep must be seen by a person.
-    const alertCheckFailed = (kind: string, email: string, detail?: string) =>
-      sendOpsAlert({
+    // One alert per event: the membership-Pro and FHC checks share the same lookups, so one failure would page twice.
+    let checkFailedAlerted = false;
+    const alertCheckFailed = async (kind: string, email: string, detail?: string) => {
+      if (checkFailedAlerted) return;
+      checkFailedAlerted = true;
+      const delivery = await sendOpsAlert({
         subject: `${kind} subscription ended but the other-source check failed: access KEPT, needs review`,
         html: `<p>${kind} subscription ${subscription.id} (${subscription.status}) ended for ${email}. The check for other live sources failed, so access was kept (fail safe). Review and revoke by hand if nothing else grants it.</p><p>Error: ${detail || 'unknown'}</p><p>Event: ${event.id}</p>`,
         alertKey: 'stripe_webhook_access_end_check_failed',
-      }).catch((e: unknown) => console.error('[stripe-webhook] ops alert failed (non-fatal):', e));
+      }).catch((e: unknown) => ({ ok: false as const, error: e instanceof Error ? e.message : String(e) }));
+      // The alert is the only signal a person gets (Stripe will not redeliver a 200): log loudly if it reached nobody.
+      if (!delivery?.ok) console.error('[stripe-webhook] ops alert NOT delivered (access kept, needs review):', email, delivery);
+    };
     if (isMindyAppSubscription(subscription)) {
       if (!isTerminalStatus(subscription.status)) {
         return NextResponse.json({ received: true, action: 'app_subscription_not_ended' });
@@ -1147,6 +1270,50 @@ export async function POST(request: NextRequest) {
     stripeEmailAsStored = customer.email;
     const email = customer.email.toLowerCase();
     console.log(`🚫 FHC subscription canceled for: ${email}`);
+
+    // $99 Pro Member plan ended → end the Mindy Pro it gave, only if this link granted it and nothing else grants
+    // Pro (membership-pro.ts). Independent of the FHC tool flags below; a lookup error keeps access and alerts.
+    try {
+      const memPlan = await planMembershipProEnd(email, subscription, {
+        listSubscriptionsForEmail,
+        async listPurchases(e) {
+          if (!supabase) throw new Error('supabase not configured');
+          const { data, error } = await fetchActivePurchases(supabase, e, 'product_id, product_name');
+          if (error) throw new Error(error.message);
+          return (data || []) as Array<{ product_id: string | null; product_name: string | null }>;
+        },
+        isAdvocate: (e) => isAdvocateAccount(e),
+        async lastAccessGrant(e) {
+          if (!supabase) throw new Error('supabase not configured');
+          const { data, error } = await supabase.from('mi_admin_grants')
+            .select('actor_email, action, tier').eq('target_email', e).in('tier', ['pro', 'team'])
+            .order('created_at', { ascending: false }).limit(1);
+          if (error) throw new Error(error.message);
+          const row = (data || [])[0] as { actor_email?: string; action?: string; tier?: string } | undefined;
+          if (!row) return null;
+          // tier-display-ok: reads which grant-ledger row this is (pro vs team), not a plan gate.
+          const rowTier: 'pro' | 'team' = row.tier === 'team' ? 'team' : 'pro';
+          return { actor: String(row.actor_email || ''), action: row.action === 'revoke' ? 'revoke' : 'grant', tier: rowTier };
+        },
+      });
+      console.log(`[stripe-webhook] membership Pro end for ${email}:`, memPlan);
+      if (memPlan.action === 'kept' && memPlan.keep === 'check_failed') await alertCheckFailed('Pro Member (Mindy Pro)', email, memPlan.detail);
+      if (memPlan.action === 'revoke') {
+        const { applyMemberGrant } = await import('@/lib/admin/member-grants');
+        const r = await applyMemberGrant({
+          targetEmail: email, actorEmail: MEMBERSHIP_GRANT_ACTOR, tier: 'pro', action: 'revoke', sendWelcome: false,
+          note: `$99 Pro Member plan ${subscription.id} ${subscription.status}`,
+        });
+        await recordAccessGrant({
+          email, capability: 'briefings', action: 'revoke', source: 'stripe_webhook', tier: 'briefings',
+          actor: MEMBERSHIP_GRANT_ACTOR, reason: `${event.type} — $99 Pro Member plan ${subscription.id} ${subscription.status}`,
+          wroteKv: r.success, wroteProfile: r.success, metadata: { event_id: event.id, via: 'membership', ok: r.success, error: r.error ?? null },
+        }).catch((e: unknown) => console.error('[stripe-webhook] membership revoke audit failed (non-fatal):', e));
+      }
+    } catch (memEndErr) {
+      console.error('[stripe-webhook] membership Pro end failed (access kept):', memEndErr);
+      await alertCheckFailed('Pro Member (Mindy Pro)', email, memEndErr instanceof Error ? memEndErr.message : String(memEndErr));
+    }
 
     // Revoke ONLY what no other source grants (fhc-subscription-end.ts): another live FHC subscription keeps
     // everything; a Hunter Pro / Market Assassin purchase keeps that flag; a lookup error keeps all (fail safe).

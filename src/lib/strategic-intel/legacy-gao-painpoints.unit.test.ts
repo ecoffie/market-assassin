@@ -26,26 +26,79 @@ const archive = JSON.parse(readFileSync(ARCHIVE_PATH, 'utf8')) as {
 
 // Pinned 2026-11-17 (Data Core PR 4). If either pin moves, the served data changed:
 // that is a retirement/adoption decision and must arrive in its own approved PR.
-const SERVED_SHA256 = '9c5920e528c69accc8b30290105aceee2a705b55216bbd36c315236aa7e88bbd';
-const LEGACY_SET_SHA256 = 'e96fec3381cd621ec75f33cfc5a230efef80c895aaeb0d7ce3dc7e161cffb5f5';
+// Re-pinned 2026-12-04 for ONE approved retirement (Eric, via Release Bay): 15 mis-attributed copies
+// of 9 GAO findings, applied by scripts/painpoints/retire-misattributed-pain-points.mts.
+//   Removed (13 duplicates; the correct copy already existed under the subject agency):
+//     Veterans Affairs: EPA Cleanup Program; FAA Air Traffic Control Modernization; Interior Performance Plan
+//     Homeland Security: HHS Strategic Planning; SSA Needs to Act Now; SSA Customer Service
+//     Environmental Protection Agency: Interior Performance Plan; HHS Strategic Planning; Interior Year 2000
+//     Securities and Exchange Commission: SSA Needs to Act Now
+//     "Department of the" (parse artifact): Interior Performance Plan; Interior Year 2000
+//     "Department of Health" (parse artifact): HHS Strategic Planning
+//   Moved (2; no other copy existed, so deleting would have lost the finding):
+//     "Department of Health" to Health and Human Services: HHS Management Challenges
+//     Department of Commerce to Social Security Administration: SSA Information Technology Challenges
+// 3,036 to 3,023 pain points; legacy set 278 to 265; 307 keys and every priority unchanged.
+// The archive was rebuilt to match by scripts/painpoints/rebuild-legacy-gao-archive.ts.
+const SERVED_SHA256 = '1653643b066260634d90efa29b8404f0accd56244a342bf35b1df1e78a5fd38f';
+const LEGACY_SET_SHA256 = '45b3ccd354f025ae6c6d0e4db939424e6766eeba1bf33ca1607470588565c953';
 
-describe('served pain-point JSON is unchanged (nothing retired in this PR)', () => {
+describe('served pain-point JSON is pinned (changes only by an approved retirement)', () => {
   it('byte-for-byte hash pin', () => {
     expect(createHash('sha256').update(servedRaw).digest('hex')).toBe(SERVED_SHA256);
   });
-  it('still 307 agency keys and 3,036 pain point strings', () => {
+  it('307 agency keys and 3,023 pain point strings', () => {
     const agencies = Object.values(served.agencies);
     expect(agencies.length).toBe(307);
-    expect(agencies.reduce((n, a) => n + (a.painPoints?.length ?? 0), 0)).toBe(3036);
+    expect(agencies.reduce((n, a) => n + (a.painPoints?.length ?? 0), 0)).toBe(3023);
   });
 });
 
-describe('the legacy "(Source: GAO)" set is exactly 278', () => {
+describe('the 2026-12-04 retirement stays applied', () => {
+  const has = (agency: string, title: string) =>
+    (served.agencies[agency]?.painPoints ?? []).some((p) => typeof p === 'string' && p.startsWith(`${title} (Source: GAO)`));
+  const RETIRED: Array<[string, string]> = [
+    ['Department of Veterans Affairs', "Hazardous Waste: Observations on EPA's Cleanup Program and"],
+    ['Department of Veterans Affairs', "Air Traffic Control: Observations on FAA's Air Traffic Control Modernization Program"],
+    ['Department of Veterans Affairs', 'Department of the Interior: Observations on Performance Plan and Other Management Issues'],
+    ['Department of Homeland Security', 'Department of Health and Human Services: Strategic Planning and Accountability Challenges'],
+    ['Department of Homeland Security', 'Social Security Administration: SSA Needs to Act Now to Assure World-Class Service'],
+    ['Department of Homeland Security', 'SSA Customer Service: Broad Service Delivery Plan Needed'],
+    ['Environmental Protection Agency', 'Department of the Interior: Observations on Performance Plan and Other Management Issues'],
+    ['Environmental Protection Agency', 'Department of Health and Human Services: Strategic Planning and Accountability Challenges'],
+    ['Environmental Protection Agency', 'Department of the Interior: Year 2000 Computing Crisis Presents Risk of Disruption to Key Operations'],
+    ['Securities and Exchange Commission', 'Social Security Administration: SSA Needs to Act Now to Assure World-Class Service'],
+    ['Department of the', 'Department of the Interior: Observations on Performance Plan and Other Management Issues'],
+    ['Department of the', 'Department of the Interior: Year 2000 Computing Crisis Presents Risk of Disruption to Key Operations'],
+    ['Department of Health', 'Department of Health and Human Services: Strategic Planning and Accountability Challenges'],
+    ['Department of Health', 'Department of Health and Human Services: Management Challenges and Opportunities'],
+    ['Department of Commerce', 'Social Security Administration: Information Technology Challenges Facing the Commissioner'],
+  ];
+  it('none of the 15 mis-attributed copies is served', () => {
+    expect(RETIRED.filter(([a, t]) => has(a, t))).toEqual([]);
+  });
+  it('every one of the 9 findings is still served under its subject agency (nothing lost)', () => {
+    const KEPT: Array<[string, string]> = [
+      ['Environmental Protection Agency', "Hazardous Waste: Observations on EPA's Cleanup Program and"],
+      ['Department of Transportation', "Air Traffic Control: Observations on FAA's Air Traffic Control Modernization Program"],
+      ['Department of the Interior', 'Department of the Interior: Observations on Performance Plan and Other Management Issues'],
+      ['Department of the Interior', 'Department of the Interior: Year 2000 Computing Crisis Presents Risk of Disruption to Key Operations'],
+      ['Department of Health and Human Services', 'Department of Health and Human Services: Strategic Planning and Accountability Challenges'],
+      ['Department of Health and Human Services', 'Department of Health and Human Services: Management Challenges and Opportunities'],
+      ['Social Security Administration', 'Social Security Administration: SSA Needs to Act Now to Assure World-Class Service'],
+      ['Social Security Administration', 'SSA Customer Service: Broad Service Delivery Plan Needed'],
+      ['Social Security Administration', 'Social Security Administration: Information Technology Challenges Facing the Commissioner'],
+    ];
+    expect(KEPT.filter(([a, t]) => !has(a, t))).toEqual([]);
+  });
+});
+
+describe('the legacy "(Source: GAO)" set is exactly 265', () => {
   const tagged = extractLegacyGaoTagged(served);
   it('count, unique texts, agencies', () => {
-    expect(tagged.length).toBe(278);
+    expect(tagged.length).toBe(265);
     expect(new Set(tagged.map((t) => t.text)).size).toBe(176);
-    expect(new Set(tagged.map((t) => t.agency)).size).toBe(27);
+    expect(new Set(tagged.map((t) => t.agency)).size).toBe(25);
   });
   it('content hash pin', () => {
     expect(legacySetHash(tagged)).toBe(LEGACY_SET_SHA256);
@@ -62,8 +115,8 @@ describe('the legacy "(Source: GAO)" set is exactly 278', () => {
 describe('the historical archive matches the set exactly', () => {
   const tagged = extractLegacyGaoTagged(served);
   it('same multiset of (agency, text)', () => {
-    expect(archive.items.length).toBe(278);
-    expect(archive.summary.tagged_count).toBe(278);
+    expect(archive.items.length).toBe(265);
+    expect(archive.summary.tagged_count).toBe(265);
     expect(legacySetHash(archive.items)).toBe(legacySetHash(tagged));
     expect(archive.summary.set_hash).toBe(LEGACY_SET_SHA256);
   });

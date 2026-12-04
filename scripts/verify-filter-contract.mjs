@@ -24,6 +24,7 @@
  *   node scripts/verify-filter-contract.mjs                      # all cases
  *   node scripts/verify-filter-contract.mjs --case naics-333612  # one case
  *   node scripts/verify-filter-contract.mjs --base http://localhost:3000
+ *   node scripts/verify-filter-contract.mjs --self-test          # case table only: no DB, no browser
  *
  * Exit 0 = every contract holds. Exit 1 = at least one facet lies to the user.
  *
@@ -50,8 +51,10 @@ const argOf = (f, d) => { const i = args.indexOf(f); return i >= 0 ? args[i + 1]
 const BASE = argOf('--base', 'https://getmindy.ai');
 const ONLY = argOf('--case', null);
 const TOLERANCE = Number(argOf('--tolerance', '0.15')); // displayed count may differ by ≤15%
+const SELF_TEST = args.includes('--self-test');
 
-const db = createClient(
+// --self-test checks the case table without credentials, so no client is built for it.
+const db = SELF_TEST ? null : createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL,
   process.env.SUPABASE_SERVICE_ROLE_KEY,
   { auth: { persistSession: false } },
@@ -64,6 +67,13 @@ const db = createClient(
  * `truth` sums the SAME sources the map draws from. Counting only one table is how you get
  * a green test and an angry user.
  */
+const SET_ASIDE_CASES = [
+  { key: 'SDVOSB', codes: ['SDVOSBC', 'SDVOSBS', 'VSA', 'VSB', 'SDVOSB'], rc: 'SDVOSB', labels: ['SDVOSB', 'VOSB', 'VSB'] },
+  { key: 'SDVOSB_ONLY', codes: ['SDVOSBC', 'SDVOSBS', 'SDVOSB'], rc: 'SDVOSB', labels: ['SDVOSB'] },
+  { key: 'VOSB', codes: ['VSA', 'VSS'], rc: 'VOSB', labels: ['VOSB'] },
+  { key: 'VSB', codes: ['VSB'], rc: 'VSB', labels: ['VSB'] },
+];
+
 const CASES = [
   {
     name: 'naics-333612',
@@ -94,7 +104,56 @@ const CASES = [
     extractCodes: (text) => [...text.matchAll(/NAICS\s*\n?\s*(\d{4,6})/g)].map((m) => m[1]),
     expectPrefix: '33361',
   },
+  // Set-aside split (2026-11-22, matches the merged #2333 design). Legacy `?setAside=SDVOSB` keeps
+  // its FROZEN code list (VSA and VSB included: saved searches store the bare key), so its cards can
+  // pin as SDVOSB, VOSB or VSB. The new checkboxes: SDVOSB_ONLY, VOSB = VSA + VSS only (VSB is Very
+  // Small Business, NOT veteran-owned), and VSB. Truth = open SAM by set_aside_code + mappable
+  // recompete by the set_aside_type value the recompete adapter sends (SDVOSB_ONLY→SDVOSB,
+  // VOSB→VOSB; VSB passes through unchanged as VSB).
+  ...SET_ASIDE_CASES.map((x) => ({
+    name: `setaside-${x.key.toLowerCase()}`,
+    facet: 'Set-aside',
+    url: `/opportunity-map?setAside=${x.key}`,
+    truth: async () => sumSetAside(x.codes, x.rc),
+    cardMatches: (text) => x.labels.includes(text.replace(/^NAICS\n/, '').trim()),
+    // Case-INSENSITIVE: the card label is CSS text-transform:uppercase (template.html `.st .k`), and
+    // Chrome's innerText applies it, so the page text reads "SET-ASIDE". The old case-sensitive regex
+    // could never match, which is why every set-aside case reported "no result cards rendered".
+    extractCodes: (text) => [...text.matchAll(/set-aside\s*\n?\s*(SDVOSB|VOSB|VSB)\b/gi)].map((m) => m[1].toUpperCase()),
+  })),
 ];
+
+/**
+ * Set-aside truth, scoped to what a `?setAside=` link SHOWS.
+ *
+ * A link with no `q` and no `horizon` isolates the OPEN horizon (opportunity-map/route.ts, the deep-link
+ * restore: `__isolateHorizon(_mode)` when the link states no horizons). So the displayed count is the Open
+ * headline only, and the truth here is the Open headline's own filters (api/app/opportunity-map/route.ts
+ * totalForFilters + map-filters.ts): active, deadline still ahead, has map coordinates, set_aside_code in
+ * the list. The old truth also added every mapped recompete and counted inactive and unmapped SAM rows,
+ * so it compared a different universe (VOSB: 3 shown vs 4 open SAM rows + 24 recompetes never requested).
+ *
+ * Not mirrored, so a small gap remains expected: the headline counts DISTINCT listings
+ * (canonical-listing.ts: one per solicitation number), this counts rows.
+ * Recompetes are measured and reported in `parts` as NOT SHOWN by this link, never added to the total.
+ */
+async function sumSetAside(codes, rcValue) {
+  const parts = {};
+  let total = 0;
+  const sam = await db.from('sam_opportunities').select('*', { count: 'exact', head: true })
+    .in('set_aside_code', codes).eq('active', true).gt('response_deadline', new Date().toISOString())
+    .not('map_lat', 'is', null);
+  // A null count with no error is UNKNOWN (e.g. a missing relation), never 0. The truth is then unusable.
+  if (sam.error) { parts.sam_open_mapped = `ERR ${sam.error.message}`; total = NaN; }
+  else if (sam.count === null) { parts.sam_open_mapped = 'UNKNOWN (null count)'; total = NaN; }
+  else { parts.sam_open_mapped = sam.count; total += sam.count; }
+  const rc = await db.from('recompete_opportunities').select('*', { count: 'exact', head: true })
+    .eq('set_aside_type', rcValue).is('quality_flag', null).not('map_lat', 'is', null);
+  parts.recompete_not_shown_by_this_link = rc.error ? `ERR ${rc.error.message}`
+    : rc.count === null ? 'UNKNOWN (null count)'
+    : rc.count === 0 ? `0 (no row stores set_aside_type=${rcValue}; measured)` : rc.count;
+  return { total, parts };
+}
 
 /**
  * Count a facet across every source the map unions, not just one table.
@@ -158,7 +217,13 @@ async function runCase(browser, c) {
   const stray = c.expectPrefix
     ? distinct.filter((x) => !x.startsWith(c.expectPrefix))
     : distinct.filter((x) => !c.cardMatches(`NAICS\n${x}`));
-  if (!distinct.length) failures.push('no result cards rendered');
+  // Cards are VIEWPORT-scoped. When every match sits outside the current view, the page says so and
+  // offers "Show matching locations" (e.g. VOSB: "3 opportunities match your filters in other locations").
+  // That is an honest empty view, not a missing card list: it passes only when the page's own number
+  // equals the displayed count.
+  const elsewhere = Number(((dom.text.match(/([\d,]+) opportunit\w* match(?:es)? your filters in other locations/) || [])[1] || '').replace(/,/g, '')) || null;
+  const outOfView = !distinct.length && elsewhere != null && displayed != null && elsewhere === displayed;
+  if (!distinct.length && !outOfView) failures.push('no result cards rendered');
   if (stray.length) failures.push(`cards outside the filter: ${stray.join(', ')}`);
 
   // (3) displayed count — the defect this file was written for.
@@ -210,10 +275,36 @@ async function runCase(browser, c) {
     truthParts: truth.parts,
     distinctCodes: distinct,
     cards: codes.length,
+    note: outOfView ? `all ${elsewhere} matches are outside the current view; the page says so and offers "Show matching locations"` : null,
   };
 }
 
+/** --self-test: the set-aside case table matches the merged design. No DB, no browser. */
+function selfTest() {
+  const byName = Object.fromEntries(CASES.map((c) => [c.name, c]));
+  const errs = [];
+  const check = (ok, msg) => { if (!ok) errs.push(msg); };
+  const vosb = SET_ASIDE_CASES.find((x) => x.key === 'VOSB');
+  check(vosb && vosb.codes.join() === 'VSA,VSS', `VOSB codes must be VSA,VSS (got ${vosb?.codes})`);
+  check(byName['setaside-vosb'] && !byName['setaside-vosb'].cardMatches('NAICS\nVSB'), 'a VSB card must not satisfy the VOSB filter');
+  const legacy = byName['setaside-sdvosb'];
+  check(legacy && legacy.cardMatches('NAICS\nVSB'), 'legacy SDVOSB must accept VSB cards (VSB stays in the frozen list)');
+  check(legacy && legacy.extractCodes('Set-aside\nVSB\nSet-aside\nVOSB').join() === 'VSB,VOSB', 'extractCodes must capture VSB');
+  // The rendered label is CSS-uppercased, so innerText says SET-ASIDE: extraction must still find the cards.
+  check(legacy && legacy.extractCodes('SET-ASIDE\nSDVOSB\nSET-ASIDE\nVOSB').join() === 'SDVOSB,VOSB', 'extractCodes must read the uppercase SET-ASIDE label');
+  check(byName['setaside-vosb'] && byName['setaside-vosb'].extractCodes('SET-ASIDE\nVOSB').join() === 'VOSB', 'VOSB extraction works on the uppercase label');
+  const vsb = byName['setaside-vsb'];
+  check(vsb && vsb.url === '/opportunity-map?setAside=VSB', 'a setaside-vsb case must exist for the new VSB key');
+  check(vsb && vsb.cardMatches('NAICS\nVSB') && !vsb.cardMatches('NAICS\nVOSB'), 'setaside-vsb accepts VSB cards only');
+  const v = SET_ASIDE_CASES.find((x) => x.key === 'VSB');
+  check(v && v.codes.join() === 'VSB' && v.rc === 'VSB', 'VSB truth = SAM VSB + recompete set_aside_type VSB');
+  for (const e of errs) console.log(`  ✗ ${e}`);
+  console.log(errs.length ? `\nself-test: ${errs.length} failure(s)\n` : '\nself-test: case table matches the merged design\n');
+  process.exit(errs.length ? 1 : 0);
+}
+
 (async () => {
+  if (SELF_TEST) selfTest();
   const cases = ONLY ? CASES.filter((c) => c.name === ONLY) : CASES;
   if (!cases.length) { console.error(`No case named "${ONLY}"`); process.exit(1); }
 
@@ -237,6 +328,7 @@ async function runCase(browser, c) {
       console.log(`      cards ${r.cards} · distinct ${JSON.stringify(r.distinctCodes)}`);
       console.log(`      displayed ${r.displayed?.toLocaleString() ?? '—'} · true ${r.truth.toLocaleString()} ${JSON.stringify(r.truthParts)}`);
     }
+    if (r.note) console.log(`      · ${r.note}`);
     for (const f of r.failures) console.log(`      ✗ ${f}`);
   }
 
