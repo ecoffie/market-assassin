@@ -7,6 +7,7 @@ import { NaicsAutocompleteInput } from '../../codes/NaicsAutocompleteInput';
 import type { AppTier } from '../UnifiedSidebar';
 import { authedFetch } from '../authHeaders';
 import MindyLoader from '@/components/app/MindyLoader';
+import { confirmDialog } from '@/components/app/ConfirmDialog';
 
 interface TeamPanelProps {
   email: string | null;
@@ -165,8 +166,14 @@ export default function TeamPanel({ email, tier }: TeamPanelProps) {
 
   const removeMember = async (member: TeamMember) => {
     if (!email) return;
-    const verb = member.status === 'invited' ? 'revoke this invite' : 'remove this member';
-    if (!window.confirm(`Are you sure you want to ${verb}? (${member.user_email})`)) return;
+    const isInvite = member.status === 'invited';
+    if (!(await confirmDialog({
+      title: isInvite ? 'Revoke this invite?' : 'Remove this member?',
+      message: member.user_email,
+      confirmLabel: isInvite ? 'Revoke invite' : 'Remove',
+      cancelLabel: 'Keep',
+      danger: true,
+    }))) return;
     setSaving(true);
     setError(null);
     try {
@@ -247,7 +254,7 @@ export default function TeamPanel({ email, tier }: TeamPanelProps) {
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-[1fr_380px] gap-6">
-        <div className="bg-ground border border-surface rounded-xl overflow-hidden">
+        <div data-tip="team-members" className="bg-ground border border-surface rounded-xl overflow-hidden">
           <div className="px-5 py-4 border-b border-surface flex items-center justify-between">
             <div>
               <h2 className="font-semibold text-white">Team Members</h2>
@@ -308,7 +315,7 @@ export default function TeamPanel({ email, tier }: TeamPanelProps) {
         <div className="space-y-6">
           <Card>
             <h2 className="font-semibold text-white mb-4">Invite Seat</h2>
-            <div className="space-y-3">
+            <div data-tip="team-invite" className="space-y-3">
               <input
                 type="email"
                 value={inviteEmail}
@@ -343,7 +350,7 @@ export default function TeamPanel({ email, tier }: TeamPanelProps) {
 
           <Card>
             <h2 className="font-semibold text-white mb-4">Due Soon</h2>
-            <div className="space-y-3">
+            <div data-tip="team-due-soon" className="space-y-3">
               {reminders.slice(0, 5).map(reminder => (
                 <div key={reminder.id} className="rounded-lg bg-surface/60 p-3">
                   <div className="text-sm font-medium text-white line-clamp-2">{reminder.next_action || reminder.title}</div>

@@ -76,6 +76,7 @@ import {
 } from '@/lib/saved-searches/alert-drain';
 import { dueSavedSearchFrequenciesAt, isSavedSearchDueAt } from '@/lib/saved-searches';
 import { storedNaicsValidity } from '@/lib/saved-searches/stored-naics';
+import { authorizeCronRequest } from '@/lib/cron/cron-request-auth';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -336,7 +337,14 @@ async function evaluateSavedSearch(
     let q = db.from('sam_opportunities').select(PIN_COLS).limit(200);
     q = applyMapFilters(q, f);
     const { data, error: qErr } = await q.order('posted_date', { ascending: false });
-    if (qErr) return { failureClass: 'opportunity_query_failed' };
+    if (qErr) {
+      // The failing search used to be anonymous: no id, no error, only a class count in cron_job_runs (recurring daily
+      // 2026-11-25..29). The detail goes to the log and the run's failedSearches list; the cron_job_runs note stays a
+      // pure class list, because the dispatcher watchdog only classifies class lists.
+      const detail = `${qErr.code ?? 'no_code'} ${qErr.message ?? ''}`.trim().slice(0, 160);
+      console.error(`[saved-search-alerts] ${s.id}: open-opportunity query failed: ${detail}`);
+      return { failureClass: 'opportunity_query_failed', failureDetail: detail };
+    }
     opps = data || [];
   }
 
@@ -537,6 +545,10 @@ async function evaluateCanonicalForecast(
 // buildEmail (the Target-card email) lives in a lib so it's testable + offline-previewable.
 
 export async function GET(request: NextRequest) {
+  // Server-side authorization FIRST, before any read, write or send. Only the CRON_SECRET bearer the
+  // dispatcher sends (or verified admin auth for a preview run) runs this job; a caller-set header never does.
+  const auth = await authorizeCronRequest(request, { isTest: request.nextUrl.searchParams.get('mode') === 'preview' });
+  if (!auth.ok) return auth.response;
   const preview = request.nextUrl.searchParams.get('mode') === 'preview';
   const dispatcherRun = request.headers.get('x-cron-dispatch') === '1';
   const batchSize = Math.min(
