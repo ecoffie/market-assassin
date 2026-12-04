@@ -50,12 +50,17 @@ a build *after* `vercel env add` — trigger a fresh deploy.
 Referencing a command that doesn't exist is worse than referencing none — the model burns turns
 looking for it. **If you add or remove one, update this table in the same commit.**
 
+`/verify-mindy` is a Claude Code command. It only opens `.cursor/skills/mindy-verification/SKILL.md`.
+Cursor, Codex and Grok read that skill directly. That file is the one procedure. Do not add another wrapper.
+
 | Invoke | Kind | Does |
 |---|---|---|
+| `/verify-mindy` | command | Customer-behavior verification for Ask Mindy, App/Map, Data Core, and Design/Output. Opens `.cursor/skills/mindy-verification/SKILL.md`. Read-only by default. A green CI run is not a pass. |
 | `/verify-prod` | command | Proves everything the latest ship touched is live |
 | `/verify-panel` | command | Rendered rows == API rows (the facet-bug class) |
 | `/backfill-status` | command | Drained vs progressing vs stalled |
 | `npm run q -- <name> [--param k=v] [--json]` · `npm run q -- --list` | script | Named READ-ONLY query packs (`scripts/queries/*.sql` Postgres in a READ ONLY transaction with a 60 s timeout; `*.bq.sql` BigQuery with a 20 GB bytes cap). Parameters bind, never interpolate; a pack that is not a single SELECT/WITH is refused before it runs. Seeded: buyers-by-state, outcome-loop-coverage, paywall-drift, sol-id-fill-by-month, dup-txn-ids. Add a pack instead of pasting SQL into chat. |
+| `npx tsx scripts/verify-migration.ts --table T [--migration X.sql] [--expect-rows N] [--expect-columns a,b] [--expect-policies N] [--public]` | script | READ-ONLY post-apply check for one table (READ ONLY transaction, `DATABASE_URL`): exists · expected columns + types · RLS on · policy count · `has_table_privilege` for anon/authenticated (expected none unless `--public`; Supabase's default grants mean a migration that only enables RLS fails here — add `REVOKE ALL … FROM anon, authenticated`) · row count · the `schema_migrations` row with the on-disk checksum. Exits 1 on any mismatch. Apply runbook: `npm run migrate -- --go --only X.sql && npx tsx scripts/verify-migration.ts --table T --migration X.sql` (a runner "ok" is not proof — CLAUDE.md safety rule 2). |
 | `npm run ledger:audit` | script | Re-greps every fix's proof anchor in the ledger (`docs/repair-ledger/*.md` + the frozen `docs/REPAIR-LEDGER.md` archive) against the code — catches REVERTS (a stale preview that only LOOKS reverted is not flagged; it checks the code). `--ref main` audits what ships. Add a ledger row in the SAME commit as every non-trivial fix. |
 | `npm run verify:search` | script | ORACLE test for every search surface — hits the LIVE DB + asserts CORRECTNESS vs ground truth (not just non-empty): a real term returns notices that genuinely contain it; a garbage term returns 0 (no fabrication); a code-like term word-boundary-matches (M7 ≠ M776); **Andre's multi-word query "cyber cloud compliance network server"** returns many rows (regression guard — it once returned 0) and the top-10 match MORE terms than the bottom-10 (ranking works); location "FL" is genuinely pop-OR-office FL. Exits non-zero on any mismatch. `-- --json` machine-readable. |
 | `npm run verify:beginner-try` | script | SAM-cache oracle for `/try`. Never calls USASpending. Pinned regressions (lidar sentence, fix doors, janitorial, HVAC≠Dale Carnegie, vague follow-up, garbage empty) plus a reverse sample: distinctive nouns taken from live `sam_opportunities` titles, wrapped in beginner sentences. If the cache has the noun, `/try` must not return empty/follow-up. `-- --sample 250` (default) · `-- --pinned` · `-- --json`. |
@@ -79,3 +84,5 @@ A number/label on screen looks wrong → diagnose in THIS order before touching 
 3. **UI RENDER?** Data is right, presentation wrong → the component. Apply standing UI standards (counts at top · names not codes · chips clickable · spinner on load · legible contrast · vertical bars · no dead empty-state · jargon defined).
 Then: `/ui-fix` (render) → `/verify-panel` (prove) → `/deploy` → `/verify-prod`. Or hand the whole
 loop to the **fix-and-ship** agent, which owns symptom → cause → fix → proof → live in one shot.
+
+The assignment and pull-request loop that uses these recipes is `docs/agents/engineering-workflow.md`.

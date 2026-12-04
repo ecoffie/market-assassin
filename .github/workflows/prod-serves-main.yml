@@ -1,0 +1,70 @@
+# Hourly: getmindy.ai must be serving a build that contains main's latest commit.
+# Exit 1 opens or updates one mismatch issue and fails the job.
+# Exit 2 (serving commit unreadable) is unknown: the job fails, and no mismatch issue is opened.
+# Exit 3 (main is under 20 minutes old) is deferred while a deploy may still be building.
+# Exit 4 is a Vercel firewall challenge: the job fails, and no mismatch issue is opened.
+name: prod-serves-main
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  deployments: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - id: serve
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set +e
+          npx tsx scripts/release/prod-check.ts --serves-main
+          code=$?
+          if [ "$code" -eq 0 ]; then echo "result=match" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ "$code" -eq 1 ]; then echo "result=mismatch" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ "$code" -eq 3 ]; then echo "result=deferred" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ "$code" -eq 4 ]; then echo "result=firewall" >> "$GITHUB_OUTPUT"; exit 0; fi
+          echo "result=unknown" >> "$GITHUB_OUTPUT"
+          exit 0
+      - name: Open or update the mismatch issue
+        if: steps.serve.outputs.result == 'mismatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          title='Production is not serving main'
+          body="getmindy.ai is serving a build that does not contain main's latest commit.
+
+          Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          n=$(gh issue list --state open --limit 20 --search "$title in:title" --json number,title --jq ".[] | select(.title==\"$title\") | .number" | head -1)
+          if [ -n "$n" ]; then gh issue comment "$n" --body "$body"; else gh issue create --title "$title" --body "$body"; fi
+      - name: Report an unreadable serving commit as unknown
+        if: steps.serve.outputs.result == 'unknown'
+        run: echo "The serving commit could not be read. This is unknown, not a mismatch, so no issue was opened."
+      - name: Report a firewall challenge
+        if: steps.serve.outputs.result == 'firewall'
+        run: echo "Vercel firewall challenged the serving-commit read. This is not a mismatch, so no issue was opened."
+      - name: Close the mismatch issue when production matches
+        if: steps.serve.outputs.result == 'match'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          title='Production is not serving main'
+          n=$(gh issue list --state open --limit 20 --search "$title in:title" --json number,title --jq ".[] | select(.title==\"$title\") | .number" | head -1)
+          if [ -n "$n" ]; then gh issue close "$n" --comment "getmindy.ai is serving main again."; fi
+      - name: Fail the job on a real mismatch, an unknown read, or a firewall challenge
+        if: steps.serve.outputs.result == 'mismatch' || steps.serve.outputs.result == 'unknown' || steps.serve.outputs.result == 'firewall'
+        run: exit 1

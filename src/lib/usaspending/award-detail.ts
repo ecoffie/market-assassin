@@ -18,8 +18,9 @@ export interface AwardDetail {
   recipientCongressionalDistrict: string;
   recipientUei: string;
   // $ trajectory — obligated (spent) → ceiling (the real prize size)
-  obligated: number;
-  currentValue: number;
+  /** null = NOT REPORTED by USASpending (total_obligation absent), never $0 (CLAUDE.md rule 5; audit 2026-11-29). */
+  obligated: number | null;
+  currentValue: number | null;
   ceiling: number;                 // award API `base_and_all_options` — the potential max (0 = not reported)
   /**
    * Which award-API field established `ceiling`. 'not_reported' means USASpending gave no
@@ -133,6 +134,13 @@ function usaspendingHeaders(): Record<string, string> {
 }
 
 /** PIID → generated_internal_id, distinguishing a confirmed miss from an upstream failure. */
+/** A reported dollar amount: a finite number (0 included), else null (absent / not a number). */
+export function reportedAmount(v: unknown): number | null {
+  if (v === null || v === undefined || v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
 export async function resolvePiidToIdChecked(piid: string, fetcher: typeof fetch = fetch): Promise<AwardLookup<string>> {
   const clean = (piid || '').trim();
   if (!clean) return { state: 'not_found' };
@@ -189,7 +197,7 @@ export async function fetchAwardDetailChecked(generatedId: string, fetcher: type
     const d: any = await res.json();
     const loc = d.recipient?.location || {};
     const pop = d.period_of_performance || {};
-    const obligated = Number(d.total_obligation || 0);
+    const obligated = reportedAmount(d.total_obligation);
     const { ceiling, ceilingSource } = resolveAwardCeiling(d);
     return { state: 'found', value: {
       awardId: d.piid || d.fain || d.uri || generatedId,
@@ -201,7 +209,7 @@ export async function fetchAwardDetailChecked(generatedId: string, fetcher: type
       recipientCongressionalDistrict: loc.congressional_code || '',
       recipientUei: d.recipient?.recipient_uei || '',
       obligated,
-      currentValue: Number(d.total_obligation || 0),
+      currentValue: obligated,
       ceiling,
       ceilingSource,
       parentIdvId: d.parent_award?.generated_unique_award_id || null,
