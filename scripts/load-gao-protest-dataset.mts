@@ -14,7 +14,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
-import { buildDecisionRecords, parseDatasetCsv } from '../src/lib/gao-protests/dataset';
+import { buildDecisionRecords, decisionId, parseDatasetCsv } from '../src/lib/gao-protests/dataset';
 
 function arg(name: string): string | undefined {
   const i = process.argv.indexOf(`--${name}`);
@@ -93,6 +93,66 @@ if (process.argv.includes('--inspect-unmarked')) {
     console.log('  last 300:', t.slice(-300));
     if (b >= 0) console.log('  around B-number:', t.slice(Math.max(0, b - 200), b + 300));
   }
+}
+
+if (process.argv.includes('--inspect-orphans')) {
+  // Diagnostic only: decisions without "Matter of:" start mid-prose. Is their opening attached to a
+  // DIFFERENT key (head and tail split across groups), or absent from the file? Writes nothing.
+  const FOOTER = /Privacy Policy/;
+  const hasFooter = (t: string | null) => !!t && FOOTER.test(t.slice(-3000));
+  const startsWithUrl = (t: string | null) => !!t && t.trimStart().startsWith('https://www.gao.gov/');
+  const recById = new Map(records.map((r) => [r.id, r]));
+  const recordFor = (r: { caseName: string; bNumberField: string; publishedDate: string }) =>
+    recById.get(decisionId(r.caseName, r.bNumberField, r.publishedDate));
+  const unmarkedIds = new Set(noMarker.map((r) => r.id));
+  const marked = records.filter((r) => r.decision_text);
+  const headOnly = marked.filter((r) => !hasFooter(r.raw_text));
+  const byB = new Map<string, typeof records>();
+  for (const r of records) for (const b of r.b_numbers) byB.set(b, [...(byB.get(b) ?? []), r]);
+
+  let partner = 0, partnerHeadOnly = 0, partnerSameDate = 0, partnerSameCase = 0;
+  for (const r of noMarker) {
+    const ps = [...new Set(r.b_numbers.flatMap((b) => byB.get(b) ?? []))].filter((p) => p.id !== r.id);
+    if (ps.length) partner++;
+    if (ps.some((p) => p.decision_text && !hasFooter(p.raw_text))) partnerHeadOnly++;
+    if (ps.some((p) => p.published_date === r.published_date)) partnerSameDate++;
+    if (ps.some((p) => p.case_name === r.case_name)) partnerSameCase++;
+  }
+
+  // Previous-row test: the row just before each unmarked decision's first row belongs to another key.
+  // If that neighbour holds an opening with no footer, the head was filed under a different key.
+  let prevHeadOnly = 0;
+  const examples: string[] = [];
+  const seen = new Set<string>();
+  for (let i = 1; i < rows.length; i++) {
+    const rec = recordFor(rows[i]);
+    if (!rec || seen.has(rec.id)) continue;
+    seen.add(rec.id);
+    if (!unmarkedIds.has(rec.id)) continue;
+    const prev = recordFor(rows[i - 1]);
+    if (prev && prev.decision_text && !hasFooter(prev.raw_text)) {
+      prevHeadOnly++;
+      if (examples.length < 4) {
+        examples.push(`data row ${i + 1}: tail key [${rows[i].caseName} | ${rows[i].bNumberField} | ${rows[i].publishedDate}]` +
+          `\n    previous key [${rows[i - 1].caseName} | ${rows[i - 1].bNumberField} | ${rows[i - 1].publishedDate}]` +
+          `\n    previous ends: ${(prev.raw_text ?? '').replace(/\s+/g, ' ').slice(-160)}` +
+          `\n    tail starts:   ${(rec.raw_text ?? '').replace(/\s+/g, ' ').slice(0, 160)}`);
+      }
+    }
+  }
+  console.log('\n--- orphan check');
+  console.log({
+    unmarked: noMarker.length,
+    unmarkedStartingWithGaoUrl: noMarker.filter((r) => startsWithUrl(r.raw_text)).length,
+    unmarkedEndingWithFooter: noMarker.filter((r) => hasFooter(r.raw_text)).length,
+    unmarkedFragmentCounts: noMarker.reduce<Record<number, number>>((a, r) => ((a[r.raw_fragment_count] = (a[r.raw_fragment_count] ?? 0) + 1), a), {}),
+    markedTotal: marked.length,
+    markedWithoutFooter_headOnly: headOnly.length,
+    unmarkedSharingABNumberWithAnotherRecord: partner,
+    ...{ partnerIsHeadOnly: partnerHeadOnly, partnerSameDate, partnerSameCase },
+    previousRowIsHeadOnly: prevHeadOnly,
+  });
+  for (const e of examples) console.log(e);
 }
 
 if (!go) {
