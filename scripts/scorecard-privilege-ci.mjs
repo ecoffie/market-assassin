@@ -62,7 +62,7 @@ CREATE TABLE IF NOT EXISTS public.agency_pain_points_db (
 
 function appliedSql() {
   const sql = readFileSync(new URL('../supabase/migrations/20261119_scorecard_reader.sql', import.meta.url), 'utf8');
-  return sql.split('-- ROLLBACK —')[0];
+  return sql;
 }
 
 async function connect(databaseUrl) {
@@ -126,6 +126,14 @@ async function main() {
        '{"acquisition":{"resolution_status":"open","recommendation":"PRIVATE_RECOMMENDATION_SENTINEL"}}'::jsonb)
     ON CONFLICT (id) DO NOTHING
   `);
+  await admin.query(`
+    INSERT INTO public.cron_jobs (job_name, enabled, route) VALUES ('ci-job', true, '/private') ON CONFLICT DO NOTHING;
+    INSERT INTO public.cron_job_runs (job_name, started_at, status, http_status) VALUES ('ci-job', now(), 'ok', 200);
+    INSERT INTO public.sam_opportunities (created_at) VALUES (now());
+    INSERT INTO public.agency_forecasts (created_at, title) VALUES (now(), 'ci');
+    INSERT INTO public.agency_pain_points_db (id, agency, created_at)
+      VALUES ('33333333-3333-4333-8333-333333333333', 'ci', now()) ON CONFLICT DO NOTHING;
+  `);
 
   const first = await admin.query(
     `SELECT password, expires_at FROM public.scorecard_rotate_reader_password($1,$2,$3,$4,$5,$6)`,
@@ -157,6 +165,11 @@ async function main() {
   if (seen.rows[0].n !== 1 || sources.rows[0].n !== 2) {
     console.error('scorecard privilege ci: RLS hid a row the reader must count');
     process.exit(1);
+  }
+  // Every table the reader is granted must show the reader its rows: RLS that hides them reads as zero.
+  for (const table of ['cron_jobs', 'cron_job_runs', 'sam_opportunities', 'agency_forecasts', 'agency_pain_points_db']) {
+    const visible = await reader.query(`SELECT count(*)::int AS n FROM public.${table}`);
+    if (visible.rows[0].n < 1) die(`RLS hid every row of ${table} from the reader`);
   }
   for (const sql of [
     'SELECT raw FROM public.institute_sources',
@@ -258,6 +271,24 @@ async function main() {
     process.exit(1);
   }
 
+  // The workflow ref must be EXACTLY this repository's workflow on main, never a substring match.
+  for (const [jti, ref] of [
+    ['ci-jti-wf-1', 'ecoffie/market-assassin/.github/workflows/daily-acquisition-scorecard.yml@refs/heads/main-x'],
+    ['ci-jti-wf-2', 'someone/fork/.github/workflows/daily-acquisition-scorecard.yml@refs/heads/main'],
+    ['ci-jti-wf-3', '.github/workflows/daily-acquisition-scorecard.yml@refs/heads/main'],
+  ]) {
+    let refused = '';
+    try {
+      await admin.query(
+        `SELECT password FROM public.scorecard_rotate_reader_password($1,$2,$3,$4,$5,$6)`,
+        [jti, 'ci-run-wf', 'ci', 'schedule', 'ecoffie/market-assassin', ref],
+      );
+    } catch (err) {
+      refused = String(err.message);
+    }
+    if (!refused.includes('refused: workflow')) die(`workflow ref ${ref} was not refused (${refused || 'accepted'})`);
+  }
+
   await admin.query(`ALTER ROLE scorecard_rotator PASSWORD 'ci-rotator-not-production'`);
   const rotatorUrl = new URL(url);
   rotatorUrl.username = 'scorecard_rotator';
@@ -303,8 +334,210 @@ async function main() {
     console.error('scorecard privilege ci: an expired login still worked');
     process.exit(1);
   }
+  await concurrentRotations(admin, url);
+  await rerunAndDrift(admin);
+  await rollbackChecks(admin, readerUrl);
   await admin.end();
-  console.log('scorecard privilege ci: read-only grants, rotation, replay, and expiry passed');
+  console.log('scorecard privilege ci: read-only grants, rotation, replay, expiry, concurrency, drift, and rollback passed');
+}
+
+const WORKFLOW_REF = 'ecoffie/market-assassin/.github/workflows/daily-acquisition-scorecard.yml@refs/heads/main';
+
+function die(message) {
+  console.error(`scorecard privilege ci: ${message}`);
+  process.exit(1);
+}
+
+/** The migration as the runner applies it: one transaction. Returns the error message or 'ok'. */
+async function applyMigration(client) {
+  try {
+    await client.query(`BEGIN;\n${appliedSql()}\nCOMMIT;`);
+    return 'ok';
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    return String(err.message);
+  }
+}
+
+function rollbackSql() {
+  return readFileSync(new URL('../supabase/rollbacks/20261119_scorecard_reader.down.sql', import.meta.url), 'utf8');
+}
+
+/**
+ * Finding 2: with five rotations in the last hour, two concurrent calls must
+ * not both pass the count. B must wait on A's advisory lock and then be
+ * refused as rate, so exactly one succeeds and the hour holds six rows.
+ */
+async function concurrentRotations(admin, databaseUrl) {
+  await admin.query('DELETE FROM public.scorecard_credential_audit');
+  for (let i = 0; i < 5; i += 1) {
+    await admin.query(
+      `INSERT INTO public.scorecard_credential_audit (jti, run_id, actor, event_name, repository, workflow_ref, expires_at)
+       VALUES ($1, 'fill', 'ci', 'schedule', 'ecoffie/market-assassin', $2, now())`,
+      [`ci-fill-${i}-xxxxxxxx`, WORKFLOW_REF],
+    );
+  }
+  const a = await connect(databaseUrl);
+  const b = await connect(databaseUrl);
+  const rotate = (client, jti) => client.query(
+    'SELECT password FROM public.scorecard_rotate_reader_password($1,$2,$3,$4,$5,$6)',
+    [jti, 'ci-race', 'ci', 'schedule', 'ecoffie/market-assassin', WORKFLOW_REF],
+  ).then(() => 'ok', (err) => String(err.message));
+  await a.query('BEGIN');
+  await b.query('BEGIN');
+  const first = await rotate(a, 'ci-race-a-xxxxxxxx');
+  let bDone = false;
+  const pending = rotate(b, 'ci-race-b-xxxxxxxx').then((result) => { bDone = true; return result; });
+  await new Promise((resolve) => setTimeout(resolve, 700));
+  const bWaited = !bDone;
+  await a.query('COMMIT');
+  const second = await pending;
+  await b.query(second === 'ok' ? 'COMMIT' : 'ROLLBACK');
+  await a.end();
+  await b.end();
+  const n = (await admin.query(
+    `SELECT count(*)::int AS n FROM public.scorecard_credential_audit WHERE created_at > now() - interval '1 hour'`,
+  )).rows[0].n;
+  if (first !== 'ok' || !bWaited || !/rate/.test(second) || n !== 6) {
+    die(`concurrent rotations were not serialized (a=${first}, waited=${bWaited}, b=${second.slice(0, 60)}, rows=${n})`);
+  }
+  await admin.query('DELETE FROM public.scorecard_credential_audit');
+}
+
+/** Findings 1 and 4: rerunning reconciles drift it owns and fails on drift it cannot fix. */
+async function rerunAndDrift(admin) {
+  if (await applyMigration(admin) !== 'ok') die('the migration did not apply a second time');
+
+  await admin.query(`
+    DO $$ BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'stray_role') THEN CREATE ROLE stray_role NOLOGIN; END IF;
+    END $$;
+    GRANT SELECT ON public.cron_jobs TO scorecard_reader;
+    GRANT INSERT ON public.cron_job_runs TO scorecard_rotator;
+    GRANT SELECT (raw) ON public.institute_sources TO scorecard_reader;
+    GRANT pg_read_all_data TO scorecard_reader;
+    GRANT scorecard_reader TO stray_role;
+    GRANT EXECUTE ON FUNCTION public.scorecard_institute_resolution(uuid[]) TO scorecard_rotator;
+    ALTER FUNCTION public.scorecard_rotate_reader_password(text,text,text,text,text,text) OWNER TO stray_role;
+    DROP POLICY scorecard_reader_select ON public.institute_sources;
+    CREATE POLICY scorecard_reader_select ON public.institute_sources FOR SELECT TO scorecard_reader USING (false);
+  `);
+  const reconciled = await applyMigration(admin);
+  if (reconciled !== 'ok') die(`reconcilable drift failed the migration: ${reconciled.slice(0, 200)}`);
+  const after = (await admin.query(`
+    SELECT
+      has_table_privilege('scorecard_reader', 'public.cron_jobs', 'SELECT') AS reader_table,
+      has_column_privilege('scorecard_reader', 'public.cron_jobs', 'route', 'SELECT') AS reader_route,
+      has_column_privilege('scorecard_reader', 'public.institute_sources', 'raw', 'SELECT') AS reader_raw,
+      has_table_privilege('scorecard_rotator', 'public.cron_job_runs', 'INSERT') AS rotator_insert,
+      has_function_privilege('scorecard_rotator', 'public.scorecard_institute_resolution(uuid[])', 'EXECUTE') AS rotator_resolution,
+      (SELECT count(*)::int FROM pg_auth_members am
+         WHERE am.member = 'scorecard_reader'::regrole OR am.member = 'stray_role'::regrole) AS memberships,
+      (SELECT proowner::regrole::text FROM pg_proc
+         WHERE oid = 'public.scorecard_rotate_reader_password(text,text,text,text,text,text)'::regprocedure) AS owner,
+      (SELECT qual FROM pg_policies WHERE tablename = 'institute_sources' AND policyname = 'scorecard_reader_select') AS qual
+  `)).rows[0];
+  if (after.reader_table || after.reader_route || after.reader_raw || after.rotator_insert || after.rotator_resolution
+      || after.memberships !== 0 || after.owner !== 'postgres' || after.qual !== 'true') {
+    die(`drift survived a rerun: ${JSON.stringify(after)}`);
+  }
+
+  const refusals = [
+    ['a PUBLIC table grant', 'GRANT SELECT ON public.cron_jobs TO PUBLIC', 'effective table privilege'],
+    ['a PUBLIC column grant', 'GRANT SELECT (error) ON public.cron_job_runs TO PUBLIC', 'effective column'],
+    ['a divergent audit table', 'ALTER TABLE public.scorecard_credential_audit ADD COLUMN password text', 'audit table'],
+    ['an object owned by the reader', 'CREATE TABLE public.ci_owned (x int); ALTER TABLE public.ci_owned OWNER TO scorecard_reader', 'owner'],
+    ['RLS with no policy on a granted table', 'ALTER TABLE public.cron_jobs ENABLE ROW LEVEL SECURITY', 'rls: public.cron_jobs'],
+    ['RLS with only a conditional PUBLIC policy',
+      `ALTER TABLE public.cron_job_runs ENABLE ROW LEVEL SECURITY;
+       CREATE POLICY ci_cond ON public.cron_job_runs FOR SELECT USING (current_setting('ci.user', true) = 'x')`,
+      'rls: public.cron_job_runs'],
+    ['a restrictive PUBLIC policy',
+      'CREATE POLICY ci_restrict ON public.data_source_instances AS RESTRICTIVE FOR SELECT USING (false)',
+      'restrictive policy ci_restrict'],
+  ];
+  for (const [label, drift, expected] of refusals) {
+    await admin.query('BEGIN');
+    await admin.query(drift);
+    let message = 'ok';
+    try {
+      await admin.query(appliedSql());
+    } catch (err) {
+      message = String(err.message);
+    }
+    await admin.query('ROLLBACK');
+    if (!message.includes('scorecard privilege assertion failed') || !message.includes(expected)) {
+      die(`${label} did not fail the migration (${message.slice(0, 160)})`);
+    }
+  }
+  await admin.query('BEGIN');
+  await admin.query(`ALTER TABLE public.agency_forecasts ENABLE ROW LEVEL SECURITY;
+    CREATE POLICY ci_public_read ON public.agency_forecasts FOR SELECT USING (true)`);
+  let allowed = 'ok';
+  try {
+    await admin.query(appliedSql());
+  } catch (err) {
+    allowed = String(err.message);
+  }
+  await admin.query('ROLLBACK');
+  if (allowed !== 'ok') die(`RLS with a PUBLIC USING (true) policy failed the migration (${allowed.slice(0, 160)})`);
+  await admin.query('DROP ROLE IF EXISTS stray_role');
+}
+
+/** Finding 4: the rollback ends sessions, keeps audit history, and is safe to run again. */
+async function rollbackChecks(admin, readerUrl) {
+  await admin.query(
+    'SELECT password FROM public.scorecard_rotate_reader_password($1,$2,$3,$4,$5,$6)',
+    ['ci-before-rollback', 'ci-run-rb', 'ci', 'schedule', 'ecoffie/market-assassin', WORKFLOW_REF],
+  );
+  const pw = (await admin.query(
+    'SELECT password FROM public.scorecard_rotate_reader_password($1,$2,$3,$4,$5,$6)',
+    ['ci-open-session', 'ci-run-rb', 'ci', 'schedule', 'ecoffie/market-assassin', WORKFLOW_REF],
+  )).rows[0].password;
+  const open = await connect(readerUrl(pw));
+  open.on('error', () => {});
+  await open.query('SELECT 1');
+
+  await admin.query(rollbackSql());
+  let sessionEnded = false;
+  try {
+    await open.query('SELECT 1');
+  } catch {
+    sessionEnded = true;
+  }
+  await open.end().catch(() => {});
+  if (!sessionEnded) die('an open reader session survived the rollback');
+
+  const gone = async () => (await admin.query(`
+    SELECT
+      (SELECT count(*)::int FROM pg_roles WHERE rolname IN ('scorecard_reader', 'scorecard_rotator')) AS roles,
+      to_regprocedure('public.scorecard_rotate_reader_password(text,text,text,text,text,text)') IS NULL
+        AND to_regprocedure('public.scorecard_institute_resolution(uuid[])') IS NULL AS functions_gone,
+      (SELECT count(*)::int FROM pg_policies WHERE policyname = 'scorecard_reader_select') AS policies,
+      (SELECT count(*)::int FROM public.scorecard_credential_audit) AS audit_rows
+  `)).rows[0];
+  const first = await gone();
+  if (first.roles !== 0 || !first.functions_gone || first.policies !== 0 || first.audit_rows !== 2) {
+    die(`rollback left state behind or lost audit history: ${JSON.stringify(first)}`);
+  }
+
+  await admin.query(rollbackSql());
+  const second = await gone();
+  if (JSON.stringify(second) !== JSON.stringify(first)) die('a second rollback changed state');
+
+  if (await applyMigration(admin) !== 'ok') die('the migration did not apply again after a rollback');
+  await admin.query(`
+    BEGIN;
+    ALTER ROLE scorecard_reader NOLOGIN;
+    DROP POLICY IF EXISTS scorecard_reader_select ON public.data_source_instances;
+    DROP FUNCTION IF EXISTS public.scorecard_rotate_reader_password(text, text, text, text, text, text);
+    COMMIT;
+  `);
+  await admin.query(rollbackSql());
+  const partial = await gone();
+  if (JSON.stringify(partial) !== JSON.stringify(first)) die(`a rollback after a partial rollback did not finish: ${JSON.stringify(partial)}`);
+
+  if (await applyMigration(admin) !== 'ok') die('the migration did not apply over kept audit history');
 }
 
 main().catch((err) => {
