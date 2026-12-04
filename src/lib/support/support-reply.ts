@@ -153,6 +153,26 @@ export function renderSupportReply(i: Pick<SupportReplyInput, 'subject' | 'body'
   return { subject: i.subject, html, text };
 }
 
+/**
+ * The reporter of a support request, recorded at intake (/api/support) so a reply can only go to the person
+ * who asked. Without it the reply route would trust whatever `to` the caller passed.
+ */
+export const SUPPORT_REQUEST_TTL_SECONDS = 400 * 24 * 60 * 60;
+export function supportRequestKvKey(requestId: string): string {
+  return `support-request:${requestId}`;
+}
+export interface SupportRequestRecord { email: string; at: string }
+/** Reads a stored record; anything without an email string is treated as absent. */
+export function parseSupportRequestRecord(v: unknown): SupportRequestRecord | null {
+  const o = typeof v === 'string' ? (() => { try { return JSON.parse(v); } catch { return null; } })() : v;
+  return o && typeof o === 'object' && typeof (o as { email?: unknown }).email === 'string'
+    ? { email: (o as { email: string }).email, at: String((o as { at?: unknown }).at ?? '') }
+    : null;
+}
+export function sameRecipient(a: string, b: string): boolean {
+  return a.trim().toLowerCase() === b.trim().toLowerCase();
+}
+
 export function supportReplyKvKey(requestId: string, kind: SupportReplyKind): string {
   return `support-reply:${requestId}:${kind}`;
 }

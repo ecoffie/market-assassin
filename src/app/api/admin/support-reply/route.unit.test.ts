@@ -52,6 +52,8 @@ beforeEach(() => {
   vi.stubEnv('SUPPORT_INBOX', '');
   store.map.clear();
   store.down = false;
+  // The intake record /api/support writes for this request (reporter stored in a different case on purpose).
+  store.map.set('support-request:req-123', JSON.stringify({ email: 'jane@acme.com', at: '2020-01-01T00:00:00.000Z' }));
   sendEmail.mockResolvedValue(true);
   postSlackMessage.mockResolvedValue({ ok: true });
 });
@@ -212,5 +214,29 @@ describe('POST /api/admin/support-reply', () => {
     postSlackMessage.mockResolvedValue({ ok: false, error: 'channel_not_found' });
     const j = await (await call({ ...good, dryRun: false })).json();
     expect(j).toMatchObject({ success: true, sent: true, slackCopied: false });
+  });
+
+  it('refuses a request id with no intake record (dry run too): goes to a person', async () => {
+    store.map.delete('support-request:req-123');
+    const res = await call(good);
+    expect(res.status).toBe(422);
+    expect((await res.json()).errors).toEqual(['unknown_request']);
+    expect(sendEmail).not.toHaveBeenCalled();
+  });
+
+  it('refuses a "to" that is not the reporter of the request', async () => {
+    const res = await call({ ...good, to: 'someone.else@acme.com', dryRun: false });
+    expect(res.status).toBe(422);
+    expect((await res.json()).errors).toEqual(['recipient_mismatch']);
+    expect(sendEmail).not.toHaveBeenCalled();
+  });
+
+  it('fails closed with 503 when the request store cannot be read', async () => {
+    const realGet = store.map.get.bind(store.map);
+    store.map.get = (k: string) => { if (k.startsWith('support-request:')) throw new Error('kv down'); return realGet(k); };
+    const res = await call({ ...good, dryRun: false });
+    store.map.get = realGet;
+    expect(res.status).toBe(503);
+    expect(sendEmail).not.toHaveBeenCalled();
   });
 });

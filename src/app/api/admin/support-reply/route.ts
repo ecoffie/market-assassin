@@ -8,6 +8,8 @@
  *   - dryRun defaults to TRUE: the rendered subject/html/text come back and nothing is sent.
  *     A real send needs `dryRun: false` explicitly.
  *   - Refunds / credits / billing amounts / links outside getmindy.ai → 422 with reasons (a person sends those).
+ *   - `to` must be the reporter /api/support recorded for `requestId` (KV `support-request:<requestId>`, case-
+ *     insensitive). No record → 422 unknown_request; a different address → 422 recipient_mismatch; KV down → 503.
  *   - Idempotent per (requestId, kind) via KV `support-reply:<requestId>:<kind>`, written only after the provider
  *     accepted the message. KV unavailable → 503, nothing sent (fail closed: never risk a duplicate).
  *   - After a send, a copy goes to #mindy-support (same bot + channel resolution as help requests; non-fatal).
@@ -24,6 +26,9 @@ import { checkAdminRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-
 import { EmailOutcomeUnknownError, sendEmail } from '@/lib/send-email';
 import { SUPPORT_INBOX_DEFAULT, postToSupportChannel } from '@/lib/support/support-request';
 import {
+  parseSupportRequestRecord,
+  sameRecipient,
+  supportRequestKvKey,
   guardrailRefusals,
   parseSupportReply,
   renderSupportReply,
@@ -66,6 +71,21 @@ export async function POST(request: NextRequest) {
       sent: false,
       errors: refusals,
     });
+  }
+
+  // The reply may only go to the person who filed the request (recorded at intake). Fail closed.
+  let record;
+  try {
+    record = parseSupportRequestRecord(await kv.get(supportRequestKvKey(input.requestId)));
+  } catch (err) {
+    console.error('[support-reply] KV unavailable; cannot check the recipient', err);
+    return json(503, { success: false, message: 'Request store (KV) unavailable — cannot confirm the recipient. Retry later.', sent: false });
+  }
+  if (!record) {
+    return json(422, { success: false, message: `No intake record for request ${input.requestId}. Hand it to a person.`, sent: false, errors: ['unknown_request'] });
+  }
+  if (!sameRecipient(record.email, input.to)) {
+    return json(422, { success: false, message: `"to" is not the reporter of request ${input.requestId}. Hand it to a person.`, sent: false, errors: ['recipient_mismatch'] });
   }
 
   const rendered = renderSupportReply(input);
