@@ -18,7 +18,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { DIBBS_MAP_ENABLED } from '@/lib/dibbs/availability';
 import { getMapOpportunities, getDibbsMapPins, getDibbsViewportPins, SET_GROUPS, mapSetAside, SET_LABEL, naicsCategory } from '@/lib/opportunities/map-data';
-import { getSbirMapPins, sbirExcludedForSetAside } from '@/lib/sbir/sbir-map-pins';
+import { getSbirMapPins } from '@/lib/sbir/sbir-map-pins';
+import { sbirExcludingFilters } from '@/lib/sbir/sbir-open-filters';
 import { sapBuyerTier } from '@/lib/opportunities/sap-friendly-agencies';
 import { computeGenome } from '@/lib/opportunities/genome';
 import { multiVal } from '@/lib/opportunities/map-filters';
@@ -29,6 +30,7 @@ import { isRepeatBuyer } from '@/lib/opportunities/repeat-buyer';
 import { loadDodaacEarlySignal } from '@/lib/gov-contacts/dodaac-directory';
 import { normalizeStateCode, US_STATE_NAMES } from '@/lib/utils/us-states';
 import { wantsMarketCounts } from '@/lib/opportunities/map-counts-mode';
+import { fetchRemainingOffsetPages } from '@/lib/opportunities/map-count-pages';
 
 export const dynamic = 'force-dynamic';
 
@@ -230,7 +232,8 @@ export async function GET(request: NextRequest) {
     // pan, so this route gated the whole interaction.
     //
     // The first page carries `count: 'exact'` for the filtered set, so ONE round-trip tells us how
-    // many pages exist; the rest are fetched concurrently. Same rows, same order, same key.
+    // many pages exist; the rest are fetched concurrently, at most MAP_COUNT_PAGE_CONCURRENCY in
+    // flight (map-count-pages.ts). Same rows, same order, same key.
     //
     // ⚠️ Deliberately still PostgREST + applyFilters (the canonical-plan adapter) + countDistinctListings,
     // NOT a hand-written SQL RPC. The same adapter builds the viewport query; re-expressing those
@@ -270,14 +273,15 @@ export async function GET(request: NextRequest) {
 
       if (keyRows.length >= count) return countDistinctListings(keyRows);
 
-      const offsets: number[] = [];
-      for (let from = PAGE; from < count; from += PAGE) offsets.push(from);
-      const pages = await Promise.all(offsets.map(async (from) => {
+      // Remaining pages: concurrent but CAPPED (MAP_COUNT_PAGE_CONCURRENCY), reassembled in
+      // OFFSET order; any page error rejects the whole count (no partial number). Unbounded,
+      // a status=all/closed filter fired ~200 concurrent OFFSET queries from one pan/zoom.
+      const rest = await fetchRemainingOffsetPages<(typeof keyRows)[number]>(count, async (from) => {
         const { data: page, error: pErr } = await pageQuery(from, false);
         if (pErr) throw pErr;
         return (page ?? []) as typeof keyRows;
-      }));
-      for (const page of pages) keyRows.push(...page);
+      }, { pageSize: PAGE });
+      keyRows.push(...rest);
       return countDistinctListings(keyRows);
     }
     /**
@@ -410,13 +414,19 @@ export async function GET(request: NextRequest) {
     // SBIR/STTR topics under Open Opps (Eric 2026-07-28), opt-in via ?sources=...,sbir. Pinned at the
     // sponsoring branch HQ (APPROXIMATE — no place of performance), same fail-soft contract as DIBBS: a
     // SBIR read must never take down the SAM pins. bbox-filtered in JS (topics are a small set).
+    // A topic carries no set-aside, NAICS or PSC, so it can never satisfy those filters: with one
+    // active, the layer is skipped — otherwise every in-view topic was counted and pinned as a
+    // "match" for e.g. SDVOSB + NAICS (customer 2026-11-23; sbir-open-filters.ts).
     let sbirPins: ReturnType<typeof toPin>[] = [];
     // SBIR/STTR topics carry NO set-aside (set 'None'). They were appended regardless of the set-aside
     // filter, so any set-aside selection (e.g. VOSB/SDVOSB) showed SBIR pins as if they matched it
     // (Claude Local, 2026-11-22: 25 SBIR pins under the veteran filters). With a set-aside filter active
     // they are left out — and the response says so — instead of being presented as matches.
-    const sbirExcludedBySetAside = sbirExcludedForSetAside(p.get('setAside'), p.get('fullOpen'));
-    if (wantSbirSources(p.get('sources')) && !sbirExcludedBySetAside) {
+    // One gate (sbir-open-filters.ts): set-aside, Full & Open, NAICS, PSC, notice type, profile. The sbirNote
+    // reports the set-aside / Full & Open case from the same list, so the note and the pins never disagree.
+    const sbirExcluding = sbirExcludingFilters((k) => p.get(k), { profileNaics });
+    const sbirExcludedBySetAside = sbirExcluding.includes('setAside') || sbirExcluding.includes('fullOpen');
+    if (wantSbirSources(p.get('sources')) && sbirExcludingFilters((k) => p.get(k), { profileNaics }).length === 0) {
       try {
         const all = await getSbirMapPins(400);
         sbirPins = all

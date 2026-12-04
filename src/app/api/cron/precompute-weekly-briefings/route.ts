@@ -19,6 +19,7 @@ import { createClient } from '@supabase/supabase-js';
 import { getReadClient } from '@/lib/supabase/server-clients';
 import { expandNaicsForBriefing as expandNaicsCodes } from '@/lib/briefings/naics-briefing-expansion';
 import { fetchSamOpportunityNoticeSummaryFromCache } from '@/lib/briefings/pipelines/sam-gov';
+import { openSearchFailureReason } from '@/lib/alerts/open-search-failure';
 import { generateWeeklyDeepDiveFromContracts } from '@/lib/briefings/delivery/weekly-briefing-generator';
 import { fetchContractsForProfile } from '@/lib/briefings/weekly-contracts';
 import { getPSCsForNAICS } from '@/lib/utils/psc-crosswalk';
@@ -248,6 +249,12 @@ function getSupabase() {
           pscCodes: profile.aggregated_psc_codes.slice(0, 10),
           keywords: profile.aggregated_keywords.slice(0, 20),
         });
+        if (noticeSummary.complete === false) {
+          throw new Error(openSearchFailureReason({
+            code: 'notice_summary_incomplete',
+            message: 'SAM notice summary could not be completed',
+          }));
+        }
 
         const briefing = await generateWeeklyDeepDiveFromContracts(contracts, noticeSummary, {
           naicsProfileHash: profile.naics_profile_hash,
