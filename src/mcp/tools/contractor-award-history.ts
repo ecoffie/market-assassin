@@ -23,6 +23,8 @@ import { resolveAwardCorpusByName, type AwardNameCandidate } from '@/lib/contrac
 import { buildCountingBases } from '@/lib/contractor/award-history-shape';
 import { isWellFormedUei } from '@/lib/sam/resolve-uei';
 import { mcpFlags } from '@/lib/mcp/flags';
+import { awardRowStatus } from '@/lib/usaspending/award-status';
+import type { BillingOutcome } from '@/lib/mcp/credit-integrity';
 
 export interface ContractorAwardHistoryToolInput {
   company?: string;
@@ -41,8 +43,9 @@ export interface ContractorAwardHistoryToolResult {
   _meta: {
     grounded: boolean;
     degraded: boolean;
-    award_count: number;
-    total_obligations: number;
+    /** null = UNKNOWN (no history loaded: failed lookup, ambiguous or malformed input). Never 0 for unknown. */
+    award_count: number | null;
+    total_obligations: number | null;
     resolution?: string;
     /** Shared vocabulary with profile.resolution and SAM lookup_status. */
     match_status?: string;
@@ -52,12 +55,20 @@ export interface ContractorAwardHistoryToolResult {
       dataset: string;
       measure: string;
       scope: string;
+      data_current_through?: string | null;
+      recipient_last_action_date?: string | null;
       as_of: string | null;
       not_equivalent_to?: string;
     };
     source?: string | null;
+    /** Latest action_date across the whole awards warehouse. null = not attached (unknown). */
+    data_current_through?: string | null;
+    /** This recipient's own most recent action. A quiet recipient is not a stale dataset. */
+    recipient_last_action_date?: string | null;
+    /** Same value as recipient_last_action_date; kept for existing readers. */
     asOf?: string | null;
     as_of_meaning?: string;
+    billing_outcome?: BillingOutcome;
     aggregates_cover?: string | null;
     cache?: string;
     enrichment_status?: 'complete' | 'budget_limited';
@@ -72,11 +83,17 @@ export interface ContractorAwardHistoryToolResult {
   };
 }
 
+/** Every listed award carries award_status (current / ended / not_started / unknown) from its own end date. */
+function withAwardStatus(history: ContractorSalesHistory): ContractorSalesHistory {
+  if (!Array.isArray(history.recentAwards)) return history;
+  return { ...history, recentAwards: history.recentAwards.map((r) => ({ ...r, award_status: awardRowStatus(r.startDate, r.endDate) })) };
+}
+
 function clipRecent(history: ContractorSalesHistory, limit?: number): ContractorSalesHistory {
   if (!limit || !Array.isArray(history.recentAwards) || history.recentAwards.length <= limit) {
-    return history;
+    return withAwardStatus(history);
   }
-  const recentAwards = history.recentAwards.slice(0, limit);
+  const recentAwards = history.recentAwards.slice(0, limit).map((r) => ({ ...r, award_status: awardRowStatus(r.startDate, r.endDate) }));
   const next: ContractorSalesHistory & { counting_bases?: ReturnType<typeof buildCountingBases> } = {
     ...history,
     recentAwards,
@@ -110,9 +127,10 @@ async function byUei(
       _meta: {
         grounded: false,
         degraded: false,
-        award_count: 0,
-        total_obligations: 0,
+        award_count: null,
+        total_obligations: null,
         resolution: 'malformed',
+        billing_outcome: 'nonbillable_invalid_input',
         note: 'UEI must be exactly 12 alphanumeric characters',
       },
     };
@@ -126,7 +144,6 @@ async function byUei(
 
   const history = r.history ? clipRecent(r.history, awardLimit) : null;
   const degraded = r.degraded || r.resolution === 'unavailable';
-  const awardCount = history?.summary?.awardCount ?? 0;
   // found = grounded with awards; registered_zero = grounded identity, zero warehouse awards
   const grounded =
     r.resolution === 'found' ||
@@ -147,14 +164,17 @@ async function byUei(
     _meta: {
       grounded,
       degraded,
-      award_count: awardCount,
-      total_obligations: history?.summary?.totalObligations ?? 0,
+      ...metaCounts(history),
       resolution: r.resolution,
       match_status: matchStatus,
       source: r.source,
+      data_current_through:
+        (history as { coverage_timestamp?: { warehouse_max_action_date?: string | null } } | null)
+          ?.coverage_timestamp?.warehouse_max_action_date ?? null,
+      recipient_last_action_date: r.asOf,
       asOf: r.asOf,
       as_of_meaning:
-        'Recipient last action_date in the warehouse profile — not the ingest run date.',
+        'Recipient last action_date in the warehouse profile — not the ingest run date. For how current the data is, read data_current_through.',
       aggregates_cover: r.aggregates_cover,
       cache: r.cache,
       ...(history && 'counting_bases' in history
@@ -204,6 +224,8 @@ function withNameResolution(
         dataset: 'recipients',
         measure: 'total_obligated',
         scope: 'single_uei',
+        data_current_through: via._meta.data_current_through ?? null,
+        recipient_last_action_date: via._meta.asOf ?? null,
         as_of: via._meta.asOf ?? null,
         not_equivalent_to: 'recipients_rollup.total_obligated',
       },
@@ -228,8 +250,8 @@ async function byCompany(
       _meta: {
         grounded: false,
         degraded: false,
-        award_count: 0,
-        total_obligations: 0,
+        award_count: null,
+        total_obligations: null,
         resolution: 'ambiguous',
         match_count: named.match_count,
         source: 'recipients',
@@ -250,13 +272,14 @@ async function byCompany(
   let history: ContractorSalesHistory | null = null;
   let degraded = named.status === 'degraded' || (named.status === 'unique');
   try {
-    history = company
+    const fetched = company
       ? await getContractorSalesHistory({
           company,
           publicView: true, // MCP: never leak gated contact fields
           awardLimit,
         })
       : null;
+    history = fetched ? withAwardStatus(fetched) : null;
   } catch (err) {
     console.error('[mcp:contractor-award-history] failed:', err);
     degraded = true;
@@ -284,7 +307,7 @@ async function byCompany(
         });
         const ueiCount = viaUei.history?.summary?.awardCount ?? 0;
         if (viaUei.history && ueiCount > 0) {
-          history = awardLimit ? clipRecent(viaUei.history, awardLimit) : viaUei.history;
+          history = clipRecent(viaUei.history, awardLimit);
           grounded = true;
         }
       }
@@ -329,8 +352,7 @@ async function byCompany(
             note: 'Award-history lookup failed. Do not treat this as a miss and do not state the contractor has no awards.',
           }
         : {}),
-      award_count: ownCount,
-      total_obligations: history?.summary?.totalObligations ?? 0,
+      ...metaCounts(history),
     },
   };
 
@@ -360,6 +382,20 @@ async function byCompany(
   return result;
 }
 
+/**
+ * The counts this tool reports, from ITS OWN loaded history. No history (the lookup failed, or nothing was loaded) is
+ * UNKNOWN: null, never 0 (CLAUDE.md rule 5; audit 2026-11-29). A loaded history with zero awards is a real 0.
+ */
+export function metaCounts(history: { summary?: { awardCount?: number | null; totalObligations?: number | null } | null } | null | undefined): { award_count: number | null; total_obligations: number | null } {
+  if (!history || !history.summary) return { award_count: null, total_obligations: null };
+  const a = history.summary.awardCount;
+  const t = history.summary.totalObligations;
+  return {
+    award_count: typeof a === 'number' && Number.isFinite(a) ? a : null,
+    total_obligations: typeof t === 'number' && Number.isFinite(t) ? t : null,
+  };
+}
+
 export async function contractorAwardHistory(
   input: ContractorAwardHistoryToolInput,
 ): Promise<ContractorAwardHistoryToolResult> {
@@ -377,9 +413,10 @@ export async function contractorAwardHistory(
       _meta: {
         grounded: false,
         degraded: false,
-        award_count: 0,
-        total_obligations: 0,
+        award_count: null,
+        total_obligations: null,
         resolution: 'malformed',
+        billing_outcome: 'nonbillable_invalid_input',
         note: 'Either company or uei is required',
       },
     };

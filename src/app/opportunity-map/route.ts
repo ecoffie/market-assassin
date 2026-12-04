@@ -4,22 +4,30 @@
  * We only adapt our data into the shape the prototype's JS expects; nothing about the design
  * is rebuilt.
  */
+import { isCardChatEnabled } from '@/lib/chat/card-chat';
+import { SAFE_MARKDOWN_SCRIPT } from '@/lib/chat/safe-markdown';
 import { NextRequest, NextResponse } from 'next/server';
-import { MAPS_HOME_PATH } from '@/lib/mindy/maps-home';
+import { LEAFLET_JS_TAG } from './leaflet-assets';
 import { PLAYERS_HEADER_TEXT_JS, PROVEN_PLAYERS_LABEL, PROVEN_PLAYERS_DESCRIPTION } from '@/lib/players/copy';
 import { getMapOpportunities, SET_GROUPS } from '@/lib/opportunities/map-data';
 import { STATE_CENTROIDS } from '@/lib/geo/state-centroids';
 import { US_STATE_NAMES } from '@/lib/utils/us-states';
 import { INDUSTRY_PRESETS } from '@/lib/industry-presets';
 import { decodeFSC } from '@/lib/codes/fsc';
+import { DIBBS_MAP_ENABLED } from '@/lib/dibbs/availability';
 import { OPPORTUNITY_MAP_TEMPLATE } from './template-html';
-import { buildOppShareMeta, fetchOppShareRow, isNoticeId, renderOppShareHead } from '@/lib/opportunities/share-metadata';
-import { ACCOUNT_MENU_CSS, ACCOUNT_MENU_HTML, ACCOUNT_MENU_JS } from './account-menu';
-import { SETTINGS_DRAWER_CSS, SETTINGS_DRAWER_HTML, SETTINGS_DRAWER_JS } from './settings-drawer';
+import { applyMapHead, buildOppShareMeta, fetchOppShareRow, isNoticeId, renderOppShareHead } from '@/lib/opportunities/share-metadata';
+import { ACCOUNT_MENU_CSS, ACCOUNT_MENU_JS } from './account-menu';
+import { siteTopHtml, SITE_NAV_CSS } from '@/lib/public-site/site-nav';
+import { MP_ACCOUNT_OVERRIDES_CSS, mpTokenDeclarations } from '@/lib/public-site/css';
 import { MARKET_FEEDBACK_CSS, MARKET_BOOT_HTML, MARKET_BOOT_APP_OPEN, MARKET_FEEDBACK_MAP_HTML, MARKET_FEEDBACK_JS } from './market-feedback';
 import { LAYOUT_MOVE_JS } from './layout-move';
 import { HIERARCHY_HORIZON_LIMIT_JS } from '@/lib/opportunities/hierarchy-sub-agency';
 import { WATCH_SCOPE_JS } from '@/lib/saved-searches/watch-scope-client';
+import { DEFAULT_ALERT_FREQUENCY } from '@/lib/saved-searches/alert-preferences';
+import { MAP_DIALOG_SCRIPT } from './map-dialog';
+import { MAP_APP_SHELL_CSS, MAP_APP_SHELL_RESIZE_JS, applyAppShell, applySignedInAppRedirect, isAppShellRequest } from './app-shell';
+import { MAP_TOUR_JS, mapTourRequested } from './map-tour';
 
 export const dynamic = 'force-dynamic';
 
@@ -45,6 +53,13 @@ const EMBED_CSS = '<style>html,body{height:100%!important;min-height:0!important
   + '.panel,.railbtn,.sbtoggle,.sb,.maptop{display:none!important}</style>';
 // Force Leaflet to re-measure once the iframe has its real size (else tiles render blank).
 const EMBED_JS = "<script>window.addEventListener('load',function(){[200,600,1200].forEach(function(t){setTimeout(function(){try{map.invalidateSize();fitView();}catch(e){}},t);});});</script>";
+// ⚠️ The popup CTA ("Review Opportunity →") calls `window.openOppDrawer&&openOppDrawer(nid)`.
+// DRAWER_JS ships on the NON-embed branch only, so inside the /today hero iframe that guard was
+// always false and the button silently did nothing (Kashif, 2026-10-26). The embed has no drawer
+// to open, so the CTA leaves the iframe for the full map on the RECORD link (?opp=<id> — the
+// typed address Share/Favorites already use; never profile filters). `top` so the visitor lands
+// on the real map, not a map nested inside the home page.
+const EMBED_CTA_JS = "<script>if(!window.openOppDrawer){window.openOppDrawer=function(id){if(!id)return;var u='/opportunity-map?opp='+encodeURIComponent(id);try{window.top.location.href=u;}catch(e){window.location.href=u;}};}</script>";
 
 // Our set-aside group key → the token the prototype's setKey()/cardHTML expect.
 const SET_TO_EVC: Record<string, string> = {
@@ -144,8 +159,8 @@ const MORE_FILTERS = '<div class="mfwrap">'
   + '<div class="mf-sec mfv-open" data-mfsec="horizons">Show on the map <em>(categories)</em></div>'
   + '<div class="mf-checks mfv-open" data-mfsec="horizons" id="hznToggles">'
   +   '<button class="hzc on" data-hz="open" style="--hzc:#22a06b" onclick="toggleHorizon(\'open\')">Open Now</button>'
-  +   '<button class="hzc on" data-hz="recompete" style="--hzc:#b45309" onclick="toggleHorizon(\'recompete\')">Coming Back</button>'
-  +   '<button class="hzc on" data-hz="forecast" style="--hzc:#7c3aed" onclick="toggleHorizon(\'forecast\')">Coming Soon</button>'
+  +   '<button class="hzc" data-hz="recompete" style="--hzc:#b45309" onclick="toggleHorizon(\'recompete\')">Coming Back</button>'
+  +   '<button class="hzc" data-hz="forecast" style="--hzc:#7c3aed" onclick="toggleHorizon(\'forecast\')">Coming Soon</button>'
   // Grants removed from the Horizons set (Eric 2026-08-01). The grants-map endpoint stays for now,
   // but Grants is no longer an Opportunities horizon toggle.
   + '</div>'
@@ -253,7 +268,7 @@ const MORE_FILTERS = '<div class="mfwrap">'
   + '<div class="mf-sec mf-value mfv-recompete" id="mfValueSec" style="display:none">Contract value</div>'
   + '<div class="mf-range mf-value mfv-recompete" id="mfValueRange" style="display:none">'
   +   '<label class="mf-field"><span>Min</span><select class="mf-in" id="mfValueMin"><option value="">No min</option><option value="25000">$25K</option><option value="100000">$100K</option><option value="1000000">$1M</option><option value="5000000">$5M</option><option value="10000000">$10M</option><option value="25000000">$25M</option><option value="100000000">$100M</option></select></label>'
-  +   '<span class="mf-dash">\\u2013</span>'
+  +   '<span class="mf-dash">–</span>'
   +   '<label class="mf-field"><span>Max</span><select class="mf-in" id="mfValueMax"><option value="">No max</option><option value="1000000">$1M</option><option value="5000000">$5M</option><option value="10000000">$10M</option><option value="25000000">$25M</option><option value="100000000">$100M</option><option value="500000000">$500M</option></select></label>'
   + '</div>'
   + '<select class="mf-value mfv-recompete" id="mfValue" style="display:none" hidden></select>'
@@ -355,7 +370,8 @@ const SERVER_FILTERS =
   // (User-facing name is "Players"; the value stays "companies" so no mode wiring changes.)
   +   '<option value="companies">Players</option>'
   // DLA — the 3rd top-level map (the "bid" client: price NSN parts, quote on DIBBS).
-  +   '<option value="dla">DLA Supply Bids</option>'
+  // Parked 2026-11-07 (DIBBS_MAP_ENABLED): no sustainable source, so the mode is not offered.
+  +   (DIBBS_MAP_ENABLED ? '<option value="dla">DLA Supply Bids</option>' : '')
   + '</select>'
   // HORIZONS multi-select dropdown — Zillow's "Home Type ▾" pattern (one control on the bar, opens
   // to colored checkboxes for the 4 categories, each with its REAL count). Replaces the loose pills
@@ -363,11 +379,11 @@ const SERVER_FILTERS =
   // shows totalForFilters per horizon, never the 1,000 pin cap). Opportunities-map only (mfv-open).
   // All checked by default; uncheck to hide; last-checked sticky. window.__horizons + toggleHorizon.
   + '<div class="hznwrap mfv-open" id="hznWrap">'
-  +   '<button class="fsel fsel-mode" id="hznBtn" type="button" title="Which categories to show" aria-haspopup="true" aria-expanded="false">Horizons</button>'
+  +   '<button class="fsel fsel-mode" id="hznBtn" type="button" title="Which categories to show" aria-haspopup="true" aria-expanded="false">Open now</button>'
   +   '<div class="hznpop" id="hznPop" role="menu" hidden>'
-  +     '<button class="hznrow on" data-hz="open" style="--hzc:#22a06b" onclick="toggleHorizon(\'open\')"><i></i><span class="hznlbl">Open Now</span><span class="hznn" data-hzn="open"></span></button>'
-  +     '<button class="hznrow on" data-hz="recompete" style="--hzc:#b45309" onclick="toggleHorizon(\'recompete\')"><i></i><span class="hznlbl">Coming Back</span><span class="hznn" data-hzn="recompete"></span></button>'
-  +     '<button class="hznrow on" data-hz="forecast" style="--hzc:#7c3aed" onclick="toggleHorizon(\'forecast\')"><i></i><span class="hznlbl">Coming Soon</span><span class="hznn" data-hzn="forecast"></span></button>'
+  +     '<button class="hznrow on" data-hz="open" style="--hzc:#22a06b" onclick="selectHorizon(\'open\')"><i></i><span class="hznlbl">Open Now</span><span class="hznn" data-hzn="open"></span></button>'
+  +     '<button class="hznrow" data-hz="recompete" style="--hzc:#b45309" onclick="selectHorizon(\'recompete\')"><i></i><span class="hznlbl">Coming Back</span><span class="hznn" data-hzn="recompete"></span></button>'
+  +     '<button class="hznrow" data-hz="forecast" style="--hzc:#7c3aed" onclick="selectHorizon(\'forecast\')"><i></i><span class="hznlbl">Coming Soon</span><span class="hznn" data-hzn="forecast"></span></button>'
   +   '</div>'
   + '</div>'
   // PLAYERS multi-select dropdown — Companies + Gov Buyers coexist on ONE Players map (same pattern
@@ -1082,7 +1098,7 @@ const ZLAYOUT_CSS = '<style>'
   // Grid gains a full-width top HEADER row for the Mindy logo, above the search/filter row.
   // znote = the saved-search notice row (#ssNotice) under the toolbar. It is IN THE FLOW (an auto
   // row, 0 px when absent), so it can never cover pins, the map count or result cards.
-  + '.app{grid-template-columns:64px minmax(0,1fr) 400px!important;grid-template-rows:52px auto auto minmax(0,1fr)!important;'
+  + '.app{grid-template-columns:64px minmax(0,1fr) 400px!important;grid-template-rows:auto auto auto minmax(0,1fr)!important;'
   + 'grid-template-areas:"zhead zhead zhead" "zrail ztop ztop" "zrail znote znote" "zrail zmap zcards"!important;transition:none!important}'
   + '.app.collapsed{grid-template-columns:64px minmax(0,1fr) 0px!important}'
   // Cards = a SINGLE wide column (real Zillow): one card per row, full-width, room to breathe.
@@ -1090,36 +1106,22 @@ const ZLAYOUT_CSS = '<style>'
   + '.feed{display:flex!important;flex-direction:column!important;gap:12px!important;padding:14px 16px 28px!important}'
   + '.feed .card{flex:none!important;margin-bottom:0!important}'
   // Mindy header bar
-  + '.zhead{grid-area:zhead;position:relative;display:flex;align-items:center;justify-content:space-between;padding:0 22px;border-bottom:1px solid var(--line);background:#fff;z-index:20}'
-  + '.zh-left,.zh-right{display:flex;align-items:center;gap:22px}'
-  + '.zh-right a{font:700 15px "Inter",system-ui,sans-serif;color:var(--ink);text-decoration:none;cursor:pointer;white-space:nowrap;letter-spacing:-.01em}'
-  // Left nav = the dataset nouns → bigger + bolder like Zillow\'s Buy/Rent/Sell header.
-  + '.zh-left{display:flex;align-items:center;gap:20px}'
-  + '.zh-left a{font:700 16px "Inter",system-ui,sans-serif;color:var(--ink);text-decoration:none;cursor:pointer;white-space:nowrap;letter-spacing:-.01em}'
-  // "Explore" eyebrow — a quiet uppercase label that GROUPS the two maps (Opportunities + Network),
-  // both of which are exploration (Eric 2026-08-03, two-networks nav). Muted + smaller so it reads as
-  // a section label, not a clickable tab; a hairline separates it from the map links.
-  + '.zh-explore{font:800 10.5px "Inter",system-ui,sans-serif;color:var(--sub);text-transform:uppercase;letter-spacing:.08em;padding-right:14px;border-right:1px solid var(--line);user-select:none}'
-  // The active MAP gets the persistent blue (data-map on-state), unlike the hover-only right nav.
-  + '.zh-mode.on{color:var(--jan)}'
-  // Ask Mindy — the always-present nav doorway into the chat drawer (approved mockup, after
-  // Pursuits). Transparent, blue text + blue chat icon (NOT the old purple pill — Eric 2026-08-02
-  // "make it transparent not a purple background just like the artifact"). Inherits zh-left <a>
-  // typography; overrides colour + adds the leading icon.
-  + '.zh-ask{display:inline-flex;align-items:center;gap:6px;font:700 16px "Inter",system-ui,sans-serif;color:var(--jan,#2563eb);text-decoration:none;cursor:pointer;white-space:nowrap;letter-spacing:-.01em}'
-  + '.zh-ask svg{width:16px;height:16px;flex:none}.zh-ask:hover{filter:brightness(1.1)}'
-  // Highlight top-nav items ONLY on hover — the blue must NOT persist on a clicked item.
-  + '.zh-left a:hover,.zh-right a:hover{color:var(--jan)}'
-  + '.zh-acct{display:flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:50%;border:1px solid var(--line);color:var(--sub)}'
-  + '.zh-logo{position:absolute;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;text-decoration:none}'
-  + '.zh-logo img{height:25px;width:auto;display:block}'
-  + '.zh-logo span{font:700 19px "Inter",system-ui,sans-serif;color:var(--ink);letter-spacing:-.02em}'
-  // Narrow: hide the Explore eyebrow + Pursuits/Ask-Mindy, keep the two MAP links (the leading
-  // .zh-explore <span> is child 1, so the two map <a>s are children 2-3 and Pursuits/Ask are 4+).
-  + '@media(max-width:1000px){.zh-left,.zh-right{gap:14px}.zh-explore{display:none}.zh-left a:nth-child(n+4),.zh-right a:first-child{display:none}}'
+  // z-index 1100 (was 20): the account menu opens downward out of this header, and at 20 the
+  // filter bar below (.ztop, z 1001) covered its top items on desktop (Eric 2026-11-13: "when i
+  // click my icon on the top right i cant see the entire menu"). Phone already used 1100.
+  + '.zhead{grid-area:zhead;position:relative;display:flex;flex-direction:column;background:#fff;z-index:1100;' + mpTokenDeclarations() + '}'
+  // The homepage ☰ menu (.mp-menu, site-nav.ts) opens INSIDE this header, so its own z-index is capped
+  // by the header's 1100. On a phone the map's bottom results sheet (#mToggle 1400), the selected-pin
+  // card (#mCard 1300) and Save search (1200) sat over the open menu and covered its last item, the
+  // "Start 14-day free trial" button (a tap hit the sheet instead). While that menu is open the header
+  // rises above the map's own chrome (incl. the listing drawer 1500 and map drawer 1600), and stays
+  // under user-opened overlays: Ask Mindy (2600) and the filter pop-overs (3000).
+  + 'html.mp-menu-open .zhead{z-index:1700!important}'
+  // The phone-only row under the homepage bar that holds the map menu button. Hidden on desktop.
+  + '.zh-maprow{display:none;align-items:center;gap:14px;border-bottom:1px solid var(--line);background:#fff}'
   // far-left icon rail — PINNED (position:fixed) so grid/overflow can never push it off-screen.
   // The 50px grid column stays as its reserved space (kept empty; the fixed rail sits over it).
-  + '.zrail{position:fixed;left:0;top:52px;width:64px;height:calc(100vh - 52px);height:calc(100dvh - 52px);'
+  + '.zrail{position:fixed;left:0;top:var(--zh-h,52px);width:64px;height:calc(100vh - var(--zh-h,52px));height:calc(100dvh - var(--zh-h,52px));'
   + 'background:#fff;border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:2px;padding:14px 0;z-index:30;overflow:hidden}'
   + '.zrail a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--sub);text-decoration:none;padding:8px 2px;border-radius:11px;width:56px;min-height:48px}'
   + '.zrail a:hover{background:var(--wash);color:var(--ink)}.zrail a.on{color:var(--jan);background:#eff5ff}'
@@ -1296,33 +1298,35 @@ const ZLAYOUT_CSS = '<style>'
   // ============================================================================
   // MOBILE (phone ≤640px) — the map + list can't sit side-by-side on a phone, so
   // this collapses the 3-column desktop grid into a Zillow-style single surface:
-  //   • LIST default (full-width results), MAP as a full-screen overlay behind it
-  //   • a floating "Map"/"List" toggle (#mToggle) flips body.m-map
+  //   • MAP default (full screen, Zillow 2026-11-06); the LIST sits behind it
+  //   • #mToggle is a bottom bar on the map ("N opportunities … · List") and a floating
+  //     "Map" pill on the list; it flips body.m-list
+  //   • tapping a pin shows its card as a bottom card (#mCard) instead of a map popup
   //   • the fixed icon rail is hidden → a hamburger (#mHam) opens a drawer (#mDrawer)
   //   • the top nav links collapse (they live in the drawer); only logo + hamburger stay
   // Desktop is untouched — every rule is inside this one media query. Mobile-only
   // elements (#mHam/#mToggle/#mDrawer) render on every viewport but are display:none
   // above 640px (see the base rules just below, gated by the same breakpoint).
-  + '#mHam,#mToggle,#mDrawer,#mScrim{display:none}'
+  + '#mHam,#mToggle,#mDrawer,#mScrim,#mCard{display:none}'
+  // A phone turned sideways is 568–930px wide, so the ≤640px block below misses it, and the event
+  // banner (hidden on the map on phones, Eric 2026-11-12, because it covered the map) came back:
+  // 123px of a 342–380px-tall screen, leaving 92–130px of map (iPhone 13 / 15 Pro Max / Pixel 7
+  // landscape). Same rule for short touch screens only — desktop windows and tablets keep the banner.
+  + '@media(max-height:500px) and (pointer:coarse){.zhead .mp-evb-band{display:none!important}}'
   + '@media(max-width:640px){'
   // 1) Grid → single column. zmap + zcards share ONE cell (row 3); we toggle which is
   //    visible. Header row stays; the ztop (search+filters) row stays full-width.
-  +   '.app{grid-template-columns:1fr!important;grid-template-rows:52px auto auto minmax(0,1fr)!important;'
+  +   '.app{grid-template-columns:1fr!important;grid-template-rows:auto auto auto minmax(0,1fr)!important;'
   +     'grid-template-areas:"zhead" "ztop" "znote" "zcards"!important}'
   +   '.app.collapsed{grid-template-columns:1fr!important}'
   // 2) Kill the fixed left rail (moves into the hamburger drawer).
   +   '.zrail{display:none!important}'
-  // 3) Top header: hide the desktop nav LINKS + centered logo shift; show hamburger.
-  //    Keep the logo inline-left next to the ham. Do NOT hide all of .zh-right — the account
-  //    avatar (.mindy-acct) lives inside it; hide only the text links (Pricing / Bid), which
-  //    already live in #mDrawer.
-  +   '.zhead{padding:0 12px!important;z-index:1100!important}'
-  +   '.zh-left{display:none!important}'
-  +   '.zh-right{display:flex!important;align-items:center;gap:0;margin-left:auto!important}'
-  +   '.zh-right > a{display:none!important}'
-  +   '.mindy-acct{display:inline-flex!important}'
-  +   '.zh-logo{position:static!important;left:auto!important;transform:none!important;margin:0 auto 0 8px!important}'
-  +   '.zh-logo img{height:22px!important}.zh-logo span{font-size:17px!important}'
+  // 3) Top header: the homepage bar on top handles its own phone layout (logo + ☰ menu + account).
+  //    The map row keeps only the map hamburger (#mHam → #mDrawer), which holds the map links.
+  +   '.zhead{z-index:1100!important}.zh-maprow{display:flex;padding:0 12px;height:40px}'
+  //    The homepage bar's event banner is hidden on the map on phones (Eric 2026-11-12): as a card it
+  //    covered a big part of the map. It still shows on desktop and on every other page.
+  +   '.zhead .mp-evb-band{display:none!important}'
   +   '#mHam{display:inline-flex!important;align-items:center;justify-content:center;width:38px;height:38px;'
   +     'flex:none;border:0;background:none;cursor:pointer;color:var(--ink);border-radius:9px}'
   +   '#mHam:active{background:var(--wash)}'
@@ -1330,26 +1334,76 @@ const ZLAYOUT_CSS = '<style>'
   // 4) Search/filters row. ⚠️ NEVER overflow:auto/hidden/scroll on .ztop — absolute dropdowns
   //    (Horizons, Sort, search suggestions, sheets) nest under it and get CLIPPED (same permanent
   //    rule as .fscroll). Pills shrink via nowrap + min-width:0; search absorbs the squeeze.
-  +   '.ztop{padding:8px 12px!important;gap:6px!important;overflow:visible!important}'
-  +   '.zsearch{max-width:none!important;flex:1 1 auto!important;min-width:120px!important}'
-  // 5) The two content layers share row 3 (grid-area:zcards). LIST is the default —
-  //    full-width, scrolls. MAP is positioned to fill the same cell but hidden until
-  //    body.m-map. Using grid-area (not fixed) so it respects the header/ztop rows.
+  +   '.ztop{padding:8px 12px!important;gap:8px!important;overflow:visible!important;flex-wrap:wrap!important}'
+  +   '.zsearch{max-width:none!important;flex:1 1 100%!important;min-width:0!important;height:44px!important;border-radius:999px!important}'
+  // Filter chips: compact and WRAPPED onto as many rows as they need. Before this they were one
+  // nowrap row and every chip past the screen edge (Agency, Industry, Filters, Save search) was
+  // unreachable on a phone. Wrapping, not a sideways scroller: .fscroll must never carry a
+  // clipping overflow (filter-bar-overflow.unit.test.ts — it broke the dropdowns three times).
+  +   '.ztop .fbar{flex:1 1 100%!important;min-width:0!important;width:100%!important}'
+  +   '.ztop .fbar .fscroll{flex-wrap:wrap!important;row-gap:6px!important;column-gap:6px!important}'
+  +   '.ztop .fbar .fscroll .fsel{height:34px!important;padding-top:0!important;padding-bottom:0!important;font-size:13.5px!important}'
+  +   '.ztop .fbar .fscroll button.fsel{padding-left:11px!important;padding-right:11px!important;gap:5px!important}'
+  +   '.ztop .fbar .fscroll button.fsel-mode{padding-right:27px!important;background-position:right 9px center!important}'
+  +   '.ztop .fbar .fscroll select.fsel{padding-left:11px!important;padding-right:28px!important;background-position:right 9px center!important}'
+  // Save search floats on the map's top-right (Zillow) so the chips fit in two rows.
+  +   '#saveSearchBtn{position:fixed!important;right:12px;top:calc(var(--m-top,200px) + 10px);z-index:1200;height:36px!important;'
+  +     'padding:0 14px!important;border-radius:999px!important;box-shadow:0 2px 10px rgba(16,24,40,.2)!important}'
+  +   'body.m-list #saveSearchBtn{position:static!important;box-shadow:none!important}'
+  // 5) The two content layers share row 3 (grid-area:zcards). MAP is the default (Zillow,
+  //    2026-11-06); the LIST fills the same cell but stays hidden until body.m-list. Using
+  //    grid-area (not fixed) so it respects the header/ztop rows.
   +   '.panel{grid-area:zcards!important;border-left:0!important;border-top:1px solid var(--line)!important;'
-  +     'width:100%!important;min-width:0!important;z-index:2}'
-  +   '.mapwrap{grid-area:zcards!important;border-top:1px solid var(--line);z-index:1;'
-  +     'visibility:hidden;pointer-events:none}'
+  +     'width:100%!important;min-width:0!important;z-index:2;visibility:hidden;pointer-events:none}'
+  +   '.mapwrap{grid-area:zcards!important;border-top:1px solid var(--line);z-index:3}'
   // Feed padding trims for phone width.
   +   '.feed{padding:12px 12px 90px!important}'
-  //    body.m-map: show MAP, hide LIST.
-  +   'body.m-map .mapwrap{visibility:visible!important;pointer-events:auto!important;z-index:3!important}'
-  +   'body.m-map .panel{visibility:hidden!important;pointer-events:none!important}'
-  // 6) Floating Map/List toggle — bottom-center pill (Zillow). Above the map, below the drawer.
-  +   '#mToggle{display:inline-flex!important;align-items:center;gap:7px;position:fixed;left:50%;'
-  +     'bottom:20px;transform:translateX(-50%);z-index:1400;border:0;cursor:pointer;'
-  +     'background:#111c26;color:#fff;font:700 14px Inter,system-ui,sans-serif;padding:12px 20px;'
-  +     'border-radius:22px;box-shadow:0 6px 20px rgba(16,24,40,.28)}'
-  +   '#mToggle svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}'
+  //    body.m-list: show LIST, hide MAP.
+  +   'body.m-list .panel{visibility:visible!important;pointer-events:auto!important;z-index:3!important}'
+  +   'body.m-list .mapwrap{visibility:hidden!important;pointer-events:none!important}'
+  // Map controls (zoom, legend, attribution) sit above the bottom bar.
+  +   '.mapwrap .leaflet-bottom{bottom:86px!important}'
+  // The tile-status notice ("Map tiles blocked by your network…", template.html) is not a Leaflet
+  // control, so the rule above never lifted it: at its 44px it sat under this bar and the attribution
+  // (iPhone SE: 0 of 3 rows visible; iPhone 13 / Pixel 7: 1 of 3). Lift it over both.
+  +   '.mapwrap .tilestatus{bottom:164px!important;max-width:calc(100% - 104px)!important}'
+  // The pin-colour legend (#mapLegend, template.html: bottom 12px) is not a Leaflet control either, so it
+  // sat entirely under the bottom bar on every phone (Open Now / Coming Back / Coming Soon unexplained).
+  // It goes just above the attribution row, left side, capped so it wraps before the zoom control
+  // (which starts ~44px from the right edge); the tile notice above sits over the legend, narrowed to
+  // clear the zoom control too.
+  +   '.mapwrap .maplegend{bottom:108px!important;max-width:calc(100% - 76px)}'
+  +   '.mapwrap .maplegend .lg-grp{flex-wrap:wrap;column-gap:10px;row-gap:4px}'
+  // The map's count pill is mirrored into the bottom bar (#mToggleCount, same words, including
+  // "N not shown on map"), so it is hidden here rather than shown twice.
+  +   '#mapCount{display:none!important}'
+  // Pin popups render as a bottom card (#mCard) on phones; MOBILE_JS moves the popup's own content
+  // into it, so the in-map bubble is hidden (it was clipped under the header on a 390px screen).
+  +   '.mapwrap .leaflet-popup{visibility:hidden!important}'
+  +   '#mCard{display:block!important;position:fixed;left:10px;right:10px;bottom:96px;z-index:1300;max-height:min(50vh,440px);'
+  +     'overflow-y:auto;background:#fff;border-radius:16px;box-shadow:0 12px 32px rgba(16,24,40,.28);'
+  +     'transform:translateY(calc(100% + 120px));transition:transform .22s cubic-bezier(.4,0,.2,1);-webkit-overflow-scrolling:touch}'
+  +   'body.m-card #mCard{transform:none}'
+  +   'body.m-list #mCard{display:none!important}'
+  +   '#mCardBody{padding:4px 2px 6px}'
+  +   '#mCardBody .leaflet-popup-content{margin:0!important;width:auto!important}'
+  +   '#mCardX{position:sticky;top:8px;float:right;margin:8px 8px 0 0;z-index:2;width:34px;height:34px;border:0;border-radius:50%;'
+  +     'background:#fff;box-shadow:0 1px 4px rgba(16,24,40,.2);color:var(--ink);cursor:pointer;display:flex;align-items:center;justify-content:center}'
+  +   '#mCardX svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2.4;stroke-linecap:round}'
+  // 6) The toggle. On the MAP it is a bottom bar (Zillow's results sheet): a handle, the map's
+  //    count, and "List". On the LIST it is a floating "Map" pill, bottom-center.
+  +   '#mToggle{display:flex!important;align-items:center;gap:10px;position:fixed;left:0;right:0;bottom:0;'
+  +     'z-index:1400;border:0;cursor:pointer;background:#fff;color:var(--ink);text-align:left;'
+  +     'font:700 14px Inter,system-ui,sans-serif;padding:22px 18px calc(16px + env(safe-area-inset-bottom,0px));'
+  +     'border-radius:18px 18px 0 0;box-shadow:0 -6px 20px rgba(16,24,40,.14)}'
+  +   '#mToggle::before{content:"";position:absolute;top:8px;left:50%;width:40px;height:5px;margin-left:-20px;border-radius:99px;background:#d5dbe2}'
+  +   '#mToggleCount{flex:1;min-width:0;font:700 15px/1.3 Inter,system-ui,sans-serif;color:var(--ink)}'
+  +   '#mToggleLbl{color:var(--jan,#2563eb)}'
+  +   '#mToggle svg{width:17px;height:17px;flex:none;color:var(--jan,#2563eb);stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}'
+  +   'body.m-list #mToggle{left:50%;right:auto;bottom:20px;transform:translateX(-50%);gap:7px;padding:12px 20px;'
+  +     'background:#111c26;color:#fff;border-radius:22px;box-shadow:0 6px 20px rgba(16,24,40,.28)}'
+  +   'body.m-list #mToggle::before,body.m-list #mToggleCount{display:none}'
+  +   'body.m-list #mToggleLbl,body.m-list #mToggle svg{color:#fff}'
   // 7) Slide-in drawer (the rail, as a menu) + scrim.
   +   '#mScrim{display:block!important;position:fixed;inset:0;background:rgba(16,24,40,.42);'
   +     'z-index:1500;opacity:0;pointer-events:none;transition:opacity .2s}'
@@ -1386,6 +1440,9 @@ const ZRAIL_HTML = '<nav class="zrail">'
   + '<a href="/opportunity-map/favorites" title="Saved — opportunities you hearted"><svg viewBox="0 0 24 24"><path d="M12 21C5.6 16.5 3 12.9 3 9.1A5 5 0 0112 6a5 5 0 019 3.1c0 3.8-2.6 7.4-9 11.9z"/></svg><span>Saved</span></a>'
   // Pursuits = the opportunities you are actively working (the "mission control" board) — crosshair icon.
   + '<a href="/opportunity-map/pursuits" title="Pursuits — opportunities you are actively working"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="9"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg><span>Pursuits</span></a>'
+  // App (Eric 2026-11-13): go back and forth between the map and the Mindy app. A deliberate rail
+  // destination (the app dashboard), not the logo — maps-home.unit.test.ts bans a bare /app logo link.
+  + '<a href="/app?panel=dashboard" title="Mindy app — briefings, alerts, research and settings"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>App</span></a>'
   // ⛔ NOTHING ELSE GOES IN THIS RAIL. Vault and Reports were removed from it (Eric 2026-08-15:
   // "the vault should not be there and we discussed also not putting reports there but through
   // another mean but it keeps resurfacing"). The rail is the DISCOVERY workspace — the two maps
@@ -1492,61 +1549,31 @@ const SORT_MENU_HTML =
 
 // Mindy brand header bar (top, full width) — the wordmark + product name, Zillow-style.
 // Zillow-style top nav: left nav links · CENTER logo · right nav + account.
-const ZHEAD_HTML = '<header class="zhead">'
-  // Mobile hamburger (≤640px only via CSS) — opens the #mDrawer rail menu. Leads the header
-  // so the logo can center between it and the account avatar on phones.
-  + '<button id="mHam" aria-label="Menu" onclick="window.__mDrawer&&window.__mDrawer(true)"><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>'
-  // Top nav = the plain noun for each corpus (Open · Vehicles · Contacts). The dropdown pill
-  // says the same (Active · Vehicles · Contacts). Nav word and dropdown state are the same flow
-  // (like Zillow's Buy → "For Sale"): each nav item drives setMapMode + syncs the pill.
-  // "Recompetes" = active, in-performance contracts you learn about from the award record. NOT
-  // "past" (the work is being done now) and NOT "vehicles" (jargon) — the tab names the ACTION:
-  //  - an EXPIRING prime award → get ahead of the recompete (bid next cycle); OR
-  //  - a running TASK ORDER under a live IDIQ → subcontract to the incumbent today.
-  // (Eric 2026-07-27: "Awarded" sounded finished; "active but you learn about it from the past.")
-  // TWO NETWORKS nav (Eric 2026-08-03, memory two_networks_opp_vs_network_map): the map is TWO
-  // separate products under one "Explore" — Opportunity Map (THINGS / Zillow: "where's the work")
-  // and NETWORK map (PEOPLE+ORGS / LinkedIn: "who's in the market" — contractors, incumbents,
-  // agencies, buyers, SBLOs). NEVER merged. "Opportunities" defaults to Open (Recompetes/Forecast
-  // are its dropdown sub-layers); "Players" defaults to
-  // Companies (Gov Buyers is its dropdown sub-layer). "Pursuits" is the kanban board (links to /app).
-  // "Explore" is a quiet eyebrow that groups the two maps (both are exploration) — not a link.
-  + '<nav class="zh-left">'
-  + '<span class="zh-explore">Explore</span>'
-  + '<a class="zh-mode on" data-map="opportunities" data-mode="open" onclick="setMapMode(\'open\')">Opportunities</a>'
-  + '<a class="zh-mode" data-map="players" data-mode="companies" onclick="__playersGate(\'companies\')">Players</a>'
-  // DLA is NOT a top-nav link (Eric 2026-08-01: "leave in dropdown, remove from header"). It's the
-  // 3rd option in the dataset dropdown only — no separate nav pill. The dropdown still drives
-  // setMapMode('dla') and _activeMap='dla' still lights nothing in this nav (which is intended).
-  + '<a href="/opportunity-map/pursuits">Pursuits</a>'
-  // MARKETS = the market-intelligence surface, served by /opportunity-map/reports. It is the ONLY
-  // top-nav item that is deliberately NOT in the left rail (Eric 2026-08-15: "put reports back on
-  // the top bar and rename it to markets"). The rail is the DISCOVERY workspace — the two maps
-  // plus what you accumulate while browsing; Markets is a destination you choose, so it lives in
-  // the nav. The ROUTE stays /reports (a rename would break the Share links and every saved
-  // bookmark); only the LABEL is "Markets". Both facts are pinned by map-rail-inventory.unit.test.ts.
-  + '<a href="/opportunity-map/reports">Markets</a>'
-  // Ask Mindy nav doorway REMOVED for now (Eric 2026-08-03: "remove ask Mindy for now"). The drawer
-  // code (ASK_MINDY_JS / window.openAskMindy) is left intact but has NO entry point, so nothing opens
-  // it — re-add this <a class="zh-ask"> link + the search-panel zsp-ask rows to bring it back.
-  + '</nav>'
-  + '<a href="${MAPS_HOME_PATH}" title="Mindy" class="zh-logo"><img src="/brand/mindy-logo-icon.png" alt=""/><span>Mindy</span></a>'
-  + '<nav class="zh-right">'
-  // Ask Mindy now lives in the LEFT nav (after Pursuits, per the approved mockup) — the redundant
-  // right-side purple pill was removed 2026-08-02 so there's ONE header doorway (nav) + the map's
-  // floating button, not two competing entries. window.openAskMindy is defined by ASK_MINDY_JS.
-  // "Bid with confidence" moved to the RIGHT of the Mindy logo (Eric 2026-08-01), out of the left nav.
-  + '<a href="/bid">Bid with confidence</a>'
-  // Mindy Learn (2026-10-10). SECOND, not first: at <=1000px `.zh-right a:first-child` is hidden, and Learn
-  // must stay visible at every width the desktop cluster shows.
-  + '<a href="/learn">Learn</a>'
-  + '<a href="/pricing">Pricing</a>'
-  // "My Pursuits" moved to the LEFT primary nav as "Pursuits" (the two-map + board split,
-  // 2026-07-30) — dropped here to avoid the duplicate. Still reachable in the account menu.
-  // Profile avatar + account dropdown (Zillow-style) — shared verbatim with the
-  // favorites + saved pages via ./account-menu. Replaces the old plain /app link.
-  + ACCOUNT_MENU_HTML
-  + '</nav></header>';
+// Top of the map = the SAME top bar as the homepage (Eric 2026-11-12: "when opening the maps page i want
+// the same top bar as the homepage"), from siteTopHtml() so it cannot drift from the homepage.
+// The map's own link row (Explore · Opportunities · Players · Pursuits · Markets) was REMOVED the same day
+// (Eric: "take away the bar in the middle of the nav bar and the filter bar. make sure you can still access
+// everything"). Each destination keeps a way in:
+//   Opportunities / Players -> the "Opportunities ▾" dataset dropdown in the filter bar (Players is gated)
+//   Pursuits -> the left rail + the account menu ("My Pursuits")
+//   Markets  -> the account menu ("Markets") + the phone drawer (#mDrawer)
+// What remains under the homepage bar is the phone-only row holding the map menu button (#mHam).
+// A function, not a const: the homepage bar drops its event banner once the event is over, so it is
+// rendered per request rather than frozen when the module loads.
+const zheadHtml = (): string => '<header class="zhead">'
+  + siteTopHtml()
+  + '<div class="zh-maprow">'
+  // Mobile hamburger (≤640px only via CSS) — opens the #mDrawer rail menu (map tools + Markets).
+  + '<button id="mHam" aria-label="Map menu" onclick="window.__mDrawer&&window.__mDrawer(true)"><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>'
+  + '</div></header>';
+
+// Publishes the header's real height as --zh-h, so the fixed rail and the listing drawer start under the
+// homepage bar + map row (its height changes when the event banner is closed or the window narrows).
+// On a change the map is resized too, because Leaflet only watches window resizes.
+const ZHEAD_HEIGHT_JS = '<script>(function(){var h=document.querySelector(".zhead");if(!h)return;var last=-1;'
+  + 'function s(){var v=h.offsetHeight;if(v===last)return;last=v;document.documentElement.style.setProperty("--zh-h",v+"px");'
+  + 'try{if(window.map)setTimeout(function(){try{map.invalidateSize();}catch(e){}},60);}catch(e){}}'
+  + 's();if(window.ResizeObserver)new ResizeObserver(s).observe(h);window.addEventListener("resize",s);})();</script>';
 
 // Set-aside color legend REMOVED (Eric, Jul 26): Open pins are now all ONE color (green) — the value-
 // TAG number is the signal, not the color, so a 6-swatch set-aside legend was misleading clutter ("too
@@ -1562,8 +1589,13 @@ const LEGEND_HTML = '';
 // routes; the two map-mode links call setMapMode (already defined by VIEWPORT_JS).
 const MOBILE_HTML = ''
   + '<button id="mToggle" onclick="window.__mToggle&&window.__mToggle()">'
-  +   '<svg id="mToggleIcon" viewBox="0 0 24 24"><path d="M9 3L4 5v16l5-2 6 2 5-2V3l-5 2-6-2z"/><path d="M9 3v16M15 5v16"/></svg>'
-  +   '<span id="mToggleLbl">Map</span></button>'
+  +   '<span id="mToggleCount">Opportunities in this area</span>'
+  +   '<svg id="mToggleIcon" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/></svg>'
+  +   '<span id="mToggleLbl">List</span></button>'
+  // Bottom card for a tapped pin (phones). MOBILE_JS fills #mCardBody with the pin popup's content.
+  + '<div id="mCard" role="dialog" aria-label="Opportunity"><button id="mCardX" type="button" aria-label="Close"'
+  +   ' onclick="window.__mCloseCard&&window.__mCloseCard()"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>'
+  +   '<div id="mCardBody"></div></div>'
   + '<div id="mScrim" onclick="window.__mDrawer&&window.__mDrawer(false)"></div>'
   + '<nav id="mDrawer" aria-label="Navigation">'
   +   '<div class="md-brand"><img src="/brand/mindy-logo-icon.png" alt=""/><b>Mindy</b></div>'
@@ -1587,39 +1619,54 @@ const MOBILE_HTML = ''
 // paints correctly after being visibility:hidden); body.m-drawer = drawer open. Both no-ops on
 // desktop (the elements are display:none). Guarded so a missing `map` never throws.
 const MOBILE_JS = '<script>(function(){'
+  // Same breakpoint as the mobile CSS. (Not offsetParent: #mToggle is position:fixed, and a fixed
+  // element's offsetParent is always null, so that test was never true.)
+  + 'function phone(){try{return window.matchMedia("(max-width:640px)").matches;}catch(e){return false;}}'
   + 'window.__mToggle=function(){'
-  +   'var on=document.body.classList.toggle("m-map");'
-  +   'var lbl=document.getElementById("mToggleLbl");if(lbl)lbl.textContent=on?"List":"Map";'
+  +   'var list=document.body.classList.toggle("m-list");'
+  +   'var lbl=document.getElementById("mToggleLbl");if(lbl)lbl.textContent=list?"Map":"List";'
   +   'var ic=document.getElementById("mToggleIcon");'
-  +   'if(ic)ic.innerHTML=on'
-  +     '?\'<path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/>\''  // list icon
-  +     ':\'<path d="M9 3L4 5v16l5-2 6 2 5-2V3l-5 2-6-2z"/><path d="M9 3v16M15 5v16"/>\';'  // map icon
-  +   'if(on){try{setTimeout(function(){try{map.invalidateSize();fitView&&fitView();}catch(e){}},60);}catch(e){}}'
+  +   'if(ic)ic.innerHTML=list'
+  +     '?\'<path d="M9 3L4 5v16l5-2 6 2 5-2V3l-5 2-6-2z"/><path d="M9 3v16M15 5v16"/>\''  // map icon
+  +     ':\'<path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/>\';'  // list icon
+  +   'if(list){try{window.__mCloseCard();}catch(e){}}'
+  +   'else{try{setTimeout(function(){try{map.invalidateSize();}catch(e){}},60);}catch(e){}}'
   + '};'
   + 'window.__mDrawer=function(open){document.body.classList.toggle("m-drawer",!!open);};'
-  // EMAIL ARRIVALS LAND ON THE MAP, NOT THE LIST (2026-08-19).
-  // MEASURED on a real iPhone viewport: "Open Today's Map" in the daily alert landed on
-  // the LIST with no map visible — the email promises a map, the destination showed rows.
-  // Mission Control: 1,141 alert opens -> 49 reached the map (4.3%), and email opens skew
-  // to phones. Scoped to ?src=alert ONLY, so a normal mobile visit keeps its deliberate
-  // list-first default. Desktop is unaffected (the mobile chrome is display:none there).
-  // ⚠️ THIS MUST LIVE HERE, in the same IIFE that DEFINES __mToggle. Earlier attempts put
-  // it in the boot script and in a self-arming interval; both failed silently — this route
-  // emits several <script> IIFEs and there are TWO boot paths (finishBoot, and one that
-  // calls releaseFit()+__mapRefetch() directly). Defining it beside its only dependency
-  // removes both failure modes. (See the cross-script-block class in route.ts:1671.)
-  // Gate on the MOBILE TOGGLE BUTTON being visible (offsetParent!==null): that button is
-  // display:none on desktop, so this is the honest "am I on the mobile chrome?" test and
-  // desktop never gets the class at all. (Setting it there was inert — the chrome is hidden
-  // and desktop rendered fine — but a no-op class on a surface I said I would not touch is
-  // still a lie in the diff.)
-  + 'if(/[?&]src=alert/.test(location.search)){'
-  +   'setTimeout(function(){try{'
-  +     'var tb=document.getElementById("mToggleLbl");'
-  +     'if(!tb||tb.offsetParent===null)return;'
-  +     'if(!document.body.classList.contains("m-map"))window.__mToggle();'
-  +   '}catch(e){}},400);'
-  + '}'
+  // The MAP is the phone default since 2026-11-06 (Zillow), so email arrivals (?src=alert) land on
+  // the map with no special case — the old list-first default and its ?src=alert override are gone.
+  //
+  // Bottom bar count: the same words as the map's count pill (#mapCount, hidden on phones), so the
+  // map-truth line ("N not shown on map") still reaches the user. Polled lightly: #mapCount is
+  // rewritten by several render paths and is created after this script runs.
+  + 'var _lastTop=0;setInterval(function(){try{if(!phone())return;var zt=document.querySelector(".ztop");if(!zt)return;'
+  +   'var b=Math.round(zt.getBoundingClientRect().bottom);if(b!==_lastTop){_lastTop=b;document.documentElement.style.setProperty("--m-top",b+"px");}'
+  + '}catch(e){}},400);'
+  + 'var _lastCt=null;setInterval(function(){try{'
+  +   'var mc=document.getElementById("mapCount"),out=document.getElementById("mToggleCount");if(!out)return;'
+  +   'var t=(mc&&!mc.hidden&&mc.textContent.trim())||"Opportunities in this area";'
+  +   'if(t!==_lastCt){_lastCt=t;out.textContent=t;}'
+  + '}catch(e){}},400);'
+  // Pin tap → bottom card. The popup still opens (its telemetry and CTA wiring run first); a tick
+  // later its content nodes are MOVED into #mCard (moved, not copied, so listeners come along) and
+  // the in-map bubble stays hidden by CSS. Leaflet rebuilds the popup content on every open.
+  + 'window.__mCloseCard=function(){document.body.classList.remove("m-card");try{map.closePopup();}catch(e){}'
+  +   'var bd=document.getElementById("mCardBody");if(bd)bd.innerHTML="";};'
+  + 'var _wired=false;var _wt=setInterval(function(){'
+  +   'if(_wired){clearInterval(_wt);return;}'
+  +   'if(typeof map==="undefined"||!map||!map.on||typeof L==="undefined")return;'
+  +   '_wired=true;clearInterval(_wt);'
+  +   'if(phone()){try{L.Popup.prototype.options.autoPan=false;}catch(e){}}'
+  +   'map.on("popupopen",function(ev){if(!phone())return;setTimeout(function(){try{'
+  +     'var src=ev.popup&&ev.popup._contentNode;var bd=document.getElementById("mCardBody");if(!src||!bd)return;'
+  +     'bd.innerHTML="";var wrap=document.createElement("div");wrap.className="leaflet-popup-content";'
+  +     'while(src.firstChild)wrap.appendChild(src.firstChild);bd.appendChild(wrap);'
+  +     'var card=document.getElementById("mCard");if(card)card.scrollTop=0;'
+  +     'document.body.classList.add("m-card");'
+  +   '}catch(e){}},0);});'
+  +   'map.on("popupclose",function(){if(!phone())return;document.body.classList.remove("m-card");'
+  +     'var bd=document.getElementById("mCardBody");if(bd)bd.innerHTML="";});'
+  + '},300);'
   // Close the drawer on Escape / back-gesture safety.
   + 'document.addEventListener("keydown",function(e){if(e.key==="Escape")window.__mDrawer(false);});'
   + '})();</script>';
@@ -1634,6 +1681,12 @@ const MOBILE_JS = '<script>(function(){'
 // <script>, loaded before VIEWPORT_JS (which calls it), so no template interpolation sits inside
 // the statically syntax-checked viewport script.
 const PLAYERS_COPY_JS = '<script>window.__playersHeaderText=' + PLAYERS_HEADER_TEXT_JS + ';</script>';
+// DIBBS map switch (src/lib/dibbs/availability.ts). Same reason as above: its own <script>,
+// loaded before VIEWPORT_JS, so the syntax-checked viewport script has no interpolation.
+const DIBBS_FLAG_JS = '<script>window.__DIBBS_MAP_ENABLED=' + String(DIBBS_MAP_ENABLED) + ';</script>';
+// Ask Mindy on opportunity cards (src/lib/chat/card-chat.ts). Off unless MAP_CARD_CHAT_ENABLED=true; the chat
+// route enforces the same flag, so this only controls whether the invitation is shown.
+const CARD_CHAT_FLAG_JS = '<script>window.__CARD_CHAT_ENABLED=' + String(isCardChatEnabled()) + ';</script>';
 // What a signed-in Save search can watch (F1). Defined before VIEWPORT_JS, whose handler calls it.
 const WATCH_SCOPE_SCRIPT = '<script>' + WATCH_SCOPE_JS + '</script>';
 const VIEWPORT_JS = `<script>
@@ -1661,6 +1714,9 @@ const VIEWPORT_JS = `<script>
     // NAICS). Removing the old Source dropdown that used to mix DLA into Open. (Eric 2026-07-31.)
     dla:{ ep:'/api/app/opportunity-map', dla:true, title:'DLA Supply Bids', unit:'DLA supply RFQs' }
   };
+  // DIBBS parked (DIBBS_MAP_ENABLED): drop the mode so setMapMode('dla') from a saved search or
+  // an old link is a no-op and the map stays on Opportunities.
+  if(!window.__DIBBS_MAP_ENABLED){ delete MODES.dla; }
   var MODE='open'; window.__mapMode='open';
   function isContactMode(m){ return m==='companies'||m==='buyers'; }
   // Dataset-level color (Eric 2026-07-26): a COMPANY (a contractor you compete/team with) and a
@@ -1709,9 +1765,35 @@ const VIEWPORT_JS = `<script>
   // the current viewport, and every active filter. Every field is a REAL number/value
   // off the map's own state — the drawer never fabricates the context line, and it
   // threads the same filters into the chat so answers are about THIS view.
+  // viewStates: WHERE the view is. Without it the preamble carried only a count, and Ask Mindy filled
+  // the location from the user's saved profile (2026-11-15: a Mid-Atlantic view answered about the
+  // "Birmingham metro"). Counted from the plotted pins inside the current map bounds: each pin's own
+  // 2-letter state (pin.state, else the trailing ", ST" of pin.loc). Top 6 by pin count; [] when
+  // nothing is plotted or the map is not ready (the preamble then says no location is known).
+  function pinState(p){
+    var s=String((p&&p.state)||'').trim().toUpperCase();
+    if(s.length!==2&&p&&p.loc){ var parts=String(p.loc).split(','); s=parts.length>1?String(parts[parts.length-1]||'').trim().toUpperCase():''; }
+    return (s.length===2&&s.charCodeAt(0)>=65&&s.charCodeAt(0)<=90&&s.charCodeAt(1)>=65&&s.charCodeAt(1)<=90)?s:'';
+  }
+  window.__mindyViewStates = function(pins, bounds){
+    var m={}, out=[];
+    if(!bounds||typeof bounds.contains!=='function'||!pins||!pins.length) return out;
+    for(var i=0;i<pins.length;i++){
+      var p=pins[i]; if(!p||typeof p.lat!=='number'||typeof p.lng!=='number') continue;
+      if(!bounds.contains([p.lat,p.lng])) continue;
+      var s=pinState(p); if(!s) continue;
+      m[s]=(m[s]||0)+1;
+    }
+    for(var k in m) if(Object.prototype.hasOwnProperty.call(m,k)) out.push({state:k,pins:m[k]});
+    out.sort(function(a,b){ return b.pins-a.pins || (a.state<b.state?-1:1); });
+    return out.slice(0,6);
+  };
   window.__mindyViewCtx = function(){
     function pick(){ for(var i=0;i<arguments.length;i++){ var v=arguments[i]; if(v!=null&&v!=='') return v; } return ''; }
+    var viewStates=[];
+    try{ if(typeof map!=='undefined'&&map&&map.getBounds) viewStates=window.__mindyViewStates(typeof OPPS!=='undefined'?OPPS:[], map.getBounds()); }catch(e){ viewStates=[]; }
     return {
+      viewStates: viewStates,
       count: (typeof INVIEW==='number'&&INVIEW>0)?INVIEW:(typeof TOTAL==='number'?TOTAL:0),
       capped: !!CAPPED,
       q: (Q||'').trim(),
@@ -1879,7 +1961,7 @@ const VIEWPORT_JS = `<script>
       if(_wantContact && !_isContact){
         var tk=''; try{ tk=localStorage.getItem('mi_beta_auth_token')||''; }catch(e){}
         var live=tk&&!(typeof window.__tokenExpired==='function'&&window.__tokenExpired(tk));
-        if(!live&&typeof window.__playersGate==='function'){
+        if((!live||window.__proState!=='pro')&&typeof window.__playersGate==='function'){
           window.__playersGate('companies', function(){ window.__applySearchFilters(intent); });
           return false;
         }
@@ -2820,10 +2902,13 @@ const VIEWPORT_JS = `<script>
       // unavailable | coverage_incomplete. ONLY an auth denial (401/403) is "denied" and may show the
       // gate copy — a 500, a BigQuery quota failure or a network error is UNAVAILABLE: never 0 Players
       // and never sales copy. See src/lib/players/truth.ts.
-      var _anyDenied=false, _allDenied=true;
+      var _anyDenied=false, _allDenied=true, _proLocked=false;
       Promise.all(_pen.map(function(t){
         return fetch(_buildContactUrl(t),{headers:ch}).then(function(r){
-          var denied=(r.status===401||r.status===403);
+          var denied=(r.status===401||r.status===403||r.status===402);
+          // 402 pro_required: Players is a Pro feature. The server is the authority, so a 402 here
+          // is the fallback lock (a free user who reached Players by a route __proGate did not see).
+          if(r.status===402)_proLocked=true;
           return r.json().catch(function(){return null;}).then(function(d){ return {r:r,d:d,denied:denied}; });
         }).then(function(x){
           var d=x.d;
@@ -2846,6 +2931,12 @@ const VIEWPORT_JS = `<script>
         // measured count, or when it is the only player type on.
         var _cs=window.__playerStatus.companies;
         window.__playersView=(_cs&&_cs.status!=='denied'&&(_cs.status==='unavailable'||_cs.status==='coverage_incomplete'||_pen.length===1))?_cs:null;
+        if(merged.length===0 && _anyDenied && _allDenied && _proLocked){
+          // Signed in but not Pro: show the lock and put the user back on the Opportunity map.
+          window.__proState='free';
+          try{ setMapMode('open'); }catch(e){}
+          if(typeof window.__showProLock==='function')window.__showProLock('Players');
+          return; }
         if(merged.length===0 && _anyDenied && _allDenied){ OPPS=[]; TOTAL=0; CAPPED=false; INVIEW=0; render();
           var fe=document.getElementById('feed'); if(fe)fe.innerHTML='<div class="empty"><h4>Meet the buyers behind the opportunities</h4><p>Buying offices, incumbents, contracting officers and supplier relationships \u2014 connected to the opportunities on your map. Your current map will be waiting when you return.</p></div>';
           // Backstop for any OTHER route into a contact mode (a stale ?mode=buyers link, a
@@ -3110,7 +3201,24 @@ const VIEWPORT_JS = `<script>
   // HORIZON toggles — show/hide each opportunity category on the ONE Opportunities map.
   // Default: ALL THREE ON (Eric 2026-08-12) — Open + Recompete + Forecast at launch so the market
   // is fully visible; users can uncheck via Horizons. Last-ON sticky so the map never goes blank.
-  window.__horizons={open:true,recompete:true,forecast:true};
+  // Eric 2026-11-13: the top-bar button works like the Opportunities dropdown beside it — pick ONE
+  // (Open now / Coming back / Coming soon) and the map switches to it. Default is Open now. The
+  // Filters-panel chips (.hzc) and saved searches can still combine horizons via toggleHorizon.
+  window.__horizons={open:true,recompete:false,forecast:false};
+  window.selectHorizon=function(want){
+    if(!window.__horizons||!(want in window.__horizons))return;
+    var HZ=['open','recompete','forecast'];
+    var already=HZ.every(function(h){ return (window.__horizons[h]!==false)===(h===want); });
+    if(!already){
+      window.__hzSystem=true;
+      try{
+        if(window.__horizons[want]===false)window.toggleHorizon(want);   // turn the pick on FIRST (last-on is sticky)
+        HZ.forEach(function(h){ if(h!==want&&window.__horizons[h]!==false)window.toggleHorizon(h); });
+      }finally{ window.__hzSystem=false; }
+      try{ _track('tool_use','horizon_selected',{horizon:want}); }catch(e){}
+    }
+    if(window.__closeHznPops)window.__closeHznPops();
+  };
   window.toggleHorizon=function(h){
     if(!(h in window.__horizons))return;
     var on=window.__horizons[h]!==false;
@@ -3189,7 +3297,13 @@ const VIEWPORT_JS = `<script>
     // Divisor is the ACTUAL horizon count (3 now — Grants removed), never a hardcoded 4 (Eric 2026-08-01).
     // Always just "Horizons" — the N/total count suffix was noise (Eric 2026-08-01). The dropdown
     // rows themselves show which are on (checked) with their live counts.
-    void total; if(btn)btn.textContent='Horizons';
+    // Eric 2026-11-13: "change horizons to open now". The button names what is ON: the first
+    // selected horizon, plus "+N" for the others (all three on → "Open now +2"), so it never
+    // claims Open-only while Coming back / Coming soon pins are showing.
+    var HZN_LABEL={open:'Open now',recompete:'Coming back',forecast:'Coming soon'};
+    var onList=HZ.filter(function(m){return window.__horizons[m]!==false;});
+    void total; void onCount;
+    if(btn)btn.textContent=onList.length?HZN_LABEL[onList[0]]+(onList.length>1?' +'+(onList.length-1):''):'Open now';
   };
   // Open/close the Horizons popover (Zillow Home-Type dropdown). Toggling a row does NOT close it
   // (multi-select — keep it open so you can flip several). Closes on outside click / Esc.
@@ -3348,6 +3462,79 @@ const VIEWPORT_JS = `<script>
   // /opportunity-map). So the buttons are links into the EXISTING, working flow carrying the FULL
   // current map URL — which is what makes "your map will be waiting" literally true: filters, lens
   // and viewport all survive because the URL does.
+  // ── PRO GATE (owner decision 2026-11-13) ───────────────────────────────────────────────
+  // Players, M-Win, CRM save and the proposal workspace are Mindy Pro features (paid Pro, Team,
+  // an active 14-day trial, or staff). __proGate(feature, onAllowed, onDenied):
+  //   signed out            -> the sign-in modal, then the plan is rechecked
+  //   signed in, not Pro    -> "<lock> <Feature> is a Mindy Pro feature" + Start 14-day free trial
+  //   Pro                   -> onAllowed()
+  // The plan comes from /api/app/me proFeatures (the SAME verdict the server's requirePro gate
+  // uses), cached per token. The SERVER is the authority: every gated endpoint also returns
+  // 402 pro_required, and the callers show this lock on a 402 (the fallback lock). If /api/app/me
+  // cannot be read, the click goes through and the server decides.
+  window.__proState = 'unknown';   // 'pro' | 'free' | 'unknown'
+  var _proTok = null, _proPromise = null;
+  function _proToken(){
+    var tk=''; try{ tk=localStorage.getItem('mi_beta_auth_token')||''; }catch(e){}
+    if(tk && typeof window.__tokenExpired==='function' && window.__tokenExpired(tk)) return '';
+    return tk;
+  }
+  window.__proCheck = function(){
+    var tk=_proToken();
+    if(!tk){ window.__proState='unknown'; return Promise.resolve(null); }
+    if(_proPromise && _proTok===tk) return _proPromise;
+    _proTok=tk;
+    _proPromise = fetch('/api/app/me',{headers:{'x-mi-auth-token':tk},cache:'no-store'})
+      .then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(d){
+        if(!d){ _proPromise=null; return null; }
+        var pro = (d.proFeatures===true) || (d.proFeatures==null && (d.plan==='pro'||d.plan==='team'||d.plan==='enterprise'));
+        window.__proState = pro ? 'pro' : 'free';
+        return pro;
+      })
+      .catch(function(){ _proPromise=null; return null; });
+    return _proPromise;
+  };
+  window.__showProLock = function(feature){
+    try{ if(window.__track) window.__track('tool_use','pro_gate_shown',{feature:String(feature||'')}); }catch(e){}
+    var old=document.getElementById('proLock'); if(old) try{ old.remove(); }catch(e){}
+    var bd=document.createElement('div'); bd.id='proLock';
+    bd.setAttribute('role','dialog'); bd.setAttribute('aria-modal','true'); bd.setAttribute('aria-labelledby','proLockH');
+    bd.style.cssText='position:fixed;inset:0;z-index:3500;background:rgba(8,15,26,.55);display:flex;align-items:center;justify-content:center;padding:16px';
+    var box=document.createElement('div');
+    box.style.cssText='background:#fff;color:#0b1220;max-width:420px;width:100%;border-radius:16px;padding:26px 24px 20px;box-shadow:0 24px 60px -12px rgba(8,15,26,.5);font:15px/1.5 Inter,system-ui,sans-serif;text-align:center';
+    var h=document.createElement('h2'); h.id='proLockH'; h.style.cssText='margin:0 0 8px;font-size:20px;line-height:1.3';
+    h.textContent='\\uD83D\\uDD12 '+String(feature||'This')+' is a Mindy Pro feature';
+    var pp=document.createElement('p'); pp.style.cssText='margin:0 0 18px;color:#475569';
+    pp.textContent='Start your 14-day free trial to unlock it.';
+    var go=document.createElement('a'); go.href='/pricing'; go.textContent='Start 14-day free trial';
+    go.style.cssText='display:block;background:#1B3A6B;color:#fff;text-decoration:none;font-weight:700;padding:13px 16px;border-radius:11px';
+    go.onclick=function(){ try{ if(window.__track) window.__track('link_click','pro_gate_trial_click',{feature:String(feature||'')}); }catch(e){} };
+    var later=document.createElement('button'); later.type='button'; later.textContent='Maybe later';
+    later.style.cssText='margin-top:10px;background:none;border:0;color:#475569;font:600 14px Inter,system-ui,sans-serif;padding:8px;cursor:pointer';
+    function onKey(e){ if(e.key==='Escape')close(); }
+    function close(){ try{ bd.remove(); }catch(e){} document.removeEventListener('keydown',onKey); }
+    later.onclick=close;
+    bd.onclick=function(e){ if(e.target===bd)close(); };
+    document.addEventListener('keydown',onKey);
+    box.appendChild(h); box.appendChild(pp); box.appendChild(go); box.appendChild(later);
+    bd.appendChild(box); document.body.appendChild(bd);
+    try{ go.focus(); }catch(e){}
+  };
+  window.__proGate = function(feature, onAllowed, onDenied){
+    function allow(){ if(typeof onAllowed==='function') try{ onAllowed(); }catch(e){} }
+    function deny(){ window.__showProLock(feature); if(typeof onDenied==='function') try{ onDenied(); }catch(e){} }
+    if(!_proToken()){
+      if(typeof window.openSignInModal==='function'){
+        window.openSignInModal('use '+String(feature||'this'), function(){ _proPromise=null; window.__proGate(feature,onAllowed,onDenied); });
+      } else { location.href='/app?next='+encodeURIComponent(location.pathname+location.search); }
+      return;
+    }
+    if(window.__proState==='pro'){ allow(); return; }
+    window.__proCheck().then(function(pro){ if(pro===false) deny(); else allow(); });
+  };
+  try{ window.__proCheck(); }catch(e){}
+
   window.__playersUnlockHtml = function(){
     var next = encodeURIComponent(location.pathname + location.search);
     function tick(label){
@@ -3415,8 +3602,11 @@ const VIEWPORT_JS = `<script>
       if(resumed) return;
       resumed = true;
       _pgPending = null;
-      try{ setMapMode(q.mode); }catch(e){}
-      if(typeof q.onResume==='function') try{ q.onResume(); }catch(e){}
+      // Just signed in: recheck the plan before opening Players (it is Pro-only).
+      window.__proGate('Players', function(){
+        try{ setMapMode(q.mode); }catch(e){}
+        if(typeof q.onResume==='function') try{ q.onResume(); }catch(e){}
+      });
     });
     _pgDecorateModal();
   }
@@ -3432,8 +3622,14 @@ const VIEWPORT_JS = `<script>
     if(live){
       if(_pgWaitTimer){ clearTimeout(_pgWaitTimer); _pgWaitTimer = null; }
       _pgPending = null;
-      setMapMode(mode);
-      if(typeof onResume==='function') try{ onResume(); }catch(e){}
+      // Signed in is not enough: Players is a Pro feature (owner decision 2026-11-13).
+      window.__proGate('Players', function(){
+        setMapMode(mode);
+        if(typeof onResume==='function') try{ onResume(); }catch(e){}
+      }, function(){
+        // Locked: the dataset dropdown must not keep showing "Players".
+        try{ var ds=document.getElementById('fltDataset'); if(ds)ds.value=window.__mapMode||'open'; }catch(e){}
+      });
       return;
     }
     var stale = false;
@@ -3781,6 +3977,8 @@ const VIEWPORT_JS = `<script>
     }catch(e){}
     return st;
   }
+  // Ask Mindy actions (Undo): the current view in the exact {mode, filters, bbox} shape __applySavedSearch restores.
+  window.__mapSnapshot=function(){ var st=_mapState()||{}; var md=window.__mapMode==='recompete'?'recompete':'open'; return {mode:md,filters:st.filters||{},bbox:st.bbox}; };
 
   // ── RETURN CONTINUITY: remember the MARKET, not just the viewport ─────────
   // Measured 2026-09-21: 8,096 of 9,315 30-day users are one-day-only, and
@@ -5246,10 +5444,12 @@ const VIEWPORT_JS = `<script>
               var _askAlerts=(_ap&&_ap.kind==='partial')
                 ? 'Watching this market. Get email alerts for '+[_ap.horizons.open?'Open Now':'',_ap.horizons.forecast?'Coming Soon':''].filter(Boolean).join(' + ')+'? Coming Back contracts are not emailed \\u2014 to follow one, open it and use \\u201cTrack this recompete\\u201d. (sign-in required so we email the right person)'
                 : 'Watching this market. Get alerted when new opportunities match? (sign-in required so we email the right person)';
-              if(!confirm(_askAlerts)){ _ssReset(); return; }
-              var _a=window.requireSignIn('get alerts for this market', function(){ window.__claimAnonWatches&&window.__claimAnonWatches(d.id); });
-              if(!_a){ _ssReset(); return; }
-              window.__claimAnonWatches&&window.__claimAnonWatches(d.id);
+              window.__mdDialog({title:'Get email alerts?',message:_askAlerts,okLabel:'Get alerts',cancelLabel:'Not now'},function(_ok){
+                if(!_ok){ _ssReset(); return; }
+                var _a=window.requireSignIn('get alerts for this market', function(){ window.__claimAnonWatches&&window.__claimAnonWatches(d.id); });
+                if(!_a){ _ssReset(); return; }
+                window.__claimAnonWatches&&window.__claimAnonWatches(d.id);
+              });
             },500);
           } else _ssMsg('Couldn\\'t save');
         }).catch(function(){ _ssMsg('Couldn\\'t save'); });
@@ -5269,15 +5469,17 @@ const VIEWPORT_JS = `<script>
       setTimeout(_ssReset,4200);
       return;
     }
-    if(_plan&&_plan.kind==='partial'){
-      var _keep=[]; if(_plan.horizons.open)_keep.push('Open Now'); if(_plan.horizons.forecast)_keep.push('Coming Soon');
-      if(!confirm('Email alerts cover Open Now and Coming Soon. Coming Back contracts are not emailed \\u2014 to follow one, open it and use \\u201cTrack this recompete\\u201d.\\n\\nSave a watch for '+_keep.join(' + ')+'? Your map stays as it is.')){ return; }
-      try{ if(window.__track) window.__track('tool_use','watch_scope_narrowed',{mode:MODE,keep:_keep.join('+')}); }catch(e){}
-    }
     var _watchLabel=(_plan&&_plan.horizons)?(function(hz){ var on=[]; if(hz.open)on.push('Open Now'); if(hz.forecast)on.push('Coming Soon'); return on.join(' + ')||'Open Now'; })(_plan.horizons):_ssScopeLabel();
-    var name=window.prompt('Name this saved search (you\\'ll get alerts on new matches):',
-      (FILT.setAside||FILT.naics||Q||'My opportunities')+' — '+_watchLabel);
-    if(!name)return;
+    // Name + alert frequency in ONE in-page dialog (no browser pop-ups: they blocked the alerts acceptance run).
+    // The frequency preselects the server default (DEFAULT_ALERT_FREQUENCY) and is written through the same
+    // saved-search POST that stores alerts_enabled / alert_frequency (the path map.update_alert changes later).
+    var _ssAfterScope=function(){
+      window.__mdDialog({title:'Save this search',message:'Mindy watches this market for you and emails you when new opportunities match.',
+        input:{label:'Name',value:(FILT.setAside||FILT.naics||Q||'My opportunities')+' \u2014 '+_watchLabel,maxLength:80},
+        choice:{label:'Email alerts',value:'${DEFAULT_ALERT_FREQUENCY}',options:[{value:'daily',label:'Daily'},{value:'weekly',label:'Weekly'},{value:'off',label:'Off'}]},
+        okLabel:'Save',cancelLabel:'Cancel'},function(_res){
+      if(!_res||!_res.value)return;
+      var name=_res.value; var _freq=_res.choice||'${DEFAULT_ALERT_FREQUENCY}';
     // Snapshot the active filters (skip empties + scope=all) + the current viewport.
     var filters={}; for(var k in FILT){ if(FILT[k]&&FILT[k]!=='all')filters[k]=FILT[k]; }
     if(Q)filters.q=Q;
@@ -5296,11 +5498,11 @@ const VIEWPORT_JS = `<script>
       var m=window.__saveSearchError?window.__saveSearchError(status,d):{short:'Couldn\\'t save',detail:''};
       try{ if(window.__track) window.__track('tool_use','watch_save_failed',{status:status,code:(d&&d.code)||''}); }catch(e){}
       _ss.textContent=m.short; _ss.title=m.detail||''; setTimeout(_ssReset,4200);
-      if(m.detail){ try{ alert(m.detail); }catch(e){} }
+      if(m.detail){ window.__mdDialog({title:'Couldn\\'t save this search',message:m.detail,okLabel:'OK',hideCancel:true},function(){}); }
     };
     fetch('/api/app/saved-searches',{method:'POST',
       headers:{'Content-Type':'application/json','x-mi-auth-token':t,'x-user-email':em},
-      body:JSON.stringify({email:em,name:name.slice(0,80),mode:MODE,filters:filters,bbox:b})})
+      body:JSON.stringify({email:em,name:name.slice(0,80),mode:MODE,filters:filters,bbox:b,alerts_enabled:_freq!=='off',alert_frequency:_freq==='off'?undefined:_freq})})
       .then(function(r){ return r.json().then(function(j){ return {s:r.status,d:j}; },function(){ return {s:r.status,d:null}; }); })
       .then(function(res){ var d=res.d;
         if(d&&d.success){
@@ -5314,10 +5516,20 @@ const VIEWPORT_JS = `<script>
           // distinguishable without needing two tokens.
           // (No backticks in here: this block lives inside a TS template literal.)
           try{ if(window.__track) window.__track('tool_use','watch_created',{anonymous:false,mode:MODE}); }catch(e){}
-          _ss.textContent='✓ Saved — alerts on'; setTimeout(function(){ if(confirm('Saved! We\\'ll email you when new opportunities match. View your saved searches?'))location.href='/opportunity-map/saved'; else _ssReset(); },400); }
+          _ss.textContent=_freq==='off'?'✓ Saved — alerts off':'✓ Saved — alerts on'; setTimeout(function(){ window.__mdDialog({title:'Search saved',message:_freq==='off'?'Email alerts are off for this search. You can turn them on from Saved searches.':'We\\'ll email you '+(_freq==='weekly'?'weekly':'daily')+' when new opportunities match.',okLabel:'View saved searches',cancelLabel:'Stay on the map'},function(_go){ if(_go)location.href='/opportunity-map/saved'; else _ssReset(); }); },400); }
         // Never a bare "Couldn't save": every known refusal says what to do next.
         else _ssFail(res.s,d);
       }).catch(function(){ _ssFail(0,null); });
+      });
+    };
+    if(_plan&&_plan.kind==='partial'){
+      var _keep=[]; if(_plan.horizons.open)_keep.push('Open Now'); if(_plan.horizons.forecast)_keep.push('Coming Soon');
+      window.__mdDialog({title:'Save a watch for '+_keep.join(' + ')+'?',message:'Email alerts cover Open Now and Coming Soon. Coming Back contracts are not emailed \\u2014 to follow one, open it and use \\u201cTrack this recompete\\u201d. Your map stays as it is.',okLabel:'Continue',cancelLabel:'Cancel'},function(_ok){
+        if(!_ok)return;
+        try{ if(window.__track) window.__track('tool_use','watch_scope_narrowed',{mode:MODE,keep:_keep.join('+')}); }catch(e){}
+        _ssAfterScope();
+      });
+    } else _ssAfterScope();
   };
 
   // Apply a SAVED SEARCH to the map in-place (the reverse of Save search): take its stored
@@ -5347,7 +5559,7 @@ const VIEWPORT_JS = `<script>
       if(wantMode==='companies'||wantMode==='buyers'){
         var tk=''; try{ tk=localStorage.getItem('mi_beta_auth_token')||''; }catch(e){}
         var live=tk&&!(typeof window.__tokenExpired==='function'&&window.__tokenExpired(tk));
-        if(!live&&typeof window.__playersGate==='function'){
+        if((!live||window.__proState!=='pro')&&typeof window.__playersGate==='function'){
           window.__playersGate(wantMode, function(){ window.__applySavedSearch(ss,opts); });
           return;
         }
@@ -5579,7 +5791,10 @@ const SAVE_JS = `<script>
     if(t&&em) return {t:t,em:em};
     if(typeof window.openSignInModal==='function'){ window.openSignInModal(actionPhrase, onSuccess); return null; }
     var next=encodeURIComponent(location.pathname+location.search);
-    if(confirm('Sign in to '+(actionPhrase||'continue')+'?')) location.href='/app?next='+next;
+    var _go=function(){ location.href='/app?next='+next; };
+    // In-page dialog, not the browser's confirm() (Agent 4, 2026-11-29; the rest of #2588's pop-up sweep).
+    if(typeof window.__mdDialog==='function') window.__mdDialog({title:'Sign in to '+(actionPhrase||'continue')+'?',okLabel:'Sign in',cancelLabel:'Not now'},function(ok){ if(ok)_go(); });
+    else if(confirm('Sign in to '+(actionPhrase||'continue')+'?')) _go();
     return null;
   };
   // Gate a "respond" LINK (Draft proposal / Start drafting / Plan outreach). Read
@@ -5593,6 +5808,10 @@ const SAVE_JS = `<script>
     var url=btn&&btn.getAttribute('data-u'); if(!url)return;
     // Resume after sign-in: re-run gateDraft on the same button (now signed in → opens the URL).
     var a=window.requireSignIn(btn.getAttribute('data-act')||'draft this', function(){ window.gateDraft(btn); }); if(!a)return;
+    // The proposal workspace is a Pro feature (owner decision 2026-11-13). Lock BEFORE opening a tab.
+    if(window.__proState!=='pro'&&typeof window.__proGate==='function'&&!btn.dataset.proOk){
+      window.__proGate('Proposal workspace', function(){ btn.dataset.proOk='1'; window.gateDraft(btn); }); return;
+    }
     // FUNNEL: proposal_started — the deepest step (map_open→pin→popup→listing→pursuit→proposal). Fired
     // at the single gateDraft choke point (every "Generate proposal" / "Draft capture strategy" CTA
     // routes through here), AFTER the sign-in gate passes so it counts a real intent, not a bounce to
@@ -5749,79 +5968,9 @@ const SAVE_JS = `<script>
   // Run AFTER both helpers exist (the documented cross-block ordering trap).
   try{ window.__loadAnonShortlist(); }catch(e){}
 
-  window.savePursuit=function(btn){
-    if(btn.dataset.saved==='1')return;
-    // ── ANONYMOUS VISITORS CAN KEEP A LISTING ────────────────────────────────
-    // Map funnel, 30 days: 2,021 users opened a listing and 53 started a pursuit
-    // (2.6%). The listing already explains WHY (the Why-chips, Should-I-bid, the
-    // M-Estimate) — what stopped them was this requireSignIn call, because 96%
-    // of map users (8,254 of 8,583) are not signed in. A permission failure, not
-    // a comprehension one.
-    //
-    // Signed out -> save to an anonymous shortlist keyed on the SAME stable
-    // localStorage id the telemetry already uses. It becomes a real pursuit when
-    // an identity claims it; the signed-in path below is untouched.
-    var _tk=tok();
-    if(!_tk || !_signedInEmail()){
-      var _aid2=_anonKey();
-      var _sol2=btn.dataset.sol, _o2=null;
-      try{ _o2=(OPPS||[]).find(function(x){return x.sol===_sol2;}); }catch(e){}
-      // ⚠️ nid IS NOT sol. map-data sets id = sam_opportunities.notice_id and
-      // sol = solicitation_number, and the Map preserves nid=p.id, sol=p.sol||p.id.
-      // Measured on production: 10,824 of 10,932 open SAM rows (99.0%) have
-      // nid != sol, and solicitation_number is not even unique (8,549 distinct
-      // for 10,824 rows, worst collision 18). The shortlist API matches on
-      // notice_id and the table's FK references notice_id, so sending sol
-      // returned "unknown noticeId" for effectively the whole corpus.
-      //
-      // Only a SAM listing has a canonical notice id. DLA / forecast / grants /
-      // recompete / contact pins carry their own id in that field, so they are
-      // NOT eligible — and we never substitute a solicitation number for a
-      // notice id. Ineligible rows fall through to the normal sign-in path,
-      // exactly as they behaved before this feature existed.
-      var _nid2=(_o2&&_o2.src==='SAM')?String(_o2.nid||''):'';
-      var _canon2=/^[a-f0-9]{32}$/i.test(_nid2);
-      if(_aid2&&_o2&&_canon2){
-        btn.textContent='Saving\u2026'; btn.disabled=true;
-        // ONLY the notice id. The browser must not be able to manufacture
-        // opportunity metadata that could later become a real pursuit — the
-        // server resolves title/agency/NAICS/deadline from sam_opportunities.
-        fetch('/api/app/shortlist',{method:'POST',headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({anonId:_aid2,noticeId:_nid2})})
-          .then(function(r){return r.json();}).then(function(d){
-            btn.disabled=false;
-            if(d&&d.success){
-              btn.dataset.saved='1';
-              btn.textContent=d.duplicate?'\u2713 Already saved':'\u2713 Saved';
-              try{ window.__anonSaved[_nid2]=1; }catch(e){}
-              // Only count a NEW save, so a repeat click cannot inflate the funnel.
-              // The CANONICAL notice id, so this joins back to sam_opportunities.
-              try{ if(window.__track && !d.duplicate) window.__track('tool_use','shortlist_saved',
-                {anonymous:true,notice_id:_nid2,agency:String(_o2.agency||'')}); }catch(e){}
-            } else btn.textContent='Couldn\\'t save';
-          }).catch(function(){ btn.disabled=false; btn.textContent='Couldn\\'t save'; });
-        return;
-      }
-    }
-    var a=window.requireSignIn('save this to your pursuits', function(){ window.savePursuit(btn); }); if(!a)return;
-    var t=a.t, em=a.em;
-    var sol=btn.dataset.sol, o=null;
-    try{ o=(OPPS||[]).find(function(x){return x.sol===sol;}); }catch(e){}
-    if(!o)return;
-    btn.textContent='Saving\\u2026'; btn.disabled=true;
-    fetch('/api/pipeline',{method:'POST',headers:{'Content-Type':'application/json','x-mi-auth-token':t,'x-user-email':em},
-      body:JSON.stringify({user_email:em,title:o.title,notice_id:o.sol,agency:o.agency,naics_code:o.naics,response_deadline:o.close,source:'opportunity_map'})})
-    // Verdict by HTTP status (409 = already tracked), never by body shape: a non-JSON 5xx
-    // parses to {} and must not read as a save. (Same rule as DRAWER_JS postSave.)
-    .then(function(r){return r.json().catch(function(){return {};}).then(function(d){ return {r:r,d:d||{}}; });}).then(function(x){
-      var dup=x.r.status===409;
-      if(x.r.ok||dup){ btn.textContent=dup?'\\u2713 In pursuits':'\\u2713 Saved'; btn.classList.add('saved'); btn.dataset.saved='1';
-        // FUNNEL: pursuit_started — a real save to My Pursuits (the fifth funnel step). Only on a
-        // genuine save (dup counts too — the intent happened). notice_id in metadata for join-back.
-        try{ if(window.__track && !dup) window.__track('tool_use','pursuit_started',{notice_id:String(o.sol),agency:String(o.agency||'')}); }catch(e){} }
-      else { btn.textContent='Try again'; btn.disabled=false; }
-    }).catch(function(){ btn.textContent='Try again'; btn.disabled=false; });
-  };
+  // window.savePursuit was DELETED 2026-11-06: it had ZERO call sites (its only reference was its
+  // own sign-in retry callback — see the note in saveCurrentOpp). The anonymous shortlist lives in
+  // saveCurrentOpp, the function every live Save / Start-pursuit button calls.
   // 1-click Favorites heart on the popup card → toggles /api/opportunities/save (POST/DELETE).
   var _favs={};
   window.toggleFav=function(btn){
@@ -5857,9 +6006,9 @@ const DRAWER_CSS = '<style>'
   + '.viewdet{color:var(--sub);font-weight:600;font-size:12px}'
   // Drawer fills the MAP area (between the 50px icon rail and the 404px cards column) and slides
   // in from the left — so the card list stays visible and clicking another card updates it.
-  + '.oppbd{position:fixed;top:52px;left:64px;right:400px;bottom:0;background:rgba(17,28,38,.06);z-index:1400;opacity:0;pointer-events:none;transition:opacity .2s}'
+  + '.oppbd{position:fixed;top:var(--zh-h,52px);left:64px;right:400px;bottom:0;background:rgba(17,28,38,.06);z-index:1400;opacity:0;pointer-events:none;transition:opacity .2s}'
   + '.oppbd.show{opacity:1}'
-  + '.oppdrawer{position:fixed;top:52px;left:64px;right:400px;height:calc(100vh - 52px);height:calc(100dvh - 52px);background:#fff;z-index:1500;'
+  + '.oppdrawer{position:fixed;top:var(--zh-h,52px);left:64px;right:400px;height:calc(100vh - var(--zh-h,52px));height:calc(100dvh - var(--zh-h,52px));background:#fff;z-index:1500;'
   + 'box-shadow:8px 0 40px rgba(0,0,0,.14);transform:translateX(-104%);transition:transform .28s cubic-bezier(.4,0,.2,1);'
   + 'overflow-y:auto;display:flex;flex-direction:column;'
   // Closed = fully hidden so nothing (esp. the sticky ✕ close button) bleeds over the
@@ -5867,6 +6016,10 @@ const DRAWER_CSS = '<style>'
   + 'visibility:hidden;pointer-events:none}'
   + '.oppdrawer.show{transform:none;visibility:visible;pointer-events:auto}'
   + '@media(max-width:1100px){.oppdrawer,.oppbd{left:0;right:0}}'
+  // Phones: the site-wide floating "Get help" button (help-widget.ts, fixed bottom-right) covered the drawer's
+  // bottom actions ("View on USASpending"). Hide it while a drawer is open; it returns when the drawer closes
+  // (QA sweep, 2026-11-29). Support stays reachable from the account menu.
+  + '@media(max-width:640px){body:has(.oppdrawer.show) .mhw-btn,body:has(.oppdrawer.show) .mhw-p{display:none!important}}'
   // ── Zillow-style action bar (sticky top of the drawer) ──
   + '.oppbar{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:12px;'
   + 'padding:12px 26px;background:#fff;border-bottom:1px solid var(--line)}'
@@ -6161,6 +6314,7 @@ const DRAWER_CSS = '<style>'
   + '.odoc{display:flex;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid var(--hair);font-size:13px}'
   + '.odoc a{color:var(--jan);text-decoration:none;font-weight:600}'
   + '.oact{position:sticky;bottom:0;display:flex;gap:9px;flex-wrap:wrap;margin-top:26px;padding:14px 0 4px;background:linear-gradient(transparent,#fff 22%);border-top:1px solid var(--line)}'
+  + '.oact .b.ask{flex-basis:100%;background:#eef4ff;border-color:#c7d7fe;color:#1d4ed8;font-weight:700}'
   + '.oact .b{flex:1;min-width:130px;text-align:center;padding:11px 12px;border-radius:10px;font:700 13px Inter,system-ui,sans-serif;cursor:pointer;text-decoration:none;border:1px solid var(--line);background:#fff;color:var(--ink)}'
   + '.oact .b.pri{background:var(--ink);color:#fff;border-color:var(--ink)}'
   + '.oact .b.saved{color:#22a06b;border-color:#22a06b;background:#f0fdf7}'
@@ -6308,7 +6462,7 @@ const DRAWER_JS = `<script>
   // 'open' | 'dla' | 'recompete' | 'forecast' | 'company' | 'buyer', or null when closed.
   // Read-only for other modules; set by each drawer opener below.
   window.__drawerKind=null;
-  function close(){ dr.classList.remove('show'); bd.classList.remove('show'); clearTaskOrderPins(); window.__drawerKind=null; }
+  function close(){ dr.classList.remove('show'); bd.classList.remove('show'); clearTaskOrderPins(); window.__drawerKind=null; window.__selectedOpp=null; try{ if(window.__onSelectedOpp) window.__onSelectedOpp(); }catch(e){} /* shell → Ask Mindy clears chip */ }
   // listing_open for drawers that can be reached WITHOUT openOppDrawer (typed ?recompete= /
   // ?forecast= deep links, similar-listing cards). openOppDrawer already emits it before routing
   // to these drawers and leaves a one-shot marker, so the same open is never counted twice.
@@ -6346,14 +6500,48 @@ const DRAWER_JS = `<script>
     return {url:'/api/pipeline',body:{user_email:a.em,title:CUR.title,notice_id:CUR.id,agency:CUR.department,naics_code:CUR.naics,response_deadline:CUR.deadline,source:'opportunity_map'}};
   }
   function saveOutcome(r){ if(r&&r.ok)return 'saved'; if(r&&r.status===409)return 'dup'; return 'fail'; }
+  // A recompete PURSUIT (My Pursuits = user_pipeline), via the same /api/pipeline ->
+  // createCanonicalPursuit writer every other pursuit uses. saveReq() above keeps writing the
+  // Favorites snapshot for a recompete (the map's Saved page reads it); this is the SECOND write
+  // "Track this recompete" makes, because its label says "Tracked" and its sign-in prompt says
+  // "save this to your pursuits" — and before 2026-11-06 it never reached user_pipeline at all.
+  // notice_id = the PIID, the same key the app's Recompetes panel already tracks a contract under,
+  // so the two surfaces dedupe on user_pipeline UNIQUE(user_email, notice_id). NOT the contract_id
+  // (CONT_AWD_..._9700_-NONE-): its underscores fail isValidSamNoticeId, the writer nulls it, and
+  // every re-click would then insert a duplicate. No PIID -> null (no pursuit we could dedupe).
+  // response_deadline is deliberately absent: the contract's EXPIRY is not a bid deadline.
+  function recompetePursuitReq(a){
+    if(!CUR||CUR.kind!=='recompete')return null;
+    // A vehicle rollup carries "PIID (+N more)" — the same suffix usaspendingUrlForRecompete strips.
+    // Same regex as src/lib/recompete/pursuit-key.ts (pinned by recompete-pursuit-key-parity.unit.test.ts).
+    var piid=String(CUR.solicitation||'').replace(/\\s*\\(\\+\\d+\\s*more\\)\\s*$/i,'').trim();
+    if(!piid)return null;
+    var inc=String(CUR.title||'').trim()||'Awarded contract';
+    return {url:'/api/pipeline',body:{user_email:a.em,title:'Recompete: '+inc+' \\u00b7 '+piid,notice_id:piid,
+      agency:CUR.department,naics_code:CUR.naics,external_url:CUR.uiLink||undefined,source:'recompete_map'}};
+  }
   // Resolves {state:'saved'|'dup'|'fail', d:<parsed body or {}>, pipeline:boolean}. Never rejects.
-  function postSave(a){
-    var q=saveReq(a);
-    return fetch(q.url,{method:'POST',headers:{'Content-Type':'application/json','x-mi-auth-token':a.t,'x-user-email':a.em},body:JSON.stringify(q.body)})
-      .then(function(r){ return r.json().catch(function(){return {};}).then(function(d){ return {state:saveOutcome(r),d:d||{},pipeline:q.url==='/api/pipeline'}; }); },
+  function postSave(a){ return postReq(a,saveReq(a)); }
+  // Coach Mode (Eric's coach decision, 2026-11-16): a coach working in a client's workspace saves to THAT
+  // workspace, exactly as /app's authedFetch does (src/components/app/activeWorkspace.ts activeWorkspaceFor):
+  // the stored active workspace is sent unless its owner stamp names a different user; the server re-checks
+  // the coach's access. No active workspace (every non-coach) = no header = the request is unchanged.
+  function activeWorkspaceHeader(em){
+    try{ var ws=localStorage.getItem('mindy_active_workspace'); if(!ws) return null;
+      var owner=localStorage.getItem('mindy_active_workspace_owner');
+      if(owner&&em&&owner!==String(em).toLowerCase().trim()) return null;
+      return ws; }catch(e){ return null; }
+  }
+  function postReq(a,q){
+    var hd={'Content-Type':'application/json','x-mi-auth-token':a.t,'x-user-email':a.em};
+    var ws=activeWorkspaceHeader(a.em); if(ws) hd['x-active-workspace']=ws;
+    return fetch(q.url,{method:'POST',headers:hd,body:JSON.stringify(q.body)})
+      .then(function(r){ return r.json().catch(function(){return {};}).then(function(d){ return {state:saveOutcome(r),d:d||{},pipeline:q.url==='/api/pipeline',pro:r.status===402}; }); },
             function(){ return {state:'fail',d:{},pipeline:q.url==='/api/pipeline'}; });
   }
   window.__mapPostSave=postSave;
+  window.__mapRecompetePursuitReq=recompetePursuitReq;
+  window.__mapPostReq=postReq;
   var _save=document.getElementById('oppSave');
   if(_save)_save.onclick=function(){ if(!CUR)return; if(_save.dataset.busy==='1'||_save.classList.contains('done'))return;
     var a=_auth(); if(!a.t||!a.em){ if(window.openSignInModal){window.openSignInModal('save this',function(){location.reload();});}else{location.href='/app?next=%2Fopportunity-map';} return; }
@@ -6410,6 +6598,7 @@ const DRAWER_JS = `<script>
     // measured on prod: clipboard.writeText resolved and the label still read 'Share'.
     if(navigator.clipboard&&navigator.clipboard.writeText){ try{ navigator.clipboard.writeText(url); }catch(e){} done(); }
     else if(navigator.share){ try{ navigator.share({title:CUR.title||'Mindy',url:url}); }catch(e){} done(); }
+    else if(typeof window.__mdDialog==='function'){ window.__mdDialog({title:'Copy this link',message:'The link is selected. Copy it, then press Done.',input:{label:'Link',value:url,readOnly:true},okLabel:'Done',hideCancel:true},function(){}); }
     else { prompt('Copy this link:',url); done(); } };
   var _hide=document.getElementById('oppHide');
   if(_hide)_hide.onclick=function(){ if(CUR){ try{ var c=document.querySelector('.card[data-sol="'+(window.CSS&&CSS.escape?CSS.escape(CUR.sol||CUR.id):(CUR.sol||CUR.id))+'"]'); if(c)c.style.display='none'; }catch(e){} } close(); };
@@ -6760,7 +6949,7 @@ const DRAWER_JS = `<script>
   window.saveCurrentOpp=function(btn,done){
     if(!CUR||btn.dataset.saved==='1'){ if(typeof done==='function')done(btn.dataset.saved==='1',btn.dataset.pursuitId||''); return; }
     // ── ANONYMOUS VISITORS CAN KEEP A LISTING — the REACHABLE path ───────────
-    // #1601 shipped the anonymous shortlist on window.savePursuit, which has ZERO
+    // #1601 shipped the anonymous shortlist on window.savePursuit (deleted 2026-11-06), which had ZERO
     // call sites. Measured on the SERVING production page 2026-09-21: "savePursuit"
     // appears exactly twice (its own definition and its own sign-in retry callback),
     // while "saveCurrentOpp" appears 13 times — every live Save / Start-pursuit /
@@ -6814,7 +7003,11 @@ const DRAWER_JS = `<script>
     var t=a.t, em=a.em;
     setBtnLabel(btn,'Saving\\u2026');
     // Same body builder + status verdict as the action bar (postSave): a non-2xx is never a save.
-    postSave({t:t,em:em}).then(function(res){
+    // A RECOMPETE goes to the pursuit request instead: saveReq() files a recompete as a Favorite,
+    // which has no pursuit row id — and "Draft capture strategy" (openProposalWorkspace) needs one
+    // for ?pursuit=<id>. Drafting against something IS working it.
+    var _rq=recompetePursuitReq({t:t,em:em});
+    (_rq?postReq({t:t,em:em},_rq):postSave({t:t,em:em})).then(function(res){
       var d=res.d, dup=res.state==='dup';
       if(res.state==='saved'||dup){ setBtnLabel(btn,dup?'\\u2713 In pursuits':'\\u2713 Tracked'); btn.classList.add('saved'); btn.dataset.saved='1';
         // The pursuit ROW id — returned on a fresh save AND (since 2026-08-13) alongside the 409 for
@@ -6850,6 +7043,11 @@ const DRAWER_JS = `<script>
   window.openProposalWorkspace=function(btn){
     // Sign-in gate first, and resume HERE afterwards so the click isn't lost to the login bounce.
     var a=window.requireSignIn('draft a proposal',function(){ window.openProposalWorkspace(btn); }); if(!a)return;
+    // The proposal workspace is a Pro feature (owner decision 2026-11-13). Check BEFORE the
+    // track-then-open save, so a free user is not left with a pursuit they did not ask for.
+    if(window.__proState!=='pro'&&typeof window.__proGate==='function'&&!btn.dataset.proOk){
+      window.__proGate('Proposal workspace', function(){ btn.dataset.proOk='1'; window.openProposalWorkspace(btn); }); return;
+    }
     // The tracking here is a MEANS, not the button's purpose, so the label must survive it.
     // saveCurrentOpp relabels to "Saving…"/"✓ Tracked" — correct for a Track button, wrong for one
     // that says "Generate proposal" or "Draft capture strategy". Show what this click is actually
@@ -6893,7 +7091,21 @@ const DRAWER_JS = `<script>
     // /app?panel=proposals until 2026-08-13). It was "Win this contract", which collided with the
     // "Win This Contract" SECTION heading, so the button gets the concrete action name instead.
     // id=osec-actions so it stays the deep-link anchor (it's the sticky bar, not a tab).
+    // CARD CHAT (flag): the invitation leads the bar; the workflow buttons below are unchanged. Only a real
+    // SAM notice id (32 hex) gets it — the server refuses anything else anyway.
+    var _cc=!!window.__CARD_CHAT_ENABLED && /^[0-9a-f]{32}$/.test(String(o.id||'').toLowerCase());
+    if(_cc) window.__cardChatOpp={id:String(o.id).toLowerCase(),title:o.title||'',deadline:o.deadline||''};
+    // The SELECTED NOTICE for the main Ask Mindy chat (no flag): the chat shows it as a removable chip and
+    // sends only its id; the server loads the record. Cleared when this drawer closes.
+    window.__selectedOpp=/^[0-9a-f]{32}$/.test(String(o.id||'').toLowerCase())?{id:String(o.id).toLowerCase(),title:o.title||'',deadline:o.deadline||''}:null;
+    try{ if(window.__onSelectedOpp) window.__onSelectedOpp(); }catch(e){}
+    // Ask doorway (no second chat): card-chat flag → dedicated card thread; otherwise main Map Ask
+    // drawer with the selected notice already attached via __selectedOpp / syncAttached.
+    var _askBtn=_cc
+      ?'<button class="b ask" type="button" onclick="window.__askAboutOpp&&window.__askAboutOpp(window.__cardChatOpp)">Ask Mindy about this opportunity</button>'
+      :(window.__selectedOpp?'<button class="b ask" type="button" onclick="window.openAskMindy&&window.openAskMindy()">Ask Mindy about this opportunity</button>':'');
     return '<div class="oact" id="osec-actions">'
+      + _askBtn
       + '<button class="b pri" onclick="saveCurrentOpp(this)">Start pursuit</button>'
       // Opens the MAP-NATIVE Proposal Workspace via openProposalWorkspace (tracks, then opens with
       // ?pursuit=<id>). No data-u: the destination is not a static URL any more, it depends on the
@@ -6979,11 +7191,17 @@ const DRAWER_JS = `<script>
       + (o.dibbsUrl?'<a class="b" href="'+esc(o.dibbsUrl)+'" target="_blank" rel="noopener">View RFQ spec \\u2197</a>':'')
       + '</div>';
     var upd=relTime(o.syncedAt);
+    // Same rule as reportedCollectionFreshness: a disabled collector is never "live".
+    // Missing freshness fails closed. CURRENT is the only case that may say Live.
+    var dibbsLive = o.freshness && o.freshness.state === 'CURRENT';
+    var dibbsFresh = dibbsLive
+      ? 'Live from DLA DIBBS'
+      : ((o.freshness && o.freshness.warning) || 'Collector is disabled. A past ingest does not make this feed current.');
     return '<section class="osec dla-drawer" id="osec-overview">'
       + hero
       + sec('Price to quote', quote, 'quote')
       + sec('Bid facts', facts, 'facts')
-      + '<div class="snapfresh"><span class="snapdot"></span>Live from DLA DIBBS'+(upd?' \\u00b7 updated '+upd:'')+' \\u00b7 Solicitation '+esc(o.solicitation||o.id)+'</div>'
+      + '<div class="snapfresh"><span class="snapdot"></span>'+dibbsFresh+(upd?' \\u00b7 synced '+upd:'')+' \\u00b7 Solicitation '+esc(o.solicitation||o.id)+'</div>'
       + '</section>'
       + cta;
   }
@@ -7140,14 +7358,17 @@ const DRAWER_JS = `<script>
     if(!res||!res.grounded||!res.recommendation){
       var expired=res&&res.reason==='session_expired';
       var signedOut=(res&&res.reason==='signed_out')||expired;
+      var proLocked=res&&res.reason==='pro_required';
       var signals=pursueSignals(opp,pin);
       // Three states, three sentences. The expired one says WHY the app suddenly wants a sign-in,
       // which is the difference between "this is broken" and "oh, my session lapsed".
-      var cta=expired
+      var cta=proLocked
+        ? '<a class="pursue-lock-cta" href="/pricing" onclick="if(window.__showProLock){window.__showProLock(\\'M-Win\\');return false;}">\\ud83d\\udd12 Your recommendation is a Pro feature \\u2014 start your 14-day free trial \\u2192</a>'
+        : expired
         ? '<a class="pursue-lock-cta" href="/app?next=%2Fopportunity-map" target="_blank" rel="noopener">Your session expired \\u2014 sign in again \\u2192</a>'
         : signedOut
         ? '<a class="pursue-lock-cta" href="/app?next=%2Fopportunity-map" target="_blank" rel="noopener">Sign in for your recommendation \\u2192</a>'
-        : '<a class="pursue-lock-cta" href="/app?panel=settings" onclick="if(window.openSettingsDrawer){window.openSettingsDrawer();return false;}" rel="noopener">Complete your profile for your recommendation \\u2192</a>';
+        : '<a class="pursue-lock-cta" href="/app?panel=settings" rel="noopener">Complete your profile for your recommendation \\u2192</a>';
       box.innerHTML='<div class="pursue locked">'
         + (signals?('<div class="pursue-signals">'+signals+'</div>'):'')
         + '<div class="pursue-lock-body">'
@@ -7476,7 +7697,7 @@ const DRAWER_JS = `<script>
     var isPred=vr.source==='predecessor';
     var howBody=isPred
       ? 'This estimate is anchored on the prior contract for this same requirement \\u2014 the strongest real-world comparison available. It is Mindy\\u2019s own estimate, built with our proprietary model, and updates as new award data comes in. It is NOT the government\\u2019s estimate (IGCE) or a solicited value.'
-      : 'M-Estimate\\u2122 is Mindy\\u2019s own estimate \\u2014 built from thousands of real, comparable federal awards for similar work, using our proprietary model. It reflects the typical contract size for this kind of requirement, grounded in public USASpending award history, and updates as new awards data comes in. It is NOT the government\\u2019s estimate (IGCE) or a solicited value.';
+      : 'M-Estimate\\u2122 is Mindy\\u2019s own estimate \\u2014 built from real, comparable federal awards for similar work, using our proprietary model. It reflects the typical contract size for this kind of requirement, grounded in public USASpending award history, and updates as new awards data comes in. It is NOT the government\\u2019s estimate (IGCE) or a solicited value.';
     // The number is REPRINTED here (Eric 2026-08-04: "put M-estimate detail info with number back down
     // there") — the hero has the headline; this is the detailed market context. Band + N comps beside it.
     var comps=(vr.n?(vr.n+' comparable award'+(vr.n===1?'':'s')):'');
@@ -7522,11 +7743,20 @@ const DRAWER_JS = `<script>
         + '<div class="mw-sub">'+sub+'</div>'
         + '</div>';
     }
+    // Signed in but not Pro: M-Win is a Pro feature (owner decision 2026-11-13). A locked teaser,
+    // never a number — the server withheld it (win-probability → reason:'pro_required').
+    if(res&&res.reason==='pro_required'){
+      return '<div class="mwin locked">'
+        + '<div class="vr-label">M-Win<span class="vr-tm">\\u2122</span></div>'
+        + '<div class="mw-lock">\\ud83d\\udd12 See your fit score \\u2014 Pro</div>'
+        + '<a class="mw-cta" href="/pricing" onclick="if(window.__showProLock){window.__showProLock(\\'M-Win\\');return false;}">Start 14-day free trial \\u2192</a>'
+        + '</div>';
+    }
     // Honest locked state — no personalized number without a profile.
     return '<div class="mwin locked">'
       + '<div class="vr-label">M-Win<span class="vr-tm">\\u2122</span></div>'
       + '<div class="mw-lock">Complete your profile to unlock M-Win</div>'
-      + '<a class="mw-cta" href="/app?panel=settings" onclick="if(window.openSettingsDrawer){window.openSettingsDrawer();return false;}" rel="noopener">Set up your profile \\u2192</a>'
+      + '<a class="mw-cta" href="/app?panel=settings" rel="noopener">Set up your profile \\u2192</a>'
       + '</div>';
   }
   function fillMWinTop(res){ var el=document.getElementById('mWinTop'); if(el)el.innerHTML=mWinTopHTML(res); }
@@ -7587,9 +7817,17 @@ const DRAWER_JS = `<script>
   function loadMWin(opp,vr,pin){
     var em='',tk=''; try{ em=_uemail(); tk=localStorage.getItem('mi_beta_auth_token')||''; }catch(e){}
     // Gate on the TOKEN, not the decoded email (Eric 2026-08-04 bug: a signed-in user saw the
-    // sign-in shell). _uemail() decodes the wrong JWT segment and can return '' even with a valid
-    // token — so gating on the decoded email short-circuited authed users to signed-out. The route
-    // now derives the email server-side from the verified token, so a token is enough to fetch.
+    // sign-in shell). _uemail() can return '' for a user who genuinely holds a valid token — its
+    // fallback path depends on briefings_access_email being present — so gating on the decoded
+    // email short-circuited authed users to signed-out. The route now derives the email
+    // server-side from the verified token, so a token is enough to fetch.
+    // ⚠️ CORRECTED 2026-09-08 (census): this comment used to claim _uemail() "decodes the wrong
+    // JWT segment." It does not. The MI session token is NOT a JWT — createMIAuthSessionToken
+    // (src/lib/two-factor-session.ts) mints base64url(payload) + '.' + hmac -- TWO parts, payload FIRST,
+    // so split('.')[0] is exactly right. Verified by minting a real token and running the
+    // shipped _uemail body against it: it returns the correct email. The false claim cost a
+    // full "possible auth defect across nine map sites" investigation before it was disproved.
+    // Do not "fix" _uemail to read segment [1]; that would break every signed-in user.
     // pin carries the UNIVERSAL DNA (sbf/src) the pursue shell shows to everyone.
     // NO token = a genuine visitor. An EXPIRED token = a lapsed session, and those deserve
     // different words: "Sign in for your recommendation" reads as a marketing gate to someone who
@@ -7904,9 +8142,10 @@ const DRAWER_JS = `<script>
   // Zillow-parity activity row for the Awarded/Recompete drawer — dataset-appropriate: this is an
   // AWARD, not a live notice, so "posted"/"closes" don't apply; the real activity signal is how
   // soon it EXPIRES (real field: o.exp, the USASpending period_of_performance_current_end). A
-  // per-contract tracking count is NOT reliably groundable today — "Track this recompete" saves
-  // via /api/opportunities/save?source=recompete_map, and a live count check found ZERO rows on
-  // that source (2026-07-26) — so no fabricated "N tracking this" here (ground-in-real-data). If a
+  // per-contract tracking count is NOT reliably groundable today — "Track this recompete" saved
+  // via /api/opportunities/save?source=recompete_map (and, since 2026-11-06, also a user_pipeline
+  // row with source=recompete_map), and a live count check found ZERO rows on that source
+  // (2026-07-26) — so no fabricated "N tracking this" here (ground-in-real-data). If a
   // real join is ever added, thread it in as extra.trackingCount and this will show it (>=2 only),
   // matching the open-opp drawer's rule exactly.
   function recompeteActivitySec(o,extra){
@@ -8038,6 +8277,7 @@ const DRAWER_JS = `<script>
       + sec('Recompete facts','<div class="bf-grid">'+factRows+'</div>','facts')
       + toBlock
       + histSec
+      + '<div id="rcCompBox"></div>'          // how the current award was competed (on-demand, fail-soft)
       + '<div id="rcIntelBox">'+secSkel('Market Intelligence',3)+'</div>'   // section skeleton until the intel fetch lands (P1C)
       + aiSec(CUR)                                // "Should I bid?" — runAI accepts the row id (nid)
       + '<div id="xsellOpen"></div>'              // "Ways to win": open bids in this NAICS+state (on-demand)
@@ -8073,27 +8313,40 @@ const DRAWER_JS = `<script>
   function recompeteActions(o){
     return '<div class="oact">'
       + '<button class="b pri" onclick="saveCurrentRecompete(this)">Track this recompete</button>'
-      // Map-native workspace, same as "Generate proposal" (Eric 2026-08-13). NOTE this deliberately
-      // uses the PIPELINE path (openProposalWorkspace -> saveCurrentOpp), not saveCurrentRecompete:
-      // that one posts to /api/opportunities/save (saved opportunities), which produces no pursuit
-      // row — and the workspace keys on ?pursuit=<id>. Drafting against something IS working it, so
-      // it belongs in pursuits. "Track this recompete" beside it keeps its own meaning untouched.
+      // Map-native workspace, same as "Generate proposal" (Eric 2026-08-13). It uses the PIPELINE
+      // path (openProposalWorkspace -> saveCurrentOpp -> recompetePursuitReq), because the workspace
+      // keys on ?pursuit=<id>. Drafting against something IS working it, so it belongs in pursuits.
+      // "Track this recompete" beside it now ALSO creates the pursuit (plus its Favorites snapshot).
       + '<button class="b" onclick="openProposalWorkspace(this)" data-act="draft a capture strategy">Draft capture strategy</button>'
       + '<a class="b" href="'+esc(usaspendingUrlForRecompete(o))+'" target="_blank" rel="noopener">View on USASpending \\u2197</a>'
       + '</div>';
   }
-  // "Track this recompete" — the in-body Save (gap 4). Mirrors saveCurrentCompany/saveCurrentBuyer:
-  // saves the recompete via /api/opportunities/save (source=recompete_map, PIID as noticeId) with a
-  // snapshot so the Favorites page renders it without a sam_opportunities hydration hit (a recompete
-  // has NO sam_opportunities row). Idempotent + optimistic label.
+  // "Track this recompete" — the in-body Save (gap 4). TWO writes, both idempotent:
+  //   1. the Favorites snapshot via /api/opportunities/save (source=recompete_map, contract id as
+  //      noticeId) so the Saved page renders it without a sam_opportunities hydration hit (a
+  //      recompete has NO sam_opportunities row) — unchanged;
+  //   2. a PURSUIT via /api/pipeline (recompetePursuitReq), so "Tracked" is true: the recompete is
+  //      in My Pursuits. It used to stop at (1) — "Tracked" with no user_pipeline row anywhere.
+  // Label truth (HTTP status only, never body shape): "Tracked"/"In pursuits" ONLY when the pursuit
+  // write succeeded; a Favorites-only success says "Saved" and leaves the button retryable.
   window.saveCurrentRecompete=function(btn){
     if(!CUR||CUR.kind!=='recompete'||btn.dataset.saved==='1')return;
     var a=window.requireSignIn('save this to your pursuits'); if(!a)return;
     btn.textContent='Saving\\u2026';
-    // Shared body builder + HTTP-status verdict (postSave) — a non-JSON 500 is not a save.
-    postSave(a).then(function(res){
-      var dup=res.state==='dup';
-      if(res.state==='saved'||dup){ btn.textContent=dup?'\\u2713 Tracked':'\\u2713 Tracked'; btn.classList.add('saved'); btn.dataset.saved='1'; }
+    var rec=CUR, pq=recompetePursuitReq(a);
+    Promise.all([postSave(a), pq?postReq(a,pq):Promise.resolve(null)]).then(function(rs){
+      var fav=rs[0], pur=rs[1];
+      var favOk=fav.state==='saved'||fav.state==='dup';
+      var purOk=!!pur&&(pur.state==='saved'||pur.state==='dup');
+      if(purOk){
+        btn.textContent=(pur.state==='dup')?'\\u2713 In pursuits':'\\u2713 Tracked'; btn.classList.add('saved'); btn.dataset.saved='1';
+        var _pid=(pur.d&&pur.d.opportunity&&pur.d.opportunity.id)?String(pur.d.opportunity.id):'';
+        if(_pid)btn.dataset.pursuitId=_pid;
+        // FUNNEL: pursuit_started — only a NEW pursuit counts (mirrors saveCurrentOpp).
+        try{ if(window.__track && pur.state==='saved') window.__track('tool_use','pursuit_started',{notice_id:String(rec.id),kind:'recompete',agency:String(rec.department||'')}); }catch(e){}
+      }
+      else if(favOk&&!pq){ btn.textContent='\\u2713 Saved'; btn.classList.add('saved'); btn.dataset.saved='1'; } // no PIID: nothing a pursuit could key on
+      else if(favOk) btn.textContent='Saved \\u00b7 retry pursuit';
       else btn.textContent='Try again';
     });
   };
@@ -8280,6 +8533,43 @@ const DRAWER_JS = `<script>
   // drawer that already has .show. Viewport / MAX_PINS have ZERO bearing: missing pin → fetch
   // /api/app/recompete-row?id= (forecast gold master: in-memory first, then by-id).
   var _rcFetchKey='';
+  // How the CURRENT award was competed (Agent 4, 2026-11-28, from the #2605/#2592 competition fields):
+  // offers received (labelled when the count is the parent vehicle's), the set-aside on the award record
+  // (and its source), and the current vs potential end (options remaining). Same lookup as the MCP
+  // expiring-contracts tool (/api/app/recompete-competition). A null is "not reported on the award record",
+  // never zero. A failed or empty lookup removes the section; it never shows a spinner that can't resolve.
+  function rcCompetitionHTML(c){
+    if(!c)return '';
+    var NR='Not reported on the award record';
+    var rows=[];
+    if(c.label)rows.push({k:'Competition',v:String(c.label)});
+    rows.push({k:'Offers received',v:(c.offers==null)?NR:(String(c.offers)+(c.offers_source==='usaspending_parent_idv'?' (on the parent vehicle, not this order)':''))});
+    rows.push({k:'Set-aside on the award',v:c.set_aside?(String(c.set_aside)+(c.set_aside_source==='usaspending_parent_idv'?' (from the parent vehicle)':'')):NR});
+    var cur=c.current_end?String(c.current_end).slice(0,10):'', pot=c.potential_end?String(c.potential_end).slice(0,10):'';
+    // Two short rows, not one long value: in the two-column drawer grid at phone width a combined value
+    // wrapped to five lines (QA sweep, 2026-11-29).
+    if(pot&&cur&&pot>cur){ rows.push({k:'Current period ends',v:longDate(cur)}); rows.push({k:'Options to',v:longDate(pot)}); }
+    else if(pot)rows.push({k:'Potential end',v:longDate(pot)+' (no options left)'});
+    var known=(c.offers!=null)||!!c.set_aside||!!pot||(c['class']&&c['class']!=='unknown');
+    if(!known)return sec('How the current award was competed',empty('Competition isn\\u2019t reported on this award\\u2019s USASpending record.'),'rccomp');
+    return sec('How the current award was competed',
+      '<div class="bf-grid">'+rows.map(function(f){return '<div class="bf-row"><div class="bf-k">'+esc(f.k)+'</div><div class="bf-v">'+esc(f.v)+'</div></div>';}).join('')+'</div>'
+      + '<div class="ai-note">From the USASpending award record. Offers counted on a parent vehicle are offers on the vehicle, not on this order.</div>','rccomp');
+  }
+  window.__rcCompetitionHTML=rcCompetitionHTML;
+  function loadRecompeteCompetition(o){
+    var box=document.getElementById('rcCompBox'); if(!box)return;
+    var id=String((o&&(o.nid||o.sol))||''); if(!id){ box.innerHTML=''; return; }
+    var want=id;
+    fetch('/api/app/recompete-competition?id='+encodeURIComponent(id)+'&agency='+encodeURIComponent((o&&o.agency)||'')+'&recipient='+encodeURIComponent((o&&o.title)||''))
+      .then(function(r){return r.json();}).then(function(d){
+        var b=document.getElementById('rcCompBox'); if(!b)return;
+        if(String(window.__recompeteOpenedId||'')!==want){ return; }   // a newer drawer owns the box
+        if(!(d&&d.success&&d.checked&&d.competition)){ b.innerHTML=''; return; }
+        b.innerHTML=rcCompetitionHTML(d.competition);
+        try{ buildTabs(); }catch(e){}
+      }).catch(function(){ var b=document.getElementById('rcCompBox'); if(b)b.innerHTML=''; });
+  }
   function paintRecompeteDrawer(o){
     if(window.__resetOppSave)window.__resetOppSave();
     dr.classList.remove('buyer-accent'); // non-buyer entity → blue accent
@@ -8289,6 +8579,7 @@ const DRAWER_JS = `<script>
     buildTabs();
     if(document.getElementById('rcTaskOrders'))loadTaskOrders(o);
     loadRecompeteIntel(o); // agency intel + pricing + BD roster (fail-soft, on-demand)
+    loadRecompeteCompetition(o); // offers, set-aside on the record, options remaining (fail-soft, on-demand)
     loadCrossSellOpen(o);  // "Ways to win": open bids in the same NAICS + state (direct-bid targets)
     window.__recompeteOpenedId=String(o.nid||o.sol||'');
   }
@@ -8383,6 +8674,11 @@ const DRAWER_JS = `<script>
       if(det.length)oppInner+='<div class="osec-sub" style="margin-top:14px">Published forecast detail</div>'
         + '<div class="bf-grid">'+det.map(function(x){return '<div class="bf-row"><div class="bf-k">'+esc(x.k)+'</div><div class="bf-v">'+esc(String(x.v))+'</div></div>';}).join('')+'</div>'
         + (function(){ var s=forecastSource(f.source_url); return s?('<div class="ai-note">Source: <a href="'+esc(s.href)+'" target="_blank" rel="noopener">'+esc(s.label)+'</a></div>'):''; })();
+      // last_synced_at is Mindy's sync clock, not an agency posting date — never label it "Posted".
+      if(f.last_synced_at){
+        var _syncRel=relTime(f.last_synced_at);
+        oppInner+='<div class="snapfresh" style="margin-top:12px">Last synced by Mindy'+(_syncRel?' \\u00b7 '+_syncRel:'')+'</div>';
+      }
       if(!oppInner)oppInner=empty('The agency listed this requirement without further detail. Track it \\u2014 the description usually fills in as the buy nears solicitation.');
       oppBox.innerHTML=sec('Opportunity intelligence',oppInner,'fcdesc');
 
@@ -9042,9 +9338,15 @@ const DRAWER_JS = `<script>
   window.saveCurrentCompany=function(btn){
     if(!CUR||CUR.kind!=='company'||btn.dataset.saved==='1')return;
     var a=window.requireSignIn('add this company to your targets'); if(!a)return;
+    // Saving a company to your CRM is a Pro feature (owner decision 2026-11-13).
+    if(window.__proState!=='pro'&&typeof window.__proGate==='function'&&!btn.dataset.proOk){
+      window.__proGate('Save to CRM', function(){ btn.dataset.proOk='1'; window.saveCurrentCompany(btn); }); return;
+    }
     btn.textContent='Saving\\u2026';
     // Shared body builder + HTTP-status verdict (postSave) — a non-JSON 500 is not a save.
     postSave(a).then(function(res){
+      // Server says pro_required (402): the fallback lock, never "Try again".
+      if(res.pro){ btn.textContent='Add to targets'; if(window.__showProLock)window.__showProLock('Save to CRM'); return; }
       var dup=res.state==='dup';
       if(res.state==='saved'||dup){ btn.textContent=dup?'\\u2713 In targets':'\\u2713 Added'; btn.classList.add('saved'); btn.dataset.saved='1'; }
       else btn.textContent='Try again';
@@ -9300,9 +9602,15 @@ const DRAWER_JS = `<script>
   window.saveCurrentBuyer=function(btn){
     if(!CUR||CUR.kind!=='buyer'||btn.dataset.saved==='1')return;
     var a=window.requireSignIn('add this buyer to your CRM'); if(!a)return;
+    // Saving a buyer to your CRM is a Pro feature (owner decision 2026-11-13).
+    if(window.__proState!=='pro'&&typeof window.__proGate==='function'&&!btn.dataset.proOk){
+      window.__proGate('Save to CRM', function(){ btn.dataset.proOk='1'; window.saveCurrentBuyer(btn); }); return;
+    }
     btn.textContent='Saving\\u2026';
     // Shared body builder + HTTP-status verdict (postSave) — a non-JSON 500 is not a save.
     postSave(a).then(function(res){
+      // Server says pro_required (402): the fallback lock, never "Try again".
+      if(res.pro){ btn.textContent='Add to CRM'; if(window.__showProLock)window.__showProLock('Save to CRM'); return; }
       var dup=res.state==='dup';
       if(res.state==='saved'||dup){ btn.textContent=dup?'\\u2713 In CRM':'\\u2713 Added'; btn.classList.add('saved'); btn.dataset.saved='1'; }
       else btn.textContent='Try again';
@@ -10409,8 +10717,8 @@ const SEARCH_PANEL_JS = `<script>(function(){
   function renderDefault(){
     var q=(input.value||'').trim();
     var h='';
-    // Ask Mindy row REMOVED for now (Eric 2026-08-03: "remove ask Mindy for now"). The panel opens
-    // straight into Near-me / history / saved / the NL example hints — pure search, no chat doorway.
+    // Ask Mindy doorway restored (2026-11-19 polish): same drawer engine, not a second chat.
+    h+='<button class="zsp-row zsp-ask" data-act="ask">'+ICON.ask+'<span>Ask Mindy'+(q?(' about \\u201c'+esc(q)+'\\u201d'):'')+'</span></button>';
     var st=window.__homeState;
     h+='<button class="zsp-row" data-act="state" data-st="'+esc(st||'')+'">'+ICON.pin+'<span>'+(st?('Jump to '+esc(st)+' \\u2014 your state'):'Near me / my area')+'</span></button>';
     // Search history + saved searches are filled async (server-backed).
@@ -10473,9 +10781,8 @@ const SEARCH_PANEL_JS = `<script>(function(){
         var d=a[0]||{}, ad=a[1]||{};
         var res=(d&&d.results)?d.results:[];
         var ags=(ad&&ad.results)?ad.results:[];
-        // Ask Mindy row REMOVED for now (Eric 2026-08-03) — autocomplete opens straight into the
-        // matched Agencies / Codes; Enter still runs the literal keyword search (the empty branch below).
-        var h='';
+        // Ask Mindy row first (same drawer); Enter still runs keyword search.
+        var h='<button class="zsp-row zsp-ask" data-act="ask">'+ICON.ask+'<span>Ask Mindy about \\u201c'+esc(q)+'\\u201d</span></button>';
         // NOTE: market-report generation is NOT offered here (Eric 2026-08-01: most
         // users want saved-search alerts to bid, not reports — it's a rare feature).
         // "Run report" lives on each SAVED SEARCH card (/opportunity-map/saved),
@@ -10680,6 +10987,10 @@ const ASK_MINDY_CSS =
   + '.amk-ov.show{opacity:1;pointer-events:auto}'
   + '.amk{position:fixed;top:0;right:0;height:100dvh;width:min(440px,94vw);background:#fff;box-shadow:-14px 0 44px rgba(16,24,40,.22);z-index:2601;display:flex;flex-direction:column;transform:translateX(100%);transition:transform .22s cubic-bezier(.4,0,.2,1)}'
   + '.amk.show{transform:none}'
+  // Card chat: full width on phones (the card is one tap back), source line + credits note under answers.
+  + '@media(max-width:640px){.amk.amk-card{width:100vw}}'
+  + '.amk-src{margin-top:6px;font:500 11.5px Inter,system-ui,sans-serif;color:#64748b}.amk-src a{color:#2563eb}'
+  + '.amk-credits{margin-top:4px;font:500 11.5px Inter,system-ui,sans-serif;color:#64748b}'
   + '.amk-hd{display:flex;align-items:center;gap:10px;padding:15px 17px 13px;border-bottom:1px solid #eef1f5}'
   + '.amk-hd .mk{width:26px;height:26px;border-radius:7px;background:linear-gradient(135deg,#1e3a8a,#2563eb);flex:none}'
   + '.amk-hd .tt{flex:1;min-width:0}'
@@ -10692,10 +11003,22 @@ const ASK_MINDY_CSS =
   + '.amk-x{border:0;background:none;color:#8595a6;cursor:pointer;line-height:1;padding:0;align-self:flex-start;display:flex;align-items:center}'
   + '.amk-x svg{stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round}'
   + '.amk-body{flex:1;overflow-y:auto;padding:16px 17px;display:flex;flex-direction:column;gap:14px}'
-  + '.amk-msg{max-width:90%;font:400 13.5px/1.55 Inter,system-ui,sans-serif}'
+  + '.amk-msg{max-width:90%;font:400 14px/1.6 Inter,system-ui,sans-serif}'
   + '.amk-msg.u{align-self:flex-end;background:#2563eb;color:#fff;padding:9px 13px;border-radius:14px 14px 3px 14px}'
   + '.amk-msg.a{align-self:flex-start;color:#1e2230;width:100%}'
-  + '.amk-msg.a .bub{background:#f5f8fb;border:1px solid #e6ebf0;padding:12px 14px;border-radius:12px;white-space:pre-wrap}'
+  + '.amk-msg.a .bub{background:#f5f8fb;border:1px solid #e6ebf0;padding:12px 14px;border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word}'
+  // Rendered answers (window.__mindyMd: escaped first, then a safe markdown subset). 2026-11-15.
+  + '.amk-msg.a .bub.md{white-space:normal}.amk-msg.a .bub.md p{margin:0 0 10px}.amk-msg.a .bub.md p:last-child{margin-bottom:0}'
+  // Answer-first: the opening paragraph is the answer, so it reads a step heavier than the details below it.
+  + '.amk-msg.a .bub.md>p:first-child{font-weight:500;color:#111c26}.amk-msg.a .bub.md li+li{margin-top:5px}.amk-msg.a .bub.md .md-h{margin-top:14px}'
+  + '.amk-msg.a .bub.md ul,.amk-msg.a .bub.md ol{margin:4px 0 8px;padding-left:20px}.amk-msg.a .bub.md li{margin:2px 0}.amk-msg.a .bub.md li>ul{margin:2px 0 4px;padding-left:16px;list-style:disc}'
+  + '.amk-msg.a .bub.md .md-h{font-weight:700;margin:10px 0 4px;color:#111c26}.amk-msg.a .bub.md .md-h1{font-size:15.5px}.amk-msg.a .bub.md .md-h2{font-size:14.5px}.amk-msg.a .bub.md .md-h3{font-size:13.5px}.amk-msg.a .bub.md .md-h:first-child{margin-top:0}'
+  + '.amk-msg.a .bub.md code{font:12.5px ui-monospace,Menlo,monospace;background:#eef2f7;border-radius:4px;padding:1px 4px}'
+  + '.amk-msg.a .bub a,.amk-src a{color:#2563eb;overflow-wrap:anywhere;word-break:break-word}'
+  + '.amk-msg.a .bub.md .md-table{margin:6px 0 10px;overflow-x:auto}.amk-msg.a .bub.md table{border-collapse:collapse;width:100%;font-size:12.5px}'
+  + '.amk-msg.a .bub.md th{text-align:left;font-weight:700;border-bottom:1px solid #d7dee8;padding:5px 6px;white-space:nowrap}.amk-msg.a .bub.md td{border-bottom:1px solid #edf1f5;padding:5px 6px;vertical-align:top;overflow-wrap:normal;word-break:normal}'
+  // Narrow drawer: holder links must not break mid-word; the value stays on one line; every column stays visible at drawer width. 2026-11-16.
+  + '.amk-msg.a .bub.md td a{overflow-wrap:normal;word-break:normal}.amk-msg.a .bub.md td:first-child{min-width:130px}.amk-msg.a .bub.md td:nth-child(2){white-space:nowrap}.amk-msg.a .bub.md td.md-wrap{white-space:normal;min-width:150px}.amk-msg.a .bub.md table.md-cols3 td:first-child{min-width:0}.amk-msg.a .bub.md table.md-cols3 td.md-wrap{min-width:110px}'
   // Follow-up ACTION chips under an answer (the vision\'s "What agencies use Azure? / Add to pipeline").
   + '.amk-act{display:flex;flex-wrap:wrap;gap:7px;margin-top:9px}'
   + '.amk-act button{font:600 11.5px Inter;color:#2563eb;background:#eaf1fe;border:1px solid #d3e2fc;border-radius:8px;padding:6px 11px;cursor:pointer;text-align:left}'
@@ -10707,21 +11030,93 @@ const ASK_MINDY_CSS =
   + '.amk-chips button{font:600 12.5px Inter;color:#243a52;background:#f0f5fb;border:1px solid #e0e8f2;border-radius:10px;padding:9px 12px;cursor:pointer;text-align:left;line-height:1.3}'
   + '.amk-chips button:hover{background:#e6eef8;border-color:#c9d8ea}'
   + '.amk-foot{border-top:1px solid #eef1f5;padding:12px 14px}'
+  // Attached notice chip (the selected opportunity rides along with the main chat) + the full-workspace link.
+  + '.amk-att{display:flex;align-items:center;gap:6px;margin:0 0 8px;padding:6px 8px 6px 10px;background:#eef4ff;border:1px solid #d3e2fc;border-radius:9px;font:500 12px/1.35 Inter,system-ui,sans-serif;color:#1e3a8a}'
+  + '.amk-att .lbl{color:#64748b;flex:none}.amk-att .t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}'
+  + '.amk-att .rm{flex:none;border:0;background:none;color:#64748b;cursor:pointer;font:600 15px/1 Inter;padding:0 2px}.amk-att .rm:hover{color:#1e3a8a}'
+  + '.amk-att .sp small{display:block;font-weight:500;font-size:9.5px;color:#64748b;margin-top:1px}'
+  + '.amk-att .sp{flex:none;border:1px solid #bcd3fb;background:#fff;color:#1d4ed8;cursor:pointer;font:600 11.5px/1.2 Inter,system-ui,sans-serif;border-radius:7px;padding:4px 8px;text-align:center}.amk-att .sp:hover{background:#e0ebff}.amk-att .sp:disabled{opacity:.6;cursor:default}'
+  + '.amk-ws{display:block;margin-top:8px;text-align:right;font:600 11.5px Inter,system-ui,sans-serif;color:#2563eb;text-decoration:none}.amk-ws:hover{text-decoration:underline}'
   + '.amk-in{display:flex;gap:8px;align-items:flex-end}'
+  + '.amk-attach{margin-bottom:6px}.amk-attach-bar{display:flex;align-items:center;gap:8px}.amk-clip{flex:none;border:1px solid #dde3ec;background:#fff;color:#334155;cursor:pointer;font:600 11.5px Inter,system-ui,sans-serif;border-radius:7px;padding:4px 9px}.amk-clip:disabled{opacity:.5;cursor:default}'
+  + '.amk-priv{font:500 11px Inter,system-ui,sans-serif;color:#6b7787}.amk-docs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:4px}.amk-doc{display:inline-flex;align-items:center;gap:6px;max-width:100%;border:1px solid #dde3ec;border-radius:7px;padding:2px 4px 2px 8px;font:500 11.5px Inter,system-ui,sans-serif;color:#334155}'
+  + '.amk-mydocs{margin-bottom:6px;position:relative}.amk-mydocs-files{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:4px}.amk-mydocs-files:empty{display:none}.amk-card .amk-mydocs{display:none}'
+  + '.amk-drive{margin-bottom:6px;position:relative}.amk-drive-files{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:4px}.amk-drive-files:empty{display:none}.amk-drive-bar{display:flex;align-items:center;gap:8px}'
+  + '.amk-drive-menu{position:absolute;bottom:100%;left:0;z-index:5;width:min(300px,100%);margin-bottom:4px;border:1px solid #dde3ec;border-radius:9px;background:#fff;box-shadow:0 6px 18px rgba(15,23,42,.12);padding:4px}.amk-drive-menu[hidden]{display:none}'
+  + '.amk-drive-item{display:block;width:100%;text-align:left;border:0;background:none;border-radius:6px;padding:6px 8px;font:500 12px Inter,system-ui,sans-serif;color:#111c26;cursor:pointer;text-decoration:none}.amk-drive-item:hover{background:#f1f5f9}'
+  + '.picker-dialog-bg{z-index:2700!important}.picker-dialog,.picker.modal-dialog{z-index:2701!important}'
+  + '.amk-drive-consent{margin-top:6px;border:1px solid #bcd3fb;background:#f5f9ff;border-radius:9px;padding:8px;font:500 12px Inter,system-ui,sans-serif;color:#111c26}.amk-drive-consent[hidden]{display:none}.amk-drive-consent p{margin:0 0 6px}.amk-drive-consent-bar{display:flex;gap:6px}'
+  + '.amk-drive-msg{font:500 11.5px Inter,system-ui,sans-serif;color:#b45309;margin-top:4px}.amk-drive-msg:empty{display:none}.amk-card .amk-drive{display:none}'
+  + '.amk-drive-od{margin-top:6px;border:1px solid #dde3ec;border-radius:9px;padding:6px;background:#fff}.amk-drive-od[hidden]{display:none}.amk-od-hd{display:flex;justify-content:space-between;align-items:center;font:600 12px Inter,system-ui,sans-serif;color:#111c26;margin-bottom:4px}.amk-od-x{border:0;background:none;cursor:pointer;color:#6b7787;font:600 14px Inter}'
+  + '.amk-od-q input{width:100%;box-sizing:border-box;border:1px solid #dde3ec;border-radius:7px;padding:5px 8px;font:400 12px Inter,system-ui,sans-serif;margin-bottom:4px}.amk-od-path button{border:0;background:none;color:#2563eb;cursor:pointer;font:500 11.5px Inter,system-ui,sans-serif;padding:0 2px}.amk-od-path button:disabled{color:#6b7787;cursor:default}'
+  + '.amk-od-list{max-height:200px;overflow-y:auto;font:500 12px Inter,system-ui,sans-serif;color:#6b7787}.amk-od-item{display:block;width:100%;text-align:left;border:0;background:none;border-radius:6px;padding:5px 6px;color:#111c26;cursor:pointer;font:500 12px Inter,system-ui,sans-serif}.amk-od-item:hover{background:#f1f5f9}.amk-od-err{font:500 11.5px Inter,system-ui,sans-serif;color:#b91c1c}.amk-od-err:empty{display:none}'
+  + '@media(prefers-color-scheme:dark){.amk-drive-menu,.amk-drive-od{background:#0d141d;border-color:#202b39}.amk-drive-item,.amk-od-item,.amk-od-hd{color:#eaf1f8}.amk-drive-item:hover,.amk-od-item:hover{background:#16202c}}'
+  + '.amk-shots{margin-bottom:6px}.amk-shot-list{display:flex;flex-wrap:wrap;gap:6px}.amk-shot-list:empty{display:none}.amk-shot{position:relative;width:64px;height:44px;border:1px solid #dde3ec;border-radius:7px;overflow:hidden;background:#f5f8fb}.amk-shot img{width:100%;height:100%;object-fit:cover;display:block}'
+  + '.amk-shot button{position:absolute;top:2px;right:2px;border:0;border-radius:4px;background:rgba(0,0,0,.65);color:#fff;cursor:pointer;font:600 10px Inter,system-ui,sans-serif;line-height:1;padding:2px 4px}.amk-shot-note{font:500 11.5px Inter,system-ui,sans-serif;color:#b45309;margin-top:4px}.amk-shot-note:empty{display:none}'
+  + '.amk-doc button{border:0;background:none;color:#6b7787;cursor:pointer;font:600 12px Inter;padding:0 4px}.amk-attach-err{font:500 11.5px Inter,system-ui,sans-serif;color:#b91c1c}.amk-attach-err:empty{display:none}'
   + '.amk-in textarea{flex:1;resize:none;border:1px solid #dde3ec;border-radius:12px;padding:10px 12px;font:400 13.5px Inter;color:#111c26;max-height:120px;outline:none}'
   + '.amk-in textarea:focus{border-color:#2563eb;box-shadow:0 0 0 3px rgba(37,99,235,.12)}'
   + '.amk-send{flex:none;width:40px;height:40px;border:0;border-radius:11px;background:#2563eb;color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center}'
   + '.amk-send:disabled{opacity:.45;cursor:default}.amk-send svg{width:18px;height:18px}'
+  + '.amk-beta{display:inline-block;margin:0 0 6px;border:1px solid #c7d2fe;background:#eef2ff;color:#4338ca;border-radius:999px;padding:1px 8px;font:600 10.5px Inter,system-ui,sans-serif}.amk-rp-tag:empty{display:none}.amk-rp-tag{display:inline-block;margin:0 4px 0 2px;border:1px solid #c7d2fe;background:#eef2ff;color:#4338ca;border-radius:999px;padding:0 6px;font:600 10px Inter,system-ui,sans-serif;vertical-align:1px}'
+  + '@media(prefers-color-scheme:dark){.amk-beta,.amk-rp-tag{background:rgba(99,102,241,.15);border-color:rgba(129,140,248,.4);color:#c7d2fe}}'
+  + '.amk-rp{margin:0 0 8px;border:1px solid #e6ebf0;border-radius:10px;background:#f8fafc;padding:8px 10px;font:500 12.5px Inter,system-ui,sans-serif;color:#334155}.amk-rp-hd b{font-weight:600;color:#0f172a}.amk-rp-time,.amk-rp-n{color:#6b7787;font-variant-numeric:tabular-nums}'
+  + '.amk-rp-spin{display:inline-block;width:11px;height:11px;margin-right:6px;vertical-align:-1px;border:2px solid #c7d2fe;border-top-color:#6366f1;border-radius:50%;animation:amkspin .9s linear infinite}@keyframes amkspin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.amk-rp-spin{animation:none}}'
+  + '.amk-rp-cur{margin-top:3px;color:#475569}.amk-rp-still{margin-top:3px;font-size:11.5px;color:#6b7787}.amk-rp-still[hidden]{display:none}.amk-rp-tog{margin-top:4px;border:0;background:none;padding:0;cursor:pointer;font:600 11.5px Inter,system-ui,sans-serif;color:#6b7787}.amk-rp-tog:hover{color:#334155}'
+  + '.amk-rp-steps{margin:4px 0 0;padding:0 0 0 16px;font-size:12px;color:#64748b}.amk-rp-steps[hidden]{display:none}.amk-rp-sum{background:none;border:0;padding:0;color:#6b7787;font-size:12px}'
+  + '@media(prefers-color-scheme:dark){.amk-rp{background:#0d141d;border-color:#202b39;color:#cdd8e4}.amk-rp-hd b{color:#eaf1f8}.amk-rp-cur{color:#b6c3d1}.amk-rp-sum{background:none}}'
+  + '.amk-actnote{margin:0 0 6px;font:500 12px Inter,system-ui,sans-serif;color:#334155;background:#f1f5ff;border:1px solid #dbe4ff;border-radius:8px;padding:5px 9px}.amk-actbeta{font-weight:700;color:#4338ca}.amk-actundo{border:0;background:none;padding:0;cursor:pointer;font:600 12px Inter,system-ui,sans-serif;color:#2563eb;text-decoration:underline}.amk-actundo:disabled{color:#6b7787;text-decoration:none;cursor:default}'
+  + '.amk-actyes,.amk-actno{margin-left:6px;border-radius:6px;padding:2px 9px;cursor:pointer;font:600 11.5px Inter,system-ui,sans-serif}.amk-actyes{border:1px solid #2563eb;background:#2563eb;color:#fff}.amk-actno{border:1px solid #cbd5e1;background:#fff;color:#334155}.amk-actyes:disabled,.amk-actno:disabled{opacity:.55;cursor:default}.amk-actconfirm a{color:#2563eb;font-weight:600}'
+  + '@media(prefers-color-scheme:dark){.amk-actnote{background:#122033;border-color:#1f3a5c;color:#cdd8e4}.amk-actbeta{color:#c7d2fe}.amk-actundo{color:#7fb0ff}}'
+  + '.amk-notices{margin-top:8px;display:flex;flex-direction:column;gap:4px}.amk-notice{font:500 12px Inter,system-ui,sans-serif;color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:7px;padding:4px 8px}'
+  + '@media(prefers-color-scheme:dark){.amk-notice{color:#fcd34d;background:rgba(245,158,11,.1);border-color:rgba(245,158,11,.25)}}'
+  + '.amk-hd-tools{display:flex;gap:6px;flex:none}.amk-card .amk-hd-tools{display:none}.amk-tool{border:1px solid #dde3ec;background:#fff;color:#334155;font:600 11.5px Inter,system-ui,sans-serif;border-radius:7px;padding:4px 9px;cursor:pointer}.amk-tool:hover{background:#f1f5f9}'
+  + '.amk-hist{flex:1;min-height:0;overflow-y:auto;padding:10px 14px 16px}.amk-hist[hidden]{display:none}.amk-hist-open #amkBody,.amk-hist-open .amk-foot{display:none}'
+  + '.amk-hist-hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;font:700 13px Inter,system-ui,sans-serif;color:#111c26}.amk-hist-x{border:0;background:none;color:#8595a6;font:400 22px/1 Inter,system-ui,sans-serif;cursor:pointer}'
+  + '.amk-hist-row{display:flex;align-items:center;gap:4px;border-radius:8px}.amk-hist-row:hover{background:#f1f5f9}.amk-hist-row.cur{background:#eaf1fe}'
+  + '.amk-hist-item{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;border:0;background:none;text-align:left;padding:8px 10px;cursor:pointer}.amk-hist-item b{font:600 13px Inter,system-ui,sans-serif;color:#111c26;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.amk-hist-item span{font:500 11px Inter,system-ui,sans-serif;color:#64748b}'
+  + '.amk-hist-del{flex:none;border:0;background:none;color:#94a3b8;font:400 18px/1 Inter,system-ui,sans-serif;padding:4px 8px;cursor:pointer}.amk-hist-del:hover{color:#b91c1c}.amk-hist-err{font:500 11px Inter,system-ui,sans-serif;color:#b91c1c;padding-right:6px}'
+  + '.amk-hist-row{flex-wrap:wrap}.amk-hist-row.confirming .amk-hist-del{display:none}.amk-hist-confirm{flex-basis:100%;display:flex;align-items:center;gap:8px;padding:0 10px 8px;font:500 12px Inter,system-ui,sans-serif;color:#475569}.amk-hist-yes{border:0;background:#b91c1c;color:#fff;font:600 11.5px Inter,system-ui,sans-serif;border-radius:7px;padding:4px 10px;cursor:pointer}.amk-hist-yes:disabled{opacity:.6}.amk-hist-no{border:1px solid #dde3ec;background:#fff;color:#334155;font:600 11.5px Inter,system-ui,sans-serif;border-radius:7px;padding:4px 10px;cursor:pointer}'
+  + '.amk-hist-msg{font:500 12.5px Inter,system-ui,sans-serif;color:#475569;padding:10px 4px}.amk-hist-retry{border:1px solid #bcd3fb;background:#eaf1fe;color:#1d4ed8;font:600 12px Inter,system-ui,sans-serif;border-radius:8px;padding:6px 10px;cursor:pointer}'
+  + '@media(prefers-color-scheme:dark){.amk-tool{background:#0d141d;color:#cbd5e1;border-color:#202b39}.amk-hist-hd,.amk-hist-item b{color:#eaf1f8}.amk-hist-row:hover{background:#111a26}.amk-hist-row.cur{background:#0f1f3a}}'
+  + '.amk-stop{display:inline-block;margin-top:6px;border:1px solid #dde3ec;background:#fff;color:#334155;font:600 11.5px Inter,system-ui,sans-serif;border-radius:7px;padding:4px 10px;cursor:pointer}.amk-stop:hover{background:#f1f5f9}'
+  // ── In-chat REPORT PANE (create_document → read it here, no download). Sits beside the chat drawer on wide
+  // screens and over it on narrow ones. The report itself is the shared document engine's HTML in a
+  // script-less sandboxed iframe; Export menu lives in the open pane header.
+  + '.amk-rep{position:fixed;top:0;right:min(440px,94vw);height:100dvh;width:min(880px,calc(100vw - min(440px,94vw)));background:#fff;border-right:1px solid #e3e8ef;box-shadow:-10px 0 36px rgba(16,24,40,.14);z-index:2601;display:none;flex-direction:column}'
+  + '.amk-rep.show{display:flex}'
+  + '@media(max-width:900px){.amk-rep{right:0;width:100vw;z-index:2602}}'
+  + '.amk-rep-hd{display:flex;align-items:center;gap:10px;padding:11px 14px;border-bottom:1px solid #eef1f5;flex:none}'
+  + '.amk-rep-tt{flex:1;min-width:0;display:flex;flex-direction:column}.amk-rep-t{font:800 14.5px Inter,system-ui,sans-serif;color:#111c26;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;line-height:1.25}'
+  + '.amk-rep-v{font:500 11.5px Inter,system-ui,sans-serif;color:#64748b}'
+  + '.amk-rep-back{display:none;border:1px solid #dde3ec;background:#fff;color:#1d4ed8;font:600 12px Inter,system-ui,sans-serif;border-radius:8px;padding:6px 10px;cursor:pointer}'
+  + '@media(max-width:900px){.amk-rep-back{display:inline-block}}'
+  + '.amk-rep-exp{display:flex;align-items:center;gap:6px;flex:none;position:relative}.amk-rep-exp:empty{display:none}'
+  + '.amk-exp-menu{position:relative}.amk-exp-toggle{border:1px solid #dde3ec;background:#fff;color:#334155;font:600 12px Inter,system-ui,sans-serif;border-radius:8px;padding:5px 12px;cursor:pointer}.amk-exp-toggle:hover{background:#f1f5f9}.amk-exp-toggle[aria-expanded="true"]{background:#f1f5f9}'
+  + '.amk-exp-panel{position:absolute;right:0;top:calc(100% + 4px);z-index:5;min-width:160px;padding:6px;border:1px solid #dde3ec;border-radius:10px;background:#fff;box-shadow:0 8px 24px rgba(15,23,42,.12);display:flex;flex-direction:column;gap:2px}'
+  + '.amk-exp-panel[hidden]{display:none!important}.amk-exp-panel button{border:0;background:transparent;color:#334155;font:600 12px Inter,system-ui,sans-serif;border-radius:7px;padding:8px 10px;cursor:pointer;text-align:left}.amk-exp-panel button:hover{background:#f1f5f9}.amk-exp-panel button:disabled{opacity:.6;cursor:default}.amk-exp-panel a.amk-exp-link{display:block;color:#334155;font:600 12px Inter,system-ui,sans-serif;border-radius:7px;padding:8px 10px;text-decoration:none}.amk-exp-panel a.amk-exp-link:hover{background:#f1f5f9}'
+  + '.amk-rep-err{flex:none;margin:0;padding:8px 14px;border-bottom:1px solid #fde2e2;background:#fef2f2;color:#b91c1c;font:500 12.5px Inter,system-ui,sans-serif}.amk-rep-err[hidden]{display:none}'
+  + '.amk-rep-note{font:500 11.5px Inter,system-ui,sans-serif;color:#64748b;max-width:220px;text-align:right}'
+  + '.amk-rep-x{border:0;background:none;color:#8595a6;cursor:pointer;font:400 24px/1 Inter,system-ui,sans-serif;padding:0 4px}'
+  + '.amk-rep-body{position:relative;flex:1;min-height:0;background:#f4f6fa;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}.amk-rep-f{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff}.amk-rep-f.fit{position:static;display:block;inset:auto}.amk-rep-body:focus{outline:none}'
+  + '.amk-rep-msg{position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:10px;text-align:center;padding:24px;font:500 13.5px Inter,system-ui,sans-serif;color:#475569;background:#fff}'
+  + '.amk-rep-msg button{border:1px solid #bcd3fb;background:#eaf1fe;color:#1d4ed8;font:600 12px Inter,system-ui,sans-serif;border-radius:8px;padding:7px 12px;cursor:pointer}'
+  + '.amk-repbtn{flex:none;border:1px solid #bcd3fb;background:#eaf1fe;color:#1d4ed8;font:600 11.5px Inter,system-ui,sans-serif;border-radius:8px;padding:5px 10px;cursor:pointer;align-self:flex-start}'
+  + '.amk-repcard{margin-top:9px;border:1px solid #d3e2fc;background:#f5f9ff;border-radius:10px;padding:10px 12px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}'
+  + '.amk-repcard-t{flex:1;min-width:150px;display:flex;flex-direction:column}.amk-repcard-t b{font:700 13px Inter,system-ui,sans-serif;color:#111c26;overflow-wrap:anywhere}.amk-repcard-t span{font:500 11.5px Inter,system-ui,sans-serif;color:#64748b}'
+  + '.amk-repcard-docs{color:#1d4ed8;font-weight:600;text-decoration:none}.amk-repcard-docs:hover{text-decoration:underline}@media(prefers-color-scheme:dark){.amk-repcard-docs{color:#93c5fd}}'
+  + '.amk-repcard-open{flex:none;border:0;background:#2563eb;color:#fff;font:700 12px Inter,system-ui,sans-serif;border-radius:8px;padding:7px 12px;cursor:pointer}'
+  + '@media(prefers-color-scheme:dark){.amk-repcard{background:#0d141d;border-color:#202b39}.amk-repcard-t b{color:#eaf1f8}}'
   + '.amk-up{text-align:center;padding:30px 20px}.amk-up h4{font:800 16px Inter;margin:0 0 6px;color:#111c26}.amk-up p{font:500 13px Inter;color:#6b7787;margin:0 0 14px}'
   + '.amk-up a{display:inline-block;background:#0a8f57;color:#fff;text-decoration:none;border-radius:10px;padding:10px 20px;font:700 13px Inter}'
-  + '@media(prefers-color-scheme:dark){.amk{background:#111823}.amk-hd{border-color:#202b39}.amk-hd h3{color:#eaf1f8}.amk-msg.a{color:#eaf1f8}.amk-msg.a .bub{background:#0d141d;border-color:#202b39}.amk-chips button{background:#0d141d;border-color:#202b39;color:#cdd8e4}.amk-foot{border-color:#202b39}.amk-in textarea{background:#0d141d;border-color:#202b39;color:#eaf1f8}.amk-empty b,.amk-up h4{color:#eaf1f8}.amk-act button{background:#122033;border-color:#1f3a5c}}';
+  + '@media(prefers-color-scheme:dark){.amk{background:#111823}.amk-hd{border-color:#202b39}.amk-hd h3{color:#eaf1f8}.amk-msg.a{color:#eaf1f8}.amk-msg.a .bub{background:#0d141d;border-color:#202b39}.amk-msg.a .bub.md .md-h,.amk-msg.a .bub.md>p:first-child{color:#eaf1f8}.amk-msg.a .bub.md code{background:#18222f}.amk-msg.a .bub a{color:#7fb0ff}.amk-chips button{background:#0d141d;border-color:#202b39;color:#cdd8e4}.amk-foot{border-color:#202b39}.amk-in textarea{background:#0d141d;border-color:#202b39;color:#eaf1f8}.amk-empty b,.amk-up h4{color:#eaf1f8}.amk-act button{background:#122033;border-color:#1f3a5c}.amk-att{background:#122033;border-color:#1f3a5c;color:#cfe0ff}.amk-att .sp{background:#0d141d;border-color:#1f3a5c;color:#9ec2ff}.amk-ws{color:#7fb0ff}}';
 
 const ASK_MINDY_HTML =
   '<div class="amk-ov" id="amkOv"></div>'
   + '<aside class="amk" id="amk" aria-hidden="true">'
   +   '<div class="amk-hd"><span class="mk"></span><div class="tt"><h3>Ask Mindy</h3><div class="amk-ctx" id="amkCtx"></div></div><button class="amk-x" id="amkX" aria-label="Close"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>'
   +   '<div class="amk-body" id="amkBody"></div>'
-  +   '<div class="amk-foot"><div class="amk-in"><textarea id="amkIn" rows="1" placeholder="Ask about this view&hellip;"></textarea>'
+  +   '<div class="amk-foot"><div class="amk-in"><textarea id="amkIn" rows="1" placeholder="Ask Mindy&hellip;"></textarea>'
   +     '<button class="amk-send" id="amkSend" aria-label="Send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg></button></div></div>'
   + '</aside>';
 
@@ -10740,9 +11135,111 @@ const ASK_MINDY_JS = `<script>(function(){
   var ov=document.getElementById('amkOv'), drawer=document.getElementById('amk'), body=document.getElementById('amkBody'), input=document.getElementById('amkIn'), send=document.getElementById('amkSend'), ctxEl=document.getElementById('amkCtx');
   if(!ov||!drawer||!body) return;
   function esc(x){ return (x==null?'':String(x)).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+  // Answer text \\u2192 the bubble. window.__mindyMd (src/lib/chat/safe-markdown.ts) ESCAPES the model text first
+  // and only then writes its own markup for a small markdown subset, so innerHTML never receives raw model
+  // text. Without it (script missing) the text is shown as plain text, never as HTML.
+  // A long table cell (a research answer's status or source column) wraps; short ones (a dollar value, a code) stay
+  // on one line as before. Without this the second column's nowrap pushed prose tables off the drawer.
+  function mdWrapCells(root){ var tds=root.querySelectorAll('td'); for(var i=0;i<tds.length;i++){ if(String(tds[i].textContent||'').length>24) tds[i].className='md-wrap'; }
+    var tbs=root.querySelectorAll('table'); for(var j=0;j<tbs.length;j++){ var r=tbs[j].querySelector('tr'); if(r&&r.children.length>=3) tbs[j].className='md-cols3'; } }
+  function paint(bub,text){
+    if(typeof window.__mindyMd==='function'){ try{ bub.innerHTML=window.__mindyMd(text); bub.classList.add('md'); mdWrapCells(bub); return; }catch(e){} }
+    bub.classList.remove('md'); bub.textContent=text;
+  }
   function tok(){ try{return localStorage.getItem('mi_beta_auth_token');}catch(e){return null;} }
   function email(){ try{ var t=tok()||''; var s=t.split('.')[0].replace(/-/g,'+').replace(/_/g,'/'); while(s.length%4)s+='='; var j=JSON.parse(atob(s)); if(j&&j.email)return String(j.email).toLowerCase(); }catch(e){} try{ var b=localStorage.getItem('briefings_access_email'); return b?b.toLowerCase().trim():''; }catch(e2){ return ''; } }
+  // Coach Mode for the drawer, exactly as authedFetch / startProposal (#2101): a coach working in a client's
+  // workspace sends that workspace, so the server acts in the CLIENT's scope (and refuses, never falls back,
+  // when it cannot confirm it). Withheld only when the stamp names another user.
+  function withWorkspace(hd){ try{ var ws=localStorage.getItem('mindy_active_workspace'), wso=localStorage.getItem('mindy_active_workspace_owner'), em=String(email()).toLowerCase().trim();
+    if(ws&&!(wso&&wso!==em)) hd['x-active-workspace']=ws; }catch(e){} return hd; }
   var sessionId='', history=[], busy=false;
+  // ── CARD CHAT (MAP_CARD_CHAT_ENABLED): ask about ONE opportunity. The browser sends only the notice id;
+  // the server loads the record and documents. Each opportunity keeps its own thread in this browser, and
+  // the map-view conversation is kept aside and restored when the drawer goes back to view mode.
+  // The class is amk-card, NOT card: the map already styles .card (listing cards, incl. a :hover transform)
+  // and a shared name let that hover rule pin the closed drawer on screen on touch devices.
+  var oppCtx=null, viewState={sessionId:'',history:[]}, viewPlaceholder=(input&&input.placeholder)||'';
+  // ── ATTACHED NOTICE (main chat, no flag): the opportunity open in the listing drawer rides along with the
+  // SAME conversation as a removable chip. Only its id is sent (context:{kind:'opportunity',notice_id}); the
+  // server loads the record. There is no separate thread. Removing the chip keeps it off until another
+  // notice is selected.
+  var attached=null, dismissedId='';
+  var foot=input&&input.parentNode&&input.parentNode.parentNode;
+  var attEl=document.getElementById('amkAtt');
+  if(!attEl&&foot&&input.parentNode){ attEl=document.createElement('div'); attEl.id='amkAtt'; foot.insertBefore(attEl,input.parentNode); }
+  // Map Ask is the primary surface — no handoff link into the retiring /app chat panel.
+  // Reports open in the in-chat reading pane on this drawer.
+  function syncAttached(){
+    if(oppCtx) return;
+    var s=window.__selectedOpp;
+    var id=s&&/^[0-9a-f]{32}$/.test(String(s.id||''))?String(s.id):'';
+    // Mirrors the listing drawer: the notice open there now, or nothing (a closed listing never lingers).
+    attached=(id&&id!==dismissedId)?{id:id,title:String(s.title||''),deadline:String(s.deadline||'')}:null;
+    renderAttached();
+  }
+  function renderAttached(){
+    if(attEl){
+      if(attached&&!oppCtx){
+        attEl.className='amk-att';
+        attEl.innerHTML='<span class="lbl">Asking about</span><span class="t" title="'+esc(attached.title)+'">'+esc(attached.title||'this opportunity')+'</span><button type="button" class="sp" title="Saves this opportunity to My Pursuits, then opens Proposals">Start a proposal<small>Saves to My Pursuits</small></button><button type="button" class="rm" aria-label="Remove this opportunity from the question">\u00d7</button>';
+        attEl.querySelector('.rm').onclick=function(){ if(attached) dismissedId=attached.id; attached=null; renderAttached(); };
+        attEl.querySelector('.sp').onclick=function(){ startProposal(this); };
+      } else { attEl.className=''; attEl.innerHTML=''; }
+    }
+    renderCtx();
+  }
+  // "Start a proposal" — the user's click only; Mindy never writes on its own. ES5 copy of
+  // src/lib/chat/start-proposal.ts (kept in step by start-proposal-parity.unit.test.ts): POST /api/pipeline
+  // (a 409 = already tracked, and carries that row); a NEW pursuit already fetches its documents
+  // (fetchPursuitDocsAuto, scheduled by the pipeline route); an existing one whose documents never arrived
+  // gets POST /api/app/proposal/pursuit-docs. Then /app?panel=proposals&pursuit_id=<row id>.
+  var DOCS_SETTLED={ready:1,loaded:1,fetching:1};
+  function startProposal(btn){
+    var n=attached; if(!n||btn.disabled)return;
+    var t=tok(), em=email();
+    if(!t||!em){ if(window.openSignInModal) window.openSignInModal('start a proposal',function(){ startProposal(btn); }); return; }
+    btn.disabled=true; btn.textContent='Starting\u2026';
+    var hd={'Content-Type':'application/json','x-mi-auth-token':t,'x-user-email':em};
+    // Coach Mode, exactly as authedFetch (src/components/app/activeWorkspace.ts activeWorkspaceFor): a coach
+    // working in a client's workspace saves to THAT workspace. Withheld only when the stamp names another user;
+    // the server re-checks the coach's access either way.
+    try{ var ws=localStorage.getItem('mindy_active_workspace'), wso=localStorage.getItem('mindy_active_workspace_owner');
+      if(ws&&!(wso&&wso!==String(em).toLowerCase().trim())) hd['x-active-workspace']=ws; }catch(e){}
+    var b={user_email:em,title:(n.title||'').trim()||'SAM.gov opportunity',notice_id:n.id,source:'ask_mindy'};
+    if(n.deadline) b.response_deadline=n.deadline;
+    function fail(){ btn.disabled=false; btn.innerHTML='Try again<small>Saves to My Pursuits</small>'; }
+    fetch('/api/pipeline',{method:'POST',headers:hd,body:JSON.stringify(b)}).then(function(r){
+      if(!r.ok&&r.status!==409){ fail(); return; }
+      return r.json().catch(function(){ return null; }).then(function(d){
+        var op=d&&d.opportunity, pid=op&&op.id?String(op.id):'';
+        if(!pid){ fail(); return; }
+        var p=Promise.resolve();
+        if(r.status===409&&!DOCS_SETTLED[String(op.docs_status||'')]){
+          p=fetch('/api/app/proposal/pursuit-docs?email='+encodeURIComponent(em)+'&pipeline_id='+encodeURIComponent(pid),{method:'POST',headers:hd,keepalive:true}).catch(function(){});
+        }
+        try{ if(window.__track) window.__track('tool_use','ask_mindy_start_proposal',{existing:r.status===409}); }catch(e){}
+        btn.textContent='Opening\u2026';
+        // The docs request is started before leaving (keepalive) and never waited on: Proposals shows its state.
+        location.href='/app?panel=proposals&pursuit_id='+encodeURIComponent(pid);
+        return p;
+      });
+    }).catch(fail);
+  }
+  window.__onSelectedOpp=function(){ if(drawer.classList.contains('show')) syncAttached(); };
+  // CHARGE ONCE PER QUESTION: every card question gets a stable turn id. It is saved here as "pending" BEFORE
+  // the request and cleared only when the answer has fully arrived, so a dropped connection, a refresh or a
+  // reopen asks the server for THAT question again (same id): the server returns the saved answer for free
+  // instead of answering and charging twice. A new question always gets a new id.
+  var pendingTurn=null;
+  function newTurnId(){ try{ if(window.crypto&&crypto.randomUUID) return crypto.randomUUID(); }catch(e){}
+    var b=new Uint8Array(16); try{ crypto.getRandomValues(b); }catch(e){ for(var i=0;i<16;i++)b[i]=Math.floor(Math.random()*256); }
+    b[6]=(b[6]&15)|64; b[8]=(b[8]&63)|128; var h=Array.prototype.map.call(b,function(x){return (x+256).toString(16).slice(1);}).join('');
+    return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20); }
+  function cardKey(id){ return 'mindy_card_chat:'+id; }
+  function loadCard(id){ try{ var j=JSON.parse(localStorage.getItem(cardKey(id))||'null'); if(j&&typeof j==='object'){ var pd=(j.pending&&typeof j.pending.turnId==='string'&&typeof j.pending.q==='string')?{turnId:j.pending.turnId,q:j.pending.q}:null; return {sessionId:String(j.sessionId||''),history:Array.isArray(j.history)?j.history.slice(-8):[],pending:pd}; } }catch(e){} return {sessionId:'',history:[],pending:null}; }
+  function saveCard(){ if(!oppCtx)return; try{ localStorage.setItem(cardKey(oppCtx.id),JSON.stringify({sessionId:sessionId,history:history.slice(-8),pending:pendingTurn})); }catch(e){} }
+  function leaveCard(){ if(!oppCtx)return; saveCard(); oppCtx=null; pendingTurn=null; sessionId=viewState.sessionId; history=viewState.history; if(amkDocs) amkDocs.reload(); drawer.classList.remove('amk-card'); if(input)input.placeholder=viewPlaceholder; body.innerHTML=''; }
   // ── The GROUNDED view context (approved vision: "Context: N open opps in view \\u00b7 FL \\u00b7 NAICS 236220").
   // Read fresh from the map's bridge every time the drawer opens — never a stale snapshot, never fabricated.
   function viewCtx(){ try{ if(typeof window.__mindyViewCtx==='function') return window.__mindyViewCtx()||{}; }catch(e){} return {}; }
@@ -10757,66 +11254,1154 @@ const ASK_MINDY_JS = `<script>(function(){
     if(c.psc) p.push('PSC '+c.psc);
     if(c.setAside) p.push(String(c.setAside).split(',')[0]);
     if(c.agency) p.push(c.agency);
+    if(!c.state && c.viewStates && c.viewStates.length) p.push('in '+c.viewStates.slice(0,4).map(function(v){ return v.state; }).join(', '));
     return p;
   }
-  function renderCtx(){ if(!ctxEl)return; var c=viewCtx(); var parts=ctxParts(c);
-    ctxEl.innerHTML='<span class="dim">Context:</span> '+parts.map(esc).join(' \\u00b7 '); }
-  // Threaded to the chat so answers are about THIS view — a compact, factual preface (no invented numbers).
-  function ctxPreamble(){ var c=viewCtx(); var parts=ctxParts(c); if(!parts.length)return '';
-    return '[Current map view \\u2014 '+parts.join('; ')+'. Answer for THIS view when the question is about "these"/"this"/"here".]\\n\\n'; }
-  function setOpen(o){ ov.classList.toggle('show',o); drawer.classList.toggle('show',o); drawer.setAttribute('aria-hidden',o?'false':'true'); if(o){ renderCtx(); if(!body.children.length){ greet(); } setTimeout(function(){ input&&input.focus(); },220); } }
-  function greet(){
-    var c=viewCtx();
-    // View-aware follow-up chips — data-core only, NO teaching. Adapt the wording to what\\u2019s in view.
-    var chips=[];
-    if(c.count>0){ chips.push(['Who buys the most here?','Which agencies buy the most in this view? Name them with their spend.']);
-      chips.push(['Who wins these?','Which firms win the most contracts in this view? List the top incumbents.']); }
-    else { chips.push(['Who buys 541512 work?','Which agencies buy the most NAICS 541512 (custom computer programming) work?']);
-      chips.push(['Find the incumbent','How do I find who currently holds a contract before it recompetes?']); }
-    chips.push(['Write a capability statement','What should my capability statement include for the agencies in this view?']);
-    chips.push(['Add a target to my pipeline','How do I track one of these opportunities in my pipeline?']);
-    var h='<div class="amk-empty"><b>Ask about what you\\u2019re looking at</b><div class="lead">Agencies, incumbents, set-asides, teaming \\u2014 answered from live federal data for this view.</div><div class="amk-chips">';
+  // WHERE the view is, for the model. A state filter wins; else the states of the plotted pins in view;
+  // else say the location is unknown. Never leave it blank: a blank location let the planner substitute
+  // the user's saved profile states and invent a city (2026-11-15 Birmingham-for-Mid-Atlantic defect).
+  function ctxLocation(c){
+    if(c.state) return 'Location: the map is filtered to '+c.state+'.';
+    // "in VA, MD, PA": the server's intent compiler reads a 2-letter code after "in"/"," as a named state
+    // (an ambiguous code such as VA, PA or DE counts only in that form), so every state in view is read
+    // the same way and scopes the view's searches. Pin counts follow, for the model's context only.
+    if(c.viewStates && c.viewStates.length) return 'Location: the map area is in '+c.viewStates.map(function(v){ return v.state; }).join(', ')+' (plotted pins in view, most first: '+c.viewStates.map(function(v){ return v.state+' '+v.pins; }).join(', ')+').';
+    return 'Location: unknown for this view. If the question needs a place, ask which state or city before searching.';
+  }
+  function renderCtx(){ if(!ctxEl)return;
+    var about=oppCtx||attached;
+    if(about){ ctxEl.innerHTML='<span class="dim">About:</span> '+esc(about.title||'this opportunity')+(about.deadline?' <span class="dim">\\u00b7 due '+esc(String(about.deadline).slice(0,10))+'</span>':''); return; }
+    // Product decision 2026-11-19: Map and Ask Mindy are separate tools. Do not show map viewport
+    // geography as Ask "Context" — that made Mid-Atlantic pins bind company market research.
+    ctxEl.innerHTML=''; }
+  // Kept for tests / dead call sites that still name it. Always empty: Ask messages are the customer's
+  // words only (no map-view injection).
+  function ctxPreamble(){ return ''; }
+  // NARROW-PANEL DISPLAY (2026-11-16 parity audit): the drawer is ~420px wide, so every request says so with
+  // display:'narrow_panel'. The server adds the presentation rule (answer first, short sections) to the answer
+  // prompt as a SYSTEM note (src/lib/chat/display-hint.ts). It is never part of the message, so it is never
+  // stored as the customer's words or read as their intent (review F3).
+  function setOpen(o){ ov.classList.toggle('show',o); drawer.classList.toggle('show',o); drawer.setAttribute('aria-hidden',o?'false':'true'); if(o){ syncAttached(); if(!body.children.length){ if(oppCtx)greetCard(); else greet(); } setTimeout(function(){ if(input&&!repIsOpen()) input.focus(); },220);
+    // Return later: the report left open comes back with the drawer (view mode only; card chat is about one notice).
+    if(oppCtx){ repHide(false); } else { var rs=repRead(); if(rs){ rep=Object.assign({},rep||{},rs); if(rs.open) repOpen(rs.id); } syncRepBtn(); } }
+    else { repHide(false); } }
+  function greetCard(){
+    var chips=[['What does it require?','Summarize what this solicitation requires: scope, deliverables, and key dates.'],
+      ['Who held this before?','Who held this work before, and what did the prior contract cost?'],
+      ['Is this a fit for us?','Based on my company profile, is this opportunity a good fit? Say what is missing.'],
+      ['Who should I contact?','Who is the contracting contact for this opportunity?']];
+    var h='<div class="amk-empty"><b>Ask about this opportunity</b><div class="lead">Answers come from its SAM.gov record and documents, with the source shown.</div><div class="amk-chips">';
     chips.forEach(function(ch){ h+='<button data-q="'+esc(ch[1])+'">'+esc(ch[0])+'</button>'; });
     h+='</div></div>';
     body.innerHTML=h;
     Array.prototype.forEach.call(body.querySelectorAll('.amk-chips button'),function(b){ b.onclick=function(){ ask(b.getAttribute('data-q')); }; });
   }
-  // Public opener — context-aware: seed the input with the current search term (does NOT auto-send).
+  window.__askAboutOpp=function(op){
+    op=op||window.__cardChatOpp; var id=String((op&&op.id)||'').toLowerCase();
+    if(!/^[0-9a-f]{32}$/.test(id)||busy) return;
+    if(!oppCtx) viewState={sessionId:sessionId,history:history.slice()}; else saveCard();
+    oppCtx={id:id,title:String(op.title||''),deadline:String(op.deadline||'')};
+    var st=loadCard(id); sessionId=st.sessionId; history=st.history; pendingTurn=st.pending; if(amkDocs) amkDocs.reload();
+    drawer.classList.add('amk-card'); if(input)input.placeholder='Ask about this opportunity\\u2026'; body.innerHTML=''; renderAttached();
+    if(history.length){ history.forEach(function(m){ addMsg(m.role==='user'?'user':'assistant', m.content); }); }
+    try{ if(window.__track) window.__track('tool_use','card_chat_open',{has_history:history.length>0,pending:!!pendingTurn}); }catch(e){}
+    setOpen(true);
+    // A question that was asked but whose answer never fully arrived (connection dropped, page refreshed):
+    // fetch the saved answer. replay never runs the model and never charges.
+    if(pendingTurn){ var pd=pendingTurn; ask(pd.q,{turnId:pd.turnId,replay:true}); }
+  };
+  function greet(){
+    // The map conversation comes back: after a page reload (this tab's saved copy), after an opportunity chat,
+    // or after the drawer was closed. Only a conversation with no turns starts blank.
+    if(!history.length){ var v=readView(); if(v){ sessionId=v.sessionId||''; history=v.history; } }
+    if(history.length){ renderConversation(history); return; }
+    // Blank start (2026-11-20): no starter prompt ideas. The input is the product.
+    // Opportunity-card opens still use greetCard() (scoped shortcuts for that notice).
+    body.innerHTML='<div class="amk-empty" data-testid="amk-blank" aria-hidden="true"></div>';
+  }
+  // ── CONVERSATION CONTINUITY (map view). This tab keeps the conversation in sessionStorage, so a reload
+  // continues it, scoped to the signed-in email and workspace. History (GET /api/app/chat-sessions, the same
+  // route the /app panel uses) reopens older ones. The server does not rebuild context from sessionId, so the
+  // client re-sends history (contract confirmed with Ask Mindy). A reopened conversation has no source ledger,
+  // so its history is sent without sources.
+  var VIEW_KEY='mindy_map_chat';
+  function saveView(){ if(oppCtx) return; try{ if(history.length) sessionStorage.setItem(VIEW_KEY,JSON.stringify({email:email(),ws:wsKey(),sessionId:sessionId,history:history.slice(-16)})); else sessionStorage.removeItem(VIEW_KEY); }catch(e){} }
+  function readView(){ try{ var o=JSON.parse(sessionStorage.getItem(VIEW_KEY)||'null'); return (o&&o.email&&o.email===email()&&(o.ws||'')===wsKey()&&Array.isArray(o.history))?o:null; }catch(e){ return null; } }
+  function renderConversation(msgs){
+    body.innerHTML='';
+    msgs.forEach(function(m){ if(!m||typeof m.content!=='string') return; var d=addMsg(m.role==='user'?'user':'assistant', m.content); if(m.role!=='user'&&m.files&&m.files.length) repCard(cleanFiles(m.files),d); if(m.role!=='user'){ var r=savedReport(m.report); if(r) repSavedCard(r,d); if(m.tag) betaTag(d,betaLabel(m.tag)); } });
+    body.scrollTop=body.scrollHeight; // a reopened conversation shows its end (its report card) above the composer
+  }
+  function newChat(){
+    if(busy||oppCtx) return;
+    sessionId=''; history=[]; viewState={sessionId:'',history:[]}; saveView(); clearFollowups(); greet(); hideHistory(); if(amkDrive) amkDrive.reset(); if(amkMyDocs) amkMyDocs.reset();
+    if(input){ input.value=''; input.focus(); }
+    try{ if(window.__track) window.__track('tool_use','map_chat_new',{}); }catch(e){}
+  }
+  var histEl=null;
+  function hideHistory(){ if(histEl){ histEl.hidden=true; drawer.classList.remove('amk-hist-open'); } }
+  function showHistory(){
+    if(busy||oppCtx) return;
+    if(!histEl){
+      histEl=document.createElement('div'); histEl.className='amk-hist'; histEl.setAttribute('data-testid','amk-history');
+      histEl.innerHTML='<div class="amk-hist-hd"><b>Your conversations</b><button type="button" class="amk-hist-x" aria-label="Close conversations">&times;</button></div><div class="amk-hist-list" role="list"></div>';
+      histEl.querySelector('.amk-hist-x').onclick=hideHistory;
+      var hd=drawer.querySelector('.amk-hd'); if(hd&&hd.nextSibling) drawer.insertBefore(histEl,hd.nextSibling); else drawer.appendChild(histEl);
+    }
+    histEl.hidden=false; drawer.classList.add('amk-hist-open'); loadHistory();
+  }
+  function histMsg(list,text,retry){ list.innerHTML=''; var p=document.createElement('div'); p.className='amk-hist-msg'; p.textContent=text; list.appendChild(p);
+    if(retry){ var b=document.createElement('button'); b.type='button'; b.className='amk-hist-retry'; b.textContent='Try again'; b.onclick=loadHistory; list.appendChild(b); } }
+  function loadHistory(){
+    var list=histEl.querySelector('.amk-hist-list'), em=email(); if(!tok()||!em){ histMsg(list,'Sign in to see your conversations.'); return; }
+    histMsg(list,'Loading your conversations...');
+    fetch('/api/app/chat-sessions?email='+encodeURIComponent(em),{headers:authHdrs()})
+      .then(function(r){ if(r.status===403) return {pro:true}; if(r.status===401) return {auth:true}; if(!r.ok) throw new Error('sessions '+r.status); return r.json(); })
+      .then(function(d){
+        if(d&&d.pro){ histMsg(list,'Saved conversations are part of Mindy Pro.'); return; }
+        if(d&&d.auth){ histMsg(list,'Please sign in again to see your conversations.'); return; }
+        if(!d||!Array.isArray(d.sessions)) throw new Error('shape');
+        if(!d.sessions.length){ histMsg(list,'No saved conversations yet.'); return; }
+        list.innerHTML='';
+        d.sessions.forEach(function(s){
+          if(!s||!UUID_RX.test(String(s.id||''))) return;
+          var row=document.createElement('div'); row.className='amk-hist-row'+(s.id===sessionId?' cur':''); row.setAttribute('role','listitem');
+          var open=document.createElement('button'); open.type='button'; open.className='amk-hist-item';
+          var t=document.createElement('b'); t.textContent=String(s.title||'Untitled').slice(0,120);
+          var m=document.createElement('span'); var dt=s.updated_at?new Date(s.updated_at):null; m.textContent=(dt&&!isNaN(dt.getTime()))?dt.toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}):'';
+          open.appendChild(t); open.appendChild(m); open.onclick=function(){ openConversation(s.id); };
+          var del=document.createElement('button'); del.type='button'; del.className='amk-hist-del'; del.setAttribute('aria-label','Delete conversation'); del.title='Delete conversation'; del.textContent='\u00d7';
+          del.onclick=function(){ confirmDelete(s.id,row); };
+          row.appendChild(open); row.appendChild(del); list.appendChild(row);
+        });
+      })
+      .catch(function(){ histMsg(list,"Couldn't load your conversations. Check your connection and try again.",true); });
+  }
+  function openConversation(sid){
+    if(busy) return;
+    var list=histEl.querySelector('.amk-hist-list'), em=email();
+    fetch('/api/app/chat-sessions?email='+encodeURIComponent(em)+'&sessionId='+encodeURIComponent(sid),{headers:authHdrs()})
+      .then(function(r){ if(!r.ok) throw new Error('session '+r.status); return r.json(); })
+      .then(function(d){
+        if(!d||!d.success||!Array.isArray(d.messages)) throw new Error('shape');
+        sessionId=sid; if(amkDrive) amkDrive.reset(); if(amkMyDocs) amkMyDocs.reset();
+        history=d.messages.filter(function(m){ return m&&(m.role==='user'||m.role==='assistant')&&typeof m.content==='string'; }).map(function(m){
+          var h={role:m.role,content:m.content}; var f=m.deliverables&&Array.isArray(m.deliverables.files)?m.deliverables.files:null; if(f&&f.length) h.files=f;
+          var r=m.market_report?savedReport({id:m.market_report.report_id,title:m.market_report.title}):null; if(r) h.report=r; if(m.role==='assistant'&&m.research_mode) h.tag=betaLabel(m.research_mode.label); return h; });
+        clearFollowups(); hideHistory(); renderConversation(history); saveView();
+        try{ if(window.__track) window.__track('tool_use','map_chat_reopen',{messages:history.length}); }catch(e){}
+      })
+      .catch(function(){ histMsg(list,"Couldn't open that conversation. Try again.",true); });
+  }
+  // Deleting a conversation is permanent, so the row asks first: "Delete this conversation? Delete / Cancel".
+  function confirmDelete(sid,row){
+    if(row.querySelector('.amk-hist-confirm')) return;
+    var c=document.createElement('div'); c.className='amk-hist-confirm'; c.setAttribute('role','group'); c.setAttribute('aria-label','Confirm delete');
+    var q=document.createElement('span'); q.textContent='Delete this conversation?';
+    var yes=document.createElement('button'); yes.type='button'; yes.className='amk-hist-yes'; yes.textContent='Delete';
+    var no=document.createElement('button'); no.type='button'; no.className='amk-hist-no'; no.textContent='Cancel';
+    yes.onclick=function(){ yes.disabled=true; deleteConversation(sid,row); };
+    no.onclick=function(){ if(c.parentNode) c.parentNode.removeChild(c); row.classList.remove('confirming'); };
+    c.appendChild(q); c.appendChild(yes); c.appendChild(no);
+    row.classList.add('confirming'); row.appendChild(c); no.focus();
+  }
+  function deleteConversation(sid,row){
+    var em=email();
+    fetch('/api/app/chat-sessions',{method:'DELETE',headers:Object.assign({'Content-Type':'application/json'},authHdrs()),body:JSON.stringify({email:em,sessionId:sid})})
+      .then(function(r){
+        if(!r.ok) throw new Error('delete '+r.status);
+        if(row.parentNode) row.parentNode.removeChild(row);
+        if(sid===sessionId){ sessionId=''; history=[]; saveView(); greet(); if(amkDrive) amkDrive.reset(); if(amkMyDocs) amkMyDocs.reset(); }
+        var list=histEl.querySelector('.amk-hist-list'); if(list&&!list.querySelector('.amk-hist-row')) histMsg(list,'No saved conversations yet.');
+      })
+      .catch(function(){ var y=row.querySelector('.amk-hist-yes'); if(y) y.disabled=false; var e=row.querySelector('.amk-hist-err'); if(!e){ e=document.createElement('span'); e.className='amk-hist-err'; e.setAttribute('role','alert'); row.appendChild(e); } e.textContent="Couldn't delete. Try again."; });
+  }
+  // Public opener (does NOT auto-send). An explicit question (typed in the search bar, then "Ask") goes into the
+  // box as the customer's own words. What is sent = what is in the box (map filters are not injected).
+  // A later open without a seed clears the box only if it still holds the text the opener itself put there
+  // (openerSeed); a draft the customer typed is kept.
+  var openerSeed='';
   window.openAskMindy=function(seed){
+    leaveCard();
     var q=(seed!=null?String(seed):'').trim();
-    if(!q){ var c=viewCtx(); if(c&&c.q)q=String(c.q).trim(); }
-    if(q&&input)input.value=q;
+    if(input){
+      if(q){ input.value=q; openerSeed=q; input.placeholder=viewPlaceholder; }
+      else {
+        if(openerSeed&&input.value===openerSeed) input.value='';
+        openerSeed='';
+        var c=viewCtx(), vq=(c&&c.q)?String(c.q).trim():''; input.placeholder=vq?('Ask about \\u201c'+vq+'\\u201d\\u2026'):viewPlaceholder;
+      }
+    }
     setOpen(true);
   };
   var x=document.getElementById('amkX'); if(x)x.onclick=function(){ setOpen(false); };
-  ov.onclick=function(){ setOpen(false); };
-  document.addEventListener('keydown',function(e){ if(e.key==='Escape'&&drawer.classList.contains('show'))setOpen(false); });
+  (function(){
+    var hd=drawer.querySelector('.amk-hd'); if(!hd) return;
+    var tools=document.createElement('div'); tools.className='amk-hd-tools';
+    tools.innerHTML='<button type="button" class="amk-tool" data-testid="amk-history-btn">History</button><button type="button" class="amk-tool" data-testid="amk-new-chat">New chat</button>';
+    tools.children[0].onclick=function(){ if(histEl&&!histEl.hidden) hideHistory(); else showHistory(); };
+    tools.children[1].onclick=newChat;
+    hd.insertBefore(tools,x||null);
+  })();
+  // While Google's file picker is open (drawer Drive control), a click or Esc belongs to the picker: it never closes the
+  // drawer (production 2026-11-28: the first click in the picker closed Ask Mindy).
+  ov.onclick=function(){ if(drivePickerShowing()) return; setOpen(false); };
+  document.addEventListener('keydown',function(e){ if(e.key==='Escape'&&drawer.classList.contains('show')){ if(drivePickerShowing()) return; if(repIsOpen()){ repHide(true); return; } setOpen(false); } });
   // Auto-grow the textarea + Enter-to-send (Shift+Enter = newline).
   if(input){ input.addEventListener('input',function(){ input.style.height='auto'; input.style.height=Math.min(input.scrollHeight,120)+'px'; });
     input.addEventListener('keydown',function(e){ if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); ask(input.value); } }); }
   if(send)send.onclick=function(){ ask(input?input.value:''); };
-  function addMsg(role, text){ var d=document.createElement('div'); d.className='amk-msg '+(role==='user'?'u':'a'); d.innerHTML=(role==='user')?esc(text):('<div class="bub"></div>'); if(role!=='user')d.querySelector('.bub').textContent=text||''; body.appendChild(d); body.scrollTop=body.scrollHeight; return d; }
+  // Attach a document to THIS conversation, saved privately to the Vault (POST /api/app/chat/documents).
+  // Shown only when the SERVER says this signed-in account may upload (/api/app/vault/doc-access —
+  // global flag or the controlled-test allowlist); never a page-baked flag. Free. A refused file
+  // (CUI/classified/too large) shows the server reason.
+  // Uploads carry the active workspace exactly like the drawer's chat requests (withWorkspace), so a coach
+  // working as a client files into the CLIENT's Vault and the drawer's answers read the same scope. An
+  // unconfirmed workspace is refused by the server (409), never filed in the coach's own Vault.
+  var amkDocs=null;
+  function buildAttach(){
+    var foot=drawer.querySelector('.amk-foot'); if(!foot)return;
+    var row=document.createElement('div'); row.className='amk-attach'; row.setAttribute('data-testid','amk-attach');
+    row.innerHTML='<div class="amk-docs"></div><div class="amk-attach-bar"><input type="file" accept=".pdf,.docx,.txt,.xlsx,.xls,.csv" hidden><button type="button" class="amk-clip">Attach</button><span class="amk-priv">Saved privately</span></div><div class="amk-attach-err" role="alert"></div>';
+    foot.insertBefore(row, foot.firstChild);
+    var fileIn=row.querySelector('input'), clip=row.querySelector('.amk-clip'), docsEl=row.querySelector('.amk-docs'), errEl=row.querySelector('.amk-attach-err');
+    function uuid(){ try{ if(window.crypto&&crypto.randomUUID) return crypto.randomUUID(); }catch(e){} var h='0123456789abcdef',x=''; for(var i=0;i<32;i++){ x+=h.charAt(Math.floor(Math.random()*16)); } return x.slice(0,8)+'-'+x.slice(8,12)+'-4'+x.slice(13,16)+'-8'+x.slice(17,20)+'-'+x.slice(20,32); }
+    function hdrs(){ return withWorkspace({'x-mi-auth-token':tok()||'','x-user-email':email()}); }
+    function url(extra){ return '/api/app/chat/documents?email='+encodeURIComponent(email())+'&session_id='+encodeURIComponent(sessionId)+(extra||''); }
+    function chip(d){ var c=document.createElement('span'); c.className='amk-doc'; c.setAttribute('data-testid','amk-doc'); var n=document.createElement('span'); n.textContent=d.filename; c.appendChild(n);
+      var x=document.createElement('button'); x.type='button'; x.setAttribute('aria-label','Remove '+d.filename); x.textContent='×'; x.onclick=function(){ removeDoc(d.id,c); }; c.appendChild(x); docsEl.appendChild(c); }
+    function removeDoc(id,el){ errEl.textContent=''; fetch(url('&id='+encodeURIComponent(id)),{method:'DELETE',headers:hdrs()}).then(function(r){ if(r.ok){ if(el.parentNode) el.parentNode.removeChild(el); } else errEl.textContent='Could not remove that file. Try again.'; },function(){ errEl.textContent='Could not remove that file. Try again.'; }); }
+    function reload(){ docsEl.innerHTML=''; errEl.textContent=''; if(!sessionId||!tok()||!email())return; var sid=sessionId;
+      fetch(url(),{headers:hdrs()}).then(function(r){ return r.ok?r.json():null; },function(){ return null; }).then(function(d){ if(sid!==sessionId||!d||!d.documents)return; for(var i=0;i<d.documents.length;i++) chip(d.documents[i]); }); }
+    clip.onclick=function(){ if(!tok()||!email()){ if(window.openSignInModal) window.openSignInModal('attach a document',function(){}); return; } fileIn.click(); };
+    fileIn.onchange=function(){ var f=fileIn.files&&fileIn.files[0]; if(!f)return; errEl.textContent='';
+      if(f.size>4*1024*1024){ errEl.textContent='Files can be up to 4 MB here. Larger files can be added from the Vault.'; fileIn.value=''; return; }
+      if(!sessionId) sessionId=uuid();
+      var fd=new FormData(); fd.append('file',f); clip.disabled=true; clip.textContent='Attaching…';
+      fetch(url(),{method:'POST',headers:hdrs(),body:fd})
+        .then(function(r){ return r.json().then(function(d){ return {ok:r.ok,d:d}; },function(){ return {ok:false,d:{}}; }); })
+        .then(function(res){ if(res.ok&&res.d&&res.d.success&&res.d.document) chip(res.d.document); else errEl.textContent=(res.d&&(res.d.message||res.d.error))||'The file could not be attached. Nothing was saved.'; },
+              function(){ errEl.textContent='The file could not be attached. Nothing was saved. Try again.'; })
+        .then(function(){ clip.disabled=false; clip.textContent='Attach'; fileIn.value=''; });
+    };
+    amkDocs={reload:reload};
+  }
+  // ── USE A FILE FROM MY DOCUMENTS (Eric, 2026-11-28: he could not find his documents inside Ask Mindy). Same gate as
+  // Attach (the server's doc-access "uploads"). Lists the acting scope's Vault documents from the existing list route
+  // (GET /api/app/vault, workspace headers like every drawer call); a pick is a removable chip and its id rides with
+  // each question as vaultDocuments (the server reads it for the acting-scope owner). Picks belong to THIS
+  // conversation, are never stored in the browser, and card chat never sends them. Nothing is fetched until opened.
+  var amkMyDocs=null, MYDOCS_MAX=5, MYDOCS_KIND={company:'Your file',reference:'Attached in chat',generated:'Made by Mindy'};
+  function buildMyDocs(){
+    var foot=drawer.querySelector('.amk-foot'); if(!foot||amkMyDocs) return;
+    var row=document.createElement('div'); row.className='amk-mydocs'; row.setAttribute('data-testid','amk-mydocs');
+    row.innerHTML='<div class="amk-mydocs-files"></div><div class="amk-drive-bar"><button type="button" class="amk-clip" data-testid="amk-mydocs-open" aria-expanded="false">My Documents</button></div><div class="amk-drive-menu" role="menu" data-testid="amk-mydocs-menu" hidden></div><div class="amk-drive-msg" role="status"></div>';
+    var inRow=foot.querySelector('.amk-in'); foot.insertBefore(row,inRow||null);
+    var filesEl=row.querySelector('.amk-mydocs-files'), btn=row.querySelector('[data-testid="amk-mydocs-open"]'), menu=row.querySelector('.amk-drive-menu'), msg=row.querySelector('.amk-drive-msg');
+    var picked=[], docs=null, loading=false;
+    function say(t){ msg.textContent=t||''; }
+    function paint(){ filesEl.innerHTML=''; picked.forEach(function(p){ var c=document.createElement('span'); c.className='amk-doc'; c.setAttribute('data-testid','amk-mydocs-chip');
+      var n=document.createElement('span'); n.textContent=p.name; n.title=p.name; c.appendChild(n);
+      var x=document.createElement('button'); x.type='button'; x.setAttribute('aria-label','Remove '+p.name); x.textContent='×'; x.onclick=function(){ picked=picked.filter(function(o){ return o!==p; }); paint(); }; c.appendChild(x); filesEl.appendChild(c); }); }
+    function close(){ menu.hidden=true; btn.setAttribute('aria-expanded','false'); }
+    function failed(){ menu.innerHTML=''; close(); say('');
+      var t=document.createElement('span'); t.textContent='Your documents could not be loaded here. '; msg.appendChild(t);
+      var a=document.createElement('a'); a.href='/app?panel=vault&section=documents'; a.target='_blank'; a.rel='noopener'; a.textContent='Open My Documents'; a.setAttribute('data-testid','amk-mydocs-fallback'); msg.appendChild(a); }
+    function paintMenu(){ menu.innerHTML='';
+      if(loading){ var l=document.createElement('div'); l.className='amk-drive-item'; l.textContent='Loading your documents…'; menu.appendChild(l); return; }
+      if(!docs||!docs.length){ var e=document.createElement('div'); e.className='amk-drive-item'; e.textContent='No documents yet. Use Attach to add one.'; menu.appendChild(e); return; }
+      docs.forEach(function(d){ var b=document.createElement('button'); b.type='button'; b.className='amk-drive-item'; b.setAttribute('role','menuitem'); b.setAttribute('data-testid','amk-mydocs-item');
+        var n=document.createElement('span'); n.style.display='block'; n.textContent=d.original_filename; b.appendChild(n);
+        var k=document.createElement('span'); k.style.cssText='display:block;font-size:11px;color:#6b7787'; k.textContent=(MYDOCS_KIND[d.doc_class||'company']||'Your file')+(d.version&&d.version>1?' · version '+d.version:''); b.appendChild(k);
+        b.onclick=function(){ close(); for(var i=0;i<picked.length;i++){ if(picked[i].id===d.id) return; } picked.push({id:d.id,name:d.original_filename}); if(picked.length>MYDOCS_MAX) picked=picked.slice(-MYDOCS_MAX); paint(); };
+        menu.appendChild(b); }); }
+    function load(){ loading=true; paintMenu();
+      fetch('/api/app/vault?email='+encodeURIComponent(email()),{headers:withWorkspace({'x-mi-auth-token':tok()||'','x-user-email':email()})})
+        .then(function(r){ return r.ok?r.json():null; },function(){ return null; })
+        .then(function(j){ loading=false; if(!j||!Array.isArray(j.documents)){ docs=null; failed(); return; }
+          docs=j.documents.filter(function(d){ return d&&d.id&&d.original_filename; }); if(!menu.hidden) paintMenu(); },function(){ loading=false; failed(); }); }
+    btn.onclick=function(){ say(''); if(menu.hidden){ menu.hidden=false; btn.setAttribute('aria-expanded','true'); if(docs===null&&!loading) load(); else paintMenu(); } else close(); };
+    amkMyDocs={
+      ids:function(){ return oppCtx?[]:picked.map(function(p){ return p.id; }); },
+      reset:function(){ picked=[]; paint(); say(''); close(); }
+    };
+  }
+  // The capability check must never break the drawer: any error (thrown or rejected) just shows no row.
+  if(drawer && tok() && email()){
+    try{
+      fetch('/api/app/vault/doc-access?email='+encodeURIComponent(email()),{headers:{'x-mi-auth-token':tok()||'','x-user-email':email()}})
+        .then(function(r){ return r.ok?r.json():null; },function(){ return null; })
+        .then(function(d){ if(d && d.uploads===true && !amkDocs) buildAttach(); if(d && d.uploads===true && !amkMyDocs) buildMyDocs(); },function(){});
+    }catch(e){}
+  }
+  // ── GOOGLE DRIVE / ONEDRIVE in the drawer (CONNECTED_APPS, Eric 2026-11-28). The same server routes, signed file
+  // handles and 24-hour handle rule as Ask Mindy in the app (src/components/app/chat/ConnectedFiles.tsx). Shown only
+  // when the server says connected files are on for this account (/api/app/chat/capabilities → connected_files) and
+  // GET /api/app/connected-apps lists an account that is already
+  // connected (connecting a first account and disconnecting stay in Ask Mindy in the app). A grant that cannot read files
+  // is reconnected HERE (POST /start, the access note first, then the provider; it returns to the Map). Picks become
+  // removable chips and ride with each question as connectedFiles handles; they belong to THIS conversation (a new
+  // chat or a reopened one starts empty) and are never stored in the browser. Card chat never sends them.
+  var amkDrive=null, drivePickerOpen=false;
+  // The guard holds only while Google's dialog is actually on screen: if the Picker closes without a PICKED or CANCEL
+  // callback (an error, a closed sign-in popup), the overlay and Esc work again at once (Agent 4 review of #2600).
+  function drivePickerShowing(){
+    if(!drivePickerOpen) return false;
+    var d=document.querySelector('.picker-dialog,.picker.modal-dialog');
+    if(d&&d.isConnected!==false&&d.style.display!=='none'&&d.style.visibility!=='hidden') return true;
+    drivePickerOpen=false; return false;
+  }
+  window.addEventListener('focus',function(){ drivePickerShowing(); });
+  var DRIVE_LABEL={google:'Google Drive',microsoft:'OneDrive'};
+  var DRIVE_FILE_SCOPE={google:'https://www.googleapis.com/auth/drive.file',microsoft:'files.read'};
+  var DRIVE_PICK_ERR={unsupported_type:'Mindy can read PDF, Word, Excel, text, Google Docs and Google Sheets files.',too_large:'That file is larger than 15 MB.',reauth_needed:'Please reconnect this account, then pick the file again.',picker_not_configured:'The Google file picker is not set up yet.',file_permission_needed:'Mindy does not have permission to open files in this account. Choose "Reconnect to allow file access" in this menu.',no_access:'Mindy does not have permission to open files in this account. Choose "Reconnect to allow file access" in this menu.'};
+  var DRIVE_MIME=['application/pdf','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','application/vnd.ms-excel','text/plain','application/vnd.google-apps.document','application/vnd.google-apps.spreadsheet'].join(',');
+  // Known to lack file access only when the provider LISTED its scopes (an empty list is unknown, never a block).
+  function driveLacksFile(c){ var g=c&&c.granted_scopes; if(!g||!g.length) return false; var want=DRIVE_FILE_SCOPE[c.provider];
+    for(var i=0;i<g.length;i++){ if(String(g[i]).replace(/^https:\\/\\/graph\\.microsoft\\.com\\//i,'').toLowerCase()===want) return false; } return true; }
+  var drivePickerLoad=null;
+  function driveLoadPicker(){ if(drivePickerLoad) return drivePickerLoad;
+    drivePickerLoad=new Promise(function(res,rej){ function done(){ window.gapi.load('picker',function(){ res(); }); }
+      if(window.gapi){ done(); return; } var s=document.createElement('script'); s.src='https://apis.google.com/js/api.js'; s.async=true; s.onload=done; s.onerror=function(){ drivePickerLoad=null; rej(new Error('picker_script')); }; document.head.appendChild(s); });
+    return drivePickerLoad; }
+  // Google's Picker renders its own dialog in the page with a low z-index: lift it above the drawer (2601) and its
+  // overlay (2600). The CSS rule is the fix; this one pass right after setVisible (which builds the dialog) is a backstop.
+  function driveRaisePicker(){ var els=document.querySelectorAll('.picker-dialog-bg,.picker-dialog,.picker.modal-dialog');
+    for(var i=0;i<els.length;i++){ els[i].style.zIndex=String(/bg/.test(els[i].className)?2700:2701); } }
+  function buildDrive(conns){
+    var foot=drawer.querySelector('.amk-foot'); if(!foot||amkDrive) return;
+    var row=document.createElement('div'); row.className='amk-drive'; row.setAttribute('data-testid','amk-drive');
+    row.innerHTML='<div class="amk-drive-files"></div><div class="amk-drive-bar"><button type="button" class="amk-clip amk-drive-btn" data-testid="amk-drive-open" aria-expanded="false">Drive or OneDrive</button></div><div class="amk-drive-menu" role="menu" hidden></div><div class="amk-drive-consent" data-testid="amk-drive-consent" hidden></div><div class="amk-drive-od" hidden></div><div class="amk-drive-msg" role="status"></div>';
+    var inRow=foot.querySelector('.amk-in'); foot.insertBefore(row,inRow||null);
+    var filesEl=row.querySelector('.amk-drive-files'), btn=row.querySelector('.amk-drive-btn'), menu=row.querySelector('.amk-drive-menu'), od=row.querySelector('.amk-drive-od'), consent=row.querySelector('.amk-drive-consent'), msg=row.querySelector('.amk-drive-msg');
+    var files=[], noAccess={}, working=false;
+    function hdrs(){ return withWorkspace({'Content-Type':'application/json','x-mi-auth-token':tok()||'','x-user-email':email()}); }
+    function post(path,body){ body.email=email(); return fetch(path,{method:'POST',headers:hdrs(),body:JSON.stringify(body)}).then(function(r){ return r.json().then(function(j){ return {ok:r.ok,j:j||{}}; },function(){ return {ok:r.ok,j:{}}; }); }); }
+    function say(t){ msg.textContent=t||''; }
+    function paint(){ filesEl.innerHTML=''; files.forEach(function(f){ var c=document.createElement('span'); c.className='amk-doc'; c.setAttribute('data-testid','amk-drive-file');
+      var n=document.createElement('span'); n.textContent=f.name; n.title=f.name+' ('+DRIVE_LABEL[f.provider]+')'; c.appendChild(n);
+      var x=document.createElement('button'); x.type='button'; x.setAttribute('aria-label','Remove '+f.name); x.textContent='×'; x.onclick=function(){ files=files.filter(function(o){ return o!==f; }); paint(); }; c.appendChild(x); filesEl.appendChild(c); }); }
+    function addFile(f){ for(var i=0;i<files.length;i++){ if(files[i].handle===f.handle) return; } files.push(f); if(files.length>5) files=files.slice(-5); paint(); }
+    function closeMenu(){ menu.hidden=true; btn.setAttribute('aria-expanded','false'); }
+    function item(text,fn,testid){ var b=document.createElement('button'); b.type='button'; b.className='amk-drive-item'; b.setAttribute('role','menuitem'); if(testid) b.setAttribute('data-testid',testid); b.textContent=text; b.onclick=function(){ closeMenu(); fn(); }; menu.appendChild(b); }
+    // Reconnect for file access (the #2555 rule: never a raw provider 403 page). The server's access note is shown BEFORE
+    // leaving Mindy; the customer chooses to continue. The provider returns to this Map page.
+    function reconnect(c){ busyOn(true); say('');
+      post('/api/app/connected-apps/start',{provider:c.provider,capabilities:['file'],returnTo:location.pathname+location.search}).then(function(r){
+        if(!r.ok||!r.j.authorize_url){ say('Reconnecting is not available right now. Please try again.'); return; }
+        consent.hidden=false; consent.innerHTML='<p></p><div class="amk-drive-consent-bar"><button type="button" class="amk-clip" data-testid="amk-drive-continue"></button><button type="button" class="amk-clip" data-testid="amk-drive-cancel">Cancel</button></div>';
+        consent.querySelector('p').textContent=r.j.access_note||'';
+        var go=consent.querySelector('[data-testid="amk-drive-continue"]'); go.textContent='Continue to '+(c.provider==='google'?'Google':'Microsoft');
+        go.onclick=function(){ location.assign(r.j.authorize_url); };
+        consent.querySelector('[data-testid="amk-drive-cancel"]').onclick=function(){ consent.hidden=true; consent.innerHTML=''; };
+      },function(){ say('Reconnecting is not available right now. Please try again.'); }).then(function(){ busyOn(false); }); }
+    function paintMenu(){ menu.innerHTML=''; conns.forEach(function(c){
+        if(c.status==='reauth_needed'||noAccess[c.id]||driveLacksFile(c)) item('Reconnect '+DRIVE_LABEL[c.provider]+' to allow file access ('+c.connected_email+')',function(){ reconnect(c); },'amk-drive-reconnect');
+        else if(c.provider==='google') item('Pick from Google Drive ('+c.connected_email+')',function(){ pickGoogle(c); },'amk-drive-pick-google');
+        else item('Pick from OneDrive ('+c.connected_email+')',function(){ openOneDrive(c); },'amk-drive-pick-onedrive'); }); }
+    btn.onclick=function(){ if(working) return; say(''); if(menu.hidden){ paintMenu(); menu.hidden=false; btn.setAttribute('aria-expanded','true'); } else closeMenu(); };
+    function refused(c,err){ if(err==='file_permission_needed'||err==='no_access') noAccess[c.id]=1; }
+    function busyOn(on){ working=on; btn.disabled=on; btn.textContent=on?'Opening…':'Drive or OneDrive'; }
+    function pickGoogle(c){ busyOn(true);
+      post('/api/app/connected-apps/picker-token',{connection_id:c.id}).then(function(t){
+        if(!t.ok){ refused(c,t.j.error); say(DRIVE_PICK_ERR[t.j.error]||'The file picker could not open.'); return; }
+        return driveLoadPicker().then(function(){ var g=window.google.picker;
+          var view=new g.DocsView(g.ViewId.DOCS).setIncludeFolders(false).setMimeTypes(DRIVE_MIME);
+          var picker=new g.PickerBuilder().addView(view).setOAuthToken(t.j.access_token).setDeveloperKey(t.j.developer_key).setAppId(t.j.app_id).setTitle('Pick a file for Mindy to read')
+            .setCallback(function(data){ var act=data[g.Response.ACTION];
+              if(act===g.Action.PICKED||act===g.Action.CANCEL||act==='error'||(g.Action.ERROR&&act===g.Action.ERROR)) drivePickerOpen=false;
+              if(act!==g.Action.PICKED) return; var d=data[g.Response.DOCUMENTS]&&data[g.Response.DOCUMENTS][0]; if(!d) return;
+              select(c,d[g.Document.ID],'google'); }).build();
+          drivePickerOpen=true; picker.setVisible(true); driveRaisePicker(); });
+      }).catch(function(){ say('The file picker could not open.'); }).then(function(){ busyOn(false); }); }
+    function select(c,fileId,provider){ busyOn(true);
+      return post('/api/app/connected-apps/selections',{connection_id:c.id,file_id:fileId}).then(function(s){
+        if(!s.ok||!s.j.file_handle){ refused(c,s.j.error); say(DRIVE_PICK_ERR[s.j.error]||'That file could not be used.'); return false; }
+        addFile({handle:s.j.file_handle,name:(s.j.file&&s.j.file.name)||'file',provider:provider}); return true;
+      },function(){ say('That file could not be used.'); return false; }).then(function(ok){ busyOn(false); return ok; }); }
+    // OneDrive: Mindy's own chooser over the existing grant, server-side (POST /browse); no Microsoft token in the page.
+    function openOneDrive(c){
+      var path=[{id:null,name:'My files'}], q='';
+      od.hidden=false; od.innerHTML='<div class="amk-od-hd"><span></span><button type="button" class="amk-od-x" aria-label="Close">×</button></div><form class="amk-od-q"><input type="search" maxlength="100" placeholder="Search your OneDrive by file name" aria-label="Search your OneDrive"></form><div class="amk-od-path"></div><div class="amk-od-list" data-testid="amk-od-list"></div><div class="amk-od-err" role="status"></div>';
+      od.setAttribute('role','dialog'); od.setAttribute('aria-label','Pick a file from OneDrive');
+      od.querySelector('.amk-od-hd span').textContent='OneDrive ('+c.connected_email+')';
+      var list=od.querySelector('.amk-od-list'), err=od.querySelector('.amk-od-err'), crumbs=od.querySelector('.amk-od-path'), qIn=od.querySelector('input');
+      function close(){ od.hidden=true; od.innerHTML=''; }
+      od.querySelector('.amk-od-x').onclick=close;
+      od.querySelector('form').onsubmit=function(e){ e.preventDefault(); q=String(qIn.value||'').trim(); load(); };
+      function paintPath(){ crumbs.innerHTML=''; if(q) return; path.forEach(function(p,i){ var b=document.createElement('button'); b.type='button'; b.textContent=(i?'› ':'')+p.name; b.disabled=i===path.length-1; b.onclick=function(){ path=path.slice(0,i+1); load(); }; crumbs.appendChild(b); }); }
+      function load(){ var folder=path[path.length-1]; list.textContent='Loading…'; err.textContent=''; paintPath();
+        var body=q?{connection_id:c.id,q:q}:(folder.id?{connection_id:c.id,folder_id:folder.id}:{connection_id:c.id});
+        post('/api/app/connected-apps/browse',body).then(function(r){ list.innerHTML='';
+          if(!r.ok){ refused(c,r.j.error); if(r.j.error==='file_permission_needed'||r.j.error==='no_access'){ close(); say(DRIVE_PICK_ERR.file_permission_needed); return; } err.textContent=DRIVE_PICK_ERR[r.j.error]||'OneDrive did not respond. Please try again.'; return; }
+          var items=r.j.items||[]; if(!items.length){ list.textContent=q?'No readable files match that name.':'No folders or readable files here.'; return; }
+          items.forEach(function(e){ var b=document.createElement('button'); b.type='button'; b.className='amk-od-item'; b.setAttribute('data-kind',e.kind); b.textContent=(e.kind==='folder'?'▸ ':'')+e.name;
+            b.onclick=function(){ if(e.kind==='folder'){ q=''; qIn.value=''; path.push({id:e.id,name:e.name}); load(); } else { select(c,e.id,'microsoft').then(function(ok){ if(ok) close(); else if(noAccess[c.id]) close(); }); } };
+            list.appendChild(b); });
+        },function(){ list.innerHTML=''; err.textContent='OneDrive did not respond. Please try again.'; }); }
+      load(); }
+    amkDrive={
+      // Handles for one question (never in card chat).
+      handles:function(){ return oppCtx?[]:files.map(function(f){ return f.handle; }); },
+      // A new or reopened conversation starts without picks (the same rule as Ask Mindy in the app).
+      reset:function(){ files=[]; paint(); say(''); closeMenu(); od.hidden=true; od.innerHTML=''; consent.hidden=true; consent.innerHTML=''; }
+    };
+  }
+  function loadDrive(){
+    try{
+      fetch('/api/app/connected-apps?email='+encodeURIComponent(email()),{headers:withWorkspace({'x-mi-auth-token':tok()||'','x-user-email':email()})})
+        .then(function(r){ return r.ok?r.json():null; },function(){ return null; })
+        .then(function(d){ var c=d&&Array.isArray(d.connections)?d.connections.filter(function(x){ return x&&(x.status==='connected'||x.status==='reauth_needed')&&(x.provider==='google'||x.provider==='microsoft'); }):[];
+          if(c.length&&!amkDrive) buildDrive(c); },function(){});
+    }catch(e){}
+  }
+  // Pasted screenshots (view mode only): shown only when the SERVER says it will read them for this account
+  // (/api/app/chat/capabilities). Each image is redrawn on a canvas (longest edge 1568 px) and re-encoded, so no
+  // EXIF/GPS metadata is sent. They ride on ONE question as images:[{media_type,data}] and are never kept: not in
+  // history, sessionStorage, localStorage, a retry or the Vault. The transcript keeps only "[screenshot attached]".
+  var amkShots=null, SHOT_MAX=3, SHOT_BYTES=3.5*1024*1024, SHOT_EDGE=1568, SHOT_TYPES={'image/png':1,'image/jpeg':1,'image/webp':1};
+  var SHOT_DEFAULT='Who or what is in this screenshot? Research it for me.';
+  var SHOT_MSG={type:'Mindy can read PNG, JPEG or WebP screenshots. That file is not one.',count:'You can attach up to 3 screenshots to one message.',size:'That screenshot is too large to send. Try a smaller capture.',unreadable:'Mindy could not open that image. Try taking the screenshot again.',server:'Mindy could not read that screenshot. Your message is still here. Remove the screenshot or try another one.',total:'These screenshots are too large to send together. Remove one, or try smaller captures.'};
+  function shotMarker(n){ return n===1?'[screenshot attached]':('['+n+' screenshots attached]'); }
+  function shotDecode(f){ return new Promise(function(res,rej){
+    if(typeof createImageBitmap==='function'){ createImageBitmap(f).then(function(b){ res({w:b.width,h:b.height,src:b,done:function(){ try{ b.close(); }catch(e){} }}); },rej); return; }
+    var u=URL.createObjectURL(f), im=new Image(); im.onload=function(){ res({w:im.naturalWidth,h:im.naturalHeight,src:im,done:function(){ URL.revokeObjectURL(u); }}); }; im.onerror=function(){ URL.revokeObjectURL(u); rej(new Error('decode')); }; im.src=u; }); }
+  function shotEncode(cv,type,q){ return new Promise(function(res){ try{ cv.toBlob(function(b){ res(b); },type,q); }catch(e){ res(null); } }); }
+  function shotB64(blob){ return new Promise(function(res,rej){ var fr=new FileReader(); fr.onload=function(){ var s=String(fr.result||''); res(s.slice(s.indexOf(',')+1)); }; fr.onerror=rej; fr.readAsDataURL(blob); }); }
+  // Each image aims for <= 900 KB so three stay well under the route's ~4 MB base64 total (Vercel body limit): PNG
+  // first for a PNG source, then JPEG 0.82 to 0.52, then a smaller edge (1280, 1024).
+  var SHOT_TARGET=900*1024, SHOT_TOTAL_B64=3800000, SHOT_EDGES=[SHOT_EDGE,1280,1024], SHOT_QS=[0.82,0.72,0.62,0.52];
+  function shotPrepare(f){
+    if(!SHOT_TYPES[f.type]) return Promise.resolve({err:'type'});
+    return shotDecode(f).then(function(img){
+      var L=Math.max(img.w,img.h); if(!L){ img.done(); return {err:'unreadable'}; }
+      var cv=document.createElement('canvas'), cx=cv.getContext('2d'); if(!cx){ img.done(); return {err:'unreadable'}; }
+      var plan=[];
+      SHOT_EDGES.forEach(function(edge,ei){ if(ei>0&&L<=SHOT_EDGES[ei-1]) return;
+        if(f.type==='image/png') plan.push({edge:edge,type:'image/png'});
+        SHOT_QS.forEach(function(q){ plan.push({edge:edge,type:'image/jpeg',q:q}); }); });
+      var drawnEdge=0, any=false;
+      function attempt(i){
+        if(i>=plan.length){ img.done(); return Promise.resolve({err:any?'size':'unreadable'}); }
+        var st=plan[i];
+        if(st.edge!==drawnEdge){ var w=img.w, h=img.h; if(L>st.edge){ var s=st.edge/L; w=Math.max(1,Math.round(w*s)); h=Math.max(1,Math.round(h*s)); }
+          cv.width=w; cv.height=h; cx.drawImage(img.src,0,0,w,h); drawnEdge=st.edge; }
+        return shotEncode(cv,st.type,st.q).then(function(b){
+          if(!b) return attempt(i+1); any=true;
+          if(b.size>SHOT_TARGET) return attempt(i+1);
+          img.done();
+          return shotB64(b).then(function(d){ return {shot:{media_type:st.type,data:d,url:URL.createObjectURL(b)}}; });
+        });
+      }
+      return attempt(0);
+    },function(){ return {err:'unreadable'}; });
+  }
+  function buildShots(){
+    var foot=drawer.querySelector('.amk-foot'); if(!foot||amkShots)return;
+    var row=document.createElement('div'); row.className='amk-shots'; row.setAttribute('data-testid','amk-shots');
+    row.innerHTML='<div class="amk-shot-list" aria-label="Attached screenshots"></div><div class="amk-shot-note" role="status"></div>';
+    var inRow=foot.querySelector('.amk-in'); foot.insertBefore(row,inRow||null);
+    var list=row.querySelector('.amk-shot-list'), note=row.querySelector('.amk-shot-note'), shots=[];
+    function paintShots(){ list.innerHTML=''; shots.forEach(function(s,i){ var c=document.createElement('span'); c.className='amk-shot';
+      var im=document.createElement('img'); im.src=s.url; im.alt='Screenshot '+(i+1); c.appendChild(im);
+      var x=document.createElement('button'); x.type='button'; x.setAttribute('data-testid','amk-shot-remove'); x.setAttribute('aria-label','Remove screenshot '+(i+1)); x.textContent='x';
+      x.onclick=function(){ if(busy){ note.textContent=''; return; } URL.revokeObjectURL(s.url); shots=shots.filter(function(o){ return o!==s; }); note.textContent=''; paintShots(); }; c.appendChild(x); list.appendChild(c); }); }
+    function add(dt){
+      var raw=[], items=dt&&dt.items?Array.prototype.slice.call(dt.items):[];
+      if(items.length){ items.forEach(function(it){ if(it.kind==='file'){ var f=it.getAsFile(); if(f) raw.push(f); } }); }
+      else if(dt&&dt.files){ raw=Array.prototype.slice.call(dt.files); }
+      if(!raw.length) return false;
+      var ok=raw.filter(function(f){ return !!SHOT_TYPES[f.type]; });
+      note.textContent=(ok.length<raw.length)?SHOT_MSG.type:'';
+      var room=SHOT_MAX-shots.length; if(room<=0){ note.textContent=SHOT_MSG.count; return true; }
+      if(ok.length>room) note.textContent=SHOT_MSG.count;
+      ok.slice(0,room).reduce(function(p,f){ return p.then(function(){ return shotPrepare(f).then(function(r){
+        if(r.err){ note.textContent=SHOT_MSG[r.err]; return; }
+        if(shots.length>=SHOT_MAX){ URL.revokeObjectURL(r.shot.url); return; }
+        shots.push(r.shot); paintShots(); }); }); },Promise.resolve());
+      return true;
+    }
+    if(input) input.addEventListener('paste',function(e){ if(busy||oppCtx)return; var cd=e.clipboardData; var has=cd&&cd.items&&Array.prototype.some.call(cd.items,function(i){ return i.kind==='file'; }); if(!has)return; e.preventDefault(); add(cd); });
+    foot.addEventListener('dragover',function(e){ if(oppCtx)return; var t=e.dataTransfer&&e.dataTransfer.types; if(t&&Array.prototype.indexOf.call(t,'Files')>=0) e.preventDefault(); });
+    foot.addEventListener('drop',function(e){ if(busy||oppCtx||!e.dataTransfer||!e.dataTransfer.files||!e.dataTransfer.files.length)return; e.preventDefault(); add(e.dataTransfer); });
+    if(input&&!oppCtx) input.placeholder='Ask Mindy, or paste a screenshot';
+    amkShots={
+      count:function(){ return oppCtx?0:shots.length; },
+      fits:function(){ var n=0; shots.forEach(function(x){ n+=x.data.length; }); return n<=SHOT_TOTAL_B64; },
+      tooBig:function(){ note.textContent=SHOT_MSG.total; },
+      // Hand the screenshots to one question: off the composer at once.
+      take:function(){ if(oppCtx) return []; var t=shots; shots=[]; note.textContent=''; paintShots(); return t; },
+      // The server's refusal message is customer-safe by contract (400/413/415 JSON {error, message}); ours if absent.
+      restore:function(t,msg){ shots=t.slice(0,SHOT_MAX); note.textContent=msg||SHOT_MSG.server; paintShots(); },
+      release:function(t){ t.forEach(function(s){ URL.revokeObjectURL(s.url); }); }
+    };
+  }
+  if(drawer && tok() && email()){
+    try{
+      fetch('/api/app/chat/capabilities?email='+encodeURIComponent(email()),{headers:{'x-mi-auth-token':tok()||'','x-user-email':email()}})
+        .then(function(r){ return r.ok?r.json():null; },function(){ return null; })
+        .then(function(d){ if(d && d.screenshots===true) buildShots(); if(d && d.actions===true) actionsOn=true; if(d && d.connected_files===true) loadDrive(); },function(){});
+    }catch(e){}
+  }
+  // ── ASK MINDY CONTROLS THE MAP (beta). The server proposes {type:'action', id, name, args} on the chat stream; this
+  // runs it through the function behind today's button and shows what changed with one-click Undo. Only when the
+  // SERVER says actions are on for this account (/api/app/chat/capabilities → actions). Unknown names, unknown arg
+  // keys or bad values are rejected whole. Mirrors src/lib/chat/app-actions/registry.ts (parity-tested).
+  var actionsOn=false, actUndo=null;
+  var MAP_FILTER_KEYS=['state','setAside','setAsideMulti','agency','subAgency','office','naics','psc','noticeType','noticeMulti','closingDays','postedDays','valueRange','vehicle','hasDocs','hasContact','likelihood'];
+  var MAP_ACTIONS={
+    'map.apply_view':['mode','q','filters','horizons','replace'],
+    'map.search':['q'],
+    'map.set_horizons':['open','recompete','forecast','isolate'],
+    'map.go_to':['state','national'],
+    'map.open_record':['notice_id'],
+    'map.save_search':['name','alert_frequency'],
+    'map.update_alert':['search_id','alert_frequency'],
+    'map.add_to_pursuits':['kind','notice_id','contract_id'],
+    'map.remove_from_pursuits':['pursuit_id','notice_id']
+  };
+  var ACT_PLAIN=/^[A-Za-z0-9 ,.&()'/:_-]+$/, ACT_HZ=['open','recompete','forecast'];
+  function actPlain(v,max){ if(typeof v!=='string') return null; var s=v.replace(/ +/g,' ').trim(); return (s&&s.length<=max&&ACT_PLAIN.test(s))?s:null; }
+  function actHas(arr,v){ for(var i=0;i<arr.length;i++){ if(arr[i]===v) return true; } return false; }
+  function actValidate(ev){
+    if(!ev||typeof ev.id!=='string'||!/^[A-Za-z0-9_-]{1,64}$/.test(ev.id)) return null;
+    var keys=MAP_ACTIONS[ev.name]; if(!keys) return null;
+    var raw=(ev.args&&typeof ev.args==='object'&&!Array.isArray(ev.args))?ev.args:{}, a={}, k;
+    for(k in raw){ if(!actHas(keys,k)) return null; }
+    if(ACT_WRITES[ev.name]){ var wa=actValidateWrite(ev.name,raw); return wa?{id:ev.id,name:ev.name,args:wa}:null; }
+    if(ev.name==='map.apply_view'||ev.name==='map.search'){
+      if(raw.q!=null){ var q=actPlain(raw.q,120); if(q==null||q.length<2) return null; a.q=q; }
+      if(ev.name==='map.search'&&a.q==null) return null;
+      if(raw.mode!=null){ if(raw.mode!=='open'&&raw.mode!=='recompete') return null; a.mode=raw.mode; }
+      if(raw.replace!=null){ if(typeof raw.replace!=='boolean') return null; a.replace=raw.replace; }
+      if(raw.filters!=null){ if(typeof raw.filters!=='object'||Array.isArray(raw.filters)) return null; a.filters={};
+        for(k in raw.filters){ if(!actHas(MAP_FILTER_KEYS,k)) return null; var s=actPlain(raw.filters[k],80); if(s==null) return null;
+          if(k==='state'){ s=s.toUpperCase().replace(/ /g,''); if(!/^[A-Z][A-Z](,[A-Z][A-Z])*$/.test(s)) return null; } a.filters[k]=s; } }
+      if(raw.horizons!=null){ if(typeof raw.horizons!=='object'||Array.isArray(raw.horizons)) return null; a.horizons={};
+        for(k in raw.horizons){ if(!actHas(ACT_HZ,k)||typeof raw.horizons[k]!=='boolean') return null; a.horizons[k]=raw.horizons[k]; } }
+      if(ev.name==='map.apply_view'&&a.q==null&&!a.filters&&!a.horizons&&!a.mode) return null;
+    } else if(ev.name==='map.set_horizons'){
+      if(raw.isolate!=null){ if(!actHas(ACT_HZ,raw.isolate)) return null; a.isolate=raw.isolate; }
+      for(var i=0;i<ACT_HZ.length;i++){ var h=ACT_HZ[i]; if(raw[h]!=null){ if(typeof raw[h]!=='boolean') return null; a[h]=raw[h]; } }
+      var any=false; for(k in a){ any=true; } if(!any) return null;
+    } else if(ev.name==='map.go_to'){
+      if(raw.national===true) a.national=true; else if(typeof raw.state==='string'&&/^[A-Za-z][A-Za-z]$/.test(raw.state)) a.state=raw.state.toUpperCase(); else return null;
+    } else if(ev.name==='map.open_record'){
+      if(typeof raw.notice_id!=='string'||!/^[A-Za-z0-9_-]{6,64}$/.test(raw.notice_id)) return null; a.notice_id=raw.notice_id;
+    }
+    return {id:ev.id,name:ev.name,args:a};
+  }
+  // Write actions (slice 2): never run without a click. One line: "<what> · Beta [Save] [Not now]". On Yes the drawer
+  // POSTs /api/app/mindy-actions (Agent 3; same session + workspace as the buttons; the route calls the existing lib).
+  // save_search saves EXACTLY the view on screen (filters/mode from the snapshot, never from the model).
+  var ACT_FREQ=['daily','weekly','off'], ACT_UUID=/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+  var ACT_WRITES={'map.save_search':'Save','map.update_alert':'Change','map.add_to_pursuits':'Add','map.remove_from_pursuits':'Remove'};
+  function actValidateWrite(name,raw){ var a={};
+    if(name==='map.save_search'){ var n=actPlain(raw.name,80); if(n==null||!actHas(ACT_FREQ,raw.alert_frequency)) return null; a.name=n; a.alert_frequency=raw.alert_frequency; return a; }
+    if(name==='map.update_alert'){ if(typeof raw.search_id!=='string'||!ACT_UUID.test(raw.search_id)||!actHas(ACT_FREQ,raw.alert_frequency)) return null; a.search_id=raw.search_id; a.alert_frequency=raw.alert_frequency; return a; }
+    if(name==='map.add_to_pursuits'){
+      if(raw.kind==='opportunity'&&typeof raw.notice_id==='string'&&/^[A-Za-z0-9_-]{6,64}$/.test(raw.notice_id)&&raw.contract_id==null){ a.kind='opportunity'; a.notice_id=raw.notice_id; return a; }
+      if(raw.kind==='recompete'&&raw.notice_id==null){ var c=actPlain(raw.contract_id,64); if(c==null) return null; a.kind='recompete'; a.contract_id=c; return a; }
+      return null; }
+    if(name==='map.remove_from_pursuits'){ var hp=raw.pursuit_id!=null, hn=raw.notice_id!=null; if(hp===hn) return null;
+      if(hp){ if(typeof raw.pursuit_id!=='string'||!ACT_UUID.test(raw.pursuit_id)) return null; a.pursuit_id=raw.pursuit_id; return a; }
+      if(typeof raw.notice_id!=='string'||!/^[A-Za-z0-9_-]{6,64}$/.test(raw.notice_id)) return null; a.notice_id=raw.notice_id; return a; }
+    return null;
+  }
+  function actFreqText(f){ return f==='off'?'no alerts':(f+' alerts'); }
+  function actConfirmText(act){ var a=act.args;
+    if(act.name==='map.save_search') return 'Save this view as "'+a.name+'" with '+actFreqText(a.alert_frequency)+'?';
+    if(act.name==='map.update_alert') return 'Change this saved search to '+actFreqText(a.alert_frequency)+'?';
+    if(act.name==='map.add_to_pursuits') return 'Add this '+(a.kind==='recompete'?'recompete':'opportunity')+' to My Pursuits?';
+    return 'Remove this from My Pursuits?';
+  }
+  function actPost(name,args,id){
+    return fetch('/api/app/mindy-actions',{method:'POST',headers:withWorkspace({'Content-Type':'application/json','x-mi-auth-token':tok()||'','x-user-email':email()}),
+      body:JSON.stringify({email:email(),action_id:id,name:name,args:args,confirmed:true})})
+      .then(function(r){ return r.json().then(function(d){ return {status:r.status,d:d||{}}; },function(){ return {status:r.status,d:{}}; }); },function(){ return {status:0,d:{}}; });
+  }
+  function actResultText(res){
+    if(res.status===401) return 'Please sign in again to let Mindy save this.';
+    var m=(res.d&&typeof res.d.message==='string')?res.d.message.replace(/ +/g,' ').trim():'';
+    if(m&&m.length<=300) return m;
+    return (res.d&&res.d.ok)?'Done.':'Mindy couldn’t save that right now. Nothing was changed.';
+  }
+  function actWrite(act,aEl){
+    if(!tok()||!email()){ actTrack(act,'rejected:signed_out'); if(window.openSignInModal) window.openSignInModal('let Mindy save this',function(){}); return; }
+    var box=document.createElement('div'); box.className='amk-actnote amk-actconfirm'; box.setAttribute('data-testid','amk-action-confirm'); box.setAttribute('role','group');
+    var t=document.createElement('span'); t.className='amk-acttext'; t.textContent=actConfirmText(act); box.appendChild(t);
+    box.appendChild(document.createTextNode(' · ')); var bt=document.createElement('span'); bt.className='amk-actbeta'; bt.textContent='Beta'; box.appendChild(bt); box.appendChild(document.createTextNode(' '));
+    var yes=document.createElement('button'); yes.type='button'; yes.className='amk-actyes'; yes.setAttribute('data-testid','amk-action-yes'); yes.textContent=ACT_WRITES[act.name];
+    var no=document.createElement('button'); no.type='button'; no.className='amk-actno'; no.setAttribute('data-testid','amk-action-no'); no.textContent='Not now';
+    box.appendChild(yes); box.appendChild(no);
+    var bub=aEl.querySelector('.bub'); aEl.insertBefore(box,bub||null); body.scrollTop=body.scrollHeight;
+    function settle(text){ yes.parentNode&&box.removeChild(yes); no.parentNode&&box.removeChild(no); t.textContent=text; }
+    no.onclick=function(){ actTrack(act,'declined'); settle('Not saved.'); };
+    yes.onclick=function(){
+      yes.disabled=true; no.disabled=true; actTrack(act,'confirmed');
+      var args={}, k; for(k in act.args){ args[k]=act.args[k]; }
+      if(act.name==='map.save_search'){ var snap=actSnapshot()||{mode:'open',filters:{}}; args.mode=snap.mode==='recompete'?'recompete':'open'; args.filters=snap.filters||{}; }
+      var route=act.name.replace(/^map[.]/,'');
+      actPost(route,args,act.id).then(function(res){
+        var ok=!!(res.d&&res.d.ok); actTrack(act,ok?'saved':'failed'); settle(actResultText(res));
+        var tg=res.d&&res.d.target;
+        if(ok&&tg&&typeof tg.href==='string'&&tg.href.charAt(0)==='/'&&tg.href.charAt(1)!=='/'){ box.appendChild(document.createTextNode(' · ')); var lk=document.createElement('a'); lk.href=tg.href; lk.textContent='Open'; lk.setAttribute('data-testid','amk-action-link'); box.appendChild(lk); }
+        // Undo (10 s) only where the route has an exact inverse: a NEW pursuit can be removed by its id.
+        if(ok&&!res.d.already&&act.name==='map.add_to_pursuits'&&tg&&typeof tg.id==='string'&&ACT_UUID.test(tg.id)){
+          box.appendChild(document.createTextNode(' · ')); var u=document.createElement('button'); u.type='button'; u.className='amk-actundo'; u.setAttribute('data-testid','amk-action-undo'); u.textContent='Undo'; box.appendChild(u);
+          var timer=setTimeout(function(){ if(u.parentNode) u.parentNode.removeChild(u); },10000);
+          u.onclick=function(){ clearTimeout(timer); u.disabled=true; actPost('remove_from_pursuits',{pursuit_id:tg.id},act.id+'-undo').then(function(r2){ actTrack(act,(r2.d&&r2.d.ok)?'undone':'undo_failed'); u.textContent=(r2.d&&r2.d.ok)?'Undone':'Couldn’t undo'; }); };
+        }
+      });
+    };
+  }
+  function actSnapshot(){ try{ if(typeof window.__mapSnapshot==='function') return window.__mapSnapshot(); }catch(e){} return null; }
+  function actStateName(st){ var n=window.__STATE_NAMES; return (n&&n[st])||st; }
+  function actDescribe(act){ var a=act.args, parts=[], k;
+    if(act.name==='map.go_to') return a.national?'Showing the whole country':('Zoomed to '+actStateName(a.state));
+    if(act.name==='map.open_record') return 'Opened the opportunity';
+    if(act.name==='map.set_horizons'){ if(a.isolate) return 'Showing '+({open:'Open now',recompete:'Coming back',forecast:'Coming soon'}[a.isolate]); return 'Changed what the map shows'; }
+    if(a.q) parts.push('"'+a.q+'"');
+    if(a.filters){ for(k in a.filters){ parts.push(k==='state'?a.filters[k].split(',').map(actStateName).join(', '):a.filters[k]); } }
+    if(a.mode==='recompete') parts.push('Coming back');
+    return parts.length?('Filtered to '+parts.join(' · ')):'Changed your view';
+  }
+  function actRun(act){
+    var a=act.args;
+    if(act.name==='map.apply_view'||act.name==='map.search'){
+      if(typeof window.__applySavedSearch!=='function') return false;
+      var snap=actSnapshot()||{mode:'open',filters:{}}, base=(a.replace?{}:(snap.filters||{})), f={}, k;
+      for(k in base){ f[k]=base[k]; }
+      if(a.filters){ for(k in a.filters){ f[k]=a.filters[k]; } }
+      if(a.q!=null) f.q=a.q;
+      if(a.horizons){ var h=f.horizons||{open:true,recompete:false,forecast:false}, nh={open:h.open,recompete:h.recompete,forecast:h.forecast}; for(k in a.horizons){ nh[k]=a.horizons[k]; } f.horizons=nh; }
+      window.__applySavedSearch({mode:a.mode||snap.mode||'open',filters:f}); return true;
+    }
+    if(act.name==='map.set_horizons'){
+      if(a.isolate){ if(typeof window.__isolateHorizon!=='function') return false; window.__isolateHorizon(a.isolate); return true; }
+      if(typeof window.toggleHorizon!=='function') return false; var cur=window.__horizons||{};
+      for(var i=0;i<ACT_HZ.length;i++){ var hz=ACT_HZ[i]; if(a[hz]==null) continue; var have=(hz==='open')?cur.open!==false:!!cur[hz]; if(have!==a[hz]) window.toggleHorizon(hz); }
+      return true;
+    }
+    if(act.name==='map.go_to'){
+      if(a.national){ if(typeof window.__mapNationalView!=='function') return false; window.__mapNationalView(); return true; }
+      var c=(window.__STATE_CENTROIDS||{})[a.state]; if(!c||typeof window.__applySavedSearch!=='function') return false;
+      var s2=actSnapshot()||{mode:'open',filters:{}}; var d=(a.state==='AK')?9:3.2;
+      window.__applySavedSearch({mode:s2.mode||'open',filters:s2.filters||{},bbox:{s:c[0]-d,n:c[0]+d,w:c[1]-d*1.4,e:c[1]+d*1.4}}); return true;
+    }
+    if(act.name==='map.open_record'){ if(typeof window.openOppDrawer!=='function') return false; window.openOppDrawer(a.notice_id); return true; }
+    return false;
+  }
+  function actTrack(act,outcome){ try{ if(window.__track) window.__track('tool_use','ask_mindy_action',{name:act?act.name:'unknown',outcome:outcome}); }catch(e){} }
+  function actNote(aEl,text,undoFn){
+    var n=document.createElement('div'); n.className='amk-actnote'; n.setAttribute('data-testid','amk-action-note'); n.setAttribute('role','status');
+    var t=document.createElement('span'); t.textContent=text; n.appendChild(t);
+    var b=document.createElement('span'); b.className='amk-actbeta'; b.textContent='Beta'; n.appendChild(document.createTextNode(' · ')); n.appendChild(b);
+    if(undoFn){ n.appendChild(document.createTextNode(' · ')); var u=document.createElement('button'); u.type='button'; u.className='amk-actundo'; u.setAttribute('data-testid','amk-action-undo'); u.textContent='Undo';
+      u.onclick=function(){ undoFn(); u.disabled=true; u.textContent='Undone'; actUndo=null; }; n.appendChild(u); }
+    var bub=aEl.querySelector('.bub'); aEl.insertBefore(n,bub||null); body.scrollTop=body.scrollHeight; return n;
+  }
+  function actFlush(aEl,turn,evidence){
+    var list=turn.pending||[]; turn.pending=[];
+    for(var i=0;i<list.length;i++){ var act=list[i];
+      if(String(evidence||'').indexOf(act.args.notice_id)<0){ actTrack(act,'rejected:unsourced'); continue; }
+      if(ACT_WRITES[act.name]){ actWrite(act,aEl); continue; }
+      if(!actRun(act)){ actTrack(act,'rejected:unavailable'); continue; }
+      actTrack(act,'ran'); actNote(aEl,actDescribe(act),null); }
+  }
+  function onAction(ev,aEl,turn){
+    if(!actionsOn||oppCtx) return;
+    if(turn.count>=3){ actTrack(null,'rejected:max'); return; }
+    var act=actValidate(ev);
+    if(!act){ actTrack(ev&&typeof ev.name==='string'?{name:String(ev.name).slice(0,60)}:null,'rejected:invalid'); if(!turn.noted){ turn.noted=true; actNote(aEl,'Mindy suggested a change this page can’t make',null); } return; }
+    turn.count++;
+    // Opening a record waits for the answer to finish: the id must appear in what this turn actually returned
+    // (the answer text or its sources), so an id from a prompt-injected page is never opened (Eric, 2026-11-27).
+    if(act.name==='map.open_record'||(act.name==='map.add_to_pursuits'&&act.args.notice_id)){ (turn.pending||(turn.pending=[])).push(act); return; }
+    if(ACT_WRITES[act.name]){ actWrite(act,aEl); return; }
+    // Undo for this action only: the previous action's Undo is withdrawn (one level).
+    if(actUndo&&actUndo.btn){ actUndo.btn.disabled=true; actUndo.btn.style.display='none'; }
+    var snap=(act.name==='map.open_record')?null:actSnapshot();
+    if(!actRun(act)){ actTrack(act,'rejected:unavailable'); actNote(aEl,'Mindy suggested a change this page can’t make',null); return; }
+    actTrack(act,'ran');
+    var note=actNote(aEl,actDescribe(act),snap?function(){ try{ window.__applySavedSearch(snap); actTrack(act,'undone'); }catch(e){} }:null);
+    actUndo={btn:note.querySelector('.amk-actundo')};
+  }
+  // ── REPORT PANE. A document Mindy just saved (create_document) opens HERE, in the chat, as a readable page:
+  // no download needed. Reuses the Vault: GET /api/app/vault/documents/preview renders the stored DocModel with
+  // the same engine that made the PDF/Word, owner-scoped. Export (PDF/Word/Excel/CSV) is a menu in the open pane.
+  // A revision is a NEW Vault row (the old version stays); its deliverables
+  // event simply replaces what the pane shows. The open document (and the signed source ledger that lets the
+  // next "revise it" resolve it) is kept in localStorage per account + workspace, so it is still there tomorrow.
+  var REP_KEY='mindy_map_report', rep=null, repEls=null, repSeq=0, repBtn=null;
+  var FMT_LABEL={pdf:'PDF',docx:'Word',xlsx:'Excel',csv:'CSV'}, FMT_ORDER=['pdf','docx','xlsx','csv'];
+  var UUID_RX=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  function wsKey(){ try{ return localStorage.getItem('mindy_active_workspace')||''; }catch(e){ return ''; } }
+  function repRead(){ try{ var j=JSON.parse(localStorage.getItem(REP_KEY)||'null');
+    if(j&&typeof j==='object'&&j.email&&j.email===email()&&(j.ws||'')===wsKey()&&UUID_RX.test(String(j.id||''))) return j; }catch(e){} return null; }
+  function repWrite(){ try{ if(rep) localStorage.setItem(REP_KEY,JSON.stringify(rep)); else localStorage.removeItem(REP_KEY); }catch(e){} }
+  // One chip per format (highest version wins). Sibling preview queries + rewrite retries
+  // used to push five "PDF" buttons into the header and crush the title.
+  function cleanFiles(list){ var by={};
+    (Array.isArray(list)?list:[]).forEach(function(f){
+      if(!f||typeof f!=='object') return;
+      var id=String(f.document_id||''), fm=String(f.format||'').toLowerCase();
+      if(!UUID_RX.test(id)||!FMT_LABEL[fm]) return;
+      var ver=(typeof f.version==='number'?f.version:0);
+      var cur=by[fm];
+      if(!cur||ver>=cur.version) by[fm]={format:fm,document_id:id,file_name:String(f.file_name||'').slice(0,160),version:ver};
+    });
+    return FMT_ORDER.filter(function(fm){ return !!by[fm]; }).map(function(fm){ return by[fm]; }); }
+  function primaryId(files){ for(var i=0;i<files.length;i++){ if(files[i].format==='docx') return files[i].document_id; } return files.length?files[0].document_id:''; }
+  function authHdrs(){ return withWorkspace({'x-mi-auth-token':tok()||'','x-user-email':email()}); }
+  // Download one saved file: the existing Vault route mints a 60-second signed URL (attachment).
+  // Claude/ChatGPT pattern: formats live behind Export in the OPEN report pane — never on the chat card.
+  function repError(text){ var E=ensurePane(); E.err.textContent=text||''; E.err.hidden=!text; }
+  function exportFile(file,btn){
+    var label=btn.textContent; btn.disabled=true; btn.textContent='Preparing...'; repError('');
+    fetch('/api/app/vault/documents/download?email='+encodeURIComponent(email())+'&id='+encodeURIComponent(file.document_id),{headers:authHdrs()})
+      .then(function(r){ return r.ok?r.json():null; },function(){ return null; })
+      .then(function(d){ if(d&&d.url){ try{ if(window.__track) window.__track('tool_use','map_report_export',{format:file.format}); }catch(e){} location.href=d.url; } else { btn.textContent='Try again'; repError('The '+FMT_LABEL[file.format]+' file could not be prepared. Try again, or reopen the report from your Vault.'); } },function(){ btn.textContent='Try again'; repError('The file could not be prepared. Check your connection and try again.'); })
+      .then(function(){ btn.disabled=false; if(btn.textContent==='Preparing...') btn.textContent=label; });
+  }
+  // Packaged market report: a real PDF from /reports/<id>/pdf (same renderer as the hosted page).
+  // The menu item is a REAL LINK the customer clicks, opening that URL in a new tab: the response is an
+  // attachment, so the browser saves it (and closes the tab); a failure shows the route's readable error
+  // page in that tab. Two script-driven downloads inside the Map's frames saved nothing in a production
+  // browser with no error shown (a blob + synthetic click, then a hidden frame, Claude Local 2026-11-22/23),
+  // while the hosted page's own link - a real top-level link - did save the file.
+  var REPORT_ID_RX=/^[A-Za-z0-9_-]{16,64}$/;
+  function reportPdfItem(reportId){
+    return {label:'Download PDF',fmt:'pdf',href:'/reports/'+encodeURIComponent(reportId)+'/pdf',
+      run:function(){ try{ if(window.__track) window.__track('tool_use','map_report_export',{format:'pdf',source:'market_report'}); }catch(e){} }};
+  }
+  // items: [{label, fmt, run(btn), href?}] - an item with href is a real link (opens in a new tab).
+  function exportMenu(items,host){
+    host.innerHTML=''; if(!items.length) return;
+    var wrap=document.createElement('div'); wrap.className='amk-exp-menu'; wrap.setAttribute('data-testid','amk-export-menu');
+    var toggle=document.createElement('button'); toggle.type='button'; toggle.className='amk-exp-toggle'; toggle.setAttribute('data-testid','amk-export-toggle'); toggle.setAttribute('aria-expanded','false'); toggle.textContent='Export';
+    var panel=document.createElement('div'); panel.className='amk-exp-panel'; panel.hidden=true; panel.setAttribute('role','menu');
+    items.forEach(function(it){
+      var b;
+      if(it.href){ b=document.createElement('a'); b.href=it.href; b.target='_blank'; b.rel='noopener'; b.className='amk-exp-link'; b.title='Opens in a new tab'; b.setAttribute('aria-label',it.label+' (opens in a new tab)'); }
+      else { b=document.createElement('button'); b.type='button'; }
+      b.setAttribute('data-fmt',it.fmt); b.setAttribute('role','menuitem'); b.textContent=it.label;
+      b.onclick=function(){ it.run(b); panel.hidden=true; toggle.setAttribute('aria-expanded','false'); };
+      panel.appendChild(b);
+    });
+    toggle.onclick=function(){ var open=panel.hidden; panel.hidden=!open; toggle.setAttribute('aria-expanded',open?'true':'false'); };
+    wrap.appendChild(toggle); wrap.appendChild(panel); host.appendChild(wrap);
+  }
+  function fileItems(files){ return files.map(function(f){ return {label:FMT_LABEL[f.format],fmt:f.format,run:function(b){ exportFile(f,b); }}; }); }
+  // Preview HTML goes into the script-less frame. Its own "Save as PDF" button (window.print) cannot run
+  // there, so it is hidden; Export in the pane header is the working path.
+  // Scrolling: the PANE BODY scrolls, not the frame. Once the report loads, the frame is sized to its
+  // content (repFit), so wheel, trackpad, touch, keyboard and the scrollbar all act on an ordinary element
+  // of this page. A container-sized frame left scrolling to the inner document, which did not move in a
+  // production browser (2026-11-22). Measuring needs allow-same-origin; the frame still has NO scripts,
+  // forms, popups or top navigation. If the document cannot be read, the frame keeps the old full-pane
+  // layout and its own document scrolls (html is forced scrollable below).
+  // Same-origin frame, so it is locked down further (Agent 4 review of this change):
+  // - a Content-Security-Policy meta is the FIRST thing in its head: no request of any kind leaves the
+  //   frame (default-src 'none'; only inline styles and data: images/fonts), so nothing in it can reach
+  //   an /api route or any URL with our cookies; no <base>, no form submission;
+  // - <meta http-equiv="refresh"> and <base> are removed before the HTML goes in;
+  // - link clicks never navigate the frame: http(s) links open a new tab, mailto opens the mail app,
+  //   anything else does nothing (repLinks).
+  // The HTML itself is only our renderers' output (market report, Vault preview), with every user and
+  // model string escaped.
+  var REP_FRAME_CSP='<meta http-equiv="Content-Security-Policy" content="default-src \\'none\\'; style-src \\'unsafe-inline\\'; img-src data:; font-src data:; base-uri \\'none\\'; form-action \\'none\\'">';
+  var REP_FRAME_CSS='<style>.pdfbtn{display:none!important}html{height:auto!important;overflow:auto!important}body{height:auto!important;min-height:0!important;overflow:visible!important}</style>';
+  // The HTML is parsed into an INERT document (DOMParser: no scripts run, nothing loads) and cleaned there,
+  // then serialized. String regexes are bypassable (an entity-encoded http-equiv="&#114;efresh" still
+  // decodes to refresh), and a same-origin frame that navigates to our origin carries our cookies, which
+  // the old opaque frame did not. Removed: script, iframe, frame, frameset, object, embed, applet, form,
+  // base, link, noscript, template, portal, math, SVG animation (it can rewrite attributes), style inside
+  // SVG, every meta except charset / viewport, every on* attribute, any URL attribute that is not
+  // http(s)/mailto/#fragment (data: is allowed only for images, which the CSP also permits).
+  var REP_KILL='script,iframe,frame,frameset,object,embed,applet,form,base,link,noscript,template,portal,math,svg style,animate,set,animateMotion,animateTransform,discard';
+  var REP_URL_ATTR=/^(href|xlink:href|src|srcset|action|formaction|poster|background|data|ping|lowsrc|dynsrc|cite|longdesc|usemap|codebase|manifest|icon)$/i;
+  function repSanitize(html){
+    var doc=null; try{ doc=new DOMParser().parseFromString(String(html||''),'text/html'); }catch(e){ doc=null; }
+    if(!doc||!doc.documentElement) return null;
+    var kill=doc.querySelectorAll(REP_KILL), i, j;
+    for(i=kill.length-1;i>=0;i--){ if(kill[i].parentNode) kill[i].parentNode.removeChild(kill[i]); }
+    var metas=doc.querySelectorAll('meta');
+    for(i=metas.length-1;i>=0;i--){
+      var mt=metas[i], keep=!mt.hasAttribute('http-equiv')&&(mt.hasAttribute('charset')||String(mt.getAttribute('name')||'').toLowerCase()==='viewport');
+      if(!keep&&mt.parentNode) mt.parentNode.removeChild(mt);
+    }
+    var all=doc.getElementsByTagName('*');
+    for(i=0;i<all.length;i++){
+      var el=all[i], attrs=[];
+      for(j=0;j<el.attributes.length;j++) attrs.push(el.attributes[j]);
+      for(j=0;j<attrs.length;j++){
+        var a=attrs[j], n=a.name, v=String(a.value||'').replace(/[\\u0000-\\u0020\\u007f]+/g,'');
+        if(/^on/i.test(n)){ el.removeAttribute(n); continue; }
+        if(REP_URL_ATTR.test(n)){
+          var ok=/^(href|xlink:href)$/i.test(n)?/^(https?:|mailto:|#)/i.test(v):(/^(src|srcset)$/i.test(n)&&/^data:image\\//i.test(v));
+          if(!ok) el.removeAttribute(n);
+        }
+      }
+    }
+    return doc;
+  }
+  function repFrameHtml(html){
+    var doc=repSanitize(html);
+    if(!doc) return REP_FRAME_CSP+'<p>This preview could not be shown. Use Open hosted link.</p>';
+    var head=doc.head||doc.documentElement.insertBefore(doc.createElement('head'),doc.body);
+    var st=doc.createElement('style'); st.textContent=REP_FRAME_CSS.replace(/^<style>|<[/]style>$/g,''); head.appendChild(st);
+    // The policy goes in THROUGH THE DOM, as the head's first child, before serializing. A string insert after
+    // the first "<head" could land inside an attribute value (the serializer does not escape "<" there, e.g.
+    // <html data-x="<head>">), and the policy would never apply.
+    var holder=doc.createElement('div'); holder.innerHTML=REP_FRAME_CSP; var csp=holder.firstChild;
+    head.insertBefore(csp,head.firstChild);
+    return '<!doctype html>'+doc.documentElement.outerHTML;
+  }
+  function repSetDoc(E,html){
+    E.f.classList.remove('fit'); E.f.style.height='';
+    E.f.srcdoc=repFrameHtml(html);
+    E.f.style.visibility='visible'; E.msg.style.display='none'; repError('');
+  }
+  function repLinks(E){
+    var d=null; try{ d=E.f.contentDocument; }catch(e){ d=null; }
+    if(!d||d.__amkLinks) return; d.__amkLinks=1;
+    d.addEventListener('click',function(ev){
+      var t=ev.target, a=t&&t.closest?t.closest('a[href]'):null; if(!a) return;
+      ev.preventDefault();
+      var href=String(a.getAttribute('href')||'');
+      if(/^https?:/i.test(href)){ try{ window.open(href,'_blank','noopener'); }catch(e){} }
+      else if(/^mailto:/i.test(href)){ try{ window.location.href=href; }catch(e){} }
+    },true);
+  }
+  // Keyboard reading. A click inside the report moves focus INTO the frame, whose document is sized to its
+  // content and does not scroll, so Page Down / End / arrows did nothing (Claude Local, production retest
+  // 2026-11-25). The frame is same-origin, so the PARENT listens on its document and scrolls the pane body,
+  // the real scroller. No script runs in the frame; the sandbox is unchanged.
+  var REP_LINE_PX=40;
+  function repKeys(E,body){
+    var d=null; try{ d=E.f.contentDocument; }catch(e){ d=null; }
+    if(!d||d.__amkKeys) return; d.__amkKeys=1;
+    d.addEventListener('keydown',function(ev){
+      if(!E.f.classList.contains('fit')) return; // not fitted: the frame's own document scrolls natively
+      if(ev.defaultPrevented||ev.ctrlKey||ev.metaKey||ev.altKey) return;
+      var t=ev.target, tag=t&&t.tagName?String(t.tagName).toLowerCase():'';
+      if(tag==='input'||tag==='textarea'||tag==='select'||(t&&t.isContentEditable)) return;
+      var page=Math.max(REP_LINE_PX,Math.round(body.clientHeight*0.875)), max=body.scrollHeight-body.clientHeight, to=null;
+      switch(ev.key){
+        case 'ArrowDown': to=body.scrollTop+REP_LINE_PX; break;
+        case 'ArrowUp': to=body.scrollTop-REP_LINE_PX; break;
+        case 'PageDown': to=body.scrollTop+page; break;
+        case 'PageUp': to=body.scrollTop-page; break;
+        case ' ': case 'Spacebar': to=body.scrollTop+(ev.shiftKey?-page:page); break;
+        case 'Home': to=0; break;
+        case 'End': to=max; break;
+      }
+      if(to===null) return;
+      ev.preventDefault();
+      body.scrollTop=Math.max(0,Math.min(max,to));
+    },true);
+  }
+  function repFit(E){
+    var d=null; try{ d=E.f.contentDocument; }catch(e){ d=null; }
+    if(!d||!d.documentElement||!d.body||!d.body.firstChild) return false;
+    var de=d.documentElement;
+    E.f.classList.add('fit'); E.f.style.height='1px';
+    var h=Math.max(de.scrollHeight,d.body.scrollHeight);
+    if(!(h>1)){ E.f.classList.remove('fit'); E.f.style.height=''; return false; }
+    // The inner document must not be a vertical scroller (it would keep the wheel); a wide table may still
+    // scroll sideways, so its scrollbar's height is added.
+    de.style.setProperty('overflow-y','hidden','important'); de.style.setProperty('overflow-x','auto','important');
+    E.f.style.height=h+'px';
+    var bar=h-de.clientHeight; if(bar>0&&bar<40) E.f.style.height=(h+bar)+'px';
+    return true;
+  }
+  function ensurePane(){
+    if(repEls) return repEls;
+    var el=document.createElement('aside'); el.className='amk-rep'; el.id='amkRep'; el.setAttribute('aria-hidden','true'); el.setAttribute('role','dialog'); el.setAttribute('aria-label','Report'); el.setAttribute('data-testid','amk-report-pane');
+    el.innerHTML='<div class="amk-rep-hd"><button type="button" class="amk-rep-back">Back to chat</button><div class="amk-rep-tt"><b class="amk-rep-t"></b><span class="amk-rep-v"></span></div><div class="amk-rep-exp"></div><button type="button" class="amk-rep-x" aria-label="Close report">&times;</button></div><p class="amk-rep-err" role="alert" data-testid="amk-report-error" hidden></p><div class="amk-rep-body" tabindex="-1"><iframe class="amk-rep-f" sandbox="allow-same-origin" title="Report"></iframe><div class="amk-rep-msg"></div></div>';
+    document.body.appendChild(el);
+    repEls={el:el,t:el.querySelector('.amk-rep-t'),v:el.querySelector('.amk-rep-v'),exp:el.querySelector('.amk-rep-exp'),f:el.querySelector('.amk-rep-f'),msg:el.querySelector('.amk-rep-msg'),err:el.querySelector('.amk-rep-err')};
+    // Keyboard reading: once a report has loaded, focus moves into it so Space / Page Down / arrows scroll it
+    // (focus used to stay in the chat box, so the keys typed there and the report never moved).
+    var body=el.querySelector('.amk-rep-body'); repEls.body=body;
+    repEls.f.addEventListener('load',function(){
+      if(repEls.f.style.visibility!=='visible') return;
+      var fitted=repFit(repEls); repLinks(repEls); repKeys(repEls,body); body.scrollTop=0;
+      if(repIsOpen()){ try{ (fitted?body:repEls.f).focus(); }catch(e){} }
+    });
+    // A width change reflows the report, so its height is measured again.
+    var lastW=0, refit=function(){ var w=body.clientWidth; if(w&&w!==lastW){ lastW=w; if(repEls.f.classList.contains('fit')) repFit(repEls); } };
+    if(window.ResizeObserver){ try{ new ResizeObserver(refit).observe(body); }catch(e){ window.addEventListener('resize',refit); } } else { window.addEventListener('resize',refit); }
+    el.querySelector('.amk-rep-x').onclick=function(){ repHide(true); };
+    el.querySelector('.amk-rep-back').onclick=function(){ repHide(true); };
+    return repEls;
+  }
+  function repIsOpen(){ return !!(repEls&&repEls.el.classList.contains('show')); }
+  function syncRepBtn(){
+    var hd=drawer.querySelector('.amk-hd'), xb=document.getElementById('amkX'); if(!hd) return;
+    if(rep&&!repIsOpen()&&!oppCtx){
+      if(!repBtn){ repBtn=document.createElement('button'); repBtn.type='button'; repBtn.className='amk-repbtn'; repBtn.setAttribute('data-testid','amk-report-btn'); repBtn.textContent='Saved document'; repBtn.title='Open your saved document'; repBtn.onclick=function(){ if(rep) repOpen(rep.id); }; }
+      if(!repBtn.parentNode) hd.insertBefore(repBtn,xb||null);
+    } else if(repBtn&&repBtn.parentNode){ repBtn.parentNode.removeChild(repBtn); }
+  }
+  // user=true: the reader closed it (remembered); false: the drawer closed or card mode took over (restored on reopen).
+  function repHide(user){ repSeq++; if(repEls){ repEls.el.classList.remove('show'); repEls.el.setAttribute('aria-hidden','true'); } if(user&&rep){ rep.open=false; repWrite(); } syncRepBtn(); }
+  function repMessage(text,retryId){
+    var E=ensurePane(); E.msg.innerHTML=''; E.msg.style.display='flex'; E.f.style.visibility='hidden';
+    var p=document.createElement('div'); p.textContent=text; E.msg.appendChild(p);
+    if(retryId){ var b=document.createElement('button'); b.type='button'; b.textContent='Try again'; b.onclick=function(){ repOpen(retryId); }; E.msg.appendChild(b); }
+  }
+  function repOpen(id){
+    var t=tok(), em=email(); if(!UUID_RX.test(String(id||''))||!t||!em) return;
+    var E=ensurePane(), seq=++repSeq;
+    E.el.classList.add('show'); E.el.setAttribute('aria-hidden','false');
+    if(rep){ rep.open=true; repWrite(); }
+    syncRepBtn(); repMessage('Loading your report...');
+    fetch('/api/app/vault/documents/preview?email='+encodeURIComponent(em)+'&id='+encodeURIComponent(id),{headers:authHdrs()})
+      .then(function(r){
+        if(r.status===404){ return {gone:true}; }
+        if(!r.ok) throw new Error('preview '+r.status);
+        return r.json();
+      })
+      .then(function(j){
+        if(seq!==repSeq) return; // a newer open (a revision) replaced this one
+        if(j&&j.gone){ if(rep&&rep.id===id){ rep=null; repWrite(); } repMessage('This report is no longer available. Ask Mindy to create it again.'); syncRepBtn(); return; }
+        if(!j||!j.success||typeof j.html!=='string') throw new Error('preview shape');
+        repSetDoc(E,j.html);
+        E.t.textContent=String(j.title||'Report'); E.v.textContent='Version '+(j.version||1)+' - saved in your Vault';
+        var files=cleanFiles(j.files); if(!files.length&&rep) files=cleanFiles(rep.files);
+        exportMenu(fileItems(files),E.exp);
+        rep=Object.assign({},rep||{},{email:em,ws:wsKey(),id:id,title:String(j.title||''),version:j.version||1,files:files,open:true}); repWrite();
+        try{ if(window.__track) window.__track('tool_use','map_report_open',{version:j.version||1}); }catch(e){}
+      })
+      .catch(function(){ if(seq===repSeq) repMessage('The report could not be loaded. Check your connection and try again.',id); });
+  }
+  // The reply that created or revised a document: a card under the answer + the pane opens on the new version.
+  // The "Open document" card under an answer (a saved Vault document). Returns the primary document id ('' when the files are unusable).
+  function repCard(files,aEl){
+    var id=primaryId(files); if(!id) return '';
+    var prim=files.filter(function(f){ return f.document_id===id; })[0]||files[0];
+    var ver=0; files.forEach(function(f){ if(f.version>ver) ver=f.version; });
+    var w=document.createElement('div'); w.className='amk-repcard'; w.setAttribute('data-testid','amk-report-card');
+    w.innerHTML='<div class="amk-repcard-t"><b></b><span></span></div><button type="button" class="amk-repcard-open">Open document</button>';
+    w.querySelector('b').textContent=(prim.file_name||'Your report').replace(/[.](pdf|docx|xlsx|csv)$/i,'');
+    w.querySelector('span').textContent='Version '+(ver||1)+' - ';
+    // Where the file lives, in the full workspace (Eric, 2026-11-27). A new tab, like the Map's other /app
+    // handoffs, so this Map session and its open conversation stay as they are.
+    var docs=document.createElement('a'); docs.className='amk-repcard-docs'; docs.setAttribute('data-testid','amk-report-my-documents');
+    docs.href='/app?panel=vault&section=documents'; docs.target='_blank'; docs.rel='noopener'; docs.textContent='Saved to My Documents';
+    w.querySelector('span').appendChild(docs);
+    w.querySelector('.amk-repcard-open').onclick=function(){ repOpen(id); };
+    aEl.appendChild(w); body.scrollTop=body.scrollHeight;
+    return id;
+  }
+  function repOnDeliverables(list,aEl){
+    var files=cleanFiles(list); var id=primaryId(files); if(!id) return;
+    var ver=0; files.forEach(function(f){ if(f.version>ver) ver=f.version; });
+    rep={email:email(),ws:wsKey(),id:id,title:'',version:ver||1,files:files,ledger:(rep&&rep.ledger)||null,open:true}; repWrite();
+    repCard(files,aEl);
+    repOpen(id);
+  }
+  // Packaged generate_market_report deliverable (Mindy IP — same engine as MCP). Opens the Ask
+  // report pane from the inline HTML; optional hosted /reports/<id> link for sharing.
+  function repOnMarketReport(ev,aEl){
+    var html=typeof ev.html==='string'?ev.html:''; if(!html) return;
+    var title=String(ev.title||'Market report').slice(0,160);
+    var url=typeof ev.url==='string'?ev.url:'';
+    var E=ensurePane(), seq=++repSeq;
+    E.el.classList.add('show'); E.el.setAttribute('aria-hidden','false');
+    repSetDoc(E,html);
+    E.t.textContent=title; E.v.textContent=url?'Packaged market report \\u00b7 shareable':'Packaged market report';
+    var reportId=typeof ev.report_id==='string'&&REPORT_ID_RX.test(ev.report_id)?ev.report_id:'';
+    function mrExport(){
+      var E3=ensurePane();
+      // PDF only: the one format this report has a real export for. Without a saved copy there is nothing to render.
+      exportMenu(reportId?[reportPdfItem(reportId)]:[],E3.exp);
+      if(!reportId){ var n=document.createElement('span'); n.className='amk-rep-note'; n.setAttribute('data-testid','amk-report-no-export'); n.textContent='This report was not saved, so it cannot be downloaded. Ask Mindy to create it again.'; E3.exp.appendChild(n); }
+      if(url){ var a=document.createElement('a'); a.href=url; a.target='_blank'; a.rel='noopener'; a.textContent='Open hosted link'; a.style.cssText='font:600 12px Inter,system-ui,sans-serif;color:#1d4ed8;margin-left:4px'; E3.exp.appendChild(a); }
+    }
+    mrExport();
+    syncRepBtn();
+    if(!aEl) return; // re-opened from a saved card: that card already exists
+    var w=document.createElement('div'); w.className='amk-repcard'; w.setAttribute('data-testid','amk-report-card');
+    w.innerHTML='<div class="amk-repcard-t"><b></b><span></span></div><button type="button" class="amk-repcard-open">Open market report</button>';
+    w.querySelector('b').textContent=title;
+    w.querySelector('span').textContent='Packaged research \\u00b7 same engine as MCP';
+    w.querySelector('.amk-repcard-open').onclick=function(){
+      var E2=ensurePane(); E2.el.classList.add('show'); E2.el.setAttribute('aria-hidden','false');
+      if(seq===repSeq||E2.f.srcdoc){ repSetDoc(E2,html); E2.t.textContent=title; mrExport(); }
+    };
+    aEl.appendChild(w); body.scrollTop=body.scrollHeight;
+    try{ if(window.__track) window.__track('tool_use','map_market_report_open',{}); }catch(e){}
+  }
+  // A packaged report in a reopened or reloaded conversation: the conversation keeps only its id and title
+  // (chat-sessions never returns the html), so the card re-opens it from the hosted page /reports/<id>
+  // (same renderer as the PDF), with the same Export menu. A removed or expired report says so.
+  function savedReport(r){
+    if(!r||typeof r.id!=='string'||!REPORT_ID_RX.test(r.id)) return null;
+    return {id:r.id,title:String(typeof r.title==='string'&&r.title?r.title:'Market report').slice(0,160)};
+  }
+  function repSavedCard(r,aEl){
+    var w=document.createElement('div'); w.className='amk-repcard'; w.setAttribute('data-testid','amk-report-card');
+    w.innerHTML='<div class="amk-repcard-t"><b></b><span></span></div><button type="button" class="amk-repcard-open">Open market report</button>';
+    w.querySelector('b').textContent=r.title;
+    w.querySelector('span').textContent='Packaged research \\u00b7 same engine as MCP';
+    w.querySelector('.amk-repcard-open').onclick=function(){ repOpenSaved(r); };
+    aEl.appendChild(w);
+  }
+  function repOpenSaved(r){
+    var E=ensurePane(), seq=++repSeq, path='/reports/'+encodeURIComponent(r.id);
+    E.el.classList.add('show'); E.el.setAttribute('aria-hidden','false');
+    E.t.textContent=r.title; E.v.textContent='Packaged market report'; E.exp.innerHTML='';
+    syncRepBtn(); repMessage('Loading your report...');
+    var fail=function(text,retry){ if(seq!==repSeq) return; repMessage(text); if(retry){ var b=document.createElement('button'); b.type='button'; b.textContent='Try again'; b.onclick=function(){ repOpenSaved(r); }; E.msg.appendChild(b); } };
+    fetch(path,{headers:{Accept:'text/html'}})
+      .then(function(res){
+        if(res.status===404||res.status===410){ fail('This report is no longer available. Ask Mindy to create it again.',false); return null; }
+        if(!res.ok){ fail('Your report could not be loaded. Try again.',true); return null; }
+        return res.text();
+      })
+      .then(function(html){
+        if(html==null||seq!==repSeq) return;
+        if(!html){ fail('Your report could not be loaded. Try again.',true); return; }
+        repOnMarketReport({html:html,title:r.title,url:location.origin+path,report_id:r.id},null);
+      },function(){ fail('Your report could not be loaded. Check your connection and try again.',true); });
+    try{ if(window.__track) window.__track('tool_use','map_market_report_reopen',{}); }catch(e){}
+  }
+  // "Research · Beta" tag (research mode for everyone, labelled beta): from the research mode event of this turn (type mode, mode research,
+  // beta true, with a label), or from the research_mode label History returns. Server text shown as plain text, bounded.
+  // (literal, not a var: renderConversation can run at boot before a var assignment below has executed)
+  function betaLabel(raw){ var BETA_DEFAULT='Research · Beta'; if(typeof raw!=='string') return BETA_DEFAULT; var o=''; for(var i=0;i<raw.length;i++){ var c=raw.charCodeAt(i); o+=(c<32||c===127)?' ':raw.charAt(i); }
+    o=o.replace(/ +/g,' ').trim(); return (o&&o.length<=40)?o:BETA_DEFAULT; }
+  function betaTag(el,label){ if(!el||!label||el.querySelector('.amk-beta')) return; var t=document.createElement('span'); t.className='amk-beta'; t.setAttribute('data-testid','amk-beta-tag'); t.textContent=label; el.insertBefore(t,el.firstChild); }
+  function addMsg(role, text){ var d=document.createElement('div'); d.className='amk-msg '+(role==='user'?'u':'a'); d.innerHTML=(role==='user')?esc(text):('<div class="bub"></div>'); if(role!=='user'){ var bb=d.querySelector('.bub'); if(text) paint(bb,text); else bb.textContent=''; } body.appendChild(d); body.scrollTop=body.scrollHeight; return d; }
   function upsell(){ body.innerHTML='<div class="amk-up"><h4>\\ud83d\\udd12 Ask Mindy is a Pro feature</h4><p>Get grounded, real-data answers on set-asides, agencies, opportunities, teaming and proposals \\u2014 with sources.</p><a href="/market-intelligence">Upgrade to Pro</a></div>'; }
-  function ask(q){
-    q=(q||'').trim(); if(!q||busy)return;
+  // opts (card chat only): turnId = reuse this question's id (retry/reopen); replay = only fetch the saved answer.
+  function ask(q,opts){
+    opts=opts||{};
+    var typed=(q||'').trim(); q=typed;
+    // A pasted screenshot with nothing typed still asks a plain question about it.
+    if(!q&&!busy&&!opts.turnId&&!oppCtx&&amkShots&&amkShots.count()) q=SHOT_DEFAULT;
+    if(!q||busy)return;
     var t=tok(), em=email();
-    if(!t||!em){ if(window.openSignInModal){window.openSignInModal('ask Mindy',function(){location.reload();});}else{location.href='/app?next='+encodeURIComponent(location.pathname);} return; }
+    // Card chat resumes the same question after sign-in (the card and its thread stay open); view mode keeps
+    // its existing reload.
+    if(!t||!em){ var _cq=q, _card=!!oppCtx; if(window.openSignInModal){window.openSignInModal(_card?'ask Mindy about this opportunity':'ask Mindy',function(){ if(_card&&oppCtx){ ask(_cq); } else location.reload(); });}else{location.href='/app?next='+encodeURIComponent(location.pathname);} return; }
     // clear the greeting on first ask
+    // The route caps the images' base64 in total: refuse plainly before anything is sent; text and screenshots stay.
+    if(!oppCtx&&!opts.turnId&&amkShots&&amkShots.count()&&!amkShots.fits()){ amkShots.tooBig(); return; }
     if(body.querySelector('.amk-empty'))body.innerHTML='';
-    if(input){ input.value=''; input.style.height='auto'; }
-    addMsg('user', q);
+    // Screenshots go with THIS question only (never a retry or a card turn); the transcript keeps a marker.
+    var shotsAtSend=(!oppCtx&&!opts.turnId&&amkShots)?amkShots.take():[];
+    var shown=shotsAtSend.length?(q+' '+shotMarker(shotsAtSend.length)):q;
+    if(input&&!opts.turnId){ input.value=''; input.style.height='auto'; }
+    // A card question is recorded as pending (with its turn id) before it is sent.
+    var turnId=null, polls=opts.polls||0;
+    if(oppCtx){ turnId=opts.turnId||newTurnId(); pendingTurn={turnId:turnId,q:q}; saveCard(); }
+    addMsg('user', shown);
     var aEl=addMsg('assistant',''); var bub=aEl.querySelector('.bub');
     bub.innerHTML='<span class="amk-typing"><i></i><i></i><i></i></span>';
-    busy=true; if(send)send.disabled=true;
-    var acc='', started=false;
-    // Prepend the grounded view context to the MESSAGE (not shown to the user) so the answer
-    // is about "these"/"here" — the map\\u2019s real filters + count, never fabricated.
-    var sendMsg=ctxPreamble()+q;
-    fetch('/api/app/chat',{method:'POST',headers:{'Content-Type':'application/json','x-mi-auth-token':t,'x-user-email':em},body:JSON.stringify({email:em,message:sendMsg,sessionId:sessionId||undefined,history:history.slice(-8)})})
+    busy=true; if(send)send.disabled=true; clearFollowups(); hideHistory();
+    // Stop (view mode): abort the stream, keep what already arrived. Card chat keeps its once-per-question retry flow.
+    var ctrl=(!oppCtx&&typeof AbortController==='function')?new AbortController():null, stopped=false, stopBtn=null;
+    if(ctrl){ stopBtn=document.createElement('button'); stopBtn.type='button'; stopBtn.className='amk-stop'; stopBtn.setAttribute('data-testid','amk-stop'); stopBtn.textContent='Stop';
+      stopBtn.onclick=function(){ stopped=true; try{ ctrl.abort(); }catch(e){} }; aEl.appendChild(stopBtn); }
+    function stoppedEnd(){
+      if(acc){ paint(bub,acc); history.push({role:'user',content:shown}); history.push(ledger?{role:'assistant',content:acc,sources:ledger}:{role:'assistant',content:acc}); if(turnTag) history[history.length-1].tag=turnTag; }
+      else bub.textContent='';
+      var sn=document.createElement('div'); sn.className='amk-credits'; sn.setAttribute('data-testid','amk-stopped'); sn.textContent=acc?'You stopped this answer, so it may be incomplete.':'You stopped this answer.'; aEl.appendChild(sn);
+      saveView(); release(); body.scrollTop=body.scrollHeight;
+    }
+    var acc='', started=false, gotDone=false, gotError=false, ledger=null, turnDoc=false, turnFiles=null, turnReport=null;
+    var actTurn={count:0,noted:false};
+    // Research steps ('progress' events): a calm panel, not warnings. Timer, current step, count, Show steps, and a
+    // "still working" line after 20 s of quiet. Collapses to "Researched · N steps · m:ss" once the answer starts
+    // (or the turn ends any other way). A phase ('writing'|'checking') is the headline, not a step.
+    var rp=null, turnTag=null;
+    function rpFmt(ms){ var s=Math.max(0,Math.floor(ms/1000)); var r=s%60; return Math.floor(s/60)+':'+(r<10?'0':'')+r; }
+    function rpCount(n){ return n===1?'1 step':(n+' steps'); }
+    function rpList(){ var ol=rp.el.querySelector('.amk-rp-steps'); if(!ol)return; ol.innerHTML='';
+      rp.steps.forEach(function(s){ var li=document.createElement('li'); li.textContent=s.text+(s.count>1?(' ×'+s.count):''); ol.appendChild(li); }); }
+    function rpPaint(){ if(!rp||rp.done)return; var now=Date.now();
+      rp.el.querySelector('.amk-rp-time').textContent=rpFmt(now-rp.start);
+      rp.el.querySelector('.amk-rp-n').textContent=rp.total?(' · '+rpCount(rp.total)):'';
+      rp.el.querySelector('.amk-rp-cur').textContent=rp.headline||(rp.steps.length?rp.steps[rp.steps.length-1].text:'Starting research.');
+      var still=rp.el.querySelector('.amk-rp-still'); still.hidden=(now-rp.last<20000); }
+    function rpStep(ev){
+      var text=String(ev.message||'').replace(/ +/g,' ').trim().slice(0,200); if(!text)return;
+      if(!rp){
+        var el=document.createElement('div'); el.className='amk-rp'; el.setAttribute('role','status'); el.setAttribute('aria-live','polite'); el.setAttribute('data-testid','amk-research');
+        el.innerHTML='<div class="amk-rp-hd"><span class="amk-rp-spin" aria-hidden="true"></span><b>Researching</b> <span class="amk-rp-tag"></span><span class="amk-rp-time">0:00</span><span class="amk-rp-n"></span></div><div class="amk-rp-cur"></div><div class="amk-rp-still" hidden>Still working. Research answers can take a few minutes.</div><button type="button" class="amk-rp-tog" aria-expanded="false" data-testid="amk-research-toggle">Show steps</button><ol class="amk-rp-steps" hidden></ol>';
+        aEl.insertBefore(el,bub); if(!started) bub.style.display='none';
+        rp={steps:[],total:0,headline:null,start:Date.now(),last:Date.now(),el:el,done:false,timer:null};
+        var tog=el.querySelector('.amk-rp-tog'), ol=el.querySelector('.amk-rp-steps');
+        tog.onclick=function(){ var open=ol.hidden; ol.hidden=!open; tog.textContent=open?'Hide steps':'Show steps'; tog.setAttribute('aria-expanded',open?'true':'false'); if(open) rpList(); };
+        rp.timer=setInterval(rpPaint,1000);
+        if(turnTag){ var rt=el.querySelector('.amk-rp-tag'); rt.textContent=turnTag; rt.setAttribute('data-testid','amk-research-tag'); }
+      }
+      if(rp.done)return;
+      rp.last=Date.now();
+      if(ev.phase==='writing'||ev.phase==='checking'){ rp.headline=text; }
+      else { rp.headline=null; rp.total++; var hit=null; for(var i=0;i<rp.steps.length;i++){ if(rp.steps[i].text===text){ hit=rp.steps[i]; break; } }
+        if(hit) hit.count++; else { rp.steps.push({text:text,count:1}); if(rp.steps.length>40) rp.steps.shift(); } }
+      if(!rp.el.querySelector('.amk-rp-steps').hidden) rpList();
+      rpPaint(); body.scrollTop=body.scrollHeight;
+    }
+    function rpDone(){ if(!rp||rp.done)return; rp.done=true; if(rp.timer) clearInterval(rp.timer); bub.style.display='';
+      var ol0=rp.el.querySelector('.amk-rp-steps'), tg0=rp.el.querySelector('.amk-rp-tog'); if(ol0) ol0.hidden=true; if(tg0){ tg0.textContent='Show steps'; tg0.setAttribute('aria-expanded','false'); }
+      rp.el.className='amk-rp amk-rp-sum'; rp.el.removeAttribute('aria-live'); rp.el.setAttribute('data-testid','amk-research-summary');
+      var hd=rp.el.querySelector('.amk-rp-hd'); hd.textContent='Researched · '+rpCount(rp.total)+' · '+rpFmt(Date.now()-rp.start);
+      var c=rp.el.querySelector('.amk-rp-cur'); if(c&&c.parentNode) c.parentNode.removeChild(c);
+      var st=rp.el.querySelector('.amk-rp-still'); if(st&&st.parentNode) st.parentNode.removeChild(st);
+      if(!rp.total&&rp.el.parentNode) rp.el.parentNode.removeChild(rp.el); }
+    // Product decision 2026-11-19: Map and Ask Mindy are separate tools. Send the customer's words
+    // only — never inject map viewport filters/geography into Ask. Card chat still sends notice
+    // context (below); that is an opportunity record, not the map view.
+    var attAtSend=oppCtx?null:attached;
+    var sendMsg=q;
+    // Back on the map after a reload with a report still open: the conversation memory is gone, but the signed
+    // source ledger saved with the report is what lets "revise it" resolve to THAT document. It rides along as
+    // the oldest assistant turn (the server verifies the signature and the owner; a forged one is ignored).
+    if(!oppCtx&&!history.length&&rep&&rep.ledger&&rep.email===em){ history.push({role:'assistant',content:'I saved your report'+(rep.title?' "'+rep.title+'"':'')+' to your Vault.',sources:rep.ledger}); }
+    var payload={email:em,message:sendMsg,sessionId:sessionId||undefined,history:history.slice(-8).map(function(h){ return h.sources?{role:h.role,content:h.content,sources:h.sources}:{role:h.role,content:h.content}; }),display:'narrow_panel',surface:'map'};
+    if(shotsAtSend.length) payload.images=shotsAtSend.map(function(x){ return {media_type:x.media_type,data:x.data}; });
+    if(amkDrive){ var driveHs=amkDrive.handles(); if(driveHs.length) payload.connectedFiles=driveHs; }
+    if(amkMyDocs){ var myDocIds=amkMyDocs.ids(); if(myDocIds.length) payload.vaultDocuments=myDocIds; }
+    if(attAtSend){ payload.context={kind:'opportunity',notice_id:attAtSend.id}; try{ if(window.__track) window.__track('tool_use','ask_mindy_with_notice',{}); }catch(e){} }
+    if(oppCtx){ payload.context={kind:'opportunity',notice_id:oppCtx.id}; payload.turn_id=turnId; if(opts.replay)payload.replay_only=true;
+      if(!opts.turnId){ try{ if(window.__track) window.__track('tool_use','card_chat_ask',{turn:Math.floor(history.length/2)+1}); }catch(e){} } }
+    var cardAtSend=oppCtx;
+    function release(){ rpDone(); busy=false; if(send)send.disabled=false; if(stopBtn&&stopBtn.parentNode)stopBtn.parentNode.removeChild(stopBtn); stopBtn=null; }
+    // Drop the question's two bubbles (it is about to be re-asked with the same turn id).
+    function dropBubbles(){ var u=aEl.previousSibling; if(aEl.parentNode)aEl.parentNode.removeChild(aEl); if(u&&u.classList&&u.classList.contains('u')&&u.parentNode)u.parentNode.removeChild(u); }
+    // The answer did not arrive: offer to get it. Same turn id, so an answer the server already finished
+    // comes back free, and one it did not finish is answered (and charged) once.
+    function offerRetry(msg){ bub.textContent=msg; var w=document.createElement('div'); w.className='amk-act'; var b=document.createElement('button'); b.textContent='Get the answer';
+      b.onclick=function(){ if(busy||oppCtx!==cardAtSend)return; dropBubbles(); ask(q,{turnId:turnId}); }; w.appendChild(b); aEl.appendChild(w); }
+    fetch('/api/app/chat',{method:'POST',headers:withWorkspace({'Content-Type':'application/json','x-mi-auth-token':t,'x-user-email':em}),body:JSON.stringify(payload),signal:ctrl?ctrl.signal:undefined})
       .then(function(r){
-        if(r.status===403){ upsell(); busy=false; if(send)send.disabled=false; return null; }
-        if(r.status===401){ bub.textContent='Please sign in again to ask Mindy.'; busy=false; if(send)send.disabled=false; return null; }
-        if(!r.ok||!r.body){ bub.textContent='Something went wrong. Try again.'; busy=false; if(send)send.disabled=false; return null; }
+        // The server would not read the screenshot(s): nothing was answered. Give back the typed text and the
+        // screenshots with a plain note.
+        if(shotsAtSend.length&&(r.status===400||r.status===413||r.status===415||r.status===422)){ var back=shotsAtSend; shotsAtSend=[]; dropBubbles(); if(input){ input.value=typed; } release();
+          return r.json().then(function(d){ return d; },function(){ return null; }).then(function(d){ var m=(d&&typeof d.message==='string')?d.message.replace(/ +/g,' ').trim():''; amkShots.restore(back,(m&&m.length<=300)?m:''); return null; }); }
+        if(shotsAtSend.length){ amkShots.release(shotsAtSend); shotsAtSend=[]; }
+        if(r.status===403){ if(turnId){ pendingTurn=null; saveCard(); } upsell(); release(); return null; }
+        if(r.status===402){ if(turnId){ pendingTurn=null; saveCard(); } r.json().then(function(d){ creditsWall(bub,d||{}); },function(){ creditsWall(bub,{}); }); release(); return null; }
+        // Charge once per question: the same question is still being answered by another request (a second
+        // tab, a double click, a retry during a slow answer). Wait, then fetch the saved answer (free).
+        if(r.status===409&&turnId){ return r.json().catch(function(){ return {}; }).then(function(d){
+          if(d&&d.error==='turn_in_progress'&&polls<20){ bub.innerHTML='<span class="amk-typing"><i></i><i></i><i></i></span>';
+            // Stay busy while waiting so a new question cannot replace this pending one.
+            setTimeout(function(){ release(); if(oppCtx!==cardAtSend)return; dropBubbles(); ask(q,{turnId:turnId,replay:true,polls:polls+1}); },(Math.min(10,Math.max(1,+(d.retry_after)||3)))*1000); return null; }
+          pendingTurn=null; saveCard();
+          bub.textContent=(d&&d.error==='turn_in_progress')?'Mindy is still working on this answer. Reopen this opportunity in a minute to see it.':'Something went wrong. Ask again.'; release(); return null; }); }
+        if(r.status===404&&turnId&&opts.replay){ return r.json().catch(function(){ return {}; }).then(function(d){
+          if(d&&d.error==='turn_not_completed'){ offerRetry('This answer did not finish, so it was not charged.'); release(); return null; }
+          bub.textContent='Mindy could not load this opportunity right now. Try reopening it.'; release(); return null; }); }
+        if(r.status===404&&oppCtx){ if(turnId){ pendingTurn=null; saveCard(); } bub.textContent='Mindy could not load this opportunity right now. Try reopening it.'; release(); return null; }
+        if(r.status===401){ bub.textContent='Please sign in again to ask Mindy.'; release(); return null; }
+        if(!r.ok||!r.body){ if(turnId){ offerRetry('Something went wrong before the answer arrived.'); release(); return null; } bub.textContent='Something went wrong. Try again.'; release(); return null; }
         var reader=r.body.getReader(), dec=new TextDecoder(), buf='';
         function pump(){ return reader.read().then(function(res){
           if(res.done){ finish(); return; }
@@ -10825,28 +12410,91 @@ const ASK_MINDY_JS = `<script>(function(){
           parts.forEach(function(p){ var line=p.split('\\n').filter(function(l){return l.indexOf('data:')===0;}).map(function(l){return l.slice(5).trim();}).join(''); if(!line)return;
             var ev; try{ ev=JSON.parse(line); }catch(e){ return; }
             if(ev.type==='session'){ sessionId=ev.sessionId||sessionId; }
-            else if(ev.type==='token'){ if(!started){ bub.textContent=''; started=true; } acc+=(ev.content||''); bub.textContent=acc; body.scrollTop=body.scrollHeight; }
+            else if(ev.type==='mode'&&ev.mode==='research'&&ev.beta===true){ turnTag=betaLabel(ev.label); betaTag(aEl,turnTag);
+              if(rp&&!rp.done){ var rt=rp.el.querySelector('.amk-rp-tag'); if(rt){ rt.textContent=turnTag; rt.setAttribute('data-testid','amk-research-tag'); } } }
+            else if(ev.type==='action'){ try{ onAction(ev,aEl,actTurn); }catch(e){} }
+            else if(ev.type==='sources'){ ledger=(ev.ledger&&typeof ev.ledger==='object')?ev.ledger:null; if(turnDoc&&rep&&ledger){ rep.ledger=ledger; repWrite(); } }
+            // create_document saved a document: a card under the answer and the report opens in the pane (view mode only).
+            else if(ev.type==='deliverables'&&Array.isArray(ev.files)&&!oppCtx){ turnDoc=true; turnFiles=ev.files; try{ repOnDeliverables(ev.files,aEl); }catch(e){} }
+            else if(ev.type==='market_report'&&ev.html&&!oppCtx){ turnDoc=true; turnReport=savedReport({id:ev.report_id,title:ev.title}); try{ repOnMarketReport(ev,aEl); }catch(e){} }
+            else if(ev.type==='token'){ if(!started){ bub.textContent=''; started=true; rpDone(); } acc+=(ev.content||''); paint(bub,acc); body.scrollTop=body.scrollHeight; }
             // citations event is now always empty (RAG corpus removed 2026-08-02) \\u2014 ignored.
-            else if(ev.type==='error'){ if(!started)bub.textContent=(ev.message||'Something went wrong.'); }
+            else if(ev.type==='error'){ gotError=true; if(!started)bub.textContent=safeErr(ev.message); }
+            // Server status lines (a data source unavailable, a lookup failed, a long step under way): shown under
+            // the answer, as the old chat does, instead of only typing dots.
+            else if(ev.type==='progress'&&typeof ev.message==='string'){ rpStep(ev); }
+            else if(ev.type==='notice'&&typeof ev.message==='string'&&ev.message.trim()){ addNotice(aEl,ev.message); }
+            else if(ev.type==='done'){ gotDone=true; }
+            else if(ev.type==='replayed'){ var rd=document.createElement('div'); rd.className='amk-credits'; rd.textContent='Saved answer \\u00b7 no extra credits'; aEl.appendChild(rd); }
+            else if(ev.type==='citations'&&oppCtx&&Array.isArray(ev.sources)&&ev.sources.length){ var sd=document.createElement('div'); sd.className='amk-src'; var s0=ev.sources[0]; sd.innerHTML='Source: '+(s0.url?'<a href="'+esc(s0.url)+'" target="_blank" rel="noopener">'+esc(s0.title||'SAM.gov notice')+'</a>':esc(s0.title||'SAM.gov notice')); aEl.appendChild(sd); }
+            else if(ev.type==='credits'&&typeof ev.balance==='number'){ var cd=document.createElement('div'); cd.className='amk-credits'; cd.textContent=(ev.charged?ev.charged+' credits used \\u00b7 ':'')+ev.balance+' credits left'; aEl.appendChild(cd); }
           });
           return pump();
         }); }
-        function finish(){ if(!started&&!acc)bub.textContent='Mindy had no answer for that \\u2014 try rephrasing.'; history.push({role:'user',content:q}); history.push({role:'assistant',content:acc}); if(acc)followups(aEl); busy=false; if(send)send.disabled=false; body.scrollTop=body.scrollHeight; }
-        return pump();
+        function finish(){
+          try{ if(actTurn.pending&&actTurn.pending.length) actFlush(aEl,actTurn,acc+' '+(ledger?JSON.stringify(ledger):'')+' '+(turnReport?JSON.stringify(turnReport):'')); }catch(e){}
+          // Card chat: only a FULLY received answer clears the pending question. A stream that ended without
+          // its done event lost the connection: keep the turn id so "Get the answer" (or reopening the card)
+          // fetches it without a second charge.
+          if(turnId&&!gotDone){ if(oppCtx===cardAtSend){ offerRetry(acc?'The connection dropped before the answer finished.':'The connection dropped before the answer arrived.'); } release(); body.scrollTop=body.scrollHeight; return; }
+          if(turnId&&oppCtx===cardAtSend){ pendingTurn=null; }
+          if(!started&&!acc&&!gotError)bub.textContent='Mindy had no answer for that \\u2014 try rephrasing.';
+          if(!(turnId&&gotError&&!acc)){ history.push({role:'user',content:shown}); history.push(ledger?{role:'assistant',content:acc,sources:ledger}:{role:'assistant',content:acc}); }
+          if(turnFiles&&history.length&&history[history.length-1].role==='assistant') history[history.length-1].files=turnFiles;
+          if(turnTag&&history.length&&history[history.length-1].role==='assistant') history[history.length-1].tag=turnTag;
+          if(turnReport&&history.length&&history[history.length-1].role==='assistant') history[history.length-1].report=turnReport;
+          saveCard(); saveView(); if(acc)paint(bub,acc);
+          // Follow-ups only after a real outcome (report/files) or a finished Q&A answer — never mid-gather.
+          if(acc&&!oppCtx&&(turnDoc||String(acc).trim().length>=80))followups(aEl,q,acc);
+          release(); body.scrollTop=body.scrollHeight; }
+        return pump().catch(function(){ if(stopped){ stoppedEnd(); return; } if(turnId){ if(oppCtx===cardAtSend)offerRetry('The connection dropped before the answer finished.'); release(); return; } bub.textContent='Connection failed. Check your network and try again.'; release(); });
       })
-      .catch(function(){ bub.textContent='Connection failed. Check your network and try again.'; busy=false; if(send)send.disabled=false; });
+      .catch(function(){ if(stopped){ stoppedEnd(); return; } if(turnId){ offerRetry('Connection failed before the answer arrived.'); release(); return; } bub.textContent='Connection failed. Check your network and try again.'; release(); });
   }
-  // Follow-up ACTION chips under an answer (the vision\\u2019s bottom row). Data-core next steps only.
-  function followups(aEl){
-    var c=viewCtx();
-    var acts=[];
-    if(c.count>0){ acts.push(['Who are the contacts?','Who are the buying-office contacts for opportunities in this view? Give names and emails.']);
-      acts.push(['Set-aside breakdown','What is the set-aside breakdown for this view?']); }
-    acts.push(['Write a capability statement','Draft a short capability statement tailored to the agencies in this view.']);
-    acts.push(['Add to my pipeline','How do I add one of these to my pipeline to track it?']);
-    var wrap=document.createElement('div'); wrap.className='amk-act';
-    acts.slice(0,4).forEach(function(a){ var b=document.createElement('button'); b.textContent=a[0]; b.onclick=function(){ ask(a[1]); }; wrap.appendChild(b); });
-    aEl.appendChild(wrap); body.scrollTop=body.scrollHeight;
+  // Customer-safe failure text (B2): only these exact strings are shown verbatim; anything else becomes the
+  // generic one. Kept identical to src/lib/chat/customer-errors.ts (ask-window-stop-errors.unit.test.ts).
+  var SAFE_ERR=["Mindy couldn't answer right now. Nothing was wrong with your question. Please try again in a moment.","Something went wrong while Mindy was answering, so this answer is incomplete. Please try again.","Couldn't reach Mindy. Check your connection and try again.","Mindy is temporarily unavailable. Please try again in a moment.","That question pulled in more data than Mindy can read at once. Try narrowing it, for example to one agency, state or contract type.","Mindy took too long to answer, so this answer is incomplete. Please try again, or narrow the question."];
+  function addNotice(aEl,text){
+    var box=aEl.querySelector('.amk-notices');
+    if(!box){ box=document.createElement('div'); box.className='amk-notices'; box.setAttribute('role','status'); box.setAttribute('data-testid','amk-notices'); aEl.appendChild(box); }
+    if(box.children.length>=6) return; // a runaway stream cannot bury the answer
+    var n=document.createElement('div'); n.className='amk-notice'; n.textContent=String(text).slice(0,300); box.appendChild(n);
+    body.scrollTop=body.scrollHeight;
+  }
+  function safeErr(m){ return (typeof m==='string'&&SAFE_ERR.indexOf(m)>=0)?m:SAFE_ERR[0]; }
+  // Card chat out of credits: say what an answer costs and what they hold; Pro is the next step. No new grant.
+  function creditsWall(bub,d){
+    var per=(typeof d.credits_per_answer==='number')?d.credits_per_answer:null, bal=(typeof d.balance==='number')?d.balance:null;
+    bub.innerHTML='<b>You\\u2019re out of free credits for now.</b><br>'+(per?('Each answer about an opportunity uses '+per+' credits'+(bal!=null?' and you have '+bal:'')+'. '):'')
+      +'Mindy Pro includes Ask Mindy without per-answer credits, plus deeper research. <a href="/market-intelligence">See Pro</a>';
+    try{ if(window.__track) window.__track('tool_use','card_chat_credits_wall',{balance:bal}); }catch(e){}
+  }
+  // Follow-up chips: ONLY under the latest answer, and DERIVED from that question + answer by the same
+  // endpoint the /app panel uses (POST /api/app/chat/suggestions). The old version appended the same four
+  // fixed chips under every answer (2026-11-15). No chips when the endpoint returns none or fails.
+  function clearFollowups(){ var old=body.querySelectorAll('.amk-act.amk-fu'); for(var i=0;i<old.length;i++){ if(old[i].parentNode)old[i].parentNode.removeChild(old[i]); } }
+  // The customer's earlier questions (last 6, not the current one), so a suggested next step never asks for
+  // something they already said. Same contract as the /app panel (the "earlier" field of POST /api/app/chat/suggestions).
+  function earlierAsks(q){
+    var u=history.filter(function(h){ return h&&h.role==='user'&&typeof h.content==='string'; }).map(function(h){ return h.content; });
+    if(u.length&&u[u.length-1]===q) u.pop();
+    return u.slice(-6);
+  }
+  function followups(aEl,q,answer){
+    clearFollowups();
+    var t=tok(), em=email(); if(!t||!em)return;
+    var mine=aEl;
+    fetch('/api/app/chat/suggestions',{method:'POST',headers:{'Content-Type':'application/json','x-mi-auth-token':t,'x-user-email':em},body:JSON.stringify({email:em,message:q,answer:String(answer||'').slice(0,6000),earlier:earlierAsks(q)})})
+      .then(function(r){ return r.ok?r.json():null; })
+      .then(function(d){
+        var list=(d&&Array.isArray(d.suggestions))?d.suggestions.filter(function(x){ return typeof x==='string'&&x.trim(); }).slice(0,3):[];
+        if(!list.length||!mine.parentNode||mine!==body.lastElementChild||busy)return; // a newer question is already showing
+        clearFollowups();
+        var wrap=document.createElement('div'); wrap.className='amk-act amk-fu';
+        list.forEach(function(s){ var b=document.createElement('button'); b.textContent=s; b.onclick=function(){ clearFollowups(); ask(s); }; wrap.appendChild(b); });
+        mine.appendChild(wrap); body.scrollTop=body.scrollHeight;
+      })
+      .catch(function(){});
   }
 })();
 </script>`;
@@ -11019,8 +12667,8 @@ export async function GET(request: NextRequest) {
     // of them stacked on one pixel over Columbus OH) while every `typeof` guard quietly passed.
     // A guard that degrades silently hides a missing dependency instead of surfacing it.
     // VTAG_CSS ships too — mkPin/cluster bubbles render divIcons that need those classes.
-    html = repl(html, '<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>',
-      '<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>' + PIN_JS);
+    html = repl(html, LEAFLET_JS_TAG,
+      LEAFLET_JS_TAG + PIN_JS);
     html = repl(html, '</head>', VTAG_CSS + '</head>');
     // ⚠️ BOOT_VIEW_JS MUST ship in the embed too (Eric 2026-08-15: "I thought zoom uses geo
     // location to find the people location"). It does — the map already has a four-tier cascade:
@@ -11034,7 +12682,7 @@ export async function GET(request: NextRequest) {
     // lonely dots, which reads as "they don't have much data" — the exact opposite of true. The
     // same map zoomed to one metro shows 734 with dollar values. The hero on /today was showing
     // the empty version to every visitor.
-    html = repl(html, '</body>', BOOT_VIEW_JS + EMBED_JS + '</body>');
+    html = repl(html, '</body>', BOOT_VIEW_JS + EMBED_JS + EMBED_CTA_JS + '</body>');
     // BOOT_VIEW_JS carries five `__PLACEHOLDER__` tokens that the non-embed branch substitutes.
     // Shipping the script without them emits `window.__STATE_CENTROIDS=__STATE_CENTROIDS__` —
     // a SyntaxError that kills the entire boot script silently, so the cascade never runs and the
@@ -11055,7 +12703,7 @@ export async function GET(request: NextRequest) {
   } else {
     // (Removed the "← Back to Mindy" link — the top nav + icon rail already have Home/Dashboard,
     // so it was leftover noise in the right-panel header. Zillow's header is title · count · sort.)
-    html = repl(html, '</head>', PAGE_CSS + ZLAYOUT_CSS + DRAWER_CSS + VTAG_CSS + '<style>' + ACCOUNT_MENU_CSS + ASK_MINDY_CSS + LOGIN_MODAL_CSS + SETTINGS_DRAWER_CSS + MARKET_FEEDBACK_CSS + '</style>' + '</head>');
+    html = repl(html, '</head>', PAGE_CSS + ZLAYOUT_CSS + DRAWER_CSS + VTAG_CSS + '<style>' + ACCOUNT_MENU_CSS + MP_ACCOUNT_OVERRIDES_CSS + SITE_NAV_CSS + ASK_MINDY_CSS + LOGIN_MODAL_CSS + MARKET_FEEDBACK_CSS + '</style>' + '</head>');
     // ROOT-CAUSE fix: neutralize the TEMPLATE's own `.fscroll{overflow-x:auto}` at the source
     // (not just override it) so the clip origin is gone entirely — dropdowns are never clipped.
     // (See filter-bar-overflow.unit.test.ts for the permanent invariant.)
@@ -11066,10 +12714,10 @@ export async function GET(request: NextRequest) {
     // MARKET_BOOT_HTML (market-feedback.ts): "Building your market" for the first market of this page load.
     // In the HTML with .app already marked mfb-booting — no script runs first. A CSS animation reveals it after
     // MF_TIMING.BOOT_REVEAL, so a fast entry never sees it and a slow parse cannot delay it.
-    html = repl(html, '<div class="app">', MARKET_BOOT_APP_OPEN + ZHEAD_HTML + ZRAIL_HTML + ZTOP_HTML + MARKET_BOOT_HTML);
+    html = repl(html, '<div class="app">', MARKET_BOOT_APP_OPEN + zheadHtml() + ZRAIL_HTML + ZTOP_HTML + MARKET_BOOT_HTML);
     // Load setColorFor right after leaflet.js (before the template's map script).
-    html = repl(html, '<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>',
-      '<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>' + EARLY_INJECT + PIN_JS);
+    html = repl(html, LEAFLET_JS_TAG,
+      LEAFLET_JS_TAG + EARLY_INJECT + PIN_JS);
     // Color pins by SET-ASIDE eligibility (fixes the all-gray category mismatch).
     html = html.split('catColor(o.cat)').join('setColorFor(o)');
     // Office-vs-PoP location honesty is disclosed ONLY in the detail DRAWER now (Eric 2026-07-26:
@@ -11213,11 +12861,10 @@ export async function GET(request: NextRequest) {
     // MOBILE_HTML goes FIRST — a later injected block (LOGIN_MODAL_HTML) has a latent unclosed
     // <div>, so anything after it gets parsed INTO that hidden .lgm-ov (display:none) and the
     // fixed FAB/drawer compute to 0×0. Leading the body keeps the mobile chrome a direct <body> child.
-    // SETTINGS_DRAWER_HTML sits BEFORE LOGIN_MODAL_HTML for the same reason MOBILE_HTML does —
-    // LOGIN_MODAL_HTML has a latent unclosed <div>, so blocks parsed after it can nest inside a
-    // hidden overlay. Its own HTML is div-balanced; the JS goes at the end with the other scripts.
     // MARKET_FEEDBACK_JS precedes VIEWPORT_JS so window.__mf exists before the first fetch round reports to it.
-    const bodyInject = MOBILE_HTML + SETTINGS_DRAWER_HTML + DRAWER_HTML + ASK_MINDY_HTML + LOGIN_MODAL_HTML + WATCH_SCOPE_SCRIPT + HIERARCHY_HORIZON_LIMIT_JS + PLAYERS_COPY_JS + LAYOUT_MOVE_JS + MARKET_FEEDBACK_JS + VIEWPORT_JS + DRAW_JS + SAVE_JS + DRAWER_JS + BOOT_VIEW_JS + SEARCH_PANEL_JS + SORT_EXTRA_JS + ASK_MINDY_JS + LOGIN_MODAL_JS + SETTINGS_DRAWER_JS + ACCOUNT_MENU_JS + CARD_TRACK_JS + MOBILE_JS + '</body>';
+    // ?tour=1 (from /live-demo): the presentation-only guided tour. Never on ?embed=.
+    const tourJs = mapTourRequested(reqUrl.searchParams) ? MAP_TOUR_JS : '';
+    const bodyInject = MOBILE_HTML + DRAWER_HTML + ASK_MINDY_HTML + LOGIN_MODAL_HTML + DIBBS_FLAG_JS + WATCH_SCOPE_SCRIPT + MAP_DIALOG_SCRIPT + HIERARCHY_HORIZON_LIMIT_JS + PLAYERS_COPY_JS + LAYOUT_MOVE_JS + MARKET_FEEDBACK_JS + VIEWPORT_JS + DRAW_JS + SAVE_JS + DRAWER_JS + BOOT_VIEW_JS + SEARCH_PANEL_JS + SORT_EXTRA_JS + CARD_CHAT_FLAG_JS + SAFE_MARKDOWN_SCRIPT + ASK_MINDY_JS + LOGIN_MODAL_JS + ACCOUNT_MENU_JS + ZHEAD_HEIGHT_JS + CARD_TRACK_JS + MOBILE_JS + tourJs + '</body>';
     html = html.replace('</body>', () => bodyInject);
     html = html.replace('__STATE_CENTROIDS__', () => JSON.stringify(STATE_CENTROIDS));
     // Code→name for the State picker (50 states + DC). Already a shared constant — the Filters
@@ -11244,9 +12891,16 @@ export async function GET(request: NextRequest) {
     html = html.replace('__AGENCY_PRESETS__', () => JSON.stringify(AGENCY_PRESETS));
     html = html.replace('__FSC_PRESETS__', () => JSON.stringify(FSC_PRESETS));
   }
-  // Object-specific social metadata for a shared opportunity. Unknown/missing notice → the page stays
-  // exactly as before (generic title); the authenticated Maps experience is untouched either way.
+  // Object-specific social metadata for a shared opportunity. Unknown/missing notice → the default
+  // map head (title, description, canonical, og/twitter); the authenticated Maps experience is untouched.
   const shareHead = await shareHeadP;
-  if (shareHead) html = repl(html, '<title>Mindy Map</title>', shareHead);
+  html = applyMapHead(html, shareHead, reqUrl.origin);
+  // ?shell=app — this map inside the signed-in app's shell (/app?panel=map). Hides ONLY .zhead/.zrail
+  // and adds the parent bridge; data, boot and fetch behaviour are untouched (see app-shell.ts).
+  // Never for ?embed= (a different, static mode with its own boot rules).
+  if (!embed && isAppShellRequest(reqUrl)) html = applyAppShell(html, MAP_APP_SHELL_CSS + MAP_APP_SHELL_RESIZE_JS);
+  // A signed-in customer on the STANDALONE map (an old bookmark) goes to the same view in the app,
+  // /app?panel=map&… (call 2026-11-23). No-op for ?shell=app and ?embed=; signed-out visitors stay.
+  html = applySignedInAppRedirect(html, reqUrl);
   return new NextResponse(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
 }

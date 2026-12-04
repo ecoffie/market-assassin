@@ -45,6 +45,12 @@ async function mapPool<T, R>(items: T[], concurrency: number, fn: (item: T, i: n
 
 export interface MultiPassOpts {
   email: string;
+  /**
+   * Who pays for the LLM calls (cost log + per-user budget). Defaults to `email`. Set when
+   * `email` names a Vault that is not the caller's: a coach drafting for a client
+   * workspace reads the client's Vault but the cost stays on the coach.
+   */
+  billingEmail?: string;
   sectionType: SectionType;
   sourceText: string;
   fileName?: string;
@@ -83,6 +89,9 @@ export async function generateMultiPassSection(opts: MultiPassOpts): Promise<Dra
   );
 
   const ok = results.filter((r): r is DraftResult => !!r && !!r.draft);
+  // A past-performance gap returns the same fill-in template for every subsection — use it once.
+  const gap = ok.find((r) => r.meta.pastPerformanceGap);
+  if (gap) return gap;
   // Total failure → fall back to a single-pass draft so the user still gets something.
   if (ok.length === 0) return generateV2Draft(opts);
 

@@ -12,7 +12,9 @@
  * Every statistic on these pages is real and sourced in the footer — no modeled or projected
  * figures.
  */
+import { GOV_ATTRIBUTION_JS, govAnalyticsHead } from './gov-analytics';
 import { mpRawBodyClose, mpRawBodyOpen, mpRawHeadHtml } from '@/lib/public-site/html';
+import { shareImageMetaTags } from '@/lib/seo/share-image';
 
 /**
  * Gov-family rules, written ONLY in the public-site roles (`--mp-*`, src/lib/public-site/tokens.ts).
@@ -99,7 +101,7 @@ export function govFooter(): string {
   return `<footer class="gov"><div class="wrap">
     <div>
       <a class="brand" href="/gov" style="font-size:16px"><span class="mk" style="width:22px;height:22px;font-size:11px">M</span> Mindy <span class="gov">for Government</span></a>
-      <div class="fnav" style="margin-top:14px"><a href="/gov">Overview</a><a href="/research">The Institute</a><a href="/institute">Research Backlog</a><a href="/pilot">Pilot Program</a><a href="/partners">For APEX Accelerators</a><a href="mailto:hello@getmindy.ai">Contact</a></div>
+      <div class="fnav" style="margin-top:14px"><a href="/gov">Overview</a><a href="/research">The Institute</a><a href="/institute">Research Backlog</a><a href="/pilot">Pilot Program</a><a href="/partners">For APEX Accelerators</a><a href="mailto:admin@getmindy.ai">Contact</a></div>
       <p style="margin-top:14px;color:var(--mp-muted)">A program of GovCon Giants AI.</p>
     </div>
     <div class="sources"><b>Sources</b>
@@ -133,7 +135,9 @@ export function govPage(opts: {
 ${opts.canonical ? `<link rel="canonical" href="${opts.canonical}">` : ''}
 <meta property="og:title" content="${opts.title}">
 <meta property="og:description" content="${opts.description}">
+${shareImageMetaTags()}
 ${mpRawHeadHtml()}
+${govAnalyticsHead()}
 <style>${GOV_CSS}</style>
 </head><body>
 ${mpRawBodyOpen()}
@@ -141,5 +145,6 @@ ${govTop(opts.active)}
 ${opts.body}
 ${govFooter()}
 ${mpRawBodyClose()}
+<script>${GOV_ATTRIBUTION_JS}</script>
 </body></html>`;
 }

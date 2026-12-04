@@ -41,7 +41,7 @@
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { applyMapFilters, parseMapFilters } from '@/lib/opportunities/map-filters';
+import { applyMapFilters, multiVal, parseMapFilters } from '@/lib/opportunities/map-filters';
 import { sendEmail } from '@/lib/send-email';
 import { savedSearchWantsOpen } from '@/lib/saved-searches/alert-scope';
 import type { SavedSearchMode } from '@/lib/saved-searches/constants';
@@ -49,7 +49,7 @@ import { claimSend, releaseClaim, saveEvaluation } from '@/lib/saved-searches/se
 import { buildEmail } from '@/lib/alerts/saved-search-email';
 import { applyForecastFilters } from '@/lib/opportunities/map-data';
 import { toAlertRow, type ForecastRowForAlert } from '@/lib/alerts/forecast-alert-row';
-import { reportCronOutcome } from '@/lib/cron-self-report';
+import { cronOutcomeHttpStatus, reportCronOutcome } from '@/lib/cron-self-report';
 import {
   forecastCoverageNotice,
   resolveForecastEngine,
@@ -76,6 +76,7 @@ import {
 } from '@/lib/saved-searches/alert-drain';
 import { dueSavedSearchFrequenciesAt, isSavedSearchDueAt } from '@/lib/saved-searches';
 import { storedNaicsValidity } from '@/lib/saved-searches/stored-naics';
+import { authorizeCronRequest } from '@/lib/cron/cron-request-auth';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -131,6 +132,22 @@ function wantsForecasts(s: SavedSearch): boolean {
 }
 
 /**
+ * A stored filter value as the string applyForecastFilters expects.
+ *
+ * Saved searches written by the MCP/agent path store lists as JSON ARRAYS (`naics: ['492110', …]`), while
+ * the map stores comma-separated strings. applyForecastFilters calls `.trim()`, so an array threw, the whole
+ * search was reported as forecast_query_failed and never stamped (bcfb5381, every Monday from 2026-10-19).
+ * The Open half already accepts both shapes. Strings pass through UNCHANGED, so existing searches keep their
+ * exact semantics. An array is joined via multiVal, so it builds the same query as its comma-separated twin.
+ * Any other shape becomes "no filter on that field" rather than a throw (same rule as multiVal).
+ */
+function forecastFilterValue(v: unknown): string | null {
+  if (typeof v === 'string') return v;
+  if (Array.isArray(v)) return multiVal(v).join(',') || null;
+  return null;
+}
+
+/**
  * Forecast rows matching a saved search's filters.
  *
  * ⚠️ NO map_lat FILTER. This is the whole point: 14,389 of 33,075 forecasts
@@ -141,10 +158,11 @@ function wantsForecasts(s: SavedSearch): boolean {
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function fetchForecastMatches(db: any, s: SavedSearch): Promise<ForecastRowForAlert[]> {
-  const f = (s.filters || {}) as Record<string, string>;
+  const f = (s.filters || {}) as Record<string, unknown>;
   let q = db.from('agency_forecasts').select(FORECAST_COLS).limit(200);
   q = applyForecastFilters(q, {
-    q: f.q ?? null, naics: f.naics ?? null, agency: f.agency ?? null, state: f.state ?? null,
+    q: forecastFilterValue(f.q), naics: forecastFilterValue(f.naics),
+    agency: forecastFilterValue(f.agency), state: forecastFilterValue(f.state),
   });
   const { data, error } = await q.order('last_synced_at', { ascending: false });
   if (error) {
@@ -319,7 +337,14 @@ async function evaluateSavedSearch(
     let q = db.from('sam_opportunities').select(PIN_COLS).limit(200);
     q = applyMapFilters(q, f);
     const { data, error: qErr } = await q.order('posted_date', { ascending: false });
-    if (qErr) return { failureClass: 'opportunity_query_failed' };
+    if (qErr) {
+      // The failing search used to be anonymous: no id, no error, only a class count in cron_job_runs (recurring daily
+      // 2026-11-25..29). The detail goes to the log and the run's failedSearches list; the cron_job_runs note stays a
+      // pure class list, because the dispatcher watchdog only classifies class lists.
+      const detail = `${qErr.code ?? 'no_code'} ${qErr.message ?? ''}`.trim().slice(0, 160);
+      console.error(`[saved-search-alerts] ${s.id}: open-opportunity query failed: ${detail}`);
+      return { failureClass: 'opportunity_query_failed', failureDetail: detail };
+    }
     opps = data || [];
   }
 
@@ -520,6 +545,10 @@ async function evaluateCanonicalForecast(
 // buildEmail (the Target-card email) lives in a lib so it's testable + offline-previewable.
 
 export async function GET(request: NextRequest) {
+  // Server-side authorization FIRST, before any read, write or send. Only the CRON_SECRET bearer the
+  // dispatcher sends (or verified admin auth for a preview run) runs this job; a caller-set header never does.
+  const auth = await authorizeCronRequest(request, { isTest: request.nextUrl.searchParams.get('mode') === 'preview' });
+  if (!auth.ok) return auth.response;
   const preview = request.nextUrl.searchParams.get('mode') === 'preview';
   const dispatcherRun = request.headers.get('x-cron-dispatch') === '1';
   const batchSize = Math.min(
@@ -580,7 +609,9 @@ export async function GET(request: NextRequest) {
     },
   });
 
-  if (dispatcherRun) {
+  // Never self-report a preview — measured 2026-11-21: a preview curl with
+  // x-cron-dispatch overwrote the day's real error summary with success.
+  if (dispatcherRun && !preview) {
     await reportCronOutcome(JOB_NAME, results.outcome, results.errorSummary);
   }
 
@@ -599,6 +630,11 @@ export async function GET(request: NextRequest) {
     );
   }
 
+  // The response carries the SAME status the self-report wrote (cronOutcomeHttpStatus):
+  // success 200 (including action-item-only suppressions / invalid NAICS — those used to 500
+  // and MCP told customers delivery was degraded), partial 503, error 500. A partial must stay
+  // non-2xx: if the self-report write is lost, the dispatcher then records an error, never a
+  // clean success (src/lib/cron/dispatch-final-status.ts).
   return NextResponse.json(
     {
       success: results.success,
@@ -623,6 +659,6 @@ export async function GET(request: NextRequest) {
       invalidNaicsSearches: results.invalidNaicsSearches,
       ...(preview ? { preview: previewRows } : {}),
     },
-    { status: results.success ? 200 : 500 },
+    { status: cronOutcomeHttpStatus(results.outcome) },
   );
 }

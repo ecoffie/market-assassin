@@ -1,6 +1,7 @@
+import { resolveAccess } from '@/lib/access/resolve-access';
 import { NextRequest, NextResponse } from 'next/server';
+import { emailActionSigningSecret, emailActionVerificationSecrets, emailLinkToken, verifyEmailLinkSignature } from '@/lib/email-action-secret';
 import { createClient } from '@supabase/supabase-js';
-import { createHmac } from 'crypto';
 import { observeVerifyResult } from '@/lib/auth-observability';
 import {
   getMarketAssassinAccessResilient,
@@ -43,7 +44,8 @@ export interface AuthResult {
 }
 
 export type MIAccessTier = 'free' | 'pro' | 'team' | 'enterprise' | 'none';
-export type MIStaffRole = 'none' | 'staff' | 'admin';
+export type { MIStaffRole } from '@/lib/access/staff-role';
+import type { MIStaffRole } from '@/lib/access/staff-role';
 
 export interface MIAccessSources {
   marketAssassin: boolean;
@@ -109,42 +111,8 @@ function parseEmailList(value: string | undefined): Set<string> {
   );
 }
 
-// Internal team members with non-govcongiants.com emails.
-// Exported so the MCP monthly-credit grant can include the team (they get an ongoing comp
-// allowance) — the grant audience can't enumerate the @govcongiants.com domain from KV.
-export const INTERNAL_TEAM_EMAILS = new Set([
-  'kashif6331@gmail.com',
-  'kashifhameedvlogs@gmail.com',
-  'evankoffdev@gmail.com',
-  'usamashraf2@gmail.com',
-  'muneebamehmood07@gmail.com',
-  // I lowercase on read but normalize on write too so future copy-paste
-  // adds (mixed case from email signatures) match the set.
-  'sikandarphulpoto35@gmail.com',
-]);
-
-export function getStaffRole(email: string): MIStaffRole {
-  const normalizedEmail = email.toLowerCase();
-  const domain = normalizedEmail.split('@')[1] || '';
-  const configuredStaff = parseEmailList(process.env.MI_STAFF_EMAILS);
-  const configuredAdmins = parseEmailList(process.env.MI_ADMIN_EMAILS);
-
-  if (normalizedEmail === 'eric@govcongiants.com' || configuredAdmins.has(normalizedEmail)) {
-    return 'admin';
-  }
-
-  if (
-    domain === 'govcongiants.com'
-    || domain === 'govconedu.com'
-    || domain === 'getmindy.ai'
-    || INTERNAL_TEAM_EMAILS.has(normalizedEmail)
-    || configuredStaff.has(normalizedEmail)
-  ) {
-    return 'staff';
-  }
-
-  return 'none';
-}
+export { INTERNAL_TEAM_EMAILS, getStaffRole } from '@/lib/access/staff-role';
+import { getStaffRole } from '@/lib/access/staff-role';
 
 /**
  * Prototype / case-study demo surfaces (Vehicle Expiry Watch, SMB Market Research,
@@ -258,6 +226,24 @@ export async function verifyMIAccess(
     };
   }
 
+  // An active 14-day trial (trial_ends_at, incl. no-card partner trials) is Pro too. Before
+  // 2026-11-13 this function ignored it, so trial users got 402 on every verifyMIAccess route
+  // while resolveAccess (/api/access/check) told the UI they were Pro.
+  try {
+    const access = await resolveAccess(normalizedEmail);
+    if (access.level === 'pro' && access.source === 'trial') {
+      return {
+        tier: 'pro',
+        email: normalizedEmail,
+        isStaff: staffRole !== 'none',
+        staffRole,
+        sources,
+      };
+    }
+  } catch (err) {
+    console.warn('[verifyMIAccess] trial check failed; treating as free', err);
+  }
+
   // Free tier for any email
   return {
     tier: 'free',
@@ -363,9 +349,9 @@ export function verifyEmailToken(
   timestamp: string | number,
   maxAgeSeconds = 86400 // 24 hours default
 ): AuthResult {
-  const secret = process.env.EMAIL_ACTION_SECRET || process.env.ADMIN_PASSWORD;
-
-  if (!secret) {
+  // Dedicated EMAIL_ACTION_SECRET, plus the legacy ADMIN_PASSWORD during rotation
+  // (src/lib/email-action-secret.ts).
+  if (emailActionVerificationSecrets().length === 0) {
     console.error('[API Auth] EMAIL_ACTION_SECRET not configured');
     return { authenticated: false, email: null, error: 'Auth not configured' };
   }
@@ -378,13 +364,8 @@ export function verifyEmailToken(
     return { authenticated: false, email: null, error: 'Link expired' };
   }
 
-  // Verify HMAC signature
-  const expectedToken = createHmac('sha256', secret)
-    .update(`${email.toLowerCase()}:${ts}`)
-    .digest('hex')
-    .substring(0, 32);
-
-  if (token !== expectedToken) {
+  // Verify HMAC signature (constant-time, against every accepted secret)
+  if (!verifyEmailLinkSignature(email, token, ts)) {
     return { authenticated: false, email: null, error: 'Invalid token' };
   }
 
@@ -395,19 +376,8 @@ export function verifyEmailToken(
  * Generate a signed email action token for use in email links.
  */
 export function generateEmailToken(email: string): { token: string; ts: number } {
-  const secret = process.env.EMAIL_ACTION_SECRET || process.env.ADMIN_PASSWORD;
-
-  if (!secret) {
-    throw new Error('EMAIL_ACTION_SECRET not configured');
-  }
-
   const ts = Math.floor(Date.now() / 1000);
-  const token = createHmac('sha256', secret)
-    .update(`${email.toLowerCase()}:${ts}`)
-    .digest('hex')
-    .substring(0, 32);
-
-  return { token, ts };
+  return { token: emailLinkToken(emailActionSigningSecret(), email, ts), ts };
 }
 
 /**

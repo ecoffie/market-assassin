@@ -16,6 +16,7 @@
  * (spend desc) so we can ship a static page that hits edge cache.
  */
 import type { Metadata } from 'next';
+import { siteShareImages } from '@/lib/seo/share-image';
 import Link from 'next/link';
 import { NAICS_TOP_100 } from '@/data/naics-top100';
 
@@ -43,6 +44,7 @@ export const metadata: Metadata = {
       'The top 100 NAICS codes by federal spend. Find incumbents, top federal buyers, and set daily alerts for any code.',
     type: 'website',
     url: 'https://getmindy.ai/naics',
+    images: siteShareImages(),
   },
 };
 
@@ -151,13 +153,13 @@ export default function NaicsIndexPage() {
           </p>
 
           <Link
-            href="/signup"
+            href="/pricing"
             className="inline-block px-8 py-4 bg-(--mp-navy) hover:bg-(--mp-navy-hover) text-white rounded-lg font-bold text-lg transition-colors"
           >
-            Get Mindy&apos;s Daily Briefing Free
+            Start for free
           </Link>
           <p className="text-(--mp-muted) text-sm mt-4">
-            No credit card. First briefing lands tomorrow morning.
+            14-day free trial. Cancel anytime. First briefing lands tomorrow morning.
           </p>
         </div>
       </section>
@@ -254,13 +256,13 @@ export default function NaicsIndexPage() {
             not search results.
           </p>
           <Link
-            href="/signup"
+            href="/pricing"
             className="inline-block px-8 py-4 bg-(--mp-navy) hover:bg-(--mp-navy-hover) text-white rounded-lg font-bold text-lg transition-colors"
           >
-            Meet Mindy — Free Daily Briefing
+            Meet Mindy — Start for free
           </Link>
           <p className="text-(--mp-muted) text-sm mt-4">
-            No credit card. Cancel anytime.
+            14-day free trial. Cancel anytime.
           </p>
         </div>
       </section>
