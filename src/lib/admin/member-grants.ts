@@ -332,6 +332,8 @@ export async function applyMemberGrant(opts: {
   customerName?: string;
   grantSource?: GrantSource | null;
   note?: string | null;
+  /** Profile provenance stamped on grant. Defaults to the Command Center; automated paths name themselves. */
+  accessSource?: string;
 }): Promise<GrantResult> {
   const email = normalize(opts.targetEmail);
   const granting = opts.action === 'grant';
@@ -368,7 +370,7 @@ export async function applyMemberGrant(opts: {
   // 2026-09-28 on a paying $499/mo Team subscriber). Plan tier is derived from
   // the booleans (deriveTier) — it is not a stored column.
   if (granting) {
-    updates.access_source = 'command-center';
+    updates.access_source = opts.accessSource || 'command-center';
   }
 
   // The profile-flag write is SECONDARY and best-effort. It can legitimately fail
