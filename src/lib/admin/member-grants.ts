@@ -120,11 +120,11 @@ export interface MemberListRow {
   accessSource: string | null; // how they got access (stripe webhook, manual grant, bundle…)
 }
 
-export interface TierCounts {
-  all: number;
-  pro: number;
-  team: number;
-  free: number;
+export interface TierCounts { // null = UNKNOWN (the count failed or had no number), never 0
+  all: number | null;
+  pro: number | null;
+  team: number | null;
+  free: number | null;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -531,12 +531,14 @@ export async function getRecentGrants(limit = 25): Promise<GrantLogEntry[]> {
  */
 export async function getTierCounts(): Promise<TierCounts> {
   const supabase = getSupabase();
-  if (!supabase) return { all: 0, pro: 0, team: 0, free: 0 };
-  const head = async (filter?: (q: any) => any): Promise<number> => { // eslint-disable-line @typescript-eslint/no-explicit-any
+  // No client, an error, or a missing count is UNKNOWN: a badge must never read 0 for a count that failed.
+  if (!supabase) return { all: null, pro: null, team: null, free: null };
+  const head = async (filter?: (q: any) => any): Promise<number | null> => { // eslint-disable-line @typescript-eslint/no-explicit-any
     let q = supabase.from('user_profiles').select('email', { count: 'exact', head: true });
     if (filter) q = filter(q);
-    const { count } = await q;
-    return count || 0;
+    const { count, error } = await q;
+    if (error || typeof count !== 'number') return null;
+    return count;
   };
   const [all, team, briefings] = await Promise.all([
     head(),
@@ -545,8 +547,9 @@ export async function getTierCounts(): Promise<TierCounts> {
   ]);
   // Team is a superset of Pro (granting Team also sets access_briefings), so Pro =
   // briefings minus the team rows, and Free = everyone else.
-  const pro = Math.max(0, briefings - team);
-  const free = Math.max(0, all - team - pro);
+  // A derived tier is unknown when any count it depends on is unknown.
+  const pro = briefings == null || team == null ? null : Math.max(0, briefings - team);
+  const free = all == null || team == null || pro == null ? null : Math.max(0, all - team - pro);
   return { all, pro, team, free };
 }
 
