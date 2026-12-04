@@ -3,8 +3,9 @@
 import { COACH_CLIENT_LIMITS } from '@/lib/mindy/coach-limits';
 import { forecastsLabel, contractorsLabel } from '@/lib/marketing-stats';
 import NoRefundNote from '@/components/NoRefundNote';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { getMIApiHeaders } from './authHeaders';
 import { X, Check, Sparkles } from 'lucide-react';
 
 /**
@@ -73,9 +74,24 @@ export function UpgradeModal({
     return () => window.removeEventListener('keydown', onKey);
   }, [featureId, onClose]);
 
+  // Credit-pack buyers (credits, no Pro/Team/trial): a top-up grants credits only, never an app
+  // tier, so they land here. Tell them where those credits work today. Shown only for a known
+  // positive balance; unknown or a failed read shows nothing (never "0 credits").
+  const [creditBalance, setCreditBalance] = useState<number | null>(null);
+  const isTeam = featureId === 'coach';
+  useEffect(() => {
+    if (!featureId || isTeam) return;
+    let live = true;
+    fetch('/api/mcp/account', { headers: getMIApiHeaders() })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => { if (live && typeof j?.balance === 'number') setCreditBalance(j.balance); })
+      .catch(() => {});
+    return () => { live = false; };
+  }, [featureId, isTeam]);
+
   if (!featureId) return null;
   const pitch = FEATURE_PITCH[featureId] || { title: 'Mindy Pro', line: 'Unlock the full Mindy workspace.' };
-  const isTeamUpsell = featureId === 'coach';
+  const isTeamUpsell = isTeam;
 
   return (
     <div
@@ -114,6 +130,17 @@ export function UpgradeModal({
             <span className="text-3xl font-black text-white">$0 today</span>
             <span className="text-sm text-muted">then {isTeamUpsell ? '$499' : '$149'}/mo after 14 days — cancel anytime</span>
           </div>
+
+          {!isTeamUpsell && creditBalance !== null && creditBalance > 0 && (
+            <p
+              data-testid="upgrade-credits-connector-note"
+              className="mt-4 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-ink-soft"
+            >
+              You have {creditBalance.toLocaleString('en-US')} Mindy credits. Use them now in Claude or ChatGPT:{' '}
+              <Link href="/mcp/setup" className="font-semibold text-emerald-300 underline">connect Mindy</Link>.
+              {' '}The web app itself needs Mindy Pro (14-day free trial).
+            </p>
+          )}
 
           {isTeamUpsell ? (
             <Link
