@@ -100,7 +100,7 @@ describe('translations — new keys never silently match nothing', () => {
     expect(recompeteSetAsideValue('VOSB')).toBe('VOSB');
     expect(recompeteSetAsideValue('SDVOSB')).toBe('SDVOSB');
     expect(recompeteSetAsideValue('SB')).toBe('SB');
-    const ctx = { today: '2026-11-22', fiscalYear: 2027 };
+    const ctx = { today: '2026-11-22', fiscalYear: 2027 }; // date-ok: injected fixed ctx, never read against the real clock (expires 2027-06-01)
     expect(mapsRecompeteRequest((k) => (k === 'setAside' ? 'SDVOSB_ONLY' : null), { ctx }).surface.setAside).toBe('SDVOSB');
     expect(mapsRecompeteRequest((k) => (k === 'setAside' ? 'SDVOSB' : null), { ctx }).surface.setAside).toBe('SDVOSB');
   });
