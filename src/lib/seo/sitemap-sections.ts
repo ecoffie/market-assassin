@@ -86,13 +86,14 @@ export function staticEntries(): SitemapEntry[] {
   const topLevel: SitemapEntry[] = [
     { url: SITE_URL,                            changeFrequency: 'daily',   priority: 1.0 },
     { url: `${SITE_URL}/contractors`,           changeFrequency: 'daily',   priority: 0.9 },
+    // Retired from the sitemap (2026-12-04): /market-intelligence (old $49 checkout), /opportunity-hunter
+    // and /recompete (legacy paid tools kept live only for lifetime buyers). They stay reachable;
+    // they are no longer advertised. /opportunity-map and /recompetes are the current surfaces.
     // /market-intelligence — the page body is a client-side Stripe upgrade widget
     // (64 chars of server-rendered text, no h1, as measured 2026-09-21). Its layout
     // now server-renders the H1, the copy, JSON-LD and the cluster links, so the URL
     // is worth asserting again. Reservation on file in that layout: copy wrapped
     // around a checkout widget may still not earn indexation on its own merits.
-    { url: `${SITE_URL}/market-intelligence`,   changeFrequency: 'weekly',  priority: 0.7 },
-    { url: `${SITE_URL}/opportunity-hunter`,    changeFrequency: 'daily',   priority: 0.8 },
     // /expiring-contracts stays OUT: it 308-redirects to `/` (retired product,
     // next.config.ts). Google reported it "Page with redirect", canonical `/`.
     //
@@ -168,10 +169,6 @@ export function staticEntries(): SitemapEntry[] {
     // JSON-LD, and 42 internal links out to /awards/[id] detail pages.
     { url: `${SITE_URL}/spending`,              changeFrequency: 'daily',   priority: 0.8 },
     { url: `${SITE_URL}/discover`,              changeFrequency: 'weekly',  priority: 0.7 },
-    // /recompete — server-rendered content added to its layout 2026-09-21 (it was a
-    // 387-char client shell). It is the live destination for the "expiring contracts"
-    // intent now that /expiring-contracts is a retired product 308-ing to `/`.
-    { url: `${SITE_URL}/recompete`,             changeFrequency: 'daily',   priority: 0.7 },
     { url: `${SITE_URL}/about`,                 changeFrequency: 'monthly', priority: 0.5 },
     { url: `${SITE_URL}/free-resources`,        changeFrequency: 'weekly',  priority: 0.5 },
     { url: `${SITE_URL}/privacy`,               changeFrequency: 'yearly',  priority: 0.3 },

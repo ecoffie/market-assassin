@@ -505,6 +505,16 @@ const nextConfig: NextConfig = {
         destination: '/',
         permanent: true,
       })),
+      // ── RETIRED OLD PAGES (2026-12-04) ──────────────────────────────────────────────
+      // Pages with no live links and no paying customers behind them. Permanent, so old
+      // bookmarks land on the current page and Google drops the old URL.
+      // Deliberately NOT here: the legacy customer tools and their gates (see above),
+      // /mindy-landing (the homepage rollback target), /weird (live public page) and
+      // /test-protocol (used by the health-check cron).
+      ...[
+        { source: '/home-redesign', destination: '/home' },     // an earlier homepage draft
+        { source: '/contacts', destination: '/app?panel=contacts' }, // only ever client-redirected
+      ].map((r) => ({ ...r, permanent: true })),
 
       // The standalone $397 Recompete Tracker is DISCONTINUED (Eric, 2026-07-16) —
       // recompete is a Pro feature now. Its page was still live and ungated, serving
