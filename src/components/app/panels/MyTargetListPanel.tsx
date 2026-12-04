@@ -11,6 +11,7 @@
  * Outreach log per target (Slice 3D) will hang off a row-expand or
  * a per-target detail page — left as a follow-up.
  */
+import { FAR_THRESHOLDS_CITATION, microPurchaseLabel, satLabel } from '@/lib/far/thresholds';
 import MindyLoader from '@/components/app/MindyLoader';
 import { useState, useEffect, useCallback } from 'react';
 import { Search, Target, Sparkles, Handshake, MapPin, Star, Lightbulb, AlertTriangle, Mic, FileText, Laptop, Ticket, Calendar, type LucideIcon } from 'lucide-react';
@@ -55,7 +56,7 @@ interface TargetRow {
 // annual conferences (typical_month only). The 3 source types
 // surface distinct UI cues so the user knows which is which.
 interface TargetEvent {
-  source: 'sam' | 'ai' | 'static_series' | 'static_conference';
+  source: 'sam' | 'sba' | 'ai' | 'static_series' | 'static_conference';
   title: string;
   event_type: string;
   event_date: string | null;
@@ -704,8 +705,8 @@ export default function MyTargetListPanel({
                           className="px-2 py-0.5 rounded bg-surface text-ink-soft"
                           title={
                             (t.sat_ratio || 0) > 0
-                              ? `${Math.round(t.sat_ratio * 100)}% of this office's sampled contracts are under the $350K Simplified Acquisition Threshold — easier-entry territory.`
-                              : 'No small-dollar contracts (<$350K) appeared in our USAspending sample. Our pipeline pulls awards sorted by amount + date, which skews toward larger contracts. True small-contract count requires the SAM Contract Data API (pending approval).'
+                              ? `${Math.round(t.sat_ratio * 100)}% of this office's sampled contracts are under the ${satLabel} Simplified Acquisition Threshold (${FAR_THRESHOLDS_CITATION}) — easier-entry territory.`
+                              : `No small-dollar contracts (under ${satLabel}) appeared in our USAspending sample. Our pipeline pulls awards sorted by amount + date, which skews toward larger contracts. True small-contract count requires the SAM Contract Data API (pending approval).`
                           }
                         >
                           {(t.sat_ratio || 0) > 0 ? `${Math.round(t.sat_ratio * 100)}% SAT` : 'SAT —'}
@@ -818,6 +819,7 @@ export default function MyTargetListPanel({
                             form inline beneath the card. */}
                         <button
                           type="button"
+                          data-tip="target-list-outreach"
                           onClick={() => setExpandedId(expandedId === t.id ? null : t.id)}
                           className="text-xs text-emerald-400 hover:text-emerald-300 transition-colors"
                         >
@@ -829,6 +831,7 @@ export default function MyTargetListPanel({
                     {/* Right rail: status dropdown + remove */}
                     <div className="shrink-0 flex flex-col items-end gap-2">
                       <select
+                        data-tip="target-list-status"
                         value={t.status}
                         onChange={(e) => updateTarget(t.id, { status: e.target.value as TargetRow['status'] })}
                         className={`text-xs px-2 py-1 rounded border outline-none cursor-pointer ${statusColor(t.status)}`}
@@ -1131,12 +1134,14 @@ function EventSection({
           const EventIcon = EVENT_TYPE_ICONS[ev.event_type] || EVENT_TYPE_ICONS.other;
           const sourceLabel = ev.source === 'sam'
             ? 'SAM.gov'
+            : ev.source === 'sba'
+              ? 'SBA events'
             : ev.source === 'ai'
               ? '✨ Mindy found'
               : ev.source === 'static_conference'
                 ? 'Annual conference'
                 : 'Event series';
-          const sourceColor = ev.source === 'sam'
+          const sourceColor = ev.source === 'sam' || ev.source === 'sba'
             ? 'text-emerald-400'
             : ev.source === 'ai'
               ? 'text-sky-300'

@@ -12,14 +12,17 @@
  * Guardrails:
  *  - has_pii rows are NEVER returned.
  *  - INTERNAL doc_types (code, meta, raw Q&A) are excluded — only user-useful
- *    reference material (proposals, templates, training, podcasts) surfaces.
+ *    reference material (proposals, templates, training) surfaces.
+ *  - HIDDEN types (podcast insights, Eric 2026-11-27) are excluded the same way: hidden, not deleted.
  *  - Exit-strategy brand rule: we do NOT expose usage_rights / owner identity
  *    ("eric_owned"); the corpus is presented as "GovCon Giants curriculum".
  */
+import { canBrowseKnowledgeBase } from '@/lib/knowledge-base/access';
 import { NextRequest, NextResponse } from 'next/server';
 import { fetchAllPaged } from '@/lib/supabase/paged-read';
 import { createClient } from '@supabase/supabase-js';
 import { requireMIAuthSession } from '@/lib/two-factor-session';
+import { HIDDEN_KB_DOC_TYPES } from '@/lib/knowledge-base/hidden-types';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -52,8 +55,8 @@ function cleanTitle(raw: string, summary?: string, docTypeLabel?: string): strin
   return t.split(' ').map(w => /^[A-Z]{2,5}$/.test(w) ? w : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ').trim();
 }
 
-// Doc types that are NOT user-facing reference material.
-const EXCLUDED_TYPES = ['planner_app_code', 'meta_doc', 'qa_dataset'];
+// Doc types that are NOT user-facing reference material, plus the types customers may not browse (hidden-types.ts).
+const EXCLUDED_TYPES = ['planner_app_code', 'meta_doc', 'qa_dataset', ...HIDDEN_KB_DOC_TYPES];
 
 // Friendly labels for the UI filter pills.
 export const DOC_TYPE_LABELS: Record<string, string> = {
@@ -67,7 +70,6 @@ export const DOC_TYPE_LABELS: Record<string, string> = {
   slide_deck: 'Slide Decks',
   webinar_resource: 'Webinars',
   estimating_example: 'Estimating',
-  podcast_interview: 'Podcast Insights',
   misc: 'Reference',
 };
 
@@ -83,6 +85,13 @@ export async function GET(request: NextRequest) {
   const email = url.searchParams.get('email');
   const auth = requireMIAuthSession(request, email);
   if (!auth.ok) return auth.response;
+  // Staff only (Eric, 2026-11-27): the corpus is internal, not customer-facing. A customer gets the same answer as a
+  // route that does not exist.
+  // Only the email the signed session proves, never the ?email= parameter (Agent 4 review, 2026-11-27). No session
+  // email means no staff identity, so the answer is 404.
+  const sessionEmail = (auth.session as { email?: unknown } | undefined)?.email;
+  const who = typeof sessionEmail === 'string' ? sessionEmail : '';
+  if (!canBrowseKnowledgeBase(who)) return NextResponse.json({ success: false, error: 'not found' }, { status: 404 });
 
   const q = (url.searchParams.get('q') || '').trim();
   const docType = (url.searchParams.get('docType') || '').trim();
@@ -119,6 +128,7 @@ export async function GET(request: NextRequest) {
   try {
     facetRows = await fetchAllPaged<{ doc_type: string }>(() => sb()
       .from('mindy_rag_documents')
+      // truncation-ok: fetchAllPaged (above) pages through every row; this select is its page query.
       .select('doc_type')
       .eq('has_pii', false)
       .not('doc_type', 'in', `(${EXCLUDED_TYPES.join(',')})`)
