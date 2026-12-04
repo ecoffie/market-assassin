@@ -1,19 +1,24 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   Lock,
   PanelLeftClose,
   PanelLeftOpen,
-  Map as MapIcon,
+  MapPin,
+  Bell,
+  Heart,
+  Sun,
+  FileText,
 } from 'lucide-react';
 import { MindyLogo } from '@/components/mindy/MindyLogo';
 import WorkspaceSwitcher from './WorkspaceSwitcher';
 import { UpgradeModal } from './UpgradeModal';
 import { useAppTracker } from './track';
-import { mapHomeLink } from '@/lib/maps/map-links';
+import { authedFetch } from './authHeaders';
+import { isTodayHomeEnabled } from '@/lib/app/today-home';
 import {
   NAV_GROUPS,
   type NavGroup,
@@ -30,11 +35,15 @@ import {
 
 // Panel types for the unified MI platform
 export type AppPanel =
+  | 'today'          // Today — one home after sign-in (src/lib/app/today-home.ts); only while NEXT_PUBLIC_TODAY_HOME is on
+  | 'map'            // Opportunity Map inside the app shell (iframe, ?shell=app) — the last sidebar row (after the nav groups)
+  | 'watchlist'      // Map Watchlist (saved searches + new matches) inside the app shell
+  | 'saved'          // Map Saved (hearted opportunities) inside the app shell
   | 'chat'           // Mindy Chat - RAG-backed Q&A (v1, #117)
   | 'dashboard'      // AI Briefings - Daily/Weekly/Pursuit
   | 'my-market'      // Market Dossier — the one-shot assembled market
   | 'alerts'         // Daily Alerts - opportunity list
-  | 'market-intel'   // /app/market-intel — full-bleed dashboard route (not a panel)
+  | 'market-intel'   // SAM Dashboard — Opportunities' first tab (MarketIntelPanel); also the /app/market-intel route
   | 'opportunity-map' // /opportunity-map — the map, a separate route (not a panel)
   | 'research'       // Market Research (Federal Market Assassin)
   | 'forecasts'      // 33,000+ upcoming procurements
@@ -62,14 +71,26 @@ export type AppPanel =
 // Tier definitions
 export type AppTier = 'free' | 'pro' | 'team' | 'enterprise';
 
-// The Opportunity Map — free for everyone, a real document navigation to the map route
-// (served by a route handler, not a Next page, so never a client-side <Link> transition).
-const OPPORTUNITY_MAP_LINK = {
-  id: 'opportunity-map' as const,
-  label: 'Opportunity Map',
-  icon: MapIcon,
-  description: 'Open, recompete and forecast on one map',
-};
+// The Opportunity Map lives INSIDE the app (Option A, 2026-11-16): "Map" is the last main sidebar row (it was
+// first until 2026-12-03, when Opportunities became the landing) and
+// switches to the `map` panel, which shows the map route in the app shell (MapShellPanel, ?shell=app).
+// Free for everyone. Watchlist and Saved — the map's own rail items — sit under a "Saved" heading.
+// The standalone /opportunity-map is unchanged for signed-out visitors, SEO and existing links.
+type ShellItem = { id: 'today' | 'map' | 'watchlist' | 'saved' | 'documents'; label: string; icon: typeof MapPin; description: string };
+// Today sits above Map only while the switch is on (default OFF — the sidebar is unchanged).
+const TODAY_HOME = isTodayHomeEnabled();
+const TODAY_ITEM: ShellItem = { id: 'today', label: 'Today', icon: Sun, description: 'Your saved searches, three matches and the Map' };
+const MAP_ITEM: ShellItem = { id: 'map', label: 'Map', icon: MapPin, description: 'Open, recompete and forecast on one map' };
+const SAVED_ITEMS: ShellItem[] = [
+  { id: 'watchlist', label: 'Watchlist', icon: Bell, description: 'Saved searches and new matches' },
+  { id: 'saved', label: 'Saved opportunities', icon: Heart, description: 'Opportunities you hearted' },
+  // Files Mindy made (PDF/Word) and your uploads: My Vault, Documents section (Eric, 2026-11-27). Vault itself is
+  // otherwise reached only from the account menu, so documents had no way in from the sidebar.
+  { id: 'documents', label: 'My Documents', icon: FileText, description: 'Files Mindy made for you and your uploads' },
+];
+
+/** Where the My Documents row goes: the Vault panel, opened on its Documents section. */
+export const MY_DOCUMENTS_TARGET = { panel: 'vault' as const, context: { section: 'documents' } };
 
 // Sidebar = one row per NAV GROUP (src/components/app/nav-groups.ts). Each group's old pages
 // render as tabs across the top of the main area (AppNavTabs). History of the per-panel order
@@ -77,7 +98,7 @@ const OPPORTUNITY_MAP_LINK = {
 
 interface UnifiedSidebarProps {
   activePanel: AppPanel;
-  onPanelChange: (panel: AppPanel) => void;
+  onPanelChange: (panel: AppPanel, context?: Record<string, unknown>) => void;
   userTier: AppTier;
   /** Staff / grandfathered org members on Pro can use My Clients. */
   coachModeAllowed?: boolean;
@@ -121,6 +142,22 @@ export default function UnifiedSidebar({
   const [upgradeFeature, setUpgradeFeature] = useState<string | null>(null);
   const track = useAppTracker(userEmail);
   const router = useRouter();
+  // Watchlist badge — unseen new matches across saved searches (the same call the map rail makes).
+  // No number on any failure: an unknown count is never shown as a count.
+  const [watchBadge, setWatchBadge] = useState<number | null>(null);
+  useEffect(() => {
+    if (!userEmail) return;
+    let cancelled = false;
+    authedFetch(`/api/app/saved-searches?badge=1&email=${encodeURIComponent(userEmail)}`, userEmail)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (cancelled) return;
+        const n = d && d.success && typeof d.count === 'number' ? d.count : null;
+        setWatchBadge(n && n > 0 ? n : null);
+      })
+      .catch(() => { /* no badge */ });
+    return () => { cancelled = true; };
+  }, [userEmail]);
   const [hoveredItem, setHoveredItem] = useState<string | null>(null);
   // Collapsed-state tooltip rendered with position:fixed so the nav's
   // overflow-y-auto scroll clip can't eat it. Captured from the hovered
@@ -163,9 +200,55 @@ export default function UnifiedSidebar({
     }
   };
 
+  const renderShellItem = (item: ShellItem, count: number | null = null) => {
+    const Icon = item.icon;
+    const isActive = item.id === 'documents' ? activePanel === 'vault' : activePanel === item.id;
+    const isHovered = hoveredItem === item.id;
+    const countLabel = count ? (count > 99 ? '99+' : String(count)) : null;
+    return (
+      <button
+        key={item.id}
+        type="button"
+        data-tour={`nav-${item.id}`}
+        aria-current={isActive ? 'page' : undefined}
+        onClick={() => {
+          track('link_click', 'sidebar', { action: item.id === 'map' ? 'open_map' : 'open_panel', feature: item.id, tier: userTier });
+          if (item.id === 'documents') onPanelChange(MY_DOCUMENTS_TARGET.panel, { ...MY_DOCUMENTS_TARGET.context });
+          else onPanelChange(item.id);
+          onMobileClose?.();
+        }}
+        onMouseEnter={(e) => { setHoveredItem(item.id); showTooltip(e, item.label, countLabel ?? undefined, false); }}
+        onMouseLeave={() => { setHoveredItem(null); setTooltip(null); }}
+        className={`group relative w-full flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-150 ${
+          isActive
+            ? 'bg-purple-500/15 text-purple-300 border border-purple-500/30'
+            : 'text-ink-soft hover:bg-surface hover:text-white'
+        } ${isCollapsed ? 'justify-center' : ''}`}
+      >
+        <Icon className="w-[18px] h-[18px] shrink-0" strokeWidth={1.75} />
+        {isCollapsed && countLabel && (
+          <span className="absolute top-1 right-1 min-w-[16px] h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-bold leading-4 text-center">{countLabel}</span>
+        )}
+        {!isCollapsed && (
+          <>
+            <div className="flex-1 min-w-0 text-left">
+              <span className="text-sm font-medium">{item.label}</span>
+              {(isHovered || isActive) && (
+                <div className="text-xs text-faint mt-0.5 truncate">{item.description}</div>
+              )}
+            </div>
+            {countLabel && (
+              <span className="shrink-0 min-w-[20px] px-1.5 py-0.5 rounded-full bg-red-600 text-white text-[11px] font-bold text-center" aria-label={`${countLabel} new matches`}>{countLabel}</span>
+            )}
+          </>
+        )}
+      </button>
+    );
+  };
+
   const tierColors: Record<AppTier, string> = {
     free: 'text-gray-400',
-    pro: 'text-emerald-400',
+    pro: 'text-purple-400',
     team: 'text-blue-400',
     enterprise: 'text-purple-400',
   };
@@ -264,35 +347,6 @@ export default function UnifiedSidebar({
           the footer AND the tooltips, instead of trading one for the other. */}
       <nav className="flex-1 py-4 overflow-y-auto">
         <div className="space-y-1 px-2">
-          {/* Opportunity Map — a real document navigation to the map route. */}
-          {(() => {
-            const MapItemIcon = OPPORTUNITY_MAP_LINK.icon;
-            const isHovered = hoveredItem === OPPORTUNITY_MAP_LINK.id;
-            return (
-              <a
-                data-tour={`nav-${OPPORTUNITY_MAP_LINK.id}`}
-                href={mapHomeLink()}
-                onClick={() => {
-                  track('link_click', 'sidebar', { action: 'open_map', feature: OPPORTUNITY_MAP_LINK.id, tier: userTier });
-                  onMobileClose?.();
-                }}
-                onMouseEnter={(e) => { setHoveredItem(OPPORTUNITY_MAP_LINK.id); showTooltip(e, OPPORTUNITY_MAP_LINK.label, undefined, false); }}
-                onMouseLeave={() => { setHoveredItem(null); setTooltip(null); }}
-                className={`group relative w-full flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-150 text-ink-soft hover:bg-surface hover:text-white ${isCollapsed ? 'justify-center' : ''}`}
-              >
-                <MapItemIcon className="w-[18px] h-[18px] shrink-0" strokeWidth={1.75} />
-                {!isCollapsed && (
-                  <div className="flex-1 min-w-0 text-left">
-                    <span className="text-sm font-medium">{OPPORTUNITY_MAP_LINK.label}</span>
-                    {isHovered && (
-                      <div className="text-xs text-faint mt-0.5 truncate">{OPPORTUNITY_MAP_LINK.description}</div>
-                    )}
-                  </div>
-                )}
-              </a>
-            );
-          })()}
-
           {NAV_GROUPS.filter((g) => isGroupInSidebar(g, navCtx)).map((group) => {
             const isActive = activeGroup?.id === group.id;
             const locked = isGroupLocked(group, navCtx);
@@ -351,6 +405,20 @@ export default function UnifiedSidebar({
               </button>
             );
           })}
+
+          {/* Map — the LAST row (Eric, 2026-12-03: Ask Mindy, Opportunities, Pipeline, Proposals, Market
+              Research, then Map). A panel switch (onClick), not an href: the map renders inside the app
+              shell. Today (switch default OFF) sits with it, just above. */}
+          {TODAY_HOME && renderShellItem(TODAY_ITEM)}
+          {renderShellItem(MAP_ITEM)}
+
+          {/* Saved — the map's Watchlist and Saved pages, in the app shell. */}
+          <div className="pt-3 mt-2 border-t border-surface">
+            {!isCollapsed && (
+              <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-faint">Saved</div>
+            )}
+            {SAVED_ITEMS.map((item) => renderShellItem(item, item.id === 'watchlist' ? watchBadge : null))}
+          </div>
         </div>
       </nav>
 
@@ -360,7 +428,7 @@ export default function UnifiedSidebar({
         {!isCollapsed && userTier === 'free' && (
           <Link
             href="/market-intelligence"
-            className="block w-full px-3 py-2 text-center text-sm font-medium text-white bg-emerald-600 hover:bg-emerald-500 rounded-lg transition-colors"
+            className="block w-full px-3 py-2 text-center text-sm font-medium text-white bg-purple-600 hover:bg-purple-700 rounded-lg transition-colors"
           >
             Upgrade to Pro
           </Link>

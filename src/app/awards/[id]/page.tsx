@@ -24,7 +24,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { getAwardById } from '@/lib/bigquery/awards';
+import { getAwardLookup } from '@/lib/bigquery/awards';
+import { SeoTemporarilyUnavailableError } from '@/lib/seo/seo-unavailable';
 import { formatCompanyName as fmtCompanyName } from '@/lib/format-name';
 import { formatMoneyCompact as fmtMoney, formatMoneyFull as fmtFullMoney } from '@/lib/format-money';
 import { recipientSlug } from '@/lib/bigquery/recipients';
@@ -51,7 +52,12 @@ interface PageProps {
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { id } = await params;
-  const award = await getAwardById(decodeURIComponent(id));
+  const lookup = await getAwardLookup(decodeURIComponent(id));
+  // Not looked up today (cold budget spent) is NOT "not found": say so, and keep it out of the index.
+  // Unavailable (cold budget spent / BigQuery failed): the page body throws a 5xx. No noindex here:
+  // a temporary state must never tell Google to drop a real award (2026-11-12).
+  if (lookup.state === 'unavailable') return { title: 'Federal Contract Award | Mindy' };
+  const award = lookup.award;
   if (!award) return { title: 'Award Not Found | Mindy' };
 
   const recipient = fmtCompanyName(award.recipient_name);
@@ -67,7 +73,12 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const title = contractNo
     ? `Contract ${contractNo} — ${recipient}, ${amount} | Mindy`
     : `${recipient} — ${amount} ${agency} Contract Award | Mindy`;
-  const description = `Federal contract ${contractNo}: ${recipient} received ${amount} from ${agency}${award.naics_description ? ` for ${award.naics_description}` : ''}. Action date ${fmtDate(award.action_date)}. View award details, period of performance, and NAICS.`;
+  // The snippet answers the four things a contract-number searcher wants before clicking:
+  // who has it, who bought it, how much, and when it ends (the recompete signal). The end date
+  // is shown only when FPDS reports one — never guessed.
+  const endDate = fmtDate(award.pop_end_date);
+  const endsOn = endDate !== '—' ? ` Ends ${endDate}.` : '';
+  const description = `Contract ${contractNo}: ${recipient}, ${amount} from ${agency}${award.naics_description ? ` for ${award.naics_description}` : ''}.${endsOn} Action date ${fmtDate(award.action_date)}. See the full award, period of performance and recompete timing.`;
 
   return {
     title,
@@ -85,7 +96,15 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
 export default async function AwardDetailPage({ params }: PageProps) {
   const { id } = await params;
-  const award = await getAwardById(decodeURIComponent(id));
+  const lookup = await getAwardLookup(decodeURIComponent(id));
+  // Not looked up today is NOT "not found" — and it is not a page either. This used to render a 200
+  // noindex placeholder that ISR cached for 7 days: on 2026-11-12, 6,365 award requests past the
+  // 4,000/day cold budget got it. A 5xx is not cached and Google keeps the URL indexed while it
+  // retries; the budget resets daily (src/lib/seo/award-cold-budget.ts).
+  if (lookup.state === 'unavailable') {
+    throw new SeoTemporarilyUnavailableError(`award ${decodeURIComponent(id)}: cold lookup unavailable`);
+  }
+  const award = lookup.award;
   if (!award) notFound();
 
   const recipient = fmtCompanyName(award.recipient_name);
@@ -273,3 +292,5 @@ function Pill({ children, mono, accent }: { children: React.ReactNode; mono?: bo
     </span>
   );
 }
+
+
