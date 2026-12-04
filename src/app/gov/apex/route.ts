@@ -365,6 +365,7 @@ const BODY = `
         <select name="hasRequirement"><option>No</option><option>Yes</option></select>
       </label>
       <label>Anything we should know <span class="opt">(optional)</span><textarea name="notes"></textarea></label>
+      <div aria-hidden="true" style="position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden"><label>Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label></div>
       <button class="btn primary" type="submit">Introduce a buying organization &rarr;</button>
       <div class="note">We will reach out to you first &mdash; never cold-contact the organization you name without your say-so.</div>
       <div id="apexOk" class="ok" hidden></div>
@@ -400,7 +401,7 @@ const BODY = `
       .catch(function(err){
         btn.disabled=false; btn.textContent='Introduce a buying organization \u2192';
         ok.hidden=false; ok.style.borderColor='var(--mp-warn)';
-        ok.textContent='That did not send \u2014 '+err.message+'. Email hello@getmindy.ai and we will pick it up from there.';
+        ok.textContent='That did not send \u2014 '+err.message+'. Email admin@getmindy.ai and we will pick it up from there.';
       });
   });
 })();
@@ -422,6 +423,7 @@ const BODY = `
 `;
 
 const HTML = govPage({
+  canonical: 'https://getmindy.ai/gov/apex',
   title: 'For APEX Accelerators — Supplier Discovery for Public Procurement | Mindy',
   description:
     'You prepare small businesses to compete. We help public agencies discover them. Mindy is the Supplier Discovery layer for public procurement — with two county governments now onboarding.',

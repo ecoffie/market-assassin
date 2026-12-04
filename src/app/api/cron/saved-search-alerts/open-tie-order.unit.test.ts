@@ -94,7 +94,11 @@ function builder(table: string) {
 }
 
 vi.mock('@supabase/supabase-js', () => ({ createClient: () => ({ from: (t: string) => builder(t) }) }));
-vi.mock('@/lib/cron-self-report', () => ({ reportCronOutcome: vi.fn(async () => {}) }));
+vi.mock('@/lib/cron-self-report', async (importOriginal) => ({
+  // The real HTTP mapping the route answers with (200 / 503 partial / 500).
+  cronOutcomeHttpStatus: (await importOriginal<typeof import('@/lib/cron-self-report')>()).cronOutcomeHttpStatus,
+  reportCronOutcome: vi.fn(async () => {}),
+}));
 vi.mock('@/lib/send-email', () => ({
   sendEmail: vi.fn(async (m: { to: string; subject: string }) => { state.sends.push(m); return true; }),
 }));
@@ -106,12 +110,12 @@ const ID = 'open-tie-0000-4000-8000-000000000001';
 // 682 active notices posted the SAME day (the real 2026-10-23 tie group), all created before the last run.
 const TIED = Array.from({ length: 682 }, (_, i) => ({
   notice_id: `N-${String(i).padStart(4, '0')}`, title: `Notice ${i}`, department: 'DEPT', naics_code: '561720',
-  posted_date: '2026-10-23T00:00:00+00:00',
+  posted_date: '2026-10-23T00:00:00+00:00', // date-ok: fixture stamps; query filters are mocked, no clock window (expires 2027-12-31)
 }));
 const search = (over: Row = {}): Row => ({
   id: ID, user_email: 'customer@example.com', name: 'cleaning service — Open', mode: 'open',
   filters: { q: 'cleaning', horizons: { open: true, forecast: false, recompete: false } },
-  alert_frequency: 'daily', last_seen_notice_ids: [], total_alerts_sent: 0, last_alerted_at: '2026-10-25T11:00:00Z', ...over,
+  alert_frequency: 'daily', last_seen_notice_ids: [], total_alerts_sent: 0, last_alerted_at: '2026-10-25T11:00:00Z', ...over, // date-ok: fixture stamps; query filters are mocked, no clock window (expires 2027-12-31)
 });
 
 /** Run 1 establishes what the customer has seen; run 2 happens after the physical order of tied rows changed. */
@@ -124,7 +128,7 @@ async function twoRuns(extraNew: Row[] = []) {
 
   state.updates = []; state.sends = [];
   state.open = [...extraNew, ...TIED]; state.tieSeed = 987654;          // same data, different physical order
-  state.searches = [search({ last_seen_notice_ids: seen, last_alerted_at: '2026-10-26T11:00:00Z' })];
+  state.searches = [search({ last_seen_notice_ids: seen, last_alerted_at: '2026-10-26T11:00:00Z' })]; // date-ok: fixture stamps; query filters are mocked, no clock window (expires 2027-12-31)
   return dispatch();
 }
 
@@ -139,7 +143,7 @@ describe('saved-search-alerts — Open window over a posted_date tie group', () 
   });
 
   it('a genuinely new notice posted later is reported exactly once, and only it', async () => {
-    const fresh = { notice_id: 'N-NEW', title: 'New cleaning notice', department: 'DEPT', naics_code: '561720', posted_date: '2026-10-26T00:00:00+00:00' };
+    const fresh = { notice_id: 'N-NEW', title: 'New cleaning notice', department: 'DEPT', naics_code: '561720', posted_date: '2026-10-26T00:00:00+00:00' }; // date-ok: fixture stamps; query filters are mocked, no clock window (expires 2027-12-31)
     const body = await twoRuns([fresh]);
     expect(body.sent).toBe(1);
     expect(state.sends[0].subject).toContain('1 new match');
