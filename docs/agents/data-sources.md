@@ -4,7 +4,7 @@
 
 ## SAM.gov API Integration
 
-**Reference:** [`docs/sam-apis.md`](./docs/sam-apis.md)
+**Reference:** [`docs/sam-apis.md`](../sam-apis.md)
 
 ### API Status (April 5, 2026)
 
@@ -98,7 +98,7 @@ script. Registry: `docs/DATA-SOURCES-REGISTRY.md`, view `/api/admin/data-sources
 
 ## Agency Hierarchy API v2 (Moat 7)
 
-**Reference:** [`docs/agency-hierarchy-api.md`](./docs/agency-hierarchy-api.md)
+**Reference:** [`docs/agency-hierarchy-api.md`](../agency-hierarchy-api.md)
 
 Unified federal agency intelligence combining SAM.gov, pain points, contractors, and spending data. Inspired by Tango by MakeGov, enhanced with GovCon-specific intel.
 

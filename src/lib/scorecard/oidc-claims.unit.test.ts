@@ -63,6 +63,15 @@ describe('scorecard OIDC claims', () => {
     expect(assessScorecardOidcClaims(claims({
       job_workflow_ref: 'ecoffie/market-assassin/.github/workflows/other.yml@refs/heads/main',
     }), NOW).reason).toBe('oidc workflow rejected');
+    // Exact match only: a suffix match accepted a different repository's copy, a prefix match a branch like main-x.
+    for (const ref of [
+      `someone/fork/${SCORECARD_WORKFLOW}`,
+      `ecoffie/market-assassin/${SCORECARD_WORKFLOW}-x`,
+      SCORECARD_WORKFLOW,
+    ]) {
+      expect(assessScorecardOidcClaims(claims({ workflow_ref: ref }), NOW).reason).toBe('oidc workflow rejected');
+      expect(assessScorecardOidcClaims(claims({ job_workflow_ref: ref }), NOW).reason).toBe('oidc workflow rejected');
+    }
     expect(assessScorecardOidcClaims(claims({ exp: Math.floor(NOW / 1000) - 1 }), NOW).reason).toBe('oidc token expired');
     expect(assessScorecardOidcClaims(claims({ iat: Math.floor(NOW / 1000) - 11 * 60 }), NOW).reason).toBe('oidc token expired');
     expect(assessScorecardOidcClaims(claims({ iat: Math.floor(NOW / 1000) + 120 }), NOW).reason).toBe('oidc token rejected');

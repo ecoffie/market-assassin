@@ -3,15 +3,20 @@
  *
  * Used by the help widget on every page (src/lib/support/help-widget.ts) and the /support page.
  *
- * Delivery order (first that works wins):
- *   1. SLACK_BOT_TOKEN → chat.postMessage to SLACK_SUPPORT_CHANNEL
- *      (falls back to SLACK_OPS_CHANNEL, then SLACK_SALES_CHANNEL — channels the bot already posts to)
- *   2. SLACK_LEAD_WEBHOOK_URL
- *   3. Email to the team inbox (SUPPORT_INBOX, default admin@getmindy.ai) through shared sendEmail()
- * A request is never reported as sent unless one of these accepted it. If none did, the caller
+ * Every request is stamped with a Request-ID and goes to TWO internal targets, in parallel:
+ *   A. Slack (first that works wins):
+ *        1. SLACK_BOT_TOKEN → chat.postMessage to SLACK_SUPPORT_CHANNEL
+ *           (falls back to SLACK_OPS_CHANNEL, then SLACK_SALES_CHANNEL — channels the bot already posts to)
+ *        2. SLACK_LEAD_WEBHOOK_URL
+ *   B. ALWAYS an email to the team inbox (SUPPORT_INBOX, default admin@getmindy.ai) through shared
+ *      sendEmail(), Reply-To = the customer. Its subject and body use a stable, machine-readable
+ *      format (see supportEmail) so an agent reading the inbox can pick up every request.
+ * A request counts as delivered when at least one target accepted it. If none did, the caller
  * must show the customer the email fallback.
  *
- * This only notifies the TEAM. It never emails the customer (CLAUDE.md rule 8).
+ * Customer receipt (owner-approved 2026-12-02): sendSupportReceipt() sends the address the customer
+ * typed a short "we got it" note. The caller sends it ONLY after deliverSupportRequest() returned ok
+ * (we never acknowledge a request we lost), and a failed receipt never fails the request.
  */
 import { postSlackMessage } from '@/lib/slack/post-message';
 import { sendEmail } from '@/lib/send-email';
@@ -28,6 +33,19 @@ export interface SupportRequestInput {
   /** Path the customer was on when they asked (no query string). */
   page?: string;
 }
+
+/** A request as delivered: the validated input plus the id and time we stamped on it. */
+export interface SupportEnvelope extends SupportRequestInput {
+  requestId: string;
+  /** ISO-8601 UTC. */
+  submittedAt: string;
+}
+
+/** Stable inbox subject prefix. An agent reading the support inbox filters on this exact string. */
+export const SUPPORT_INBOX_SUBJECT_PREFIX = '[Mindy help] ';
+
+/** Same promise the widget and /support page make ("We usually reply within one business day"). */
+export const SUPPORT_REPLY_PROMISE = 'within one business day';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -66,16 +84,26 @@ export function parseSupportRequest(body: unknown): { ok: true; input: SupportRe
   return errors.length ? { ok: false, errors } : { ok: true, input };
 }
 
+/** Stamp a validated request with a fresh Request-ID and submission time. */
+export function newSupportEnvelope(i: SupportRequestInput, now: Date = new Date()): SupportEnvelope {
+  return { ...i, requestId: crypto.randomUUID(), submittedAt: now.toISOString() };
+}
+
 /** Slack mrkdwn escaping: only &, <, > are special. */
 export function slackEscape(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
 export function htmlEscape(s: string): string {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
-export function supportBlocks(i: SupportRequestInput): { text: string; blocks: unknown[] } {
+export function supportBlocks(i: SupportRequestInput & { requestId?: string }): { text: string; blocks: unknown[] } {
   const e = slackEscape;
   const who = i.name ? `${i.name} (${i.email})` : i.email;
   const text = `Help request: ${i.topic} from ${who}`;
@@ -83,24 +111,82 @@ export function supportBlocks(i: SupportRequestInput): { text: string; blocks: u
     `*From*\n${i.name ? e(i.name) + '\n' : ''}<mailto:${encodeURIComponent(i.email).replace(/%40/g, '@')}|${e(i.email)}>`,
     `*Topic*\n${e(i.topic)}`,
   ];
+  const context = [
+    'Get help · getmindy.ai',
+    i.page ? `on ${e(i.page)}` : '',
+    'goal: first reply within 1 business day',
+    i.requestId ? `Request-ID: ${e(i.requestId)}` : '',
+  ].filter(Boolean).join(' · ');
   const blocks = [
     { type: 'header', text: { type: 'plain_text', text: `🛟 ${text}`.slice(0, 150), emoji: true } },
     { type: 'section', fields: fields.map((t) => ({ type: 'mrkdwn', text: t })) },
     { type: 'section', text: { type: 'mrkdwn', text: `*Message*\n${e(i.message).slice(0, 2900)}` } },
-    { type: 'context', elements: [{ type: 'mrkdwn', text: `Get help · getmindy.ai${i.page ? ` · on ${e(i.page)}` : ''} · goal: first reply within 1 business day` }] },
+    { type: 'context', elements: [{ type: 'mrkdwn', text: context }] },
   ];
   return { text, blocks };
 }
 
-export function supportEmail(i: SupportRequestInput): { subject: string; html: string; text: string } {
-  const subject = `[Help] ${i.topic} — ${i.email}`.slice(0, 200);
-  const head = [`From: ${i.name ? `${i.name} <${i.email}>` : i.email}`, `Topic: ${i.topic}`];
-  if (i.page) head.push(`Page: ${i.page}`);
-  const text = [...head, '', i.message, '', 'Reply to this email to answer the customer.'].join('\n');
-  const html = `<p><b>From:</b> ${htmlEscape(i.name ? `${i.name} <${i.email}>` : i.email)}<br><b>Topic:</b> ${htmlEscape(i.topic)}${i.page ? `<br><b>Page:</b> ${htmlEscape(i.page)}` : ''}</p>`
-    + `<p style="white-space:pre-wrap">${htmlEscape(i.message)}</p>`
+/**
+ * The team-inbox email. Machine-readable on purpose: one `Label: value` line per header field
+ * (Request-ID, From, Name, Topic, optional Page, Submitted-At), a blank line, then `Message:`
+ * and the customer's message verbatim.
+ */
+export function supportEmail(i: SupportEnvelope): { subject: string; html: string; text: string } {
+  const subject = `${SUPPORT_INBOX_SUBJECT_PREFIX}${i.topic} — ${i.email}`.slice(0, 200);
+  const head: Array<[string, string]> = [
+    ['Request-ID', i.requestId],
+    ['From', i.email],
+    ['Name', i.name || ''],
+    ['Topic', i.topic],
+  ];
+  if (i.page) head.push(['Page', i.page]);
+  head.push(['Submitted-At', i.submittedAt]);
+  const text = [
+    ...head.map(([k, v]) => `${k}: ${v}`),
+    '',
+    'Message:',
+    i.message,
+    '',
+    '--',
+    'Reply to this email to answer the customer.',
+  ].join('\n');
+  const html = `<p>${head.map(([k, v]) => `<b>${k}:</b> ${htmlEscape(v)}`).join('<br>')}</p>`
+    + `<p><b>Message:</b></p><p style="white-space:pre-wrap">${htmlEscape(i.message)}</p>`
     + `<p style="color:#5b6470">Reply to this email to answer the customer.</p>`;
   return { subject, html, text };
+}
+
+/** The customer's receipt. Plain and short; every piece of customer text is escaped in HTML. */
+export function supportReceiptEmail(i: SupportEnvelope): { subject: string; html: string; text: string } {
+  const subject = 'We got your request — Mindy';
+  const greeting = i.name ? `Hi ${i.name},` : 'Hi,';
+  const intro = `Thanks for reaching out. We received your message about "${i.topic}", and someone on the Mindy team will get back to you ${SUPPORT_REPLY_PROMISE}.`;
+  const text = [
+    greeting,
+    '',
+    intro,
+    '',
+    `Your request ID: ${i.requestId}`,
+    '',
+    'Your message:',
+    i.message.split('\n').map((l) => `> ${l}`).join('\n'),
+    '',
+    'Reply to this email to add details.',
+    '',
+    '— The Mindy team',
+  ].join('\n');
+  const html = `<p>${htmlEscape(greeting)}</p>`
+    + `<p>${htmlEscape(intro)}</p>`
+    + `<p>Your request ID: <code>${htmlEscape(i.requestId)}</code></p>`
+    + `<p>Your message:</p>`
+    + `<blockquote style="margin:0 0 16px;padding:8px 12px;border-left:3px solid #d0d5dd;color:#344054;white-space:pre-wrap">${htmlEscape(i.message)}</blockquote>`
+    + `<p>Reply to this email to add details.</p>`
+    + `<p>— The Mindy team</p>`;
+  return { subject, html, text };
+}
+
+function supportInbox(): string {
+  return process.env.SUPPORT_INBOX || SUPPORT_INBOX_DEFAULT;
 }
 
 /**
@@ -133,33 +219,79 @@ export async function postToSupportChannel(msg: { text: string; blocks: unknown[
       errors.push(`webhook:${(err as Error).message}`);
     }
   }
-
   return { ok: false, errors };
 }
 
-export async function deliverSupportRequest(i: SupportRequestInput): Promise<{ ok: boolean; via?: string; error?: string }> {
-  const slack = await postToSupportChannel(supportBlocks(i));
-  if (slack.ok) return { ok: true, via: slack.via };
-  const errors = [...slack.errors];
+async function deliverToSlack(e: SupportEnvelope): Promise<{ via?: string; errors: string[] }> {
+  const { via, errors } = await postToSupportChannel(supportBlocks(e));
+  return via ? { via, errors } : { errors };
+}
 
-  // Last resort: the team inbox. Reply-To is the customer so "Reply" answers them directly.
+/** The team inbox, always. Reply-To is the customer so "Reply" answers them directly. */
+async function deliverToInbox(e: SupportEnvelope): Promise<{ ok: boolean; error?: string }> {
   try {
-    const mail = supportEmail(i);
+    const mail = supportEmail(e);
     const sent = await sendEmail({
-      to: process.env.SUPPORT_INBOX || SUPPORT_INBOX_DEFAULT,
+      to: supportInbox(),
       subject: mail.subject,
       html: mail.html,
       text: mail.text,
-      replyTo: i.email,
+      replyTo: e.email,
       emailType: 'support_request',
       eventSource: 'help_widget',
       transactional: true,
+      metadata: { request_id: e.requestId },
     });
-    if (sent) return { ok: true, via: 'email' };
-    errors.push('email:not accepted');
+    return sent ? { ok: true } : { ok: false, error: 'email:not accepted' };
   } catch (err) {
-    errors.push(`email:${(err as Error).message}`);
+    return { ok: false, error: `email:${(err as Error).message}` };
   }
+}
 
-  return { ok: false, error: errors.join('; ') || 'no delivery target configured' };
+export interface SupportDelivery {
+  /** true when at least one internal target accepted the request. */
+  ok: boolean;
+  /** Every target that accepted, joined with "+", e.g. "bot:C123+email". */
+  via?: string;
+  requestId: string;
+  envelope: SupportEnvelope;
+  /** Targets that failed (also set on success when one of the two failed). */
+  error?: string;
+}
+
+/** Slack and the team inbox, in parallel. ok = at least one accepted. */
+export async function deliverSupportRequest(i: SupportRequestInput | SupportEnvelope): Promise<SupportDelivery> {
+  const envelope: SupportEnvelope = 'requestId' in i && i.requestId ? i : newSupportEnvelope(i);
+  const [slack, inbox] = await Promise.all([deliverToSlack(envelope), deliverToInbox(envelope)]);
+  const via = [slack.via, inbox.ok ? 'email' : undefined].filter(Boolean).join('+');
+  const errors = [...slack.errors, ...(inbox.error ? [inbox.error] : [])];
+  const base = { requestId: envelope.requestId, envelope };
+  if (via) return { ok: true, via, ...base, ...(errors.length ? { error: errors.join('; ') } : {}) };
+  return { ok: false, ...base, error: errors.join('; ') || 'no delivery target configured' };
+}
+
+/**
+ * The customer's receipt. Call ONLY after deliverSupportRequest() returned ok. Never throws:
+ * a receipt that fails is logged and the request still stands.
+ */
+export async function sendSupportReceipt(e: SupportEnvelope): Promise<boolean> {
+  try {
+    const mail = supportReceiptEmail(e);
+    const sent = await sendEmail({
+      to: e.email,
+      subject: mail.subject,
+      html: mail.html,
+      text: mail.text,
+      replyTo: supportInbox(),
+      emailType: 'support_receipt',
+      eventSource: 'help_widget',
+      transactional: true,
+      metadata: { request_id: e.requestId },
+    });
+    if (!sent) console.error(`[support] receipt not accepted for request ${e.requestId}`);
+    return sent;
+  } catch (err) {
+    console.error(`[support] receipt failed for request ${e.requestId}:`, (err as Error).message);
+    return false;
+  }
 }

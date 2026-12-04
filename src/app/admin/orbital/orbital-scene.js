@@ -68,6 +68,7 @@ export async function mountOrbital(root, fetchState) {
   let firstItems = true, prevPhase = new Map(), feedOk = false, selected = null;
   let dbRef = null, userCap = null, comments = null;
   let gh = null, batch = null, ghFirst = true, ghLiveSeen = new Set();
+  let codex = null; // three Codex lanes, fed to the existing review dock (motion stays on agent state)
   let loadedBuild = null; // the build this tab started with (new-version.js)
   const PAGE_START = Date.now(), liveSeen = LB.newSeen(); // live-banner.js: once per PR, merged after this page opened
   const GH_FRESH_MS = 15 * 60e3;
@@ -824,7 +825,7 @@ export async function mountOrbital(root, fetchState) {
     const box = document.getElementById('labels'); box.replaceChildren();
     const mk = (key, cls, target) => { const b = el('button', 'lab3d ' + cls); b.type = 'button'; b.dataset.key = key; b.onclick = () => openTarget(target); box.append(b); return b; };
     for (const id of STATIONS) { const b = mk(id, 'dock ship', {kind: 'agent', id}); b.append(el('span', 'who'), el('span', 'nm'), el('span', 'job'), el('span', 'status st st-unknown', STAT_TXT.unknown)); }
-    const r = mk('review', 'dock', {kind: 'review'}); r.append(el('span', 'nm', 'Review Dock · Reviewers'), el('span', 'status st st-unknown', STAT_TXT.unknown));
+    const r = mk('review', 'dock', {kind: 'review'}); r.append(el('span', 'nm', 'Codex'), el('span', 'status st st-unknown', STAT_TXT.unknown));
     const g = mk('gate', 'dock gate', {kind: 'gate'}); g.append(el('span', 'nm', 'Eric approval'), el('span', 'job', '0 waiting'));
     const b = mk('bay', 'dock', {kind: 'bay'}); b.append(el('span', 'nm', 'Release Bay'), el('span', 'job', 'deploys + verification'));
   }
@@ -904,8 +905,9 @@ export async function mountOrbital(root, fetchState) {
         lab.setAttribute('aria-label', `${agentName(id)}: ${STAT_TXT[st]}. ${fullJob}${ago}`); lab.classList.toggle('blocked', st === 'blocked');
       }
     }
-    const a4 = agentState(agents.agent4), inReview = items.filter(i => phaseOf(i) === 'review').length;
-    const rl = document.querySelector('#labels .lab3d[data-key="review"] .st'); if (rl) { rl.className = 'status st st-' + a4.st; rl.textContent = inReview ? `Reviewing ${inReview}` : STAT_TXT[a4.st]; }
+    const inReview = items.filter(i => phaseOf(i) === 'review').length;
+    const cr = codexRoll(codex);
+    const rl = document.querySelector('#labels .lab3d[data-key="review"] .st'); if (rl) { rl.className = 'status st st-' + cr.st; rl.textContent = cr.txt; }
     if (G.ok) { G.docks.review.scan.visible = inReview > 0; G.sweep.visible = inReview > 0; }
     const n = items.filter(i => phaseOf(i) === 'eric').length;
     const gl = document.querySelector('#labels .lab3d[data-key="gate"] .job'); if (gl) gl.textContent = NA.plaqueText(WAITING, batch);
@@ -1135,10 +1137,41 @@ export async function mountOrbital(root, fetchState) {
     sec(d, 'Moved', fmtTime(it.moved) + ' ' + fmtDay(it.moved));
     if (phaseOf(it) === 'eric') { const host = el('div'); decisionCard(it, host); sec(d, 'Your decision', host); }
   }
+  function codexRoll(c) {
+    const roll = c && c.rollup;
+    if (roll === 'assigned') return {st: 'waiting', txt: 'Assigned'};
+    if (roll === 'working' || roll === 'blocked') return {st: roll, txt: STAT_TXT[roll]};
+    if (roll === 'inactive') return {st: 'unknown', txt: 'No active assignment'};
+    return {st: 'unknown', txt: STAT_TXT.unknown};
+  }
+  function codexField(v, empty) {
+    if (v && v.unknown) return 'unknown. ' + v.reason;
+    if (v && v.at) return v.at + ' · ' + v.source;
+    if (Array.isArray(v)) return v.length ? v.join('; ') : empty;
+    return empty;
+  }
+  function codexLaneNodes(lane) {
+    const nodes = [el('div', null, 'State: ' + (lane.state === 'assigned' ? 'Assigned' : lane.state === 'inactive' ? 'No active assignment' : lane.state === 'working' ? 'Working' : lane.state === 'blocked' ? 'Blocked' : 'Status unknown'))];
+    if (lane.reason) nodes.push(el('div', 'note', String(lane.reason)));
+    const ul = el('ul');
+    const list = Array.isArray(lane.assignments) ? lane.assignments : [];
+    if (!list.length) nodes.push(el('div', 'note', 'No current assignment in the events that were read.'));
+    else { for (const a of list) { const li = el('li'); const text = (a.kind === 'issue' ? 'Issue #' : 'PR #') + a.number + (a.title ? ' · ' + a.title : ''); if (a.url) { const link = el('a', null, text); link.href = a.url; link.target = '_blank'; link.rel = 'noopener'; li.append(link); } else li.textContent = text; ul.append(li); } nodes.push(ul); }
+    nodes.push(el('div', null, 'Last confirmed activity: ' + codexField(lane.activity, 'none in the events that were read.')));
+    nodes.push(el('div', null, 'Blockers: ' + codexField(lane.blockers, 'none in the events that were read.')));
+    if (lane.evidence && lane.evidence.unknown) nodes.push(el('div', null, 'Completion evidence: unknown. ' + lane.evidence.reason));
+    else if (Array.isArray(lane.evidence) && lane.evidence.length) { const ev = el('ul'); for (const e of lane.evidence) { const li = el('li'); const text = e.kind + ' ' + e.ref; if (e.url) { const link = el('a', null, text); link.href = e.url; link.target = '_blank'; link.rel = 'noopener'; li.append(link); } else li.textContent = text; ev.append(li); } nodes.push(ev); }
+    else nodes.push(el('div', null, 'Completion evidence: none in the events that were read.'));
+    if (Array.isArray(lane.unsupported)) for (const u of lane.unsupported) nodes.push(el('div', 'note', u.field + ': unknown. ' + u.reason));
+    return nodes;
+  }
   function panelReview(d) {
+    const cr = codexRoll(codex);
+    d.append(el('span', 'k', 'Codex'), el('h3', null, 'Three lanes'), el('span', 'status st-' + cr.st, cr.txt));
+    if (!codex || !Array.isArray(codex.lanes)) sec(d, 'Lanes', 'Codex lanes were not on the feed.');
+    else for (const lane of codex.lanes) sec(d, lane.name, codexLaneNodes(lane));
     const a4 = agents.agent4, s = agentState(a4);
-    d.append(el('span', 'k', 'Reviewers'), el('h3', null, 'Review Dock'), el('span', 'status st-' + s.st, STAT_TXT[s.st]));
-    sec(d, 'Doing now', s.st === 'unknown' ? s.why : (a4.job || 'Standby'));
+    sec(d, 'Release Bay', s.st === 'unknown' ? s.why : ((a4 && a4.job) || 'Standby'));
     sec(d, 'In review', itemList(items.filter(i => phaseOf(i) === 'review')));
     const f = items.filter(i => i.review && phaseOf(i) !== 'live'); const ul = el('ul'); f.forEach(i => ul.append(el('li', null, (i.pr || i.title) + ': ' + i.review)));
     sec(d, 'Findings', f.length ? ul : el('div', 'note', 'No open findings on the feed.'));
@@ -1200,7 +1233,7 @@ export async function mountOrbital(root, fetchState) {
     add('History', {kind: 'history'});
     nav.append(el('h4', null, 'Agents'));
     for (const id of STATIONS) add(agentName(id) + ' · ' + STAT_TXT[agentState(agents[id]).st], {kind: 'agent', id});
-    add('Review Dock · Reviewers', {kind: 'review'}, items.filter(i => phaseOf(i) === 'review').length);
+    add('Codex', {kind: 'review'}, items.filter(i => phaseOf(i) === 'review').length);
     add('Release Bay', {kind: 'bay'}, items.filter(i => phaseOf(i) === 'release').length);
     nav.append(el('h4', null, 'Open work'));
     for (const it of items.filter(i => phaseOf(i) !== 'live').slice(0, 40)) add((it.pr ? it.pr + ' ' : '') + (it.title || it.id), {kind: 'item', id: it.id});
@@ -1275,6 +1308,7 @@ export async function mountOrbital(root, fetchState) {
     RELEASE_CHAT = s.release_chat_url || null;
     { const v = versionCheck(loadedBuild, s.build); loadedBuild = v.loaded; const nv = document.getElementById('newVer'); if (nv.hidden === v.stale) { nv.hidden = !v.stale; nv.onclick = () => location.reload(); } }
     NEEDS_REPORTED = s.needs_you_reported === true;
+    codex = s.codex || null;
     agents = s.agents || {};
     if (prevAgents) for (const id of ALL_AGENTS) { const a = agents[id], b = prevAgents[id]; if (a && (!b || a.state !== b.state || a.job !== b.job)) { cineEvent(id, agentName(id) + ' · ' + (a.job || STAT_TXT[agentState(a).st])); break; } }
     prevAgents = JSON.parse(JSON.stringify(agents)); renderStations(); renderFleetStrip();

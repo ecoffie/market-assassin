@@ -40,6 +40,49 @@ const S15 = { supplierConcentration: value('Largest NAICS share 60%', ev) } as n
 
 beforeEach(() => { calls.impl = null; });
 
+describe('§16 vehicles from the live USASpending IDV shape', () => {
+  // spending_by_award for a base IDV: End Date null (mapped to ''), Award Amount 0, ordering end in Last Date to Order.
+  const liveIdv = (id: string, lastDateToOrder: string) => ({
+    awardId: id, recipientName: `Holder ${id}`, awardAmount: 0, endDate: '', lastDateToOrder,
+    agency: 'Department of Defense', subAgency: 'Department of the Army', usaSpendingUrl: `https://www.usaspending.gov/award/${id}`,
+  });
+  const REQ_PSC = { title: 'x', naics: '541330', psc: 'R425', agency: 'Department of the Army', keyword: 'x', description: 'x' } as never;
+
+  it('reads the ordering end from Last Date to Order, drops a vehicle whose ordering ended, and never reports $0', async () => {
+    calls.impl = () => ({ contracts: [liveIdv('L1', '2031-07-31'), liveIdv('L2', '2026-11-14'), liveIdv('L3', '2030-06-29')], has_next_page: true, _meta: { grounded: true, degraded: false, total: null } });
+    const s = await buildSection16(REQ_PSC, '541330', S9(), S12(), S15, { now: NOW });
+    expect(s.vehicleRows.map((v) => v.awardId)).toEqual(['L1', 'L3']);
+    const t = (s.vehicles as { value: string }).value;
+    expect(t).toMatch(/^2 active base contract vehicles \(IDIQ\/GWAC\/BPA\) under NAICS 541330 and PSC R425 awarded by Department of the Army/);
+    expect(t).toMatch(/L1 held by Holder L1 \(Department of the Army \/ Department of Defense\), ordering period ends 2031-07-31, value not reported/);
+    expect(t).not.toMatch(/L2/);
+    expect(t).not.toMatch(/end date not reported/);
+    expect(t).not.toMatch(/\$0/);
+  });
+
+  it('passes the requirement PSC to the vehicle search', async () => {
+    calls.impl = () => ({ contracts: [liveIdv('L1', '2031-07-31')], _meta: { grounded: true, degraded: false, total: null } });
+    const s = await buildSection16(REQ_PSC, '541330', S9(), S12(), S15, { now: NOW });
+    expect(s.calls[0].args).toEqual({ naics: '541330', psc: 'R425', agency: 'Department of the Army', search_type: 'idv', limit: 10 });
+  });
+
+  it('does not call a vehicle with no reported ordering end active', async () => {
+    calls.impl = () => ({ contracts: [{ ...liveIdv('U1', ''), lastDateToOrder: '' }, liveIdv('L1', '2031-07-31')], has_next_page: false, _meta: { grounded: true, degraded: false, total: null } });
+    const mixed = await buildSection16(REQ_PSC, '541330', S9(), S12(), S15, { now: NOW });
+    const t = (mixed.vehicles as { value: string }).value;
+    expect(t).toMatch(/^2 base contract vehicles \(IDIQ\/GWAC\/BPA\) under NAICS 541330 and PSC R425 awarded by Department of the Army not shown as ended \(1 with no reported ordering end date, so whether it is still open is not established\)/);
+    expect(t).toMatch(/U1 held by Holder U1 .*ordering end date not reported/);
+    expect((mixed.acquisitionStrategy as { value: string }).value).toMatch(/Existing vehicles \(above\): 1 active base vehicle may allow an order/);
+
+    calls.impl = () => ({ contracts: [{ ...liveIdv('U1', ''), lastDateToOrder: '' }], has_next_page: false, _meta: { grounded: true, degraded: false, total: null } });
+    const undated = await buildSection16(REQ_PSC, '541330', S9(), S12(), S15, { now: NOW });
+    expect((undated.vehicles as { value: string }).value).not.toMatch(/active/);
+    const strategy = (undated.acquisitionStrategy as { value: string }).value;
+    expect(strategy).toMatch(/1 base vehicle with no reported ordering end date may allow an order only if still open/);
+    expect(strategy).not.toMatch(/active/);
+  });
+});
+
 describe('§16 vehicles (built first)', () => {
   it('lists active base vehicles with id, holder, agency, end date and value; drops ended ones; caveats ordering eligibility', async () => {
     calls.impl = () => ({ contracts: [vehicle('V1', '2029-01-01', 5e8), vehicle('V2', '2024-01-01', 1e7), vehicle('V3', '2027-06-30', null)], _meta: { grounded: true, degraded: false, total: 9 } });
