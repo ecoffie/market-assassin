@@ -41,7 +41,8 @@ export interface LlmOpts {
   // exactly which providers ever see their data. Default 'standard' = today's
   // behavior (non-PII: SAM notices, agency data, public RFP text).
   dataClass?: 'standard' | 'sensitive';
-  // Cost attribution (usage-cost.ts). Optional — when set, every successful call
+  // Cost attribution (usage-cost.ts). Every successful call is logged (unnamed → 'untagged'); name it so the call
+  // is attributable. Originally: when set, every successful call
   // is logged to llm_usage_log with its real token cost so per-user / per-tool
   // spend becomes MEASURED, not estimated. `tool` = the feature (e.g. 'chat',
   // 'proposal_draft', 'briefing'); `userEmail` = who to bill it to (null for
@@ -204,18 +205,17 @@ export async function callLLM(opts: LlmOpts): Promise<{ text: string; provider: 
   for (const p of chain) {
     const r = await callProvider(p, opts);
     if (r && 'text' in r && r.text) {
-      // Cost attribution — log the real token cost when a `tool` is provided.
+      // Cost attribution: EVERY successful call is logged (#2970). A caller that names no `tool` is logged as
+      // 'untagged' instead of not at all: 9 of 22 call sites passed none, so their spend was invisible.
       // Fire-and-forget: recordLlmUsage swallows its own errors and never blocks.
-      if (opts.tool) {
-        void recordLlmUsage({
-          userEmail: opts.userEmail ?? null,
-          tool: opts.tool,
-          job: opts.job,
-          provider: r.provider,
-          model: r.model,
-          usage: r.usage,
-        });
-      }
+      void recordLlmUsage({
+        userEmail: opts.userEmail ?? null,
+        tool: opts.tool || 'untagged',
+        job: opts.job ?? 'extraction',
+        provider: r.provider,
+        model: r.model,
+        usage: r.usage,
+      });
       return r;
     }
     lastErr = `${p} unavailable`;

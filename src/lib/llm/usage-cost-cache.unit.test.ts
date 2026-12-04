@@ -96,3 +96,23 @@ describe('recordLlmUsage', () => {
     expect(inserts).toHaveLength(1);
   });
 });
+
+describe('calls not billed per token, and unpriced models (#2970 PR B)', () => {
+  it('Whisper: $0.006 per minute of audio', async () => {
+    const { whisperCost } = await import('./usage-cost');
+    expect(whisperCost(90)).toBeCloseTo(0.009, 6);
+  });
+  it('embeddings: text-embedding-3-small $0.02 per 1M input tokens, no output', () => {
+    expect(costOf('text-embedding-3-small', { prompt_tokens: 1_000_000, completion_tokens: 0 })).toBeCloseTo(0.02, 6);
+  });
+  it('an unpriced model logs cost NULL (unknown), never $0', () => {
+    expect(usageRow({ tool: 't', model: 'sonar', usage: { prompt_tokens: 10, completion_tokens: 5 } }).extended.cost_usd).toBeNull();
+  });
+  it('Perplexity: the provider-reported charge is used when present; absent, cost stays NULL', async () => {
+    const { perplexityUsageFields } = await import('./usage-cost');
+    const withCost = usageRow({ tool: 't', provider: 'perplexity', model: 'sonar', ...perplexityUsageFields({ prompt_tokens: 100, completion_tokens: 50, cost: { total_cost: 0.0061 } }) }).extended;
+    expect(withCost).toMatchObject({ cost_usd: 0.0061, billed_units: 1, billed_unit: 'request', prompt_tokens: 100 });
+    const without = usageRow({ tool: 't', provider: 'perplexity', model: 'sonar', ...perplexityUsageFields({ prompt_tokens: 100, completion_tokens: 50 }) }).extended;
+    expect(without.cost_usd).toBeNull();
+  });
+});
