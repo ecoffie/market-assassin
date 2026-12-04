@@ -47,10 +47,42 @@ const MODEL_PRICES: Array<{ match: RegExp; in: number; cachedIn: number; out: nu
   { match: /claude.*opus/i,              in: 15.0, cachedIn: 1.50,  out: 75.0 },
   { match: /claude.*sonnet/i,            in: 3.00, cachedIn: 0.30,  out: 15.0 },
   { match: /claude.*haiku/i,             in: 0.80, cachedIn: 0.08,  out: 4.00 },
+  // Embeddings bill input only (OpenAI pricing page, 2026-12-04).
+  { match: /text-embedding-3-small/i,    in: 0.02, cachedIn: 0.02,  out: 0 },
+  { match: /text-embedding-3-large/i,    in: 0.13, cachedIn: 0.13,  out: 0 },
   { match: /llama.*70b|groq.*70/i,       in: 0.59, cachedIn: 0.59,  out: 0.79 },
   { match: /llama.*8b|groq.*8/i,         in: 0.05, cachedIn: 0.05,  out: 0.08 },
   { match: /grok/i,                      in: 2.00, cachedIn: 2.00,  out: 10.0 },
 ];
+
+/** True when the model has a price here. An unpriced model's cost is UNKNOWN, logged as NULL, never $0. */
+export function isPriced(model: string | undefined): boolean {
+  return !!model && MODEL_PRICES.some((p) => p.match.test(model));
+}
+
+/**
+ * Perplexity bills tokens plus a per-request search fee, and its current Sonar rates are not on a page we could
+ * verify (2026-12-04). Its response can carry the provider's own charge (`usage.cost.total_cost`); use that when
+ * present, else the cost stays unknown (NULL). Never priced from a guessed rate.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function perplexityReportedCost(usage: any): number | undefined {
+  const v = usage?.cost?.total_cost;
+  return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : undefined;
+}
+
+/** One Perplexity call → its usage-log fields (tokens, request count, provider-reported cost when given). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function perplexityUsageFields(usage: any): { usage?: object; costUsd?: number; billedUnits: number; billedUnit: string } {
+  const costUsd = perplexityReportedCost(usage);
+  return { usage: usage ?? undefined, ...(costUsd != null ? { costUsd } : {}), billedUnits: 1, billedUnit: 'request' };
+}
+
+/** whisper-1: $0.006 per minute of audio (OpenAI pricing page, 2026-12-04). */
+export const WHISPER_USD_PER_MINUTE = 0.006;
+export function whisperCost(audioSeconds: number): number {
+  return Number(((audioSeconds / 60) * WHISPER_USD_PER_MINUTE).toFixed(5));
+}
 
 /**
  * The $ cost of a call from its model + normalized usage. Cache reads are billed at the cache-read price,
@@ -79,7 +111,9 @@ function sb() {
 export function usageRow(params: RecordLlmUsageParams): { legacy: Record<string, unknown>; extended: Record<string, unknown> } {
   // Normalized here too, so a caller that passes a provider's raw usage object still logs it correctly.
   const u = normalizeUsage(params.usage);
-  const cost = params.costUsd != null && Number.isFinite(params.costUsd) ? Number(params.costUsd.toFixed(5)) : costOf(params.model, u);
+  // A provider-reported or per-unit cost wins; else the token price; an unpriced model is NULL (unknown), never $0.
+  const cost = params.costUsd != null && Number.isFinite(params.costUsd) ? Number(params.costUsd.toFixed(5))
+    : isPriced(params.model) ? costOf(params.model, u) : null;
   const legacy = {
     user_email: params.userEmail || null,
     tool: params.tool,
