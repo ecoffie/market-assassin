@@ -211,8 +211,6 @@ export async function POST(request: NextRequest) {
       veteranStatus,
     } = body;
 
-    console.log('Government contract search request:', body);
-
     // Build set-aside type codes
     const setAsideTypeCodes: string[] = [];
     if (businessFormation && setAsideMap[businessFormation]) {
