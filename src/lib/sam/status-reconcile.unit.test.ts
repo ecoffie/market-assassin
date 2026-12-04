@@ -145,12 +145,18 @@ const mixedPlan = () => planStatusReconcile(
   cov([]), NOW);
 
 describe('execution', () => {
-  it('report-only writes the audit but never flips', async () => {
+  it('report mode writes NO audit rows and never flips: the summary lives in sam_sync_runs (Reviewer B, #1963)', async () => {
     const { deps, calls } = fakeDeps();
     const out = await executeStatusReconcile(mixedPlan(), 'report', 'run-1', NOW.toISOString(), deps);
     expect(calls.flips).toEqual([]);
-    expect(calls.auditRows).toBe(3);
-    expect(out).toMatchObject({ deactivated: 0, auditWritten: 3, applyBlocked: null });
+    expect(calls.audit).toBe(0);
+    expect(out).toMatchObject({ deactivated: 0, auditWritten: 0, applyBlocked: null });
+  });
+  it('apply writes audit rows only for the flips it attempts, never for held decisions', async () => {
+    const { deps, calls } = fakeDeps();
+    const out = await executeStatusReconcile(mixedPlan(), 'apply', 'run-1', NOW.toISOString(), deps);
+    expect(calls.auditRows).toBe(2); // a + b (R2); h is held and stays in the run summary only
+    expect(out.auditWritten).toBe(2);
   });
   it('off does nothing', async () => {
     const { deps, calls } = fakeDeps();
@@ -169,6 +175,7 @@ describe('execution', () => {
     const plan = { ...mixedPlan(), capExceeded: true };
     const out = await executeStatusReconcile(plan, 'apply', 'run-1', NOW.toISOString(), deps);
     expect(calls.flips).toEqual([]); expect(out.applyBlocked).toMatch(/cap exceeded/); expect(out.deactivated).toBe(0);
+    expect(calls.audit).toBe(0); // a blocked run records nothing per row
   });
   it('no audit, no flip', async () => {
     const { deps, calls } = fakeDeps({ auditError: 'relation "sam_status_decisions" does not exist' });

@@ -19,7 +19,8 @@
  * Anything else is HELD: left unchanged and reported with its reason.
  *
  * Safety: report-only by default (SAM_STATUS_RECONCILE unset), a per-run flip cap that applies NOTHING
- * when exceeded, an audit row for every decision written BEFORE any flip ("no audit, no flip"), and
+ * when exceeded, an audit row for every row a flip will attempt written BEFORE any flip ("no audit, no
+ * flip"; report mode and held decisions live only in the sam_sync_runs.status_reconcile summary), and
  * compare-and-set writes that cannot touch a row this run re-synced.
  */
 import { familyIdentityKey } from '@/lib/sam/solicitation-family';
@@ -193,7 +194,7 @@ export const restoreStatement = (runId: string) =>
   `update sam_opportunities set active = true where id in (select opp_id from sam_status_decisions where run_id = '${runId}' and applied) and active = false;`;
 
 export interface ReconcileDeps {
-  /** Insert one audit row per decision (sam_status_decisions). */
+  /** Insert one audit row per attempted flip (sam_status_decisions). Apply mode only. */
   writeAudit(rows: Array<Record<string, unknown>>): PromiseLike<{ error: { message: string } | null }>;
   /** CAS flip: active=true AND not re-synced since runStartIso → false. Returns ids actually flipped. */
   flipChunk(ids: string[], runStartIso: string): PromiseLike<{ flipped: string[] | null; count: number | null; error: { message: string } | null }>;
@@ -215,8 +216,15 @@ export async function executeStatusReconcile(
   const out: ReconcileOutcome = { auditWritten: null, deactivated: mode === 'apply' ? null : 0, applyBlocked: null, errors: [] };
   if (mode === 'off' || plan.skipped) { out.auditWritten = 0; out.deactivated = 0; return out; }
 
-  const decisions = [...plan.deactivate, ...plan.held];
-  const auditRows = decisions.map((d) => ({
+  // Audit rows are written ONLY for flips this run is about to attempt (Reviewer B, #1963). Report
+  // mode, held decisions and a cap-blocked run persist their counts and samples in
+  // sam_sync_runs.status_reconcile (summarizePlan) instead. Writing every decision on every full
+  // sync was ~6k JSONB rows a run, forever, while nothing was being applied. The audit table is
+  // the rollback record, so it holds exactly the rows a flip could touch, capped at STATUS_FLIP_CAP.
+  if (mode !== 'apply') { out.auditWritten = 0; return out; }
+  if (plan.capExceeded) { out.auditWritten = 0; out.applyBlocked = `cap exceeded: ${plan.deactivate.length} > ${STATUS_FLIP_CAP} — nothing applied`; out.deactivated = 0; return out; }
+
+  const auditRows = plan.deactivate.map((d) => ({
     run_id: runId, opp_id: d.opp_id, notice_id: d.notice_id, mode, decision: d.decision, rule: d.rule,
     hold_reason: d.hold_reason, evidence: d.evidence, applied: false,
   }));
@@ -229,8 +237,6 @@ export async function executeStatusReconcile(
   }
   if (auditOk && auditRows.length === 0) out.auditWritten = 0;
 
-  if (mode !== 'apply') return out;
-  if (plan.capExceeded) { out.applyBlocked = `cap exceeded: ${plan.deactivate.length} > ${STATUS_FLIP_CAP} — nothing applied`; out.deactivated = 0; return out; }
   if (!auditOk) { out.applyBlocked = 'audit not recorded — no audit, no flip'; out.deactivated = 0; return out; }
 
   let flipped = 0;
