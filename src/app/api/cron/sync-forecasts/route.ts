@@ -58,9 +58,8 @@ import {
   parseDoeCsv,
 } from '@/lib/forecasts/doe-forecast';
 import { parseMoneyRange, parseSetAside, parseNaics } from '@/lib/forecasts/usace-district-parse';
-import { normalizeForecastRow, cleanForecastState, type ForecastRowFields } from '@/lib/forecasts/normalize-row';
-import { resolvePinCoord } from '@/lib/opportunities/map-data';
-import { resolveNavyPlace } from '@/lib/forecasts/navy-installations';
+import { normalizeForecastRow, type ForecastRowFields } from '@/lib/forecasts/normalize-row';
+import { stampForecastMapCoords } from '@/lib/forecasts/map-stamp';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -432,27 +431,11 @@ export async function GET(request: NextRequest) {
     // i.e. the gap reopens every day the backfill isn't run. A daily source needs the
     // fix at write time; a one-time drain is a treadmill.
     //
-    // Same resolvePinCoord() chain the backfill and the SAM opps layer use, so a forecast
-    // pin lands where the geocoder would draw it either way. Returns null when there is no
-    // resolvable place — the row is left NULL and honestly won't pin (never a fake coord),
-    // which is the policy in src/lib/forecasts/map-coverage.ts.
-    let pinned = 0;
-    for (const r of deduped) {
-      const sh = resolveNavyPlace(String(r.pop_state ?? '') || '');
-      const g = resolvePinCoord({
-        notice_id: String(r.external_id ?? ''),
-        title: (r.title as string) ?? null,
-        pop_city: (sh?.city ?? r.pop_city ?? null) as string | null,
-        pop_state: (sh?.state ?? cleanForecastState(r.pop_state as string | null)) as string | null,
-        pop_zip: (r.pop_zip ?? null) as string | null,
-        pop_country: (r.pop_country ?? null) as string | null,
-      });
-      if (!g) continue;
-      r.map_lat = g.lat;
-      r.map_lng = g.lng;
-      r.map_loc_source = g.city && g.city.trim() ? 'city' : 'state';
-      pinned++;
-    }
+    // stampForecastMapCoords (src/lib/forecasts/map-stamp.ts) is the ONE definition the drain
+    // shares: same resolvePinCoord() chain as the SAM layer, Navy shorthand via the gazetteer, jitter
+    // seeded by external_id. An unresolvable row gets null coordinates and won't pin (never a fake
+    // coord). Every row gets all three keys, so an upsert batch never mixes key shapes.
+    const pinned = stampForecastMapCoords(deduped);
     console.log(`[${JOB_NAME}] stamped map coords on ${pinned}/${deduped.length} row(s)`);
 
     // BACKFILL SAFETY: a daily run may not CREATE a bulk of new rows while the alert floor is active.
