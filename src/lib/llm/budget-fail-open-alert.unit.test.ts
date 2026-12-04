@@ -6,7 +6,8 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 vi.mock('@supabase/supabase-js', () => ({ createClient: () => ({}) }));
 vi.mock('@/lib/ops-alert', () => ({ sendOpsAlert: vi.fn() }));
 vi.mock('@/lib/ops-alert-dedup', () => ({ shouldSendAlert: vi.fn() }));
-import { noteBudgetFailOpen, budgetFailOpenCounts, resetBudgetFailOpenState, CHECK_EVERY_MS, BUDGET_FAIL_OPEN_ALERT_KEY } from './budget-fail-open-alert';
+vi.mock('next/server', () => ({ after: () => { throw new Error('after() called outside a request scope'); } }));
+import { noteBudgetFailOpen, budgetFailOpenCounts, resetBudgetFailOpenState, scheduleBudgetFailOpenAlert, CHECK_EVERY_MS, BUDGET_FAIL_OPEN_ALERT_KEY } from './budget-fail-open-alert';
 
 const T0 = Date.UTC(2015, 5, 15, 12, 0, 0);
 const db = () => ({}) as never;
@@ -49,3 +50,35 @@ describe('noteBudgetFailOpen', () => {
     err.mockRestore();
   });
 });
+
+describe('backstop + after() (Reviewers A/B on #2976)', () => {
+  it('a store outage (gate fails open as no-store) still posts at most once per instance per day', async () => {
+    const gate = vi.fn(async () => ({ send: true, reason: 'no-store' as const }));
+    const send = vi.fn(async () => ({ ok: true }));
+    expect(await noteBudgetFailOpen({ db, gate, send, now: () => T0 })).toBe('sent');
+    for (let i = 1; i <= 6; i++) expect(await noteBudgetFailOpen({ db, gate, send, now: () => T0 + i * CHECK_EVERY_MS })).toBe('suppressed');
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(gate).toHaveBeenCalledTimes(1); // the backstop answers without the store
+  });
+  it('a new UTC day can post again', async () => {
+    const gate = vi.fn(async () => ({ send: true, reason: 'no-store' as const }));
+    const send = vi.fn(async () => ({ ok: true }));
+    await noteBudgetFailOpen({ db, gate, send, now: () => T0 });
+    expect(await noteBudgetFailOpen({ db, gate, send, now: () => T0 + 24 * 3600_000 })).toBe('sent');
+  });
+  it('a failed post does not set the backstop (the next window retries)', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const gate = vi.fn(async () => ({ send: true, reason: 'no-store' as const }));
+    const send = vi.fn().mockResolvedValueOnce({ ok: false, error: 'x' }).mockResolvedValueOnce({ ok: true });
+    expect(await noteBudgetFailOpen({ db, gate, send, now: () => T0 })).toBe('failed');
+    expect(await noteBudgetFailOpen({ db, gate, send, now: () => T0 + CHECK_EVERY_MS })).toBe('sent');
+    err.mockRestore();
+  });
+  it('scheduleBudgetFailOpenAlert hands the work to after(); outside a request it runs detached and never throws', () => {
+    const scheduled: Array<() => Promise<unknown>> = [];
+    scheduleBudgetFailOpenAlert((fn) => { scheduled.push(fn); });
+    expect(scheduled).toHaveLength(1);
+    expect(() => scheduleBudgetFailOpenAlert()).not.toThrow(); // the mocked after() throws: detached fallback
+  });
+});
+

@@ -4,7 +4,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 const noted = vi.hoisted(() => ({ n: 0 }));
-vi.mock('./budget-fail-open-alert', () => ({ noteBudgetFailOpen: async () => { noted.n++; return 'counted'; } }));
+vi.mock('./budget-fail-open-alert', () => ({ scheduleBudgetFailOpenAlert: () => { noted.n++; } }));
 
 const rows = vi.hoisted(() => ({ all: [] as Array<{ cost_usd: number }>, ranges: [] as Array<[number, number]>, failFrom: null as number | null, throws: false }));
 vi.mock('@supabase/supabase-js', () => ({

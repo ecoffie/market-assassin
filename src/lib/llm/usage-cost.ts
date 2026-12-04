@@ -10,6 +10,7 @@ import { getStaffRole, INTERNAL_TEAM_EMAILS } from '@/lib/access/staff-role';
 import { createClient } from '@supabase/supabase-js';
 
 import { normalizeUsage, type TokenUsage } from './usage-normalize';
+import { scheduleBudgetFailOpenAlert } from './budget-fail-open-alert';
 export { normalizeUsage, addUsage, type TokenUsage } from './usage-normalize';
 
 // $ per 1M tokens: in, cached-in (cache read), out. Keyed by model substring (first match wins, so specific
@@ -237,7 +238,9 @@ export async function isUserOverBudget(userEmail?: string | null): Promise<boole
   if (!complete) {
     console.warn('[llm-budget] month spend unreadable; budget cap not applied (fail-open)');
     // Counted + a rate-limited ops alert, so a cap that stops working is noticed (Reviewer A on #2975). Never awaited.
-    void import('./budget-fail-open-alert').then((m) => m.noteBudgetFailOpen()).catch(() => undefined);
+    // Scheduled synchronously inside the request with after() (scheduleBudgetFailOpenAlert), so the platform does not
+    // freeze the work once the response is sent.
+    scheduleBudgetFailOpenAlert();
   }
   return false;
 }
