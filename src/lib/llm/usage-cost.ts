@@ -22,7 +22,9 @@ export { normalizeUsage, addUsage, type TokenUsage } from './usage-normalize';
 const MODEL_PRICES: Array<{ match: RegExp; in: number; cachedIn: number; out: number }> = [
   { match: /gpt-6(\.\d+)?-astra/i,      in: 10.0, cachedIn: 1.00,  out: 50.0 },
   { match: /gpt-6(\.\d+)?-sol/i,        in: 2.00, cachedIn: 0.20,  out: 10.0 },
-  { match: /gpt-6(\.\d+)?-terra/i,      in: 1.00, cachedIn: 0.05,  out: 5.00 },
+  // terra: the pricing page as relayed listed cached input at $0.05 (0.05x, unlike its 0.1x siblings). Until that
+  // line is confirmed first-hand it is priced at 0.1x: over-counting is the safe direction for the budget cap (#2971).
+  { match: /gpt-6(\.\d+)?-terra/i,      in: 1.00, cachedIn: 0.10,  out: 5.00 },
   { match: /gpt-6(\.\d+)?-luna/i,       in: 0.10, cachedIn: 0.01,  out: 0.50 },
   // Groq's page lists no cached price for GPT-OSS: cached input is priced as input (never under-counted).
   { match: /gpt-oss-120b/i,              in: 0.15, cachedIn: 0.15,  out: 0.60 },
