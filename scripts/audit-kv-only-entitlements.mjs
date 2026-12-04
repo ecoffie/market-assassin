@@ -2,15 +2,20 @@
  * READ-ONLY audit: which paid KV grants have NO matching Supabase entitlement?
  *
  * Why: KV is the primary access gate. During a KV outage / Upstash quota
- * exhaustion, the resilient access getters fall back to their existing fallback
- * (Supabase where one is wired) and otherwise deny. A user whose grant lives ONLY
- * in KV drops to Free while KV is failing. (Serving a last-known value through an
+ * exhaustion, the resilient access getters deny (the Supabase fallback is disabled:
+ * getAccessFromSupabase returns null), so a paid user reads as Free while KV is failing. (Serving a last-known value through an
  * outage is an entitlement-policy decision that was deliberately NOT shipped.) Measured 2026-11-10: 47 of 130 `briefings:*` holders had no
  * `user_profiles.access_briefings`. This script LISTS them so an operator can
  * decide on a one-time reconcile. It never writes anything.
  *
- *   node scripts/audit-kv-only-entitlements.mjs            # summary + lists
- *   node scripts/audit-kv-only-entitlements.mjs --json     # machine-readable
+ *   node scripts/audit-kv-only-entitlements.mjs            # summary + lists (emails MASKED)
+ *   node scripts/audit-kv-only-entitlements.mjs --json     # machine-readable (emails MASKED)
+ *   node scripts/audit-kv-only-entitlements.mjs --reveal   # real emails, for a private terminal ONLY
+ *   node scripts/audit-kv-only-entitlements.mjs --self-test  # masking check: no DB, no KV
+ *
+ * PRIVACY: emails are masked by default (a***@domain plus a short hash, so rows stay distinct and
+ * re-identifiable by whoever already holds the list). Ops output is posted on PRs in a PUBLIC repo:
+ * NEVER run with --reveal for output that will be posted, pasted or committed.
  *
  * Guarantees:
  *   - KV: uses KV_REST_API_READ_ONLY_TOKEN only (refuses to run without it) and
@@ -20,11 +25,24 @@
  *   - A missing column is reported as UNKNOWN, never as "not entitled".
  */
 import dotenv from 'dotenv';
+import { createHash } from 'node:crypto';
 import pg from 'pg';
 
 dotenv.config({ path: '.env.local' });
 
 const JSON_OUT = process.argv.includes('--json');
+const REVEAL = process.argv.includes('--reveal');
+
+/** a***@domain#h1h2h3h4 — first character, the domain, and 8 hex of sha256(email). Real email only with --reveal. */
+export function maskEmail(email, reveal = REVEAL) {
+  const e = String(email || '').trim().toLowerCase();
+  if (reveal) return e;
+  const at = e.indexOf('@');
+  const local = at > 0 ? e.slice(0, at) : e;
+  const domain = at > 0 ? e.slice(at + 1) : '';
+  const h = createHash('sha256').update(e).digest('hex').slice(0, 8);
+  return `${local.slice(0, 1) || '?'}***@${domain || '?'}#${h}`;
+}
 
 // KV prefix → user_profiles column(s) that represent the same entitlement.
 const PREFIXES = {
@@ -35,6 +53,20 @@ const PREFIXES = {
   contentgen: { columns: ['content_generator_access'] },
   recompete: { columns: ['access_recompete'] },
 };
+
+// --self-test: the masking contract, before any credential check (no DB, no KV).
+if (process.argv.includes('--self-test')) {
+  const errs = [];
+  const m = maskEmail('Jane.Doe@Example.com', false);
+  if (m.includes('jane') || m.includes('doe')) errs.push(`masked output leaks the local part: ${m}`);
+  if (!/^j\*\*\*@example\.com#[0-9a-f]{8}$/.test(m)) errs.push(`unexpected mask shape: ${m}`);
+  if (maskEmail('a@x.com', false) === maskEmail('b@x.com', false)) errs.push('two emails mask to the same value');
+  if (maskEmail('Jane.Doe@Example.com', false) !== maskEmail('jane.doe@example.com', false)) errs.push('mask is not case-insensitive');
+  if (maskEmail('jane.doe@example.com', true) !== 'jane.doe@example.com') errs.push('--reveal does not return the email');
+  for (const e of errs) console.log(`  ✗ ${e}`);
+  console.log(errs.length ? `self-test: ${errs.length} failure(s)` : 'self-test: emails are masked by default, revealed only with --reveal');
+  process.exit(errs.length ? 1 : 0);
+}
 
 const KV_URL = process.env.KV_REST_API_URL;
 const KV_RO_TOKEN = process.env.KV_REST_API_READ_ONLY_TOKEN;
@@ -140,7 +172,7 @@ async function main() {
     await client.end();
   }
 
-  const report = { generatedAt: new Date().toISOString(), missingColumns: wanted.filter((c) => !existing.has(c)), prefixes: {} };
+  const report = { generatedAt: new Date().toISOString(), emails: REVEAL ? 'REVEALED (private use only)' : 'masked', missingColumns: wanted.filter((c) => !existing.has(c)), prefixes: {} };
   for (const [prefix, spec] of Object.entries(PREFIXES)) {
     const kvr = kvByPrefix[prefix];
     const kvOnly = [];
@@ -161,8 +193,8 @@ async function main() {
       kvGrantHolders: kvr.holders.length,
       kvNonGrantValues: kvr.nonGrantValues,
       supabaseColumn: spec.columns[0],
-      kvOnlyFlagFalse: kvOnly.sort(),
-      kvOnlyNoProfileRow: noProfileRow.sort(),
+      kvOnlyFlagFalse: kvOnly.sort().map((e) => maskEmail(e)),
+      kvOnlyNoProfileRow: noProfileRow.sort().map((e) => maskEmail(e)),
       unknownColumnMissing: unknown,
     };
   }

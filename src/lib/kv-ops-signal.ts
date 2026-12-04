@@ -46,8 +46,8 @@ export function signalKvFailure(kind: KvFailureKind, detail: string): boolean {
     `<p><strong>${subject}</strong></p>` +
     `<p>Detail: ${detail.replace(/[<>&]/g, ' ').slice(0, 500)}</p>` +
     '<p>Effect while KV is failing: rate limits fall back to per-instance in-memory windows with the same ' +
-    'limits (so up to N x the limit across N instances); paid-access checks use their existing fallback ' +
-    '(Supabase where wired), else deny, so a grant held only in KV reads as Free until KV recovers.</p>' +
+    'limits (so up to N x the limit across N instances); paid-access checks deny (the Supabase fallback ' +
+    'is disabled: getAccessFromSupabase returns null), so a paid user reads as Free until KV recovers.</p>' +
     '<p>Check: /api/admin/kv-health and the Upstash dashboard. At most one alert per instance per 15 min.</p>';
 
   try {

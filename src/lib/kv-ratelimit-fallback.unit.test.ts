@@ -96,3 +96,13 @@ describe('NOT shipped: no stale-access serving during an outage', () => {
     expect(await hasBriefingsAccessResilient('paid@x.com')).toBe(false); // behaviour as on main: fallback, else deny
   });
 });
+
+describe('audit-kv-only-entitlements never prints raw emails by default (Reviewer A on #2980)', () => {
+  it('its --self-test passes: masked by default, revealed only with --reveal', async () => {
+    vi.useRealTimers();
+    const { spawnSync } = await import('node:child_process');
+    const r = spawnSync(process.execPath, ['scripts/audit-kv-only-entitlements.mjs', '--self-test'], { encoding: 'utf8' });
+    expect(r.status, r.stdout + r.stderr).toBe(0);
+    expect(r.stdout).toContain('masked by default');
+  });
+});
