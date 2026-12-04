@@ -5,7 +5,7 @@
  *   - a page past the end is grounded with no rows, never "no matching …";
  *   - SQL fetches are ordered with an id tie-break and sized for offset + limit.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { findOpportunities } from './find-opportunities';
 
 type Row = Record<string, unknown>;
@@ -39,10 +39,6 @@ const notice = (id: string, title: string, pop_state: string | null, pop_city: s
   response_deadline: FAR, ui_link: null, solicitation_number: id.toUpperCase(), pop_state, pop_city,
   office_address: { city: officeCity, state: officeState }, map_lat: 1, updated_at: FAR,
 });
-// The real Guaynabo notice (pop PR, office Jacksonville FL) + an in-state control + an office-only row.
-const GUAYNABO = notice('9ced517a1125427bbe0052581dfd996d', 'Recruiting Station - Armed Forces Career Center - Guaynabo, PR janitorial services', 'PR', 'Guaynabo', 'FL', 'JACKSONVILLE');
-const MIAMI = notice('aaaa0000000000000000000000000001', 'Janitorial services Miami Beach', 'FL', 'Miami Beach', 'FL', 'MIAMI');
-const NO_POP = notice('aaaa0000000000000000000000000002', 'Janitorial services Tyndall', null, null, 'FL', 'TYNDALL AFB');
 
 const recompete = (id: string, pos: string | null, holder: string): Row => ({
   contract_id: `CONT_AWD_${id}_7014_-NONE-_-NONE-`, piid: id, incumbent_name: holder, incumbent_uei: 'X', awarding_agency: 'Department of Homeland Security',
@@ -51,9 +47,6 @@ const recompete = (id: string, pos: string | null, holder: string): Row => ({
   period_of_performance_current_end: '2027-03-31', place_of_performance_state: pos, place_of_performance_city: null, set_aside_type: null,
   recompete_likelihood: 'high', map_lat: 1, last_synced_at: FAR, contract_type: 'DEFINITIVE CONTRACT',
 });
-// Genco: a Puerto Rico company, but the contract is performed in FL (CBP National Marine Center) → stays.
-const GENCO_FL = recompete('70B02C23P00000103', 'FL', 'GENCO GENERAL CONTRACTORS OF PUERTO RICO CORP.');
-const SAN_JUAN = recompete('70B02C23P00000999', 'PR', 'SAN JUAN CLEANING LLC');
 
 const forecast = (id: string, pop_state: string | null): Row => ({
   id, title: 'Janitorial services', description: 'Janitorial services', department: 'DHS', source_agency: 'DHS', naics_code: '561720',
@@ -62,6 +55,10 @@ const forecast = (id: string, pop_state: string | null): Row => ({
   status: 'active', last_synced_at: FAR, contracting_office: null, incumbent_name: null,
 });
 
+
+// The recompete rows end 2027-03-31: freeze the clock so they stay inside the expiry window whatever today is.
+beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-11-22T12:00:00Z')); });
+afterAll(() => { vi.useRealTimers(); });
 
 const opens = Array.from({ length: 12 }, (_, i) => notice(`n${String(i).padStart(30, '0')}`, `Janitorial services building ${i}`, 'FL', 'Tampa', 'FL', 'TAMPA'));
 const backs = Array.from({ length: 12 }, (_, i) => recompete(`70B02C23P0${String(i).padStart(7, '0')}`, 'FL', `CLEANING CO ${i} LLC`));
