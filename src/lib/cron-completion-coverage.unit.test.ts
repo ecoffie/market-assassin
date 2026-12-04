@@ -34,6 +34,16 @@ const ROUTES: Array<[string, string]> = [
   // JOB 48 (2026-11-30): stuck "dispatched" with http null since 11-06.
   ['src/app/api/cron/refresh-dodaac-directory/route.ts', 'refresh-dodaac-directory'],
   ['src/app/api/cron/enrich-recompete-detail/route.ts', 'enrich-recompete-detail'],
+  // 2026-12-04: the remaining routes with exactly one cron_jobs row whose name is confirmable in the repo
+  // (migrations / scheduling scripts / the measured-gap table in docs/engineering/long-job-completion-reporting.md).
+  ['src/app/api/cron/aggregate-profiles/route.ts', 'aggregate-profiles'],
+  ['src/app/api/cron/backfill-sam-attachments/route.ts', 'backfill-sam-attachments'],
+  ['src/app/api/cron/embed-sow-corpus/route.ts', 'embed-sow-corpus'],
+  ['src/app/api/cron/enrich-opportunity-seo/route.ts', 'enrich-opportunity-seo'],
+  ['src/app/api/cron/precompute-weekly-briefings/route.ts', 'precompute-weekly-briefings'],
+  ['src/app/api/cron/pursuit-changes/route.ts', 'pursuit-changes'],
+  ['src/app/api/cron/refresh-bq-rollups/route.ts', 'refresh-bq-rollups'],
+  ['src/app/api/cron/sow-catalog/route.ts', 'sow-catalog'],
 ];
 
 describe('every newly wired long route reports its own outcome', () => {
