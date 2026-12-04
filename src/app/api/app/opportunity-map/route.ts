@@ -156,7 +156,7 @@ async function loadProfile(email: string): Promise<{ naics: string[]; states: st
 
 export async function GET(request: NextRequest) {
   const p = new URL(request.url).searchParams;
-  const setGroups = SET_GROUPS.map((g) => ({ key: g.key, label: g.label, color: g.color }));
+  const setGroups = SET_GROUPS.map((g) => ({ key: g.pin ?? g.key, label: g.label, color: g.color })); // pin display buckets (pin.set)
 
   // LEGACY list mode — no bbox (existing callers / simple pin dumps).
   const bbox = p.get('bbox');
@@ -418,6 +418,14 @@ export async function GET(request: NextRequest) {
     // active, the layer is skipped — otherwise every in-view topic was counted and pinned as a
     // "match" for e.g. SDVOSB + NAICS (customer 2026-11-23; sbir-open-filters.ts).
     let sbirPins: ReturnType<typeof toPin>[] = [];
+    // SBIR/STTR topics carry NO set-aside (set 'None'). They were appended regardless of the set-aside
+    // filter, so any set-aside selection (e.g. VOSB/SDVOSB) showed SBIR pins as if they matched it
+    // (Claude Local, 2026-11-22: 25 SBIR pins under the veteran filters). With a set-aside filter active
+    // they are left out — and the response says so — instead of being presented as matches.
+    // One gate (sbir-open-filters.ts): set-aside, Full & Open, NAICS, PSC, notice type, profile. The sbirNote
+    // reports the set-aside / Full & Open case from the same list, so the note and the pins never disagree.
+    const sbirExcluding = sbirExcludingFilters((k) => p.get(k), { profileNaics });
+    const sbirExcludedBySetAside = sbirExcluding.includes('setAside') || sbirExcluding.includes('fullOpen');
     if (wantSbirSources(p.get('sources')) && sbirExcludingFilters((k) => p.get(k), { profileNaics }).length === 0) {
       try {
         const all = await getSbirMapPins(400);
@@ -475,6 +483,7 @@ export async function GET(request: NextRequest) {
       : { SAM: pins.length, DLA: dlaPins.length, SBIR: sbirPins.length };
     return NextResponse.json({
       success: true, mode: 'viewport', setGroups,
+      ...(sbirExcludedBySetAside && wantSbirSources(p.get('sources')) ? { sbirNote: 'SBIR/STTR topics carry no set-aside, so they are not shown while a set-aside filter is active.' } : {}),
       // Canonical discovery status for the Open query. needs_positive_scope / needs_refinement mean
       // "not a searchable market yet" — the SAM counts are then 0 by construction, not market truth.
       discovery: mapsOpenDiscoveryMeta(openReq.plan),
