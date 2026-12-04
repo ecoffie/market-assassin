@@ -1,16 +1,21 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type Stripe from 'stripe';
 import { MINDY_APP_PRODUCT, endAppAccessIfNoOtherSource } from './app-subscription-end';
 import {
-  MEMBERSHIP_GRANT_ACTOR, claimMembershipWelcome, membershipWelcomeKey, planMembershipProCredits, planMembershipProEnd,
-  planMembershipProGrant, readProState, type MembershipEndDeps,
+  MEMBERSHIP_GRANT_ACTOR, MEMBERSHIP_PRO_GRANDFATHER_CUTOFF, claimMembershipWelcome, membershipGrandfatherStatus,
+  membershipWelcomeKey, planMembershipProCredits, planMembershipProEnd, planMembershipProGrant, readProState,
+  type MembershipEndDeps,
 } from './membership-pro';
 
 const MEMBER = 'prod_TaiXlKb350EIQs';
 const MEMBER_ALT = 'prod_TMUmxKTtooTx6C';
-function sub(id: string, product: string, status = 'active'): Stripe.Subscription {
-  return { id, status, metadata: {}, items: { data: [{ price: { id: `price_${id}`, product, unit_amount: 9900 } }] } } as unknown as Stripe.Subscription;
+function sub(id: string, product: string, status = 'active', created?: number): Stripe.Subscription {
+  return { id, status, created, metadata: {}, items: { data: [{ price: { id: `price_${id}`, product, unit_amount: 9900 } }] } } as unknown as Stripe.Subscription;
 }
+// Fixed instants around the owner's cutoff (2026-12-04T00:00:00Z), in Stripe's unix seconds.
+const BEFORE_CUTOFF = Date.parse('2026-03-15T10:00:00Z') / 1000;
+const AT_CUTOFF = Date.parse('2026-12-04T00:00:00Z') / 1000;
+const AFTER_CUTOFF = Date.parse('2027-01-10T10:00:00Z') / 1000;
 function deps(over: Partial<MembershipEndDeps> = {}): MembershipEndDeps {
   return {
     listSubscriptionsForEmail: vi.fn().mockResolvedValue([]),
@@ -22,7 +27,7 @@ function deps(over: Partial<MembershipEndDeps> = {}): MembershipEndDeps {
 }
 
 describe('planMembershipProGrant', () => {
-  const base = { email: 'm@x.com', isMembership: true, amountPaidCents: 9900, subStatus: 'active' };
+  const base = { email: 'm@x.com', isMembership: true, grandfather: 'grandfathered' as const, amountPaidCents: 9900, subStatus: 'active' };
   it('grants Pro on a paid membership invoice to someone known to be below Pro', () => {
     expect(planMembershipProGrant({ ...base, proState: 'below_pro' })).toEqual({ action: 'grant' });
   });
@@ -61,7 +66,7 @@ describe('readProState', () => {
     expect(await readProState('m@x.com', profileFails)).toBe('unknown');
     const kvFails = { readProfile: vi.fn().mockResolvedValue(null), readBriefingsKv: vi.fn().mockRejectedValue(new Error('kv down')) };
     expect(await readProState('m@x.com', kvFails)).toBe('unknown');
-    expect(planMembershipProGrant({ email: 'm@x.com', isMembership: true, amountPaidCents: 9900, subStatus: 'active', proState: await readProState('m@x.com', profileFails) }).action).toBe('skip');
+    expect(planMembershipProGrant({ email: 'm@x.com', isMembership: true, grandfather: 'grandfathered' as const, amountPaidCents: 9900, subStatus: 'active', proState: await readProState('m@x.com', profileFails) }).action).toBe('skip');
   });
   it('a failed read on one side still says pro when the other side proves it', async () => {
     const r = { readProfile: vi.fn().mockRejectedValue(new Error('pg down')), readBriefingsKv: vi.fn().mockResolvedValue('true') };
@@ -123,7 +128,7 @@ describe('a Mindy subscription ending while the membership is live', () => {
 });
 
 describe('full Pro package (owner decision 2026-12-04): credits + one welcome', () => {
-  const base = { email: 'm@x.com', isMembership: true, amountPaidCents: 9900, subStatus: 'active' };
+  const base = { email: 'm@x.com', isMembership: true, grandfather: 'grandfathered' as const, amountPaidCents: 9900, subStatus: 'active' };
   // KV SET NX stand-in: 'OK' on the first set of a key, null after.
   function nxStore() {
     const keys = new Set<string>();
@@ -172,5 +177,66 @@ describe('full Pro package (owner decision 2026-12-04): credits + one welcome', 
     if (d.action === 'grant') await claimMembershipWelcome('sub_m', s.setNx);
     expect(d.action).toBe('skip');
     expect(s.setNx).not.toHaveBeenCalled();
+  });
+});
+
+describe('grandfathering only (owner correction 2026-12-04)', () => {
+  // The rule reads only the subscription's created date, never the clock; frozen anyway so no test depends on today.
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-12-04T12:00:00Z')); });
+  afterEach(() => { vi.useRealTimers(); });
+  const inv = (created: number | undefined, proState: 'below_pro' | 'pro' = 'below_pro') => {
+    const s = sub('sub_m', MEMBER, 'active', created);
+    const grandfather = membershipGrandfatherStatus(s);
+    const common = { email: 'm@x.com', isMembership: true, grandfather, amountPaidCents: 9900, subStatus: s.status };
+    return { grandfather, access: planMembershipProGrant({ ...common, proState }), credits: planMembershipProCredits(common) };
+  };
+
+  it('the cutoff is the owner\'s date, in one constant', () => {
+    expect(MEMBERSHIP_PRO_GRANDFATHER_CUTOFF).toBe('2026-12-04T00:00:00Z');
+  });
+  it('a membership created before the cutoff gets full Pro (access + credits)', () => {
+    expect(inv(BEFORE_CUTOFF)).toEqual({ grandfather: 'grandfathered', access: { action: 'grant' }, credits: { action: 'grant' } });
+    expect(membershipGrandfatherStatus({ created: AT_CUTOFF - 1 })).toBe('grandfathered');
+  });
+  it('a membership created on or after the cutoff gets NO Pro and NO credits (so no welcome either)', async () => {
+    for (const created of [AT_CUTOFF, AFTER_CUTOFF]) {
+      const r = inv(created);
+      expect(r.access).toEqual({ action: 'skip', reason: 'not_grandfathered' });
+      expect(r.credits).toEqual({ action: 'skip', reason: 'not_grandfathered' });
+      // The welcome is only ever claimed on an access 'grant', so it is never sent here.
+      const setNx = vi.fn();
+      if (r.access.action === 'grant') await claimMembershipWelcome('sub_m', setNx);
+      expect(setNx).not.toHaveBeenCalled();
+    }
+  });
+  it('an unreadable created date never grants (the webhook alerts ops on grandfather_unknown)', () => {
+    for (const created of [undefined, 0, Number.NaN]) {
+      const r = inv(created as number | undefined);
+      expect(r.grandfather).toBe('unknown');
+      expect(r.access).toEqual({ action: 'skip', reason: 'grandfather_unknown' });
+      expect(r.credits).toEqual({ action: 'skip', reason: 'grandfather_unknown' });
+    }
+  });
+  it('a former member who re-subscribes after the cutoff (new subscription id) gets nothing', () => {
+    const resub = sub('sub_new', MEMBER, 'active', AFTER_CUTOFF);
+    const g = membershipGrandfatherStatus(resub);
+    const common = { email: 'm@x.com', isMembership: true, grandfather: g, amountPaidCents: 9900, subStatus: 'active' };
+    expect(planMembershipProGrant({ ...common, proState: 'below_pro' })).toEqual({ action: 'skip', reason: 'not_grandfathered' });
+    expect(planMembershipProCredits(common)).toEqual({ action: 'skip', reason: 'not_grandfathered' });
+  });
+  it('a new membership is not a Pro source in the keep checks; a grandfathered one still is', async () => {
+    const d = (live: Stripe.Subscription) => deps({ listSubscriptionsForEmail: vi.fn().mockResolvedValue([live]) });
+    const ended = sub('sub_old', MEMBER, 'canceled', BEFORE_CUTOFF);
+    expect(await planMembershipProEnd('m@x.com', ended, d(sub('sub_new', MEMBER_ALT, 'active', AFTER_CUTOFF)))).toEqual({ action: 'revoke' });
+    expect(await planMembershipProEnd('m@x.com', ended, d(sub('sub_gf', MEMBER_ALT, 'active', BEFORE_CUTOFF)))).toEqual({ action: 'kept', keep: 'other_live_subscription' });
+    const appEnd = (live: Stripe.Subscription) => endAppAccessIfNoOtherSource('m@x.com', sub('sub_a', MINDY_APP_PRODUCT, 'canceled'), {
+      listSubscriptionsForEmail: vi.fn().mockResolvedValue([live]),
+      listPurchases: vi.fn().mockResolvedValue([]),
+      isAdvocate: () => false,
+      revokePro: vi.fn().mockResolvedValue({ ok: true, failures: [] }),
+      revokeTeam: vi.fn().mockResolvedValue({ ok: true }),
+    });
+    expect(await appEnd(sub('sub_new', MEMBER, 'active', AFTER_CUTOFF))).toMatchObject({ revokedPro: true });
+    expect(await appEnd(sub('sub_gf', MEMBER, 'active', BEFORE_CUTOFF))).toMatchObject({ action: 'kept', keep: 'live_membership' });
   });
 });

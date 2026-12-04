@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { NextRequest } from 'next/server';
 
 /**
@@ -26,7 +26,11 @@ vi.mock('stripe', () => {
   const subs = [
     { id: 'sub_pro', items: { data: [{ price: { unit_amount: 14900 } }] }, customer: { email: ACTIVE_PRO_SUB, deleted: false } },
     // $99 Pro Member plan: grandfathered to full Pro (owner 2026-12-04), matched by product id.
-    { id: 'sub_member', items: { data: [{ price: { unit_amount: 9900, product: 'prod_TaiXlKb350EIQs' } }] }, customer: { email: 'paying.member@example.com', deleted: false } },
+    { id: 'sub_member', created: Date.parse('2026-03-15T10:00:00Z') / 1000, items: { data: [{ price: { unit_amount: 9900, product: 'prod_TaiXlKb350EIQs' } }] }, customer: { email: 'paying.member@example.com', deleted: false } },
+    // Started on/after the grandfather cutoff (2026-12-04T00:00:00Z): not grandfathered, earns nothing.
+    { id: 'sub_new_member', created: Date.parse('2026-12-04T00:00:00Z') / 1000, items: { data: [{ price: { unit_amount: 9900, product: 'prod_TMUmxKTtooTx6C' } }] }, customer: { email: 'new.member@example.com', deleted: false } },
+    // No readable created date: unknown is never a yes.
+    { id: 'sub_member_nodate', items: { data: [{ price: { unit_amount: 9900, product: 'prod_TaiXlKb350EIQs' } }] }, customer: { email: 'nodate.member@example.com', deleted: false } },
     // A $99 price on any OTHER product (e.g. an MCP credit plan) is not a Pro source.
     { id: 'sub_mcp99', items: { data: [{ price: { unit_amount: 9900, product: 'prod_some_mcp_plan' } }] }, customer: { email: 'mcp.plan@example.com', deleted: false } },
   ];
@@ -66,7 +70,13 @@ vi.mock('@/lib/mcp/credits', () => ({ applyCreditOnce }));
 vi.mock('@/lib/mcp/credit-health', () => ({ collectCreditHealth: vi.fn(async () => ({})), claimAlertOnce: vi.fn(async () => false) }));
 vi.mock('@/lib/ops-alert', () => ({ sendOpsAlert: vi.fn(async () => ({ ok: true })) }));
 
+// Only Date is frozen (the grandfather rule reads each subscription's created date, never today; the monthly key
+// does read today). Timers stay real so the route's awaits are unaffected.
+afterEach(() => { vi.useRealTimers(); });
+
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-04T12:00:00Z'));
   process.env.STRIPE_SECRET_KEY = 'sk_test_x';
   process.env.ADMIN_PASSWORD = 'pw';
   kvGet.mockClear();
@@ -95,12 +105,15 @@ describe('grant-mcp-pro-credits audience', () => {
     expect(targets.filter((t) => t.group !== 'internal').map((t) => t.email).sort()).toEqual([ACTIVE_PRO_SUB, 'paying.member@example.com'].sort());
   });
 
-  it('an active $99 Pro Member gets the same Pro allowance as a $149 subscriber; a $99 price on another product does not', async () => {
+  it('an active GRANDFATHERED $99 Pro Member gets the same Pro allowance as a $149 subscriber; a $99 price on another product does not', async () => {
     const { PRO_MONTHLY_CREDITS } = await import('@/lib/mcp/packages');
     const { targets } = await preview();
     expect(targets.find((t) => t.email === 'paying.member@example.com')).toMatchObject({ group: 'pro-sub', amount: PRO_MONTHLY_CREDITS });
     expect(targets.find((t) => t.email === ACTIVE_PRO_SUB)).toMatchObject({ amount: PRO_MONTHLY_CREDITS });
     expect(targets.map((t) => t.email)).not.toContain('mcp.plan@example.com');
+    // Owner correction 2026-12-04: only memberships created before the cutoff.
+    expect(targets.map((t) => t.email)).not.toContain('new.member@example.com');
+    expect(targets.map((t) => t.email)).not.toContain('nodate.member@example.com');
   });
 
   it('the audience is never derived from the KV access gate', async () => {

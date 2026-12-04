@@ -1,5 +1,7 @@
 /**
  * One-time catch-up for the $99 Pro Member plan → Mindy Pro link (src/lib/billing/membership-pro.ts).
+ * Owner correction 2026-12-04: ONLY existing members are grandfathered: a membership subscription Stripe created
+ * before MEMBERSHIP_PRO_GRANDFATHER_CUTOFF (membership-pro.ts). Others are listed as notGrandfatheredSkipped.
  * Owner decision 2026-12-04: grandfathered members get the FULL Pro package, like a $149 Pro subscriber
  * (app access + the monthly MCP credit allowance + the normal Pro welcome email); Pro ends with the membership.
  * The webhook grants on each paid membership invoice, so every member is covered by their next charge; this
@@ -26,7 +28,10 @@ import { config } from 'dotenv';
 config({ path: '.env.local', quiet: true });
 import Stripe from 'stripe';
 import { MEMBERSHIP_PRO_PRODUCTS } from '../src/lib/billing/app-subscription-end';
-import { MEMBERSHIP_GRANT_ACTOR, claimMembershipWelcome, membershipWelcomeKey, readProState } from '../src/lib/billing/membership-pro';
+import {
+  MEMBERSHIP_GRANT_ACTOR, MEMBERSHIP_PRO_GRANDFATHER_CUTOFF, claimMembershipWelcome, membershipGrandfatherStatus, membershipWelcomeKey,
+  readProState,
+} from '../src/lib/billing/membership-pro';
 import { applyMemberGrant } from '../src/lib/admin/member-grants';
 import { grantMembershipProAllowance } from '../src/lib/mcp/app-tier-subscription';
 import { createClient } from '@supabase/supabase-js';
@@ -43,6 +48,7 @@ async function main() {
   if (!key) throw new Error('STRIPE_SECRET_KEY not set');
   const stripe = new Stripe(key);
   const members = new Map<string, { subId: string; status: 'active' | 'trialing'; name: string | null }>();
+  const notGrandfathered: Array<{ subscription: string; email: string | null; status: string }> = [];
   for (const product of MEMBERSHIP_PRO_PRODUCTS) {
     for await (const price of stripe.prices.list({ product, limit: 100 })) {
       for (const status of ['active', 'trialing'] as const) {
@@ -51,6 +57,10 @@ async function main() {
           const live = !('deleted' in c && c.deleted) ? (c as Stripe.Customer) : null;
           const email = live?.email ? live.email.toLowerCase().trim() : null;
           // An active membership wins over a trialing one for the same email (it is the one that earns credits).
+          // GRANDFATHERED only (owner 2026-12-04): a subscription created on/after the cutoff, or with an unreadable
+          // created date, is never caught up. Every current one should qualify; the rule is applied regardless.
+          const gf = membershipGrandfatherStatus(sub);
+          if (gf !== 'grandfathered') { notGrandfathered.push({ subscription: sub.id, email, status: gf }); continue; }
           const prev = email ? members.get(email) : undefined;
           if (email && (!prev || (prev.status === 'trialing' && status === 'active'))) {
             members.set(email, { subId: sub.id, status, name: live?.name ?? null });
@@ -116,7 +126,9 @@ async function main() {
   console.log(JSON.stringify({
     mode: go ? 'GO' : 'dry-run',
     sendWelcome: sendWelcomeFlag,
+    grandfatherCutoff: MEMBERSHIP_PRO_GRANDFATHER_CUTOFF,
     activeMembers: members.size,
+    notGrandfatheredSkipped: notGrandfathered,
     alreadyPro: alreadyPro.length,
     toGrant,
     statusUnknownSkipped: unknown,

@@ -25,7 +25,8 @@ import { recordAccessGrant } from '@/lib/access/grant-audit';
 import { grantBriefingsAccess, revokeBriefingsAccessBothSides } from '@/lib/briefings/access';
 import { endAppAccessIfNoOtherSource, isMembershipProSubscription, isMindyAppSubscription, isTerminalStatus } from '@/lib/billing/app-subscription-end';
 import {
-  MEMBERSHIP_GRANT_ACTOR, claimMembershipWelcome, membershipWelcomeKey, planMembershipProCredits, planMembershipProEnd,
+  MEMBERSHIP_GRANT_ACTOR, MEMBERSHIP_PRO_GRANDFATHER_CUTOFF, claimMembershipWelcome, membershipGrandfatherStatus,
+  membershipWelcomeKey, planMembershipProCredits, planMembershipProEnd,
   planMembershipProGrant, readProState, type ProState,
 } from '@/lib/billing/membership-pro';
 import { isAlertProSubscription as isAlertProSub, isFhcSubscription, planAlertProAccessEnd, planFhcAccessEnd, type PurchaseRow } from '@/lib/billing/fhc-subscription-end';
@@ -850,7 +851,8 @@ export async function POST(request: NextRequest) {
     }
 
     // $99 Pro Member plan → Mindy Pro (membership-pro.ts). On the first AND every renewal invoice, so current
-    // members pick it up at their next charge. The full Pro package, like a $149 subscriber (owner 2026-12-04):
+    // members pick it up at their next charge. GRANDFATHERED (pre-cutoff) memberships only, owner 2026-12-04.
+    // The full Pro package, like a $149 subscriber (owner 2026-12-04):
     // app access, the monthly MCP allowance, and the normal Pro welcome once on the below-Pro → Pro grant. Non-fatal.
     try {
       const { subscriptionIdFromInvoice } = await import('@/lib/mcp/team-pools');
@@ -877,8 +879,19 @@ export async function POST(request: NextRequest) {
                 readBriefingsKv: (e) => kv.get(`briefings:${e}`),
               })
             : 'unknown';
+          // Owner 2026-12-04: only EXISTING members (subscription created before MEMBERSHIP_PRO_GRANDFATHER_CUTOFF) get
+          // Pro / welcome / credits. A new membership (a re-subscribe included) gets nothing; unreadable is never a yes.
+          const grandfather = membershipGrandfatherStatus(memSub);
+          if (grandfather === 'unknown') {
+            const delivery = await sendOpsAlert({
+              subject: 'Pro Member paid, but the membership start date could not be read: Pro NOT granted, needs review',
+              html: `<p>A $99 Pro Member invoice (${invoice.id}, subscription ${memSubId}) was paid by ${memEmail ?? 'an unknown email'}, but the subscription's created date could not be read, so it could not be checked against the grandfather cutoff (${MEMBERSHIP_PRO_GRANDFATHER_CUTOFF}). Nothing was granted. Grant by hand only if this membership existed before the cutoff.</p><p>Event: ${event.id}</p>`,
+              alertKey: 'stripe_webhook_membership_grandfather_unknown',
+            }).catch((e: unknown) => ({ ok: false as const, error: e instanceof Error ? e.message : String(e) }));
+            if (!delivery?.ok) console.error('[stripe-webhook] membership grandfather-unknown alert NOT delivered:', memSubId, delivery);
+          }
           const decision = planMembershipProGrant({
-            email: memEmail, isMembership: true, amountPaidCents: memPaidCents, proState, subStatus: memSub.status,
+            email: memEmail, isMembership: true, grandfather, amountPaidCents: memPaidCents, proState, subStatus: memSub.status,
           });
           if (decision.action === 'skip' && decision.reason === 'status_unknown' && memEmail) {
             const delivery = await sendOpsAlert({
@@ -915,7 +928,7 @@ export async function POST(request: NextRequest) {
           // the Pro state above, same key `pro:<email>:<YYYY-MM>` as the $149 path and the daily cron, so a renewal
           // or replay in the same month never grants twice. Its own try: a credit failure never undoes access.
           const creditPlan = planMembershipProCredits({
-            email: memEmail, isMembership: true, amountPaidCents: memPaidCents, subStatus: memSub.status,
+            email: memEmail, isMembership: true, grandfather, amountPaidCents: memPaidCents, subStatus: memSub.status,
           });
           if (creditPlan.action === 'grant' && memEmail) {
             try {

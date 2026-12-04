@@ -8,6 +8,10 @@
  * OWNER DECISION 2026-12-04: grandfathered members get the FULL Pro package, exactly like a $149 Mindy Pro
  * subscriber: app access PLUS the monthly MCP credit allowance PLUS the normal Pro welcome email. Pro still ends
  * when the membership ends. (This replaces the earlier "app only, no MCP credits, no welcome email" scope.)
+ * OWNER CORRECTION 2026-12-04: ONLY existing members are grandfathered: a membership subscription created before
+ * MEMBERSHIP_PRO_GRANDFATHER_CUTOFF. Every grant below (Pro, welcome, credits, cron, backfill) requires it; a
+ * membership created on/after the cutoff (a re-subscribe included) gets nothing, and is not a Pro source in the
+ * keep checks either. An unreadable `created` never grants (the webhook alerts ops).
  *
  *   GRANT  on every paid membership invoice (first and renewals) while the membership is active/trialing (a late or
  *          replayed invoice for an ended membership never grants): if the person does not already have Pro, grant it
@@ -29,7 +33,19 @@
  *          active subscriptions, and an ended subscription sends no more invoices).
  */
 import type Stripe from 'stripe';
-import { isMembershipProSubscription, isMindyAppSubscription, isTerminalStatus } from './app-subscription-end';
+import {
+  MEMBERSHIP_PRO_GRANDFATHER_CUTOFF, isMembershipProSubscription, isMindyAppSubscription, isTerminalStatus, membershipGrandfatherStatus,
+  membershipKeepsPro, type MembershipGrandfatherStatus,
+} from './app-subscription-end';
+
+/**
+ * OWNER CORRECTION 2026-12-04: this is ONLY a grandfathering of EXISTING Federal Help Center ($99 Pro Member plan)
+ * members. A membership subscription is grandfathered only if Stripe created it BEFORE this cutoff. Anyone who starts
+ * a $99 membership on or after it gets NO Pro, NO credits and NO welcome; that includes a former member who cancels
+ * and re-subscribes (a new subscription id is a new subscription). An unreadable `created` never grants.
+ * (Defined in app-subscription-end.ts to avoid an import cycle; this is the documented home.)
+ */
+export { MEMBERSHIP_PRO_GRANDFATHER_CUTOFF, membershipGrandfatherStatus, membershipKeepsPro, type MembershipGrandfatherStatus };
 
 export const MEMBERSHIP_GRANT_ACTOR = 'membership@stripe-webhook';
 
@@ -58,7 +74,7 @@ const LIFETIME_NAME = /ultimate|giant|lifetime|founder|bundle/i;
 
 export type GrantDecision =
   | { action: 'grant' }
-  | { action: 'skip'; reason: 'already_pro' | 'status_unknown' | 'no_email' | 'not_membership' | 'not_paid' | 'sub_not_live' };
+  | { action: 'skip'; reason: 'already_pro' | 'status_unknown' | 'no_email' | 'not_membership' | 'not_grandfathered' | 'grandfather_unknown' | 'not_paid' | 'sub_not_live' };
 
 /** Membership subscription statuses that may GRANT Pro. past_due grants nothing new (D6); a recovered payment arrives as active. */
 const GRANT_STATUSES = new Set(['active', 'trialing']);
@@ -86,8 +102,11 @@ export async function readProState(email: string, r: ProStateReaders): Promise<P
   return 'below_pro';
 }
 
-export function planMembershipProGrant(opts: { email: string | null; isMembership: boolean; amountPaidCents: number; proState: ProState; subStatus: string }): GrantDecision {
+export function planMembershipProGrant(opts: { email: string | null; isMembership: boolean; grandfather: MembershipGrandfatherStatus; amountPaidCents: number; proState: ProState; subStatus: string }): GrantDecision {
   if (!opts.isMembership) return { action: 'skip', reason: 'not_membership' };
+  // Owner 2026-12-04: only memberships created before the cutoff; unknown is never a yes.
+  if (opts.grandfather === 'new') return { action: 'skip', reason: 'not_grandfathered' };
+  if (opts.grandfather !== 'grandfathered') return { action: 'skip', reason: 'grandfather_unknown' };
   // Stripe does not order events and retries for days: a late/replayed invoice.paid after the membership ended must
   // never grant, because no end event would follow to take it back (re-review on #2881).
   if (!GRANT_STATUSES.has(opts.subStatus)) return { action: 'skip', reason: 'sub_not_live' };
@@ -100,7 +119,7 @@ export function planMembershipProGrant(opts: { email: string | null; isMembershi
 
 export type CreditsDecision =
   | { action: 'grant' }
-  | { action: 'skip'; reason: 'no_email' | 'not_membership' | 'not_paid' | 'sub_not_live' };
+  | { action: 'skip'; reason: 'no_email' | 'not_membership' | 'not_grandfathered' | 'grandfather_unknown' | 'not_paid' | 'sub_not_live' };
 
 /**
  * Whether a membership invoice earns this month's Pro allowance. It does NOT depend on the Pro state: a $149
@@ -108,8 +127,10 @@ export type CreditsDecision =
  * second grant in the same month a no-op. The billing-reason rule (create / cycle only) is applied by
  * handleMembershipProInvoice, the same as for $149 Pro.
  */
-export function planMembershipProCredits(opts: { email: string | null; isMembership: boolean; amountPaidCents: number; subStatus: string }): CreditsDecision {
+export function planMembershipProCredits(opts: { email: string | null; isMembership: boolean; grandfather: MembershipGrandfatherStatus; amountPaidCents: number; subStatus: string }): CreditsDecision {
   if (!opts.isMembership) return { action: 'skip', reason: 'not_membership' };
+  if (opts.grandfather === 'new') return { action: 'skip', reason: 'not_grandfathered' };
+  if (opts.grandfather !== 'grandfathered') return { action: 'skip', reason: 'grandfather_unknown' };
   if (!GRANT_STATUSES.has(opts.subStatus)) return { action: 'skip', reason: 'sub_not_live' };
   if (!opts.email) return { action: 'skip', reason: 'no_email' };
   if (!(opts.amountPaidCents > 0)) return { action: 'skip', reason: 'not_paid' };
@@ -138,7 +159,7 @@ export async function planMembershipProEnd(email: string, endedSub: Stripe.Subsc
   if (deps.isAdvocate(e)) return { action: 'kept', keep: 'advocate' };
   try {
     const [subs, purchases, last] = await Promise.all([deps.listSubscriptionsForEmail(e), deps.listPurchases(e), deps.lastAccessGrant(e)]);
-    const otherLive = subs.some((s) => s.id !== endedSub.id && LIVE.has(s.status) && (isMembershipProSubscription(s) || isMindyAppSubscription(s)));
+    const otherLive = subs.some((s) => s.id !== endedSub.id && LIVE.has(s.status) && (membershipKeepsPro(s) || isMindyAppSubscription(s)));
     if (otherLive) return { action: 'kept', keep: 'other_live_subscription' };
     if (purchases.some((p) => LIFETIME_PRODUCT_IDS.has((p.product_id || '').toLowerCase()) || LIFETIME_NAME.test(p.product_name || ''))) {
       return { action: 'kept', keep: 'lifetime_purchase' };
