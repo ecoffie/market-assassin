@@ -18,6 +18,7 @@ import { getWriteClient } from '@/lib/supabase/server-clients';
 import { publishedBySlug } from '@/lib/analytics/research-publications';
 import { computeSbBenchmark } from '@/lib/analytics/sb-participation-benchmark';
 import { renderSbBenchmarkHtml } from '@/lib/analytics/sb-benchmark-html';
+import { approvedRes003Snapshot } from '@/lib/analytics/editions/res-003';
 
 export const dynamic = 'force-dynamic';
 
@@ -48,6 +49,20 @@ export async function GET(_req: Request, ctx: { params: Promise<{ slug: string }
 
   // Route the published slug to its renderer. Today RES-003 is the only public publication.
   if (slug === 'small-business-participation-benchmark') {
+    // A frozen, Eric-approved edition wins: render exactly its numbers, never live ones.
+    const frozen = approvedRes003Snapshot();
+    if (frozen) {
+      return html(
+        renderSbBenchmarkHtml(frozen.benchmark, {
+          edition: frozen.edition,
+          version: frozen.methodologyVersion,
+          generatedDate: frozen.asOf.slice(0, 10),
+          canonical: `${SITE}${pub.url ?? `/research/${slug}`}`,
+          methodology: 'v1.1',
+        }),
+      );
+    }
+    // No approved edition yet: the live v1.0 page, exactly as before.
     const nowIso = new Date().toISOString();
     let benchmark;
     try {
@@ -61,10 +76,12 @@ export async function GET(_req: Request, ctx: { params: Promise<{ slug: string }
       console.error('[research/sb-benchmark] not renderable:', benchmark.error, 'rows:', benchmark.rows.length);
       return errorPage();
     }
+    const generatedDate = nowIso.slice(0, 10);
     return html(
       renderSbBenchmarkHtml(benchmark, {
         edition: pub.edition ?? '2026',
         version: pub.version ?? 'v1.0',
+        generatedDate,
         canonical: `${SITE}${pub.url ?? `/research/${slug}`}`,
       }),
     );

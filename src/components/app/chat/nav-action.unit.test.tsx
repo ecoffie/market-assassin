@@ -77,7 +77,7 @@ describe('NavActionCard', () => {
     vi.doMock('@/components/app/nav-groups', () => ({ clickActionFor: () => 'upgrade' }));
     const { el, onPanelChange } = await mount('my_pursuits', 'free');
     expect(el.querySelector('[data-testid="nav-action"]')).toBeNull();
-    expect(el.querySelector('[data-testid="nav-action-locked"]')?.textContent).toContain('My Pursuits needs a paid plan');
+    expect(el.querySelector('[data-testid="nav-action-locked"]')?.textContent).toContain('Pipeline needs a paid plan');
     expect(onPanelChange).not.toHaveBeenCalled();
     vi.doUnmock('@/components/app/nav-groups');
     vi.resetModules();

@@ -21,9 +21,10 @@ import { join } from 'node:path';
 import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
 import { getWriteClient } from '@/lib/supabase/server-clients';
 import { sendOpsAlert } from '@/lib/ops-alert';
+import { shouldSendAlert, fingerprint } from '@/lib/ops-alert-dedup';
 import { runBatch, regressionPrompts, regressionReport, shouldAlert, type RegressionPrompt } from '@/lib/chat/eval/regression-run';
 import { supabaseRegressionStore, recordRunSummary } from '@/lib/chat/eval/regression-store';
-import { askChat, tokenExpiryWarning } from '@/lib/chat/eval/chat-client';
+import { askChat, tokenExpiryWarning, normalizeRegressionToken } from '@/lib/chat/eval/chat-client';
 import { RESEARCH_DEADLINE_MS } from '@/lib/ask-mindy/research-mode';
 import type { CompetitionPrompt } from '@/lib/chat/eval/competition-grade';
 import type { BenchmarkPrompt } from '@/lib/chat/eval/benchmark-run';
@@ -55,13 +56,47 @@ function loadPrompts(): { prompts: RegressionPrompt[]; attachmentsFor: (p: Regre
   };
 }
 
+export const SKIP_ALERT_KEY = 'ask-mindy-regression-skipped';
+const SKIP_MESSAGES: Record<'not_configured' | 'token_malformed', string> = {
+  not_configured: 'ASK_MINDY_REGRESSION_EMAIL or ASK_MINDY_REGRESSION_TOKEN is not set, so the scheduled Ask Mindy regression did not run.',
+  token_malformed: 'ASK_MINDY_REGRESSION_TOKEN is not a token even after removing whitespace, a literal \\n and quotes, so the scheduled Ask Mindy regression did not run. Re-mint it with scripts/provision-regression-account.ts and set it without a trailing newline.',
+};
+
+/**
+ * A skipped fire is never silent (Release Bay, 2026-11-30: "a regression check that quietly stops running is exactly
+ * what we don't want"). One ops alert per UTC day per reason: the fingerprint carries the date, so the dedupe gate
+ * re-opens daily, and sendOpsAlert commits the dedupe state only after Slack accepts the post (a failed post retries).
+ */
+async function skipFire(reason: 'not_configured' | 'token_malformed'): Promise<NextResponse> {
+  let alerted = false;
+  try {
+    const db = getWriteClient();
+    const fp = fingerprint([reason, new Date().toISOString().slice(0, 10)]);
+    const gate = await shouldSendAlert(db, SKIP_ALERT_KEY, fp);
+    if (gate.send) {
+      alerted = (await sendOpsAlert({
+        subject: `Ask Mindy regression skipped: ${reason}`,
+        html: SKIP_MESSAGES[reason],
+        dedupe: { key: SKIP_ALERT_KEY, fingerprint: fp },
+      }).catch(() => ({ ok: false }))).ok;
+    }
+  } catch (e) {
+    console.error('[ask-mindy-regression] skip alert failed:', e instanceof Error ? e.message : e);
+  }
+  return NextResponse.json({ ok: true, skipped: reason, alerted });
+}
+
 async function handle(request: NextRequest) {
   if (!hasValidCronSecret(request)) return new NextResponse(null, { status: 401 });
 
   const email = (process.env.ASK_MINDY_REGRESSION_EMAIL || '').trim().toLowerCase();
-  const token = (process.env.ASK_MINDY_REGRESSION_TOKEN || '').trim();
+  // Hardening (2026-11-30): also strips a literal \n / quotes that a hand-set env value can carry, which .trim() keeps.
+  const norm = normalizeRegressionToken(process.env.ASK_MINDY_REGRESSION_TOKEN);
+  const token = norm.token;
   const host = (process.env.ASK_MINDY_REGRESSION_HOST || 'https://getmindy.ai').replace(/\/+$/, '');
-  if (!email || !token) return NextResponse.json({ ok: true, skipped: 'not_configured' });
+  if (!email || !token) return skipFire('not_configured');
+  // Not token-shaped even after cleaning: skip the fire (no 43 doomed requests), like an unset token (Reviewer A on #2803).
+  if (!norm.valid) return skipFire('token_malformed');
 
   const db = getWriteClient();
   const { prompts, attachmentsFor } = loadPrompts();

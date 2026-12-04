@@ -375,6 +375,7 @@ const BODY = `
 
 export function GET() {
   const html = govPage({
+    canonical: 'https://getmindy.ai/institute/evidence',
     title: 'Supplier Discovery: the Case File — The Mindy Institute',
     description:
       'The verified evidence behind Supplier Discovery — under-competed public solicitations cost governments money, and a large share is a reachable market, not a missing one. Every source links to the original document.',

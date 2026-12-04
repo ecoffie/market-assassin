@@ -45,7 +45,7 @@ How each surface reaches the JSON decides what retirement would change. "Raw" = 
 |---|---|---|---|
 | `data_sources.agency_pain_points.record_count` (prod, read-only) | 3,045 | 3,036 (already wrong by 9) | 2,758 |
 | `data_sources.agency_pain_points.notes` | "every pain point cites a public oversight doc" | false today (278 cite a 1993–2000 doc with no date shown; most manual strings cite nothing) | still false for the manual strings |
-| `docs/strategy/MI-VS-DELTEK-ANALYSIS.md`, `docs/strategy/FULL-BUSINESS-INTELLIGENCE-BRIEF.md`, `docs/PRD-agency-intel-scrapers.md` | "3,045 pain points" | 3,036 | 2,758 |
+| `docs/strategy/MI-VS-DELTEK-ANALYSIS.md`, `docs/strategy/FULL-BUSINESS-INTELLIGENCE-BRIEF.md` (planned), `docs/PRD-agency-intel-scrapers.md` | "3,045 pain points" | 3,036 | 2,758 |
 | `docs/PRD-intelligence-platform.md`, `docs/agency-hierarchy-api.md`, `docs/PRD-*` (several), `src/app/api/agency-hierarchy/route.ts` | "2,765 pain points" / "250 agencies" | stale already | stale |
 | `docs/MARKETING-FEATURE-LITERATURE.md`, `docs/DATA-SOURCES-REGISTRY.md`, `docs/MINDY-DATA-CORE-SOURCES.md`, strategy docs; govcon-funnels `src/app/data/agencies/[slug]/page.tsx` | "307 agencies" | 307 keys, but only **257** have ≥1 pain point | 307 keys, **250** with ≥1 pain point |
 | CLAUDE.md "Agency Pain Points" section | "307 agencies · 3,045 pain points" | 3,036 | 2,758 |

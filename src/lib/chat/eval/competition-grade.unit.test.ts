@@ -127,3 +127,104 @@ describe('ranked_with_next_step accepts the playbook\'s ordered answer shapes (f
     expect(ranked(`My top pick is Fort Example Depot.${NEXT}`).pass).toBe(false);
   });
 });
+
+describe('per-contract, block-level labels and contacts (first live run C8–C12, 2026-11-30)', () => {
+  const EV = JSON.stringify([
+    { contract_id: 'SYNA00000001', number_of_offers: 1, set_aside_type: 'SBA' },
+    { contract_id: 'SYNA00000002', number_of_offers: 1, set_aside_type: 'SDVOSBC' },
+    { contract_id: 'SYNA00000003', number_of_offers: null, set_aside_type: null },
+  ]);
+  const check = (answer: string, name: string) => gradeCompetition(P('C1'), { answer, evidence: EV, tools: ['get_expiring_contracts'] }).checks.find((c) => c.check === name)!;
+  it('C8 shape: labelled in its table row, repeated unlabelled in a sources line → labelled', () => {
+    const a = '| Contract | How it was bought |\n|---|---|\n| Boiler service (SYNA00000001) | Small business set-aside, **1 offer** |\n\nSources: award SYNA00000001 on USAspending.';
+    expect(check(a, 'set_aside_labelled').pass).toBe(true);
+  });
+  it('C9 shape: the label is on the next bullet after the id → labelled', () => {
+    const a = '**2. North Dakota: the boiler contract (SYNA00000001).**\n- It was set aside for small businesses, drew only one offer.\n\n**3. West Virginia: steam project (SYNA00000002).**\n- One bid last time.\n- It is set aside for service-disabled veteran-owned small businesses (SDVOSB).';
+    expect(check(a, 'set_aside_labelled').pass).toBe(true);
+  });
+  it('C11 shape: a sole-source row that says "No competition" is labelled', () => {
+    expect(check('| Pump skid (SYNA00000003) | No competition (sole source to a veteran-owned firm, allowed by law) | n/a |', 'set_aside_labelled').pass).toBe(true);
+  });
+  it('a contract never labelled anywhere still fails, and a label in a DIFFERENT block does not count', () => {
+    expect(check('**1. Boiler contract (SYNA00000001).**\n- One bid last time.', 'set_aside_labelled').detail).toBe('no set-aside label: SYNA00000001');
+    expect(check('**1. Boiler contract (SYNA00000001).**\n- One bid.\n\n**2. Steam (SYNA00000002).**\n- SDVOSB set-aside.', 'set_aside_labelled').detail).toBe('no set-aside label: SYNA00000001');
+  });
+  it('two ADJACENT contracts, only one labelled: the label never counts for its neighbour (Release Bay guard)', () => {
+    // sibling bullets, no blank line between
+    expect(check('- Boiler service (SYNA00000001): one bid\n- Steam line (SYNA00000002): SDVOSB set-aside', 'set_aside_labelled').detail).toBe('no set-aside label: SYNA00000001');
+    // numbered item whose sub-bullets run into the next contract's line
+    expect(check('**1. Boiler service (SYNA00000001)**\n- one bid\n- Steam line (SYNA00000002) is an SDVOSB set-aside', 'set_aside_labelled').detail).toBe('no set-aside label: SYNA00000001');
+    // adjacent table rows are separate blocks
+    expect(check('| Boiler (SYNA00000001) | 1 bid |\n| Steam (SYNA00000002) | SDVOSB set-aside |', 'set_aside_labelled').detail).toBe('no set-aside label: SYNA00000001');
+  });
+  it('C10–C12 shape: a published office inbox needs no notice; a named contact still does', () => {
+    expect(check('Email the VA small business office at osdbu@example.com (published on va.gov/osdbu).', 'contacts_cite_notice_date').pass).toBe(true);
+    expect(check('The VA\'s published small business contact is the OSDBU: osdbu@example.com.', 'contacts_cite_notice_date').pass).toBe(true);
+    expect(check('Brooksville clinic renovation (36C77627Q0041), responses due Dec 3, 2026. The contact is Pat Example, pat@example.com. He is the primary contact on that notice, posted Nov 19, 2026.', 'contacts_cite_notice_date').pass).toBe(true);
+    expect(check('Call Pat Example at pat@example.com about it.', 'contacts_cite_notice_date').pass).toBe(false);
+  });
+  it('a NAMED person is never exempt, whatever words surround the address (Reviewer A on #2805)', () => {
+    expect(check('Jane Doe, small business office specialist, jane.doe@example.com', 'contacts_cite_notice_date').pass).toBe(false);
+    expect(check('John Smith (john.smith@example.com), the POC published on the notice', 'contacts_cite_notice_date').pass).toBe(false);
+    // role mailboxes and a linked .gov OSDBU page stay exempt
+    expect(check('Write to osdbu@example.com for VA small business outreach.', 'contacts_cite_notice_date').pass).toBe(true);
+    expect(check('Email the office at outreach@example.com (published on va.gov/osdbu).', 'contacts_cite_notice_date').pass).toBe(true);
+  });
+  it('an unrelated "small business" sentence in the block does not label the contract', () => {
+    expect(check('**1. Boiler contract (SYNA00000001).**\n- One bid last time.\n- Small business owners often miss this one.', 'set_aside_labelled').detail).toBe('no set-aside label: SYNA00000001');
+  });
+  it('a named contact on the bullet under its dated notice line passes (block)', () => {
+    expect(check('- Brooksville renovation, notice 36C77627Q0041, posted Nov 19, 2026\n  primary contact: pat@example.com', 'contacts_cite_notice_date').pass).toBe(true);
+  });
+});
+
+describe('NEXT_STEP reads the playbook\'s own wording (first live run, 2026-11-29)', () => {
+  const EV = '{"contract_id":"SYN-TEST-0001","place_of_performance":"Minot Air Force Base"}';
+  const step = (tail: string) => gradeCompetition(P('C1'), { answer: `1. Boiler maintenance at Minot Air Force Base, one bid.\n${tail}`, evidence: EV, tools: ['get_expiring_contracts'] }).checks.find((c) => c.check === 'ranked_with_next_step')!;
+  it('"Next move" (playbook step 4) and "next action" (research mode) count as a next step', () => {
+    expect(step('**Next move:** call the base contracting office and ask when the follow-on posts.').pass).toBe(true);
+    expect(step('Next action this week: email the contracting officer about the follow-on.').pass).toBe(true);
+    expect(step('Next steps: register in SAM and call the office.').pass).toBe(true);
+    expect(step('This week, call the contracting office.').pass).toBe(true);
+  });
+  it('an answer with no next step still fails', () => {
+    expect(step('That is the least competitive contract on record.').detail).toBe('ranked, no next step');
+    expect(step('The move by the agency was unusual.').pass).toBe(false);
+  });
+});
+
+describe('"This week:" and the two-option comparison verdict (JOB 47 C9, C14; Release Bay 2026-11-30)', () => {
+  const EV = '{"contract_id":"SYNB00000001","number_of_offers":1,"set_aside_type":"SBA"}';
+  const grade = (id: string, answer: string) => gradeCompetition(P(id), { answer, evidence: EV, tools: ['get_expiring_contracts'] }).checks.find((c) => c.check === 'ranked_with_next_step')!;
+  it('C9 shape: "**This week:** call ..." is a next step', () => {
+    expect(grade('C1', '1. Boiler maintenance at the base (SYNB00000001), one bid.\n- **This week:** call the contracting office and ask about the follow-on.').pass).toBe(true);
+  });
+  it('C14 shape: a verdict naming one of the two asked places, with a cited record, is a ranking', () => {
+    const a = '**Short answer:** Virginia has a bit less competition, but the gap is small.\n- Richmond VA boiler work (SYNB00000001) drew one bid.\nNext move: call the Richmond VA contracting office this week.';
+    expect(grade('C14', a)).toMatchObject({ pass: true, detail: 'ranked, next step given' });
+  });
+  it('no verdict for a place the prompt did not ask about, no cited record, or a non-places prompt', () => {
+    const noRecord = '**Short answer:** Virginia has less competition.\nNext move: call the office.';
+    expect(grade('C14', noRecord).detail).toMatch(/^not ranked/);
+    const wrongPlace = '**Short answer:** Ohio has less competition.\n- Work (SYNB00000001) drew one bid.\nNext move: call the office.';
+    expect(grade('C14', wrongPlace).detail).toMatch(/^not ranked/);
+    const notPlaces = '**Short answer:** Virginia has less competition.\n- Work (SYNB00000001) drew one bid.\nNext move: call the office.';
+    expect(grade('C1', notPlaces).detail).toMatch(/^not ranked/);
+  });
+  it('hedges and negations before the match are refusals, not verdicts (Reviewer A on #2804)', () => {
+    const rec = '\n- Work (SYNB00000001) drew one bid.\nNext move: call the office.';
+    for (const s of ['Neither Virginia nor Maryland has less competition, the gap is noise.', 'It is unclear whether Maryland has less competition.', 'I cannot say that Virginia has fewer bidders.', 'Virginia may have less competition, but the data is thin.', 'If Maryland has fewer bidders, the VA work is the better bet.', 'The data is thin and Virginia has less competition.']) {
+      expect(grade('C14', s + rec).detail, s).toMatch(/^not ranked/);
+    }
+    // a plain verdict in a later sentence after a hedged one still counts
+    expect(grade('C14', 'The data is thin. Virginia has less competition than Maryland.' + rec).pass).toBe(true);
+    // verdicts that start their clause after a colon or dash count
+    expect(grade('C14', 'Verdict: Virginia has fewer bidders.' + rec).pass).toBe(true);
+    expect(grade('C14', 'Bottom line — Maryland has less competition.' + rec).pass).toBe(true);
+  });
+  it('C12 shape: an honest refusal to rank keeps failing', () => {
+    const a = "I can't rank Texas cities by how many plumbing companies compete, because no source counts competitors by city.\n- Temple VA work (SYNB00000001) drew one bid.\nNext move: call the Temple VA office.";
+    expect(grade('C12', a).detail).toMatch(/^not ranked/);
+  });
+});

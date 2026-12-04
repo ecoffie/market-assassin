@@ -15,13 +15,14 @@ interface Health {
   agency: string; windowDays: number; grounded: boolean;
   scope: { status: 'department' | 'subagency' | 'unsupported'; reason: string | null };
   smallBizParticipation: {
-    activeOpps: number; withSetAside: number; pct: number | null;
+    activeOpps: number; withSetAside: number | null; pct: number | null;
     status: 'measured' | 'unavailable' | 'unsupported'; reason: string | null;
   };
   setAsideMix: { label: string; count: number }[];
   openNoticeSample: { rows: number; of: number; complete: boolean };
   awardedSetAsideMix: { label: string; count: number }[];
   awardedSetAside: { identity: { name: string; tier: 'toptier' | 'subtier' } | null; total: number | null; note: string | null };
+  identities?: { samDepartment: string | null; awardRecord: { name: string; tier: 'toptier' | 'subtier' } | null; depthAgency: string | null };
   marketCoverage: { distinctNaics: number; topNaics: { naics: string; opps: number }[] };
   winners: {
     status: 'measured' | 'zero' | 'unavailable' | 'unsupported'; reason: string | null;
@@ -31,7 +32,7 @@ interface Health {
     topWinners: { name: string; total: number; awards: number }[];
     firstTimeVendors: number | null;
     firstTime: { lookbackStart: string | null; lookbackDays: number | null; historySufficient: boolean; definition: string };
-    concentrationPct: number | null; complete: boolean; error: string | null;
+    concentrationPct: number | null; concentrationNote?: string | null; complete: boolean; error: string | null;
   };
   competitionDepth: {
     resolvedAgency: string | null; grounded: boolean; sampled: number; sampledWithData: number;
@@ -124,7 +125,8 @@ export default function CompetitionHealthDashboard() {
     if (!password) return;
     setLoading(true); setLoadError('');
     try {
-      const r = await fetch(`/api/admin/competition-health?password=${encodeURIComponent(password)}&agency=${encodeURIComponent(agency)}`);
+      // The password goes in a header, never the URL (it would land in access logs).
+      const r = await fetch(`/api/admin/competition-health?agency=${encodeURIComponent(agency)}`, { headers: { 'x-admin-password': password } });
       const d = await r.json();
       if (!r.ok || !d.ok) throw new Error(d.error || `HTTP ${r.status}`);
       setData(d as CHData);
@@ -204,7 +206,8 @@ export default function CompetitionHealthDashboard() {
                 <Provenance kind="exact" />
               </div>
               <div style={{ fontSize: 13, color: '#94a3b8' }}>
-                <b style={{ color: '#e2e8f0' }}>{sb?.withSetAside.toLocaleString()}</b> of <b style={{ color: '#e2e8f0' }}>{sb?.activeOpps.toLocaleString()}</b> active solicitations carry a set-aside.
+                {/* An unknown set-aside count is shown as unknown, never as "0 of N". */}
+                <b style={{ color: '#e2e8f0' }}>{sb?.withSetAside == null ? 'unknown' : sb.withSetAside.toLocaleString()}</b> of <b style={{ color: '#e2e8f0' }}>{sb?.activeOpps.toLocaleString()}</b> active solicitations carry a set-aside.
               </div>
                 </>
               )}
@@ -222,6 +225,14 @@ export default function CompetitionHealthDashboard() {
             </Card>
 
             <Card title="Set-aside mix of recompete awards (all years)" sub="Set-aside mix across the recompete corpus (set_aside_enriched), all years, not only recent awards.">
+              {h.identities && (
+                // Three agency keys feed this page. Show them side by side so a mismatch is visible, not hidden.
+                <div style={{ fontSize: 11, color: '#64748b', marginBottom: 8 }}>
+                  Agency keys: SAM department <b style={{ color: '#94a3b8' }}>{h.identities.samDepartment ?? 'not in scope'}</b>
+                  {' · '}award record <b style={{ color: '#94a3b8' }}>{h.identities.awardRecord ? `${h.identities.awardRecord.name} (${h.identities.awardRecord.tier})` : 'not resolved'}</b>
+                  {' · '}competition depth <b style={{ color: '#94a3b8' }}>{h.identities.depthAgency ?? 'not resolved'}</b>
+                </div>
+              )}
               {h.awardedSetAside.identity && (
                 <div style={{ fontSize: 12, color: '#94a3b8', marginBottom: 10 }}>
                   Matched exactly to <b style={{ color: '#e2e8f0' }}>{h.awardedSetAside.identity.name}</b>
@@ -280,10 +291,10 @@ export default function CompetitionHealthDashboard() {
                   <Kpi value={h.winners.distinctWinners == null ? '—' : h.winners.distinctWinners.toLocaleString()} label={`distinct winners · ${h.winners.awardsWithAwardee?.toLocaleString() ?? '—'} awards`} />
                   <Kpi
                     value={h.winners.firstTimeVendors == null ? '—' : h.winners.firstTimeVendors.toLocaleString()}
-                    label={h.winners.firstTime.historySufficient ? 'first-time winners' : 'not seen before (history too short)'}
+                    label={`${h.winners.firstTime.historySufficient ? 'first-time winners' : 'not seen before (history too short)'} · record since ${h.winners.firstTime.lookbackStart ? fmtDate(h.winners.firstTime.lookbackStart) : 'unknown'}`}
                     color={h.winners.firstTime.historySufficient ? '#3ecf8e' : '#64748b'}
                   />
-                  <Kpi value={h.winners.concentrationPct == null ? '—' : `${h.winners.concentrationPct}%`} label={`top-3 share of $ · ${h.winners.awardsWithAmount?.toLocaleString() ?? '—'} with amounts`} color={h.winners.concentrationPct != null && h.winners.concentrationPct >= 60 ? '#e8b13a' : '#e2e8f0'} />
+                  <Kpi value={h.winners.concentrationPct == null ? '—' : `${h.winners.concentrationPct}%`} label={h.winners.concentrationNote ? 'top-3 share withheld: a placeholder awardee is in the record' : `top-3 share of $ · ${h.winners.awardsWithAmount?.toLocaleString() ?? '—'} with amounts`} color={h.winners.concentrationPct != null && h.winners.concentrationPct >= 60 ? '#e8b13a' : '#e2e8f0'} />
                 </div>
                 {!h.winners.firstTime.historySufficient && (
                   <div style={{ fontSize: 12, color: '#94a3b8', background: 'rgba(148,163,184,.06)', border: '1px solid #1e293b', borderRadius: 8, padding: '8px 11px', marginBottom: 12 }}>
@@ -316,7 +327,7 @@ export default function CompetitionHealthDashboard() {
               <div style={{ fontSize: 12, color: '#94a3b8', marginBottom: 12, display: 'flex', alignItems: 'center', gap: 7 }}>
                 <span style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '.06em', color: '#64748b', fontWeight: 700 }}>Sampled from</span>
                 <span style={{ color: '#e2e8f0', fontWeight: 600, background: 'rgba(62,207,142,.08)', border: '1px solid rgba(62,207,142,.20)', borderRadius: 6, padding: '2px 8px' }}>{h.competitionDepth.resolvedAgency}</span>
-                <span style={{ color: '#64748b' }}>· USASpending awarding agency (offers received, from USASpending)</span>
+                <span style={{ color: '#64748b' }}>· USASpending awarding agency (USASpending offers-received)</span>
               </div>
             )}
             {!h.competitionDepth.grounded ? (

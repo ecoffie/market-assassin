@@ -1,7 +1,7 @@
 /**
  * Small-Business Participation Benchmark — the data behind RES-003, the Mindy Institute's first
  * public publication. A per-AGENCY ranking of small-business participation on active federal
- * solicitations, derived directly from the production Observatory metric OBS-001.
+ * solicitations, derived directly from the production Observatory metric OBS-001 (v1.0 also cited OBS-002).
  *
  * ⚠️ HONESTY (this is a PUBLIC, citable research artifact — the bar is absolute):
  *  - Every figure is an EXACT head-count per department (never a sampled ratio — the 1000-row-cap
@@ -15,9 +15,10 @@
  *
  * ⚠️ READ-ONLY. Only exact head-counts. Touches no write path, no migration.
  *
- * Cites: OBS-001 (Small-business participation). It never reads awarded set-asides, so it does not cite OBS-002.
+ * Cites: OBS-001 (Small-business participation). v1.0 also cited OBS-002; v1.1 drops it (nothing here is computed from it).
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { applyObs001Denominator } from './obs001-denominator';
 
 export const MIN_ACTIVE = 30;   // below this an agency's participation % is noise — excluded + disclosed
 export const TOP_N = 25;         // the benchmark lists the top N buyers by active-solicitation volume
@@ -58,19 +59,30 @@ async function headCount(sb: SupabaseClient, build?: (q: any) => any) {
  * in memory — a department GROUP BY. This is NOT the 1000-row-cap trap: we select only two tiny
  * columns and page through the whole active set so the per-department counts are complete + exact.
  */
-export async function computeSbBenchmark(sb: SupabaseClient, nowIso: string): Promise<Benchmark> {
+/**
+ * methodology 'v1.0' = the live page as published (every active notice). 'v1.1' = OBS-001 v1.1 (open solicitations,
+ * closed notices excluded), used ONLY by the frozen-edition generator (scripts/generate-res003-edition.ts); the public
+ * page shows v1.1 only from an Eric-approved snapshot.
+ */
+export async function computeSbBenchmark(sb: SupabaseClient, nowIso: string, methodology: 'v1.0' | 'v1.1' = 'v1.0'): Promise<Benchmark> {
   const empty = (error: string): Benchmark => ({
     generatedAtNote: nowIso, rows: [], fleetActive: 0, fleetWithSetAside: 0, fleetPct: null,
     agenciesRanked: 0, agenciesExcluded: 0, minActive: MIN_ACTIVE, error,
   });
 
   // Fleet-wide OBS-001 numbers (exact head-counts) — the headline + context.
-  const activeRes = await headCount(sb, (q) => q.eq('active', true));
+  // The population, by methodology. v1.1 uses the shared OBS-001 definition. One `now` for every read.
+  const now = new Date(nowIso);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const scope = (q: any) => (methodology === 'v1.1' ? applyObs001Denominator(q, now) : q.eq('active', true));
+  const activeRes = await headCount(sb, (q) => scope(q));
   if (activeRes.error) return empty(`benchmark active head-count failed: ${activeRes.error.message}`);
-  const saRes = await headCount(sb, (q) => q.eq('active', true).not('set_aside_code', 'is', null).neq('set_aside_code', '').neq('set_aside_code', 'NONE'));
+  const saRes = await headCount(sb, (q) => scope(q).not('set_aside_code', 'is', null).neq('set_aside_code', '').neq('set_aside_code', 'NONE'));
   if (saRes.error) return empty(`benchmark set-aside head-count failed: ${saRes.error.message}`);
-  const fleetActive = activeRes.count ?? 0;
-  const fleetWithSetAside = saRes.count ?? 0;
+  // A null count is unknown, never 0: a public figure must not be published from a failed read.
+  if (activeRes.count == null || saRes.count == null) return empty('benchmark head-count returned null (unknown)');
+  const fleetActive = activeRes.count;
+  const fleetWithSetAside = saRes.count;
   const fleetPct = fleetActive > 0 ? Math.round((fleetWithSetAside / fleetActive) * 1000) / 10 : null;
 
   // Per-department aggregation. Page the active set (dept + set_aside only) to get COMPLETE counts.
@@ -79,12 +91,13 @@ export async function computeSbBenchmark(sb: SupabaseClient, nowIso: string): Pr
   let from = 0;
   // Cap the paging generously; the active set is ~31k rows today.
   for (let guard = 0; guard < 200; guard++) {
-    const { data, error } = await sb
+    // Ordered by id: unordered OFFSET paging is not stable (a row can be read twice or skipped between pages).
+    const { data, error } = await scope(sb
       .from('sam_opportunities')
-      .select('department, set_aside_code')
-      .eq('active', true)
+      .select('department, set_aside_code'))
       .not('department', 'is', null)
       .neq('department', '')
+      .order('id', { ascending: true })
       .range(from, from + PAGE - 1);
     if (error) return empty(`benchmark department page failed: ${error.message}`);
     const rows = data || [];

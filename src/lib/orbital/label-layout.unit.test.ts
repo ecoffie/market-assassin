@@ -69,10 +69,12 @@ describe('a second line only for real work', () => {
 
 describe('the scene uses these rules', () => {
   const src = readFileSync(join(__dirname, '../../..', 'src/app/admin/orbital/orbital-scene.js'), 'utf8');
-  it('one resolver places every label; the plaque is pinned with its offset in the layout, not a transform', () => {
+  it('labels sit in fixed perimeter slots (perimeterSlots), with the view zoomed to fit (perimeter-slots.unit.test.ts)', () => {
     expect(src).toMatch(/import \* as LL from '\.\/label-layout\.js';/);
-    expect(src).toMatch(/LL\.resolveOverlaps\(boxes, \{obstacles: obs, top: 4, bottom: c\.height - 4\}\)/);
-    expect(src).toMatch(/pinned: g\}/);
+    expect(src).toMatch(/LL\.perimeterSlots\(items\.map\(/);
+    expect(src).toMatch(/const placedM = G\.slots \|\| \[\];/); // slots come from fitMargins, not from this frame's camera
+    expect(src).not.toMatch(/const obs = \[\];/); // Reviewer A nit: the unused obstacle list is gone
+    expect(src).toMatch(/LL\.fitZoom\(vehicleBoxes\(c, proj1\), plan\.safe/);
     expect(src).toMatch(/\.lab3d\.gate\{transform:translate\(-50%,0\) !important\}/);
     expect(src).not.toMatch(/for \(let pass = 0; pass < 6; pass\+\+\)/);
   });
