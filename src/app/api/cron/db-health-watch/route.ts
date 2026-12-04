@@ -12,6 +12,7 @@ import {
   type ProbeResult,
   type ProbeTimingSample,
 } from '@/lib/ops/db-health-alert';
+import { runLaunchSignals, type SignalOutcome, type StoredState } from '@/lib/ops/launch-signals';
 import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
 
 /**
@@ -103,7 +104,19 @@ async function persistProbeSample(sample: ProbeTimingSample): Promise<void> {
   }
 }
 
+/**
+ * Time left for the launch signals, so they can never push this route past maxDuration —
+ * a Vercel kill would drop the whole db-health response, not just the launch block.
+ * Below the minimum, the block is skipped (reported as such) rather than started.
+ */
+export const LAUNCH_SIGNAL_HEADROOM_MS = 4_000;
+export const LAUNCH_SIGNAL_MIN_MS = 2_000;
+export function launchSignalBudgetMs(elapsedMs: number): number {
+  return maxDuration * 1000 - elapsedMs - LAUNCH_SIGNAL_HEADROOM_MS;
+}
+
 export async function GET(request: NextRequest) {
+  const routeStartedAt = Date.now();
   if (!isAuthed(request)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
@@ -236,6 +249,34 @@ export async function GET(request: NextRequest) {
     try { await kv.set(STATE_KEY, status); } catch { /* ignore */ }
   }
 
+  // Launch signals (src/lib/ops/launch-signals.ts) — daily-alert pending, MCP billing errors,
+  // daily-alerts tool errors. Runs AFTER the db-health logic and is fully isolated: a failure
+  // here never changes the DB status above. Skipped when the DB is down (each check would only
+  // report UNKNOWN for a cause we've already alerted on).
+  // Bounded by the remaining maxDuration budget: on a slow-but-up DB the launch block is cut
+  // off (reported as an error = unknown) instead of letting Vercel kill the whole response.
+  let launchSignals: SignalOutcome[] | { error: string } | 'skipped_db_down' | 'skipped_no_time' = 'skipped_db_down';
+  if (status !== 'down') {
+    const budgetMs = launchSignalBudgetMs(Date.now() - routeStartedAt);
+    if (budgetMs < LAUNCH_SIGNAL_MIN_MS) {
+      launchSignals = 'skipped_no_time';
+    } else {
+      try {
+        launchSignals = await withTimeout(
+          runLaunchSignals(sb, {
+            kvGet: async (k) => (await kv.get<StoredState>(k)) ?? null,
+            kvSet: async (k, v) => { await kv.set(k, v, { ex: 3 * 24 * 60 * 60 }); },
+            send: (m) => sendOpsAlert({ to: ALERT_TO, subject: m.subject, html: m.html }),
+          }),
+          budgetMs,
+          'launch signals',
+        );
+      } catch (err) {
+        launchSignals = { error: (err as Error).message };
+      }
+    }
+  }
+
   return NextResponse.json({
     status,
     prev,
@@ -248,6 +289,7 @@ export async function GET(request: NextRequest) {
       pg_stats_ms: sample.pg_stats_ms,
       overall_ms: sample.overall_ms,
     },
+    launchSignals,
     checkedAt,
   });
 }
