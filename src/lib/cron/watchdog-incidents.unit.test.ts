@@ -203,6 +203,24 @@ describe('incident notifications (captured Slack messages)', () => {
     expect(sent[2].text).toContain('OPENED epa-source-watch');
   });
 
+  it('a failed read holds an open incident; recovery waits for a successful check that omits it', async () => {
+    const store = memoryStore(); const { sent, send } = capture();
+    const sweep: WatchdogObservation = {
+      key: 'stalled_sweep:sam-entities', kind: 'stalled_sweep', jobName: 'sync-sam-entities', detail: '8 of 8 entity sweep slices not complete',
+    };
+    await pass(store, [sweep], '2026-12-02T13:05:00Z', send);
+    const held = await runWatchdogIncidents({
+      store, source: SRC, observations: [], now: new Date('2026-12-02T16:05:00Z'), send,
+      holdKeys: ['stalled_sweep:sam-entities'],
+    });
+    expect(held.claimed).toEqual([]);
+    expect(sent).toHaveLength(1);
+    expect(store.rows.get('stalled_sweep:sam-entities')!.status).toBe('open');
+    await pass(store, [], '2026-12-02T19:05:00Z', send);
+    expect(sent[1].text).toContain('RECOVERED sync-sam-entities');
+    expect(store.rows.get('stalled_sweep:sam-entities')!.status).toBe('resolved');
+  });
+
   it('(e) persistent unchanged incidents → one daily summary per UTC day', async () => {
     const store = memoryStore(); const { sent, send } = capture();
     await pass(store, [SAVED_SEARCH(), EPA()], '2026-10-04T15:00:00Z', send);

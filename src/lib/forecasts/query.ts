@@ -7,6 +7,7 @@
  * set-aside/agency aggregations, POC redaction, camelCase field renaming). Just
  * the filtered read of `agency_forecasts`, soonest-award first.
  */
+import { forecastLinkFields, type ForecastLinkScope } from './forecast-link';
 import { createClient } from '@supabase/supabase-js';
 import { resolveForecastAgencies, forecastAgencyOrExpr } from '@/lib/forecasts/agency-identity';
 
@@ -64,12 +65,99 @@ export interface ForecastRow {
   incumbent_name: string | null;
   pop_state: string | null;
   status: string | null;
+  /**
+   * When Mindy last synced this row from its source (ISO). Null when
+   * last_synced_at is missing. updated_at is never substituted here.
+   */
+  as_of: string | null;
+  /** last_synced_at when as_of is set. unavailable when the sync clock is missing. */
+  as_of_basis: 'last_synced_at' | 'unavailable';
+  /** The database row clock. Not a source sync. Shown only under this name. */
+  row_updated_at: string | null;
+  /**
+   * A link a person can open, scoped honestly (source_link_scope): never an API endpoint, and never
+   * claimed to be the forecast record — no publisher provides one (forecast-link.ts).
+   */
+  source_url: string | null;
+  source_link_scope: ForecastLinkScope;
+  source_link_label: string | null;
+}
+
+/** Per-source freshness of the rows returned, so an answer can say how current each agency's forecast is. */
+export interface ForecastSourceFreshness {
+  agency: string;
+  /** Newest last_synced_at among this agency's returned rows. */
+  as_of: string | null;
+  age_days: number | null;
+  /** True when the newest row from this agency is older than FORECAST_STALE_DAYS. */
+  stale: boolean;
+}
+
+/** A forecast source not refreshed in this long is reported as stale (agency feeds publish monthly–quarterly). */
+export const FORECAST_STALE_DAYS = 45;
+
+function clockString(v: unknown): string | null {
+  return typeof v === 'string' && v ? v : null;
+}
+
+/**
+ * Customer clock for a stored agency_forecasts row.
+ * as_of is last_synced_at only. A row whose sync clock was never written
+ * stays unavailable; updated_at is returned beside it as row_updated_at.
+ */
+export function forecastSyncClock(row: { last_synced_at?: unknown; updated_at?: unknown }): {
+  as_of: string | null;
+  as_of_basis: 'last_synced_at' | 'unavailable';
+  row_updated_at: string | null;
+} {
+  const synced = clockString(row.last_synced_at);
+  return {
+    as_of: synced,
+    as_of_basis: synced ? 'last_synced_at' : 'unavailable',
+    row_updated_at: clockString(row.updated_at),
+  };
+}
+
+/** The row get_agency_forecasts returns for one stored agency_forecasts record. */
+export function forecastCustomerRow(r: Record<string, unknown>): ForecastRow {
+  const clock = forecastSyncClock(r);
+  return {
+    id: String(r.id ?? ''),
+    external_id: clockString(r.external_id),
+    title: String(r.title ?? ''),
+    description: clockString(r.description),
+    agency: clockString(r.source_agency),
+    department: clockString(r.department),
+    office: clockString(r.contracting_office),
+    naics_code: clockString(r.naics_code),
+    naics_description: clockString(r.naics_description),
+    psc_code: clockString(r.psc_code),
+    fiscal_year: clockString(r.fiscal_year),
+    quarter: clockString(r.anticipated_quarter),
+    award_date: clockString(r.anticipated_award_date),
+    value_min: typeof r.estimated_value_min === 'number' ? r.estimated_value_min : null,
+    value_max: typeof r.estimated_value_max === 'number' ? r.estimated_value_max : null,
+    value_range: clockString(r.estimated_value_range),
+    set_aside_type: clockString(r.set_aside_type),
+    contract_type: clockString(r.contract_type),
+    incumbent_name: clockString(r.incumbent_name),
+    pop_state: clockString(r.pop_state),
+    status: clockString(r.status),
+    ...forecastLinkFields(r),
+    ...clock,
+  };
 }
 
 export interface ForecastQueryResult {
   forecasts: ForecastRow[];
   total: number;
   degraded: boolean;
+  /** Freshness per agency among the returned rows (oldest first). */
+  sources?: ForecastSourceFreshness[];
+  /** 'live' normally; 'last_good' when the live query errored and a dated snapshot was served. */
+  served_from?: 'live' | 'last_good';
+  /** When served_from = 'last_good': the time the snapshot was taken. */
+  snapshot_at?: string | null;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -149,7 +237,7 @@ export async function queryForecasts(input: ForecastQueryInput): Promise<Forecas
   let q = supabase
     .from('agency_forecasts')
     .select(
-      'id,external_id,title,description,source_agency,department,contracting_office,naics_code,naics_description,psc_code,fiscal_year,anticipated_quarter,anticipated_award_date,solicitation_date,estimated_value_min,estimated_value_max,estimated_value_range,set_aside_type,contract_type,incumbent_name,pop_state,status',
+      'id,external_id,title,description,source_agency,department,contracting_office,naics_code,naics_description,psc_code,fiscal_year,anticipated_quarter,anticipated_award_date,solicitation_date,estimated_value_min,estimated_value_max,estimated_value_range,set_aside_type,contract_type,incumbent_name,pop_state,status,last_synced_at,updated_at,source_url',
       { count: 'exact' },
     );
 
@@ -247,29 +335,7 @@ export async function queryForecasts(input: ForecastQueryInput): Promise<Forecas
   const rows = rowsRaw.slice(0, limit);
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const forecasts: ForecastRow[] = rows.map((r: any) => ({
-    id: r.id,
-    external_id: r.external_id ?? null,
-    title: r.title,
-    description: r.description ?? null,
-    agency: r.source_agency ?? null,
-    department: r.department ?? null,
-    office: r.contracting_office ?? null,
-    naics_code: r.naics_code ?? null,
-    naics_description: r.naics_description ?? null,
-    psc_code: r.psc_code ?? null,
-    fiscal_year: r.fiscal_year ?? null,
-    quarter: r.anticipated_quarter ?? null,
-    award_date: r.anticipated_award_date ?? null,
-    value_min: r.estimated_value_min ?? null,
-    value_max: r.estimated_value_max ?? null,
-    value_range: r.estimated_value_range ?? null,
-    set_aside_type: r.set_aside_type ?? null,
-    contract_type: r.contract_type ?? null,
-    incumbent_name: r.incumbent_name ?? null,
-    pop_state: r.pop_state ?? null,
-    status: r.status ?? null,
-  }));
+  const forecasts: ForecastRow[] = rows.map((r: any) => forecastCustomerRow(r));
 
   // `count` is now the POST-filter total: the past-FY exclusion runs in SQL
   // above, so Postgres counts only rows the user can actually see. Previously
@@ -282,5 +348,41 @@ export async function queryForecasts(input: ForecastQueryInput): Promise<Forecas
   const filteredTotal = input.includePast
     ? (count ?? forecasts.length)
     : (count ?? rowsRaw.length);
-  return { forecasts, total: filteredTotal, degraded: false };
+  return { forecasts, total: filteredTotal, degraded: false, sources: forecastSourceFreshness(forecasts), served_from: 'live' };
+}
+
+/** Newest as_of per agency among the returned rows; oldest-first so the stalest source leads. */
+export function forecastSourceFreshness(rows: Pick<ForecastRow, 'agency' | 'as_of'>[], now = Date.now()): ForecastSourceFreshness[] {
+  const newest = new Map<string, string | null>();
+  for (const r of rows) {
+    const a = r.agency || 'unknown';
+    const cur = newest.get(a);
+    if (cur === undefined || (r.as_of && (!cur || r.as_of > cur))) newest.set(a, r.as_of ?? cur ?? null);
+  }
+  return [...newest.entries()]
+    .map(([agency, as_of]) => {
+      const t = as_of ? Date.parse(as_of) : NaN;
+      const age_days = Number.isFinite(t) ? Math.floor((now - t) / 86_400_000) : null;
+      // Unknown age is reported as stale: we cannot claim it is current.
+      return { agency, as_of, age_days, stale: age_days === null || age_days > FORECAST_STALE_DAYS };
+    })
+    .sort((a, b) => (b.age_days ?? Infinity) - (a.age_days ?? Infinity));
+}
+
+/**
+ * queryForecasts with a labelled last-good fallback: live first; if the live query ERRORS, serve the
+ * most recent successful answer for the same filters, marked served_from='last_good' + snapshot_at.
+ * No snapshot → the original degraded result (never an invented empty answer).
+ */
+export async function queryForecastsWithFallback(input: ForecastQueryInput): Promise<ForecastQueryResult> {
+  const { liveWithLastGood } = await import('@/lib/mcp/external-cache');
+  const params = { v: 1, ...input } as Record<string, unknown>;
+  const r = await liveWithLastGood<ForecastQueryResult>('forecasts_query', params, async () => {
+    const res = await queryForecasts(input);
+    return { value: res, failed: res.degraded };
+  });
+  if (r.source === 'last_good') {
+    return { ...r.value, degraded: true, served_from: 'last_good', snapshot_at: r.fetchedAt };
+  }
+  return r.value ?? { forecasts: [], total: 0, degraded: true };
 }

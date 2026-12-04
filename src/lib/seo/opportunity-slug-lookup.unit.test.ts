@@ -14,6 +14,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 type Call = { filters: Array<[string, string, string]>; limit: number | null };
 const calls: Call[] = [];
 let responder: (c: Call) => Array<Record<string, unknown>> = () => [];
+/** Per-call read error (by call index); null = success. */
+let errorFor: (i: number) => { message: string } | null = () => null;
 
 vi.mock('@supabase/supabase-js', () => ({
   createClient: () => ({
@@ -28,7 +30,8 @@ vi.mock('@supabase/supabase-js', () => ({
       b.limit = (n: number) => {
         call.limit = n;
         calls.push(call);
-        return Promise.resolve({ data: responder(call), error: null });
+        const error = errorFor(calls.length - 1);
+        return Promise.resolve(error ? { data: null, error } : { data: responder(call), error: null });
       };
       return b;
     },
@@ -99,6 +102,7 @@ const TITLES = [
 describe('getOpportunityBySlug — index-assisted lookup', () => {
   beforeEach(() => {
     calls.length = 0;
+    errorFor = () => null;
     process.env.NEXT_PUBLIC_SUPABASE_URL = 'http://x';
     process.env.SUPABASE_SERVICE_ROLE_KEY = 'k';
   });
@@ -130,6 +134,21 @@ describe('getOpportunityBySlug — index-assisted lookup', () => {
     expect(await getOpportunityBySlug('no-such-thing-ffffffff')).toBeNull();
     expect(calls.map((c) => c.filters.length)).toEqual([2, 1]);
     expect(calls[1].filters).toEqual([['ilike', 'notice_id', '%ffffffff']]);
+  });
+
+  it('an assisted-query read error falls through to the original query, which resolves the row', async () => {
+    const r = row('J--Repair of HVAC System, Bldg 1234', 'ab12cd34ef56ab12cd34ef56deadbeef');
+    responder = dbOver([r]);
+    errorFor = (i) => (i === 0 ? { message: 'statement timeout' } : null);
+    const opp = await getOpportunityBySlug(opportunitySlug(r.title, r.notice_id));
+    expect(opp?.noticeId).toBe(r.notice_id);
+    expect(calls.map((c) => c.filters.length)).toEqual([2, 1]);
+  });
+
+  it('a read error on the original query THROWS (a 5xx is not cached; a null would be a false 404 held by ISR)', async () => {
+    responder = () => [];
+    errorFor = () => ({ message: 'connection reset' });
+    await expect(getOpportunityBySlug('repair-of-hvac-system-deadbeef')).rejects.toThrow(/opportunity lookup failed/);
   });
 
   it.each(TITLES.map((t, i) => [t, i] as const))('title pattern matches its own title and round-trips: %j', async (title, i) => {

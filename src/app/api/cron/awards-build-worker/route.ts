@@ -1,14 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createHash, randomUUID } from 'node:crypto';
 import { verifyAdminPassword } from '@/lib/admin-auth';
-import { bqQuery } from '@/lib/bigquery/client';
+import { bqQuery, bqJobOptions } from '@/lib/bigquery/client';
 import {
   validateGeneration, checkPlausibility, alert, refreshDb,
   BUILD_QUERY, MAX_BYTES_BILLED, PAGE_SIZE,
+  readServedRecipients, retainParam, classifyRemovals, compareCoverage, readLiveGenerationSize,
+  type ServedRecipients,
 } from '@/lib/awards-refresh';
 import {
-  claimNextJob, heartbeat, setJobStatus, MAX_ATTEMPTS,
+  claimNextJob, heartbeat, setJobStatus, supersedeOlderQueued, MAX_ATTEMPTS,
 } from '@/lib/awards-build-jobs';
+import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
 
 /**
  * Awards build WORKER.
@@ -30,7 +33,7 @@ export const maxDuration = 800; // the long build lives HERE, not in the check
 
 function authed(req: NextRequest): boolean {
   const auth = req.headers.get('authorization');
-  if (process.env.CRON_SECRET && auth === `Bearer ${process.env.CRON_SECRET}`) return true;
+  if (process.env.CRON_SECRET && hasValidCronSecret(req)) return true;
   return verifyAdminPassword(req.nextUrl.searchParams.get('password'));
 }
 
@@ -77,7 +80,9 @@ export async function GET(req: NextRequest) {
   const pointerAtStart = ptrAtStart?.active_version ?? null;
   const beat = setInterval(() => { void heartbeat(job.id, workerId); }, 30_000);
 
-  const fail = async (stage: string, msg: string) => {
+  // `terminal`: a failure that would repeat identically on retry (plausibility). Retrying it
+  // would only re-run a full ~17 GiB build to reach the same verdict.
+  const fail = async (stage: string, msg: string, terminal = false, telemetry?: Record<string, unknown>) => {
     clearInterval(beat);
     // Clean up THIS build's staging rows. The generation id is unique per build,
     // so this can only ever match rows we wrote. The DB trigger is the backstop:
@@ -98,8 +103,11 @@ export async function GET(req: NextRequest) {
           `it is serving production.</p>`,
       );
     }
-    const exhausted = job.attempts >= MAX_ATTEMPTS;
-    await setJobStatus(job.id, exhausted ? 'failed' : 'queued', { error: `${stage}: ${msg}`.slice(0, 500) });
+    const exhausted = terminal || job.attempts >= MAX_ATTEMPTS;
+    await setJobStatus(job.id, exhausted ? 'failed' : 'queued', {
+      error: `${stage}: ${msg}`.slice(0, 500),
+      ...(telemetry ? { telemetry } : {}),
+    });
     if (exhausted) {
       await alert(
         'Awards build FAILED after max attempts',
@@ -115,13 +123,26 @@ export async function GET(req: NextRequest) {
   };
 
   try {
+    // ── SERVED CONTRACTORS (before spending anything) ───────────────────────
+    // The build retains every contractor the active and previous generations serve. If that
+    // set cannot be read, building would silently drop them: stop (retryable) instead.
+    let served: ServedRecipients;
+    try {
+      served = await readServedRecipients();
+    } catch (e) {
+      return await fail('coverage-read', e instanceof Error ? e.message : String(e));
+    }
+
     // ── BUILD ───────────────────────────────────────────────────────────────
     let built: BuiltRow[];
     try {
       built = (await bqQuery<BuiltRow>({
         query: BUILD_QUERY,
+        params: { retain_ueis: retainParam(served.retain) },
         maximumBytesBilled: String(MAX_BYTES_BILLED), // BigQuery hard-fails past this
         bulkJob: 'awards-build-worker',
+        // Cost attribution in JOBS_BY_PROJECT (build 12 billed under feature=legacy).
+        labels: bqJobOptions({ feature: 'awards-serving', tool: 'awards-build-worker', queryFamily: 'serving-table-build' }).labels,
       })) as BuiltRow[];
     } catch (e) {
       return await fail('build', e instanceof Error ? e.message : String(e));
@@ -155,9 +176,42 @@ export async function GET(req: NextRequest) {
     if (!v.ok) return await fail('validation', v.failures.join('; '));
     await setJobStatus(job.id, 'validated', { staging_version: stagingVersion });
 
+    // ── COVERAGE vs the active generation ───────────────────────────────────
+    // Every served contractor missing from staging needs a verified reason; any unexplained
+    // removal (or a mass removal) stops promotion for review. Terminal: a retry would rebuild
+    // the same set.
+    const staging = new Set(v.recipientUeis ?? []);
+    const removed = [...served.active].filter((u) => !staging.has(u));
+    let coverage;
+    try {
+      const reasons = await classifyRemovals(removed);
+      const live = await readLiveGenerationSize();
+      coverage = compareCoverage(served, staging, reasons, { live: live?.pages ?? null, staging: v.pages });
+    } catch (e) {
+      return await fail('coverage', e instanceof Error ? e.message : String(e));
+    }
+    if (!coverage.ok) {
+      await alert(
+        'Awards build refused: served contractors would be removed',
+        `<p>Job ${job.id} (source ${job.source_version}) was NOT promoted: ${coverage.reason}.</p>` +
+          `<p>retained ${coverage.retained} · added ${coverage.added} · removed ${coverage.removed} ` +
+          `${JSON.stringify(coverage.removedByReason)}</p><p>The live generation is untouched.</p>`,
+      );
+      return await fail('coverage', coverage.reason ?? 'coverage regression', true, { coverage });
+    }
+
     // ── PLAUSIBILITY ────────────────────────────────────────────────────────
-    const p = await checkPlausibility({ recipients: v.recipients, pages: v.pages });
-    if (!p.ok) return await fail('plausibility', p.reason ?? 'implausible delta');
+    const p = await checkPlausibility({ recipients: v.recipients, pages: v.pages }, job);
+    if (!p.ok) {
+      await alert(
+        'Awards build refused: size moved beyond tolerance',
+        `<p>Job ${job.id} (source ${job.source_version}) was NOT promoted: ${p.reason}.</p>` +
+          `<p>The live generation is untouched. If the change is legitimate, authorize THIS job ` +
+          `with a one-time <code>size_override</code> on its row (source_version, authorized_by, ` +
+          `authorized_at, reason, expected ranges) and re-queue it. It never applies to another job.</p>`,
+      );
+      return await fail('plausibility', p.reason ?? 'implausible delta', true, { plausibility: p.record });
+    }
 
     // ── ATOMIC PROMOTE ──────────────────────────────────────────────────────
     // One statement. No retire-then-promote, so readers never see zero-live.
@@ -190,12 +244,20 @@ export async function GET(req: NextRequest) {
       telemetry: {
         recipients: v.recipients, pages: v.pages, rows: v.rows,
         durationMs: Date.now() - t0, sourceAsOf: job.source_version, servablePages: servable,
+        // Old and new counts, and the one-time override if this build needed it.
+        plausibility: p.record, usedSizeOverride: p.usedOverride,
+        coverage,
       },
     });
+    // This generation contains everything an older queued job would build.
+    const superseded = await supersedeOlderQueued(job);
 
     return NextResponse.json(
       { outcome: 'promoted', jobId: job.id, version: stagingVersion,
         recipients: v.recipients, pages: v.pages, servablePages: servable,
+        usedSizeOverride: p.usedOverride, superseded,
+        coverage: { retained: coverage.retained, added: coverage.added, removed: coverage.removed,
+          restoredFromPrevious: coverage.restoredFromPrevious, removedByReason: coverage.removedByReason },
         durationMs: Date.now() - t0 },
       { headers: { 'Cache-Control': 'no-store' } },
     );

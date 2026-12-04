@@ -1,6 +1,6 @@
 {
   "5413": {
-    "version": 2,
+    "version": 4,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -132,7 +132,7 @@
     "notes": []
   },
   "541320": {
-    "version": 2,
+    "version": 4,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -264,7 +264,7 @@
     "notes": []
   },
   "pam": {
-    "version": 2,
+    "version": 4,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -411,7 +411,7 @@
     "notes": []
   },
   "ai governance": {
-    "version": 2,
+    "version": 4,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -572,7 +572,7 @@
     "notes": []
   },
   "artificial intelligence governance": {
-    "version": 2,
+    "version": 4,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -733,7 +733,7 @@
     "notes": []
   },
   "cybersecurity": {
-    "version": 2,
+    "version": 4,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -907,7 +907,7 @@
     "notes": []
   },
   "janitorial": {
-    "version": 2,
+    "version": 4,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -960,9 +960,7 @@
       "capability_kind": "industry_preset",
       "direct": {
         "naics": [
-          "561210",
-          "561720",
-          "561730"
+          "561720"
         ],
         "psc": [],
         "terms": [
@@ -970,7 +968,13 @@
           "janitorial"
         ]
       },
-      "related": null,
+      "related": {
+        "naics": [
+          "561210",
+          "561730"
+        ],
+        "psc": []
+      },
       "term_of_art_naics": []
     },
     "buyers": [],
@@ -1006,7 +1010,7 @@
         "ops": [
           {
             "op": "or",
-            "expr": "title.imatch.\"\\\\mjanitorial(s|es|ing|ed)?\\\\M\",description.imatch.\"\\\\mjanitorial(s|es|ing|ed)?\\\\M\",sow_text.imatch.\"\\\\mjanitorial(s|es|ing|ed)?\\\\M\",department.imatch.\"\\\\mjanitorial(s|es|ing|ed)?\\\\M\",solicitation_number.imatch.\"\\\\mjanitorial(s|es|ing|ed)?\\\\M\",naics_code.eq.561210,naics_code.eq.561720,naics_code.eq.561730"
+            "expr": "title.imatch.\"\\\\mjanitorial(s|es|ing|ed)?\\\\M\",description.imatch.\"\\\\mjanitorial(s|es|ing|ed)?\\\\M\",sow_text.imatch.\"\\\\mjanitorial(s|es|ing|ed)?\\\\M\",department.imatch.\"\\\\mjanitorial(s|es|ing|ed)?\\\\M\",solicitation_number.imatch.\"\\\\mjanitorial(s|es|ing|ed)?\\\\M\",naics_code.eq.561720,naics_code.eq.561210,naics_code.eq.561730"
           }
         ]
       },
@@ -1030,12 +1034,12 @@
           },
           {
             "op": "or",
-            "expr": "naics_code.eq.561210,naics_code.eq.561720,naics_code.eq.561730"
+            "expr": "naics_code.eq.561720,naics_code.eq.561210,naics_code.eq.561730"
           }
         ],
         "naics": [
-          "561210",
           "561720",
+          "561210",
           "561730"
         ]
       },
@@ -1063,7 +1067,7 @@
     "notes": []
   },
   "market research": {
-    "version": 2,
+    "version": 4,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -1221,7 +1225,7 @@
     "notes": []
   },
   "zzzxxyyqqq": {
-    "version": 2,
+    "version": 4,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -1369,7 +1373,7 @@
     "notes": []
   },
   "veterans affairs": {
-    "version": 2,
+    "version": 4,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -1434,9 +1438,6 @@
             "affairs"
           ],
           [
-            "veterans"
-          ],
-          [
             "vet"
           ]
         ]
@@ -1474,7 +1475,7 @@
         "ops": [
           {
             "op": "or",
-            "expr": "department.imatch.\"\\\\mva\\\\M\",sub_tier.imatch.\"\\\\mva\\\\M\",and(department.imatch.\"\\\\mveterans\\\\M\",department.imatch.\"\\\\maffairs\\\\M\"),and(sub_tier.imatch.\"\\\\mveterans\\\\M\",sub_tier.imatch.\"\\\\maffairs\\\\M\"),department.imatch.\"\\\\mveterans\\\\M\",sub_tier.imatch.\"\\\\mveterans\\\\M\",department.imatch.\"\\\\mvet\\\\M\",sub_tier.imatch.\"\\\\mvet\\\\M\""
+            "expr": "department.imatch.\"\\\\mva\\\\M\",sub_tier.imatch.\"\\\\mva\\\\M\",and(department.imatch.\"\\\\mveterans\\\\M\",department.imatch.\"\\\\maffairs\\\\M\"),and(sub_tier.imatch.\"\\\\mveterans\\\\M\",sub_tier.imatch.\"\\\\maffairs\\\\M\"),department.imatch.\"\\\\mvet\\\\M\",sub_tier.imatch.\"\\\\mvet\\\\M\""
           }
         ]
       },
@@ -1498,7 +1499,7 @@
           },
           {
             "op": "or",
-            "expr": "awarding_agency.imatch.\"\\\\mva\\\\M\",awarding_sub_agency.imatch.\"\\\\mva\\\\M\",and(awarding_agency.imatch.\"\\\\mveterans\\\\M\",awarding_agency.imatch.\"\\\\maffairs\\\\M\"),and(awarding_sub_agency.imatch.\"\\\\mveterans\\\\M\",awarding_sub_agency.imatch.\"\\\\maffairs\\\\M\"),awarding_agency.imatch.\"\\\\mveterans\\\\M\",awarding_sub_agency.imatch.\"\\\\mveterans\\\\M\",awarding_agency.imatch.\"\\\\mvet\\\\M\",awarding_sub_agency.imatch.\"\\\\mvet\\\\M\""
+            "expr": "awarding_agency.imatch.\"\\\\mva\\\\M\",awarding_sub_agency.imatch.\"\\\\mva\\\\M\",and(awarding_agency.imatch.\"\\\\mveterans\\\\M\",awarding_agency.imatch.\"\\\\maffairs\\\\M\"),and(awarding_sub_agency.imatch.\"\\\\mveterans\\\\M\",awarding_sub_agency.imatch.\"\\\\maffairs\\\\M\"),awarding_agency.imatch.\"\\\\mvet\\\\M\",awarding_sub_agency.imatch.\"\\\\mvet\\\\M\""
           }
         ],
         "naics": []
@@ -1523,7 +1524,7 @@
     "notes": []
   },
   "agency=VA janitorial": {
-    "version": 2,
+    "version": 4,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -1576,9 +1577,7 @@
       "capability_kind": "industry_preset",
       "direct": {
         "naics": [
-          "561210",
-          "561720",
-          "561730"
+          "561720"
         ],
         "psc": [],
         "terms": [
@@ -1586,7 +1585,13 @@
           "janitorial"
         ]
       },
-      "related": null,
+      "related": {
+        "naics": [
+          "561210",
+          "561730"
+        ],
+        "psc": []
+      },
       "term_of_art_naics": []
     },
     "buyers": [
@@ -1607,9 +1612,6 @@
           [
             "veterans",
             "affairs"
-          ],
-          [
-            "veterans"
           ],
           [
             "vet"
@@ -1649,11 +1651,11 @@
         "ops": [
           {
             "op": "or",
-            "expr": "title.imatch.\"\\\\mjanitorial(s|es|ing|ed)?\\\\M\",description.imatch.\"\\\\mjanitorial(s|es|ing|ed)?\\\\M\",sow_text.imatch.\"\\\\mjanitorial(s|es|ing|ed)?\\\\M\",department.imatch.\"\\\\mjanitorial(s|es|ing|ed)?\\\\M\",solicitation_number.imatch.\"\\\\mjanitorial(s|es|ing|ed)?\\\\M\",naics_code.eq.561210,naics_code.eq.561720,naics_code.eq.561730"
+            "expr": "title.imatch.\"\\\\mjanitorial(s|es|ing|ed)?\\\\M\",description.imatch.\"\\\\mjanitorial(s|es|ing|ed)?\\\\M\",sow_text.imatch.\"\\\\mjanitorial(s|es|ing|ed)?\\\\M\",department.imatch.\"\\\\mjanitorial(s|es|ing|ed)?\\\\M\",solicitation_number.imatch.\"\\\\mjanitorial(s|es|ing|ed)?\\\\M\",naics_code.eq.561720,naics_code.eq.561210,naics_code.eq.561730"
           },
           {
             "op": "or",
-            "expr": "department.imatch.\"\\\\mva\\\\M\",sub_tier.imatch.\"\\\\mva\\\\M\",and(department.imatch.\"\\\\mveterans\\\\M\",department.imatch.\"\\\\maffairs\\\\M\"),and(sub_tier.imatch.\"\\\\mveterans\\\\M\",sub_tier.imatch.\"\\\\maffairs\\\\M\"),department.imatch.\"\\\\mveterans\\\\M\",sub_tier.imatch.\"\\\\mveterans\\\\M\",department.imatch.\"\\\\mvet\\\\M\",sub_tier.imatch.\"\\\\mvet\\\\M\""
+            "expr": "department.imatch.\"\\\\mva\\\\M\",sub_tier.imatch.\"\\\\mva\\\\M\",and(department.imatch.\"\\\\mveterans\\\\M\",department.imatch.\"\\\\maffairs\\\\M\"),and(sub_tier.imatch.\"\\\\mveterans\\\\M\",sub_tier.imatch.\"\\\\maffairs\\\\M\"),department.imatch.\"\\\\mvet\\\\M\",sub_tier.imatch.\"\\\\mvet\\\\M\""
           }
         ]
       },
@@ -1677,16 +1679,16 @@
           },
           {
             "op": "or",
-            "expr": "naics_code.eq.561210,naics_code.eq.561720,naics_code.eq.561730"
+            "expr": "naics_code.eq.561720,naics_code.eq.561210,naics_code.eq.561730"
           },
           {
             "op": "or",
-            "expr": "awarding_agency.imatch.\"\\\\mva\\\\M\",awarding_sub_agency.imatch.\"\\\\mva\\\\M\",and(awarding_agency.imatch.\"\\\\mveterans\\\\M\",awarding_agency.imatch.\"\\\\maffairs\\\\M\"),and(awarding_sub_agency.imatch.\"\\\\mveterans\\\\M\",awarding_sub_agency.imatch.\"\\\\maffairs\\\\M\"),awarding_agency.imatch.\"\\\\mveterans\\\\M\",awarding_sub_agency.imatch.\"\\\\mveterans\\\\M\",awarding_agency.imatch.\"\\\\mvet\\\\M\",awarding_sub_agency.imatch.\"\\\\mvet\\\\M\""
+            "expr": "awarding_agency.imatch.\"\\\\mva\\\\M\",awarding_sub_agency.imatch.\"\\\\mva\\\\M\",and(awarding_agency.imatch.\"\\\\mveterans\\\\M\",awarding_agency.imatch.\"\\\\maffairs\\\\M\"),and(awarding_sub_agency.imatch.\"\\\\mveterans\\\\M\",awarding_sub_agency.imatch.\"\\\\maffairs\\\\M\"),awarding_agency.imatch.\"\\\\mvet\\\\M\",awarding_sub_agency.imatch.\"\\\\mvet\\\\M\""
           }
         ],
         "naics": [
-          "561210",
           "561720",
+          "561210",
           "561730"
         ]
       },
@@ -1714,7 +1716,7 @@
     "notes": []
   },
   "management": {
-    "version": 2,
+    "version": 4,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -1861,7 +1863,7 @@
     "notes": []
   },
   "drones": {
-    "version": 2,
+    "version": 4,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -2023,7 +2025,7 @@
     "notes": []
   },
   "\"ai governance\"": {
-    "version": 2,
+    "version": 4,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -2151,7 +2153,7 @@
     "notes": []
   },
   "8a": {
-    "version": 2,
+    "version": 4,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -2281,7 +2283,7 @@
     "notes": []
   },
   "follow-on support": {
-    "version": 2,
+    "version": 4,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -2428,7 +2430,7 @@
     "notes": []
   },
   "Show me USDA opportunities": {
-    "version": 2,
+    "version": 4,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -2583,7 +2585,7 @@
     ]
   },
   "SDVOSB cybersecurity opportunities in Virginia": {
-    "version": 2,
+    "version": 4,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -2786,7 +2788,7 @@
     ]
   },
   "cyber cloud compliance network server": {
-    "version": 2,
+    "version": 4,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -3007,7 +3009,7 @@
     ]
   },
   "cyber, cloud": {
-    "version": 2,
+    "version": 4,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -3199,7 +3201,7 @@
     "notes": []
   },
   "Pro Audio": {
-    "version": 2,
+    "version": 4,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -3358,7 +3360,7 @@
     "notes": []
   },
   "541512 -computers": {
-    "version": 2,
+    "version": 4,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -3518,7 +3520,7 @@
     "notes": []
   },
   "-computers": {
-    "version": 2,
+    "version": 4,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -3644,7 +3646,7 @@
     "notes": []
   },
   "agency=USDA": {
-    "version": 2,
+    "version": 4,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -3789,7 +3791,7 @@
     "notes": []
   },
   "agency=VA": {
-    "version": 2,
+    "version": 4,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -3849,9 +3851,6 @@
             "affairs"
           ],
           [
-            "veterans"
-          ],
-          [
             "vet"
           ]
         ]
@@ -3889,7 +3888,7 @@
         "ops": [
           {
             "op": "or",
-            "expr": "department.imatch.\"\\\\mva\\\\M\",sub_tier.imatch.\"\\\\mva\\\\M\",and(department.imatch.\"\\\\mveterans\\\\M\",department.imatch.\"\\\\maffairs\\\\M\"),and(sub_tier.imatch.\"\\\\mveterans\\\\M\",sub_tier.imatch.\"\\\\maffairs\\\\M\"),department.imatch.\"\\\\mveterans\\\\M\",sub_tier.imatch.\"\\\\mveterans\\\\M\",department.imatch.\"\\\\mvet\\\\M\",sub_tier.imatch.\"\\\\mvet\\\\M\""
+            "expr": "department.imatch.\"\\\\mva\\\\M\",sub_tier.imatch.\"\\\\mva\\\\M\",and(department.imatch.\"\\\\mveterans\\\\M\",department.imatch.\"\\\\maffairs\\\\M\"),and(sub_tier.imatch.\"\\\\mveterans\\\\M\",sub_tier.imatch.\"\\\\maffairs\\\\M\"),department.imatch.\"\\\\mvet\\\\M\",sub_tier.imatch.\"\\\\mvet\\\\M\""
           }
         ]
       },
@@ -3913,7 +3912,7 @@
           },
           {
             "op": "or",
-            "expr": "awarding_agency.imatch.\"\\\\mva\\\\M\",awarding_sub_agency.imatch.\"\\\\mva\\\\M\",and(awarding_agency.imatch.\"\\\\mveterans\\\\M\",awarding_agency.imatch.\"\\\\maffairs\\\\M\"),and(awarding_sub_agency.imatch.\"\\\\mveterans\\\\M\",awarding_sub_agency.imatch.\"\\\\maffairs\\\\M\"),awarding_agency.imatch.\"\\\\mveterans\\\\M\",awarding_sub_agency.imatch.\"\\\\mveterans\\\\M\",awarding_agency.imatch.\"\\\\mvet\\\\M\",awarding_sub_agency.imatch.\"\\\\mvet\\\\M\""
+            "expr": "awarding_agency.imatch.\"\\\\mva\\\\M\",awarding_sub_agency.imatch.\"\\\\mva\\\\M\",and(awarding_agency.imatch.\"\\\\mveterans\\\\M\",awarding_agency.imatch.\"\\\\maffairs\\\\M\"),and(awarding_sub_agency.imatch.\"\\\\mveterans\\\\M\",awarding_sub_agency.imatch.\"\\\\maffairs\\\\M\"),awarding_agency.imatch.\"\\\\mvet\\\\M\",awarding_sub_agency.imatch.\"\\\\mvet\\\\M\""
           }
         ],
         "naics": []
@@ -3938,7 +3937,7 @@
     "notes": []
   },
   "Naval facilities in Nevada": {
-    "version": 2,
+    "version": 4,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -4105,7 +4104,7 @@
     "notes": []
   },
   "software license": {
-    "version": 2,
+    "version": 4,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -4282,7 +4281,7 @@
     "notes": []
   },
   "software licenses": {
-    "version": 2,
+    "version": 4,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -4459,7 +4458,7 @@
     "notes": []
   },
   "agency=NOAA": {
-    "version": 2,
+    "version": 4,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -4613,7 +4612,7 @@
     "notes": []
   },
   "agency=FAA": {
-    "version": 2,
+    "version": 4,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -4671,9 +4670,6 @@
             "federal",
             "aviation",
             "administration"
-          ],
-          [
-            "aviation"
           ]
         ]
       }
@@ -4710,7 +4706,7 @@
         "ops": [
           {
             "op": "or",
-            "expr": "department.imatch.\"\\\\mfaa\\\\M\",sub_tier.imatch.\"\\\\mfaa\\\\M\",and(department.imatch.\"\\\\mfederal\\\\M\",department.imatch.\"\\\\maviation\\\\M\",department.imatch.\"\\\\madministration\\\\M\"),and(sub_tier.imatch.\"\\\\mfederal\\\\M\",sub_tier.imatch.\"\\\\maviation\\\\M\",sub_tier.imatch.\"\\\\madministration\\\\M\"),department.imatch.\"\\\\maviation\\\\M\",sub_tier.imatch.\"\\\\maviation\\\\M\""
+            "expr": "department.imatch.\"\\\\mfaa\\\\M\",sub_tier.imatch.\"\\\\mfaa\\\\M\",and(department.imatch.\"\\\\mfederal\\\\M\",department.imatch.\"\\\\maviation\\\\M\",department.imatch.\"\\\\madministration\\\\M\"),and(sub_tier.imatch.\"\\\\mfederal\\\\M\",sub_tier.imatch.\"\\\\maviation\\\\M\",sub_tier.imatch.\"\\\\madministration\\\\M\")"
           }
         ]
       },
@@ -4734,7 +4730,7 @@
           },
           {
             "op": "or",
-            "expr": "awarding_agency.imatch.\"\\\\mfaa\\\\M\",awarding_sub_agency.imatch.\"\\\\mfaa\\\\M\",and(awarding_agency.imatch.\"\\\\mfederal\\\\M\",awarding_agency.imatch.\"\\\\maviation\\\\M\",awarding_agency.imatch.\"\\\\madministration\\\\M\"),and(awarding_sub_agency.imatch.\"\\\\mfederal\\\\M\",awarding_sub_agency.imatch.\"\\\\maviation\\\\M\",awarding_sub_agency.imatch.\"\\\\madministration\\\\M\"),awarding_agency.imatch.\"\\\\maviation\\\\M\",awarding_sub_agency.imatch.\"\\\\maviation\\\\M\""
+            "expr": "awarding_agency.imatch.\"\\\\mfaa\\\\M\",awarding_sub_agency.imatch.\"\\\\mfaa\\\\M\",and(awarding_agency.imatch.\"\\\\mfederal\\\\M\",awarding_agency.imatch.\"\\\\maviation\\\\M\",awarding_agency.imatch.\"\\\\madministration\\\\M\"),and(awarding_sub_agency.imatch.\"\\\\mfederal\\\\M\",awarding_sub_agency.imatch.\"\\\\maviation\\\\M\",awarding_sub_agency.imatch.\"\\\\madministration\\\\M\")"
           }
         ],
         "naics": []
@@ -4769,7 +4765,7 @@
     "notes": []
   },
   "agency=HUD janitorial": {
-    "version": 2,
+    "version": 4,
     "pipeline": [
       "structured_intent",
       "concept_classification",
@@ -4822,9 +4818,7 @@
       "capability_kind": "industry_preset",
       "direct": {
         "naics": [
-          "561210",
-          "561720",
-          "561730"
+          "561720"
         ],
         "psc": [],
         "terms": [
@@ -4832,7 +4826,13 @@
           "janitorial"
         ]
       },
-      "related": null,
+      "related": {
+        "naics": [
+          "561210",
+          "561730"
+        ],
+        "psc": []
+      },
       "term_of_art_naics": []
     },
     "buyers": [
@@ -4853,9 +4853,6 @@
             "housing",
             "urban",
             "development"
-          ],
-          [
-            "housing"
           ]
         ]
       }
@@ -4892,11 +4889,11 @@
         "ops": [
           {
             "op": "or",
-            "expr": "title.imatch.\"\\\\mjanitorial(s|es|ing|ed)?\\\\M\",description.imatch.\"\\\\mjanitorial(s|es|ing|ed)?\\\\M\",sow_text.imatch.\"\\\\mjanitorial(s|es|ing|ed)?\\\\M\",department.imatch.\"\\\\mjanitorial(s|es|ing|ed)?\\\\M\",solicitation_number.imatch.\"\\\\mjanitorial(s|es|ing|ed)?\\\\M\",naics_code.eq.561210,naics_code.eq.561720,naics_code.eq.561730"
+            "expr": "title.imatch.\"\\\\mjanitorial(s|es|ing|ed)?\\\\M\",description.imatch.\"\\\\mjanitorial(s|es|ing|ed)?\\\\M\",sow_text.imatch.\"\\\\mjanitorial(s|es|ing|ed)?\\\\M\",department.imatch.\"\\\\mjanitorial(s|es|ing|ed)?\\\\M\",solicitation_number.imatch.\"\\\\mjanitorial(s|es|ing|ed)?\\\\M\",naics_code.eq.561720,naics_code.eq.561210,naics_code.eq.561730"
           },
           {
             "op": "or",
-            "expr": "department.imatch.\"\\\\mhud\\\\M\",sub_tier.imatch.\"\\\\mhud\\\\M\",and(department.imatch.\"\\\\mhousing\\\\M\",department.imatch.\"\\\\murban\\\\M\",department.imatch.\"\\\\mdevelopment\\\\M\"),and(sub_tier.imatch.\"\\\\mhousing\\\\M\",sub_tier.imatch.\"\\\\murban\\\\M\",sub_tier.imatch.\"\\\\mdevelopment\\\\M\"),department.imatch.\"\\\\mhousing\\\\M\",sub_tier.imatch.\"\\\\mhousing\\\\M\""
+            "expr": "department.imatch.\"\\\\mhud\\\\M\",sub_tier.imatch.\"\\\\mhud\\\\M\",and(department.imatch.\"\\\\mhousing\\\\M\",department.imatch.\"\\\\murban\\\\M\",department.imatch.\"\\\\mdevelopment\\\\M\"),and(sub_tier.imatch.\"\\\\mhousing\\\\M\",sub_tier.imatch.\"\\\\murban\\\\M\",sub_tier.imatch.\"\\\\mdevelopment\\\\M\")"
           }
         ]
       },
@@ -4920,16 +4917,16 @@
           },
           {
             "op": "or",
-            "expr": "naics_code.eq.561210,naics_code.eq.561720,naics_code.eq.561730"
+            "expr": "naics_code.eq.561720,naics_code.eq.561210,naics_code.eq.561730"
           },
           {
             "op": "or",
-            "expr": "awarding_agency.imatch.\"\\\\mhud\\\\M\",awarding_sub_agency.imatch.\"\\\\mhud\\\\M\",and(awarding_agency.imatch.\"\\\\mhousing\\\\M\",awarding_agency.imatch.\"\\\\murban\\\\M\",awarding_agency.imatch.\"\\\\mdevelopment\\\\M\"),and(awarding_sub_agency.imatch.\"\\\\mhousing\\\\M\",awarding_sub_agency.imatch.\"\\\\murban\\\\M\",awarding_sub_agency.imatch.\"\\\\mdevelopment\\\\M\"),awarding_agency.imatch.\"\\\\mhousing\\\\M\",awarding_sub_agency.imatch.\"\\\\mhousing\\\\M\""
+            "expr": "awarding_agency.imatch.\"\\\\mhud\\\\M\",awarding_sub_agency.imatch.\"\\\\mhud\\\\M\",and(awarding_agency.imatch.\"\\\\mhousing\\\\M\",awarding_agency.imatch.\"\\\\murban\\\\M\",awarding_agency.imatch.\"\\\\mdevelopment\\\\M\"),and(awarding_sub_agency.imatch.\"\\\\mhousing\\\\M\",awarding_sub_agency.imatch.\"\\\\murban\\\\M\",awarding_sub_agency.imatch.\"\\\\mdevelopment\\\\M\")"
           }
         ],
         "naics": [
-          "561210",
           "561720",
+          "561210",
           "561730"
         ]
       },

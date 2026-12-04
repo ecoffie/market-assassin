@@ -7,6 +7,7 @@ import { buildSection9, type Section9 } from './section-9-history';
 import { buildSection11, type Section11 } from './section-11-suppliers';
 import { buildSection12, type Section12 } from './section-12-rule-of-two';
 import { buildSection15, type Section15 } from './section-15-intel';
+import { buildSection16, type Section16 } from './section-16-conclusions';
 import type { Phase1ProgressStage } from './workspace-constants';
 import { WORKSPACE_PROTOTYPE_BANNER } from './workspace-constants';
 import { assembleMrr, type AssembleResult } from './assemble';
@@ -55,6 +56,8 @@ export interface Phase1RunResult {
   section11: Section11;
   section12: Section12;
   section15: Section15;
+  /** §16 recommendations (MRR-06). Optional: stored runs before it have none. */
+  section16?: Section16;
   cells: AssembleResult['cells'];
   limitations: string[];
   artifacts: Phase1Artifacts;
@@ -66,6 +69,7 @@ export interface Phase1Dependencies {
   buildSection11: typeof buildSection11;
   buildSection12: typeof buildSection12;
   buildSection15: typeof buildSection15;
+  buildSection16: typeof buildSection16;
   assembleMrr: typeof assembleMrr;
   writeAppendix: (input: AppendixInput, outPath: string) => Promise<void>;
   templateSha256: () => string;
@@ -87,6 +91,7 @@ const DEFAULT_DEPENDENCIES: Phase1Dependencies = {
   buildSection11,
   buildSection12,
   buildSection15,
+  buildSection16,
   assembleMrr,
   writeAppendix,
   templateSha256: () => sha256File(resolveMrrTemplatePath()),
@@ -117,9 +122,10 @@ function buildLimitations(
   s15: Section15,
   runId: string,
   intakeHash: string,
+  s16?: Section16,
 ): string[] {
   return [
-    'Phase 1 populates §5 (Taxonomy), §9 (Procurement History), §11 (Potential Suppliers), §12 (Small Business / Rule of Two), and §15 (Market Intelligence). Remaining sections are Phase 2 placeholders.',
+    'Phase 1 populates §5 (Taxonomy), §9 (Procurement History), §11 (Potential Suppliers), §12 (Small Business / Rule of Two), §15 (Market Intelligence), and three of the §16 recommendations (existing contract vehicles, acquisition strategy, source-selection risks); the other §16 items are the contracting officer\'s. Remaining sections are Phase 2 placeholders.',
     'Predecessor / incumbent results are inferential and agency-validated; they are never a certified contract lineage.',
     `SBA size standard source: ${sizeCitation}`,
     'Corporate-family deduplication uses current-state USASpending parent_uei edges only. It is NOT point-in-time safe for investment backtests. Name/amount/keyword heuristics never create a parent match. Ambiguous parentage stays unresolved and cannot satisfy Rule of Two.',
@@ -128,6 +134,7 @@ function buildLimitations(
     ...s11.limitations.map((limitation) => `§11: ${limitation}`),
     ...s12.limitations.map((limitation) => `§12: ${limitation}`),
     ...s15.limitations.map((limitation) => `§15: ${limitation}`),
+    ...(s16?.limitations ?? []).map((limitation) => `§16: ${limitation}`),
     `Run identity: ${runId}; normalized intake hash: ${intakeHash}.`,
     `This artifact is a draft for review. ${WORKSPACE_PROTOTYPE_BANNER}.`,
   ];
@@ -143,8 +150,8 @@ function sourcedGoalingFiscalYear(section: Section12): number | null {
 }
 
 function buildEvidenceBundle(result: Omit<Phase1RunResult, 'artifacts'>, templateSha256: string) {
-  const { section5: s5, section9: s9, section11: s11, section12: s12, section15: s15 } = result;
-  const calls = [...s5.calls, ...s9.calls, ...s11.calls, ...s12.calls, ...s15.calls];
+  const { section5: s5, section9: s9, section11: s11, section12: s12, section15: s15, section16: s16 } = result;
+  const calls = [...s5.calls, ...s9.calls, ...s11.calls, ...s12.calls, ...s15.calls, ...(s16?.calls ?? [])];
 
   return {
     runId: result.runId,
@@ -299,6 +306,15 @@ export async function runPhase1(
     section12,
   );
 
+  const section16 = await dependencies.buildSection16(
+    requirement.normalized,
+    primaryNaics,
+    section9,
+    section12,
+    section15,
+    { now: options.now?.() },
+  );
+
   await progress('assembling_documents');
   const base = safeBase(requirement.normalized.solicitation_number ?? requirement.normalized.title);
   const identity = `${base}-${options.runId}`;
@@ -322,6 +338,7 @@ export async function runPhase1(
     mrr.path,
     generatedAt,
     options.runId,
+    section16,
   );
   dependencies.applyWorkspaceBanner(mrr.path);
   const limitations = buildLimitations(
@@ -331,6 +348,7 @@ export async function runPhase1(
     section15,
     options.runId,
     options.intakeHash,
+    section16,
   );
   const calls = [
     ...section5.calls,
@@ -338,6 +356,7 @@ export async function runPhase1(
     ...section11.calls,
     ...section12.calls,
     ...section15.calls,
+    ...section16.calls,
   ];
   await dependencies.writeAppendix(
     {
@@ -373,6 +392,7 @@ export async function runPhase1(
     section11,
     section12,
     section15,
+    section16,
     cells,
     limitations,
   };

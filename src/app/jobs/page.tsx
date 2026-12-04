@@ -11,7 +11,7 @@ import { createClient } from '@supabase/supabase-js';
 import PublicShell from '@/components/public-site/PublicShell';
 import { JOB_ROLES } from '@/lib/jobs/categories';
 import { readJobBoard, type JobBoardData, type JobBoardFilters } from '@/lib/jobs/read';
-import { readJobBoardFromUsaJobs } from '@/lib/jobs/usajobs-direct';
+import { customerJobBoardChoice, readJobBoardFromUsaJobs } from '@/lib/jobs/usajobs-direct';
 import { readJobBoardFromFunnels } from '@/lib/jobs/funnels-feed';
 import { normalizeStateCode } from '@/lib/utils/us-states';
 import JobsBoard from './JobsBoard';
@@ -62,13 +62,16 @@ export default async function JobsPage({ searchParams }: { searchParams: SP }) {
       : UNAVAILABLE;
   // Order: Mindy's stored postings (once the daily sync has rows) → USAJobs read directly
   // (federal contract-specialist jobs, cached 6h) → the govcongiants.com feed as a last resort.
-  const direct = stored.state === 'ok' && (stored.totals.active ?? 0) > 0 ? null : await readJobBoardFromUsaJobs(filters);
-  const data =
-    stored.state === 'ok' && (stored.totals.active ?? 0) > 0
-      ? stored
-      : direct?.state === 'ok'
-        ? direct
-        : await readJobBoardFromFunnels(filters);
+  // A null active count is unmeasured, not zero. Either way the live USAJobs
+  // read is the customer path until the mirror has a positive count.
+  const mirrorServing = stored.state === 'ok' && stored.totals.active != null && stored.totals.active > 0;
+  const direct = mirrorServing ? null : await readJobBoardFromUsaJobs(filters);
+  const choice = customerJobBoardChoice(mirrorServing, direct);
+  const data = choice === 'mirror'
+    ? stored
+    : choice === 'direct'
+      ? direct!
+      : await readJobBoardFromFunnels(filters);
 
   return (
     <PublicShell contentElement="div">

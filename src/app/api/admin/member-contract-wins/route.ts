@@ -20,8 +20,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { verifyAdminPassword } from '@/lib/admin-auth';
+import { saveMemberProof } from '@/lib/admin/member-wins-snapshot';
 import { bqQuery, bqJobOptions, BQ_TABLES } from '@/lib/bigquery/client';
-import { companyBreakdown, memberUeis, recentWinners, sinceJoining, tallyWins, type CompanyBreakdown, type AwardRow, type ProfileRow, type SettingsRow } from '@/lib/admin/member-wins';
+import { naicsTitle } from '@/lib/naics-catalog';
+import { bucketAwards, companyBreakdown, isSampleAccount, MIN_COMPANIES_PER_BUCKET, winsByFiscalYear, memberUeis, recentWinners, sinceJoining, tallyWins, type CompanyBreakdown, type AwardRow, type ProfileRow, type SettingsRow } from '@/lib/admin/member-wins';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -54,7 +56,10 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const profiles = await readAll<ProfileRow>('user_identity_profile', 'user_email, uei, created_at');
+    const allProfiles = await readAll<ProfileRow>('user_identity_profile', 'user_email, uei, created_at');
+    // Real companies only: staff/demo accounts hold sample companies.
+    const profiles = allProfiles.filter((p) => !isSampleAccount(p.user_email));
+    const sampleProfilesExcluded = allProfiles.length - profiles.length;
     // Join date = earliest known record of the member. Alert settings usually predate the Vault.
     const settings = await readAll<SettingsRow>('user_notification_settings', 'user_email, created_at');
     const { joined: ueiJoined, withUei } = memberUeis(profiles, settings);
@@ -68,7 +73,8 @@ export async function GET(req: NextRequest) {
                  CAST(MIN(action_date) AS STRING) AS first_action,
                  SUM(obligation_amount) AS amount,
                  ANY_VALUE(recipient_name) AS recipient_name,
-                 ANY_VALUE(awarding_agency) AS awarding_agency
+                 ANY_VALUE(awarding_agency) AS awarding_agency,
+                 ANY_VALUE(naics_code) AS naics_code
           FROM ${BQ_TABLES.awards}
           WHERE recipient_uei IN UNNEST(@ueis)
           GROUP BY recipient_uei, award_id
@@ -103,10 +109,11 @@ export async function GET(req: NextRequest) {
       success: true,
       coverage: {
         vaultProfiles: profiles.length,
+        sampleProfilesExcluded,
         profilesWithValidUei: withUei,
         distinctCompanies: ueis.length,
         companiesWithUnknownJoinDate: unknownJoin,
-        note: 'Only members who saved a valid SAM UEI in their Company Vault can be counted.',
+        note: 'Only members who saved a valid SAM UEI in their Company Vault can be counted. Staff and demo accounts (getmindy.ai, govcongiants.com) are excluded.',
       },
       lifetime: tallyWins(awards),
       last12Months: { companiesWithWins: last12.companiesWithWins, contracts: last12.contracts, dollars: last12.dollars },
@@ -120,6 +127,29 @@ export async function GET(req: NextRequest) {
         last12Months: 'Award first action in the last 12 months.',
       },
     };
+    // Feeds the public "members have won $X" line (src/components/public-site/MemberProof.tsx).
+    const realMembers = new Set(
+      settings.map((s) => (s.user_email || '').toLowerCase()).filter((e) => e && !isSampleAccount(e)),
+    ).size;
+    // Public /customers page: aggregates only. Each agency/NAICS/year bucket holds at least
+    // MIN_COMPANIES_PER_BUCKET companies; smaller ones fold into an unlabelled "Other".
+    // USASpending agency names are usually already title case; only re-case an ALL-CAPS name.
+    const agencyTitle = (k: string) => k !== k.toUpperCase() ? k : k.toLowerCase().replace(/\b([a-z])/g, (c) => c.toUpperCase()).replace(/\b(Of|The|And|For)\b/g, (w) => w.toLowerCase());
+    await saveMemberProof({
+      lifetimeDollars: report.lifetime.dollars, companiesWithWins: report.lifetime.companiesWithWins,
+      contracts: report.lifetime.contracts, members: realMembers, computedAt: new Date().toISOString(),
+      sinceJoining: {
+        dollars: report.sinceJoining.dollars, contracts: report.sinceJoining.contracts,
+        companiesWithWins: report.sinceJoining.companiesWithWins,
+      },
+      companiesWithUei: ueis.length,
+      breakdowns: {
+        agencies: bucketAwards(awards, (r) => r.awarding_agency, agencyTitle),
+        naics: bucketAwards(awards, (r) => r.naics_code, (k) => naicsTitle(k) ?? `NAICS ${k}`),
+        fiscalYears: winsByFiscalYear(awards),
+        minCompaniesPerBucket: MIN_COMPANIES_PER_BUCKET,
+      },
+    });
     // A browser gets a readable page; ?format=json gets the raw data.
     if (req.nextUrl.searchParams.get('format') === 'json') return NextResponse.json(report);
     return new NextResponse(renderHtml(report), {
@@ -171,7 +201,7 @@ th,td{padding:9px 10px;border-bottom:1px solid #EDEAE3;text-align:left;vertical-
 th{background:#F3F0E9;font-size:12px;color:#3A352E}.n{text-align:right;white-space:nowrap}.m{color:#7A7266;font-size:12px}</style>
 </head><body>
 <h1>Federal contracts won by Mindy members</h1>
-<p class="sub">Based on ${r.coverage.distinctCompanies} member companies with a SAM ID (${r.coverage.profilesWithValidUei} of ${r.coverage.vaultProfiles} Vault profiles). Source: USASpending.</p>
+<p class="sub">Based on ${r.coverage.distinctCompanies} member companies with a SAM ID (${r.coverage.profilesWithValidUei} of ${r.coverage.vaultProfiles} Vault profiles; staff and demo accounts excluded). Source: USASpending.</p>
 <div class="cards">${card('Lifetime', r.lifetime)}${card('Last 12 months', r.last12Months)}${card('Since joining Mindy', r.sinceJoining)}</div>
 ${top ? `<div class="note"><b>${esc(top.company || top.uei)}</b> is ${topShare}% of the lifetime total. Check that before quoting the lifetime number.</div>` : ''}
 <div class="wrap"><table><thead><tr><th>#</th><th>Company</th><th>Member email</th><th>Joined Mindy</th><th>Lifetime</th><th>Last 12 months</th><th>Since joining</th><th>Latest award</th><th>Top agencies</th></tr></thead>
