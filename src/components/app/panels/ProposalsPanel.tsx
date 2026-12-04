@@ -19,6 +19,8 @@ import { ProposalsHome, NewProposalStart, NewProposalReady } from '@/components/
 import { ProposalStepTracker, MoreMenu, proposalStep, type ProposalStep, type MoreMenuItem } from '@/components/app/proposal/ProposalSteps';
 import { alignRequirement, priorityOf, type ReqPriority } from '@/lib/proposal/section-alignment';
 import { Zap, Gauge, PenLine, Search, FileText, ClipboardList, AlertTriangle, Sparkles, CheckCircle2, X, FolderArchive, BookOpen, Scale, Check, Circle } from 'lucide-react';
+import ClosedSection from '@/components/app/ClosedSection';
+import { splitByDue } from '@/lib/app/split-by-due';
 
 interface ProposalsPanelProps {
   email: string | null;
@@ -2014,7 +2016,20 @@ export default function ProposalsPanel({ email, tier, panelContext }: ProposalsP
                       const STAGE_RANK: Record<string, number> = { bidding: 0, pursuing: 1, submitted: 2, tracking: 3 };
                       const rank = (o: PipelineOpportunity) => STAGE_RANK[o.stage || 'tracking'] ?? 4;
                       const deadline = (o: PipelineOpportunity) => o.response_deadline ? new Date(o.response_deadline).getTime() : Infinity;
-                      const sorted = [...opportunities].sort((a, b) => rank(a) - rank(b) || deadline(a) - deadline(b));
+                      const allSorted = [...opportunities].sort((a, b) => rank(a) - rank(b) || deadline(a) - deadline(b));
+                      // Pursuits whose response deadline has passed move to a collapsed list at the
+                      // bottom (owner, 2026-12-03). No deadline → stays in the main list.
+                      const { upcoming: sorted, closed: pastDue } = splitByDue(allSorted, (o) => o.response_deadline);
+                      const closedBlock = (rows: PipelineOpportunity[]) => (
+                        <ClosedSection
+                          count={rows.length}
+                          label="Past due"
+                          className="!mt-0 border-t border-surface px-2 py-2"
+                          bodyClassName="mt-1"
+                        >
+                          {rows.map(renderRow)}
+                        </ClosedSection>
+                      );
 
                       const renderRow = (opp: PipelineOpportunity) => {
                         const nt = noticeTypeLabel(opp.notice_type);
@@ -2051,12 +2066,19 @@ export default function ProposalsPanel({ email, tier, panelContext }: ProposalsP
                               <div className="px-3 pt-2 pb-1 text-[10px] uppercase tracking-wider text-slate-600 border-t border-surface">All saved ({rest.length}) — type to search</div>
                             )}
                             {rest.map(renderRow)}
+                            {closedBlock(pastDue)}
                           </>
                         );
                       }
                       const filtered = sorted.filter(matches);
-                      if (filtered.length === 0) return <div className="px-3 py-3 text-xs text-faint">No pursuit matches “{pursuitSearch}”.</div>;
-                      return filtered.map(renderRow);
+                      const filteredPast = pastDue.filter(matches);
+                      if (filtered.length === 0 && filteredPast.length === 0) return <div className="px-3 py-3 text-xs text-faint">No pursuit matches “{pursuitSearch}”.</div>;
+                      return (
+                        <>
+                          {filtered.map(renderRow)}
+                          {closedBlock(filteredPast)}
+                        </>
+                      );
                     })()}
                   </div>
                 </>

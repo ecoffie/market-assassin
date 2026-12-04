@@ -539,7 +539,10 @@ export async function runDecisionMakersSync(sb: SupabaseClient, options: RunOpti
     // payload, so a failing alert path is itself visible rather than being the thing that
     // hides the failure.
     if (health.alert && !dry) {
-      const print = fingerprint([health.state, health.checkAgeDays ?? 'never', out.coverage.remainingNotices]);
+      // The fingerprint is the CONDITION only. It used to include checkAgeDays and remainingNotices, which change every
+      // day / every run, so the dedupe never held and a stale source re-alerted up to every 2h (ops alert audit
+      // 2026-11-29, noise #2). Ages and counts stay in the alert body.
+      const print = fingerprint([health.state]);
       const gate = await shouldSendAlert(sb, DM_ALERT_KEY, print);
       if (!gate.send) {
         out.alert = { fired: false, reason: `suppressed (${gate.reason})`, deliveryOk: null };

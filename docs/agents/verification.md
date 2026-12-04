@@ -50,8 +50,12 @@ a build *after* `vercel env add` — trigger a fresh deploy.
 Referencing a command that doesn't exist is worse than referencing none — the model burns turns
 looking for it. **If you add or remove one, update this table in the same commit.**
 
+`/verify-mindy` is a Claude Code command. It only opens `.cursor/skills/mindy-verification/SKILL.md`.
+Cursor, Codex and Grok read that skill directly. That file is the one procedure. Do not add another wrapper.
+
 | Invoke | Kind | Does |
 |---|---|---|
+| `/verify-mindy` | command | Customer-behavior verification for Ask Mindy, App/Map, Data Core, and Design/Output. Opens `.cursor/skills/mindy-verification/SKILL.md`. Read-only by default. A green CI run is not a pass. |
 | `/verify-prod` | command | Proves everything the latest ship touched is live |
 | `/verify-panel` | command | Rendered rows == API rows (the facet-bug class) |
 | `/backfill-status` | command | Drained vs progressing vs stalled |
@@ -79,3 +83,5 @@ A number/label on screen looks wrong → diagnose in THIS order before touching 
 3. **UI RENDER?** Data is right, presentation wrong → the component. Apply standing UI standards (counts at top · names not codes · chips clickable · spinner on load · legible contrast · vertical bars · no dead empty-state · jargon defined).
 Then: `/ui-fix` (render) → `/verify-panel` (prove) → `/deploy` → `/verify-prod`. Or hand the whole
 loop to the **fix-and-ship** agent, which owns symptom → cause → fix → proof → live in one shot.
+
+The assignment and pull-request loop that uses these recipes is `docs/agents/engineering-workflow.md`.

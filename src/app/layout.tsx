@@ -5,6 +5,7 @@ import AttributionTracker from "@/components/AttributionTracker";
 import PartnerReferralClaimer from "@/components/mindy/PartnerReferralClaimer";
 import RefCapture from "@/components/RefCapture";
 import ChunkReloadGuard from "@/components/ChunkReloadGuard";
+import TrialRepeatGuard from "@/components/TrialRepeatGuard";
 import "./globals.css";
 // Self-hosted fonts (formerly next/font/google, whose build-time download failed production builds).
 import "./self-hosted-fonts.css";
@@ -129,6 +130,7 @@ export default function RootLayout({
         <AttributionTracker />
         <PartnerReferralClaimer />
         <RefCapture />
+        <TrialRepeatGuard />
         {children}
         <SpeedInsights />
       </body>

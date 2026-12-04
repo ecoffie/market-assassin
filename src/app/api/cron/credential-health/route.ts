@@ -18,6 +18,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { authorizeCronRequest } from '@/lib/cron/cron-request-auth';
 import { reportCronOutcome } from '@/lib/cron-self-report';
 import { sendOpsAlert } from '@/lib/ops-alert';
+import { OPS_INCIDENT_MARKER, raiseAlert, recoverAbsent } from '@/lib/ops/alert-incidents';
+import { liveOpsDeps } from '@/lib/ops/alert-incidents-live';
 import { alertHtml, runCredentialHealth, summarize } from '@/lib/ops/credential-health';
 import { expiryAlertHtml, expiryEntries, expiryWarnings } from '@/lib/ops/credential-expiry';
 
@@ -36,16 +38,54 @@ export async function GET(request: NextRequest) {
   const s = summarize(results);
   console.log(`[credential-health] ${s.outcome}: ${s.line}`);
 
-  let alerted: boolean | 'skipped_test' = false;
+  // Each failing credential is ONE incident (`credential:<name>`): it pages when it opens, stays silent while unchanged
+  // (daily digest instead), and closes with one "recovered" message when the check passes again
+  // (src/lib/ops/alert-incidents.ts). `unknown` neither opens nor closes anything: unknown is not a verdict.
+  // A credential whose incident could not be RECORDED falls back to the plain alert, and the watchdog marker is written
+  // only when every failure has an incident — a failed incident write must never silence an alert.
+  let alerted: boolean | 'skipped_test' | 'incidents' = false;
+  const deps = isTest ? null : liveOpsDeps();
+  let unrecorded = s.failed;
+  if (deps) {
+    const recorded = new Set<string>();
+    for (const f of s.failed) {
+      try {
+        await raiseAlert({
+          key: `credential:${f.credential}`,
+          type: 'credential_rejected',
+          owner: 'platform',
+          severity: 'page',
+          title: `${f.credential} credential failing (${f.http_status ?? 'no HTTP status'}: ${f.reason})`,
+          signature: `${f.credential}|${f.reason}`,
+          todo: `Rotate or fix it: npx tsx scripts/ops/rotate-key.ts ${f.credential} (prints the checklist; nothing changes without --go and Eric's approval). Re-check with /api/cron/credential-health?test=true.`,
+          detail: `Checked ${checkedAt}. The provider rejected the credential; the key value is never logged.`,
+        }, deps);
+        recorded.add(f.credential);
+      } catch (e) {
+        console.error(`[credential-health] incident not recorded for ${f.credential}, falling back to a plain alert:`, (e as Error)?.name || 'Error');
+      }
+    }
+    try {
+      const keepOpen = new Set(results.filter((r) => r.status !== 'pass').map((r) => `credential:${r.credential}`));
+      await recoverAbsent('credential:', keepOpen, deps); // only a PASS closes an incident
+    } catch (e) {
+      console.error('[credential-health] incident recovery failed:', (e as Error)?.name || 'Error');
+    }
+    unrecorded = s.failed.filter((f) => !recorded.has(f.credential));
+  }
+  const allRecorded = !!deps && unrecorded.length === 0;
   if (s.outcome === 'fail') {
     if (isTest) {
       alerted = 'skipped_test';
+    } else if (allRecorded) {
+      alerted = 'incidents';
     } else {
       try {
         const r = await sendOpsAlert({
-          subject: `Mindy credential check: ${s.failed.length} failing (${s.failed.map((f) => f.credential).join(', ')})`,
+          subject: `Mindy credential check: ${unrecorded.length} failing (${unrecorded.map((f) => f.credential).join(', ')})`,
           html: alertHtml(results, checkedAt),
           emailType: 'credential_health_alert',
+          alertKey: 'credential-health',
         });
         alerted = r.ok;
       } catch (e) {
@@ -54,7 +94,9 @@ export async function GET(request: NextRequest) {
         alerted = false;
       }
     }
-    if (!isTest) await reportCronOutcome(JOB_NAME, 'error', `failing: ${s.failed.map((f) => `${f.credential}(${f.http_status ?? '-'}:${f.reason})`).join(', ')}`.slice(0, 500));
+    // The marker tells the dispatcher watchdog an incident owns this failure: ONLY when every failure has one.
+    const note = `failing: ${s.failed.map((f) => `${f.credential}(${f.http_status ?? '-'}:${f.reason})`).join(', ')}`;
+    if (!isTest) await reportCronOutcome(JOB_NAME, 'error', `${allRecorded ? `${OPS_INCIDENT_MARKER} ` : ''}${note}`.slice(0, 500));
   }
 
   // Step 2: expiry reminders (dates only, src/lib/ops/credential-expiry.json). A warning, never a failure: the live

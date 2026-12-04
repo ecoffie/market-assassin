@@ -16,7 +16,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import MemberProof from '@/components/public-site/MemberProof';
 import Link from 'next/link';
-import { getMIApiHeaders } from '@/components/app/authHeaders';
+import { getMIApiHeaders, hasMIAuth } from '@/components/app/authHeaders';
 import { Catalog, MCP_URL, EXAMPLES, exampleCost } from './catalog-ui';
 
 export type ClientId = 'claude-desktop' | 'chatgpt' | 'claude-code' | 'cursor' | 'other';
@@ -113,7 +113,11 @@ export default function McpConsole() {
       .catch(() => { /* falls back to static copy */ });
     (async () => {
       try {
-        const res = await fetch('/api/mcp/session', { headers: getMIApiHeaders() });
+        // No sign-in token → the session route can only say 401. Skip it (no failed
+        // request in a signed-out visitor's console) and show the sign-in gate.
+        const headers = getMIApiHeaders();
+        if (!hasMIAuth(headers)) { setAuthState('out'); return; }
+        const res = await fetch('/api/mcp/session', { headers });
         const j = await res.json().catch(() => null);
         if (res.ok && j?.email) {
           try { localStorage.setItem('mi_beta_email', j.email); } catch { /* ignore */ }
@@ -121,7 +125,7 @@ export default function McpConsole() {
           setAuthState('in');
           // Light balance pull for the nav chip only.
           fetch('/api/mcp/account', { headers: getMIApiHeaders() })
-            .then((r) => r.json()).then((a) => { if (a?.success) setBalance(a.balance ?? 0); })
+            .then((r) => r.json()).then((a) => { if (a?.success) setBalance(typeof a.balance === 'number' ? a.balance : null); })
             .catch(() => { /* chip just omits the number */ });
         } else {
           setAuthState('out');
