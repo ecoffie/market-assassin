@@ -183,6 +183,18 @@ export async function handleAppTierSubscriptionInvoice(
     }
   }
 
+  return grantPersonalAllowance(email, tier, credits, month, `${reason} invoice ${invoice.id}`);
+}
+
+/**
+ * The personal monthly allowance for one person and one calendar month: the Team-supersedes-Pro
+ * check for Pro, then applyCreditOnce on the cron's own key `pro:<email>:<YYYY-MM>`. Shared by the
+ * $149 Pro invoice path above and the $99 Pro Member plan (handleMembershipProInvoice below), so
+ * no two paths can grant the same month twice.
+ */
+async function grantPersonalAllowance(
+  email: string, tier: 'pro' | 'team', credits: number, month: string, ref: string,
+): Promise<AppTierInvoiceOutcome> {
   // Team supersedes Pro: a Pro allowance for someone whose calls bill a TEAM pool is
   // credit they can never spend. Same rule as the monthly cron (src/lib/mcp/pro-allowance.ts),
   // so the renewal invoice cannot grant what the cron withheld.
@@ -190,7 +202,7 @@ export async function handleAppTierSubscriptionInvoice(
   if (tier === 'pro') {
     const d = await proAllowanceDecision(email);
     if (!d.grant) {
-      console.log(`[app-tier:sub] ${email} Pro allowance NOT granted (${d.reason}: ${d.detail}) invoice ${invoice.id}`);
+      console.log(`[app-tier:sub] ${email} Pro allowance NOT granted (${d.reason}: ${d.detail}) ${ref}`);
       return { handled: true, applied: false, credits: 0, email, tier, skipped: d.reason };
     }
   }
@@ -200,8 +212,33 @@ export async function handleAppTierSubscriptionInvoice(
   // (at any amount) stays claimed, so doubling can never stack on, or top up, a 1x grant.
   const key = `pro:${email}:${month}`;
   const { applied, newBalance } = await applyCreditOnce(key, email, credits, `app_tier_${tier}`);
-  console.log(
-    `[app-tier:sub] ${email} +${credits} (${tier}, ${reason}, applied=${applied}, balance=${newBalance}) invoice ${invoice.id}`,
-  );
+  console.log(`[app-tier:sub] ${email} +${credits} (${tier}, applied=${applied}, balance=${newBalance}) ${ref}`);
   return { handled: true, applied, credits, email, tier, newBalance };
+}
+
+/**
+ * $99 Pro Member plan (src/lib/billing/membership-pro.ts) → the SAME monthly Pro allowance a $149 Pro
+ * subscriber gets (owner decision 2026-12-04: grandfathered members get the full Pro package). The
+ * caller has already established that the subscription is a live membership and the invoice is paid.
+ * This applies the $149 rules unchanged: only a subscription_create / subscription_cycle invoice
+ * grants; PRO_MONTHLY_CREDITS at 1x (the Mindy Day promo is for annual Pro/Team purchases, not
+ * memberships); Team supersedes Pro; and the cron's `pro:<email>:<YYYY-MM>` key, so a renewal, a
+ * replayed invoice, the daily cron or a $149 subscription on the same email never grants a month twice.
+ */
+export async function handleMembershipProInvoice(
+  invoice: Pick<Stripe.Invoice, 'id' | 'billing_reason'>, email: string,
+): Promise<AppTierInvoiceOutcome> {
+  const reason = invoice.billing_reason;
+  if (reason !== 'subscription_create' && reason !== 'subscription_cycle') return { handled: false };
+  return grantMembershipProAllowance(email, `membership ${reason} invoice ${invoice.id}`);
+}
+
+/**
+ * This calendar month's Pro allowance for an ACTIVE $99 Pro Member (the caller has checked that). Used by the
+ * invoice path above and by scripts/backfill-membership-pro.ts; the same key as the daily cron, so all three
+ * together grant a month at most once.
+ */
+export async function grantMembershipProAllowance(email: string, ref: string): Promise<AppTierInvoiceOutcome> {
+  const month = new Date().toISOString().slice(0, 7); // YYYY-MM
+  return grantPersonalAllowance(email.toLowerCase().trim(), 'pro', PRO_MONTHLY_CREDITS, month, ref);
 }

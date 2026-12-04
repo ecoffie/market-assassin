@@ -9,7 +9,7 @@ import { SAFE_MARKDOWN_SCRIPT } from '@/lib/chat/safe-markdown';
 import { NextRequest, NextResponse } from 'next/server';
 import { LEAFLET_JS_TAG } from './leaflet-assets';
 import { PLAYERS_HEADER_TEXT_JS, PROVEN_PLAYERS_LABEL, PROVEN_PLAYERS_DESCRIPTION } from '@/lib/players/copy';
-import { getMapOpportunities, SET_GROUPS } from '@/lib/opportunities/map-data';
+import { getMapOpportunities, SET_GROUPS, LEGACY_SET_ALIASES } from '@/lib/opportunities/map-data';
 import { STATE_CENTROIDS } from '@/lib/geo/state-centroids';
 import { US_STATE_NAMES } from '@/lib/utils/us-states';
 import { INDUSTRY_PRESETS } from '@/lib/industry-presets';
@@ -63,7 +63,7 @@ const EMBED_CTA_JS = "<script>if(!window.openOppDrawer){window.openOppDrawer=fun
 
 // Our set-aside group key → the token the prototype's setKey()/cardHTML expect.
 const SET_TO_EVC: Record<string, string> = {
-  SDVOSB: 'SDVOSB', SB: 'SB', '8A': '8(a)', WOSB: 'WOSB', HZ: 'HUBZone', OTHER: 'Other', NONE: 'None',
+  SDVOSB: 'SDVOSB', VOSB: 'VOSB', VSB: 'VSB', SB: 'SB', '8A': '8(a)', WOSB: 'WOSB', HZ: 'HUBZone', OTHER: 'Other', NONE: 'None',
 };
 
 // Clean the raw department into a short, readable agency label for the card.
@@ -1689,9 +1689,12 @@ const DIBBS_FLAG_JS = '<script>window.__DIBBS_MAP_ENABLED=' + String(DIBBS_MAP_E
 const CARD_CHAT_FLAG_JS = '<script>window.__CARD_CHAT_ENABLED=' + String(isCardChatEnabled()) + ';</script>';
 // What a signed-in Save search can watch (F1). Defined before VIEWPORT_JS, whose handler calls it.
 const WATCH_SCOPE_SCRIPT = '<script>' + WATCH_SCOPE_JS + '</script>';
+// Legacy set-aside filter keys → the checkboxes a restore ticks (map-data LEGACY_SET_ALIASES). Before
+// VIEWPORT_JS, whose __applySavedSearch reads it.
+const SET_ALIASES_SCRIPT = '<script>window.__SET_ALIASES=' + JSON.stringify(LEGACY_SET_ALIASES) + ';</script>';
 const VIEWPORT_JS = `<script>
 (function(){
-  var SETMAP={SDVOSB:'SDVOSB',SB:'SB','8A':'8(a)',WOSB:'WOSB',HZ:'HUBZone',OTHER:'Other',NONE:'None'};
+  var SETMAP={SDVOSB:'SDVOSB',VOSB:'VOSB',VSB:'VSB',SB:'SB','8A':'8(a)',WOSB:'WOSB',HZ:'HUBZone',OTHER:'Other',NONE:'None'};
   // Company set-aside chip colors — reuses the map's existing legend palette exactly (see
   // LEGEND_HTML): SDVOSB green, Small Biz blue, 8(a) purple, WOSB red, HUBZone amber.
   var SET_CHIP_COLOR={SDVOSB:'#22a06b',SB:'#3b82f6','8A':'#8b5cf6',WOSB:'#ef4444',HZ:'#f59e0b'};
@@ -1979,7 +1982,11 @@ const VIEWPORT_JS = `<script>
       var lbl=document.getElementById('agencyLabel'); if(lbl)lbl.textContent=intent.agency;
       var ab=document.getElementById('agencyBtn'); if(ab)ab.classList.add('on'); applied=true; }
     if(intent.state){ FILT.state=intent.state; var mfS=document.getElementById('mfState'); if(mfS)mfS.value=intent.state; applied=true; }
-    if(intent.setAside){ FILT.setAsideMulti=(FILT.setAsideMulti?FILT.setAsideMulti+',':'')+intent.setAside; applied=true; }
+    // The parser's lowercase vals never matched a (case-sensitive) SET_GROUPS key → map the veteran
+    // ones to the canonical filter keys HERE (never make the lookup case-insensitive: that would
+    // change what an already-saved lowercase search returns).
+    if(intent.setAside){ var _saCanon={sdvosb:'SDVOSB_ONLY',vosb:'VOSB'}; var _saKeys=String(intent.setAside).split(',').map(function(v){ return _saCanon[v]||v; }).join(',');
+      FILT.setAsideMulti=(FILT.setAsideMulti?FILT.setAsideMulti+',':'')+_saKeys; applied=true; }
     if(intent.horizon && !_players){ if(window.__horizons){ window.__horizons[intent.horizon]=true; } if(window.__syncHorizonCounts)window.__syncHorizonCounts(); applied=true; }
     // "biggest/top" → sort by $ won. Players only (companies sort is server-side, value=high→low). Set
     // the companies sort + reflect the sort-menu label/select so it reads "Contract $ won (high to low)".
@@ -2752,7 +2759,17 @@ const VIEWPORT_JS = `<script>
   // in _loadHorizon, so no work is wasted.
   function _actionNow(){ _fetchGen++; if(window.__mf)window.__mf.ack(); }
   window.__mapActionNow=_actionNow;
+  // SEARCH RESULT COUNT (activation, 2026-11-14). The search bar lives in another <script> IIFE and
+  // cannot see rounds, so each round publishes its outcome here: gen = rounds dispatched, settledGen =
+  // the newest round that finished, results = its match total (null when a horizon could not report
+  // one; an unknown is never 0). pendingDispatch = a fetchView was requested and no round has started
+  // since. A round that fails outright, is held (?ss= restore) or is suppressed never settles here; the
+  // search bar then reports results as unknown (null) after its 20 s wait.
+  var _sr={gen:0,settledGen:0,results:null,pendingDispatch:false}; window.__searchRoundState=_sr;
+  function _srStart(){ _sr.pendingDispatch=false; return ++_sr.gen; }
+  function _srSettle(g,n){ if(g!==_sr.gen)return; _sr.settledGen=g; _sr.results=(typeof n==='number'&&isFinite(n))?n:null; }
   function fetchView(opts){
+    _sr.pendingDispatch=true;
     if(!_fvT0)_fvT0=_nowMs();
     // MAPS P1 (2026-09-24): every call that is not a pan/zoom settling is a USER ACTION — acknowledge it NOW
     // (market-feedback.ts), and let one frame paint that acknowledgement before the dispatch work runs.
@@ -2897,12 +2914,13 @@ const VIEWPORT_JS = `<script>
       }
       var P=window.__players||{companies:true,buyers:true};
       var _pen=['companies','buyers'].filter(function(t){return P[t]!==false;});
-      if(_pen.length===0){ OPPS=[]; TOTAL=0; CAPPED=false; INVIEW=0; render(); return; }
+      if(_pen.length===0){ OPPS=[]; TOTAL=0; CAPPED=false; INVIEW=0; _srSettle(_srStart(),0); render(); return; }
       // TRUTH STATES (Players repair 2026-10-04): each type reports success_nonzero | success_zero |
       // unavailable | coverage_incomplete. ONLY an auth denial (401/403) is "denied" and may show the
       // gate copy — a 500, a BigQuery quota failure or a network error is UNAVAILABLE: never 0 Players
       // and never sales copy. See src/lib/players/truth.ts.
       var _anyDenied=false, _allDenied=true, _proLocked=false;
+      var _csr=_srStart();
       Promise.all(_pen.map(function(t){
         return fetch(_buildContactUrl(t),{headers:ch}).then(function(r){
           var denied=(r.status===401||r.status===403||r.status===402);
@@ -2945,6 +2963,7 @@ const VIEWPORT_JS = `<script>
           try{ if(typeof updateHeader==='function')updateHeader(); }catch(e){}
           return; }
         OPPS=merged; TOTAL=tot; CAPPED=false; INVIEW=merged.length;
+        _srSettle(_csr, parts.every(function(p){ return typeof p.total==='number'; })?tot:null);
         if(typeof window.__syncPlayerCounts==='function')window.__syncPlayerCounts();
         render();
         // Nothing to draw and the answer is NOT a measured zero → say what actually happened.
@@ -3004,7 +3023,7 @@ const VIEWPORT_JS = `<script>
     var _hl=(window.__mapMode!=='dla'&&window.__hierarchyLimit)?window.__hierarchyLimit(FILT):null;
     if(_hl){ _enabled=_enabled.filter(function(m){ return _hl.supported.indexOf(m)>-1; }); }
     if(window.__renderHierarchyLimit)window.__renderHierarchyLimit(_hl);
-    if(_enabled.length===0){ _fetchGen++; if(window.__mf)window.__mf.idle(); window.__roundEnabled=[]; OPPS=[]; TOTAL=0; CAPPED=false; INVIEW=0; render(); return; }
+    if(_enabled.length===0){ _fetchGen++; if(window.__mf)window.__mf.idle(); window.__roundEnabled=[]; OPPS=[]; TOTAL=0; CAPPED=false; INVIEW=0; _srSettle(_srStart(),0); render(); return; }
     // Horizons no longer part of this view: their in-flight requests can never paint — abort them.
     ['open','recompete','forecast'].forEach(function(k){
       if(_enabled.indexOf(k)===-1&&_hzInflight[k]){ try{ if(_hzInflight[k].ctrl)_hzInflight[k].ctrl.abort(); }catch(e){} delete _hzInflight[k]; }
@@ -3014,6 +3033,7 @@ const VIEWPORT_JS = `<script>
     try{ window.__btrace&&window.__btrace('round',{gen:gen,enabled:_enabled.join(','),bbox:bbox()}); }catch(e){}
     var round={gen:gen,enabled:_enabled,parts:{},sigs:{},pending:_enabled.length,painted:false,paintTimer:0,
       perf:{action:t0,dispatch:_nowMs(),horizons:{},firstPaint:null,settled:null}};
+    round.srGen=_srStart();
     _enabled.forEach(function(m){
       var url=_buildOppUrl(m); round.sigs[m]=_intentSig(url);
       // Scope banner (#1692): a round asking the Awarded horizon a DIFFERENT intent than it last painted
@@ -3142,6 +3162,7 @@ const VIEWPORT_JS = `<script>
     if(!round.painted){ round.painted=true; round.perf.firstPaint=Math.round(_nowMs()-round.perf.action); }
     if(!settled)return;
     // SETTLED — everything below may move the map (a new round), so it waits for the last horizon.
+    _srSettle(round.srGen, (window.__mapMatchTotals&&window.__mapMatchTotals.totalKnown)?TOTAL:null);
     round.perf.settled=Math.round(_nowMs()-round.perf.action);
     round.perf.dispatch=Math.round(round.perf.dispatch-round.perf.action);
     try{ window.__mapPerf.push(round.perf); if(window.__mapPerf.length>40)window.__mapPerf.shift(); }catch(e){}
@@ -4801,6 +4822,13 @@ const VIEWPORT_JS = `<script>
     var _saOpen=false; try{ _saOpen=!!document.querySelector('.sa-set[value="OPEN"]:checked'); }catch(e){}
     FILT.fullOpen=(_mfSet.indexOf('OPEN')>=0)||_saOpen;
     FILT.setAsideMulti=_mfSet.filter(function(v){return v!=='OPEN';}).join(',');
+    // A restored LEGACY set-aside key (e.g. 'SDVOSB' → both SDVOSB + VOSB boxes ticked) keeps sending
+    // its ORIGINAL token — the server's frozen code list — until the user changes a set-aside box.
+    var _lg=window.__saLegacy;
+    if(_lg){
+      if(FILT.setAside===_lg.setAside && _mfSet.filter(function(v){return v!=='OPEN';}).sort().join(',')===_lg.boxes){ FILT.setAsideMulti=_lg.setAsideMulti; }
+      else { FILT.setAside=''; window.__saLegacy=null; }
+    }
     FILT.noticeMulti=_checked('.mf-notice');
     // Value = a min–max PAIR now (Zillow). Compose the "min-max" string fetchView already expects.
     // Either bound alone is valid ("1000000-" = $1M+, "-5000000" = under $5M). Empty both → no filter.
@@ -5595,9 +5623,15 @@ const VIEWPORT_JS = `<script>
     // Reflect the restored filters onto the visible controls so the bar isn't lying.
     if(window.__valReflect)window.__valReflect(FILT.valueRange||'');
     // Set-aside is Filters-panel only now → restore the .mf-set checkboxes (the top-bar pill is gone).
-    if(FILT.setAside||FILT.fullOpen){
-      var picks=String(FILT.setAside||'').split(',').filter(Boolean);
+    window.__saLegacy=null;
+    if(FILT.setAside||FILT.setAsideMulti||FILT.fullOpen){
+      var picks=(String(FILT.setAside||'')+','+String(FILT.setAsideMulti||'')).split(',').filter(Boolean);
+      // Legacy keys (LEGACY_SET_ALIASES — 'SDVOSB' is no longer a checkbox) tick their replacement boxes.
+      var _alias=window.__SET_ALIASES||{}, _hasLegacy=false;
+      picks.slice().forEach(function(k){ if(_alias[k]){ _hasLegacy=true; picks=picks.concat(_alias[k]); } });
       document.querySelectorAll('.mf-set').forEach(function(c){ c.checked=(c.value==='OPEN')?!!FILT.fullOpen:(picks.indexOf(c.value)>=0); });
+      if(_hasLegacy){ var _bx=[]; document.querySelectorAll('.mf-set:checked').forEach(function(c){ if(c.value!=='OPEN')_bx.push(c.value); });
+        window.__saLegacy={ setAside:FILT.setAside, setAsideMulti:FILT.setAsideMulti, boxes:_bx.sort().join(',') }; }
     }
     // Restore the Agency pill from a saved search's FILT.agency: reverse-map the match substring to a
     // preset NAME if one matches; else show the raw value (a saved free-text agency is still honest).
@@ -10641,11 +10675,37 @@ const SEARCH_PANEL_JS = `<script>(function(){
   // Persist an actual submitted search to user_search_history (fire-and-forget, non-blocking).
   // search_type:'zip' is deliberate — it is a valid type that is NOT in the profile columnMap,
   // so a map keyword search accrues history WITHOUT polluting the user's alert keywords.
-  var _lastCap='';
-  function captureSearch(q){ q=(q||'').trim(); if(!q||q.toLowerCase()===_lastCap) return; _lastCap=q.toLowerCase();
+  // ONE map_search PER SUBMITTED SEARCH, WITH ITS RESULT COUNT (activation, 2026-11-14). It used to
+  // fire at submit time with no count, and the natural-language path (__applySearchFilters) fired
+  // nothing at all, so "first meaningful search" (a submitted search with results > 0) could not be
+  // measured. Now every submit (keyword or parsed intent) opens ONE pending search, deduped on the
+  // lowercased text as before, and it is emitted when the round it caused settles:
+  //   results = the round's match total, or null when unknown (a failed horizon, or no settled round
+  //   within 20 s). Never 0 for unknown. query (text) is still sent only for the keyword path, as before;
+  //   the intent path sends query_len only. filters ride along via _track's _mapState (unchanged).
+  // Dedupe is PER PATH (keyword vs intent): typing the same text as a keyword after it ran as an intent
+  // must still record __lastQuery and the user_search_history row, exactly as before this change.
+  // If a submit causes no new round within 300 ms (the filters did not change), the count reported is
+  // the last settled round's, which is what the user is looking at.
+  var _lastCap='', _pend=null, _pendT=0;
+  function _srNow(){ try{ return performance.now(); }catch(e){ return Date.now(); } }
+  function _emitSearch(n){ var p=_pend; if(!p) return; _pend=null; clearTimeout(_pendT);
+    var m={query_len:p.len, via:p.via, results:(typeof n==='number')?n:null};
+    if(p.query) m.query=p.query;
+    try{ if(window.__track) window.__track('tool_use','map_search',m); }catch(e){} }
+  function _waitResults(){ var p=_pend; if(!p) return; var el=_srNow()-p.t0, s=window.__searchRoundState;
+    if(el>=20000){ _emitSearch(null); return; }
+    if(el>=300 && s && s.gen>0 && !s.pendingDispatch && s.settledGen===s.gen){ _emitSearch(s.results); return; }
+    _pendT=setTimeout(_waitResults,250); }
+  function beginSearch(q,via){ q=(q||'').trim(); var k=via+'|'+q.toLowerCase(); if(!q||k===_lastCap) return false; _lastCap=k;
+    if(_pend) _emitSearch(null);   // a newer submit supersedes: the older one's count is unknown, never dropped
+    _pend={len:q.length, via:via, query:(via==='keyword')?q.slice(0,80):'', t0:_srNow()};
+    _pendT=setTimeout(_waitResults,300);
+    return true; }
+  function captureSearch(q){ q=(q||'').trim(); if(!beginSearch(q,'keyword')) return;
     // What people TYPE on a map — the gap between browsing and searching, which is the
     // whole premise of principle 01. The query text is stored; it is a market term, not PII.
-    try{ if(window.__track) window.__track('tool_use','map_search',{query:q.slice(0,80)}); }catch(e){}
+    // (map_search itself is emitted by beginSearch once the round settles, with its result count.)
     // Expose the live query so a cards_shown impression can say whether the feed the user
     // saw was browsed-into or searched-into. Those are different products (principle 01).
     try{ window.__lastQuery=q; }catch(e){}
@@ -10913,6 +10973,7 @@ const SEARCH_PANEL_JS = `<script>(function(){
   input.addEventListener('keydown',function(e){ if(e.key==='Enter'){ var q=(input.value||'').trim(); clearTimeout(acTimer); acSeq++; /* the last keystroke's suggestions must not reopen after the submit */ setTimeout(function(){ if(q){ pushRecent(q);
         var intent=null; try{ intent=parseSearchIntent(q); }catch(err){ intent=null; }
         if(intent && typeof window.__applySearchFilters==='function' && window.__applySearchFilters(intent)){
+          beginSearch(q,'intent'); // the natural-language path now emits map_search too (no query text)
           var zi=document.getElementById('zsearchInput'); if(zi)zi.value=(typeof window.__lastAppliedKeyword==='string'?window.__lastAppliedKeyword:intent.keyword); // reflect the ACTUAL applied keyword (Players keeps the agency word)
         } else { captureSearch(q); }
       } close(); },0); } if(e.key==='Escape'){ close(); input.blur(); } });
@@ -12834,7 +12895,7 @@ export async function GET(request: NextRequest) {
     // MARKET_FEEDBACK_JS precedes VIEWPORT_JS so window.__mf exists before the first fetch round reports to it.
     // ?tour=1 (from /live-demo): the presentation-only guided tour. Never on ?embed=.
     const tourJs = mapTourRequested(reqUrl.searchParams) ? MAP_TOUR_JS : '';
-    const bodyInject = MOBILE_HTML + DRAWER_HTML + ASK_MINDY_HTML + LOGIN_MODAL_HTML + DIBBS_FLAG_JS + WATCH_SCOPE_SCRIPT + MAP_DIALOG_SCRIPT + HIERARCHY_HORIZON_LIMIT_JS + PLAYERS_COPY_JS + LAYOUT_MOVE_JS + MARKET_FEEDBACK_JS + VIEWPORT_JS + DRAW_JS + SAVE_JS + DRAWER_JS + BOOT_VIEW_JS + SEARCH_PANEL_JS + SORT_EXTRA_JS + CARD_CHAT_FLAG_JS + SAFE_MARKDOWN_SCRIPT + ASK_MINDY_JS + LOGIN_MODAL_JS + ACCOUNT_MENU_JS + ZHEAD_HEIGHT_JS + CARD_TRACK_JS + MOBILE_JS + tourJs + '</body>';
+    const bodyInject = MOBILE_HTML + DRAWER_HTML + ASK_MINDY_HTML + LOGIN_MODAL_HTML + DIBBS_FLAG_JS + WATCH_SCOPE_SCRIPT + SET_ALIASES_SCRIPT + MAP_DIALOG_SCRIPT + HIERARCHY_HORIZON_LIMIT_JS + PLAYERS_COPY_JS + LAYOUT_MOVE_JS + MARKET_FEEDBACK_JS + VIEWPORT_JS + DRAW_JS + SAVE_JS + DRAWER_JS + BOOT_VIEW_JS + SEARCH_PANEL_JS + SORT_EXTRA_JS + CARD_CHAT_FLAG_JS + SAFE_MARKDOWN_SCRIPT + ASK_MINDY_JS + LOGIN_MODAL_JS + ACCOUNT_MENU_JS + ZHEAD_HEIGHT_JS + CARD_TRACK_JS + MOBILE_JS + tourJs + '</body>';
     html = html.replace('</body>', () => bodyInject);
     html = html.replace('__STATE_CENTROIDS__', () => JSON.stringify(STATE_CENTROIDS));
     // Code→name for the State picker (50 states + DC). Already a shared constant — the Filters
