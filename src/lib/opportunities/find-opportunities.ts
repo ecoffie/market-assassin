@@ -20,7 +20,7 @@ import { dedupeForecasts, type ForecastIdentityLike } from '@/lib/forecasts/fore
 import { classifySearchFailure } from './search-failure';
 import { recompeteRowAnnotations } from '@/lib/recompete/annotate';
 import { parseAwardLineage, NOT_ORDER_UNDER_VEHICLE_OR } from '@/lib/recompete/award-lineage';
-import { dedupeRecompeteRows, type DedupeableRecompeteRow } from '@/lib/recompete/dedupe-orders';
+import { dedupeRecompeteRows, recompeteNaturalKey, type DedupeableRecompeteRow } from '@/lib/recompete/dedupe-orders';
 import {
   interpretMarket,
   evidenceWhy,
@@ -223,6 +223,8 @@ export interface HorizonResult {
    * When matched_count exceeds window_size, rows beyond the window are reachable only by narrowing the query.
    */
   page?: { offset: number; limit: number; returned: number; window_size: number; has_more: boolean; next_offset: number | null };
+  /** Internal: fetch positions one page advances (when not the returned count). Removed before output. */
+  page_advance?: number;
   items: HorizonItem[];
   source: string;
   as_of: string | null;
@@ -1162,7 +1164,14 @@ async function queryComingBack(
       'contract_id,piid,incumbent_name,incumbent_uei,awarding_agency,awarding_sub_agency,naics_code,naics_description,psc_code,psc_description,description,potential_total_value,total_obligation,period_of_performance_current_end,place_of_performance_state,place_of_performance_city,set_aside_type,recompete_likelihood,map_lat,last_synced_at,contract_type';
 
     // MCP surface policy (unchanged): soonest-ending first; wider window only for related-market.
-    const baseCap = Math.max(limit + offset, related ? 200 : limit + offset);
+    // PAGING (Reviewer B, #2284): every page must come from the same ranking, whatever the offset.
+    //   - related-market / company-anchored: ONE fixed ranked window (200 / OPEN_FETCH_CAP), ranked once
+    //     and sliced, like Open and Coming soon. The window never grows with the offset.
+    //   - ordinary: a page is the rows at fetch positions [offset, offset + limit) in end-date order,
+    //     ranked WITHIN that page. Page 1 is exactly the pre-paging output (fetch `limit`, rank), later
+    //     pages never re-rank earlier rows, and next_offset advances by `limit` fetch positions.
+    const pageLocal = !related && !p.basePlan;
+    const baseCap = related ? 200 : pageLocal ? limit + offset : limit;
     // Company-anchored: registered codes can admit hundreds of rows ahead of the text matches in
     // end-date order, so the anchored window is wider (OPEN_FETCH_CAP) and the base plan is unioned.
     const fetchCap = p.basePlan ? Math.max(baseCap, OPEN_FETCH_CAP) : baseCap;
@@ -1234,7 +1243,21 @@ async function queryComingBack(
       const sa = scores.get(a.row); const sb2 = scores.get(b.row);
       return (sb2?.breadth ?? 0) - (sa?.breadth ?? 0) || a.i - b.i; // then soonest end (fetch order)
     });
-    const sliced = classified.slice(offset, offset + limit);
+    let sliced: typeof classified;
+    let pageAdvance: number | undefined;
+    if (pageLocal) {
+      // Fetch position of each award: its FIRST row in the SQL order (a collapsed twin keeps its first slot).
+      const pos = new Map<string, number>();
+      ((data || []) as Array<Record<string, unknown>>).forEach((r, j) => {
+        const k = recompeteNaturalKey(r as DedupeableRecompeteRow) ?? `id:${String(r.contract_id)}`;
+        if (!pos.has(k)) pos.set(k, j);
+      });
+      const posOf = (r: Record<string, unknown>) => pos.get(recompeteNaturalKey(r as DedupeableRecompeteRow) ?? `id:${String(r.contract_id)}`) ?? Infinity;
+      sliced = classified.filter((c) => { const j = posOf(c.row); return j >= offset && j < offset + limit; });
+      pageAdvance = limit;
+    } else {
+      sliced = classified.slice(offset, offset + limit);
+    }
 
     // Empty only when nothing was ranked. A page past the end of a non-empty window is grounded with no
     // rows (see page.has_more), never "no matching recompetes".
@@ -1328,7 +1351,9 @@ async function queryComingBack(
       // Row count minus duplicate-id rows collapsed in the fetched window (never below the true distinct count).
       matched_count: count == null ? null : Math.max(count - duplicatesCollapsed, items.length),
       returned_count: items.length,
-      window_size: classified.length,
+      // Ordinary shape: paging runs over fetch positions, so the window is every matching standalone row.
+      window_size: pageLocal ? (count ?? (data || []).length) : classified.length,
+      ...(pageAdvance !== undefined ? { page_advance: pageAdvance } : {}),
       items,
       source,
       as_of: asOf,
@@ -1812,9 +1837,12 @@ export async function findOpportunities(
         ? await queryComingBack(client, interpreted, limit, deps.competitionLookup === undefined ? usaspendingCompetitionLookup : deps.competitionLookup, offset)
         : await queryComingSoon(client, interpreted, limit, offset);
     if (typeof h.window_size === 'number') {
-      const hasMore = offset + h.items.length < h.window_size;
-      h.page = { offset, limit, returned: h.items.length, window_size: h.window_size, has_more: hasMore, next_offset: hasMore ? offset + h.items.length : null };
+      // A horizon that pages by fetch position (Coming back, ordinary shape) says how far a page advances.
+      const advance = h.page_advance ?? h.items.length;
+      const hasMore = offset + advance < h.window_size;
+      h.page = { offset, limit, returned: h.items.length, window_size: h.window_size, has_more: hasMore, next_offset: hasMore ? offset + advance : null };
     }
+    delete h.page_advance;
     return annotateHorizon(key, h, interpreted);
   };
 

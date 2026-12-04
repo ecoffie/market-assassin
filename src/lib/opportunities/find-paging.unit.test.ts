@@ -116,7 +116,7 @@ describe('offset_per_horizon pages each horizon inside its ranked window', () =>
 });
 
 describe('the SQL fetch supports stable paging', () => {
-  it('orders with an id tie-break and fetches at least offset + limit rows', async () => {
+  it('orders with an id tie-break; Open and Coming soon fetch at least offset + limit rows', async () => {
     const calls: Call[] = [];
     await run({ limit_per_horizon: 25, offset_per_horizon: 400 }, calls);
     const orders = (table: string) => calls.filter((c) => c.table === table).flatMap((c) => c.ops.filter(([m]) => m === 'order').map(([, a]) => String(a[0])));
@@ -124,8 +124,11 @@ describe('the SQL fetch supports stable paging', () => {
     expect(orders('sam_opportunities')).toEqual(expect.arrayContaining(['response_deadline', 'notice_id']));
     expect(orders('recompete_opportunities')).toEqual(expect.arrayContaining(['period_of_performance_current_end', 'contract_id']));
     expect(orders('agency_forecasts')).toContain('id');
-    for (const t of ['sam_opportunities', 'recompete_opportunities', 'agency_forecasts']) {
+    for (const t of ['sam_opportunities', 'agency_forecasts']) {
       expect(Math.max(...limits(t))).toBeGreaterThanOrEqual(425);
     }
+    // Coming back for a related-market query ranks ONE fixed window (Reviewer B, #2284): it never grows
+    // with the offset, so every page comes from the same ranking.
+    expect(Math.max(...limits('recompete_opportunities'))).toBe(200);
   });
 });
