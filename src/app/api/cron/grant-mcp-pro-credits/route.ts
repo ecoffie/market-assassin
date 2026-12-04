@@ -14,6 +14,10 @@
  * here (they get a ONE-TIME 200 via scripts/grant-member-mcp-credits.ts, not a monthly grant).
  * Idempotent per month via applyCreditOnce(key='pro:<email>:<YYYY-MM>').
  *
+ * Mindy Day annual promo (src/lib/billing/mindy-day-annual-promo.ts): an annual Pro/Team
+ * plan bought Nov 28 – Dec 5 2026 gets 2x its allowance every month of its first paid year.
+ * Same key, so a month already granted at 1x is never topped up or granted again.
+ *
  * RUNS DAILY, not just on the 1st. On the 1st it is the scheduled monthly grant;
  * every other day it is a SELF-HEAL pass that costs nothing when healthy (the
  * idempotency key makes it a no-op) and catches anyone the purchase-time grant
@@ -22,10 +26,13 @@
  * on 2026-07-30 for exactly that reason. A mid-cycle heal fires a Slack alert,
  * because a heal means the purchase path missed someone.
  */
+import { teamSeatPlanForPriceId } from '@/lib/billing/team-seat-plans';
+import { promoMultiplier, type PromoSubscription } from '@/lib/billing/mindy-day-annual-promo';
 import { NextRequest, NextResponse } from 'next/server';
 import Stripe from 'stripe';
 import { applyCreditOnce } from '@/lib/mcp/credits';
 import { activeSponsorEntitlements, topUpToCeiling } from '@/lib/mcp/sponsor-entitlements';
+import { listActivePrepaidEntitlements, catchUpPrepaidMonths, dueMonths, monthlyGrantKey, accessDate, accessIsLive, type PrepaidEntitlement } from '@/lib/mcp/prepaid-entitlements';
 import { collectCreditHealth, claimAlertOnce } from '@/lib/mcp/credit-health';
 import { PRO_MONTHLY_CREDITS, TEAM_MONTHLY_CREDITS, INTERNAL_MONTHLY_CREDITS } from '@/lib/mcp/packages';
 import { INTERNAL_TEAM_EMAILS } from '@/lib/api-auth';
@@ -33,9 +40,10 @@ import { ADVOCATE_ACCOUNTS } from '@/lib/mindy/advocate-accounts';
 import { proAllowanceDecision } from '@/lib/mcp/pro-allowance';
 import { sendOpsAlert } from '@/lib/ops-alert';
 import {
-  listPooledOrgsBySubscription, replenishPool, routeSubscriptionGrants, isPoolSchemaMissing,
+  listPooledOrgsBySubscription, replenishPool, routeSubscriptionGrants, isPoolSchemaMissing, promoPoolCeiling,
   type PooledOrg,
 } from '@/lib/mcp/team-pools';
+import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -44,7 +52,7 @@ export const maxDuration = 120;
 // App-tier subscription price amounts (cents). MCP subs ($99/$249/$999) are NOT here — they
 // get MCP credits via the MCP subscription webhook, not this grant.
 const PRO_AMOUNTS = new Set([14900, 149000, 4900]);   // Pro $149/mo · $1,490/yr · $49 grandfathered
-const TEAM_AMOUNTS = new Set([49900, 499000]);         // Team $499/mo · $4,990/yr
+const TEAM_AMOUNTS = new Set([49900, 499000, 402700]);         // Team $499/mo · $4,990/yr · $4,027/yr (current annual)
 
 const INTERNAL_TEAM = Array.from(new Set(
   [...INTERNAL_TEAM_EMAILS, 'branden@govcongiants.com', 'eric@govcongiants.com'].map((e) => e.toLowerCase().trim()),
@@ -52,7 +60,7 @@ const INTERNAL_TEAM = Array.from(new Set(
 const ADVOCATES = Array.from(new Set(ADVOCATE_ACCOUNTS.map((a) => a.email.toLowerCase().trim())))
   .filter((e) => !INTERNAL_TEAM.includes(e));
 
-type Group = 'internal' | 'advocate' | 'pro-sub' | 'team-sub' | 'sponsored';
+type Group = 'internal' | 'advocate' | 'pro-sub' | 'team-sub' | 'sponsored' | 'prepaid';
 
 // `mode` decides HOW the amount is applied, and the two are not interchangeable:
 //   'add'    — grant the full amount on top of whatever is there (paid/comp allowances)
@@ -67,10 +75,15 @@ type Candidate = { email: string; amount: number; group: Group; subscriptionId?:
 
 /** Enumerate ACTIVE Stripe subscriptions → paying Pro/Team subscribers. Surfaces (never swallows)
  *  a Stripe failure so a monthly run that couldn't read subs is flagged, not silently a no-op. */
-async function activeSubscribers(): Promise<{ subs: Candidate[]; activeIds: Set<string>; error: string | null }> {
+async function activeSubscribers(): Promise<{
+  subs: Candidate[]; activeIds: Set<string>; promoBySub: Map<string, number>; error: string | null;
+}> {
   const key = process.env.STRIPE_SECRET_KEY;
   const activeIds = new Set<string>();
-  if (!key) return { subs: [], activeIds, error: 'STRIPE_SECRET_KEY missing' };
+  // Mindy Day annual promo multiplier per subscription (only entries > 1). Read by the pool
+  // loop, which only has the PooledOrg, not the subscription.
+  const promoBySub = new Map<string, number>();
+  if (!key) return { subs: [], activeIds, promoBySub, error: 'STRIPE_SECRET_KEY missing' };
   const stripe = new Stripe(key);
   const subs: Candidate[] = [];
   try {
@@ -78,20 +91,28 @@ async function activeSubscribers(): Promise<{ subs: Candidate[]; activeIds: Set<
       // EVERY active subscription id is recorded: a pooled org can sit on ANY plan
       // (Team, or a multi-seat MCP plan like Growth), not only the app tiers below.
       activeIds.add(s.id);
+      // Mindy Day annual promo (src/lib/billing/mindy-day-annual-promo.ts): an annual plan
+      // bought Nov 28 – Dec 5 2026 gets 2x its allowance for its first paid year. It only
+      // multiplies the amount below; the audience and the monthly key are unchanged.
+      const mult = promoMultiplier(s as unknown as PromoSubscription);
+      if (mult > 1) promoBySub.set(s.id, mult);
       const amt = s.items.data[0]?.price?.unit_amount ?? 0;
+      // Team by seats: matched by price id (its amounts collide with credit plans), seats x 1,500.
+      const seat = s.items.data.map((i) => teamSeatPlanForPriceId(i.price?.id)).find(Boolean) ?? null;
       const cust = s.customer;
       const email = (cust && typeof cust !== 'string' && !cust.deleted ? cust.email : null)?.toLowerCase();
       if (!email) continue;
-      if (PRO_AMOUNTS.has(amt)) subs.push({ email, amount: PRO_MONTHLY_CREDITS, group: 'pro-sub', subscriptionId: s.id });
+      if (seat) subs.push({ email, amount: seat.plan.credits * mult, group: 'team-sub', subscriptionId: s.id });
+      else if (PRO_AMOUNTS.has(amt)) subs.push({ email, amount: PRO_MONTHLY_CREDITS * mult, group: 'pro-sub', subscriptionId: s.id });
       // A Team subscription whose organization is provisioned for pooling replenishes
       // its POOL instead (routeSubscriptionGrants below). Until it is provisioned, the
       // allowance still lands on the billing contact's personal balance, as before.
-      else if (TEAM_AMOUNTS.has(amt)) subs.push({ email, amount: TEAM_MONTHLY_CREDITS, group: 'team-sub', subscriptionId: s.id });
+      else if (TEAM_AMOUNTS.has(amt)) subs.push({ email, amount: TEAM_MONTHLY_CREDITS * mult, group: 'team-sub', subscriptionId: s.id });
     }
   } catch (e) {
-    return { subs, activeIds, error: (e as Error).message || 'stripe subscription enumeration failed' };
+    return { subs, activeIds, promoBySub, error: (e as Error).message || 'stripe subscription enumeration failed' };
   }
-  return { subs, activeIds, error: null };
+  return { subs, activeIds, promoBySub, error: null };
 }
 
 /**
@@ -111,10 +132,11 @@ async function pooledOrgs(): Promise<{ bySub: Map<string, PooledOrg>; poolMode: 
 }
 
 /** Resolve final per-email targets (dedupe; keep the highest amount when an email matches twice). */
-async function buildTargets(): Promise<{
-  targets: Target[]; pools: PooledOrg[]; subError: string | null; sponsorError: string | null;
+async function buildTargets(month: string): Promise<{
+  targets: Target[]; pools: PooledOrg[]; promoBySub: Map<string, number>; subError: string | null; sponsorError: string | null;
   poolError: string | null; poolMode: 'active' | 'legacy';
   proSuppressed: { email: string; reason: string; detail: string }[];
+  prepaid: PrepaidEntitlement[]; prepaidError: string | null;
 }> {
   const proSuppressed: { email: string; reason: string; detail: string }[] = [];
   const byEmail = new Map<string, Target>();
@@ -129,7 +151,7 @@ async function buildTargets(): Promise<{
   };
   for (const email of INTERNAL_TEAM) consider(email, INTERNAL_MONTHLY_CREDITS, 'internal');
   for (const email of ADVOCATES) consider(email, PRO_MONTHLY_CREDITS, 'advocate');
-  const { subs, activeIds, error } = await activeSubscribers();
+  const { subs, activeIds, promoBySub, error } = await activeSubscribers();
   const { bySub, poolMode, poolError } = await pooledOrgs();
   const routed = routeSubscriptionGrants(
     subs.map((s) => ({ email: s.email, amount: s.amount, group: s.group, subscriptionId: s.subscriptionId ?? '' })),
@@ -152,12 +174,25 @@ async function buildTargets(): Promise<{
   // sponsorship stands until its own expiry — both follow from taking the higher amount.
   const { entitlements, error: sponsorError } = await activeSponsorEntitlements();
   for (const ent of entitlements) consider(ent.userEmail, ent.monthlyAllowance, 'sponsored', 'topup');
-  return { targets: [...byEmail.values()], pools: routed.pools, subError: error, sponsorError, poolError, poolMode, proSuppressed };
+  // Prepaid (off-Stripe) Pro: same allowance semantics as a Pro subscription, dated. Only
+  // entitlements whose window covers THIS month (and whose access is live) join the
+  // audience; past months whose grant was missed are released by catchUpPrepaidMonths()
+  // in the handler, also only while access is live. The Team-supersedes-Pro check
+  // applies exactly as it does to a Stripe Pro subscriber.
+  const { entitlements: prepaidAll, error: prepaidError } = await listActivePrepaidEntitlements(month);
+  const prepaid: PrepaidEntitlement[] = [];
+  for (const ent of prepaidAll) {
+    const d = await proAllowanceDecision(ent.userEmail);
+    if (!d.grant) { proSuppressed.push({ email: ent.userEmail, reason: d.reason, detail: d.detail }); continue; }
+    prepaid.push(ent);
+    if (dueMonths(ent, month).includes(month) && accessIsLive(ent, accessDate())) consider(ent.userEmail, ent.monthlyCredits, 'prepaid');
+  }
+  return { targets: [...byEmail.values()], pools: routed.pools, promoBySub, subError: error, sponsorError, poolError, poolMode, proSuppressed, prepaid, prepaidError };
 }
 
 export async function GET(request: NextRequest) {
-  const isVercelCron = request.headers.get('x-vercel-cron') === '1';
-  const hasSecret = request.headers.get('authorization') === `Bearer ${process.env.CRON_SECRET}`;
+  const isVercelCron = hasValidCronSecret(request);
+  const hasSecret = hasValidCronSecret(request);
   const isAdmin = request.nextUrl.searchParams.get('password') === process.env.ADMIN_PASSWORD;
   if (!isVercelCron && !hasSecret && !isAdmin) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
@@ -170,7 +205,7 @@ export async function GET(request: NextRequest) {
   // granted). On any other day it is the DAILY SELF-HEAL pass: idempotent by the
   // same pro:<email>:<YYYY-MM> key, so it grants only whoever upstream missed.
   const isMonthStart = now.getUTCDate() === 1;
-  const { targets, pools, subError, sponsorError, poolError, poolMode, proSuppressed } = await buildTargets();
+  const { targets, pools, promoBySub, subError, sponsorError, poolError, poolMode, proSuppressed, prepaid, prepaidError } = await buildTargets(month);
   // An account whose billing context could not be established got NO Pro grant this run.
   // That is a deferral (the daily self-heal retries), but it must be loud, never silent.
   const proDeferred = proSuppressed.filter((p) => p.reason === 'payer_unresolved');
@@ -182,6 +217,12 @@ export async function GET(request: NextRequest) {
       proSuppressed,
       pools: pools.map((p) => ({ orgId: p.orgId, name: p.name, seatLimit: p.seatLimit, monthlyCredits: p.monthlyCredits })),
       rates: { pro: PRO_MONTHLY_CREDITS, team: TEAM_MONTHLY_CREDITS, internal: INTERNAL_MONTHLY_CREDITS },
+      mindyDayPromoSubscriptions: [...promoBySub.keys()],
+      prepaidError,
+      prepaid: prepaid.map((p) => ({
+        email: p.userEmail, monthlyCredits: p.monthlyCredits, firstMonth: p.firstMonth, lastMonth: p.lastMonth,
+        accessEndsOn: p.accessEndsOn, dueThrough: dueMonths(p, month),
+      })),
       targets: targets.map((t) => ({ email: t.email, amount: t.amount, group: t.group, mode: t.mode })),
     });
   }
@@ -197,7 +238,7 @@ export async function GET(request: NextRequest) {
     try {
       // ONE key per account per month regardless of source — the no-stacking rule
       // enforced at the write, not just in the resolver above.
-      const key = `pro:${email}:${month}`;
+      const key = monthlyGrantKey(email, month);
       // Comp allowances (internal team, advocates) are not a customer funding event, so they
       // carry their own reason and never reset the ChatGPT auto-recharge attribution window
       // (owner decision 2026-10-03). Paid Pro/Team subscribers keep `pro_monthly`.
@@ -215,12 +256,20 @@ export async function GET(request: NextRequest) {
         // something upstream missed them — the purchase webhook didn't fire, or they
         // subscribed mid-cycle before that path existed. Worth naming, not just
         // counting: this is the case that left 9 paying subs at zero in Jul 2026.
-        if (!isMonthStart && (group === 'pro-sub' || group === 'team-sub')) healed.push(email);
+        if (!isMonthStart && (group === 'pro-sub' || group === 'team-sub' || group === 'prepaid')) healed.push(email);
       } else alreadyHad++;
     } catch (err) {
       errors.push(`${email}: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
+
+  // ── Prepaid catch-up: months inside a prepaid window that NO path claimed (the job was
+  // down across a month boundary). Each is claimed under the same monthly key, so a month
+  // granted here can never be granted again by this job, a retry, or a Stripe sub. Only
+  // while access is live: after it expires a missed grant is forfeited (reported below).
+  const prepaidCatchUp = await catchUpPrepaidMonths(prepaid, month, accessDate(now));
+  for (const g of prepaidCatchUp.granted) healed.push(`${g.email} (${g.month})`);
+  errors.push(...prepaidCatchUp.errors);
 
   // ── Pool replenishment: one top-up per pooled org per month (idempotent per month +
   // allowance; never stacked, never refilled by spending). Annual pooled plans land here
@@ -228,7 +277,11 @@ export async function GET(request: NextRequest) {
   let poolsReplenished = 0, poolsAlreadyFull = 0, poolCreditsGranted = 0;
   for (const org of pools) {
     try {
-      const r = await replenishPool(org, month);
+      // Mindy Day promo: double the pool's allowance, but never top up a month already
+      // replenished at the normal allowance (promoPoolCeiling explains why).
+      const mult = promoBySub.get(org.subscriptionId) ?? 1;
+      const ceiling = mult > 1 ? await promoPoolCeiling(org, month, mult) : org.monthlyCredits;
+      const r = await replenishPool(ceiling === org.monthlyCredits ? org : { ...org, monthlyCredits: ceiling }, month);
       if (r.applied && r.granted > 0) { poolsReplenished++; poolCreditsGranted += r.granted; }
       else poolsAlreadyFull++;
     } catch (err) {
@@ -246,12 +299,15 @@ export async function GET(request: NextRequest) {
   const tooSmall = targets.length < INTERNAL_TEAM.length;
   // A failed sponsor read is an anomaly for the same reason a failed Stripe read is: it
   // silently drops a whole audience from the grant while the run still reports success.
-  const anomaly = Boolean(subError) || Boolean(sponsorError) || Boolean(poolError) || proDeferred.length > 0 || errors.length > 0 || nothingHappened || tooSmall;
+  const anomaly = Boolean(subError) || Boolean(sponsorError) || Boolean(prepaidError) || Boolean(poolError) || proDeferred.length > 0 || errors.length > 0 || nothingHappened || tooSmall;
 
   const summary = {
     month, audience: targets.length, byGroup, granted, alreadyHad, subError, sponsorError,
     sponsoredSatisfied,
+    prepaidError, prepaidEntitlements: prepaid.length,
+    prepaidCatchUp: { granted: prepaidCatchUp.granted, alreadyClaimed: prepaidCatchUp.alreadyClaimed, forfeited: prepaidCatchUp.forfeited },
     poolMode, poolError, pools: pools.length, poolsReplenished, poolsAlreadyFull, poolCreditsGranted,
+    mindyDayPromoSubscriptions: promoBySub.size,
     proSuppressed,
     errors: errors.slice(0, 10),
     mode: isMonthStart ? 'monthly-grant' : 'daily-self-heal',

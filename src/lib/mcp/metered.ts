@@ -8,15 +8,19 @@
  *   3. success → atomic debit; failure → debit 0
  * Every outcome writes a mcp_call_log row. Free tools (get_balance) skip billing.
  */
+import { isApprovedAmbassador } from '@/lib/ambassadors/store';
 import { creditsFor, isMcpTool, isProprietaryTool, PROPRIETARY_TOOLS, runMcpTool, type McpToolContext } from './tool-registry';
 import { getBalance, debitCredits, logCall, type CallStatus } from './credits';
+import { isFreeDocumentContinuation } from './doc-continuation';
 import { resolvePayer, debitResolvedPayer, isChargeable, getPoolBalance, type PayerResolution } from './payer';
+import { alertDebitFailed } from './debit-failure-alert';
 import { recordSearchAxes } from '@/lib/search-history';
 import { AUTORECHARGE_SIGNAL_FLOOR } from './autorecharge';
 import { mcpFlags } from './flags';
 import { isProTool, isProForMcp } from './entitlements';
 import { evaluateExtractionGuard } from './extraction-guard';
-import { classifyBillingOutcome, isBillable, preflightPaidInput } from './credit-integrity';
+import { classifyBillingOutcome, creditsForOutcome, isBillable, preflightPaidInput } from './credit-integrity';
+import type { UnrecognizedParam } from './unknown-params';
 import { blockedOutcome, classifyCallOutcome, errorOutcome } from './call-outcome';
 import { recordPaywallAttempt, paywallMessage, RESUME_BASE } from './paywall';
 import {
@@ -25,6 +29,7 @@ import {
   type CommercialRefusal,
 } from './commercial-refusal';
 import { neutralInsufficientCreditsMessage, NEUTRAL_REQUIRES_PRO_MESSAGE } from './chatgpt-refusals';
+import { shadowEntitlement } from '@/lib/entitlements/shadow';
 
 export interface MeteredContext extends McpToolContext {
   /** The verified key id, for the call log / ledger attribution. */
@@ -37,6 +42,8 @@ export interface MeteredContext extends McpToolContext {
    * continue_url. Owner decision 2, tasks/chatgpt-plugin-path-a.md.
    */
   channel?: 'chatgpt';
+  /** Argument names the transport received that the tool does not declare (never passed to it). */
+  unrecognizedParams?: readonly UnrecognizedParam[];
 }
 
 export type MeteredError = {
@@ -66,11 +73,17 @@ export async function runMeteredTool(
     return { ok: false, error: { code: 'unknown_tool', message: `Unknown tool: ${name}` }, creditsCharged: 0 };
   }
 
-  const cost = creditsFor(name);
+  // Per-call price, decided before anything runs: equal to the tool's credit price except
+  //   - a verified get_solicitation_documents continuation, which is free (doc-continuation.ts), and
+  //   - an APPROVED Mindy Ambassador (owner decision 2026-11-12: "free Pro, truly unlimited").
+  //     Their calls run and are logged like anyone's, with 0 credits charged. Approval lives in the
+  //     `ambassadors` table (src/lib/ambassadors/store.ts); a read error bills normally.
+  const ambassador = await isApprovedAmbassador(ctx.userEmail);
+  const cost = ambassador || isFreeDocumentContinuation(name, args, ctx.userEmail) ? 0 : creditsFor(name);
 
   // Credit integrity — refuse a call that cannot perform its paid job BEFORE anything
   // else (tier gate, paywall capture, payer lookup): an invalid request is not a sale.
-  const rejection = preflightPaidInput(name, args);
+  const rejection = preflightPaidInput(name, args, ctx.unrecognizedParams);
   if (rejection) {
     await logCall({ userEmail: ctx.userEmail, toolName: name, status: 'rejected_invalid_input', creditsCharged: 0, apiKeyId: ctx.apiKeyId, channel: ctx.channel, outcome: blockedOutcome('invalid_input') });
     return { ok: false, error: { code: rejection.code, message: rejection.message }, creditsCharged: 0 };
@@ -82,6 +95,7 @@ export async function runMeteredTool(
   // The `gated` log row is the upsell queue (who hit the wall = who to convert).
   if (mcpFlags.enforceTiers && isProTool(name)) {
     const pro = await isProForMcp(ctx.userEmail);
+    shadowEntitlement({ route: `mcp/${name}`, capability: 'mcp.playbook', email: ctx.userEmail, identityVerified: true, currentAllow: pro });
     if (!pro) {
       await logCall({ userEmail: ctx.userEmail, toolName: name, status: 'gated', creditsCharged: 0, apiKeyId: ctx.apiKeyId, channel: ctx.channel, outcome: blockedOutcome('requires_pro') });
       // ChatGPT channel: no saved purchase retry, no purchase copy.
@@ -292,7 +306,8 @@ export async function runMeteredTool(
   // `_meta.billing_outcome` (e.g. market-report `measurement_failure`, which can be
   // grounded on optional sections while the REQUIRED measurement failed). Nothing has
   // been debited yet, so a non-billable outcome is simply never charged — no refund.
-  if (!isBillable(classifyBillingOutcome(result))) {
+  const billingOutcome = classifyBillingOutcome(result);
+  if (!isBillable(billingOutcome)) {
     await logCall({ userEmail: ctx.userEmail, toolName: name, status: 'uncharged', creditsCharged: 0, latencyMs, apiKeyId: ctx.apiKeyId, channel: ctx.channel, outcome: telemetry });
     // Report the balance of the payer that WOULD have paid — a pooled member's personal
     // balance is not the number that governs their calls.
@@ -301,9 +316,20 @@ export async function runMeteredTool(
   }
 
   // 3) Priced tool → debit the RESOLVED payer on success (atomic).
-  // With zero pools this is byte-for-byte the previous `debitCredits` call.
-  const debit = await debitResolvedPayer(
-    ctx.userEmail, cost,
+  // With zero pools this is byte-for-byte the previous `debitCredits` call. `charge` equals
+  // `cost` except for a `billable_candidate` outcome, which bills the tool's reduced price
+  // (CANDIDATE_CREDITS — e.g. capability_market_match 10 instead of 50).
+  const charge = creditsForOutcome(name, billingOutcome, cost);
+  // A failed DEBIT must not discard a result that already exists. If the RPC errors
+  // (timeout, connection reset) the result is delivered, nothing is claimed as charged,
+  // and the row is logged `uncharged` + error_code `debit_failed` so it can be
+  // reconciled against mcp_credit_ledger (the RPC may have committed before the error;
+  // the ledger is the source of truth for that). Without this the exception escaped,
+  // the customer lost the finished result, and a retry re-ran the upstream work.
+  let debit: Awaited<ReturnType<typeof debitResolvedPayer>>;
+  try {
+    debit = await debitResolvedPayer(
+    ctx.userEmail, charge,
     // ChatGPT-originated personal debits are ATTRIBUTED (p_channel) so auto-recharge can
     // exclude them: a balance ChatGPT drained must never charge the user's card. Only the
     // 'chatgpt' channel adds the key — the Claude path's meta is unchanged.
@@ -315,12 +341,20 @@ export async function runMeteredTool(
     },
     payer,
   );
+  } catch (err) {
+    console.error('[mcp/metered] debit failed after tool success:', name, err instanceof Error ? err.message : err);
+    // A debit outage would otherwise make every paid call free with no signal (Reviewer A, #1972): post a deduped ops
+    // alert (one per tool per hour) so it is seen and reconciled. Never throws; bounded so the result is not held up.
+    await alertDebitFailed({ toolName: name, error: err instanceof Error ? err.message : String(err), charge, payer: payer.kind, channel: ctx.channel ?? null });
+    await logCall({ userEmail: ctx.userEmail, toolName: name, status: 'uncharged', creditsCharged: 0, latencyMs, apiKeyId: ctx.apiKeyId, channel: ctx.channel, outcome: { ...telemetry, errorCode: 'debit_failed' } });
+    return { ok: true, result, creditsCharged: 0, balance: null, needsRecharge: false, funding: poolFunding(payer) };
+  }
   // Auto-recharge is a PERSONAL card mandate. A low POOL must never trigger it: that
   // would charge an individual's card for their employer's shared allowance.
   const recharge = (bal: number) => debit.payer === 'personal' && bal < AUTORECHARGE_SIGNAL_FLOOR;
   if (debit.ok) {
-    await logCall({ userEmail: ctx.userEmail, toolName: name, status: 'success', creditsCharged: cost, latencyMs, apiKeyId: ctx.apiKeyId, channel: ctx.channel, outcome: telemetry });
-    return { ok: true, result, creditsCharged: cost, balance: debit.newBalance, needsRecharge: recharge(debit.newBalance), funding: poolFunding(payer) };
+    await logCall({ userEmail: ctx.userEmail, toolName: name, status: 'success', creditsCharged: charge, latencyMs, apiKeyId: ctx.apiKeyId, channel: ctx.channel, outcome: telemetry });
+    return { ok: true, result, creditsCharged: charge, balance: debit.newBalance, needsRecharge: recharge(debit.newBalance), funding: poolFunding(payer) };
   }
 
   // Edge race: balance dropped below cost between pre-check and debit (concurrent

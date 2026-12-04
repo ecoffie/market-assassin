@@ -23,6 +23,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { logEngagement, EventTypes } from '@/lib/engagement';
 import { requireMIAuthSession } from '@/lib/two-factor-session';
+import { isProEmail, proRequiredResponse } from '@/lib/access/require-pro';
 import { logToolError, ToolNames, AIProviders, classifyError } from '@/lib/tool-errors';
 import { generateV2Draft } from '@/lib/proposal/v2';
 import { generateMultiPassSection, MULTIPASS_ENABLED } from '@/lib/proposal/multi-pass';
@@ -31,6 +32,7 @@ import type { SectionType } from '@/lib/proposal/types';
 import { archiveContent } from '@/lib/archive/persist';
 import type { ComplianceReq } from '@/lib/proposal/section-alignment';
 import { resolveActiveWorkspace, clientNotificationEmail } from '@/lib/app/workspace';
+import { shadowEntitlement } from '@/lib/entitlements/shadow';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -123,6 +125,9 @@ export async function POST(request: NextRequest) {
 
   const authSession = requireMIAuthSession(request, email);
   if (!authSession.ok) return authSession.response;
+  // The proposal workspace is a Pro feature (owner decision 2026-11-13).
+  if (!(await isProEmail(authSession.session.email))) return proRequiredResponse();
+  shadowEntitlement({ route: 'app/proposal/draft POST', capability: 'proposal.build', email: email, identityVerified: true, currentAllow: true });
 
   // Coach Mode: when drafting as a client, the vault weave (RAG retrieval) and the
   // archived output must both belong to the CLIENT — otherwise the draft is grounded

@@ -17,12 +17,14 @@
  * SERP), and FAQPage (mirrors the visible FAQ for rich results).
  */
 import type { Metadata } from 'next';
+import { siteShareImages } from '@/lib/seo/share-image';
 import Link from 'next/link';
+import { forecastsLabel } from '@/lib/marketing-stats';
 
 export const metadata: Metadata = {
   title: 'GovWin Alternative [2026] — Federal Market Intelligence for Small Business | Mindy',
   description:
-    'Mindy is the small business alternative to Deltek GovWin: $149/mo vs $15K-$50K/yr, 3-minute signup, no sales call. Same opportunities, recompetes, and forecasts.',
+    'Mindy is the small business alternative to Deltek GovWin: $149/mo vs $15K-$50K/yr, self-serve signup, no sales call. Same opportunities, recompetes, and forecasts.',
   alternates: {
     canonical: 'https://getmindy.ai/compare/govwin',
   },
@@ -37,9 +39,10 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'GovWin Alternative for Small Business — Mindy at $149/mo',
     description:
-      'Same federal market intelligence as GovWin (opportunities, recompetes, forecasts) at 1% of the price. No sales call, no annual contract.',
+      'Same federal market intelligence as GovWin (opportunities, recompetes, forecasts) at a small-business price. No sales call, no annual contract.',
     type: 'website',
     url: 'https://getmindy.ai/compare/govwin',
+    images: siteShareImages(),
   },
 };
 
@@ -49,13 +52,13 @@ export const metadata: Metadata = {
 const comparisonRows = [
   {
     feature: 'Starting Price',
-    mindy: '$0 (Free) / $149/mo (Pro)',
+    mindy: '$149/mo (Pro), 14-day free trial',
     govwin: '$15,000–$50,000+/yr',
     winner: 'mindy' as const,
   },
   {
     feature: 'Setup Time',
-    mindy: '3 minutes — sign up, get briefing',
+    mindy: 'Self-serve — sign up, get briefing',
     govwin: 'Weeks of onboarding + analyst calls',
     winner: 'mindy' as const,
   },
@@ -85,7 +88,7 @@ const comparisonRows = [
   },
   {
     feature: 'Recompete Intelligence',
-    mindy: 'Flags expiring contracts 12 months out',
+    mindy: 'Flags expiring contracts before they recompete',
     govwin: 'Recompete tracking included',
     winner: 'tie' as const,
   },
@@ -97,7 +100,7 @@ const comparisonRows = [
   },
   {
     feature: 'Forecast Intelligence',
-    mindy: '33,000+ agency forecasts aggregated',
+    mindy: `${forecastsLabel} agency forecasts aggregated`,
     govwin: 'IQ pipeline + forecast database',
     winner: 'tie' as const,
   },
@@ -147,15 +150,15 @@ const faqs = [
   },
   {
     q: 'What if I outgrow Mindy?',
-    a: "Honest answer: if you scale into a 50+ person BD org with a dedicated capture team and you're chasing $50M+ contracts where a single bad bid kills your year, GovWin (or a similar enterprise platform) probably belongs in your stack. We'll be the first to tell you. Until then, Mindy gives you 90% of the intelligence at 1% of the cost.",
+    a: "Honest answer: if you scale into a 50+ person BD org with a dedicated capture team and you're chasing $50M+ contracts where a single bad bid kills your year, GovWin (or a similar enterprise platform) probably belongs in your stack. We'll be the first to tell you. Until then, Mindy gives you the core intelligence at a fraction of the cost.",
   },
   {
     q: 'Do I need to talk to sales to sign up?',
-    a: "No. Pick a plan, enter a card (or start free), and your first briefing lands in your inbox the next morning. The whole point of Mindy is removing the enterprise sales friction that keeps small businesses locked out of professional market intelligence.",
+    a: "No. Pick a plan, enter a card (no charge for 14 days), and your first briefing lands in your inbox the next morning. The whole point of Mindy is removing the enterprise sales friction that keeps small businesses locked out of professional market intelligence.",
   },
   {
     q: 'Is there a free trial?',
-    a: 'Better — there\'s a permanent free tier. The Mindy Free plan gives you a daily opportunity digest across 3 NAICS codes. No credit card required. Upgrade to Pro when you want full briefings, unlimited NAICS, competitor tracking, and recompete alerts.',
+    a: 'Yes. Pro and Team both start with a 14-day free trial. Pick a plan on the pricing page and add a card — you are not charged until day 15, and you can cancel anytime before then.',
   },
 ];
 
@@ -176,7 +179,7 @@ export default function GovWinComparePage() {
         url: 'https://getmindy.ai',
         logo: 'https://getmindy.ai/icon.png',
         description: 'AI-powered federal market intelligence for small business contractors.',
-        email: 'hello@getmindy.ai',
+        email: 'admin@getmindy.ai',
         sameAs: ['https://govcongiants.org'],
       },
       {
@@ -188,7 +191,6 @@ export default function GovWinComparePage() {
         description:
           'Federal market intelligence platform for small business contractors. A small business alternative to Deltek GovWin.',
         offers: [
-          { '@type': 'Offer', name: 'Free', price: '0', priceCurrency: 'USD' },
           {
             '@type': 'Offer',
             name: 'Pro',
@@ -271,10 +273,10 @@ export default function GovWinComparePage() {
           </div>
 
           <Link
-            href="/signup"
+            href="/pricing"
             className="inline-block px-8 py-4 bg-(--mp-navy) hover:bg-(--mp-navy-hover) text-white rounded-lg font-bold text-lg transition-colors"
           >
-            Start Free — No Credit Card
+            Start 14-day free trial
           </Link>
           <p className="text-(--mp-muted) text-sm mt-4">First briefing lands tomorrow morning.</p>
         </div>
@@ -314,7 +316,7 @@ export default function GovWinComparePage() {
               <div className="text-3xl mb-3">📚</div>
               <h3 className="text-(--mp-ink) font-semibold mb-2 text-lg">Enterprise UI Overwhelm</h3>
               <p className="text-(--mp-muted) text-sm">
-                Dashboards built for capture analysts with 40 hours a week to spend in the tool.
+                Dashboards built for capture analysts who spend their whole week in the tool.
                 If you&apos;re a founder running BD between proposals and delivery, you don&apos;t
                 have time to learn an enterprise platform.
               </p>
@@ -455,7 +457,7 @@ export default function GovWinComparePage() {
             What Mindy Actually Does for You
           </h2>
           <p className="text-(--mp-muted) text-center mb-12 max-w-2xl mx-auto">
-            Everything a $150K capture manager does. For less than your coffee budget.
+            The daily work of a capture manager. For less than your coffee budget.
           </p>
 
           <div className="grid md:grid-cols-2 gap-4">
@@ -466,23 +468,19 @@ export default function GovWinComparePage() {
               },
               {
                 title: 'Recompete alerts',
-                detail: 'Know 12 months in advance when an incumbent contract is expiring in your space.',
+                detail: 'Know well in advance when an incumbent contract is expiring in your space.',
               },
               {
                 title: 'Competitor tracking',
                 detail: "See who's winning awards in your NAICS codes and what contracts they hold.",
               },
               {
-                title: '33,000+ agency forecasts',
+                title: `${forecastsLabel} agency forecasts`,
                 detail: 'Federal forecasts aggregated so you can position before opportunities post.',
               },
               {
                 title: 'Weekly market deep dives',
                 detail: 'Spending trends, set-aside patterns, and where the money is moving in your space.',
-              },
-              {
-                title: 'Pursuit briefs',
-                detail: 'Deep research on specific opportunities — incumbent, history, decision-makers.',
               },
             ].map((f) => (
               <div
@@ -571,17 +569,17 @@ export default function GovWinComparePage() {
             <span className="text-(--mp-navy)">You have Mindy.</span>
           </h2>
           <p className="text-xl text-(--mp-body) mb-8">
-            Stop overpaying for enterprise intelligence you don&apos;t use. Start free, see your
+            Stop overpaying for enterprise intelligence you don&apos;t use. Try it free for 14 days and see your
             first briefing tomorrow morning.
           </p>
           <Link
-            href="/signup"
+            href="/pricing"
             className="inline-block px-10 py-4 bg-white hover:bg-(--mp-wash) text-(--mp-navy) rounded-lg font-bold text-lg transition-colors"
           >
-            Get Started Free
+            Start 14-day free trial
           </Link>
           <p className="text-(--mp-muted) text-sm mt-4">
-            No credit card. No sales call. Cancel anytime.
+            14-day free trial. No sales call. Cancel anytime.
           </p>
         </div>
       </section>

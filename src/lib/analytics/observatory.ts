@@ -27,6 +27,7 @@ import { PG_MAX_ROWS } from '@/lib/paged-read';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { methodologyFor, type Methodology } from './observatory-methodology';
 import { computeCompetitionDepth } from './competition-depth';
+import { applyObs001Denominator } from './obs001-denominator';
 
 export type Maturity = 'production' | 'beta' | 'collecting' | 'research' | 'error';
 export type OutputChannel = 'annual' | 'white_paper' | 'press' | 'daily' | 'weekly' | 'monthly';
@@ -104,10 +105,12 @@ async function corpus(sb: SupabaseClient): Promise<Observatory['corpus']> {
 // Small-business participation — the OSDBU headline. Exact head-counts, never a sampled ratio.
 async function participation(sb: SupabaseClient): Promise<MetricCore> {
   const base = { key: 'sb_participation', title: 'Small-business participation', domain: 'supply' as const,
-    source: 'sam_opportunities.set_aside_code (exact head-counts)', outputs: ['annual', 'white_paper', 'press', 'monthly'] as OutputChannel[] };
-  const active = await headCount(sb, 'sam_opportunities', (q) => q.eq('active', true));
+    source: 'sam_opportunities.set_aside_code over open solicitations, stale rows excluded (exact head-counts)', outputs: ['annual', 'white_paper', 'press', 'monthly'] as OutputChannel[] };
+  // OBS-001 v1.1 denominator (one shared definition): open SOLICITATIONS, excluding rows the stale cleanup would close.
+  const now = new Date();
+  const active = await headCount(sb, 'sam_opportunities', (q) => applyObs001Denominator(q, now));
   if (active.error) return errMetric(base, active.error);
-  const withSA = await headCount(sb, 'sam_opportunities', (q) => q.eq('active', true).not('set_aside_code', 'is', null).neq('set_aside_code', '').neq('set_aside_code', 'NONE'));
+  const withSA = await headCount(sb, 'sam_opportunities', (q) => applyObs001Denominator(q, now).not('set_aside_code', 'is', null).neq('set_aside_code', '').neq('set_aside_code', 'NONE'));
   if (withSA.error) return errMetric(base, withSA.error);
   const total = active.count, sa = withSA.count;
   const pct = total && total > 0 ? Math.round(((sa ?? 0) / total) * 1000) / 10 : null;
@@ -328,7 +331,9 @@ async function competitionDepth(): Promise<MetricCore> {
 function procurementHealthScore(): MetricCore {
   return {
     key: 'procurement_health_score', title: 'Procurement Health Score (composite index)', domain: 'competition',
-    maturity: 'research', source: 'a composite of participation + competition depth + supplier churn — not yet defined',
+    // "supplier-base breadth" is the standard term (matches OBS-008 in observatory-methodology.ts);
+    // "supplier churn" was the earlier internal name for the same input (renamed 2026-10-06).
+    maturity: 'research', source: 'a composite of participation + competition depth + supplier-base breadth — not yet defined',
     n: 0, findings: [], outputs: ['annual', 'white_paper', 'press'],
     note: 'Research — the flagship index. A single defensible score per market once the component metrics reach production. Defined here so the team can see where the science is headed.',
     error: null,
