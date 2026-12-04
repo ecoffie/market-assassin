@@ -37,7 +37,7 @@ const { records, invalidDates, stats } = buildDecisionRecords(rows, commit);
 
 console.log(JSON.stringify({ mode: go ? 'WRITE' : 'DRY RUN', file, commit, stats, invalidDates: invalidDates.length }, null, 2));
 if (invalidDates.length) console.log('invalid dates (first 10):', invalidDates.slice(0, 10));
-const noMarker = records.filter((r) => r.text_status === 'present' && r.decision_text === null);
+const noMarker = records.filter((r) => r.text_status === 'opening_missing' || r.text_status === 'unrecognized_page');
 console.log(`text present but no "Matter of:" marker: ${noMarker.length}`);
 for (const r of noMarker.slice(0, 5)) console.log(`  - ${r.published_date} ${r.case_name} ${r.b_number_field}`);
 const sample = records.find((r) => r.raw_fragment_count > 1 && r.decision_text);

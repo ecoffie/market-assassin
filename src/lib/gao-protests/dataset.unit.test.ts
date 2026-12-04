@@ -3,6 +3,7 @@ import {
   CELL_LIMIT,
   DatasetFormatError,
   buildDecisionRecords,
+  classifyText,
   decisionId,
   extractDecisionText,
   parseBNumbers,
@@ -69,6 +70,15 @@ describe('extractDecisionText', () => {
   });
 });
 
+describe('classifyText', () => {
+  it('separates a found opening, a lost opening, an unclassified page and no text', () => {
+    expect(classifyText(`${PAGE('b-1')}Matter of: Acme`)).toBe('decision_found');
+    expect(classifyText('...the agency evaluated. The protest is denied. Privacy Policy')).toBe('opening_missing');
+    expect(classifyText(`${PAGE('b-1')}Download the decision (PDF)`)).toBe('unrecognized_page');
+    expect(classifyText(null)).toBe('missing');
+  });
+});
+
 describe('buildDecisionRecords', () => {
   it('rejoins fragments of one decision in row order with no separator', () => {
     const rows = parseDatasetCsv(
@@ -91,6 +101,8 @@ describe('buildDecisionRecords', () => {
     expect(acme.source_license).toBe('CC-BY-4.0');
     expect(acme.id).toBe(decisionId('Acme Corp', 'B-400001, B-400001.2', 'Mar 3, 2021'));
     expect(stats).toMatchObject({ rows: 3, decisions: 2, withText: 2, withoutText: 0, withDecisionText: 2 });
+    expect(acme.text_status).toBe('decision_found');
+    expect(acme.text_truncation_suspected).toBe(false);
   });
 
   it('marks a decision with only blank rows as missing text, not empty text', () => {
@@ -132,6 +144,29 @@ describe('buildDecisionRecords', () => {
     const { records, stats } = buildDecisionRecords(rows, 'v');
     expect(records[0]).toMatchObject({ b_numbers: [], primary_b_number: null, malformed_b_number_tokens: 1 });
     expect(stats.withoutWellFormedBNumber).toBe(1);
+  });
+
+  it('labels text that starts mid-decision as partial, with no decision_text and a truncation flag', () => {
+    const rows = parseDatasetCsv(csv(row('Lost Co', 'B-400009', 'Mar 3, 2015', '...middle. The protest is sustained. Privacy Policy')));
+    const { records, stats } = buildDecisionRecords(rows, 'v');
+    expect(records[0]).toMatchObject({
+      text_status: 'opening_missing',
+      decision_text: null,
+      text_truncation_suspected: true,
+      source_url: null,
+    });
+    expect(records[0].raw_text).toContain('protest is sustained');
+    expect(stats.byTextStatus).toEqual({ decision_found: 0, opening_missing: 1, unrecognized_page: 0, missing: 0 });
+  });
+
+  it('keeps an unrecognized product page unclassified rather than calling it a decision or partial', () => {
+    const rows = parseDatasetCsv(csv(row('Pdf Co', 'B-400010', 'Mar 4, 2015', `${PAGE('b-400010')}Download PDF`)));
+    expect(buildDecisionRecords(rows, 'v').records[0]).toMatchObject({
+      text_status: 'unrecognized_page',
+      decision_text: null,
+      text_truncation_suspected: false,
+      source_url: 'https://www.gao.gov/products/b-400010',
+    });
   });
 
   it('reports the date range of loaded decisions', () => {

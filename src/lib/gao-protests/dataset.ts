@@ -18,6 +18,13 @@
  *   - Published Date is "%b %d, %Y" (e.g. "Dec 22, 2025"); range May 4, 2009 – Dec 22, 2025
  *   - no protester, agency, solicitation number or outcome columns: those need a later extraction step
  *
+ * Measured on the real file 2026-12-04 (loader --inspect-unmarked / --inspect-orphans): 4,562 decisions carry
+ * GAO's "Matter of:" opening; 1,023 start mid-decision (no product URL, no navigation, usually the site
+ * footer at the end) because the source never captured their opening, and NO other record holds it (no
+ * shared-B-number or preceding-row candidate); 22 are product pages with no recognizable decision opening;
+ * 52 have no text. text_status records which of these a decision is, so partial text is never presented
+ * as a whole decision.
+ *
  * Rules carried here (docs/agents/data-integrity.md): unknown is never zero or a guess. A decision
  * whose decision text cannot be located gets decision_text = null, not the page chrome; a decision
  * with no text says so; a malformed identifier is counted, never coerced.
@@ -59,12 +66,26 @@ export interface DecisionRecord {
   source_url: string | null;
   raw_text: string | null;
   decision_text: string | null;
-  text_status: 'present' | 'missing';
+  text_status: TextStatus;
   raw_fragment_count: number;
   text_truncation_suspected: boolean;
   source_dataset: string;
   source_version: string;
   source_license: string;
+}
+
+/**
+ * decision_found     the "Matter of:" opening is present; decision_text holds the decision from there on
+ * opening_missing    text starts mid-decision (no product URL): the source lost the opening. Partial text.
+ * unrecognized_page  a GAO product page with no "Matter of:" opening; contents not classified
+ * missing            no text at all
+ */
+export type TextStatus = 'decision_found' | 'opening_missing' | 'unrecognized_page' | 'missing';
+
+export function classifyText(raw: string | null): TextStatus {
+  if (raw === null) return 'missing';
+  if (raw.includes(DECISION_START)) return 'decision_found';
+  return PRODUCT_URL_RE.test(raw.trimStart()) ? 'unrecognized_page' : 'opening_missing';
 }
 
 export class DatasetFormatError extends Error {}
@@ -151,6 +172,7 @@ export interface BuildResult {
     withText: number;
     withoutText: number;
     withDecisionText: number;
+    byTextStatus: Record<TextStatus, number>;
     truncationSuspected: number;
     withoutWellFormedBNumber: number;
     malformedBNumberTokens: number;
@@ -174,6 +196,8 @@ export function buildDecisionRecords(rows: DatasetRow[], sourceVersion: string):
     malformedTokens += malformed;
     const raw = g.fragments.length ? g.fragments.join('') : null;
     const last = g.fragments[g.fragments.length - 1];
+    const status = classifyText(raw);
+    const tailCut = last !== undefined && last.length >= CELL_LIMIT;
     records.push({
       id: decisionId(caseName, bNumberField, publishedDate),
       case_name: caseName,
@@ -182,12 +206,13 @@ export function buildDecisionRecords(rows: DatasetRow[], sourceVersion: string):
       primary_b_number: bNumbers.length ? bNumbers[0].slice(0, 8) : null,
       malformed_b_number_tokens: malformed,
       published_date: iso,
-      source_url: raw ? (PRODUCT_URL_RE.exec(raw)?.[1] ?? null) : null,
+      source_url: raw ? (PRODUCT_URL_RE.exec(raw.trimStart())?.[1] ?? null) : null,
       raw_text: raw,
       decision_text: raw ? extractDecisionText(raw) : null,
-      text_status: raw ? 'present' : 'missing',
+      text_status: status,
       raw_fragment_count: g.fragments.length,
-      text_truncation_suspected: last !== undefined && last.length >= CELL_LIMIT,
+      // Either end: the last fragment filled a cell (tail may be cut) or the opening is missing.
+      text_truncation_suspected: tailCut || status === 'opening_missing',
       source_dataset: DATASET_ID,
       source_version: sourceVersion,
       source_license: DATASET_LICENSE,
@@ -200,9 +225,15 @@ export function buildDecisionRecords(rows: DatasetRow[], sourceVersion: string):
     stats: {
       rows: rows.length,
       decisions: groups.length,
-      withText: records.filter((r) => r.text_status === 'present').length,
+      withText: records.filter((r) => r.text_status !== 'missing').length,
       withoutText: records.filter((r) => r.text_status === 'missing').length,
       withDecisionText: records.filter((r) => r.decision_text !== null).length,
+      byTextStatus: {
+        decision_found: records.filter((r) => r.text_status === 'decision_found').length,
+        opening_missing: records.filter((r) => r.text_status === 'opening_missing').length,
+        unrecognized_page: records.filter((r) => r.text_status === 'unrecognized_page').length,
+        missing: records.filter((r) => r.text_status === 'missing').length,
+      },
       truncationSuspected: records.filter((r) => r.text_truncation_suspected).length,
       withoutWellFormedBNumber: records.filter((r) => r.b_numbers.length === 0).length,
       malformedBNumberTokens: malformedTokens,

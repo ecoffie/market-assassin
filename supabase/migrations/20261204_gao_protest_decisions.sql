@@ -14,7 +14,11 @@
 --
 -- Rules carried into the schema:
 --   * unknown is never empty: a decision with no text is text_status='missing' with raw_text NULL;
---   * decision_text is NULL when GAO's "Matter of:" start marker is not found, never the page navigation;
+--   * partial text is labelled, never passed off as a decision: text_status says whether the "Matter of:"
+--     opening was found ('decision_found'), the source lost the opening ('opening_missing', 1,023 of 5,659
+--     measured 2026-12-04, not recoverable from any other row), or the page is unclassified
+--     ('unrecognized_page', 22). decision_text is set ONLY for 'decision_found', never the page navigation;
+--   * text_truncation_suspected covers both ends: a cut tail (cell limit) or a missing opening;
 --   * malformed identifiers are counted (malformed_b_number_tokens), never coerced into b_numbers;
 --   * the id is deterministic, so re-running the loader updates rows instead of duplicating them.
 -- Additive and idempotent: new objects only. RLS on with no client policies; service role only.
@@ -31,7 +35,7 @@ CREATE TABLE IF NOT EXISTS public.gao_protest_decisions (
   source_url                 text CHECK (source_url IS NULL OR source_url LIKE 'https://www.gao.gov/products/%'),
   raw_text                   text,                   -- rejoined source text, page chrome included
   decision_text              text,                   -- from "Matter of:" onward; NULL when not located
-  text_status                text NOT NULL CHECK (text_status IN ('present', 'missing')),
+  text_status                text NOT NULL CHECK (text_status IN ('decision_found', 'opening_missing', 'unrecognized_page', 'missing')),
   raw_fragment_count         integer NOT NULL CHECK (raw_fragment_count >= 0),
   text_truncation_suspected  boolean NOT NULL DEFAULT false,
   source_dataset             text NOT NULL,
@@ -39,7 +43,8 @@ CREATE TABLE IF NOT EXISTS public.gao_protest_decisions (
   source_license             text NOT NULL,
   loaded_at                  timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT gao_protest_decisions_text_consistent CHECK (
-    (text_status = 'present' AND raw_text IS NOT NULL AND raw_fragment_count > 0)
+    (text_status = 'decision_found' AND raw_text IS NOT NULL AND decision_text IS NOT NULL AND raw_fragment_count > 0)
+    OR (text_status IN ('opening_missing', 'unrecognized_page') AND raw_text IS NOT NULL AND decision_text IS NULL AND raw_fragment_count > 0)
     OR (text_status = 'missing' AND raw_text IS NULL AND decision_text IS NULL AND raw_fragment_count = 0)
   ),
   CONSTRAINT gao_protest_decisions_primary_in_list CHECK (
@@ -52,6 +57,7 @@ COMMENT ON TABLE public.gao_protest_decisions IS
 
 CREATE INDEX IF NOT EXISTS idx_gao_protest_decisions_b_numbers ON public.gao_protest_decisions USING gin (b_numbers);
 CREATE INDEX IF NOT EXISTS idx_gao_protest_decisions_primary ON public.gao_protest_decisions (primary_b_number);
+CREATE INDEX IF NOT EXISTS idx_gao_protest_decisions_text_status ON public.gao_protest_decisions (text_status);
 CREATE INDEX IF NOT EXISTS idx_gao_protest_decisions_published ON public.gao_protest_decisions (published_date DESC);
 
 ALTER TABLE public.gao_protest_decisions ENABLE ROW LEVEL SECURITY;
