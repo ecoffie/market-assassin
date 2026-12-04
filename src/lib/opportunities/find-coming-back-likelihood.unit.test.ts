@@ -31,7 +31,7 @@ const base = {
   naics_code: '236220', naics_description: 'Commercial and Institutional Building Construction', psc_description: null,
   total_obligation: 8442784, potential_total_value: 8442784, period_of_performance_current_end: '2027-06-23',
   place_of_performance_state: 'FL', place_of_performance_city: null, set_aside_type: 'SDVOSB', map_lat: 28.5,
-  last_synced_at: '2026-11-21T21:25:47.038Z', recompete_likelihood: 'high',
+  last_synced_at: '2026-11-21T21:25:47.038Z', recompete_likelihood: 'high', // date-ok: stored sync stamp of a real row; not read as now (expires 2027-12-31)
 };
 const RENOVATE = { ...base, contract_id: 'CONT_AWD_36C24825C0020_3600_-NONE-_-NONE-', piid: '36C24825C0020', incumbent_name: 'BLUE CORD DESIGN AND CONSTRUCTION, LLC', psc_code: 'Y1DA', description: 'RENOVATE 5 WEST hospital renovation construction', contract_type: 'DEFINITIVE CONTRACT' };
 const SERVICES = { ...base, contract_id: 'CONT_AWD_36C24825C0099_3600_-NONE-_-NONE-', piid: '36C24825C0099', incumbent_name: 'EXAMPLE FACILITY SERVICES', naics_code: '561210', psc_code: 'S216', description: 'hospital renovation construction support services', contract_type: 'DEFINITIVE CONTRACT' };

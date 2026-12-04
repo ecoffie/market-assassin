@@ -6,7 +6,7 @@ import { annotateRecompeteRow } from './annotate';
 const RENOVATE_5_WEST = {
   contract_id: 'CONT_AWD_36C24825C0020_3600_-NONE-_-NONE-', contract_type: 'DEFINITIVE CONTRACT',
   naics_code: '236220', psc_code: 'Y1DA', recompete_likelihood: 'high',
-  period_of_performance_current_end: '2026-11-23', total_obligation: 8442784,
+  period_of_performance_current_end: '2026-11-23', total_obligation: 8442784, // date-ok: stored PoP end of a real award; classifier reads no clock (expires 2027-12-31)
 };
 
 describe('isOneTimeConstruction', () => {

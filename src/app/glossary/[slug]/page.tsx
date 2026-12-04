@@ -15,6 +15,7 @@
  * Breadcrumbs sit above the H1 for both SEO and human navigation.
  */
 import type { Metadata } from 'next';
+import { siteShareImages } from '@/lib/seo/share-image';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import {
@@ -67,6 +68,13 @@ export async function generateMetadata({
       description: trimmedDef,
       type: 'article',
       url: `https://getmindy.ai/glossary/${term.slug}`,
+      images: siteShareImages(),
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title: `${term.term} — Federal Contracting Glossary | Mindy`,
+      description: trimmedDef,
+      images: siteShareImages(),
     },
     keywords: [
       term.term.toLowerCase(),
@@ -285,8 +293,8 @@ export default async function GlossaryTermPage({
           </h2>
           <p className="text-lg text-(--mp-body) mb-8 max-w-xl mx-auto">
             Mindy delivers personalized federal opportunities every morning —
-            with the acquisition-speak already translated. 500+ small businesses
-            wake up to a Mindy briefing.
+            with the acquisition-speak already translated. Small businesses
+            already wake up to a Mindy briefing.
           </p>
           <Link
             href="/pricing"

@@ -63,7 +63,9 @@ export type OppIntel = {
  * anchor is kept on the obligation explicitly until that decision is made.
  */
 export function predecessorAnchorValue(pred: { obligated?: unknown } | null | undefined): number | null {
-  const v = pred ? Number(pred.obligated) : NaN;
+  // A not-reported obligation (null / absent / '') is no anchor: Number(null) is 0, which would read as finite.
+  if (!pred || pred.obligated === null || pred.obligated === undefined || pred.obligated === '') return null;
+  const v = Number(pred.obligated);
   return Number.isFinite(v) ? v : null;
 }
 

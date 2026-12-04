@@ -155,7 +155,9 @@ beforeEach(() => {
   for (const k of Object.keys(tables)) delete tables[k];
   slack.length = 0; ss.sends = 0;
   ss.open = [{ notice_id: 'N-NEW-1', title: 'IT services', department: 'DEPT OF X', naics_code: '541511', posted_date: '2026-10-02T00:00:00Z' }];
-  tables.cron_jobs = [{ job_name: 'saved-search-alerts', cron_expr: '0 11 * * *', enabled: true, last_run_at: '2026-10-04T11:00:27Z', last_status: 'error', locked_at: null, timeout_ms: 290000 }];
+  tables.cron_jobs = [{ job_name: 'saved-search-alerts', cron_expr: '0 11 * * *', enabled: true, last_run_at: '2026-10-04T11:00:27Z', last_status: 'error', locked_at: null, timeout_ms: 290000 },
+    // Registry row for the expected-job guard; yearly expr keeps it out of the overdue check.
+    { job_name: 'sync-sam-entities', cron_expr: '0 0 1 1 *', enabled: true, last_run_at: '2026-01-01T00:00:27Z', last_status: 'success', locked_at: null, timeout_ms: 280000 }];
   // liveness: something ran recently
   tables.cron_job_runs = [{ job_name: 'heartbeat', started_at: '2026-10-05T05:59:00Z', status: 'success', error: null }];
 });
