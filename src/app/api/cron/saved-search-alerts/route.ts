@@ -26,27 +26,57 @@
  * unbounded change alerts get muted. Ship the id-diff first, tune changes against real
  * volume later.
  *
+ * FORECAST ENGINE (2026-09-23). The Forecast half has two engines:
+ *   legacy    — applyForecastFilters over q/naics/agency/state (the pre-migration semantics). DEFAULT.
+ *   canonical — the canonical Discovery plan through src/lib/saved-searches/forecast-discovery.ts, the
+ *               SAME request→plan builder the Maps Forecast horizon uses. Carries coverage: an
+ *               unavailable publisher is never a zero, a partial list names what was not measured.
+ * canonical runs only when SAVED_SEARCH_FORECAST_CANONICAL is exactly 'true', or read-only under
+ * ?mode=preview&forecastEngine=canonical. Both engines share decideSavedSearchAlert (dedupe/new-record
+ * rules unchanged). Open is unchanged by either.
+ *
  * Registered as a cron_jobs row (dispatcher-fired) — NOT vercel.json.
  * ?mode=preview lists what WOULD send without sending. ?limit=N caps each
  * fetch page, not the day's work.
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { applyMapFilters, parseMapFilters } from '@/lib/opportunities/map-filters';
+import { applyMapFilters, multiVal, parseMapFilters } from '@/lib/opportunities/map-filters';
 import { sendEmail } from '@/lib/send-email';
+import { savedSearchWantsOpen } from '@/lib/saved-searches/alert-scope';
+import type { SavedSearchMode } from '@/lib/saved-searches/constants';
+import { claimSend, releaseClaim, saveEvaluation } from '@/lib/saved-searches/send-claim';
 import { buildEmail } from '@/lib/alerts/saved-search-email';
 import { applyForecastFilters } from '@/lib/opportunities/map-data';
 import { toAlertRow, type ForecastRowForAlert } from '@/lib/alerts/forecast-alert-row';
-import { reportCronOutcome } from '@/lib/cron-self-report';
+import { cronOutcomeHttpStatus, reportCronOutcome } from '@/lib/cron-self-report';
+import {
+  forecastCoverageNotice,
+  resolveForecastEngine,
+  type ForecastEngine,
+  type ForecastHorizonOutcome,
+} from '@/lib/saved-searches/forecast-discovery';
+import { decideSavedSearchAlert } from '@/lib/saved-searches/alert-decision';
+import { hierarchyFilterLimitations } from '@/lib/opportunities/hierarchy-sub-agency';
+import {
+  evaluateForecastWatermark,
+  readForecastSnapshot,
+  readPublisherFloors,
+  stateFromRow,
+  stateToColumns,
+} from '@/lib/saved-searches/forecast-watermark';
 import {
   SAVED_SEARCH_ALERT_BATCH_SIZE,
   SAVED_SEARCH_ALERT_ROW_CEILING,
   SAVED_SEARCH_ALERT_TIME_BUDGET_MS,
   runSavedSearchAlertDrain,
+  classifySendBlock,
   type SavedSearchAlertDueRow,
   type SavedSearchAlertEvalCounts,
 } from '@/lib/saved-searches/alert-drain';
 import { dueSavedSearchFrequenciesAt, isSavedSearchDueAt } from '@/lib/saved-searches';
+import { storedNaicsValidity } from '@/lib/saved-searches/stored-naics';
+import { authorizeCronRequest } from '@/lib/cron/cron-request-auth';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -66,6 +96,20 @@ const MINDY_URL = process.env.NEXT_PUBLIC_APP_URL || 'https://getmindy.ai';
 const JOB_NAME = 'saved-search-alerts';
 const DUE_SELECT =
   'id, user_email, name, mode, filters, alert_frequency, last_seen_notice_ids, total_alerts_sent, last_alerted_at';
+// The watermark columns exist only after 20260924_saved_search_forecast_watermark.sql; the legacy engine
+// never selects them, so deploying this code before the migration cannot break the legacy cron.
+const DUE_SELECT_CANONICAL = `${DUE_SELECT}, forecast_seen_through, forecast_gap_since, forecast_pending, forecast_alert_claim_until`;
+
+/**
+ * EMERGENCY-ROLLBACK SAFETY. Whether the watermark columns exist decides what the LEGACY engine may do:
+ *   absent  — migration never applied: legacy behaves exactly as before.
+ *   present — legacy NEVER delivers Forecasts for a search the canonical engine has measured
+ *             (forecast_seen_through set). Its shared seen list is Open-only by then, so legacy Forecast
+ *             delivery would re-alert its whole 200-row window as "new". Open continues; Forecast state is
+ *             left untouched, so turning canonical back on resumes from the stored watermark.
+ *   unknown — the probe failed for another reason: fail SAFE, no legacy Forecast delivery this invocation.
+ */
+export type WatermarkColumns = 'absent' | 'present' | 'unknown';
 
 /**
  * Does this saved search want FORECASTS?
@@ -77,10 +121,30 @@ const DUE_SELECT =
  * search into a new corpus retroactively; that is a surprise alert, not a
  * feature.
  */
+function forecastFilterUnsupported(s: SavedSearch): boolean {
+  return hierarchyFilterLimitations((s.filters || {}) as Record<string, unknown>, ['forecast']).length > 0;
+}
+
 function wantsForecasts(s: SavedSearch): boolean {
   const h = (s.filters as Record<string, unknown>)?.horizons;
   if (h && typeof h === 'object') return (h as Record<string, unknown>).forecast === true;
   return s.mode === 'forecast';
+}
+
+/**
+ * A stored filter value as the string applyForecastFilters expects.
+ *
+ * Saved searches written by the MCP/agent path store lists as JSON ARRAYS (`naics: ['492110', …]`), while
+ * the map stores comma-separated strings. applyForecastFilters calls `.trim()`, so an array threw, the whole
+ * search was reported as forecast_query_failed and never stamped (bcfb5381, every Monday from 2026-10-19).
+ * The Open half already accepts both shapes. Strings pass through UNCHANGED, so existing searches keep their
+ * exact semantics. An array is joined via multiVal, so it builds the same query as its comma-separated twin.
+ * Any other shape becomes "no filter on that field" rather than a throw (same rule as multiVal).
+ */
+function forecastFilterValue(v: unknown): string | null {
+  if (typeof v === 'string') return v;
+  if (Array.isArray(v)) return multiVal(v).join(',') || null;
+  return null;
 }
 
 /**
@@ -94,10 +158,11 @@ function wantsForecasts(s: SavedSearch): boolean {
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function fetchForecastMatches(db: any, s: SavedSearch): Promise<ForecastRowForAlert[]> {
-  const f = (s.filters || {}) as Record<string, string>;
+  const f = (s.filters || {}) as Record<string, unknown>;
   let q = db.from('agency_forecasts').select(FORECAST_COLS).limit(200);
   q = applyForecastFilters(q, {
-    q: f.q ?? null, naics: f.naics ?? null, agency: f.agency ?? null, state: f.state ?? null,
+    q: forecastFilterValue(f.q), naics: forecastFilterValue(f.naics),
+    agency: forecastFilterValue(f.agency), state: forecastFilterValue(f.state),
   });
   const { data, error } = await q.order('last_synced_at', { ascending: false });
   if (error) {
@@ -108,6 +173,20 @@ async function fetchForecastMatches(db: any, s: SavedSearch): Promise<ForecastRo
 }
 
 type SavedSearch = SavedSearchAlertDueRow;
+
+type PreviewRow = {
+  email: string;
+  name: string;
+  newCount: number;
+  forecastEngine?: ForecastEngine;
+  forecastCoverage?: string;
+  coverageNotices?: string[];
+  openNewCount?: number;
+  forecastNewCount?: number;
+  forecastWatermarkBefore?: string | null;
+  forecastWatermarkAfter?: string | null;
+  forecastInProgress?: number;
+};
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function stampSearchEvaluation(db: any, id: string, updates: Record<string, unknown>): Promise<boolean> {
@@ -147,9 +226,10 @@ function fetchDueSavedSearchBatch(
   dueFrequencies: readonly string[],
   excludeIds: readonly string[],
   limit: number,
+  select: string = DUE_SELECT,
 ) {
   return applyDueSavedSearchScope(
-    db.from('saved_searches').select(DUE_SELECT).limit(limit),
+    db.from('saved_searches').select(select).limit(limit),
     dueFrequencies,
     excludeIds,
   )
@@ -176,13 +256,29 @@ async function evaluateSavedSearch(
   s: SavedSearch,
   now: Date,
   preview: boolean,
-  previewRows: Array<{ email: string; name: string; newCount: number }>,
+  previewRows: PreviewRow[],
+  forecastEngine: ForecastEngine = 'legacy',
+  watermarkColumns: WatermarkColumns = 'absent',
 ): Promise<SavedSearchAlertEvalCounts> {
   if (!isSavedSearchDueAt(s.alert_frequency, now)) return { skippedNotDue: 1 };
 
-  const doOpen = s.mode === 'open';
-  const doForecast = wantsForecasts(s);
-  if (!doOpen && !doForecast) return {};
+  // F2: the saved Open horizon is the user's instruction — a Forecast-only watch gets no Open email.
+  const doOpen = savedSearchWantsOpen(s.mode as SavedSearchMode, (s.filters || {}) as Record<string, unknown>);
+  // A filter forecasts cannot represent (Marine Corps) withholds the Forecast half instead of running it
+  // with the filter silently dropped — that would email every agency's forecasts as this watch's market.
+  const forecastLimited = wantsForecasts(s) && forecastFilterUnsupported(s);
+  const doForecast = wantsForecasts(s) && !forecastLimited;
+  if (!doOpen && !doForecast) return forecastLimited ? { forecastCoverage: 'unsupported_filter' } : {};
+
+  // STORED NAICS VALIDITY (2026-10-05). A code that is not Census 2022 matches nothing, so a search whose
+  // codes are ALL unknown "succeeds" every day with zero results — indistinguishable from a quiet market.
+  // Report it by id and write nothing (its state is preserved for a corrected search). Never drop or replace
+  // an unknown code: dropping the only code would WIDEN the search to every opportunity.
+  const { stored: storedNaics, invalid: badNaics } = storedNaicsValidity(s.filters);
+  if (badNaics.length && badNaics.length === storedNaics.length) {
+    console.error(`[saved-search-alerts] ${s.id}: every stored NAICS is unknown (${badNaics.join(',')}) — not evaluated`);
+    return { failureClass: 'invalid_saved_naics', invalidNaics: badNaics };
+  }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let opps: any[] = [];
@@ -227,16 +323,43 @@ async function evaluateSavedSearch(
       }
       profileOpts = { profileNaics: pn, profileStates: ps };
     }
-    const f = parseMapFilters((k) => savedFilters[k] ?? null, profileOpts);
+    // A stored filter the parser cannot read (sapBuyer saved as `true`, 2026-10-01) is THIS search's
+    // failure, reported by id — never an anonymous unexpected_schedule_error, and nothing is stamped, so
+    // the search's missed interval is preserved for an explicit recovery instead of silently baselined.
+    let f: ReturnType<typeof parseMapFilters>;
+    try {
+      f = parseMapFilters((k) => savedFilters[k] ?? null, profileOpts);
+    } catch (e) {
+      console.error(`[saved-search-alerts] ${s.id}: stored filters cannot be evaluated:`, (e as Error)?.message);
+      return { failureClass: 'invalid_saved_filters' };
+    }
     f.postedDays = f.postedDays || 30;
     let q = db.from('sam_opportunities').select(PIN_COLS).limit(200);
     q = applyMapFilters(q, f);
     const { data, error: qErr } = await q.order('posted_date', { ascending: false });
-    if (qErr) return { failureClass: 'opportunity_query_failed' };
+    if (qErr) {
+      // The failing search used to be anonymous: no id, no error, only a class count in cron_job_runs (recurring daily
+      // 2026-11-25..29). The detail goes to the log and the run's failedSearches list; the cron_job_runs note stays a
+      // pure class list, because the dispatcher watchdog only classifies class lists.
+      const detail = `${qErr.code ?? 'no_code'} ${qErr.message ?? ''}`.trim().slice(0, 160);
+      console.error(`[saved-search-alerts] ${s.id}: open-opportunity query failed: ${detail}`);
+      return { failureClass: 'opportunity_query_failed', failureDetail: detail };
+    }
     opps = data || [];
   }
 
-  if (doForecast) {
+  // CANONICAL engine: the Forecast horizon runs on the created_at watermark, and last_seen_notice_ids
+  // becomes Open-only state. See evaluateCanonicalForecast.
+  if (doForecast && forecastEngine === 'canonical') {
+    return evaluateCanonicalForecast(db, s, opps, preview, previewRows);
+  }
+
+  // Rollback guard (see WatermarkColumns): legacy must never deliver Forecasts for a search the canonical
+  // engine has measured, and must not guess when it cannot tell. Open proceeds either way.
+  const legacyForecastPaused = doForecast && (
+    watermarkColumns === 'unknown' || (watermarkColumns === 'present' && !!s.forecast_seen_through)
+  );
+  if (doForecast && !legacyForecastPaused) {
     // Forecasts are the EARLIEST signal (6-18mo upstream) and the only corpus with no
     // push channel until now. Adapted into the same card shape so one email template
     // serves both — see src/lib/alerts/forecast-alert-row.ts.
@@ -248,64 +371,184 @@ async function evaluateSavedSearch(
     }
   }
 
-  const seen = new Set(Array.isArray(s.last_seen_notice_ids) ? s.last_seen_notice_ids : []);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const allNoticeIds = (opps || []).map((o: any) => o.notice_id).filter(Boolean);
-
   // FIRST RUN (never alerted): snapshot the current matches as "seen" WITHOUT emailing —
   // else a brand-new saved search blasts every current match (200) as "new". Only opps
   // that appear AFTER this baseline are alerts. (Same pattern as pursuit-changes.)
-  if (!s.last_alerted_at && seen.size === 0) {
+  // The rules live in decideSavedSearchAlert (Open under the canonical engine; Open + legacy Forecast here).
+  const decision = decideSavedSearchAlert({
+    lastAlertedAt: s.last_alerted_at,
+    lastSeenIds: s.last_seen_notice_ids,
+    records: opps || [],
+  });
+
+  const paused = legacyForecastPaused ? { forecastCoverage: 'rollback_paused' as const } : {};
+  if (decision.action === 'baseline') {
     if (!preview) {
       const stamped = await stampSearchEvaluation(db, s.id, {
-        last_seen_notice_ids: [...new Set(allNoticeIds)].slice(0, 500),
+        last_seen_notice_ids: decision.nextSeen,
       });
-      if (!stamped) return { failureClass: 'state_update_failed' };
+      if (!stamped) return { failureClass: 'state_update_failed', ...paused };
     }
-    return { noMatches: 1 };
+    return { noMatches: 1, ...paused };
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const fresh = (opps || []).filter((o: any) => o.notice_id && !seen.has(o.notice_id));
-
-  if (fresh.length === 0) {
+  if (decision.action === 'no_new') {
     if (!preview) {
       const stamped = await stampSearchEvaluation(db, s.id, {});
-      if (!stamped) return { failureClass: 'state_update_failed' };
+      if (!stamped) return { failureClass: 'state_update_failed', ...paused };
     }
-    return { noMatches: 1 };
+    return { noMatches: 1, ...paused };
   }
+
+  const fresh = decision.fresh;
 
   if (preview) {
     previewRows.push({ email: s.user_email, name: s.name, newCount: fresh.length });
-    return { matched: 1 };
+    return { matched: 1, ...paused };
   }
 
   const { subject, html, text } = buildEmail(s, fresh);
   let ok = false;
+  let blockReason: string | undefined;
   try {
     ok = await sendEmail({
       to: s.user_email, subject, html, text,
       emailType: 'saved_search_alert', eventSource: 'saved_search',
+      onBlocked: (r) => { blockReason = r; },
     });
   } catch {
     return { matched: 1, sendAttempts: 1, failureClass: 'email_send_failed' };
   }
 
-  if (!ok) return { matched: 1, sendAttempts: 1, failureClass: 'email_send_rejected' };
+  if (!ok) return { matched: 1, sendAttempts: 1, failureClass: classifySendBlock(blockReason) };
 
-  const cappedSeen = [...new Set([...allNoticeIds, ...seen])].slice(0, 500);
+  const cappedSeen = decision.nextSeenAfterSend;
   const stamped = await stampSearchEvaluation(db, s.id, {
     last_seen_notice_ids: cappedSeen,
     total_alerts_sent: (s.total_alerts_sent || 0) + 1,
   });
-  if (!stamped) return { matched: 1, sendAttempts: 1, failureClass: 'state_update_failed' };
-  return { matched: 1, sendAttempts: 1, sent: 1 };
+  if (!stamped) return { matched: 1, sendAttempts: 1, failureClass: 'state_update_failed', ...paused };
+  return { matched: 1, sendAttempts: 1, sent: 1, ...paused };
+}
+
+/**
+ * CANONICAL engine for a Forecast-alerting search (SAVED_SEARCH_FORECAST_CANONICAL='true').
+ *
+ *   Forecast new = canonical plan ∧ covered publisher ∧ created_at ∈ (watermark, snapshot] ∧ > publisher floor.
+ *   Open new     = the existing decideSavedSearchAlert over last_seen_notice_ids — which now holds OPEN ids
+ *                  only (Forecast ids are never added), so neither horizon can evict the other's state.
+ *
+ * State moves in ONE update, and only when the run completed: after a successful send, or when there was
+ * nothing to send. A failed query / snapshot / floor read / send writes nothing. Unavailable and refused
+ * plans leave the Forecast watermark untouched. A NULL watermark baselines silently (safety net for new
+ * searches and missed migrations; production cutover uses scripts/saved-search-forecast-baseline.ts).
+ */
+async function evaluateCanonicalForecast(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  db: any,
+  s: SavedSearch,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  openRows: any[],
+  preview: boolean,
+  previewRows: PreviewRow[],
+): Promise<SavedSearchAlertEvalCounts> {
+  // ONE immutable snapshot, taken at the start of the Forecast evaluation (DB clock, lagged).
+  const snap = await readForecastSnapshot(db);
+  if ('error' in snap) return { failureClass: 'forecast_query_failed' };
+  const fl = await readPublisherFloors(db);
+  if ('error' in fl) return { failureClass: 'forecast_query_failed' };
+  const before = stateFromRow(s);
+  const fo = await evaluateForecastWatermark(db, s.filters, before, { snapshot: snap.snapshot, floors: fl.floors });
+  if (fo.kind === 'failed') {
+    console.error('[saved-search-alerts] canonical forecast evaluation failed:', fo.error);
+    return { failureClass: 'forecast_query_failed' };
+  }
+
+  const forecastCoverage: SavedSearchAlertEvalCounts['forecastCoverage'] =
+    fo.kind === 'measured' ? (fo.coverage === 'partial' ? 'partial' : 'covered')
+    : fo.kind === 'in_progress' ? 'in_progress'
+    : fo.kind === 'unavailable' ? 'unavailable'
+    : fo.kind === 'needs_refinement' ? 'needs_refinement'
+    : 'baseline';
+  const cov = { forecastCoverage };
+  const notice = fo.kind === 'measured' || fo.kind === 'unavailable' || fo.kind === 'needs_refinement'
+    ? forecastCoverageNotice(fo as unknown as ForecastHorizonOutcome) : null;
+  const coverageNotices = notice ? [notice] : [];
+  // Forecast state: a completed interval / baseline moves the watermark; an interval in progress persists only its
+  // keyset progress (forecast_pending). Unavailable / refused → untouched.
+  const forecastState = fo.kind === 'measured' || fo.kind === 'baseline' || fo.kind === 'in_progress' ? stateToColumns(fo.nextState) : {};
+
+  const openDecision = decideSavedSearchAlert({ lastAlertedAt: s.last_alerted_at, lastSeenIds: s.last_seen_notice_ids, records: openRows });
+  const openFresh = openDecision.action === 'send' ? openDecision.fresh : [];
+  const openSeen = openDecision.action === 'baseline' ? { last_seen_notice_ids: openDecision.nextSeen }
+    : openDecision.action === 'send' ? { last_seen_notice_ids: openDecision.nextSeenAfterSend } : {};
+  // PRESENTATION: the email carries the interval's full COUNT but only its evidence rows (the template renders 3).
+  const forecastEvidence = fo.kind === 'measured' ? fo.evidence.map((r) => toAlertRow(r, MINDY_URL)) : [];
+  const forecastCount = fo.kind === 'measured' ? fo.count : 0;
+  const fresh = [...openFresh, ...forecastEvidence];
+  const total = openFresh.length + forecastCount;
+
+  if (preview) {
+    previewRows.push({
+      email: s.user_email, name: s.name, newCount: total, forecastEngine: 'canonical', forecastCoverage,
+      coverageNotices, openNewCount: openFresh.length, forecastNewCount: forecastCount,
+      ...(fo.kind === 'in_progress' ? { forecastInProgress: fo.processed } : {}),
+      forecastWatermarkBefore: before.seenThrough, forecastWatermarkAfter: fo.kind === 'measured' || fo.kind === 'baseline' ? fo.nextState.seenThrough : before.seenThrough,
+    });
+    return total ? { matched: 1, ...cov } : { noMatches: 1, ...cov };
+  }
+
+  // DELIVERY GUARANTEES (src/lib/saved-searches/send-claim.ts): every write is a compare-and-set on the version this
+  // run read; a send is preceded by a lease. Overlapping runs send at most once per state; a failure before/at send
+  // changes nothing; a send whose state save fails twice is re-sent only after the lease expires (at-least-once).
+  if (total === 0) {
+    const saved = await saveEvaluation(db, s, { ...openSeen, ...forecastState });
+    if (saved === 'concurrent') return { skippedConcurrent: 1, ...cov };
+    if (saved === 'error') return { failureClass: 'state_update_failed', ...cov };
+    return { noMatches: 1, ...cov };
+  }
+
+  const claim = await claimSend(db, s);
+  if (!claim.claimed) {
+    if (claim.reason === 'concurrent') return { skippedConcurrent: 1, ...cov };
+    console.error('[saved-search-alerts] send claim failed:', claim.error);
+    return { matched: 1, failureClass: 'state_update_failed', ...cov };
+  }
+
+  const { subject, html, text } = buildEmail(s, fresh, coverageNotices, { total });
+  let ok = false;
+  let blockReason: string | undefined;
+  try {
+    ok = await sendEmail({
+      to: s.user_email, subject, html, text, emailType: 'saved_search_alert', eventSource: 'saved_search',
+      onBlocked: (r) => { blockReason = r; },
+    });
+  } catch {
+    await releaseClaim(db, s.id, claim.until).catch(() => {});
+    return { matched: 1, sendAttempts: 1, failureClass: 'email_send_failed', ...cov };
+  }
+  if (!ok) {
+    await releaseClaim(db, s.id, claim.until).catch(() => {});
+    return { matched: 1, sendAttempts: 1, failureClass: classifySendBlock(blockReason), ...cov };
+  }
+
+  const after = { ...openSeen, ...forecastState, total_alerts_sent: (s.total_alerts_sent || 0) + 1 };
+  let saved = await saveEvaluation(db, s, after, { claim: claim.until });
+  if (saved !== 'saved') saved = await saveEvaluation(db, s, after, { claim: claim.until });   // one retry
+  if (saved !== 'saved') {
+    console.error(`[saved-search-alerts] ${s.id}: email sent but state not saved (${saved}) — lease held until ${claim.until}; the interval will be re-sent after it expires`);
+    return { matched: 1, sendAttempts: 1, sent: 1, failureClass: 'state_update_failed', ...cov };
+  }
+  return { matched: 1, sendAttempts: 1, sent: 1, ...cov };
 }
 
 // buildEmail (the Target-card email) lives in a lib so it's testable + offline-previewable.
 
 export async function GET(request: NextRequest) {
+  // Server-side authorization FIRST, before any read, write or send. Only the CRON_SECRET bearer the
+  // dispatcher sends (or verified admin auth for a preview run) runs this job; a caller-set header never does.
+  const auth = await authorizeCronRequest(request, { isTest: request.nextUrl.searchParams.get('mode') === 'preview' });
+  if (!auth.ok) return auth.response;
   const preview = request.nextUrl.searchParams.get('mode') === 'preview';
   const dispatcherRun = request.headers.get('x-cron-dispatch') === '1';
   const batchSize = Math.min(
@@ -315,7 +558,26 @@ export async function GET(request: NextRequest) {
   const db = sb();
   const now = new Date();
   const dueFrequencies = dueSavedSearchFrequenciesAt(now);
-  const previewRows: Array<{ email: string; name: string; newCount: number }> = [];
+  const previewRows: PreviewRow[] = [];
+  const forecastEngine = resolveForecastEngine(
+    process.env.SAVED_SEARCH_FORECAST_CANONICAL,
+    preview,
+    request.nextUrl.searchParams.get('forecastEngine'),
+  );
+
+  // Probe once per invocation whether the watermark columns exist (see WatermarkColumns).
+  let watermarkColumns: WatermarkColumns = 'present';
+  {
+    const { error: probeErr } = await db.from('saved_searches').select('forecast_seen_through').limit(1);
+    if (probeErr) {
+      const msg = `${probeErr.code ?? ''} ${probeErr.message ?? ''}`;
+      watermarkColumns = /42703|PGRST204|forecast_seen_through|does not exist|schema cache/i.test(msg) ? 'absent' : 'unknown';
+    }
+  }
+  if (forecastEngine === 'canonical' && watermarkColumns !== 'present') {
+    // The canonical engine cannot run without its state columns; refuse loudly rather than half-run.
+    return NextResponse.json({ success: false, outcome: 'error', forecastEngine, watermarkColumns, note: 'canonical Forecast engine requires migration 20260924_saved_search_forecast_watermark.sql' }, { status: 500 });
+  }
 
   const results = await runSavedSearchAlertDrain({
     dueFrequencies,
@@ -323,7 +585,9 @@ export async function GET(request: NextRequest) {
     rowCeiling: SAVED_SEARCH_ALERT_ROW_CEILING,
     timeBudgetMs: SAVED_SEARCH_ALERT_TIME_BUDGET_MS,
     fetchDueBatch: async ({ limit, excludeIds }) => {
-      const { data, error } = await fetchDueSavedSearchBatch(db, dueFrequencies, excludeIds, limit);
+      const { data, error } = await fetchDueSavedSearchBatch(
+        db, dueFrequencies, excludeIds, limit, watermarkColumns === 'present' ? DUE_SELECT_CANONICAL : DUE_SELECT,
+      );
       return { rows: (data || []) as SavedSearch[], error };
     },
     countRemaining: async ({ excludeIds }) => {
@@ -331,10 +595,23 @@ export async function GET(request: NextRequest) {
       if (error || count === null) return null;
       return count;
     },
-    evaluate: (row) => evaluateSavedSearch(db, row, now, preview, previewRows),
+    evaluate: async (row) => {
+      const counts = await evaluateSavedSearch(db, row, now, preview, previewRows, forecastEngine, watermarkColumns);
+      // A filter forecasts cannot represent (Marine Corps) is reported, never run unfiltered (#1840).
+      const withCoverage = wantsForecasts(row) && forecastFilterUnsupported(row) && !counts.forecastCoverage
+        ? { ...counts, forecastCoverage: 'unsupported_filter' as const }
+        : counts;
+      // A search with SOME unknown NAICS still evaluates (its valid codes match); its unknown codes are reported
+      // on every outcome so they are never silently tolerated.
+      if (withCoverage.invalidNaics) return withCoverage;
+      const { invalid } = storedNaicsValidity(row.filters);
+      return invalid.length ? { ...withCoverage, invalidNaics: invalid } : withCoverage;
+    },
   });
 
-  if (dispatcherRun) {
+  // Never self-report a preview — measured 2026-11-21: a preview curl with
+  // x-cron-dispatch overwrote the day's real error summary with success.
+  if (dispatcherRun && !preview) {
     await reportCronOutcome(JOB_NAME, results.outcome, results.errorSummary);
   }
 
@@ -353,10 +630,18 @@ export async function GET(request: NextRequest) {
     );
   }
 
+  // The response carries the SAME status the self-report wrote (cronOutcomeHttpStatus):
+  // success 200 (including action-item-only suppressions / invalid NAICS — those used to 500
+  // and MCP told customers delivery was degraded), partial 503, error 500. A partial must stay
+  // non-2xx: if the self-report write is lost, the dispatcher then records an error, never a
+  // clean success (src/lib/cron/dispatch-final-status.ts).
   return NextResponse.json(
     {
       success: results.success,
       outcome: results.outcome,
+      forecastEngine,
+      watermarkColumns,
+      forecastCoverage: results.forecastCoverage,
       processed: results.processed,
       matched: results.matched,
       sendAttempts: results.sendAttempts,
@@ -364,13 +649,16 @@ export async function GET(request: NextRequest) {
       noMatches: results.noMatches,
       skippedNotDue: results.skippedNotDue,
       skippedNoProfile: results.skippedNoProfile,
+      skippedConcurrent: results.skippedConcurrent,
       failed: results.failed,
       remaining: results.remaining,
       batches: results.batches,
       stopReason: results.stopReason,
       failuresByClass: results.failuresByClass,
+      failedSearches: results.failedSearches,
+      invalidNaicsSearches: results.invalidNaicsSearches,
       ...(preview ? { preview: previewRows } : {}),
     },
-    { status: results.success ? 200 : 500 },
+    { status: cronOutcomeHttpStatus(results.outcome) },
   );
 }

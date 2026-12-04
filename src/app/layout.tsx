@@ -1,11 +1,15 @@
 import type { Metadata } from "next";
 import Script from "next/script";
-import { Inter, JetBrains_Mono } from "next/font/google";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import AttributionTracker from "@/components/AttributionTracker";
+import PartnerReferralClaimer from "@/components/mindy/PartnerReferralClaimer";
 import RefCapture from "@/components/RefCapture";
 import ChunkReloadGuard from "@/components/ChunkReloadGuard";
+import TrialRepeatGuard from "@/components/TrialRepeatGuard";
 import "./globals.css";
+// Self-hosted fonts (formerly next/font/google, whose build-time download failed production builds).
+import "./self-hosted-fonts.css";
+import { FONT_CLASS, ROOT_PRELOADS, preloadFonts } from "@/lib/fonts/self-hosted";
 
 // GA4 measurement id for the "Mindy — Web" property (stream: getmindy.ai).
 // Env-gated: unset → the tag block below renders nothing, so preview/local builds
@@ -17,17 +21,6 @@ const GA_ID = process.env.NEXT_PUBLIC_GA_ID;
 const GOOGLE_ADS_ID = process.env.NEXT_PUBLIC_GOOGLE_ADS_ID;
 const GTAG_LOADER_ID = GA_ID || GOOGLE_ADS_ID;
 
-const inter = Inter({
-  variable: "--font-inter",
-  subsets: ["latin"],
-  display: "swap",
-});
-
-const jetbrainsMono = JetBrains_Mono({
-  variable: "--font-jetbrains-mono",
-  subsets: ["latin"],
-  display: "swap",
-});
 
 // Brand copy is anchored to the Mindy landing page (src/app/mindy-landing/
 // page.tsx) so link previews on getmindy.ai match what visitors see when
@@ -60,10 +53,10 @@ export const metadata: Metadata = {
     canonical: "/",
   },
   title: "Mindy — Your 24/7 Federal Market Intelligence Analyst",
-  description: "Mindy scans 24,000+ federal opportunities daily, scores your fit, and tells you which to pursue. The big contractors have armies. You have Mindy.",
+  description: "Mindy scans federal opportunities daily, scores your fit, and tells you which to pursue. The big contractors have armies. You have Mindy.",
   openGraph: {
     title: "Meet Mindy.",
-    description: "Your 24/7 Federal Market Intelligence Analyst. While you sleep, Mindy scans 24,000+ opportunities, scores your fit, and tells you what to bid on.",
+    description: "Your 24/7 Federal Market Intelligence Analyst. While you sleep, Mindy scans federal opportunities, scores your fit, and tells you what to bid on.",
     siteName: "Mindy",
     type: "website",
     // og:image is auto-wired from src/app/opengraph-image.tsx — the
@@ -96,10 +89,11 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  preloadFonts(ROOT_PRELOADS);
   return (
     <html lang="en" className="dark">
       <body
-        className={`${inter.variable} ${jetbrainsMono.variable} antialiased bg-slate-950 text-slate-100`}
+        className={`${FONT_CLASS.inter} ${FONT_CLASS.jetbrainsMono} antialiased bg-slate-950 text-slate-100`}
       >
         {/* GA4 — getmindy.ai had NO analytics at all until 2026-07-28: no pageviews,
             no bounce rate, no funnel. Verified with a real browser load (0 tracking
@@ -111,6 +105,10 @@ export default function RootLayout({
             Property: "Mindy — Web", stream getmindy.ai (SEPARATE from the
             GovCon Giants property, which only streams govcongiants.com — keeps the
             product's numbers out of the marketing site's). */}
+        {/* One-time pop-up for the Nov 28 live event (src/lib/events/event-popup.ts). */}
+        <Script src="/event-popup.js" strategy="lazyOnload" />
+        {/* "Get help" button on every page (src/lib/support/help-widget.ts). */}
+        <Script src="/help-widget.js" strategy="lazyOnload" />
         {GTAG_LOADER_ID && (
           <>
             <Script
@@ -130,7 +128,9 @@ export default function RootLayout({
         )}
         <ChunkReloadGuard />
         <AttributionTracker />
+        <PartnerReferralClaimer />
         <RefCapture />
+        <TrialRepeatGuard />
         {children}
         <SpeedInsights />
       </body>

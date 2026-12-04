@@ -24,6 +24,7 @@
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { resolveLegalNamePatch } from '@/lib/vault/legal-name';
 import { verifyUserOwnsEmail } from '@/lib/api-auth';
 import { resolveActiveWorkspace, clientNotificationEmail } from '@/lib/app/workspace';
 import { invalidateCapabilityVector } from '@/lib/alerts/capability-vector';
@@ -33,6 +34,7 @@ import {
 } from '@/lib/vault/normalize';
 import { embedVaultRow } from '@/lib/vault/embed-evidence';
 import { isKnownNaicsCode } from '@/lib/codes/validate-market-codes';
+import { mayCommitToFacts } from '@/lib/vault/doc-class';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -103,12 +105,27 @@ export async function POST(request: NextRequest) {
   // Optional: commit still works if no document_id is given.
   let sourceText = '';
   if (documentId) {
-    const { data: doc } = await sb
+    // select('*'), not a column list: doc_class only exists once migration
+    // 20261117_vault_doc_class.sql is applied, and naming it before then would 400
+    // the read and silently skip the gate below.
+    const { data: doc, error: docErr } = await sb
       .from('user_boilerplate_docs')
-      .select('extracted_text')
+      .select('*')
       .eq('id', documentId)
       .eq('user_email', userEmail)
       .maybeSingle();
+    if (docErr) {
+      return NextResponse.json({ success: false, error: 'Could not load the document.' }, { status: 500 });
+    }
+    // Reference (Ask Mindy) and generated documents are not the user's company
+    // material: their contents become Vault facts only with an explicit confirmation.
+    const gate = mayCommitToFacts(doc, body.confirm_non_company === true);
+    if (!gate.ok) {
+      return NextResponse.json(
+        { success: false, error: gate.message, code: 'confirmation_required', doc_class: gate.docClass },
+        { status: 409 },
+      );
+    }
     sourceText = String(doc?.extracted_text || '');
   }
 
@@ -118,6 +135,20 @@ export async function POST(request: NextRequest) {
 
   // 1) Identity + Overview → one upsert (preserves untouched columns).
   const identityPatch = normalizeIdentity(selections.overview, selections.identity, sourceText);
+  if ('legal_name' in identityPatch) {
+    // P0-I: an imported name the owner confirmed is user_entered; it never overwrites an
+    // admin-set name. Resolved through the one provenance decision.
+    const requested = identityPatch.legal_name;
+    delete identityPatch.legal_name;
+    const ln = await resolveLegalNamePatch(sb, userEmail, requested, 'vault_edit');
+    if ('error' in ln) skipped.push({ section: 'identity', item: 'legal name', reason: ln.error });
+    else {
+      Object.assign(identityPatch, ln.patch);
+      if (ln.decision.action === 'keep' && ln.decision.reason !== 'unchanged' && ln.decision.reason !== 'empty_input') {
+        skipped.push({ section: 'identity', item: 'legal name', reason: `kept existing (${ln.decision.reason})` });
+      }
+    }
+  }
   if (Object.keys(identityPatch).length > 0) {
     const row = { ...identityPatch, user_email: userEmail, updated_at: new Date().toISOString(), capability_embedded_at: null };
     const { error } = await sb.from('user_identity_profile').upsert(row, { onConflict: 'user_email' });

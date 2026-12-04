@@ -1,6 +1,6 @@
 {
   "note": "Pre-existing un-ranged list selects under scripts/ (WRITE = mutates the wrong rows; READ = reports a fabricated number). Keys are CONTENT-ADDRESSED (see keyFormat). The gate blocks only NEW ones. Shrink this list; never grow it.",
-  "updated": "2026-09-21",
+  "updated": "2026-12-04",
   "violations": [
     "add-dod-sbir-cron.ts#unranged-select:e7dae7a8bc",
     "add-primary-industry.js#unranged-select:43b034ff59",
@@ -15,7 +15,6 @@
     "backfill-pursuit-metadata.js#unranged-select:7d4596395f",
     "backfill-recipient-certs.ts#unranged-select:0fb413de52",
     "backfill-recompete-detail.ts#unranged-select:4c86799aa5",
-    "build-naics-vocabulary.ts#unranged-select:276dfe44ee",
     "categorize-unmatched.js#unranged-select:ba66726b01",
     "e2e-paid-mfa-gate.mjs#unranged-select:d4e497ac93",
     "eval-evidence-match.ts#unranged-select:0aabbaf33c",

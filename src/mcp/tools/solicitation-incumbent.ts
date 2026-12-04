@@ -10,6 +10,7 @@
 import {
   resolveSolicitationIncumbent,
   type SolicitationIncumbentResult,
+  INCUMBENT_ABSENCE_NOTES,
 } from '@/lib/usaspending/solicitation-incumbent';
 import { solicitationStatusLabel } from '@/lib/sam/resolve-solicitation';
 import { mcpFlags } from '@/lib/mcp/flags';
@@ -27,6 +28,7 @@ export type SolicitationIncumbentToolResult = SolicitationIncumbentResult & {
 
 export async function getSolicitationIncumbent(
   input: SolicitationIncumbentInput,
+  opts: { samCacheOnly?: boolean } = {},
 ): Promise<SolicitationIncumbentToolResult> {
   const q = String(input.solicitation_number || input.notice_id || '').trim();
   if (!q) {
@@ -41,11 +43,21 @@ export async function getSolicitationIncumbent(
         grounded_incumbent: false,
         degraded: false,
         notice_source: null,
+        incumbent_finding: 'notice_not_found',
+        absence_note: INCUMBENT_ABSENCE_NOTES.notice_not_found,
       },
     };
   }
 
-  const result = (await resolveSolicitationIncumbent(q)) as SolicitationIncumbentToolResult;
+  const result = (await resolveSolicitationIncumbent(q, opts)) as SolicitationIncumbentToolResult;
+  if (opts.samCacheOnly) {
+    // Research mode: say where the notice came from. A miss here is Mindy's cache, not SAM's answer.
+    const meta = result._meta as unknown as Record<string, unknown>;
+    meta.sam_cache_only = true;
+    if (!result.notice) {
+      meta.cache_only_note = `${q} is not in Mindy's SAM notice cache. Live SAM was not consulted (research mode), so this is not evidence the solicitation does not exist.`;
+    }
+  }
 
   if (mcpFlags.aiHint) {
     const { notice, incumbent, _meta } = result;
