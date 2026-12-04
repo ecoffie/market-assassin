@@ -1,18 +1,20 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { classifyValue, ledgerValue, setFlag, validate, type FlagDeps, type FlagRequest } from './flag-set';
+import { classifyValue, ledgerValue, parseEnvListing, setFlag, validate, type Confirmation, type FlagDeps, type FlagRequest } from './flag-set';
 
 const LINKED = JSON.stringify({ projectId: 'prj_x', orgId: 'team_y', projectName: 'market-assassin' });
 // Fixed clock for the ledger timestamp; the setFlag deps take an injected now.
 const FIXED_NOW = new Date('2026-11-29T09:02:00Z');
 
-function deps(o: { project?: string | null; existing?: string[] } = {}) {
+function deps(o: { project?: string | null; existing?: string[]; tty?: Confirmation; update?: 'updated' | 'unsupported' } = {}) {
   const names = new Set(o.existing ?? []);
   const ledger: string[] = [];
   const d: FlagDeps = {
     projectJson: () => (o.project === undefined ? LINKED : o.project),
-    existingNames: () => [...names],
+    listNames: () => ({ names: [...names], format: 'json' }),
+    confirmProduction: vi.fn(async () => o.tty ?? 'confirmed'),
+    update: vi.fn(() => o.update ?? 'unsupported'),
     remove: vi.fn((n: string) => { names.delete(n); }),
     add: vi.fn((n: string) => { names.add(n); }),
     servingSha: async () => 'a5f2375138e10ed92a930bd5deefe41c5087352f',
@@ -64,11 +66,110 @@ describe('setFlag', () => {
     expect(validate({ ...REQ, approval: '' }, LINKED)[0]).toMatch(/--approval is required/);
     expect(validate({ ...REQ, approval: 'approved by eric@example.com per chat' }, LINKED)[0]).toMatch(/must not contain an email/);
   });
-  it('fails without recording when the variable is not listed after the add', async () => {
-    const { d, ledger } = deps();
-    d.add = vi.fn();
-    expect((await setFlag(REQ, d)).ok).toBe(false);
+});
+
+describe('production is human-only (Reviewer B #1)', () => {
+  it('refuses production with no TTY (an agent or CI), even with an --approval; nothing is listed, added or recorded', async () => {
+    const { d, ledger } = deps({ tty: 'no-tty' });
+    const r = await setFlag(REQ, d);
+    expect(r.ok).toBe(false);
+    expect(r.lines[0]).toMatch(/production needs a human at a terminal[\s\S]*Eric or a named human operator only/);
+    expect(d.add).not.toHaveBeenCalled();
     expect(ledger).toEqual([]);
+  });
+  it('refuses production when the typed confirmation does not match the variable name', async () => {
+    const { d, ledger } = deps({ tty: 'mismatch' });
+    const r = await setFlag(REQ, d);
+    expect(r.ok).toBe(false);
+    expect(r.lines[0]).toMatch(/confirmation did not match PURSUIT_OUTCOMES; nothing was changed/);
+    expect(d.add).not.toHaveBeenCalled();
+    expect(ledger).toEqual([]);
+  });
+  it('proceeds on production when the operator types the name back', async () => {
+    const { d } = deps({ tty: 'confirmed' });
+    expect((await setFlag(REQ, d)).ok).toBe(true);
+    expect(d.confirmProduction).toHaveBeenCalledWith('PURSUIT_OUTCOMES', 'production');
+  });
+  it('preview and development never ask for a terminal (agents may use them)', async () => {
+    for (const env of ['preview', 'development'] as const) {
+      const { d } = deps({ tty: 'no-tty' });
+      expect((await setFlag({ ...REQ, env }, d)).ok).toBe(true);
+      expect(d.confirmProduction).not.toHaveBeenCalled();
+    }
+  });
+  it('the runner reads the confirmation from /dev/tty (not stdin) and maps an unopenable terminal to no-tty', () => {
+    const src = readFileSync(join(process.cwd(), 'scripts/release/flag-set.ts'), 'utf8');
+    expect(src).toMatch(/try \{ fd = openSync\('\/dev\/tty', 'r\+'\); \} catch \{ return 'no-tty'; \}/);
+    expect(src).toMatch(/confirmProduction: async \(n, env\) => confirmAtTty\(n, env\)/);
+  });
+  it('docs mark production use as Eric / human-operator only', () => {
+    const doc = readFileSync(join(process.cwd(), 'docs/agents/verification.md'), 'utf8');
+    expect(doc).toMatch(/flag-set\.ts[^\n]*Production: Eric or a named human operator only[^\n]*agents may use `preview` and `development`/);
+  });
+});
+
+describe('--replace is not left half-done (Reviewer B #2)', () => {
+  it('prefers the in-place update when the CLI has one: no rm, recorded "replaced (in place)"', async () => {
+    const { d, ledger } = deps({ existing: ['PURSUIT_OUTCOMES'], update: 'updated' });
+    const r = await setFlag({ ...REQ, replace: true }, d);
+    expect(r.ok).toBe(true);
+    expect(d.remove).not.toHaveBeenCalled();
+    expect(ledger[0]).toMatch(/\| replaced \(in place\) \|/);
+  });
+  it('a failed in-place update removes nothing and records nothing', async () => {
+    const { d, ledger } = deps({ existing: ['PURSUIT_OUTCOMES'] });
+    d.update = vi.fn(() => { throw new Error('network down'); });
+    const r = await setFlag({ ...REQ, replace: true }, d);
+    expect(r.ok).toBe(false);
+    expect(r.lines[0]).toMatch(/nothing was removed: network down/);
+    expect(d.remove).not.toHaveBeenCalled();
+    expect(ledger).toEqual([]);
+  });
+  it('rm succeeded, add failed: prints REMOVED, NOT RE-ADDED, writes that state to the ledger, exits non-zero', async () => {
+    const { d, ledger, names } = deps({ existing: ['PURSUIT_OUTCOMES'] });
+    d.add = vi.fn(() => { throw new Error('vercel: 401 not authorized'); });
+    const r = await setFlag({ ...REQ, replace: true }, d);
+    expect(r.ok).toBe(false);
+    expect(names.has('PURSUIT_OUTCOMES')).toBe(false);
+    expect(r.lines[0]).toMatch(/^✗ REMOVED, NOT RE-ADDED: PURSUIT_OUTCOMES in production\. [\s\S]*401 not authorized/);
+    expect(ledger).toEqual(['| 2026-11-29T09:02:00.000Z | `PURSUIT_OUTCOMES` | production | REMOVED, NOT RE-ADDED | boolean: `on` | Eric: "turn on pursuit outcomes" · Agent 4 verdict #2700 PASS | claude-local |']);
+  });
+  it('a failed plain add (nothing existed) records nothing and says so', async () => {
+    const { d, ledger } = deps();
+    d.add = vi.fn(() => { throw new Error('boom'); });
+    const r = await setFlag(REQ, d);
+    expect(r.ok).toBe(false);
+    expect(r.lines[0]).toMatch(/nothing existed before, nothing recorded: boom/);
+    expect(ledger).toEqual([]);
+  });
+});
+
+describe('recording does not hinge on parsing `vercel env ls` (Reviewer B #3)', () => {
+  it('a change the listing cannot confirm is still recorded, flagged UNCONFIRMED, with a warning', async () => {
+    const { d, ledger } = deps();
+    d.add = vi.fn();  // the CLI "succeeds" but the variable never shows up in the listing
+    const r = await setFlag(REQ, d);
+    expect(r.ok).toBe(true);
+    expect(ledger).toHaveLength(1);
+    expect(ledger[0]).toMatch(/\| added \(UNCONFIRMED: not in the post-change listing\) \|/);
+    expect(r.lines.join('\n')).toMatch(/⚠ PURSUIT_OUTCOMES is not in the production listing \(json format\)[\s\S]*recorded as UNCONFIRMED/);
+  });
+  it('parses JSON listings (array or {envs}) and falls back to the text table', () => {
+    expect(parseEnvListing(JSON.stringify({ envs: [{ key: 'A_FLAG' }, { key: 'B_FLAG' }] }))).toEqual({ names: ['A_FLAG', 'B_FLAG'], format: 'json' });
+    expect(parseEnvListing(JSON.stringify([{ key: 'A_FLAG' }]))).toEqual({ names: ['A_FLAG'], format: 'json' });
+    expect(parseEnvListing(' name   value   environments\n A_FLAG  Encrypted  Production\n')).toEqual({ names: ['A_FLAG'], format: 'text' });
+  });
+  it('the runner asks for JSON first and only falls back to text when the CLI rejects the flag', () => {
+    const src = readFileSync(join(process.cwd(), 'scripts/release/flag-set.ts'), 'utf8');
+    expect(src).toMatch(/vercel\(\['env', 'ls', env, '--format', 'json'\]\)/);
+    expect(src).toMatch(/if \(!UNSUPPORTED\.test\(errText\(e\)\)\) throw e;\s*return parseEnvListing\(vercel\(\['env', 'ls', env\]\)\);/);
+  });
+});
+
+describe('approval text is public (Reviewer B nit)', () => {
+  it('the refusal tells the operator to cite references, not people', () => {
+    expect(validate({ ...REQ, approval: 'approved by eric@example.com per chat' }, LINKED)[0]).toMatch(/no names other than Eric's/);
+    expect(validate({ ...REQ, approval: '' }, LINKED)[0]).toMatch(/cite references, not people/);
   });
 });
 

@@ -9,11 +9,14 @@
  * Runs `vercel env ls / rm / add` in the CURRENT directory (its .vercel/project.json must name market-assassin). The value
  * goes to `vercel env add` on stdin, never on the command line. Appends a public-safe line to docs/ops/flag-ledger.md.
  * NEVER redeploys: production picks the change up on its next build, which needs Eric's explicit OK.
+ *
+ * PRODUCTION IS HUMAN-ONLY: with --env production the script opens /dev/tty (not stdin, so --secret's pipe still works)
+ * and the operator must type the variable name back. With no terminal (an agent session, CI) it refuses.
  */
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, closeSync, existsSync, openSync, readFileSync, readSync, writeFileSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
-import { LEDGER_HEADER, parseBuildStamp, setFlag, type Env } from '../../src/lib/release/flag-set';
+import { LEDGER_HEADER, parseBuildStamp, parseEnvListing, setFlag, type Confirmation, type Env } from '../../src/lib/release/flag-set';
 
 const argv = process.argv.slice(2);
 const val = (n: string) => { const i = argv.indexOf(`--${n}`); return i >= 0 ? argv[i + 1] : undefined; };
@@ -23,6 +26,30 @@ const SECRET = argv.includes('--secret');
 const [name, argvValue] = positional;
 const LEDGER = join(process.cwd(), 'docs', 'ops', 'flag-ledger.md');
 const vercel = (args: string[], input?: string) => execFileSync('vercel', args, { encoding: 'utf8', input, stdio: [input == null ? 'ignore' : 'pipe', 'pipe', 'pipe'] });
+
+/** Ask the human at the controlling terminal to type the variable name back. No terminal = 'no-tty'. */
+function confirmAtTty(name: string, env: Env): Confirmation {
+  let fd: number;
+  try { fd = openSync('/dev/tty', 'r+'); } catch { return 'no-tty'; }
+  try {
+    writeSync(fd, `You are changing ${name} in ${env.toUpperCase()}. Type the variable name to confirm: `);
+    const buf = Buffer.alloc(256);
+    let typed = '';
+    while (!typed.includes('\n') && typed.length < 256) {
+      const n = readSync(fd, buf, 0, buf.length, null);
+      if (n <= 0) break;
+      typed += buf.toString('utf8', 0, n);
+    }
+    return typed.split('\n')[0].trim() === name ? 'confirmed' : 'mismatch';
+  } catch { return 'no-tty'; } finally { closeSync(fd); }
+}
+
+/** CLI usage errors (an unknown subcommand or flag), as opposed to a real failure of a known command. */
+const UNSUPPORTED = /unknown (command|option|argument|subcommand)|not a valid (command|subcommand)|invalid (command|subcommand)|did you mean/i;
+const errText = (e: unknown) => {
+  const x = e as { stderr?: string | Buffer; stdout?: string | Buffer; message?: string };
+  return `${x.stderr ?? ''}\n${x.stdout ?? ''}\n${x.message ?? ''}`;
+};
 
 /** --secret: the whole of stdin is the value (one trailing newline trimmed). Never printed. */
 function readStdinSecret(): string {
@@ -39,7 +66,19 @@ async function main() {
     replace: argv.includes('--replace'), allowStar: argv.includes('--allow-star'), secret: SECRET,
   }, {
     projectJson: () => { const p = join(process.cwd(), '.vercel', 'project.json'); return existsSync(p) ? readFileSync(p, 'utf8') : null; },
-    existingNames: (env) => vercel(['env', 'ls', env]).split('\n').map((l) => l.trim().split(/\s+/)[0]).filter((n) => /^[A-Z][A-Z0-9_]+$/.test(n)),
+    listNames: (env) => {
+      try { return parseEnvListing(vercel(['env', 'ls', env, '--format', 'json'])); } catch (e) {
+        if (!UNSUPPORTED.test(errText(e))) throw e;
+        return parseEnvListing(vercel(['env', 'ls', env]));
+      }
+    },
+    confirmProduction: async (n, env) => confirmAtTty(n, env),
+    update: (n, env, v) => {
+      try { vercel(['env', 'update', n, env, '--yes'], v); return 'updated'; } catch (e) {
+        if (UNSUPPORTED.test(errText(e))) return 'unsupported';
+        throw e;
+      }
+    },
     remove: (n, env) => { vercel(['env', 'rm', n, env, '--yes']); },
     add: (n, env, v) => { vercel(['env', 'add', n, env], v); },
     servingSha: async () => {
