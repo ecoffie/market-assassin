@@ -48,11 +48,13 @@ export function buildDirectoryRecords(
   conflictingOut?: Set<string>,
 ) {
   const ids = voteOfficeIdentity(rows.map((r) => ({ code: r.dodaac, name: r.office_name, agency: r.agency, sub_agency: r.sub_agency, n: r.award_count })));
-  const totals = new Map<string, { count: number; obligated: number; anyName: string | null }>();
+  const totals = new Map<string, { count: number; obligated: number | null; anyName: string | null }>();
   for (const r of rows) {
-    const t = totals.get(r.dodaac) ?? { count: 0, obligated: 0, anyName: null };
-    t.count += Number(r.award_count || 0);
-    t.obligated += Number(r.total_obligated || 0);
+    const t = totals.get(r.dodaac) ?? { count: 0, obligated: null, anyName: null };
+    t.count += Number(r.award_count ?? 0); // zero-ok: award_count is COUNT(*) per group, never null
+    // SUM(obligation_amount) is NULL when every amount in the group is NULL: unknown, not $0. The code's
+    // total stays null until at least one group reports a measured amount.
+    if (r.total_obligated != null) t.obligated = (t.obligated ?? 0) + Number(r.total_obligated); // zero-ok: seed for the first measured amount; stays null if none
     // A name that is only the code is no name (main: nameThatIsNotTheCode); keep the first real one.
     if (!t.anyName && r.office_name && cleanName(r.dodaac, r.office_name)) t.anyName = r.office_name;
     totals.set(r.dodaac, t);
@@ -107,7 +109,7 @@ export async function refreshDodaacDirectory(): Promise<{ offices: number; writt
   // (office-identity.ts), never ANY_VALUE — that let one miskeyed transaction label CBP's 70B01C the FTC.
   const rows = await bqQuery<{
     dodaac: string; office_name: string; agency: string | null;
-    sub_agency: string | null; award_count: number; total_obligated: number;
+    sub_agency: string | null; award_count: number; total_obligated: number | null;
   }>({
     query: `
       SELECT

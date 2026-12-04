@@ -53,6 +53,18 @@ describe('every surface uses the vote', () => {
     expect(recs).toHaveLength(1);
     expect(recs[0]).toMatchObject({ dodaac: '70B01C', agency: CBP.agency, sub_agency: CBP.sub_agency, award_count: 1000, total_obligated: 1005 });
   });
+  it('an office whose every obligation sum is NULL keeps total_obligated unknown, not $0', () => {
+    const allNull = buildDirectoryRecords([
+      { dodaac: '70B01C', office_name: CBP.name, agency: CBP.agency, sub_agency: CBP.sub_agency, award_count: 4, total_obligated: null },
+    ], 'x');
+    expect(allNull[0].total_obligated).toBeNull();
+    expect(allNull[0].award_count).toBe(4);
+    const partial = buildDirectoryRecords([
+      { dodaac: '70B01C', office_name: CBP.name, agency: CBP.agency, sub_agency: CBP.sub_agency, award_count: 4, total_obligated: null },
+      { dodaac: '70B01C', office_name: CBP.name, agency: CBP.agency, sub_agency: 'Other', award_count: 1, total_obligated: '7' },
+    ], 'x');
+    expect(partial[0].total_obligated).toBe(7);
+  });
   it('a conflicting code is written with an unknown agency', () => {
     const recs = buildDirectoryRecords([
       { dodaac: '70B01C', office_name: CBP.name, agency: CBP.agency, sub_agency: CBP.sub_agency, award_count: 5, total_obligated: 1 },
