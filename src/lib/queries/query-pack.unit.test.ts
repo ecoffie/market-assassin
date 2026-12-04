@@ -45,6 +45,59 @@ describe('read-only enforcement', () => {
   });
 });
 
+describe('side-effect functions (Reviewer A, 2026-12-04)', () => {
+  it.each([
+    'SELECT pg_terminate_backend(123)',
+    'SELECT pg_cancel_backend(pid) FROM pg_stat_activity',
+    "SELECT set_config('statement_timeout', '0', false)",
+    'SELECT pg_reload_conf()',
+    'SELECT pg_rotate_logfile()',
+    'SELECT pg_sleep(600)',
+    "SELECT pg_sleep_for('5 minutes')",
+    'SELECT pg_advisory_lock(1)',
+    'SELECT pg_advisory_xact_lock(1)',
+    'SELECT pg_try_advisory_lock(1)',
+    'SELECT pg_advisory_lock_shared(1)',
+    'SELECT pg_try_advisory_xact_lock_shared(1)',
+    "SELECT lo_import('/etc/passwd')",
+    "SELECT lo_export(1, '/tmp/x')",
+    'SELECT lo_unlink(1)',
+    "SELECT pg_read_file('postgresql.conf')",
+    "SELECT pg_read_binary_file('x')",
+    "SELECT pg_ls_dir('.')",
+    "SELECT pg_stat_file('x')",
+    "SELECT * FROM dblink('host=x', 'SELECT 1') AS t(a int)",
+    "SELECT dblink_exec('host=x', 'DROP TABLE t')",
+    "SELECT nextval('seq')",
+    "SELECT setval('seq', 1)",
+    "SELECT pg_notify('ch', 'x')",
+    'SELECT txid_current()',
+    "SELECT pg_create_restore_point('x')",
+    'SELECT pg_switch_wal()',
+    'SELECT pg_promote()',
+    "SELECT pg_logical_emit_message(true, 'p', 'x')",
+    "SELECT pg_create_logical_replication_slot('s', 'pgoutput')",
+    "SELECT pg_drop_replication_slot('s')",
+    // spelling variants
+    'SELECT PG_SLEEP (1)',
+    'SELECT pg_catalog.pg_sleep(1)',
+    'SELECT "pg_sleep"(1)',
+    'SELECT pg_catalog."pg_terminate_backend"(1)',
+    'SELECT pg_sleep/* gap */(1)',
+    'WITH x AS (SELECT pg_advisory_lock(42)) SELECT * FROM x',
+  ])('refuses %s', (sql) => {
+    expect(() => assertReadOnly(sql)).toThrow(/side-effect function/);
+  });
+  it('COPY ... PROGRAM stays refused', () => {
+    expect(() => assertReadOnly("SELECT 1 FROM (COPY t TO PROGRAM 'x') s")).toThrow(/contains COPY/);
+  });
+  it('does not refuse columns, aliases or strings that merely contain a denied name', () => {
+    expect(() => assertReadOnly('SELECT set_config_note, nextval_cache, pg_sleep_total FROM ops_log')).not.toThrow();
+    expect(() => assertReadOnly("SELECT 'call pg_sleep(1) later' AS note, my_set_config(1) FROM t")).not.toThrow();
+    expect(() => assertReadOnly('SELECT current_setting(\'timezone\'), count(*)::int FROM t -- pg_sleep(1)')).not.toThrow();
+  });
+});
+
 describe('parameters', () => {
   const pack = parsePack('t.sql', "-- @title T test pack\n-- @about about text for the test pack\n-- @param state text = FL\n-- @param since date\n-- @param n int = 5\nSELECT :state, :since, :state, count(*)::int FROM x LIMIT :n");
   it('Postgres binds :name → $n (never interpolated), reusing an index for a repeated name; casts untouched', () => {
