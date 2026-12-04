@@ -43,7 +43,7 @@ const NORTH_STAR_ROW = {
 
 function stubRow(row: unknown) {
   const chain = {
-    select: () => chain, eq: () => chain, ilike: () => chain,
+    select: () => chain, eq: () => chain, ilike: () => chain, filter: () => chain,
     limit: () => Promise.resolve({ data: row ? [row] : [], error: null }),
   };
   mockFrom.mockReturnValue(chain);
@@ -122,6 +122,12 @@ describe('NS-1 — identity contract parity (North Star fixture)', () => {
       expect(e.registrationStatus).toBe('Unknown');
     });
 
+    it('Active + past registration_expiry derives Expired', async () => {
+      stubRow({ ...NORTH_STAR_ROW, registration_status: 'Active', registration_expiry: '2020-01-01' });
+      const e = (await localEntityByUEI('X'))!.entity as never as Record<string, unknown>;
+      expect(e.registrationStatus).toBe('Expired');
+    });
+
     it('missing NAICS yields an empty list, not a fabricated one', async () => {
       stubRow({ ...NORTH_STAR_ROW, naics_codes: null, primary_naics: null });
       const e = (await localEntityByUEI('X'))!.entity as never as Record<string, unknown>;
@@ -156,6 +162,7 @@ describe('DBA lookup — a trade name is not "unregistered"', () => {
         select: () => chain,
         eq: () => chain,
         ilike: (c: string) => { col = c; return chain; },
+        filter: () => chain,
         limit: () => Promise.resolve({
           data: col === 'dba_name' ? dba : legal,
           error: null,
@@ -180,6 +187,7 @@ describe('DBA lookup — a trade name is not "unregistered"', () => {
         select: () => chain,
         eq: () => chain,
         ilike: () => chain,
+        filter: () => chain,
         limit: () => Promise.resolve({ data: null, error: { message: 'column does not exist' } }),
       };
       return chain;

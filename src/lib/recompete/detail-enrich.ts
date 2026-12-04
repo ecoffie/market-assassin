@@ -21,7 +21,7 @@
  * returned empty fields is stamped (honest empty; often the fields ARE present). An errored
  * fetch must NEVER be stamped as done — that permanently skips a row that has data.
  */
-import { fetchAwardDetail, resolvePiidToId } from '@/lib/usaspending/award-detail';
+import { fetchAwardDetailChecked, resolvePiidToIdChecked } from '@/lib/usaspending/award-detail';
 
 export interface RecompeteDetailFields {
   psc_code: string | null;
@@ -53,44 +53,66 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  */
 export async function resolveRecompeteDetail(
   contractId: string,
-  opts: { maxRetries?: number } = {},
+  opts: {
+    maxRetries?: number;
+    fetchDetail?: typeof fetchAwardDetailChecked;
+    resolvePiid?: typeof resolvePiidToIdChecked;
+    pauseMs?: (attempt: number) => number;
+  } = {},
 ): Promise<RecompeteDetailFields> {
   const maxRetries = opts.maxRetries ?? 3;
+  const fetchDetail = opts.fetchDetail ?? fetchAwardDetailChecked;
+  const resolvePiid = opts.resolvePiid ?? resolvePiidToIdChecked;
+  const pauseMs = opts.pauseMs ?? ((attempt: number) => 500 * 2 ** (attempt - 1)); // 500ms, 1s, 2s, …
+  const EMPTY: RecompeteDetailFields = { psc_code: null, psc_description: null, description: null };
 
   // ⚠️ contract_id is NOT always the generated_internal_id. For SOME rows it's the full
-  // "CONT_AWD_<piid>_…" form the detail endpoint keys on (those 404 → 200 directly); for
-  // MANY others it's a RAW PIID (e.g. "FA824018C7218", "DESC0014664"), and the detail
-  // endpoint 404s on a raw PIID. This — NOT an IP throttle — is what failed most rows on
-  // the burst run. When the id lacks the CONT_AWD_/ASST_ prefix, resolve it to the real
-  // generated_internal_id via resolvePiidToId (the shared search-based resolver) first.
+  // "CONT_AWD_<piid>_…" form the detail endpoint keys on; for MANY others it's a RAW PIID
+  // (e.g. "FA824018C7218", "DESC0014664"), and the detail endpoint 404s on a raw PIID. When
+  // the id lacks the CONT_AWD_/ASST_ prefix, resolve it to the real generated_internal_id first.
+  //
+  // Three answers, never two (unknown is never zero):
+  //   found        → fetch the detail
+  //   not_found    → a CONFIRMED miss (every upstream query answered, nothing matched): return
+  //                  empty so the caller STAMPS it, instead of retrying it every tick forever
+  //   unavailable  → an upstream failure: throw DetailFetchError so the row stays NULL and retries.
+  //                  (Before 2026-12-03 an unavailable PIID lookup was stamped empty, permanently
+  //                  skipping a row that may have data.)
   const isGeneratedId = /^(CONT_AWD_|CONT_IDV_|ASST_)/.test(contractId);
   let generatedId = contractId;
   if (!isGeneratedId) {
-    const resolved = await resolvePiidToId(contractId).catch(() => null);
-    // A PIID that resolves to nothing is a GENUINE miss (award not in USASpending under
-    // that PIID) — surface it as an empty result so the caller STAMPS it (don't retry a
-    // 404 forever). Only a fetch/network failure below is the retry class.
-    if (!resolved) {
-      return { psc_code: null, psc_description: null, description: null };
-    }
-    generatedId = resolved;
+    const resolved = await resolvePiid(contractId).catch(
+      (err: unknown) => ({ state: 'unavailable', reason: String(err) }) as const,
+    );
+    if (resolved.state === 'not_found') return EMPTY;
+    if (resolved.state === 'unavailable') throw new DetailFetchError(contractId);
+    generatedId = resolved.value;
   }
 
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
-    if (attempt > 0) await sleep(500 * 2 ** (attempt - 1)); // 500ms, 1s, 2s, …
-    try {
-      const detail = await fetchAwardDetail(generatedId);
-      if (detail) {
-        return {
-          psc_code: stripNul(detail.pscCode),
-          psc_description: stripNul(detail.pscDescription),
-          description: stripNul(detail.description),
-        };
-      }
-      // null = non-2xx / dropped — retry (the id resolved, so this is transient).
-    } catch {
-      // network/parse error — retry
+    if (attempt > 0) await sleep(pauseMs(attempt));
+    const detail = await fetchDetail(generatedId).catch(
+      (err: unknown) => ({ state: 'unavailable', reason: String(err) }) as const,
+    );
+    if (detail.state === 'found') {
+      return {
+        psc_code: stripNul(detail.value.pscCode),
+        psc_description: stripNul(detail.value.pscDescription),
+        description: stripNul(detail.value.description),
+      };
     }
+    // HTTP 404 on the detail endpoint is a confirmed miss, not a transient: stamp it empty. Before
+    // 2026-12-03 it was retried, thrown and left NULL, so the row was re-claimed at the top of every
+    // value-ordered batch and kept the job at `partial` forever.
+    if (detail.state === 'not_found') return EMPTY;
+    // unavailable (non-2xx other than 404, dropped connection, parse error) → retry.
   }
   throw new DetailFetchError(contractId);
+}
+
+/** Terminal outcome of one execute run. A run where every attempted row failed is never a success. */
+export function enrichOutcome(r: { attempted: number; stamped: number; failed: number }): 'success' | 'partial' | 'error' {
+  if (r.attempted > 0 && r.stamped === 0 && r.failed > 0) return 'error';
+  if (r.failed > 0) return 'partial';
+  return 'success';
 }

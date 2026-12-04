@@ -9,10 +9,11 @@ const sidebar = read('UnifiedSidebar.tsx');
 const panels = read('panels', 'index.tsx');
 const shellPanel = read('panels', 'MapShellPanel.tsx');
 const appPage = read('..', '..', 'app', 'app', 'page.tsx');
+const knownPanels = read('..', '..', 'lib', 'app', 'known-panels.ts');
 
 describe('map shell panels', () => {
   it('map / watchlist / saved are deep-linkable panels rendered by MapShellPanel', () => {
-    const known = appPage.slice(appPage.indexOf('const KNOWN_PANELS'), appPage.indexOf(']);', appPage.indexOf('const KNOWN_PANELS')));
+    const known = knownPanels.slice(knownPanels.indexOf('const KNOWN_PANELS'), knownPanels.indexOf(']);', knownPanels.indexOf('const KNOWN_PANELS')));
     for (const p of ['map', 'watchlist', 'saved']) {
       expect(known).toContain(`'${p}'`);
       expect(sidebar).toContain(`| '${p}'`);
@@ -25,15 +26,15 @@ describe('map shell panels', () => {
     for (const p of ['map', 'watchlist', 'saved'] as const) expect(groupForPanel(p)).toBeUndefined();
   });
 
-  it('Map is the FIRST sidebar item and switches panels (no href); Saved heading holds Watchlist + Saved', () => {
+  it('Map is the LAST main sidebar row (after the nav groups, Eric 2026-12-03) and switches panels (no href); Saved heading holds Watchlist + Saved', () => {
     const nav = sidebar.slice(sidebar.indexOf('<nav className="flex-1'));
     const map = nav.indexOf('renderShellItem(MAP_ITEM)');
     const groups = nav.indexOf('NAV_GROUPS.filter');
     const saved = nav.indexOf('SAVED_ITEMS.map');
     expect(map).toBeGreaterThan(-1);
-    expect(map).toBeLessThan(groups);
-    expect(saved).toBeGreaterThan(groups);
-    expect(nav.slice(groups, saved)).toContain('>Saved</div>');
+    expect(map).toBeGreaterThan(groups);
+    expect(saved).toBeGreaterThan(map);
+    expect(nav.slice(map, saved)).toContain('>Saved</div>');
     expect(sidebar).toContain("onPanelChange(item.id);");
     expect(sidebar).not.toContain('href={mapHomeLink()}');
   });
@@ -46,6 +47,8 @@ describe('map shell panels', () => {
   });
 
   it('a reload of an in-app map keeps its panel and view', () => {
-    expect(appPage).toContain("if (isReload && !isMapShellPanel(searchParams.get('panel')))");
+    // Every panel keeps its ?panel= on reload now (panel-url-stability.unit.test.ts); the map is one of them.
+    expect(appPage).not.toContain("nav?.type === 'reload'");
+    expect(appPage).toContain("if (panelParam && (KNOWN_PANELS.has(panelParam as AppPanel)");
   });
 });

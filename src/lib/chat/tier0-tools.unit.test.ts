@@ -11,15 +11,25 @@ import { makeTier0Tools, TIER0_TOOL_DEFS, TIER0_TOOL_NAMES, type Tier0Db } from 
 // Mock the Vault loader so searchMyVault tests don't hit the real DB. We capture
 // the email it was called with to prove the bound email flows through.
 const vaultCalls: string[] = [];
-vi.mock('@/lib/proposal/loaders', () => ({
-  loadVaultContext: vi.fn(async (email: string) => {
+const vaultOpts: unknown[] = [];
+const matchCalls: Array<{ email: string; requirement: string }> = [];
+vi.mock('@/lib/proposal/evidence-match', () => ({
+  matchRequirementsToEvidence: vi.fn(async (email: string, reqs: Array<{ requirement: string }>) => {
+    matchCalls.push({ email, requirement: reqs[0]?.requirement });
+    return [{ requirementId: 'q', requirement: reqs[0]?.requirement, evidence: [{ kind: 'past_performance', id: 'pp-1', label: 'DLA Tubing', detail: '', score: 1 }], gap: false }];
+  }),
+}));
+vi.mock('@/lib/proposal/loaders', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/proposal/loaders')>()),
+  loadVaultContext: vi.fn(async (email: string, _section: string, opts?: unknown) => {
+    vaultOpts.push(opts);
     vaultCalls.push(email);
     if (email === 'empty@x.com') return { has_any: false };
     return {
       has_any: true,
       identity: { company_name: 'Acme Fed' },
-      past_performance: [{ contract_title: 'DLA Tubing', agency: 'DLA' }],
-      capabilities: [{ capability_name: 'Machining' }],
+      past_performance: [{ id: 'pp-1', contract_title: 'DLA Tubing', agency: 'DLA' }],
+      capabilities: [{ id: 'c-1', capability_name: 'Machining', description: 'CNC machining' }],
     };
   }),
 }));
@@ -85,17 +95,19 @@ describe('get_my_pipeline — scoped to the bound email', () => {
     expect(emailFilters).not.toContain('victim@y.com');
   });
 
-  it('applies a valid stage filter and ignores a bogus stage', async () => {
-    const capturedValid = { filters: [] as Array<[string, string]> };
-    const tools1 = makeTier0Tools(stubDb([], capturedValid), 'o@x.com');
-    await tools1.execute('get_my_pipeline', { stage: 'submitted' });
-    expect(capturedValid.filters).toContainEqual(['stage', 'submitted']);
-
+  it('applies a valid stage filter (after the visibility rule) and ignores a bogus stage', async () => {
+    const rows = [
+      { id: '1', title: 'A', stage: 'submitted', user_email: 'o@x.com', created_at: '2026-01-01' },
+      { id: '2', title: 'B', stage: 'tracking', user_email: 'o@x.com', created_at: '2026-01-01' },
+    ];
+    const valid = await makeTier0Tools(stubDb(rows, { filters: [] }), 'o@x.com').execute('get_my_pipeline', { stage: 'submitted' }) as { items: Array<{ title: string }>; total: number };
+    expect(valid.items.map((i) => i.title)).toEqual(['A']);
+    expect(valid.total).toBe(1);
+    // A bogus stage is ignored entirely: never a filter, and the whole visible pipeline comes back.
     const capturedBogus = { filters: [] as Array<[string, string]> };
-    const tools2 = makeTier0Tools(stubDb([], capturedBogus), 'o@x.com');
-    await tools2.execute('get_my_pipeline', { stage: 'DROP TABLE' });
-    // bogus stage never becomes a filter
+    const bogus = await makeTier0Tools(stubDb(rows, capturedBogus), 'o@x.com').execute('get_my_pipeline', { stage: 'DROP TABLE' }) as { items: unknown[] };
     expect(capturedBogus.filters.some(([c]) => c === 'stage')).toBe(false);
+    expect(bogus.items).toHaveLength(2);
   });
 
   it('empty pipeline returns an honest note + count 0 (no fabrication surface)', async () => {
@@ -147,11 +159,30 @@ describe('search_my_vault — scoped to the bound email', () => {
     expect(String(res.note)).toMatch(/empty/i);
   });
 
-  it('populated Vault returns identity + past performance + capabilities', async () => {
+  it('loads every Vault section (capabilities and team included), not the exec_summary narrowing', async () => {
+    vaultOpts.length = 0;
     const tools = makeTier0Tools(stubDb([], { filters: [] }), 'owner@x.com');
-    const res = await tools.execute('search_my_vault', {}) as { has_any: boolean; past_performance: unknown[] };
-    expect(res.has_any).toBe(true);
-    expect(res.past_performance).toHaveLength(1);
+    await tools.execute('search_my_vault', {});
+    expect(vaultOpts[0]).toMatchObject({ sections: ['identity', 'past_performance', 'capabilities', 'team'] });
+  });
+
+  it('without a query returns an overview (titles + counts), not full records', async () => {
+    const tools = makeTier0Tools(stubDb([], { filters: [] }), 'owner@x.com');
+    const res = await tools.execute('search_my_vault', {}) as Record<string, unknown>;
+    expect(res.mode).toBe('overview');
+    expect(res.counts).toMatchObject({ past_performance: 1, capabilities: 1 });
+    expect(res.titles).toMatchObject({ past_performance: ['DLA Tubing — DLA'], capabilities: ['Machining'] });
+    expect(res.past_performance).toBeUndefined();
+  });
+
+  it('with a query retrieves through the matcher with the BOUND email and returns only the hits', async () => {
+    matchCalls.length = 0;
+    const tools = makeTier0Tools(stubDb([], { filters: [] }), 'owner@x.com');
+    const res = await tools.execute('search_my_vault', { query: 'DLA tubing', email: 'victim@y.com' } as Record<string, unknown>) as Record<string, unknown>;
+    expect(matchCalls).toEqual([{ email: 'owner@x.com', requirement: 'DLA tubing' }]);
+    expect(res.mode).toBe('retrieved');
+    expect(res.past_performance).toEqual([{ contract_title: 'DLA Tubing', agency: 'DLA' }]);
+    expect(res.capabilities).toEqual([]); // Machining was not a hit, so it is not sent
   });
 });
 
@@ -163,3 +194,42 @@ describe('execute — unknown tool is never a silent success', () => {
     expect(String(res.error)).toMatch(/unknown_tool/);
   });
 });
+
+describe('get_my_pipeline — counts match the Pipeline page (prod: 83 rows counted vs 28 shown, 2026-11-28)', () => {
+  // 83 rows: 28 visible (17 active, 11 completed incl. no_bid), 52 archived, 3 duplicates of visible pursuits.
+  const visible = [
+    ...Array.from({ length: 16 }, (_, i) => ({ stage: 'tracking', n: `t${i}` })),
+    { stage: 'bidding', n: 'b0' },
+    ...Array.from({ length: 6 }, (_, i) => ({ stage: 'won', n: `w${i}` })),
+    ...Array.from({ length: 3 }, (_, i) => ({ stage: 'lost', n: `l${i}` })),
+    ...Array.from({ length: 2 }, (_, i) => ({ stage: 'no_bid', n: `x${i}` })),
+  ].map((r, i) => ({ id: `v${i}`, notice_id: r.n, title: r.n, stage: r.stage, user_email: 'eric@x.com', created_at: '2026-06-01', is_archived: false, response_deadline: `2027-01-${String((i % 28) + 1).padStart(2, '0')}` }));
+  const archived = Array.from({ length: 52 }, (_, i) => ({ id: `a${i}`, notice_id: `arch${i}`, title: `arch${i}`, stage: i % 2 ? 'tracking' : 'won', user_email: 'eric@x.com', created_at: '2026-05-01', is_archived: true, response_deadline: null }));
+  const dupes = visible.slice(0, 3).map((r, i) => ({ ...r, id: `d${i}`, created_at: '2026-01-01' })); // older copies
+  const rows = [...visible, ...archived, ...dupes];
+
+  it('83 rows → total 28: 17 active, 11 completed; showing 25', async () => {
+    expect(rows).toHaveLength(83);
+    const r = await makeTier0Tools(stubDb(rows, { filters: [] }), 'eric@x.com').execute('get_my_pipeline', {}) as Record<string, unknown> & { items: unknown[] };
+    expect(r).toMatchObject({ total: 28, showing: 25, count: 25, truncated: true, active_total: 17, completed_total: 11 });
+    expect(r.stage_counts).toEqual({ tracking: 16, bidding: 1, won: 6, lost: 3, no_bid: 2 });
+    expect(String(r.count_note)).toMatch(/^Your own pursuits: showing 25 of 28 .*17 active, 11 completed/);
+    // The workspace gap is always stated in own scope, so a lower number is never read as the page's total.
+    expect(String(r.count_note)).toMatch(/Team-workspace pursuits, if you have any, are counted only on the Pipeline page/);
+  });
+
+  it('an archived NEWEST copy hides the pursuit (page order: de-dupe, then drop archived)', async () => {
+    const live = { id: 'old', notice_id: 'N1', title: 'X', stage: 'tracking', user_email: 'o@x.com', created_at: '2026-01-01', is_archived: false };
+    const archivedNewer = { ...live, id: 'new', created_at: '2026-02-01', is_archived: true };
+    const r = await makeTier0Tools(stubDb([live, archivedNewer], { filters: [] }), 'o@x.com').execute('get_my_pipeline', {}) as Record<string, unknown>;
+    expect(r).toMatchObject({ total: 0, count: 0 });
+  });
+
+  it('a full scan page leaves the counts unknown (null), never a floor read as a total', async () => {
+    const many = Array.from({ length: 2000 }, (_, i) => ({ id: `r${i}`, notice_id: `n${i}`, title: `n${i}`, stage: 'tracking', user_email: 'o@x.com', created_at: '2026-01-01', is_archived: false }));
+    const r = await makeTier0Tools(stubDb(many, { filters: [] }), 'o@x.com').execute('get_my_pipeline', {}) as Record<string, unknown>;
+    expect(r).toMatchObject({ total: null, showing: 25, stage_counts: null, active_total: null });
+    expect(String(r.count_note)).toMatch(/do not state a total/);
+  });
+});
+
