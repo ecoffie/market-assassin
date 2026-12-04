@@ -3,6 +3,8 @@
  *
  * GOS Decision #019 (2026-07-20): recurring credits require a recurring payment.
  *   • Active Pro sub ($149/mo)   → PRO_MONTHLY_CREDITS  (1,500 — read packages.ts, not this line)
+ *   • Active $99 Pro Member plan → PRO_MONTHLY_CREDITS (grandfathered to full Pro, owner 2026-12-04;
+ *     matched by product id, src/lib/billing/app-subscription-end.ts MEMBERSHIP_PRO_PRODUCTS)
  *   • Active Team sub ($499/mo)  → TEAM_MONTHLY_CREDITS  (1,000 — the header said 750, stale; corrected 2026-09-08)
  *   • Internal team (comp)       → INTERNAL_MONTHLY_CREDITS (25,000)
  *   • Advocates (comp)           → PRO_MONTHLY_CREDITS (same as Pro)
@@ -27,6 +29,7 @@
  * because a heal means the purchase path missed someone.
  */
 import { teamSeatPlanForPriceId } from '@/lib/billing/team-seat-plans';
+import { isMembershipProSubscription } from '@/lib/billing/app-subscription-end';
 import { promoMultiplier, type PromoSubscription } from '@/lib/billing/mindy-day-annual-promo';
 import { NextRequest, NextResponse } from 'next/server';
 import Stripe from 'stripe';
@@ -108,6 +111,10 @@ async function activeSubscribers(): Promise<{
       // its POOL instead (routeSubscriptionGrants below). Until it is provisioned, the
       // allowance still lands on the billing contact's personal balance, as before.
       else if (TEAM_AMOUNTS.has(amt)) subs.push({ email, amount: TEAM_MONTHLY_CREDITS * mult, group: 'team-sub', subscriptionId: s.id });
+      // $99 Pro Member plan: grandfathered to the full Pro package (owner 2026-12-04), so the same
+      // monthly Pro allowance on the same key. Matched by PRODUCT id, never by amount ($99 is also an
+      // MCP credit plan's price). 1x: the Mindy Day promo is for annual Pro/Team purchases only.
+      else if (isMembershipProSubscription(s)) subs.push({ email, amount: PRO_MONTHLY_CREDITS, group: 'pro-sub', subscriptionId: s.id });
     }
   } catch (e) {
     return { subs, activeIds, promoBySub, error: (e as Error).message || 'stripe subscription enumeration failed' };

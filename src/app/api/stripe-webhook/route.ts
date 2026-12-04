@@ -24,7 +24,10 @@ import { getOrCreateProfile, updateAccessFlags } from '@/lib/supabase/user-profi
 import { recordAccessGrant } from '@/lib/access/grant-audit';
 import { grantBriefingsAccess, revokeBriefingsAccessBothSides } from '@/lib/briefings/access';
 import { endAppAccessIfNoOtherSource, isMembershipProSubscription, isMindyAppSubscription, isTerminalStatus } from '@/lib/billing/app-subscription-end';
-import { MEMBERSHIP_GRANT_ACTOR, planMembershipProEnd, planMembershipProGrant, readProState, type ProState } from '@/lib/billing/membership-pro';
+import {
+  MEMBERSHIP_GRANT_ACTOR, claimMembershipWelcome, membershipWelcomeKey, planMembershipProCredits, planMembershipProEnd,
+  planMembershipProGrant, readProState, type ProState,
+} from '@/lib/billing/membership-pro';
 import { isAlertProSubscription as isAlertProSub, isFhcSubscription, planAlertProAccessEnd, planFhcAccessEnd, type PurchaseRow } from '@/lib/billing/fhc-subscription-end';
 import { sendOpsAlert } from '@/lib/ops-alert';
 import { detectDuplicateTrial, withCheckTimeout } from '@/lib/billing/duplicate-trial-guard';
@@ -847,7 +850,8 @@ export async function POST(request: NextRequest) {
     }
 
     // $99 Pro Member plan → Mindy Pro (membership-pro.ts). On the first AND every renewal invoice, so current
-    // members pick it up at their next charge. App access only, no MCP credits, no welcome email. Non-fatal.
+    // members pick it up at their next charge. The full Pro package, like a $149 subscriber (owner 2026-12-04):
+    // app access, the monthly MCP allowance, and the normal Pro welcome once on the below-Pro → Pro grant. Non-fatal.
     try {
       const { subscriptionIdFromInvoice } = await import('@/lib/mcp/team-pools');
       const memSubId = subscriptionIdFromInvoice(invoice);
@@ -885,11 +889,17 @@ export async function POST(request: NextRequest) {
             if (!delivery?.ok) console.error('[stripe-webhook] membership status-unknown alert NOT delivered:', memEmail, delivery);
           }
           if (decision.action === 'grant' && memEmail) {
+            // The normal Pro welcome, once: only on this below-Pro → Pro grant, and only on this subscription's
+            // first claim (a replayed or concurrent invoice cannot send it twice).
+            const sendWelcome = await claimMembershipWelcome(memSubId, (k) => kv.set(k, 1, { nx: true, ex: 400 * 86400 }));
             const g = await applyMemberGrant({
-              targetEmail: memEmail, actorEmail: MEMBERSHIP_GRANT_ACTOR, tier: 'pro', action: 'grant', sendWelcome: false,
+              targetEmail: memEmail, actorEmail: MEMBERSHIP_GRANT_ACTOR, tier: 'pro', action: 'grant', sendWelcome,
+              customerName: !memCust.deleted ? memCust.name || undefined : undefined,
               grantSource: 'stripe', note: `$99 Pro Member plan ${memSubId} (invoice ${invoice.id})`, accessSource: 'membership',
             });
-            console.log(`[stripe-webhook] membership Pro grant for ${memEmail}:`, g.success ? 'granted' : g.error);
+            console.log(`[stripe-webhook] membership Pro grant for ${memEmail}:`, g.success ? 'granted' : g.error, `welcome=${g.welcomeEmailSent}`);
+            // A failed grant sent no welcome: release the claim so the retry / next invoice that grants can send it.
+            if (!g.success && sendWelcome) await kv.del(membershipWelcomeKey(memSubId)).catch(() => undefined);
             if (g.success) {
               await recordAccessGrant({
                 email: memEmail, capability: 'briefings', action: 'grant', source: 'stripe_webhook', tier: 'briefings',
@@ -899,6 +909,24 @@ export async function POST(request: NextRequest) {
             }
           } else {
             console.log(`[stripe-webhook] membership Pro grant skipped (${decision.action === 'skip' ? decision.reason : ''}) for ${memEmail ?? memSubId}`);
+          }
+
+          // This month's Pro MCP allowance, exactly as a $149 Pro invoice gets it (owner 2026-12-04): independent of
+          // the Pro state above, same key `pro:<email>:<YYYY-MM>` as the $149 path and the daily cron, so a renewal
+          // or replay in the same month never grants twice. Its own try: a credit failure never undoes access.
+          const creditPlan = planMembershipProCredits({
+            email: memEmail, isMembership: true, amountPaidCents: memPaidCents, subStatus: memSub.status,
+          });
+          if (creditPlan.action === 'grant' && memEmail) {
+            try {
+              const { handleMembershipProInvoice } = await import('@/lib/mcp/app-tier-subscription');
+              const c = await handleMembershipProInvoice(invoice, memEmail);
+              console.log(`[stripe-webhook] membership Pro allowance for ${memEmail}:`, c);
+            } catch (credErr) {
+              console.error('[stripe-webhook] membership Pro allowance failed (non-fatal; the daily cron self-heals):', credErr);
+            }
+          } else {
+            console.log(`[stripe-webhook] membership Pro allowance skipped (${creditPlan.action === 'skip' ? creditPlan.reason : ''}) for ${memEmail ?? memSubId}`);
           }
         }
       }

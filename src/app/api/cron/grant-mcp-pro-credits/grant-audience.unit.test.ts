@@ -25,6 +25,10 @@ vi.mock('@vercel/kv', () => ({ kv: { get: kvGet, scan: kvScan } }));
 vi.mock('stripe', () => {
   const subs = [
     { id: 'sub_pro', items: { data: [{ price: { unit_amount: 14900 } }] }, customer: { email: ACTIVE_PRO_SUB, deleted: false } },
+    // $99 Pro Member plan: grandfathered to full Pro (owner 2026-12-04), matched by product id.
+    { id: 'sub_member', items: { data: [{ price: { unit_amount: 9900, product: 'prod_TaiXlKb350EIQs' } }] }, customer: { email: 'paying.member@example.com', deleted: false } },
+    // A $99 price on any OTHER product (e.g. an MCP credit plan) is not a Pro source.
+    { id: 'sub_mcp99', items: { data: [{ price: { unit_amount: 9900, product: 'prod_some_mcp_plan' } }] }, customer: { email: 'mcp.plan@example.com', deleted: false } },
   ];
   class StripeMock {
     subscriptions = {
@@ -88,7 +92,15 @@ describe('grant-mcp-pro-credits audience', () => {
     expect(targets.map((t) => t.email)).not.toContain(BETA_PREVIEW_PRO);
     // The route always adds two hard-coded staff accounts (group 'internal'); every
     // other target must come from a paid or named entitlement.
-    expect(targets.filter((t) => t.group !== 'internal').map((t) => t.email)).toEqual([ACTIVE_PRO_SUB]);
+    expect(targets.filter((t) => t.group !== 'internal').map((t) => t.email).sort()).toEqual([ACTIVE_PRO_SUB, 'paying.member@example.com'].sort());
+  });
+
+  it('an active $99 Pro Member gets the same Pro allowance as a $149 subscriber; a $99 price on another product does not', async () => {
+    const { PRO_MONTHLY_CREDITS } = await import('@/lib/mcp/packages');
+    const { targets } = await preview();
+    expect(targets.find((t) => t.email === 'paying.member@example.com')).toMatchObject({ group: 'pro-sub', amount: PRO_MONTHLY_CREDITS });
+    expect(targets.find((t) => t.email === ACTIVE_PRO_SUB)).toMatchObject({ amount: PRO_MONTHLY_CREDITS });
+    expect(targets.map((t) => t.email)).not.toContain('mcp.plan@example.com');
   });
 
   it('the audience is never derived from the KV access gate', async () => {

@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import type Stripe from 'stripe';
 import { MINDY_APP_PRODUCT, endAppAccessIfNoOtherSource } from './app-subscription-end';
-import { MEMBERSHIP_GRANT_ACTOR, planMembershipProEnd, planMembershipProGrant, readProState, type MembershipEndDeps } from './membership-pro';
+import {
+  MEMBERSHIP_GRANT_ACTOR, claimMembershipWelcome, membershipWelcomeKey, planMembershipProCredits, planMembershipProEnd,
+  planMembershipProGrant, readProState, type MembershipEndDeps,
+} from './membership-pro';
 
 const MEMBER = 'prod_TaiXlKb350EIQs';
 const MEMBER_ALT = 'prod_TMUmxKTtooTx6C';
@@ -116,5 +119,58 @@ describe('a Mindy subscription ending while the membership is live', () => {
     });
     expect(r).toMatchObject({ action: 'kept', keep: 'live_membership', revokedPro: false });
     expect(revokePro).not.toHaveBeenCalled();
+  });
+});
+
+describe('full Pro package (owner decision 2026-12-04): credits + one welcome', () => {
+  const base = { email: 'm@x.com', isMembership: true, amountPaidCents: 9900, subStatus: 'active' };
+  // KV SET NX stand-in: 'OK' on the first set of a key, null after.
+  function nxStore() {
+    const keys = new Set<string>();
+    return { keys, setNx: vi.fn(async (k: string) => (keys.has(k) ? null : (keys.add(k), 'OK'))) };
+  }
+
+  it('a paid invoice on a live membership earns the monthly allowance whatever the Pro state (as $149 Pro)', () => {
+    // planMembershipProCredits takes no Pro state at all: the month key, not the Pro state, stops a second grant.
+    expect(planMembershipProCredits(base)).toEqual({ action: 'grant' });
+    expect(planMembershipProCredits({ ...base, subStatus: 'trialing' })).toEqual({ action: 'grant' });
+  });
+  it('no allowance for an ended / past_due membership, an unpaid invoice, no email, or another product', () => {
+    for (const subStatus of ['canceled', 'unpaid', 'incomplete_expired', 'past_due', 'incomplete', 'paused']) {
+      expect(planMembershipProCredits({ ...base, subStatus })).toEqual({ action: 'skip', reason: 'sub_not_live' });
+    }
+    expect(planMembershipProCredits({ ...base, amountPaidCents: 0 })).toEqual({ action: 'skip', reason: 'not_paid' });
+    expect(planMembershipProCredits({ ...base, email: null })).toEqual({ action: 'skip', reason: 'no_email' });
+    expect(planMembershipProCredits({ ...base, isMembership: false })).toEqual({ action: 'skip', reason: 'not_membership' });
+  });
+  it('the welcome is claimed once per membership subscription; a replay gets no second email', async () => {
+    const s = nxStore();
+    expect(await claimMembershipWelcome('sub_m', s.setNx)).toBe(true);
+    expect(await claimMembershipWelcome('sub_m', s.setNx)).toBe(false);
+    expect([...s.keys]).toEqual([membershipWelcomeKey('sub_m')]);
+  });
+  it('a failed claim still sends (same rule as the trial onboarding emails)', async () => {
+    expect(await claimMembershipWelcome('sub_m', vi.fn().mockRejectedValue(new Error('kv down')))).toBe(true);
+  });
+  it('sequence: first invoice grants Pro + welcome + credits; the renewal is already Pro: no grant, no email, credits by month key', async () => {
+    const s = nxStore();
+    const welcomes: string[] = [];
+    async function onInvoice(proState: 'pro' | 'below_pro') {
+      const d = planMembershipProGrant({ ...base, proState });
+      if (d.action === 'grant' && await claimMembershipWelcome('sub_m', s.setNx)) welcomes.push('sent');
+      return { access: d, credits: planMembershipProCredits(base) };
+    }
+    const first = await onInvoice('below_pro');
+    expect(first).toEqual({ access: { action: 'grant' }, credits: { action: 'grant' } });
+    const renewal = await onInvoice('pro');
+    expect(renewal).toEqual({ access: { action: 'skip', reason: 'already_pro' }, credits: { action: 'grant' } });
+    expect(welcomes).toEqual(['sent']);
+  });
+  it('someone already Pro (a $149 subscriber, a comp) gets no welcome from the membership', async () => {
+    const s = nxStore();
+    const d = planMembershipProGrant({ ...base, proState: 'pro' });
+    if (d.action === 'grant') await claimMembershipWelcome('sub_m', s.setNx);
+    expect(d.action).toBe('skip');
+    expect(s.setNx).not.toHaveBeenCalled();
   });
 });

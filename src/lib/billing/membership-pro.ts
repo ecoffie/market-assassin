@@ -5,24 +5,52 @@
  * is a Mindy Pro source that ENDS when the membership ends. Until now it was only observed (shadow); members had
  * to be granted Pro by hand, and a hand grant never ended. This wires it into the Stripe webhook:
  *
+ * OWNER DECISION 2026-12-04: grandfathered members get the FULL Pro package, exactly like a $149 Mindy Pro
+ * subscriber: app access PLUS the monthly MCP credit allowance PLUS the normal Pro welcome email. Pro still ends
+ * when the membership ends. (This replaces the earlier "app only, no MCP credits, no welcome email" scope.)
+ *
  *   GRANT  on every paid membership invoice (first and renewals) while the membership is active/trialing (a late or
  *          replayed invoice for an ended membership never grants): if the person does not already have Pro, grant it
- *          through the same path as a staff grant, with actor MEMBERSHIP_GRANT_ACTOR and NO welcome email.
- *          Someone who already has Pro is left exactly as they are (their grant stays whoever made it).
+ *          through the same path as a staff grant, with actor MEMBERSHIP_GRANT_ACTOR, and send the normal Pro
+ *          welcome (sendMarketIntelligenceWelcomeEmail, via applyMemberGrant) ONCE: only on this below-Pro → Pro
+ *          grant, and only if this subscription's welcome claim (membershipWelcomeKey) is new.
+ *          Someone who already has Pro is left exactly as they are (their grant stays whoever made it; no email).
+ *   CREDITS on the same paid invoice, independent of the Pro state (exactly as a $149 subscriber's invoice):
+ *          planMembershipProCredits here, then handleMembershipProInvoice (src/lib/mcp/app-tier-subscription.ts),
+ *          which grants PRO_MONTHLY_CREDITS on the $149 path's own key `pro:<email>:<YYYY-MM>`. The daily
+ *          grant-mcp-pro-credits cron also counts an active membership as a Pro subscriber, on the same key.
  *   REVOKE when a membership subscription reaches a TERMINAL status, only if ALL hold:
  *          - no other live membership or Mindy app subscription for the email,
  *          - no lifetime purchase, not an advocate account,
  *          - the most recent Pro OR Team grant on record is this link's Pro grant (so a comp, ambassador, staff or
  *            later Team grant made by a person is never taken away by a membership ending).
- *          Any lookup error keeps access (fail safe).
- *
- * App only: this grants the Pro app gate (access_briefings + briefings KV). It grants NO monthly MCP credits; that
- * stays with the Mindy app subscription (ruling: "app only, no MCP credits").
+ *          Any lookup error keeps access (fail safe). Credits are handled exactly as when a $149 subscription
+ *          ends: the balance is left as it is, and no further monthly allowance is granted (the cron only counts
+ *          active subscriptions, and an ended subscription sends no more invoices).
  */
 import type Stripe from 'stripe';
 import { isMembershipProSubscription, isMindyAppSubscription, isTerminalStatus } from './app-subscription-end';
 
 export const MEMBERSHIP_GRANT_ACTOR = 'membership@stripe-webhook';
+
+/** One Pro welcome per membership subscription (KV claim, same NX pattern as the trial onboarding emails). */
+export const membershipWelcomeKey = (subscriptionId: string) => `membership-pro-welcome:${subscriptionId}`;
+
+/**
+ * Claim this subscription's Pro welcome. true = send it. A repeat (a replayed or concurrent invoice) gets false.
+ * A failed claim sends anyway, like sendTrialStepEmail: the grant decision already required a below-Pro read.
+ */
+export async function claimMembershipWelcome(
+  subscriptionId: string,
+  setNx: (key: string) => Promise<unknown>,
+): Promise<boolean> {
+  try {
+    return (await setNx(membershipWelcomeKey(subscriptionId))) === 'OK';
+  } catch (err) {
+    console.warn('[membership-pro] welcome claim failed; sending anyway', err);
+    return true;
+  }
+}
 
 const LIVE = new Set(['active', 'trialing', 'past_due']);
 const LIFETIME_PRODUCT_IDS = new Set(['pro', 'pro-giant-bundle', 'ultimate', 'ultimate-govcon-bundle', 'complete', 'briefings_lifetime']);
@@ -67,6 +95,24 @@ export function planMembershipProGrant(opts: { email: string | null; isMembershi
   if (!(opts.amountPaidCents > 0)) return { action: 'skip', reason: 'not_paid' };
   if (opts.proState === 'pro') return { action: 'skip', reason: 'already_pro' };
   if (opts.proState !== 'below_pro') return { action: 'skip', reason: 'status_unknown' };
+  return { action: 'grant' };
+}
+
+export type CreditsDecision =
+  | { action: 'grant' }
+  | { action: 'skip'; reason: 'no_email' | 'not_membership' | 'not_paid' | 'sub_not_live' };
+
+/**
+ * Whether a membership invoice earns this month's Pro allowance. It does NOT depend on the Pro state: a $149
+ * subscriber's invoice grants the allowance whether or not they already had Pro, and the month key makes a
+ * second grant in the same month a no-op. The billing-reason rule (create / cycle only) is applied by
+ * handleMembershipProInvoice, the same as for $149 Pro.
+ */
+export function planMembershipProCredits(opts: { email: string | null; isMembership: boolean; amountPaidCents: number; subStatus: string }): CreditsDecision {
+  if (!opts.isMembership) return { action: 'skip', reason: 'not_membership' };
+  if (!GRANT_STATUSES.has(opts.subStatus)) return { action: 'skip', reason: 'sub_not_live' };
+  if (!opts.email) return { action: 'skip', reason: 'no_email' };
+  if (!(opts.amountPaidCents > 0)) return { action: 'skip', reason: 'not_paid' };
   return { action: 'grant' };
 }
 
