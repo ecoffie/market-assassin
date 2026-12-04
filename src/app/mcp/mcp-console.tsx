@@ -332,6 +332,19 @@ export default function McpConsole() {
       </section>
 
       <div className="px-4 sm:px-6">
+        {/*
+          Website or AI? Both sign in to one Mindy account: the connect consent screen
+          (src/app/oauth/authorize/page.tsx) uses the existing Mindy session. Your AI has no
+          Mindy data until it is connected. No plan or credit claims here.
+        */}
+        <section aria-labelledby="how-it-fits" className="mx-auto max-w-3xl rounded-3xl border border-(--mp-line) bg-(--mp-wash) p-6 sm:p-8">
+          <h2 id="how-it-fits" className="text-[24px] font-semibold leading-snug text-(--mp-ink)">How Mindy and your AI fit together</h2>
+          <ul className="mt-4 space-y-3 text-[16px] leading-relaxed text-(--mp-body)">
+            <li>You can use Mindy two ways: on the <Link href="/app" className="font-semibold text-(--mp-navy) underline underline-offset-2 hover:text-(--mp-navy-hover)">Mindy website</Link>, or inside Claude or ChatGPT. Both use the same Mindy account.</li>
+            <li>Your AI gets Mindy&rsquo;s federal contract data only after you connect Mindy to it. <Link href="/mcp/setup" className="font-semibold text-(--mp-navy) underline underline-offset-2 hover:text-(--mp-navy-hover)">See how to connect</Link>.</li>
+            <li>Without that connection, your AI answers from what it already knows, not from Mindy.</li>
+          </ul>
+        </section>
         {connectCard}
         {examplesSection}
       </div>
