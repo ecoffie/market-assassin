@@ -1447,7 +1447,11 @@ async function queryComingSoon(
     const COLS =
       'id, title, description, department, source_agency, naics_code, naics_description, set_aside_type, estimated_value_min, estimated_value_max, estimated_value_range, anticipated_quarter, fiscal_year, anticipated_award_date, solicitation_date, pop_state, pop_city, map_lat, status, last_synced_at, updated_at, source_url, external_id, contracting_office, incumbent_name';
 
-    const { data, count, error } = await applyForecastPlan(client.from(source).select(COLS, { count: 'exact' }), p.plan).order('id', { ascending: true }).limit(Math.max(limit + offset, p.basePlan ? OPEN_FETCH_CAP : 200));
+    // PAGING (Reviewer B, #2284): ONE fixed ranked window (200, or OPEN_FETCH_CAP when company-anchored),
+    // ranked once and sliced. It never grows with the offset, so every page comes from the same ranking;
+    // past the window, has_more is false and the page is grounded with no rows.
+    const SOON_WINDOW = p.basePlan ? OPEN_FETCH_CAP : 200;
+    const { data, count, error } = await applyForecastPlan(client.from(source).select(COLS, { count: 'exact' }), p.plan).order('id', { ascending: true }).limit(SOON_WINDOW);
     if (error) return unavailable(source, SOON_HANDOFFS, error.message, unsupported);
 
     let unmapped: number | null = null;
@@ -1459,7 +1463,7 @@ async function queryComingSoon(
     type Row = Record<string, unknown>;
     let baseRows: Row[] | null = null;
     if (p.basePlan) {
-      const base = await applyForecastPlan(client.from(source).select(COLS), p.basePlan).order('id', { ascending: true }).limit(Math.max(limit + offset, 200));
+      const base = await applyForecastPlan(client.from(source).select(COLS), p.basePlan).order('id', { ascending: true }).limit(200);
       if (!base.error) baseRows = (base.data || []) as Row[];
     }
     // The same listing ingested twice (`GW-L:FHWA-2026-167` + legacy `FHWA_2026_167`) is ONE forecast —

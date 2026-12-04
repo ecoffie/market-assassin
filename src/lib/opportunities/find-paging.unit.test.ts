@@ -3,7 +3,7 @@
  *   - offset_per_horizon pages EACH horizon inside its ranked window; page 2 continues page 1 exactly;
  *   - every horizon carries page { offset, limit, returned, window_size, has_more, next_offset };
  *   - a page past the end is grounded with no rows, never "no matching …";
- *   - SQL fetches are ordered with an id tie-break and sized for offset + limit.
+ *   - SQL fetches are ordered with an id tie-break; Coming soon / related Coming back rank one fixed window.
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { findOpportunities } from './find-opportunities';
@@ -116,7 +116,7 @@ describe('offset_per_horizon pages each horizon inside its ranked window', () =>
 });
 
 describe('the SQL fetch supports stable paging', () => {
-  it('orders with an id tie-break; Open and Coming soon fetch at least offset + limit rows', async () => {
+  it('orders with an id tie-break; Open fetches at least offset + limit rows; Coming soon and Coming back keep a fixed window', async () => {
     const calls: Call[] = [];
     await run({ limit_per_horizon: 25, offset_per_horizon: 400 }, calls);
     const orders = (table: string) => calls.filter((c) => c.table === table).flatMap((c) => c.ops.filter(([m]) => m === 'order').map(([, a]) => String(a[0])));
@@ -124,11 +124,64 @@ describe('the SQL fetch supports stable paging', () => {
     expect(orders('sam_opportunities')).toEqual(expect.arrayContaining(['response_deadline', 'notice_id']));
     expect(orders('recompete_opportunities')).toEqual(expect.arrayContaining(['period_of_performance_current_end', 'contract_id']));
     expect(orders('agency_forecasts')).toContain('id');
-    for (const t of ['sam_opportunities', 'agency_forecasts']) {
-      expect(Math.max(...limits(t))).toBeGreaterThanOrEqual(425);
-    }
+    expect(Math.max(...limits('sam_opportunities'))).toBeGreaterThanOrEqual(425);
+    // Coming soon ranks ONE fixed window too (Reviewer B, #2284): never offset + limit.
+    expect(Math.max(...limits('agency_forecasts'))).toBe(200);
     // Coming back for a related-market query ranks ONE fixed window (Reviewer B, #2284): it never grows
     // with the offset, so every page comes from the same ranking.
     expect(Math.max(...limits('recompete_opportunities'))).toBe(200);
+  });
+});
+
+/** Like recordingClient but honours .limit(n), so a window that grows with the offset is visible. */
+function limitingClient(tables: Record<string, Row[]>) {
+  const make = (table: string) => {
+    let head = false; let cap = Infinity;
+    const b: Record<string, unknown> = {};
+    for (const m of ['select', 'or', 'eq', 'is', 'gt', 'lt', 'gte', 'lte', 'ilike', 'like', 'in', 'not', 'order', 'range', 'neq', 'filter', 'contains', 'overlaps', 'match', 'textSearch']) {
+      b[m] = (...args: unknown[]) => {
+        if (m === 'select' && (args[1] as { head?: boolean } | undefined)?.head) head = true;
+        return b;
+      };
+    }
+    b.limit = (n: number) => { cap = n; return b; };
+    b.then = (resolve: (v: unknown) => unknown) => {
+      const rows = tables[table] || [];
+      return resolve(head ? { data: null, count: rows.length, error: null } : { data: rows.slice(0, cap), count: rows.length, error: null });
+    };
+    return b;
+  };
+  return { from: (t: string) => make(t) } as never;
+}
+
+describe('Coming soon pages past offset 175 stay inside one fixed window (Reviewer B, #2284)', () => {
+  const many = Array.from({ length: 300 }, (_, i) => forecast(`fc-${String(i).padStart(3, '0')}`, 'FL'));
+  const soon = (offset: number, limit = 25) => findOpportunities(
+    { query: 'janitorial services', limit_per_horizon: limit, offset_per_horizon: offset, horizons: { open_now: false, coming_back: false, coming_soon: true } } as never,
+    { client: limitingClient({ agency_forecasts: many }) },
+  ).then((r) => r.horizons.coming_soon);
+
+  it('the last page inside the window says has_more false, and the window does not grow', async () => {
+    const h = await soon(175);
+    expect(h.page).toEqual({ offset: 175, limit: 25, returned: 25, window_size: 200, has_more: false, next_offset: null });
+  });
+
+  it('a page straddling the window end returns only the rows left in it', async () => {
+    const h = await soon(190);
+    expect(h.page).toMatchObject({ offset: 190, returned: 10, window_size: 200, has_more: false, next_offset: null });
+  });
+
+  it('past the window: grounded, no rows, has_more false', async () => {
+    const h = await soon(250);
+    expect(h.status).toBe('grounded');
+    expect(h.items).toEqual([]);
+    expect(h.page).toMatchObject({ returned: 0, window_size: 200, has_more: false });
+  });
+
+  it('every page is a slice of the same ranking: pages 0..175 cover the window exactly once', async () => {
+    const seen: string[] = [];
+    for (let off = 0; off < 200; off += 25) seen.push(...ids(await soon(off)));
+    expect(seen).toHaveLength(200);
+    expect(new Set(seen).size).toBe(200);
   });
 });
