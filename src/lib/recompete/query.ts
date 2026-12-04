@@ -201,6 +201,11 @@ export interface ExpiringContractsResult {
   window?: { after: string; through: string; as_of: string; months: number };
   /** Search depth: rows ranked on stored signals (the whole filtered set unless truncated) and the ids that lead. */
   pool?: { ranked: number; top_ids: string[]; truncated: boolean; degraded: boolean };
+  /**
+   * Rows this call took from the requested page (offset..offset+limit) before the competition pool and anchored rows
+   * joined. Paging advances by this, never by `contracts.length`, so pooled rows never shift the next offset.
+   */
+  page_returned?: number;
 }
 
 /** The stored signals a full-set ranking reads per row (cheap columns only). */
@@ -350,7 +355,9 @@ export async function queryExpiringContracts(input: ExpiringContractsInput): Pro
 
   // ── Search depth: rank the whole filtered set on stored signals, then fetch the top rows in full ──
   let pool: ExpiringContractsResult['pool'];
-  if (input.competitionPool) {
+  const pageReturned = rawContracts.length;
+  // Pooled rows join page 1 only (like anchored rows): on every later page they would repeat.
+  if (input.competitionPool && offset === 0) {
     const maxRows = Math.max(POOL_PAGE, input.competitionPool.maxRows ?? POOL_MAX_ROWS_DEFAULT);
     const rows: PoolRow[] = [];
     let failed = false, truncated = false;
@@ -448,5 +455,5 @@ export async function queryExpiringContracts(input: ExpiringContractsInput): Pro
     return annotateRecompeteRow({ ...c, set_aside_type, naics_description }, now);
   });
   const total = res.count != null ? Math.max(res.count - primary.collapsed, contracts.length) : contracts.length;
-  return { contracts, total, count: res.count ?? null, duplicates_collapsed: collapsed, degraded: false, window: appliedWindow, ...(pool ? { pool } : {}) };
+  return { contracts, total, count: res.count ?? null, duplicates_collapsed: collapsed, degraded: false, window: appliedWindow, ...(pool ? { pool } : {}), page_returned: pageReturned };
 }

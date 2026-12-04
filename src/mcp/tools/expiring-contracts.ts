@@ -523,7 +523,8 @@ export async function expiringContracts(
   if (intentFilter.max_offers) applied.max_offers = intentFilter.max_offers;
   if (intentFilter.competition) applied.competition = intentFilter.competition;
   if (input.max_offers !== undefined && !intentFilter.max_offers) ignored.push({ arg: 'max_offers', value: String(input.max_offers), reason: 'invalid_value', detail: 'a whole number from 1 to 10' });
-  const rowsReturned = res.contracts.length;
+  // Advance by the rows taken from the requested page; pooled top-ranked rows (page 1 only) are extra.
+  const rowsReturned = res.page_returned ?? res.contracts.length;
   const hasMore = !res.degraded && res.total > pageOffset + rowsReturned;
   const nextOffset = hasMore ? pageOffset + rowsReturned : null;
   const incomplete = hasMore
