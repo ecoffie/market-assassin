@@ -95,6 +95,22 @@ describe('surface filters and presentation are preserved', () => {
     expect(has(calls, 'in', 'contract_type', ['PURCHASE ORDER', 'BPA CALL'])).toBe(true);
     expect(has(calls, 'eq', 'recompete_likelihood', 'high')).toBe(true);
   });
+  // Multi-select (both new boxes ticked, or a restored legacy SDVOSB after any box change) sends a comma
+  // list. eq on the joined string matched NO stored value, so Coming back went silently to 0.
+  it('a multi-select set-aside matches EACH value (IN), never the joined string', () => {
+    const { calls } = run({ setAside: 'SDVOSB_ONLY,VOSB' });
+    expect(calls.some((c) => c.a[0] === 'set_aside_type' && c.m === 'eq')).toBe(false);
+    expect(has(calls, 'in', 'set_aside_type', ['SDVOSB', 'VOSB'])).toBe(true);
+  });
+  it('a duplicated token (the filter merge can send SDVOSB_ONLY,SDVOSB_ONLY) collapses to one eq', () => {
+    const { calls } = run({ setAside: 'SDVOSB_ONLY,SDVOSB_ONLY' });
+    expect(has(calls, 'eq', 'set_aside_type', 'SDVOSB')).toBe(true);
+    expect(calls.some((c) => c.a[0] === 'set_aside_type' && c.m === 'in')).toBe(false);
+  });
+  it('blank tokens are ignored', () => {
+    const { calls } = run({ setAside: ' VOSB , ' });
+    expect(has(calls, 'eq', 'set_aside_type', 'VOSB')).toBe(true);
+  });
   it('the set-aside checkbox never reaches the plan (its raw ILIKE would make SB match SDVOSB)', () => {
     const r = req({ setAside: 'SB' });
     expect(r.input.setAside).toBeUndefined();

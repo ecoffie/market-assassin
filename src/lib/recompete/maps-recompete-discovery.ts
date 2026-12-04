@@ -87,7 +87,7 @@ export function mapsRecompetePolicy(get: Get): SurfacePolicy {
 const RECOMPETE_SET_ASIDE_ALIAS: Record<string, string> = { SDVOSB_ONLY: 'SDVOSB', VOSB: 'VOSB' };
 export function recompeteSetAsideValue(raw: string): string {
   if (!raw.includes(',')) return RECOMPETE_SET_ASIDE_ALIAS[raw] ?? raw;
-  return raw.split(',').map((t) => RECOMPETE_SET_ASIDE_ALIAS[t] ?? t).join(',');
+  return raw.split(',').map((t) => t.trim()).map((t) => RECOMPETE_SET_ASIDE_ALIAS[t] ?? t).join(',');
 }
 
 export function mapsRecompeteRequest(get: Get, opts?: { ctx?: PlanContext }): MapsRecompeteRequest {
@@ -150,7 +150,12 @@ export function mapsRecompeteSurfaceOps(s: MapsRecompeteSurface, mapped: 'only' 
   const out: SurfaceOp[] = [];
   if (mapped === 'only') out.push({ op: 'notnull', col: 'map_lat' });
   else if (mapped === 'none') out.push({ op: 'isnull', col: 'map_lat' });
-  if (s.setAside) out.push({ op: 'eq', col: 'set_aside_type', val: s.setAside });
+  // A multi-select arrives as a comma list (each token already translated by recompeteSetAsideValue). Match
+  // EACH value: eq on the joined string ("SDVOSB,VOSB") matched no stored value, so Coming back went
+  // silently to 0. Duplicates and blanks are dropped; one value stays the exact eq it always was.
+  const setAsides = [...new Set(String(s.setAside || '').split(',').map((v) => v.trim()).filter(Boolean))];
+  if (setAsides.length === 1) out.push({ op: 'eq', col: 'set_aside_type', val: setAsides[0] });
+  else if (setAsides.length > 1) out.push({ op: 'in', col: 'set_aside_type', vals: setAsides });
   if (s.subAgency) out.push({ op: 'ilike', col: 'awarding_sub_agency', val: `%${s.subAgency}%` });
   if (s.minValue != null) out.push({ op: 'gte', col: 'potential_total_value', val: s.minValue });
   if (s.maxValue != null) out.push({ op: 'lte', col: 'potential_total_value', val: s.maxValue });
