@@ -112,6 +112,19 @@ describe('runDojIngest — untitled new rows', () => {
     expect(written.every((row) => typeof row.title === 'string' && row.title !== '')).toBe(true);
   });
 
+  it('map coords are stamped at write time: the new row pins, and an update that changes the place re-stamps', async () => {
+    const { db, inserts, updates } = fakeDb(HELD);
+    await runDojIngest(db, { apply: true, workbook: workbook(ROWS) });
+    const [row] = inserts.flat();
+    expect(typeof row.map_lat).toBe('number');
+    expect(typeof row.map_lng).toBe('number');
+    expect(['city', 'state']).toContain(row.map_loc_source);
+    // HELD has no place; the sheet says Washington, DC, so the update patch carries the place AND its coords.
+    const u = updates.find((x) => x.id === 'FY27-ATF-1560-1');
+    expect(u?.patch).toHaveProperty('pop_state');
+    expect(typeof u?.patch.map_lat).toBe('number');
+  });
+
   it('a dry run reports the same bucket without writing', async () => {
     const { db, inserts } = fakeDb(HELD);
     const r = await runDojIngest(db, { workbook: workbook(ROWS) });

@@ -71,6 +71,8 @@ vi.mock('@supabase/supabase-js', () => ({
         select: chain,
         eq: () => q,
         is: () => q,
+        order: () => q,
+        limit: () => q,
         then: (res: (v: unknown) => unknown) => res({ data: [], error: null }),
         update: (u: Record<string, unknown>) => {
           if (table === 'user_profiles') h.profileUpdates.push(u);

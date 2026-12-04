@@ -1,0 +1,3 @@
+| Date | Area | Fix | Proof anchor | Verified | Status |
+|---|---|---|---|---|---|
+| 2026-12-04 | Query packs (`npm run q`) | The read-only guard refused write keywords but not side-effect FUNCTIONS a SELECT can call. A READ ONLY transaction still lets pg_terminate_backend, pg_sleep, advisory locks, set_config, pg_notify and dblink run. They are now refused by name as calls, including schema-qualified, double-quoted and comment-gapped spellings, without refusing columns that merely start with a denied name (Reviewer A follow-up to #2711). | `SIDE_EFFECT_FN` → `src/lib/queries/query-pack.ts` | query-pack.unit.test.ts: 37 new refusal cases fail on main and pass here (56/56); every committed pack in scripts/queries still parses. | PR |
