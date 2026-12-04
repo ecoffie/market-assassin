@@ -15,8 +15,17 @@ import { useDodaacNames } from '@/components/app/useDodaacNames';
 import PursuitAssignment from './PursuitAssignment';
 import PursuitComments from './PursuitComments';
 import SavedOnMapList from '../saved/SavedOnMapList';
+import { useWindowEvent } from '../useWindowEvent';
+import { PursuitOutcomeBadge } from '../pipeline/PursuitOutcomeBadge';
 import SavedSearchesList from '../saved/SavedSearchesList';
 import MindyLoader from '@/components/app/MindyLoader';
+import TabAskBox from '@/components/app/TabAskBox';
+import { isTabAskEnabled, type TabAskCount } from '@/lib/app/tab-ask';
+import { pipelineAskAdapter, pursuitMatches, type PipelineAskParams } from '@/lib/app/tab-ask-adapters/pipeline';
+import { dedupePipelineRows, COMPLETED_PIPELINE_STAGES } from '@/lib/pipeline/visibility';
+import ClosedSection from '@/components/app/ClosedSection';
+import { splitByDue } from '@/lib/app/split-by-due';
+import { confirmDialog } from '@/components/app/ConfirmDialog';
 
 interface PipelinePanelProps {
   email: string | null;
@@ -226,6 +235,12 @@ export default function PipelinePanel({ email, tier, onPanelChange }: PipelinePa
   // Active saved view (one-click board filter). null = no view. Toggling a view off
   // returns to the full board.
   const [activeView, setActiveView] = useState<string | null>(null);
+  // Ask Mindy on this tab (OFF unless NEXT_PUBLIC_TAB_ASK=on): the asked facets narrow the loaded
+  // pursuits. null = no question asked, and every list below is exactly what it was without the feature.
+  const [askParams, setAskParams] = useState<PipelineAskParams | null>(null);
+  const [askSnapshot, setAskSnapshot] = useState<null | {
+    noticeType: string; owner: 'all' | 'mine' | 'others'; view: string | null;
+  }>(null);
   const [voiceOpen, setVoiceOpen] = useState(false);          // Voice capture modal (#119)
   // Which view of My Pursuits: the pursuits themselves, things saved on the Opportunity Map
   // (user_saved_opportunities), or the map's saved searches (saved_searches).
@@ -285,16 +300,8 @@ export default function PipelinePanel({ email, tier, onPanelChange }: PipelinePa
         // Dedupe (#54 — Eric: "we still have duplicates in our pipeline"). Same
         // notice_id (or title when no notice_id) under the same owner = one
         // pursuit. Keep the most recently created so stage edits aren't lost.
-        const byKey = new Map<string, PipelineOpportunity>();
-        for (const o of rawOpps) {
-          const owner = (o.owner_email || o.user_email || '').toLowerCase();
-          const key = `${owner}::${(o.notice_id || o.title || o.id).toLowerCase().trim()}`;
-          const existing = byKey.get(key);
-          if (!existing || new Date(o.created_at || 0) > new Date(existing.created_at || 0)) {
-            byKey.set(key, o);
-          }
-        }
-        const opps: PipelineOpportunity[] = Array.from(byKey.values());
+        // Shared with Ask Mindy's get_my_pipeline so its counts match this page.
+        const opps: PipelineOpportunity[] = dedupePipelineRows(rawOpps);
         // Annotate has_drafts + draft_count from the library auto-archive.
         // Per Eric (2026-05-27): "how do we know which ones have [drafts]".
         // We match library entries to pursuits by title containment since
@@ -345,6 +352,12 @@ export default function PipelinePanel({ email, tier, onPanelChange }: PipelinePa
     loadPipeline();
   }, [loadPipeline]);
 
+  // A pursuit added, removed or moved from an Ask Mindy card: show it here without a reload.
+  useWindowEvent('mindy:records-changed', (e) => {
+    const name = String((e.detail as { name?: string } | null)?.name || '');
+    if (name.startsWith('pursuits.')) void loadPipeline();
+  });
+
   // Fire page_view once per email-resolution. /app's sidebar already
   // emits page_view on panel-switch, but this gives us a per-panel
   // breadcrumb visible to the Pipeline-specific queries the Launch
@@ -378,7 +391,7 @@ export default function PipelinePanel({ email, tier, onPanelChange }: PipelinePa
     // Always exclude archived from board view. Board is the
     // operating surface — archived means "out of mind", so they
     // shouldn't clutter it.
-    return opportunities.filter(opp => opp.stage === stage && !opp.is_archived);
+    return opportunities.filter(opp => opp.stage === stage && !opp.is_archived && (!askParams || pursuitMatches(opp, askParams)));
   };
 
   // Parse value estimate to number for sorting (e.g., "$3.5M" -> 3500000)
@@ -418,8 +431,8 @@ export default function PipelinePanel({ email, tier, onPanelChange }: PipelinePa
   // showArchived on — they live in DB for audit but should not be
   // visible by default on either board or list view.
   const nonArchivedOpps = showArchived ? opportunities : opportunities.filter(opp => !opp.is_archived);
-  const activeOpportunities = nonArchivedOpps.filter(opp => !['won', 'lost', 'no_bid'].includes(opp.stage));
-  const completedOpportunities = nonArchivedOpps.filter(opp => ['won', 'lost', 'no_bid'].includes(opp.stage));
+  const activeOpportunities = nonArchivedOpps.filter(opp => !COMPLETED_PIPELINE_STAGES.has(opp.stage));
+  const completedOpportunities = nonArchivedOpps.filter(opp => COMPLETED_PIPELINE_STAGES.has(opp.stage));
   const stageScoped = showCompleted ? nonArchivedOpps : activeOpportunities;
 
   // Notice-type categorization. Bucket the free-text sam notice_type
@@ -452,9 +465,10 @@ export default function PipelinePanel({ email, tier, onPanelChange }: PipelinePa
   // Team/Mine filter at all (solo users never see it).
   const hasSharedPursuits = stageScoped.some(o => ownerOf(o) && ownerOf(o) !== me);
 
+  const askScoped = askParams ? stageScoped.filter(o => pursuitMatches(o, askParams)) : stageScoped;
   const noticeFiltered = noticeTypeFilter === 'all'
-    ? stageScoped
-    : stageScoped.filter(o => noticeBucket(o.notice_type) === noticeTypeFilter);
+    ? askScoped
+    : askScoped.filter(o => noticeBucket(o.notice_type) === noticeTypeFilter);
 
   // Saved-view predicate (built-in views) applied on top of the owner/notice filters.
   const viewFiltered = activeView
@@ -489,6 +503,37 @@ export default function PipelinePanel({ email, tier, onPanelChange }: PipelinePa
     }
     return sortDirection === 'asc' ? comparison : -comparison;
   });
+
+  // ── Ask Mindy on this tab ────────────────────────────────────────────────────────────────────
+  // The question becomes THIS tab's filter over the pursuits it already loaded from /api/pipeline
+  // (no request). The tab's other filters reset to "all" so the answer is the whole match; Clear puts
+  // back exactly the filters that were on screen before the first question.
+  const tabAskOn = isTabAskEnabled();
+  const handleTabAsk = async (p: PipelineAskParams): Promise<TabAskCount> => {
+    if (!askSnapshot) setAskSnapshot({ noticeType: noticeTypeFilter, owner: ownerFilter, view: activeView });
+    setNoticeTypeFilter('all');
+    setOwnerFilter('all');
+    setActiveView(null);
+    setAskParams(p);
+    track('tool_use', 'pipeline', {
+      action: 'tab_ask',
+      has_agency: p.agencies.length > 0,
+      has_naics: p.naics.length > 0,
+      has_set_aside: p.setAsides.length > 0,
+      has_query: p.keywords.length > 0,
+    });
+    // The pursuits did not load → the count is unknown, never 0.
+    if (error) return null;
+    return { shown: stageScoped.filter(o => pursuitMatches(o, p)).length, more: false };
+  };
+  const clearTabAsk = () => {
+    setAskParams(null);
+    if (!askSnapshot) return;
+    setNoticeTypeFilter(askSnapshot.noticeType);
+    setOwnerFilter(askSnapshot.owner);
+    setActiveView(askSnapshot.view);
+    setAskSnapshot(null);
+  };
 
   const handleSort = (field: typeof sortField) => {
     if (sortField === field) {
@@ -699,7 +744,7 @@ export default function PipelinePanel({ email, tier, onPanelChange }: PipelinePa
 
   const removeOpportunity = async () => {
     if (!email || !selectedOpportunity) return;
-    if (!confirm('Remove this opportunity from your pipeline?')) return;
+    if (!(await confirmDialog({ title: 'Remove this opportunity from your pipeline?', confirmLabel: 'Remove', cancelLabel: 'Keep it', danger: true }))) return;
 
     setIsSaving(true);
     setError(null);
@@ -802,7 +847,7 @@ export default function PipelinePanel({ email, tier, onPanelChange }: PipelinePa
   };
 
   const sectionTabs = (
-    <div className="flex flex-wrap gap-1 bg-surface rounded-lg p-1 w-fit" role="tablist" aria-label="My Pursuits views">
+    <div className="flex flex-wrap gap-1 bg-surface rounded-lg p-1 w-fit" role="tablist" aria-label="Pipeline views">
       {([
         ['pursuits', 'Pursuits'],
         ['saved', 'Saved on the map'],
@@ -825,7 +870,7 @@ export default function PipelinePanel({ email, tier, onPanelChange }: PipelinePa
   if (section !== 'pursuits') {
     return (
       <div className="p-3 md:p-6 space-y-4 md:space-y-6 overflow-x-hidden">
-        <h1 className="text-2xl font-bold text-white">My Pursuits</h1>
+        <h1 className="text-2xl font-bold text-white">Pipeline</h1>
         {sectionTabs}
         {section === 'saved' ? (
           <SavedOnMapList
@@ -869,7 +914,7 @@ export default function PipelinePanel({ email, tier, onPanelChange }: PipelinePa
       {/* Compact Header */}
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-4">
-          <h1 className="text-2xl font-bold text-white">My Pursuits</h1>
+          <h1 className="text-2xl font-bold text-white">Pipeline</h1>
           <div className="flex items-center gap-2">
             {/* "Tracking" = active pursuits the user is working now, NOT
                 lifetime history. Completed (won/lost/no-bid) and archived
@@ -896,7 +941,7 @@ export default function PipelinePanel({ email, tier, onPanelChange }: PipelinePa
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <div className="flex bg-surface rounded-lg p-1">
+          <div className="flex bg-surface rounded-lg p-1" data-tip="pipeline-view-toggle">
             <button
               onClick={() => setViewMode('board')}
               className={`px-3 py-1 text-sm rounded-md transition-colors ${
@@ -964,6 +1009,10 @@ export default function PipelinePanel({ email, tier, onPanelChange }: PipelinePa
             X
           </button>
         </div>
+      )}
+
+      {tabAskOn && (
+        <TabAskBox adapter={pipelineAskAdapter} onAsk={handleTabAsk} onClear={clearTabAsk} />
       )}
 
       {/* Stats Bar - Only active stages + completed toggle.
@@ -1064,7 +1113,7 @@ export default function PipelinePanel({ email, tier, onPanelChange }: PipelinePa
         <span className="text-[11px] font-medium text-faint mr-0.5">Views:</span>
         {SAVED_VIEWS.map((v) => {
           // Count over the current stage scope so the chip shows the view's size.
-          const count = stageScoped.filter((o) => v.match(o, me)).length;
+          const count = askScoped.filter((o) => v.match(o, me)).length;
           const active = activeView === v.id;
           if (count === 0 && !active) return null; // hide empty views to reduce clutter
           return (
@@ -1112,6 +1161,7 @@ export default function PipelinePanel({ email, tier, onPanelChange }: PipelinePa
                     key={opp.id}
                     role="button"
                     tabIndex={0}
+                    data-tip="pipeline-card"
                     onClick={() => openOpportunity(opp)}
                     onKeyDown={(event) => {
                       if (event.key === 'Enter' || event.key === ' ') {
@@ -1192,6 +1242,7 @@ export default function PipelinePanel({ email, tier, onPanelChange }: PipelinePa
                               event.stopPropagation();
                               onPanelChange('proposals', { pursuit_id: opp.id });
                             }}
+                            data-tip="pipeline-draft"
                             className="mt-2 w-full rounded-md border border-amber-700/60 bg-amber-950/30 px-2 py-1.5 text-xs font-medium text-amber-200 transition-colors hover:bg-amber-900/40"
                             title="No SAM attachments — open Proposal Assist to upload an RFP manually"
                           >
@@ -1206,6 +1257,7 @@ export default function PipelinePanel({ email, tier, onPanelChange }: PipelinePa
                             event.stopPropagation();
                             onPanelChange('proposals', { pursuit_id: opp.id });
                           }}
+                          data-tip="pipeline-draft"
                           className="mt-2 w-full rounded-md bg-emerald-600 px-2 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-500"
                           title={
                             opp.has_drafts
@@ -1287,31 +1339,22 @@ export default function PipelinePanel({ email, tier, onPanelChange }: PipelinePa
       )}
 
       {/* List View - Improved Table */}
-      {viewMode === 'list' && opportunities.length > 0 && (
-        <div className="bg-ground border border-surface rounded-xl overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[980px]">
-              <thead>
-                <tr className="border-b border-surface bg-ground/50">
-                  <SortHeader field="title">Opportunity</SortHeader>
-                  {showOwnerColumn && (
-                    <th className="text-center px-2 py-3 text-xs text-faint font-medium w-16">Owner</th>
-                  )}
-                  <th className="text-left px-4 py-3 text-xs text-faint font-medium">Notice Type</th>
-                  <SortHeader field="stage">Stage</SortHeader>
-                  <SortHeader field="deadline">Deadline</SortHeader>
-                  <SortHeader field="priority">Priority</SortHeader>
-                  <th className="text-left px-4 py-3 text-xs text-faint font-medium">Next Action</th>
-                  <th className="text-center px-2 py-3 text-xs text-faint font-medium w-24">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {sortedOpportunities.map(opp => {
+      {viewMode === 'list' && opportunities.length > 0 && (() => {
+        // Closed or past-due pursuits move to a collapsed table under the main one (owner, 2026-12-03):
+        // a KNOWN response deadline that has passed, a completed stage (won / lost / no_bid, listed when
+        // "completed" is on) or an archived row (listed when "archived" is on). No deadline → stays here.
+        const { upcoming: openPursuits, closed: closedPursuits } = splitByDue(
+          sortedOpportunities,
+          (o) => o.response_deadline,
+          (o) => (o.is_archived ? 'archived' : o.stage),
+        );
+        const renderRow = (opp: PipelineOpportunity) => {
                   const urgency = getUrgencyBadge(opp.response_deadline);
                   const stageInfo = STAGES.find(s => s.id === opp.stage);
                   return (
                     <tr
                       key={opp.id}
+                      data-tip="pipeline-card"
                       onClick={() => openOpportunity(opp)}
                       className={`border-b border-surface/50 hover:bg-surface/50 cursor-pointer transition-colors ${
                         urgency?.label === 'OVERDUE' ? 'bg-red-500/5' : ''
@@ -1505,6 +1548,7 @@ export default function PipelinePanel({ email, tier, onPanelChange }: PipelinePa
                                     onPanelChange('proposals', { pursuit_id: opp.id });
                                   }}
                                   title="No SAM attachments — open Proposal Assist to upload an RFP"
+                                  data-tip="pipeline-draft"
                                   className="inline-flex items-center rounded border border-amber-700/60 bg-amber-950/40 px-1.5 py-1 font-medium text-amber-200 hover:bg-amber-900/50"
                                 >
                                   <Paperclip className="h-3.5 w-3.5" strokeWidth={2} />
@@ -1525,6 +1569,7 @@ export default function PipelinePanel({ email, tier, onPanelChange }: PipelinePa
                                       ? 'Draft Proposal — SAM docs still downloading'
                                       : 'Draft Proposal'
                                 }
+                                data-tip="pipeline-draft"
                                 className="inline-flex items-center rounded bg-purple-600 px-1.5 py-1 font-semibold text-white hover:bg-purple-700"
                               >
                                 <PenLine className="h-3.5 w-3.5" strokeWidth={2} />
@@ -1546,12 +1591,57 @@ export default function PipelinePanel({ email, tier, onPanelChange }: PipelinePa
                       </td>
                     </tr>
                   );
-                })}
+        };
+        return (
+        <div className="bg-ground border border-surface rounded-xl overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[980px]">
+              <thead>
+                <tr className="border-b border-surface bg-ground/50">
+                  <SortHeader field="title">Opportunity</SortHeader>
+                  {showOwnerColumn && (
+                    <th className="text-center px-2 py-3 text-xs text-faint font-medium w-16">Owner</th>
+                  )}
+                  <th className="text-left px-4 py-3 text-xs text-faint font-medium">Notice Type</th>
+                  <SortHeader field="stage">Stage</SortHeader>
+                  <SortHeader field="deadline">Deadline</SortHeader>
+                  <SortHeader field="priority">Priority</SortHeader>
+                  <th className="text-left px-4 py-3 text-xs text-faint font-medium">Next Action</th>
+                  <th className="text-center px-2 py-3 text-xs text-faint font-medium w-24">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {openPursuits.map(renderRow)}
               </tbody>
             </table>
           </div>
+          {openPursuits.length === 0 && closedPursuits.length > 0 && (
+            <p className="px-4 py-4 text-sm text-faint">Nothing in this view is still open — every pursuit here is closed or past its deadline.</p>
+          )}
+          <ClosedSection count={closedPursuits.length} className="mx-4 mb-4" bodyClassName="mt-2 overflow-x-auto">
+            <table className="w-full min-w-[980px]">
+              <thead>
+                <tr className="border-b border-surface bg-ground/50">
+                  <th className="text-left px-4 py-3 text-xs text-faint font-medium">Opportunity</th>
+                  {showOwnerColumn && (
+                    <th className="text-center px-2 py-3 text-xs text-faint font-medium w-16">Owner</th>
+                  )}
+                  <th className="text-left px-4 py-3 text-xs text-faint font-medium">Notice Type</th>
+                  <th className="text-left px-4 py-3 text-xs text-faint font-medium">Stage</th>
+                  <th className="text-left px-4 py-3 text-xs text-faint font-medium">Deadline</th>
+                  <th className="text-left px-4 py-3 text-xs text-faint font-medium">Priority</th>
+                  <th className="text-left px-4 py-3 text-xs text-faint font-medium">Next Action</th>
+                  <th className="text-center px-2 py-3 text-xs text-faint font-medium w-24">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {closedPursuits.map(renderRow)}
+              </tbody>
+            </table>
+          </ClosedSection>
         </div>
-      )}
+        );
+      })()}
 
       {/* Empty State */}
       {!loading && opportunities.length === 0 && !error && (
@@ -2088,6 +2178,9 @@ function PipelineEditDrawer({
               })()}
             </div>
           </div>
+
+          {/* Outcome Loop step 1: what happened to this pursuit's solicitation (renders nothing while the flag is off). */}
+          <PursuitOutcomeBadge email={email} pursuitId={opportunity.id} stage={stage} onSuggestStage={(next) => setStage(next as PipelineStage)} />
 
           <div className="grid md:grid-cols-2 gap-4">
             <label className="block">

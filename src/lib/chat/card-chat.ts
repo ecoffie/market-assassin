@@ -7,11 +7,13 @@
  *      writes is ever presented to the model as a record fact.
  *   2. ACCESS: Pro behaves exactly as today. A non-Pro account may ask on a card when it holds at least one
  *      turn's worth of its existing credits (the introductory grant or anything it bought). No new grant.
- *   3. CHARGE: a successful non-Pro card turn costs CARD_CHAT_TURN_CREDITS, debited ONCE after the answer
- *      completes, through the existing atomic ledger function (mcp_debit_credits: never below zero).
- *      Failed, empty or tools-unavailable turns cost nothing. Pro card turns are not charged (unchanged).
+ *   3. CHARGE: a successful non-Pro card turn costs CARD_CHAT_TURN_CREDITS, charged ONCE PER QUESTION: the
+ *      answer is saved and debited in one transaction (src/lib/chat/card-chat-turns.ts), and a retry, refresh
+ *      or reopen of the same question replays the saved answer for free. Failed, empty, degraded or
+ *      incomplete turns cost nothing. Pro card turns are not charged (unchanged).
  */
-import { selectRelevantRfp } from '@/lib/proposal/select-relevant';
+import { selectRelevantRfp } from '@/lib/text/select-relevant';
+import { askMindyNoticeStatusLines } from '@/lib/sam/ask-mindy-notice-status';
 
 /** Server flag. Off unless exactly "true" (case-insensitive). */
 export function isCardChatEnabled(env: Record<string, string | undefined> = process.env): boolean {
@@ -62,13 +64,63 @@ export function cardChatAccess(p: {
   return { allow: true, billable: true };
 }
 
-/** A turn is billable only if it produced an answer with live data behind it and did not error. */
+/**
+ * A turn is billable only if it produced a COMPLETE answer with live data behind it. Approved rule
+ * (2026-11-14): failed, empty, degraded or incomplete answers are free. "Complete" means the model said it
+ * finished ('stop'); a length cut, a provider error, a content filter, a missing finish signal or a stream we
+ * stopped early (streamError) is incomplete.
+ */
 export function isBillableTurn(t: {
   billable: boolean; answer: string; streamError: boolean; plannerUnavailable: boolean; finishReason: string | null;
+  /** P2 / audit B1: one entry per executed tool call (toolBillingOutcome). Any non-'ok' → free. */
+  toolOutcomes?: ReadonlyArray<ToolBillingOutcome>;
 }): boolean {
   if (!t.billable || t.streamError || t.plannerUnavailable) return false;
+  if (t.toolOutcomes?.some((o) => o !== 'ok')) return false;
   if (!t.answer || !t.answer.trim()) return false;
-  return t.finishReason !== 'error' && t.finishReason !== 'content_filter';
+  return t.finishReason === 'stop';
+}
+
+/**
+ * P2 / audit B1: how one tool call affects billing. Before, isBillableTurn ignored tool outcomes, so a thrown
+ * tool, a tool returning ok:false (pipeline_unavailable, sam_unavailable) or a policy refusal still charged
+ * the full turn while the customer was told the answer "may be incomplete". The module's own rule is that a
+ * degraded answer is free.
+ *   failed   — the call ran and threw or timed out
+ *   refused  — the call was refused before it ran (policy, budget, invalid input)
+ *   degraded — the call returned, but its data was not fully retrieved (ok:false, state 'unavailable',
+ *              _meta.degraded, or result_state 'unavailable' / 'partial' / 'filter_not_applied')
+ *   ok       — anything else, including an honest empty result (grounded:false, none_found). An empty
+ *              result is a real, complete answer and stays billable.
+ */
+export type ToolBillingOutcome = 'ok' | 'failed' | 'refused' | 'degraded';
+
+/**
+ * Result states that mean the data was not fully retrieved. 'partial' and 'filter_not_applied' mean part of
+ * the request was NOT checked (the customer is told which part): incomplete, so free under Eric's rule
+ * "failed or incomplete = free" (confirmed 2026-11-17).
+ */
+const INCOMPLETE_RESULT_STATES: ReadonlySet<string> = new Set(['unavailable', 'partial', 'filter_not_applied']);
+
+export function toolBillingOutcome(status: string, content: string): ToolBillingOutcome {
+  if (status === 'failed') return 'failed';
+  if (status !== 'success') return 'refused';
+  let parsed: unknown;
+  try { parsed = JSON.parse(content); } catch { return 'ok'; }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return 'ok';
+  const r = parsed as { ok?: unknown; state?: unknown; _meta?: { degraded?: unknown; result_state?: unknown } | null };
+  if (r.ok === false || r.state === 'unavailable') return 'degraded';
+  const meta = r._meta && typeof r._meta === 'object' ? r._meta : null;
+  if (meta && (meta.degraded === true || INCOMPLETE_RESULT_STATES.has(String(meta.result_state)))) return 'degraded';
+  return 'ok';
+}
+
+/** The failCardTurn reason for a turn made free by its tools, or null if every tool was ok. */
+export function unbillableToolReason(outcomes: ReadonlyArray<ToolBillingOutcome>): 'tool_failed' | 'tool_refused' | 'tool_degraded' | null {
+  if (outcomes.includes('failed')) return 'tool_failed';
+  if (outcomes.includes('refused')) return 'tool_refused';
+  if (outcomes.includes('degraded')) return 'tool_degraded';
+  return null;
 }
 
 /**
@@ -89,6 +141,7 @@ export const CARD_CHAT_TOOLS: ReadonlySet<string> = new Set([
   'get_contractor_profile',
   'get_contractor_award_history',
   'search_my_vault',
+  'find_my_documents',
   'get_my_pipeline',
 ]);
 
@@ -105,6 +158,7 @@ export type OpportunityRecord = {
   psc_code: string | null;
   posted_date: string | null;
   response_deadline: string | null;
+  archive_date?: string | null;
   pop_city: string | null;
   pop_state: string | null;
   description: string | null;
@@ -114,7 +168,7 @@ export type OpportunityRecord = {
 };
 
 export const OPPORTUNITY_COLUMNS =
-  'notice_id,title,solicitation_number,department,sub_tier,office,notice_type,set_aside_description,naics_code,psc_code,posted_date,response_deadline,pop_city,pop_state,description,sow_text,ui_link,active';
+  'notice_id,title,solicitation_number,department,sub_tier,office,notice_type,set_aside_description,naics_code,psc_code,posted_date,response_deadline,archive_date,pop_city,pop_state,description,sow_text,ui_link,active';
 
 const DESCRIPTION_BUDGET = 6000;
 const SOW_BUDGET = 12000;
@@ -147,15 +201,33 @@ export function describeDeadline(raw: string | null): string | null {
  * The labeled source block the model receives. Every fact comes from the record; absent fields are said to
  * be absent, never filled in. `question` selects which parts of a long statement of work are included.
  */
-export function buildOpportunityContextBlock(rec: OpportunityRecord, question: string): { block: string; source: { label: string; url: string | null } } {
+export function buildOpportunityContextBlock(
+  rec: OpportunityRecord,
+  question: string,
+  /** Buyer office/DoDAAC/contact/incumbent lines (selected-notice.ts). Inserted before the notice text. */
+  factLines: string[] = [],
+  /**
+   * 'selected' (default): the user has the listing selected on the map (#2096).
+   * 'mentioned': plain chat, the user named this notice's id or solicitation number (mentioned-notice.ts).
+   */
+  origin: 'selected' | 'mentioned' = 'selected',
+): { block: string; source: { label: string; url: string | null } } {
   const sol = rec.solicitation_number || rec.notice_id;
   const line = (label: string, v: string | null | undefined) => `${label}: ${v && String(v).trim() ? String(v).trim() : 'not stated in the record'}`;
   const place = [rec.pop_city, rec.pop_state].filter(Boolean).join(', ');
   const desc = usableText(rec.description);
   const sow = usableText(rec.sow_text);
+  const header = origin === 'mentioned'
+    ? [
+      'MENTIONED OPPORTUNITY (loaded by Mindy from its SAM.gov record because the user named ' + sol + ' in this conversation; this is a source, not the user\'s words).',
+      'Questions about "this", "it", the solicitation, its contracting officer or contact, the incumbent, the buyer or the competition refer to THIS opportunity; answer them about it. Use the notice text below for its requirements, set-aside and instructions, and the notice point of contact when the user wants to reach the buyer or contracting officer (address a draft to that contact and cite the solicitation number). A question clearly about something else is answered as asked. When the record or documents do not contain an answer, say so plainly and do not guess. Cite facts from it as "SAM.gov notice ' + sol + '".',
+    ]
+    : [
+      'SELECTED OPPORTUNITY (loaded by Mindy from its SAM.gov record; this is a source, not the user\'s words).',
+      'The user has this opportunity selected on the map. Questions about "this", "it", the incumbent, the buyer or the competition refer to THIS opportunity; answer them about it. A question clearly about something else is answered as asked. When the record or documents do not contain an answer, say so plainly and do not guess. Cite facts from it as "SAM.gov notice ' + sol + '".',
+    ];
   const parts = [
-    'SELECTED OPPORTUNITY (loaded by Mindy from its SAM.gov record; this is a source, not the user\'s words).',
-    'The user is looking at this opportunity on the map. Answer about THIS opportunity. When the record or documents do not contain an answer, say so plainly and do not guess. Cite facts from it as "SAM.gov notice ' + sol + '".',
+    ...header,
     line('Title', rec.title),
     line('Solicitation number', rec.solicitation_number),
     line('SAM notice id', rec.notice_id),
@@ -168,7 +240,8 @@ export function buildOpportunityContextBlock(rec: OpportunityRecord, question: s
     line('Posted', rec.posted_date),
     line('Response deadline', describeDeadline(rec.response_deadline)),
     line('Place of performance', place || null),
-    line('Status', rec.active === false ? 'inactive' : rec.active ? 'active' : null),
+    ...askMindyNoticeStatusLines(rec),
+    ...factLines,
     'Notice text:',
     desc ? desc.slice(0, DESCRIPTION_BUDGET) : 'not available in Mindy\'s copy of this notice',
     'Statement of work (excerpts most relevant to the question):',

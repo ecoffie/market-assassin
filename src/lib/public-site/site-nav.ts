@@ -1,6 +1,6 @@
 /**
  * The site top bar: the Nov 28 event banner plus the homepage nav (logo · How it works ▾ ·
- * Mindy in your AI · Jobs ··· Sign in · Start for free). One string, rendered by
+ * Mindy in your AI · 2027 Roadmap ··· Sign in · Start for free). One string, rendered by
  * the homepage, every React public page (PublicHeader) and every raw-HTML public page (html.ts),
  * so they cannot drift. The Maps product keeps its own bar.
  *
@@ -9,7 +9,7 @@
  * an avatar (initials or picture), CSS swaps the signed-out links for the avatar menu.
  */
 import { ACCOUNT_MENU_HTML } from '@/app/opportunity-map/account-menu';
-import { LAZY_CONTRACTORS_BLUEPRINT as LCB, lazyBlueprintIsOver } from '@/lib/events/lazy-contractors-blueprint';
+import { LAZY_BLUEPRINT_OVER_AT, LAZY_CONTRACTORS_BLUEPRINT as LCB, lazyBlueprintIsOver } from '@/lib/events/lazy-contractors-blueprint';
 import { MP_HEADER_ACCOUNT_LINKS, MP_HEADER_PRODUCT_LINKS, MP_HEADER_SIGNUP_LINK, MP_HOW_IT_WORKS, MP_LOGO_SRC, type MpChromeLink } from './chrome';
 
 const SITE_HOME_PATH = '/';
@@ -24,7 +24,15 @@ function rightLink(l: MpChromeLink, i: number): string {
   return `<a class="${cls}" href="${esc(l.href)}">${esc(l.label)}</a>`;
 }
 
-/** The event banner, or '' once the event is over. */
+/**
+ * Hides the event banner in the visitor's browser once the event is over. Most public pages are
+ * built once at deploy, so the server-side lazyBlueprintIsOver() check alone kept the banner on
+ * them until the next deploy (seen 2026-11-29). It runs inline after the banner (first paint)
+ * and again from PublicHeader after React renders the header (client-side navigation).
+ */
+export const SITE_EVENT_BANNER_EXPIRE_JS = `if(Date.now()>=${Date.parse(LAZY_BLUEPRINT_OVER_AT)}){var b=document.getElementById('mp-evb');if(b)b.hidden=true;}`;
+
+/** The event banner, or '' once the event is over (and hidden in the browser after that). */
 export function siteEventBannerHtml(now: Date = new Date()): string {
   if (lazyBlueprintIsOver(now)) return '';
   return `<div class="mp-evb-band" id="mp-evb"><div class="mp-evb">`
@@ -32,7 +40,8 @@ export function siteEventBannerHtml(now: Date = new Date()): string {
     + `<span class="mp-evb-s">Join <b>${esc(LCB.title)}</b>, free and live on <b>${esc(LCB.shortDate)}</b></span></p>`
     + `<a class="mp-evb-c" href="${esc(LCB.path)}">Register free</a>`
     + `<button type="button" class="mp-evb-x" aria-label="Close banner" onclick="document.getElementById('mp-evb').hidden=true">`
-    + `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div>`;
+    + `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div>`
+    + `<script>${SITE_EVENT_BANNER_EXPIRE_JS}</script>`;
 }
 
 /** The whole top bar (banner + nav). The account script is shipped separately by each shell. */
@@ -73,8 +82,12 @@ function productLinkHtml(l: MpChromeLink): string {
     + `<div class="mp-hiw-panel" role="menu"><div class="mp-hiw-box mp-sub-box"><p class="mp-hiw-k">${esc(l.label)}</p><div class="mp-sub-list">${items}</div></div></div></div>`;
 }
 
-/** Toggles the phone menu (html.mp-menu-open). Inline so raw-HTML pages need no extra script. */
-const MENU_TOGGLE = "var o=document.documentElement.classList.toggle('mp-menu-open');this.setAttribute('aria-expanded',o?'true':'false');";
+/**
+ * Toggles the menu (html.mp-menu-open). Inline so raw-HTML pages need no extra script. On open it
+ * records where the top bar ends (--mp-menu-top) so the tablet drop-down never runs past the bottom
+ * of the screen: the event banner above the bar wraps to a different height at each width.
+ */
+const MENU_TOGGLE = "var d=document.documentElement,o=d.classList.toggle('mp-menu-open');this.setAttribute('aria-expanded',o?'true':'false');var h=this.closest('.mp-head');if(o&&h)d.style.setProperty('--mp-menu-top',Math.round(h.getBoundingClientRect().bottom)+'px');";
 
 const CHEVRON = '<svg class="mp-menu-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
 
@@ -105,6 +118,13 @@ function siteMenuHtml(): string {
 /** Rules for the top bar. Tokens only (the public design lint scans this file). */
 export const SITE_NAV_CSS = [
   '.mp-top{position:sticky;top:0;z-index:40;font-family:var(--mp-font-sans)}',
+  // While the menu is open it sits above page widgets (the Opportunity Map's filters, markers and
+  // map/list toggle reach z-index 1600) but below modals (account menu 2601) and the event pop-up.
+  // On phones .mp-top is display:contents, so the menu itself carries the z-index there. A page
+  // that wraps the bar in its own positioned header (the map's .zhead, z-index 20) caps everything
+  // inside it, so the bar's direct parent is lifted too.
+  // (!important: the phone map pins .zhead{z-index:1100!important}.)
+  'html.mp-menu-open .mp-top,html.mp-menu-open .mp-menu{z-index:2000}html.mp-menu-open :has(>.mp-top){z-index:2000!important}',
   '.mp-head{height:64px;display:flex;align-items:center;gap:28px;background:var(--mp-surface);border-bottom:1px solid var(--mp-hair);'
     + 'padding:0 max(28px,env(safe-area-inset-right,0px)) 0 max(28px,env(safe-area-inset-left,0px))}',
   '.mp-head a{color:var(--mp-ink);text-decoration:none;white-space:nowrap}',
@@ -191,9 +211,12 @@ export const SITE_NAV_CSS = [
     + '.mp-burger-close{display:none}html.mp-menu-open .mp-burger-open{display:none}html.mp-menu-open .mp-burger-close{display:block}'
     + 'html.mp-menu-open{overflow:hidden}'
     + 'html.mp-menu-open .mp-menu{display:flex}'
+    // The menu covers the screen, so the floating "Get help" button (help-widget.ts, z-index far
+    // above the menu) steps aside while it is open; it sat on top of the trial button (2026-11-28).
+    + 'html.mp-menu-open .mhw-btn,html.mp-menu-open .mhw-p{display:none!important}'
     + '.mp-menu{position:fixed;left:0;right:0;top:60px;bottom:0;z-index:60;flex-direction:column;overflow-y:auto;background:var(--mp-surface);'
     + 'border-top:1px solid var(--mp-hair);padding:16px max(16px,env(safe-area-inset-right,0px)) calc(20px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}'
-    + '.mp-menu-search{display:flex;align-items:center;gap:10px;height:52px;padding:0 16px;border-radius:14px;background:var(--mp-navy-wash);margin:0 0 14px}'
+    + '.mp-menu-search{display:flex;flex:none;align-items:center;gap:10px;height:52px;padding:0 16px;border-radius:14px;background:var(--mp-navy-wash);margin:0 0 14px}'
     + '.mp-menu-search svg{width:20px;height:20px;flex:none;fill:none;stroke:var(--mp-ink);stroke-width:2.2;stroke-linecap:round}'
     + '.mp-menu-search input{flex:1;min-width:0;border:0;outline:0;background:none;font:400 17px var(--mp-font-sans);color:var(--mp-ink)}'
     + '.mp-menu-links{display:flex;flex-direction:column}'
@@ -201,16 +224,22 @@ export const SITE_NAV_CSS = [
     + '.mp-menu-links a{display:flex;align-items:center;justify-content:space-between;min-height:56px;padding:0 8px;font:600 19px var(--mp-font-sans);color:var(--mp-ink);text-decoration:none}'
     + '.mp-menu-h2{margin-top:18px}'
     + '.mp-menu-chev{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}'
-    + '.mp-menu-foot{margin-top:auto;padding-top:28px;display:flex;flex-direction:column;gap:10px}'
+    // flex:none: the menu is a column flex box that scrolls, so its children would otherwise shrink
+    // to fit (the 52px search box measured 20px). The footer sticks to the bottom of the menu so
+    // Sign in and the trial button are on the first screen, not below the links.
+    + '.mp-menu-links,.mp-menu-foot{flex:none}'
+    + '.mp-menu-foot{margin-top:auto;position:sticky;bottom:calc(-20px - env(safe-area-inset-bottom,0px));margin-bottom:calc(-20px - env(safe-area-inset-bottom,0px));'
+    + 'padding:12px 0 calc(20px + env(safe-area-inset-bottom,0px));background:var(--mp-surface);border-top:1px solid var(--mp-hair);display:flex;flex-direction:column;gap:10px}'
     + '.mp-menu-signin{padding:10px 8px;font:600 17px var(--mp-font-sans);color:var(--mp-ink);text-decoration:none}'
     + '.mp-menu-su{display:flex;align-items:center;justify-content:center;height:52px;margin-top:6px;border-radius:12px;background:var(--mp-navy);color:var(--mp-surface);font:700 17px var(--mp-font-sans);text-decoration:none}'
-    + 'html:has(.mindy-acct-ini,.mindy-acct-btn img) .mp-menu .mp-anon{display:none}'
+    + 'html:has(.mindy-acct-ini,.mindy-acct-btn img) .mp-menu .mp-anon,html:has(.mindy-acct-ini,.mindy-acct-btn img) .mp-menu-foot{display:none}'
     + '}',
   // Tablet: the bar keeps the banner above it and Sign in / Start for free in it, so the menu drops
   // down from the bottom of the sticky top bar (.mp-top) instead of covering a fixed 60px offset,
-  // and its own Sign in / Start for free footer is left out.
+  // and its own Sign in / Start for free footer is left out. Its height stops at the bottom of the
+  // screen (--mp-menu-top is set by MENU_TOGGLE when the menu opens).
   '@media(min-width:621px) and (max-width:980px){'
-    + '.mp-menu{position:absolute;top:100%;bottom:auto;max-height:calc(100dvh - 140px);border-bottom:1px solid var(--mp-hair);box-shadow:0 18px 40px rgba(18,16,14,.12)}'
+    + '.mp-menu{position:absolute;top:100%;bottom:auto;max-height:calc(100dvh - var(--mp-menu-top,140px));border-bottom:1px solid var(--mp-hair);box-shadow:0 18px 40px rgba(18,16,14,.12)}'
     + '.mp-menu-foot{display:none}'
     + '}',
   '@media (prefers-reduced-motion: reduce){.mp-evb{transition:none}}',
