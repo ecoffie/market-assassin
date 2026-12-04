@@ -61,6 +61,7 @@ export async function GET(request: NextRequest) {
     try {
       users = await fetchAllPaged<{ user_email: string }>(() => supabase
         .from('user_search_history')
+        // truncation-ok: wrapped in fetchAllPaged above, which pages past the 1,000-row cap
         .select('user_email')
         .order('user_email'));
     } catch (usersError) {

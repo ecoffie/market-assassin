@@ -190,6 +190,7 @@ export async function GET(request: NextRequest) {
   }>(() => {
     let q = supabase
       .from('user_pipeline')
+      // truncation-ok: wrapped in fetchAllPaged above, which pages past the 1,000-row cap
       .select('id, user_email, owner_email, notice_id, title, stage, response_deadline, docs_count')
       .not('notice_id', 'is', null)
       .neq('is_archived', true)
