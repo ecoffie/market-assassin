@@ -6,8 +6,9 @@ Written down at Eric's request, 2026-12-04.
 
 Codex Local and Grok add review capacity. They are **advisory**: their verdicts never count toward a merge.
 
-- Only Reviewer A, Reviewer B or Release Bay approve. The authority for that is rule 15 in `CLAUDE.md` and `docs/agents/release-trains.md`. This doc does not change either of them.
-- HIGH still needs two of those approvals plus Eric's explicit OK.
+- Only Reviewer A, Reviewer B or Release Bay approve. The authority for that is rule 15 in `CLAUDE.md` and `docs/agents/release-trains.md` ("Who approves"). This doc does not change `CLAUDE.md`.
+- Claude Local reviews are advisory in the same way.
+- HIGH needs an approval from Reviewer A **and** from Reviewer B, plus Eric's explicit OK.
 
 ## 2. Codex Local: first-pass code review
 
