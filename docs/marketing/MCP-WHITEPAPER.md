@@ -1,6 +1,6 @@
 # Mindy MCP: Federal Contracting Intelligence for Any AI Agent
 
-### How Mindy exposes 40 credit-metered GovCon intelligence tools to Claude, Cursor, or any agent you build — grounded in real federal data and an 8-year proprietary moat, with a contract that never fabricates
+### How Mindy exposes 54 GovCon intelligence tools to Claude, Cursor, or any agent you build — grounded in real federal data and a proprietary data moat, with a contract that never fabricates
 
 ---
 
@@ -22,20 +22,18 @@ SAM.gov and USASpending are free, public APIs. Any competitor can wrap them in a
 
 Mindy leads with those public-data tools because they're genuinely useful — but the reason an agent stays on Mindy is the layer competitors **cannot** copy:
 
-- **The winning-playbook corpus** — 8 years of course, proposal-template, and podcast-guest content that answers *"how do I actually win this,"* which no public API contains.
 - **Office-level buying contacts** — the named contracting officers and small-business POCs at a *specific* buying office, not the whole-department firehose.
 - **A curated SBLO teaming roster** — the Small Business Liaison Officer at 200 primes, re-researched and verified, so an agent knows *who to call* to team.
-- **The podcast lesson corpus** — real lessons from real contractor and agency guests, matched by topic, agency, or set-aside.
 
 Wrapping a public API is the price of entry. The moat is the intelligence that took eight years of subject-matter work to assemble.
 
 ---
 
-## What Mindy MCP gives an agent — 54 tools across four layers
+## What Mindy MCP gives an agent — 55 tools across four layers
 Among them: `get_current_acquisition_intelligence` (8 credits) — what changed about how a buyer is buying for a capability, and what to do differently (LIVE compose only). `match_company_to_pathways` (8 credits) — which of those doors a company’s public record can support (two-sided PATHWAY FIT; `no_proven_door` is success).
 
 
-The hosted server exposes **40 credit-metered tools** (plus a free `get_balance` check). Thirty-six are purpose-built GovCon intelligence tools; four are the core public-data search tools reused from Mindy's own platform. They fall into four layers:
+The hosted server exposes **55 tools**: 48 credit-metered, plus 7 free (the `get_balance` check, the four saved-search schedule tools, and the two company-profile tools `get_company_profile` and `save_past_performance`). They fall into four layers:
 
 ### Public data & search
 
@@ -76,6 +74,7 @@ The hosted server exposes **40 credit-metered tools** (plus a free `get_balance`
 | `get_agency_intel` | Agency identity, pain points, live obligations, and the NDAA legislative record (stage + law status per version) |
 | `get_agency_spending_detail` | Sub-agency (component) breakdown + set-aside distribution |
 | `get_sba_goaling_share` | Statutory small-business goals vs. the agency's actual set-aside obligations — "is this a good small-business market?" |
+| `get_naics_spending_by_year` | An industry's (NAICS) spending per fiscal year, with what small businesses won and what went through set-asides |
 | `get_award_detail` | Obligated-to-ceiling, parent IDV, period of performance, recipient |
 | `find_predecessor_award` | The likely incumbent for an open opportunity |
 | `get_legislation_status` | Where a bill stands in Congress — NDAA / H.R. / S. / public law: each version's stage and law status, latest stored action, congress.gov links (status only — bill text not held) |
@@ -88,8 +87,6 @@ The hosted server exposes **40 credit-metered tools** (plus a free `get_balance`
 
 | Tool | What it answers |
 |---|---|
-| `get_winning_playbook` | Grounded "how to win this" coaching — **the moat** |
-| `search_podcast_lessons` | Real lessons from contractor/agency podcast guests |
 | `evaluate_bid_decision` | The 5-gate / 10-factor bid / no-bid framework, scored |
 | `extract_compliance_matrix` | Every shall/must + Section L/M/C requirement, harvested into a structured matrix |
 | `scan_proposal_compliance` | Pre-submit disqualification scan (deadline, page limits, reps/certs) |
@@ -178,7 +175,7 @@ Every figure Mindy returns traces to a real source. That's a rule, not a marketi
 | **Federal Register** | Regulatory-demand leading indicators |
 | **GSA CALC+** | Price-to-win labor rates |
 | **Grants.gov / NIH RePORTER** | Grants + SBIR/STTR |
-| **Curated GovCon corpora** | Winning playbook, podcast lessons, SBLO roster, OSBP directory, agency intel |
+| **Curated GovCon corpora** | SBLO roster, OSBP directory, agency intel |
 
 Public data is labeled public; curated intelligence is labeled curated; an honest miss is labeled `grounded: false`. Nothing is dressed up as something it isn't.
 
@@ -186,10 +183,10 @@ Public data is labeled public; curated intelligence is labeled curated; an hones
 
 ## The bottom line
 
-Mindy MCP is not "an API wrapper for federal contracting." It's a grounded intelligence layer for AI agents — **54 tools** spanning the public data any agent needs, a full proposal pipeline, and the proprietary intelligence no competitor can copy, all under a contract that returns real data or honestly returns nothing.
+Mindy MCP is not "an API wrapper for federal contracting." It's a grounded intelligence layer for AI agents — **55 tools** spanning the public data any agent needs, a full proposal pipeline, and the proprietary intelligence no competitor can copy, all under a contract that returns real data or honestly returns nothing.
 
 - **Commodity done right** — the public-data tools are fast, cached, and useful on call one.
-- **Moat where it counts** — winning playbooks, office-level buying contacts, SBLO teaming, and podcast lessons that took eight years to build.
+- **Moat where it counts** — office-level buying contacts and SBLO teaming that took years to build.
 - **Trustworthy by construction** — `grounded` and `degraded` on every response; `grounded = false` never invents.
 
 Point your agent at `getmindy.ai/mcp/mcp`, sign in, and the first 100 credits are on us.

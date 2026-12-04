@@ -15,11 +15,14 @@
  * is the failure tier-credits.unit.test.ts exists to stop.
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { UPGRADE_OFFER_LABEL, UPGRADE_OFFER_PARAM, withUpgradePromo } from '@/lib/billing/upgrade-offer';
+import MemberProof from '@/components/public-site/MemberProof';
+import { UPGRADE_OFFER_LABEL, UPGRADE_OFFER_PARAM } from '@/lib/billing/upgrade-offer';
 import Link from 'next/link';
 import NoRefundNote from '@/components/NoRefundNote';
 import type { Catalog, Pkg, SubPlan, Tool } from '@/app/mcp/catalog-ui';
 import { exampleCost, toolCr, workupCostFrom, workups } from '@/app/mcp/catalog-ui';
+import { PRICING_TASK_EXAMPLES, galleryExampleHref } from '@/lib/mcp/gallery-links';
+import { TRIAL_CTA_LABEL } from '@/lib/public-site/trial-cta';
 
 export type PricingTab = 'app' | 'mcp';
 
@@ -35,22 +38,80 @@ export interface UnifiedPricingProps {
   forecastsLabel: string;
   /** FAQ entries rendered on the page (the /pricing JSON-LD mirrors these). */
   faqs: { q: string; a: string }[];
+  /**
+   * Credit plans only (getmindy.ai/mcp/pricing, Eric 2026-11-16: "only that pricing and not the
+   * app pricing"). Hides the app trial hero, the Mindy App tabs and the app cards/compare table.
+   * /pricing itself is SimplePricing now; the credit plans appear there as a dropdown.
+   */
+  mcpOnly?: boolean;
 }
 
 // ---- Links (unchanged from the previous pages) ----
-const SIGNUP_URL = '/signup';
 const PRO_CHECKOUT_MONTHLY = 'https://buy.stripe.com/dRmfZi9UO3MS20RdpefnO0C'; // $149/mo
 const PRO_CHECKOUT_ANNUAL = 'https://buy.stripe.com/eVqfZi5Eydns0WNgBqfnO0D'; // $1,490/yr
 const TEAMS_CONTACT_URL = '/contact-sales';
+// 14-day trial payment links (created 2026-11-12; each carries metadata.tier for the webhook,
+// because a trial checkout completes at $0 and amount/price fallbacks cannot identify it).
+// Env vars override. The trial copy shows only when a link is set.
+const PRO_TRIAL_MONTHLY = process.env.NEXT_PUBLIC_PRO_TRIAL_CHECKOUT_MONTHLY || 'https://buy.stripe.com/7sYcN64Au4QWcFv70QfnO18';
+const PRO_TRIAL_ANNUAL = process.env.NEXT_PUBLIC_PRO_TRIAL_CHECKOUT_ANNUAL || 'https://buy.stripe.com/fZudRaff82IO48Z5WMfnO19';
+const PRO_TRIAL = !!(PRO_TRIAL_MONTHLY && PRO_TRIAL_ANNUAL);
+// Team annual: $4,027/yr = $335.58/mo, 33% off $499 x 12 ($5,988). Team checkout links (14-day
+// trial) come from env; until they are set, Team stays "Contact Sales".
+const TEAM_TRIAL_MONTHLY = process.env.NEXT_PUBLIC_TEAM_TRIAL_CHECKOUT_MONTHLY || 'https://buy.stripe.com/eVq28s8QK3MS34VdpefnO1a';
+const TEAM_TRIAL_ANNUAL = process.env.NEXT_PUBLIC_TEAM_TRIAL_CHECKOUT_ANNUAL || 'https://buy.stripe.com/3cI9AU2sm5V020R2KAfnO1b';
+const TEAM_ANNUAL_USD = 4027;
+const TEAM_ANNUAL_PER_MONTH = 335.58;
+const TEAM_ANNUAL_PCT = Math.round((1 - TEAM_ANNUAL_USD / (499 * 12)) * 100); // 33
 const ENTERPRISE_CONTACT_URL = '/contact-sales';
-const MCP_TRIAL_URL = '/app';
-const REFERRALS_URL = '/mcp/account?section=referrals';
+const REFERRALS_URL = '/app?panel=settings&section=credits&tab=referrals';
+const BILLING_URL = '/app?panel=settings&section=credits&tab=billing';
+
+// Paying accounts (Pro / Team / Enterprise, incl. trialing, comped, lifetime) are never offered
+// another trial: any app card whose CTA is a 14-day trial checkout becomes "Manage your plan".
+// (A Team subscriber's Pro card, and an Enterprise account's Pro + Teams cards, used to link to
+// the trial checkout.) Current-plan and contact-sales cards are left alone.
+const TRIAL_HREFS = new Set([PRO_TRIAL_MONTHLY, PRO_TRIAL_ANNUAL, TEAM_TRIAL_MONTHLY, TEAM_TRIAL_ANNUAL].filter(Boolean));
+export function suppressTrialCardsForPaid<T extends { href: string; cta: string; pill?: string; note?: string; current?: boolean }>(cards: T[], plan: string | null): T[] {
+  if (!plan || !['pro', 'team', 'enterprise'].includes(plan)) return cards;
+  return cards.map((c) => (c.current || !TRIAL_HREFS.has(c.href)
+    ? c
+    : { ...c, href: BILLING_URL, cta: 'Manage your plan', pill: undefined, note: 'Your current plan is active. No new subscription needed.' }));
+}
+
+// The account panel's upgrade button. Free users get NONE on this page (2026-11-13): the hero's
+// 14-day trial is the one offer, and the unapproved "25% off first month" no longer competes with
+// it here (the Stripe promotion itself is untouched). Pro keeps its Teams upgrade; Team and
+// Enterprise keep "Add credits".
+export type AccountUpgrade = { label: string; href: string; offer: boolean };
+export function accountPanelUpgrade(plan: string | null): AccountUpgrade | null {
+  if (!plan || plan === 'free') return null;
+  if (plan === 'pro') return { label: 'Upgrade to Teams', href: `${TEAMS_CONTACT_URL}?offer=${UPGRADE_OFFER_PARAM}`, offer: true };
+  return { label: 'Add credits', href: BILLING_URL, offer: false };
+}
+
+// Hero trial offer. Reuses the Pro card's existing 14-day trial payment links (no new signup,
+// eligibility or Stripe config). A signed-in Pro / Team / Enterprise account (paid, trialing,
+// comped or lifetime, per resolvePlan) gets NO offer: it is never sent to another subscription
+// checkout, and the existing "Your plan" panel below the hero already links to billing.
+export type HeroTrialOffer = { href: string; cta: string; body: string; sub: string; fine: string };
+const PAID_PLANS = new Set(['pro', 'team', 'enterprise']);
+export function heroTrialOffer(plan: string | null, annual: boolean): HeroTrialOffer | null {
+  if (plan && PAID_PLANS.has(plan)) return null;
+  return {
+    href: PRO_TRIAL ? (annual ? PRO_TRIAL_ANNUAL : PRO_TRIAL_MONTHLY) : (annual ? PRO_CHECKOUT_ANNUAL : PRO_CHECKOUT_MONTHLY),
+    cta: 'Start your 14-day free trial',
+    body: "Explore opportunities, research competitors, and put Mindy's intelligence to work before your first subscription charge.",
+    sub: '14 days free · Cancel anytime · No sales call',
+    fine: `Mindy Pro. Card required; no charge for 14 days, then ${annual ? '$1,490/yr' : '$149/mo'}. We remind you before you're charged.`,
+  };
+}
 const GOVWIN_URL = '/compare/govwin';
 
-const PLANS_FALLBACK: SubPlan[] = [
+export const PLANS_FALLBACK: SubPlan[] = [
   { id: 'entry',  label: 'Entry',  creditsPerMonth: 500,   monthly: { priceId: 'price_1TuxApK5zyiZ50PB8iMg8WqG', usd: 99,  credits: 500,   checkoutUrl: 'https://buy.stripe.com/bJe5kEff8erw20R0CsfnO0Y' }, annual: { priceId: 'price_1TuyGyK5zyiZ50PBUfIkFbvD', usd: 990,  usdPerMonth: 83,  credits: 6000,   checkoutUrl: 'https://buy.stripe.com/9B6eVed70bfkdJz1GwfnO12' } },
-  { id: 'mid',    label: 'Mid',    creditsPerMonth: 2000,  monthly: { priceId: 'price_1TuxApK5zyiZ50PBPV40eCvG', usd: 249, credits: 2000,  checkoutUrl: 'https://buy.stripe.com/8x29AUgjcfvA5d30CsfnO0Z' }, annual: { priceId: 'price_1TuyGyK5zyiZ50PBaBguu8be', usd: 2490, usdPerMonth: 208, credits: 24000,  checkoutUrl: 'https://buy.stripe.com/bJeeVeaYSgzE8pf2KAfnO13' } },
-  { id: 'growth', label: 'Growth', creditsPerMonth: 3500,  monthly: { priceId: 'price_1UG0qlK5zyiZ50PBQLTBrEAV', usd: 399, credits: 3500,  checkoutUrl: 'https://buy.stripe.com/3cI9AU3wq3MS5d3clafnO16' }, annual: { priceId: 'price_1UG0qlK5zyiZ50PBkT40I5mP', usd: 3990, usdPerMonth: 333, credits: 42000,  checkoutUrl: 'https://buy.stripe.com/fZufZiff80AGcFvdpefnO17' } },
+  { id: 'mid',    label: 'Mid',    creditsPerMonth: 3000,  monthly: { priceId: 'price_1TuxApK5zyiZ50PBPV40eCvG', usd: 249, credits: 3000,  checkoutUrl: 'https://buy.stripe.com/8x29AUgjcfvA5d30CsfnO0Z' }, annual: { priceId: 'price_1TuyGyK5zyiZ50PBaBguu8be', usd: 2490, usdPerMonth: 208, credits: 36000,  checkoutUrl: 'https://buy.stripe.com/bJeeVeaYSgzE8pf2KAfnO13' } },
+  { id: 'growth', label: 'Growth', creditsPerMonth: 5000,  monthly: { priceId: 'price_1UG0qlK5zyiZ50PBQLTBrEAV', usd: 399, credits: 5000,  checkoutUrl: 'https://buy.stripe.com/3cI9AU3wq3MS5d3clafnO16' }, annual: { priceId: 'price_1UG0qlK5zyiZ50PBkT40I5mP', usd: 3990, usdPerMonth: 333, credits: 60000,  checkoutUrl: 'https://buy.stripe.com/fZufZiff80AGcFvdpefnO17' } },
   { id: 'agency', label: 'Agency', creditsPerMonth: 10000, monthly: { priceId: 'price_1TuxAqK5zyiZ50PBJUdzoobH', usd: 999, credits: 10000, checkoutUrl: 'https://buy.stripe.com/8x2eVe1oi6Z434VdpefnO10' }, annual: { priceId: 'price_1TuyGzK5zyiZ50PBkxhPLK5J', usd: 9990, usdPerMonth: 833, credits: 120000, checkoutUrl: 'https://buy.stripe.com/4gM00k6IC0AGcFvetifnO14' } },
 ];
 const TOPUP_FALLBACK: Pkg = { id: 'refill', credits: 1000, usd: 119, label: 'Top-up — 1,000 credits', checkoutUrl: 'https://buy.stripe.com/28EfZi5Ey97cgVL3OEfnO15' };
@@ -67,7 +128,7 @@ const TASKS: { id: string; label: string; note: string; tools: string[]; on: boo
   { id: 'find', label: 'Find & filter opportunities', note: 'Live SAM search · NAICS + keywords', tools: ['search_sam_opportunities'], on: true },
   { id: 'incumbent', label: 'Vet the incumbent', note: 'Who holds it + contractor profile', tools: ['get_solicitation_incumbent', 'get_contractor_profile'], on: true },
   { id: 'price', label: 'Price the bid', note: 'GSA labor rates p25/p50/p75', tools: ['get_pricing_intel'], on: true },
-  { id: 'playbook', label: 'Draft a win strategy', note: 'Proprietary winning playbook', tools: ['get_winning_playbook'], on: false },
+  { id: 'actionplan', label: 'Build an action plan', note: 'Who to contact, what to say, which events', tools: ['search_federal_contacts', 'search_federal_events'], on: false },
   { id: 'teaming', label: 'Build a teaming shortlist', note: 'Who-can-win scan + partner profiles', tools: ['find_capable_contractors', 'get_contractor_profile', 'get_contractor_profile'], on: false },
   { id: 'proposal', label: 'Draft the proposal', note: 'Matrix → draft → compliance referee', tools: ['extract_compliance_matrix', 'draft_proposal', 'referee_proposal_compliance'], on: false },
 ];
@@ -138,9 +199,11 @@ function PlanCard({ p, compact }: { p: CardModel; compact?: boolean }) {
   );
 }
 
-export default function UnifiedPricing({ initialTab, proCredits, teamCredits, signupCredits, forecastsLabel, faqs }: UnifiedPricingProps) {
-  const [tab, setTab] = useState<PricingTab>(initialTab);
-  const [cmpTab, setCmpTab] = useState<PricingTab>(initialTab);
+export default function UnifiedPricing({ initialTab, proCredits, teamCredits, signupCredits, forecastsLabel, faqs, mcpOnly = false }: UnifiedPricingProps) {
+  const [tabState, setTab] = useState<PricingTab>(mcpOnly ? 'mcp' : initialTab);
+  const [cmpTabState, setCmpTab] = useState<PricingTab>(mcpOnly ? 'mcp' : initialTab);
+  const tab: PricingTab = mcpOnly ? 'mcp' : tabState;
+  const cmpTab: PricingTab = mcpOnly ? 'mcp' : cmpTabState;
   const [annual, setAnnual] = useState(true);
   const [picked, setPicked] = useState<Set<string>>(new Set(TASKS.filter((t) => t.on).map((t) => t.id)));
   const [opps, setOpps] = useState(20);
@@ -192,21 +255,16 @@ export default function UnifiedPricing({ initialTab, proCredits, teamCredits, si
 
   // ---- App cards ----
   const appCards: CardModel[] = [
+    // No Free card: there is no free plan for new users (Nov 2026). Pro and Teams carry the
+    // 14-day trial.
     {
-      name: 'Free', tag: 'For contractors just getting started.', price: 0, per: '/mo forever',
-      href: SIGNUP_URL, cta: 'Start Free', note: 'No credit card required.',
-      credits: [fmt(signupCredits), 'MCP credits', 'one-time'], tree: [['3', 'NAICS codes tracked'], ['Daily', 'opportunity digest']],
-      secs: [
-        ['Daily intelligence', [['Daily opportunity digest', 1], ['AI-matched briefings', 0], ['Unlimited NAICS codes', 0], ['Target agency filtering', 0]]],
-        ['Competitive intelligence', [['Competitor tracking', 0], ['Recompete alerts 12 mo out', 0], ['Incumbent visibility', 0], ['Agency spending analysis', 0]]],
-        ['Forecasts & support', [[`${forecastsLabel} agency forecasts`, 1, 'Browse'], ['Weekly market deep dives', 0], ['Email support', 1], ['Priority response (24hr)', 0]]],
-      ],
-    },
-    {
-      name: 'Pro', badge: '✦ Most popular', color: 'navy', tag: 'The $150K capture manager in your pocket.',
+      name: 'Pro', badge: '✦ Most popular', color: 'navy', tag: 'A capture manager in your pocket.',
       price: annual ? 124 : 149, was: annual ? 149 : undefined, per: annual ? '/mo billed yearly' : '/mo',
-      href: annual ? PRO_CHECKOUT_ANNUAL : PRO_CHECKOUT_MONTHLY, cta: 'Get Pro', pill: annual ? '-17% · Save $298' : undefined,
-      note: annual ? '$1,490/yr · 2 months free' : 'Cancel anytime.',
+      href: PRO_TRIAL ? (annual ? PRO_TRIAL_ANNUAL : PRO_TRIAL_MONTHLY) : (annual ? PRO_CHECKOUT_ANNUAL : PRO_CHECKOUT_MONTHLY),
+      cta: PRO_TRIAL ? TRIAL_CTA_LABEL : 'Get Pro', pill: annual ? '-17% · Save $298' : undefined,
+      note: PRO_TRIAL
+        ? `14 days free, then ${annual ? '$1,490/yr' : '$149/mo'}. We remind you before you're charged. Cancel anytime.`
+        : (annual ? '$1,490/yr · 2 months free' : 'Cancel anytime.'),
       credits: [fmt(proCr), 'MCP credits', '/ month'], tree: [['Unlimited', 'NAICS codes'], ['AI-matched', 'daily briefings']],
       secs: [
         ['Daily intelligence', [['Daily opportunity digest', 1], ['AI-matched briefings', 2], ['Unlimited NAICS codes', 2], ['Target agency filtering', 1]]],
@@ -216,8 +274,14 @@ export default function UnifiedPricing({ initialTab, proCredits, teamCredits, si
     },
     {
       name: 'Teams', badge: 'For BD teams', color: 'ink', tag: 'For growing contractors with a BD team.',
-      price: 499, per: annual ? '/mo · billed monthly' : '/mo', href: TEAMS_CONTACT_URL, cta: 'Contact Sales',
-      note: 'Reply within one business day.',
+      price: annual ? TEAM_ANNUAL_PER_MONTH : 499, was: annual ? 499 : undefined,
+      per: annual ? '/mo billed yearly' : '/mo',
+      pill: annual ? `-${TEAM_ANNUAL_PCT}% · Save $${fmt(499 * 12 - TEAM_ANNUAL_USD)}` : undefined,
+      href: (annual ? TEAM_TRIAL_ANNUAL : TEAM_TRIAL_MONTHLY) || TEAMS_CONTACT_URL,
+      cta: (annual ? TEAM_TRIAL_ANNUAL : TEAM_TRIAL_MONTHLY) ? TRIAL_CTA_LABEL : 'Contact Sales',
+      note: (annual ? TEAM_TRIAL_ANNUAL : TEAM_TRIAL_MONTHLY)
+        ? `14 days free, then ${annual ? `$${fmt(TEAM_ANNUAL_USD)}/yr` : '$499/mo'}. We remind you before you're charged.`
+        : (annual ? `$${fmt(TEAM_ANNUAL_USD)}/yr · Reply within one business day.` : 'Reply within one business day.'),
       credits: [fmt(teamCr), 'MCP credits', '/ month'], tree: [['5 users', 'included'], ['Shared', 'pipeline & pursuits']],
       secs: [
         ['Everything in Pro, plus', [['Up to 5 users included', 2], ['Shared pipeline & pursuits', 2], ['Team dashboard', 1], ['Role-based access', 1]]],
@@ -251,26 +315,17 @@ export default function UnifiedPricing({ initialTab, proCredits, teamCredits, si
       ],
     };
   };
+  const trialOffer = mcpOnly ? null : heroTrialOffer(me?.plan ?? null, annual);
   const CURRENT_CARD: Record<string, string> = { free: 'Free', pro: 'Pro', team: 'Teams' };
   if (me?.plan && CURRENT_CARD[me.plan]) {
     for (const c of appCards) if (c.name === CURRENT_CARD[me.plan]) c.current = true;
   }
-  // What "Upgrade" means from each plan: Free → Pro checkout, Pro → Teams, Team/Enterprise → add credits.
-  // Upgrading members get 25% off the first month (src/lib/billing/upgrade-offer.ts) — monthly Pro
-  // checkout carries the promo code; the Teams upgrade goes to sales with the offer attached.
-  const upgrade = !me?.plan ? null
-    : me.plan === 'free' ? { label: 'Upgrade to Pro', href: withUpgradePromo(PRO_CHECKOUT_MONTHLY), offer: true }
-    : me.plan === 'pro' ? { label: 'Upgrade to Teams', href: `${TEAMS_CONTACT_URL}?offer=${UPGRADE_OFFER_PARAM}`, offer: true }
-    : { label: 'Add credits', href: '/mcp/account?section=billing', offer: false };
-  // Annual stays the normal annual offer (its own 17% discount); the first-month deal is monthly.
-  if (me?.plan === 'free' && !annual) {
-    const pro = appCards.find((c) => c.name === 'Pro');
-    if (pro) { pro.href = withUpgradePromo(PRO_CHECKOUT_MONTHLY); pro.cta = 'Upgrade to Pro'; pro.pill = UPGRADE_OFFER_LABEL; pro.note = 'Billed monthly. 25% off applies to your first month.'; }
-  }
+  const upgrade = accountPanelUpgrade(me?.plan ?? null);
   if (me?.plan === 'pro') {
     const team = appCards.find((c) => c.name === 'Teams');
     if (team) { team.href = `${TEAMS_CONTACT_URL}?offer=${UPGRADE_OFFER_PARAM}`; team.cta = 'Upgrade to Teams'; team.pill = UPGRADE_OFFER_LABEL; }
   }
+  const shownAppCards = suppressTrialCardsForPaid(appCards, me?.plan ?? null);
   const PLAN_NAME: Record<string, string> = { free: 'Free', pro: 'Pro', team: 'Teams', enterprise: 'Enterprise' };
 
   const mcpCards = plans.map(mcpCard);
@@ -279,13 +334,24 @@ export default function UnifiedPricing({ initialTab, proCredits, teamCredits, si
   const perOpp = TASKS.filter((t) => picked.has(t.id)).reduce((s, t) => s + exampleCost(tools, t.tools), 0);
   const need = perOpp * opps;
   const rec = useMemo((): { card: CardModel | null; cap: number } => {
+    if (need <= trial && mcpOnly) {
+      // Credit-plans-only page: the small-use answer is the free signup credits, not the app trial.
+      return {
+        cap: trial,
+        card: {
+          name: 'Free credits', tag: `${fmt(trial)} credits when you first connect your AI.`, badge: '✦ Recommended', color: 'navy',
+          price: 0, per: 'to start', href: '/mcp', cta: 'Connect for free', note: 'No card needed. Upgrade to a credit plan when you need more.',
+          credits: [fmt(trial), 'credits', 'once'], tree: [['All', 'tools included'], ['Charged', 'on success only']], secs: [],
+        },
+      };
+    }
     if (need <= trial) {
       return {
         cap: trial,
         card: {
-          name: 'Free trial', tag: `Your ${trial} signup credits cover a first month.`, badge: '✦ Recommended', color: 'navy',
-          price: 0, per: 'one-time', href: MCP_TRIAL_URL, cta: 'Start free', note: 'Granted the moment you connect.',
-          credits: [fmt(trial), 'credits', 'one-time'], tree: [['No', 'credit card'], ['All', 'tools included']], secs: [],
+          name: '14-day free trial', tag: 'Start with a 14-day free trial of Pro or Team.', badge: '✦ Recommended', color: 'navy',
+          price: 0, per: 'for 14 days', href: '/pricing', cta: TRIAL_CTA_LABEL, note: 'Card required. No charge for 14 days. Cancel anytime.',
+          credits: [fmt(proCr), 'MCP credits', '/ month on Pro'], tree: [['14', 'days free'], ['All', 'tools included']], secs: [],
         },
       };
     }
@@ -293,7 +359,7 @@ export default function UnifiedPricing({ initialTab, proCredits, teamCredits, si
     if (!plan) return { cap: need, card: null };
     return { cap: plan.creditsPerMonth, card: { ...mcpCard(plan), badge: '✦ Recommended', color: 'navy' } };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [need, trial, plans, annual, tools]);
+  }, [need, trial, plans, annual, tools, mcpOnly]);
   const tickOn = Math.round(((opps - 5) / 145) * 29) + 1;
   const dotOn = Math.min(30, Math.round((need / Math.max(1, rec.cap)) * 30));
 
@@ -303,19 +369,19 @@ export default function UnifiedPricing({ initialTab, proCredits, teamCredits, si
   type Row = [string] | [string, ...ReactNode[]];
   const cmp: Record<PricingTab, { cols: string[]; hl: number; rows: Row[] }> = {
     app: {
-      cols: ['Free', 'Pro', 'Teams'], hl: 1, rows: [
+      cols: ['Pro', 'Teams'], hl: 0, rows: [
         ['Daily intelligence'],
-        ['Daily opportunity digest', Y, Y, Y], ['AI-matched briefings', N, Y, Y], ['NAICS codes tracked', '3', 'Unlimited', 'Unlimited'], ['Target agency filtering', N, Y, Y],
+        ['Daily opportunity digest', Y, Y], ['AI-matched briefings', Y, Y], ['NAICS codes tracked', 'Unlimited', 'Unlimited'], ['Target agency filtering', Y, Y],
         ['Competitive intelligence'],
-        ['Competitor tracking', N, Y, Y], ['Recompete alerts (12 mo out)', N, Y, Y], ['Incumbent visibility', N, Y, Y], ['Agency spending analysis', N, Y, Y],
+        ['Competitor tracking', Y, Y], ['Recompete alerts (12 mo out)', Y, Y], ['Incumbent visibility', Y, Y], ['Agency spending analysis', Y, Y],
         ['Forecast & strategy'],
-        [`${forecastsLabel} agency forecasts`, 'Browse', 'Full access', 'Full access'], ['Weekly market deep dives', N, Y, Y],
+        [`${forecastsLabel} agency forecasts`, 'Full access', 'Full access'], ['Weekly market deep dives', Y, Y],
         ['Team & collaboration'],
-        ['Users included', '1', '1', '5 (more on request)'], ['Shared pipeline', N, N, Y], ['Team dashboard', N, N, Y], ['Role-based access', N, N, Y],
+        ['Users included', '1', '5 (more on request)'], ['Shared pipeline', N, Y], ['Team dashboard', N, Y], ['Role-based access', N, Y],
         ['AI agent access (MCP)'],
-        ['Use Mindy in Claude, Cursor, any agent', Y, Y, Y], ['Credits included', `${fmt(signupCredits)} one-time`, `${fmt(proCr)}/mo`, `${fmt(teamCr)}/mo`], ['Tools available', 'All', 'All', 'All'], ['Buy additional credits', Y, Y, Y],
+        ['Use Mindy in Claude, Cursor, any agent', Y, Y], ['Credits included', `${fmt(proCr)}/mo`, `${fmt(teamCr)}/mo`], ['Tools available', 'All', 'All'], ['Buy additional credits', Y, Y],
         ['Support'],
-        ['Email support', Y, Y, Y], ['Priority response (24hr)', N, Y, Y], ['Onboarding call', N, N, Y],
+        ['Email support', Y, Y], ['Priority response (24hr)', Y, Y], ['Onboarding call', N, Y],
       ],
     },
     mcp: {
@@ -350,26 +416,65 @@ export default function UnifiedPricing({ initialTab, proCredits, teamCredits, si
       <style dangerouslySetInnerHTML={{ __html: CSS }} />
       <div className="wrap">
         <section className="promo">
-          <h1><span className="l1">GovWin-grade intel for $149, not $15,000.</span><br /><span className="l2">Start free. No card. No sales call.</span></h1>
-          <p>Daily opportunity digest, recompete alerts, competitor tracking — and Mindy&apos;s tools inside Claude, Cursor, or any AI agent.</p>
+          {mcpOnly ? (
+            <>
+              <h1>Mindy for <span className="l2">your AI&nbsp;agents.</span></h1>
+              <p>Credit plans for using Mindy inside Claude, ChatGPT, Cursor and any MCP agent. Pay only for successful calls. No app subscription needed.</p>
+            </>
+          ) : (
+            <>
+              <h1>Federal market intelligence for you and <span className="l2">your AI&nbsp;agents.</span></h1>
+              <p>Find opportunities, research competitors, track recompetes, and put Mindy&apos;s intelligence to work inside Claude, Cursor, and your favorite AI tools.</p>
+            </>
+          )}
+          {trialOffer && (
+            <>
+              <div className="offer">
+                <div className="offer-copy">
+                  <div className="offer-k">Your federal intelligence team. Free for 14 days.</div>
+                  <p className="offer-p">{trialOffer.body}</p>
+                </div>
+                <div className="offer-act">
+                  <a className="offer-cta" href={trialOffer.href}>{trialOffer.cta}</a>
+                  <div className="offer-sub">{trialOffer.sub}</div>
+                </div>
+              </div>
+              <p className="offer-fine">{trialOffer.fine}</p>
+            </>
+          )}
+          <div className="agents" aria-label="Works inside your AI tools">
+            <span className="agents-k">Works inside</span>
+            <span className="agent">Claude</span>
+            <span className="agent">Cursor</span>
+            <span className="agent">Any MCP-compatible agent</span>
+          </div>
+          <MemberProof />
           <div className="row">
-            <span className="chip">✦ {fmt(signupCredits)} free MCP credits on signup</span>
-            <span className="chip">↺ Cancel anytime</span>
             <a className="chip" href={REFERRALS_URL}>♥ Refer a friend — you both get 100 credits →</a>
           </div>
         </section>
 
-        {me?.plan && upgrade && (
+        {me?.plan && (
           <section className="current-plan" aria-label="Your plan">
             <div>
               <div className="cp-k">Your plan</div>
               <div className="cp-v">{PLAN_NAME[me.plan]}{typeof me.credits === 'number' && <span className="cp-c"> · {fmt(me.credits)} credits left</span>}</div>
             </div>
             <div className="cp-actions">
-              <Link className="cp-sec" href="/mcp/account?section=billing">Billing &amp; credits</Link>
-              <a className="cp-up" href={upgrade.href}>{upgrade.label}{upgrade.offer && <span className="cp-off">{UPGRADE_OFFER_LABEL}</span>}</a>
+              <Link className="cp-sec" href="/app?panel=settings&section=credits&tab=billing">Billing &amp; credits</Link>
+              {upgrade && <a className="cp-up" href={upgrade.href}>{upgrade.label}{upgrade.offer && <span className="cp-off">{UPGRADE_OFFER_LABEL}</span>}</a>}
             </div>
           </section>
+        )}
+
+        {tab === 'mcp' && (
+          <Link className="gal-band" href="/mcp/gallery">
+            <span className="gal-t">
+              <b>See what your AI agent can produce with Mindy.</b>
+              <span>Explore examples of federal market research, competitor analysis, capture planning and proposal workflows.</span>
+            </span>
+            <span className="gal-cta">Explore AI agent examples <span aria-hidden="true">→</span></span>
+          </Link>
         )}
 
         <div className="plans-head" id="plans">
@@ -378,16 +483,16 @@ export default function UnifiedPricing({ initialTab, proCredits, teamCredits, si
             <p>{tab === 'app' ? 'For solo contractors & growing BD teams' : 'Metered credits for Claude, Cursor & any AI agent'}</p>
           </div>
           <div className="controls">
-            <div className="seg" role="tablist">
+            {!mcpOnly && <div className="seg" role="tablist">
               <button type="button" role="tab" aria-selected={tab === 'app'} className={tab === 'app' ? 'on' : ''} onClick={() => setTab('app')}>Mindy App</button>
               <button type="button" role="tab" aria-selected={tab === 'mcp'} className={tab === 'mcp' ? 'on' : ''} onClick={() => setTab('mcp')}>MCP Credits</button>
-            </div>
-            <BillingToggle saveLabel="Save up to 17%" />
+            </div>}
+            <BillingToggle saveLabel={`Save up to ${TEAM_ANNUAL_PCT}%`} />
           </div>
         </div>
 
         <div className={`grid ${tab === 'app' || mcpCards.length <= 3 ? 'c3' : 'c4'}`}>
-          {(tab === 'app' ? appCards : mcpCards).map((p) => <PlanCard key={p.name} p={p} />)}
+          {(tab === 'app' ? shownAppCards : mcpCards).map((p) => <PlanCard key={p.name} p={p} />)}
         </div>
 
         {tab === 'app' ? (
@@ -396,6 +501,11 @@ export default function UnifiedPricing({ initialTab, proCredits, teamCredits, si
               <div className="amt">Need more?</div>
               <div><b>Running agents heavier than {fmt(proCr)} credits/mo?</b><p>Credit-only plans start at ${plans[0]?.monthly.usd ?? 99} for {fmt(plans[0]?.creditsPerMonth ?? 500)}/mo — no app subscription needed, and they work on the same account.</p></div>
               <button type="button" className="cta" onClick={() => goTab('mcp')}>See credit plans →</button>
+            </div>
+            <div className="strip">
+              <div><h3>Partners · 10+ users</h3><p>For <b>APEX Accelerators, SBDCs, primes and associations</b> who want to give Mindy to all their clients, subs or members. Volume pricing, one invoice.</p></div>
+              <ul><li>Roll out to every client or sub at once</li><li>Shared opportunity lists and pipelines</li><li>Usage reporting for your program</li></ul>
+              <a className="cta" href="/contact-sales">Get a volume quote</a>
             </div>
             <p className="fine">
               <b>Every plan includes Mindy&apos;s MCP server</b> — use her tools in Claude, Cursor, or any AI agent. Changes take effect immediately and are pro-rated.<br />
@@ -416,8 +526,8 @@ export default function UnifiedPricing({ initialTab, proCredits, teamCredits, si
             </div>
             <p className="fine">
               Every tool is open on every plan — tiers differ only by monthly allowance. You&apos;re charged per successful call; refused requests and failures on our side are free.<br />
-              Already on the Mindy app? Pro and Teams include monthly MCP credits on the same account.{' '}
-              <a href="#plans" onClick={(e) => { e.preventDefault(); goTab('app'); }}>See app plans ↗</a>
+              Already on the Mindy app? Pro and Teams include monthly MCP credits on the same account.
+              {!mcpOnly && <>{' '}<a href="#plans" onClick={(e) => { e.preventDefault(); goTab('app'); }}>See app plans ↗</a></>}
             </p>
           </>
         )}
@@ -433,13 +543,22 @@ export default function UnifiedPricing({ initialTab, proCredits, teamCredits, si
                 <h3>What will your agent do?</h3>
                 <p className="hint">Multiple options can be selected · charged only on success</p>
                 <div className="tasks">
-                  {TASKS.map((t) => (
-                    <button type="button" key={t.id} aria-pressed={picked.has(t.id)} className={`task ${picked.has(t.id) ? 'on' : ''}`}
-                      onClick={() => setPicked((prev) => { const n = new Set(prev); if (n.has(t.id)) n.delete(t.id); else n.add(t.id); return n; })}>
-                      <span className="box"><Check /></span>
-                      <span><b>{t.label}</b><small>{t.note} · {exampleCost(tools, t.tools)} cr</small></span>
-                    </button>
-                  ))}
+                  {TASKS.map((t) => {
+                    const ex = PRICING_TASK_EXAMPLES[t.id];
+                    return (
+                      <div className="task-cell" key={t.id}>
+                        <button type="button" aria-pressed={picked.has(t.id)} className={`task ${picked.has(t.id) ? 'on' : ''}`}
+                          onClick={() => setPicked((prev) => { const n = new Set(prev); if (n.has(t.id)) n.delete(t.id); else n.add(t.id); return n; })}>
+                          <span className="box"><Check /></span>
+                          <span><b>{t.label}</b><small>{t.note} · {exampleCost(tools, t.tools)} cr</small></span>
+                        </button>
+                        {/* A sibling of the toggle, not inside it: a link in a button is invalid and would toggle the task. New tab keeps the calculator's picks. */}
+                        {ex && (
+                          <a className="task-ex" href={galleryExampleHref(ex)} target="_blank" rel="noopener" aria-label={`See an example: ${t.label} (opens in a new tab)`}>See example</a>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             </div>
@@ -483,10 +602,10 @@ export default function UnifiedPricing({ initialTab, proCredits, teamCredits, si
         {/* COMPARE */}
         <h2 className="section-title">Compare every plan</h2>
         <p className="section-sub">No fine print, no &quot;contact us for pricing&quot; mystery boxes.</p>
-        <div className="seg cmp-seg" role="tablist">
+        {!mcpOnly && <div className="seg cmp-seg" role="tablist">
           <button type="button" role="tab" aria-selected={cmpTab === 'app'} className={cmpTab === 'app' ? 'on' : ''} onClick={() => setCmpTab('app')}>Mindy App</button>
           <button type="button" role="tab" aria-selected={cmpTab === 'mcp'} className={cmpTab === 'mcp' ? 'on' : ''} onClick={() => setCmpTab('mcp')}>MCP Credits</button>
-        </div>
+        </div>}
         <p className="tbl-hint">Swipe to compare every plan →</p>
         <div className="tbl-wrap" data-swipe="">
           <table>
@@ -501,7 +620,7 @@ export default function UnifiedPricing({ initialTab, proCredits, teamCredits, si
 
         {/* FAQ */}
         <h2 className="section-title">Pricing questions, answered</h2>
-        <p className="section-sub">Still stuck? Email <a href="mailto:hello@getmindy.ai" className="mail">hello@getmindy.ai</a> — reply within one business day.</p>
+        <p className="section-sub">Still stuck? Email <a href="mailto:admin@getmindy.ai" className="mail">admin@getmindy.ai</a> — reply within one business day.</p>
         <div className="faq">
           {faqs.map((f, i) => (
             <div key={f.q} className={`qa ${openFaq.has(i) ? 'open' : ''}`}>
@@ -514,12 +633,25 @@ export default function UnifiedPricing({ initialTab, proCredits, teamCredits, si
         </div>
 
         <section className="final">
-          <h2>Start free.<br />See your first briefing tomorrow.</h2>
-          <p>Three NAICS codes, a daily digest, and {fmt(signupCredits)} MCP credits. Upgrade when you&apos;re ready for the full intelligence layer.</p>
-          <div className="btns">
-            <a className="cta light" href={SIGNUP_URL}>Get Started Free</a>
-            <Link className="cta" href="/mcp">Connect Mindy to your AI →</Link>
-          </div>
+          {mcpOnly ? (
+            <>
+              <h2>Connect Mindy to your AI.<br />Start with {fmt(trial)} free credits.</h2>
+              <p>Sign in once from Claude, ChatGPT or Cursor. Pick a credit plan when you need more.</p>
+              <div className="btns">
+                <Link className="cta light" href="/mcp">Connect Mindy to your AI →</Link>
+                <a className="cta" href="#plans">See credit plans</a>
+              </div>
+            </>
+          ) : (
+            <>
+              <h2>Start your 14-day free trial.<br />See your first briefing tomorrow.</h2>
+              <p>Pick Pro or Team. Card required, no charge for 14 days. Cancel anytime.</p>
+              <div className="btns">
+                <a className="cta light" href="/pricing">{TRIAL_CTA_LABEL}</a>
+                <Link className="cta" href="/mcp">Connect Mindy to your AI →</Link>
+              </div>
+            </>
+          )}
           <p className="quote">&ldquo;The big contractors have armies. You have Mindy.&rdquo;</p>
         </section>
       </div>
@@ -543,11 +675,25 @@ const CSS = `
 .up .wrap{max-width:1160px;margin:0 auto;padding:0 20px}
 
 /* Hero — the old page's wash band, centered */
-.up .promo{margin:32px 0 0;border-radius:8px;padding:64px 28px;text-align:center;background:var(--mp-wash);border:1px solid var(--mp-hair)}
-.up .promo h1{font-family:var(--mp-font-serif);font-weight:700;line-height:1.15;font-size:clamp(30px,5vw,56px);color:var(--mp-ink)}
+.up .promo{margin:24px 0 0;border-radius:8px;padding:40px 28px 30px;text-align:center;background:var(--mp-wash);border:1px solid var(--mp-hair)}
+.up .promo h1{font-family:var(--mp-font-serif);font-weight:700;line-height:1.08;letter-spacing:-.02em;font-size:clamp(32px,5.2vw,60px);color:var(--mp-ink);max-width:900px;margin:0 auto;text-wrap:balance}
 .up .promo h1 .l2{color:var(--mp-navy)}
-.up .promo p{margin:20px auto 0;color:var(--mp-body);font-size:19px;max-width:680px}
-.up .promo .row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:26px}
+.up .promo p{margin:18px auto 0;color:var(--mp-body);font-size:19px;line-height:1.5;max-width:700px;text-wrap:pretty}
+.up .promo .agents{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;margin-top:16px}
+.up .promo .agents-k{font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--mp-muted);margin-right:4px}
+.up .promo .agent{display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border-radius:999px;background:var(--mp-surface);border:1px solid var(--mp-line);font-size:14px;font-weight:600;color:var(--mp-ink)}
+.up .promo .agent::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--mp-navy)}
+.up .promo .offer{display:flex;align-items:center;justify-content:space-between;gap:24px;max-width:880px;margin:24px auto 0;padding:22px 24px 22px 28px;border-radius:16px;text-align:left;color:#fff;background:var(--mp-navy);box-shadow:0 18px 40px -18px rgba(27,58,107,.55),inset 0 1px 0 rgba(255,255,255,.12)}
+.up .promo .offer-k{font-family:var(--mp-font-sans);font-size:15px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;line-height:1.3}
+.up .promo .offer .offer-p{margin:8px 0 0;font-size:15px;line-height:1.5;color:rgba(255,255,255,.82);max-width:470px}
+.up .promo .offer-act{display:flex;flex-direction:column;align-items:center;gap:8px;flex-shrink:0}
+.up .promo .offer-cta{display:inline-flex;align-items:center;justify-content:center;padding:14px 24px;border-radius:10px;background:#fff;color:var(--mp-navy);font-weight:700;font-size:16px;white-space:nowrap;text-decoration:none;box-shadow:0 6px 16px -6px rgba(0,0,0,.35);transition:transform .12s ease,box-shadow .12s ease}
+.up .promo .offer-cta:hover{transform:translateY(-1px);box-shadow:0 10px 22px -8px rgba(0,0,0,.4)}
+.up .promo .offer-cta:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.up .promo .offer-sub{font-size:12.5px;font-weight:500;color:rgba(255,255,255,.78);white-space:nowrap}
+.up .promo p.offer-fine{margin:8px auto 0;font-size:13px;color:var(--mp-muted);max-width:880px}
+@media(max-width:600px){.up .promo{padding:30px 16px 26px;margin-top:16px}.up .promo p{font-size:16px;margin-top:14px}.up .promo .agents{gap:6px;margin-top:16px}.up .promo .agents-k{font-size:11px;margin-right:2px}.up .promo .agent{font-size:13px;padding:5px 10px;gap:6px}.up .promo .offer{flex-direction:column;align-items:stretch;gap:16px;padding:20px 18px;margin-top:20px;text-align:center}.up .promo .offer-k{font-size:13.5px}.up .promo .offer .offer-p{font-size:14px;max-width:none}.up .promo .offer-cta{width:100%;white-space:normal}.up .promo .offer-sub{white-space:normal}.up .promo p.offer-fine{font-size:12px}}
+.up .promo .row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:16px}
 .up .chip{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:8px;background:var(--mp-surface);border:1px solid var(--mp-line);font-size:13px;font-weight:500;color:var(--mp-body)}
 .up a.chip{color:var(--mp-navy);font-weight:600}
 .up a.chip:hover{border-color:var(--mp-navy)}
@@ -664,6 +810,18 @@ const CSS = `
 .up .step h3{font-family:var(--mp-font-serif);font-size:19px;font-weight:700;margin-top:5px}
 .up .step .hint{color:var(--mp-muted);font-size:14px;margin:4px 0 14px}
 .up .tasks{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.up .task-cell{position:relative;display:flex}
+.up .task-cell .task{flex:1;width:100%}
+.up .task-ex{position:absolute;top:10px;right:10px;padding:2px 4px;font-size:12px;font-weight:600;color:var(--mp-navy);text-decoration:none;border-radius:4px}
+.up .task-ex:hover{text-decoration:underline;text-underline-offset:2px}
+.up .task-ex:focus-visible{outline:2px solid var(--mp-navy);outline-offset:1px}
+.up .gal-band{display:flex;align-items:center;justify-content:space-between;gap:12px 24px;flex-wrap:wrap;margin:24px 0 0;padding:16px 20px;border-radius:8px;background:var(--mp-surface);border:1px solid var(--mp-line);color:var(--mp-ink);text-decoration:none;transition:border-color .15s}
+.up .gal-band:hover{border-color:var(--mp-navy)}
+.up .gal-t{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1 1 380px}
+.up .gal-t b{font-size:16px;font-weight:600;color:var(--mp-ink)}
+.up .gal-t span{font-size:14px;color:var(--mp-muted);line-height:1.45}
+.up .gal-cta{flex:none;font-size:14px;font-weight:600;color:var(--mp-navy);white-space:nowrap}
+.up .gal-band:hover .gal-cta{text-decoration:underline;text-underline-offset:2px}
 .up .task{border:1px solid var(--mp-line);border-radius:8px;padding:12px;background:var(--mp-surface);text-align:left;display:flex;flex-direction:column;gap:20px;min-height:110px;transition:.15s}
 .up .task:hover{border-color:var(--mp-navy)}
 .up .task .box{width:18px;height:18px;border-radius:4px;border:1.5px solid var(--mp-faint);display:grid;place-items:center;color:var(--mp-surface);background:var(--mp-surface)}

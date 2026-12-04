@@ -137,4 +137,4 @@ No discovery logic changes and no extra rounds. A coordinate can only move where
 
 - The 79 held moves, including ORLANDO|FL.
 - Re-stamping the stored coordinates for Open, Coming Back and Coming Soon.
-- The duplicate boot/discovery-round defect: separate, recorded in `tasks/players-canonical-activation-2026-10-04.md`.
+- The duplicate boot/discovery-round defect: separate, recorded in `tasks/players-canonical-activation-2026-10-04.md`. (planned)

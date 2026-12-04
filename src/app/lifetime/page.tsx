@@ -1,13 +1,16 @@
 /**
  * /lifetime — Mindy Founders Lifetime ($4,997) sales page.
  *
- * Single price: $4,997 (100 seats) — same WTP as legacy course lifetime.
+ * Single price: $4,997 (100 seats).
  * The $2,997 bootcamp-alumni discount was discontinued 2026-07-05.
  * Ultimate Giant Bundle ($1,497) is retired.
  */
 import type { Metadata } from 'next';
+import { siteShareImages } from '@/lib/seo/share-image';
 import Link from 'next/link';
 import FoundersSeats from '@/components/lifetime/FoundersSeats';
+import { forecastsLabel } from '@/lib/marketing-stats';
+import { PRO_TRIAL_ANNUAL, PRO_TRIAL_MONTHLY } from '@/components/public-site/pricing/app-plan-links';
 import {
   FOUNDERS_LIFETIME_CAP,
   FOUNDERS_LIFETIME_PRICE,
@@ -21,21 +24,22 @@ export const dynamic = 'force-dynamic';
 
 const FOUNDERS_CHECKOUT = '/checkout/founders-lifetime';
 const BOOTCAMP_CHECKOUT = '/checkout/bootcamp-lifetime';
-const MONTHLY_CHECKOUT = 'https://buy.stripe.com/dRmfZi9UO3MS20RdpefnO0C';
-const ANNUAL_CHECKOUT = 'https://buy.stripe.com/eVqfZi5Eydns0WNgBqfnO0D';
+const MONTHLY_CHECKOUT = PRO_TRIAL_MONTHLY; // 14-day trial, then $149/mo
+const ANNUAL_CHECKOUT = PRO_TRIAL_ANNUAL;   // 14-day trial, then $1,490/yr
 
 const breakEvenMonths = foundersBreakEvenMonths();
 
 export const metadata: Metadata = {
   title: 'Mindy Founders Lifetime — $4,997 once, federal intelligence forever',
   description:
-    'Join the first 100 founding members. $4,997 one-time for lifetime Mindy Pro — daily briefings, recompete alerts, and every future feature. Same price as our legacy course lifetime.',
+    `Join the first ${FOUNDERS_LIFETIME_CAP} founding members. $4,997 one-time for lifetime Mindy Pro — daily briefings, recompete alerts, and every future feature.`,
   alternates: { canonical: 'https://getmindy.ai/lifetime' },
   openGraph: {
     title: 'Mindy Founders Lifetime — Buy once, use forever',
     description: `$4,997 one-time. Limited to ${FOUNDERS_LIFETIME_CAP} founding members. Full Pro access forever.`,
     type: 'website',
     url: 'https://getmindy.ai/lifetime',
+    images: siteShareImages(),
   },
 };
 
@@ -43,8 +47,8 @@ const proFeatures = [
   'AI-matched daily opportunity briefings',
   'Unlimited NAICS codes',
   'Competitor & incumbent tracking',
-  'Recompete alerts 12 months out',
-  '33,000+ agency forecasts (full access)',
+  'Recompete alerts before the solicitation drops',
+  `${forecastsLabel} agency forecasts (full access)`,
   'Weekly market deep dives',
   'Pipeline + teaming workspace',
   'Proposal Assist + Pricing Intel',
@@ -57,25 +61,25 @@ const founderPerks = [
   'Founding Member badge in Mindy',
   'Locked lifetime rate — never pay again',
   'Priority onboarding during launch window',
-  'One of only 100 founding seats',
+  `One of only ${FOUNDERS_LIFETIME_CAP} founding seats`,
 ];
 
 const faqs: Array<{ q: string; a: string }> = [
   {
     q: 'Why $4,997?',
-    a: `That's what lifetime course access cost before Mindy existed — and Mindy delivers far more (daily AI briefings, live federal data, full Pro platform). At $${PRO_MONTHLY}/mo you'd break even in about ${breakEvenMonths} months; most serious contractors stay longer.`,
+    a: `One payment covers lifetime Mindy Pro: daily briefings, live federal data and the full platform. At $${PRO_MONTHLY}/mo you'd break even in about ${breakEvenMonths} months.`,
   },
   {
     q: 'Is this really lifetime?',
     a: 'Yes. One payment, no renewals, no expiration. Your access stays active as long as Mindy exists.',
   },
   {
-    q: 'What happens after 100 founders?',
+    q: `What happens after ${FOUNDERS_LIFETIME_CAP} founders?`,
     a: 'Founders Lifetime closes. New buyers choose Pro at $149/mo or $1,490/yr — unless we reopen lifetime at a higher price later.',
   },
   {
     q: 'What about refunds?',
-    a: 'All sales are final. If a technical problem stops you from using Mindy, email hello@getmindy.ai within 7 days of purchase. Mindy is free to try first, so you can test it on your own pipeline before you buy.',
+    a: 'All sales are final. If a technical problem stops you from using Mindy, email admin@getmindy.ai within 7 days of purchase. Mindy is free to try first, so you can test it on your own pipeline before you buy.',
   },
 ];
 
@@ -85,7 +89,7 @@ const jsonLd = {
     {
       '@type': 'Product',
       name: 'Mindy Founders Lifetime',
-      description: 'Lifetime access to Mindy Pro for founding members. Capped at 100 seats.',
+      description: `Lifetime access to Mindy Pro for founding members. Capped at ${FOUNDERS_LIFETIME_CAP} seats.`,
       brand: { '@type': 'Brand', name: 'Mindy' },
       offers: {
         '@type': 'Offer',
@@ -260,8 +264,8 @@ export default function LifetimePage() {
         <div className="max-w-3xl mx-auto space-y-6 text-(--mp-body) text-lg leading-relaxed">
           <h2 className="text-3xl font-bold text-(--mp-ink) text-center mb-8 font-(family-name:--mp-font-serif)">Why $4,997</h2>
           <p>
-            People paid $4,997 for lifetime access to our courses — videos and community, no daily AI,
-            no live federal data. Mindy is the product now. One platform, one price, one decision.
+            Mindy is the product now: daily briefings, live federal data and the full Pro platform.
+            One platform, one price, one decision.
           </p>
           <p>
             Founders Lifetime is capped at {FOUNDERS_LIFETIME_CAP} because I want a small group of
@@ -304,7 +308,7 @@ export default function LifetimePage() {
             {special ? `Claim your lifetime seat — $${fmt(livePrice)} →` : 'Claim Founders Lifetime →'}
           </Link>
           <p className="mt-6 text-sm text-(--mp-muted)">
-            Not ready?{' '}
+            Not ready? Try Pro free for 14 days, then{' '}
             <Link href={MONTHLY_CHECKOUT} className="text-(--mp-navy) hover:underline">
               Pro at ${PRO_MONTHLY}/mo
             </Link>{' '}

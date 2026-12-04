@@ -93,10 +93,10 @@ export const workups = (credits: number, workupCost: number) => Math.max(1, Math
 
 /** Concrete BD "recipes" — cheap → rich, so a prospect sees credits go a long way. */
 export const EXAMPLES: { title: string; desc: string; tools: string[] }[] = [
-  { title: 'Find opportunities in my market', desc: 'Open now + coming back + coming soon — one FIND across Opportunity Map horizons.', tools: ['find_opportunities'] },
-  { title: 'Understand this customer', desc: 'Opportunity says · agency research · what to emphasize — after a specific FIND hit.', tools: ['understand_customer'] },
-  { title: 'Check today’s open solicitations only', desc: 'Advanced SAM/Open-only search when you only want live notices.', tools: ['search_sam_opportunities'] },
-  { title: 'Price your bid', desc: 'GSA labor-rate intel (p25 / p50 / p75) for your labor categories.', tools: ['get_pricing_intel'] },
+  { title: 'Find opportunities in my market', desc: 'Contracts open for bids now, contracts coming back up for bid, and work agencies plan to buy — in one search.', tools: ['find_opportunities'] },
+  { title: 'Understand this customer', desc: 'Once you pick an opportunity: what it asks for, what we know about the agency, and what to stress in your bid.', tools: ['understand_customer'] },
+  { title: 'Check today’s open solicitations only', desc: 'Search only the notices open for bids on SAM.gov right now.', tools: ['search_sam_opportunities'] },
+  { title: 'Price your bid', desc: 'Low, middle and high hourly rates on GSA contracts for the job titles you plan to bid.', tools: ['get_pricing_intel'] },
   { title: 'Vet an incumbent', desc: 'Find who holds it now, then pull a full contractor profile.', tools: ['get_solicitation_incumbent', 'get_contractor_profile'] },
   { title: 'Full opportunity work-up', desc: 'Find it, read the incumbent, then scan who can win.', tools: ['find_opportunities', 'get_solicitation_incumbent', 'find_capable_contractors'] },
   { title: 'Build a teaming shortlist', desc: 'A who-can-win scan, then deep-profile your top three partners.', tools: ['find_capable_contractors', 'get_contractor_profile', 'get_contractor_profile', 'get_contractor_profile'] },
@@ -122,7 +122,7 @@ export function McpNav({ active, signedIn, balance }: { active: 'about' | 'conne
         <Link href="/mcp" className={`${link} ${active === 'connect' ? on : off}`}>Connect</Link>
         <Link href="/mcp/pricing" className={`${link} ${active === 'pricing' ? on : off}`}>Pricing</Link>
         {signedIn ? (
-          <Link href="/mcp/account" className={`ml-1 flex items-center gap-2 rounded-lg px-3 py-1.5 font-medium ${active === 'account' ? on : off}`}>
+          <Link href="/app?panel=settings&section=credits" className={`ml-1 flex items-center gap-2 rounded-lg px-3 py-1.5 font-medium ${active === 'account' ? on : off}`}>
             {typeof balance === 'number' && (
               <span className="rounded-full border border-emerald-400/25 bg-emerald-400/10 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-emerald-300">{balance.toLocaleString()} cr</span>
             )}
