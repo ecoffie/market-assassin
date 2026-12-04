@@ -1,6 +1,7 @@
 /**
- * /opportunity/[slug] — public, indexable landing page for one active SAM
- * opportunity. Phase 1 of Mindy's programmatic-SEO layer (own the index, like
+ * /opportunity/[slug] — public, indexable landing page for one SAM notice:
+ * open, closed (labelled "Closed — responses were due <date>", with related
+ * open notices + an alerts CTA) or awarded. Phase 1 of Mindy's programmatic-SEO layer (own the index, like
  * HigherGov: a page per opportunity + "Similar Opportunities" cross-linking).
  *
  * ISR-only (no build prerender — 34k+ opps). Each page reads one row + a
@@ -15,14 +16,29 @@
  * Data discipline (rule #1): every field from sam_opportunities. No fabrication.
  */
 import type { Metadata } from 'next';
+import { opportunityShareImages } from '@/lib/seo/share-image';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import MemberAwareCta from '@/components/MemberAwareCta';
 import {
+  opportunityStatusLabel,
   getOpportunityBySlug,
-  getSimilarOpportunities,
+  getRelatedOpenOpportunities,
   type SeoOpportunity,
 } from '@/lib/seo/opportunities';
+import { opportunityCta } from '@/lib/seo/opportunity-cta';
+import { buildOpportunityTitles } from '@/lib/seo/opportunity-title';
+
+/** The row facts the status banner is built from (shared by metadata and the page). */
+function statusOf(opp: SeoOpportunity) {
+  return opportunityStatusLabel({
+    notice_type: opp.noticeType,
+    response_deadline: opp.responseDeadline,
+    active: opp.active,
+    awardee_name: opp.awardeeName,
+    award_date: opp.awardDate,
+  });
+}
 
 export const dynamicParams = true;
 export const revalidate = 86400; // 1d — opps change (deadlines, amendments)
@@ -60,19 +76,26 @@ export async function generateMetadata({
     };
   }
   const agency = opp.department || opp.subTier || 'a federal agency';
+  const { status, label } = statusOf(opp);
+  // Never describe a closed or awarded notice as something you can still respond to.
+  const statusSentence =
+    status === 'open'
+      ? (opp.responseDeadline ? `. Responses due ${fmtDate(opp.responseDeadline)}.` : '. ') +
+        ` Track it and draft your response with Mindy.`
+      : `. ${label}. See related open opportunities and get alerts with Mindy.`;
   const desc = clampDesc(
-    `${opp.title} — federal contract opportunity from ${agency}` +
+    `${opp.title} — federal contract ${status === 'open' ? 'opportunity' : 'notice'} from ${agency}` +
       (opp.solicitationNumber ? ` (Solicitation ${opp.solicitationNumber})` : '') +
-      (opp.responseDeadline ? `. Responses due ${fmtDate(opp.responseDeadline)}.` : '. ') +
-      ` Track it and draft your response with Mindy.`,
+      statusSentence,
   );
   const url = `${SITE_URL}/opportunity/${slug}`;
-  const titleStr = `${opp.title} — Federal Contract Opportunity | Mindy`;
+  // Titles repeat across notices ("53--GASKET"), so the solicitation number (else agency) is in the title.
+  const { title, ogTitle } = buildOpportunityTitles({ ...opp, status });
   return {
-    title: titleStr.length > 65 ? `${opp.title.slice(0, 50)}… — Federal Opportunity | Mindy` : titleStr,
+    title,
     description: desc,
     alternates: { canonical: url },
-    openGraph: { title: titleStr, description: desc, type: 'article', url },
+    openGraph: { title: ogTitle, description: desc, type: 'article', url, images: opportunityShareImages(opp.noticeId, opp.title) },
     keywords: [
       `${opp.title.toLowerCase()} government contract`,
       opp.solicitationNumber ? `${opp.solicitationNumber} solicitation` : 'federal solicitation',
@@ -121,8 +144,11 @@ export default async function OpportunityPage({
   const opp = await getOpportunityBySlug(slug);
   if (!opp) notFound();
 
-  const similar = await getSimilarOpportunities(opp);
+  const related = await getRelatedOpenOpportunities(opp);
   const agency = opp.department || opp.subTier || null;
+  const { status, label: statusLabel } = statusOf(opp);
+  const isOpen = status === 'open';
+  const cta = opportunityCta(opp, isOpen);
   const body = (opp.sowText && opp.sowText.length > opp.description.length ? opp.sowText : opp.description) || '';
 
   return (
@@ -142,6 +168,27 @@ export default async function OpportunityPage({
           <span className="text-(--mp-muted)">{opp.noticeType || 'Opportunity'}</span>
         </nav>
 
+        {/* Status — `active` in SAM data does not mean open; say what this notice is.
+            Every clause comes from the row (deadline, archived flag, named awardee). */}
+        {isOpen ? (
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-(--mp-muted)" data-opportunity-status={status}>
+            {statusLabel}
+          </p>
+        ) : (
+          <div
+            className="mb-4 rounded-lg border border-(--mp-line) bg-(--mp-wash) px-4 py-3"
+            role="status"
+            data-opportunity-status={status}
+          >
+            <p className="text-sm font-semibold text-(--mp-ink)">{statusLabel}</p>
+            <p className="mt-0.5 text-xs text-(--mp-muted)">
+              {status === 'closed'
+                ? 'This solicitation is no longer accepting responses. It is kept here as a record.'
+                : 'This is an award notice, not an open solicitation.'}
+              {related && ' Related open opportunities are listed below.'}
+            </p>
+          </div>
+        )}
         {/* Header */}
         <h1 className="text-2xl md:text-3xl font-bold text-(--mp-ink) leading-tight font-(family-name:--mp-font-serif)">{opp.title}</h1>
         <p className="text-sm text-(--mp-muted) mt-2">
@@ -189,20 +236,24 @@ export default async function OpportunityPage({
           <p className="text-xs text-(--mp-muted) mt-3">Source: SAM.gov, as posted. Verify the current solicitation before responding.</p>
         </section>
 
-        {/* CTA — the Mindy pitch */}
+        {/* CTA — the Mindy pitch. A closed/awarded notice cannot be pursued: offer alerts for
+            the buyer's NEXT notice instead of "track this". */}
+        {!isOpen ? (
         <div className="mt-8 border border-(--mp-line) rounded-lg p-6 bg-(--mp-wash)">
-          <h2 className="text-lg font-bold text-(--mp-ink)">Pursue this opportunity with Mindy</h2>
+          <h2 className="text-lg font-bold text-(--mp-ink)">
+            Get alerts when {agency ? agency : 'this agency'} posts the next one
+          </h2>
           <p className="text-sm text-(--mp-muted) mt-1">
-            See who holds it now, who else is bidding, and draft your response — grounded in real
-            government data, not generic AI.
+            Mindy watches SAM.gov every day and emails you new notices that match what you sell
+            {opp.naicsCode ? ` — like NAICS ${opp.naicsCode}` : ''}. {cta.offerLine}
           </p>
           <div className="mt-4">
-            <MemberAwareCta appearance="public" memberHref="/app" memberLabel="Open in Mindy →">
+            <MemberAwareCta appearance="public" memberHref="/app?panel=alerts" memberLabel="Set up alerts in Mindy →">
               <Link
-                href="/app"
+                href={cta.primaryHref}
                 className="inline-block bg-(--mp-navy) hover:bg-(--mp-navy-hover) text-white font-semibold rounded-lg px-5 py-2.5 text-sm"
               >
-                Track this free in Mindy →
+                {cta.primaryLabel}
               </Link>
             </MemberAwareCta>
           </div>
@@ -212,15 +263,49 @@ export default async function OpportunityPage({
             </a>
           )}
         </div>
+        ) : (
+        <div className="mt-8 border border-(--mp-line) rounded-lg p-6 bg-(--mp-wash)">
+          <h2 className="text-lg font-bold text-(--mp-ink)">Pursue this opportunity with Mindy</h2>
+          <p className="text-sm text-(--mp-muted) mt-1">
+            See who holds it now, who else is bidding, and draft your response — grounded in real
+            government data, not generic AI.
+          </p>
+          <div className="mt-4">
+            <MemberAwareCta appearance="public" memberHref="/app" memberLabel="Open in Mindy →">
+              <>
+                <Link
+                  href={cta.primaryHref}
+                  className="inline-block bg-(--mp-navy) hover:bg-(--mp-navy-hover) text-white font-semibold rounded-lg px-5 py-2.5 text-sm"
+                >
+                  {cta.primaryLabel}
+                </Link>
+                {cta.secondaryHref && (
+                  <Link href={cta.secondaryHref} className="block text-sm text-(--mp-navy) hover:underline mt-3">
+                    {cta.secondaryLabel}
+                  </Link>
+                )}
+              </>
+            </MemberAwareCta>
+          </div>
+          {opp.uiLink && (
+            <a href={opp.uiLink} target="_blank" rel="noopener noreferrer" className="inline-block text-xs text-(--mp-navy) hover:underline mt-3">
+              View the original notice on SAM.gov ↗
+            </a>
+          )}
+        </div>
+        )}
 
-        {/* Similar Opportunities — the internal-link web (SEO juice) */}
-        {similar.length > 0 && (
+        {/* Related OPEN opportunities — the internal-link web; scoped in the query (NAICS, then
+            department), open-only, so a closed page never links another closed notice as live. */}
+        {related && (
           <section className="mt-10">
             <h2 className="text-lg font-semibold text-(--mp-ink) mb-3">
-              Similar Active Opportunities{opp.naicsCode ? ` (NAICS ${opp.naicsCode})` : ''}
+              {related.scope === 'naics'
+                ? `Open opportunities in NAICS ${opp.naicsCode}`
+                : `Open opportunities from ${opp.department}`}
             </h2>
             <div className="grid md:grid-cols-2 gap-3">
-              {similar.map((s) => (
+              {related.items.map((s) => (
                 <Link
                   key={s.slug}
                   href={`/opportunity/${s.slug}`}

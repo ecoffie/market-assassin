@@ -15,6 +15,7 @@
  * Breadcrumbs sit above the H1 for both SEO and human navigation.
  */
 import type { Metadata } from 'next';
+import { siteShareImages } from '@/lib/seo/share-image';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import {
@@ -67,6 +68,13 @@ export async function generateMetadata({
       description: trimmedDef,
       type: 'article',
       url: `https://getmindy.ai/glossary/${term.slug}`,
+      images: siteShareImages(),
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title: `${term.term} — Federal Contracting Glossary | Mindy`,
+      description: trimmedDef,
+      images: siteShareImages(),
     },
     keywords: [
       term.term.toLowerCase(),
@@ -194,6 +202,7 @@ export default async function GlossaryTermPage({
             </div>
 
             {/* "How Mindy uses this" callout — the soft conversion */}
+            {term.mindyUse && (
             <aside className="border border-(--mp-line) rounded-lg p-6 bg-(--mp-wash)">
               <div className="flex items-start gap-4">
                 <div className="flex-shrink-0 w-10 h-10 rounded-lg flex items-center justify-center bg-(--mp-navy)">
@@ -218,6 +227,7 @@ export default async function GlossaryTermPage({
                 </div>
               </div>
             </aside>
+            )}
 
             {/* Inline CTA so we don't depend on the rail for conversion */}
             <div className="bg-(--mp-surface) border border-(--mp-line) rounded-lg p-6">
@@ -227,10 +237,10 @@ export default async function GlossaryTermPage({
                 opportunities, not jargon.
               </p>
               <Link
-                href="/signup"
+                href="/pricing"
                 className="inline-block px-6 py-3 bg-(--mp-navy) hover:bg-(--mp-navy-hover) text-white rounded-lg font-semibold transition"
               >
-                Get Mindy&apos;s daily briefing free
+                Start 14-day free trial
               </Link>
             </div>
           </article>
@@ -283,17 +293,17 @@ export default async function GlossaryTermPage({
           </h2>
           <p className="text-lg text-(--mp-body) mb-8 max-w-xl mx-auto">
             Mindy delivers personalized federal opportunities every morning —
-            with the acquisition-speak already translated. 500+ small businesses
-            wake up to a Mindy briefing.
+            with the acquisition-speak already translated. Small businesses
+            already wake up to a Mindy briefing.
           </p>
           <Link
-            href="/signup"
+            href="/pricing"
             className="inline-block px-8 py-4 bg-(--mp-navy) hover:bg-(--mp-navy-hover) text-white rounded-lg font-bold text-lg transition-colors"
           >
-            Meet Mindy — Free Daily Briefing
+            Meet Mindy — Start 14-day free trial
           </Link>
           <p className="text-(--mp-muted) text-sm mt-4">
-            No credit card. Cancel anytime. First briefing lands tomorrow morning.
+            14-day free trial. Cancel anytime. First briefing lands tomorrow morning.
           </p>
         </div>
       </section>

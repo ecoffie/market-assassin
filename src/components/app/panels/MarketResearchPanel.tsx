@@ -1,5 +1,6 @@
 'use client';
 
+import { FAR_THRESHOLDS_CITATION, microPurchaseLabel, satLabel } from '@/lib/far/thresholds';
 import { useState, useCallback, useEffect, useRef, useMemo, Fragment } from 'react';
 import { useSearchParams } from 'next/navigation';
 import {
@@ -9,6 +10,7 @@ import {
 import { Zap, Gauge, Loader2, BarChart3, Wallet, TrendingUp, User, Handshake, Target, LineChart, Building2, X, Check, CheckCircle2, Star, AlertTriangle, Landmark, Mail, Phone, Printer, type LucideIcon } from 'lucide-react';
 import type { AppTier, AppPanel } from '../UnifiedSidebar';
 import { getMIApiHeaders, authedFetch } from '../authHeaders';
+import { UeiPrompt } from '../identity/UeiPrompt';
 import MarketCoverageBanner, { type MarketCoverage } from '../market/MarketCoverageBanner';
 import AgencyEventsStrip from '../market/AgencyEventsStrip';
 import { useAppTracker } from '../track';
@@ -23,6 +25,9 @@ import { formatMindyCurrency } from '@/lib/mindy/formatters';
 import { getProductVendorHint } from '@/lib/lookup-intent';
 import { formatDodaacOffice } from '@/lib/gov-contacts/dodaac';
 import { alertStateFrom, profileSavedMessage, saveToProfileLabel, type AlertState } from '@/lib/alerts/alert-state-copy';
+
+import { mapLinkForOpportunity } from '@/lib/maps/map-links';
+import { samNoticeIdFrom } from '../mapRecordIds';
 
 interface MarketResearchPanelProps {
   email: string | null;
@@ -1115,11 +1120,19 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
       // clobbers). Their language is the strongest search signal — used to be
       // discarded after a single Sport report, leaving keyword-empty profiles.
       if (email) {
+        // A rejected add (keyword limit / unusable entry) must be VISIBLE — it used to be
+        // fire-and-forget, so a keyword the server refused looked saved.
         authedFetch('/api/app/keywords/add', email, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email, keywords: [sportKeyword.trim()] }),
-        }).catch(() => { /* non-fatal */ });
+        })
+          .then(async (res) => {
+            if (res.ok) return;
+            const body = await res.json().catch(() => null);
+            showToast({ message: `“${sportKeyword.trim()}” was not saved to your keywords. ${body?.error || ''}`.trim(), variant: 'error' });
+          })
+          .catch(() => { /* network failure: the report still runs; nothing claims it was saved */ });
       }
     } catch {
       showToast({ message: 'Could not look up codes — try the Suggest codes button.', variant: 'error' });
@@ -1846,7 +1859,10 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
   const readyReports = REPORTS.filter(report => recommendedReports.includes(report.id) && canAccessReport(report.tier));
 
   return (
-    <div className="p-6 space-y-6">
+    // data-app-accent="blue": this panel's action/highlight colour is emerald; inside /app,
+    // app-map.css remaps emerald to the map blue under this attribute. Status marks (days-left
+    // badge, the TRIBAL tier badge) carry data-status-color and keep green. Chart hexes are unchanged.
+    <div className="p-6 space-y-6" data-app-accent="blue">
       {/* Print / Save-as-PDF support (Eric, Jul 15 — restore the old MA "print
           your report"). Prints ONLY #mr-print-region regardless of the app
           shell via the classic visibility-hidden trick, and flattens the dark
@@ -1881,7 +1897,7 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
             </span>
           )}
           {/* Auto / Sport mode toggle — Mindy colors (purple/emerald). */}
-          <div className="inline-flex rounded-lg bg-surface/60 p-0.5 text-xs">
+          <div className="inline-flex rounded-lg bg-surface/60 p-0.5 text-xs" data-tip="research-mode">
             <button
               type="button"
               onClick={() => {
@@ -1890,7 +1906,7 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
                 // Restore the saved profile into the inputs.
                 if (savedProfile) applySavedProfile(savedProfile);
               }}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md font-medium transition-colors ${researchMode === 'auto' ? 'bg-emerald-600 text-white' : 'text-muted hover:text-white'}`}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md font-medium transition-colors ${researchMode === 'auto' ? 'bg-accent text-white' : 'text-muted hover:text-white'}`}
               title="Use your saved profile"
             >
               <Zap className="w-3.5 h-3.5" strokeWidth={2} /> Auto
@@ -1950,7 +1966,7 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
                 onClick={() => setViewMode('map')}
                 className={`px-3 py-1.5 rounded-md transition-colors ${
                   viewMode === 'map'
-                    ? 'bg-emerald-600 text-white'
+                    ? 'bg-accent text-white'
                     : 'text-muted hover:text-slate-200'
                 }`}
               >
@@ -1985,7 +2001,8 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
               else { handleGenerateAll(undefined, { notifySuccess: true }); loadRecommendedOpportunities(); }
             }}
             disabled={isGenerating || profileLoading || sportSuggesting}
-            className="rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-500 disabled:cursor-not-allowed disabled:bg-input"
+            data-tip="research-build"
+            className="rounded-lg bg-accent px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:bg-input"
           >
             {isGenerating || sportSuggesting ? 'Building...' : reportData ? 'Refresh' : 'Build Market Map'}
           </button>
@@ -2006,7 +2023,7 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
           {/* Keyword → code lookup (Eric: "if I want medical supplies, which
               codes?"). Type plain English, get NAICS/PSC to click into the
               fields. No need to memorize codes. */}
-          <div className="mb-3 rounded-lg border border-hairline/60 bg-ground-deep/40 p-3">
+          <div className="mb-3 rounded-lg border border-hairline/60 bg-ground-deep/40 p-3" data-tip="research-suggest-codes">
             <label className="text-xs text-ink-soft font-medium">Not sure of the codes? Describe what you want to research</label>
             <div className="flex gap-2 mt-1.5">
               <input
@@ -2020,7 +2037,7 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
                 type="button"
                 onClick={suggestSportCodes}
                 disabled={sportSuggesting || !sportKeyword.trim()}
-                className="px-4 py-2 text-sm font-semibold text-white bg-purple-600 hover:bg-purple-500 disabled:opacity-50 rounded-lg"
+                className="px-4 py-2 text-sm font-semibold text-white bg-accent hover:bg-accent-hover disabled:cursor-not-allowed disabled:bg-input rounded-lg"
               >
                 {sportSuggesting ? 'Finding…' : 'Suggest codes'}
               </button>
@@ -2093,7 +2110,7 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
                           pscCode: pscToApply.map(s => s.code).join(', '),
                           businessType: f.businessType || 'Small Business',
                         }))}
-                        className="w-full inline-flex items-center gap-1.5 justify-center rounded-lg bg-emerald-600 hover:bg-emerald-500 px-3 py-2 text-xs font-semibold text-white"
+                        className="w-full inline-flex items-center gap-1.5 justify-center rounded-lg bg-accent hover:bg-accent-hover px-3 py-2 text-xs font-semibold text-white"
                       >
                         <Check className="h-4 w-4 shrink-0" strokeWidth={2.5} /> Use these codes (Small Business) — then Build Market Map
                       </button>
@@ -2330,7 +2347,7 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
                 setShowAdvancedProfile(false);
               }}
               disabled={isGenerating}
-              className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500 disabled:bg-input"
+              className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-hover disabled:bg-input"
             >
               Apply & Refresh
             </button>
@@ -2400,6 +2417,9 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
           {researchMode !== 'sport' && (
             <MarketCoverageBanner coverage={marketCoverage} email={email} />
           )}
+          {/* UEI at the first useful moment (outcome loop): never at signup. Hidden once a UEI is on file, in Coach
+              Mode, or after a dismissal (src/lib/identity/uei-prompt.ts). */}
+          {email ? <UeiPrompt email={email} context="market-map" /> : null}
           {/* Headline stats — same 4 numbers as the reports view's
               MetricCards but with stronger visual hierarchy here. */}
           <section className="grid grid-cols-1 gap-4 md:grid-cols-4">
@@ -2641,7 +2661,7 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
             type="button"
             onClick={() => researchMode === 'sport' ? handleSportBuild({ notifySuccess: true }) : handleGenerateAll(undefined, { notifySuccess: true })}
             disabled={sportSuggesting}
-            className="mt-5 rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-500 disabled:bg-input"
+            className="mt-5 rounded-lg bg-accent px-5 py-2.5 text-sm font-semibold text-white hover:bg-accent-hover disabled:bg-input"
           >
             {sportSuggesting ? 'Looking up codes…' : 'Build My Market Map'}
           </button>
@@ -2722,7 +2742,7 @@ function RecommendedOpportunityCard({
   return (
     <article className="flex min-h-[260px] flex-col rounded-lg border border-surface bg-ground-deep/60 p-4">
       <div className="mb-3 flex items-start justify-between gap-3">
-        <span className={`rounded px-2 py-1 text-xs font-medium ${
+        <span data-status-color className={`rounded px-2 py-1 text-xs font-medium ${
           opportunity.isUrgent ? 'bg-red-500/15 text-red-200' : 'bg-emerald-500/15 text-emerald-200'
         }`}>
           {opportunity.daysLeft != null ? `${Math.max(opportunity.daysLeft, 0)} days left` : deadline}
@@ -2803,6 +2823,14 @@ function RecommendedOpportunityCard({
             </a>
           )}
         </div>
+        {(() => {
+          const mapHref = mapLinkForOpportunity(samNoticeIdFrom(opportunity.id, opportunity.url));
+          return mapHref ? (
+            <a href={mapHref} className="mt-2 block text-center text-xs text-emerald-400 hover:text-emerald-300">
+              Open on the map →
+            </a>
+          ) : null;
+        })()}
       </div>
     </article>
   );
@@ -2955,6 +2983,14 @@ function RecommendedOpportunityDrawer({
               Open on SAM.gov
             </a>
           )}
+          {(() => {
+            const mapHref = mapLinkForOpportunity(samNoticeIdFrom(opportunity.id, opportunity.url));
+            return mapHref ? (
+              <a href={mapHref} className="mt-3 block text-center text-sm text-emerald-400 hover:text-emerald-300">
+                Open on the map →
+              </a>
+            ) : null;
+          })()}
         </div>
       </aside>
     </div>
@@ -3426,7 +3462,7 @@ function TopPrimesChart({ primes, tier2 = [], tribal = [], email }: TopPrimesCha
     const samUrl = `https://sam.gov/search/?index=ei&q=${encodeURIComponent(p.name)}`;
     return (
       <li key={`${p.name}-${i}`} className="flex items-start gap-2.5">
-        <div className={`shrink-0 w-5 h-5 rounded-full ${style.bg} border ${style.border} flex items-center justify-center text-[8px] font-semibold ${style.text}`}>
+        <div data-status-color className={`shrink-0 w-5 h-5 rounded-full ${style.bg} border ${style.border} flex items-center justify-center text-[8px] font-semibold ${style.text}`}>
           {style.label}
         </div>
         <div className="min-w-0 flex-1">
@@ -4022,7 +4058,7 @@ const SORT_LENSES: Array<{ id: SortLens; label: string; hint: string }> = [
   // crowded vendor density, more SAT contracts. Toggle when
   // you're looking for first-contract candidates.
   { id: 'civilian_first', label: 'Civilian First',  hint: 'Non-DOD agencies first — often easier for new entrants' },
-  { id: 'easy_entry',    label: 'Easy Entry (SAT)', hint: 'Highest share of contracts under the $250K Simplified Acquisition Threshold — the easiest entry points for new contractors (weighted by volume). Most useful for services/products; construction rarely has SAT-eligible spend.' },
+  { id: 'easy_entry',    label: 'Easy Entry (SAT)', hint: `Highest share of contracts under the ${satLabel} Simplified Acquisition Threshold (${FAR_THRESHOLDS_CITATION}) — the easiest entry points for new contractors (weighted by volume). Most useful for services/products; construction rarely has SAT-eligible spend.` },
   { id: 'contracts',     label: 'Contracts',        hint: 'Most contract awards in your NAICS — high-frequency buyers' },
 ];
 
@@ -4527,7 +4563,7 @@ function AgencyTable({
       case 'easy_entry':
         // SAT% sort (restored Jun 23, 2026 per Eric — "swap back, don't add
         // another column"). metric_easy_entry = satRatio × √satContractCount:
-        // the share of an office's contracts under the $250K Simplified
+        // the share of an office's contracts under the Simplified (FAR 2.101, src/lib/far/thresholds.ts)
         // Acquisition Threshold, weighted by how many such contracts exist so
         // high-volume easy-entry offices outrank a 1-contract 100% fluke.
         // Caveat: collapses to 0 for NAICS with no SAT-eligible spend (e.g.
@@ -5392,11 +5428,11 @@ function AgencyDrawer({
               tone="blue"
               hint={
                 row.satContractCount > 0
-                  ? `${row.satContractCount} of ${row.contractCount} contracts under $350K`
+                  ? `${row.satContractCount} of ${row.contractCount} contracts under ${satLabel} (${FAR_THRESHOLDS_CITATION} threshold)`
                   : row.id?.startsWith('cat:')
-                    ? 'Share of this buyer’s spend on awards under $350K (dollar-based, from aggregated totals)'
+                    ? `Share of this buyer’s spend on awards under ${satLabel} (${FAR_THRESHOLDS_CITATION}; dollar-based, from aggregated totals)`
                     : row.contractCount > 0
-                      ? 'No small-dollar awards (<$350K) in our USAspending sample. Pipeline skews to large contracts; true SAT count needs SAM Contract Data API.'
+                      ? `No small-dollar awards (under ${satLabel}) in our USAspending sample. Pipeline skews to large contracts; true SAT count needs SAM Contract Data API.`
                       : undefined
               }
             />
@@ -5755,16 +5791,26 @@ function LiveOpportunityFallback({
                   {dueDate && <span className="rounded bg-input/70 px-2 py-1">Due {dueDate}</span>}
                 </div>
               </div>
-              {samUrl && (
-                <a
-                  href={samUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="shrink-0 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
-                >
-                  SAM.gov
-                </a>
-              )}
+              <div className="flex shrink-0 flex-col items-end gap-1">
+                {samUrl && (
+                  <a
+                    href={samUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="shrink-0 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
+                  >
+                    SAM.gov
+                  </a>
+                )}
+                {(() => {
+                  const mapHref = mapLinkForOpportunity(samNoticeIdFrom(opportunity.id, opportunity.url));
+                  return mapHref ? (
+                    <a href={mapHref} className="text-xs text-emerald-400 hover:text-emerald-300">
+                      Open on the map →
+                    </a>
+                  ) : null;
+                })()}
+              </div>
             </div>
           </div>
         );
@@ -5884,7 +5930,7 @@ function ReportViewer({
           </div>
         ) : (
           <p className="text-muted">
-            Click <strong className="text-emerald-300">Build Market Map</strong> at the top to generate this report
+            Click <strong className="text-accent">Build Market Map</strong> at the top to generate this report
             from your saved profile.
           </p>
         )}

@@ -6,6 +6,7 @@
  * states. Binary yes/no is forbidden.
  */
 import type { EvidenceClass } from './market-scope';
+import { relevanceSummary, type RelevanceCounts } from './award-relevance';
 import type { GroundedField, RuleOfTwoDetermination } from './types';
 import type { ReviewFinding } from './workspace-dto';
 
@@ -28,6 +29,11 @@ export interface DecisionBriefInput {
   determination: GroundedField<RuleOfTwoDetermination> | ReviewFinding;
   recommendation: GroundedField<string> | ReviewFinding;
   buyerAwardCount: number | null;
+  /** Set when the award lookup returned a full page of this many rows, so the count is not a total (MRR audit M5). */
+  buyerAwardRetrievalCap?: number | null;
+  /** Awards matching the filters before the row limit, when the source reported it (MRR-02). */
+  buyerAwardMatchingTotal?: number | null;
+  buyerAwardMatchingTotalEstimated?: boolean;
   buyerHistoryEmpty: boolean;
   buyerHistoryUnknown: boolean;
   installationContextPresent: boolean;
@@ -36,6 +42,14 @@ export interface DecisionBriefInput {
   supplierEvidenceClass?: EvidenceClass | null;
   pricingUnknown: boolean;
   pricingDegraded: boolean;
+  /** No NAICS was provided, so §11/§12/pricing never ran (missing input, not a failure). */
+  naicsMissing?: boolean;
+  /** Denominator-labelled supplier funnel summary, when the supplier search ran. */
+  supplierSummary?: string | null;
+  /** Buyer-history awards counted by how they relate to the requirement (null = not assessed). */
+  buyerRelevance?: RelevanceCounts | null;
+  /** True only when the buyer history was queried by the contracting office code. */
+  buyerOfficeQueried?: boolean;
 }
 
 function fieldState(
@@ -111,14 +125,40 @@ export function buildDecisionBrief(input: DecisionBriefInput): DecisionBrief {
     input.buyerAwardCount == null
       ? 'Buyer-history award count was not established.'
       : input.buyerAwardCount === 0
-        ? 'The scoped contracting office returned no in-scope awards for this requirement.'
-        : `The scoped contracting office has ${input.buyerAwardCount} in-scope award${input.buyerAwardCount === 1 ? '' : 's'} in the retrieved buyer history.`;
+        ? (input.buyerOfficeQueried === false ? 'The retrieved buyer history returned no in-scope awards for this requirement.' : 'The scoped contracting office returned no in-scope awards for this requirement.')
+        : input.buyerRelevance
+          ? `${input.buyerOfficeQueried ? 'The scoped contracting office has' : 'The retrieved buyer history has'} ${input.buyerAwardCount} award${input.buyerAwardCount === 1 ? '' : 's'}. ${relevanceSummary(input.buyerRelevance, { officeQueried: Boolean(input.buyerOfficeQueried) })}`
+            : `${input.buyerOfficeQueried === false ? 'The retrieved buyer history has' : 'The scoped contracting office has'} ${input.buyerAwardCount} in-scope award${input.buyerAwardCount === 1 ? '' : 's'}${input.buyerOfficeQueried === false ? '' : ' in the retrieved buyer history'}.`;
 
-  const capacityClause = input.supplierScopeLabel
-    ? `Supplier evidence is ${input.supplierScopeLabel}.`
-    : 'Broader market-capacity evidence was not separately labeled.';
+  const capNote = input.buyerAwardCount && input.buyerAwardRetrievalCap
+    ? ` These come from the first ${input.buyerAwardRetrievalCap} awards the lookup returned` +
+      (typeof input.buyerAwardMatchingTotal === 'number'
+        ? `, of ${input.buyerAwardMatchingTotal.toLocaleString('en-US')} matching, so the count is not a total.`
+        : ', so the count is not a total.')
+    : '';
+  const capacityClause = input.naicsMissing
+    ? 'Supplier search was not run because no NAICS code was provided.'
+    : input.supplierSummary
+      ? `${input.supplierSummary} Scope: ${input.supplierScopeLabel ?? 'broader market capacity'}, not the contracting office’s own suppliers.`
+      : input.supplierScopeLabel
+        ? `Supplier evidence is ${input.supplierScopeLabel}.`
+        : 'Broader market-capacity evidence was not separately labeled.';
 
-  const found = [awardClause, capacityClause].join(' ');
+  const found = [awardClause + capNote, capacityClause].join(' ');
+
+  if (input.naicsMissing) {
+    return present({
+      state: 'MORE RESEARCH NEEDED',
+      stateLabel: 'A NAICS code is needed before suppliers and small-business evidence can be researched.',
+      found,
+      supports:
+        `${input.buyerAwardCount ? 'The buyer history below.' : 'Only the buyer-history search, which found no in-scope awards.'} ` +
+        'Potential suppliers, the Rule-of-Two evidence and pricing evidence were not researched because no NAICS code was provided. This is missing input, not a failed lookup and not a finding of zero small businesses.',
+      doesNotSupport:
+        'It does not support a set-aside, an unrestricted award decision, or any statement about how many small businesses can perform.',
+      nextAction: 'Add the NAICS code for this requirement and run the research again.',
+    });
+  }
 
   if (
     detState === 'degraded' ||
@@ -152,7 +192,7 @@ export function buildDecisionBrief(input: DecisionBriefInput): DecisionBrief {
         stateLabel: 'Required evidence could not be established.',
         found,
         supports:
-          'The empty or unknown buyer-history result is itself a finding: Ralph did not invent awards for this office.',
+          'The empty or unknown buyer-history result is itself a finding: Mindy did not invent awards for this office.',
         doesNotSupport:
           'It does not support a Rule-of-Two set-aside or an unrestricted strategy, and it does not support treating installation-context work as this office’s history.',
         nextAction: input.installationContextPresent

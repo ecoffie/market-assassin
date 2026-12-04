@@ -42,6 +42,7 @@ vi.mock('@/lib/awards-ingest/read-warehouse-coverage', () => ({
 }));
 
 vi.mock('@/lib/bigquery/recipients', () => ({
+  capableTotalsBasis: () => ({ total_obligated_basis: 'net, contract awards only', cutoff_note: 'firms under $25M' }),
   recipientSlug: (n: string) => n.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
   resolveCanonicalSlug: vi.fn(async () => null),
   getRollupOrSingleBySlug: vi.fn(async (_slug: string, liveBq = false) => {
@@ -51,6 +52,10 @@ vi.mock('@/lib/bigquery/recipients', () => ({
     return { rollup_uei: 'UEI1', rollup_name: 'Leidos', child_ueis: ['UEI1'], city: 'Reston', state: 'VA', total_obligated: 5e9, award_count: 1200, distinct_agency_count: 40, first_action_date: '2008-01-01', last_action_date: '2026-06-01' };
   }),
   getRecipientByUei: vi.fn(async () => null),
+  getExecutivesForRecipient: vi.fn(async (_ueis: string[], _rollupUei: string, liveBq = false) => {
+    bqCalls.push({ fn: 'getExecutives', liveBq });
+    return [{ exec_rank: 1, exec_name: 'Jane Officer', exec_amount: 900000, reported_at: '2025-03-01' }];
+  }),
   getRecentAwardsForRecipient: vi.fn(async (_ueis: string[], rollupUei: string, _limit = 5, liveBq = false) => {
     bqCalls.push({ fn: 'getRecentAwards', liveBq });
     const key = `rollup:${rollupUei}:recent-awards:5:v4-m`;
@@ -287,6 +292,9 @@ describe('get_contractor_profile — recent awards + set-aside honesty', () => {
       };
       coverage: {
         warehouse_max_action_date: string | null;
+        data_current_through: string | null;
+        recipient_last_action_date: string | null;
+        as_of: string | null;
         freshness_evidence_available: boolean;
         coverage_completeness: string;
         coverage_complete_established: boolean;
@@ -311,6 +319,8 @@ describe('get_contractor_profile — recent awards + set-aside honesty', () => {
     expect(res.historical_set_asides.deprecated.last_fy_by_label.status).toBe('deprecated');
     expect(res.historical_set_asides).not.toHaveProperty('award_origin_fy_by_label');
     expect(res.coverage.warehouse_max_action_date).toBe('2026-09-18');
+    expect(res.coverage.data_current_through).toBe('2026-09-18');
+    expect(res.coverage.recipient_last_action_date).toBe(res.coverage.as_of);
     expect(res.coverage.freshness_evidence_available).toBe(true);
     expect(res.coverage.coverage_complete_established).toBe(false);
     expect(res.coverage.coverage_completeness).toBe('not_established');

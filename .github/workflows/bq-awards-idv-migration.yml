@@ -25,6 +25,8 @@ on:
           - verify
           - repull_window
           - idv_fy_backfill
+          - a1b_cleanup
+          - rebuild_recipients
       confirmation:
         description: Type exactly IDV-MIGRATION-<step>
         type: string
@@ -40,7 +42,7 @@ on:
         required: false
         default: ''
       window_to:
-        description: repull_window only — YYYY-MM-DD (blank = today); span <= 62 days
+        description: repull_window only — YYYY-MM-DD, required, <= today; span <= 62 days
         type: string
         required: false
         default: ''
