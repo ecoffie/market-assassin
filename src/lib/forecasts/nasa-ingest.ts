@@ -8,6 +8,7 @@
  * would silently re-introduce the ambiguity it was built to escape.
  */
 import { applyInsertGuard } from './writer';
+import { forecastMapCoords, forecastMapPatch } from './map-stamp';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createHash } from 'node:crypto';
 import * as XLSX from 'xlsx';
@@ -170,6 +171,7 @@ export async function runNasaIngest(
   for (let i = 0; i < allowedInserts.length; i += 500) {
     const batch = allowedInserts.slice(i, i + 500).map((m) => ({
       ...(m.fields as Record<string, unknown>), ...(m.derived as Record<string, unknown>),
+      ...forecastMapCoords(m.fields as Record<string, unknown>),   // Map coords at write time (map-stamp.ts, the definition the sync route and the drain share).
       source_agency: 'NASA', source_type: NASA_CURRENT_SOURCE_TYPE,
       source_url: NASA_FORECAST_URL, last_synced_at: new Date().toISOString(),
     }));
@@ -180,7 +182,7 @@ export async function runNasaIngest(
   r.updateAttempted = toUpdate.length;
   for (const u of toUpdate) {
     const { count, error } = await sb.from('agency_forecasts')
-      .update({ ...u.patch, last_synced_at: new Date().toISOString() }, { count: 'exact' })
+      .update({ ...u.patch, ...forecastMapPatch(held.get(u.sourceId), u.patch, u.sourceId), last_synced_at: new Date().toISOString() }, { count: 'exact' })
       .eq('source_agency', 'NASA').eq('source_type', NASA_CURRENT_SOURCE_TYPE).eq('external_id', u.sourceId);
     if (error) { r.updateFailed++; continue; }
     r.updated += count ?? 0;

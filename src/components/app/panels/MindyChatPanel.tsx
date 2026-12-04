@@ -241,6 +241,10 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
   const [sessions, setSessions] = useState<Array<{ id: string; title: string | null; message_count: number; updated_at: string }>>([]);
   const [loadingSession, setLoadingSession] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  // History delete is permanent, so the row asks first (same step as the Map's Ask Mindy history).
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [deleteErrorId, setDeleteErrorId] = useState<string | null>(null);
   // Phones: the 240px history list starts closed and, when opened, overlays the chat instead of squeezing it
   // (open by default it left an 80–150px chat column and widened the page past the screen).
   const isPhoneWidth = useCallback(() => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && !window.matchMedia(PHONE_SIDEBAR_QUERY).matches, []);
@@ -594,19 +598,28 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
     inputRef.current?.focus();
   }, [clearMapSelectedOpp, isPhoneWidth]);
 
-  // Delete a conversation from history.
+  // Delete a conversation from history. Called only from the row's confirm step. The row is removed only once
+  // the server says the delete worked: a non-2xx (or a network error) keeps it and says so, so a conversation
+  // never looks deleted when it was not.
   const deleteSession = useCallback(async (sid: string) => {
     if (!email) return;
-    setSessions(prev => prev.filter(s => s.id !== sid));  // optimistic
-    if (sid === sessionId) startNewChat();
+    setDeletingId(sid);
+    setDeleteErrorId(null);
+    let ok = false;
     try {
-      await authedFetch('/api/app/chat-sessions', email, {
+      const res = await authedFetch('/api/app/chat-sessions', email, {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, sessionId: sid }),
       });
-    } catch { loadSessions(); /* rollback by refetch */ }
-  }, [email, sessionId, startNewChat, loadSessions]);
+      ok = res.ok;
+    } catch { ok = false; }
+    setDeletingId(null);
+    if (!ok) { setDeleteErrorId(sid); return; }
+    setConfirmDeleteId(null);
+    setSessions(prev => prev.filter(s => s.id !== sid));
+    if (sid === sessionId) startNewChat();
+  }, [email, sessionId, startNewChat]);
 
   // Voice-pivot handoff: when the voice modal classifies the user's
   // recording as a question (not a pursuit), it stashes the transcript
@@ -742,8 +755,8 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
               <div className="px-2 py-2 text-xs text-slate-600">No saved conversations yet.</div>
             ) : (
               sessions.map(s => (
+                <div key={s.id} data-testid="chat-history-row">
                 <div
-                  key={s.id}
                   className={`group flex items-center gap-1 rounded-md px-2 py-1.5 text-sm cursor-pointer transition-colors ${
                     s.id === sessionId ? 'bg-surface text-white' : 'text-ink-soft hover:bg-surface/60'
                   }`}
@@ -752,14 +765,43 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
                   <span className="min-w-0 flex-1 truncate" title={s.title || 'Untitled'}>
                     {s.title || 'Untitled'}
                   </span>
-                  <button
-                    onClick={(e) => { e.stopPropagation(); deleteSession(s.id); }}
-                    className="shrink-0 opacity-0 group-hover:opacity-100 text-faint hover:text-red-400 text-xs px-1"
-                    title="Delete conversation"
-                    aria-label="Delete conversation"
-                  >
-                    ×
-                  </button>
+                  {confirmDeleteId !== s.id && (
+                    <button
+                      onClick={(e) => { e.stopPropagation(); setDeleteErrorId(null); setConfirmDeleteId(s.id); }}
+                      className="shrink-0 opacity-0 group-hover:opacity-100 focus:opacity-100 text-faint hover:text-red-400 text-xs px-1"
+                      title="Delete conversation"
+                      aria-label="Delete conversation"
+                    >
+                      ×
+                    </button>
+                  )}
+                </div>
+                {confirmDeleteId === s.id && (
+                  <div role="group" aria-label="Confirm delete" data-testid="chat-history-confirm" className="flex flex-wrap items-center gap-2 px-2 pb-2 text-xs text-ink-soft">
+                    <span>Delete this conversation?</span>
+                    <button
+                      type="button"
+                      data-testid="chat-history-delete-yes"
+                      disabled={deletingId === s.id}
+                      onClick={() => { void deleteSession(s.id); }}
+                      className="rounded bg-red-700 hover:bg-red-600 disabled:opacity-60 px-2 py-0.5 font-semibold text-white"
+                    >
+                      Delete
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="chat-history-delete-no"
+                      autoFocus
+                      onClick={() => { setConfirmDeleteId(null); setDeleteErrorId(null); }}
+                      className="rounded border border-surface px-2 py-0.5 font-semibold text-ink-soft hover:bg-surface/60"
+                    >
+                      Cancel
+                    </button>
+                    {deleteErrorId === s.id && (
+                      <span role="alert" className="basis-full text-red-400">Couldn&apos;t delete. Try again.</span>
+                    )}
+                  </div>
+                )}
                 </div>
               ))
             )}

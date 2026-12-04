@@ -1011,7 +1011,12 @@ function AppDashboard() {
   // useSearchParams a new object. Depending on that object re-ran this sign-in check on every
   // tab click, flashed the loading screen and remounted Settings on its default tab — clicking
   // "Billing & credits" bounced back to "Alerts & matching".
-  const emailParamValue = searchParams.get('email');
+  // Removing ?email= (every panel/tab rewrite drops it) is not a new input either, so only a new
+  // non-empty value counts: the last one seen is kept.
+  const rawEmailParam = searchParams.get('email');
+  const lastEmailParamRef = useRef<string | null>(null);
+  if (rawEmailParam) lastEmailParamRef.current = rawEmailParam;
+  const emailParamValue = lastEmailParamRef.current;
   useEffect(() => {
     const emailParam = emailParamValue?.toLowerCase().trim() || null;
 

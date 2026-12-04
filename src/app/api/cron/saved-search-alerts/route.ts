@@ -336,7 +336,12 @@ async function evaluateSavedSearch(
     f.postedDays = f.postedDays || 30;
     let q = db.from('sam_opportunities').select(PIN_COLS).limit(200);
     q = applyMapFilters(q, f);
-    const { data, error: qErr } = await q.order('posted_date', { ascending: false });
+    // posted_date is DAY-granular: hundreds of notices can share one (682 on 2026-10-23). Without a tiebreaker the
+    // 200-row window is an arbitrary subset that changes between runs, and rows rotating in read as "new". notice_id
+    // makes it a total order, so the window only moves when the data does.
+    const { data, error: qErr } = await q
+      .order('posted_date', { ascending: false })
+      .order('notice_id', { ascending: true });
     if (qErr) {
       // The failing search used to be anonymous: no id, no error, only a class count in cron_job_runs (recurring daily
       // 2026-11-25..29). The detail goes to the log and the run's failedSearches list; the cron_job_runs note stays a
