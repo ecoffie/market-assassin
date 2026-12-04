@@ -15,8 +15,12 @@ export function waitingFrom(state) {
   if (!state || state.needs_you_reported !== true) return null;
   const b = state.batch;
   if (!b || !Array.isArray(b.items)) return null;
-  return b.items.length;
+  // an item whose PR has merged (live or on its way) is no longer waiting on Eric: it shows as Live in the list, but
+  // never counts in Needs you, the tab title or "N waiting" (Eric saw "Needs you 15" with 14 already Live)
+  const merged = new Set((state.gh && Array.isArray(state.gh.merged) ? state.gh.merged : []).map((m) => Number(m && m.number)));
+  return b.items.filter((it) => !merged.has(prNumber(it && it.pr))).length;
 }
+const prNumber = (v) => { const m = String(v ?? '').match(/(\d{3,6})/); return m ? Number(m[1]) : NaN; };
 
 /**
  * Should this snapshot alert (toast + optional notification)? Only when the count INCREASES while the page is open.
@@ -30,7 +34,7 @@ export function nextAlert(prev, n, primed) {
 
 /** Browser tab title: "(N) " prefix while approvals are waiting, so it shows from another tab. */
 export function titleFor(base, n) {
-  return typeof n === 'number' && n > 0 ? `(${n}) ${base}` : base;
+  return typeof n === 'number' && n > 0 ? `(${n}) Needs you \u00b7 ${base}` : base;
 }
 
 const clip = (s, max) => (s.length > max ? s.slice(0, max - 1) + '…' : s);
@@ -103,4 +107,42 @@ export async function enableAlerts(N, store) {
 export function notify(N, store, body) {
   if (!alertsEnabled(N, store)) return false;
   try { new N('Mindy Orbital', { body, tag: 'orbital-needs-you' }); return true; } catch (e) { return false; }
+}
+
+/**
+ * A permission prompt on Eric's Mac: the executor (agent key "local", Claude Local) posts state "waiting" with a job
+ * starting "ERIC:" just before a step that will prompt, and "working"/"idle" once it runs. A request older than
+ * MAC_STALE_MS is stale: shown as unknown, never kept as a live alert.
+ */
+export const MAC_STALE_MS = 60 * 60e3;
+const isEricAsk = (a) => !!a && a.state === 'waiting' && typeof a.job === 'string' && /^ERIC:/.test(a.job.trim());
+
+/** 'pending' | 'stale' | 'none' for the Mac executor's row. */
+export function macApproval(agents, nowMs) {
+  const a = agents && agents.local;
+  if (!isEricAsk(a)) return 'none';
+  const t = Date.parse(a.updated || '');
+  if (!isFinite(t) || nowMs - t > MAC_STALE_MS) return 'stale';
+  return 'pending';
+}
+
+/**
+ * Everything waiting on Eric: the fresh Release Bay batch (null when unreported/stale) plus a pending Mac prompt.
+ * Unknown is never zero: with no batch report and no Mac prompt the total stays null ("Not reported").
+ */
+export function needsTotal(state, nowMs) {
+  return combineNeeds(waitingFrom(state), macApproval(state && state.agents, nowMs));
+}
+
+/** The one rule for the total: batch count (null = unreported) plus 1 for a pending Mac prompt; null when neither. */
+export function combineNeeds(batch, mac) {
+  const m = mac === 'pending' ? 1 : 0;
+  if (batch == null) return m ? m : null;
+  return batch + m;
+}
+
+/** The Mac prompt's line for the toast / notification, or null. */
+export function macAlertText(agents) {
+  const a = agents && agents.local;
+  return isEricAsk(a) ? a.job.trim().replace(/^ERIC:\s*/, '') : null;
 }

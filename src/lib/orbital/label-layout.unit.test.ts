@@ -69,9 +69,11 @@ describe('a second line only for real work', () => {
 
 describe('the scene uses these rules', () => {
   const src = readFileSync(join(__dirname, '../../..', 'src/app/admin/orbital/orbital-scene.js'), 'utf8');
-  it('labels are placed in the outer margins by marginLayout, with the view zoomed to fit (label-margins.unit.test.ts)', () => {
+  it('labels sit in fixed perimeter slots (perimeterSlots), with the view zoomed to fit (perimeter-slots.unit.test.ts)', () => {
     expect(src).toMatch(/import \* as LL from '\.\/label-layout\.js';/);
-    expect(src).toMatch(/LL\.marginLayout\(items, c\.width, c\.height, G\.marginPlan\)/);
+    expect(src).toMatch(/LL\.perimeterSlots\(items\.map\(/);
+    expect(src).toMatch(/const placedM = G\.slots \|\| \[\];/); // slots come from fitMargins, not from this frame's camera
+    expect(src).not.toMatch(/const obs = \[\];/); // Reviewer A nit: the unused obstacle list is gone
     expect(src).toMatch(/LL\.fitZoom\(vehicleBoxes\(c, proj1\), plan\.safe/);
     expect(src).toMatch(/\.lab3d\.gate\{transform:translate\(-50%,0\) !important\}/);
     expect(src).not.toMatch(/for \(let pass = 0; pass < 6; pass\+\+\)/);

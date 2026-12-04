@@ -870,7 +870,9 @@ describe('§12 happy path + socio + goaling', () => {
     const s = await buildSection12(REQ, '561720', s11, { goalingResult: GOALING_OK });
     expect(s.countedFamilies).toHaveLength(2);
     expect(s.determination).toMatchObject({ state: 'value', value: 'undetermined' });
-    expect((s.recommendation as { value: string }).value).toMatch(/Insufficient evidence/i);
+    // MRR-01: two found proves such firms exist; the open question is the full market, not the evidence.
+    expect((s.recommendation as { value: string }).value).toMatch(/^The full market was not measured: /);
+    expect((s.assessment as { value: string }).value).toMatch(/^The evidence supports considering a small-business set-aside: 2 /);
     expect(JSON.stringify(s.determination)).not.toMatch(/"value":"met"/);
     expect(JSON.stringify(s.determination)).not.toMatch(/"value":"not_met"/);
   });
@@ -937,6 +939,123 @@ describe('§12 failed / degraded market-depth: the customer report says "couldn\
   });
 });
 
+
+describe('§12 "not met" needs complete evidence (MRR audit 2026-11-30, M2)', () => {
+  const one = () => supplier({
+    uei: 'ONLYONE00001',
+    family: family('ONLYONE00001', { displayName: 'Only One LLC', confidence: 'high' }),
+    size: 'Small Business', socio: [], tier: 'active_performer',
+  });
+  // National scope: a state-scoped search never concludes "not met" (MRR-01 scope guard, tested below).
+  const NATIONAL = { ...REQ, place_of_performance_state: undefined };
+  const run = async (depth: Record<string, unknown>, extra: ReturnType<typeof supplier>[] = [], req = NATIONAL) => {
+    const s11 = emptyS11({ suppliers: [one(), ...extra], calls: [depthCall({ sample_coverage: 1, capable_depth: 1, _meta: { grounded: true, degraded: false }, ...depth })] });
+    return buildSection12(req, '561720', s11, { goalingResult: GOALING_OK });
+  };
+  it('the engine says undetermined → §12 never prints not_met', async () => {
+    const s = await run({ rule_of_two_determination: 'undetermined' });
+    expect(s.determination).toMatchObject({ state: 'value', value: 'undetermined' });
+    expect(JSON.stringify(s.recommendation)).toMatch(/market-depth check itself could not determine/);
+  });
+  it('SBA size exceptions or incomplete size coverage → undetermined', async () => {
+    const s = await run({ rule_of_two_determination: 'not_met', size_status_coverage: 0.4, small_status_exception: 3000 });
+    expect(s.determination).toMatchObject({ value: 'undetermined' });
+    expect(JSON.stringify(s.recommendation)).toMatch(/SBA size exception or was not established/);
+  });
+  it('a firm dropped for an unresolved parent → undetermined', async () => {
+    const unresolved = supplier({
+      uei: 'UNRESOLVED01',
+      family: family('UNRESOLVED01', { eligible: false, reason: 'parent company could not be resolved' }),
+      size: 'Small Business', socio: [], tier: 'capable',
+    });
+    const s = await run({ rule_of_two_determination: 'not_met', size_status_coverage: 1, small_status_exception: 0 }, [unresolved]);
+    expect(s.determination).toMatchObject({ value: 'undetermined' });
+    expect(JSON.stringify(s.recommendation)).toMatch(/1 firm could not be assessed/);
+  });
+  it('complete evidence with fewer than two still reads not_met (the guard is not a blanket undetermined)', async () => {
+    const s = await run({ rule_of_two_determination: 'not_met', size_status_coverage: 1, small_status_exception: 0 });
+    expect(s.determination).toMatchObject({ state: 'value', value: 'not_met' });
+  });
+
+  describe('MRR-01: set-aside ASSESSMENT, scope guard, and the two template questions', () => {
+    const complete = { rule_of_two_determination: 'not_met', size_status_coverage: 1, small_status_exception: 0 };
+
+    it('state-scoped + zero/one capable → "not established on this evidence" with the scope in the SAME sentence, never not met', async () => {
+      const s = await run(complete, [], REQ); // REQ is FL-scoped
+      expect(s.determination).toMatchObject({ state: 'value', value: 'undetermined' });
+      const rec = (s.recommendation as { value: string }).value;
+      expect(rec).toMatch(/^A small-business set-aside is not established on this evidence: only 1 capable small-business parent company was found among the small businesses registered in FL \(scope: [^)]+\), and the competitive market for NAICS 561720 is not limited to that state/);
+      expect(JSON.stringify(s)).not.toMatch(/\bnot met\b|not supported/i);
+      const a = (s.assessment as { value: string }).value;
+      expect(a).toBe(rec); // the scope sentence once, not repeated
+      expect(a).not.toMatch(/does not support/);
+    });
+
+    it('national scope + exhaustive + fewer than two → may conclude the set-aside is not supported', async () => {
+      const s = await run(complete);
+      expect((s.assessment as { value: string }).value).toMatch(/^The market research does not support a small-business set-aside: /);
+    });
+
+    it('answers both template questions; Unknown is allowed, silence is not', async () => {
+      const s = await run(complete);
+      expect(s.segmentation.state).toBe('unknown');
+      expect(JSON.stringify(s.segmentation)).toMatch(/segmented .* The preparer should assess it/);
+      expect(s.dfars226.state).toBe('unknown');
+      expect(JSON.stringify(s.dfars226)).toMatch(/DFARS Part 226 .* The preparer should assess it/);
+    });
+
+    it('an unknown determination stays unknown in the assessment (never an inferred value)', async () => {
+      const s11 = emptyS11({ suppliers: [], calls: [{ ...depthCall({}), ok: false, error: 'boom' }] });
+      const s = await buildSection12(NATIONAL, '561720', s11, { goalingResult: GOALING_OK });
+      expect(s.assessment.state).not.toBe('value');
+    });
+  });
+});
+
+describe('MRR-01: assessSetAside', () => {
+  const ev = EV;
+  const socio = (d: string, n: number) => ({ designation: d, familyCount: n ? { state: 'value' as const, value: n, evidence: ev } : { state: 'true_zero' as const, value: 0, label: 'none', evidence: ev } });
+  const base = {
+    recommendation: { state: 'value' as const, value: 'x', evidence: ev },
+    scopeLabel: 'Florida small-business capacity for NAICS 561720', stateScoped: false, naicsMissing: false, evidence: ev,
+  };
+  it('met names the socioeconomic type held by ≥2 capable parents, and only that type', async () => {
+    const { assessSetAside } = await import('./section-12-rule-of-two');
+    const a = assessSetAside({ ...base, determination: { state: 'value', value: 'met', evidence: ev }, n: 3,
+      socioCounts: [socio('SDVOSB', 2), socio('8(a)', 1), socio('WOSB', 0)] as never });
+    expect(a.state).toBe('value');
+    const t = (a as { value: string }).value;
+    expect(t).toMatch(/^The market research supports a small-business set-aside: 3 capable/);
+    expect(t).toMatch(/SDVOSB \(2 capable parent companies listed in SAM as SDVOSB; SBA certification not confirmed here\)/);
+    expect(t).not.toMatch(/8\(a\) \(/);
+  });
+  it('two found on a sample supports CONSIDERING a set-aside (existence is proven by finding them)', async () => {
+    const { assessSetAside } = await import('./section-12-rule-of-two');
+    const a = assessSetAside({ ...base, determination: { state: 'value', value: 'undetermined', evidence: ev }, n: 2, socioCounts: [] });
+    expect((a as { value: string }).value).toMatch(/^The evidence supports considering a small-business set-aside: 2 .* full market was not measured/);
+  });
+  it('an UNKNOWN designation count is never read as "fewer than two" (Reviewer A, #2870)', async () => {
+    const { assessSetAside } = await import('./section-12-rule-of-two');
+    const a = assessSetAside({ ...base, determination: { state: 'value', value: 'met', evidence: ev }, n: 3,
+      socioCounts: [socio('SDVOSB', 2), { designation: 'HUBZone', familyCount: { state: 'unknown', reason: 'not established' } }, socio('WOSB', 1)] as never });
+    const t = (a as { value: string }).value;
+    expect(t).toMatch(/Whether a HUBZone set-aside is supported could not be established/);
+    expect(t).toMatch(/Fewer than two capable parent companies hold WOSB\./);
+    expect(t).not.toMatch(/fewer than two[^.]*HUBZone/i);
+    expect(t).toMatch(/subject to the contracting officer's determination of responsibility and fair market price/);
+  });
+  it('the "supports considering" sentence names the scope when the search was state-scoped (Reviewer B, #2870)', async () => {
+    const { assessSetAside } = await import('./section-12-rule-of-two');
+    const a = assessSetAside({ ...base, stateScoped: true, determination: { state: 'value', value: 'undetermined', evidence: ev }, n: 2, socioCounts: [] });
+    expect((a as { value: string }).value).toMatch(/found among the firms evaluated \(scope: Florida small-business capacity for NAICS 561720\), which shows/);
+  });
+  it('never says "does not support" when state-scoped, even if handed not_met', async () => {
+    const { assessSetAside } = await import('./section-12-rule-of-two');
+    const a = assessSetAside({ ...base, stateScoped: true, determination: { state: 'value', value: 'not_met', evidence: ev }, n: 0, socioCounts: [] });
+    expect((a as { value: string }).value).toMatch(/not established on this evidence \(scope: Florida/);
+    expect((a as { value: string }).value).not.toMatch(/does not support/);
+  });
+});
 
 describe('§12 socio counts read §11\'s QUALIFIED labels (MRR audit 2026-11-30, M1)', () => {
   it('"8(a) (SBA-certified, …)" and "WOSB (listed in SAM; …)" count; the old exact match printed 0 for both', async () => {

@@ -518,3 +518,20 @@ describe('JOB 48 follow-ups', () => {
     expect(h.winners.topWinners.map((w) => w.name)).toEqual(['Acme']);
   });
 });
+
+describe('placeholder in the RPC totals withholds the concentration share (Reviewer B on #2831)', () => {
+  const rpcWith = (tw: Array<{ name: string; total: number; awards: number }>) => (): Res => ({ data: [{ awards: 10, distinct_winners: 12, awards_with_amount: 10, total_dollars: 1000, top3_dollars: 900, first_time_winners: 0, lookback_start: '2026-03-16', top_winners: tw }] });
+  it('a placeholder ranked in the top 3 → concentrationPct null with a reason; the list hides it', async () => {
+    const { client } = makeClient({ resolve: fixtureResolver('X', 1000, 400, { notices: 10 }), rpc: rpcWith([{ name: 'Acme', total: 500, awards: 2 }, { name: 'See List', total: 300, awards: 1 }, { name: 'Beta', total: 100, awards: 1 }]) });
+    const h = await computeCompetitionHealth(client, 'X', 90, NOW);
+    expect(h.winners.concentrationPct).toBeNull();
+    expect(h.winners.concentrationNote).toMatch(/placeholder/);
+    expect(h.winners.topWinners.map((w) => w.name)).toEqual(['Acme', 'Beta']);
+  });
+  it('a placeholder outside the top 3 with zero dollars does not withhold the share', async () => {
+    const { client } = makeClient({ resolve: fixtureResolver('X', 1000, 400, { notices: 10 }), rpc: rpcWith([{ name: 'A', total: 500, awards: 1 }, { name: 'B', total: 300, awards: 1 }, { name: 'C', total: 100, awards: 1 }, { name: 'See List', total: 0, awards: 1 }]) });
+    const h = await computeCompetitionHealth(client, 'X', 90, NOW);
+    expect(h.winners.concentrationPct).toBe(90);
+    expect(h.winners.concentrationNote).toBeNull();
+  });
+});

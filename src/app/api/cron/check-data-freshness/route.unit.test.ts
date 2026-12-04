@@ -162,12 +162,13 @@ describe('sam_entities freshness is judged by coverage across both writers (fals
   it('production shape (904,116 of 966,321 synced in the window) raises no alert and reports the coverage', async () => {
     const body = await (await call('')).json();
     expect(body.stale.map((s: { key: string }) => s.key)).not.toContain('sam_entities_registrations');
-    expect(body.coverage.sam_entities_registrations).toMatchObject({ status: 'fresh' });
+    expect(body.coverage.sam_entities_registrations).toMatchObject({ label: 'coverage', status: 'fresh' });
   });
-  it('one fresh row on an otherwise stale table is still flagged', async () => {
+  it('one fresh row on an otherwise stale table is still flagged as coverage', async () => {
     samEntities = { newest: '2026-11-17T01:00:00Z', total: 966321, inWindow: 12 };
     const body = await (await call('')).json();
-    const row = body.stale.find((s: { key: string }) => s.key === 'sam_entities_registrations');
+    const row = body.stale.find((s: { key: string; cadence?: string }) => s.key === 'sam_entities_registrations');
+    expect(row?.cadence).toBe('coverage');
     expect(row?.refreshWith).toMatch(/12 of 966,321 rows/);
   });
 });
