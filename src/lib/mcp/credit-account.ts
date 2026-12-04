@@ -32,7 +32,8 @@ export interface TeamPoolView {
 }
 
 export interface CreditAccount {
-  personalBalance: number;
+  /** Personal balance; null = the read failed (never rendered as 0). */
+  personalBalance: number | null;
   /** Who the next metered call would bill. Non-chargeable outcomes charge nothing. */
   payer: PayerOutcome;
   pool: TeamPoolView | null;
@@ -46,7 +47,7 @@ export interface CreditAccount {
 
 /** Pure: which balance is spendable, given the resolved payer. No cross-payer fallback. */
 export function spendableBalance(
-  personalBalance: number,
+  personalBalance: number | null,
   payer: PayerOutcome,
   poolBalance: number | null,
 ): number | null {
@@ -79,12 +80,17 @@ export async function readTeamPool(resolution: PayerResolution): Promise<TeamPoo
 
 /**
  * Personal balance + resolved payer + (for a pooled member) the pool. Never throws: a failed
- * payer or pool read degrades to `spendable: null` with the personal balance intact.
+ * payer or pool read degrades to `spendable: null` with the personal balance intact, and a
+ * failed personal balance read (getBalance throws on a read error, #1975) is `personalBalance:
+ * null`, never 0.
  */
 export async function creditAccountFor(email: string): Promise<CreditAccount> {
   const e = (email || '').trim().toLowerCase();
   const [personalBalance, payerRes] = await Promise.all([
-    getBalance(e),
+    getBalance(e).catch((err): number | null => {
+      console.error('[mcp:credit-account] balance read failed:', err);
+      return null;
+    }),
     resolvePayer(e).catch((err): PayerResolution => {
       console.error('[mcp:credit-account] payer lookup failed:', err);
       return { kind: 'unavailable', reason: 'payer_lookup_threw' };

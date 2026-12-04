@@ -3140,6 +3140,10 @@ async function dispatchMcpTool(
     // balance alone told a funded team "0 credits". Same source as the app's Credits console.
     const account = await creditAccountFor(ctx.userEmail);
     if (!account.pool) {
+      // Unknown is never 0 (#1975): a failed balance read is an error, not "0 credits".
+      if (account.personalBalance === null) {
+        throw new Error('Your credit balance is temporarily unavailable. Please try again in a moment.');
+      }
       // Unchanged shape for everyone not on a Team pool.
       return { result: { balance: account.personalBalance }, credits };
     }
