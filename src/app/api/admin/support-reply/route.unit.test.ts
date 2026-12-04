@@ -91,7 +91,7 @@ describe('POST /api/admin/support-reply', () => {
     expect(j.preview.to).toBe('jane@acme.com');
     expect(j.preview.replyTo).toBe('admin@getmindy.ai');
     expect(j.preview.text).toContain("Reply to this email if anything still isn't right.");
-    expect(j.preview.html).toContain("Reply to this email if anything still isn't right.");
+    expect(j.preview.html).toContain('Reply to this email if anything still isn&#39;t right.'); // shared htmlEscape escapes the apostrophe
     expect(sendEmail).not.toHaveBeenCalled();
     expect(postSlackMessage).not.toHaveBeenCalled();
     expect([...store.map.keys()].some((k) => k.startsWith('support-reply'))).toBe(false);
