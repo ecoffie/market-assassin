@@ -24,6 +24,10 @@ import { getOrCreateProfile, updateAccessFlags } from '@/lib/supabase/user-profi
 import { recordAccessGrant } from '@/lib/access/grant-audit';
 import { grantBriefingsAccess, revokeBriefingsAccessBothSides } from '@/lib/briefings/access';
 import { endAppAccessIfNoOtherSource, isMindyAppSubscription, isTerminalStatus } from '@/lib/billing/app-subscription-end';
+import { isAlertProSubscription as isAlertProSub, isFhcSubscription, planAlertProAccessEnd, planFhcAccessEnd, type PurchaseRow } from '@/lib/billing/fhc-subscription-end';
+import { sendOpsAlert } from '@/lib/ops-alert';
+import { detectDuplicateTrial, withCheckTimeout } from '@/lib/billing/duplicate-trial-guard';
+import { fetchActivePurchases, listSubscriptionsForPerson } from '@/lib/billing/access-end-sources';
 import { isAdvocateAccount } from '@/lib/mindy/advocate-accounts';
 import { ensureNotificationSettings } from '@/lib/onboarding/ensure-notification-settings';
 import { grantPaidBriefingClassification } from '@/lib/billing/grant-briefing-classification';
@@ -162,6 +166,40 @@ export async function POST(request: NextRequest) {
     }
 
     console.log(`Checkout completed: ${email}, tier: ${tier}, bundle: ${bundle}`);
+
+    // Duplicate free trial? (The same email already has an older live Mindy app subscription.) FLAG it for the admin
+    // team and process the checkout as normal. Never cancel, link or merge: we cannot know which subscription the
+    // person wants to keep (Eric, 2026-11-30), and different emails are separate customers. Fails safe: a lookup error
+    // is logged and the checkout proceeds.
+    if (session.mode === 'subscription' && session.subscription) {
+      try {
+        const subId = typeof session.subscription === 'string' ? session.subscription : session.subscription.id;
+        // Bounded: the whole lookup (retrieve + every customer/subscription list) gets DUPLICATE_TRIAL_CHECK_TIMEOUT_MS.
+        const dup = await withCheckTimeout((async () => {
+          const newSub = await stripe.subscriptions.retrieve(subId);
+          return detectDuplicateTrial(email, newSub, {
+            listSubscriptionsForEmail: (e) => listSubscriptionsForPerson(stripe, { endedSub: newSub, emails: [e] }),
+          });
+        })());
+        if (dup.action === 'duplicate') {
+          console.warn(`[stripe-webhook] duplicate trial flagged: ${dup.duplicateId} (original ${dup.originalId}, ${dup.originalStatus})`);
+          const alerted = await sendOpsAlert({
+            subject: 'Duplicate Mindy trial on one email: nothing cancelled, admin team to confirm which to keep',
+            html: `<p>${email} started trial subscription ${dup.duplicateId} while ${dup.originalId} (${dup.originalStatus}) is still live on the same email. Both will charge when their trials end unless one is cancelled.</p><p>Nothing was cancelled. Ask the person which subscription to keep, then cancel the other in Stripe by hand.</p><p>Event: ${event.id}</p>`,
+            alertKey: 'stripe_webhook_duplicate_trial',
+            // A Stripe retry of the same event must not alert twice.
+            dedupe: { key: 'stripe_webhook_duplicate_trial', fingerprint: dup.duplicateId },
+          }).catch((e: unknown) => ({ ok: false, error: e instanceof Error ? e.message : String(e) }));
+          // The checkout must still succeed, so a failed post is logged loudly (and sendOpsAlert records the outcome in
+          // the alert fires log) rather than failing the webhook, which Stripe would retry into a second grant.
+          if (!alerted.ok) console.error(`[stripe-webhook] DUPLICATE TRIAL NOT ALERTED: ${dup.duplicateId} (original ${dup.originalId}): ${alerted.error ?? 'unknown'}`);
+        } else if (dup.action === 'check_failed') {
+          console.error('[stripe-webhook] duplicate-trial check failed (processing normally):', dup.detail);
+        }
+      } catch (dupErr) {
+        console.error('[stripe-webhook] duplicate-trial check threw (processing normally):', dupErr);
+      }
+    }
 
     // Get line items for product_id
     const lineItems = await stripe.checkout.sessions.listLineItems(session.id);
@@ -497,6 +535,11 @@ export async function POST(request: NextRequest) {
       if (teamSubId) {
         try {
           const { provisionPooledOrg, isPoolSchemaMissing } = await import('@/lib/mcp/team-pools');
+          // Team by seats (incl. Mindy Day yearly prices): the seat plan sets the seat limit and
+          // shared allowance, exactly as the invoice.paid path does. Without this, a checkout
+          // that arrived BEFORE invoice.paid provisioned the classic Team defaults (5 seats),
+          // and invoice.paid then found the org and kept them.
+          const { pooledOrgOverridesForPriceIds } = await import('@/lib/billing/team-seat-plans');
           try {
             await provisionPooledOrg({
               subscriptionId: teamSubId,
@@ -504,6 +547,7 @@ export async function POST(request: NextRequest) {
               ownerEmail: email,
               name: session.customer_details?.name ? `${session.customer_details.name}'s team` : undefined,
               planKey: 'team',
+              ...pooledOrgOverridesForPriceIds(lineItems.data.map((li) => li.price?.id)),
             });
           } catch (poolErr) {
             if (!isPoolSchemaMissing(poolErr)) throw poolErr;
@@ -667,6 +711,14 @@ export async function POST(request: NextRequest) {
           const subId = typeof session.subscription === 'string' ? session.subscription : session.subscription.id;
           const sub = await stripe.subscriptions.retrieve(subId);
           if (isMindyAppSubscription(sub)) {
+            // Trial users get 500 Mindy credits once (owner 2026-11-18): the monthly grant only
+            // counts paid subscriptions. Non-fatal: a failed grant never blocks access or email.
+            try {
+              const { grantTrialCredits } = await import('@/lib/mcp/trial-credits');
+              await grantTrialCredits(sub, email);
+            } catch (creditErr) {
+              console.error('[stripe-webhook] trial credits grant failed (non-fatal):', creditErr);
+            }
             const { trialContextFromSubscription, sendTrialStepEmail, firstNameOf } = await import('@/lib/billing/trial-onboarding-emails');
             const ctx = trialContextFromSubscription(sub, email, firstNameOf(customerName));
             if (ctx) {
@@ -821,6 +873,67 @@ export async function POST(request: NextRequest) {
       if (!customer.deleted) email = customer.email;
     }
 
+    // "Mindy Teams Lifetime" is sold on a manual invoice: no checkout session, so this is the ONLY
+    // place it can be provisioned. Before this, the buyer got Pro (lifetime classification) and
+    // could not invite a teammate (src/lib/billing/lifetime-team.ts). Every step is idempotent
+    // (flags set to true, workspace provisioning re-runs safely), so a failure returns 500 and
+    // Stripe retries rather than silently losing a $6,000 entitlement.
+    const { invoiceGrantsLifetimeTeam, teamLifetimeAction, TEAM_LIFETIME_TIER } = await import('@/lib/billing/lifetime-team');
+    if (invoiceGrantsLifetimeTeam(invoice)) {
+      // A failing $6,000 entitlement must reach a person before Stripe stops retrying (Reviewer A on #2826). Deduped
+      // per invoice, so every retry of the same event does not post again.
+      const alertTeamLifetimeFailure = async (why: string) => {
+        const r = await sendOpsAlert({
+          subject: 'Teams Lifetime paid but Team access NOT granted: Stripe is retrying, needs a person',
+          html: `<p>Invoice ${invoice.id} paid for Mindy Teams Lifetime, but the grant failed: ${why}.</p><p>Stripe will retry this event; grant Team access by hand if retries keep failing.</p><p>Event: ${event.id}</p>`,
+          alertKey: 'stripe_webhook_team_lifetime_grant_failed',
+          dedupe: { key: 'stripe_webhook_team_lifetime_grant_failed', fingerprint: invoice.id },
+        }).catch((e: unknown) => ({ ok: false, error: e instanceof Error ? e.message : String(e) }));
+        if (!r.ok) console.error(`[stripe-webhook] Teams Lifetime failure alert NOT delivered for ${invoice.id}: ${r.error ?? 'unknown'}`);
+      };
+      if (!email) {
+        console.error('[stripe-webhook] Teams Lifetime invoice has no customer email (will retry):', invoice.id);
+        await alertTeamLifetimeFailure('no customer email on the invoice');
+        return NextResponse.json({ error: 'team_lifetime_no_email' }, { status: 500 });
+      }
+      // Already has Team (manual grant or an earlier delivery)? Do nothing: no rewrite, no duplicate audit row.
+      // A profile READ error leaves existingProfile null and falls through to the grant: its writes are true-only, so
+      // the worst case is one extra audit row, never a downgrade or a lost entitlement.
+      const { data: existingProfile } = supabase
+        ? await supabase.from('user_profiles').select('access_team, access_briefings').eq('email', email.toLowerCase().trim()).maybeSingle()
+        : { data: null };
+      if (teamLifetimeAction(existingProfile as { access_team?: boolean; access_briefings?: boolean } | null) === 'already_has_team') {
+        console.log(`[stripe-webhook] Teams Lifetime ${invoice.id}: account already has Team; nothing written`);
+      } else {
+        const teamUpdates = await updateAccessFlags(email, TEAM_LIFETIME_TIER);
+        if (!teamUpdates.access_team) {
+          console.error('[stripe-webhook] Teams Lifetime access_team write failed (will retry):', email, invoice.id);
+          await alertTeamLifetimeFailure(`access_team was not written for ${email}`);
+          return NextResponse.json({ error: 'team_lifetime_grant_failed' }, { status: 500 });
+        }
+        const wroteKv = teamUpdates.access_briefings ? await grantBriefingsAccess(email) : false;
+        await recordAccessGrant({
+          email,
+          capability: 'team',
+          source: 'stripe_webhook',
+          tier: TEAM_LIFETIME_TIER,
+          actor: 'stripe',
+          reason: `invoice.paid — ${invoice.lines?.data?.[0]?.description || 'Mindy Teams Lifetime'}`,
+          wroteProfile: true,
+          wroteKv,
+          metadata: { event_id: event.id, invoice_id: invoice.id, amount_paid: invoice.amount_paid },
+        });
+        try {
+          const { provisionTeamWorkspace } = await import('@/lib/app/workspace');
+          await provisionTeamWorkspace(email);
+        } catch (provisionErr) {
+          // Non-fatal, same as the checkout path: POST /api/app/team/upgrade self-heals the workspace.
+          console.error('[stripe-webhook] Teams Lifetime workspace provisioning failed (non-fatal):', provisionErr);
+        }
+        console.log(`[stripe-webhook] granted Teams Lifetime (team) to ${email} from ${invoice.id}`);
+      }
+    }
+
     if (grossCents > 0 && email) {
       try {
         const { recordAffiliateFromStripePayment } = await import('@/lib/mindy/affiliate-commissions');
@@ -908,6 +1021,14 @@ export async function POST(request: NextRequest) {
     // Mindy Pro / Team subscription ended (incl. a cancelled 14-day trial at its end): end app
     // access unless another source of Pro remains. Fails safe — any lookup error keeps access.
     // past_due is not terminal (Stripe is still retrying), so it is a no-op here.
+    // Shared by the Mindy app, Alert Pro and FHC branches below.
+    // Stripe will not redeliver an event we answered 200, so a fail-safe keep must be seen by a person.
+    const alertCheckFailed = (kind: string, email: string, detail?: string) =>
+      sendOpsAlert({
+        subject: `${kind} subscription ended but the other-source check failed: access KEPT, needs review`,
+        html: `<p>${kind} subscription ${subscription.id} (${subscription.status}) ended for ${email}. The check for other live sources failed, so access was kept (fail safe). Review and revoke by hand if nothing else grants it.</p><p>Error: ${detail || 'unknown'}</p><p>Event: ${event.id}</p>`,
+        alertKey: 'stripe_webhook_access_end_check_failed',
+      }).catch((e: unknown) => console.error('[stripe-webhook] ops alert failed (non-fatal):', e));
     if (isMindyAppSubscription(subscription)) {
       if (!isTerminalStatus(subscription.status)) {
         return NextResponse.json({ received: true, action: 'app_subscription_not_ended' });
@@ -919,17 +1040,11 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ received: true, action: 'app_access_no_email' });
       }
       const result = await endAppAccessIfNoOtherSource(appEmail, subscription, {
-        async listSubscriptionsForEmail(e) {
-          const out: Stripe.Subscription[] = [];
-          const customers = await stripe.customers.list({ email: e, limit: 20 });
-          for (const c of customers.data) {
-            for await (const sub of stripe.subscriptions.list({ customer: c.id, status: 'all', limit: 100 })) out.push(sub);
-          }
-          return out;
-        },
+        listSubscriptionsForEmail: (e) => listSubscriptionsForPerson(stripe, { endedSub: subscription, emails: [cust && !cust.deleted ? cust.email : null, e] }),
         async listPurchases(e) {
           if (!supabase) throw new Error('supabase not configured');
-          const { data, error } = await supabase.from('purchases').select('product_id, product_name').eq('user_email', e);
+          // Completed, non-superseded purchases only (access-end-sources.ts).
+          const { data, error } = await fetchActivePurchases(supabase, e, 'product_id, product_name');
           if (error) throw new Error(error.message);
           return (data || []) as Array<{ product_id: string | null; product_name: string | null }>;
         },
@@ -943,6 +1058,7 @@ export async function POST(request: NextRequest) {
         },
       });
       console.log(`[stripe-webhook] app subscription ${subscription.id} ended for ${appEmail}:`, result);
+      if (result.action === 'kept' && result.keep === 'check_failed') await alertCheckFailed('Mindy app', appEmail, result.detail);
       if (result.revokedPro || result.revokedTeam) {
         await recordAccessGrant({
           email: appEmail,
@@ -960,45 +1076,22 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ received: true, action: `app_access_${result.action}`, result });
     }
 
-    // Check if this is an FHC subscription by looking at product metadata
-    const items = subscription.items.data;
-    let isFHCSubscription = false;
-
-    for (const item of items) {
-      const price = item.price;
-      const productId = typeof price.product === 'string' ? price.product : price.product?.id;
-
-      // FHC product IDs
-      if (productId === 'prod_TaiXlKb350EIQs' || productId === 'prod_TMUmxKTtooTx6C') {
-        isFHCSubscription = true;
-        break;
-      }
-
-      // Also check metadata
-      if (price.metadata?.tier === 'fhc_membership') {
-        isFHCSubscription = true;
-        break;
-      }
-    }
-
-    // Check if this is an Alert Pro subscription
-    let isAlertProSubscription = false;
-    for (const item of items) {
-      const price = item.price;
-      const productId = typeof price.product === 'string' ? price.product : price.product?.id;
-      if (productId === 'prod_U9rOClXY6MFcRu') {
-        isAlertProSubscription = true;
-        break;
-      }
-      if (price.metadata?.tier === 'alert_pro') {
-        isAlertProSubscription = true;
-        break;
-      }
-    }
+    // FHC membership / Alert Pro (detection shared with the end-of-subscription rule in fhc-subscription-end.ts).
+    // Every spelling Stripe holds is queried (its email filter is case-sensitive); see access-end-sources.ts.
+    let stripeEmailAsStored: string | null = null;
+    const listSubscriptionsForEmail = (e: string) =>
+      listSubscriptionsForPerson(stripe, { endedSub: subscription, emails: [stripeEmailAsStored, e] });
+    const isFHCSubscription = isFhcSubscription(subscription);
+    const isAlertProSubscription = isAlertProSub(subscription);
 
     if (!isFHCSubscription && !isAlertProSubscription) {
       console.log('Non-FHC/AlertPro subscription event, ignoring');
       return NextResponse.json({ received: true, action: 'ignored' });
+    }
+
+    // past_due is not an end (Stripe is still retrying the card): never downgrade on it.
+    if (!isTerminalStatus(subscription.status)) {
+      return NextResponse.json({ received: true, action: 'subscription_not_ended' });
     }
 
     // Handle Alert Pro cancellation
@@ -1010,8 +1103,17 @@ export async function POST(request: NextRequest) {
       if (customerId) {
         const customer = await stripe.customers.retrieve(customerId);
         if (!customer.deleted && customer.email) {
+          stripeEmailAsStored = customer.email;
           const email = customer.email.toLowerCase();
           console.log(`🚫 Alert Pro subscription canceled for: ${email}`);
+
+          // FHC membership includes Alert Pro: a live FHC (or another Alert Pro) subscription keeps it.
+          const alertPlan = await planAlertProAccessEnd(email, subscription, { listSubscriptionsForEmail });
+          console.log(`[stripe-webhook] Alert Pro subscription ${subscription.id} ended for ${email}:`, alertPlan);
+          if (alertPlan.action === 'kept') {
+            if (alertPlan.keep === 'check_failed') await alertCheckFailed('Alert Pro', email, alertPlan.detail);
+            return NextResponse.json({ received: true, action: 'alert_pro_kept', plan: alertPlan });
+          }
 
           // Revert to weekly/free tier
           if (supabase) {
@@ -1056,27 +1158,72 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Customer not found or no email' }, { status: 400 });
     }
 
+    stripeEmailAsStored = customer.email;
     const email = customer.email.toLowerCase();
     console.log(`🚫 FHC subscription canceled for: ${email}`);
 
-    // Revoke MA Standard + Alert Pro access (FHC members get Alert Pro, not briefings)
-    if (supabase) {
+    // Revoke ONLY what no other source grants (fhc-subscription-end.ts): another live FHC subscription keeps
+    // everything; a Hunter Pro / Market Assassin purchase keeps that flag; a lookup error keeps all (fail safe).
+    const plan = await planFhcAccessEnd(email, subscription, {
+      listSubscriptionsForEmail,
+      async listPurchases(e) {
+        if (!supabase) throw new Error('supabase not configured');
+        // Completed, non-superseded purchases only (access-end-sources.ts).
+        const { data, error } = await fetchActivePurchases(supabase, e, 'product_id, product_name, tier, bundle');
+        if (error) throw new Error(error.message);
+        return (data || []) as PurchaseRow[];
+      },
+    });
+    console.log(`[stripe-webhook] FHC subscription ${subscription.id} ended for ${email}:`, plan);
+    if (plan.action !== 'revoke') {
+      if (plan.action === 'kept' && plan.keep === 'check_failed') await alertCheckFailed('FHC', email, plan.detail);
+      return NextResponse.json({ received: true, action: `fhc_access_${plan.action}`, plan });
+    }
+
+    // KV first, so the audit row records what KV actually did. Only the keys whose access was revoked: a kept
+    // Market Assassin / Hunter Pro purchase keeps its key, and the person's own live Alert Pro keeps alertpro:.
+    const kvKeys = [
+      ...(plan.revoke.includes('access_assassin_standard') ? [`ma:${email}`] : []),
+      ...(plan.keepAlertPro ? [] : [`alertpro:${email}`]),
+      ...(plan.revoke.includes('access_hunter_pro') ? [`ospro:${email}`] : []),
+    ];
+    let wroteKv = kvKeys.length === 0;
+    try {
+      for (const k of kvKeys) await kv.del(k);
+      wroteKv = true;
+      if (kvKeys.length) console.log(`✅ Revoked KV access for FHC member: ${email} (${kvKeys.map((k) => k.split(':')[0]).join(', ')})`);
+    } catch (kvError) {
+      console.error('KV error revoking access:', kvError);
+    }
+
+    if (supabase && plan.revoke.length) {
+      const updates: Record<string, unknown> = { updated_at: new Date().toISOString() };
+      for (const f of plan.revoke) updates[f] = false;
       const { error: updateError } = await supabase
         .from('user_profiles')
-        .update({
-          access_assassin_standard: false,
-          access_hunter_pro: false,
-          updated_at: new Date().toISOString(),
-        })
+        .update(updates)
         .eq('email', email);
 
       if (updateError) {
         console.error('Error revoking access:', updateError);
       } else {
-        console.log(`✅ Revoked Supabase access for: ${email}`);
+        console.log(`✅ Revoked Supabase access for: ${email} (${plan.revoke.join(', ')}; kept ${plan.kept.join(', ') || 'none'})`);
+        await recordAccessGrant({
+          email,
+          capability: 'fhc_membership',
+          action: 'revoke',
+          source: 'stripe_webhook',
+          actor: 'stripe',
+          reason: `${event.type} — FHC subscription ${subscription.id} ${subscription.status}; revoked ${plan.revoke.join(', ')}; kept ${plan.kept.join(', ') || 'none'}`,
+          wroteProfile: true,
+          wroteKv,
+          metadata: { event_id: event.id, plan, kv_keys: kvKeys.map((k) => k.split(':')[0]) },
+        }).catch((e: unknown) => console.error('[stripe-webhook] FHC revoke audit failed (non-fatal):', e));
       }
+    }
 
-      // Revert alert frequency to weekly
+    if (supabase && !plan.keepAlertPro) {
+      // Revert alert frequency to weekly (not while their own Alert Pro subscription is live)
       await supabase
         .from('user_notification_settings')
         .update({
@@ -1087,21 +1234,14 @@ export async function POST(request: NextRequest) {
         .eq('user_email', email);
     }
 
-    // Remove KV access (MA + Alert Pro + OH Pro)
-    try {
-      await kv.del(`ma:${email}`);
-      await kv.del(`alertpro:${email}`);
-      await kv.del(`ospro:${email}`);
-      console.log(`✅ Revoked KV access for FHC member: ${email}`);
-    } catch (kvError) {
-      console.error('KV error revoking access:', kvError);
-    }
-
     return NextResponse.json({
       received: true,
       action: 'revoked',
       email,
       reason: subscription.status,
+      revoked: plan.revoke,
+      kept: plan.kept,
+      keptAlertPro: plan.keepAlertPro,
     });
   }
 

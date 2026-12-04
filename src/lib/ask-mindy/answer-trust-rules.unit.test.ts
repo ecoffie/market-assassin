@@ -6,6 +6,7 @@ import { ANSWER_TRUST_RULES, DATE_KIND_RULES, LAG_WINDOW_RULES, UNSEEN_CHANNELS_
 import { COMPETITION_ANSWER_RULES } from './competition-playbook';
 import { RESEARCH_INSTRUCTIONS } from './research-mode';
 import { NO_DATA_DATES, DEFENSE_LAG_LINE } from './outreach-rules';
+import { CURRENT_END_LABEL } from '@/lib/recompete/current-end-label';
 
 describe('a. date kinds', () => {
   it('a contract end is not a recompete date; a forecast is the agency plan, not a solicitation', () => {
@@ -13,6 +14,16 @@ describe('a. date kinds', () => {
     expect(DATE_KIND_RULES).toMatch(/Contract end date .* It is NOT a recompete or release date/);
     expect(DATE_KIND_RULES).toMatch(/Forecast date: the agency's planned quarter or date .* \(a plan, not a solicitation; plans move\)/);
     expect(DATE_KIND_RULES).toMatch(/Never write that something "comes out on", "is released on" or "opens on" a contract end date or a forecast date/);
+  });
+});
+
+describe('a2. the period-of-performance end uses the tools\' label, not "contract ends"', () => {
+  it('DATE_KIND_RULES carries CURRENT_END_LABEL (one source, cannot drift) and never says "the current contract ends"', () => {
+    expect(DATE_KIND_RULES).toContain(`"${CURRENT_END_LABEL} <date>"`);
+    expect(DATE_KIND_RULES).not.toContain('the current contract ends');
+    // The not-a-re-bid-date meaning and the options caveat stay.
+    expect(DATE_KIND_RULES).toMatch(/It is NOT a recompete or release date/);
+    expect(DATE_KIND_RULES).toMatch(/not necessarily the end of the contract: options can run later/);
   });
 });
 
@@ -36,7 +47,9 @@ describe('c. channels no platform can see: honest, with where to go instead', ()
     expect(UNSEEN_CHANNELS_RULES).toMatch(/GSA eBuy RFQs: only GSA Schedule \(MAS\) holders can see them\. Where to go: get on the relevant GSA Schedule, or team with a current schedule holder/);
     expect(UNSEEN_CHANNELS_RULES).toMatch(/Classified and intelligence community requirements: not published, by rule \(FAR 5\.202\(a\)\(1\)/);
     expect(UNSEEN_CHANNELS_RULES).toMatch(/Consortium-managed OTA solicitations: project calls go to consortium members only\. Where to go: join the consortium .*name one only when a source in the conversation or the rules register names it as active/);
-    expect(UNSEEN_CHANNELS_RULES).toMatch(/Purchase-card micro-purchases: not posted anywhere.* the buying office's award history shows what it buys small/);
+    expect(UNSEEN_CHANNELS_RULES).toMatch(/Purchase-card micro-purchases: not posted anywhere, and generally not reported to federal award data one by one \(card spending reaches it only in aggregate\), so no platform lists them or who won them\./);
+    expect(UNSEEN_CHANNELS_RULES).toMatch(/the buying office's small reported awards \(simplified acquisitions above the card level\) are the closest signal.*Never say award history shows card purchases\./);
+    expect(UNSEEN_CHANNELS_RULES).not.toMatch(/award history shows what it buys small/);
   });
   it('lab/FFRDC subcontracts are not in award data (DOE labs via get_lab_supplier_info); NECO is never an active channel', () => {
     expect(UNSEEN_CHANNELS_RULES).toMatch(/National lab and FFRDC subcontracts: these do not appear in federal award or subaward data\. For how to sell to a DOE national lab, call get_lab_supplier_info and give its sourced portal, rules and office; for other FFRDCs, name a portal only when a source in the conversation gives it/);

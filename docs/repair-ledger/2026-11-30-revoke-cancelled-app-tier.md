@@ -1,0 +1,3 @@
+| Date | Area | Fix | Proof anchor | Verified | Status |
+|---|---|---|---|---|---|
+| 2026-11-30 | Billing / cancelled Pro backlog | Refresh of #1930 (repair only; the forward revoke has been on /api/stripe-webhook since 2026-11-13). `scripts/revoke-cancelled-app-tier.ts` is dry-run by default and runs `--go` only with `--expect-count=N --plan-hash=H`. It revokes only when every app-tier subscription is canceled, ended AND past its current_period_end, and never touches lifetime, manual/comp grants, Team seats, prepaid, staff or advocates. Provenance for the whole plan is written before the first write. | `paid_period_not_over` → `src/lib/billing/revoke-app-tier-on-cancel.ts` | `revoke-app-tier-on-cancel.unit.test.ts` | ACTIVE |

@@ -27,6 +27,7 @@
  *   - { type: 'error', message }       — on failure
  */
 
+import { traceAccountEnabled } from '@/lib/chat/trace-accounts';
 import { NextRequest, after } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { verifyUserOwnsEmail } from '@/lib/api-auth';
@@ -539,6 +540,9 @@ export async function POST(request: NextRequest) {
   // Auth without re-reading the body. Still validates Supabase session,
   // MI 2FA token, signed query token, and legacy cookie via the helper.
   const auth = await verifyUserOwnsEmail(request, email);
+  // Trace events: preview with ASK_MINDY_TRACE_EVENTS, or (any deploy) the VERIFIED email listed exactly in
+  // ASK_MINDY_TRACE_ACCOUNTS (the scheduled regression's test account). The staging model selector stays env-only.
+  const traceTurn = TRACE_EVENTS || traceAccountEnabled(auth.authenticated ? auth.email : null);
   if (!auth.authenticated || !auth.email) {
     return new Response(JSON.stringify({ error: auth.error || 'Unauthorized' }), {
       status: 401,
@@ -1429,6 +1433,11 @@ export async function POST(request: NextRequest) {
             const execOne = async (c: ResearchCall) => {
               const [r] = await executor.executeRound([{ id: c.id, function: { name: c.name, arguments: JSON.stringify(c.input ?? {}) } }], planner, { deadlineAt: rmStarted + RESEARCH_DEADLINE_MS });
               callLog.push({ tool: c.name, status: r.record.status, ms: r.record.latency_ms ?? 0, args: r.argsRedacted });
+              // Same evidence event as the standard path (preview, or an exact ASK_MINDY_TRACE_ACCOUNTS account): the benchmark and
+              // regression runners grade research answers against these tool results.
+              if (traceTurn) {
+                send({ type: 'trace', engine: 'research_mode', tools: [{ ...r.record, args: r.argsRedacted, result_excerpt: r.content.slice(0, TRACE_RESULT_CHARS), result_chars: r.content.length }] });
+              }
               if (r.record.tool === CREATE_DOCUMENT && r.record.status === 'success') {
                 const d = parseCreateDocumentDeliverables(r.content);
                 if (d) rmDeliverables.push(...d.files.map((f) => ({ format: f.format, document_id: f.document_id, ...(f.file_name ? { file_name: f.file_name } : {}), ...(f.version != null ? { version: f.version } : {}) })));
@@ -1436,11 +1445,11 @@ export async function POST(request: NextRequest) {
               let content = r.content;
               if (r.record.tool === MARKET_REPORT_TOOL && r.record.status === 'success') {
                 try {
-                  const parsed = JSON.parse(r.content) as { client_name?: string; market?: { keyword?: string; naics?: string }; deliverable?: { html?: string; url?: string | null; report_id?: string | null } };
+                  const parsed = JSON.parse(r.content) as { client_name?: string; market?: { keyword?: string; naics?: string }; deliverable?: { html?: string; url?: string | null; report_id?: string | null; expires_at?: string | null } };
                   const html = typeof parsed.deliverable?.html === 'string' ? parsed.deliverable.html : '';
                   if (html) {
                     rmReport = { report_id: parsed.deliverable?.report_id ?? null, url: parsed.deliverable?.url ?? null, title: String([parsed.client_name, parsed.market?.keyword || parsed.market?.naics, 'Market report'].filter(Boolean)[0]), html };
-                    content = JSON.stringify({ ...parsed, deliverable: { url: parsed.deliverable?.url ?? null, report_id: parsed.deliverable?.report_id ?? null, html: '[delivered to report pane]' } });
+                    content = JSON.stringify({ ...parsed, deliverable: { url: parsed.deliverable?.url ?? null, report_id: parsed.deliverable?.report_id ?? null, expires_at: parsed.deliverable?.expires_at ?? null, html: '[delivered to report pane]' } });
                   }
                 } catch { /* leave raw content */ }
               }
@@ -1973,7 +1982,7 @@ export async function POST(request: NextRequest) {
                       grounded?: boolean;
                       client_name?: string;
                       market?: { keyword?: string; naics?: string };
-                      deliverable?: { html?: string; url?: string | null; report_id?: string | null };
+                      deliverable?: { html?: string; url?: string | null; report_id?: string | null; expires_at?: string | null };
                     };
                     const html = typeof parsed.deliverable?.html === 'string' ? parsed.deliverable.html : '';
                     if (html) {
@@ -1984,7 +1993,7 @@ export async function POST(request: NextRequest) {
                         title: String(titleBits[0] || 'Market report'),
                         html,
                       };
-                      const forModel = { ...parsed, deliverable: { url: parsed.deliverable?.url ?? null, report_id: parsed.deliverable?.report_id ?? null, html: '[delivered to report pane]' } };
+                      const forModel = { ...parsed, deliverable: { url: parsed.deliverable?.url ?? null, report_id: parsed.deliverable?.report_id ?? null, expires_at: parsed.deliverable?.expires_at ?? null, html: '[delivered to report pane]' } };
                       r.content = JSON.stringify(forModel);
                       const idxMr = toolMessageIdx.get(r.tool_call_id);
                       if (idxMr != null) {
@@ -2011,7 +2020,7 @@ export async function POST(request: NextRequest) {
                   toolOriginals.set(r.tool_call_id, stub);
                 }
               }
-              if (TRACE_EVENTS) {
+              if (traceTurn) {
                 send({
                   type: 'trace',
                   planner: turnTrace.planner,
@@ -2481,7 +2490,7 @@ export async function POST(request: NextRequest) {
                         const parsed = JSON.parse(r.content) as {
                           client_name?: string;
                           market?: { keyword?: string; naics?: string };
-                          deliverable?: { html?: string; url?: string | null; report_id?: string | null };
+                          deliverable?: { html?: string; url?: string | null; report_id?: string | null; expires_at?: string | null };
                         };
                         const html = typeof parsed.deliverable?.html === 'string' ? parsed.deliverable.html : '';
                         if (html) {
@@ -2865,7 +2874,7 @@ export async function POST(request: NextRequest) {
         if (!groqRes || !groqRes.body) {
           const kind = answerTooLarge ? 'request_too_large' : 'answer_unavailable';
           turnTrace.notices.push(kind);
-          if (TRACE_EVENTS) {
+          if (traceTurn) {
             // Preview-only: which answer models failed and how (status + provider error code), so a staging
             // run can diagnose a failed turn. The customer-facing message below stays the fixed text.
             send({
@@ -3083,8 +3092,8 @@ export async function POST(request: NextRequest) {
           if (toSend) send({ type: 'token', content: toSend });
         }
         turnTrace.answer = { provider: usedProvider, model: usedModel, finish_reason: finishReason, fallback: answerFallback };
-        if (TRACE_EVENTS) {
-          // Verification aid (never on production, see TRACE_EVENTS): token usage per step so a staging run
+        if (traceTurn) {
+          // Verification aid (preview, or the trace account; see traceTurn): token usage per step so a staging run
           // can report real cost, plus the notices that show bounding / budget / fallback decisions.
           send({
             type: 'trace_usage',

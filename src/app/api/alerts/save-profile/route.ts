@@ -6,6 +6,7 @@ import { getNAICSForPSC } from '@/lib/utils/psc-crosswalk';
 import { grantBriefingsAccess } from '@/lib/briefings/access';
 import { sendEmail } from '@/lib/send-email';
 import { fetchSamOpportunitiesFromCache } from '@/lib/briefings/pipelines/sam-gov';
+import { openSearchFailureReason } from '@/lib/alerts/open-search-failure';
 import { verifyUserOwnsEmail } from '@/lib/api-auth';
 import { resolveSaveProfileIdentity, SIGN_IN_REQUIRED, type InvitationRow } from '@/lib/alerts/save-profile-identity';
 import {
@@ -464,12 +465,16 @@ async function sendWelcomeEmailWithOpportunities(
   console.log(`[Alerts] Sending welcome email to ${email} with ${naicsCodes.length} NAICS codes`);
 
   // Fetch opportunities matching their profile (top 8)
-  const { opportunities } = await fetchSamOpportunitiesFromCache({
+  const result = await fetchSamOpportunitiesFromCache({
     naicsCodes: naicsCodes.slice(0, 10), // Use top 10 NAICS codes
     agencies: agencies.length > 0 ? agencies : undefined,
     limit: 8,
   });
+  if (result.queryStatus === 'error') {
+    throw new Error(openSearchFailureReason(result.queryError));
+  }
 
+  const { opportunities } = result;
   const oppCount = opportunities.length;
   const today = new Date().toLocaleDateString('en-US', {
     weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'

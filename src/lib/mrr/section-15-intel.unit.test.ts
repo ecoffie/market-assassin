@@ -12,6 +12,13 @@ const calls = vi.hoisted(() => ({
   impl: null as null | ((t: string, a: Record<string, unknown>) => unknown),
 }));
 
+// The coded-market default lookup must never reach BigQuery from a unit test.
+vi.mock('@/lib/bigquery/client', () => ({
+  BQ_TABLES: { awards: '`p.d.awards`' },
+  bqJobOptions: () => ({}),
+  bqQuery: vi.fn(async () => { throw new Error('BigQuery is not reachable from unit tests'); }),
+}));
+
 vi.mock('./mindy-client', async (orig) => {
   const actual = await (orig() as Promise<Record<string, unknown>>);
   return {
@@ -118,20 +125,36 @@ describe('§15 Market Intelligence', () => {
   it('derives supplier concentration from the largest NAICS share', async () => {
     calls.impl = () => PRICING_OK;
     const s = await buildSection15(REQ, '541512', S5_OK, S12_OK);
-    expect(s.supplierConcentration.state).toBe('value');
+    // MRR-05: the NAICS share is the exact-phrase subset's COMPOSITION, not supplier concentration.
+    expect(s.phraseComposition.state).toBe('value');
+    expect(s.supplierConcentration.state).toBe('unknown'); // the coded market was not measured here
     if (s.supplierConcentration.state === 'value') {
-      expect(s.supplierConcentration.value).toMatch(/Largest NAICS share 48\.0%/);
-      expect(s.supplierConcentration.value).toContain('541715');
+      expect(s.phraseComposition.value).toMatch(/Largest NAICS share 48\.0%/);
+      expect(s.phraseComposition.value).toContain('541715');
     }
   });
 
-  it('derives market diversity from NAICS count in the coverage set', async () => {
-    calls.impl = () => PRICING_OK;
-    const s = await buildSection15(REQ, '541512', S5_OK, S12_OK);
-    expect(s.marketDiversity).toMatchObject({ state: 'value' });
-    if (s.marketDiversity.state === 'value') {
-      expect(s.marketDiversity.value).toMatch(/2 NAICS codes/);
-    }
+  it('market diversity comes from the CODED market (recipients), never the phrase NAICS count (MRR-05)', async () => {
+    const s = await buildSection15(REQ, '541512', S5_OK, S12_OK, {
+      codedMarketLookup: async (q) => ({ ok: true, obligated: 10_000_000, awardCount: 20, recipients: 7, top: [{ uei: 'A', name: 'A Co', obligated: 6_000_000 }, { uei: 'B', name: 'B Co', obligated: 1_000_000 }], query: q, retrievedAt: '2026-11-30T00:00:00.000Z' }),
+    });
+    expect(s.codedMarket).toMatchObject({ state: 'value', value: 10_000_000 });
+    expect((s.marketDiversity as { value: string }).value).toMatch(/^7 recipients received obligations across 20 awards \(coded market above\)\.$/);
+    expect((s.supplierConcentration as { value: string }).value).toMatch(/^The largest recipient, A Co, received 60\.0% of coded-market obligations; the 2 largest received 70\.0%/);
+    expect(s.codedMarketBasis).toMatch(/FY\d{4}–FY\d{4} obligations in the award record/);
+  });
+
+  it('coded market: a failed query is Unknown; an empty grounded one is a measured zero', async () => {
+    const failed = await buildSection15(REQ, '541512', S5_OK, S12_OK, {
+      codedMarketLookup: async (q) => ({ ok: false, error: 'x', obligated: null, awardCount: null, recipients: null, top: [], query: q, retrievedAt: 't' }),
+    });
+    expect(failed.codedMarket.state).toBe('unknown');
+    expect(failed.supplierConcentration.state).toBe('unknown');
+    const empty = await buildSection15(REQ, '541512', S5_OK, S12_OK, {
+      codedMarketLookup: async (q) => ({ ok: true, obligated: 0, awardCount: 0, recipients: 0, top: [], query: q, retrievedAt: 't' }),
+    });
+    expect(empty.codedMarket.state).toBe('true_zero');
+    expect(empty.totalMarket).toEqual(S5_OK.marketTotal); // the exact-phrase subset is untouched (never loosened)
   });
 
   it('reuses §12 capable-family count and determination for SB footprint', async () => {
@@ -139,7 +162,8 @@ describe('§15 Market Intelligence', () => {
     const s = await buildSection15(REQ, '541512', S5_OK, S12_OK);
     expect(s.sbFootprint.state).toBe('value');
     if (s.sbFootprint.state === 'value') {
-      expect(s.sbFootprint.value).toMatch(/Rule of Two met/);
+      expect(s.sbFootprint.value).toMatch(/small-business set-aside supported/);
+      expect(s.sbFootprint.value).not.toMatch(/Rule of Two (met|not met)/);
       expect(s.sbFootprint.value).toMatch(/3 capable/);
       expect(s.sbFootprint.value).toContain('Recommendation (from §12)');
     }
@@ -270,8 +294,8 @@ describe('§15 Market Intelligence', () => {
     if (s.pricingEvidence.state === 'value') {
       expect(s.pricingEvidence.value).toContain('supporting data, not the Government estimate');
     }
-    expect(s.calls).toHaveLength(1);
-    expect(s.calls[0].ok).toBe(true);
+    expect(s.calls.filter((c) => c.tool === 'get_pricing_intel')).toHaveLength(1);
+    expect(s.calls.find((c) => c.tool === 'get_pricing_intel')!.ok).toBe(true);
   });
 
   it('propagates unknown coverage into concentration/diversity unknowns', async () => {
@@ -299,6 +323,16 @@ describe('§15 Market Intelligence', () => {
     expect(s.limitations.join(' ')).toMatch(/supporting data, not the Government estimate/);
   });
 
+  it('names the exact-phrase amount as the earlier exact-phrase figure', async () => {
+    calls.impl = () => PRICING_OK;
+    const s = await buildSection15(REQ, '541512', S5_OK, S12_OK);
+    const estimates = s.limitations.find((l) => l.startsWith('Estimates / proxies:'));
+    expect(estimates).toContain(
+      'the earlier exact-phrase figure: a lower bound on spending for work described by this exact phrase, not limited to the codes above; it may be zero',
+    );
+    expect(estimates).not.toContain('narrower than the coded market');
+  });
+
   it('does not invent concentration from a degraded coverage set', async () => {
     calls.impl = () => PRICING_OK;
     const s5 = {
@@ -308,8 +342,8 @@ describe('§15 Market Intelligence', () => {
       >,
     };
     const s = await buildSection15(REQ, '541512', s5, S12_OK);
-    expect(s.supplierConcentration.state).toBe('degraded');
-    expect(s.marketDiversity.state).toBe('degraded');
+    expect(s.phraseComposition.state).toBe('degraded');
+    expect(s.supplierConcentration.state).not.toBe('value');
   });
 });
 
@@ -325,5 +359,56 @@ describe('§15 repeats §12 honestly (Ralph, 2026-11-29)', () => {
     const txt = JSON.stringify(out);
     expect(txt).toMatch(/996 small businesses are registered/);
     expect(txt).not.toMatch(/not met|truncated sample/i);
+  });
+
+describe('§15 reuses §12\'s set-aside assessment (Reviewer B, #2870)', () => {
+  it('prints the assessment, never "did not determine the Rule of Two"', async () => {
+    const s12 = { ...S12_OK, determination: value('undetermined' as const, EV), assessment: value('The evidence supports considering a small-business set-aside: 2 capable small-business parent companies were found.', EV), capableFamilyCount: value(2, EV) };
+    const s = await buildSection15(REQ, '541512', S5_OK, s12 as never);
+    expect(s.sbFootprint.state).toBe('value');
+    const t = (s.sbFootprint as { value: string }).value;
+    expect(t).toMatch(/^The evidence supports considering a small-business set-aside: 2 .* 2 capable small-business parent companies counted among the firms §11\/§12 evaluated/);
+    expect(t).not.toMatch(/did not determine the Rule of Two/);
+  });
+});
+});
+
+describe('§15 coded market: 333318 discloses the 2022 successor overstatement', () => {
+  it('says post-2022 333310 also includes former 333314 and 333316 work', async () => {
+    const s = await buildSection15({ ...REQ, naics: '333318', psc: '6910' }, '333318', S5_OK, S12_OK, {
+      codedMarketLookup: async (q) => ({ ok: true, obligated: 61_000_000, awardCount: 12, recipients: 3, top: [{ uei: 'A', name: 'A Co', obligated: 40_000_000 }], query: q, retrievedAt: '2026-11-30T00:00:00.000Z' }),
+    });
+    const text = s.limitations.join('\n');
+    expect(text).toMatch(/Post-2022 NAICS 333310 data also includes the former 333314 and 333316 work, so the figure may overstate the 333318 market/);
+  });
+
+  it('a code with no 2022 successor does not carry that disclosure', async () => {
+    const s = await buildSection15(REQ, '541512', S5_OK, S12_OK, {
+      codedMarketLookup: async (q) => ({ ok: true, obligated: 1, awardCount: 1, recipients: 1, top: [], query: q, retrievedAt: '2026-11-30T00:00:00.000Z' }),
+    });
+    expect(s.limitations.join('\n')).not.toMatch(/333314|333316|overstate the 541512/);
+  });
+});
+
+describe('§15 coded market: an unresolved agency is Unknown, never zero', () => {
+  it('names the agency that did not match and does not report 0', async () => {
+    const { codedMarketFields } = await import('./section-15-intel');
+    const ev = { source: 'bq.usaspending.awards coded market', retrievedAt: '2026-11-30T12:00:00.000Z', query: {} };
+    const out = codedMarketFields({
+      ok: false,
+      agencyUnresolved: true,
+      error: 'agency name did not match',
+      obligated: null,
+      awardCount: null,
+      recipients: null,
+      top: [],
+      query: { naics: '541330', agency: 'Not A Real Agency', fyFrom: 2023, fyTo: 2025 },
+      retrievedAt: '2026-11-30T12:00:00.000Z',
+    }, 'NAICS 541330, Not A Real Agency', ev);
+    const text = JSON.stringify(out);
+    expect(out.codedMarket.state).toBe('unknown');
+    expect(text).toMatch(/Not A Real Agency/);
+    expect(text).toMatch(/unresolved/);
+    expect(text).not.toMatch(/"state":"true_zero"|"value":0/);
   });
 });
