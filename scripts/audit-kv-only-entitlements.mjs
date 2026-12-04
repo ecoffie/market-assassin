@@ -13,7 +13,7 @@
  *   node scripts/audit-kv-only-entitlements.mjs --reveal   # real emails, for a private terminal ONLY
  *   node scripts/audit-kv-only-entitlements.mjs --self-test  # masking check: no DB, no KV
  *
- * PRIVACY: emails are masked by default (a***@domain plus a short hash, so rows stay distinct and
+ * PRIVACY: emails are masked by default (a***@e***.tld plus a short hash, domain masked too, so rows stay distinct and
  * re-identifiable by whoever already holds the list). Ops output is posted on PRs in a PUBLIC repo:
  * NEVER run with --reveal for output that will be posted, pasted or committed.
  *
@@ -33,15 +33,21 @@ dotenv.config({ path: '.env.local' });
 const JSON_OUT = process.argv.includes('--json');
 const REVEAL = process.argv.includes('--reveal');
 
-/** a***@domain#h1h2h3h4 — first character, the domain, and 8 hex of sha256(email). Real email only with --reveal. */
+/**
+ * a***@e***.com#h1h2h3h4: the first character of the local part and of the domain, the TLD, and 8 hex of
+ * sha256(email). The domain is masked too, because for a small company the full domain names the paying business
+ * (Reviewer A on #2980). Real email and domain only with --reveal.
+ */
 export function maskEmail(email, reveal = REVEAL) {
   const e = String(email || '').trim().toLowerCase();
   if (reveal) return e;
   const at = e.indexOf('@');
   const local = at > 0 ? e.slice(0, at) : e;
   const domain = at > 0 ? e.slice(at + 1) : '';
+  const dot = domain.lastIndexOf('.');
+  const tld = dot > 0 ? domain.slice(dot) : '';
   const h = createHash('sha256').update(e).digest('hex').slice(0, 8);
-  return `${local.slice(0, 1) || '?'}***@${domain || '?'}#${h}`;
+  return `${local.slice(0, 1) || '?'}***@${domain.slice(0, 1) || '?'}***${tld}#${h}`;
 }
 
 // KV prefix → user_profiles column(s) that represent the same entitlement.
@@ -59,7 +65,8 @@ if (process.argv.includes('--self-test')) {
   const errs = [];
   const m = maskEmail('Jane.Doe@Example.com', false);
   if (m.includes('jane') || m.includes('doe')) errs.push(`masked output leaks the local part: ${m}`);
-  if (!/^j\*\*\*@example\.com#[0-9a-f]{8}$/.test(m)) errs.push(`unexpected mask shape: ${m}`);
+  if (!/^j\*\*\*@e\*\*\*\.com#[0-9a-f]{8}$/.test(m)) errs.push(`unexpected mask shape: ${m}`);
+  if (m.includes('example')) errs.push(`masked output leaks the domain: ${m}`);
   if (maskEmail('a@x.com', false) === maskEmail('b@x.com', false)) errs.push('two emails mask to the same value');
   if (maskEmail('Jane.Doe@Example.com', false) !== maskEmail('jane.doe@example.com', false)) errs.push('mask is not case-insensitive');
   if (maskEmail('jane.doe@example.com', true) !== 'jane.doe@example.com') errs.push('--reveal does not return the email');
