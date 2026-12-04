@@ -525,10 +525,13 @@ export async function expiringContracts(
   if (input.max_offers !== undefined && !intentFilter.max_offers) ignored.push({ arg: 'max_offers', value: String(input.max_offers), reason: 'invalid_value', detail: 'a whole number from 1 to 10' });
   // Advance by the rows taken from the requested page; pooled top-ranked rows (page 1 only) are extra.
   const rowsReturned = res.page_returned ?? res.contracts.length;
-  const hasMore = !res.degraded && res.total > pageOffset + rowsReturned;
-  const nextOffset = hasMore ? pageOffset + rowsReturned : null;
+  // Advance by RAW rows consumed (collapsed twins count), never by rows shown: `total` and `offset`
+  // index raw records, so advancing by the deduplicated count would repeat rows on the next page.
+  const rawConsumed = res.page_consumed ?? rowsReturned;
+  const hasMore = !res.degraded && res.total > pageOffset + rawConsumed;
+  const nextOffset = hasMore ? pageOffset + rawConsumed : null;
   const incomplete = hasMore
-    ? `returned records ${pageOffset + 1}-${pageOffset + rowsReturned} of ${res.total} matching; call again with offset=${nextOffset} for the next page, or narrow the filters, before saying this is the full list`
+    ? `returned records ${pageOffset + 1}-${pageOffset + rawConsumed} of ${res.total} matching; call again with offset=${nextOffset} for the next page, or narrow the filters, before saying this is the full list`
     : undefined;
   const result: ExpiringContractsToolResult = {
     queried,
