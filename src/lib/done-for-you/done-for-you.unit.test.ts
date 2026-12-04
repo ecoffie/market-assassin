@@ -1,0 +1,186 @@
+/**
+ * Done-for-you assemblers: each turns canned tool output into a valid DocModel, and a failed tool reads
+ * "Not available", never 0 or an empty list presented as fact.
+ */
+import { describe, expect, it } from 'vitest';
+import { validateDocModel } from '@/lib/documents/validate';
+import { renderDocument } from '@/lib/documents';
+import type { DocModel } from '@/lib/documents/model';
+import { docToText, type ToolCaller, type ToolOutcome } from './common';
+import { assembleBidList, whyThisFits } from './bid-list';
+import { assembleBidPackage } from './bid-package';
+import { assembleCapabilityStatement } from './capability';
+import { assembleBuyerList, tallyBuyers } from './buyers';
+
+const fail: ToolOutcome = { ok: false, error: 'boom' };
+function caller(map: Record<string, ToolOutcome | ((args: Record<string, unknown>) => ToolOutcome)>) {
+  const calls: Array<{ name: string; args: Record<string, unknown> }> = [];
+  const fn: ToolCaller = async (name, args) => {
+    calls.push({ name, args });
+    const v = map[name];
+    if (!v) return fail;
+    return typeof v === 'function' ? v(args) : v;
+  };
+  return { fn, calls };
+}
+const ok = (result: Record<string, unknown>): ToolOutcome => ({ ok: true, result });
+
+function expectValid(model: DocModel) {
+  const v = validateDocModel(model);
+  expect(v.ok ? [] : v.issues).toEqual([]);
+}
+/** No statement may turn a failure into a zero. */
+function expectNoFabricatedZero(model: DocModel) {
+  const text = docToText(model);
+  expect(text).not.toMatch(/\$0\b|: 0\b|\b0 (?:open|contracts|notices|contacts)\b/);
+}
+
+const openItem = (i: number, extra: Record<string, unknown> = {}) => ({
+  title: `Janitorial services ${i}`, buyer: 'VETERANS AFFAIRS, DEPARTMENT OF', sub_agency: 'VETERANS AFFAIRS, DEPARTMENT OF',
+  response_deadline: '2026-12-15T17:00:00Z', set_aside: 'Total Small Business Set-Aside', notice_id: `n${i}`,
+  solicitation_number: `36C2482${i}`, sam_url: `https://sam.gov/opp/n${i}/view`, why_this_matched: 'Matched “janitorial” in the title',
+  evidence_class: i === 3 ? 'DIRECT_MATCH' : 'RELATED_MARKET_CANDIDATE', ...extra,
+});
+const findResult = (open: Record<string, unknown>[], back: Record<string, unknown>[] = [], soon: Record<string, unknown>[] = []) => ok({
+  horizons: {
+    open_now: { status: open.length ? 'grounded' : 'empty', matched_count: open.length ? 42 : 0, items: open },
+    coming_back: { status: back.length ? 'grounded' : 'empty', matched_count: back.length, items: back },
+    coming_soon: { status: soon.length ? 'grounded' : 'empty', matched_count: soon.length, items: soon },
+  },
+});
+
+describe('weekly bid list', () => {
+  it('builds the top 5 with SAM links, direct matches first, and a coming-back table', async () => {
+    const back = [{ title: 'Custodial', buyer: 'VHA', incumbent_name: 'Acme Clean LLC', current_end: '2027-03-31', value_label: '$1.2M', piid: 'P1', source_url: 'https://www.usaspending.gov/award/X' }];
+    const { fn, calls } = caller({ find_opportunities: findResult([1, 2, 3, 4, 5, 6, 7].map((i) => openItem(i)), back) });
+    const { model } = await assembleBidList({ sells: 'janitorial', state: 'FL', setAside: 'SDVOSB' }, fn);
+    expectValid(model);
+    expect(calls[0].args).toMatchObject({ query: 'janitorial', location: 'FL', set_aside: 'SDVOSB' });
+    const text = docToText(model);
+    expect(text.indexOf('Janitorial services 3')).toBeLessThan(text.indexOf('Janitorial services 1'));
+    expect(text).not.toContain('Janitorial services 6');
+    expect(text).toContain('https://sam.gov/opp/n1/view');
+    expect(text).toContain('Acme Clean LLC');
+    expect(model.sources.filter((s) => s.kind === 'sam_notice')).toHaveLength(5);
+  });
+  it('why-this-fits uses only returned fields', () => {
+    expect(whyThisFits(openItem(1))).toBe('Matched “janitorial” in the title. Responses are due Dec 15, 2026, and the notice lists the set-aside as Total Small Business Set-Aside.');
+  });
+  it('a failed search reads Not available, never an empty market', async () => {
+    const { fn } = caller({});
+    const { model, warnings } = await assembleBidList({ sells: 'janitorial' }, fn);
+    expectValid(model);
+    expectNoFabricatedZero(model);
+    expect(docToText(model)).toMatch(/Not available/);
+    expect(warnings.join(' ')).toMatch(/boom/);
+  });
+  it('an empty search says no match, not "0 opportunities"', async () => {
+    const { fn } = caller({ find_opportunities: findResult([]) });
+    const { model } = await assembleBidList({ sells: 'zzz' }, fn);
+    expectValid(model);
+    expectNoFabricatedZero(model);
+    expect(docToText(model)).toMatch(/not proof the market is empty/);
+  });
+});
+
+describe('bid / no-bid package', () => {
+  const lookup = ok({ items: [{ kind: 'RESOLVED_SOLICITATION', notice_id: 'abc123', title: 'HVAC maintenance', identifiers: ['W912-26-R-0001'], buyer: 'Army', response_deadline: '2027-01-10', status: 'OPEN', naics: '238220' }] });
+  const framework = ok({ framework: { gates: [{ id: 'g1', question: 'Can you meet the set-aside?', help: 'Check SAM.' }], factors: [{ id: 'f1', label: 'Price', positive: 'Know the price', neutral: 'Some idea', negative: 'Guessing' }], thresholds: { pursue: 'score ≥ 70', watch: 'score 40–69', skip: 'score < 40', no_bid: 'any gate failed' } }, decision: null });
+  it('chains lookup → incumbent + matrix + framework and never scores', async () => {
+    const { fn, calls } = caller({
+      lookup_solicitation: lookup,
+      get_solicitation_incumbent: ok({ notice: { set_aside: 'SDVOSB', ui_link: 'https://sam.gov/opp/abc123/view' }, incumbent: { recipientName: 'Delta Corp', awardId: 'W1', obligated: 2_500_000, ceiling: 0, ceilingSource: 'not_reported', matchConfidence: 'high' }, _meta: { incumbent_finding: 'identified' } }),
+      extract_compliance_matrix: ok({ requirements: [{ requirement: 'Submit a 10-page technical volume', section: 'L.3' }], interpretations: [], _meta: { extraction_completeness: 'partial' } }),
+      evaluate_bid_decision: framework,
+    });
+    const { model } = await assembleBidPackage({ solicitation: 'W912-26-R-0001' }, fn);
+    expectValid(model);
+    expect(calls.map((c) => c.name).sort()).toEqual(['evaluate_bid_decision', 'extract_compliance_matrix', 'get_solicitation_incumbent', 'lookup_solicitation']);
+    expect(calls.find((c) => c.name === 'evaluate_bid_decision')!.args).toEqual({});
+    const text = docToText(model);
+    expect(text).toContain('Likely incumbent: Delta Corp');
+    expect(text).toContain('Ceiling (all options): Not available'); // not_reported ≠ $0
+    expect(text).toContain('[ ] Submit a 10-page technical volume');
+    expect(text).toContain('Can you meet the set-aside?');
+    expect(text).not.toMatch(/score: \d|Recommendation: (pursue|skip)/i);
+    const docx = await renderDocument(model, 'docx');
+    expect(docx.ok && docx.bytes.length > 1000).toBe(true);
+  });
+  it('failures render Not available and never claim there is no incumbent', async () => {
+    const { fn } = caller({ lookup_solicitation: lookup });
+    const { model } = await assembleBidPackage({ solicitation: 'W912-26-R-0001' }, fn);
+    expectValid(model);
+    expectNoFabricatedZero(model);
+    const text = docToText(model);
+    expect(text).toMatch(/Not available: the incumbent lookup did not finish/);
+    expect(text).toMatch(/Not available: the requirements could not be read/);
+  });
+  it('an unfound solicitation stops with Not available', async () => {
+    const { fn, calls } = caller({ lookup_solicitation: ok({ items: [] }) });
+    const { model } = await assembleBidPackage({ solicitation: 'nope' }, fn);
+    expectValid(model);
+    expect(calls).toHaveLength(1);
+    expect(docToText(model)).toMatch(/Not available/);
+  });
+});
+
+describe('capability statement', () => {
+  const rebuilt = { schema: 'mindy.doc/1', kind: 'capability_statement', title: 'Acme Capability Statement', date: '2026-12-01', sources: [], sections: [] } as unknown as DocModel;
+  it('resolves a name through the SAM cache and passes the UEI and agency to the rebuild', async () => {
+    const { fn, calls } = caller({ lookup_sam_entity: ok({ entity: null, matches: [{ ueiSAM: 'ABCDEFGHJK12', legalBusinessName: 'Acme' }] }) });
+    const seen: unknown[] = [];
+    const { model } = await assembleCapabilityStatement({ company: 'Acme', targetAgency: 'VA' }, fn, async (u, a) => { seen.push(u, a); return { ok: true, files: [], notes: { history: null, tailored: true, kept: [], dropped: [], pastPerformance: [], facts: [], before: null, wontDo: [], certificationRecords: [] }, model: rebuilt }; });
+    expect(calls[0]).toEqual({ name: 'lookup_sam_entity', args: { name: 'Acme', limit: 5 } });
+    expect(seen).toEqual(['ABCDEFGHJK12', 'VA']);
+    expect(model).toBe(rebuilt);
+  });
+  it('a UEI skips the name lookup; a failed rebuild reads Not available', async () => {
+    const { fn, calls } = caller({});
+    const { model } = await assembleCapabilityStatement({ company: 'abcdefghjk12' }, fn, async () => ({ ok: false, error: 'entity_not_found', note: 'No SAM registration was found for that UEI.' }));
+    expect(calls).toHaveLength(0);
+    expectValid(model);
+    expect(docToText(model)).toContain('Not available: No SAM registration was found for that UEI.');
+  });
+  it('a failed name lookup reads Not available', async () => {
+    const { fn } = caller({});
+    const { model } = await assembleCapabilityStatement({ company: 'Acme' }, fn, async () => { throw new Error('should not run'); });
+    expectValid(model);
+    expect(docToText(model)).toMatch(/Not available: the company lookup did not finish/);
+  });
+});
+
+describe('buyer target list', () => {
+  const find = findResult(
+    [openItem(1), openItem(2), openItem(3, { buyer: 'DEPT OF DEFENSE' })],
+    [{ buyer: 'Veterans Health Administration', total_obligation: 1_000_000 }],
+    [{ buyer: 'Department of Veterans Affairs' }],
+  );
+  it('ranks buyers by returned rows and merges name variants', () => {
+    const t = tallyBuyers((find as { result: { horizons: Record<string, unknown> } }).result.horizons);
+    expect(t[0]).toMatchObject({ open: 2, soon: 1 });
+    expect(t.find((x) => x.name === 'Veterans Health Administration')).toMatchObject({ back: 1, backValue: 1_000_000 });
+  });
+  it('builds spend + contacts for the top 3; failures read Not available, never 0', async () => {
+    const { fn, calls } = caller({
+      find_opportunities: find,
+      get_agency_spending_detail: (a) => (String(a.agency).includes('DEFENSE') ? fail : ok({ fiscal_year: 2025, total_obligated: 5e9, set_aside_share: 21.4, recipient_small_business_share: null, sub_agencies: [] })),
+      search_federal_contacts: (a) => (String(a.agency).includes('DEFENSE') ? fail : ok({ contacts: [{ contact_fullname: 'Pat Lee', role_category_label: 'Contracting Officer', contact_email: 'pat@va.gov' }] })),
+    });
+    const { model } = await assembleBuyerList({ sells: 'janitorial' }, fn);
+    expectValid(model);
+    expectNoFabricatedZero(model);
+    expect(calls.filter((c) => c.name === 'get_agency_spending_detail')).toHaveLength(3);
+    const text = docToText(model);
+    expect(text).toContain('Dollars set aside for small businesses: 21.4%');
+    expect(text).toContain('Dollars won by small businesses: Not available');
+    expect(text).toContain('Pat Lee');
+    expect(text).toMatch(/Spending: Not available/);
+    expect(text).toMatch(/Contacts: Not available/);
+  });
+  it('a failed search reads Not available', async () => {
+    const { fn } = caller({});
+    const { model } = await assembleBuyerList({ sells: 'x' }, fn);
+    expectValid(model);
+    expect(docToText(model)).toMatch(/Not available/);
+  });
+});
