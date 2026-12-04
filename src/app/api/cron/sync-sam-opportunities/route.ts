@@ -21,7 +21,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { getAllDistinctSAMKeys } from '@/lib/sam/utils';
+import { SamKeyWalker, isKeyUnusableStatus } from '@/lib/sam/key-health';
 // Opportunity DNA — compute + persist the genome on ingest so NEW opps carry their strand keys the
 // moment they land (the backfill covers the existing corpus; this keeps every new row fresh). Uses
 // the SAME computeGenome() + genomeKeys() as the map decorate + backfill — one source of truth, no
@@ -33,6 +33,25 @@ import { isRepeatBuyer } from '@/lib/opportunities/repeat-buyer';
 import { dodaacFromSolicitation } from '@/lib/opportunities/early-signal-pins';
 import { loadDodaacEarlySignal } from '@/lib/gov-contacts/dodaac-directory';
 import { upsertInChunks, staleCleanupOrFilters, staleCleanupMode } from '@/lib/sam/sync-upsert';
+import { reportCronOutcome, type CronOutcome } from '@/lib/cron-self-report';
+import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
+
+/**
+ * The dispatcher records `dispatched` with a null http_status at 12s and then
+ * stops listening. These are the cron_jobs rows. `recovery` is a watchdog
+ * fetch, not one of those rows — reporting it would write the wrong job.
+ */
+const SAM_CRON_JOB: Record<string, string> = {
+  full: 'sync-sam-opportunities-full',
+  delta: 'sync-sam-opportunities-delta',
+  resume: 'sync-sam-opportunities-resume',
+};
+
+async function reportSam(requestedType: string, outcome: CronOutcome, message?: string): Promise<void> {
+  const job = SAM_CRON_JOB[requestedType];
+  if (!job) return;
+  await reportCronOutcome(job, outcome, message).catch(() => {});
+}
 
 // The DoDAAC early-signal band map, loaded ONCE per sync run (an async precomputed lookup — same as
 // the map decorate). mapToDbRecord stays a pure sync fn by reading this run-scoped closure rather
@@ -65,21 +84,11 @@ export const maxDuration = 300;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
 const SAM_API_BASE = 'https://api.sam.gov/opportunities/v2';
 
-// All distinct SAM keys for 429 fail-over. SAM.gov throttles at 1,000/day PER
-// KEY; with N keys we try the next one when the current is "Message throttled
-// out", turning a daily outage into a non-event. `samKeyIndex` advances on 429.
-const SAM_KEYS = getAllDistinctSAMKeys();
-let samKeyIndex = 0;
-function currentSamKey(): string {
-  return SAM_KEYS[samKeyIndex] || '';
-}
-/** Advance to the next key after a 429. Returns false if no keys remain to try. */
-function advanceSamKey(): boolean {
-  if (samKeyIndex >= SAM_KEYS.length - 1) return false;
-  samKeyIndex++;
-  console.warn(`[SAM sync] key ${samKeyIndex} throttled → failing over to key ${samKeyIndex + 1}/${SAM_KEYS.length}`);
-  return true;
-}
+// Key fail-over. SAM.gov throttles at 1,000/day PER KEY (429), and REJECTS an expired/invalid key (401/403).
+// 2026-11-25: production SAM_API_KEY and SAM_API_KEY_2 returned 401; fail-over ran only on 429, so the sync died on
+// _2 and never reached the live _3 — no opportunity was written for ~21 hours. Now ANY unusable status moves to the
+// next key; a rejected key is remembered for the process (key-health.ts), and logs name the slot, never the value.
+const samKeys = new SamKeyWalker();
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let _supabase: any = null;
@@ -222,7 +231,7 @@ async function fetchOpportunitiesPage(
 
   const buildUrl = () => {
     const params = new URLSearchParams({
-      api_key: currentSamKey(),
+      api_key: samKeys.current(),
       limit: String(limit),
       offset: String(page), // SAM reads this as a page index — see the note above
 
@@ -232,40 +241,32 @@ async function fetchOpportunitiesPage(
     return `${SAM_API_BASE}/search?${params.toString()}`;
   };
 
-  // Use retry wrapper with 90-second timeout per request. On a 429 (quota
-  // throttle) we fail over to the NEXT key before retrying — a throttled key
-  // never recovers same-day, so retrying it is pointless; the next key may have
-  // quota left. If all keys are throttled, the error propagates (resumable).
+  // Use retry wrapper with 90-second timeout per request. On an unusable key (429 throttled, 401/403 rejected) we
+  // fail over to the NEXT key before retrying. If every key is unusable, the error propagates (resumable) and names
+  // the slots.
   return fetchWithRetry(async () => {
-    const response = await fetch(buildUrl(), {
-      headers: { 'Accept': 'application/json' },
-      signal: AbortSignal.timeout(90000), // 90 seconds
-    });
-
-    if (!response.ok) {
+    if (!samKeys.current()) throw new Error(samKeys.message(0));
+    // Walk the keys while SAM says the KEY is unusable (401/403 rejected, 429 throttled); any other error is the
+    // request's, not the key's, and goes to the retry/backoff wrapper.
+    for (;;) {
+      const response = await fetch(buildUrl(), {
+        headers: { 'Accept': 'application/json' },
+        signal: AbortSignal.timeout(90000), // 90 seconds
+      });
+      if (response.ok) {
+        const data = await response.json();
+        return {
+          opportunities: data.opportunitiesData || [],
+          total: data.totalRecords || 0,
+        };
+      }
       const errorText = await response.text().catch(() => 'Unknown error');
-      if (response.status === 429 && advanceSamKey()) {
-        // Retry immediately with the next key (don't count the throttle as a
-        // backoff-worthy transient — it's a hard per-key daily cap).
-        const retry = await fetch(buildUrl(), {
-          headers: { 'Accept': 'application/json' },
-          signal: AbortSignal.timeout(90000),
-        });
-        if (retry.ok) {
-          const d = await retry.json();
-          return { opportunities: d.opportunitiesData || [], total: d.totalRecords || 0 };
-        }
-        const retryErr = await retry.text().catch(() => 'Unknown error');
-        throw new Error(`SAM.gov API error: ${retry.status} - ${retryErr.substring(0, 200)}`);
+      if (isKeyUnusableStatus(response.status)) {
+        if (samKeys.fail(response.status, errorText)) continue;
+        throw new Error(samKeys.message(response.status));
       }
       throw new Error(`SAM.gov API error: ${response.status} - ${errorText.substring(0, 200)}`);
     }
-
-    const data = await response.json();
-    return {
-      opportunities: data.opportunitiesData || [],
-      total: data.totalRecords || 0,
-    };
   }, 3, 5000); // 3 retries, starting at 5 second delay
 }
 
@@ -422,18 +423,20 @@ export async function GET(request: NextRequest) {
 
   // Auth: password or cron secret
   const isAuthorized = password === ADMIN_PASSWORD ||
-    cronSecret === process.env.CRON_SECRET;
+    hasValidCronSecret(request);
 
   if (!isAuthorized) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  if (SAM_KEYS.length === 0) {
+  if (samKeys.size === 0) {
+    if (!dryRun) await reportSam(syncTypeParam, 'error', 'No SAM API keys configured');
     return NextResponse.json({ error: 'No SAM API keys configured (SAM_API_KEY / SAM_API_KEY_1..N / SAM_API_KEY_BACKUP)' }, { status: 500 });
   }
   // Start each run from the first key so keys whose quota has reset get re-tried
   // (the module-level index can otherwise stay advanced across warm invocations).
-  samKeyIndex = 0;
+  // A key SAM rejected (401/403) stays skipped (key-health.ts); a throttled one is re-tried next run.
+  samKeys.reset();
 
   const startTime = Date.now();
   const maxRecords = limitParam ? parseInt(limitParam) : 50000;
@@ -658,6 +661,14 @@ export async function GET(request: NextRequest) {
 
     console.log(`[sync-sam] ${finalStatus}: ${totalFetched} fetched, ${newRecords + updatedRecords} upserted, ${apiCallsMade} API calls, ${duration}s`);
 
+    // The dispatcher already closed this connection if the run passed 12s.
+    // Without this write the latest cron_job_runs row stays `dispatched`.
+    if (!dryRun) {
+      const outcome: CronOutcome =
+        isFullSuccess && errors.length === 0 ? 'success' : totalFetched > 0 ? 'partial' : 'error';
+      await reportSam(syncTypeParam, outcome, errors[0]);
+    }
+
     // STALE RECORD CLEANUP: Only run after successful FULL sync
     // This prevents SAM.gov outages from accidentally hiding valid opportunities
     let staleRecordsMarked = 0;
@@ -828,18 +839,23 @@ export async function GET(request: NextRequest) {
     const msg = err instanceof Error ? err.message : String(err);
     const isUpstreamTransient = /SAM\.gov API error:\s*(502|503|504)\b|no healthy upstream/i.test(msg);
     if (isUpstreamTransient && totalFetched === 0) {
-      console.warn('[sync-sam] soft-skip: transient SAM.gov upstream error —', msg);
+      // A 200 here was recorded as success: the dispatcher is still listening
+      // when the first page fails fast, and it is not listening when the run
+      // is long. Either way a zero-row upstream failure is not a completed sync.
+      console.warn('[sync-sam] upstream unavailable —', msg);
+      if (!dryRun) await reportSam(syncTypeParam, 'error', msg);
       return NextResponse.json({
-        success: true, // dispatcher/watchdog treat as OK; this is SAM.gov being down, not us
+        success: false,
         skipped: true,
         syncType,
-        note: 'SAM.gov upstream unavailable (transient) — will retry next run',
+        note: 'SAM.gov upstream unavailable — not a successful ingest',
         error: msg,
         stats: { totalFetched, apiCallsMade, durationSeconds: duration, lastSuccessfulPage },
         resumable: true,
-      }, { status: 200 });
+      }, { status: 503 });
     }
 
+    if (!dryRun) await reportSam(syncTypeParam, totalFetched > 0 ? 'partial' : 'error', msg);
     return NextResponse.json({
       success: false,
       syncType,

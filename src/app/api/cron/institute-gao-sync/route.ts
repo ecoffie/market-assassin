@@ -17,13 +17,30 @@
  * Failure modes report as THEMSELVES — never as a quiet upstream.
  */
 import { NextRequest, NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import {
   fetchGaoReports,
   ingestInstituteDocument,
   reconcileUnresolvedGaoAgencies,
 } from '@/lib/institute/sources';
-import { deriveFromInstituteSource } from '@/lib/strategic-intel/derive';
+import { deriveAcquiredPainPoint, deriveFromInstituteSource } from '@/lib/strategic-intel/derive';
+import {
+  ACQUISITION_NEW_ROW_CAP,
+  ACQUISITION_PAGE_CAP,
+  annotateGaoRssDocument,
+  capNewAcquisition,
+  collectOpenRecommendations,
+  fetchTextSource,
+  laneFromFetch,
+  OVERSIGHT_FEDERAL_REPORTS_URL,
+  parseOversightFederalReports,
+  toInstituteDocument,
+  type AcquisitionLane,
+  type OpenRecommendationWalk,
+} from '@/lib/institute/acquired-pain-points';
+import { resolveOversightStatedAgency } from '@/lib/institute/oig-stated-agency';
+import { reportCronOutcome } from '@/lib/cron-self-report';
+import { gaoLaneCounts, gaoRssLaneComplete, decideGaoRunOutcome, GaoRunIssues } from '@/lib/institute/gao-run-outcome';
 import {
   GAO_SOURCE_KEY,
   measureGaoHeldPopulation,
@@ -36,6 +53,7 @@ import { encodeGaoClocks, classifyGaoFreshness, type GaoClocks } from '@/lib/ins
 import { sendOpsAlert } from '@/lib/ops-alert';
 import { shouldSendAlert, fingerprint } from '@/lib/ops-alert-dedup';
 import CODES from '@/data/agency-toptier-codes.json';
+import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -54,16 +72,50 @@ async function dispatchAlerts(db: ReturnType<typeof sb>, alerts: GaoAlertCandida
     await sendOpsAlert({
       subject: a.subject,
       html: a.bodyLines.map((l) => `<p>${l}</p>`).join(''),
+      dedupe: { key: `institute_gao:${a.kind}`, fingerprint: fp },
     });
     fired.push(a.kind);
   }
   return fired;
 }
 
+async function lookupHeldIgIds(
+  db: SupabaseClient,
+  numbers: string[],
+): Promise<{ ids: Set<string>; error: string | null }> {
+  if (numbers.length === 0) return { ids: new Set(), error: null };
+  const { data, error } = await db.from('institute_sources')
+    .select('document_number')
+    .eq('source_type', 'ig_report')
+    .in('document_number', numbers)
+    .limit(numbers.length);
+  if (error) return { ids: new Set(), error: error.message };
+  return { ids: new Set((data ?? []).map((row) => row.document_number)), error: null };
+}
+
+function acquisitionSummary(lanes: AcquisitionLane[], openRecs: OpenRecommendationWalk) {
+  return {
+    cap: ACQUISITION_NEW_ROW_CAP,
+    pageCap: ACQUISITION_PAGE_CAP,
+    openRecommendations: {
+      pagesFetched: openRecs.pagesFetched,
+      stop: openRecs.stop,
+    },
+    lanes: lanes.map((lane) => ({
+      name: lane.name,
+      ok: lane.ok,
+      httpStatus: lane.httpStatus,
+      error: lane.error,
+      documents: lane.documents.length,
+      painPointCandidates: lane.documents.filter((doc) => doc.statesProblem).length,
+    })),
+  };
+}
+
 export async function GET(request: NextRequest) {
-  const isVercelCron = request.headers.get('x-vercel-cron') === '1';
+  const isVercelCron = hasValidCronSecret(request);
   const authHeader = request.headers.get('authorization');
-  const hasSecret = Boolean(process.env.CRON_SECRET) && authHeader === `Bearer ${process.env.CRON_SECRET}`;
+  const hasSecret = Boolean(process.env.CRON_SECRET) && hasValidCronSecret(request);
   const { searchParams } = new URL(request.url);
   const hasPassword = Boolean(process.env.ADMIN_PASSWORD)
     && searchParams.get('password') === process.env.ADMIN_PASSWORD;
@@ -106,6 +158,9 @@ export async function GET(request: NextRequest) {
     } catch (stampErr) {
       console.error('[institute-gao-sync] stamp after poll failure:', stampErr);
     }
+    if (mode !== 'preview') {
+      await reportCronOutcome('institute-gao-sync', 'error', `source_fetch_failed: ${message}`);
+    }
     return NextResponse.json({
       success: false, pollOk: false, status: 'ingest_broken',
       reason: 'source_fetch_failed', error: message,
@@ -141,6 +196,9 @@ export async function GET(request: NextRequest) {
     } catch (stampErr) {
       console.error('[institute-gao-sync] stamp after empty feed:', stampErr);
     }
+    if (mode !== 'preview') {
+      await reportCronOutcome('institute-gao-sync', 'error', 'feed_parsed_zero_documents');
+    }
     return NextResponse.json({
       success: false, pollOk: true, feedMalformed: true, status: 'ingest_broken',
       reason: 'feed_parsed_zero_documents',
@@ -150,26 +208,56 @@ export async function GET(request: NextRequest) {
     }, { status: 502 });
   }
 
+  // Open recommendations walk newest-first and stop at the first fully held
+  // page, the row cap, or the page cap. Federal reports stay on page 0.
+  // A non-2xx or an empty parse is a down source, not "0 new rows".
+  const openRecs = await collectOpenRecommendations({
+    heldIds: (numbers) => lookupHeldIgIds(db, numbers),
+  });
+  const federalFetched = await fetchTextSource(OVERSIGHT_FEDERAL_REPORTS_URL);
+  const federalLane = laneFromFetch('oversight_federal_reports', federalFetched, parseOversightFederalReports);
+  const openLane: AcquisitionLane = {
+    name: 'oversight_open_recommendations',
+    ok: openRecs.stop !== 'source_down',
+    httpStatus: openRecs.httpStatus,
+    error: openRecs.stop === 'source_down' ? openRecs.error : null,
+    documents: openRecs.documents,
+  };
+  const oversight = [openLane, federalLane];
+  const sourceDown = oversight.filter((lane) => !lane.ok);
+
   // Watermark comes ONLY from documents we actually parsed — never Mindy time.
   const sourceWatermark = docs.map((d) => d.publicationDate).filter(Boolean).sort().at(-1) ?? null;
 
   if (mode === 'preview') {
     return NextResponse.json({
-      success: true, mode, pollOk: true, documentsSeen: docs.length, sourceWatermark,
-      note: 'preview — nothing written',
-    });
+      success: sourceDown.length === 0,
+      mode, pollOk: true, documentsSeen: docs.length, sourceWatermark,
+      acquisition: acquisitionSummary(oversight, openRecs),
+      note: sourceDown.length === 0
+        ? 'preview — nothing written'
+        : 'preview — a source is down, nothing written. This is not "0 new rows".',
+    }, { status: sourceDown.length ? 502 : 200 });
   }
 
   // ── 2. INSTITUTE INGEST + 3. DERIVATION ─────────────────────────────────
   let evidenceInserted = 0, alreadyHeld = 0, resolved = 0, unresolved = 0;
   let painPointsCreated = 0, evidenceOnly = 0, blocked = 0, failed = 0;
-  let processed = 0, partial = false;
+  let processed = 0, partial = false, reconcileFailed = 0;
+  // Every incomplete-run cause is recorded with its first messages — the reason
+  // lands in cron_job_runs.error and the derived_pipeline_failure alert body.
+  const issues = new GaoRunIssues();
+  for (const lane of sourceDown) issues.add('source_down', `${lane.name}: ${lane.error ?? 'down'}`);
 
   for (const doc of docs) {
-    if (Date.now() - started > budgetMs) { partial = true; break; }
+    if (Date.now() - started > budgetMs) {
+      partial = true;
+      issues.add('budget', `GAO RSS cut at ${processed}/${docs.length} after ${budgetMs}ms budget`);
+      break;
+    }
     processed++;
-    const ing = await ingestInstituteDocument(db, doc, names);
-    if (ing.error) { failed++; continue; }
+    const ing = await ingestInstituteDocument(db, annotateGaoRssDocument(doc), names);
+    if (ing.error) { failed++; issues.add('ingest_failed', `${doc.documentNumber}: ${ing.error}`); continue; }
     if (ing.inserted) evidenceInserted++; else alreadyHeld++;
     if (ing.resolution.resolved) resolved++; else unresolved++;
 
@@ -181,14 +269,20 @@ export async function GET(request: NextRequest) {
       resolution: ing.resolution,
     });
     if (der.outcome === 'pain_point_created') painPointsCreated++;
-    else if (der.outcome === 'blocked_history_unavailable') blocked++;
+    else if (der.outcome === 'blocked_history_unavailable') {
+      blocked++;
+      issues.add('blocked', `${doc.documentNumber}: ${der.outcome}`);
+    }
     else if (der.outcome.startsWith('evidence_only')) evidenceOnly++;
   }
 
   // ── 3b. Reconcile previously-unresolved held rows (phrase-map improvements) ─
   let reconcile = null;
   try {
-    reconcile = await reconcileUnresolvedGaoAgencies(db, names);
+    // Shares the run budget: a bounded, paged pass that never starves the IG lane
+    // by rewriting unchanged rows. A budget cut is an incomplete run (partial).
+    reconcile = await reconcileUnresolvedGaoAgencies(db, names, { deadlineMs: started + budgetMs });
+    if (reconcile.budgetExhausted) partial = true;
     // Derive for newly resolved rows.
     for (const d of reconcile.details) {
       if (!d.canonicalAgency) continue;
@@ -199,6 +293,8 @@ export async function GET(request: NextRequest) {
         .maybeSingle();
       if (rowErr) {
         console.error('[institute-gao-sync] reconcile row read failed:', rowErr.message);
+        reconcileFailed++;
+        issues.add('reconcile_failed', `row read ${d.documentNumber}: ${rowErr.message}`);
         continue;
       }
       if (!row?.canonical_agency) continue;
@@ -222,8 +318,67 @@ export async function GET(request: NextRequest) {
       if (der.outcome === 'pain_point_created') painPointsCreated++;
     }
   } catch (recErr) {
+    // A reconcile exception is a FAILURE, not "blocked history" — counted and
+    // reported as itself so blockedNoHistory keeps meaning what it says.
     console.error('[institute-gao-sync] reconcile failed:', recErr);
-    blocked++;
+    reconcileFailed++;
+    issues.add('reconcile_failed', recErr instanceof Error ? recErr.message : String(recErr));
+  }
+
+  // GAO lane snapshot BEFORE the IG lane touches the shared counters (see gaoRssLaneComplete).
+  const gaoLaneClean = gaoRssLaneComplete({ partial, failed, blocked, reconcileFailed });
+  const gaoCounts = gaoLaneCounts({ seen: docs.length, processed, inserted: evidenceInserted, held: alreadyHeld, failed });
+
+  // ── 3c. IG open recommendations + federal reports (additive, capped) ────
+  // Open-recommendation documents are already the new rows inside the cap.
+  // Federal page 0 uses whatever room is left. Neither path updates or deletes.
+  let igInserted = 0;
+  let igHeldSkipped = openRecs.heldSkipped;
+  let igDeferred = openRecs.deferredOverCap;
+  const igCandidates = [...openRecs.documents];
+  if (federalLane.ok && federalLane.documents.length > 0) {
+    const lookup = await lookupHeldIgIds(db, federalLane.documents.map((doc) => doc.documentNumber));
+    if (lookup.error) {
+      failed++;
+      issues.add('held_lookup_failed', lookup.error);
+      console.error('[institute-gao-sync] held IG id read failed:', lookup.error);
+    } else {
+      const room = ACQUISITION_NEW_ROW_CAP - igCandidates.length;
+      const batch = capNewAcquisition(federalLane.documents, lookup.ids, Math.max(0, room));
+      igHeldSkipped += batch.heldSkipped;
+      igDeferred += batch.deferredOverCap;
+      igCandidates.push(...batch.selected);
+    }
+  }
+  let igProcessed = 0;
+  for (const doc of igCandidates) {
+    if (Date.now() - started > budgetMs) {
+      partial = true;
+      issues.add('budget', `IG lane cut at ${igProcessed}/${igCandidates.length} after ${budgetMs}ms budget`);
+      break;
+    }
+    igProcessed++;
+    const resolution = resolveOversightStatedAgency(doc.agencyAsStated);
+    const ing = await ingestInstituteDocument(db, toInstituteDocument(doc), names, {
+      agencyResolution: resolution,
+    });
+    if (ing.error) { failed++; issues.add('ingest_failed', `${doc.documentNumber}: ${ing.error}`); continue; }
+    if (ing.inserted) { evidenceInserted++; igInserted++; }
+    else alreadyHeld++;
+    if (!doc.statesProblem || !doc.problem) continue;
+    const der = await deriveAcquiredPainPoint(db, {
+      instituteSourceId: ing.instituteSourceId,
+      documentNumber: doc.documentNumber,
+      problem: doc.problem,
+      url: doc.url,
+      resolution,
+      sourceKind: 'ig_report',
+    });
+    if (der.outcome === 'pain_point_created') painPointsCreated++;
+    else if (der.outcome === 'blocked_history_unavailable' || der.outcome === 'blocked_legacy_gao_reinjection') {
+      blocked++;
+      issues.add('blocked', `${doc.documentNumber}: ${der.outcome}`);
+    }
   }
 
   // ── 4. FIVE CLOCKS on data_source_instances ─────────────────────────────
@@ -231,7 +386,24 @@ export async function GET(request: NextRequest) {
   const resolutionRate = await measureGaoResolutionRate(db);
   const dataAdvanced = evidenceInserted > 0 || painPointsCreated > 0
     || (reconcile?.newlyResolved ?? 0) > 0;
-  const verifiedComplete = !partial && failed === 0 && blocked === 0;
+  const freshness = classifyGaoFreshness({
+    clocks: {
+      lastPoll: pollAt,
+      lastSourceAdvance: sourceWatermark,
+      lastIntelligenceChange: null,
+    },
+    now: pollAt,
+  });
+  // ONE decision drives verifiedComplete, the cron outcome, `success`, `status` and
+  // the HTTP status — a budget-cut (partial) run can no longer self-report success.
+  const decision = decideGaoRunOutcome({
+    partial, failed, blocked, reconcileFailed,
+    sourceDown: sourceDown.length,
+    evidenceInserted,
+    freshnessStatus: freshness.status,
+  });
+  const { verifiedComplete } = decision;
+  const reason = issues.summary();
 
   const extraAlerts: GaoAlertCandidate[] = [];
   const withoutHeld = sourceAdvanceWithoutHeldAlert({
@@ -254,6 +426,7 @@ export async function GET(request: NextRequest) {
       heldPopulation,
       resolutionRate,
       priorResolutionRate,
+      incompleteReason: reason,
     }, extraAlerts);
     sourceState = stamped.sourceState;
     alertsFired = await dispatchAlerts(db, stamped.alerts);
@@ -273,7 +446,8 @@ export async function GET(request: NextRequest) {
     };
     const { data: srcRow } = await db.from('data_sources')
       .select('notes').eq('key', GAO_SOURCE_KEY).maybeSingle();
-    if (verifiedComplete) {
+    // The GAO freshness clock follows the GAO lane, not the oversight.gov lanes (gaoRssLaneComplete).
+    if (gaoLaneClean) {
       const notes = encodeGaoClocks((srcRow?.notes as string) ?? null, clocks);
       await db.from('data_sources')
         .update({ last_built: pollAt.slice(0, 10), notes })
@@ -283,24 +457,25 @@ export async function GET(request: NextRequest) {
     console.error('[institute-gao-sync] notes compat mirror failed:', compatErr);
   }
 
-  const freshness = classifyGaoFreshness({
-    clocks: {
-      lastPoll: pollAt,
-      lastSourceAdvance: sourceWatermark,
-      lastIntelligenceChange: null,
-    },
-    now: pollAt,
-  });
-  const status = failed > 0 || blocked > 0 ? 'degraded'
-    : evidenceInserted === 0 ? (freshness.status === 'upstream_quiet' ? 'upstream_quiet' : 'no_new_evidence')
-    : 'advanced';
+  // The note always carries the GAO lane's own counts, so a stalled GAO ingest is visible even when the run's listed
+  // issues are only the oversight.gov lanes.
+  // (Rollout note, #2767: adding this prefix changed the run note's normalized text once, so the dispatcher watchdog
+  // re-notified the open institute-gao-sync incident a single time after deploy. Counts are normalized to '#', so it
+  // does not re-notify per run.)
+  await reportCronOutcome(
+    'institute-gao-sync',
+    decision.outcome,
+    [gaoCounts, reason].filter(Boolean).join('; ') || undefined,
+  );
 
   return NextResponse.json({
-    success: failed === 0 && blocked === 0,
-    mode, pollOk: true, status, partial,
-    documentsSeen: docs.length, documentsProcessed: processed,
+    success: decision.success,
+    mode, pollOk: true, status: decision.status, partial,
+    verifiedComplete,
+    reason,
+    documentsSeen: docs.length, documentsProcessed: processed, gaoLaneComplete: gaoLaneClean, gaoLane: gaoCounts,
     evidenceInserted, alreadyHeld, resolved, unresolved,
-    painPointsCreated, evidenceOnly, blockedNoHistory: blocked, failed,
+    painPointsCreated, evidenceOnly, blockedNoHistory: blocked, failed, reconcileFailed,
     reconcile,
     clocks: {
       last_poll: pollAt,
@@ -315,6 +490,12 @@ export async function GET(request: NextRequest) {
     },
     freshness,
     alertsFired,
+    acquisition: {
+      ...acquisitionSummary(oversight, openRecs),
+      igInserted,
+      igHeldSkipped,
+      igDeferred,
+    },
     elapsedMs: Date.now() - started,
-  });
+  }, { status: decision.httpStatus });
 }

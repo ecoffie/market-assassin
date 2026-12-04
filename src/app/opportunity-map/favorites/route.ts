@@ -30,7 +30,9 @@
  * NO EMOJI anywhere — every icon is an inline sized SVG (the old fire-char urgency glyph is gone; the
  * lifecycle header carries urgency in words, "N DAYS LEFT", exactly like the map card).
  */
+import { STATE_BLOCK_CSS, signedOutStateHtml } from '@/lib/design/state-block';
 import { NextResponse } from 'next/server';
+import { SUBPAGE_APP_SHELL_CSS, applyAppShell, isAppShellRequest } from '../app-shell';
 import { LOGIN_MODAL_CSS, LOGIN_MODAL_HTML, LOGIN_MODAL_JS } from '../login-modal';
 import { MAPS_HOME_PATH } from '@/lib/mindy/maps-home';
 import { ACCOUNT_MENU_CSS, ACCOUNT_MENU_HTML, ACCOUNT_MENU_JS } from '../account-menu';
@@ -112,6 +114,10 @@ const PAGE = `<!DOCTYPE html><html lang="en" class="mindy-map"><head>
   .grp.soon .gdot{background:var(--warm)}
   .grp.watch .gdot{background:var(--blue)}
   .grp.closed .gdot{background:var(--faint)}
+  .grptoggle{background:none;border:0;padding:0;cursor:pointer;font:inherit;text-align:left}
+  .grptoggle:hover .gtitle{color:var(--sub)}
+  .gchev{width:14px;height:14px;flex:none;fill:none;stroke:var(--faint);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;transition:transform .15s}
+  .gchev.open{transform:rotate(90deg)}
   .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:16px}
   /* ── The DECISION CARD (copied behavior from the map's cardHTML family) ── */
   .dcard{position:relative;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff;transition:box-shadow .16s,border-color .16s,transform .16s}
@@ -186,7 +192,7 @@ const PAGE = `<!DOCTYPE html><html lang="en" class="mindy-map"><head>
   .signin{padding:40px 20px;text-align:center;color:var(--sub)}
   .signin a{color:var(--blue);font-weight:600;text-decoration:none}
   ${ACCOUNT_MENU_CSS}
-</style><style>${LOGIN_MODAL_CSS}</style></head><body>
+</style><style>${LOGIN_MODAL_CSS}</style><style>${STATE_BLOCK_CSS}</style></head><body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
   <g id="dna-landmark"><path d="M4 8 12 4l8 4"/><line x1="4" y1="8" x2="20" y2="8"/><line x1="6" y1="11" x2="6" y2="17"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/><line x1="18" y1="11" x2="18" y2="17"/><line x1="4" y1="20" x2="20" y2="20"/></g>
   <g id="dna-check"><path d="M20 6 9 17l-5-5"/></g>
@@ -229,7 +235,7 @@ const PAGE = `<!DOCTYPE html><html lang="en" class="mindy-map"><head>
   var t=tok(), em=email(), list=document.getElementById('list');
   function h(s){ return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
   if(!t||!em){ document.getElementById('lede').style.display='none';
-    list.innerHTML='<div class="signin">Please <a href="#" onclick="return window.__mapsSignIn()">sign in</a> to see your saved opportunities.</div>'; return; }
+    list.innerHTML=${JSON.stringify(signedOutStateHtml({ title: 'Sign in to see your saved opportunities', body: 'Opportunities you save from the map are kept here.' }))}; return; }
   function hdrs(){ return {'Content-Type':'application/json','x-mi-auth-token':t,'x-user-email':em}; }
 
   // ── Behavioral analytics (mirrors opportunity-map/route.ts _track). Fire-and-forget: signed-out
@@ -456,8 +462,11 @@ const PAGE = `<!DOCTYPE html><html lang="en" class="mindy-map"><head>
     attn:{cls:'attn',title:'Needs Attention'},
     soon:{cls:'soon',title:'Closing Soon'},
     watch:{cls:'watch',title:'Watching'},
-    closed:{cls:'closed',title:'Closed'}
+    closed:{cls:'closed',title:'Closed or past due'}
   };
+  // Closed / past-due saves sit in a COLLAPSED group (owner, 2026-12-03): one click opens it.
+  var CLOSED_OPEN=false;
+  window.toggleClosedGroup=function(){ CLOSED_OPEN=!CLOSED_OPEN; render(); };
   var GROUP_ORDER=['attn','soon','watch','closed'];
 
   // Raw saved rows + the current workflow filter drive the rendered inbox.
@@ -607,6 +616,13 @@ const PAGE = `<!DOCTYPE html><html lang="en" class="mindy-map"><head>
       var b=buckets[k]; if(!b.length)return;
       b.sort(soonestFirst);
       var m=GROUP_META[k];
+      if(k==='closed'){
+        html+='<section class="grp closed" data-testid="closed-section"><button type="button" class="grphdr grptoggle" aria-expanded="'+(CLOSED_OPEN?'true':'false')+'" onclick="toggleClosedGroup()">'
+          + '<svg class="gchev'+(CLOSED_OPEN?' open':'')+'" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg><span class="gdot"></span>'
+          + '<span class="gtitle">'+h(m.title)+'</span><span class="gcount">('+b.length+')</span></button>'
+          + (CLOSED_OPEN?'<div class="grid">'+b.map(cardHTML).join('')+'</div>':'')+'</section>';
+        return;
+      }
       html+='<section class="grp '+m.cls+'"><div class="grphdr"><span class="gdot"></span>'
         + '<span class="gtitle">'+h(m.title)+'</span><span class="gcount">'+b.length+'</span></div>'
         + '<div class="grid">'+b.map(cardHTML).join('')+'</div></section>';
@@ -694,6 +710,9 @@ const PAGE = `<!DOCTYPE html><html lang="en" class="mindy-map"><head>
 ${ACCOUNT_MENU_JS}
 ${LOGIN_MODAL_HTML}${LOGIN_MODAL_JS}${'<script>'}window.__mapsSignIn=function(){var stale=false;try{stale=!!localStorage.getItem('mi_beta_email')&&!localStorage.getItem('mi_beta_auth_token');}catch(e){}var phrase=stale?'continue where you left off':'see your saved opportunities';if(typeof window.openSignInModal==='function'){window.openSignInModal(phrase,function(){location.reload();});}else{location.href='/app?next='+encodeURIComponent('/opportunity-map/favorites');}return false;};${'</script>'}</body></html>`;
 
-export async function GET() {
-  return new NextResponse(PAGE, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
+export async function GET(request?: Request) {
+  // ?shell=app — shown inside the signed-in app (/app?panel=watchlist|saved): hides only .zhead/.zrail.
+  const shell = request ? isAppShellRequest(new URL(request.url)) : false;
+  const html = shell ? applyAppShell(PAGE, SUBPAGE_APP_SHELL_CSS) : PAGE;
+  return new NextResponse(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
 }

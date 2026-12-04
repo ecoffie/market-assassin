@@ -7,6 +7,7 @@
  * charge for failures or Pro, free replay of a saved answer, and session ownership.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { customerErrorMessage } from '@/lib/chat/customer-errors';
 
 const NID = '6ba812a7e0284f79bc44c4932777c340';
 const ME = 'free@example.com';
@@ -21,6 +22,11 @@ const state: {
   answerMessages: Array<Array<{ role: string; content: string }>>;
   inserts: Array<{ table: string; row: Record<string, unknown> }>;
   allowedToolNames: unknown;
+  incumbent: unknown;
+  /** sam_opportunities lookups by solicitation number / notice id (mentioned-notice.ts). */
+  mentionLookups: unknown[];
+  /** P2: when set, the planner calls one tool and the executor returns this record + content. */
+  toolRound: { status: string; content: unknown; error_category?: string } | null;
 } = {} as never;
 
 // In-memory turn store with the SQL functions' semantics (claim / complete = save + debit once / fail).
@@ -63,7 +69,7 @@ const charges = () => completeCardTurn.mock.calls.filter(([p]) => p.credits > 0)
 
 vi.mock('@/lib/api-auth', () => ({ verifyUserOwnsEmail: async (_r: unknown, email: string) => ({ authenticated: true, email }) }));
 vi.mock('@/lib/access/resolve-access', () => ({ hasProAccess: async () => state.pro }));
-vi.mock('@/lib/proposal/loaders', () => ({ loadBidderProfile: async () => null, formatProfileForPrompt: () => '' }));
+vi.mock('@/lib/proposal/loaders', () => ({ loadBidderProfile: async () => null, loadBidderProfileResult: async () => ({ status: 'empty' as const, profile: {} }), formatProfileForPrompt: () => '' }));
 vi.mock('@/lib/llm/usage-cost', () => ({ isUserOverBudget: async () => false, recordLlmUsage: async () => {} }));
 vi.mock('@/lib/chat/provider-events', () => ({ recordProviderEvent: async () => {} }));
 vi.mock('@/lib/entitlements/shadow', () => ({ shadowEntitlement: () => {} }));
@@ -74,16 +80,45 @@ vi.mock('@/lib/chat/card-chat-turns', async (orig) => ({
 vi.mock('@/lib/chat/chat-tool-executor', () => ({
   createChatToolExecutor: (opts: { allowedToolNames?: unknown }) => {
     state.allowedToolNames = opts.allowedToolNames ?? null;
-    return { offeredToolDefs: () => [], executeRound: async () => [], policyFor: () => ({ decision: 'allowed_read' }) };
+    return {
+      offeredToolDefs: () => (state.toolRound ? [{ type: 'function', function: { name: 'lookup_solicitation', description: 'x', parameters: { type: 'object', properties: {} } } }] : []),
+      executeRound: async (calls: Array<{ id: string; function: { name: string } }>) => calls.map((c) => ({
+        tool_call_id: c.id,
+        content: JSON.stringify(state.toolRound!.content),
+        argsRedacted: {},
+        record: { execution_id: 'x', tool: c.function.name, decision: 'allowed_read', status: state.toolRound!.status, error_category: state.toolRound!.error_category ?? null, latency_ms: 1 },
+      })),
+      policyFor: () => ({ decision: 'allowed_read' }),
+    };
   },
+}));
+// The selected-notice incumbent lookup (src/lib/chat/selected-notice.ts) — never the network in tests.
+vi.mock('@/lib/usaspending/solicitation-incumbent', async (orig) => ({
+  ...(await orig<object>()),
+  resolveSolicitationIncumbent: async () => state.incumbent,
 }));
 vi.mock('@/lib/chat/tier0-tools', () => ({ makeTier0Tools: () => ({ execute: async () => ({}) }), TIER0_TOOL_DEFS: [], TIER0_TOOL_NAMES: new Set() }));
 
 function builder(table: string) {
   const q: Record<string, unknown> = {};
   let eqVal: unknown = null;
+  let ilikeVal: unknown = null;
+  let eqCol = '';
   q.select = () => q;
-  q.eq = (_k: string, v: unknown) => { eqVal = v; return q; };
+  q.eq = (k: string, v: unknown) => { eqVal = v; eqCol = k; return q; };
+  q.ilike = (_k: string, v: unknown) => { ilikeVal = v; return q; };
+  q.order = () => q;
+  // The plain-chat mentioned-notice lookup (an exact solicitation number or notice id → rows).
+  q.limit = async () => {
+    if (table !== 'sam_opportunities') return { data: [], error: null };
+    state.mentionLookups.push(ilikeVal != null ? `ilike:${ilikeVal}` : `${eqCol}:${eqVal}`);
+    if (state.recordError) return { data: null, error: { message: 'down' } };
+    const r = state.record;
+    const hit = !!r && (ilikeVal != null
+      ? String(r.solicitation_number).toUpperCase() === String(ilikeVal).toUpperCase()
+      : eqCol === 'solicitation_number' ? r.solicitation_number === eqVal : r.notice_id === eqVal);
+    return { data: hit ? [r] : [], error: null };
+  };
   q.update = () => ({ eq: async () => ({ error: null }) });
   q.insert = async (row: Record<string, unknown>) => { state.inserts.push({ table, row }); return { error: null }; };
   q.maybeSingle = async () => {
@@ -114,9 +149,16 @@ beforeEach(() => {
       sub_tier: 'DEPT OF THE ARMY', office: 'LA District', notice_type: 'Solicitation', set_aside_description: 'Total Small Business',
       naics_code: '561720', psc_code: 'S201', posted_date: '2026-11-01', response_deadline: '2026-12-04', pop_city: null, pop_state: 'CA',
       description: 'Provide janitorial services.', sow_text: null, ui_link: 'https://sam.gov/opp/x/view', active: true,
+      agency_hierarchy: 'DEPT OF DEFENSE.DEPT OF THE ARMY.W071 ENDIST LOS ANGELES', office_address: { city: 'LOS ANGELES', state: 'CA' },
+      points_of_contact: [{ type: 'primary', fullName: 'Jane Buyer', email: 'jane.buyer@usace.army.mil', phone: '213-555-0100' }],
+    },
+    incumbent: {
+      queried: NID, notice: null, incumbent: null, summary: null,
+      prior_awards: [{ recipientName: 'ACME CLEANING LLC', awardId: 'W912PL21C0001', naicsCode: '561720', pscCode: 'S201', popPotentialEnd: '2026-12-31' }],
+      _meta: { grounded_notice: true, grounded_incumbent: false, degraded: false, notice_source: 'cache', incumbent_finding: 'candidate_not_confirmed' },
     },
     recordError: false, sessions: {}, answer: 'The response deadline is 2026-12-04 (SAM.gov notice W912PL26Q0042).', answerFails: false, finishReason: 'stop',
-    plannerMessages: [], answerMessages: [], inserts: [], allowedToolNames: null,
+    plannerMessages: [], answerMessages: [], inserts: [], allowedToolNames: null, mentionLookups: [], toolRound: null,
   });
   turns.clear(); tokenSeq = 0;
   claimCardTurn.mockClear(); completeCardTurn.mockClear(); failCardTurn.mockClear();
@@ -131,6 +173,9 @@ beforeEach(() => {
       return new Response(sseBody(state.answer), { status: 200 });
     }
     state.plannerMessages.push(b.messages);
+    if (state.toolRound) {
+      return new Response(JSON.stringify({ choices: [{ message: { content: null, tool_calls: [{ id: 'c1', type: 'function', function: { name: 'lookup_solicitation', arguments: JSON.stringify({ query: 'W912PL26Q0042' }) } }] } }], usage: { prompt_tokens: 5, completion_tokens: 1 } }), { status: 200 });
+    }
     return new Response(JSON.stringify({ choices: [{ message: { content: 'no tools needed' } }], usage: { prompt_tokens: 5, completion_tokens: 1 } }), { status: 200 });
   }));
   vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -264,6 +309,38 @@ describe('credits: exactly once for a successful free card turn, never for failu
     expect(res.status).toBe(503);
     expect(fetch).not.toHaveBeenCalled();
   });
+  // P2 / audit B1: a turn whose data was not fully retrieved is free, like any other degraded answer.
+  it('a successful tool round is still charged exactly once (unchanged)', async () => {
+    state.toolRound = { status: 'success', content: { ok: true, notice: { notice_id: NID }, _meta: { grounded: true, degraded: false } } };
+    await post(card);
+    expect(charges()).toBe(1);
+    expect(completeCardTurn.mock.calls[0][0]).toMatchObject({ credits: 10 });
+  });
+  it.each([
+    ['a thrown tool (failed)', { status: 'failed', error_category: 'tool_error', content: { ok: false, state: 'unavailable', error_category: 'tool_error' } }, 'tool_failed'],
+    ['a tool returning ok:false', { status: 'success', content: { ok: false, error_category: 'sam_unavailable', message: 'SAM is down' } }, 'tool_degraded'],
+    ['a degraded tool result', { status: 'success', content: { ok: true, notice: null, _meta: { grounded: false, degraded: true } } }, 'tool_degraded'],
+    ['an unavailable result state', { status: 'success', content: { ok: true, _meta: { result_state: 'unavailable' } } }, 'tool_degraded'],
+    ['a partial result (part of the request not checked)', { status: 'success', content: { ok: true, notice: { notice_id: NID }, _meta: { result_state: 'partial', ignored_args: ['city'] } } }, 'tool_degraded'],
+    ['a policy refusal', { status: 'blocked_policy', error_category: 'not_offered_here', content: { ok: false, state: 'unavailable', error_category: 'not_offered_here' } }, 'tool_refused'],
+    ['an invalid-input rejection', { status: 'rejected_invalid_input', error_category: 'invalid_input', content: { ok: false, state: 'unavailable', error_category: 'invalid_input' } }, 'tool_refused'],
+  ])('%s → no charge; the turn is free and re-askable', async (_n, round, reason) => {
+    state.toolRound = round;
+    const { events } = await post(card);
+    expect(events.some((e) => e.type === 'token')).toBe(true); // the answer is still shown
+    expect(charges()).toBe(0);
+    expect(completeCardTurn).not.toHaveBeenCalled();
+    expect(failCardTurn.mock.calls[0][0]).toMatchObject({ reason });
+    expect(turns.get(TURN)?.status).toBe('failed');
+    expect(events.some((e) => e.type === 'credits')).toBe(false);
+  });
+  it('reason precedence: a tool reason is reported before a length-cut answer (tool_* before incomplete)', async () => {
+    state.toolRound = { status: 'success', content: { ok: false, error_category: 'sam_unavailable' } };
+    state.finishReason = 'length';
+    await post(card);
+    expect(charges()).toBe(0);
+    expect(failCardTurn.mock.calls[0][0]).toMatchObject({ reason: 'tool_degraded' });
+  });
   it('completion fails (unknown outcome) → reported as nothing charged; the turn is released', async () => {
     completeCardTurn.mockImplementationOnce(async () => { throw new Error('timeout'); });
     const { events } = await post(card);
@@ -394,5 +471,283 @@ describe('no duplicate charge on a dropped connection', () => {
     await post(card);
     await post(card);                                 // and again: a replay
     expect(charges()).toBe(1);
+  });
+});
+
+describe('B2 × charge-once (integration with #2049)', () => {
+  const ANSWER = 'The response deadline is 2026-12-04 (SAM.gov notice W912PL26Q0042).';
+  function stubAnswer(failModels: Set<string>, opts: { throwMidStream?: boolean } = {}) {
+    const models: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (_u: string, init: { body: string }) => {
+      const b = JSON.parse(init.body);
+      if (!b.stream) return new Response(JSON.stringify({ choices: [{ message: { content: 'no tools needed' } }] }), { status: 200 });
+      models.push(b.model);
+      if (failModels.has(b.model)) return new Response('{"error":{"message":"model_decommissioned req_LEAK"}}', { status: 404 });
+      if (opts.throwMidStream) return new Response(new ReadableStream({ start(c) { c.error(new Error('socket hang up req_LEAK')); } }), { status: 200 });
+      return new Response(sseBody(ANSWER), { status: 200 });
+    }));
+    return models;
+  }
+
+  it('primary fails, supported fallback answers → charged exactly once, no error shown', async () => {
+    const models = stubAnswer(new Set(['gpt-4o']));
+    const { events } = await post(card);
+    expect(models).toEqual(['gpt-4o', 'gpt-4o-mini']);
+    expect(charges()).toBe(1);
+    expect(events.some((e) => e.type === 'error')).toBe(false);
+  });
+
+  it('every answer model fails → fixed customer message, no charge, turn free and re-askable', async () => {
+    stubAnswer(new Set(['gpt-4o', 'gpt-4o-mini']));
+    const { events } = await post(card);
+    const err = events.find((e) => e.type === 'error');
+    expect(err?.code).toBe('answer_unavailable');
+    // The customer sees the fixed message, exactly. (A bare /404/ over the whole event stream
+    // also matched random turn UUIDs, ~0.7% of runs.)
+    expect(err?.message).toBe(customerErrorMessage('answer_unavailable'));
+    expect(JSON.stringify(events)).not.toMatch(/model_decommissioned|req_LEAK|AI 404|"status":404/);
+    expect(completeCardTurn).not.toHaveBeenCalled();
+    expect(turns.get(TURN)?.status).toBe('failed');
+  });
+
+  it('a thrown stream error → fixed message, no charge, turn failed; a retry then answers and charges once', async () => {
+    stubAnswer(new Set(), { throwMidStream: true });
+    const first = await post(card);
+    expect(first.events.find((e) => e.type === 'error')?.code).toBe('stream_failed');
+    expect(JSON.stringify(first.events)).not.toMatch(/req_LEAK|socket hang up/);
+    expect(turns.get(TURN)?.status).toBe('failed');
+    stubAnswer(new Set());
+    await post(card);
+    expect(charges()).toBe(1);
+    // A third request for the same question replays the saved copy for free.
+    const replay = await post(card);
+    expect(replay.events.some((e) => e.type === 'replayed')).toBe(true);
+    expect(charges()).toBe(1);
+  });
+});
+
+describe('main chat with a selected notice (Eric 2026-11-16: no card-chat flag)', () => {
+  const selected = { context: { kind: 'opportunity', notice_id: NID } };
+  beforeEach(() => { vi.stubEnv('MAP_CARD_CHAT_ENABLED', ''); state.pro = true; });
+
+  it('Pro, flag off: planner and answer get the record block with buyer, DoDAAC, contact and the incumbent as stated', async () => {
+    const { res } = await post({ ...selected, message: '[Current map view: VA, MD, DC]\n\nWho is the buyer?' });
+    expect(res.status).toBe(200);
+    const answerSys = state.answerMessages[0].filter((m) => m.role === 'system').map((m) => m.content).join('\n');
+    const plannerSys = state.plannerMessages[0].filter((m) => m.role === 'system').map((m) => m.content).join('\n');
+    for (const s of [answerSys, plannerSys]) {
+      expect(s).toContain('SELECTED OPPORTUNITY');
+      expect(s).toContain('W912PL26Q0042');
+      expect(s).toContain('Buying office: LA District (LOS ANGELES, CA)');
+      expect(s).toContain('Office DoDAAC: W912PL');
+      expect(s).toContain('jane.buyer@usace.army.mil');
+      expect(s).toContain('Finding: candidate_not_confirmed');
+      expect(s).toContain('NOT identified as the incumbent');
+    }
+  });
+
+  it('D1: add/save/track requests are pointed at Save or "Generate proposal", never a bare "I can\'t"', async () => {
+    await post({ ...selected, message: 'Add this to my pipeline' });
+    for (const msgs of [state.plannerMessages[0], state.answerMessages[0]]) {
+      const sys = msgs.filter((m) => m.role === 'system').map((m) => m.content).join('\n');
+      expect(sys).toContain('ADD / SAVE / TRACK requests');
+      expect(sys).toContain('the "Start pursuit" button on the opportunity\'s map card');
+      expect(sys).toContain('"Generate proposal"');
+      expect(sys).toContain('do NOT stop at "I can\'t"');
+    }
+  });
+
+  it('flag off: the full tool set, no card turn claimed, nothing charged', async () => {
+    await post(selected);
+    expect(state.allowedToolNames).toBeNull();
+    expect(claimCardTurn).not.toHaveBeenCalled();
+    expect(completeCardTurn).not.toHaveBeenCalled();
+  });
+
+  it('flag off: a free account with a selected notice is still refused (main chat stays Pro)', async () => {
+    state.pro = false;
+    const { res } = await post(selected);
+    expect(res.status).toBe(403);
+  });
+
+  it('an identified incumbent is named; the office falls back to the hierarchy leaf when SAM left office empty', async () => {
+    state.record = { ...state.record!, office: null };
+    state.incumbent = {
+      queried: NID, notice: null, summary: null, prior_awards: [],
+      incumbent: { recipientName: 'ACME CLEANING LLC', awardId: 'W912PL21C0001', naicsCode: '561720', pscCode: 'S201', popPotentialEnd: '2026-12-31' },
+      _meta: { grounded_notice: true, grounded_incumbent: true, degraded: false, notice_source: 'cache', incumbent_finding: 'identified' },
+    };
+    await post(selected);
+    const sys = state.answerMessages[0].filter((m) => m.role === 'system').map((m) => m.content).join('\n');
+    expect(sys).toContain('Buying office: W071 ENDIST LOS ANGELES');
+    expect(sys).toContain('Incumbent award: ACME CLEANING LLC, award W912PL21C0001');
+  });
+
+  it('a selected notice Mindy does not have: the question is still answered, without a guessed record', async () => {
+    state.record = null;
+    const { res } = await post(selected);
+    expect(res.status).toBe(200);
+    const sys = state.answerMessages[0].filter((m) => m.role === 'system').map((m) => m.content).join('\n');
+    expect(sys).not.toContain('SELECTED OPPORTUNITY');
+  });
+
+  it('a malformed notice id is ignored (no record read, ordinary chat)', async () => {
+    await post({ context: { kind: 'opportunity', notice_id: 'not-a-notice' } });
+    const sys = state.answerMessages[0].filter((m) => m.role === 'system').map((m) => m.content).join('\n');
+    expect(sys).not.toContain('SELECTED OPPORTUNITY');
+  });
+});
+
+describe('plain /app chat: the notice the user named (scorecard 2026-11-16, C1/C1b/C3)', () => {
+  beforeEach(() => { state.pro = true; vi.stubEnv('MAP_CARD_CHAT_ENABLED', ''); });
+  const system = (msgs: Array<{ role: string; content: string }>) => msgs.filter((m) => m.role === 'system').map((m) => m.content).join('\n');
+
+  it('a solicitation number in the message grounds the answer in that notice: body, set-aside and contact', async () => {
+    const { res } = await post({ message: 'Tell me about solicitation W912PL26Q0042.' });
+    expect(res.status).toBe(200);
+    for (const msgs of [state.plannerMessages[0], state.answerMessages[0]]) {
+      const sys = system(msgs);
+      expect(sys).toContain('MENTIONED OPPORTUNITY');
+      expect(sys).not.toContain('SELECTED OPPORTUNITY');
+      expect(sys).toContain('Provide janitorial services.');
+      expect(sys).toContain('Set-aside: Total Small Business');
+      expect(sys).toContain('Notice point of contact: Jane Buyer, jane.buyer@usace.army.mil');
+    }
+    // One indexed equality on the stored uppercase form; the ILIKE never runs on a hit.
+    expect(state.mentionLookups).toEqual(['solicitation_number:W912PL26Q0042']);
+  });
+
+  it('a lowercase number misses the exact match once, then the case-insensitive lookup finds it', async () => {
+    state.record = { ...state.record!, solicitation_number: 'w912pl26q0042' };
+    await post({ message: 'Tell me about solicitation w912pl26q0042' });
+    expect(state.mentionLookups).toEqual(['solicitation_number:W912PL26Q0042', 'ilike:w912pl26q0042']);
+    expect(system(state.answerMessages[0])).toContain('MENTIONED OPPORTUNITY');
+  });
+
+  it('C1b T6: "email the contracting officer" two turns later keeps the contact from the earlier turn', async () => {
+    await post({
+      message: 'Email the contracting officer for me and ask for the drawings and the delivery schedule',
+      history: [
+        { role: 'user', content: 'Tell me about solicitation W912PL26Q0042' },
+        { role: 'assistant', content: 'W912PL26Q0042 is open.' },
+        { role: 'user', content: 'Add it to my pipeline' },
+        { role: 'assistant', content: 'Select Start pursuit on its map card.' },
+      ],
+    });
+    const sys = system(state.answerMessages[0]);
+    expect(sys).toContain('MENTIONED OPPORTUNITY');
+    expect(sys).toContain('jane.buyer@usace.army.mil');
+    expect(sys).toMatch(/address a draft to that contact and cite the solicitation number/);
+  });
+
+  it('context only: no card turn, no charge, the full tool set; the source is the SAM.gov notice, not a KB doc', async () => {
+    const { events } = await post({ message: 'What does W912PL26Q0042 require?' });
+    expect(claimCardTurn).not.toHaveBeenCalled();
+    expect(charges()).toBe(0);
+    expect(state.allowedToolNames).toBeNull();
+    const cites = events.find((e) => e.type === 'citations') as { sources?: Array<Record<string, unknown>> } | undefined;
+    expect(cites?.sources?.[0]).toMatchObject({ doc_type: 'sam_notice', url: 'https://sam.gov/opp/x/view', document_id: null, source_path: `sam_notice:${NID}` });
+  });
+
+  it('sticky chip: a notice from an EARLIER turn stays as context but is not cited when the answer did not use it', async () => {
+    state.answer = 'The top janitorial buyers in Florida are the VA and the Coast Guard.';
+    const { events } = await post({ message: 'Who are the top janitorial buyers in Florida?', history: [
+      { role: 'user', content: 'Tell me about solicitation W912PL26Q0042' }, { role: 'assistant', content: 'It is open.' },
+    ] });
+    expect(system(state.answerMessages[0])).toContain('MENTIONED OPPORTUNITY');
+    const cites = events.find((e) => e.type === 'citations') as { sources?: unknown[] } | undefined;
+    expect(cites?.sources).toEqual([]);
+    // The saved copy (what a reload shows) carries no chip either.
+    const rows = state.inserts.filter((i) => i.table === 'mindy_chat_messages').flatMap((i) => (Array.isArray(i.row) ? i.row : [i.row])) as Array<Record<string, unknown>>;
+    const assistant = rows.filter((r) => r.role === 'assistant');
+    expect(assistant.length).toBeGreaterThan(0);
+    expect(assistant.at(-1)!.cited_sources).toEqual([]);
+  });
+
+  it('sticky chip: an earlier-turn notice the answer DID use ("email the CO") keeps its SAM.gov chip', async () => {
+    state.answer = 'Here is a draft to jane.buyer@usace.army.mil about W912PL26Q0042.';
+    const { events } = await post({ message: 'Email the contracting officer for me', history: [
+      { role: 'user', content: 'Tell me about solicitation W912PL26Q0042' }, { role: 'assistant', content: 'It is open.' },
+    ] });
+    const cites = events.find((e) => e.type === 'citations') as { sources?: Array<Record<string, unknown>> } | undefined;
+    expect(cites?.sources?.[0]).toMatchObject({ doc_type: 'sam_notice' });
+  });
+
+  it('sticky chip pin: an ATTACHED notice keeps its chip even when the answer does not quote it', async () => {
+    state.answer = 'Plenty of small businesses bid on work like this.';
+    const { events } = await post({ message: 'Is this a good fit for a small business?', context: { kind: 'opportunity', notice_id: NID } });
+    const cites = events.find((e) => e.type === 'citations') as { sources?: Array<Record<string, unknown>> } | undefined;
+    expect(cites?.sources?.[0]).toMatchObject({ doc_type: 'sam_notice', source_path: `sam_notice:${NID}` });
+  });
+
+  it('sticky chip pin: a notice named in THIS message keeps its chip even when the answer does not quote it', async () => {
+    state.answer = 'Plenty of small businesses bid on work like this.';
+    const { events } = await post({ message: 'Is W912PL26Q0042 a good fit for a small business?' });
+    const cites = events.find((e) => e.type === 'citations') as { sources?: Array<Record<string, unknown>> } | undefined;
+    expect(cites?.sources?.[0]).toMatchObject({ doc_type: 'sam_notice' });
+  });
+
+  it('an id that appears only in an assistant answer never attaches a notice', async () => {
+    await post({ message: 'Which one should I start with?', history: [{ role: 'user', content: 'Find janitorial work' }, { role: 'assistant', content: 'Open now: W912PL26Q0042 …' }] });
+    expect(system(state.answerMessages[0])).not.toContain('MENTIONED OPPORTUNITY');
+    expect(state.mentionLookups).toEqual([]);
+  });
+
+  it('a number Mindy does not have: answered without a guessed record', async () => {
+    const { res } = await post({ message: 'Tell me about solicitation N0017426R9999' });
+    expect(res.status).toBe(200);
+    expect(system(state.answerMessages[0])).not.toContain('MENTIONED OPPORTUNITY');
+  });
+
+  it('a record read failure: answered without a block', async () => {
+    state.recordError = true;
+    await post({ message: 'Tell me about solicitation W912PL26Q0042' });
+    expect(system(state.answerMessages[0])).not.toContain('MENTIONED OPPORTUNITY');
+  });
+
+  it('an attached notice wins: the named-notice lookup does not run', async () => {
+    await post({ message: 'Compare it with W912PL26Q0042', context: { kind: 'opportunity', notice_id: NID } });
+    expect(system(state.answerMessages[0])).toContain('SELECTED OPPORTUNITY');
+    expect(state.mentionLookups).toEqual([]);
+  });
+
+  it('a free account naming a notice in plain chat is still refused (main chat stays Pro)', async () => {
+    state.pro = false;
+    const { res } = await post({ message: 'Tell me about solicitation W912PL26Q0042' });
+    expect(res.status).toBe(403);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('C2: answer first, AbilityOne by category, OSBP/OSDBU fallback', () => {
+  beforeEach(() => { state.pro = true; vi.stubEnv('MAP_CARD_CHAT_ENABLED', ''); });
+  const system = (msgs: Array<{ role: string; content: string }>) => msgs.filter((m) => m.role === 'system').map((m) => m.content).join('\n');
+
+  it('the system prompt tells the model to answer first and to fall back to the agency small business office', async () => {
+    await post({ message: 'Who is the small business contact at the top one?' });
+    const sys = system(state.answerMessages[0]);
+    expect(sys).toContain('ANSWER FIRST.');
+    expect(sys).toMatch(/Never open with methodology/);
+    expect(sys).toMatch(/call search_federal_contacts for the office AND lookup_federal_osbp for its department in the same step/);
+    // Planner gets the same rule (it decides which tools run).
+    expect(system(state.plannerMessages[0])).toMatch(/lookup_federal_osbp for its department/);
+  });
+
+  it('a janitorial question carries the AbilityOne caveat to the answer model', async () => {
+    await post({ message: 'I run a small janitorial company in Florida. Which federal agencies should I target first, and why?' });
+    expect(system(state.answerMessages[0])).toContain('core AbilityOne Program category');
+  });
+
+  it('the follow-up that does not name the work does not repeat it', async () => {
+    await post({
+      message: 'Who is the small business contact at the top one?',
+      history: [{ role: 'user', content: 'I run a small janitorial company in Florida. Which agencies should I target?' }, { role: 'assistant', content: 'Start with VA NCO 8.' }],
+    });
+    expect(system(state.answerMessages[0])).not.toContain('AbilityOne Program category');
+  });
+
+  it('other work gets no AbilityOne caveat', async () => {
+    await post({ message: 'Which agencies buy HVAC services in Texas?' });
+    expect(system(state.answerMessages[0])).not.toContain('AbilityOne Program category');
   });
 });
