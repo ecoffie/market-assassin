@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { watchdogCronHeaders } from '@/lib/briefings/watchdog-cron-fetch';
 import { deliveryCreatedSince, deliveryLogDate, getTemplateDateForBriefingType } from '@/lib/briefings/watchdog-dates';
 import { createClient } from '@supabase/supabase-js';
 import { sendOpsAlert } from '@/lib/ops-alert';
@@ -360,7 +361,7 @@ async function processRetry(retry: RetryCandidate): Promise<boolean> {
 
     const response = await fetch(
       `${BASE_URL}/api/cron/${endpoint}?test=true&email=${encodeURIComponent(retry.user_email)}&force=true`,
-      { method: 'GET' }
+      { method: 'GET', headers: watchdogCronHeaders() }
     );
 
     const result = await response.json();
@@ -419,6 +420,7 @@ async function selfHealPrecompute(briefingType: string): Promise<boolean> {
 
     const response = await fetch(`${BASE_URL}/api/cron/${endpoint}?test=true`, {
       method: 'GET',
+      headers: watchdogCronHeaders(),
     });
 
     return response.ok;
