@@ -33,6 +33,8 @@ On the channel PR the whole HIGH tier is called **HIGH-A**.
 
 Eric works in ONE chat, the Release Bay (Claude) session. Max, the Grok reviewers, Codex and the builders do not message him; they write to Release Bay as one comment on the standing channel PR #2688, a never-merge draft labelled `no-watch`. Direct session-to-session messages to Release Bay are refused (untrusted device), so the channel PR is the only route, for Claude sessions too.
 
+Advisory reviewers (Codex Local, Grok): docs/agents/advisory-reviewers.md. They never count toward approval.
+
 | Release | Who executes | Eric's part |
 |---|---|---|
 | Train: LOW and MEDIUM | The release controller, Max, with `scripts/release/train.ts`; he verifies production | none per PR |
