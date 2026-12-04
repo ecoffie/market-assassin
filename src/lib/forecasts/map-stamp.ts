@@ -63,3 +63,19 @@ export function stampForecastMapCoords<T extends ForecastPlaceFields>(rows: T[])
   }
   return pinned;
 }
+
+const PLACE_FIELDS = ['pop_city', 'pop_state', 'pop_zip', 'pop_country'] as const;
+
+/**
+ * For an UPDATE patch: when the patch changes any place field, the coordinates to write with it,
+ * computed from the held row with the patch applied. A patch that leaves the place alone returns
+ * {} so the update never touches the map columns (no needless rewrite, no clobbering a pin).
+ */
+export function forecastMapPatch(
+  held: ForecastPlaceFields | undefined,
+  patch: Record<string, unknown>,
+  externalId: string,
+): Partial<ForecastMapCoords> {
+  if (!PLACE_FIELDS.some((f) => f in patch)) return {};
+  return forecastMapCoords({ ...(held ?? {}), ...patch, external_id: externalId });
+}
