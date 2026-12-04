@@ -44,6 +44,14 @@ describe('paid provisioning never relies on the briefings_enabled column default
     expect(src).toMatch(/briefings_enabled deliberately omitted \(SEC-5b\)/);
   });
 
+  it('applyMemberGrant (Pro/Team grants, $99 Pro Member plan) turns delivery on for every grant', () => {
+    const src = read('src/lib/admin/member-grants.ts');
+    expect(src).toMatch(/import \{ enableBriefingsDelivery \} from '@\/lib\/supabase\/briefings-entitlement'/);
+    const fn = src.slice(src.indexOf('export async function applyMemberGrant'));
+    const body = fn.slice(0, fn.indexOf('// 4) Welcome email'));
+    expect(body).toMatch(/if \(granting\) \{\s*try \{\s*const res = await enableBriefingsDelivery\(supabase, email\)/);
+  });
+
   it('ships a rollback that restores the old default', () => {
     const sql = read('supabase/rollbacks/20261003_briefings_enabled_default_false.down.sql')
       .split('\n').filter((l) => !l.trim().startsWith('--')).join('\n');
