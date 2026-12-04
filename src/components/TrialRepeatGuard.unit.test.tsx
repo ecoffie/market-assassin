@@ -7,7 +7,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { PRO_TRIAL_MONTHLY } from '@/components/public-site/pricing/app-plan-links';
-import { TRIAL_AGAIN_URL, TRIAL_STARTED_KEY, trialNav } from '@/lib/billing/trial-repeat-guard';
+import { TRIAL_AGAIN_URL, TRIAL_BILLING_URL, TRIAL_STARTED_KEY, trialNav } from '@/lib/billing/trial-repeat-guard';
 
 vi.mock('next/navigation', () => ({ usePathname: () => window.location.pathname }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -44,6 +44,7 @@ afterEach(async () => {
   root = null;
   host?.remove();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe('TrialRepeatGuard', () => {
@@ -65,14 +66,47 @@ describe('TrialRepeatGuard', () => {
     expect(trialNav.go).toHaveBeenCalledWith(TRIAL_AGAIN_URL);
   });
 
-  it('lets a signed-in (free) member through to checkout even after a trial was recorded in this browser', async () => {
-    // Regression 2026-12-02: a free member was looped to "create your account" on /app/signup.
+  const signedInWithRecordedTrial = (meStatus: number, meBody: unknown) => {
     window.localStorage.setItem(TRIAL_STARTED_KEY, String(Date.now() - 60_000));
     window.localStorage.setItem('mi_beta_auth_token', 'signed-in-token');
+    const f = vi.fn(async () => ({ ok: meStatus < 300, status: meStatus, json: async () => meBody }));
+    vi.stubGlobal('fetch', f);
+    return f;
+  };
+  const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+
+  it('a server-confirmed FREE member reaches checkout even after a trial was recorded in this browser', async () => {
+    // Regression 2026-12-02: a free member was looped to "create your account" on /app/signup.
+    const f = signedInWithRecordedTrial(200, { email: 'free@example.com', plan: 'free' });
     await mountAt('/pricing');
     const ev = clickLink(PRO_TRIAL_MONTHLY);
-    expect(ev.defaultPrevented).toBe(false);
-    expect(trialNav.go).not.toHaveBeenCalled();
+    await settle();
+    expect(ev.defaultPrevented).toBe(true); // held until the plan is known
+    expect(f).toHaveBeenCalledWith('/api/app/me', expect.objectContaining({ headers: { 'x-mi-auth-token': 'signed-in-token' } }));
+    expect(trialNav.go).toHaveBeenCalledWith(PRO_TRIAL_MONTHLY);
+  });
+
+  it.each(['pro', 'team', 'enterprise'])('a signed-in %s member (incl. a trialist) is sent to Billing, never a second trial', async (plan) => {
+    signedInWithRecordedTrial(200, { email: 'paid@example.com', plan });
+    await mountAt('/home');
+    const ev = clickLink(PRO_TRIAL_MONTHLY);
+    await settle();
+    expect(ev.defaultPrevented).toBe(true);
+    expect(trialNav.go).toHaveBeenCalledWith(TRIAL_BILLING_URL);
+    expect(trialNav.go).not.toHaveBeenCalledWith(PRO_TRIAL_MONTHLY);
+  });
+
+  it.each([
+    ['an expired / rejected token (401)', 401, { error: 'unauthorized' }],
+    ['a failed lookup (500)', 500, {}],
+    ['a response with no plan', 200, { email: 'x@example.com', plan: null }],
+  ])('%s is UNKNOWN: the click is still intercepted (finish account), never checkout', async (_l, status, body) => {
+    signedInWithRecordedTrial(status as number, body);
+    await mountAt('/market-intelligence');
+    const ev = clickLink(PRO_TRIAL_MONTHLY);
+    await settle();
+    expect(ev.defaultPrevented).toBe(true);
+    expect(trialNav.go).toHaveBeenCalledWith(TRIAL_AGAIN_URL);
   });
 
   it('lets the first trial click through', async () => {
