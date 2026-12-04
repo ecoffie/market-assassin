@@ -12,6 +12,7 @@
  * Use: const text = await callLLM({ system, user, json: true, maxTokens });
  */
 import { recordLlmUsage } from './usage-cost';
+import { normalizeUsage, type TokenUsage as NormalizedUsage } from './usage-normalize';
 
 // Per-JOB chains (Eric: Claude's limits hit fast + it's pricey — use it ONLY for
 // low-volume high-value calls, NEVER bulk extraction). The job determines which
@@ -112,7 +113,8 @@ function hasKey(p: Provider): boolean {
   }
 }
 
-interface TokenUsage { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number }
+/** Normalized usage (usage-cost.ts) + the total. prompt_tokens is the whole prompt, cache counts included. */
+type TokenUsage = NormalizedUsage & { total_tokens?: number };
 interface CallResult { text: string; provider: Provider; model?: string; usage?: TokenUsage }
 
 async function callProvider(p: Provider, opts: LlmOpts): Promise<CallResult | { retry: true } | null> {
@@ -140,8 +142,9 @@ async function callProvider(p: Provider, opts: LlmOpts): Promise<CallResult | { 
       if (res.status === 429 || res.status === 529 || res.status === 400) return { retry: true };
       if (!res.ok) return { retry: true };
       const j = await res.json();
-      // Anthropic usage shape → normalize to {prompt,completion,total}.
-      const u = j.usage ? { prompt_tokens: j.usage.input_tokens, completion_tokens: j.usage.output_tokens, total_tokens: (j.usage.input_tokens || 0) + (j.usage.output_tokens || 0) } : undefined;
+      // Anthropic usage shape → normalized (input_tokens excludes cache reads/writes; normalizeUsage adds them back).
+      const nu = normalizeUsage(j.usage);
+      const u = nu ? { ...nu, total_tokens: (nu.prompt_tokens || 0) + (nu.completion_tokens || 0) } : undefined;
       return { text: j.content?.[0]?.text || '', provider: p, model, usage: u };
     }
     // OpenAI-compatible providers (Groq, OpenAI, Grok all share the schema).
@@ -165,7 +168,9 @@ async function callProvider(p: Provider, opts: LlmOpts): Promise<CallResult | { 
     if ([429, 413, 400, 403, 401, 503].includes(res.status)) return { retry: true };
     if (!res.ok) return { retry: true };
     const j = await res.json();
-    return { text: j.choices?.[0]?.message?.content || '', provider: p, model: cfg.model, usage: j.usage };
+    // OpenAI-compatible usage → normalized (cached_tokens / reasoning_tokens kept; null when not reported).
+    const ou = normalizeUsage(j.usage);
+    return { text: j.choices?.[0]?.message?.content || '', provider: p, model: cfg.model, usage: ou ? { ...ou, total_tokens: j.usage?.total_tokens ?? (ou.prompt_tokens || 0) + (ou.completion_tokens || 0) } : undefined };
   } catch {
     return { retry: true };
   }

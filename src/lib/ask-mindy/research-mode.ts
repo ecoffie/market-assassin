@@ -237,6 +237,20 @@ export function withCachedTail(msgs: Msg[]): Msg[] {
 }
 
 /** Input tokens priced as plain input (for cost logging): cache reads cost 0.1x, cache writes 1.25x. */
+/**
+ * The research loop's accumulated usage as a cost-log TokenUsage (usage-cost.ts): the whole prompt with its cache
+ * reads and writes broken out, so costOf prices them at the model's real cache rates (Opus 5.5 reads are 0.05x, not
+ * the 0.1x billedInputTokens assumes). Every write here is the default 5-minute TTL.
+ */
+export function researchUsage(u: { input: number; output: number; cacheRead: number; cacheWrite: number }) {
+  return {
+    prompt_tokens: u.input + u.cacheRead + u.cacheWrite,
+    completion_tokens: u.output,
+    cached_input_tokens: u.cacheRead,
+    cache_write_tokens: u.cacheWrite,
+  };
+}
+
 export function billedInputTokens(u: { input: number; cacheRead: number; cacheWrite: number }): number {
   return Math.round(u.input + u.cacheRead * 0.1 + u.cacheWrite * 1.25);
 }
