@@ -430,6 +430,48 @@ else
   fail=1
 fi
 
+# 7c) HARD BLOCK: unknown is never zero. A count/total/amount read from a DB or API coalesced
+#     to 0 (`?? 0` / `|| 0`) reports a failed read as a real zero (CLAUDE.md rule 5).
+#     Allowlist-gated (tests/fixtures/unknown-zero-allowlist.json); `// zero-ok: <why>` inline.
+#     CI runs it with the other data-integrity gates: scripts/data-integrity-gates.mjs.
+echo -e "  ${BOLD}7c/13${NC} unknown-is-never-zero audit…"
+if node scripts/audit-unknown-zero.mjs > $PREPUSH_LOG_DIR/unknownzero.log 2>&1; then
+  echo -e "      ${GREEN}✓ no new unknown-as-zero sites${NC}"
+else
+  echo -e "      ${RED}✗ new unknown-as-zero site — push blocked${NC}"
+  cat $PREPUSH_LOG_DIR/unknownzero.log | sed 's/^/        /'
+  fail=1
+fi
+
+# 7d) HARD BLOCK: no NEW ops alert whose delivery result is discarded. sendOpsAlert RETURNS
+#     { ok: false } on a failed post (it never throws), so a bare `await sendOpsAlert(...)` cannot
+#     tell the alert reached nobody (check-alert-throughput, 2026-11-29). Allowlist-ratcheted.
+echo -e "  ${BOLD}7d/13${NC} ops-alert delivery audit…"
+if node scripts/audit-ops-alert-delivery.mjs > $PREPUSH_LOG_DIR/alertdelivery.log 2>&1; then
+  echo -e "      ${GREEN}✓ no new discarded alert-delivery results${NC}"
+else
+  echo -e "      ${RED}✗ new ops alert with a discarded delivery result — push blocked${NC}"
+  cat $PREPUSH_LOG_DIR/alertdelivery.log | sed 's/^/        /'
+  fail=1
+fi
+
+# 7e) HARD BLOCK: four repeated agent mistakes. Each script's --self-test fails on the real
+#     past case (pre-#2903 clock, #2844 chain-tip and OR-join, a cited doc/skill path that is
+#     not in the tree, MRR-09 base IDVs with an invented endDate). The gate itself fails only
+#     when this branch adds a new one. An unreadable origin/main fails closed.
+echo -e "  ${BOLD}7e/13${NC} repeated-mistake guards…"
+if { node scripts/audit-test-clock.mjs --self-test && node scripts/audit-test-clock.mjs \
+  && node scripts/audit-view-shape.mjs --self-test && node scripts/audit-view-shape.mjs \
+  && node scripts/audit-doc-paths.mjs --self-test && node scripts/audit-doc-paths.mjs \
+  && node scripts/audit-mrr-idv-fixtures.mjs --self-test && node scripts/audit-mrr-idv-fixtures.mjs; } \
+  > $PREPUSH_LOG_DIR/correct.log 2>&1; then
+  echo -e "      ${GREEN}✓ no new time-bomb dates, view-shape hits, missing doc paths, or invented IDV fields${NC}"
+else
+  echo -e "      ${RED}✗ repeated-mistake guard failed — push blocked${NC}"
+  cat $PREPUSH_LOG_DIR/correct.log | sed 's/^/        /'
+  fail=1
+fi
+
 # 8) HARD BLOCK: no NEW persist path storing a QUERY-TIME NAICS expansion. Broadening
 #    codes for MATCHING is correct; STORING the broadened set rewrites the user's own
 #    choices. One "Professional Services" preset click (['541']) persisted all 51 codes

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { runWithOneRetry } from '@/lib/health/retry-once';
 import { FEATURES } from '@/app/api/admin/feature-usage/route';
 import { checkRelations, checkClassifier } from '@/lib/integrity/runtime';
 import { createClient } from '@supabase/supabase-js';
@@ -70,28 +71,20 @@ function getNextSaturdayDate(): string {
 async function runTest(
   name: string,
   category: string,
-  testFn: () => Promise<{ passed: boolean; message: string; details?: string }>
+  testFn: () => Promise<{ passed: boolean; message: string; details?: string }>,
+  retry = true,
 ): Promise<TestResult> {
   const start = Date.now();
-  try {
-    const result = await testFn();
-    return {
-      name,
-      category,
-      passed: result.passed,
-      message: result.message,
-      details: result.details,
-      responseTime: Date.now() - start,
-    };
-  } catch (error) {
-    return {
-      name,
-      category,
-      passed: false,
-      message: `Error: ${error instanceof Error ? error.message : 'Unknown error'}`,
-      responseTime: Date.now() - start,
-    };
-  }
+  // One retry before a failure pages; checks that send email pass retry=false (see runWithOneRetry).
+  const result = await runWithOneRetry(testFn, { retry });
+  return {
+    name,
+    category,
+    passed: result.passed,
+    message: result.message,
+    details: result.details,
+    responseTime: Date.now() - start,
+  };
 }
 
 // ============================================================
@@ -104,6 +97,7 @@ const tests = [
     name: 'Alerts Signup (Free)',
     category: 'Critical Flows',
     critical: true,
+    sendsEmail: true, // emails a real mailbox: never retried
     fn: async () => {
       const res = await fetch(`${BASE_URL}/api/alerts/save-profile`, {
         method: 'POST',
@@ -282,6 +276,7 @@ const tests = [
     name: 'Lead Capture API',
     category: 'Lead Capture',
     critical: true,
+    sendsEmail: true, // emails a real mailbox: never retried
     fn: async () => {
       const res = await fetch(`${BASE_URL}/api/capture-lead`, {
         method: 'POST',
@@ -737,7 +732,7 @@ export async function GET(request: NextRequest) {
   // Run all tests
   const results: TestResult[] = [];
   for (const test of tests) {
-    const result = await runTest(test.name, test.category, test.fn);
+    const result = await runTest(test.name, test.category, test.fn, !('sendsEmail' in test && test.sendsEmail));
     results.push(result);
     console.log(`[Health Check] ${result.passed ? '✓' : '✗'} ${test.name}: ${result.message}`);
   }

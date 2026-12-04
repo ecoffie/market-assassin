@@ -1,5 +1,6 @@
 'use client';
 
+import { FAR_THRESHOLDS_CITATION, microPurchaseLabel, satLabel } from '@/lib/far/thresholds';
 import { useState, useCallback, useEffect, useRef, useMemo, Fragment } from 'react';
 import { useSearchParams } from 'next/navigation';
 import {
@@ -9,6 +10,7 @@ import {
 import { Zap, Gauge, Loader2, BarChart3, Wallet, TrendingUp, User, Handshake, Target, LineChart, Building2, X, Check, CheckCircle2, Star, AlertTriangle, Landmark, Mail, Phone, Printer, type LucideIcon } from 'lucide-react';
 import type { AppTier, AppPanel } from '../UnifiedSidebar';
 import { getMIApiHeaders, authedFetch } from '../authHeaders';
+import { UeiPrompt } from '../identity/UeiPrompt';
 import MarketCoverageBanner, { type MarketCoverage } from '../market/MarketCoverageBanner';
 import AgencyEventsStrip from '../market/AgencyEventsStrip';
 import { useAppTracker } from '../track';
@@ -1888,7 +1890,7 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
             </span>
           )}
           {/* Auto / Sport mode toggle — Mindy colors (purple/emerald). */}
-          <div className="inline-flex rounded-lg bg-surface/60 p-0.5 text-xs">
+          <div className="inline-flex rounded-lg bg-surface/60 p-0.5 text-xs" data-tip="research-mode">
             <button
               type="button"
               onClick={() => {
@@ -1992,6 +1994,7 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
               else { handleGenerateAll(undefined, { notifySuccess: true }); loadRecommendedOpportunities(); }
             }}
             disabled={isGenerating || profileLoading || sportSuggesting}
+            data-tip="research-build"
             className="rounded-lg bg-accent px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:bg-input"
           >
             {isGenerating || sportSuggesting ? 'Building...' : reportData ? 'Refresh' : 'Build Market Map'}
@@ -2013,7 +2016,7 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
           {/* Keyword → code lookup (Eric: "if I want medical supplies, which
               codes?"). Type plain English, get NAICS/PSC to click into the
               fields. No need to memorize codes. */}
-          <div className="mb-3 rounded-lg border border-hairline/60 bg-ground-deep/40 p-3">
+          <div className="mb-3 rounded-lg border border-hairline/60 bg-ground-deep/40 p-3" data-tip="research-suggest-codes">
             <label className="text-xs text-ink-soft font-medium">Not sure of the codes? Describe what you want to research</label>
             <div className="flex gap-2 mt-1.5">
               <input
@@ -2407,6 +2410,9 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
           {researchMode !== 'sport' && (
             <MarketCoverageBanner coverage={marketCoverage} email={email} />
           )}
+          {/* UEI at the first useful moment (outcome loop): never at signup. Hidden once a UEI is on file, in Coach
+              Mode, or after a dismissal (src/lib/identity/uei-prompt.ts). */}
+          {email ? <UeiPrompt email={email} context="market-map" /> : null}
           {/* Headline stats — same 4 numbers as the reports view's
               MetricCards but with stronger visual hierarchy here. */}
           <section className="grid grid-cols-1 gap-4 md:grid-cols-4">
@@ -4045,7 +4051,7 @@ const SORT_LENSES: Array<{ id: SortLens; label: string; hint: string }> = [
   // crowded vendor density, more SAT contracts. Toggle when
   // you're looking for first-contract candidates.
   { id: 'civilian_first', label: 'Civilian First',  hint: 'Non-DOD agencies first — often easier for new entrants' },
-  { id: 'easy_entry',    label: 'Easy Entry (SAT)', hint: 'Highest share of contracts under the $250K Simplified Acquisition Threshold — the easiest entry points for new contractors (weighted by volume). Most useful for services/products; construction rarely has SAT-eligible spend.' },
+  { id: 'easy_entry',    label: 'Easy Entry (SAT)', hint: `Highest share of contracts under the ${satLabel} Simplified Acquisition Threshold (${FAR_THRESHOLDS_CITATION}) — the easiest entry points for new contractors (weighted by volume). Most useful for services/products; construction rarely has SAT-eligible spend.` },
   { id: 'contracts',     label: 'Contracts',        hint: 'Most contract awards in your NAICS — high-frequency buyers' },
 ];
 
@@ -4550,7 +4556,7 @@ function AgencyTable({
       case 'easy_entry':
         // SAT% sort (restored Jun 23, 2026 per Eric — "swap back, don't add
         // another column"). metric_easy_entry = satRatio × √satContractCount:
-        // the share of an office's contracts under the $250K Simplified
+        // the share of an office's contracts under the Simplified (FAR 2.101, src/lib/far/thresholds.ts)
         // Acquisition Threshold, weighted by how many such contracts exist so
         // high-volume easy-entry offices outrank a 1-contract 100% fluke.
         // Caveat: collapses to 0 for NAICS with no SAT-eligible spend (e.g.
@@ -5415,11 +5421,11 @@ function AgencyDrawer({
               tone="blue"
               hint={
                 row.satContractCount > 0
-                  ? `${row.satContractCount} of ${row.contractCount} contracts under $350K`
+                  ? `${row.satContractCount} of ${row.contractCount} contracts under ${satLabel} (${FAR_THRESHOLDS_CITATION} threshold)`
                   : row.id?.startsWith('cat:')
-                    ? 'Share of this buyer’s spend on awards under $350K (dollar-based, from aggregated totals)'
+                    ? `Share of this buyer’s spend on awards under ${satLabel} (${FAR_THRESHOLDS_CITATION}; dollar-based, from aggregated totals)`
                     : row.contractCount > 0
-                      ? 'No small-dollar awards (<$350K) in our USAspending sample. Pipeline skews to large contracts; true SAT count needs SAM Contract Data API.'
+                      ? `No small-dollar awards (under ${satLabel}) in our USAspending sample. Pipeline skews to large contracts; true SAT count needs SAM Contract Data API.`
                       : undefined
               }
             />

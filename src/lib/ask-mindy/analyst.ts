@@ -145,9 +145,19 @@ export function buildAnalystPrompt(input: AnalystInput): string {
       `place of performance ${r.place_of_performance_state || 'not stated'}`,
       `obligated ${money(r.total_obligation)}`,
       `current period ends ${r.period_of_performance_current_end || 'not stated'}`,
+      // Option end: stated when it extends past the current period; otherwise say whether it was read at all.
+      r.period_of_performance_potential_end && r.period_of_performance_potential_end !== r.period_of_performance_current_end
+        ? `options run to ${r.period_of_performance_potential_end} (the current period is not the contract's end)`
+        : r.period_of_performance_potential_end
+          ? ''
+          : r.award_record_checked === true ? 'option end not reported on the award record' : 'option end not checked',
       `set-aside ${r.set_aside_type || 'not stated'}`,
+      // "not reported" only when the award record was read and carried no count; otherwise it was "not checked".
+      r.number_of_offers != null
+        ? `offers ${r.number_of_offers}${r.number_of_offers_source === 'usaspending_parent_idv' ? ' (on the parent vehicle, not this order)' : ''}`
+        : r.award_record_checked === true ? 'offers not reported on the award record' : 'offers not checked',
       r.__yours ? 'incumbent YOUR COMPANY (UEI match)' : `incumbent ${r.incumbent_name || 'not stated'}`,
-        ].join(' · ');
+        ].filter(Boolean).join(' · ');
   const passingText = passing.length
     ? passing
         .map((c) => {
