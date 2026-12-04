@@ -1,14 +1,19 @@
 import { describe, it, expect } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import {
+  classifyJobPostingHealth,
+  classifyDodSbirHealth,
+  classifySourcedClaimsFreshness,
   computeTotals,
   countUpstreamPublishers,
   inventoryViolations,
   mapSourceState,
+  honestInstanceState,
   nextCronRun,
   registryDebt,
   scheduleTruth,
   STATIC_FILE_AS_OF,
+  corpusFreshness,
   timestampState,
   worstState,
   type InventoryDataset,
@@ -25,8 +30,8 @@ function ds(p: Partial<InventoryDataset> & Pick<InventoryDataset, 'key' | 'kind'
 
 describe('computeTotals — owned records vs transaction rows vs everything else', () => {
   const sam = ds({ key: 'sam', kind: 'source_corpus', stored: 224_158, headlineContribution: 224_158 });
-  const index = ds({ key: 'idx', kind: 'derived_index', stored: 148_433, headlineContribution: 0 });
-  const contacts = ds({ key: 'contacts', kind: 'derived_intelligence', stored: 302_151, headlineContribution: 0 });
+  const index = ds({ key: 'idx', kind: 'derived_index', stored: 148_433, headlineContribution: 0, derivedFrom: ['sam'] });
+  const contacts = ds({ key: 'contacts', kind: 'derived_intelligence', stored: 302_151, headlineContribution: 0, derivedFrom: ['sam'] });
   const pain = ds({ key: 'pain', kind: 'static_manual', stored: 3_036, headlineContribution: 0 });
   const calc = ds({ key: 'calc', kind: 'passthrough', stored: null, headlineContribution: null,
     freshness: { state: 'PASSTHROUGH', asOf: null, basis: 'x' }, surface: { state: 'passthrough', tools: [] } });
@@ -77,6 +82,17 @@ describe('computeTotals — owned records vs transaction rows vs everything else
   });
 });
 
+describe('lineage — derived rows name what they are built from', () => {
+  it('a derived dataset without derivedFrom, or pointing at an unknown key, is a violation', () => {
+    const sam = ds({ key: 'sam', kind: 'source_corpus', stored: 1, headlineContribution: 1 });
+    expect(inventoryViolations([sam, ds({ key: 'ev', kind: 'derived_intelligence' })]))
+      .toContain('ev: a derived_intelligence dataset must declare derivedFrom (use [] when built from a live API)');
+    expect(inventoryViolations([sam, ds({ key: 'ev', kind: 'derived_intelligence', derivedFrom: ['nope'] })]))
+      .toContain('ev: derivedFrom references unknown dataset nope');
+    expect(inventoryViolations([sam, ds({ key: 'ev', kind: 'derived_intelligence', derivedFrom: ['sam'] })])).toEqual([]);
+  });
+});
+
 describe('countUpstreamPublishers — a source is a publisher, not a label', () => {
   it('counts one publisher once across datasets, skips empty and passthrough and internal', () => {
     const u = countUpstreamPublishers([
@@ -105,10 +121,50 @@ describe('freshness', () => {
     expect(mapSourceState(null)).toBe('UNKNOWN');
   });
 
+  it('honestInstanceState refuses current with null advancement clocks (false-green class)', () => {
+    expect(honestInstanceState({
+      sourceState: 'current',
+      lastVerifiedIngest: null,
+      lastDataAdvance: null,
+    })).toBe('UNKNOWN');
+    expect(honestInstanceState({
+      sourceState: 'current',
+      lastVerifiedIngest: '2026-11-17T00:00:00Z',
+      lastDataAdvance: null,
+    })).toBe('CURRENT');
+    expect(honestInstanceState({
+      sourceState: 'current',
+      lastVerifiedIngest: null,
+      lastDataAdvance: '2026-11-02T08:00:00Z',
+    })).toBe('CURRENT');
+  });
+
+  it('honestInstanceState: disabled producer never reads CURRENT (DIBBS cost-pause)', () => {
+    expect(honestInstanceState({
+      sourceState: 'current',
+      lastVerifiedIngest: '2026-11-02T08:00:00Z',
+      lastDataAdvance: '2026-11-02T08:00:00Z',
+      producerEnabled: false,
+    })).toBe('STALE');
+    expect(honestInstanceState({
+      sourceState: 'content_stale',
+      producerEnabled: false,
+    })).toBe('STALE');
+  });
+
   it('a multi-feed dataset is as fresh as its worst feed', () => {
     expect(worstState(['CURRENT', 'STALE', 'CURRENT'])).toBe('STALE');
     expect(worstState(['CURRENT', 'UNREACHABLE', 'STALE'])).toBe('UNREACHABLE');
     expect(worstState(['CURRENT'])).toBe('CURRENT');
+  });
+
+  it('a corpus with a living feed and a dead feed is stale, not unreachable and not current', () => {
+    expect(corpusFreshness(['CURRENT', 'UNREACHABLE', 'STALE'])).toBe('STALE');
+    expect(corpusFreshness(['UNREACHABLE', 'UNREACHABLE'])).toBe('UNREACHABLE');
+    expect(corpusFreshness(['UNREACHABLE', 'UNKNOWN'])).toBe('UNREACHABLE');
+    expect(corpusFreshness(['CURRENT', 'STALE'])).toBe('STALE');
+    expect(corpusFreshness(['CURRENT'])).toBe('CURRENT');
+    expect(corpusFreshness([])).toBe('UNKNOWN');
   });
 
   it('judges a timestamp only when the cadence is known', () => {
@@ -192,6 +248,100 @@ describe('registryDebt', () => {
       { where: 'c', claimed: null, measured: 5 },
       { where: 'calc', claimed: 240_000, measured: 0 },
     ]).map((d) => d.where)).toEqual(['a', 'calc']);
+  });
+});
+
+describe('job postings are live when the mirror is not serving', () => {
+  const now = new Date('2026-11-19T12:00:00Z');
+  it('an empty or unmeasured mirror is live, not stale and not a zero job count', () => {
+    for (const held of [0, null] as const) {
+      const h = classifyJobPostingHealth({ held, asOf: null, cadenceHours: 24, now });
+      expect(h.state).toBe('PASSTHROUGH');
+      expect(h.stored).toBeNull();
+      expect(h.headlineContribution).toBeNull();
+      expect(h.detail).not.toMatch(/stale/i);
+    }
+    const unclocked = classifyJobPostingHealth({
+      held: 12, asOf: null, cadenceHours: 24, now,
+    });
+    expect(unclocked.state).toBe('PASSTHROUGH');
+    expect(unclocked.stored).toBeNull();
+    expect(unclocked.mirrorRows).toBe(12);
+  });
+
+  it('a mirror with rows and a clock uses that clock', () => {
+    const h = classifyJobPostingHealth({
+      held: 40,
+      asOf: '2026-11-19T06:00:00Z',
+      cadenceHours: 24,
+      now,
+    });
+    expect(h.state).toBe('CURRENT');
+    expect(h.stored).toBe(40);
+    expect(h.headlineContribution).toBe(40);
+  });
+});
+
+describe('sourced claims follow the collector poll, not the newest claim', () => {
+  const now = new Date('2026-11-21T12:00:00Z');
+  const clocks = {
+    lastPoll: '2026-11-21T06:00:00Z',
+    lastSourceAdvance: '2026-11-01',
+    lastIntelligenceChange: '2026-10-01T00:00:00Z',
+  };
+
+  it('a quiet publication stretch stays current when the collector polled today', () => {
+    const h = classifySourcedClaimsFreshness({
+      clocks,
+      pollFailed: false,
+      evidenceAt: '2026-09-01T00:00:00Z',
+      now,
+    });
+    expect(h.state).toBe('CURRENT');
+    expect(h.asOf).toBe('2026-11-21T06:00:00Z');
+    expect(h.detail).toMatch(/2026-09-01/);
+    expect(h.detail).toMatch(/not the collector clock/);
+  });
+
+  it('a missing poll is unknown, even when a claim timestamp is old', () => {
+    const h = classifySourcedClaimsFreshness({
+      clocks: null,
+      pollFailed: false,
+      evidenceAt: '2026-01-01T00:00:00Z',
+      now,
+    });
+    expect(h.state).toBe('UNKNOWN');
+    expect(h.asOf).toBeNull();
+    expect(h.detail).toMatch(/not the collector clock/);
+  });
+
+  it('a failed run is unreachable and an overdue poll is stale', () => {
+    const failed = classifySourcedClaimsFreshness({
+      clocks,
+      pollFailed: true,
+      evidenceAt: clocks.lastIntelligenceChange,
+      now,
+    });
+    expect(failed.state).toBe('UNREACHABLE');
+    const overdue = classifySourcedClaimsFreshness({
+      clocks: { ...clocks, lastPoll: '2026-11-01T06:00:00Z' },
+      pollFailed: false,
+      evidenceAt: null,
+      now,
+    });
+    expect(overdue.state).toBe('STALE');
+    expect(overdue.detail).toMatch(/not zero claims/);
+  });
+});
+
+describe('DoD SBIR is degraded when the source is down', () => {
+  it('a 503 is unreachable, and an unmeasured count is not zero', () => {
+    const down = classifyDodSbirHealth({ held: 0, httpStatus: 503, runStatus: 'error' });
+    expect(down.state).toBe('UNREACHABLE');
+    expect(down.detail).toMatch(/stays enabled/);
+    const unknown = classifyDodSbirHealth({ held: null, httpStatus: null, runStatus: null });
+    expect(unknown.state).toBe('UNKNOWN');
+    expect(unknown.detail).toMatch(/not zero/);
   });
 });
 

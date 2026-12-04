@@ -8,13 +8,17 @@
  *
  * DESIGN CONSTRAINTS THIS PAGE HONOURS
  * ------------------------------------
- *  - ONE consolidated page. No URL per forecast: 35,912 rows do not become
- *    35,912 URLs. This is the authoritative subject page; the per-agency and
- *    per-NAICS detail already have their own canonical homes and are linked.
+ *  - The subject hub. Per-forecast pages now exist (/forecasts/[id], owner
+ *    decision 2026-11-17) behind a THIN GATE (forecastIndexability): only rows
+ *    with real content are indexed or listed in sitemap-forecasts.xml. This hub
+ *    links ~50 recently published, indexable ones so they are reachable from a
+ *    crawled page, not only from the sitemap; per-agency and per-NAICS detail
+ *    keep their own canonical homes and are linked.
  *  - Server-rendered facts. A crawler with JavaScript disabled gets the real
  *    counts, the real agency names and the real NAICS codes in the HTML.
- *  - No BigQuery, and no table read either: ONE small KV read of a summary
- *    materialized offline. ISR-cached for a day on top of that.
+ *  - No BigQuery. The counts are ONE small KV read of a summary materialized
+ *    offline; the "recently published" links are one small Supabase read
+ *    (getRecentForecastLinks) that is omitted — never shown empty — on failure.
  *  - Nothing estimated. `total` is an authoritative COUNT taken at build time,
  *    not a tally of rows that happened to transfer; a summary that is stale,
  *    truncated or the wrong shape renders the unavailable state and noindexes.
@@ -22,11 +26,17 @@
  *    future and the reader deserves to know where it came from and how old it is.
  */
 import type { Metadata } from 'next';
+import { siteShareImages } from '@/lib/seo/share-image';
 import Link from 'next/link';
 import { getForecastSummary, agencySlug } from '@/lib/seo/forecasts-summary';
+import { getRecentForecastLinks } from '@/lib/seo/forecast-pages';
+import { SeoTemporarilyUnavailableError } from '@/lib/seo/seo-unavailable';
 import { AGENCIES_SEO } from '@/data/agencies-seo';
 
-export const revalidate = 86400; // daily; the upstream forecast files move slowly
+// Rendered per request (one ~7 kB KV read). Not prerendered: a missing summary now throws a 5xx,
+// and a throw during `next build` prerender would fail EVERY deploy while the summary is absent
+// (caught by the full build, 2026-11-12). Per-request rendering turns that into a runtime 5xx.
+export const dynamic = 'force-dynamic';
 
 /*
  * Data comes from a MATERIALIZED summary in KV, built offline by
@@ -42,6 +52,7 @@ export const revalidate = 86400; // daily; the upstream forecast files move slow
 
 const SITE_URL = 'https://getmindy.ai';
 const LINKABLE_AGENCIES = new Set(AGENCIES_SEO.map((a) => a.slug));
+const RECENT_LINKS = 50;
 
 export async function generateMetadata(): Promise<Metadata> {
   const s = await getForecastSummary();
@@ -55,9 +66,9 @@ export async function generateMetadata(): Promise<Metadata> {
     title,
     description,
     alternates: { canonical: `${SITE_URL}/forecasts` },
-    // An unavailable read must not be indexed as if it were an empty market.
-    robots: s.available ? undefined : { index: false, follow: true },
-    openGraph: { title, description, type: 'website', url: `${SITE_URL}/forecasts` },
+    // No noindex for an unavailable summary: the page body throws a 5xx instead (2026-11-12).
+    // A temporary state must never tell Google the page went away.
+    openGraph: { title, description, type: 'website', url: `${SITE_URL}/forecasts`, images: siteShareImages() },
   };
 }
 
@@ -72,28 +83,16 @@ function fmtDate(iso: string | null): string | null {
 export default async function ForecastsPage() {
   const s = await getForecastSummary();
 
+  // Missing / stale / truncated summary = the daily materializer (/api/cron/seo-materialize) did
+  // not run or failed. That is temporary, so answer 5xx (not cached by ISR; a background
+  // revalidation keeps the last good page) rather than a 200 noindex that Google reads as gone.
+  // Found 2026-11-12: the summary had expired because nothing rebuilt it, and /forecasts sat noindexed.
   if (!s.available) {
-    return (
-      <main className="min-h-screen bg-slate-950 text-slate-200">
-        <div className="mx-auto max-w-4xl px-6 py-20">
-          <h1 className="text-3xl font-bold text-white">Federal Contract Forecasts</h1>
-          <p className="mt-4 text-slate-400">
-            Forecast data is temporarily unavailable. Rather than show you a zero we cannot prove,
-            we are showing you nothing. Try{' '}
-            <Link href="/agencies" className="text-purple-300 hover:underline">
-              the agency directory
-            </Link>{' '}
-            or{' '}
-            <Link href="/opportunity-hunter" className="text-purple-300 hover:underline">
-              open opportunities
-            </Link>{' '}
-            in the meantime.
-          </p>
-        </div>
-      </main>
-    );
+    throw new SeoTemporarilyUnavailableError(`forecasts summary unavailable: ${s.reason ?? 'unknown'}`);
   }
 
+  // Links to per-forecast pages. null = the read failed (logged): the section is omitted.
+  const recent = await getRecentForecastLinks(RECENT_LINKS);
   const synced = fmtDate(s.lastSynced);
   const jsonLd = {
     '@context': 'https://schema.org',
@@ -118,26 +117,26 @@ export default async function ForecastsPage() {
   };
 
   return (
-    <main className="min-h-screen bg-slate-950 text-slate-200">
+    <main className="bg-(--mp-paper) text-(--mp-ink)">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
 
       <div className="mx-auto max-w-5xl px-6 py-14">
-        <nav className="text-sm text-slate-400">
-          <Link href="/" className="hover:text-purple-400">Home</Link>
+        <nav className="text-sm text-(--mp-muted)">
+          <Link href="/" className="hover:text-(--mp-navy-hover)">Home</Link>
           <span className="mx-2">/</span>
-          <span className="text-slate-300">Forecasts</span>
+          <span className="text-(--mp-body)">Forecasts</span>
         </nav>
 
-        <h1 className="mt-6 text-3xl md:text-4xl font-bold text-white">
+        <h1 className="mt-6 text-3xl md:text-4xl font-bold text-(--mp-ink) font-(family-name:--mp-font-serif)">
           Federal Contract Forecasts — What Agencies Plan to Buy Next
         </h1>
-        <p className="mt-5 text-lg text-slate-300 max-w-3xl">
+        <p className="mt-5 text-lg text-(--mp-body) max-w-3xl">
           Federal agencies publish what they intend to buy before they buy it. Mindy has{' '}
-          <strong className="text-white">{s.total.toLocaleString()}</strong> of those forecasted
+          <strong className="text-(--mp-ink)">{s.total.toLocaleString()}</strong> of those forecasted
           requirements normalized into one place — the earliest legal signal you can act on, often
           months before a solicitation appears on SAM.gov.
         </p>
-        <p className="mt-4 text-slate-400 max-w-3xl">
+        <p className="mt-4 text-(--mp-muted) max-w-3xl">
           A forecast is a plan, not a promise: dates move, scopes change, and some entries never
           become contracts. That is exactly why they are useful. The window between a published
           forecast and a posted solicitation is the only period in which a small business can
@@ -145,113 +144,139 @@ export default async function ForecastsPage() {
         </p>
 
         {/* Provenance — a forecast is a claim about the future; say where it came from. */}
-        <div className="mt-8 rounded-xl border border-slate-800 bg-slate-900 p-5 text-sm">
-          <p className="text-slate-300">
-            <strong className="text-white">Sources:</strong>{' '}
+        <div className="mt-8 rounded-lg border border-(--mp-line) bg-(--mp-surface) p-5 text-sm">
+          <p className="text-(--mp-body)">
+            <strong className="text-(--mp-ink)">Sources:</strong>{' '}
             {s.sources.map((x) => x.label).join(', ')}.
           </p>
           {synced && (
-            <p className="mt-2 text-slate-400">
-              <strong className="text-slate-200">Last updated:</strong> {synced}.
+            <p className="mt-2 text-(--mp-muted)">
+              <strong className="text-(--mp-ink)">Last updated:</strong> {synced}.
             </p>
           )}
-          <p className="mt-2 text-slate-500">
+          <p className="mt-2 text-(--mp-muted)">
             Counts are taken from the {s.total.toLocaleString()} records actually held. Nothing on
             this page is estimated.
           </p>
         </div>
 
         {/* Agencies */}
-        <h2 className="mt-12 text-2xl font-bold text-white">Agencies with published forecasts</h2>
-        <p className="mt-2 text-slate-400">Forecasted requirements by buying organization.</p>
+        <h2 className="mt-12 text-2xl font-bold text-(--mp-ink) font-(family-name:--mp-font-serif)">Agencies with published forecasts</h2>
+        <p className="mt-2 text-(--mp-muted)">Forecasted requirements by buying organization.</p>
         <ul className="mt-5 grid gap-2 sm:grid-cols-2">
           {s.agencies.map((a) => {
             const slug = agencySlug(a.label);
             return (
-              <li key={a.key} className="flex items-baseline justify-between gap-3 border-b border-slate-800/70 py-2">
+              <li key={a.key} className="flex items-baseline justify-between gap-3 border-b border-(--mp-hair) py-2">
                 {LINKABLE_AGENCIES.has(slug) ? (
-                  <Link href={`/agencies/${slug}`} className="text-purple-300 hover:underline">
+                  <Link href={`/agencies/${slug}`} className="text-(--mp-navy) hover:underline">
                     {a.label}
                   </Link>
                 ) : (
-                  <span className="text-slate-200">{a.label}</span>
+                  <span className="text-(--mp-ink)">{a.label}</span>
                 )}
-                <span className="shrink-0 font-mono text-slate-400">{a.count.toLocaleString()}</span>
+                <span className="shrink-0 font-(family-name:--mp-font-mono) text-(--mp-muted)">{a.count.toLocaleString()}</span>
               </li>
             );
           })}
         </ul>
 
         {/* NAICS */}
-        <h2 className="mt-12 text-2xl font-bold text-white">Most forecasted industries (NAICS)</h2>
-        <p className="mt-2 text-slate-400">
+        <h2 className="mt-12 text-2xl font-bold text-(--mp-ink) font-(family-name:--mp-font-serif)">Most forecasted industries (NAICS)</h2>
+        <p className="mt-2 text-(--mp-muted)">
           If your NAICS code is here, agencies have already said they intend to buy your work.
         </p>
         <ul className="mt-5 grid gap-2 sm:grid-cols-2">
           {s.naics.map((n) => (
-            <li key={n.key} className="flex items-baseline justify-between gap-3 border-b border-slate-800/70 py-2">
-              <Link href={`/naics/${n.key}`} className="text-purple-300 hover:underline">
-                <span className="font-mono">{n.key}</span>
-                {n.label !== n.key && <span className="text-slate-400"> — {n.label}</span>}
+            <li key={n.key} className="flex items-baseline justify-between gap-3 border-b border-(--mp-hair) py-2">
+              <Link href={`/naics/${n.key}`} className="text-(--mp-navy) hover:underline">
+                <span className="font-(family-name:--mp-font-mono)">{n.key}</span>
+                {n.label !== n.key && <span className="text-(--mp-muted)"> — {n.label}</span>}
               </Link>
-              <span className="shrink-0 font-mono text-slate-400">{n.count.toLocaleString()}</span>
+              <span className="shrink-0 font-(family-name:--mp-font-mono) text-(--mp-muted)">{n.count.toLocaleString()}</span>
             </li>
           ))}
         </ul>
 
+        {/* Recently published — links to the per-forecast pages that pass the thin gate. */}
+        {recent && recent.length > 0 && (
+          <>
+            <h2 className="mt-12 text-2xl font-bold text-(--mp-ink) font-(family-name:--mp-font-serif)">Recently published forecasts</h2>
+            <p className="mt-2 text-(--mp-muted)">The newest forecasted requirements Mindy has added, each with its own page.</p>
+            <ul className="mt-5 divide-y divide-(--mp-hair)">
+              {recent.map((f) => (
+                <li key={f.slug} className="flex items-baseline justify-between gap-4 py-2">
+                  <Link href={`/forecasts/${f.slug}`} className="text-(--mp-navy) hover:underline">{f.title}</Link>
+                  <span className="shrink-0 text-right text-sm text-(--mp-muted)">
+                    {[f.period, f.value].filter(Boolean).join(' · ')}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+
         {/* Set-asides + fiscal years */}
         <div className="mt-12 grid gap-8 md:grid-cols-2">
           <div>
-            <h2 className="text-2xl font-bold text-white">Set-aside intentions</h2>
-            <p className="mt-2 text-slate-400">
+            <h2 className="text-2xl font-bold text-(--mp-ink) font-(family-name:--mp-font-serif)">Set-aside intentions</h2>
+            <p className="mt-2 text-(--mp-muted)">
               Where the agency has already signalled a small-business preference.
             </p>
             <ul className="mt-4 space-y-2">
               {s.setAsides.map((x) => (
-                <li key={x.key} className="flex items-baseline justify-between gap-3 border-b border-slate-800/70 py-2">
-                  <span className="text-slate-200">{x.label}</span>
-                  <span className="shrink-0 font-mono text-slate-400">{x.count.toLocaleString()}</span>
+                <li key={x.key} className="flex items-baseline justify-between gap-3 border-b border-(--mp-hair) py-2">
+                  <span className="text-(--mp-ink)">{x.label}</span>
+                  <span className="shrink-0 font-(family-name:--mp-font-mono) text-(--mp-muted)">{x.count.toLocaleString()}</span>
                 </li>
               ))}
             </ul>
-            <p className="mt-3 text-sm text-slate-500">
+            <p className="mt-3 text-sm text-(--mp-muted)">
               Certified?{' '}
-              <Link href="/set-asides" className="text-purple-300 hover:underline">
+              <Link href="/set-asides" className="text-(--mp-navy) hover:underline">
                 See the 8(a), HUBZone, SDVOSB and WOSB programs
               </Link>
               .
             </p>
           </div>
           <div>
-            <h2 className="text-2xl font-bold text-white">By fiscal year</h2>
-            <p className="mt-2 text-slate-400">When the requirement is expected to land.</p>
+            <h2 className="text-2xl font-bold text-(--mp-ink) font-(family-name:--mp-font-serif)">By fiscal year</h2>
+            <p className="mt-2 text-(--mp-muted)">When the requirement is expected to land.</p>
             <ul className="mt-4 space-y-2">
               {s.fiscalYears.map((x) => (
-                <li key={x.key} className="flex items-baseline justify-between gap-3 border-b border-slate-800/70 py-2">
-                  <span className="text-slate-200">{x.label}</span>
-                  <span className="shrink-0 font-mono text-slate-400">{x.count.toLocaleString()}</span>
+                <li key={x.key} className="flex items-baseline justify-between gap-3 border-b border-(--mp-hair) py-2">
+                  <span className="text-(--mp-ink)">{x.label}</span>
+                  <span className="shrink-0 font-(family-name:--mp-font-mono) text-(--mp-muted)">{x.count.toLocaleString()}</span>
                 </li>
               ))}
             </ul>
           </div>
         </div>
 
-        <h2 className="mt-12 text-2xl font-bold text-white">Where to go next</h2>
-        <ul className="mt-4 grid gap-3 sm:grid-cols-2 text-slate-400">
+        <h2 className="mt-12 text-2xl font-bold text-(--mp-ink) font-(family-name:--mp-font-serif)">Where to go next</h2>
+        <ul className="mt-4 grid gap-3 sm:grid-cols-2 text-(--mp-muted)">
           <li>
-            <Link href="/agencies" className="text-purple-300 hover:underline">Agency directory</Link>
+            <Link href="/agencies" className="text-(--mp-navy) hover:underline">Agency directory</Link>
             {' '}— what each buyer purchases and where they post it.
           </li>
           <li>
-            <Link href="/recompete" className="text-purple-300 hover:underline">Contract recompetes</Link>
+            <Link href="/recompete" className="text-(--mp-navy) hover:underline">Contract recompetes</Link>
             {' '}— work already under contract that comes up again.
           </li>
           <li>
-            <Link href="/opportunity-hunter" className="text-purple-300 hover:underline">Open opportunities</Link>
+            <Link href="/recompetes" className="text-(--mp-navy) hover:underline">Contracts expiring soon</Link>
+            {' '}— the soonest-ending contracts, one record each.
+          </li>
+          <li>
+            <Link href="/offices" className="text-(--mp-navy) hover:underline">DoD buying offices</Link>
+            {' '}— every DoD contracting office with active notices, by DoDAAC.
+          </li>
+          <li>
+            <Link href="/opportunity-hunter" className="text-(--mp-navy) hover:underline">Open opportunities</Link>
             {' '}— what is solicitable right now.
           </li>
           <li>
-            <Link href="/contractors" className="text-purple-300 hover:underline">Contractor database</Link>
+            <Link href="/contractors" className="text-(--mp-navy) hover:underline">Contractor database</Link>
             {' '}— who holds the work today.
           </li>
         </ul>

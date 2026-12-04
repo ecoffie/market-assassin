@@ -5,9 +5,132 @@ non-obvious findings behind them. **Ingest target for Mindy Chat v2** — the go
 Mindy Chat can answer any "what does the MCP do / cost / where's the data from" question
 accurately from this file.
 
-Authoritative tool count: **`listMcpTools()` = 64** (never trust a grep — tools register
-via two paths: explicit `*_TOOL_DEF` consts in `src/lib/mcp/tool-registry.ts` AND the
-TIER1/TIER2 chat defs). The hosted HTTP edge exposes all 64.
+Authoritative counts (never trust a grep — tools register via two paths: explicit
+`*_TOOL_DEF` consts in `src/lib/mcp/tool-registry.ts` AND the TIER1/TIER2 chat defs):
+- **Internal registry, `listMcpTools()` = 68.** Mindy Chat and tool-to-tool composition use it.
+- **Public catalog, `listPublicMcpTools()` = 55.** What the hosted HTTP edge lists and accepts.
+  The difference is the hidden set in `src/lib/mcp/public-catalog-config.ts`.
+
+---
+
+## December 2026 — get_naics_spending_by_year (public 54 → 55, internal 67 → 68)
+
+**`get_naics_spending_by_year`** (5 credits) — an industry's (NAICS) federal contract spending PER
+FISCAL YEAR, with the dollars and % small businesses won and the dollars and % that went through
+small-business set-asides (SB, 8(a), SDVOSB, WOSB/EDWOSB, HUBZone). Fills the gap where hosts could
+only give small-business share per agency, so "rank these industries by spending and small-business
+wins by year" came back as rough, directional numbers. Live USASpending `spending_over_time`
+(contracts A/B/C/D), 6-digit NAICS exact, optional place-of-performance state, default last 5
+complete FYs (max 10), 12h cache. A failed series is null with `degraded=true`, never $0.
+Small-business share is the closest public proxy to SBA goaling, not the official Scorecard figure.
+
+### Docs kept in sync
+
+- Capabilities artifact (`31ec6de1-1dcf-4a04-aa43-30289bfc6c7c`) — 55 tools (republish at merge).
+
+## December 2026 — Company profile tools (public 52 → 54, internal 65 → 67)
+
+Research (`docs/research/2026-11-22-contractor-problems-and-industries.md`) ranked "no past
+performance" and "proposal workload" among the top three contractor problems. Every draft tool
+already reads the Vault, but an MCP user could neither see nor fill it.
+
+- **`get_company_profile`** (free, read-only): the caller's own company record. It shows name, UEI,
+  NAICS, certifications, saved past performance, counts of capabilities and key personnel, and
+  `missing` (what to add next). When no past performance is saved, it adds guidance on what counts.
+  A section whose read failed is in `unavailable` with a null count, never 0.
+- **`save_past_performance`** (free, additive): adds ONE real project (federal, state/local,
+  commercial or subcontract) to the caller's Vault. It writes the same row the app's Vault page
+  writes (`source='mcp'`), then embeds it for requirement matching. `confirm_real=true` is required.
+  It writes ONLY to the verified caller's own record: never a coach's client workspace, never an
+  email from args.
+
+### Docs kept in sync
+
+- Capabilities artifact (`31ec6de1-1dcf-4a04-aa43-30289bfc6c7c`) — 55 tools.
+
+---
+
+## December 2026 — `find_opportunities` respond early + purchase-type labels (presentation only: no recall, ranking or price change)
+
+- **Respond early:** Open items whose structured SAM notice type is Sources Sought, Request for
+  Information or Presolicitation carry `respond_early` (what it means, what to do).
+  `summary.respond_early` counts them among RETURNED items only, and a host rule (added only when
+  there are any) tells the host to flag them clearly (a label, never a reorder). Title keywords never trigger it.
+- **Purchase type:** Open and Coming back items carry `purchase_type` (`product` when the PSC starts
+  with a digit, `service` when it starts with a letter); a product row's `why_this_matched` says so.
+
+---
+
+## November 2026 — get_winning_playbook unlisted (public 53 → 52, internal 65)
+
+**`get_winning_playbook`** is no longer in the public catalog (Eric, 2026-11-27: unused, and built partly
+from podcast content). Same pattern as search_podcast_lessons below: hidden as `hide`, still registered,
+not in tools/list; a host that names it gets "tool not found" (nothing runs, nothing charged); a saved
+paywall attempt is refused by `/api/mcp/continue`. Ask Mindy already blocked it. It was the one
+Pro-gated MCP tool; its `pro` entry in `entitlements.ts` stays for the internal registry.
+
+### Docs kept in sync
+
+- Capabilities artifact (`31ec6de1-1dcf-4a04-aa43-30289bfc6c7c`) — 55 tools (republish pending).
+
+---
+
+## November 2026 — search_podcast_lessons unlisted (public 54 → 53, internal 65)
+
+**`search_podcast_lessons`** is no longer in the public catalog (Eric, 2026-11-27: the podcast corpus is
+removed from every customer-facing surface). It stays registered (hidden as `hide` in
+`public-catalog-config.ts`), so it is not in tools/list and an external host that still names it gets
+the transport's "tool not found": nothing runs and nothing is charged. A saved paywall attempt for it is
+refused by `/api/mcp/continue` (410 `not_available`, no charge). Ask Mindy already blocked it
+(`chat-tool-policy.ts`, since 2026-08-02).
+
+### Docs kept in sync
+
+- Capabilities artifact (`31ec6de1-1dcf-4a04-aa43-30289bfc6c7c`) — 55 tools (republish pending).
+
+---
+
+## November 2026 — search_govcon_jobs (public 53 → 54, internal 64 → 65)
+
+**`search_govcon_jobs`** (5 credits) — federal contracting job openings from USAJobs (default OPM
+series 1102 Contracting) posted in the last N days, filterable by keyword, agency, state, clearance
+and remote. Returns each job (title, agency, location, pay, clearance, posted/closing dates, apply
+link) plus `agencies_hiring`: the offices adding buyers, a signal they plan to buy more. Federal
+jobs only; private-sector contractor jobs are not included. Live USAJobs read, 6h response cache.
+`degraded=true` when USAJobs cannot be reached, never an empty "nobody is hiring". Same source as
+getmindy.ai/jobs.
+
+### Docs kept in sync
+
+- Capabilities artifact (`31ec6de1-1dcf-4a04-aa43-30289bfc6c7c`) — 55 tools.
+
+---
+
+## October 2026 — public catalog allowlist + outcome telemetry (public 64 → 53, internal stays 64)
+
+**Public catalog.** External MCP hosts now see a fail-closed allowlist (`PUBLIC_MCP_TOOLS`), not
+the whole registry. 11 tools are hidden from external hosts, with their implementations kept, still
+registered for Mindy Chat and still composed inside other tools: `verify_m_scale` (QA oracle),
+`add_contacts_to_crm` and `one_click_proposal` + `get_proposal_job` (hidden until proven end to end),
+`search_sbir` (coverage 1 of ~11 agencies), `get_agency_budget_trends` (ratio reported as a percent),
+`export_proposal` and `build_proposal_structure` (pipeline steps), `extract_statement_of_work`
+(subset of `get_solicitation_documents`), `get_regulatory_demand` (hidden, to be reconsidered with
+telemetry) and `get_incumbent_financials` (composed inside `build_pursuit_dossier`).
+`match_company_to_pathways` stays public: it is the CAI → Pathway Fit step of the Potato journey.
+
+**Outcome telemetry.** Every `mcp_call_log` row now records what the call produced: `outcome`
+(grounded / no_result / degraded / refused / error / blocked / unclassified) plus `grounded`,
+`degraded`, `billing_outcome`, `error_code`, read only from structured result fields.
+
+**Billing.** A measured search that honestly finds nothing is still billed (a paid answer). A call
+that does no work is not: refused input, an account not set up (e.g. no CRM connected), a failure on
+Mindy's side, or a call stopped before it runs.
+
+Source: `tasks/mcp-tool-portfolio-audit-2026-10-02.md` (Phase 0 + Phase 1).
+
+### Docs kept in sync
+
+- Capabilities artifact (`31ec6de1-1dcf-4a04-aa43-30289bfc6c7c`) — 55 tools.
 
 ---
 

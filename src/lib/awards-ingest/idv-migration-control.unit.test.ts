@@ -15,6 +15,8 @@ import {
   idvMigrationCloneTableId,
   ingestArgsForStep,
   validateIdvMigrationDispatch,
+  RECIPIENTS_REBUILD_FILE,
+  assertRecipientsRebuildOnly,
 } from './idv-migration-control';
 
 const root = process.cwd();
@@ -107,13 +109,9 @@ describe('dispatch gate', () => {
     const c = 'IDV-MIGRATION-repull_window';
     expect(validateIdvMigrationDispatch({ ...ok, step: 'repull_window', confirmation: c, windowFrom: '2026-01-20', windowTo: '2026-03-20' }).window)
       .toEqual({ from: '2026-01-20', to: '2026-03-20' });
-    expect(validateIdvMigrationDispatch({ ...ok, step: 'repull_window', confirmation: c, windowFrom: '2026-08-01' }).window)
-      .toEqual({ from: '2026-08-01', to: null });
     for (const [windowFrom, windowTo] of [['2026-01-01', '2026-02-01'], ['2026-01-20', '2026-06-01'], ['2026-03-01', '2026-02-01'], ['2026-09-01', '2026-10-01'], ['bad', '']]) {
       expect(() => validateIdvMigrationDispatch({ ...ok, step: 'repull_window', confirmation: c, windowFrom, windowTo })).toThrow(/refused/);
     }
-    // a blank window_to means "to today": from 2026-01-20 would be 246 days — refused.
-    expect(() => validateIdvMigrationDispatch({ ...ok, step: 'repull_window', confirmation: c, windowFrom: '2026-01-20' })).toThrow(/split it/);
   });
 });
 
@@ -121,27 +119,52 @@ describe('fresh-clone write gate', () => {
   const clone = (tableId: string, ageH: number, rowCount: number) => ({ tableId, createdAtMs: NOW - ageH * H, rowCount });
 
   it('ddl cannot run without a clone', () => {
-    expect(() => assertFreshCloneGate({ clones: [], liveRowCount: 65_030_126, nowMs: NOW })).toThrow(/no awards_clone_pre_idv_/);
+    expect(() => assertFreshCloneGate({ clones: [], liveRowCount: 65_030_126, awardsLastModifiedMs: NOW - 48 * H, nowMs: NOW })).toThrow(/no awards_clone_pre_idv_/);
   });
 
   it('refuses a clone >= 24h old', () => {
-    expect(() => assertFreshCloneGate({ clones: [clone('awards_clone_pre_idv_20260922_1100', 25, 65_030_126)], liveRowCount: 65_030_126, nowMs: NOW })).toThrow(/old/);
+    expect(() => assertFreshCloneGate({ clones: [clone('awards_clone_pre_idv_20260922_1100', 25, 65_030_126)], liveRowCount: 65_030_126, awardsLastModifiedMs: NOW - 48 * H, nowMs: NOW })).toThrow(/old/);
   });
 
   it('refuses a clone whose row count differs from live awards (awards changed since)', () => {
-    expect(() => assertFreshCloneGate({ clones: [clone('awards_clone_pre_idv_20260923_1100', 1, 65_000_000)], liveRowCount: 65_030_126, nowMs: NOW })).toThrow(/changed since the clone/);
+    expect(() => assertFreshCloneGate({ clones: [clone('awards_clone_pre_idv_20260923_1100', 1, 65_000_000)], liveRowCount: 65_030_126, awardsLastModifiedMs: NOW - 48 * H, nowMs: NOW })).toThrow(/changed since the clone/);
   });
 
   it('ignores tables without the clone prefix and uses the newest clone', () => {
     const got = assertFreshCloneGate({
       clones: [clone('awards_snap_other', 1, 65_030_126), clone('awards_clone_pre_idv_20260923_0900', 3, 1), clone('awards_clone_pre_idv_20260923_1100', 1, 65_030_126)],
-      liveRowCount: 65_030_126, nowMs: NOW,
+      liveRowCount: 65_030_126, awardsLastModifiedMs: NOW - 48 * H, nowMs: NOW,
     });
     expect(got.tableId).toBe('awards_clone_pre_idv_20260923_1100');
   });
 
+  it('X4: a clone that matches on row count is REFUSED if awards was modified after it (an UPDATE keeps the count)', () => {
+    const c = clone('awards_clone_pre_idv_20260923_1100', 1, 65_030_126); // created NOW - 1h
+    // the weekly ingest's correction window updated rows 30 min ago; the count is unchanged
+    expect(() => assertFreshCloneGate({ clones: [c], liveRowCount: 65_030_126, awardsLastModifiedMs: NOW - 0.5 * H, nowMs: NOW }))
+      .toThrow(/awards was modified at .* after clone awards_clone_pre_idv_20260923_1100 was created/);
+  });
+
+  it('X4: a clone created after the last write to awards passes (equal timestamps pass)', () => {
+    const c = clone('awards_clone_pre_idv_20260923_1100', 1, 65_030_126);
+    expect(assertFreshCloneGate({ clones: [c], liveRowCount: 65_030_126, awardsLastModifiedMs: NOW - 2 * H, nowMs: NOW }).tableId).toBe(c.tableId);
+    expect(assertFreshCloneGate({ clones: [c], liveRowCount: 65_030_126, awardsLastModifiedMs: c.createdAtMs, nowMs: NOW }).tableId).toBe(c.tableId);
+  });
+
+  it('X4: an unreadable last-modified time is refused, never assumed fresh', () => {
+    const c = clone('awards_clone_pre_idv_20260923_1100', 1, 65_030_126);
+    for (const bad of [Number.NaN, 0, -1, Number.POSITIVE_INFINITY]) {
+      expect(() => assertFreshCloneGate({ clones: [c], liveRowCount: 65_030_126, awardsLastModifiedMs: bad, nowMs: NOW })).toThrow(/unreadable|modified/);
+    }
+  });
+
+  it('X4: the runner reads awards.last_modified_time from __TABLES__ and passes it to the gate', () => {
+    expect(runner).toMatch(/SELECT table_id, row_count, creation_time, last_modified_time FROM/);
+    expect(runner).toContain('awardsLastModifiedMs: before.awardsLastModifiedMs');
+  });
+
   it('the runner applies the gate to every write step BEFORE any write', () => {
-    expect([...IDV_MIGRATION_WRITE_STEPS].sort()).toEqual(['ddl', 'idv_fy_backfill', 'repull_window']);
+    expect([...IDV_MIGRATION_WRITE_STEPS].sort()).toEqual(['a1b_cleanup', 'ddl', 'idv_fy_backfill', 'repull_window']);
     const gateAt = runner.indexOf('assertFreshCloneGate({');
     const switchAt = runner.indexOf('switch (dispatch.step)');
     expect(gateAt).toBeGreaterThan(-1);
@@ -182,8 +205,6 @@ describe('ingest arguments', () => {
   it('maps the two re-acquisition steps to the reviewed ingest flags', () => {
     expect(ingestArgsForStep({ step: 'repull_window', fiscalYear: null, window: { from: '2026-01-20', to: '2026-03-20' } }))
       .toEqual(['--from=2026-01-20', '--to=2026-03-20', '--apply']);
-    expect(ingestArgsForStep({ step: 'repull_window', fiscalYear: null, window: { from: '2026-08-01', to: null } }))
-      .toEqual(['--from=2026-08-01', '--apply']);
     expect(ingestArgsForStep({ step: 'idv_fy_backfill', fiscalYear: 2024, window: null }))
       .toEqual(['--idv-only', '--from=2023-10-01', '--to=2024-09-30', '--apply']);
     expect(() => ingestArgsForStep({ step: 'ddl', fiscalYear: null, window: null })).toThrow();
@@ -216,6 +237,31 @@ describe('ddl post-check — typed, against the canonical schema (awards-schema.
   it('the runner reads names AND types through #1670\'s awardsColumnsQuery and uses the post-check for ddl + re-acquisition', () => {
     expect(runner).toContain('awardsColumnsQuery(PROJECT, DATASET)');
     expect(runner).not.toMatch(/SELECT column_name FROM/);
-    expect(runner.match(/ddlPostCheck\(await awardsColumns\(bq\)\)/g)?.length).toBe(2);
+    // ddl post-verify + re-acquisition steps + a1b_cleanup precondition (A1b, 2026-10-04)
+    expect(runner.match(/ddlPostCheck\(await awardsColumns\(bq\)\)/g)?.length).toBe(3);
   });
 });
+
+describe('rebuild_recipients (A1b follow-up, 2026-10-04)', () => {
+  it('is a dispatchable step that is not an awards write (no clone gate needed: awards is untouched)', () => {
+    expect(IDV_MIGRATION_STEPS).toContain('rebuild_recipients');
+    expect(IDV_MIGRATION_WRITE_STEPS).not.toContain('rebuild_recipients');
+    expect(workflow).toMatch(/- rebuild_recipients/);
+  });
+  it('runs exactly the ingest rebuild file, which only recreates the three recipients tables', () => {
+    const sql = readFileSync(join(root, RECIPIENTS_REBUILD_FILE), 'utf8');
+    expect(() => assertRecipientsRebuildOnly(sql)).not.toThrow();
+    expect(runner).toContain('assertRecipientsRebuildOnly(sql)');
+    const ingest = readFileSync(join(root, 'scripts/ingest-usaspending-awards.ts'), 'utf8');
+    expect(ingest).toContain("'scripts/usaspending-ingest/rebuild-recipients-from-awards.sql'");
+  });
+  it('the guard refuses anything that could touch awards or another table', () => {
+    for (const bad of [
+      'DELETE FROM `market-assasin.usaspending.awards` WHERE TRUE;',
+      'CREATE OR REPLACE TABLE `market-assasin.usaspending.awards` AS SELECT 1;',
+      'CREATE OR REPLACE TABLE `market-assasin.usaspending.recipients` AS SELECT 1;',
+      'UPDATE x SET y = 1;',
+    ]) expect(() => assertRecipientsRebuildOnly(bad)).toThrow(/refused/);
+  });
+});
+

@@ -34,6 +34,7 @@ import type { Implementation } from '@modelcontextprotocol/sdk/types.js';
 import { after } from 'next/server';
 import { grantSignupCreditsIfFirst } from '@/lib/mcp/credits';
 import { runMeteredTool } from '@/lib/mcp/metered';
+import { annotateIgnoredParams, looseInputSchema, partitionToolArgs } from '@/lib/mcp/unknown-params';
 import { maybeAutoRecharge } from '@/lib/mcp/autorecharge';
 import { mcpRegistrationList } from '@/lib/mcp/tool-schemas';
 import { verifyApiKey } from '@/lib/mcp/api-keys';
@@ -41,6 +42,8 @@ import { verifyAccessToken } from '@/lib/mcp/oauth/tokens';
 import { mcpFlags } from '@/lib/mcp/flags';
 import { mcpToolResultFromMeteredError } from '@/lib/mcp/commercial-refusal';
 import { MCP_CONNECTOR_INSTRUCTIONS } from '@/lib/mcp/schedule-discovery';
+import { creditFooter, LOW_BALANCE_THRESHOLD, type PoolFooterContext } from '@/lib/mcp/credit-footer';
+import { teamMembershipsFor, TEAM_OWNER_ROLE } from '@/lib/mcp/team-pools';
 
 // Node.js runtime: verifyApiKey uses node:crypto + the Supabase service-role
 // client (neither runs on Edge). force-dynamic: never cache an MCP response.
@@ -50,7 +53,6 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
 // Below this balance, the in-chat footer escalates from an FYI to a top-up nudge.
-const LOW_BALANCE_THRESHOLD = 20;
 
 /**
  * The server's identity in the MCP handshake.
@@ -72,7 +74,7 @@ const SERVER_INFO: Implementation = {
   name: 'Mindy',
   version: '1.0.0',
   description:
-    'Federal contracting intelligence — SAM opportunities, incumbents, pricing, win playbooks, and market watches (schedule / monitor searches).',
+    'Federal contracting intelligence — SAM opportunities, incumbents, pricing and market watches (schedule / monitor searches).',
   websiteUrl: 'https://getmindy.ai/mcp',
   icons: [{ src: 'https://getmindy.ai/icon.png', mimeType: 'image/png', sizes: ['512x512'] }],
 };
@@ -86,17 +88,6 @@ const SERVER_INFO: Implementation = {
  * Returns null for free tools (charged 0, no balance) so we don't add noise to
  * get_balance et al. Escalates to a top-up nudge when the balance runs low.
  */
-function creditFooter(charged: number, balance: number | null): string | null {
-  if (balance === null) return null; // free tool — nothing to meter
-  const used = charged > 0 ? ` · this call used ${charged} credit${charged === 1 ? '' : 's'}` : '';
-  if (balance <= 0) {
-    return `⚠️ Mindy credits: 0 left${used}. Top up to keep going → getmindy.ai/mcp`;
-  }
-  if (balance <= LOW_BALANCE_THRESHOLD) {
-    return `⚠️ Mindy credits: ${balance} left${used} — running low. Top up → getmindy.ai/mcp`;
-  }
-  return `Mindy credits: ${balance} remaining${used}.`;
-}
 
 const baseHandler = createMcpHandler(
   (server) => {
@@ -112,7 +103,8 @@ const baseHandler = createMcpHandler(
           // underscore split — "Get Pricing Intel (GSA CALC)" beats "Get Pricing Intel".
           title: tool.title,
           description: tool.description,
-          inputSchema: tool.inputSchema,
+          // Loose so an undeclared key reaches the handler to be named; only declared keys reach the tool.
+          inputSchema: looseInputSchema(tool.inputSchema),
           // Per-tool annotations (see tool-schemas.ts). NOT a blanket read-only:
           // add_contacts_to_crm writes to the user's CRM and must declare
           // destructiveHint so Claude prompts before running it.
@@ -152,10 +144,15 @@ const baseHandler = createMcpHandler(
           // Metered dispatch: pre-checks the credit balance, runs the tool via the
           // registry, debits its price on success, logs the call. Rejects with
           // insufficient_credits before doing any work.
+          const { known, unrecognized } = partitionToolArgs(args, Object.keys(tool.inputSchema));
           const outcome = await runMeteredTool(
             tool.name,
-            (args ?? {}) as Record<string, unknown>,
-            { userEmail: identity.userEmail, apiKeyId: identity.keyId ?? null },
+            known,
+            {
+              userEmail: identity.userEmail,
+              apiKeyId: identity.keyId ?? null,
+              ...(unrecognized.length ? { unrecognizedParams: unrecognized } : {}),
+            },
           );
           if (!outcome.ok) {
             // Commercial refusals (insufficient credits / requires Pro) MUST NOT set
@@ -169,10 +166,23 @@ const baseHandler = createMcpHandler(
           // (null for free tools like get_balance). Kept as a SEPARATE text block
           // so the first block stays pure JSON for agents that parse it, and
           // mirrored into structuredContent._meta.credits for machine reads.
+          const result = annotateIgnoredParams(outcome.result, unrecognized);
           const content: { type: 'text'; text: string }[] = [
-            { type: 'text', text: JSON.stringify(outcome.result, null, 2) },
+            { type: 'text', text: JSON.stringify(result, null, 2) },
           ];
-          const footer = creditFooter(outcome.creditsCharged, outcome.balance);
+          // Pooled calls get the TEAM footer (never a personal top-up link). Ownership is
+          // only looked up when the pool is low, where the remedy differs by role.
+          let pool: PoolFooterContext | undefined;
+          if (outcome.funding?.kind === 'pool') {
+            let isOwner: boolean | null = null;
+            if (outcome.balance !== null && outcome.balance <= LOW_BALANCE_THRESHOLD) {
+              isOwner = await teamMembershipsFor(identity.userEmail!)
+                .then((ms) => ms.some((m) => m.orgId === outcome.funding!.orgId && m.role === TEAM_OWNER_ROLE))
+                .catch(() => null);
+            }
+            pool = { orgName: outcome.funding.orgName, isOwner };
+          }
+          const footer = creditFooter(outcome.creditsCharged, outcome.balance, pool);
           if (footer) content.push({ type: 'text', text: footer });
 
           // Auto-recharge: the balance dipped low → try to refill AFTER the response is
@@ -184,9 +194,9 @@ const baseHandler = createMcpHandler(
           return {
             content,
             structuredContent: {
-              ...outcome.result,
+              ...result,
               _meta: {
-                ...((outcome.result as { _meta?: Record<string, unknown> })._meta ?? {}),
+                ...((result as { _meta?: Record<string, unknown> })._meta ?? {}),
                 credits: { charged: outcome.creditsCharged, remaining: outcome.balance },
               },
             },

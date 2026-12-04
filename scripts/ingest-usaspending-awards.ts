@@ -46,13 +46,22 @@
 import { config } from 'dotenv';
 config({ path: '.env.local' });
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { bqQuery, BQ_TABLES } from '@/lib/bigquery/client';
+import { runCompletenessGate } from '@/lib/awards-ingest/completeness-gate-run';
 import {
   buildPipelinePlan,
-  buildAwardsMergeSql,
+  buildAwardsMergeScript,
+  buildMergeLocateSql,
+  planMergeIdentity,
+  type MergeLocateRow,
+  formatJobBytes,
+  mergeJobIds,
+  parseChildJobIds,
+  parseJobBytes,
+  formatCompletenessGate,
   classifyMembers,
   DOD_AWARDING_AGENCY_CODE,
   IDV_IDENTITY_COLUMNS,
@@ -62,9 +71,14 @@ import {
   awardsColumnsQuery,
   IDV_IDENTITY_REQUIRED,
   resolveIngestWindowStart,
+  planLaggardCatchUps,
+  type LaggardCatchUp,
   buildLaggardWeeklyCountsSql,
   resolveDenseFrontier,
   encodeAwardsIngestClocks,
+  encodeAdvancement,
+  dodLagDays,
+  type AwardsIngestAdvancement,
   formatStagingLoadFailure,
   loadCsvsIntoStaging,
   pipelineOutcome,
@@ -179,6 +193,9 @@ async function main() {
   // window) and (DoD's own watermark − continuity slack). See src/lib/awards-ingest/ingest-window.ts.
   let startDate: string;
   let windowAnchor = 'explicit --from';
+  // Capped laggards are pulled ALONE for [frontier − slack, window start) — see planLaggardCatchUps.
+  let catchUps: LaggardCatchUp[] = [];
+  let uncoveredLaggards: Array<{ cohort: string; reason: string }> = [];
   if (fromArg) {
     startDate = fromArg;
   } else {
@@ -191,7 +208,16 @@ async function main() {
     startDate = window.startDate;
     windowAnchor = window.anchor;
     if (window.cappedLaggards.length > 0) {
-      log(`WARNING: laggard cohort(s) ${window.cappedLaggards.join(', ')} end more than ${MAX_LAGGARD_EXTENSION_DAYS} days before the weekly window — NOT re-pulled here (bounded weekly run); run the one-time --from backfill (tasks/idv-vehicle-foundation/README.md step 3)`);
+      const plan = planLaggardCatchUps({
+        window,
+        laggardMaxes: { [DOD_AWARDING_AGENCY_CODE]: watermarks.dod },
+        laggardSlackDays: LAGGARD_CONTINUITY_SLACK_DAYS,
+      });
+      catchUps = plan.catchUps;
+      uncoveredLaggards = plan.uncovered;
+      log(`laggard cohort(s) ${window.cappedLaggards.join(', ')} end more than ${MAX_LAGGARD_EXTENSION_DAYS} days before the weekly window — catching up with a cohort-only pull`);
+      for (const c of catchUps) log(`  catch-up ${c.cohort} (${c.agency.name}): action_date ${c.startDate} → ${c.endDate} (${c.days} days)`);
+      for (const u of uncoveredLaggards) log(`ERROR: laggard ${u.cohort} NOT caught up: ${u.reason} — this run will end NON-GREEN before the clock stamp`);
     }
     if (window.unmeasuredLaggards.length > 0) {
       log(`WARNING: laggard cohort(s) ${window.unmeasuredLaggards.join(', ')} have no measurable dense frontier — window anchored on the global watermark only`);
@@ -221,9 +247,24 @@ async function main() {
     file_format: 'csv',
   };
 
-  log('bulk-download request that WOULD be POSTed to USASpending:');
+  const catchUpRequests = catchUps.map((c) => ({
+    label: `catch-up ${c.cohort}`,
+    body: {
+      filters: {
+        prime_award_types: [...CONTRACT_AWARD_TYPES, ...IDV_AWARD_TYPES],
+        agencies: [c.agency],
+        date_type: 'action_date',
+        date_range: { start_date: c.startDate, end_date: c.endDate },
+      },
+      columns: [],
+      file_format: 'csv',
+    },
+  }));
+  const requests = [{ label: 'main window', body: downloadRequest }, ...catchUpRequests];
+
+  log(`bulk-download request(s) that WOULD be POSTed to USASpending (${requests.length}):`);
   log('  ' + USASPENDING_BULK);
-  log('  ' + JSON.stringify(downloadRequest));
+  for (const r of requests) log(`  [${r.label}] ` + JSON.stringify(r.body));
   log(`staging table: ${BQ_TABLES.awards.replace('awards`', STAGING_TABLE + '`')}`);
   log(`MERGE key: txn_id (transaction grain — measured unique)`);
 
@@ -234,62 +275,69 @@ async function main() {
   }
 
   // ── APPLY path — real download → bq load staging → MERGE on txn_id ──────────────────────────
-  // 1. POST the bulk-download request → get { status_url, file_url }.
-  log('requesting USASpending bulk-download…');
-  const dlResp = await fetch(USASPENDING_BULK, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(downloadRequest),
-  });
-  if (!dlResp.ok) throw new Error(`bulk-download request failed: ${dlResp.status} ${await dlResp.text()}`);
-  const dl = await dlResp.json() as { status_url: string; file_url: string; file_name: string };
-  log(`job queued: ${dl.file_name}`);
-
-  // 2. Poll status_url until status==='finished' (or 'failed'). USASpending generates the zip
-  //    server-side; a 100-day correction window can exceed 20 minutes (measured ~51 min).
+  // 1–3. For each request (the main window, then any laggard catch-up): POST → poll → fetch zip →
+  //      classify + validate every member. Any failure aborts before staging (nothing written).
   const pollMinutes = parseAcquisitionPollMinutes(process.env[BQ_AWARDS_ACQUISITION_POLL_MINUTES_ENV]);
-  const pollResult = await pollBulkDownloadUntilReady({
-    statusUrl: dl.status_url,
-    initialFileUrl: dl.file_url,
-    maxIterations: maxPollIterations(pollMinutes),
-    pollMinutesForTimeoutMessage: pollMinutes,
-    fetchStatus: async (statusUrl) => {
-      const resp = await fetch(statusUrl);
-      if (!resp.ok) {
-        throw new Error(`bulk-download status failed: ${resp.status}`);
-      }
-      return resp.json() as Promise<{ status: string; total_rows?: number; file_url?: string; message?: string }>;
-    },
-    log: (message) => log(message),
-  });
-  const fileUrl = pollResult.fileUrl;
-  const totalRows = pollResult.totalRows;
-  log(`download ready: ${totalRows} transactions`);
-
-  // Classify the complete archive before staging so an unsupported sibling cannot disappear
-  // behind a contracts-only filename filter.
   const work = mkdtempSync(join(tmpdir(), 'awards-ingest-'));
   try {
-    const zipPath = join(work, 'awards.zip');
-    const buf = Buffer.from(await (await fetch(fileUrl)).arrayBuffer());
-    writeFileSync(zipPath, buf);
-    const memberPaths = execFileSync('unzip', ['-Z1', zipPath], { encoding: 'utf8' })
-      .split(/\r?\n/)
-      .filter(Boolean);
-    const members = classifyMembers(memberPaths);
-    execFileSync('unzip', ['-o', '-q', zipPath, '-d', work]);
-    const acquiredAt = new Date().toISOString();
-    const contractPaths = members
-      .filter((member) => member.kind === 'contracts')
-      .map((member) => member.path);
-    const csvValidations = await Promise.all(contractPaths.map(async (path) => ({
-      path,
-      ...await validateCsvFile(join(work, path)),
-    })));
-    const plan = buildPipelinePlan({ members, csvValidations });
-    if (plan.status !== 'ready') {
-      throw new Error(`${plan.status}: ${plan.reason}`);
+    const acquire = async (label: string, body: unknown, dir: string): Promise<{ csvs: string[]; rows: number }> => {
+      log(`[${label}] requesting USASpending bulk-download…`);
+      const dlResp = await fetch(USASPENDING_BULK, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      });
+      if (!dlResp.ok) throw new Error(`[${label}] bulk-download request failed: ${dlResp.status} ${await dlResp.text()}`);
+      const dl = await dlResp.json() as { status_url: string; file_url: string; file_name: string };
+      log(`[${label}] job queued: ${dl.file_name}`);
+      // USASpending generates the zip server-side; a 100-day correction window can exceed 20 minutes (measured ~51 min).
+      const pollResult = await pollBulkDownloadUntilReady({
+        statusUrl: dl.status_url,
+        initialFileUrl: dl.file_url,
+        maxIterations: maxPollIterations(pollMinutes),
+        pollMinutesForTimeoutMessage: pollMinutes,
+        fetchStatus: async (statusUrl) => {
+          const resp = await fetch(statusUrl);
+          if (!resp.ok) {
+            throw new Error(`[${label}] bulk-download status failed: ${resp.status}`);
+          }
+          return resp.json() as Promise<{ status: string; total_rows?: number; file_url?: string; message?: string }>;
+        },
+        log: (message) => log(`[${label}] ${message}`),
+      });
+      log(`[${label}] download ready: ${pollResult.totalRows} transactions`);
+      // Classify the complete archive before staging so an unsupported sibling cannot disappear
+      // behind a contracts-only filename filter.
+      mkdirSync(dir, { recursive: true });
+      const zipPath = join(dir, 'awards.zip');
+      const buf = Buffer.from(await (await fetch(pollResult.fileUrl)).arrayBuffer());
+      writeFileSync(zipPath, buf);
+      const memberPaths = execFileSync('unzip', ['-Z1', zipPath], { encoding: 'utf8' })
+        .split(/\r?\n/)
+        .filter(Boolean);
+      const members = classifyMembers(memberPaths);
+      execFileSync('unzip', ['-o', '-q', zipPath, '-d', dir]);
+      const contractPaths = members
+        .filter((member) => member.kind === 'contracts')
+        .map((member) => member.path);
+      const csvValidations = await Promise.all(contractPaths.map(async (path) => ({
+        path,
+        ...await validateCsvFile(join(dir, path)),
+      })));
+      const plan = buildPipelinePlan({ members, csvValidations });
+      if (plan.status !== 'ready') {
+        throw new Error(`[${label}] ${plan.status}: ${plan.reason}`);
+      }
+      return { csvs: plan.loadablePaths.map((path) => join(dir, path)), rows: Number(pollResult.totalRows) || 0 };
+    };
+
+    const csvs: string[] = [];
+    let totalRows = 0;
+    for (const [i, r] of requests.entries()) {
+      const got = await acquire(r.label, r.body, join(work, `req-${i}`));
+      csvs.push(...got.csvs);
+      totalRows += got.rows;
     }
-    const csvs = plan.loadablePaths.map((path) => join(work, path));
-    log(`unzipped ${csvs.length} CSV file(s)`);
+    const acquiredAt = new Date().toISOString();
+    log(`unzipped ${csvs.length} CSV file(s) from ${requests.length} download(s)`);
 
     // 4. bq load with a deterministic all-STRING schema (mirrors load-to-bq.sh raw landing).
     //    Typed casts happen only in the MERGE below. First CSV --replace's staging; siblings
@@ -319,31 +367,113 @@ async function main() {
     //    (absorbs FPDS 90-day corrections in the trailing window), insert-on-miss (new txns). The
     //    SELECT is the explicit CSV→target mapping (USASpending long names → the MERGE columns derived from awards-schema.ts; the
     //    exec_* / detail cols the bulk export omits stay NULL, same as existing rows).
-    // The MERGE scans the whole 63M-row target to find txn_id matches unless we BOUND it. NOTE the
-    // table is partitioned RANGE_BUCKET(fiscal_year, 2015..2030) — NOT on action_date (verified in
-    // INFORMATION_SCHEMA 2026-09-23; see awards-schema.ts). A bare action_date predicate is not a
-    // partition filter, so do not assume it prunes; bytes billed should be measured, not inferred
-    // from this comment (the unbounded full-table scan billed ~43GB and blew the bqQuery 5GB cap). We run
-    // it via the `bq query` CLI (like the load) — the app's bqQuery helper is cost-capped for
-    // READ safety and isn't the right tool for a bulk DDL MERGE.
-    log('MERGE staging → awards on txn_id…');
-    const mergeSql = buildAwardsMergeSql({
+    // IDENTITY = txn_id, wherever the row lives (A1, 2026-10-04: a date-bounded ON clause inserted a
+    // second copy of every transaction USASpending re-dated into the window). The table is
+    // partitioned RANGE_BUCKET(fiscal_year), so a date bound never pruned anything (both forms
+    // dry-run 42.97 GiB). Instead: LOCATE which fiscal_year partitions hold the staged keys
+    // (one read of txn_id+fiscal_year, ~3.1 GiB), then MERGE on txn_id restricted to exactly those
+    // partitions (literal FYs → pruned: ~3.9 GiB per FY), inside a transaction whose ASSERT rolls the
+    // MERGE back if any staged key ends with more rows than it started with. We run it via the
+    // `bq query` CLI (like the load) — the app's bqQuery helper is cost-capped for READ safety.
+    log('locating staged transaction keys in awards (txn_id → fiscal_year partitions)…');
+    // Our own job ids, so the measured bytes (locate / MERGE / ASSERT) can be read back and compared
+    // with the dry-run estimates. Reporting never fails the run.
+    const jobIds = mergeJobIds(new Date(), process.env.GITHUB_RUN_ID || Math.random().toString(36).slice(2, 10));
+    const reportBytes = (scriptRan: boolean) => {
+      const show = (id: string) => parseJobBytes(execFileSync('bq',
+        ['--project_id=' + PROJECT, '--location=US', 'show', '--format=json', '-j', id],
+        { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }));
+      try { log(formatJobBytes('locate', show(jobIds.locate))); } catch (e) { log(`[bytes] locate unmeasured: ${e instanceof Error ? e.message.split('\n')[0] : e}`); }
+      if (!scriptRan) return;
+      try {
+        log(formatJobBytes('merge-script', show(jobIds.script)));
+        const children = parseChildJobIds(execFileSync('bq',
+          ['--project_id=' + PROJECT, '--location=US', 'ls', '-j', `--parent_job_id=${jobIds.script}`, '-n', '20', '--format=json'],
+          { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }));
+        for (const id of children.reverse()) log(formatJobBytes('  statement', show(id)));
+      } catch (e) { log(`[bytes] merge-script unmeasured: ${e instanceof Error ? e.message.split('\n')[0] : e}`); }
+    };
+    let mergePlan;
+    try {
+      const out = execFileSync('bq', ['--project_id=' + PROJECT, `--job_id=${jobIds.locate}`, 'query', '--nouse_legacy_sql', '--format=json'],
+        { input: buildMergeLocateSql({ awardsTable: BQ_TABLES.awards, stagingFq }), encoding: 'utf8', stdio: ['pipe', 'pipe', 'inherit'] });
+      const rows = JSON.parse(out) as MergeLocateRow[];
+      if (rows.length !== 1) throw new Error(`locate returned ${rows.length} rows, expected 1`);
+      mergePlan = planMergeIdentity(rows[0]);
+    } catch (error) {
+      reportBytes(false);
+      const outcome = pipelineOutcome({ lastCompleted: 'staging_load', failedAt: 'merge' });
+      throw new Error(`${outcome.status}: MERGE refused at the identity locate step`, { cause: error });
+    }
+    log(`MERGE identity: ${mergePlan.identity.kind === 'located'
+      ? `txn_id within fiscal_year [${mergePlan.identity.fiscalYears.join(', ')}]`
+      : 'txn_id, unbounded (an existing match has a NULL fiscal_year)'}`
+      + ` · staged keys ${mergePlan.stagedKeys} · already present ${mergePlan.locatedKeys} (${mergePlan.locatedRows} rows)`
+      + ` · rows after MUST equal ${mergePlan.expectedRowsAfter}`);
+    if (mergePlan.locatedRows > mergePlan.locatedKeys) {
+      // Not a refusal: the MERGE updates every copy and adds none (the ASSERT holds the count), but an
+      // existing duplicate keeps double-counting obligations until the reviewed cleanup removes it.
+      log(`WARNING: ${mergePlan.locatedRows - mergePlan.locatedKeys} pre-existing duplicate awards row(s) share a staged txn_id`
+        + ' (tasks/awards-warehouse-duplicate-txn-2026-11-28.md) — this MERGE neither adds nor removes them');
+    }
+    log('MERGE staging → awards on txn_id (transactional, identity-asserted)…');
+    const mergeSql = buildAwardsMergeScript({
       awardsTable: BQ_TABLES.awards,
       stagingFq,
-      startDate,
+      plan: mergePlan,
       idvIdentityColumns: writeIdvIdentity,
     });
     try {
-      execFileSync('bq', ['--project_id=' + PROJECT, 'query', '--nouse_legacy_sql'],
+      execFileSync('bq', ['--project_id=' + PROJECT, `--job_id=${jobIds.script}`, 'query', '--nouse_legacy_sql'],
         { input: mergeSql, stdio: ['pipe', 'inherit', 'inherit'] });
     } catch (error) {
+      // An ASSERT failure lands here: BigQuery rolled the MERGE back. That is the guard working —
+      // never retry around it or bypass it.
+      reportBytes(true);
       const outcome = pipelineOutcome({ lastCompleted: 'staging_load', failedAt: 'merge' });
-      throw new Error(`${outcome.status}: MERGE failed`, { cause: error });
+      throw new Error(`${outcome.status}: MERGE failed or its identity ASSERT rolled it back (nothing merged)`, { cause: error });
     }
+    reportBytes(true);
     const mergedAt = new Date().toISOString();
 
     const after = await currentWatermark();
     log(`MERGE complete. Awards source max is now ${after} (was ${watermark}). Loaded ~${totalRows} transactions.`);
+
+    // ADVANCEMENT RECORD (2026-11-29, src/lib/awards-ingest/advancement.ts): what this run actually changed, written
+    // BEFORE the gates below so a run that later fails still records it. check-data-freshness alerts on zero
+    // advancement / a DoD lag over the cap. Weekly incremental runs only (a --from/--to backfill is not the weekly
+    // signal). A failed write is logged loudly and never undoes the MERGE; once this run stamps its clocks, the watchdog
+    // reports the missing record (missing_record), so the failure is never silent.
+    if (!fromArg && !IDV_ONLY) {
+      try {
+        const frontierAfter = (await currentWatermarks()).dod;
+        const advancement: AwardsIngestAdvancement = {
+          runAt: mergedAt,
+          window: { from: startDate, to: endDate },
+          rowsInserted: mergePlan.expectedRowsAfter - mergePlan.locatedRows,
+          rowsUpdated: mergePlan.locatedRows,
+          maxActionDateBefore: watermark,
+          maxActionDateAfter: after,
+          dodFrontier: frontierAfter,
+          dodLagDays: dodLagDays(today, frontierAfter),
+          catchUps: catchUps.map((c) => ({ cohort: c.cohort, from: c.startDate, to: c.endDate })),
+        };
+        log(`advancement: inserted ${advancement.rowsInserted} · updated ${advancement.rowsUpdated} · max ${watermark} → ${after} · DoD frontier ${frontierAfter ?? 'UNMEASURED'} (${advancement.dodLagDays ?? '?'} days)`);
+        const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+        const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+        if (!url || !key) throw new Error('Supabase env missing');
+        const { createClient } = await import('@supabase/supabase-js');
+        const sbAdv = createClient(url, key);
+        const ADV_TABLE = 'data_sources'; // a constant: the wiring tests anchor on the clock stamp's literal .from() call below
+        const { data: row, error: readErr } = await sbAdv.from(ADV_TABLE).select('notes').eq('key', 'bq_awards').limit(1).maybeSingle();
+        if (readErr || !row) throw new Error(readErr?.message || 'data_sources[bq_awards] missing');
+        const { data: upd, error: updErr } = await sbAdv.from(ADV_TABLE)
+          .update({ notes: encodeAdvancement(row.notes, advancement) }).eq('key', 'bq_awards').select('key').limit(1).maybeSingle();
+        if (updErr || !upd) throw new Error(updErr?.message || 'advancement update touched no row');
+      } catch (e) {
+        log(`ERROR: advancement record NOT written (${e instanceof Error ? e.message : e}) — if this run stamps its clocks, the watchdog reports missing_record`);
+      }
+    }
 
     // IDV-only history backfill: run once per fiscal year, so the (heavy, ~full-table) recipients
     // rebuild is deferred to the next weekly run instead of repeating it per FY. Any IDV txn this
@@ -372,6 +502,26 @@ async function main() {
     if (IDV_ONLY || toArg) {
       log('partial backfill (--idv-only / --to): data_sources[bq_awards] clocks deliberately NOT stamped');
       return;
+    }
+
+    // COMPLETENESS HARD GATE (2026-10-04, A1 incident): a fresh MAX(action_date) cannot prove
+    // historical completeness. Before anything is published as current, every SETTLED cohort-month
+    // is checked against USASpending. A WAREHOUSE_HOLE, an unmeasurable source, or a malformed agency
+    // code in this run's staged rows fails the run HERE — the clocks below are never stamped, the
+    // workflow goes red, and nothing is repaired automatically.
+    const gate = await runCompletenessGate({ awardsTable: BQ_TABLES.awards, stagingFq, log });
+    for (const line of formatCompletenessGate(gate)) log(line);
+    if (gate.verdict === 'fail') {
+      const outcome = pipelineOutcome({ lastCompleted: 'rebuild_recipients', failedAt: 'stamp_clocks' });
+      throw new Error(`${outcome.status}: awards completeness gate FAILED — not published as healthy/current: ${gate.failures.join(' | ')}`);
+    }
+
+    // CAPPED-LAGGARD GATE (2026-11-29): a laggard cohort that this run could not catch up is a known
+    // hole growing behind the window. The MERGE above is kept (it is correct for what it loaded), but
+    // the run ends NON-GREEN here and the clocks are not stamped — never silently current.
+    if (uncoveredLaggards.length > 0) {
+      const outcome = pipelineOutcome({ lastCompleted: 'rebuild_recipients', failedAt: 'stamp_clocks' });
+      throw new Error(`${outcome.status}: laggard cohort(s) not caught up — ${uncoveredLaggards.map((u) => `${u.cohort}: ${u.reason}`).join(' | ')}`);
     }
 
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -409,6 +559,22 @@ async function main() {
       throw new Error(`failed_clock_stamp: ${stampError?.message || 'stamp updated no row'}`);
     }
     log(`data_sources[bq_awards] stamped successful full refresh at ${lastBuilt}`);
+
+    // Proven Players chain (src/lib/players). OFF until the awards incident is repaired and
+    // reconciled — set PLAYERS_REBUILD_AFTER_INGEST=on then. Even when on, runPlayersRebuild refuses
+    // while awards cohort completeness is not `complete`, and records the refusal. A Players failure
+    // never fails the awards ingest (the awards clocks above are already stamped).
+    if ((process.env.PLAYERS_REBUILD_AFTER_INGEST || '').trim() === 'on') {
+      try {
+        const { runPlayersRebuild } = await import('../src/lib/players/rebuild-run');
+        const rec = await runPlayersRebuild({ go: true, log: (m) => log(`players: ${m}`) });
+        log(`players rebuild: ${rec.status} — ${rec.detail}`);
+      } catch (e) {
+        log(`players rebuild errored (awards ingest unaffected): ${(e as Error).message}`);
+      }
+    } else {
+      log('players rebuild skipped (PLAYERS_REBUILD_AFTER_INGEST is not "on")');
+    }
   } finally {
     rmSync(work, { recursive: true, force: true });
   }

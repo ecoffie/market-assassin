@@ -2,7 +2,7 @@
  * Public Briefing API
  *
  * Returns a user's latest briefing(s) as JSON.
- * Auth: email + briefings entitlement check (KV and/or user_profiles).
+ * Auth: verified identity only (Mindy session, Supabase session or signed link) + Pro access.
  *
  * GET /api/briefings/latest?email=user@example.com         → latest briefing
  * GET /api/briefings/latest?email=user@example.com&days=7  → last 7 days (max 30)
@@ -12,6 +12,7 @@ import { NextResponse, NextRequest } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { hasProAccess } from '@/lib/access/resolve-access';
 import { verifyUserOwnsEmail } from '@/lib/api-auth';
+import { shadowEntitlement } from '@/lib/entitlements/shadow';
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
@@ -23,14 +24,17 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Email required' }, { status: 400 });
   }
 
-  // SECURITY: Verify user owns this email
-  const auth = await verifyUserOwnsEmail(request, email);
+  // SECURITY: Verify user owns this email. Strong auth only (Mindy session, Supabase session or a
+  // signed link): the plaintext ma_access_email cookie is never evidence of who is reading paid
+  // briefings — anyone can set it to any address (R1 migration, 2026-10-03).
+  const auth = await verifyUserOwnsEmail(request, email, { requireStrongAuth: true });
   if (!auth.authenticated) {
     return NextResponse.json({ error: auth.error || 'Unauthorized' }, { status: 401 });
   }
 
   // Pro access = paid (KV briefings: + entitlement) OR active trial (MINDY_TRIAL_OPEN).
   const hasAccess = await hasProAccess(auth.email!);
+  shadowEntitlement({ route: 'briefings/latest GET', capability: 'briefings.ai', email: auth.email, identityVerified: true, currentAllow: hasAccess });
   if (!hasAccess) {
     return NextResponse.json({ error: 'No briefing access' }, { status: 403 });
   }

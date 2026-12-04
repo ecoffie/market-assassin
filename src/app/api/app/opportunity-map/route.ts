@@ -16,8 +16,10 @@
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { getMapOpportunities, getDibbsMapPins, getDibbsViewportPins, SET_GROUPS, setGroupKey, SET_LABEL, naicsCategory } from '@/lib/opportunities/map-data';
+import { DIBBS_MAP_ENABLED } from '@/lib/dibbs/availability';
+import { getMapOpportunities, getDibbsMapPins, getDibbsViewportPins, SET_GROUPS, mapSetAside, SET_LABEL, naicsCategory } from '@/lib/opportunities/map-data';
 import { getSbirMapPins } from '@/lib/sbir/sbir-map-pins';
+import { sbirExcludingFilters } from '@/lib/sbir/sbir-open-filters';
 import { sapBuyerTier } from '@/lib/opportunities/sap-friendly-agencies';
 import { computeGenome } from '@/lib/opportunities/genome';
 import { multiVal } from '@/lib/opportunities/map-filters';
@@ -28,6 +30,7 @@ import { isRepeatBuyer } from '@/lib/opportunities/repeat-buyer';
 import { loadDodaacEarlySignal } from '@/lib/gov-contacts/dodaac-directory';
 import { normalizeStateCode, US_STATE_NAMES } from '@/lib/utils/us-states';
 import { wantsMarketCounts } from '@/lib/opportunities/map-counts-mode';
+import { fetchRemainingOffsetPages } from '@/lib/opportunities/map-count-pages';
 
 export const dynamic = 'force-dynamic';
 
@@ -44,6 +47,7 @@ function sb() {
  *  omitting it keeps the exact SAM-only payload existing callers depend on. Shared by
  *  BOTH response modes so legacy and viewport can never disagree about what was asked for. */
 function wantDlaSources(raw: string | null): boolean {
+  if (!DIBBS_MAP_ENABLED) return false; // parked: never query or return DIBBS pins
   const s = (raw || 'sam').toLowerCase();
   return s.includes('dla') || s.includes('dibbs') || s === 'all';
 }
@@ -85,8 +89,16 @@ function toPin(r: Record<string, any>) {
     id: String(r.notice_id ?? ''),
     title: String(r.title ?? 'Untitled opportunity'),
     agency: String(r.department ?? ''),
-    set: setGroupKey(r.set_aside_code as string),
-    setLabel: (r.set_aside_description as string) || SET_LABEL[setGroupKey(r.set_aside_code as string)],
+    // mapSetAside: filter bucket + an explicit-open flag. Only setOpen may render "Open /
+    // unrestricted"; a NULL set-aside is "Not stated" (repair board P1-A).
+    ...(() => {
+      const sa = mapSetAside((r.set_aside_code as string) || (r.set_aside_description as string));
+      return {
+        set: sa.key,
+        ...(sa.open ? { setOpen: true } : {}),
+        setLabel: (r.set_aside_description as string) || (sa.key === 'NONE' && !sa.open ? 'Not stated' : SET_LABEL[sa.key]),
+      };
+    })(),
     naics: String(r.naics_code ?? ''),
     cat: naicsCategory(r.naics_code as string),
     loc: locLabel,
@@ -220,7 +232,8 @@ export async function GET(request: NextRequest) {
     // pan, so this route gated the whole interaction.
     //
     // The first page carries `count: 'exact'` for the filtered set, so ONE round-trip tells us how
-    // many pages exist; the rest are fetched concurrently. Same rows, same order, same key.
+    // many pages exist; the rest are fetched concurrently, at most MAP_COUNT_PAGE_CONCURRENCY in
+    // flight (map-count-pages.ts). Same rows, same order, same key.
     //
     // ⚠️ Deliberately still PostgREST + applyFilters (the canonical-plan adapter) + countDistinctListings,
     // NOT a hand-written SQL RPC. The same adapter builds the viewport query; re-expressing those
@@ -260,14 +273,15 @@ export async function GET(request: NextRequest) {
 
       if (keyRows.length >= count) return countDistinctListings(keyRows);
 
-      const offsets: number[] = [];
-      for (let from = PAGE; from < count; from += PAGE) offsets.push(from);
-      const pages = await Promise.all(offsets.map(async (from) => {
+      // Remaining pages: concurrent but CAPPED (MAP_COUNT_PAGE_CONCURRENCY), reassembled in
+      // OFFSET order; any page error rejects the whole count (no partial number). Unbounded,
+      // a status=all/closed filter fired ~200 concurrent OFFSET queries from one pan/zoom.
+      const rest = await fetchRemainingOffsetPages<(typeof keyRows)[number]>(count, async (from) => {
         const { data: page, error: pErr } = await pageQuery(from, false);
         if (pErr) throw pErr;
         return (page ?? []) as typeof keyRows;
-      }));
-      for (const page of pages) keyRows.push(...page);
+      }, { pageSize: PAGE });
+      keyRows.push(...rest);
       return countDistinctListings(keyRows);
     }
     /**
@@ -357,7 +371,7 @@ export async function GET(request: NextRequest) {
       // Opportunity DNA (genome) — grounded strands computed from the pin's own real fields. ONE
       // shared lib (genome.ts) so the client renders, never computes, and the Phase-2 backfill
       // writes the same strands. src stays 'SAM' here (RECOMPETE/FORECAST pins are built elsewhere).
-      const dna = computeGenome({ src: pin.src, noticeType: pin.noticeType, title: pin.title, set: pin.set, close: pin.close, sbf, repeatBuyer, postsEarly }, nowMs);
+      const dna = computeGenome({ src: pin.src, noticeType: pin.noticeType, title: pin.title, set: pin.set, setOpen: (pin as { setOpen?: boolean }).setOpen === true, close: pin.close, sbf, repeatBuyer, postsEarly }, nowMs);
       return { ...pin, fits: fitsPin(pin.naics), sbf, dna };
     });
 
@@ -400,8 +414,11 @@ export async function GET(request: NextRequest) {
     // SBIR/STTR topics under Open Opps (Eric 2026-07-28), opt-in via ?sources=...,sbir. Pinned at the
     // sponsoring branch HQ (APPROXIMATE — no place of performance), same fail-soft contract as DIBBS: a
     // SBIR read must never take down the SAM pins. bbox-filtered in JS (topics are a small set).
+    // A topic carries no set-aside, NAICS or PSC, so it can never satisfy those filters: with one
+    // active, the layer is skipped — otherwise every in-view topic was counted and pinned as a
+    // "match" for e.g. SDVOSB + NAICS (customer 2026-11-23; sbir-open-filters.ts).
     let sbirPins: ReturnType<typeof toPin>[] = [];
-    if (wantSbirSources(p.get('sources'))) {
+    if (wantSbirSources(p.get('sources')) && sbirExcludingFilters((k) => p.get(k), { profileNaics }).length === 0) {
       try {
         const all = await getSbirMapPins(400);
         sbirPins = all

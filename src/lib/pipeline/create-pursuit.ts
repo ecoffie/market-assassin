@@ -41,9 +41,11 @@ import { fetchPursuitDocsAuto } from '@/lib/grants/fetch-grant-docs';
 import { isValidSamNoticeId } from '@/lib/sam/utils';
 import { isCleanValueEstimate } from '@/lib/pipeline/value-estimate';
 import { lookupSamOpportunityForPipeline } from '@/lib/pipeline/sam-opportunity-lookup';
+import { RECOMPETE_PURSUIT_SOURCE } from '@/lib/recompete/pursuit-key';
 import { computeNextAction } from '@/lib/pipeline/next-action';
 import { resolveDiscoveredAt } from '@/lib/pipeline/discovered-at';
 import { familyAttachmentForNotice } from '@/lib/sam/solicitation-family';
+import { normalizePursuitDates } from '@/lib/pipeline/pursuit-dates';
 
 /** A verified caller writing into a resolved workspace. Never built from a body. */
 export interface PursuitWriteContext {
@@ -122,7 +124,13 @@ export interface FailedPursuit {
   kind: 'error';
   error: { message: string; details: string | null; hint: string | null; code: string | null };
 }
-export type CreatePursuitResult = CreatedPursuit | DuplicatePursuit | FailedPursuit;
+/** A date field the caller sent is not a date (#1705). Nothing was written. */
+export interface InvalidPursuit {
+  kind: 'invalid';
+  field: string;
+  error: string;
+}
+export type CreatePursuitResult = CreatedPursuit | DuplicatePursuit | FailedPursuit | InvalidPursuit;
 
 const isUuid = (v?: string | null) => !!v && /^[a-f0-9]{32}$/i.test(v.trim());
 
@@ -140,6 +148,13 @@ export async function createCanonicalPursuit(
   // Work on a copy: the unknown-column retry below deletes keys, and a caller's
   // object should not be mutated out from under it.
   const body: Record<string, unknown> = { ...draft };
+
+  // #1705: '' for an unknown deadline must become NULL (a TIMESTAMPTZ rejects
+  // '' with 22007 → the save 500'd). A non-empty value that is not a date is
+  // refused, never coerced. Runs BEFORE the SAM deadline backfill so a blank
+  // deadline still gets the SAM date when one exists.
+  const dates = normalizePursuitDates(body);
+  if (!dates.ok) return { kind: 'invalid', field: dates.field, error: dates.error };
 
   body.user_email = userEmail;
   body.stage = body.stage || 'tracking';
@@ -166,7 +181,11 @@ export async function createCanonicalPursuit(
   // user_pipeline has no notice_type column.
   delete body.notice_type;
 
-  const samMatch = await lookupSamOpportunityForPipeline(db, {
+  // A recompete pursuit is keyed on its contract's PIID. The SAM lookup resolves a PIID that
+  // equals some notice's solicitation number to THAT notice, which would swap in an unrelated
+  // notice id and backfill its bid deadline onto a contract whose expiry is not a deadline.
+  const isRecompete = body.source === RECOMPETE_PURSUIT_SOURCE;
+  const samMatch = isRecompete ? null : await lookupSamOpportunityForPipeline(db, {
     noticeId: body.notice_id as string | undefined,
     title: body.title as string,
     agency: body.agency as string | undefined,
@@ -193,7 +212,7 @@ export async function createCanonicalPursuit(
   // Backfill response_deadline from the SAM cache when the caller didn't supply
   // one. Several save paths hand us an opportunity whose deadline was empty in
   // their feed, so the pursuit lands with "No deadline" though SAM has the date.
-  if (!body.response_deadline && body.notice_id && isValidSamNoticeId(body.notice_id as string)) {
+  if (!isRecompete && !body.response_deadline && body.notice_id && isValidSamNoticeId(body.notice_id as string)) {
     try {
       const { data: samRow } = await db
         .from('sam_opportunities')

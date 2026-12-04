@@ -21,12 +21,19 @@ import { getNaics } from '@/lib/codes/lookup';
 import { knownNaicsForMatch } from '@/lib/codes/validate-market-codes';
 import type { NaicsProvenance } from '@/lib/profile/company-setup-outcome';
 import { parseNaicsCodes, naicsOrExpression, type ExpiringContract } from '@/lib/recompete/query';
+import { dedupeRecompeteRows } from '@/lib/recompete/dedupe-orders';
 import { annotateRecompeteRow } from '@/lib/recompete/annotate';
 import { parseAwardLineage } from '@/lib/recompete/award-lineage';
+import { MINDY_ALERT_SETTINGS_PATH } from '@/lib/mindy/email-branding';
 
 export const COMING_BACK_CAP = 5;
-export const COMING_BACK_PANEL_PATH = '/app?panel=recompetes';
-export const COMING_BACK_CONFIRM_PATH = '/app?panel=settings';
+/**
+ * Email CTA destinations. Never legacy `/app` — sendEmail()'s legacy-destination guard
+ * forbids it (prod: "[email-migration] daily_alert email links to legacy /app").
+ * Full market = the Map's recompete horizon; confirming the market = alert preferences.
+ */
+export const COMING_BACK_PANEL_PATH = '/opportunity-map?horizon=recompete';
+export const COMING_BACK_CONFIRM_PATH = MINDY_ALERT_SETTINGS_PATH;
 export const COMING_BACK_HEADING = 'Coming Back to Market';
 export const COMING_BACK_STARTER_HEADING = 'Based on your starter market';
 export const COMING_BACK_EXPLAIN =
@@ -509,7 +516,7 @@ export function selectComingBackRows(input: {
 }
 
 const COMING_BACK_COLUMNS =
-  'contract_id,piid,incumbent_name,incumbent_uei,awarding_agency,awarding_sub_agency,naics_code,naics_description,psc_code,description,total_obligation,potential_total_value,period_of_performance_start,period_of_performance_current_end,place_of_performance_state,place_of_performance_city,set_aside_type,set_aside_enriched,competition_type,number_of_offers,estimated_recompete_date,lead_time_months,recompete_likelihood,contract_type';
+  'contract_id,piid,incumbent_name,incumbent_uei,awarding_agency,awarding_sub_agency,naics_code,naics_description,psc_code,description,total_obligation,potential_total_value,period_of_performance_start,period_of_performance_current_end,place_of_performance_state,place_of_performance_city,set_aside_type,set_aside_enriched,competition_type,number_of_offers,estimated_recompete_date,lead_time_months,recompete_likelihood,contract_type,last_synced_at';
 
 function marketOrExpression(naics: string[], pscs: string[]): string | null {
   const parts: string[] = [];
@@ -560,7 +567,8 @@ async function pageComingBackMarket(naics: string[], pscs: string[]): Promise<
 
   const now = new Date();
   // Same corrected row every recompete surface shows (timing / lineage / PoP — annotate.ts).
-  const contracts = (rows as unknown as ExpiringContract[]).map((c) => {
+  // One award under two contract_ids (re-parented order / legacy id) → one row (dedupe-orders.ts).
+  const contracts = dedupeRecompeteRows(rows as unknown as ExpiringContract[]).rows.map((c) => {
     const naics_description = c.naics_description ?? (c.naics_code ? getNaics(c.naics_code)?.title ?? null : null);
     return annotateRecompeteRow({ ...c, naics_description }, now);
   });

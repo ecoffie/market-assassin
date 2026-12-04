@@ -16,6 +16,9 @@ import { ensureWorkspaceMember, recordAppActivity, resolveActiveWorkspace, clien
 import { lookupSamOpportunityForPipeline } from '@/lib/pipeline/sam-opportunity-lookup';
 import { indexFamiliesByNoticeId, type FamilyNoticeRow } from '@/lib/sam/solicitation-family';
 import { createCanonicalPursuit, type PursuitDraft } from '@/lib/pipeline/create-pursuit';
+import { normalizePursuitDates } from '@/lib/pipeline/pursuit-dates';
+import { removeOwnedPursuit } from '@/lib/pipeline/remove-pursuit';
+import { shadowEntitlement } from '@/lib/entitlements/shadow';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -293,6 +296,9 @@ export async function POST(request: NextRequest) {
 
     // Normalize email
     body.user_email = body.user_email.toLowerCase();
+    if (body.stage && body.stage !== 'tracking' && body.stage !== 'archived') {
+      shadowEntitlement({ route: 'pipeline POST', capability: 'pipeline.manage', email: body.user_email, identityVerified: true, currentAllow: true });
+    }
     // COACH MODE: use the ACTIVE workspace, not the caller's own. A coach
     // tracking in a client workspace must write to the CLIENT's workspace_id —
     // else the row lands in the coach's own pipeline and My Pursuits (which
@@ -317,6 +323,14 @@ export async function POST(request: NextRequest) {
       { clientNoticeType },
     );
 
+    if (result.kind === 'invalid') {
+      // #1705: a date field that is not a date is the CALLER's error — 400
+      // naming the field, never a Postgres 500 and never a fabricated date.
+      return NextResponse.json(
+        { error: result.error, field: result.field },
+        { status: 400 }
+      );
+    }
     if (result.kind === 'duplicate') {
       return NextResponse.json(
         { error: 'Opportunity already in pipeline', opportunity: result.existing },
@@ -377,6 +391,17 @@ export async function PATCH(request: NextRequest) {
 
     const authSession = requireMIAuthSession(request, user_email);
     if (!authSession.ok) return authSession.response;
+
+    // #1705: same date contract as POST — '' → NULL, a non-date → 400. An
+    // absent key stays absent so an edit that doesn't mention a date keeps it.
+    const dates = normalizePursuitDates(updates);
+    if (!dates.ok) {
+      return NextResponse.json(
+        { error: dates.error, field: dates.field },
+        { status: 400 }
+      );
+    }
+
     const { workspaceId } = await resolveActiveWorkspace(user_email, request);
     updates.updated_by = user_email.toLowerCase();
     updates.workspace_id = updates.workspace_id || workspaceId;
@@ -409,6 +434,9 @@ export async function PATCH(request: NextRequest) {
     // Track stage change for history
     const oldStage = existing.stage;
     const newStage = updates.stage;
+    if (newStage && newStage !== oldStage && newStage !== 'tracking' && newStage !== 'archived') {
+      shadowEntitlement({ route: 'pipeline PATCH', capability: 'pipeline.manage', email: user_email, identityVerified: true, currentAllow: true });
+    }
 
     const runUpdate = (payload: Record<string, unknown>) =>
       getSupabase()
@@ -498,28 +526,15 @@ export async function DELETE(request: NextRequest) {
     // ownership check below would 404 the client's row).
     const { workspaceId } = await resolveActiveWorkspace(user_email, request);
 
-    const { data: existing, error: existingErr } = await getSupabase()
-      .from('user_pipeline')
-      .select('id,title,stage')
-      .eq('id', id)
-      .or(`workspace_id.eq.${workspaceId},user_email.eq.${user_email.toLowerCase()}`)
-      .maybeSingle();
-    if (existingErr) console.error('[pipeline] ownership query error:', existingErr.message);
-
-    if (!existing) {
+    const removed = await removeOwnedPursuit(getSupabase(), { workspaceId, email: user_email }, { id });
+    if (removed.kind === 'error') throw new Error(removed.message);
+    if (removed.kind === 'not_found') {
       return NextResponse.json(
         { error: 'Opportunity not found or access denied' },
         { status: 404 }
       );
     }
-
-    const { error } = await getSupabase()
-      .from('user_pipeline')
-      .delete()
-      .eq('id', id)
-      .or(`workspace_id.eq.${workspaceId},user_email.eq.${user_email.toLowerCase()}`);
-
-    if (error) throw error;
+    const existing = removed.row;
 
     await recordAppActivity({
       workspaceId,

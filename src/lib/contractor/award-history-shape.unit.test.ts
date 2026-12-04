@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  activityReferenceFiscalYear,
   assessDateRange,
   buildCountingBases,
   classifyAgencyYearObligations,
@@ -338,6 +339,7 @@ describe('describeCoverageTimestamp', () => {
     expect(d.coverage_completeness).toBe('not_established');
     expect(d.coverage_complete_established_meaning).toMatch(/Always false|do NOT establish/i);
     expect(d.freshness_note).toMatch(/Three clocks/i);
+    expect(d.freshness_note).toMatch(/^Data current through 2026-09-18; this recipient's last action is /);
     expect(d.freshness_note).toMatch(/freshness_evidence_available=true/i);
     expect(d.freshness_note).toMatch(/coverage_completeness=not_established/i);
   });
@@ -383,5 +385,19 @@ describe('SHORT_TOTALS_NOTE', () => {
   it('stays short enough for customer-facing copy', () => {
     expect(SHORT_TOTALS_NOTE.length).toBeLessThan(160);
     expect(SHORT_TOTALS_NOTE).toMatch(/Do not treat the two totals/);
+  });
+});
+
+describe('activityReferenceFiscalYear', () => {
+  it('follows the warehouse data clock across the Oct 1 rollover', () => {
+    const oct15 = new Date('2026-10-15T00:00:00Z');
+    expect(activityReferenceFiscalYear('2026-09-18', oct15)).toBe(2026);
+    expect(activityReferenceFiscalYear('2026-10-02', oct15)).toBe(2027);
+  });
+  it('never exceeds the wall-clock FY and falls back on missing/invalid dates', () => {
+    const sep = new Date('2026-09-25T00:00:00Z');
+    expect(activityReferenceFiscalYear('2027-03-01', sep)).toBe(2026);
+    expect(activityReferenceFiscalYear(null, sep)).toBe(2026);
+    expect(activityReferenceFiscalYear('not-a-date', sep)).toBe(2026);
   });
 });

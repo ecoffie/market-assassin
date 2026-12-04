@@ -6,12 +6,9 @@ export default function ContractorDatabasePage() {
       title="Federal Contractor Database"
       tagline="Search 3,500+ federal contractors for teaming opportunities"
       description="Stop wasting hours searching for teaming partners. The Federal Contractor Database gives you instant access to over 3,500 verified federal prime contractors with subcontracting plans, complete with contact information, contract history, SBLO contacts, and supplier portal links. Find the perfect teaming partner in minutes, not days."
-      primaryColor="#4f46e5"
-      gradientFrom="#4f46e5"
-      gradientTo="#7c3aed"
       price="$497"
       originalPrice="$297/month"
-      checkoutUrl="https://buy.stripe.com/4gMaEY3wqcjo6h70CsfnO0g"
+      checkoutUrl="/pricing"
       videoTitle="Federal Contractor Database Demo"
       videoSubtitle="See how to find teaming partners in under 2 minutes"
       screenshots={[
