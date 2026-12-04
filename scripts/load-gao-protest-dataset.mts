@@ -8,12 +8,18 @@
  * Write (only after migration 20261204_gao_protest_decisions.sql is applied with Eric's approval):
  *   npx tsx --env-file=.env.local scripts/load-gao-protest-dataset.mts --file <csv> --commit <hash> --go
  *
+ * Check the target database only (no file needed; reads one count, writes nothing):
+ *   npx tsx --env-file=.env.local scripts/load-gao-protest-dataset.mts --check-db
+ *
+ * --go and --check-db run a pre-flight BEFORE reading the file: they print the target database host and stop
+ * unless public.gao_protest_decisions exists and the service role can read it.
+ *
  * --commit is the dataset repository commit the file came from; it is stored on every row (attribution).
  * Upserts on the deterministic id, so a re-run updates rows rather than duplicating them. A write refuses
  * to start if the file's decision count differs from --expect-decisions (default 5659, measured 2026-12-04).
  */
 import { readFileSync } from 'node:fs';
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { buildDecisionRecords, decisionId, parseDatasetCsv } from '../src/lib/gao-protests/dataset';
 
 function arg(name: string): string | undefined {
@@ -24,13 +30,60 @@ function arg(name: string): string | undefined {
 const file = arg('file');
 const commit = arg('commit');
 const go = process.argv.includes('--go');
+const checkDb = process.argv.includes('--check-db');
 const expectDecisions = Number(arg('expect-decisions') ?? 5659);
 const batchSize = Number(arg('batch') ?? 100);
 
+const TABLE = 'gao_protest_decisions';
+const MIGRATION = '20261204_gao_protest_decisions.sql';
+
+/** Pre-flight: name the target database, then require the table to exist and be readable. Writes nothing. */
+async function preflight(): Promise<SupabaseClient> {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) {
+    console.error('Pre-flight failed: NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are not set.');
+    console.error('Run with --env-file=.env.local from a checkout whose .env.local points at the intended database.');
+    process.exit(1);
+  }
+  let host: string;
+  try { host = new URL(url).host; } catch {
+    console.error('Pre-flight failed: NEXT_PUBLIC_SUPABASE_URL is not a valid URL.');
+    process.exit(1);
+  }
+  console.log(`target database: ${host}`);
+  const client = createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } });
+  // A GET (not HEAD) so a missing-table error arrives with its code and message.
+  const { count, error } = await client.from(TABLE).select('id', { count: 'exact' }).range(0, 0);
+  if (error) {
+    const missing = error.code === '42P01' || error.code === 'PGRST205' || /does not exist|could not find the table/i.test(error.message);
+    if (missing) {
+      console.error(`Pre-flight failed: table public.${TABLE} does not exist on ${host}.`);
+      console.error(`Apply it first, only after review and Eric's approval: npm run migrate -- --go --only ${MIGRATION}`);
+    } else {
+      console.error(`Pre-flight failed: could not read public.${TABLE} on ${host}: ${error.code ?? ''} ${error.message}`);
+    }
+    process.exit(1);
+  }
+  if (count === null) {
+    console.error(`Pre-flight failed: public.${TABLE} on ${host} returned no row count.`);
+    process.exit(1);
+  }
+  console.log(`pre-flight ok: public.${TABLE} exists on ${host} with ${count} rows`);
+  return client;
+}
+
+if (checkDb) {
+  await preflight();
+  process.exit(0);
+}
+
 if (!file || !commit || !/^[0-9a-f]{7,40}$/.test(commit)) {
-  console.error('usage: --file <csv> --commit <dataset git commit hash> [--go] [--expect-decisions N] [--batch N]');
+  console.error('usage: --file <csv> --commit <dataset git commit hash> [--go] [--expect-decisions N] [--batch N] | --check-db');
   process.exit(2);
 }
+
+const supabaseForWrite = go ? await preflight() : null;
 
 const rows = parseDatasetCsv(readFileSync(file, 'utf8'));
 const { records, invalidDates, stats } = buildDecisionRecords(rows, commit);
@@ -169,13 +222,7 @@ if (invalidDates.length) {
   process.exit(1);
 }
 
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-if (!url || !key) {
-  console.error('NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required for --go.');
-  process.exit(1);
-}
-const supabase = createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } });
+const supabase = supabaseForWrite!;
 
 let written = 0;
 for (let i = 0; i < records.length; i += batchSize) {
