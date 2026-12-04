@@ -19,7 +19,10 @@
  * Chrome MIRRORS opportunity-map/saved/route.ts (which mirrors favorites, which mirrors the map
  * ZHEAD/ZRAIL). Keep them in sync. The account avatar is shared verbatim via ./account-menu.
  */
-import { NextResponse } from 'next/server';
+import { NextResponse, type NextRequest } from 'next/server';
+import { SUBPAGE_APP_SHELL_CSS, applyAppShell, isAppShellRequest } from '../app-shell';
+import { LOGIN_MODAL_CSS, LOGIN_MODAL_HTML, LOGIN_MODAL_JS } from '../login-modal';
+import { MAPS_HOME_PATH } from '@/lib/mindy/maps-home';
 import { ACCOUNT_MENU_CSS, ACCOUNT_MENU_HTML, ACCOUNT_MENU_JS } from '../account-menu';
 import { AGENCIES_SEO } from '@/data/agencies-seo';
 import { NAICS_TOP_100 } from '@/data/naics-top100';
@@ -50,7 +53,7 @@ const HUB_AGENCIES_JSON = JSON.stringify(TOP_AGENCIES);
 const HUB_NAICS_JSON = JSON.stringify(TOP_NAICS.map((n) => ({ ...n, valueLabel: fmtV(n.value) })));
 void fmtB; // (agency budgets are pre-formatted client-side below)
 
-const PAGE = `<!DOCTYPE html><html lang="en"><head>
+const PAGE = `<!DOCTYPE html><html lang="en" class="mindy-map"><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Market research — Mindy</title>
 <style>
@@ -73,6 +76,22 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
   .zh-logo{position:absolute;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;text-decoration:none}
   .zh-logo img{height:25px;width:auto;display:block}
   .zh-logo span{font:700 19px "Inter",system-ui,sans-serif;color:var(--ink);letter-spacing:-.02em}
+  /* MOBILE HEADER (<=700px). The centre logo is position:absolute, so it does NOT take part
+     in the flex layout — at 390px it sat ON TOP of the nav: measured 49px of overlap with
+     "Players", and the logo also collided with "Pricing". A scrollWidth/overflow check
+     cannot catch this (an absolutely-positioned element never widens the page), which is
+     why the mobile journey passed while the header was visibly broken.
+     Fix: below 640px the logo returns to NORMAL FLOW at the left, and the link navs
+     collapse — the account button is what a mobile visitor actually needs. */
+  @media(max-width:640px){
+    .zhead{padding:0 14px;gap:10px}
+    .zh-logo{position:static;transform:none;order:-1;flex:0 0 auto}
+    .zh-left{display:none}
+    .zh-right{gap:12px;margin-left:auto}
+    .zh-right a{display:none}
+    .zh-right .mindy-acct{display:block}
+  }
+
   @media(max-width:1000px){.zh-left,.zh-right{gap:14px}.zh-left a:nth-child(n+4),.zh-right a:first-child{display:none}}
   .zrail{position:fixed;left:0;top:52px;width:64px;height:calc(100vh - 52px);height:calc(100dvh - 52px);
     background:#fff;border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:2px;padding:14px 0;z-index:30;overflow:hidden}
@@ -147,8 +166,11 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
   .hubhd{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:12px}
   .hubhd h2{font:800 18px Inter,sans-serif;letter-spacing:-.01em}
   .hubhd a{font:700 13px Inter,sans-serif;color:var(--jan);text-decoration:none}.hubhd a:hover{text-decoration:underline}
-  .hubgrid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
-  @media(max-width:640px){.hubgrid{grid-template-columns:1fr}}
+  /* minmax(0,1fr), not 1fr: a plain 1fr track can't shrink below its min-content, and each row's
+     title is nowrap, so the longest agency / industry name set the column width and pushed the page
+     to 1046px on a 390px phone (amounts off-screen). With 0 as the floor the existing ellipsis works. */
+  .hubgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+  @media(max-width:640px){.hubgrid{grid-template-columns:minmax(0,1fr)}}
   .hubrow{display:flex;align-items:center;justify-content:space-between;gap:12px;border:1px solid var(--line);border-radius:11px;background:#fff;padding:13px 15px;text-decoration:none;transition:border-color .14s,box-shadow .14s}
   .hubrow:hover{border-color:#c4cfda;box-shadow:0 3px 12px -5px rgba(16,24,40,.16)}
   .hubrow .l{min-width:0}
@@ -158,18 +180,19 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
   .hubrow .amt{font:800 14px Inter,sans-serif;flex:none}
   .hubrow .amt.b{color:var(--jan)} .hubrow .amt.g{color:var(--green)}
   ${ACCOUNT_MENU_CSS}
-</style></head><body>
+</style><style>${LOGIN_MODAL_CSS}</style></head><body>
 <header class="zhead">
   <nav class="zh-left">
     <a href="/opportunity-map">Opportunities</a>
-    <a href="/opportunity-map">Players</a>
+    <a href="/opportunity-map?mode=companies">Players</a>
     <a href="/opportunity-map/pursuits">Pursuits</a>
-    <a href="/opportunity-map/reports">Reports</a><a href="/opportunity-map/vault" title="Vault — your company profile Mindy writes from"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.4-3 8.5-7 10-4-1.5-7-5.6-7-10V6z"/><path d="M9.2 12.2l1.9 1.9 3.7-3.9"/></svg><span>Vault</span></a>
+    <a href="/opportunity-map/reports">Markets</a>
     <a class="ask" href="/opportunity-map"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>Ask Mindy</a>
   </nav>
-  <a href="/app" title="Mindy" class="zh-logo"><img src="/brand/mindy-logo-icon.png" alt=""/><span>Mindy</span></a>
+  <a href="${MAPS_HOME_PATH}" title="Mindy" class="zh-logo"><img src="/brand/mindy-logo-icon.png" alt=""/><span>Mindy</span></a>
   <nav class="zh-right">
     <a href="/bid">Bid with confidence</a>
+    <a href="/learn">Learn</a>
     <a href="/pricing">Pricing</a>
     ${ACCOUNT_MENU_HTML}
   </nav>
@@ -179,7 +202,7 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
   <a href="/opportunity-map/saved" title="Watchlist — saved searches &amp; new matches"><svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9z"/><path d="M13.7 21a2 2 0 01-3.4 0"/></svg><span>Watchlist</span></a>
   <a href="/opportunity-map/favorites" title="Saved — opportunities you hearted"><svg viewBox="0 0 24 24"><path d="M12 21C5.6 16.5 3 12.9 3 9.1A5 5 0 0112 6a5 5 0 019 3.1c0 3.8-2.6 7.4-9 11.9z"/></svg><span>Saved</span></a>
   <a href="/opportunity-map/pursuits" title="Pursuits — opportunities you are actively working"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="9"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg><span>Pursuits</span></a>
-  <a href="/opportunity-map/reports" title="Reports — market intelligence"><svg viewBox="0 0 24 24"><path d="M3 3v18h18"/><rect x="7" y="12" width="3" height="6"/><rect x="12" y="8" width="3" height="10"/><rect x="17" y="5" width="3" height="13"/></svg><span>Reports</span></a>
+  <a href="/app?panel=dashboard" title="Mindy app — briefings, alerts, research and settings"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>App</span></a>
 </nav>
 <div class="main">
 <div class="wrap">
@@ -270,10 +293,10 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
     body.innerHTML='<div class="rptbox"><div class="top"></div><div class="in">'
       + '<div class="rpthd">Market report \\u00b7 '+h(d.subject||'market')+'</div>'
       + '<div class="rptkpi">'+k1
-      +   '<div class="c"><div class="k">Recompetes</div><div class="v">'+((s.recompetes)||0)+'</div><div class="n">expiring primes</div></div>'
+      +   '<div class="c"><div class="k">Coming Back</div><div class="v">'+((s.recompetes)||0)+'</div><div class="n">expiring primes</div></div>'
       // Forecasts KPI is CLICKABLE — expands the actual matching upcoming buys inline (incl. the
       // location-less ones), so "coming work" is real rows, not just a count (Eric 2026-08-02).
-      +   '<button class="c ce" id="fcCard"'+(fcCount?'':' disabled')+'><div class="k">Forecasts</div><div class="v">'+fcCount+'</div><div class="n">coming work'+(fcCount?' \\u00b7 show \\u25be':'')+'</div></button>'
+      +   '<button class="c ce" id="fcCard"'+(fcCount?'':' disabled')+'><div class="k">Coming Soon</div><div class="v">'+fcCount+'</div><div class="n">coming work'+(fcCount?' \\u00b7 show \\u25be':'')+'</div></button>'
       +   k4
       + '</div>'
       + '<div id="fcList"></div>'
@@ -324,7 +347,7 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
   // ── Auto-run the market report for the carried-over search. ──
   var t=tok(), em=email();
   if(!hasMarket){ renderHub(); return; }
-  if(!t||!em){ body.innerHTML='<div class="signin">Please <a href="/app?next='+encodeURIComponent(location.pathname+location.search)+'">sign in</a> to run the market report for this search.</div>'; return; }
+  if(!t||!em){ body.innerHTML='<div class="signin">Please <a href="#" onclick="return window.__mapsSignIn()">sign in</a> to run the market report for this search.</div>'; return; }
   var subject=(naicsCodes.length===1?naicsCodes[0]:naicsCodes.length?(naicsCodes.length+' NAICS codes'):'')||(scope.psc?('PSC '+scope.psc):'')||scope.q||'market';
   body.innerHTML='<div class="rptbox"><div class="top"></div><div class="in"><div class="rptrun"><div class="rptspin"></div><div>Building the '+h(subject)+' report\\u2026 <span style="color:var(--faint)">who\\u2019s buying \\u00b7 who holds it \\u00b7 recompetes \\u00b7 forecasts \\u00b7 who to call</span></div></div></div></div>';
   // Market key priority: NAICS union → PSC → keyword (same as the saved-search Run report).
@@ -339,6 +362,11 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
     .then(function(r){ return r.json().then(function(d){ return {status:r.status,d:d}; }); })
     .then(function(res){
       if(res.status===402||(res.d&&res.d.teaser)){ rptUpsell(res.d&&res.d.upgrade_url); return; }
+      // EXPIRED SESSION -> re-authenticate in place, rather than printing the server's raw
+      // string ('Two-factor session expired'), which describes OUR state and offers no way
+      // forward. The sign-in modal already ships on this page (Bucket A item 3).
+      if(res.status===401){ if(typeof window.__mapsSignIn==='function'){window.__mapsSignIn();}
+        rptErr('Your session expired \u2014 sign in to continue.'); return; }
       if(res.status===422||(res.d&&res.d.grounded===false)){ rptErr((res.d&&res.d.error)||'No federal market found for this search.'); return; }
       if(!res.d||!res.d.success||!res.d.url){ rptErr((res.d&&res.d.error)||'Report generation failed. Try again shortly.'); return; }
       rptOk(res.d);
@@ -347,8 +375,10 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
 })();
 </script>
 ${ACCOUNT_MENU_JS}
-</body></html>`;
+${LOGIN_MODAL_HTML}${LOGIN_MODAL_JS}${'<script>'}window.__mapsSignIn=function(){var stale=false;try{stale=!!localStorage.getItem('mi_beta_email')&&!localStorage.getItem('mi_beta_auth_token');}catch(e){}var phrase=stale?'continue where you left off':'run the market report for this search';if(typeof window.openSignInModal==='function'){window.openSignInModal(phrase,function(){location.reload();});}else{location.href='/app?next='+encodeURIComponent('/opportunity-map/market');}return false;};${'</script>'}</body></html>`;
 
-export async function GET() {
-  return new NextResponse(PAGE, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
+export async function GET(request?: NextRequest) {
+  // ?shell=app — this page inside the signed-in app (Map panel frame): hide the site top bar + rail.
+  const html = request && isAppShellRequest(new URL(request.url)) ? applyAppShell(PAGE, SUBPAGE_APP_SHELL_CSS) : PAGE;
+  return new NextResponse(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
 }

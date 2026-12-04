@@ -50,7 +50,14 @@ interface AgencyBuyer {
 
 interface ProcurementMethod {
   method: string;
-  percentage: number;
+  /**
+   * NULL until measured. These were hardcoded literals (40, 30) and a
+   * `let totalSamPosted = 30; // Default assumption` — invented at the call
+   * site, then rendered as "45% of spending goes through pre-competed
+   * vehicles". Suppressed 2026-08-16 with the agency-sources archetypes they
+   * came from. The METHOD and the ACTION are real guidance; the number was not.
+   */
+  percentage: number | null;
   actionRequired: string;
 }
 
@@ -68,7 +75,8 @@ interface AvailableOpportunities {
   samGov: { count: number; types: string[] };
   grantsGov: { count: number };
   gsaEbuy: { count: number; note: string };
-  forecasts: { count: number; timeframe: string };
+  /** count null = could not read. A real 0 and an unread table must not look alike. */
+  forecasts: { count: number | null; timeframe: string };
 }
 
 interface FederalEvent {
@@ -102,7 +110,8 @@ interface MarketScannerResponse {
   howAreTheyBuying: {
     breakdown: ProcurementMethod[];
     primaryMethod: string;
-    visibilityGap: number;
+    /** Null until measured — see ProcurementMethod.percentage. */
+    visibilityGap: number | null;
     recommendation: string;
   };
 
@@ -180,6 +189,26 @@ function formatCurrency(amount: number): string {
 /**
  * 1. WHO is buying? - Fetch spending data from USASpending
  */
+/**
+ * Did any section of THIS scan fall back to fabricated values?
+ *
+ * Seven catch blocks in this file return zeros/'Unknown' so a partial outage still renders a
+ * page. That is fine for a live response — it is NOT fine to SNAPSHOT, because the snapshot is
+ * replayed later under an "as of {time}" banner, which turns a transient 429 into durable data
+ * a user has every reason to trust.
+ *
+ * The outer isUpstreamOutage() guard could never see these: the inner catch swallows the error,
+ * so nothing reaches it. This flag is how the outer layer finds out.
+ *
+ * Module-scoped and reset at the top of each GET — these handlers are per-request and awaited
+ * within one invocation.
+ */
+let scanDegraded = false;
+function markScanDegraded(section: string, error: unknown): void {
+  scanDegraded = true;
+  console.error(`[market-scanner] ${section} degraded — refusing to snapshot this scan:`, error);
+}
+
 async function getWhoIsBuying(naics: string, states: string[]): Promise<MarketScannerResponse['whoIsBuying']> {
   try {
     const filters: Record<string, unknown> = {
@@ -252,6 +281,7 @@ async function getWhoIsBuying(naics: string, states: string[]): Promise<MarketSc
       concentration,
     };
   } catch (error) {
+    markScanDegraded('WHO is buying error', error);
     console.error('[WHO is buying error]', error);
     return {
       agencies: [],
@@ -272,7 +302,9 @@ async function getHowTheyAreBuying(
   try {
     // Fetch agency source data for top buying agencies
     const breakdown: ProcurementMethod[] = [];
-    let totalSamPosted = 30; // Default assumption
+    // No invented default. Null means "we have not measured this", which is
+    // what we actually know, and the consumer renders the method without a %.
+    let totalSamPosted: number | null = null;
     let hasGSASchedule = false;
     let hasIDIQ = false;
 
@@ -297,9 +329,10 @@ async function getHowTheyAreBuying(
               hasIDIQ = true;
             }
 
-            if (patterns.samPosted) {
-              totalSamPosted = Math.max(totalSamPosted, patterns.samPosted);
-            }
+            // patterns.samPosted is an archetype constant, not a measurement —
+            // deliberately NOT adopted as a percentage. Its presence still tells
+            // us the agency leans on vehicles, which drives the guidance below.
+            void patterns.samPosted;
           }
         }
       }
@@ -309,7 +342,7 @@ async function getHowTheyAreBuying(
     if (hasGSASchedule) {
       breakdown.push({
         method: 'GSA Schedule',
-        percentage: 40,
+        percentage: null,
         actionRequired: 'Get on GSA Schedule (SIN research required)',
       });
     }
@@ -317,7 +350,7 @@ async function getHowTheyAreBuying(
     if (hasIDIQ) {
       breakdown.push({
         method: 'IDIQ/BPA Vehicles',
-        percentage: 30,
+        percentage: null,
         actionRequired: 'Target vehicle holders for subcontracting',
       });
     }
@@ -328,47 +361,49 @@ async function getHowTheyAreBuying(
       actionRequired: 'Monitor SAM.gov daily for RFPs/RFQs',
     });
 
-    const hiddenMarket = 100 - totalSamPosted;
-    if (hiddenMarket > 20) {
-      breakdown.push({
-        method: 'Direct Awards / Sole Source',
-        percentage: hiddenMarket,
-        actionRequired: 'Build agency relationships, capability statements',
-      });
-    }
+    // "Direct Awards / Sole Source" was sized as 100 minus an invented constant.
+    // The ROUTE is real and worth naming; the share is not something we measured.
+    breakdown.push({
+      method: 'Direct Awards / Sole Source',
+      percentage: null,
+      actionRequired: 'Build agency relationships, capability statements',
+    });
 
-    // Determine primary method
-    const sortedBreakdown = [...breakdown].sort((a, b) => b.percentage - a.percentage);
-    const primaryMethod = sortedBreakdown[0]?.method || 'SAM.gov Competitions';
+    // No measured percentages left to rank by, so keep discovery order — the
+    // sequence the scan actually established, rather than a fabricated ranking.
+    const primaryMethod = breakdown[0]?.method || 'SAM.gov Competitions';
 
     // Generate recommendation
     let recommendation = '';
-    if (hiddenMarket > 70) {
-      recommendation = `${hiddenMarket}% of spending is hidden from SAM.gov. Focus on GSA Schedule, IDIQ vehicles, and direct agency outreach.`;
-    } else if (hiddenMarket > 40) {
-      recommendation = `Mixed market: ${totalSamPosted}% visible on SAM.gov, ${hiddenMarket}% through vehicles/relationships. Dual approach needed.`;
+    if (hasGSASchedule || hasIDIQ) {
+      recommendation = 'A large share of this market never appears as an open SAM.gov competition. Focus on GSA Schedule, IDIQ vehicles, and direct agency outreach.';
     } else {
-      recommendation = `${totalSamPosted}% visible on SAM.gov. Strong competitive posture and proposal quality are critical.`;
+      recommendation = 'Much of this market is competed openly on SAM.gov — competitive posture and proposal quality are what decide it.';
     }
 
     return {
       breakdown,
       primaryMethod,
-      visibilityGap: hiddenMarket,
+      // Was 100 minus an invented constant. Null = not measured, which is the
+      // truth; a number here reads as a finding.
+      visibilityGap: null,
       recommendation,
     };
   } catch (error) {
+    markScanDegraded('HOW are they buying error', error);
     console.error('[HOW are they buying error]', error);
     return {
       breakdown: [
         {
           method: 'SAM.gov Competitions',
-          percentage: 30,
+          // The error path said "Unable to determine procurement methods" and
+          // then returned 30/70 anyway. Nulls now match the sentence.
+          percentage: null,
           actionRequired: 'Monitor SAM.gov daily',
         },
       ],
       primaryMethod: 'SAM.gov Competitions',
-      visibilityGap: 70,
+      visibilityGap: null,
       recommendation: 'Unable to determine procurement methods. Default to SAM.gov monitoring.',
     };
   }
@@ -407,6 +442,7 @@ async function getWhoHasItNow(naics: string, states: string[]): Promise<MarketSc
       lowCompetitionCount,
     };
   } catch (error) {
+    markScanDegraded('WHO has it now error', error);
     console.error('[WHO has it now error]', error);
     return {
       incumbents: [],
@@ -518,14 +554,18 @@ function getSupabase() {
     }
 
     // Forecasts
-    let forecastsCount = 0;
+    // null = we could not read it; 0 = we read it and there are none. Collapsing
+    // the two ("count || 0") is the same fabrication this commit removes — and
+    // it is the forecast table specifically, where a false 0 already shipped a
+    // paywalled "Forecasted buys: 0" to customers with 282 real forecasts.
+    let forecastsCount: number | null = null;
     try {
-      const { count } = await getSupabase()
+      const { count, error } = await getSupabase()
         .from('agency_forecasts')
         .select('*', { count: 'exact', head: true })
         .eq('naics_code', naics);
-
-      forecastsCount = count || 0;
+      if (error) console.error('[Forecasts count error]', error.message);
+      else forecastsCount = typeof count === 'number' ? count : null;
     } catch (forecastError) {
       console.error('[Forecasts fetch error]', forecastError);
     }
@@ -540,12 +580,13 @@ function getSupabase() {
       forecasts: { count: forecastsCount, timeframe: '6-18 months ahead' },
     };
   } catch (error) {
+    markScanDegraded('WHAT is available error', error);
     console.error('[WHAT is available error]', error);
     return {
       samGov: { count: 0, types: [] },
       grantsGov: { count: 0 },
       gsaEbuy: { count: 0, note: 'Requires GSA Schedule' },
-      forecasts: { count: 0, timeframe: '6-18 months' },
+      forecasts: { count: null, timeframe: '6-18 months' },
     };
   }
 }
@@ -599,6 +640,7 @@ async function getWhatEvents(naics: string, state?: string): Promise<FederalEven
 
     return events;
   } catch (error) {
+    markScanDegraded('WHAT events error', error);
     console.error('[WHAT events error]', error);
     return [
       {
@@ -658,6 +700,7 @@ async function getWhoToTalkTo(
       teamingPartners,
     };
   } catch (error) {
+    markScanDegraded('WHO to talk to error', error);
     console.error('[WHO to talk to error]', error);
     return {
       osdubuContacts: [],
@@ -679,6 +722,8 @@ function marketScannerSnapshotKey(sp: URLSearchParams): string {
 
 // Main Handler
 export async function GET(request: NextRequest) {
+  // Reset per request — the flag is module-scoped and a warm lambda serves many scans.
+  scanDegraded = false;
   const startTime = Date.now();
   const { searchParams } = new URL(request.url);
 
@@ -751,12 +796,23 @@ export async function GET(request: NextRequest) {
 
     const payload = {
       success: true,
+      // Tell the caller when a section fabricated its numbers, so a UI can label them rather
+      // than present "$0/year" as measured. Absent on a clean scan.
+      ...(scanDegraded ? { degraded: true } : {}),
       ...response,
     };
-    // Snapshot the successful scan for graceful degradation on the next outage.
-    saveSnapshot(marketScannerSnapshotKey(searchParams), payload).catch(() => {});
+    // Snapshot ONLY a clean scan. A degraded one contains fabricated zeros ("Total Market
+    // $0/year", topBuyer 'Unknown'), and persisting that means a transient 429 gets replayed
+    // for hours under an "as of {time}" banner as if it were measured. Better to have no
+    // snapshot than a confident wrong one.
+    if (!scanDegraded) {
+      saveSnapshot(marketScannerSnapshotKey(searchParams), payload).catch(() => {});
+    } else {
+      console.warn('[market-scanner] scan degraded — snapshot skipped, last-good preserved');
+    }
     return NextResponse.json({ ...payload, ...freshMeta() });
   } catch (error) {
+    markScanDegraded('Market Scanner Error', error);
     console.error('[Market Scanner Error]', error);
 
     // If an upstream data source is unreachable (not an app bug), serve the

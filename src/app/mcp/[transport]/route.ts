@@ -32,12 +32,18 @@
 import { createMcpHandler, withMcpAuth } from 'mcp-handler';
 import type { Implementation } from '@modelcontextprotocol/sdk/types.js';
 import { after } from 'next/server';
+import { grantSignupCreditsIfFirst } from '@/lib/mcp/credits';
 import { runMeteredTool } from '@/lib/mcp/metered';
+import { annotateIgnoredParams, looseInputSchema, partitionToolArgs } from '@/lib/mcp/unknown-params';
 import { maybeAutoRecharge } from '@/lib/mcp/autorecharge';
 import { mcpRegistrationList } from '@/lib/mcp/tool-schemas';
 import { verifyApiKey } from '@/lib/mcp/api-keys';
 import { verifyAccessToken } from '@/lib/mcp/oauth/tokens';
 import { mcpFlags } from '@/lib/mcp/flags';
+import { mcpToolResultFromMeteredError } from '@/lib/mcp/commercial-refusal';
+import { MCP_CONNECTOR_INSTRUCTIONS } from '@/lib/mcp/schedule-discovery';
+import { creditFooter, LOW_BALANCE_THRESHOLD, type PoolFooterContext } from '@/lib/mcp/credit-footer';
+import { teamMembershipsFor, TEAM_OWNER_ROLE } from '@/lib/mcp/team-pools';
 
 // Node.js runtime: verifyApiKey uses node:crypto + the Supabase service-role
 // client (neither runs on Edge). force-dynamic: never cache an MCP response.
@@ -47,7 +53,6 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
 // Below this balance, the in-chat footer escalates from an FYI to a top-up nudge.
-const LOW_BALANCE_THRESHOLD = 20;
 
 /**
  * The server's identity in the MCP handshake.
@@ -69,7 +74,7 @@ const SERVER_INFO: Implementation = {
   name: 'Mindy',
   version: '1.0.0',
   description:
-    'Federal contracting intelligence — SAM opportunities, incumbents, pricing, and win playbooks.',
+    'Federal contracting intelligence — SAM opportunities, incumbents, pricing and market watches (schedule / monitor searches).',
   websiteUrl: 'https://getmindy.ai/mcp',
   icons: [{ src: 'https://getmindy.ai/icon.png', mimeType: 'image/png', sizes: ['512x512'] }],
 };
@@ -83,17 +88,6 @@ const SERVER_INFO: Implementation = {
  * Returns null for free tools (charged 0, no balance) so we don't add noise to
  * get_balance et al. Escalates to a top-up nudge when the balance runs low.
  */
-function creditFooter(charged: number, balance: number | null): string | null {
-  if (balance === null) return null; // free tool — nothing to meter
-  const used = charged > 0 ? ` · this call used ${charged} credit${charged === 1 ? '' : 's'}` : '';
-  if (balance <= 0) {
-    return `⚠️ Mindy credits: 0 left${used}. Top up to keep going → getmindy.ai/mcp`;
-  }
-  if (balance <= LOW_BALANCE_THRESHOLD) {
-    return `⚠️ Mindy credits: ${balance} left${used} — running low. Top up → getmindy.ai/mcp`;
-  }
-  return `Mindy credits: ${balance} remaining${used}.`;
-}
 
 const baseHandler = createMcpHandler(
   (server) => {
@@ -109,7 +103,8 @@ const baseHandler = createMcpHandler(
           // underscore split — "Get Pricing Intel (GSA CALC)" beats "Get Pricing Intel".
           title: tool.title,
           description: tool.description,
-          inputSchema: tool.inputSchema,
+          // Loose so an undeclared key reaches the handler to be named; only declared keys reach the tool.
+          inputSchema: looseInputSchema(tool.inputSchema),
           // Per-tool annotations (see tool-schemas.ts). NOT a blanket read-only:
           // add_contacts_to_crm writes to the user's CRM and must declare
           // destructiveHint so Claude prompts before running it.
@@ -128,29 +123,66 @@ const baseHandler = createMcpHandler(
             };
           }
 
+          // ── THE ACTIVATION INVARIANT ───────────────────────────────────────
+          // If a verified user reaches an MCP surface and has never received signup
+          // credits, grant them BEFORE their balance is evaluated.
+          //
+          // Credits used to be granted at exactly two points: OAuth token exchange
+          // and API-key mint. Both assume the account already exists, so anyone who
+          // added the connector FIRST and signed up SECOND — the natural order for a
+          // Claude user — landed with an account and a zero balance, and every call
+          // failed on insufficient_credits. Measured 2026-08-19: 116 of 133 signups
+          // in 14 days (87%) had no credit row at all. That is not a credit bug, it
+          // is an invisible activation wall.
+          //
+          // Idempotent at the DATABASE level (partial unique index on one
+          // 'signup_grant' per user), so OAuth + key mint + this call racing in the
+          // same second still grant exactly once. Never throws — a grant failure
+          // must not turn into a failed tool call.
+          await grantSignupCreditsIfFirst(identity.userEmail).catch(() => 0);
+
           // Metered dispatch: pre-checks the credit balance, runs the tool via the
           // registry, debits its price on success, logs the call. Rejects with
           // insufficient_credits before doing any work.
+          const { known, unrecognized } = partitionToolArgs(args, Object.keys(tool.inputSchema));
           const outcome = await runMeteredTool(
             tool.name,
-            (args ?? {}) as Record<string, unknown>,
-            { userEmail: identity.userEmail, apiKeyId: identity.keyId ?? null },
+            known,
+            {
+              userEmail: identity.userEmail,
+              apiKeyId: identity.keyId ?? null,
+              ...(unrecognized.length ? { unrecognizedParams: unrecognized } : {}),
+            },
           );
           if (!outcome.ok) {
-            return {
-              isError: true,
-              content: [{ type: 'text', text: `${outcome.error.code}: ${outcome.error.message}` }],
-            };
+            // Commercial refusals (insufficient credits / requires Pro) MUST NOT set
+            // isError. Claude treats isError as a transport/tool crash and invents
+            // "server isn't responding — let me retry" — measured 2026-09-15 when a
+            // user had 45 credits and capability_market_match needed 50.
+            return mcpToolResultFromMeteredError(outcome.error);
           }
           // Balance-in-chat (like Higgsfield): surface the remaining balance right
           // in the conversation. `outcome.balance` is the post-debit balance
           // (null for free tools like get_balance). Kept as a SEPARATE text block
           // so the first block stays pure JSON for agents that parse it, and
           // mirrored into structuredContent._meta.credits for machine reads.
+          const result = annotateIgnoredParams(outcome.result, unrecognized);
           const content: { type: 'text'; text: string }[] = [
-            { type: 'text', text: JSON.stringify(outcome.result, null, 2) },
+            { type: 'text', text: JSON.stringify(result, null, 2) },
           ];
-          const footer = creditFooter(outcome.creditsCharged, outcome.balance);
+          // Pooled calls get the TEAM footer (never a personal top-up link). Ownership is
+          // only looked up when the pool is low, where the remedy differs by role.
+          let pool: PoolFooterContext | undefined;
+          if (outcome.funding?.kind === 'pool') {
+            let isOwner: boolean | null = null;
+            if (outcome.balance !== null && outcome.balance <= LOW_BALANCE_THRESHOLD) {
+              isOwner = await teamMembershipsFor(identity.userEmail!)
+                .then((ms) => ms.some((m) => m.orgId === outcome.funding!.orgId && m.role === TEAM_OWNER_ROLE))
+                .catch(() => null);
+            }
+            pool = { orgName: outcome.funding.orgName, isOwner };
+          }
+          const footer = creditFooter(outcome.creditsCharged, outcome.balance, pool);
           if (footer) content.push({ type: 'text', text: footer });
 
           // Auto-recharge: the balance dipped low → try to refill AFTER the response is
@@ -162,9 +194,9 @@ const baseHandler = createMcpHandler(
           return {
             content,
             structuredContent: {
-              ...outcome.result,
+              ...result,
               _meta: {
-                ...((outcome.result as { _meta?: Record<string, unknown> })._meta ?? {}),
+                ...((result as { _meta?: Record<string, unknown> })._meta ?? {}),
                 credits: { charged: outcome.creditsCharged, remaining: outcome.balance },
               },
             },
@@ -200,6 +232,8 @@ const baseHandler = createMcpHandler(
     // verbatim — `new McpServer(serverInfo, mcpServerOptions)` (dist/index.js:323).
     // The cast bypasses a stale type, not a missing capability.
     serverInfo: SERVER_INFO as { name: string; version: string },
+    // Shared connector guidance — clients surface this on initialize (same text as stdio).
+    instructions: MCP_CONNECTOR_INSTRUCTIONS,
     capabilities: {
       tools: {},
     },
@@ -282,4 +316,36 @@ const handler = withMcpAuth(
   },
 );
 
-export { handler as GET, handler as POST, handler as DELETE };
+/**
+ * Map the Next App Router file path onto the mcp-handler pathname match.
+ *
+ * On mcp.getmindy.ai the client posts to `/mcp` and next.config rewrites the
+ * *destination* to `/mcp/mcp` without changing `request.url` — so the handler
+ * correctly sees `/mcp`.
+ *
+ * On preview / apex (`*.vercel.app/mcp/mcp`, `getmindy.ai/mcp/mcp`) the client
+ * posts straight at the file route, so `request.url` is `/mcp/mcp` and the
+ * strict `/mcp` match 404s after auth. Rewrite those direct paths here so
+ * preview MCP proof (and any lingering apex clients) work without breaking
+ * the canonical subdomain.
+ */
+function acceptDirectTransportPath(
+  h: (req: Request) => Response | Promise<Response>,
+): (req: Request) => Promise<Response> {
+  return async (req) => {
+    const url = new URL(req.url);
+    const map: Record<string, string> = {
+      '/mcp/mcp': '/mcp',
+      '/mcp/sse': '/sse',
+      '/mcp/message': '/message',
+    };
+    const mapped = map[url.pathname];
+    if (!mapped) return h(req);
+    url.pathname = mapped;
+    return h(new Request(url.toString(), req));
+  };
+}
+
+export const GET = acceptDirectTransportPath(handler);
+export const POST = acceptDirectTransportPath(handler);
+export const DELETE = acceptDirectTransportPath(handler);

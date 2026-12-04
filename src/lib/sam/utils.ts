@@ -5,6 +5,7 @@
  * Includes API key rotation for rate limit management
  */
 
+import { withoutRejected } from '@/lib/sam/key-health';
 import { createClient } from '@supabase/supabase-js';
 import crypto from 'crypto';
 
@@ -35,7 +36,8 @@ export function getAvailableSAMKeys(): string[] {
     }
   }
 
-  return keys;
+  // A key SAM rejected (401/403) in this process is skipped (key-health.ts, 2026-11-25 outage).
+  return withoutRejected(keys);
 }
 
 /**
@@ -55,8 +57,8 @@ export function getAllDistinctSAMKeys(): string[] {
   if (base && base.trim()) raw.push(base.trim());
   const backup = process.env.SAM_API_KEY_BACKUP;
   if (backup && backup.trim()) raw.push(backup.trim());
-  // Dedupe, preserve order.
-  return [...new Set(raw)];
+  // Dedupe, preserve order; drop keys SAM rejected (401/403) in this process (key-health.ts).
+  return withoutRejected([...new Set(raw)]);
 }
 
 /**
@@ -243,7 +245,20 @@ export function getSAMAPIConfig(apiType: string): SAMAPIConfig {
       apiType: 'entity',
       baseUrl: 'https://api.sam.gov/entity-information/v3',
       apiKey: process.env.SAM_ENTITY_API_KEY || rotatedKey,
-      cacheTTLHours: 24
+      // 30 DAYS, not 24 hours (Eric 2026-08-21: "UEI don't change that often they may expire
+      // but still"). He is right, and the 24h TTL was actively harmful: an entity's SAM
+      // registration — legal name, UEI, CAGE, address, business types — is stable for months,
+      // yet we threw the answer away nightly and spent quota re-fetching it. There are already
+      // 10,712 cached entity rows; at 24h essentially all of them expire before they are reused.
+      //
+      // That waste is what exhausts the 1,000/day-per-key limit: measured 2026-08-21, TWO of the
+      // four production keys were returning 429, which is why UEI lookups failed twice in a week.
+      //
+      // 30 days is the right trade for data that changes on a registration cycle. A registration
+      // that lapses mid-window is the ONE staleness risk, and 'registrationStatus' rides in the
+      // cached payload, so a caller can still see Active vs Expired — it is simply up to 30 days
+      // old rather than up to 1 day old.
+      cacheTTLHours: 720
     },
     subaward: {
       apiType: 'subaward',
@@ -449,11 +464,20 @@ export function parseSAMError(status: number, body: unknown): SAMError {
     ? (body as Record<string, string>).message || JSON.stringify(body)
     : String(body);
 
+  // ⚠️ 429 IS NOT THE ONLY UNUSABLE-KEY CONDITION (DEFECT-7, 2026-08-24). A key can also be
+  // REJECTED — SAM returns API_KEY_INVALID as a 401 — and a rejected key is just as unusable
+  // as an exhausted one. Marking 401/403 as `fallbackAvailable:false` told the caller "there
+  // is nothing to fail over to" while three other keys sat unused, which is how a dead key
+  // produced "this company is not registered in SAM".
+  //
+  // `retryable` deliberately stays NARROW: retrying the SAME rejected key is pointless, so a
+  // 401/403 is fallback-able (try a DIFFERENT key) but not retryable (do not hammer this one).
+  const keyUnusable = status === 429 || status === 401 || status === 403;
   return {
     status,
     message,
     retryable: status === 429 || status >= 500,
-    fallbackAvailable: status === 429 || status >= 500
+    fallbackAvailable: keyUnusable || status >= 500
   };
 }
 
@@ -598,15 +622,15 @@ export async function cleanExpiredCache(): Promise<number> {
   if (!supabase) return 0;
 
   try {
-    const { data, error } = await supabase
+    // count: 'exact' — a RETURNING payload is capped at 1,000 rows and would under-report a large cleanup (INT-005).
+    const { count: deleted, error } = await supabase
       .from('sam_api_cache')
-      .delete()
-      .lt('expires_at', new Date().toISOString())
-      .select('id');
+      .delete({ count: 'exact' })
+      .lt('expires_at', new Date().toISOString());
 
     if (error) throw error;
 
-    const count = data?.length || 0;
+    const count = deleted ?? 0;
     console.log(`[SAM Cache Cleanup] Removed ${count} expired entries`);
     return count;
   } catch (err) {

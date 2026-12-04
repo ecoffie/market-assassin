@@ -12,9 +12,10 @@ import { join } from 'node:path';
 const route = readFileSync(join(__dirname, 'route.ts'), 'utf8');
 const tmpl = readFileSync(join(__dirname, 'template.html'), 'utf8');
 
-describe('recompete dataset is named "Recompetes"', () => {
-  it('the MODES header title is "Recompetes"', () => {
-    expect(route).toContain("recompete:{ ep:'/api/app/recompete-map', title:'Recompetes'");
+// 2026-10-10 (Mindy Learn decision 2): the user-facing name is now "Coming Back"; the key stays `recompete`.
+describe('recompete dataset is named "Coming Back"', () => {
+  it('the MODES header title is "Coming Back"', () => {
+    expect(route).toContain("recompete:{ ep:'/api/app/recompete-map', title:'Coming Back'");
   });
   it('no superseded label survives (Awarded Contracts / Contract Vehicles)', () => {
     expect(route).not.toContain("title:'Awarded Contracts'");
@@ -37,20 +38,22 @@ describe('recompete dataset is named "Recompetes"', () => {
     // The old per-horizon dropdown options are gone.
     expect(route).not.toContain('<option value="recompete">Recompetes</option>');
   });
-  it('the top-left nav is the two-map split (Explore: Opportunities · Network · Pursuits)', () => {
-    // TWO NETWORKS (Eric 2026-08-03): the second map is user-facing "Network" (was "Players"),
-    // under an "Explore" eyebrow. The internal data-map value stays "players" (no wiring change).
-    expect(route).toContain('<span class="zh-explore">Explore</span>');
-    expect(route).toContain('data-map="opportunities"');
-    expect(route).toContain('>Opportunities</a>');
-    expect(route).toContain('data-map="players"');
-    expect(route).toContain('>Network</a>');
-    expect(route).not.toContain('>Players</a>');
-    // Pursuits + Reports are now MAP SUB-VIEWS (not the old /app?panel=pipeline in-app panel /
-    // /opportunity-map/market). The top nav must point at the sub-view routes so it matches the
-    // left rail (2026-08-05: the top-nav Reports link had regressed to /opportunity-map/market).
-    expect(route).toContain('href="/opportunity-map/pursuits">Pursuits</a>');
-    expect(route).toContain('href="/opportunity-map/reports">Reports</a>');
+  it('the two maps (Opportunities · Players) and Pursuits stay reachable without the map link row', () => {
+    // The map's link row (Explore · Opportunities · Players · Pursuits · Markets) was removed
+    // 2026-11-12. The two maps are switched from the dataset dropdown; the second map's
+    // user-facing label is still "Players" (the internal value stays "companies").
+    expect(route).not.toContain('<span class="zh-explore">Explore</span>');
+    expect(route).toContain('<option value="open" selected>Opportunities</option>');
+    expect(route).toContain('<option value="companies">Players</option>');
+    expect(route).not.toContain('>Network</a>');
+    // Pursuits is a MAP SUB-VIEW (not the old /app?panel=pipeline in-app panel). The top nav must
+    // point at the sub-view route so it matches the left rail.
+    expect(route).toMatch(/href="\/opportunity-map\/pursuits" title="Pursuits[^"]*">/);
+    // Reports was REMOVED from the nav 2026-08-15 (Eric: "it keeps resurfacing"). This assertion
+    // used to require its PRESENCE — it guarded a 2026-08-05 regression where the top-nav Reports
+    // link had drifted to /opportunity-map/market. That link no longer exists to drift, so the
+    // guard flips to absence and keeps this file honest with map-rail-inventory.unit.test.ts.
+    expect(route).not.toContain('>Reports</a>');
     expect(route).not.toContain('panel=pipeline">Pursuits</a>');
     // the old flat dataset nav links are gone
     expect(route).not.toContain('onclick="setMapMode(\'recompete\')">Recompetes</a>');

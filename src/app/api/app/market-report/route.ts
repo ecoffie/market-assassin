@@ -26,6 +26,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireMIAuthSession } from '@/lib/two-factor-session';
 import { verifyMIAccess } from '@/lib/api-auth';
 import { generateMarketReport } from '@/mcp/tools/market-report';
+import { recordSearchAxes } from '@/lib/search-history';
+import { hasPaidProductTier } from '@/lib/access/tier-rank';
+import { shadowEntitlement } from '@/lib/entitlements/shadow';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -61,7 +64,9 @@ export async function POST(request: NextRequest) {
   // Tier gate: generating is Pro (real compute). Free tier → 402 teaser the UI
   // renders as the upgrade wall. Reading a report (/reports/<id>) stays free.
   const access = await verifyMIAccess(email);
-  const isPro = access.tier === 'pro' || access.isStaff === true;
+  // Pro OR ABOVE: Team and Enterprise inherit every Pro capability.
+  const isPro = hasPaidProductTier(access.tier) || access.isStaff === true;
+  shadowEntitlement({ route: 'app/market-report POST', capability: 'market_report.generate', email, identityVerified: true, currentAllow: isPro });
   if (!isPro) {
     return NextResponse.json(
       {
@@ -73,6 +78,18 @@ export async function POST(request: NextRequest) {
       { status: 402 }
     );
   }
+
+  // What did they actually look for? Logged per AXIS (keyword / naics / psc / agency /
+  // set-aside / state), fire-and-forget, AFTER the tier gate so only real generations
+  // count. This is the path that had ZERO keyword rows in user_search_history — the
+  // blind spot that made an 18-keyword sample look like the whole picture.
+  recordSearchAxes(email, 'market_report', {
+    keyword: keyword || undefined,
+    naics: naics || undefined,
+    psc: psc || undefined,
+    agency: agency || undefined,
+    set_aside: setAside || undefined,
+  }, { state: state || null, client_name: clientName || null });
 
   try {
     const report = await generateMarketReport({
@@ -107,6 +124,8 @@ export async function POST(request: NextRequest) {
       success: true,
       url: report.deliverable.url,
       report_id: report.deliverable.report_id,
+      // When the hosted link stops working (null = no expiry recorded).
+      expires_at: report.deliverable.expires_at ?? null,
       subject: report.subject,
       summary: report.summary,
       // The UI surfaces the honest-gap note when an axis came back thin.

@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import painPointsData from '@/data/agency-pain-points.json';
+import { getAgencyLegacyClaimsSync } from '@/lib/strategic-intel/strategic-claims';
 import budgetData from '@/data/agency-budget-data.json';
 import agencyAliases from '@/data/agency-aliases.json';
+import { getNaics } from '@/lib/codes/lookup';
+import { readIncreasingPrograms } from '@/lib/budget-intel/read';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
@@ -67,8 +70,17 @@ export async function GET(request: NextRequest) {
   const mode = searchParams.get('mode') || 'default';
   const fy = searchParams.get('fy') ? parseInt(searchParams.get('fy')!) : null;
   const limit = Math.min(parseInt(searchParams.get('limit') || '50'), 100);
+  const program = searchParams.get('program');
 
   try {
+    if (program) {
+      const answer = await readIncreasingPrograms({ keyword: program, agency });
+      return NextResponse.json({
+        success: answer.shown_reason !== 'keyword_rejected' && answer.shown_reason !== 'live_table_unmeasured',
+        ...answer,
+      }, { status: answer.shown_reason === 'live_table_unmeasured' ? 503 : 200 });
+    }
+
     // If database has data, use it; otherwise fall back to JSON
     const supabase = createClient(supabaseUrl, supabaseKey);
     const { count: dbCount } = await supabase
@@ -145,7 +157,10 @@ async function getAgencyIntel(
   );
 
   // Parse priorities for funding amounts
-  const parsedPriorities = parsePriorities(painPointEntry?.priorities || [], agencyName);
+  // Read through the strategic-claim boundary so the public response carries the
+  // #1577 dollar sanitization and cannot emit an uncited amount as prose either.
+  const boundaryPriorities = getAgencyLegacyClaimsSync(agencyName).priorities.map((c) => c.claim);
+  const parsedPriorities = parsePriorities(boundaryPriorities, agencyName);
 
   // Get programs from database if available
   let programs: any[] = [];
@@ -182,6 +197,9 @@ async function getAgencyIntel(
           fy2025: budgetEntry.fy2025.budgetAuthority,
           fy2026: budgetEntry.fy2026.budgetAuthority,
           change: budgetEntry.change,
+          shown: 'static_file',
+          shown_reason: 'fixed_file_on_this_block',
+          note: 'This block is the fixed OMB file. ?program= reads live budget_programs and does not use this file.',
         }
       : null,
 
@@ -212,7 +230,17 @@ async function getNaicsIntel(
   supabase: any
 ) {
   const relevantCategories = naicsCategoryMap[naics] || ['other'];
-  const naicsDescription = naicsDescriptions[naics] || 'Unknown NAICS';
+  // The 15-code inline map below is a CONVENIENCE, not the catalog. Falling back
+  // to 'Unknown NAICS' told a construction firm that 238220 — their own industry —
+  // was unknown, while naics-codes.json (1,741 codes) was already imported four
+  // other places in this repo. Same class as the PSC "not a known PSC" bug: a tiny
+  // local lookup asserting an absence the real reference disproves.
+  const naicsDescription =
+    naicsDescriptions[naics]
+    || getNaics(naics)?.title
+    // Only now is it genuinely unrecognised — and say that about OUR lookup,
+    // never about the code.
+    || `NAICS ${naics}`;
 
   // Find agencies with relevant pain points
   const relevantAgencies: any[] = [];
@@ -489,9 +517,15 @@ async function getSummaryStats(
       supabase.from('budget_programs').select('*', { count: 'exact', head: true }),
       supabase.from('naics_program_mapping').select('*', { count: 'exact', head: true }),
     ]);
+    // `count ?? 0` would turn "I could not read the table" into "the table is
+    // empty" — the same lie this whole change is removing, one layer down. A
+    // missing table returns count=null with error=null and HTTP 204, so the null
+    // IS the signal. Surface the error and report null, never a fabricated zero.
+    if (programs.error) console.error('[budget-intel] budget_programs count failed:', programs.error.message);
+    if (mappings.error) console.error('[budget-intel] naics_program_mapping count failed:', mappings.error.message);
     dbStats = {
-      programsInDb: programs.count || 0,
-      naicsMappings: mappings.count || 0,
+      programsInDb: typeof programs.count === 'number' ? programs.count : null,
+      naicsMappings: typeof mappings.count === 'number' ? mappings.count : null,
     };
   }
 
@@ -608,9 +642,21 @@ function categorizePainPoints(painPoints: string[]): Record<string, string[]> {
 
 function parsePriorities(priorities: string[], agency: string): any[] {
   return priorities.map((p) => {
-    // Extract funding amount
-    const fundingMatch = p.match(/\$[\d.,]+[BMK]?/i);
-    const fundingAmount = fundingMatch ? parseFundingAmount(fundingMatch[0]) : null;
+    // ⚠️ `fundingAmount` IS DELIBERATELY ALWAYS NULL ON THIS PATH.
+    //
+    // This endpoint is PUBLIC (HTTP 200, no auth). It used to parse the dollar
+    // figure out of an uncited prose priority and publish it as a STRUCTURED
+    // number — turning curated prose into a machine-readable financial fact with
+    // no source. Two measured defects made that worse, both still in the corpus:
+    //   · 51 priorities spell the unit out ("$135 billion"). The regex
+    //     /\$[\d.,]+[BMK]?/ matches "$135" with no suffix, so parseFundingAmount
+    //     returned 135 DOLLARS — a billion-fold understatement.
+    //   · 58 priorities carry more than one amount; only the first was taken.
+    //   · "$1.2T" has no T branch at all and returned 1.2.
+    // A number nobody can source should not be emitted as a number at all
+    // (docs/engineering/a-number-is-a-product-feature.md). The prose is still
+    // returned, now dollar-sanitized by the strategic-claim boundary.
+    const fundingAmount: number | null = null;
 
     // Extract fiscal year
     const fyMatch = p.match(/FY\s*20\d{2}(?:-\d{2,4})?/gi);

@@ -54,15 +54,34 @@ const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY!;
  * KV quota exhaustion degrades to "compute every time" — i.e. the pre-cache behavior, never a
  * crash (Bug Prevention Rule #10).
  */
-const INTEL_CACHE_KEY = 'today:intel:v1';
+// v3 (2026-08-16): the Events stat lost its href (no map layer / no events page), so an older
+// payload keeps rendering a dead ?events=1 link for the whole TTL. Bump on ANY change to the
+// stat/href shape — the read guard validates shape-validity, not schema version.
+//
+// ⚠️ v2 was burned before it ever deployed: a LOCAL dev server, pointed at the SAME shared KV,
+// ran the half-finished code and wrote the new key with the OLD href still in it. A version
+// bump only buys you a clean payload if nothing has already populated it — and `npm run dev`
+// against prod env vars counts. Bump again (or write from the finished code) if you dev-ran
+// mid-edit; verify against the SERVED HTML, never a local page.
+const INTEL_CACHE_KEY = 'today:intel:v3';
 const INTEL_TTL_SECONDS = 6 * 60 * 60;
 
 export interface IntelStat {
   key: string;
   value: number;
   label: string;
-  /** Where clicking this lands on the map — every stat is a door, never a dead number. */
-  href: string;
+  /** Week-over-week movement, e.g. "+21%" / "-24%". OPTIONAL and null when we cannot
+   *  measure it honestly — a tile with no comparable prior period renders the number
+   *  alone rather than a fabricated 0%. This is what makes the block feel live: the
+   *  scale figure says how big the market is, the delta says which way it is going. */
+  delta?: string;
+  deltaDir?: 'up' | 'down' | 'flat';
+  /** Where clicking this lands on the map — every stat is a door, never a dead number.
+   *  OPTIONAL because one stat has no honest door: events exist only inside an opportunity's
+   *  drawer, there is no events layer and no events page, so the Events tile renders as a plain
+   *  number. A link to a map that cannot show what was counted is a dead end; a number that
+   *  doesn't pretend to be a link is honest. Give it an href the moment a real surface exists. */
+  href?: string;
 }
 
 export interface IntelMover {
@@ -116,7 +135,7 @@ function buildHeadline(stats: IntelStat[], movers: IntelMover[], agencies: Intel
     const tail = topMover && topMover.pctChange >= 20
       ? `, and ${topMover.name} demand is up ${topMover.pctChange}% week over week`
       : '';
-    return `${newToday.toLocaleString()} opportunities posted in the last 24 hours — ${topAgency.display} led with ${topAgency.newThisWeek.toLocaleString()} this week${tail}.`;
+    return `${newToday.toLocaleString()} opportunities posted in the latest day of filings — ${topAgency.display} led with ${topAgency.newThisWeek.toLocaleString()} this week${tail}.`;
   }
   if (topAgency) {
     return `${topAgency.display} posted ${topAgency.newThisWeek.toLocaleString()} opportunities this week.`;
@@ -226,11 +245,68 @@ export async function refreshTodayIntelCache(): Promise<{
   };
 }
 
+/** Just the shape this helper needs — avoids the generated client generics. */
+type SupabaseLike = { from: (t: string) => any };
+
+/**
+ * The most recent calendar day that actually carries postings.
+ *
+ * SAM stamps `posted_date` at midnight, and notices for a given day arrive through the
+ * following morning's sync — so "the latest day with data" is a stable anchor where
+ * "now minus 24 hours" is not. Falls back to yesterday if the probe fails, which is the old
+ * behaviour and never worse than it.
+ */
+async function latestPostedDay(sb: SupabaseLike): Promise<string> {
+  const dayStr = (back: number) => new Date(Date.now() - back * 864e5).toISOString().slice(0, 10);
+  const yesterday = dayStr(1);
+  try {
+    // ⚠️ "Newest day" alone is NOT enough. Notices for a given day keep arriving through the
+    // following morning's sync, so the newest date is usually a PARTIAL day — measured at
+    // 00:13 UTC it held 16 rows while the four preceding days held 1322 / 1961 / 2059 / 2156.
+    // Anchoring to it would reproduce exactly the collapse this function exists to prevent.
+    // So: walk back from today and take the first day that cleared a real-volume floor.
+    for (let back = 0; back <= 5; back++) {
+      const from = dayStr(back);
+      const to = dayStr(back - 1);
+      const { count, error } = await sb
+        .from('sam_opportunities')
+        .select('*', { count: 'exact', head: true })
+        .eq('active', true)
+        .gte('posted_date', from)
+        .lt('posted_date', to);
+      if (error) return yesterday;
+      if (typeof count === 'number' && count >= MIN_MEANINGFUL_DAY) return from;
+    }
+    return yesterday;
+  } catch {
+    return yesterday;
+  }
+}
+
+/**
+ * A day must clear this to be called "the latest day of filings". Set well below a normal
+ * weekday (1300–2200 measured) but above the trickle that arrives before a day is complete,
+ * so a partial day is never presented as a finished one. Weekends genuinely post less (Aug 9
+ * = 270), and those still qualify — the floor rejects incompleteness, not quiet days.
+ */
+const MIN_MEANINGFUL_DAY = 100;
+
 async function computeTodayIntel(): Promise<TodayIntel> {
   const sb = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
   let degraded = false;
 
-  const day = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
+  // ⚠️ A ROLLING "LAST 24 HOURS" MAKES THE FRONT PAGE COLLAPSE EVERY NIGHT.
+  // `posted_date` is a DATE, midnight-stamped (measured: every row reads T00:00:00+00:00), so a
+  // >= (now - 24h) window is really ">= yesterday's calendar date". Just after UTC midnight only
+  // the handful of notices already stamped with yesterday's date qualify, and the hero number
+  // craters — caught live at 00:13 UTC reading "16 opportunities posted in the last 24 hours"
+  // when the previous four days were 1322 / 1961 / 2059 / 2156. Technically true, and a visitor
+  // at 8pm ET reads it as a dead market. That is a UX defect caused by a clock, not a data bug.
+  //
+  // Fixed by anchoring to the MOST RECENT DAY THAT ACTUALLY HAS DATA rather than to wall-clock
+  // now. `latestPostedDay()` reads the max posted_date once; the label follows the same anchor
+  // (see LATEST_DAY_LABEL) so the number and the words can never disagree.
+  const day = await latestPostedDay(sb);
   const week = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
   const twoWeek = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10);
   const yearOut = new Date(Date.now() + 365 * 864e5).toISOString().slice(0, 10);
@@ -256,7 +332,7 @@ async function computeTodayIntel(): Promise<TodayIntel> {
     }),
   );
 
-  const [newToday, newWeek, activeTotal, recompetes, events, agencyRows, thisWk, prevWk] = await Promise.all([
+  const [newToday, newWeek, activeTotal, recompetes, events, agencyRows, prevWeekCount, prevWk] = await Promise.all([
     sb.from('sam_opportunities').select('*', { count: 'exact', head: true }).eq('active', true).gte('posted_date', day),
     sb.from('sam_opportunities').select('*', { count: 'exact', head: true }).eq('active', true).gte('posted_date', week),
     sb.from('sam_opportunities').select('*', { count: 'exact', head: true }).eq('active', true),
@@ -266,25 +342,44 @@ async function computeTodayIntel(): Promise<TodayIntel> {
     // Agencies are counted with REAL per-agency COUNT queries below — a sampled .limit() would
   // truncate and print a confidently wrong figure (DoD read 669 against a true 6,272).
   Promise.resolve({ data: null, error: null }),
-    // Movers are counted by `naicsCounts()` below (paginated, matched filters) — not here.
-    Promise.resolve({ data: null, error: null }),
+    // Prior-week posting count — the SAME query as newWeek, shifted back one window.
+    // This is what turns the week tile from a bare total into a moving figure. Counted
+    // here (not derived from the movers tally) so the delta compares like with like:
+    // both sides are `active` notices counted by posted_date over a 7-day window.
+    sb.from('sam_opportunities').select('*', { count: 'exact', head: true }).eq('active', true)
+      .gte('posted_date', twoWeek).lt('posted_date', week),
     Promise.resolve({ data: null, error: null }),
   ]);
 
-  for (const r of [newToday, newWeek, activeTotal, recompetes, events, agencyRows, thisWk, prevWk]) {
+  for (const r of [newToday, newWeek, activeTotal, recompetes, events, agencyRows, prevWeekCount, prevWk]) {
     if (r.error) degraded = true;
   }
 
   // A null count means UNKNOWN, never zero — a stat with no real number is DROPPED from the page
   // rather than rendered as 0 (Bug Prevention Rule #11).
   const stats: IntelStat[] = [];
-  const push = (key: string, count: number | null, label: string, href: string) => {
-    if (typeof count === 'number') stats.push({ key, value: count, label, href });
+  // A delta is only emitted when BOTH periods are real numbers and the prior is > 0.
+  // Anything else renders as the bare count — unknown movement is not 0% movement.
+  const wowDelta = (cur: number | null, prev: number | null): { delta?: string; deltaDir?: 'up' | 'down' | 'flat' } => {
+    if (typeof cur !== 'number' || typeof prev !== 'number' || prev <= 0) return {};
+    const pct = Math.round(((cur - prev) / prev) * 100);
+    return { delta: `${pct >= 0 ? '+' : ''}${pct}%`, deltaDir: pct > 0 ? 'up' : pct < 0 ? 'down' : 'flat' };
   };
-  push('new_today', newToday.count, 'posted in the last 24 hours', '/opportunity-map?posted=1');
-  push('new_week', newWeek.count, 'posted this week', '/opportunity-map?posted=7');
+  const push = (key: string, count: number | null, label: string, href?: string, movement?: { delta?: string; deltaDir?: 'up' | 'down' | 'flat' }) => {
+    if (typeof count === 'number') {
+      stats.push({ key, value: count, label, ...(href ? { href } : {}), ...(movement || {}) });
+    }
+  };
+  push('new_today', newToday.count, 'posted in the latest day of filings', '/opportunity-map?posted=1');
+  // Only the week tile has an honest prior period to compare against: prevWeekTotal is
+  // the SAME query shifted back 7 days. The day/inventory tiles get no delta rather than
+  // a made-up one — "116,746 contracts up for recompete" is a stock, not a flow.
+  push('new_week', newWeek.count, 'posted this week', '/opportunity-map?posted=7',
+    wowDelta(newWeek.count, prevWeekCount.error ? null : prevWeekCount.count));
   push('recompetes', recompetes.count, 'contracts up for recompete within a year', '/opportunity-map?mode=recompete');
-  push('events', events.count, 'upcoming industry events', '/opportunity-map?events=1');
+  // No href: the map has no events layer and there is no events page (confirmed 2026-08-16).
+  // ?events=1 was emitted and read by nothing, so this tile used to land on the unfiltered map.
+  push('events', events.count, 'upcoming industry events');
   push('active', activeTotal.count, 'open opportunities right now', '/opportunity-map');
 
   // Agencies — a real COUNT per agency. PostgREST has no GROUP BY, and sampling rows to count
@@ -432,12 +527,83 @@ export interface HeroStory {
 const SURGE_PCT = 15;        // a week must move this much to be called a surge
 const CONCENTRATION_PCT = 40; // one agency must own this share to lead the page
 
+/** The week the hero's numbers describe — also the honest fallback when a row has no href of
+ *  its own. Never a bare /opportunity-map: no hero branch may hand back an unconfigured map. */
+/**
+ * Display labels for the strands the map can filter on, in the SAME declared order the /app lens
+ * uses (lib/dashboard/todays-lens.ts) so the two surfaces name the day the same way. Order is the
+ * priority order — "can I win?" first.
+ */
+const LENS_LABELS: Record<string, string> = {
+  repeat_buyer: 'Repeat Buyers',
+  sb_friendly: 'SB-Friendly',
+  sources_sought: 'Shapeable (Sources Sought)',
+  closes_soon: 'Close This Week',
+  set_aside: 'Set-Aside',
+  posts_early: 'Posts Early',
+};
+const LENS_ORDER = ['repeat_buyer', 'sb_friendly', 'sources_sought', 'closes_soon', 'set_aside', 'posts_early'];
+
+/** A strand must appear on at least this many featured cards to be called "today's lens".
+ *  The universe is THREE cards — one card is an opportunity, not a pattern. Measured on the live
+ *  set: repeat_buyer 3/3, set_aside 2/3, early_cycle|full_open|sb_friendly 1/3 each. */
+const LENS_MIN_CARDS = 2;
+
+/**
+ * Derive Today's Lens from what the featured cards genuinely SHARE.
+ *
+ * The real lens (/app hero, daily alert email) is profile-scoped via /api/app/todays-lens. The
+ * public top half of /today is anonymous and cannot use it — but the featured cards already carry
+ * `dna[]`, so a lens comes free: no new API call, no auth, no extra query.
+ *
+ * Honest by construction: filterable strands only (a strand with no .mf-strategy checkbox would
+ * produce a lens the map silently ignores), a real shared threshold, and an EMPTY result when
+ * nothing clears the bar — the hero then keeps its existing href rather than announcing a
+ * pattern that isn't there.
+ */
+export function featuredLens(
+  cards: Array<{ dna?: Array<{ key?: string | null }> | null }>,
+): { strategy: string; labels: string[] } {
+  const ok = new Set<string>(FILTERABLE_STRANDS);
+  const counts = new Map<string, number>();
+  for (const c of cards || []) {
+    // Count each strand ONCE per card — a card listing a strand twice must not fake a pattern.
+    const seen = new Set<string>();
+    for (const s of c?.dna || []) {
+      const k = String(s?.key || '').trim();
+      if (k && ok.has(k) && !seen.has(k)) { seen.add(k); counts.set(k, (counts.get(k) || 0) + 1); }
+    }
+  }
+  const keys = LENS_ORDER.filter((k) => (counts.get(k) || 0) >= LENS_MIN_CARDS).slice(0, 3);
+  return { strategy: keys.join(','), labels: keys.map((k) => LENS_LABELS[k] || k) };
+}
+
+/**
+ * Append Today's Lens to a hero href WITHOUT losing what the branch is about.
+ *
+ * The concentration headline names DoD, so its link is "DoD AND today's lens" — not one or the
+ * other. The map reads scope params and ?strategy= in INDEPENDENT handlers, so they compose with
+ * no new map code. No lens (or an href that already carries one) → returned untouched.
+ */
+export function withLens(href: string, strategy: string): string {
+  if (!strategy) return href;
+  if (/[?&]strategy=/.test(href)) return href;   // never double-apply
+  return `${href}${href.includes('?') ? '&' : '?'}strategy=${encodeURIComponent(strategy)}`;
+}
+
+const HERO_WEEK_HREF = '/opportunity-map?posted=7';
+
 export function buildHeroStory(input: {
   newToday: number;
   newWeek: number;
   prevWeek: number;
-  topAgency?: { display: string; newThisWeek: number };
-  topMover?: { name: string; pctChange: number };
+  // `href` is the link the Top Buyers / Trending Markets ROW already emits and that is already
+  // proven to narrow the map. The hero REUSES it rather than rebuilding the URL: a second
+  // constructor for the same link is how this codebase got ?saved= vs ?ss= and the agency
+  // display-name-vs-match-needle mismatch. Optional so an hrefless row degrades to a posted
+  // window instead of putting `undefined` in the address bar.
+  topAgency?: { display: string; newThisWeek: number; href?: string };
+  topMover?: { name: string; pctChange: number; href?: string };
 }): HeroStory {
   const { newToday, newWeek, prevWeek, topAgency, topMover } = input;
   const wow = prevWeek > 0 ? Math.round(((newWeek - prevWeek) / prevWeek) * 100) : 0;
@@ -448,9 +614,10 @@ export function buildHeroStory(input: {
     return {
       kicker: "TODAY'S HEADLINE",
       headline: `${topAgency.display} is driving ${share}% of new federal demand.`,
-      standfirst: `${newToday.toLocaleString()} opportunities posted in the last 24 hours. Of the ${newWeek.toLocaleString()} posted this week, ${topAgency.newThisWeek.toLocaleString()} came from ${topAgency.display} alone.`,
-      href: '/opportunity-map',
-      cta: "Explore Today's Market",
+      standfirst: `${newToday.toLocaleString()} opportunities posted in the latest day of filings. Of the ${newWeek.toLocaleString()} posted this week, ${topAgency.newThisWeek.toLocaleString()} came from ${topAgency.display} alone.`,
+      // The headline names this agency — so the map opens on it, not on all 145,467.
+      href: topAgency.href || HERO_WEEK_HREF,
+      cta: "Open Today's Market",
     };
   }
   // 2. SURGE — a genuine week-over-week move.
@@ -459,9 +626,10 @@ export function buildHeroStory(input: {
     return {
       kicker: "TODAY'S HEADLINE",
       headline: `Federal buying ${dir} this week.`,
-      standfirst: `${newWeek.toLocaleString()} opportunities were posted this week versus ${prevWeek.toLocaleString()} the week before — a ${Math.abs(wow)}% ${wow > 0 ? 'increase' : 'decrease'}. ${newToday.toLocaleString()} landed in the last 24 hours.`,
-      href: '/opportunity-map',
-      cta: "Explore Today's Market",
+      standfirst: `${newWeek.toLocaleString()} opportunities were posted this week versus ${prevWeek.toLocaleString()} the week before — a ${Math.abs(wow)}% ${wow > 0 ? 'increase' : 'decrease'}. ${newToday.toLocaleString()} landed on the latest filing day.`,
+      // The story IS this week's postings, so the map opens on exactly that window.
+      href: HERO_WEEK_HREF,
+      cta: "Open Today's Market",
     };
   }
   // 3. MOVER — one industry genuinely jumped.
@@ -469,9 +637,10 @@ export function buildHeroStory(input: {
     return {
       kicker: "TODAY'S HEADLINE",
       headline: `${topMover.name} demand jumped ${topMover.pctChange}% this week.`,
-      standfirst: `${newToday.toLocaleString()} opportunities posted in the last 24 hours, ${newWeek.toLocaleString()} this week across every federal agency.`,
-      href: '/opportunity-map',
-      cta: "Explore Today's Market",
+      standfirst: `${newToday.toLocaleString()} opportunities posted in the latest day of filings, ${newWeek.toLocaleString()} this week across every federal agency.`,
+      // The headline names this industry — open its market.
+      href: topMover.href || HERO_WEEK_HREF,
+      cta: "Open Today's Market",
     };
   }
   // 4. BASELINE — plain and true. Never invent a trend.
@@ -479,9 +648,41 @@ export function buildHeroStory(input: {
     kicker: "TODAY'S HEADLINE",
     headline: `${newToday.toLocaleString()} new opportunities posted overnight.`,
     standfirst: `${newWeek.toLocaleString()} opportunities were posted across the federal government this week. Open the map to see where they landed.`,
-    href: '/opportunity-map',
-    cta: "Explore Today's Market",
+    // "posted overnight" — so the map opens on the overnight window it just cited.
+    href: '/opportunity-map?posted=1',
+    cta: "Open Today's Market",
   };
+}
+
+/**
+ * The DNA strands the MAP can actually filter on — i.e. the ones with a `.mf-strategy` checkbox
+ * (opportunity-map/route.ts). The map applies ?strategy= by CHECKING THOSE BOXES, so a key with
+ * no box is silently ignored.
+ *
+ * This is deliberately NARROWER than the server-side STRATEGY_STRAND_KEYS (11 keys) in
+ * lib/opportunities/map-filters.ts. Measured over live sam_opportunities, three real DNA keys
+ * have no checkbox: full_open (24,608 — the 2nd most common strand), early_cycle (15,779) and
+ * last_chance (4,924). Emitting them would produce a URL that LOOKS filtered and isn't — worse
+ * than sending no param at all. A unit test asserts this list equals the map's checkbox set, so
+ * the two ends cannot drift.
+ */
+export const FILTERABLE_STRANDS = [
+  'closes_soon', 'posts_early', 'repeat_buyer', 'sb_friendly', 'set_aside', 'sources_sought',
+] as const;
+
+/**
+ * Build the `strategy` value for a card's map link from its DNA strands: filterable keys only,
+ * deduped, order preserved (strands arrive tier-ordered — "can I win?" first). Returns '' when
+ * nothing survives, so the caller emits ?opp= alone rather than an inert param.
+ */
+export function strategyParam(dna: Array<{ key?: string | null }>): string {
+  const ok = new Set<string>(FILTERABLE_STRANDS);
+  const out: string[] = [];
+  for (const s of dna || []) {
+    const k = String(s?.key || '').trim();
+    if (k && ok.has(k) && !out.includes(k)) out.push(k);
+  }
+  return out.join(',');
 }
 
 /** A real, currently-open opportunity to feature. Three max — proof, not a listing. */
@@ -515,7 +716,9 @@ export interface FeaturedOpp {
   daysLeft: number | null;
 }
 
-const FEATURED_CACHE_KEY = 'today:featured:v1';
+// v2 (2026-08-16): featured hrefs now carry &strategy=<dna>. A v1 payload keeps the old
+// strategy-less links until its TTL expires, so the emitter change would not show up on deploy.
+const FEATURED_CACHE_KEY = 'today:featured:v2';
 
 /** Cached wrapper — same KV pattern as getTodayIntel. Featured picks change on the SAM sync
  *  cadence, not per-request, so recomputing them per visitor buys nothing. An empty result is
@@ -581,21 +784,28 @@ async function computeFeaturedOpportunities(limit = 3): Promise<FeaturedOpp[]> {
       const popState = (r.pop_state || '').trim();
       const officeState = (r.office_address?.state || '').trim();
       const deadline = r.response_deadline ? String(r.response_deadline).slice(0, 10) : null;
+      // Strands arrive ordered by tier (tier 1 = "can I win?" first) — keep that order, take 3.
+      const dna = (Array.isArray(r.opportunity_dna) ? r.opportunity_dna : [])
+        .filter((s) => s && typeof s.label === 'string' && s.label)
+        .slice(0, 3)
+        .map((s) => ({ key: String(s.key || s.label), label: String(s.label), tone: String(s.tone || 'neutral') }));
+      // Carry the card's DNA into the map so the drawer opens on THIS notice while the map behind
+      // it shows the rest of the market sharing that DNA — Today's Intel configuring the map, not
+      // just pointing at it. Filterable strands only (see strategyParam); '' → ?opp= alone, never
+      // an inert param. The map reads opp= and strategy= in independent IIFEs, so they compose.
+      const strategy = strategyParam(dna);
       return {
         noticeId: r.notice_id,
         title: r.title,
         agency: prettyAgency(r.department || ''),
         closes: deadline,
-        href: `/opportunity-map?opp=${encodeURIComponent(r.notice_id)}`,
+        href: `/opportunity-map?opp=${encodeURIComponent(r.notice_id)}`
+          + (strategy ? `&strategy=${encodeURIComponent(strategy)}` : ''),
         estMedian: v.median as number,
         estLow: typeof v.low === 'number' ? v.low : null,
         estHigh: typeof v.high === 'number' ? v.high : null,
         estBasis: typeof v.label === 'string' ? v.label : null,
-        // Strands arrive ordered by tier (tier 1 = "can I win?" first) — keep that order, take 3.
-        dna: (Array.isArray(r.opportunity_dna) ? r.opportunity_dna : [])
-          .filter((s) => s && typeof s.label === 'string' && s.label)
-          .slice(0, 3)
-          .map((s) => ({ key: String(s.key || s.label), label: String(s.label), tone: String(s.tone || 'neutral') })),
+        dna,
         // Place-of-performance city/state when SAM carries it; otherwise the buying-office state,
         // flagged so the UI can say "bought by an office in X" rather than implying work location.
         place: popState ? [r.pop_city, popState].filter(Boolean).join(', ') : (officeState || null),

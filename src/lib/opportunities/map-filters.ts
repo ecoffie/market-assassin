@@ -7,10 +7,15 @@ import { SET_GROUPS } from './map-data';
 import { multiAgency, agencyIlikeConds, agencyOrExpr } from './agency-match';
 import { buildSearchOr } from '@/lib/mi-dashboard/search';
 import { resolveQueryIntent, setAsideOrExpr } from '@/lib/search/query-intent';
+import { hierarchyPathConds, resolveHierarchySubAgency } from './hierarchy-sub-agency';
 import { normalizeStateCode } from '@/lib/utils/us-states';
 import { SAM_DEPARTMENT_TIERS, type SapBuyerTier } from './sap-friendly-agencies';
 
 // FSC commodity micro-buy title: 1–4 leading digits then "--" ("48--VALVE,GLOBE").
+/** A value no real `pop_state` can equal — used to force an EMPTY result when the user asked
+ *  for a filter we could not resolve. Fails CLOSED (matches nothing) instead of open. */
+export const NO_MATCH_SENTINEL = '__NONE__';
+
 export const FSC_REGEX = '^[0-9]{1,4}--';
 
 export type MapFilters = {
@@ -121,6 +126,74 @@ export function parseMapFilters(
  * viewport API renders, so the saved-search alert matches what the user saw.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
+/**
+ * THE NAICS MATCHING RULE. One definition; every consumer calls this.
+ *
+ * Stored `naics_code` is 6 digits. A code SHORTER than that is a family the user means to
+ * widen into ("324" = petroleum, "541" = professional services); a FULL 6-digit code means
+ * exactly itself and must not fan out to its family.
+ *
+ * WHY IT IS A FUNCTION AND NOT THREE COPIES. This rule was written inline in three places in
+ * this file plus map-data.ts. On 2026-08-23 the 5-digit fix landed on ONE of them, so the same
+ * screen answered differently depending on which control the user touched: search box `33641`
+ * -> 2,230 rows, Filters box `33641` -> 0. And a 6-digit code widening to its 3-digit family
+ * is what made a count read 3,555 when the truth was 805.
+ *
+ * Threshold is `< 6`, not `<= 4`: a 5-digit code under the old rule took the `.eq` path against
+ * 6-digit stored values and matched nothing at all.
+ */
+export function naicsMatchConds(codes: string[]): string[] {
+  return codes
+    .map((c) => String(c).trim())
+    .filter(Boolean)
+    .map((c) => (c.length < 6 ? `naics_code.like.${c}%` : `naics_code.eq.${c}`));
+}
+
+/**
+ * THE STATE MATCHING RULE. One definition; every horizon calls this.
+ *
+ * A state filter is a MULTI-SELECT: "FL,GA" means Florida OR Georgia, and it must AND with
+ * every other filter dimension. Parsing is per-value — each entry is normalized on its own
+ * (2-letter code or full name), so "FL,Georgia" is as valid as "FL,GA".
+ *
+ * ⚠️ THIS FUNCTION EXISTS BECAUSE THE OLD ONE FAILED OPEN. The previous code was:
+ *     const explicitState = f.state ? normalizeStateCode(f.state) : null;
+ *     if (explicitState) { ...apply filter... }
+ * `normalizeStateCode` only ever understood ONE value, so "FL,GA" (length 5, not a state
+ * name) returned null, the `if` was skipped, and NO state predicate was added at all.
+ * Measured live 2026-09-12: `?state=FL` -> 1 row, `?state=FL,GA` -> 497 — byte-identical to
+ * the UNFILTERED baseline. Same on Awarded: 4,506 -> 106,965 (the whole corpus). The user
+ * asked for two states and silently got the nation.
+ *
+ * The blast radius was every malformed value, not just commas: FL,XX · XX · ZZZZ · FLA · F
+ * all returned the full corpus. An unparseable filter became "no filter".
+ *
+ * THE CONTRACT, and why `null` and `[]` are different return values:
+ *   - `null`  = the user asked for NO state → apply nothing (the only case that may widen).
+ *   - `[]`    = the user DID ask, and nothing they typed resolves → the caller MUST return
+ *               an empty result, NEVER the unfiltered corpus. Unknown is not "everything".
+ *   - `[..]`  = the resolved codes; OR them together, AND with the rest.
+ * This is the repo's "no source ≠ zero" rule pointed at a filter: an unestablished filter
+ * must narrow to nothing, not silently widen to everything.
+ */
+export function parseStateList(raw: string | null | undefined): string[] | null {
+  const vals = multiVal(raw);
+  if (!vals.length) return null;              // nothing asked → no predicate
+  const out: string[] = [];
+  for (const v of vals) {
+    const st = normalizeStateCode(v);
+    if (st && !out.includes(st)) out.push(st);
+  }
+  return out;                                  // may be [] → caller must match nothing
+}
+
+/** PostgREST OR-expression for "performed in — OR bought by an office in — any of these states".
+ *  Both columns are uppercase 2-letter. Empty list → null (caller handles the match-nothing case). */
+export function stateOrExpr(codes: string[]): string | null {
+  if (!codes.length) return null;
+  return codes.flatMap((st) => [`pop_state.eq.${st}`, `office_address->>state.eq.${st}`]).join(',');
+}
+
 export function applyMapFilters(query: any, f: MapFilters) {
   const nowIso = new Date().toISOString();
   if (f.status === 'inactive') query = query.or(`active.eq.false,response_deadline.lt.${nowIso}`);
@@ -140,7 +213,11 @@ export function applyMapFilters(query: any, f: MapFilters) {
       const expr = setAsideOrExpr(intent.setAside, { codeCol: 'set_aside_code', textCols: ['set_aside_description'] });
       if (expr) query = query.or(expr); else query = query.or(buildSearchOr(f.search));
     } else if (intent.kind === 'naics' && intent.naics?.length) {
-      query = query.or(intent.naics.map((c) => (c.length <= 4 ? `naics_code.like.${c}%` : `naics_code.eq.${c}`)).join(','));
+      // Threshold is < 6, not <= 4. Stored naics_code is 6 digits, so a 5-digit search under the
+      // old rule took the eq path and matched NOTHING — measured 2026-08-23: `33361` returned 0
+      // against 223 real open records. map-data.ts already used >= 6 for exact; the two paths
+      // disagreed on exactly the 5-digit case (928 records / 177 distinct codes carry one).
+      query = query.or(naicsMatchConds(intent.naics).join(','));
     } else if (intent.kind === 'psc' && intent.psc) {
       query = query.eq('psc_code', intent.psc);
     } else {
@@ -160,11 +237,18 @@ export function applyMapFilters(query: any, f: MapFilters) {
   // input that finds nothing). The dedicated Sub-agency field still narrows WITHIN a department;
   // this makes the top-level Agency box do what a user expects when they type a service branch.
   // (Oracle-caught, Eric 2026-08-02: "do an oracle on our filters tab".)
+  // A needle naming a sub-agency SAM files below sub_tier (Marine Corps) resolves through the
+  // contracting office's Federal Hierarchy path instead — see hierarchy-sub-agency.ts.
   const agencies = multiAgency(f.agency);
   if (agencies.length) {
-    const dep = agencyOrExpr('department', agencies);
-    const sub = agencyOrExpr('sub_tier', agencies);
-    const expr = [dep, sub].filter(Boolean).join(',');
+    const plain = agencies.filter((a) => !resolveHierarchySubAgency(a));
+    const viaPath = agencies.flatMap((a) => {
+      const h = resolveHierarchySubAgency(a);
+      return h ? hierarchyPathConds(h) : [];
+    });
+    const dep = plain.length ? agencyOrExpr('department', plain) : '';
+    const sub = plain.length ? agencyOrExpr('sub_tier', plain) : '';
+    const expr = [dep, sub, ...viaPath].filter(Boolean).join(',');
     if (expr) query = query.or(expr);
   }
 
@@ -192,7 +276,7 @@ export function applyMapFilters(query: any, f: MapFilters) {
 
   const naicsList = multiVal(f.naics);
   if (naicsList.length) {
-    const conds = naicsList.map((c) => (c.length <= 4 ? `naics_code.like.${c}%` : `naics_code.eq.${c}`));
+    const conds = naicsMatchConds(naicsList);
     query = query.or(conds.join(','));
   }
 
@@ -217,10 +301,15 @@ export function applyMapFilters(query: any, f: MapFilters) {
   if (f.country === 'us') query = query.eq('pop_country', 'USA');
   else if (f.country === 'oconus') query = query.neq('pop_country', 'USA');
 
-  // Sub-agency — narrow within a department (Army/Navy/… under DoD). Free-text ilike.
+  // Sub-agency — narrow within a department (Army/Navy/… under DoD). Free-text ilike on sub_tier,
+  // EXCEPT a sub-agency SAM files below sub_tier (Marine Corps → sub_tier "DEPT OF THE NAVY"): that
+  // resolves to the exact Federal Hierarchy path segment, never to all of Navy and never a substring.
   const subs = multiVal(f.subAgency);
   if (subs.length) {
-    query = query.or(subs.map((s) => `sub_tier.ilike.%${s.replace(/[%,]/g, '')}%`).join(','));
+    query = query.or(subs.flatMap((s) => {
+      const h = resolveHierarchySubAgency(s);
+      return h ? hierarchyPathConds(h) : [`sub_tier.ilike.%${s.replace(/[%,]/g, '')}%`];
+    }).join(','));
   }
 
   // Has documents — only opps carrying an attachment/SOW to actually respond to.
@@ -246,16 +335,19 @@ export function applyMapFilters(query: any, f: MapFilters) {
     query = query.contains('opportunity_dna_keys', f.strategy);
   }
 
-  const explicitState = f.state ? normalizeStateCode(f.state) : null;
-  if (explicitState) {
-    query = query.or(`pop_state.eq.${explicitState},office_address->>state.eq.${explicitState}`);
+  // Explicit state multi-select (OR within state, AND with every other dimension). An asked-for
+  // filter that resolves to NOTHING must match nothing — never fall through to the full corpus.
+  const explicitStates = parseStateList(f.state);
+  if (explicitStates) {
+    const expr = stateOrExpr(explicitStates);
+    if (expr) query = query.or(expr);
+    else query = query.eq('pop_state', NO_MATCH_SENTINEL); // asked, unresolvable → empty, not everything
   } else if (f.profileStates.length && !isActiveSearch) {
-    const conds: string[] = [];
-    for (const s of f.profileStates) { const st = normalizeStateCode(String(s)); if (st) conds.push(`pop_state.eq.${st}`, `office_address->>state.eq.${st}`); }
-    if (conds.length) query = query.or(conds.join(','));
+    const expr = stateOrExpr(parseStateList(f.profileStates.join(',')) || []);
+    if (expr) query = query.or(expr);
   }
   if (f.profileNaics.length && !isActiveSearch) {
-    const conds = f.profileNaics.map((c) => { const t = String(c).trim(); return t.length <= 4 ? `naics_code.like.${t}%` : `naics_code.eq.${t}`; });
+    const conds = naicsMatchConds(f.profileNaics.map(String));
     if (conds.length) query = query.or(conds.join(','));
   }
   return query;

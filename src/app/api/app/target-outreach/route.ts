@@ -24,6 +24,7 @@ import { createClient } from '@supabase/supabase-js';
 import { verifyMIAccess } from '@/lib/api-auth';
 import { requireMIAuthSession } from '@/lib/two-factor-session';
 import { resolveActiveWorkspace, clientNotificationEmail } from '@/lib/app/workspace';
+import { shadowEntitlement } from '@/lib/entitlements/shadow';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let _supabase: any = null;
@@ -60,6 +61,7 @@ export async function GET(request: NextRequest) {
   try {
     const { data, error } = await getSupabase()
       .from('user_target_outreach')
+      // truncation-ok: scoped to ONE user — user_target_outreach is 0 rows today.
       .select('*')
       .eq('target_id', targetId)
       .eq('user_email', scopedEmail)
@@ -110,6 +112,7 @@ export async function POST(request: NextRequest) {
 
   // Tier gate. Same as the target-list endpoint.
   const access = await verifyMIAccess(email);
+  shadowEntitlement({ route: 'app/target-outreach POST', capability: 'outreach.log', email: email, identityVerified: true, currentAllow: !(access.tier === 'free' && !access.isStaff) });
   if (access.tier === 'free' && !access.isStaff) {
     return NextResponse.json(
       {

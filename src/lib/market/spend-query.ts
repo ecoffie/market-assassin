@@ -23,6 +23,7 @@ import {
   buildMarketFilter,
   keywordCoverage,
   marketFilterToUsaspending,
+  marketKeywords,
   type KeywordCoverage,
   type MarketFilter,
 } from '@/lib/market/keyword-coverage';
@@ -40,10 +41,17 @@ export interface SpendRow {
   amount: number;
   count: number;
   rank: number;
+  /**
+   * The recipient's UEI, when the category carries one (recipient category only).
+   * Two registrations can share a legal NAME ("NORTHROP GRUMMAN SYSTEMS CORPORATION"
+   * appears twice in the drones market under two UEIs) — the UEI is what tells a
+   * reader they are two entities, not one row printed twice.
+   */
+  uei?: string | null;
 }
 
 interface CategoryResult {
-  results?: Array<{ name?: string; code?: string | null; amount?: number | null }>;
+  results?: Array<{ name?: string; code?: string | null; uei?: string | null; amount?: number | null }>;
   category?: string;
   messages?: string[];
 }
@@ -53,34 +61,35 @@ interface CategoryResult {
  * SAY what it measured. An unlabelled number always loses the "your data is wrong"
  * argument, even when it's the more accurate one.
  */
-export type MarketBasis = 'keyword' | 'keyword_psc' | 'psc' | 'naics';
+export type MarketBasis = 'keyword' | 'keyword_psc' | 'keyword_naics' | 'psc' | 'naics';
 
 export interface MarketScope {
   basis: MarketBasis;
-  /** Set for keyword/PSC ranking; null when the dominant-NAICS path took over. */
+  /** Set for keyword/PSC ranking. Null only for explicit NAICS / honest miss. */
   marketFilter: MarketFilter | null;
-  /** Set for NAICS ranking (explicit code, or the dominant keyword's coverage set). */
+  /** Set for explicit NAICS ranking. Never filled from coverage leadCodePct. */
   naicsCodes: string[];
-  /** Present for keyword scopes — the coverage lesson (total market, all NAICS, PSC). */
+  /** Present for keyword scopes — measured distribution, not market identity. */
   coverage: KeywordCoverage | null;
-  /** True when a keyword's market concentrates in its lead code → ranked by NAICS. */
+  /**
+   * Always false for keyword coverage. Lead NAICS % is a measured share, not
+   * identity. Kept on the type so reports can still say they did not collapse.
+   */
   rankedByDominantNaics: boolean;
-  /** Human-readable, for the UI/report ("keyword \"drones\"" / "NAICS 561612 (99% …)"). */
+  /** Human-readable, for the UI/report ("keyword \"drones\""). */
   label: string;
 }
 
 /**
  * Resolve WHAT market we're measuring — the single decision every surface must share.
  *
- * keyword → keyword/PSC ranking, UNLESS the market concentrates in the keyword's lead
- * code (DOMINANT_NAICS_SHARE), in which case that market effectively IS that code and
- * we rank by the ~90% coverage set instead.
+ * keyword → keyword ranking (curated term-of-art PSC pins still apply). Coverage
+ * NAICS/PSC percentages are measured distribution, not identity: HVAC at 52%
+ * 236220 and drones at 64% 336411 stay keyword-ranked. Explicit `naics` /
+ * `naicsCodes` still rank by code because the caller named the code.
  *
- * ⚠️ The dominant path returns naicsCodes — it is NOT an error. fpds-top-n used to
- * treat buildMarketFilter()'s null as "no market" and 404 with
- * `No federal market found for keyword "security guard"` — for a $6B market. The
- * gate's contract always said callers "fall through to their NAICS path"; nobody
- * implemented the fall-through. This is that fall-through.
+ * fpds-top-n used to 404 `No federal market found` when buildMarketFilter returned
+ * null. A keyword with coverage always keeps a keyword filter now.
  */
 export async function resolveMarketScope(opts: {
   keyword?: string;
@@ -120,38 +129,20 @@ export async function resolveMarketScope(opts: {
     const coverage = opts.coverage ?? (await keywordCoverage(keyword));
     if (!coverage) return null;
 
-    const marketFilter = buildMarketFilter({ coverage, keyword, pscCode: pscCode || undefined });
-    if (marketFilter) {
-      return {
-        basis: marketFilter.mode === 'keyword_psc' ? 'keyword_psc' : 'keyword',
-        marketFilter,
-        naicsCodes: [],
-        coverage,
-        rankedByDominantNaics: false,
-        label: marketFilter.rankingLabel || `keyword "${keyword}"`,
+    const marketFilter = buildMarketFilter({ coverage, keyword, pscCode: pscCode || undefined })
+      ?? {
+        keywords: marketKeywords(keyword),
+        mode: 'keyword' as const,
+        rankingLabel: `keyword "${keyword}"`,
       };
-    }
-
-    // Dominant-NAICS fall-through: this market effectively IS the lead code, so rank
-    // by THAT CODE — not by keyword text, and NOT by the whole ~90% coverage set.
-    //
-    // ⚠️ The coverage set is WRONG here, measurably. "roofing" is dominated by 238160
-    // Roofing Contractors (78%), but its coverage set also carries 236220 General
-    // Building Construction — where roofing is a $79M sliver of a $60B+ code. Filtering
-    // on the set stops measuring roofing and starts measuring ALL federal building
-    // construction: top-3 agencies $77.7B (DoD $60.9B) vs $1.34B (DoD $1.1B) for the
-    // lead code alone, against a $578M keyword market. Same reading as the gate's own
-    // rationale ("rank by the code") and TMR's dominantNaicsCode label. For a
-    // single-code market (security guard, janitorial) the two are identical anyway.
-    const lead = coverage.allNaics?.[0];
-    if (!lead?.code) return null;
+    const basis: MarketBasis = marketFilter.mode === 'keyword_psc' ? 'keyword_psc' : 'keyword';
     return {
-      basis: 'naics',
-      marketFilter: null,
-      naicsCodes: expandNAICSCodes([lead.code], false),
+      basis,
+      marketFilter,
+      naicsCodes: [],
       coverage,
-      rankedByDominantNaics: true,
-      label: `NAICS ${lead.code} (${Math.round(coverage.leadCodePct * 100)}% of this market)`,
+      rankedByDominantNaics: false,
+      label: marketFilter.rankingLabel || `keyword "${keyword}"`,
     };
   }
 
@@ -255,7 +246,18 @@ export async function fetchSpendingCategory(
   filters: Record<string, unknown>,
   limit: number,
   tag = 'spend-query',
+  /**
+   * strict: a failed request THROWS instead of returning []. The default ([] on
+   * failure) is kept for the panels that already depend on it, but a caller that
+   * reports an explicit empty-vs-failed status (generate_market_report) must be
+   * able to tell "USAspending returned no rows" from "USAspending did not answer".
+   */
+  opts: { strict?: boolean } = {},
 ): Promise<SpendRow[]> {
+  const fail = (msg: string): SpendRow[] => {
+    if (opts.strict) throw new Error(`[${tag}] ${category} ${msg}`);
+    return [];
+  };
   let response: Response;
   try {
     response = await fetch(USASPENDING_CATEGORY_URL, {
@@ -268,16 +270,17 @@ export async function fetchSpendingCategory(
     });
   } catch (err) {
     console.warn(`[${tag}] ${category} fetch failed:`, err);
+    if (opts.strict) throw err;
     return [];
   }
 
   if (!response.ok) {
     console.warn(`[${tag}] ${category} HTTP ${response.status}`);
-    return [];
+    return fail(`HTTP ${response.status}`);
   }
 
   const payload = (await response.json().catch(() => null)) as CategoryResult | null;
-  if (!payload?.results) return [];
+  if (!payload?.results) return fail('returned no results array');
 
   return payload.results.slice(0, limit).map((row, idx) => ({
     name: row.name || row.code || `Unknown ${category}`,
@@ -286,5 +289,6 @@ export async function fetchSpendingCategory(
     // and the UI shows "—" rather than claiming zero awards.
     count: 0,
     rank: idx + 1,
+    uei: row.uei ?? null,
   }));
 }

@@ -19,7 +19,19 @@ import { getReadClient } from '@/lib/supabase/server-clients';
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
 
 // Feature definitions for aggregation
-const FEATURES = {
+// Exported so the INT-004 health probe checks THIS taxonomy, not a copy of it. A probe that
+// tests a duplicated pattern list can itself go stale — the exact failure it exists to catch.
+//
+// ⚠️ 15 of these patterns match NOTHING in live data (measured 2026-08-23 across 1,000
+// page_views). They are deliberately KEPT, because the routes still exist
+// (src/app/market-assassin, content-generator, opportunity-hunter, bd-assist,
+// contractor-database…) and emit ZERO engagement events — 0 under `event_source` AND 0 under
+// `metadata.surface`. That is an INSTRUMENTATION gap, not stale vocabulary: deleting the
+// patterns would make an uninstrumented feature indistinguishable from an unused one, which
+// is precisely the confusion this dashboard exists to prevent.
+//
+// The honest reading of a 0 here is "we are not measuring it", not "nobody uses it".
+export const FEATURES = {
   market_assassin: {
     name: 'Market Assassin',
     category: 'premium',
@@ -62,6 +74,13 @@ const FEATURES = {
     price: '$497',
     patterns: ['contractor-database', 'sblo-directory'],
   },
+  opportunity_map: {
+    name: 'Opportunity Map',
+    category: 'core',
+    price: 'included',
+    // Emitted as metadata.surface by src/app/opportunity-map/route.ts.
+    patterns: ['opportunity_map', 'opportunity-map', 'targeting_card'],
+  },
   recompete: {
     name: 'Recompete Tracker',
     category: 'premium',
@@ -87,19 +106,51 @@ export async function GET(request: NextRequest) {
   const startDateStr = startDate.toISOString();
 
   try {
+    // PAGINATED. MEASURED 2026-08-22: the 30-day page_view window is 16,998 rows, and an
+    // unpaginated PostgREST read returns 1,000 — so every feature-adoption number on this
+    // dashboard was computed from ~6% of the data and presented as the whole picture.
+    //
+    // Triaged P1 under Eric's rule: "fix claims before convenience. If an unpaginated read
+    // can change a displayed count, percentage, benchmark, audience size, eligibility
+    // determination, or research conclusion, it moves to the front."
+    const PAGE = 1000;
+    async function readAll<T>(build: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>) {
+      const out: T[] = [];
+      for (let from = 0; ; from += PAGE) {
+        const { data, error } = await build(from, from + PAGE - 1);
+        if (error) return { data: null, error };
+        if (!data?.length) break;
+        out.push(...data);
+        if (data.length < PAGE) break;
+      }
+      return { data: out, error: null };
+    }
+
     // Get page view events from user_engagement
-    const { data: pageViews, error: pageViewsError } = await supabase
-      .from('user_engagement')
-      .select('user_email, page_url, created_at')
-      .eq('event_type', 'page_view')
-      .gte('created_at', startDateStr);
+    // ⚠️ THE PATH LIVES IN metadata->>path, NOT a page_url column — that column DOES NOT
+    // EXIST. Measured 2026-08-22 with `npm run db:check`: "user_engagement.page_url: column
+    // does not exist". PostgREST fails the WHOLE query when a .select() names a missing
+    // column, so this route returned NULL for 16,998 page views and reported 0 across every
+    // feature — behind a soft "some data may be incomplete" note that read as a data gap
+    // rather than a broken query. (The documented missing-column trap; see CLAUDE.md.)
+    const { data: pageViews, error: pageViewsError } = await readAll<{ user_email: string; metadata: Record<string, unknown> | null; created_at: string }>(
+      (from, to) => supabase
+        .from('user_engagement')
+        .select('user_email, metadata, created_at')
+        .eq('event_type', 'page_view')
+        .gte('created_at', startDateStr)
+        .range(from, to),
+    );
 
     // Get report generation events
-    const { data: reportEvents, error: reportEventsError } = await supabase
-      .from('user_engagement')
-      .select('user_email, event_source, metadata, created_at')
-      .in('event_type', ['report_generated', 'content_generated', 'search_performed'])
-      .gte('created_at', startDateStr);
+    const { data: reportEvents, error: reportEventsError } = await readAll<{ user_email: string; event_source: string | null; metadata: Record<string, unknown> | null; created_at: string }>(
+      (from, to) => supabase
+        .from('user_engagement')
+        .select('user_email, event_source, metadata, created_at')
+        .in('event_type', ['report_generated', 'content_generated', 'search_performed'])
+        .gte('created_at', startDateStr)
+        .range(from, to),
+    );
 
     // Calculate feature usage from page views
     const featureUsage: Record<string, {
@@ -119,7 +170,24 @@ export async function GET(request: NextRequest) {
 
     // Process page views
     for (const view of pageViews || []) {
-      const url = view.page_url || '';
+      // MATCH THE PANEL, NOT JUST THE PATH. The app consolidated into a single /app route
+      // with a `panel` parameter, so EVERY path in the last 30 days is literally "/app"
+      // (7,374 of them) — the patterns below look for legacy URLs like 'market-assassin'
+      // and 'opportunity-hunter' that no longer exist as separate pages. Result: the
+      // dashboard reported 0 views for every feature while 7,887 panel views sat in the
+      // table (alerts 1,689 · dashboard 1,665 · settings 1,011 · pipeline 758 · vault 418…).
+      //
+      // The existing patterns already carry the right words ('pipeline', 'alerts',
+      // 'forecasts'), so the taxonomy did not need rewriting — only the field it reads.
+      // INT-004, SECOND ROUND (found 2026-08-23 by the classifier-drift probe). The first fix
+      // moved this off the nonexistent `page_url` column onto metadata.path/panel — but
+      // MEASURED across 1,000 live page_views: `surface` appears on 895 of them and `path` on
+      // only 105. The map emits its own vocabulary (surface/action/mode/device), so 91% of
+      // events were unreadable to this classifier and `opportunity_map` — the single biggest
+      // surface at 862 events — had NEVER been counted as a feature at all.
+      const md = view.metadata as { path?: unknown; panel?: unknown; surface?: unknown } | null;
+      const url = [String(md?.surface ?? ''), String(md?.path ?? ''), String(md?.panel ?? '')]
+        .filter(Boolean).join(' ');
       const email = view.user_email?.toLowerCase() || 'anonymous';
       const date = new Date(view.created_at).toISOString().split('T')[0];
 

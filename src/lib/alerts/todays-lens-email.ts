@@ -60,30 +60,74 @@ export function renderTodaysLensEmailBlock(
   }
 
   // Grounded — one row per PRESENT strand, right-aligned tabular count. Label only, NO emoji/icon.
-  const strandRows = lens.strands
-    .map(
-      (s) => `
-        <tr>
-          <td style="padding:6px 0;color:#e2e8f0;font-size:14px;">${esc(s.label)}</td>
-          <td style="padding:6px 0;color:#ffffff;font-size:15px;font-weight:700;text-align:right;font-variant-numeric:tabular-nums;">${s.count}</td>
-        </tr>`
-    )
-    .join('');
+  // ONE lead strand carries the headline; the rest are a quiet supporting line.
+  // A flat five-row table of numbers (the previous design) gave the reader no reason to
+  // care about 1,021 vs 309 — every row shouted equally, so none of them landed.
+  const ranked = [...lens.strands].sort((a, b) => (b.count || 0) - (a.count || 0));
+  const lead = ranked[0];
+  // ALL strands ride the supporting line now. Promoting one into a headline is what
+  // produced "1,037 repeat buyers in your markets" — a sentence that reads as a count of
+  // ORGANIZATIONS. As a labelled chip ("1,037 Repeat Buyer") the number is unambiguous.
+  const rest = ranked.filter((s) => (s.count || 0) > 0);
+
+  const restLine = rest.length
+    ? `<p style="color:#64748b;font-size:13px;line-height:1.6;margin:8px 0 0 0;">${rest
+        .map(
+          (s) =>
+            `<span style="white-space:nowrap;"><strong style="color:#334155;font-variant-numeric:tabular-nums;">${s.count.toLocaleString('en-US')}</strong> ${esc(s.label.replace(/s$/, ''))}</span>`
+        )
+        .join('<span style="color:#cbd5e1;"> &nbsp;·&nbsp; </span>')}</p>`
+    : '';
 
   const mapUrl = wrap(`${baseUrl}/opportunity-map?strategy=${encodeURIComponent(lens.lensStrategy)}&src=alert`, 'todays_lens_map');
 
+  // Naming what is on the other side of the click converts better than a bare "Open Today's Map".
+  // MUST be lens.totalOpen — the single real count from computeTodaysLens. Do NOT sum the strands:
+  // they OVERLAP (one notice can be both Set-Aside and Close This Week), so a sum inflates the
+  // number and would put a fabricated figure in front of the user. Caught in preview 2026-08-17:
+  // the strands summed to 2,427 against a true totalOpen of 2,127.
+  const totalLabel = (Number(lens.totalOpen) || 0).toLocaleString('en-US');
+
+  // LIGHT card on a white body — the previous version was a second dark slab stacked
+  // straight under the dark header, so the two read as one heavy wall (Eric 2026-08-19:
+  // "the hero is still ugly block"). A light card with one accent rule separates them.
+  const leadCount = (lead?.count || 0).toLocaleString('en-US');
+
+  // A CTA COUNT AND ITS DESTINATION MUST DESCRIBE THE SAME POPULATION.
+  //
+  // This said "Explore all 830 in this market" while linking to ?strategy=<top 3 strands>,
+  // which the map applies with .contains() = has ALL THREE. Measured 2026-08-23 on a 541
+  // market: 830 promised, 77 delivered. Both numbers were correct for their own query; the
+  // CTA was the lie, because "all N" claimed they described one population.
+  //
+  // Fixed by naming BOTH, not by forcing them to match — the section header is "Your market
+  // at a glance", so the market total is the right thing to lead with. The strategy slice is
+  // the useful narrowing, and saying so turns an apparent contradiction into intelligence.
+  //
+  // lensCount is null when the count failed. Then the CTA drops the number rather than
+  // guessing — an unnumbered link is honest, a wrong number is not.
+  const lensN = lens.lensCount;
+  const lensLine = (typeof lensN === 'number' && lensN > 0 && lensN < (Number(lens.totalOpen) || 0))
+    ? `<p style="color:#475569;font-size:14px;font-weight:700;line-height:1.45;margin:6px 0 0 0;">${lensN.toLocaleString('en-US')} match today's recommended strategies</p>`
+    : '';
+  const ctaLabel = (typeof lensN === 'number' && lensN > 0)
+    ? `Explore ${lensN.toLocaleString('en-US')} recommended`
+    : 'Explore this market';
+  // (1) These count OPPORTUNITIES CARRYING A SIGNAL, not distinct organizations. VERIFIED
+  //     in todays-lens.ts:82 — `.from('sam_opportunities').select('notice_id', {count:'exact'})`.
+  //     "1,037 repeat buyers" therefore claimed 1,037 buying ORGS and was false. Eric caught
+  //     it 2026-08-19. Never restore a phrasing that implies a count of buyers.
+  // (2) Renamed from "This market today" — these are CURRENT-MARKET totals, not today's
+  //     changes, and the section now leads with the honest total it describes.
+  // (4) Deliberately QUIET (13px, muted) so the 17 NEW matches stay dominant: the email
+  //     answers "what happened since yesterday?", not "describe my whole market".
   return `
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:20px 0;border-collapse:separate;">
-    <tr>
-      <td style="background:#0f172a;background:linear-gradient(135deg,#0f172a 0%,#1e293b 100%);border-radius:12px;padding:22px 24px;">
-        <p style="color:#a5b4fc;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.5px;margin:0 0 14px 0;text-align:center;">Today On Your Map</p>
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-collapse:collapse;margin:0 auto;max-width:360px;">
-          ${strandRows}
-        </table>
-        <p style="margin:18px 0 0 0;text-align:center;">
-          <a href="${mapUrl}" style="${BUTTON_STYLE}">Open Today's Map &rarr;</a>
-        </p>
-      </td>
-    </tr>
-  </table>`;
+  <p style="color:#0f172a;font-size:11px;font-weight:700;letter-spacing:1.1px;text-transform:uppercase;margin:30px 0 0 0;">Your market at a glance</p>
+  <div style="height:1px;background:#e5e7eb;margin:10px 0 14px 0;"></div>
+  <p style="color:#475569;font-size:14px;font-weight:700;line-height:1.45;margin:0;">${totalLabel} active opportunities</p>
+  ${restLine}
+  ${lensLine}
+  <p style="margin:13px 0 0 0;">
+    <a href="${mapUrl}" style="color:#4f46e5;font-size:13px;font-weight:700;text-decoration:none;">${ctaLabel} &rarr;</a>
+  </p>`;
 }

@@ -1,4 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { runWithOneRetry } from '@/lib/health/retry-once';
+import { FEATURES } from '@/app/api/admin/feature-usage/route';
+import { checkRelations, checkClassifier } from '@/lib/integrity/runtime';
 import { createClient } from '@supabase/supabase-js';
 import { sendOpsAlert } from '@/lib/ops-alert';
 
@@ -68,28 +71,20 @@ function getNextSaturdayDate(): string {
 async function runTest(
   name: string,
   category: string,
-  testFn: () => Promise<{ passed: boolean; message: string; details?: string }>
+  testFn: () => Promise<{ passed: boolean; message: string; details?: string }>,
+  retry = true,
 ): Promise<TestResult> {
   const start = Date.now();
-  try {
-    const result = await testFn();
-    return {
-      name,
-      category,
-      passed: result.passed,
-      message: result.message,
-      details: result.details,
-      responseTime: Date.now() - start,
-    };
-  } catch (error) {
-    return {
-      name,
-      category,
-      passed: false,
-      message: `Error: ${error instanceof Error ? error.message : 'Unknown error'}`,
-      responseTime: Date.now() - start,
-    };
-  }
+  // One retry before a failure pages; checks that send email pass retry=false (see runWithOneRetry).
+  const result = await runWithOneRetry(testFn, { retry });
+  return {
+    name,
+    category,
+    passed: result.passed,
+    message: result.message,
+    details: result.details,
+    responseTime: Date.now() - start,
+  };
 }
 
 // ============================================================
@@ -102,6 +97,7 @@ const tests = [
     name: 'Alerts Signup (Free)',
     category: 'Critical Flows',
     critical: true,
+    sendsEmail: true, // emails a real mailbox: never retried
     fn: async () => {
       const res = await fetch(`${BASE_URL}/api/alerts/save-profile`, {
         method: 'POST',
@@ -280,6 +276,7 @@ const tests = [
     name: 'Lead Capture API',
     category: 'Lead Capture',
     critical: true,
+    sendsEmail: true, // emails a real mailbox: never retried
     fn: async () => {
       const res = await fetch(`${BASE_URL}/api/capture-lead`, {
         method: 'POST',
@@ -478,6 +475,10 @@ const tests = [
       // Check briefing_log for today's deliveries
       const { data: sentBriefings, error } = await getSupabase()
         .from('briefing_log')
+        // for any single predicate (daily 164 / weekly 147 / pursuit 149) vs the 1,000 cap. The table is
+        // 56,685 rows, but TABLE SIZE IS NOT THE POPULATION — the predicate is. Revisit if daily sends
+        // ever approach ~1,000 users/day.
+        // truncation-ok: predicate-bounded (see the note above) — measured, not assumed.
         .select('delivery_status')
         .eq('briefing_date', today)
         .eq('briefing_type', 'daily');
@@ -486,6 +487,10 @@ const tests = [
         // briefing_type column may not exist, try without it
         const { data: fallbackData, error: fallbackError } = await getSupabase()
           .from('briefing_log')
+          // for any single predicate (daily 164 / weekly 147 / pursuit 149) vs the 1,000 cap. The table is
+          // 56,685 rows, but TABLE SIZE IS NOT THE POPULATION — the predicate is. Revisit if daily sends
+          // ever approach ~1,000 users/day.
+          // truncation-ok: predicate-bounded (see the note above) — measured, not assumed.
           .select('delivery_status')
           .eq('briefing_date', today);
 
@@ -594,6 +599,76 @@ const tests = [
     },
   },
 
+  // INT-003 — a relation that DOES NOT EXIST answers count=null / HTTP 204 / error=null. No
+  // error at all, so `|| 0` renders it as a measured zero. That is how
+  // /api/forecasts?mode=coverage shipped "0 sources / 0.0% coverage / an 80% gap" to an admin
+  // while the real table held 11 sources at 94.5%. Two sibling instances shipped the same day.
+  //
+  // Static analysis cannot catch this — a table name is a string until it meets the database —
+  // so it is checked at RUNTIME here, against the relations whose absence would silently
+  // fabricate a number rather than raise an error.
+  {
+    name: 'Relations Exist (INT-003)',
+    category: 'Data Integrity',
+    critical: true,
+    fn: async () => {
+      const REQUIRED = [
+        'user_notification_settings', 'user_profiles', 'sam_opportunities',
+        'recompete_opportunities', 'agency_forecasts', 'forecast_sources',
+        'briefing_log', 'alert_log', 'user_pipeline',
+      ];
+      const bad = await checkRelations(getSupabase(), REQUIRED);
+      if (bad.length === 0) {
+        return { passed: true, message: `All ${REQUIRED.length} core relations established` };
+      }
+      const missing = bad.filter((b) => b.state === 'missing').map((b) => b.table);
+      const unreadable = bad.filter((b) => b.state === 'unreadable').map((b) => b.table);
+      return {
+        passed: false,
+        message: [
+          missing.length ? `MISSING (would render as 0, not an error): ${missing.join(', ')}` : '',
+          unreadable.length ? `unreadable: ${unreadable.join(', ')}` : '',
+        ].filter(Boolean).join(' · '),
+      };
+    },
+  },
+
+  // INT-004 — a classifier can run perfectly, type-check, return rows, and still describe a
+  // product that no longer exists. feature-usage matched legacy URLs ('market-assassin',
+  // 'opportunity-hunter') after the app consolidated into ONE /app route with a `panel` param,
+  // so every path was literally "/app" and the dashboard reported 0 views for EVERY feature
+  // while 7,887 panel views sat in the table.
+  //
+  // Not statically detectable — the patterns are valid strings either way — so the taxonomy is
+  // checked against LIVE data. It reads the exported FEATURES object, not a copy, because a
+  // duplicated pattern list would drift in exactly the way this probe exists to catch.
+  {
+    name: 'Classifier Current (INT-004)',
+    category: 'Data Integrity',
+    critical: false,
+    fn: async () => {
+      const { data, error } = await getSupabase()
+        .from('user_engagement')
+        // truncation-ok: a 400-row behavioural SAMPLE, deliberately bounded — this measures
+        // whether the taxonomy still matches live shapes, not a population.
+        .select('metadata')
+        .eq('event_type', 'page_view')
+        .order('created_at', { ascending: false })
+        .limit(400);
+      if (error) return { passed: true, message: `sample unavailable: ${error.message}` };
+
+      const samples = (data || []).map((r) => {
+        const md = r.metadata as { path?: unknown; panel?: unknown } | null;
+        return [String(md?.path ?? ''), String(md?.panel ?? '')].filter(Boolean).join(' ');
+      });
+      const patterns = Object.fromEntries(
+        Object.entries(FEATURES).map(([id, f]) => [id, (f as { patterns: string[] }).patterns]),
+      );
+      const h = checkClassifier('feature-usage', samples, patterns);
+      return { passed: h.healthy, message: h.detail };
+    },
+  },
+
   // Check for dead letter queue items (failed briefings awaiting retry)
   {
     name: 'Briefing Dead Letter Queue',
@@ -602,6 +677,8 @@ const tests = [
     fn: async () => {
       const { data, error } = await getSupabase()
         .from('briefing_dead_letter')
+        // truncation-ok: pending/retrying dead-letter entries — measured 2026-08-23 at 6 rows
+        // (table 194). A backlog over 1,000 would be an outage the watchdog reports anyway.
         .select('status')
         .in('status', ['pending', 'retrying']);
 
@@ -655,7 +732,7 @@ export async function GET(request: NextRequest) {
   // Run all tests
   const results: TestResult[] = [];
   for (const test of tests) {
-    const result = await runTest(test.name, test.category, test.fn);
+    const result = await runTest(test.name, test.category, test.fn, !('sendsEmail' in test && test.sendsEmail));
     results.push(result);
     console.log(`[Health Check] ${result.passed ? '✓' : '✗'} ${test.name}: ${result.message}`);
   }

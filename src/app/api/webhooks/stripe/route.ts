@@ -6,6 +6,7 @@ import { grantBriefingsAccess, revokeBriefingsAccess } from '@/lib/briefings/acc
 import { sendBundleEmail, sendMarketIntelligenceWelcomeEmail } from '@/lib/send-email';
 import { updateAccessFlags } from '@/lib/supabase/user-profiles';
 import { getStripe } from '@/lib/stripe';
+import { ensureNotificationSettings } from '@/lib/onboarding/ensure-notification-settings';
 import { briefingGrantForPurchase } from '@/lib/briefings/product-entitlement';
 // `Stripe` imported for TYPES; the client is created lazily via getStripe() so
 // this route never instantiates Stripe at build time (missing build-env key).
@@ -21,24 +22,25 @@ export async function POST(request: Request) {
 
   let event: Stripe.Event;
 
-  // Verify webhook signature
-  if (webhookSecret && sig) {
-    try {
-      event = getStripe().webhooks.constructEvent(body, sig, webhookSecret);
-    } catch (err) {
-      console.error('Webhook signature verification failed:', err);
-      return NextResponse.json(
-        { error: 'Webhook signature verification failed' },
-        { status: 400 }
-      );
-    }
-  } else {
-    // For development/testing without signature verification
-    try {
-      event = JSON.parse(body) as Stripe.Event;
-    } catch (err) {
-      return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 });
-    }
+  // Signature verification is MANDATORY. This route used to fall back to JSON.parse(body) whenever the
+  // stripe-signature header was absent (a "development" path), so any caller could post an unsigned event and
+  // reach handlers that write the Stripe mirror and customer_classifications and grant or revoke access.
+  // Fail closed: no secret configured, no signature, or a bad signature → nothing is processed.
+  if (!webhookSecret) {
+    console.error('[webhooks/stripe] STRIPE_WEBHOOK_SECRET is not set: refusing the event');
+    return NextResponse.json({ error: 'Webhook not configured' }, { status: 500 });
+  }
+  if (!sig) {
+    return NextResponse.json({ error: 'Missing stripe-signature' }, { status: 400 });
+  }
+  try {
+    event = getStripe().webhooks.constructEvent(body, sig, webhookSecret);
+  } catch (err) {
+    console.error('Webhook signature verification failed:', err);
+    return NextResponse.json(
+      { error: 'Webhook signature verification failed' },
+      { status: 400 }
+    );
   }
 
   const supabase = createClient(supabaseUrl, supabaseServiceKey);
@@ -348,6 +350,21 @@ async function applyPurchaseAutomation(
     amount: charge.amount,
   });
 
+  // ENROLL FIRST — BEFORE the tier/bundle gate below.
+  // A real, unrefunded charge means a paying customer, whether or not the product maps
+  // to a known tier. This return used to skip enrollment entirely for unmapped products,
+  // so those buyers never got a settings row and were invisible to every send path —
+  // 6 of the 20 stranded payers found 2026-08-19 had no stripe_session_id at all,
+  // i.e. they arrived on THIS path rather than checkout.session.completed.
+  const preEnroll = await ensureNotificationSettings(
+    supabase,
+    email,
+    typeof charge.customer === 'string' ? charge.customer : charge.customer?.id || null,
+  );
+  if (preEnroll.outcome === 'failed') {
+    console.error(`[stripe/webhooks] AUTO-ENROLL FAILED for ${email}: ${preEnroll.error}`);
+  }
+
   if (!tier && !bundle) return;
 
   const updates = await updateAccessFlags(email, tier, bundle);
@@ -355,17 +372,19 @@ async function applyPurchaseAutomation(
     await grantBriefingsAccess(email);
   }
 
-  await supabase
-    .from('user_notification_settings')
-    .upsert({
-      user_email: email,
-      alerts_enabled: true,
-      briefings_enabled: true,
-      alert_frequency: 'daily',
-      is_active: true,
-      subscription_status: 'beta',
-      updated_at: new Date().toISOString(),
-    }, { onConflict: 'user_email' });
+  // Handled by ensureNotificationSettings() above (which surfaces its error rather than
+  // discarding it, as this upsert did). Re-run so paid_status / stripe_customer_id
+  // reflect the tier/bundle resolved since; idempotent.
+  const enroll = await ensureNotificationSettings(
+    supabase,
+    email,
+    typeof charge.customer === 'string' ? charge.customer : charge.customer?.id || null,
+  );
+  if (enroll.outcome === 'failed') {
+    console.error(`[stripe/webhooks] settings refresh FAILED for ${email}: ${enroll.error}`);
+  } else if (enroll.needsTargeting) {
+    console.log(`[stripe/webhooks] ${email} is reachable but has NO targeting — needs onboarding`);
+  }
 
   if (bundle && session) {
     const customerName = session.customer_details?.name || charge.billing_details?.name || undefined;
@@ -607,6 +626,7 @@ async function refreshCustomerClassification(supabase: any, customerId: string) 
   // Get all charges for this customer
   const { data: charges } = await supabase
     .from('stripe_charges')
+    // truncation-ok: scoped to ONE Stripe customer's succeeded live charges, far under the 1,000-row cap.
     .select('*')
     .eq('customer_id', customerId)
     .eq('livemode', true)
@@ -616,6 +636,7 @@ async function refreshCustomerClassification(supabase: any, customerId: string) 
   // Get subscriptions
   const { data: subscriptions } = await supabase
     .from('stripe_subscriptions')
+    // truncation-ok: scoped to ONE Stripe customer/subscription — stripe_subscriptions is 409 rows.
     .select('*')
     .eq('customer_id', customerId)
     .eq('livemode', true);

@@ -42,12 +42,17 @@
  * &mdash;); \\uXXXX escapes appear ONLY inside JS single-quoted strings assigned via
  * innerHTML/textContent — never in raw HTML.
  */
-import { NextResponse } from 'next/server';
+import { NextResponse, type NextRequest } from 'next/server';
+import { SUBPAGE_APP_SHELL_CSS, applyAppShell, isAppShellRequest } from '../app-shell';
+import { LOGIN_MODAL_CSS, LOGIN_MODAL_HTML, LOGIN_MODAL_JS } from '../login-modal';
+import { MAPS_HOME_PATH } from '@/lib/mindy/maps-home';
 import { ACCOUNT_MENU_CSS, ACCOUNT_MENU_HTML, ACCOUNT_MENU_JS } from '../account-menu';
+import { MAP_DIALOG_SCRIPT } from '../map-dialog';
+import { PURSUIT_COLLAB_CSS, PURSUIT_COLLAB_JS } from '../pursuit-collab';
 
 export const dynamic = 'force-dynamic';
 
-const PAGE = `<!DOCTYPE html><html lang="en"><head>
+const PAGE = `<!DOCTYPE html><html lang="en" class="mindy-map"><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Proposal Workspace — Mindy</title>
 <style>
@@ -69,6 +74,22 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
   .zh-logo{position:absolute;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;text-decoration:none}
   .zh-logo img{height:25px;width:auto;display:block}
   .zh-logo span{font:700 19px "Inter",system-ui,sans-serif;color:var(--ink);letter-spacing:-.02em}
+  /* MOBILE HEADER (<=700px). The centre logo is position:absolute, so it does NOT take part
+     in the flex layout — at 390px it sat ON TOP of the nav: measured 49px of overlap with
+     "Players", and the logo also collided with "Pricing". A scrollWidth/overflow check
+     cannot catch this (an absolutely-positioned element never widens the page), which is
+     why the mobile journey passed while the header was visibly broken.
+     Fix: below 640px the logo returns to NORMAL FLOW at the left, and the link navs
+     collapse — the account button is what a mobile visitor actually needs. */
+  @media(max-width:640px){
+    .zhead{padding:0 14px;gap:10px}
+    .zh-logo{position:static;transform:none;order:-1;flex:0 0 auto}
+    .zh-left{display:none}
+    .zh-right{gap:12px;margin-left:auto}
+    .zh-right a{display:none}
+    .zh-right .mindy-acct{display:block}
+  }
+
   @media(max-width:1000px){.zh-left,.zh-right{gap:14px}.zh-left a:nth-child(n+3),.zh-right a:first-child{display:none}}
   .zrail{position:fixed;left:0;top:52px;width:64px;height:calc(100vh - 52px);height:calc(100dvh - 52px);
     background:#fff;border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:2px;padding:14px 0;z-index:30;overflow:hidden}
@@ -210,10 +231,57 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
   .teamrow .tnm{font:600 12.5px Inter,sans-serif;color:var(--ink)}
   .teamrow .tct{font:600 11px Inter,sans-serif;color:var(--faint);margin-left:auto}
   .rempty{font:500 12.5px Inter,sans-serif;color:var(--sub);line-height:1.5;padding:4px 0}
+  ${PURSUIT_COLLAB_CSS}
+  .rcard-bd .pc-collab{margin-top:0}
   .rempty a,.rempty button{color:var(--jan);font-weight:700;background:none;border:0;cursor:pointer;padding:0;text-decoration:none}
   .rnote{font:600 11.5px Inter,sans-serif;color:var(--con);padding:4px 0}
   /* ── Bottom action bar ── */
   .actionbar{position:fixed;left:64px;right:0;bottom:0;z-index:35;display:flex;align-items:center;gap:10px;padding:11px 22px;border-top:1px solid var(--line);background:rgba(255,255,255,.96);backdrop-filter:blur(6px);flex-wrap:wrap}
+  /* ⚠️ PLACED AFTER the base .actionbar rule ON PURPOSE. Same specificity means SOURCE
+     ORDER decides, and this block originally sat ~80 lines EARLIER — so the base rule
+     re-applied left:64px and display:flex, and the fix had zero effect while being
+     correctly served. A media query does not outrank a later plain rule. */
+  /* MOBILE ACTION BAR (<=640px). Measured on a 390px viewport: the bar rendered 493px wide
+     (left:64 → right:557), because it clears the DESKTOP rail with left:64px and holds five
+     white-space:nowrap buttons totalling ~800px plus a flex:1 spacer. flex-wrap was already on,
+     but nowrap labels cannot shrink, so the row simply pushed past the viewport — the whole
+     page scrolled sideways and the tracking/draft buttons ran off-screen.
+     Fix: the bar spans the full width (the rail is a BOTTOM bar on mobile, so there is no
+     64px gutter to clear), the spacer collapses, and buttons share the row in a 2-up grid
+     that can actually wrap. Sits above the bottom rail so both stay reachable. */
+  @media(max-width:640px){
+    .actionbar{left:0;right:0;bottom:57px;padding:9px 12px;gap:8px;
+      display:grid;grid-template-columns:1fr 1fr;align-items:stretch}
+    .abar-sp{display:none}
+    .abtn{width:100%;justify-content:center;padding:11px 8px;font-size:12px;
+      white-space:normal;line-height:1.15;min-width:0}
+    .abtn.primary{grid-column:1 / -1}
+    /* The header row was the ACTUAL page-width driver (measured: .btn-sec right edge = 557px in
+       a 390px viewport, which is what made right:0 on the fixed bar resolve to 557). It is a
+       nowrap flex row of back-link + title + saved-state + spacer + Share. Let it wrap, and let
+       the title shrink instead of pushing everything sideways. */
+    .wshead{flex-wrap:wrap;gap:8px 10px;padding:10px 12px}
+    .wshead-sp{display:none}
+    .wstitle{font-size:15px;min-width:0;flex:1 1 auto}
+    .backlink{font-size:13px}
+    .btn-sec{padding:7px 10px;font-size:12px}
+    .hero,.pstrip,.cols{min-width:0}
+    /* The hero is a nowrap flex row holding the title and a FIXED 210px M-Win card, so on a
+       phone the card sat ON TOP of "Untitled pursuit". Stack them instead. */
+    .hero{flex-direction:column;gap:12px;padding:14px 12px}
+    .mwin{width:100%;flex:0 0 auto}
+    /* The 64px desktop rail eats a sixth of a 390px screen. It is already a BOTTOM bar on
+       /today; do the same here so the workspace gets the full width. */
+    .zrail{position:fixed;left:0;right:0;top:auto;bottom:0;width:100%;height:auto;
+      flex-direction:row;justify-content:space-around;align-items:center;gap:0;
+      padding:6px 4px calc(6px + env(safe-area-inset-bottom));
+      border-right:0;border-top:1px solid var(--line);background:#fff;z-index:60}
+    .zrail a{width:auto;flex:1 1 0;min-height:44px;padding:4px 2px}
+    .zrail a span{font-size:10px}
+    .wsroot,.wswrap,.main{margin-left:0!important;padding-left:0!important}
+    /* Action bar clears the bottom rail (57px) — both must stay reachable. */
+    .actionbar{bottom:57px}
+  }
   .abtn{display:inline-flex;align-items:center;gap:7px;font:700 12.5px Inter,sans-serif;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:9px;padding:9px 13px;cursor:pointer;white-space:nowrap}
   .abtn:hover{border-color:#c7d2e0;background:var(--wash)}
   .abtn:disabled{opacity:.55;cursor:default}
@@ -230,17 +298,18 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
   .signin{padding:60px 20px;text-align:center;color:var(--sub);font:500 15px Inter,sans-serif}
   .signin a{color:var(--jan);font-weight:700;text-decoration:none}
   ${ACCOUNT_MENU_CSS}
-</style></head><body>
+</style><style>${LOGIN_MODAL_CSS}</style></head><body>
 <header class="zhead">
   <nav class="zh-left">
     <a href="/opportunity-map">Opportunities</a>
-    <a href="/opportunity-map">Players</a>
+    <a href="/opportunity-map?mode=companies">Players</a>
     <a href="/opportunity-map/pursuits">Pursuits</a>
-    <a href="/opportunity-map/reports">Reports</a><a href="/opportunity-map/vault" title="Vault — your company profile Mindy writes from"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.4-3 8.5-7 10-4-1.5-7-5.6-7-10V6z"/><path d="M9.2 12.2l1.9 1.9 3.7-3.9"/></svg><span>Vault</span></a>
+    <a href="/opportunity-map/reports">Markets</a>
   </nav>
-  <a href="/app" title="Mindy" class="zh-logo"><img src="/brand/mindy-logo-icon.png" alt=""/><span>Mindy</span></a>
+  <a href="${MAPS_HOME_PATH}" title="Mindy" class="zh-logo"><img src="/brand/mindy-logo-icon.png" alt=""/><span>Mindy</span></a>
   <nav class="zh-right">
     <a href="/bid">Bid with confidence</a>
+    <a href="/learn">Learn</a>
     <a href="/pricing">Pricing</a>
     ${ACCOUNT_MENU_HTML}
   </nav>
@@ -250,11 +319,12 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
   <a href="/opportunity-map/saved" title="Watchlist"><svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9z"/><path d="M13.7 21a2 2 0 01-3.4 0"/></svg><span>Watchlist</span></a>
   <a href="/opportunity-map/favorites" title="Saved"><svg viewBox="0 0 24 24"><path d="M12 21C5.6 16.5 3 12.9 3 9.1A5 5 0 0112 6a5 5 0 019 3.1c0 3.8-2.6 7.4-9 11.9z"/></svg><span>Saved</span></a>
   <a class="on" href="/opportunity-map/pursuits" title="Pursuits"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="9"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg><span>Pursuits</span></a>
-  <a href="/opportunity-map/reports" title="Reports"><svg viewBox="0 0 24 24"><path d="M3 3v18h18"/><rect x="7" y="12" width="3" height="6"/><rect x="12" y="8" width="3" height="10"/><rect x="17" y="5" width="3" height="13"/></svg><span>Reports</span></a>
+  <a href="/app?panel=dashboard" title="Mindy app — briefings, alerts, research and settings"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>App</span></a>
 </nav>
 <div class="main" id="wsroot">
   <div class="signin" id="gate">Loading&hellip;</div>
 </div>
+<script>${PURSUIT_COLLAB_JS}</script>
 <script>
 (function(){
   function tok(){ try{return localStorage.getItem('mi_beta_auth_token');}catch(e){return null;} }
@@ -263,7 +333,7 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
   function qp(k){ try{ return new URLSearchParams(location.search).get(k)||''; }catch(e){ return ''; } }
 
   var t=tok(), em=email(), root=document.getElementById('wsroot');
-  if(!t||!em){ root.innerHTML='<div class="signin">Please <a href="/app?next=%2Fopportunity-map%2Fproposal">sign in</a> to open the Proposal Workspace.</div>'; return; }
+  if(!t||!em){ root.innerHTML='<div class="signin">Please <a href="#" onclick="return window.__mapsSignIn()">sign in</a> to open the Proposal Workspace.</div>'; return; }
   function hdrs(){ return {'Content-Type':'application/json','x-mi-auth-token':t,'x-user-email':em}; }
 
   var PURSUIT_ID = qp('pursuit');           // pipeline_id (primary key)
@@ -352,7 +422,54 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
   //    non-drafting stages (Overview / Compliance Matrix / Outline / Attachments /
   //    Final Review / Submit) have their own state rules. Pricing + Teaming are the
   //    DEFERRED (honest "coming") sections — no fabricated data. ──
-  var STAGES = [
+  // NOTICE_MODE mirrors noticeTypeToDetected() in src/lib/utils/notice-type.ts —
+  // the SAME mapping the /app panel uses. The Workspace's client JS cannot import
+  // the TS lib (this file emits raw browser JS), so the mapping is reproduced here
+  // and pinned by a unit test that asserts the two agree for every notice type in
+  // the corpus. If the lib changes, that test fails — this must not silently drift.
+  var NOTICE_MODE = 'unknown';
+  function detectNoticeMode(nt){
+    var t = String(nt||'').toLowerCase();
+    if(!t.trim()) return 'unknown';
+    // respondability 'none' — informational, no drafting flow
+    if(t.indexOf('award')>-1 || t.indexOf('justification')>-1 || t.indexOf('surplus')>-1 || t.indexOf('sale of')>-1) return 'unknown';
+    // respondability 'response' — market research: LOI/capability response
+    if(t.indexOf('sources sought')>-1) return 'sources_sought';
+    if(t.indexOf('rfi')>-1 || t.indexOf('request for information')>-1) return 'rfi';
+    if(t.indexOf('rfq')>-1 || t.indexOf('request for quote')>-1 || t.indexOf('quotation')>-1) return 'rfq';
+    return 'rfp';
+  }
+
+  // ── NOTICE-TYPE-AWARE STAGES (2026-08-18) ──────────────────────────────────
+  // Was ONE hardcoded array: every notice type got the identical 15-section RFP
+  // skeleton. A Sources Sought — which wants a 2-5 page capability response —
+  // rendered Transition Plan, Risk Management and "Submit Proposal", and the
+  // right rail printed "Contract Type: Sources Sought" beside it. notice_type was
+  // read for DISPLAY only and branched nothing.
+  //
+  // This mirrors the SHIPPING /app panel exactly (ProposalsPanel:791-793) — two
+  // modes, no third case:
+  //   sources_sought | rfi  -> LOI response sections
+  //   everything else       -> the full proposal set
+  // RFQ deliberately keeps the full set (the panel only simplifies its FLOW via
+  // isRfqMode). IDIQ needs no case: an IDIQ solicitation arrives AS an RFP and
+  // falls through here correctly (Eric 2026-08-18: "just do what the proposal
+  // assist does now as it works for all scenarios").
+  //
+  // Classification uses the SHARED lib (noticeTypeToDetected -> classifyNoticeType,
+  // src/lib/utils/notice-type.ts) injected as NOTICE_MODE — never a second
+  // classifier, which is how these two surfaces drifted apart in the first place.
+  var LOI_STAGES = [
+    {key:'overview', label:'Overview', kind:'meta'},
+    {key:'company_overview', label:'LOI Opening', section:'company_overview'},
+    {key:'cap_past_performance', label:'Relevant Experience', section:'cap_past_performance'},
+    {key:'capabilities', label:'Capability Fit', section:'capabilities'},
+    {key:'differentiators', label:'Why Us', section:'differentiators'},
+    {key:'poc', label:'Point of Contact', section:'poc'},
+    {key:'attachments', label:'Attachments', kind:'attachments'},
+    {key:'final', label:'Final Review', kind:'review'}
+  ];
+  var RFP_STAGES = [
     {key:'overview', label:'Overview', kind:'meta'},
     {key:'compliance', label:'Compliance Matrix', kind:'compliance'},
     {key:'outline', label:'Outline', kind:'outline'},
@@ -371,6 +488,11 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
     {key:'final', label:'Final Review', kind:'review'},
     {key:'submit', label:'Submit Proposal', kind:'submit'}
   ];
+  // A Sources Sought / RFI is a market-research RESPONSE — there is no proposal to
+  // submit, so the submit stage is absent from LOI_STAGES entirely (not hidden).
+  function isLoiMode(){ return NOTICE_MODE==='sources_sought' || NOTICE_MODE==='rfi'; }
+  var STAGES = RFP_STAGES;
+  function applyStages(){ STAGES = isLoiMode() ? LOI_STAGES : RFP_STAGES; }
   // The five progress-strip mini-bars (Compliance / Technical / Past Performance / Pricing / Attachments).
   // Each % is GROUNDED — Pricing has no source, so it's honestly 0/pending, never a guess.
 
@@ -560,7 +682,7 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
     var pr = draftable ? sectionProgressFromDraft(d) : stageProgress(st);
     var pill = pr.state==='done'?'<span class="pill approved">Approved</span>':(pr.state==='in_progress'?'<span class="pill draft">Draft</span>':'<span class="pill pending">Not started</span>');
 
-    var upsell = S.gated ? ('<div class="upsell"><h4>Building sections is a Pro feature</h4><p>Draft Vault-grounded sections, run compliance, and export your package with Mindy Pro.</p><a href="/pricing">Upgrade to Pro '+IC.arrow+'</a></div>') : '';
+    var upsell = S.gated ? ('<div class="upsell"><h4>Building sections is a Pro feature</h4><p>Draft Vault-grounded sections, run compliance, and export your package with Mindy Pro.</p><a href="/pricing">Start 14-day free trial '+IC.arrow+'</a></div>') : '';
 
     var head = '<div class="ed-head"><div class="ed-title">'+esc(st.label)+'</div>'+pill
       + (draftable?'<button class="btn-build" id="buildBtn" onclick="window.__wsBuild()">'+IC.check+'Build this section</button>':'')+'</div>'
@@ -582,7 +704,7 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
       } else if(st.kind==='review'){
         body = '<div class="rempty">Run <button onclick="window.__wsReview()">Review Proposal</button> to check the assembled draft against every requirement for gaps and risks.</div>';
       } else if(st.kind==='submit'){
-        body = '<div class="rempty">When the package is complete, use <b>Prepare for Submission</b> in the action bar below.</div>';
+        body = '<div class="rempty">When the '+(isLoiMode()?'response':'package')+' is complete, use <b>'+(isLoiMode()?'Export response':'Prepare for Submission')+'</b> in the action bar below.</div>';
       } else {
         body = '<div class="rempty">This section is grounded from your drafts and compliance state &mdash; build the drafted sections to fill it in.</div>';
       }
@@ -672,7 +794,14 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
     }
     var teamHd='<div class="rcard"><div class="rcard-hd"><span class="t">'+IC.users+'Team'+(team.length?' <span class="dmeta" style="color:var(--faint);font-weight:700">'+team.length+' member'+(team.length===1?'':'s')+'</span>':'')+'</span><button class="act" onclick="window.__wsSelect(\\'compliance\\')">Manage</button></div>'+teamBd+'</div>';
 
-    el.innerHTML = det + docHd + sugHd + teamHd;
+    // Team activity made in /app — comments, bid decision, owner (read-only; edit in the app).
+    // Only for a resolved pursuit row: an empty shell has nothing to summarise.
+    var collabHd='';
+    if(p.id && window.__pursuitCollab){
+      collabHd='<div class="rcard"><div class="rcard-hd"><span class="t">'+IC.users+'Team activity</span></div><div class="rcard-bd">'+window.__pursuitCollab.slot(p)+'</div></div>';
+    }
+
+    el.innerHTML = det + collabHd + docHd + sugHd + teamHd;
   }
 
   function renderActionBar(){
@@ -683,9 +812,12 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
       '<button class="abtn" onclick="window.__wsRunCompliance()"><svg viewBox="0 0 24 24"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>Run Compliance Check '+compSub+'</button>'
       + '<button class="abtn" onclick="window.__wsGenerateNext()"><svg viewBox="0 0 24 24"><path d="M12 2v6M12 22v-6M2 12h6M22 12h-6"/><circle cx="12" cy="12" r="3"/></svg>Generate Next Section</button>'
       + '<button class="abtn" onclick="window.__wsReview()"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6M9 15l2 2 4-4"/></svg>Review Proposal</button>'
-      + '<button class="abtn" onclick="window.__wsExport()"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>Export draft (.docx)</button>'
+      + '<button class="abtn" onclick="window.__wsExport()"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>'+(isLoiMode()?'Export response (.docx)':'Export draft (.docx)')+'</button>'
       + '<div class="abar-sp"></div>'
-      + '<button class="abtn primary" onclick="window.__wsSubmit()"><svg viewBox="0 0 24 24"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/></svg>Prepare for Submission</button>';
+      // A Sources Sought / RFI is a market-research RESPONSE — there is nothing to
+      // "submit", so the terminal action names what actually happens: you export
+      // and send the response. Same handler; honest label.
+      + '<button class="abtn primary" onclick="window.__wsSubmit()"><svg viewBox="0 0 24 24"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/></svg>'+(isLoiMode()?'Export response':'Prepare for Submission')+'</button>';
   }
 
   // ── ASYNC loaders (fail-soft; shell already rendered) ──
@@ -697,9 +829,21 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
         if(!row && NOTICE_ID) row=list.filter(function(o){return String(o.notice_id)===String(NOTICE_ID);})[0]||null;
         if(!row && list.length===1) row=list[0];
         S.pursuit = row || {};
+        // Resolve the section set from THIS pursuit's notice type before any render.
+        NOTICE_MODE = detectNoticeMode((row&&row.notice_type)||'');
+        applyStages();
         // GROUNDED: only when the workspace mounted for a REAL pursuit (a row resolved), not an empty shell.
         if(row){ track('proposal_opened', { pursuit_id: PURSUIT_ID||String(row.id||'') }); }
-        renderHero(); renderRight();
+        // ⚠️ MUST re-render the SECTION-BEARING surfaces too, not just the hero.
+        // applyStages() above swaps STAGES (LOI vs RFP) once the pursuit's notice_type
+        // is known — but the rail/center/action-bar were already painted from the RFP
+        // default at boot, and this handler only re-rendered hero+right. MEASURED ON PROD
+        // 2026-08-18: the code shipped, /api/pipeline returned notice_type "Sources
+        // Sought", applyStages() ran — and the rail still showed Transition Plan / Risk
+        // Management / Submit Proposal, because nothing repainted it. A unit test on the
+        // source could never catch this; only the browser did.
+        renderHero(); renderRight(); renderRail(); renderCenter(); renderActionBar();
+        if(row && row.id && window.__pursuitCollab){ window.__pursuitCollab.load(row,{email:em,headers:hdrs()}); }
         loadMwin();          // M-Win needs the opp facts
       }).catch(function(){ S.pursuit=S.pursuit||{}; var el=document.getElementById('hero'); });
   }
@@ -754,26 +898,27 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
 
   // ── Interactions ──
   window.__wsSelect=function(key){ S.selected=key; renderRail(); renderCenter(); };
-  window.__wsShare=function(){ try{ if(navigator.share){navigator.share({title:'Proposal Workspace',url:location.href});return;} }catch(e){} try{ navigator.clipboard.writeText(location.href); alert('Workspace link copied to clipboard.'); }catch(e2){ alert('Copy this URL to share: '+location.href); } };
+  window.__wsShare=function(){ try{ if(navigator.share){navigator.share({title:'Proposal Workspace',url:location.href});return;} }catch(e){} try{ navigator.clipboard.writeText(location.href); window.__mdNotice('Workspace link copied','Share it with your teammates.'); }catch(e2){ if(typeof window.__mdDialog==='function'){ window.__mdDialog({title:'Copy this link',message:'The link is selected. Copy it, then press Done.',input:{label:'Link',value:location.href},okLabel:'Done',hideCancel:true},function(){}); } else { alert('Copy this URL to share: '+location.href); } } };
   window.__wsEdit=function(){ var p=S.pursuit||{}; var href=p.notice_id?('/opportunity-map?opp='+encodeURIComponent(p.notice_id)):'/opportunity-map/pursuits'; location.href=href; };
-  window.__wsWhy=function(){ var m=S.mwin; if(!m||m.grounded!==true){ alert('Complete your company profile to see your M-Win breakdown.'); return; } var lines=[]; if(m.summary)lines.push(m.summary); if(Array.isArray(m.why)&&m.why.length)lines.push('Win factors:\\n- '+m.why.join('\\n- ')); if(Array.isArray(m.risks)&&m.risks.length)lines.push('Risks:\\n- '+m.risks.join('\\n- ')); alert(lines.join('\\n\\n')||('M-Win '+m.score+'%')); };
+  window.__wsWhy=function(){ var m=S.mwin; if(!m||m.grounded!==true){ window.__mdNotice('Complete your company profile','Then Mindy can show your M-Win breakdown.'); return; } var lines=[]; if(m.summary)lines.push(m.summary); if(Array.isArray(m.why)&&m.why.length)lines.push('Win factors:\\n- '+m.why.join('\\n- ')); if(Array.isArray(m.risks)&&m.risks.length)lines.push('Risks:\\n- '+m.risks.join('\\n- ')); window.__mdNotice('M-Win '+m.score+'%', lines.join('\\n\\n')); };
   // The map-native vault, not /app (Eric 2026-08-13). This is the map's OWN workspace, so sending
   // the user to the old panel to read their vault threw them out of the surface they were working
   // in — and out of the redesign — mid-draft.
   window.__wsVaultDetails=function(){ location.href='/opportunity-map/vault'; };
   window.__wsManageDocs=function(){ var p=S.pursuit||{}; location.href='/app?panel=proposals'+(PURSUIT_ID?('&pursuit_id='+encodeURIComponent(PURSUIT_ID)):''); };
-  window.__wsAddSection=function(){ alert('Custom sections are managed in the Proposals panel.'); location.href='/app?panel=proposals'; };
+  window.__wsAddSection=function(){ var go=function(){ location.href='/app?panel=proposals'; }; if(typeof window.__mdDialog==='function'){ window.__mdDialog({title:'Custom sections live in Proposals',message:'Add and manage custom sections in the Proposals panel.',okLabel:'Open Proposals',cancelLabel:'Stay here'},function(ok){ if(ok)go(); }); } else { alert('Custom sections are managed in the Proposals panel.'); go(); } };
   window.__wsFmt=function(cmd){ var ta=document.getElementById('editor'); if(!ta)return; ta.focus(); /* visual-only toolbar in v1; the textarea is the editable draft */ };
 
   window.__wsBuild=function(){
-    var st=findStage(S.selected); if(!st||!st.section){ alert('Select a draftable section first.'); return; }
+    var st=findStage(S.selected); if(!st||!st.section){ window.__mdNotice('Select a section to draft first','Pick a section in the outline, then build it.'); return; }
     var btn=document.getElementById('buildBtn'); if(btn){ btn.disabled=true; btn.innerHTML='Building\\u2026'; }
     var reqs=(S.compliance||[]).map(function(r){return {id:r.req_key,requirement:r.requirement,category:r.category,section:r.section};}).filter(function(r){return r.requirement;});
     var body={ sectionType:st.section, fileName:S.fileName||'untitled RFP', rfpAgency:(S.pursuit&&S.pursuit.agency)||null, requirements:reqs, text:sourceTextForDraft() };
+    if(PURSUIT_ID) body.pipelineId=PURSUIT_ID;   // telemetry only; omitted when absent, never invented
     fetch('/api/app/proposal/draft?email='+encodeURIComponent(em),{method:'POST',headers:hdrs(),body:JSON.stringify(body)})
       .then(function(r){ if(r.status===402){S.gated=true;renderCenter();throw new Error('gated');} return r.ok?r.json():r.json().then(function(j){throw new Error((j&&j.error)||'draft failed');}); })
       .then(function(d){ if(d&&d.success){ S.drafts[st.section]={draft:d.draft,wordCount:d.wordCount,status:'draft'}; track('section_built', { section: st.section }); renderRail(); renderProgress(); renderCenter(); } else { throw new Error((d&&d.error)||'draft failed'); } })
-      .catch(function(e){ if(String(e.message)!=='gated'){ if(btn){btn.disabled=false;btn.innerHTML='Build this section';} alert('Could not build this section. '+(e.message||'')); } });
+      .catch(function(e){ if(String(e.message)!=='gated'){ if(btn){btn.disabled=false;btn.innerHTML='Build this section';} window.__mdNotice('Couldn\\u2019t build this section', e.message||'Try again in a moment.'); } });
   };
   // Draft grounding text = the RFP/SOW text we have. In v1 we pass the pursuit title +
   // any compliance requirement text as the source (the engine also weaves the Vault); a
@@ -788,13 +933,13 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
   window.__wsGenerateNext=function(){
     // Find the first draftable section with no draft, and build it.
     var next=null; STAGES.forEach(function(st){ if(st.section && !next && !(S.drafts[st.section]&&(S.drafts[st.section].draft||'').trim())) next=st.section; if(st.children){ st.children.forEach(function(c){ if(c.section && !next && !(S.drafts[c.section]&&(S.drafts[c.section].draft||'').trim())) next=c.section; }); } });
-    if(!next){ alert('All drafted sections are complete. Review the proposal before submission.'); return; }
+    if(!next){ window.__mdNotice('All drafted sections are complete','Review the proposal before submission.'); return; }
     S.selected=next; renderRail(); renderCenter(); setTimeout(function(){ window.__wsBuild(); },50);
   };
   window.__wsReview=function(){
     var reqs=(S.compliance||[]).map(function(r){return {requirement:r.requirement,category:r.category,section:r.section};}).filter(function(r){return r.requirement;});
     var draft=Object.keys(S.drafts).map(function(k){return S.drafts[k].draft||'';}).join('\\n\\n').trim();
-    if(reqs.length===0 || !draft){ alert('Run compliance and draft at least one section before reviewing.'); return; }
+    if(reqs.length===0 || !draft){ window.__mdNotice('Not ready to review yet','Run compliance and draft at least one section first.'); return; }
     // Fired only AFTER the guard passes = a real review launch (referee runs in the Proposals panel).
     track('proposal_reviewed', {});
     location.href='/app?panel=proposals'+(PURSUIT_ID?('&pursuit_id='+encodeURIComponent(PURSUIT_ID)):'')+'&action=review';
@@ -815,8 +960,11 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
 })();
 </script>
 ${ACCOUNT_MENU_JS}
-</body></html>`;
+${MAP_DIALOG_SCRIPT}<script>window.__mdNotice=function(title,msg){ if(typeof window.__mdDialog==='function'){ window.__mdDialog({title:title,message:msg||'',okLabel:'OK',hideCancel:true},function(){}); } else { alert(msg?title+' '+msg:title); } };</script>
+${LOGIN_MODAL_HTML}${LOGIN_MODAL_JS}${'<script>'}window.__mapsSignIn=function(){var stale=false;try{stale=!!localStorage.getItem('mi_beta_email')&&!localStorage.getItem('mi_beta_auth_token');}catch(e){}var phrase=stale?'continue where you left off':'open the Proposal Workspace';if(typeof window.openSignInModal==='function'){window.openSignInModal(phrase,function(){location.reload();});}else{location.href='/app?next='+encodeURIComponent('/opportunity-map/proposal');}return false;};${'</script>'}</body></html>`;
 
-export async function GET() {
-  return new NextResponse(PAGE, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
+export async function GET(request?: NextRequest) {
+  // ?shell=app — this page inside the signed-in app (Map panel frame): hide the site top bar + rail.
+  const html = request && isAppShellRequest(new URL(request.url)) ? applyAppShell(PAGE, SUBPAGE_APP_SHELL_CSS) : PAGE;
+  return new NextResponse(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
 }

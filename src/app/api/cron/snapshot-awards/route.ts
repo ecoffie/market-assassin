@@ -16,6 +16,7 @@ import {
   assembleAwardsForUser,
   type ContractAward,
 } from '@/lib/briefings/pipelines/contract-awards';
+import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
 
 // NAICS-deduped run needs headroom under Vercel's ceiling.
 export const maxDuration = 300;
@@ -41,9 +42,9 @@ interface BriefingUser {
 
 export async function GET(request: NextRequest) {
   // Verify cron authorization (Vercel cron header OR Bearer token)
-  const isVercelCron = request.headers.get('x-vercel-cron') === '1';
+  const isVercelCron = hasValidCronSecret(request);
   const authHeader = request.headers.get('authorization');
-  const hasCronSecret = authHeader === `Bearer ${CRON_SECRET}`;
+  const hasCronSecret = hasValidCronSecret(request);
 
   if (!isVercelCron && !hasCronSecret) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -69,6 +70,9 @@ export async function GET(request: NextRequest) {
     // Source 1: user_notification_settings
     const { data: notificationSettings, error: notifError } = await supabase
       .from('user_notification_settings')
+      // truncation-ok: predicate is is_active+briefings_enabled — measured 2026-08-23 at 185
+      // rows (table is 10,669; the PREDICATE is the population). Revisit if briefings adoption
+      // approaches ~1,000 active users.
       .select('user_email, naics_codes, agencies, watched_companies')
       .eq('is_active', true)
       .eq('briefings_enabled', true);

@@ -101,20 +101,36 @@ describe('Network map drawer dispatch (companies + buyers share ONE mode)', () =
     expect(c.urls).toEqual([]);
   });
 
-  it('the ?buyer= deep-link lands on the canonical Network mode, never the pill-blanking one', () => {
-    // The dataset <select> has no "buyers" <option> (only value="companies", labeled "Network"),
+  it('the ?buyer= deep-link lands on the canonical Network mode via the Players gate', () => {
+    // The dataset <select> has no "buyers" <option> (only value="companies", labeled "Players"),
     // so setMapMode('buyers') sets dsel.value to an absent option → the pill renders blank.
-    const link = routeSrc.match(/\[\?&\]buyer=\(\[\^&\]\+\)[\s\S]{0,600}?\}\)\(\);/);
+    const link = routeSrc.match(/\[\?&\]buyer=\(\[\^&\]\+\)[\s\S]{0,800}?\}\)\(\);/);
     expect(link, 'the ?buyer= deep-link block must exist').toBeTruthy();
     expect(link![0]).not.toContain("setMapMode('buyers')");
-    expect(link![0]).toContain("setMapMode('companies')");
+    expect(link![0]).toContain("__playersGate('companies', openBu)");
     expect(routeSrc).not.toContain('<option value="buyers"');
   });
 });
 
 describe('the dataset selector only offers the merged Network mode', () => {
-  it('"Network" is the companies-valued option (the reason both types share one MODE)', () => {
-    expect(routeSrc).toContain('<option value="companies">Network</option>');
+  it('"Players" is the companies-valued option (the reason both types share one MODE)', () => {
+    expect(routeSrc).toContain('<option value="companies">Players</option>');
+  });
+
+  it('setMapMode remaps buyers to companies before writing #fltDataset', () => {
+    // Markets / Today / Vault still historically linked ?mode=buyers. Writing that absent
+    // option blanked the pill (Eric, 2026-09-14). Canonical Network mode is companies.
+    const fn = routeSrc.slice(
+      routeSrc.indexOf('window.setMapMode=function'),
+      routeSrc.indexOf('window.setMapMode=function') + 1600,
+    );
+    expect(fn).toContain("if(mode==='buyers')mode='companies'");
+    const remap = fn.indexOf("if(mode==='buyers')mode='companies'");
+    const valueWrite = fn.indexOf('dsel.value=mode');
+    expect(remap).toBeGreaterThan(-1);
+    expect(valueWrite).toBeGreaterThan(-1);
+    expect(remap).toBeLessThan(valueWrite);
+    expect(routeSrc).not.toContain('<option value="buyers"');
   });
 });
 

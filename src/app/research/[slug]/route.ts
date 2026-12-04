@@ -18,6 +18,7 @@ import { getWriteClient } from '@/lib/supabase/server-clients';
 import { publishedBySlug } from '@/lib/analytics/research-publications';
 import { computeSbBenchmark } from '@/lib/analytics/sb-participation-benchmark';
 import { renderSbBenchmarkHtml } from '@/lib/analytics/sb-benchmark-html';
+import { approvedRes003Snapshot } from '@/lib/analytics/editions/res-003';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,14 +30,14 @@ function html(body: string, status = 200): NextResponse {
 
 function notFound(): NextResponse {
   return html(
-    `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Not found — The Mindy Institute</title><meta name="robots" content="noindex"></head><body style="font-family:-apple-system,system-ui,sans-serif;max-width:520px;margin:80px auto;padding:0 20px;color:#101828"><h1 style="color:#0b1f3a">Publication not found</h1><p style="color:#667085">No published Mindy Institute research exists at this address.</p></body></html>`,
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Not found — The Mindy Institute</title><meta name="robots" content="noindex"></head><body style="font-family:Inter,system-ui,-apple-system,sans-serif;max-width:520px;margin:80px auto;padding:0 20px;color:#12100E;background:#FBFAF7"><h1 style="font-family:'Libre Baskerville',Georgia,serif;font-weight:700;color:#12100E">Publication not found</h1><p style="color:#6B6459">No published Mindy Institute research exists at this address.</p></body></html>`,
     404,
   );
 }
 
 function errorPage(): NextResponse {
   return html(
-    `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Temporarily unavailable — The Mindy Institute</title><meta name="robots" content="noindex"></head><body style="font-family:-apple-system,system-ui,sans-serif;max-width:520px;margin:80px auto;padding:0 20px;color:#101828"><h1 style="color:#0b1f3a">Temporarily unavailable</h1><p style="color:#667085">This benchmark regenerates from live federal data and the source is momentarily unavailable. Please try again shortly — we do not publish partial or estimated figures.</p></body></html>`,
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Temporarily unavailable — The Mindy Institute</title><meta name="robots" content="noindex"></head><body style="font-family:Inter,system-ui,-apple-system,sans-serif;max-width:520px;margin:80px auto;padding:0 20px;color:#12100E;background:#FBFAF7"><h1 style="font-family:'Libre Baskerville',Georgia,serif;font-weight:700;color:#12100E">Temporarily unavailable</h1><p style="color:#6B6459">This benchmark regenerates from live federal data and the source is momentarily unavailable. Please try again shortly — we do not publish partial or estimated figures.</p></body></html>`,
     503,
   );
 }
@@ -48,6 +49,20 @@ export async function GET(_req: Request, ctx: { params: Promise<{ slug: string }
 
   // Route the published slug to its renderer. Today RES-003 is the only public publication.
   if (slug === 'small-business-participation-benchmark') {
+    // A frozen, Eric-approved edition wins: render exactly its numbers, never live ones.
+    const frozen = approvedRes003Snapshot();
+    if (frozen) {
+      return html(
+        renderSbBenchmarkHtml(frozen.benchmark, {
+          edition: frozen.edition,
+          version: frozen.methodologyVersion,
+          generatedDate: frozen.asOf.slice(0, 10),
+          canonical: `${SITE}${pub.url ?? `/research/${slug}`}`,
+          methodology: 'v1.1',
+        }),
+      );
+    }
+    // No approved edition yet: the live v1.0 page, exactly as before.
     const nowIso = new Date().toISOString();
     let benchmark;
     try {
