@@ -703,5 +703,5 @@ export function registryDebt(
  * the file instead.)
  */
 export const STATIC_FILE_AS_OF = {
-  'src/data/agency-pain-points.json': '2026-09-22',
+  'src/data/agency-pain-points.json': '2026-12-04',
 } as const;
