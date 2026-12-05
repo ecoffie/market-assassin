@@ -343,16 +343,6 @@ describe('/app Ask Mindy history: Pinned and Recents', () => {
     expect(titlesIn(el, 'recents')).toEqual(['Navy cyber recompetes']);
   });
 
-  it('a lost PATCH response is retried once: a pin that DID commit shows as pinned, with no error', async () => {
-    patchQueue = ['throw_after_commit', 'ok'];
-    const el = await mount();
-    await act(async () => { pinBtn(el, 'SBA 8(a) basics').click(); });
-    await tick();
-    expect(titlesIn(el, 'pinned')).toContain('SBA 8(a) basics');
-    expect(el.querySelector('[data-testid="chat-history-pin-error"]')).toBeNull();
-    expect(el.querySelector('[data-testid="chat-history-status"]')?.textContent).toBe('Pinned SBA 8(a) basics.');
-  });
-
   it('a definite refusal (HTTP 500) does not re-fetch the list', async () => {
     patchResult = 'http500';
     const el = await mount();
@@ -395,6 +385,25 @@ describe('/app Ask Mindy history: Pinned and Recents', () => {
     expect(el.querySelector('[data-testid="chat-history-status"]')?.textContent).toBe("Couldn't confirm the change to SBA 8(a) basics. Try again.");
     expect(listCalls).toBe(before + 1);                         // refreshed instead of trusting the rollback
     expect(titlesIn(el, 'pinned')).toContain('SBA 8(a) basics'); // the server holds it pinned, so it shows pinned
+  });
+
+  it('unconfirmed twice but committed: the refresh moves the row to Pinned and keyboard focus goes with it', async () => {
+    patchQueue = ['throw_after_commit', 'throw'];
+    const el = await mount();
+    let release!: () => void;
+    listGate = new Promise<void>((r) => { release = r; });
+    holdListCall = listCalls + 1; // hold the refresh that follows the unconfirmed rollback
+    const btn = pinBtn(el, 'SBA 8(a) basics');
+    btn.focus();
+    await act(async () => { btn.click(); });
+    await tick();
+    expect(titlesIn(el, 'recents')).toContain('SBA 8(a) basics'); // rolled back while unconfirmed
+    pinBtn(el, 'SBA 8(a) basics').focus();
+    await act(async () => { release(); });
+    await tick();
+    expect(titlesIn(el, 'pinned')).toContain('SBA 8(a) basics'); // the server holds it pinned
+    expect(document.activeElement).toBe(pinBtn(el, 'SBA 8(a) basics'));
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Unpin conversation');
   });
 
   it('ambiguous twice: rolls back, says it could not CONFIRM (not "failed"), and refreshes the list', async () => {

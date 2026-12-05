@@ -565,7 +565,9 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
   }, [email, isStreaming, messages, sessionId, isFree, attachedOpp, connectedFiles, pickedDocs, canPasteShots, shots]);
 
   // --- Conversation history ----------------------------------------
-  const loadSessions = useCallback(async (): Promise<HistorySession[] | null> => {
+  // `beforeApply` runs right before the list is applied, so a caller can capture keyboard focus when the row
+  // actually moves (the refresh after an unconfirmed pin), not when the request was issued.
+  const loadSessions = useCallback(async (opts?: { beforeApply?: () => void }): Promise<HistorySession[] | null> => {
     if (!email) return null;
     const reqId = ++listReqSeqRef.current;
     const startEpoch = pinEpochRef.current;
@@ -585,6 +587,7 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
         for (const [id, o] of overrides) if (!o.pending && o.epoch <= startEpoch) overrides.delete(id);
         // This GET was issued after these deletes, so the server no longer lists them: forget the markers.
         for (const [id, seq] of deleted) if (reqId > seq) deleted.delete(id);
+        opts?.beforeApply?.();
         setSessions(listed);
         return listed;
       }
@@ -772,7 +775,7 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
     // unchanged string. Still unknown after the retry: say so, and refresh the list to show what the server holds.
     if (unconfirmed) {
       setHistoryStatus(`Couldn't confirm the change to ${label}. Try again.`);
-      void loadSessions();
+      void loadSessions({ beforeApply: () => followFocus(sid) });
     } else {
       setHistoryStatus(out.serverMessage ? `${out.serverMessage} (${label})` : `${pinned ? "Couldn't pin" : "Couldn't unpin"} ${label}. Try again.`);
     }
