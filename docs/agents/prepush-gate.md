@@ -1,6 +1,6 @@
 # The lighter pre-push gate
 
-Decided by Eric on 2026-12-05 ("go on the lighter gate"). Release tooling, so tier HIGH. The hook is `.githooks/pre-push`; its checkout-selection internals are in `docs/agents/release-and-worktrees.md`.
+Decided by Eric on 2026-12-05 ("go on the lighter gate"). **Live on main since merge `9a629bcc` (PR #3011, 2026-12-05).** Release tooling, so tier HIGH. The hook is `.githooks/pre-push`; its checkout-selection internals are in `docs/agents/release-and-worktrees.md`.
 
 ## Why
 
