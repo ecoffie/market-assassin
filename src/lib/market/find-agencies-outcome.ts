@@ -39,17 +39,21 @@ export interface EmptyMarketEvidence {
   /** find-agencies WITHOUT it (the whole market). */
   unrestricted: FindAgenciesEmptinessInput;
   roster: RosterOutcome;
+  /** The department-level aggregate (awarding_agency); spend there = not empty. */
+  department: RosterOutcome;
 }
 
 /**
  * A market is confirmed EMPTY only when every source agrees and answered: the
- * set-aside sample, the unrestricted sample and (when fetched) the roster.
+ * set-aside sample, the unrestricted sample and (when fetched) the sub-agency
+ * roster and the department aggregate.
  * An empty set-aside sample alone is NOT an empty market — a keyword search can
  * have no set-aside awards while the unrestricted search finds buyers.
  */
 export function isMarketConfirmedEmpty(e: EmptyMarketEvidence): boolean {
-  const rosterEmpty = e.roster === 'not_fetched' || (typeof e.roster === 'object' && e.roster.count === 0);
-  return isConfirmedEmpty(e.primary) && isConfirmedEmpty(e.unrestricted) && rosterEmpty;
+  const answeredEmpty = (o: RosterOutcome) => o === 'not_fetched' || (typeof o === 'object' && o.count === 0);
+  return isConfirmedEmpty(e.primary) && isConfirmedEmpty(e.unrestricted)
+    && answeredEmpty(e.roster) && answeredEmpty(e.department);
 }
 
 /** What TMR answers when it produced no agency rows. */

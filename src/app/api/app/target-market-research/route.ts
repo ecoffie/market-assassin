@@ -764,6 +764,8 @@ export async function POST(request: NextRequest) {
     // Whether the sub-agency roster was obtained — part of the evidence for a
     // CONFIRMED empty market (an unknown roster is not "no buyers").
     let rosterOutcome: RosterOutcome = 'not_fetched';
+    // Same, for the DEPARTMENT aggregate: spend there means the market is not empty.
+    let departmentOutcome: RosterOutcome = 'not_fetched';
     // Bounded fetch helper with one retry for a slow/5xx category call. The
     // department total is the headline, so it's worth a second attempt.
     const fetchCategory = async (category: string, retries = 0): Promise<Array<{ name: string; amount: number }> | null> => {
@@ -775,7 +777,12 @@ export async function POST(request: NextRequest) {
             signal: AbortSignal.timeout(20_000),
             body: JSON.stringify({ category, filters: catFilterBase, subawards: false, limit: 100, page: 1 }),
           });
-          if (res.ok) return ((await res.json()).results || []) as Array<{ name: string; amount: number }>;
+          if (res.ok) {
+            // A 200 without a results ARRAY is not an answer — leave it null (failed)
+            // so a malformed response can never count as a confirmed-empty roster.
+            const payload = await res.json().catch(() => null);
+            if (Array.isArray(payload?.results)) return payload.results as Array<{ name: string; amount: number }>;
+          }
         } catch { /* fall through to retry / null */ }
       }
       return null;
@@ -783,6 +790,7 @@ export async function POST(request: NextRequest) {
     try {
       if (catScopeUsable) {
         rosterOutcome = 'failed'; // until the sub-agency call answers
+        departmentOutcome = 'failed'; // until the department call answers
         // Sub-agency + parent department totals (keyword or NAICS). Parent-level
         // keys let DoD/HHS rank correctly; sub-agency keys surface USACE/Navy.
         for (const category of ['awarding_subagency', 'awarding_agency'] as const) {
@@ -804,6 +812,9 @@ export async function POST(request: NextRequest) {
           }
           // Department-level pass = the authoritative non-overlapping market total.
           if (category === 'awarding_agency') {
+            // A row whose amount is missing is NOT evidence of no spend: count it, so
+            // only rows that explicitly report $0 can leave the department empty.
+            departmentOutcome = { count: catResults.filter((r) => typeof r.amount !== 'number' || r.amount > 0).length };
             authoritativeMarketTotal = catResults.reduce((s, r) => s + (r.amount || 0), 0);
             authoritativeTotalObtained = authoritativeMarketTotal > 0;
           }
@@ -1541,7 +1552,7 @@ export async function POST(request: NextRequest) {
     // when the set-aside sample, the unrestricted sample and the roster all answered
     // and all came back empty. Anything less is unknown, never 0.
     if (rows.length === 0) {
-      return NextResponse.json(emptyMarketResponse({ primary: findData, unrestricted: totalData, roster: rosterOutcome }));
+      return NextResponse.json(emptyMarketResponse({ primary: findData, unrestricted: totalData, roster: rosterOutcome, department: departmentOutcome }));
     }
 
     // FULL-MARKET total for the "Relevant spending" headline + SB-mix denominator.

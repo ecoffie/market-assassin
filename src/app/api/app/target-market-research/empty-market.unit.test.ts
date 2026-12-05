@@ -33,7 +33,9 @@ import { POST } from './route';
 type Plan = {
   primary: Record<string, unknown>;
   unrestricted: Record<string, unknown>;
-  roster: Array<{ name: string; amount: number }> | 'fail';
+  roster: Array<{ name: string; amount: number }> | 'fail' | 'malformed';
+  /** Department aggregate rows (default: $5M at USDA). */
+  department?: Array<{ name: string; amount: number }>;
 };
 
 function stubUpstreams(plan: Plan) {
@@ -47,9 +49,10 @@ function stubUpstreams(plan: Plan) {
     if (u.includes('spending_by_category')) {
       if (body.category === 'awarding_subagency') {
         if (plan.roster === 'fail') return new Response('down', { status: 503 });
+        if (plan.roster === 'malformed') return ok({ results: null });
         return ok({ results: plan.roster });
       }
-      if (body.category === 'awarding_agency') return ok({ results: [{ name: 'Department of Agriculture', amount: 5e6 }] });
+      if (body.category === 'awarding_agency') return ok({ results: plan.department ?? [{ name: 'Department of Agriculture', amount: 5e6 }] });
       return ok({ results: [] });
     }
     if (u.includes('spending_by_award_count')) return ok({ results: { contracts: 3 } });
@@ -103,9 +106,23 @@ describe('target-market-research — an empty set-aside sample is not an empty m
   });
 
   it('every source answered and empty → confirmed empty (a real 0)', async () => {
-    stubUpstreams({ primary: EMPTY_OK, unrestricted: EMPTY_OK, roster: [] });
+    stubUpstreams({ primary: EMPTY_OK, unrestricted: EMPTY_OK, roster: [], department: [] });
     const json = await call();
     expect(json.empty_confirmed).toBe(true);
     expect(json.total_count).toBe(0);
+  });
+
+  it('department aggregate reports spend, everything else empty → not confirmed', async () => {
+    stubUpstreams({ primary: EMPTY_OK, unrestricted: EMPTY_OK, roster: [], department: [{ name: 'Department of Agriculture', amount: 5e6 }] });
+    const json = await call();
+    expect(json.empty_confirmed).toBe(false);
+    expect(json.total_count).toBeNull();
+  });
+
+  it('a 200 roster response without a results array is not a confirmed-empty roster', async () => {
+    stubUpstreams({ primary: EMPTY_OK, unrestricted: EMPTY_OK, roster: 'malformed', department: [] });
+    const json = await call();
+    expect(json.empty_confirmed).toBe(false);
+    expect(json.total_count).toBeNull();
   });
 });
