@@ -28,8 +28,14 @@ export function classifySessionFailure(status: number | null | undefined): Sessi
   return status === 401 || status === 403 ? 'rejected' : 'unavailable';
 }
 
-/** Outcome of exchanging the live Supabase session for an MI token on /app. */
-export type BootstrapOutcome = 'ok' | 'no-session' | 'rejected' | 'unavailable';
+/**
+ * Outcome of exchanging the live Supabase session for an MI token on /app. 'superseded' = a
+ * newer sign-in/out happened while it ran, so it wrote nothing and must change nothing.
+ */
+export type BootstrapOutcome = 'ok' | 'no-session' | 'rejected' | 'unavailable' | 'superseded';
+
+/** "Is the sign-in this bootstrap started under still the current one?" (generation + stored token). */
+export type BootstrapGuard = { ok: () => boolean };
 
 /**
  * What the shell does after a bootstrap that did not succeed.
@@ -43,7 +49,7 @@ export type BootstrapOutcome = 'ok' | 'no-session' | 'rejected' | 'unavailable';
  * A cached token for a DIFFERENT account is never used (identity comes from the live session).
  */
 export function decideBootstrapFailure(input: {
-  outcome: Exclude<BootstrapOutcome, 'ok'>;
+  outcome: Exclude<BootstrapOutcome, 'ok' | 'superseded'>;
   liveEmail: string | null | undefined;
   storedTokenEmail: string | null | undefined;
 }): 'clear' | 'use-cached' | 'keep-and-retry' {

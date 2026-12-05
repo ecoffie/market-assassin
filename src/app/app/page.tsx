@@ -31,6 +31,7 @@ import {
   BOOTSTRAP_RETRY_DELAYS_MS,
   classifySessionFailure,
   decideBootstrapFailure,
+  type BootstrapGuard,
   type BootstrapOutcome,
   type SessionFailure,
 } from '@/lib/app/session-outage';
@@ -199,6 +200,29 @@ function AppDashboard() {
   // recovery (and all learn its success/failure to retry). null when idle.
   const sessionRecoveryPromiseRef = useRef<Promise<boolean> | null>(null);
   const refreshAttemptedRef = useRef(false);
+  // Sign-in GENERATION. Bumped whenever credentials are established or dropped by the user
+  // (password sign-in, 2FA verify, a magic-link/OAuth sign-in event, sign-out). A bootstrap or an
+  // outage retry captures it when it starts and refuses to write OR clear storage once it has
+  // moved — a stale retry must never overwrite or wipe a newer sign-in (Codex P1, 2026-12-05).
+  const authGenerationRef = useRef(0);
+  // The pending outage-retry timer, so a new sign-in can cancel it outright.
+  const bootstrapRetryTimerRef = useRef<number | null>(null);
+  const bumpAuthGeneration = useCallback(() => {
+    authGenerationRef.current += 1;
+    if (bootstrapRetryTimerRef.current !== null) {
+      window.clearTimeout(bootstrapRetryTimerRef.current);
+      bootstrapRetryTimerRef.current = null;
+    }
+  }, []);
+  /** Snapshot of "who is signed in here" — still current only if nothing signed in/out since. */
+  const captureAuthGuard = useCallback((): BootstrapGuard => {
+    const gen = authGenerationRef.current;
+    const token = typeof window !== 'undefined' ? localStorage.getItem(MI_AUTH_TOKEN_KEY) : null;
+    return {
+      ok: () => authGenerationRef.current === gen
+        && (typeof window === 'undefined' || localStorage.getItem(MI_AUTH_TOKEN_KEY) === token),
+    };
+  }, []);
   const panelStartedAtRef = useRef<number>(Date.now());
   const sessionIdRef = useRef<string>(
     typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -318,8 +342,11 @@ function AppDashboard() {
               method: 'POST',
               headers: { 'x-mi-auth-token': token },
             });
-            if (!rf.ok) refreshFailure = classifySessionFailure(rf.status);
+            // An attempted refresh is 'unavailable' unless it explicitly rejects (401/403) or
+            // hands back a usable token — a 200 with no token proves nothing about the session.
+            refreshFailure = rf.ok ? 'unavailable' : classifySessionFailure(rf.status);
             const rfData = await rf.json().catch(() => null);
+            if (rf.ok && rfData?.success && rfData.sessionToken) refreshFailure = null;
             // Write only if storage still holds the token we refreshed (another tab may have
             // signed in/out meanwhile); otherwise leave the newer session alone.
             if (rf.ok && rfData?.success && rfData.sessionToken && localStorage.getItem(MI_AUTH_TOKEN_KEY) === token) {
@@ -486,7 +513,7 @@ function AppDashboard() {
   // callers must not sign the user out when sign-in was merely unreachable ('unavailable':
   // network error, 5xx, mindy-session's 503 auth_unavailable). Only 'no-session' / 'rejected'
   // (a definitive 401/403) clear stored auth.
-  const bootstrapFromSupabaseSession = useCallback(async (): Promise<BootstrapOutcome> => {
+  const bootstrapFromSupabaseSession = useCallback(async (guard?: BootstrapGuard): Promise<BootstrapOutcome> => {
     const supabase = getSupabase();
     if (!supabase) {
       console.warn('[Mindy bootstrap] Supabase client not configured');
@@ -531,9 +558,14 @@ function AppDashboard() {
       return res.ok ? 'unavailable' : classifySessionFailure(res.status);
     }
 
+    // Someone signed in/out while this mint was in flight: never overwrite their credentials.
+    if (guard && !guard.ok()) return 'superseded';
     localStorage.setItem(MI_AUTH_TOKEN_KEY, data.sessionToken);
     localStorage.setItem('mi_beta_authenticated_at', data.authenticatedAt || new Date().toISOString());
     localStorage.setItem('mi_beta_email', sessionEmail);
+    // Drop any earlier outage notice BEFORE loading the profile, so an error or notice that
+    // loadUserProfile sets is the one the user sees (Codex P2).
+    setAuthError(null);
     await loadUserProfile(sessionEmail);
     return 'ok';
   }, [loadUserProfile]);
@@ -636,6 +668,7 @@ function AppDashboard() {
   }, []);
 
   const handleSignOut = useCallback(async () => {
+    bumpAuthGeneration(); // a pending outage retry must not sign the user back in
     setAuthLoading(true);
     setAuthError(null);
     setAuthMessage(null);
@@ -666,7 +699,7 @@ function AppDashboard() {
         window.history.replaceState(null, '', '/app');
       }
     }
-  }, []);
+  }, [bumpAuthGeneration]);
 
 
   useEffect(() => {
@@ -835,6 +868,8 @@ function AppDashboard() {
         return;
       }
 
+      // A new sign-in: any pending outage retry from an earlier bootstrap is now stale.
+      bumpAuthGeneration();
       if (typeof window !== 'undefined') {
         localStorage.setItem(MI_AUTH_TOKEN_KEY, data.sessionToken);
         localStorage.setItem('mi_beta_authenticated_at', data.authenticatedAt);
@@ -848,7 +883,7 @@ function AppDashboard() {
     } finally {
       setAuthLoading(false);
     }
-  }, [loadUserProfile, returnToNextAfterSignIn]);
+  }, [loadUserProfile, returnToNextAfterSignIn, bumpAuthGeneration]);
 
   const requestMagicLinkSignIn = useCallback(async (userEmail: string) => {
     const normalizedEmail = userEmail.toLowerCase().trim();
@@ -959,6 +994,7 @@ function AppDashboard() {
         return;
       }
 
+      bumpAuthGeneration(); // new sign-in → stale outage retries must not touch it
       if (typeof window !== 'undefined') {
         localStorage.setItem(TWO_FACTOR_TOKEN_KEY, data.sessionToken);
         localStorage.setItem(MI_AUTH_TOKEN_KEY, data.sessionToken);
@@ -1152,15 +1188,28 @@ function AppDashboard() {
     // browser's MI token for the SAME account if there is one, else shows a non-destructive
     // notice and retries with backoff. Only 'no-session' / 'rejected' clear (as before).
     let cancelled = false;
-    const retryTimers: number[] = [];
-    let retryPending = false;
+    // What a successful (possibly retried) sign-in does next. The magic-link path also strips
+    // the #access_token hash and returns to its remembered destination — on a retry too (Codex P2).
+    type SignInContext = { fromMagicLink?: boolean };
+    const completeSignIn = (ctx: SignInContext) => {
+      if (!ctx.fromMagicLink || typeof window === 'undefined') return;
+      window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+      returnToNextAfterSignIn({ fromMagicLink: true });
+    };
+    // `guard` was captured when this bootstrap STARTED: if anyone signed in or out since, the
+    // outcome is stale and must neither clear storage nor load a profile.
     const settleBootstrap = async (
       outcome: BootstrapOutcome,
       liveEmail: string | null,
+      guard: BootstrapGuard,
+      ctx: SignInContext = {},
       attempt = 0,
     ): Promise<boolean> => {
-      if (cancelled) return false;
-      if (outcome === 'ok') { setAuthError(null); return true; }
+      if (cancelled || outcome === 'superseded') return false;
+      // 'ok' already passed the guard inside bootstrapFromSupabaseSession, right before it
+      // wrote — and that write changed the stored token, so the guard cannot be re-checked here.
+      if (outcome === 'ok') { completeSignIn(ctx); return true; }
+      if (!guard.ok()) return false;
       const storedTokenEmail = tokenEmail(localStorage.getItem(MI_AUTH_TOKEN_KEY));
       const action = decideBootstrapFailure({ outcome, liveEmail, storedTokenEmail });
       if (action === 'clear') {
@@ -1169,6 +1218,7 @@ function AppDashboard() {
         return false;
       }
       if (action === 'use-cached') {
+        setAuthError(null); // as with a fresh mint: a profile-load notice must be the one shown
         await loadUserProfile(liveEmail!);
         return true;
       }
@@ -1176,24 +1226,36 @@ function AppDashboard() {
       setAuthError(AUTH_UNAVAILABLE_MESSAGE);
       setIsLoading(false);
       const delay = BOOTSTRAP_RETRY_DELAYS_MS[attempt];
-      // One retry chain at a time (the hash sign-in path and the mount path can both land here).
-      if (delay !== undefined && !retryPending) {
-        retryPending = true;
-        retryTimers.push(window.setTimeout(async () => {
-          retryPending = false;
-          if (cancelled) return;
-          const next = await bootstrapFromSupabaseSession();
-          const ok = await settleBootstrap(next, liveEmail, attempt + 1);
-          if (ok && typeof window !== 'undefined' && window.location.hash.includes('access_token')) {
-            window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
-          }
-        }, delay));
+      // One retry chain at a time (the hash sign-in path and the mount path can both land
+      // here); a new sign-in cancels it via bumpAuthGeneration.
+      if (delay !== undefined && bootstrapRetryTimerRef.current === null) {
+        bootstrapRetryTimerRef.current = window.setTimeout(async () => {
+          bootstrapRetryTimerRef.current = null;
+          if (cancelled || !guard.ok()) return;
+          // A fresh guard for the retry itself: it must not write or clear if a sign-in
+          // lands while its mint is in flight.
+          const retryGuard = captureAuthGuard();
+          // Either path (mount or SIGNED_IN) may own the chain; an #access_token still in the
+          // URL means the magic-link landing has not completed, so finish it the same way.
+          const retryCtx: SignInContext = {
+            fromMagicLink: ctx.fromMagicLink || window.location.hash.includes('access_token'),
+          };
+          const next = await bootstrapFromSupabaseSession(retryGuard);
+          await settleBootstrap(next, liveEmail, retryGuard, retryCtx, attempt + 1);
+        }, delay);
       }
       return false;
     };
     const stopRetries = () => {
       cancelled = true;
-      retryTimers.forEach((t) => window.clearTimeout(t));
+      if (bootstrapRetryTimerRef.current !== null) {
+        window.clearTimeout(bootstrapRetryTimerRef.current);
+        bootstrapRetryTimerRef.current = null;
+      }
+    };
+    const guardedBootstrap = async (liveEmail: string | null, ctx: SignInContext = {}) => {
+      const guard = captureAuthGuard();
+      return settleBootstrap(await bootstrapFromSupabaseSession(guard), liveEmail, guard, ctx);
     };
 
     // IDENTITY SOURCE OF TRUTH: the live Supabase (OAuth) session — NEVER the
@@ -1217,7 +1279,7 @@ function AppDashboard() {
           url.searchParams.delete('email');
           window.history.replaceState(null, '', url.pathname + url.search);
         }
-        await settleBootstrap(await bootstrapFromSupabaseSession(), liveEmail);
+        await guardedBootstrap(liveEmail);
         return;
       }
 
@@ -1233,7 +1295,7 @@ function AppDashboard() {
 
       // No usable cache → bootstrap from the Supabase session. Covers the OAuth
       // sign-up → onboarding → /app flow (valid Supabase session, no MI token yet).
-      await settleBootstrap(await bootstrapFromSupabaseSession(), liveEmail);
+      await guardedBootstrap(liveEmail);
     })();
 
     const supabase = getSupabase();
@@ -1244,20 +1306,16 @@ function AppDashboard() {
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
       if ((event === 'SIGNED_IN' || event === 'INITIAL_SESSION') && session?.user?.email) {
-        const outcome = await bootstrapFromSupabaseSession();
-        if (outcome === 'ok' && typeof window !== 'undefined') {
-          setAuthError(null);
-          window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
-          returnToNextAfterSignIn({ fromMagicLink: true });
-        } else if (outcome !== 'ok') {
-          await settleBootstrap(outcome, session.user.email.toLowerCase().trim());
-        }
+        // A magic-link / OAuth sign-in event is a new sign-in: retire any pending retry, then
+        // take the same completion path whether it succeeds now or on a later retry.
+        bumpAuthGeneration();
+        await guardedBootstrap(session.user.email.toLowerCase().trim(), { fromMagicLink: true });
         subscription.unsubscribe();
       }
     });
 
     return () => { stopRetries(); subscription.unsubscribe(); };
-  }, [emailParamValue, loadUserProfile, bootstrapFromSupabaseSession, peekSupabaseSessionEmail, maybeRefreshMIToken, returnToNextAfterSignIn]);
+  }, [emailParamValue, loadUserProfile, bootstrapFromSupabaseSession, peekSupabaseSessionEmail, maybeRefreshMIToken, returnToNextAfterSignIn, bumpAuthGeneration, captureAuthGuard]);
 
   // Loading state
   if (isLoading) {

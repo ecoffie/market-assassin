@@ -53,7 +53,7 @@ vi.mock('@/components/app/track', () => ({ sendAppEngagement: () => {} }));
 vi.mock('@/lib/supabase/auth', () => ({ signInWithGoogle: async () => {}, signInWithMicrosoft: async () => {} }));
 
 // A live Supabase (OAuth) session for `live.email`, or none.
-const live = vi.hoisted(() => ({ email: null as string | null }));
+const live = vi.hoisted(() => ({ email: null as string | null, fireSignedIn: false }));
 vi.mock('@/lib/supabase/client', () => ({
   getSupabase: () => ({
     auth: {
@@ -61,7 +61,14 @@ vi.mock('@/lib/supabase/client', () => ({
         data: { session: live.email ? { access_token: 'sb-access', user: { email: live.email } } : null },
         error: null,
       }),
-      onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
+      // A magic-link landing: Supabase reports SIGNED_IN shortly after the listener attaches.
+      onAuthStateChange: (cb: (event: string, session: unknown) => void) => {
+        if (live.fireSignedIn && live.email) {
+          const email = live.email;
+          setTimeout(() => cb('SIGNED_IN', { access_token: 'sb-access', user: { email } }), 0);
+        }
+        return { data: { subscription: { unsubscribe() {} } } };
+      },
       signOut: async () => ({ error: null }),
     },
   }),
@@ -69,6 +76,7 @@ vi.mock('@/lib/supabase/client', () => ({
 
 import AppPage from './page';
 import { AUTH_UNAVAILABLE_MESSAGE, AUTH_UNAVAILABLE_RELOAD_MESSAGE } from '@/lib/app/session-outage';
+import { PENDING_NEXT_KEY, encodePendingNext } from '@/lib/mindy/sign-in-return';
 
 const EMAIL = 'person@example.test';
 /** An MI token whose (unverified) payload names `email` — what tokenEmail() decodes. */
@@ -96,8 +104,8 @@ function storeSession(fresh: boolean) {
   localStorage.setItem('mi_beta_authenticated_at', new Date(Date.now() - (fresh ? 60_000 : 20 * 3600_000)).toISOString());
 }
 
-async function mount() {
-  window.history.replaceState(null, '', '/app');
+async function mount(url = '/app') {
+  window.history.replaceState(null, '', url);
   nav.refresh();
   host = document.createElement('div');
   document.body.appendChild(host);
@@ -111,6 +119,7 @@ beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
   live.email = null;
+  live.fireSignedIn = false;
   fetchUrls = [];
   routes = {
     '/api/access/check': () => json(200, { success: true, tier: 'pro', needsOnboarding: false }),
@@ -254,5 +263,116 @@ describe('global 401 recovery (handleAppSessionExpired) during an outage', () =>
     expect(localStorage.getItem('mi_beta_auth_token')).toBeNull();
     expect($('panel')).toBeNull();
     expect(host.textContent).toMatch(/session expired/i);
+  });
+});
+
+const OTHER = 'other@example.test';
+const OTHER_TOKEN = miToken(OTHER);
+
+/** Password sign-in through the real form (the controlled inputs are read via FormData). */
+async function passwordSignIn(email: string) {
+  routes['/api/auth/mindy-login'] = () => json(200, { success: true, sessionToken: miToken(email), authenticatedAt: new Date().toISOString() });
+  const form = host.querySelector('input[name="password"]')!.closest('form') as HTMLFormElement;
+  const set = (el: HTMLInputElement, v: string) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, v);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  await act(async () => {
+    set(form.querySelector('input[name="email"]') as HTMLInputElement, email);
+    set(form.querySelector('input[name="password"]') as HTMLInputElement, 'pw');
+  });
+  await act(async () => { form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
+  await settle();
+}
+
+describe('a pending outage retry never touches a NEWER sign-in (Codex P1)', () => {
+  it('retry pending → password sign-in → timer fires: the retry is cancelled, new token intact', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    live.email = EMAIL;
+    routes['/api/auth/mindy-session'] = () => json(503, { success: false, error: 'auth_unavailable', retryable: true });
+    await mount();
+    expect(host.textContent).toContain(AUTH_UNAVAILABLE_MESSAGE);
+
+    await passwordSignIn(OTHER);
+    expect(localStorage.getItem('mi_beta_auth_token')).toBe(OTHER_TOKEN);
+    // Supabase now refuses the old session: a stale retry would CLEAR the new token.
+    routes['/api/auth/mindy-session'] = () => json(401, { success: false, error: 'Invalid or expired session' });
+    await act(async () => { await vi.advanceTimersByTimeAsync(130_000); });
+    await settle();
+    expect(calls('/api/auth/mindy-session')).toBe(1); // the retry never ran
+    expect(localStorage.getItem('mi_beta_auth_token')).toBe(OTHER_TOKEN);
+    expect($('panel')).not.toBeNull();
+  });
+
+  it.each([
+    ['a successful mint for the old account', () => okMint()],
+    ['a definitive 401', () => json(401, { success: false, error: 'x' })],
+  ])('retry IN FLIGHT when a password sign-in lands, then resolves with %s → new token intact', async (_l, late) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    live.email = EMAIL;
+    let release: (r: Response) => void = () => {};
+    let mints = 0;
+    routes['/api/auth/mindy-session'] = () => {
+      mints += 1;
+      if (mints === 1) return json(503, { success: false, error: 'auth_unavailable', retryable: true });
+      return new Promise<Response>((r) => { release = r; }) as unknown as Response;
+    };
+    await mount();
+    await act(async () => { await vi.advanceTimersByTimeAsync(5_100); }); // retry starts, mint hangs
+    expect(mints).toBe(2);
+
+    await passwordSignIn(OTHER);
+    expect(localStorage.getItem('mi_beta_auth_token')).toBe(OTHER_TOKEN);
+    await act(async () => { release(late()); });
+    await settle();
+    expect(localStorage.getItem('mi_beta_auth_token')).toBe(OTHER_TOKEN);
+    expect(localStorage.getItem('mi_beta_email')).toBe(OTHER);
+  });
+});
+
+describe('a mint that succeeds but whose profile load fails keeps the profile notice (Codex P2)', () => {
+  it('mint 200, access-check unreachable → the reload notice is shown, not wiped', async () => {
+    live.email = EMAIL;
+    routes['/api/access/check'] = 'throw';
+    await mount();
+    expect(calls('/api/auth/mindy-session')).toBe(1);
+    expect(host.textContent).toContain(AUTH_UNAVAILABLE_RELOAD_MESSAGE);
+  });
+});
+
+describe('a magic-link sign-in that recovers on retry completes like an immediate one (Codex P2)', () => {
+  it('first mint 503, retry 200 → hash stripped and the remembered destination consumed', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    live.email = EMAIL;
+    live.fireSignedIn = true;
+    localStorage.setItem(PENDING_NEXT_KEY, encodePendingNext('/learn/some-tutorial', Date.now()));
+    // Both the mount bootstrap and the SIGNED_IN handler mint during the outage.
+    let outage = true;
+    routes['/api/auth/mindy-session'] = () => (outage
+      ? json(503, { success: false, error: 'auth_unavailable', retryable: true })
+      : okMint());
+    await mount('/app#access_token=abc&type=magiclink');
+    expect(host.textContent).toContain(AUTH_UNAVAILABLE_MESSAGE);
+    expect(localStorage.getItem(PENDING_NEXT_KEY)).not.toBeNull();
+    expect(window.location.hash).toContain('access_token');
+
+    outage = false;
+    await act(async () => { await vi.advanceTimersByTimeAsync(5_100); });
+    await settle();
+    expect(window.location.hash).toBe('');
+    // returnToNextAfterSignIn({ fromMagicLink: true }) ran: it reads and removes the pending destination.
+    expect(localStorage.getItem(PENDING_NEXT_KEY)).toBeNull();
+  });
+});
+
+describe('access-check 401 + a refresh that returns 200 without a token (Codex P2)', () => {
+  it('is not a rejection: credentials kept, unreachable notice shown', async () => {
+    storeSession(true);
+    routes['/api/access/check'] = 401;
+    routes['/api/auth/refresh-mi-session'] = () => json(200, {});
+    await mount();
+    expect(localStorage.getItem('mi_beta_auth_token')).toBe(TOKEN);
+    expect(host.textContent).toContain(AUTH_UNAVAILABLE_RELOAD_MESSAGE);
+    expect(host.textContent).not.toMatch(/session expired/i);
   });
 });
