@@ -5,7 +5,9 @@
  *   npm run eval -- --suite ask-mindy-routing --compare            # vs evals/baselines/ask-mindy-routing.json
  *   npm run eval -- --suite ask-mindy-routing --record-baseline    # on main only: writes the baseline (date + SHA)
  *   npm run eval -- --suite ask-mindy --host <preview> --email <TEST account> --token <MI token> \
- *       --configs current,terra-low,luna-low,luna-medium [--runs 3] [--only r10:R1,comp:C3] [--budget-usd 10]
+ *       --configs current,terra-low,luna-low,luna-medium [--runs 3] [--only r10:R1,comp:C3] [--budget-usd 10] [--judge]
+ *   npm run eval -- --suite mcp-find-replay --snapshot old.json [--classification cls.json]   # db suites need .env.local
+ *   npm run eval -- --suite verify-oracles | recompete-parity
  *
  * --compare exits 1 on a BLOCKER regression (--strict: on any regression). With --configs, every config after the
  * first is compared with the first in strict mode (#2970: no regression on any scenario), plus the latency budget
@@ -43,10 +45,17 @@ const outDir = arg('out', join(tmpdir(), `eval-${name}-${new Date().toISOString(
 mkdirSync(outDir, { recursive: true });
 if (suite.kind === 'model' && !(budget > 0)) die('a model suite needs --budget-usd > 0');
 
+// Every --key value (or bare --flag = 'true') reaches the suite: --host/--email/--token for model suites,
+// --snapshot/--classification for mcp-find-replay, --judge for the Ask Mindy benchmark judge.
+const suiteArgs: Record<string, string | undefined> = {};
+argv.forEach((a, i) => { if (a.startsWith('--')) suiteArgs[a.slice(2)] = argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : 'true'; });
+suiteArgs.token ??= process.env.MI_AUTH_TOKEN;
+suiteArgs.bypass ??= process.env.VERCEL_PROTECTION_BYPASS;
+
 const spend = spendTracker(suite.kind, budget);
 const ctxFor = (config: string | null): SuiteContext => ({
   config, outDir, ...spend,
-  args: { host: arg('host'), email: arg('email'), token: arg('token', process.env.MI_AUTH_TOKEN), bypass: arg('bypass', process.env.VERCEL_PROTECTION_BYPASS), 'profile-trade': arg('profile-trade') },
+  args: suiteArgs,
 });
 
 // Frozen manifest before any case runs.
