@@ -32,6 +32,8 @@ beforeEach(() => {
       { category: 'Other Small Business', dollars: 6_500_000_000, pct: 0.25 },
       { category: 'Not a Small Business', dollars: 15_346_547_145.86, pct: 0.59 },
       { category: 'Asian American Owned Small Business', dollars: 450_000, pct: 0.00002 },
+      { category: 'Native American Owned Small Business', dollars: 0, pct: 0 },
+      { category: 'Other Minority Owned Small Business', dollars: null as unknown as number, pct: 0 },
     ],
   })));
   host = document.createElement('div');
@@ -53,5 +55,9 @@ describe('SbaMixSection money formatting', () => {
     expect(text).not.toMatch(/\d{6,}/); // no raw dollar figure anywhere
     expect(text).toContain('$15.3B'); // was "$15347M"
     expect(text).toContain('$450K'); // was "$0M"
+    // A genuine $0 stays $0; a missing amount is never shown as zero.
+    const items = Array.from(host.querySelectorAll('li')).map((li) => li.textContent || '');
+    expect(items.find((t) => t.startsWith('Native American'))).toMatch(/\$0$/);
+    expect(items.find((t) => t.startsWith('Other Minority'))).toMatch(/not reported$/);
   });
 });

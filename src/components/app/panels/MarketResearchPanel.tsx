@@ -21,7 +21,7 @@ import StartTrackingModal, { type TriageAgencyCard } from './triage/StartTrackin
 import { EntryAccessibilityCard } from './EntryAccessibilityCard';
 import { buildSaveResearchProfilePayload } from './market-research-profile-payload';
 import type { Agency, SimplifiedAcquisitionReport } from '@/types/federal-market-assassin';
-import { formatMindyCurrency } from '@/lib/mindy/formatters';
+import { formatMindyCurrency, formatReportedAmount } from '@/lib/mindy/formatters';
 import { getProductVendorHint } from '@/lib/lookup-intent';
 import { formatDodaacOffice } from '@/lib/gov-contacts/dodaac';
 import { alertStateFrom, profileSavedMessage, saveToProfileLabel, type AlertState } from '@/lib/alerts/alert-state-copy';
@@ -5286,7 +5286,7 @@ export function SbaMixSection({ agencyName }: { agencyName: string }) {
             </div>
             <div className="text-xs text-faint mt-1">
               of {(data.funding_department || agencyName).toLowerCase().replace(/(^|\s)\S/g, (s) => s.toUpperCase())}&apos;s
-              {' '}{formatMindyCurrency(data.total, '$0')} FY{data.fiscal_year} spend went to small businesses
+              {' '}{formatReportedAmount(data.total)} FY{data.fiscal_year} spend went to small businesses
             </div>
           </div>
 
@@ -5297,7 +5297,7 @@ export function SbaMixSection({ agencyName }: { agencyName: string }) {
                 key={c.category}
                 className={SBA_CATEGORY_COLORS[c.category] || 'bg-slate-600'}
                 style={{ width: `${(c.pct * 100).toFixed(2)}%` }}
-                title={`${c.category}: ${formatMindyCurrency(c.dollars)} (${(c.pct * 100).toFixed(1)}%)`}
+                title={`${c.category}: ${formatReportedAmount(c.dollars)} (${(c.pct * 100).toFixed(1)}%)`}
               />
             ))}
           </div>
@@ -5315,7 +5315,7 @@ export function SbaMixSection({ agencyName }: { agencyName: string }) {
                 </span>
                 <span className="shrink-0 text-muted tabular-nums">
                   {(c.pct * 100).toFixed(1)}%
-                  <span className="text-faint ml-2">{formatMindyCurrency(c.dollars)}</span>
+                  <span className="text-faint ml-2">{formatReportedAmount(c.dollars)}</span>
                 </span>
               </li>
             ))}
