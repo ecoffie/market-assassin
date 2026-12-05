@@ -1,0 +1,55 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { compareTopSpendingDesc, pickTopSpending } from './market-research-top-spending';
+
+type Row = { id: string; metric_top_spending: number | null; dod?: boolean };
+const r = (id: string, v: number | null, dod = false): Row => ({ id, metric_top_spending: v, dod });
+
+describe('Biggest Spender pick on the set-aside lens', () => {
+  it('a NAICS result with only office rows (all unknown) has NO winner, not the first row at $0', () => {
+    expect(pickTopSpending([r('ustranscom', null), r('dla-energy', null)])).toBeUndefined();
+  });
+
+  it('a verified $0 is not spend: no winner when nothing has measured positive spend', () => {
+    expect(pickTopSpending([r('office', null), r('rollup', 0)])).toBeUndefined();
+  });
+
+  it('unknown rows never tie with or beat a measured row', () => {
+    const rows = [r('office', null), r('rollup-zero', 0), r('coast-guard', 128_880.82), r('dla', 11_807_176.03)];
+    expect(pickTopSpending(rows)?.id).toBe('dla');
+  });
+
+  it('keyword searches (metric = grounded total) still rank on total', () => {
+    expect(pickTopSpending([r('a', 5_000), r('b', 9_000)])?.id).toBe('b');
+  });
+
+  it('eligibility filter (civilian_first) narrows the field', () => {
+    const rows = [r('dod', 9e9, true), r('civ', 1e6)];
+    expect(pickTopSpending(rows, (x) => !x.dod)?.id).toBe('civ');
+  });
+});
+
+describe('compareTopSpendingDesc', () => {
+  it('sorts measured values descending and unknown after every measured value (incl. $0)', () => {
+    const sorted = [r('u1', null), r('z', 0), r('big', 10), r('u2', null), r('mid', 5)].sort(compareTopSpendingDesc);
+    expect(sorted.map((x) => x.id)).toEqual(['big', 'mid', 'z', 'u1', 'u2']);
+  });
+});
+
+describe('wiring: unknown stays unknown in the ranking path', () => {
+  const strip = (s: string) => s.replace(/\/\/.*$/gm, '');
+  const panel = strip(readFileSync(join(__dirname, 'MarketResearchPanel.tsx'), 'utf8'));
+  const route = strip(readFileSync(join(__dirname, '../../../app/api/app/target-market-research/route.ts'), 'utf8'));
+
+  it('the route never coalesces metric_top_spending to 0', () => {
+    expect(route).not.toMatch(/metric_top_spending:[^\n]*\?\?\s*0/);
+    expect(route).not.toMatch(/metric_top_spending:[^\n]*\|\|\s*0/);
+  });
+
+  it('the panel ranks/picks the set-aside lens with the null-safe helpers', () => {
+    expect(panel).not.toMatch(/b\.metric_top_spending\s*-\s*a\.metric_top_spending/);
+    expect(panel).toMatch(/pickTopSpending\(rows\)/);
+    expect(panel).toMatch(/copy\.sort\(compareTopSpendingDesc\)/);
+  });
+});

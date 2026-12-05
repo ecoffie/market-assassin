@@ -20,6 +20,7 @@ import { NaicsAutocompleteInput } from '../../codes/NaicsAutocompleteInput';
 import StartTrackingModal, { type TriageAgencyCard } from './triage/StartTrackingModal';
 import { EntryAccessibilityCard } from './EntryAccessibilityCard';
 import { buildSaveResearchProfilePayload } from './market-research-profile-payload';
+import { compareTopSpendingDesc, pickTopSpending } from './market-research-top-spending';
 import type { Agency, SimplifiedAcquisitionReport } from '@/types/federal-market-assassin';
 import { formatMindyCurrency, formatReportedAmount } from '@/lib/mindy/formatters';
 import { getProductVendorHint } from '@/lib/lookup-intent';
@@ -4017,7 +4018,8 @@ interface AgencyTableRow {
   contractCount: number;
   satSpending: number;
   satContractCount: number;
-  metric_top_spending: number;
+  // null = set-aside not established (NAICS search, office row). Never rank/show as $0.
+  metric_top_spending: number | null;
   metric_top_total: number;       // For "Top Total $" sort lens
   metric_contracts: number;
   metric_easy_entry: number;
@@ -4550,7 +4552,7 @@ function AgencyTable({
         copy.sort((a, b) => b.metric_top_total - a.metric_top_total);
         break;
       case 'top_spending':
-        copy.sort((a, b) => b.metric_top_spending - a.metric_top_spending);
+        copy.sort(compareTopSpendingDesc);
         break;
       case 'civilian_first':
         // Civilians first, then DOD. Within each group, sort by
@@ -4561,7 +4563,7 @@ function AgencyTable({
           const aDod = isDodAgency(a) ? 1 : 0;
           const bDod = isDodAgency(b) ? 1 : 0;
           if (aDod !== bDod) return aDod - bDod;  // civilians (0) come before DOD (1)
-          return b.metric_top_spending - a.metric_top_spending;
+          return compareTopSpendingDesc(a, b);
         });
         break;
       case 'easy_entry':
@@ -4703,15 +4705,19 @@ function AgencyTable({
   const quickPicks = useMemo(() => {
     const pickBy = (lens: SortLens, mode: 'high' | 'low' = 'high'): AgencyTableRow | undefined => {
       if (rows.length === 0) return undefined;
+      // Set-aside lenses: only rows with MEASURED, positive spend can win. Unknown
+      // (null) is excluded rather than ranked as $0, and when nothing has measured
+      // spend there is no winner (the card shows "—"). Keyword searches carry the
+      // keyword-grounded TOTAL in metric_top_spending, so they still rank on total.
+      if (lens === 'top_spending') return pickTopSpending(rows);
+      // civilian_first: top civilian agency; DoD only when no civilian has spend.
+      if (lens === 'civilian_first') {
+        return pickTopSpending(rows, (r) => !isDodAgency(r)) ?? pickTopSpending(rows);
+      }
       const copy = [...rows];
       const metric = (r: AgencyTableRow): number => {
         switch (lens) {
           case 'top_total':      return r.metric_top_total;
-          case 'top_spending':   return r.metric_top_spending;
-          // civilian_first ranks DOD lower by giving them a
-          // negative spend signal — quick-pick still picks the
-          // top civilian agency.
-          case 'civilian_first': return isDodAgency(r) ? -1 : r.metric_top_spending;
           // easy_entry now sorts by SBA Goaling SB% per parent agency.
           // metric_easy_entry on the row is the legacy SAT-based score,
           // which is still useful as a tie-breaker but no longer the
@@ -4720,6 +4726,7 @@ function AgencyTable({
           // main table sort uses sbShareFor() instead.
           case 'easy_entry':     return r.metric_easy_entry;
           case 'contracts':      return r.metric_contracts;
+          default:               return r.metric_top_total;
         }
       };
       copy.sort((a, b) => mode === 'high' ? metric(b) - metric(a) : metric(a) - metric(b));
@@ -4856,7 +4863,11 @@ function AgencyTable({
           title="BIGGEST SPENDER"
           winner={quickPicks.biggest_spender}
           metricLabel="Spend"
-          metricValue={quickPicks.biggest_spender ? formatRowCurrency(quickPicks.biggest_spender.metric_top_spending) : '—'}
+          metricValue={quickPicks.biggest_spender
+            ? formatRowCurrency(quickPick.biggest_spender === 'top_total'
+              ? quickPicks.biggest_spender.metric_top_total
+              : quickPicks.biggest_spender.metric_top_spending)
+            : '—'}
           selectedLens={quickPick.biggest_spender}
           onLensChange={(lens) => setQuickPick(prev => ({ ...prev, biggest_spender: lens }))}
           rule="Highest tracked spending in your NAICS"

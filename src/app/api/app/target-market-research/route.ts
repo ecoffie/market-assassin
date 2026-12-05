@@ -252,7 +252,8 @@ interface TargetMarketResearchRow {
 
   // Pre-computed sort metrics. Each is a number 0..∞ so the UI
   // can just sort DESC on whichever the user picked.
-  metric_top_spending: number;     // = setAsideSpending
+  /** = setAsideSpending for NAICS searches (null = not established); keyword-grounded total for keyword searches. */
+  metric_top_spending: number | null;
   metric_top_total: number;        // = totalSpending — surfaces market giants like USACE
   metric_contracts: number;        // = contractCount
   metric_easy_entry: number;       // satContractCount / max(contractCount,1)
@@ -1283,9 +1284,10 @@ export async function POST(request: NextRequest) {
         satContractCount: a.satContractCount || 0,
 
         // Pre-computed sort metrics. Higher is better for all of them.
-        // Set-Aside lens sort = the resolved set-aside (unknown sorts last), never the
+        // Set-Aside lens sort = the resolved set-aside (null = unknown; the client sorts it
+        // last and never crowns it Biggest Spender), never the
         // find-agencies sample (unfiltered FPDS obligations on DoD office rows).
-        metric_top_spending: keywordGrounded ? accurateTotal : (resolvedSetAside ?? 0),
+        metric_top_spending: keywordGrounded ? accurateTotal : resolvedSetAside,
         metric_top_total,
         metric_contracts: a.contractCount || 0,
         // Easy Entry score combines SAT ratio (% of contracts under
@@ -1420,7 +1422,7 @@ export async function POST(request: NextRequest) {
         satContractCount: 0,
         // Set-Aside lens sort: real set-aside $ for NAICS searches now that we have
         // it; keyword searches still rank on the keyword-grounded total.
-        metric_top_spending: keywordGrounded ? amount : (setAsideSpending ?? 0),
+        metric_top_spending: keywordGrounded ? amount : setAsideSpending,
         metric_top_total: amount,
         metric_contracts: 0,
         // Easy-Entry magnitude: SAT $ scaled by the SAT ratio (replaces the
