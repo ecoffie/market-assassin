@@ -175,6 +175,12 @@ describe('ask-mindy model suite', () => {
       next = () => turn({ usage: usage('luna-low'), evidence: [{ tool: 'lookup_solicitation', status: 'ok' }] });
       expect(await suite.runCase(c, ctx())).toMatchObject({ pass: true, score: 2, max: 2 });
     });
+    it('a fallback answer fails the case even with a perfect trajectory', async () => {
+      const c = suite.cases().find((x) => x.id === 'traj:known-id-goes-to-lookup')!;
+      next = () => turn({ usage: usage('luna-low', { fallback: true, model: 'gpt-4o-mini' }), evidence: [{ tool: 'lookup_solicitation', status: 'ok' }] });
+      const o = await suite.runCase(c, ctx());
+      expect(o).toMatchObject({ pass: false, failures: ['answered by fallback gpt-4o-mini'] });
+    });
   });
 });
 
