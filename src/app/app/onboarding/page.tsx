@@ -467,6 +467,17 @@ export default function OnboardingPage() {
     checkAuth();
   }, [router]);
 
+  // Onboarding saves are ACCOUNT-level: they set up the signed-in user's own
+  // profile. getMIApiHeaders also forwards Coach Mode's x-active-workspace, and
+  // the profile route honors it — so a coach with a client still active would
+  // write this wizard onto the CLIENT's settings row. Strip it here (Codex
+  // review of #3010, 2026-12-05).
+  const accountSaveHeaders = (init: HeadersInit) => {
+    const h = getMIApiHeaders(email, init);
+    h.delete('x-active-workspace');
+    return h;
+  };
+
   // Mint + store the MI auth token before leaving onboarding. OAuth users arrive
   // here with a Supabase session but NO MI token; without this they land in the
   // app "logged in" yet every 2FA-gated route fails ("Invalid two-factor
@@ -714,7 +725,7 @@ export default function OnboardingPage() {
       }
       const res = await fetch('/api/mindy/profile', {
         method: 'POST',
-        headers: getMIApiHeaders(email, { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` }),
+        headers: accountSaveHeaders({ 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` }),
         body: JSON.stringify({
           email,
           businessDescription: autoText.trim() || null,
@@ -1031,7 +1042,7 @@ export default function OnboardingPage() {
       await ensureMIToken();
       const res = await fetch('/api/mindy/profile', {
         method: 'POST',
-        headers: getMIApiHeaders(email, {
+        headers: accountSaveHeaders({
           'Content-Type': 'application/json',
           Authorization: `Bearer ${accessToken}`,
         }),
@@ -1077,8 +1088,8 @@ export default function OnboardingPage() {
       // ITEM 4: this is the MANUAL-mode finish — a THIRD completion exit alongside the
       // auto-mode one. It carried the same hardcoded /app, so fixing only the other two
       // would have left one path still ending in the legacy product. Explicit safe `next`
-      // wins; otherwise the Maps front door.
-      await ensureMIToken();
+      // wins; otherwise the Maps front door. (The MI token was already minted just
+      // before the save above — no second mindy-session round trip.)
       setFinishTo(safeNext(
         new URLSearchParams(window.location.search).get('next'),
         `${MAPS_HOME_PATH}?onboarded=1`,
