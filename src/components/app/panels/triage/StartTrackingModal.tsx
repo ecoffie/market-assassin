@@ -44,7 +44,7 @@ export interface TriageAgencyCard {
   officeId?: string;
   location?: string;
   totalSpending?: number;
-  setAsideSpending?: number;
+  setAsideSpending?: number | null;
   contractCount?: number;
   satRatio?: number;
   satContractCount?: number;
@@ -77,7 +77,7 @@ export function triageCardTitle(card: TriageAgencyCard): string {
     .find(Boolean) || 'Unnamed office';
 }
 
-function formatMoney(n: number | undefined): string {
+function formatMoney(n: number | null | undefined): string {
   if (!n || n <= 0) return '—';
   if (n >= 1_000_000_000) return `$${(n / 1_000_000_000).toFixed(1)}B`;
   if (n >= 1_000_000) return `$${(n / 1_000_000).toFixed(1)}M`;

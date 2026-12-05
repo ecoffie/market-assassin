@@ -4010,7 +4010,9 @@ interface AgencyTableRow {
   parentAgency: string;
   officeId: string;
   location: string;
-  setAsideSpending: number;
+  // null = not established for this row (office rows have no authoritative
+  // per-office set-aside source). Renders "—", never $0.
+  setAsideSpending: number | null;
   totalSpending: number;          // All contracts (no set-aside filter)
   contractCount: number;
   satSpending: number;
@@ -4086,7 +4088,9 @@ function isDodAgency(row: AgencyTableRow): boolean {
   return DOD_AGENCY_PATTERNS.some(p => haystack.includes(p));
 }
 
-function formatRowCurrency(amount: number): string {
+function formatRowCurrency(amount: number | null | undefined): string {
+  // Unknown is not zero (Bug Prevention Rule #11).
+  if (amount === null || amount === undefined || !Number.isFinite(amount)) return '—';
   if (amount >= 1_000_000_000) return `$${(amount / 1_000_000_000).toFixed(1)}B`;
   if (amount >= 1_000_000) return `$${(amount / 1_000_000).toFixed(1)}M`;
   if (amount >= 1_000) return `$${(amount / 1_000).toFixed(0)}K`;
@@ -4993,7 +4997,7 @@ function AgencyTable({
                 <th className="text-right px-4 py-2 font-medium">Contracts</th>
                 <th
                   className="text-right px-4 py-2 font-medium"
-                  title="% of this agency's FY23 contracting that went to small businesses. Source: SBA Small Business Goaling Report."
+                  title="% of the PARENT DEPARTMENT's FY23 contracting that went to small businesses (department-level, not this office). Source: SBA Small Business Goaling Report."
                 >% SB</th>
                 <th className="text-right px-4 py-2 font-medium">Open Opps</th>
                 <th className="text-right px-4 py-2 font-medium">Events</th>
@@ -5408,7 +5412,9 @@ function AgencyDrawer({
               label="Set-Aside Spending"
               value={formatRowCurrency(row.setAsideSpending)}
               tone="emerald"
-              hint="Filtered to contracts matching your business type"
+              hint={row.setAsideSpending === null
+                ? 'Not established for this office — set-aside $ is measured at the agency level'
+                : 'Filtered to contracts matching your business type'}
             />
             <DrawerStat
               label="Total Contracts"

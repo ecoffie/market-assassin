@@ -1,0 +1,55 @@
+/**
+ * Set-Aside $ for one Target Market Research row — or `null` when it was never
+ * established. `null` renders as "—"; it must never be coerced to `$0`
+ * (CLAUDE.md Bug Prevention Rule #11: unknown is not zero).
+ *
+ * WHY THIS EXISTS (measured 2026-12-05, NAICS 484230/484220/484110):
+ * 88 of 108 rows reported Set-Aside $0. Every OFFICE-level row was zeroed by
+ * `isSpecificSetAside`, which tested `Boolean(veteranStatus)` — and the panel's
+ * form default is the literal string "Not Applicable", which is truthy. So the
+ * general Small Business search was treated as a narrow socioeconomic search and
+ * every office fell to the "0 when the category pass has no entry" branch. The
+ * Free view (first 10 rows, all DoD/Army offices) therefore showed $0 on every row.
+ *
+ * Simply un-zeroing those rows would be worse: the office-level number from
+ * find-agencies is not a set-aside figure for most offices —
+ *   - FPDS-replacement DoD office rows carry raw `obligatedAmount` (no set-aside
+ *     filter at all — `mapFPDSToAgencies`),
+ *   - static-expanded DoD commands are a weighted split of a parent figure
+ *     (`expandGenericDoDAgency`),
+ *   - sampled office rows can come from a pass find-agencies BROADENED past the
+ *     set-aside filter ("Removing set-aside restrictions entirely").
+ * There is no per-office authoritative set-aside source in this route, so an
+ * office row's set-aside is NOT ESTABLISHED.
+ *
+ * Rollup rows use the authoritative spending_by_category set-aside pass
+ * (server-filtered by the set-aside codes). An absent key there is a genuine 0
+ * only when (a) the pass actually ran and succeeded, (b) its response was not
+ * truncated at the page limit, and (c) the row's key is itself a sub-agency key
+ * from that same category (the `cat:` anchored rows). A department-level row
+ * whose name is not a sub-agency key cannot be proven absent, so it is unknown.
+ */
+export interface TmrSetAsideInput {
+  /** The row names a specific contracting office (not a sub-agency/department rollup). */
+  isOfficeLevel: boolean;
+  /** The row's own total (a subset can never exceed the whole). */
+  totalSpending: number;
+  /** Value from the set-aside category pass for this row's key; 0/undefined = no entry. */
+  categorySetAside: number | undefined;
+  /** The set-aside category pass ran and returned HTTP 200. */
+  passEstablished: boolean;
+  /** The pass returned fewer rows than its page limit, so absence is meaningful. */
+  passComplete: boolean;
+  /** The row's key comes from the same awarding_subagency category (absence can mean 0). */
+  keyIsCategoryKey: boolean;
+}
+
+export function resolveTmrSetAside(input: TmrSetAsideInput): number | null {
+  if (input.isOfficeLevel) return null;
+  if (!input.passEstablished) return null;
+  const v = input.categorySetAside || 0;
+  if (v > 0) {
+    return input.totalSpending > 0 ? Math.min(input.totalSpending, v) : v;
+  }
+  return input.passComplete && input.keyIsCategoryKey ? 0 : null;
+}

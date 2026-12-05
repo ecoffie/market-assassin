@@ -66,6 +66,7 @@ import { dodaacCodesForAgency } from '@/lib/gov-contacts/dodaac-directory';
 import { normalizeAgencyKey } from '@/lib/gov-contacts/agency-key';
 import { observeProGateIdentity } from '@/lib/auth-observability';
 import { shadowEntitlement } from '@/lib/entitlements/shadow';
+import { resolveTmrSetAside } from '@/lib/market/tmr-set-aside';
 
 const FREE_TIER_ROW_LIMIT = 10;
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -242,7 +243,8 @@ interface TargetMarketResearchRow {
   location: string;
 
   // USASpending money signals
-  setAsideSpending: number;
+  /** null = not established for this row (render "—", never $0). */
+  setAsideSpending: number | null;
   totalSpending: number;           // ALL contracts (no set-aside filter)
   contractCount: number;
   satSpending: number;
@@ -500,7 +502,11 @@ export async function POST(request: NextRequest) {
     // stored ranking_mode=naics for those phrases must recompute.
     // sv10 = Phase 0 window/question labels on keyword_coverage (1-FY description
     // match ≠ MARKET_SPEND_WINDOW 3-FY market size).
-    const SPEND_SCHEMA_VERSION = 'sv10';
+    // sv11 = Set-Aside $ is now null ("—") where it was never established instead of
+    // a fabricated $0. Every office row had been zeroed (veteranStatus "Not
+    // Applicable" was read as a specific set-aside); sv10 rows carry those zeros, and
+    // the Free view (first 10 rows = DoD/Army offices) showed $0 on every row.
+    const SPEND_SCHEMA_VERSION = 'sv11';
     // Stable cache token. KEYWORD searches key on the normalized phrase — the
     // derived NAICS coverage set can drift run-to-run (keywordCoverage re-queries
     // live), so keying on it would miss every repeat and recompute different
@@ -696,6 +702,12 @@ export async function POST(request: NextRequest) {
     // normalizeAgencyKey(name).
     const setAsideCatByKey: Record<string, number> = {};
     const satCatByKey: Record<string, number> = {};
+    // Whether the set-aside category pass actually ran + succeeded, and whether its
+    // response was complete (fewer rows than the page limit). Without these, a
+    // failed or truncated pass was indistinguishable from "this agency has $0
+    // set-aside" — see resolveTmrSetAside (unknown is never zero).
+    let setAsidePassEstablished = false;
+    let setAsidePassComplete = false;
     // Authoritative market total from spending_by_category at the DEPARTMENT level
     // (awarding_agency). Departments don't overlap, so summing them gives the true
     // market size WITHOUT the double-count you'd get summing sampled award rows.
@@ -807,12 +819,16 @@ export async function POST(request: NextRequest) {
             if (!res.ok) return;
             const json = await res.json();
             const results = (json.results || []) as Array<{ name: string; amount: number }>;
+            if (key === 'setAside') {
+              setAsidePassEstablished = true;
+              setAsidePassComplete = results.length < 100;
+            }
             const target = key === 'setAside' ? setAsideCatByKey : satCatByKey;
             for (const r of results) {
               const k = normalizeAgencyKey(r.name || '');
               if (k) target[k] = Math.max(target[k] || 0, r.amount || 0);
             }
-          } catch { /* best-effort; column falls back to 0 */ }
+          } catch { /* best-effort; set-aside column becomes unknown (null), never 0 */ }
         }));
       }
     } catch (catErr) {
@@ -1079,21 +1095,14 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // A SPECIFIC socioeconomic/veteran set-aside was requested (not the general
-    // "Small Business" default). This matters for the Set-Aside $ column below:
-    // find-agencies BROADENS the award set when a narrow set-aside returns too few
-    // agencies (relaxes to all-SB, then to no-set-aside — see find-agencies
-    // ~L813-852), so a.setAsideSpending on that pass is NOT the requested set-aside
-    // figure — it's the broadened total (WOSB read $4.2B at CMS when true WOSB is
-    // <$120M nationwide). USASpending's per-award 'Set-Aside Type' field is
-    // unreliable (comes back blank even on filtered queries), so we can't re-filter
-    // the sample client-side. The ONLY trustworthy set-aside $ for a specific type
-    // is the authoritative spending_by_category set-aside pass (setAsideCatByKey),
-    // which filters server-side by the codes. So for a specific set-aside we use
-    // that figure and 0 when the category pass has no entry — never the broadened
-    // find-agencies fallback. (Bug found by verify:data harness, Jul 9 2026.)
-    const isSpecificSetAside =
-      effectiveBusinessType !== 'Small Business' || Boolean((veteranStatus || '').trim());
+    // (Removed `isSpecificSetAside`, 2026-12-05.) It tested Boolean(veteranStatus),
+    // and the panel's default veteranStatus is the truthy string "Not Applicable",
+    // so EVERY general Small Business search was treated as a specific set-aside and
+    // every office row's Set-Aside $ was forced to 0. The broadened-sample concern it
+    // guarded (find-agencies relaxing the set-aside filter — WOSB reading $4.2B at
+    // CMS, Jul 9) now applies to ALL office rows, so resolveTmrSetAside never uses
+    // the find-agencies sampled figure at all: office rows are null (not
+    // established), rollup rows use only the authoritative category pass.
 
     // Preload shared sourced intelligence counts (living GAO first, legacy fallback).
     // One read per unique lookup key — not a per-row query inside the map.
@@ -1236,11 +1245,21 @@ export async function POST(request: NextRequest) {
       // "Small Business" default the sampled fallback is fine (it wasn't broadened
       // past small-business). This is what fixes WOSB reading ~$13.6B when the true
       // figure is <$120M.
-      const setAsideFallback = isSpecificSetAside ? 0 : (a.setAsideSpending || 0);
-      const resolvedSetAside = Math.min(
+      //
+      // 2026-12-05: the sampled fallback is gone for every row. An office row has no
+      // authoritative per-office set-aside source (FPDS rows carry unfiltered
+      // obligations, static-expanded commands are a weighted split, sampled rows may
+      // be broadened) so it is NULL = "—", not $0. See resolveTmrSetAside.
+      const resolvedSetAside = resolveTmrSetAside({
+        isOfficeLevel,
         totalSpending,
-        (!isOfficeLevel && accurateSetAside > 0) ? accurateSetAside : setAsideFallback,
-      );
+        categorySetAside: accurateSetAside,
+        passEstablished: setAsidePassEstablished,
+        passComplete: setAsidePassComplete,
+        // A findAgencies row's key may be a department name that never appears as an
+        // awarding_subagency key, so its absence there proves nothing.
+        keyIsCategoryKey: false,
+      });
       // Keyword searches: ONLY USAspending category totals for this keyword — never
       // the NAICS-sample setAsideSpending (Eric: DOE $2B / NASA $6B on Set-Aside lens
       // while real keyword "excel" has DoD ~$380M, DOE ~$20M per spending_by_category).
@@ -1264,7 +1283,9 @@ export async function POST(request: NextRequest) {
         satContractCount: a.satContractCount || 0,
 
         // Pre-computed sort metrics. Higher is better for all of them.
-        metric_top_spending: keywordGrounded ? accurateTotal : (a.setAsideSpending || 0),
+        // Set-Aside lens sort = the resolved set-aside (unknown sorts last), never the
+        // find-agencies sample (unfiltered FPDS obligations on DoD office rows).
+        metric_top_spending: keywordGrounded ? accurateTotal : (resolvedSetAside ?? 0),
         metric_top_total,
         metric_contracts: a.contractCount || 0,
         // Easy Entry score combines SAT ratio (% of contracts under
@@ -1370,7 +1391,14 @@ export async function POST(request: NextRequest) {
         : (sb ? { name: sb.name, email: sb.email, phone: sb.phone, address: sb.address } : null);
 
       // Authoritative dollar columns from the extra category passes (deterministic).
-      const setAsideSpending = setAsideCatByKey[key] || 0;
+      const setAsideSpending = resolveTmrSetAside({
+        isOfficeLevel: false,
+        totalSpending: amount,
+        categorySetAside: setAsideCatByKey[key],
+        passEstablished: setAsidePassEstablished,
+        passComplete: setAsidePassComplete,
+        keyIsCategoryKey: true, // `key` IS an awarding_subagency key
+      });
       const satSpending = satCatByKey[key] || 0;
       // Dollar-based SAT ratio (sample-free): share of this buyer's spend that's
       // under the SAT threshold. Stands in for the count-based ratio the sampled
@@ -1392,7 +1420,7 @@ export async function POST(request: NextRequest) {
         satContractCount: 0,
         // Set-Aside lens sort: real set-aside $ for NAICS searches now that we have
         // it; keyword searches still rank on the keyword-grounded total.
-        metric_top_spending: keywordGrounded ? amount : setAsideSpending,
+        metric_top_spending: keywordGrounded ? amount : (setAsideSpending ?? 0),
         metric_top_total: amount,
         metric_contracts: 0,
         // Easy-Entry magnitude: SAT $ scaled by the SAT ratio (replaces the
