@@ -45,6 +45,14 @@ describe('find-agencies — empty is only confirmed when USAspending answered', 
     expect(json.upstream_failed).toBe(true);
   });
 
+  it('a 200 without a results array is not an answer → upstream_failed: true', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () =>
+      new Response(JSON.stringify({ results: null }), { status: 200, headers: { 'content-type': 'application/json' } })));
+    const json = await (await call(BODY)).json();
+    expect(json.agencies ?? []).toEqual([]);
+    expect(json.upstream_failed).toBe(true);
+  });
+
   it('USAspending answering with no awards → a confirmed empty (upstream_failed: false)', async () => {
     vi.stubGlobal('fetch', vi.fn(async () =>
       new Response(JSON.stringify({ results: [] }), { status: 200, headers: { 'content-type': 'application/json' } })));

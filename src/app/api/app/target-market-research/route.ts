@@ -56,7 +56,7 @@ import { getPrimesByAgency } from '@/lib/utils/prime-contractors';
 import { getEnhancedAgencyInfo, getAllCommands } from '@/lib/utils/command-info';
 import { keywordCoverage, CoverageDeadlineError, KeywordCoverageNotEstablishedError, deriveCoverageKeywords, buildSearchKeywords, buildMarketFilter, marketFilterToUsaspending } from '@/lib/market/keyword-coverage';
 import { internalBaseUrl } from '@/lib/utils/internal-base-url';
-import { unconfirmedEmptyResponse } from '@/lib/market/find-agencies-outcome';
+import { isConfirmedEmpty, unconfirmedEmptyResponse } from '@/lib/market/find-agencies-outcome';
 import { MARKET_SPEND_WINDOW, MARKET_SPEND_WINDOW_LABEL, setAsideMap, veteranMap } from '@/lib/utils/usaspending-helpers';
 import { SIMPLIFIED_ACQUISITION_THRESHOLD } from '@/lib/utils/agency-priority';
 
@@ -688,8 +688,11 @@ export async function POST(request: NextRequest) {
           : undefined,
         naicsValidationError: findData.naicsValidationError,
         suggestedNaicsCodes: findData.suggestedNaicsCodes,
+        // The panel shows a settled ZERO only on this explicit outcome — never by
+        // matching the error text.
+        empty_confirmed: isConfirmedEmpty(findData),
         agencies: [],
-        total_count: 0,
+        total_count: isConfirmedEmpty(findData) ? 0 : null,
       });
     }
 

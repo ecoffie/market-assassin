@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { unconfirmedEmptyResponse } from './find-agencies-outcome';
+import { isConfirmedEmpty, unconfirmedEmptyResponse, UNCONFIRMED_EMPTY_MESSAGE } from './find-agencies-outcome';
 
 describe('unconfirmedEmptyResponse — 0 only for confirmed emptiness', () => {
   it('an empty result with an errored upstream is a failure, not "No matching agencies"', () => {
@@ -17,5 +17,18 @@ describe('unconfirmedEmptyResponse — 0 only for confirmed emptiness', () => {
   it('rows, or an explicit find-agencies failure, are not touched', () => {
     expect(unconfirmedEmptyResponse({ success: true, agencies: [{}], upstream_failed: true })).toBeNull();
     expect(unconfirmedEmptyResponse({ success: false, upstream_failed: true })).toBeNull();
+  });
+});
+
+describe('isConfirmedEmpty — needs an explicit all-answered flag', () => {
+  it('only success + empty + upstream_failed === false confirms', () => {
+    expect(isConfirmedEmpty({ success: true, agencies: [], upstream_failed: false })).toBe(true);
+    expect(isConfirmedEmpty({ success: true, agencies: [] })).toBe(false); // missing flag is not confirmation
+    expect(isConfirmedEmpty({ success: true, agencies: [], upstream_failed: true })).toBe(false);
+    expect(isConfirmedEmpty({ success: false, agencies: [] })).toBe(false);
+    expect(isConfirmedEmpty({ success: true, agencies: [{}], upstream_failed: false })).toBe(false);
+  });
+  it('the outage message cannot read as an empty market', () => {
+    expect(UNCONFIRMED_EMPTY_MESSAGE).not.toMatch(/no matching agencies|no agencies/i);
   });
 });

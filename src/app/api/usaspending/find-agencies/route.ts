@@ -477,12 +477,11 @@ export async function POST(request: NextRequest) {
           if (!response.ok) { upstreamFetchFailures += 1; break; }
           const data = await response.json();
 
-          if (data?.results) {
-            results.push(...data.results);
-            if (data.results.length < limit) break;
-          } else {
-            break;
-          }
+          // A 200 without a results ARRAY is not an answer: count it as a failure so
+          // an empty outcome is never reported as confirmed. A real [] is valid empty.
+          if (!Array.isArray(data?.results)) { upstreamFetchFailures += 1; break; }
+          results.push(...data.results);
+          if (data.results.length < limit) break;
 
           if (page < maxPgs) {
             await new Promise(resolve => setTimeout(resolve, 50));
@@ -650,12 +649,11 @@ export async function POST(request: NextRequest) {
           if (!response.ok) { upstreamFetchFailures += 1; break; }
           const data = await response.json();
 
-          if (data && data.results) {
-            results.push(...data.results);
-            if (data.results.length < fetchLimit) break;
-          } else {
-            break;
-          }
+          // A 200 without a results ARRAY is not an answer: count it as a failure so
+          // an empty outcome is never reported as confirmed. A real [] is valid empty.
+          if (!Array.isArray(data?.results)) { upstreamFetchFailures += 1; break; }
+          results.push(...data.results);
+          if (data.results.length < fetchLimit) break;
 
           if (page < maxPagesToFetch) {
             await new Promise(resolve => setTimeout(resolve, 100));

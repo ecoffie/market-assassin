@@ -4390,6 +4390,10 @@ export function AgencyTable({
     const requestKey = reportersRef.current.searchKey;
     setLoading(true);
     setFetchStatus('loading');
+    // Report the start WITH this request's key even when status was already
+    // 'loading' (a search change mid-flight does not re-run the status effect), so
+    // the parent never keeps the previous search's outcome.
+    reportersRef.current.onStatusChange?.('loading', requestKey);
     setError(null);
     setNaicsSuggestions([]);
 
@@ -4436,9 +4440,10 @@ export function AgencyTable({
             // upstream_error carries a readable message; show it, not the token.
             setError(data?.message || data?.error || 'Could not load research data');
           }
-          // "No matching agencies" is a real, settled zero (rendered as the calm
-          // broaden-filters state below); everything else is a failure = unknown.
-          setFetchStatus(/no matching agencies|no agencies/i.test(String(data?.error || '')) ? 'ok' : 'error');
+          // Only the server's explicit confirmed-empty outcome is a settled zero
+          // (rendered as the calm broaden-filters state below); everything else,
+          // including an upstream outage, is a failure = unknown.
+          setFetchStatus(data?.empty_confirmed === true ? 'ok' : 'error');
           setRows([]);
           onRowsChange?.([], requestKey);
           return;
@@ -4934,7 +4939,10 @@ export function AgencyTable({
   // failure — show it as a calm "broaden your filters" state, not an alarming red
   // banner that contradicts the FPDS leaderboard above (Eric, Jun 23). A genuine
   // server/validation error (with replacement code suggestions) still shows red.
-  const isEmptyResult = !!error && !naicsSuggestions.length && /no matching agencies|no agencies/i.test(error);
+  // Decided by the response OUTCOME (fetchStatus 'ok' with an error = confirmed
+  // empty), never by matching the copy: an outage message must not render as
+  // "change your filters".
+  const isEmptyResult = !!error && !naicsSuggestions.length && fetchStatus === 'ok';
   if (isEmptyResult) {
     return (
       <section className="rounded-xl border border-surface bg-ground/40 p-5 text-sm text-muted">

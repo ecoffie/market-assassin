@@ -13,8 +13,19 @@ export interface FindAgenciesEmptinessInput {
   upstream_failed?: boolean;
 }
 
+// Worded so it cannot read as an empty market (no "no matching agencies").
 export const UNCONFIRMED_EMPTY_MESSAGE =
-  "USAspending didn't answer every request for this market, so Mindy can't confirm there are no matching agencies. Try again in a moment.";
+  "USAspending didn't answer every request for this market, so Mindy couldn't finish the agency breakdown. Try again in a moment.";
+
+/**
+ * True only when find-agencies succeeded, returned no agencies, AND explicitly
+ * reported that every USAspending request answered (`upstream_failed === false`).
+ * A missing flag is not confirmation.
+ */
+export function isConfirmedEmpty(findData: FindAgenciesEmptinessInput): boolean {
+  const empty = !findData.agencies || findData.agencies.length === 0;
+  return findData.success === true && empty && findData.upstream_failed === false;
+}
 
 /** The failure body TMR returns for an unconfirmed empty, or null when the result is not one. */
 export function unconfirmedEmptyResponse(findData: FindAgenciesEmptinessInput) {

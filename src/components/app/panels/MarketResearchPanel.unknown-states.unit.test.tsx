@@ -118,12 +118,42 @@ describe('AgencyTable — the settled outcome outlives the table', () => {
   it('a confirmed "no matching agencies" settles as ok (a real zero)', async () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string) =>
       String(url).includes('target-market-research')
-        ? json({ success: false, error: 'No matching agencies found for this NAICS.', agencies: [], total_count: 0 })
+        ? json({ success: false, error: 'No matching agencies found for this NAICS.', empty_confirmed: true, agencies: [], total_count: 0 })
         : json({ success: true, targets: [] })));
     const onStatusChange = vi.fn();
     await act(async () => { root.render(<AgencyTable {...props} onStatusChange={onStatusChange} />); });
     await flush();
     expect(onStatusChange).toHaveBeenLastCalledWith('ok', 'search-A');
+    expect(container.textContent).toContain('No agencies matched these exact filters');
+  });
+
+  it('the empty view comes from the OUTCOME, not the copy: an outage that mentions "no matching agencies" is still a failure', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) =>
+      String(url).includes('target-market-research')
+        ? json({ success: false, error: 'upstream_error', message: "Couldn't confirm there are no matching agencies", agencies: [], total_count: null })
+        : json({ success: true, targets: [] })));
+    const onStatusChange = vi.fn();
+    await act(async () => { root.render(<AgencyTable {...props} onStatusChange={onStatusChange} />); });
+    await flush();
+    expect(onStatusChange).toHaveBeenLastCalledWith('error', 'search-A');
+    expect(container.textContent).toContain("Couldn't confirm");
+    expect(container.textContent).not.toContain('No agencies matched these exact filters');
+  });
+
+  it('a search change while already loading is reported with the NEW search key', async () => {
+    vi.stubGlobal('fetch', vi.fn((url: string) =>
+      String(url).includes('target-market-research')
+        ? new Promise<Response>(() => {}) // never settles
+        : Promise.resolve(json({ success: true, targets: [] }))));
+    const onStatusChange = vi.fn();
+    await act(async () => { root.render(<AgencyTable {...props} onStatusChange={onStatusChange} />); });
+    await flush();
+    expect(onStatusChange).toHaveBeenLastCalledWith('loading', 'search-A');
+    await act(async () => {
+      root.render(<AgencyTable {...props} keyword="hauling" searchKey="search-B" onStatusChange={onStatusChange} />);
+    });
+    await flush();
+    expect(onStatusChange).toHaveBeenLastCalledWith('loading', 'search-B');
   });
 
   it('rows are reported with the search that produced them', async () => {
