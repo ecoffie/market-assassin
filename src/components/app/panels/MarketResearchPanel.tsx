@@ -23,6 +23,17 @@ import { buildSaveResearchProfilePayload } from './market-research-profile-paylo
 import { compareTopSpendingDesc, pickTopSpending, smallBusinessMix, type SmallBusinessMix } from './market-research-top-spending';
 import type { Agency, SimplifiedAcquisitionReport } from '@/types/federal-market-assassin';
 import { formatMindyCurrency, formatReportedAmount } from '@/lib/mindy/formatters';
+import {
+  agenciesToReviewDisplay,
+  agencySearchKey,
+  statusForSearch,
+  formatKnownCount,
+  fpdsEmptyCardMessage,
+  knownCount,
+  teamingEmptyMessage,
+  type AgencyFetchOutcome,
+  type AgencyFetchStatus,
+} from '@/lib/market/research-panel-display';
 import { getProductVendorHint } from '@/lib/lookup-intent';
 import { formatDodaacOffice } from '@/lib/gov-contacts/dodaac';
 import { alertStateFrom, profileSavedMessage, saveToProfileLabel, type AlertState } from '@/lib/alerts/alert-state-copy';
@@ -716,6 +727,13 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
   // The TMR endpoint is independently cacheable (24h) and idempotent
   // so firing it eagerly costs nothing.
   const [tmrRows, setTmrRows] = useState<AgencyTableRow[]>([]);
+  // The search (agencySearchKey) that produced tmrRows: a headline count is only ever
+  // taken from rows of the CURRENT search.
+  const [tmrRowsKey, setTmrRowsKey] = useState<string | null>(null);
+  const handleTmrRows = useCallback((rows: AgencyTableRow[], key?: string) => {
+    setTmrRows(rows);
+    setTmrRowsKey(key ?? null);
+  }, []);
   // bootstrapRows — the SAME TMR row set, but fetched at the parent level so the
   // charts can paint BEFORE the AgencyTable mounts (it only mounts inside the
   // {reportData && (...)} gate). CRITICAL: this is a chart-only fallback, NOT a
@@ -732,6 +750,14 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
   // the moving "Loading agency data" indicator next to the panel title so users
   // know the page isn't fully rendered yet (Eric, Jun 23 2026).
   const [agencyLoading, setAgencyLoading] = useState(false);
+  // Settled outcome of the same fetch, keyed by the search — lets "Agencies to review"
+  // tell "still coming" from "failed" (it used to show "…" forever when the fetch
+  // failed in Sport mode). Held HERE so it survives AgencyTable unmounting on Map → Reports.
+  const [agencyOutcome, setAgencyOutcome] = useState<AgencyFetchOutcome | null>(null);
+  const handleAgencyStatus = useCallback(
+    (status: AgencyFetchStatus, key: string) => setAgencyOutcome({ key, status }),
+    [],
+  );
   const [marketCoverage, setMarketCoverage] = useState<MarketCoverage | null>(null);  // #59
   // Authoritative "Relevant spending" from spending_by_category (department total)
   // + the window label, so the headline figure reconciles with the table/leaderboards.
@@ -1790,13 +1816,17 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
   // the "Your Selected Agencies" table render from the exact same rows → they
   // can never diverge again (see bootstrapRows declaration comment).
   const chartRows = tmrRows.length > 0 ? tmrRows : bootstrapRows;
-  // agencySpendLoading — keep the Spending by Agency chart in its loading state
-  // until the AUTHORITATIVE AgencyTable rows have landed (tmrRows populated AND
-  // not re-fetching). This prevents the jarring "data changed" swap Eric saw: the
-  // chart used to flash the parent bootstrap rows, then replace them with the
-  // table's rows. Now it shows "Searching agency spend…" until the real,
-  // deterministic (24h-cached) result is in, then renders once and stays put.
-  const agencySpendLoading = agencyLoading || (sportKeywordActive && tmrRows.length === 0);
+  // "Agencies to review" waits for the AUTHORITATIVE AgencyTable rows (no flash of
+  // bootstrap counts — the Jul 8 45 → 111 → 147 bug) but stops waiting when that
+  // fetch fails or cannot run: see agenciesToReviewDisplay.
+  const agencyTableKeyword = researchMode === 'sport' && (sportReportRan || sportBuildActive) && !isBareNaicsCode(sportKeyword) ? sportKeyword.trim() : undefined;
+  const agencyTableSearchKey = agencySearchKey([
+    email, formData.naicsCode, formData.pscCode, formData.businessType, formData.veteranStatus,
+    formData.zipCode, formData.excludeDOD, agencyTableKeyword, (savedProfile?.keywords || []).join('|'),
+  ]);
+  // Mirrors the gate AgencyTable renders under (map view only).
+  const agencyTableMounted = showResults && viewMode === 'map' && !!reportData;
+  const agencyFetchStatus = statusForSearch(agencyOutcome, agencyTableSearchKey);
   const chartBuyers: BuyerLike[] = chartRows.length > 0
     ? rollupChartBuyers(chartRows)
     : sportKeywordActive ? [] : buyers;
@@ -2450,13 +2480,19 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
                 Once settled, chartBuyers is the distinct rolled-up agency count. */}
             <MetricCard
               label={`Agencies to review${stateScopeLabel}`}
-              value={agencySpendLoading
-                ? '…'
-                : (chartBuyers.length || buyerSummary?.totalAgencies || buyers.length).toLocaleString()}
+              value={agenciesToReviewDisplay({
+                status: agencyFetchStatus,
+                sportKeywordActive,
+                tmrRowCount: tmrRows.length,
+                tmrRowsKey,
+                searchKey: agencyTableSearchKey,
+                tableMounted: agencyTableMounted,
+                fallbackCount: chartBuyers.length || buyerSummary?.totalAgencies || buyers.length,
+              })}
             />
             <MetricCard label={`Relevant spending${stateScopeLabel}`} value={formatCurrency(chartTotalSpending || buyerSummary?.totalSpending)} tone="green" hint={spendWindowLabel ? `Total federal contract obligations in this market${stateScopeLabel ? ` in ${formData.locationStates.join(', ')}` : ''}, ${spendWindowLabel}` : undefined} />
-            <MetricCard label="Incumbent primes" value={(primeSummary?.totalPrimes || vehicleSummary?.totalContracts || 0).toLocaleString()} hint="Companies already winning this work — compete against or team with them" onClick={() => primesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
-            <MetricCard label="Upcoming opportunities" value={(forecastSummary?.totalForecasts || painSummary?.highOpportunityMatches || 0).toLocaleString()} tone="amber" hint="Forecasted procurements + agency needs coming 6–18 months out" onClick={() => onNavigate?.('forecasts')} />
+            <MetricCard label="Incumbent primes" value={formatKnownCount(knownCount(primeSummary?.totalPrimes, vehicleSummary?.totalContracts))} hint="Companies already winning this work — compete against or team with them" onClick={() => primesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
+            <MetricCard label="Upcoming opportunities" value={formatKnownCount(knownCount(forecastSummary?.totalForecasts, painSummary?.highOpportunityMatches))} tone="amber" hint="Forecasted procurements + agency needs coming 6–18 months out" onClick={() => onNavigate?.('forecasts')} />
           </section>
 
           {/* Industry engagement — upcoming events you can still attend + past-event BEHAVIOR
@@ -2500,6 +2536,7 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
                 region: t.region,
               }))}
               email={email}
+              sectionsIncluded={Boolean(reportData?.primeContractor || reportData?.tier2Subcontracting || reportData?.tribalContracting)}
             />
           </div>
 
@@ -2541,13 +2578,15 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
               veteranStatus={formData.veteranStatus}
               zipCode={formData.zipCode}
               excludeDOD={formData.excludeDOD}
-              keyword={researchMode === 'sport' && (sportReportRan || sportBuildActive) && !isBareNaicsCode(sportKeyword) ? sportKeyword.trim() : undefined}
+              keyword={agencyTableKeyword}
               profileKeywords={savedProfile?.keywords}
-              onRowsChange={setTmrRows}
+              onRowsChange={handleTmrRows}
               onSelectedAgenciesChange={setStarredAgencies}
               parentAgencyFilter={parentAgencyFilter}
               onClearParentFilter={() => setParentAgencyFilter(null)}
               onLoadingChange={setAgencyLoading}
+              searchKey={agencyTableSearchKey}
+              onStatusChange={handleAgencyStatus}
             />
           </div>
 
@@ -2585,13 +2624,19 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
                 Once settled, chartBuyers is the distinct rolled-up agency count. */}
             <MetricCard
               label={`Agencies to review${stateScopeLabel}`}
-              value={agencySpendLoading
-                ? '…'
-                : (chartBuyers.length || buyerSummary?.totalAgencies || buyers.length).toLocaleString()}
+              value={agenciesToReviewDisplay({
+                status: agencyFetchStatus,
+                sportKeywordActive,
+                tmrRowCount: tmrRows.length,
+                tmrRowsKey,
+                searchKey: agencyTableSearchKey,
+                tableMounted: agencyTableMounted,
+                fallbackCount: chartBuyers.length || buyerSummary?.totalAgencies || buyers.length,
+              })}
             />
             <MetricCard label={`Relevant spending${stateScopeLabel}`} value={formatCurrency(chartTotalSpending || buyerSummary?.totalSpending)} tone="green" hint={spendWindowLabel ? `Total federal contract obligations in this market${stateScopeLabel ? ` in ${formData.locationStates.join(', ')}` : ''}, ${spendWindowLabel}` : undefined} />
-            <MetricCard label="Incumbent primes" value={(primeSummary?.totalPrimes || vehicleSummary?.totalContracts || 0).toLocaleString()} hint="Companies already winning this work — compete against or team with them" onClick={() => primesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
-            <MetricCard label="Upcoming opportunities" value={(forecastSummary?.totalForecasts || painSummary?.highOpportunityMatches || 0).toLocaleString()} tone="amber" hint="Forecasted procurements + agency needs coming 6–18 months out" onClick={() => onNavigate?.('forecasts')} />
+            <MetricCard label="Incumbent primes" value={formatKnownCount(knownCount(primeSummary?.totalPrimes, vehicleSummary?.totalContracts))} hint="Companies already winning this work — compete against or team with them" onClick={() => primesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
+            <MetricCard label="Upcoming opportunities" value={formatKnownCount(knownCount(forecastSummary?.totalForecasts, painSummary?.highOpportunityMatches))} tone="amber" hint="Forecasted procurements + agency needs coming 6–18 months out" onClick={() => onNavigate?.('forecasts')} />
           </section>
 
           {/* Industry engagement — upcoming events you can still attend + past-event BEHAVIOR
@@ -3358,9 +3403,12 @@ interface TopPrimesChartProps {
   tier2?: PrimeLike[];      // Tier 2 subcontractors — prioritized FIRST
   tribal?: PrimeLike[];     // Tribal contractors — prioritized FIRST alongside tier 2
   email: string | null;
+  /** False when the returned report carries NONE of the teaming sections (not included,
+   *  e.g. Free report) — the empty state must say so instead of "build the report". */
+  sectionsIncluded?: boolean;
 }
 
-function TopPrimesChart({ primes, tier2 = [], tribal = [], email }: TopPrimesChartProps) {
+function TopPrimesChart({ primes, tier2 = [], tribal = [], email, sectionsIncluded = true }: TopPrimesChartProps) {
   // Reframed May 22 → rebuilt for user context May 25, 2026 per Eric:
   // "the teaming candidates are the same names over and over again,
   // this is not helpful once I've called all 9." Old behavior: top 5
@@ -3477,7 +3525,7 @@ function TopPrimesChart({ primes, tier2 = [], tribal = [], email }: TopPrimesCha
     return (
       <ChartShell title="Teaming Candidates" subtitle="Tribal + Tier 2 partners you can pursue first">
         <div className="flex items-center justify-center h-full text-xs text-faint">
-          {!targetsLoaded ? 'Loading…' : 'No teaming data yet. Build the report to populate.'}
+          {!targetsLoaded ? 'Loading…' : teamingEmptyMessage(sectionsIncluded)}
         </div>
       </ChartShell>
     );
@@ -3609,10 +3657,12 @@ interface FpdsResponse {
   top_contracting?: FpdsRow[];
   top_vendors?: FpdsRow[];
   top_funding_agencies?: FpdsRow[];
-  total_obligation?: number;
+  /** Categories whose USAspending request FAILED — their empty list means unknown, not "no data". */
+  failed_categories?: string[];
+  total_obligation?: number | null;
 }
 
-function FpdsLeaderboards({
+export function FpdsLeaderboards({
   naicsCode,
   keyword,
   pscCode,
@@ -3639,6 +3689,11 @@ function FpdsLeaderboards({
   const [data, setData] = useState<FpdsResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Bumped by a failed card's Retry. The page's Refresh rebuilds the report but does
+  // not re-run this effect when the inputs are unchanged, so a transient upstream
+  // failure needs its own way back. (Failed results are never cached server-side.)
+  const [retryNonce, setRetryNonce] = useState(0);
+  const retry = useCallback(() => setRetryNonce((n) => n + 1), []);
 
   // Keyword-first: use market filter. Legacy NAICS mode uses first code.
   const primaryNaics = (naicsCode || '').split(',')[0]?.trim() || '';
@@ -3683,7 +3738,7 @@ function FpdsLeaderboards({
       });
 
     return () => { cancelled = true; };
-  }, [primaryNaics, keyword, pscCode, excludeDOD, useKeyword]);
+  }, [primaryNaics, keyword, pscCode, excludeDOD, useKeyword, retryNonce]);
 
   if (!useKeyword && !primaryNaics) return null;
 
@@ -3708,7 +3763,7 @@ function FpdsLeaderboards({
             {data?.cached ? ' · cached' : ''}
           </p>
         </div>
-        {data?.total_obligation !== undefined && data.total_obligation > 0 && (
+        {typeof data?.total_obligation === 'number' && data.total_obligation > 0 && (
           <div className="text-right">
             <div className="text-xs text-faint">Tracked total · {primaryNaics}{multiCode ? ' only' : ''}</div>
             <div className="text-sm font-bold text-emerald-400">{chartMoney(data.total_obligation)}</div>
@@ -3718,7 +3773,8 @@ function FpdsLeaderboards({
 
       {error && (
         <div className="rounded-lg border border-red-500/30 bg-red-900/10 p-3 text-xs text-red-300">
-          {error}. Try Refresh.
+          {error}.{' '}
+          <button type="button" onClick={retry} className="underline hover:text-red-200">Retry</button>
         </div>
       )}
 
@@ -3734,6 +3790,8 @@ function FpdsLeaderboards({
           subtitle="Parent agencies buying in this NAICS (click to filter table below)"
           rows={data?.top_departments || []}
           loading={loading}
+          failed={!!data?.failed_categories?.includes('awarding_agency')}
+          onRetry={retry}
           onAgencyClick={onAgencyClick}
         />
         <FpdsLeaderboardCard
@@ -3741,6 +3799,8 @@ function FpdsLeaderboards({
           subtitle="Sub-agencies awarding the contracts (click to filter table below)"
           rows={data?.top_contracting || []}
           loading={loading}
+          failed={!!data?.failed_categories?.includes('awarding_subagency')}
+          onRetry={retry}
           onAgencyClick={onAgencyClick}
         />
         <FpdsLeaderboardCard
@@ -3748,6 +3808,8 @@ function FpdsLeaderboards({
           subtitle="The incumbents to KNOW — too big to team with. For partners, see Tier 2 below."
           rows={data?.top_vendors || []}
           loading={loading}
+          failed={!!data?.failed_categories?.includes('recipient')}
+          onRetry={retry}
           linkVendor
           email={email}
         />
@@ -3761,6 +3823,8 @@ function FpdsLeaderboardCard({
   subtitle,
   rows,
   loading,
+  failed,
+  onRetry,
   linkVendor,
   email,
   onAgencyClick,
@@ -3769,6 +3833,10 @@ function FpdsLeaderboardCard({
   subtitle: string;
   rows: FpdsRow[];
   loading: boolean;
+  /** The upstream request for this card FAILED: render a failure, never "No data". */
+  failed?: boolean;
+  /** Re-fetch the leaderboards (shown only on a failed card). */
+  onRetry?: () => void;
   linkVendor?: boolean;
   email?: string | null;
   /** Agency-card click handler. Wired only on the 3 agency cards
@@ -3792,7 +3860,15 @@ function FpdsLeaderboardCard({
       )}
 
       {!loading && rows.length === 0 && (
-        <p className="text-xs text-faint italic">No data for this NAICS + filter.</p>
+        <p className={failed ? 'text-xs text-amber-300' : 'text-xs text-faint italic'}>
+          {fpdsEmptyCardMessage(failed)}
+          {failed && onRetry && (
+            <>
+              {' '}
+              <button type="button" onClick={onRetry} className="underline hover:text-amber-200">Retry</button>
+            </>
+          )}
+        </p>
       )}
 
       {rows.length > 0 && (
@@ -4144,7 +4220,7 @@ function formatRowCurrency(amount: number | null | undefined): string {
   return `$${amount.toFixed(0)}`;
 }
 
-function AgencyTable({
+export function AgencyTable({
   email,
   naicsCode,
   pscCode,
@@ -4159,6 +4235,8 @@ function AgencyTable({
   parentAgencyFilter,
   onClearParentFilter,
   onLoadingChange,
+  searchKey,
+  onStatusChange,
 }: {
   email: string | null;
   naicsCode: string;
@@ -4175,7 +4253,7 @@ function AgencyTable({
   // set so the upstream charts (Spending by Agency, Set-Aside Mix)
   // can render from the same 96-row data this table uses, not the
   // legacy 7-row reportData.governmentBuyers path.
-  onRowsChange?: (rows: AgencyTableRow[]) => void;
+  onRowsChange?: (rows: AgencyTableRow[], searchKey?: string) => void;
   /** Fires with the parent-agency names the user has STARRED, so the
    *  parent can scope report generation to the user's selection. */
   onSelectedAgenciesChange?: (agencies: string[]) => void;
@@ -4188,9 +4266,35 @@ function AgencyTable({
   /** Bubbles the agency-fetch loading state up so the panel header can show a
    *  moving indicator while the slow find-agencies call is still in flight. */
   onLoadingChange?: (loading: boolean) => void;
+  /** Bubbles the settled outcome (ok / error / skipped) so the parent can stop
+   *  showing "…" when the fetch failed instead of waiting forever. */
+  onStatusChange?: (status: AgencyFetchStatus, searchKey: string) => void;
+  /** Identifies the current search; reported with each status so the parent never
+   *  applies one search's outcome to another. */
+  searchKey?: string;
 }) {
   const [rows, setRows] = useState<AgencyTableRow[]>([]);
   const [loading, setLoading] = useState(false);
+  const [fetchStatus, setFetchStatus] = useState<AgencyFetchStatus>('idle');
+  const reportersRef = useRef({ onLoadingChange, onStatusChange, searchKey: searchKey || '', fetchStatus });
+  // Synced in an effect (not during render); declared first so it runs before the
+  // reporting effect below.
+  useEffect(() => {
+    reportersRef.current = { onLoadingChange, onStatusChange, searchKey: searchKey || '', fetchStatus };
+  });
+  // Report on status CHANGE only, tagged with the search it belongs to.
+  useEffect(() => {
+    reportersRef.current.onStatusChange?.(fetchStatus, reportersRef.current.searchKey);
+  }, [fetchStatus]);
+  // On unmount, never leave the parent's header spinner / "…" stuck on a fetch that
+  // this component will no longer finish (its finally is skipped once cancelled).
+  // A SETTLED outcome is kept (the parent holds it across Map → Reports); only an
+  // in-flight fetch becomes 'interrupted'.
+  useEffect(() => () => {
+    const r = reportersRef.current;
+    r.onLoadingChange?.(false);
+    if (r.fetchStatus === 'loading') r.onStatusChange?.('interrupted', r.searchKey);
+  }, []);
   // Bubble the agency-fetch loading state to the panel header so it can show a
   // moving indicator (the find-agencies call runs ~3-8s after the leaderboards
   // already rendered — users couldn't tell more was still coming).
@@ -4273,10 +4377,23 @@ function AgencyTable({
   // The endpoint itself does the 24h cache layer — we just call it.
   useEffect(() => {
     const sportKw = (keyword || '').trim();
-    if (!email || (!naicsCode.trim() && !sportKw)) return;
+    if (!email || (!naicsCode.trim() && !sportKw)) {
+      // A previous run may have been cancelled mid-flight (its finally is skipped),
+      // so loading must be reset here or the spinner never stops.
+      setLoading(false);
+      setFetchStatus(email ? 'idle' : 'skipped');
+      return;
+    }
 
     let cancelled = false;
+    // The search this request belongs to (the ref-sync effect above has already run).
+    const requestKey = reportersRef.current.searchKey;
     setLoading(true);
+    setFetchStatus('loading');
+    // Report the start WITH this request's key even when status was already
+    // 'loading' (a search change mid-flight does not re-run the status effect), so
+    // the parent never keeps the previous search's outcome.
+    reportersRef.current.onStatusChange?.('loading', requestKey);
     setError(null);
     setNaicsSuggestions([]);
 
@@ -4320,20 +4437,26 @@ function AgencyTable({
             // agency breakdown timed out on a market too big for the budget.
             setError(data.message || 'This market is too large to break down all at once. Narrow it down — pick a state, add a set-aside, or use a more specific NAICS/PSC — then try again.');
           } else {
-            setError(data?.error || 'Could not load research data');
+            // upstream_error carries a readable message; show it, not the token.
+            setError(data?.message || data?.error || 'Could not load research data');
           }
+          // Only the server's explicit confirmed-empty outcome is a settled zero
+          // (rendered as the calm broaden-filters state below); everything else,
+          // including an upstream outage, is a failure = unknown.
+          setFetchStatus(data?.empty_confirmed === true ? 'ok' : 'error');
           setRows([]);
-          onRowsChange?.([]);
+          onRowsChange?.([], requestKey);
           return;
         }
         const nextRows = (data.agencies || []) as AgencyTableRow[];
         setRows(nextRows);
+        setFetchStatus('ok');
         setCached(!!data.cached);
         setFreeTierLimited(!!data.free_tier_limited);
         // Bubble the full row set to the parent for chart rendering.
         // Done inside the success branch so we never send the parent
         // a stale array during an error retry.
-        onRowsChange?.(nextRows);
+        onRowsChange?.(nextRows, requestKey);
 
         // Bulk-fetch SBA Goaling small-business share for the
         // unique parent agencies in this row set. ONE network call
@@ -4379,8 +4502,9 @@ function AgencyTable({
         } else {
           setError('Network error loading research data');
         }
+        setFetchStatus('error');
         setRows([]);
-        onRowsChange?.([]);
+        onRowsChange?.([], requestKey);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -4815,7 +4939,10 @@ function AgencyTable({
   // failure — show it as a calm "broaden your filters" state, not an alarming red
   // banner that contradicts the FPDS leaderboard above (Eric, Jun 23). A genuine
   // server/validation error (with replacement code suggestions) still shows red.
-  const isEmptyResult = !!error && !naicsSuggestions.length && /no matching agencies|no agencies/i.test(error);
+  // Decided by the response OUTCOME (fetchStatus 'ok' with an error = confirmed
+  // empty), never by matching the copy: an outage message must not render as
+  // "change your filters".
+  const isEmptyResult = !!error && !naicsSuggestions.length && fetchStatus === 'ok';
   if (isEmptyResult) {
     return (
       <section className="rounded-xl border border-surface bg-ground/40 p-5 text-sm text-muted">

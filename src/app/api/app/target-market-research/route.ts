@@ -56,6 +56,8 @@ import { getPrimesByAgency } from '@/lib/utils/prime-contractors';
 import { getEnhancedAgencyInfo, getAllCommands } from '@/lib/utils/command-info';
 import { keywordCoverage, CoverageDeadlineError, KeywordCoverageNotEstablishedError, deriveCoverageKeywords, buildSearchKeywords, buildMarketFilter, marketFilterToUsaspending } from '@/lib/market/keyword-coverage';
 import { internalBaseUrl } from '@/lib/utils/internal-base-url';
+import { excludeDodRows, type CategoryRowIdentity } from '@/lib/market/category-dod-filter';
+import { emptyMarketResponse, UNCONFIRMED_EMPTY_MESSAGE, type RosterOutcome } from '@/lib/market/find-agencies-outcome';
 import { MARKET_SPEND_WINDOW, MARKET_SPEND_WINDOW_LABEL, setAsideMap, veteranMap } from '@/lib/utils/usaspending-helpers';
 import { SIMPLIFIED_ACQUISITION_THRESHOLD } from '@/lib/utils/agency-priority';
 
@@ -298,6 +300,8 @@ interface FindAgenciesPayload {
   naicsValidationError?: string;
   suggestedNaicsCodes?: Array<{ code: string; name: string }>;
   message?: string;
+  /** At least one USAspending request errored: an empty `agencies` is unconfirmed. */
+  upstream_failed?: boolean;
 }
 
 export async function POST(request: NextRequest) {
@@ -509,7 +513,10 @@ export async function POST(request: NextRequest) {
     // a fabricated $0. Every office row had been zeroed (veteranStatus "Not
     // Applicable" was read as a specific set-aside); sv10 rows carry those zeros, and
     // the Free view (first 10 rows = DoD/Army offices) showed $0 on every row.
-    const SPEND_SCHEMA_VERSION = 'sv11';
+    // sv12 = "Exclude DoD" now filters the category roster + department total and is
+    // part of the key (|xdod); sv11 rows were shared between Exclude-DoD and
+    // unrestricted searches, so either could serve the other's market for 24h.
+    const SPEND_SCHEMA_VERSION = 'sv12';
     // Stable cache token. KEYWORD searches key on the normalized phrase — the
     // derived NAICS coverage set can drift run-to-run (keywordCoverage re-queries
     // live), so keying on it would miss every repeat and recompute different
@@ -520,8 +527,11 @@ export async function POST(request: NextRequest) {
     const cacheToken = kwNorm
       ? `kw:${kwNorm}`
       : `${naics}${searchKeywords.length ? `|sk:${searchKeywords.join(',').toLowerCase()}` : ''}`;
+    // Exclude DoD changes the market (roster, department total, find-agencies rows),
+    // so it splits the key the same way states do (no column — folded into the string).
+    const dodSuffix = excludeDOD ? '|xdod' : '';
     const cacheKey = {
-      naics_code: `${cacheToken}${stateSuffix}|${SPEND_SCHEMA_VERSION}`,
+      naics_code: `${cacheToken}${stateSuffix}${dodSuffix}|${SPEND_SCHEMA_VERSION}`,
       psc_code: psc,
       business_type: effectiveBusinessType,
       veteran_status: veteranStatus || '',
@@ -662,29 +672,32 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    if (!findData.success || !findData.agencies || findData.agencies.length === 0) {
+    // Only an explicit find-agencies FAILURE returns here. A successful but EMPTY
+    // set-aside sample does NOT: a keyword search can have no set-aside awards while
+    // the unrestricted search and the category roster find buyers, so the request
+    // continues and the roster anchors the rows. Whether an empty result is a
+    // CONFIRMED empty market is decided after the roster (emptyMarketResponse).
+    if (!findData.success) {
       // If find-agencies rejected the NAICS itself (invalid_naics), surface the
-      // real reason + suggested replacement codes instead of the generic
-      // "no matching agencies" dead end. This is what a profile with a stale /
-      // malformed NAICS hits (e.g. a code half-replaced in onboarding) — the
-      // user needs to know the code is bad, not that the market is empty.
+      // real reason + suggested replacement codes instead of a dead end. This is
+      // what a profile with a stale / malformed NAICS hits (e.g. a code
+      // half-replaced in onboarding) — the user needs to know the code is bad.
       const isInvalidNaics = findData.error === 'invalid_naics';
       return NextResponse.json({
         success: false,
-        error: isInvalidNaics
-          ? 'invalid_naics'
-          : (findData.error || 'No matching agencies found for this NAICS.'),
+        error: isInvalidNaics ? 'invalid_naics' : (findData.error || 'upstream_error'),
         message: isInvalidNaics
           ? (findData.message || findData.naicsValidationError || `The NAICS code "${naics}" isn't valid. Pick a suggested code or update your profile.`)
-          : undefined,
+          : UNCONFIRMED_EMPTY_MESSAGE,
         naicsValidationError: findData.naicsValidationError,
         suggestedNaicsCodes: findData.suggestedNaicsCodes,
+        empty_confirmed: false,
         agencies: [],
-        total_count: 0,
+        total_count: null,
       });
     }
 
-    const findAgencies = findData.agencies;
+    const findAgencies = findData.agencies || [];
 
     // ACCURATE TOTAL SPEND (Eric: USACE/NAVFAC weren't surfacing — the sampled
     // award re-aggregation under-counts the giants). USASpending's
@@ -755,9 +768,14 @@ export async function POST(request: NextRequest) {
     // instead of trusting a wrong-but-plausible number. (Bug found by the
     // verify:data harness, Jul 9 2026.)
     let authoritativeTotalObtained = false;
+    // Whether the sub-agency roster was obtained — part of the evidence for a
+    // CONFIRMED empty market (an unknown roster is not "no buyers").
+    let rosterOutcome: RosterOutcome = 'not_fetched';
+    // Same, for the DEPARTMENT aggregate: spend there means the market is not empty.
+    let departmentOutcome: RosterOutcome = 'not_fetched';
     // Bounded fetch helper with one retry for a slow/5xx category call. The
     // department total is the headline, so it's worth a second attempt.
-    const fetchCategory = async (category: string, retries = 0): Promise<Array<{ name: string; amount: number }> | null> => {
+    const fetchCategory = async (category: string, retries = 0): Promise<Array<{ name: string; amount: number } & CategoryRowIdentity> | null> => {
       for (let attempt = 0; attempt <= retries; attempt++) {
         try {
           const res = await fetch('https://api.usaspending.gov/api/v2/search/spending_by_category', {
@@ -766,21 +784,32 @@ export async function POST(request: NextRequest) {
             signal: AbortSignal.timeout(20_000),
             body: JSON.stringify({ category, filters: catFilterBase, subawards: false, limit: 100, page: 1 }),
           });
-          if (res.ok) return ((await res.json()).results || []) as Array<{ name: string; amount: number }>;
+          if (res.ok) {
+            // A 200 without a results ARRAY is not an answer — leave it null (failed)
+            // so a malformed response can never count as a confirmed-empty roster.
+            const payload = await res.json().catch(() => null);
+            if (Array.isArray(payload?.results)) return payload.results as Array<{ name: string; amount: number } & CategoryRowIdentity>;
+          }
         } catch { /* fall through to retry / null */ }
       }
       return null;
     };
     try {
       if (catScopeUsable) {
+        rosterOutcome = 'failed'; // until the sub-agency call answers
+        departmentOutcome = 'failed'; // until the department call answers
         // Sub-agency + parent department totals (keyword or NAICS). Parent-level
         // keys let DoD/HHS rank correctly; sub-agency keys surface USACE/Navy.
         for (const category of ['awarding_subagency', 'awarding_agency'] as const) {
           // Retry ONLY the department total (the headline). The sub-agency roster
           // enriches rows and can degrade gracefully, but a missing headline is the
           // silent-wrong-number bug — so give it a second chance.
-          const catResults = await fetchCategory(category, category === 'awarding_agency' ? 2 : 0);
-          if (!catResults) continue;
+          const rawCatResults = await fetchCategory(category, category === 'awarding_agency' ? 2 : 0);
+          if (!rawCatResults) continue;
+          // "Exclude DoD" applies to the category evidence too (USAspending has no
+          // negation filter), so the roster, the department total and the
+          // confirmed-empty decision describe the market the user selected.
+          const catResults = excludeDodRows(rawCatResults, marketScope.excludeDOD);
           for (const r of catResults) {
             const k = normalizeAgencyKey(r.name || '');
             if (k) categoryTotalByKey[k] = Math.max(categoryTotalByKey[k] || 0, r.amount || 0);
@@ -790,9 +819,13 @@ export async function POST(request: NextRequest) {
             for (const r of catResults) {
               if (r.name && (r.amount || 0) > 0) subagencyCategoryTotals.push({ name: r.name, amount: r.amount });
             }
+            rosterOutcome = { count: subagencyCategoryTotals.length };
           }
           // Department-level pass = the authoritative non-overlapping market total.
           if (category === 'awarding_agency') {
+            // A row whose amount is missing is NOT evidence of no spend: count it, so
+            // only rows that explicitly report $0 can leave the department empty.
+            departmentOutcome = { count: catResults.filter((r) => typeof r.amount !== 'number' || r.amount > 0).length };
             authoritativeMarketTotal = catResults.reduce((s, r) => s + (r.amount || 0), 0);
             authoritativeTotalObtained = authoritativeMarketTotal > 0;
           }
@@ -1526,6 +1559,13 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // No rows from the sample OR the roster: answer empty, but say "confirmed" only
+    // when the set-aside sample, the unrestricted sample and the roster all answered
+    // and all came back empty. Anything less is unknown, never 0.
+    if (rows.length === 0) {
+      return NextResponse.json(emptyMarketResponse({ primary: findData, unrestricted: totalData, roster: rosterOutcome, department: departmentOutcome }));
+    }
+
     // FULL-MARKET total for the "Relevant spending" headline + SB-mix denominator.
     // CRITICAL: findData is the WITH-set-aside pass (defaulted to Small Business),
     // so findData.totalSpending is the SET-ASIDE number, NOT the market. totalData
@@ -1572,6 +1612,11 @@ export async function POST(request: NextRequest) {
     const setAsideComplete = setAsidePassEstablished && setAsidePassComplete;
     if (spendingIsPartial) {
       console.warn('[target-market-research] skipping cache write — result is partial (degraded headline)');
+    } else if (findData.upstream_failed || totalData.upstream_failed || totalData.success === false) {
+      // A sample that hit USAspending errors (rows may be category-only fallback), or an
+      // unrestricted call that failed outright (504 → safeJson success:false, no flag):
+      // serve it live, never freeze it for 24h.
+      console.warn('[target-market-research] skipping cache write — a find-agencies sample reported upstream_failed');
     } else if (setAsideUnestablished) {
       console.warn('[target-market-research] skipping cache write — set-aside pass did not establish');
     } else try {
