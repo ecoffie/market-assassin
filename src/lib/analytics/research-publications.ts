@@ -76,7 +76,7 @@ export const PUBLICATIONS: Publication[] = [
     audience: ['government', 'research', 'press'],
     edition: null, version: null, slug: null,
     url: null, publishedDate: null,
-    gate: 'Planned. Rests on OBS-008 (Procurement Health Score), which is still Research — the white paper can\'t make its central claim until the competition-depth component reaches at least Beta.',
+    gate: 'Planned. Blocked on two standards: OBS-008 (Procurement Health Score) is still at Research, and OBS-004 (attention concentration) is being recomputed. The white paper can\'t make its central claim until both are publishable.',
   },
   {
     id: 'RES-002',
@@ -89,7 +89,7 @@ export const PUBLICATIONS: Publication[] = [
     audience: ['government', 'contractor', 'research', 'press'],
     edition: '2026', version: null, slug: null,
     url: null, publishedDate: null,
-    gate: 'Planned for January. Publishable sections (OBS-001/002) are ready now; the behavioral sections (OBS-003..007) are Collecting/Beta and accrue toward the edition — the report ships when enough of them are publishable.',
+    gate: 'Planned. Not ready: the supply-side counts (OBS-001/002) are being corrected, and the behavioral standards (OBS-003..007) are not yet publishable. The report ships only when the standards it cites are.',
   },
   {
     id: 'RES-003',
@@ -98,14 +98,14 @@ export const PUBLICATIONS: Publication[] = [
     kind: 'index',
     status: 'published',
     summary: 'A per-agency benchmark ranking federal buyers by the share of their active solicitations that carry a small-business set-aside — the OSDBU scorecard, derived directly from the production supply-side metrics with exact head-counts.',
-    citesMetrics: ['OBS-001', 'OBS-002'],
+    citesMetrics: ['OBS-001'],
     audience: ['government', 'contractor', 'research'],
     edition: '2026', version: 'v1.0',
     // PERMANENT public URL — no year (the edition is a field). The Mindy Institute's first publication.
     slug: 'small-business-participation-benchmark',
     url: '/research/small-business-participation-benchmark',
     publishedDate: '2026-08-07',
-    gate: 'Published. Both cited metrics (OBS-001/002) are Production — the benchmark rests entirely on exact head-counts. Low-volume agencies are excluded (a percentage below the minimum-volume floor is noise) and that exclusion is disclosed on the page.',
+    gate: 'Published. Its cited metric (OBS-001) is Production — the benchmark rests entirely on exact head-counts. Low-volume agencies are excluded (a percentage below the minimum-volume floor is noise) and that exclusion is disclosed on the page.',
   },
 ];
 
