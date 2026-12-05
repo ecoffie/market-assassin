@@ -104,6 +104,13 @@ describe('verification', () => {
     expect(snapshotForRow(rollup as never, { email: ctx.email, scopeLabel: SCOPE }).token).toBeNull();
     expect(verifyTargetSnapshot(t, ctx).ok).toBe(false);
     expect(() => signTargetSnapshot({ v: 2 } as never)).toThrow(/TWO_FACTOR_SECRET\)/);
+    // A token MACed with the admin-password value must not verify when TWO_FACTOR_SECRET is unset and
+    // ADMIN_PASSWORD holds that value (no legacy password-signed acceptance in that configuration).
+    vi.stubEnv('TWO_FACTOR_SECRET', 'admin-secret');
+    const adminSigned = tokenFor(rollup);
+    vi.stubEnv('TWO_FACTOR_SECRET', '');
+    vi.stubEnv('ADMIN_PASSWORD', 'admin-secret');
+    expect(verifyTargetSnapshot(adminSigned, ctx).ok).toBe(false);
   });
 
   it('undo receipts follow the same rule: no ADMIN_PASSWORD fallback for signing or verifying', () => {
