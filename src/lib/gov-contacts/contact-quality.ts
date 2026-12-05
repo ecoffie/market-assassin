@@ -105,7 +105,7 @@ export function placeholderNameFilter<T extends { not: (c: string, op: string, v
  * Remove an embedded email address WITHOUT eating a surname fused to the domain.
  *
  * SAM writes both shapes. "Tamara Feist-Hatfield@va.gov" is a NAME with the domain stuck to
- * it — the local part IS the surname. "alicia.l.wargo.civ@us.navy.mil" is a real address whose
+ * it — the local part IS the surname. "<government contact email>" is a real address whose
  * local part is a dotted machine token. Deleting the whole match indiscriminately turned the
  * first into "Tamara", destroying a real person's surname (caught by running this over the
  * live corpus, not by a unit test).
@@ -158,7 +158,7 @@ export function displayContactName(fullname: string | null | undefined): string 
   // leave a bare "Telephone:" that no longer matches the placeholder shape.
   if (!isUsableContactName(raw)) return null;
 
-  // SAM's structured contact block: "<NAME>, <OFFICE>, PHONE (215)737-0543, EMAIL x@y.mil"
+  // SAM's structured contact block: "<NAME>, <OFFICE>, PHONE (215)737-0543, EMAIL <government contact email>"
   // (154 rows, one consistent shape). Cut at the first contact KEYWORD after a comma — a
   // whole-token match, so a surname like "EMAILY" is untouched by the \b.
   const blockCut = raw.replace(/,\s*(PHONE|EMAIL|DSN|FAX|COMM)\b.*$/i, '');

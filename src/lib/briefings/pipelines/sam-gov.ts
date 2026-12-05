@@ -1418,7 +1418,7 @@ function applySamCacheFilters(query: any, params: SAMSearchParams) {
     // sample) — and every small business can bid them. Excluding them turned a helpful
     // preference into a blindfold.
     //
-    // Measured on info@lcmanagementsolutions.com (skipped 07-12 → 07-17 with
+    // Measured on <customer email> (skipped 07-12 → 07-17 with
     // "no_new_or_active_opportunities"): her profile matches 145 live opportunities.
     // The code-only filter returned 0 of them.
     //
