@@ -21,7 +21,7 @@ import StartTrackingModal, { type TriageAgencyCard } from './triage/StartTrackin
 import { EntryAccessibilityCard } from './EntryAccessibilityCard';
 import { buildSaveResearchProfilePayload } from './market-research-profile-payload';
 import type { Agency, SimplifiedAcquisitionReport } from '@/types/federal-market-assassin';
-import { formatMindyCurrency } from '@/lib/mindy/formatters';
+import { formatMindyCurrency, formatReportedAmount } from '@/lib/mindy/formatters';
 import { getProductVendorHint } from '@/lib/lookup-intent';
 import { formatDodaacOffice } from '@/lib/gov-contacts/dodaac';
 import { alertStateFrom, profileSavedMessage, saveToProfileLabel, type AlertState } from '@/lib/alerts/alert-state-copy';
@@ -5218,7 +5218,7 @@ function sbaCategoryShortLabel(category: string): string {
     .replace(/Not a Small Business$/, 'Not SB');
 }
 
-function SbaMixSection({ agencyName }: { agencyName: string }) {
+export function SbaMixSection({ agencyName }: { agencyName: string }) {
   const [data, setData] = useState<SbaGoalingResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [notFound, setNotFound] = useState(false);
@@ -5285,7 +5285,7 @@ function SbaMixSection({ agencyName }: { agencyName: string }) {
             </div>
             <div className="text-xs text-faint mt-1">
               of {(data.funding_department || agencyName).toLowerCase().replace(/(^|\s)\S/g, (s) => s.toUpperCase())}&apos;s
-              {' '}${(data.total || 0 / 1e9).toFixed(2)}B FY{data.fiscal_year} spend went to small businesses
+              {' '}{formatReportedAmount(data.total)} FY{data.fiscal_year} spend went to small businesses
             </div>
           </div>
 
@@ -5296,7 +5296,7 @@ function SbaMixSection({ agencyName }: { agencyName: string }) {
                 key={c.category}
                 className={SBA_CATEGORY_COLORS[c.category] || 'bg-slate-600'}
                 style={{ width: `${(c.pct * 100).toFixed(2)}%` }}
-                title={`${c.category}: $${(c.dollars / 1e6).toFixed(1)}M (${(c.pct * 100).toFixed(1)}%)`}
+                title={`${c.category}: ${formatReportedAmount(c.dollars)} (${(c.pct * 100).toFixed(1)}%)`}
               />
             ))}
           </div>
@@ -5314,7 +5314,7 @@ function SbaMixSection({ agencyName }: { agencyName: string }) {
                 </span>
                 <span className="shrink-0 text-muted tabular-nums">
                   {(c.pct * 100).toFixed(1)}%
-                  <span className="text-slate-600 ml-2">${(c.dollars / 1e6).toFixed(0)}M</span>
+                  <span className="text-faint ml-2">{formatReportedAmount(c.dollars)}</span>
                 </span>
               </li>
             ))}
@@ -5376,7 +5376,7 @@ function AgencyDrawer({
         {/* Header — sticky so the close button is always reachable */}
         <div className="sticky top-0 bg-ground border-b border-surface px-6 py-4 flex justify-between items-start gap-4 rounded-t-xl">
           <div className="min-w-0">
-            <h2 className="text-xl font-bold text-white truncate">{row.contractingOffice || row.name}</h2>
+            <h2 className="text-xl font-bold text-ink truncate">{row.contractingOffice || row.name}</h2>
             {row.subAgency && (
               <p className="text-xs text-faint mt-0.5 truncate">
                 {row.subAgency}
@@ -5496,7 +5496,7 @@ function AgencyDrawer({
                 className="flex items-center justify-between bg-ground hover:bg-surface border border-hairline rounded-lg p-3 transition-colors"
               >
                 <div>
-                  <div className="text-sm font-semibold text-white">SAM.gov Opportunities</div>
+                  <div className="text-sm font-semibold text-ink">SAM.gov Opportunities</div>
                   <div className="text-xs text-faint">Search active contracts at this office</div>
                 </div>
                 <span className="text-faint">↗</span>
@@ -5508,7 +5508,7 @@ function AgencyDrawer({
                 className="flex items-center justify-between bg-ground hover:bg-surface border border-hairline rounded-lg p-3 transition-colors"
               >
                 <div>
-                  <div className="text-sm font-semibold text-white">USAspending.gov</div>
+                  <div className="text-sm font-semibold text-ink">USAspending.gov</div>
                   <div className="text-xs text-faint">View historical spending</div>
                 </div>
                 <span className="text-faint">↗</span>
@@ -5548,7 +5548,7 @@ function AgencyDrawer({
             ) : (
               <div className="flex items-center justify-between gap-3">
                 <div>
-                  <div className="text-sm font-semibold text-white">Add to my target list</div>
+                  <div className="text-sm font-semibold text-ink">Add to my target list</div>
                   <p className="text-xs text-faint">
                     Save this office to a persistent list you can work over months.
                   </p>

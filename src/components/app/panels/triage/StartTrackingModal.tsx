@@ -70,6 +70,13 @@ interface StartTrackingModalProps {
   onAction?: (action: 'track' | 'defer' | 'skip', officeName: string) => void;
 }
 
+/** The office-name heading. Blank strings fall through so the card never shows an empty title. */
+export function triageCardTitle(card: TriageAgencyCard): string {
+  return [card.contractingOffice, card.name, card.subAgency, card.parentAgency]
+    .map((v) => (v || '').trim())
+    .find(Boolean) || 'Unnamed office';
+}
+
 function formatMoney(n: number | undefined): string {
   if (!n || n <= 0) return '—';
   if (n >= 1_000_000_000) return `$${(n / 1_000_000_000).toFixed(1)}B`;
@@ -199,7 +206,7 @@ export default function StartTrackingModal({
         {/* Header — progress + close */}
         <div className="flex items-center justify-between border-b border-surface px-6 py-4">
           <div>
-            <h2 className="text-lg font-bold text-white">Start Tracking Targets</h2>
+            <h2 className="text-lg font-bold text-ink">Start Tracking Targets</h2>
             <p className="mt-0.5 text-xs text-faint">
               {isDone
                 ? `Done — ${trackedCount} tracked · ${deferredCount} deferred · ${skippedCount} skipped`
@@ -209,7 +216,7 @@ export default function StartTrackingModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-faint hover:bg-surface hover:text-slate-200"
+            className="rounded-lg p-1.5 text-faint hover:bg-surface hover:text-ink"
             aria-label="Close triage"
           >
             ✕
@@ -228,7 +235,7 @@ export default function StartTrackingModal({
         {isDone ? (
           <div className="flex flex-col items-center px-6 py-12 text-center">
             <div className="mb-4 text-5xl">🎯</div>
-            <h3 className="text-xl font-bold text-white">You&apos;re all caught up</h3>
+            <h3 className="text-xl font-bold text-ink">You&apos;re all caught up</h3>
             <p className="mt-2 max-w-md text-sm text-muted">
               {trackedCount === 0
                 ? "You didn't track anything this round. Come back when you want to add starter targets."
@@ -247,9 +254,11 @@ export default function StartTrackingModal({
             <div className="px-6 py-5 space-y-4">
               {/* Agency identity */}
               <div>
-                <div className="text-lg font-bold text-white">
-                  {current.contractingOffice || current.name}
-                </div>
+                {/* text-ink, never text-white: the bg-black scrim resets --color-white
+                    to #fff in the light theme, so text-white here is white-on-white. */}
+                <h3 data-testid="triage-office-heading" className="text-lg font-bold text-ink">
+                  {triageCardTitle(current)}
+                </h3>
                 <div className="mt-1 text-xs text-muted">
                   {[current.subAgency, current.parentAgency]
                     .filter(Boolean)
@@ -279,8 +288,8 @@ export default function StartTrackingModal({
               <div className="grid grid-cols-3 gap-3">
                 <div className="rounded-lg border border-surface bg-ground-deep/50 p-3">
                   <div className="text-[10px] uppercase tracking-wider text-faint">Total Spend</div>
-                  <div className="mt-1 text-xl font-bold text-white">{moneyDisplay.total}</div>
-                  <div className="mt-0.5 text-[10px] text-slate-600">All contracts in your NAICS</div>
+                  <div data-testid="triage-total-spend" className="mt-1 text-xl font-bold text-ink">{moneyDisplay.total}</div>
+                  <div className="mt-0.5 text-[10px] text-faint">All contracts in your NAICS</div>
                 </div>
                 <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3">
                   <div className="text-[10px] uppercase tracking-wider text-emerald-300">Set-Aside Spend</div>
@@ -309,7 +318,7 @@ export default function StartTrackingModal({
                       ? `${Math.round(current.smallBizPercent * 100)}%`
                       : '—'}
                   </div>
-                  <div className="mt-0.5 text-[10px] text-slate-600">
+                  <div className="mt-0.5 text-[10px] text-faint">
                     {current.smallBizPercent != null
                       ? 'of agency spend to small biz (SBA FY23)'
                       : 'No SBA Goaling data for parent'}
@@ -400,11 +409,11 @@ export default function StartTrackingModal({
                   title="Track — add to My Target List (Press 1)"
                 >
                   {submitting === 'track' ? '…' : (
-                    <>Track <span className="ml-1 text-[10px] text-emerald-200">(1)</span></>
+                    <>Track <span className="ml-1 text-[10px] text-white/80">(1)</span></>
                   )}
                 </button>
               </div>
-              <p className="mt-3 text-center text-[10px] text-slate-600">
+              <p className="mt-3 text-center text-[10px] text-faint">
                 Use keys 1 / 2 / 3 to triage faster · Esc to close · {remaining} {remaining === 1 ? 'office' : 'offices'} remaining
               </p>
             </div>
