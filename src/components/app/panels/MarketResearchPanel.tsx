@@ -727,6 +727,13 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
   // The TMR endpoint is independently cacheable (24h) and idempotent
   // so firing it eagerly costs nothing.
   const [tmrRows, setTmrRows] = useState<AgencyTableRow[]>([]);
+  // The search (agencySearchKey) that produced tmrRows: a headline count is only ever
+  // taken from rows of the CURRENT search.
+  const [tmrRowsKey, setTmrRowsKey] = useState<string | null>(null);
+  const handleTmrRows = useCallback((rows: AgencyTableRow[], key?: string) => {
+    setTmrRows(rows);
+    setTmrRowsKey(key ?? null);
+  }, []);
   // bootstrapRows — the SAME TMR row set, but fetched at the parent level so the
   // charts can paint BEFORE the AgencyTable mounts (it only mounts inside the
   // {reportData && (...)} gate). CRITICAL: this is a chart-only fallback, NOT a
@@ -2477,6 +2484,8 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
                 status: agencyFetchStatus,
                 sportKeywordActive,
                 tmrRowCount: tmrRows.length,
+                tmrRowsKey,
+                searchKey: agencyTableSearchKey,
                 tableMounted: agencyTableMounted,
                 fallbackCount: chartBuyers.length || buyerSummary?.totalAgencies || buyers.length,
               })}
@@ -2571,7 +2580,7 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
               excludeDOD={formData.excludeDOD}
               keyword={agencyTableKeyword}
               profileKeywords={savedProfile?.keywords}
-              onRowsChange={setTmrRows}
+              onRowsChange={handleTmrRows}
               onSelectedAgenciesChange={setStarredAgencies}
               parentAgencyFilter={parentAgencyFilter}
               onClearParentFilter={() => setParentAgencyFilter(null)}
@@ -2619,6 +2628,8 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
                 status: agencyFetchStatus,
                 sportKeywordActive,
                 tmrRowCount: tmrRows.length,
+                tmrRowsKey,
+                searchKey: agencyTableSearchKey,
                 tableMounted: agencyTableMounted,
                 fallbackCount: chartBuyers.length || buyerSummary?.totalAgencies || buyers.length,
               })}
@@ -4242,7 +4253,7 @@ export function AgencyTable({
   // set so the upstream charts (Spending by Agency, Set-Aside Mix)
   // can render from the same 96-row data this table uses, not the
   // legacy 7-row reportData.governmentBuyers path.
-  onRowsChange?: (rows: AgencyTableRow[]) => void;
+  onRowsChange?: (rows: AgencyTableRow[], searchKey?: string) => void;
   /** Fires with the parent-agency names the user has STARRED, so the
    *  parent can scope report generation to the user's selection. */
   onSelectedAgenciesChange?: (agencies: string[]) => void;
@@ -4375,6 +4386,8 @@ export function AgencyTable({
     }
 
     let cancelled = false;
+    // The search this request belongs to (the ref-sync effect above has already run).
+    const requestKey = reportersRef.current.searchKey;
     setLoading(true);
     setFetchStatus('loading');
     setError(null);
@@ -4420,13 +4433,14 @@ export function AgencyTable({
             // agency breakdown timed out on a market too big for the budget.
             setError(data.message || 'This market is too large to break down all at once. Narrow it down — pick a state, add a set-aside, or use a more specific NAICS/PSC — then try again.');
           } else {
-            setError(data?.error || 'Could not load research data');
+            // upstream_error carries a readable message; show it, not the token.
+            setError(data?.message || data?.error || 'Could not load research data');
           }
           // "No matching agencies" is a real, settled zero (rendered as the calm
           // broaden-filters state below); everything else is a failure = unknown.
           setFetchStatus(/no matching agencies|no agencies/i.test(String(data?.error || '')) ? 'ok' : 'error');
           setRows([]);
-          onRowsChange?.([]);
+          onRowsChange?.([], requestKey);
           return;
         }
         const nextRows = (data.agencies || []) as AgencyTableRow[];
@@ -4437,7 +4451,7 @@ export function AgencyTable({
         // Bubble the full row set to the parent for chart rendering.
         // Done inside the success branch so we never send the parent
         // a stale array during an error retry.
-        onRowsChange?.(nextRows);
+        onRowsChange?.(nextRows, requestKey);
 
         // Bulk-fetch SBA Goaling small-business share for the
         // unique parent agencies in this row set. ONE network call
@@ -4485,7 +4499,7 @@ export function AgencyTable({
         }
         setFetchStatus('error');
         setRows([]);
-        onRowsChange?.([]);
+        onRowsChange?.([], requestKey);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);

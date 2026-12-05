@@ -65,6 +65,10 @@ export interface AgenciesToReviewInput {
   sportKeywordActive: boolean;
   /** Authoritative agency rows reported by the agency table. */
   tmrRowCount: number;
+  /** The search (agencySearchKey) that produced those rows, or null if unknown. */
+  tmrRowsKey: string | null;
+  /** The current search. Rows from any other search are not this market's count. */
+  searchKey: string;
   /** Whether the agency table (the only thing that runs the fetch) is on screen. */
   tableMounted: boolean;
   /** The existing fallback chain (rolled-up chart buyers || report buyers). */
@@ -73,11 +77,15 @@ export interface AgenciesToReviewInput {
 
 /** '…' while the authoritative rows are genuinely still coming, '—' when they never will. */
 export function agenciesToReviewDisplay(input: AgenciesToReviewInput): string {
-  const { status, sportKeywordActive, tmrRowCount, tableMounted, fallbackCount } = input;
+  const { status, sportKeywordActive, tableMounted, fallbackCount } = input;
+  // Rows left over from a PREVIOUS search (keyword changed, then Map → Reports before
+  // the new fetch settled) must not be shown as this search's count.
+  const tmrRowCount = input.tmrRowsKey === input.searchKey ? input.tmrRowCount : 0;
   if (status === 'loading') return '…';
   if (sportKeywordActive && tmrRowCount === 0) {
-    // A settled empty keyword search is a real zero. The fallback count belongs to a
-    // different market (generate-all buyers / bootstrap rows) and must not stand in.
+    // A settled, CONFIRMED-empty keyword search is a real zero (an upstream failure
+    // arrives as 'error', never 'ok'). The fallback count belongs to a different
+    // market (generate-all buyers / bootstrap rows) and must not stand in.
     if (status === 'ok') return '0';
     // Not started yet AND the table is mounted: it fetches on the next tick. With no
     // table on screen nothing will ever start, so waiting would be forever.

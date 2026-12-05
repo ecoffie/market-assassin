@@ -56,6 +56,7 @@ import { getPrimesByAgency } from '@/lib/utils/prime-contractors';
 import { getEnhancedAgencyInfo, getAllCommands } from '@/lib/utils/command-info';
 import { keywordCoverage, CoverageDeadlineError, KeywordCoverageNotEstablishedError, deriveCoverageKeywords, buildSearchKeywords, buildMarketFilter, marketFilterToUsaspending } from '@/lib/market/keyword-coverage';
 import { internalBaseUrl } from '@/lib/utils/internal-base-url';
+import { unconfirmedEmptyResponse } from '@/lib/market/find-agencies-outcome';
 import { MARKET_SPEND_WINDOW, MARKET_SPEND_WINDOW_LABEL, setAsideMap, veteranMap } from '@/lib/utils/usaspending-helpers';
 import { SIMPLIFIED_ACQUISITION_THRESHOLD } from '@/lib/utils/agency-priority';
 
@@ -298,6 +299,8 @@ interface FindAgenciesPayload {
   naicsValidationError?: string;
   suggestedNaicsCodes?: Array<{ code: string; name: string }>;
   message?: string;
+  /** At least one USAspending request errored: an empty `agencies` is unconfirmed. */
+  upstream_failed?: boolean;
 }
 
 export async function POST(request: NextRequest) {
@@ -661,6 +664,12 @@ export async function POST(request: NextRequest) {
         total_count: 0,
       });
     }
+
+    // An EMPTY result is only "no matching agencies" when every USAspending request
+    // find-agencies made actually answered. If any errored, the emptiness is
+    // unconfirmed: report a failure (the panel renders "—"), never a confident 0.
+    const unconfirmedEmpty = unconfirmedEmptyResponse(findData);
+    if (unconfirmedEmpty) return NextResponse.json(unconfirmedEmpty);
 
     if (!findData.success || !findData.agencies || findData.agencies.length === 0) {
       // If find-agencies rejected the NAICS itself (invalid_naics), surface the

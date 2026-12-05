@@ -101,6 +101,48 @@ describe('AgencyTable — the settled outcome outlives the table', () => {
     expect(onStatusChange.mock.calls.length).toBe(callsBeforeUnmount);
   });
 
+  it('an unconfirmed empty (upstream outage) settles as error, not as a zero', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) =>
+      String(url).includes('target-market-research')
+        ? json({ success: false, error: 'upstream_error', message: "USAspending didn't answer every request for this market", agencies: [], total_count: null })
+        : json({ success: true, targets: [] })));
+    const onStatusChange = vi.fn();
+    const onRowsChange = vi.fn();
+    await act(async () => { root.render(<AgencyTable {...props} onStatusChange={onStatusChange} onRowsChange={onRowsChange} />); });
+    await flush();
+    expect(onStatusChange).toHaveBeenLastCalledWith('error', 'search-A');
+    expect(container.textContent).toContain("USAspending didn't answer");
+    expect(onRowsChange).toHaveBeenLastCalledWith([], 'search-A');
+  });
+
+  it('a confirmed "no matching agencies" settles as ok (a real zero)', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) =>
+      String(url).includes('target-market-research')
+        ? json({ success: false, error: 'No matching agencies found for this NAICS.', agencies: [], total_count: 0 })
+        : json({ success: true, targets: [] })));
+    const onStatusChange = vi.fn();
+    await act(async () => { root.render(<AgencyTable {...props} onStatusChange={onStatusChange} />); });
+    await flush();
+    expect(onStatusChange).toHaveBeenLastCalledWith('ok', 'search-A');
+  });
+
+  it('rows are reported with the search that produced them', async () => {
+    const row = {
+      id: 'r1', name: 'USDA', contractingOffice: 'USDA', subAgency: 'USDA', parentAgency: 'Department of Agriculture',
+      officeId: 'r1', location: '', setAsideSpending: 1, totalSpending: 1, contractCount: 1, satSpending: 0,
+      satContractCount: 0, metric_top_spending: 1, metric_top_total: 1, metric_contracts: 1, metric_easy_entry: 0,
+      metric_budget_growth: 0, painPointCount: 0, openOppCount: 0, upcomingEventCount: 0, satRatio: 0, isSubAgency: false,
+    };
+    vi.stubGlobal('fetch', vi.fn(async (url: string) =>
+      String(url).includes('target-market-research')
+        ? json({ success: true, agencies: [row], total_count: 1 })
+        : json({ success: true, targets: [], matches: {} })));
+    const onRowsChange = vi.fn();
+    await act(async () => { root.render(<AgencyTable {...props} onRowsChange={onRowsChange} />); });
+    await flush();
+    expect(onRowsChange).toHaveBeenLastCalledWith([row], 'search-A');
+  });
+
   it('unmounting mid-fetch reports interrupted (the fetch will never finish)', async () => {
     vi.stubGlobal('fetch', vi.fn((url: string) =>
       String(url).includes('target-market-research')

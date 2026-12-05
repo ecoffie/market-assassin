@@ -27,7 +27,7 @@ describe('knownCount — absent is not zero', () => {
 });
 
 describe('agenciesToReviewDisplay — never "…" forever', () => {
-  const base = { sportKeywordActive: true, tmrRowCount: 0, tableMounted: true, fallbackCount: 0 };
+  const base = { sportKeywordActive: true, tmrRowCount: 0, tmrRowsKey: 'search-B' as string | null, searchKey: 'search-B', tableMounted: true, fallbackCount: 0 };
   it('waits while the authoritative fetch is in flight or about to start', () => {
     expect(agenciesToReviewDisplay({ ...base, status: 'loading' })).toBe('…');
     expect(agenciesToReviewDisplay({ ...base, status: 'idle' })).toBe('…');
@@ -48,6 +48,20 @@ describe('agenciesToReviewDisplay — never "…" forever', () => {
   });
   it('outside Sport keyword mode the fallback chain still applies once not loading', () => {
     expect(agenciesToReviewDisplay({ ...base, status: 'error', sportKeywordActive: false, fallbackCount: 7 })).toBe('7');
+  });
+});
+
+describe('agenciesToReviewDisplay — a count only ever comes from the CURRENT search', () => {
+  // Search A returned 86 rows; the keyword changed to B and the user switched to
+  // Reports before B settled, so B is interrupted while tmrRows still holds A's rows.
+  const stale = { sportKeywordActive: true, tmrRowCount: 86, tmrRowsKey: 'search-A', searchKey: 'search-B', tableMounted: false, fallbackCount: 41 };
+  it("the previous market's rows are not shown for the new search", () => {
+    expect(agenciesToReviewDisplay({ ...stale, status: 'interrupted' })).toBe('—');
+    expect(agenciesToReviewDisplay({ ...stale, status: 'idle' })).toBe('—');
+    expect(agenciesToReviewDisplay({ ...stale, status: 'loading' })).toBe('…');
+  });
+  it('rows from the current search do count', () => {
+    expect(agenciesToReviewDisplay({ ...stale, tmrRowsKey: 'search-B', status: 'ok' })).toBe('41');
   });
 });
 
