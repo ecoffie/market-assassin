@@ -1,22 +1,26 @@
 import { describe, it, expect } from 'vitest';
-import { isConfirmedEmpty, unconfirmedEmptyResponse, UNCONFIRMED_EMPTY_MESSAGE } from './find-agencies-outcome';
+import { emptyMarketResponse, isConfirmedEmpty, isMarketConfirmedEmpty, UNCONFIRMED_EMPTY_MESSAGE } from './find-agencies-outcome';
 
-describe('unconfirmedEmptyResponse — 0 only for confirmed emptiness', () => {
-  it('an empty result with an errored upstream is a failure, not "No matching agencies"', () => {
-    const r = unconfirmedEmptyResponse({ success: true, agencies: [], upstream_failed: true });
-    expect(r).not.toBeNull();
-    expect(r!.success).toBe(false);
-    expect(r!.error).toBe('upstream_error');
-    expect(r!.error).not.toMatch(/no matching agencies|no agencies/i); // the panel's settled-zero signal
-    expect(r!.total_count).toBeNull();
+const EMPTY_OK = { success: true, agencies: [], upstream_failed: false };
+
+describe('emptyMarketResponse — 0 only when every source confirms an empty market', () => {
+  it('all three answered and empty → confirmed empty (a real 0)', () => {
+    const r = emptyMarketResponse({ primary: EMPTY_OK, unrestricted: EMPTY_OK, roster: { count: 0 } });
+    expect(r.empty_confirmed).toBe(true);
+    expect(r.total_count).toBe(0);
+    expect(isMarketConfirmedEmpty({ primary: EMPTY_OK, unrestricted: EMPTY_OK, roster: 'not_fetched' })).toBe(true);
   });
-  it('a confirmed empty (every request answered) is left to the "no matching agencies" path', () => {
-    expect(unconfirmedEmptyResponse({ success: true, agencies: [], upstream_failed: false })).toBeNull();
-    expect(unconfirmedEmptyResponse({ success: true, agencies: [] })).toBeNull();
+  it('set-aside sample empty but the unrestricted search found buyers → NOT confirmed', () => {
+    const r = emptyMarketResponse({ primary: EMPTY_OK, unrestricted: { success: true, agencies: [{}], upstream_failed: false }, roster: { count: 0 } });
+    expect(r.empty_confirmed).toBe(false);
+    expect(r.total_count).toBeNull();
+    expect(r.error).toBe('upstream_error');
   });
-  it('rows, or an explicit find-agencies failure, are not touched', () => {
-    expect(unconfirmedEmptyResponse({ success: true, agencies: [{}], upstream_failed: true })).toBeNull();
-    expect(unconfirmedEmptyResponse({ success: false, upstream_failed: true })).toBeNull();
+  it('an unknown roster, or any upstream failure, is not confirmation', () => {
+    expect(isMarketConfirmedEmpty({ primary: EMPTY_OK, unrestricted: EMPTY_OK, roster: 'failed' })).toBe(false);
+    expect(isMarketConfirmedEmpty({ primary: { ...EMPTY_OK, upstream_failed: true }, unrestricted: EMPTY_OK, roster: { count: 0 } })).toBe(false);
+    expect(isMarketConfirmedEmpty({ primary: EMPTY_OK, unrestricted: { success: false }, roster: { count: 0 } })).toBe(false);
+    expect(isMarketConfirmedEmpty({ primary: EMPTY_OK, unrestricted: EMPTY_OK, roster: { count: 3 } })).toBe(false);
   });
 });
 

@@ -1,0 +1,111 @@
+/**
+ * Codex round 4: the WITH-set-aside find-agencies pass can return no agencies while
+ * the unrestricted pass and the category roster find buyers (a keyword market with
+ * no set-aside awards). TMR used to return "No matching agencies" off the primary
+ * pass alone — and with empty_confirmed that became "Agencies to review: 0".
+ *
+ * Supabase, auth and USAspending are faked; the real route logic runs.
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { NextRequest } from 'next/server';
+
+// Any Supabase chain resolves to an empty, error-free result (cache miss, no SAM rows).
+vi.mock('@supabase/supabase-js', () => {
+  const result = { data: [], error: null, count: 0 };
+  const chain: unknown = new Proxy(function () {}, {
+    get(_t, prop) {
+      if (prop === 'then') return (res: (v: unknown) => unknown) => Promise.resolve(result).then(res);
+      if (prop === 'maybeSingle' || prop === 'single') return async () => ({ data: null, error: null });
+      return chain;
+    },
+    apply() { return chain; },
+  });
+  return { createClient: () => chain };
+});
+vi.mock('@/lib/api-auth', () => ({
+  verifyClaimedIdentity: vi.fn(async () => ({ status: 'anonymous' })),
+  verifyMIAccess: vi.fn(async () => ({ tier: 'free', isStaff: false })),
+  identityFailureResponse: vi.fn(),
+}));
+
+import { POST } from './route';
+
+type Plan = {
+  primary: Record<string, unknown>;
+  unrestricted: Record<string, unknown>;
+  roster: Array<{ name: string; amount: number }> | 'fail';
+};
+
+function stubUpstreams(plan: Plan) {
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    const u = String(url);
+    const body = JSON.parse(String(init?.body || '{}'));
+    const ok = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'content-type': 'application/json' } });
+    if (u.includes('/api/usaspending/find-agencies')) {
+      return ok(body.businessType ? plan.primary : plan.unrestricted);
+    }
+    if (u.includes('spending_by_category')) {
+      if (body.category === 'awarding_subagency') {
+        if (plan.roster === 'fail') return new Response('down', { status: 503 });
+        return ok({ results: plan.roster });
+      }
+      if (body.category === 'awarding_agency') return ok({ results: [{ name: 'Department of Agriculture', amount: 5e6 }] });
+      return ok({ results: [] });
+    }
+    if (u.includes('spending_by_award_count')) return ok({ results: { contracts: 3 } });
+    return ok({ results: [] });
+  }));
+}
+
+const call = async () => {
+  const res = await POST(new NextRequest('https://getmindy.ai/api/app/target-market-research', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email: 'anon@example.com', naicsCode: '484230', businessType: 'Small Business', veteranStatus: 'Not Applicable' }),
+  }));
+  return res.json();
+};
+
+const EMPTY_OK = { success: true, agencies: [], upstream_failed: false, totalSpending: 0 };
+
+describe('target-market-research — an empty set-aside sample is not an empty market', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('primary empty + unrestricted has buyers → rows come from the roster, never confirmed-empty', async () => {
+    stubUpstreams({
+      primary: EMPTY_OK,
+      unrestricted: { success: true, agencies: [{ name: 'Forest Service', subAgency: 'Forest Service', parentAgency: 'Department of Agriculture', officeId: 'fs', setAsideSpending: 0, totalSpending: 4e6 }], upstream_failed: false, totalSpending: 4e6 },
+      roster: [{ name: 'Forest Service', amount: 4e6 }],
+    });
+    const json = await call();
+    expect(json.empty_confirmed).not.toBe(true);
+    expect(json.success).toBe(true);
+    expect(json.agencies.map((a: { name: string }) => a.name)).toContain('Forest Service');
+  });
+
+  it('primary empty + unrestricted has buyers + roster unknown → unknown, not 0', async () => {
+    stubUpstreams({
+      primary: EMPTY_OK,
+      unrestricted: { success: true, agencies: [{ name: 'Forest Service' }], upstream_failed: false },
+      roster: 'fail',
+    });
+    const json = await call();
+    expect(json.empty_confirmed).toBe(false);
+    expect(json.total_count).toBeNull();
+  });
+
+  it('every source answered and empty → confirmed empty (a real 0)', async () => {
+    stubUpstreams({ primary: EMPTY_OK, unrestricted: EMPTY_OK, roster: [] });
+    const json = await call();
+    expect(json.empty_confirmed).toBe(true);
+    expect(json.total_count).toBe(0);
+  });
+});

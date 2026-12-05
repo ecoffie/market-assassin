@@ -27,14 +27,47 @@ export function isConfirmedEmpty(findData: FindAgenciesEmptinessInput): boolean 
   return findData.success === true && empty && findData.upstream_failed === false;
 }
 
-/** The failure body TMR returns for an unconfirmed empty, or null when the result is not one. */
-export function unconfirmedEmptyResponse(findData: FindAgenciesEmptinessInput) {
-  const empty = !findData.agencies || findData.agencies.length === 0;
-  if (!findData.success || !empty || !findData.upstream_failed) return null;
+/**
+ * The authoritative sub-agency roster (spending_by_category) TMR anchors rows to.
+ * 'not_fetched' = no usable category scope, so it is not part of the evidence.
+ */
+export type RosterOutcome = 'not_fetched' | 'failed' | { count: number };
+
+export interface EmptyMarketEvidence {
+  /** find-agencies WITH the set-aside restriction. */
+  primary: FindAgenciesEmptinessInput;
+  /** find-agencies WITHOUT it (the whole market). */
+  unrestricted: FindAgenciesEmptinessInput;
+  roster: RosterOutcome;
+}
+
+/**
+ * A market is confirmed EMPTY only when every source agrees and answered: the
+ * set-aside sample, the unrestricted sample and (when fetched) the roster.
+ * An empty set-aside sample alone is NOT an empty market — a keyword search can
+ * have no set-aside awards while the unrestricted search finds buyers.
+ */
+export function isMarketConfirmedEmpty(e: EmptyMarketEvidence): boolean {
+  const rosterEmpty = e.roster === 'not_fetched' || (typeof e.roster === 'object' && e.roster.count === 0);
+  return isConfirmedEmpty(e.primary) && isConfirmedEmpty(e.unrestricted) && rosterEmpty;
+}
+
+/** What TMR answers when it produced no agency rows. */
+export function emptyMarketResponse(e: EmptyMarketEvidence) {
+  if (isMarketConfirmedEmpty(e)) {
+    return {
+      success: false as const,
+      error: 'No matching agencies found for this NAICS.',
+      empty_confirmed: true,
+      agencies: [] as never[],
+      total_count: 0,
+    };
+  }
   return {
     success: false as const,
     error: 'upstream_error',
     message: UNCONFIRMED_EMPTY_MESSAGE,
+    empty_confirmed: false,
     agencies: [] as never[],
     total_count: null,
   };

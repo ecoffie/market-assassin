@@ -56,7 +56,7 @@ import { getPrimesByAgency } from '@/lib/utils/prime-contractors';
 import { getEnhancedAgencyInfo, getAllCommands } from '@/lib/utils/command-info';
 import { keywordCoverage, CoverageDeadlineError, KeywordCoverageNotEstablishedError, deriveCoverageKeywords, buildSearchKeywords, buildMarketFilter, marketFilterToUsaspending } from '@/lib/market/keyword-coverage';
 import { internalBaseUrl } from '@/lib/utils/internal-base-url';
-import { isConfirmedEmpty, unconfirmedEmptyResponse } from '@/lib/market/find-agencies-outcome';
+import { emptyMarketResponse, UNCONFIRMED_EMPTY_MESSAGE, type RosterOutcome } from '@/lib/market/find-agencies-outcome';
 import { MARKET_SPEND_WINDOW, MARKET_SPEND_WINDOW_LABEL, setAsideMap, veteranMap } from '@/lib/utils/usaspending-helpers';
 import { SIMPLIFIED_ACQUISITION_THRESHOLD } from '@/lib/utils/agency-priority';
 
@@ -665,38 +665,32 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // An EMPTY result is only "no matching agencies" when every USAspending request
-    // find-agencies made actually answered. If any errored, the emptiness is
-    // unconfirmed: report a failure (the panel renders "—"), never a confident 0.
-    const unconfirmedEmpty = unconfirmedEmptyResponse(findData);
-    if (unconfirmedEmpty) return NextResponse.json(unconfirmedEmpty);
-
-    if (!findData.success || !findData.agencies || findData.agencies.length === 0) {
+    // Only an explicit find-agencies FAILURE returns here. A successful but EMPTY
+    // set-aside sample does NOT: a keyword search can have no set-aside awards while
+    // the unrestricted search and the category roster find buyers, so the request
+    // continues and the roster anchors the rows. Whether an empty result is a
+    // CONFIRMED empty market is decided after the roster (emptyMarketResponse).
+    if (!findData.success) {
       // If find-agencies rejected the NAICS itself (invalid_naics), surface the
-      // real reason + suggested replacement codes instead of the generic
-      // "no matching agencies" dead end. This is what a profile with a stale /
-      // malformed NAICS hits (e.g. a code half-replaced in onboarding) — the
-      // user needs to know the code is bad, not that the market is empty.
+      // real reason + suggested replacement codes instead of a dead end. This is
+      // what a profile with a stale / malformed NAICS hits (e.g. a code
+      // half-replaced in onboarding) — the user needs to know the code is bad.
       const isInvalidNaics = findData.error === 'invalid_naics';
       return NextResponse.json({
         success: false,
-        error: isInvalidNaics
-          ? 'invalid_naics'
-          : (findData.error || 'No matching agencies found for this NAICS.'),
+        error: isInvalidNaics ? 'invalid_naics' : (findData.error || 'upstream_error'),
         message: isInvalidNaics
           ? (findData.message || findData.naicsValidationError || `The NAICS code "${naics}" isn't valid. Pick a suggested code or update your profile.`)
-          : undefined,
+          : UNCONFIRMED_EMPTY_MESSAGE,
         naicsValidationError: findData.naicsValidationError,
         suggestedNaicsCodes: findData.suggestedNaicsCodes,
-        // The panel shows a settled ZERO only on this explicit outcome — never by
-        // matching the error text.
-        empty_confirmed: isConfirmedEmpty(findData),
+        empty_confirmed: false,
         agencies: [],
-        total_count: isConfirmedEmpty(findData) ? 0 : null,
+        total_count: null,
       });
     }
 
-    const findAgencies = findData.agencies;
+    const findAgencies = findData.agencies || [];
 
     // ACCURATE TOTAL SPEND (Eric: USACE/NAVFAC weren't surfacing — the sampled
     // award re-aggregation under-counts the giants). USASpending's
@@ -767,6 +761,9 @@ export async function POST(request: NextRequest) {
     // instead of trusting a wrong-but-plausible number. (Bug found by the
     // verify:data harness, Jul 9 2026.)
     let authoritativeTotalObtained = false;
+    // Whether the sub-agency roster was obtained — part of the evidence for a
+    // CONFIRMED empty market (an unknown roster is not "no buyers").
+    let rosterOutcome: RosterOutcome = 'not_fetched';
     // Bounded fetch helper with one retry for a slow/5xx category call. The
     // department total is the headline, so it's worth a second attempt.
     const fetchCategory = async (category: string, retries = 0): Promise<Array<{ name: string; amount: number }> | null> => {
@@ -785,6 +782,7 @@ export async function POST(request: NextRequest) {
     };
     try {
       if (catScopeUsable) {
+        rosterOutcome = 'failed'; // until the sub-agency call answers
         // Sub-agency + parent department totals (keyword or NAICS). Parent-level
         // keys let DoD/HHS rank correctly; sub-agency keys surface USACE/Navy.
         for (const category of ['awarding_subagency', 'awarding_agency'] as const) {
@@ -802,6 +800,7 @@ export async function POST(request: NextRequest) {
             for (const r of catResults) {
               if (r.name && (r.amount || 0) > 0) subagencyCategoryTotals.push({ name: r.name, amount: r.amount });
             }
+            rosterOutcome = { count: subagencyCategoryTotals.length };
           }
           // Department-level pass = the authoritative non-overlapping market total.
           if (category === 'awarding_agency') {
@@ -1536,6 +1535,13 @@ export async function POST(request: NextRequest) {
           } catch { /* leave 0 → table shows "—" for unsampled rows */ }
         }));
       }
+    }
+
+    // No rows from the sample OR the roster: answer empty, but say "confirmed" only
+    // when the set-aside sample, the unrestricted sample and the roster all answered
+    // and all came back empty. Anything less is unknown, never 0.
+    if (rows.length === 0) {
+      return NextResponse.json(emptyMarketResponse({ primary: findData, unrestricted: totalData, roster: rosterOutcome }));
     }
 
     // FULL-MARKET total for the "Relevant spending" headline + SB-mix denominator.
