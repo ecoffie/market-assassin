@@ -133,20 +133,18 @@ const CASES = [
  * the list. The old truth also added every mapped recompete and counted inactive and unmapped SAM rows,
  * so it compared a different universe (VOSB: 3 shown vs 4 open SAM rows + 24 recompetes never requested).
  *
- * Not mirrored, so a small gap remains expected: the headline counts DISTINCT listings
- * (canonical-listing.ts: one per solicitation number), this counts rows.
+ * Open is counted as DISTINCT listings, like the headline (canonical-listing.ts: one per solicitation number).
  * Recompetes are measured and reported in `parts` as NOT SHOWN by this link, never added to the total.
  */
 async function sumSetAside(codes, rcValue) {
   const parts = {};
   let total = 0;
-  const sam = await db.from('sam_opportunities').select('*', { count: 'exact', head: true })
-    .in('set_aside_code', codes).eq('active', true).gt('response_deadline', new Date().toISOString())
-    .not('map_lat', 'is', null);
-  // A null count with no error is UNKNOWN (e.g. a missing relation), never 0. The truth is then unusable.
-  if (sam.error) { parts.sam_open_mapped = `ERR ${sam.error.message}`; total = NaN; }
-  else if (sam.count === null) { parts.sam_open_mapped = 'UNKNOWN (null count)'; total = NaN; }
-  else { parts.sam_open_mapped = sam.count; total += sam.count; }
+  // The Open headline counts DISTINCT listings (canonical-listing.ts), so the truth does too (rows over-count:
+  // 329 rows were 261 listings for SDVOSB, 2026-12-04). Unknown (a failed page) is never a partial count.
+  const open = await countOpenListings((q) => q.in('set_aside_code', codes));
+  if (open.error) { parts.open_listings_mapped = `ERR ${open.error}`; total = NaN; }
+  else if (open.value === null) { parts.open_listings_mapped = 'UNKNOWN'; total = NaN; }
+  else { parts.open_listings_mapped = open.value; total += open.value; }
   const rc = await db.from('recompete_opportunities').select('*', { count: 'exact', head: true })
     .eq('set_aside_type', rcValue).is('quality_flag', null).not('map_lat', 'is', null);
   parts.recompete_not_shown_by_this_link = rc.error ? `ERR ${rc.error.message}`
@@ -164,26 +162,105 @@ async function sumSetAside(codes, rcValue) {
  * earlier version of this script counted raw rows (118) against the map's correct 91 and
  * would have reported a passing fix as broken.
  */
+/** Federal fiscal year for a date (FY starts Oct 1): the map's "current FY" (discovery contextFor). */
+export function fiscalYearFor(d) {
+  return d.getUTCMonth() >= 9 ? d.getUTCFullYear() + 1 : d.getUTCFullYear();
+}
+/** MAPS_POLICY forecast: current + future FY, and undated (discovery/plan.ts fOps, FY..FY+15). */
+export function forecastFyOrExpr(fy) {
+  const years = [];
+  for (let y = fy; y <= fy + 15; y++) years.push(`fiscal_year.ilike.%${y}%`);
+  return `fiscal_year.is.null,${years.join(',')}`;
+}
+/** MAPS_POLICY recompete window: period end in [today, today + 18 months] (discovery/plan.ts rOps). */
+export function recompeteWindow(d, months = 18) {
+  const today = d.toISOString().slice(0, 10);
+  const end = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + months, d.getUTCDate())).toISOString().slice(0, 10);
+  return { from: today, to: end };
+}
+/** One listing per solicitation number, else per notice id (canonical-listing.ts, what the Open headline counts). */
+export function listingKey(r) {
+  const sol = String(r.solicitation_number ?? '').trim().toUpperCase();
+  return sol ? `sol:${sol}` : `nid:${r.notice_id}`;
+}
+
+/** Distinct Open listings for a filtered sam_opportunities query, paged past the 1,000-row cap. null = unknown. */
+async function countOpenListings(applyFilter) {
+  const keys = new Set();
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await applyFilter(db.from('sam_opportunities').select('solicitation_number, notice_id'))
+      .eq('active', true).gt('response_deadline', new Date().toISOString()).not('map_lat', 'is', null)
+      .order('notice_id', { ascending: true }).range(from, from + 999);
+    if (error) return { value: null, error: error.message };
+    for (const r of data || []) keys.add(listingKey(r));
+    if (!data || data.length < 1000) break;
+  }
+  return { value: keys.size, error: null };
+}
+
+/**
+ * Truth for a `?q=<naics>` case, mirroring what each horizon's HEADLINE counts (a q link turns all three on, and
+ * the displayed number sums them):
+ *   Open      distinct listings: active, deadline ahead, mapped (opportunity-map totalForFilters)
+ *   Recompete mapped, unflagged, period end within MAPS_POLICY's 18-month window (discovery/plan.ts)
+ *   Forecast  mapped, fiscal year current or future or undated (MAPS_POLICY; forecast-map totalForFilters)
+ * Not mirrored (reported, so a residual gap is explained): the DIBBS/SBIR layers the Open headline can add.
+ */
 async function sumSources(col, op, val) {
-  const tables = [
-    // SAM: the map plots OPEN opportunities. Counting all-time rows overstates it ~17x
-    // (333612 is 681 all-time, 39 still open) and would report a correct fix as broken.
-    { t: 'sam_opportunities', eligible: (q) => q.gte('response_deadline', new Date().toISOString()) },
-    { t: 'agency_forecasts', eligible: (q) => q },
-    // Mirrors applyFilters() in src/app/api/app/recompete-map/route.ts.
-    { t: 'recompete_opportunities', eligible: (q) => q.is('quality_flag', null).not('map_lat', 'is', null) },
-  ];
+  const f = (q) => (op === 'like' ? q.like(col, val) : q.eq(col, val));
+  const now = new Date();
+  const win = recompeteWindow(now);
   const parts = {};
   let total = 0;
-  for (const { t, eligible } of tables) {
-    let q = db.from(t).select('*', { count: 'exact', head: true });
-    q = op === 'like' ? q.like(col, val) : q.eq(col, val);
-    const { count, error } = await eligible(q);
-    if (error) { parts[t] = `ERR ${error.message}`; continue; }
-    parts[t] = count ?? 0;
-    total += count ?? 0;
-  }
+  const add = (k, v, err) => {
+    if (err) { parts[k] = `ERR ${err}`; total = NaN; return; }
+    if (v == null) { parts[k] = 'UNKNOWN (null count)'; total = NaN; return; }
+    parts[k] = v; total += v;
+  };
+  const open = await countOpenListings(f);
+  add('open_listings_mapped', open.value, open.error);
+  const rc = await f(db.from('recompete_opportunities').select('*', { count: 'exact', head: true }))
+    .is('quality_flag', null).not('map_lat', 'is', null)
+    .gte('period_of_performance_current_end', win.from).lte('period_of_performance_current_end', win.to);
+  add('recompete_mapped_18mo', rc.count, rc.error?.message);
+  const fc = await f(db.from('agency_forecasts').select('*', { count: 'exact', head: true }))
+    .not('map_lat', 'is', null).or(forecastFyOrExpr(fiscalYearFor(now)));
+  add('forecast_mapped_current_future_fy', fc.count, fc.error?.message);
   return { total, parts };
+}
+
+/**
+ * The card + count contract for one case, as a pure function (fixtures in --self-test). Both sides of the count
+ * comparison are always reported by the caller (displayed vs truth and its parts), so any gap is explained.
+ *   - an EMPTY MARKET (displayed 0, truth 0, no cards) is honest and passes: there is nothing to render (VSB);
+ *   - no cards while the page says all N matches are elsewhere, with N = displayed, is an honest empty VIEW;
+ *   - otherwise no cards fails; a card outside the filter fails;
+ *   - the count must sit within TOLERANCE of a positive truth; a NaN (unknown) truth is reported, never compared.
+ */
+export function countVerdict({ displayed, truthTotal, cardsFound, stray = [], elsewhere = null }, tolerance = TOLERANCE) {
+  const failures = [];
+  let note = null;
+  const emptyMarket = displayed === 0 && truthTotal === 0 && cardsFound === 0;
+  const outOfView = !cardsFound && elsewhere != null && displayed != null && elsewhere === displayed;
+  if (emptyMarket) note = 'empty market: displayed 0, truth 0, nothing to render';
+  else if (outOfView) note = `all ${elsewhere} matches are outside the current view; the page says so and offers "Show matching locations"`;
+  else if (!cardsFound) failures.push('no result cards rendered');
+  if (stray.length) failures.push(`cards outside the filter: ${stray.join(', ')}`);
+  if (displayed == null) failures.push('no result count found in the DOM');
+  else if (Number.isNaN(truthTotal)) failures.push('truth is UNKNOWN (a source count failed); see truth parts');
+  else if (truthTotal > 0) {
+    const drift = Math.abs(displayed - truthTotal) / truthTotal;
+    if (drift > tolerance) {
+      const nearThreshold = drift < tolerance * 2;
+      const pct = (drift * 100).toFixed(1);
+      failures.push(nearThreshold
+        ? `Count differs by ${pct}% — displayed ${displayed.toLocaleString()} vs truth ${truthTotal.toLocaleString()}. POSSIBLE BBOX-SCOPE VARIANCE. Inspect before changing tolerance or the product.`
+        : `COUNT LIES: displayed ${displayed.toLocaleString()} vs true ${truthTotal.toLocaleString()} (${pct}% off) — far beyond bbox variance.`);
+    }
+  } else if (truthTotal === 0 && displayed > 0) {
+    failures.push(`displayed ${displayed.toLocaleString()} where the truth is 0`);
+  }
+  return { failures, note };
 }
 
 async function runCase(browser, c) {
@@ -211,43 +288,11 @@ async function runCase(browser, c) {
   const displayedRaw = (dom.text.match(/([\d,]+)\s+results/) || [])[1];
   const displayed = displayedRaw ? Number(displayedRaw.replace(/,/g, '')) : null;
 
-  const failures = [];
-
-  // (2) returned records — every rendered card must belong to the filtered universe.
+  const elsewhere = Number(((dom.text.match(/([\d,]+) opportunit\w* match(?:es)? your filters in other locations/) || [])[1] || '').replace(/,/g, '')) || null;
   const stray = c.expectPrefix
     ? distinct.filter((x) => !x.startsWith(c.expectPrefix))
     : distinct.filter((x) => !c.cardMatches(`NAICS\n${x}`));
-  // Cards are VIEWPORT-scoped. When every match sits outside the current view, the page says so and
-  // offers "Show matching locations" (e.g. VOSB: "3 opportunities match your filters in other locations").
-  // That is an honest empty view, not a missing card list: it passes only when the page's own number
-  // equals the displayed count.
-  const elsewhere = Number(((dom.text.match(/([\d,]+) opportunit\w* match(?:es)? your filters in other locations/) || [])[1] || '').replace(/,/g, '')) || null;
-  const outOfView = !distinct.length && elsewhere != null && displayed != null && elsewhere === displayed;
-  if (!distinct.length && !outOfView) failures.push('no result cards rendered');
-  if (stray.length) failures.push(`cards outside the filter: ${stray.join(', ')}`);
-
-  // (3) displayed count — the defect this file was written for.
-  if (displayed == null) {
-    failures.push('no result count found in the DOM');
-  } else if (truth.total > 0) {
-    const drift = Math.abs(displayed - truth.total) / truth.total;
-    if (drift > TOLERANCE) {
-      // Distinguish "the count is lying" from "the two sides are scoped differently". A 3.4x
-      // gap is a defect; a gap just over the line is usually the viewport-vs-nationwide
-      // boundary effect. Same exit code either way -- the difference is what the reader does
-      // next, and a message that says "inspect" stops people reflexively raising TOLERANCE.
-      const nearThreshold = drift < TOLERANCE * 2;
-      const pct = (drift * 100).toFixed(1);
-      failures.push(
-        nearThreshold
-          ? `Count differs by ${pct}% — displayed ${displayed.toLocaleString()} vs nationwide truth ` +
-            `${truth.total.toLocaleString()}. POSSIBLE BBOX-SCOPE VARIANCE (displayed is ` +
-            `viewport-scoped, truth is nationwide). Inspect before changing tolerance or the product.`
-          : `COUNT LIES: displayed ${displayed.toLocaleString()} vs true ${truth.total.toLocaleString()} ` +
-            `(${pct}% off) — far beyond bbox variance. A user reads this as "the filter did nothing".`,
-      );
-    }
-  }
+  const { failures, note } = countVerdict({ displayed, truthTotal: truth.total, cardsFound: distinct.length, stray, elsewhere });
 
   // (4) URL/state — the filter must survive in a shareable, reloadable address.
   const qv = c.url.split('q=')[1];
@@ -275,7 +320,7 @@ async function runCase(browser, c) {
     truthParts: truth.parts,
     distinctCodes: distinct,
     cards: codes.length,
-    note: outOfView ? `all ${elsewhere} matches are outside the current view; the page says so and offers "Show matching locations"` : null,
+    note,
   };
 }
 
@@ -298,8 +343,36 @@ function selfTest() {
   check(vsb && vsb.cardMatches('NAICS\nVSB') && !vsb.cardMatches('NAICS\nVOSB'), 'setaside-vsb accepts VSB cards only');
   const v = SET_ASIDE_CASES.find((x) => x.key === 'VSB');
   check(v && v.codes.join() === 'VSB' && v.rc === 'VSB', 'VSB truth = SAM VSB + recompete set_aside_type VSB');
+  // Horizon-policy helpers (the truth must mirror each headline, not a nationwide sum).
+  check(fiscalYearFor(new Date('2026-09-30T12:00:00Z')) === 2026 && fiscalYearFor(new Date('2026-10-01T12:00:00Z')) === 2027, 'FY flips on Oct 1');
+  const fyx = forecastFyOrExpr(2027);
+  check(fyx.startsWith('fiscal_year.is.null,fiscal_year.ilike.%2027%') && !fyx.includes('%2026%'), `forecast FY window is current+future+undated (${fyx.slice(0, 60)})`);
+  const w = recompeteWindow(new Date('2015-06-15T12:00:00Z'));
+  check(w.from === '2015-06-15' && w.to === '2016-12-15', `recompete window is 18 months (${w.from}..${w.to})`);
+  check(listingKey({ solicitation_number: ' w912 ', notice_id: 'a' }) === listingKey({ solicitation_number: 'W912', notice_id: 'b' }), 'one listing per solicitation number');
+  check(listingKey({ solicitation_number: null, notice_id: 'a' }) !== listingKey({ solicitation_number: null, notice_id: 'b' }), 'no solicitation number: one listing per notice');
+
+  // One fixture per case that failed on prod (job D, 2026-12-04). Each pairs the display with the truth the case
+  // now uses; the old truth is kept beside it to show why it failed.
+  const ok = (v) => v.failures.length === 0;
+  // setaside-vsb: an empty market (no row stores VSB) — passes, it is not "no result cards rendered".
+  check(ok(countVerdict({ displayed: 0, truthTotal: 0, cardsFound: 0 })), 'vsb: displayed 0 + truth 0 + 0 cards passes');
+  check(!ok(countVerdict({ displayed: 5, truthTotal: 0, cardsFound: 0 })), 'vsb control: displayed 5 where truth 0 still fails');
+  // setaside-sdvosb / -sdvosb_only: displayed 261 / 258 vs DISTINCT listings 261 / 258 passes; vs 329 / 326 rows failed.
+  check(ok(countVerdict({ displayed: 261, truthTotal: 261, cardsFound: 106 })), 'sdvosb: displayed 261 vs 261 listings passes');
+  check(!ok(countVerdict({ displayed: 261, truthTotal: 329, cardsFound: 106 })), 'sdvosb control: the old row truth (329) fails');
+  check(ok(countVerdict({ displayed: 258, truthTotal: 258, cardsFound: 106 })), 'sdvosb_only: displayed 258 vs 258 listings passes');
+  check(!ok(countVerdict({ displayed: 258, truthTotal: 326, cardsFound: 106 })), 'sdvosb_only control: the old row truth (326) fails');
+  // naics-541512: displayed 2,367 against the per-horizon truth within tolerance passes; against the old nationwide sum
+  // (2,877: forecasts of every fiscal year, unmapped, SAM rows not listings) it failed at 17.7%.
+  check(ok(countVerdict({ displayed: 2367, truthTotal: 2300, cardsFound: 108 })), 'naics-541512: within tolerance of the per-horizon truth passes');
+  check(!ok(countVerdict({ displayed: 2367, truthTotal: 2877, cardsFound: 108 })), 'naics-541512 control: the old nationwide sum (2,877) fails');
+  // An unknown truth is reported, never compared and never passed off as a pass.
+  check(!ok(countVerdict({ displayed: 10, truthTotal: NaN, cardsFound: 3 })), 'an UNKNOWN truth fails with a reason');
+  check(ok(countVerdict({ displayed: 3, truthTotal: 3, cardsFound: 0, elsewhere: 3 })), 'honest empty view (all matches elsewhere) still passes');
+
   for (const e of errs) console.log(`  ✗ ${e}`);
-  console.log(errs.length ? `\nself-test: ${errs.length} failure(s)\n` : '\nself-test: case table matches the merged design\n');
+  console.log(errs.length ? `\nself-test: ${errs.length} failure(s)\n` : '\nself-test: case table, horizon truth and per-case fixtures hold\n');
   process.exit(errs.length ? 1 : 0);
 }
 
@@ -324,9 +397,13 @@ function selfTest() {
 
   for (const r of results) {
     console.log(`${r.pass ? '  ✓' : '  ✗'} ${r.name}  [${r.facet}]`);
-    if (r.truth != null) {
+    if (r.truth !== undefined) {
+      // Both sides of every comparison, so a gap is explained, not just flagged.
+      const gap = r.displayed != null && Number.isFinite(r.truth) ? r.displayed - r.truth : null;
       console.log(`      cards ${r.cards} · distinct ${JSON.stringify(r.distinctCodes)}`);
-      console.log(`      displayed ${r.displayed?.toLocaleString() ?? '—'} · true ${r.truth.toLocaleString()} ${JSON.stringify(r.truthParts)}`);
+      console.log(`      displayed ${r.displayed?.toLocaleString() ?? '—'} · truth ${Number.isFinite(r.truth) ? r.truth.toLocaleString() : 'UNKNOWN'}` +
+        `${gap == null ? '' : ` · gap ${gap >= 0 ? '+' : ''}${gap.toLocaleString()}`}`);
+      console.log(`      truth parts ${JSON.stringify(r.truthParts)}`);
     }
     if (r.note) console.log(`      · ${r.note}`);
     for (const f of r.failures) console.log(`      ✗ ${f}`);
