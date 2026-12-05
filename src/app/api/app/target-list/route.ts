@@ -34,6 +34,7 @@ import { internalBaseUrl } from '@/lib/utils/internal-base-url';
 // without churning the call sites (FM-07 drift-trap cleanup, 2026-07-28).
 import { normalizeAgencyKey as normalizeAgencyName } from '@/lib/gov-contacts/agency-key';
 import { shadowEntitlement } from '@/lib/entitlements/shadow';
+import { toNullableAmount } from '@/lib/market/tmr-set-aside';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let _supabase: any = null;
@@ -513,7 +514,7 @@ export async function POST(request: NextRequest) {
     source_naics: typeof body.source_naics === 'string' ? body.source_naics.trim() || null : null,
     source_psc: typeof body.source_psc === 'string' ? body.source_psc.trim() || null : null,
 
-    set_aside_spending: num(body.set_aside_spending),
+    set_aside_spending: toNullableAmount(body.set_aside_spending), // unknown stays NULL, not 0
     contract_count: num(body.contract_count),
     sat_ratio: num(body.sat_ratio),
     pain_point_count: num(body.pain_point_count),
