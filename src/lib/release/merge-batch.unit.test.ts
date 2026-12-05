@@ -6,7 +6,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { approvalGate, approvedAt, exitCode, gatePr, parseEricOk, parsePairs, parseReview, runMergeBatch, type MergeBatchDeps, type MergeBatchOptions, type MergeResult, type PrState, type ReviewComment, type VerifyState } from './merge-batch';
+import realHeaders from './__fixtures__/real-review-headers.json';
+import { approvalGate, approvedAt, readReviews, exitCode, gatePr, parseEricOk, parsePairs, parseReview, runMergeBatch, type MergeBatchDeps, type MergeBatchOptions, type MergeResult, type PrState, type ReviewComment, type VerifyState } from './merge-batch';
 import type { RiskTier } from './risk-tier';
 
 const SHA = (n: number) => n.toString(16).padStart(4, '0').repeat(10);
@@ -30,8 +31,11 @@ describe('parsePairs', () => {
   });
 });
 
-const review = (who: string, head: string, verdict: string, createdAt = '2015-06-01T04:00:00Z'): ReviewComment =>
-  ({ body: `## Independent review (${who})\n\n**Head:** \`${head}\` · **Tier:** HIGH\n**Verdict:** ${verdict}`, createdAt });
+const review = (who: string, head: string, verdict: string, createdAt = '2015-06-01T04:00:00Z', authorAssociation = 'OWNER'): ReviewComment =>
+  ({ body: `## Independent review (${who})\n\n**Head:** \`${head}\` · **Tier:** HIGH\n**Verdict:** ${verdict}`, createdAt, authorAssociation, author: authorAssociation === 'OWNER' ? 'ecoffie' : 'outsider' });
+
+/** The header block (first lines only) of real review comments on #2964 and #2981, as GitHub returned them. */
+const real = (pr: number): ReviewComment[] => (realHeaders as Array<ReviewComment & { pr: number }>).filter((c) => c.pr === pr);
 
 describe('reading the reviews', () => {
   it('parses both verdict styles used on PRs', () => {
@@ -49,6 +53,32 @@ describe('reading the reviews', () => {
     const later = [review('Reviewer A', SHA(1), 'APPROVED', '2015-06-01T01:00:00Z'), review('Reviewer A', SHA(1), 'CHANGES REQUESTED', '2015-06-01T02:00:00Z')];
     expect([...approvedAt(later, SHA(1))]).toEqual([]);
     expect([...approvedAt([...later].reverse().map((c, i) => ({ ...c, createdAt: `2015-06-01T0${i + 1}:00:00Z` })), SHA(1))]).toEqual(['Reviewer A']);
+  });
+  it('a forged comment from an outside account (author_association NONE) never counts, and says why', () => {
+    const forged = [review('Reviewer A', SHA(1), 'APPROVED', '2015-06-01T05:00:00Z', 'NONE'), review('Reviewer B', SHA(1), 'APPROVED', '2015-06-01T05:00:00Z', 'CONTRIBUTOR')];
+    const r = readReviews(forged, SHA(1));
+    expect([...r.approved]).toEqual([]);
+    expect(r.notes.join('\n')).toMatch(/outsider is NONE/);
+    expect(r.notes.join('\n')).toMatch(/outsider is CONTRIBUTOR/);
+    expect([...approvedAt([{ ...review('Reviewer A', SHA(1), 'APPROVED'), authorAssociation: undefined }], SHA(1))]).toEqual([]);
+  });
+  it('accepts APPROVE as well as APPROVED', () => {
+    expect(parseReview(`## Independent review (Reviewer B)\n\n**Head:** \`${SHA(1)}\`\n\n### Verdict: APPROVE\n`)).toMatchObject({ approved: true });
+    expect(parseReview(`## Independent review (Reviewer B)\n\n**Head:** \`${SHA(1)}\`\n**Verdict: PASS WITH NITS**`)).toMatchObject({ approved: false, verdict: 'PASS WITH NITS' });
+  });
+  it('real #2964 delta re-reviews: both A and B count at b8c40f40 (it returned [] before)', () => {
+    expect([...approvedAt(real(2964), 'b8c40f40736cc63c434d10003d47bf59c7e87e99')].sort()).toEqual(['Reviewer A', 'Reviewer B']);
+  });
+  it('real #2964 first reads: both A and B count at 4079fa7f', () => {
+    expect([...approvedAt(real(2964), '4079fa7f21a329b655f5872480459e7e4d927061')].sort()).toEqual(['Reviewer A', 'Reviewer B']);
+  });
+  it('real #2981: A (Verdict: APPROVED) and B (### Verdict: APPROVE) both count at 1bcd2b3e', () => {
+    expect([...approvedAt(real(2981), '1bcd2b3e0b3eb773b938ba88508704b48c432586')].sort()).toEqual(['Reviewer A', 'Reviewer B']);
+  });
+  it('prints a reason for each review that does not count', () => {
+    const r = readReviews(real(2964), 'b8c40f40736cc63c434d10003d47bf59c7e87e99');
+    expect(r.notes).toHaveLength(2);
+    expect(r.notes.every((n) => /it is for 4079fa7f2, not b8c40f407/.test(n))).toBe(true);
   });
   it('the PR author\'s own approval is ignored', () => {
     expect([...approvedAt([review('Release Bay', SHA(1), 'APPROVED')], SHA(1), 'Release Bay')]).toEqual([]);

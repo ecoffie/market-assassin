@@ -30,7 +30,14 @@
 import { classifyRisk, type ChangedFile, type RiskTier } from './risk-tier';
 
 export type ReviewerLabel = 'Reviewer A' | 'Reviewer B' | 'Release Bay';
-export interface ReviewComment { body: string; createdAt: string }
+export interface ReviewComment {
+  body: string;
+  createdAt: string;
+  /** GitHub's author_association. The repo is public: only OWNER, MEMBER or COLLABORATOR comments can count. */
+  authorAssociation?: string;
+  author?: string;
+}
+const TRUSTED_ASSOCIATIONS = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
 
 export interface BatchPair { number: number; sha: string; tier: RiskTier }
 
@@ -133,24 +140,50 @@ export function parseEricOk(values: string[]): string[] {
 const RANK: Record<RiskTier, number> = { LOW: 0, MEDIUM: 1, HIGH: 2 };
 const higher = (a: RiskTier, b: RiskTier): RiskTier => (RANK[a] >= RANK[b] ? a : b);
 
-/** One `## Independent review (Reviewer A|Reviewer B|Release Bay)` comment: who, at which head, which verdict. */
+/**
+ * One `## Independent review (Reviewer A|Reviewer B|Release Bay)` comment: who, at which head, which verdict.
+ * The canonical format (docs/agents/release-trains.md) is `**Head:** \`<full sha>\`` and
+ * `**Verdict:** APPROVED | CHANGES REQUESTED`. Formats already in use on past PRs are read too:
+ * `### Verdict: APPROVE`, `**Verdict: PASS WITH NITS**`, and delta re-reviews with no Verdict line
+ * (`**Head:** \`<sha>\` (delta …). **APPROVED.**`, or the SHA in the heading plus `**My APPROVE carries to this head.**`).
+ */
 export function parseReview(body: string): { reviewer: ReviewerLabel; head: string | null; approved: boolean; verdict: string } | null {
-  const who = /^##\s*Independent review\s*\((Reviewer A|Reviewer B|Release Bay)\)/m.exec(body);
+  const who = /^##\s*Independent review\s*\((Reviewer A|Reviewer B|Release Bay)\)(.*)$/m.exec(body);
   if (!who) return null;
-  const head = /\*\*Head:\*\*\s*`?([0-9a-fA-F]{7,40})`?/.exec(body)?.[1]?.toLowerCase() ?? null;
-  const verdict = (/(?:\*\*Verdict:\*\*|^#{1,4}\s*Verdict:)\s*\**\s*([A-Za-z][A-Za-z ]*)/m.exec(body)?.[1] ?? '').trim().toUpperCase();
-  return { reviewer: who[1] as ReviewerLabel, head, approved: verdict.startsWith('APPROVED'), verdict };
+  const headLine = /\*\*Head:\*\*\s*`?([0-9a-fA-F]{7,40})`?/.exec(body)?.[1];
+  const inTitle = /\b([0-9a-fA-F]{40})\b/.exec(who[2] ?? '')?.[1];
+  const head = (headLine ?? inTitle)?.toLowerCase() ?? null;
+  let verdict = (/(?:\*\*Verdict:(?:\*\*)?|^#{1,4}\s*Verdict:)\s*\**\s*([A-Za-z][A-Za-z ]*)/m.exec(body)?.[1] ?? '').trim().toUpperCase();
+  // A delta re-review with no Verdict line: a bold standalone APPROVE/APPROVED statement.
+  if (!verdict && /\*\*\s*(?:My\s+)?APPROVED?\b[^*\n]*\*\*/.test(body)) verdict = 'APPROVED (delta)';
+  return { reviewer: who[1] as ReviewerLabel, head, approved: /^APPROVED?\b/.test(verdict), verdict: verdict || 'none found' };
 }
 
-/** Reviewers whose LATEST review at exactly `sha` is APPROVED. A review at any other head, or a short head, never counts. */
-export function approvedAt(comments: ReviewComment[], sha: string, authorLabel: ReviewerLabel | null = null): Set<ReviewerLabel> {
-  const latest = new Map<ReviewerLabel, boolean>();
+/**
+ * Read every Independent-review comment against `sha`. A reviewer counts when their LATEST trusted review at exactly
+ * that SHA is an approval. Every comment that does not count gets a printed reason.
+ */
+export function readReviews(comments: ReviewComment[], sha: string, authorLabel: ReviewerLabel | null = null): { approved: Set<ReviewerLabel>; notes: string[] } {
+  const latest = new Map<ReviewerLabel, { ok: boolean; at: string }>();
+  const notes: string[] = [];
+  const want = sha.toLowerCase();
   for (const c of [...comments].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))) {
     const r = parseReview(c.body);
-    if (!r || r.head !== sha.toLowerCase() || r.reviewer === authorLabel) continue;
-    latest.set(r.reviewer, r.approved);
+    if (!r) continue;
+    const tag = `${r.reviewer} @ ${c.createdAt}`;
+    if (!TRUSTED_ASSOCIATIONS.has(String(c.authorAssociation ?? '').toUpperCase())) { notes.push(`${tag}: ignored, author ${c.author ?? '?'} is ${c.authorAssociation ?? 'unknown'} (only OWNER, MEMBER or COLLABORATOR count)`); continue; }
+    if (r.reviewer === authorLabel) { notes.push(`${tag}: ignored, ${r.reviewer} authored this PR`); continue; }
+    if (!r.head) { notes.push(`${tag}: ignored, no Head SHA found`); continue; }
+    if (r.head !== want) { notes.push(`${tag}: ignored, it is for ${r.head.length < 40 ? 'a short head ' : ''}${r.head.slice(0, 9)}, not ${want.slice(0, 9)}`); continue; }
+    if (!r.approved) notes.push(`${tag}: at this SHA, verdict ${r.verdict}`);
+    latest.set(r.reviewer, { ok: r.approved, at: c.createdAt });
   }
-  return new Set([...latest].filter(([, ok]) => ok).map(([who]) => who));
+  return { approved: new Set([...latest].filter(([, v]) => v.ok).map(([who]) => who)), notes };
+}
+
+/** Reviewers whose LATEST trusted review at exactly `sha` is an approval. */
+export function approvedAt(comments: ReviewComment[], sha: string, authorLabel: ReviewerLabel | null = null): Set<ReviewerLabel> {
+  return readReviews(comments, sha, authorLabel).approved;
 }
 
 /** Rule 15 at one head: Eric's attested OK, plus one independent APPROVED (LOW/MEDIUM) or Reviewer A AND B (HIGH). Pure. */
@@ -235,7 +268,11 @@ export async function runMergeBatch(pairs: BatchPair[], deps: MergeBatchDeps, op
     }
     let gate = gatePr(pair, pr, await deps.verify(pair.sha));
     const tier = report.tiers[pair.number]!.effective;
-    if (gate.ok) gate = approvalGate(pair, tier, approvedAt(await deps.reviews(pair.number), pair.sha, pr.authorLabel ?? null), ericOk);
+    if (gate.ok) {
+      const rv = readReviews(await deps.reviews(pair.number), pair.sha, pr.authorLabel ?? null);
+      for (const n of rv.notes) deps.log(`#${pair.number} review ${n}`);
+      gate = approvalGate(pair, tier, rv.approved, ericOk);
+    }
     if (!gate.ok) {
       deps.log(`#${pair.number} SKIP: ${gate.reason}`);
       report.items.push({ number: pair.number, sha: pair.sha, outcome: 'skipped', reason: gate.reason });

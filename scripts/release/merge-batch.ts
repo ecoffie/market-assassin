@@ -83,8 +83,8 @@ const deps: MergeBatchDeps = {
   async reviews(n) {
     const out: ReviewComment[] = [];
     for (let page = 1; page <= 20; page++) {
-      const cs = await gh<Array<{ body: string | null; created_at: string }>>(`repos/${REPO}/issues/${n}/comments?per_page=100&page=${page}`);
-      out.push(...cs.map((c) => ({ body: c.body ?? '', createdAt: c.created_at })));
+      const cs = await gh<Array<{ body: string | null; created_at: string; author_association: string; user: { login: string } | null }>>(`repos/${REPO}/issues/${n}/comments?per_page=100&page=${page}`);
+      out.push(...cs.map((c) => ({ body: c.body ?? '', createdAt: c.created_at, authorAssociation: c.author_association, author: c.user?.login ?? '?' })));
       if (cs.length < 100) break;
     }
     return out;
