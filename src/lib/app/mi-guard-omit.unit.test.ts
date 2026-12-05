@@ -100,4 +100,9 @@ describe('/app source wiring', () => {
     expect(src).not.toMatch(/getTwoFactorHeaders\(\)/);
     expect(src).toMatch(/const token = miTokensForAccount\(userEmail\)\.authToken;/);
   });
+
+  it('401 replay: no token for the account → original 401, and stale MI headers are never carried forward', () => {
+    expect(src).toMatch(/const fresh = miTokensForAccount\(actingEmail\);[\s\S]{0,200}if \(!fresh\.authToken && !fresh\.twoFactorToken\) return res;/);
+    expect(src).toMatch(/retryHeaders\.delete\('x-mi-auth-token'\);\s*retryHeaders\.delete\('x-mi-2fa-token'\);/);
+  });
 });

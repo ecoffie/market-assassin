@@ -946,7 +946,13 @@ function AppDashboard() {
         if (recovered) {
           // Same rule on the replay: only this account's tokens.
           const fresh = miTokensForAccount(actingEmail);
+          // If recovery no longer yields a token for THIS request's account (account switch
+          // or sign-out while it waited), don't replay: return the original 401.
+          if (!fresh.authToken && !fresh.twoFactorToken) return res;
+          // Never carry forward the request's old MI credentials into the replay.
           const retryHeaders = new Headers(headers);
+          retryHeaders.delete('x-mi-auth-token');
+          retryHeaders.delete('x-mi-2fa-token');
           if (fresh.authToken) retryHeaders.set('x-mi-auth-token', fresh.authToken);
           if (fresh.twoFactorToken) retryHeaders.set('x-mi-2fa-token', fresh.twoFactorToken);
           // Mark the retry so a still-401 response doesn't loop back into recovery.
