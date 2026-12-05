@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { aggregate, runSuite, summarize, toBaseline, compareToBaseline, compareExitCode } from './harness';
+import { aggregate, runSuite, summarize, toBaseline, compareToBaseline, compareExitCode, compareConfigs, spendTracker } from './harness';
 import type { CaseOutcome, EvalCase, Suite, SuiteContext } from './types';
 
 const ctx = (over: Partial<SuiteContext> = {}): SuiteContext => {
   let spent = 0;
-  return { config: null, outDir: '/tmp', args: {}, spentUsd: () => spent, addSpend: (u) => { spent += u; }, overBudget: () => false, ...over };
+  return { config: null, outDir: '/tmp', args: {}, spentUsd: () => spent, addSpend: (u) => { spent += u ?? 0; }, overBudget: () => false, ...over };
 };
 
 const suiteOf = (cases: EvalCase[], run: (c: EvalCase, i: number) => CaseOutcome | Promise<CaseOutcome>, kind: Suite['kind'] = 'deterministic'): Suite => {
@@ -40,7 +40,7 @@ describe('runSuite', () => {
   });
   it('stops before the next run once the budget is reached', async () => {
     let spent = 0;
-    const c = ctx({ spentUsd: () => spent, addSpend: (u) => { spent += u; }, overBudget: () => spent >= 0.05 });
+    const c = ctx({ spentUsd: () => spent, addSpend: (u) => { spent += u ?? 0; }, overBudget: () => spent >= 0.05 });
     const run = await runSuite(suiteOf([{ id: 'a' }, { id: 'b' }], (x) => { c.addSpend(0.03); return { id: x.id, pass: true, failures: [] }; }, 'model'), c, { runs: 3 });
     expect(run.stopped).toMatch(/budget reached .* before a run 3/);
     expect(run.results).toHaveLength(1);
@@ -92,5 +92,53 @@ describe('summary', () => {
     const s = summarize(run);
     expect(s).toMatchObject({ cases: 2, passed: 1, pass_rate: 50, blockers: { cases: 1, passed: 1 }, held_out: { cases: 1, passed: 0 }, axes: { intent: { passed: 1, total: 2 } } });
     expect(s.cost.per_case_usd).toBe(0.01);
+  });
+});
+
+describe('spendTracker', () => {
+  it('stops a model suite at the budget, and at once when a call is unmeasured', () => {
+    const t = spendTracker('model', 0.05);
+    t.addSpend(0.03);
+    expect([t.overBudget(), t.budgetStopReason?.()]).toEqual([false, null]);
+    t.addSpend(0.03);
+    expect(t.overBudget()).toBe(true);
+    expect(t.budgetStopReason?.()).toBe('budget reached ($0.0600 of $0.05)');
+    const u = spendTracker('model', 10);
+    u.addSpend(null);
+    expect(u.overBudget()).toBe(true);
+    expect(u.budgetStopReason?.()).toBe('cost unmeasured on 1 call(s): budget cannot be enforced ($0.0000 measured)');
+  });
+  it('non-model suites never stop on spend', () => {
+    const t = spendTracker('db', 0);
+    t.addSpend(null);
+    expect([t.overBudget(), t.budgetStopReason?.()]).toEqual([false, null]);
+  });
+});
+
+describe('compareConfigs', () => {
+  const runOf = async (config: string, outs: Record<string, Partial<CaseOutcome>>, stop = false) => {
+    const c = ctx({ config, overBudget: () => stop });
+    const run = await runSuite(suiteOf([{ id: 'a', blocker: true }, { id: 'b' }], (x) => ({ id: x.id, pass: true, failures: [], ttft_ms: 1000, ...outs[x.id] }), 'model'), c, { runs: 1 });
+    return stop ? { ...run, stopped: 'budget reached' } : run;
+  };
+  it('all later configs pass → exit 0', async () => {
+    const r = compareConfigs([await runOf('current', {}), await runOf('luna-low', { a: { ttft_ms: 2400 } })]);
+    expect(r.exit).toBe(0);
+    expect(r.verdicts[0]).toMatchObject({ config: 'luna-low', pass: true, ttftOver: false });
+  });
+  it('any regression, even a non-blocker → exit 1', async () => {
+    const r = compareConfigs([await runOf('current', {}), await runOf('luna-low', { b: { pass: false, failures: ['x'] } })]);
+    expect(r.exit).toBe(1);
+    expect(r.verdicts[0]).toMatchObject({ pass: false, regressions: 1 });
+  });
+  it('median TTFT over budget or unknown → exit 1', async () => {
+    const over = compareConfigs([await runOf('current', {}), await runOf('slow', { a: { ttft_ms: 3000 }, b: { ttft_ms: 3000 } })]);
+    expect(over).toMatchObject({ exit: 1, verdicts: [{ ttftOver: true, regressions: 0 }] });
+    const unknown = compareConfigs([await runOf('current', {}), await runOf('untimed', { a: { ttft_ms: null }, b: { ttft_ms: null } })]);
+    expect(unknown).toMatchObject({ exit: 1, verdicts: [{ ttftOver: true }] });
+  });
+  it('a stopped candidate → exit 1; a single config → exit 0', async () => {
+    expect(compareConfigs([await runOf('current', {}), await runOf('x', {}, true)]).exit).toBe(1);
+    expect(compareConfigs([await runOf('current', {})])).toEqual({ verdicts: [], exit: 0 });
   });
 });
