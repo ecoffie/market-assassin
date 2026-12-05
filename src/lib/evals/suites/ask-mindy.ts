@@ -31,6 +31,7 @@ import { costOf } from '@/lib/llm/usage-cost';
 import { normalizeUsage } from '@/lib/llm/usage-normalize';
 import type { CaseOutcome, EvalCase, Suite, SuiteContext } from '../types';
 import { checkTrajectory, type TrajectoryExpect } from '../trajectory';
+import { allowedEvalHost as allowedHost } from '../hosts';
 
 export interface AskMindyCase extends EvalCase {
   set: 'r10' | 'comp' | 'bench' | 'traj';
@@ -42,24 +43,11 @@ export interface AskMindyCase extends EvalCase {
   parent?: string;
 }
 
-/**
- * Which hosts a model suite may drive: previews and local dev only (never production).
- * The production project's own stable *.vercel.app aliases serve production, not a preview, so they are refused like
- * getmindy.ai. (An immutable per-deployment URL of a production deploy cannot be told apart by name: use the preview
- * URL of the PR's own branch.)
- */
-export const PRODUCTION_VERCEL_ALIASES: readonly string[] = [
-  'market-assassin.vercel.app',
-  'market-assassin-eric-coffies-projects.vercel.app',
-  'market-assassin-git-main-eric-coffies-projects.vercel.app',
-];
-
+/** Which hosts a model suite may drive: previews and local dev only. Ask Mindy writes chat sessions and spends tokens,
+ * so it declares no post-deploy subset and production (incl. the production project's *.vercel.app aliases) is always
+ * refused here. */
 export function allowedEvalHost(host: string): boolean {
-  try {
-    const u = new URL(host);
-    if (u.hostname === 'localhost' || u.hostname === '127.0.0.1') return true;
-    return u.protocol === 'https:' && u.hostname.endsWith('.vercel.app') && !PRODUCTION_VERCEL_ALIASES.includes(u.hostname);
-  } catch { return false; }
+  return allowedHost(host, { postDeploy: false });
 }
 
 export function loadAskMindyCases(root = process.cwd()): AskMindyCase[] {

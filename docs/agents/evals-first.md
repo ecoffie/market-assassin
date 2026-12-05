@@ -10,7 +10,7 @@ This page holds the rule and the mechanics. Release authority is unchanged: root
 2. **No suite covers the behaviour yet?** Add the gold cases first, record the baseline on the unchanged code, then make the change. Those cases are the regression test.
 3. **A blocker regression stops the PR.** Fix it, or get a reviewer to agree in the PR that the old expectation was wrong and re-record the baseline. A non-blocker regression needs a written reason.
 4. **Unknown is never a pass.** An ungraded, errored, timed-out or budget-skipped run counts as not passed. Cost that was not measured is `null`, never `$0` (`docs/agents/data-integrity.md`).
-5. **Evals never run against production.** Use a preview or local dev with the TEST account (`regression@getmindy.ai`, already signed in; never enter a password or code). The model suites refuse any host except `*.vercel.app` previews and localhost; the production project's own aliases (`market-assassin.vercel.app`, `market-assassin-eric-coffies-projects.vercel.app`, `market-assassin-git-main-eric-coffies-projects.vercel.app`) are refused like getmindy.ai.
+5. **Evals run against production only in post-deploy mode.** Use a preview or local dev with the TEST account (`regression@getmindy.ai`, already signed in; never enter a password or code). Every suite refuses any host except `*.vercel.app` previews and localhost. The production project's own aliases (`market-assassin.vercel.app`, `market-assassin-eric-coffies-projects.vercel.app`, `market-assassin-git-main-eric-coffies-projects.vercel.app`) count as production, like getmindy.ai. The one exception is `--post-deploy`, which runs only a suite's declared no-write subset (see Post-deploy below).
 
 ## Running
 
@@ -29,9 +29,22 @@ npm run eval -- --suite ask-mindy --host https://<preview>.vercel.app --email <T
 | `--configs a,b` | Run each staging config (`src/lib/chat/staging-model-config.ts`). Every later config is compared with the first, strictly, plus the latency budget (median time to first token ≤ the first config's + 1.5 s). |
 | `--runs N` | Runs per case. Model suites default to 3. |
 | `--budget-usd` | Required for model suites. The run stops before the next paid call once estimated spend reaches it, and exits 3. |
+| `--post-deploy` | Run the suite's declared post-deploy subset against `--base` (production allowed). Implies `--compare --strict`. See Post-deploy. |
 | `--out DIR` | Per-case artifacts and the frozen manifest. Defaults to a temp dir, never the repo. |
 
 Exit codes: 0 means no blocking regression, 1 means a regression blocked, 2 means a usage error or missing baseline, 3 means the budget stopped the run.
+
+## Post-deploy
+
+After a production deploy, run the cheap read-only checks against the live site:
+
+```bash
+npm run eval -- --suite live-surfaces --base https://getmindy.ai --post-deploy
+```
+
+- A suite opts in with `Suite.postDeploy = { cases, writes: false }`: the case ids that are safe on production (no writes, no credentials, no paid calls by default). A suite without it refuses `--post-deploy`, and only `--post-deploy` lets a suite reach a production host (`src/lib/evals/hosts.ts`).
+- The run compares with the committed baseline, exits 1 on any regression and prints `POST-DEPLOY PASS` or `POST-DEPLOY FAIL`. `--only` narrows within the subset; `--config` is refused.
+- It reports; it never rolls back or redeploys. A failure goes to the release coordinator (CLAUDE.md rule 15).
 
 ## Design defaults
 
@@ -50,6 +63,7 @@ Exit codes: 0 means no blocking regression, 1 means a regression blocked, 2 mean
 |---|---|---|
 | `deterministic` | In `verify`, via `src/lib/evals/deterministic-suites.unit.test.ts`. | Yes. Any regression, or a new case without a baseline entry, fails CI. |
 | `db` | Locally or nightly, against a read-only snapshot. | No. Report it in the PR. |
+| `http` | Against a preview (`--base`) before merge, and against production with `--post-deploy` after a deploy. | No in CI (it needs a deployment). A post-deploy failure is reported to the release coordinator. |
 | `model` | Locally on a preview, and (planned) nightly plus on PRs that touch prompts, models or tools. | No in CI. A blocker regression still stops the release under rule 3. |
 
 ## Baselines
@@ -79,6 +93,7 @@ Exit codes: 0 means no blocking regression, 1 means a regression blocked, 2 mean
 |---|---|---|
 | `ask-mindy-routing` | deterministic | Intent classification and which tools are offered (`filterToolsForTurn`) for P2 first-turn prompts. |
 | `ask-mindy` | model | R10 regression prompts (blockers), competition prompts, the benchmark set and the P2 trajectory cases (`traj:`, `evals/cases/ask-mindy-trajectory.json`: tool-call order and count plus answer shape, `src/lib/evals/trajectory.ts`), end to end through the chat route, per staging config. `--judge` adds the cross-family grader on benchmark cases that passed the deterministic gates. |
+| `live-surfaces` | http | Read-only GETs of public surfaces (`evals/cases/live-surfaces.json`): health, MCP OAuth discovery, the MCP 401 auth challenge, home, pricing, robots and sitemap. Redirects are not followed. The whole set is its post-deploy subset; an MCP case needs `--mcp-base` off production or it is ungraded. |
 | `mcp-find-replay` | db | `find_opportunities` over the replay fixtures vs a reference snapshot (`--snapshot`, from `scripts/mcp-find-replay.ts` on main). Every changed horizon must be classified (`--classification`), the same rule as `scripts/mcp-find-replay-diff.ts`. |
 | `recompete-parity` | db | Recompete compute-once SQL vs the live multi-read path, byte identity per fixture (`scripts/recompete-parity.ts`). The script always runs every fixture; `--only` limits what is graded. |
 | `verify-oracles` | db | `scripts/verify-oracles.mjs`, one case per check. An unmeasured record makes the case ungraded. |
