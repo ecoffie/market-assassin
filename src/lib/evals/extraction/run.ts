@@ -12,7 +12,7 @@ import {
 } from '@/lib/proposal/compliance-matrix';
 import { verifyComplianceMatrix, type MatrixSourceDoc } from '@/lib/proposal/matrix-verification';
 import { mergeVerifiedByEvidence } from '@/lib/proposal/matrix-merge';
-import { validateGold, type GoldFile, type PackageSnapshot } from './gold';
+import { sha256, validateGold, type GoldFile, type PackageSnapshot } from './gold';
 import { scoreCase, type CallStat, type CaseScore } from './score';
 
 export interface RunCaseOptions {
@@ -20,6 +20,13 @@ export interface RunCaseOptions {
   deadlineMs?: number;
   concurrency?: number;
   now?: () => number;
+  /**
+   * Waits for calls still in flight (e.g. the caller's settle()). Awaited after
+   * extraction returns, before this case's calls are read, so a call that outlived the
+   * deadline is counted and priced in this case, not lost or charged to the next one.
+   * Its rows are not scored: production would have stopped waiting for them too.
+   */
+  settle?: () => Promise<void>;
 }
 
 export interface RunCaseResult {
@@ -65,6 +72,7 @@ export async function runGoldCase(
   const changeDocs = new Set(packageDocs.filter((d) => d.doc_kind === 'amendment' || d.doc_kind === 'qa').map((d) => d.document_id));
   const merged = mergeVerifiedByEvidence(gated, packageDocs.map((d) => d.document_id), changeDocs);
   const wallMs = now() - t0;
+  if (opts.settle) await opts.settle();
 
   const score = scoreCase({
     notice_id: gold.notice_id,
@@ -79,4 +87,33 @@ export async function runGoldCase(
     wall_ms: wallMs,
   });
   return { score, errors: [], models_answered: ex.models };
+}
+
+export interface FingerprintInput {
+  gold: GoldFile[];
+  /** The snapshot loaded for each gold file; null when missing. */
+  snapshots: Array<PackageSnapshot | null>;
+  limit: number | null;
+  deadline: 'production' | 'none';
+}
+
+/**
+ * Everything a score depends on except the model: the gold files, the text of every
+ * snapshot document, the case limit and the deadline mode. Two runs are comparable only
+ * when their fingerprints match. Order-independent over cases.
+ */
+export function runFingerprint(f: FingerprintInput): string {
+  const cases = f.gold
+    .map((g, i) => {
+      const snap = f.snapshots[i];
+      return {
+        notice_id: g.notice_id,
+        gold: sha256(JSON.stringify(g)),
+        documents: snap
+          ? snap.documents.map((d) => `${d.document_id}:${sha256(d.text)}`).sort()
+          : null,
+      };
+    })
+    .sort((a, b) => (a.notice_id < b.notice_id ? -1 : a.notice_id > b.notice_id ? 1 : 0));
+  return sha256(JSON.stringify({ cases, limit: f.limit, deadline: f.deadline }));
 }

@@ -36,8 +36,9 @@ from one document, plus a category.
   is scored by the truth gate.
 - **Gold only after a person reviews it.** `reviewed_by` stays null until someone has
   checked every anchor. Until then, every report is titled DRAFT.
-- **Pinned to the exact text.** Each document's sha256 is stored. If a re-fetched
-  package changed, validation fails rather than moving the anchors.
+- **Pinned to the exact text.** Every document's sha256 is stored, including documents
+  with no anchor. If a re-fetched package changed, gained or lost a document, validation
+  fails rather than moving the anchors or silently changing what the model reads.
 
 ## Steps
 
@@ -80,8 +81,8 @@ npx tsx scripts/extraction-eval/draft-gold.mts --from-anchors scripts/acceptance
   can't act on, a definition, or a duty that belongs to the government.
 - Fix each `category`: `submission`, `evaluation`, `technical`, `past_performance`,
   `pricing`, `admin` or `other`.
-- Add any important obligation the filter missed. Copy the sentence exactly, and add
-  that document to `documents` if it isn't there (`draft-gold.mts` prints the sha256).
+- Add any important obligation the filter missed. Copy the sentence exactly. Every
+  document in the snapshot is already pinned in `documents`, so nothing else changes.
 - Set `reviewed_by` and `reviewed_at`.
 
 Keep at least 10 anchors per solicitation.
@@ -92,7 +93,9 @@ npx tsx --env-file=.env.local scripts/extraction-eval/run-eval.mts --limit 2    
 npx tsx --env-file=.env.local scripts/extraction-eval/run-eval.mts                    # every model
 npx tsx --env-file=.env.local scripts/extraction-eval/run-eval.mts --only openai/gpt-4o-mini
 ```
-Read `out/compare.md` for the table, and `out/runs/<model>/cases.md` for misses per
+Each run is fingerprinted (gold files, snapshot hashes, case limit, deadline mode).
+`compare.md` merges an earlier model's row only when its fingerprint matches; rows from a
+different gold set or settings are dropped with a note. Read `out/compare.md` for the table, and `out/runs/<model>/cases.md` for misses per
 solicitation.
 
 ## Adding a candidate

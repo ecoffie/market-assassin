@@ -46,6 +46,17 @@ describe('validateGold', () => {
     expect(v.errors.join()).toMatch(/text changed/);
   });
 
+  it('refuses a package that gained or lost a document, even one with no anchor', () => {
+    const extra = doc('d2', 'Attachment 2: wage determination.');
+    const added = validateGold(gold(), snap([doc('d1', BASE), extra]));
+    expect(added.ok).toBe(false);
+    expect(added.errors.join()).toMatch(/d2.*not pinned/);
+    const pinnedBoth = gold({ documents: [...gold().documents, { document_id: 'd2', filename: 'd2.docx', sha256: sha256(extra.text), chars: extra.text.length }] });
+    expect(validateGold(pinnedBoth, snap([doc('d1', BASE), extra])).ok).toBe(true);
+    expect(validateGold(pinnedBoth, snap([doc('d1', BASE), { ...extra, text: extra.text + ' Rev 2.' }])).errors.join()).toMatch(/text changed/);
+    expect(validateGold(pinnedBoth, snap([doc('d1', BASE)])).ok).toBe(false);
+  });
+
   it('refuses an anchor that is not an exact substring, is ambiguous, or has a bad category', () => {
     const text = 'The vendor shall deliver within 30 days of award. The vendor shall deliver within 30 days of award.';
     const g = gold({
