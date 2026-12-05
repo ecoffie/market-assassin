@@ -44,7 +44,8 @@ export interface AskMindyCase extends EvalCase {
 }
 
 /** Which hosts a model suite may drive: previews and local dev only. Ask Mindy writes chat sessions and spends tokens,
- * so it declares no post-deploy subset and production is always refused here. */
+ * so it declares no post-deploy subset and production (incl. the production project's *.vercel.app aliases) is always
+ * refused here. */
 export function allowedEvalHost(host: string): boolean {
   return allowedHost(host, { postDeploy: false });
 }

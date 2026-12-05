@@ -10,7 +10,7 @@ This page holds the rule and the mechanics. Release authority is unchanged: root
 2. **No suite covers the behaviour yet?** Add the gold cases first, record the baseline on the unchanged code, then make the change. Those cases are the regression test.
 3. **A blocker regression stops the PR.** Fix it, or get a reviewer to agree in the PR that the old expectation was wrong and re-record the baseline. A non-blocker regression needs a written reason.
 4. **Unknown is never a pass.** An ungraded, errored, timed-out or budget-skipped run counts as not passed. Cost that was not measured is `null`, never `$0` (`docs/agents/data-integrity.md`).
-5. **Evals run against production only in post-deploy mode.** Use a preview or local dev with the TEST account (`regression@getmindy.ai`, already signed in; never enter a password or code). Every suite refuses any host except `*.vercel.app` and localhost; the one exception is `--post-deploy`, which runs only a suite's declared no-write subset (see Post-deploy below).
+5. **Evals run against production only in post-deploy mode.** Use a preview or local dev with the TEST account (`regression@getmindy.ai`, already signed in; never enter a password or code). Every suite refuses any host except `*.vercel.app` previews and localhost. The production project's own aliases (`market-assassin.vercel.app`, `market-assassin-eric-coffies-projects.vercel.app`, `market-assassin-git-main-eric-coffies-projects.vercel.app`) count as production, like getmindy.ai. The one exception is `--post-deploy`, which runs only a suite's declared no-write subset (see Post-deploy below).
 
 ## Running
 

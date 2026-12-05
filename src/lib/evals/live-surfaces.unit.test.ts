@@ -22,6 +22,14 @@ describe('hosts: production only in post-deploy mode', () => {
       expect(allowedEvalHost(u, { postDeploy: true })).toBe(true);
     }
   });
+  it('the production project\'s own *.vercel.app aliases count as production; other previews do not', () => {
+    for (const u of ['https://market-assassin.vercel.app', 'https://market-assassin-eric-coffies-projects.vercel.app', 'https://market-assassin-git-main-eric-coffies-projects.vercel.app']) {
+      expect(isProductionHost(u)).toBe(true);
+      expect(allowedEvalHost(u)).toBe(false);
+      expect(allowedEvalHost(u, { postDeploy: true })).toBe(true);
+    }
+    expect(allowedEvalHost('https://market-assassin-git-feat-x-eric-coffies-projects.vercel.app')).toBe(true);
+  });
   it('the MCP origin is derived for production and must be given elsewhere', () => {
     expect(mcpOriginFor('https://getmindy.ai')).toBe('https://mcp.getmindy.ai');
     expect(mcpOriginFor('https://x.vercel.app')).toBeNull();
