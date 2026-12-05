@@ -565,7 +565,10 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
   }, [email, isStreaming, messages, sessionId, isFree, attachedOpp, connectedFiles, pickedDocs, canPasteShots, shots]);
 
   // --- Conversation history ----------------------------------------
-  const loadSessions = useCallback(async (): Promise<HistorySession[] | null> => {
+  // `trust`: take the server's value for this one row even while its pin is pending (the ambiguous-PATCH
+  // reconciliation asks exactly that question). `beforeApply` runs right before the list is applied, so a caller
+  // can capture keyboard focus at the moment the row actually moves, not when the request was issued.
+  const loadSessions = useCallback(async (opts?: { trust?: string; beforeApply?: () => void }): Promise<HistorySession[] | null> => {
     if (!email) return null;
     const reqId = ++listReqSeqRef.current;
     const startEpoch = pinEpochRef.current;
@@ -578,6 +581,7 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
         const overrides = pinOverridesRef.current;
         const deleted = deletedSessionsRef.current;
         const listed: HistorySession[] = (data.sessions || []).filter((row: HistorySession) => !deleted.has(row.id)).map((row: HistorySession) => {
+          if (row.id === opts?.trust) return row;
           const o = overrides.get(row.id);
           return o && (o.pending || o.epoch > startEpoch) ? { ...row, pinned_at: o.pinned_at } : row;
         });
@@ -585,6 +589,7 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
         for (const [id, o] of overrides) if (!o.pending && o.epoch <= startEpoch) overrides.delete(id);
         // This GET was issued after these deletes, so the server no longer lists them: forget the markers.
         for (const [id, seq] of deleted) if (reqId > seq) deleted.delete(id);
+        opts?.beforeApply?.();
         setSessions(listed);
         return listed;
       }
@@ -700,6 +705,9 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
   }, []);
 
   // Pin / unpin a conversation. Optimistic: the row moves at once; a failed PATCH puts it back and says so.
+  // When the outcome is UNKNOWN (network error, a gateway 502/503/504 that our route did not answer, or a 2xx we
+  // could not read) the row stays pending — button disabled, no result announced — until a fresh GET says what the
+  // server holds. Exactly one result is published per attempt, and no retry can overlap the reconciliation.
   const togglePin = useCallback(async (sid: string) => {
     if (!email) return;
     const current = sessions.find(s => s.id === sid);
@@ -708,17 +716,18 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
     const before = current.pinned_at ?? null;
     const pinned = !before;
     const label = current.title || 'Untitled';
+    const failMessage = pinned ? "Couldn't pin. Try again." : "Couldn't unpin. Try again.";
     pinPendingRef.current.add(sid);
     setPinPending(new Set(pinPendingRef.current));
     setPinError(null);
+    // Clear the live region first: an identical message twice in a row is no DOM change, so it is not re-announced.
+    setHistoryStatus('');
     const optimistic = pinned ? new Date().toISOString() : null;
     notePinChange(sid, optimistic, true);
     followFocus(sid);
     setSessions(prev => prev.map(s => (s.id === sid ? { ...s, pinned_at: optimistic } : s)));
     let saved: HistorySession | null = null;
     let serverMessage: string | null = null;
-    // True when we cannot tell whether the server applied the change (network error, or a 2xx we could not
-    // read). A definite refusal (non-2xx) is not ambiguous.
     let ambiguous = false;
     try {
       const res = await authedFetch('/api/app/chat-sessions', email, {
@@ -730,38 +739,54 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
       if (res.ok) {
         saved = data?.session && typeof data.session.id === 'string' ? data.session : null;
         if (!saved) ambiguous = true;
-      } else if (data?.error === 'pin_limit' && typeof data.message === 'string') {
-        serverMessage = data.message;
+      } else {
+        // Our route always answers a refusal with JSON { error }. A 502/504, or a non-2xx without that body,
+        // came from something in front of it (gateway, timeout) — the write may still have committed.
+        const routeAnswered = typeof data?.error === 'string' && res.status !== 502 && res.status !== 504;
+        if (!routeAnswered) ambiguous = true;
+        else if (data.error === 'pin_limit' && typeof data.message === 'string') serverMessage = data.message;
       }
     } catch { saved = null; ambiguous = true; }
-    pinPendingRef.current.delete(sid);
-    setPinPending(new Set(pinPendingRef.current));
-    if (!saved) {
-      const message = serverMessage || (pinned ? "Couldn't pin. Try again." : "Couldn't unpin. Try again.");
-      notePinChange(sid, before, false);
-      followFocus(sid);
-      setSessions(prev => prev.map(s => (s.id === sid ? { ...s, pinned_at: before } : s)));
+
+    const finish = () => {
+      pinPendingRef.current.delete(sid);
+      setPinPending(new Set(pinPendingRef.current));
+    };
+    const fail = (message: string) => {
       setPinError({ id: sid, message });
       setHistoryStatus(message);
-      if (ambiguous) {
-        // The PATCH may have committed even though we could not confirm it: ask the server. The rollback above
-        // is newer than nothing this GET could carry, so the GET's value for this row wins.
-        followFocus(sid);
-        const fresh = await loadSessions();
-        if (!fresh) focusFollowRef.current = null; // nothing re-rendered: don't leave focus-follow armed
-        const row = fresh?.find(s => s.id === sid);
-        if (row && !!row.pinned_at === pinned) {
-          setPinError(prev => (prev?.id === sid ? null : prev));
-          setHistoryStatus(pinned ? `Pinned ${label}.` : `Unpinned ${label}.`);
-        }
-      }
+    };
+
+    if (saved) {
+      const serverPinnedAt = saved.pinned_at ?? null;
+      notePinChange(sid, serverPinnedAt, false);
+      followFocus(sid);
+      setSessions(prev => prev.map(s => (s.id === sid ? { ...s, pinned_at: serverPinnedAt } : s)));
+      finish();
+      setHistoryStatus(serverPinnedAt ? `Pinned ${label}.` : `Unpinned ${label}.`);
       return;
     }
-    const serverPinnedAt = saved.pinned_at ?? null;
-    notePinChange(sid, serverPinnedAt, false);
+
+    if (ambiguous) {
+      // Ask the server, keeping the row pending. Focus is captured right before the reconciled list lands.
+      const fresh = await loadSessions({ trust: sid, beforeApply: () => followFocus(sid) });
+      if (fresh) {
+        const row = fresh.find(s => s.id === sid);
+        const serverPinnedAt = row ? row.pinned_at ?? null : before;
+        notePinChange(sid, serverPinnedAt, false);
+        finish();
+        if (row && !!row.pinned_at === pinned) setHistoryStatus(pinned ? `Pinned ${label}.` : `Unpinned ${label}.`);
+        else if (row) fail(failMessage);
+        return;
+      }
+      // Could not ask either: fall through to the rollback below.
+    }
+
+    notePinChange(sid, before, false);
     followFocus(sid);
-    setSessions(prev => prev.map(s => (s.id === sid ? { ...s, pinned_at: serverPinnedAt } : s)));
-    setHistoryStatus(serverPinnedAt ? `Pinned ${label}.` : `Unpinned ${label}.`);
+    setSessions(prev => prev.map(s => (s.id === sid ? { ...s, pinned_at: before } : s)));
+    finish();
+    fail(serverMessage || failMessage);
   }, [email, sessions, notePinChange, followFocus, loadSessions]);
 
   // After a pin/unpin render: put focus back on the moved row's pin control, or — when the row is not rendered

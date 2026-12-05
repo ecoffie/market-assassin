@@ -240,12 +240,16 @@ export async function PATCH(request: NextRequest) {
     // MAX_PINNED is a SOFT cap: count-then-update is not atomic, so overlapping pin requests can exceed it by
     // a few. That is harmless — the single history query's LIST_LIMIT (120) window still keeps every pinned
     // row visible — so no DB function or constraint enforces it.
+    // A GET with count, NOT `head: true`: a HEAD error response has no body, so supabase-js reports it as
+    // `{ message: '' }` and isPinnedColumnMissing could never see "pinned_at" (500 instead of the 409 below).
+    // count:'exact' is the total of all matches whatever the limit; limit(1) only keeps the body tiny.
     const { count, error: countErr } = await supabase
       .from('mindy_chat_sessions')
-      .select('id', { count: 'exact', head: true })
+      .select('id', { count: 'exact' })
       .eq('user_email', userEmail)
       .not('pinned_at', 'is', null)
-      .neq('id', sessionId);
+      .neq('id', sessionId)
+      .limit(1);
     if (countErr) {
       if (isPinnedColumnMissing(countErr)) return NextResponse.json(PINNING_UNAVAILABLE, { status: 409 });
       return NextResponse.json({ error: countErr.message }, { status: 500 });
