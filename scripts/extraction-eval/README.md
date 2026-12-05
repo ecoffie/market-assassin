@@ -102,7 +102,7 @@ Add an entry to `models.json`. Any OpenAI-compatible endpoint works. Examples:
 
 `extra_body` passes provider-specific fields, such as a reasoning-effort setting. For
 a shortlist, see the Mindy Model Benchmarks dashboard (public Artificial Analysis
-scores, 2026-12-05). Its "Data-core extraction" and "RFP judgment" jobs list the strongest cheap models.
+scores, 2026-12-05). Its "Extraction (compliance matrix, bulk fields)" job lists the strongest cheap models.
 Small open-weight models are worth adding here, because only this test shows how they
 do on Mindy's documents.
 
