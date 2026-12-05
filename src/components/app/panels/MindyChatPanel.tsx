@@ -778,6 +778,8 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
       // When the refresh shows the requested state did land, drop the stale "couldn't confirm" so it does not
       // invite a click that undoes the change, and say what actually happened.
       void loadSessions({ beforeApply: () => followFocus(sid) }).then((fresh) => {
+        // A newer attempt on this row owns it now (its optimistic value masks the server's in `fresh`): stay quiet.
+        if (pinPendingRef.current.has(sid)) return;
         const row = fresh?.find(s => s.id === sid);
         if (row && !!row.pinned_at === pinned) {
           setPinError(prev => (prev?.id === sid ? null : prev));

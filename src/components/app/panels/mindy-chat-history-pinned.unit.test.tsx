@@ -398,14 +398,38 @@ describe('/app Ask Mindy history: Pinned and Recents', () => {
     expect(el.querySelector('[data-testid="chat-history-status"]')?.textContent).toBe('Pinned SBA 8(a) basics.');
   });
 
-  it('a successful retry persists: a later list refresh keeps the row pinned', async () => {
-    patchQueue = ['throw', 'ok'];
+  it('a successful retry persists: a later REAL panel refresh keeps the row pinned', async () => {
+    // SBA: thrown then ok (pinned). Navy: unconfirmed twice, which makes the panel itself refresh the list.
+    patchQueue = ['throw', 'ok', 'throw', 'throw'];
     const el = await mount();
     await act(async () => { pinBtn(el, 'SBA 8(a) basics').click(); });
     await tick();
-    await act(async () => { await (await import('../authHeaders')).authedFetch('/api/app/chat-sessions?email=pro%40example.com'); });
-    expect(sessions.find((s) => s.id === 'c')?.pinned_at).not.toBeNull(); // the server-side state changed
-    expect(titlesIn(el, 'pinned')).toContain('SBA 8(a) basics');
+    const before = listCalls;
+    await act(async () => { pinBtn(el, 'Navy cyber recompetes').click(); });
+    await tick();
+    expect(listCalls).toBe(before + 1);                          // the panel's own refresh ran
+    expect(titlesIn(el, 'pinned')).toContain('SBA 8(a) basics');  // and the server still holds SBA pinned
+  });
+
+  it('a new attempt started during the refresh is not announced as done from its own optimistic state', async () => {
+    patchQueue = ['throw', 'throw', 'http500'];
+    const el = await mount();
+    let releaseList!: () => void;
+    listGate = new Promise<void>((r) => { releaseList = r; });
+    holdListCall = listCalls + 1;                                 // hold the refresh after the unconfirmed rollback
+    await act(async () => { pinBtn(el, 'SBA 8(a) basics').click(); });
+    await tick();
+    let releasePatch!: () => void;
+    patchCallGate = new Promise<void>((r) => { releasePatch = r; });
+    holdPatchCall = 3;                                            // the user's new attempt stays in flight
+    await act(async () => { pinBtn(el, 'SBA 8(a) basics').click(); });
+    const status = el.querySelector('[data-testid="chat-history-status"]')!;
+    await act(async () => { releaseList(); });
+    await tick();
+    expect(status.textContent).toBe('');                          // NOT "Pinned SBA..." before any server confirmation
+    await act(async () => { releasePatch(); });
+    await tick();
+    expect(status.textContent).toBe("Couldn't pin SBA 8(a) basics. Try again.");
   });
 
   it('unconfirmed twice but committed: the refresh moves the row to Pinned and keyboard focus goes with it', async () => {
