@@ -32,19 +32,19 @@ describe('deliverable requests (Agent 4 S3: "offer, then nothing")', () => {
     expect(detectDeliverableRequest('Who are the top buyers in Texas?')).toBeNull();
   });
   it('the note says one line about the file, then deliver; never offer-only', () => {
-    const n = deliverableNote('Give me a 90-day plan as a PDF', '2026-11-17')!;
+    const n = deliverableNote('Give me a 90-day plan as a PDF', '2030-11-17')!;
     expect(n).toContain('Never offer without delivering');
     expect(n).toMatch(/ONE short line/);
     expect(n).toMatch(/Do NOT stop after saying you can't/);
     expect(n).toMatch(/by title and solicitation number/);
   });
   it('a 90-day plan gets real inclusive dated phases from today', () => {
-    const n = deliverableNote('Give me a 90-day plan as a PDF', '2026-11-17')!;
-    expect(n).toContain('2026-11-17 to 2026-12-16 (days 1–30)');
-    expect(n).toContain('2026-12-17 to 2027-01-15 (days 31–60)');
-    expect(n).toContain('2027-01-16 to 2027-02-14 (days 61–90)');
+    const n = deliverableNote('Give me a 90-day plan as a PDF', '2030-11-17')!;
+    expect(n).toContain('2030-11-17 to 2030-12-16 (days 1–30)');
+    expect(n).toContain('2030-12-17 to 2031-01-15 (days 31–60)');
+    expect(n).toContain('2031-01-16 to 2031-02-14 (days 61–90)');
   });
   it('no request → no note', () => {
-    expect(deliverableNote('Which agencies buy HVAC in Texas?', '2026-11-17')).toBeNull();
+    expect(deliverableNote('Which agencies buy HVAC in Texas?', '2030-11-17')).toBeNull();
   });
 });
