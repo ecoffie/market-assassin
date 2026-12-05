@@ -1,7 +1,44 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { resolveTmrSetAside, type TmrSetAsideInput } from './tmr-set-aside';
+import { parseCategoryPass, resolveTmrSetAside, toNullableAmount, type TmrSetAsideInput } from './tmr-set-aside';
+
+describe('parseCategoryPass: a 200 is not data', () => {
+  it('missing / null / non-array results → NOT established (null), never an empty complete pass', () => {
+    expect(parseCategoryPass({}, 100)).toBeNull();
+    expect(parseCategoryPass({ results: null }, 100)).toBeNull();
+    expect(parseCategoryPass({ results: 'x' }, 100)).toBeNull();
+    expect(parseCategoryPass(null, 100)).toBeNull();
+  });
+
+  it('an entry without a string name or finite numeric amount invalidates the whole pass', () => {
+    expect(parseCategoryPass({ results: [{ name: 'DLA', amount: 5 }, { name: 'X' }] }, 100)).toBeNull();
+    expect(parseCategoryPass({ results: [{ name: 'DLA', amount: null }] }, 100)).toBeNull();
+    expect(parseCategoryPass({ results: [{ amount: 5 }] }, 100)).toBeNull();
+    expect(parseCategoryPass({ results: [{ name: 'DLA', amount: Number.NaN }] }, 100)).toBeNull();
+  });
+
+  it('complete only when under the page limit and the server reports no next page', () => {
+    expect(parseCategoryPass({ results: [{ name: 'DLA', amount: 5 }] }, 100)?.complete).toBe(true);
+    expect(parseCategoryPass({ results: [] }, 100)?.complete).toBe(true); // a real, explicit empty array
+    expect(parseCategoryPass({ results: [{ name: 'DLA', amount: 5 }], page_metadata: { hasNext: true } }, 100)?.complete).toBe(false);
+    const full = Array.from({ length: 100 }, (_, i) => ({ name: `A${i}`, amount: i + 1 }));
+    expect(parseCategoryPass({ results: full }, 100)?.complete).toBe(false);
+  });
+});
+
+describe('toNullableAmount: persistence never invents a 0', () => {
+  it('null / undefined / empty / garbage → null; numbers pass through', () => {
+    expect(toNullableAmount(null)).toBeNull();
+    expect(toNullableAmount(undefined)).toBeNull();
+    expect(toNullableAmount('')).toBeNull();
+    expect(toNullableAmount('abc')).toBeNull();
+    expect(toNullableAmount(Number.NaN)).toBeNull();
+    expect(toNullableAmount(0)).toBe(0);
+    expect(toNullableAmount(128880.82)).toBe(128880.82);
+    expect(toNullableAmount('42')).toBe(42);
+  });
+});
 
 const base: TmrSetAsideInput = {
   isOfficeLevel: false,
@@ -39,6 +76,22 @@ describe('resolveTmrSetAside: unknown is never $0', () => {
   });
 });
 
+describe('tracking persists unknown set-aside as NULL', () => {
+  const strip = (s: string) => s.replace(/\/\/.*$/gm, '');
+  const read = (rel: string) => strip(readFileSync(join(__dirname, rel), 'utf8'));
+  it('the Start Tracking modal sends null, not `|| 0`', () => {
+    const modal = read('../../components/app/panels/triage/StartTrackingModal.tsx');
+    expect(modal).not.toMatch(/set_aside_spending:\s*current\.setAsideSpending\s*\|\|\s*0/);
+    expect(modal).toMatch(/set_aside_spending:\s*current\.setAsideSpending\s*\?\?\s*null/);
+  });
+  it('the triage and target-list endpoints keep null through to the insert', () => {
+    const triage = read('../../app/api/app/triage/route.ts');
+    const targetList = read('../../app/api/app/target-list/route.ts');
+    expect(triage).toMatch(/set_aside_spending:\s*toNullableAmount\(payload\.set_aside_spending\)/);
+    expect(targetList).toMatch(/set_aside_spending:\s*toNullableAmount\(body\.set_aside_spending\)/);
+  });
+});
+
 describe('target-market-research route wiring', () => {
   const route = readFileSync(
     join(__dirname, '../../app/api/app/target-market-research/route.ts'),
@@ -54,6 +107,20 @@ describe('target-market-research route wiring', () => {
     expect(route).toMatch(/resolveTmrSetAside\(/);
     expect(route).not.toMatch(/setAsideCatByKey\[key\]\s*\|\|\s*0/);
     expect(route).not.toMatch(/metric_top_spending:[^\n]*a\.setAsideSpending/);
+  });
+
+  it('validates the category response and establishes the pass only AFTER folding rows', () => {
+    expect(route).not.toMatch(/json\.results\s*\|\|\s*\[\]/);
+    expect(route).toMatch(/parseCategoryPass\(await res\.json\(\), 100\)/);
+    const fold = route.indexOf('for (const r of parsed.results)');
+    const flag = route.indexOf('setAsidePassEstablished = true');
+    expect(fold).toBeGreaterThan(-1);
+    expect(flag).toBeGreaterThan(fold);
+  });
+
+  it('an office row never stands in for its sub-agency in the roster (aggregate stays rankable)', () => {
+    expect(route).toMatch(/if \(officeLevelRows\.has\(r\)\) continue;/);
+    expect(route).toMatch(/if \(isOfficeLevel\) officeLevelRows\.add\(row\);/);
   });
 
   it('bumped SPEND_SCHEMA_VERSION past sv10 so cached zeroed rows are orphaned', () => {

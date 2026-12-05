@@ -53,3 +53,48 @@ export function resolveTmrSetAside(input: TmrSetAsideInput): number | null {
   }
   return input.passComplete && input.keyIsCategoryKey ? 0 : null;
 }
+
+/**
+ * Read a client-supplied set-aside amount for persistence WITHOUT inventing a 0.
+ * null / undefined / '' / non-numeric → null (unknown); a finite number (or
+ * numeric string) → that number. `user_target_list.set_aside_spending` is
+ * NUMERIC, nullable (verified live 2026-12-05: is_nullable=YES, default 0), so an
+ * explicit null stores NULL and the target list renders nothing rather than "$0".
+ */
+export function toNullableAmount(v: unknown): number | null {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  if (typeof v === 'string' && v.trim() !== '') {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  }
+  return null;
+}
+
+/**
+ * Validate one spending_by_category response before any of it is trusted.
+ *
+ * An HTTP 200 is not data: `results` missing/null used to become `[]`, which was
+ * then marked COMPLETE — so every category-anchored row rendered a verified $0
+ * with nothing received. This returns `null` (= pass NOT established) unless
+ * `results` is a real array whose every entry has a string name and a finite
+ * numeric amount. `complete` is true only when the response is provably the
+ * whole population: fewer rows than the page limit AND the server did not say
+ * there is another page.
+ */
+export function parseCategoryPass(
+  json: unknown,
+  limit: number,
+): { results: Array<{ name: string; amount: number }>; complete: boolean } | null {
+  if (!json || typeof json !== 'object') return null;
+  const body = json as { results?: unknown; page_metadata?: { hasNext?: unknown } };
+  if (!Array.isArray(body.results)) return null;
+  const results: Array<{ name: string; amount: number }> = [];
+  for (const r of body.results) {
+    if (!r || typeof r !== 'object') return null;
+    const { name, amount } = r as { name?: unknown; amount?: unknown };
+    if (typeof name !== 'string' || typeof amount !== 'number' || !Number.isFinite(amount)) return null;
+    results.push({ name, amount });
+  }
+  const hasNext = body.page_metadata?.hasNext === true;
+  return { results, complete: results.length < limit && !hasNext };
+}

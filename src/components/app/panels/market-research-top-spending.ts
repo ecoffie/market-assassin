@@ -22,6 +22,44 @@ export function compareTopSpendingDesc(a: TopSpendingRow, b: TopSpendingRow): nu
 }
 
 /**
+ * Inputs for the Small Business Mix donut, from ONE matching row set.
+ *
+ * The weighted small-business amount and its denominator are both summed over
+ * rows whose set-aside $ is ESTABLISHED. A row with `setAsideSpending: null`
+ * contributes to neither (it is not $0). `status` says what the result means:
+ *   - 'complete'    — every row is measured: a market-wide figure.
+ *   - 'subset'      — some rows are unknown: the figure covers `measuredRows` of
+ *                     `totalRows` and must be labeled as a subset.
+ *   - 'unavailable' — no row is measured: there is no figure, and the caller must
+ *                     NOT substitute another source (e.g. SAT spending).
+ */
+export interface SmallBusinessMix {
+  status: 'complete' | 'subset' | 'unavailable';
+  weighted: number;
+  base: number;
+  measuredRows: number;
+  totalRows: number;
+}
+
+export function smallBusinessMix<T extends { setAsideSpending: number | null }>(
+  rows: readonly T[],
+  shareFor: (row: T) => number,
+): SmallBusinessMix {
+  let weighted = 0;
+  let base = 0;
+  let measuredRows = 0;
+  for (const r of rows) {
+    const v = r.setAsideSpending;
+    if (v === null || !Number.isFinite(v)) continue;
+    measuredRows += 1;
+    weighted += v * shareFor(r);
+    base += v;
+  }
+  const status = measuredRows === 0 ? 'unavailable' : measuredRows < rows.length ? 'subset' : 'complete';
+  return { status, weighted, base, measuredRows, totalRows: rows.length };
+}
+
+/**
  * The Biggest Spender winner on the set-aside lens: the row with the largest
  * MEASURED, positive metric_top_spending. Unknown rows are excluded (they are not
  * "$0"), and a verified $0 is not spend — so when nothing has measured spend the

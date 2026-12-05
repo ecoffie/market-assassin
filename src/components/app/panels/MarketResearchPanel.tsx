@@ -20,7 +20,7 @@ import { NaicsAutocompleteInput } from '../../codes/NaicsAutocompleteInput';
 import StartTrackingModal, { type TriageAgencyCard } from './triage/StartTrackingModal';
 import { EntryAccessibilityCard } from './EntryAccessibilityCard';
 import { buildSaveResearchProfilePayload } from './market-research-profile-payload';
-import { compareTopSpendingDesc, pickTopSpending } from './market-research-top-spending';
+import { compareTopSpendingDesc, pickTopSpending, smallBusinessMix, type SmallBusinessMix } from './market-research-top-spending';
 import type { Agency, SimplifiedAcquisitionReport } from '@/types/federal-market-assassin';
 import { formatMindyCurrency, formatReportedAmount } from '@/lib/mindy/formatters';
 import { getProductVendorHint } from '@/lib/lookup-intent';
@@ -1841,17 +1841,30 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
     parentSbShareMap[row.name] ??
     0;
   const hasSbShareData = Object.keys(parentSbShareMap).length > 0;
-  const chartSatTotal = chartRows.length > 0 && hasSbShareData
-    ? chartRows.reduce((sum, row) => sum + (row.setAsideSpending || 0) * sbShareForRow(row), 0)
+  // Set-aside $ can be null (not established) on office rows. Sum the weighted
+  // amount AND its denominator over the SAME measured rows, and carry whether that
+  // is the whole row set, a subset, or nothing at all (smallBusinessMix).
+  const chartSbMix = chartRows.length > 0 && hasSbShareData
+    ? smallBusinessMix(chartRows, sbShareForRow)
+    : null;
+  const chartSatTotal = chartSbMix
+    ? chartSbMix.weighted
     : chartRows.length > 0
       ? chartRows.reduce((sum, row) => sum + (row.satSpending || 0), 0)
       : 0;
   // Matching denominator: total spend over the SAME rows (only when we applied the
   // SB-share weighting above). Falls back to the authoritative market total so the
   // donut still renders sanely before SBA data lands.
-  const chartSatBase = chartRows.length > 0 && hasSbShareData
-    ? chartRows.reduce((sum, row) => sum + (row.setAsideSpending || 0), 0)
-    : 0;
+  const chartSatBase = chartSbMix ? chartSbMix.base : 0;
+  // The narrative may only cite a MARKET-WIDE small-business figure: a subset or an
+  // unavailable mix is withheld (0 = omitted by market-narrative) rather than
+  // substituted with SAT spending from the report.
+  const narrativeSatTotal = chartSbMix
+    ? (chartSbMix.status === 'complete' ? chartSbMix.weighted : 0)
+    : (chartSatTotal || reportData?.simplifiedAcquisition?.summary?.totalSATSpending || 0);
+  const narrativeSatBase = chartSbMix
+    ? (chartSbMix.status === 'complete' ? chartSbMix.base || undefined : undefined)
+    : (chartSatBase || undefined);
   const painSummary = reportData?.agencyPainPoints?.summary;
   const primeSummary = reportData?.primeContractor?.summary;
   const vehicleSummary = reportData?.idvContracts?.summary;
@@ -2456,11 +2469,12 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
             <section className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               <SetAsideMixChart
                 buyers={chartBuyers}
-                satTotal={chartSatTotal || (reportData?.simplifiedAcquisition?.summary?.totalSATSpending) || 0}
-                // Denominator must match the satTotal row set — use chartSatBase
-                // (sum of the same rows' spend) so the share is a true 0–100%.
-                // Only fall back to the market total when the SB weighting didn't run.
-                totalSpend={chartSatBase || chartTotalSpending || buyerSummary?.totalSpending || 0}
+                // Once the SB weighting runs (chartSbMix), numerator and denominator
+                // both come from the same measured rows — no fallback to SAT spend or
+                // the market total, which would mix sources.
+                satTotal={chartSbMix ? chartSbMix.weighted : (chartSatTotal || (reportData?.simplifiedAcquisition?.summary?.totalSATSpending) || 0)}
+                totalSpend={chartSbMix ? chartSbMix.base : (chartSatBase || chartTotalSpending || buyerSummary?.totalSpending || 0)}
+                mix={chartSbMix}
               />
             </section>
           )}
@@ -2539,11 +2553,11 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
             naicsCode={formData.naicsCode}
             businessType={formData.businessType}
             totalSpending={chartTotalSpending || buyerSummary?.totalSpending || 0}
-            satTotal={chartSatTotal || reportData?.simplifiedAcquisition?.summary?.totalSATSpending || 0}
+            satTotal={narrativeSatTotal}
             // Base for the small-business SHARE % — the same row set as satTotal
             // (see chartSatBase). Keeps the % ≤ 100 even though the headline
             // "tracked spend" sentence still uses the market total above.
-            satBase={chartSatBase || undefined}
+            satBase={narrativeSatBase}
             agencyCount={chartBuyers.length}
             topAgencies={chartBuyers}
             topPrimes={reportData?.primeContractor?.suggestedPrimes || []}
@@ -3185,16 +3199,31 @@ function SetAsideMixChart({
   buyers,
   satTotal,
   totalSpend,
+  mix,
 }: {
   buyers: BuyerLike[];
   satTotal: number;  // now: small-business dollars (weighted)
   totalSpend: number;
+  // Present once the SB weighting ran: says whether the figure is market-wide,
+  // a subset of rows, or unavailable (no row has an established set-aside $).
+  mix?: SmallBusinessMix | null;
 }) {
   const fallbackTotal = useMemo(
     () => (buyers || []).reduce((sum, b) => sum + (b.spending || 0), 0),
     [buyers]
   );
-  const total = totalSpend || fallbackTotal;
+  // With a mix, the denominator is the measured rows' base — never the buyer sum.
+  const total = mix ? totalSpend : (totalSpend || fallbackTotal);
+
+  if (mix && (mix.status === 'unavailable' || mix.base <= 0)) {
+    return (
+      <ChartShell title="Small Business Mix" subtitle="% of NAICS spend going to small businesses">
+        <div className="flex items-center justify-center h-full text-xs text-faint text-center px-4">
+          Unavailable: set-aside spend isn&apos;t established for {mix.status === 'unavailable' ? 'any of these agencies' : 'enough of these agencies'} yet.
+        </div>
+      </ChartShell>
+    );
+  }
   const nonSb = Math.max(0, total - satTotal);
 
   if (total === 0) {
@@ -3257,7 +3286,15 @@ function SetAsideMixChart({
     <ChartShell
       title="Small Business Mix"
       subtitle="% of NAICS spend going to small businesses (SBA Goaling FY23)"
-      footer={footerMessage}
+      footer={mix?.status === 'subset' ? (
+        <>
+          {footerMessage}
+          <p className="text-[11px] text-amber-300/80">
+            Subset: measured over {mix.measuredRows} of {mix.totalRows} agencies with an
+            established set-aside $, not the whole market.
+          </p>
+        </>
+      ) : footerMessage}
     >
       <ResponsiveContainer width="100%" height="100%">
         <PieChart>

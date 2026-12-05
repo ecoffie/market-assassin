@@ -66,7 +66,7 @@ import { dodaacCodesForAgency } from '@/lib/gov-contacts/dodaac-directory';
 import { normalizeAgencyKey } from '@/lib/gov-contacts/agency-key';
 import { observeProGateIdentity } from '@/lib/auth-observability';
 import { shadowEntitlement } from '@/lib/entitlements/shadow';
-import { resolveTmrSetAside } from '@/lib/market/tmr-set-aside';
+import { parseCategoryPass, resolveTmrSetAside } from '@/lib/market/tmr-set-aside';
 
 const FREE_TIER_ROW_LIMIT = 10;
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -818,16 +818,19 @@ export async function POST(request: NextRequest) {
               body: JSON.stringify({ category: 'awarding_subagency', filters, subawards: false, limit: 100, page: 1 }),
             });
             if (!res.ok) return;
-            const json = await res.json();
-            const results = (json.results || []) as Array<{ name: string; amount: number }>;
+            // A 200 with missing/null/malformed `results` is NOT a pass: parse
+            // first, and only mark the set-aside pass established (and possibly
+            // complete) AFTER every row has been folded in without throwing.
+            const parsed = parseCategoryPass(await res.json(), 100);
+            if (!parsed) return;
+            const target = key === 'setAside' ? setAsideCatByKey : satCatByKey;
+            for (const r of parsed.results) {
+              const k = normalizeAgencyKey(r.name);
+              if (k) target[k] = Math.max(target[k] ?? r.amount, r.amount);
+            }
             if (key === 'setAside') {
               setAsidePassEstablished = true;
-              setAsidePassComplete = results.length < 100;
-            }
-            const target = key === 'setAside' ? setAsideCatByKey : satCatByKey;
-            for (const r of results) {
-              const k = normalizeAgencyKey(r.name || '');
-              if (k) target[k] = Math.max(target[k] || 0, r.amount || 0);
+              setAsidePassComplete = parsed.complete;
             }
           } catch { /* best-effort; set-aside column becomes unknown (null), never 0 */ }
         }));
@@ -1129,6 +1132,9 @@ export async function POST(request: NextRequest) {
 
     // Build the merged research rows. Each row gets all 4 sort
     // metrics pre-computed so the UI can sort without re-fetching.
+    // Office-level rows (Set-Aside $ not established). Tracked by identity so the
+    // roster builder below can tell an office from a rollup without re-deriving it.
+    const officeLevelRows = new WeakSet<TargetMarketResearchRow>();
     const rows: TargetMarketResearchRow[] = findAgencies.map((a) => {
       const lookupKey = a.subAgency || a.parentAgency || a.name;
       const painPointCount = painCountByKey.get(lookupKey || '') ?? 0;
@@ -1268,7 +1274,7 @@ export async function POST(request: NextRequest) {
         ? accurateTotal
         : (accurateTotal > 0 ? accurateTotal : totalSpending);
 
-      return {
+      const row: TargetMarketResearchRow = {
         id: a.id,
         name: a.name,
         contractingOffice: a.contractingOffice || a.name,
@@ -1337,6 +1343,8 @@ export async function POST(request: NextRequest) {
         isSubAgency: !!a.subAgency && a.subAgency !== a.parentAgency,
         satRatio,
       };
+      if (isOfficeLevel) officeLevelRows.add(row);
+      return row;
     });
 
     // ---- Roster anchoring (Eric, Jun 26 2026) ----
@@ -1351,8 +1359,15 @@ export async function POST(request: NextRequest) {
     // its value; only genuinely-missing buyers get a new row. Award-sample-only
     // fields (contractCount, set-aside split, SAT, bidders) stay 0/null — honest:
     // we have the true spend but didn't sample this buyer's individual awards.
+    // Only a ROLLUP row represents its sub-agency. An office row's Set-Aside $ is
+    // null (not established; see resolveTmrSetAside), so if an office "stood in"
+    // for its sub-agency, the measured sub-agency aggregate would vanish from the
+    // Set-Aside ranking and a smaller buyer would win Biggest Spender (Codex,
+    // 2026-12-05). The aggregate becomes its own `cat:` row instead; it is never
+    // assigned to the office.
     const representedKeys = new Set<string>();
     for (const r of rows) {
+      if (officeLevelRows.has(r)) continue;
       for (const cand of [r.subAgency, r.parentAgency, r.name]) {
         const k = normalizeAgencyKey(cand || '');
         if (k) representedKeys.add(k);

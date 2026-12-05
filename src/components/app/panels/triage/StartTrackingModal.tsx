@@ -135,7 +135,7 @@ export default function StartTrackingModal({
           track_payload: action === 'track' ? {
             office_code: current.officeId || null,
             location: current.location || null,
-            set_aside_spending: current.setAsideSpending || 0,
+            set_aside_spending: current.setAsideSpending ?? null, // null = not established; never send a fabricated 0
             contract_count: current.contractCount || 0,
             sat_ratio: current.satRatio || 0,
             pain_point_count: current.painPointCount || 0,

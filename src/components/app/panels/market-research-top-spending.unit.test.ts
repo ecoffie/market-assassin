@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { compareTopSpendingDesc, pickTopSpending } from './market-research-top-spending';
+import { compareTopSpendingDesc, pickTopSpending, smallBusinessMix } from './market-research-top-spending';
 
 type Row = { id: string; metric_top_spending: number | null; dod?: boolean };
 const r = (id: string, v: number | null, dod = false): Row => ({ id, metric_top_spending: v, dod });
@@ -37,6 +37,27 @@ describe('compareTopSpendingDesc', () => {
   });
 });
 
+describe('smallBusinessMix: numerator and denominator from the same measured rows', () => {
+  const row = (v: number | null, share: number) => ({ setAsideSpending: v, share });
+  const shareFor = (x: { share: number }) => x.share;
+
+  it('all measured → complete, market-wide', () => {
+    const m = smallBusinessMix([row(100, 0.5), row(300, 0.2)], shareFor);
+    expect(m).toEqual({ status: 'complete', weighted: 110, base: 400, measuredRows: 2, totalRows: 2 });
+  });
+
+  it('mixed → subset over the measured rows only; unknown is in neither sum', () => {
+    const m = smallBusinessMix([row(100, 0.5), row(null, 0.9), row(null, 0.9)], shareFor);
+    expect(m).toEqual({ status: 'subset', weighted: 50, base: 100, measuredRows: 1, totalRows: 3 });
+  });
+
+  it('all unknown → unavailable (no figure; caller must not substitute SAT spend)', () => {
+    const m = smallBusinessMix([row(null, 0.5), row(null, 0.2)], shareFor);
+    expect(m.status).toBe('unavailable');
+    expect(m.base).toBe(0);
+  });
+});
+
 describe('wiring: unknown stays unknown in the ranking path', () => {
   const strip = (s: string) => s.replace(/\/\/.*$/gm, '');
   const panel = strip(readFileSync(join(__dirname, 'MarketResearchPanel.tsx'), 'utf8'));
@@ -45,6 +66,12 @@ describe('wiring: unknown stays unknown in the ranking path', () => {
   it('the route never coalesces metric_top_spending to 0', () => {
     expect(route).not.toMatch(/metric_top_spending:[^\n]*\?\?\s*0/);
     expect(route).not.toMatch(/metric_top_spending:[^\n]*\|\|\s*0/);
+  });
+
+  it('the Small Business Mix chart no longer sums `setAsideSpending || 0` and passes the mix status', () => {
+    expect(panel).not.toMatch(/sum \+ \(row\.setAsideSpending\s*\|\|\s*0\)/);
+    expect(panel).toMatch(/smallBusinessMix\(chartRows, sbShareForRow\)/);
+    expect(panel).toMatch(/mix=\{chartSbMix\}/);
   });
 
   it('the panel ranks/picks the set-aside lens with the null-safe helpers', () => {
