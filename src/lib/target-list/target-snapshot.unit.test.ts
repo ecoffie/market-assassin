@@ -6,7 +6,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createHmac } from 'crypto';
 import {
   buildTargetSnapshotPayload, signTargetSnapshot, verifyTargetSnapshot, spendFieldsFromSnapshot,
-  snapshotTokenForRow, rowKeyForTmrRow, targetRowKey, TARGET_SNAPSHOT_TTL_MS, NULL_SPEND_FIELDS,
+  snapshotTokenForRow, snapshotForRow, rowKeyForTmrRow, targetRowKey, TARGET_SNAPSHOT_TTL_MS, NULL_SPEND_FIELDS,
 } from './target-snapshot';
 
 const NOW = Date.UTC(2026, 11, 5, 12);
@@ -90,11 +90,20 @@ describe('verification', () => {
     });
   });
 
-  it('a snapshot signed under ADMIN_PASSWORD still verifies after TWO_FACTOR_SECRET is pinned', () => {
-    vi.stubEnv('TWO_FACTOR_SECRET', '');
+  // No ADMIN_PASSWORD fallback (Reviewers A + B on #3021; Eric: "drop the fallback").
+  it('a token MACed with ADMIN_PASSWORD never verifies', () => {
+    vi.stubEnv('TWO_FACTOR_SECRET', 'admin-secret'); // simulate a token signed with the admin password value
     const t = tokenFor(rollup);
     vi.stubEnv('TWO_FACTOR_SECRET', 'test-secret-1');
-    expect(verifyTargetSnapshot(t, ctx).ok).toBe(true);
+    expect(verifyTargetSnapshot(t, ctx).ok).toBe(false);
+  });
+
+  it('without TWO_FACTOR_SECRET nothing is signed or verified, even when ADMIN_PASSWORD is set', () => {
+    const t = tokenFor(rollup); // signed with test-secret-1
+    vi.stubEnv('TWO_FACTOR_SECRET', '');
+    expect(snapshotForRow(rollup as never, { email: ctx.email, scopeLabel: SCOPE }).token).toBeNull();
+    expect(verifyTargetSnapshot(t, ctx).ok).toBe(false);
+    expect(() => signTargetSnapshot({ v: 2 } as never)).toThrow(/TWO_FACTOR_SECRET\)/);
   });
 
   it.each([
