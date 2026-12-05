@@ -264,6 +264,9 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
   // (start, confirm, rollback) bumps pinEpochRef and stamps its row; a GET applies an override when the
   // row is still pending or was changed after that GET started, so a stale list can't move a row back.
   const pinEpochRef = useRef(0);
+  // List GETs: an increasing id per request, and the newest id whose response has been applied.
+  const listReqSeqRef = useRef(0);
+  const listAppliedRef = useRef(0);
   const pinOverridesRef = useRef<Map<string, { pinned_at: string | null; epoch: number; pending: boolean }>>(new Map());
   const notePinChange = useCallback((sid: string, pinnedAt: string | null, pending: boolean) => {
     pinEpochRef.current += 1;
@@ -553,11 +556,14 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
   // --- Conversation history ----------------------------------------
   const loadSessions = useCallback(async () => {
     if (!email) return;
+    const reqId = ++listReqSeqRef.current;
     const startEpoch = pinEpochRef.current;
     try {
       const res = await authedFetch(`/api/app/chat-sessions?email=${encodeURIComponent(email)}`, email);
       const data = await res.json().catch(() => null);
-      if (data?.success) {
+      // Latest request wins: a response older than one already applied is stale, whatever order they land in.
+      if (data?.success && reqId > listAppliedRef.current) {
+        listAppliedRef.current = reqId;
         const overrides = pinOverridesRef.current;
         const listed: HistorySession[] = (data.sessions || []).map((row: HistorySession) => {
           const o = overrides.get(row.id);

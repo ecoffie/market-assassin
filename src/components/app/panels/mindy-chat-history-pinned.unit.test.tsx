@@ -31,6 +31,10 @@ vi.mock('../authHeaders', () => ({
       const row = sessions.find((s) => s.id === body.sessionId)!;
       return { ok: true, status: 200, json: async () => ({ success: true, session: { ...row, pinned_at: body.pinned ? '2024-12-05T12:00:00Z' : null } }) };
     }
+    if (url === '/api/app/chat') {
+      const enc = new TextEncoder();
+      return { ok: true, status: 200, body: new ReadableStream({ start(c) { c.enqueue(enc.encode(`data: ${JSON.stringify({ type: 'token', content: 'Ok.' })}\n\n`)); c.enqueue(enc.encode(`data: ${JSON.stringify({ type: 'done' })}\n\n`)); c.close(); } }), json: async () => ({}) };
+    }
     if (url.startsWith('/api/app/chat-sessions')) {
       listCalls += 1;
       const snapshot = sessions; // what the server held when this GET started
@@ -208,5 +212,30 @@ describe('/app Ask Mindy history: Pinned and Recents', () => {
       expect(cls).toContain('[@media(hover:hover)]:opacity-0');
       expect(cls).toContain('[@media(hover:hover)]:group-hover:opacity-100');
     }
+  });
+
+  it('latest request wins: an older GET landing after a newer one cannot move a confirmed pin back', async () => {
+    let releaseOld!: () => void;
+    listGate = new Promise<void>((r) => { releaseOld = r; });
+    holdListCall = 2; // GET-1: started at mount, before the pin, held in flight
+    const el = await mount();
+    await act(async () => { pinBtn(el, 'Navy cyber recompetes').click(); });
+    await tick();
+    expect(patches).toEqual([{ email: 'pro@example.com', sessionId: 'a', pinned: true }]);
+    // The server now holds the pin; GET-2 starts after the PATCH confirmed and answers first.
+    sessions = sessions.map((s) => (s.id === 'a' ? { ...s, pinned_at: '2024-12-05T12:00:00Z' } : s));
+    const callsBefore = listCalls;
+    const ta = el.querySelector('textarea')!;
+    const setVal = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
+    await act(async () => { setVal.call(ta, 'What is 8(a)?'); ta.dispatchEvent(new Event('input', { bubbles: true })); });
+    await act(async () => { ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 60)); });
+    expect(listCalls).toBeGreaterThan(callsBefore); // GET-2 ran and resolved
+    expect(titlesIn(el, 'pinned')).toContain('Navy cyber recompetes');
+    // GET-1 finally lands with the pre-pin snapshot: it is older than GET-2, so it is dropped.
+    await act(async () => { releaseOld(); });
+    await tick();
+    expect(titlesIn(el, 'pinned')).toContain('Navy cyber recompetes');
+    expect(titlesIn(el, 'recents')).not.toContain('Navy cyber recompetes');
   });
 });
