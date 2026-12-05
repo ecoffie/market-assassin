@@ -4,9 +4,11 @@
 -- pinned_at is NULL for an unpinned conversation and the pin time for a pinned one (Pinned is
 -- sorted by pinned_at desc). Nullable, no default: every existing conversation stays unpinned.
 --
--- Additive and idempotent. mindy_chat_sessions has no RLS policies (20260527_mindy_chat.sql);
--- it is read and written only by the service-role API (/api/app/chat-sessions), which scopes
--- every read/write to the verified caller's user_email. Nothing about that changes here.
+-- Additive and idempotent. Access is unchanged: it is read and written only by the service-role API
+-- (/api/app/chat-sessions), which scopes every read/write to the verified caller's user_email.
+-- Live state (read 2026-12-05, not visible in the checked-in migrations): RLS is ENABLED with one
+-- policy, service_role_full_access (service_role, ALL), and no anon/authenticated grants, so the
+-- runner's post-apply verify (--allow-rls-only for altered tables) is expected to pass.
 --
 -- The API tolerates this column being absent (it lists everything as unpinned and PATCH reports
 -- the missing column), so deploy order does not matter.

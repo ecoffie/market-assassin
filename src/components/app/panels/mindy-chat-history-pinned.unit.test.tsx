@@ -11,7 +11,10 @@ import { createRoot } from 'react-dom/client';
 type S = { id: string; title: string; message_count: number; updated_at: string; pinned_at: string | null };
 let sessions: S[] = [];
 const patches: Array<Record<string, unknown>> = [];
-let patchResult: 'ok' | 'http500' | 'throw' | 'pin_limit' = 'ok';
+// 'throw_after_commit': the server applies the pin, then the response is lost (network error).
+let patchResult: 'ok' | 'http500' | 'throw' | 'pin_limit' | 'throw_after_commit' = 'ok';
+const deletes: string[] = [];
+const openedSessionIds: string[] = [];
 // When set, PATCH waits for this promise before answering (to observe the pending state).
 let patchGate: Promise<void> | null = null;
 // List GETs: count them, and optionally hold the Nth one until listGate resolves.
@@ -27,6 +30,10 @@ vi.mock('../authHeaders', () => ({
       if (patchGate) await patchGate;
       if (patchResult === 'pin_limit') return { ok: false, status: 409, json: async () => ({ error: 'pin_limit', message: 'You can pin up to 20 conversations. Unpin one first.' }) };
       if (patchResult === 'throw') throw new Error('network');
+      if (patchResult === 'throw_after_commit') {
+        sessions = sessions.map((s) => (s.id === body.sessionId ? { ...s, pinned_at: body.pinned ? '2024-12-05T12:00:00Z' : null } : s));
+        throw new Error('network');
+      }
       if (patchResult === 'http500') return { ok: false, status: 500, json: async () => ({ error: 'down' }) };
       const row = sessions.find((s) => s.id === body.sessionId)!;
       return { ok: true, status: 200, json: async () => ({ success: true, session: { ...row, pinned_at: body.pinned ? '2024-12-05T12:00:00Z' : null } }) };
@@ -34,6 +41,16 @@ vi.mock('../authHeaders', () => ({
     if (url === '/api/app/chat') {
       const enc = new TextEncoder();
       return { ok: true, status: 200, body: new ReadableStream({ start(c) { c.enqueue(enc.encode(`data: ${JSON.stringify({ type: 'token', content: 'Ok.' })}\n\n`)); c.enqueue(enc.encode(`data: ${JSON.stringify({ type: 'done' })}\n\n`)); c.close(); } }), json: async () => ({}) };
+    }
+    if (url === '/api/app/chat-sessions' && init?.method === 'DELETE') {
+      const body = JSON.parse(init.body || '{}');
+      deletes.push(body.sessionId);
+      sessions = sessions.filter((s) => s.id !== body.sessionId);
+      return { ok: true, status: 200, json: async () => ({ success: true }) };
+    }
+    if (url.includes('sessionId=')) {
+      openedSessionIds.push(new URL(url, 'https://x').searchParams.get('sessionId') || '');
+      return { ok: true, status: 200, json: async () => ({ success: true, messages: [] }) };
     }
     if (url.startsWith('/api/app/chat-sessions')) {
       listCalls += 1;
@@ -77,7 +94,7 @@ async function mount(): Promise<HTMLElement> {
 }
 
 beforeEach(() => {
-  patches.length = 0; patchResult = 'ok'; patchGate = null; listCalls = 0; holdListCall = 0; listGate = null;
+  patches.length = 0; deletes.length = 0; openedSessionIds.length = 0; patchResult = 'ok'; patchGate = null; listCalls = 0; holdListCall = 0; listGate = null;
   sessionStorage.clear(); localStorage.clear();
   document.body.innerHTML = '';
   Element.prototype.scrollIntoView = () => {};
@@ -237,5 +254,98 @@ describe('/app Ask Mindy history: Pinned and Recents', () => {
     await tick();
     expect(titlesIn(el, 'pinned')).toContain('Navy cyber recompetes');
     expect(titlesIn(el, 'recents')).not.toContain('Navy cyber recompetes');
+  });
+
+  it('the conversation title is a real button: Tab reaches it and activating it opens the conversation', async () => {
+    const el = await mount();
+    const row = [...el.querySelectorAll('[data-testid="chat-history-row"]')].find((r) => r.querySelector('span')?.textContent === 'SBA 8(a) basics')!;
+    const open = row.querySelector('[data-testid="chat-history-open"]') as HTMLButtonElement;
+    expect(open.tagName).toBe('BUTTON');
+    expect(open.getAttribute('type')).toBe('button');
+    open.focus();
+    expect(document.activeElement).toBe(open);
+    await act(async () => { open.click(); });
+    await tick();
+    expect(openedSessionIds).toEqual(['c']);
+  });
+
+  it('keyboard focus follows a pinned row into Pinned (the control remounts there)', async () => {
+    const el = await mount();
+    const btn = pinBtn(el, 'Navy cyber recompetes');
+    btn.focus();
+    await act(async () => { btn.click(); });
+    await tick();
+    expect(titlesIn(el, 'pinned')).toContain('Navy cyber recompetes');
+    expect(document.activeElement).toBe(pinBtn(el, 'Navy cyber recompetes'));
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Unpin conversation');
+  });
+
+  it('pinning into a COLLAPSED Pinned section moves focus to the Pinned header, not <body>', async () => {
+    const el = await mount();
+    await act(async () => { header(el, 'pinned')!.click(); });
+    const btn = pinBtn(el, 'Navy cyber recompetes');
+    btn.focus();
+    await act(async () => { btn.click(); });
+    await tick();
+    expect(document.activeElement).toBe(header(el, 'pinned'));
+  });
+
+  it('a failed pin is announced from the live region even when the row lands in a collapsed section', async () => {
+    let release!: () => void;
+    patchGate = new Promise<void>((r) => { release = r; });
+    patchResult = 'http500';
+    const el = await mount();
+    await act(async () => { pinBtn(el, 'SBA 8(a) basics').click(); }); // moves to Pinned, PATCH pending
+    await act(async () => { header(el, 'recents')!.click(); });        // collapse where it will return
+    await act(async () => { release(); });
+    await tick();
+    expect(el.querySelector('[data-testid="chat-history-pin-error"]')).toBeNull(); // row hidden in collapsed Recents
+    const status = el.querySelector('[data-testid="chat-history-status"]')!;
+    expect(status.getAttribute('role')).toBe('status');
+    expect(status.getAttribute('aria-live')).toBe('polite');
+    expect(status.closest('[data-testid="chat-history-row"]')).toBeNull();
+    expect(status.textContent).toBe("Couldn't pin. Try again.");
+  });
+
+  it('a successful pin is announced', async () => {
+    const el = await mount();
+    await act(async () => { pinBtn(el, 'Navy cyber recompetes').click(); });
+    await tick();
+    expect(el.querySelector('[data-testid="chat-history-status"]')?.textContent).toBe('Pinned Navy cyber recompetes.');
+  });
+
+  it('a list GET that started before a delete and answers after it does not bring the deleted row back', async () => {
+    let release!: () => void;
+    listGate = new Promise<void>((r) => { release = r; });
+    holdListCall = 2; // GET-2 holds the pre-delete snapshot
+    const el = await mount();
+    const row = [...el.querySelectorAll('[data-testid="chat-history-row"]')].find((r) => r.querySelector('span')?.textContent === 'SBA 8(a) basics')!;
+    await act(async () => { (row.querySelector('button[aria-label="Delete conversation"]') as HTMLButtonElement).click(); });
+    await act(async () => { (el.querySelector('[data-testid="chat-history-delete-yes"]') as HTMLButtonElement).click(); });
+    await tick();
+    expect(deletes).toEqual(['c']);
+    expect(titlesIn(el, 'recents')).toEqual(['Navy cyber recompetes']);
+    await act(async () => { release(); });
+    await tick();
+    expect(titlesIn(el, 'recents')).toEqual(['Navy cyber recompetes']);
+  });
+
+  it('a lost PATCH response re-checks the server: a pin that DID commit shows as pinned, with no error', async () => {
+    patchResult = 'throw_after_commit';
+    const el = await mount();
+    await act(async () => { pinBtn(el, 'SBA 8(a) basics').click(); });
+    await tick();
+    expect(titlesIn(el, 'pinned')).toContain('SBA 8(a) basics');
+    expect(el.querySelector('[data-testid="chat-history-pin-error"]')).toBeNull();
+    expect(el.querySelector('[data-testid="chat-history-status"]')?.textContent).toBe('Pinned SBA 8(a) basics.');
+  });
+
+  it('a definite refusal (HTTP 500) does not re-fetch the list', async () => {
+    patchResult = 'http500';
+    const el = await mount();
+    const before = listCalls;
+    await act(async () => { pinBtn(el, 'SBA 8(a) basics').click(); });
+    await tick();
+    expect(listCalls).toBe(before);
   });
 });

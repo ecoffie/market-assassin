@@ -24,13 +24,18 @@ const state: {
   columnMissing: boolean;
   nullCount: boolean;
   entitled: boolean;
+  authOk: boolean;
+  missingError: { code: string; message: string };
   queries: Query[];
   updates: Array<{ values: Record<string, unknown>; filters: Record<string, unknown> }>;
-} = { rows: [], columnMissing: false, nullCount: false, entitled: true, queries: [], updates: [] };
+} = { rows: [], columnMissing: false, nullCount: false, entitled: true, authOk: true, missingError: { code: '', message: '' }, queries: [], updates: [] };
 
 const MISSING = { code: '42703', message: 'column mindy_chat_sessions.pinned_at does not exist' };
 
-vi.mock('@/lib/api-auth', () => ({ verifyUserOwnsEmail: async (_r: unknown, email: string) => ({ authenticated: true, email }) }));
+vi.mock('@/lib/api-auth', () => ({
+  verifyUserOwnsEmail: async (_r: unknown, email: string) =>
+    state.authOk ? { authenticated: true, email } : { authenticated: false, error: 'Unauthorized' },
+}));
 vi.mock('@/lib/access/chat-access', () => ({ canUseAskMindy: async () => state.entitled }));
 vi.mock('@/lib/entitlements/shadow', () => ({ shadowEntitlement: () => {} }));
 
@@ -48,7 +53,7 @@ function builder() {
   q.then = (res: (v: unknown) => unknown) => {
     const touchesPinned = qs.selectCols.includes('pinned_at') || qs.pinnedFilter !== null
       || qs.orders.some(([k]) => k === 'pinned_at') || (qs.update && 'pinned_at' in qs.update);
-    if (state.columnMissing && touchesPinned) return Promise.resolve({ data: null, error: MISSING, count: null }).then(res);
+    if (state.columnMissing && touchesPinned) return Promise.resolve({ data: null, error: state.missingError, count: null }).then(res);
     let rows = state.rows.filter((r) => Object.entries(qs.eq).every(([k, v]) => (r as Record<string, unknown>)[k] === v))
       .filter((r) => Object.entries(qs.neq).every(([k, v]) => (r as Record<string, unknown>)[k] !== v));
     if (qs.pinnedFilter === 'not-null') rows = rows.filter((r) => r.pinned_at);
@@ -84,7 +89,8 @@ beforeEach(() => {
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://x.supabase.co'); vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'srk');
   vi.spyOn(console, 'error').mockImplementation(() => {});
   vi.spyOn(console, 'warn').mockImplementation(() => {});
-  state.columnMissing = false; state.nullCount = false; state.entitled = true; state.queries = []; state.updates = [];
+  state.columnMissing = false; state.nullCount = false; state.entitled = true; state.authOk = true; state.missingError = MISSING;
+  state.queries = []; state.updates = [];
   state.rows = [
     { id: S1, user_email: ME, title: 'Navy cyber', message_count: 4, updated_at: '2024-12-03T00:00:00Z', pinned_at: null },
     { id: S2, user_email: ME, title: 'VA IT', message_count: 2, updated_at: '2024-12-01T00:00:00Z', pinned_at: '2024-12-04T00:00:00Z' },
@@ -237,5 +243,39 @@ describe('chat-sessions PATCH: pin / unpin', () => {
     const { status, body } = await patch({ email: ME, sessionId: S1, pinned: true });
     expect(status).toBe(409);
     expect(body.error).toBe('pinning_unavailable');
+  });
+
+  it('PGRST204 naming pinned_at on UNPIN (no count query) is also 409 pinning_unavailable', async () => {
+    state.columnMissing = true;
+    state.missingError = { code: 'PGRST204', message: "Could not find the 'pinned_at' column of 'mindy_chat_sessions' in the schema cache" };
+    const { status, body } = await patch({ email: ME, sessionId: S2, pinned: false });
+    expect(status).toBe(409);
+    expect(body.error).toBe('pinning_unavailable');
+    expect(state.queries.some((q) => q.head)).toBe(false);
+  });
+
+  it('a missing column that is NOT pinned_at stays a 500, never "pinning unavailable"', async () => {
+    state.columnMissing = true;
+    state.missingError = { code: '42703', message: 'column mindy_chat_sessions.some_other_col does not exist' };
+    const { status, body } = await patch({ email: ME, sessionId: S1, pinned: true });
+    expect(status).toBe(500);
+    expect(body.error).not.toBe('pinning_unavailable');
+  });
+
+  it('401 when the identity is not verified for the claimed email, with zero DB calls', async () => {
+    state.authOk = false;
+    const { status } = await patch({ email: ME, sessionId: S1, pinned: true });
+    expect(status).toBe(401);
+    expect(state.queries).toEqual([]);
+    expect(state.updates).toEqual([]);
+  });
+});
+
+describe('chat-sessions GET: unrelated missing column', () => {
+  it('does NOT fall back to the legacy select for a missing column other than pinned_at', async () => {
+    state.columnMissing = true;
+    state.missingError = { code: '42703', message: 'column mindy_chat_sessions.some_other_col does not exist' };
+    const { status } = await list();
+    expect(status).not.toBe(200);
   });
 });

@@ -144,11 +144,16 @@ const LIST_LIMIT = 120;
 const MAX_PINNED = 20;
 const PIN_LIMIT_MESSAGE = `You can pin up to ${MAX_PINNED} conversations. Unpin one first.`;
 
-/** True when PostgREST/Postgres says pinned_at does not exist yet (migration 20261205 not applied). */
-function isPinnedColumnMissing(err: { code?: string; message?: string } | null | undefined): boolean {
+/**
+ * True when PostgREST/Postgres says pinned_at does not exist yet (migration 20261205 not applied).
+ * The error must NAME pinned_at: 42703 / PGRST204 alone only say "some column is missing", and treating another
+ * missing column as "pinning unavailable" would hide a real server error behind a 409 / a silent fallback.
+ */
+function isPinnedColumnMissing(err: { code?: string; message?: string; details?: string; hint?: string } | null | undefined): boolean {
   if (!err) return false;
-  if (err.code === '42703' || err.code === 'PGRST204') return true;
-  return /pinned_at/i.test(err.message || '') && /(does not exist|could not find|schema cache)/i.test(err.message || '');
+  const text = [err.message, err.details, err.hint].filter(Boolean).join(' ');
+  if (!/pinned_at/i.test(text)) return false;
+  return err.code === '42703' || err.code === 'PGRST204' || /(does not exist|could not find|schema cache)/i.test(text);
 }
 
 /**
