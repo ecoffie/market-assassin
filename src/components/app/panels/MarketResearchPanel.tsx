@@ -26,6 +26,7 @@ import { formatMindyCurrency, formatReportedAmount } from '@/lib/mindy/formatter
 import {
   agenciesToReviewDisplay,
   agencySearchKey,
+  stateSetKey,
   statusForSearch,
   formatKnownCount,
   fpdsEmptyCardMessage,
@@ -1823,6 +1824,8 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
   const agencyTableSearchKey = agencySearchKey([
     email, formData.naicsCode, formData.pscCode, formData.businessType, formData.veteranStatus,
     formData.zipCode, formData.excludeDOD, agencyTableKeyword, (savedProfile?.keywords || []).join('|'),
+    // The States filter scopes the table's rows, so a state-only change is a different search.
+    stateSetKey(formData.locationStates),
   ]);
   // Mirrors the gate AgencyTable renders under (map view only).
   const agencyTableMounted = showResults && viewMode === 'map' && !!reportData;

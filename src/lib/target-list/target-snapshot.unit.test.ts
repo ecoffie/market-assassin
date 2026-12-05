@@ -37,7 +37,7 @@ const tokenFor = (row: typeof rollup, scope: string | null = SCOPE, email = ME, 
 describe('snapshot contents come from server data only', () => {
   it('an agency_category row carries its total, window and the given (stored) scope', () => {
     const p = buildTargetSnapshotPayload(rollup, { email: ME, scopeLabel: SCOPE, now: NOW });
-    expect(p).toMatchObject({ v: 1, email: ME, basis: 'agency_category', total_spending: 9_000_000, total_spending_window: WINDOW, total_spending_scope: SCOPE });
+    expect(p).toMatchObject({ v: 2, email: ME, basis: 'agency_category', total_spending: 9_000_000, total_spending_window: WINDOW, total_spending_scope: SCOPE });
     expect(p.exp - p.iat).toBe(TARGET_SNAPSHOT_TTL_MS);
     expect(p.incumbents).toEqual([{ name: 'Leidos', matched_level: 'department', matched_name: 'Department of Energy' }]);
   });
@@ -53,6 +53,29 @@ describe('snapshot contents come from server data only', () => {
   });
   it('no verified caller → no snapshot', () => {
     expect(snapshotTokenForRow(rollup, { email: null, scopeLabel: SCOPE, now: NOW })).toBeNull();
+  });
+});
+
+describe('row key is a structured tuple (v2)', () => {
+  it('names containing "|" cannot shift a field boundary onto a different target', () => {
+    const a = targetRowKey({ office_name: 'ALPHA|BRAVO', sub_agency_name: 'CHARLIE', agency_name: 'D' });
+    const b = targetRowKey({ office_name: 'ALPHA', sub_agency_name: 'BRAVO|CHARLIE', agency_name: 'D' });
+    expect(['ALPHA|BRAVO', 'CHARLIE', 'D', ''].join('|')).toBe(['ALPHA', 'BRAVO|CHARLIE', 'D', ''].join('|')); // the old collision
+    expect(a).not.toBe(b);
+    const rowA = { ...rollup, contractingOffice: 'ALPHA|BRAVO', subAgency: 'CHARLIE', parentAgency: 'D' };
+    const r = verifyTargetSnapshot(tokenFor(rowA), { email: ME, rowKey: b, now: NOW + 1 });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.reason).toBe('wrong_row');
+  });
+
+  it('a v1 token (old purpose, "|" row key) is rejected', () => {
+    const v1 = { ...buildTargetSnapshotPayload(rollup, { email: ME, scopeLabel: SCOPE, now: NOW }), v: 1,
+      rowKey: ['FEDERAL ENERGY REGULATORY COMMISSION', 'FEDERAL ENERGY REGULATORY COMMISSION', 'FEDERAL ENERGY REGULATORY COMMISSION'].join('|') };
+    const body = Buffer.from(JSON.stringify(v1)).toString('base64url');
+    const underV1 = `${body}.${createHmac('sha256', 'test-secret-1').update(`target-snapshot:v1.${body}`).digest('base64url')}`;
+    const underV2 = `${body}.${createHmac('sha256', 'test-secret-1').update(`target-snapshot:v2.${body}`).digest('base64url')}`;
+    expect(verifyTargetSnapshot(underV1, { email: ME, rowKey: v1.rowKey, now: NOW + 1 })).toEqual({ ok: false, reason: 'bad_signature' });
+    expect(verifyTargetSnapshot(underV2, { email: ME, rowKey: v1.rowKey, now: NOW + 1 })).toEqual({ ok: false, reason: 'malformed' });
   });
 });
 

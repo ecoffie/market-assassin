@@ -33,6 +33,11 @@ export function agencySearchKey(parts: ReadonlyArray<string | boolean | null | u
   return JSON.stringify(parts.map((p) => (p === undefined ? null : p)));
 }
 
+/** A States filter as a search-key part: trimmed, uppercased, de-duplicated, sorted. Order never matters. */
+export function stateSetKey(states: ReadonlyArray<string> | null | undefined): string {
+  return [...new Set((states || []).map((s) => String(s).trim().toUpperCase()).filter(Boolean))].sort().join(',');
+}
+
 /** The status that applies to the CURRENT search: an outcome for another search is 'idle'. */
 export function statusForSearch(outcome: AgencyFetchOutcome | null, key: string): AgencyFetchStatus {
   return outcome && outcome.key === key ? outcome.status : 'idle';

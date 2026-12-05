@@ -9,7 +9,7 @@
  * and for the very row being saved. Anything else saves the target normally with the four fields NULL.
  *
  * Token: base64url(JSON payload) + "." + base64url(HMAC-SHA256(secret, PURPOSE + "." + payloadB64)).
- * PURPOSE ('target-snapshot:v1') is mixed into the MAC input, so a snapshot can never verify as an MI
+ * PURPOSE ('target-snapshot:v2'; v2 = the row key is a JSON tuple, not a "|"-joined string) is mixed into the MAC input, so a snapshot can never verify as an MI
  * session token (two-factor-session.ts signs the bare payload) or vice versa.
  * Secret: the same env as the MI session token (TWO_FACTOR_SECRET, else ADMIN_PASSWORD); verification
  * accepts either so pinning TWO_FACTOR_SECRET does not invalidate live snapshots. TTL: 24h.
@@ -20,7 +20,7 @@ import {
   type TargetSpendFields, type TargetIncumbent, type TotalSpendingBasis, type IncumbentMatchLevel,
 } from './spend-incumbents';
 
-export const TARGET_SNAPSHOT_PURPOSE = 'target-snapshot:v1';
+export const TARGET_SNAPSHOT_PURPOSE = 'target-snapshot:v2';
 export const TARGET_SNAPSHOT_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_TOKEN_LEN = 8_000;
 const MAX_NAME_LEN = 200;
@@ -29,7 +29,7 @@ const BASES: ReadonlySet<string> = new Set(['office_sampled', 'agency_category',
 const LEVELS: ReadonlySet<string> = new Set(['sub_agency', 'department']);
 
 export interface TargetSnapshotPayload {
-  v: 1;
+  v: 2;
   email: string;
   rowKey: string;
   basis: TotalSpendingBasis | null;
@@ -53,7 +53,9 @@ const norm = (v: unknown) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').tri
  * one office can never attach its numbers to a differently resolved office.
  */
 export function targetRowKey(f: { office_name?: unknown; sub_agency_name?: unknown; agency_name?: unknown; office_code?: unknown }): string {
-  return [norm(f.office_name), norm(f.sub_agency_name), norm(f.agency_name), norm(f.office_code)].join('|');
+  // A structured tuple, not a delimiter join: names can contain any character (including "|"), so a
+  // joined string could shift a boundary between fields and verify for a different target. v2 tokens.
+  return JSON.stringify([norm(f.office_name), norm(f.sub_agency_name), norm(f.agency_name), norm(f.office_code)]);
 }
 
 /** A TMR row's key, computed exactly as both save paths build office_name / sub_agency_name / agency_name. */
@@ -119,7 +121,7 @@ export function buildTargetSnapshotPayload(
     incumbents.push(e);
   }
   return {
-    v: 1,
+    v: 2,
     email: ctx.email.toLowerCase().trim(),
     rowKey: rowKeyForTmrRow(row),
     basis,
@@ -166,7 +168,8 @@ function strictIncumbents(v: unknown): TargetIncumbent[] | null {
 function parsePayload(v: unknown): TargetSnapshotPayload | null {
   if (!v || typeof v !== 'object') return null;
   const o = v as Record<string, unknown>;
-  if (o.v !== 1 || typeof o.email !== 'string' || typeof o.rowKey !== 'string') return null;
+  // v1 tokens (delimiter-joined row key) are rejected; they are also signed under the v1 purpose.
+  if (o.v !== 2 || typeof o.email !== 'string' || typeof o.rowKey !== 'string') return null;
   if (typeof o.iat !== 'number' || typeof o.exp !== 'number' || !Number.isFinite(o.exp)) return null;
   if (o.basis !== null && (typeof o.basis !== 'string' || !BASES.has(o.basis))) return null;
   const total = o.total_spending;
@@ -181,7 +184,7 @@ function parsePayload(v: unknown): TargetSnapshotPayload | null {
   const incumbents = strictIncumbents(o.incumbents);
   if (!incumbents) return null;
   return {
-    v: 1, email: o.email, rowKey: o.rowKey, basis: (o.basis as TotalSpendingBasis | null),
+    v: 2, email: o.email, rowKey: o.rowKey, basis: (o.basis as TotalSpendingBasis | null),
     total_spending: total as number | null, total_spending_window: window as string | null,
     total_spending_scope: scope as string | null, incumbents, iat: o.iat, exp: o.exp,
   };

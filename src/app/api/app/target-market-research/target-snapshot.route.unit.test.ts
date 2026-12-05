@@ -138,6 +138,13 @@ describe('TMR basis and scope provenance (Codex round 3)', () => {
     expect(row).toBeTruthy();
     expect(row.totalSpendingBasis).toBe('office_sampled');
     expect(decode(row.target_snapshot).total_spending).toBeNull();
+    // The flagged office does not stand in for its agency: the separate category rollup row exists
+    // and carries the authoritative total.
+    const rollup = json.agencies.find((a: { id: string }) => String(a.id).startsWith('cat:'));
+    expect(rollup).toBeTruthy();
+    expect(rollup.name).toBe('Department of Veterans Affairs');
+    expect(rollup.totalSpendingBasis).toBe('agency_category');
+    expect(decode(rollup.target_snapshot)).toMatchObject({ total_spending: 9e6, total_spending_scope: 'NAICS 484230' });
   });
 
   it('the spend_scope states are the states the category query actually used', async () => {

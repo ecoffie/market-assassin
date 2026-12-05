@@ -548,7 +548,9 @@ export async function POST(request: NextRequest) {
     // topPrimes from sv14 would carry substring matches (Coast Guard ← "STATE" primes).
     // sv16 = a row find-agencies flagged hasSpecificOffice is never 'agency_category' (sv15 rows could
     // carry that basis for an office whose label equals its parent's).
-    const SPEND_SCHEMA_VERSION = 'sv16';
+    // sv17 = such a row is classified as an OFFICE everywhere (its own spend, no set-aside, and it no
+    // longer suppresses its sub-agency's category rollup row).
+    const SPEND_SCHEMA_VERSION = 'sv17';
     // Stable cache token. KEYWORD searches key on the normalized phrase — the
     // derived NAICS coverage set can drift run-to-run (keywordCoverage re-queries
     // live), so keying on it would miss every repeat and recompute different
@@ -1276,7 +1278,12 @@ export async function POST(request: NextRequest) {
       // (a.totalSpending / a.setAsideSpending from find-agencies). The sub-agency
       // category aggregate is only the right number for a SUB-AGENCY-level row
       // (no distinct contractingOffice) — never stamp it on every office.
-      const isOfficeLevel = !!(a.contractingOffice && a.contractingOffice !== a.subAgency && a.contractingOffice !== a.parentAgency);
+      // ONE office classification, shared by spend selection, set-aside resolution, the snapshot basis
+      // and rollup generation (officeLevelRows). A row is an office when its label differs from its
+      // sub-agency/parent OR find-agencies flagged a distinct contracting office (hasSpecificOffice) —
+      // an office whose label happens to equal its agency's is still an office (Codex, 2026-12-05).
+      const isOfficeLevel = !!(a.contractingOffice && a.contractingOffice !== a.subAgency && a.contractingOffice !== a.parentAgency)
+        || a.hasSpecificOffice === true;
       // The office's OWN total award spend. Prefer the UNFILTERED pass
       // (totalSpendingByOffice, keyed by a.officeId — the exact key totalData is
       // built with) so the Total $ column is the real total, NOT the set-aside
@@ -1321,10 +1328,9 @@ export async function POST(request: NextRequest) {
       // award SAMPLE (pagination is capped, and officeOwnTotal may take the set-aside sample), so it is
       // never a complete office total: 'office_sampled', never saved. Only the authoritative
       // spending_by_category total of a rollup row is 'agency_category' (Codex review, 2026-12-05).
-      // A row is a rollup only if BOTH the display names say so AND find-agencies did not flag a
-      // distinct contracting office (hasSpecificOffice). An office whose label happens to equal its
-      // parent's name must never be stamped with the category total.
-      const isRollupRow = !isOfficeLevel && a.hasSpecificOffice !== true;
+      // isOfficeLevel already folds in hasSpecificOffice (see above): the same classification decides
+      // which rows count as rollups when the category roster rows are generated below.
+      const isRollupRow = !isOfficeLevel;
       const totalSpendingBasis: TotalSpendingBasis = !isRollupRow
         ? 'office_sampled'
         : (accurateTotal > 0 ? 'agency_category' : 'agency_sampled');
