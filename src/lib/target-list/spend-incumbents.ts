@@ -25,6 +25,8 @@
  *   - buildSpendScope()   the scope the TMR category totals were measured for.
  */
 
+import { parseNAICSInput } from '@/lib/utils/naics-expansion';
+
 /** The columns added by 20261205_target_list_total_spend_incumbents.sql. */
 export const TARGET_SPEND_COLUMNS = ['total_spending', 'total_spending_window', 'total_spending_scope', 'incumbents'] as const;
 
@@ -123,7 +125,9 @@ export function buildSpendScope(opts: {
       label = codes.join(' and ') + (term && mf.mode !== 'psc' && mf.mode !== 'naics' ? ` (from term "${term}")` : '');
     } else return null;
   } else {
-    const codes = opts.naics.split(',').map((c) => c.trim()).filter(Boolean);
+    // The SAME codes the category query is built from (parseNAICSInput accepts commas, semicolons and
+    // whitespace and drops invalid tokens); valid prefixes stay as shorthand ("NAICS 541").
+    const codes = parseNAICSInput(opts.naics);
     if (!codes.length) return null;
     kind = 'naics';
     label = `NAICS ${codes.join(', ')}`;

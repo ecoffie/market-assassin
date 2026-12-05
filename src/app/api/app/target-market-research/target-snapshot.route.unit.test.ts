@@ -37,11 +37,31 @@ const cachedRow = {
   totalSpendingBasis: 'agency_category', totalSpendingWindow: WINDOW,
   topPrimes: [{ name: 'SAIC', matched_level: 'sub_agency', matched_name: 'Veterans Health Administration' }],
 };
-const call = async () => (await POST(new NextRequest('https://getmindy.ai/api/app/target-market-research', {
+const call = async (extra: Record<string, unknown> = {}) => (await POST(new NextRequest('https://getmindy.ai/api/app/target-market-research', {
   method: 'POST',
   headers: { 'content-type': 'application/json' },
-  body: JSON.stringify({ email: 'pro@example.com', naicsCode: '484230', businessType: '', veteranStatus: 'Not Applicable' }),
+  body: JSON.stringify({ email: 'pro@example.com', naicsCode: '484230', businessType: '', veteranStatus: 'Not Applicable', ...extra }),
 }))).json();
+
+/** Fresh-compute upstreams: find-agencies returns `agencies`; the sub-agency roster returns `roster`. */
+function stubFresh(agencies: Array<Record<string, unknown>>, roster: Array<{ name: string; amount: number }>) {
+  const catBodies: Array<Record<string, unknown>> = [];
+  const ok = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'content-type': 'application/json' } });
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    const u = String(url);
+    const body = JSON.parse(String(init?.body || '{}'));
+    if (u.includes('/api/usaspending/find-agencies')) return ok({ success: true, agencies, upstream_failed: false, totalSpending: 0 });
+    if (u.includes('spending_by_category')) {
+      catBodies.push(body);
+      if (body.category === 'awarding_subagency') return ok({ results: roster });
+      if (body.category === 'awarding_agency') return ok({ results: [{ name: 'Department of Veterans Affairs', amount: 9e6 }] });
+      return ok({ results: [] });
+    }
+    if (u.includes('spending_by_award_count')) return ok({ results: { contracts: 3 } });
+    return ok({ results: [] });
+  }));
+  return catBodies;
+}
 
 beforeEach(() => {
   sb.calls.length = 0; sb.cacheRow = null; auth.verified = true;
@@ -103,5 +123,30 @@ describe('TMR target_snapshot on a fresh compute', () => {
     const payload = write![1][0] as { agencies: Array<Record<string, unknown>>; source_versions: Record<string, unknown> };
     expect(payload.source_versions.spend_scope).toEqual({ kind: 'naics', label: 'NAICS 484230' });
     expect(payload.agencies.every((a) => !('target_snapshot' in a))).toBe(true);
+  });
+});
+
+describe('TMR basis and scope provenance (Codex round 3)', () => {
+  it('a row find-agencies flagged hasSpecificOffice is office_sampled even when its label equals its parent', async () => {
+    stubFresh([{
+      id: 'vaoffice', name: 'Department of Veterans Affairs', contractingOffice: 'Department of Veterans Affairs',
+      subAgency: 'Department of Veterans Affairs', parentAgency: 'Department of Veterans Affairs',
+      officeId: 'VA-OFF', hasSpecificOffice: true, setAsideSpending: 1e6, totalSpending: 2e6, contractCount: 4,
+    }], [{ name: 'Department of Veterans Affairs', amount: 9e6 }]);
+    const json = await call();
+    const row = json.agencies.find((a: { officeId: string }) => a.officeId === 'VA-OFF');
+    expect(row).toBeTruthy();
+    expect(row.totalSpendingBasis).toBe('office_sampled');
+    expect(decode(row.target_snapshot).total_spending).toBeNull();
+  });
+
+  it('the spend_scope states are the states the category query actually used', async () => {
+    const catBodies = stubFresh([], [{ name: 'Veterans Health Administration', amount: 9e6 }]);
+    const json = await call({ locationStates: ['ga', 'FL', 'Florida'] });
+    expect(json.spend_scope).toEqual({ kind: 'naics', label: 'NAICS 484230 · in FL, GA' });
+    const sub = catBodies.find((b) => b.category === 'awarding_subagency') as { filters: { place_of_performance_locations?: Array<{ state: string }> } };
+    expect(sub.filters.place_of_performance_locations?.map((l) => l.state)).toEqual(['FL', 'GA']);
+    const row = json.agencies.find((a: { name: string }) => a.name === 'Veterans Health Administration');
+    expect(decode(row.target_snapshot).total_spending_scope).toBe('NAICS 484230 · in FL, GA');
   });
 });

@@ -546,7 +546,9 @@ export async function POST(request: NextRequest) {
     // entry stores spend_scope in source_versions; a hit signs snapshots with the STORED scope.
     // sv15 = incumbents matched by agency IDENTITY + alias table (no substring matching), so cached
     // topPrimes from sv14 would carry substring matches (Coast Guard ← "STATE" primes).
-    const SPEND_SCHEMA_VERSION = 'sv15';
+    // sv16 = a row find-agencies flagged hasSpecificOffice is never 'agency_category' (sv15 rows could
+    // carry that basis for an office whose label equals its parent's).
+    const SPEND_SCHEMA_VERSION = 'sv16';
     // Stable cache token. KEYWORD searches key on the normalized phrase — the
     // derived NAICS coverage set can drift run-to-run (keywordCoverage re-queries
     // live), so keying on it would miss every repeat and recompute different
@@ -1319,7 +1321,11 @@ export async function POST(request: NextRequest) {
       // award SAMPLE (pagination is capped, and officeOwnTotal may take the set-aside sample), so it is
       // never a complete office total: 'office_sampled', never saved. Only the authoritative
       // spending_by_category total of a rollup row is 'agency_category' (Codex review, 2026-12-05).
-      const totalSpendingBasis: TotalSpendingBasis = isOfficeLevel
+      // A row is a rollup only if BOTH the display names say so AND find-agencies did not flag a
+      // distinct contracting office (hasSpecificOffice). An office whose label happens to equal its
+      // parent's name must never be stamped with the category total.
+      const isRollupRow = !isOfficeLevel && a.hasSpecificOffice !== true;
+      const totalSpendingBasis: TotalSpendingBasis = !isRollupRow
         ? 'office_sampled'
         : (accurateTotal > 0 ? 'agency_category' : 'agency_sampled');
       // Set-Aside column: prefer the authoritative server figure for rollup rows;

@@ -2578,6 +2578,7 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
               veteranStatus={formData.veteranStatus}
               zipCode={formData.zipCode}
               excludeDOD={formData.excludeDOD}
+              locationStates={formData.locationStates}
               keyword={agencyTableKeyword}
               profileKeywords={savedProfile?.keywords}
               onRowsChange={handleTmrRows}
@@ -4230,6 +4231,7 @@ export function AgencyTable({
   veteranStatus,
   zipCode,
   excludeDOD,
+  locationStates,
   keyword,
   profileKeywords,
   onRowsChange,
@@ -4247,6 +4249,9 @@ export function AgencyTable({
   veteranStatus: string;
   zipCode: string;
   excludeDOD: boolean;
+  /** The research profile's States filter. Sent with the table's own request so its rows (and the
+   *  totals a saved target stores) are measured for the SAME states as the parent's headline. */
+  locationStates?: string[];
   /** Sport-mode keyword — drives keyword-first NAICS coverage on the server. */
   keyword?: string;
   /** Saved profile keywords — unioned into agency discovery in Auto mode. */
@@ -4411,6 +4416,7 @@ export function AgencyTable({
         businessType,
         veteranStatus,
         zipCode,
+        locationStates: locationStates || [],
         excludeDOD,
       }),
     })
@@ -4513,7 +4519,7 @@ export function AgencyTable({
       });
 
     return () => { cancelled = true; };
-  }, [email, naicsCode, pscCode, businessType, veteranStatus, zipCode, excludeDOD, keyword, profileKeywords?.join('|'), onRowsChange]);
+  }, [email, naicsCode, pscCode, businessType, veteranStatus, zipCode, excludeDOD, (locationStates || []).join(','), keyword, profileKeywords?.join('|'), onRowsChange]);
 
   // Slice 3B — fetch my saved target list once per email change. We
   // store (office_name → target_id) so the row ★ indicator and the

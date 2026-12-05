@@ -33,6 +33,11 @@ describe('buildSpendScope: server-derived, from the resolved market filter', () 
     expect(buildSpendScope({ marketFilter: { mode: 'keyword', rankingLabel: 'x', keywords: kws }, naics: '' })!.label)
       .toBe('keyword "synonym number 0" + 11 more search terms');
   });
+  it('the NAICS label uses the codes the category query parses (commas, semicolons, spaces; invalid dropped)', () => {
+    expect(buildSpendScope({ marketFilter: null, naics: '541512; 541611  bad 5413,' })!.label).toBe('NAICS 541512, 541611, 5413');
+    expect(buildSpendScope({ marketFilter: null, naics: '541' })!.label).toBe('NAICS 541');
+    expect(buildSpendScope({ marketFilter: null, naics: 'abc, 1' })).toBeNull();
+  });
   it('states and Exclude-DoD narrow the label', () => {
     expect(buildSpendScope({ marketFilter: null, naics: '561720', states: ['FL', 'GA'], excludeDOD: true })!.label)
       .toBe('NAICS 561720 · in FL, GA · excluding DoD');

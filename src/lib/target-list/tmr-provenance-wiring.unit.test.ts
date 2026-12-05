@@ -1,7 +1,7 @@
 /**
  * Wiring for saved Total spend provenance (2026-12-05):
  * - office rows are always 'office_sampled' (never saved);
- * - the cache version is bumped (sv15) for the snapshot/scope cache shape;
+ * - the cache version is bumped (sv16) for the snapshot/scope cache shape;
  * - both save paths send the ROW's own server-signed target_snapshot, captured with the row object, so a
  *   later results refresh cannot pair one row's data with another (no panel-level scope state);
  * - neither save route reads client-supplied spend/incumbent fields.
@@ -16,12 +16,13 @@ const read = (p: string) => readFileSync(join(root, p), 'utf8');
 describe('TMR → target provenance wiring', () => {
   const tmr = read('src/app/api/app/target-market-research/route.ts');
 
-  it('office rows are always office_sampled; only a category match is agency_category', () => {
-    expect(tmr).toMatch(/const totalSpendingBasis: TotalSpendingBasis = isOfficeLevel\s*\n\s*\? 'office_sampled'\s*\n\s*: \(accurateTotal > 0 \? 'agency_category' : 'agency_sampled'\);/);
+  it('office rows (by name OR hasSpecificOffice) are office_sampled; only a category match is agency_category', () => {
+    expect(tmr).toContain("const isRollupRow = !isOfficeLevel && a.hasSpecificOffice !== true;");
+    expect(tmr).toMatch(/const totalSpendingBasis: TotalSpendingBasis = !isRollupRow\s*\n\s*\? 'office_sampled'\s*\n\s*: \(accurateTotal > 0 \? 'agency_category' : 'agency_sampled'\);/);
   });
 
-  it('SPEND_SCHEMA_VERSION is bumped to sv15', () => {
-    expect(tmr).toContain("const SPEND_SCHEMA_VERSION = 'sv15';");
+  it('SPEND_SCHEMA_VERSION is bumped to sv16', () => {
+    expect(tmr).toContain("const SPEND_SCHEMA_VERSION = 'sv16';");
   });
 
   it('the drawer and the modal send the row’s own snapshot; no panel-level scope state remains', () => {
@@ -34,6 +35,13 @@ describe('TMR → target provenance wiring', () => {
     expect(panel).not.toMatch(/spendScope|setSpendScope/);
     expect(modal).toContain('target_snapshot: current.target_snapshot ?? null,');
     expect(modal).not.toMatch(/spendScope/);
+  });
+
+  it('the agency table sends the profile States filter and refetches when it changes', () => {
+    const panel = read('src/components/app/panels/MarketResearchPanel.tsx');
+    expect(panel).toContain('locationStates={formData.locationStates}');
+    expect(panel).toContain('locationStates: locationStates || [],');
+    expect(panel).toContain("(locationStates || []).join(',')");
   });
 
   it('neither save route parses client spend/incumbent fields', () => {
