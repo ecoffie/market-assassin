@@ -123,6 +123,19 @@ describe('target-market-research route wiring', () => {
     expect(route).toMatch(/if \(isOfficeLevel\) officeLevelRows\.add\(row\);/);
   });
 
+  it('does not cache a result whose requested set-aside pass did not establish', () => {
+    expect(route).toMatch(/const setAsideUnestablished = setAsidePassRequested && !setAsidePassEstablished;/);
+    expect(route).toMatch(/\} else if \(setAsideUnestablished\) \{\s*console\.warn\([^)]*\);\s*\} else try \{/);
+    expect(route).toMatch(/setAsidePassRequested = true;\s*extraPasses\.push\(\{ key: 'setAside'/);
+  });
+
+  it('reports set-aside coverage (live + cache) and flags offices covered by a rollup', () => {
+    expect(route).toMatch(/const setAsideComplete = setAsidePassEstablished && setAsidePassComplete;/);
+    expect(route).toMatch(/set_aside_complete: setAsideComplete,\s*\n\s*success: true|set_aside_complete: setAsideComplete,/);
+    expect(route).toMatch(/set_aside_complete: cacheRow\.source_versions\?\.set_aside_complete === true/);
+    expect(route).toMatch(/officeLevelRows\.has\(r\) && representedKeys\.has\([^)]*\)\)\s*\)\s*\{\s*r\.coveredByRollup = true;/);
+  });
+
   it('bumped SPEND_SCHEMA_VERSION past sv10 so cached zeroed rows are orphaned', () => {
     const m = route.match(/SPEND_SCHEMA_VERSION = 'sv(\d+)'/);
     expect(m).not.toBeNull();

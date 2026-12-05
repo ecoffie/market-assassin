@@ -27,11 +27,15 @@ export function compareTopSpendingDesc(a: TopSpendingRow, b: TopSpendingRow): nu
  * The weighted small-business amount and its denominator are both summed over
  * rows whose set-aside $ is ESTABLISHED. A row with `setAsideSpending: null`
  * contributes to neither (it is not $0). `status` says what the result means:
- *   - 'complete'    — every row is measured: a market-wide figure.
- *   - 'subset'      — some rows are unknown: the figure covers `measuredRows` of
+ *   - 'complete'    — every row is measured AND the caller has evidence of full
+ *                     coverage (`fullCoverage`: the API was not row-limited and the
+ *                     set-aside category pass was complete): a market-wide figure.
+ *   - 'subset'      — anything less: the figure covers `measuredRows` of
  *                     `totalRows` and must be labeled as a subset.
  *   - 'unavailable' — no row is measured: there is no figure, and the caller must
  *                     NOT substitute another source (e.g. SAT spending).
+ * A row whose SBA share is unknown (`shareFor` returns null — no goaling match)
+ * is excluded from BOTH sums, never counted as a measured 0%.
  */
 export interface SmallBusinessMix {
   status: 'complete' | 'subset' | 'unavailable';
@@ -43,19 +47,23 @@ export interface SmallBusinessMix {
 
 export function smallBusinessMix<T extends { setAsideSpending: number | null }>(
   rows: readonly T[],
-  shareFor: (row: T) => number,
+  shareFor: (row: T) => number | null,
+  opts: { fullCoverage: boolean },
 ): SmallBusinessMix {
   let weighted = 0;
   let base = 0;
   let measuredRows = 0;
   for (const r of rows) {
     const v = r.setAsideSpending;
-    if (v === null || !Number.isFinite(v)) continue;
+    const share = shareFor(r);
+    if (v === null || !Number.isFinite(v) || share === null || !Number.isFinite(share)) continue;
     measuredRows += 1;
-    weighted += v * shareFor(r);
+    weighted += v * share;
     base += v;
   }
-  const status = measuredRows === 0 ? 'unavailable' : measuredRows < rows.length ? 'subset' : 'complete';
+  const status = measuredRows === 0
+    ? 'unavailable'
+    : (measuredRows === rows.length && opts.fullCoverage) ? 'complete' : 'subset';
   return { status, weighted, base, measuredRows, totalRows: rows.length };
 }
 

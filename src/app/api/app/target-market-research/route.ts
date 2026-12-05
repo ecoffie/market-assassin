@@ -281,6 +281,8 @@ interface TargetMarketResearchRow {
   osbp: { name?: string; director?: string; email?: string; phone?: string; address?: string } | null;  // Small Business office (stable command directory)
   isSubAgency: boolean;
   satRatio: number;                // 0..1, for the "Easy Entry" badge
+  /** Office row whose sub-agency ALSO has a rollup row here. Sum one or the other, never both. */
+  coveredByRollup?: boolean;
 }
 
 interface FindAgenciesPayload {
@@ -578,6 +580,7 @@ export async function POST(request: NextRequest) {
             sat_summary: cacheRow.sat_summary,
             // #59 lesson banner survives the cache hit (persisted on write below).
             keyword_coverage: cacheRow.source_versions?.keyword_coverage || null,
+            set_aside_complete: cacheRow.source_versions?.set_aside_complete === true,
             cached: true,
             cache_age_ms: age,
             free_tier_limited: isFree && rows.length > FREE_TIER_ROW_LIMIT,
@@ -709,6 +712,9 @@ export async function POST(request: NextRequest) {
     // set-aside" — see resolveTmrSetAside (unknown is never zero).
     let setAsidePassEstablished = false;
     let setAsidePassComplete = false;
+    // A set-aside pass was REQUESTED (this business type / veteran status maps to
+    // codes). If it was requested and did not establish, the result is not cached.
+    let setAsidePassRequested = false;
     // Authoritative market total from spending_by_category at the DEPARTMENT level
     // (awarding_agency). Departments don't overlap, so summing them gives the true
     // market size WITHOUT the double-count you'd get summing sampled award rows.
@@ -803,6 +809,7 @@ export async function POST(request: NextRequest) {
         ];
         const extraPasses: Array<{ key: 'setAside' | 'sat'; filters: Record<string, unknown> }> = [];
         if (setAsideTypeCodes.length > 0) {
+          setAsidePassRequested = true;
           extraPasses.push({ key: 'setAside', filters: { ...catFilterBase, set_aside_type_codes: setAsideTypeCodes } });
         }
         extraPasses.push({
@@ -1459,6 +1466,15 @@ export async function POST(request: NextRequest) {
       });
     }
 
+    // An office whose sub-agency now has a rollup row describes a subset of the same
+    // awards. Flag it so any client-side SUM (e.g. the SAT-spend fallback) uses the
+    // rollup or its offices, never both.
+    for (const r of rows) {
+      if (officeLevelRows.has(r) && representedKeys.has(normalizeAgencyKey(r.subAgency || ''))) {
+        r.coveredByRollup = true;
+      }
+    }
+
     // Default sort: top total $ (matches UI default lens + FPDS leaderboards).
     rows.sort((x, y) => y.metric_top_total - x.metric_top_total);
 
@@ -1550,8 +1566,14 @@ export async function POST(request: NextRequest) {
     // silently-wrong "Relevant spending" figure for 24h. Skip the write so the next
     // request recomputes when USASpending is healthy again. The user still gets this
     // response (flagged partial); we just don't persist the bad number.
+    // Same for a requested set-aside pass that did not establish: every Set-Aside $
+    // would be unknown, and caching it would freeze that for 24h.
+    const setAsideUnestablished = setAsidePassRequested && !setAsidePassEstablished;
+    const setAsideComplete = setAsidePassEstablished && setAsidePassComplete;
     if (spendingIsPartial) {
       console.warn('[target-market-research] skipping cache write — result is partial (degraded headline)');
+    } else if (setAsideUnestablished) {
+      console.warn('[target-market-research] skipping cache write — set-aside pass did not establish');
     } else try {
       await supabase
         .from('agency_target_data_cache')
@@ -1576,6 +1598,7 @@ export async function POST(request: NextRequest) {
             relevant_spending: relevantSpending,
             // #59 coverage payload so keyword searches keep their lesson banner on a hit.
             keyword_coverage: keywordCoveragePayload,
+            set_aside_complete: setAsideComplete,
           },
         }, { onConflict: 'naics_code,psc_code,business_type,veteran_status' });
     } catch (cacheWriteErr) {
@@ -1585,6 +1608,9 @@ export async function POST(request: NextRequest) {
     const sliced = isFree ? rows.slice(0, FREE_TIER_ROW_LIMIT) : rows;
 
     return NextResponse.json({
+      // The set-aside category pass ran, validated, and was not truncated — the
+      // only evidence the client may treat a set-aside mix as market-wide.
+      set_aside_complete: setAsideComplete,
       success: true,
       agencies: sliced,
       total_count: rows.length,

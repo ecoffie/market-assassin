@@ -736,6 +736,9 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
   // Authoritative "Relevant spending" from spending_by_category (department total)
   // + the window label, so the headline figure reconciles with the table/leaderboards.
   const [tmrRelevantSpending, setTmrRelevantSpending] = useState<number | null>(null);
+  // Evidence the chart rows are the WHOLE set-aside market: not row-limited (Free)
+  // and the set-aside category pass was complete. Without it the mix is a subset.
+  const [tmrSetAsideFullCoverage, setTmrSetAsideFullCoverage] = useState(false);
   const [spendWindowLabel, setSpendWindowLabel] = useState<string | null>(null);
   // Agencies the user STARRED in the agency table. When non-empty, the
   // reports (pain points / OSBP / buyers / needs) generate for THESE
@@ -1460,6 +1463,7 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
           setBootstrapRows((data.agencies || []) as AgencyTableRow[]);
           setMarketCoverage(data.keyword_coverage || null);   // #59 — the coverage lesson
           setTmrRelevantSpending(typeof data.relevant_spending === 'number' ? data.relevant_spending : null);
+          setTmrSetAsideFullCoverage(data.set_aside_complete === true && !data.free_tier_limited);
           setSpendWindowLabel(data.spend_window_label || null);
         }
       })
@@ -1835,22 +1839,25 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
   // e.g. $14.5M) — producing "13935% of $14.5M" (Jul 8). Fix: derive the base
   // (sum of setAsideSpending over the exact rows the numerator uses) here, and
   // feed THAT to the donut as the total. Guarantees 0 ≤ share ≤ 100%.
-  const sbShareForRow = (row: typeof chartRows[number]) =>
+  // null = no SBA Goaling match (unknown share), not 0%.
+  const sbShareForRow = (row: typeof chartRows[number]): number | null =>
     parentSbShareMap[row.parentAgency] ??
     parentSbShareMap[row.subAgency] ??
     parentSbShareMap[row.name] ??
-    0;
+    null;
   const hasSbShareData = Object.keys(parentSbShareMap).length > 0;
   // Set-aside $ can be null (not established) on office rows. Sum the weighted
   // amount AND its denominator over the SAME measured rows, and carry whether that
   // is the whole row set, a subset, or nothing at all (smallBusinessMix).
   const chartSbMix = chartRows.length > 0 && hasSbShareData
-    ? smallBusinessMix(chartRows, sbShareForRow)
+    ? smallBusinessMix(chartRows, sbShareForRow, { fullCoverage: tmrSetAsideFullCoverage })
     : null;
   const chartSatTotal = chartSbMix
     ? chartSbMix.weighted
     : chartRows.length > 0
-      ? chartRows.reduce((sum, row) => sum + (row.satSpending || 0), 0)
+      // coveredByRollup offices are a subset of their sub-agency's rollup row:
+      // sum the rollup OR its offices, never both.
+      ? chartRows.reduce((sum, row) => (row.coveredByRollup ? sum : sum + (row.satSpending || 0)), 0)
       : 0;
   // Matching denominator: total spend over the SAME rows (only when we applied the
   // SB-share weighting above). Falls back to the authoritative market total so the
@@ -4066,6 +4073,7 @@ interface AgencyTableRow {
   upcomingEventCount: number;
   satRatio: number;
   isSubAgency: boolean;
+  coveredByRollup?: boolean;      // office row whose sub-agency also has a rollup row
   // Triage decision intel added 2026-05-25 (v1 card upgrade)
   avgBidders?: number | null;     // Avg # offers per contract; null when no data
   uniqueVendorCount?: number;     // Distinct primes who won at this office
