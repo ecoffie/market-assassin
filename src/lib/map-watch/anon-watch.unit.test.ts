@@ -117,6 +117,7 @@ function claimDb(rows: WRow[], opts: { nullCount?: boolean; failFilterUpdate?: b
         update: (p: Record<string, unknown>) => { payload = p; return q; },
         eq: (k: string, v: unknown) => { conds.push(['eq', k, v]); return q; },
         in: (k: string, v: unknown[]) => { conds.push(['in', k, v]); return q; },
+        maybeSingle: () => Promise.resolve({ data: rows.filter(match).map((r) => ({ ...r }))[0] ?? null, error: null }),
         then: (res: (v: unknown) => unknown) => {
           const hit = rows.filter(match);
           if (!payload) return Promise.resolve({ data: hit.map((r) => ({ ...r })), error: null }).then(res);
@@ -134,16 +135,27 @@ function claimDb(rows: WRow[], opts: { nullCount?: boolean; failFilterUpdate?: b
 const w = (id: string, mode: string, horizons?: Record<string, unknown>, extra: Record<string, unknown> = {}): WRow =>
   ({ id, user_email: ANON, mode, filters: { naics: '541512', state: 'VA', ...(horizons ? { horizons } : {}), ...extra }, alerts_enabled: false });
 
-describe('claiming is the only way alerts turn on', () => {
-  it('attaches the verified email and enables alerts on an emailable watch, scoped to that anon id', async () => {
-    const rows = [w('a', 'open', { open: true, recompete: false, forecast: true }), { ...w('x', 'open'), user_email: 'anon:someone-else' }];
+// OPTION A (Eric, 2026-10-10): a claim NEVER turns alerts on. Every anonymous watch moves to the verified
+// account with alerts OFF; alerts turn on only for an explicit opt-in naming ONE watch, gated by the same
+// alertActivationPlan the signed-in path uses.
+describe('a claim moves the watches and never turns alerts on (option A)', () => {
+  it('attaches the verified email with alerts OFF, scoped to that anon id', async () => {
+    const rows = [w('a', 'open', { open: true, recompete: false, forecast: true }), w('b', 'open'), { ...w('x', 'open'), user_email: 'anon:someone-else' }];
+    const before = JSON.parse(JSON.stringify(rows[0].filters));
     const { db } = claimDb(rows);
     const r = await claimAnonWatch(db, ANON, 'Buyer@Example.com');
-    expect(r).toMatchObject({ ok: true, claimed: 1, alertsOn: 1, notEmailable: 0, comingBackExcluded: 0 });
-    expect(rows[0]).toMatchObject({ user_email: 'buyer@example.com', alerts_enabled: true });
-    expect(rows[0].filters).toEqual({ naics: '541512', state: 'VA', horizons: { open: true, recompete: false, forecast: true } });
+    expect(r).toEqual({ ok: true, claimed: 2, alertsOn: 0, notEmailable: 0, comingBackExcluded: 0, filtersNotHonored: 0 });
+    expect(rows.slice(0, 2).map((x) => [x.user_email, x.alerts_enabled])).toEqual([['buyer@example.com', false], ['buyer@example.com', false]]);
+    expect(rows[0].filters).toEqual(before);
     // one visitor cannot claim another's watch
-    expect(rows[1].user_email).toBe('anon:someone-else');
+    expect(rows[2].user_email).toBe('anon:someone-else');
+  });
+
+  it('even a watch that would pass the activation rule stays OFF without an opt-in', async () => {
+    const rows = [w('a', 'open', { open: true, recompete: false, forecast: false })];
+    const r = await claimAnonWatch(claimDb(rows).db, ANON, 'a@b.com', { enableAlertsFor: null });
+    expect(r).toMatchObject({ ok: true, claimed: 1, alertsOn: 0 });
+    expect(rows[0].alerts_enabled).toBe(false);
   });
 
   it('refuses a malformed anon id', async () => {
@@ -168,46 +180,52 @@ describe('claiming is the only way alerts turn on', () => {
   });
 });
 
-// F3 (2026-10-10): claiming turned alerts on for EVERY anon watch, including scopes the alert cron cannot
-// deliver. Prod: 46 pending anon watches carry Recompete; one claimed watch (2026-10-04) alerts with it.
-describe('F3 — claiming never activates an unsupported alert scope', () => {
-  it('a watch kept with Recompetes on alerts for Open/Forecast only; every other filter is preserved', async () => {
+// F3 (2026-10-10): never activate a scope the alert cron cannot deliver. Now applied to the opt-in only.
+describe('the explicit opt-in turns on ONE watch, only if the alert engine can honor it', () => {
+  it('opts in an emailable watch: alerts on, filters untouched, the others stay off', async () => {
+    const rows = [w('a', 'open', { open: true, recompete: false, forecast: true }), w('b', 'open')];
+    const r = await claimAnonWatch(claimDb(rows).db, ANON, 'a@b.com', { enableAlertsFor: 'a' });
+    expect(r).toEqual({ ok: true, claimed: 2, alertsOn: 1, notEmailable: 0, comingBackExcluded: 0, filtersNotHonored: 0 });
+    expect(rows.map((x) => x.alerts_enabled)).toEqual([true, false]);
+    expect(rows[0].filters).toEqual({ naics: '541512', state: 'VA', horizons: { open: true, recompete: false, forecast: true } });
+  });
+
+  it('a watch kept with Recompetes alerts for Open/Forecast only; every other filter is preserved', async () => {
     const rows = [w('a', 'open', { open: true, recompete: true, forecast: true })];
-    const { db } = claimDb(rows);
-    const r = await claimAnonWatch(db, ANON, 'a@b.com');
+    const r = await claimAnonWatch(claimDb(rows).db, ANON, 'a@b.com', { enableAlertsFor: 'a' });
     expect(r).toMatchObject({ ok: true, claimed: 1, alertsOn: 1, comingBackExcluded: 1, notEmailable: 0 });
     expect(rows[0].alerts_enabled).toBe(true);
     expect(rows[0].filters).toEqual({ naics: '541512', state: 'VA', horizons: { open: true, recompete: false, forecast: true } });
   });
 
-  it('a Recompete-only watch is claimed with alerts OFF and its filters untouched', async () => {
-    const rows = [w('a', 'open', { open: false, recompete: true, forecast: false }), w('b', 'recompete')];
-    const before = JSON.parse(JSON.stringify(rows.map((r) => r.filters)));
-    const { db } = claimDb(rows);
-    const r = await claimAnonWatch(db, ANON, 'a@b.com');
-    expect(r).toMatchObject({ ok: true, claimed: 2, alertsOn: 0, notEmailable: 2, comingBackExcluded: 0 });
-    expect(rows.map((x) => x.alerts_enabled)).toEqual([false, false]);
-    expect(rows.map((x) => x.user_email)).toEqual(['a@b.com', 'a@b.com']);
-    expect(rows.map((x) => x.filters)).toEqual(before);
-  });
-
   it('never turns on a horizon the user did not choose (no broadening)', async () => {
     const rows = [w('a', 'open', { open: false, recompete: true, forecast: true })];
-    await claimAnonWatch(claimDb(rows).db, ANON, 'a@b.com');
+    await claimAnonWatch(claimDb(rows).db, ANON, 'a@b.com', { enableAlertsFor: 'a' });
     expect(rows[0].filters.horizons).toEqual({ open: false, recompete: false, forecast: true });
   });
 
-  it('a failed narrowing turns NOTHING on', async () => {
-    const rows = [w('a', 'open', { open: true, recompete: true, forecast: false })];
-    const r = await claimAnonWatch(claimDb(rows, { failFilterUpdate: true }).db, ANON, 'a@b.com');
-    expect(r.ok).toBe(false);
-    expect(rows[0]).toMatchObject({ user_email: ANON, alerts_enabled: false });
+  it('a Recompete-only opt-in stays OFF and its filters untouched', async () => {
+    const rows = [w('b', 'recompete')];
+    const before = JSON.parse(JSON.stringify(rows[0].filters));
+    const r = await claimAnonWatch(claimDb(rows).db, ANON, 'a@b.com', { enableAlertsFor: 'b' });
+    expect(r).toMatchObject({ ok: true, claimed: 1, alertsOn: 0, notEmailable: 1, filtersNotHonored: 0 });
+    expect(rows[0]).toMatchObject({ user_email: 'a@b.com', alerts_enabled: false });
+    expect(rows[0].filters).toEqual(before);
   });
 
-  it('a mixed browser: each watch gets the truthful state', async () => {
-    const rows = [w('a', 'open'), w('b', 'open', { open: true, recompete: true, forecast: false }), w('c', 'recompete')];
-    const r = await claimAnonWatch(claimDb(rows).db, ANON, 'a@b.com');
-    expect(r).toMatchObject({ ok: true, claimed: 3, alertsOn: 2, notEmailable: 1, comingBackExcluded: 1 });
+  it('a failed activation write turns NOTHING on (the watch is still claimed, alerts off)', async () => {
+    const rows = [w('a', 'open', { open: true, recompete: true, forecast: false })];
+    const r = await claimAnonWatch(claimDb(rows, { failFilterUpdate: true }).db, ANON, 'a@b.com', { enableAlertsFor: 'a' });
+    expect(r).toMatchObject({ ok: false, claimed: 1, alertsOn: 0 });
+    expect(rows[0]).toMatchObject({ user_email: 'a@b.com', alerts_enabled: false });
+  });
+
+  it('an opt-in naming a watch this account does not own changes nothing', async () => {
+    const other: WRow = { ...w('x', 'open', { open: true, recompete: false, forecast: false }), user_email: 'someone@else.com' };
+    const rows = [w('a', 'open'), other];
+    const r = await claimAnonWatch(claimDb(rows).db, ANON, 'a@b.com', { enableAlertsFor: 'x' });
+    expect(r).toMatchObject({ ok: true, claimed: 1, alertsOn: 0 });
+    expect(other.alerts_enabled).toBe(false);
   });
 });
 
@@ -260,62 +278,56 @@ describe('checkWatchPayload — stored values must be readable by the alert cron
 });
 
 // UNIFIED ACTIVATION (P0 release fix, 2026-11-14): rows stored before the unified validator can hold map-only
-// keys or no narrowing filter. Claiming them must not turn alerts on; they stay as bookmarks, untouched.
-describe('claiming never activates filters the alert engine cannot honor', () => {
-  it('a stored watch with a map-only key is claimed with alerts OFF and its filters untouched', async () => {
+// keys or no narrowing filter. Opting in to one of them must not turn alerts on; it stays a bookmark, untouched.
+describe('an opt-in never activates filters the alert engine cannot honor', () => {
+  it('a stored watch with a map-only key stays OFF and its filters untouched', async () => {
     const rows = [w('a', 'open', { open: true, recompete: false, forecast: false }, { valueRange: '-5772114' })];
     const before = JSON.parse(JSON.stringify(rows[0].filters));
-    const r = await claimAnonWatch(claimDb(rows).db, ANON, 'a@b.com');
+    const r = await claimAnonWatch(claimDb(rows).db, ANON, 'a@b.com', { enableAlertsFor: 'a' });
     expect(r).toMatchObject({ ok: true, claimed: 1, alertsOn: 0, filtersNotHonored: 1, notEmailable: 0 });
     expect(rows[0]).toMatchObject({ user_email: 'a@b.com', alerts_enabled: false });
     expect(rows[0].filters).toEqual(before);
   });
 
-  it('a whole-market stored watch is claimed with alerts OFF', async () => {
+  it('a whole-market stored watch stays OFF', async () => {
     const rows: WRow[] = [{ id: 'a', user_email: ANON, mode: 'open', filters: { horizons: { open: true, recompete: false, forecast: false } }, alerts_enabled: false }];
-    const r = await claimAnonWatch(claimDb(rows).db, ANON, 'a@b.com');
+    const r = await claimAnonWatch(claimDb(rows).db, ANON, 'a@b.com', { enableAlertsFor: 'a' });
     expect(r).toMatchObject({ ok: true, alertsOn: 0, filtersNotHonored: 1 });
     expect(rows[0].alerts_enabled).toBe(false);
   });
-
-  it('a mix: valid watches alert, unhonorable ones do not, recompete-only stays notEmailable', async () => {
-    const rows = [w('a', 'open'), w('b', 'open', undefined, { office: 'W912PL' }), w('c', 'recompete')];
-    const r = await claimAnonWatch(claimDb(rows).db, ANON, 'a@b.com');
-    expect(r).toMatchObject({ ok: true, claimed: 3, alertsOn: 1, filtersNotHonored: 1, notEmailable: 1 });
-    expect(rows.map((x) => x.alerts_enabled)).toEqual([true, false, false]);
-  });
 });
 
-describe('a profile-scoped watch alerts only with profile NAICS (same rule as the signed-in path)', () => {
+describe('a profile-scoped opt-in alerts only with profile NAICS (same rule as the signed-in path)', () => {
   const prof = (): WRow[] => [{ id: 'p', user_email: ANON, mode: 'open', filters: { scope: 'profile', horizons: { open: true, recompete: false, forecast: false } }, alerts_enabled: false }];
   it('profile has NAICS → alerts on', async () => {
     const rows = prof();
-    const r = await claimAnonWatch(claimDb(rows, { profileNaics: ['541512'] }).db, ANON, 'a@b.com');
+    const r = await claimAnonWatch(claimDb(rows, { profileNaics: ['541512'] }).db, ANON, 'a@b.com', { enableAlertsFor: 'p' });
     expect(r).toMatchObject({ alertsOn: 1, filtersNotHonored: 0 });
+    expect(rows[0].alerts_enabled).toBe(true);
   });
   it('profile has no NAICS → alerts off', async () => {
     const rows = prof();
-    const r = await claimAnonWatch(claimDb(rows, { profileNaics: [] }).db, ANON, 'a@b.com');
+    const r = await claimAnonWatch(claimDb(rows, { profileNaics: [] }).db, ANON, 'a@b.com', { enableAlertsFor: 'p' });
     expect(r).toMatchObject({ alertsOn: 0, filtersNotHonored: 1 });
     expect(rows[0].alerts_enabled).toBe(false);
   });
   it('profile read fails → UNKNOWN → alerts off, never assumed', async () => {
     const rows = prof();
-    const r = await claimAnonWatch(claimDb(rows, { profileNaics: 'error' }).db, ANON, 'a@b.com');
+    const r = await claimAnonWatch(claimDb(rows, { profileNaics: 'error' }).db, ANON, 'a@b.com', { enableAlertsFor: 'p' });
     expect(r).toMatchObject({ alertsOn: 0, filtersNotHonored: 1 });
+    expect(rows[0].alerts_enabled).toBe(false);
   });
 });
 
-// Review follow-up for the port onto the Daily/Weekly/Off save dialog: a search the signed-in person saved
-// with alerts OFF is owned by their email, not by an anon id. Claiming (which runs alertActivationPlan and can
-// turn alerts ON) must never reach it, even when its filters would pass the activation rule.
+// A search the signed-in person saved with alerts OFF is owned by their email, not by an anon id. A bare claim
+// must never reach it, even when its filters would pass the activation rule.
 describe('claiming never turns on alerts for a search saved as Off', () => {
   it('an email-owned Off row with valid filters stays off; only the anon rows are claimed', async () => {
     const off: WRow = { id: 'off', user_email: 'a@b.com', mode: 'open', filters: { naics: '541512', horizons: { open: true, recompete: false, forecast: false } }, alerts_enabled: false };
     const rows = [w('a', 'open', { open: true, recompete: false, forecast: false }), off];
     const { db, writes } = claimDb(rows);
     const r = await claimAnonWatch(db, ANON, 'a@b.com');
-    expect(r).toMatchObject({ ok: true, claimed: 1, alertsOn: 1 });
+    expect(r).toMatchObject({ ok: true, claimed: 1, alertsOn: 0 });
     expect(off.alerts_enabled).toBe(false);
     for (const wr of writes) expect(wr.ids).not.toContain('off');
   });

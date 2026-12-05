@@ -5502,9 +5502,9 @@ const VIEWPORT_JS = `<script>
                 : 'Watching this market. Get alerted when new opportunities match? (sign-in required so we email the right person)';
               window.__mdDialog({title:'Get email alerts?',message:_askAlerts,okLabel:'Get alerts',cancelLabel:'Not now'},function(_ok){
                 if(!_ok){ _ssReset(); return; }
-                var _a=window.requireSignIn('get alerts for this market', function(){ window.__claimAnonWatches&&window.__claimAnonWatches(); });
+                var _a=window.requireSignIn('get alerts for this market', function(){ window.__claimAnonWatches&&window.__claimAnonWatches(d.id); });
                 if(!_a){ _ssReset(); return; }
-                window.__claimAnonWatches&&window.__claimAnonWatches();
+                window.__claimAnonWatches&&window.__claimAnonWatches(d.id);
               });
             },500);
           } else _ssFail(res.s,d);
@@ -5948,24 +5948,30 @@ const SAVE_JS = `<script>
   // IIFE — so it threw a ReferenceError on its first statement and no anonymous
   // watch was ever claimed (prod: 37 unclaimed, 0 watch_claimed events). Every
   // identifier below is either this block's own or read off window.
-  window.__claimAnonWatches=function(){
+  // optInWatchId = the ONE watch the visitor just said yes to alerts for ("Get alerts"). Without it a
+  // claim moves this browser's watches onto the account with alerts OFF (option A, 2026-10-10):
+  // signing in, claiming or retrying never subscribes anyone.
+  window.__claimAnonWatches=function(optInWatchId){
     var t=tok(); var em=t?email(t):''; if(!t||!em)return;
     var aid=_anonKey(); if(!aid)return;
     var ui=function(name,arg){ try{ if(typeof window[name]==='function')window[name](arg); }catch(e){} };
+    var body={action:'claim',anonId:aid};
+    if(optInWatchId){ body.enableAlerts=true; body.watchId=String(optInWatchId); }
     fetch('/api/app/map-watch',{method:'POST',
       headers:{'Content-Type':'application/json','x-mi-auth-token':t,'x-user-email':em},
-      body:JSON.stringify({action:'claim',anonId:aid})})
+      body:JSON.stringify(body)})
       .then(function(r){return r.json();}).then(function(c){
-        // Only a VERIFIED claim counts.
-        if(c&&c.success&&c.claimed>0){ try{ if(window.__track)window.__track('tool_use','watch_claimed',{watches:c.claimed,alerts_on:c.alertsOn,not_emailable:c.notEmailable,coming_back_excluded:c.comingBackExcluded,filters_not_honored:c.filtersNotHonored||0}); }catch(e){}
-          // F3: say what actually turned on. "Alerts on" only when a claimed watch really alerts.
-          // Unified validator: a claimed watch whose filters alerts cannot honor is kept with alerts OFF,
-          // and the message says so instead of implying alerts that will never send.
-          ui('__ssMsg', c.filtersNotHonored>0 ? (c.alertsOn>0 ? '\u2713 Alerts on \u2014 some watches need a filter change' : '\u2713 Saved \u2014 change a filter to turn on alerts')
-            : c.alertsEnabled===false ? '\u2713 Saved \u2014 Coming Back isn\u2019t emailed'
-            : (c.comingBackExcluded>0||c.notEmailable>0) ? '\u2713 Alerts on (not Coming Back)' : '\u2713 Alerts on'); }
-        else ui('__ssReset');
-      }).catch(function(){ ui('__ssReset'); });
+        // Only a VERIFIED claim counts. A sign-in may already have moved the watch, so an opt-in can
+        // turn alerts on with claimed=0: judge by what actually happened.
+        var acted=c&&c.success&&(c.claimed>0||c.alertsOn>0||c.notEmailable>0||c.filtersNotHonored>0);
+        if(acted){ try{ if(window.__track)window.__track('tool_use','watch_claimed',{watches:c.claimed,alerts_on:c.alertsOn,not_emailable:c.notEmailable,coming_back_excluded:c.comingBackExcluded,filters_not_honored:c.filtersNotHonored||0,opt_in:!!optInWatchId}); }catch(e){} }
+        if(!optInWatchId) return;
+        if(!acted){ ui('__ssReset'); return; }
+        // F3: "Alerts on" only when the opted-in watch really alerts; otherwise say why not.
+        ui('__ssMsg', c.alertsOn>0 ? (c.comingBackExcluded>0 ? '\u2713 Alerts on (not Coming Back)' : '\u2713 Alerts on')
+          : c.filtersNotHonored>0 ? '\u2713 Saved \u2014 change a filter to turn on alerts'
+          : '\u2713 Saved \u2014 Coming Back isn\u2019t emailed');
+      }).catch(function(){ if(optInWatchId) ui('__ssReset'); });
   };
 
   // ── RESTORE ──────────────────────────────────────────────────────────────

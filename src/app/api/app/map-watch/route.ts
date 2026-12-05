@@ -86,10 +86,13 @@ export async function POST(request: NextRequest) {
     if (!verifiedEmail) {
       return NextResponse.json({ success: false, error: 'session carries no account' }, { status: 401 });
     }
-    const r = await claimAnonWatch(db(), anonId, verifiedEmail);
+    // Option A: alerts turn on ONLY for an explicit opt-in naming the ONE watch (enableAlerts:true +
+    // watchId). A bare claim (sign-in, retry, page load) moves this browser's watches with alerts OFF.
+    const enableAlertsFor = body.enableAlerts === true && typeof body.watchId === 'string' ? body.watchId : null;
+    const r = await claimAnonWatch(db(), anonId, verifiedEmail, { enableAlertsFor });
     if (!r.ok) return NextResponse.json({ success: false, error: r.error }, { status: 400 });
-    // alertsEnabled is now TRUE only when a claimed watch actually alerts (F3). The counts let the
-    // client say what was turned on and what cannot be emailed.
+    // alertsEnabled is TRUE only when the opted-in watch actually alerts (F3). The counts let the
+    // client say what was turned on and why not.
     return NextResponse.json({
       success: true,
       claimed: r.claimed,
@@ -97,7 +100,7 @@ export async function POST(request: NextRequest) {
       alertsOn: r.alertsOn,
       notEmailable: r.notEmailable,
       comingBackExcluded: r.comingBackExcluded,
-      // Claimed with alerts OFF because the saved filters cannot be honored (unified validator).
+      // The opted-in watch stays alerts OFF because its saved filters cannot be honored (unified validator).
       filtersNotHonored: r.filtersNotHonored,
     });
   }
