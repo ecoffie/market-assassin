@@ -1893,6 +1893,13 @@
             return { ...contentAiHeaders(), ...SupabaseAuth.getAuthHeaders() };
         }
 
+        // A 401 from a generation/usage call means "not signed in to Mindy": offer sign-in (they come right back).
+        function promptMindySignIn() {
+            if (confirm('Sign in to Mindy to generate posts. Sign in now? You will come right back here.')) {
+                location.href = contentAiSignInUrl();
+            }
+        }
+
         // Check if user can generate posts (calls server API)
         async function canGeneratePosts(numPosts) {
             const headers = usageHeaders();
@@ -2902,10 +2909,7 @@
                 // Generate posts
                 const response = await fetch('/api/generate', {
                     method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        ...SupabaseAuth.getAuthHeaders()
-                    },
+                    headers: usageHeaders(),
                     body: JSON.stringify({
                         companyProfile: {
                             companyName: profile.company_name,
@@ -2920,10 +2924,14 @@
                         contentStyle: contentStyle,
                         geoBoost: geoBoost,
                         useFineTuned: fineTuned,
-                        userEmail: SupabaseAuth.user?.email || localStorage.getItem('gcg_access_email') || '',
                         previousAngles: previousAngles
                     })
                 });
+
+                if (response.status === 401) {
+                    promptMindySignIn();
+                    throw new Error('Sign in to Mindy to generate posts.');
+                }
 
                 // Check for HTTP errors before parsing
                 if (!response.ok) {
@@ -6788,7 +6796,7 @@
 
                 const response = await fetch('/api/generate', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: usageHeaders(),
                     body: JSON.stringify({
                         targetAgencies: selectedAgencies,
                         numPosts: numPosts,
@@ -6799,6 +6807,11 @@
                         previousAngles: previousAngles
                     })
                 });
+
+                if (response.status === 401) {
+                    promptMindySignIn();
+                    throw new Error('Sign in to Mindy to generate posts.');
+                }
 
                 // Check for HTTP errors before parsing
                 if (!response.ok) {

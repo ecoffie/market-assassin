@@ -117,3 +117,31 @@ describe('content generator has no dead reset call', () => {
     expect(PAGE).not.toContain('resetUsageCounter');
   });
 });
+
+describe('content generator /api/generate calls carry the Mindy session (server enforces R1)', () => {
+  const sites = (() => {
+    const out: string[] = [];
+    const re = /fetch\('\/api\/generate', \{/g;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(PAGE))) out.push(PAGE.slice(m.index, m.index + 1800));
+    return out;
+  })();
+
+  it('both generate calls send usageHeaders() and no body userEmail', () => {
+    expect(sites).toHaveLength(2);
+    for (const s of sites) {
+      const call = s.slice(0, s.indexOf('});') + 3);
+      expect(call).toContain('headers: usageHeaders()');
+      expect(call).not.toContain('userEmail');
+    }
+  });
+
+  it('a 401 from /api/generate offers Mindy sign-in instead of a raw server error', () => {
+    for (const s of sites) {
+      const after = s.slice(s.indexOf('});') + 3, s.indexOf('});') + 260);
+      expect(after).toContain('response.status === 401');
+      expect(after).toContain('promptMindySignIn()');
+    }
+    expect(extractFunction(PAGE, 'promptMindySignIn')).toContain('location.href = contentAiSignInUrl()');
+  });
+});
