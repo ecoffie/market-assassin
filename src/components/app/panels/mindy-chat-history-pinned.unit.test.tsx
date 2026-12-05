@@ -12,11 +12,16 @@ type S = { id: string; title: string; message_count: number; updated_at: string;
 let sessions: S[] = [];
 const patches: Array<Record<string, unknown>> = [];
 // 'throw_after_commit': the server applies the pin, then the response is lost (network error).
-let patchResult: 'ok' | 'http500' | 'throw' | 'pin_limit' | 'throw_after_commit' = 'ok';
+// 'gateway504_after_commit': the server applies the pin, then a gateway answers 504 with a non-JSON page.
+let patchResult: 'ok' | 'http500' | 'throw' | 'pin_limit' | 'throw_after_commit' | 'gateway504_after_commit' = 'ok';
 const deletes: string[] = [];
 const openedSessionIds: string[] = [];
 // When set, PATCH waits for this promise before answering (to observe the pending state).
 let patchGate: Promise<void> | null = null;
+// Per-call PATCH outcomes (consumed in order; patchResult once empty), and a gate on the Nth PATCH only.
+let patchQueue: Array<typeof patchResult> = [];
+let holdPatchCall = 0;
+let patchCallGate: Promise<void> | null = null;
 // List GETs: count them, and optionally hold the Nth one until listGate resolves.
 let listCalls = 0;
 let holdListCall = 0;
@@ -27,16 +32,25 @@ vi.mock('../authHeaders', () => ({
     if (url === '/api/app/chat-sessions' && init?.method === 'PATCH') {
       const body = JSON.parse(init.body || '{}');
       patches.push(body);
+      const call = patches.length;
+      const result = patchQueue.length ? patchQueue.shift()! : patchResult;
       if (patchGate) await patchGate;
-      if (patchResult === 'pin_limit') return { ok: false, status: 409, json: async () => ({ error: 'pin_limit', message: 'You can pin up to 20 conversations. Unpin one first.' }) };
-      if (patchResult === 'throw') throw new Error('network');
-      if (patchResult === 'throw_after_commit') {
+      if (holdPatchCall === call && patchCallGate) await patchCallGate;
+      if (result === 'pin_limit') return { ok: false, status: 409, json: async () => ({ error: 'pin_limit', message: 'You can pin up to 20 conversations. Unpin one first.' }) };
+      if (result === 'throw') throw new Error('network');
+      if (result === 'throw_after_commit') {
         sessions = sessions.map((s) => (s.id === body.sessionId ? { ...s, pinned_at: body.pinned ? '2024-12-05T12:00:00Z' : null } : s));
         throw new Error('network');
       }
-      if (patchResult === 'http500') return { ok: false, status: 500, json: async () => ({ error: 'down' }) };
+      if (result === 'gateway504_after_commit') {
+        sessions = sessions.map((s) => (s.id === body.sessionId ? { ...s, pinned_at: body.pinned ? '2024-12-05T12:00:00Z' : null } : s));
+        return { ok: false, status: 504, json: async () => { throw new SyntaxError('Unexpected token <'); } };
+      }
+      if (result === 'http500') return { ok: false, status: 500, json: async () => ({ error: 'down' }) };
+      // A successful PATCH persists, so a later list GET sees it (the server really holds the new state).
+      sessions = sessions.map((s) => (s.id === body.sessionId ? { ...s, pinned_at: body.pinned ? '2024-12-05T12:00:00Z' : null } : s));
       const row = sessions.find((s) => s.id === body.sessionId)!;
-      return { ok: true, status: 200, json: async () => ({ success: true, session: { ...row, pinned_at: body.pinned ? '2024-12-05T12:00:00Z' : null } }) };
+      return { ok: true, status: 200, json: async () => ({ success: true, session: { ...row } }) };
     }
     if (url === '/api/app/chat') {
       const enc = new TextEncoder();
@@ -94,7 +108,7 @@ async function mount(): Promise<HTMLElement> {
 }
 
 beforeEach(() => {
-  patches.length = 0; deletes.length = 0; openedSessionIds.length = 0; patchResult = 'ok'; patchGate = null; listCalls = 0; holdListCall = 0; listGate = null;
+  patches.length = 0; deletes.length = 0; openedSessionIds.length = 0; patchResult = 'ok'; patchGate = null; patchQueue = []; holdPatchCall = 0; patchCallGate = null; listCalls = 0; holdListCall = 0; listGate = null;
   sessionStorage.clear(); localStorage.clear();
   document.body.innerHTML = '';
   Element.prototype.scrollIntoView = () => {};
@@ -171,10 +185,11 @@ describe('/app Ask Mindy history: Pinned and Recents', () => {
     const el = await mount();
     await act(async () => { pinBtn(el, 'SBA 8(a) basics').click(); });
     await tick();
-    expect(patches).toHaveLength(1);
+    expect(patches).toHaveLength(mode === 'throw' ? 2 : 1); // an ambiguous (thrown) PATCH is retried once
     expect(titlesIn(el, 'recents')).toEqual(['Navy cyber recompetes', 'SBA 8(a) basics']);
     expect(titlesIn(el, 'pinned')).toEqual(['DLA fuel', 'VA IT forecast']);
-    expect(el.querySelector('[data-testid="chat-history-pin-error"]')?.textContent).toBe("Couldn't pin. Try again.");
+    // A thrown PATCH may have committed, so it is "unconfirmed", never "failed".
+    expect(el.querySelector('[data-testid="chat-history-pin-error"]')?.textContent).toBe(mode === 'throw' ? "Couldn't confirm. Try again." : "Couldn't pin. Try again.");
   });
 
   it('the row\'s pin control is inert while its PATCH is pending (no pin -> unpin race)', async () => {
@@ -304,7 +319,7 @@ describe('/app Ask Mindy history: Pinned and Recents', () => {
     expect(status.getAttribute('role')).toBe('status');
     expect(status.getAttribute('aria-live')).toBe('polite');
     expect(status.closest('[data-testid="chat-history-row"]')).toBeNull();
-    expect(status.textContent).toBe("Couldn't pin. Try again.");
+    expect(status.textContent).toBe("Couldn't pin SBA 8(a) basics. Try again.");
   });
 
   it('a successful pin is announced', async () => {
@@ -330,8 +345,51 @@ describe('/app Ask Mindy history: Pinned and Recents', () => {
     expect(titlesIn(el, 'recents')).toEqual(['Navy cyber recompetes']);
   });
 
-  it('a lost PATCH response re-checks the server: a pin that DID commit shows as pinned, with no error', async () => {
-    patchResult = 'throw_after_commit';
+  it('a definite refusal (HTTP 500) does not re-fetch the list', async () => {
+    patchResult = 'http500';
+    const el = await mount();
+    const before = listCalls;
+    await act(async () => { pinBtn(el, 'SBA 8(a) basics').click(); });
+    await tick();
+    expect(listCalls).toBe(before);
+  });
+
+  it('a lost PATCH response is retried once: a pin that DID commit shows as pinned, with no error (no list re-read)', async () => {
+    patchQueue = ['throw_after_commit', 'ok'];
+    const el = await mount();
+    const before = listCalls;
+    await act(async () => { pinBtn(el, 'SBA 8(a) basics').click(); });
+    await tick();
+    expect(patches).toHaveLength(2);
+    expect(patches[1]).toEqual(patches[0]); // the SAME request: setting a pin state is idempotent
+    expect(listCalls).toBe(before);
+    expect(titlesIn(el, 'pinned')).toContain('SBA 8(a) basics');
+    expect(el.querySelector('[data-testid="chat-history-status"]')?.textContent).toBe('Pinned SBA 8(a) basics.');
+  });
+
+  it('a gateway 504 is ambiguous: the PATCH is retried, never reported as a failure when it went through', async () => {
+    patchQueue = ['gateway504_after_commit', 'ok'];
+    const el = await mount();
+    await act(async () => { pinBtn(el, 'SBA 8(a) basics').click(); });
+    await tick();
+    expect(patches).toHaveLength(2);
+    expect(titlesIn(el, 'pinned')).toContain('SBA 8(a) basics');
+    expect(el.querySelector('[data-testid="chat-history-pin-error"]')).toBeNull();
+  });
+
+  it('first PATCH committed but lost, retry refused (JSON 500): unconfirmed, and the refresh shows it pinned', async () => {
+    patchQueue = ['throw_after_commit', 'http500'];
+    const el = await mount();
+    const before = listCalls;
+    await act(async () => { pinBtn(el, 'SBA 8(a) basics').click(); });
+    await tick();
+    expect(patches).toHaveLength(2);
+    expect(listCalls).toBe(before + 1);                         // refreshed instead of trusting the rollback
+    expect(titlesIn(el, 'pinned')).toContain('SBA 8(a) basics'); // the server holds it pinned, so it shows pinned
+  });
+
+  it('when the refresh shows the pin DID land, the stale "couldn\'t confirm" is cleared and the real state announced', async () => {
+    patchQueue = ['throw_after_commit', 'http500'];
     const el = await mount();
     await act(async () => { pinBtn(el, 'SBA 8(a) basics').click(); });
     await tick();
@@ -340,12 +398,135 @@ describe('/app Ask Mindy history: Pinned and Recents', () => {
     expect(el.querySelector('[data-testid="chat-history-status"]')?.textContent).toBe('Pinned SBA 8(a) basics.');
   });
 
-  it('a definite refusal (HTTP 500) does not re-fetch the list', async () => {
-    patchResult = 'http500';
+  it('a successful retry persists: a later REAL panel refresh keeps the row pinned', async () => {
+    // SBA: thrown then ok (pinned). Navy: unconfirmed twice, which makes the panel itself refresh the list.
+    patchQueue = ['throw', 'ok', 'throw', 'throw'];
+    const el = await mount();
+    await act(async () => { pinBtn(el, 'SBA 8(a) basics').click(); });
+    await tick();
+    const before = listCalls;
+    await act(async () => { pinBtn(el, 'Navy cyber recompetes').click(); });
+    await tick();
+    expect(listCalls).toBe(before + 1);                          // the panel's own refresh ran
+    expect(titlesIn(el, 'pinned')).toContain('SBA 8(a) basics');  // and the server still holds SBA pinned
+  });
+
+  it('a new attempt started during the refresh is not announced as done from its own optimistic state', async () => {
+    patchQueue = ['throw', 'throw', 'http500'];
+    const el = await mount();
+    let releaseList!: () => void;
+    listGate = new Promise<void>((r) => { releaseList = r; });
+    holdListCall = listCalls + 1;                                 // hold the refresh after the unconfirmed rollback
+    await act(async () => { pinBtn(el, 'SBA 8(a) basics').click(); });
+    await tick();
+    let releasePatch!: () => void;
+    patchCallGate = new Promise<void>((r) => { releasePatch = r; });
+    holdPatchCall = 3;                                            // the user's new attempt stays in flight
+    await act(async () => { pinBtn(el, 'SBA 8(a) basics').click(); });
+    const status = el.querySelector('[data-testid="chat-history-status"]')!;
+    await act(async () => { releaseList(); });
+    await tick();
+    expect(status.textContent).toBe('');                          // NOT "Pinned SBA..." before any server confirmation
+    await act(async () => { releasePatch(); });
+    await tick();
+    expect(status.textContent).toBe("Couldn't pin SBA 8(a) basics. Try again.");
+  });
+
+  it('unconfirmed twice but committed: the refresh moves the row to Pinned and keyboard focus goes with it', async () => {
+    patchQueue = ['throw_after_commit', 'throw'];
+    const el = await mount();
+    let release!: () => void;
+    listGate = new Promise<void>((r) => { release = r; });
+    holdListCall = listCalls + 1; // hold the refresh that follows the unconfirmed rollback
+    const btn = pinBtn(el, 'SBA 8(a) basics');
+    btn.focus();
+    await act(async () => { btn.click(); });
+    await tick();
+    expect(titlesIn(el, 'recents')).toContain('SBA 8(a) basics'); // rolled back while unconfirmed
+    pinBtn(el, 'SBA 8(a) basics').focus();
+    await act(async () => { release(); });
+    await tick();
+    expect(titlesIn(el, 'pinned')).toContain('SBA 8(a) basics'); // the server holds it pinned
+    expect(document.activeElement).toBe(pinBtn(el, 'SBA 8(a) basics'));
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Unpin conversation');
+  });
+
+  it('ambiguous twice: rolls back, says it could not CONFIRM (not "failed"), and refreshes the list', async () => {
+    patchQueue = ['throw', 'throw'];
     const el = await mount();
     const before = listCalls;
     await act(async () => { pinBtn(el, 'SBA 8(a) basics').click(); });
     await tick();
-    expect(listCalls).toBe(before);
+    expect(patches).toHaveLength(2);
+    expect(listCalls).toBe(before + 1);
+    expect(titlesIn(el, 'recents')).toContain('SBA 8(a) basics');
+    expect(el.querySelector('[data-testid="chat-history-status"]')?.textContent).toBe("Couldn't confirm the change to SBA 8(a) basics. Try again.");
+  });
+
+  it('an ambiguous attempt stays pending through the retry: no early result, no overlapping click', async () => {
+    patchQueue = ['throw', 'http500'];
+    let release!: () => void;
+    patchCallGate = new Promise<void>((r) => { release = r; });
+    holdPatchCall = 2; // hold the retry
+    const el = await mount();
+    await act(async () => { pinBtn(el, 'SBA 8(a) basics').click(); });
+    await tick();
+    const status = el.querySelector('[data-testid="chat-history-status"]')!;
+    const pending = pinBtn(el, 'SBA 8(a) basics');
+    expect(pending.getAttribute('aria-disabled')).toBe('true');
+    expect(status.textContent).toBe('');
+    await act(async () => { pending.click(); });
+    expect(patches).toHaveLength(2); // original + retry, nothing from the click
+    await act(async () => { release(); });
+    await tick();
+    expect(titlesIn(el, 'recents')).toContain('SBA 8(a) basics');
+    expect(status.textContent).toBe("Couldn't confirm the change to SBA 8(a) basics. Try again."); // first attempt was ambiguous
+    expect(pinBtn(el, 'SBA 8(a) basics').getAttribute('aria-disabled')).toBeNull();
+  });
+
+  it('focus is captured when the row MOVES: focusing the pending control mid-request follows it back to Recents', async () => {
+    patchQueue = ['http500'];
+    let release!: () => void;
+    patchCallGate = new Promise<void>((r) => { release = r; });
+    holdPatchCall = 1;
+    const el = await mount();
+    (document.activeElement as HTMLElement | null)?.blur();
+    await act(async () => { pinBtn(el, 'SBA 8(a) basics').click(); }); // mouse click: focus is NOT on the row
+    expect(document.activeElement).toBe(document.body);
+    pinBtn(el, 'SBA 8(a) basics').focus();                              // user tabs to it while the PATCH runs
+    await act(async () => { release(); });
+    await tick();
+    expect(titlesIn(el, 'recents')).toContain('SBA 8(a) basics');
+    expect(document.activeElement).toBe(pinBtn(el, 'SBA 8(a) basics'));
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Pin conversation');
+  });
+
+  it('two identical failures in a row are both announced (the live region is cleared between attempts)', async () => {
+    patchResult = 'http500';
+    const el = await mount();
+    const status = el.querySelector('[data-testid="chat-history-status"]')!;
+    await act(async () => { pinBtn(el, 'SBA 8(a) basics').click(); });
+    await tick();
+    expect(status.textContent).toBe("Couldn't pin SBA 8(a) basics. Try again.");
+    let release!: () => void;
+    patchGate = new Promise<void>((r) => { release = r; });
+    await act(async () => { pinBtn(el, 'SBA 8(a) basics').click(); });
+    expect(status.textContent).toBe('');
+    await act(async () => { release(); });
+    await tick();
+    expect(status.textContent).toBe("Couldn't pin SBA 8(a) basics. Try again.");
+  });
+
+  it('failures on two different rows announce different strings (each names its conversation)', async () => {
+    patchResult = 'http500';
+    const el = await mount();
+    const status = el.querySelector('[data-testid="chat-history-status"]')!;
+    await act(async () => { pinBtn(el, 'SBA 8(a) basics').click(); });
+    await tick();
+    const first = status.textContent;
+    await act(async () => { pinBtn(el, 'Navy cyber recompetes').click(); });
+    await tick();
+    expect(status.textContent).not.toBe(first);
+    expect(status.textContent).toBe("Couldn't pin Navy cyber recompetes. Try again.");
   });
 });

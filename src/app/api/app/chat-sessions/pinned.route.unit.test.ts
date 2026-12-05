@@ -15,7 +15,7 @@ const THEIRS = '44444444-4444-4444-8444-444444444444';
 
 type Row = { id: string; user_email: string; title: string; message_count: number; updated_at: string; pinned_at?: string | null };
 type Query = {
-  selectCols: string; head: boolean; eq: Record<string, unknown>; neq: Record<string, unknown>;
+  selectCols: string; head: boolean; counted: boolean; eq: Record<string, unknown>; neq: Record<string, unknown>;
   pinnedFilter: 'not-null' | null; orders: Array<[string, Record<string, unknown> | undefined]>; limit: number | null;
   update: Record<string, unknown> | null;
 };
@@ -40,10 +40,10 @@ vi.mock('@/lib/access/chat-access', () => ({ canUseAskMindy: async () => state.e
 vi.mock('@/lib/entitlements/shadow', () => ({ shadowEntitlement: () => {} }));
 
 function builder() {
-  const qs: Query = { selectCols: '', head: false, eq: {}, neq: {}, pinnedFilter: null, orders: [], limit: null, update: null };
+  const qs: Query = { selectCols: '', head: false, counted: false, eq: {}, neq: {}, pinnedFilter: null, orders: [], limit: null, update: null };
   state.queries.push(qs);
   const q: Record<string, unknown> = {};
-  q.select = (cols: string, opts?: { head?: boolean }) => { qs.selectCols = cols; qs.head = !!opts?.head; return q; };
+  q.select = (cols: string, opts?: { head?: boolean; count?: string }) => { qs.selectCols = cols; qs.head = !!opts?.head; qs.counted = opts?.count === 'exact'; return q; };
   q.update = (values: Record<string, unknown>) => { qs.update = values; return q; };
   q.eq = (k: string, v: unknown) => { qs.eq[k] = v; return q; };
   q.neq = (k: string, v: unknown) => { qs.neq[k] = v; return q; };
@@ -53,11 +53,18 @@ function builder() {
   q.then = (res: (v: unknown) => unknown) => {
     const touchesPinned = qs.selectCols.includes('pinned_at') || qs.pinnedFilter !== null
       || qs.orders.some(([k]) => k === 'pinned_at') || (qs.update && 'pinned_at' in qs.update);
-    if (state.columnMissing && touchesPinned) return Promise.resolve({ data: null, error: state.missingError, count: null }).then(res);
+    // Real supabase-js: a HEAD error response has no body, so the error arrives as { message: '' } (no code, no
+    // column name). Only a request with a body carries the Postgres error.
+    if (state.columnMissing && touchesPinned) return Promise.resolve({ data: null, error: qs.head ? { message: '' } : state.missingError, count: null }).then(res);
     let rows = state.rows.filter((r) => Object.entries(qs.eq).every(([k, v]) => (r as Record<string, unknown>)[k] === v))
       .filter((r) => Object.entries(qs.neq).every(([k, v]) => (r as Record<string, unknown>)[k] !== v));
     if (qs.pinnedFilter === 'not-null') rows = rows.filter((r) => r.pinned_at);
     if (qs.head) return Promise.resolve({ data: null, error: null, count: state.nullCount ? null : rows.length }).then(res);
+    if (qs.counted && !qs.update) {
+      const total = state.nullCount ? null : rows.length;
+      const page = qs.limit !== null ? rows.slice(0, qs.limit) : rows;
+      return Promise.resolve({ data: page.map((r) => ({ id: r.id })), error: null, count: total }).then(res);
+    }
     if (qs.update) {
       state.updates.push({ values: qs.update, filters: { ...qs.eq } });
       rows.forEach((r) => Object.assign(r, qs.update));
@@ -125,7 +132,7 @@ describe('chat-sessions GET: pinned_at', () => {
   it('ONE query, ordered pinned_at desc nulls last then updated_at desc, limit 120; returns pinned_at', async () => {
     const { status, body } = await list();
     expect(status).toBe(200);
-    const listQueries = state.queries.filter((q) => !q.head && !q.update);
+    const listQueries = state.queries.filter((q) => !q.head && !q.counted && !q.update);
     expect(listQueries).toHaveLength(1);
     expect(listQueries[0].orders).toEqual([
       ['pinned_at', { ascending: false, nullsFirst: false }],
@@ -177,7 +184,7 @@ describe('chat-sessions PATCH: pin / unpin', () => {
     expect(status).toBe(200);
     expect(body.session.pinned_at).toBeNull();
     expect(state.updates[0].values).toEqual({ pinned_at: null });
-    expect(state.queries.some((q) => q.head)).toBe(false);
+    expect(state.queries.some((q) => q.head || q.counted)).toBe(false);
   });
 
   it('404s for a conversation that is not the caller’s, and does not change it', async () => {
@@ -201,7 +208,9 @@ describe('chat-sessions PATCH: pin / unpin', () => {
     expect(status).toBe(409);
     expect(body).toEqual({ error: 'pin_limit', message: 'You can pin up to 20 conversations. Unpin one first.' });
     expect(state.updates).toEqual([]);
-    const countQ = state.queries.find((q) => q.head)!;
+    const countQ = state.queries.find((q) => q.counted)!;
+    expect(countQ.head).toBe(false); // a HEAD error has no body (see the mock)
+    expect(countQ.limit).toBe(1);    // tiny body; count:'exact' is still the full total
     expect(countQ.eq).toEqual({ user_email: ME });
     expect(countQ.pinnedFilter).toBe('not-null');
   });
@@ -245,13 +254,25 @@ describe('chat-sessions PATCH: pin / unpin', () => {
     expect(body.error).toBe('pinning_unavailable');
   });
 
+  it('the pin COUNT query is not HEAD, so a missing column on PIN is 409, not a bodyless 500', async () => {
+    // Before the fix the count query was `head: true`; real supabase-js turns that bodyless 400 into
+    // { message: '' }, which no classifier can read, and pinning answered 500 before the migration / after rollback.
+    state.columnMissing = true;
+    state.missingError = { code: '42703', message: 'column mindy_chat_sessions.pinned_at does not exist' };
+    const { status, body } = await patch({ email: ME, sessionId: S1, pinned: true });
+    expect(status).toBe(409);
+    expect(body.error).toBe('pinning_unavailable');
+    expect(state.queries.find((q) => q.counted)?.head).toBe(false);
+    expect(state.updates).toEqual([]);
+  });
+
   it('PGRST204 naming pinned_at on UNPIN (no count query) is also 409 pinning_unavailable', async () => {
     state.columnMissing = true;
     state.missingError = { code: 'PGRST204', message: "Could not find the 'pinned_at' column of 'mindy_chat_sessions' in the schema cache" };
     const { status, body } = await patch({ email: ME, sessionId: S2, pinned: false });
     expect(status).toBe(409);
     expect(body.error).toBe('pinning_unavailable');
-    expect(state.queries.some((q) => q.head)).toBe(false);
+    expect(state.queries.some((q) => q.head || q.counted)).toBe(false);
   });
 
   it('a missing column that is NOT pinned_at stays a 500, never "pinning unavailable"', async () => {
