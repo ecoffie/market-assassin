@@ -1886,20 +1886,28 @@
         // ========== USAGE TRACKING & LIMITS (Supabase-based) ==========
         let cachedUsage = { remaining: 100, limit: 100, postsUsed: 0, tier: 'content-engine', isUnlimited: false };
 
+        // /api/usage/* take identity from a verified session only. This page never holds a Supabase session
+        // (it signs out on load and the KV purchase email gates the page), so send the signed-in Mindy session
+        // token, the same credential the AI helper routes use, alongside any Supabase header.
+        function usageHeaders() {
+            return { ...contentAiHeaders(), ...SupabaseAuth.getAuthHeaders() };
+        }
+
         // Check if user can generate posts (calls server API)
         async function canGeneratePosts(numPosts) {
             try {
                 const bodyData = { numPosts };
                 const response = await fetch('/api/usage/check', {
                     method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        ...SupabaseAuth.getAuthHeaders()
-                    },
+                    headers: usageHeaders(),
                     body: JSON.stringify(bodyData)
                 });
-                const result = await response.json();
-                if (result.success) {
+                // Fail CLOSED: unknown usage never lets generation through.
+                if (response.status === 401) {
+                    return { canGenerate: false, signInRequired: true, message: 'Sign in to Mindy to generate posts.' };
+                }
+                const result = await response.json().catch(() => ({}));
+                if (response.ok && result.success) {
                     // Full Fix users are unlimited
                     if (result.isUnlimited) {
                         cachedUsage = {
@@ -1920,10 +1928,10 @@
                     }
                     return { canGenerate: result.canGenerate, message: result.message };
                 }
-                return { canGenerate: true, message: null }; // Fallback to allow if API fails
+                return { canGenerate: false, message: "We couldn't check your usage right now. Please try again in a moment." };
             } catch (error) {
                 console.error('Error checking usage:', error);
-                return { canGenerate: true, message: null }; // Fallback to allow if API fails
+                return { canGenerate: false, message: "We couldn't check your usage right now. Please try again in a moment." };
             }
         }
 
@@ -1933,10 +1941,7 @@
                 const bodyData = { count: numPosts };
                 const response = await fetch('/api/usage/increment', {
                     method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        ...SupabaseAuth.getAuthHeaders()
-                    },
+                    headers: usageHeaders(),
                     body: JSON.stringify(bodyData)
                 });
                 const result = await response.json();
@@ -1961,7 +1966,7 @@
                 const url = '/api/usage';
                 const response = await fetch(url, {
                     method: 'GET',
-                    headers: SupabaseAuth.getAuthHeaders()
+                    headers: usageHeaders()
                 });
                 const result = await response.json();
                 if (result.success) {
@@ -1976,34 +1981,6 @@
                 }
             } catch (error) {
                 console.error('Error fetching usage:', error);
-            }
-        }
-
-        // Reset usage counter (calls server API)
-        async function resetUsageCounter() {
-            if (!confirm('Reset your daily usage counter to 0?')) return;
-
-            try {
-                const response = await fetch('/api/usage/reset', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        ...SupabaseAuth.getAuthHeaders()
-                    },
-                    body: JSON.stringify({})
-                });
-                const result = await response.json();
-                if (result.success) {
-                    cachedUsage.postsUsed = 0;
-                    cachedUsage.remaining = cachedUsage.limit;
-                    updateUsageDisplay();
-                    showSuccessToast('Usage counter reset!');
-                } else {
-                    showErrorToast('Failed to reset: ' + result.error);
-                }
-            } catch (error) {
-                console.error('Error resetting usage:', error);
-                showErrorToast('Failed to reset usage');
             }
         }
 
@@ -2033,7 +2010,6 @@
                 <div class="flex items-center gap-2 ${isEmpty ? 'text-red-600' : isLow ? 'text-orange-600' : 'text-green-600'}">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
                     <span class="text-sm font-medium">Posts today: ${postsUsed}/${limit}</span>
-                    ${postsUsed > 0 ? `<button onclick="resetUsageCounter()" class="ml-2 text-xs text-gray-500 hover:text-govcon-blue underline">Reset</button>` : ''}
                     ${percentUsed >= 80 && !isEmpty ? `<span class="ml-2 text-xs text-orange-500">Upgrade to Full Fix for unlimited!</span>` : ''}
                 </div>
             `;
@@ -2790,6 +2766,12 @@
 
             // Check usage limits via Supabase API
             const usageCheck = await canGeneratePosts(numPosts);
+            if (!usageCheck.canGenerate && usageCheck.signInRequired) {
+                if (confirm('Sign in to Mindy to generate posts. Sign in now? You will come right back here.')) {
+                    location.href = contentAiSignInUrl();
+                }
+                return;
+            }
             if (!usageCheck.canGenerate) {
                 alert(usageCheck.message || `You've reached your daily limit. Try again tomorrow or upgrade to Full Fix!`);
                 updateUsageDisplay();
