@@ -1898,8 +1898,12 @@
                     },
                     body: JSON.stringify(bodyData)
                 });
-                const result = await response.json();
-                if (result.success) {
+                // Fail CLOSED: unknown usage never lets generation through.
+                if (response.status === 401) {
+                    return { canGenerate: false, message: 'Your session has expired. Please sign in again to generate posts.' };
+                }
+                const result = await response.json().catch(() => ({}));
+                if (response.ok && result.success) {
                     // Full Fix users are unlimited
                     if (result.isUnlimited) {
                         cachedUsage = {
@@ -1920,10 +1924,10 @@
                     }
                     return { canGenerate: result.canGenerate, message: result.message };
                 }
-                return { canGenerate: true, message: null }; // Fallback to allow if API fails
+                return { canGenerate: false, message: "We couldn't check your usage right now. Please try again in a moment." };
             } catch (error) {
                 console.error('Error checking usage:', error);
-                return { canGenerate: true, message: null }; // Fallback to allow if API fails
+                return { canGenerate: false, message: "We couldn't check your usage right now. Please try again in a moment." };
             }
         }
 
@@ -1979,34 +1983,6 @@
             }
         }
 
-        // Reset usage counter (calls server API)
-        async function resetUsageCounter() {
-            if (!confirm('Reset your daily usage counter to 0?')) return;
-
-            try {
-                const response = await fetch('/api/usage/reset', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        ...SupabaseAuth.getAuthHeaders()
-                    },
-                    body: JSON.stringify({})
-                });
-                const result = await response.json();
-                if (result.success) {
-                    cachedUsage.postsUsed = 0;
-                    cachedUsage.remaining = cachedUsage.limit;
-                    updateUsageDisplay();
-                    showSuccessToast('Usage counter reset!');
-                } else {
-                    showErrorToast('Failed to reset: ' + result.error);
-                }
-            } catch (error) {
-                console.error('Error resetting usage:', error);
-                showErrorToast('Failed to reset usage');
-            }
-        }
-
         // Update usage display UI
         function updateUsageDisplay() {
             const container = document.getElementById('usage-display');
@@ -2033,7 +2009,6 @@
                 <div class="flex items-center gap-2 ${isEmpty ? 'text-red-600' : isLow ? 'text-orange-600' : 'text-green-600'}">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
                     <span class="text-sm font-medium">Posts today: ${postsUsed}/${limit}</span>
-                    ${postsUsed > 0 ? `<button onclick="resetUsageCounter()" class="ml-2 text-xs text-gray-500 hover:text-govcon-blue underline">Reset</button>` : ''}
                     ${percentUsed >= 80 && !isEmpty ? `<span class="ml-2 text-xs text-orange-500">Upgrade to Full Fix for unlimited!</span>` : ''}
                 </div>
             `;
