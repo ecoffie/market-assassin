@@ -148,9 +148,10 @@ describe('TMR basis and scope provenance (Codex round 3)', () => {
     expect(rollup).toBeTruthy();
     expect(rollup.name).toBe('Department of Veterans Affairs');
     expect(rollup.totalSpendingBasis).toBe('agency_category');
-    // Distinct tracking identities: the rollup is "<Agency> (all offices)", the office keeps its name.
-    expect(row.contractingOffice).toBe('Department of Veterans Affairs');
-    expect(rollup.contractingOffice).toBe('Department of Veterans Affairs (all offices)');
+    // Distinct, STABLE tracking identities; contractingOffice stays the raw name for lookups.
+    expect(row.trackingName).toBe('Department of Veterans Affairs');
+    expect(rollup.trackingName).toBe('Department of Veterans Affairs (all offices)');
+    expect(rollup.contractingOffice).toBe('Department of Veterans Affairs');
     expect(decode(rollup.target_snapshot).rowKey).not.toBe(decode(row.target_snapshot).rowKey);
     expect(decode(rollup.target_snapshot)).toMatchObject({ total_spending: 9e6, total_spending_scope: 'NAICS 484230' });
   });
@@ -182,6 +183,12 @@ describe('saved totals read only the row’s own tier (Codex round 4)', () => {
     const p = decode(row.target_snapshot);
     expect(p.total_spending).toBe(2e6);
     expect(p.total_spending).not.toBe(50e6);
+    // The rollup is "(all offices)" even though no same-named office is in this sample (stable identity),
+    // and the row carries the tier amount the drawer/modal display.
+    expect(row.trackingName).toBe('Energy (all offices)');
+    expect(row.contractingOffice).toBe('Energy');
+    expect(row.savedTotalSpending).toBe(2e6);
+    expect(JSON.parse(p.rowKey)[0]).toBe('ENERGY (ALL OFFICES)');
   });
 
   it('no sub-agency tier entry → NULL, even though the department shares the key', async () => {

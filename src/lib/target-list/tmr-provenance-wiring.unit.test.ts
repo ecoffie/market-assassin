@@ -1,7 +1,7 @@
 /**
  * Wiring for saved Total spend provenance (2026-12-05):
  * - office rows are always 'office_sampled' (never saved);
- * - the cache version is bumped (sv18) for the snapshot/scope cache shape;
+ * - the cache version is bumped (sv19) for the snapshot/scope cache shape;
  * - both save paths send the ROW's own server-signed target_snapshot, captured with the row object, so a
  *   later results refresh cannot pair one row's data with another (no panel-level scope state);
  * - neither save route reads client-supplied spend/incumbent fields.
@@ -24,8 +24,8 @@ describe('TMR → target provenance wiring', () => {
     expect(tmr).toMatch(/const totalSpendingBasis: TotalSpendingBasis = !isRollupRow\s*\n\s*\? 'office_sampled'\s*\n\s*: \(tierTotal !== null \? 'agency_category' : 'agency_sampled'\);/);
   });
 
-  it('SPEND_SCHEMA_VERSION is bumped to sv18', () => {
-    expect(tmr).toContain("const SPEND_SCHEMA_VERSION = 'sv18';");
+  it('SPEND_SCHEMA_VERSION is bumped to sv19', () => {
+    expect(tmr).toContain("const SPEND_SCHEMA_VERSION = 'sv19';");
   });
 
   it('the drawer and the modal send the row’s own snapshot; no panel-level scope state remains', () => {
@@ -55,5 +55,20 @@ describe('TMR → target provenance wiring', () => {
       expect(src).toContain('spendFieldsFromSnapshot(');
       expect(src).not.toMatch(/(body|payload)\.(total_spending|incumbents)/);
     }
+  });
+
+  it('My Target List Undo sends the server receipt and strips the plain spend fields; contacts use the lookup name', () => {
+    const card = read('src/components/app/panels/MyTargetListPanel.tsx');
+    expect(card).toContain("undo_receipt === 'string' ? deletedJson.undo_receipt : null");
+    expect(card).toContain('target_undo: undoReceipt');
+    expect(card).toMatch(/total_spending: _ts, total_spending_window: _tw, total_spending_scope: _tsc, incumbents: _inc,/);
+    expect(card).toContain('office={lookupNameFromTrackingName(t.office_name)}');
+  });
+
+  it('the drawer shows the tier amount and tracks by the stable name', () => {
+    const panel = read('src/components/app/panels/MarketResearchPanel.tsx');
+    expect(panel).toContain('value={formatRowCurrency(displayTotalSpending(row))}');
+    expect(panel).toContain('const officeName = rowTrackingName(row);');
+    expect(panel).toContain('savedTargetId={trackedTargetId(selectedRow, savedTargets) || null}');
   });
 });

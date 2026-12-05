@@ -3,7 +3,10 @@
  * pre-migration insert fallback. The values themselves are covered by target-snapshot.unit.test.ts.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { isMissingSpendColumnError, insertTargetRow, buildSpendScope } from './spend-incumbents';
+import {
+  isMissingSpendColumnError, insertTargetRow, buildSpendScope,
+  rollupTrackingName, lookupNameFromTrackingName, rowTrackingName, trackedTargetId,
+} from './spend-incumbents';
 
 const WINDOW = 'FY2023–2025 (3 fiscal years)';
 
@@ -86,5 +89,23 @@ describe('missing-column fallback', () => {
     const r = await insertTargetRow(supabase, { office_name: 'X', total_spending: null }, '[t]');
     expect(calls).toBe(1);
     expect(r.error?.code).toBe('23505');
+  });
+});
+
+describe('stable rollup tracking identity', () => {
+  it('a rollup is always "<Agency> (all offices)"; lookups strip the suffix; never double-suffixed', () => {
+    expect(rollupTrackingName('Department of Energy')).toBe('Department of Energy (all offices)');
+    expect(rollupTrackingName('Department of Energy (all offices)')).toBe('Department of Energy (all offices)');
+    expect(lookupNameFromTrackingName('Department of Energy (all offices)')).toBe('Department of Energy');
+    expect(lookupNameFromTrackingName('W912PL ENDIST LA')).toBe('W912PL ENDIST LA');
+  });
+  it('tracked check: the tracking name, plus a legacy bare-name save for a rollup (read-only compat)', () => {
+    const rollup = { contractingOffice: 'Department of Energy', name: 'Department of Energy', trackingName: 'Department of Energy (all offices)' };
+    expect(rowTrackingName(rollup)).toBe('Department of Energy (all offices)');
+    expect(trackedTargetId(rollup, { 'Department of Energy (all offices)': 't1' })).toBe('t1');
+    expect(trackedTargetId(rollup, { 'Department of Energy': 'legacy' })).toBe('legacy');
+    expect(trackedTargetId(rollup, {})).toBeUndefined();
+    const office = { contractingOffice: 'W912PL', name: 'W912PL', trackingName: 'W912PL' };
+    expect(trackedTargetId(office, { W912PL: 'o1' })).toBe('o1');
   });
 });

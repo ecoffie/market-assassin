@@ -36,7 +36,8 @@ import { normalizeAgencyKey as normalizeAgencyName } from '@/lib/gov-contacts/ag
 import { shadowEntitlement } from '@/lib/entitlements/shadow';
 import { toNullableAmount } from '@/lib/market/tmr-set-aside';
 import { insertTargetRow } from '@/lib/target-list/spend-incumbents';
-import { spendFieldsFromSnapshot, targetRowKey } from '@/lib/target-list/target-snapshot';
+import { spendFieldsFromSnapshot, targetRowKey, signTargetUndo } from '@/lib/target-list/target-snapshot';
+import { lookupNameFromTrackingName } from '@/lib/target-list/spend-incumbents';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let _supabase: any = null;
@@ -209,7 +210,7 @@ function resolveSatRatio(
   liveAgencies: SatLookupAgency[],
   profile: SatBackfillProfile,
 ): number {
-  const office = String(target.office_name || '');
+  const office = lookupNameFromTrackingName(String(target.office_name || ''));
   const tryKeys: Array<{ naics: string; psc: string }> = [];
   const targetNaics = String(target.source_naics || '').split(',')[0].trim();
   const targetPsc = String(target.source_psc || '').trim();
@@ -301,7 +302,7 @@ async function enrichTargetsSat(
     if (liveAgencies.length > 0) {
       enriched = enriched.map((t) => {
         if (Number(t.sat_ratio) > 0) return t;
-        const ratio = satRatioForOffice(String(t.office_name || ''), liveAgencies);
+        const ratio = satRatioForOffice(lookupNameFromTrackingName(String(t.office_name || '')), liveAgencies);
         if (ratio > 0) return { ...t, sat_ratio: ratio };
         return t;
       });
@@ -537,6 +538,8 @@ export async function POST(request: NextRequest) {
         office_code: officeCode || body.office_code || null,
       }),
       logPrefix: '[target-list] POST',
+      // My Target List Undo: a server-signed receipt of the deleted row's own values.
+      undoReceipt: body.target_undo,
     }),
 
     status: typeof body.status === 'string' && (VALID_STATUSES as readonly string[]).includes(body.status) ? body.status : 'targeting',
@@ -660,14 +663,18 @@ export async function DELETE(request: NextRequest) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let q: any = getSupabase().from('user_target_list').delete().eq('id', id);
     q = asClient ? q.eq('workspace_id', workspaceId) : q.eq('user_email', email.toLowerCase());
-    const { error } = await q;
+    // select('*') returns the deleted row with whatever columns exist (works before the migration).
+    const { data: deleted, error } = await q.select('*');
 
     if (error) {
       console.error('[target-list] DELETE error:', error);
       return NextResponse.json({ error: error.message, code: error.code }, { status: 500 });
     }
 
-    return NextResponse.json({ success: true });
+    // Undo receipt: the deleted row's own spend/incumbents, server-signed (target-undo:v1, 10 min).
+    const row = Array.isArray(deleted) ? deleted[0] : null;
+    const undo_receipt = row ? signTargetUndo(row as Record<string, unknown>, { email: email.toLowerCase() }) : null;
+    return NextResponse.json({ success: true, undo_receipt });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     console.error('[target-list] DELETE threw:', err);

@@ -7,7 +7,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { buildTargetSnapshotPayload, signTargetSnapshot, TARGET_SNAPSHOT_TTL_MS } from '@/lib/target-list/target-snapshot';
 import { rollupTrackingName } from '@/lib/target-list/spend-incumbents';
 
-const state: { inserts: Record<string, unknown>[]; columnsMissing: boolean; dodaac: Record<string, unknown> | null } = { inserts: [], columnsMissing: false, dodaac: null };
+const state: { inserts: Record<string, unknown>[]; columnsMissing: boolean; dodaac: Record<string, unknown> | null; deletedRow: Record<string, unknown> | null } = { inserts: [], columnsMissing: false, dodaac: null, deletedRow: null };
 
 const saved = new Set<string>();
 vi.mock('@/lib/two-factor-session', () => ({ requireMIAuthSession: () => ({ ok: true }) }));
@@ -23,6 +23,11 @@ vi.mock('@supabase/supabase-js', () => ({
     from: () => ({
       // DoDAAC directory lookup (dodaac_directory_display / dodaac_directory).
       select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: state.dodaac, error: null }) }) }),
+      // DELETE ... .eq(id).eq(user_email).select('*') → the deleted row.
+      delete: () => {
+        const chain = { eq: () => chain, select: async () => ({ data: state.deletedRow ? [state.deletedRow] : [], error: null }) };
+        return chain;
+      },
       insert: (p: Record<string, unknown>) => {
         // user_target_list is unique on (user_email, office_name).
         const uniq = `${p.user_email}|${p.office_name}`;
@@ -40,7 +45,7 @@ vi.mock('@supabase/supabase-js', () => ({
   }),
 }));
 
-import { POST } from './route';
+import { POST, DELETE } from './route';
 
 const ME = 'pro@example.com';
 const WINDOW = 'FY2023–2025 (3 fiscal years)';
@@ -66,7 +71,7 @@ function req(extra: Record<string, unknown>) {
 const NULLS = { total_spending: null, total_spending_window: null, total_spending_scope: null, incumbents: null };
 
 beforeEach(() => {
-  state.inserts = []; state.columnsMissing = false; state.dodaac = null; saved.clear();
+  state.inserts = []; state.columnsMissing = false; state.dodaac = null; state.deletedRow = null; saved.clear();
   vi.stubEnv('TWO_FACTOR_SECRET', 'test-secret');
   vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
@@ -155,5 +160,62 @@ describe('POST /api/app/target-list — signed snapshot', () => {
     expect(state.inserts.map((i) => i.office_name)).toEqual(['Department of Veterans Affairs', 'Department of Veterans Affairs (all offices)']);
     expect(state.inserts[0].total_spending).toBeNull();
     expect(state.inserts[1]).toMatchObject({ total_spending: 9_000_000, total_spending_scope: 'NAICS 484230' });
+  });
+
+  describe('Undo restores from a server-signed receipt, never from reposted plain fields', () => {
+    const savedRow = {
+      id: 'row-9', user_email: ME, agency_name: row.parentAgency, sub_agency_name: row.subAgency, office_name: row.contractingOffice,
+      office_code: null, total_spending: '250000000', total_spending_window: WINDOW, total_spending_scope: 'keyword "telehealth"',
+      incumbents: [{ name: 'SAIC', matched_level: 'department', matched_name: 'Department of Veterans Affairs' }],
+    };
+    const del = async () => (await DELETE(new Request('http://x/api/app/target-list', {
+      method: 'DELETE', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: 'row-9', user_email: ME }),
+    }) as unknown as import('next/server').NextRequest)).json();
+    const undoBody = (receipt: unknown, extra: Record<string, unknown> = {}) => ({
+      office_name: savedRow.office_name, sub_agency_name: savedRow.sub_agency_name, agency_name: savedRow.agency_name,
+      office_code: null, target_undo: receipt, ...extra,
+    });
+
+    it('DELETE returns a receipt; Undo with it restores the four fields', async () => {
+      state.deletedRow = savedRow;
+      const d = await del();
+      expect(d.success).toBe(true);
+      expect(typeof d.undo_receipt).toBe('string');
+      await POST(req(undoBody(d.undo_receipt)));
+      expect(state.inserts[0]).toMatchObject({
+        total_spending: 250_000_000, total_spending_window: WINDOW, total_spending_scope: 'keyword "telehealth"',
+        incumbents: savedRow.incumbents,
+      });
+    });
+
+    it('reposted plain fields without a receipt are ignored → NULL', async () => {
+      await POST(req(undoBody(null, { total_spending: 250_000_000, total_spending_window: WINDOW, total_spending_scope: 'x', incumbents: savedRow.incumbents })));
+      expect(state.inserts[0]).toMatchObject(NULLS);
+    });
+
+    it('an expired, tampered or other-user receipt → NULL', async () => {
+      state.deletedRow = savedRow;
+      const good = (await del()).undo_receipt as string;
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(Date.now() + 11 * 60 * 1000);
+      await POST(req(undoBody(good)));
+      vi.useRealTimers();
+      await POST(req(undoBody(good.slice(0, -2) + 'xx', { office_name: 'OTHER A' })));
+      await POST(req({ ...undoBody(good), user_email: 'other@example.com', office_name: 'OTHER B' }));
+      expect(state.inserts).toHaveLength(3);
+      for (const ins of state.inserts) expect(ins).toMatchObject(NULLS);
+    });
+
+    it('a receipt is not a snapshot (distinct purpose), and a snapshot is not a receipt', async () => {
+      state.deletedRow = savedRow;
+      const receipt = (await del()).undo_receipt as string;
+      await POST(req({ target_snapshot: receipt }));
+      expect(state.inserts[0]).toMatchObject(NULLS);
+    });
+
+    it('a deleted row with nothing to restore gets no receipt', async () => {
+      state.deletedRow = { ...savedRow, total_spending: null, total_spending_window: null, total_spending_scope: null, incumbents: null };
+      expect((await del()).undo_receipt).toBeNull();
+    });
   });
 });

@@ -59,9 +59,10 @@ export function targetRowKey(f: { office_name?: unknown; sub_agency_name?: unkno
 }
 
 /** A TMR row's key, computed exactly as both save paths build office_name / sub_agency_name / agency_name. */
-export function rowKeyForTmrRow(r: { contractingOffice?: string; name?: string; subAgency?: string; parentAgency?: string; officeId?: string }): string {
+export function rowKeyForTmrRow(r: { trackingName?: string; contractingOffice?: string; name?: string; subAgency?: string; parentAgency?: string; officeId?: string }): string {
   return targetRowKey({
-    office_name: r.contractingOffice || r.name,
+    // The TRACKING name (a rollup's stable "<Agency> (all offices)"), exactly what the save paths send.
+    office_name: r.trackingName || r.contractingOffice || r.name,
     sub_agency_name: r.subAgency || null,
     agency_name: r.parentAgency || r.subAgency || r.name,
     office_code: r.officeId || null,
@@ -76,16 +77,59 @@ function signingSecret(): string {
 function verifySecrets(): string[] {
   return [process.env.TWO_FACTOR_SECRET, process.env.ADMIN_PASSWORD].filter((s): s is string => !!s);
 }
-const mac = (secret: string, payloadB64: string) =>
-  createHmac('sha256', secret).update(`${TARGET_SNAPSHOT_PURPOSE}.${payloadB64}`).digest('base64url');
+/** Undo receipts: same signing, different purpose (never interchangeable with a snapshot), 10-min TTL. */
+export const TARGET_UNDO_PURPOSE = 'target-undo:v1';
+export const TARGET_UNDO_TTL_MS = 10 * 60 * 1000;
+
+const mac = (secret: string, payloadB64: string, purpose: string = TARGET_SNAPSHOT_PURPOSE) =>
+  createHmac('sha256', secret).update(`${purpose}.${payloadB64}`).digest('base64url');
+
+function signWithPurpose(payload: TargetSnapshotPayload, purpose: string): string {
+  const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  return `${body}.${mac(signingSecret(), body, purpose)}`;
+}
 
 export function signTargetSnapshot(payload: TargetSnapshotPayload): string {
-  const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
-  return `${body}.${mac(signingSecret(), body)}`;
+  return signWithPurpose(payload, TARGET_SNAPSHOT_PURPOSE);
+}
+
+/**
+ * An undo receipt for a deleted target: the deleted ROW's own four fields (read back from the database
+ * by the DELETE), bound to the caller and the row's identity, valid for 10 minutes. Undo sends it back
+ * and the POST restores from it; reposted plain fields are never trusted. Null if there is nothing to
+ * restore or no secret.
+ */
+export function signTargetUndo(
+  deleted: Record<string, unknown>,
+  ctx: { email: string; now?: number },
+): string | null {
+  const now = ctx.now ?? Date.now();
+  const payload = {
+    v: 2 as const,
+    email: ctx.email.toLowerCase().trim(),
+    rowKey: targetRowKey({ office_name: deleted.office_name, sub_agency_name: deleted.sub_agency_name, agency_name: deleted.agency_name, office_code: deleted.office_code }),
+    basis: deleted.total_spending != null ? ('agency_category' as const) : null,
+    total_spending: typeof deleted.total_spending === 'string' ? Number(deleted.total_spending) : (deleted.total_spending as number | null) ?? null,
+    total_spending_window: (deleted.total_spending_window as string | null) ?? null,
+    total_spending_scope: (deleted.total_spending_scope as string | null) ?? null,
+    incumbents: Array.isArray(deleted.incumbents) ? (deleted.incumbents as TargetIncumbent[]) : [],
+    iat: now,
+    exp: now + TARGET_UNDO_TTL_MS,
+  };
+  // Only issue a receipt for a well-formed payload (the same strict parser the POST applies).
+  if (!parsePayload(payload)) return null;
+  if (payload.total_spending === null && payload.incumbents.length === 0) return null;
+  try {
+    return signWithPurpose(payload, TARGET_UNDO_PURPOSE);
+  } catch (err) {
+    console.warn('[target-snapshot] could not sign undo receipt:', err instanceof Error ? err.message : err);
+    return null;
+  }
 }
 
 /** The TMR row fields a snapshot is built from. */
 export interface SnapshotSourceRow {
+  trackingName?: string;
   officeId?: string;
   contractingOffice?: string;
   name?: string;
@@ -197,8 +241,9 @@ export type SnapshotRejection = 'missing' | 'malformed' | 'bad_signature' | 'exp
 
 export function verifyTargetSnapshot(
   token: unknown,
-  ctx: { email: string; rowKey: string; now?: number },
+  ctx: { email: string; rowKey: string; now?: number; purpose?: string },
 ): { ok: true; payload: TargetSnapshotPayload } | { ok: false; reason: SnapshotRejection } {
+  const purpose = ctx.purpose ?? TARGET_SNAPSHOT_PURPOSE;
   if (typeof token !== 'string' || !token) return { ok: false, reason: 'missing' };
   if (token.length > MAX_TOKEN_LEN) return { ok: false, reason: 'malformed' };
   const parts = token.split('.');
@@ -206,7 +251,7 @@ export function verifyTargetSnapshot(
   const [body, sig] = parts;
   const sigBuf = Buffer.from(sig);
   const signed = verifySecrets().some((secret) => {
-    const expected = Buffer.from(mac(secret, body));
+    const expected = Buffer.from(mac(secret, body, purpose));
     return expected.length === sigBuf.length && timingSafeEqual(expected, sigBuf);
   });
   if (!signed) return { ok: false, reason: 'bad_signature' };
@@ -224,8 +269,16 @@ export function verifyTargetSnapshot(
  * What a save route persists for the four columns: the snapshot's values when it verifies, otherwise
  * all NULL. Never throws and never fails the save.
  */
-export function spendFieldsFromSnapshot(token: unknown, ctx: { email: string; rowKey: string; logPrefix: string; now?: number }): TargetSpendFields {
-  const r = verifyTargetSnapshot(token, ctx);
+export function spendFieldsFromSnapshot(
+  token: unknown,
+  ctx: { email: string; rowKey: string; logPrefix: string; now?: number; undoReceipt?: unknown },
+): TargetSpendFields {
+  let r = verifyTargetSnapshot(token, ctx);
+  if (!r.ok && ctx.undoReceipt !== undefined && ctx.undoReceipt !== null) {
+    const u = verifyTargetSnapshot(ctx.undoReceipt, { ...ctx, purpose: TARGET_UNDO_PURPOSE });
+    if (u.ok) r = u;
+    else if (u.reason !== 'missing') console.warn(`${ctx.logPrefix} target_undo rejected (${u.reason})`);
+  }
   if (!r.ok) {
     if (r.reason !== 'missing') console.warn(`${ctx.logPrefix} target_snapshot rejected (${r.reason}); saving without spend/incumbents`);
     return { ...NULL_SPEND_FIELDS };

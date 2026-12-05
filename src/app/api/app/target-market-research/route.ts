@@ -263,6 +263,11 @@ interface TargetMarketResearchRow {
    * the merged ranking value. null for office rows and when the tier entry is absent or ambiguous.
    */
   savedTotalSpending: number | null;
+  /**
+   * The name this row is TRACKED under (saved office_name, dedupe key, snapshot row identity). Offices:
+   * their contractingOffice. Rollups: always "<Agency> (all offices)". Never used for lookups.
+   */
+  trackingName?: string;
   /** The spend window totalSpending was measured over (MARKET_SPEND_WINDOW_LABEL). */
   totalSpendingWindow: string;
   contractCount: number;
@@ -558,7 +563,9 @@ export async function POST(request: NextRequest) {
     // longer suppresses its sub-agency's category rollup row).
     // sv18 = rows carry savedTotalSpending (tier-specific, never the merged ranking total) and a rollup
     // that shares an office's exact name is tracked as "<Agency> (all offices)".
-    const SPEND_SCHEMA_VERSION = 'sv18';
+    // sv19 = every rollup row carries a stable trackingName "<Agency> (all offices)" and keeps its raw
+    // contractingOffice (sv18 suffixed contractingOffice only on a same-name collision).
+    const SPEND_SCHEMA_VERSION = 'sv19';
     // Stable cache token. KEYWORD searches key on the normalized phrase — the
     // derived NAICS coverage set can drift run-to-run (keywordCoverage re-queries
     // live), so keying on it would miss every repeat and recompute different
@@ -1582,17 +1589,12 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // DISTINCT tracking identities (2026-12-05). A flagged office can carry its agency's exact name, and
-    // so can that agency's rollup row; user_target_list is unique on (user_email, office_name), so the
-    // first one saved would block the other. The rollup takes "<Agency> (all offices)" as its
-    // contractingOffice — the string the table's tracked check, the save dedupe, persistence and the
-    // snapshot row key all use.
-    const officeNames = new Set<string>();
-    for (const r of rows) if (officeLevelRows.has(r)) officeNames.add((r.contractingOffice || r.name || '').trim().toUpperCase());
+    // STABLE tracking identities (2026-12-05). Every agency rollup row is tracked as
+    // "<Agency> (all offices)", independent of which offices this search's sample contained, so the same
+    // rollup always saves under the same office_name and never collides with a same-named office.
+    // contractingOffice stays the raw name for lookups (SAM search, contacts, events).
     for (const r of rows) {
-      if (officeLevelRows.has(r)) continue;
-      const label = (r.contractingOffice || r.name || '').trim();
-      if (label && officeNames.has(label.toUpperCase())) r.contractingOffice = rollupTrackingName(label);
+      r.trackingName = officeLevelRows.has(r) ? (r.contractingOffice || r.name) : rollupTrackingName(r.contractingOffice || r.name);
     }
 
     // An office whose sub-agency now has a rollup row describes a subset of the same

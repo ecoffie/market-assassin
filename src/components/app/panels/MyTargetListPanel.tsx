@@ -23,6 +23,7 @@ import { useAppTracker } from '../track';
 import SaveContactButton from '../contacts/SaveContactButton';
 import SavedOnMapList from '../saved/SavedOnMapList';
 import TargetSpendIncumbents from './TargetSpendIncumbents';
+import { lookupNameFromTrackingName } from '@/lib/target-list/spend-incumbents';
 import type { TargetIncumbent } from '@/lib/target-list/spend-incumbents';
 import { normalizeOfficeName } from '@/lib/gov-contacts/office-name';
 
@@ -475,6 +476,10 @@ export default function MyTargetListPanel({
         showToast({ message: data?.error || 'Could not remove', variant: 'error' });
         return;
       }
+      // Server-signed receipt of the deleted row's spend/incumbents (10 min). Undo sends it back; the
+      // POST never trusts reposted plain values for those fields.
+      const deletedJson = await res.json().catch(() => null);
+      const undoReceipt: string | null = typeof deletedJson?.undo_receipt === 'string' ? deletedJson.undo_receipt : null;
       showToast({
         message: `Removed ${original.office_name}`,
         variant: 'info',
@@ -488,12 +493,16 @@ export default function MyTargetListPanel({
               // Strip id + user_email from the captured row — the POST
               // will assign a new id and we set user_email explicitly
               // below (TS complains if we let the spread overwrite).
-              const { id: _omitId, user_email: _omitEmail, ...rest } = original;
-              void _omitId; void _omitEmail;
+              const {
+                id: _omitId, user_email: _omitEmail,
+                total_spending: _ts, total_spending_window: _tw, total_spending_scope: _tsc, incumbents: _inc,
+                ...rest
+              } = original;
+              void _omitId; void _omitEmail; void _ts; void _tw; void _tsc; void _inc;
               const restore = await authedFetch('/api/app/target-list', email, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ ...rest, user_email: email }),
+                body: JSON.stringify({ ...rest, user_email: email, target_undo: undoReceipt }),
               });
               const r = await restore.json();
               if (r?.success) {
@@ -948,7 +957,7 @@ export default function MyTargetListPanel({
                     <TargetContacts
                       agency={t.agency_name}
                       subAgency={t.sub_agency_name}
-                      office={t.office_name}
+                      office={lookupNameFromTrackingName(t.office_name)}
                       officeCode={t.office_code}
                       email={email}
                     />
