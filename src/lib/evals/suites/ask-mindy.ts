@@ -37,8 +37,8 @@ export interface AskMindyCase extends EvalCase {
   parent?: string;
 }
 
-/** Which hosts a model suite may drive: previews and local dev only (never production). */
 /**
+ * Which hosts a model suite may drive: previews and local dev only (never production).
  * The production project's own stable *.vercel.app aliases serve production, not a preview, so they are refused like
  * getmindy.ai. (An immutable per-deployment URL of a production deploy cannot be told apart by name: use the preview
  * URL of the PR's own branch.)
