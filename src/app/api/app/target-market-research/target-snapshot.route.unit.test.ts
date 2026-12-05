@@ -1,0 +1,107 @@
+/**
+ * TMR issues a signed target_snapshot per row at RESPONSE time (2026-12-05). A cache hit signs with the
+ * scope STORED with the cached totals (never the newly resolved one); an entry without a stored scope
+ * yields no saved total. Snapshots are never written into the cache. Anonymous callers get none.
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { NextRequest } from 'next/server';
+
+const sb = vi.hoisted(() => ({ calls: [] as Array<[string, unknown[]]>, cacheRow: null as unknown }));
+vi.mock('@supabase/supabase-js', () => {
+  const result = { data: [], error: null, count: 0 };
+  const make = (name: string): unknown => new Proxy(function () {}, {
+    get(_t, prop) {
+      if (prop === 'then') return (res: (v: unknown) => unknown) => Promise.resolve(result).then(res);
+      if (prop === 'maybeSingle' || prop === 'single') return async () => ({ data: sb.cacheRow, error: null });
+      return make(String(prop));
+    },
+    apply(_t, _this, args) { sb.calls.push([name, args]); return make(name); },
+  });
+  return { createClient: () => make('client') };
+});
+const auth = vi.hoisted(() => ({ verified: true }));
+vi.mock('@/lib/api-auth', () => ({
+  verifyClaimedIdentity: vi.fn(async () => (auth.verified ? { status: 'verified', email: 'pro@example.com' } : { status: 'anonymous' })),
+  verifyMIAccess: vi.fn(async () => ({ tier: 'pro', isStaff: false })),
+  identityFailureResponse: vi.fn(),
+}));
+
+import { POST } from './route';
+
+const WINDOW = 'FY2023–2025 (3 fiscal years)';
+const decode = (t: string) => JSON.parse(Buffer.from(t.split('.')[0], 'base64url').toString('utf8'));
+const cachedRow = {
+  id: 'cat:VETERANS HEALTH ADMINISTRATION', name: 'Veterans Health Administration',
+  contractingOffice: 'Veterans Health Administration', subAgency: 'Veterans Health Administration', parentAgency: '',
+  officeId: '', location: '', setAsideSpending: null, totalSpending: 9_000_000,
+  totalSpendingBasis: 'agency_category', totalSpendingWindow: WINDOW,
+  topPrimes: [{ name: 'SAIC', matched_level: 'sub_agency', matched_name: 'Veterans Health Administration' }],
+};
+const call = async () => (await POST(new NextRequest('https://getmindy.ai/api/app/target-market-research', {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ email: 'pro@example.com', naicsCode: '484230', businessType: '', veteranStatus: 'Not Applicable' }),
+}))).json();
+
+beforeEach(() => {
+  sb.calls.length = 0; sb.cacheRow = null; auth.verified = true;
+  vi.stubEnv('TWO_FACTOR_SECRET', 'test-secret');
+  vi.spyOn(console, 'log').mockImplementation(() => {});
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+});
+afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+describe('TMR target_snapshot on cache hits', () => {
+  it('signs with the STORED scope, not the newly resolved one', async () => {
+    sb.cacheRow = { generated_at: new Date().toISOString(), agencies: [cachedRow], total_spending: 9e6,
+      source_versions: { spend_scope: { kind: 'naics', label: 'NAICS 621111' } } };
+    const json = await call();
+    expect(json.cached).toBe(true);
+    const p = decode(json.agencies[0].target_snapshot);
+    expect(p).toMatchObject({ email: 'pro@example.com', total_spending: 9_000_000, total_spending_window: WINDOW, total_spending_scope: 'NAICS 621111' });
+    expect(json.spend_scope).toEqual({ kind: 'naics', label: 'NAICS 621111' });
+  });
+
+  it('an entry without a stored scope → snapshot total is NULL', async () => {
+    sb.cacheRow = { generated_at: new Date().toISOString(), agencies: [cachedRow], total_spending: 9e6, source_versions: {} };
+    const p = decode((await call()).agencies[0].target_snapshot);
+    expect([p.total_spending, p.total_spending_window, p.total_spending_scope]).toEqual([null, null, null]);
+    expect(p.incumbents).toHaveLength(1); // incumbents still travel; they carry their own match label
+  });
+
+  it('an anonymous caller gets no snapshot', async () => {
+    auth.verified = false;
+    sb.cacheRow = { generated_at: new Date().toISOString(), agencies: [cachedRow], total_spending: 9e6,
+      source_versions: { spend_scope: { kind: 'naics', label: 'NAICS 621111' } } };
+    expect((await call()).agencies[0].target_snapshot).toBeNull();
+  });
+});
+
+describe('TMR target_snapshot on a fresh compute', () => {
+  it('stores the scope in the cache entry and never stores a snapshot', async () => {
+    const ok = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'content-type': 'application/json' } });
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      const u = String(url);
+      const body = JSON.parse(String(init?.body || '{}'));
+      if (u.includes('/api/usaspending/find-agencies')) return ok({ success: true, agencies: [], upstream_failed: false, totalSpending: 0 });
+      if (u.includes('spending_by_category')) {
+        if (body.category === 'awarding_subagency') return ok({ results: [{ name: 'Veterans Health Administration', amount: 9e6 }] });
+        if (body.category === 'awarding_agency') return ok({ results: [{ name: 'Department of Veterans Affairs', amount: 9e6 }] });
+        return ok({ results: [] });
+      }
+      if (u.includes('spending_by_award_count')) return ok({ results: { contracts: 3 } });
+      return ok({ results: [] });
+    }));
+    const json = await call();
+    expect(json.cached).toBe(false);
+    const row = json.agencies.find((a: { name: string }) => a.name === 'Veterans Health Administration');
+    expect(row).toBeTruthy();
+    expect(decode(row.target_snapshot)).toMatchObject({ total_spending: 9e6, total_spending_scope: 'NAICS 484230', basis: 'agency_category' });
+    const write = sb.calls.find(([n, a]) => n === 'upsert' && (a[0] as { agencies?: unknown })?.agencies !== undefined);
+    expect(write).toBeTruthy();
+    const payload = write![1][0] as { agencies: Array<Record<string, unknown>>; source_versions: Record<string, unknown> };
+    expect(payload.source_versions.spend_scope).toEqual({ kind: 'naics', label: 'NAICS 484230' });
+    expect(payload.agencies.every((a) => !('target_snapshot' in a))).toBe(true);
+  });
+});

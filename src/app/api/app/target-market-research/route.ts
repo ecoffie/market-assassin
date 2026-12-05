@@ -52,7 +52,8 @@ import {
   getPainPointsByNaics,
 } from '@/lib/agency-hierarchy/pain-points-linker';
 import { getAgencySourcedIntelligence } from '@/lib/strategic-intel/sourced-pain-points';
-import { getPrimesByAgency } from '@/lib/utils/prime-contractors';
+import { matchedPrimesForRow, type MatchedPrime } from '@/lib/target-list/prime-match';
+import { snapshotTokenForRow } from '@/lib/target-list/target-snapshot';
 import { getEnhancedAgencyInfo, getAllCommands } from '@/lib/utils/command-info';
 import { keywordCoverage, CoverageDeadlineError, KeywordCoverageNotEstablishedError, deriveCoverageKeywords, buildSearchKeywords, buildMarketFilter, marketFilterToUsaspending } from '@/lib/market/keyword-coverage';
 import { internalBaseUrl } from '@/lib/utils/internal-base-url';
@@ -69,7 +70,7 @@ import { normalizeAgencyKey } from '@/lib/gov-contacts/agency-key';
 import { observeProGateIdentity } from '@/lib/auth-observability';
 import { shadowEntitlement } from '@/lib/entitlements/shadow';
 import { parseCategoryPass, resolveTmrSetAside } from '@/lib/market/tmr-set-aside';
-import { buildSpendScope, type TotalSpendingBasis, type IncumbentScope } from '@/lib/target-list/spend-incumbents';
+import { buildSpendScope, type TotalSpendingBasis, type SpendScope } from '@/lib/target-list/spend-incumbents';
 
 const FREE_TIER_ROW_LIMIT = 10;
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -286,9 +287,16 @@ interface TargetMarketResearchRow {
   avgBidders: number | null;       // Avg # of offers received per contract; null if no data
   uniqueVendorCount: number;       // Distinct primes who won at this office (Recipient Name dedupe)
   smallBizPercent: number | null;  // From SBA Goaling Report (FY23). Null if no data for parent.
-  topPrimes: Array<{ name: string; contractCount?: number; totalValue?: number }>;  // Top 3 incumbents
-  /** The level topPrimes were matched at (static prime DB by name): never the office itself. null when none. */
-  topPrimesScope: { level: IncumbentScope; name: string } | null;
+  /**
+   * Top 3 primes from the static prime DB matched by agency NAME (never office-level), each with
+   * what actually matched (matched_level / matched_name; see src/lib/target-list/prime-match.ts).
+   */
+  topPrimes: MatchedPrime[];
+  /**
+   * Server-signed snapshot for saving this row to My Target List (src/lib/target-list/target-snapshot.ts).
+   * Added at RESPONSE time, never stored in the cache; null for an unverified caller.
+   */
+  target_snapshot?: string | null;
 
   // Display flags so the UI can render chips inline with the row
   hasOSBP: boolean;                // We have an OSBP contact for this agency
@@ -464,6 +472,8 @@ export async function POST(request: NextRequest) {
     // call hand-assembled its own filter. To add a filter dimension: add it here,
     // then thread it into both the find-agencies body AND the category filter.
     const spendScope = buildSpendScope({ marketFilter, naics, states: normStates, excludeDOD: !!excludeDOD });
+    // Snapshots are issued only to a verified caller (they bind to that email).
+    const snapshotEmail = identity.status === 'verified' ? identity.email : null;
     const marketScope = {
       naics,
       psc,
@@ -532,7 +542,9 @@ export async function POST(request: NextRequest) {
     // sv13 = rows now carry totalSpendingBasis / totalSpendingWindow / topPrimesScope and the response
     // carries spend_scope (My Target List saves Total spend only from an 'agency_category' row, with its
     // window + scope). sv12 rows lack the basis, so they would save every total as unknown for 24h.
-    const SPEND_SCHEMA_VERSION = 'sv13';
+    // sv14 = topPrimes items carry matched_level/matched_name (topPrimesScope removed) and the cache
+    // entry stores spend_scope in source_versions; a hit signs snapshots with the STORED scope.
+    const SPEND_SCHEMA_VERSION = 'sv14';
     // Stable cache token. KEYWORD searches key on the normalized phrase — the
     // derived NAICS coverage set can drift run-to-run (keywordCoverage re-queries
     // live), so keying on it would miss every repeat and recompute different
@@ -594,7 +606,10 @@ export async function POST(request: NextRequest) {
         const cacheUsable = rows.length > 0;
 
         if (age < CACHE_TTL_MS && cacheUsable) {
-          const sliced = isFree ? rows.slice(0, FREE_TIER_ROW_LIMIT) : rows;
+          // The scope the CACHED totals were measured for, as stored with them. An entry without it
+          // gets no saved total (the snapshot's total is null), never the newly resolved scope.
+          const storedScope = parseStoredSpendScope(cacheRow.source_versions?.spend_scope);
+          const sliced = withTargetSnapshots(isFree ? rows.slice(0, FREE_TIER_ROW_LIMIT) : rows, snapshotEmail, storedScope);
           return NextResponse.json({
             success: true,
             agencies: sliced,
@@ -603,7 +618,7 @@ export async function POST(request: NextRequest) {
             // Reconciled figure stashed in source_versions; fall back to total_spending.
             relevant_spending: cacheRow.source_versions?.relevant_spending || cacheRow.total_spending || 0,
             spend_window_label: MARKET_SPEND_WINDOW_LABEL,
-            spend_scope: spendScope,
+            spend_scope: storedScope,
             sat_summary: cacheRow.sat_summary,
             // #59 lesson banner survives the cache hit (persisted on write below).
             keyword_coverage: cacheRow.source_versions?.keyword_coverage || null,
@@ -1110,19 +1125,14 @@ export async function POST(request: NextRequest) {
     // contract value. getPrimesByAgency() does a fuzzy substring match
     // so we just call it once per unique lookup key.
     const primesStart = Date.now();
-    const primesByAgencyKey = new Map<string, Array<{ name: string; contractCount?: number; totalValue?: number }>>();
-    function loadPrimesForKey(key: string) {
-      if (!key || primesByAgencyKey.has(key)) return;
-      const primes = getPrimesByAgency(key);
-      const top3 = primes
-        .sort((p1, p2) => (p2.totalContractValue || 0) - (p1.totalContractValue || 0))
-        .slice(0, 3)
-        .map(p => ({
-          name: p.name,
-          contractCount: p.contractCount ?? undefined,
-          totalValue: p.totalContractValue ?? undefined,
-        }));
-      primesByAgencyKey.set(key, top3);
+    // 2026-12-05: matchedPrimesForRow records which agency string each prime ACTUALLY matched, so a
+    // FERC row is labelled "Department of Energy primes", not FERC's (substring match on "ENERGY").
+    const primesByRowKey = new Map<string, MatchedPrime[]>();
+    function primesForRow(row: { subAgency?: string; parentAgency?: string; name?: string }): MatchedPrime[] {
+      const k = `${row.subAgency || ''}|${row.parentAgency || ''}|${row.name || ''}`;
+      let v = primesByRowKey.get(k);
+      if (!v) { v = matchedPrimesForRow(row); primesByRowKey.set(k, v); }
+      return v;
     }
     const primesMs = Date.now() - primesStart;
 
@@ -1304,18 +1314,6 @@ export async function POST(request: NextRequest) {
       const totalSpendingBasis: TotalSpendingBasis = isOfficeLevel
         ? 'office_sampled'
         : (accurateTotal > 0 ? 'agency_category' : 'agency_sampled');
-      // Which key topPrimes resolves at (mirrors the topPrimes IIFE below).
-      const primesSubKey = a.subAgency || a.parentAgency || a.name || '';
-      loadPrimesForKey(primesSubKey);
-      const primesKey = (primesByAgencyKey.get(primesSubKey) || []).length === 0 && a.parentAgency && a.parentAgency !== primesSubKey
-        ? a.parentAgency
-        : primesSubKey;
-      if (primesKey !== primesSubKey) loadPrimesForKey(primesKey);
-      const primesForRow = primesByAgencyKey.get(primesKey) || [];
-      const topPrimesScope = primesForRow.length === 0 ? null : {
-        level: (primesKey === a.subAgency ? 'sub_agency' : primesKey === a.parentAgency ? 'department' : 'agency') as IncumbentScope,
-        name: primesKey,
-      };
       // Set-Aside column: prefer the authoritative server figure for rollup rows;
       // fall back to the sampled number only for office rows / when the category
       // pass had no match. Never let it exceed the row's own total (a subset can't
@@ -1397,8 +1395,7 @@ export async function POST(request: NextRequest) {
         // Top 3 incumbent primes for this office (fuzzy match on
         // sub-agency name first, falls back to parent). Cached per key
         // in this request scope.
-        topPrimes: primesForRow,
-        topPrimesScope,
+        topPrimes: primesForRow({ subAgency: a.subAgency, parentAgency: a.parentAgency, name: a.name }),
 
         // OSBP from the stable 170-command directory (#29). Most-specific first:
         // match the contracting OFFICE/command directly (NAVFAC → Noel Rodriguez,
@@ -1470,8 +1467,7 @@ export async function POST(request: NextRequest) {
         }
       }
       const naicsAligned = naicsAlignedPainAgencies.has(name.toLowerCase());
-      loadPrimesForKey(name);
-      const topPrimes = primesByAgencyKey.get(name) || [];
+      const topPrimes = primesForRow({ subAgency: name, parentAgency: '', name });
       const sb = resolveOsbp('', name, '');
       const osbp = sb?.director && !/ OSBP Director$/.test(sb.director)
         ? { name: sb.name, director: sb.director, email: sb.email, phone: sb.phone, address: sb.address }
@@ -1524,7 +1520,6 @@ export async function POST(request: NextRequest) {
         uniqueVendorCount: 0,
         smallBizPercent: lookupSmallBiz(name),
         topPrimes,
-        topPrimesScope: topPrimes.length ? { level: 'sub_agency', name } : null,
         osbp,
         hasOSBP: !!osbp,
         isSubAgency: true,
@@ -1677,13 +1672,15 @@ export async function POST(request: NextRequest) {
             // #59 coverage payload so keyword searches keep their lesson banner on a hit.
             keyword_coverage: keywordCoveragePayload,
             set_aside_complete: setAsideComplete,
+            // What the stored totals were measured for: a cache hit signs snapshots with THIS scope.
+            spend_scope: spendScope,
           },
         }, { onConflict: 'naics_code,psc_code,business_type,veteran_status' });
     } catch (cacheWriteErr) {
       console.warn('[target-market-research] cache write failed:', cacheWriteErr);
     }
 
-    const sliced = isFree ? rows.slice(0, FREE_TIER_ROW_LIMIT) : rows;
+    const sliced = withTargetSnapshots(isFree ? rows.slice(0, FREE_TIER_ROW_LIMIT) : rows, snapshotEmail, spendScope);
 
     return NextResponse.json({
       // The set-aside category pass ran, validated, and was not truncated — the
@@ -1727,4 +1724,22 @@ export async function POST(request: NextRequest) {
     console.error('[target-market-research] error:', err);
     return NextResponse.json({ success: false, error: message }, { status: 500 });
   }
+}
+
+/** Validate a spend scope stored in a cache entry's source_versions. Anything else → null (unknown). */
+function parseStoredSpendScope(v: unknown): SpendScope | null {
+  if (!v || typeof v !== 'object') return null;
+  const o = v as Record<string, unknown>;
+  return typeof o.kind === 'string' && typeof o.label === 'string' && o.label.trim()
+    ? { kind: o.kind as SpendScope['kind'], label: o.label }
+    : null;
+}
+
+/**
+ * Attach a freshly signed target_snapshot to each row at RESPONSE time. Returns new row objects, so
+ * the rows written to the cache never carry a snapshot.
+ */
+function withTargetSnapshots(rows: TargetMarketResearchRow[], email: string | null, scope: SpendScope | null): TargetMarketResearchRow[] {
+  const now = Date.now();
+  return rows.map((r) => ({ ...r, target_snapshot: snapshotTokenForRow(r, { email, scopeLabel: scope?.label ?? null, now }) }));
 }

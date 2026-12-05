@@ -1,10 +1,10 @@
 /**
- * Wiring for saved Total spend provenance (2026-12-05, Codex review of a28772007):
+ * Wiring for saved Total spend provenance (2026-12-05):
  * - office rows are always 'office_sampled' (never saved);
- * - the cache version is bumped so pre-basis rows are not served;
- * - spend_scope is server-derived from the resolved market filter and returned on BOTH the cached and
- *   the fresh response;
- * - both save paths send that response scope, never form values.
+ * - the cache version is bumped (sv14) for the snapshot/scope cache shape;
+ * - both save paths send the ROW's own server-signed target_snapshot, captured with the row object, so a
+ *   later results refresh cannot pair one row's data with another (no panel-level scope state);
+ * - neither save route reads client-supplied spend/incumbent fields.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -18,24 +18,29 @@ describe('TMR → target provenance wiring', () => {
 
   it('office rows are always office_sampled; only a category match is agency_category', () => {
     expect(tmr).toMatch(/const totalSpendingBasis: TotalSpendingBasis = isOfficeLevel\s*\n\s*\? 'office_sampled'\s*\n\s*: \(accurateTotal > 0 \? 'agency_category' : 'agency_sampled'\);/);
-    expect(tmr).not.toContain("'office_own'");
   });
 
-  it('SPEND_SCHEMA_VERSION is bumped to sv13', () => {
-    expect(tmr).toContain("const SPEND_SCHEMA_VERSION = 'sv13';");
+  it('SPEND_SCHEMA_VERSION is bumped to sv14', () => {
+    expect(tmr).toContain("const SPEND_SCHEMA_VERSION = 'sv14';");
   });
 
-  it('spend_scope is built from the resolved marketFilter and returned on cached + fresh responses', () => {
-    expect(tmr).toContain('const spendScope = buildSpendScope({ marketFilter, naics, states: normStates, excludeDOD: !!excludeDOD });');
-    expect(tmr.match(/spend_scope: spendScope,/g)?.length).toBe(2);
-  });
-
-  it('both save paths pass the response spend scope', () => {
+  it('the drawer and the modal send the row’s own snapshot; no panel-level scope state remains', () => {
     const panel = read('src/components/app/panels/MarketResearchPanel.tsx');
     const modal = read('src/components/app/panels/triage/StartTrackingModal.tsx');
-    expect(panel).toContain('setSpendScope(data.spend_scope');
-    expect(panel).toContain('...targetSnapshotFromRow(row, spendScope),');
-    expect(panel).toContain('spendScope={spendScope}');
-    expect(modal).toContain('...targetSnapshotFromRow(current, spendScope),');
+    // handleAddToList(row) is called with the drawer's selected row object.
+    expect(panel).toMatch(/const handleAddToList = useCallback\(async \(row: AgencyTableRow\)[\s\S]*?target_snapshot: row\.target_snapshot \?\? null,/);
+    expect(panel).toContain('onAdd={() => handleAddToList(selectedRow)}');
+    expect(panel).toContain('target_snapshot: r.target_snapshot ?? null,');
+    expect(panel).not.toMatch(/spendScope|setSpendScope/);
+    expect(modal).toContain('target_snapshot: current.target_snapshot ?? null,');
+    expect(modal).not.toMatch(/spendScope/);
+  });
+
+  it('neither save route parses client spend/incumbent fields', () => {
+    for (const p of ['src/app/api/app/triage/route.ts', 'src/app/api/app/target-list/route.ts']) {
+      const src = read(p);
+      expect(src).toContain('spendFieldsFromSnapshot(');
+      expect(src).not.toMatch(/(body|payload)\.(total_spending|incumbents)/);
+    }
   });
 });

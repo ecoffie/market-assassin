@@ -12,13 +12,21 @@ function render(el: React.ReactElement) {
 const WINDOW = 'FY2023–2025 (3 fiscal years)';
 
 describe('TargetSpendIncumbents', () => {
-  it('shows Total spend with its window and Incumbents with the match scope and (+N)', () => {
+  it('shows Total spend with its window and Incumbents named by what actually matched and (+N)', () => {
     const doc = render(<TargetSpendIncumbents totalSpending={41_800_000} totalSpendingWindow={WINDOW} totalSpendingScope="NAICS 484230" incumbents={[
-      { name: 'Fluor Corp', scope: 'sub_agency', scope_name: 'Department of the Army' }, { name: 'Bechtel' }, { name: 'Jacobs' }, { name: 'AECOM' }, { name: 'Tetra Tech' },
+      ...['Fluor Corp', 'Bechtel', 'Jacobs', 'AECOM', 'Tetra Tech'].map((name) => ({ name, matched_level: 'department' as const, matched_name: 'Department of Energy' })),
     ]} />);
     expect(doc.querySelector('[data-testid="target-total-spend"]')!.textContent).toBe(`Total spend: $41.8M · ${WINDOW} · NAICS 484230`);
     expect(doc.querySelector('[data-testid="target-incumbents"]')!.textContent)
-      .toBe('Incumbents (Department of the Army): Fluor Corp · Bechtel · Jacobs (+2)');
+      .toBe('Incumbents (Department of Energy primes): Fluor Corp · Bechtel · Jacobs (+2)');
+  });
+
+  it('mixed match labels name no single agency (never claims office-level)', () => {
+    const doc = render(<TargetSpendIncumbents totalSpending={null} totalSpendingWindow={null} totalSpendingScope={null} incumbents={[
+      { name: 'A', matched_level: 'sub_agency', matched_name: 'Federal Energy Regulatory Commission' },
+      { name: 'B', matched_level: 'department', matched_name: 'Department of Energy' },
+    ]} />);
+    expect(doc.querySelector('[data-testid="target-incumbents"]')!.textContent).toBe('Incumbents: A · B');
   });
 
   it('accepts legacy string incumbents', () => {

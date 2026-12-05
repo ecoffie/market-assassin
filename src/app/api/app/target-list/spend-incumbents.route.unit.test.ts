@@ -1,9 +1,10 @@
 /**
- * Agency drawer "+ Add" saves Total spend + Incumbents on the target (2026-12-05). The route's num()
- * coercion turns unknown into 0 for counts; total_spending must NOT go through it. Missing columns
- * (pre-migration) retry without the new fields.
+ * Agency drawer "+ Add" (2026-12-05): Total spend / window / scope / incumbents are saved ONLY from a
+ * server-signed target_snapshot for this caller and row (keyed on the names AS SENT). Client amounts are
+ * ignored; an invalid snapshot saves the target with the four fields NULL. Missing columns retry.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { buildTargetSnapshotPayload, signTargetSnapshot, TARGET_SNAPSHOT_TTL_MS } from '@/lib/target-list/target-snapshot';
 
 const state: { inserts: Record<string, unknown>[]; columnsMissing: boolean } = { inserts: [], columnsMissing: false };
 
@@ -31,52 +32,69 @@ vi.mock('@supabase/supabase-js', () => ({
 
 import { POST } from './route';
 
+const ME = 'pro@example.com';
+const WINDOW = 'FY2023–2025 (3 fiscal years)';
+const row = {
+  contractingOffice: 'Veterans Health Administration', name: 'Veterans Health Administration',
+  subAgency: 'Veterans Health Administration', parentAgency: 'Department of Veterans Affairs',
+  totalSpending: 250_000_000, totalSpendingBasis: 'agency_category' as const, totalSpendingWindow: WINDOW,
+  topPrimes: [{ name: 'SAIC', matched_level: 'department' as const, matched_name: 'Department of Veterans Affairs' }],
+};
+const snap = (o: { email?: string; now?: number; row?: typeof row } = {}) =>
+  signTargetSnapshot(buildTargetSnapshotPayload(o.row ?? row, { email: o.email ?? ME, scopeLabel: 'keyword "telehealth"', now: o.now ?? Date.now() }));
+
 function req(extra: Record<string, unknown>) {
   return new Request('http://x/api/app/target-list', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ user_email: 'pro@example.com', agency_name: 'Department of Veterans Affairs', office_name: 'VA NETWORK CONTRACTING OFFICE 8', ...extra }),
+    body: JSON.stringify({
+      user_email: ME, agency_name: row.parentAgency, sub_agency_name: row.subAgency, office_name: row.contractingOffice,
+      ...extra,
+    }),
   }) as unknown as import('next/server').NextRequest;
 }
+const NULLS = { total_spending: null, total_spending_window: null, total_spending_scope: null, incumbents: null };
 
-beforeEach(() => { state.inserts = []; state.columnsMissing = false; });
+beforeEach(() => {
+  state.inserts = []; state.columnsMissing = false;
+  vi.stubEnv('TWO_FACTOR_SECRET', 'test-secret');
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+});
+afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
-describe('POST /api/app/target-list — total spend + incumbents', () => {
-  it('persists total_spending, its window and the incumbents', async () => {
-    const res = await POST(req({ total_spending: 250_000_000, total_spending_window: 'FY2023–2025 (3 fiscal years)', total_spending_scope: 'keyword "telehealth"', incumbents: ['Booz Allen', { name: 'SAIC', uei: 'ABC123DEF456' }] }));
+describe('POST /api/app/target-list — signed snapshot', () => {
+  it('a valid snapshot is persisted', async () => {
+    const res = await POST(req({ target_snapshot: snap() }));
     expect((await res.json()).success).toBe(true);
     expect(state.inserts[0]).toMatchObject({
-      total_spending: 250_000_000,
-      total_spending_window: 'FY2023–2025 (3 fiscal years)',
-      total_spending_scope: 'keyword "telehealth"',
-      incumbents: [{ name: 'Booz Allen' }, { name: 'SAIC', uei: 'ABC123DEF456' }],
+      total_spending: 250_000_000, total_spending_window: WINDOW, total_spending_scope: 'keyword "telehealth"',
+      incumbents: [{ name: 'SAIC', matched_level: 'department', matched_name: 'Department of Veterans Affairs' }],
     });
   });
 
-  it('null / absent stays null — not num()’s 0', async () => {
-    await POST(req({ total_spending: null, incumbents: null }));
+  it('a forged client amount without a snapshot is ignored → NULL (not num()’s 0)', async () => {
+    await POST(req({ total_spending: 9e12, total_spending_window: WINDOW, total_spending_scope: 'NAICS 1', incumbents: ['Forged Inc'] }));
     await POST(req({ office_name: 'OTHER OFFICE' }));
     expect(state.inserts).toHaveLength(2);
-    for (const ins of state.inserts) {
-      expect(ins.total_spending).toBeNull();
-      expect(ins.total_spending_window).toBeNull();
-      expect(ins.total_spending_scope).toBeNull();
-      expect(ins.incumbents).toBeNull();
-    }
+    for (const ins of state.inserts) expect(ins).toMatchObject(NULLS);
   });
 
-  it('caps incumbents at 10', async () => {
-    await POST(req({ incumbents: Array.from({ length: 30 }, (_, i) => `Prime ${i}`) }));
-    expect((state.inserts[0].incumbents as unknown[]).length).toBe(10);
+  it.each([
+    ['expired', () => snap({ now: Date.now() - TARGET_SNAPSHOT_TTL_MS - 1000 })],
+    ['another user’s snapshot', () => snap({ email: 'other@example.com' })],
+    ['another row’s snapshot', () => snap({ row: { ...row, subAgency: 'Veterans Benefits Administration' } })],
+    ['a bad signature', () => snap().slice(0, -2) + 'xx'],
+  ])('%s → saved with NULL fields', async (_l, make) => {
+    const res = await POST(req({ target_snapshot: make() }));
+    expect((await res.json()).success).toBe(true);
+    expect(state.inserts[0]).toMatchObject(NULLS);
   });
 
   it('still saves when the columns are missing: retries without them', async () => {
     state.columnsMissing = true;
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const res = await POST(req({ total_spending: 1_000_000, total_spending_window: 'FY2023–2025 (3 fiscal years)', total_spending_scope: 'NAICS 541512', incumbents: ['Leidos'] }));
+    const res = await POST(req({ target_snapshot: snap() }));
     expect((await res.json()).success).toBe(true);
     expect(state.inserts).toHaveLength(2);
-    expect(Object.keys(state.inserts[1]).some((k) => ['total_spending', 'total_spending_window', 'total_spending_scope', 'incumbents'].includes(k))).toBe(false);
-    warn.mockRestore();
+    expect(Object.keys(state.inserts[1]).some((k) => k.startsWith('total_spending') || k === 'incumbents')).toBe(false);
   });
 });

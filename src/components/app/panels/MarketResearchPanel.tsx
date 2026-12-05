@@ -18,7 +18,6 @@ import { useToast } from '../Toast';
 import ContractorLink from '../contractors/ContractorLink';
 import { NaicsAutocompleteInput } from '../../codes/NaicsAutocompleteInput';
 import StartTrackingModal, { type TriageAgencyCard } from './triage/StartTrackingModal';
-import { targetSnapshotFromRow, type TotalSpendingBasis, type IncumbentScope, type SpendScope } from '@/lib/target-list/spend-incumbents';
 import { EntryAccessibilityCard } from './EntryAccessibilityCard';
 import { buildSaveResearchProfilePayload } from './market-research-profile-payload';
 import { compareTopSpendingDesc, pickTopSpending, smallBusinessMix, type SmallBusinessMix } from './market-research-top-spending';
@@ -4136,10 +4135,6 @@ interface AgencyTableRow {
   // per-office set-aside source). Renders "—", never $0.
   setAsideSpending: number | null;
   totalSpending: number;          // All contracts (no set-aside filter)
-  // Provenance from TMR: only an own-total basis may be saved on a target (spend-incumbents.ts).
-  // Absent on responses cached before 2026-12-05 → saved as unknown (NULL).
-  totalSpendingBasis?: TotalSpendingBasis | null;
-  totalSpendingWindow?: string | null;
   contractCount: number;
   satSpending: number;
   satContractCount: number;
@@ -4160,7 +4155,8 @@ interface AgencyTableRow {
   uniqueVendorCount?: number;     // Distinct primes who won at this office
   smallBizPercent?: number | null;  // 0..1 from SBA Goaling FY23 (parent level)
   topPrimes?: Array<{ name: string; contractCount?: number; totalValue?: number }>;
-  topPrimesScope?: { level: IncumbentScope; name: string } | null;
+  /** Server-signed snapshot for saving THIS row (Total spend + incumbents). Sent as-is; never rebuilt client-side. */
+  target_snapshot?: string | null;
 }
 
 // Sort lenses surfaced to the user. Slimmed May 23, 2026 per Eric:
@@ -4322,9 +4318,6 @@ export function AgencyTable({
   });
   const [cached, setCached] = useState(false);
   const [freeTierLimited, setFreeTierLimited] = useState(false);
-  // What the TMR category totals were measured for (server-derived spend_scope). Saved with a
-  // target's Total spend; null = unknown → the total is not saved.
-  const [spendScope, setSpendScope] = useState<SpendScope | null>(null);
   const [showAll, setShowAll] = useState(false);
   // Slice 1.5D — drawer for office detail. Holds the row currently
   // being inspected. Null = drawer closed. Persists between sort/lens
@@ -4462,7 +4455,6 @@ export function AgencyTable({
         setFetchStatus('ok');
         setCached(!!data.cached);
         setFreeTierLimited(!!data.free_tier_limited);
-        setSpendScope(data.spend_scope && typeof data.spend_scope.label === 'string' ? data.spend_scope : null);
         // Bubble the full row set to the parent for chart rendering.
         // Done inside the success branch so we never send the parent
         // a stale array during an error retry.
@@ -4598,8 +4590,9 @@ export function AgencyTable({
           pain_point_count: row.painPointCount,
           open_opp_count: row.openOppCount,
           upcoming_event_count: row.upcomingEventCount,
-          // Total spend (own total only, else null) + incumbents with their match scope.
-          ...targetSnapshotFromRow(row, spendScope),
+          // THIS row's own server-signed snapshot (captured with the row, so a later results refresh
+          // cannot pair it with another row's data). Total spend + incumbents come only from it.
+          target_snapshot: row.target_snapshot ?? null,
           // Provenance — the active search filters that surfaced this
           // office. naicsCode/pscCode are AgencyTable props. Lets My
           // Target List show "surfaced from PSC D316" (roadmap Slice 5b).
@@ -4671,7 +4664,7 @@ export function AgencyTable({
   // closure of useCallback's stale-deps lint. Adding to deps later if
   // the linter complains.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [email, savedTargets, showAgencyToast, naicsCode, pscCode, spendScope]);
+  }, [email, savedTargets, showAgencyToast, naicsCode, pscCode]);
 
   // Slice 3B — remove from my target list. Used by the drawer Remove
   // button AND by the Undo action on the success toast.
@@ -4797,8 +4790,6 @@ export function AgencyTable({
         officeId: r.officeId,
         location: r.location,
         totalSpending: r.totalSpending,
-        totalSpendingBasis: r.totalSpendingBasis,
-        totalSpendingWindow: r.totalSpendingWindow,
         setAsideSpending: r.setAsideSpending,
         contractCount: r.contractCount,
         satRatio: r.satRatio,
@@ -4812,7 +4803,7 @@ export function AgencyTable({
         uniqueVendorCount: r.uniqueVendorCount,
         smallBizPercent: r.smallBizPercent,
         topPrimes: r.topPrimes,
-        topPrimesScope: r.topPrimesScope,
+        target_snapshot: r.target_snapshot ?? null,
       }));
   }, [sortedRows, savedTargets, dismissedOfficeNames]);
 
@@ -5351,7 +5342,6 @@ export function AgencyTable({
         email={email}
         naicsCode={naicsCode}
         agencies={triageCandidates}
-        spendScope={spendScope}
         onAction={handleTriageAction}
       />
     </section>

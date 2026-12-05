@@ -31,7 +31,6 @@
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { authedFetch } from '../../authHeaders';
-import { targetSnapshotFromRow, type TotalSpendingBasis, type IncumbentScope } from '@/lib/target-list/spend-incumbents';
 
 // Mirrors the AgencyTableRow shape from MarketResearchPanel. We accept
 // a loose subset here so the modal stays decoupled from the parent's
@@ -45,9 +44,6 @@ export interface TriageAgencyCard {
   officeId?: string;
   location?: string;
   totalSpending?: number;
-  /** Provenance for saving Total spend on the target: only an own-total basis is saved. */
-  totalSpendingBasis?: TotalSpendingBasis | null;
-  totalSpendingWindow?: string | null;
   setAsideSpending?: number | null;
   contractCount?: number;
   satRatio?: number;
@@ -60,7 +56,8 @@ export interface TriageAgencyCard {
   uniqueVendorCount?: number;     // Vendor diversity: distinct primes winning here
   smallBizPercent?: number | null; // SBA Goaling small-biz share (fetched client-side)
   topPrimes?: Array<{ name: string; share?: number }>; // Top 3 incumbents (client lookup)
-  topPrimesScope?: { level: IncumbentScope; name: string } | null;
+  /** The row's own server-signed snapshot; sent with Track. Total spend + incumbents come only from it. */
+  target_snapshot?: string | null;
 }
 
 interface StartTrackingModalProps {
@@ -71,8 +68,6 @@ interface StartTrackingModalProps {
   naicsCode: string;
   /** Sorted-by-active-lens, pre-filtered list of candidate offices to triage. */
   agencies: TriageAgencyCard[];
-  /** The response's server-derived spend_scope; saved with a target's Total spend (null = not saved). */
-  spendScope?: { label?: string | null } | null;
   /** Fires after each successful action so parent can refresh its own state. */
   onAction?: (action: 'track' | 'defer' | 'skip', officeName: string) => void;
 }
@@ -98,7 +93,6 @@ export default function StartTrackingModal({
   email,
   naicsCode,
   agencies,
-  spendScope = null,
   onAction,
 }: StartTrackingModalProps) {
   const [index, setIndex] = useState(0);
@@ -149,8 +143,8 @@ export default function StartTrackingModal({
             pain_point_count: current.painPointCount || 0,
             open_opp_count: current.openOppCount || 0,
             upcoming_event_count: current.upcomingEventCount || 0,
-            // Total spend (own total only, else null) + incumbents with their match scope.
-            ...targetSnapshotFromRow(current, spendScope),
+            // This card's own server-signed snapshot (Total spend + incumbents come only from it).
+            target_snapshot: current.target_snapshot ?? null,
           } : undefined,
         }),
       });
@@ -181,7 +175,7 @@ export default function StartTrackingModal({
     } finally {
       setSubmitting(null);
     }
-  }, [current, email, naicsCode, submitting, trackedCount, showCelebration, onAction, spendScope]);
+  }, [current, email, naicsCode, submitting, trackedCount, showCelebration, onAction]);
 
   // Keyboard shortcuts: 1 track, 2 defer, 3 skip, Esc close
   useEffect(() => {

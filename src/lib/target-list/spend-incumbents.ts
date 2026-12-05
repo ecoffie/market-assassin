@@ -1,35 +1,28 @@
 /**
- * Total spend + incumbents saved on a My Target List row (2026-12-05).
+ * Total spend + incumbents saved on a My Target List row (2026-12-05): shared types and helpers.
  *
- * A tracked office used to keep only set-aside $, contract count and the signal counts, so the
- * TOTAL SPEND and INCUMBENTS the user saw on the Start Tracking card (and the agency drawer) were
- * dropped at save time. This module is the single place that decides what may be saved:
- *
- *   - targetSnapshotFromRow()  client side: turns a /api/app/target-market-research row (+ the
- *                              response's spend_scope) into the saved fields, refusing any value that
- *                              is not an authoritative total.
- *   - parseTargetSpendFields() server side: validates whatever the client sent (both save routes).
- *   - insertTargetRow()        server side: inserts, and retries without the new columns when the
- *                              migration has not been applied yet, so tracking never breaks.
- *   - buildSpendScope()        server side (TMR route): the scope the category totals were measured for.
+ * The values themselves arrive ONLY in a server-signed snapshot (./target-snapshot.ts), issued by
+ * /api/app/target-market-research per row and verified by the save routes. There is no client-field
+ * path for these columns: a client-supplied amount, scope or incumbent list is ignored.
  *
  * DATA PROVENANCE: only an `agency_category` total is ever saved.
  * - `metric_top_total` on an OFFICE row is the SUB-AGENCY/department category total (the old "$22.5B
  *   on every Army office" figure). Never saved.
- * - `totalSpending` on an OFFICE row comes from find-agencies' award SAMPLE, which caps pagination, and
- *   may be the larger of that sample and the set-aside sample. It is not a complete office total, so
- *   office rows are labelled `office_sampled` and save NULL, always (Codex review of a28772007).
- * - `totalSpending` on a rollup row is the authoritative spending_by_category total (`agency_category`)
- *   when the category pass matched; otherwise a sampled sum (`agency_sampled`, saves NULL).
- * A row with no basis (a pre-basis cached response) saves NULL.
+ * - `totalSpending` on an OFFICE row comes from find-agencies' award SAMPLE (capped pagination; it may
+ *   take the set-aside sample). Not a complete office total: `office_sampled`, saves NULL, always.
+ * - A rollup row's `totalSpending` is the authoritative spending_by_category total (`agency_category`)
+ *   when the category pass matched, else a sampled sum (`agency_sampled`, saves NULL).
+ * A total is saved only with its window and its scope (what it was measured for). The scope comes from
+ * the cache entry that produced the totals, never from the current request. Unknown is NULL, never 0.
  *
- * Unknown is NULL, never 0 (CLAUDE.md Bug Prevention Rule #11). A total is saved only together with
- * its window AND its scope (what it was measured for, e.g. "NAICS 484230"); missing either, nothing.
+ * INCUMBENTS: the largest primes in the static prime-contractor database whose agency string matched
+ * the row's sub-agency (falling back to the parent department) by name. Each carries what actually
+ * matched (`matched_level` + `matched_name`; see ./prime-match.ts). Never office-specific, never
+ * NAICS-scoped. Capped at MAX_TARGET_INCUMBENTS.
  *
- * INCUMBENTS come from the TMR row's `topPrimes`: the largest primes in the static prime-contractor
- * database matched to the row's SUB-AGENCY (falling back to the parent department) by name. They are
- * NOT office-specific and NOT NAICS-scoped, so every saved entry carries the scope it was matched at
- * (`scope` + `scope_name`) and the card says so. Capped at MAX_TARGET_INCUMBENTS.
+ * Also here:
+ *   - insertTargetRow()   inserts, retrying without the new columns before the migration runs.
+ *   - buildSpendScope()   the scope the TMR category totals were measured for.
  */
 
 /** The columns added by 20261205_target_list_total_spend_incumbents.sql. */
@@ -41,9 +34,6 @@ export const MAX_TARGET_INCUMBENTS = 10;
 /** Max length of a saved spend-scope label. */
 export const MAX_SPEND_SCOPE_LEN = 120;
 
-const MAX_NAME_LEN = 200;
-const MAX_WINDOW_LEN = 80;
-
 /** How a TMR row's `totalSpending` was measured. Only 'agency_category' is saved. */
 export type TotalSpendingBasis =
   | 'office_sampled'   // office row: find-agencies award sample (capped pagination), never complete
@@ -54,21 +44,21 @@ export const SAVABLE_TOTAL_BASES: ReadonlySet<TotalSpendingBasis> = new Set(['ag
 
 export type SpendScopeKind = 'naics' | 'psc' | 'keyword' | 'keyword_psc' | 'keyword_naics';
 
-/** What the TMR category totals were measured for. Returned once per TMR response. */
+/** What the TMR category totals were measured for. */
 export interface SpendScope {
   kind: SpendScopeKind;
   label: string;
 }
 
-export type IncumbentScope = 'sub_agency' | 'department' | 'agency';
-const SCOPES: ReadonlySet<string> = new Set(['sub_agency', 'department', 'agency']);
+/** The level a prime list was matched at: the row's own sub-agency, or a department/broader agency string. */
+export type IncumbentMatchLevel = 'sub_agency' | 'department';
 
 export interface TargetIncumbent {
   name: string;
   uei?: string;
-  /** The level the prime was matched at. Absent when the caller did not say (legacy string input). */
-  scope?: IncumbentScope;
-  scope_name?: string;
+  matched_level: IncumbentMatchLevel;
+  /** The agency the prime list ACTUALLY matched (e.g. "Department of Energy" for a FERC row). */
+  matched_name: string;
 }
 
 export interface TargetSpendFields {
@@ -78,114 +68,11 @@ export interface TargetSpendFields {
   incumbents: TargetIncumbent[] | null;
 }
 
-/** The subset of a TMR row this module reads. */
-export interface TmrRowSpendLike {
-  totalSpending?: number | null;
-  totalSpendingBasis?: TotalSpendingBasis | null;
-  totalSpendingWindow?: string | null;
-  topPrimes?: Array<{ name: string; uei?: string | null }> | null;
-  topPrimesScope?: { level: IncumbentScope; name: string } | null;
-}
-
-function cleanText(v: unknown, max: number): string | null {
-  if (typeof v !== 'string') return null;
-  const s = v.replace(/\s+/g, ' ').trim();
-  return s ? s.slice(0, max) : null;
-}
-
 /** A label is kept whole or not at all: a truncated scope would describe a different market. */
 function cleanScopeLabel(v: unknown): string | null {
   if (typeof v !== 'string') return null;
   const s = v.replace(/\s+/g, ' ').trim();
   return s && s.length <= MAX_SPEND_SCOPE_LEN ? s : null;
-}
-
-/** A positive finite number, else null. A saved total of 0 or less is not a measurement. */
-function positiveAmount(v: unknown): number | null {
-  let n: number | null = null;
-  if (typeof v === 'number') n = v;
-  else if (typeof v === 'string' && v.trim() !== '') n = Number(v);
-  return n !== null && Number.isFinite(n) && n > 0 ? n : null;
-}
-
-function parseIncumbents(v: unknown): TargetIncumbent[] | null {
-  if (!Array.isArray(v)) return null;
-  const out: TargetIncumbent[] = [];
-  const seen = new Set<string>();
-  for (const item of v) {
-    if (out.length >= MAX_TARGET_INCUMBENTS) break;
-    let entry: TargetIncumbent | null = null;
-    if (typeof item === 'string') {
-      const name = cleanText(item, MAX_NAME_LEN);
-      if (name) entry = { name };
-    } else if (item && typeof item === 'object') {
-      const o = item as Record<string, unknown>;
-      const name = cleanText(o.name, MAX_NAME_LEN);
-      if (name) {
-        entry = { name };
-        const uei = typeof o.uei === 'string' ? o.uei.trim().toUpperCase() : '';
-        if (/^[A-Z0-9]{12}$/.test(uei)) entry.uei = uei;
-        if (typeof o.scope === 'string' && SCOPES.has(o.scope)) entry.scope = o.scope as IncumbentScope;
-        const scopeName = cleanText(o.scope_name, MAX_NAME_LEN);
-        if (scopeName && entry.scope) entry.scope_name = scopeName;
-      }
-    }
-    if (!entry) continue;
-    const key = entry.name.toUpperCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push(entry);
-  }
-  return out.length ? out : null;
-}
-
-/** total + window + scope travel together: any one missing drops all three. */
-function provenancedTotal(total: number | null, window: string | null, scope: string | null) {
-  return total !== null && window !== null && scope !== null
-    ? { total_spending: total, total_spending_window: window, total_spending_scope: scope }
-    : { total_spending: null, total_spending_window: null, total_spending_scope: null };
-}
-
-/** Server-side validation of the fields from a request body. Null stays null. */
-export function parseTargetSpendFields(body: Record<string, unknown> | null | undefined): TargetSpendFields {
-  const b = body || {};
-  return {
-    ...provenancedTotal(
-      positiveAmount(b.total_spending),
-      cleanText(b.total_spending_window, MAX_WINDOW_LEN),
-      cleanScopeLabel(b.total_spending_scope),
-    ),
-    incumbents: parseIncumbents(b.incumbents),
-  };
-}
-
-/**
- * Client-side: what a TMR row may contribute to a saved target. Saves `totalSpending` only for an
- * `agency_category` row, with the row's window and the response's spend scope label. Never
- * `metric_top_total`, never an office row's sampled total.
- */
-export function targetSnapshotFromRow(
-  row: TmrRowSpendLike | null | undefined,
-  spendScope?: { label?: string | null } | null,
-): TargetSpendFields {
-  if (!row) return { total_spending: null, total_spending_window: null, total_spending_scope: null, incumbents: null };
-  const savable = !!row.totalSpendingBasis && SAVABLE_TOTAL_BASES.has(row.totalSpendingBasis);
-  const primeScope = row.topPrimesScope && SCOPES.has(row.topPrimesScope.level) ? row.topPrimesScope : null;
-  const incumbents = parseIncumbents(
-    (row.topPrimes || []).map((p) => ({
-      name: p?.name,
-      uei: p?.uei ?? undefined,
-      ...(primeScope ? { scope: primeScope.level, scope_name: primeScope.name } : {}),
-    })),
-  );
-  return {
-    ...provenancedTotal(
-      savable ? positiveAmount(row.totalSpending) : null,
-      cleanText(row.totalSpendingWindow, MAX_WINDOW_LEN),
-      cleanScopeLabel(spendScope?.label),
-    ),
-    incumbents,
-  };
 }
 
 /**

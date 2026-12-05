@@ -17,10 +17,13 @@
 --                        'NAICS 484230' or 'keyword "trucking"', plus any state / Exclude-DoD narrowing.
 --                        At most 120 characters (API-enforced).
 --                        The three total_spending* columns are all set or all NULL.
--- incumbents             JSON array of {name, uei?, scope?, scope_name?}, at most 10 entries (enforced
+-- incumbents             JSON array of {name, uei?, matched_level, matched_name}, at most 10 entries (enforced
 --                        by the API, MAX_TARGET_INCUMBENTS). These are the largest primes matched by name
 --                        at the SUB-AGENCY (or parent department), not at the office and not NAICS-scoped;
---                        scope/scope_name record that. NULL = none saved.
+--                        matched_level/matched_name record what the list ACTUALLY matched. NULL = none.
+--
+-- All four are written ONLY from a server-signed snapshot issued by /api/app/target-market-research
+-- (src/lib/target-list/target-snapshot.ts); client-supplied values are ignored.
 --
 -- Additive, nullable, no defaults, idempotent: every existing target keeps NULL (renders nothing).
 -- Access is unchanged: the table is read and written only by the service-role API routes
@@ -47,6 +50,6 @@ COMMENT ON COLUMN user_target_list.total_spending_window IS
 COMMENT ON COLUMN user_target_list.total_spending_scope IS
   'Server-derived scope total_spending was measured for (e.g. NAICS 484230, keyword "trucking"), max 120 chars. NULL when total_spending is NULL.';
 COMMENT ON COLUMN user_target_list.incumbents IS
-  'JSON array, max 10 (API-enforced): {name, uei?, scope?, scope_name?}. Largest primes matched at the sub-agency/department by name, not office- or NAICS-specific. NULL = none saved.';
+  'JSON array, max 10 (API-enforced): {name, uei?, matched_level, matched_name}. Largest primes matched at the sub-agency/department by name, not office- or NAICS-specific. NULL = none saved.';
 
 NOTIFY pgrst, 'reload schema';

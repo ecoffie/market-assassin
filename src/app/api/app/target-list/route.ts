@@ -35,7 +35,8 @@ import { internalBaseUrl } from '@/lib/utils/internal-base-url';
 import { normalizeAgencyKey as normalizeAgencyName } from '@/lib/gov-contacts/agency-key';
 import { shadowEntitlement } from '@/lib/entitlements/shadow';
 import { toNullableAmount } from '@/lib/market/tmr-set-aside';
-import { parseTargetSpendFields, insertTargetRow } from '@/lib/target-list/spend-incumbents';
+import { insertTargetRow } from '@/lib/target-list/spend-incumbents';
+import { spendFieldsFromSnapshot, targetRowKey } from '@/lib/target-list/target-snapshot';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let _supabase: any = null;
@@ -522,9 +523,14 @@ export async function POST(request: NextRequest) {
     open_opp_count: num(body.open_opp_count),
     upcoming_event_count: num(body.upcoming_event_count),
 
-    // Total spend + window + server-derived scope (all or nothing; never num()'s 0) and
-    // incumbents (validated, capped at MAX_TARGET_INCUMBENTS).
-    ...parseTargetSpendFields(body),
+    // Total spend / window / scope / incumbents come ONLY from a server-signed target_snapshot that
+    // verifies for this caller and this row (keyed on the office/sub-agency/agency AS SENT, before the
+    // DoDAAC rename above); otherwise all four are NULL. Client-supplied amounts are ignored.
+    ...spendFieldsFromSnapshot(body.target_snapshot, {
+      email: email.toLowerCase(),
+      rowKey: targetRowKey({ office_name: body.office_name, sub_agency_name: body.sub_agency_name, agency_name: body.agency_name }),
+      logPrefix: '[target-list] POST',
+    }),
 
     status: typeof body.status === 'string' && (VALID_STATUSES as readonly string[]).includes(body.status) ? body.status : 'targeting',
     priority: typeof body.priority === 'string' && (VALID_PRIORITIES as readonly string[]).includes(body.priority) ? body.priority : 'medium',
