@@ -27,6 +27,7 @@ import { hashNaicsProfile } from '@/lib/briefings/naics-profile-hash';
 import { requireMIAuthSession } from '@/lib/two-factor-session';
 import { resolveActiveWorkspace, clientNotificationEmail } from '@/lib/app/workspace';
 import { toNullableAmount } from '@/lib/market/tmr-set-aside';
+import { parseTargetSpendFields, insertTargetRow } from '@/lib/target-list/spend-incumbents';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let _supabase: any = null;
@@ -200,13 +201,14 @@ export async function POST(request: NextRequest) {
       pain_point_count: Number(payload.pain_point_count || 0),
       open_opp_count: Number(payload.open_opp_count || 0),
       upcoming_event_count: Number(payload.upcoming_event_count || 0),
+      // The NAICS the triaged spend was measured for (provenance for total_spending).
+      source_naics: naicsCodes.join(', '),
+      // Total spend (NULL unless the office's own total + its window) and incumbents (capped).
+      ...parseTargetSpendFields(payload),
     };
 
-    const { data, error } = await supabase
-      .from('user_target_list')
-      .insert(insertPayload)
-      .select()
-      .single();
+    // Retries without the spend/incumbent columns if the migration has not run yet.
+    const { data, error } = await insertTargetRow(supabase, insertPayload, '[triage POST track]');
 
     if (error) {
       // 23505 = unique violation. Treat as success (already tracked).

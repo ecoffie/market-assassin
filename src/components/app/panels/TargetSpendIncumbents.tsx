@@ -1,0 +1,55 @@
+/**
+ * My Target List card: the Total spend + Incumbents saved when the office was tracked (2026-12-05).
+ * Renders nothing for a field that is NULL (unknown, or a target saved before the columns existed) —
+ * never "$0". Incumbents are the largest primes matched at the sub-agency/department, not at the
+ * office, so the line names the scope it was matched at. See src/lib/target-list/spend-incumbents.ts.
+ */
+import { formatReportedAmount } from '@/lib/mindy/formatters';
+import { MAX_TARGET_INCUMBENTS, type TargetIncumbent } from '@/lib/target-list/spend-incumbents';
+
+const SHOWN_INCUMBENTS = 3;
+
+export interface TargetSpendIncumbentsProps {
+  totalSpending: number | null | undefined;
+  totalSpendingWindow: string | null | undefined;
+  incumbents: Array<TargetIncumbent | string> | null | undefined;
+}
+
+function incumbentName(i: TargetIncumbent | string): string {
+  return typeof i === 'string' ? i : i?.name || '';
+}
+
+export default function TargetSpendIncumbents({ totalSpending, totalSpendingWindow, incumbents }: TargetSpendIncumbentsProps) {
+  const hasTotal = typeof totalSpending === 'number' && Number.isFinite(totalSpending) && totalSpending > 0 && !!totalSpendingWindow;
+  const list = Array.isArray(incumbents)
+    ? incumbents.slice(0, MAX_TARGET_INCUMBENTS).filter((i) => incumbentName(i).trim())
+    : [];
+  if (!hasTotal && list.length === 0) return null;
+
+  const first = list[0];
+  const scopeName = first && typeof first !== 'string' && first.scope && first.scope !== 'agency' ? first.scope_name : null;
+  const shown = list.slice(0, SHOWN_INCUMBENTS).map(incumbentName);
+  const more = list.length - shown.length;
+
+  return (
+    <div data-testid="target-spend-incumbents" className="mb-2 space-y-0.5 text-[11px] text-faint">
+      {hasTotal && (
+        <div data-testid="target-total-spend">
+          <span className="font-semibold text-muted">Total spend:</span>{' '}
+          <span className="text-ink-soft">{formatReportedAmount(totalSpending as number)}</span>{' '}
+          <span>({totalSpendingWindow})</span>
+        </div>
+      )}
+      {list.length > 0 && (
+        <div
+          data-testid="target-incumbents"
+          title={`Largest primes on record${scopeName ? ` at ${scopeName}` : ''}, saved when you tracked this office (up to ${MAX_TARGET_INCUMBENTS}). Matched by agency name, not by this office or your NAICS.`}
+        >
+          <span className="font-semibold text-muted">Incumbents{scopeName ? ` (${scopeName})` : ''}:</span>{' '}
+          <span className="text-ink-soft">{shown.join(' · ')}</span>
+          {more > 0 && <span> (+{more})</span>}
+        </div>
+      )}
+    </div>
+  );
+}

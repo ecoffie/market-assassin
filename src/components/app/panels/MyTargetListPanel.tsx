@@ -22,6 +22,8 @@ import { useToast } from '../Toast';
 import { useAppTracker } from '../track';
 import SaveContactButton from '../contacts/SaveContactButton';
 import SavedOnMapList from '../saved/SavedOnMapList';
+import TargetSpendIncumbents from './TargetSpendIncumbents';
+import type { TargetIncumbent } from '@/lib/target-list/spend-incumbents';
 import { normalizeOfficeName } from '@/lib/gov-contacts/office-name';
 
 interface TargetRow {
@@ -46,6 +48,10 @@ interface TargetRow {
   // provenance migration or when the user searched without that code.
   source_naics: string | null;
   source_psc: string | null;
+  // Saved when tracked (2026-12-05). NULL = unknown / saved before the columns existed — never $0.
+  total_spending?: number | null;
+  total_spending_window?: string | null;
+  incumbents?: Array<TargetIncumbent | string> | null;
   added_at: string;
   updated_at: string;
 }
@@ -684,6 +690,11 @@ export default function MyTargetListPanel({
                         {t.sub_agency_name || t.agency_name}
                         {t.location && <> · {t.location}</>}
                       </p>
+                      <TargetSpendIncumbents
+                        totalSpending={t.total_spending == null ? null : Number(t.total_spending)}
+                        totalSpendingWindow={t.total_spending_window}
+                        incumbents={t.incumbents}
+                      />
 
                       {/* Signal pills */}
                       <div className="flex flex-wrap gap-2 text-[10px]">

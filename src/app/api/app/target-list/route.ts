@@ -35,6 +35,7 @@ import { internalBaseUrl } from '@/lib/utils/internal-base-url';
 import { normalizeAgencyKey as normalizeAgencyName } from '@/lib/gov-contacts/agency-key';
 import { shadowEntitlement } from '@/lib/entitlements/shadow';
 import { toNullableAmount } from '@/lib/market/tmr-set-aside';
+import { parseTargetSpendFields, insertTargetRow } from '@/lib/target-list/spend-incumbents';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let _supabase: any = null;
@@ -521,6 +522,10 @@ export async function POST(request: NextRequest) {
     open_opp_count: num(body.open_opp_count),
     upcoming_event_count: num(body.upcoming_event_count),
 
+    // Total spend (NULL unless the office's own total + its window; never num()'s 0) and
+    // incumbents (validated, capped at MAX_TARGET_INCUMBENTS).
+    ...parseTargetSpendFields(body),
+
     status: typeof body.status === 'string' && (VALID_STATUSES as readonly string[]).includes(body.status) ? body.status : 'targeting',
     priority: typeof body.priority === 'string' && (VALID_PRIORITIES as readonly string[]).includes(body.priority) ? body.priority : 'medium',
     notes: body.notes || null,
@@ -528,11 +533,8 @@ export async function POST(request: NextRequest) {
   };
 
   try {
-    const { data, error } = await getSupabase()
-      .from('user_target_list')
-      .insert(insertPayload)
-      .select()
-      .single();
+    // Retries without the spend/incumbent columns if the migration has not run yet.
+    const { data, error } = await insertTargetRow(getSupabase(), insertPayload, '[target-list] POST');
 
     if (error) {
       // 23505 = unique violation — office already saved. Return 409

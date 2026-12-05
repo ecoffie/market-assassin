@@ -18,6 +18,7 @@ import { useToast } from '../Toast';
 import ContractorLink from '../contractors/ContractorLink';
 import { NaicsAutocompleteInput } from '../../codes/NaicsAutocompleteInput';
 import StartTrackingModal, { type TriageAgencyCard } from './triage/StartTrackingModal';
+import { targetSnapshotFromRow, type TotalSpendingBasis, type IncumbentScope } from '@/lib/target-list/spend-incumbents';
 import { EntryAccessibilityCard } from './EntryAccessibilityCard';
 import { buildSaveResearchProfilePayload } from './market-research-profile-payload';
 import { compareTopSpendingDesc, pickTopSpending, smallBusinessMix, type SmallBusinessMix } from './market-research-top-spending';
@@ -4135,6 +4136,10 @@ interface AgencyTableRow {
   // per-office set-aside source). Renders "—", never $0.
   setAsideSpending: number | null;
   totalSpending: number;          // All contracts (no set-aside filter)
+  // Provenance from TMR: only an own-total basis may be saved on a target (spend-incumbents.ts).
+  // Absent on responses cached before 2026-12-05 → saved as unknown (NULL).
+  totalSpendingBasis?: TotalSpendingBasis | null;
+  totalSpendingWindow?: string | null;
   contractCount: number;
   satSpending: number;
   satContractCount: number;
@@ -4155,6 +4160,7 @@ interface AgencyTableRow {
   uniqueVendorCount?: number;     // Distinct primes who won at this office
   smallBizPercent?: number | null;  // 0..1 from SBA Goaling FY23 (parent level)
   topPrimes?: Array<{ name: string; contractCount?: number; totalValue?: number }>;
+  topPrimesScope?: { level: IncumbentScope; name: string } | null;
 }
 
 // Sort lenses surfaced to the user. Slimmed May 23, 2026 per Eric:
@@ -4588,6 +4594,8 @@ export function AgencyTable({
           pain_point_count: row.painPointCount,
           open_opp_count: row.openOppCount,
           upcoming_event_count: row.upcomingEventCount,
+          // Total spend (own total only, else null) + incumbents with their match scope.
+          ...targetSnapshotFromRow(row),
           // Provenance — the active search filters that surfaced this
           // office. naicsCode/pscCode are AgencyTable props. Lets My
           // Target List show "surfaced from PSC D316" (roadmap Slice 5b).
@@ -4785,6 +4793,8 @@ export function AgencyTable({
         officeId: r.officeId,
         location: r.location,
         totalSpending: r.totalSpending,
+        totalSpendingBasis: r.totalSpendingBasis,
+        totalSpendingWindow: r.totalSpendingWindow,
         setAsideSpending: r.setAsideSpending,
         contractCount: r.contractCount,
         satRatio: r.satRatio,
@@ -4798,6 +4808,7 @@ export function AgencyTable({
         uniqueVendorCount: r.uniqueVendorCount,
         smallBizPercent: r.smallBizPercent,
         topPrimes: r.topPrimes,
+        topPrimesScope: r.topPrimesScope,
       }));
   }, [sortedRows, savedTargets, dismissedOfficeNames]);
 

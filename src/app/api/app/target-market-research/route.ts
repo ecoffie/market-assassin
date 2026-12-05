@@ -69,6 +69,7 @@ import { normalizeAgencyKey } from '@/lib/gov-contacts/agency-key';
 import { observeProGateIdentity } from '@/lib/auth-observability';
 import { shadowEntitlement } from '@/lib/entitlements/shadow';
 import { parseCategoryPass, resolveTmrSetAside } from '@/lib/market/tmr-set-aside';
+import type { TotalSpendingBasis, IncumbentScope } from '@/lib/target-list/spend-incumbents';
 
 const FREE_TIER_ROW_LIMIT = 10;
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -248,6 +249,14 @@ interface TargetMarketResearchRow {
   /** null = not established for this row (render "—", never $0). */
   setAsideSpending: number | null;
   totalSpending: number;           // ALL contracts (no set-aside filter)
+  /**
+   * How totalSpending was measured. Only 'office_own' / 'agency_category' are this row's OWN total;
+   * My Target List saves totalSpending only for those (src/lib/target-list/spend-incumbents.ts).
+   * metric_top_total is NOT the row's own total on office rows (it is the sub-agency category total).
+   */
+  totalSpendingBasis: TotalSpendingBasis;
+  /** The spend window totalSpending was measured over (MARKET_SPEND_WINDOW_LABEL). */
+  totalSpendingWindow: string;
   contractCount: number;
   satSpending: number;
   satContractCount: number;
@@ -277,6 +286,8 @@ interface TargetMarketResearchRow {
   uniqueVendorCount: number;       // Distinct primes who won at this office (Recipient Name dedupe)
   smallBizPercent: number | null;  // From SBA Goaling Report (FY23). Null if no data for parent.
   topPrimes: Array<{ name: string; contractCount?: number; totalValue?: number }>;  // Top 3 incumbents
+  /** The level topPrimes were matched at (static prime DB by name): never the office itself. null when none. */
+  topPrimesScope: { level: IncumbentScope; name: string } | null;
 
   // Display flags so the UI can render chips inline with the row
   hasOSBP: boolean;                // We have an OSBP contact for this agency
@@ -1280,6 +1291,23 @@ export async function POST(request: NextRequest) {
       const totalSpending = isOfficeLevel
         ? officeOwnTotal
         : (accurateTotal > 0 ? accurateTotal : officeOwnTotal);
+      // Provenance for a saved target's Total spend: only the office's own unfiltered spend or the
+      // authoritative category total counts as the row's own total. The set-aside fallback is a floor.
+      const totalSpendingBasis: TotalSpendingBasis = isOfficeLevel
+        ? (officeTrueTotal > 0 ? 'office_own' : 'office_set_aside_floor')
+        : (accurateTotal > 0 ? 'agency_category' : 'agency_sampled');
+      // Which key topPrimes resolves at (mirrors the topPrimes IIFE below).
+      const primesSubKey = a.subAgency || a.parentAgency || a.name || '';
+      loadPrimesForKey(primesSubKey);
+      const primesKey = (primesByAgencyKey.get(primesSubKey) || []).length === 0 && a.parentAgency && a.parentAgency !== primesSubKey
+        ? a.parentAgency
+        : primesSubKey;
+      if (primesKey !== primesSubKey) loadPrimesForKey(primesKey);
+      const primesForRow = primesByAgencyKey.get(primesKey) || [];
+      const topPrimesScope = primesForRow.length === 0 ? null : {
+        level: (primesKey === a.subAgency ? 'sub_agency' : primesKey === a.parentAgency ? 'department' : 'agency') as IncumbentScope,
+        name: primesKey,
+      };
       // Set-Aside column: prefer the authoritative server figure for rollup rows;
       // fall back to the sampled number only for office rows / when the category
       // pass had no match. Never let it exceed the row's own total (a subset can't
@@ -1325,6 +1353,8 @@ export async function POST(request: NextRequest) {
 
         setAsideSpending: resolvedSetAside,
         totalSpending,
+        totalSpendingBasis,
+        totalSpendingWindow: MARKET_SPEND_WINDOW_LABEL,
         contractCount: a.contractCount || 0,
         satSpending: a.satSpending || 0,
         satContractCount: a.satContractCount || 0,
@@ -1359,16 +1389,8 @@ export async function POST(request: NextRequest) {
         // Top 3 incumbent primes for this office (fuzzy match on
         // sub-agency name first, falls back to parent). Cached per key
         // in this request scope.
-        topPrimes: (() => {
-          const subKey = a.subAgency || a.parentAgency || a.name || '';
-          loadPrimesForKey(subKey);
-          let result = primesByAgencyKey.get(subKey) || [];
-          if (result.length === 0 && a.parentAgency && a.parentAgency !== subKey) {
-            loadPrimesForKey(a.parentAgency);
-            result = primesByAgencyKey.get(a.parentAgency) || [];
-          }
-          return result;
-        })(),
+        topPrimes: primesForRow,
+        topPrimesScope,
 
         // OSBP from the stable 170-command directory (#29). Most-specific first:
         // match the contracting OFFICE/command directly (NAVFAC → Noel Rodriguez,
@@ -1472,6 +1494,8 @@ export async function POST(request: NextRequest) {
         location: '',
         setAsideSpending,
         totalSpending: amount,
+        totalSpendingBasis: 'agency_category',
+        totalSpendingWindow: MARKET_SPEND_WINDOW_LABEL,
         contractCount: 0,
         satSpending,
         satContractCount: 0,
@@ -1492,6 +1516,7 @@ export async function POST(request: NextRequest) {
         uniqueVendorCount: 0,
         smallBizPercent: lookupSmallBiz(name),
         topPrimes,
+        topPrimesScope: topPrimes.length ? { level: 'sub_agency', name } : null,
         osbp,
         hasOSBP: !!osbp,
         isSubAgency: true,
