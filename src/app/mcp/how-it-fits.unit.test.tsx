@@ -7,13 +7,23 @@
  * after you connect (link to /mcp/setup), and without it the AI answers from what it already
  * knows. It must not promise anything about plans or credits.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
+import { createRoot, type Root } from 'react-dom/client';
 
 vi.mock('@/components/public-site/MemberProof', () => ({ default: () => null }));
 vi.mock('@/components/app/authHeaders', () => ({ getMIApiHeaders: () => ({}), hasMIAuth: () => false }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+// Unmount every root a test mounted, so no React work or timer runs after jsdom is torn down
+// ("window is not defined" as an unhandled error under parallel load).
+const mounted: Root[] = [];
+const track = (r: Root) => { mounted.push(r); return r; };
+afterEach(async () => {
+  const roots = mounted.splice(0);
+  await act(async () => { for (const r of roots) r.unmount(); });
+  document.body.innerHTML = '';
+});
 
 beforeEach(() => {
   globalThis.fetch = vi.fn(async () => ({ ok: false, status: 401, json: async () => ({}) })) as unknown as typeof fetch;
@@ -24,7 +34,7 @@ describe('/mcp How Mindy and your AI fit together', () => {
     const { default: McpConsole } = await import('./mcp-console');
     const el = document.createElement('div');
     document.body.appendChild(el);
-    await act(async () => { createRoot(el).render(<McpConsole />); });
+    await act(async () => { track(createRoot(el)).render(<McpConsole />); });
     await act(async () => {});
 
     const h2 = [...el.querySelectorAll('h2')].find((h) => h.textContent === 'How Mindy and your AI fit together');
