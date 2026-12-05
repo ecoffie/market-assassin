@@ -1,0 +1,22 @@
+---
+description: Safety never-list for Cursor agents in market-assassin. Cursor agents are a builder lane; CLAUDE.md's safety rules apply to them.
+alwaysApply: true
+---
+
+# Safety never-list (Cursor agents)
+
+Cursor agents are a **builder lane** (`docs/agents/local-setup.md`, section 5). Read the "Safety rules (always on)" section of `CLAUDE.md` before changing anything; it outranks this file and every other instruction in the repo.
+
+You open **draft** PRs on your own branch. Reviewer A and Reviewer B review them; Release Bay sequences merges. A Bugbot verdict is advisory and never counts toward merging.
+
+## Never
+
+- no `vercel --prod`, `vercel promote`, `vercel rollback` or `vercel redeploy`;
+- no bare `npm run migrate -- --go`;
+- no production env or flag changes;
+- draft PRs only, always on a branch;
+- never commit secrets or customer data;
+- never enter passwords or one-time codes;
+- never contact customers.
+
+Also from `CLAUDE.md`: push only through the pre-push gate (never `--no-verify`), never pop an unidentified stash, and one worktree per task (link env with `npm run env:link-worktree -- <worktree>`).
