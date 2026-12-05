@@ -1022,12 +1022,19 @@ export default function OnboardingPage() {
 
     setSaving(true);
     try {
+      // /api/mindy/profile authenticates via requireMIAuthSession, which reads
+      // x-mi-auth-token first and falls back to Authorization: Bearer. Sending ONLY
+      // the Supabase JWT as Bearer made the route parse it as an MI token — the
+      // JWT's dots split into payload/signature, the HMAC fails, and the manual
+      // "Complete Setup" died with "Invalid two-factor session" (Eric, 2026-12-05).
+      // Mint a current MI token, then send it the same way the auto/UEI save does.
+      await ensureMIToken();
       const res = await fetch('/api/mindy/profile', {
         method: 'POST',
-        headers: {
+        headers: getMIApiHeaders(email, {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${accessToken}`,
-        },
+        }),
         body: JSON.stringify({
           email,
           businessDescription: businessDescription.trim() || null,
