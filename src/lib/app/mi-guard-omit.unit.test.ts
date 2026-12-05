@@ -71,10 +71,10 @@ describe('the shell never attaches another account\'s stored token', () => {
 
   it('loadUserProfile switching A→B: the access check for B carries B\'s token (just stored by the B sign-in)', () => {
     store.mi_beta_auth_token = tokenFor(B); // loginWithPassword(B) stored it; shell still says A
-    expect(tokensForRequest(`/api/access/check?email=${encodeURIComponent(B)}`, { 'x-user-email': B }, A).authToken).toBe(tokenFor(B));
+    expect(tokensForRequest(`/api/access/check?email=${encodeURIComponent(B)}`, {}, A).authToken).toBe(tokenFor(B));
     // …and A's leftover token is never sent on B's access check.
     store.mi_beta_auth_token = tokenFor(A);
-    expect(tokensForRequest(`/api/access/check?email=${encodeURIComponent(B)}`, { 'x-user-email': B }, A).authToken).toBeNull();
+    expect(tokensForRequest(`/api/access/check?email=${encodeURIComponent(B)}`, {}, A).authToken).toBeNull();
   });
 });
 
@@ -91,7 +91,11 @@ describe('/app source wiring', () => {
   });
 
   it('both access-check attempts name the account and carry only its tokens', () => {
-    expect(src).toMatch(/const getTwoFactorHeaders = useCallback\(\(forEmail: string\)[\s\S]{0,200}miTokensForAccount\(forEmail\);\s*const headers: Record<string, string> = \{ 'x-user-email': forEmail \};/);
+    expect(src).toMatch(/const getTwoFactorHeaders = useCallback\(\(forEmail: string\)[\s\S]{0,200}miTokensForAccount\(forEmail\);\s*const headers: Record<string, string> = \{\};/);
+    // No raw x-user-email header on the access check: a non-Latin-1 email would throw in Headers().
+    expect(src).not.toMatch(/\{ 'x-user-email': forEmail \}/);
+    // Both access-check URLs name the account via encoded ?email=.
+    expect(src.match(/\/api\/access\/check\?email=\$\{encodeURIComponent\(userEmail\)\}/g)?.length).toBeGreaterThanOrEqual(2);
     expect(src.match(/headers: getTwoFactorHeaders\(userEmail\),/g)?.length).toBe(2);
     expect(src).not.toMatch(/getTwoFactorHeaders\(\)/);
     expect(src).toMatch(/const token = miTokensForAccount\(userEmail\)\.authToken;/);

@@ -206,13 +206,15 @@ function AppDashboard() {
     if (wantsSignup) setIsSignUpMode(true);
   }, [wantsSignup]);
 
-  // The access check names its account explicitly (x-user-email) and carries only that
-  // account's tokens — never a stored token for another account (e.g. mid account switch).
+  // The access check carries only its account's tokens — never a stored token for another
+  // account (e.g. mid account switch). The account is named by the URL-encoded ?email= the
+  // caller already sends (the wrapper reads it); NOT an x-user-email header, because a raw
+  // header throws in Headers() for an email outside Latin-1 and the dashboard would not open.
   const getTwoFactorHeaders = useCallback((forEmail: string): Record<string, string> => {
     if (typeof window === 'undefined') return {};
 
     const { authToken, twoFactorToken } = miTokensForAccount(forEmail);
-    const headers: Record<string, string> = { 'x-user-email': forEmail };
+    const headers: Record<string, string> = {};
     if (authToken) headers['x-mi-auth-token'] = authToken;
     if (twoFactorToken) headers['x-mi-2fa-token'] = twoFactorToken;
     return headers;
