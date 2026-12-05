@@ -233,6 +233,15 @@ function AppDashboard() {
       ok: () => alive()
         && authGenerationRef.current === gen
         && (typeof window === 'undefined' || localStorage.getItem(MI_AUTH_TOKEN_KEY) === token),
+      // WHY the guard failed, because the three causes need different handling (Codex round 7):
+      // 'cancelled' (effect cleaned up) and 'generation' (a newer same-tab sign-in owns the UI)
+      // → do nothing; 'credential' (another tab changed the stored token) → re-resolve.
+      why: () => {
+        if (!alive()) return 'cancelled';
+        if (authGenerationRef.current !== gen) return 'generation';
+        if (typeof window !== 'undefined' && localStorage.getItem(MI_AUTH_TOKEN_KEY) !== token) return 'credential';
+        return 'ok';
+      },
     };
   }, []);
   const panelStartedAtRef = useRef<number>(Date.now());
@@ -640,7 +649,7 @@ function AppDashboard() {
     }
 
     // Someone signed in/out while this mint was in flight: never overwrite their credentials.
-    if (guard && !guard.ok()) return result('superseded');
+    if (guard && !guard.ok()) return result(guard.why() === 'credential' ? 'credential-changed' : 'superseded');
     localStorage.setItem(MI_AUTH_TOKEN_KEY, data.sessionToken);
     localStorage.setItem('mi_beta_authenticated_at', data.authenticatedAt || new Date().toISOString());
     localStorage.setItem('mi_beta_email', sessionEmail);
@@ -1318,7 +1327,10 @@ function AppDashboard() {
       // Minted, but the profile load did not establish access: it already showed its notice and
       // kept credentials. Do not finish a landing, clear anything, or start a mint retry.
       if (outcome === 'profile-incomplete') return false;
-      if (!guard.ok()) return false;
+      if (!guard.ok()) {
+        if (guard.why() === 'credential') restartResolution();
+        return false;
+      }
       const storedTokenEmail = tokenEmail(localStorage.getItem(MI_AUTH_TOKEN_KEY));
       const action = decideBootstrapFailure({ outcome, liveEmail, storedTokenEmail });
       if (action === 'clear') {
@@ -1352,7 +1364,11 @@ function AppDashboard() {
         if (loaded === 'ok') { completeSignIn(ctx); return true; }
         // The load may have rotated the token itself; that is still ours.
         guard.adopt(ownership.token);
-        if (cancelled || !guard.ok()) return false;
+        if (cancelled) return false;
+        if (!guard.ok()) {
+          if (guard.why() === 'credential') restartResolution();
+          return false;
+        }
       }
       if (liveEmail) setPendingEmail(liveEmail);
       const delay = BOOTSTRAP_RETRY_DELAYS_MS[attempt];
@@ -1364,7 +1380,13 @@ function AppDashboard() {
       if (delay !== undefined && bootstrapRetryTimerRef.current === null) {
         bootstrapRetryTimerRef.current = window.setTimeout(async () => {
           bootstrapRetryTimerRef.current = null;
-          if (cancelled || !guard.ok()) return;
+          if (cancelled) return;
+          if (!guard.ok()) {
+            // Another tab changed the token during backoff: re-resolve instead of leaving an
+            // orphaned "Retrying…" with no retry behind it.
+            if (guard.why() === 'credential') restartResolution();
+            return;
+          }
           // A fresh guard for the retry itself: it must not write or clear if a sign-in
           // lands while its mint is in flight.
           const retryGuard = captureAuthGuard(() => !cancelled);
@@ -1441,7 +1463,8 @@ function AppDashboard() {
         window.clearTimeout(bootstrapRetryTimerRef.current);
         bootstrapRetryTimerRef.current = null;
       }
-      if (restarts++ >= 1) { setIsLoading(false); return; }
+      // Past the bound: settle at the sign-in form, never an orphaned "Retrying…" or spinner.
+      if (restarts++ >= 1) { setAuthError(null); setIsLoading(false); return; }
       void resolveSession();
     };
     void resolveSession();

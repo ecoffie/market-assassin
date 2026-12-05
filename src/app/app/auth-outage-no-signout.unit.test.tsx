@@ -716,3 +716,45 @@ describe('round 6 (Codex)', () => {
     expect($('loader')).toBeNull();
   });
 });
+
+describe('round 7 (Codex) — a cross-tab token change is re-resolved, never orphaned', () => {
+  /** Another tab signs in as OTHER: shared MI storage and the shared Supabase session both change. */
+  function otherTabSignsIn() {
+    localStorage.setItem('mi_beta_auth_token', OTHER_TOKEN);
+    localStorage.setItem('mi_beta_email', OTHER);
+    localStorage.setItem('mi_beta_authenticated_at', new Date().toISOString());
+    live.email = OTHER;
+  }
+
+  it('token changes while /api/auth/mindy-session is pending → no stuck loading; resolves to the new account', async () => {
+    live.email = EMAIL;
+    let release: (r: Response) => void = () => {};
+    routes['/api/auth/mindy-session'] = () => new Promise<Response>((r) => { release = r; }) as unknown as Response;
+    await mount();
+    expect($('loader')).not.toBeNull(); // initial loading while the mint is pending
+
+    otherTabSignsIn();
+    await act(async () => { release(okMint()); }); // A's mint lands late
+    await settle();
+    expect($('loader')).toBeNull();
+    expect($('panel')).not.toBeNull();
+    expect(localStorage.getItem('mi_beta_auth_token')).toBe(OTHER_TOKEN); // A's late mint not written
+    expect(localStorage.getItem('mi_beta_email')).toBe(OTHER);
+  });
+
+  it('token changes during retry backoff → the retry re-resolves; no orphaned "Retrying…"', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    live.email = EMAIL;
+    routes['/api/auth/mindy-session'] = () => json(503, { success: false, error: 'auth_unavailable', retryable: true });
+    await mount();
+    expect(host.textContent).toContain(AUTH_UNAVAILABLE_MESSAGE);
+
+    otherTabSignsIn();
+    await act(async () => { await vi.advanceTimersByTimeAsync(5_100); });
+    await settle();
+    expect(host.textContent).not.toContain(AUTH_UNAVAILABLE_MESSAGE);
+    expect($('loader')).toBeNull();
+    expect($('panel')).not.toBeNull(); // signed in as the account the other tab stored
+    expect(localStorage.getItem('mi_beta_email')).toBe(OTHER);
+  });
+});

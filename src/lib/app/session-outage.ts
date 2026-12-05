@@ -52,6 +52,8 @@ export type BootstrapGuard = {
   /** Accept a token this flow rotated itself as still its own. */
   adopt: (token: string | null) => void;
   ok: () => boolean;
+  /** Why ok() fails: effect gone, a newer same-tab sign-in, or another tab changed the token. */
+  why: () => 'ok' | 'cancelled' | 'generation' | 'credential';
 };
 
 /** What a /app profile load did. 'superseded' = a newer sign-in/out happened; nothing was applied. */
