@@ -53,6 +53,9 @@ const PLACEHOLDER_DOMAIN = /^(acme\.[a-z]+|(your)?company\.com|[a-z]{1,2}\.(com|
 /** Test files and fixtures hold deliberate placeholder people; the EMAIL rule skips them (credential rules do not). */
 export const FIXTURE_PATH = /(\.test\.[cm]?[jt]sx?$)|(^tests\/)/;
 const ALLOW_MARKER = 'secret-scan: allow';
+/** Personal mailboxes are flagged EVERYWHERE, test files included (Reviewer A on #3011): a fixture person needs no
+ * real provider; a deliberate freemail fixture carries the allow marker. */
+export const PERSONAL_MAIL = /@(gmail|googlemail|yahoo|ymail|outlook|hotmail|live|msn|icloud|me|mac|aol|proton|protonmail|gmx|zoho)\.[a-z.]+$/i;
 
 export function emailAllowed(addr) {
   const [local, domain = ''] = addr.toLowerCase().split('@');
@@ -67,7 +70,7 @@ export function scanLine(file, line) {
   if (line.includes(ALLOW_MARKER)) return [];
   const out = [];
   for (const [name, re] of SECRET_PATTERNS) if (re.test(line)) out.push(name);
-  if (!FIXTURE_PATH.test(file)) for (const m of line.match(EMAIL) ?? []) if (!emailAllowed(m)) out.push(`email address (${m.replace(/^(.).*@/, '$1***@')})`);
+  for (const m of line.match(EMAIL) ?? []) if (PERSONAL_MAIL.test(m) || (!FIXTURE_PATH.test(file) && !emailAllowed(m))) out.push(`email address (${m.replace(/^(.).*@/, '$1***@')})`);
   return out;
 }
 
@@ -124,7 +127,9 @@ function selfTest() {
   check(scanLine('src/a.ts', 'from: hello@getmindy.ai, co: someone@army.mil, x: a@example.com').length === 0, 'allowed domains pass');
   check(scanLine('src/a.ts', 'noreply@widgets-inc.com').length === 0, 'noreply passes');
   check(scanLine('src/a.ts', 'a@x.com, b@acme.io, you@yourcompany.com').length === 0, 'placeholder domains pass');
-  check(scanLine('src/a.unit.test.ts', 'jane@' + 'gmail.com fixture').length === 0, 'test fixtures skip the email rule');
+  check(scanLine('src/a.unit.test.ts', 'jane@' + 'widgets-inc.com fixture').length === 0, 'test fixtures skip the business-email rule');
+  check(scanLine('src/a.unit.test.ts', 'jane@' + 'gmail.com fixture').length === 1, 'a personal mailbox is flagged even in tests');
+  check(scanLine('src/a.unit.test.ts', 'jane@' + 'gmail.com // secret-scan: allow').length === 0, 'a marked freemail fixture passes');
   check(scanLine('docs/notes.md', 'customer jane@' + 'gmail.com').length === 1, 'a personal email in docs is caught');
   check(scanLine('src/a.unit.test.ts', 'sk_live_' + 'abcdefghijklmnop1234').length === 1, 'credential rules still apply in tests');
   check(scanLine('src/a.ts', 'x@' + 'widgets-inc.com // secret-scan: allow').length === 0, 'the allow marker is honoured');
@@ -154,6 +159,11 @@ function selfTest() {
     g('mv', 'lib.ts', 'moved.ts');
     writeFileSync(path.join(dir, 'moved.ts'), body + 'export const k = "sk_live_' + 'abcdefghijklmnop1234";\n');
     g('add', '-A'); g('commit', '-qm', 'rename');
+    const afterRename = g('rev-parse', 'HEAD').trim();
+    writeFileSync(path.join(dir, 'copied.ts'), body + 'export const k2 = "sk_live_' + 'zyxwvutsrqponmlk9876";\n');
+    g('add', '-A'); g('commit', '-qm', 'copy');
+    check(/C\d*\t/.test(g('diff', '--name-status', '-C', '--find-copies-harder', afterRename, 'HEAD')), 'fixture really is a copy for git');
+    check(scanRange(afterRename, 'HEAD', g).some((x) => x.file === 'copied.ts' && x.what === 'stripe live key'), 'copy + edit adding a key is caught');
     check(/R\d*\t/.test(g('diff', '--name-status', '-M', base, 'HEAD')), 'fixture really is a rename for git');
     const f = scanRange(base, 'HEAD', g);
     check(f.some((x) => x.file === '.env.local' && x.what === 'secret-bearing file added'), `rename to .env.local is caught (${JSON.stringify(f)})`);
