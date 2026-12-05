@@ -392,3 +392,33 @@ describe('a failed profile-flag write during revocation makes Stripe retry (revi
     expect(await r2.json()).toMatchObject({ action: 'revoked' });
   });
 });
+
+describe('a revocation still failing after an hour of Stripe retries alerts ops (Reviewer B follow-up on #2988)', () => {
+  const aged = (e: ReturnType<typeof event>, secondsAgo: number) => ({ ...e, created: Math.floor(Date.now() / 1000) - secondsAgo });
+  const revAlerts = () => h.opsAlerts.filter((a) => a.alertKey === 'stripe_revocation_incomplete');
+
+  it('Alert Pro: a profile write still failing on a 2h-old event sends one gated ops alert and still returns 500', async () => {
+    h.profileFails = true;
+    const r = await post(aged(event('evt_ra1', 'customer.subscription.deleted', 'canceled', alertProItem, 'sub_ap'), 7200));
+    expect(r.status).toBe(500);
+    expect(revAlerts()).toHaveLength(1);
+    expect(revAlerts()[0]).toMatchObject({ dedupe: { key: 'stripe_revocation_incomplete:sub_ap' } });
+    expect(String(revAlerts()[0].html)).toContain('profile write failed');
+  });
+
+  it('FHC: a KV delete still failing on a 2h-old event sends one gated ops alert', async () => {
+    h.kvFails = true;
+    const r = await post(aged(event('evt_ra2', 'customer.subscription.deleted', 'canceled'), 7200));
+    expect(r.status).toBe(500);
+    expect(revAlerts()).toHaveLength(1);
+    expect(revAlerts()[0]).toMatchObject({ dedupe: { key: 'stripe_revocation_incomplete:sub_fhc' } });
+    expect(String(revAlerts()[0].html)).toContain('kv write failed');
+  });
+
+  it('a first-attempt failure (fresh event) does not alert: Stripe retries first', async () => {
+    h.profileFails = true;
+    const r = await post(aged(event('evt_ra3', 'customer.subscription.deleted', 'canceled'), 5));
+    expect(r.status).toBe(500);
+    expect(revAlerts()).toHaveLength(0);
+  });
+});
