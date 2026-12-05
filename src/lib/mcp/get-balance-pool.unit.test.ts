@@ -8,7 +8,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 let account: Record<string, unknown>;
 vi.mock('@/lib/mcp/credit-account', () => ({ creditAccountFor: vi.fn(async () => account) }));
 
-import { runMcpTool } from './tool-registry';
+import { runMcpTool, listMcpTools } from './tool-registry';
 
 const ctx = { userEmail: 'owner@example.com' } as Parameters<typeof runMcpTool>[2];
 
@@ -40,5 +40,31 @@ describe('get_balance', () => {
   it('an unreadable personal balance is an error, never "balance: 0" (#1975)', async () => {
     account = { personalBalance: null, payer: 'personal', pool: null, spendable: null };
     await expect(runMcpTool('get_balance', {}, ctx)).rejects.toThrow(/temporarily unavailable/);
+  });
+
+  // Customer call 2026-12-05: inside Claude nothing showed which Mindy account the connector
+  // was signed into, so a smaller-than-expected balance could not be told apart from a wrong
+  // account. get_balance now names the VERIFIED caller (ctx.userEmail) — never an arg.
+  it('names the signed-in account (the verified caller) with a reconnect hint', async () => {
+    const { result } = await runMcpTool('get_balance', { email: 'someone-else@example.com' }, ctx);
+    expect(result).toMatchObject({ balance: 75, account: 'owner@example.com' });
+    expect(String(result.account_hint)).toMatch(/disconnect and reconnect Mindy/i);
+    expect(result.account).not.toBe('someone-else@example.com'); // an arg can never pick the account
+  });
+
+  it('a pooled Team-seat member also sees which account is signed in', async () => {
+    account = {
+      personalBalance: 0, payer: 'pool', spendable: 6000,
+      pool: { poolId: 'p1', orgId: 'o1', orgName: 'Acme team', balance: 6000, monthlyCredits: 3000, seatLimit: 2 },
+    };
+    const { result } = await runMcpTool('get_balance', {}, ctx);
+    expect(result).toMatchObject({ account: 'owner@example.com', billed_to: 'team_pool' });
+    expect(String(result.account_hint)).toMatch(/disconnect and reconnect Mindy/i);
+  });
+
+  it('the tool description says it returns the signed-in account', () => {
+    const defs = listMcpTools() as Array<{ function: { name: string; description: string } }>;
+    const def = defs.find((t) => t.function.name === 'get_balance');
+    expect(def?.function.description).toMatch(/signed-in Mindy account/i);
   });
 });
