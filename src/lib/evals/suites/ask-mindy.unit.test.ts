@@ -1,0 +1,89 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { ChatTurn } from '@/lib/chat/eval/chat-client';
+
+let next: (msg: string, headers: Record<string, string>) => ChatTurn;
+const calls: Array<{ message: string; headers: Record<string, string>; history?: unknown[] }> = [];
+vi.mock('@/lib/chat/eval/chat-client', () => ({
+  askChat: vi.fn(async (o: { message: string; extraHeaders: Record<string, string>; history?: unknown[] }) => {
+    calls.push({ message: o.message, headers: o.extraHeaders, history: o.history });
+    return next(o.message, o.extraHeaders);
+  }),
+}));
+
+import { askMindySuite, allowedEvalHost } from './ask-mindy';
+import type { SuiteContext } from '../types';
+
+const usage = (config: string, o: { fallback?: boolean; model?: string } = {}) => [{
+  type: 'trace_usage',
+  planner: { provider: 'openai', model: 'gpt-4o', usage: { prompt_tokens: 1000, completion_tokens: 10 } },
+  answer: { provider: 'openai', model: o.model ?? 'gpt-4o', usage: { prompt_tokens: 2000, completion_tokens: 300 }, fallback: o.fallback ?? false },
+  notices: [`staging_model_config:${config}`],
+}];
+const turn = (over: Partial<ChatTurn> = {}): ChatTurn => ({ answer: 'x', evidence: [], actions: [], engine: 'standard', error: null, sessionId: 's', usage: [], timing: { ttft_ms: 700, total_ms: 5000 }, ...over });
+
+let spent = 0;
+const ctx = (config: string | null = 'luna-low', args: Record<string, string | undefined> = { host: 'https://p-1.vercel.app', email: 't@example.com', token: 'a.b' }): SuiteContext => ({
+  config, outDir: '/tmp', args, spentUsd: () => spent, addSpend: (u) => { spent += u; }, overBudget: () => false,
+});
+
+beforeEach(() => { calls.length = 0; spent = 0; });
+
+describe('ask-mindy model suite', () => {
+  const suite = askMindySuite();
+  const r1 = suite.cases().find((c) => c.id === 'r10:R1')!;
+  const c1 = suite.cases().find((c) => c.set === 'comp' && !c.parent)!;
+
+  it('loads R10 (blockers) and the competition prompts', () => {
+    expect(suite.cases().filter((c) => c.set === 'r10')).toHaveLength(10);
+    expect(suite.cases().filter((c) => c.set === 'r10').every((c) => c.blocker)).toBe(true);
+    expect(suite.cases().filter((c) => c.set === 'comp').length).toBeGreaterThan(30);
+  });
+
+  it('sends the config as the staging header and records cost from tokens used and TTFT', async () => {
+    next = () => turn({ usage: usage('luna-low') });
+    const o = await suite.runCase(r1, ctx());
+    expect(calls[0].headers['x-ask-mindy-staging-config']).toBe('luna-low');
+    expect(o.cost_usd).toBeGreaterThan(0);
+    expect(o.ttft_ms).toBe(700);
+    expect(spent).toBeCloseTo(o.cost_usd as number, 9);
+  });
+
+  it('a turn without the staging notice is ungraded (the config did not apply), never a pass', async () => {
+    next = () => turn({ usage: usage('current') });
+    const o = await suite.runCase(r1, ctx('luna-low'));
+    expect(o.pass).toBeNull();
+    expect(o.error).toMatch(/not honored/);
+  });
+
+  it('a fallback-answered turn fails the case', async () => {
+    next = () => turn({ usage: usage('luna-low', { fallback: true, model: 'gpt-4o-mini' }) });
+    const o = await suite.runCase(c1, ctx());
+    expect(o.pass).toBe(false);
+    expect(o.failures[0]).toMatch(/fallback gpt-4o-mini/);
+  });
+
+  it('an untraced turn has unknown cost (null), not $0', async () => {
+    next = () => turn({ usage: [] });
+    const o = await suite.runCase(r1, ctx());
+    expect(o.cost_usd).toBeNull();
+  });
+
+  it('refuses production and requires credentials', async () => {
+    expect(allowedEvalHost('https://getmindy.ai')).toBe(false);
+    expect(allowedEvalHost('https://market-assassin-abc.vercel.app')).toBe(true);
+    await expect(suite.runCase(r1, ctx('current', { host: 'https://getmindy.ai', email: 't@example.com', token: 'a.b' }))).rejects.toThrow(/preview or localhost/);
+    await expect(suite.runCase(r1, ctx('current', {}))).rejects.toThrow(/needs --host/);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('a competition follow-up runs in its parent conversation, and is ungraded without the parent', async () => {
+    const child = suite.cases().find((c) => c.parent)!;
+    const orphan = await askMindySuite().runCase(child, ctx());
+    expect(orphan.pass).toBeNull();
+    const parent = suite.cases().find((c) => c.id === child.parent)!;
+    next = (msg) => turn({ answer: `answer to ${msg.slice(0, 10)}`, usage: usage('luna-low') });
+    await suite.runCase(parent, ctx());
+    await suite.runCase(child, ctx());
+    expect(calls.at(-1)!.history).toHaveLength(2);
+  });
+});

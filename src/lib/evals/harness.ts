@@ -1,0 +1,164 @@
+/**
+ * Shared eval harness core (#2970): run a suite (k-of-n), summarize it, record a baseline, compare against one.
+ * Pure apart from calling the suite; file I/O lives in scripts/eval/run.mts.
+ *
+ * Compare rule: a case that passed in the baseline and now fails, errors, is ungraded or is missing is a regression.
+ * A regression on a BLOCKER case makes `--compare` exit non-zero; other regressions are reported (and fail under
+ * `--strict`, which model-config comparisons use: #2970's "no regression on any scenario").
+ */
+import type { Baseline, CaseOutcome, CaseResult, EvalCase, Suite, SuiteContext, SuiteRun } from './types';
+
+export async function runSuite<C extends EvalCase>(
+  suite: Suite<C>,
+  ctx: SuiteContext,
+  opts: { runs?: number; only?: ReadonlySet<string> | null; sha?: string | null; now?: () => Date } = {},
+): Promise<SuiteRun> {
+  const runs = Math.max(1, opts.runs ?? suite.defaultRuns ?? (suite.kind === 'model' ? 3 : 1));
+  const results: CaseResult[] = [];
+  let stopped: string | null = null;
+  for (const c of suite.cases()) {
+    if (c.retired) continue;
+    if (opts.only && !opts.only.has(c.id)) continue;
+    const outs: CaseOutcome[] = [];
+    for (let i = 0; i < runs; i++) {
+      if (ctx.overBudget()) { stopped = `budget reached ($${ctx.spentUsd().toFixed(4)}) before ${c.id} run ${i + 1}`; break; }
+      try {
+        outs.push(await suite.runCase(c, ctx));
+      } catch (e) {
+        outs.push({ id: c.id, pass: null, failures: [], error: e instanceof Error ? e.message : String(e) });
+      }
+    }
+    if (outs.length) results.push(aggregate(c, outs, runs));
+    if (stopped) break;
+  }
+  return { suite: suite.name, kind: suite.kind, config: ctx.config, sha: opts.sha ?? null, at: (opts.now?.() ?? new Date()).toISOString(), runs_per_case: runs, results, stopped };
+}
+
+/** k-of-n with k = n: a case passes only when every run passed; any error or ungraded run makes it not a pass. */
+export function aggregate(c: EvalCase, outs: CaseOutcome[], plannedRuns: number): CaseResult {
+  const passes = outs.filter((o) => o.pass === true).length;
+  const anyFail = outs.some((o) => o.pass === false);
+  const complete = outs.length === plannedRuns;
+  const pass: boolean | null = anyFail ? false : complete && passes === plannedRuns ? true : null;
+  const nums = (pick: (o: CaseOutcome) => number | null | undefined) => outs.map(pick).filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+  const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+  const scores = nums((o) => o.score);
+  const costs = nums((o) => o.cost_usd);
+  const worst = outs.find((o) => o.pass === false) ?? outs.find((o) => o.error) ?? outs[0];
+  return {
+    id: c.id, blocker: !!c.blocker, held_out: !!c.held_out, runs: outs.length, passes, pass,
+    // The worst run's score: k-of-n is conservative.
+    ...(scores.length ? { score: Math.min(...scores) } : {}),
+    ...(typeof worst.max === 'number' ? { max: worst.max } : {}),
+    ...(worst.axes ? { axes: worst.axes } : {}),
+    failures: [...new Set(outs.flatMap((o) => o.failures))],
+    cost_usd: costs.length ? Number((mean(costs) as number).toFixed(6)) : null,
+    ttft_ms: mean(nums((o) => o.ttft_ms)),
+    latency_ms: mean(nums((o) => o.latency_ms)),
+    error: outs.find((o) => o.error)?.error ?? null,
+  };
+}
+
+const quantile = (xs: number[], q: number): number | null => {
+  if (!xs.length) return null;
+  const s = [...xs].sort((a, b) => a - b);
+  return s[Math.min(s.length - 1, Math.max(0, Math.ceil(q * s.length) - 1))];
+};
+
+export interface RunSummary {
+  suite: string;
+  config: string | null;
+  cases: number;
+  passed: number;
+  failed: number;
+  ungraded: number;
+  pass_rate: number | null;
+  held_out: { cases: number; passed: number };
+  blockers: { cases: number; passed: number };
+  cost: { total_usd: number | null; per_case_usd: number | null; unmeasured: number };
+  ttft_ms: { p50: number | null; p95: number | null };
+  axes: Record<string, { passed: number; total: number }>;
+}
+
+export function summarize(run: SuiteRun): RunSummary {
+  const r = run.results;
+  const costs = r.map((x) => x.cost_usd).filter((v): v is number => typeof v === 'number');
+  const total = costs.length ? costs.reduce((a, b) => a + b, 0) : null;
+  const axes: RunSummary['axes'] = {};
+  for (const x of r) for (const [k, v] of Object.entries(x.axes ?? {})) { axes[k] ??= { passed: 0, total: 0 }; axes[k].total++; if (v) axes[k].passed++; }
+  const passed = r.filter((x) => x.pass === true).length;
+  return {
+    suite: run.suite, config: run.config, cases: r.length, passed,
+    failed: r.filter((x) => x.pass === false).length, ungraded: r.filter((x) => x.pass === null).length,
+    pass_rate: r.length ? Number(((100 * passed) / r.length).toFixed(1)) : null,
+    held_out: { cases: r.filter((x) => x.held_out).length, passed: r.filter((x) => x.held_out && x.pass === true).length },
+    blockers: { cases: r.filter((x) => x.blocker).length, passed: r.filter((x) => x.blocker && x.pass === true).length },
+    cost: { total_usd: total === null ? null : Number(total.toFixed(4)), per_case_usd: total === null || !costs.length ? null : Number((total / costs.length).toFixed(5)), unmeasured: r.length - costs.length },
+    ttft_ms: { p50: quantile(r.map((x) => x.ttft_ms).filter((v): v is number => typeof v === 'number'), 0.5), p95: quantile(r.map((x) => x.ttft_ms).filter((v): v is number => typeof v === 'number'), 0.95) },
+    axes,
+  };
+}
+
+export function toBaseline(run: SuiteRun): Baseline {
+  const cases: Baseline['cases'] = {};
+  for (const x of run.results) cases[x.id] = { pass: x.pass, ...(typeof x.score === 'number' ? { score: x.score } : {}), blocker: x.blocker, held_out: x.held_out };
+  return { suite: run.suite, config: run.config, sha: run.sha, recorded_at: run.at, runs_per_case: run.runs_per_case, cases };
+}
+
+export interface Regression { id: string; blocker: boolean; before: string; after: string }
+export interface Comparison {
+  regressions: Regression[];
+  improvements: string[];
+  /** Cases in the run that the baseline does not have (new gold cases): reported, never a regression. */
+  added: string[];
+  blockerRegressions: number;
+  table: string;
+}
+
+const label = (pass: boolean | null | undefined, score?: number) => (pass === undefined ? 'missing' : pass === null ? 'ungraded' : pass ? 'pass' : 'fail') + (typeof score === 'number' ? ` (${score})` : '');
+
+/**
+ * Compare a run with a baseline. `only` limits the comparison to the cases that were asked for (a partial run is not
+ * a mass regression of the cases it skipped).
+ */
+export function compareToBaseline(base: Baseline, run: SuiteRun, opts: { only?: ReadonlySet<string> | null } = {}): Comparison {
+  const byId = new Map(run.results.map((x) => [x.id, x]));
+  const regressions: Regression[] = [];
+  const improvements: string[] = [];
+  const rows: string[] = [];
+  for (const [id, b] of Object.entries(base.cases)) {
+    if (opts.only && !opts.only.has(id)) continue;
+    const a = byId.get(id);
+    const blocker = a?.blocker ?? b.blocker;
+    const before = label(b.pass, b.score), after = label(a?.pass, a?.score);
+    let change = 'same';
+    const worse = b.pass === true
+      ? a?.pass !== true || (typeof b.score === 'number' && typeof a?.score === 'number' && a.score < b.score)
+      : typeof b.score === 'number' && typeof a?.score === 'number' && a.score < b.score;
+    if (worse) { change = 'REGRESSED'; regressions.push({ id, blocker, before, after }); }
+    else if (a?.pass === true && b.pass !== true) { change = 'improved'; improvements.push(id); }
+    else if (typeof b.score === 'number' && typeof a?.score === 'number' && a.score > b.score) { change = 'improved'; improvements.push(id); }
+    rows.push(`| ${id}${blocker ? ' (blocker)' : ''} | ${before} | ${after} | ${change} |`);
+  }
+  const added = run.results.filter((x) => !(x.id in base.cases)).map((x) => x.id);
+  for (const id of added) rows.push(`| ${id} | new | ${label(byId.get(id)?.pass)} | added |`);
+  const table = ['| Case | Baseline | Now | Change |', '|---|---|---|---|', ...rows].join('\n');
+  return { regressions, improvements, added, blockerRegressions: regressions.filter((r) => r.blocker).length, table };
+}
+
+/** Exit code for `--compare`: 1 on a blocker regression; under strict, on any regression. */
+export function compareExitCode(c: Comparison, strict: boolean): 0 | 1 {
+  return c.blockerRegressions > 0 || (strict && c.regressions.length > 0) ? 1 : 0;
+}
+
+const fmt = (v: number | null, unit = '') => (v === null ? '–' : `${v}${unit}`);
+
+export function summaryMarkdown(s: RunSummary): string {
+  const axes = Object.entries(s.axes).map(([k, v]) => `${k} ${v.passed}/${v.total}`).join(' · ');
+  return [
+    `**${s.suite}**${s.config ? ` · config \`${s.config}\`` : ''}: ${s.passed}/${s.cases} pass${s.pass_rate !== null ? ` (${s.pass_rate}%)` : ''}, ${s.failed} fail, ${s.ungraded} ungraded`,
+    `blockers ${s.blockers.passed}/${s.blockers.cases} · held-out ${s.held_out.passed}/${s.held_out.cases}`,
+    `cost/case ${s.cost.per_case_usd === null ? '–' : `$${s.cost.per_case_usd}`}${s.cost.unmeasured ? ` (${s.cost.unmeasured} unmeasured)` : ''} · TTFT p50/p95 ${fmt(s.ttft_ms.p50, ' ms')} / ${fmt(s.ttft_ms.p95, ' ms')}`,
+    ...(axes ? [`axes: ${axes}`] : []),
+  ].join('\n');
+}
