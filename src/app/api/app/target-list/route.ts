@@ -522,7 +522,7 @@ export async function POST(request: NextRequest) {
     open_opp_count: num(body.open_opp_count),
     upcoming_event_count: num(body.upcoming_event_count),
 
-    // Total spend (NULL unless the office's own total + its window; never num()'s 0) and
+    // Total spend + window + server-derived scope (all or nothing; never num()'s 0) and
     // incumbents (validated, capped at MAX_TARGET_INCUMBENTS).
     ...parseTargetSpendFields(body),
 

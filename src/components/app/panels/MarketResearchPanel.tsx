@@ -18,7 +18,7 @@ import { useToast } from '../Toast';
 import ContractorLink from '../contractors/ContractorLink';
 import { NaicsAutocompleteInput } from '../../codes/NaicsAutocompleteInput';
 import StartTrackingModal, { type TriageAgencyCard } from './triage/StartTrackingModal';
-import { targetSnapshotFromRow, type TotalSpendingBasis, type IncumbentScope } from '@/lib/target-list/spend-incumbents';
+import { targetSnapshotFromRow, type TotalSpendingBasis, type IncumbentScope, type SpendScope } from '@/lib/target-list/spend-incumbents';
 import { EntryAccessibilityCard } from './EntryAccessibilityCard';
 import { buildSaveResearchProfilePayload } from './market-research-profile-payload';
 import { compareTopSpendingDesc, pickTopSpending, smallBusinessMix, type SmallBusinessMix } from './market-research-top-spending';
@@ -4322,6 +4322,9 @@ export function AgencyTable({
   });
   const [cached, setCached] = useState(false);
   const [freeTierLimited, setFreeTierLimited] = useState(false);
+  // What the TMR category totals were measured for (server-derived spend_scope). Saved with a
+  // target's Total spend; null = unknown → the total is not saved.
+  const [spendScope, setSpendScope] = useState<SpendScope | null>(null);
   const [showAll, setShowAll] = useState(false);
   // Slice 1.5D — drawer for office detail. Holds the row currently
   // being inspected. Null = drawer closed. Persists between sort/lens
@@ -4459,6 +4462,7 @@ export function AgencyTable({
         setFetchStatus('ok');
         setCached(!!data.cached);
         setFreeTierLimited(!!data.free_tier_limited);
+        setSpendScope(data.spend_scope && typeof data.spend_scope.label === 'string' ? data.spend_scope : null);
         // Bubble the full row set to the parent for chart rendering.
         // Done inside the success branch so we never send the parent
         // a stale array during an error retry.
@@ -4595,7 +4599,7 @@ export function AgencyTable({
           open_opp_count: row.openOppCount,
           upcoming_event_count: row.upcomingEventCount,
           // Total spend (own total only, else null) + incumbents with their match scope.
-          ...targetSnapshotFromRow(row),
+          ...targetSnapshotFromRow(row, spendScope),
           // Provenance — the active search filters that surfaced this
           // office. naicsCode/pscCode are AgencyTable props. Lets My
           // Target List show "surfaced from PSC D316" (roadmap Slice 5b).
@@ -4667,7 +4671,7 @@ export function AgencyTable({
   // closure of useCallback's stale-deps lint. Adding to deps later if
   // the linter complains.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [email, savedTargets, showAgencyToast, naicsCode, pscCode]);
+  }, [email, savedTargets, showAgencyToast, naicsCode, pscCode, spendScope]);
 
   // Slice 3B — remove from my target list. Used by the drawer Remove
   // button AND by the Undo action on the success toast.
@@ -5347,6 +5351,7 @@ export function AgencyTable({
         email={email}
         naicsCode={naicsCode}
         agencies={triageCandidates}
+        spendScope={spendScope}
         onAction={handleTriageAction}
       />
     </section>

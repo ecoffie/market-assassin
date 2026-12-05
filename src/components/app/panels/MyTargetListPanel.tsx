@@ -51,6 +51,7 @@ interface TargetRow {
   // Saved when tracked (2026-12-05). NULL = unknown / saved before the columns existed — never $0.
   total_spending?: number | null;
   total_spending_window?: string | null;
+  total_spending_scope?: string | null;
   incumbents?: Array<TargetIncumbent | string> | null;
   added_at: string;
   updated_at: string;
@@ -693,6 +694,7 @@ export default function MyTargetListPanel({
                       <TargetSpendIncumbents
                         totalSpending={t.total_spending == null ? null : Number(t.total_spending)}
                         totalSpendingWindow={t.total_spending_window}
+                        totalSpendingScope={t.total_spending_scope}
                         incumbents={t.incumbents}
                       />
 

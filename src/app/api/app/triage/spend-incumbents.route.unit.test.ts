@@ -40,15 +40,15 @@ beforeEach(() => { state.inserts = []; state.columnsMissing = false; });
 describe('POST /api/app/triage action=track — total spend + incumbents', () => {
   it('persists total_spending, its window and the incumbents', async () => {
     const res = await POST(req({
-      total_spending: 41_800_000, total_spending_window: 'FY2023–2025 (3 fiscal years)',
+      total_spending: 41_800_000, total_spending_window: 'FY2023–2025 (3 fiscal years)', total_spending_scope: 'NAICS 237990',
       incumbents: [{ name: 'Fluor Corp', scope: 'sub_agency', scope_name: 'Department of the Army' }],
     }));
     expect((await res.json()).success).toBe(true);
     expect(state.inserts[0]).toMatchObject({
       total_spending: 41_800_000,
       total_spending_window: 'FY2023–2025 (3 fiscal years)',
+      total_spending_scope: 'NAICS 237990',
       incumbents: [{ name: 'Fluor Corp', scope: 'sub_agency', scope_name: 'Department of the Army' }],
-      source_naics: '237990, 541330',
     });
   });
 
@@ -56,18 +56,20 @@ describe('POST /api/app/triage action=track — total spend + incumbents', () =>
     await POST(req({ total_spending: null, total_spending_window: null, incumbents: null }));
     expect(state.inserts[0].total_spending).toBeNull();
     expect(state.inserts[0].total_spending_window).toBeNull();
+    expect(state.inserts[0].total_spending_scope).toBeNull();
     expect(state.inserts[0].incumbents).toBeNull();
   });
 
   it('still tracks when the columns are missing: retries without them', async () => {
     state.columnsMissing = true;
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const res = await POST(req({ total_spending: 5_000_000, total_spending_window: 'FY2023–2025 (3 fiscal years)', incumbents: ['Bechtel'] }));
+    const res = await POST(req({ total_spending: 5_000_000, total_spending_window: 'FY2023–2025 (3 fiscal years)', total_spending_scope: 'NAICS 237990', incumbents: ['Bechtel'] }));
     const json = await res.json();
     expect(json.success).toBe(true);
     expect(state.inserts).toHaveLength(2);
     expect('total_spending' in state.inserts[1]).toBe(false);
     expect('incumbents' in state.inserts[1]).toBe(false);
+    expect('total_spending_scope' in state.inserts[1]).toBe(false);
     expect(state.inserts[1].office_name).toBe('W912PL');
     warn.mockRestore();
   });

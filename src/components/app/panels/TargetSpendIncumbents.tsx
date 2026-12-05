@@ -12,6 +12,8 @@ const SHOWN_INCUMBENTS = 3;
 export interface TargetSpendIncumbentsProps {
   totalSpending: number | null | undefined;
   totalSpendingWindow: string | null | undefined;
+  /** What the total was measured for, e.g. "NAICS 484230". A total without it is not shown. */
+  totalSpendingScope: string | null | undefined;
   incumbents: Array<TargetIncumbent | string> | null | undefined;
 }
 
@@ -19,8 +21,9 @@ function incumbentName(i: TargetIncumbent | string): string {
   return typeof i === 'string' ? i : i?.name || '';
 }
 
-export default function TargetSpendIncumbents({ totalSpending, totalSpendingWindow, incumbents }: TargetSpendIncumbentsProps) {
-  const hasTotal = typeof totalSpending === 'number' && Number.isFinite(totalSpending) && totalSpending > 0 && !!totalSpendingWindow;
+export default function TargetSpendIncumbents({ totalSpending, totalSpendingWindow, totalSpendingScope, incumbents }: TargetSpendIncumbentsProps) {
+  const hasTotal = typeof totalSpending === 'number' && Number.isFinite(totalSpending) && totalSpending > 0
+    && !!totalSpendingWindow && !!totalSpendingScope;
   const list = Array.isArray(incumbents)
     ? incumbents.slice(0, MAX_TARGET_INCUMBENTS).filter((i) => incumbentName(i).trim())
     : [];
@@ -36,8 +39,8 @@ export default function TargetSpendIncumbents({ totalSpending, totalSpendingWind
       {hasTotal && (
         <div data-testid="target-total-spend">
           <span className="font-semibold text-muted">Total spend:</span>{' '}
-          <span className="text-ink-soft">{formatReportedAmount(totalSpending as number)}</span>{' '}
-          <span>({totalSpendingWindow})</span>
+          <span className="text-ink-soft">{formatReportedAmount(totalSpending as number)}</span>
+          <span>{` · ${totalSpendingWindow} · ${totalSpendingScope}`}</span>
         </div>
       )}
       {list.length > 0 && (

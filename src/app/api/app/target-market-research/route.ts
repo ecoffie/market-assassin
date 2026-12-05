@@ -69,7 +69,7 @@ import { normalizeAgencyKey } from '@/lib/gov-contacts/agency-key';
 import { observeProGateIdentity } from '@/lib/auth-observability';
 import { shadowEntitlement } from '@/lib/entitlements/shadow';
 import { parseCategoryPass, resolveTmrSetAside } from '@/lib/market/tmr-set-aside';
-import type { TotalSpendingBasis, IncumbentScope } from '@/lib/target-list/spend-incumbents';
+import { buildSpendScope, type TotalSpendingBasis, type IncumbentScope } from '@/lib/target-list/spend-incumbents';
 
 const FREE_TIER_ROW_LIMIT = 10;
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -250,8 +250,9 @@ interface TargetMarketResearchRow {
   setAsideSpending: number | null;
   totalSpending: number;           // ALL contracts (no set-aside filter)
   /**
-   * How totalSpending was measured. Only 'office_own' / 'agency_category' are this row's OWN total;
-   * My Target List saves totalSpending only for those (src/lib/target-list/spend-incumbents.ts).
+   * How totalSpending was measured. Only 'agency_category' (the authoritative spending_by_category
+   * total) is complete; office rows are always 'office_sampled' (find-agencies caps award pagination).
+   * My Target List saves totalSpending only for 'agency_category' (src/lib/target-list/spend-incumbents.ts).
    * metric_top_total is NOT the row's own total on office rows (it is the sub-agency category total).
    */
   totalSpendingBasis: TotalSpendingBasis;
@@ -462,6 +463,7 @@ export async function POST(request: NextRequest) {
     // dimension reaching find-agencies but not spending_by_category because each
     // call hand-assembled its own filter. To add a filter dimension: add it here,
     // then thread it into both the find-agencies body AND the category filter.
+    const spendScope = buildSpendScope({ marketFilter, naics, states: normStates, excludeDOD: !!excludeDOD });
     const marketScope = {
       naics,
       psc,
@@ -527,7 +529,10 @@ export async function POST(request: NextRequest) {
     // sv12 = "Exclude DoD" now filters the category roster + department total and is
     // part of the key (|xdod); sv11 rows were shared between Exclude-DoD and
     // unrestricted searches, so either could serve the other's market for 24h.
-    const SPEND_SCHEMA_VERSION = 'sv12';
+    // sv13 = rows now carry totalSpendingBasis / totalSpendingWindow / topPrimesScope and the response
+    // carries spend_scope (My Target List saves Total spend only from an 'agency_category' row, with its
+    // window + scope). sv12 rows lack the basis, so they would save every total as unknown for 24h.
+    const SPEND_SCHEMA_VERSION = 'sv13';
     // Stable cache token. KEYWORD searches key on the normalized phrase — the
     // derived NAICS coverage set can drift run-to-run (keywordCoverage re-queries
     // live), so keying on it would miss every repeat and recompute different
@@ -598,6 +603,7 @@ export async function POST(request: NextRequest) {
             // Reconciled figure stashed in source_versions; fall back to total_spending.
             relevant_spending: cacheRow.source_versions?.relevant_spending || cacheRow.total_spending || 0,
             spend_window_label: MARKET_SPEND_WINDOW_LABEL,
+            spend_scope: spendScope,
             sat_summary: cacheRow.sat_summary,
             // #59 lesson banner survives the cache hit (persisted on write below).
             keyword_coverage: cacheRow.source_versions?.keyword_coverage || null,
@@ -1291,10 +1297,12 @@ export async function POST(request: NextRequest) {
       const totalSpending = isOfficeLevel
         ? officeOwnTotal
         : (accurateTotal > 0 ? accurateTotal : officeOwnTotal);
-      // Provenance for a saved target's Total spend: only the office's own unfiltered spend or the
-      // authoritative category total counts as the row's own total. The set-aside fallback is a floor.
+      // Provenance for a saved target's Total spend. An office row's figure comes from find-agencies'
+      // award SAMPLE (pagination is capped, and officeOwnTotal may take the set-aside sample), so it is
+      // never a complete office total: 'office_sampled', never saved. Only the authoritative
+      // spending_by_category total of a rollup row is 'agency_category' (Codex review, 2026-12-05).
       const totalSpendingBasis: TotalSpendingBasis = isOfficeLevel
-        ? (officeTrueTotal > 0 ? 'office_own' : 'office_set_aside_floor')
+        ? 'office_sampled'
         : (accurateTotal > 0 ? 'agency_category' : 'agency_sampled');
       // Which key topPrimes resolves at (mirrors the topPrimes IIFE below).
       const primesSubKey = a.subAgency || a.parentAgency || a.name || '';
@@ -1695,6 +1703,9 @@ export async function POST(request: NextRequest) {
       // mark "Relevant spending" as approximate rather than present it as exact.
       spending_is_partial: spendingIsPartial,
       spend_window_label: MARKET_SPEND_WINDOW_LABEL,
+      // What the authoritative category totals (Relevant spending, rollup rows' Total $) were measured
+      // for — the scope a saved target's total_spending is stored with. Server-derived, never form input.
+      spend_scope: spendScope,
       sat_summary: findData.satSummary,
       // KEYWORD-FIRST coverage (#59) — when researched by keyword, tell the UI the
       // full market: "drones = $245M across 70+ codes; we covered 90%". Lets the

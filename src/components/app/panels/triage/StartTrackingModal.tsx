@@ -71,6 +71,8 @@ interface StartTrackingModalProps {
   naicsCode: string;
   /** Sorted-by-active-lens, pre-filtered list of candidate offices to triage. */
   agencies: TriageAgencyCard[];
+  /** The response's server-derived spend_scope; saved with a target's Total spend (null = not saved). */
+  spendScope?: { label?: string | null } | null;
   /** Fires after each successful action so parent can refresh its own state. */
   onAction?: (action: 'track' | 'defer' | 'skip', officeName: string) => void;
 }
@@ -96,6 +98,7 @@ export default function StartTrackingModal({
   email,
   naicsCode,
   agencies,
+  spendScope = null,
   onAction,
 }: StartTrackingModalProps) {
   const [index, setIndex] = useState(0);
@@ -147,7 +150,7 @@ export default function StartTrackingModal({
             open_opp_count: current.openOppCount || 0,
             upcoming_event_count: current.upcomingEventCount || 0,
             // Total spend (own total only, else null) + incumbents with their match scope.
-            ...targetSnapshotFromRow(current),
+            ...targetSnapshotFromRow(current, spendScope),
           } : undefined,
         }),
       });
@@ -178,7 +181,7 @@ export default function StartTrackingModal({
     } finally {
       setSubmitting(null);
     }
-  }, [current, email, naicsCode, submitting, trackedCount, showCelebration, onAction]);
+  }, [current, email, naicsCode, submitting, trackedCount, showCelebration, onAction, spendScope]);
 
   // Keyboard shortcuts: 1 track, 2 defer, 3 skip, Esc close
   useEffect(() => {

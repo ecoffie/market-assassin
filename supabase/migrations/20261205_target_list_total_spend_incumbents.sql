@@ -1,17 +1,22 @@
--- My Target List: save TOTAL SPEND and INCUMBENTS on a tracked office (2026-12-05).
+-- My Target List: save TOTAL SPEND and INCUMBENTS on a tracked target (2026-12-05).
 --
 -- The Start Tracking modal and the agency drawer's "+ Add" both show a Total Spend figure and an
 -- Incumbents line, but user_target_list had no columns for them, so they were dropped at save time.
 --
--- total_spending         The office's (or agency rollup row's) OWN total contract obligations, in
---                        dollars. NULL = unknown. Never 0-for-unknown and never the department total:
---                        on office rows of /api/app/target-market-research, metric_top_total is the
---                        sub-agency/department category total (the "$22.5B on every Army office" bug),
---                        so it is never saved. Only totalSpending with an own-total basis is saved
---                        (src/lib/target-list/spend-incumbents.ts).
+-- total_spending         An AUTHORITATIVE total contract obligation figure, in dollars, or NULL.
+--                        Saved only for an agency/sub-agency rollup row whose total is the
+--                        spending_by_category aggregate (basis 'agency_category'). OFFICE rows always
+--                        save NULL: their figure comes from find-agencies' award sample (capped
+--                        pagination), so it is not a complete office total, and their metric_top_total
+--                        is the sub-agency/department total (the "$22.5B on every Army office" bug).
+--                        NULL = unknown; never 0-for-unknown (src/lib/target-list/spend-incumbents.ts).
 -- total_spending_window  The window total_spending was measured over, e.g. 'FY2023–2025 (3 fiscal
---                        years)' (MARKET_SPEND_WINDOW_LABEL). NULL exactly when total_spending is NULL.
---                        The codes it was measured for are source_naics / source_psc on the same row.
+--                        years)' (MARKET_SPEND_WINDOW_LABEL).
+-- total_spending_scope   What total_spending was measured for, server-derived by the Market Research
+--                        route from the resolved market filter (never from form input), e.g.
+--                        'NAICS 484230' or 'keyword "trucking"', plus any state / Exclude-DoD narrowing.
+--                        At most 120 characters (API-enforced).
+--                        The three total_spending* columns are all set or all NULL.
 -- incumbents             JSON array of {name, uei?, scope?, scope_name?}, at most 10 entries (enforced
 --                        by the API, MAX_TARGET_INCUMBENTS). These are the largest primes matched by name
 --                        at the SUB-AGENCY (or parent department), not at the office and not NAICS-scoped;
@@ -32,12 +37,15 @@ SET LOCAL lock_timeout = '5s';
 ALTER TABLE user_target_list
   ADD COLUMN IF NOT EXISTS total_spending NUMERIC NULL,
   ADD COLUMN IF NOT EXISTS total_spending_window TEXT NULL,
+  ADD COLUMN IF NOT EXISTS total_spending_scope TEXT NULL,
   ADD COLUMN IF NOT EXISTS incumbents JSONB NULL;
 
 COMMENT ON COLUMN user_target_list.total_spending IS
-  'Own total obligations of the tracked office/agency at save time, in dollars. NULL = unknown (never 0, never the department total). Window in total_spending_window; codes in source_naics/source_psc.';
+  'Authoritative (spending_by_category) total obligations of a tracked agency rollup at save time, in dollars. NULL = unknown or an office row (office figures are sampled). Never 0-for-unknown, never the department total for an office.';
 COMMENT ON COLUMN user_target_list.total_spending_window IS
   'Spend window total_spending was measured over (MARKET_SPEND_WINDOW_LABEL). NULL when total_spending is NULL.';
+COMMENT ON COLUMN user_target_list.total_spending_scope IS
+  'Server-derived scope total_spending was measured for (e.g. NAICS 484230, keyword "trucking"), max 120 chars. NULL when total_spending is NULL.';
 COMMENT ON COLUMN user_target_list.incumbents IS
   'JSON array, max 10 (API-enforced): {name, uei?, scope?, scope_name?}. Largest primes matched at the sub-agency/department by name, not office- or NAICS-specific. NULL = none saved.';
 

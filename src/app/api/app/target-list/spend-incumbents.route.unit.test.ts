@@ -43,11 +43,12 @@ beforeEach(() => { state.inserts = []; state.columnsMissing = false; });
 
 describe('POST /api/app/target-list — total spend + incumbents', () => {
   it('persists total_spending, its window and the incumbents', async () => {
-    const res = await POST(req({ total_spending: 250_000_000, total_spending_window: 'FY2023–2025 (3 fiscal years)', incumbents: ['Booz Allen', { name: 'SAIC', uei: 'ABC123DEF456' }] }));
+    const res = await POST(req({ total_spending: 250_000_000, total_spending_window: 'FY2023–2025 (3 fiscal years)', total_spending_scope: 'keyword "telehealth"', incumbents: ['Booz Allen', { name: 'SAIC', uei: 'ABC123DEF456' }] }));
     expect((await res.json()).success).toBe(true);
     expect(state.inserts[0]).toMatchObject({
       total_spending: 250_000_000,
       total_spending_window: 'FY2023–2025 (3 fiscal years)',
+      total_spending_scope: 'keyword "telehealth"',
       incumbents: [{ name: 'Booz Allen' }, { name: 'SAIC', uei: 'ABC123DEF456' }],
     });
   });
@@ -59,6 +60,7 @@ describe('POST /api/app/target-list — total spend + incumbents', () => {
     for (const ins of state.inserts) {
       expect(ins.total_spending).toBeNull();
       expect(ins.total_spending_window).toBeNull();
+      expect(ins.total_spending_scope).toBeNull();
       expect(ins.incumbents).toBeNull();
     }
   });
@@ -71,10 +73,10 @@ describe('POST /api/app/target-list — total spend + incumbents', () => {
   it('still saves when the columns are missing: retries without them', async () => {
     state.columnsMissing = true;
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const res = await POST(req({ total_spending: 1_000_000, total_spending_window: 'FY2023–2025 (3 fiscal years)', incumbents: ['Leidos'] }));
+    const res = await POST(req({ total_spending: 1_000_000, total_spending_window: 'FY2023–2025 (3 fiscal years)', total_spending_scope: 'NAICS 541512', incumbents: ['Leidos'] }));
     expect((await res.json()).success).toBe(true);
     expect(state.inserts).toHaveLength(2);
-    expect(Object.keys(state.inserts[1]).some((k) => ['total_spending', 'total_spending_window', 'incumbents'].includes(k))).toBe(false);
+    expect(Object.keys(state.inserts[1]).some((k) => ['total_spending', 'total_spending_window', 'total_spending_scope', 'incumbents'].includes(k))).toBe(false);
     warn.mockRestore();
   });
 });

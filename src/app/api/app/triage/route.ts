@@ -201,9 +201,8 @@ export async function POST(request: NextRequest) {
       pain_point_count: Number(payload.pain_point_count || 0),
       open_opp_count: Number(payload.open_opp_count || 0),
       upcoming_event_count: Number(payload.upcoming_event_count || 0),
-      // The NAICS the triaged spend was measured for (provenance for total_spending).
-      source_naics: naicsCodes.join(', '),
-      // Total spend (NULL unless the office's own total + its window) and incumbents (capped).
+      // Total spend + window + server-derived scope (all or nothing; NULL unless an authoritative
+      // agency_category total) and incumbents (capped).
       ...parseTargetSpendFields(payload),
     };
 
