@@ -13,6 +13,17 @@ import { MindyLogo } from '@/components/mindy/MindyLogo';
 import { getSupabase } from '@/lib/supabase/client';
 import { useAppTracker } from '@/components/app/track';
 import { getMIApiHeaders, authedFetch } from '@/components/app/authHeaders';
+
+// Every request on this page sets up the SIGNED-IN account. Coach Mode's
+// x-active-workspace must never redirect a read or write to a client (Codex
+// review of #3010): it split one completion across two accounts.
+const accountFetch = (url: string, email: string, init: RequestInit = {}) =>
+  authedFetch(url, email, init, { accountScoped: true });
+const accountHeaders = (email?: string | null, init?: HeadersInit) => {
+  const h = getMIApiHeaders(email, init);
+  h.delete('x-active-workspace');
+  return h;
+};
 import { sanitizeKeywords } from '@/lib/market/keyword-sanitize';
 import { NaicsAutocompleteInput } from '@/components/codes/NaicsAutocompleteInput';
 import { NaicsCodeRoles } from '@/components/app/NaicsCodeRoles';
@@ -431,7 +442,7 @@ export default function OnboardingPage() {
       try {
         const res = await fetch(
           `/api/alerts/preferences?email=${encodeURIComponent(userEmail)}`,
-          { headers: getMIApiHeaders(userEmail, token ? { Authorization: `Bearer ${token}` } : undefined) }
+          { headers: accountHeaders(userEmail, token ? { Authorization: `Bearer ${token}` } : undefined) }
         );
         if (res.ok) {
           const data = await res.json();
@@ -466,6 +477,13 @@ export default function OnboardingPage() {
 
     checkAuth();
   }, [router]);
+
+  // Onboarding saves are ACCOUNT-level: they set up the signed-in user's own
+  // profile. getMIApiHeaders also forwards Coach Mode's x-active-workspace, and
+  // the profile route honors it — so a coach with a client still active would
+  // write this wizard onto the CLIENT's settings row. Strip it here (Codex
+  // review of #3010, 2026-12-05).
+  const accountSaveHeaders = (init: HeadersInit) => accountHeaders(email, init);
 
   // Mint + store the MI auth token before leaving onboarding. OAuth users arrive
   // here with a Supabase session but NO MI token; without this they land in the
@@ -532,7 +550,7 @@ export default function OnboardingPage() {
     if (text.length < 4) { setError('Tell us what you do + where (e.g. "janitorial in Florida").'); return; }
     setAutoLoading(true); setError(''); setOverview(null); setScanPhase('scanning');
     try {
-      const res = await authedFetch('/api/app/profile-from-text', email, {
+      const res = await accountFetch('/api/app/profile-from-text', email, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
         body: JSON.stringify({ email, text }),
@@ -611,7 +629,7 @@ export default function OnboardingPage() {
     setAutoLoading(true); setError(''); setOverview(null); setScanPhase('scanning');
     try {
       // Preview pull (identity + past performance + AI-drafted capabilities).
-      const res = await authedFetch(`/api/app/vault/prefill?uei=${encodeURIComponent(uei)}&email=${encodeURIComponent(email)}`, email, {
+      const res = await accountFetch(`/api/app/vault/prefill?uei=${encodeURIComponent(uei)}&email=${encodeURIComponent(email)}`, email, {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
       const d = await res.json();
@@ -692,7 +710,7 @@ export default function OnboardingPage() {
       let ueiKeywords: string[] = [];
       if (autoProfile.uei && autoProfile.prefillIdentity) {
         try {
-          const vRes = await authedFetch('/api/app/vault/prefill', email, {
+          const vRes = await accountFetch('/api/app/vault/prefill', email, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
             body: JSON.stringify({
@@ -714,7 +732,7 @@ export default function OnboardingPage() {
       }
       const res = await fetch('/api/mindy/profile', {
         method: 'POST',
-        headers: getMIApiHeaders(email, { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` }),
+        headers: accountSaveHeaders({ 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` }),
         body: JSON.stringify({
           email,
           businessDescription: autoText.trim() || null,
@@ -818,7 +836,7 @@ export default function OnboardingPage() {
     let cancelled = false;
     (async () => {
       try {
-        const res = await authedFetch(
+        const res = await accountFetch(
           `/api/app/keyword-coverage?keyword=${encodeURIComponent(phrase)}&have=${encodeURIComponent(have.join(','))}`,
           email,
           { headers: { Authorization: `Bearer ${accessToken}` } },
@@ -848,7 +866,7 @@ export default function OnboardingPage() {
     let cancelled = false;
     (async () => {
       try {
-        const res = await authedFetch(
+        const res = await accountFetch(
           `/api/app/naics-vocabulary?codes=${encodeURIComponent(codes.join(','))}`,
           email,
           { headers: { Authorization: `Bearer ${accessToken}` } },
@@ -905,7 +923,7 @@ export default function OnboardingPage() {
     if (!phrase) { setEditingIndustry(false); return; }
     setAutoLoading(true);
     try {
-      const res = await authedFetch('/api/app/profile-from-text', email, {
+      const res = await accountFetch('/api/app/profile-from-text', email, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
         body: JSON.stringify({ email, text: phrase }),
@@ -1022,17 +1040,19 @@ export default function OnboardingPage() {
 
     setSaving(true);
     try {
-      // /api/mindy/profile is gated by the MI session (requireMIAuthSession). A raw fetch with only the Supabase
-      // Bearer made the server read the JWT as an MI token → 401 "Invalid two-factor session" on every manual-mode
-      // completion. Mint the MI token if this browser has none, then send it (authedFetch adds x-mi-auth-token
-      // and re-mints once on a 401).
+      // /api/mindy/profile authenticates via requireMIAuthSession, which reads
+      // x-mi-auth-token first and falls back to Authorization: Bearer. Sending ONLY
+      // the Supabase JWT as Bearer made the route parse it as an MI token — the
+      // JWT's dots split into payload/signature, the HMAC fails, and the manual
+      // "Complete Setup" died with "Invalid two-factor session" (Eric, 2026-12-05).
+      // Mint a current MI token, then send it the same way the auto/UEI save does.
       await ensureMIToken();
-      const res = await authedFetch('/api/mindy/profile', email, {
+      const res = await fetch('/api/mindy/profile', {
         method: 'POST',
-        headers: {
+        headers: accountSaveHeaders({
           'Content-Type': 'application/json',
           Authorization: `Bearer ${accessToken}`,
-        },
+        }),
         body: JSON.stringify({
           email,
           businessDescription: businessDescription.trim() || null,
@@ -1075,8 +1095,8 @@ export default function OnboardingPage() {
       // ITEM 4: this is the MANUAL-mode finish — a THIRD completion exit alongside the
       // auto-mode one. It carried the same hardcoded /app, so fixing only the other two
       // would have left one path still ending in the legacy product. Explicit safe `next`
-      // wins; otherwise the Maps front door.
-      await ensureMIToken();
+      // wins; otherwise the Maps front door. (The MI token was already minted just
+      // before the save above — no second mindy-session round trip.)
       setFinishTo(safeNext(
         new URLSearchParams(window.location.search).get('next'),
         `${MAPS_HOME_PATH}?onboarded=1`,

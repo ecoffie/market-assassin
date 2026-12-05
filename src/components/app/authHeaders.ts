@@ -113,12 +113,17 @@ export function hasMIAuth(headers: HeadersInit): boolean {
 export async function authedFetch(
   url: string,
   email?: string | null,
-  init: RequestInit = {}
+  init: RequestInit = {},
+  opts: { accountScoped?: boolean } = {}
 ): Promise<Response> {
-  const withAuth = (): RequestInit => ({
-    ...init,
-    headers: getMIApiHeaders(email, (init.headers as HeadersInit) || undefined),
-  });
+  // accountScoped: the request is about the SIGNED-IN account itself (onboarding,
+  // its Vault prefill), never a Coach Mode client — so do not forward
+  // x-active-workspace, on the first try or the post-refresh retry.
+  const withAuth = (): RequestInit => {
+    const headers = getMIApiHeaders(email, (init.headers as HeadersInit) || undefined);
+    if (opts.accountScoped) headers.delete('x-active-workspace');
+    return { ...init, headers };
+  };
 
   let res = await fetch(url, withAuth());
   if (res.status !== 401) return res;
