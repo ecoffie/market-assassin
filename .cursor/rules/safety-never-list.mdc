@@ -11,9 +11,11 @@ You open **draft** PRs on your own branch. Reviewer A and Reviewer B review them
 
 ## Never
 
-- no `vercel --prod`, `vercel promote`, `vercel rollback` or `vercel redeploy`;
-- no bare `npm run migrate -- --go`;
-- no production env or flag changes;
+`CLAUDE.md` rule 15 and its additions govern; this list is a reminder of them, not a replacement.
+
+- never deploy to production directly: no `vercel --prod`, `--target production`, `vercel promote`, `vercel rollback`, `vercel redeploy`, `vercel alias set`, `--skip-domain` staging, or a deploy hook or REST call to production;
+- never run `npm run migrate` with `--go`, in any form;
+- no production env var or feature flag changes;
 - draft PRs only, always on a branch;
 - never commit secrets or customer data;
 - never enter passwords or one-time codes;
