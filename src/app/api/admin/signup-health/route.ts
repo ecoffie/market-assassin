@@ -34,6 +34,14 @@ type HealthStatus = 'healthy' | 'degraded' | 'critical' | 'unknown';
  */
 type SignupDataStatus = 'ok' | 'no_data' | 'error';
 
+interface FunnelStep {
+  step: string;
+  started: number;
+  completed: number;
+  /** null when nobody started the step: there is no rate to measure, not a 0% drop-off. */
+  dropoffRate: number | null;
+}
+
 interface SignupHealthMetrics {
   // Recent activity (last 24h). null = the read failed (unknown), never 0.
   signupsAttempted: number | null;
@@ -46,13 +54,9 @@ interface SignupHealthMetrics {
   // Error breakdown. null = the read failed (unknown), not "no errors".
   errorsByType: Record<string, number> | null;
 
-  // Funnel metrics (last 24h)
-  funnelDropoffs: {
-    step: string;
-    started: number;
-    completed: number;
-    dropoffRate: number;
-  }[];
+  // Funnel metrics (last 24h). null = the funnel read failed (unavailable), not an empty funnel.
+  funnelDropoffs: FunnelStep[] | null;
+  funnelStatus: 'ok' | 'error';
 
   // Synthetic test results
   syntheticTests: {
@@ -103,6 +107,7 @@ async function getRecentSignupMetrics(supabase: ReturnType<typeof getSupabase>):
     .select('event_type, status, error_type, created_at')
     .gte('created_at', twentyFourHoursAgo)
     .order('created_at', { ascending: false })
+    .order('id', { ascending: false }) // tie-break: equal created_at must not shuffle across pages
     .range(from, to));
 
   if (error) {
@@ -125,12 +130,9 @@ async function getRecentSignupMetrics(supabase: ReturnType<typeof getSupabase>):
   return { ok: true, attempted, completed, failed, errorsByType };
 }
 
-async function getFunnelMetrics(supabase: ReturnType<typeof getSupabase>): Promise<{
-  step: string;
-  started: number;
-  completed: number;
-  dropoffRate: number;
-}[]> {
+async function getFunnelMetrics(
+  supabase: ReturnType<typeof getSupabase>,
+): Promise<{ ok: true; steps: FunnelStep[] } | { ok: false; error: string }> {
   const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
 
   // Bind the error: a renamed column fails the WHOLE PostgREST query, and an empty
@@ -139,24 +141,26 @@ async function getFunnelMetrics(supabase: ReturnType<typeof getSupabase>): Promi
     .from('signup_events')
     .select('event_type, step, created_at')
     .gte('created_at', twentyFourHoursAgo)
+    .order('created_at', { ascending: false })
+    .order('id', { ascending: false }) // stable pages: an unordered paged read can skip or repeat rows
     .range(from, to));
 
   if (stepError) {
+    // A failed read is UNAVAILABLE, never an empty funnel.
     console.error('[signup-health] step dropoff read failed:', stepError.message);
-    return [];
+    return { ok: false, error: stepError.message };
   }
-  if (!events) return [];
 
   // Group by step
   const steps = ['email', 'business_description', 'industries', 'agencies', 'geography', 'delivery'];
-  const funnelData = steps.map(step => {
+  const funnelData: FunnelStep[] = steps.map(step => {
     const started = events.filter(e => e.step === step && e.event_type === 'step_started').length;
     const completed = events.filter(e => e.step === step && e.event_type === 'step_completed').length;
-    const dropoffRate = started > 0 ? Math.round((1 - completed / started) * 100) : 0;
+    const dropoffRate = started > 0 ? Math.round((1 - completed / started) * 100) : null;
     return { step, started, completed, dropoffRate };
   });
 
-  return funnelData;
+  return { ok: true, steps: funnelData };
 }
 
 async function runSyntheticTests(): Promise<{
@@ -334,6 +338,10 @@ export async function GET(request: NextRequest) {
       syntheticTests,
     });
 
+    if (!funnelMetrics.ok) {
+      alerts.push(`Warning: signup funnel read failed, step drop-offs unavailable (${funnelMetrics.error})`);
+    }
+
     const result: SignupHealthMetrics = {
       signupsAttempted: attempted,
       signupsCompleted: completed,
@@ -341,7 +349,8 @@ export async function GET(request: NextRequest) {
       successRate,
       dataStatus,
       errorsByType,
-      funnelDropoffs: funnelMetrics,
+      funnelDropoffs: funnelMetrics.ok ? funnelMetrics.steps : null,
+      funnelStatus: funnelMetrics.ok ? 'ok' : 'error',
       syntheticTests,
       healthScore: score,
       healthStatus: status,
