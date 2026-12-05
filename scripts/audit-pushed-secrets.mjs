@@ -10,12 +10,18 @@
  * Slack/OpenAI/Anthropic keys, Slack webhooks, private keys, a database URL with a password), an added secret-bearing
  * FILE (.env*, *.pem, *.key, id_rsa), or an email address outside the allowlist (customer PII).
  * Allowed: example/test/invalid domains, obvious placeholders (acme.*, a.com), our own domains, public government
- * domains (.gov / .mil) and noreply addresses. The EMAIL rule skips test files and fixtures (deliberate placeholder
- * people, measured: 269 of 269 email hits in a week of main were fixtures); the CREDENTIAL rules apply everywhere. A reviewed exception carries `secret-scan: allow` on the same line, visible in the diff.
- * GATE_BASE_REF overrides origin/main (used by the gate's own replay eval).
+ * domains (.gov / .mil) and noreply addresses. The EMAIL rule skips test files (deliberate placeholder people, measured:
+ * 269 of 269 email hits in a week of main were in tests) but NOT __fixtures__ (scraped pages can hold real addresses;
+ * 0 email lines there in that week). The CREDENTIAL rules apply everywhere. A reviewed exception carries `secret-scan: allow` on the same line, visible in the diff.
+ * GATE_BASE_REF overrides origin/main ONLY together with GATE_REPLAY_EVAL=1 (the gate's own replay eval); set alone it is
+ * refused (exit 1), so it can never narrow a real push to nothing.
+ * Renames and copies are scanned as delete + add (--no-renames): a file renamed to .env.local, or renamed and edited,
+ * is never skipped.
  * Runs on EVERY push and is never cached. An unknown base fails CLOSED (blocks) rather than scanning nothing.
  */
 import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 export const SECRET_PATTERNS = [
@@ -38,14 +44,14 @@ export const SECRET_FILES = [/(^|\/)\.env($|\.(?!example$|sample$|template$)[^/]
 
 export const EMAIL = /[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+\.)+[A-Za-z]{2,}/g;
 export const ALLOWED_EMAIL_DOMAINS = [
-  'example.com', 'example.org', 'example.net', 'test.com', 'test', 'invalid', 'localhost', 'email.com', 'domain.com',
+  'example.com', 'example.org', 'example.net', 'test', 'invalid', 'localhost',
   'getmindy.ai', 'mail.getmindy.ai', 'govcongiants.com', 'govconedu.com', 'anthropic.com', 'users.noreply.github.com',
 ];
 const ALLOWED_SUFFIXES = ['.gov', '.mil', '.test', '.example', '.invalid', '.localhost'];
 /** Obvious placeholders: acme.*, yourcompany.com / company.com, and one- or two-letter domains (a.com, x.org). */
 const PLACEHOLDER_DOMAIN = /^(acme\.[a-z]+|(your)?company\.com|[a-z]{1,2}\.(com|org|net|co|io))$/;
 /** Test files and fixtures hold deliberate placeholder people; the EMAIL rule skips them (credential rules do not). */
-export const FIXTURE_PATH = /(\.test\.[cm]?[jt]sx?$)|(__fixtures__\/)|(^tests\/)|(\/fixtures\/)/;
+export const FIXTURE_PATH = /(\.test\.[cm]?[jt]sx?$)|(^tests\/)/;
 const ALLOW_MARKER = 'secret-scan: allow';
 
 export function emailAllowed(addr) {
@@ -83,6 +89,24 @@ export function scanDiff(diffText, addedFiles = []) {
   return findings;
 }
 
+/** The base to scan from. Throws (caller blocks) on a refused override or an unknown merge base. */
+export function resolveBase(env, argv, gitFn) {
+  if (argv.includes('--base')) return gitFn('rev-parse', argv[argv.indexOf('--base') + 1]).trim();
+  if (env.GATE_BASE_REF && env.GATE_REPLAY_EVAL !== '1') {
+    throw new Error('GATE_BASE_REF is honoured only with GATE_REPLAY_EVAL=1 (the replay eval); unset it to push');
+  }
+  return gitFn('merge-base', env.GATE_BASE_REF || 'origin/main', 'HEAD').trim();
+}
+
+/** Findings for every line added between base and head. Renames and copies count as delete + add. */
+export function scanRange(base, head, gitFn) {
+  const diff = gitFn('diff', '-U0', '--no-color', '--no-renames', '--diff-filter=AM', base, head);
+  const added = gitFn('diff', '--name-only', '--no-renames', '--diff-filter=A', base, head).split('\n').filter(Boolean);
+  return scanDiff(diff, added);
+}
+
+const throwsWith = (fn, re) => { try { fn(); return false; } catch (e) { return re.test(e.message); } };
+
 function selfTest() {
   const errs = [];
   const check = (c, m) => { if (!c) errs.push(m); };
@@ -110,6 +134,30 @@ function selfTest() {
   check(f.some((x) => x.file === 'src/x.ts' && x.line === 11 && x.what === 'stripe live key'), `line numbers are right (${JSON.stringify(f)})`);
   check(f.filter((x) => x.what === 'secret-bearing file added').map((x) => x.file).join() === '.env.local,certs/server.pem', '.env.local and .pem block; .env.example passes');
   check(scanDiff('-removed sk_live_' + 'abcdefghijklmnop1234').length === 0, 'removed lines are not findings');
+  // Renames/copies (Reviewer B on #3011): a real throwaway repository, so git's own rename detection is exercised.
+  const dir = mkdtempSync(path.join(tmpdir(), 'pushed-secrets-'));
+  const g = (...a) => execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  try {
+    g('init', '-q');
+    const body = Array.from({ length: 40 }, (_, i) => `const line${i} = ${i};`).join('\n') + '\n';
+    writeFileSync(path.join(dir, 'config.ts'), body);
+    writeFileSync(path.join(dir, 'lib.ts'), body);
+    g('add', '.'); g('commit', '-qm', 'base');
+    const base = g('rev-parse', 'HEAD').trim();
+    g('mv', 'config.ts', '.env.local');
+    g('mv', 'lib.ts', 'moved.ts');
+    writeFileSync(path.join(dir, 'moved.ts'), body + 'export const k = "sk_live_' + 'abcdefghijklmnop1234";\n');
+    g('add', '-A'); g('commit', '-qm', 'rename');
+    check(/R\d*\t/.test(g('diff', '--name-status', '-M', base, 'HEAD')), 'fixture really is a rename for git');
+    const f = scanRange(base, 'HEAD', g);
+    check(f.some((x) => x.file === '.env.local' && x.what === 'secret-bearing file added'), `rename to .env.local is caught (${JSON.stringify(f)})`);
+    check(f.some((x) => x.file === 'moved.ts' && x.what === 'stripe live key'), 'rename + edit adding a key is caught');
+    check(throwsWith(() => resolveBase({ GATE_BASE_REF: 'HEAD' }, [], g), /GATE_REPLAY_EVAL/), 'GATE_BASE_REF alone is refused');
+    check(resolveBase({ GATE_BASE_REF: base, GATE_REPLAY_EVAL: '1' }, [], g) === base, 'GATE_BASE_REF is honoured inside the replay eval');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+
   for (const e of errs) console.log(`  ✗ ${e}`);
   console.log(errs.length ? `pushed-secrets self-test: ${errs.length} failure(s)` : 'pushed-secrets self-test: ok');
   process.exit(errs.length ? 1 : 0);
@@ -123,14 +171,12 @@ if (isMain) {
   if (argv.includes('--self-test')) selfTest();
   let base;
   try {
-    base = argv.includes('--base') ? git('rev-parse', argv[argv.indexOf('--base') + 1]).trim() : git('merge-base', process.env.GATE_BASE_REF || 'origin/main', 'HEAD').trim();
-  } catch {
-    console.log('✗ pushed-secrets: cannot find the merge base with origin/main; refusing to scan nothing (fetch origin main, then push again)');
+    base = resolveBase(process.env, argv, git);
+  } catch (e) {
+    console.log(`✗ pushed-secrets: ${/GATE_REPLAY_EVAL/.test(e.message) ? e.message : 'cannot find the merge base with origin/main; refusing to scan nothing (fetch origin main, then push again)'}`);
     process.exit(1);
   }
-  const diff = git('diff', '-U0', '--no-color', '--diff-filter=AM', base, 'HEAD');
-  const added = git('diff', '--name-only', '--diff-filter=A', base, 'HEAD').split('\n').filter(Boolean);
-  const findings = scanDiff(diff, added);
+  const findings = scanRange(base, 'HEAD', git);
   if (!findings.length) { console.log(`✓ pushed-secrets: no credential, secret file or customer email in lines added since ${base.slice(0, 8)}`); process.exit(0); }
   console.log(`✗ pushed-secrets: ${findings.length} finding(s) in lines added since ${base.slice(0, 8)}:`);
   for (const f of findings.slice(0, 40)) console.log(`  ${f.file}${f.line ? `:${f.line}` : ''}  ${f.what}`);

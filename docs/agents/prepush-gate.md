@@ -41,6 +41,8 @@ The **full suite** runs instead when:
 - `GATE_FULL=1` is set;
 - origin/main or the merge base is unknown (shallow clone);
 - `package.json`, the lockfile, a vitest or ts config, `src/test/`, `tests/setup/`, `.githooks/`, or the gate scripts changed;
+- a source file outside tests and docs was **deleted** (nothing imports it any more, so the import graph cannot say what broke);
+- `GATE_BASE_REF` is set outside the replay eval;
 - more than 300 files changed;
 - scope selection itself fails.
 
@@ -67,9 +69,19 @@ A push is blocked when an added line or file holds any of these:
 - **secret files:** an added `.env*` file (except `.env.example`, `.sample`, `.template`), `*.pem`, `*.p12`, `*.key` or `id_rsa`-style keys;
 - **customer email:** an email address outside the allowlist.
 
-Allowed emails are our own domains, example/test/invalid domains, obvious placeholders (`acme.*`, `a.com`), `.gov`/`.mil` and noreply addresses. The email rule skips test files and fixtures: in a week of main, all 269 email hits were deliberate placeholder people. The credential rules apply everywhere.
+Allowed emails are our own domains, example/test/invalid domains, obvious placeholders (`acme.*`, `a.com`), `.gov`/`.mil` and noreply addresses. The email rule skips test files: in a week of main, all 269 email hits there were deliberate placeholder people. It still applies to `__fixtures__/`, where scraped pages can hold real addresses (0 hits there that week). The credential rules apply everywhere.
+
+Renames and copies are scanned as a delete plus an add (`--no-renames`). A file renamed to `.env.local`, or renamed and edited to add a key, is never skipped.
 
 A reviewed false positive carries `secret-scan: allow` on its line, visible in the diff. Over that same week of main the credential rules found 7 hits, all deliberately fake keys in one redaction test. An unknown merge base fails CLOSED.
+
+## Replay-eval mode
+
+`GATE_BASE_REF` points the scope and the scan at a synthetic base, but only together with `GATE_REPLAY_EVAL=1`, which the gate's own eval sets. It never applies to a real push:
+- set alone, the scope selector runs the full suite and the secret scan refuses to run;
+- with `GATE_REPLAY_EVAL=1`, the hook's first block (0a) refuses any push that is not to the eval's dummy `example.invalid` remote.
+
+`tests/unit/prepush-replay-guard.test.ts` pins this.
 
 ## Escape hatch
 

@@ -14,7 +14,10 @@
  *      src/, its last two path segments, or a distinctive basename (all without extension);
  *   3. tests that live in the same directory as a changed file (they usually read './x.ts');
  *   4. changed test files themselves.
- * GATE_BASE_REF overrides origin/main (used by the gate's own replay eval).
+ * GATE_BASE_REF overrides origin/main ONLY together with GATE_REPLAY_EVAL=1 (the gate's own replay eval); set alone it
+ * forces the FULL suite, so it can never narrow a real push to nothing.
+ * A DELETED source file (outside tests and docs) also forces the full suite: nothing can import it any more, so the
+ * import graph cannot say what it broke.
  * FULL suite instead when: GATE_FULL=1; origin/main is unknown; config, package, lockfile, test setup or the gate's
  * own files changed; or the diff is too large to scope (> MAX_SCOPED_FILES).
  * Output never claims "nothing to test" from an error: any git failure falls back to the full suite.
@@ -70,15 +73,22 @@ export function selectTests(changed, testContents) {
 const git = (...a) => execFileSync('git', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
 const lines = (s) => s.split('\n').map((x) => x.trim()).filter(Boolean);
 
+/** A deleted file that can affect tests: code outside tests and docs. */
+export const deletionNeedsFull = (deleted) => deleted.find((f) => !isTestFile(f) && /\.([cm]?[jt]sx?|json|sql)$/.test(f)) ?? null;
+
 export function decide(env = process.env) {
   if (env.GATE_FULL === '1') return { mode: 'full', reason: 'GATE_FULL=1' };
-  let base, changed;
+  if (env.GATE_BASE_REF && env.GATE_REPLAY_EVAL !== '1') return { mode: 'full', reason: 'GATE_BASE_REF is set outside the replay eval (ignored; full suite)' };
+  let base, changed, deleted;
   try {
     base = git('merge-base', env.GATE_BASE_REF || 'origin/main', 'HEAD');
-    changed = [...new Set([...lines(git('diff', '--name-only', base, 'HEAD')), ...lines(git('diff', '--name-only', 'HEAD'))])].sort();
+    changed = [...new Set([...lines(git('diff', '--name-only', '--no-renames', base, 'HEAD')), ...lines(git('diff', '--name-only', '--no-renames', 'HEAD'))])].sort();
+    deleted = [...new Set([...lines(git('diff', '--name-only', '--no-renames', '--diff-filter=D', base, 'HEAD')), ...lines(git('diff', '--name-only', '--no-renames', '--diff-filter=D', 'HEAD'))])];
   } catch {
     return { mode: 'full', reason: 'cannot compute the diff against origin/main' };
   }
+  const gone = deletionNeedsFull(deleted);
+  if (gone) return { mode: 'full', reason: `${gone} was deleted`, changed };
   const trigger = needsFullSuite(changed);
   if (trigger) return { mode: 'full', reason: `${trigger} changed`, changed };
   if (changed.length > MAX_SCOPED_FILES) return { mode: 'full', reason: `${changed.length} files changed (> ${MAX_SCOPED_FILES})`, changed };
@@ -114,6 +124,11 @@ function selfTest() {
   check(sel.tests.join() === 'src/app/api/z/route.unit.test.ts,src/lib/cron/cron-health.unit.test.ts,src/lib/other/foo.unit.test.ts', `selection ${sel.tests}`);
   check(sel.sources.join() === 'src/lib/cron/cron-health.ts', 'sources feed vitest related');
   check(decide({ GATE_FULL: '1' }).mode === 'full', 'GATE_FULL=1 → full');
+  const narrowed = decide({ GATE_BASE_REF: 'HEAD' });
+  check(narrowed.mode === 'full' && /replay eval/.test(narrowed.reason), `GATE_BASE_REF alone → full, never an empty scope (${narrowed.reason})`);
+  check(!/replay eval/.test(decide({ GATE_BASE_REF: 'HEAD', GATE_REPLAY_EVAL: '1' }).reason), 'GATE_BASE_REF is honoured inside the replay eval');
+  check(deletionNeedsFull(['src/lib/a.ts']) === 'src/lib/a.ts', 'a deleted source file → full');
+  check(deletionNeedsFull(['docs/a.md', 'src/lib/a.unit.test.ts']) === null, 'deleted docs/tests stay scoped');
   for (const e of errs) console.log(`  ✗ ${e}`);
   console.log(errs.length ? `prepush-scope self-test: ${errs.length} failure(s)` : 'prepush-scope self-test: ok');
   process.exit(errs.length ? 1 : 0);

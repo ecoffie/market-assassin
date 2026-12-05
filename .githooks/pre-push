@@ -11,6 +11,21 @@
 
 set -uo pipefail
 
+# 0a) [runs first, needs nothing] REPLAY-EVAL MODE never applies to a real push (Reviewer B on #3011). GATE_BASE_REF + GATE_REPLAY_EVAL=1 let the
+#     gate's own replay eval scope against a synthetic base. Set alone, the scope script forces the full suite and the
+#     secret scan refuses; with GATE_REPLAY_EVAL=1 the push is refused unless it targets the eval's dummy remote.
+if [ -n "${GATE_BASE_REF:-}" ] || [ "${GATE_REPLAY_EVAL:-}" = "1" ]; then
+  echo -e "  \033[0;33m\033[1m⚠ GATE_BASE_REF='${GATE_BASE_REF:-}' GATE_REPLAY_EVAL='${GATE_REPLAY_EVAL:-}' — replay-eval mode\033[0m"
+  case "${2:-}" in
+    *example.invalid*) ;;
+    *) if [ "${GATE_REPLAY_EVAL:-}" = "1" ]; then
+         echo -e "  \033[0;31m✗ replay-eval mode is for the gate's own eval only; unset GATE_REPLAY_EVAL and GATE_BASE_REF to push — blocked\033[0m"
+         exit 1
+       fi ;;
+  esac
+fi
+
+
 # ⚠️ TWO THINGS MUST HOLD, and resolve-checkout.sh enforces both, failing closed:
 #   1. the gate validates the checkout BEING PUSHED (not the hook's location),
 #   2. the hook CODE came from that same checkout.
