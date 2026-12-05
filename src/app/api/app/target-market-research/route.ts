@@ -1612,8 +1612,9 @@ export async function POST(request: NextRequest) {
     const setAsideComplete = setAsidePassEstablished && setAsidePassComplete;
     if (spendingIsPartial) {
       console.warn('[target-market-research] skipping cache write — result is partial (degraded headline)');
-    } else if (findData.upstream_failed || totalData.upstream_failed) {
-      // A sample that hit USAspending errors (rows may be category-only fallback):
+    } else if (findData.upstream_failed || totalData.upstream_failed || totalData.success === false) {
+      // A sample that hit USAspending errors (rows may be category-only fallback), or an
+      // unrestricted call that failed outright (504 → safeJson success:false, no flag):
       // serve it live, never freeze it for 24h.
       console.warn('[target-market-research] skipping cache write — a find-agencies sample reported upstream_failed');
     } else if (setAsideUnestablished) {

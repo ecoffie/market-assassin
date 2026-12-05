@@ -204,5 +204,11 @@ describe('target-market-research — an empty set-aside sample is not an empty m
     stubUpstreams({ ...BUYERS, unrestricted: { success: true, agencies: [], upstream_failed: true } });
     await call();
     expect(cacheWrites()).toHaveLength(0);
+
+    // Unrestricted call failed outright (e.g. 504 → success:false, no upstream_failed flag).
+    sb.calls.length = 0;
+    stubUpstreams({ ...BUYERS, primary: { success: true, agencies: [], upstream_failed: false }, unrestricted: { success: false, error: 'HTTP 504' } });
+    await call();
+    expect(cacheWrites()).toHaveLength(0);
   });
 });
