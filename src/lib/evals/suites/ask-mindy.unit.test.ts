@@ -135,4 +135,21 @@ describe('ask-mindy model suite', () => {
       }
     });
   });
+
+  describe('trajectory set', () => {
+    it('loads traj: cases with their blocker flags', () => {
+      const t = suite.cases().filter((c) => c.set === 'traj');
+      expect(t.length).toBeGreaterThan(5);
+      expect(t.find((c) => c.id === 'traj:find-i-sell-to-buyer')?.blocker).toBe(true);
+    });
+    it('grades tool order and answer shape; each assertion is an axis', async () => {
+      const c = suite.cases().find((x) => x.id === 'traj:known-id-goes-to-lookup')!;
+      next = () => turn({ usage: usage('luna-low'), evidence: [{ tool: 'find_opportunities', status: 'ok' }, { tool: 'lookup_solicitation', status: 'ok' }] });
+      const bad = await suite.runCase(c, ctx());
+      expect(bad).toMatchObject({ pass: false, axes: { first_tool: false, not_called: false }, score: 0, max: 2 });
+      next = () => turn({ usage: usage('luna-low'), evidence: [{ tool: 'lookup_solicitation', status: 'ok' }] });
+      expect(await suite.runCase(c, ctx())).toMatchObject({ pass: true, score: 2, max: 2 });
+    });
+  });
 });
+
