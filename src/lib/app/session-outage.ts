@@ -35,7 +35,10 @@ export function classifySessionFailure(status: number | null | undefined): Sessi
  * Outcome of exchanging the live Supabase session for an MI token on /app. 'superseded' = a
  * newer sign-in/out happened while it ran, so it wrote nothing and must change nothing.
  */
-export type BootstrapOutcome = 'ok' | 'no-session' | 'rejected' | 'unavailable' | 'superseded' | 'profile-incomplete';
+export type BootstrapOutcome =
+  | 'ok' | 'no-session' | 'rejected' | 'unavailable' | 'superseded' | 'profile-incomplete'
+  /** Another tab replaced the stored credential mid-load: nothing applied; re-resolve. */
+  | 'credential-changed';
 
 /** One mint attempt: its outcome plus the Supabase account it saw (null if it read no session). */
 export type BootstrapAttempt = { outcome: BootstrapOutcome; email: string | null };
@@ -52,7 +55,7 @@ export type BootstrapGuard = {
 };
 
 /** What a /app profile load did. 'superseded' = a newer sign-in/out happened; nothing was applied. */
-export type ProfileLoadResult = 'ok' | 'superseded' | 'rejected' | 'unavailable' | 'error';
+export type ProfileLoadResult = 'ok' | 'superseded' | 'credential-changed' | 'rejected' | 'unavailable' | 'error';
 
 /**
  * What the shell does after a bootstrap that did not succeed.
@@ -66,7 +69,7 @@ export type ProfileLoadResult = 'ok' | 'superseded' | 'rejected' | 'unavailable'
  * A cached token for a DIFFERENT account is never used (identity comes from the live session).
  */
 export function decideBootstrapFailure(input: {
-  outcome: Exclude<BootstrapOutcome, 'ok' | 'superseded' | 'profile-incomplete'>;
+  outcome: Exclude<BootstrapOutcome, 'ok' | 'superseded' | 'profile-incomplete' | 'credential-changed'>;
   liveEmail: string | null | undefined;
   storedTokenEmail: string | null | undefined;
 }): 'clear' | 'use-cached' | 'keep-and-retry' {

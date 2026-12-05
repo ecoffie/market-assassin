@@ -125,7 +125,9 @@ describe('/app source wiring', () => {
 
   it('stale tab never overwrites or deletes a newer cross-tab session', () => {
     expect(src).toMatch(/rfData\.sessionToken && localStorage\.getItem\(MI_AUTH_TOKEN_KEY\) === token\)/);
-    expect(src).toMatch(/if \(!storedOwner \|\| storedOwner === userEmail\.toLowerCase\(\)\.trim\(\)\) clearStoredAppAuth\(\);/);
+    // Clear only this account's (or unknown) credentials; the block also keeps an owned-token
+    // snapshot in step with its own removal (Codex round 6).
+    expect(src).toMatch(/if \(!storedOwner \|\| storedOwner === userEmail\.toLowerCase\(\)\.trim\(\)\) \{\s*clearStoredAppAuth\(\);/);
     expect(src).toMatch(/if \(localStorage\.getItem\(MI_AUTH_TOKEN_KEY\) !== token\) return false;\s*localStorage\.setItem\(MI_AUTH_TOKEN_KEY, data\.sessionToken\)/);
   });
 });

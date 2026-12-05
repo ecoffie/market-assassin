@@ -641,3 +641,78 @@ describe('round 5 (Codex) — the cached fallback owns its credential', () => {
     expect($('panel')).not.toBeNull();
   });
 });
+
+describe('round 6 (Codex)', () => {
+  it('P2: mint ok, then the owned token is refused (access 401 + refresh 401) → spinner ends at sign-in', async () => {
+    live.email = EMAIL;
+    routes['/api/access/check'] = 401;
+    routes['/api/auth/refresh-mi-session'] = 401;
+    await mount();
+    expect($('loader')).toBeNull(); // no permanent spinner
+    expect($('panel')).toBeNull();
+    expect(localStorage.getItem('mi_beta_auth_token')).toBeNull();
+    expect(host.textContent).toMatch(/session expired/i);
+  });
+
+  it('P2: another tab SIGNS OUT mid-fallback → no spinner, resolves against the new (signed-out) state', async () => {
+    storeSession(false);
+    live.email = EMAIL;
+    routes['/api/auth/mindy-session'] = () => json(503, { success: false, error: 'auth_unavailable', retryable: true });
+    const releases: Array<(r: Response) => void> = [];
+    routes['/api/access/check'] = () => new Promise<Response>((r) => { releases.push(r); }) as unknown as Response;
+    await mount();
+    expect(releases.length).toBe(1);
+    const mintsBefore = calls('/api/auth/mindy-session');
+
+    localStorage.removeItem('mi_beta_auth_token');
+    localStorage.removeItem('mi_beta_email');
+    await act(async () => { releases[0](json(200, { success: true, tier: 'pro', needsOnboarding: false })); });
+    await settle();
+    expect($('loader')).toBeNull();
+    expect($('panel')).toBeNull(); // the old account was not rendered
+    expect(calls('/api/auth/mindy-session')).toBe(mintsBefore + 1); // resolution re-ran
+    expect(host.textContent).toContain(AUTH_UNAVAILABLE_MESSAGE); // outage still: notice, not a spinner
+  });
+
+  it('P2: another tab signs in as OTHER mid-fallback → this tab resolves to OTHER', async () => {
+    storeSession(false);
+    live.email = EMAIL;
+    routes['/api/auth/mindy-session'] = () => json(503, { success: false, error: 'auth_unavailable', retryable: true });
+    const releases: Array<(r: Response) => void> = [];
+    routes['/api/access/check'] = (url) => (url.includes(encodeURIComponent(OTHER))
+      ? json(200, { success: true, tier: 'pro', needsOnboarding: false })
+      : new Promise<Response>((r) => { releases.push(r); }) as unknown as Response);
+    await mount();
+    expect(releases.length).toBe(1);
+
+    // The other tab's sign-in: shared MI storage AND the shared Supabase session now say OTHER.
+    localStorage.setItem('mi_beta_auth_token', OTHER_TOKEN);
+    localStorage.setItem('mi_beta_email', OTHER);
+    localStorage.setItem('mi_beta_authenticated_at', new Date().toISOString());
+    live.email = OTHER;
+    await act(async () => { releases[0](json(200, { success: true, tier: 'pro', needsOnboarding: false })); });
+    await settle();
+    expect($('loader')).toBeNull();
+    expect($('panel')).not.toBeNull();
+    expect(localStorage.getItem('mi_beta_email')).toBe(OTHER);
+    expect(localStorage.getItem('mi_beta_auth_token')).toBe(OTHER_TOKEN);
+    expect(fetchUrls.some((u) => u.startsWith('/api/access/check') && u.includes(encodeURIComponent(OTHER)))).toBe(true);
+  });
+
+  it('P3: a retry that ends in a definitive 401 replaces "Retrying…" with the expired message', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    live.email = EMAIL;
+    let mints = 0;
+    routes['/api/auth/mindy-session'] = () => (++mints === 1
+      ? json(503, { success: false, error: 'auth_unavailable', retryable: true })
+      : json(401, { success: false, error: 'Invalid or expired session' }));
+    await mount();
+    expect(host.textContent).toContain(AUTH_UNAVAILABLE_MESSAGE);
+    await act(async () => { await vi.advanceTimersByTimeAsync(5_100); });
+    await settle();
+    expect(mints).toBe(2);
+    expect(host.textContent).not.toContain(AUTH_UNAVAILABLE_MESSAGE);
+    expect(host.textContent).toMatch(/session expired/i);
+    expect($('loader')).toBeNull();
+  });
+});
