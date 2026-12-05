@@ -43,10 +43,22 @@ export interface AskMindyCase extends EvalCase {
 }
 
 /** Which hosts a model suite may drive: previews and local dev only (never production). */
+/**
+ * The production project's own stable *.vercel.app aliases serve production, not a preview, so they are refused like
+ * getmindy.ai. (An immutable per-deployment URL of a production deploy cannot be told apart by name: use the preview
+ * URL of the PR's own branch.)
+ */
+export const PRODUCTION_VERCEL_ALIASES: readonly string[] = [
+  'market-assassin.vercel.app',
+  'market-assassin-eric-coffies-projects.vercel.app',
+  'market-assassin-git-main-eric-coffies-projects.vercel.app',
+];
+
 export function allowedEvalHost(host: string): boolean {
   try {
     const u = new URL(host);
-    return u.hostname === 'localhost' || u.hostname === '127.0.0.1' || (u.protocol === 'https:' && u.hostname.endsWith('.vercel.app'));
+    if (u.hostname === 'localhost' || u.hostname === '127.0.0.1') return true;
+    return u.protocol === 'https:' && u.hostname.endsWith('.vercel.app') && !PRODUCTION_VERCEL_ALIASES.includes(u.hostname);
   } catch { return false; }
 }
 
