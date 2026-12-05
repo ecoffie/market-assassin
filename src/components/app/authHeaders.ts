@@ -38,14 +38,24 @@ export function storedMIEmail(): string | null {
 export function miTokensForAccount(email?: string | null): { authToken: string | null; twoFactorToken: string | null } {
   if (typeof window === 'undefined') return { authToken: null, twoFactorToken: null };
   const want = email ? email.toLowerCase().trim() : '';
-  const pick = (key: string): string | null => {
-    let token: string | null = null;
-    try { token = localStorage.getItem(key); } catch { return null; }
-    if (!token || !want) return token;
-    const te = tokenEmail(token);
-    return te && te !== want ? null : token;
+  const read = (key: string): string | null => {
+    try { return localStorage.getItem(key); } catch { return null; }
   };
-  return { authToken: pick('mi_beta_auth_token'), twoFactorToken: pick('mi_beta_2fa_token') };
+  const rawAuth = read('mi_beta_auth_token');
+  const rawTwoFactor = read('mi_beta_2fa_token');
+  if (!want) return { authToken: rawAuth, twoFactorToken: rawTwoFactor };
+  const matches = (token: string | null) => {
+    if (!token) return false;
+    const te = tokenEmail(token);
+    return !te || te === want;
+  };
+  const authToken = matches(rawAuth) ? rawAuth : null;
+  // The 2FA token may ride only WITH a primary token for this same account, or alone when
+  // there is no primary token at all. If a primary token exists for ANOTHER account (e.g. a
+  // 2FA sign-in as B, then a password sign-in as A, leaves B's 2FA token behind), a request
+  // naming B must not authenticate as B via that leftover 2FA token (Codex P1, #guard r3).
+  const twoFactorToken = (rawAuth ? authToken !== null : true) && matches(rawTwoFactor) ? rawTwoFactor : null;
+  return { authToken, twoFactorToken };
 }
 
 export function getMIApiHeaders(email?: string | null, init?: HeadersInit) {

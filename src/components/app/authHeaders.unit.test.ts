@@ -198,3 +198,29 @@ describe('stale-token guard: a mismatched token is omitted, never deleted (Eric,
     expect(localStorage.getItem('mi_beta_auth_token')).toBe(tokenFor(A));
   });
 });
+
+describe('miTokensForAccount: leftover 2FA token never authenticates another account (Codex P1)', () => {
+  const tok = (email: string) => `${Buffer.from(JSON.stringify({ email, exp: 4102444800000 })).toString('base64url')}.sig`;
+  it('primary token is A, leftover 2FA token is B, request names B: neither token is sent', async () => {
+    const { miTokensForAccount } = await import('./authHeaders');
+    localStorage.setItem('mi_beta_auth_token', tok('a@example.com'));
+    localStorage.setItem('mi_beta_2fa_token', tok('b@example.com'));
+    expect(miTokensForAccount('b@example.com')).toEqual({ authToken: null, twoFactorToken: null });
+    // and both stay in storage (omit, never delete)
+    expect(localStorage.getItem('mi_beta_2fa_token')).toBe(tok('b@example.com'));
+  });
+  it('no primary token: a matching 2FA-only session still works', async () => {
+    const { miTokensForAccount } = await import('./authHeaders');
+    localStorage.removeItem('mi_beta_auth_token');
+    localStorage.setItem('mi_beta_2fa_token', tok('b@example.com'));
+    expect(miTokensForAccount('b@example.com').twoFactorToken).toBe(tok('b@example.com'));
+  });
+  it('primary and 2FA both for A: both sent for A', async () => {
+    const { miTokensForAccount } = await import('./authHeaders');
+    localStorage.setItem('mi_beta_auth_token', tok('a@example.com'));
+    localStorage.setItem('mi_beta_2fa_token', tok('a@example.com'));
+    const r = miTokensForAccount('a@example.com');
+    expect(r.authToken).toBe(tok('a@example.com'));
+    expect(r.twoFactorToken).toBe(tok('a@example.com'));
+  });
+});
