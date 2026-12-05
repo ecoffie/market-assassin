@@ -24,6 +24,7 @@
  *   node scripts/verify-filter-contract.mjs                      # all cases
  *   node scripts/verify-filter-contract.mjs --case naics-333612  # one case
  *   node scripts/verify-filter-contract.mjs --base http://localhost:3000
+ *   node scripts/verify-filter-contract.mjs --json out.json      # also write every result as JSON
  *   node scripts/verify-filter-contract.mjs --self-test          # case table only: no DB, no browser
  *
  * Exit 0 = every contract holds. Exit 1 = at least one facet lies to the user.
@@ -52,6 +53,7 @@ const BASE = argOf('--base', 'https://getmindy.ai');
 const ONLY = argOf('--case', null);
 const TOLERANCE = Number(argOf('--tolerance', '0.15')); // displayed count may differ by ≤15%
 const SELF_TEST = args.includes('--self-test');
+const JSON_OUT = argOf('--json', null); // write every case result (both sides + truth parts) to this file
 
 // --self-test checks the case table without credentials, so no client is built for it.
 const db = SELF_TEST ? null : createClient(
@@ -185,17 +187,34 @@ export function listingKey(r) {
 }
 
 /** Distinct Open listings for a filtered sam_opportunities query, paged past the 1,000-row cap. null = unknown. */
-async function countOpenListings(applyFilter) {
-  const keys = new Set();
-  for (let from = 0; ; from += 1000) {
-    const { data, error } = await applyFilter(db.from('sam_opportunities').select('solicitation_number, notice_id'))
-      .eq('active', true).gt('response_deadline', new Date().toISOString()).not('map_lat', 'is', null)
-      .order('notice_id', { ascending: true }).range(from, from + 999);
-    if (error) return { value: null, error: error.message };
-    for (const r of data || []) keys.add(listingKey(r));
-    if (!data || data.length < 1000) break;
+/**
+ * PostgREST returns at most 1,000 rows per response; a page AT the cap has silently dropped rows before (CLAUDE.md,
+ * forecast keyset note), so pages stay under it.
+ */
+export const PAGE_SIZE = 999;
+
+/**
+ * Drain a paged read. fetchPage(from, to) resolves { data, error }. An error, or a page with neither data nor an
+ * error, makes the result UNKNOWN (rows: null): a missing payload is not proof the set ended (unknown ≠ 0).
+ */
+export async function drainPages(fetchPage, pageSize = PAGE_SIZE) {
+  const rows = [];
+  for (let from = 0; ; from += pageSize) {
+    const { data, error } = await fetchPage(from, from + pageSize - 1);
+    if (error) return { rows: null, error: error.message || String(error) };
+    if (!Array.isArray(data)) return { rows: null, error: `page at ${from} returned no data and no error` };
+    rows.push(...data);
+    if (data.length < pageSize) return { rows, error: null };
   }
-  return { value: keys.size, error: null };
+}
+
+async function countOpenListings(applyFilter) {
+  const { rows, error } = await drainPages((from, to) =>
+    applyFilter(db.from('sam_opportunities').select('solicitation_number, notice_id'))
+      .eq('active', true).gt('response_deadline', new Date().toISOString()).not('map_lat', 'is', null)
+      .order('notice_id', { ascending: true }).range(from, to));
+  if (error) return { value: null, error };
+  return { value: new Set(rows.map(listingKey)).size, error: null };
 }
 
 /**
@@ -325,7 +344,7 @@ async function runCase(browser, c) {
 }
 
 /** --self-test: the set-aside case table matches the merged design. No DB, no browser. */
-function selfTest() {
+async function selfTest() {
   const byName = Object.fromEntries(CASES.map((c) => [c.name, c]));
   const errs = [];
   const check = (ok, msg) => { if (!ok) errs.push(msg); };
@@ -371,13 +390,26 @@ function selfTest() {
   check(!ok(countVerdict({ displayed: 10, truthTotal: NaN, cardsFound: 3 })), 'an UNKNOWN truth fails with a reason');
   check(ok(countVerdict({ displayed: 3, truthTotal: 3, cardsFound: 0, elsewhere: 3 })), 'honest empty view (all matches elsewhere) still passes');
 
+  // Paging: pages stay under the 1,000-row cap; a missing payload or an error is UNKNOWN, never a complete set.
+  check(PAGE_SIZE < 1000, `page size ${PAGE_SIZE} stays under the PostgREST 1,000-row cap`);
+  const pager = (pages) => (from) => Promise.resolve(pages[from / PAGE_SIZE] ?? { data: [], error: null });
+  const full = Array.from({ length: PAGE_SIZE }, (_, i) => ({ notice_id: `n${i}` }));
+  const p1 = await drainPages(pager([{ data: full, error: null }, { data: [{ notice_id: 'last' }], error: null }]));
+  check(p1.rows?.length === PAGE_SIZE + 1, `a full page reads on to the next (${p1.rows?.length})`);
+  const p2 = await drainPages(pager([{ data: full, error: null }, { data: null, error: null }]));
+  check(p2.rows === null && /no data/.test(p2.error), 'a page with no data and no error is UNKNOWN, not complete');
+  const p3 = await drainPages(pager([{ data: null, error: { message: 'boom' } }]));
+  check(p3.rows === null && p3.error === 'boom', 'an error is UNKNOWN');
+  const ranges = []; await drainPages((f, t) => { ranges.push([f, t]); return Promise.resolve({ data: [], error: null }); });
+  check(ranges[0][1] - ranges[0][0] + 1 === PAGE_SIZE, `range() asks for ${PAGE_SIZE} rows`);
+
   for (const e of errs) console.log(`  ✗ ${e}`);
-  console.log(errs.length ? `\nself-test: ${errs.length} failure(s)\n` : '\nself-test: case table, horizon truth and per-case fixtures hold\n');
+  console.log(errs.length ? `\nself-test: ${errs.length} failure(s)\n` : '\nself-test: case table, horizon truth, per-case fixtures and paging hold\n');
   process.exit(errs.length ? 1 : 0);
 }
 
 (async () => {
-  if (SELF_TEST) selfTest();
+  if (SELF_TEST) await selfTest();
   const cases = ONLY ? CASES.filter((c) => c.name === ONLY) : CASES;
   if (!cases.length) { console.error(`No case named "${ONLY}"`); process.exit(1); }
 
@@ -411,5 +443,13 @@ function selfTest() {
 
   const failed = results.filter((r) => !r.pass);
   console.log(`\n${results.length - failed.length}/${results.length} contracts hold.\n`);
+  if (JSON_OUT) {
+    const { writeFileSync } = await import('node:fs');
+    writeFileSync(JSON_OUT, JSON.stringify({ base: BASE, tolerance: TOLERANCE, ranAt: new Date().toISOString(),
+      held: results.length - failed.length, total: results.length,
+      results: results.map((r) => ({ ...r, gap: r.displayed != null && Number.isFinite(r.truth) ? r.displayed - r.truth : null,
+        truth: Number.isFinite(r.truth) ? r.truth : null })) }, null, 2));
+    console.log(`results written to ${JSON_OUT}`);
+  }
   process.exit(failed.length ? 1 : 0);
 })();
