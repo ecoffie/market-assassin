@@ -33,9 +33,9 @@ import { POST } from './route';
 type Plan = {
   primary: Record<string, unknown>;
   unrestricted: Record<string, unknown>;
-  roster: Array<{ name: string; amount: number }> | 'fail' | 'malformed';
+  roster: Array<Record<string, unknown>> | 'fail' | 'malformed';
   /** Department aggregate rows (default: $5M at USDA). */
-  department?: Array<{ name: string; amount: number }>;
+  department?: Array<Record<string, unknown>>;
 };
 
 function stubUpstreams(plan: Plan) {
@@ -60,11 +60,11 @@ function stubUpstreams(plan: Plan) {
   }));
 }
 
-const call = async () => {
+const call = async (extra: Record<string, unknown> = {}) => {
   const res = await POST(new NextRequest('https://getmindy.ai/api/app/target-market-research', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ email: 'anon@example.com', naicsCode: '484230', businessType: 'Small Business', veteranStatus: 'Not Applicable' }),
+    body: JSON.stringify({ email: 'anon@example.com', naicsCode: '484230', businessType: 'Small Business', veteranStatus: 'Not Applicable', ...extra }),
   }));
   return res.json();
 };
@@ -124,5 +124,40 @@ describe('target-market-research — an empty set-aside sample is not an empty m
     const json = await call();
     expect(json.empty_confirmed).toBe(false);
     expect(json.total_count).toBeNull();
+  });
+
+  // Measured USAspending shapes (2026-12-05): DoD components carry the parent fields.
+  const ARMY = { name: 'Department of the Army', code: 'USA', agency_abbreviation: 'DOD', agency_name: 'Department of Defense', agency_slug: 'department-of-defense', amount: 113e6 };
+  const TRANSCOM = { name: 'USTRANSCOM', code: null, agency_abbreviation: 'DOD', agency_name: 'Department of Defense', agency_slug: 'department-of-defense', amount: 55e6 };
+  const DOD_DEPT = { name: 'Department of Defense', code: 'DOD', agency_slug: 'department-of-defense', amount: 177e6 };
+
+  it('Exclude DoD + a DoD-only market: no DoD rows come back from the roster, and the non-DoD evidence decides', async () => {
+    // find-agencies already removed DoD from both samples, so they answer empty.
+    stubUpstreams({ primary: EMPTY_OK, unrestricted: EMPTY_OK, roster: [ARMY, TRANSCOM], department: [DOD_DEPT] });
+    const json = await call({ excludeDOD: true });
+    expect(json.agencies).toEqual([]);
+    // Every non-DoD source answered and is empty: an honest, confirmed empty for the selected market.
+    expect(json.empty_confirmed).toBe(true);
+    expect(json.total_count).toBe(0);
+  });
+
+  it('Exclude DoD + a mixed roster: the civilian buyer stays, the DoD buyers do not', async () => {
+    stubUpstreams({
+      primary: EMPTY_OK,
+      unrestricted: EMPTY_OK,
+      roster: [ARMY, TRANSCOM, { name: 'Forest Service', agency_abbreviation: 'USDA', agency_slug: 'department-of-agriculture', amount: 4e6 }],
+      department: [DOD_DEPT, { name: 'Department of Agriculture', code: 'USDA', agency_slug: 'department-of-agriculture', amount: 4e6 }],
+    });
+    const json = await call({ excludeDOD: true });
+    const names = json.agencies.map((a: { name: string }) => a.name);
+    expect(names).toContain('Forest Service');
+    expect(names).not.toContain('Department of the Army');
+    expect(names).not.toContain('USTRANSCOM');
+  });
+
+  it('without Exclude DoD the DoD roster rows are kept', async () => {
+    stubUpstreams({ primary: EMPTY_OK, unrestricted: EMPTY_OK, roster: [ARMY], department: [DOD_DEPT] });
+    const json = await call();
+    expect(json.agencies.map((a: { name: string }) => a.name)).toContain('Department of the Army');
   });
 });

@@ -56,6 +56,7 @@ import { getPrimesByAgency } from '@/lib/utils/prime-contractors';
 import { getEnhancedAgencyInfo, getAllCommands } from '@/lib/utils/command-info';
 import { keywordCoverage, CoverageDeadlineError, KeywordCoverageNotEstablishedError, deriveCoverageKeywords, buildSearchKeywords, buildMarketFilter, marketFilterToUsaspending } from '@/lib/market/keyword-coverage';
 import { internalBaseUrl } from '@/lib/utils/internal-base-url';
+import { excludeDodRows, type CategoryRowIdentity } from '@/lib/market/category-dod-filter';
 import { emptyMarketResponse, UNCONFIRMED_EMPTY_MESSAGE, type RosterOutcome } from '@/lib/market/find-agencies-outcome';
 import { MARKET_SPEND_WINDOW, MARKET_SPEND_WINDOW_LABEL, setAsideMap, veteranMap } from '@/lib/utils/usaspending-helpers';
 import { SIMPLIFIED_ACQUISITION_THRESHOLD } from '@/lib/utils/agency-priority';
@@ -768,7 +769,7 @@ export async function POST(request: NextRequest) {
     let departmentOutcome: RosterOutcome = 'not_fetched';
     // Bounded fetch helper with one retry for a slow/5xx category call. The
     // department total is the headline, so it's worth a second attempt.
-    const fetchCategory = async (category: string, retries = 0): Promise<Array<{ name: string; amount: number }> | null> => {
+    const fetchCategory = async (category: string, retries = 0): Promise<Array<{ name: string; amount: number } & CategoryRowIdentity> | null> => {
       for (let attempt = 0; attempt <= retries; attempt++) {
         try {
           const res = await fetch('https://api.usaspending.gov/api/v2/search/spending_by_category', {
@@ -781,7 +782,7 @@ export async function POST(request: NextRequest) {
             // A 200 without a results ARRAY is not an answer — leave it null (failed)
             // so a malformed response can never count as a confirmed-empty roster.
             const payload = await res.json().catch(() => null);
-            if (Array.isArray(payload?.results)) return payload.results as Array<{ name: string; amount: number }>;
+            if (Array.isArray(payload?.results)) return payload.results as Array<{ name: string; amount: number } & CategoryRowIdentity>;
           }
         } catch { /* fall through to retry / null */ }
       }
@@ -797,8 +798,12 @@ export async function POST(request: NextRequest) {
           // Retry ONLY the department total (the headline). The sub-agency roster
           // enriches rows and can degrade gracefully, but a missing headline is the
           // silent-wrong-number bug — so give it a second chance.
-          const catResults = await fetchCategory(category, category === 'awarding_agency' ? 2 : 0);
-          if (!catResults) continue;
+          const rawCatResults = await fetchCategory(category, category === 'awarding_agency' ? 2 : 0);
+          if (!rawCatResults) continue;
+          // "Exclude DoD" applies to the category evidence too (USAspending has no
+          // negation filter), so the roster, the department total and the
+          // confirmed-empty decision describe the market the user selected.
+          const catResults = excludeDodRows(rawCatResults, marketScope.excludeDOD);
           for (const r of catResults) {
             const k = normalizeAgencyKey(r.name || '');
             if (k) categoryTotalByKey[k] = Math.max(categoryTotalByKey[k] || 0, r.amount || 0);
