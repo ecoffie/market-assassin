@@ -11,13 +11,17 @@ import { createRoot } from 'react-dom/client';
 type S = { id: string; title: string; message_count: number; updated_at: string; pinned_at: string | null };
 let sessions: S[] = [];
 const patches: Array<Record<string, unknown>> = [];
-let patchResult: 'ok' | 'http500' | 'throw' = 'ok';
+let patchResult: 'ok' | 'http500' | 'throw' | 'pin_limit' = 'ok';
+// When set, PATCH waits for this promise before answering (to observe the pending state).
+let patchGate: Promise<void> | null = null;
 
 vi.mock('../authHeaders', () => ({
   authedFetch: vi.fn(async (url: string, _email?: string, init?: { method?: string; body?: string }) => {
     if (url === '/api/app/chat-sessions' && init?.method === 'PATCH') {
       const body = JSON.parse(init.body || '{}');
       patches.push(body);
+      if (patchGate) await patchGate;
+      if (patchResult === 'pin_limit') return { ok: false, status: 409, json: async () => ({ error: 'pin_limit', message: 'You can pin up to 20 conversations. Unpin one first.' }) };
       if (patchResult === 'throw') throw new Error('network');
       if (patchResult === 'http500') return { ok: false, status: 500, json: async () => ({ error: 'down' }) };
       const row = sessions.find((s) => s.id === body.sessionId)!;
@@ -62,7 +66,7 @@ async function mount(): Promise<HTMLElement> {
 }
 
 beforeEach(() => {
-  patches.length = 0; patchResult = 'ok';
+  patches.length = 0; patchResult = 'ok'; patchGate = null;
   sessionStorage.clear(); localStorage.clear();
   document.body.innerHTML = '';
   Element.prototype.scrollIntoView = () => {};
@@ -143,5 +147,32 @@ describe('/app Ask Mindy history: Pinned and Recents', () => {
     expect(titlesIn(el, 'recents')).toEqual(['Navy cyber recompetes', 'SBA 8(a) basics']);
     expect(titlesIn(el, 'pinned')).toEqual(['DLA fuel', 'VA IT forecast']);
     expect(el.querySelector('[data-testid="chat-history-pin-error"]')?.textContent).toBe("Couldn't pin. Try again.");
+  });
+
+  it('the row\'s pin control is inert while its PATCH is pending (no pin -> unpin race)', async () => {
+    let release!: () => void;
+    patchGate = new Promise<void>((r) => { release = r; });
+    const el = await mount();
+    await act(async () => { pinBtn(el, 'Navy cyber recompetes').click(); });
+    // Moved optimistically, but the (now "Unpin") control is disabled until the PATCH settles.
+    const pending = pinBtn(el, 'Navy cyber recompetes');
+    expect(pending.getAttribute('aria-label')).toBe('Unpin conversation');
+    expect(pending.getAttribute('aria-disabled')).toBe('true');
+    await act(async () => { pending.click(); });
+    expect(patches).toHaveLength(1); // the second click did nothing
+    await act(async () => { release(); });
+    await tick();
+    const settled = pinBtn(el, 'Navy cyber recompetes');
+    expect(settled.getAttribute('aria-disabled')).toBeNull();
+    expect(titlesIn(el, 'pinned')).toContain('Navy cyber recompetes');
+  });
+
+  it('at the 20-pin limit the row goes back and the server\'s message shows inline', async () => {
+    patchResult = 'pin_limit';
+    const el = await mount();
+    await act(async () => { pinBtn(el, 'SBA 8(a) basics').click(); });
+    await tick();
+    expect(titlesIn(el, 'recents')).toEqual(['Navy cyber recompetes', 'SBA 8(a) basics']);
+    expect(el.querySelector('[data-testid="chat-history-pin-error"]')?.textContent).toBe('You can pin up to 20 conversations. Unpin one first.');
   });
 });

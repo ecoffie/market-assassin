@@ -29,13 +29,10 @@ function builder(table: string) {
   q.in = (k: string, v: string[]) => { inIds = v; state.inCalls.push([table, k, v]); return q; };
   q.limit = () => q;
   q.order = () => q;
-  // The list is two queries: pinned (pinned_at not null; none here) + unpinned recents.
-  q.not = (k: string) => { if (k === 'pinned_at') f.__pinnedOnly = true; return q; };
-  q.is = () => q;
   q.range = (a: number, b: number) => { state.ranges.push([a, b]); f.__range = [a, b]; return q; };
   q.maybeSingle = async () => ({ data: state.sessions.find((s) => s.id === f.id) ?? null, error: null });
   q.then = (res: (v: unknown) => unknown) => {
-    if (table === 'mindy_chat_sessions') return Promise.resolve({ data: f.__pinnedOnly ? [] : state.sessions, error: null }).then(res);
+    if (table === 'mindy_chat_sessions') return Promise.resolve({ data: state.sessions, error: null }).then(res);
     if (inIds) {
       if (state.repairError) return Promise.resolve({ data: null, error: { message: 'down' } }).then(res);
       const all = state.messages.filter((m) => inIds!.includes(String(m.session_id)) && m.role === 'user');

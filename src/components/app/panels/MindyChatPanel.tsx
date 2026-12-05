@@ -255,7 +255,11 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
   const [collapsedSections, setCollapsedSections] = useState<Record<HistorySection, boolean>>({ pinned: false, recents: false });
   useEffect(() => { setCollapsedSections(readCollapsedSections()); }, []);
   const [showAllRecents, setShowAllRecents] = useState(false);
-  const [pinErrorId, setPinErrorId] = useState<string | null>(null);
+  // A failed pin/unpin: which row, and what to say (the server's message for pin_limit, else a generic one).
+  const [pinError, setPinError] = useState<{ id: string; message: string } | null>(null);
+  // Rows whose PATCH is in flight: their pin control is inert until it settles (no pin -> unpin race).
+  const [pinPending, setPinPending] = useState<ReadonlySet<string>>(() => new Set());
+  const pinPendingRef = useRef<Set<string>>(new Set());
   const [loadingSession, setLoadingSession] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   // History delete is permanent, so the row asks first (same step as the Map's Ask Mindy history).
@@ -651,25 +655,33 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
     if (!email) return;
     const current = sessions.find(s => s.id === sid);
     if (!current) return;
+    if (pinPendingRef.current.has(sid)) return;
     const before = current.pinned_at ?? null;
     const pinned = !before;
-    setPinErrorId(null);
+    pinPendingRef.current.add(sid);
+    setPinPending(new Set(pinPendingRef.current));
+    setPinError(null);
     setSessions(prev => prev.map(s => (s.id === sid ? { ...s, pinned_at: pinned ? new Date().toISOString() : null } : s)));
     let saved: HistorySession | null = null;
+    let serverMessage: string | null = null;
     try {
       const res = await authedFetch('/api/app/chat-sessions', email, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, sessionId: sid, pinned }),
       });
+      const data = await res.json().catch(() => null);
       if (res.ok) {
-        const data = await res.json().catch(() => null);
         saved = data?.session && typeof data.session.id === 'string' ? data.session : null;
+      } else if (data?.error === 'pin_limit' && typeof data.message === 'string') {
+        serverMessage = data.message;
       }
     } catch { saved = null; }
+    pinPendingRef.current.delete(sid);
+    setPinPending(new Set(pinPendingRef.current));
     if (!saved) {
       setSessions(prev => prev.map(s => (s.id === sid ? { ...s, pinned_at: before } : s)));
-      setPinErrorId(sid);
+      setPinError({ id: sid, message: serverMessage || (pinned ? "Couldn't pin. Try again." : "Couldn't unpin. Try again.") });
       return;
     }
     const serverPinnedAt = saved.pinned_at ?? null;
@@ -834,8 +846,10 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
                   {confirmDeleteId !== s.id && (
                     <button
                       type="button"
-                      onClick={(e) => { e.stopPropagation(); void togglePin(s.id); }}
-                      className="shrink-0 opacity-0 group-hover:opacity-100 focus:opacity-100 text-faint hover:text-white px-1"
+                      aria-disabled={pinPending.has(s.id) ? 'true' : undefined}
+                      data-pending={pinPending.has(s.id) ? 'true' : undefined}
+                      onClick={(e) => { e.stopPropagation(); if (pinPending.has(s.id)) return; void togglePin(s.id); }}
+                      className={`shrink-0 opacity-0 group-hover:opacity-100 focus:opacity-100 text-faint px-1 ${pinPending.has(s.id) ? 'cursor-wait' : 'hover:text-white'}`}
                       title={isPinned ? 'Unpin conversation' : 'Pin conversation'}
                       aria-label={isPinned ? 'Unpin conversation' : 'Pin conversation'}
                     >
@@ -855,9 +869,9 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
                     </button>
                   )}
                 </div>
-                {pinErrorId === s.id && (
+                {pinError?.id === s.id && (
                   <div role="alert" data-testid="chat-history-pin-error" className="px-2 pb-1 text-xs text-red-400">
-                    {isPinned ? "Couldn't unpin. Try again." : "Couldn't pin. Try again."}
+                    {pinError.message}
                   </div>
                 )}
                 {confirmDeleteId === s.id && (
