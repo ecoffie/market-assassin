@@ -23,7 +23,8 @@ import { Mic, Menu } from 'lucide-react';
 import { MindyLogo } from '@/components/mindy/MindyLogo';
 import { ToastHost } from '@/components/app/Toast';
 import { getSupabase } from '@/lib/supabase/client';
-import { isGatedMindyApi, skipAuthRecovery } from '@/lib/app/auth-recovery';
+import { isGatedMindyApi, skipAuthRecovery, requestAccountEmail } from '@/lib/app/auth-recovery';
+import { miTokensForAccount } from '@/components/app/authHeaders';
 import { sendAppEngagement } from '@/components/app/track';
 import { getStoredPartnerRef } from '@/lib/mindy/partner-referral-client';
 import { signInWithGoogle, signInWithMicrosoft } from '@/lib/supabase/auth';
@@ -86,6 +87,9 @@ export default function AppPage() {
 
 function AppDashboard() {
   const [email, setEmail] = useState<string | null>(null);
+  // Read by the mount-once fetch wrapper, which cannot close over `email`.
+  const emailRef = useRef<string | null>(null);
+  emailRef.current = email;
   const [tier, setTier] = useState<AppTier>('free');
   // True once /api/access/check has answered, so the free-only trial banner never flashes for Pro.
   const [tierResolved, setTierResolved] = useState(false);
@@ -198,12 +202,13 @@ function AppDashboard() {
     if (wantsSignup) setIsSignUpMode(true);
   }, [wantsSignup]);
 
-  const getTwoFactorHeaders = useCallback((): Record<string, string> => {
+  // The access check names its account explicitly (x-user-email) and carries only that
+  // account's tokens — never a stored token for another account (e.g. mid account switch).
+  const getTwoFactorHeaders = useCallback((forEmail: string): Record<string, string> => {
     if (typeof window === 'undefined') return {};
 
-    const authToken = localStorage.getItem(MI_AUTH_TOKEN_KEY);
-    const twoFactorToken = localStorage.getItem(TWO_FACTOR_TOKEN_KEY);
-    const headers: Record<string, string> = {};
+    const { authToken, twoFactorToken } = miTokensForAccount(forEmail);
+    const headers: Record<string, string> = { 'x-user-email': forEmail };
     if (authToken) headers['x-mi-auth-token'] = authToken;
     if (twoFactorToken) headers['x-mi-2fa-token'] = twoFactorToken;
     return headers;
@@ -273,10 +278,10 @@ function AppDashboard() {
       // token here bounces the user straight to sign-in, the #1 "Invalid 2FA
       // session" complaint. Only a refresh that genuinely fails signs them out.
       let accessRes = await fetch(`/api/access/check?email=${encodeURIComponent(userEmail)}`, {
-        headers: getTwoFactorHeaders(),
+        headers: getTwoFactorHeaders(userEmail),
       });
       if (accessRes.status === 401) {
-        const token = localStorage.getItem(MI_AUTH_TOKEN_KEY);
+        const token = miTokensForAccount(userEmail).authToken;
         if (token) {
           try {
             const rf = await fetch('/api/auth/refresh-mi-session', {
@@ -288,7 +293,7 @@ function AppDashboard() {
               localStorage.setItem(MI_AUTH_TOKEN_KEY, rfData.sessionToken);
               localStorage.setItem('mi_beta_authenticated_at', rfData.authenticatedAt || new Date().toISOString());
               accessRes = await fetch(`/api/access/check?email=${encodeURIComponent(userEmail)}`, {
-                headers: getTwoFactorHeaders(),
+                headers: getTwoFactorHeaders(userEmail),
               });
             }
           } catch {
@@ -896,14 +901,17 @@ function AppDashboard() {
     window.fetch = async (input, init = {}) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
       const isApiRequest = url.startsWith('/api/') || url.startsWith(window.location.origin + '/api/');
-      const authToken = localStorage.getItem(MI_AUTH_TOKEN_KEY);
-      const twoFactorToken = localStorage.getItem(TWO_FACTOR_TOKEN_KEY);
+      if (!isApiRequest) return originalFetch(input, init);
 
-      if (!isApiRequest || (!authToken && !twoFactorToken)) {
-        return originalFetch(input, init);
-      }
-
+      // Attach only tokens for the account this request acts as (x-user-email, else ?email=,
+      // else the shell's). getMIApiHeaders no longer deletes a token for another account, so
+      // re-attaching whatever is stored here would send it (R1). No token for this account →
+      // the request goes out exactly as the caller built it, as before.
       const headers = new Headers(init.headers || (typeof input !== 'string' && !(input instanceof URL) ? input.headers : undefined));
+      const actingEmail = requestAccountEmail(url, headers, emailRef.current);
+      const { authToken, twoFactorToken } = miTokensForAccount(actingEmail);
+      if (!authToken && !twoFactorToken) return originalFetch(input, init);
+
       if (authToken && !headers.has('x-mi-auth-token')) {
         headers.set('x-mi-auth-token', authToken);
       }
@@ -930,11 +938,11 @@ function AppDashboard() {
       if (res.status === 401 && isGatedMindyApi(url) && !skipAuthRecovery(init)) {
         const recovered = await handleAppSessionExpired();
         if (recovered) {
-          const freshToken = localStorage.getItem(MI_AUTH_TOKEN_KEY);
+          // Same rule on the replay: only this account's tokens.
+          const fresh = miTokensForAccount(actingEmail);
           const retryHeaders = new Headers(headers);
-          if (freshToken) retryHeaders.set('x-mi-auth-token', freshToken);
-          const freshTwoFactor = localStorage.getItem(TWO_FACTOR_TOKEN_KEY);
-          if (freshTwoFactor) retryHeaders.set('x-mi-2fa-token', freshTwoFactor);
+          if (fresh.authToken) retryHeaders.set('x-mi-auth-token', fresh.authToken);
+          if (fresh.twoFactorToken) retryHeaders.set('x-mi-2fa-token', fresh.twoFactorToken);
           // Mark the retry so a still-401 response doesn't loop back into recovery.
           const retryInit: RequestInit & { __miAuthRetry?: boolean } = {
             ...init,

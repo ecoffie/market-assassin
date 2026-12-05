@@ -141,3 +141,60 @@ describe('authedFetch accountScoped (onboarding — Codex review of #3010)', () 
     expect(retry.get('x-mi-auth-token')).toBe('tok_new.sig');
   });
 });
+
+describe('stale-token guard: a mismatched token is omitted, never deleted (Eric, 2026-12-05)', () => {
+  // A token whose payload names another account. Before 2026-12-05 a mismatch DELETED both
+  // tokens from storage, so one stray call naming a different email signed the user out of
+  // every surface. The contract now: not attached to that request, left in storage.
+  const b64url = (s: string) => Buffer.from(s).toString('base64url');
+  const tokenFor = (email: string) => `${b64url(JSON.stringify({ email, exp: 4102444800000 }))}.sig`;
+  const A = 'owner@example.com';
+  const B = 'other@example.com';
+
+  beforeEach(() => {
+    localStorage.setItem('mi_beta_auth_token', tokenFor(A));
+    localStorage.setItem('mi_beta_2fa_token', tokenFor(A));
+  });
+
+  it('a request naming another email carries NO token (R1: never send a mismatched token)', () => {
+    const h = getMIApiHeaders(B) as Headers;
+    expect(h.get('x-mi-auth-token')).toBeNull();
+    expect(h.get('x-mi-2fa-token')).toBeNull();
+    expect(h.get('x-user-email')).toBe(B);
+  });
+
+  it('and leaves both tokens in storage, so the real account keeps working', () => {
+    getMIApiHeaders(B);
+    expect(localStorage.getItem('mi_beta_auth_token')).toBe(tokenFor(A));
+    expect(localStorage.getItem('mi_beta_2fa_token')).toBe(tokenFor(A));
+    const h = getMIApiHeaders(A) as Headers;
+    expect(h.get('x-mi-auth-token')).toBe(tokenFor(A));
+    expect(h.get('x-mi-2fa-token')).toBe(tokenFor(A));
+  });
+
+  it('matching is case/whitespace-insensitive', () => {
+    expect((getMIApiHeaders('  Owner@Example.com ') as Headers).get('x-mi-auth-token')).toBe(tokenFor(A));
+  });
+
+  it('a caller naming no account still gets the stored token (unchanged)', () => {
+    expect((getMIApiHeaders() as Headers).get('x-mi-auth-token')).toBe(tokenFor(A));
+  });
+
+  it('Coach Mode (owner email + active workspace) still attaches the owner token', () => {
+    localStorage.setItem('mindy_active_workspace', 'org-x-client');
+    localStorage.setItem('mindy_active_workspace_owner', A);
+    const h = getMIApiHeaders(A) as Headers;
+    expect(h.get('x-mi-auth-token')).toBe(tokenFor(A));
+    expect(h.get('x-active-workspace')).toBe('org-x-client');
+  });
+
+  it('authedFetch for another email never sends the stored token, and storage survives the 401', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response('{}', { status: 401 }));
+    vi.stubGlobal('fetch', fetchMock);
+    await authedFetch('/api/app/workspace', B);
+    for (const [, init] of fetchMock.mock.calls) {
+      expect((init.headers as Headers).get('x-mi-auth-token')).toBeNull();
+    }
+    expect(localStorage.getItem('mi_beta_auth_token')).toBe(tokenFor(A));
+  });
+});

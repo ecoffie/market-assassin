@@ -47,3 +47,25 @@ export function isGatedMindyApi(url: string): boolean {
 export function skipAuthRecovery(init: RequestInit | undefined): boolean {
   return !!(init as (RequestInit & { __miAuthRetry?: boolean }) | undefined)?.__miAuthRetry;
 }
+
+/**
+ * The account a request acts as, for deciding which stored MI token may ride on it:
+ * the caller's x-user-email header, else an `?email=` on the URL, else the app shell's
+ * signed-in email. Lower-cased and trimmed; '' when none is known.
+ *
+ * Since 2026-12-05 getMIApiHeaders no longer DELETES a token for another account, so the
+ * shell's fetch wrapper must not re-attach one either: it only attaches tokens whose email
+ * matches this account (see miTokensForAccount).
+ */
+export function requestAccountEmail(url: string, headers: Headers, shellEmail: string | null | undefined): string {
+  const norm = (e: string | null | undefined) => (e || '').toLowerCase().trim();
+  const fromHeader = norm(headers.get('x-user-email'));
+  if (fromHeader) return fromHeader;
+  try {
+    const fromQuery = norm(new URL(url, 'http://localhost').searchParams.get('email'));
+    if (fromQuery) return fromQuery;
+  } catch {
+    /* malformed URL: fall back to the shell */
+  }
+  return norm(shellEmail);
+}
