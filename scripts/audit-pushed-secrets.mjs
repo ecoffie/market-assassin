@@ -92,7 +92,7 @@ function selfTest() {
     'AWS access key': 'AKIA' + 'ABCDEFGHIJKLMNOP',
     'Slack webhook': 'https://hooks.slack.com/services/' + 'T0000/B0000/abcdefghij',
     'private key': '-----BEGIN ' + 'PRIVATE KEY-----',
-    'database URL with password': 'postgres://user:' + 'hunter22@db.host:5432/x',
+    'database URL with password': 'postgres://user:' + 'hunter22@db.host:5432/x', // secret-scan: allow (self-test fixture, not an address)
     'Anthropic key': 'sk-ant-' + 'api03-abcdefghijklmnopqrstuv',
   };
   for (const [name, line] of Object.entries(fakes)) check(scanLine('src/a.ts', line).includes(name), `${name} is caught`);
