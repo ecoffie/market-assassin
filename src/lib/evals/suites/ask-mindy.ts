@@ -7,6 +7,12 @@
  * (tests/fixtures/ask-mindy-competition.json), ids prefixed `r10:` / `comp:`. Competition follow-ups run in their
  * parent's conversation. A case whose turn lacks the `staging_model_config:<config>` notice is ungraded: the config
  * did not apply (tracing off on that preview), so it can never count as a pass.
+ *
+ * Benchmark (`bench:` ids, tests/fixtures/claude-mcp-baseline): deterministic gates first (benchmark-run gradeRow). With
+ * `--judge`, a case that passed them is also judged (missed facts, invented entities) by a grader model of ANOTHER
+ * family than the model that answered (ASK_MINDY_BENCHMARK_JUDGE_MODEL, default benchmark-judge.ts). A same-family
+ * judge, or a judge that errors, leaves the case ungraded. Judge calls are logged to usage AND counted in this run's
+ * spend; a judge call without usage stops the run like an untraced turn.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -14,15 +20,19 @@ import { randomUUID } from 'node:crypto';
 import { askChat, type ChatTurn } from '@/lib/chat/eval/chat-client';
 import { grade, type Scenario } from '@/lib/chat/eval/grade';
 import { gradeCompetition, type CompetitionPrompt } from '@/lib/chat/eval/competition-grade';
-import { evidenceText } from '@/lib/chat/eval/benchmark-run';
+import { evidenceText, loadBenchmarkPrompts, gradeRow, judgeRow, type BenchmarkPrompt } from '@/lib/chat/eval/benchmark-run';
+import { JUDGE_MODEL_DEFAULT } from '@/lib/chat/eval/benchmark-judge';
 import { STAGING_CONFIG_HEADER, STAGING_MODEL_CONFIGS } from '@/lib/chat/staging-model-config';
-import { turnUsage, r10Score } from '@/lib/chat/eval/eval-run';
+import { turnUsage, r10Score, judgeFamilyConflict } from '@/lib/chat/eval/eval-run';
+import { costOf } from '@/lib/llm/usage-cost';
+import { normalizeUsage } from '@/lib/llm/usage-normalize';
 import type { CaseOutcome, EvalCase, Suite, SuiteContext } from '../types';
 
 export interface AskMindyCase extends EvalCase {
-  set: 'r10' | 'comp';
+  set: 'r10' | 'comp' | 'bench';
   scenario?: Scenario;
   prompt?: CompetitionPrompt;
+  bench?: BenchmarkPrompt;
   /** Competition follow-up: the parent case id (its answer becomes history). */
   parent?: string;
 }
@@ -53,7 +63,8 @@ export function loadAskMindyCases(root = process.cwd()): AskMindyCase[] {
     .map((s): AskMindyCase => ({ id: `r10:${s.id}`, set: 'r10', scenario: s, blocker: true }));
   const comp = (JSON.parse(readFileSync(join(root, 'tests/fixtures/ask-mindy-competition.json'), 'utf8')).prompts as CompetitionPrompt[])
     .map((p): AskMindyCase => ({ id: `comp:${p.id}`, set: 'comp', prompt: p, ...(p.follow_up_of ? { parent: `comp:${p.follow_up_of}` } : {}) }));
-  return [...r10, ...comp];
+  const bench = loadBenchmarkPrompts(root).prompts.map((p): AskMindyCase => ({ id: `bench:${p.id}`, set: 'bench', bench: p, tags: ['judged'] }));
+  return [...r10, ...comp, ...bench];
 }
 
 export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
@@ -93,9 +104,35 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
   return {
     name: 'ask-mindy',
     kind: 'model',
-    description: 'Ask Mindy end to end on a preview (R10 + competition), graded deterministically against tool evidence.',
+    description: 'Ask Mindy end to end on a preview (R10 + competition + benchmark), deterministic grades first, optional cross-family judge.',
     cases: all,
     async runCase(c, ctx) {
+      if (c.set === 'bench' && c.bench) {
+        const p = c.bench;
+        const t = await ask(ctx, p.prompt, randomUUID(), { surface: p.surface });
+        const m = measured(c, t);
+        if (t.error) return { ...m, pass: null, failures: [`error: ${t.error}`] };
+        const u = turnUsage(t.usage);
+        if (u.fallback) return { ...m, pass: false, failures: [`answered by fallback ${u.answer_model ?? '?'}`] };
+        let row = gradeRow(p, { answer: t.answer, evidence: t.evidence, engine: t.engine, error: t.error }, root);
+        const detPass = !row.error && !!row.grade && !row.grade.blocks_release;
+        const axes: Record<string, boolean> = { deterministic: detPass };
+        // Deterministic first: the judge only sees answers the deterministic gates did not already fail.
+        if (!detPass) return { ...m, pass: false, axes, failures: row.error ? [row.error] : Object.entries(row.grade?.hard ?? {}).filter(([, d]) => d.verdict === 'worse').map(([k]) => `${k}: worse than the baseline answer`) };
+        if (ctx.args.judge) {
+          const judgeModel = process.env.ASK_MINDY_BENCHMARK_JUDGE_MODEL ?? JUDGE_MODEL_DEFAULT;
+          const clash = judgeFamilyConflict(judgeModel, [u.answer_model]);
+          if (clash) return { ...m, pass: null, axes, failures: [], error: clash };
+          row = await judgeRow(row, p, { answer: t.answer, evidence: t.evidence }, {
+            model: judgeModel, answeringModel: u.answer_model,
+            onUsage: (model, usage) => { const n = normalizeUsage(usage); ctx.addSpend(n ? costOf(model, n) : null); },
+          }, root);
+          if (row.error) return { ...m, pass: null, axes, failures: [], error: row.error };
+          axes.judge = !row.grade?.blocks_release;
+          if (!axes.judge) return { ...m, pass: false, axes, failures: ['judge: blocks release (missed decision-critical fact or invented entity)'] };
+        }
+        return { ...m, pass: true, axes, failures: [] };
+      }
       if (c.set === 'r10' && c.scenario) {
         const t = await ask(ctx, c.scenario.prompt, randomUUID());
         const m = measured(c, t);
