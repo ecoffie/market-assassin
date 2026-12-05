@@ -22,7 +22,6 @@ import { EntryAccessibilityCard } from './EntryAccessibilityCard';
 import { buildSaveResearchProfilePayload } from './market-research-profile-payload';
 import type { Agency, SimplifiedAcquisitionReport } from '@/types/federal-market-assassin';
 import { formatMindyCurrency, formatReportedAmount } from '@/lib/mindy/formatters';
-import type { EffectiveCodeScope } from '@/lib/market/effective-code-scope';
 import { getProductVendorHint } from '@/lib/lookup-intent';
 import { formatDodaacOffice } from '@/lib/gov-contacts/dodaac';
 import { alertStateFrom, profileSavedMessage, saveToProfileLabel, type AlertState } from '@/lib/alerts/alert-state-copy';
@@ -4094,7 +4093,7 @@ function formatRowCurrency(amount: number): string {
   return `$${amount.toFixed(0)}`;
 }
 
-export function AgencyTable({
+function AgencyTable({
   email,
   naicsCode,
   pscCode,
@@ -4161,19 +4160,13 @@ export function AgencyTable({
     low_competition: 'top_spending',    // overridden after fetch via openOppCount inverse
   });
   const [cached, setCached] = useState(false);
-  // The NAICS / PSC that actually filtered the current rows (TMR effective_scope) —
-  // what a saved target records as provenance. Null = unused (e.g. keyword search).
-  const [effectiveScope, setEffectiveScope] = useState<EffectiveCodeScope>({ naics: null, psc: null });
   const [freeTierLimited, setFreeTierLimited] = useState(false);
   const [showAll, setShowAll] = useState(false);
   // Slice 1.5D — drawer for office detail. Holds the row currently
   // being inspected. Null = drawer closed. Persists between sort/lens
   // changes so a user can browse the row list without losing their
   // active selection.
-  // The drawer's row travels WITH the scope of the result set it came from. A refresh
-  // while the drawer is open replaces effectiveScope; saving must still record the
-  // provenance of the rows the user actually opened.
-  const [selectedRow, setSelectedRow] = useState<{ row: AgencyTableRow; scope: EffectiveCodeScope } | null>(null);
+  const [selectedRow, setSelectedRow] = useState<AgencyTableRow | null>(null);
 
   // Slice 3B — saved targets state. Map of office_name → target row id
   // so we know (a) which rows show the ★ saved indicator and (b) which
@@ -4235,7 +4228,6 @@ export function AgencyTable({
     setLoading(true);
     setError(null);
     setNaicsSuggestions([]);
-    setEffectiveScope({ naics: null, psc: null });
 
     authedFetch('/api/app/target-market-research', email, {
       method: 'POST',
@@ -4285,12 +4277,6 @@ export function AgencyTable({
         }
         const nextRows = (data.agencies || []) as AgencyTableRow[];
         setRows(nextRows);
-        // Provenance for saves = the codes that actually produced these rows. Absent
-        // (older server) → null/null, never the form values.
-        setEffectiveScope({
-          naics: data.effective_scope?.naics ?? null,
-          psc: data.effective_scope?.psc ?? null,
-        });
         setCached(!!data.cached);
         setFreeTierLimited(!!data.free_tier_limited);
         // Bubble the full row set to the parent for chart rendering.
@@ -4394,7 +4380,7 @@ export function AgencyTable({
   // Slice 3B — add an office to my target list. Optimistic flip on
   // success, server-side Pro gate (402) surfaces as the upgrade toast.
   // Drawer calls this via the `onAddToList` prop.
-  const handleAddToList = useCallback(async (row: AgencyTableRow, scope: EffectiveCodeScope) => {
+  const handleAddToList = useCallback(async (row: AgencyTableRow) => {
     if (!email) {
       showAgencyToast({ message: 'Sign in before saving targets', variant: 'error' });
       return;
@@ -4430,8 +4416,8 @@ export function AgencyTable({
           // Provenance — the active search filters that surfaced this
           // office. naicsCode/pscCode are AgencyTable props. Lets My
           // Target List show "surfaced from PSC D316" (roadmap Slice 5b).
-          source_naics: scope.naics,
-          source_psc: scope.psc,
+          source_naics: naicsCode || null,
+          source_psc: pscCode || null,
           added_from: 'research_drawer',
         }),
       });
@@ -4498,7 +4484,7 @@ export function AgencyTable({
   // closure of useCallback's stale-deps lint. Adding to deps later if
   // the linter complains.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [email, savedTargets, showAgencyToast]);
+  }, [email, savedTargets, showAgencyToast, naicsCode, pscCode]);
 
   // Slice 3B — remove from my target list. Used by the drawer Remove
   // button AND by the Undo action on the success toast.
@@ -5018,7 +5004,7 @@ export function AgencyTable({
               {visibleRows.map(row => (
                 <Fragment key={row.id}>
                 <tr
-                  onClick={() => setSelectedRow({ row, scope: effectiveScope })}
+                  onClick={() => setSelectedRow(row)}
                   className="border-t border-surface/60 hover:bg-surface/30 cursor-pointer"
                 >
                   <td className="px-4 py-2">
@@ -5145,11 +5131,11 @@ export function AgencyTable({
           legacy product. */}
       {selectedRow && (
         <AgencyDrawer
-          row={selectedRow.row}
+          row={selectedRow}
           onClose={() => setSelectedRow(null)}
-          savedTargetId={savedTargets[selectedRow.row.contractingOffice || selectedRow.row.name] || null}
-          onAdd={() => handleAddToList(selectedRow.row, selectedRow.scope)}
-          onRemove={(targetId) => handleRemoveFromList(selectedRow.row.contractingOffice || selectedRow.row.name, targetId)}
+          savedTargetId={savedTargets[selectedRow.contractingOffice || selectedRow.name] || null}
+          onAdd={() => handleAddToList(selectedRow)}
+          onRemove={(targetId) => handleRemoveFromList(selectedRow.contractingOffice || selectedRow.name, targetId)}
         />
       )}
 
@@ -5162,8 +5148,6 @@ export function AgencyTable({
         onClose={() => setTriageOpen(false)}
         email={email}
         naicsCode={naicsCode}
-        sourceNaics={effectiveScope.naics}
-        sourcePsc={effectiveScope.psc}
         agencies={triageCandidates}
         onAction={handleTriageAction}
       />

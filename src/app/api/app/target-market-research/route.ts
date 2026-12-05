@@ -54,7 +54,6 @@ import {
 import { getAgencySourcedIntelligence } from '@/lib/strategic-intel/sourced-pain-points';
 import { getPrimesByAgency } from '@/lib/utils/prime-contractors';
 import { getEnhancedAgencyInfo, getAllCommands } from '@/lib/utils/command-info';
-import { effectiveCodeScope } from '@/lib/market/effective-code-scope';
 import { keywordCoverage, CoverageDeadlineError, KeywordCoverageNotEstablishedError, deriveCoverageKeywords, buildSearchKeywords, buildMarketFilter, marketFilterToUsaspending } from '@/lib/market/keyword-coverage';
 import { internalBaseUrl } from '@/lib/utils/internal-base-url';
 import { MARKET_SPEND_WINDOW, MARKET_SPEND_WINDOW_LABEL, setAsideMap, veteranMap } from '@/lib/utils/usaspending-helpers';
@@ -454,10 +453,6 @@ export async function POST(request: NextRequest) {
       zipCode,
       excludeDOD,
     };
-    // The codes that actually filtered the agency rows (find-agencies gets '' NAICS/PSC
-    // whenever a marketFilter exists). Clients save THIS as target provenance, never the
-    // form values — a keyword search must not record an unrelated NAICS as source_naics.
-    const effective_scope = effectiveCodeScope(marketScope);
 
     // The keyword_coverage payload (#59 lesson banner + derived keywords). Built
     // ONCE here so it can be both returned live AND persisted to the cache — that
@@ -576,7 +571,6 @@ export async function POST(request: NextRequest) {
             sat_summary: cacheRow.sat_summary,
             // #59 lesson banner survives the cache hit (persisted on write below).
             keyword_coverage: cacheRow.source_versions?.keyword_coverage || null,
-            effective_scope,
             cached: true,
             cache_age_ms: age,
             free_tier_limited: isFree && rows.length > FREE_TIER_ROW_LIMIT,
@@ -1566,7 +1560,6 @@ export async function POST(request: NextRequest) {
       // panel show coverage instead of asking the user to manage codes. Built once
       // above (keywordCoveragePayload) so the cache write persists the same shape.
       keyword_coverage: keywordCoveragePayload,
-      effective_scope,
       cached: false,
       generation_ms: Date.now() - startedAt,
       source_versions: {

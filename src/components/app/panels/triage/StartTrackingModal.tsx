@@ -64,13 +64,6 @@ interface StartTrackingModalProps {
   email: string | null;
   /** Comma-joined NAICS string; used to scope dismissals per profile. */
   naicsCode: string;
-  /**
-   * Provenance: the NAICS / PSC that ACTUALLY filtered the rows (TMR `effective_scope`),
-   * not the form values. Null when unused (keyword search) — kept separate from
-   * `naicsCode`, which only scopes dismissals.
-   */
-  sourceNaics?: string | null;
-  sourcePsc?: string | null;
   /** Sorted-by-active-lens, pre-filtered list of candidate offices to triage. */
   agencies: TriageAgencyCard[];
   /** Fires after each successful action so parent can refresh its own state. */
@@ -82,31 +75,6 @@ export function triageCardTitle(card: TriageAgencyCard): string {
   return [card.contractingOffice, card.name, card.subAgency, card.parentAgency]
     .map((v) => (v || '').trim())
     .find(Boolean) || 'Unnamed office';
-}
-
-/**
- * The fields a Track writes to user_target_list. Mirrors the drawer's
- * /api/app/target-list POST (handleAddToList in MarketResearchPanel), including
- * the search provenance (source_naics / source_psc) that the target list uses
- * server-side for SAT + open-opp enrichment. The triage path used to drop it.
- */
-export function buildTrackPayload(
-  card: TriageAgencyCard,
-  sourceNaics?: string | null,
-  sourcePsc?: string | null,
-) {
-  return {
-    office_code: card.officeId || null,
-    location: card.location || null,
-    set_aside_spending: card.setAsideSpending || 0,
-    contract_count: card.contractCount || 0,
-    sat_ratio: card.satRatio || 0,
-    pain_point_count: card.painPointCount || 0,
-    open_opp_count: card.openOppCount || 0,
-    upcoming_event_count: card.upcomingEventCount || 0,
-    source_naics: (sourceNaics || '').trim() || null,
-    source_psc: (sourcePsc || '').trim() || null,
-  };
 }
 
 function formatMoney(n: number | undefined): string {
@@ -122,8 +90,6 @@ export default function StartTrackingModal({
   onClose,
   email,
   naicsCode,
-  sourceNaics,
-  sourcePsc,
   agencies,
   onAction,
 }: StartTrackingModalProps) {
@@ -166,7 +132,16 @@ export default function StartTrackingModal({
           office_name: current.contractingOffice || current.name,
           agency_name: current.parentAgency || current.subAgency || current.name,
           sub_agency_name: current.subAgency || null,
-          track_payload: action === 'track' ? buildTrackPayload(current, sourceNaics, sourcePsc) : undefined,
+          track_payload: action === 'track' ? {
+            office_code: current.officeId || null,
+            location: current.location || null,
+            set_aside_spending: current.setAsideSpending || 0,
+            contract_count: current.contractCount || 0,
+            sat_ratio: current.satRatio || 0,
+            pain_point_count: current.painPointCount || 0,
+            open_opp_count: current.openOppCount || 0,
+            upcoming_event_count: current.upcomingEventCount || 0,
+          } : undefined,
         }),
       });
 
@@ -196,7 +171,7 @@ export default function StartTrackingModal({
     } finally {
       setSubmitting(null);
     }
-  }, [current, email, naicsCode, sourceNaics, sourcePsc, submitting, trackedCount, showCelebration, onAction]);
+  }, [current, email, naicsCode, submitting, trackedCount, showCelebration, onAction]);
 
   // Keyboard shortcuts: 1 track, 2 defer, 3 skip, Esc close
   useEffect(() => {

@@ -135,16 +135,10 @@ export async function GET(request: NextRequest) {
  *     track_payload?: {
  *       agency_code, sub_agency_code, office_code, location,
  *       set_aside_spending, contract_count, sat_ratio,
- *       pain_point_count, open_opp_count, upcoming_event_count,
- *       source_naics, source_psc
+ *       pain_point_count, open_opp_count, upcoming_event_count
  *     }
  *   }
  */
-/** Comma-joined NAICS/PSC provenance string, trimmed; anything else → null. */
-function provenanceCodes(v: unknown): string | null {
-  return typeof v === 'string' ? v.trim() || null : null;
-}
-
 export async function POST(request: NextRequest) {
   let body: {
     action?: 'track' | 'defer' | 'skip';
@@ -205,11 +199,6 @@ export async function POST(request: NextRequest) {
       pain_point_count: Number(payload.pain_point_count || 0),
       open_opp_count: Number(payload.open_opp_count || 0),
       upcoming_event_count: Number(payload.upcoming_event_count || 0),
-      // Provenance — same columns /api/app/target-list POST writes from the drawer.
-      // The target list reads source_naics for SAT/opp enrichment; without it a
-      // triage-tracked office was enriched against the profile, not the search.
-      source_naics: provenanceCodes(payload.source_naics),
-      source_psc: provenanceCodes(payload.source_psc),
     };
 
     const { data, error } = await supabase
