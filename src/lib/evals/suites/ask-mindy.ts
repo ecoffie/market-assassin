@@ -13,6 +13,9 @@
  * family than the model that answered (ASK_MINDY_BENCHMARK_JUDGE_MODEL, default benchmark-judge.ts). A same-family
  * judge, or a judge that errors, leaves the case ungraded. Judge calls are logged to usage AND counted in this run's
  * spend; a judge call without usage stops the run like an untraced turn.
+ *
+ * Trajectory (`traj:` ids, evals/cases/ask-mindy-trajectory.json): tool-call order and count plus answer shape for one
+ * first turn, from the P2 host rules (src/lib/evals/trajectory.ts). Deterministic over the turn's tool evidence.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -27,12 +30,14 @@ import { turnUsage, r10Score, judgeFamilyConflict } from '@/lib/chat/eval/eval-r
 import { costOf } from '@/lib/llm/usage-cost';
 import { normalizeUsage } from '@/lib/llm/usage-normalize';
 import type { CaseOutcome, EvalCase, Suite, SuiteContext } from '../types';
+import { checkTrajectory, type TrajectoryExpect } from '../trajectory';
 
 export interface AskMindyCase extends EvalCase {
-  set: 'r10' | 'comp' | 'bench';
+  set: 'r10' | 'comp' | 'bench' | 'traj';
   scenario?: Scenario;
   prompt?: CompetitionPrompt;
   bench?: BenchmarkPrompt;
+  traj?: { ask: string; expect: TrajectoryExpect };
   /** Competition follow-up: the parent case id (its answer becomes history). */
   parent?: string;
 }
@@ -64,7 +69,9 @@ export function loadAskMindyCases(root = process.cwd()): AskMindyCase[] {
   const comp = (JSON.parse(readFileSync(join(root, 'tests/fixtures/ask-mindy-competition.json'), 'utf8')).prompts as CompetitionPrompt[])
     .map((p): AskMindyCase => ({ id: `comp:${p.id}`, set: 'comp', prompt: p, ...(p.follow_up_of ? { parent: `comp:${p.follow_up_of}` } : {}) }));
   const bench = loadBenchmarkPrompts(root).prompts.map((p): AskMindyCase => ({ id: `bench:${p.id}`, set: 'bench', bench: p, tags: ['judged'] }));
-  return [...r10, ...comp, ...bench];
+  const trajGold = JSON.parse(readFileSync(join(root, 'evals/cases/ask-mindy-trajectory.json'), 'utf8')) as { cases: Array<EvalCase & { ask: string; expect: TrajectoryExpect }> };
+  const traj = trajGold.cases.map(({ ask, expect, ...c }): AskMindyCase => ({ ...c, id: `traj:${c.id}`, set: 'traj', traj: { ask, expect } }));
+  return [...r10, ...comp, ...bench, ...traj];
 }
 
 export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
@@ -104,9 +111,20 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
   return {
     name: 'ask-mindy',
     kind: 'model',
-    description: 'Ask Mindy end to end on a preview (R10 + competition + benchmark), deterministic grades first, optional cross-family judge.',
+    description: 'Ask Mindy end to end on a preview (R10, competition, benchmark, P2 trajectory), deterministic grades first, optional cross-family judge.',
     cases: all,
     async runCase(c, ctx) {
+      if (c.set === 'traj' && c.traj) {
+        const t = await ask(ctx, c.traj.ask, randomUUID());
+        const m = measured(c, t);
+        if (t.error) return { ...m, pass: null, failures: [`error: ${t.error}`] };
+        // Same #2970 rule as r10/comp/bench: an answer from the fallback model is not the config under test.
+        const tu = turnUsage(t.usage);
+        if (tu.fallback) return { ...m, pass: false, failures: [`answered by fallback ${tu.answer_model ?? '?'}`] };
+        const checks = checkTrajectory(c.traj.ask, t.evidence, t.answer, c.traj.expect);
+        return { ...m, pass: checks.every((x) => x.pass), score: checks.filter((x) => x.pass).length, max: checks.length,
+          axes: Object.fromEntries(checks.map((x) => [x.id, x.pass])), failures: checks.filter((x) => !x.pass).map((x) => `${x.id}: ${x.detail}`) };
+      }
       if (c.set === 'bench' && c.bench) {
         const p = c.bench;
         const t = await ask(ctx, p.prompt, randomUUID(), { surface: p.surface });

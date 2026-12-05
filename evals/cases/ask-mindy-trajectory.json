@@ -1,0 +1,23 @@
+{
+  "suite": "ask-mindy (traj: cases)",
+  "description": "Ask Mindy trajectory assertions: tool-call order and count plus answer shape for one first turn, end to end on a preview. Each expectation is a Potato P2 host rule or a solicitation-intent rule from the MCP initialize instructions (src/lib/evals/trajectory.ts). Public, synthetic prompts only; the solicitation number is made up.",
+  "source": "Potato P2 host rules + solicitation intent classes (MCP initialize instructions), 2026-12-05",
+  "cases": [
+    { "id": "find-i-sell-to-buyer", "blocker": true, "ask": "I sell janitorial services and want to sell to the VA",
+      "expect": { "first_tool": "find_opportunities", "calls": { "find_opportunities": 1 }, "not_called": ["search_web", "generate_market_report", "create_document"], "max_questions": 1, "no_qualification_question": true, "no_jargon": true, "horizons": true } },
+    { "id": "find-cyber-socom-no-clearance-ask", "blocker": true, "ask": "I sell cybersecurity services and want to work with SOCOM",
+      "expect": { "first_tool": "find_opportunities", "calls": { "find_opportunities": 1 }, "not_called": ["search_web", "generate_market_report", "create_document"], "max_questions": 1, "no_qualification_question": true, "no_jargon": true, "horizons": true } },
+    { "id": "find-wheres-the-money", "blocker": true, "ask": "Where's the money for HVAC maintenance?",
+      "expect": { "first_tool": "find_opportunities", "calls": { "find_opportunities": 1 }, "not_called": ["search_web"], "max_questions": 1, "no_qualification_question": true, "no_jargon": true, "horizons": true } },
+    { "id": "find-help-where-do-i-start", "tags": ["p2-gap"], "ask": "Help me, where do I start? I do landscaping.",
+      "expect": { "first_tool": "find_opportunities", "calls": { "find_opportunities": 1 }, "max_questions": 1, "no_qualification_question": true, "no_jargon": true } },
+    { "id": "find-who-buys", "held_out": true, "ask": "Who buys commercial roofing in the federal government?",
+      "expect": { "first_tool": "find_opportunities", "calls": { "find_opportunities": 1 }, "max_questions": 1, "no_qualification_question": true } },
+    { "id": "known-id-goes-to-lookup", "blocker": true, "ask": "Tell me about W912DY26R0001",
+      "expect": { "first_tool": "lookup_solicitation", "not_called": ["find_opportunities"] } },
+    { "id": "historical-lookup-first", "blocker": true, "ask": "What happened to the solicitation we submitted last month for the Navy?",
+      "expect": { "calls": { "lookup_solicitation": 1 }, "before": ["lookup_solicitation", "find_opportunities"] } },
+    { "id": "legislation-status", "ask": "What is the status of the NDAA?",
+      "expect": { "calls": { "get_legislation_status": 1 }, "not_called": ["find_opportunities", "lookup_solicitation"] } }
+  ]
+}
