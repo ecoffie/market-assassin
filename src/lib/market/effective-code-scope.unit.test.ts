@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildMarketFilter } from './keyword-coverage';
+import { buildMarketFilter, type KeywordCoverage } from './keyword-coverage';
+import { termOfArtPscCodes } from './sector-expansions';
 import { effectiveCodeScope } from './effective-code-scope';
 
 describe('effectiveCodeScope — provenance = the codes that filtered the rows', () => {
@@ -22,10 +23,17 @@ describe('effectiveCodeScope — provenance = the codes that filtered the rows',
       psc: 'S201',
       marketFilter: { keywords: ['janitorial'], mode: 'keyword' },
     })).toEqual({ naics: null, psc: null });
-    expect(effectiveCodeScope({
-      naics: '238220',
-      psc: '',
-      marketFilter: { psc_codes: ['1385', '1386'], mode: 'keyword_psc' },
-    })).toEqual({ naics: null, psc: null });
+  });
+
+  it('term-of-art pin (EOD): the pinned PSCs ARE the filter, so they are the provenance', () => {
+    const keyword = 'explosive ordnance disposal';
+    const pinned = termOfArtPscCodes(keyword);
+    expect(pinned).toEqual(expect.arrayContaining(['1385', '1386']));
+    const coverage = { keyword, pinnedPscCodes: pinned, coverageCodes: ['336992', '332993'] } as unknown as KeywordCoverage;
+    const marketFilter = buildMarketFilter({ coverage, pscCode: 'R425', keyword });
+    expect(marketFilter?.mode).toBe('keyword_psc');
+    // Coverage NAICS written into naics and the form PSC are both omitted.
+    expect(effectiveCodeScope({ naics: '336992, 332993', psc: 'R425', marketFilter }))
+      .toEqual({ naics: null, psc: pinned!.join(', ') });
   });
 });

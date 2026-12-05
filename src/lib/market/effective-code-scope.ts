@@ -9,10 +9,13 @@ import type { MarketFilter } from './keyword-coverage';
  * whenever a marketFilter exists, so the form's codes did NOT produce the rows:
  *   - no marketFilter          → the NAICS set was the filter (psc is '' here).
  *   - mode 'psc' / 'naics'     → those codes were the filter.
- *   - keyword* modes           → the keyword was the filter. Any codes in it were
- *                                derived from the keyword, not searched by the
- *                                user → null, so My Target List falls back to the
- *                                profile instead of enriching against an unrelated code.
+ *   - mode 'keyword_psc'       → a term-of-art PIN (EOD → 1385/1386): the pinned PSC set
+ *                                IS the filter (no keyword predicate), so it is the
+ *                                provenance. NAICS stays null.
+ *   - other keyword modes      → the keyword was the filter. Form codes and coverage
+ *                                estimates did not produce the rows → null, so My
+ *                                Target List falls back to the profile instead of
+ *                                enriching against an unrelated code.
  * Unused → null, never ''.
  */
 export interface EffectiveCodeScope {
@@ -28,7 +31,7 @@ export function effectiveCodeScope(scope: {
   const join = (codes: string[] | undefined) => (codes && codes.length ? codes.join(', ') : null);
   const mf = scope.marketFilter;
   if (!mf) return { naics: scope.naics.trim() || null, psc: scope.psc.trim() || null };
-  if (mf.mode === 'psc') return { naics: null, psc: join(mf.psc_codes) };
+  if (mf.mode === 'psc' || mf.mode === 'keyword_psc') return { naics: null, psc: join(mf.psc_codes) };
   if (mf.mode === 'naics') return { naics: join(mf.naics_codes), psc: null };
   return { naics: null, psc: null };
 }
