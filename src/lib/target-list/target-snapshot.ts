@@ -59,10 +59,9 @@ export function targetRowKey(f: { office_name?: unknown; sub_agency_name?: unkno
 }
 
 /** A TMR row's key, computed exactly as both save paths build office_name / sub_agency_name / agency_name. */
-export function rowKeyForTmrRow(r: { trackingName?: string; contractingOffice?: string; name?: string; subAgency?: string; parentAgency?: string; officeId?: string }): string {
+export function rowKeyForTmrRow(r: { contractingOffice?: string; name?: string; subAgency?: string; parentAgency?: string; officeId?: string }): string {
   return targetRowKey({
-    // The TRACKING name (a rollup's stable "<Agency> (all offices)"), exactly what the save paths send.
-    office_name: r.trackingName || r.contractingOffice || r.name,
+    office_name: r.contractingOffice || r.name,
     sub_agency_name: r.subAgency || null,
     agency_name: r.parentAgency || r.subAgency || r.name,
     office_code: r.officeId || null,
@@ -129,7 +128,6 @@ export function signTargetUndo(
 
 /** The TMR row fields a snapshot is built from. */
 export interface SnapshotSourceRow {
-  trackingName?: string;
   officeId?: string;
   contractingOffice?: string;
   name?: string;
@@ -181,15 +179,24 @@ export function buildTargetSnapshotPayload(
   };
 }
 
-/** Sign a snapshot for a row; null when there is no verified caller or no secret (never throws). */
-export function snapshotTokenForRow(row: SnapshotSourceRow, ctx: { email: string | null; scopeLabel: string | null; now?: number }): string | null {
-  if (!ctx.email) return null;
+/**
+ * Sign a snapshot for a row. token null when there is no verified caller or no secret (never throws);
+ * hasTotal says whether the issued snapshot actually carries a saved total (what the UI may promise).
+ */
+export function snapshotForRow(row: SnapshotSourceRow, ctx: { email: string | null; scopeLabel: string | null; now?: number }): { token: string | null; hasTotal: boolean } {
+  if (!ctx.email) return { token: null, hasTotal: false };
   try {
-    return signTargetSnapshot(buildTargetSnapshotPayload(row, { email: ctx.email, scopeLabel: ctx.scopeLabel, now: ctx.now }));
+    const payload = buildTargetSnapshotPayload(row, { email: ctx.email, scopeLabel: ctx.scopeLabel, now: ctx.now });
+    return { token: signTargetSnapshot(payload), hasTotal: payload.total_spending !== null };
   } catch (err) {
     console.warn('[target-snapshot] could not sign snapshot:', err instanceof Error ? err.message : err);
-    return null;
+    return { token: null, hasTotal: false };
   }
+}
+
+/** Sign a snapshot for a row; null when there is no verified caller or no secret (never throws). */
+export function snapshotTokenForRow(row: SnapshotSourceRow, ctx: { email: string | null; scopeLabel: string | null; now?: number }): string | null {
+  return snapshotForRow(row, ctx).token;
 }
 
 function strictIncumbents(v: unknown): TargetIncumbent[] | null {

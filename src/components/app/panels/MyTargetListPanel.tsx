@@ -23,7 +23,6 @@ import { useAppTracker } from '../track';
 import SaveContactButton from '../contacts/SaveContactButton';
 import SavedOnMapList from '../saved/SavedOnMapList';
 import TargetSpendIncumbents from './TargetSpendIncumbents';
-import { lookupNameFromTrackingName } from '@/lib/target-list/spend-incumbents';
 import type { TargetIncumbent } from '@/lib/target-list/spend-incumbents';
 import { normalizeOfficeName } from '@/lib/gov-contacts/office-name';
 
@@ -957,7 +956,7 @@ export default function MyTargetListPanel({
                     <TargetContacts
                       agency={t.agency_name}
                       subAgency={t.sub_agency_name}
-                      office={lookupNameFromTrackingName(t.office_name)}
+                      office={t.office_name}
                       officeCode={t.office_code}
                       email={email}
                     />

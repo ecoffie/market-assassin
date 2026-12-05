@@ -70,45 +70,6 @@ export interface TargetSpendFields {
   incumbents: TargetIncumbent[] | null;
 }
 
-export const ROLLUP_TRACKING_SUFFIX = ' (all offices)';
-
-/**
- * The STABLE tracking name of an agency rollup row: always "<Agency> (all offices)", whatever offices
- * this search's sample happened to contain. It is the saved office_name, the dedupe key and the snapshot
- * row identity, and keeps an agency rollup distinct from a same-named office (user_target_list is unique
- * on user_email + office_name). Lookups (SAM search, contacts, events) use the raw agency name instead.
- */
-export function rollupTrackingName(agencyName: string): string {
-  const raw = lookupNameFromTrackingName(agencyName);
-  return `${raw}${ROLLUP_TRACKING_SUFFIX}`;
-}
-
-/** The raw agency/office name for lookups: a tracking name with the rollup suffix removed. */
-export function lookupNameFromTrackingName(name: string | null | undefined): string {
-  const s = (name || '').trim();
-  return s.endsWith(ROLLUP_TRACKING_SUFFIX) ? s.slice(0, -ROLLUP_TRACKING_SUFFIX.length).trim() : s;
-}
-
-/** The name a TMR row is tracked (saved, deduped, signed) under. */
-export function rowTrackingName(row: { trackingName?: string | null; contractingOffice?: string; name?: string }): string {
-  return row.trackingName || row.contractingOffice || row.name || '';
-}
-
-/**
- * The saved target id for a row, if it is tracked. Read-only legacy compatibility: a rollup saved
- * before the stable "(all offices)" name existed was saved under its bare agency name, so that name
- * also counts as tracked for a rollup row. No data is migrated.
- */
-export function trackedTargetId(
-  row: { trackingName?: string | null; contractingOffice?: string; name?: string },
-  saved: Record<string, string>,
-): string | undefined {
-  const key = rowTrackingName(row);
-  if (saved[key]) return saved[key];
-  const legacy = row.contractingOffice || row.name || '';
-  return key !== legacy && legacy ? saved[legacy] : undefined;
-}
-
 /** A label is kept whole or not at all: a truncated scope would describe a different market. */
 function cleanScopeLabel(v: unknown): string | null {
   if (typeof v !== 'string') return null;

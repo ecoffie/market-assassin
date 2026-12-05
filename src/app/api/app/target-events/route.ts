@@ -27,7 +27,6 @@
  * but defense-in-depth).
  */
 import { NextRequest, NextResponse } from 'next/server';
-import { lookupNameFromTrackingName } from '@/lib/target-list/spend-incumbents';
 import { createClient } from '@supabase/supabase-js';
 import { verifyMIAccess } from '@/lib/api-auth';
 import { eventRowSource } from '@/lib/events/event-source';
@@ -105,7 +104,7 @@ function buildAgencyVariants(target: TargetRow): Set<string> {
   const variants = new Set<string>();
   // Include the OFFICE name (cleaned of a trailing "/ysk" DoDAAC suffix) so a
   // specific command can match an event's decoded inferred_office.
-  const office = lookupNameFromTrackingName(target.office_name).replace(/\s*\/\s*\w+\s*$/, '').trim();
+  const office = (target.office_name || '').replace(/\s*\/\s*\w+\s*$/, '').trim();
   const raw = [target.agency_name, target.sub_agency_name, office].filter(Boolean) as string[];
   const aliases = (agencyAliasesData as { aliases: Record<string, string> }).aliases || {};
 
@@ -264,7 +263,7 @@ export async function GET(request: NextRequest) {
       // The target's service branch (from office/sub-agency/agency names) — used to
       // drop cross-branch event noise that department-level agency matching can't.
       const targetBranch = detectBranch(
-        [lookupNameFromTrackingName(target.office_name), target.sub_agency_name, target.agency_name].filter(Boolean).join(' ')
+        [target.office_name, target.sub_agency_name, target.agency_name].filter(Boolean).join(' ')
       );
       const events: EventCard[] = [];
       const seen = new Set<string>(); // de-dupe by title within target

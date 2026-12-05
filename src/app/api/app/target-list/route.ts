@@ -37,7 +37,6 @@ import { shadowEntitlement } from '@/lib/entitlements/shadow';
 import { toNullableAmount } from '@/lib/market/tmr-set-aside';
 import { insertTargetRow } from '@/lib/target-list/spend-incumbents';
 import { spendFieldsFromSnapshot, targetRowKey, signTargetUndo } from '@/lib/target-list/target-snapshot';
-import { lookupNameFromTrackingName } from '@/lib/target-list/spend-incumbents';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let _supabase: any = null;
@@ -210,7 +209,7 @@ function resolveSatRatio(
   liveAgencies: SatLookupAgency[],
   profile: SatBackfillProfile,
 ): number {
-  const office = lookupNameFromTrackingName(String(target.office_name || ''));
+  const office = String(target.office_name || '');
   const tryKeys: Array<{ naics: string; psc: string }> = [];
   const targetNaics = String(target.source_naics || '').split(',')[0].trim();
   const targetPsc = String(target.source_psc || '').trim();
@@ -302,7 +301,7 @@ async function enrichTargetsSat(
     if (liveAgencies.length > 0) {
       enriched = enriched.map((t) => {
         if (Number(t.sat_ratio) > 0) return t;
-        const ratio = satRatioForOffice(lookupNameFromTrackingName(String(t.office_name || '')), liveAgencies);
+        const ratio = satRatioForOffice(String(t.office_name || ''), liveAgencies);
         if (ratio > 0) return { ...t, sat_ratio: ratio };
         return t;
       });

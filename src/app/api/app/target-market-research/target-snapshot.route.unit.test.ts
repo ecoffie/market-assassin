@@ -148,11 +148,13 @@ describe('TMR basis and scope provenance (Codex round 3)', () => {
     expect(rollup).toBeTruthy();
     expect(rollup.name).toBe('Department of Veterans Affairs');
     expect(rollup.totalSpendingBasis).toBe('agency_category');
-    // Distinct, STABLE tracking identities; contractingOffice stays the raw name for lookups.
-    expect(row.trackingName).toBe('Department of Veterans Affairs');
-    expect(rollup.trackingName).toBe('Department of Veterans Affairs (all offices)');
+    // Bare tracking identity, as on origin/main (known limit: a same-named office and rollup share it).
     expect(rollup.contractingOffice).toBe('Department of Veterans Affairs');
-    expect(decode(rollup.target_snapshot).rowKey).not.toBe(decode(row.target_snapshot).rowKey);
+    expect(rollup.trackingName).toBeUndefined();
+    // The UI may promise "saved if you track it" only for the rollup, whose snapshot carries the total.
+    expect(rollup.snapshot_has_total).toBe(true);
+    expect(row.snapshot_has_total).toBe(false);
+    expect(rollup.spend_scope_label).toBe('NAICS 484230');
     expect(decode(rollup.target_snapshot)).toMatchObject({ total_spending: 9e6, total_spending_scope: 'NAICS 484230' });
   });
 
@@ -183,12 +185,9 @@ describe('saved totals read only the row’s own tier (Codex round 4)', () => {
     const p = decode(row.target_snapshot);
     expect(p.total_spending).toBe(2e6);
     expect(p.total_spending).not.toBe(50e6);
-    // The rollup is "(all offices)" even though no same-named office is in this sample (stable identity),
-    // and the row carries the tier amount the drawer/modal display.
-    expect(row.trackingName).toBe('Energy (all offices)');
-    expect(row.contractingOffice).toBe('Energy');
+    // The row carries the tier amount the drawer/modal display; the row key is the bare identity.
     expect(row.savedTotalSpending).toBe(2e6);
-    expect(JSON.parse(p.rowKey)[0]).toBe('ENERGY (ALL OFFICES)');
+    expect(JSON.parse(p.rowKey)[0]).toBe('ENERGY');
   });
 
   it('no sub-agency tier entry → NULL, even though the department shares the key', async () => {
@@ -205,5 +204,31 @@ describe('saved totals read only the row’s own tier (Codex round 4)', () => {
     const json = await call();
     const row = json.agencies.find((a: { id: string }) => a.id === 'energy-dept');
     expect(decode(row.target_snapshot).total_spending).toBe(50e6);
+  });
+});
+
+describe('tier entries are keyed on identity, not the display name alone (Codex round 6)', () => {
+  const subRow = {
+    id: 'energy-sub', name: 'Energy', contractingOffice: 'Energy', subAgency: 'Energy', parentAgency: 'Department of Energy',
+    officeId: 'EN', setAsideSpending: 1e6, totalSpending: 2e6, contractCount: 3,
+  };
+  it('two same-named buyers with different parents/codes → ambiguous → NULL saved total', async () => {
+    stubFresh([subRow], [
+      { name: 'Energy', amount: 2e6, code: 'E1', agency_abbreviation: 'DOE' } as never,
+      { name: 'Energy', amount: 7e6, code: 'E2', agency_abbreviation: 'DOI' } as never,
+    ], [{ name: 'Department of Energy', amount: 50e6 }]);
+    const json = await call();
+    const row = json.agencies.find((a: { id: string }) => a.id === 'energy-sub');
+    expect(row.savedTotalSpending).toBeNull();
+    expect(row.snapshot_has_total).toBe(false);
+    expect(decode(row.target_snapshot).total_spending).toBeNull();
+  });
+  it('the same buyer listed twice with one identity and one amount stays established', async () => {
+    stubFresh([subRow], [
+      { name: 'Energy', amount: 2e6, code: 'E1', agency_abbreviation: 'DOE' } as never,
+      { name: 'Energy', amount: 2e6, code: 'E1', agency_abbreviation: 'DOE' } as never,
+    ], [{ name: 'Department of Energy', amount: 50e6 }]);
+    const row = (await call()).agencies.find((a: { id: string }) => a.id === 'energy-sub');
+    expect(row.savedTotalSpending).toBe(2e6);
   });
 });

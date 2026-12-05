@@ -5,7 +5,6 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { buildTargetSnapshotPayload, signTargetSnapshot, TARGET_SNAPSHOT_TTL_MS } from '@/lib/target-list/target-snapshot';
-import { rollupTrackingName } from '@/lib/target-list/spend-incumbents';
 
 const state: { inserts: Record<string, unknown>[]; columnsMissing: boolean; dodaac: Record<string, unknown> | null; deletedRow: Record<string, unknown> | null } = { inserts: [], columnsMissing: false, dodaac: null, deletedRow: null };
 
@@ -144,22 +143,23 @@ describe('POST /api/app/target-list — signed snapshot', () => {
     });
   });
 
-  it('same-name office and rollup are distinct targets: track the office, then the rollup → both saved, rollup carries the total', async () => {
+  it('same-name office then rollup behaves like origin/main: one shared identity, the second save is "already saved"', async () => {
+    // KNOWN LIMIT (accepted): an office and its rollup with the exact same name share one tracking
+    // identity. Saving the rollup after the office is a 409 and inserts nothing; Remove acts by target id.
     const office = { ...row, contractingOffice: 'Department of Veterans Affairs', name: 'Department of Veterans Affairs',
-      subAgency: 'Department of Veterans Affairs', parentAgency: 'Department of Veterans Affairs', officeId: 'VA-OFF',
+      subAgency: 'Department of Veterans Affairs', parentAgency: 'Department of Veterans Affairs', officeId: '',
       totalSpendingBasis: 'office_sampled' as const, savedTotalSpending: null };
-    const rollup = { ...office, contractingOffice: rollupTrackingName('Department of Veterans Affairs'), officeId: '',
-      totalSpendingBasis: 'agency_category' as const, savedTotalSpending: 9_000_000 };
+    const rollup = { ...office, totalSpendingBasis: 'agency_category' as const, savedTotalSpending: 9_000_000 };
     const sign = (r: typeof office) => signTargetSnapshot(buildTargetSnapshotPayload(r, { email: ME, scopeLabel: 'NAICS 484230', now: Date.now() }));
     const send = (r: typeof office) => POST(req({
       office_name: r.contractingOffice, sub_agency_name: r.subAgency, agency_name: r.parentAgency,
       office_code: r.officeId || null, target_snapshot: sign(r),
     }));
     expect((await (await send(office)).json()).success).toBe(true);
-    expect((await (await send(rollup)).json()).success).toBe(true);
-    expect(state.inserts.map((i) => i.office_name)).toEqual(['Department of Veterans Affairs', 'Department of Veterans Affairs (all offices)']);
-    expect(state.inserts[0].total_spending).toBeNull();
-    expect(state.inserts[1]).toMatchObject({ total_spending: 9_000_000, total_spending_scope: 'NAICS 484230' });
+    const second = await send(rollup);
+    expect(second.status).toBe(409);
+    expect((await second.json()).already_saved).toBe(true);
+    expect(state.inserts.map((i) => i.office_name)).toEqual(['Department of Veterans Affairs']);
   });
 
   describe('Undo restores from a server-signed receipt, never from reposted plain fields', () => {

@@ -18,7 +18,6 @@ import { useToast } from '../Toast';
 import ContractorLink from '../contractors/ContractorLink';
 import { NaicsAutocompleteInput } from '../../codes/NaicsAutocompleteInput';
 import StartTrackingModal, { type TriageAgencyCard } from './triage/StartTrackingModal';
-import { rowTrackingName, trackedTargetId } from '@/lib/target-list/spend-incumbents';
 import { EntryAccessibilityCard } from './EntryAccessibilityCard';
 import { buildSaveResearchProfilePayload } from './market-research-profile-payload';
 import { compareTopSpendingDesc, pickTopSpending, smallBusinessMix, type SmallBusinessMix } from './market-research-top-spending';
@@ -4162,10 +4161,12 @@ interface AgencyTableRow {
   topPrimes?: Array<{ name: string; contractCount?: number; totalValue?: number }>;
   /** Server-signed snapshot for saving THIS row (Total spend + incumbents). Sent as-is; never rebuilt client-side. */
   target_snapshot?: string | null;
-  /** The name this row is TRACKED under (rollups: "<Agency> (all offices)"). Lookups keep contractingOffice. */
-  trackingName?: string;
-  /** Rollups: the tier-specific total a saved target stores (null when not established). */
+  /** Rollups: the tier-specific total (null when not established). */
   savedTotalSpending?: number | null;
+  /** Server: the row's signed snapshot actually carries a saved total. */
+  snapshot_has_total?: boolean;
+  /** Server: what this response's category totals were measured for (e.g. 'NAICS 484230'). */
+  spend_scope_label?: string | null;
 }
 
 // Sort lenses surfaced to the user. Slimmed May 23, 2026 per Eric:
@@ -4371,7 +4372,7 @@ export function AgencyTable({
   // Keyed lookup matches how savedTargets is keyed (office || name).
   useEffect(() => {
     if (!onSelectedAgenciesChange) return;
-    const starred = rows.filter(r => trackedTargetId(r, savedTargets));
+    const starred = rows.filter(r => savedTargets[r.contractingOffice || r.name]);
     const agencies = uniqueStrings(
       starred.map(r => r.parentAgency || r.subAgency || r.name).filter(Boolean)
     );
@@ -4576,14 +4577,12 @@ export function AgencyTable({
       showAgencyToast({ message: 'Sign in before saving targets', variant: 'error' });
       return;
     }
-    if (trackedTargetId(row, savedTargets)) {
+    if (savedTargets[row.contractingOffice || row.name]) {
       showAgencyToast({ message: 'Already in your target list', variant: 'info' });
       return;
     }
 
-    // The TRACKING name (a rollup's stable "<Agency> (all offices)"): saved office_name, dedupe key and
-    // the snapshot's row identity.
-    const officeName = rowTrackingName(row);
+    const officeName = row.contractingOffice || row.name;
     // Optimistic placeholder id so the UI flips immediately. We swap
     // it for the real id once the server responds.
     const tempId = `optimistic-${Date.now()}`;
@@ -4687,11 +4686,10 @@ export function AgencyTable({
   const handleRemoveFromList = useCallback(async (officeName: string, targetId: string) => {
     if (!email) return;
 
-    // Optimistic remove (also drops a legacy bare-name key pointing at the same saved target).
+    // Optimistic remove.
     setSavedTargets(prev => {
       const next = { ...prev };
       delete next[officeName];
-      for (const [k, v] of Object.entries(next)) if (v === targetId) delete next[k];
       return next;
     });
 
@@ -4793,8 +4791,8 @@ export function AgencyTable({
   const triageCandidates: TriageAgencyCard[] = useMemo(() => {
     return sortedRows
       .filter(r => {
-        const officeName = rowTrackingName(r);
-        if (trackedTargetId(r, savedTargets)) return false;     // already tracked (incl. legacy bare name)
+        const officeName = r.contractingOffice || r.name;
+        if (savedTargets[officeName]) return false;            // already tracked
         if (dismissedOfficeNames.has(officeName)) return false; // already skipped / deferred
         return true;
       })
@@ -4821,7 +4819,6 @@ export function AgencyTable({
         smallBizPercent: r.smallBizPercent,
         topPrimes: r.topPrimes,
         target_snapshot: r.target_snapshot ?? null,
-        trackingName: rowTrackingName(r),
         savedTotalSpending: r.savedTotalSpending ?? null,
       }));
   }, [sortedRows, savedTargets, dismissedOfficeNames]);
@@ -5035,7 +5032,7 @@ export function AgencyTable({
   // Research. The agencies the user starred (savedTargets) float to the
   // top and are always visible; "Show all" reveals the full list. When
   // nothing is starred yet, fall back to the prior top-10 preview.
-  const isRowSelected = (r: AgencyTableRow) => !!trackedTargetId(r, savedTargets);
+  const isRowSelected = (r: AgencyTableRow) => !!savedTargets[r.contractingOffice || r.name];
   const selectedRows = filteredRows.filter(isRowSelected);
   const unselectedRows = filteredRows.filter(r => !isRowSelected(r));
   const hasSelection = selectedRows.length > 0;
@@ -5229,7 +5226,7 @@ export function AgencyTable({
                       >
                         {expandedOffices[row.id] ? '▾' : '▸'}
                       </button>
-                      {trackedTargetId(row, savedTargets) && (
+                      {savedTargets[row.contractingOffice || row.name] && (
                         <span title="In your target list"><Star className="h-3 w-3 shrink-0 text-amber-400" strokeWidth={2} fill="currentColor" /></span>
                       )}
                       <div className="font-medium text-slate-200">{row.contractingOffice || row.name}</div>
@@ -5345,9 +5342,9 @@ export function AgencyTable({
         <AgencyDrawer
           row={selectedRow}
           onClose={() => setSelectedRow(null)}
-          savedTargetId={trackedTargetId(selectedRow, savedTargets) || null}
+          savedTargetId={savedTargets[selectedRow.contractingOffice || selectedRow.name] || null}
           onAdd={() => handleAddToList(selectedRow)}
-          onRemove={(targetId) => handleRemoveFromList(rowTrackingName(selectedRow), targetId)}
+          onRemove={(targetId) => handleRemoveFromList(selectedRow.contractingOffice || selectedRow.name, targetId)}
         />
       )}
 
@@ -5614,9 +5611,7 @@ function AgencyDrawer({
               label="Total Spending"
               value={formatRowCurrency(displayTotalSpending(row))}
               tone="slate"
-              hint={row.savedTotalSpending != null
-                ? 'All contracts in your NAICS for this agency (no set-aside filter). This is the total saved if you track it.'
-                : 'All contracts in your NAICS (no set-aside filter)'}
+              hint={totalSpendingHint(row)}
             />
             <DrawerStat
               label="Set-Aside Spending"
@@ -6614,4 +6609,15 @@ function ReportViewer({
  */
 export function displayTotalSpending(row: { totalSpending?: number | null; savedTotalSpending?: number | null }): number {
   return row.savedTotalSpending != null ? row.savedTotalSpending : (row.totalSpending || 0);
+}
+
+/**
+ * Drawer hint for Total Spending. Names the server-derived scope (NAICS / PSC / keyword) instead of
+ * assuming NAICS, and promises "saved if you track it" only when the row's signed snapshot actually
+ * carries that total (snapshot_has_total, set by the server).
+ */
+export function totalSpendingHint(row: { spend_scope_label?: string | null; snapshot_has_total?: boolean }): string {
+  const scope = row.spend_scope_label ? row.spend_scope_label : 'this market';
+  const base = `All contracts in ${scope} (no set-aside filter)`;
+  return row.snapshot_has_total ? `${base}. This is the total saved if you track it.` : base;
 }

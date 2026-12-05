@@ -53,7 +53,7 @@ import {
 } from '@/lib/agency-hierarchy/pain-points-linker';
 import { getAgencySourcedIntelligence } from '@/lib/strategic-intel/sourced-pain-points';
 import { matchedPrimesForRow, type MatchedPrime } from '@/lib/target-list/prime-match';
-import { snapshotTokenForRow } from '@/lib/target-list/target-snapshot';
+import { snapshotForRow } from '@/lib/target-list/target-snapshot';
 import { getEnhancedAgencyInfo, getAllCommands } from '@/lib/utils/command-info';
 import { keywordCoverage, CoverageDeadlineError, KeywordCoverageNotEstablishedError, deriveCoverageKeywords, buildSearchKeywords, buildMarketFilter, marketFilterToUsaspending } from '@/lib/market/keyword-coverage';
 import { internalBaseUrl } from '@/lib/utils/internal-base-url';
@@ -70,7 +70,7 @@ import { normalizeAgencyKey } from '@/lib/gov-contacts/agency-key';
 import { observeProGateIdentity } from '@/lib/auth-observability';
 import { shadowEntitlement } from '@/lib/entitlements/shadow';
 import { parseCategoryPass, resolveTmrSetAside } from '@/lib/market/tmr-set-aside';
-import { buildSpendScope, rollupTrackingName, type TotalSpendingBasis, type SpendScope } from '@/lib/target-list/spend-incumbents';
+import { buildSpendScope, type TotalSpendingBasis, type SpendScope } from '@/lib/target-list/spend-incumbents';
 
 const FREE_TIER_ROW_LIMIT = 10;
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -263,11 +263,10 @@ interface TargetMarketResearchRow {
    * the merged ranking value. null for office rows and when the tier entry is absent or ambiguous.
    */
   savedTotalSpending: number | null;
-  /**
-   * The name this row is TRACKED under (saved office_name, dedupe key, snapshot row identity). Offices:
-   * their contractingOffice. Rollups: always "<Agency> (all offices)". Never used for lookups.
-   */
-  trackingName?: string;
+  /** Response-time only (never cached): the signed snapshot carries a saved total. */
+  snapshot_has_total?: boolean;
+  /** Response-time only (never cached): what this response's category totals were measured for. */
+  spend_scope_label?: string | null;
   /** The spend window totalSpending was measured over (MARKET_SPEND_WINDOW_LABEL). */
   totalSpendingWindow: string;
   contractCount: number;
@@ -563,9 +562,11 @@ export async function POST(request: NextRequest) {
     // longer suppresses its sub-agency's category rollup row).
     // sv18 = rows carry savedTotalSpending (tier-specific, never the merged ranking total) and a rollup
     // that shares an office's exact name is tracked as "<Agency> (all offices)".
-    // sv19 = every rollup row carries a stable trackingName "<Agency> (all offices)" and keeps its raw
-    // contractingOffice (sv18 suffixed contractingOffice only on a same-name collision).
-    const SPEND_SCHEMA_VERSION = 'sv19';
+    // sv19 = (superseded tracking-name experiment, reverted).
+    // sv20 = tier totals are keyed on the category row's identity (name + code + parent), not the display
+    // name alone; two entries for one key that disagree on identity are ambiguous (null). Rollups are
+    // tracked under their bare agency name again, as before sv18.
+    const SPEND_SCHEMA_VERSION = 'sv20';
     // Stable cache token. KEYWORD searches key on the normalized phrase — the
     // derived NAICS coverage set can drift run-to-run (keywordCoverage re-queries
     // live), so keying on it would miss every repeat and recompute different
@@ -762,10 +763,11 @@ export async function POST(request: NextRequest) {
     // TIER-SPECIFIC totals for what a saved target may persist (2026-12-05). categoryTotalByKey merges
     // both tiers by normalized name and keeps the larger, so a sub-agency sharing its department's key
     // would inherit the department total. That merged map still drives the displayed ranking; a SAVED
-    // total reads only its own tier. null = ambiguous (two distinct names normalized to one key).
+    // total reads only its own tier. null = ambiguous: two entries for one normalized key whose identity
+    // (display name + code + parent agency, as far as the response carries them) disagrees.
     const subagencyTierByKey = new Map<string, number | null>();
     const departmentTierByKey = new Map<string, number | null>();
-    const tierNameByKey = new Map<string, string>();
+    const tierIdentityByKey = new Map<string, string>();
     // Authoritative sub-agency roster (name + true total) from spending_by_category.
     // This is the COMPLETE, deterministic list of buyers in this market — used below
     // to anchor the agency rows so the chart/table can't be missing a real buyer just
@@ -875,10 +877,14 @@ export async function POST(request: NextRequest) {
             const k = normalizeAgencyKey(r.name || '');
             if (k) categoryTotalByKey[k] = Math.max(categoryTotalByKey[k] || 0, r.amount || 0);
             if (k && typeof r.amount === 'number' && Number.isFinite(r.amount) && r.amount > 0) {
-              const nameKey = `${category}|${k}`;
-              const seenName = tierNameByKey.get(nameKey);
-              if (tierMap.has(k) && seenName !== r.name) tierMap.set(k, null); // ambiguous
-              else if (!tierMap.has(k)) { tierMap.set(k, r.amount); tierNameByKey.set(nameKey, r.name || ''); }
+              const slot = `${category}|${k}`;
+              const identity = JSON.stringify([
+                (r.name || '').trim(), (r.code || '').trim(),
+                (r.agency_abbreviation || r.agency_slug || r.agency_name || '').trim(),
+              ]);
+              if (!tierMap.has(k)) { tierMap.set(k, r.amount); tierIdentityByKey.set(slot, identity); }
+              else if (tierIdentityByKey.get(slot) !== identity) tierMap.set(k, null); // ambiguous buyer
+              else if (tierMap.get(k) !== r.amount) tierMap.set(k, null); // same buyer, conflicting totals
             }
           }
           // Keep the SUB-AGENCY roster (true totals) to anchor the agency rows below.
@@ -1589,13 +1595,10 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // STABLE tracking identities (2026-12-05). Every agency rollup row is tracked as
-    // "<Agency> (all offices)", independent of which offices this search's sample contained, so the same
-    // rollup always saves under the same office_name and never collides with a same-named office.
-    // contractingOffice stays the raw name for lookups (SAM search, contacts, events).
-    for (const r of rows) {
-      r.trackingName = officeLevelRows.has(r) ? (r.contractingOffice || r.name) : rollupTrackingName(r.contractingOffice || r.name);
-    }
+    // Tracking identity is the bare contractingOffice (saved office_name; user_target_list is unique on
+    // user_email + office_name). KNOWN LIMIT (accepted 2026-12-05): when an office and its agency rollup
+    // share the exact same name, they share one tracking identity, so tracking either marks both as
+    // tracked and only one can be saved. The snapshot row key uses the same bare identity.
 
     // An office whose sub-agency now has a rollup row describes a subset of the same
     // awards. Flag it so any client-side SUM (e.g. the SAT-spend fallback) uses the
@@ -1811,5 +1814,8 @@ function parseStoredSpendScope(v: unknown): SpendScope | null {
  */
 function withTargetSnapshots(rows: TargetMarketResearchRow[], email: string | null, scope: SpendScope | null): TargetMarketResearchRow[] {
   const now = Date.now();
-  return rows.map((r) => ({ ...r, target_snapshot: snapshotTokenForRow(r, { email, scopeLabel: scope?.label ?? null, now }) }));
+  return rows.map((r) => {
+    const snap = snapshotForRow(r, { email, scopeLabel: scope?.label ?? null, now });
+    return { ...r, target_snapshot: snap.token, snapshot_has_total: snap.hasTotal, spend_scope_label: scope?.label ?? null };
+  });
 }

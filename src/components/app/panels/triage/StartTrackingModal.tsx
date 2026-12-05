@@ -31,7 +31,6 @@
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { authedFetch } from '../../authHeaders';
-import { rowTrackingName } from '@/lib/target-list/spend-incumbents';
 
 // Mirrors the AgencyTableRow shape from MarketResearchPanel. We accept
 // a loose subset here so the modal stays decoupled from the parent's
@@ -59,8 +58,6 @@ export interface TriageAgencyCard {
   topPrimes?: Array<{ name: string; share?: number }>; // Top 3 incumbents (client lookup)
   /** The row's own server-signed snapshot; sent with Track. Total spend + incumbents come only from it. */
   target_snapshot?: string | null;
-  /** The name this card is tracked under (rollups: "<Agency> (all offices)"). */
-  trackingName?: string;
   /** Rollups: the tier-specific total a saved target stores (null when not established). */
   savedTotalSpending?: number | null;
 }
@@ -136,7 +133,7 @@ export default function StartTrackingModal({
           action,
           email,
           naics: naicsCode,
-          office_name: rowTrackingName(current),
+          office_name: current.contractingOffice || current.name,
           agency_name: current.parentAgency || current.subAgency || current.name,
           sub_agency_name: current.subAgency || null,
           track_payload: action === 'track' ? {
@@ -164,7 +161,7 @@ export default function StartTrackingModal({
       if (action === 'defer') setDeferredCount(c => c + 1);
       if (action === 'skip') setSkippedCount(c => c + 1);
 
-      onAction?.(action, rowTrackingName(current));
+      onAction?.(action, current.contractingOffice || current.name);
 
       // Soft cap celebration at 5 tracked. Show banner but allow continue.
       const nextTracked = action === 'track' ? trackedCount + 1 : trackedCount;
