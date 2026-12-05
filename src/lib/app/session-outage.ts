@@ -15,6 +15,9 @@ export type SessionFailure = 'rejected' | 'unavailable';
 /** Shown instead of "session expired" when sign-in could not be reached. Non-destructive. */
 export const AUTH_UNAVAILABLE_MESSAGE = 'Mindy is having trouble reaching sign-in. Retrying…';
 
+/** Shown once the bootstrap retries are used up. Credentials are still kept. */
+export const AUTH_UNAVAILABLE_EXHAUSTED_MESSAGE = "Mindy still can't reach sign-in. Reload the page to try again.";
+
 /** Same, for paths that do not auto-retry: the stored session is kept, a reload tries again. */
 export const AUTH_UNAVAILABLE_RELOAD_MESSAGE =
   'Mindy is having trouble reaching sign-in. You are still signed in — reload in a moment to continue.';
@@ -35,7 +38,7 @@ export function classifySessionFailure(status: number | null | undefined): Sessi
 export type BootstrapOutcome = 'ok' | 'no-session' | 'rejected' | 'unavailable' | 'superseded';
 
 /** "Is the sign-in this bootstrap started under still the current one?" (generation + stored token). */
-export type BootstrapGuard = { generation: number; ok: () => boolean };
+export type BootstrapGuard = { generation: number; alive: () => boolean; ok: () => boolean };
 
 /** What a /app profile load did. 'superseded' = a newer sign-in/out happened; nothing was applied. */
 export type ProfileLoadResult = 'ok' | 'superseded' | 'rejected' | 'unavailable' | 'error';

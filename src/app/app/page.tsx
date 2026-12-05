@@ -26,6 +26,7 @@ import { getSupabase } from '@/lib/supabase/client';
 import { scopeMiCredentials, isGatedMindyApi, skipAuthRecovery, requestAccountEmail } from '@/lib/app/auth-recovery';
 import { miTokensForAccount, tokenEmail } from '@/components/app/authHeaders';
 import {
+  AUTH_UNAVAILABLE_EXHAUSTED_MESSAGE,
   AUTH_UNAVAILABLE_MESSAGE,
   AUTH_UNAVAILABLE_RELOAD_MESSAGE,
   BOOTSTRAP_RETRY_DELAYS_MS,
@@ -216,12 +217,16 @@ function AppDashboard() {
     }
   }, []);
   /** Snapshot of "who is signed in here" — still current only if nothing signed in/out since. */
-  const captureAuthGuard = useCallback((): BootstrapGuard => {
+  // `alive`: the caller's own liveness (the bootstrap effect passes "not cleaned up"), so a
+  // mint that resolves after its effect is gone writes nothing and applies no profile.
+  const captureAuthGuard = useCallback((alive: () => boolean = () => true): BootstrapGuard => {
     const gen = authGenerationRef.current;
     const token = typeof window !== 'undefined' ? localStorage.getItem(MI_AUTH_TOKEN_KEY) : null;
     return {
       generation: gen,
-      ok: () => authGenerationRef.current === gen
+      alive,
+      ok: () => alive()
+        && authGenerationRef.current === gen
         && (typeof window === 'undefined' || localStorage.getItem(MI_AUTH_TOKEN_KEY) === token),
     };
   }, []);
@@ -319,9 +324,10 @@ function AppDashboard() {
   // 'rejected' to the caller (which keeps the outage retry going) instead of signing out.
   const loadUserProfile = useCallback(async (
     userEmail: string,
-    opts: { generation?: number; outageFallback?: boolean } = {},
+    opts: { generation?: number; outageFallback?: boolean; alive?: () => boolean } = {},
   ): Promise<ProfileLoadResult> => {
-    const stale = () => opts.generation !== undefined && authGenerationRef.current !== opts.generation;
+    const stale = () => (opts.generation !== undefined && authGenerationRef.current !== opts.generation)
+      || (opts.alive !== undefined && !opts.alive());
     setIsLoading(true);
     try {
       // Fetch access level. This is the FIRST gated call on load and runs before
@@ -530,6 +536,10 @@ function AppDashboard() {
     const supabase = getSupabase();
     if (!supabase) return null;
     try {
+      // KNOWN SDK LIMIT (Codex round 3, logged — tracked separately): when supabase-js refreshes
+      // an expired access token and Supabase answers a JSON 500/429, the SDK itself removes the
+      // stored session BEFORE getSession() returns, so this (and the bootstrap) see 'no session'
+      // rather than an outage. Fixing it needs a custom storage/refresh policy, not this file.
       const { data: { session } } = await supabase.auth.getSession();
       const sessionEmail = session?.user?.email?.toLowerCase().trim();
       return session?.access_token && sessionEmail ? sessionEmail : null;
@@ -551,6 +561,8 @@ function AppDashboard() {
 
     let session: Awaited<ReturnType<typeof supabase.auth.getSession>>['data']['session'] = null;
     try {
+      // See the KNOWN SDK LIMIT note in peekSupabaseSessionEmail: a JSON 500/429 on the SDK's own
+      // token refresh deletes the session before we get here, which reads as 'no-session'.
       const { data, error } = await supabase.auth.getSession();
       session = data.session;
       // An expired access token is refreshed inside getSession; if Supabase is down that
@@ -597,7 +609,7 @@ function AppDashboard() {
     setAuthError(null);
     // The guard's generation rides into the profile load: a sign-in/out during /api/access/check
     // drops the result instead of restoring this account (Codex round 2, P1).
-    const loaded = await loadUserProfile(sessionEmail, { generation: guard?.generation });
+    const loaded = await loadUserProfile(sessionEmail, { generation: guard?.generation, alive: guard?.alive });
     return loaded === 'superseded' ? 'superseded' : 'ok';
   }, [loadUserProfile]);
 
@@ -1257,14 +1269,17 @@ function AppDashboard() {
         // Only a cached token that PASSES the access check finishes the fallback. If it is
         // refused (stale/expired) or unreachable, nothing is cleared — the live Supabase session
         // was never rejected — and the mint retry chain below keeps going (Codex round 2, P2).
-        const loaded = await loadUserProfile(liveEmail!, { generation: guard.generation, outageFallback: true });
-        if (loaded === 'ok') return true;
+        const loaded = await loadUserProfile(liveEmail!, { generation: guard.generation, outageFallback: true, alive: guard.alive });
+        // Same completion as a successful mint (a magic-link landing strips the hash and goes
+        // to its destination) — Codex round 3, P2.
+        if (loaded === 'ok') { completeSignIn(ctx); return true; }
         if (loaded === 'superseded' || cancelled || !guard.ok()) return false;
       }
       if (liveEmail) setPendingEmail(liveEmail);
-      setAuthError(AUTH_UNAVAILABLE_MESSAGE);
-      setIsLoading(false);
       const delay = BOOTSTRAP_RETRY_DELAYS_MS[attempt];
+      // Retries exhausted → stop promising one; credentials are still kept (Codex round 3, P3).
+      setAuthError(delay === undefined ? AUTH_UNAVAILABLE_EXHAUSTED_MESSAGE : AUTH_UNAVAILABLE_MESSAGE);
+      setIsLoading(false);
       // One retry chain at a time (the hash sign-in path and the mount path can both land
       // here); a new sign-in cancels it via bumpAuthGeneration.
       if (delay !== undefined && bootstrapRetryTimerRef.current === null) {
@@ -1273,7 +1288,7 @@ function AppDashboard() {
           if (cancelled || !guard.ok()) return;
           // A fresh guard for the retry itself: it must not write or clear if a sign-in
           // lands while its mint is in flight.
-          const retryGuard = captureAuthGuard();
+          const retryGuard = captureAuthGuard(() => !cancelled);
           // Either path (mount or SIGNED_IN) may own the chain; an #access_token still in the
           // URL means the magic-link landing has not completed, so finish it the same way.
           const retryCtx: SignInContext = {
@@ -1293,7 +1308,7 @@ function AppDashboard() {
       }
     };
     const guardedBootstrap = async (liveEmail: string | null, ctx: SignInContext = {}) => {
-      const guard = captureAuthGuard();
+      const guard = captureAuthGuard(() => !cancelled);
       return settleBootstrap(await bootstrapFromSupabaseSession(guard), liveEmail, guard, ctx);
     };
 

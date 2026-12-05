@@ -78,7 +78,7 @@ vi.mock('@/lib/supabase/client', () => ({
 }));
 
 import AppPage from './page';
-import { AUTH_UNAVAILABLE_MESSAGE, AUTH_UNAVAILABLE_RELOAD_MESSAGE } from '@/lib/app/session-outage';
+import { AUTH_UNAVAILABLE_EXHAUSTED_MESSAGE, AUTH_UNAVAILABLE_MESSAGE, AUTH_UNAVAILABLE_RELOAD_MESSAGE } from '@/lib/app/session-outage';
 import { PENDING_NEXT_KEY, encodePendingNext } from '@/lib/mindy/sign-in-return';
 
 const EMAIL = 'person@example.test';
@@ -145,7 +145,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  act(() => root.unmount());
+  try { act(() => root.unmount()); } catch { /* a test may have unmounted already */ }
   host.remove();
   vi.useRealTimers();
   vi.restoreAllMocks();
@@ -481,4 +481,60 @@ describe('round 2 — whichever magic-link mint wins finishes the landing (Codex
       expect(localStorage.getItem(PENDING_NEXT_KEY)).toBeNull();
     },
   );
+});
+
+describe('round 3 (Codex)', () => {
+  it('P2: magic-link landing + mint outage + a working same-account cached token → the landing is finished', async () => {
+    storeSession(false);
+    live.email = EMAIL;
+    live.fireSignedIn = true;
+    localStorage.setItem(PENDING_NEXT_KEY, encodePendingNext('/learn/some-tutorial', Date.now())!);
+    routes['/api/auth/mindy-session'] = () => json(503, { success: false, error: 'auth_unavailable', retryable: true });
+    await mount('/app#access_token=abc&type=magiclink');
+    await settle();
+    expect(localStorage.getItem('mi_beta_auth_token')).toBe(TOKEN); // worked on the cached token
+    expect($('panel')).not.toBeNull();
+    expect(window.location.hash).toBe('');
+    expect(localStorage.getItem(PENDING_NEXT_KEY)).toBeNull();
+  });
+
+  it('P2: effect cleaned up while a retry awaits its mint → a late success writes nothing', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    live.email = EMAIL;
+    let release: (r: Response) => void = () => {};
+    let mints = 0;
+    routes['/api/auth/mindy-session'] = () => {
+      mints += 1;
+      if (mints === 1) return json(503, { success: false, error: 'auth_unavailable', retryable: true });
+      return new Promise<Response>((r) => { release = r; }) as unknown as Response;
+    };
+    await mount();
+    await act(async () => { await vi.advanceTimersByTimeAsync(5_100); }); // retry's mint hangs
+    expect(mints).toBe(2);
+    const checksBefore = calls('/api/access/check');
+
+    act(() => root.unmount()); // the bootstrap effect is cleaned up
+    await act(async () => { release(okMint()); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 25)); });
+    expect(localStorage.getItem('mi_beta_auth_token')).toBeNull();
+    expect(localStorage.getItem('mi_beta_email')).toBeNull();
+    expect(calls('/api/access/check')).toBe(checksBefore); // no profile load either
+  });
+
+  it('P3: retries exhausted → "still can\'t reach sign-in, reload" and credentials kept', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    live.email = EMAIL;
+    localStorage.setItem('mi_beta_auth_token', OTHER_TOKEN); // another account's token: never used, never cleared
+    routes['/api/auth/mindy-session'] = () => json(503, { success: false, error: 'auth_unavailable', retryable: true });
+    await mount();
+    expect(host.textContent).toContain(AUTH_UNAVAILABLE_MESSAGE);
+    for (let i = 0; i < 6; i++) {
+      await act(async () => { await vi.advanceTimersByTimeAsync(61_000); });
+    }
+    await settle();
+    expect(calls('/api/auth/mindy-session')).toBe(5); // 1 + 4 retries
+    expect(host.textContent).toContain(AUTH_UNAVAILABLE_EXHAUSTED_MESSAGE);
+    expect(host.textContent).not.toContain(AUTH_UNAVAILABLE_MESSAGE);
+    expect(localStorage.getItem('mi_beta_auth_token')).toBe(OTHER_TOKEN);
+  });
 });
