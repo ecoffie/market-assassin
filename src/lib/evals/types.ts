@@ -54,8 +54,11 @@ export interface SuiteContext {
   config: string | null;
   /** Spend so far in this process, and a hard budget. Suites check `overBudget()` before each paid call. */
   spentUsd(): number;
-  addSpend(usd: number): void;
+  /** `null` = the call's cost could not be measured (no trace_usage): the budget can no longer be enforced. */
+  addSpend(usd: number | null): void;
   overBudget(): boolean;
+  /** Why overBudget() is true, for the run's `stopped` line. */
+  budgetStopReason?(): string | null;
   /** Free-form flags from the CLI (host, email, token, ...). */
   args: Readonly<Record<string, string | undefined>>;
   /** Directory for per-case artifacts (answers, evidence). Never committed. */

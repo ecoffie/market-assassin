@@ -11,7 +11,8 @@
  * Benchmark (`bench:` ids, tests/fixtures/claude-mcp-baseline): deterministic gates first (benchmark-run gradeRow). With
  * `--judge`, a case that passed them is also judged (missed facts, invented entities) by a grader model of ANOTHER
  * family than the model that answered (ASK_MINDY_BENCHMARK_JUDGE_MODEL, default benchmark-judge.ts). A same-family
- * judge, or a judge that errors, leaves the case ungraded. Judge calls are logged to usage, not to this run's spend.
+ * judge, or a judge that errors, leaves the case ungraded. Judge calls are logged to usage AND counted in this run's
+ * spend; a judge call without usage stops the run like an untraced turn.
  *
  * Trajectory (`traj:` ids, evals/cases/ask-mindy-trajectory.json): tool-call order and count plus answer shape for one
  * first turn, from the P2 host rules (src/lib/evals/trajectory.ts). Deterministic over the turn's tool evidence.
@@ -26,6 +27,8 @@ import { evidenceText, loadBenchmarkPrompts, gradeRow, judgeRow, type BenchmarkP
 import { JUDGE_MODEL_DEFAULT } from '@/lib/chat/eval/benchmark-judge';
 import { STAGING_CONFIG_HEADER, STAGING_MODEL_CONFIGS } from '@/lib/chat/staging-model-config';
 import { turnUsage, r10Score, judgeFamilyConflict } from '@/lib/chat/eval/eval-run';
+import { costOf } from '@/lib/llm/usage-cost';
+import { normalizeUsage } from '@/lib/llm/usage-normalize';
 import type { CaseOutcome, EvalCase, Suite, SuiteContext } from '../types';
 import { checkTrajectory, type TrajectoryExpect } from '../trajectory';
 import { allowedEvalHost as allowedHost } from '../hosts';
@@ -74,7 +77,9 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
       host, email, token, message, sessionId, history: extra.history, surface: extra.surface, timeoutMs: 240_000,
       extraHeaders: { [STAGING_CONFIG_HEADER]: config, ...(ctx.args.bypass ? { 'x-vercel-protection-bypass': ctx.args.bypass } : {}) },
     });
-    ctx.addSpend(turnUsage(turn.usage).cost_usd);
+    // An untraced turn spent real money we cannot count: null stops the run before the next paid call.
+    const spend = turnUsage(turn.usage);
+    ctx.addSpend(spend.missing ? null : spend.cost_usd);
     const notices = (turn.usage.at(-1)?.notices as string[] | undefined) ?? [];
     if (!turn.error && !notices.includes(`staging_model_config:${config}`)) turn.error = `staging config ${config} not honored (no staging_model_config notice; is ASK_MINDY_TRACE_EVENTS on for this preview?)`;
     return turn;
@@ -120,7 +125,10 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
           const judgeModel = process.env.ASK_MINDY_BENCHMARK_JUDGE_MODEL ?? JUDGE_MODEL_DEFAULT;
           const clash = judgeFamilyConflict(judgeModel, [u.answer_model]);
           if (clash) return { ...m, pass: null, axes, failures: [], error: clash };
-          row = await judgeRow(row, p, { answer: t.answer, evidence: t.evidence }, { model: judgeModel, answeringModel: u.answer_model }, root);
+          row = await judgeRow(row, p, { answer: t.answer, evidence: t.evidence }, {
+            model: judgeModel, answeringModel: u.answer_model,
+            onUsage: (model, usage) => { const n = normalizeUsage(usage); ctx.addSpend(n ? costOf(model, n) : null); },
+          }, root);
           if (row.error) return { ...m, pass: null, axes, failures: [], error: row.error };
           axes.judge = !row.grade?.blocks_release;
           if (!axes.judge) return { ...m, pass: false, axes, failures: ['judge: blocks release (missed decision-critical fact or invented entity)'] };
