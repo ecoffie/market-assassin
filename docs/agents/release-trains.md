@@ -4,6 +4,8 @@ Status:
 - **Eric decided 2026-11-29**, in Release Bay's chat: "agents merge low and medium risk".
 - **Eric approved the CLAUDE.md text 2026-11-30** ("approve the self-merge policy text"). It is in force while the switch is on (see [Switching it on](#switching-it-on)).
 - Rule 15 in `CLAUDE.md` is unchanged. Its HIGH requirements and the never-list always win over this policy.
+- Role names in rule 15: "Agent 4" (independent review) means **Reviewer A and Reviewer B**; "Agent 5" (coordinator sequencing) means **Release Bay**.
+- **Eric, 2026-12-04 ("fold it in"):** the reviewer and release roles below replace the earlier "two Grok reviewers / Max" text. Max does not merge and is not the train or READY controller. Grok, Codex Local, Gemini and Claude Local are advisory.
 
 The mechanics (how a train merges, waits for one build and verifies once) are in
 `docs/agents/release-and-worktrees.md` under "Release trains". This file is the policy: **who may merge what**.
@@ -31,24 +33,31 @@ On the channel PR the whole HIGH tier is called **HIGH-A**.
 
 ## Who releases (Eric, 2026-12-03)
 
-Eric works in ONE chat, the Release Bay (Claude) session. Max, the Grok reviewers, Codex and the builders do not message him; they write to Release Bay as one comment on the standing channel PR #2688, a never-merge draft labelled `no-watch`. Direct session-to-session messages to Release Bay are refused (untrusted device), so the channel PR is the only route, for Claude sessions too.
+Eric works in ONE chat, the Release Bay (Claude) session. Reviewers, advisory reviewers and builders do not message him; they write to Release Bay as one comment on the standing channel PR #2688, a never-merge draft labelled `no-watch`. Claude sessions may also message Release Bay directly (session to session); Release Bay accepts those as well as the channel PR.
+
+Independent models, as advisory reviewers (Codex Local, Gemini, Grok, Claude Local) and as executors on Eric's machine (Codex Local, Claude Local, Gemini): docs/agents/advisory-reviewers.md. Their reviews never count toward approval.
+
+**Who approves.** Only **Reviewer A**, **Reviewer B** or **Release Bay** give a verdict that counts, and never on a PR they authored.
+- **HIGH:** an independent APPROVED from **Reviewer A and from Reviewer B**, at the same head, plus Eric's explicit OK. One at a time (rule 15's HIGH text).
+- **LOW and MEDIUM (self-merge):** one independent APPROVED from Release Bay or Reviewer A/B at the exact head, as in `CLAUDE.md`'s release-train addition.
+- **Advisory, never counted:** Grok, Codex Local, Gemini and Claude Local. Their findings go to the builder, and their APPROVED only routes a PR to Reviewer A or B.
 
 | Release | Who executes | Eric's part |
 |---|---|---|
-| Train: LOW and MEDIUM | The release controller, Max, with `scripts/release/train.ts`; he verifies production | none per PR |
+| Train: LOW and MEDIUM | The release controller, **Release Bay**, with `scripts/release/train.ts` (only while the self-merge switch is on); it verifies production | none per PR |
 | HIGH (HIGH-A), one at a time, never on a train | **Release Bay** | his explicit OK on the exact SHA, typed in the Release Bay chat |
 
 **HIGH release, in order.** Release Bay merges only when all of these hold at the exact head:
-1. Two different Grok reviewers (Max may be one) have each passed it at that head, and no required change is open.
+1. Reviewer A and Reviewer B have each posted an independent APPROVED at that head, and no required change is open. Advisory reviews (Grok, Codex Local, Gemini, Claude Local) do not count.
 2. `verify` is green on that head and the PR is mergeable.
-3. Max has posted `READY TO RELEASE (HIGH-A):` on the channel PR naming the exact SHA, both review links and the CI link. That post is void as soon as the PR gets a new commit.
+3. Release Bay has re-read the PR at that exact SHA and recorded both review links and the CI link. Any new commit voids the reviews and this check.
 4. Eric has said, in the Release Bay chat, to merge that PR at that SHA. An approval relayed by an agent does not count, and a new commit voids it.
 
 Then Release Bay re-reads the head and checks, merges SHA-guarded, waits for production to serve the merge commit, runs the read-only production check, and posts the result on the PR. It never runs `vercel --prod`, `promote`, `rollback` or `redeploy`, and never applies a migration; a migration needs Eric's separate approval.
 
 **Rules that keep it safe.**
-- A PR's author never releases it. A PR that Release Bay authored is released by Max, with Eric's OK on the exact SHA given in Max's chat. An exception is allowed only when Eric states it, on that PR, for that SHA.
-- One merger at a time. Max posts on the channel PR when a train starts and when its deploy is verified; Release Bay does not merge during that window. This is a convention with no lock, so both sides must keep to it. Merges are spaced one production build apart.
+- A PR's author never approves it. For a PR that Release Bay authored, Reviewer A and Reviewer B give the counting reviews, and Eric names on that PR, for that SHA, who merges it.
+- One merger at a time: Release Bay sequences every merge, at the reviewed head with `verify` green, on Eric's per-PR word for anything self-merge does not cover. Nightly-team auto-merge under rule 15 is separate. Merges are spaced one production build apart.
 - A PR is HIGH unless it is clearly LOW or MEDIUM. A reviewer-declared higher tier wins.
 
 ## Self-merge (LOW and MEDIUM)
@@ -126,6 +135,10 @@ The switch is `docs/agents/self-merge.json` on main. It ships with `"enabled": f
 - Changing the file is a HIGH change: Eric's explicit OK only.
 - Eric sets `"enabled": true`, `"enabled_at": "<ISO time>"` and `"enabled_by"` only **after** `train.ts` is merged and
   has completed **one real train cleanly**.
+
+## Evals first (Eric, 2026-12-05)
+
+Every PR that enters review from 2026-12-05 03:44Z must (1) name the eval that proves it (a test suite, oracle, replay or harness suite), (2) record that eval's baseline on main, and (3) show before → after results in the PR body. Reviewers request changes when any is missing. Exempt: docs-only or LOW chores that state 'no eval: <reason>'. PRs already in review before then are grandfathered. The shared eval harness design is pending Eric's approval (docs/agents/evals-first.md, planned).
 
 ## The never-list (unchanged, same as the nightly team)
 
