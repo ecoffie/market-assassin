@@ -1022,7 +1022,12 @@ export default function OnboardingPage() {
 
     setSaving(true);
     try {
-      const res = await fetch('/api/mindy/profile', {
+      // /api/mindy/profile is gated by the MI session (requireMIAuthSession). A raw fetch with only the Supabase
+      // Bearer made the server read the JWT as an MI token → 401 "Invalid two-factor session" on every manual-mode
+      // completion. Mint the MI token if this browser has none, then send it (authedFetch adds x-mi-auth-token
+      // and re-mints once on a 401).
+      await ensureMIToken();
+      const res = await authedFetch('/api/mindy/profile', email, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
