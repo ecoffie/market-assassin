@@ -11,10 +11,12 @@
 -- The API tolerates this column being absent (it lists everything as unpinned and PATCH reports
 -- the missing column), so deploy order does not matter.
 
+-- Fail fast instead of queueing app traffic behind the ACCESS EXCLUSIVE lock (Codex review).
+SET LOCAL lock_timeout = '5s';
+
 ALTER TABLE mindy_chat_sessions ADD COLUMN IF NOT EXISTS pinned_at TIMESTAMPTZ;
 
--- Serves the per-user pin count (the 20-pin cap check in PATCH) and the pinned_at ordering of
--- the single history query (pinned first, then updated_at).
+-- Serves the per-user pin count (the 20-pin cap check in PATCH).
 CREATE INDEX IF NOT EXISTS idx_chat_sessions_email_pinned
   ON mindy_chat_sessions(user_email, pinned_at DESC)
   WHERE pinned_at IS NOT NULL;
