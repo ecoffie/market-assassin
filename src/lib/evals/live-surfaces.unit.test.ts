@@ -88,4 +88,29 @@ describe('live-surfaces suite', () => {
     const out = await failing.runCase(byId('home'), ctx({ base: 'https://x.vercel.app' }));
     expect(out).toMatchObject({ pass: null, error: 'request failed: ECONNRESET' });
   });
+  it('--mcp-base passes the same host policy as --base', async () => {
+    await expect(suite.runCase(byId('mcp-auth-challenge'), ctx({ base: 'https://x.vercel.app', 'mcp-base': 'https://mcp.getmindy.ai' }))).rejects.toThrow(/--mcp-base .* production needs --post-deploy/);
+    await expect(suite.runCase(byId('mcp-auth-challenge'), ctx({ base: 'https://x.vercel.app', 'mcp-base': 'https://evil.example.com' }))).rejects.toThrow(/not allowed/);
+  });
+  it('one retry: a transport failure or a latency-only miss is tried again; a wrong status is final', async () => {
+    const health = byId('health');
+    const ok = () => resp(200, { 'content-type': 'application/json' }, '{"ok":true,"status":"ok"}');
+    let n = 0;
+    const flaky = liveSurfacesSuite(process.cwd(), async () => { if (n++ === 0) throw new Error('ECONNRESET'); return ok(); }, () => 0);
+    expect(await flaky.runCase(health, ctx({ base: 'https://x.vercel.app' }))).toMatchObject({ pass: true, failures: [] });
+    expect(n).toBe(2);
+    // Latency: the first try takes 6 s (budget 5 s), the second is instant.
+    const times = [0, 6000, 6000, 6000];
+    let slowCalls = 0;
+    const slow = liveSurfacesSuite(process.cwd(), async () => { slowCalls++; return ok(); }, () => times.shift() ?? 6000);
+    expect(await slow.runCase(health, ctx({ base: 'https://x.vercel.app' }))).toMatchObject({ pass: true });
+    expect(slowCalls).toBe(2);
+    let badCalls = 0;
+    const down = liveSurfacesSuite(process.cwd(), async () => { badCalls++; return resp(503, { 'content-type': 'application/json' }, '{}'); }, () => 0);
+    expect(await down.runCase(health, ctx({ base: 'https://x.vercel.app' }))).toMatchObject({ pass: false });
+    expect(badCalls).toBe(1);
+    // Two transport failures: ungraded, with both tries reported.
+    const dead = await liveSurfacesSuite(process.cwd(), async () => { throw new Error('ETIMEDOUT'); }).runCase(health, ctx({ base: 'https://x.vercel.app' }));
+    expect(dead).toMatchObject({ pass: null, error: 'request failed: ETIMEDOUT', failures: ['(retried once; first try: request failed: ETIMEDOUT)'] });
+  });
 });

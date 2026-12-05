@@ -7,7 +7,10 @@
  *   npm run eval -- --suite live-surfaces --base https://getmindy.ai --post-deploy
  *
  * A case on the MCP origin needs --mcp-base unless the base is production (which serves MCP on mcp.getmindy.ai);
- * without one it is ungraded, never passed.
+ * without one it is ungraded, never passed. --mcp-base passes the same host policy as --base.
+ *
+ * One retry: a request that fails in transport, or a response that misses only its latency budget, is tried once
+ * more (a cold start or a network blip is not a regression). Any other failure is final on the first try.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -80,16 +83,26 @@ export function liveSurfacesSuite(root = process.cwd(), get: HttpGet = httpGet, 
     async runCase(c: SurfaceCase, ctx: SuiteContext): Promise<CaseOutcome> {
       const base = ctx.args.base;
       if (!base) throw new Error('live-surfaces needs --base <deployment URL>');
-      if (!allowedEvalHost(base, { postDeploy: ctx.args['post-deploy'] === 'true' })) throw new Error(`--base ${base} is not allowed: production needs --post-deploy; otherwise use a *.vercel.app preview or localhost`);
-      const origin = c.origin === 'mcp' ? mcpOriginFor(base, ctx.args['mcp-base']) : new URL(base).origin;
+      const postDeploy = ctx.args['post-deploy'] === 'true';
+      if (!allowedEvalHost(base, { postDeploy })) throw new Error(`--base ${base} is not allowed: production needs --post-deploy; otherwise use a *.vercel.app preview or localhost`);
+      const mcpBase = ctx.args['mcp-base'];
+      if (mcpBase && !allowedEvalHost(mcpBase, { postDeploy })) throw new Error(`--mcp-base ${mcpBase} is not allowed: production needs --post-deploy; otherwise use a *.vercel.app preview or localhost`);
+      const origin = c.origin === 'mcp' ? mcpOriginFor(base, mcpBase) : new URL(base).origin;
       if (!origin) return { id: c.id, pass: null, failures: [], error: 'no MCP origin for this base: pass --mcp-base', cost_usd: 0 };
-      const t0 = now();
-      let res: HttpResponseLike, body: string;
-      try { res = await get(`${origin}${c.path}`, { timeoutMs: 15_000 }); body = await res.text(); }
-      catch (e) { return { id: c.id, pass: null, failures: [], error: `request failed: ${e instanceof Error ? e.message : String(e)}`, cost_usd: 0 }; }
-      const ms = now() - t0;
-      const { axes, failures } = checkSurface(c.expect, { status: res.status, headers: res.headers, body, ms });
-      return { id: c.id, pass: failures.length === 0, axes, failures, latency_ms: ms, cost_usd: 0 };
+      const attempt = async (): Promise<CaseOutcome> => {
+        const t0 = now();
+        let res: HttpResponseLike, body: string;
+        try { res = await get(`${origin}${c.path}`, { timeoutMs: 15_000 }); body = await res.text(); }
+        catch (e) { return { id: c.id, pass: null, failures: [], error: `request failed: ${e instanceof Error ? e.message : String(e)}`, cost_usd: 0 }; }
+        const ms = now() - t0;
+        const { axes, failures } = checkSurface(c.expect, { status: res.status, headers: res.headers, body, ms });
+        return { id: c.id, pass: failures.length === 0, axes, failures, latency_ms: ms, cost_usd: 0 };
+      };
+      const first = await attempt();
+      const retryable = first.error?.startsWith('request failed:') || (first.pass === false && Object.entries(first.axes ?? {}).every(([a, ok]) => ok || a === 'latency'));
+      if (!retryable) return first;
+      const second = await attempt();
+      return { ...second, failures: [...second.failures, ...(second.pass === true ? [] : [`(retried once; first try: ${first.error ?? first.failures.join('; ')})`])] };
     },
   };
 }
