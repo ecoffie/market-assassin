@@ -2,7 +2,7 @@
 
 import { forecastsLabel } from '@/lib/marketing-stats';
 import MindyLoader from '@/components/app/MindyLoader';
-import { useState, useEffect, useCallback, useRef, Suspense } from 'react';
+import { useState, useEffect, useLayoutEffect, useCallback, useRef, Suspense } from 'react';
 import { WELCOME_PATH } from '@/lib/mindy/post-signup-destination';
 import { shouldRouteToWelcome, WELCOME_CHOSEN_KEY, welcomeChosenBy } from '@/lib/mindy/welcome-gate';
 import { encodePendingNext, oauthOnboardingRedirect, onboardingRedirectPath, PENDING_NEXT_KEY, readPendingNext, signInReturnPath } from '@/lib/mindy/sign-in-return';
@@ -89,7 +89,11 @@ function AppDashboard() {
   const [email, setEmail] = useState<string | null>(null);
   // Read by the mount-once fetch wrapper, which cannot close over `email`.
   const emailRef = useRef<string | null>(null);
-  emailRef.current = email;
+  // Sync after commit (layout effect runs before children's passive effects issue
+  // requests), never during render: a render React discards must not re-scope a request.
+  useLayoutEffect(() => {
+    emailRef.current = email;
+  }, [email]);
   const [tier, setTier] = useState<AppTier>('free');
   // True once /api/access/check has answered, so the free-only trial banner never flashes for Pro.
   const [tierResolved, setTierResolved] = useState(false);
