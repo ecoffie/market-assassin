@@ -1,7 +1,7 @@
 /**
  * Wiring for saved Total spend provenance (2026-12-05):
  * - office rows are always 'office_sampled' (never saved);
- * - the cache version is bumped (sv17) for the snapshot/scope cache shape;
+ * - the cache version is bumped (sv18) for the snapshot/scope cache shape;
  * - both save paths send the ROW's own server-signed target_snapshot, captured with the row object, so a
  *   later results refresh cannot pair one row's data with another (no panel-level scope state);
  * - neither save route reads client-supplied spend/incumbent fields.
@@ -21,11 +21,11 @@ describe('TMR → target provenance wiring', () => {
     expect(tmr).toContain('const isRollupRow = !isOfficeLevel;');
     // The same classification feeds rollup generation.
     expect(tmr).toContain('if (isOfficeLevel) officeLevelRows.add(row);');
-    expect(tmr).toMatch(/const totalSpendingBasis: TotalSpendingBasis = !isRollupRow\s*\n\s*\? 'office_sampled'\s*\n\s*: \(accurateTotal > 0 \? 'agency_category' : 'agency_sampled'\);/);
+    expect(tmr).toMatch(/const totalSpendingBasis: TotalSpendingBasis = !isRollupRow\s*\n\s*\? 'office_sampled'\s*\n\s*: \(tierTotal !== null \? 'agency_category' : 'agency_sampled'\);/);
   });
 
-  it('SPEND_SCHEMA_VERSION is bumped to sv17', () => {
-    expect(tmr).toContain("const SPEND_SCHEMA_VERSION = 'sv17';");
+  it('SPEND_SCHEMA_VERSION is bumped to sv18', () => {
+    expect(tmr).toContain("const SPEND_SCHEMA_VERSION = 'sv18';");
   });
 
   it('the drawer and the modal send the row’s own snapshot; no panel-level scope state remains', () => {

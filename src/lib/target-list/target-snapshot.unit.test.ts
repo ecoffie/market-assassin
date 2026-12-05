@@ -20,11 +20,12 @@ const rollup = {
   subAgency: 'Federal Energy Regulatory Commission',
   parentAgency: '',
   totalSpending: 9_000_000,
+  savedTotalSpending: 9_000_000,
   totalSpendingBasis: 'agency_category' as const,
   totalSpendingWindow: WINDOW,
   topPrimes: [{ name: 'Leidos', matched_level: 'department' as const, matched_name: 'Department of Energy' }],
 };
-const office = { ...rollup, contractingOffice: 'FERC OFFICE OF ACQUISITION', totalSpendingBasis: 'office_sampled' as const, totalSpending: 2_000_000 };
+const office = { ...rollup, contractingOffice: 'FERC OFFICE OF ACQUISITION', totalSpendingBasis: 'office_sampled' as const, totalSpending: 2_000_000, savedTotalSpending: null };
 // What the drawer / modal send for that row.
 const sentKey = (r: typeof rollup) => targetRowKey({ office_name: r.contractingOffice || r.name, sub_agency_name: r.subAgency || null, agency_name: r.parentAgency || r.subAgency || r.name });
 

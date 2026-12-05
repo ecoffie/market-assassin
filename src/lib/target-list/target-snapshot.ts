@@ -92,6 +92,8 @@ export interface SnapshotSourceRow {
   subAgency?: string;
   parentAgency?: string;
   totalSpending?: number | null;
+  /** The tier-specific authoritative total (TMR savedTotalSpending). The ONLY amount a snapshot carries. */
+  savedTotalSpending?: number | null;
   totalSpendingBasis?: TotalSpendingBasis | null;
   totalSpendingWindow?: string | null;
   topPrimes?: Array<{ name: string; uei?: string | null; matched_level?: IncumbentMatchLevel; matched_name?: string }> | null;
@@ -108,7 +110,8 @@ export function buildTargetSnapshotPayload(
 ): TargetSnapshotPayload {
   const now = ctx.now ?? Date.now();
   const basis = row.totalSpendingBasis && BASES.has(row.totalSpendingBasis) ? row.totalSpendingBasis : null;
-  const total = typeof row.totalSpending === 'number' && Number.isFinite(row.totalSpending) && row.totalSpending > 0 ? row.totalSpending : null;
+  // Never the displayed/ranking totalSpending: only the tier-specific savedTotalSpending.
+  const total = typeof row.savedTotalSpending === 'number' && Number.isFinite(row.savedTotalSpending) && row.savedTotalSpending > 0 ? row.savedTotalSpending : null;
   const window = typeof row.totalSpendingWindow === 'string' && row.totalSpendingWindow.trim() ? row.totalSpendingWindow.trim().slice(0, MAX_WINDOW_LEN) : null;
   const scope = typeof ctx.scopeLabel === 'string' && ctx.scopeLabel.trim() && ctx.scopeLabel.length <= MAX_SPEND_SCOPE_LEN ? ctx.scopeLabel.trim() : null;
   const savable = !!basis && SAVABLE_TOTAL_BASES.has(basis) && total !== null && window !== null && scope !== null;

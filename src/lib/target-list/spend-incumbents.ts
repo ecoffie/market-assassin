@@ -70,6 +70,15 @@ export interface TargetSpendFields {
   incumbents: TargetIncumbent[] | null;
 }
 
+/**
+ * The tracking name of an agency rollup row that shares its exact name with an office row. Office and
+ * rollup must be distinct targets (user_target_list is unique on user_email + office_name), and the
+ * card should say which one it is.
+ */
+export function rollupTrackingName(agencyName: string): string {
+  return `${agencyName} (all offices)`;
+}
+
 /** A label is kept whole or not at all: a truncated scope would describe a different market. */
 function cleanScopeLabel(v: unknown): string | null {
   if (typeof v !== 'string') return null;

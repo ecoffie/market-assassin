@@ -33,7 +33,7 @@ const decode = (t: string) => JSON.parse(Buffer.from(t.split('.')[0], 'base64url
 const cachedRow = {
   id: 'cat:VETERANS HEALTH ADMINISTRATION', name: 'Veterans Health Administration',
   contractingOffice: 'Veterans Health Administration', subAgency: 'Veterans Health Administration', parentAgency: '',
-  officeId: '', location: '', setAsideSpending: null, totalSpending: 9_000_000,
+  officeId: '', location: '', setAsideSpending: null, totalSpending: 9_000_000, savedTotalSpending: 9_000_000,
   totalSpendingBasis: 'agency_category', totalSpendingWindow: WINDOW,
   topPrimes: [{ name: 'SAIC', matched_level: 'sub_agency', matched_name: 'Veterans Health Administration' }],
 };
@@ -44,7 +44,11 @@ const call = async (extra: Record<string, unknown> = {}) => (await POST(new Next
 }))).json();
 
 /** Fresh-compute upstreams: find-agencies returns `agencies`; the sub-agency roster returns `roster`. */
-function stubFresh(agencies: Array<Record<string, unknown>>, roster: Array<{ name: string; amount: number }>) {
+function stubFresh(
+  agencies: Array<Record<string, unknown>>,
+  roster: Array<{ name: string; amount: number }>,
+  department: Array<{ name: string; amount: number }> = [{ name: 'Department of Veterans Affairs', amount: 9e6 }],
+) {
   const catBodies: Array<Record<string, unknown>> = [];
   const ok = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'content-type': 'application/json' } });
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
@@ -54,7 +58,7 @@ function stubFresh(agencies: Array<Record<string, unknown>>, roster: Array<{ nam
     if (u.includes('spending_by_category')) {
       catBodies.push(body);
       if (body.category === 'awarding_subagency') return ok({ results: roster });
-      if (body.category === 'awarding_agency') return ok({ results: [{ name: 'Department of Veterans Affairs', amount: 9e6 }] });
+      if (body.category === 'awarding_agency') return ok({ results: department });
       return ok({ results: [] });
     }
     if (u.includes('spending_by_award_count')) return ok({ results: { contracts: 3 } });
@@ -144,6 +148,10 @@ describe('TMR basis and scope provenance (Codex round 3)', () => {
     expect(rollup).toBeTruthy();
     expect(rollup.name).toBe('Department of Veterans Affairs');
     expect(rollup.totalSpendingBasis).toBe('agency_category');
+    // Distinct tracking identities: the rollup is "<Agency> (all offices)", the office keeps its name.
+    expect(row.contractingOffice).toBe('Department of Veterans Affairs');
+    expect(rollup.contractingOffice).toBe('Department of Veterans Affairs (all offices)');
+    expect(decode(rollup.target_snapshot).rowKey).not.toBe(decode(row.target_snapshot).rowKey);
     expect(decode(rollup.target_snapshot)).toMatchObject({ total_spending: 9e6, total_spending_scope: 'NAICS 484230' });
   });
 
@@ -155,5 +163,40 @@ describe('TMR basis and scope provenance (Codex round 3)', () => {
     expect(sub.filters.place_of_performance_locations?.map((l) => l.state)).toEqual(['FL', 'GA']);
     const row = json.agencies.find((a: { name: string }) => a.name === 'Veterans Health Administration');
     expect(decode(row.target_snapshot).total_spending_scope).toBe('NAICS 484230 · in FL, GA');
+  });
+});
+
+describe('saved totals read only the row’s own tier (Codex round 4)', () => {
+  // "Department of Energy" (awarding_agency) and "Energy" (awarding_subagency) share the key ENERGY.
+  const subRow = {
+    id: 'energy-sub', name: 'Energy', contractingOffice: 'Energy', subAgency: 'Energy', parentAgency: 'Department of Energy',
+    officeId: 'EN', setAsideSpending: 1e6, totalSpending: 2e6, contractCount: 3,
+  };
+  const DEPT = [{ name: 'Department of Energy', amount: 50e6 }];
+
+  it('a sub-agency rollup saves the sub-agency amount, never its department’s', async () => {
+    stubFresh([subRow], [{ name: 'Energy', amount: 2e6 }], DEPT);
+    const json = await call();
+    const row = json.agencies.find((a: { id: string }) => a.id === 'energy-sub');
+    expect(row.totalSpendingBasis).toBe('agency_category');
+    const p = decode(row.target_snapshot);
+    expect(p.total_spending).toBe(2e6);
+    expect(p.total_spending).not.toBe(50e6);
+  });
+
+  it('no sub-agency tier entry → NULL, even though the department shares the key', async () => {
+    stubFresh([subRow], [], DEPT);
+    const json = await call();
+    const row = json.agencies.find((a: { id: string }) => a.id === 'energy-sub');
+    expect(row.totalSpendingBasis).toBe('agency_sampled');
+    expect(decode(row.target_snapshot).total_spending).toBeNull();
+  });
+
+  it('a department rollup reads the awarding_agency tier only', async () => {
+    stubFresh([{ ...subRow, id: 'energy-dept', name: 'Department of Energy', contractingOffice: 'Department of Energy', subAgency: 'Department of Energy' }],
+      [{ name: 'Energy', amount: 2e6 }], DEPT);
+    const json = await call();
+    const row = json.agencies.find((a: { id: string }) => a.id === 'energy-dept');
+    expect(decode(row.target_snapshot).total_spending).toBe(50e6);
   });
 });

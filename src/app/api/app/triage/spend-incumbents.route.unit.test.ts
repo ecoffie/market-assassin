@@ -35,7 +35,7 @@ const WINDOW = 'FY2023–2025 (3 fiscal years)';
 const row = {
   contractingOffice: 'Department of the Army', name: 'Department of the Army',
   subAgency: 'Department of the Army', parentAgency: 'Department of Defense',
-  totalSpending: 41_800_000, totalSpendingBasis: 'agency_category' as const, totalSpendingWindow: WINDOW,
+  totalSpending: 41_800_000, savedTotalSpending: 41_800_000, totalSpendingBasis: 'agency_category' as const, totalSpendingWindow: WINDOW,
   topPrimes: [{ name: 'Fluor Corp', matched_level: 'sub_agency' as const, matched_name: 'Department of the Army' }],
 };
 const snap = (overrides: { email?: string; now?: number; row?: typeof row } = {}) =>

@@ -70,7 +70,7 @@ import { normalizeAgencyKey } from '@/lib/gov-contacts/agency-key';
 import { observeProGateIdentity } from '@/lib/auth-observability';
 import { shadowEntitlement } from '@/lib/entitlements/shadow';
 import { parseCategoryPass, resolveTmrSetAside } from '@/lib/market/tmr-set-aside';
-import { buildSpendScope, type TotalSpendingBasis, type SpendScope } from '@/lib/target-list/spend-incumbents';
+import { buildSpendScope, rollupTrackingName, type TotalSpendingBasis, type SpendScope } from '@/lib/target-list/spend-incumbents';
 
 const FREE_TIER_ROW_LIMIT = 10;
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -257,6 +257,12 @@ interface TargetMarketResearchRow {
    * metric_top_total is NOT the row's own total on office rows (it is the sub-agency category total).
    */
   totalSpendingBasis: TotalSpendingBasis;
+  /**
+   * The total a saved target may persist: the authoritative spending_by_category amount of this
+   * rollup's OWN tier (awarding_subagency for a sub-agency, awarding_agency for a department), never
+   * the merged ranking value. null for office rows and when the tier entry is absent or ambiguous.
+   */
+  savedTotalSpending: number | null;
   /** The spend window totalSpending was measured over (MARKET_SPEND_WINDOW_LABEL). */
   totalSpendingWindow: string;
   contractCount: number;
@@ -550,7 +556,9 @@ export async function POST(request: NextRequest) {
     // carry that basis for an office whose label equals its parent's).
     // sv17 = such a row is classified as an OFFICE everywhere (its own spend, no set-aside, and it no
     // longer suppresses its sub-agency's category rollup row).
-    const SPEND_SCHEMA_VERSION = 'sv17';
+    // sv18 = rows carry savedTotalSpending (tier-specific, never the merged ranking total) and a rollup
+    // that shares an office's exact name is tracked as "<Agency> (all offices)".
+    const SPEND_SCHEMA_VERSION = 'sv18';
     // Stable cache token. KEYWORD searches key on the normalized phrase — the
     // derived NAICS coverage set can drift run-to-run (keywordCoverage re-queries
     // live), so keying on it would miss every repeat and recompute different
@@ -744,6 +752,13 @@ export async function POST(request: NextRequest) {
     // agency name and use it as the authoritative metric_top_total. Falls back
     // to the sampled total when an agency isn't in the category response.
     const categoryTotalByKey: Record<string, number> = {};
+    // TIER-SPECIFIC totals for what a saved target may persist (2026-12-05). categoryTotalByKey merges
+    // both tiers by normalized name and keeps the larger, so a sub-agency sharing its department's key
+    // would inherit the department total. That merged map still drives the displayed ranking; a SAVED
+    // total reads only its own tier. null = ambiguous (two distinct names normalized to one key).
+    const subagencyTierByKey = new Map<string, number | null>();
+    const departmentTierByKey = new Map<string, number | null>();
+    const tierNameByKey = new Map<string, string>();
     // Authoritative sub-agency roster (name + true total) from spending_by_category.
     // This is the COMPLETE, deterministic list of buyers in this market — used below
     // to anchor the agency rows so the chart/table can't be missing a real buyer just
@@ -848,9 +863,16 @@ export async function POST(request: NextRequest) {
           // negation filter), so the roster, the department total and the
           // confirmed-empty decision describe the market the user selected.
           const catResults = excludeDodRows(rawCatResults, marketScope.excludeDOD);
+          const tierMap = category === 'awarding_subagency' ? subagencyTierByKey : departmentTierByKey;
           for (const r of catResults) {
             const k = normalizeAgencyKey(r.name || '');
             if (k) categoryTotalByKey[k] = Math.max(categoryTotalByKey[k] || 0, r.amount || 0);
+            if (k && typeof r.amount === 'number' && Number.isFinite(r.amount) && r.amount > 0) {
+              const nameKey = `${category}|${k}`;
+              const seenName = tierNameByKey.get(nameKey);
+              if (tierMap.has(k) && seenName !== r.name) tierMap.set(k, null); // ambiguous
+              else if (!tierMap.has(k)) { tierMap.set(k, r.amount); tierNameByKey.set(nameKey, r.name || ''); }
+            }
           }
           // Keep the SUB-AGENCY roster (true totals) to anchor the agency rows below.
           if (category === 'awarding_subagency') {
@@ -1331,9 +1353,18 @@ export async function POST(request: NextRequest) {
       // isOfficeLevel already folds in hasSpecificOffice (see above): the same classification decides
       // which rows count as rollups when the category roster rows are generated below.
       const isRollupRow = !isOfficeLevel;
+      // The total a saved target may persist: this rollup's OWN tier only. A department rollup (no
+      // distinct sub-agency) reads the awarding_agency total; a sub-agency rollup reads only the
+      // awarding_subagency total. Absent or ambiguous → null (never the other tier's number).
+      const isDepartmentRollup = !a.subAgency || a.subAgency === a.parentAgency;
+      const tierTotal = !isRollupRow
+        ? null
+        : isDepartmentRollup
+          ? (departmentTierByKey.get(normalizeAgencyKey(a.parentAgency || a.subAgency || a.name || '')) ?? null)
+          : (subagencyTierByKey.get(normalizeAgencyKey(a.subAgency || '')) ?? null);
       const totalSpendingBasis: TotalSpendingBasis = !isRollupRow
         ? 'office_sampled'
-        : (accurateTotal > 0 ? 'agency_category' : 'agency_sampled');
+        : (tierTotal !== null ? 'agency_category' : 'agency_sampled');
       // Set-Aside column: prefer the authoritative server figure for rollup rows;
       // fall back to the sampled number only for office rows / when the category
       // pass had no match. Never let it exceed the row's own total (a subset can't
@@ -1380,6 +1411,7 @@ export async function POST(request: NextRequest) {
         setAsideSpending: resolvedSetAside,
         totalSpending,
         totalSpendingBasis,
+        savedTotalSpending: tierTotal,
         totalSpendingWindow: MARKET_SPEND_WINDOW_LABEL,
         contractCount: a.contractCount || 0,
         satSpending: a.satSpending || 0,
@@ -1518,7 +1550,10 @@ export async function POST(request: NextRequest) {
         location: '',
         setAsideSpending,
         totalSpending: amount,
-        totalSpendingBasis: 'agency_category',
+        // A roster row IS an awarding_subagency entry: its saved total is that tier's own (null when
+        // two distinct names collapsed onto this key).
+        totalSpendingBasis: subagencyTierByKey.get(key) != null ? 'agency_category' : 'agency_sampled',
+        savedTotalSpending: subagencyTierByKey.get(key) ?? null,
         totalSpendingWindow: MARKET_SPEND_WINDOW_LABEL,
         contractCount: 0,
         satSpending,
@@ -1545,6 +1580,19 @@ export async function POST(request: NextRequest) {
         isSubAgency: true,
         satRatio,
       });
+    }
+
+    // DISTINCT tracking identities (2026-12-05). A flagged office can carry its agency's exact name, and
+    // so can that agency's rollup row; user_target_list is unique on (user_email, office_name), so the
+    // first one saved would block the other. The rollup takes "<Agency> (all offices)" as its
+    // contractingOffice — the string the table's tracked check, the save dedupe, persistence and the
+    // snapshot row key all use.
+    const officeNames = new Set<string>();
+    for (const r of rows) if (officeLevelRows.has(r)) officeNames.add((r.contractingOffice || r.name || '').trim().toUpperCase());
+    for (const r of rows) {
+      if (officeLevelRows.has(r)) continue;
+      const label = (r.contractingOffice || r.name || '').trim();
+      if (label && officeNames.has(label.toUpperCase())) r.contractingOffice = rollupTrackingName(label);
     }
 
     // An office whose sub-agency now has a rollup row describes a subset of the same

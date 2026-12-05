@@ -5,9 +5,11 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { buildTargetSnapshotPayload, signTargetSnapshot, TARGET_SNAPSHOT_TTL_MS } from '@/lib/target-list/target-snapshot';
+import { rollupTrackingName } from '@/lib/target-list/spend-incumbents';
 
 const state: { inserts: Record<string, unknown>[]; columnsMissing: boolean; dodaac: Record<string, unknown> | null } = { inserts: [], columnsMissing: false, dodaac: null };
 
+const saved = new Set<string>();
 vi.mock('@/lib/two-factor-session', () => ({ requireMIAuthSession: () => ({ ok: true }) }));
 vi.mock('@/lib/app/workspace', () => ({
   resolveActiveWorkspace: async () => ({ workspaceId: null, asClient: false }),
@@ -22,8 +24,14 @@ vi.mock('@supabase/supabase-js', () => ({
       // DoDAAC directory lookup (dodaac_directory_display / dodaac_directory).
       select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: state.dodaac, error: null }) }) }),
       insert: (p: Record<string, unknown>) => {
+        // user_target_list is unique on (user_email, office_name).
+        const uniq = `${p.user_email}|${p.office_name}`;
+        if (saved.has(uniq)) {
+          return { select: () => ({ single: async () => ({ data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint "unique_user_target_office"' } }) }) };
+        }
         state.inserts.push(p);
         const fail = state.columnsMissing && 'total_spending' in p;
+        if (!fail) saved.add(uniq);
         return { select: () => ({ single: async () => fail
           ? { data: null, error: { code: 'PGRST204', message: "Could not find the 'incumbents' column of 'user_target_list' in the schema cache" } }
           : { data: { id: 'row-1', ...p }, error: null } }) };
@@ -39,7 +47,7 @@ const WINDOW = 'FY2023–2025 (3 fiscal years)';
 const row = {
   contractingOffice: 'Veterans Health Administration', name: 'Veterans Health Administration',
   subAgency: 'Veterans Health Administration', parentAgency: 'Department of Veterans Affairs',
-  totalSpending: 250_000_000, totalSpendingBasis: 'agency_category' as const, totalSpendingWindow: WINDOW,
+  totalSpending: 250_000_000, savedTotalSpending: 250_000_000, totalSpendingBasis: 'agency_category' as const, totalSpendingWindow: WINDOW,
   topPrimes: [{ name: 'SAIC', matched_level: 'department' as const, matched_name: 'Department of Veterans Affairs' }],
 };
 const snap = (o: { email?: string; now?: number; row?: typeof row } = {}) =>
@@ -58,7 +66,7 @@ function req(extra: Record<string, unknown>) {
 const NULLS = { total_spending: null, total_spending_window: null, total_spending_scope: null, incumbents: null };
 
 beforeEach(() => {
-  state.inserts = []; state.columnsMissing = false; state.dodaac = null;
+  state.inserts = []; state.columnsMissing = false; state.dodaac = null; saved.clear();
   vi.stubEnv('TWO_FACTOR_SECRET', 'test-secret');
   vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
@@ -129,5 +137,23 @@ describe('POST /api/app/target-list — signed snapshot', () => {
       await POST(dodReq({ office_code: 'W912BV' }));
       expect(state.inserts[0]).toMatchObject(NULLS);
     });
+  });
+
+  it('same-name office and rollup are distinct targets: track the office, then the rollup → both saved, rollup carries the total', async () => {
+    const office = { ...row, contractingOffice: 'Department of Veterans Affairs', name: 'Department of Veterans Affairs',
+      subAgency: 'Department of Veterans Affairs', parentAgency: 'Department of Veterans Affairs', officeId: 'VA-OFF',
+      totalSpendingBasis: 'office_sampled' as const, savedTotalSpending: null };
+    const rollup = { ...office, contractingOffice: rollupTrackingName('Department of Veterans Affairs'), officeId: '',
+      totalSpendingBasis: 'agency_category' as const, savedTotalSpending: 9_000_000 };
+    const sign = (r: typeof office) => signTargetSnapshot(buildTargetSnapshotPayload(r, { email: ME, scopeLabel: 'NAICS 484230', now: Date.now() }));
+    const send = (r: typeof office) => POST(req({
+      office_name: r.contractingOffice, sub_agency_name: r.subAgency, agency_name: r.parentAgency,
+      office_code: r.officeId || null, target_snapshot: sign(r),
+    }));
+    expect((await (await send(office)).json()).success).toBe(true);
+    expect((await (await send(rollup)).json()).success).toBe(true);
+    expect(state.inserts.map((i) => i.office_name)).toEqual(['Department of Veterans Affairs', 'Department of Veterans Affairs (all offices)']);
+    expect(state.inserts[0].total_spending).toBeNull();
+    expect(state.inserts[1]).toMatchObject({ total_spending: 9_000_000, total_spending_scope: 'NAICS 484230' });
   });
 });
