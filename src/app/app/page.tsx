@@ -25,6 +25,16 @@ import { ToastHost } from '@/components/app/Toast';
 import { getSupabase } from '@/lib/supabase/client';
 import { scopeMiCredentials, isGatedMindyApi, skipAuthRecovery, requestAccountEmail } from '@/lib/app/auth-recovery';
 import { miTokensForAccount, tokenEmail } from '@/components/app/authHeaders';
+import {
+  AUTH_UNAVAILABLE_MESSAGE,
+  AUTH_UNAVAILABLE_RELOAD_MESSAGE,
+  BOOTSTRAP_RETRY_DELAYS_MS,
+  classifySessionFailure,
+  decideBootstrapFailure,
+  type BootstrapOutcome,
+  type SessionFailure,
+} from '@/lib/app/session-outage';
+import { classifySupabaseAuthFailure } from '@/lib/auth/supabase-auth-failure';
 import { sendAppEngagement } from '@/components/app/track';
 import { getStoredPartnerRef } from '@/lib/mindy/partner-referral-client';
 import { signInWithGoogle, signInWithMicrosoft } from '@/lib/supabase/auth';
@@ -283,9 +293,23 @@ function AppDashboard() {
       // token-refresh-and-retry on a 401 — otherwise a recoverable (near-expiry)
       // token here bounces the user straight to sign-in, the #1 "Invalid 2FA
       // session" complaint. Only a refresh that genuinely fails signs them out.
-      let accessRes = await fetch(`/api/access/check?email=${encodeURIComponent(userEmail)}`, {
-        headers: getTwoFactorHeaders(userEmail),
-      });
+      // Sign-in that could not be REACHED is not sign-in that FAILED: keep the stored session,
+      // say so, and let a reload retry. Never "session expired" for an outage.
+      const showAuthUnavailable = () => {
+        setPendingEmail(userEmail);
+        setAuthError(AUTH_UNAVAILABLE_RELOAD_MESSAGE);
+      };
+      let accessRes: Response;
+      try {
+        accessRes = await fetch(`/api/access/check?email=${encodeURIComponent(userEmail)}`, {
+          headers: getTwoFactorHeaders(userEmail),
+        });
+      } catch {
+        showAuthUnavailable();
+        return;
+      }
+      // How the silent refresh failed, if it did: only 'rejected' (401/403) may sign the user out.
+      let refreshFailure: SessionFailure | null = null;
       if (accessRes.status === 401) {
         const token = miTokensForAccount(userEmail).authToken;
         if (token) {
@@ -294,6 +318,7 @@ function AppDashboard() {
               method: 'POST',
               headers: { 'x-mi-auth-token': token },
             });
+            if (!rf.ok) refreshFailure = classifySessionFailure(rf.status);
             const rfData = await rf.json().catch(() => null);
             // Write only if storage still holds the token we refreshed (another tab may have
             // signed in/out meanwhile); otherwise leave the newer session alone.
@@ -305,13 +330,24 @@ function AppDashboard() {
               });
             }
           } catch {
-            /* fall through — treated as unrecoverable below */
+            // The refresh never got an answer (network / outage): not a refusal.
+            refreshFailure = 'unavailable';
           }
         }
       }
       const accessData = await accessRes.json().catch(() => null);
 
       if (!accessRes.ok || !accessData?.success) {
+        if (accessRes.status === 401 && refreshFailure === 'unavailable') {
+          // We could not reach the refresh endpoint, so we do not know the session is dead.
+          // Keep every stored credential; a later load retries.
+          showAuthUnavailable();
+          return;
+        }
+        if (accessRes.status >= 500) {
+          showAuthUnavailable();
+          return;
+        }
         if (accessRes.status === 401) {
           // Clear shared credentials only if they are THIS account's (or unknown). If another
           // tab has since stored a different account's session, keep it; just show sign-in here.
@@ -446,18 +482,35 @@ function AppDashboard() {
     }
   }, []);
 
-  const bootstrapFromSupabaseSession = useCallback(async () => {
+  // Exchange the live Supabase session for an MI token. Returns WHY it failed, because the
+  // callers must not sign the user out when sign-in was merely unreachable ('unavailable':
+  // network error, 5xx, mindy-session's 503 auth_unavailable). Only 'no-session' / 'rejected'
+  // (a definitive 401/403) clear stored auth.
+  const bootstrapFromSupabaseSession = useCallback(async (): Promise<BootstrapOutcome> => {
     const supabase = getSupabase();
     if (!supabase) {
       console.warn('[Mindy bootstrap] Supabase client not configured');
-      return false;
+      return 'no-session';
     }
 
-    const { data: { session } } = await supabase.auth.getSession();
+    let session: Awaited<ReturnType<typeof supabase.auth.getSession>>['data']['session'] = null;
+    try {
+      const { data, error } = await supabase.auth.getSession();
+      session = data.session;
+      // An expired access token is refreshed inside getSession; if Supabase is down that
+      // refresh fails with a retryable error and no session — that is an outage, not a sign-out.
+      if (!session && error && classifySupabaseAuthFailure(error) === 'unavailable') {
+        console.warn('[Mindy bootstrap] Supabase session refresh unreachable:', error);
+        return 'unavailable';
+      }
+    } catch (err) {
+      console.warn('[Mindy bootstrap] getSession threw:', err);
+      return 'unavailable';
+    }
     const sessionEmail = session?.user?.email?.toLowerCase().trim();
     if (!session?.access_token || !sessionEmail) {
       console.info('[Mindy bootstrap] No Supabase session in storage');
-      return false;
+      return 'no-session';
     }
 
     let res: Response;
@@ -470,19 +523,19 @@ function AppDashboard() {
       });
     } catch (err) {
       console.error('[Mindy bootstrap] /api/auth/mindy-session fetch failed:', err);
-      return false;
+      return 'unavailable';
     }
     const data = await res.json().catch(() => null);
     if (!res.ok || !data?.success || !data.sessionToken) {
       console.error('[Mindy bootstrap] mindy-session returned non-success:', res.status, data);
-      return false;
+      return res.ok ? 'unavailable' : classifySessionFailure(res.status);
     }
 
     localStorage.setItem(MI_AUTH_TOKEN_KEY, data.sessionToken);
     localStorage.setItem('mi_beta_authenticated_at', data.authenticatedAt || new Date().toISOString());
     localStorage.setItem('mi_beta_email', sessionEmail);
     await loadUserProfile(sessionEmail);
-    return true;
+    return 'ok';
   }, [loadUserProfile]);
 
   // Proactively renew the MI token so an active user never hits the 30-day
@@ -537,11 +590,13 @@ function AppDashboard() {
       const storedEmail = tokenEmail(token);
       if (want && storedEmail && storedEmail !== want) return false;
       if (token) {
+        let refreshFailure: SessionFailure = 'unavailable';
         try {
           const res = await fetch('/api/auth/refresh-mi-session', {
             method: 'POST',
             headers: { 'x-mi-auth-token': token },
           });
+          refreshFailure = classifySessionFailure(res.status);
           const data = await res.json().catch(() => null);
           if (res.ok && data?.success && data.sessionToken) {
             // Another tab may have signed in/out while the refresh was in flight: write (and
@@ -552,8 +607,12 @@ function AppDashboard() {
             return true;
           }
         } catch {
-          /* fall through to hard sign-out */
+          refreshFailure = 'unavailable'; // no answer at all (network / outage)
         }
+        // The refresh endpoint could not be reached or errored (5xx, network): we do NOT know
+        // the session is dead, so keep it. The caller keeps its original 401; a later request
+        // retries. Only a definitive 401/403 from the refresh falls through to sign-out.
+        if (refreshFailure === 'unavailable') return false;
       }
       // Could not refresh → genuinely signed out. Clear ONLY if storage still holds the exact
       // credential we tried; a newer sign-in (another tab) must survive.
@@ -1088,6 +1147,55 @@ function AppDashboard() {
       : false;
     const hasCachedSession = Boolean(storedEmail && verifiedRecently && hasStoredToken);
 
+    // Outage handling for every bootstrap below. A bootstrap that could not REACH sign-in
+    // ('unavailable') never clears stored auth or says "expired": it keeps working on this
+    // browser's MI token for the SAME account if there is one, else shows a non-destructive
+    // notice and retries with backoff. Only 'no-session' / 'rejected' clear (as before).
+    let cancelled = false;
+    const retryTimers: number[] = [];
+    let retryPending = false;
+    const settleBootstrap = async (
+      outcome: BootstrapOutcome,
+      liveEmail: string | null,
+      attempt = 0,
+    ): Promise<boolean> => {
+      if (cancelled) return false;
+      if (outcome === 'ok') { setAuthError(null); return true; }
+      const storedTokenEmail = tokenEmail(localStorage.getItem(MI_AUTH_TOKEN_KEY));
+      const action = decideBootstrapFailure({ outcome, liveEmail, storedTokenEmail });
+      if (action === 'clear') {
+        clearStoredAppAuth();
+        setIsLoading(false);
+        return false;
+      }
+      if (action === 'use-cached') {
+        await loadUserProfile(liveEmail!);
+        return true;
+      }
+      if (liveEmail) setPendingEmail(liveEmail);
+      setAuthError(AUTH_UNAVAILABLE_MESSAGE);
+      setIsLoading(false);
+      const delay = BOOTSTRAP_RETRY_DELAYS_MS[attempt];
+      // One retry chain at a time (the hash sign-in path and the mount path can both land here).
+      if (delay !== undefined && !retryPending) {
+        retryPending = true;
+        retryTimers.push(window.setTimeout(async () => {
+          retryPending = false;
+          if (cancelled) return;
+          const next = await bootstrapFromSupabaseSession();
+          const ok = await settleBootstrap(next, liveEmail, attempt + 1);
+          if (ok && typeof window !== 'undefined' && window.location.hash.includes('access_token')) {
+            window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+          }
+        }, delay));
+      }
+      return false;
+    };
+    const stopRetries = () => {
+      cancelled = true;
+      retryTimers.forEach((t) => window.clearTimeout(t));
+    };
+
     // IDENTITY SOURCE OF TRUTH: the live Supabase (OAuth) session — NEVER the
     // cached localStorage email and NEVER the ?email= URL param. A stale cached
     // session (a different account signed in earlier on this browser) or a stale
@@ -1109,8 +1217,7 @@ function AppDashboard() {
           url.searchParams.delete('email');
           window.history.replaceState(null, '', url.pathname + url.search);
         }
-        const ok = await bootstrapFromSupabaseSession();
-        if (!ok) { clearStoredAppAuth(); setIsLoading(false); }
+        await settleBootstrap(await bootstrapFromSupabaseSession(), liveEmail);
         return;
       }
 
@@ -1126,34 +1233,30 @@ function AppDashboard() {
 
       // No usable cache → bootstrap from the Supabase session. Covers the OAuth
       // sign-up → onboarding → /app flow (valid Supabase session, no MI token yet).
-      const bootstrapped = await bootstrapFromSupabaseSession();
-      if (!bootstrapped) {
-        clearStoredAppAuth();
-        setIsLoading(false);
-      }
+      await settleBootstrap(await bootstrapFromSupabaseSession(), liveEmail);
     })();
 
     const supabase = getSupabase();
     const hasAuthHash = typeof window !== 'undefined' && window.location.hash.includes('access_token');
     if (!supabase || !hasAuthHash) {
-      return;
+      return stopRetries;
     }
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
       if ((event === 'SIGNED_IN' || event === 'INITIAL_SESSION') && session?.user?.email) {
-        const ok = await bootstrapFromSupabaseSession();
-        if (ok && typeof window !== 'undefined') {
+        const outcome = await bootstrapFromSupabaseSession();
+        if (outcome === 'ok' && typeof window !== 'undefined') {
+          setAuthError(null);
           window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
           returnToNextAfterSignIn({ fromMagicLink: true });
-        } else if (!ok) {
-          clearStoredAppAuth();
-          setIsLoading(false);
+        } else if (outcome !== 'ok') {
+          await settleBootstrap(outcome, session.user.email.toLowerCase().trim());
         }
         subscription.unsubscribe();
       }
     });
 
-    return () => subscription.unsubscribe();
+    return () => { stopRetries(); subscription.unsubscribe(); };
   }, [emailParamValue, loadUserProfile, bootstrapFromSupabaseSession, peekSupabaseSessionEmail, maybeRefreshMIToken, returnToNextAfterSignIn]);
 
   // Loading state
