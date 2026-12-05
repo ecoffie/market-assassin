@@ -745,7 +745,11 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
       }
     };
     let out = await sendPin();
+    // Once the first attempt is ambiguous it may have committed, so a later definite refusal (e.g. a JSON 500 on
+    // the retry) does not prove the change failed: only a success settles it; anything else is "unconfirmed".
+    const firstAmbiguous = out.ambiguous;
     if (out.ambiguous) out = await sendPin();
+    const unconfirmed = !out.saved && firstAmbiguous;
 
     // Focus is captured here, right before the row moves, wherever the user put it while the request ran.
     const settle = (pinnedAt: string | null) => {
@@ -762,11 +766,11 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
       return;
     }
     settle(before);
-    const message = out.serverMessage || failMessage;
+    const message = unconfirmed ? "Couldn't confirm. Try again." : (out.serverMessage || failMessage);
     setPinError({ id: sid, message });
     // Spoken message names the conversation, so overlapping failures on different rows never collapse into one
     // unchanged string. Still unknown after the retry: say so, and refresh the list to show what the server holds.
-    if (out.ambiguous) {
+    if (unconfirmed) {
       setHistoryStatus(`Couldn't confirm the change to ${label}. Try again.`);
       void loadSessions();
     } else {

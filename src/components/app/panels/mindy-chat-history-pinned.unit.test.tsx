@@ -186,7 +186,8 @@ describe('/app Ask Mindy history: Pinned and Recents', () => {
     expect(patches).toHaveLength(mode === 'throw' ? 2 : 1); // an ambiguous (thrown) PATCH is retried once
     expect(titlesIn(el, 'recents')).toEqual(['Navy cyber recompetes', 'SBA 8(a) basics']);
     expect(titlesIn(el, 'pinned')).toEqual(['DLA fuel', 'VA IT forecast']);
-    expect(el.querySelector('[data-testid="chat-history-pin-error"]')?.textContent).toBe("Couldn't pin. Try again.");
+    // A thrown PATCH may have committed, so it is "unconfirmed", never "failed".
+    expect(el.querySelector('[data-testid="chat-history-pin-error"]')?.textContent).toBe(mode === 'throw' ? "Couldn't confirm. Try again." : "Couldn't pin. Try again.");
   });
 
   it('the row\'s pin control is inert while its PATCH is pending (no pin -> unpin race)', async () => {
@@ -384,14 +385,16 @@ describe('/app Ask Mindy history: Pinned and Recents', () => {
     expect(el.querySelector('[data-testid="chat-history-pin-error"]')).toBeNull();
   });
 
-  it('a 504 that lands AFTER a slow retry still ends in the requested state (retry answers, not a list read)', async () => {
-    // First PATCH: gateway times out before the server writes. The retry is the authoritative answer.
-    patchQueue = ['gateway504_after_commit', 'ok'];
+  it('first PATCH committed but lost, retry refused (JSON 500): unconfirmed, and the refresh shows it pinned', async () => {
+    patchQueue = ['throw_after_commit', 'http500'];
     const el = await mount();
-    await act(async () => { pinBtn(el, 'Navy cyber recompetes').click(); });
+    const before = listCalls;
+    await act(async () => { pinBtn(el, 'SBA 8(a) basics').click(); });
     await tick();
-    expect(titlesIn(el, 'pinned')).toContain('Navy cyber recompetes');
-    expect(el.querySelector('[data-testid="chat-history-status"]')?.textContent).toBe('Pinned Navy cyber recompetes.');
+    expect(patches).toHaveLength(2);
+    expect(el.querySelector('[data-testid="chat-history-status"]')?.textContent).toBe("Couldn't confirm the change to SBA 8(a) basics. Try again.");
+    expect(listCalls).toBe(before + 1);                         // refreshed instead of trusting the rollback
+    expect(titlesIn(el, 'pinned')).toContain('SBA 8(a) basics'); // the server holds it pinned, so it shows pinned
   });
 
   it('ambiguous twice: rolls back, says it could not CONFIRM (not "failed"), and refreshes the list', async () => {
@@ -423,7 +426,7 @@ describe('/app Ask Mindy history: Pinned and Recents', () => {
     await act(async () => { release(); });
     await tick();
     expect(titlesIn(el, 'recents')).toContain('SBA 8(a) basics');
-    expect(status.textContent).toBe("Couldn't pin SBA 8(a) basics. Try again.");
+    expect(status.textContent).toBe("Couldn't confirm the change to SBA 8(a) basics. Try again."); // first attempt was ambiguous
     expect(pinBtn(el, 'SBA 8(a) basics').getAttribute('aria-disabled')).toBeNull();
   });
 
