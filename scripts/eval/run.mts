@@ -17,7 +17,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execSync } from 'node:child_process';
 import { suiteRegistry } from '../../src/lib/evals/registry';
-import { runSuite, summarize, summaryMarkdown, toBaseline, compareToBaseline, compareExitCode } from '../../src/lib/evals/harness';
+import { runSuite, summarize, summaryMarkdown, toBaseline, compareToBaseline, compareExitCode, compareConfigs, spendTracker } from '../../src/lib/evals/harness';
 import type { Baseline, SuiteContext, SuiteRun } from '../../src/lib/evals/types';
 
 const argv = process.argv.slice(2);
@@ -43,12 +43,9 @@ const outDir = arg('out', join(tmpdir(), `eval-${name}-${new Date().toISOString(
 mkdirSync(outDir, { recursive: true });
 if (suite.kind === 'model' && !(budget > 0)) die('a model suite needs --budget-usd > 0');
 
-let spent = 0;
+const spend = spendTracker(suite.kind, budget);
 const ctxFor = (config: string | null): SuiteContext => ({
-  config, outDir,
-  spentUsd: () => spent,
-  addSpend: (u) => { spent += Number.isFinite(u) ? u : 0; },
-  overBudget: () => suite.kind === 'model' && spent >= budget,
+  config, outDir, ...spend,
   args: { host: arg('host'), email: arg('email'), token: arg('token', process.env.MI_AUTH_TOKEN), bypass: arg('bypass', process.env.VERCEL_PROTECTION_BYPASS), 'profile-trade': arg('profile-trade') },
 });
 
@@ -63,7 +60,7 @@ for (const config of configs.length ? configs : [null]) {
   console.log(summaryMarkdown(summarize(run)) + '\n');
   if (run.stopped) { console.warn(`STOPPED: ${run.stopped}`); break; }
 }
-if (suite.kind === 'model') console.log(`estimated spend $${spent.toFixed(4)}`);
+if (suite.kind === 'model') console.log(`estimated spend $${spend.spentUsd().toFixed(4)}`);
 
 const baselinePath = join('evals', 'baselines', `${name}.json`);
 let exit = results.some((r) => r.stopped) ? 3 : 0;
@@ -71,6 +68,13 @@ let exit = results.some((r) => r.stopped) ? 3 : 0;
 if (flag('record-baseline')) {
   if (results.length !== 1) die('--record-baseline takes one config');
   if (only) die('--record-baseline records the whole suite: drop --only');
+  // A baseline is the reference for everyone: it should come from a clean checkout of origin/main.
+  try {
+    const dirty = execSync('git status --porcelain --untracked-files=no', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+    const mainSha = execSync('git rev-parse origin/main', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+    if (dirty) console.warn('WARNING: the working tree has uncommitted changes; this baseline does not match any commit.');
+    if (sha && sha !== mainSha) console.warn(`WARNING: HEAD ${sha.slice(0, 8)} is not origin/main ${mainSha.slice(0, 8)}; record baselines on main unless this PR changes the gold set.`);
+  } catch { console.warn('WARNING: could not check the tree against origin/main.'); }
   mkdirSync(join('evals', 'baselines'), { recursive: true });
   writeFileSync(baselinePath, JSON.stringify(toBaseline(results[0]), null, 2) + '\n');
   console.log(`Baseline written: ${baselinePath} (sha ${sha ?? 'unknown'})`);
@@ -87,16 +91,9 @@ if (flag('compare')) {
 
 if (results.length > 1) {
   // Model-config comparison: every later config vs the first, strict, plus the latency budget.
-  const first = results[0];
-  const firstSummary = summarize(first);
-  const base = toBaseline(first);
-  for (const r of results.slice(1)) {
-    const c = compareToBaseline(base, r, { only });
-    const s = summarize(r);
-    const ttftOver = firstSummary.ttft_ms.p50 !== null && s.ttft_ms.p50 !== null ? s.ttft_ms.p50 > firstSummary.ttft_ms.p50 + 1500 : true;
-    const pass = c.regressions.length === 0 && !ttftOver && !r.stopped;
-    console.log(`\n### ${r.config} vs ${first.config}: ${pass ? 'PASS' : 'fail'}${ttftOver ? ' (median TTFT over budget or unknown)' : ''}\n${c.table}`);
-  }
+  const cc = compareConfigs(results, { only });
+  for (const v of cc.verdicts) console.log(`\n### ${v.config} vs ${results[0].config}: ${v.pass ? 'PASS' : 'fail'}${v.ttftOver ? ' (median TTFT over budget or unknown)' : ''}${v.stopped ? ' (run stopped)' : ''}\n${v.table}`);
+  exit = Math.max(exit, cc.exit);
 }
 
 console.log(`\nOutput: ${outDir}`);
