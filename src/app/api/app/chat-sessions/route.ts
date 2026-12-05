@@ -260,6 +260,7 @@ export async function PATCH(request: NextRequest) {
     .update({ pinned_at: pinned ? new Date().toISOString() : null }, { count: 'exact' })
     .eq('id', sessionId)
     .eq('user_email', userEmail)
+    // truncation-ok: keyed by the primary key `id`, so this returns at most one row.
     .select('id, title, message_count, updated_at, pinned_at');
   if (error) {
     if (isPinnedColumnMissing(error)) return NextResponse.json(PINNING_UNAVAILABLE, { status: 409 });
