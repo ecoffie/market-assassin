@@ -518,7 +518,7 @@ function AppDashboard() {
   // of leaving the user on a blank, broken-looking panel. Single-flight guarded.
   // Returns true if the token was silently refreshed (caller can retry the
   // original request), false if the user was genuinely signed out.
-  const handleAppSessionExpired = useCallback(async (): Promise<boolean> => {
+  const handleAppSessionExpired = useCallback(async (forAccount?: string): Promise<boolean> => {
     // Single-flight: concurrent 401s share ONE in-flight refresh instead of
     // firing a storm of refresh calls. Each caller awaits the same promise and
     // learns whether recovery succeeded, so every one of them can retry.
@@ -526,6 +526,11 @@ function AppDashboard() {
 
     const run = (async (): Promise<boolean> => {
       const token = typeof window !== 'undefined' ? localStorage.getItem(MI_AUTH_TOKEN_KEY) : null;
+      // Recovery must own the failed request's account: if storage now holds ANOTHER account's
+      // session (another tab signed in), do not refresh it and never clear it (Codex P1).
+      const want = (forAccount || '').toLowerCase().trim();
+      const storedEmail = tokenEmail(token);
+      if (want && storedEmail && storedEmail !== want) return false;
       if (token) {
         try {
           const res = await fetch('/api/auth/refresh-mi-session', {
@@ -542,7 +547,10 @@ function AppDashboard() {
           /* fall through to hard sign-out */
         }
       }
-      // Could not refresh → genuinely signed out. Surface it clearly.
+      // Could not refresh → genuinely signed out. Clear ONLY if storage still holds the exact
+      // credential we tried; a newer sign-in (another tab) must survive.
+      const nowToken = typeof window !== 'undefined' ? localStorage.getItem(MI_AUTH_TOKEN_KEY) : null;
+      if (nowToken !== token) return false;
       clearStoredAppAuth();
       setEmail(null);
       setAuthError('Your session expired. Sign in again to restore access.');
@@ -920,6 +928,9 @@ function AppDashboard() {
       // when no primary exists). Covers getMIApiHeaders() callers that name no account
       // (UpgradeModal, CreditsConsole…), which would otherwise forward another tab's sign-in.
       const rawStored = miTokensForAccount(); // no account named → the raw stored pair
+      // /api/auth/* (refresh, mint, login) carry their own explicit credential and must not be
+      // re-scoped to the shell's account (that stripped another tab's token from its own refresh).
+      if (!isGatedMindyApi(url) && /\/api\/auth\//.test(url)) return originalFetch(input, init);
       if (!actingEmail) {
         // Signed out / no account to act as: unchanged from before (attach what's stored).
         if (rawStored.authToken && !headers.has('x-mi-auth-token')) headers.set('x-mi-auth-token', rawStored.authToken);
@@ -950,7 +961,7 @@ function AppDashboard() {
       // /api/teaming, /api/pain-points, /api/mindy/*, /api/alerts/* — which were
       // previously excluded and forced a hard re-sign-in on a recoverable token.
       if (res.status === 401 && isGatedMindyApi(url) && !skipAuthRecovery(init)) {
-        const recovered = await handleAppSessionExpired();
+        const recovered = await handleAppSessionExpired(actingEmail);
         if (recovered) {
           // Same rule on the replay: only this account's tokens.
           const fresh = miTokensForAccount(actingEmail);

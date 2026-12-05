@@ -110,4 +110,13 @@ describe('/app source wiring', () => {
     expect(wrapper).toMatch(/const rawStored = miTokensForAccount\(\);/);
     expect(wrapper).toMatch(/scopeMiCredentials\(headers, actingEmail, rawStored\)/);
   });
+
+  it('session recovery owns the failed request account and never clears a newer sign-in', () => {
+    expect(src).toMatch(/handleAppSessionExpired = useCallback\(async \(forAccount\?: string\)/);
+    expect(src).toMatch(/if \(want && storedEmail && storedEmail !== want\) return false;/);
+    expect(src).toMatch(/if \(nowToken !== token\) return false;\s*clearStoredAppAuth\(\);/);
+    expect(src).toMatch(/await handleAppSessionExpired\(actingEmail\)/);
+    // /api/auth/* is never re-scoped by the wrapper
+    expect(src).toMatch(/if \(!isGatedMindyApi\(url\) && \/\\\/api\\\/auth\\\/\/\.test\(url\)\) return originalFetch\(input, init\);/);
+  });
 });

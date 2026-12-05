@@ -78,7 +78,10 @@ function miTokenEmail(token: string | null | undefined): string | null {
   if (!token) return null;
   try {
     const part = token.split('.')[0].replace(/-/g, '+').replace(/_/g, '/');
-    const json = typeof atob === 'function' ? atob(part) : Buffer.from(part, 'base64').toString('utf8');
+    // UTF-8 aware, identical to authHeaders.tokenEmail: atob() yields raw bytes, so a
+    // non-ASCII email must be percent-decoded or it won't match its own account.
+    const bin = typeof atob === 'function' ? atob(part) : Buffer.from(part, 'base64').toString('binary');
+    const json = decodeURIComponent(bin.split('').map((c) => '%' + c.charCodeAt(0).toString(16).padStart(2, '0')).join(''));
     const email = JSON.parse(json)?.email;
     return typeof email === 'string' ? email.toLowerCase().trim() : null;
   } catch { return null; }

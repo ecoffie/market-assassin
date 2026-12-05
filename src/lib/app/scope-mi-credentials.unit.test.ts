@@ -33,4 +33,11 @@ describe('scopeMiCredentials', () => {
     scopeMiCredentials(h, A, { authToken: tok(A), twoFactorToken: null });
     expect(sent(h)).toEqual({ auth: tok(A), tf: null });
   });
+  it('non-ASCII email: the account keeps its own token (UTF-8 decode)', () => {
+    const utf = (email: string) => `${Buffer.from(JSON.stringify({ email, exp: 4102444800000 }), 'utf8').toString('base64url')}.sig`;
+    const E = 'josé@ejemplo.com';
+    const h = new Headers({ 'x-mi-auth-token': utf(E) });
+    expect(scopeMiCredentials(h, E, { authToken: utf(E), twoFactorToken: null })).toBe(false);
+    expect(h.get('x-mi-auth-token')).toBe(utf(E));
+  });
 });
