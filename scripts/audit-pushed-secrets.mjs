@@ -20,7 +20,7 @@
  * Runs on EVERY push and is never cached. An unknown base fails CLOSED (blocks) rather than scanning nothing.
  */
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -136,9 +136,15 @@ function selfTest() {
   check(scanDiff('-removed sk_live_' + 'abcdefghijklmnop1234').length === 0, 'removed lines are not findings');
   // Renames/copies (Reviewer B on #3011): a real throwaway repository, so git's own rename detection is exercised.
   const dir = mkdtempSync(path.join(tmpdir(), 'pushed-secrets-'));
-  const g = (...a) => execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  // ⚠️ Inside a git hook, GIT_DIR / GIT_INDEX_FILE / GIT_WORK_TREE point at the REAL repository and override -C. Without
+  // stripping them, this fixture committed into the branch being pushed (caught by the gate itself, 2026-12-05).
+  const cleanEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')));
+  const g = (...a) => execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...a], { encoding: 'utf8', env: cleanEnv, stdio: ['ignore', 'pipe', 'pipe'] });
   try {
     g('init', '-q');
+    // Belt and braces: never write unless git agrees the repository IS the throwaway directory.
+    const gitDir = g('rev-parse', '--absolute-git-dir').trim();
+    if (!gitDir.startsWith(realpathSync(dir))) throw new Error(`fixture repository resolved to ${gitDir}, not ${dir}; refusing to commit`);
     const body = Array.from({ length: 40 }, (_, i) => `const line${i} = ${i};`).join('\n') + '\n';
     writeFileSync(path.join(dir, 'config.ts'), body);
     writeFileSync(path.join(dir, 'lib.ts'), body);
