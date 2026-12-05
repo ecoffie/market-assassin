@@ -250,7 +250,9 @@ const GET_BALANCE_TOOL_DEF = {
   type: 'function' as const,
   function: {
     name: 'get_balance',
-    description: 'Return the caller\'s current Mindy MCP credit balance. Free (0 credits).',
+    description:
+      'Return the caller\'s current Mindy MCP credit balance and the signed-in Mindy account (email) ' +
+      'the connector is using. Free (0 credits).',
     parameters: { type: 'object', properties: {} },
   },
 };
@@ -3140,6 +3142,14 @@ async function dispatchMcpTool(
   }
 
   if (name === 'get_balance') {
+    // Which account is this connector signed into? Only the VERIFIED caller (ctx.userEmail) —
+    // never an arg — so a user can tell a low balance from a wrong-account connection.
+    const signedIn = {
+      account: ctx.userEmail,
+      account_hint:
+        'If this is not the Mindy account you expected, disconnect and reconnect Mindy in your AI app\'s ' +
+        'connector settings while signed into the right Mindy account.',
+    };
     // The balance the next call actually spends (credit-account.ts): a pooled Team member's
     // calls bill the TEAM pool and never their personal balance, so reporting the personal
     // balance alone told a funded team "0 credits". Same source as the app's Credits console.
@@ -3149,12 +3159,13 @@ async function dispatchMcpTool(
       if (account.personalBalance === null) {
         throw new Error('Your credit balance is temporarily unavailable. Please try again in a moment.');
       }
-      // Unchanged shape for everyone not on a Team pool.
-      return { result: { balance: account.personalBalance }, credits };
+      // Same balance shape for everyone not on a Team pool, plus the signed-in account.
+      return { result: { balance: account.personalBalance, ...signedIn }, credits };
     }
     return {
       result: {
         balance: account.spendable,
+        ...signedIn,
         billed_to: 'team_pool',
         team: {
           name: account.pool.orgName,
