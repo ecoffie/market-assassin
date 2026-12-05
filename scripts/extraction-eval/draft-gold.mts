@@ -13,7 +13,7 @@
  */
 import { existsSync, readdirSync } from 'node:fs';
 import { planPackageExtraction } from '../../src/lib/proposal/compliance-matrix';
-import { COMMITTED_BENCHMARK_SOURCE, draftGold, sha256, validateGold, type GoldFile, type PackageSnapshot } from '../../src/lib/evals/extraction/gold';
+import { COMMITTED_BENCHMARK_SOURCE, draftGold, pinDocuments, validateGold, type GoldFile, type PackageSnapshot } from '../../src/lib/evals/extraction/gold';
 import { SNAP_DIR, arg, goldPath, readJson, writeJson, loadSnapshot } from './common.mjs';
 
 const TARGET = parseInt(process.env.TARGET || '20', 10);
@@ -36,7 +36,6 @@ if (fromAnchors) {
   const snap = loadSnapshot(notice);
   if (!snap) throw new Error(`no snapshot for ${notice}; run snapshot.ts first`);
   const bench = readJson<{ notice: string; built: string; method: string; anchors: Array<{ id: string; document_id: string; category: GoldFile['anchors'][number]['category']; sentence: string; region?: string }> }>(fromAnchors);
-  const used = new Set(bench.anchors.map((a) => a.document_id));
   const gold: GoldFile = {
     notice_id: notice,
     solicitation_number: snap.solicitation_number,
@@ -47,7 +46,7 @@ if (fromAnchors) {
     method: `Converted from ${fromAnchors}: ${bench.method}`,
     reviewed_by: 'hand-selected (2026-09-22 completeness benchmark)',
     reviewed_at: bench.built,
-    documents: snap.documents.filter((d) => used.has(d.document_id)).map((d) => ({ document_id: d.document_id, filename: d.filename, sha256: sha256(d.text), chars: d.text.length })),
+    documents: pinDocuments(snap),
     anchors: bench.anchors.map(({ id, document_id, category, sentence, region }) => ({ id, document_id, category, sentence, ...(region ? { region } : {}) })),
   };
   const v = validateGold(gold, snap);
