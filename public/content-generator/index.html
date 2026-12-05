@@ -1895,11 +1895,16 @@
 
         // Check if user can generate posts (calls server API)
         async function canGeneratePosts(numPosts) {
+            const headers = usageHeaders();
+            // Not signed in to Mindy (no session credential at all): block and offer sign-in, without a request.
+            if (!headers['x-mi-auth-token'] && !headers['Authorization']) {
+                return { canGenerate: false, signInRequired: true, message: 'Sign in to Mindy to generate posts.' };
+            }
             try {
                 const bodyData = { numPosts };
                 const response = await fetch('/api/usage/check', {
                     method: 'POST',
-                    headers: usageHeaders(),
+                    headers,
                     body: JSON.stringify(bodyData)
                 });
                 // Fail CLOSED: unknown usage never lets generation through.

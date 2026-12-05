@@ -65,10 +65,12 @@ describe('content generator sends the signed-in Mindy session on every usage cal
     for (const c of page.calls) expect(c.headers['x-mi-auth-token']).toBe(TOKEN);
   });
 
-  it('with no stored token, no credential header is invented', async () => {
+  it('with no Mindy session token, generation is blocked with "Sign in to Mindy" and no request is sent', async () => {
     const page = load(OK, null);
-    await page.canGeneratePosts(5);
-    expect(page.calls[0].headers['x-mi-auth-token']).toBeUndefined();
+    const r = await page.canGeneratePosts(5);
+    expect(r).toMatchObject({ canGenerate: false, signInRequired: true });
+    expect(r.message).toMatch(/sign in to mindy/i);
+    expect(page.calls).toHaveLength(0);
   });
 });
 
