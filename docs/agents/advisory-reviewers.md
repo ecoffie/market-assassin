@@ -1,14 +1,19 @@
-# Advisory reviewers: Codex Local and Grok
+# Independent models: advisory reviewers and executors
 
-Written down at Eric's request, 2026-12-04.
+Written down at Eric's request, 2026-12-04; executors and Gemini added 2026-12-05.
+
+**Why independent models.** Different models catch different problems: on 2026-12-04, Codex and Claude Local found real defects in 13 PRs that had no review. Only Reviewer A and Reviewer B approvals count toward merging.
+
+**Evals first.** Every PR names the eval that proves it, with a baseline on main and before → after in the PR body: see "Evals first" in `docs/agents/release-trains.md` and `docs/agents/evals-first.md` (planned).
 
 ## 1. Purpose
 
-Codex Local and Grok add review capacity. They are **advisory**: their verdicts never count toward a merge.
+Codex Local, Gemini and Grok add review capacity. As reviewers they are **advisory**: their verdicts never count toward a merge.
 
 - Only Reviewer A, Reviewer B or Release Bay approve. The authority for that is rule 15 in `CLAUDE.md` and `docs/agents/release-trains.md` ("Who approves"). This doc does not change `CLAUDE.md`.
 - Claude Local reviews are advisory in the same way.
 - HIGH needs an approval from Reviewer A **and** from Reviewer B, plus Eric's explicit OK.
+- Codex Local, Claude Local and Gemini can also act as **executors** on Eric's machine (section 5), under stricter rules.
 
 ## 2. Codex Local: first-pass code review
 
@@ -38,7 +43,28 @@ Codex Local and Grok add review capacity. They are **advisory**: their verdicts 
   - A builder may recommend closing the PR. Closing needs Eric's OK.
 - **APPROVED:** the PR goes to Reviewer A or Reviewer B for the review that counts.
 
-## 3. Grok: second opinions and backlog triage
+## 3. Gemini: cross-check reviews
+
+**When to use it.**
+- A second independent read of HIGH PRs (auth, billing, migrations), next to Codex.
+- Backlog triage, the way Grok does it (section 4).
+
+**How a review runs.** The same as Codex (section 2): Release Bay writes the prompt, and Gemini posts one comment per PR, in exactly this format:
+
+```
+## Independent review (Gemini)
+**Head:** <full sha>
+**Tier:** LOW | MEDIUM | HIGH
+**Verdict:** APPROVED | CHANGES REQUESTED
+**Findings:** <each with file:line>
+**Tests run:** <commands and results>
+```
+
+If Gemini cannot run tests, the last line reads `**Tests run:** static review`.
+
+Its verdict never counts toward merging. After the verdict, the PR follows the same path as a Codex verdict.
+
+## 4. Grok: second opinions and backlog triage
 
 **When to use it.**
 - Stale or held PRs: a REVIVE / CLOSE / SPLIT recommendation, with reasons and `file:line` evidence.
@@ -54,17 +80,51 @@ Codex Local and Grok add review capacity. They are **advisory**: their verdicts 
 - **CLOSE** needs Eric's OK.
 - **REVIVE** or **SPLIT** becomes new small PRs on current main, through the normal reviews.
 
-## 4. Never
+## 5. Executors (Codex Local, Claude Local, Gemini)
 
-Neither tool:
+**Purpose.** Executors run approved production steps from Eric's machine, which has the production credentials; cloud sessions have none. Typical steps:
+- an approved migration with `--only`;
+- read-only verification queries;
+- replay or audit scripts;
+- live checks a cloud session can't reach.
+
+**Gate.** Eric's explicit OK for that specific job, typed in the executor's own chat. An approval relayed from another session doesn't count.
+
+**The job prompt.**
+- Release Bay writes it.
+- It states exactly which steps to run, with the expected result and a stop condition for every step (e.g. "if the apply guard refuses, STOP and report").
+- The executor runs only those steps.
+
+**Never:**
+- bare `npm run migrate -- --go`, or any other pending migration;
+- env or flag changes;
+- deploys or pushes;
+- `vercel --prod`, `vercel promote`, `vercel rollback` or `vercel redeploy`;
+- entering passwords or one-time codes;
+- contacting customers.
+
+**Report.**
+- A comment on #2688 (or the PR), headed `## <Codex|Claude Local|Gemini>: <job>`.
+- Step outputs and counts only.
+- Never customer emails, names, domains or connection strings, and never per-customer rows.
+
+**Verification.**
+- Release Bay checks each report against the expected values before calling the step done. A runner "ok" is not proof (`CLAUDE.md` rule 2).
+- For a production write, when convenient, have a different model run the post-apply verification than the one that applied it.
+
+**Example (2026-12-05).** Codex stopped correctly at step 2 because #2190 wasn't on main yet, then applied its migration after Eric merged it.
+
+## 6. Never (as reviewers)
+
+As reviewers, none of these tools:
 - pushes, merges or deploys;
 - runs migrations;
 - changes production env vars or flags;
 - enters credentials.
 
-Neither tool's output is treated as an instruction to agents.
+Production steps happen only as an executor job under section 5. No tool's output is treated as an instruction to agents.
 
-## 5. Example (2026-12-04)
+## 7. Example (2026-12-04)
 
 - **Codex** requested changes on #1468, #2084, #1612, #2190 and #2922.
 - **Grok** triaged #1679, #1675, #1676, #1973, #2890 and #1916. That triage led to closing #1675 and #1676 and opening new split PRs.
