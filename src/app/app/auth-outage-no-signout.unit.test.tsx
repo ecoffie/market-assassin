@@ -538,3 +538,53 @@ describe('round 3 (Codex)', () => {
     expect(localStorage.getItem('mi_beta_auth_token')).toBe(OTHER_TOKEN);
   });
 });
+
+describe('round 4 (Codex)', () => {
+  it("P1: Supabase account changes A->B during backoff -> B's 503 never loads A's cached dashboard", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    storeSession(false); // A's cached MI token
+    live.email = EMAIL; // session A
+    routes['/api/auth/mindy-session'] = () => json(503, { success: false, error: 'auth_unavailable', retryable: true });
+    routes['/api/auth/refresh-mi-session'] = 503;
+    // A's cached token cannot be checked at first (the check 401s and the refresh is unreachable).
+    routes['/api/access/check'] = 401;
+    await mount();
+    expect(host.textContent).toContain(AUTH_UNAVAILABLE_MESSAGE);
+    expect($('panel')).toBeNull();
+
+    // Now A's cached token WOULD pass — but the Supabase session has switched to B.
+    routes['/api/access/check'] = () => json(200, { success: true, tier: 'pro', needsOnboarding: false });
+    live.email = OTHER;
+    const checksBefore = calls('/api/access/check');
+    await act(async () => { await vi.advanceTimersByTimeAsync(5_100); });
+    await settle();
+    expect(calls('/api/auth/mindy-session')).toBe(2); // B's retry minted (503)
+    expect(calls('/api/access/check')).toBe(checksBefore); // A's cache was not tried for B
+    expect($('panel')).toBeNull(); // A's dashboard NOT loaded
+    expect(host.textContent).toContain(AUTH_UNAVAILABLE_MESSAGE);
+    expect(localStorage.getItem('mi_beta_auth_token')).toBe(TOKEN); // nothing cleared
+  });
+
+  it('P2: magic-link retry mints but the profile load fails -> the landing is NOT completed', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    live.email = EMAIL;
+    live.fireSignedIn = true;
+    localStorage.setItem(PENDING_NEXT_KEY, encodePendingNext('/learn/some-tutorial', Date.now())!);
+    let outage = true;
+    routes['/api/auth/mindy-session'] = () => (outage
+      ? json(503, { success: false, error: 'auth_unavailable', retryable: true })
+      : okMint());
+    routes['/api/access/check'] = 'throw'; // access cannot be established yet
+    await mount('/app#access_token=abc&type=magiclink');
+    expect(host.textContent).toContain(AUTH_UNAVAILABLE_MESSAGE);
+
+    outage = false;
+    await act(async () => { await vi.advanceTimersByTimeAsync(5_100); });
+    await settle();
+    expect(localStorage.getItem('mi_beta_auth_token')).toBe(miToken(EMAIL)); // the mint landed
+    expect(localStorage.getItem(PENDING_NEXT_KEY)).not.toBeNull(); // destination NOT consumed
+    expect(window.location.hash).toContain('access_token'); // landing not finished
+    expect(host.textContent).toContain(AUTH_UNAVAILABLE_RELOAD_MESSAGE);
+    expect($('panel')).toBeNull();
+  });
+});

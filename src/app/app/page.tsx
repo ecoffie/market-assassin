@@ -32,6 +32,7 @@ import {
   BOOTSTRAP_RETRY_DELAYS_MS,
   classifySessionFailure,
   decideBootstrapFailure,
+  type BootstrapAttempt,
   type BootstrapGuard,
   type ProfileLoadResult,
   type BootstrapOutcome,
@@ -552,11 +553,16 @@ function AppDashboard() {
   // callers must not sign the user out when sign-in was merely unreachable ('unavailable':
   // network error, 5xx, mindy-session's 503 auth_unavailable). Only 'no-session' / 'rejected'
   // (a definitive 401/403) clear stored auth.
-  const bootstrapFromSupabaseSession = useCallback(async (guard?: BootstrapGuard): Promise<BootstrapOutcome> => {
+  const bootstrapFromSupabaseSession = useCallback(async (guard?: BootstrapGuard): Promise<BootstrapAttempt> => {
+    // Every result names the Supabase account THIS attempt saw (null before a session was read),
+    // so a cached-token fallback is only ever matched against the account that just failed to
+    // mint — never an earlier one (Codex round 4, P1).
+    let seenEmail: string | null = null;
+    const result = (outcome: BootstrapOutcome): BootstrapAttempt => ({ outcome, email: seenEmail });
     const supabase = getSupabase();
     if (!supabase) {
       console.warn('[Mindy bootstrap] Supabase client not configured');
-      return 'no-session';
+      return result('no-session');
     }
 
     let session: Awaited<ReturnType<typeof supabase.auth.getSession>>['data']['session'] = null;
@@ -569,16 +575,17 @@ function AppDashboard() {
       // refresh fails with a retryable error and no session — that is an outage, not a sign-out.
       if (!session && error && classifySupabaseAuthFailure(error) === 'unavailable') {
         console.warn('[Mindy bootstrap] Supabase session refresh unreachable:', error);
-        return 'unavailable';
+        return result('unavailable');
       }
     } catch (err) {
       console.warn('[Mindy bootstrap] getSession threw:', err);
-      return 'unavailable';
+      return result('unavailable');
     }
     const sessionEmail = session?.user?.email?.toLowerCase().trim();
+    seenEmail = sessionEmail || null;
     if (!session?.access_token || !sessionEmail) {
       console.info('[Mindy bootstrap] No Supabase session in storage');
-      return 'no-session';
+      return result('no-session');
     }
 
     let res: Response;
@@ -591,16 +598,16 @@ function AppDashboard() {
       });
     } catch (err) {
       console.error('[Mindy bootstrap] /api/auth/mindy-session fetch failed:', err);
-      return 'unavailable';
+      return result('unavailable');
     }
     const data = await res.json().catch(() => null);
     if (!res.ok || !data?.success || !data.sessionToken) {
       console.error('[Mindy bootstrap] mindy-session returned non-success:', res.status, data);
-      return res.ok ? 'unavailable' : classifySessionFailure(res.status);
+      return result(res.ok ? 'unavailable' : classifySessionFailure(res.status));
     }
 
     // Someone signed in/out while this mint was in flight: never overwrite their credentials.
-    if (guard && !guard.ok()) return 'superseded';
+    if (guard && !guard.ok()) return result('superseded');
     localStorage.setItem(MI_AUTH_TOKEN_KEY, data.sessionToken);
     localStorage.setItem('mi_beta_authenticated_at', data.authenticatedAt || new Date().toISOString());
     localStorage.setItem('mi_beta_email', sessionEmail);
@@ -610,7 +617,11 @@ function AppDashboard() {
     // The guard's generation rides into the profile load: a sign-in/out during /api/access/check
     // drops the result instead of restoring this account (Codex round 2, P1).
     const loaded = await loadUserProfile(sessionEmail, { generation: guard?.generation, alive: guard?.alive });
-    return loaded === 'superseded' ? 'superseded' : 'ok';
+    // The landing is only complete once ACCESS is established: a mint whose profile load came
+    // back unavailable/rejected/error is 'profile-incomplete' — the load already showed its own
+    // notice and kept credentials; nothing may consume the destination (Codex round 4, P2).
+    if (loaded === 'superseded') return result('superseded');
+    return result(loaded === 'ok' ? 'ok' : 'profile-incomplete');
   }, [loadUserProfile]);
 
   // Proactively renew the MI token so an active user never hits the 30-day
@@ -1245,17 +1256,23 @@ function AppDashboard() {
     };
     // `guard` was captured when this bootstrap STARTED: if anyone signed in or out since, the
     // outcome is stale and must neither clear storage nor load a profile.
+    // `attempt.email` is the Supabase account THIS mint attempt saw; the cached-token fallback
+    // is matched against it, never against the account the chain started with.
     const settleBootstrap = async (
-      outcome: BootstrapOutcome,
-      liveEmail: string | null,
+      result: BootstrapAttempt,
       guard: BootstrapGuard,
       ctx: SignInContext = {},
       attempt = 0,
     ): Promise<boolean> => {
+      const { outcome } = result;
+      const liveEmail = result.email;
       if (cancelled || outcome === 'superseded') return false;
       // 'ok' already passed the guard inside bootstrapFromSupabaseSession, right before it
       // wrote — and that write changed the stored token, so the guard cannot be re-checked here.
       if (outcome === 'ok') { completeSignIn(ctx); return true; }
+      // Minted, but the profile load did not establish access: it already showed its notice and
+      // kept credentials. Do not finish a landing, clear anything, or start a mint retry.
+      if (outcome === 'profile-incomplete') return false;
       if (!guard.ok()) return false;
       const storedTokenEmail = tokenEmail(localStorage.getItem(MI_AUTH_TOKEN_KEY));
       const action = decideBootstrapFailure({ outcome, liveEmail, storedTokenEmail });
@@ -1295,7 +1312,7 @@ function AppDashboard() {
             fromMagicLink: ctx.fromMagicLink || window.location.hash.includes('access_token'),
           };
           const next = await bootstrapFromSupabaseSession(retryGuard);
-          await settleBootstrap(next, liveEmail, retryGuard, retryCtx, attempt + 1);
+          await settleBootstrap(next, retryGuard, retryCtx, attempt + 1);
         }, delay);
       }
       return false;
@@ -1307,9 +1324,9 @@ function AppDashboard() {
         bootstrapRetryTimerRef.current = null;
       }
     };
-    const guardedBootstrap = async (liveEmail: string | null, ctx: SignInContext = {}) => {
+    const guardedBootstrap = async (ctx: SignInContext = {}) => {
       const guard = captureAuthGuard(() => !cancelled);
-      return settleBootstrap(await bootstrapFromSupabaseSession(guard), liveEmail, guard, ctx);
+      return settleBootstrap(await bootstrapFromSupabaseSession(guard), guard, ctx);
     };
 
     // IDENTITY SOURCE OF TRUTH: the live Supabase (OAuth) session — NEVER the
@@ -1333,7 +1350,7 @@ function AppDashboard() {
           url.searchParams.delete('email');
           window.history.replaceState(null, '', url.pathname + url.search);
         }
-        await guardedBootstrap(liveEmail, { fromMagicLink: magicLinkLanding });
+        await guardedBootstrap({ fromMagicLink: magicLinkLanding });
         return;
       }
 
@@ -1349,7 +1366,7 @@ function AppDashboard() {
 
       // No usable cache → bootstrap from the Supabase session. Covers the OAuth
       // sign-up → onboarding → /app flow (valid Supabase session, no MI token yet).
-      await guardedBootstrap(liveEmail, { fromMagicLink: magicLinkLanding });
+      await guardedBootstrap({ fromMagicLink: magicLinkLanding });
     })();
 
     const supabase = getSupabase();
@@ -1362,7 +1379,7 @@ function AppDashboard() {
         // A magic-link / OAuth sign-in event is a new sign-in: retire any pending retry, then
         // take the same completion path whether it succeeds now or on a later retry.
         bumpAuthGeneration();
-        await guardedBootstrap(session.user.email.toLowerCase().trim(), { fromMagicLink: true });
+        await guardedBootstrap({ fromMagicLink: true });
         subscription.unsubscribe();
       }
     });
