@@ -43,7 +43,14 @@ export function miTokensForAccount(email?: string | null): { authToken: string |
   };
   const rawAuth = read('mi_beta_auth_token');
   const rawTwoFactor = read('mi_beta_2fa_token');
-  if (!want) return { authToken: rawAuth, twoFactorToken: rawTwoFactor };
+  if (!want) {
+    // No account named: still apply the pairing rule — a leftover 2FA token from a different
+    // account than the stored primary token must not ride along.
+    const authEmail = tokenEmail(rawAuth);
+    const tfEmail = tokenEmail(rawTwoFactor);
+    const pairedTwoFactor = rawAuth && authEmail && tfEmail && tfEmail !== authEmail ? null : rawTwoFactor;
+    return { authToken: rawAuth, twoFactorToken: pairedTwoFactor };
+  }
   const matches = (token: string | null) => {
     if (!token) return false;
     const te = tokenEmail(token);

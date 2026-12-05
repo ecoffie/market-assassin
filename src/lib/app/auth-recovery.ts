@@ -69,3 +69,54 @@ export function requestAccountEmail(url: string, headers: Headers, shellEmail: s
   }
   return norm(shellEmail);
 }
+
+/**
+ * Decode the email inside an MI token WITHOUT verifying (routing only; the server verifies).
+ * Kept local so this module stays dependency-free and unit-testable.
+ */
+function miTokenEmail(token: string | null | undefined): string | null {
+  if (!token) return null;
+  try {
+    const part = token.split('.')[0].replace(/-/g, '+').replace(/_/g, '/');
+    const json = typeof atob === 'function' ? atob(part) : Buffer.from(part, 'base64').toString('utf8');
+    const email = JSON.parse(json)?.email;
+    return typeof email === 'string' ? email.toLowerCase().trim() : null;
+  } catch { return null; }
+}
+
+/**
+ * The ONE rule for which MI credentials a request acting as `actingEmail` may carry, applied
+ * to caller-supplied headers AND stored tokens alike (Codex P1 x2, 2026-12-05):
+ *  - a token whose email is known and differs from the account is never sent (omitted, never deleted);
+ *  - a 2FA token rides only WITH a primary token for the same account, or alone when there is
+ *    no primary token anywhere (supplied or stored) — a leftover 2FA token from a previous
+ *    account must never authenticate as that account.
+ * Mutates `headers` to the final set. Returns true when it removed a supplied header.
+ */
+export function scopeMiCredentials(
+  headers: Headers,
+  actingEmail: string,
+  stored: { authToken: string | null; twoFactorToken: string | null },
+): boolean {
+  const want = (actingEmail || '').toLowerCase().trim();
+  if (!want) return false;
+  const ok = (t: string | null | undefined) => { if (!t) return false; const e = miTokenEmail(t); return !e || e === want; };
+  let stripped = false;
+  const suppliedAuth = headers.get('x-mi-auth-token');
+  const supplied2fa = headers.get('x-mi-2fa-token');
+  // Primary: keep a matching supplied one, else attach a matching stored one.
+  let auth: string | null = null;
+  if (suppliedAuth) { if (ok(suppliedAuth)) auth = suppliedAuth; else stripped = true; }
+  if (!auth && ok(stored.authToken)) auth = stored.authToken;
+  // Is there a primary token for ANOTHER account anywhere? Then no 2FA token may ride alone.
+  const foreignPrimary = (!!suppliedAuth && !ok(suppliedAuth)) || (!!stored.authToken && !ok(stored.authToken));
+  const twoFaCandidate = supplied2fa ?? stored.twoFactorToken;
+  let twoFa: string | null = null;
+  if (twoFaCandidate && ok(twoFaCandidate) && (auth !== null || !foreignPrimary)) twoFa = twoFaCandidate;
+  if (supplied2fa && twoFa !== supplied2fa) stripped = true;
+  headers.delete('x-mi-auth-token');
+  headers.delete('x-mi-2fa-token');
+  if (auth) headers.set('x-mi-auth-token', auth);
+  if (twoFa) headers.set('x-mi-2fa-token', twoFa);
+  return stripped;
+}

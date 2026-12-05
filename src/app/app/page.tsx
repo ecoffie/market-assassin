@@ -23,7 +23,7 @@ import { Mic, Menu } from 'lucide-react';
 import { MindyLogo } from '@/components/mindy/MindyLogo';
 import { ToastHost } from '@/components/app/Toast';
 import { getSupabase } from '@/lib/supabase/client';
-import { isGatedMindyApi, skipAuthRecovery, requestAccountEmail } from '@/lib/app/auth-recovery';
+import { scopeMiCredentials, isGatedMindyApi, skipAuthRecovery, requestAccountEmail } from '@/lib/app/auth-recovery';
 import { miTokensForAccount, tokenEmail } from '@/components/app/authHeaders';
 import { sendAppEngagement } from '@/components/app/track';
 import { getStoredPartnerRef } from '@/lib/mindy/partner-referral-client';
@@ -915,28 +915,22 @@ function AppDashboard() {
       // the request goes out exactly as the caller built it, as before.
       const headers = new Headers(init.headers || (typeof input !== 'string' && !(input instanceof URL) ? input.headers : undefined));
       const actingEmail = requestAccountEmail(url, headers, emailRef.current);
-      // Caller-supplied MI headers are scoped too: a component that called getMIApiHeaders()
-      // without naming an account (UpgradeModal, CreditsConsole…) would otherwise attach
-      // whatever is stored, e.g. ANOTHER tab's newer sign-in, now that the guard no longer
-      // deletes it. Strip a supplied token whose email differs from this request's account.
-      let strippedSupplied = false;
-      if (actingEmail) {
-        const want = actingEmail.toLowerCase().trim();
-        for (const h of ['x-mi-auth-token', 'x-mi-2fa-token']) {
-          const te = tokenEmail(headers.get(h));
-          if (te && te !== want) { headers.delete(h); strippedSupplied = true; }
+      // ONE rule for supplied AND stored credentials (scopeMiCredentials): never another
+      // account's token, and a 2FA token only paired with this account's primary (or alone
+      // when no primary exists). Covers getMIApiHeaders() callers that name no account
+      // (UpgradeModal, CreditsConsole…), which would otherwise forward another tab's sign-in.
+      const rawStored = miTokensForAccount(); // no account named → the raw stored pair
+      if (!actingEmail) {
+        // Signed out / no account to act as: unchanged from before (attach what's stored).
+        if (rawStored.authToken && !headers.has('x-mi-auth-token')) headers.set('x-mi-auth-token', rawStored.authToken);
+        if (rawStored.twoFactorToken && !headers.has('x-mi-2fa-token')) headers.set('x-mi-2fa-token', rawStored.twoFactorToken);
+      } else {
+        const hadSupplied = headers.has('x-mi-auth-token') || headers.has('x-mi-2fa-token');
+        const strippedSupplied = scopeMiCredentials(headers, actingEmail, rawStored);
+        if (!headers.has('x-mi-auth-token') && !headers.has('x-mi-2fa-token')) {
+          // No credential for this account: send as built (minus anything we stripped).
+          return strippedSupplied || hadSupplied ? originalFetch(input, { ...init, headers }) : originalFetch(input, init);
         }
-      }
-      const { authToken, twoFactorToken } = miTokensForAccount(actingEmail);
-      if (!authToken && !twoFactorToken) {
-        return strippedSupplied ? originalFetch(input, { ...init, headers }) : originalFetch(input, init);
-      }
-
-      if (authToken && !headers.has('x-mi-auth-token')) {
-        headers.set('x-mi-auth-token', authToken);
-      }
-      if (twoFactorToken && !headers.has('x-mi-2fa-token')) {
-        headers.set('x-mi-2fa-token', twoFactorToken);
       }
 
       const res = await originalFetch(input, { ...init, headers });

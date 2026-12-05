@@ -84,7 +84,7 @@ describe('/app source wiring', () => {
 
   it('the fetch wrapper attaches only the acting account\'s tokens, first send and replay', () => {
     expect(wrapper).toMatch(/const actingEmail = requestAccountEmail\(url, headers, emailRef\.current\);/);
-    expect(wrapper).toMatch(/const \{ authToken, twoFactorToken \} = miTokensForAccount\(actingEmail\);/);
+    expect(wrapper).toMatch(/const strippedSupplied = scopeMiCredentials\(headers, actingEmail, rawStored\);/);
     expect(wrapper).toMatch(/const fresh = miTokensForAccount\(actingEmail\);/);
     expect(wrapper).not.toMatch(/localStorage\.getItem\(MI_AUTH_TOKEN_KEY\)/);
     expect(wrapper).not.toMatch(/localStorage\.getItem\(TWO_FACTOR_TOKEN_KEY\)/);
@@ -106,8 +106,8 @@ describe('/app source wiring', () => {
     expect(src).toMatch(/retryHeaders\.delete\('x-mi-auth-token'\);\s*retryHeaders\.delete\('x-mi-2fa-token'\);/);
   });
 
-  it('wrapper strips caller-supplied MI headers for another account (email-less getMIApiHeaders() callers)', () => {
-    expect(src).toMatch(/for \(const h of \['x-mi-auth-token', 'x-mi-2fa-token'\]\) \{\s*const te = tokenEmail\(headers\.get\(h\)\);\s*if \(te && te !== want\) \{ headers\.delete\(h\); strippedSupplied = true; \}/);
-    expect(src).toMatch(/strippedSupplied \? originalFetch\(input, \{ \.\.\.init, headers \}\) : originalFetch\(input, init\)/);
+  it('wrapper scopes caller-supplied AND stored MI headers through scopeMiCredentials (email-less getMIApiHeaders() callers)', () => {
+    expect(wrapper).toMatch(/const rawStored = miTokensForAccount\(\);/);
+    expect(wrapper).toMatch(/scopeMiCredentials\(headers, actingEmail, rawStored\)/);
   });
 });
