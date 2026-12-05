@@ -12,6 +12,13 @@
  *     /app/signup?paid=1&again=1 (finish creating the account) instead of opening Stripe again.
  *   - The signup page offers "Starting a trial for someone else?", which clears the record.
  *
+ * A signed-in browser is let through ONLY when the server confirms its plan is Free (confirmSessionPlan →
+ * decideRepeatTrialClick): "finish creating your account" is a dead end for someone who already has one
+ * (2026-12-02: a free member reported "Not able to upgrade from the free plan"). A token alone is not
+ * proof: trial buttons also render with no plan check on /home, /lifetime and /market-intelligence, so a
+ * signed-in TRIALIST must still be stopped (sent to Billing), and an expired token or a failed lookup is
+ * UNKNOWN and keeps the guard on.
+ *
  * Browser storage only: a different device or browser is not covered, and storage errors (private
  * mode) simply mean no guard.
  */
@@ -57,6 +64,49 @@ export function markTrialStarted(storage: KV, now: number = Date.now()): void {
 
 export function clearTrialStarted(storage: KV): void {
   try { storage.removeItem(TRIAL_STARTED_KEY); } catch { /* storage blocked */ }
+}
+
+/** The signed-in Mindy session token every Mindy page sends to /api/app/me. */
+export const MI_AUTH_TOKEN_KEY = 'mi_beta_auth_token';
+/** Where a signed-in paid / trialing member goes instead of a second trial checkout. */
+export const TRIAL_BILLING_URL = '/app?panel=settings&section=credits&tab=billing';
+
+export function readSessionToken(storage: Pick<Storage, 'getItem'>): string | null {
+  try { return storage.getItem(MI_AUTH_TOKEN_KEY) || null; } catch { return null; }
+}
+
+/**
+ * The plan the SERVER confirms for this session token (/api/app/me verifies it), or null when it cannot be
+ * confirmed: no token, a rejected/expired token, a non-2xx, a network error, or a response with no plan.
+ * null is UNKNOWN, never "free".
+ */
+export async function confirmSessionPlan(
+  token: string | null,
+  fetchImpl: typeof fetch = fetch,
+): Promise<string | null> {
+  if (!token) return null;
+  try {
+    const r = await fetchImpl('/api/app/me', { headers: { 'x-mi-auth-token': token }, credentials: 'same-origin' });
+    if (!r.ok) return null;
+    const d = (await r.json()) as { email?: unknown; plan?: unknown } | null;
+    if (!d || typeof d.email !== 'string' || !d.email || typeof d.plan !== 'string' || !d.plan) return null;
+    return d.plan;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A trial-link click in a browser that recorded a trial in the last 14 days:
+ *   - server-confirmed Free  → checkout (the original link);
+ *   - any other confirmed plan (Pro / Team / Enterprise, including a trial) → Billing, never a second trial;
+ *   - unknown (no token, rejected token, lookup failed) → "finish creating your account", as before.
+ */
+export type RepeatTrialAction = 'checkout' | 'billing' | 'again';
+export function decideRepeatTrialClick(confirmedPlan: string | null): RepeatTrialAction {
+  if (confirmedPlan === 'free') return 'checkout';
+  if (confirmedPlan) return 'billing';
+  return 'again';
 }
 
 export function trialStartedRecently(storage: KV, now: number = Date.now()): boolean {
