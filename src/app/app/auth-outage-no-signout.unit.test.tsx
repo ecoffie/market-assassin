@@ -53,7 +53,7 @@ vi.mock('@/components/app/track', () => ({ sendAppEngagement: () => {} }));
 vi.mock('@/lib/supabase/auth', () => ({ signInWithGoogle: async () => {}, signInWithMicrosoft: async () => {} }));
 
 // A live Supabase (OAuth) session for `live.email`, or none.
-const live = vi.hoisted(() => ({ email: null as string | null, fireSignedIn: false }));
+const live = vi.hoisted(() => ({ email: null as string | null, fireSignedIn: false, signedInSync: false }));
 vi.mock('@/lib/supabase/client', () => ({
   getSupabase: () => ({
     auth: {
@@ -65,7 +65,10 @@ vi.mock('@/lib/supabase/client', () => ({
       onAuthStateChange: (cb: (event: string, session: unknown) => void) => {
         if (live.fireSignedIn && live.email) {
           const email = live.email;
-          setTimeout(() => cb('SIGNED_IN', { access_token: 'sb-access', user: { email } }), 0);
+          const fire = () => cb('SIGNED_IN', { access_token: 'sb-access', user: { email } });
+          // signedInSync: Supabase reports the session while the listener attaches (before the
+          // mount bootstrap captures its guard), so both paths mint under the SAME generation.
+          if (live.signedInSync) fire(); else setTimeout(fire, 0);
         }
         return { data: { subscription: { unsubscribe() {} } } };
       },
@@ -83,7 +86,7 @@ const EMAIL = 'person@example.test';
 const miToken = (email: string) => `${btoa(JSON.stringify({ email }))}.sig`;
 const TOKEN = miToken(EMAIL);
 
-type Reply = number | 'throw' | ((url: string) => Response);
+type Reply = number | 'throw' | ((url: string, init?: RequestInit) => Response);
 let routes: Record<string, Reply>;
 let fetchUrls: string[];
 let host: HTMLDivElement;
@@ -120,19 +123,20 @@ beforeEach(() => {
   sessionStorage.clear();
   live.email = null;
   live.fireSignedIn = false;
+  live.signedInSync = false;
   fetchUrls = [];
   routes = {
     '/api/access/check': () => json(200, { success: true, tier: 'pro', needsOnboarding: false }),
     '/api/auth/mindy-session': () => okMint(),
     '/api/auth/refresh-mi-session': () => okMint(),
   };
-  globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+  globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.pathname + input.search : input.url;
     fetchUrls.push(url);
     const key = Object.keys(routes).find((p) => url.startsWith(p));
     const reply = key ? routes[key] : 200;
     if (reply === 'throw') throw new TypeError('Failed to fetch');
-    if (typeof reply === 'function') return reply(url);
+    if (typeof reply === 'function') return reply(url, init);
     return json(reply, reply === 200 ? {} : { success: false, error: 'x' });
   }) as unknown as typeof fetch;
   vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -375,4 +379,106 @@ describe('access-check 401 + a refresh that returns 200 without a token (Codex P
     expect(host.textContent).toContain(AUTH_UNAVAILABLE_RELOAD_MESSAGE);
     expect(host.textContent).not.toMatch(/session expired/i);
   });
+});
+
+const sentToken = (init?: RequestInit) => new Headers(init?.headers).get('x-mi-auth-token');
+
+describe('round 2 — a profile load never applies after a newer sign-out/in (Codex P1)', () => {
+  it('mint ok, sign-out while /api/access/check is pending → the old account is not restored', async () => {
+    live.email = EMAIL;
+    let release: (r: Response) => void = () => {};
+    routes['/api/access/check'] = () => new Promise<Response>((r) => { release = r; }) as unknown as Response;
+    await mount();
+    expect(calls('/api/access/check')).toBe(1); // the bootstrap's profile load is waiting
+
+    const w = window as unknown as { __mindySignOut: () => Promise<void> };
+    await act(async () => { await w.__mindySignOut(); });
+    expect(localStorage.getItem('mi_beta_auth_token')).toBeNull();
+
+    await act(async () => { release(json(200, { success: true, tier: 'pro', needsOnboarding: false })); });
+    await settle();
+    expect(localStorage.getItem('mi_beta_email')).toBeNull();
+    expect(localStorage.getItem('mi_beta_authenticated_at')).toBeNull();
+    expect($('panel')).toBeNull(); // still signed out
+  });
+
+  it('a password sign-in while the cached-token fallback awaits the access check → that result is dropped', async () => {
+    storeSession(false);
+    live.email = EMAIL;
+    routes['/api/auth/mindy-session'] = () => json(503, { success: false, error: 'auth_unavailable', retryable: true });
+    let release: (r: Response) => void = () => {};
+    let first = true;
+    routes['/api/access/check'] = (url) => {
+      if (first && url.includes(encodeURIComponent(EMAIL))) {
+        first = false;
+        return new Promise<Response>((r) => { release = r; }) as unknown as Response;
+      }
+      return json(200, { success: true, tier: 'free', needsOnboarding: false });
+    };
+    await mount();
+    // The fallback's access check is hanging; the sign-in form is not shown, so drive the
+    // other sign-in path the shell exposes: sign out, then a password sign-in for OTHER.
+    const w = window as unknown as { __mindySignOut: () => Promise<void> };
+    await act(async () => { await w.__mindySignOut(); });
+    await passwordSignIn(OTHER);
+    expect(localStorage.getItem('mi_beta_email')).toBe(OTHER);
+
+    await act(async () => { release(json(200, { success: true, tier: 'pro', needsOnboarding: false })); });
+    await settle();
+    expect(localStorage.getItem('mi_beta_email')).toBe(OTHER);
+    expect(localStorage.getItem('mi_beta_auth_token')).toBe(OTHER_TOKEN);
+  });
+});
+
+describe('round 2 — an expired cached token during an outage is not a sign-out (Codex P2)', () => {
+  it('mint 503 + cached token refused (access 401, refresh 401) → nothing cleared, retry mints and signs in', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    storeSession(false);
+    live.email = EMAIL;
+    let outage = true;
+    routes['/api/auth/mindy-session'] = () => (outage
+      ? json(503, { success: false, error: 'auth_unavailable', retryable: true })
+      : json(200, { success: true, email: EMAIL, sessionToken: `${btoa(JSON.stringify({ email: EMAIL }))}.fresh`, authenticatedAt: new Date().toISOString() }));
+    // The cached token is expired: the server refuses it; a freshly minted one works.
+    routes['/api/access/check'] = (_url, init) => (sentToken(init) === TOKEN
+      ? json(401, { success: false, error: 'expired' })
+      : json(200, { success: true, tier: 'pro', needsOnboarding: false }));
+    routes['/api/auth/refresh-mi-session'] = 401;
+    await mount();
+
+    expect(localStorage.getItem('mi_beta_auth_token')).toBe(TOKEN); // NOT cleared
+    expect(host.textContent).not.toMatch(/session expired/i);
+    expect(host.textContent).toContain(AUTH_UNAVAILABLE_MESSAGE);
+
+    outage = false;
+    await act(async () => { await vi.advanceTimersByTimeAsync(5_100); });
+    await settle();
+    expect(calls('/api/auth/mindy-session')).toBe(2); // the retry chain kept going
+    expect(localStorage.getItem('mi_beta_auth_token')).toMatch(/\.fresh$/);
+    expect($('panel')).not.toBeNull();
+  });
+});
+
+describe('round 2 — whichever magic-link mint wins finishes the landing (Codex P2)', () => {
+  it.each([['the first mint resolves first', 0], ['the second mint resolves first', 1]])(
+    '%s → hash stripped, remembered destination consumed',
+    async (_l, fastIndex) => {
+      live.email = EMAIL;
+      live.fireSignedIn = true;
+      live.signedInSync = true;
+      localStorage.setItem(PENDING_NEXT_KEY, encodePendingNext('/learn/some-tutorial', Date.now())!);
+      let n = 0;
+      routes['/api/auth/mindy-session'] = () => {
+        const mine = n++;
+        const delay = mine === fastIndex ? 0 : 40;
+        return new Promise<Response>((r) => setTimeout(() => r(okMint()), delay)) as unknown as Response;
+      };
+      await mount('/app#access_token=abc&type=magiclink');
+      await settle();
+      await settle();
+      expect(calls('/api/auth/mindy-session')).toBe(2); // both paths minted
+      expect(window.location.hash).toBe('');
+      expect(localStorage.getItem(PENDING_NEXT_KEY)).toBeNull();
+    },
+  );
 });

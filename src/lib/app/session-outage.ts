@@ -35,7 +35,10 @@ export function classifySessionFailure(status: number | null | undefined): Sessi
 export type BootstrapOutcome = 'ok' | 'no-session' | 'rejected' | 'unavailable' | 'superseded';
 
 /** "Is the sign-in this bootstrap started under still the current one?" (generation + stored token). */
-export type BootstrapGuard = { ok: () => boolean };
+export type BootstrapGuard = { generation: number; ok: () => boolean };
+
+/** What a /app profile load did. 'superseded' = a newer sign-in/out happened; nothing was applied. */
+export type ProfileLoadResult = 'ok' | 'superseded' | 'rejected' | 'unavailable' | 'error';
 
 /**
  * What the shell does after a bootstrap that did not succeed.

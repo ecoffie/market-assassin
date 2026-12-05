@@ -96,7 +96,10 @@ describe('/app source wiring', () => {
     expect(src).not.toMatch(/\{ 'x-user-email': forEmail \}/);
     // Both access-check URLs name the account via encoded ?email=.
     expect(src.match(/\/api\/access\/check\?email=\$\{encodeURIComponent\(userEmail\)\}/g)?.length).toBeGreaterThanOrEqual(2);
-    expect(src.match(/headers: getTwoFactorHeaders\(userEmail\),/g)?.length).toBe(2);
+    // Both attempts build their init from ONE helper that carries the account's headers
+    // (it also marks the outage-fallback check so the shell's 401 recovery stays out of it).
+    expect(src).toMatch(/const accessCheckInit = \(\): RequestInit => \(\{\s*headers: getTwoFactorHeaders\(userEmail\),/);
+    expect(src.match(/\/api\/access\/check\?email=\$\{encodeURIComponent\(userEmail\)\}`, accessCheckInit\(\)\)/g)?.length).toBe(2);
     expect(src).not.toMatch(/getTwoFactorHeaders\(\)/);
     expect(src).toMatch(/const token = miTokensForAccount\(userEmail\)\.authToken;/);
   });

@@ -32,6 +32,7 @@ import {
   classifySessionFailure,
   decideBootstrapFailure,
   type BootstrapGuard,
+  type ProfileLoadResult,
   type BootstrapOutcome,
   type SessionFailure,
 } from '@/lib/app/session-outage';
@@ -219,6 +220,7 @@ function AppDashboard() {
     const gen = authGenerationRef.current;
     const token = typeof window !== 'undefined' ? localStorage.getItem(MI_AUTH_TOKEN_KEY) : null;
     return {
+      generation: gen,
       ok: () => authGenerationRef.current === gen
         && (typeof window === 'undefined' || localStorage.getItem(MI_AUTH_TOKEN_KEY) === token),
     };
@@ -309,7 +311,17 @@ function AppDashboard() {
     if (dest) window.location.href = dest;
   }, []);
 
-  const loadUserProfile = useCallback(async (userEmail: string) => {
+  // `generation`: the sign-in generation this load belongs to (see authGenerationRef). If the
+  // user signs in/out while it awaits the network, its result is DROPPED — no UI state, no
+  // storage write or clear, no navigation (Codex round 2, P1). Omitted → never dropped.
+  // `outageFallback`: the load is trying a CACHED MI token because sign-in is unreachable. A 401
+  // there is against a possibly stale token, not a refusal of the live session — so it reports
+  // 'rejected' to the caller (which keeps the outage retry going) instead of signing out.
+  const loadUserProfile = useCallback(async (
+    userEmail: string,
+    opts: { generation?: number; outageFallback?: boolean } = {},
+  ): Promise<ProfileLoadResult> => {
+    const stale = () => opts.generation !== undefined && authGenerationRef.current !== opts.generation;
     setIsLoading(true);
     try {
       // Fetch access level. This is the FIRST gated call on load and runs before
@@ -323,15 +335,22 @@ function AppDashboard() {
         setPendingEmail(userEmail);
         setAuthError(AUTH_UNAVAILABLE_RELOAD_MESSAGE);
       };
+      // On the outage fallback the shell's global 401 recovery must stay out of it: that
+      // recovery signs the user out on a refused refresh, but here a 401 is only against a
+      // stale CACHED token while sign-in is down. This load does its own refresh and reports.
+      const accessCheckInit = (): RequestInit => ({
+        headers: getTwoFactorHeaders(userEmail),
+        ...(opts.outageFallback ? { __miAuthRetry: true } : {}),
+      } as RequestInit);
       let accessRes: Response;
       try {
-        accessRes = await fetch(`/api/access/check?email=${encodeURIComponent(userEmail)}`, {
-          headers: getTwoFactorHeaders(userEmail),
-        });
+        accessRes = await fetch(`/api/access/check?email=${encodeURIComponent(userEmail)}`, accessCheckInit());
       } catch {
+        if (stale()) return 'superseded';
         showAuthUnavailable();
-        return;
+        return 'unavailable';
       }
+      if (stale()) return 'superseded';
       // How the silent refresh failed, if it did: only 'rejected' (401/403) may sign the user out.
       let refreshFailure: SessionFailure | null = null;
       if (accessRes.status === 401) {
@@ -346,34 +365,41 @@ function AppDashboard() {
             // hands back a usable token — a 200 with no token proves nothing about the session.
             refreshFailure = rf.ok ? 'unavailable' : classifySessionFailure(rf.status);
             const rfData = await rf.json().catch(() => null);
+            if (stale()) return 'superseded';
             if (rf.ok && rfData?.success && rfData.sessionToken) refreshFailure = null;
             // Write only if storage still holds the token we refreshed (another tab may have
             // signed in/out meanwhile); otherwise leave the newer session alone.
             if (rf.ok && rfData?.success && rfData.sessionToken && localStorage.getItem(MI_AUTH_TOKEN_KEY) === token) {
               localStorage.setItem(MI_AUTH_TOKEN_KEY, rfData.sessionToken);
               localStorage.setItem('mi_beta_authenticated_at', rfData.authenticatedAt || new Date().toISOString());
-              accessRes = await fetch(`/api/access/check?email=${encodeURIComponent(userEmail)}`, {
-                headers: getTwoFactorHeaders(userEmail),
-              });
+              accessRes = await fetch(`/api/access/check?email=${encodeURIComponent(userEmail)}`, accessCheckInit());
             }
           } catch {
+            if (stale()) return 'superseded';
             // The refresh never got an answer (network / outage): not a refusal.
             refreshFailure = 'unavailable';
           }
         }
       }
       const accessData = await accessRes.json().catch(() => null);
+      // Everything below applies the result: drop it if a newer sign-in/out happened meanwhile.
+      if (stale()) return 'superseded';
 
       if (!accessRes.ok || !accessData?.success) {
         if (accessRes.status === 401 && refreshFailure === 'unavailable') {
           // We could not reach the refresh endpoint, so we do not know the session is dead.
           // Keep every stored credential; a later load retries.
           showAuthUnavailable();
-          return;
+          return 'unavailable';
         }
         if (accessRes.status >= 500) {
           showAuthUnavailable();
-          return;
+          return 'unavailable';
+        }
+        if (accessRes.status === 401 && opts.outageFallback) {
+          // The CACHED token was refused while sign-in itself is unreachable: not proof the
+          // user's live session is dead. Keep everything; the caller keeps retrying the mint.
+          return 'rejected';
         }
         if (accessRes.status === 401) {
           // Clear shared credentials only if they are THIS account's (or unknown). If another
@@ -384,7 +410,7 @@ function AppDashboard() {
           setTier('free');
           setPendingEmail(userEmail);
           setAuthError('Your Mindy session expired. Sign in again to restore Pro access.');
-          return;
+          return 'rejected';
         }
 
         throw new Error(accessData?.error || 'Could not verify Mindy access');
@@ -455,7 +481,7 @@ function AppDashboard() {
           } catch { /* storage blocked → bare /welcome */ }
           leavingForOnboardingRef.current = true;
           window.location.href = onboardingRedirectPath(returnPath);
-          return;
+          return 'ok';
         }
       }
 
@@ -486,10 +512,13 @@ function AppDashboard() {
         // silently operating as someone else's client.
         reconcileActiveWorkspace(userEmail);
       }
+      return 'ok';
     } catch (error) {
       console.error('Failed to load user profile:', error);
+      return 'error';
     } finally {
-      setIsLoading(false);
+      // A superseded load must not end the NEWER sign-in's loading state either.
+      if (!stale()) setIsLoading(false);
     }
   }, [getTwoFactorHeaders]);
 
@@ -566,8 +595,10 @@ function AppDashboard() {
     // Drop any earlier outage notice BEFORE loading the profile, so an error or notice that
     // loadUserProfile sets is the one the user sees (Codex P2).
     setAuthError(null);
-    await loadUserProfile(sessionEmail);
-    return 'ok';
+    // The guard's generation rides into the profile load: a sign-in/out during /api/access/check
+    // drops the result instead of restoring this account (Codex round 2, P1).
+    const loaded = await loadUserProfile(sessionEmail, { generation: guard?.generation });
+    return loaded === 'superseded' ? 'superseded' : 'ok';
   }, [loadUserProfile]);
 
   // Proactively renew the MI token so an active user never hits the 30-day
@@ -875,7 +906,7 @@ function AppDashboard() {
         localStorage.setItem('mi_beta_authenticated_at', data.authenticatedAt);
       }
 
-      await loadUserProfile(normalizedEmail);
+      if (await loadUserProfile(normalizedEmail, { generation: authGenerationRef.current }) === 'superseded') return;
       returnToNextAfterSignIn();
     } catch (error) {
       console.error('Failed to sign in:', error);
@@ -1002,7 +1033,7 @@ function AppDashboard() {
         localStorage.setItem('mi_beta_authenticated_at', data.verifiedAt);
       }
 
-      await loadUserProfile(normalizedEmail);
+      if (await loadUserProfile(normalizedEmail, { generation: authGenerationRef.current }) === 'superseded') return;
       returnToNextAfterSignIn();
     } catch (error) {
       console.error('Failed to verify 2FA code:', error);
@@ -1188,6 +1219,10 @@ function AppDashboard() {
     // browser's MI token for the SAME account if there is one, else shows a non-destructive
     // notice and retries with backoff. Only 'no-session' / 'rejected' clear (as before).
     let cancelled = false;
+    // Is this load a magic-link / OAuth landing? Decided ONCE, before any bootstrap runs, and
+    // handed to EVERY bootstrap: the mount path and the SIGNED_IN callback both mint, and
+    // whichever wins must finish the landing (Codex round 2, P2).
+    const magicLinkLanding = typeof window !== 'undefined' && window.location.hash.includes('access_token');
     // What a successful (possibly retried) sign-in does next. The magic-link path also strips
     // the #access_token hash and returns to its remembered destination — on a retry too (Codex P2).
     type SignInContext = { fromMagicLink?: boolean };
@@ -1219,8 +1254,12 @@ function AppDashboard() {
       }
       if (action === 'use-cached') {
         setAuthError(null); // as with a fresh mint: a profile-load notice must be the one shown
-        await loadUserProfile(liveEmail!);
-        return true;
+        // Only a cached token that PASSES the access check finishes the fallback. If it is
+        // refused (stale/expired) or unreachable, nothing is cleared — the live Supabase session
+        // was never rejected — and the mint retry chain below keeps going (Codex round 2, P2).
+        const loaded = await loadUserProfile(liveEmail!, { generation: guard.generation, outageFallback: true });
+        if (loaded === 'ok') return true;
+        if (loaded === 'superseded' || cancelled || !guard.ok()) return false;
       }
       if (liveEmail) setPendingEmail(liveEmail);
       setAuthError(AUTH_UNAVAILABLE_MESSAGE);
@@ -1279,14 +1318,14 @@ function AppDashboard() {
           url.searchParams.delete('email');
           window.history.replaceState(null, '', url.pathname + url.search);
         }
-        await guardedBootstrap(liveEmail);
+        await guardedBootstrap(liveEmail, { fromMagicLink: magicLinkLanding });
         return;
       }
 
       // Cached session present and consistent (or no live session to contradict it)
       // → fast-path in, no network round-trip.
       if (hasCachedSession) {
-        loadUserProfile(storedEmail!);
+        loadUserProfile(storedEmail!, { generation: authGenerationRef.current });
         // Renew the MI token in the background if it's nearing its 30-day TTL so
         // active users never get silently logged out mid-session.
         maybeRefreshMIToken();
@@ -1295,12 +1334,11 @@ function AppDashboard() {
 
       // No usable cache → bootstrap from the Supabase session. Covers the OAuth
       // sign-up → onboarding → /app flow (valid Supabase session, no MI token yet).
-      await guardedBootstrap(liveEmail);
+      await guardedBootstrap(liveEmail, { fromMagicLink: magicLinkLanding });
     })();
 
     const supabase = getSupabase();
-    const hasAuthHash = typeof window !== 'undefined' && window.location.hash.includes('access_token');
-    if (!supabase || !hasAuthHash) {
+    if (!supabase || !magicLinkLanding) {
       return stopRetries;
     }
 
