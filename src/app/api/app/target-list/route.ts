@@ -524,11 +524,18 @@ export async function POST(request: NextRequest) {
     upcoming_event_count: num(body.upcoming_event_count),
 
     // Total spend / window / scope / incumbents come ONLY from a server-signed target_snapshot that
-    // verifies for this caller and this row (keyed on the office/sub-agency/agency AS SENT, before the
-    // DoDAAC rename above); otherwise all four are NULL. Client-supplied amounts are ignored.
+    // verifies for this caller and for the identity ACTUALLY being inserted: the office name and
+    // sub-agency AFTER the DoDAAC rename above, plus the office code. If the rename resolved a different
+    // office than the snapshot was issued for, the key differs and all four are NULL. Client-supplied
+    // amounts are ignored.
     ...spendFieldsFromSnapshot(body.target_snapshot, {
       email: email.toLowerCase(),
-      rowKey: targetRowKey({ office_name: body.office_name, sub_agency_name: body.sub_agency_name, agency_name: body.agency_name }),
+      rowKey: targetRowKey({
+        office_name: officeName,
+        sub_agency_name: subAgencyName,
+        agency_name: body.agency_name,
+        office_code: officeCode || body.office_code || null,
+      }),
       logPrefix: '[target-list] POST',
     }),
 

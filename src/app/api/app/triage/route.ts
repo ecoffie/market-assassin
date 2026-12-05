@@ -207,7 +207,8 @@ export async function POST(request: NextRequest) {
       // Client-supplied amounts in track_payload are ignored.
       ...spendFieldsFromSnapshot(payload.target_snapshot, {
         email,
-        rowKey: targetRowKey({ office_name, sub_agency_name, agency_name }),
+        // The identity actually inserted below (names as sent + the office code saved).
+        rowKey: targetRowKey({ office_name, sub_agency_name, agency_name, office_code: payload.office_code || null }),
         logPrefix: '[triage POST track]',
       }),
     };

@@ -47,17 +47,22 @@ export const NULL_SPEND_FIELDS: TargetSpendFields = Object.freeze({
 
 const norm = (v: unknown) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().toUpperCase() : '');
 
-/** The row identity the save routes dedupe/act on: the office name + sub-agency + agency as the client sends them. */
-export function targetRowKey(f: { office_name?: unknown; sub_agency_name?: unknown; agency_name?: unknown }): string {
-  return [norm(f.office_name), norm(f.sub_agency_name), norm(f.agency_name)].join('|');
+/**
+ * The identity of the target row being SAVED: office name + sub-agency + agency + office code. The save
+ * routes compute it from the values they actually insert (after any DoDAAC rename), so a snapshot for
+ * one office can never attach its numbers to a differently resolved office.
+ */
+export function targetRowKey(f: { office_name?: unknown; sub_agency_name?: unknown; agency_name?: unknown; office_code?: unknown }): string {
+  return [norm(f.office_name), norm(f.sub_agency_name), norm(f.agency_name), norm(f.office_code)].join('|');
 }
 
 /** A TMR row's key, computed exactly as both save paths build office_name / sub_agency_name / agency_name. */
-export function rowKeyForTmrRow(r: { contractingOffice?: string; name?: string; subAgency?: string; parentAgency?: string }): string {
+export function rowKeyForTmrRow(r: { contractingOffice?: string; name?: string; subAgency?: string; parentAgency?: string; officeId?: string }): string {
   return targetRowKey({
     office_name: r.contractingOffice || r.name,
     sub_agency_name: r.subAgency || null,
     agency_name: r.parentAgency || r.subAgency || r.name,
+    office_code: r.officeId || null,
   });
 }
 
@@ -79,6 +84,7 @@ export function signTargetSnapshot(payload: TargetSnapshotPayload): string {
 
 /** The TMR row fields a snapshot is built from. */
 export interface SnapshotSourceRow {
+  officeId?: string;
   contractingOffice?: string;
   name?: string;
   subAgency?: string;

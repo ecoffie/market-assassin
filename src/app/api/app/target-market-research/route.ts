@@ -471,7 +471,7 @@ export async function POST(request: NextRequest) {
     // dimension reaching find-agencies but not spending_by_category because each
     // call hand-assembled its own filter. To add a filter dimension: add it here,
     // then thread it into both the find-agencies body AND the category filter.
-    const spendScope = buildSpendScope({ marketFilter, naics, states: normStates, excludeDOD: !!excludeDOD });
+    const spendScope = buildSpendScope({ marketFilter, naics, sourceTerm: keywordForCoverage || null, states: normStates, excludeDOD: !!excludeDOD });
     // Snapshots are issued only to a verified caller (they bind to that email).
     const snapshotEmail = identity.status === 'verified' ? identity.email : null;
     const marketScope = {
@@ -544,7 +544,9 @@ export async function POST(request: NextRequest) {
     // window + scope). sv12 rows lack the basis, so they would save every total as unknown for 24h.
     // sv14 = topPrimes items carry matched_level/matched_name (topPrimesScope removed) and the cache
     // entry stores spend_scope in source_versions; a hit signs snapshots with the STORED scope.
-    const SPEND_SCHEMA_VERSION = 'sv14';
+    // sv15 = incumbents matched by agency IDENTITY + alias table (no substring matching), so cached
+    // topPrimes from sv14 would carry substring matches (Coast Guard ← "STATE" primes).
+    const SPEND_SCHEMA_VERSION = 'sv15';
     // Stable cache token. KEYWORD searches key on the normalized phrase — the
     // derived NAICS coverage set can drift run-to-run (keywordCoverage re-queries
     // live), so keying on it would miss every repeat and recompute different
@@ -1127,11 +1129,17 @@ export async function POST(request: NextRequest) {
     const primesStart = Date.now();
     // 2026-12-05: matchedPrimesForRow records which agency string each prime ACTUALLY matched, so a
     // FERC row is labelled "Department of Energy primes", not FERC's (substring match on "ENERGY").
-    const primesByRowKey = new Map<string, MatchedPrime[]>();
+    // Keyed on the (sub-agency, parent) pair: every office under one sub-agency shares one lookup. The
+    // row name only matters (and only joins the key) when both are absent. matchedPrimesForRow reads an
+    // identity index built once per process, so even a miss is a map read, not a scan of all primes.
+    const primesByAgencyPair = new Map<string, MatchedPrime[]>();
     function primesForRow(row: { subAgency?: string; parentAgency?: string; name?: string }): MatchedPrime[] {
-      const k = `${row.subAgency || ''}|${row.parentAgency || ''}|${row.name || ''}`;
-      let v = primesByRowKey.get(k);
-      if (!v) { v = matchedPrimesForRow(row); primesByRowKey.set(k, v); }
+      const pair = row.subAgency || row.parentAgency
+        ? { subAgency: row.subAgency || '', parentAgency: row.parentAgency || '' }
+        : { subAgency: '', parentAgency: '', name: row.name || '' };
+      const k = `${pair.subAgency}|${pair.parentAgency}${'name' in pair ? `|name:${pair.name}` : ''}`;
+      let v = primesByAgencyPair.get(k);
+      if (!v) { v = matchedPrimesForRow(pair); primesByAgencyPair.set(k, v); }
       return v;
     }
     const primesMs = Date.now() - primesStart;

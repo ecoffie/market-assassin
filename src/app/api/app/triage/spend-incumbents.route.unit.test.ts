@@ -95,4 +95,14 @@ describe('POST /api/app/triage action=track — signed snapshot', () => {
     expect(Object.keys(state.inserts[1]).some((k) => k.startsWith('total_spending') || k === 'incumbents')).toBe(false);
     expect(state.inserts[1].office_name).toBe(row.contractingOffice);
   });
+
+  it('a snapshot issued for another office code → NULL (the code is part of the saved identity)', async () => {
+    const coded = { ...row, officeId: 'W912PL' };
+    const t = signTargetSnapshot(buildTargetSnapshotPayload(coded, { email: ME, scopeLabel: 'NAICS 237990', now: Date.now() }));
+    await POST(req({ target_snapshot: t, office_code: 'W912BV' }));
+    expect(state.inserts[0]).toMatchObject(NULLS);
+    state.inserts = [];
+    await POST(req({ target_snapshot: t, office_code: 'W912PL' }));
+    expect(state.inserts[0]).toMatchObject({ office_code: 'W912PL', total_spending: 41_800_000 });
+  });
 });

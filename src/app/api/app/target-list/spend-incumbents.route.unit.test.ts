@@ -6,7 +6,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { buildTargetSnapshotPayload, signTargetSnapshot, TARGET_SNAPSHOT_TTL_MS } from '@/lib/target-list/target-snapshot';
 
-const state: { inserts: Record<string, unknown>[]; columnsMissing: boolean } = { inserts: [], columnsMissing: false };
+const state: { inserts: Record<string, unknown>[]; columnsMissing: boolean; dodaac: Record<string, unknown> | null } = { inserts: [], columnsMissing: false, dodaac: null };
 
 vi.mock('@/lib/two-factor-session', () => ({ requireMIAuthSession: () => ({ ok: true }) }));
 vi.mock('@/lib/app/workspace', () => ({
@@ -19,6 +19,8 @@ vi.mock('@/lib/bigquery/agencies', () => ({ getAgencySatForNaics: async () => []
 vi.mock('@supabase/supabase-js', () => ({
   createClient: () => ({
     from: () => ({
+      // DoDAAC directory lookup (dodaac_directory_display / dodaac_directory).
+      select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: state.dodaac, error: null }) }) }),
       insert: (p: Record<string, unknown>) => {
         state.inserts.push(p);
         const fail = state.columnsMissing && 'total_spending' in p;
@@ -56,7 +58,7 @@ function req(extra: Record<string, unknown>) {
 const NULLS = { total_spending: null, total_spending_window: null, total_spending_scope: null, incumbents: null };
 
 beforeEach(() => {
-  state.inserts = []; state.columnsMissing = false;
+  state.inserts = []; state.columnsMissing = false; state.dodaac = null;
   vi.stubEnv('TWO_FACTOR_SECRET', 'test-secret');
   vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
@@ -96,5 +98,36 @@ describe('POST /api/app/target-list — signed snapshot', () => {
     expect((await res.json()).success).toBe(true);
     expect(state.inserts).toHaveLength(2);
     expect(Object.keys(state.inserts[1]).some((k) => k.startsWith('total_spending') || k === 'incumbents')).toBe(false);
+  });
+
+  describe('office code binding (DoDAAC rename)', () => {
+    const dodRow = {
+      ...row,
+      contractingOffice: 'ENDIST LOS ANGELES', name: 'ENDIST LOS ANGELES',
+      subAgency: 'Department of the Army', parentAgency: 'Department of Defense', officeId: 'W912PL',
+    };
+    const dodSnap = () => signTargetSnapshot(buildTargetSnapshotPayload(dodRow, { email: ME, scopeLabel: 'NAICS 237990', now: Date.now() }));
+    const dodReq = (extra: Record<string, unknown>) => req({
+      agency_name: dodRow.parentAgency, sub_agency_name: dodRow.subAgency, office_name: dodRow.contractingOffice,
+      office_code: 'w912pl', target_snapshot: dodSnap(), ...extra,
+    });
+
+    it('the code resolves to the same office → the snapshot is persisted', async () => {
+      state.dodaac = { office_name: 'ENDIST LOS ANGELES', sub_agency: 'Department of the Army' };
+      await POST(dodReq({}));
+      expect(state.inserts[0]).toMatchObject({ office_code: 'W912PL', office_name: 'ENDIST LOS ANGELES', total_spending: 250_000_000 });
+    });
+
+    it('the code resolves to a DIFFERENT office name → saved under that name with the four fields NULL', async () => {
+      state.dodaac = { office_name: 'W6QK ACC-RI', sub_agency: 'Department of the Army' };
+      const res = await POST(dodReq({}));
+      expect((await res.json()).success).toBe(true);
+      expect(state.inserts[0]).toMatchObject({ office_name: 'W6QK ACC-RI', ...NULLS });
+    });
+
+    it('a different office code than the snapshot was issued for → NULL', async () => {
+      await POST(dodReq({ office_code: 'W912BV' }));
+      expect(state.inserts[0]).toMatchObject(NULLS);
+    });
   });
 });

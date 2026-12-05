@@ -11,11 +11,27 @@ describe('buildSpendScope: server-derived, from the resolved market filter', () 
   it('a NAICS search (no market filter) is labelled by its codes', () => {
     expect(buildSpendScope({ marketFilter: null, naics: '484230' })).toEqual({ kind: 'naics', label: 'NAICS 484230' });
   });
-  it('a keyword / PSC search uses the filter’s own label and mode', () => {
-    expect(buildSpendScope({ marketFilter: { mode: 'keyword', rankingLabel: 'keyword "trucking"' }, naics: '484110, 484121' }))
+  it('describes the predicates the category query applies, never the ranking label', () => {
+    expect(buildSpendScope({ marketFilter: { mode: 'keyword', rankingLabel: 'IGNORED', keywords: ['trucking'] }, naics: '484110, 484121' }))
       .toEqual({ kind: 'keyword', label: 'keyword "trucking"' });
-    expect(buildSpendScope({ marketFilter: { mode: 'psc', rankingLabel: 'PSC 1385' }, naics: '' }))
+    expect(buildSpendScope({ marketFilter: { mode: 'psc', rankingLabel: 'IGNORED', psc_codes: ['1385'] }, naics: '', sourceTerm: 'x' }))
       .toEqual({ kind: 'psc', label: 'PSC 1385' });
+    expect(buildSpendScope({ marketFilter: { mode: 'keyword', rankingLabel: 'IGNORED', keywords: ['hvac', 'heating', 'air conditioning'] }, naics: '' })!.label)
+      .toBe('keywords "hvac" / "heating" / "air conditioning"');
+    expect(buildSpendScope({ marketFilter: { mode: 'keyword_naics', rankingLabel: 'IGNORED', keywords: ['roofing'], naics_codes: ['238160'] }, naics: '' })!.label)
+      .toBe('keyword "roofing" in NAICS 238160');
+  });
+  it('a pinned term-of-art PSC (no keyword predicate) says so: PSC codes "from term", not a keyword', () => {
+    const scope = buildSpendScope({
+      marketFilter: { mode: 'keyword_psc', rankingLabel: 'keyword "EOD" + PSC 1385/1386 (term of art)', psc_codes: ['1385', '1386'] },
+      naics: '', sourceTerm: 'EOD',
+    });
+    expect(scope).toEqual({ kind: 'keyword_psc', label: 'PSC 1385, 1386 (from term "EOD")' });
+  });
+  it('a long keyword list names the first term and counts the rest', () => {
+    const kws = Array.from({ length: 12 }, (_, i) => `synonym number ${i}`);
+    expect(buildSpendScope({ marketFilter: { mode: 'keyword', rankingLabel: 'x', keywords: kws }, naics: '' })!.label)
+      .toBe('keyword "synonym number 0" + 11 more search terms');
   });
   it('states and Exclude-DoD narrow the label', () => {
     expect(buildSpendScope({ marketFilter: null, naics: '561720', states: ['FL', 'GA'], excludeDOD: true })!.label)

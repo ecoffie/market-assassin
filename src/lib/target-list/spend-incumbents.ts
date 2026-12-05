@@ -75,22 +75,53 @@ function cleanScopeLabel(v: unknown): string | null {
   return s && s.length <= MAX_SPEND_SCOPE_LEN ? s : null;
 }
 
+/** The predicates of a MarketFilter the category query applies (marketFilterToUsaspending). */
+export interface ScopeMarketFilter {
+  mode: SpendScopeKind;
+  rankingLabel: string;
+  keywords?: string[];
+  psc_codes?: string[];
+  naics_codes?: string[];
+}
+
+function keywordPredicate(keywords: string[]): string {
+  const quoted = keywords.map((k) => `"${k}"`);
+  if (quoted.length === 1) return `keyword ${quoted[0]}`;
+  const full = `keywords ${quoted.join(' / ')}`;
+  return full.length <= 80 ? full : `keyword ${quoted[0]} + ${quoted.length - 1} more search terms`;
+}
+
 /**
  * Server-side (TMR route): the scope the authoritative category totals were measured for, built from
- * the SAME inputs the category filter uses (the resolved marketFilter, else the NAICS set), plus the
- * state and Exclude-DoD narrowing. Null if it cannot be stated within MAX_SPEND_SCOPE_LEN.
+ * the PREDICATES the category query actually applies (the resolved marketFilter's keywords / PSC /
+ * NAICS, else the NAICS set), plus the state and Exclude-DoD narrowing. Never the filter's ranking
+ * label: a pinned term-of-art PSC (EOD → PSC 1385/1386) carries NO keyword predicate, so it reads
+ * 'PSC 1385, 1386 (from term "EOD")', not 'keyword "EOD" + PSC …'. Null if it cannot be stated within
+ * MAX_SPEND_SCOPE_LEN.
  */
 export function buildSpendScope(opts: {
-  marketFilter: { mode: SpendScopeKind; rankingLabel: string } | null;
+  marketFilter: ScopeMarketFilter | null;
   naics: string;
+  /** The user's term that produced the filter (for "from term" on a keyword-free filter). */
+  sourceTerm?: string | null;
   states?: string[];
   excludeDOD?: boolean;
 }): SpendScope | null {
   let kind: SpendScopeKind;
   let label: string;
-  if (opts.marketFilter) {
-    kind = opts.marketFilter.mode;
-    label = opts.marketFilter.rankingLabel;
+  const mf = opts.marketFilter;
+  if (mf) {
+    kind = mf.mode;
+    const codes: string[] = [];
+    if (mf.psc_codes?.length) codes.push(`PSC ${mf.psc_codes.join(', ')}`);
+    if (mf.naics_codes?.length) codes.push(`NAICS ${mf.naics_codes.join(', ')}`);
+    const kw = mf.keywords?.length ? keywordPredicate(mf.keywords) : '';
+    if (kw && codes.length) label = `${kw} in ${codes.join(' and ')}`;
+    else if (kw) label = kw;
+    else if (codes.length) {
+      const term = (opts.sourceTerm || '').trim();
+      label = codes.join(' and ') + (term && mf.mode !== 'psc' && mf.mode !== 'naics' ? ` (from term "${term}")` : '');
+    } else return null;
   } else {
     const codes = opts.naics.split(',').map((c) => c.trim()).filter(Boolean);
     if (!codes.length) return null;
