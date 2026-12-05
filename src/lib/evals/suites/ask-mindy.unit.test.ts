@@ -81,6 +81,9 @@ describe('ask-mindy model suite', () => {
   it('refuses production and requires credentials', async () => {
     expect(allowedEvalHost('https://getmindy.ai')).toBe(false);
     expect(allowedEvalHost('https://market-assassin-abc.vercel.app')).toBe(true);
+    // The production project's own aliases are production, not previews.
+    for (const h of ['https://market-assassin.vercel.app', 'https://market-assassin-eric-coffies-projects.vercel.app', 'https://MARKET-ASSASSIN-git-main-eric-coffies-projects.vercel.app/x']) expect(allowedEvalHost(h), h).toBe(false);
+    expect(allowedEvalHost('https://market-assassin-git-feat-x-eric-coffies-projects.vercel.app')).toBe(true);
     await expect(suite.runCase(r1, ctx('current', { host: 'https://getmindy.ai', email: 't@example.com', token: 'a.b' }))).rejects.toThrow(/preview or localhost/);
     await expect(suite.runCase(r1, ctx('current', {}))).rejects.toThrow(/needs --host/);
     expect(calls).toHaveLength(0);
