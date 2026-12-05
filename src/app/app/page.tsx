@@ -222,10 +222,14 @@ function AppDashboard() {
   // mint that resolves after its effect is gone writes nothing and applies no profile.
   const captureAuthGuard = useCallback((alive: () => boolean = () => true): BootstrapGuard => {
     const gen = authGenerationRef.current;
-    const token = typeof window !== 'undefined' ? localStorage.getItem(MI_AUTH_TOKEN_KEY) : null;
+    let token = typeof window !== 'undefined' ? localStorage.getItem(MI_AUTH_TOKEN_KEY) : null;
     return {
       generation: gen,
       alive,
+      expectedToken: () => token,
+      // Accept a rotation THIS flow made itself (its own profile load's refresh), so the guard
+      // still rejects an unrelated change (another tab) but not our own (Codex round 5, P2).
+      adopt: (next: string | null) => { token = next; },
       ok: () => alive()
         && authGenerationRef.current === gen
         && (typeof window === 'undefined' || localStorage.getItem(MI_AUTH_TOKEN_KEY) === token),
@@ -325,10 +329,23 @@ function AppDashboard() {
   // 'rejected' to the caller (which keeps the outage retry going) instead of signing out.
   const loadUserProfile = useCallback(async (
     userEmail: string,
-    opts: { generation?: number; outageFallback?: boolean; alive?: () => boolean } = {},
+    // `ownership`: the load OWNS one stored credential (`ownership.token`). Another tab can sign
+    // out or switch accounts without touching this tab's generation, so before applying ANY
+    // result the stored MI token must still be the owned one; this load's own refresh moves the
+    // owned token to its replacement and reports it back through the same object
+    // (Codex round 5). Omitted → no credential-ownership check (unchanged behaviour).
+    opts: {
+      generation?: number;
+      outageFallback?: boolean;
+      alive?: () => boolean;
+      ownership?: { token: string | null };
+    } = {},
   ): Promise<ProfileLoadResult> => {
+    const ownership = opts.ownership;
     const stale = () => (opts.generation !== undefined && authGenerationRef.current !== opts.generation)
-      || (opts.alive !== undefined && !opts.alive());
+      || (opts.alive !== undefined && !opts.alive())
+      || (ownership !== undefined && typeof window !== 'undefined'
+        && localStorage.getItem(MI_AUTH_TOKEN_KEY) !== ownership.token);
     setIsLoading(true);
     try {
       // Fetch access level. This is the FIRST gated call on load and runs before
@@ -347,7 +364,9 @@ function AppDashboard() {
       // stale CACHED token while sign-in is down. This load does its own refresh and reports.
       const accessCheckInit = (): RequestInit => ({
         headers: getTwoFactorHeaders(userEmail),
-        ...(opts.outageFallback ? { __miAuthRetry: true } : {}),
+        // An owned-credential load also refreshes on its own: the shell's recovery would rotate
+        // the token behind its back and make its own result look stale.
+        ...(opts.outageFallback || ownership ? { __miAuthRetry: true } : {}),
       } as RequestInit);
       let accessRes: Response;
       try {
@@ -379,6 +398,7 @@ function AppDashboard() {
             if (rf.ok && rfData?.success && rfData.sessionToken && localStorage.getItem(MI_AUTH_TOKEN_KEY) === token) {
               localStorage.setItem(MI_AUTH_TOKEN_KEY, rfData.sessionToken);
               localStorage.setItem('mi_beta_authenticated_at', rfData.authenticatedAt || new Date().toISOString());
+              if (ownership) ownership.token = rfData.sessionToken; // our own rotation stays ours
               accessRes = await fetch(`/api/access/check?email=${encodeURIComponent(userEmail)}`, accessCheckInit());
             }
           } catch {
@@ -616,7 +636,12 @@ function AppDashboard() {
     setAuthError(null);
     // The guard's generation rides into the profile load: a sign-in/out during /api/access/check
     // drops the result instead of restoring this account (Codex round 2, P1).
-    const loaded = await loadUserProfile(sessionEmail, { generation: guard?.generation, alive: guard?.alive });
+    // This load owns the token just minted: another tab replacing it mid-load drops the result.
+    const loaded = await loadUserProfile(sessionEmail, {
+      generation: guard?.generation,
+      alive: guard?.alive,
+      ownership: { token: data.sessionToken },
+    });
     // The landing is only complete once ACCESS is established: a mint whose profile load came
     // back unavailable/rejected/error is 'profile-incomplete' — the load already showed its own
     // notice and kept credentials; nothing may consume the destination (Codex round 4, P2).
@@ -1286,11 +1311,22 @@ function AppDashboard() {
         // Only a cached token that PASSES the access check finishes the fallback. If it is
         // refused (stale/expired) or unreachable, nothing is cleared — the live Supabase session
         // was never rejected — and the mint retry chain below keeps going (Codex round 2, P2).
-        const loaded = await loadUserProfile(liveEmail!, { generation: guard.generation, outageFallback: true, alive: guard.alive });
+        const ownership = { token: guard.expectedToken() };
+        const loaded = await loadUserProfile(liveEmail!, {
+          generation: guard.generation,
+          outageFallback: true,
+          alive: guard.alive,
+          ownership,
+        });
+        // 'superseded' covers another tab replacing the credential: nothing was applied, and
+        // nothing more is done here — no landing, no notice, no retry.
+        if (loaded === 'superseded') return false;
         // Same completion as a successful mint (a magic-link landing strips the hash and goes
         // to its destination) — Codex round 3, P2.
         if (loaded === 'ok') { completeSignIn(ctx); return true; }
-        if (loaded === 'superseded' || cancelled || !guard.ok()) return false;
+        // The load may have rotated the token itself; that is still ours.
+        guard.adopt(ownership.token);
+        if (cancelled || !guard.ok()) return false;
       }
       if (liveEmail) setPendingEmail(liveEmail);
       const delay = BOOTSTRAP_RETRY_DELAYS_MS[attempt];

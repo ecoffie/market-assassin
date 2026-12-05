@@ -41,7 +41,15 @@ export type BootstrapOutcome = 'ok' | 'no-session' | 'rejected' | 'unavailable' 
 export type BootstrapAttempt = { outcome: BootstrapOutcome; email: string | null };
 
 /** "Is the sign-in this bootstrap started under still the current one?" (generation + stored token). */
-export type BootstrapGuard = { generation: number; alive: () => boolean; ok: () => boolean };
+export type BootstrapGuard = {
+  generation: number;
+  alive: () => boolean;
+  /** The stored MI token this flow owns right now. */
+  expectedToken: () => string | null;
+  /** Accept a token this flow rotated itself as still its own. */
+  adopt: (token: string | null) => void;
+  ok: () => boolean;
+};
 
 /** What a /app profile load did. 'superseded' = a newer sign-in/out happened; nothing was applied. */
 export type ProfileLoadResult = 'ok' | 'superseded' | 'rejected' | 'unavailable' | 'error';

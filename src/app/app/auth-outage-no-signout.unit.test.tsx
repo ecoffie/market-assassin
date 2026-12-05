@@ -588,3 +588,56 @@ describe('round 4 (Codex)', () => {
     expect($('panel')).toBeNull();
   });
 });
+
+describe('round 5 (Codex) — the cached fallback owns its credential', () => {
+  it('P1: another tab replaces the token mid access-check → no render, no email write, no landing', async () => {
+    storeSession(false); // A's cached token
+    live.email = EMAIL;
+    live.fireSignedIn = true;
+    localStorage.setItem(PENDING_NEXT_KEY, encodePendingNext('/learn/some-tutorial', Date.now())!);
+    routes['/api/auth/mindy-session'] = () => json(503, { success: false, error: 'auth_unavailable', retryable: true });
+    const releases: Array<(r: Response) => void> = [];
+    routes['/api/access/check'] = () => new Promise<Response>((r) => { releases.push(r); }) as unknown as Response;
+    await mount('/app#access_token=abc&type=magiclink');
+    expect(releases.length).toBeGreaterThanOrEqual(1); // the fallback's check is in flight
+
+    // Another tab signs in as OTHER: shared storage changes, this tab's generation does not.
+    localStorage.setItem('mi_beta_auth_token', OTHER_TOKEN);
+    localStorage.setItem('mi_beta_email', OTHER);
+    await act(async () => { releases.forEach((r) => r(json(200, { success: true, tier: 'pro', needsOnboarding: false }))); });
+    await settle();
+    expect($('panel')).toBeNull(); // A's dashboard not rendered
+    expect(localStorage.getItem('mi_beta_email')).toBe(OTHER); // not overwritten with A
+    expect(localStorage.getItem('mi_beta_auth_token')).toBe(OTHER_TOKEN);
+    expect(localStorage.getItem(PENDING_NEXT_KEY)).not.toBeNull(); // landing not completed
+    expect(window.location.hash).toContain('access_token');
+  });
+
+  it('P2: the fallback rotates the token via its own refresh, then a 5xx → the mint retry is still scheduled', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    storeSession(false);
+    live.email = EMAIL;
+    const ROTATED = `${btoa(JSON.stringify({ email: EMAIL }))}.rotated`;
+    let outage = true;
+    routes['/api/auth/mindy-session'] = () => (outage
+      ? json(503, { success: false, error: 'auth_unavailable', retryable: true })
+      : okMint());
+    routes['/api/auth/refresh-mi-session'] = () => json(200, { success: true, email: EMAIL, sessionToken: ROTATED, authenticatedAt: new Date().toISOString() });
+    let checks = 0;
+    routes['/api/access/check'] = () => {
+      checks += 1;
+      if (checks === 1) return json(401, { success: false, error: 'expired' });
+      if (checks === 2) return json(503, { success: false, error: 'down' });
+      return json(200, { success: true, tier: 'pro', needsOnboarding: false });
+    };
+    await mount();
+    expect(localStorage.getItem('mi_beta_auth_token')).toBe(ROTATED); // the fallback's own rotation
+    expect(host.textContent).toContain(AUTH_UNAVAILABLE_MESSAGE); // retrying, not stuck
+
+    outage = false;
+    await act(async () => { await vi.advanceTimersByTimeAsync(5_100); });
+    await settle();
+    expect(calls('/api/auth/mindy-session')).toBe(2); // the retry was scheduled and ran
+    expect($('panel')).not.toBeNull();
+  });
+});
