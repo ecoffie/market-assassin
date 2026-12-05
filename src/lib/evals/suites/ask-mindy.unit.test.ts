@@ -10,6 +10,16 @@ vi.mock('@/lib/chat/eval/chat-client', () => ({
   }),
 }));
 
+const bench = { grade: { blocks_release: false, hard: {} as Record<string, { verdict: string }> } as { blocks_release: boolean; hard: Record<string, { verdict: string }> } | null, judgeBlocks: false, judgeError: null as string | null, judgeCalls: [] as unknown[] };
+vi.mock('@/lib/chat/eval/benchmark-run', async (orig) => ({
+  ...(await orig<typeof import('@/lib/chat/eval/benchmark-run')>()),
+  gradeRow: vi.fn(() => ({ id: 'b', grade: bench.grade, error: null })),
+  judgeRow: vi.fn(async (row: Record<string, unknown>, _p: unknown, _run: unknown, opts: unknown) => {
+    bench.judgeCalls.push(opts);
+    return bench.judgeError ? { ...row, error: bench.judgeError } : { ...row, grade: { blocks_release: bench.judgeBlocks, hard: {} } };
+  }),
+}));
+
 import { askMindySuite, allowedEvalHost } from './ask-mindy';
 import type { SuiteContext } from '../types';
 
@@ -26,7 +36,7 @@ const ctx = (config: string | null = 'luna-low', args: Record<string, string | u
   config, outDir: '/tmp', args, spentUsd: () => spent, addSpend: (u) => { spent += u; }, overBudget: () => false,
 });
 
-beforeEach(() => { calls.length = 0; spent = 0; });
+beforeEach(() => { calls.length = 0; spent = 0; bench.grade = { blocks_release: false, hard: {} }; bench.judgeBlocks = false; bench.judgeError = null; bench.judgeCalls = []; });
 
 describe('ask-mindy model suite', () => {
   const suite = askMindySuite();
@@ -85,5 +95,44 @@ describe('ask-mindy model suite', () => {
     await suite.runCase(parent, ctx());
     await suite.runCase(child, ctx());
     expect(calls.at(-1)!.history).toHaveLength(2);
+  });
+
+  describe('benchmark set (deterministic first, then the cross-family judge)', () => {
+    const b1 = () => suite.cases().find((c) => c.set === 'bench')!;
+    it('loads the benchmark prompts as bench: cases tagged judged', () => {
+      expect(suite.cases().filter((c) => c.set === 'bench').length).toBeGreaterThan(0);
+      expect(b1().tags).toContain('judged');
+    });
+    it('a deterministic block fails the case and never calls the judge', async () => {
+      next = () => turn({ usage: usage('luna-low') });
+      bench.grade = { blocks_release: true, hard: { grounding: { verdict: 'worse' }, coverage: { verdict: 'same' } } };
+      const o = await suite.runCase(b1(), ctx('luna-low', { host: 'https://p-1.vercel.app', email: 't@example.com', token: 'a.b', judge: 'true' }));
+      expect(o).toMatchObject({ pass: false, axes: { deterministic: false }, failures: ['grounding: worse than the baseline answer'] });
+      expect(bench.judgeCalls).toHaveLength(0);
+    });
+    it('without --judge a deterministic pass is a pass; with --judge the judge must pass too', async () => {
+      next = () => turn({ usage: usage('luna-low') });
+      expect((await suite.runCase(b1(), ctx())).pass).toBe(true);
+      expect(bench.judgeCalls).toHaveLength(0);
+      const judged = ctx('luna-low', { host: 'https://p-1.vercel.app', email: 't@example.com', token: 'a.b', judge: 'true' });
+      expect(await suite.runCase(b1(), judged)).toMatchObject({ pass: true, axes: { deterministic: true, judge: true } });
+      expect(bench.judgeCalls[0]).toMatchObject({ answeringModel: 'gpt-4o' });
+      bench.judgeBlocks = true;
+      expect(await suite.runCase(b1(), judged)).toMatchObject({ pass: false, axes: { judge: false } });
+    });
+    it('a judge error or a same-family judge leaves the case ungraded', async () => {
+      next = () => turn({ usage: usage('luna-low') });
+      const judged = ctx('luna-low', { host: 'https://p-1.vercel.app', email: 't@example.com', token: 'a.b', judge: 'true' });
+      bench.judgeError = 'judge: 529 overloaded';
+      expect(await suite.runCase(b1(), judged)).toMatchObject({ pass: null, error: 'judge: 529 overloaded' });
+      bench.judgeError = null;
+      const prev = process.env.ASK_MINDY_BENCHMARK_JUDGE_MODEL;
+      process.env.ASK_MINDY_BENCHMARK_JUDGE_MODEL = 'gpt-5';
+      try {
+        expect(await suite.runCase(b1(), judged)).toMatchObject({ pass: null, error: expect.stringMatching(/same family/) });
+      } finally {
+        if (prev === undefined) delete process.env.ASK_MINDY_BENCHMARK_JUDGE_MODEL; else process.env.ASK_MINDY_BENCHMARK_JUDGE_MODEL = prev;
+      }
+    });
   });
 });

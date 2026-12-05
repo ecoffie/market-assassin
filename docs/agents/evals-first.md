@@ -78,6 +78,11 @@ Exit codes: 0 means no blocking regression, 1 means a regression blocked, 2 mean
 | Suite | Kind | What it guards |
 |---|---|---|
 | `ask-mindy-routing` | deterministic | Intent classification and which tools are offered (`filterToolsForTurn`) for P2 first-turn prompts. |
-| `ask-mindy` | model | R10 regression prompts (blockers) and competition prompts, end to end through the chat route, per staging config. |
+| `ask-mindy` | model | R10 regression prompts (blockers), competition prompts and the benchmark set, end to end through the chat route, per staging config. `--judge` adds the cross-family grader on benchmark cases that passed the deterministic gates. |
+| `mcp-find-replay` | db | `find_opportunities` over the replay fixtures vs a reference snapshot (`--snapshot`, from `scripts/mcp-find-replay.ts` on main). Every changed horizon must be classified (`--classification`), the same rule as `scripts/mcp-find-replay-diff.ts`. |
+| `recompete-parity` | db | Recompete compute-once SQL vs the live multi-read path, byte identity per fixture (`scripts/recompete-parity.ts`). The script always runs every fixture; `--only` limits what is graded. |
+| `verify-oracles` | db | `scripts/verify-oracles.mjs`, one case per check. An unmeasured record makes the case ungraded. |
 
-Planned, in order: the oracle suites (MCP FIND replay/diff, recompete parity, `verify:oracles`) and the Ask Mindy judge; Ask Mindy trajectory assertions from the P2 host rules; extraction (GPT-4o retires 2027-01-14); search; compliance matrix; drafting; referee.
+The db suites need live read-only credentials (`.env.local`; `DATABASE_URL` for parity). Without them every case is ungraded with the reason, never failed or passed.
+
+Planned, in order: Ask Mindy trajectory assertions from the P2 host rules; extraction (GPT-4o retires 2027-01-14); search; compliance matrix; drafting; referee.

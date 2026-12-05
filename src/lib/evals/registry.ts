@@ -5,10 +5,16 @@
 import type { EvalCase, Suite } from './types';
 import { askMindyRoutingSuite } from './suites/ask-mindy-routing';
 import { askMindySuite } from './suites/ask-mindy';
+import { findReplaySuite } from './suites/find-replay';
+import { recompeteParitySuite } from './suites/recompete-parity';
+import { verifyOraclesSuite } from './suites/verify-oracles';
 
 export function suiteRegistry(root = process.cwd()): Record<string, () => Suite<EvalCase>> {
   return {
     'ask-mindy-routing': () => askMindyRoutingSuite(root) as unknown as Suite<EvalCase>,
     'ask-mindy': () => askMindySuite(root) as unknown as Suite<EvalCase>,
+    'mcp-find-replay': () => findReplaySuite() as unknown as Suite<EvalCase>,
+    'recompete-parity': () => recompeteParitySuite(),
+    'verify-oracles': () => verifyOraclesSuite(),
   };
 }
