@@ -4160,6 +4160,9 @@ function AgencyTable({
     low_competition: 'top_spending',    // overridden after fetch via openOppCount inverse
   });
   const [cached, setCached] = useState(false);
+  // The NAICS / PSC that actually filtered the current rows (TMR effective_scope) —
+  // what a saved target records as provenance. Null = unused (e.g. keyword search).
+  const [effectiveScope, setEffectiveScope] = useState<{ naics: string | null; psc: string | null }>({ naics: null, psc: null });
   const [freeTierLimited, setFreeTierLimited] = useState(false);
   const [showAll, setShowAll] = useState(false);
   // Slice 1.5D — drawer for office detail. Holds the row currently
@@ -4228,6 +4231,7 @@ function AgencyTable({
     setLoading(true);
     setError(null);
     setNaicsSuggestions([]);
+    setEffectiveScope({ naics: null, psc: null });
 
     authedFetch('/api/app/target-market-research', email, {
       method: 'POST',
@@ -4277,6 +4281,12 @@ function AgencyTable({
         }
         const nextRows = (data.agencies || []) as AgencyTableRow[];
         setRows(nextRows);
+        // Provenance for saves = the codes that actually produced these rows. Absent
+        // (older server) → null/null, never the form values.
+        setEffectiveScope({
+          naics: data.effective_scope?.naics ?? null,
+          psc: data.effective_scope?.psc ?? null,
+        });
         setCached(!!data.cached);
         setFreeTierLimited(!!data.free_tier_limited);
         // Bubble the full row set to the parent for chart rendering.
@@ -4416,8 +4426,8 @@ function AgencyTable({
           // Provenance — the active search filters that surfaced this
           // office. naicsCode/pscCode are AgencyTable props. Lets My
           // Target List show "surfaced from PSC D316" (roadmap Slice 5b).
-          source_naics: naicsCode || null,
-          source_psc: pscCode || null,
+          source_naics: effectiveScope.naics,
+          source_psc: effectiveScope.psc,
           added_from: 'research_drawer',
         }),
       });
@@ -4484,7 +4494,7 @@ function AgencyTable({
   // closure of useCallback's stale-deps lint. Adding to deps later if
   // the linter complains.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [email, savedTargets, showAgencyToast, naicsCode, pscCode]);
+  }, [email, savedTargets, showAgencyToast, effectiveScope]);
 
   // Slice 3B — remove from my target list. Used by the drawer Remove
   // button AND by the Undo action on the success toast.
@@ -5148,7 +5158,8 @@ function AgencyTable({
         onClose={() => setTriageOpen(false)}
         email={email}
         naicsCode={naicsCode}
-        pscCode={pscCode}
+        sourceNaics={effectiveScope.naics}
+        sourcePsc={effectiveScope.psc}
         agencies={triageCandidates}
         onAction={handleTriageAction}
       />

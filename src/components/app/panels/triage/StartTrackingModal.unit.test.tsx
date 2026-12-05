@@ -10,6 +10,8 @@
  *  2. `text-slate-600` captions (light theme maps slate-600 to #cfd5dc) were near-invisible.
  *  3. Track dropped the search provenance (source_naics / source_psc) that the drawer's
  *     save sends and that the target list uses server-side for SAT / opp enrichment.
+ *     Provenance must be the codes that actually filtered the rows (TMR effective_scope),
+ *     never the form NAICS — a keyword search records null, so enrichment uses the profile.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
@@ -64,7 +66,8 @@ function render(props: Partial<Parameters<typeof StartTrackingModal>[0]> = {}) {
         onClose={() => undefined}
         email="user@example.com"
         naicsCode="541512, 541611"
-        pscCode="D316"
+        sourceNaics="541512, 541611"
+        sourcePsc={null}
         agencies={[FEMA]}
         {...props}
       />,
@@ -106,8 +109,22 @@ describe('StartTrackingModal — light-theme legibility', () => {
   });
 });
 
+async function clickTrack() {
+  const track = Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.startsWith('Track'));
+  await act(async () => { track!.click(); });
+  return JSON.parse(String((authedFetch.mock.calls[0] as [string, string, RequestInit])[2].body));
+}
+
 describe('StartTrackingModal — Track carries the card through', () => {
-  it('sends every stored field plus the search provenance', async () => {
+  it('keyword search: provenance is null even though the form/dismissal NAICS is set', async () => {
+    render({ naicsCode: '561720', sourceNaics: null, sourcePsc: null });
+    const body = await clickTrack();
+    expect(body.naics).toBe('561720'); // dismissal profile scope is kept separately
+    expect(body.track_payload.source_naics).toBeNull();
+    expect(body.track_payload.source_psc).toBeNull();
+  });
+
+  it('plain NAICS search: sends every stored field plus the search provenance', async () => {
     render();
     const track = Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.startsWith('Track'));
     await act(async () => { track!.click(); });
@@ -133,7 +150,7 @@ describe('StartTrackingModal — Track carries the card through', () => {
       open_opp_count: 1,
       upcoming_event_count: 0,
       source_naics: '541512, 541611',
-      source_psc: 'D316',
+      source_psc: null,
     });
   });
 });
