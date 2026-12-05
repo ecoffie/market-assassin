@@ -7903,3 +7903,15 @@ the notices. Test: `federal-events-ranking.unit.test.ts`.
 **SEO:** how to sell to national labs, Sandia small business, Los Alamos supplier registration Ariba, Oak Ridge National Laboratory small business, DOE national laboratory subcontracting, FFRDC supplier portal.
 
 **Proof:** Sources are official lab pages and DOE's Small Business Program Manager Directory (energy.gov). Coverage: 17 of 17 DOE national labs, with unpublished fields left blank (no operator publishes its UEI). Sandia's operator, NTESS, reports no subawards in federal subaward data for its prime contract, which is why the portal route matters. A unit test fails on any fact without a source (`src/lib/labs/lab-directory.unit.test.ts`). Ask Mindy only for now; not yet on the MCP connector.
+
+## Save search keeps your filters honest, 2026-12-04
+
+**What:** Saving a search on the Opportunity Map now works with the filters people actually use. Multi-select set-asides and notice types carry straight into the alert. Filters that alerts can't apply, like contract value or buying office, are named before you save, and you choose whether to save without them. On the default map, Mindy offers to watch your own market instead of refusing. If your sign-in has expired, Mindy asks you to sign in again and finishes the same save, rather than failing.
+
+**Why:** Some people pressed Save and got a refusal they couldn't act on, so they left without the watch they wanted. Now every refusal says what to change, in plain words.
+
+**Honest scope:** Alerts still cover Open Now and Coming Soon only. Filters that only narrow Coming Back contracts, the Buyers view or DLA supply bids are not part of an alert, and Mindy says so rather than quietly dropping them. A watch saved with alerts Off follows the same rules.
+
+**SEO:** Save government contract searches / federal opportunity alerts by set-aside / SAM.gov saved search alerts.
+
+**Proof:** 12 signed-in users hit a failed save in the 35 days to 2026-11-14 (`user_engagement`, `watch_save_failed`); 7 never saved a search afterward (`saved_searches`). End-to-end tests run the real map save handler against the real saved-search service (`src/app/opportunity-map/save-search-errors.unit.test.ts`).

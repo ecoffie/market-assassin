@@ -83,6 +83,9 @@ vi.mock('@/lib/ops-alert', () => ({
   sendOpsAlert: vi.fn(async (m: { subject: string; html: string }) => { sent.push(m); return { ok: true }; }),
 }));
 let answer: (type: string, date: string) => Resp | 'throw' = () => ({ count: 0, error: null });
+// No KV in tests: checkRateLimit's KV call fails and (since the KV-fallback split from #1973) raises the KV ops
+// signal through the same sendOpsAlert these tests count. That signal is not under test here.
+vi.mock('@/lib/kv-ops-signal', () => ({ signalKvFailure: () => false, isKvQuotaError: () => false }));
 vi.mock('@supabase/supabase-js', () => ({ createClient: () => fakeClient((t, d) => answer(t, d)) }));
 
 describe('check-alert-throughput route', () => {
