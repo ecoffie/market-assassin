@@ -295,7 +295,9 @@ function AppDashboard() {
               headers: { 'x-mi-auth-token': token },
             });
             const rfData = await rf.json().catch(() => null);
-            if (rf.ok && rfData?.success && rfData.sessionToken) {
+            // Write only if storage still holds the token we refreshed (another tab may have
+            // signed in/out meanwhile); otherwise leave the newer session alone.
+            if (rf.ok && rfData?.success && rfData.sessionToken && localStorage.getItem(MI_AUTH_TOKEN_KEY) === token) {
               localStorage.setItem(MI_AUTH_TOKEN_KEY, rfData.sessionToken);
               localStorage.setItem('mi_beta_authenticated_at', rfData.authenticatedAt || new Date().toISOString());
               accessRes = await fetch(`/api/access/check?email=${encodeURIComponent(userEmail)}`, {
@@ -311,7 +313,10 @@ function AppDashboard() {
 
       if (!accessRes.ok || !accessData?.success) {
         if (accessRes.status === 401) {
-          clearStoredAppAuth();
+          // Clear shared credentials only if they are THIS account's (or unknown). If another
+          // tab has since stored a different account's session, keep it; just show sign-in here.
+          const storedOwner = tokenEmail(localStorage.getItem(MI_AUTH_TOKEN_KEY));
+          if (!storedOwner || storedOwner === userEmail.toLowerCase().trim()) clearStoredAppAuth();
           setEmail(null);
           setTier('free');
           setPendingEmail(userEmail);
@@ -539,6 +544,9 @@ function AppDashboard() {
           });
           const data = await res.json().catch(() => null);
           if (res.ok && data?.success && data.sessionToken) {
+            // Another tab may have signed in/out while the refresh was in flight: write (and
+            // replay) only if storage still holds the exact credential we refreshed.
+            if (localStorage.getItem(MI_AUTH_TOKEN_KEY) !== token) return false;
             localStorage.setItem(MI_AUTH_TOKEN_KEY, data.sessionToken);
             localStorage.setItem('mi_beta_authenticated_at', data.authenticatedAt || new Date().toISOString());
             return true;

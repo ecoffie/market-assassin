@@ -119,4 +119,10 @@ describe('/app source wiring', () => {
     // /api/auth/* is never re-scoped by the wrapper
     expect(src).toMatch(/if \(!isGatedMindyApi\(url\) && \/\\\/api\\\/auth\\\/\/\.test\(url\)\) return originalFetch\(input, init\);/);
   });
+
+  it('stale tab never overwrites or deletes a newer cross-tab session', () => {
+    expect(src).toMatch(/rfData\.sessionToken && localStorage\.getItem\(MI_AUTH_TOKEN_KEY\) === token\)/);
+    expect(src).toMatch(/if \(!storedOwner \|\| storedOwner === userEmail\.toLowerCase\(\)\.trim\(\)\) clearStoredAppAuth\(\);/);
+    expect(src).toMatch(/if \(localStorage\.getItem\(MI_AUTH_TOKEN_KEY\) !== token\) return false;\s*localStorage\.setItem\(MI_AUTH_TOKEN_KEY, data\.sessionToken\)/);
+  });
 });
