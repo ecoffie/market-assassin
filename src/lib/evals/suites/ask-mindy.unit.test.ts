@@ -130,6 +130,18 @@ describe('ask-mindy model suite', () => {
       bench.judgeBlocks = true;
       expect(await suite.runCase(b1(), judged)).toMatchObject({ pass: false, axes: { judge: false } });
     });
+    it('judge calls count toward spend; a judge call without usage is unmeasured', async () => {
+      next = () => turn({ usage: usage('luna-low') });
+      const added: Array<number | null> = [];
+      const judged: SuiteContext = { ...ctx('luna-low', { host: 'https://p-1.vercel.app', email: 't@example.com', token: 'a.b', judge: 'true' }), addSpend: (u) => { added.push(u); } };
+      await suite.runCase(b1(), judged);
+      const hook = (bench.judgeCalls[0] as { onUsage: (m: string, u: unknown) => void }).onUsage;
+      hook('claude-opus-4-1', { input_tokens: 1000, output_tokens: 100 });
+      hook('claude-opus-4-1', undefined);
+      expect(added).toHaveLength(3); // the turn, then the two judge calls
+      expect(added[1]).toBeGreaterThan(0);
+      expect(added[2]).toBeNull();
+    });
     it('a judge error or a same-family judge leaves the case ungraded', async () => {
       next = () => turn({ usage: usage('luna-low') });
       const judged = ctx('luna-low', { host: 'https://p-1.vercel.app', email: 't@example.com', token: 'a.b', judge: 'true' });
