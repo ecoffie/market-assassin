@@ -106,3 +106,38 @@ describe('authedFetch', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('authedFetch accountScoped (onboarding — Codex review of #3010)', () => {
+  // A coach with a client active: getMIApiHeaders forwards x-active-workspace.
+  // Onboarding sets up the SIGNED-IN account, so it must never send that header —
+  // otherwise one completion splits across the coach's and the client's rows.
+  beforeEach(() => {
+    localStorage.setItem('mindy_active_workspace', 'org-x-client');
+    localStorage.setItem('mindy_active_workspace_owner', 'coach@example.com');
+  });
+
+  it('default still forwards the active workspace (Coach Mode unchanged)', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response('{}', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    await authedFetch('/api/app/profile', 'coach@example.com');
+    expect((fetchMock.mock.calls[0][1].headers as Headers).get('x-active-workspace')).toBe('org-x-client');
+  });
+
+  it('accountScoped omits it on the first request AND the post-refresh retry', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response('{}', { status: 401 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ sessionToken: 'tok_new.sig' }), { status: 200 }))
+      .mockResolvedValueOnce(new Response('{}', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await authedFetch('/api/app/vault/prefill', 'coach@example.com', {}, { accountScoped: true });
+
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    const first = fetchMock.mock.calls[0][1].headers as Headers;
+    const retry = fetchMock.mock.calls[2][1].headers as Headers;
+    expect(first.get('x-active-workspace')).toBeNull();
+    expect(retry.get('x-active-workspace')).toBeNull();
+    expect(first.get('x-mi-auth-token')).toBe(TOKEN);
+    expect(retry.get('x-mi-auth-token')).toBe('tok_new.sig');
+  });
+});
