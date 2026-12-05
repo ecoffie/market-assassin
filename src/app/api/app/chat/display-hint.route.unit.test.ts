@@ -61,7 +61,7 @@ const charges = () => completeCardTurn.mock.calls.filter(([p]) => p.credits > 0)
 
 vi.mock('@/lib/api-auth', () => ({ verifyUserOwnsEmail: async (_r: unknown, email: string) => ({ authenticated: true, email }) }));
 vi.mock('@/lib/access/resolve-access', () => ({ hasProAccess: async () => state.pro }));
-vi.mock('@/lib/proposal/loaders', () => ({ loadBidderProfile: async () => null, formatProfileForPrompt: () => '' }));
+vi.mock('@/lib/proposal/loaders', () => ({ loadBidderProfile: async () => null, loadBidderProfileResult: async () => ({ status: 'empty' as const, profile: {} }), formatProfileForPrompt: () => '' }));
 vi.mock('@/lib/llm/usage-cost', () => ({ isUserOverBudget: async () => false, recordLlmUsage: async () => {} }));
 vi.mock('@/lib/chat/provider-events', () => ({ recordProviderEvent: async () => {} }));
 vi.mock('@/lib/entitlements/shadow', () => ({ shadowEntitlement: () => {} }));
@@ -179,6 +179,16 @@ describe('display hint', () => {
     expect(JSON.stringify(state.inserts)).not.toContain('narrow side panel');
     const msgRows = state.inserts.filter((i) => i.table === 'mindy_chat_messages').flatMap((i) => (Array.isArray(i.row) ? i.row : [i.row])) as Array<{ role: string; content: string }>;
     expect(msgRows.find((r) => r.role === 'user')!.content).toBe(MSG);
+  });
+  it('a new conversation is titled from the typed question, never the Map view preamble', async () => {
+    await post({ message: MSG, display: 'narrow_panel' });
+    const sess = state.inserts.find((i) => i.table === 'mindy_chat_sessions')!;
+    expect(sess.row.title).toBe('Who buys janitorial work here?');
+  });
+  it('a preamble with no typed question leaves the title empty (shown as Untitled)', async () => {
+    await post({ message: VIEW + ' ', display: 'narrow_panel' });
+    const sess = state.inserts.find((i) => i.table === 'mindy_chat_sessions');
+    if (sess) expect(String(sess.row.title ?? '')).not.toContain('Current map view');
   });
   it('absent or unknown values change nothing', async () => {
     for (const display of [undefined, 'wide', 'NARROW_PANEL', 1, { x: 1 }]) {

@@ -6,7 +6,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   renderField, EvidenceCollector, AssemblyError, UNKNOWN_PREFIX, DEGRADED_PREFIX,
-  evidence, value, trueZero, unknown, degraded, unknownFromError,
+  evidence, value, trueZero, measuredZero, unknown, degraded, unknownFromError,
 } from './grounding';
 import type { EvidenceRef, GroundedField } from './types';
 
@@ -124,6 +124,21 @@ describe('Block 4 done-test assertions', () => {
   it('an empty value in state "value" throws rather than rendering blank', () => {
     const empty = { state: 'value', value: '', evidence: EV } as GroundedField<string>;
     expect(() => renderField('§5 Empty', empty)).toThrow(AssemblyError);
+  });
+
+  it('measuredZero equals the former §16 prose measured-zero record', () => {
+    const labels = [
+      'No base contract vehicles (IDIQ/GWAC/BPA) were found for NAICS 541512 awarded by Department of Defense in USASpending. Category Management schedules not recorded there (e.g. GSA MAS orders) were not searched.',
+      'No active base contract vehicles (IDIQ/GWAC/BPA) were found for NAICS 541512 awarded by Department of Defense in USASpending: all 3 returned have ended. Category Management schedules not recorded there (e.g. GSA MAS orders) were not searched.',
+    ];
+    for (const label of labels) {
+      const old = { state: 'true_zero' as const, value: 0 as const, label, evidence: EV };
+      const field: GroundedField<string> = measuredZero<string>(label, EV);
+      expect(field).toEqual(old);
+      expect(field).toEqual(trueZero(label, EV));
+      expect(renderField('§16 Category Management and existing contract vehicles', field).text)
+        .toBe(`Recorded: 0 — ${label}`);
+    }
   });
 
   it('a true_zero without a label throws', () => {

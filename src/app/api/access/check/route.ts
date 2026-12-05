@@ -5,14 +5,32 @@ import { resolveAccess } from '@/lib/access/resolve-access';
 import { resolveCoachAccess } from '@/lib/mindy/coach-access';
 import { requireMIAuthSession } from '@/lib/two-factor-session';
 
-// Has the user saved a real profile yet? Drives the new-user → onboarding gate on
-// /app (every login lands here, including password logins that skip OAuth's
-// onboarding redirect). On error → true (never force-onboard a real user).
+// Has the user finished company setup? Drives the new-user → /welcome gate on /app
+// (every login lands here, including password logins that skip OAuth's onboarding
+// redirect). On error → true (never force-onboard a real user).
+//
+// Two signals, either one is enough:
+//   - user_notification_settings.naics_codes is non-empty (they kept codes), or
+//   - user_business_profiles.business_description is non-blank after trim.
+// Skipping the NAICS suggestions on /welcome/company writes that description and no
+// codes (company-setup/route.ts). A row alone does not count: sample-opportunities
+// and other mirrors insert rows with a blank description. extracted_naics_codes
+// defaults to [] and is not read here. Alert targeting still requires codes or
+// keywords (hasDailyTargeting, hasNoProfileAtAll); this function is the gate only.
+// A failed read of either table is not "no profile" — fail open, same as the catch.
 async function hasSavedProfile(email: string): Promise<boolean> {
   try {
     const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
-    const { data } = await sb.from('user_notification_settings').select('naics_codes').eq('user_email', email).maybeSingle();
-    return Array.isArray(data?.naics_codes) && (data!.naics_codes as string[]).length > 0;
+    const [settings, business] = await Promise.all([
+      sb.from('user_notification_settings').select('naics_codes').eq('user_email', email).maybeSingle(),
+      sb.from('user_business_profiles').select('business_description').eq('user_email', email).maybeSingle(),
+    ]);
+    if (settings.error || business.error) return true;
+    const codes = settings.data?.naics_codes;
+    const hasNaics = Array.isArray(codes) && (codes as string[]).length > 0;
+    if (hasNaics) return true;
+    const description = business.data?.business_description;
+    return typeof description === 'string' && description.trim().length > 0;
   } catch { return true; }
 }
 

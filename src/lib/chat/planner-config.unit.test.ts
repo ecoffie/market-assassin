@@ -16,8 +16,13 @@ describe('resolvePlannerChain', () => {
     expect(chain.map((t) => `${t.provider}:${t.model}`)).toEqual(['anthropic:claude-sonnet-5', 'openai:gpt-4o']);
   });
 
-  it('over-budget users get the cheaper OpenAI model and never Claude (existing margin guard)', () => {
-    const chain = resolvePlannerChain({ ...KEYS, CHAT_CLAUDE_ENABLED: 'true' }, { overBudget: true });
+  it('over-budget users are NOT downgraded by default: same models, Claude still allowed (2026-11-25)', () => {
+    const chain = resolvePlannerChain({ ...KEYS, CHAT_CLAUDE_ENABLED: 'true', CHAT_CLAUDE_MODEL: 'claude-sonnet-5-5' }, { overBudget: true });
+    expect(chain.map((t) => `${t.provider}:${t.model}`)).toEqual(['anthropic:claude-sonnet-5-5', 'openai:gpt-4o']);
+  });
+
+  it('with the downgrade lever on (CHAT_BUDGET_DOWNGRADE=true), over-budget users get the cheaper OpenAI model and never Claude', () => {
+    const chain = resolvePlannerChain({ ...KEYS, CHAT_CLAUDE_ENABLED: 'true', CHAT_BUDGET_DOWNGRADE: 'true' }, { overBudget: true });
     expect(chain).toEqual([{ provider: 'openai', model: 'gpt-4o-mini' }]);
   });
 
@@ -85,9 +90,11 @@ describe('chat route wiring (source assertions)', () => {
     expect(code).toMatch(/resolveAnswerChain\(modelEnv, \{ primaryModel: staging\?\.config\.answerPrimary \?\? chatModel \}\)\s*\.filter\(\(t\) => \{\s*if \(providerApprovedForPrivate\(t\.provider\)\) return true;/);
   });
 
-  it('streams verification traces only behind ASK_MINDY_TRACE_EVENTS', () => {
+  it('streams verification traces only behind ASK_MINDY_TRACE_EVENTS (preview) or an exact trace account', () => {
     expect(code).toMatch(/process\.env\.ASK_MINDY_TRACE_EVENTS === 'true' && process\.env\.VERCEL_ENV !== 'production'/);
-    expect(code).toMatch(/if \(TRACE_EVENTS\) \{/);
+    expect(code).toMatch(/const traceTurn = TRACE_EVENTS \|\| traceAccountEnabled\(auth\.authenticated \? auth\.email : null\);/);
+    expect(code).toMatch(/if \(traceTurn\) \{/);
+    expect(code).not.toMatch(/if \(TRACE_EVENTS\) \{/);
   });
 
   it('the system prompt does not advertise capabilities chat currently blocks', () => {
@@ -99,14 +106,14 @@ describe('chat route wiring (source assertions)', () => {
       add_contacts_to_crm: /add (them|contacts) to (your )?CRM/i,
       one_click_proposal: /one[- ]click proposal/i,
       export_proposal: /export (the )?proposal/i,
-      generate_market_report: /(generate|create|save) a market report/i,
       delete_market_schedule: /delete (an |your )?(alert|saved search|schedule)/i,
     };
     for (const [tool, re] of Object.entries(BLOCKED_TOOL_PHRASES)) expect(re.test(prompt), tool).toBe(false);
   });
 
   it('stream close never throws or recurses, and a disconnect stops the provider stream', () => {
-    expect(route).toMatch(/const closeStream = \(\) => \{\n\s+try \{ controller\.close\(\); \} catch \{ clientGone = true; \}/);
+    // A7: closeStream is idempotent (the turn watchdog and the normal path may both reach it).
+    expect(route).toMatch(/const closeStream = \(\) => \{\n\s+if \(ended\) return;\n\s+ended = true;\n\s+try \{ controller\.close\(\); \} catch \{ clientGone = true; \}/);
     expect(code.match(/controller\.close\(\)/g)).toHaveLength(1); // only inside closeStream
     expect(code).toMatch(/if \(clientGone\) \{ streamCut = true; await reader\.cancel\(\)/);
   });

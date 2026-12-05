@@ -11,6 +11,21 @@
 
 set -uo pipefail
 
+# 0a) [runs first, needs nothing] REPLAY-EVAL MODE never applies to a real push (Reviewer B on #3011). GATE_BASE_REF + GATE_REPLAY_EVAL=1 let the
+#     gate's own replay eval scope against a synthetic base. Set alone, the scope script forces the full suite and the
+#     secret scan refuses; with GATE_REPLAY_EVAL=1 the push is refused unless it targets the eval's dummy remote.
+if [ -n "${GATE_BASE_REF:-}" ] || [ "${GATE_REPLAY_EVAL:-}" = "1" ]; then
+  echo -e "  \033[0;33m\033[1m⚠ GATE_BASE_REF='${GATE_BASE_REF:-}' GATE_REPLAY_EVAL='${GATE_REPLAY_EVAL:-}' — replay-eval mode\033[0m"
+  case "${2:-}" in
+    *example.invalid*) ;;
+    *) if [ "${GATE_REPLAY_EVAL:-}" = "1" ]; then
+         echo -e "  \033[0;31m✗ replay-eval mode is for the gate's own eval only; unset GATE_REPLAY_EVAL and GATE_BASE_REF to push — blocked\033[0m"
+         exit 1
+       fi ;;
+  esac
+fi
+
+
 # ⚠️ TWO THINGS MUST HOLD, and resolve-checkout.sh enforces both, failing closed:
 #   1. the gate validates the checkout BEING PUSHED (not the hook's location),
 #   2. the hook CODE came from that same checkout.
@@ -105,6 +120,32 @@ if [ ! -x node_modules/.bin/vitest ] || [ ! -x node_modules/.bin/tsc ]; then
   echo -e "  ${RED}✗ this checkout has no dependency install of its own ($ROOT/node_modules).${NC}"
   echo -e "      Fix: run \`npm ci\` in $ROOT, then push again."
   exit 1
+fi
+
+# 0c) Machine-wide concurrency limit (2026-11-17). Queue behind other gate runs instead of
+#     overloading the machine (load 65 → pglite timeouts, "Channel closed" worker crashes).
+#     Waiting is fine; skipping is not: no slot within the timeout BLOCKS the push.
+# shellcheck source=gate-slot.sh
+. "$HOOK_DIR/gate-slot.sh"
+GATE_SLOT_LABEL="$ROOT ($GATE_BRANCH)"
+if ! gate_slot_acquire; then
+  echo -e "  ${RED}✗ no gate slot available — push blocked (fail closed).${NC}"
+  exit 1
+fi
+trap gate_slot_release EXIT
+echo -e "  ${BOLD}slot${NC}     ${GATE_SLOT_HELD##*/} of ${MINDY_GATE_SLOTS:-2} (machine-wide gate limit)"
+
+# 0d) HARD BLOCK, NEVER CACHED: secret/PII scan of the lines this branch ADDS (lighter gate, 2026-12-05).
+#     This repository is public. Credential shapes, secret-bearing files and customer emails block the push.
+#     A reviewed false positive carries `secret-scan: allow` on its line. Policy: docs/agents/prepush-gate.md.
+echo -e "  ${BOLD}0d${NC} secret/PII scan of added lines (never cached)…"
+if node scripts/audit-pushed-secrets.mjs --self-test > $PREPUSH_LOG_DIR/secrets.log 2>&1 \
+  && node scripts/audit-pushed-secrets.mjs >> $PREPUSH_LOG_DIR/secrets.log 2>&1; then
+  echo -e "      ${GREEN}✓ no credential, secret file or customer email added${NC}"
+else
+  echo -e "      ${RED}✗ secret/PII scan FAILED — push blocked${NC}"
+  grep -vE "self-test: ok" $PREPUSH_LOG_DIR/secrets.log | head -25 | sed 's/^/        /'
+  fail=1
 fi
 
 # 1) HARD BLOCK: TypeScript must compile. (Would have blocked today's Error deploy.)
@@ -280,19 +321,46 @@ else
   fail=1
 fi
 
-# 4) HARD BLOCK: unit tests (Vitest). Fast (<1s) + deterministic, so safe to gate.
-#    Locks the $674B NAICS-inflation fix, win-probability scoring, authedFetch retry.
-echo -e "  ${BOLD}4/13${NC} unit tests (vitest run)…"
-if npm run --silent test:unit > $PREPUSH_LOG_DIR/unit.log 2>&1; then
-  echo -e "      ${GREEN}✓ unit tests pass${NC}"
+# 4) HARD BLOCK: unit tests (Vitest), CHANGED SCOPE by default (lighter gate, Eric 2026-12-05).
+#    scripts/prepush-scope.mjs picks the tests this push can affect: `vitest related` on the changed sources (import
+#    graph) + source-text tests naming a changed file + sibling tests + changed tests. Config, package, test-setup or
+#    gate changes, a missing origin/main, or GATE_FULL=1 run the FULL suite. CI `verify` (a required check on main)
+#    always runs the full suite. A PASS is cached by content hash (scripts/gate-cache.mjs); GATE_FULL is never cached.
+#    Policy and measurements: docs/agents/prepush-gate.md.
+GATE_SCOPE_FILE=$PREPUSH_LOG_DIR/unit-scope.txt
+if ! node scripts/prepush-scope.mjs --out "$GATE_SCOPE_FILE" > $PREPUSH_LOG_DIR/unit-scope.log 2>&1; then
+  echo "mode=full" > $PREPUSH_LOG_DIR/unit-scope.log; echo "reason=scope selection failed" >> $PREPUSH_LOG_DIR/unit-scope.log; : > "$GATE_SCOPE_FILE"
+fi
+GATE_UNIT_MODE="$(sed -n 's/^mode=//p' $PREPUSH_LOG_DIR/unit-scope.log | head -1)"
+GATE_UNIT_REASON="$(sed -n 's/^reason=//p' $PREPUSH_LOG_DIR/unit-scope.log | head -1)"
+[ "$GATE_UNIT_MODE" = "scoped" ] || GATE_UNIT_MODE=full
+echo -e "  ${BOLD}4/13${NC} unit tests (${GATE_UNIT_MODE}: ${GATE_UNIT_REASON})…"
+[ "$GATE_UNIT_MODE" = "scoped" ] && sed -n 's/^selected=/      /p' $PREPUSH_LOG_DIR/unit-scope.log
+GATE_UNIT_KEY="$(node scripts/gate-cache.mjs key "unit-$GATE_UNIT_MODE" "$GATE_SCOPE_FILE" 2>/dev/null)"
+gate_unit_ok=0
+if [ -n "$GATE_UNIT_KEY" ] && node scripts/gate-cache.mjs has "$GATE_UNIT_KEY"; then
+  echo -e "      ${GREEN}✓ unit tests pass (cached PASS for this exact tree, Node version and scope)${NC}"
+  gate_unit_ok=2
+elif [ "$GATE_UNIT_MODE" = "scoped" ] && [ ! -s "$GATE_SCOPE_FILE" ]; then
+  echo -e "      ${GREEN}✓ nothing in this push can change a unit test (no source or test file changed)${NC}"
+  gate_unit_ok=2
+elif [ "$GATE_UNIT_MODE" = "scoped" ]; then
+  # shellcheck disable=SC2046
+  npx vitest related --run --passWithNoTests $(cat "$GATE_SCOPE_FILE") > $PREPUSH_LOG_DIR/unit.log 2>&1 && gate_unit_ok=1
 else
+  npm run --silent test:unit > $PREPUSH_LOG_DIR/unit.log 2>&1 && gate_unit_ok=1
+fi
+if [ "$gate_unit_ok" -eq 1 ]; then
+  echo -e "      ${GREEN}✓ unit tests pass${NC} $(grep -aE "^ +Test Files " $PREPUSH_LOG_DIR/unit.log | sed 's/^ *//')"
+  [ -n "$GATE_UNIT_KEY" ] && node scripts/gate-cache.mjs put "$GATE_UNIT_KEY" "unit-$GATE_UNIT_MODE" 2>/dev/null
+elif [ "$gate_unit_ok" -eq 0 ]; then
   echo -e "      ${RED}✗ unit tests FAILED — push blocked${NC}"
   # Name what failed: failing test lines, then unhandled (non-test) errors — a green
   # test count with an unhandled error still fails the run and must say so.
   grep -aE "^ *(FAIL|×) " $PREPUSH_LOG_DIR/unit.log | head -25 | sed 's/^/        /'
   grep -aE -A1 "Unhandled (Error|Rejection)" $PREPUSH_LOG_DIR/unit.log | grep -avE "^(--|⎯+)$" | head -6 | sed 's/^/        /'
   grep -aE "^ +(Test Files|Tests|Errors) " $PREPUSH_LOG_DIR/unit.log | sed 's/^/        /'
-  echo -e "      full log: $PREPUSH_LOG_DIR/unit.log"
+  echo -e "      full log: $PREPUSH_LOG_DIR/unit.log   (full suite: GATE_FULL=1 git push)"
   fail=1
 fi
 
@@ -417,6 +485,48 @@ else
   fail=1
 fi
 
+# 7c) HARD BLOCK: unknown is never zero. A count/total/amount read from a DB or API coalesced
+#     to 0 (`?? 0` / `|| 0`) reports a failed read as a real zero (CLAUDE.md rule 5).
+#     Allowlist-gated (tests/fixtures/unknown-zero-allowlist.json); `// zero-ok: <why>` inline.
+#     CI runs it with the other data-integrity gates: scripts/data-integrity-gates.mjs.
+echo -e "  ${BOLD}7c/13${NC} unknown-is-never-zero audit…"
+if node scripts/audit-unknown-zero.mjs > $PREPUSH_LOG_DIR/unknownzero.log 2>&1; then
+  echo -e "      ${GREEN}✓ no new unknown-as-zero sites${NC}"
+else
+  echo -e "      ${RED}✗ new unknown-as-zero site — push blocked${NC}"
+  cat $PREPUSH_LOG_DIR/unknownzero.log | sed 's/^/        /'
+  fail=1
+fi
+
+# 7d) HARD BLOCK: no NEW ops alert whose delivery result is discarded. sendOpsAlert RETURNS
+#     { ok: false } on a failed post (it never throws), so a bare `await sendOpsAlert(...)` cannot
+#     tell the alert reached nobody (check-alert-throughput, 2026-11-29). Allowlist-ratcheted.
+echo -e "  ${BOLD}7d/13${NC} ops-alert delivery audit…"
+if node scripts/audit-ops-alert-delivery.mjs > $PREPUSH_LOG_DIR/alertdelivery.log 2>&1; then
+  echo -e "      ${GREEN}✓ no new discarded alert-delivery results${NC}"
+else
+  echo -e "      ${RED}✗ new ops alert with a discarded delivery result — push blocked${NC}"
+  cat $PREPUSH_LOG_DIR/alertdelivery.log | sed 's/^/        /'
+  fail=1
+fi
+
+# 7e) HARD BLOCK: four repeated agent mistakes. Each script's --self-test fails on the real
+#     past case (pre-#2903 clock, #2844 chain-tip and OR-join, a cited doc/skill path that is
+#     not in the tree, MRR-09 base IDVs with an invented endDate). The gate itself fails only
+#     when this branch adds a new one. An unreadable origin/main fails closed.
+echo -e "  ${BOLD}7e/13${NC} repeated-mistake guards…"
+if { node scripts/audit-test-clock.mjs --self-test && node scripts/audit-test-clock.mjs \
+  && node scripts/audit-view-shape.mjs --self-test && node scripts/audit-view-shape.mjs \
+  && node scripts/audit-doc-paths.mjs --self-test && node scripts/audit-doc-paths.mjs \
+  && node scripts/audit-mrr-idv-fixtures.mjs --self-test && node scripts/audit-mrr-idv-fixtures.mjs; } \
+  > $PREPUSH_LOG_DIR/correct.log 2>&1; then
+  echo -e "      ${GREEN}✓ no new time-bomb dates, view-shape hits, missing doc paths, or invented IDV fields${NC}"
+else
+  echo -e "      ${RED}✗ repeated-mistake guard failed — push blocked${NC}"
+  cat $PREPUSH_LOG_DIR/correct.log | sed 's/^/        /'
+  fail=1
+fi
+
 # 8) HARD BLOCK: no NEW persist path storing a QUERY-TIME NAICS expansion. Broadening
 #    codes for MATCHING is correct; STORING the broadened set rewrites the user's own
 #    choices. One "Professional Services" preset click (['541']) persisted all 51 codes
@@ -480,14 +590,16 @@ fi
 
 # 11) Repair-ledger coverage. HARD half: every recorded fix's proof anchor must still resolve (a
 #     vanished anchor = a revert). WARN half: a substantive src/ feat|fix push that adds no ledger
-#     row is flagged (never blocks — refactors/reverts/merges legitimately add none).
+#     entry (docs/repair-ledger/<date>-<slug>.md) is flagged (never blocks — refactors/reverts/merges
+#     legitimately add none). Rows appended to the frozen archive print an ℹ note.
 echo -e "  ${BOLD}11/13${NC} repair-ledger coverage…"
 if node scripts/audit-ledger-coverage.mjs > $PREPUSH_LOG_DIR/ledger.log 2>&1; then
   echo -e "      ${GREEN}✓ ledger anchors intact${NC}"
   grep -E "^⚠" $PREPUSH_LOG_DIR/ledger.log > /dev/null 2>&1 && { \
-    echo -e "      ${YEL}⚠ this push may be missing a REPAIR-LEDGER.md row:${NC}"; \
+    echo -e "      ${YEL}⚠ this push may be missing a ledger entry (docs/repair-ledger/<date>-<slug>.md):${NC}"; \
     grep -E "^    •" $PREPUSH_LOG_DIR/ledger.log | head -6 | sed 's/^/      /'; \
-    echo -e "      ${YEL}  (not blocking — add a row w/ a proof anchor, or ignore for a refactor/revert)${NC}"; }
+    echo -e "      ${YEL}  (not blocking — add an entry file w/ a proof anchor, or ignore for a refactor/revert)${NC}"; }
+  grep -E "^ℹ" $PREPUSH_LOG_DIR/ledger.log | sed 's/^ℹ /      ℹ /' || true
 else
   echo -e "      ${RED}✗ a recorded fix's proof anchor VANISHED (possible revert) — push blocked${NC}"
   cat $PREPUSH_LOG_DIR/ledger.log | tail -12 | sed 's/^/        /'

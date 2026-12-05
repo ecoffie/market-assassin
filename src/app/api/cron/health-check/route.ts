@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { runWithOneRetry } from '@/lib/health/retry-once';
 import { FEATURES } from '@/app/api/admin/feature-usage/route';
 import { checkRelations, checkClassifier } from '@/lib/integrity/runtime';
 import { createClient } from '@supabase/supabase-js';
 import { sendOpsAlert } from '@/lib/ops-alert';
+import { SYNTHETIC_HEALTH_EMAIL_RE, syntheticHealthCheckEmail } from '@/lib/email/reserved-domains';
 
 const BASE_URL = 'https://getmindy.ai';
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
@@ -23,6 +25,15 @@ function seedEmail(_tag: string): string {
   return HEALTH_CHECK_SEED_EMAIL;
 }
 
+/** Delete what a synthetic health-check signup created. Only ever touches the exact synthetic address shape. */
+async function cleanupSyntheticSignup(email: string): Promise<void> {
+  if (!SYNTHETIC_HEALTH_EMAIL_RE.test(email)) return;
+  for (const table of ['user_notification_settings', 'user_business_profiles']) {
+    const { error } = await getSupabase().from(table).delete({ count: 'exact' }).eq('user_email', email);
+    if (error) console.warn(`[Health Check] cleanup ${table} failed for synthetic signup: ${error.message}`);
+  }
+}
+
 // Lazy init Supabase
 function getSupabase() {
   return createClient(
@@ -38,6 +49,8 @@ interface TestResult {
   message: string;
   responseTime?: number;
   details?: string;
+  /** Too little data to judge: shown as UNKNOWN, never counted as a failure. */
+  unknown?: boolean;
 }
 
 interface HealthCheckReport {
@@ -46,6 +59,8 @@ interface HealthCheckReport {
   totalTests: number;
   passed: number;
   failed: number;
+  /** Checks with too little data to judge (not passes, not failures). */
+  unknown: number;
   passRate: string;
   results: TestResult[];
   criticalFailures: TestResult[];
@@ -70,28 +85,21 @@ function getNextSaturdayDate(): string {
 async function runTest(
   name: string,
   category: string,
-  testFn: () => Promise<{ passed: boolean; message: string; details?: string }>
+  testFn: () => Promise<{ passed: boolean; message: string; details?: string; unknown?: boolean }>,
+  retry = true,
 ): Promise<TestResult> {
   const start = Date.now();
-  try {
-    const result = await testFn();
-    return {
-      name,
-      category,
-      passed: result.passed,
-      message: result.message,
-      details: result.details,
-      responseTime: Date.now() - start,
-    };
-  } catch (error) {
-    return {
-      name,
-      category,
-      passed: false,
-      message: `Error: ${error instanceof Error ? error.message : 'Unknown error'}`,
-      responseTime: Date.now() - start,
-    };
-  }
+  // One retry before a failure pages; checks that send email pass retry=false (see runWithOneRetry).
+  const result = await runWithOneRetry(testFn, { retry });
+  return {
+    name,
+    category,
+    passed: result.passed,
+    message: result.message,
+    details: result.details,
+    responseTime: Date.now() - start,
+    ...(result.unknown ? { unknown: true } : {}),
+  };
 }
 
 // ============================================================
@@ -104,23 +112,28 @@ const tests = [
     name: 'Alerts Signup (Free)',
     category: 'Critical Flows',
     critical: true,
+    sendsEmail: true, // creates a profile row per attempt: never retried (the synthetic address gets no mail)
     fn: async () => {
-      const res = await fetch(`${BASE_URL}/api/alerts/save-profile`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email: seedEmail('signup'),
-          naicsCodes: ['541511'],
-          businessType: 'SDVOSB',
-          source: 'free-signup',
-        }),
-      });
-      const data = await res.json();
-      return {
-        passed: data.success === true,
-        message: data.success ? 'Alert signup working' : `Failed: ${data.error}`,
-        details: JSON.stringify(data),
-      };
+      // A NEW synthetic address each run: a fixed one already has a profile after the first run, so an anonymous
+      // signup correctly answers "already has a Mindy profile" and the check failed for the wrong reason. The address
+      // is on example.com (RFC 2606): sendEmail refuses reserved domains, so no real mail is sent. The row is
+      // deleted afterwards. (End-to-end delivery is no longer exercised by this check.)
+      const email = syntheticHealthCheckEmail('signup');
+      try {
+        const res = await fetch(`${BASE_URL}/api/alerts/save-profile`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, naicsCodes: ['541511'], businessType: 'SDVOSB', source: 'free-signup' }),
+        });
+        const data = await res.json();
+        return {
+          passed: data.success === true,
+          message: data.success ? 'Alert signup working (synthetic address, no mail sent)' : `Failed: ${data.error}`,
+          details: JSON.stringify(data),
+        };
+      } finally {
+        await cleanupSyntheticSignup(email);
+      }
     },
   },
   {
@@ -282,6 +295,7 @@ const tests = [
     name: 'Lead Capture API',
     category: 'Lead Capture',
     critical: true,
+    sendsEmail: true, // emails a real mailbox: never retried
     fn: async () => {
       const res = await fetch(`${BASE_URL}/api/capture-lead`, {
         method: 'POST',
@@ -670,7 +684,7 @@ const tests = [
         Object.entries(FEATURES).map(([id, f]) => [id, (f as { patterns: string[] }).patterns]),
       );
       const h = checkClassifier('feature-usage', samples, patterns);
-      return { passed: h.healthy, message: h.detail };
+      return { passed: h.healthy, message: h.detail, unknown: h.unknown && h.sampled > 0 };
     },
   },
 
@@ -737,13 +751,15 @@ export async function GET(request: NextRequest) {
   // Run all tests
   const results: TestResult[] = [];
   for (const test of tests) {
-    const result = await runTest(test.name, test.category, test.fn);
+    const result = await runTest(test.name, test.category, test.fn, !('sendsEmail' in test && test.sendsEmail));
     results.push(result);
-    console.log(`[Health Check] ${result.passed ? '✓' : '✗'} ${test.name}: ${result.message}`);
+    console.log(`[Health Check] ${result.unknown ? '?' : result.passed ? '✓' : '✗'} ${test.name}: ${result.message}`);
   }
 
   // Build report
-  const passed = results.filter((r) => r.passed).length;
+  // UNKNOWN (too little data to judge) is neither a pass nor a failure: counted on its own, out of the pass rate.
+  const unknown = results.filter((r) => r.unknown).length;
+  const passed = results.filter((r) => r.passed && !r.unknown).length;
   const failed = results.filter((r) => !r.passed).length;
   const criticalFailures = results.filter(
     (r) => !r.passed && tests.find((t) => t.name === r.name)?.critical
@@ -755,7 +771,8 @@ export async function GET(request: NextRequest) {
     totalTests: results.length,
     passed,
     failed,
-    passRate: `${((passed / results.length) * 100).toFixed(1)}%`,
+    unknown,
+    passRate: `${((passed / Math.max(1, results.length - unknown)) * 100).toFixed(1)}%`,
     results,
     criticalFailures,
   };

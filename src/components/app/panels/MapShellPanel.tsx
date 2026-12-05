@@ -33,9 +33,13 @@ import {
   mapShellSrc,
   mapViewOf,
   parseMapShellMessage,
+  parseMapSelectedOppMessage,
 } from '@/lib/app/map-shell';
 import { parseAppDeepLink } from '@/lib/app/deep-link-params';
 import { isKnownPanel } from '@/lib/app/known-panels';
+import { MAP_SELECTED_OPP_KEY, serializeMapSelectedOpp } from '@/lib/chat/chat-handoff';
+import { isTabAskEnabled } from '@/lib/app/tab-ask';
+import WatchlistTabAsk from './WatchlistTabAsk';
 
 const TITLES: Record<Panel, string> = {
   map: 'Opportunity Map',
@@ -104,6 +108,21 @@ export default function MapShellPanel({ panel, onPanelChange }: Props) {
     const onMessage = (e: MessageEvent) => {
       if (e.origin !== window.location.origin) return;
       if (!frameRef.current || e.source !== frameRef.current.contentWindow) return;
+      // Selected listing for Ask Mindy (separate shape from URL/nav messages).
+      const selected = parseMapSelectedOppMessage(e.data);
+      if (selected) {
+        try {
+          sessionStorage.setItem(
+            MAP_SELECTED_OPP_KEY,
+            serializeMapSelectedOpp(
+              selected.id
+                ? { notice_id: selected.id, title: selected.title, deadline: selected.deadline }
+                : null,
+            ),
+          );
+        } catch { /* sessionStorage unavailable */ }
+        return;
+      }
       const msg = parseMapShellMessage(e.data);
       if (!msg) return;
       if (msg.type === MAP_SHELL_URL_MESSAGE) {
@@ -130,7 +149,7 @@ export default function MapShellPanel({ panel, onPanelChange }: Props) {
     go(loc.pathname, loc.search, loc.hash);
   }, [go]);
 
-  return (
+  const frame = (
     <iframe
       ref={frameRef}
       key={panel}
@@ -142,4 +161,15 @@ export default function MapShellPanel({ panel, onPanelChange }: Props) {
       allow="geolocation; clipboard-write"
     />
   );
+
+  // Ask Mindy on the Saved searches tab (NEXT_PUBLIC_TAB_ASK, default off). Off: the frame alone, as before.
+  if (panel === 'watchlist' && isTabAskEnabled()) {
+    return (
+      <div className="flex flex-col w-full h-full flex-1 min-h-0" data-testid="map-shell-watchlist-ask">
+        <WatchlistTabAsk frameRef={frameRef} />
+        {frame}
+      </div>
+    );
+  }
+  return frame;
 }

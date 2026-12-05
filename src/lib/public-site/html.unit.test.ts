@@ -21,12 +21,12 @@ describe('raw-HTML public shell', () => {
     expect(header.querySelector('.mp-logo img')?.getAttribute('src')).toBe('/brand/mindy-logo-icon.png');
   });
 
-  it('has no Plans & Pricing link: Start for free already goes to /pricing (2026-11-13)', () => {
+  it('has a Pricing link and the trial button, both to /pricing (2026-11-19)', () => {
     const d = doc(mpRawHeaderHtml());
     const labels = [...d.querySelectorAll('a')].map((a) => a.textContent?.trim());
     expect(labels).not.toContain('Plans & Pricing');
     const toPricing = [...d.querySelectorAll('header.mp-head a[href="/pricing"]')].map((a) => a.textContent?.trim());
-    expect(toPricing).toEqual(['Start for free']);
+    expect(toPricing).toEqual(['Pricing', 'Start 14-day free trial']);
   });
 
   it('has a "How it works" menu in place of Learn, one card per way Mindy works', () => {
@@ -55,6 +55,24 @@ describe('raw-HTML public shell', () => {
     expect(hideLinks?.[1]).toBe('980');
     expect(showBurger?.[1]).toBe(hideLinks?.[1]);
     expect(SITE_NAV_CSS).toContain('@media(min-width:621px) and (max-width:980px){.mp-menu{position:absolute;top:100%');
+  });
+
+  it('the tablet menu stops at the bottom of the screen: opening it records where the bar ends (2026-11-13)', async () => {
+    const { SITE_NAV_CSS } = await import('./site-nav');
+    // The event banner above the bar wraps to 123px at 768px, so a fixed 140px offset ran the menu off-screen.
+    expect(SITE_NAV_CSS).toContain('max-height:calc(100dvh - var(--mp-menu-top,140px))');
+    // ...and above the Opportunity Map's own controls (up to z-index 1600), below modals (2601).
+    expect(SITE_NAV_CSS).toContain('html.mp-menu-open .mp-top,html.mp-menu-open .mp-menu{z-index:2000}html.mp-menu-open :has(>.mp-top){z-index:2000!important}');
+    const dom = new JSDOM(`<!doctype html><body>${mpRawHeaderHtml()}</body>`, { runScripts: 'dangerously' });
+    const doc = dom.window.document;
+    const burger = doc.querySelector<HTMLButtonElement>('.mp-head .mp-burger');
+    expect(burger).not.toBeNull();
+    burger!.click();
+    expect(doc.documentElement.classList.contains('mp-menu-open')).toBe(true);
+    expect(burger!.getAttribute('aria-expanded')).toBe('true');
+    expect(doc.documentElement.style.getPropertyValue('--mp-menu-top')).toMatch(/^\d+px$/);
+    burger!.click();
+    expect(doc.documentElement.classList.contains('mp-menu-open')).toBe(false);
   });
 
   it('renders a footer identical to the React PublicFooter', () => {

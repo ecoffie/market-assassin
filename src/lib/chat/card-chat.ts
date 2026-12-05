@@ -12,7 +12,8 @@
  *      or reopen of the same question replays the saved answer for free. Failed, empty, degraded or
  *      incomplete turns cost nothing. Pro card turns are not charged (unchanged).
  */
-import { selectRelevantRfp } from '@/lib/proposal/select-relevant';
+import { selectRelevantRfp } from '@/lib/text/select-relevant';
+import { askMindyNoticeStatusLines } from '@/lib/sam/ask-mindy-notice-status';
 
 /** Server flag. Off unless exactly "true" (case-insensitive). */
 export function isCardChatEnabled(env: Record<string, string | undefined> = process.env): boolean {
@@ -71,10 +72,55 @@ export function cardChatAccess(p: {
  */
 export function isBillableTurn(t: {
   billable: boolean; answer: string; streamError: boolean; plannerUnavailable: boolean; finishReason: string | null;
+  /** P2 / audit B1: one entry per executed tool call (toolBillingOutcome). Any non-'ok' → free. */
+  toolOutcomes?: ReadonlyArray<ToolBillingOutcome>;
 }): boolean {
   if (!t.billable || t.streamError || t.plannerUnavailable) return false;
+  if (t.toolOutcomes?.some((o) => o !== 'ok')) return false;
   if (!t.answer || !t.answer.trim()) return false;
   return t.finishReason === 'stop';
+}
+
+/**
+ * P2 / audit B1: how one tool call affects billing. Before, isBillableTurn ignored tool outcomes, so a thrown
+ * tool, a tool returning ok:false (pipeline_unavailable, sam_unavailable) or a policy refusal still charged
+ * the full turn while the customer was told the answer "may be incomplete". The module's own rule is that a
+ * degraded answer is free.
+ *   failed   — the call ran and threw or timed out
+ *   refused  — the call was refused before it ran (policy, budget, invalid input)
+ *   degraded — the call returned, but its data was not fully retrieved (ok:false, state 'unavailable',
+ *              _meta.degraded, or result_state 'unavailable' / 'partial' / 'filter_not_applied')
+ *   ok       — anything else, including an honest empty result (grounded:false, none_found). An empty
+ *              result is a real, complete answer and stays billable.
+ */
+export type ToolBillingOutcome = 'ok' | 'failed' | 'refused' | 'degraded';
+
+/**
+ * Result states that mean the data was not fully retrieved. 'partial' and 'filter_not_applied' mean part of
+ * the request was NOT checked (the customer is told which part): incomplete, so free under Eric's rule
+ * "failed or incomplete = free" (confirmed 2026-11-17).
+ */
+const INCOMPLETE_RESULT_STATES: ReadonlySet<string> = new Set(['unavailable', 'partial', 'filter_not_applied']);
+
+export function toolBillingOutcome(status: string, content: string): ToolBillingOutcome {
+  if (status === 'failed') return 'failed';
+  if (status !== 'success') return 'refused';
+  let parsed: unknown;
+  try { parsed = JSON.parse(content); } catch { return 'ok'; }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return 'ok';
+  const r = parsed as { ok?: unknown; state?: unknown; _meta?: { degraded?: unknown; result_state?: unknown } | null };
+  if (r.ok === false || r.state === 'unavailable') return 'degraded';
+  const meta = r._meta && typeof r._meta === 'object' ? r._meta : null;
+  if (meta && (meta.degraded === true || INCOMPLETE_RESULT_STATES.has(String(meta.result_state)))) return 'degraded';
+  return 'ok';
+}
+
+/** The failCardTurn reason for a turn made free by its tools, or null if every tool was ok. */
+export function unbillableToolReason(outcomes: ReadonlyArray<ToolBillingOutcome>): 'tool_failed' | 'tool_refused' | 'tool_degraded' | null {
+  if (outcomes.includes('failed')) return 'tool_failed';
+  if (outcomes.includes('refused')) return 'tool_refused';
+  if (outcomes.includes('degraded')) return 'tool_degraded';
+  return null;
 }
 
 /**
@@ -95,6 +141,7 @@ export const CARD_CHAT_TOOLS: ReadonlySet<string> = new Set([
   'get_contractor_profile',
   'get_contractor_award_history',
   'search_my_vault',
+  'find_my_documents',
   'get_my_pipeline',
 ]);
 
@@ -111,6 +158,7 @@ export type OpportunityRecord = {
   psc_code: string | null;
   posted_date: string | null;
   response_deadline: string | null;
+  archive_date?: string | null;
   pop_city: string | null;
   pop_state: string | null;
   description: string | null;
@@ -120,7 +168,7 @@ export type OpportunityRecord = {
 };
 
 export const OPPORTUNITY_COLUMNS =
-  'notice_id,title,solicitation_number,department,sub_tier,office,notice_type,set_aside_description,naics_code,psc_code,posted_date,response_deadline,pop_city,pop_state,description,sow_text,ui_link,active';
+  'notice_id,title,solicitation_number,department,sub_tier,office,notice_type,set_aside_description,naics_code,psc_code,posted_date,response_deadline,archive_date,pop_city,pop_state,description,sow_text,ui_link,active';
 
 const DESCRIPTION_BUDGET = 6000;
 const SOW_BUDGET = 12000;
@@ -192,7 +240,7 @@ export function buildOpportunityContextBlock(
     line('Posted', rec.posted_date),
     line('Response deadline', describeDeadline(rec.response_deadline)),
     line('Place of performance', place || null),
-    line('Status', rec.active === false ? 'inactive' : rec.active ? 'active' : null),
+    ...askMindyNoticeStatusLines(rec),
     ...factLines,
     'Notice text:',
     desc ? desc.slice(0, DESCRIPTION_BUDGET) : 'not available in Mindy\'s copy of this notice',
