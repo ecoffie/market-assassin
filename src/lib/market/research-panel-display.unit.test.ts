@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
   agenciesToReviewDisplay,
+  agencySearchKey,
+  statusForSearch,
   formatKnownCount,
   fpdsEmptyCardMessage,
   knownCount,
@@ -25,21 +27,39 @@ describe('knownCount — absent is not zero', () => {
 });
 
 describe('agenciesToReviewDisplay — never "…" forever', () => {
-  const base = { sportKeywordActive: true, tmrRowCount: 0, fallbackCount: 0 };
+  const base = { sportKeywordActive: true, tmrRowCount: 0, tableMounted: true, fallbackCount: 0 };
   it('waits while the authoritative fetch is in flight or about to start', () => {
     expect(agenciesToReviewDisplay({ ...base, status: 'loading' })).toBe('…');
     expect(agenciesToReviewDisplay({ ...base, status: 'idle' })).toBe('…');
   });
-  it('a failed or impossible fetch in Sport keyword mode is unknown, not a spinner', () => {
+  it('a failed, impossible or abandoned fetch in Sport keyword mode is unknown, not a spinner', () => {
     expect(agenciesToReviewDisplay({ ...base, status: 'error' })).toBe('—');
     expect(agenciesToReviewDisplay({ ...base, status: 'skipped' })).toBe('—');
+    expect(agenciesToReviewDisplay({ ...base, status: 'interrupted' })).toBe('—');
   });
-  it('a settled result shows the count', () => {
+  it('a settled EMPTY keyword search is 0, never the unrelated fallback count', () => {
+    expect(agenciesToReviewDisplay({ ...base, status: 'ok', fallbackCount: 41 })).toBe('0');
+  });
+  it('with no table on screen nothing will start, so idle is unknown (Reports view)', () => {
+    expect(agenciesToReviewDisplay({ ...base, status: 'idle', tableMounted: false })).toBe('—');
+  });
+  it('a settled result with rows shows the count', () => {
     expect(agenciesToReviewDisplay({ ...base, status: 'ok', tmrRowCount: 86, fallbackCount: 41 })).toBe('41');
-    expect(agenciesToReviewDisplay({ ...base, status: 'ok' })).toBe('0');
   });
   it('outside Sport keyword mode the fallback chain still applies once not loading', () => {
-    expect(agenciesToReviewDisplay({ status: 'error', sportKeywordActive: false, tmrRowCount: 0, fallbackCount: 7 })).toBe('7');
+    expect(agenciesToReviewDisplay({ ...base, status: 'error', sportKeywordActive: false, fallbackCount: 7 })).toBe('7');
+  });
+});
+
+describe('statusForSearch — an outcome belongs to one search', () => {
+  const a = agencySearchKey(['u@x.com', '484230', 'trucking']);
+  const b = agencySearchKey(['u@x.com', '484230', 'hauling']);
+  it('applies to the same search, survives a view switch (it is just state)', () => {
+    expect(statusForSearch({ key: a, status: 'error' }, a)).toBe('error');
+  });
+  it('is not applied to a different search', () => {
+    expect(statusForSearch({ key: a, status: 'error' }, b)).toBe('idle');
+    expect(statusForSearch(null, a)).toBe('idle');
   });
 });
 
@@ -47,6 +67,8 @@ describe('empty-state copy distinguishes failure / not-included from no data', (
   it('FPDS card', () => {
     expect(fpdsEmptyCardMessage(true)).not.toMatch(/No data/);
     expect(fpdsEmptyCardMessage(true)).toMatch(/failed/);
+    // The page Refresh does not re-run the leaderboards; the card carries its own Retry.
+    expect(fpdsEmptyCardMessage(true)).not.toMatch(/Refresh/);
     expect(fpdsEmptyCardMessage(false)).toBe('No data for this NAICS + filter.');
   });
   it('Teaming card', () => {

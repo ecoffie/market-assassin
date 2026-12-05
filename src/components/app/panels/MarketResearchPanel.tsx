@@ -25,10 +25,13 @@ import type { Agency, SimplifiedAcquisitionReport } from '@/types/federal-market
 import { formatMindyCurrency, formatReportedAmount } from '@/lib/mindy/formatters';
 import {
   agenciesToReviewDisplay,
+  agencySearchKey,
+  statusForSearch,
   formatKnownCount,
   fpdsEmptyCardMessage,
   knownCount,
   teamingEmptyMessage,
+  type AgencyFetchOutcome,
   type AgencyFetchStatus,
 } from '@/lib/market/research-panel-display';
 import { getProductVendorHint } from '@/lib/lookup-intent';
@@ -740,9 +743,14 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
   // the moving "Loading agency data" indicator next to the panel title so users
   // know the page isn't fully rendered yet (Eric, Jun 23 2026).
   const [agencyLoading, setAgencyLoading] = useState(false);
-  // Settled outcome of the same fetch — lets "Agencies to review" tell "still coming"
-  // from "failed" (it used to show "…" forever when the fetch failed in Sport mode).
-  const [agencyFetchStatus, setAgencyFetchStatus] = useState<AgencyFetchStatus>('idle');
+  // Settled outcome of the same fetch, keyed by the search — lets "Agencies to review"
+  // tell "still coming" from "failed" (it used to show "…" forever when the fetch
+  // failed in Sport mode). Held HERE so it survives AgencyTable unmounting on Map → Reports.
+  const [agencyOutcome, setAgencyOutcome] = useState<AgencyFetchOutcome | null>(null);
+  const handleAgencyStatus = useCallback(
+    (status: AgencyFetchStatus, key: string) => setAgencyOutcome({ key, status }),
+    [],
+  );
   const [marketCoverage, setMarketCoverage] = useState<MarketCoverage | null>(null);  // #59
   // Authoritative "Relevant spending" from spending_by_category (department total)
   // + the window label, so the headline figure reconciles with the table/leaderboards.
@@ -1804,6 +1812,14 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
   // "Agencies to review" waits for the AUTHORITATIVE AgencyTable rows (no flash of
   // bootstrap counts — the Jul 8 45 → 111 → 147 bug) but stops waiting when that
   // fetch fails or cannot run: see agenciesToReviewDisplay.
+  const agencyTableKeyword = researchMode === 'sport' && (sportReportRan || sportBuildActive) && !isBareNaicsCode(sportKeyword) ? sportKeyword.trim() : undefined;
+  const agencyTableSearchKey = agencySearchKey([
+    email, formData.naicsCode, formData.pscCode, formData.businessType, formData.veteranStatus,
+    formData.zipCode, formData.excludeDOD, agencyTableKeyword, (savedProfile?.keywords || []).join('|'),
+  ]);
+  // Mirrors the gate AgencyTable renders under (map view only).
+  const agencyTableMounted = showResults && viewMode === 'map' && !!reportData;
+  const agencyFetchStatus = statusForSearch(agencyOutcome, agencyTableSearchKey);
   const chartBuyers: BuyerLike[] = chartRows.length > 0
     ? rollupChartBuyers(chartRows)
     : sportKeywordActive ? [] : buyers;
@@ -2461,6 +2477,7 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
                 status: agencyFetchStatus,
                 sportKeywordActive,
                 tmrRowCount: tmrRows.length,
+                tableMounted: agencyTableMounted,
                 fallbackCount: chartBuyers.length || buyerSummary?.totalAgencies || buyers.length,
               })}
             />
@@ -2552,14 +2569,15 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
               veteranStatus={formData.veteranStatus}
               zipCode={formData.zipCode}
               excludeDOD={formData.excludeDOD}
-              keyword={researchMode === 'sport' && (sportReportRan || sportBuildActive) && !isBareNaicsCode(sportKeyword) ? sportKeyword.trim() : undefined}
+              keyword={agencyTableKeyword}
               profileKeywords={savedProfile?.keywords}
               onRowsChange={setTmrRows}
               onSelectedAgenciesChange={setStarredAgencies}
               parentAgencyFilter={parentAgencyFilter}
               onClearParentFilter={() => setParentAgencyFilter(null)}
               onLoadingChange={setAgencyLoading}
-              onStatusChange={setAgencyFetchStatus}
+              searchKey={agencyTableSearchKey}
+              onStatusChange={handleAgencyStatus}
             />
           </div>
 
@@ -2601,6 +2619,7 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
                 status: agencyFetchStatus,
                 sportKeywordActive,
                 tmrRowCount: tmrRows.length,
+                tableMounted: agencyTableMounted,
                 fallbackCount: chartBuyers.length || buyerSummary?.totalAgencies || buyers.length,
               })}
             />
@@ -3632,7 +3651,7 @@ interface FpdsResponse {
   total_obligation?: number | null;
 }
 
-function FpdsLeaderboards({
+export function FpdsLeaderboards({
   naicsCode,
   keyword,
   pscCode,
@@ -3659,6 +3678,11 @@ function FpdsLeaderboards({
   const [data, setData] = useState<FpdsResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Bumped by a failed card's Retry. The page's Refresh rebuilds the report but does
+  // not re-run this effect when the inputs are unchanged, so a transient upstream
+  // failure needs its own way back. (Failed results are never cached server-side.)
+  const [retryNonce, setRetryNonce] = useState(0);
+  const retry = useCallback(() => setRetryNonce((n) => n + 1), []);
 
   // Keyword-first: use market filter. Legacy NAICS mode uses first code.
   const primaryNaics = (naicsCode || '').split(',')[0]?.trim() || '';
@@ -3703,7 +3727,7 @@ function FpdsLeaderboards({
       });
 
     return () => { cancelled = true; };
-  }, [primaryNaics, keyword, pscCode, excludeDOD, useKeyword]);
+  }, [primaryNaics, keyword, pscCode, excludeDOD, useKeyword, retryNonce]);
 
   if (!useKeyword && !primaryNaics) return null;
 
@@ -3738,7 +3762,8 @@ function FpdsLeaderboards({
 
       {error && (
         <div className="rounded-lg border border-red-500/30 bg-red-900/10 p-3 text-xs text-red-300">
-          {error}. Try Refresh.
+          {error}.{' '}
+          <button type="button" onClick={retry} className="underline hover:text-red-200">Retry</button>
         </div>
       )}
 
@@ -3755,6 +3780,7 @@ function FpdsLeaderboards({
           rows={data?.top_departments || []}
           loading={loading}
           failed={!!data?.failed_categories?.includes('awarding_agency')}
+          onRetry={retry}
           onAgencyClick={onAgencyClick}
         />
         <FpdsLeaderboardCard
@@ -3763,6 +3789,7 @@ function FpdsLeaderboards({
           rows={data?.top_contracting || []}
           loading={loading}
           failed={!!data?.failed_categories?.includes('awarding_subagency')}
+          onRetry={retry}
           onAgencyClick={onAgencyClick}
         />
         <FpdsLeaderboardCard
@@ -3771,6 +3798,7 @@ function FpdsLeaderboards({
           rows={data?.top_vendors || []}
           loading={loading}
           failed={!!data?.failed_categories?.includes('recipient')}
+          onRetry={retry}
           linkVendor
           email={email}
         />
@@ -3785,6 +3813,7 @@ function FpdsLeaderboardCard({
   rows,
   loading,
   failed,
+  onRetry,
   linkVendor,
   email,
   onAgencyClick,
@@ -3795,6 +3824,8 @@ function FpdsLeaderboardCard({
   loading: boolean;
   /** The upstream request for this card FAILED: render a failure, never "No data". */
   failed?: boolean;
+  /** Re-fetch the leaderboards (shown only on a failed card). */
+  onRetry?: () => void;
   linkVendor?: boolean;
   email?: string | null;
   /** Agency-card click handler. Wired only on the 3 agency cards
@@ -3820,6 +3851,12 @@ function FpdsLeaderboardCard({
       {!loading && rows.length === 0 && (
         <p className={failed ? 'text-xs text-amber-300' : 'text-xs text-faint italic'}>
           {fpdsEmptyCardMessage(failed)}
+          {failed && onRetry && (
+            <>
+              {' '}
+              <button type="button" onClick={onRetry} className="underline hover:text-amber-200">Retry</button>
+            </>
+          )}
         </p>
       )}
 
@@ -4172,7 +4209,7 @@ function formatRowCurrency(amount: number | null | undefined): string {
   return `$${amount.toFixed(0)}`;
 }
 
-function AgencyTable({
+export function AgencyTable({
   email,
   naicsCode,
   pscCode,
@@ -4187,6 +4224,7 @@ function AgencyTable({
   parentAgencyFilter,
   onClearParentFilter,
   onLoadingChange,
+  searchKey,
   onStatusChange,
 }: {
   email: string | null;
@@ -4219,19 +4257,32 @@ function AgencyTable({
   onLoadingChange?: (loading: boolean) => void;
   /** Bubbles the settled outcome (ok / error / skipped) so the parent can stop
    *  showing "…" when the fetch failed instead of waiting forever. */
-  onStatusChange?: (status: AgencyFetchStatus) => void;
+  onStatusChange?: (status: AgencyFetchStatus, searchKey: string) => void;
+  /** Identifies the current search; reported with each status so the parent never
+   *  applies one search's outcome to another. */
+  searchKey?: string;
 }) {
   const [rows, setRows] = useState<AgencyTableRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [fetchStatus, setFetchStatus] = useState<AgencyFetchStatus>('idle');
-  useEffect(() => { onStatusChange?.(fetchStatus); }, [fetchStatus, onStatusChange]);
+  const reportersRef = useRef({ onLoadingChange, onStatusChange, searchKey: searchKey || '', fetchStatus });
+  // Synced in an effect (not during render); declared first so it runs before the
+  // reporting effect below.
+  useEffect(() => {
+    reportersRef.current = { onLoadingChange, onStatusChange, searchKey: searchKey || '', fetchStatus };
+  });
+  // Report on status CHANGE only, tagged with the search it belongs to.
+  useEffect(() => {
+    reportersRef.current.onStatusChange?.(fetchStatus, reportersRef.current.searchKey);
+  }, [fetchStatus]);
   // On unmount, never leave the parent's header spinner / "…" stuck on a fetch that
   // this component will no longer finish (its finally is skipped once cancelled).
-  const unmountReportersRef = useRef({ onLoadingChange, onStatusChange });
-  unmountReportersRef.current = { onLoadingChange, onStatusChange };
+  // A SETTLED outcome is kept (the parent holds it across Map → Reports); only an
+  // in-flight fetch becomes 'interrupted'.
   useEffect(() => () => {
-    unmountReportersRef.current.onLoadingChange?.(false);
-    unmountReportersRef.current.onStatusChange?.('idle');
+    const r = reportersRef.current;
+    r.onLoadingChange?.(false);
+    if (r.fetchStatus === 'loading') r.onStatusChange?.('interrupted', r.searchKey);
   }, []);
   // Bubble the agency-fetch loading state to the panel header so it can show a
   // moving indicator (the find-agencies call runs ~3-8s after the leaderboards

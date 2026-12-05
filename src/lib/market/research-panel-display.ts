@@ -12,7 +12,31 @@
  *    NAICS + filter".
  */
 
-export type AgencyFetchStatus = 'idle' | 'loading' | 'ok' | 'error' | 'skipped';
+/**
+ * idle        — no fetch for this search yet (about to start if the table is mounted)
+ * interrupted — the table unmounted (e.g. Map → Reports) while the fetch was in flight;
+ *               it will not finish, so the result is unknown
+ */
+export type AgencyFetchStatus = 'idle' | 'loading' | 'ok' | 'error' | 'skipped' | 'interrupted';
+
+/**
+ * The settled outcome of one agency search, kept by the PARENT so it survives the
+ * agency table unmounting on a view switch. `key` identifies the search
+ * (agencySearchKey) so an outcome is never applied to a different search.
+ */
+export interface AgencyFetchOutcome {
+  key: string;
+  status: AgencyFetchStatus;
+}
+
+export function agencySearchKey(parts: ReadonlyArray<string | boolean | null | undefined>): string {
+  return JSON.stringify(parts.map((p) => (p === undefined ? null : p)));
+}
+
+/** The status that applies to the CURRENT search: an outcome for another search is 'idle'. */
+export function statusForSearch(outcome: AgencyFetchOutcome | null, key: string): AgencyFetchStatus {
+  return outcome && outcome.key === key ? outcome.status : 'idle';
+}
 
 /**
  * The first positive count among the sources, else 0 when at least one source
@@ -41,26 +65,32 @@ export interface AgenciesToReviewInput {
   sportKeywordActive: boolean;
   /** Authoritative agency rows reported by the agency table. */
   tmrRowCount: number;
+  /** Whether the agency table (the only thing that runs the fetch) is on screen. */
+  tableMounted: boolean;
   /** The existing fallback chain (rolled-up chart buyers || report buyers). */
   fallbackCount: number;
 }
 
 /** '…' while the authoritative rows are genuinely still coming, '—' when they never will. */
 export function agenciesToReviewDisplay(input: AgenciesToReviewInput): string {
-  const { status, sportKeywordActive, tmrRowCount, fallbackCount } = input;
+  const { status, sportKeywordActive, tmrRowCount, tableMounted, fallbackCount } = input;
   if (status === 'loading') return '…';
   if (sportKeywordActive && tmrRowCount === 0) {
-    // Not started yet: the table mounts and fetches on the next tick.
-    if (status === 'idle') return '…';
-    // Failed, or could not run at all: unknown.
-    if (status === 'error' || status === 'skipped') return '—';
+    // A settled empty keyword search is a real zero. The fallback count belongs to a
+    // different market (generate-all buyers / bootstrap rows) and must not stand in.
+    if (status === 'ok') return '0';
+    // Not started yet AND the table is mounted: it fetches on the next tick. With no
+    // table on screen nothing will ever start, so waiting would be forever.
+    if (status === 'idle') return tableMounted ? '…' : '—';
+    // Failed, could not run, or abandoned mid-flight: unknown.
+    return '—';
   }
   return fallbackCount.toLocaleString();
 }
 
 export function fpdsEmptyCardMessage(failed: boolean | undefined): string {
   return failed
-    ? "Couldn't load this list from USAspending (the request failed). Try Refresh."
+    ? "Couldn't load this list from USAspending (the request failed)."
     : 'No data for this NAICS + filter.';
 }
 
