@@ -4,6 +4,7 @@ Status:
 - **Eric decided 2026-11-29**, in Release Bay's chat: "agents merge low and medium risk".
 - **Eric approved the CLAUDE.md text 2026-11-30** ("approve the self-merge policy text"). It is in force while the switch is on (see [Switching it on](#switching-it-on)).
 - Rule 15 in `CLAUDE.md` is unchanged. Its HIGH requirements and the never-list always win over this policy.
+- Role names in rule 15: "Agent 4" (independent review) means **Reviewer A and Reviewer B**; "Agent 5" (coordinator sequencing) means **Release Bay**.
 - **Eric, 2026-12-04 ("fold it in"):** the reviewer and release roles below replace the earlier "two Grok reviewers / Max" text. Max does not merge and is not the train or READY controller. Grok, Codex Local and Claude Local are advisory.
 
 The mechanics (how a train merges, waits for one build and verifies once) are in
@@ -32,7 +33,7 @@ On the channel PR the whole HIGH tier is called **HIGH-A**.
 
 ## Who releases (Eric, 2026-12-03)
 
-Eric works in ONE chat, the Release Bay (Claude) session. Reviewers, advisory reviewers and builders do not message him; they write to Release Bay as one comment on the standing channel PR #2688, a never-merge draft labelled `no-watch`. Direct session-to-session messages to Release Bay are refused (untrusted device), so the channel PR is the only route, for Claude sessions too.
+Eric works in ONE chat, the Release Bay (Claude) session. Reviewers, advisory reviewers and builders do not message him; they write to Release Bay as one comment on the standing channel PR #2688, a never-merge draft labelled `no-watch`. Claude sessions may also message Release Bay directly (session to session); Release Bay accepts those as well as the channel PR.
 
 Advisory reviewers (Codex Local, Grok): docs/agents/advisory-reviewers.md. They never count toward approval.
 
