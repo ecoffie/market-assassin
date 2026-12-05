@@ -233,9 +233,17 @@ export async function GET(request: NextRequest) {
     // can draw, `unmappedForFilters` is how many more genuinely match, never folded together silently.
     const samQueries = includeSam
       ? (() => {
-          const marketP = withCounts ? countOpenMarket(db, applyFilters) : Promise.resolve(null);
-          const totalP = marketP.then((c) => (c ? c.mapped : 0));
-          const unmappedP = marketP.then((c) => (c ? c.unmapped : null));
+          // A failed walk is UNKNOWN, never zero and never a partial number (Rule #11): both counts go
+          // null and the pins still ship, so the client keeps the map and shows the total as unknown
+          // (horizon state 'unknown') instead of losing the whole round to a 500.
+          const marketP: Promise<Awaited<ReturnType<typeof countOpenMarket>> | 'failed' | null> = withCounts
+            ? countOpenMarket(db, applyFilters).catch((e: unknown) => {
+                console.error('[opportunity-map] open-market count failed:', (e as { message?: string })?.message ?? e);
+                return 'failed' as const;
+              })
+            : Promise.resolve(null);
+          const totalP = marketP.then((c) => (c === 'failed' ? null : c ? c.mapped : 0));
+          const unmappedP = marketP.then((c) => (c === 'failed' || !c ? null : c.unmapped));
           let viewQ = db.from('sam_opportunities').select(PIN_COLS, { count: 'exact' })
             .not('map_lat', 'is', null)
             .gte('map_lat', south).lte('map_lat', north)
@@ -383,9 +391,12 @@ export async function GET(request: NextRequest) {
     // When SAM is EXCLUDED (e.g. "DLA only"), it's the DLA total — NOT 0, which the old
     // `totalForFilters ?? 0` produced and the client then showed as the 1,000 pin cap (Eric 2026-07-31).
     const samTotal = includeSam ? totalForFilters : 0;
-    const headlineTotal = includeSam
-      ? samTotal + (dlaTotal || dlaPins.length) + sbirPins.length
-      : (dlaTotal || dlaPins.length) + sbirPins.length;
+    // samTotal null = the SAM count walk failed → the headline is UNKNOWN (null), never a partial sum.
+    const headlineTotal = samTotal == null
+      ? null
+      : includeSam
+        ? samTotal + (dlaTotal || dlaPins.length) + sbirPins.length
+        : (dlaTotal || dlaPins.length) + sbirPins.length;
     // Capped when the RAW viewport exceeded the pin cap (we truncated BEFORE dedupe, so more unique
     // listings exist in view than we returned) or a DLA/SBIR layer hit its cap. Compared to the RAW
     // in-view count (totalInView) since that's the pre-dedupe fetch size the cap actually bit.
@@ -428,7 +439,7 @@ export async function GET(request: NextRequest) {
       // null = UNKNOWN (the count query failed), never 0 — see Bug Prevention Rule #11.
       unmappedForFilters: !withCounts && !earlyFiltered ? undefined : (earlyFiltered ? 0 : unmappedForFilters),
       marketTotalForFilters: !withCounts && !earlyFiltered ? undefined : (
-        earlyFiltered || unmappedForFilters == null
+        earlyFiltered || unmappedForFilters == null || headlineTotal == null
           ? null
           : (earlyFiltered ? merged.length : headlineTotal) + unmappedForFilters),
       pins: merged,

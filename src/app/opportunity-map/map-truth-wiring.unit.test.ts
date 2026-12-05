@@ -19,7 +19,7 @@ describe('map-truth contract — API side', () => {
   it('counts unmapped LISTINGS with the SAME filters as the headline, in the same walk', () => {
     // Since 2026-10-25 one walk of the complete filtered set yields mapped + unmapped listings
     // (open-market-count.ts), through the one canonical-plan adapter shared with the viewport pins.
-    expect(apiSrc).toContain('const marketP = withCounts ? countOpenMarket(db, applyFilters) : Promise.resolve(null);');
+    expect(apiSrc).toMatch(/const marketP[^=]*= withCounts\s*\? countOpenMarket\(db, applyFilters\)\.catch\(/);
     expect(apiSrc).toContain('const applyFilters = (q: any) => applyMapsOpenFilters(q, openReq);');
     const lib = readFileSync(join(__dirname, '../../lib/opportunities/open-market-count.ts'), 'utf8');
     expect(lib).toContain("select('solicitation_number, notice_id, map_lat'");

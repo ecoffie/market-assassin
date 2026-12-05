@@ -122,11 +122,14 @@ describe('opportunity-map route: headline count page concurrency', () => {
     expect(body.totalForFilters).toBe(expected);
   });
 
-  it('a single failed page fails the whole request (no partial count)', async () => {
+  it('a single failed page makes the counts UNKNOWN (null), never partial; the pins still ship', async () => {
     state.failOffset = 37 * PAGE;
     const { status, body } = await callRoute();
-    expect(status).toBe(500);
-    expect(body.success).toBe(false);
-    expect(body.totalForFilters).toBeUndefined();
+    expect(status).toBe(200);
+    expect(body.success).toBe(true);
+    expect(body.totalForFilters).toBeNull();
+    expect(body.unmappedForFilters).toBeNull();
+    expect(body.marketTotalForFilters).toBeNull();
+    expect(Array.isArray(body.pins)).toBe(true);
   });
 });
