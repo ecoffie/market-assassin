@@ -1,6 +1,7 @@
 /**
- * Paging for the Opportunity Map headline count (`countUniqueListingsForFilters` in
- * `src/app/api/app/opportunity-map/route.ts`).
+ * Paging for the Opportunity Map headline count (`countOpenMarket` in
+ * `src/lib/opportunities/open-market-count.ts`, called by `src/app/api/app/opportunity-map/route.ts`
+ * and the Today's Lens CTA count).
  *
  * That count is viewport-independent, so it walks the WHOLE filtered corpus in 1,000-row
  * OFFSET pages. The first page (fetched by the route with `count: 'exact'`) sizes the walk;
