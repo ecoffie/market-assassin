@@ -42,6 +42,17 @@ export interface SnapshotDocument {
 }
 
 /** A frozen copy of one solicitation package: the exact bytes every model reads. */
+/**
+ * How a solicitation was chosen for the gold set. The repo is public, so a gold file may only come from a PUBLIC
+ * selection rule: a seeded random sample of public SAM notices, or the committed hand-made benchmark. A case chosen
+ * from customer activity (saved, pursued or uploaded notices) would publish what our customers are pursuing, and
+ * fails validation (Reviewer B / Release Bay on #2992).
+ */
+export const PUBLIC_SAMPLE_SOURCE = 'sam_opportunities_public_sample';
+export const COMMITTED_BENCHMARK_SOURCE = 'committed_benchmark';
+export const ALLOWED_SELECTION_SOURCES: readonly string[] = [PUBLIC_SAMPLE_SOURCE, COMMITTED_BENCHMARK_SOURCE];
+export interface GoldSelection { source: string; rule: string; seed?: string }
+
 export interface PackageSnapshot {
   notice_id: string;
   solicitation_number: string | null;
@@ -49,6 +60,8 @@ export interface PackageSnapshot {
   notice_type: string | null;
   fetched_at: string;
   documents: SnapshotDocument[];
+  /** Carried from the case list into the draft gold file. */
+  selection?: GoldSelection;
 }
 
 export interface GoldAnchor {
@@ -68,6 +81,8 @@ export interface GoldFile {
   notice_type: string | null;
   built: string;
   method: string;
+  /** How this solicitation was chosen. Must be a public rule (ALLOWED_SELECTION_SOURCES). */
+  selection: GoldSelection;
   /** Who checked every anchor against the document. null = DRAFT, not gold. */
   reviewed_by: string | null;
   reviewed_at: string | null;
@@ -99,6 +114,7 @@ export interface GoldValidation {
  */
 export function validateGold(gold: GoldFile, snapshot: PackageSnapshot): GoldValidation {
   const errors: string[] = [];
+  errors.push(...selectionErrors(gold));
   if (gold.notice_id !== snapshot.notice_id) {
     errors.push(`gold is for notice ${gold.notice_id}, snapshot is ${snapshot.notice_id}`);
   }
@@ -133,6 +149,15 @@ export function validateGold(gold: GoldFile, snapshot: PackageSnapshot): GoldVal
     anchors.push({ ...a, filename: d.filename, char_start: at, char_end: at + a.sentence.length });
   }
   return { ok: errors.length === 0, errors, anchors };
+}
+
+/** A gold file must say how its solicitation was chosen, and only a public rule is allowed (public repo). */
+export function selectionErrors(gold: Pick<GoldFile, 'selection'>): string[] {
+  const s = gold.selection;
+  if (!s || typeof s.source !== 'string') return ['gold has no selection provenance (selection.source); pick cases with pick-cases.mts'];
+  if (!ALLOWED_SELECTION_SOURCES.includes(s.source)) return [`selection.source "${s.source}" is not a public selection rule (${ALLOWED_SELECTION_SOURCES.join(', ')}); cases must never come from customer activity`];
+  if (!s.rule?.trim()) return ['selection.rule is empty: record the rule that picked this case'];
+  return [];
 }
 
 // ─── deterministic candidate proposer ────────────────────────────────────────
@@ -262,6 +287,7 @@ export function draftGold(snapshot: PackageSnapshot, docsToRead: SnapshotDocumen
     label: (snapshot.title || snapshot.notice_id).slice(0, 120),
     notice_type: snapshot.notice_type,
     built,
+    selection: snapshot.selection ?? { source: 'unknown', rule: '' },
     method:
       'Candidates are every obligation sentence found by a deterministic filter (src/lib/evals/extraction/gold.ts), ' +
       'sampled across documents and document length. NOT from any model output. A reviewer removes anything that is not ' +

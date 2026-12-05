@@ -25,6 +25,7 @@ const snap = (docs: SnapshotDocument[]): PackageSnapshot => ({
 });
 const gold = (over: Partial<GoldFile> = {}): GoldFile => ({
   notice_id: 'n1', solicitation_number: 'W1', label: 'Test', notice_type: 'Solicitation', built: '2025-03-01', method: 'm',
+  selection: { source: 'sam_opportunities_public_sample', rule: 'test sample', seed: 't' },
   reviewed_by: 'Reviewer', reviewed_at: '2025-03-01',
   documents: [{ document_id: 'd1', filename: 'd1.docx', sha256: sha256(BASE), chars: BASE.length }],
   anchors: [{ id: 'A01', document_id: 'd1', category: 'submission', sentence: 'Offerors shall submit a technical volume not to exceed ten (10) pages.' }],
@@ -99,10 +100,15 @@ describe('candidate proposer', () => {
   });
 
   it('drafts an unreviewed gold file that validates against its own snapshot', () => {
-    const s = snap([doc('d1', BASE)]);
+    const s = { ...snap([doc('d1', BASE)]), selection: { source: 'sam_opportunities_public_sample', rule: 'test sample', seed: 't' } };
     const g = draftGold(s, s.documents, 20, '2025-03-01');
     expect(g.reviewed_by).toBeNull();
     expect(g.anchors).toHaveLength(3);
+    expect(g.selection).toEqual(s.selection);
     expect(validateGold(g, s).ok).toBe(true);
+  });
+  it('a snapshot without public selection provenance drafts a gold file that cannot validate', () => {
+    const s = snap([doc('d1', BASE)]);
+    expect(validateGold(draftGold(s, s.documents, 20, '2025-03-01'), s).errors.join('\n')).toMatch(/not a public selection rule/);
   });
 });

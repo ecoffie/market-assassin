@@ -44,13 +44,22 @@ from one document, plus a category.
 Run these from the repo root on a machine with `.env.local`. Steps 1–2 only read the
 database. Step 3 is offline. Step 5 calls the model endpoints.
 
-**1. Pick cases.** Notices whose attachments Mindy already extracted, spread across
-notice types and industries. No live SAM call.
+**1. Pick cases.** A seeded random sample of PUBLIC SAM notices from `sam_opportunities`
+(our SAM cache; no live SAM call): solicitation-type notices with attachments listed,
+spread across notice types and industries. `SEED`, `N` and `DAYS` make it reproducible.
 ```bash
 npx tsx --env-file=.env.local scripts/extraction-eval/pick-cases.mts
 ```
+This repo is public. Cases are never chosen from customer activity (saved, pursued or
+uploaded notices), so the case list and gold files reveal nothing about our customers.
+Each gold file records its `selection` rule and `validateGold` rejects any source that is
+not a public rule; `selection-source.unit.test.ts` fails if any extraction-eval code reads a
+customer table. `cases.json` is a git-ignored working list; the reviewed `gold/*.json`
+files are committed (they hold only public SAM text).
 
-**2. Snapshot packages.** Uses the hosted tool's own loader, with writes switched off.
+**2. Snapshot packages.** Uses the hosted tool's own loader, with writes switched off. Skips
+packages outside 10K–400K characters (the sizes the extractor sees in production) and stops
+once it has `N` snapshots, which is why step 1 picks twice as many candidates.
 ```bash
 npx tsx --env-file=.env.local scripts/extraction-eval/snapshot.mts
 ```

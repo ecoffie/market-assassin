@@ -19,7 +19,7 @@ const snapshot: PackageSnapshot = {
 
 const gold: GoldFile = {
   notice_id: 'n1', solicitation_number: 'W912-27-Q-0001', label: 'Roof replacement', notice_type: 'Solicitation',
-  built: '2025-03-01', method: 'test', reviewed_by: 'Reviewer', reviewed_at: '2025-03-01',
+  built: '2025-03-01', method: 'test', selection: { source: 'sam_opportunities_public_sample', rule: 'test sample' }, reviewed_by: 'Reviewer', reviewed_at: '2025-03-01',
   documents: [{ document_id: 'd1', filename: 'RFQ.docx', sha256: sha256(TEXT), chars: TEXT.length }],
   anchors: [
     { id: 'A01', document_id: 'd1', category: 'submission', sentence: 'Quotes shall be emailed to the Contracting Officer no later than 2:00 PM on March 3, 2027.' },

@@ -12,16 +12,21 @@ process.env.SAM_DOCS_READONLY = 'on';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT, flag, readJson, snapshotPath, writeJson } from './common.mjs';
-import type { PackageSnapshot, SnapshotDocument } from '../../src/lib/evals/extraction/gold';
+import type { GoldSelection, PackageSnapshot, SnapshotDocument } from '../../src/lib/evals/extraction/gold';
 
 const { textFromNotice } = await import('../../src/mcp/tools/compliance-matrix');
 
-interface Case { notice_id: string; label: string; notice_type: string | null }
-const { cases } = readJson<{ cases: Case[] }>(join(ROOT, 'cases.json'));
+interface Case { notice_id: string; label: string; notice_type: string | null; selection?: GoldSelection }
+const { cases, target } = readJson<{ cases: Case[]; target?: number }>(join(ROOT, 'cases.json'));
+/** Package sizes the extractor actually sees in production. */
+const MIN_CHARS = 10_000;
+const MAX_CHARS = 400_000;
 
 let wrote = 0;
+let have = cases.filter((c) => existsSync(snapshotPath(c.notice_id))).length;
 for (const c of cases) {
   if (existsSync(snapshotPath(c.notice_id)) && !flag('refresh')) continue;
+  if (target && have >= target && !flag('refresh')) break;
   const got = await textFromNotice(c.notice_id);
   if (got.degraded || !got.packageDocs.length) {
     console.log(`SKIP ${c.notice_id}: ${got.degraded ? 'fetch degraded' : 'no readable text'}`);
@@ -35,6 +40,11 @@ for (const c of cases) {
     doc_kind: d.doc_kind ?? null,
     role: roles.get(d.document_id) === 'notice_description' ? 'notice_description' : 'attachment',
   }));
+  const size = got.packageDocs.reduce((n, d) => n + d.text.length, 0);
+  if (size < MIN_CHARS || size > MAX_CHARS) {
+    console.log(`SKIP ${c.notice_id}: package is ${size.toLocaleString()} chars (outside ${MIN_CHARS.toLocaleString()}-${MAX_CHARS.toLocaleString()})`);
+    continue;
+  }
   const snap: PackageSnapshot = {
     notice_id: got.resolved_notice_id || c.notice_id,
     solicitation_number: got.solicitationNumber,
@@ -42,11 +52,13 @@ for (const c of cases) {
     notice_type: c.notice_type,
     fetched_at: new Date().toISOString(),
     documents,
+    ...(c.selection ? { selection: c.selection } : {}),
   };
   if (snap.notice_id !== c.notice_id) console.log(`NOTE ${c.notice_id} resolved to ${snap.notice_id}; snapshot kept under the case id`);
   snap.notice_id = c.notice_id;
   writeJson(snapshotPath(c.notice_id), snap);
   wrote++;
+  have++;
   const total = documents.reduce((n, d) => n + d.text.length, 0);
   console.log(`OK   ${c.notice_id}  ${documents.length} docs  ${total.toLocaleString()} chars  ${c.label}`);
 }

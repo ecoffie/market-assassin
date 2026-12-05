@@ -13,7 +13,7 @@
  */
 import { existsSync, readdirSync } from 'node:fs';
 import { planPackageExtraction } from '../../src/lib/proposal/compliance-matrix';
-import { draftGold, sha256, validateGold, type GoldFile, type PackageSnapshot } from '../../src/lib/evals/extraction/gold';
+import { COMMITTED_BENCHMARK_SOURCE, draftGold, sha256, validateGold, type GoldFile, type PackageSnapshot } from '../../src/lib/evals/extraction/gold';
 import { SNAP_DIR, arg, goldPath, readJson, writeJson, loadSnapshot } from './common.mjs';
 
 const TARGET = parseInt(process.env.TARGET || '20', 10);
@@ -43,6 +43,7 @@ if (fromAnchors) {
     label: `${snap.title ?? bench.notice} (completeness benchmark)`,
     notice_type: snap.notice_type,
     built: bench.built,
+    selection: { source: COMMITTED_BENCHMARK_SOURCE, rule: `hand-made completeness benchmark committed at ${fromAnchors}` },
     method: `Converted from ${fromAnchors}: ${bench.method}`,
     reviewed_by: 'hand-selected (2026-09-22 completeness benchmark)',
     reviewed_at: bench.built,
@@ -61,6 +62,10 @@ let wrote = 0;
 for (const f of readdirSync(SNAP_DIR).filter((x) => x.endsWith('.json')).sort()) {
   const snap = readJson<PackageSnapshot>(`${SNAP_DIR}/${f}`);
   if (existsSync(goldPath(snap.notice_id))) continue;
+  if (!snap.selection) {
+    console.log(`SKIP ${snap.notice_id}: snapshot has no selection provenance; re-pick it with pick-cases.mts (public sample) and re-snapshot`);
+    continue;
+  }
   const gold = draftGold(snap, readable(snap), TARGET, today);
   if (gold.anchors.length < 5) {
     console.log(`SKIP ${snap.notice_id}: only ${gold.anchors.length} obligation sentences found (${snap.title})`);

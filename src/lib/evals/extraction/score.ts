@@ -233,7 +233,7 @@ export function compareMarkdown(runs: RunSummary[]): string {
         `| ${r.model} | ${r.cases}${r.reviewed_cases < r.cases ? ` (${r.reviewed_cases} reviewed)` : ''} | ${r.anchors_found}/${r.anchors_total} | ${pct(r.recall_macro)} | ${pct(r.category_accuracy)} | ${pct(r.invented_share)} | ${r.windows_ok}/${r.windows_planned} | ${usd(r.cost_usd_per_case)} | ${sec(r.call_ms_p50)} / ${sec(r.call_ms_p95)} |`,
       ),
     '',
-    'Recall: share of gold anchors that a row passing the truth gate covers. Invented: share of the model\'s rows the truth gate withheld. Cost "unknown" means a price or token count was missing, not zero.',
+    'Recall: share of gold anchors that a row passing the truth gate covers. Invented: share of the model\'s rows the truth gate withheld. Cost "unknown" means a price or token count was missing, not zero. Prices are UNVERIFIED: they come from models.json (each entry\'s price_source), not from a provider bill, so check them before acting on a cost column.',
   ];
   return lines.join('\n');
 }
