@@ -21,7 +21,7 @@ export async function runSuite<C extends EvalCase>(
     if (opts.only && !opts.only.has(c.id)) continue;
     const outs: CaseOutcome[] = [];
     for (let i = 0; i < runs; i++) {
-      if (ctx.overBudget()) { stopped = `budget reached ($${ctx.spentUsd().toFixed(4)}) before ${c.id} run ${i + 1}`; break; }
+      if (ctx.overBudget()) { stopped = `${ctx.budgetStopReason?.() ?? `budget reached ($${ctx.spentUsd().toFixed(4)})`} before ${c.id} run ${i + 1}`; break; }
       try {
         outs.push(await suite.runCase(c, ctx));
       } catch (e) {
@@ -32,6 +32,24 @@ export async function runSuite<C extends EvalCase>(
     if (stopped) break;
   }
   return { suite: suite.name, kind: suite.kind, config: ctx.config, sha: opts.sha ?? null, at: (opts.now?.() ?? new Date()).toISOString(), runs_per_case: runs, results, stopped };
+}
+
+/**
+ * Spend tracking for one process. Only model suites spend. A paid call whose cost could not be measured
+ * (`addSpend(null)`, e.g. a preview with trace usage off) makes the budget unenforceable, so it stops the run before
+ * the next paid call instead of counting as $0.
+ */
+export function spendTracker(kind: Suite['kind'], budgetUsd: number): Pick<SuiteContext, 'spentUsd' | 'addSpend' | 'overBudget' | 'budgetStopReason'> {
+  let spent = 0;
+  let unmeasured = 0;
+  return {
+    spentUsd: () => spent,
+    addSpend: (u) => { if (u === null || !Number.isFinite(u)) unmeasured++; else spent += u; },
+    overBudget: () => kind === 'model' && (unmeasured > 0 || spent >= budgetUsd),
+    budgetStopReason: () => (kind !== 'model' ? null
+      : unmeasured > 0 ? `cost unmeasured on ${unmeasured} call(s): budget cannot be enforced ($${spent.toFixed(4)} measured)`
+      : spent >= budgetUsd ? `budget reached ($${spent.toFixed(4)} of $${budgetUsd})` : null),
+  };
 }
 
 /** k-of-n with k = n: a case passes only when every run passed; any error or ungraded run makes it not a pass. */
@@ -161,4 +179,28 @@ export function summaryMarkdown(s: RunSummary): string {
     `cost/case ${s.cost.per_case_usd === null ? '–' : `$${s.cost.per_case_usd}`}${s.cost.unmeasured ? ` (${s.cost.unmeasured} unmeasured)` : ''} · TTFT p50/p95 ${fmt(s.ttft_ms.p50, ' ms')} / ${fmt(s.ttft_ms.p95, ' ms')}`,
     ...(axes ? [`axes: ${axes}`] : []),
   ].join('\n');
+}
+
+/** Median time to first token may grow by at most this much over the first config. */
+export const CONFIG_TTFT_BUDGET_MS = 1500;
+
+export interface ConfigVerdict { config: string | null; pass: boolean; regressions: number; ttftOver: boolean; stopped: boolean; table: string }
+
+/**
+ * Model-config comparison: every later config vs the first, strict (any regression fails), plus the latency budget
+ * (an unknown median TTFT on either side fails). Exit 1 when any later config fails.
+ */
+export function compareConfigs(results: SuiteRun[], opts: { only?: ReadonlySet<string> | null } = {}): { verdicts: ConfigVerdict[]; exit: 0 | 1 } {
+  if (results.length < 2) return { verdicts: [], exit: 0 };
+  const [first, ...rest] = results;
+  const firstTtft = summarize(first).ttft_ms.p50;
+  const base = toBaseline(first);
+  const verdicts = rest.map((r) => {
+    const c = compareToBaseline(base, r, opts);
+    const ttft = summarize(r).ttft_ms.p50;
+    const ttftOver = firstTtft === null || ttft === null || ttft > firstTtft + CONFIG_TTFT_BUDGET_MS;
+    const stopped = !!r.stopped;
+    return { config: r.config, pass: c.regressions.length === 0 && !ttftOver && !stopped, regressions: c.regressions.length, ttftOver, stopped, table: c.table };
+  });
+  return { verdicts, exit: verdicts.every((v) => v.pass) ? 0 : 1 };
 }

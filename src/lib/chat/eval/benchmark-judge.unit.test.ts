@@ -50,6 +50,11 @@ describe('judgeBenchmark (model claims are checked in software)', () => {
     expect(client.calls).toHaveLength(1);
     expect(r.facts_supported).toEqual([]);
   });
+  it('reports each API call\'s usage to onUsage so the eval run can budget it', async () => {
+    const seen: Array<[string, unknown]> = [];
+    await judgeBenchmark({ ask: { answer: 'x', evidence: '' }, baseline: BASE }, { client: fakeClient([EXTRACT, { checks: [], invented_entities: [] }]), model: 'judge-x', onUsage: (m, u) => seen.push([m, u]) });
+    expect(seen).toEqual([['judge-x', { input_tokens: 1, output_tokens: 1 }], ['judge-x', { input_tokens: 1, output_tokens: 1 }]]);
+  });
   it('contains() ignores case, curly quotes and whitespace', () => {
     expect(contains('The  incumbent is “Acme”', 'the incumbent is "acme"')).toBe(true);
     expect(contains('abc', '')).toBe(false);

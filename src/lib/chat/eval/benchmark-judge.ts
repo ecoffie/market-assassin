@@ -75,7 +75,10 @@ const CHECK_SCHEMA = {
 
 type Client = Pick<Anthropic, 'messages'>;
 
-async function callJson<T>(client: Client, model: string, system: string, schema: unknown, content: string): Promise<T> {
+/** Called once per judge API call with its raw usage (undefined when the response carried none), so a caller can budget it. */
+export type JudgeUsageHook = (model: string, usage: Anthropic.Usage | undefined) => void;
+
+async function callJson<T>(client: Client, model: string, system: string, schema: unknown, content: string, onUsage?: JudgeUsageHook): Promise<T> {
   const msg = await client.messages.create({
     model, max_tokens: 6000, system,
     output_config: { effort: 'medium', format: { type: 'json_schema', schema: schema as Record<string, unknown> } },
@@ -83,6 +86,7 @@ async function callJson<T>(client: Client, model: string, system: string, schema
   } as Anthropic.MessageCreateParamsNonStreaming, { timeout: CALL_TIMEOUT_MS, maxRetries: 1 });
   // Cost attribution (#2970): this direct Claude call logged nothing.
   void recordLlmUsage({ tool: 'eval_judge', job: 'benchmark', provider: 'claude', model, usage: msg.usage });
+  onUsage?.(model, msg.usage);
   if (msg.stop_reason === 'refusal' || msg.stop_reason === 'max_tokens') throw new Error(`judge stopped: ${msg.stop_reason}`);
   return JSON.parse(msg.content.filter((b) => b.type === 'text').map((b) => (b as Anthropic.TextBlock).text).join('')) as T;
 }
@@ -96,7 +100,7 @@ export async function judgeBenchmark(
     ask: { answer: string; evidence: string; attachments?: string };
     baseline: { answer: string; evidence: string } | null;
   },
-  opts: { client?: Client; model?: string; answeringModel?: string | null } = {},
+  opts: { client?: Client; model?: string; answeringModel?: string | null; onUsage?: JudgeUsageHook } = {},
 ): Promise<JudgeResult> {
   const model = opts.model ?? process.env.ASK_MINDY_BENCHMARK_JUDGE_MODEL ?? JUDGE_MODEL_DEFAULT;
   if (opts.answeringModel && opts.answeringModel === model) throw new Error(`judge model ${model} is the answering model; use a different one (ASK_MINDY_BENCHMARK_JUDGE_MODEL)`);
@@ -108,7 +112,7 @@ export async function judgeBenchmark(
   if (args.baseline) {
     const ex = await callJson<{ facts: Array<{ fact: string; kind: FactKind; supported: boolean; evidence_quote: string }> }>(
       client, model, EXTRACT_RUBRIC, EXTRACT_SCHEMA,
-      `REFERENCE ANSWER:\n${args.baseline.answer}\n\nREFERENCE TOOL RESULTS:\n${args.baseline.evidence}`,
+      `REFERENCE ANSWER:\n${args.baseline.answer}\n\nREFERENCE TOOL RESULTS:\n${args.baseline.evidence}`, opts.onUsage,
     );
     for (const f of ex.facts ?? []) {
       // Supported only when the quoted span really is in the baseline's tool results.
@@ -123,7 +127,7 @@ export async function judgeBenchmark(
   const askEvidence = `${args.ask.evidence}\n${args.ask.attachments ?? ''}`;
   const ck = await callJson<{ checks: Array<{ index: number; status: FactCheck['status']; answer_quote: string }>; invented_entities: string[] }>(
     client, model, CHECK_RUBRIC, CHECK_SCHEMA,
-    `FACTS:\n${supported.map((f, i) => `${i}. ${f.fact}`).join('\n') || '(none)'}\n\nANSWER:\n${args.ask.answer}\n\nEVIDENCE:\n${askEvidence}`,
+    `FACTS:\n${supported.map((f, i) => `${i}. ${f.fact}`).join('\n') || '(none)'}\n\nANSWER:\n${args.ask.answer}\n\nEVIDENCE:\n${askEvidence}`, opts.onUsage,
   );
   const checks: FactCheck[] = supported.map((f, i) => {
     const c = (ck.checks ?? []).find((x) => x.index === i);
