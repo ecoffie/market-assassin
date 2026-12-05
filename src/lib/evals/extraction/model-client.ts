@@ -67,18 +67,21 @@ const tokenCount = (v: unknown): number | null => (typeof v === 'number' && Numb
  * An ExtractionModelCall bound to one model, plus the stats of every call it made.
  * A failed call throws (the extractor then marks that window failed) and is still
  * recorded, so a model that errors is visible in the report rather than looking fast.
+ * `settle()` resolves once every call sent so far has finished, including calls the
+ * extractor abandoned at its deadline.
  */
 export function openAiCompatibleCaller(
   m: ModelSpec,
   env: Record<string, string | undefined> = process.env,
   fetchImpl: FetchLike = fetch as unknown as FetchLike,
   now: () => number = () => Date.now(),
-): { call: ExtractionModelCall; stats: CallStat[] } {
+): { call: ExtractionModelCall; stats: CallStat[]; settle: () => Promise<void> } {
   const stats: CallStat[] = [];
+  const pending = new Set<Promise<unknown>>();
   const key = m.api_key_env ? env[m.api_key_env] : undefined;
   if (m.api_key_env && !key) throw new Error(`${m.id}: ${m.api_key_env} is not set`);
   const url = `${m.base_url.replace(/\/+$/, '')}/chat/completions`;
-  const call: ExtractionModelCall = async (req) => {
+  const run: ExtractionModelCall = async (req) => {
     const t0 = now();
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), m.timeout_ms ?? 120_000);
@@ -117,5 +120,17 @@ export function openAiCompatibleCaller(
       clearTimeout(timer);
     }
   };
-  return { call, stats };
+  // The extractor stops waiting at its deadline, but a call already sent keeps running
+  // and is billed. Track it so the runner can wait and charge it to the right case.
+  const call: ExtractionModelCall = (req) => {
+    const p = run(req);
+    pending.add(p);
+    const done = () => { pending.delete(p); };
+    p.then(done, done);
+    return p;
+  };
+  const settle = async () => {
+    while (pending.size) await Promise.allSettled([...pending]);
+  };
+  return { call, stats, settle };
 }

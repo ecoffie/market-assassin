@@ -119,6 +119,14 @@ export function validateGold(gold: GoldFile, snapshot: PackageSnapshot): GoldVal
     errors.push(`gold is for notice ${gold.notice_id}, snapshot is ${snapshot.notice_id}`);
   }
   const docs = new Map(snapshot.documents.map((d) => [d.document_id, d]));
+  // The whole package is pinned, not only documents holding an anchor: every document is
+  // extracted and can change window scheduling, deadline coverage, cost and invented rows.
+  const pinnedSet = new Set(gold.documents.map((d) => d.document_id));
+  for (const d of snapshot.documents) {
+    if (!pinnedSet.has(d.document_id)) {
+      errors.push(`document ${d.document_id} (${d.filename}) is in the snapshot but not pinned in the gold: the package changed`);
+    }
+  }
   for (const pinned of gold.documents) {
     const d = docs.get(pinned.document_id);
     if (!d) { errors.push(`document ${pinned.document_id} (${pinned.filename}) is not in the snapshot`); continue; }
@@ -277,10 +285,14 @@ export function sampleCandidates(candidates: AnchorCandidate[], target: number):
   return picked.sort((a, b) => order.get(a)! - order.get(b)!);
 }
 
+/** Pins for every document of a snapshot: the exact package every model reads. */
+export function pinDocuments(snapshot: PackageSnapshot): GoldFile['documents'] {
+  return snapshot.documents.map((d) => ({ document_id: d.document_id, filename: d.filename, sha256: sha256(d.text), chars: d.text.length }));
+}
+
 /** A DRAFT gold file from a snapshot: sampled candidates, guessed categories, unreviewed. */
 export function draftGold(snapshot: PackageSnapshot, docsToRead: SnapshotDocument[], target: number, built: string): GoldFile {
   const sample = sampleCandidates(findAnchorCandidates(docsToRead), target);
-  const used = new Set(sample.map((c) => c.document_id));
   return {
     notice_id: snapshot.notice_id,
     solicitation_number: snapshot.solicitation_number,
@@ -294,9 +306,7 @@ export function draftGold(snapshot: PackageSnapshot, docsToRead: SnapshotDocumen
       'a real bidder obligation, corrects each category, then sets reviewed_by.',
     reviewed_by: null,
     reviewed_at: null,
-    documents: snapshot.documents
-      .filter((d) => used.has(d.document_id))
-      .map((d) => ({ document_id: d.document_id, filename: d.filename, sha256: sha256(d.text), chars: d.text.length })),
+    documents: pinDocuments(snapshot),
     anchors: sample.map((c, i) => ({
       id: `A${String(i + 1).padStart(2, '0')}`,
       document_id: c.document_id,
