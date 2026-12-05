@@ -6,13 +6,23 @@
  * stays consistent with src/lib/proposal/no-past-performance.ts (FAR 15.305(a)(2)(iii): key personnel
  * with relevant experience).
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
+import { createRoot, type Root } from 'react-dom/client';
 import { GALLERY_ITEMS, GALLERY_STARTERS } from '@/lib/mcp/gallery';
 import { GALLERY_PROMPTS } from '@/lib/mcp/gallery-prompts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+// Unmount every root a test mounted, so no React work or timer runs after jsdom is torn down
+// ("window is not defined" as an unhandled error under parallel load).
+const mounted: Root[] = [];
+const track = (r: Root) => { mounted.push(r); return r; };
+afterEach(async () => {
+  const roots = mounted.splice(0);
+  await act(async () => { for (const r of roots) r.unmount(); });
+  document.body.innerHTML = '';
+});
 
 const ID = 'resume-capability-statement';
 
@@ -57,7 +67,7 @@ describe('/mcp/gallery (call site): the card opens with its line and prompt', ()
     const el = document.createElement('div');
     document.body.appendChild(el);
     await act(async () => {
-      createRoot(el).render(<Gallery items={GALLERY_ITEMS} />);
+      track(createRoot(el)).render(<Gallery items={GALLERY_ITEMS} />);
     });
     await act(async () => {});
     await act(async () => {});
