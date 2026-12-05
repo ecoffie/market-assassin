@@ -5,8 +5,20 @@
  *   deterministic — pure code over committed gold cases; runs in CI and blocks merges.
  *   db            — read-only against the live database (.env.local); local sessions only.
  *   model         — calls a model (a preview chat route or a provider); costs money; nightly / on demand, k-of-n.
+ *   http          — read-only HTTP checks against a deployment (--base); no model, no writes; on demand and post-deploy.
  */
-export type SuiteKind = 'deterministic' | 'db' | 'model';
+export type SuiteKind = 'deterministic' | 'db' | 'model' | 'http';
+
+/**
+ * The subset a suite allows in post-deploy mode (`--post-deploy --base <production>`, gap G1). Only cases that write
+ * nothing and spend nothing belong here: production is never a test bed. `writes: false` is a declaration the
+ * harness requires, so a suite cannot opt in by accident.
+ */
+export interface PostDeploySubset {
+  cases: string[];
+  writes: false;
+  note?: string;
+}
 
 export interface EvalCase {
   id: string;
@@ -62,6 +74,8 @@ export interface Suite<C extends EvalCase = EvalCase> {
   runCase(c: C, ctx: SuiteContext): Promise<CaseOutcome>;
   /** Runs per case for k-of-n (model suites default to 3: a case passes only if every run passes). */
   defaultRuns?: number;
+  /** Cases allowed in post-deploy mode against production. Absent = the suite never runs post-deploy. */
+  postDeploy?: PostDeploySubset;
 }
 
 /** One case's aggregate over its runs. */

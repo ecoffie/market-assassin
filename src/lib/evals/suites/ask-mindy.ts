@@ -31,6 +31,7 @@ import { costOf } from '@/lib/llm/usage-cost';
 import { normalizeUsage } from '@/lib/llm/usage-normalize';
 import type { CaseOutcome, EvalCase, Suite, SuiteContext } from '../types';
 import { checkTrajectory, type TrajectoryExpect } from '../trajectory';
+import { allowedEvalHost as allowedHost } from '../hosts';
 
 export interface AskMindyCase extends EvalCase {
   set: 'r10' | 'comp' | 'bench' | 'traj';
@@ -42,12 +43,10 @@ export interface AskMindyCase extends EvalCase {
   parent?: string;
 }
 
-/** Which hosts a model suite may drive: previews and local dev only (never production). */
+/** Which hosts a model suite may drive: previews and local dev only. Ask Mindy writes chat sessions and spends tokens,
+ * so it declares no post-deploy subset and production is always refused here. */
 export function allowedEvalHost(host: string): boolean {
-  try {
-    const u = new URL(host);
-    return u.hostname === 'localhost' || u.hostname === '127.0.0.1' || (u.protocol === 'https:' && u.hostname.endsWith('.vercel.app'));
-  } catch { return false; }
+  return allowedHost(host, { postDeploy: false });
 }
 
 export function loadAskMindyCases(root = process.cwd()): AskMindyCase[] {
