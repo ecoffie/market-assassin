@@ -43,7 +43,7 @@ function builder() {
   const qs: Query = { selectCols: '', head: false, counted: false, eq: {}, neq: {}, pinnedFilter: null, orders: [], limit: null, update: null };
   state.queries.push(qs);
   const q: Record<string, unknown> = {};
-  q.select = (cols: string, opts?: { head?: boolean; count?: string }) => { qs.selectCols = cols; qs.head = !!opts?.head; qs.counted = !!opts?.count; return q; };
+  q.select = (cols: string, opts?: { head?: boolean; count?: string }) => { qs.selectCols = cols; qs.head = !!opts?.head; qs.counted = opts?.count === 'exact'; return q; };
   q.update = (values: Record<string, unknown>) => { qs.update = values; return q; };
   q.eq = (k: string, v: unknown) => { qs.eq[k] = v; return q; };
   q.neq = (k: string, v: unknown) => { qs.neq[k] = v; return q; };
@@ -210,6 +210,7 @@ describe('chat-sessions PATCH: pin / unpin', () => {
     expect(state.updates).toEqual([]);
     const countQ = state.queries.find((q) => q.counted)!;
     expect(countQ.head).toBe(false); // a HEAD error has no body (see the mock)
+    expect(countQ.limit).toBe(1);    // tiny body; count:'exact' is still the full total
     expect(countQ.eq).toEqual({ user_email: ME });
     expect(countQ.pinnedFilter).toBe('not-null');
   });
