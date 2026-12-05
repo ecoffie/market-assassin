@@ -528,6 +528,10 @@ export async function POST(request: NextRequest) {
     // sub-agency AFTER the DoDAAC rename above, plus the office code. If the rename resolved a different
     // office than the snapshot was issued for, the key differs and all four are NULL. Client-supplied
     // amounts are ignored.
+    // KNOWN SAFE-FAIL (Codex round 7, logged not fixed): when the DoDAAC directory returns a different
+    // DISPLAY name for the same code (a rename/refresh), the inserted office_name no longer matches the
+    // snapshot's row key, so the snapshot is rejected and the four fields save NULL (incumbents dropped).
+    // It never saves a wrong value; spendFieldsFromSnapshot logs the 'wrong_row' rejection.
     ...spendFieldsFromSnapshot(body.target_snapshot, {
       email: email.toLowerCase(),
       rowKey: targetRowKey({

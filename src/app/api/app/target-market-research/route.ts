@@ -52,7 +52,7 @@ import {
   getPainPointsByNaics,
 } from '@/lib/agency-hierarchy/pain-points-linker';
 import { getAgencySourcedIntelligence } from '@/lib/strategic-intel/sourced-pain-points';
-import { matchedPrimesForRow, type MatchedPrime } from '@/lib/target-list/prime-match';
+import { matchedPrimesForRow, agencyIdentity, type MatchedPrime } from '@/lib/target-list/prime-match';
 import { snapshotForRow } from '@/lib/target-list/target-snapshot';
 import { getEnhancedAgencyInfo, getAllCommands } from '@/lib/utils/command-info';
 import { keywordCoverage, CoverageDeadlineError, KeywordCoverageNotEstablishedError, deriveCoverageKeywords, buildSearchKeywords, buildMarketFilter, marketFilterToUsaspending } from '@/lib/market/keyword-coverage';
@@ -566,7 +566,9 @@ export async function POST(request: NextRequest) {
     // sv20 = tier totals are keyed on the category row's identity (name + code + parent), not the display
     // name alone; two entries for one key that disagree on identity are ambiguous (null). Rollups are
     // tracked under their bare agency name again, as before sv18.
-    const SPEND_SCHEMA_VERSION = 'sv20';
+    // sv21 = a sub-agency rollup's saved total requires the category entry's parent to agree with the
+    // row's parent (a same-named sub-agency under another department is not this buyer).
+    const SPEND_SCHEMA_VERSION = 'sv21';
     // Stable cache token. KEYWORD searches key on the normalized phrase — the
     // derived NAICS coverage set can drift run-to-run (keywordCoverage re-queries
     // live), so keying on it would miss every repeat and recompute different
@@ -768,6 +770,9 @@ export async function POST(request: NextRequest) {
     const subagencyTierByKey = new Map<string, number | null>();
     const departmentTierByKey = new Map<string, number | null>();
     const tierIdentityByKey = new Map<string, string>();
+    // The first (identity-consistent) entry per tier slot, so a saved total can be checked against the
+    // row's own parent before it is trusted (see tierEntryMatchesRow).
+    const tierEntryByKey = new Map<string, CategoryRowIdentity>();
     // Authoritative sub-agency roster (name + true total) from spending_by_category.
     // This is the COMPLETE, deterministic list of buyers in this market — used below
     // to anchor the agency rows so the chart/table can't be missing a real buyer just
@@ -882,7 +887,7 @@ export async function POST(request: NextRequest) {
                 (r.name || '').trim(), (r.code || '').trim(),
                 (r.agency_abbreviation || r.agency_slug || r.agency_name || '').trim(),
               ]);
-              if (!tierMap.has(k)) { tierMap.set(k, r.amount); tierIdentityByKey.set(slot, identity); }
+              if (!tierMap.has(k)) { tierMap.set(k, r.amount); tierIdentityByKey.set(slot, identity); tierEntryByKey.set(slot, r); }
               else if (tierIdentityByKey.get(slot) !== identity) tierMap.set(k, null); // ambiguous buyer
               else if (tierMap.get(k) !== r.amount) tierMap.set(k, null); // same buyer, conflicting totals
             }
@@ -1370,11 +1375,18 @@ export async function POST(request: NextRequest) {
       // distinct sub-agency) reads the awarding_agency total; a sub-agency rollup reads only the
       // awarding_subagency total. Absent or ambiguous → null (never the other tier's number).
       const isDepartmentRollup = !a.subAgency || a.subAgency === a.parentAgency;
+      // A sub-agency entry is trusted only if its parent agrees with this row's parent: a same-named
+      // sub-agency under a DIFFERENT department (the right buyer fell outside the 100-row page) must not
+      // be signed as this row's total. No parent on the entry while the row has one → unsure → null.
+      // Codes are NOT compared: find-agencies and spending_by_category use different code systems.
+      const subKey = normalizeAgencyKey(a.subAgency || '');
       const tierTotal = !isRollupRow
         ? null
         : isDepartmentRollup
           ? (departmentTierByKey.get(normalizeAgencyKey(a.parentAgency || a.subAgency || a.name || '')) ?? null)
-          : (subagencyTierByKey.get(normalizeAgencyKey(a.subAgency || '')) ?? null);
+          : (tierEntryMatchesRow(tierEntryByKey.get(`awarding_subagency|${subKey}`), a.parentAgency)
+            ? (subagencyTierByKey.get(subKey) ?? null)
+            : null);
       const totalSpendingBasis: TotalSpendingBasis = !isRollupRow
         ? 'office_sampled'
         : (tierTotal !== null ? 'agency_category' : 'agency_sampled');
@@ -1563,8 +1575,8 @@ export async function POST(request: NextRequest) {
         location: '',
         setAsideSpending,
         totalSpending: amount,
-        // A roster row IS an awarding_subagency entry: its saved total is that tier's own (null when
-        // two distinct names collapsed onto this key).
+        // A roster row IS an awarding_subagency entry (no parent of its own to disagree with): its saved
+        // total is that tier's own (null when two distinct buyers collapsed onto this key).
         totalSpendingBasis: subagencyTierByKey.get(key) != null ? 'agency_category' : 'agency_sampled',
         savedTotalSpending: subagencyTierByKey.get(key) ?? null,
         totalSpendingWindow: MARKET_SPEND_WINDOW_LABEL,
@@ -1818,4 +1830,20 @@ function withTargetSnapshots(rows: TargetMarketResearchRow[], email: string | nu
     const snap = snapshotForRow(r, { email, scopeLabel: scope?.label ?? null, now });
     return { ...r, target_snapshot: snap.token, snapshot_has_total: snap.hasTotal, spend_scope_label: scope?.label ?? null };
   });
+}
+
+/**
+ * Whether a sub-agency category entry may stand for a row whose parent department is `rowParent`.
+ * The entry's parent comes from agency_name, else agency_slug, else agency_abbreviation (resolved through
+ * the same identity/alias table the incumbents use). Conservative: a conflicting parent → false; an entry
+ * with no parent field while the row has a parent → false (unsure); a row with no parent → true.
+ */
+function tierEntryMatchesRow(entry: CategoryRowIdentity | undefined, rowParent: string | undefined): boolean {
+  if (!entry) return false;
+  const rowKey = agencyIdentity(rowParent || '');
+  if (!rowKey) return true;
+  const entryKey = agencyIdentity(entry.agency_name || '')
+    || agencyIdentity((entry.agency_slug || '').replace(/-/g, ' '))
+    || agencyIdentity(entry.agency_abbreviation || '');
+  return !!entryKey && entryKey === rowKey;
 }

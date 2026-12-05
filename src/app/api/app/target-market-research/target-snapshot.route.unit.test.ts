@@ -178,7 +178,7 @@ describe('saved totals read only the row’s own tier (Codex round 4)', () => {
   const DEPT = [{ name: 'Department of Energy', amount: 50e6 }];
 
   it('a sub-agency rollup saves the sub-agency amount, never its department’s', async () => {
-    stubFresh([subRow], [{ name: 'Energy', amount: 2e6 }], DEPT);
+    stubFresh([subRow], [{ name: 'Energy', amount: 2e6, agency_name: 'Department of Energy' } as never], DEPT);
     const json = await call();
     const row = json.agencies.find((a: { id: string }) => a.id === 'energy-sub');
     expect(row.totalSpendingBasis).toBe('agency_category');
@@ -230,5 +230,31 @@ describe('tier entries are keyed on identity, not the display name alone (Codex 
     ], [{ name: 'Department of Energy', amount: 50e6 }]);
     const row = (await call()).agencies.find((a: { id: string }) => a.id === 'energy-sub');
     expect(row.savedTotalSpending).toBe(2e6);
+  });
+});
+
+describe('a lone same-named entry must belong to the row’s parent (Codex round 7)', () => {
+  const subRow = {
+    id: 'energy-sub', name: 'Energy', contractingOffice: 'Energy', subAgency: 'Energy', parentAgency: 'Department of Energy',
+    officeId: 'EN', setAsideSpending: 1e6, totalSpending: 2e6, contractCount: 3,
+  };
+  const DEPT = [{ name: 'Department of Energy', amount: 50e6 }];
+  const savedFor = async (roster: Array<Record<string, unknown>>) => {
+    stubFresh([subRow], roster as never, DEPT);
+    return (await call()).agencies.find((a: { id: string }) => a.id === 'energy-sub');
+  };
+
+  it('a single same-named entry under a DIFFERENT parent → NULL (not this buyer)', async () => {
+    const row = await savedFor([{ name: 'Energy', amount: 7e6, agency_name: 'Department of the Interior' }]);
+    expect(row.savedTotalSpending).toBeNull();
+    expect(row.snapshot_has_total).toBe(false);
+  });
+  it('parent given only as slug or abbreviation is resolved; a conflicting one → NULL', async () => {
+    expect((await savedFor([{ name: 'Energy', amount: 2e6, agency_slug: 'department-of-energy' }])).savedTotalSpending).toBe(2e6);
+    expect((await savedFor([{ name: 'Energy', amount: 2e6, agency_abbreviation: 'DOE' }])).savedTotalSpending).toBe(2e6);
+    expect((await savedFor([{ name: 'Energy', amount: 2e6, agency_abbreviation: 'DHS' }])).savedTotalSpending).toBeNull();
+  });
+  it('an entry with no parent field while the row has one → NULL (unsure)', async () => {
+    expect((await savedFor([{ name: 'Energy', amount: 2e6 }])).savedTotalSpending).toBeNull();
   });
 });

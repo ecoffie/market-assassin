@@ -4167,6 +4167,8 @@ interface AgencyTableRow {
   snapshot_has_total?: boolean;
   /** Server: what this response's category totals were measured for (e.g. 'NAICS 484230'). */
   spend_scope_label?: string | null;
+  /** Server: how totalSpending was measured (only 'agency_category' is a complete total). */
+  totalSpendingBasis?: 'office_sampled' | 'agency_category' | 'agency_sampled' | null;
 }
 
 // Sort lenses surfaced to the user. Slimmed May 23, 2026 per Eric:
@@ -6616,8 +6618,16 @@ export function displayTotalSpending(row: { totalSpending?: number | null; saved
  * assuming NAICS, and promises "saved if you track it" only when the row's signed snapshot actually
  * carries that total (snapshot_has_total, set by the server).
  */
-export function totalSpendingHint(row: { spend_scope_label?: string | null; snapshot_has_total?: boolean }): string {
+export function totalSpendingHint(row: {
+  spend_scope_label?: string | null;
+  snapshot_has_total?: boolean;
+  totalSpendingBasis?: 'office_sampled' | 'agency_category' | 'agency_sampled' | null;
+}): string {
   const scope = row.spend_scope_label ? row.spend_scope_label : 'this market';
-  const base = `All contracts in ${scope} (no set-aside filter)`;
+  // Only an authoritative rollup (spending_by_category) is "all contracts". An office's figure and a
+  // rollup with no category match are built from the award SAMPLE (capped, possibly the set-aside pass).
+  const base = row.totalSpendingBasis === 'agency_category'
+    ? `All contracts in ${scope} (no set-aside filter)`
+    : `Sampled from awards in ${scope}, not a complete total`;
   return row.snapshot_has_total ? `${base}. This is the total saved if you track it.` : base;
 }
