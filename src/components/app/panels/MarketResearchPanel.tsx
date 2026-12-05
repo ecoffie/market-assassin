@@ -20,6 +20,7 @@ import { NaicsAutocompleteInput } from '../../codes/NaicsAutocompleteInput';
 import StartTrackingModal, { type TriageAgencyCard } from './triage/StartTrackingModal';
 import { EntryAccessibilityCard } from './EntryAccessibilityCard';
 import { buildSaveResearchProfilePayload } from './market-research-profile-payload';
+import { compareTopSpendingDesc, pickTopSpending, smallBusinessMix, type SmallBusinessMix } from './market-research-top-spending';
 import type { Agency, SimplifiedAcquisitionReport } from '@/types/federal-market-assassin';
 import { formatMindyCurrency, formatReportedAmount } from '@/lib/mindy/formatters';
 import { getProductVendorHint } from '@/lib/lookup-intent';
@@ -735,6 +736,9 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
   // Authoritative "Relevant spending" from spending_by_category (department total)
   // + the window label, so the headline figure reconciles with the table/leaderboards.
   const [tmrRelevantSpending, setTmrRelevantSpending] = useState<number | null>(null);
+  // Evidence the chart rows are the WHOLE set-aside market: not row-limited (Free)
+  // and the set-aside category pass was complete. Without it the mix is a subset.
+  const [tmrSetAsideFullCoverage, setTmrSetAsideFullCoverage] = useState(false);
   const [spendWindowLabel, setSpendWindowLabel] = useState<string | null>(null);
   // Agencies the user STARRED in the agency table. When non-empty, the
   // reports (pain points / OSBP / buyers / needs) generate for THESE
@@ -1459,6 +1463,7 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
           setBootstrapRows((data.agencies || []) as AgencyTableRow[]);
           setMarketCoverage(data.keyword_coverage || null);   // #59 — the coverage lesson
           setTmrRelevantSpending(typeof data.relevant_spending === 'number' ? data.relevant_spending : null);
+          setTmrSetAsideFullCoverage(data.set_aside_complete === true && !data.free_tier_limited);
           setSpendWindowLabel(data.spend_window_label || null);
         }
       })
@@ -1834,23 +1839,39 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
   // e.g. $14.5M) — producing "13935% of $14.5M" (Jul 8). Fix: derive the base
   // (sum of setAsideSpending over the exact rows the numerator uses) here, and
   // feed THAT to the donut as the total. Guarantees 0 ≤ share ≤ 100%.
-  const sbShareForRow = (row: typeof chartRows[number]) =>
+  // null = no SBA Goaling match (unknown share), not 0%.
+  const sbShareForRow = (row: typeof chartRows[number]): number | null =>
     parentSbShareMap[row.parentAgency] ??
     parentSbShareMap[row.subAgency] ??
     parentSbShareMap[row.name] ??
-    0;
+    null;
   const hasSbShareData = Object.keys(parentSbShareMap).length > 0;
-  const chartSatTotal = chartRows.length > 0 && hasSbShareData
-    ? chartRows.reduce((sum, row) => sum + (row.setAsideSpending || 0) * sbShareForRow(row), 0)
+  // Set-aside $ can be null (not established) on office rows. Sum the weighted
+  // amount AND its denominator over the SAME measured rows, and carry whether that
+  // is the whole row set, a subset, or nothing at all (smallBusinessMix).
+  const chartSbMix = chartRows.length > 0 && hasSbShareData
+    ? smallBusinessMix(chartRows, sbShareForRow, { fullCoverage: tmrSetAsideFullCoverage })
+    : null;
+  const chartSatTotal = chartSbMix
+    ? chartSbMix.weighted
     : chartRows.length > 0
-      ? chartRows.reduce((sum, row) => sum + (row.satSpending || 0), 0)
+      // coveredByRollup offices are a subset of their sub-agency's rollup row:
+      // sum the rollup OR its offices, never both.
+      ? chartRows.reduce((sum, row) => (row.coveredByRollup ? sum : sum + (row.satSpending || 0)), 0)
       : 0;
   // Matching denominator: total spend over the SAME rows (only when we applied the
   // SB-share weighting above). Falls back to the authoritative market total so the
   // donut still renders sanely before SBA data lands.
-  const chartSatBase = chartRows.length > 0 && hasSbShareData
-    ? chartRows.reduce((sum, row) => sum + (row.setAsideSpending || 0), 0)
-    : 0;
+  const chartSatBase = chartSbMix ? chartSbMix.base : 0;
+  // The narrative may only cite a MARKET-WIDE small-business figure: a subset or an
+  // unavailable mix is withheld (0 = omitted by market-narrative) rather than
+  // substituted with SAT spending from the report.
+  const narrativeSatTotal = chartSbMix
+    ? (chartSbMix.status === 'complete' ? chartSbMix.weighted : 0)
+    : (chartSatTotal || reportData?.simplifiedAcquisition?.summary?.totalSATSpending || 0);
+  const narrativeSatBase = chartSbMix
+    ? (chartSbMix.status === 'complete' ? chartSbMix.base || undefined : undefined)
+    : (chartSatBase || undefined);
   const painSummary = reportData?.agencyPainPoints?.summary;
   const primeSummary = reportData?.primeContractor?.summary;
   const vehicleSummary = reportData?.idvContracts?.summary;
@@ -2455,11 +2476,12 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
             <section className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               <SetAsideMixChart
                 buyers={chartBuyers}
-                satTotal={chartSatTotal || (reportData?.simplifiedAcquisition?.summary?.totalSATSpending) || 0}
-                // Denominator must match the satTotal row set — use chartSatBase
-                // (sum of the same rows' spend) so the share is a true 0–100%.
-                // Only fall back to the market total when the SB weighting didn't run.
-                totalSpend={chartSatBase || chartTotalSpending || buyerSummary?.totalSpending || 0}
+                // Once the SB weighting runs (chartSbMix), numerator and denominator
+                // both come from the same measured rows — no fallback to SAT spend or
+                // the market total, which would mix sources.
+                satTotal={chartSbMix ? chartSbMix.weighted : (chartSatTotal || (reportData?.simplifiedAcquisition?.summary?.totalSATSpending) || 0)}
+                totalSpend={chartSbMix ? chartSbMix.base : (chartSatBase || chartTotalSpending || buyerSummary?.totalSpending || 0)}
+                mix={chartSbMix}
               />
             </section>
           )}
@@ -2538,11 +2560,11 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
             naicsCode={formData.naicsCode}
             businessType={formData.businessType}
             totalSpending={chartTotalSpending || buyerSummary?.totalSpending || 0}
-            satTotal={chartSatTotal || reportData?.simplifiedAcquisition?.summary?.totalSATSpending || 0}
+            satTotal={narrativeSatTotal}
             // Base for the small-business SHARE % — the same row set as satTotal
             // (see chartSatBase). Keeps the % ≤ 100 even though the headline
             // "tracked spend" sentence still uses the market total above.
-            satBase={chartSatBase || undefined}
+            satBase={narrativeSatBase}
             agencyCount={chartBuyers.length}
             topAgencies={chartBuyers}
             topPrimes={reportData?.primeContractor?.suggestedPrimes || []}
@@ -3184,16 +3206,31 @@ function SetAsideMixChart({
   buyers,
   satTotal,
   totalSpend,
+  mix,
 }: {
   buyers: BuyerLike[];
   satTotal: number;  // now: small-business dollars (weighted)
   totalSpend: number;
+  // Present once the SB weighting ran: says whether the figure is market-wide,
+  // a subset of rows, or unavailable (no row has an established set-aside $).
+  mix?: SmallBusinessMix | null;
 }) {
   const fallbackTotal = useMemo(
     () => (buyers || []).reduce((sum, b) => sum + (b.spending || 0), 0),
     [buyers]
   );
-  const total = totalSpend || fallbackTotal;
+  // With a mix, the denominator is the measured rows' base — never the buyer sum.
+  const total = mix ? totalSpend : (totalSpend || fallbackTotal);
+
+  if (mix && (mix.status === 'unavailable' || mix.base <= 0)) {
+    return (
+      <ChartShell title="Small Business Mix" subtitle="% of NAICS spend going to small businesses">
+        <div className="flex items-center justify-center h-full text-xs text-faint text-center px-4">
+          Unavailable: set-aside spend isn&apos;t established for {mix.status === 'unavailable' ? 'any of these agencies' : 'enough of these agencies'} yet.
+        </div>
+      </ChartShell>
+    );
+  }
   const nonSb = Math.max(0, total - satTotal);
 
   if (total === 0) {
@@ -3256,7 +3293,15 @@ function SetAsideMixChart({
     <ChartShell
       title="Small Business Mix"
       subtitle="% of NAICS spend going to small businesses (SBA Goaling FY23)"
-      footer={footerMessage}
+      footer={mix?.status === 'subset' ? (
+        <>
+          {footerMessage}
+          <p className="text-[11px] text-amber-300/80">
+            Subset: measured over {mix.measuredRows} of {mix.totalRows} agencies with an
+            established set-aside $, not the whole market.
+          </p>
+        </>
+      ) : footerMessage}
     >
       <ResponsiveContainer width="100%" height="100%">
         <PieChart>
@@ -4010,12 +4055,15 @@ interface AgencyTableRow {
   parentAgency: string;
   officeId: string;
   location: string;
-  setAsideSpending: number;
+  // null = not established for this row (office rows have no authoritative
+  // per-office set-aside source). Renders "—", never $0.
+  setAsideSpending: number | null;
   totalSpending: number;          // All contracts (no set-aside filter)
   contractCount: number;
   satSpending: number;
   satContractCount: number;
-  metric_top_spending: number;
+  // null = set-aside not established (NAICS search, office row). Never rank/show as $0.
+  metric_top_spending: number | null;
   metric_top_total: number;       // For "Top Total $" sort lens
   metric_contracts: number;
   metric_easy_entry: number;
@@ -4025,6 +4073,7 @@ interface AgencyTableRow {
   upcomingEventCount: number;
   satRatio: number;
   isSubAgency: boolean;
+  coveredByRollup?: boolean;      // office row whose sub-agency also has a rollup row
   // Triage decision intel added 2026-05-25 (v1 card upgrade)
   avgBidders?: number | null;     // Avg # offers per contract; null when no data
   uniqueVendorCount?: number;     // Distinct primes who won at this office
@@ -4086,7 +4135,9 @@ function isDodAgency(row: AgencyTableRow): boolean {
   return DOD_AGENCY_PATTERNS.some(p => haystack.includes(p));
 }
 
-function formatRowCurrency(amount: number): string {
+function formatRowCurrency(amount: number | null | undefined): string {
+  // Unknown is not zero (Bug Prevention Rule #11).
+  if (amount === null || amount === undefined || !Number.isFinite(amount)) return '—';
   if (amount >= 1_000_000_000) return `$${(amount / 1_000_000_000).toFixed(1)}B`;
   if (amount >= 1_000_000) return `$${(amount / 1_000_000).toFixed(1)}M`;
   if (amount >= 1_000) return `$${(amount / 1_000).toFixed(0)}K`;
@@ -4546,7 +4597,7 @@ function AgencyTable({
         copy.sort((a, b) => b.metric_top_total - a.metric_top_total);
         break;
       case 'top_spending':
-        copy.sort((a, b) => b.metric_top_spending - a.metric_top_spending);
+        copy.sort(compareTopSpendingDesc);
         break;
       case 'civilian_first':
         // Civilians first, then DOD. Within each group, sort by
@@ -4557,7 +4608,7 @@ function AgencyTable({
           const aDod = isDodAgency(a) ? 1 : 0;
           const bDod = isDodAgency(b) ? 1 : 0;
           if (aDod !== bDod) return aDod - bDod;  // civilians (0) come before DOD (1)
-          return b.metric_top_spending - a.metric_top_spending;
+          return compareTopSpendingDesc(a, b);
         });
         break;
       case 'easy_entry':
@@ -4699,15 +4750,19 @@ function AgencyTable({
   const quickPicks = useMemo(() => {
     const pickBy = (lens: SortLens, mode: 'high' | 'low' = 'high'): AgencyTableRow | undefined => {
       if (rows.length === 0) return undefined;
+      // Set-aside lenses: only rows with MEASURED, positive spend can win. Unknown
+      // (null) is excluded rather than ranked as $0, and when nothing has measured
+      // spend there is no winner (the card shows "—"). Keyword searches carry the
+      // keyword-grounded TOTAL in metric_top_spending, so they still rank on total.
+      if (lens === 'top_spending') return pickTopSpending(rows);
+      // civilian_first: top civilian agency; DoD only when no civilian has spend.
+      if (lens === 'civilian_first') {
+        return pickTopSpending(rows, (r) => !isDodAgency(r)) ?? pickTopSpending(rows);
+      }
       const copy = [...rows];
       const metric = (r: AgencyTableRow): number => {
         switch (lens) {
           case 'top_total':      return r.metric_top_total;
-          case 'top_spending':   return r.metric_top_spending;
-          // civilian_first ranks DOD lower by giving them a
-          // negative spend signal — quick-pick still picks the
-          // top civilian agency.
-          case 'civilian_first': return isDodAgency(r) ? -1 : r.metric_top_spending;
           // easy_entry now sorts by SBA Goaling SB% per parent agency.
           // metric_easy_entry on the row is the legacy SAT-based score,
           // which is still useful as a tie-breaker but no longer the
@@ -4716,6 +4771,7 @@ function AgencyTable({
           // main table sort uses sbShareFor() instead.
           case 'easy_entry':     return r.metric_easy_entry;
           case 'contracts':      return r.metric_contracts;
+          default:               return r.metric_top_total;
         }
       };
       copy.sort((a, b) => mode === 'high' ? metric(b) - metric(a) : metric(a) - metric(b));
@@ -4852,7 +4908,11 @@ function AgencyTable({
           title="BIGGEST SPENDER"
           winner={quickPicks.biggest_spender}
           metricLabel="Spend"
-          metricValue={quickPicks.biggest_spender ? formatRowCurrency(quickPicks.biggest_spender.metric_top_spending) : '—'}
+          metricValue={quickPicks.biggest_spender
+            ? formatRowCurrency(quickPick.biggest_spender === 'top_total'
+              ? quickPicks.biggest_spender.metric_top_total
+              : quickPicks.biggest_spender.metric_top_spending)
+            : '—'}
           selectedLens={quickPick.biggest_spender}
           onLensChange={(lens) => setQuickPick(prev => ({ ...prev, biggest_spender: lens }))}
           rule="Highest tracked spending in your NAICS"
@@ -4993,7 +5053,7 @@ function AgencyTable({
                 <th className="text-right px-4 py-2 font-medium">Contracts</th>
                 <th
                   className="text-right px-4 py-2 font-medium"
-                  title="% of this agency's FY23 contracting that went to small businesses. Source: SBA Small Business Goaling Report."
+                  title="% of the PARENT DEPARTMENT's FY23 contracting that went to small businesses (department-level, not this office). Source: SBA Small Business Goaling Report."
                 >% SB</th>
                 <th className="text-right px-4 py-2 font-medium">Open Opps</th>
                 <th className="text-right px-4 py-2 font-medium">Events</th>
@@ -5408,7 +5468,9 @@ function AgencyDrawer({
               label="Set-Aside Spending"
               value={formatRowCurrency(row.setAsideSpending)}
               tone="emerald"
-              hint="Filtered to contracts matching your business type"
+              hint={row.setAsideSpending === null
+                ? 'Not established for this office — set-aside $ is measured at the agency level'
+                : 'Filtered to contracts matching your business type'}
             />
             <DrawerStat
               label="Total Contracts"

@@ -44,7 +44,7 @@ export interface TriageAgencyCard {
   officeId?: string;
   location?: string;
   totalSpending?: number;
-  setAsideSpending?: number;
+  setAsideSpending?: number | null;
   contractCount?: number;
   satRatio?: number;
   satContractCount?: number;
@@ -77,7 +77,7 @@ export function triageCardTitle(card: TriageAgencyCard): string {
     .find(Boolean) || 'Unnamed office';
 }
 
-function formatMoney(n: number | undefined): string {
+function formatMoney(n: number | null | undefined): string {
   if (!n || n <= 0) return '—';
   if (n >= 1_000_000_000) return `$${(n / 1_000_000_000).toFixed(1)}B`;
   if (n >= 1_000_000) return `$${(n / 1_000_000).toFixed(1)}M`;
@@ -135,7 +135,7 @@ export default function StartTrackingModal({
           track_payload: action === 'track' ? {
             office_code: current.officeId || null,
             location: current.location || null,
-            set_aside_spending: current.setAsideSpending || 0,
+            set_aside_spending: current.setAsideSpending ?? null, // null = not established; never send a fabricated 0
             contract_count: current.contractCount || 0,
             sat_ratio: current.satRatio || 0,
             pain_point_count: current.painPointCount || 0,

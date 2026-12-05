@@ -66,6 +66,7 @@ import { dodaacCodesForAgency } from '@/lib/gov-contacts/dodaac-directory';
 import { normalizeAgencyKey } from '@/lib/gov-contacts/agency-key';
 import { observeProGateIdentity } from '@/lib/auth-observability';
 import { shadowEntitlement } from '@/lib/entitlements/shadow';
+import { parseCategoryPass, resolveTmrSetAside } from '@/lib/market/tmr-set-aside';
 
 const FREE_TIER_ROW_LIMIT = 10;
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -242,7 +243,8 @@ interface TargetMarketResearchRow {
   location: string;
 
   // USASpending money signals
-  setAsideSpending: number;
+  /** null = not established for this row (render "—", never $0). */
+  setAsideSpending: number | null;
   totalSpending: number;           // ALL contracts (no set-aside filter)
   contractCount: number;
   satSpending: number;
@@ -250,7 +252,8 @@ interface TargetMarketResearchRow {
 
   // Pre-computed sort metrics. Each is a number 0..∞ so the UI
   // can just sort DESC on whichever the user picked.
-  metric_top_spending: number;     // = setAsideSpending
+  /** = setAsideSpending for NAICS searches (null = not established); keyword-grounded total for keyword searches. */
+  metric_top_spending: number | null;
   metric_top_total: number;        // = totalSpending — surfaces market giants like USACE
   metric_contracts: number;        // = contractCount
   metric_easy_entry: number;       // satContractCount / max(contractCount,1)
@@ -278,6 +281,8 @@ interface TargetMarketResearchRow {
   osbp: { name?: string; director?: string; email?: string; phone?: string; address?: string } | null;  // Small Business office (stable command directory)
   isSubAgency: boolean;
   satRatio: number;                // 0..1, for the "Easy Entry" badge
+  /** Office row whose sub-agency ALSO has a rollup row here. Sum one or the other, never both. */
+  coveredByRollup?: boolean;
 }
 
 interface FindAgenciesPayload {
@@ -500,7 +505,11 @@ export async function POST(request: NextRequest) {
     // stored ranking_mode=naics for those phrases must recompute.
     // sv10 = Phase 0 window/question labels on keyword_coverage (1-FY description
     // match ≠ MARKET_SPEND_WINDOW 3-FY market size).
-    const SPEND_SCHEMA_VERSION = 'sv10';
+    // sv11 = Set-Aside $ is now null ("—") where it was never established instead of
+    // a fabricated $0. Every office row had been zeroed (veteranStatus "Not
+    // Applicable" was read as a specific set-aside); sv10 rows carry those zeros, and
+    // the Free view (first 10 rows = DoD/Army offices) showed $0 on every row.
+    const SPEND_SCHEMA_VERSION = 'sv11';
     // Stable cache token. KEYWORD searches key on the normalized phrase — the
     // derived NAICS coverage set can drift run-to-run (keywordCoverage re-queries
     // live), so keying on it would miss every repeat and recompute different
@@ -571,6 +580,7 @@ export async function POST(request: NextRequest) {
             sat_summary: cacheRow.sat_summary,
             // #59 lesson banner survives the cache hit (persisted on write below).
             keyword_coverage: cacheRow.source_versions?.keyword_coverage || null,
+            set_aside_complete: cacheRow.source_versions?.set_aside_complete === true,
             cached: true,
             cache_age_ms: age,
             free_tier_limited: isFree && rows.length > FREE_TIER_ROW_LIMIT,
@@ -696,6 +706,15 @@ export async function POST(request: NextRequest) {
     // normalizeAgencyKey(name).
     const setAsideCatByKey: Record<string, number> = {};
     const satCatByKey: Record<string, number> = {};
+    // Whether the set-aside category pass actually ran + succeeded, and whether its
+    // response was complete (fewer rows than the page limit). Without these, a
+    // failed or truncated pass was indistinguishable from "this agency has $0
+    // set-aside" — see resolveTmrSetAside (unknown is never zero).
+    let setAsidePassEstablished = false;
+    let setAsidePassComplete = false;
+    // A set-aside pass was REQUESTED (this business type / veteran status maps to
+    // codes). If it was requested and did not establish, the result is not cached.
+    let setAsidePassRequested = false;
     // Authoritative market total from spending_by_category at the DEPARTMENT level
     // (awarding_agency). Departments don't overlap, so summing them gives the true
     // market size WITHOUT the double-count you'd get summing sampled award rows.
@@ -790,6 +809,7 @@ export async function POST(request: NextRequest) {
         ];
         const extraPasses: Array<{ key: 'setAside' | 'sat'; filters: Record<string, unknown> }> = [];
         if (setAsideTypeCodes.length > 0) {
+          setAsidePassRequested = true;
           extraPasses.push({ key: 'setAside', filters: { ...catFilterBase, set_aside_type_codes: setAsideTypeCodes } });
         }
         extraPasses.push({
@@ -805,14 +825,21 @@ export async function POST(request: NextRequest) {
               body: JSON.stringify({ category: 'awarding_subagency', filters, subawards: false, limit: 100, page: 1 }),
             });
             if (!res.ok) return;
-            const json = await res.json();
-            const results = (json.results || []) as Array<{ name: string; amount: number }>;
+            // A 200 with missing/null/malformed `results` is NOT a pass: parse
+            // first, and only mark the set-aside pass established (and possibly
+            // complete) AFTER every row has been folded in without throwing.
+            const parsed = parseCategoryPass(await res.json(), 100);
+            if (!parsed) return;
             const target = key === 'setAside' ? setAsideCatByKey : satCatByKey;
-            for (const r of results) {
-              const k = normalizeAgencyKey(r.name || '');
-              if (k) target[k] = Math.max(target[k] || 0, r.amount || 0);
+            for (const r of parsed.results) {
+              const k = normalizeAgencyKey(r.name);
+              if (k) target[k] = Math.max(target[k] ?? r.amount, r.amount);
             }
-          } catch { /* best-effort; column falls back to 0 */ }
+            if (key === 'setAside') {
+              setAsidePassEstablished = true;
+              setAsidePassComplete = parsed.complete;
+            }
+          } catch { /* best-effort; set-aside column becomes unknown (null), never 0 */ }
         }));
       }
     } catch (catErr) {
@@ -1079,21 +1106,14 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // A SPECIFIC socioeconomic/veteran set-aside was requested (not the general
-    // "Small Business" default). This matters for the Set-Aside $ column below:
-    // find-agencies BROADENS the award set when a narrow set-aside returns too few
-    // agencies (relaxes to all-SB, then to no-set-aside — see find-agencies
-    // ~L813-852), so a.setAsideSpending on that pass is NOT the requested set-aside
-    // figure — it's the broadened total (WOSB read $4.2B at CMS when true WOSB is
-    // <$120M nationwide). USASpending's per-award 'Set-Aside Type' field is
-    // unreliable (comes back blank even on filtered queries), so we can't re-filter
-    // the sample client-side. The ONLY trustworthy set-aside $ for a specific type
-    // is the authoritative spending_by_category set-aside pass (setAsideCatByKey),
-    // which filters server-side by the codes. So for a specific set-aside we use
-    // that figure and 0 when the category pass has no entry — never the broadened
-    // find-agencies fallback. (Bug found by verify:data harness, Jul 9 2026.)
-    const isSpecificSetAside =
-      effectiveBusinessType !== 'Small Business' || Boolean((veteranStatus || '').trim());
+    // (Removed `isSpecificSetAside`, 2026-12-05.) It tested Boolean(veteranStatus),
+    // and the panel's default veteranStatus is the truthy string "Not Applicable",
+    // so EVERY general Small Business search was treated as a specific set-aside and
+    // every office row's Set-Aside $ was forced to 0. The broadened-sample concern it
+    // guarded (find-agencies relaxing the set-aside filter — WOSB reading $4.2B at
+    // CMS, Jul 9) now applies to ALL office rows, so resolveTmrSetAside never uses
+    // the find-agencies sampled figure at all: office rows are null (not
+    // established), rollup rows use only the authoritative category pass.
 
     // Preload shared sourced intelligence counts (living GAO first, legacy fallback).
     // One read per unique lookup key — not a per-row query inside the map.
@@ -1119,6 +1139,9 @@ export async function POST(request: NextRequest) {
 
     // Build the merged research rows. Each row gets all 4 sort
     // metrics pre-computed so the UI can sort without re-fetching.
+    // Office-level rows (Set-Aside $ not established). Tracked by identity so the
+    // roster builder below can tell an office from a rollup without re-deriving it.
+    const officeLevelRows = new WeakSet<TargetMarketResearchRow>();
     const rows: TargetMarketResearchRow[] = findAgencies.map((a) => {
       const lookupKey = a.subAgency || a.parentAgency || a.name;
       const painPointCount = painCountByKey.get(lookupKey || '') ?? 0;
@@ -1236,11 +1259,21 @@ export async function POST(request: NextRequest) {
       // "Small Business" default the sampled fallback is fine (it wasn't broadened
       // past small-business). This is what fixes WOSB reading ~$13.6B when the true
       // figure is <$120M.
-      const setAsideFallback = isSpecificSetAside ? 0 : (a.setAsideSpending || 0);
-      const resolvedSetAside = Math.min(
+      //
+      // 2026-12-05: the sampled fallback is gone for every row. An office row has no
+      // authoritative per-office set-aside source (FPDS rows carry unfiltered
+      // obligations, static-expanded commands are a weighted split, sampled rows may
+      // be broadened) so it is NULL = "—", not $0. See resolveTmrSetAside.
+      const resolvedSetAside = resolveTmrSetAside({
+        isOfficeLevel,
         totalSpending,
-        (!isOfficeLevel && accurateSetAside > 0) ? accurateSetAside : setAsideFallback,
-      );
+        categorySetAside: accurateSetAside,
+        passEstablished: setAsidePassEstablished,
+        passComplete: setAsidePassComplete,
+        // A findAgencies row's key may be a department name that never appears as an
+        // awarding_subagency key, so its absence there proves nothing.
+        keyIsCategoryKey: false,
+      });
       // Keyword searches: ONLY USAspending category totals for this keyword — never
       // the NAICS-sample setAsideSpending (Eric: DOE $2B / NASA $6B on Set-Aside lens
       // while real keyword "excel" has DoD ~$380M, DOE ~$20M per spending_by_category).
@@ -1248,7 +1281,7 @@ export async function POST(request: NextRequest) {
         ? accurateTotal
         : (accurateTotal > 0 ? accurateTotal : totalSpending);
 
-      return {
+      const row: TargetMarketResearchRow = {
         id: a.id,
         name: a.name,
         contractingOffice: a.contractingOffice || a.name,
@@ -1264,7 +1297,10 @@ export async function POST(request: NextRequest) {
         satContractCount: a.satContractCount || 0,
 
         // Pre-computed sort metrics. Higher is better for all of them.
-        metric_top_spending: keywordGrounded ? accurateTotal : (a.setAsideSpending || 0),
+        // Set-Aside lens sort = the resolved set-aside (null = unknown; the client sorts it
+        // last and never crowns it Biggest Spender), never the
+        // find-agencies sample (unfiltered FPDS obligations on DoD office rows).
+        metric_top_spending: keywordGrounded ? accurateTotal : resolvedSetAside,
         metric_top_total,
         metric_contracts: a.contractCount || 0,
         // Easy Entry score combines SAT ratio (% of contracts under
@@ -1314,6 +1350,8 @@ export async function POST(request: NextRequest) {
         isSubAgency: !!a.subAgency && a.subAgency !== a.parentAgency,
         satRatio,
       };
+      if (isOfficeLevel) officeLevelRows.add(row);
+      return row;
     });
 
     // ---- Roster anchoring (Eric, Jun 26 2026) ----
@@ -1328,8 +1366,15 @@ export async function POST(request: NextRequest) {
     // its value; only genuinely-missing buyers get a new row. Award-sample-only
     // fields (contractCount, set-aside split, SAT, bidders) stay 0/null — honest:
     // we have the true spend but didn't sample this buyer's individual awards.
+    // Only a ROLLUP row represents its sub-agency. An office row's Set-Aside $ is
+    // null (not established; see resolveTmrSetAside), so if an office "stood in"
+    // for its sub-agency, the measured sub-agency aggregate would vanish from the
+    // Set-Aside ranking and a smaller buyer would win Biggest Spender (Codex,
+    // 2026-12-05). The aggregate becomes its own `cat:` row instead; it is never
+    // assigned to the office.
     const representedKeys = new Set<string>();
     for (const r of rows) {
+      if (officeLevelRows.has(r)) continue;
       for (const cand of [r.subAgency, r.parentAgency, r.name]) {
         const k = normalizeAgencyKey(cand || '');
         if (k) representedKeys.add(k);
@@ -1370,7 +1415,14 @@ export async function POST(request: NextRequest) {
         : (sb ? { name: sb.name, email: sb.email, phone: sb.phone, address: sb.address } : null);
 
       // Authoritative dollar columns from the extra category passes (deterministic).
-      const setAsideSpending = setAsideCatByKey[key] || 0;
+      const setAsideSpending = resolveTmrSetAside({
+        isOfficeLevel: false,
+        totalSpending: amount,
+        categorySetAside: setAsideCatByKey[key],
+        passEstablished: setAsidePassEstablished,
+        passComplete: setAsidePassComplete,
+        keyIsCategoryKey: true, // `key` IS an awarding_subagency key
+      });
       const satSpending = satCatByKey[key] || 0;
       // Dollar-based SAT ratio (sample-free): share of this buyer's spend that's
       // under the SAT threshold. Stands in for the count-based ratio the sampled
@@ -1412,6 +1464,15 @@ export async function POST(request: NextRequest) {
         isSubAgency: true,
         satRatio,
       });
+    }
+
+    // An office whose sub-agency now has a rollup row describes a subset of the same
+    // awards. Flag it so any client-side SUM (e.g. the SAT-spend fallback) uses the
+    // rollup or its offices, never both.
+    for (const r of rows) {
+      if (officeLevelRows.has(r) && representedKeys.has(normalizeAgencyKey(r.subAgency || ''))) {
+        r.coveredByRollup = true;
+      }
     }
 
     // Default sort: top total $ (matches UI default lens + FPDS leaderboards).
@@ -1505,8 +1566,14 @@ export async function POST(request: NextRequest) {
     // silently-wrong "Relevant spending" figure for 24h. Skip the write so the next
     // request recomputes when USASpending is healthy again. The user still gets this
     // response (flagged partial); we just don't persist the bad number.
+    // Same for a requested set-aside pass that did not establish: every Set-Aside $
+    // would be unknown, and caching it would freeze that for 24h.
+    const setAsideUnestablished = setAsidePassRequested && !setAsidePassEstablished;
+    const setAsideComplete = setAsidePassEstablished && setAsidePassComplete;
     if (spendingIsPartial) {
       console.warn('[target-market-research] skipping cache write — result is partial (degraded headline)');
+    } else if (setAsideUnestablished) {
+      console.warn('[target-market-research] skipping cache write — set-aside pass did not establish');
     } else try {
       await supabase
         .from('agency_target_data_cache')
@@ -1531,6 +1598,7 @@ export async function POST(request: NextRequest) {
             relevant_spending: relevantSpending,
             // #59 coverage payload so keyword searches keep their lesson banner on a hit.
             keyword_coverage: keywordCoveragePayload,
+            set_aside_complete: setAsideComplete,
           },
         }, { onConflict: 'naics_code,psc_code,business_type,veteran_status' });
     } catch (cacheWriteErr) {
@@ -1540,6 +1608,9 @@ export async function POST(request: NextRequest) {
     const sliced = isFree ? rows.slice(0, FREE_TIER_ROW_LIMIT) : rows;
 
     return NextResponse.json({
+      // The set-aside category pass ran, validated, and was not truncated — the
+      // only evidence the client may treat a set-aside mix as market-wide.
+      set_aside_complete: setAsideComplete,
       success: true,
       agencies: sliced,
       total_count: rows.length,
