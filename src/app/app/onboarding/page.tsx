@@ -13,6 +13,17 @@ import { MindyLogo } from '@/components/mindy/MindyLogo';
 import { getSupabase } from '@/lib/supabase/client';
 import { useAppTracker } from '@/components/app/track';
 import { getMIApiHeaders, authedFetch } from '@/components/app/authHeaders';
+
+// Every request on this page sets up the SIGNED-IN account. Coach Mode's
+// x-active-workspace must never redirect a read or write to a client (Codex
+// review of #3010): it split one completion across two accounts.
+const accountFetch = (url: string, email: string, init: RequestInit = {}) =>
+  authedFetch(url, email, init, { accountScoped: true });
+const accountHeaders = (email?: string | null, init?: HeadersInit) => {
+  const h = getMIApiHeaders(email, init);
+  h.delete('x-active-workspace');
+  return h;
+};
 import { sanitizeKeywords } from '@/lib/market/keyword-sanitize';
 import { NaicsAutocompleteInput } from '@/components/codes/NaicsAutocompleteInput';
 import { NaicsCodeRoles } from '@/components/app/NaicsCodeRoles';
@@ -431,7 +442,7 @@ export default function OnboardingPage() {
       try {
         const res = await fetch(
           `/api/alerts/preferences?email=${encodeURIComponent(userEmail)}`,
-          { headers: getMIApiHeaders(userEmail, token ? { Authorization: `Bearer ${token}` } : undefined) }
+          { headers: accountHeaders(userEmail, token ? { Authorization: `Bearer ${token}` } : undefined) }
         );
         if (res.ok) {
           const data = await res.json();
@@ -472,11 +483,7 @@ export default function OnboardingPage() {
   // the profile route honors it — so a coach with a client still active would
   // write this wizard onto the CLIENT's settings row. Strip it here (Codex
   // review of #3010, 2026-12-05).
-  const accountSaveHeaders = (init: HeadersInit) => {
-    const h = getMIApiHeaders(email, init);
-    h.delete('x-active-workspace');
-    return h;
-  };
+  const accountSaveHeaders = (init: HeadersInit) => accountHeaders(email, init);
 
   // Mint + store the MI auth token before leaving onboarding. OAuth users arrive
   // here with a Supabase session but NO MI token; without this they land in the
@@ -543,7 +550,7 @@ export default function OnboardingPage() {
     if (text.length < 4) { setError('Tell us what you do + where (e.g. "janitorial in Florida").'); return; }
     setAutoLoading(true); setError(''); setOverview(null); setScanPhase('scanning');
     try {
-      const res = await authedFetch('/api/app/profile-from-text', email, {
+      const res = await accountFetch('/api/app/profile-from-text', email, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
         body: JSON.stringify({ email, text }),
@@ -572,7 +579,7 @@ export default function OnboardingPage() {
       const companyNaics = (profile?.naics || []).filter((c: string) => /^\d{2,6}$/.test(c));
       if (companyNaics.length) qs.set('naics', companyNaics.join(','));
       if (email) qs.set('email', email);
-      const r = await fetch(`/api/market-overview?${qs.toString()}`, { headers: getMIApiHeaders() });
+      const r = await fetch(`/api/market-overview?${qs.toString()}`, { headers: accountHeaders() });
       const j = await r.json();
       if (j?.success) setOverview(j);
     } catch { /* reveal degrades gracefully */ }
@@ -622,7 +629,7 @@ export default function OnboardingPage() {
     setAutoLoading(true); setError(''); setOverview(null); setScanPhase('scanning');
     try {
       // Preview pull (identity + past performance + AI-drafted capabilities).
-      const res = await authedFetch(`/api/app/vault/prefill?uei=${encodeURIComponent(uei)}&email=${encodeURIComponent(email)}`, email, {
+      const res = await accountFetch(`/api/app/vault/prefill?uei=${encodeURIComponent(uei)}&email=${encodeURIComponent(email)}`, email, {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
       const d = await res.json();
@@ -703,7 +710,7 @@ export default function OnboardingPage() {
       let ueiKeywords: string[] = [];
       if (autoProfile.uei && autoProfile.prefillIdentity) {
         try {
-          const vRes = await authedFetch('/api/app/vault/prefill', email, {
+          const vRes = await accountFetch('/api/app/vault/prefill', email, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
             body: JSON.stringify({
@@ -829,7 +836,7 @@ export default function OnboardingPage() {
     let cancelled = false;
     (async () => {
       try {
-        const res = await authedFetch(
+        const res = await accountFetch(
           `/api/app/keyword-coverage?keyword=${encodeURIComponent(phrase)}&have=${encodeURIComponent(have.join(','))}`,
           email,
           { headers: { Authorization: `Bearer ${accessToken}` } },
@@ -859,7 +866,7 @@ export default function OnboardingPage() {
     let cancelled = false;
     (async () => {
       try {
-        const res = await authedFetch(
+        const res = await accountFetch(
           `/api/app/naics-vocabulary?codes=${encodeURIComponent(codes.join(','))}`,
           email,
           { headers: { Authorization: `Bearer ${accessToken}` } },
@@ -916,7 +923,7 @@ export default function OnboardingPage() {
     if (!phrase) { setEditingIndustry(false); return; }
     setAutoLoading(true);
     try {
-      const res = await authedFetch('/api/app/profile-from-text', email, {
+      const res = await accountFetch('/api/app/profile-from-text', email, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
         body: JSON.stringify({ email, text: phrase }),
