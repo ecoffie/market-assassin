@@ -171,6 +171,12 @@ describe('INT-004 — too little data is UNKNOWN, not a failure', () => {
     expect(h).toMatchObject({ unknown: true, healthy: true, sampled: 21, unclassifiable: 379 });
     expect(h.detail).toMatch(/^UNKNOWN: feature-usage: only 21 classifiable row\(s\) \(need 50\)/);
   });
+  it('zero classifiable rows is UNKNOWN too (never reported as a pass)', () => {
+    const h = checkClassifier('feature-usage', Array.from({ length: 400 }, () => ''), { a: ['alerts'] });
+    expect(h).toMatchObject({ unknown: true, sampled: 0, unclassifiable: 400 });
+    expect(h.detail).toMatch(/coverage unknown/);
+  });
+
   it('a full sample still fails a stale taxonomy (the original incident stays caught)', () => {
     const h = checkClassifier('feature-usage', Array.from({ length: 60 }, () => '/app'), { a: ['market-assassin'] });
     expect(h).toMatchObject({ unknown: false, healthy: false, matched: 0 });
