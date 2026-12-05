@@ -51,6 +51,8 @@ Then Release Bay re-reads the head and checks, merges SHA-guarded, waits for pro
 - One merger at a time. Max posts on the channel PR when a train starts and when its deploy is verified; Release Bay does not merge during that window. This is a convention with no lock, so both sides must keep to it. Merges are spaced one production build apart.
 - A PR is HIGH unless it is clearly LOW or MEDIUM. A reviewer-declared higher tier wins.
 
+**`scripts/release/merge-batch.ts` is the rule-15 per-PR path, not self-merge.** It merges PRs Eric OK'd one by one, as `N:SHA:TIER` with `--eric-ok N:SHA` per PR (echoed in the report and log), one production build apart, SHA-guarded. The tier is the higher of the declared tier and `classifyRisk()` on the changed files. A batch of more than one PR that contains a HIGH is refused before any merge, so HIGH still runs one at a time. LOW/MEDIUM needs one independent APPROVED review (Reviewer A, Reviewer B or Release Bay) at that SHA; HIGH needs Reviewer A and Reviewer B. It does not read `train.ts` approval records and is never a substitute for the self-merge train below.
+
 ## Self-merge (LOW and MEDIUM)
 
 "Agents merge low and medium" means the train merges them with no Eric step. It does **not** mean the author runs the

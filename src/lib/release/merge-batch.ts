@@ -1,21 +1,38 @@
 /**
  * SHA-guarded sequential merge (Eric, 2026-12-05: "yes build the local setup").
  *
- * The release controller (Release Bay) hands over an explicit, already-approved list of PR:SHA pairs. For each pair,
- * in order:
+ * This is the RULE 15 PER-PR PATH: Eric's word on each PR at each SHA, recorded by the operator as `--eric-ok N:SHA`.
+ * It is NOT the LOW/MEDIUM self-merge path: that runs only through `scripts/release/train.ts --approved-by reviewer`
+ * with its approval records (CLAUDE.md, docs/agents/release-trains.md).
+ *
+ * Before anything merges, every pair's tier is the HIGHER of the reviewer-declared tier (`N:SHA:TIER`) and
+ * `classifyRisk()` over the PR's changed files. HIGH releases one at a time, never on a train: a batch of more than one
+ * pair that contains a HIGH PR is refused whole, before any merge.
+ *
+ * Then, for each pair, in order:
  *   1. wait until main's Vercel production build is `success` (merges are spaced one production build apart);
  *   2. gate the PR at that exact head: open, not draft, no auto-merge armed, head.sha == the given SHA,
  *      mergeable_state `clean`, and the newest non-skipped `verify` run completed with `success`;
- *   3. merge with `sha=<given SHA>` and `merge_method=merge` (GitHub refuses if the head moved in between).
+ *   3. require the approvals at that exact SHA (`## Independent review (…)` comments, latest per reviewer, the PR
+ *      author's own label ignored) plus the operator's `--eric-ok N:SHA`:
+ *      LOW/MEDIUM → at least one of Reviewer A, Reviewer B, Release Bay APPROVED;
+ *      HIGH → Reviewer A AND Reviewer B APPROVED;
+ *   4. merge with `sha=<given SHA>` and `merge_method=merge` (GitHub refuses if the head moved in between).
  * A PR that fails a gate is SKIPPED with the reason; the batch continues. GitHub's "stacked PRs" 403 is reported as
- * "merge in the GitHub UI" and the batch continues. Any other merge error STOPS the batch (nothing after it merges).
- * After the last merge it waits for the final main build and checks getmindy.ai answers 200.
+ * "merge in the GitHub UI" (at the same SHA, with the same approvals) and the batch continues. Any other merge error
+ * STOPS the batch (nothing after it merges). After the last merge it waits for the final main build and checks
+ * getmindy.ai answers 200.
  *
- * This decides nothing about approval: it only executes pairs the controller already approved (rule 15). It never
- * touches vercel, env vars, flags or migrations. Dry run unless `go` is set. CLI: scripts/release/merge-batch.ts.
+ * Every session acts on GitHub as ONE account, so neither the comments nor `--eric-ok` PROVE who approved: they are
+ * records, and skipping them becomes a deliberate, logged act. It never touches vercel, env vars, flags or migrations.
+ * Dry run unless `go` is set. CLI: scripts/release/merge-batch.ts.
  */
+import { classifyRisk, type ChangedFile, type RiskTier } from './risk-tier';
 
-export interface BatchPair { number: number; sha: string }
+export type ReviewerLabel = 'Reviewer A' | 'Reviewer B' | 'Release Bay';
+export interface ReviewComment { body: string; createdAt: string }
+
+export interface BatchPair { number: number; sha: string; tier: RiskTier }
 
 export interface PrState {
   number: number;
@@ -26,6 +43,8 @@ export interface PrState {
   /** GitHub `mergeable_state`: clean | dirty | blocked | behind | unstable | unknown | has_hooks | draft */
   mergeableState: string;
   autoMergeArmed: boolean;
+  /** The PR's authoring session when it is one of the reviewer labels (its own approvals never count). */
+  authorLabel?: ReviewerLabel | null;
 }
 
 export type VerifyState = 'success' | 'failure' | 'pending' | 'missing';
@@ -43,6 +62,9 @@ export interface MergeBatchDeps {
   /** The Vercel production status of main's current head commit. */
   mainDeploy(): Promise<{ sha: string; state: 'success' | 'pending' | 'failure' | 'missing' }>;
   merge(n: number, sha: string): Promise<MergeResult>;
+  changedFiles(n: number): Promise<ChangedFile[]>;
+  /** The PR's issue comments (reviews are posted as `## Independent review (…)` comments). */
+  reviews(n: number): Promise<ReviewComment[]>;
   siteStatus(): Promise<number | 'error'>;
   sleep(ms: number): Promise<void>;
   log(line: string): void;
@@ -55,6 +77,8 @@ export interface MergeBatchOptions {
   pollMs?: number;
   /** How many times to re-read a PR whose mergeable_state is still `unknown` (GitHub computes it lazily). */
   unknownRetries?: number;
+  /** `N:SHA` attestations that Eric OK'd that PR at that exact SHA (rule 15). Echoed into the report and the log. */
+  ericOk?: string[];
 }
 
 export type ItemOutcome =
@@ -64,32 +88,81 @@ export type ItemOutcome =
   | { number: number; sha: string; outcome: 'merge-in-ui' }
   | { number: number; sha: string; outcome: 'not-reached' };
 
+export interface TierLine { declared: RiskTier; paths: RiskTier; effective: RiskTier; reasons: string[] }
+
 export interface BatchReport {
   dryRun: boolean;
   items: ItemOutcome[];
   stopped: string | null;
+  tiers: Record<number, TierLine>;
+  /** The operator's `--eric-ok` attestations, echoed verbatim. */
+  ericOk: string[];
   /** null when no merge happened (dry run, or every item skipped). */
   final: { deploy: 'success' | 'failure' | 'timeout'; site: number | 'error' | 'not-checked' } | null;
 }
 
 const FULL_SHA = /^[0-9a-f]{40}$/;
 
-/** Parse `N:SHA` arguments. Only full 40-character SHAs: a merge is pinned to an exact head. */
+/** Parse `N:SHA:TIER` arguments (the train's grammar). Only full 40-character SHAs: a merge is pinned to an exact head. */
 export function parsePairs(args: string[]): BatchPair[] {
   const out: BatchPair[] = [];
   const seen = new Set<number>();
   for (const a of args) {
-    const m = /^#?(\d+):([0-9a-fA-F]+)$/.exec(a.trim());
-    if (!m) throw new Error(`not a PR:SHA pair: ${a}`);
+    const m = /^#?(\d+):([0-9a-fA-F]+):(LOW|MEDIUM|HIGH)$/i.exec(a.trim());
+    if (!m) throw new Error(`not a PR:SHA:TIER triple (TIER = the reviewer-declared LOW, MEDIUM or HIGH): ${a}`);
     const number = Number(m[1]);
     const sha = m[2]!.toLowerCase();
     if (!FULL_SHA.test(sha)) throw new Error(`#${number}: the SHA must be the full 40 characters (got ${sha.length})`);
     if (seen.has(number)) throw new Error(`#${number} is listed twice`);
     seen.add(number);
-    out.push({ number, sha });
+    out.push({ number, sha, tier: m[3]!.toUpperCase() as RiskTier });
   }
-  if (!out.length) throw new Error('no PR:SHA pairs given');
+  if (!out.length) throw new Error('no PR:SHA:TIER triples given');
   return out;
+}
+
+/** Parse `--eric-ok N:SHA` values. Full SHAs only, so an OK can never cover a different head. */
+export function parseEricOk(values: string[]): string[] {
+  return values.map((v) => {
+    const m = /^#?(\d+):([0-9a-fA-F]+)$/.exec(v.trim());
+    if (!m || !FULL_SHA.test(m[2]!.toLowerCase())) throw new Error(`--eric-ok must be N:<full 40-char SHA>: ${v}`);
+    return `${Number(m[1])}:${m[2]!.toLowerCase()}`;
+  });
+}
+
+const RANK: Record<RiskTier, number> = { LOW: 0, MEDIUM: 1, HIGH: 2 };
+const higher = (a: RiskTier, b: RiskTier): RiskTier => (RANK[a] >= RANK[b] ? a : b);
+
+/** One `## Independent review (Reviewer A|Reviewer B|Release Bay)` comment: who, at which head, which verdict. */
+export function parseReview(body: string): { reviewer: ReviewerLabel; head: string | null; approved: boolean; verdict: string } | null {
+  const who = /^##\s*Independent review\s*\((Reviewer A|Reviewer B|Release Bay)\)/m.exec(body);
+  if (!who) return null;
+  const head = /\*\*Head:\*\*\s*`?([0-9a-fA-F]{7,40})`?/.exec(body)?.[1]?.toLowerCase() ?? null;
+  const verdict = (/(?:\*\*Verdict:\*\*|^#{1,4}\s*Verdict:)\s*\**\s*([A-Za-z][A-Za-z ]*)/m.exec(body)?.[1] ?? '').trim().toUpperCase();
+  return { reviewer: who[1] as ReviewerLabel, head, approved: verdict.startsWith('APPROVED'), verdict };
+}
+
+/** Reviewers whose LATEST review at exactly `sha` is APPROVED. A review at any other head, or a short head, never counts. */
+export function approvedAt(comments: ReviewComment[], sha: string, authorLabel: ReviewerLabel | null = null): Set<ReviewerLabel> {
+  const latest = new Map<ReviewerLabel, boolean>();
+  for (const c of [...comments].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))) {
+    const r = parseReview(c.body);
+    if (!r || r.head !== sha.toLowerCase() || r.reviewer === authorLabel) continue;
+    latest.set(r.reviewer, r.approved);
+  }
+  return new Set([...latest].filter(([, ok]) => ok).map(([who]) => who));
+}
+
+/** Rule 15 at one head: Eric's attested OK, plus one independent APPROVED (LOW/MEDIUM) or Reviewer A AND B (HIGH). Pure. */
+export function approvalGate(pair: BatchPair, tier: RiskTier, approved: Set<ReviewerLabel>, ericOk: string[]): Gate {
+  if (!ericOk.includes(`${pair.number}:${pair.sha}`)) return { ok: false, reason: `no --eric-ok ${pair.number}:${pair.sha} (rule 15: Eric's OK on this PR at this SHA)` };
+  if (tier === 'HIGH') {
+    const missing = (['Reviewer A', 'Reviewer B'] as const).filter((r) => !approved.has(r));
+    if (missing.length) return { ok: false, reason: `HIGH needs Reviewer A and Reviewer B APPROVED at ${pair.sha.slice(0, 9)}; missing: ${missing.join(', ')}` };
+    return { ok: true };
+  }
+  if (!approved.size) return { ok: false, reason: `${tier} needs an independent APPROVED (Reviewer A, Reviewer B or Release Bay) at ${pair.sha.slice(0, 9)}` };
+  return { ok: true };
 }
 
 /** The merge gate for one PR at one pinned head. Pure. */
@@ -127,8 +200,22 @@ async function waitForMainDeploy(deps: MergeBatchDeps, opts: Required<Pick<Merge
 
 export async function runMergeBatch(pairs: BatchPair[], deps: MergeBatchDeps, options: MergeBatchOptions): Promise<BatchReport> {
   const opts = { deployTimeoutMs: 25 * 60_000, pollMs: 20_000, unknownRetries: 3, ...options };
-  const report: BatchReport = { dryRun: !opts.go, items: [], stopped: null, final: null };
+  const ericOk = opts.ericOk ?? [];
+  const report: BatchReport = { dryRun: !opts.go, items: [], stopped: null, tiers: {}, ericOk, final: null };
   let lastMerge: string | null = null;
+
+  // 0. tiers, before anything merges: the higher of the declared tier and the changed paths.
+  for (const pair of pairs) {
+    const risk = classifyRisk(await deps.changedFiles(pair.number));
+    report.tiers[pair.number] = { declared: pair.tier, paths: risk.tier, effective: higher(pair.tier, risk.tier), reasons: risk.reasons };
+  }
+  const high = pairs.filter((p) => report.tiers[p.number]!.effective === 'HIGH');
+  if (pairs.length > 1 && high.length) {
+    report.stopped = `HIGH releases one at a time, never in a batch: ${high.map((p) => `#${p.number}`).join(', ')} ${high.length > 1 ? 'are' : 'is'} HIGH. Run each HIGH PR on its own; nothing was merged`;
+    deps.log(report.stopped);
+    for (const p of pairs) report.items.push({ number: p.number, sha: p.sha, outcome: 'not-reached' });
+    return report;
+  }
 
   for (let i = 0; i < pairs.length; i++) {
     const pair = pairs[i]!;
@@ -136,7 +223,7 @@ export async function runMergeBatch(pairs: BatchPair[], deps: MergeBatchDeps, op
     const deploy = await waitForMainDeploy(deps, opts, lastMerge);
     if (deploy !== 'success') {
       report.stopped = `main's Vercel build is ${deploy === 'timeout' ? 'still not ready' : 'failing'}; stopped before #${pair.number}`;
-      for (const rest of pairs.slice(i)) report.items.push({ ...rest, outcome: 'not-reached' });
+      for (const rest of pairs.slice(i)) report.items.push({ number: rest.number, sha: rest.sha, outcome: 'not-reached' });
       break;
     }
 
@@ -146,31 +233,34 @@ export async function runMergeBatch(pairs: BatchPair[], deps: MergeBatchDeps, op
       await deps.sleep(3_000);
       pr = await deps.getPr(pair.number);
     }
-    const gate = gatePr(pair, pr, await deps.verify(pair.sha));
+    let gate = gatePr(pair, pr, await deps.verify(pair.sha));
+    const tier = report.tiers[pair.number]!.effective;
+    if (gate.ok) gate = approvalGate(pair, tier, approvedAt(await deps.reviews(pair.number), pair.sha, pr.authorLabel ?? null), ericOk);
     if (!gate.ok) {
       deps.log(`#${pair.number} SKIP: ${gate.reason}`);
-      report.items.push({ ...pair, outcome: 'skipped', reason: gate.reason });
+      report.items.push({ number: pair.number, sha: pair.sha, outcome: 'skipped', reason: gate.reason });
       continue;
     }
     if (!opts.go) {
       deps.log(`#${pair.number} would merge at ${pair.sha.slice(0, 9)} (dry run)`);
-      report.items.push({ ...pair, outcome: 'would-merge' });
+      report.items.push({ number: pair.number, sha: pair.sha, outcome: 'would-merge' });
       continue;
     }
 
     // 3. merge, pinned to the SHA.
+    deps.log(`#${pair.number} [${tier}]: Eric's OK attested by the operator (--eric-ok ${pair.number}:${pair.sha})`);
     const res = await deps.merge(pair.number, pair.sha);
     if (res.kind === 'merged') {
       deps.log(`#${pair.number} merged → ${res.mergeSha.slice(0, 9)}`);
-      report.items.push({ ...pair, outcome: 'merged', mergeSha: res.mergeSha });
+      report.items.push({ number: pair.number, sha: pair.sha, outcome: 'merged', mergeSha: res.mergeSha });
       lastMerge = res.mergeSha;
     } else if (res.kind === 'stacked') {
-      deps.log(`#${pair.number}: merge in the GitHub UI (the API refuses stacked PRs)`);
-      report.items.push({ ...pair, outcome: 'merge-in-ui' });
+      deps.log(`#${pair.number}: merge in the GitHub UI (the API refuses stacked PRs), at exactly ${pair.sha} and only with the approvals and Eric's OK checked above; the UI skips this tool's gates`);
+      report.items.push({ number: pair.number, sha: pair.sha, outcome: 'merge-in-ui' });
     } else {
       report.stopped = `#${pair.number} merge failed: ${res.message}`;
-      report.items.push({ ...pair, outcome: 'skipped', reason: `merge failed: ${res.message}` });
-      for (const rest of pairs.slice(i + 1)) report.items.push({ ...rest, outcome: 'not-reached' });
+      report.items.push({ number: pair.number, sha: pair.sha, outcome: 'skipped', reason: `merge failed: ${res.message}` });
+      for (const rest of pairs.slice(i + 1)) report.items.push({ number: rest.number, sha: rest.sha, outcome: 'not-reached' });
       break;
     }
   }
