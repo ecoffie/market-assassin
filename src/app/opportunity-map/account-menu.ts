@@ -195,7 +195,7 @@ export const ACCOUNT_MENU_JS = '<script>'
   + 'function tokEmail(){try{var raw=tok()||"";var parts=raw.split(".");var j=null;if(parts.length>=2){try{j=b64json(parts[0]);}catch(e0){j=null;}if(!(j&&j.email)&&parts.length>=3){try{j=b64json(parts[1]);}catch(e1){j=null;}}if(j&&j.email)return String(j.email).toLowerCase();}}catch(e){}try{var b=localStorage.getItem("mi_beta_email")||localStorage.getItem("briefings_access_email");return b?b.toLowerCase().trim():"";}catch(e2){return "";}}'
   // Expired session = signed out FOR DISPLAY. Tokens carry exp (30d, two-factor-session.ts) and
   // every destination rejects a dead one, so painting initials from a merely-PRESENT token told
-  // the user "you're signed in" while the click behind it said "sign in" (Joseph Boyd, 2026-10-25).
+  // the user "you're signed in" while the click behind it said "sign in" (a customer report, 2026-10-25).
   // Decode only — the signature is the server's business. Undecodable → let /me decide.
   + 'function tokExpired(s){try{var p=b64json(String(s||"").split(".")[0]);return !!(p&&p.exp&&Number(p.exp)<Date.now());}catch(e){return false;}}'
   + 'var wrap=document.getElementById("mindyAcct");if(!wrap)return;'

@@ -8,8 +8,13 @@ const st = vi.hoisted(() => ({
   inbox: 'ok' as 'ok' | 'reject' | 'throw',
   receipt: 'ok' as 'ok' | 'reject' | 'throw',
   sends: [] as Array<{ to: string; emailType?: string; subject: string }>,
+  kv: new Map<string, unknown>(),
+  kvDown: false,
 }));
 
+vi.mock('@vercel/kv', () => ({
+  kv: { set: async (k: string, v: unknown) => { if (st.kvDown) throw new Error('kv down'); st.kv.set(k, v); return 'OK'; } },
+}));
 vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: async () => ({ allowed: st.allowed }), getClientIP: () => '203.0.113.1' }));
 vi.mock('@/lib/slack/post-message', () => ({ postSlackMessage: async () => (st.slackOk ? { ok: true } : { ok: false, error: 'down' }) }));
 vi.mock('@/lib/send-email', () => ({
@@ -89,5 +94,22 @@ describe('POST /api/support', () => {
     expect(await a.json()).toEqual({ success: true, message: 'Sent' });
     st.receipt = 'reject';
     expect((await post()).status).toBe(200);
+  });
+
+  it('records the reporter for the request id, so a support reply can only go to them', async () => {
+    st.kv.clear(); st.kvDown = false; st.slackOk = true; st.inbox = 'ok'; st.receipt = 'ok'; st.sends.length = 0;
+    const res = await post();
+    expect(res.status).toBe(200);
+    const [[key, val]] = [...st.kv.entries()];
+    expect(key).toMatch(/^support-request:[0-9a-f-]{36}$/);
+    expect(JSON.parse(String(val))).toMatchObject({ email: 'jane@acme.com' });
+  });
+
+  it('a KV failure while recording the reporter does not fail the request', async () => {
+    st.kv.clear(); st.kvDown = true; st.slackOk = true; st.inbox = 'ok'; st.receipt = 'ok'; st.sends.length = 0;
+    const res = await post();
+    expect(res.status).toBe(200);
+    expect(receipts()).toHaveLength(1);
+    st.kvDown = false;
   });
 });
