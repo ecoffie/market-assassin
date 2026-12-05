@@ -11,21 +11,29 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 type Row = { event_type: string; status?: string | null; error_type?: string | null; step?: string | null; created_at: string };
 let readResult: { data: Row[] | null; error: { message: string } | null } = { data: [], error: null };
+let funnelResult: { data: Row[] | null; error: { message: string } | null } = { data: [], error: null };
+const orderCalls: Record<string, string[]> = {};
 
 vi.mock('@supabase/supabase-js', () => ({
-  createClient: () => {
-    const q: Record<string, unknown> = {};
-    q.select = () => q;
-    q.gte = () => q;
-    q.order = () => q;
-    q.range = async (from: number) => (from === 0 ? readResult : { data: [], error: null });
-    return { from: () => q };
-  },
+  createClient: () => ({
+    from: () => {
+      let cols = '';
+      const q: Record<string, unknown> = {};
+      q.select = (c: string) => { cols = c; orderCalls[cols] = []; return q; };
+      q.gte = () => q;
+      q.order = (col: string) => { orderCalls[cols].push(col); return q; };
+      q.range = async (from: number) => {
+        if (from !== 0) return { data: [], error: null };
+        return cols.includes('step') ? funnelResult : readResult;
+      };
+      return q;
+    },
+  }),
 }));
 
 const PW = 'test-admin-password-value';
 const real = process.env.ADMIN_PASSWORD;
-beforeEach(() => { process.env.ADMIN_PASSWORD = PW; vi.resetModules(); });
+beforeEach(() => { process.env.ADMIN_PASSWORD = PW; vi.resetModules(); funnelResult = { data: [], error: null }; });
 afterEach(() => { if (real === undefined) delete process.env.ADMIN_PASSWORD; else process.env.ADMIN_PASSWORD = real; });
 
 const call = async (extra = '') => {
@@ -87,5 +95,41 @@ describe('signup-health: unknown is never zero', () => {
     expect(html).not.toContain('>100%<');
     expect(html).not.toMatch(/<div class="stat-value">0<\/div>/);
     expect(html).toMatch(/unavailable/i);
+  });
+});
+
+describe('signup-health funnel: unknown is never zero', () => {
+  it('a failed funnel read is unavailable (null + funnelStatus error), not an empty table', async () => {
+    readResult = { data: [ev('signup_started'), ev('signup_completed')], error: null };
+    funnelResult = { data: null, error: { message: 'column "step" does not exist' } };
+    const body = await (await call()).json();
+    expect(body.funnelDropoffs).toBeNull();
+    expect(body.funnelStatus).toBe('error');
+    expect(body.alerts.join(' ')).toMatch(/funnel.*unavailable/i);
+  });
+
+  it('a step nobody started has dropoffRate null, not 0', async () => {
+    readResult = { data: [ev('signup_started'), ev('signup_completed')], error: null };
+    funnelResult = {
+      data: [
+        ev('step_started', { step: 'email' }), ev('step_started', { step: 'email' }),
+        ev('step_completed', { step: 'email' }),
+      ],
+      error: null,
+    };
+    const body = await (await call()).json();
+    expect(body.funnelStatus).toBe('ok');
+    const byStep = Object.fromEntries(body.funnelDropoffs.map((f: { step: string }) => [f.step, f]));
+    expect(byStep.email).toEqual({ step: 'email', started: 2, completed: 1, dropoffRate: 50 });
+    expect(byStep.delivery).toEqual({ step: 'delivery', started: 0, completed: 0, dropoffRate: null });
+  });
+
+  it('both paged reads order by created_at with an id tie-break (stable pages)', async () => {
+    readResult = { data: [], error: null };
+    await call();
+    for (const cols of Object.keys(orderCalls)) {
+      expect(orderCalls[cols], cols).toEqual(['created_at', 'id']);
+    }
+    expect(Object.keys(orderCalls).length).toBe(2);
   });
 });
