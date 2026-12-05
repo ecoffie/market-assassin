@@ -31,6 +31,7 @@ import {
 } from '@/lib/billing/membership-pro';
 import { isAlertProSubscription as isAlertProSub, isFhcSubscription, planAlertProAccessEnd, planFhcAccessEnd, type PurchaseRow } from '@/lib/billing/fhc-subscription-end';
 import { sendOpsAlert } from '@/lib/ops-alert';
+import { alertRevocationIncomplete } from '@/lib/billing/revocation-incomplete-alert';
 import { detectDuplicateTrial, withCheckTimeout } from '@/lib/billing/duplicate-trial-guard';
 import { fetchActivePurchases, listSubscriptionsForPerson } from '@/lib/billing/access-end-sources';
 import { isAdvocateAccount } from '@/lib/mindy/advocate-accounts';
@@ -1290,6 +1291,10 @@ export async function POST(request: NextRequest) {
             // revocation is idempotent). Forget the event id, or this warm instance's in-memory dedup would
             // swallow the retry.
             processedEvents.delete(event.id);
+            await alertRevocationIncomplete({
+              sb: supabase, capability: 'alert_pro', subscriptionId: subscription.id, email, eventId: event.id,
+              eventCreated: event.created, kvFailed, profileFailed: !wroteProfile,
+            });
             return NextResponse.json({ received: false, action: 'revocation_incomplete', kvFailed, profileFailed: !wroteProfile }, { status: 500 });
           }
           return NextResponse.json({
@@ -1446,6 +1451,10 @@ export async function POST(request: NextRequest) {
       // idempotent (flags set to false, KV deletes, audit row records what happened). Forget the event id so the
       // warm-instance dedup lets the retry through.
       processedEvents.delete(event.id);
+      await alertRevocationIncomplete({
+        sb: supabase, capability: 'fhc_membership', subscriptionId: subscription.id, email, eventId: event.id,
+        eventCreated: event.created, kvFailed: !wroteKv, profileFailed,
+      });
       return NextResponse.json({ received: false, action: 'revocation_incomplete', revoked: plan.revoke, kvFailed: !wroteKv, profileFailed }, { status: 500 });
     }
 
