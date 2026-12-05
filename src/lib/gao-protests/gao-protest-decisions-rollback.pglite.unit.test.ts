@@ -22,6 +22,17 @@ beforeAll(async () => {
   await db.query(`INSERT INTO public.schema_migrations (version) VALUES ('20261201_other.sql')`);
 });
 
+describe('PostgREST sees the change (Reviewer A on #2967)', () => {
+  const raw = (p: string) => readFileSync(join(process.cwd(), p), 'utf8');
+  it('the forward migration and the rollback both end by reloading the PostgREST schema cache', () => {
+    for (const p of ['supabase/migrations/20261204_gao_protest_decisions.sql', 'supabase/rollbacks/20261204_gao_protest_decisions.down.sql']) {
+      expect(raw(p), p).toMatch(/NOTIFY pgrst, 'reload schema';/);
+    }
+    // In the forward file it is the last statement, after the grants, so the reload sees the final table.
+    expect(raw('supabase/migrations/20261204_gao_protest_decisions.sql').trim().endsWith("NOTIFY pgrst, 'reload schema';")).toBe(true);
+  });
+});
+
 describe('20261204 gao_protest_decisions rollback', () => {
   it('forward creates the table and accepts a well-formed row', async () => {
     await db.exec(FORWARD);
