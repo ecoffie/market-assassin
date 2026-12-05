@@ -18,7 +18,7 @@
 import { canBrowseKnowledgeBase } from '@/lib/knowledge-base/access';
 import { customerErrorMessage, CUSTOMER_ERROR_MESSAGES } from '@/lib/chat/customer-errors';
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { Menu, MessageCircle, BookOpen, Lock, FileText, X } from 'lucide-react';
+import { Menu, MessageCircle, BookOpen, Lock, FileText, X, Pin, PinOff, ChevronDown, ChevronRight } from 'lucide-react';
 import type { AppTier, AppPanel } from '../UnifiedSidebar';
 import { authedFetch } from '../authHeaders';
 import { ChatAttachments } from '../chat/ChatAttachments';
@@ -148,6 +148,18 @@ export function renderMessageContent(content: string, asMarkdown = false) {
 
 // At or above this width the history list sits beside the chat; below it, it starts closed and overlays.
 const PHONE_SIDEBAR_QUERY = '(min-width: 768px)';
+// History sidebar: which sections (Pinned / Recents) are collapsed, kept per browser.
+const HISTORY_SECTIONS_KEY = 'mindy_chat_history_sections_v1';
+// Recents shows this many conversations, then "Show more (N)".
+const RECENTS_VISIBLE = 10;
+type HistorySection = 'pinned' | 'recents';
+type HistorySession = { id: string; title: string | null; message_count: number; updated_at: string; pinned_at?: string | null };
+function readCollapsedSections(): Record<HistorySection, boolean> {
+  try {
+    const v = JSON.parse(localStorage.getItem(HISTORY_SECTIONS_KEY) || '{}');
+    return { pinned: v?.pinned === true, recents: v?.recents === true };
+  } catch { return { pinned: false, recents: false }; }
+}
 
 const MD_CLASSES = [
   'mindy-md [overflow-wrap:anywhere] break-words',
@@ -238,7 +250,12 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
   // Set when the Map hands off into this workspace — shows "Back to Map" without dropping the session.
   const [fromMap, setFromMap] = useState(false);
   // Conversation history sidebar.
-  const [sessions, setSessions] = useState<Array<{ id: string; title: string | null; message_count: number; updated_at: string }>>([]);
+  const [sessions, setSessions] = useState<HistorySession[]>([]);
+  // Pinned / Recents sections: collapse state (persisted), Recents "Show more", and pin errors.
+  const [collapsedSections, setCollapsedSections] = useState<Record<HistorySection, boolean>>({ pinned: false, recents: false });
+  useEffect(() => { setCollapsedSections(readCollapsedSections()); }, []);
+  const [showAllRecents, setShowAllRecents] = useState(false);
+  const [pinErrorId, setPinErrorId] = useState<string | null>(null);
   const [loadingSession, setLoadingSession] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   // History delete is permanent, so the row asks first (same step as the Map's Ask Mindy history).
@@ -621,6 +638,44 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
     if (sid === sessionId) startNewChat();
   }, [email, sessionId, startNewChat]);
 
+  const toggleSection = useCallback((section: HistorySection) => {
+    setCollapsedSections(prev => {
+      const next = { ...prev, [section]: !prev[section] };
+      try { localStorage.setItem(HISTORY_SECTIONS_KEY, JSON.stringify(next)); } catch { /* unavailable */ }
+      return next;
+    });
+  }, []);
+
+  // Pin / unpin a conversation. Optimistic: the row moves at once; a failed PATCH puts it back and says so.
+  const togglePin = useCallback(async (sid: string) => {
+    if (!email) return;
+    const current = sessions.find(s => s.id === sid);
+    if (!current) return;
+    const before = current.pinned_at ?? null;
+    const pinned = !before;
+    setPinErrorId(null);
+    setSessions(prev => prev.map(s => (s.id === sid ? { ...s, pinned_at: pinned ? new Date().toISOString() : null } : s)));
+    let saved: HistorySession | null = null;
+    try {
+      const res = await authedFetch('/api/app/chat-sessions', email, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, sessionId: sid, pinned }),
+      });
+      if (res.ok) {
+        const data = await res.json().catch(() => null);
+        saved = data?.session && typeof data.session.id === 'string' ? data.session : null;
+      }
+    } catch { saved = null; }
+    if (!saved) {
+      setSessions(prev => prev.map(s => (s.id === sid ? { ...s, pinned_at: before } : s)));
+      setPinErrorId(sid);
+      return;
+    }
+    const serverPinnedAt = saved.pinned_at ?? null;
+    setSessions(prev => prev.map(s => (s.id === sid ? { ...s, pinned_at: serverPinnedAt } : s)));
+  }, [email, sessions]);
+
   // Voice-pivot handoff: when the voice modal classifies the user's
   // recording as a question (not a pursuit), it stashes the transcript
   // in sessionStorage and switches the panel to 'chat'. We pick it up
@@ -750,21 +805,45 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
             </button>
           </div>
           <div className="flex-1 overflow-y-auto px-2 pb-3 space-y-0.5">
-            <div className="px-2 py-1 text-[10px] uppercase tracking-wider text-slate-600">History</div>
             {sessions.length === 0 ? (
-              <div className="px-2 py-2 text-xs text-slate-600">No saved conversations yet.</div>
-            ) : (
-              sessions.map(s => (
-                <div key={s.id} data-testid="chat-history-row">
+              <>
+                <div className="px-2 py-1 text-[10px] uppercase tracking-wider text-faint">History</div>
+                <div className="px-2 py-2 text-xs text-faint">No saved conversations yet.</div>
+              </>
+            ) : (() => {
+              const pinnedList = sessions.filter(s => !!s.pinned_at)
+                .sort((a, b) => String(b.pinned_at).localeCompare(String(a.pinned_at)));
+              const recentList = sessions.filter(s => !s.pinned_at)
+                .sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
+              const visibleRecents = showAllRecents ? recentList : recentList.slice(0, RECENTS_VISIBLE);
+              const hiddenRecents = recentList.length - visibleRecents.length;
+              const renderRow = (s: HistorySession) => {
+                const isPinned = !!s.pinned_at;
+                return (
+                <div key={s.id} data-testid="chat-history-row" data-session-id={s.id}>
                 <div
                   className={`group flex items-center gap-1 rounded-md px-2 py-1.5 text-sm cursor-pointer transition-colors ${
                     s.id === sessionId ? 'bg-surface text-white' : 'text-ink-soft hover:bg-surface/60'
                   }`}
+                  aria-current={s.id === sessionId ? 'true' : undefined}
                   onClick={() => openSession(s.id)}
                 >
                   <span className="min-w-0 flex-1 truncate" title={s.title || 'Untitled'}>
                     {s.title || 'Untitled'}
                   </span>
+                  {confirmDeleteId !== s.id && (
+                    <button
+                      type="button"
+                      onClick={(e) => { e.stopPropagation(); void togglePin(s.id); }}
+                      className="shrink-0 opacity-0 group-hover:opacity-100 focus:opacity-100 text-faint hover:text-white px-1"
+                      title={isPinned ? 'Unpin conversation' : 'Pin conversation'}
+                      aria-label={isPinned ? 'Unpin conversation' : 'Pin conversation'}
+                    >
+                      {isPinned
+                        ? <PinOff className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
+                        : <Pin className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />}
+                    </button>
+                  )}
                   {confirmDeleteId !== s.id && (
                     <button
                       onClick={(e) => { e.stopPropagation(); setDeleteErrorId(null); setConfirmDeleteId(s.id); }}
@@ -776,6 +855,11 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
                     </button>
                   )}
                 </div>
+                {pinErrorId === s.id && (
+                  <div role="alert" data-testid="chat-history-pin-error" className="px-2 pb-1 text-xs text-red-400">
+                    {isPinned ? "Couldn't unpin. Try again." : "Couldn't pin. Try again."}
+                  </div>
+                )}
                 {confirmDeleteId === s.id && (
                   <div role="group" aria-label="Confirm delete" data-testid="chat-history-confirm" className="flex flex-wrap items-center gap-2 px-2 pb-2 text-xs text-ink-soft">
                     <span>Delete this conversation?</span>
@@ -803,8 +887,58 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
                   </div>
                 )}
                 </div>
-              ))
-            )}
+                );
+              };
+              const sectionHeader = (section: HistorySection, label: string) => {
+                const collapsed = collapsedSections[section];
+                const Chevron = collapsed ? ChevronRight : ChevronDown;
+                return (
+                  <button
+                    type="button"
+                    data-testid={`chat-history-section-${section}`}
+                    aria-expanded={!collapsed}
+                    aria-controls={`chat-history-${section}-list`}
+                    onClick={() => toggleSection(section)}
+                    className="w-full flex items-center gap-1 rounded px-2 py-1 text-[10px] uppercase tracking-wider text-faint hover:text-ink-soft focus:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+                  >
+                    <span>{label}</span>
+                    <Chevron className="h-3 w-3" strokeWidth={2} aria-hidden="true" />
+                  </button>
+                );
+              };
+              return (
+                <>
+                  {pinnedList.length > 0 && (
+                    <div data-testid="chat-history-pinned">
+                      {sectionHeader('pinned', 'Pinned')}
+                      {!collapsedSections.pinned && (
+                        <div id="chat-history-pinned-list" className="space-y-0.5">{pinnedList.map(renderRow)}</div>
+                      )}
+                    </div>
+                  )}
+                  {recentList.length > 0 && (
+                    <div data-testid="chat-history-recents" className={pinnedList.length > 0 ? 'pt-2' : undefined}>
+                      {sectionHeader('recents', 'Recents')}
+                      {!collapsedSections.recents && (
+                        <div id="chat-history-recents-list" className="space-y-0.5">
+                          {visibleRecents.map(renderRow)}
+                          {hiddenRecents > 0 && (
+                            <button
+                              type="button"
+                              data-testid="chat-history-show-more"
+                              onClick={() => setShowAllRecents(true)}
+                              className="w-full text-left rounded-md px-2 py-1.5 text-xs text-muted hover:text-white hover:bg-surface/60"
+                            >
+                              Show more ({hiddenRecents})
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </>
+              );
+            })()}
           </div>
         </aside>
       )}

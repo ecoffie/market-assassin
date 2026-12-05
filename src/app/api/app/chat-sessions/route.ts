@@ -4,6 +4,7 @@
  * GET ?email=                  → list the user's conversations (newest first)
  * GET ?email=&sessionId=<uuid> → load one conversation's full messages
  * DELETE { email, sessionId }  → delete a conversation
+ * PATCH { email, sessionId, pinned } → pin / unpin a conversation (pinned_at)
  *
  * The chat exchange itself is persisted by /api/app/chat (persistExchange),
  * which auto-creates a mindy_chat_sessions row + appends messages. This
@@ -127,16 +128,125 @@ export async function GET(request: NextRequest) {
   }
 
   // List the user's conversations.
-  const { data: sessions, error } = await supabase
+  const listed = await listSessions(supabase, userEmail);
+  if ('error' in listed) {
+    return NextResponse.json({ error: listed.error }, { status: 500 });
+  }
+  return NextResponse.json({ success: true, sessions: await repairPreambleTitles(supabase, listed.sessions) });
+}
+
+/** Most recent unpinned conversations returned (the sidebar's Recents); pinned ones are fetched separately. */
+const RECENTS_LIMIT = 100;
+/** Upper bound on pinned conversations returned. */
+const PINNED_LIMIT = 100;
+
+/** True when PostgREST/Postgres says pinned_at does not exist yet (migration 20261205 not applied). */
+function isPinnedColumnMissing(err: { code?: string; message?: string } | null | undefined): boolean {
+  if (!err) return false;
+  if (err.code === '42703' || err.code === 'PGRST204') return true;
+  return /pinned_at/i.test(err.message || '') && /(does not exist|could not find|schema cache)/i.test(err.message || '');
+}
+
+/**
+ * Pinned conversations and the 100 most recent unpinned ones, merged newest-updated first (the order every
+ * consumer already expects; the /app panel splits Pinned/Recents itself, the Map ignores pinned_at). Pinned
+ * rows are a separate query so the Recents cap can never drop them. If pinned_at does not exist yet, falls
+ * back to the original single query and lists everything as unpinned: the history list never fails over it.
+ */
+async function listSessions(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  supabase: any,
+  userEmail: string,
+): Promise<{ sessions: SessionRow[] } | { error: string }> {
+  const { data: pinned, error: pinnedErr } = await supabase
     .from('mindy_chat_sessions')
-    .select('id, title, message_count, updated_at')
+    .select('id, title, message_count, updated_at, pinned_at')
     .eq('user_email', userEmail)
+    .not('pinned_at', 'is', null)
+    .order('pinned_at', { ascending: false })
+    .limit(PINNED_LIMIT);
+  if (pinnedErr) {
+    if (!isPinnedColumnMissing(pinnedErr)) return { error: pinnedErr.message };
+    console.warn('[chat-sessions] pinned_at column missing; listing all conversations as unpinned:', pinnedErr.message);
+    const { data, error } = await supabase
+      .from('mindy_chat_sessions')
+      .select('id, title, message_count, updated_at')
+      .eq('user_email', userEmail)
+      .order('updated_at', { ascending: false })
+      .limit(RECENTS_LIMIT);
+    if (error) return { error: error.message };
+    return { sessions: ((data || []) as SessionRow[]).map((s) => ({ ...s, pinned_at: null })) };
+  }
+  const { data: recents, error: recentsErr } = await supabase
+    .from('mindy_chat_sessions')
+    .select('id, title, message_count, updated_at, pinned_at')
+    .eq('user_email', userEmail)
+    .is('pinned_at', null)
     .order('updated_at', { ascending: false })
-    .limit(100);
+    .limit(RECENTS_LIMIT);
+  if (recentsErr) return { error: recentsErr.message };
+  const seen = new Set<string>();
+  const merged: SessionRow[] = [];
+  for (const s of [...((pinned || []) as SessionRow[]), ...((recents || []) as SessionRow[])]) {
+    if (seen.has(s.id)) continue;
+    seen.add(s.id);
+    merged.push({ ...s, pinned_at: s.pinned_at ?? null });
+  }
+  merged.sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
+  return { sessions: merged };
+}
+
+/**
+ * PATCH { email, sessionId, pinned } — pin (pinned_at = now) or unpin (pinned_at = null) one conversation.
+ * Same identity + ownership rule as DELETE: the caller's verified email, and the row must be theirs.
+ * 404 when no row of theirs matched; 409 when the pinned_at column does not exist yet.
+ */
+export async function PATCH(request: NextRequest) {
+  let body: { email?: string; sessionId?: string; pinned?: unknown } = {};
+  try { body = await request.json(); } catch { /* empty */ }
+  const email = (body.email || '').trim();
+  const sessionId = (body.sessionId || '').trim();
+  if (!email || !sessionId) {
+    return NextResponse.json({ error: 'email and sessionId required' }, { status: 400 });
+  }
+  if (typeof body.pinned !== 'boolean') {
+    return NextResponse.json({ error: 'pinned must be true or false' }, { status: 400 });
+  }
+  if (!UUID_RE.test(sessionId)) {
+    return NextResponse.json({ error: 'sessionId must be a uuid' }, { status: 400 });
+  }
+
+  const auth = await verifyUserOwnsEmail(request, email);
+  if (!auth.authenticated || !auth.email) {
+    return NextResponse.json({ error: auth.error || 'Unauthorized' }, { status: 401 });
+  }
+  const supabase = getSupabase();
+
+  // Update only if owned (both filters on the same statement, like DELETE).
+  const { data, error, count } = await supabase
+    .from('mindy_chat_sessions')
+    .update({ pinned_at: body.pinned ? new Date().toISOString() : null }, { count: 'exact' })
+    .eq('id', sessionId)
+    .eq('user_email', auth.email.toLowerCase())
+    .select('id, title, message_count, updated_at, pinned_at');
   if (error) {
+    if (isPinnedColumnMissing(error)) {
+      return NextResponse.json(
+        { error: 'pinning_unavailable', detail: 'pinned_at column is missing; migration 20261205_mindy_chat_sessions_pinned has not been applied' },
+        { status: 409 },
+      );
+    }
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
-  return NextResponse.json({ success: true, sessions: await repairPreambleTitles(supabase, sessions || []) });
+  const rows = Array.isArray(data) ? (data as SessionRow[]) : [];
+  // The returned rows decide ownership; a non-null count that disagrees with them is surfaced, never coerced.
+  if (count !== null && count !== undefined && count !== rows.length) {
+    console.error('[chat-sessions] pin update count mismatch', { count, returned: rows.length });
+  }
+  if (rows.length === 0) {
+    return NextResponse.json({ error: 'conversation not found' }, { status: 404 });
+  }
+  return NextResponse.json({ success: true, session: rows[0] });
 }
 
 export async function DELETE(request: NextRequest) {
@@ -169,7 +279,7 @@ export async function DELETE(request: NextRequest) {
 const TITLE_REPAIR_PAGE = 1000;
 const TITLE_REPAIR_MAX_PAGES = 5;
 
-type SessionRow = { id: string; title: string | null; message_count: number; updated_at: string };
+type SessionRow = { id: string; title: string | null; message_count: number; updated_at: string; pinned_at?: string | null };
 
 /**
  * Conversations started from the Map before 2026-11-17 were titled with the first 60 characters of the

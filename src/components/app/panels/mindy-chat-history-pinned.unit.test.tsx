@@ -1,0 +1,147 @@
+// @vitest-environment jsdom
+/**
+ * /app Ask Mindy history: two collapsible sections, Pinned (only when something is pinned, newest pin first)
+ * and Recents (unpinned, newest first, 10 then "Show more (N)"). Collapse state persists per section. The pin
+ * button PATCHes and moves the row at once; a failed PATCH moves it back and says so.
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+
+type S = { id: string; title: string; message_count: number; updated_at: string; pinned_at: string | null };
+let sessions: S[] = [];
+const patches: Array<Record<string, unknown>> = [];
+let patchResult: 'ok' | 'http500' | 'throw' = 'ok';
+
+vi.mock('../authHeaders', () => ({
+  authedFetch: vi.fn(async (url: string, _email?: string, init?: { method?: string; body?: string }) => {
+    if (url === '/api/app/chat-sessions' && init?.method === 'PATCH') {
+      const body = JSON.parse(init.body || '{}');
+      patches.push(body);
+      if (patchResult === 'throw') throw new Error('network');
+      if (patchResult === 'http500') return { ok: false, status: 500, json: async () => ({ error: 'down' }) };
+      const row = sessions.find((s) => s.id === body.sessionId)!;
+      return { ok: true, status: 200, json: async () => ({ success: true, session: { ...row, pinned_at: body.pinned ? '2026-12-05T12:00:00Z' : null } }) };
+    }
+    if (url.startsWith('/api/app/chat-sessions')) {
+      return { ok: true, status: 200, json: async () => ({ success: true, sessions }) };
+    }
+    return { ok: true, status: 200, json: async () => ({ success: true, sessions: [], suggestions: [] }) };
+  }),
+}));
+vi.mock('../UpgradeModal', () => ({ UpgradeModal: () => null }));
+
+import MindyChatPanel from './MindyChatPanel';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const tick = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+const titlesIn = (el: HTMLElement, section: 'pinned' | 'recents') =>
+  [...el.querySelectorAll(`[data-testid="chat-history-${section}"] [data-testid="chat-history-row"]`)].map((r) => r.querySelector('span')?.textContent);
+const header = (el: HTMLElement, section: 'pinned' | 'recents') =>
+  el.querySelector(`[data-testid="chat-history-section-${section}"]`) as HTMLButtonElement | null;
+const pinBtn = (el: HTMLElement, title: string) => {
+  const row = [...el.querySelectorAll('[data-testid="chat-history-row"]')].find((r) => r.querySelector('span')?.textContent === title)!;
+  return row.querySelector('button[aria-label="Pin conversation"], button[aria-label="Unpin conversation"]') as HTMLButtonElement;
+};
+
+function recents(n: number): S[] {
+  return Array.from({ length: n }, (_, i) => ({
+    id: `r${i}`, title: `Chat ${i}`, message_count: 2,
+    updated_at: new Date(Date.UTC(2026, 10, 30) - i * 3600_000).toISOString(), pinned_at: null,
+  }));
+}
+
+async function mount(): Promise<HTMLElement> {
+  const el = document.createElement('div');
+  document.body.appendChild(el);
+  const root = createRoot(el);
+  await act(async () => { root.render(<MindyChatPanel email="pro@example.com" tier="pro" />); });
+  await tick();
+  return el;
+}
+
+beforeEach(() => {
+  patches.length = 0; patchResult = 'ok';
+  sessionStorage.clear(); localStorage.clear();
+  document.body.innerHTML = '';
+  Element.prototype.scrollIntoView = () => {};
+  sessions = [
+    { id: 'a', title: 'Navy cyber recompetes', message_count: 4, updated_at: '2026-12-03T00:00:00Z', pinned_at: null },
+    { id: 'b', title: 'VA IT forecast', message_count: 2, updated_at: '2026-12-01T00:00:00Z', pinned_at: '2026-12-02T00:00:00Z' },
+    { id: 'c', title: 'SBA 8(a) basics', message_count: 2, updated_at: '2026-12-02T00:00:00Z', pinned_at: null },
+    { id: 'd', title: 'DLA fuel', message_count: 2, updated_at: '2026-11-01T00:00:00Z', pinned_at: '2026-12-04T00:00:00Z' },
+  ];
+});
+
+describe('/app Ask Mindy history: Pinned and Recents', () => {
+  it('splits pinned (newest pin first) from recents (newest first)', async () => {
+    const el = await mount();
+    expect(titlesIn(el, 'pinned')).toEqual(['DLA fuel', 'VA IT forecast']);
+    expect(titlesIn(el, 'recents')).toEqual(['Navy cyber recompetes', 'SBA 8(a) basics']);
+    expect(header(el, 'pinned')?.getAttribute('aria-expanded')).toBe('true');
+    expect(header(el, 'recents')?.textContent).toContain('Recents');
+  });
+
+  it('hides the Pinned section when nothing is pinned', async () => {
+    sessions = sessions.map((s) => ({ ...s, pinned_at: null }));
+    const el = await mount();
+    expect(header(el, 'pinned')).toBeNull();
+    expect(titlesIn(el, 'recents')).toHaveLength(4);
+  });
+
+  it('shows 10 recents, then "Show more (N)" reveals the rest', async () => {
+    sessions = recents(14);
+    const el = await mount();
+    expect(titlesIn(el, 'recents')).toHaveLength(10);
+    const more = el.querySelector('[data-testid="chat-history-show-more"]') as HTMLButtonElement;
+    expect(more.textContent).toBe('Show more (4)');
+    await act(async () => { more.click(); });
+    expect(titlesIn(el, 'recents')).toHaveLength(14);
+    expect(el.querySelector('[data-testid="chat-history-show-more"]')).toBeNull();
+  });
+
+  it('collapsing a section hides its rows and persists across a remount', async () => {
+    const el = await mount();
+    await act(async () => { header(el, 'recents')!.click(); });
+    expect(header(el, 'recents')!.getAttribute('aria-expanded')).toBe('false');
+    expect(titlesIn(el, 'recents')).toEqual([]);
+    expect(titlesIn(el, 'pinned')).toEqual(['DLA fuel', 'VA IT forecast']);
+    expect(JSON.parse(localStorage.getItem('mindy_chat_history_sections_v1') || '{}')).toEqual({ pinned: false, recents: true });
+
+    document.body.innerHTML = '';
+    const again = await mount();
+    expect(header(again, 'recents')!.getAttribute('aria-expanded')).toBe('false');
+    expect(titlesIn(again, 'recents')).toEqual([]);
+  });
+
+  it('pin sends a PATCH and moves the row into Pinned', async () => {
+    const el = await mount();
+    await act(async () => { pinBtn(el, 'Navy cyber recompetes').click(); });
+    await tick();
+    expect(patches).toEqual([{ email: 'pro@example.com', sessionId: 'a', pinned: true }]);
+    expect(titlesIn(el, 'pinned')).toContain('Navy cyber recompetes');
+    expect(titlesIn(el, 'recents')).toEqual(['SBA 8(a) basics']);
+    expect(pinBtn(el, 'Navy cyber recompetes').getAttribute('aria-label')).toBe('Unpin conversation');
+  });
+
+  it('unpin sends pinned:false and moves the row back to Recents', async () => {
+    const el = await mount();
+    await act(async () => { pinBtn(el, 'VA IT forecast').click(); });
+    await tick();
+    expect(patches).toEqual([{ email: 'pro@example.com', sessionId: 'b', pinned: false }]);
+    expect(titlesIn(el, 'pinned')).toEqual(['DLA fuel']);
+    expect(titlesIn(el, 'recents')).toEqual(['Navy cyber recompetes', 'SBA 8(a) basics', 'VA IT forecast']);
+  });
+
+  it.each(['http500', 'throw'] as const)('a failed pin (%s) puts the row back and says so', async (mode) => {
+    patchResult = mode;
+    const el = await mount();
+    await act(async () => { pinBtn(el, 'SBA 8(a) basics').click(); });
+    await tick();
+    expect(patches).toHaveLength(1);
+    expect(titlesIn(el, 'recents')).toEqual(['Navy cyber recompetes', 'SBA 8(a) basics']);
+    expect(titlesIn(el, 'pinned')).toEqual(['DLA fuel', 'VA IT forecast']);
+    expect(el.querySelector('[data-testid="chat-history-pin-error"]')?.textContent).toBe("Couldn't pin. Try again.");
+  });
+});
