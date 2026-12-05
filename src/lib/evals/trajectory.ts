@@ -29,7 +29,10 @@ export interface TrajectoryExpect {
   no_qualification_question?: boolean;
   /** No GovCon jargon the customer did not use. */
   no_jargon?: boolean;
-  /** The answer covers Open now, Coming back and Coming soon (each as a result or as unavailable). */
+  /**
+   * The answer NAMES Open now, Coming back and Coming soon (each as a result or as unavailable). A presence check on
+   * the wording only: it does not check that the numbers are grounded in the tool results (that is the grader's job).
+   */
   horizons?: boolean;
 }
 

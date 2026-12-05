@@ -118,6 +118,9 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
         const t = await ask(ctx, c.traj.ask, randomUUID());
         const m = measured(c, t);
         if (t.error) return { ...m, pass: null, failures: [`error: ${t.error}`] };
+        // Same #2970 rule as r10/comp/bench: an answer from the fallback model is not the config under test.
+        const tu = turnUsage(t.usage);
+        if (tu.fallback) return { ...m, pass: false, failures: [`answered by fallback ${tu.answer_model ?? '?'}`] };
         const checks = checkTrajectory(c.traj.ask, t.evidence, t.answer, c.traj.expect);
         return { ...m, pass: checks.every((x) => x.pass), score: checks.filter((x) => x.pass).length, max: checks.length,
           axes: Object.fromEntries(checks.map((x) => [x.id, x.pass])), failures: checks.filter((x) => !x.pass).map((x) => `${x.id}: ${x.detail}`) };
