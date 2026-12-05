@@ -41,6 +41,7 @@ import { contractIdentityNote, contractEvidence, contractEvidenceNote, priorAwar
 import { ledgerForTrace } from '@/lib/chat/ledger-persistence';
 import { askMindyStrategyPlanEnabledFor, isStrategyPlanRequest, STRATEGY_PLAN_CHAT_CONTRACT, strategyPlanCheck, strategyProfileNote, strategyCompanyContext, strategyFitNote, type StrategyProfileInput } from '@/lib/ask-mindy/strategy-plan';
 import { isUserOverBudget, recordLlmUsage } from '@/lib/llm/usage-cost';
+import { normalizeUsage, addUsage, type TokenUsage } from '@/lib/llm/usage-normalize';
 import { researchClient } from '@/lib/ask-mindy/research-client';
 import { makeTier0Tools, TIER0_TOOL_DEFS, TIER0_TOOL_NAMES } from '@/lib/chat/tier0-tools';
 import { makeMyDocumentsTool, MY_DOCUMENTS_TOOL_DEF, FIND_MY_DOCUMENTS } from '@/lib/chat/my-documents-tool';
@@ -62,7 +63,6 @@ import { createMarkupFilter } from '@/lib/chat/tool-markup-filter';
 import { budgetDowngradeActive, resolvePlannerChain, plannerKey, anthropicSupportsForcedToolChoice, resolveAnswerChain, answerKey, ANSWER_ENDPOINTS, openAiChatParams, type PlannerTarget } from '@/lib/chat/planner-config';
 import { fitMessages, inputBudget, type MsgKind } from '@/lib/chat/token-budget';
 import { stagingModelConfig, STAGING_CONFIG_HEADER } from '@/lib/chat/staging-model-config';
-import { usageDetail, addStepUsage, type StepUsage } from '@/lib/chat/usage-detail';
 import { customerErrorMessage } from '@/lib/chat/customer-errors';
 import { boundToolResult, perResultBudget } from '@/lib/chat/bound-tool-result';
 import {
@@ -133,7 +133,7 @@ import { helpAnswerFor, helpAnswersEnabledFor } from '@/lib/ask-mindy/help-answe
 import Anthropic from '@anthropic-ai/sdk';
 import {
   researchModeEnabledFor, researchModel, researchSystemPrompt, toAnthropicTools, runResearchLoop, groundAnswer, progressLine,
-  RESEARCH_TURN_MS, RESEARCH_DEADLINE_MS, RESEARCH_NO_ANSWER, RESEARCH_BETA_LABEL, researchToolDefs, billedInputTokens, describeResearchError, RESEARCH_SYSTEM_STATIC, researchSystemDynamic, type ResearchCall, wantsReport,
+  RESEARCH_TURN_MS, RESEARCH_DEADLINE_MS, RESEARCH_NO_ANSWER, RESEARCH_BETA_LABEL, researchToolDefs, researchUsage, describeResearchError, RESEARCH_SYSTEM_STATIC, researchSystemDynamic, type ResearchCall, wantsReport,
 } from '@/lib/ask-mindy/research-mode';
 import { toolLabel } from '@/lib/chat/context-sources';
 import { researchCapDecision } from '@/lib/ask-mindy/research-caps';
@@ -1165,7 +1165,7 @@ export async function POST(request: NextRequest) {
         // tool executor (src/lib/chat/chat-tool-executor.ts); the planner is chosen by
         // resolvePlannerChain (gpt-4o default, no untested fallbacks); failures are recorded.
         let toolProvider = ''; let toolModel = '';
-        let toolUsageForCost: StepUsage | null = null;
+        let toolUsageForCost: TokenUsage | null = null;
         // Per-turn trace (persisted on the assistant message). Ids, names and statuses only:
         // never tool arguments or result bodies.
         const turnTrace: {
@@ -1487,7 +1487,7 @@ export async function POST(request: NextRequest) {
                 },
               });
               // Cost: cached input priced as billed (reads 0.1x, writes 1.25x); the raw counts go to the trace.
-              void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode', provider: 'anthropic', model, usage: { prompt_tokens: billedInputTokens(loop.usage), completion_tokens: loop.usage.output } });
+              void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode', provider: 'anthropic', model, usage: researchUsage(loop.usage) });
               rmTrace.usage = { input: loop.usage.input, cache_read: loop.usage.cacheRead, cache_write: loop.usage.cacheWrite, output: loop.usage.output };
               Object.assign(rmTrace, { stop: loop.stop, steps: loop.steps, call_count: loop.calls, calls: callLog, results_cut: loop.resultsCut, sam_cache_only: true });
               if (!loop.text) { await finish(RESEARCH_NO_ANSWER, {}, rmSources); return; }
@@ -1548,7 +1548,7 @@ export async function POST(request: NextRequest) {
               console.error('[chat] research mode failed:', failure.class, failure.status ?? '', failure.message);
               if (failure.progress) {
                 const u = failure.progress.usage;
-                void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode_failed', provider: 'anthropic', model, usage: { prompt_tokens: billedInputTokens(u), completion_tokens: u.output } });
+                void recordLlmUsage({ userEmail: auth.email, tool: 'chat', job: 'research_mode_failed', provider: 'anthropic', model, usage: researchUsage(u) });
                 rmTrace.usage = { input: u.input, cache_read: u.cacheRead, cache_write: u.cacheWrite, output: u.output };
               }
               Object.assign(rmTrace, {
@@ -1793,7 +1793,7 @@ export async function POST(request: NextRequest) {
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             const u = (first.json as any)?.usage;
             toolProvider = first.provider; toolModel = first.model;
-            if (u) toolUsageForCost = { prompt_tokens: u.prompt_tokens, completion_tokens: u.completion_tokens, ...usageDetail(u) };
+            if (u) toolUsageForCost = normalizeUsage(u) ?? null;
             if (Array.isArray(rawCalls) && rawCalls.length > 0) {
               // Every call gets a stable id so each result pairs with its call.
               const displayOffsets = new Map<string, number>();
@@ -2209,7 +2209,7 @@ export async function POST(request: NextRequest) {
                   // eslint-disable-next-line @typescript-eslint/no-explicit-any
                   const uf = (rf.json as any)?.usage;
                   if (uf) {
-                    toolUsageForCost = addStepUsage(toolUsageForCost, uf);
+                    toolUsageForCost = addUsage(toolUsageForCost, normalizeUsage(uf)) ?? null;
                   }
                   // eslint-disable-next-line @typescript-eslint/no-explicit-any
                   const choiceF = (rf.json as any)?.choices?.[0]?.message;
@@ -2595,7 +2595,7 @@ export async function POST(request: NextRequest) {
                   // eslint-disable-next-line @typescript-eslint/no-explicit-any
                   const u2 = (r2.json as any)?.usage;
                   if (u2) {
-                    toolUsageForCost = addStepUsage(toolUsageForCost, u2);
+                    toolUsageForCost = addUsage(toolUsageForCost, normalizeUsage(u2)) ?? null;
                   }
                   // eslint-disable-next-line @typescript-eslint/no-explicit-any
                   const choice2 = (r2.json as any)?.choices?.[0]?.message;
@@ -2918,7 +2918,7 @@ export async function POST(request: NextRequest) {
         const modelTextStart = assistantContent.length;
         let tokensUsed: number | null = null;
         // Full usage object (prompt/completion split) for cost attribution.
-        let usageForCost: StepUsage | null = null;
+        let usageForCost: TokenUsage | null = null;
         let answerUsageRecorded = false;
         const recordAnswerUsage = () => {
           if (answerUsageRecorded) return;
@@ -2978,12 +2978,7 @@ export async function POST(request: NextRequest) {
                 tokensUsed = parsed.usage.total_tokens;
               }
               if (parsed?.usage && (parsed.usage.prompt_tokens || parsed.usage.completion_tokens)) {
-                usageForCost = {
-                  prompt_tokens: parsed.usage.prompt_tokens,
-                  completion_tokens: parsed.usage.completion_tokens,
-                  // Trace-only detail (#2970): cached input and reasoning tokens, when the provider reports them.
-                  ...usageDetail(parsed.usage),
-                };
+                usageForCost = normalizeUsage(parsed.usage) ?? null;
               }
             } catch {
               // Ignore unparseable lines — Groq occasionally sends keep-alives

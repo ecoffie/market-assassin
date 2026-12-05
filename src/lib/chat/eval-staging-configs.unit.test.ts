@@ -5,7 +5,6 @@
 import { describe, it, expect } from 'vitest';
 import { openAiChatParams } from './planner-config';
 import { STAGING_MODEL_CONFIGS, stagingModelConfig } from './staging-model-config';
-import { usageDetail, addStepUsage } from './usage-detail';
 
 describe('openAiChatParams reasoning effort', () => {
   it("defaults to 'none' for the reasoning family (every production call)", () => {
@@ -35,19 +34,5 @@ describe('eval staging configs', () => {
     expect(stagingModelConfig('luna-medium', false)).toBeNull();
     expect(stagingModelConfig('luna-medium', true)?.config.answerReasoningEffort).toBe('medium');
     expect(stagingModelConfig('luna-high', true)).toBeNull();
-  });
-});
-
-describe('usage detail (trace only)', () => {
-  it('reads cached and reasoning tokens when reported, and leaves them out when not (unknown is not 0)', () => {
-    expect(usageDetail({ prompt_tokens: 10, prompt_tokens_details: { cached_tokens: 4 }, completion_tokens_details: { reasoning_tokens: 7 } })).toEqual({ cached_tokens: 4, reasoning_tokens: 7 });
-    expect(usageDetail({ prompt_tokens: 10, completion_tokens: 2 })).toEqual({});
-    expect(usageDetail(null)).toEqual({});
-  });
-  it('sums planner rounds, keeping a detail only when a round reported it', () => {
-    const a = addStepUsage(null, { prompt_tokens: 100, completion_tokens: 5, prompt_tokens_details: { cached_tokens: 60 } });
-    const b = addStepUsage(a, { prompt_tokens: 120, completion_tokens: 6, prompt_tokens_details: { cached_tokens: 100 } });
-    expect(b).toEqual({ prompt_tokens: 220, completion_tokens: 11, cached_tokens: 160 });
-    expect(addStepUsage(null, { prompt_tokens: 1, completion_tokens: 1 })).toEqual({ prompt_tokens: 1, completion_tokens: 1 });
   });
 });

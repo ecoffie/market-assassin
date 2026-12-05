@@ -10,7 +10,7 @@
  *
  * The FIRST config is the baseline. Deterministic grades run on every item first; --judge (benchmark suite only)
  * then runs the grader model, which must be another model family than every answer model. Stops before the next
- * item once the estimated spend (list price, an upper bound) reaches --budget-usd. Test account only.
+ * item once the estimated spend (usage-cost.ts pricing; judge calls excluded) reaches --budget-usd. Test account only.
  */
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -146,7 +146,7 @@ const [baselineName] = configs;
 const baseline = results.get(baselineName) ?? [];
 const summaries = [...results.entries()].map(([c, items]) => summarize(c, items));
 const verdicts = [...results.entries()].filter(([c]) => c !== baselineName).map(([c, items]) => applyPassRule(baseline, items, c));
-const md = `# Ask Mindy eval (#2970)\n\nHost ${origin.origin} · baseline \`${baselineName}\` · suites ${suites.join(', ')} · judge ${judge ? judgeModel : 'off'} · estimated spend $${spent.toFixed(4)} (list price, upper bound)${stopped ? ` · **STOPPED: ${stopped}**` : ''}\n\n${comparisonMarkdown(summaries, verdicts)}\n`;
+const md = `# Ask Mindy eval (#2970)\n\nHost ${origin.origin} · baseline \`${baselineName}\` · suites ${suites.join(', ')} · judge ${judge ? judgeModel : 'off'} · estimated spend $${spent.toFixed(4)}${stopped ? ` · **STOPPED: ${stopped}**` : ''}\n\n${comparisonMarkdown(summaries, verdicts)}\n`;
 writeFileSync(join(outDir, 'report.md'), md);
 writeFileSync(join(outDir, 'summary.json'), JSON.stringify({ baseline: baselineName, spent_usd: spent, stopped, summaries, verdicts }, null, 2));
 console.log(`\n${md}\nOutput: ${outDir}`);

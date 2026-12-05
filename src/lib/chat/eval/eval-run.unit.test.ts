@@ -3,7 +3,7 @@ import { turnUsage, summarize, applyPassRule, judgeFamilyConflict, r10Score, com
 
 const usageEvent = (o: Partial<{ pModel: string; aModel: string; pIn: number; pOut: number; aIn: number; aOut: number; cached: number; reasoning: number; fallback: boolean }> = {}) => ({
   type: 'trace_usage',
-  planner: { provider: 'openai', model: o.pModel ?? 'gpt-4o', usage: { prompt_tokens: o.pIn ?? 1000, completion_tokens: o.pOut ?? 50, ...(o.cached !== undefined ? { cached_tokens: o.cached } : {}) } },
+  planner: { provider: 'openai', model: o.pModel ?? 'gpt-4o', usage: { prompt_tokens: o.pIn ?? 1000, completion_tokens: o.pOut ?? 50, ...(o.cached !== undefined ? { cached_input_tokens: o.cached } : {}) } },
   answer: { provider: 'openai', model: o.aModel ?? 'gpt-4o', usage: { prompt_tokens: o.aIn ?? 2000, completion_tokens: o.aOut ?? 400, ...(o.reasoning !== undefined ? { reasoning_tokens: o.reasoning } : {}) }, fallback: o.fallback ?? false },
 });
 
@@ -18,6 +18,11 @@ describe('turnUsage', () => {
     expect(u.prompt_tokens).toBe(1_000_000);
     expect(u.cost_usd).toBeCloseTo(0.1 + 0.5, 6);
     expect(u.missing).toBe(false);
+  });
+  it('prices cached input at the cache-read rate (#2971 costOf)', () => {
+    // luna: input $0.10, cached $0.01, output $0.50 per 1M. 1M prompt of which 600K cached; no output, no answer usage.
+    const u = turnUsage([usageEvent({ pModel: 'gpt-6-luna', aModel: 'gpt-6-luna', pIn: 1_000_000, pOut: 0, aIn: 0, aOut: 0, cached: 600_000 })]);
+    expect(u.cost_usd).toBeCloseTo(0.4 * 0.10 + 0.6 * 0.01, 6);
   });
   it('cached / reasoning tokens are null when no step reported them (unknown is never 0)', () => {
     const u = turnUsage([usageEvent()]);

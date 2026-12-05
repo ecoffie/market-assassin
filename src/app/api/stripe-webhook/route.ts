@@ -661,6 +661,9 @@ export async function POST(request: NextRequest) {
             alert_frequency: 'daily',
             subscription_status: 'active',
             is_active: true,
+            // FHC grants access_briefings (user-profiles.ts fhc_membership). The column default is
+            // false since SEC-5b, so a new row must say true explicitly.
+            briefings_enabled: true,
             updated_at: new Date().toISOString(),
           }, {
             onConflict: 'user_email',

@@ -7,6 +7,7 @@
  * fallback-answered item counts as a regression) AND median time to first answer token ≤ baseline + 1.5 s.
  */
 import { costOf } from '@/lib/llm/usage-cost';
+import { normalizeUsage } from '@/lib/llm/usage-normalize';
 
 export type SuiteName = 'r10' | 'competition' | 'benchmark';
 
@@ -21,15 +22,14 @@ export interface TurnUsage {
   /** Summed over steps that reported it; null when no step reported it (unknown, never 0). */
   cached_tokens: number | null;
   reasoning_tokens: number | null;
-  /** List price (cached input billed at the full input rate): an UPPER BOUND until #2970 step 1 prices cached tokens. */
+  /** Priced by usage-cost.ts costOf (#2971): cached input at the cache-read rate, cache writes at 1.25x / 2x input. */
   cost_usd: number;
   /** No trace_usage event reached the runner (tracing off, or the turn failed before the answer step). */
   missing: boolean;
 }
 
-type StepIn = { provider?: unknown; model?: unknown; usage?: { prompt_tokens?: unknown; completion_tokens?: unknown; cached_tokens?: unknown; reasoning_tokens?: unknown } | null; fallback?: unknown };
+type StepIn = { provider?: unknown; model?: unknown; usage?: unknown; fallback?: unknown };
 
-const n = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 const has = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
 /** Price one turn from its `trace_usage` event(s) (the last one wins: it is the turn's final report). */
@@ -40,11 +40,13 @@ export function turnUsage(events: ReadonlyArray<Record<string, unknown>>): TurnU
   const steps = [e.planner as StepIn | null, e.answer as StepIn | null].filter((s): s is StepIn => !!s && typeof s === 'object');
   let cached: number | null = null, reasoning: number | null = null, cost = 0, pIn = 0, pOut = 0;
   for (const s of steps) {
-    const u = s.usage ?? {};
-    pIn += n(u.prompt_tokens); pOut += n(u.completion_tokens);
-    if (has(u.cached_tokens)) cached = (cached ?? 0) + u.cached_tokens;
+    // The route sends normalized TokenUsage (#2971); normalizeUsage also accepts a raw provider object.
+    const u = normalizeUsage(s.usage);
+    if (!u) continue;
+    pIn += u.prompt_tokens || 0; pOut += u.completion_tokens || 0;
+    if (has(u.cached_input_tokens)) cached = (cached ?? 0) + u.cached_input_tokens;
     if (has(u.reasoning_tokens)) reasoning = (reasoning ?? 0) + u.reasoning_tokens;
-    cost += costOf(typeof s.model === 'string' ? s.model : undefined, { prompt_tokens: n(u.prompt_tokens), completion_tokens: n(u.completion_tokens) });
+    cost += costOf(typeof s.model === 'string' ? s.model : undefined, u);
   }
   const planner = e.planner as StepIn | null;
   const answer = e.answer as StepIn | null;
@@ -103,7 +105,7 @@ export interface RunSummary {
   config: string;
   items: number;
   quality: { score: number; max: number; pct: number | null };
-  cost: { total_usd: number; per_item_usd: number | null; upper_bound: true };
+  cost: { total_usd: number; per_item_usd: number | null };
   tokens: { prompt: number; completion: number; cached: number | null; reasoning: number | null };
   ttft_ms: { p50: number | null; p95: number | null; missing: number };
   errors: number;
@@ -122,7 +124,7 @@ export function summarize(config: string, items: readonly EvalItem[]): RunSummar
   return {
     config, items: items.length,
     quality: { score, max, pct: max ? Number(((100 * score) / max).toFixed(1)) : null },
-    cost: { total_usd: Number(total.toFixed(4)), per_item_usd: items.length ? Number((total / items.length).toFixed(5)) : null, upper_bound: true },
+    cost: { total_usd: Number(total.toFixed(4)), per_item_usd: items.length ? Number((total / items.length).toFixed(5)) : null },
     tokens: { prompt: items.reduce((a, i) => a + i.usage.prompt_tokens, 0), completion: items.reduce((a, i) => a + i.usage.completion_tokens, 0), cached: sumNullable((u) => u.cached_tokens), reasoning: sumNullable((u) => u.reasoning_tokens) },
     ttft_ms: { p50: quantile(ttfts, 0.5), p95: quantile(ttfts, 0.95), missing: items.length - ttfts.length },
     errors: items.filter((i) => i.error).length,
@@ -166,7 +168,7 @@ const ms = (v: number | null) => (v === null ? '–' : `${v}`);
 
 /** Markdown comparison: one row per config, baseline first, then the verdict and regressions per candidate. */
 export function comparisonMarkdown(summaries: readonly RunSummary[], verdicts: readonly Verdict[]): string {
-  const head = '| Config | Items | Quality | Cost/item (list, upper bound) | Prompt tok | Cached tok | Reasoning tok | TTFT p50 / p95 ms | Errors | Fallbacks | Pass |\n|---|---|---|---|---|---|---|---|---|---|---|';
+  const head = '| Config | Items | Quality | Cost/item | Prompt tok | Cached tok | Reasoning tok | TTFT p50 / p95 ms | Errors | Fallbacks | Pass |\n|---|---|---|---|---|---|---|---|---|---|---|';
   const rows = summaries.map((s) => {
     const v = verdicts.find((x) => x.config === s.config);
     return `| ${s.config} | ${s.items} | ${s.quality.score}/${s.quality.max}${s.quality.pct !== null ? ` (${s.quality.pct}%)` : ''} | ${usd(s.cost.per_item_usd)} | ${s.tokens.prompt} | ${s.tokens.cached ?? '–'} | ${s.tokens.reasoning ?? '–'} | ${ms(s.ttft_ms.p50)} / ${ms(s.ttft_ms.p95)} | ${s.errors} | ${s.fallbacks} | ${v ? (v.pass ? 'PASS' : 'fail') : 'baseline'} |`;
