@@ -13,7 +13,8 @@
 
 ALTER TABLE mindy_chat_sessions ADD COLUMN IF NOT EXISTS pinned_at TIMESTAMPTZ;
 
--- Pinned chats are fetched separately so the 100-row Recents cap can never drop them.
+-- Serves the per-user pin count (the 20-pin cap check in PATCH) and the pinned_at ordering of
+-- the single history query (pinned first, then updated_at).
 CREATE INDEX IF NOT EXISTS idx_chat_sessions_email_pinned
   ON mindy_chat_sessions(user_email, pinned_at DESC)
   WHERE pinned_at IS NOT NULL;
