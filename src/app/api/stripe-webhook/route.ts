@@ -1285,11 +1285,12 @@ export async function POST(request: NextRequest) {
             metadata: { event_id: event.id, plan: alertPlan, kv_keys: kvKeys.map((k) => k.split(':')[0]) },
           }).catch((e: unknown) => console.error('[stripe-webhook] Alert Pro revoke audit failed (non-fatal):', e));
 
-          if (kvFailed) {
-            // Non-2xx so Stripe redelivers (the revocation is idempotent). Forget the event id, or this warm
-            // instance's in-memory dedup would swallow the retry.
+          if (kvFailed || !wroteProfile) {
+            // A KV delete OR the access_hunter_pro profile write failed: non-2xx so Stripe redelivers (the
+            // revocation is idempotent). Forget the event id, or this warm instance's in-memory dedup would
+            // swallow the retry.
             processedEvents.delete(event.id);
-            return NextResponse.json({ received: false, action: 'revocation_incomplete' }, { status: 500 });
+            return NextResponse.json({ received: false, action: 'revocation_incomplete', kvFailed, profileFailed: !wroteProfile }, { status: 500 });
           }
           return NextResponse.json({
             received: true,
@@ -1400,6 +1401,7 @@ export async function POST(request: NextRequest) {
       console.error('KV error revoking access:', kvError);
     }
 
+    let profileFailed = false;
     if (supabase && plan.revoke.length) {
       const updates: Record<string, unknown> = { updated_at: new Date().toISOString() };
       for (const f of plan.revoke) updates[f] = false;
@@ -1409,7 +1411,8 @@ export async function POST(request: NextRequest) {
         .eq('email', email);
 
       if (updateError) {
-        console.error('Error revoking access:', updateError);
+        profileFailed = true;
+        console.error('Error revoking access — asking Stripe to retry:', updateError);
       } else {
         console.log(`✅ Revoked Supabase access for: ${email} (${plan.revoke.join(', ')}; kept ${plan.kept.join(', ') || 'none'})`);
         await recordAccessGrant({
@@ -1438,12 +1441,12 @@ export async function POST(request: NextRequest) {
         .eq('user_email', email);
     }
 
-    if (!wroteKv) {
-      // A KV delete failed: return non-2xx so Stripe redelivers. Every step above is idempotent (profile flags
-      // already false, audit row records wroteKv false). Forget the event id so the warm-instance dedup lets the
-      // retry through.
+    if (!wroteKv || profileFailed) {
+      // A KV delete or the profile-flag write failed: return non-2xx so Stripe redelivers. Every step above is
+      // idempotent (flags set to false, KV deletes, audit row records what happened). Forget the event id so the
+      // warm-instance dedup lets the retry through.
       processedEvents.delete(event.id);
-      return NextResponse.json({ received: false, action: 'revocation_incomplete', revoked: plan.revoke }, { status: 500 });
+      return NextResponse.json({ received: false, action: 'revocation_incomplete', revoked: plan.revoke, kvFailed: !wroteKv, profileFailed }, { status: 500 });
     }
 
     return NextResponse.json({
