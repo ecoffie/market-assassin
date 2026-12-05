@@ -3,7 +3,7 @@ import { activeWorkspaceFor } from './activeWorkspace';
 /** Decode the email embedded in an MI auth token (base64url `payload.signature`)
  *  WITHOUT verifying the signature — client-side this is only used to detect a
  *  token left over from a DIFFERENT account, never to grant access. */
-function tokenEmail(token: string | null): string | null {
+export function tokenEmail(token: string | null): string | null {
   if (!token) return null;
   try {
     const payload = token.split('.')[0];

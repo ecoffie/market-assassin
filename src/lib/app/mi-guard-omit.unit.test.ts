@@ -105,4 +105,9 @@ describe('/app source wiring', () => {
     expect(src).toMatch(/const fresh = miTokensForAccount\(actingEmail\);[\s\S]{0,200}if \(!fresh\.authToken && !fresh\.twoFactorToken\) return res;/);
     expect(src).toMatch(/retryHeaders\.delete\('x-mi-auth-token'\);\s*retryHeaders\.delete\('x-mi-2fa-token'\);/);
   });
+
+  it('wrapper strips caller-supplied MI headers for another account (email-less getMIApiHeaders() callers)', () => {
+    expect(src).toMatch(/for \(const h of \['x-mi-auth-token', 'x-mi-2fa-token'\]\) \{\s*const te = tokenEmail\(headers\.get\(h\)\);\s*if \(te && te !== want\) \{ headers\.delete\(h\); strippedSupplied = true; \}/);
+    expect(src).toMatch(/strippedSupplied \? originalFetch\(input, \{ \.\.\.init, headers \}\) : originalFetch\(input, init\)/);
+  });
 });

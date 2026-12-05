@@ -24,7 +24,7 @@ import { MindyLogo } from '@/components/mindy/MindyLogo';
 import { ToastHost } from '@/components/app/Toast';
 import { getSupabase } from '@/lib/supabase/client';
 import { isGatedMindyApi, skipAuthRecovery, requestAccountEmail } from '@/lib/app/auth-recovery';
-import { miTokensForAccount } from '@/components/app/authHeaders';
+import { miTokensForAccount, tokenEmail } from '@/components/app/authHeaders';
 import { sendAppEngagement } from '@/components/app/track';
 import { getStoredPartnerRef } from '@/lib/mindy/partner-referral-client';
 import { signInWithGoogle, signInWithMicrosoft } from '@/lib/supabase/auth';
@@ -915,8 +915,22 @@ function AppDashboard() {
       // the request goes out exactly as the caller built it, as before.
       const headers = new Headers(init.headers || (typeof input !== 'string' && !(input instanceof URL) ? input.headers : undefined));
       const actingEmail = requestAccountEmail(url, headers, emailRef.current);
+      // Caller-supplied MI headers are scoped too: a component that called getMIApiHeaders()
+      // without naming an account (UpgradeModal, CreditsConsole…) would otherwise attach
+      // whatever is stored, e.g. ANOTHER tab's newer sign-in, now that the guard no longer
+      // deletes it. Strip a supplied token whose email differs from this request's account.
+      let strippedSupplied = false;
+      if (actingEmail) {
+        const want = actingEmail.toLowerCase().trim();
+        for (const h of ['x-mi-auth-token', 'x-mi-2fa-token']) {
+          const te = tokenEmail(headers.get(h));
+          if (te && te !== want) { headers.delete(h); strippedSupplied = true; }
+        }
+      }
       const { authToken, twoFactorToken } = miTokensForAccount(actingEmail);
-      if (!authToken && !twoFactorToken) return originalFetch(input, init);
+      if (!authToken && !twoFactorToken) {
+        return strippedSupplied ? originalFetch(input, { ...init, headers }) : originalFetch(input, init);
+      }
 
       if (authToken && !headers.has('x-mi-auth-token')) {
         headers.set('x-mi-auth-token', authToken);
