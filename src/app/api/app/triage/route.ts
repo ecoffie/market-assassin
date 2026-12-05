@@ -26,6 +26,7 @@ import { createClient } from '@supabase/supabase-js';
 import { hashNaicsProfile } from '@/lib/briefings/naics-profile-hash';
 import { requireMIAuthSession } from '@/lib/two-factor-session';
 import { resolveActiveWorkspace, clientNotificationEmail } from '@/lib/app/workspace';
+import { toNullableAmount } from '@/lib/market/tmr-set-aside';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let _supabase: any = null;
@@ -193,7 +194,7 @@ export async function POST(request: NextRequest) {
       sub_agency_code: payload.sub_agency_code || null,
       office_code: payload.office_code || null,
       location: payload.location || null,
-      set_aside_spending: Number(payload.set_aside_spending || 0),
+      set_aside_spending: toNullableAmount(payload.set_aside_spending), // unknown stays NULL, not 0
       contract_count: Number(payload.contract_count || 0),
       sat_ratio: Number(payload.sat_ratio || 0),
       pain_point_count: Number(payload.pain_point_count || 0),

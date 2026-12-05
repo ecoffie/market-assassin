@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { runGoldCase } from './run';
+import { runFingerprint, runGoldCase } from './run';
+import { openAiCompatibleCaller } from './model-client';
 import { sha256, type GoldFile, type PackageSnapshot } from './gold';
 import type { CallStat } from './score';
 import type { ExtractionModelCall } from '@/lib/proposal/compliance-matrix';
@@ -79,5 +80,47 @@ describe('runGoldCase', () => {
     const r = await runGoldCase(gold, changed, fake, []);
     expect(r.score).toBeNull();
     expect(r.errors.join()).toMatch(/text changed/);
+  });
+
+  it('counts and prices a call that outlives the deadline in its own case', async () => {
+    // Real caller over a fake endpoint that answers after the extraction deadline.
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    const slowFetch = async () => {
+      await gate;
+      return {
+        ok: true, status: 200, text: async () => '',
+        json: async () => ({ choices: [{ message: { content: '{"requirements":[]}' } }], usage: { prompt_tokens: 1000, completion_tokens: 200 } }),
+      };
+    };
+    const caller = openAiCompatibleCaller(
+      { id: 'slow', base_url: 'http://x', model: 'slow', price_in_per_m: 1, price_out_per_m: 2 },
+      {}, slowFetch as never,
+    );
+    const pending = runGoldCase(gold, snapshot, caller.call, caller.stats, { deadlineMs: 5, settle: caller.settle });
+    setTimeout(release, 40);
+    const r = await pending;
+    const s = r.score!;
+    expect(s.windows_ok).toBe(0);
+    expect(s.calls).toBeGreaterThan(0);
+    expect(s.calls).toBe(caller.stats.length);
+    expect(s.cost_usd).toBeGreaterThan(0);
+  });
+});
+
+describe('runFingerprint', () => {
+  const base = { gold: [gold], snapshots: [snapshot], limit: null, deadline: 'production' as const };
+  it('is stable and ignores case order', () => {
+    const other = { ...gold, notice_id: 'n2' };
+    const snap2 = { ...snapshot, notice_id: 'n2' };
+    expect(runFingerprint({ ...base, gold: [gold, other], snapshots: [snapshot, snap2] }))
+      .toBe(runFingerprint({ ...base, gold: [other, gold], snapshots: [snap2, snapshot] }));
+  });
+  it('changes with the gold, the snapshot text, the limit or the deadline mode', () => {
+    const fp = runFingerprint(base);
+    expect(runFingerprint({ ...base, gold: [{ ...gold, anchors: gold.anchors.slice(1) }] })).not.toBe(fp);
+    expect(runFingerprint({ ...base, snapshots: [{ ...snapshot, documents: [{ ...snapshot.documents[0], text: TEXT + ' x' }] }] })).not.toBe(fp);
+    expect(runFingerprint({ ...base, limit: 3 })).not.toBe(fp);
+    expect(runFingerprint({ ...base, deadline: 'none' })).not.toBe(fp);
   });
 });
