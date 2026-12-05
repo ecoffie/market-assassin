@@ -56,6 +56,10 @@ export interface TriageAgencyCard {
   uniqueVendorCount?: number;     // Vendor diversity: distinct primes winning here
   smallBizPercent?: number | null; // SBA Goaling small-biz share (fetched client-side)
   topPrimes?: Array<{ name: string; share?: number }>; // Top 3 incumbents (client lookup)
+  /** The row's own server-signed snapshot; sent with Track. Total spend + incumbents come only from it. */
+  target_snapshot?: string | null;
+  /** Rollups: the tier-specific total a saved target stores (null when not established). */
+  savedTotalSpending?: number | null;
 }
 
 interface StartTrackingModalProps {
@@ -141,6 +145,8 @@ export default function StartTrackingModal({
             pain_point_count: current.painPointCount || 0,
             open_opp_count: current.openOppCount || 0,
             upcoming_event_count: current.upcomingEventCount || 0,
+            // This card's own server-signed snapshot (Total spend + incumbents come only from it).
+            target_snapshot: current.target_snapshot ?? null,
           } : undefined,
         }),
       });
@@ -190,7 +196,8 @@ export default function StartTrackingModal({
   const moneyDisplay = useMemo(() => {
     if (!current) return { total: '—', setAside: '—' };
     return {
-      total: formatMoney(current.totalSpending),
+      // A rollup shows its tier-specific amount (what Track saves); otherwise the existing figure.
+      total: formatMoney(current.savedTotalSpending != null ? current.savedTotalSpending : current.totalSpending),
       setAside: formatMoney(current.setAsideSpending),
     };
   }, [current]);

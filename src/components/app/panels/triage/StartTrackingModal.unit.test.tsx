@@ -103,3 +103,30 @@ describe('StartTrackingModal — light-theme legibility', () => {
     expect(host.querySelector('[data-testid="triage-total-spend"]')?.className).toContain('text-ink');
   });
 });
+
+describe('StartTrackingModal — rollup total and tracking name (2026-12-05)', () => {
+  const ROLLUP: TriageAgencyCard = {
+    ...FEMA, id: 'cat:FEMA', contractingOffice: 'Federal Emergency Management Agency', name: 'Federal Emergency Management Agency',
+    totalSpending: 900_000_000, savedTotalSpending: 41_800_000,
+    target_snapshot: 'signed-token',
+  };
+
+  it('shows the tier-specific amount Track will save, not the merged ranking figure', () => {
+    render({ agencies: [ROLLUP] });
+    expect(host.querySelector('[data-testid="triage-total-spend"]')?.textContent).toBe('$41.8M');
+  });
+
+  it('without a tier amount shows the existing figure', () => {
+    render({ agencies: [{ ...ROLLUP, savedTotalSpending: null }] });
+    expect(host.querySelector('[data-testid="triage-total-spend"]')?.textContent).toBe('$900.0M');
+  });
+
+  it('Track sends the bare office name (as on origin/main) and the row snapshot', async () => {
+    render({ agencies: [ROLLUP] });
+    const btn = Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.startsWith('Track'))!;
+    await act(async () => { btn.click(); });
+    const body = JSON.parse(authedFetch.mock.calls[0][2].body);
+    expect(body.office_name).toBe('Federal Emergency Management Agency');
+    expect(body.track_payload.target_snapshot).toBe('signed-token');
+  });
+});

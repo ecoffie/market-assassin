@@ -52,7 +52,8 @@ import {
   getPainPointsByNaics,
 } from '@/lib/agency-hierarchy/pain-points-linker';
 import { getAgencySourcedIntelligence } from '@/lib/strategic-intel/sourced-pain-points';
-import { getPrimesByAgency } from '@/lib/utils/prime-contractors';
+import { matchedPrimesForRow, agencyIdentity, type MatchedPrime } from '@/lib/target-list/prime-match';
+import { snapshotForRow } from '@/lib/target-list/target-snapshot';
 import { getEnhancedAgencyInfo, getAllCommands } from '@/lib/utils/command-info';
 import { keywordCoverage, CoverageDeadlineError, KeywordCoverageNotEstablishedError, deriveCoverageKeywords, buildSearchKeywords, buildMarketFilter, marketFilterToUsaspending } from '@/lib/market/keyword-coverage';
 import { internalBaseUrl } from '@/lib/utils/internal-base-url';
@@ -69,6 +70,7 @@ import { normalizeAgencyKey } from '@/lib/gov-contacts/agency-key';
 import { observeProGateIdentity } from '@/lib/auth-observability';
 import { shadowEntitlement } from '@/lib/entitlements/shadow';
 import { parseCategoryPass, resolveTmrSetAside } from '@/lib/market/tmr-set-aside';
+import { buildSpendScope, type TotalSpendingBasis, type SpendScope } from '@/lib/target-list/spend-incumbents';
 
 const FREE_TIER_ROW_LIMIT = 10;
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -248,6 +250,25 @@ interface TargetMarketResearchRow {
   /** null = not established for this row (render "—", never $0). */
   setAsideSpending: number | null;
   totalSpending: number;           // ALL contracts (no set-aside filter)
+  /**
+   * How totalSpending was measured. Only 'agency_category' (the authoritative spending_by_category
+   * total) is complete; office rows are always 'office_sampled' (find-agencies caps award pagination).
+   * My Target List saves totalSpending only for 'agency_category' (src/lib/target-list/spend-incumbents.ts).
+   * metric_top_total is NOT the row's own total on office rows (it is the sub-agency category total).
+   */
+  totalSpendingBasis: TotalSpendingBasis;
+  /**
+   * The total a saved target may persist: the authoritative spending_by_category amount of this
+   * rollup's OWN tier (awarding_subagency for a sub-agency, awarding_agency for a department), never
+   * the merged ranking value. null for office rows and when the tier entry is absent or ambiguous.
+   */
+  savedTotalSpending: number | null;
+  /** Response-time only (never cached): the signed snapshot carries a saved total. */
+  snapshot_has_total?: boolean;
+  /** Response-time only (never cached): what this response's category totals were measured for. */
+  spend_scope_label?: string | null;
+  /** The spend window totalSpending was measured over (MARKET_SPEND_WINDOW_LABEL). */
+  totalSpendingWindow: string;
   contractCount: number;
   satSpending: number;
   satContractCount: number;
@@ -276,7 +297,16 @@ interface TargetMarketResearchRow {
   avgBidders: number | null;       // Avg # of offers received per contract; null if no data
   uniqueVendorCount: number;       // Distinct primes who won at this office (Recipient Name dedupe)
   smallBizPercent: number | null;  // From SBA Goaling Report (FY23). Null if no data for parent.
-  topPrimes: Array<{ name: string; contractCount?: number; totalValue?: number }>;  // Top 3 incumbents
+  /**
+   * Top 3 primes from the static prime DB matched by agency NAME (never office-level), each with
+   * what actually matched (matched_level / matched_name; see src/lib/target-list/prime-match.ts).
+   */
+  topPrimes: MatchedPrime[];
+  /**
+   * Server-signed snapshot for saving this row to My Target List (src/lib/target-list/target-snapshot.ts).
+   * Added at RESPONSE time, never stored in the cache; null for an unverified caller.
+   */
+  target_snapshot?: string | null;
 
   // Display flags so the UI can render chips inline with the row
   hasOSBP: boolean;                // We have an OSBP contact for this agency
@@ -451,6 +481,9 @@ export async function POST(request: NextRequest) {
     // dimension reaching find-agencies but not spending_by_category because each
     // call hand-assembled its own filter. To add a filter dimension: add it here,
     // then thread it into both the find-agencies body AND the category filter.
+    const spendScope = buildSpendScope({ marketFilter, naics, sourceTerm: keywordForCoverage || null, states: normStates, excludeDOD: !!excludeDOD });
+    // Snapshots are issued only to a verified caller (they bind to that email).
+    const snapshotEmail = identity.status === 'verified' ? identity.email : null;
     const marketScope = {
       naics,
       psc,
@@ -516,7 +549,26 @@ export async function POST(request: NextRequest) {
     // sv12 = "Exclude DoD" now filters the category roster + department total and is
     // part of the key (|xdod); sv11 rows were shared between Exclude-DoD and
     // unrestricted searches, so either could serve the other's market for 24h.
-    const SPEND_SCHEMA_VERSION = 'sv12';
+    // sv13 = rows now carry totalSpendingBasis / totalSpendingWindow / topPrimesScope and the response
+    // carries spend_scope (My Target List saves Total spend only from an 'agency_category' row, with its
+    // window + scope). sv12 rows lack the basis, so they would save every total as unknown for 24h.
+    // sv14 = topPrimes items carry matched_level/matched_name (topPrimesScope removed) and the cache
+    // entry stores spend_scope in source_versions; a hit signs snapshots with the STORED scope.
+    // sv15 = incumbents matched by agency IDENTITY + alias table (no substring matching), so cached
+    // topPrimes from sv14 would carry substring matches (Coast Guard ← "STATE" primes).
+    // sv16 = a row find-agencies flagged hasSpecificOffice is never 'agency_category' (sv15 rows could
+    // carry that basis for an office whose label equals its parent's).
+    // sv17 = such a row is classified as an OFFICE everywhere (its own spend, no set-aside, and it no
+    // longer suppresses its sub-agency's category rollup row).
+    // sv18 = rows carry savedTotalSpending (tier-specific, never the merged ranking total) and a rollup
+    // that shares an office's exact name is tracked as "<Agency> (all offices)".
+    // sv19 = (superseded tracking-name experiment, reverted).
+    // sv20 = tier totals are keyed on the category row's identity (name + code + parent), not the display
+    // name alone; two entries for one key that disagree on identity are ambiguous (null). Rollups are
+    // tracked under their bare agency name again, as before sv18.
+    // sv21 = a sub-agency rollup's saved total requires the category entry's parent to agree with the
+    // row's parent (a same-named sub-agency under another department is not this buyer).
+    const SPEND_SCHEMA_VERSION = 'sv21';
     // Stable cache token. KEYWORD searches key on the normalized phrase — the
     // derived NAICS coverage set can drift run-to-run (keywordCoverage re-queries
     // live), so keying on it would miss every repeat and recompute different
@@ -578,7 +630,10 @@ export async function POST(request: NextRequest) {
         const cacheUsable = rows.length > 0;
 
         if (age < CACHE_TTL_MS && cacheUsable) {
-          const sliced = isFree ? rows.slice(0, FREE_TIER_ROW_LIMIT) : rows;
+          // The scope the CACHED totals were measured for, as stored with them. An entry without it
+          // gets no saved total (the snapshot's total is null), never the newly resolved scope.
+          const storedScope = parseStoredSpendScope(cacheRow.source_versions?.spend_scope);
+          const sliced = withTargetSnapshots(isFree ? rows.slice(0, FREE_TIER_ROW_LIMIT) : rows, snapshotEmail, storedScope);
           return NextResponse.json({
             success: true,
             agencies: sliced,
@@ -587,6 +642,7 @@ export async function POST(request: NextRequest) {
             // Reconciled figure stashed in source_versions; fall back to total_spending.
             relevant_spending: cacheRow.source_versions?.relevant_spending || cacheRow.total_spending || 0,
             spend_window_label: MARKET_SPEND_WINDOW_LABEL,
+            spend_scope: storedScope,
             sat_summary: cacheRow.sat_summary,
             // #59 lesson banner survives the cache hit (persisted on write below).
             keyword_coverage: cacheRow.source_versions?.keyword_coverage || null,
@@ -706,6 +762,17 @@ export async function POST(request: NextRequest) {
     // agency name and use it as the authoritative metric_top_total. Falls back
     // to the sampled total when an agency isn't in the category response.
     const categoryTotalByKey: Record<string, number> = {};
+    // TIER-SPECIFIC totals for what a saved target may persist (2026-12-05). categoryTotalByKey merges
+    // both tiers by normalized name and keeps the larger, so a sub-agency sharing its department's key
+    // would inherit the department total. That merged map still drives the displayed ranking; a SAVED
+    // total reads only its own tier. null = ambiguous: two entries for one normalized key whose identity
+    // (display name + code + parent agency, as far as the response carries them) disagrees.
+    const subagencyTierByKey = new Map<string, number | null>();
+    const departmentTierByKey = new Map<string, number | null>();
+    const tierIdentityByKey = new Map<string, string>();
+    // The first (identity-consistent) entry per tier slot, so a saved total can be checked against the
+    // row's own parent before it is trusted (see tierEntryMatchesRow).
+    const tierEntryByKey = new Map<string, CategoryRowIdentity>();
     // Authoritative sub-agency roster (name + true total) from spending_by_category.
     // This is the COMPLETE, deterministic list of buyers in this market — used below
     // to anchor the agency rows so the chart/table can't be missing a real buyer just
@@ -810,9 +877,20 @@ export async function POST(request: NextRequest) {
           // negation filter), so the roster, the department total and the
           // confirmed-empty decision describe the market the user selected.
           const catResults = excludeDodRows(rawCatResults, marketScope.excludeDOD);
+          const tierMap = category === 'awarding_subagency' ? subagencyTierByKey : departmentTierByKey;
           for (const r of catResults) {
             const k = normalizeAgencyKey(r.name || '');
             if (k) categoryTotalByKey[k] = Math.max(categoryTotalByKey[k] || 0, r.amount || 0);
+            if (k && typeof r.amount === 'number' && Number.isFinite(r.amount) && r.amount > 0) {
+              const slot = `${category}|${k}`;
+              const identity = JSON.stringify([
+                (r.name || '').trim(), (r.code || '').trim(),
+                (r.agency_abbreviation || r.agency_slug || r.agency_name || '').trim(),
+              ]);
+              if (!tierMap.has(k)) { tierMap.set(k, r.amount); tierIdentityByKey.set(slot, identity); tierEntryByKey.set(slot, r); }
+              else if (tierIdentityByKey.get(slot) !== identity) tierMap.set(k, null); // ambiguous buyer
+              else if (tierMap.get(k) !== r.amount) tierMap.set(k, null); // same buyer, conflicting totals
+            }
           }
           // Keep the SUB-AGENCY roster (true totals) to anchor the agency rows below.
           if (category === 'awarding_subagency') {
@@ -1093,19 +1171,20 @@ export async function POST(request: NextRequest) {
     // contract value. getPrimesByAgency() does a fuzzy substring match
     // so we just call it once per unique lookup key.
     const primesStart = Date.now();
-    const primesByAgencyKey = new Map<string, Array<{ name: string; contractCount?: number; totalValue?: number }>>();
-    function loadPrimesForKey(key: string) {
-      if (!key || primesByAgencyKey.has(key)) return;
-      const primes = getPrimesByAgency(key);
-      const top3 = primes
-        .sort((p1, p2) => (p2.totalContractValue || 0) - (p1.totalContractValue || 0))
-        .slice(0, 3)
-        .map(p => ({
-          name: p.name,
-          contractCount: p.contractCount ?? undefined,
-          totalValue: p.totalContractValue ?? undefined,
-        }));
-      primesByAgencyKey.set(key, top3);
+    // 2026-12-05: matchedPrimesForRow records which agency string each prime ACTUALLY matched, so a
+    // FERC row is labelled "Department of Energy primes", not FERC's (substring match on "ENERGY").
+    // Keyed on the (sub-agency, parent) pair: every office under one sub-agency shares one lookup. The
+    // row name only matters (and only joins the key) when both are absent. matchedPrimesForRow reads an
+    // identity index built once per process, so even a miss is a map read, not a scan of all primes.
+    const primesByAgencyPair = new Map<string, MatchedPrime[]>();
+    function primesForRow(row: { subAgency?: string; parentAgency?: string; name?: string }): MatchedPrime[] {
+      const pair = row.subAgency || row.parentAgency
+        ? { subAgency: row.subAgency || '', parentAgency: row.parentAgency || '' }
+        : { subAgency: '', parentAgency: '', name: row.name || '' };
+      const k = `${pair.subAgency}|${pair.parentAgency}${'name' in pair ? `|name:${pair.name}` : ''}`;
+      let v = primesByAgencyPair.get(k);
+      if (!v) { v = matchedPrimesForRow(pair); primesByAgencyPair.set(k, v); }
+      return v;
     }
     const primesMs = Date.now() - primesStart;
 
@@ -1239,7 +1318,12 @@ export async function POST(request: NextRequest) {
       // (a.totalSpending / a.setAsideSpending from find-agencies). The sub-agency
       // category aggregate is only the right number for a SUB-AGENCY-level row
       // (no distinct contractingOffice) — never stamp it on every office.
-      const isOfficeLevel = !!(a.contractingOffice && a.contractingOffice !== a.subAgency && a.contractingOffice !== a.parentAgency);
+      // ONE office classification, shared by spend selection, set-aside resolution, the snapshot basis
+      // and rollup generation (officeLevelRows). A row is an office when its label differs from its
+      // sub-agency/parent OR find-agencies flagged a distinct contracting office (hasSpecificOffice) —
+      // an office whose label happens to equal its agency's is still an office (Codex, 2026-12-05).
+      const isOfficeLevel = !!(a.contractingOffice && a.contractingOffice !== a.subAgency && a.contractingOffice !== a.parentAgency)
+        || a.hasSpecificOffice === true;
       // The office's OWN total award spend. Prefer the UNFILTERED pass
       // (totalSpendingByOffice, keyed by a.officeId — the exact key totalData is
       // built with) so the Total $ column is the real total, NOT the set-aside
@@ -1280,6 +1364,32 @@ export async function POST(request: NextRequest) {
       const totalSpending = isOfficeLevel
         ? officeOwnTotal
         : (accurateTotal > 0 ? accurateTotal : officeOwnTotal);
+      // Provenance for a saved target's Total spend. An office row's figure comes from find-agencies'
+      // award SAMPLE (pagination is capped, and officeOwnTotal may take the set-aside sample), so it is
+      // never a complete office total: 'office_sampled', never saved. Only the authoritative
+      // spending_by_category total of a rollup row is 'agency_category' (Codex review, 2026-12-05).
+      // isOfficeLevel already folds in hasSpecificOffice (see above): the same classification decides
+      // which rows count as rollups when the category roster rows are generated below.
+      const isRollupRow = !isOfficeLevel;
+      // The total a saved target may persist: this rollup's OWN tier only. A department rollup (no
+      // distinct sub-agency) reads the awarding_agency total; a sub-agency rollup reads only the
+      // awarding_subagency total. Absent or ambiguous → null (never the other tier's number).
+      const isDepartmentRollup = !a.subAgency || a.subAgency === a.parentAgency;
+      // A sub-agency entry is trusted only if its parent agrees with this row's parent: a same-named
+      // sub-agency under a DIFFERENT department (the right buyer fell outside the 100-row page) must not
+      // be signed as this row's total. No parent on the entry while the row has one → unsure → null.
+      // Codes are NOT compared: find-agencies and spending_by_category use different code systems.
+      const subKey = normalizeAgencyKey(a.subAgency || '');
+      const tierTotal = !isRollupRow
+        ? null
+        : isDepartmentRollup
+          ? (departmentTierByKey.get(normalizeAgencyKey(a.parentAgency || a.subAgency || a.name || '')) ?? null)
+          : (tierEntryMatchesRow(tierEntryByKey.get(`awarding_subagency|${subKey}`), a.parentAgency)
+            ? (subagencyTierByKey.get(subKey) ?? null)
+            : null);
+      const totalSpendingBasis: TotalSpendingBasis = !isRollupRow
+        ? 'office_sampled'
+        : (tierTotal !== null ? 'agency_category' : 'agency_sampled');
       // Set-Aside column: prefer the authoritative server figure for rollup rows;
       // fall back to the sampled number only for office rows / when the category
       // pass had no match. Never let it exceed the row's own total (a subset can't
@@ -1325,6 +1435,9 @@ export async function POST(request: NextRequest) {
 
         setAsideSpending: resolvedSetAside,
         totalSpending,
+        totalSpendingBasis,
+        savedTotalSpending: tierTotal,
+        totalSpendingWindow: MARKET_SPEND_WINDOW_LABEL,
         contractCount: a.contractCount || 0,
         satSpending: a.satSpending || 0,
         satContractCount: a.satContractCount || 0,
@@ -1359,16 +1472,7 @@ export async function POST(request: NextRequest) {
         // Top 3 incumbent primes for this office (fuzzy match on
         // sub-agency name first, falls back to parent). Cached per key
         // in this request scope.
-        topPrimes: (() => {
-          const subKey = a.subAgency || a.parentAgency || a.name || '';
-          loadPrimesForKey(subKey);
-          let result = primesByAgencyKey.get(subKey) || [];
-          if (result.length === 0 && a.parentAgency && a.parentAgency !== subKey) {
-            loadPrimesForKey(a.parentAgency);
-            result = primesByAgencyKey.get(a.parentAgency) || [];
-          }
-          return result;
-        })(),
+        topPrimes: primesForRow({ subAgency: a.subAgency, parentAgency: a.parentAgency, name: a.name }),
 
         // OSBP from the stable 170-command directory (#29). Most-specific first:
         // match the contracting OFFICE/command directly (NAVFAC → Noel Rodriguez,
@@ -1440,8 +1544,7 @@ export async function POST(request: NextRequest) {
         }
       }
       const naicsAligned = naicsAlignedPainAgencies.has(name.toLowerCase());
-      loadPrimesForKey(name);
-      const topPrimes = primesByAgencyKey.get(name) || [];
+      const topPrimes = primesForRow({ subAgency: name, parentAgency: '', name });
       const sb = resolveOsbp('', name, '');
       const osbp = sb?.director && !/ OSBP Director$/.test(sb.director)
         ? { name: sb.name, director: sb.director, email: sb.email, phone: sb.phone, address: sb.address }
@@ -1472,6 +1575,11 @@ export async function POST(request: NextRequest) {
         location: '',
         setAsideSpending,
         totalSpending: amount,
+        // A roster row IS an awarding_subagency entry (no parent of its own to disagree with): its saved
+        // total is that tier's own (null when two distinct buyers collapsed onto this key).
+        totalSpendingBasis: subagencyTierByKey.get(key) != null ? 'agency_category' : 'agency_sampled',
+        savedTotalSpending: subagencyTierByKey.get(key) ?? null,
+        totalSpendingWindow: MARKET_SPEND_WINDOW_LABEL,
         contractCount: 0,
         satSpending,
         satContractCount: 0,
@@ -1498,6 +1606,11 @@ export async function POST(request: NextRequest) {
         satRatio,
       });
     }
+
+    // Tracking identity is the bare contractingOffice (saved office_name; user_target_list is unique on
+    // user_email + office_name). KNOWN LIMIT (accepted 2026-12-05): when an office and its agency rollup
+    // share the exact same name, they share one tracking identity, so tracking either marks both as
+    // tracked and only one can be saved. The snapshot row key uses the same bare identity.
 
     // An office whose sub-agency now has a rollup row describes a subset of the same
     // awards. Flag it so any client-side SUM (e.g. the SAT-spend fallback) uses the
@@ -1644,13 +1757,15 @@ export async function POST(request: NextRequest) {
             // #59 coverage payload so keyword searches keep their lesson banner on a hit.
             keyword_coverage: keywordCoveragePayload,
             set_aside_complete: setAsideComplete,
+            // What the stored totals were measured for: a cache hit signs snapshots with THIS scope.
+            spend_scope: spendScope,
           },
         }, { onConflict: 'naics_code,psc_code,business_type,veteran_status' });
     } catch (cacheWriteErr) {
       console.warn('[target-market-research] cache write failed:', cacheWriteErr);
     }
 
-    const sliced = isFree ? rows.slice(0, FREE_TIER_ROW_LIMIT) : rows;
+    const sliced = withTargetSnapshots(isFree ? rows.slice(0, FREE_TIER_ROW_LIMIT) : rows, snapshotEmail, spendScope);
 
     return NextResponse.json({
       // The set-aside category pass ran, validated, and was not truncated — the
@@ -1670,6 +1785,9 @@ export async function POST(request: NextRequest) {
       // mark "Relevant spending" as approximate rather than present it as exact.
       spending_is_partial: spendingIsPartial,
       spend_window_label: MARKET_SPEND_WINDOW_LABEL,
+      // What the authoritative category totals (Relevant spending, rollup rows' Total $) were measured
+      // for — the scope a saved target's total_spending is stored with. Server-derived, never form input.
+      spend_scope: spendScope,
       sat_summary: findData.satSummary,
       // KEYWORD-FIRST coverage (#59) — when researched by keyword, tell the UI the
       // full market: "drones = $245M across 70+ codes; we covered 90%". Lets the
@@ -1691,4 +1809,41 @@ export async function POST(request: NextRequest) {
     console.error('[target-market-research] error:', err);
     return NextResponse.json({ success: false, error: message }, { status: 500 });
   }
+}
+
+/** Validate a spend scope stored in a cache entry's source_versions. Anything else → null (unknown). */
+function parseStoredSpendScope(v: unknown): SpendScope | null {
+  if (!v || typeof v !== 'object') return null;
+  const o = v as Record<string, unknown>;
+  return typeof o.kind === 'string' && typeof o.label === 'string' && o.label.trim()
+    ? { kind: o.kind as SpendScope['kind'], label: o.label }
+    : null;
+}
+
+/**
+ * Attach a freshly signed target_snapshot to each row at RESPONSE time. Returns new row objects, so
+ * the rows written to the cache never carry a snapshot.
+ */
+function withTargetSnapshots(rows: TargetMarketResearchRow[], email: string | null, scope: SpendScope | null): TargetMarketResearchRow[] {
+  const now = Date.now();
+  return rows.map((r) => {
+    const snap = snapshotForRow(r, { email, scopeLabel: scope?.label ?? null, now });
+    return { ...r, target_snapshot: snap.token, snapshot_has_total: snap.hasTotal, spend_scope_label: scope?.label ?? null };
+  });
+}
+
+/**
+ * Whether a sub-agency category entry may stand for a row whose parent department is `rowParent`.
+ * The entry's parent comes from agency_name, else agency_slug, else agency_abbreviation (resolved through
+ * the same identity/alias table the incumbents use). Conservative: a conflicting parent → false; an entry
+ * with no parent field while the row has a parent → false (unsure); a row with no parent → true.
+ */
+function tierEntryMatchesRow(entry: CategoryRowIdentity | undefined, rowParent: string | undefined): boolean {
+  if (!entry) return false;
+  const rowKey = agencyIdentity(rowParent || '');
+  if (!rowKey) return true;
+  const entryKey = agencyIdentity(entry.agency_name || '')
+    || agencyIdentity((entry.agency_slug || '').replace(/-/g, ' '))
+    || agencyIdentity(entry.agency_abbreviation || '');
+  return !!entryKey && entryKey === rowKey;
 }

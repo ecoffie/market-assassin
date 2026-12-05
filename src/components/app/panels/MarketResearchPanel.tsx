@@ -26,6 +26,7 @@ import { formatMindyCurrency, formatReportedAmount } from '@/lib/mindy/formatter
 import {
   agenciesToReviewDisplay,
   agencySearchKey,
+  stateSetKey,
   statusForSearch,
   formatKnownCount,
   fpdsEmptyCardMessage,
@@ -1823,6 +1824,8 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
   const agencyTableSearchKey = agencySearchKey([
     email, formData.naicsCode, formData.pscCode, formData.businessType, formData.veteranStatus,
     formData.zipCode, formData.excludeDOD, agencyTableKeyword, (savedProfile?.keywords || []).join('|'),
+    // The States filter scopes the table's rows, so a state-only change is a different search.
+    stateSetKey(formData.locationStates),
   ]);
   // Mirrors the gate AgencyTable renders under (map view only).
   const agencyTableMounted = showResults && viewMode === 'map' && !!reportData;
@@ -2578,6 +2581,7 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
               veteranStatus={formData.veteranStatus}
               zipCode={formData.zipCode}
               excludeDOD={formData.excludeDOD}
+              locationStates={formData.locationStates}
               keyword={agencyTableKeyword}
               profileKeywords={savedProfile?.keywords}
               onRowsChange={handleTmrRows}
@@ -4155,6 +4159,16 @@ interface AgencyTableRow {
   uniqueVendorCount?: number;     // Distinct primes who won at this office
   smallBizPercent?: number | null;  // 0..1 from SBA Goaling FY23 (parent level)
   topPrimes?: Array<{ name: string; contractCount?: number; totalValue?: number }>;
+  /** Server-signed snapshot for saving THIS row (Total spend + incumbents). Sent as-is; never rebuilt client-side. */
+  target_snapshot?: string | null;
+  /** Rollups: the tier-specific total (null when not established). */
+  savedTotalSpending?: number | null;
+  /** Server: the row's signed snapshot actually carries a saved total. */
+  snapshot_has_total?: boolean;
+  /** Server: what this response's category totals were measured for (e.g. 'NAICS 484230'). */
+  spend_scope_label?: string | null;
+  /** Server: how totalSpending was measured (only 'agency_category' is a complete total). */
+  totalSpendingBasis?: 'office_sampled' | 'agency_category' | 'agency_sampled' | null;
 }
 
 // Sort lenses surfaced to the user. Slimmed May 23, 2026 per Eric:
@@ -4228,6 +4242,7 @@ export function AgencyTable({
   veteranStatus,
   zipCode,
   excludeDOD,
+  locationStates,
   keyword,
   profileKeywords,
   onRowsChange,
@@ -4245,6 +4260,9 @@ export function AgencyTable({
   veteranStatus: string;
   zipCode: string;
   excludeDOD: boolean;
+  /** The research profile's States filter. Sent with the table's own request so its rows (and the
+   *  totals a saved target stores) are measured for the SAME states as the parent's headline. */
+  locationStates?: string[];
   /** Sport-mode keyword — drives keyword-first NAICS coverage on the server. */
   keyword?: string;
   /** Saved profile keywords — unioned into agency discovery in Auto mode. */
@@ -4409,6 +4427,7 @@ export function AgencyTable({
         businessType,
         veteranStatus,
         zipCode,
+        locationStates: locationStates || [],
         excludeDOD,
       }),
     })
@@ -4511,7 +4530,7 @@ export function AgencyTable({
       });
 
     return () => { cancelled = true; };
-  }, [email, naicsCode, pscCode, businessType, veteranStatus, zipCode, excludeDOD, keyword, profileKeywords?.join('|'), onRowsChange]);
+  }, [email, naicsCode, pscCode, businessType, veteranStatus, zipCode, excludeDOD, (locationStates || []).join(','), keyword, profileKeywords?.join('|'), onRowsChange]);
 
   // Slice 3B — fetch my saved target list once per email change. We
   // store (office_name → target_id) so the row ★ indicator and the
@@ -4588,6 +4607,9 @@ export function AgencyTable({
           pain_point_count: row.painPointCount,
           open_opp_count: row.openOppCount,
           upcoming_event_count: row.upcomingEventCount,
+          // THIS row's own server-signed snapshot (captured with the row, so a later results refresh
+          // cannot pair it with another row's data). Total spend + incumbents come only from it.
+          target_snapshot: row.target_snapshot ?? null,
           // Provenance — the active search filters that surfaced this
           // office. naicsCode/pscCode are AgencyTable props. Lets My
           // Target List show "surfaced from PSC D316" (roadmap Slice 5b).
@@ -4798,6 +4820,8 @@ export function AgencyTable({
         uniqueVendorCount: r.uniqueVendorCount,
         smallBizPercent: r.smallBizPercent,
         topPrimes: r.topPrimes,
+        target_snapshot: r.target_snapshot ?? null,
+        savedTotalSpending: r.savedTotalSpending ?? null,
       }));
   }, [sortedRows, savedTargets, dismissedOfficeNames]);
 
@@ -5587,9 +5611,9 @@ function AgencyDrawer({
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <DrawerStat
               label="Total Spending"
-              value={formatRowCurrency(row.totalSpending)}
+              value={formatRowCurrency(displayTotalSpending(row))}
               tone="slate"
-              hint="All contracts in your NAICS (no set-aside filter)"
+              hint={totalSpendingHint(row)}
             />
             <DrawerStat
               label="Set-Aside Spending"
@@ -6577,4 +6601,33 @@ function ReportViewer({
       )}
     </div>
   );
+}
+
+/**
+ * Total Spend shown in the drawer and the Start Tracking modal: a rollup's tier-specific amount (the
+ * value a saved target stores) when established, so the number means the same before and after saving;
+ * otherwise the row's existing figure (which is not what gets saved). The merged figure still drives
+ * ranking and sorting.
+ */
+export function displayTotalSpending(row: { totalSpending?: number | null; savedTotalSpending?: number | null }): number {
+  return row.savedTotalSpending != null ? row.savedTotalSpending : (row.totalSpending || 0);
+}
+
+/**
+ * Drawer hint for Total Spending. Names the server-derived scope (NAICS / PSC / keyword) instead of
+ * assuming NAICS, and promises "saved if you track it" only when the row's signed snapshot actually
+ * carries that total (snapshot_has_total, set by the server).
+ */
+export function totalSpendingHint(row: {
+  spend_scope_label?: string | null;
+  snapshot_has_total?: boolean;
+  totalSpendingBasis?: 'office_sampled' | 'agency_category' | 'agency_sampled' | null;
+}): string {
+  const scope = row.spend_scope_label ? row.spend_scope_label : 'this market';
+  // Only an authoritative rollup (spending_by_category) is "all contracts". An office's figure and a
+  // rollup with no category match are built from the award SAMPLE (capped, possibly the set-aside pass).
+  const base = row.totalSpendingBasis === 'agency_category'
+    ? `All contracts in ${scope} (no set-aside filter)`
+    : `Sampled from awards in ${scope}, not a complete total`;
+  return row.snapshot_has_total ? `${base}. This is the total saved if you track it.` : base;
 }

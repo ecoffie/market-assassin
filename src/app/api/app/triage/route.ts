@@ -27,6 +27,8 @@ import { hashNaicsProfile } from '@/lib/briefings/naics-profile-hash';
 import { requireMIAuthSession } from '@/lib/two-factor-session';
 import { resolveActiveWorkspace, clientNotificationEmail } from '@/lib/app/workspace';
 import { toNullableAmount } from '@/lib/market/tmr-set-aside';
+import { insertTargetRow } from '@/lib/target-list/spend-incumbents';
+import { spendFieldsFromSnapshot, targetRowKey } from '@/lib/target-list/target-snapshot';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let _supabase: any = null;
@@ -200,13 +202,19 @@ export async function POST(request: NextRequest) {
       pain_point_count: Number(payload.pain_point_count || 0),
       open_opp_count: Number(payload.open_opp_count || 0),
       upcoming_event_count: Number(payload.upcoming_event_count || 0),
+      // Total spend / window / scope / incumbents come ONLY from a server-signed target_snapshot that
+      // verifies for this caller and this row; otherwise all four are NULL (the track still saves).
+      // Client-supplied amounts in track_payload are ignored.
+      ...spendFieldsFromSnapshot(payload.target_snapshot, {
+        email,
+        // The identity actually inserted below (names as sent + the office code saved).
+        rowKey: targetRowKey({ office_name, sub_agency_name, agency_name, office_code: payload.office_code || null }),
+        logPrefix: '[triage POST track]',
+      }),
     };
 
-    const { data, error } = await supabase
-      .from('user_target_list')
-      .insert(insertPayload)
-      .select()
-      .single();
+    // Retries without the spend/incumbent columns if the migration has not run yet.
+    const { data, error } = await insertTargetRow(supabase, insertPayload, '[triage POST track]');
 
     if (error) {
       // 23505 = unique violation. Treat as success (already tracked).

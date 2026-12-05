@@ -90,3 +90,14 @@ describe('empty-state copy distinguishes failure / not-included from no data', (
     expect(teamingEmptyMessage(true)).toMatch(/Build the report/);
   });
 });
+
+describe('stateSetKey (2026-12-05)', () => {
+  it('is order-, case- and duplicate-insensitive, and empty for no states', async () => {
+    const { stateSetKey } = await import('./research-panel-display');
+    expect(stateSetKey(['ga', 'FL', ' fl '])).toBe('FL,GA');
+    expect(stateSetKey(['FL', 'GA'])).toBe(stateSetKey(['GA', 'FL']));
+    expect(stateSetKey([])).toBe('');
+    expect(stateSetKey(undefined)).toBe('');
+    expect(stateSetKey(['FL'])).not.toBe(stateSetKey(['GA']));
+  });
+});
