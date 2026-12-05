@@ -68,7 +68,9 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
       host, email, token, message, sessionId, history: extra.history, surface: extra.surface, timeoutMs: 240_000,
       extraHeaders: { [STAGING_CONFIG_HEADER]: config, ...(ctx.args.bypass ? { 'x-vercel-protection-bypass': ctx.args.bypass } : {}) },
     });
-    ctx.addSpend(turnUsage(turn.usage).cost_usd);
+    // An untraced turn spent real money we cannot count: null stops the run before the next paid call.
+    const spend = turnUsage(turn.usage);
+    ctx.addSpend(spend.missing ? null : spend.cost_usd);
     const notices = (turn.usage.at(-1)?.notices as string[] | undefined) ?? [];
     if (!turn.error && !notices.includes(`staging_model_config:${config}`)) turn.error = `staging config ${config} not honored (no staging_model_config notice; is ASK_MINDY_TRACE_EVENTS on for this preview?)`;
     return turn;

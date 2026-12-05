@@ -22,6 +22,7 @@ vi.mock('@/lib/chat/eval/benchmark-run', async (orig) => ({
 
 import { askMindySuite, allowedEvalHost } from './ask-mindy';
 import type { SuiteContext } from '../types';
+import { runSuite, spendTracker } from '../harness';
 
 const usage = (config: string, o: { fallback?: boolean; model?: string } = {}) => [{
   type: 'trace_usage',
@@ -33,7 +34,7 @@ const turn = (over: Partial<ChatTurn> = {}): ChatTurn => ({ answer: 'x', evidenc
 
 let spent = 0;
 const ctx = (config: string | null = 'luna-low', args: Record<string, string | undefined> = { host: 'https://p-1.vercel.app', email: 't@example.com', token: 'a.b' }): SuiteContext => ({
-  config, outDir: '/tmp', args, spentUsd: () => spent, addSpend: (u) => { spent += u; }, overBudget: () => false,
+  config, outDir: '/tmp', args, spentUsd: () => spent, addSpend: (u) => { spent += u ?? 0; }, overBudget: () => false,
 });
 
 beforeEach(() => { calls.length = 0; spent = 0; bench.grade = { blocks_release: false, hard: {} }; bench.judgeBlocks = false; bench.judgeError = null; bench.judgeCalls = []; });
@@ -76,6 +77,15 @@ describe('ask-mindy model suite', () => {
     next = () => turn({ usage: [] });
     const o = await suite.runCase(r1, ctx());
     expect(o.cost_usd).toBeNull();
+  });
+
+  it('an untraced turn stops the run before the next paid call (budget cannot be enforced)', async () => {
+    next = () => turn({ usage: [] });
+    const c: SuiteContext = { config: 'luna-low', outDir: '/tmp', args: { host: 'https://p-1.vercel.app', email: 't@example.com', token: 'a.b' }, ...spendTracker('model', 10) };
+    const run = await runSuite(suite, c, { runs: 3, only: new Set(['r10:R1', 'r10:R2']) });
+    expect(calls).toHaveLength(1);
+    expect(run.stopped).toMatch(/^cost unmeasured on 1 call\(s\): budget cannot be enforced .* before r10:R1 run 2$/);
+    expect(run.results.map((r) => [r.id, r.pass])).toEqual([['r10:R1', null]]);
   });
 
   it('refuses production and requires credentials', async () => {
