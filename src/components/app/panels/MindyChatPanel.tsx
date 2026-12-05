@@ -775,7 +775,15 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
     // unchanged string. Still unknown after the retry: say so, and refresh the list to show what the server holds.
     if (unconfirmed) {
       setHistoryStatus(`Couldn't confirm the change to ${label}. Try again.`);
-      void loadSessions({ beforeApply: () => followFocus(sid) });
+      // When the refresh shows the requested state did land, drop the stale "couldn't confirm" so it does not
+      // invite a click that undoes the change, and say what actually happened.
+      void loadSessions({ beforeApply: () => followFocus(sid) }).then((fresh) => {
+        const row = fresh?.find(s => s.id === sid);
+        if (row && !!row.pinned_at === pinned) {
+          setPinError(prev => (prev?.id === sid ? null : prev));
+          setHistoryStatus(pinned ? `Pinned ${label}.` : `Unpinned ${label}.`);
+        }
+      });
     } else {
       setHistoryStatus(out.serverMessage ? `${out.serverMessage} (${label})` : `${pinned ? "Couldn't pin" : "Couldn't unpin"} ${label}. Try again.`);
     }

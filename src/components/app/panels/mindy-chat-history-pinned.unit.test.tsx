@@ -47,8 +47,10 @@ vi.mock('../authHeaders', () => ({
         return { ok: false, status: 504, json: async () => { throw new SyntaxError('Unexpected token <'); } };
       }
       if (result === 'http500') return { ok: false, status: 500, json: async () => ({ error: 'down' }) };
+      // A successful PATCH persists, so a later list GET sees it (the server really holds the new state).
+      sessions = sessions.map((s) => (s.id === body.sessionId ? { ...s, pinned_at: body.pinned ? '2024-12-05T12:00:00Z' : null } : s));
       const row = sessions.find((s) => s.id === body.sessionId)!;
-      return { ok: true, status: 200, json: async () => ({ success: true, session: { ...row, pinned_at: body.pinned ? '2024-12-05T12:00:00Z' : null } }) };
+      return { ok: true, status: 200, json: async () => ({ success: true, session: { ...row } }) };
     }
     if (url === '/api/app/chat') {
       const enc = new TextEncoder();
@@ -382,9 +384,28 @@ describe('/app Ask Mindy history: Pinned and Recents', () => {
     await act(async () => { pinBtn(el, 'SBA 8(a) basics').click(); });
     await tick();
     expect(patches).toHaveLength(2);
-    expect(el.querySelector('[data-testid="chat-history-status"]')?.textContent).toBe("Couldn't confirm the change to SBA 8(a) basics. Try again.");
     expect(listCalls).toBe(before + 1);                         // refreshed instead of trusting the rollback
     expect(titlesIn(el, 'pinned')).toContain('SBA 8(a) basics'); // the server holds it pinned, so it shows pinned
+  });
+
+  it('when the refresh shows the pin DID land, the stale "couldn\'t confirm" is cleared and the real state announced', async () => {
+    patchQueue = ['throw_after_commit', 'http500'];
+    const el = await mount();
+    await act(async () => { pinBtn(el, 'SBA 8(a) basics').click(); });
+    await tick();
+    expect(titlesIn(el, 'pinned')).toContain('SBA 8(a) basics');
+    expect(el.querySelector('[data-testid="chat-history-pin-error"]')).toBeNull();
+    expect(el.querySelector('[data-testid="chat-history-status"]')?.textContent).toBe('Pinned SBA 8(a) basics.');
+  });
+
+  it('a successful retry persists: a later list refresh keeps the row pinned', async () => {
+    patchQueue = ['throw', 'ok'];
+    const el = await mount();
+    await act(async () => { pinBtn(el, 'SBA 8(a) basics').click(); });
+    await tick();
+    await act(async () => { await (await import('../authHeaders')).authedFetch('/api/app/chat-sessions?email=pro%40example.com'); });
+    expect(sessions.find((s) => s.id === 'c')?.pinned_at).not.toBeNull(); // the server-side state changed
+    expect(titlesIn(el, 'pinned')).toContain('SBA 8(a) basics');
   });
 
   it('unconfirmed twice but committed: the refresh moves the row to Pinned and keyboard focus goes with it', async () => {
