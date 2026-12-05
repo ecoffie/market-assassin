@@ -10,18 +10,22 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { NextRequest } from 'next/server';
 
 // Any Supabase chain resolves to an empty, error-free result (cache miss, no SAM rows).
+// Every method call is recorded so the cache key and cache writes can be asserted.
+const sb = vi.hoisted(() => ({ calls: [] as Array<[string, unknown[]]> }));
 vi.mock('@supabase/supabase-js', () => {
   const result = { data: [], error: null, count: 0 };
-  const chain: unknown = new Proxy(function () {}, {
+  const make = (name: string): unknown => new Proxy(function () {}, {
     get(_t, prop) {
       if (prop === 'then') return (res: (v: unknown) => unknown) => Promise.resolve(result).then(res);
       if (prop === 'maybeSingle' || prop === 'single') return async () => ({ data: null, error: null });
-      return chain;
+      return make(String(prop));
     },
-    apply() { return chain; },
+    apply(_t, _this, args) { sb.calls.push([name, args]); return make(name); },
   });
-  return { createClient: () => chain };
+  return { createClient: () => make('client') };
 });
+const cacheKeysRead = () => sb.calls.filter(([n, a]) => n === 'eq' && a[0] === 'naics_code').map(([, a]) => String(a[1]));
+const cacheWrites = () => sb.calls.filter(([n, a]) => n === 'upsert' && (a[0] as { agencies?: unknown })?.agencies !== undefined);
 vi.mock('@/lib/api-auth', () => ({
   verifyClaimedIdentity: vi.fn(async () => ({ status: 'anonymous' })),
   verifyMIAccess: vi.fn(async () => ({ tier: 'free', isStaff: false })),
@@ -73,6 +77,7 @@ const EMPTY_OK = { success: true, agencies: [], upstream_failed: false, totalSpe
 
 describe('target-market-research — an empty set-aside sample is not an empty market', () => {
   beforeEach(() => {
+    sb.calls.length = 0;
     vi.spyOn(console, 'log').mockImplementation(() => {});
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -159,5 +164,45 @@ describe('target-market-research — an empty set-aside sample is not an empty m
     stubUpstreams({ primary: EMPTY_OK, unrestricted: EMPTY_OK, roster: [ARMY], department: [DOD_DEPT] });
     const json = await call();
     expect(json.agencies.map((a: { name: string }) => a.name)).toContain('Department of the Army');
+  });
+
+  const BUYERS = {
+    primary: EMPTY_OK,
+    unrestricted: EMPTY_OK,
+    roster: [{ name: 'Forest Service', agency_abbreviation: 'USDA', agency_slug: 'department-of-agriculture', amount: 4e6 }],
+  };
+
+  it('Exclude DoD is part of the cache key (an Exclude-DoD search never serves the unrestricted one)', async () => {
+    stubUpstreams(BUYERS);
+    await call();
+    const plain = cacheKeysRead();
+    sb.calls.length = 0;
+    await call({ excludeDOD: true });
+    const xdod = cacheKeysRead();
+    expect(plain.length).toBeGreaterThan(0);
+    expect(xdod.length).toBeGreaterThan(0);
+    expect(xdod[0]).not.toBe(plain[0]);
+    expect(xdod[0]).toContain('|xdod');
+    expect(plain[0]).toMatch(/\|sv12$/);
+  });
+
+  it('a healthy result is cached (control for the next case)', async () => {
+    stubUpstreams(BUYERS);
+    const json = await call();
+    expect(json.success).toBe(true);
+    expect(cacheWrites()).toHaveLength(1);
+  });
+
+  it('category-only rows built after a sample reported upstream_failed are served live but NOT cached', async () => {
+    stubUpstreams({ ...BUYERS, primary: { success: true, agencies: [], upstream_failed: true } });
+    const json = await call();
+    expect(json.success).toBe(true);
+    expect(json.agencies.map((a: { name: string }) => a.name)).toContain('Forest Service');
+    expect(cacheWrites()).toHaveLength(0);
+
+    sb.calls.length = 0;
+    stubUpstreams({ ...BUYERS, unrestricted: { success: true, agencies: [], upstream_failed: true } });
+    await call();
+    expect(cacheWrites()).toHaveLength(0);
   });
 });

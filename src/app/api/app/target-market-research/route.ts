@@ -513,7 +513,10 @@ export async function POST(request: NextRequest) {
     // a fabricated $0. Every office row had been zeroed (veteranStatus "Not
     // Applicable" was read as a specific set-aside); sv10 rows carry those zeros, and
     // the Free view (first 10 rows = DoD/Army offices) showed $0 on every row.
-    const SPEND_SCHEMA_VERSION = 'sv11';
+    // sv12 = "Exclude DoD" now filters the category roster + department total and is
+    // part of the key (|xdod); sv11 rows were shared between Exclude-DoD and
+    // unrestricted searches, so either could serve the other's market for 24h.
+    const SPEND_SCHEMA_VERSION = 'sv12';
     // Stable cache token. KEYWORD searches key on the normalized phrase — the
     // derived NAICS coverage set can drift run-to-run (keywordCoverage re-queries
     // live), so keying on it would miss every repeat and recompute different
@@ -524,8 +527,11 @@ export async function POST(request: NextRequest) {
     const cacheToken = kwNorm
       ? `kw:${kwNorm}`
       : `${naics}${searchKeywords.length ? `|sk:${searchKeywords.join(',').toLowerCase()}` : ''}`;
+    // Exclude DoD changes the market (roster, department total, find-agencies rows),
+    // so it splits the key the same way states do (no column — folded into the string).
+    const dodSuffix = excludeDOD ? '|xdod' : '';
     const cacheKey = {
-      naics_code: `${cacheToken}${stateSuffix}|${SPEND_SCHEMA_VERSION}`,
+      naics_code: `${cacheToken}${stateSuffix}${dodSuffix}|${SPEND_SCHEMA_VERSION}`,
       psc_code: psc,
       business_type: effectiveBusinessType,
       veteran_status: veteranStatus || '',
@@ -1606,6 +1612,10 @@ export async function POST(request: NextRequest) {
     const setAsideComplete = setAsidePassEstablished && setAsidePassComplete;
     if (spendingIsPartial) {
       console.warn('[target-market-research] skipping cache write — result is partial (degraded headline)');
+    } else if (findData.upstream_failed || totalData.upstream_failed) {
+      // A sample that hit USAspending errors (rows may be category-only fallback):
+      // serve it live, never freeze it for 24h.
+      console.warn('[target-market-research] skipping cache write — a find-agencies sample reported upstream_failed');
     } else if (setAsideUnestablished) {
       console.warn('[target-market-research] skipping cache write — set-aside pass did not establish');
     } else try {
