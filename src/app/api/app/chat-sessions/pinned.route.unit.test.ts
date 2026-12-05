@@ -86,10 +86,10 @@ beforeEach(() => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   state.columnMissing = false; state.nullCount = false; state.entitled = true; state.queries = []; state.updates = [];
   state.rows = [
-    { id: S1, user_email: ME, title: 'Navy cyber', message_count: 4, updated_at: '2026-12-03T00:00:00Z', pinned_at: null },
-    { id: S2, user_email: ME, title: 'VA IT', message_count: 2, updated_at: '2026-12-01T00:00:00Z', pinned_at: '2026-12-04T00:00:00Z' },
-    { id: S3, user_email: ME, title: '8(a) basics', message_count: 2, updated_at: '2026-12-02T00:00:00Z', pinned_at: null },
-    { id: THEIRS, user_email: OTHER, title: 'Not yours', message_count: 1, updated_at: '2026-12-05T00:00:00Z', pinned_at: null },
+    { id: S1, user_email: ME, title: 'Navy cyber', message_count: 4, updated_at: '2024-12-03T00:00:00Z', pinned_at: null },
+    { id: S2, user_email: ME, title: 'VA IT', message_count: 2, updated_at: '2024-12-01T00:00:00Z', pinned_at: '2024-12-04T00:00:00Z' },
+    { id: S3, user_email: ME, title: '8(a) basics', message_count: 2, updated_at: '2024-12-02T00:00:00Z', pinned_at: null },
+    { id: THEIRS, user_email: OTHER, title: 'Not yours', message_count: 1, updated_at: '2024-12-05T00:00:00Z', pinned_at: null },
   ];
 });
 
@@ -111,7 +111,7 @@ const patch = (body: unknown) => patchRaw(async () => body);
 function pinnedRows(n: number): Row[] {
   return Array.from({ length: n }, (_, i) => ({
     id: `p${i}`, user_email: ME, title: `pinned ${i}`, message_count: 1,
-    updated_at: '2025-01-01T00:00:00Z', pinned_at: `2026-11-${String(10 + (i % 18)).padStart(2, '0')}T00:00:00Z`,
+    updated_at: '2025-01-01T00:00:00Z', pinned_at: `2024-11-${String(10 + (i % 18)).padStart(2, '0')}T00:00:00Z`,
   }));
 }
 
@@ -127,7 +127,7 @@ describe('chat-sessions GET: pinned_at', () => {
     ]);
     expect(listQueries[0].limit).toBe(120);
     expect(body.sessions.map((s: Row) => s.id)).toEqual([S1, S3, S2]); // returned newest-updated first
-    expect(body.sessions.find((s: Row) => s.id === S2).pinned_at).toBe('2026-12-04T00:00:00Z');
+    expect(body.sessions.find((s: Row) => s.id === S2).pinned_at).toBe('2024-12-04T00:00:00Z');
     expect(body.sessions.find((s: Row) => s.id === S1).pinned_at).toBeNull();
     expect(JSON.stringify(body)).not.toContain('Not yours');
   });
@@ -135,7 +135,7 @@ describe('chat-sessions GET: pinned_at', () => {
   it('20 old pinned conversations behind 200 newer ones are all returned', async () => {
     const recent = Array.from({ length: 200 }, (_, i) => ({
       id: `r${i}`, user_email: ME, title: `chat ${i}`, message_count: 1,
-      updated_at: `2026-11-${String(10 + (i % 18)).padStart(2, '0')}T${String(i % 24).padStart(2, '0')}:00:00Z`, pinned_at: null,
+      updated_at: `2024-11-${String(10 + (i % 18)).padStart(2, '0')}T${String(i % 24).padStart(2, '0')}:00:00Z`, pinned_at: null,
     }));
     state.rows = [...recent, ...pinnedRows(20)];
     const { body } = await list();

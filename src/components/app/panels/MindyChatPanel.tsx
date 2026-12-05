@@ -260,6 +260,15 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
   // Rows whose PATCH is in flight: their pin control is inert until it settles (no pin -> unpin race).
   const [pinPending, setPinPending] = useState<ReadonlySet<string>>(() => new Set());
   const pinPendingRef = useRef<Set<string>>(new Set());
+  // Pin values the client knows better than a list GET that was already in flight. Every pin change
+  // (start, confirm, rollback) bumps pinEpochRef and stamps its row; a GET applies an override when the
+  // row is still pending or was changed after that GET started, so a stale list can't move a row back.
+  const pinEpochRef = useRef(0);
+  const pinOverridesRef = useRef<Map<string, { pinned_at: string | null; epoch: number; pending: boolean }>>(new Map());
+  const notePinChange = useCallback((sid: string, pinnedAt: string | null, pending: boolean) => {
+    pinEpochRef.current += 1;
+    pinOverridesRef.current.set(sid, { pinned_at: pinnedAt, epoch: pinEpochRef.current, pending });
+  }, []);
   const [loadingSession, setLoadingSession] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   // History delete is permanent, so the row asks first (same step as the Map's Ask Mindy history).
@@ -544,10 +553,20 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
   // --- Conversation history ----------------------------------------
   const loadSessions = useCallback(async () => {
     if (!email) return;
+    const startEpoch = pinEpochRef.current;
     try {
       const res = await authedFetch(`/api/app/chat-sessions?email=${encodeURIComponent(email)}`, email);
       const data = await res.json().catch(() => null);
-      if (data?.success) setSessions(data.sessions || []);
+      if (data?.success) {
+        const overrides = pinOverridesRef.current;
+        const listed: HistorySession[] = (data.sessions || []).map((row: HistorySession) => {
+          const o = overrides.get(row.id);
+          return o && (o.pending || o.epoch > startEpoch) ? { ...row, pinned_at: o.pinned_at } : row;
+        });
+        // A settled change older than this GET is already reflected in it: forget it.
+        for (const [id, o] of overrides) if (!o.pending && o.epoch <= startEpoch) overrides.delete(id);
+        setSessions(listed);
+      }
     } catch { /* non-fatal */ }
   }, [email]);
 
@@ -661,7 +680,9 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
     pinPendingRef.current.add(sid);
     setPinPending(new Set(pinPendingRef.current));
     setPinError(null);
-    setSessions(prev => prev.map(s => (s.id === sid ? { ...s, pinned_at: pinned ? new Date().toISOString() : null } : s)));
+    const optimistic = pinned ? new Date().toISOString() : null;
+    notePinChange(sid, optimistic, true);
+    setSessions(prev => prev.map(s => (s.id === sid ? { ...s, pinned_at: optimistic } : s)));
     let saved: HistorySession | null = null;
     let serverMessage: string | null = null;
     try {
@@ -680,13 +701,15 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
     pinPendingRef.current.delete(sid);
     setPinPending(new Set(pinPendingRef.current));
     if (!saved) {
+      notePinChange(sid, before, false);
       setSessions(prev => prev.map(s => (s.id === sid ? { ...s, pinned_at: before } : s)));
       setPinError({ id: sid, message: serverMessage || (pinned ? "Couldn't pin. Try again." : "Couldn't unpin. Try again.") });
       return;
     }
     const serverPinnedAt = saved.pinned_at ?? null;
+    notePinChange(sid, serverPinnedAt, false);
     setSessions(prev => prev.map(s => (s.id === sid ? { ...s, pinned_at: serverPinnedAt } : s)));
-  }, [email, sessions]);
+  }, [email, sessions, notePinChange]);
 
   // Voice-pivot handoff: when the voice modal classifies the user's
   // recording as a question (not a pursuit), it stashes the transcript
@@ -849,7 +872,7 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
                       aria-disabled={pinPending.has(s.id) ? 'true' : undefined}
                       data-pending={pinPending.has(s.id) ? 'true' : undefined}
                       onClick={(e) => { e.stopPropagation(); if (pinPending.has(s.id)) return; void togglePin(s.id); }}
-                      className={`shrink-0 opacity-0 group-hover:opacity-100 focus:opacity-100 text-faint px-1 ${pinPending.has(s.id) ? 'cursor-wait' : 'hover:text-white'}`}
+                      className={`shrink-0 opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-visible:opacity-100 text-faint px-1 ${pinPending.has(s.id) ? 'cursor-wait' : 'hover:text-white'}`}
                       title={isPinned ? 'Unpin conversation' : 'Pin conversation'}
                       aria-label={isPinned ? 'Unpin conversation' : 'Pin conversation'}
                     >
@@ -861,7 +884,7 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
                   {confirmDeleteId !== s.id && (
                     <button
                       onClick={(e) => { e.stopPropagation(); setDeleteErrorId(null); setConfirmDeleteId(s.id); }}
-                      className="shrink-0 opacity-0 group-hover:opacity-100 focus:opacity-100 text-faint hover:text-red-400 text-xs px-1"
+                      className="shrink-0 opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-visible:opacity-100 text-faint hover:text-red-400 text-xs px-1"
                       title="Delete conversation"
                       aria-label="Delete conversation"
                     >

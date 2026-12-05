@@ -232,6 +232,9 @@ export async function PATCH(request: NextRequest) {
 
   if (pinned) {
     // Other pinned conversations of the caller (re-pinning an already-pinned one never trips the cap).
+    // MAX_PINNED is a SOFT cap: count-then-update is not atomic, so overlapping pin requests can exceed it by
+    // a few. That is harmless — the single history query's LIST_LIMIT (120) window still keeps every pinned
+    // row visible — so no DB function or constraint enforces it.
     const { count, error: countErr } = await supabase
       .from('mindy_chat_sessions')
       .select('id', { count: 'exact', head: true })

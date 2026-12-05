@@ -14,6 +14,10 @@ const patches: Array<Record<string, unknown>> = [];
 let patchResult: 'ok' | 'http500' | 'throw' | 'pin_limit' = 'ok';
 // When set, PATCH waits for this promise before answering (to observe the pending state).
 let patchGate: Promise<void> | null = null;
+// List GETs: count them, and optionally hold the Nth one until listGate resolves.
+let listCalls = 0;
+let holdListCall = 0;
+let listGate: Promise<void> | null = null;
 
 vi.mock('../authHeaders', () => ({
   authedFetch: vi.fn(async (url: string, _email?: string, init?: { method?: string; body?: string }) => {
@@ -25,10 +29,13 @@ vi.mock('../authHeaders', () => ({
       if (patchResult === 'throw') throw new Error('network');
       if (patchResult === 'http500') return { ok: false, status: 500, json: async () => ({ error: 'down' }) };
       const row = sessions.find((s) => s.id === body.sessionId)!;
-      return { ok: true, status: 200, json: async () => ({ success: true, session: { ...row, pinned_at: body.pinned ? '2026-12-05T12:00:00Z' : null } }) };
+      return { ok: true, status: 200, json: async () => ({ success: true, session: { ...row, pinned_at: body.pinned ? '2024-12-05T12:00:00Z' : null } }) };
     }
     if (url.startsWith('/api/app/chat-sessions')) {
-      return { ok: true, status: 200, json: async () => ({ success: true, sessions }) };
+      listCalls += 1;
+      const snapshot = sessions; // what the server held when this GET started
+      if (holdListCall === listCalls && listGate) await listGate;
+      return { ok: true, status: 200, json: async () => ({ success: true, sessions: snapshot }) };
     }
     return { ok: true, status: 200, json: async () => ({ success: true, sessions: [], suggestions: [] }) };
   }),
@@ -52,7 +59,7 @@ const pinBtn = (el: HTMLElement, title: string) => {
 function recents(n: number): S[] {
   return Array.from({ length: n }, (_, i) => ({
     id: `r${i}`, title: `Chat ${i}`, message_count: 2,
-    updated_at: new Date(Date.UTC(2026, 10, 30) - i * 3600_000).toISOString(), pinned_at: null,
+    updated_at: new Date(Date.UTC(2024, 10, 30) - i * 3600_000).toISOString(), pinned_at: null,
   }));
 }
 
@@ -66,15 +73,15 @@ async function mount(): Promise<HTMLElement> {
 }
 
 beforeEach(() => {
-  patches.length = 0; patchResult = 'ok'; patchGate = null;
+  patches.length = 0; patchResult = 'ok'; patchGate = null; listCalls = 0; holdListCall = 0; listGate = null;
   sessionStorage.clear(); localStorage.clear();
   document.body.innerHTML = '';
   Element.prototype.scrollIntoView = () => {};
   sessions = [
-    { id: 'a', title: 'Navy cyber recompetes', message_count: 4, updated_at: '2026-12-03T00:00:00Z', pinned_at: null },
-    { id: 'b', title: 'VA IT forecast', message_count: 2, updated_at: '2026-12-01T00:00:00Z', pinned_at: '2026-12-02T00:00:00Z' },
-    { id: 'c', title: 'SBA 8(a) basics', message_count: 2, updated_at: '2026-12-02T00:00:00Z', pinned_at: null },
-    { id: 'd', title: 'DLA fuel', message_count: 2, updated_at: '2026-11-01T00:00:00Z', pinned_at: '2026-12-04T00:00:00Z' },
+    { id: 'a', title: 'Navy cyber recompetes', message_count: 4, updated_at: '2024-12-03T00:00:00Z', pinned_at: null },
+    { id: 'b', title: 'VA IT forecast', message_count: 2, updated_at: '2024-12-01T00:00:00Z', pinned_at: '2024-12-02T00:00:00Z' },
+    { id: 'c', title: 'SBA 8(a) basics', message_count: 2, updated_at: '2024-12-02T00:00:00Z', pinned_at: null },
+    { id: 'd', title: 'DLA fuel', message_count: 2, updated_at: '2024-11-01T00:00:00Z', pinned_at: '2024-12-04T00:00:00Z' },
   ];
 });
 
@@ -174,5 +181,32 @@ describe('/app Ask Mindy history: Pinned and Recents', () => {
     await tick();
     expect(titlesIn(el, 'recents')).toEqual(['Navy cyber recompetes', 'SBA 8(a) basics']);
     expect(el.querySelector('[data-testid="chat-history-pin-error"]')?.textContent).toBe('You can pin up to 20 conversations. Unpin one first.');
+  });
+
+  it('a list GET that started before a pin and answers after it does not move the row back', async () => {
+    let release!: () => void;
+    listGate = new Promise<void>((r) => { release = r; });
+    holdListCall = 2; // mount fires two list GETs; the second is held in flight
+    const el = await mount();
+    expect(listCalls).toBeGreaterThanOrEqual(2);
+    await act(async () => { pinBtn(el, 'Navy cyber recompetes').click(); });
+    await tick();
+    expect(titlesIn(el, 'pinned')).toContain('Navy cyber recompetes');
+    await act(async () => { release(); });
+    await tick();
+    // The held GET carries the pre-pin snapshot (unpinned); the confirmed pin wins.
+    expect(titlesIn(el, 'pinned')).toContain('Navy cyber recompetes');
+    expect(titlesIn(el, 'recents')).toEqual(['SBA 8(a) basics']);
+  });
+
+  it('pin and delete controls are visible by default (touch) and hover-revealed only where hover exists', async () => {
+    const el = await mount();
+    for (const btn of [pinBtn(el, 'Navy cyber recompetes'), el.querySelector('button[aria-label="Delete conversation"]') as HTMLButtonElement]) {
+      const cls = btn.className.split(/\s+/);
+      expect(cls).toContain('opacity-100');
+      expect(cls).not.toContain('opacity-0');
+      expect(cls).toContain('[@media(hover:hover)]:opacity-0');
+      expect(cls).toContain('[@media(hover:hover)]:group-hover:opacity-100');
+    }
   });
 });
