@@ -74,6 +74,8 @@ export interface Suite<C extends EvalCase = EvalCase> {
   runCase(c: C, ctx: SuiteContext): Promise<CaseOutcome>;
   /** Runs per case for k-of-n (model suites default to 3: a case passes only if every run passes). */
   defaultRuns?: number;
+  /** Latency budget mode for `--configs` comparison. Defaults to `'ttft'` (streaming suites); non-streaming batch suites declare `'none'`. */
+  configLatencyBudget?: 'ttft' | 'none';
   /** Cases allowed in post-deploy mode against production. Absent = the suite never runs post-deploy. */
   postDeploy?: PostDeploySubset;
   /**

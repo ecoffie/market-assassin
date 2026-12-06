@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { budgetedCall, extractionSuite, EXTRACTION_DEFAULTS } from './extraction';
-import { spendTracker } from '../harness';
+import { compareConfigs, runSuite, spendTracker } from '../harness';
 import { sha256, type GoldFile, type PackageSnapshot } from '../extraction/gold';
 import type { CallStat } from '../extraction/score';
 import type { ModelSpec } from '../extraction/model-client';
@@ -120,12 +120,49 @@ describe('extraction suite', () => {
     expect(missingKey.pass).toBeNull();
     expect(missingKey.error).toMatch(/OPENAI_API_KEY is not set/);
   });
-  it('fingerprint: prompts, the model, thresholds, pipeline version and the gold+snapshot hash', () => {
+  it('compareConfigs with checkTtft=false passes two extraction models without false TTFT failures', async () => {
+    setup(true);
+    const s = suite();
+    expect(s.configLatencyBudget).toBe('none');
+    const r1 = await runSuite(s, ctx('test/finder'), { runs: 1 });
+    const r2 = await runSuite(s, ctx('test/finder'), { runs: 1 });
+    const cc = compareConfigs([r1, r2], { checkTtft: s.configLatencyBudget !== 'none' });
+    expect(cc.exit).toBe(0);
+    expect(cc.verdicts[0]?.pass).toBe(true);
+    expect(cc.verdicts[0]?.ttftOver).toBe(false);
+  });
+  it('all-failed calls report unknown (null) cost, never $0', async () => {
+    setup(true);
+    const failingSuite = extractionSuite({
+      root,
+      env: { TEST_EXTRACTION_KEY: 'x' },
+      caller: () => {
+        const stats: CallStat[] = [];
+        const call: ExtractionModelCall = async () => {
+          stats.push({ ms: 5, input_tokens: null, output_tokens: null, cost_usd: null, ok: false });
+          throw new Error('timeout');
+        };
+        return { call, stats, settle: async () => {} };
+      },
+    });
+    const c = ctx('test/finder');
+    const o = await failingSuite.runCase(failingSuite.cases()[0], c);
+    expect(o.pass).toBe(false);
+    expect(o.cost_usd).toBeNull();
+    expect(c.overBudget()).toBe(true);
+    expect(c.budgetStopReason?.()).toMatch(/cost unmeasured/);
+  });
+  it('fingerprint: prompts, the model spec, thresholds, pipeline version and the gold+snapshot hash', () => {
     setup(true);
     const f = suite().fingerprintInputs!(ctx('test/finder'));
     expect(Object.keys(f.prompts ?? {})).toEqual(['system', 'amendment']);
     expect(f.models).toEqual(['test/finder']);
-    expect(f.settings).toMatchObject({ minRecall: EXTRACTION_DEFAULTS.minRecall, maxInvented: EXTRACTION_DEFAULTS.maxInvented, draft: false });
+    expect(f.settings).toMatchObject({
+      minRecall: EXTRACTION_DEFAULTS.minRecall,
+      maxInvented: EXTRACTION_DEFAULTS.maxInvented,
+      draft: false,
+      model_spec: { id: 'test/finder', model: 'm', base_url: 'https://example.invalid/v1', json_mode: true },
+    });
     expect(typeof f.settings?.extraction_pipeline_version).toBe('string');
     expect((f.settings?.extraction_pipeline_version as string).length).toBeGreaterThan(0);
     expect(typeof f.settings?.gold_and_snapshots).toBe('string');
@@ -145,12 +182,34 @@ describe('budgetedCall', () => {
     expect(sent).toBe(2);
     expect(c.spentUsd()).toBeCloseTo(1.2);
   });
-  it('a failed call is not a spend and not unmeasured', async () => {
+  it('charges concurrent calls exactly once (no double-counting across parallel windows)', async () => {
+    const stats: CallStat[] = [];
+    const resolvers: Array<() => void> = [];
+    const inner: ExtractionModelCall = () => new Promise((resolve) => {
+      resolvers.push(() => {
+        stats.push({ ms: 1, input_tokens: 1, output_tokens: 1, cost_usd: 0.4, ok: true });
+        resolve({ text: '{}', model: 'm' });
+      });
+    });
+    const c = ctx('m', {}, 1);
+    const call = budgetedCall(inner, stats, c);
+    const req = { system: '', user: '', maxTokens: 1, temperature: 0 } as Parameters<ExtractionModelCall>[0];
+    const p1 = call(req);
+    const p2 = call(req);
+    resolvers[0]();
+    await p1;
+    resolvers[1]();
+    await p2;
+    expect(c.spentUsd()).toBeCloseTo(0.8);
+    expect(c.overBudget()).toBe(false);
+  });
+  it('a failed/timed-out call marks cost unmeasured (fail closed on budget, never $0)', async () => {
     const stats: CallStat[] = [];
     const inner: ExtractionModelCall = async () => { stats.push({ ms: 1, input_tokens: null, output_tokens: null, cost_usd: null, ok: false }); throw new Error('down'); };
     const c = ctx('m');
     await expect(budgetedCall(inner, stats, c)({} as never)).rejects.toThrow('down');
-    expect(c.overBudget()).toBe(false);
+    expect(c.overBudget()).toBe(true);
+    expect(c.budgetStopReason?.()).toMatch(/cost unmeasured/);
     expect(c.spentUsd()).toBe(0);
   });
 });

@@ -230,15 +230,16 @@ export interface ConfigVerdict { config: string | null; pass: boolean; regressio
  * Model-config comparison: every later config vs the first, strict (any regression fails), plus the latency budget
  * (an unknown median TTFT on either side fails). Exit 1 when any later config fails.
  */
-export function compareConfigs(results: SuiteRun[], opts: { only?: ReadonlySet<string> | null } = {}): { verdicts: ConfigVerdict[]; exit: 0 | 1 } {
+export function compareConfigs(results: SuiteRun[], opts: { only?: ReadonlySet<string> | null; checkTtft?: boolean } = {}): { verdicts: ConfigVerdict[]; exit: 0 | 1 } {
   if (results.length < 2) return { verdicts: [], exit: 0 };
+  const checkTtft = opts.checkTtft ?? true;
   const [first, ...rest] = results;
   const firstTtft = summarize(first).ttft_ms.p50;
   const base = toBaseline(first);
   const verdicts = rest.map((r) => {
     const c = compareToBaseline(base, r, opts);
     const ttft = summarize(r).ttft_ms.p50;
-    const ttftOver = firstTtft === null || ttft === null || ttft > firstTtft + CONFIG_TTFT_BUDGET_MS;
+    const ttftOver = checkTtft && (firstTtft === null || ttft === null || ttft > firstTtft + CONFIG_TTFT_BUDGET_MS);
     const stopped = !!r.stopped;
     return { config: r.config, pass: c.regressions.length === 0 && !ttftOver && !stopped, regressions: c.regressions.length, ttftOver, stopped, table: c.table };
   });

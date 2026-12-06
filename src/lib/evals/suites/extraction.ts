@@ -36,16 +36,20 @@ export const extractionThresholds = (args: SuiteContext['args']) => ({
   maxInvented: num(args['max-invented'], EXTRACTION_DEFAULTS.maxInvented),
 });
 
-/** Bind a model caller to the run's budget: refuse a call once over budget; report every call's measured cost. */
+/** Bind a model caller to the run's budget: refuse a call once over budget; charge each stat entry exactly once. */
 export function budgetedCall(inner: ExtractionModelCall, stats: Array<{ cost_usd: number | null; ok: boolean }>, ctx: Pick<SuiteContext, 'overBudget' | 'addSpend'>): ExtractionModelCall {
+  let charged = stats.length;
   return async (req) => {
     if (ctx.overBudget()) throw new Error('budget reached: call not sent');
-    const before = stats.length;
     try {
       return await inner(req);
     } finally {
-      // A failed call is billed nothing by the provider and reports no tokens: not a spend, not unmeasured.
-      for (const s of stats.slice(before)) if (s.ok) ctx.addSpend(s.cost_usd);
+      // Drain newly pushed entries exactly once across concurrent windows. A failed/timed-out request
+      // may still have been processed and billed by the provider, so report unknown (null) instead of $0.
+      while (charged < stats.length) {
+        const s = stats[charged++];
+        ctx.addSpend(s.ok ? s.cost_usd : null);
+      }
     }
   };
 }
@@ -97,6 +101,8 @@ export function extractionSuite(deps: ExtractionDeps = {}): Suite<ExtractionCase
     description: 'Compliance-matrix extraction per model (--config <model id> from scripts/extraction-eval/models.json) over the reviewed gold anchors: recall, invented rows, windows ok.',
     // One run per case: a package is up to 40 paid windows. Pass --runs for k-of-n.
     defaultRuns: 1,
+    // Non-streaming JSON extraction has wall-clock latency, not streaming TTFT.
+    configLatencyBudget: 'none',
     cases: () => golds().map((g) => ({ id: g.notice_id, notice_id: g.notice_id, reviewed: !!g.reviewed_by, ...(g.reviewed_by ? {} : { tags: ['draft-gold'] }) })),
     async runCase(c, ctx) {
       const gold = golds().find((g) => g.notice_id === c.notice_id);
@@ -136,13 +142,16 @@ export function extractionSuite(deps: ExtractionDeps = {}): Suite<ExtractionCase
         max: 100,
         axes,
         failures,
-        cost_usd: s.cost_usd,
+        // Never report $0 or a partial sum when any provider call failed/timed out (unknown is never zero).
+        cost_usd: s.calls_failed > 0 ? null : s.cost_usd,
         latency_ms: s.wall_ms,
       };
     },
     fingerprintInputs: (ctx) => {
       const g = golds();
       const pipelineVersion = readPipelineVersion();
+      const loaded = readModels(ctx);
+      const spec = loaded.ok && ctx.config ? loaded.models.find((m) => m.id === ctx.config) ?? null : null;
       return {
         prompts: { ...EXTRACTION_PROMPTS },
         tools: null,
@@ -150,6 +159,14 @@ export function extractionSuite(deps: ExtractionDeps = {}): Suite<ExtractionCase
         settings: {
           ...extractionThresholds(ctx.args),
           draft: on(ctx.args.draft),
+          model_spec: spec ? {
+            id: spec.id,
+            base_url: spec.base_url,
+            model: spec.model,
+            json_mode: spec.json_mode ?? true,
+            timeout_ms: spec.timeout_ms ?? null,
+            extra_body: spec.extra_body ?? null,
+          } : null,
           extraction_pipeline_version: pipelineVersion,
           gold_and_snapshots: runFingerprint({
             pipelineVersion,

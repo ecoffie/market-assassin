@@ -24,6 +24,7 @@
  * (median time to first token <= the first config's + 1.5 s). --budget-usd stops before the next paid call once the
  * estimated spend reaches it. Per-case artifacts go to --out (default a temp dir), never into the repo.
  */
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -98,8 +99,11 @@ for (const config of configs.length ? configs : [null]) {
   const unmeasuredBefore = spend.unmeasuredCalls();
   const run = await runSuite(suite, ctxFor(config), { runs, only, sha, fingerprint: fingerprints[config ?? 'default'] });
   results.push(run);
-  // A config can be a model id with a slash (openai/gpt-4o-mini): never a path separator in a file name.
-  const fileTag = (config ?? 'default').replace(/[^A-Za-z0-9._-]+/g, '_');
+  // A config can be a model id with a slash (openai/gpt-4o-mini): never a path separator in a file name,
+  // and hash-disambiguate sanitized names so e.g. `openai/gpt-4o-mini` and `openai_gpt-4o-mini` never collide.
+  const rawTag = config ?? 'default';
+  const cleanTag = rawTag.replace(/[^A-Za-z0-9._-]+/g, '_');
+  const fileTag = cleanTag === rawTag ? cleanTag : `${cleanTag}-${createHash('sha256').update(rawTag).digest('hex').slice(0, 8)}`;
   writeFileSync(join(outDir, `run-${fileTag}.json`), JSON.stringify(run, null, 2));
   writeFileSync(join(outDir, `summary-${fileTag}.json`), JSON.stringify({ ...summarize(run), fingerprint: run.fingerprint }, null, 2));
   // Q14: every run appends one PUBLIC row to evals/history/<suite>.jsonl (opt out with --no-history).
@@ -139,8 +143,8 @@ if (flag('compare') || postDeploy) {
 }
 
 if (results.length > 1) {
-  // Model-config comparison: every later config vs the first, strict, plus the latency budget.
-  const cc = compareConfigs(results, { only });
+  // Model-config comparison: every later config vs the first, strict, plus the latency budget (when applicable).
+  const cc = compareConfigs(results, { only, checkTtft: suite.configLatencyBudget !== 'none' });
   for (const v of cc.verdicts) console.log(`\n### ${v.config} vs ${results[0].config}: ${v.pass ? 'PASS' : 'fail'}${v.ttftOver ? ' (median TTFT over budget or unknown)' : ''}${v.stopped ? ' (run stopped)' : ''}\n${v.table}`);
   exit = Math.max(exit, cc.exit);
 }
