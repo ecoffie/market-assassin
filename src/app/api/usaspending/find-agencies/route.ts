@@ -89,6 +89,11 @@ export async function POST(request: NextRequest) {
     setAsideTypeCodes.length = 0;
     setAsideTypeCodes.push(...dedupedSetAside);
 
+    // Track whether the returned agency spending figures reflect a set-aside filter.
+    // Becomes false when no set-aside filter was requested, when a sparse search
+    // broadens to unrestricted awards, or when unrestricted FPDS DoD rows are merged.
+    let setAsideFilterApplied = setAsideTypeCodes.length > 0;
+
     console.log('🎯 Target set-aside codes:', setAsideTypeCodes);
 
     // Build USAspending API request
@@ -854,6 +859,7 @@ export async function POST(request: NextRequest) {
           allAwards.push(...noSetAsideResults);
           currentAgencyCount = countUniqueAgencies(allAwards);
           wasAutoAdjusted = true;
+          setAsideFilterApplied = false;
           fallbackMessage = `Showing all contracts in this NAICS (${currentAgencyCount} agencies found).`;
           console.log(`✅ All business types: ${noSetAsideResults.length} contracts, ${currentAgencyCount} agencies`);
         }
@@ -1086,6 +1092,8 @@ export async function POST(request: NextRequest) {
             // commands we have + keep generic DoD rows FPDS didn't cover, then
             // let the static expander fill the rest below.)
             if (dodFpdsAgencies.length > 0) {
+              // FPDS DoD command rows carry raw obligatedAmount (unrestricted, not set-aside filtered).
+              setAsideFilterApplied = false;
               // Remove the generic DoD entries and replace with FPDS data
               const genericDoDIds = new Set(dodAgenciesNeedingDetail.map(a => a.id));
               const nonDoDAgencies = agencies.filter(a => !genericDoDIds.has(a.id));
@@ -1320,6 +1328,7 @@ export async function POST(request: NextRequest) {
       naicsCorrectionMessage,
       alternativeSearches,
       wasAutoAdjusted, // Let frontend know if search was auto-broadened
+      setAsideFilterApplied, // Whether returned spending reflects an active set-aside filter
       locationTier: currentLocationTier, // 1=state only, 2=+bordering, 3=+extended, 4=nationwide
       searchedState: userState,
       // true = at least one USAspending request errored; an empty `agencies` is then

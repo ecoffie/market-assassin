@@ -42,3 +42,30 @@ describe('award detail competition', () => {
     expect(d!.competition).toMatchObject({ class: 'unknown', label: 'Not established' });
   });
 });
+
+describe('award detail record checks (record-checks.ts)', () => {
+  it('every fetched award carries record_checks, place of performance and the masked flag', async () => {
+    once(orderF0047);
+    const d = await fetchAwardDetail('CONT_AWD_FA850126F0047_9700_FA850124D0005_9700');
+    expect(d!.recordChecks).toMatchObject({ version: 'record-checks-v1' });
+    expect(d!.recordChecks!.passed_through).toContain('obligated');
+    expect(d!.recipientMasked).toBe(false);
+    expect('popCity' in d!).toBe(true);
+  });
+  it('a 999 offer count becomes unknown and is reported as a placeholder', async () => {
+    const p = JSON.parse(JSON.stringify(orderF0047));
+    p.latest_transaction_contract_data.number_of_offers_received = '999';
+    once(p);
+    const d = await fetchAwardDetail('X');
+    expect(d!.competition!.offers_received).toBeNull();
+    expect(d!.recordChecks!.issues.map((i) => i.field)).toContain('number_of_offers');
+  });
+  it('a placeholder recipient is masked', async () => {
+    const p = JSON.parse(JSON.stringify(orderF0047));
+    p.recipient.recipient_name = 'MISCELLANEOUS FOREIGN AWARDEES';
+    once(p);
+    const d = await fetchAwardDetail('X');
+    expect(d!.recipientMasked).toBe(true);
+    expect(d!.recordChecks!.issues[0]).toMatchObject({ field: 'recipient', status: 'masked' });
+  });
+});

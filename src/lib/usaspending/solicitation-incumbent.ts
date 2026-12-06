@@ -702,8 +702,10 @@ export async function findLikelyPriorAwards(input: {
     try {
       const detail = await fetchAwardDetail(gid);
       if (!detail) continue;
+      // A reporting placeholder ("MISCELLANEOUS FOREIGN AWARDEES") is not a company: never a likely incumbent.
+      if (detail.recipientMasked) continue;
 
-      let confScore = evidence.score;
+      const confScore = evidence.score;
       const popEnd = detail.popPotentialEnd || null;
       const yearsSinceEnd = popEnd ? (Date.now() - new Date(popEnd).getTime()) / (365.25 * 86_400_000) : null;
       let recencyCap: 'high' | 'medium' | 'low' | null = null;

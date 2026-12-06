@@ -513,7 +513,8 @@ const nextConfig: NextConfig = {
       // /test-protocol (used by the health-check cron).
       ...[
         { source: '/home-redesign', destination: '/home' },     // an earlier homepage draft
-        { source: '/contacts', destination: '/app?panel=contacts' }, // only ever client-redirected
+        // NOT /contacts: its page sends ?email= to /briefings (the activation flow) and drops every other param. A
+        // config redirect forwarded the whole query to /app?panel=contacts, breaking activation links (Codex on #3048).
       ].map((r) => ({ ...r, permanent: true })),
 
       // The standalone $397 Recompete Tracker is DISCONTINUED (Eric, 2026-07-16) —

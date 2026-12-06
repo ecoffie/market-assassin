@@ -4,7 +4,7 @@ import { isProEmail, proRequiredResponse } from '@/lib/access/require-pro';
 import { logToolError, ToolNames, AIProviders, classifyError } from '@/lib/tool-errors';
 import { recordLlmUsage } from '@/lib/llm/usage-cost';
 import type { LoiFields } from '@/lib/proposal/loi-fields';
-import { LOI_FIELDS_KEYS } from '@/lib/proposal/loi-fields';
+import { LOI_FIELDS_KEYS, dropPlaceholderRecipients } from '@/lib/proposal/loi-fields';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -105,7 +105,8 @@ function sanitizeFields(raw: unknown): LoiFields {
   for (const k of Object.keys(out) as (keyof LoiFields)[]) {
     if (!LOI_FIELDS_KEYS.includes(k)) delete (out as Record<string, unknown>)[k as string];
   }
-  return out;
+  // The prompt's example recipients (.example) echoed back are NOT a submission destination.
+  return dropPlaceholderRecipients(out as Record<string, unknown>) as LoiFields;
 }
 
 export async function POST(request: NextRequest) {

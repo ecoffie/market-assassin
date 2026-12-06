@@ -34,7 +34,7 @@ export interface TmrSetAsideInput {
   isOfficeLevel: boolean;
   /** The row's own total (a subset can never exceed the whole). */
   totalSpending: number;
-  /** Value from the set-aside category pass for this row's key; 0/undefined = no entry. */
+  /** Value from the set-aside category pass for this row's key; undefined = absent, finite number = reported. */
   categorySetAside: number | undefined;
   /** The set-aside category pass ran and returned HTTP 200. */
   passEstablished: boolean;
@@ -47,11 +47,42 @@ export interface TmrSetAsideInput {
 export function resolveTmrSetAside(input: TmrSetAsideInput): number | null {
   if (input.isOfficeLevel) return null;
   if (!input.passEstablished) return null;
-  const v = input.categorySetAside || 0;
-  if (v > 0) {
-    return input.totalSpending > 0 ? Math.min(input.totalSpending, v) : v;
+  // Distinguish a REPORTED non-positive obligation (0 or net deobligation < 0) from an
+  // absent result (undefined). When USAspending explicitly reported an amount for this
+  // buyer, <= 0 is an established $0 net set-aside even on a truncated/non-category pass.
+  if (typeof input.categorySetAside === 'number' && Number.isFinite(input.categorySetAside)) {
+    if (input.categorySetAside <= 0) return 0;
+    return input.totalSpending > 0 ? Math.min(input.totalSpending, input.categorySetAside) : input.categorySetAside;
   }
   return input.passComplete && input.keyIsCategoryKey ? 0 : null;
+}
+
+/**
+ * Total Spend shown in the drawer and the Start Tracking modal:
+ * - Rollup with an established tier total (`savedTotalSpending != null`): that tier amount
+ *   (matches what Track saves).
+ * - Rollup whose tier/parent check rejected the merged category total (`totalSpendingBasis === 'agency_sampled'`):
+ *   ONLY the row's own award sample (`sampledTotalSpending`) when positive, or `null` ("—", unknown)
+ *   when unsampled — never the rejected merged category total (`totalSpending`) labelled as sampled.
+ * - Office rows (`office_sampled`) or legacy rows without a basis: `totalSpending`.
+ */
+export function displayTotalSpending(row: {
+  totalSpending?: number | null;
+  savedTotalSpending?: number | null;
+  sampledTotalSpending?: number | null;
+  totalSpendingBasis?: 'office_sampled' | 'agency_category' | 'agency_sampled' | null;
+}): number | null {
+  if (row.savedTotalSpending != null) return row.savedTotalSpending;
+  if (row.totalSpendingBasis === 'agency_sampled') {
+    return typeof row.sampledTotalSpending === 'number'
+      && Number.isFinite(row.sampledTotalSpending)
+      && row.sampledTotalSpending > 0
+      ? row.sampledTotalSpending
+      : null;
+  }
+  return typeof row.totalSpending === 'number' && Number.isFinite(row.totalSpending)
+    ? row.totalSpending
+    : null;
 }
 
 /**
@@ -81,19 +112,34 @@ export function toNullableAmount(v: unknown): number | null {
  * whole population: fewer rows than the page limit AND the server did not say
  * there is another page.
  */
+export interface ParsedCategoryRow {
+  name: string;
+  amount: number;
+  code?: string | null;
+  agency_abbreviation?: string | null;
+  agency_name?: string | null;
+  agency_slug?: string | null;
+}
+
 export function parseCategoryPass(
   json: unknown,
   limit: number,
-): { results: Array<{ name: string; amount: number }>; complete: boolean } | null {
+): { results: ParsedCategoryRow[]; complete: boolean } | null {
   if (!json || typeof json !== 'object') return null;
   const body = json as { results?: unknown; page_metadata?: { hasNext?: unknown } };
   if (!Array.isArray(body.results)) return null;
-  const results: Array<{ name: string; amount: number }> = [];
+  const results: ParsedCategoryRow[] = [];
   for (const r of body.results) {
     if (!r || typeof r !== 'object') return null;
-    const { name, amount } = r as { name?: unknown; amount?: unknown };
+    const rec = r as Record<string, unknown>;
+    const { name, amount } = rec;
     if (typeof name !== 'string' || typeof amount !== 'number' || !Number.isFinite(amount)) return null;
-    results.push({ name, amount });
+    const row: ParsedCategoryRow = { name, amount };
+    if (typeof rec.code === 'string') row.code = rec.code;
+    if (typeof rec.agency_abbreviation === 'string') row.agency_abbreviation = rec.agency_abbreviation;
+    if (typeof rec.agency_name === 'string') row.agency_name = rec.agency_name;
+    if (typeof rec.agency_slug === 'string') row.agency_slug = rec.agency_slug;
+    results.push(row);
   }
   const hasNext = body.page_metadata?.hasNext === true;
   return { results, complete: results.length < limit && !hasNext };

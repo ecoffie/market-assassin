@@ -5,17 +5,20 @@ import {
   ensureAppWorkspaceSchema,
   ensureWorkspaceMember,
   getAppSupabase,
-  getWorkspaceId,
   normalizeEmail,
   recordAppActivity,
   resolveActiveWorkspace,
   clientNotificationEmail,
+  isUsableMemberOf,
+  rowsVisibleToCaller,
 } from '@/lib/app/workspace';
 import { shadowEntitlement } from '@/lib/entitlements/shadow';
+import { withAccessCheck } from '@/lib/app/workspace-access-response';
+import { WorkspaceAccessUnknownError } from '@/lib/app/workspace';
 
 const TEAM_SEAT_LIMIT = 5;
 
-export async function GET(request: NextRequest) {
+async function getHandler(request: NextRequest) {
   const email = request.nextUrl.searchParams.get('email')?.toLowerCase().trim();
   if (!email) return NextResponse.json({ success: false, error: 'Email is required' }, { status: 400 });
 
@@ -75,7 +78,7 @@ export async function GET(request: NextRequest) {
     supabase.from('mi_beta_activity').select('*').eq('workspace_id', workspaceId).order('created_at', { ascending: false }).limit(20),
     supabase
       .from('user_pipeline')
-      .select('id,title,agency,stage,priority,next_action,next_action_date,owner_email,response_deadline,teaming_partners')
+      .select('id,title,agency,stage,priority,next_action,next_action_date,owner_email,user_email,response_deadline,teaming_partners')
       .or(`workspace_id.eq.${workspaceId},user_email.eq.${normalizedEmail}`)
       .order('next_action_date', { ascending: true, nullsFirst: false })
       .limit(100),
@@ -88,7 +91,8 @@ export async function GET(request: NextRequest) {
   const inSeven = new Date(today);
   inSeven.setDate(inSeven.getDate() + 7);
 
-  const reminders = (pipeline || [])
+  const visiblePipeline = await rowsVisibleToCaller((pipeline || []) as Array<{ user_email?: string | null }>, normalizedEmail, workspaceId);
+  const reminders = (visiblePipeline as typeof pipeline || [])
     .filter((item: { next_action_date?: string | null }) => item.next_action_date)
     .map((item: { next_action_date?: string | null }) => ({ ...item, due: new Date(item.next_action_date || '') }))
     .filter((item: { due: Date }) => item.due <= inSeven)
@@ -102,6 +106,23 @@ export async function GET(request: NextRequest) {
       };
     });
 
+  // Members, activity and reminders show only people who may share this workspace (and the caller): never the email
+  // or activity of someone the old email-domain auto-join put here.
+  // Pending invitees stay listed for the team (an invite someone sent is not an auto-join); active rows follow the rule.
+  const memberRows = (members || []) as Array<{ user_email?: string | null; status?: string; invited_by?: string | null }>;
+  const activeVisible = await rowsVisibleToCaller(memberRows.filter((m) => m.status !== 'invited'), normalizedEmail, workspaceId);
+  // A pending invite shows when its SENDER is the caller or a member who may share the workspace.
+  const invitedRows = memberRows.filter((m) => m.status === 'invited' && !!m.invited_by);
+  const invitedVisible = (await rowsVisibleToCaller(invitedRows.map((m) => ({ row: m, user_email: m.invited_by ?? null })), normalizedEmail, workspaceId)).map((x) => x.row);
+  const visibleMembers = [...activeVisible, ...invitedVisible];
+  // Activity: the record's owner must be visible, AND the actor's email shows only for the caller or a member who may
+  // share the workspace (a historical action by an auto-joined user keeps the event but blanks who did it).
+  const ownerVisible = await rowsVisibleToCaller((activity || []) as Array<{ user_email?: string | null; actor_email?: string | null }>, normalizedEmail, workspaceId);
+  const actorOk = new Set((await rowsVisibleToCaller(
+    [...new Set(ownerVisible.map((a) => String(a.actor_email || '').toLowerCase()).filter(Boolean))].map((e) => ({ user_email: e })),
+    normalizedEmail, workspaceId,
+  )).map((x) => x.user_email));
+  const visibleActivity = ownerVisible.map((a) => (a.actor_email && !actorOk.has(String(a.actor_email).toLowerCase()) ? { ...a, actor_email: null } : a));
   return NextResponse.json({
     success: true,
     workspace: {
@@ -109,7 +130,7 @@ export async function GET(request: NextRequest) {
       name: workspaceId.includes('@') ? 'Personal Workspace' : workspaceId,
     },
     currentMember: member,
-    members: members || [],
+    members: visibleMembers,
     settings,
     // Workspace-level defaults for TeamPanel (company_name, naics_codes,
     // target_agencies), shared across all members. Mapped to the field names
@@ -125,12 +146,12 @@ export async function GET(request: NextRequest) {
       notification: notificationProfile || null,
       briefing: briefingProfile || null,
     },
-    activity: activity || [],
+    activity: visibleActivity,
     reminders,
   });
 }
 
-export async function POST(request: NextRequest) {
+async function postHandler(request: NextRequest) {
   const body = await request.json();
   const email = normalizeEmail(String(body.email || ''));
   const invitedEmail = normalizeEmail(String(body.invited_email || ''));
@@ -334,7 +355,7 @@ function generateTeamInviteEmail({
   `.trim();
 }
 
-export async function PATCH(request: NextRequest) {
+async function patchHandler(request: NextRequest) {
   const body = await request.json();
   const email = normalizeEmail(String(body.email || ''));
   if (!email) return NextResponse.json({ success: false, error: 'email is required' }, { status: 400 });
@@ -369,7 +390,7 @@ export async function PATCH(request: NextRequest) {
   // bug; Eric, Jun 25). Resolve the active workspace and key the write by the
   // client's synthetic email when operating as a client.
   const { workspaceId: activeWsId, asClient } = await resolveActiveWorkspace(email, request);
-  const workspaceId = asClient ? activeWsId : getWorkspaceId(email);
+  const workspaceId = activeWsId; // the RESOLVED workspace (client in Coach Mode, else the user's own); never the email domain
   const displayEmail = asClient ? clientNotificationEmail(activeWsId) : email;
   // DISPLAY FIELDS ONLY. Targeting (naics_codes, target_agencies, psc, keywords,
   // states) is OWNED by user_notification_settings — the table alerts/feed/briefings
@@ -452,6 +473,8 @@ async function saveWorkspaceDefaults(
       for (const m of (members || []) as Array<{ user_email: string }>) {
         const memberEmail = String(m.user_email || '').toLowerCase().trim();
         if (!memberEmail) continue;
+        // Seed only members who may share this workspace (never an email-domain auto-joined user's settings).
+        if (!(await isUsableMemberOf(memberEmail, workspaceId))) continue;
         const { data: cur, error: curErr } = await sb
           .from('user_notification_settings')
           .select('user_email, naics_codes')
@@ -554,7 +577,7 @@ async function setMemberRole(callerEmail: string, memberId: string, role: string
 
 // Remove a teammate / cancel a pending invite. Owner/admin only. Cannot remove
 // the workspace owner.
-export async function DELETE(request: NextRequest) {
+async function deleteHandler(request: NextRequest) {
   const email = normalizeEmail(String(request.nextUrl.searchParams.get('email') || ''));
   const memberId = String(request.nextUrl.searchParams.get('member_id') || '');
   if (!email || !memberId) {
@@ -606,4 +629,21 @@ export async function DELETE(request: NextRequest) {
   });
 
   return NextResponse.json({ success: true });
+}
+
+const getChecked = withAccessCheck(getHandler);
+export async function GET(request: NextRequest) {
+  return getChecked(request);
+}
+const postChecked = withAccessCheck(postHandler);
+export async function POST(request: NextRequest) {
+  return postChecked(request);
+}
+const patchChecked = withAccessCheck(patchHandler);
+export async function PATCH(request: NextRequest) {
+  return patchChecked(request);
+}
+const deleteChecked = withAccessCheck(deleteHandler);
+export async function DELETE(request: NextRequest) {
+  return deleteChecked(request);
 }

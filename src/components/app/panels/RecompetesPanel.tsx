@@ -1,7 +1,7 @@
 'use client';
 
 import { reportedOffers } from '@/lib/opportunities/offers';
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { MapPin, Landmark, Building2, Flame, Zap, CalendarClock, type LucideIcon } from 'lucide-react';
 import type { AppTier } from '../UnifiedSidebar';
 import { CURRENT_END_LABEL, CURRENT_END_NOTE } from '@/lib/recompete/current-end-label';
@@ -43,6 +43,10 @@ import { isTabAskEnabled, type TabAskCount } from '@/lib/app/tab-ask';
 import { recompetesAskAdapter, type RecompetesAskParams } from '@/lib/app/tab-ask-adapters/recompetes';
 import ClosedSection from '@/components/app/ClosedSection';
 import { splitByDue } from '@/lib/app/split-by-due';
+import { addMonthsIso, federalToday } from '@/lib/dates/federal-day';
+
+/** The panel's near-term window: contracts ending within this many months are hidden by default (#3045). */
+const NEAR_TERM_MONTHS = 3;
 
 interface RecompetesPanelProps {
   email: string | null;
@@ -192,13 +196,15 @@ function contractEndDay(dateStr?: string | null): string | undefined {
   return /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : v;
 }
 
-function getDaysUntil(dateStr?: string | null): number {
-  if (!dateStr) return 0;
-  const target = new Date(`${dateStr}T00:00:00`);
-  if (Number.isNaN(target.getTime())) return 0;
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  return Math.ceil((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+/**
+ * Days from TODAY (the Eastern federal day, as the API counts) to an ISO end date. The browser's local date would
+ * disagree around midnight (a browser past midnight showed 0 for an award ending tomorrow Eastern).
+ */
+export function getDaysUntil(dateStr?: string | null, now: Date = new Date()): number {
+  const end = String(dateStr || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(end)) return 0;
+  const toUtc = (iso: string) => Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10)));
+  return Math.round((toUtc(end) - toUtc(federalToday(now))) / 86_400_000);
 }
 
 function extractNaicsCode(value?: string | null): string {
@@ -292,6 +298,24 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
   // `matchCapped` = the server's scan hit its cap → render as "N+", never a hard count.
   const [matchTotal, setMatchTotal] = useState<number | null>(null);
   const [matchCapped, setMatchCapped] = useState(false);
+  // Parity with get_expiring_contracts (#2305 / #3045): default to contracts ending 3+ months out,
+  // with an honest near-term count and a visible "Show all" toggle (monthsMin=0).
+  const [includeNearTerm, setIncludeNearTerm] = useState(false);
+  const [nearTermExcluded, setNearTermExcluded] = useState<number | null | undefined>(undefined);
+  // Set by the Show-all/Hide toggle: the SAME search re-runs, so the server's near-term count may still apply to it.
+  const retainNearTermRef = useRef(false);
+  // Every server-side parameter EXCEPT monthsMin, as sent when the near-term count was obtained. The count is carried
+  // across Show all only when the new request's signature is identical (eligibility, NAICS, state, … all included).
+  const nearTermSigRef = useRef<string | null>(null);
+  // Newest-request-wins: every /api/recompete call takes a generation number; a response from an older call never
+  // touches state (a slow Hide landing after a newer Ask Mindy filter must not overwrite rows or counts).
+  const searchGenRef = useRef(0);
+  const [nearTermMonths, setNearTermMonths] = useState(3);
+  const [lastSubmitted, setLastSubmitted] = useState<{
+    naics: string; months: string; competition: string;
+    defaults: SavedProfileDefaults | null;
+    ask?: { state: string; eligibleFor: string[] };
+  } | null>(null);
   const [summary, setSummary] = useState<ContractSummary | null>(null);
   const [profileDefaults, setProfileDefaults] = useState<SavedProfileDefaults | null>(null);
   const [usingProfileDefaults, setUsingProfileDefaults] = useState(false);
@@ -385,10 +409,12 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
       // is computed below; out-of-area contracts stay visible, labeled.
 
       if (monthsNumber) {
-        const expiration = new Date(`${contract.expirationDate}T00:00:00`);
-        if (Number.isNaN(expiration.getTime())) return false;
-        const monthsAway = (expiration.getTime() - now.getTime()) / (1000 * 60 * 60 * 24 * 30.44);
-        if (monthsAway < 0 || monthsAway > monthsNumber) return false;
+        // The API's exact window (Eastern federal day + calendar months): end > today and end <= today + N months.
+        // Fixed-length day-count months disagreed near the boundary and could drop a record the server had counted.
+        const end = String(contract.expirationDate || '').slice(0, 10);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(end)) return false;
+        const todayIso = federalToday(now);
+        if (end <= todayIso || end > addMonthsIso(todayIso, monthsNumber)) return false;
       }
 
       return true;
@@ -458,9 +484,13 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
     // Ask Mindy only (OFF unless NEXT_PUBLIC_TAB_ASK=on): the route's existing `state` param and the
     // asked set-aside lanes. Absent on every other call, so those requests are unchanged.
     ask?: { state: string; eligibleFor: string[] },
+    includeNearTermOverride?: boolean,
+    skipNearTermCount?: boolean,
   ): Promise<TabAskCount> => {
+    const gen = ++searchGenRef.current;
     setSearching(true);
     setError(null);
+    setLastSubmitted({ naics, months, competition, defaults: defaults ?? null, ask });
 
     try {
       const params = new URLSearchParams();
@@ -469,6 +499,17 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
       const codes = uniqueStrings(naics.split(/[, ]+/)).map(extractNaicsCode).filter(Boolean);
       if (codes.length > 0) params.set('naics', codes.join(','));
       params.set('months', months === 'all' ? '60' : months);
+      // The panel OPTS IN to the 3-month near-term default (the API's omitted monthsMin means every date).
+      // A window of NEAR_TERM_MONTHS or less IS the near-term window: nothing to hide (monthsMin must stay below months,
+      // or the API refuses the empty range).
+      const windowMonths = months === 'all' ? 60 : parseInt(months, 10);
+      const hideNearTerm = !(includeNearTermOverride ?? includeNearTerm) && !(Number.isFinite(windowMonths) && windowMonths <= NEAR_TERM_MONTHS);
+      params.set('monthsMin', hideNearTerm ? String(NEAR_TERM_MONTHS) : '0');
+      // On Show all (monthsMin=0 with window > 3 months), re-fetch the live near-term count
+      // server-side so same-day syncs never leave a stale carried count (#3100).
+      if (!hideNearTerm && !skipNearTermCount && (!Number.isFinite(windowMonths) || windowMonths > NEAR_TERM_MONTHS)) {
+        params.set('countNearTerm', String(NEAR_TERM_MONTHS));
+      }
       if (ask?.state) params.set('state', ask.state);
       // Opt-in eligibility narrowing. Sends the user's OWN lanes; the API also
       // keeps every unknown-set-aside contract, so this never hides work whose
@@ -481,16 +522,25 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
       params.set('sort', 'value');
       params.set('order', 'desc');
 
+      const sigParams = new URLSearchParams(params);
+      sigParams.delete('monthsMin');
+      sigParams.delete('countNearTerm');
+      const requestSig = sigParams.toString();
       const res = await fetch(`/api/recompete?${params.toString()}`, {
         headers: getMIApiHeaders(email),
       });
       const data = await res.json();
+      if (gen !== searchGenRef.current) return null; // a newer search superseded this one: change nothing
 
       if (!data.success) throw new Error(data.error || 'Failed to search contracts');
 
       // If the API degraded to last-good data during an outage, surface the honest
       // "as of {time}" banner; otherwise clear it (we're back on live data).
       setDegraded(data._degraded ? { servedAt: data._servedAt ?? null } : null);
+      // The DATA SOURCE is part of the signature: a count from a last-good snapshot is never carried into live results
+      // (or the reverse), so every number shown comes from the same source as the stale-data warning.
+      // The federal DAY is part of it too: a panel left open past midnight never carries yesterday's count into today.
+      const sourcedSig = `${requestSig}|${data._degraded ? `snapshot:${data._servedAt ?? '?'}` : 'live'}|${federalToday(new Date())}`;
 
       // The TRUTHFUL count of vehicles matching these filters server-side — the page
       // below is capped at 200, so this is the only honest "how many are there".
@@ -499,6 +549,25 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
       const capped = Boolean(data.pagination?.capped);
       setMatchTotal(total);
       setMatchCapped(capped);
+
+      if (data.near_term && typeof data.near_term === 'object') {
+        nearTermSigRef.current = sourcedSig;
+        setNearTermExcluded(typeof data.near_term.excluded_count === 'number' ? data.near_term.excluded_count : null);
+        setNearTermMonths(typeof data.near_term.months === 'number' ? data.near_term.months : 3);
+      } else if (data.near_term_count && typeof data.near_term_count === 'object') {
+        // Fresh server count fetched alongside Show all (monthsMin=0&countNearTerm=3): replaces any
+        // carried count so same-day syncs never show a stale figure, and a failed count query (null)
+        // renders "—" ("count unavailable") instead of retaining a stale pre-sync count.
+        nearTermSigRef.current = sourcedSig;
+        setNearTermExcluded(typeof data.near_term_count.count === 'number' ? data.near_term_count.count : null);
+        setNearTermMonths(typeof data.near_term_count.months === 'number' ? data.near_term_count.months : NEAR_TERM_MONTHS);
+      } else if (!retainNearTermRef.current || nearTermSigRef.current !== sourcedSig) {
+        // A NEW search, or any server-side filter changed (e.g. "Set-asides I qualify for"): the old count is not this
+        // search's count. Drop it ("—" / page count only when the page holds every match).
+        setNearTermExcluded(undefined);
+        nearTermSigRef.current = null;
+      }
+      retainNearTermRef.current = false;
 
       // Prefer the VEHICLE-grouped view (1 card per IDIQ, awardees listed) over
       // raw awardee rows, so a 196-winner vehicle isn't 196 duplicate cards
@@ -509,17 +578,21 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
       // Same "is there more" rule as the panel's own "Showing N of M" line; total unknown ⇒ not claimed.
       return { shown, more: capped || (total !== null && total > shown) };
     } catch (err) {
+      if (gen !== searchGenRef.current) return null; // superseded: a newer search owns the panel's state
       console.error('Contract search error:', err);
       setError('Failed to connect to server');
       setContracts([]);
       setMatchTotal(null);
       setMatchCapped(false);
+      setNearTermExcluded(undefined);
     } finally {
-      setSearching(false);
-      setLoading(false);
+      if (gen === searchGenRef.current) {
+        setSearching(false);
+        setLoading(false);
+      }
     }
     return null;
-  }, [applyFilters, email, eligibleOnly, profileDefaults]);
+  }, [applyFilters, email, eligibleOnly, includeNearTerm, profileDefaults]);
 
   // Fetch task orders (subcontracting targets) on demand. limit=100 + the API
   // reports the TRUE total (Eric: "50 looks like a sample not the whole").
@@ -661,7 +734,43 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
     setMonthsFilter('all');
     setCompetitionFilter('');
     setUsingProfileDefaults(false);
-    searchContracts('', 'all', '', null);
+    // "View all" means ALL expiring contracts, including those ending within 3 months (monthsMin=0).
+    setIncludeNearTerm(true);
+    searchContracts('', 'all', '', null, undefined, true, true);
+  };
+
+  // "Show only these": list exactly the near-term window (monthsMin=0 & months=N), so the contracts the banner
+  // counted are what is listed, even when later, higher-value vehicles would fill a Show-all page.
+  const showNearTermOnly = () => {
+    const months = String(nearTermMonths);
+    setIncludeNearTerm(true);
+    setMonthsFilter(months);
+    const target = lastSubmitted ?? {
+      naics: naicsFilter, months: monthsFilter, competition: competitionFilter,
+      defaults: usingProfileDefaults ? profileDefaults : null, ask: undefined,
+    };
+    searchContracts(target.naics, months, target.competition, target.defaults, target.ask, true);
+  };
+
+  const toggleNearTerm = () => {
+    const next = !includeNearTerm;
+    setIncludeNearTerm(next);
+    retainNearTermRef.current = true; // same search: keep the server's near-term count
+    const target = lastSubmitted ?? {
+      naics: naicsFilter,
+      months: monthsFilter,
+      competition: competitionFilter,
+      defaults: usingProfileDefaults ? profileDefaults : null,
+      ask: undefined,
+    };
+    searchContracts(
+      target.naics,
+      target.months,
+      target.competition,
+      target.defaults,
+      target.ask,
+      next,
+    );
   };
 
   // ── Ask Mindy on this tab (OFF unless NEXT_PUBLIC_TAB_ASK=on) ────────────────────────────────
@@ -672,6 +781,9 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
     naics: string; usingProfile: boolean; myStatesOnly: boolean; eligibleOnly: boolean;
     awardType: 'definitive' | 'task'; contracts: ExpiringContract[]; summary: ContractSummary | null;
     matchTotal: number | null; matchCapped: boolean; degraded: { servedAt: string | null } | null; error: string | null;
+    includeNearTerm: boolean; nearTermExcluded: number | null | undefined; nearTermMonths: number;
+    nearTermSig: string | null;
+    lastSubmitted: typeof lastSubmitted;
   }>(null);
 
   const handleTabAsk = async (p: RecompetesAskParams): Promise<TabAskCount> => {
@@ -679,16 +791,18 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
       setAskSnapshot({
         naics: naicsFilter, usingProfile: usingProfileDefaults, myStatesOnly, eligibleOnly, awardType,
         contracts, summary, matchTotal, matchCapped, degraded, error,
+        includeNearTerm, nearTermExcluded, nearTermMonths, nearTermSig: nearTermSigRef.current, lastSubmitted,
       });
     }
     // The answer is an expiring-contracts list, shown unnarrowed by the profile-only toggles (the
     // asked set-aside travels in the request itself).
+    const ask = { state: p.state, eligibleFor: p.eligibleFor };
     setAwardType('definitive');
     setMyStatesOnly(false);
     setEligibleOnly(false);
     setUsingProfileDefaults(false);
     setNaicsFilter(p.naics);
-    return searchContracts(p.naics, monthsFilter, competitionFilter, null, { state: p.state, eligibleFor: p.eligibleFor });
+    return searchContracts(p.naics, monthsFilter, competitionFilter, null, ask);
   };
 
   const clearTabAsk = () => {
@@ -704,6 +818,11 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
     setMatchCapped(askSnapshot.matchCapped);
     setDegraded(askSnapshot.degraded);
     setError(askSnapshot.error);
+    setIncludeNearTerm(askSnapshot.includeNearTerm);
+    setNearTermExcluded(askSnapshot.nearTermExcluded);
+    nearTermSigRef.current = askSnapshot.nearTermSig; // the restored count's own search, not the asked one
+    setNearTermMonths(askSnapshot.nearTermMonths);
+    setLastSubmitted(askSnapshot.lastSubmitted);
     setAskSnapshot(null);
   };
 
@@ -746,6 +865,13 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
       urgentContracts: visibleContracts.filter((c) => c.daysUntilExpiration > 0 && c.daysUntilExpiration <= 90).length,
     };
   }, [summary, myStatesOnly, visibleContracts]);
+  // Client-side scope (my states / profile agencies or states) narrows the LIST in the browser; the server's near-term count is
+  // over the request's filters only, so under that scope it is not the list's count and is never shown as one.
+  // The page holds every match only when the server's total is known, not capped, and fits on it: only then is a
+  // page-derived count a real count.
+  const pageHoldsAllMatches = !matchCapped && matchTotal !== null && matchTotal <= contracts.length;
+  const nearTermScopeMismatch = myStatesOnly
+    || (usingProfileDefaults && ((profileDefaults?.agencies.length ?? 0) > 0 || (profileDefaults?.states.length ?? 0) > 0));
 
   // How many of the rendered (first 1,000) awards have already passed their end date — header breakdown.
   const endedCount = useMemo(
@@ -825,9 +951,32 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
             <div className="text-[11px] text-slate-600 mt-1">Per expiring award</div>
           </div>
           <div className="bg-ground border border-surface rounded-xl p-4">
-            <div className="text-2xl font-bold text-red-400">{visibleSummary.urgentContracts}</div>
+            <div className="text-2xl font-bold text-red-400" data-testid="ending-soon-count">
+              {nearTermExcluded !== undefined
+                // The server's count for this search (also after Show all), in award records; never a page-derived 0.
+                ? (nearTermExcluded === null || nearTermScopeMismatch ? '—' : nearTermExcluded.toLocaleString())
+                : pageHoldsAllMatches
+                ? visibleSummary.urgentContracts
+                : '—'}
+            </div>
             <div className="text-xs text-faint">Ending Soon</div>
-            <div className="text-[11px] text-slate-600 mt-1">Within 90 days</div>
+            <div className="text-[11px] text-faint mt-1">
+              {!includeNearTerm && nearTermExcluded !== undefined
+                ? (nearTermExcluded === null
+                  ? `Within ${nearTermMonths} months (count unavailable)`
+                  : nearTermScopeMismatch
+                  ? `Within ${nearTermMonths} months (hidden; no count for this filter)`
+                  : `Within ${nearTermMonths} months (hidden by default; award records)`)
+                : includeNearTerm && nearTermExcluded !== undefined
+                ? (nearTermExcluded === null
+                  ? `Within ${nearTermMonths} months (count unavailable)`
+                  : nearTermScopeMismatch
+                  ? `Within ${nearTermMonths} months (no count for this filter)`
+                  : `Within ${nearTermMonths} months (all results; award records)`)
+                : pageHoldsAllMatches
+                ? 'Within 90 days'
+                : 'Within 90 days (not all results are on this page)'}
+            </div>
           </div>
         </div>
       )}
@@ -888,6 +1037,7 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
           <FilterField label="Expiring Within">
             <FilterSelect value={monthsFilter} onChange={(e) => setMonthsFilter(e.target.value)}>
               <option value="all">All Dates</option>
+              <option value="3">3 Months</option>
               <option value="6">6 Months</option>
               <option value="12">12 Months</option>
               <option value="18">18 Months</option>
@@ -1147,6 +1297,65 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
               <div className="px-5 py-6 text-center text-sm text-faint">No task orders for this NAICS. Try a NAICS in the search above.</div>
             )}
           </div>
+        </div>
+      )}
+
+      {/* Near-term default banner (#2305 / #3045): matches get_expiring_contracts and alerts */}
+      {awardType === 'definitive' && !includeNearTerm && nearTermExcluded !== undefined && (nearTermExcluded === null || nearTermExcluded > 0) && (
+        <div
+          data-testid="near-term-banner"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-hairline bg-ground px-4 py-3 text-sm text-muted"
+        >
+          <span>
+            {nearTermExcluded === null
+              ? `Ending within ${nearTermMonths} months: count unavailable`
+              : nearTermScopeMismatch
+              // The list is narrowed in the browser (my states / profile agencies) but the server count is not: never
+              // show a number for a different filter than the list. Say they are hidden; Show all reveals them.
+              ? `Contracts ending within ${nearTermMonths} months are hidden (no count for this filter)`
+              // Unit is AWARD RECORDS: the cards group awards by vehicle, so one IDIQ with many awardees is one card.
+              : `${nearTermExcluded.toLocaleString()} award record${nearTermExcluded === 1 ? '' : 's'} ending within ${nearTermMonths} months (cards group awards by vehicle)`}
+            {' · '}
+            <button
+              type="button"
+              data-testid="near-term-toggle"
+              onClick={toggleNearTerm}
+              disabled={searching}
+              className="font-medium text-amber-400 hover:text-amber-300 underline underline-offset-2 disabled:opacity-50"
+            >
+              Show all
+            </button>
+            {' · '}
+            <button
+              type="button"
+              data-testid="near-term-only"
+              onClick={showNearTermOnly}
+              disabled={searching}
+              className="font-medium text-amber-400 hover:text-amber-300 underline underline-offset-2 disabled:opacity-50"
+            >
+              Show only these
+            </button>
+          </span>
+        </div>
+      )}
+      {awardType === 'definitive' && includeNearTerm && (
+        <div
+          data-testid="near-term-banner"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-hairline bg-ground px-4 py-3 text-sm text-muted"
+        >
+          <span>
+            Showing all dates (including within {nearTermMonths} months)
+            {' · '}
+            <button
+              type="button"
+              data-testid="near-term-toggle"
+              onClick={toggleNearTerm}
+              disabled={searching}
+              className="font-medium text-amber-400 hover:text-amber-300 underline underline-offset-2 disabled:opacity-50"
+            >
+              Hide &lt;{nearTermMonths} months
+            </button>
+          </span>
         </div>
       )}
 
