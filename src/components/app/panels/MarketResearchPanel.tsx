@@ -39,6 +39,8 @@ import { getProductVendorHint } from '@/lib/lookup-intent';
 import { formatDodaacOffice } from '@/lib/gov-contacts/dodaac';
 import { alertStateFrom, profileSavedMessage, saveToProfileLabel, type AlertState } from '@/lib/alerts/alert-state-copy';
 
+import { displayTotalSpending } from '@/lib/market/tmr-set-aside';
+export { displayTotalSpending };
 import { mapLinkForOpportunity } from '@/lib/maps/map-links';
 import { samNoticeIdFrom } from '../mapRecordIds';
 
@@ -813,6 +815,8 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
   // when the donut is still 'Calculating small-business share...'.
   const [parentSbShareLoading, setParentSbShareLoading] = useState(false);
   const [marketFocuses, setMarketFocuses] = useState<MarketFocus[]>([]);
+  // The server says when its bounded scan stopped early: show it, so a capped list never reads as complete.
+  const [marketFocusesPartial, setMarketFocusesPartial] = useState<string | null>(null);
   const [activeFocusId, setActiveFocusId] = useState<string>('saved-profile');
   const [showSaveFocus, setShowSaveFocus] = useState(false);
   const [newFocusName, setNewFocusName] = useState('');
@@ -884,7 +888,10 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
     try {
       const res = await authedFetch(`/api/app/market-focus?email=${encodeURIComponent(email)}`, email);
       const data = await res.json();
-      if (data.success) setMarketFocuses(data.focuses || []);
+      if (data.success) {
+        setMarketFocuses(data.focuses || []);
+        setMarketFocusesPartial(data.partial ? String(data.partial_reason || 'Some older saved focuses may not be listed.') : null);
+      }
     } catch (err) {
       console.error('Failed to load market focuses:', err);
     }
@@ -2002,6 +2009,9 @@ export default function MarketResearchPanel({ email, tier, onNavigate }: MarketR
         </div>
         <div className="flex items-center gap-3">
           {/* Market Focus Pills (Pro only, inline) */}
+          {tier !== 'free' && marketFocusesPartial && (
+            <span className="text-xs text-gray-500" data-testid="market-focus-partial">{marketFocusesPartial}</span>
+          )}
           {tier !== 'free' && marketFocuses.length > 0 && (
             <div className="flex flex-wrap items-center gap-1">
               {marketFocuses.slice(0, 3).map((focus) => (
@@ -4175,6 +4185,8 @@ interface AgencyTableRow {
   target_snapshot?: string | null;
   /** Rollups: the tier-specific total (null when not established). */
   savedTotalSpending?: number | null;
+  /** Row's own award-sample total (null when unsampled, e.g. `cat:` rows). */
+  sampledTotalSpending?: number | null;
   /** Server: the row's signed snapshot actually carries a saved total. */
   snapshot_has_total?: boolean;
   /** Server: what this response's category totals were measured for (e.g. 'NAICS 484230'). */
@@ -4835,6 +4847,8 @@ export function AgencyTable({
         topPrimes: r.topPrimes,
         target_snapshot: r.target_snapshot ?? null,
         savedTotalSpending: r.savedTotalSpending ?? null,
+        sampledTotalSpending: r.sampledTotalSpending ?? null,
+        totalSpendingBasis: r.totalSpendingBasis ?? null,
       }));
   }, [sortedRows, savedTargets, dismissedOfficeNames]);
 
@@ -6617,17 +6631,6 @@ function ReportViewer({
 }
 
 /**
- * Total Spend shown in the drawer and the Start Tracking modal: a rollup's tier-specific amount (the
- * value a saved target stores) when established, so the number means the same before and after saving;
- * otherwise the row's existing figure (which is not what gets saved). The merged figure still drives
- * ranking and sorting.
- */
-export function displayTotalSpending(row: { totalSpending?: number | null; savedTotalSpending?: number | null }): number | null {
-  if (row.savedTotalSpending != null) return row.savedTotalSpending;
-  return typeof row.totalSpending === 'number' && Number.isFinite(row.totalSpending) ? row.totalSpending : null;
-}
-
-/**
  * Drawer hint for Total Spending. Names the server-derived scope (NAICS / PSC / keyword) instead of
  * assuming NAICS, and promises "saved if you track it" only when the row's signed snapshot actually
  * carries that total (snapshot_has_total, set by the server).
@@ -6637,11 +6640,17 @@ export function totalSpendingHint(row: {
   snapshot_has_total?: boolean;
   totalSpending?: number | null;
   savedTotalSpending?: number | null;
+  sampledTotalSpending?: number | null;
   totalSpendingBasis?: 'office_sampled' | 'agency_category' | 'agency_sampled' | null;
 }): string {
   const scope = row.spend_scope_label ? row.spend_scope_label : 'this market';
-  // A set-aside-only buyer (outside top-100 by total) has no measured total (totalSpending === null).
-  if (row.totalSpending === null && row.savedTotalSpending == null) {
+  // An agency_sampled rollup with explicitly no award sample (sampledTotalSpending === null, e.g.
+  // ambiguous category collision on a cat: row) or a set-aside-only buyer (totalSpending === null)
+  // displays "—" (unknown), never "Sampled from awards".
+  if (
+    (row.totalSpendingBasis === 'agency_sampled' && row.sampledTotalSpending === null)
+    || (row.totalSpending === null && row.savedTotalSpending == null)
+  ) {
     return `Not established for this buyer in ${scope}`;
   }
   // Only an authoritative rollup (spending_by_category) is "all contracts". An office's figure and a

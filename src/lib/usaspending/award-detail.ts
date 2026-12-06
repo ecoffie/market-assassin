@@ -55,10 +55,23 @@ export interface AwardDetail {
    * extent competed, set-aside, offers received (null = not reported, never 1 or 0), other-than-full-and-open reason.
    */
   competition?: CompetitionFacts;
+  /** Place of performance as reported (city, state code, country). Null when not reported. */
+  popCity?: string | null;
+  popState?: string | null;
+  popCountry?: string | null;
+  /** True when the recipient is a reporting placeholder (e.g. MISCELLANEOUS FOREIGN AWARDEES), not a company. */
+  recipientMasked?: boolean;
+  /**
+   * Mindy's checks of this record against itself (record-checks.ts): codes vs the work described, place of
+   * performance vs the site named, placeholder recipients and offer counts. Recorded values are never changed;
+   * `issues` shows recorded vs likely. `passed_through` lists the fields shown exactly as reported, unverified.
+   */
+  recordChecks?: RecordChecks;
 }
 
 import { CONTRACT_CODES, IDV_CODES } from '@/lib/usaspending/award-type-codes';
 import { classifyCompetition, type CompetitionFacts } from '@/lib/opportunities/competition-facts';
+import { checkAwardRecord, isMaskedRecipient, type RecordChecks } from '@/lib/usaspending/record-checks';
 
 export type AwardCeilingSource =
   | 'base_and_all_options'
@@ -199,7 +212,8 @@ export async function fetchAwardDetailChecked(generatedId: string, fetcher: type
     const pop = d.period_of_performance || {};
     const obligated = reportedAmount(d.total_obligation);
     const { ceiling, ceilingSource } = resolveAwardCeiling(d);
-    return { state: 'found', value: {
+    const ppop = d.place_of_performance || {};
+    const value: AwardDetail = {
       awardId: d.piid || d.fain || d.uri || generatedId,
       generatedId,
       description: d.description || '',
@@ -238,7 +252,19 @@ export async function fetchAwardDetailChecked(generatedId: string, fetcher: type
         number_of_offers_received: d.latest_transaction_contract_data.number_of_offers_received ?? null,
         business_categories: Array.isArray(d.recipient?.business_categories) ? d.recipient.business_categories : null,
       } : null),
-    } };
+      popCity: ppop.city_name || null,
+      popState: ppop.state_code || null,
+      popCountry: ppop.country_name || null,
+    };
+    value.recipientMasked = isMaskedRecipient(value.recipientName);
+    value.recordChecks = checkAwardRecord({
+      description: value.description, naicsCode: value.naicsCode, naicsDescription: value.naicsDescription,
+      pscCode: value.pscCode, pscDescription: value.pscDescription, recipientName: value.recipientName,
+      recipientCity: value.recipientCity, recipientState: value.recipientState, popCity: value.popCity, popState: value.popState,
+      awardingOffice: value.awardingOffice,
+      offersReceived: reportedAmount(d.latest_transaction_contract_data?.number_of_offers_received),
+    });
+    return { state: 'found', value };
   } catch (err) {
     return { state: 'unavailable', reason: `detail error: ${(err as Error)?.message || String(err)}` };
   }

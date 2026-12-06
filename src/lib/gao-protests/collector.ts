@@ -27,7 +27,7 @@ export const MAX_PAGE_ATTEMPTS = 3;
 export interface QueuedItem extends FeedItem { attempts: number }
 
 export interface CollectorState {
-  robots_text: string | null;       // null = never read, or unreadable (fail closed)
+  robots_text: string | null;       // last readable rules, retained for pacing even after a failed refresh
   robots_status: number | null;     // HTTP status of the last robots read
   robots_fetched_at: string | null;
   last_request_at: string | null;   // any request to gao.gov
@@ -68,13 +68,15 @@ function policyFrom(state: CollectorState, now: number) {
   const fresh = state.robots_fetched_at && now - Date.parse(state.robots_fetched_at) < ROBOTS_MAX_AGE_MS;
   if (!fresh) return null;
   if (state.robots_status === 404) return parseRobots('', COLLECTOR_USER_AGENT);
+  if (!state.robots_status || state.robots_status < 200 || state.robots_status >= 300) return 'unreadable' as const;
   return state.robots_text === null ? 'unreadable' as const : parseRobots(state.robots_text, COLLECTOR_USER_AGENT);
 }
 
 /** Decide what this run may do, without making a request. */
 export function planStep(state: CollectorState, now: number): { action: StepAction; detail: string } {
   const policy = policyFrom(state, now);
-  const delayS = policy && policy !== 'unreadable' ? policy.crawlDelaySeconds : MIN_CRAWL_DELAY_S;
+  const delayS = policy && policy !== 'unreadable' ? policy.crawlDelaySeconds
+    : state.robots_text === null ? MIN_CRAWL_DELAY_S : parseRobots(state.robots_text, COLLECTOR_USER_AGENT).crawlDelaySeconds;
   if (state.last_request_at && now - Date.parse(state.last_request_at) < delayS * 1000) {
     return { action: 'wait', detail: `crawl delay ${delayS}s not yet elapsed since ${state.last_request_at}` };
   }
@@ -93,7 +95,7 @@ export function planStep(state: CollectorState, now: number): { action: StepActi
 /** Run one step: at most one request to gao.gov. Returns the new state; the caller persists it. */
 export async function runCollectorStep(
   prev: CollectorState,
-  deps: { fetch: typeof fetch; store: CollectorStore; now: Date },
+  deps: { fetch: typeof fetch; store: CollectorStore; now: Date; signal?: AbortSignal },
 ): Promise<StepResult> {
   const nowIso = deps.now.toISOString();
   const nowMs = deps.now.getTime();
@@ -102,7 +104,7 @@ export async function runCollectorStep(
   const headers = { 'User-Agent': COLLECTOR_USER_AGENT };
   // Never follow a redirect: a followed hop is a second request that skips the crawl delay and the robots check
   // for its target. A 3xx (or an opaque redirect) is a failure: robots fails closed, a page is retried later.
-  const init: RequestInit = { headers, redirect: 'manual' };
+  const init: RequestInit = { headers, redirect: 'manual', signal: deps.signal ?? AbortSignal.timeout(45_000) };
   const redirected = (res: Response) => res.type === 'opaqueredirect' || (res.status >= 300 && res.status < 400);
 
   if (plan.action === 'wait' || plan.action === 'idle') return { action: plan.action, outcome: 'skipped', detail: plan.detail, state };
@@ -115,7 +117,8 @@ export async function runCollectorStep(
       const res = await deps.fetch(ROBOTS_URL, init);
       state.robots_status = redirected(res) ? null : res.status;
       state.robots_fetched_at = nowIso;
-      state.robots_text = res.ok && !redirected(res) ? await res.text() : null;
+      if (res.ok && !redirected(res)) state.robots_text = await res.text();
+      if (res.status === 404) state.robots_text = null;
       if (redirected(res)) {
         state.last_error = `robots.txt redirected (HTTP ${res.status}); not followed, failing closed`;
         return { action: 'robots', outcome: 'error', detail: state.last_error, state };
@@ -124,7 +127,7 @@ export async function runCollectorStep(
       state.last_error = `robots.txt HTTP ${res.status}: failing closed`;
       return { action: 'robots', outcome: 'error', detail: state.last_error, state };
     } catch (e) {
-      state.robots_status = null; state.robots_text = null; state.robots_fetched_at = nowIso;
+      state.robots_status = null; state.robots_fetched_at = nowIso;
       state.last_error = `robots.txt fetch failed: ${e instanceof Error ? e.message : String(e)}`;
       return { action: 'robots', outcome: 'error', detail: state.last_error, state };
     }
@@ -142,13 +145,14 @@ export async function runCollectorStep(
         state.last_error = `feed parsed 0 decision items (${skipped} skipped)`;
         return { action: 'feed', outcome: 'error', detail: state.last_error, state };
       }
-      const stored = await deps.store.existingBNumbers([...new Set(items.map((i) => normalizedBNumber(i.bNumber)))]);
-      const queued = new Set(state.queue.map((q) => normalizedBNumber(q.bNumber)));
+      const keys = (item: FeedItem) => (item.bNumbers ?? [item.bNumber]).map(normalizedBNumber);
+      const stored = await deps.store.existingBNumbers([...new Set(items.flatMap(keys))]);
+      const queued = new Set(state.queue.flatMap(keys));
       const seen = new Set<string>();
-      const fresh = items.filter((i) => {
-        const k = normalizedBNumber(i.bNumber);
-        if (stored.has(k) || queued.has(k) || seen.has(k)) return false;
-        seen.add(k);
+      const fresh = items.filter((item) => {
+        const numbers = keys(item);
+        if (numbers.some((key) => stored.has(key) || queued.has(key) || seen.has(key))) return false;
+        for (const key of numbers) seen.add(key);
         return true;
       });
       const room = Math.max(0, MAX_QUEUE - state.queue.length);

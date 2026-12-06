@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parseRobots, MIN_CRAWL_DELAY_S } from './robots';
 import { buildCollectedRecord, collectorDecisionId, htmlToText, parseProtestFeed, pubDateToIso, PROTEST_FEED_URL } from './feed';
@@ -19,7 +20,7 @@ describe('parseRobots', () => {
   it('blocks the docket search and allows feed and decision pages under the verified rules', () => {
     const p = parseRobots(GAO_ROBOTS, UA);
     expect(p.isAllowed('/legal/bid-protests/search?q=x')).toBe(false);
-    expect(p.isAllowed('/rss/bid-protest-decisions.xml')).toBe(true);
+    expect(p.isAllowed('/rss/reportslegal.xml')).toBe(true);
     expect(p.isAllowed('/products/b-423456.2')).toBe(true);
     expect(p.crawlDelaySeconds).toBe(420);
   });
@@ -43,9 +44,9 @@ describe('parseRobots', () => {
 
 const FEED = `<?xml version="1.0"?><rss version="2.0"><channel>
 <item><title>Acme Federal Services, LLC</title><link>https://www.gao.gov/products/b-423456.2</link>
-<pubDate>Tue, 13 Jan 2026 16:02:11 -0500</pubDate><guid isPermaLink="false">/products/b-423456.2</guid></item>
+<description>Acme protests the award of a contract.</description><pubDate>Tue, 13 Jan 2026 16:02:11 -0500</pubDate><guid isPermaLink="false">/products/b-423456.2</guid></item>
 <item><title><![CDATA[Smith &amp; Jones, Inc.]]></title><link>https://www.gao.gov/products/b-423500</link>
-<pubDate>Wed, 14 Jan 2026 09:00:00 -0500</pubDate></item>
+<description>Smith and Jones protests the issuance of an order.</description><pubDate>Wed, 14 Jan 2026 09:00:00 -0500</pubDate></item>
 <item><title>A report, not a decision</title><link>https://www.gao.gov/products/gao-26-108092</link></item>
 </channel></rss>`;
 
@@ -57,6 +58,16 @@ describe('parseProtestFeed', () => {
       { url: 'https://www.gao.gov/products/b-423456.2', bNumber: 'B-423456.2', title: 'Acme Federal Services, LLC', publishedDate: '2026-01-13' },
       { url: 'https://www.gao.gov/products/b-423500', bNumber: 'B-423500', title: 'Smith & Jones, Inc.', publishedDate: '2026-01-14' },
     ]);
+  });
+  it('accepts all published docket numbers and skips CRA opinions and reports in the recorded Legal Decisions feed', () => {
+    const xml = readFileSync(new URL('./__fixtures__/gao-legal-decisions-2026-12-06.xml', import.meta.url), 'utf8');
+    const { items, skipped } = parseProtestFeed(xml);
+    expect(items.length + skipped).toBe(25);
+    expect(items).toContainEqual(expect.objectContaining({
+      url: 'https://www.gao.gov/products/b-424763%2Cb-424763.2',
+      bNumbers: ['B-424763', 'B-424763.2'],
+    }));
+    expect(items.some(({ url }) => url.includes('b-338944') || url.includes('/gao-27-'))).toBe(false);
   });
   it('does not shift a late-evening date into the next UTC day', () => {
     expect(pubDateToIso('Tue, 13 Jan 2026 23:30:00 -0500')).toBe('2026-01-13');
@@ -146,6 +157,38 @@ describe('runCollectorStep', () => {
     await step(1260);
     expect(planStep(s, at(1260).getTime()).action).toBe('idle');
     expect(f.calls).toEqual([ROBOTS_URL, PROTEST_FEED_URL, 'https://www.gao.gov/products/b-423456.2']);
+  });
+
+  it('keeps the last known long crawl delay while stale robots rules await refresh', () => {
+    const now = at(90_000);
+    const state = { ...EMPTY_STATE, robots_text: 'User-agent: *\nCrawl-delay: 900', robots_status: 200,
+      robots_fetched_at: at(0).toISOString(), last_request_at: at(89_400).toISOString() };
+    expect(planStep(state, now.getTime()).action).toBe('wait');
+    expect(planStep(state, at(90_300).getTime()).action).toBe('robots');
+  });
+
+  it('counts a response-body timeout as an attempt and drops the page after three', async () => {
+    const page = 'https://www.gao.gov/products/b-423456.2';
+    let state: CollectorState = { ...EMPTY_STATE, robots_text: GAO_ROBOTS, robots_status: 200,
+      robots_fetched_at: at(0).toISOString(), last_feed_at: at(0).toISOString(),
+      queue: [{ ...parseProtestFeed(FEED).items[0], attempts: 0 }] };
+    const { store, stored } = fakeStore();
+    const fetch: typeof globalThis.fetch = async (_url, init) => new Response(new ReadableStream({
+      start(controller) {
+        init?.signal?.addEventListener('abort', () => controller.error(init.signal?.reason), { once: true });
+        queueMicrotask(() => pending.abort(new Error('body timed out')));
+      },
+    }));
+    let pending: AbortController;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      pending = new AbortController();
+      const result = await runCollectorStep(state, { fetch, store, now: at(420 * attempt), signal: pending.signal });
+      expect(result.outcome).toBe('error');
+      state = result.state;
+      expect(state.queue[0]?.attempts).toBe(attempt < 3 ? attempt : undefined);
+    }
+    expect(state.dropped).toMatchObject([{ url: page, reason: expect.stringContaining('body timed out') }]);
+    expect(stored).toEqual([]);
   });
 
   it('fails closed when robots.txt cannot be read, and fetches nothing else', async () => {
@@ -251,4 +294,3 @@ describe('parseRobots: groups for the same agent are combined (RFC 9309)', () =>
     expect(p.crawlDelaySeconds).toBe(600);
   });
 });
-

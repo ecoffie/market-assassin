@@ -1,12 +1,8 @@
 /**
  * GAO bid protest decisions published on gao.gov: feed and decision-page parsing for the daily collector.
  *
- * ⚠️ FORMAT NOT YET VERIFIED AGAINST THE LIVE FEED. The URL below is the one the briefings code declares
- * (src/lib/briefings/web-intel/rss.ts), never confirmed to answer. The parser assumes the same Drupal RSS
- * shape GAO's reports feed has (a recorded copy: src/lib/institute/__fixtures__/gao-reports-rss.xml):
- * <item><title/><link>https://www.gao.gov/products/<slug></link><pubDate/><guid/></item>. The dataset seed
- * shows protest decisions live at /products/b-NNNNNN. Replace the synthetic test fixture with a recorded
- * feed and decision page before the collector is scheduled.
+ * The mixed Legal Decisions feed requires positive bid-protest evidence in the description.
+ * Keep the published URL for fetching and decode only its slug.
  *
  * Everything format-dependent lives in this file. Unknown is never a guess: an item whose link is not a
  * gao.gov decision page is skipped and counted; a page without GAO's "Matter of:" opening is stored as
@@ -15,14 +11,16 @@
 import { createHash } from 'node:crypto';
 import { B_NUMBER_RE, extractDecisionText, parseBNumbers, type DecisionRecord } from './dataset';
 
-export const PROTEST_FEED_URL = 'https://www.gao.gov/rss/bid-protest-decisions.xml';
+export const PROTEST_FEED_URL = 'https://www.gao.gov/rss/reportslegal.xml';
 export const GAO_ORIGIN = 'https://www.gao.gov';
 export const COLLECTOR_SOURCE = 'gao.gov';
 export const COLLECTOR_LICENSE = 'us-government-work';
-const DECISION_LINK_RE = /^https:\/\/www\.gao\.gov\/products\/(b-\d{6}(?:\.\d+)?)\/?$/i;
+const DECISION_LINK_RE = /^https:\/\/www\.gao\.gov\/products\/([^/?#]+)\/?$/i;
+const PROTEST_DESCRIPTION = /\bprotests? the (?:[\w-]+ ){0,6}(?:award|issuance|terms|establishment|cancellation|evaluation)\b|\bchallenges? (?:its|the) (?:[\w-]+ ){0,4}(?:exclusion|evaluation|award|terms)\b/i;
 
 export interface FeedItem {
   url: string;              // canonical decision page, e.g. https://www.gao.gov/products/b-423456.2
+  bNumbers?: string[];     // all docket numbers in a multi-number link
   bNumber: string;          // 'B-423456.2', from the link
   title: string;            // as published (normally the protester's name)
   publishedDate: string | null; // YYYY-MM-DD from pubDate as written (not shifted to UTC)
@@ -64,10 +62,17 @@ export function parseProtestFeed(xml: string): { items: FeedItem[]; skipped: num
     const link = decodeEntities(tag(block, 'link') ?? '').trim();
     const title = decodeEntities(tag(block, 'title') ?? '').replace(/<[^>]+>/g, '').trim();
     const m = DECISION_LINK_RE.exec(link);
-    if (!m || !title) { skipped++; continue; }
-    const bNumber = m[1].toUpperCase();
-    if (!B_NUMBER_RE.test(bNumber)) { skipped++; continue; }
-    items.push({ url: `${GAO_ORIGIN}/products/${m[1].toLowerCase()}`, bNumber, title, publishedDate: pubDateToIso(tag(block, 'pubDate')) });
+    const description = htmlToText(tag(block, 'description') ?? '').slice(0, 350);
+    if (!m || !title || !PROTEST_DESCRIPTION.test(description)) { skipped++; continue; }
+    let slug: string;
+    try { slug = decodeURIComponent(m[1]); } catch { skipped++; continue; }
+    const bNumbers = slug.split(',').map(normalizedBNumber);
+    if (!bNumbers.every((number) => B_NUMBER_RE.test(number))) { skipped++; continue; }
+    items.push({
+      url: link, bNumber: bNumbers[0],
+      ...(bNumbers.length > 1 ? { bNumbers } : {}),
+      title, publishedDate: pubDateToIso(tag(block, 'pubDate')),
+    });
   }
   return { items, skipped };
 }
@@ -101,11 +106,12 @@ export function buildCollectedRecord(item: FeedItem, html: string, fetchedOn: st
   if (!item.publishedDate) return null;
   const text = htmlToText(html);
   const decision = text ? extractDecisionText(text) : null;
-  const { bNumbers, malformed } = parseBNumbers(item.bNumber);
+  const bNumberField = (item.bNumbers ?? [item.bNumber]).join(', ');
+  const { bNumbers, malformed } = parseBNumbers(bNumberField);
   return {
     id: collectorDecisionId(item.bNumber),
     case_name: item.title,
-    b_number_field: item.bNumber,
+    b_number_field: bNumberField,
     b_numbers: bNumbers,
     primary_b_number: bNumbers.length ? bNumbers[0].slice(0, 8) : null,
     malformed_b_number_tokens: malformed,
