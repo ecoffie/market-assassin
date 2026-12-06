@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { compareTopSpendingDesc, pickTopSpending, smallBusinessMix } from './market-research-top-spending';
+import { compareTopSpendingDesc, pickTopSpending, satFallbackTotal, selectChartRowSource, smallBusinessMix } from './market-research-top-spending';
 
 type Row = { id: string; metric_top_spending: number | null; dod?: boolean };
 const r = (id: string, v: number | null, dod = false): Row => ({ id, metric_top_spending: v, dod });
@@ -69,6 +69,59 @@ describe('smallBusinessMix: numerator and denominator from the same measured row
   });
 });
 
+describe('Q5 Gap 2 — selectChartRowSource: coverage flag stays paired with its row population', () => {
+  it('uses AgencyTable rows + AgencyTable coverage once table rows arrive (never bootstrap coverage)', () => {
+    const picked = selectChartRowSource(
+      { rows: [{ id: 't1' }], setAsideFullCoverage: false },
+      { rows: [{ id: 'b1' }], setAsideFullCoverage: true },
+    );
+    expect(picked.rows).toEqual([{ id: 't1' }]);
+    expect(picked.setAsideFullCoverage).toBe(false);
+  });
+
+  it('falls back to bootstrap rows + bootstrap coverage before AgencyTable reports', () => {
+    const picked = selectChartRowSource(
+      { rows: [], setAsideFullCoverage: true },
+      { rows: [{ id: 'b1' }], setAsideFullCoverage: false },
+    );
+    expect(picked.rows).toEqual([{ id: 'b1' }]);
+    expect(picked.setAsideFullCoverage).toBe(false);
+  });
+});
+
+describe('Q5 Gap 3 — satFallbackTotal: suppress coveredByRollup offices ONLY when an established rollup is in the same sum', () => {
+  it('suppresses coveredByRollup office when its matching rollup with established SAT is present (no double-count)', () => {
+    const total = satFallbackTotal([
+      { id: 'cat:VETERANS HEALTH ADMINISTRATION', name: 'Veterans Health Administration', subAgency: 'Veterans Health Administration', isRollup: true, satSpending: 1_200_000, satEstablished: true },
+      { id: 'va-off-1', name: 'VA Network 8', subAgency: 'Veterans Health Administration', isRollup: false, coveredByRollup: true, satSpending: 350_000 },
+    ]);
+    expect(total).toBe(1_200_000);
+  });
+
+  it('keeps coveredByRollup office when its rollup was cut from the slice (Free top-10)', () => {
+    const total = satFallbackTotal([
+      { id: 'va-off-1', name: 'VA Network 8', subAgency: 'Veterans Health Administration', isRollup: false, coveredByRollup: true, satSpending: 350_000 },
+    ]);
+    expect(total).toBe(350_000);
+  });
+
+  it('keeps coveredByRollup office when its rollup is present but the SAT pass failed (satEstablished=false)', () => {
+    const total = satFallbackTotal([
+      { id: 'cat:VETERANS HEALTH ADMINISTRATION', name: 'Veterans Health Administration', subAgency: 'Veterans Health Administration', isRollup: true, satSpending: 0, satEstablished: false },
+      { id: 'va-off-1', name: 'VA Network 8', subAgency: 'Veterans Health Administration', isRollup: false, coveredByRollup: true, satSpending: 350_000 },
+    ]);
+    expect(total).toBe(350_000);
+  });
+
+  it('suppresses coveredByRollup office when its rollup has an established $0 SAT pass', () => {
+    const total = satFallbackTotal([
+      { id: 'cat:VETERANS HEALTH ADMINISTRATION', name: 'Veterans Health Administration', subAgency: 'Veterans Health Administration', isRollup: true, satSpending: 0, satEstablished: true },
+      { id: 'va-off-1', name: 'VA Network 8', subAgency: 'Veterans Health Administration', isRollup: false, coveredByRollup: true, satSpending: 350_000 },
+    ]);
+    expect(total).toBe(0);
+  });
+});
+
 describe('wiring: unknown stays unknown in the ranking path', () => {
   const strip = (s: string) => s.replace(/\/\/.*$/gm, '');
   const panel = strip(readFileSync(join(__dirname, 'MarketResearchPanel.tsx'), 'utf8'));
@@ -92,7 +145,7 @@ describe('wiring: unknown stays unknown in the ranking path', () => {
   });
 
   it('the SAT-spend fallback sums a rollup OR its offices, never both', () => {
-    expect(panel).toMatch(/row\.coveredByRollup \? sum : sum \+ \(row\.satSpending/);
+    expect(panel).toMatch(/satFallbackTotal\(chartRows\)/);
   });
 
   it('the panel ranks/picks the set-aside lens with the null-safe helpers', () => {
