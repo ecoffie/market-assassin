@@ -63,6 +63,13 @@ const VERTICAL_EXAMPLES = /cyber|socom|special operations|machining|\bIT[- ]serv
 /** Static rules must not name an agency either; dynamic text may (e.g. "Navy … not all of DoD" is derived from the buyer). */
 const FIXED_EXAMPLES = new RegExp(`${VERTICAL_EXAMPLES.source}|\\ball of DoD\\b`, 'i');
 
+/**
+ * HERMETIC: findOpportunities defaults its competition lookup to live USASpending (usaspendingCompetitionLookup)
+ * whenever a Coming Back row is present, which tripped the no-network guard. Inject a lookup that returns null:
+ * exactly the "unknown" result a failed live fetch produces, so the guidance under test is unchanged.
+ */
+const competitionLookup = async () => null;
+
 const futureIso = (days: number) => new Date(Date.now() + days * 86400_000).toISOString().slice(0, 10);
 
 describe('find_opportunities guidance is domain-neutral', () => {
@@ -89,7 +96,7 @@ describe('find_opportunities guidance is domain-neutral', () => {
     };
     const res = await findOpportunities(
       { query: 'janitorial services', agency: 'Navy', location: 'VA' },
-      { client: fakeClient({ sam_opportunities: [], recompete_opportunities: [recompete], agency_forecasts: [] }) },
+      { client: fakeClient({ sam_opportunities: [], recompete_opportunities: [recompete], agency_forecasts: [] }), competitionLookup },
     );
     const text = guidanceStrings(res).join('\n');
     expect(text.length).toBeGreaterThan(0);
@@ -102,7 +109,7 @@ describe('find_opportunities guidance is domain-neutral', () => {
   it('cybersecurity query: the domain word still appears, derived from the query', async () => {
     const res = await findOpportunities(
       { query: 'cybersecurity' },
-      { client: fakeClient({ sam_opportunities: [], recompete_opportunities: [], agency_forecasts: [] }) },
+      { client: fakeClient({ sam_opportunities: [], recompete_opportunities: [], agency_forecasts: [] }), competitionLookup },
     );
     expect(res.summary.claim_hygiene).toMatch(/confirmed “cybersecurity” demand/);
     // The fixed agency example is gone even on the cyber path: SOCOM only appears if the user named it.

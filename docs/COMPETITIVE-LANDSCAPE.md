@@ -4,7 +4,7 @@
 third-party or unverified claim is flagged), and Mindy's verified codebase capabilities. Honest about
 where each rival WINS — no Mindy cheerleading (rule #10). For roadmap + sales positioning + the exit
 lens. Companion to the deeper single-competitor teardown:
-`projects/edc-mbda-partnerships/COMPETITOR-HIGHERGOV-TEARDOWN.md`.
+the competitor teardown (kept in the private repo).
 
 > ⚠️ **Pricing caveat, read first.** Half this market hides pricing behind a demo. Where a number is
 > **vendor-published** it's marked ✅; where it's a **third-party buyer estimate** (comparison blogs) it's

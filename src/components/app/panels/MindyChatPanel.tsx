@@ -15,15 +15,33 @@
  * render as a small footer under that bubble.
  */
 
+import { canBrowseKnowledgeBase } from '@/lib/knowledge-base/access';
 import { customerErrorMessage, CUSTOMER_ERROR_MESSAGES } from '@/lib/chat/customer-errors';
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { Menu, MessageCircle, BookOpen, Lock, FileText, X } from 'lucide-react';
+import { Menu, MessageCircle, BookOpen, Lock, FileText, X, Pin, PinOff, ChevronDown, ChevronRight } from 'lucide-react';
 import type { AppTier, AppPanel } from '../UnifiedSidebar';
 import { authedFetch } from '../authHeaders';
 import { ChatAttachments } from '../chat/ChatAttachments';
+import { MyDocumentsPicker, type PickedVaultDoc } from '../chat/MyDocumentsPicker';
+import { ConnectedFiles, type ConnectedFile } from '../chat/ConnectedFiles';
 import type { GeneratedDownloadFile } from '../chat/GeneratedDownloadChips';
-import { ChatReportPreview, type ChatInlineReport } from '../chat/ChatReportPreview';
+import { NavActionCard } from '../chat/NavActionCard';
+import { NAV_DESTINATIONS, parseNavAction, type NavAction } from '@/lib/app/nav-destinations';
+import { SettingsActionCard } from '../chat/SettingsActionCard';
+import { parseSettingsAction, type SettingsAction } from '@/lib/app/settings-writes';
+import { RecordActionCard } from '../chat/RecordActionCard';
+import { parseRecordAction, type RecordAction } from '@/lib/app/record-writes';
+import { ChatReportPreview, validReportId, type ChatInlineReport, type ChatSavedReport } from '../chat/ChatReportPreview';
 import { useVaultCapabilities } from '../chat/useVaultCapabilities';
+import { useChatCapabilities } from '../chat/useChatCapabilities';
+import { ChatScreenshots } from '../chat/ChatScreenshots';
+import {
+  prepareScreenshot, imageFilesFrom, screenshotsField, screenshotMarker,
+  SCREENSHOT_MAX_COUNT, SCREENSHOT_MESSAGES, SCREENSHOT_DEFAULT_PROMPT, screenshotRefusalNote, screenshotsFit, type PreparedScreenshot,
+} from '@/lib/chat/screenshot-client';
+import { ResearchProgressView } from '../chat/ResearchProgressView';
+import { researchTagFromEvent, cleanResearchLabel } from '@/lib/chat/research-mode-tag';
+import { addProgress, startProgress, type ResearchProgress } from '@/lib/chat/research-progress';
 import { UpgradeModal } from '../UpgradeModal';
 import { renderSafeMarkdown } from '@/lib/chat/safe-markdown';
 import { startProposalFromNotice } from '@/lib/chat/start-proposal';
@@ -81,8 +99,22 @@ interface ChatMessage {
   /** W2: create_document files saved this turn — in-chat download chips mint signed URLs on click. */
   deliverables?: GeneratedDownloadFile[];
   deliverablePdfNote?: string | null;
+  /** Ask Mindy "take me to…": navigation cards proposed this turn (app.navigate, at most 3). Never auto-run. */
+  navActions?: NavAction[];
+  /** Phase B: a confirm card for the customer's own email settings (one per answer; nothing changes until clicked). */
+  settingsAction?: SettingsAction;
+  /** Phase C: confirm cards for the customer's records (add/remove/move a pursuit, save an opportunity). At most 3. */
+  recordActions?: RecordAction[];
   /** Packaged generate_market_report: the rendered report HTML, read in the chat (not persisted in History). */
   report?: ChatInlineReport;
+  /** A packaged market report in a reopened conversation: History keeps its id and title; the pane reloads it. */
+  savedReport?: ChatSavedReport;
+  /** "Research · Beta": set by the turn's mode event, or by History for a saved research answer. */
+  modeLabel?: string;
+  /** Live research steps for this turn ('progress' events). Not persisted; the answer is what History keeps. */
+  progress?: ResearchProgress;
+  /** When the answer started arriving: the research summary's elapsed time stops here. */
+  progressDoneAt?: number;
 }
 
 
@@ -114,6 +146,21 @@ export function renderMessageContent(content: string, asMarkdown = false) {
   );
 }
 
+// At or above this width the history list sits beside the chat; below it, it starts closed and overlays.
+const PHONE_SIDEBAR_QUERY = '(min-width: 768px)';
+// History sidebar: which sections (Pinned / Recents) are collapsed, kept per browser.
+const HISTORY_SECTIONS_KEY = 'mindy_chat_history_sections_v1';
+// Recents shows this many conversations, then "Show more (N)".
+const RECENTS_VISIBLE = 10;
+type HistorySection = 'pinned' | 'recents';
+type HistorySession = { id: string; title: string | null; message_count: number; updated_at: string; pinned_at?: string | null };
+function readCollapsedSections(): Record<HistorySection, boolean> {
+  try {
+    const v = JSON.parse(localStorage.getItem(HISTORY_SECTIONS_KEY) || '{}');
+    return { pinned: v?.pinned === true, recents: v?.recents === true };
+  } catch { return { pinned: false, recents: false }; }
+}
+
 const MD_CLASSES = [
   'mindy-md [overflow-wrap:anywhere] break-words',
   '[&_p]:my-0 [&_p+p]:mt-2.5 [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:my-0.5 [&_li>ul]:my-1',
@@ -132,6 +179,8 @@ const MD_CLASSES = [
 ].join(' ');
 
 export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChatPanelProps) {
+  // "Saved to My Documents" under a document Mindy made: in-app jump to Vault → Documents.
+  const openMyDocuments = onPanelChange ? () => onPanelChange('vault', { section: 'documents' }) : undefined;
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [isStreaming, setIsStreaming] = useState(false);
@@ -144,6 +193,43 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
   const isFree = tier === 'free';
   // Attach button: on only when the SERVER says this account may upload (global flag or allowlist).
   const vaultCaps = useVaultCapabilities(email);
+  // Pasted screenshots: on only when the SERVER says it will read them for this account. They live here until
+  // Send, go with exactly one turn, and are never put in history, retries, storage or the Vault.
+  const chatCaps = useChatCapabilities(email);
+  const canPasteShots = chatCaps.screenshots && !isFree;
+  const [shots, setShots] = useState<PreparedScreenshot[]>([]);
+  const [shotNote, setShotNote] = useState<string | null>(null);
+  const shotsRef = useRef<PreparedScreenshot[]>([]);
+  shotsRef.current = shots;
+  useEffect(() => () => { shotsRef.current.forEach((x) => URL.revokeObjectURL(x.previewUrl)); }, []);
+  const addScreenshots = useCallback(async (dt: DataTransfer | null): Promise<boolean> => {
+    const { files, rejectedType } = imageFilesFrom(dt);
+    if (!files.length) {
+      if (rejectedType) setShotNote(SCREENSHOT_MESSAGES.type);
+      return false;
+    }
+    setShotNote(rejectedType ? SCREENSHOT_MESSAGES.type : null);
+    const room = SCREENSHOT_MAX_COUNT - shotsRef.current.length;
+    if (room <= 0) { setShotNote(SCREENSHOT_MESSAGES.count); return true; }
+    if (files.length > room) setShotNote(SCREENSHOT_MESSAGES.count);
+    for (const f of files.slice(0, room)) {
+      const r = await prepareScreenshot(f);
+      if (!r.ok) { setShotNote(SCREENSHOT_MESSAGES[r.reason]); continue; }
+      setShots((prev) => {
+        if (prev.length >= SCREENSHOT_MAX_COUNT) { URL.revokeObjectURL(r.shot.previewUrl); return prev; }
+        return [...prev, r.shot];
+      });
+    }
+    return true;
+  }, []);
+  const removeScreenshot = useCallback((id: string) => {
+    setShots((prev) => {
+      const gone = prev.find((x) => x.id === id);
+      if (gone) URL.revokeObjectURL(gone.previewUrl);
+      return prev.filter((x) => x.id !== id);
+    });
+    setShotNote(null);
+  }, []);
   const [sessionId, setSessionId] = useState<string | null>(null);
   // Attaching a file before the first question needs a conversation id: mint one here; the upload route
   // creates the conversation row only when the file is actually saved.
@@ -156,13 +242,57 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
   // The opportunity this conversation is about (from the Map drawer's "Open in full workspace"). Shown as a
   // removable chip; only its id is sent.
   const [attachedOpp, setAttachedOpp] = useState<AttachedOpportunity | null>(null);
+  // Files picked from a connected Drive / OneDrive (CONNECTED_APPS): signed handles sent with each question.
+  const [connectedFiles, setConnectedFiles] = useState<ConnectedFile[]>([]);
+  // "Use a file from My Documents": Vault documents picked for this conversation (ids sent with each question).
+  const [pickedDocs, setPickedDocs] = useState<PickedVaultDoc[]>([]);
   const [proposalState, setProposalState] = useState<'idle' | 'working' | 'failed'>('idle');
   // Set when the Map hands off into this workspace — shows "Back to Map" without dropping the session.
   const [fromMap, setFromMap] = useState(false);
   // Conversation history sidebar.
-  const [sessions, setSessions] = useState<Array<{ id: string; title: string | null; message_count: number; updated_at: string }>>([]);
+  const [sessions, setSessions] = useState<HistorySession[]>([]);
+  // Pinned / Recents sections: collapse state (persisted), Recents "Show more", and pin errors.
+  const [collapsedSections, setCollapsedSections] = useState<Record<HistorySection, boolean>>({ pinned: false, recents: false });
+  useEffect(() => { setCollapsedSections(readCollapsedSections()); }, []);
+  const [showAllRecents, setShowAllRecents] = useState(false);
+  // A failed pin/unpin: which row, and what to say (the server's message for pin_limit, else a generic one).
+  const [pinError, setPinError] = useState<{ id: string; message: string } | null>(null);
+  // Rows whose PATCH is in flight: their pin control is inert until it settles (no pin -> unpin race).
+  const [pinPending, setPinPending] = useState<ReadonlySet<string>>(() => new Set());
+  const pinPendingRef = useRef<Set<string>>(new Set());
+  // Pin values the client knows better than a list GET that was already in flight. Every pin change
+  // (start, confirm, rollback) bumps pinEpochRef and stamps its row; a GET applies an override when the
+  // row is still pending or was changed after that GET started, so a stale list can't move a row back.
+  const pinEpochRef = useRef(0);
+  // List GETs: an increasing id per request, and the newest id whose response has been applied.
+  const listReqSeqRef = useRef(0);
+  const listAppliedRef = useRef(0);
+  const pinOverridesRef = useRef<Map<string, { pinned_at: string | null; epoch: number; pending: boolean }>>(new Map());
+  const notePinChange = useCallback((sid: string, pinnedAt: string | null, pending: boolean) => {
+    pinEpochRef.current += 1;
+    pinOverridesRef.current.set(sid, { pinned_at: pinnedAt, epoch: pinEpochRef.current, pending });
+  }, []);
+  // Conversations deleted on the server, keyed to the newest list-GET id issued before the delete. A GET that
+  // started before the delete still carries the row, so it is filtered out; a GET issued after it no longer
+  // has the row, and once one is applied the marker is dropped.
+  const deletedSessionsRef = useRef<Map<string, number>>(new Map());
+  // Keyboard focus follows a row that pin/unpin moves to the other section (its control remounts there).
+  // Holds the row id while a move is in progress; the effect below re-focuses after the render.
+  const focusFollowRef = useRef<string | null>(null);
+  const historyAsideRef = useRef<HTMLElement | null>(null);
+  // Pin results for screen readers. Lives outside the rows, so it is announced even when the row's section is
+  // collapsed or the row moved; the inline per-row message is visual only (no second announcement).
+  const [historyStatus, setHistoryStatus] = useState('');
   const [loadingSession, setLoadingSession] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  // History delete is permanent, so the row asks first (same step as the Map's Ask Mindy history).
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [deleteErrorId, setDeleteErrorId] = useState<string | null>(null);
+  // Phones: the 240px history list starts closed and, when opened, overlays the chat instead of squeezing it
+  // (open by default it left an 80–150px chat column and widened the page past the screen).
+  const isPhoneWidth = useCallback(() => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && !window.matchMedia(PHONE_SIDEBAR_QUERY).matches, []);
+  useEffect(() => { if (isPhoneWidth()) setSidebarOpen(false); }, [isPhoneWidth]);
   // Document drawer state: when set, opens RagDocDrawer with the
   // requested mindy_rag_documents.id loaded from /api/app/rag-doc.
   const [drawerDocId, setDrawerDocId] = useState<string | null>(null);
@@ -186,8 +316,11 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
   // mount so React StrictMode's double-invoke can't fire it twice.
   const seedHandledRef = useRef(false);
 
-  const sendMessage = useCallback(async (rawText: string) => {
-    const text = rawText.trim();
+  const sendMessage = useCallback(async (rawText: string, opts?: { withScreenshots?: boolean }) => {
+    // Only the composer's own Send attaches screenshots; a follow-up chip or a seeded question never does.
+    const turnShots = opts?.withScreenshots && canPasteShots ? shots : [];
+    const typed = rawText.trim();
+    const text = typed || (turnShots.length ? SCREENSHOT_DEFAULT_PROMPT : '');
     if (!text || isStreaming || !email) return;
 
     // Pro gate: don't even send for free users — show the upgrade modal.
@@ -195,6 +328,9 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
       setShowUpgrade(true);
       return;
     }
+
+    // The route caps the images' base64 in total (Vercel body limit): refuse plainly before sending, keep everything.
+    if (turnShots.length && !screenshotsFit(turnShots)) { setShotNote(SCREENSHOT_MESSAGES.total); return; }
 
     // Build the history payload from existing messages BEFORE we mutate state
     const historyForServer = messages
@@ -205,7 +341,8 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
     const userMsg: ChatMessage = {
       id: `u-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       role: 'user',
-      content: text,
+      // The transcript carries a marker, never the image (the server stores the same marker).
+      content: turnShots.length ? `${text}\n\n${screenshotMarker(turnShots.length)}` : text,
     };
     const assistantMsg: ChatMessage = {
       id: `a-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -217,6 +354,9 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
     setMessages(prev => [...prev, userMsg, assistantMsg]);
     setInput('');
     setIsStreaming(true);
+    // Hand the screenshots to this turn: off the composer now; restored only if the server refuses them.
+    let shotsRestored = false;
+    if (turnShots.length) { setShots([]); setShotNote(null); }
 
     const controller = new AbortController();
     abortRef.current = controller;
@@ -231,11 +371,27 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
           email,
           message: text,
           sessionId: sessionId || undefined,
+          // Which surface is asking, so the server offers only /app actions (app-actions/propose.ts).
+          surface: 'app',
           history: historyForServer,
           ...opportunityContextField(attachedOpp),
+          ...(connectedFiles.length ? { connectedFiles: connectedFiles.map((f) => f.handle) } : {}),
+          ...(pickedDocs.length ? { vaultDocuments: pickedDocs.map((d) => d.id) } : {}),
+          ...screenshotsField(turnShots),
         }),
         signal: controller.signal,
       });
+
+      if (turnShots.length && (res.status === 400 || res.status === 413 || res.status === 415 || res.status === 422)) {
+        // The server would not read the screenshot(s). Nothing was answered: drop the optimistic bubbles and give
+        // the customer back exactly what they typed and attached, with a plain note.
+        setMessages(prev => prev.filter(m => m.id !== userMsg.id && m.id !== assistantMsg.id));
+        setInput(rawText);
+        setShots(turnShots);
+        shotsRestored = true;
+        setShotNote(screenshotRefusalNote(await res.json().catch(() => null)));
+        return;
+      }
 
       if (res.status === 403) {
         // Server says Pro-required (e.g. tier prop stale after a downgrade).
@@ -278,13 +434,41 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
           if (!payload) continue;
           try {
             const evt = JSON.parse(payload);
-            if (evt.type === 'session' && evt.sessionId) {
+            if (evt.type === 'mode') {
+              const label = researchTagFromEvent(evt);
+              if (label) setMessages(prev => prev.map(m => m.id === assistantMsg.id ? { ...m, modeLabel: label } : m));
+            } else if (evt.type === 'session' && evt.sessionId) {
               setSessionId(evt.sessionId);
             } else if (evt.type === 'token' && typeof evt.content === 'string') {
               finalContent += evt.content;
               setMessages(prev => prev.map(m =>
-                m.id === assistantMsg.id ? { ...m, content: m.content + evt.content } : m
+                m.id === assistantMsg.id
+                  ? { ...m, content: m.content + evt.content, ...(m.progress && !m.progressDoneAt ? { progressDoneAt: Date.now() } : {}) }
+                  : m
               ));
+            } else if (evt.type === 'action') {
+              // Only an app.navigate to a known destination, or a settings write the client re-validates, becomes a
+              // card; anything else renders nothing.
+              const settingsAct = parseSettingsAction(evt);
+              if (settingsAct) {
+                setMessages(prev => prev.map(m => (m.id === assistantMsg.id && !m.settingsAction ? { ...m, settingsAction: settingsAct } : m)));
+              }
+              const recordAct = settingsAct ? null : parseRecordAction(evt);
+              if (recordAct) {
+                setMessages(prev => prev.map(m =>
+                  m.id === assistantMsg.id && !(m.recordActions || []).some((a) => a.id === recordAct.id) && (m.recordActions || []).length < 3
+                    ? { ...m, recordActions: [...(m.recordActions || []), recordAct] }
+                    : m
+                ));
+              }
+              const nav = settingsAct || recordAct ? null : parseNavAction(evt);
+              if (nav) {
+                setMessages(prev => prev.map(m =>
+                  m.id === assistantMsg.id && !(m.navActions || []).some((a) => a.id === nav.id) && (m.navActions || []).length < 3
+                    ? { ...m, navActions: [...(m.navActions || []), nav] }
+                    : m
+                ));
+              }
             } else if (evt.type === 'deliverables' && Array.isArray(evt.files)) {
               const files = (evt.files as GeneratedDownloadFile[]).filter(
                 (f) => f && typeof f.document_id === 'string' && typeof f.format === 'string',
@@ -307,6 +491,7 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
                 html: evt.html,
                 title: typeof evt.title === 'string' && evt.title ? evt.title : 'Market report',
                 url: typeof evt.url === 'string' ? evt.url : null,
+                reportId: validReportId(evt.report_id) ? evt.report_id : null,
               };
               setMessages(prev => prev.map(m => m.id === assistantMsg.id ? { ...m, report } : m));
             } else if (evt.type === 'sources' && evt.ledger && typeof evt.ledger === 'object') {
@@ -318,7 +503,13 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
               setMessages(prev => prev.map(m =>
                 m.id === assistantMsg.id ? { ...m, citations: evt.sources } : m
               ));
-            } else if ((evt.type === 'notice' || evt.type === 'progress') && typeof evt.message === 'string') {
+            } else if (evt.type === 'progress' && typeof evt.message === 'string') {
+              // A research step, not a warning: it goes in the progress panel (timer, current step, Show steps).
+              const at = Date.now();
+              setMessages(prev => prev.map(m =>
+                m.id === assistantMsg.id ? { ...m, progress: addProgress(m.progress ?? startProgress(at), evt, at) } : m
+              ));
+            } else if (evt.type === 'notice' && typeof evt.message === 'string') {
               setMessages(prev => prev.map(m =>
                 m.id === assistantMsg.id ? { ...m, notices: [...(m.notices || []), evt.message] } : m
               ));
@@ -348,7 +539,8 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
         authedFetch('/api/app/chat/suggestions', email, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, message: text, answer: finalContent }),
+          // The customer's earlier messages, so a next step never asks for something already said (2026-11-22).
+          body: JSON.stringify({ email, message: text, answer: finalContent, earlier: historyForServer.filter((h) => h.role === 'user').slice(-6).map((h) => customerText(String(h.content || ''))) }),
         })
           .then(r => r.json())
           .then(d => {
@@ -365,20 +557,42 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
           : m
       ));
     } finally {
+      if (!shotsRestored) turnShots.forEach((x) => URL.revokeObjectURL(x.previewUrl));
       setIsStreaming(false);
       abortRef.current = null;
       inputRef.current?.focus();
     }
-  }, [email, isStreaming, messages, sessionId, isFree, attachedOpp]);
+  }, [email, isStreaming, messages, sessionId, isFree, attachedOpp, connectedFiles, pickedDocs, canPasteShots, shots]);
 
   // --- Conversation history ----------------------------------------
-  const loadSessions = useCallback(async () => {
-    if (!email) return;
+  // `beforeApply` runs right before the list is applied, so a caller can capture keyboard focus when the row
+  // actually moves (the refresh after an unconfirmed pin), not when the request was issued.
+  const loadSessions = useCallback(async (opts?: { beforeApply?: () => void }): Promise<HistorySession[] | null> => {
+    if (!email) return null;
+    const reqId = ++listReqSeqRef.current;
+    const startEpoch = pinEpochRef.current;
     try {
       const res = await authedFetch(`/api/app/chat-sessions?email=${encodeURIComponent(email)}`, email);
       const data = await res.json().catch(() => null);
-      if (data?.success) setSessions(data.sessions || []);
+      // Latest request wins: a response older than one already applied is stale, whatever order they land in.
+      if (data?.success && reqId > listAppliedRef.current) {
+        listAppliedRef.current = reqId;
+        const overrides = pinOverridesRef.current;
+        const deleted = deletedSessionsRef.current;
+        const listed: HistorySession[] = (data.sessions || []).filter((row: HistorySession) => !deleted.has(row.id)).map((row: HistorySession) => {
+          const o = overrides.get(row.id);
+          return o && (o.pending || o.epoch > startEpoch) ? { ...row, pinned_at: o.pinned_at } : row;
+        });
+        // A settled change older than this GET is already reflected in it: forget it.
+        for (const [id, o] of overrides) if (!o.pending && o.epoch <= startEpoch) overrides.delete(id);
+        // This GET was issued after these deletes, so the server no longer lists them: forget the markers.
+        for (const [id, seq] of deleted) if (reqId > seq) deleted.delete(id);
+        opts?.beforeApply?.();
+        setSessions(listed);
+        return listed;
+      }
     } catch { /* non-fatal */ }
+    return null;
   }, [email]);
 
   // Load the session list on mount.
@@ -404,6 +618,8 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
           content: string;
           cited_sources?: CitedSource[];
           deliverables?: { files?: GeneratedDownloadFile[]; pdf_note?: string };
+          market_report?: { report_id?: unknown; title?: unknown };
+          research_mode?: { label?: unknown };
         }) => {
           const files = Array.isArray(m.deliverables?.files)
             ? m.deliverables!.files!.filter((f) => f && typeof f.document_id === 'string' && typeof f.format === 'string')
@@ -415,14 +631,19 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
             citations: Array.isArray(m.cited_sources) ? m.cited_sources : undefined,
             ...(files?.length ? { deliverables: files } : {}),
             ...(typeof m.deliverables?.pdf_note === 'string' ? { deliverablePdfNote: m.deliverables.pdf_note } : {}),
+            ...(m.role === 'assistant' && validReportId(m.market_report?.report_id)
+              ? { savedReport: { id: m.market_report!.report_id as string, title: typeof m.market_report?.title === 'string' && m.market_report.title ? m.market_report.title.slice(0, 160) : 'Market report' } }
+              : {}),
+            ...(m.role === 'assistant' && m.research_mode ? { modeLabel: cleanResearchLabel(m.research_mode.label) } : {}),
           };
         }));
         setSessionId(sid);
+        if (isPhoneWidth()) setSidebarOpen(false);
       }
     } catch { /* non-fatal */ } finally {
       setLoadingSession(false);
     }
-  }, [email, loadingSession, sessionId]);
+  }, [email, loadingSession, sessionId, isPhoneWidth]);
 
   // Drop a Map selection the customer explicitly dismissed (chip X / New chat) so remount does not re-attach it.
   const clearMapSelectedOpp = useCallback(() => {
@@ -434,24 +655,158 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
     setMessages([]);
     setSessionId(null);
     setAttachedOpp(null);
+    setConnectedFiles([]);
+    setPickedDocs([]);
     try { sessionStorage.removeItem(LAST_CHAT_SESSION_KEY); } catch { /* unavailable */ }
     clearMapSelectedOpp();
+    if (isPhoneWidth()) setSidebarOpen(false);
     inputRef.current?.focus();
-  }, [clearMapSelectedOpp]);
+  }, [clearMapSelectedOpp, isPhoneWidth]);
 
-  // Delete a conversation from history.
+  // Delete a conversation from history. Called only from the row's confirm step. The row is removed only once
+  // the server says the delete worked: a non-2xx (or a network error) keeps it and says so, so a conversation
+  // never looks deleted when it was not.
   const deleteSession = useCallback(async (sid: string) => {
     if (!email) return;
-    setSessions(prev => prev.filter(s => s.id !== sid));  // optimistic
-    if (sid === sessionId) startNewChat();
+    setDeletingId(sid);
+    setDeleteErrorId(null);
+    let ok = false;
     try {
-      await authedFetch('/api/app/chat-sessions', email, {
+      const res = await authedFetch('/api/app/chat-sessions', email, {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, sessionId: sid }),
       });
-    } catch { loadSessions(); /* rollback by refetch */ }
-  }, [email, sessionId, startNewChat, loadSessions]);
+      ok = res.ok;
+    } catch { ok = false; }
+    setDeletingId(null);
+    if (!ok) { setDeleteErrorId(sid); return; }
+    setConfirmDeleteId(null);
+    deletedSessionsRef.current.set(sid, listReqSeqRef.current);
+    setSessions(prev => prev.filter(s => s.id !== sid));
+    if (sid === sessionId) startNewChat();
+  }, [email, sessionId, startNewChat]);
+
+  const toggleSection = useCallback((section: HistorySection) => {
+    setCollapsedSections(prev => {
+      const next = { ...prev, [section]: !prev[section] };
+      try { localStorage.setItem(HISTORY_SECTIONS_KEY, JSON.stringify(next)); } catch { /* unavailable */ }
+      return next;
+    });
+  }, []);
+
+  // Arm focus-follow when keyboard focus is inside the row that is about to move.
+  const followFocus = useCallback((sid: string) => {
+    const active = typeof document !== 'undefined' ? document.activeElement : null;
+    const rowEl = active instanceof HTMLElement ? active.closest('[data-testid="chat-history-row"]') : null;
+    if (rowEl?.getAttribute('data-session-id') === sid) focusFollowRef.current = sid;
+  }, []);
+
+  // Pin / unpin a conversation. Optimistic: the row moves at once; a failed PATCH puts it back and says so.
+  // When the outcome is UNKNOWN (network error, a gateway 502/504 or other non-2xx our route did not answer, or a
+  // 2xx we could not read) the SAME PATCH is sent once more while the row stays pending. Setting a pin state is
+  // idempotent, so the retry is safe whether the first request failed, committed, or is still in flight, and it
+  // answers for this one row (a list re-read cannot: it can be overtaken, read before a slow write lands, or not
+  // contain the row). One result is published per attempt; no click can overlap it.
+  const togglePin = useCallback(async (sid: string) => {
+    if (!email) return;
+    const current = sessions.find(s => s.id === sid);
+    if (!current) return;
+    if (pinPendingRef.current.has(sid)) return;
+    const before = current.pinned_at ?? null;
+    const pinned = !before;
+    const label = current.title || 'Untitled';
+    const failMessage = pinned ? "Couldn't pin. Try again." : "Couldn't unpin. Try again.";
+    pinPendingRef.current.add(sid);
+    setPinPending(new Set(pinPendingRef.current));
+    setPinError(null);
+    // Clear the live region first: an identical message twice in a row is no DOM change, so it is not re-announced.
+    setHistoryStatus('');
+    const optimistic = pinned ? new Date().toISOString() : null;
+    notePinChange(sid, optimistic, true);
+    followFocus(sid);
+    setSessions(prev => prev.map(s => (s.id === sid ? { ...s, pinned_at: optimistic } : s)));
+
+    const sendPin = async (): Promise<{ saved: HistorySession | null; serverMessage: string | null; ambiguous: boolean }> => {
+      try {
+        const res = await authedFetch('/api/app/chat-sessions', email, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, sessionId: sid, pinned }),
+        });
+        const data = await res.json().catch(() => null);
+        if (res.ok) {
+          const saved = data?.session && typeof data.session.id === 'string' ? (data.session as HistorySession) : null;
+          return { saved, serverMessage: null, ambiguous: !saved };
+        }
+        // Our route always answers a refusal with JSON { error }. A 502/504, or a non-2xx without that body,
+        // came from something in front of it (gateway, timeout): the write may still have committed.
+        if (typeof data?.error !== 'string' || res.status === 502 || res.status === 504) return { saved: null, serverMessage: null, ambiguous: true };
+        return { saved: null, serverMessage: data.error === 'pin_limit' && typeof data.message === 'string' ? data.message : null, ambiguous: false };
+      } catch {
+        return { saved: null, serverMessage: null, ambiguous: true };
+      }
+    };
+    let out = await sendPin();
+    // Once the first attempt is ambiguous it may have committed, so a later definite refusal (e.g. a JSON 500 on
+    // the retry) does not prove the change failed: only a success settles it; anything else is "unconfirmed".
+    const firstAmbiguous = out.ambiguous;
+    if (out.ambiguous) out = await sendPin();
+    const unconfirmed = !out.saved && firstAmbiguous;
+
+    // Focus is captured here, right before the row moves, wherever the user put it while the request ran.
+    const settle = (pinnedAt: string | null) => {
+      notePinChange(sid, pinnedAt, false);
+      followFocus(sid);
+      setSessions(prev => prev.map(s => (s.id === sid ? { ...s, pinned_at: pinnedAt } : s)));
+      pinPendingRef.current.delete(sid);
+      setPinPending(new Set(pinPendingRef.current));
+    };
+    if (out.saved) {
+      const serverPinnedAt = out.saved.pinned_at ?? null;
+      settle(serverPinnedAt);
+      setHistoryStatus(serverPinnedAt ? `Pinned ${label}.` : `Unpinned ${label}.`);
+      return;
+    }
+    settle(before);
+    const message = unconfirmed ? "Couldn't confirm. Try again." : (out.serverMessage || failMessage);
+    setPinError({ id: sid, message });
+    // Spoken message names the conversation, so overlapping failures on different rows never collapse into one
+    // unchanged string. Still unknown after the retry: say so, and refresh the list to show what the server holds.
+    if (unconfirmed) {
+      setHistoryStatus(`Couldn't confirm the change to ${label}. Try again.`);
+      // When the refresh shows the requested state did land, drop the stale "couldn't confirm" so it does not
+      // invite a click that undoes the change, and say what actually happened.
+      void loadSessions({ beforeApply: () => followFocus(sid) }).then((fresh) => {
+        // A newer attempt on this row owns it now (its optimistic value masks the server's in `fresh`): stay quiet.
+        if (pinPendingRef.current.has(sid)) return;
+        const row = fresh?.find(s => s.id === sid);
+        if (row && !!row.pinned_at === pinned) {
+          setPinError(prev => (prev?.id === sid ? null : prev));
+          setHistoryStatus(pinned ? `Pinned ${label}.` : `Unpinned ${label}.`);
+        }
+      });
+    } else {
+      setHistoryStatus(out.serverMessage ? `${out.serverMessage} (${label})` : `${pinned ? "Couldn't pin" : "Couldn't unpin"} ${label}. Try again.`);
+    }
+  }, [email, sessions, notePinChange, followFocus, loadSessions]);
+
+  // After a pin/unpin render: put focus back on the moved row's pin control, or — when the row is not rendered
+  // (its section is collapsed, or it sits past "Show more") — on its section header, never on <body>.
+  useEffect(() => {
+    const sid = focusFollowRef.current;
+    if (!sid) return;
+    focusFollowRef.current = null;
+    const aside = historyAsideRef.current;
+    if (!aside) return;
+    // Match the attribute directly instead of building a selector from the id (no escaping concerns).
+    const rowEl = Array.from(aside.querySelectorAll<HTMLElement>('[data-testid="chat-history-row"]')).find(r => r.getAttribute('data-session-id') === sid);
+    const control = rowEl?.querySelector<HTMLElement>('[data-pin-control]');
+    if (control) { control.focus(); return; }
+    const row = sessions.find(s => s.id === sid);
+    const section: HistorySection = row?.pinned_at ? 'pinned' : 'recents';
+    aside.querySelector<HTMLElement>(`[data-testid="chat-history-section-${section}"]`)?.focus();
+  }, [sessions, collapsedSections]);
 
   // Voice-pivot handoff: when the voice modal classifies the user's
   // recording as a question (not a pursuit), it stashes the transcript
@@ -535,7 +890,23 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
     if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
     if (e.shiftKey) return;
     e.preventDefault();
-    if (!isStreaming) sendMessage(input);
+    if (!isStreaming) sendMessage(input, { withScreenshots: true });
+  };
+
+  const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    if (!canPasteShots || isStreaming) return;
+    const hasFile = Array.from(e.clipboardData?.items || []).some((i) => i.kind === 'file');
+    if (!hasFile) return; // ordinary text paste
+    e.preventDefault();
+    void addScreenshots(e.clipboardData);
+  };
+  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    if (!canPasteShots || isStreaming || !e.dataTransfer?.files?.length) return;
+    e.preventDefault();
+    void addScreenshots(e.dataTransfer);
+  };
+  const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
+    if (canPasteShots && Array.from(e.dataTransfer?.types || []).includes('Files')) e.preventDefault();
   };
 
   const handleStop = () => {
@@ -552,10 +923,11 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
   }
 
   return (
-    <div className="flex h-[calc(100vh-73px)] bg-ground-deep text-white">
+    // dvh tracks the visible area under mobile browser toolbars (100vh is taller than what is on screen).
+    <div className="relative flex h-[calc(100dvh-73px)] bg-ground-deep text-white">
       {/* Conversation history sidebar */}
       {sidebarOpen && (
-        <aside className="w-60 shrink-0 border-r border-surface bg-ground/40 flex flex-col">
+        <aside ref={historyAsideRef} className="absolute inset-y-0 left-0 z-20 w-60 max-w-[85%] shadow-xl bg-ground-deep md:static md:max-w-none md:shadow-none md:bg-ground/40 shrink-0 border-r border-surface flex flex-col">
           <div className="p-3 shrink-0">
             <button
               onClick={startNewChat}
@@ -564,33 +936,152 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
               + New chat
             </button>
           </div>
+          <div role="status" aria-live="polite" data-testid="chat-history-status" className="sr-only">{historyStatus}</div>
           <div className="flex-1 overflow-y-auto px-2 pb-3 space-y-0.5">
-            <div className="px-2 py-1 text-[10px] uppercase tracking-wider text-slate-600">History</div>
             {sessions.length === 0 ? (
-              <div className="px-2 py-2 text-xs text-slate-600">No saved conversations yet.</div>
-            ) : (
-              sessions.map(s => (
+              <>
+                <div className="px-2 py-1 text-[10px] uppercase tracking-wider text-faint">History</div>
+                <div className="px-2 py-2 text-xs text-faint">No saved conversations yet.</div>
+              </>
+            ) : (() => {
+              const pinnedList = sessions.filter(s => !!s.pinned_at)
+                .sort((a, b) => String(b.pinned_at).localeCompare(String(a.pinned_at)));
+              const recentList = sessions.filter(s => !s.pinned_at)
+                .sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
+              const visibleRecents = showAllRecents ? recentList : recentList.slice(0, RECENTS_VISIBLE);
+              const hiddenRecents = recentList.length - visibleRecents.length;
+              const renderRow = (s: HistorySession) => {
+                const isPinned = !!s.pinned_at;
+                return (
+                <div key={s.id} data-testid="chat-history-row" data-session-id={s.id}>
                 <div
-                  key={s.id}
                   className={`group flex items-center gap-1 rounded-md px-2 py-1.5 text-sm cursor-pointer transition-colors ${
                     s.id === sessionId ? 'bg-surface text-white' : 'text-ink-soft hover:bg-surface/60'
                   }`}
                   onClick={() => openSession(s.id)}
                 >
-                  <span className="min-w-0 flex-1 truncate" title={s.title || 'Untitled'}>
-                    {s.title || 'Untitled'}
-                  </span>
+                  {/* A real button, so Tab reaches the conversation itself, not only its Pin/Delete controls. */}
                   <button
-                    onClick={(e) => { e.stopPropagation(); deleteSession(s.id); }}
-                    className="shrink-0 opacity-0 group-hover:opacity-100 text-faint hover:text-red-400 text-xs px-1"
-                    title="Delete conversation"
-                    aria-label="Delete conversation"
+                    type="button"
+                    data-testid="chat-history-open"
+                    aria-current={s.id === sessionId ? 'true' : undefined}
+                    onClick={(e) => { e.stopPropagation(); void openSession(s.id); }}
+                    className="min-w-0 flex-1 truncate text-left rounded-sm focus:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+                    title={s.title || 'Untitled'}
                   >
-                    ×
+                    <span>{s.title || 'Untitled'}</span>
                   </button>
+                  {confirmDeleteId !== s.id && (
+                    <button
+                      type="button"
+                      data-pin-control=""
+                      aria-disabled={pinPending.has(s.id) ? 'true' : undefined}
+                      data-pending={pinPending.has(s.id) ? 'true' : undefined}
+                      onClick={(e) => { e.stopPropagation(); if (pinPending.has(s.id)) return; void togglePin(s.id); }}
+                      className={`shrink-0 opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-visible:opacity-100 text-faint px-1 ${pinPending.has(s.id) ? 'cursor-wait' : 'hover:text-white'}`}
+                      title={isPinned ? 'Unpin conversation' : 'Pin conversation'}
+                      aria-label={isPinned ? 'Unpin conversation' : 'Pin conversation'}
+                    >
+                      {isPinned
+                        ? <PinOff className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
+                        : <Pin className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />}
+                    </button>
+                  )}
+                  {confirmDeleteId !== s.id && (
+                    <button
+                      onClick={(e) => { e.stopPropagation(); setDeleteErrorId(null); setConfirmDeleteId(s.id); }}
+                      className="shrink-0 opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-visible:opacity-100 text-faint hover:text-red-400 text-xs px-1"
+                      title="Delete conversation"
+                      aria-label="Delete conversation"
+                    >
+                      ×
+                    </button>
+                  )}
                 </div>
-              ))
-            )}
+                {pinError?.id === s.id && (
+                  <div data-testid="chat-history-pin-error" className="px-2 pb-1 text-xs text-red-400">
+                    {pinError.message}
+                  </div>
+                )}
+                {confirmDeleteId === s.id && (
+                  <div role="group" aria-label="Confirm delete" data-testid="chat-history-confirm" className="flex flex-wrap items-center gap-2 px-2 pb-2 text-xs text-ink-soft">
+                    <span>Delete this conversation?</span>
+                    <button
+                      type="button"
+                      data-testid="chat-history-delete-yes"
+                      disabled={deletingId === s.id}
+                      onClick={() => { void deleteSession(s.id); }}
+                      className="rounded bg-red-700 hover:bg-red-600 disabled:opacity-60 px-2 py-0.5 font-semibold text-white"
+                    >
+                      Delete
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="chat-history-delete-no"
+                      autoFocus
+                      onClick={() => { setConfirmDeleteId(null); setDeleteErrorId(null); }}
+                      className="rounded border border-surface px-2 py-0.5 font-semibold text-ink-soft hover:bg-surface/60"
+                    >
+                      Cancel
+                    </button>
+                    {deleteErrorId === s.id && (
+                      <span role="alert" className="basis-full text-red-400">Couldn&apos;t delete. Try again.</span>
+                    )}
+                  </div>
+                )}
+                </div>
+                );
+              };
+              const sectionHeader = (section: HistorySection, label: string) => {
+                const collapsed = collapsedSections[section];
+                const Chevron = collapsed ? ChevronRight : ChevronDown;
+                return (
+                  <button
+                    type="button"
+                    data-testid={`chat-history-section-${section}`}
+                    aria-expanded={!collapsed}
+                    aria-controls={`chat-history-${section}-list`}
+                    onClick={() => toggleSection(section)}
+                    className="w-full flex items-center gap-1 rounded px-2 py-1 text-[10px] uppercase tracking-wider text-faint hover:text-ink-soft focus:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+                  >
+                    <span>{label}</span>
+                    <Chevron className="h-3 w-3" strokeWidth={2} aria-hidden="true" />
+                  </button>
+                );
+              };
+              return (
+                <>
+                  {pinnedList.length > 0 && (
+                    <div data-testid="chat-history-pinned">
+                      {sectionHeader('pinned', 'Pinned')}
+                      {!collapsedSections.pinned && (
+                        <div id="chat-history-pinned-list" className="space-y-0.5">{pinnedList.map(renderRow)}</div>
+                      )}
+                    </div>
+                  )}
+                  {recentList.length > 0 && (
+                    <div data-testid="chat-history-recents" className={pinnedList.length > 0 ? 'pt-2' : undefined}>
+                      {sectionHeader('recents', 'Recents')}
+                      {!collapsedSections.recents && (
+                        <div id="chat-history-recents-list" className="space-y-0.5">
+                          {visibleRecents.map(renderRow)}
+                          {hiddenRecents > 0 && (
+                            <button
+                              type="button"
+                              data-testid="chat-history-show-more"
+                              onClick={() => setShowAllRecents(true)}
+                              className="w-full text-left rounded-md px-2 py-1.5 text-xs text-muted hover:text-white hover:bg-surface/60"
+                            >
+                              Show more ({hiddenRecents})
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </>
+              );
+            })()}
           </div>
         </aside>
       )}
@@ -598,9 +1089,9 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
       {/* Main chat column */}
       <div className="flex flex-col flex-1 min-w-0">
       {/* Header */}
-      <header className="px-6 py-3 border-b border-surface bg-ground-deep/95 backdrop-blur shrink-0">
-        <div className="flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
+      <header className="px-4 md:px-6 py-3 [@media(max-height:500px)]:py-1.5 border-b border-surface bg-ground-deep/95 backdrop-blur shrink-0">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <div className="flex items-center gap-3 min-w-0">
             <button
               onClick={() => setSidebarOpen(o => !o)}
               className="inline-flex items-center text-muted hover:text-white p-1 rounded hover:bg-surface transition-colors"
@@ -614,8 +1105,8 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
                 <h1 className="inline-flex items-center gap-1.5 text-lg font-semibold"><MessageCircle className="h-5 w-5 shrink-0 text-accent" strokeWidth={2} /> Mindy Chat</h1>
                 <span className="text-[10px] font-semibold tracking-wider px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/30">BETA</span>
               </div>
-              <p className="text-xs text-faint mt-0.5">
-                Ask anything about federal contracting. Mindy cites her sources from your 8-year knowledge base.
+              <p className="text-xs text-faint mt-0.5 [@media(max-height:500px)]:hidden">
+                Ask anything about federal contracting. Mindy cites her sources from live federal data.
               </p>
             </div>
           </div>
@@ -633,7 +1124,7 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
             )}
             {/* KB entry point (Eric: KB lives off the sidebar; reached from chat
                 where its citations come from). */}
-            {onPanelChange && (
+            {onPanelChange && canBrowseKnowledgeBase(email) && (
               <button
                 onClick={() => onPanelChange('knowledge-base')}
                 className="inline-flex items-center gap-1.5 text-xs text-muted hover:text-slate-200 px-3 py-1.5 rounded border border-hairline hover:border-slate-600 transition-colors"
@@ -655,7 +1146,7 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
       </header>
 
       {/* Message list */}
-      <div ref={scrollRef} className="flex-1 overflow-y-auto px-6 py-6">
+      <div ref={scrollRef} data-testid="chat-scroll" className="flex-1 min-h-[7rem] overflow-y-auto px-4 md:px-6 py-6 [@media(max-height:500px)]:py-3">
         {isFree && messages.length === 0 ? (
           // Pro-locked empty state — Mindy Chat retrieves from the proprietary
           // knowledge base, so it's a Pro feature. Show the value + a CTA.
@@ -668,8 +1159,8 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
               <h2 className="text-xl font-semibold text-white mb-1">Mindy Chat is a Pro feature</h2>
               <p className="text-sm text-muted max-w-lg mx-auto">
                 Ask Mindy anything about federal contracting and get a straight answer,
-                grounded in 743 podcast interviews, real proposal templates, and 8 years
-                of teaching — with her sources cited.
+                grounded in live federal data (open opportunities, award history, recompetes
+                and forecasts), with her sources cited.
               </p>
             </div>
             <div className="text-center">
@@ -695,27 +1186,55 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
                   {msg.role === 'assistant' && (
                     <div className="flex items-center gap-2 mb-1.5">
                       <span className="text-xs font-semibold text-purple-300">Mindy</span>
+                      {msg.modeLabel && (
+                        <span data-testid="research-beta-tag" className="rounded-full border border-purple-400/40 bg-purple-500/10 px-2 py-0.5 text-[10.5px] font-medium text-purple-200">
+                          {msg.modeLabel}
+                        </span>
+                      )}
                       {msg.isStreaming && (
                         <span className="inline-block w-1.5 h-1.5 rounded-full bg-purple-400 animate-pulse" />
                       )}
                     </div>
                   )}
                   {/* Report first; Export lives in the open pane header (Claude/ChatGPT), not under the answer. */}
-                  {msg.role === 'assistant' && !msg.isStreaming && !msg.errored && email && msg.report && (
-                    <ChatReportPreview email={email} inline={msg.report} files={msg.deliverables} pdfNote={msg.deliverablePdfNote} />
+                  {msg.role === 'assistant' && msg.progress && (
+                    <ResearchProgressView progress={msg.progress} running={!!msg.isStreaming && !msg.content && !msg.errored} finishedAt={msg.progressDoneAt} tag={msg.modeLabel} />
                   )}
-                  {msg.role === 'assistant' && !msg.isStreaming && !msg.errored && email && !msg.report && !!msg.deliverables?.length && (
-                    <ChatReportPreview email={email} files={msg.deliverables} pdfNote={msg.deliverablePdfNote} />
+                  {msg.role === 'assistant' && !msg.isStreaming && !msg.errored && email && msg.report && (
+                    <ChatReportPreview email={email} inline={msg.report} files={msg.deliverables} pdfNote={msg.deliverablePdfNote} onOpenDocuments={openMyDocuments} />
+                  )}
+                  {msg.role === 'assistant' && !msg.isStreaming && !msg.errored && email && !msg.report && msg.savedReport && (
+                    <ChatReportPreview email={email} savedReport={msg.savedReport} files={msg.deliverables} pdfNote={msg.deliverablePdfNote} onOpenDocuments={openMyDocuments} />
+                  )}
+                  {msg.role === 'assistant' && !msg.isStreaming && !msg.errored && email && !msg.report && !msg.savedReport && !!msg.deliverables?.length && (
+                    <ChatReportPreview email={email} files={msg.deliverables} pdfNote={msg.deliverablePdfNote} onOpenDocuments={openMyDocuments} />
                   )}
                   <div className={`text-[14.5px] leading-relaxed ${msg.errored ? 'text-red-300' : msg.role === 'user' ? 'text-slate-100' : 'text-slate-200'}`}>
                     {msg.content
                       // A Map conversation's user turn carries the Map view preamble for the model; the
                       // bubble shows only what the customer typed (history still sends msg.content as stored).
                       ? renderMessageContent(msg.role === 'user' ? customerText(msg.content) : msg.content, msg.role === 'assistant' && !msg.errored)
-                      : msg.isStreaming
+                      : msg.isStreaming && !msg.progress
                         ? <span className="text-faint italic">Thinking…</span>
                         : null}
                   </div>
+                  {msg.role === 'assistant' && !msg.isStreaming && !msg.errored && !!msg.navActions?.length && (
+                    <div className="flex flex-wrap gap-2" data-testid="nav-actions">
+                      {msg.navActions.map((a) => <NavActionCard key={a.id} action={a} tier={tier} onPanelChange={onPanelChange} />)}
+                    </div>
+                  )}
+                  {msg.role === 'assistant' && !msg.isStreaming && !msg.errored && email && msg.settingsAction && (
+                    <SettingsActionCard
+                      action={msg.settingsAction}
+                      email={email}
+                      onOpenSettings={onPanelChange ? () => onPanelChange(NAV_DESTINATIONS.alert_settings.panel, { ...NAV_DESTINATIONS.alert_settings.context }) : undefined}
+                    />
+                  )}
+                  {msg.role === 'assistant' && !msg.isStreaming && !msg.errored && email && !!msg.recordActions?.length && (
+                    <div data-testid="record-actions">
+                      {msg.recordActions.map((a) => <RecordActionCard key={a.id} action={a} email={email} />)}
+                    </div>
+                  )}
                   {msg.role === 'assistant' && !!msg.citations?.length && !msg.isStreaming && (
                     <div className="mt-3 pt-3 border-t border-surface/50">
                       <div className="text-[10px] font-semibold tracking-wider text-faint mb-1.5">SOURCES</div>
@@ -728,6 +1247,14 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
                           // Falls back to the inline drawer if navigation isn't
                           // wired.
                           const target = citationTarget(c);
+                          if (target === 'kb' && c.document_id && !canBrowseKnowledgeBase(email)) {
+                            // Customers cannot open corpus documents: the source shows as a plain label.
+                            return (
+                              <span key={i} className="inline-flex items-center gap-1 text-[11px] px-2 py-1 rounded bg-surface/60 border border-hairline/60 text-ink-soft">
+                                <FileText className="h-3 w-3 shrink-0" strokeWidth={2} /> {label}
+                              </span>
+                            );
+                          }
                           if (target === 'kb' && c.document_id) {
                             return (
                               <button
@@ -805,7 +1332,7 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
       </div>
 
       {/* Input */}
-      <div className="px-6 py-4 border-t border-surface bg-ground-deep shrink-0">
+      <div className="px-4 md:px-6 py-4 [@media(max-height:500px)]:py-2 border-t border-surface bg-ground-deep shrink-0">
         <div className="max-w-3xl mx-auto">
           {attachedOpp && (
             <div data-testid="attached-opp" className="mb-2 flex items-center gap-2 rounded-lg border border-purple-500/30 bg-purple-500/10 px-3 py-1.5 text-[12.5px] text-purple-100">
@@ -835,13 +1362,23 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
           {vaultCaps.uploads && email && !isFree && (
             <ChatAttachments email={email} sessionId={sessionId} ensureSessionId={ensureSessionId} disabled={isStreaming} />
           )}
-          <div className="relative">
+          {vaultCaps.uploads && email && !isFree && (
+            <MyDocumentsPicker email={email} picked={pickedDocs} onChange={setPickedDocs} disabled={isStreaming} />
+          )}
+          {email && !isFree && (
+            <ConnectedFiles email={email} files={connectedFiles} onChange={setConnectedFiles} disabled={isStreaming} />
+          )}
+          {canPasteShots && (
+            <ChatScreenshots shots={shots} note={shotNote} onRemove={removeScreenshot} disabled={isStreaming} />
+          )}
+          <div className="relative" onDrop={handleDrop} onDragOver={handleDragOver}>
             <textarea
               ref={inputRef}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder={isStreaming ? 'Mindy is thinking…' : 'Ask Mindy anything about federal contracting…'}
+              onPaste={handlePaste}
+              placeholder={isStreaming ? 'Mindy is thinking…' : canPasteShots ? 'Ask Mindy anything — type a company or person, or paste a screenshot…' : 'Ask Mindy anything about federal contracting…'}
               disabled={isStreaming}
               rows={2}
               maxLength={2000}
@@ -857,8 +1394,8 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
                 </button>
               ) : (
                 <button
-                  onClick={() => sendMessage(input)}
-                  disabled={!input.trim()}
+                  onClick={() => sendMessage(input, { withScreenshots: true })}
+                  disabled={!input.trim() && !(canPasteShots && shots.length)}
                   className="px-3 py-1.5 text-xs rounded-md bg-purple-600 hover:bg-purple-500 disabled:bg-surface disabled:text-slate-600 text-white font-medium transition-colors"
                 >
                   Send <span className="text-[10px] text-purple-200">↵</span>
@@ -866,7 +1403,7 @@ export default function MindyChatPanel({ email, tier, onPanelChange }: MindyChat
               )}
             </div>
           </div>
-          <div className="mt-2 flex items-center justify-between text-[11px] text-faint">
+          <div className="mt-2 flex items-center justify-between text-[11px] text-faint [@media(max-height:500px)]:hidden">
             <span>Press <span className="text-muted font-mono">Enter</span> to send, <span className="text-muted font-mono">Shift + Enter</span> for a new line</span>
             <span>{input.length} / 2000</span>
           </div>

@@ -44,7 +44,7 @@ function deps(opts: { bytes?: number; fail?: boolean; rows?: unknown[] } = {}) {
     run: vi.fn(async (o: { cacheKey: string; query: string; params: Record<string, unknown> }) => {
       calls.push(o);
       if (opts.fail) return { rows: [], state: 'failed' as const };
-      if (o.query.includes('ANY_VALUE(awarding_office)')) return { rows: NAMES as never[], state: 'hit' as const };
+      if (o.query.includes('awarding_office AS name')) return { rows: NAMES as never[], state: 'hit' as const };
       if (o.query.includes('ANY_VALUE(funding_agency)')) return { rows: [] as never[], state: 'empty' as const };
       const rows = opts.rows ?? OFFICE_ROWS;
       return { rows: rows as never[], state: rows.length ? ('hit' as const) : ('empty' as const) };
@@ -299,5 +299,30 @@ describe('unresolved offices stay unnamed', () => {
     expect(r.offices[0].office_code).toBe('ABC123');
     expect(r.notes.join(' ')).toMatch(/buying-office directory/);
     expect(r.notes.join(' ')).toMatch(/No contact was added/);
+  });
+});
+
+describe('get_buying_offices: window vs warehouse currency (EFS Digital chip, 2026-11-25)', () => {
+  // The chip read "as of 2026-09-30" (FY2026 end, the default window's last FY) while the warehouse held actions
+  // through 2026-11-20. _meta now carries both, and as_of is kept unchanged for existing readers.
+  const coverage = async () => ({ clocks: { sourceActionMax: '2026-11-20' }, lastBuilt: null, freshness: 'fresh' }) as never;
+  it('reports the fiscal-year window and data_current_through separately; as_of unchanged', async () => {
+    const { d } = deps();
+    const r = await getBuyingOffices({ state: 'TN' }, d, NOW, undefined, coverage);
+    expect(r._meta.window).toMatchObject({ fy_from: 2024, fy_to: 2026, defaulted: true });
+    expect(r._meta.window.label).toMatch(/FY2024-FY2026/);
+    expect(r._meta.data_current_through).toBe('2026-11-20');
+    expect('as_of' in r._meta).toBe(true);
+  });
+  it('an unreadable coverage clock is null (unknown), never a guessed date', async () => {
+    const { d } = deps();
+    const r = await getBuyingOffices({ state: 'TN' }, d, NOW, undefined, async () => { throw new Error('kv down'); });
+    expect(r._meta.data_current_through).toBeNull();
+  });
+  it('validation and unavailable results carry the window too', async () => {
+    const { d } = deps({ fail: true });
+    const r = await getBuyingOffices({ state: 'TN' }, d, NOW, undefined, coverage);
+    expect(r._meta.window.fy_to).toBe(2026);
+    expect(r._meta.data_current_through).toBe('2026-11-20');
   });
 });

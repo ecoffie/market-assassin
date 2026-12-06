@@ -521,7 +521,8 @@ async function capabilityMarketMatchInner(
   const expiringOutcome =
     marketVerified && leadNaics
       ? await guardedWithDeadline(
-          expiringContracts({ naics: leadNaics, limit: 10 }),
+          // Full market (near-term included), as before #2305's list default.
+          expiringContracts({ naics: leadNaics, months_min: 0, limit: 10 }),
           budgetLeft(),
           'recompetes',
         )

@@ -11,6 +11,7 @@
  *   · say "Playbook" (the library is the Tutorial Library).
  */
 import { mpRawBodyClose, mpRawBodyOpen, mpRawHeadHtml } from '@/lib/public-site/html';
+import { shareImageMetaTags } from '@/lib/seo/share-image';
 import { ACTION_PLAN, ACTION_PLAN_STEPS, actionPlanStep } from './action-plan';
 import { signInHref } from '@/lib/mindy/sign-in-return';
 import { ACCESS_LABEL, MISSIONS, OUTSIDE_STEPS, STAGES, missionById, type Mission, type StageKey } from './missions';
@@ -108,6 +109,7 @@ function page(opts: { title: string; description: string; path: string; body: st
 <meta property="og:title" content="${esc(opts.title)}">
 <meta property="og:description" content="${esc(opts.description)}">
 <meta property="og:url" content="${url}">
+${shareImageMetaTags()}
 ${mpRawHeadHtml()}
 <style>${LEARN_CSS}</style>
 </head><body>
@@ -119,7 +121,7 @@ ${opts.script || ''}
 }
 
 // "Free · sign in" used to be a static <span> everywhere, so the one label that names an action
-// did nothing when clicked (Joseph Boyd, 2026-10-25). Outside a card it is now a real sign-in link
+// did nothing when clicked (a customer report, 2026-10-25). Outside a card it is now a real sign-in link
 // that returns to this tutorial. Inside a card it stays a label — the whole card is already a link
 // to the tutorial, and an <a> may not nest inside another <a>. LEARN_AUTH_JS relabels both for a
 // visitor whose session is live, since this page is static and cannot know who is reading it.
