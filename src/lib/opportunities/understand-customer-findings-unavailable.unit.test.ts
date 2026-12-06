@@ -22,6 +22,10 @@ describe('cited-findings read failure is unavailable, not none', () => {
     expect(b.note).toMatch(/UNAVAILABLE for this call/);
     expect(b.note).not.toMatch(/No cited GAO or Inspector General finding and no priorities on file/);
     expect(r._meta?.degraded ?? (r as { degraded?: boolean }).degraded).toBe(true);
+    // No fallback claim was withheld, and the failed read leaves the uncited count unknown (never 0).
+    expect(b.withheld_unsourced).toBeNull();
+    // The host label says "could not be checked", never "nothing on file".
+    expect(JSON.stringify(r)).not.toMatch(/No broader agency research on file/);
   });
 
   it('the research call throwing → withheld count is UNKNOWN (null), never 0', async () => {

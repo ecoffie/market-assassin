@@ -458,7 +458,9 @@ export async function getUnifiedAgencyIntelligence(
     }
   }
 
-  if (result.sources.length === 0) {
+  // A failed cited-findings read is returned (with sourcedReadFailed), never collapsed to null: null reads as
+  // "nothing on file", which a failed read does not establish.
+  if (result.sources.length === 0 && !result.sourcedReadFailed) {
     return null;
   }
 

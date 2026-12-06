@@ -416,7 +416,8 @@ export async function understandCustomer(
           agency_name: intel.agencyName || researchKey || agencyName,
           pain_points: [],
           cited_findings: [],
-          withheld_unsourced: findings.withheld_unsourced,
+          // The failed read leaves the uncited count UNKNOWN unless fallback claims were actually withheld.
+          withheld_unsourced: findings.withheld_unsourced > 0 ? findings.withheld_unsourced : null,
           priorities: (intel.priorities || []).slice(0, 8),
           gao_reports: [],
           spending_patterns: (intel.spendingPatterns || []).slice(0, 5),
@@ -527,7 +528,10 @@ export async function understandCustomer(
         provenance: has_agency_research ? 'mindy_curated_intel' : 'unavailable',
         provenance_label: has_agency_research
           ? "Mindy curated research — not an official agency statement; say so before listing items."
-          : 'No broader agency research on file for this buyer.',
+          : agencyBlock.status === 'unavailable'
+            // An outage is not "nothing on file": say the findings could not be checked (priorities may still show).
+            ? 'Broader agency research is partly UNAVAILABLE this call (the cited-findings read failed): say GAO / Inspector General findings could not be checked; any priorities shown are Mindy curated research.'
+            : 'No broader agency research on file for this buyer.',
       },
       emphasize: {
         display_title: 'What that suggests you emphasize',

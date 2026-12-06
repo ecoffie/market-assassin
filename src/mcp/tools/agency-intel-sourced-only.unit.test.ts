@@ -126,6 +126,19 @@ describe('a failed reader is unavailable, never legacy text', () => {
     expect(r._meta.withheld_unsourced_pain_points).toBe(1);
   });
 
+  it('a bundle with only cited findings still counts the resolved agency legacy strings as withheld', async () => {
+    state.resolvedPainPoints = ['Aging fleet needs $2B modernization (Source: GAO)'];
+    state.bundle = bundleOf([cited]);
+    const r = await getAgencyIntel({ agency: 'USCG' });
+    expect(r._meta.sourced_pain_points).toBe(1);
+    expect(r._meta.withheld_unsourced_pain_points).toBe(1);
+  });
+
+  it('the ChatGPT surface keeps the withheld count (it is on the _meta allowlist)', async () => {
+    const { CHATGPT_META_ALLOW } = await import('@/lib/mcp/chatgpt-profile');
+    expect(CHATGPT_META_ALLOW.has('withheld_unsourced_pain_points')).toBe(true);
+  });
+
   it('one name fails while the other returns only legacy claims → unavailable AND degraded', async () => {
     const { getAgencySourcedIntelligence } = await import('@/lib/strategic-intel/sourced-pain-points');
     vi.mocked(getAgencySourcedIntelligence).mockImplementation(async (name: string) => (name === 'USCG' ? bundleOf([legacy]) : bundleOf([], true)) as never);

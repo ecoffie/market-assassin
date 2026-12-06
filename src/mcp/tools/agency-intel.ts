@@ -207,7 +207,10 @@ export async function getAgencyIntel(input: AgencyIntelInput): Promise<AgencyInt
         .map((p) => ({ citation: toCitation(p), display: formatPainPointForDisplay(p) }))
         .filter((r) => r.citation.claim.length > 0 && r.display.trim().length > 0);
       const legacyStrings = (resolved.painPoints ?? []).filter((s) => s.trim().length > 0).length;
-      withheldUnsourced = (bundle.painPoints.length - cited.length) + (bundle.painPoints.length ? 0 : legacyStrings);
+      // The resolved agency's legacy strings count as withheld whenever the chosen bundle carries no legacy rows of its
+      // own (a bundle holding only cited findings must not hide that legacy claims were suppressed).
+      const bundleHasLegacy = bundle.painPoints.some((p) => p.provenance === 'LEGACY_MANUAL');
+      withheldUnsourced = (bundle.painPoints.length - cited.length) + (bundleHasLegacy ? 0 : legacyStrings);
       sourcedCount = citedRows.length;
       legacyCount = bundle.meta.legacyCount;
       hasSourced = citedRows.length > 0;
