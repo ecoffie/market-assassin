@@ -882,7 +882,10 @@ export function openMatchLocation(row: Record<string, unknown>, plan: DiscoveryP
   if (label.cls !== 'DIRECT_MATCH' || plan.matcher.mode !== 'lexical') return null;
   if (label.basis.includes('buy_side_code')) return 'codes';
   const eligible = plan.matcher.alternatives.flatMap((a) => a.eligible);
-  const hitIn = (v: unknown) => typeof v === 'string' && !!v && eligible.some((c) => conceptHit(c, v));
+  const blob = [row.title, row.description, row.department, row.solicitation_number]
+    .map((v) => (typeof v === 'string' ? v : ''))
+    .join(' \n ');
+  const hitIn = (v: unknown) => typeof v === 'string' && !!v && eligible.some((c) => conceptHit(c, v, blob));
   if (hitIn(row.title)) return 'title';
   if (hitIn(row.description)) return 'description';
   return 'statement_of_work';
