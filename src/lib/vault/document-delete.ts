@@ -29,7 +29,7 @@ export interface DocumentDeleteReceipt {
 
 export type DocumentDeleteResult =
   | { ok: true; receipt: DocumentDeleteReceipt }
-  | { ok: false; status: number; code: 'not_found' | 'invalid' | 'storage_failed' | 'delete_failed' | 'inconsistent'; message: string; partial?: Partial<DocumentDeleteReceipt> };
+  | { ok: false; status: number; code: 'not_found' | 'invalid' | 'storage_failed' | 'delete_failed' | 'inconsistent'; message: string; partial?: Omit<Partial<DocumentDeleteReceipt>, 'documents'> & { documents?: number | null } };
 
 type Row = { id: string; storage_path: string | null };
 
@@ -67,7 +67,8 @@ export async function hardDeleteVaultDocument(
     return {
       ok: false, status: 500, code: 'delete_failed',
       message: 'The file was removed but the document record could not be fully deleted. Try again.',
-      partial: { files: files.removed, documents: typeof count === 'number' ? count : 0 },
+      // A missing count is UNKNOWN (the delete may have committed), never 0 (Rule #11).
+      partial: { files: files.removed, documents: typeof count === 'number' ? count : null },
     };
   }
 

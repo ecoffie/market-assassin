@@ -206,7 +206,7 @@ describe('path guards', () => {
 
 type DocRow = { id: string; user_email: string; storage_path: string | null; parent_id: string | null };
 
-function fakeDb(rows: DocRow[], opts: { failDelete?: boolean } = {}) {
+function fakeDb(rows: DocRow[], opts: { failDelete?: boolean; nullCount?: boolean } = {}) {
   const deletes: string[][] = [];
   const db = {
     from: () => {
@@ -224,7 +224,7 @@ function fakeDb(rows: DocRow[], opts: { failDelete?: boolean } = {}) {
             if (opts.failDelete) return resolve({ count: null, error: { message: 'db boom' } });
             deletes.push(hit.map((r) => r.id));
             for (const h of hit) rows.splice(rows.indexOf(h), 1);
-            return resolve({ count: hit.length, error: null });
+            return resolve({ count: opts.nullCount ? null : hit.length, error: null });
           }
           return resolve({ data: hit, error: null });
         },
@@ -283,6 +283,15 @@ describe('single-document Delete (distinct from Archive)', () => {
     const { db } = fakeDb(rows, { failDelete: true });
     const r = await hardDeleteVaultDocument({ db, storage: f.storage }, { id: DOC, ownerEmail: OWNER });
     expect(r).toMatchObject({ ok: false, code: 'delete_failed' });
+  });
+
+  it('a delete whose exact count is unavailable reports documents as UNKNOWN (null), never 0', async () => {
+    const { rows, f } = docFixture();
+    const { db } = fakeDb(rows, { nullCount: true });
+    const r = await hardDeleteVaultDocument({ db, storage: f.storage }, { id: DOC, ownerEmail: OWNER });
+    expect(r).toMatchObject({ ok: false, code: 'delete_failed' });
+    if (r.ok) throw new Error('expected failure');
+    expect(r.partial?.documents).toBeNull();
   });
 
   it('a file that is already gone is reported as absent, and the record is still removed', async () => {

@@ -136,6 +136,17 @@ describe('DELETE /api/app/vault (whole Vault)', () => {
     expect(st.vaultDeleteCalls).toHaveLength(0);
   });
 
+  it('complete deletion ON: a stale/unauthorized workspace header never falls back to deleting the caller\u2019s own Vault', async () => {
+    vi.stubEnv('VAULT_COMPLETE_DELETION', 'true');
+    // resolveActiveWorkspace ignores an unauthorized header and returns the caller's OWN workspace
+    st.active = { workspaceId: 'ws-own', asClient: false };
+    const r = new NextRequest('https://getmindy.ai/api/app/vault?email=owner@x.com&confirm=DELETE',
+      { method: 'DELETE', headers: { 'x-active-workspace': 'ws-client-stale' } });
+    const res = await vaultDELETE(r);
+    expect(res.status).toBe(403);
+    expect(st.vaultDeleteCalls).toHaveLength(0);
+  });
+
   it('complete deletion ON: own Vault proceeds as the authenticated owner', async () => {
     vi.stubEnv('VAULT_COMPLETE_DELETION', 'true');
     const res = await vaultDELETE(req('/api/app/vault?email=owner@x.com&confirm=DELETE'));

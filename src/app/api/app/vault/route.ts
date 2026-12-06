@@ -91,6 +91,17 @@ export async function DELETE(request: NextRequest) {
       { status: 403 },
     );
   }
+  // resolveActiveWorkspace IGNORES an unauthorized/stale x-active-workspace header and falls back to the
+  // caller's OWN workspace. For a no-undo whole-Vault delete that would turn "delete this client's Vault"
+  // into "delete MY Vault". With complete deletion on, a header naming anything other than the resolved
+  // workspace is refused instead.
+  const requestedWs = request.headers.get('x-active-workspace');
+  if (vaultCompleteDeletionEnabled() && requestedWs && requestedWs !== workspaceId) {
+    return NextResponse.json(
+      { success: false, code: 'workspace_not_authorized', error: "That workspace couldn't be confirmed, so nothing was deleted. Reload and try again." },
+      { status: 403 },
+    );
+  }
   const userEmail = asClient ? clientNotificationEmail(workspaceId) : auth.email!;
   const supabase = getSupabase();
   const result = await deleteAllVaultData(supabase, userEmail);
