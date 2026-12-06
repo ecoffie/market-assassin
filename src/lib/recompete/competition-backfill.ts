@@ -1,6 +1,6 @@
 /**
  * Stored competition fields for recompete rows (2026-11-29) — pure mapping + the warehouse query.
- * Runner: scripts/enrich-recompete-competition.ts (dry-run by default). Migration: 20261129_recompete_competition_fields.sql.
+ * Runner: scripts/enrich-recompete-competition.ts (dry-run by default). Migration: 20261206_recompete_competition_fields.sql.
  *
  * Meaning is IDENTICAL to the live competition object: the warehouse row is mapped onto the same
  * AwardCompetitionFields and classified by the same classifyCompetition (src/lib/opportunities/competition-facts.ts).

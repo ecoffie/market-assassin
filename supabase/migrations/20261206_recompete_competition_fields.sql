@@ -1,8 +1,8 @@
--- Stored competition fields on recompete_opportunities (2026-11-29), filled from the BigQuery award warehouse's
+-- Stored competition fields on recompete_opportunities (2026-12-06), filled from the BigQuery award warehouse's
 -- competition columns (#2643) by scripts/enrich-recompete-competition.ts (dry-run by default).
 -- Consumer: Agent 1's recompete ranking reads competition_class + number_of_offers instead of a live lookup.
 --
--- ⛔ NOT APPLIED. Apply only with Eric's approval: npm run migrate -- --go --only 20261129_recompete_competition_fields.sql
+-- ⛔ NOT APPLIED. Apply only with Eric's approval: npm run migrate -- --go --only 20261206_recompete_competition_fields.sql
 -- Idempotent. Adds columns + one bounded-update RPC; writes no data.
 --
 -- Meaning (identical to the live competition object, src/lib/opportunities/competition-facts.ts):
@@ -24,7 +24,7 @@ ALTER TABLE recompete_opportunities
 
 DO $$
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'recompete_competition_class_check') THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'recompete_competition_class_check' AND conrelid = 'public.recompete_opportunities'::regclass) THEN
     ALTER TABLE recompete_opportunities
       ADD CONSTRAINT recompete_competition_class_check
       CHECK (competition_class IS NULL OR competition_class IN ('competed', 'not_competed', 'unknown'));

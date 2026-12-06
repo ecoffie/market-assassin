@@ -7,7 +7,7 @@ import {
   warehouseToAwardFields, type WarehouseCompetitionRow,
 } from './competition-backfill';
 
-const NOW = '2026-11-29T00:00:00.000Z';
+const NOW = '2020-01-15T00:00:00.000Z';
 const row = (o: Partial<WarehouseCompetitionRow>): WarehouseCompetitionRow => ({
   award_id: 'CONT_AWD_X', extent_competed_code: null, extent_competed: null, set_aside: null,
   number_of_offers_received: null, fair_opportunity_limited_sources: null, ...o,
@@ -78,7 +78,7 @@ describe('warehouse query and guards', () => {
 });
 
 describe('migration', () => {
-  const sql = readFileSync(join(process.cwd(), 'supabase/migrations/20261129_recompete_competition_fields.sql'), 'utf8');
+  const sql = readFileSync(join(process.cwd(), 'supabase/migrations/20261206_recompete_competition_fields.sql'), 'utf8');
   it('additive: the five columns, the class check, the RPC; no DML outside the RPC body', () => {
     for (const c of ['competition_class', 'order_fair_opportunity', 'order_competed_among_holders', 'competition_fields_source', 'competition_checked_at']) {
       expect(sql).toMatch(new RegExp(`ADD COLUMN IF NOT EXISTS ${c}\\b`));
@@ -88,6 +88,16 @@ describe('migration', () => {
     expect(sql).not.toMatch(/^\s*(DELETE|TRUNCATE|DROP|INSERT)\b/im);
     expect(sql).toMatch(/REVOKE ALL ON FUNCTION bulk_update_recompete_competition\(jsonb\) FROM PUBLIC, anon, authenticated;/);
     expect(sql).toMatch(/GRANT EXECUTE ON FUNCTION bulk_update_recompete_competition\(jsonb\) TO service_role;/);
+  });
+  it('provides a separate idempotent rollback for every added object and the exact ledger version', () => {
+    const rollback = readFileSync(join(process.cwd(), 'supabase/rollbacks/20261206_recompete_competition_fields.down.sql'), 'utf8');
+    const addedColumns = [...sql.matchAll(/ADD COLUMN IF NOT EXISTS (\w+)/g)].map((match) => match[1]);
+    const droppedColumns = [...rollback.matchAll(/DROP COLUMN IF EXISTS (\w+)/g)].map((match) => match[1]);
+    expect(droppedColumns).toEqual(addedColumns);
+    expect(rollback).toMatch(/DROP FUNCTION IF EXISTS public\.bulk_update_recompete_competition\(jsonb\)/);
+    expect(rollback).toMatch(/DROP INDEX IF EXISTS public\.idx_recompete_competition_unchecked/);
+    expect(rollback).toMatch(/DROP CONSTRAINT IF EXISTS recompete_competition_class_check/);
+    expect(rollback).toContain("WHERE version = '20261206_recompete_competition_fields.sql'");
   });
   it('the RPC only overwrites offers/type on a warehouse match', () => {
     expect(sql).toMatch(/number_of_offers\s+= CASE WHEN r\.competition_fields_source IS NOT NULL THEN r\.number_of_offers ELSE t\.number_of_offers END/);

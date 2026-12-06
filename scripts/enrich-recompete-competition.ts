@@ -1,7 +1,7 @@
 #!/usr/bin/env npx tsx
 /**
  * Fill recompete_opportunities competition fields from the BigQuery award warehouse (2026-11-29).
- * Mapping + meaning: src/lib/recompete/competition-backfill.ts. Migration: 20261129_recompete_competition_fields.sql.
+ * Mapping + meaning: src/lib/recompete/competition-backfill.ts. Migration: 20261206_recompete_competition_fields.sql.
  *
  * Preconditions (the script REFUSES otherwise, writing nothing):
  *   - the warehouse `awards` table has #2643's competition columns (a missing column = "not ingested yet");
