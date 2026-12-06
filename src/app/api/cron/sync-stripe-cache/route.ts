@@ -3,6 +3,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { syncChargesIncremental } from '@/lib/stripe/charge-sync';
 import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
 import { GET as backfillStripeGet } from '@/app/api/admin/backfill-stripe/route';
+import { createInternalBackfillRequest } from '@/lib/stripe/internal-backfill-auth';
 
 /**
  * GET /api/cron/sync-stripe-cache
@@ -49,15 +50,7 @@ function matchesSecret(candidate: string | null | undefined, expected: string | 
 }
 
 async function runInternalBackfill(type: 'customers' | 'subscriptions' | 'subscriptions-fast'): Promise<Response> {
-  const adminPassword = process.env.ADMIN_PASSWORD;
-  if (!adminPassword) {
-    return NextResponse.json({ success: false, error: 'ADMIN_PASSWORD missing' }, { status: 500 });
-  }
-  const internalReq = new Request(
-    `https://internal.mindy/api/admin/backfill-stripe?mode=backfill&type=${encodeURIComponent(type)}`,
-    { headers: { 'x-admin-password': adminPassword } },
-  );
-  return backfillStripeGet(internalReq);
+  return backfillStripeGet(createInternalBackfillRequest(type));
 }
 
 export async function GET(request: NextRequest) {

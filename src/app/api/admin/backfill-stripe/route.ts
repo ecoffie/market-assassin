@@ -4,6 +4,7 @@ import Stripe from 'stripe';
 import { createClient } from '@supabase/supabase-js';
 import { getStripe } from '@/lib/stripe';
 import { chargeMirrorRow, enrichChargeMetadata } from '@/lib/stripe/charge-sync';
+import { isInternalBackfillRequest } from '@/lib/stripe/internal-backfill-auth';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
@@ -26,7 +27,7 @@ export async function GET(request: Request) {
   const mode = searchParams.get('mode') || 'preview'; // preview | backfill | classify
   const type = searchParams.get('type') || 'all'; // all | customers | charges | subscriptions | classify
 
-  if (!matchesAdminPassword(password, process.env.ADMIN_PASSWORD)) {
+  if (!isInternalBackfillRequest(request) && !matchesAdminPassword(password, process.env.ADMIN_PASSWORD)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
