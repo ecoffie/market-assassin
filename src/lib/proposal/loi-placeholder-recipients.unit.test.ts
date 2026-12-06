@@ -30,4 +30,25 @@ describe('placeholder recipients are never a submission destination', () => {
       expect(readFileSync(join(process.cwd(), rel), 'utf8'), rel).toMatch(/dropPlaceholderRecipients\(/);
     }
   });
+
+  // Codex on #3067 follow-up: precise, partial, and deep.
+  it('a real mailbox that merely ENDS in a placeholder name is kept (whole local part)', () => {
+    expect(isPlaceholderRecipient('base-contracting.officer@agency.gov')).toBe(false);
+    expect(dropPlaceholderRecipients({ submissionMethod: 'Email: base-contracting.officer@agency.gov' })).toEqual({ submissionMethod: 'Email: base-contracting.officer@agency.gov' });
+    expect(isPlaceholderRecipient('x@agency.example.com')).toBe(false); // .example must be the TLD
+  });
+  it('a field mixing an echoed placeholder with a real portal keeps the portal (strip only the placeholder)', () => {
+    const out = dropPlaceholderRecipients({ submissionMethod: 'Email: contracting.officer@agency.example & PIEE Solicitation Module' });
+    expect(out.submissionMethod).toBe('PIEE Solicitation Module');
+    const mixed = dropPlaceholderRecipients({ submissionMethod: 'Email: kris.lee@us.af.mil, contract.specialist@agency.example' });
+    expect(mixed.submissionMethod).toBe('Email: kris.lee@us.af.mil');
+  });
+  it('placeholders in nested address fields and arrays are guarded too', () => {
+    const out = dropPlaceholderRecipients({
+      agencyAddress: { street: 'contracting.officer@agency.example', city: 'Dayton', state: 'OH' },
+      requiredAttachments: ['Send to contract.specialist@agency.example', 'Capability statement'],
+    } as Record<string, unknown>);
+    expect(out).toEqual({ agencyAddress: { city: 'Dayton', state: 'OH' }, requiredAttachments: ['Capability statement'] });
+  });
 });
+
