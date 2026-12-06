@@ -200,6 +200,53 @@ describe('bid / no-bid package', () => {
     expect(text).toContain('conflicting deadlines reported');
     expect(warnings.some((w) => w.includes('Deadline conflict'))).toBe(true);
   });
+  it('preserves early-hours cutoff time and time zone for response deadlines and timestamp-bearing lot deadlines', async () => {
+    const earlyLookup = ok({
+      items: [{
+        kind: 'RESOLVED_SOLICITATION',
+        notice_id: 'early123',
+        title: 'Early-morning facility maintenance',
+        identifiers: ['W912-29-R-0099'],
+        buyer: 'USACE',
+        response_deadline: '2029-07-10T08:30:00-04:00',
+        status: 'OPEN',
+        naics: '561210',
+        deadline_conflict: false,
+      }],
+    });
+    const { fn } = caller({ lookup_solicitation: earlyLookup });
+    const { model } = await assembleBidPackage({ solicitation: 'W912-29-R-0099' }, fn);
+    expectValid(model);
+    const text = docToText(model);
+    expect(text).toContain('Responses due: Jul 10, 2029 at 8:30 AM UTC-04:00');
+
+    // Timestamp-bearing lot deadlines also preserve time and zone.
+    const lotLookup = ok({
+      items: [{
+        kind: 'RESOLVED_SOLICITATION',
+        notice_id: 'lot123',
+        title: 'Multi-lot janitorial',
+        identifiers: ['W912-29-R-0100'],
+        buyer: 'USACE',
+        response_deadline: '2029-08-13T08:00:00Z',
+        status: 'OPEN',
+        naics: '561720',
+        deadline_conflict: true,
+        deadline_conflict_reasons: ['lot_due_dates'],
+        lot_deadlines: [
+          { lot: 'Lot 1', date: '2029-08-13T08:00:00Z' },
+          { lot: 'Lot 2', date: '2029-08-14T14:15:00-04:00' },
+        ],
+      }],
+    });
+    const { fn: lotFn } = caller({ lookup_solicitation: lotLookup });
+    const { model: lotModel } = await assembleBidPackage({ solicitation: 'W912-29-R-0100' }, lotFn);
+    expectValid(lotModel);
+    const lotText = docToText(lotModel);
+    expect(lotText).toContain('Responses due: Aug 13, 2029 at 8:00 AM UTC (conflicting deadlines reported');
+    expect(lotText).toContain('Lot 1: Aug 13, 2029 at 8:00 AM UTC');
+    expect(lotText).toContain('Lot 2: Aug 14, 2029 at 2:15 PM UTC-04:00');
+  });
 });
 
 describe('capability statement', () => {

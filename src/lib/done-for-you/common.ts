@@ -47,6 +47,35 @@ export function fmtDate(v: unknown): string | null {
   return `${months[Number(m[2]) - 1] ?? m[2]} ${Number(m[3])}, ${m[1]}`;
 }
 
+/**
+ * Format a response deadline while preserving cutoff time and time zone whenever the source provides them
+ * (Reviewer B on #2896). Date-only values stay "Jul 10, 2029"; timestamp values keep their exact wall-clock
+ * time and zone without shifting across time zones (e.g. "Jul 10, 2029 at 8:30 AM UTC-04:00").
+ */
+export function fmtDeadline(v: unknown): string | null {
+  const s = str(v);
+  if (!s) return null;
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?\s*(Z|[+-]\d{2}(?::?\d{2})?)?)?$/i);
+  if (!m) return s;
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const datePart = `${months[Number(m[2]) - 1] ?? m[2]} ${Number(m[3])}, ${m[1]}`;
+  if (m[4] === undefined || m[5] === undefined) return datePart;
+  const hour24 = Number(m[4]);
+  const minute = m[5];
+  const sec = m[6] && m[6] !== '00' ? `:${m[6]}` : '';
+  const suffix = hour24 >= 12 ? 'PM' : 'AM';
+  const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+  const timePart = `${hour12}:${minute}${sec} ${suffix}`;
+  const rawZone = m[7]?.toUpperCase();
+  if (!rawZone) return `${datePart} at ${timePart} (time zone not specified)`;
+  if (rawZone === 'Z' || rawZone === '+00' || rawZone === '+0000' || rawZone === '+00:00' || rawZone === '-00' || rawZone === '-0000' || rawZone === '-00:00') {
+    return `${datePart} at ${timePart} UTC`;
+  }
+  const zm = rawZone.match(/^([+-])(\d{2}):?(\d{2})?$/);
+  const zoneLabel = zm ? `UTC${zm[1]}${zm[2]}:${zm[3] ?? '00'}` : rawZone;
+  return `${datePart} at ${timePart} ${zoneLabel}`;
+}
+
 /** A dollar amount, or null when the source did not report one (never "$0" for unknown). */
 export function fmtUsd(v: unknown): string | null {
   const n = num(v);

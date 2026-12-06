@@ -4,7 +4,7 @@
  * No score is computed or invented: the customer answers the gates and rates the factors.
  */
 import type { DocSection, DocSource } from '@/lib/documents/model';
-import { arr, baseModel, fmtDate, fmtUsd, NOT_AVAILABLE, num, obj, plain, str, toolSource, type DfyResult, type ToolCaller } from './common';
+import { arr, baseModel, fmtDeadline, fmtUsd, NOT_AVAILABLE, num, obj, plain, str, toolSource, type DfyResult, type ToolCaller } from './common';
 
 export interface BidPackageInput { solicitation: string }
 
@@ -60,13 +60,13 @@ export async function assembleBidPackage(input: BidPackageInput, call: ToolCalle
       if (typeof entry === 'string' && entry.trim()) return plain(entry);
       const e = obj(entry);
       const name = str(e.lot) ?? str(e.label) ?? str(e.title) ?? str(e.solicitation_number) ?? str(e.notice_id);
-      const d = fmtDate(e.date ?? e.deadline ?? e.response_deadline) ?? str(e.date ?? e.deadline ?? e.response_deadline);
+      const d = fmtDeadline(e.date ?? e.deadline ?? e.response_deadline) ?? str(e.date ?? e.deadline ?? e.response_deadline);
       if (name && d) return `${plain(name)}: ${plain(d)}`;
       if (d) return plain(d);
       return name ? plain(name) : null;
     })
     .filter((v): v is string => !!v);
-  const dueDateText = fmtDate(item.response_deadline) ?? fmtDate(notice.response_deadline) ?? NOT_AVAILABLE;
+  const dueDateText = fmtDeadline(item.response_deadline) ?? fmtDeadline(notice.response_deadline) ?? NOT_AVAILABLE;
 
   const summaryItems = [
     { claim: 'fact' as const, cites: sc, text: `What: ${title}` },
