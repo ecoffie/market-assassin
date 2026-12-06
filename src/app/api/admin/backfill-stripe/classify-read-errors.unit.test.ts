@@ -1,11 +1,14 @@
 /**
  * Unknown-is-never-zero regression tests for computeAllClassifications() in
- * /api/admin/backfill-stripe?mode=classify.
+ * /api/admin/backfill-stripe?mode=classify and ?mode=backfill&type=all.
  *
- * Regression: computeAllClassifications ignored Supabase read errors on stripe_charges and
- * stripe_subscriptions, coerced null -> [], and upserted total_spend: 0, charge_count: 0,
- * has_active_subscription: false, briefings_access: 'none' right over a paying customer's
- * customer_classifications row (revoking daily briefings and wiping lifetime/spend data).
+ * Regressions guarded:
+ * 1. Swallowing Supabase read errors or null data on stripe_charges / stripe_subscriptions and
+ *    overwriting a paying customer's customer_classifications row with $0 / briefings_access='none'.
+ * 2. Duplicate Stripe customer IDs sharing an email where an empty duplicate ID overwrites a paid ID
+ *    (or overwrites after the paid ID's read failed).
+ * 3. Running classification in mode=backfill&type=all after upstream mirror backfill errors.
+ * 4. PostgREST 1,000-row silent truncation and offset drift on stripe_customers.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
@@ -15,27 +18,26 @@ const state = vi.hoisted(() => ({
   chargesByCustomer: new Map<string, { data: unknown[] | null; error: { message: string } | null }>(),
   subsByCustomer: new Map<string, { data: unknown[] | null; error: { message: string } | null }>(),
   upsertedRows: [] as Array<Record<string, unknown>>,
+  stripeCustomerUpsertError: null as string | null,
 }));
 
 vi.mock('@supabase/supabase-js', () => ({
   createClient: () => ({
     from: (table: string) => {
       let customerIdFilter: string | null = null;
-      let isLimitOne = false;
-      let rangeFrom: number | null = null;
-      let rangeTo: number | null = null;
+      let limitVal: number | null = null;
+      let gtId: string | null = null;
 
       const execSelect = () => {
-        if (isLimitOne) return { data: [], error: null };
+        if (limitVal === 1) return { data: [], error: null };
         if (table === 'stripe_customers') {
-          if (rangeFrom !== null && rangeTo !== null) {
-            if (rangeFrom > 0 && state.customersPage2Error) {
-              return { data: null, error: { message: state.customersPage2Error } };
-            }
-            return { data: state.customers.slice(rangeFrom, rangeTo + 1), error: null };
+          const sorted = [...state.customers].sort((a, b) => a.id.localeCompare(b.id));
+          if (gtId !== null && state.customersPage2Error) {
+            return { data: null, error: { message: state.customersPage2Error } };
           }
-          // PostgREST default 1,000-row cap when caller does not paginate with .range()
-          return { data: state.customers.slice(0, 1000), error: null };
+          const filtered = gtId !== null ? sorted.filter((c) => c.id > gtId!) : sorted;
+          const cap = limitVal ?? 1000;
+          return { data: filtered.slice(0, cap), error: null };
         }
         if (table === 'stripe_charges') {
           return (
@@ -62,18 +64,20 @@ vi.mock('@supabase/supabase-js', () => ({
           if (col === 'customer_id' && typeof val === 'string') customerIdFilter = val;
           return q;
         },
+        gt: (col: string, val: string) => {
+          if (col === 'id') gtId = val;
+          return q;
+        },
         not: () => q,
         order: () => q,
         limit: (n: number) => {
-          if (n === 1) isLimitOne = true;
-          return q;
-        },
-        range: (from: number, to: number) => {
-          rangeFrom = from;
-          rangeTo = to;
+          limitVal = n;
           return q;
         },
         upsert: async (row: Record<string, unknown>) => {
+          if (table === 'stripe_customers' && state.stripeCustomerUpsertError) {
+            return { error: { message: state.stripeCustomerUpsertError } };
+          }
           if (table === 'customer_classifications') {
             state.upsertedRows.push(row);
           }
@@ -87,13 +91,24 @@ vi.mock('@supabase/supabase-js', () => ({
 }));
 
 vi.mock('@/lib/stripe', () => ({
-  getStripe: () => ({}),
+  getStripe: () => ({
+    customers: {
+      list: vi.fn(async () => ({
+        data: state.stripeCustomerUpsertError
+          ? [{ id: 'cus_err', email: 'err@example.com', name: 'Err', created: 1736899200, livemode: true, deleted: false, metadata: {} }]
+          : [],
+        has_more: false,
+      })),
+    },
+    charges: { list: vi.fn(async () => ({ data: [], has_more: false })) },
+    subscriptions: { list: vi.fn(async () => ({ data: [], has_more: false })) },
+  }),
 }));
 
 import { GET } from './route';
 
-function classifyReq() {
-  return new Request('https://internal.local/api/admin/backfill-stripe?mode=classify&password=test-admin-pw');
+function classifyReq(query = 'mode=classify') {
+  return new Request(`https://internal.local/api/admin/backfill-stripe?${query}&password=test-admin-pw`);
 }
 
 beforeEach(() => {
@@ -102,6 +117,7 @@ beforeEach(() => {
     { id: 'cus_healthy', email: 'healthy@example.com' },
   ];
   state.customersPage2Error = null;
+  state.stripeCustomerUpsertError = null;
   state.chargesByCustomer = new Map([
     [
       'cus_healthy',
@@ -150,31 +166,54 @@ describe('computeAllClassifications read-error safety (unknown is never zero)', 
     expect(state.upsertedRows.map((r) => r.email)).toEqual(['healthy@example.com']);
   });
 
-  it('preserves existing classification when stripe_subscriptions read fails', async () => {
+  it('preserves existing classification when stripe_subscriptions read fails or returns null data', async () => {
+    // Explicit error on subscriptions
     state.chargesByCustomer.set('cus_paid', { data: [], error: null });
     state.subsByCustomer.set('cus_paid', { data: null, error: { message: 'statement timeout' } });
-
-    const res = await GET(classifyReq());
-    const json = await res.json();
-
-    expect(json.success).toBe(false);
-    expect(json.stats.classifications.errors).toBe(1);
+    const res1 = await GET(classifyReq());
+    const json1 = await res1.json();
+    expect(json1.success).toBe(false);
+    expect(json1.stats.classifications.errors).toBe(1);
     expect(state.upsertedRows.map((r) => r.email)).toEqual(['healthy@example.com']);
-  });
 
-  it('treats null data (even without error object) as unknown and refuses to overwrite with zero', async () => {
-    state.chargesByCustomer.set('cus_paid', { data: null, error: null });
+    // Null subscriptions data without error object (charges succeeds with [])
+    state.upsertedRows = [];
     state.subsByCustomer.set('cus_paid', { data: null, error: null });
+    const res2 = await GET(classifyReq());
+    const json2 = await res2.json();
+    expect(json2.success).toBe(false);
+    expect(json2.stats.classifications.errors).toBe(1);
+    expect(state.upsertedRows.map((r) => r.email)).toEqual(['healthy@example.com']);
+  });
+
+  it('never lets a duplicate empty Stripe customer ID overwrite a paid email when the paid ID read fails', async () => {
+    state.customers = [
+      { id: 'cus_paid_a', email: 'dup@example.com' },
+      { id: 'cus_empty_b', email: 'DUP@example.com' },
+    ];
+    state.chargesByCustomer.set('cus_paid_a', { data: null, error: { message: 'timeout' } });
+    state.chargesByCustomer.set('cus_empty_b', { data: [], error: null });
+    state.subsByCustomer.set('cus_empty_b', { data: [], error: null });
 
     const res = await GET(classifyReq());
     const json = await res.json();
 
     expect(json.success).toBe(false);
     expect(json.stats.classifications.errors).toBe(1);
-    expect(state.upsertedRows.map((r) => r.email)).toEqual(['healthy@example.com']);
+    expect(state.upsertedRows).toHaveLength(0);
   });
 
-  it('paginates stripe_customers beyond 1,000 rows and surfaces page-read failures', async () => {
+  it('skips classification in mode=backfill&type=all when upstream mirror backfill had errors', async () => {
+    state.stripeCustomerUpsertError = 'stripe_customers write failed';
+    const res = await GET(classifyReq('mode=backfill&type=all'));
+    const json = await res.json();
+
+    expect(json.success).toBe(false);
+    expect(state.upsertedRows).toHaveLength(0);
+    expect(json.errors.some((e: string) => /Classification skipped/i.test(e))).toBe(true);
+  });
+
+  it('keyset-paginates stripe_customers beyond 1,000 rows and writes zero rows if page 2 fails', async () => {
     state.customers = Array.from({ length: 1005 }, (_, i) => ({
       id: `cus_${String(i).padStart(4, '0')}`,
       email: `user${i}@example.com`,
@@ -188,12 +227,13 @@ describe('computeAllClassifications read-error safety (unknown is never zero)', 
     expect(json.success).toBe(true);
     expect(state.upsertedRows).toHaveLength(1005);
 
-    // Page 2 failure must surface as an error rather than silent truncation
+    // Page 2 failure must abort before any upserts and surface as an error
     state.upsertedRows = [];
     state.customersPage2Error = 'db blip on page 2';
     const res2 = await GET(classifyReq());
     const json2 = await res2.json();
     expect(json2.success).toBe(false);
     expect(json2.stats.classifications.errors).toBeGreaterThanOrEqual(1);
+    expect(state.upsertedRows).toHaveLength(0);
   });
 });
