@@ -55,7 +55,7 @@ export async function GET(request: NextRequest) {
   try {
     // 1. Every active device, grouped by user.
     const tokens = await fetchAllPaged<TokenRow>(() =>
-      db.from('mobile_push_tokens').select('user_email, token, platform').is('disabled_at', null).order('id'));
+      db.from('mobile_push_tokens').select('user_email, token, platform').is('disabled_at', null).order('id')); // truncation-ok: fetchAllPaged pages with .range() until drained
     const devicesByEmail = new Map<string, DeviceRow[]>();
     for (const t of tokens) {
       const list = devicesByEmail.get(t.user_email) || [];
@@ -83,7 +83,7 @@ export async function GET(request: NextRequest) {
       }
       const { data: logs, error: logErr } = await db
         .from('mobile_push_log')
-        .select('user_email')
+        .select('user_email') // truncation-ok: bounded by .in() of a 200-email chunk, one row per user per date+type
         .eq('push_date', date)
         .eq('push_type', PUSH_TYPE)
         .in('user_email', chunk);
