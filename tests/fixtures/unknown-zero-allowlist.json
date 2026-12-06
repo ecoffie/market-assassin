@@ -1,6 +1,6 @@
 {
   "about": "Grandfathered `?? 0` / `|| 0` on counts/amounts read from a DB or API (scripts/audit-unknown-zero.mjs). Match = file + whitespace-normalised line text. RATCHET: `count` may only go down; a stale entry fails the gate. Fixing a site: run --prune.",
-  "count": 531,
+  "count": 530,
   "entries": [
     {
       "file": "src/lib/access-codes.ts",
@@ -1705,11 +1705,6 @@
     {
       "file": "src/app/api/app/buying-agencies/route.ts",
       "pattern": "subCounts.set(sub, { parent: dep, n: (cur?.n || 0) + 1 });",
-      "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
-    },
-    {
-      "file": "src/app/api/app/chat/route.ts",
-      "pattern": "message_count: (existing.message_count || 0) + 2,",
       "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
     },
     {
