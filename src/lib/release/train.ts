@@ -82,9 +82,13 @@ export { HIGH_RISK_PATTERNS, highRiskHits } from './risk-tier';
  * The `verify` conclusion for a commit from its check runs: the NEWEST run decides (an older success does not make a
  * later failure green). Newest = latest started_at, then highest id. Skipped/neutral runs are ignored.
  */
-export function newestVerify(runs: Array<{ id: number; name: string; status: string; conclusion: string | null; started_at: string | null }>): 'success' | 'failure' | 'pending' | 'missing' {
-  // a skipped or neutral run (a duplicate trigger, a path filter) is not a verdict: it never decides either way
-  const v = runs.filter((r) => r.name === 'verify' && r.conclusion !== 'skipped' && r.conclusion !== 'neutral').sort((a, b) => (Date.parse(b.started_at ?? '') || 0) - (Date.parse(a.started_at ?? '') || 0) || b.id - a.id)[0];
+/** GitHub Actions' app id: our `verify` is the Actions check of that name, never a same-named check from another app. */
+export const ACTIONS_APP_ID = 15368;
+
+export function newestVerify(runs: Array<{ id: number; name: string; status: string; conclusion: string | null; started_at: string | null; app?: { id?: number } | null }>): 'success' | 'failure' | 'pending' | 'missing' {
+  // a skipped or neutral run (a duplicate trigger, a path filter) is not a verdict: it never decides either way; and a
+  // check merely NAMED verify from another app never counts (parity with merge-guarded.sh; Codex on #3061)
+  const v = runs.filter((r) => r.name === 'verify' && r.app?.id === ACTIONS_APP_ID && r.conclusion !== 'skipped' && r.conclusion !== 'neutral').sort((a, b) => (Date.parse(b.started_at ?? '') || 0) - (Date.parse(a.started_at ?? '') || 0) || b.id - a.id)[0];
   if (!v) return 'missing';
   if (v.status !== 'completed') return 'pending';
   return v.conclusion === 'success' ? 'success' : 'failure';
@@ -349,13 +353,17 @@ export async function runTrain(items: TrainItem[], deps: TrainDeps, opts: { dry:
     // head must never be credited to this train.
     // Exact parents: [main tip read just before the merge, the full pinned head]. Anything else means extra merges
     // landed with ours (downstack PRs after a retarget race) or concurrently: STOP, never credit.
-    let parents: string[] = [];
-    try { parents = await deps.commitParents(r.mergeSha); } catch { parents = []; }
-    const parentsOk = parents.length === 2 && parents[0] === mainBefore && parents[1] === fresh.headSha;
-    let contained = false;
-    try { contained = await deps.isAncestor(r.mergeSha, mainNow); } catch { contained = false; } // a throw is "unknown", recorded below
-    if (!back.merged || back.baseRef !== 'main' || back.headSha !== fresh.headSha || !parentsOk || (back.mergeCommitSha ?? '') !== r.mergeSha || !contained) {
-      report.merged_unconfirmed.push({ pr: p.pr, merge_sha: r.mergeSha, reason: `read-back disagreed (merged=${back.merged}, base=${back.baseRef}, head=${back.headSha.slice(0, 9)} vs ${fresh.headSha.slice(0, 9)}, parents=${parentsOk ? 'ok' : 'unexpected'}, merge_commit=${(back.mergeCommitSha ?? 'none').slice(0, 9)} vs ${r.mergeSha.slice(0, 9)}, main contains it: no or unknown)` });
+    let parents: string[] | null = null;
+    try { parents = await deps.commitParents(r.mergeSha); } catch { parents = null; } // null = unreadable, reported as such
+    const parentsOk = !!parents && parents.length === 2 && parents[0] === mainBefore && parents[1] === fresh.headSha;
+    let contained: boolean | null = null;
+    try { contained = await deps.isAncestor(r.mergeSha, mainNow); } catch { contained = null; } // null = unknown
+    if (!back.merged || back.baseRef !== 'main' || back.headSha !== fresh.headSha || !parentsOk || (back.mergeCommitSha ?? '') !== r.mergeSha || contained !== true) {
+      // "contained in main" and "parents match" are SEPARATE facts: a merge can be on main with extra parents, or have
+      // the right parents and not (yet) be contained.
+      const parentsFact = parents === null ? 'unreadable' : parentsOk ? 'yes' : `no (got ${parents.map((x) => x.slice(0, 9)).join(', ') || 'none'}; expected ${mainBefore.slice(0, 9)}, ${fresh.headSha.slice(0, 9)})`;
+      const containedFact = contained === null ? 'unknown (read failed)' : contained ? 'yes' : 'no';
+      report.merged_unconfirmed.push({ pr: p.pr, merge_sha: r.mergeSha, reason: `read-back disagreed (merged=${back.merged}, base=${back.baseRef}, head=${back.headSha.slice(0, 9)} vs ${fresh.headSha.slice(0, 9)}, merge_commit=${(back.mergeCommitSha ?? 'none').slice(0, 9)} vs ${r.mergeSha.slice(0, 9)}; contained in main: ${containedFact}; parents match: ${parentsFact})` });
       report.skipped.push({ pr: p.pr, reason: 'merge not confirmed on read-back; it may be on main; STOPPED' });
       break;
     }

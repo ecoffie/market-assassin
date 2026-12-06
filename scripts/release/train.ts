@@ -29,7 +29,7 @@ import { newestVerify, runTrain, summary, type ApprovalRecord, type ApprovedBy, 
 import type { ChangedFile, MainMerge, SelfMergeSwitch } from '../../src/lib/release/risk-tier';
 import type { ObservedResponse } from '../../src/lib/release/prod-check';
 import { REPO, getSettled, gh, sleep } from './lib/production';
-import { mergeAsync, parseGhInclude, trunkDriftFiles, type AsyncMergeHttpResult } from '../../src/lib/release/merge-async';
+import { commitParentsVia, mainTipVia, mergeAsync, parseGhInclude, trunkDriftFiles, type AsyncMergeHttpResult } from '../../src/lib/release/merge-async';
 
 const UA = 'mindy-release-train/1';
 
@@ -62,7 +62,7 @@ async function getPr(n: number): Promise<PrInfo> {
 }
 
 async function verifyState(sha: string): Promise<'success' | 'failure' | 'pending' | 'missing'> {
-  const r = await gh<{ check_runs: Array<{ id: number; name: string; status: string; conclusion: string | null; started_at: string | null }> }>(`repos/${REPO}/commits/${sha}/check-runs?check_name=verify&per_page=50`);
+  const r = await gh<{ check_runs: Array<{ id: number; name: string; status: string; conclusion: string | null; started_at: string | null; app?: { id?: number } | null }> }>(`repos/${REPO}/commits/${sha}/check-runs?check_name=verify&per_page=50`);
   return newestVerify(r.check_runs);
 }
 
@@ -204,7 +204,7 @@ async function main(): Promise<number> {
   const deps: TrainDeps = {
     getPr, verifyState, changedFiles, recentMainMerges, mainFilesSince, selfMergeSwitch, approvalRecord, isAncestor, servingSha, http, prepareRevert,
     sleep: async (ms) => { await sleep(ms); },
-    mainTip: async () => (await gh<{ sha: string }>(`repos/${REPO}/commits/main`)).sha,
+    mainTip: async () => mainTipVia((a) => execFileSync('gh', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1024 * 1024, timeout: 60_000 }), REPO),
     // Async merge API (REST 2026-03-10): the sync PUT .../merge refuses stacked PRs and merge-queue branches. Pinned to
     // the SHA; direct_merge only; polled to merged|failed. The read-back in runTrain stays the final authority.
     merge: async (n, sha) => {
@@ -221,7 +221,7 @@ async function main(): Promise<number> {
         return { ok: false, unknown: true, reason: `merge adapter threw: ${(e as Error).message}` };
       }
     },
-    commitParents: async (sha) => (await gh<{ parents: Array<{ sha: string }> }>(`repos/${REPO}/commits/${sha}`)).parents.map((p) => p.sha),
+    commitParents: async (sha) => commitParentsVia((a) => execFileSync('gh', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 16 * 1024 * 1024, timeout: 60_000 }), REPO, sha),
     retargetToMain: async (n) => { ghWrite([`repos/${REPO}/pulls/${n}`, '-X', 'PATCH', '-f', 'base=main']); },
     now: () => Date.now(),
     log: (l) => console.log(`  ${l}`),

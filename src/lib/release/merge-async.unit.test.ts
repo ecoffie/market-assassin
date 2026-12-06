@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { mergeAsync, parseGhInclude, trunkDriftFiles, pollDelayMs, POLL_TIMEOUT_MS, type AsyncMergeHttpResult, type MergeAsyncDeps } from './merge-async';
+import { commitParentsVia, mainTipVia, mainTipWithDateVia, mergeAsync, parseGhInclude, trunkDriftFiles, pollDelayMs, POLL_TIMEOUT_MS, type AsyncMergeHttpResult, type MergeAsyncDeps } from './merge-async';
 
 const SHA = 'a'.repeat(40);
 const MERGE = 'b'.repeat(40);
@@ -191,6 +191,61 @@ describe('poll backoff (Reviewer B on #3061: the fixed 3s poll was ~200 REST cal
     expect(calls.get.length).toBeLessThanOrEqual(30);
     expect(calls.get.length).toBeGreaterThanOrEqual(20);
     expect(waited).toBe(POLL_TIMEOUT_MS); // the window is still honoured in full (never a shorter give-up)
+  });
+});
+
+describe('commitParentsVia (projects only the parents, so a huge merge commit cannot overflow the buffer)', () => {
+  const A = 'a'.repeat(40); const B = 'b'.repeat(40);
+  it('asks gh for [.parents[].sha] only and returns full SHAs', () => {
+    const calls: string[][] = [];
+    const out = commitParentsVia((a) => { calls.push(a); return `["${A}","${B}"]\n`; }, 'ecoffie/market-assassin', 'c'.repeat(40));
+    expect(out).toEqual([A, B]);
+    expect(calls[0]).toEqual(['api', `repos/ecoffie/market-assassin/commits/${'c'.repeat(40)}`, '--jq', '[.parents[].sha]']);
+  });
+  it('anything but an array of full SHAs throws (never a guessed parent list)', () => {
+    expect(() => commitParentsVia(() => '{"message":"Not Found"}', 'o/r', 'c'.repeat(40))).toThrow(/unexpected parents/);
+    expect(() => commitParentsVia(() => '["abc"]', 'o/r', 'c'.repeat(40))).toThrow(/unexpected parents/);
+    expect(() => commitParentsVia(() => '', 'o/r', 'c'.repeat(40))).toThrow(/unexpected parents/);
+  });
+});
+
+describe('mainTipVia (only the SHA, so a large merge at main\'s tip cannot overflow the buffer)', () => {
+  it('asks gh for .sha only and returns it', () => {
+    const calls: string[][] = [];
+    expect(mainTipVia((a) => { calls.push(a); return `${'d'.repeat(40)}\n`; }, 'ecoffie/market-assassin')).toBe('d'.repeat(40));
+    expect(calls[0]).toEqual(['api', 'repos/ecoffie/market-assassin/commits/main', '--jq', '.sha']);
+  });
+  it('anything but a full SHA throws (never a guessed tip)', () => {
+    expect(() => mainTipVia(() => '{"sha":"' + 'd'.repeat(40) + '","files":[]}', 'o/r')).toThrow(/unexpected main tip/);
+    expect(() => mainTipVia(() => '', 'o/r')).toThrow(/unexpected main tip/);
+  });
+  it('the real train script reads main\'s tip through mainTipVia, never the full commit object', async () => {
+    const { readFileSync } = await import('node:fs');
+    const src = readFileSync(`${process.cwd()}/scripts/release/train.ts`, 'utf8');
+    expect(src).toMatch(/mainTip: async \(\) => mainTipVia\(/);
+    expect(src).not.toMatch(/gh<\{ sha: string \}>\(`repos\/\$\{REPO\}\/commits\/main`\)/);
+  });
+});
+
+describe('mainTipWithDateVia (prod-check reads only the SHA and committer date)', () => {
+  const D = 'd'.repeat(40);
+  it('asks gh for the two fields only and returns the commit-object shape', () => {
+    const calls: string[][] = [];
+    const t = mainTipWithDateVia((a) => { calls.push(a); return JSON.stringify({ sha: D, date: '2015-12-01T10:00:00Z' }); }, 'ecoffie/market-assassin');
+    expect(t).toEqual({ sha: D, commit: { committer: { date: '2015-12-01T10:00:00Z' } } });
+    expect(calls[0]).toEqual(['api', 'repos/ecoffie/market-assassin/commits/main', '--jq', '{sha: .sha, date: .commit.committer.date}']);
+  });
+  it('a missing date is null (never invented); a bad SHA throws', () => {
+    expect(mainTipWithDateVia(() => JSON.stringify({ sha: D, date: null }), 'o/r').commit.committer).toBeNull();
+    expect(() => mainTipWithDateVia(() => JSON.stringify({ sha: 'abc', date: 'x' }), 'o/r')).toThrow(/unexpected main tip/);
+    expect(() => mainTipWithDateVia(() => '', 'o/r')).toThrow(/unexpected main tip/);
+  });
+  it('the real prod-check script reads main through it, never the full commit object', async () => {
+    const { readFileSync } = await import('node:fs');
+    const src = readFileSync(`${process.cwd()}/scripts/release/prod-check.ts`, 'utf8');
+    expect(src).toMatch(/tip = mainTipWithDateVia\(/);
+    // the full-object read survives ONLY as the no-CLI REST fallback (fetch has no child-process buffer)
+    expect(src).toMatch(/code !== 'ENOENT'\) throw e;\s*tip = await gh</);
   });
 });
 

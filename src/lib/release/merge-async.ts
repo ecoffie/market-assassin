@@ -160,3 +160,37 @@ export function trunkDriftFiles(run: (args: string[]) => string, repo: string, h
   return out.split('\0').filter(Boolean);
 }
 
+/**
+ * A commit's parent SHAs, asking gh to project ONLY the parents (`--jq`), so a merge commit with a huge file list can
+ * never overflow the child-process buffer the way the full commit object can. Each parent must be a full SHA.
+ */
+export function commitParentsVia(run: (args: string[]) => string, repo: string, sha: string): string[] {
+  const out = run(['api', `repos/${repo}/commits/${sha}`, '--jq', '[.parents[].sha]']);
+  const parsed: unknown = JSON.parse(out.trim() || 'null');
+  if (!Array.isArray(parsed) || parsed.some((p) => typeof p !== 'string' || !/^[0-9a-f]{40}$/.test(p))) {
+    throw new Error(`unexpected parents for ${sha.slice(0, 9)}: ${out.trim().slice(0, 120)}`);
+  }
+  return parsed as string[];
+}
+
+/**
+ * main's tip SHA, asking gh to project ONLY `.sha` (`--jq`). The full commit object of a large merge at main's tip can
+ * overflow the child-process buffer (ENOBUFS) and stop the train before the read-back (Codex on #3075).
+ */
+export function mainTipVia(run: (args: string[]) => string, repo: string): string {
+  const out = run(['api', `repos/${repo}/commits/main`, '--jq', '.sha']).trim();
+  if (!/^[0-9a-f]{40}$/.test(out)) throw new Error(`unexpected main tip: ${out.slice(0, 120)}`);
+  return out;
+}
+
+/**
+ * main's tip SHA and committer date only (`--jq` projection), same shape as the commit object's fields prod-check reads,
+ * so a large merge at main's tip cannot overflow the buffer (Codex on #3075, prod-check.ts).
+ */
+export function mainTipWithDateVia(run: (args: string[]) => string, repo: string): { sha: string; commit: { committer: { date: string } | null } } {
+  const out = run(['api', `repos/${repo}/commits/main`, '--jq', '{sha: .sha, date: .commit.committer.date}']).trim();
+  const p = JSON.parse(out || 'null') as { sha?: unknown; date?: unknown } | null;
+  if (!p || typeof p.sha !== 'string' || !/^[0-9a-f]{40}$/.test(p.sha)) throw new Error(`unexpected main tip: ${out.slice(0, 120)}`);
+  return { sha: p.sha, commit: { committer: typeof p.date === 'string' && p.date ? { date: p.date } : null } };
+}
+
