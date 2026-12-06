@@ -19,7 +19,7 @@ import { grantBriefingsAccess, revokeBriefingsAccess } from '@/lib/briefings/acc
 import { provisionTeamWorkspace } from '@/lib/app/workspace';
 import { enableBriefingsDelivery } from '@/lib/supabase/briefings-entitlement';
 import { isAdvocateAccount, getAdvocateName } from '@/lib/mindy/advocate-accounts';
-import { COMP_TESTIMONIAL_EMAILS } from '@/lib/mindy/campaign-exclusions';
+import { compTestimonialEmails } from '@/lib/mindy/campaign-exclusions';
 import { isPartnerContactEmail } from '@/lib/mindy/partner-referrals';
 
 export type GrantTier = 'pro' | 'team';
@@ -75,7 +75,7 @@ export interface SpecialAccount {
 export function classifySpecialAccount(email: string | null | undefined): SpecialAccount {
   const normalized = (email || '').toLowerCase().trim();
   if (!normalized) return { isSpecial: false, kind: null, label: null, name: null };
-  if (COMP_TESTIMONIAL_EMAILS.has(normalized)) {
+  if (compTestimonialEmails().has(normalized)) {
     return { isSpecial: true, kind: 'comp', label: 'Comp / testimonial', name: null };
   }
   if (isAdvocateAccount(normalized)) {

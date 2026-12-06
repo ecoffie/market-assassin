@@ -23,7 +23,7 @@ vi.mock('stripe', () => {
 });
 
 vi.mock('@/lib/api-auth', () => ({ INTERNAL_TEAM_EMAILS: [] }));
-vi.mock('@/lib/mindy/advocate-accounts', () => ({ ADVOCATE_ACCOUNTS: [] }));
+vi.mock('@/lib/mindy/advocate-accounts', () => ({ advocateAccounts: () => [] }));
 vi.mock('@/lib/mcp/sponsor-entitlements', () => ({
   activeSponsorEntitlements: vi.fn(async () => ({ entitlements: [], error: null })),
   topUpToCeiling: vi.fn(),

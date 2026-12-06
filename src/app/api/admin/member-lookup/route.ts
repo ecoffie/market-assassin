@@ -19,7 +19,7 @@ import Stripe from 'stripe';
 import { createClient } from '@supabase/supabase-js';
 import { verifyAdminPassword } from '@/lib/admin-auth';
 import { isAdvocateAccount } from '@/lib/mindy/advocate-accounts';
-import { COMP_TESTIMONIAL_EMAILS } from '@/lib/mindy/campaign-exclusions';
+import { compTestimonialEmails } from '@/lib/mindy/campaign-exclusions';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,7 +37,6 @@ const ULTIMATE_BUNDLE_VALUES = new Set(['ultimate', 'ultimate-govcon-bundle', 'c
 // the shared set, so `flags.comp` read FALSE for people added to the shared set later, and
 // the offer engine below told staff to pitch a paid plan to them. A duplicated list does not
 // fail loudly; it just quietly recommends selling to people we comped on purpose.
-const COMP_TESTIMONIAL = COMP_TESTIMONIAL_EMAILS;
 
 function getSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -162,7 +161,7 @@ export async function GET(request: NextRequest) {
 
     const flags = {
       advocate: isAdvocateAccount(email),
-      comp: COMP_TESTIMONIAL.has(email),
+      comp: compTestimonialEmails().has(email),
       internal: isInternal(email),
       test: isTest(email),
     };

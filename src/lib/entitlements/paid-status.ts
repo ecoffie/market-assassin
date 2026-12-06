@@ -32,7 +32,7 @@ import { kv } from '@vercel/kv';
 import { getWriteClient } from '@/lib/supabase/server-clients';
 import { getStaffRole } from '@/lib/api-auth';
 import { isAdvocateAccount } from '@/lib/mindy/advocate-accounts';
-import { COMP_TESTIMONIAL_EMAILS } from '@/lib/mindy/campaign-exclusions';
+import { compTestimonialEmails } from '@/lib/mindy/campaign-exclusions';
 import { resolvePayer } from '@/lib/mcp/payer';
 
 import {
@@ -539,7 +539,7 @@ export async function resolvePaidStatus(
   const reader = opts.reader ?? supabasePaidStatusReader;
   const isStaff = !!email && getStaffRole(email) !== 'none';
   const isAdvocate = isAdvocateAccount(email);
-  const isComp = COMP_TESTIMONIAL_EMAILS.has(email);
+  const isComp = compTestimonialEmails().has(email);
   if (!email) {
     return classifyPaidStatus({
       now, ledgerGrants: [], subscriptions: [], charges: [], prepaid: [], trialEndsAt: null,
