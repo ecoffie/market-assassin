@@ -9,6 +9,7 @@
  *   - Clicking "Hide <3 months" returns to the 3-month default without monthsMin=0.
  *   - When near_term.excluded_count is null (unknown), renders "count unavailable" and "—" — never 0.
  */
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -44,6 +45,7 @@ const requests: string[] = [];
 let mockNearTermExcluded: number | null = 14;
 let mockLaterRows = [LATER_ROW];
 let mockTargetAgencies: string[] = [];
+let mockCapped = false;
 
 async function routedFetch(input: RequestInfo | URL): Promise<Response> {
   const url = new URL(String(input), 'http://localhost');
@@ -54,7 +56,7 @@ async function routedFetch(input: RequestInfo | URL): Promise<Response> {
     return Response.json({
       success: true,
       contracts: rows,
-      pagination: { total: rows.length, capped: false },
+      pagination: { total: rows.length, capped: mockCapped },
       near_term: showAll
         ? null
         : { months: 3, excluded_count: mockNearTermExcluded, excluded_count_basis: 'records', include_with: 'monthsMin=0' },
@@ -77,6 +79,7 @@ beforeEach(() => {
   mockNearTermExcluded = 14;
   mockLaterRows = [LATER_ROW];
   mockTargetAgencies = [];
+  mockCapped = false;
   vi.stubGlobal('fetch', vi.fn(routedFetch));
   host = document.createElement('div');
   document.body.appendChild(host);
@@ -107,7 +110,7 @@ describe('RecompetesPanel — 3-month near-term default & Show all toggle', () =
     expect(initialReqs).toEqual(['/api/recompete?naics=541512&months=24&limit=200&sort=value&order=desc']);
     expect(host.textContent).toContain('Cyber operations modernization');
     expect(host.textContent).not.toContain('Immediate help desk renewal');
-    expect($('near-term-banner')?.textContent).toContain('14 ending within 3 months · Show all');
+    expect($('near-term-banner')?.textContent).toMatch(/14 award records ending within 3 months \(cards group awards by vehicle\) · Show all/);
     expect($('ending-soon-count')?.textContent).toBe('14');
 
     // Click "Show all" → sends monthsMin=0 and restores near-term rows
@@ -129,13 +132,13 @@ describe('RecompetesPanel — 3-month near-term default & Show all toggle', () =
     const hideReqs = requests.filter((r) => r.startsWith('/api/recompete'));
     expect(hideReqs).toEqual(['/api/recompete?naics=541512&months=24&limit=200&sort=value&order=desc']);
     expect(host.textContent).not.toContain('Immediate help desk renewal');
-    expect($('near-term-banner')?.textContent).toContain('14 ending within 3 months · Show all');
+    expect($('near-term-banner')?.textContent).toMatch(/14 award records ending within 3 months \(cards group awards by vehicle\) · Show all/);
   });
 
   it('still shows the toggle banner when all matches end within 3 months (0 later rows)', async () => {
     mockLaterRows = [];
     await renderPanel();
-    expect($('near-term-banner')?.textContent).toContain('14 ending within 3 months · Show all');
+    expect($('near-term-banner')?.textContent).toMatch(/14 award records ending within 3 months \(cards group awards by vehicle\) · Show all/);
   });
 
   it('unknown is never 0: null excluded_count renders "count unavailable" and "—", never 0', async () => {
@@ -155,6 +158,36 @@ describe('RecompetesPanel — 3-month near-term default & Show all toggle', () =
     expect(banner).toContain('Show all');
     expect(banner).not.toMatch(/14/);
     expect($('ending-soon-count')?.textContent).toBe('—');
+  });
+
+  it('after Show all, Ending Soon keeps the SERVER near-term count (never a page-derived 0)', async () => {
+    await renderPanel();
+    mockCapped = true; // the Show-all page is full of later, higher-value rows
+    await act(async () => { ($('near-term-toggle') as HTMLButtonElement).click(); });
+    await flush();
+    expect($('ending-soon-count')?.textContent).toBe('14');
+    expect(host.textContent).toContain('Within 3 months (all results; award records)');
+  });
+
+  it('View All Expiring Contracts sends monthsMin=0 and, with no server count and a capped page, shows "—" not a page count', async () => {
+    await renderPanel();
+    mockCapped = true;
+    requests.length = 0;
+    const btn = [...host.querySelectorAll('button')].find((b) => /View All Expiring Contracts/.test(b.textContent ?? '')) as HTMLButtonElement;
+    await act(async () => { btn.click(); });
+    await flush();
+    const reqs = requests.filter((r) => r.startsWith('/api/recompete'));
+    expect(reqs).toHaveLength(1);
+    expect(reqs[0]).toContain('monthsMin=0');
+    expect($('ending-soon-count')?.textContent).toBe('—');
+    expect(host.textContent).toContain('not all results are on this page');
+  });
+});
+
+describe('other /api/recompete callers keep every date (the 3-month default is the panel\'s only)', () => {
+  it('the free catalog teaser and the auth smoke check pass monthsMin=0 explicitly', () => {
+    expect(readFileSync(`${process.cwd()}/src/components/app/panels/CatalogTeaserFree.tsx`, 'utf8')).toMatch(/\/api\/recompete\?naics=\$\{encodeURIComponent\(naics\)\}&months=18&monthsMin=0&/);
+    expect(readFileSync(`${process.cwd()}/scripts/verify-auth-gates.mjs`, 'utf8')).toContain("/api/recompete?naics=541512&months=12&monthsMin=0'");
   });
 });
 

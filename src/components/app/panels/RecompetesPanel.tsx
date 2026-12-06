@@ -1,7 +1,7 @@
 'use client';
 
 import { reportedOffers } from '@/lib/opportunities/offers';
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { MapPin, Landmark, Building2, Flame, Zap, CalendarClock, type LucideIcon } from 'lucide-react';
 import type { AppTier } from '../UnifiedSidebar';
 import { CURRENT_END_LABEL, CURRENT_END_NOTE } from '@/lib/recompete/current-end-label';
@@ -296,6 +296,8 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
   // with an honest near-term count and a visible "Show all" toggle (monthsMin=0).
   const [includeNearTerm, setIncludeNearTerm] = useState(false);
   const [nearTermExcluded, setNearTermExcluded] = useState<number | null | undefined>(undefined);
+  // Set by the Show-all/Hide toggle: the SAME search re-runs, so the server's near-term count still applies to it.
+  const retainNearTermRef = useRef(false);
   const [nearTermMonths, setNearTermMonths] = useState(3);
   const [lastSubmitted, setLastSubmitted] = useState<{
     naics: string; months: string; competition: string;
@@ -516,9 +518,11 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
       if (data.near_term && typeof data.near_term === 'object') {
         setNearTermExcluded(typeof data.near_term.excluded_count === 'number' ? data.near_term.excluded_count : null);
         setNearTermMonths(typeof data.near_term.months === 'number' ? data.near_term.months : 3);
-      } else {
+      } else if (!retainNearTermRef.current) {
+        // A NEW search without a server near-term count (e.g. View all): nothing to carry over.
         setNearTermExcluded(undefined);
       }
+      retainNearTermRef.current = false;
 
       // Prefer the VEHICLE-grouped view (1 card per IDIQ, awardees listed) over
       // raw awardee rows, so a 196-winner vehicle isn't 196 duplicate cards
@@ -682,12 +686,15 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
     setMonthsFilter('all');
     setCompetitionFilter('');
     setUsingProfileDefaults(false);
-    searchContracts('', 'all', '', null);
+    // "View all" means ALL expiring contracts, including those ending within 3 months (monthsMin=0).
+    setIncludeNearTerm(true);
+    searchContracts('', 'all', '', null, undefined, true);
   };
 
   const toggleNearTerm = () => {
     const next = !includeNearTerm;
     setIncludeNearTerm(next);
+    retainNearTermRef.current = true; // same search: keep the server's near-term count
     const target = lastSubmitted ?? {
       naics: naicsFilter,
       months: monthsFilter,
@@ -797,6 +804,9 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
   }, [summary, myStatesOnly, visibleContracts]);
   // Client-side scope (my states / profile agencies or states) narrows the LIST in the browser; the server's near-term count is
   // over the request's filters only, so under that scope it is not the list's count and is never shown as one.
+  // The page holds every match only when the server's total is known, not capped, and fits on it: only then is a
+  // page-derived count a real count.
+  const pageHoldsAllMatches = !matchCapped && matchTotal !== null && matchTotal <= contracts.length;
   const nearTermScopeMismatch = myStatesOnly
     || (usingProfileDefaults && ((profileDefaults?.agencies.length ?? 0) > 0 || (profileDefaults?.states.length ?? 0) > 0));
 
@@ -879,9 +889,12 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
           </div>
           <div className="bg-ground border border-surface rounded-xl p-4">
             <div className="text-2xl font-bold text-red-400" data-testid="ending-soon-count">
-              {!includeNearTerm && nearTermExcluded !== undefined
+              {nearTermExcluded !== undefined
+                // The server's count for this search (also after Show all), in award records; never a page-derived 0.
                 ? (nearTermExcluded === null || nearTermScopeMismatch ? '—' : nearTermExcluded.toLocaleString())
-                : visibleSummary.urgentContracts}
+                : pageHoldsAllMatches
+                ? visibleSummary.urgentContracts
+                : '—'}
             </div>
             <div className="text-xs text-faint">Ending Soon</div>
             <div className="text-[11px] text-faint mt-1">
@@ -890,8 +903,16 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
                   ? `Within ${nearTermMonths} months (count unavailable)`
                   : nearTermScopeMismatch
                   ? `Within ${nearTermMonths} months (hidden; no count for this filter)`
-                  : `Within ${nearTermMonths} months (hidden by default)`)
-                : 'Within 90 days'}
+                  : `Within ${nearTermMonths} months (hidden by default; award records)`)
+                : includeNearTerm && nearTermExcluded !== undefined
+                ? (nearTermExcluded === null
+                  ? `Within ${nearTermMonths} months (count unavailable)`
+                  : nearTermScopeMismatch
+                  ? `Within ${nearTermMonths} months (no count for this filter)`
+                  : `Within ${nearTermMonths} months (all results; award records)`)
+                : pageHoldsAllMatches
+                ? 'Within 90 days'
+                : 'Within 90 days (not all results are on this page)'}
             </div>
           </div>
         </div>
@@ -1228,7 +1249,8 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
               // The list is narrowed in the browser (my states / profile agencies) but the server count is not: never
               // show a number for a different filter than the list. Say they are hidden; Show all reveals them.
               ? `Contracts ending within ${nearTermMonths} months are hidden (no count for this filter)`
-              : `${nearTermExcluded.toLocaleString()} ending within ${nearTermMonths} months`}
+              // Unit is AWARD RECORDS: the cards group awards by vehicle, so one IDIQ with many awardees is one card.
+              : `${nearTermExcluded.toLocaleString()} award record${nearTermExcluded === 1 ? '' : 's'} ending within ${nearTermMonths} months (cards group awards by vehicle)`}
             {' · '}
             <button
               type="button"
