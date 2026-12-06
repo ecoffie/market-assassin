@@ -199,10 +199,18 @@ export async function persistChatExchange(
       else if (typeof existing.message_count === 'number') nextCount = existing.message_count + 2;
     }
     if (nextCount != null) {
-      try {
-        await deps.updateSessionCount(params.sessionId, nextCount, params.nowIso);
-      } catch (err) {
-        console.error('[chat] session count update failed:', err instanceof Error ? err.message : String(err));
+      let lastErr: unknown = null;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          await deps.updateSessionCount(params.sessionId, nextCount, params.nowIso);
+          lastErr = null;
+          break;
+        } catch (err) {
+          lastErr = err;
+        }
+      }
+      if (lastErr) {
+        console.error('[chat] session count update failed after retries:', lastErr instanceof Error ? lastErr.message : String(lastErr));
       }
     }
   }

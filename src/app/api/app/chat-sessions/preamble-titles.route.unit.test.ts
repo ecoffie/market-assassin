@@ -26,6 +26,7 @@ function builder(table: string) {
   const q: Record<string, unknown> = {};
   q.select = () => q;
   q.eq = (k: string, v: unknown) => { f[k] = v; return q; };
+  q.or = () => q;
   q.in = (k: string, v: string[]) => { inIds = v; state.inCalls.push([table, k, v]); return q; };
   q.limit = () => q;
   q.order = () => q;

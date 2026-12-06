@@ -13,13 +13,15 @@ import { privateDocsKvKey } from '@/lib/chat/private-docs-marker';
 const ME = 'owner@example.com';
 const SID = '11111111-1111-4111-8111-111111111111';
 
-type InsertBehavior = 'fail' | 'hang';
+type InsertBehavior = 'fail' | 'hang' | 'ok';
 
 const state: {
   insertBehavior: InsertBehavior;
   kvShouldFail: boolean;
   kvSets: Array<{ key: string; value: unknown }>;
   sessionUpdates: Array<Record<string, unknown>>;
+  sessionRow: { id: string; user_email: string; message_count: number | null } | null;
+  updateErrorsRemaining: number;
   releaseHungInsert: (() => void) | null;
   insertStarted: (() => void) | null;
   pursuitDocsLoad: ((pipelineId: string) => Promise<unknown>) | null;
@@ -28,6 +30,8 @@ const state: {
   kvShouldFail: true,
   kvSets: [],
   sessionUpdates: [],
+  sessionRow: { id: SID, user_email: ME, message_count: 2 },
+  updateErrorsRemaining: 0,
   releaseHungInsert: null,
   insertStarted: null,
   pursuitDocsLoad: null,
@@ -142,19 +146,39 @@ function builder(table: string) {
   };
   q.maybeSingle = async () => {
     if (table === 'mindy_chat_sessions') {
-      return { data: { id: SID, user_email: ME, message_count: 2 }, error: null };
+      return { data: state.sessionRow, error: null };
     }
     return { data: null, error: null };
   };
   q.update = (payload: Record<string, unknown>) => ({
     eq: async () => {
-      if (table === 'mindy_chat_sessions') state.sessionUpdates.push(payload);
+      if (table === 'mindy_chat_sessions') {
+        state.sessionUpdates.push(payload);
+        if (state.updateErrorsRemaining > 0) {
+          state.updateErrorsRemaining -= 1;
+          return { error: { message: 'transient session update error' } };
+        }
+        if (state.sessionRow && typeof payload.message_count === 'number') {
+          state.sessionRow = { ...state.sessionRow, message_count: payload.message_count };
+        }
+      }
       return { error: null };
     },
   });
-  q.insert = async () => {
+  q.insert = async (payload?: Record<string, unknown>) => {
+    if (table === 'mindy_chat_sessions' && payload) {
+      state.sessionRow = {
+        id: String(payload.id ?? SID),
+        user_email: String(payload.user_email ?? ME),
+        message_count: typeof payload.message_count === 'number' ? payload.message_count : 0,
+      };
+      return { error: null };
+    }
     if (table === 'mindy_chat_messages') {
       state.insertStarted?.();
+      if (state.insertBehavior === 'ok') {
+        return { error: null };
+      }
       if (state.insertBehavior === 'hang') {
         await new Promise<void>((resolve) => {
           state.releaseHungInsert = resolve;
@@ -213,6 +237,8 @@ beforeEach(() => {
   state.kvShouldFail = true;
   state.kvSets = [];
   state.sessionUpdates = [];
+  state.sessionRow = { id: SID, user_email: ME, message_count: 2 };
+  state.updateErrorsRemaining = 0;
   state.releaseHungInsert = null;
   state.insertStarted = null;
   state.pursuitDocsLoad = null;
@@ -342,4 +368,18 @@ describe('POST /api/app/chat private-docs persistence & watchdog route regressio
     expect(errIdx).toBeGreaterThan(noticeIdx);
     expect(doneIdx).toBeGreaterThan(errIdx);
   }, 10_000);
+
+  it('updateSessionCount checks Supabase { error } and retries so a brand-new session does not stay hidden at message_count: 0', async () => {
+    state.insertBehavior = 'ok';
+    state.kvShouldFail = false;
+    state.sessionRow = null; // brand-new session starts at message_count: 0 on insert
+    state.updateErrorsRemaining = 1; // first Supabase .update() returns { error }
+
+    const { res, events } = await runSensitiveTurn();
+    expect(res.status).toBe(200);
+    expect(events.some((e) => e.type === 'done')).toBe(true);
+    // First update returned { error }; retry succeeded and moved message_count from 0 -> 2 so History lists it.
+    expect(state.sessionUpdates).toHaveLength(2);
+    expect(state.sessionRow?.message_count).toBe(2);
+  });
 });

@@ -167,10 +167,13 @@ async function listSessions(
   supabase: any,
   userEmail: string,
 ): Promise<{ sessions: SessionRow[] } | { error: string }> {
+  // #3111 / #2091: exclude explicit 0-message stub sessions in the DB query BEFORE .limit(LIST_LIMIT)
+  // so failed first-turn stubs never crowd out older valid conversations, while preserving NULL counts.
   const { data, error } = await supabase
     .from('mindy_chat_sessions')
     .select('id, title, message_count, updated_at, pinned_at')
     .eq('user_email', userEmail)
+    .or('message_count.is.null,message_count.neq.0')
     .order('pinned_at', { ascending: false, nullsFirst: false })
     .order('updated_at', { ascending: false })
     .limit(LIST_LIMIT);
@@ -181,6 +184,7 @@ async function listSessions(
       .from('mindy_chat_sessions')
       .select('id, title, message_count, updated_at')
       .eq('user_email', userEmail)
+      .or('message_count.is.null,message_count.neq.0')
       .order('updated_at', { ascending: false })
       .limit(LIST_LIMIT);
     if (legacyErr) return { error: legacyErr.message };

@@ -500,10 +500,11 @@ async function persistExchange(params: {
         return typeof count === 'number' ? count : null;
       },
       updateSessionCount: async (sid, messageCount, updatedAt) => {
-        await supabase
+        const { error } = await supabase
           .from('mindy_chat_sessions')
           .update({ message_count: messageCount, updated_at: updatedAt })
           .eq('id', sid);
+        if (error) throw new Error(error.message);
       },
       messagesTable: supabase.from('mindy_chat_messages'),
       onPrivateDocsMarkerLost: () => kv.set(privateDocsKvKey(params.sessionId), '1'),
