@@ -34,7 +34,7 @@ describe('lookup_govcon_rules', () => {
     expect(c).toMatchObject({ claim_id: 'KB-C7', kind: 'consortium', use: 'not_currently_confirmed' });
     expect(String(c.use_note)).toMatch(/^Not currently confirmed\. You may name this consortium, its sponsor and its site; do not say it is issuing calls now\./);
     expect(c.sources).toEqual([{ url: 'https://www.mtec-sc.org/', kind: 'consortium_primary' }]);
-    expect(r.coverage).toBe('1 matching register entry; 0 usable today.');
+    expect(r.coverage).toBe('1 matching register entry; 0 of those shown usable today.');
   });
   it('a rule past its recheck interval, or unverified, is not currently confirmed', async () => {
     const stale = await makeRulesLookupTool({ db: db([RULE()]), today: () => '2027-06-01' }).execute({ query: 'Rule of Two' });
@@ -178,6 +178,20 @@ describe('lookup_govcon_rules on the real register (Codex on #2683)', async () =
     expect(classifyBillingOutcome(empty)).toBe('nonbillable_system_failure');
     const invalid = await makeRulesLookupTool({ db: db(rows) }).execute({ query: '' });
     expect(classifyBillingOutcome(invalid)).toBe('nonbillable_invalid_input');
+  });
+
+  // Codex round 3 on #2683
+  it('the coverage count is the TRUE number of matches, with "showing 3" when truncated', async () => {
+    const many = [1, 2, 3, 4, 5].map((n) => RULE({ claim_id: `KB-${n}`, entry_no: n }));
+    const r = await makeRulesLookupTool({ db: db(many), today: () => '2015-11-28' }).execute({ query: 'Rule of Two' });
+    expect((r.claims as unknown[]).length).toBe(3);
+    expect(r.coverage).toBe('5 matching register entries; showing 3; 3 of those shown usable today.');
+  });
+  it('2808a (a part-D row with verified:false) travels unverified, never stated as current', async () => {
+    const c = await byId('2808a construction other transaction', 'KB-X1', RULES_KB_CHECKED_ON);
+    expect(c.use).toBe('not_currently_confirmed');
+    expect(c.claim).toBeUndefined();
+    expect(c.claim_unverified).toBeTruthy();
   });
 });
 

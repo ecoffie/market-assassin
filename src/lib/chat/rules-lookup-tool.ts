@@ -159,7 +159,9 @@ export function makeRulesLookupTool(deps: Partial<RulesLookupDeps> = {}) {
       if (!read.ok || read.rows.length === 0) {
         return { ok: false, status: 'unavailable', error: 'register_unavailable', message: REGISTER_UNAVAILABLE, _meta: { ...OUTAGE_META } };
       }
-      const found = { claims: rankRuleClaims(query, read.rows, 12).filter((r) => !isConsortiumRow(r) || consortiumMatches(query, r)).slice(0, 3) };
+      // The TRUE number of matching entries is counted before truncation; only the first three are sent (Codex on #2683).
+      const matching = rankRuleClaims(query, read.rows, read.rows.length).filter((r) => !isConsortiumRow(r) || consortiumMatches(query, r));
+      const found = { claims: matching.slice(0, 3) };
       if (!found.claims.length) {
         return { ok: true, status: 'none_found', claims: [], message: 'No entry in Mindy\'s rules register matches. That is not proof no rule applies; say the register has no entry for it.' };
       }
@@ -170,14 +172,16 @@ export function makeRulesLookupTool(deps: Partial<RulesLookupDeps> = {}) {
         // a rule (VA Veterans First: "VA's own dollar limits were not checked") keeps the rule usable, as rules-kb
         // designs it, but never plain as_written: the caveats travel and the caveated detail is never stated as fact
         // (Codex on #2683, both rounds). A consortium row with verified:false is never confirmed.
-        const state = isConsortiumRow(r) && r.verified === false ? 'unverified' : (c?.state ?? 'unknown_claim');
+        // Part D rows (consortia, 2808a) are verified as a WHOLE claim: verified:false means the headline itself is
+        // unverified, so it never travels as current (Codex on #2683: 2808a). Field-level caveats exist only in A-C.
+        const state = r.part === 'D' && r.verified === false ? 'unverified' : (c?.state ?? 'unknown_claim');
         const use: Use = state !== 'ok' ? 'not_currently_confirmed' : (r.verified === false || r.caveats?.length ? 'as_written_with_caveats' : 'as_written');
         return shape(r, use, state === 'stale' ? 'due for re-verification' : state.replace('_', ' '));
       });
       return {
         ok: true,
         status: 'found',
-        coverage: `${claims.length} matching register entr${claims.length === 1 ? 'y' : 'ies'}; ${claims.filter((c) => c.use !== 'not_currently_confirmed').length} usable today.`,
+        coverage: `${matching.length} matching register entr${matching.length === 1 ? 'y' : 'ies'}${matching.length > claims.length ? `; showing ${claims.length}` : ''}; ${claims.filter((c) => c.use !== 'not_currently_confirmed').length} of those shown usable today.`,
         claims,
       };
     },
