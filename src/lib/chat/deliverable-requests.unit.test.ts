@@ -27,6 +27,15 @@ describe('deliverable requests (Agent 4 S3: "offer, then nothing")', () => {
       'export this to excel',
     ]) expect(detectDeliverableRequest(t), t).toBeNull();
   });
+  it('the noun must be the OBJECT of the verb (Codex pre-check): a date "for the acquisition plan" is not a plan', () => {
+    expect(detectDeliverableRequest("Give me the due date for the agency's acquisition plan")).toBeNull();
+    expect(detectDeliverableRequest('I need the contact for the DLA small business report')).toBeNull();
+    expect(detectDeliverableRequest('Send me the link about the strategy as a PDF')).toBeNull();
+  });
+  it('a FORMAT as the object is a file request (Codex pre-check): "Make me a PDF of the answer above"', () => {
+    expect(detectDeliverableRequest('Make me a PDF of the answer above')).toMatchObject({ wantsFile: true, format: 'PDF' });
+    expect(detectDeliverableRequest('Can you create a Word doc with those contacts?')).toMatchObject({ wantsFile: true, format: 'WORD' });
+  });
   it('questions ABOUT a deliverable and ordinary questions are not requests', () => {
     expect(detectDeliverableRequest('What is a 90-day plan?')).toBeNull();
     expect(detectDeliverableRequest('Who are the top buyers in Texas?')).toBeNull();

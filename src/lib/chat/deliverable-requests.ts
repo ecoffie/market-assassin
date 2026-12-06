@@ -28,6 +28,18 @@ const FORMAT_WORD = '(pdf|docx?|word(?:\\s+doc(?:ument)?)?|excel|xlsx|spreadshee
 const FORMAT = new RegExp(`\\b(?:as|in|to|into)\\s+(?:an?\\s+)?${FORMAT_WORD}\\b|\\b(?:a|an)\\s+${FORMAT_WORD}(?:\\s+(?:file|version|copy))?\\b`, 'i');
 const CONCEPT_QUESTION = /^\s*(?:what|why|how)\s+(?:is|are|does|do|should)\s+(?:a|an|the)?\s*(?:\d{2,3}[\s-]?day\s+)?(?:plan|roadmap|report|checklist|capability\s+statement|strategy)\b/i;
 const DAY_PLAN = /\b(\d{2,3})[\s-]?day\s+(?:action\s+)?(?:plan|road\s*map|timeline)\b/i;
+// The noun must be the verb's OBJECT: at most 4 words after the verb (plus an optional me/us), none of them a
+// preposition that hangs the noun off something else. "Give me the due date for the agency's acquisition plan"
+// asks for a date, not a plan (Codex pre-check on #2114).
+const OBJECT_GAP = "(?:\\s+(?:me|us))?(?:\\s+(?!(?:for|of|about|on|with|from|in|at|by)\\b)[\\w'’-]+){0,4}?\\s+";
+const PRODUCE_SRC = PRODUCE.source;
+const STRONG_SRC = '(?:plan|roadmap|road\\s*map|report|checklist|one[\\s-]?pager|memo|capability\\s+statement|playbook)';
+const WEAK_SRC = '(?:summary|schedule|strategy|brief|timeline)';
+const STRONG_OBJECT = new RegExp(`${PRODUCE_SRC}${OBJECT_GAP}${STRONG_SRC}\\b`, 'i');
+const WEAK_OBJECT = new RegExp(`${PRODUCE_SRC}${OBJECT_GAP}${WEAK_SRC}\\b`, 'i');
+const EXPORT_OBJECT = new RegExp(`\\bexport${OBJECT_GAP}(?:${STRONG_SRC}|${WEAK_SRC})\\b`, 'i');
+// The format itself as the object: "Make me a PDF of the answer above" asks for content as a file.
+const FORMAT_OBJECT = new RegExp(`${PRODUCE_SRC}(?:\\s+(?:me|us))?\\s+(?:a|an)\\s+${FORMAT_WORD}\\b`, 'i');
 
 export type DeliverableRequest = { wantsFile: boolean; format: string | null; dayPlan: number | null };
 
@@ -40,9 +52,11 @@ export function detectDeliverableRequest(text: string): DeliverableRequest | nul
   const fm = t.match(FORMAT);
   // "export" is a production verb ONLY with an explicit format ("Export this plan to Word"); bare "export"
   // ("export control", "export-controlled items") never is.
-  if (!PRODUCE.test(t) && !(/\bexport\b/i.test(t) && fm)) return null;
-  const strong = STRONG_NOUN.test(t) || !!dayPlanMatch;
-  const weak = WEAK_NOUN.test(t) && (!!fm || !!dayPlanMatch);
+  const exportFile = /\bexport\b/i.test(t) && !!fm;
+  if (!PRODUCE.test(t) && !exportFile) return null;
+  const formatObject = FORMAT_OBJECT.test(t);
+  const strong = STRONG_OBJECT.test(t) || (exportFile && EXPORT_OBJECT.test(t) && STRONG_NOUN.test(t)) || (!!dayPlanMatch && PRODUCE.test(t)) || formatObject;
+  const weak = (WEAK_OBJECT.test(t) || (exportFile && EXPORT_OBJECT.test(t) && WEAK_NOUN.test(t))) && (!!fm || !!dayPlanMatch);
   if (!strong && !weak) return null;
   const word = fm ? (fm[1] ?? fm[2] ?? '') : '';
   const format = fm ? (/^word/i.test(word) ? 'WORD' : word.toUpperCase().replace(/\s+/g, ' ')) : null;
