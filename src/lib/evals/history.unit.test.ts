@@ -205,3 +205,13 @@ describe('pre-check @ 846cc97f: partial pricing is unmeasured; judge only as a m
     expect(s.cost.unmeasured).toBe(1);
   });
 });
+
+describe('pre-check @ f8fc9a3f: a step without usage makes the turn unmeasured', () => {
+  it('a priced planner + an answer step with no usage → unpriced_steps 1 → unmeasured', async () => {
+    const { turnUsage } = await import('../chat/eval/eval-run');
+    const { isUnmeasuredUsage } = await import('./history');
+    const u = turnUsage([{ planner: { model: 'gpt-4o', usage: { prompt_tokens: 100, completion_tokens: 10 } }, answer: { model: 'gpt-4o' } }]);
+    expect(u.unpriced_steps).toBe(1);
+    expect(isUnmeasuredUsage(u)).toBe(true);
+  });
+});

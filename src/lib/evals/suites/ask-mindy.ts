@@ -175,7 +175,7 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
           row = await judgeRow(row, p, { answer: t.answer, evidence: t.evidence }, {
             model: judgeModel, answeringModel: u.answer_model,
             // An unpriced judge call (tokens but $0) is unmeasured, never $0.
-            onUsage: (model, usage) => { const n = normalizeUsage(usage); const c = n ? costOf(model, n) : null; ctx.addSpend(n && c !== null && (c > 0 || (n.prompt_tokens || 0) + (n.completion_tokens || 0) === 0) ? c : null); },
+            onUsage: (model, usage) => { const n = normalizeUsage(usage); const c = n ? costOf(model, n) : null; ctx.addSpend(n && c !== null && c > 0 ? c : null); }, // empty, zero-token or unpriced judge usage = unmeasured
           }, root);
           if (row.error) return { ...m, pass: null, axes, failures: [], error: row.error };
           axes.judge = !row.grade?.blocks_release;
