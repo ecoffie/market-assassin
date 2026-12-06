@@ -51,6 +51,11 @@ describe('routes fail closed (503) before any work when TWO_FACTOR_SECRET is mis
     ['change-email confirm', '@/app/api/app/change-email/confirm/route', 'POST'],
     ['linked-emails request', '@/app/api/app/linked-emails/route', 'POST'],
     ['linked-emails confirm', '@/app/api/app/linked-emails/route', 'PUT'],
+    ['password sign-in (mi-login)', '@/app/api/auth/mi-login/route', 'POST'],
+    ['session mint (mi-session)', '@/app/api/auth/mi-session/route', 'POST'],
+    ['session mint (mindy-session)', '@/app/api/auth/mindy-session/route', 'POST'],
+    ['session refresh', '@/app/api/auth/refresh-mi-session/route', 'POST'],
+    ['access-link consume', '@/app/api/access-links/consume/route', 'POST'],
   ];
   for (const [name, mod, method] of cases) {
     it(`${name}: 503 even with ADMIN_PASSWORD and the service-role key set`, async () => {
