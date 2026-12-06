@@ -1,6 +1,6 @@
 {
   "about": "Grandfathered `?? 0` / `|| 0` on counts/amounts read from a DB or API (scripts/audit-unknown-zero.mjs). Match = file + whitespace-normalised line text. RATCHET: `count` may only go down; a stale entry fails the gate. Fixing a site: run --prune.",
-  "count": 561,
+  "count": 528,
   "entries": [
     {
       "file": "src/lib/access-codes.ts",
@@ -10,11 +10,6 @@
     {
       "file": "src/lib/access-codes.ts",
       "pattern": "const currentUsage = usage?.reportCount || 0;",
-      "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
-    },
-    {
-      "file": "src/lib/admin/member-grants.ts",
-      "pattern": "return count || 0;",
       "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
     },
     {
@@ -143,16 +138,6 @@
       "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
     },
     {
-      "file": "src/lib/analytics/sb-participation-benchmark.ts",
-      "pattern": "const fleetActive = activeRes.count ?? 0;",
-      "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
-    },
-    {
-      "file": "src/lib/analytics/sb-participation-benchmark.ts",
-      "pattern": "const fleetWithSetAside = saRes.count ?? 0;",
-      "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
-    },
-    {
       "file": "src/lib/app/auto-setup.ts",
       "pattern": "if (!prev || (a.setAsideSpending || 0) > (prev.setAsideSpending || 0)) byKey.set(key, a);",
       "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
@@ -235,26 +220,6 @@
     {
       "file": "src/lib/awards-refresh.ts",
       "pattern": "return { recipients: recipients.count ?? 0, pages: pages.count ?? 0 };",
-      "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
-    },
-    {
-      "file": "src/lib/awards-serving.ts",
-      "pattern": "contracts: data.contract_count ?? 0,",
-      "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
-    },
-    {
-      "file": "src/lib/awards-serving.ts",
-      "pattern": "displayedActions: data.displayed_action_count ?? 0,",
-      "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
-    },
-    {
-      "file": "src/lib/awards-serving.ts",
-      "pattern": "totalActions: data.total_action_count ?? 0,",
-      "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
-    },
-    {
-      "file": "src/lib/awards-serving.ts",
-      "pattern": "displayedObligated: Number(data.displayed_obligated ?? 0),",
       "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
     },
     {
@@ -574,22 +539,12 @@
     },
     {
       "file": "src/lib/chat/record-render.ts",
-      "pattern": "String(num(o.award_count) ?? 0),",
-      "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
-    },
-    {
-      "file": "src/lib/chat/record-render.ts",
       "pattern": "const n = num(pop.n) ?? 0;",
       "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
     },
     {
       "file": "src/lib/chat/record-render.ts",
       "pattern": "const shownBuckets = buckets.filter((b) => (num(b.obligated) ?? 0) !== 0 || (num(b.award_count) ?? 0) > 0);",
-      "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
-    },
-    {
-      "file": "src/lib/chat/record-render.ts",
-      "pattern": "lines.push(...mdTable(['Vehicle', 'Obligations', 'Share', 'Awards'], shownBuckets.map((b, i) => [str(b.label), bCol[i], bPct[i], String(num(b.award_count) ?? 0)])));",
       "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
     },
     {
@@ -708,21 +663,6 @@
       "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
     },
     {
-      "file": "src/lib/dashboard/todays-lens.ts",
-      "pattern": "strands.push({ key: s.key, label: s.label, icon: s.icon, count: count ?? 0 });",
-      "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
-    },
-    {
-      "file": "src/lib/dashboard/todays-lens.ts",
-      "pattern": "const grounded = (totalOpen ?? 0) > 0;",
-      "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
-    },
-    {
-      "file": "src/lib/dashboard/todays-lens.ts",
-      "pattern": "totalOpen: totalOpen ?? 0,",
-      "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
-    },
-    {
       "file": "src/lib/data-invariants/registry.ts",
       "pattern": "(r) => r.alerts_enabled === true && Number(r.total_alerts_sent ?? 0) > 0,",
       "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
@@ -818,31 +758,6 @@
       "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
     },
     {
-      "file": "src/lib/gov-buyer/market-research.ts",
-      "pattern": "totalObligated: act?.totalObligated ?? 0,",
-      "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
-    },
-    {
-      "file": "src/lib/gov-buyer/market-research.ts",
-      "pattern": "awardCount: act?.awardCount ?? 0,",
-      "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
-    },
-    {
-      "file": "src/lib/gov-buyer/market-research.ts",
-      "pattern": "distinctAgencyCount: act?.distinctAgencyCount ?? 0,",
-      "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
-    },
-    {
-      "file": "src/lib/gov-contacts/refresh-dodaac-directory.ts",
-      "pattern": "award_count: Number(r.award_count || 0),",
-      "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
-    },
-    {
-      "file": "src/lib/gov-contacts/refresh-dodaac-directory.ts",
-      "pattern": "total_obligated: Number(r.total_obligated || 0),",
-      "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
-    },
-    {
       "file": "src/lib/intelligence/guardrails.ts",
       "pattern": "activeWarnings: count || 0,",
       "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
@@ -925,11 +840,6 @@
     {
       "file": "src/lib/mindy/founders-seats.ts",
       "pattern": "if (!(x.status === 'succeeded' && x.paid && !x.refunded && (x.amount_refunded || 0) === 0 && x.livemode !== false)) continue;",
-      "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
-    },
-    {
-      "file": "src/lib/mindy/linked-emails.ts",
-      "pattern": "if ((count ?? 0) >= MAX_LINKED_EMAILS) return { ok: false, reason: 'limit' };",
       "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
     },
     {
@@ -1180,16 +1090,6 @@
     {
       "file": "src/lib/usaspending/annual-obligations.ts",
       "pattern": "if (Number.isFinite(fy)) byFy.set(fy, (byFy.get(fy) ?? 0) + (r.aggregated_amount ?? 0));",
-      "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
-    },
-    {
-      "file": "src/lib/usaspending/award-detail.ts",
-      "pattern": "const obligated = Number(d.total_obligation || 0);",
-      "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
-    },
-    {
-      "file": "src/lib/usaspending/award-detail.ts",
-      "pattern": "currentValue: Number(d.total_obligation || 0),",
       "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
     },
     {
@@ -1984,26 +1884,6 @@
     },
     {
       "file": "src/app/api/app/target-market-research/route.ts",
-      "pattern": "if (k) categoryTotalByKey[k] = Math.max(categoryTotalByKey[k] || 0, r.amount || 0);",
-      "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
-    },
-    {
-      "file": "src/app/api/app/target-market-research/route.ts",
-      "pattern": "if (r.name && (r.amount || 0) > 0) subagencyCategoryTotals.push({ name: r.name, amount: r.amount });",
-      "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
-    },
-    {
-      "file": "src/app/api/app/target-market-research/route.ts",
-      "pattern": "authoritativeMarketTotal = catResults.reduce((s, r) => s + (r.amount || 0), 0);",
-      "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
-    },
-    {
-      "file": "src/app/api/app/target-market-research/route.ts",
-      "pattern": "if (k) target[k] = Math.max(target[k] || 0, r.amount || 0);",
-      "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
-    },
-    {
-      "file": "src/app/api/app/target-market-research/route.ts",
       "pattern": "if (key) totalSpendingByOffice[key] = t.setAsideSpending || 0;",
       "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
     },
@@ -2015,11 +1895,6 @@
     {
       "file": "src/app/api/app/target-market-research/route.ts",
       "pattern": "stats.nonSb = Number(row.dollars || 0);",
-      "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
-    },
-    {
-      "file": "src/app/api/app/target-market-research/route.ts",
-      "pattern": ".sort((p1, p2) => (p2.totalContractValue || 0) - (p1.totalContractValue || 0))",
       "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
     },
     {
@@ -2039,11 +1914,6 @@
     },
     {
       "file": "src/app/api/app/target-market-research/route.ts",
-      "pattern": "const setAsideFallback = isSpecificSetAside ? 0 : (a.setAsideSpending || 0);",
-      "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
-    },
-    {
-      "file": "src/app/api/app/target-market-research/route.ts",
       "pattern": "contractCount: a.contractCount || 0,",
       "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
     },
@@ -2055,11 +1925,6 @@
     {
       "file": "src/app/api/app/target-market-research/route.ts",
       "pattern": "satContractCount: a.satContractCount || 0,",
-      "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
-    },
-    {
-      "file": "src/app/api/app/target-market-research/route.ts",
-      "pattern": "metric_top_spending: keywordGrounded ? accurateTotal : (a.setAsideSpending || 0),",
       "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
     },
     {
@@ -2085,11 +1950,6 @@
     {
       "file": "src/app/api/app/target-market-research/route.ts",
       "pattern": "const rawRelevantSpending = authoritativeMarketTotal || noSetAsideMarketTotal || 0;",
-      "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
-    },
-    {
-      "file": "src/app/api/app/triage/route.ts",
-      "pattern": "set_aside_spending: Number(payload.set_aside_spending || 0),",
       "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
     },
     {
@@ -2729,16 +2589,6 @@
     },
     {
       "file": "src/mcp/tools/contractor-award-history.ts",
-      "pattern": "const awardCount = history?.summary?.awardCount ?? 0;",
-      "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
-    },
-    {
-      "file": "src/mcp/tools/contractor-award-history.ts",
-      "pattern": "total_obligations: history?.summary?.totalObligations ?? 0,",
-      "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
-    },
-    {
-      "file": "src/mcp/tools/contractor-award-history.ts",
       "pattern": "(via.history?.summary?.awardCount ?? 0) > 0;",
       "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
     },
@@ -2758,18 +2608,8 @@
       "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
     },
     {
-      "file": "src/mcp/tools/contractor-award-history.ts",
-      "pattern": "total_obligations: history?.summary?.totalObligations ?? 0,",
-      "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
-    },
-    {
       "file": "src/mcp/tools/expiring-contracts.ts",
       "pattern": "const value = (r: (typeof rows)[number]) => Number(r.total_obligation ?? r.potential_total_value ?? 0) || 0;",
-      "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
-    },
-    {
-      "file": "src/mcp/tools/idv-contracts.ts",
-      "pattern": "awardAmount: r.potential_total_value ?? 0,",
       "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
     },
     {
@@ -2790,11 +2630,6 @@
     {
       "file": "src/mcp/tools/market-report.ts",
       "pattern": ".then((rows) => rows.reduce((sum, r) => sum + (Number(r.amount) || 0), 0)),",
-      "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
-    },
-    {
-      "file": "src/mcp/tools/sblo-contact.ts",
-      "pattern": "? `${c!.company} is a real federal prime — ${usd(c!.total_contract_value)} across ${c!.distinct_agency_count ?? 0} agencies (${c!.contract_count ?? 0} awards, live from USASpending)`",
       "reason": "grandfathered 2026-11-29 when the gate shipped: pre-existing debt, not yet reviewed (tasks/silent-failure-followups-2026-07-16.md). Fix by keeping null = unknown, then delete this entry."
     },
     {

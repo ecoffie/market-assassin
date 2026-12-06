@@ -19,11 +19,11 @@ describe('setup guide trial link', () => {
     ]);
   });
 
-  it('renders getmindy.ai/pricing as a clickable link to /pricing in both trial steps', () => {
+  it('renders getmindy.ai/pricing as a clickable link to /pricing in both trial steps and up top', () => {
     const html = renderToStaticMarkup(<McpSetupPage />);
     const links = html.match(/<a [^>]*href="\/pricing"[^>]*>getmindy\.ai\/pricing<\/a>/g) ?? [];
-    // Claude step 5 and ChatGPT step 4.
-    expect(links).toHaveLength(2);
+    // "Before you start", Claude step 5 and ChatGPT step 4.
+    expect(links).toHaveLength(3);
     // No raw markup leaks into the visible copy.
     expect(html).not.toContain('](/pricing)');
     expect(html).not.toContain('[getmindy.ai/pricing]');

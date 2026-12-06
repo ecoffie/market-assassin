@@ -85,6 +85,23 @@ describe('get_award_detail — the tool result and its billing', () => {
     expect(out._meta).toMatchObject({ grounded: true, degraded: false });
     expect(out.award?.recipientName).toBe('CITADEL FEDERAL SOLUTIONS LLC');
   });
+  it('with AI hints on, a masked recipient is never named as the holder', async () => {
+    vi.stubEnv('MCP_ENABLE_AI_HINT', 'true');
+    try {
+      const placeholder = 'MISCELLANEOUS FOREIGN AWARDEES';
+      const { out } = await runTool([hit, json(200, {
+        piid: PIID,
+        recipient: { recipient_name: placeholder },
+        period_of_performance: { end_date: '2027-08-31' },
+      })]);
+      expect(out.award).toMatchObject({ recipientName: placeholder, recipientMasked: true });
+      expect(out._ai_hint?.summary).toContain('actual holder is unknown');
+      expect(out._ai_hint?.summary).not.toContain(placeholder);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('a confirmed miss is still a billable no_result (the tool did the research)', async () => {
     const { out } = await runTool(() => empty);
     expect(out._meta).toMatchObject({ grounded: false, degraded: false });

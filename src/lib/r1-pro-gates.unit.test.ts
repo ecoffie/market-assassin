@@ -192,7 +192,7 @@ describe('the four in-app clients send the Mindy session to these gates', () => 
       for (const c of calls) expect(c).toMatch(pattern);
     });
   }
-  it('a typed or legacy address is never passed to getMIApiHeaders on these pages (it would purge another account\'s session)', () => {
+  it('a typed or legacy address is never passed to getMIApiHeaders on these pages (the request would go out without the session token)', () => {
     for (const f of ['src/app/market-intelligence/page.tsx', 'src/app/federal-market-assassin/page.tsx']) {
       const src = readFileSync(f, 'utf8');
       expect(src).not.toMatch(/getMIApiHeaders\((email|userEmail)\b/);

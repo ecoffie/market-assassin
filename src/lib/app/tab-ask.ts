@@ -114,7 +114,7 @@ function removePhrase(padded: string, phrase: string): { hit: boolean; rest: str
 }
 
 function conceptWords(c: Concept, into: Set<string>): void {
-  for (const s of [c.label, ...c.forms, ...c.aliases]) for (const w of fold(s).split(' ')) if (w) into.add(w);
+  for (const s of [c.label, ...c.forms, ...(c.guarded?.forms || []), ...c.aliases]) for (const w of fold(s).split(' ')) if (w) into.add(w);
   for (const a of c.acronyms || []) into.add(a.toLowerCase());
   for (const cc of c.cooccur || []) conceptWords(cc, into);
 }

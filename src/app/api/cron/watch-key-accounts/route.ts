@@ -11,7 +11,7 @@
  * shortly after the daily alert batch — and alerts ONLY when something is
  * wrong. Silence means healthy.
  *
- * Written 2026-08-04 after marketresearch@xcelligen.com (Xcelligen — most
+ * Written 2026-08-04 after <customer email> (Xcelligen — most
  * active user, actively sending feedback) reported that alert opportunities
  * didn't appear in Today's Intel. Root cause was a matching mismatch
  * (mi-dashboard read NAICS only; daily-alerts reads NAICS + PSC + keywords),

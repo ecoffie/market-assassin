@@ -335,10 +335,15 @@ export function noticedescRetrievalLimitation(result: NoticedescFetchResult): st
 
 /**
  * Was a failed description fetch a GENUINE "no description" or a transient failure? (2026-11-29)
- * Only a not-found (404/410) proves the notice has no body: stamp it empty. Anything else (timeout, network error, 5xx,
+ * A permanent client error (404/410, and any other 4xx except 401/403/408/429) means retrying cannot help: stamp it empty. Anything else (timeout, network error, 5xx,
  * a hang) is UNKNOWN: the row must be left for a retry, never stamped "checked, empty" (unknown is never empty).
  * Key problems (401/403/429) are handled by the caller before this.
  */
 export function classifyDescriptionFailure(message: string): 'not_found' | 'transient' {
-  return /\bnoticedesc\s*(404|410)\b/i.test(String(message)) ? 'not_found' : 'transient';
+  // A client error other than auth/throttle/timeout (400, 404, 410, 422, …) will not change on retry: treat it as
+  // permanent, or a bad link is re-fetched every run forever and burns SAM quota (Reviewer B on #2769). 401/403/429 are
+  // key problems handled by the caller; 408 is a timeout.
+  const m = /\bnoticedesc\s*(4\d\d)\b/i.exec(String(message));
+  if (m && !['401', '403', '408', '429'].includes(m[1])) return 'not_found';
+  return 'transient';
 }

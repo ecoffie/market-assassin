@@ -141,10 +141,8 @@ async function generateWithAnthropic(
     userEmail: null,
     provider: 'claude',
     model,
-    usage: {
-      prompt_tokens: data.usage?.input_tokens,
-      completion_tokens: data.usage?.output_tokens,
-    },
+    // Raw Anthropic usage: recordLlmUsage normalizes it (input_tokens excludes cache reads/writes).
+    usage: data.usage,
   });
 
   return text;

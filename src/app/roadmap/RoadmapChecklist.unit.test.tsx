@@ -33,6 +33,31 @@ describe('/roadmap course links follow the shared COURSE_LIVE flag', () => {
   });
 });
 
+describe('/roadmap fits a 390px phone (no sideways scroll)', () => {
+  // On getmindy.ai at 390px the body grid track took min-content from the non-wrapping
+  // "(coming soon)" call to action plus .rd-learn padding: 376.6px inside a 342px box,
+  // so checkboxes and the "0/6" counts ran past the right edge (scrollWidth 401).
+  function css(html: string): string {
+    return html.match(/<style>([\s\S]*?)<\/style>/)?.[1] ?? '';
+  }
+
+  it('the body grid track can shrink below its content width', async () => {
+    const style = css(await renderRoadmap(false));
+    const rule = style.match(/\.rd-body \.rd-in\{([^}]*)\}/)?.[1] ?? '';
+    expect(rule).toContain('display:grid');
+    expect(rule).toContain('grid-template-columns:minmax(0,1fr)');
+  });
+
+  it('the per-phase course call to action may wrap on phones, live or not', async () => {
+    for (const live of [false, true]) {
+      const html = await renderRoadmap(live);
+      expect(html).toContain('class="rd-learn"');
+      const phone = css(html).match(/@media \(max-width:480px\)\{([^}]*\})\}/)?.[1] ?? '';
+      expect(phone).toMatch(/\.rd-learn a,\.rd-learn \.rd-soon\{white-space:normal\}/);
+    }
+  });
+});
+
 describe('/course layout reads the same flag', () => {
   it('shows the placeholder while the course is not live', async () => {
     flag.live = false;
