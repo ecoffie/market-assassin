@@ -74,9 +74,9 @@ function nameFromEmail(email: string): string | null {
  * Is this address the one the customer must ACT on for this buy?
  *
  * Measured on 36C24226Q0857: ranking by stated role put Karmazyn and McIntosh
- * (both literally labelled "Contracting Officer") above Michael Spivack — but
+ * (both literally labelled "Contracting Officer") above the named CO — but
  * they appear only inside a past-performance questionnaire TEMPLATE dated
- * January 2024, a stale attachment carried along with the package. Spivack is
+ * January 2024, a stale attachment carried along with the package. the named CO is
  * the person quotes and questions actually go to:
  *   "all questions ... must be submitted in writing to Jane.Doe@agency.example"
  *   "Quotes shall be emailed to Jane Doe at Jane.Doe@agency.example"
@@ -153,7 +153,7 @@ export function extractPackageNamedContacts(packageText: string, limit = 5): Pac
   }
 
   // Rank by HOW OFTEN the package routes submissions to the address, not by the
-  // job title printed nearest it. Measured on 36C24226Q0857: Spivack is routed
+  // job title printed nearest it. Measured on 36C24226Q0857: the named CO is routed
   // TWICE ("all questions must be submitted in writing to…", "Quotes shall be
   // emailed to…") and carries no adjacent title, while McIntosh is routed once
   // inside a January-2024 questionnaire template and IS labelled "Contracting

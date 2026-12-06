@@ -40,7 +40,7 @@ describe('POTETO CONTACT: the solicitation-named contact outranks the directory'
   });
 
   it('a STALE template contact labelled "Contracting Officer" does not outrank them', () => {
-    // THE EXACT REGRESSION. Spivack carries NO adjacent title (so roleRank=9)
+    // THE EXACT REGRESSION. the named CO carries NO adjacent title (so roleRank=9)
     // while McIntosh is literally labelled "Contracting Officer" (roleRank=0).
     // Under title-first ranking McIntosh wins; only submission-routing count
     // puts the real contact first. Asserting index 0 is what makes this bind.
@@ -52,7 +52,7 @@ describe('POTETO CONTACT: the solicitation-named contact outranks the directory'
     // The stale one carries the authoritative-looking title, which is exactly
     // why title-first ranking chose it.
     expect(got[stale].contact_title).toBe('Contracting Officer');
-    // Spivack wins on ROUTING, not on title.
+    // the named CO wins on ROUTING, not on title.
     expect(got[spiv].submission_mentions).toBeGreaterThan(got[stale].submission_mentions);
   });
 
