@@ -81,41 +81,53 @@ export function loiFieldsHaveContent(f: LoiFields | null | undefined): boolean {
  * (Codex review of #2774). Any field that names a `.example` address — or the prompt's placeholder mailboxes on any
  * domain — is treated as not found.
  */
-// An email address token. A placeholder is decided on the WHOLE address: the domain is the reserved `.example` TLD,
-// or the local part IS exactly one of the prompt's placeholder mailboxes (so "base-contracting.officer@agency.gov",
-// a real mailbox, is kept; Codex on #3067).
-const ADDRESS = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*/g;
-const PLACEHOLDER_LOCAL = /^(?:contracting\.officer|contract\.specialist)$/i;
-const EXAMPLE_DOMAIN = /(?:^|\.)example$/i;
+// An email address token, tokenised on the FULL RFC 5322 local part (atext + dots), so a quote/apostrophe is part of the
+// local part ("team'contracting.officer@agency.gov" is one address, never a match after the apostrophe; Codex on #3070).
+const ATEXT = "A-Za-z0-9!#$%&'*+/=?^_`{|}~.-";
+const ADDRESS_SRC = `(?<![${ATEXT}])[${ATEXT}]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*`;
+const ADDRESS = new RegExp(ADDRESS_SRC, 'g');
+
+// A placeholder is decided by the DOMAIN alone: the reserved `.example` TLD, or example.com / example.net / example.org
+// (RFC 2606) and their subdomains. A placeholder-looking mailbox on a real domain ("contracting.officer@navy.mil") is a
+// real address and is kept (Reviewer A on #3070).
+const RESERVED_DOMAIN = /(?:^|\.)(?:example|example\.com|example\.net|example\.org)$/i;
 
 function isPlaceholderAddress(address: string): boolean {
   const at = address.lastIndexOf('@');
   if (at < 1) return false;
-  return PLACEHOLDER_LOCAL.test(address.slice(0, at)) || EXAMPLE_DOMAIN.test(address.slice(at + 1));
+  return RESERVED_DOMAIN.test(address.slice(at + 1));
 }
 
 export function isPlaceholderRecipient(value: string): boolean {
   return (value.match(ADDRESS) ?? []).some(isPlaceholderAddress);
 }
 
-const CONNECTOR = String.raw`(?:&|,|;|/|\band\b|\bor\b)`;
+// Glue that belongs to ONE address: its own label/scheme before it, and one connector next to it.
+const LABEL = String.raw`(?:\be-?mail(?:\s+to)?\s*:\s*)?(?:mailto:)?`;
+const CONNECTOR = String.raw`\s*(?:&|,|;|\band\b|\bor\b)\s*`;
 
 /**
- * Removes ONLY the placeholder addresses from a string (with an "Email:" label that introduced one), keeping the rest:
- * "Email: contracting.officer@agency.example & PIEE" → "PIEE". Returns null when nothing meaningful is left.
+ * Removes ONLY each placeholder address token (with its own "Email:"/"mailto:" prefix and one adjacent connector).
+ * Everything else stays byte-identical, so a portal URL in the same field survives untouched:
+ * "Email: contracting.officer@agency.example & https://piee.eb.mil/" → "https://piee.eb.mil/" (Codex on #3070).
+ * Returns null when nothing meaningful is left (a bare "mailto:" or "Email:" is blanked, never printed as the method).
  */
 export function stripPlaceholderRecipients(value: string): string | null {
   if (!isPlaceholderRecipient(value)) return value;
-  let out = value.replace(new RegExp(String.raw`(?:\be-?mail(?:\s+to)?\s*:?\s*)?(${ADDRESS.source})`, 'gi'),
-    (whole: string, address: string) => (isPlaceholderAddress(address) ? ' ' : whole));
-  out = out
-    .replace(new RegExp(String.raw`\s*${CONNECTOR}(?:\s*${CONNECTOR})+\s*`, 'gi'), (m) => ` ${m.trim().split(/\s+/)[0]} `)
-    .replace(new RegExp(String.raw`^\s*(?:${CONNECTOR}\s*)+`, 'i'), '')
-    .replace(new RegExp(String.raw`(?:\s*${CONNECTOR})+\s*$`, 'i'), '')
-    .replace(/\s{2,}/g, ' ')
-    .trim();
-  // nothing left but a label / punctuation
-  if (!/[A-Za-z0-9]/.test(out.replace(/\b(?:e-?mail|to|submit|send)\b\s*:?/gi, ''))) return null;
+  let out = value;
+  for (;;) {
+    const re = new RegExp(`${LABEL}(${ADDRESS_SRC})`, 'gi');
+    let m: RegExpExecArray | null; let hit: RegExpExecArray | null = null;
+    while ((m = re.exec(out))) { if (isPlaceholderAddress(m[1]!)) { hit = m; break; } }
+    if (!hit) break;
+    let start = hit.index; let end = hit.index + hit[0].length;
+    const after = new RegExp(`^${CONNECTOR}`, 'i').exec(out.slice(end));
+    if (after) end += after[0].length;
+    else { const before = new RegExp(`${CONNECTOR}$`, 'i').exec(out.slice(0, start)); if (before) start -= before[0].length; }
+    out = out.slice(0, start) + out.slice(end);
+  }
+  out = out.trim();
+  if (!/[A-Za-z0-9]/.test(out.replace(/\b(?:e-?mail|mailto|to|submit|send)\b\s*:?/gi, ''))) return null;
   return out;
 }
 
