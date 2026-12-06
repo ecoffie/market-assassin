@@ -103,7 +103,7 @@ export const ENTERPRISE_CAPABILITIES: EnterpriseCapability[] = [
       { bold: 'A security-review packet', rest: 'to fast-track your compliance team’s approval' },
     ],
     kicker:
-      'Two-factor authentication, audit logging, login-abuse monitoring, and database-level row isolation are live today for every account — ask and we’ll send the full security overview.',
+      'Two-factor authentication is required on paid accounts. Audit logging, login-abuse monitoring, and database-level row isolation are live today for every account — ask and we’ll send the full security overview.',
   },
   {
     n: '3',
