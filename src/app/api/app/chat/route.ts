@@ -769,7 +769,7 @@ export async function POST(request: NextRequest) {
       let pendingPrivateDocsPersist: Promise<InsertExchangeResult> | null = null;
       let privateDocsNoticeSent = false;
       const notifyPrivateDocsMarkerLost = (fromWatchdog = false) => {
-        if (privateDocsNoticeSent) return;
+        if (privateDocsNoticeSent || clientGone || ended || (turnTimedOut && !fromWatchdog)) return;
         privateDocsNoticeSent = true;
         send({
           type: 'notice',
