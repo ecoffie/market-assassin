@@ -30,6 +30,7 @@ import { getReadClient, getWriteClient, getCountClient } from '@/lib/supabase/se
 import { isExcludedFromMetrics } from '@/lib/mindy/campaign-exclusions';
 import { authorizeCronRequest } from '@/lib/cron/cron-request-auth';
 import { computeUeiCoverage } from '@/lib/data-core/uei-coverage';
+import { fetchAllStrict } from '@/lib/supabase/fetch-all-strict';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -51,20 +52,6 @@ function sbCount() {
 }
 
 const DEFAULT_NAICS_SET = new Set(['541512', '541611', '541330', '541990', '561210']);
-
-/** Like fetchAll, but a page error THROWS (a truncated read must never become a smaller count). */
-async function fetchAllStrict<T>(label: string, q: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>): Promise<T[]> {
-  const out: T[] = [];
-  const PAGE = 1000;
-  for (let from = 0; ; from += PAGE) {
-    const { data, error } = await q(from, from + PAGE - 1);
-    if (error) throw new Error(`${label}: ${error.message}`);
-    if (!data || data.length === 0) break;
-    out.push(...data);
-    if (data.length < PAGE) break;
-  }
-  return out;
-}
 
 async function fetchAll<T>(q: (from: number, to: number) => PromiseLike<{ data: T[] | null }>): Promise<T[]> {
   const out: T[] = [];

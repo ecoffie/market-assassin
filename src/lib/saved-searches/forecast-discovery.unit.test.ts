@@ -10,7 +10,7 @@ import { buildDiscoveryPlan, SAVED_SEARCH_POLICY, MAPS_POLICY, type PlanContext 
 import { mapsForecastRequest } from '@/lib/opportunities/maps-forecast-discovery';
 import {
   savedSearchForecastRequest, fetchSavedSearchForecasts, forecastOutcomeFromPlan, forecastCoverageNotice,
-  savedSearchHasSurfaceScope, resolveForecastEngine, SAVED_SEARCH_FORECAST_KEYS, SAVED_SEARCH_FORECAST_WINDOW,
+  savedSearchHasSurfaceScope, resolveForecastEngine, SAVED_SEARCH_FORECAST_KEYS, SAVED_SEARCH_FORECAST_WINDOW, savedSetAside,
 } from './forecast-discovery';
 import { A5F952C7_FILTERS, A5F952C7_COVERED } from './__fixtures__/a5f952c7';
 
@@ -55,7 +55,7 @@ describe('the adapter reuses the canonical Forecast builder — no forked semant
   });
 
   it('reads only the keys the map sends to its Forecast horizon (a saved PSC never crosswalks)', () => {
-    expect([...SAVED_SEARCH_FORECAST_KEYS]).toEqual(['q', 'agency', 'naics', 'state']);
+    expect([...SAVED_SEARCH_FORECAST_KEYS]).toEqual(['q', 'agency', 'naics', 'state', 'setAside']);
     const withPsc = savedSearchForecastRequest({ psc: 'R408', setAsideMulti: 'SBA', horizons: { forecast: true } }, CTX).plan;
     expect(withPsc.psc).toEqual([]);
     expect(withPsc.horizons.forecast.forecastFilters.naics).toBeNull();
@@ -198,3 +198,26 @@ describe('engine switch — canonical is opt-in', () => {
     expect(resolveForecastEngine('true', false, null)).toBe('canonical');
   });
 });
+
+describe('a saved set-aside reaches the Forecast alert (Reviewer A on #2973)', () => {
+  const ors = (filters: Record<string, unknown>) => {
+    const calls: string[] = [];
+    const q: Record<string, unknown> = {};
+    for (const m of ['eq', 'gt', 'lt', 'in', 'not', 'lte', 'gte', 'neq', 'is', 'ilike', 'order', 'limit']) q[m] = () => q;
+    q.or = (e: string) => { calls.push(String(e)); return q; };
+    savedSearchForecastRequest(filters as never, CTX).apply(q);
+    return calls.filter((e) => e.includes('set_aside_type.ilike'));
+  };
+  it('a saved setAside applies the same set-aside filter the map does (it used to be dropped)', () => {
+    expect(ors({ q: 'janitorial', setAside: 'SDVOSB_ONLY' })).toHaveLength(1);
+    expect(ors({ q: 'janitorial' })).toHaveLength(0);
+  });
+  it('setAside and setAsideMulti merge, as the map client sends them', () => {
+    expect(savedSetAside({ setAside: 'SDVOSB_ONLY', setAsideMulti: ['VOSB'] } as never)).toBe('SDVOSB_ONLY,VOSB');
+    expect(savedSetAside({} as never)).toBeNull();
+  });
+  it('a saved value that names no map group (a raw SAM code) applies no filter, as before', () => {
+    expect(ors({ q: 'janitorial', setAsideMulti: 'SBA' })).toHaveLength(0);
+  });
+});
+

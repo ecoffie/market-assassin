@@ -28,7 +28,10 @@ vi.mock('@/lib/supabase/server-clients', () => ({
 }));
 
 let personal = 0;
-vi.mock('./credits', () => ({ getBalance: vi.fn(async () => personal) }));
+let balanceThrows = false;
+vi.mock('./credits', () => ({
+  getBalance: vi.fn(async () => { if (balanceThrows) throw new Error('getBalance failed: db down'); return personal; }),
+}));
 
 let payer: Record<string, unknown> = { kind: 'personal' };
 let payerThrows = false;
@@ -56,6 +59,7 @@ beforeEach(() => {
   personal = 0;
   payer = { kind: 'personal' };
   payerThrows = false;
+  balanceThrows = false;
 });
 
 describe('spendableBalance', () => {
@@ -148,5 +152,25 @@ describe('teamPoolSummaryFor', () => {
 
   it('null for someone who is not on a Team pool', async () => {
     expect(await teamPoolSummaryFor('solo@example.com')).toBeNull();
+  });
+});
+
+describe('creditAccountFor: a personal balance read error is unknown, never 0 (#1975)', () => {
+  it('does not throw; personalBalance and spendable are null for a personal payer', async () => {
+    balanceThrows = true;
+    const a = await creditAccountFor('u@example.com');
+    expect(a.personalBalance).toBeNull();
+    expect(a.spendable).toBeNull();
+    expect(a.payer).toBe('personal');
+  });
+
+  it('a pooled member still gets the pool balance when only the personal read fails', async () => {
+    balanceThrows = true;
+    payer = POOL;
+    responses.mcp_credit_pool = { data: { balance: 4200 }, error: null };
+    responses.organizations = { data: { name: 'Acme team', seat_limit: 2, pool_monthly_credits: 3000 }, error: null };
+    const a = await creditAccountFor('u@example.com');
+    expect(a.personalBalance).toBeNull();
+    expect(a.spendable).toBe(4200);
   });
 });

@@ -214,7 +214,7 @@ Step 1 results (Claude Local, read-only):
 | 1b | 753,323 rows in the window with no `solicitation_identifier`; source 757,804 | about 753K updated in place, about 4,481 inserted |
 | 1c | 140 exact pairs; $38,446,779.74 double-counted (re-measured after 1b; was $38,462,048.71). Classes per the accepted dry run (plan `77dfa01aa7f7`, 2026-11-29): identical_core 140 · redated 0 (was 107 · 25 · 8 before 1b; 1b rewrote both copies of the redated pairs with USASpending's current values, aligning their dates). Verified read-only 2026-11-29 (executor JOB 19, BigQuery, 46 GB scanned): 0 duplicated txn_ids have copies in more than one fiscal_year, so the fiscal-year keeper guard (#2758) is a safety net for today's data, not a live correction; the next dry run should report identical_core_spans_fy = 0. Plan 77dfa01aa7f7 is retired: the apply needs the fresh dry run's hash. The next dry run also reports `identical_core_spans_fy` (same date, copies in different fiscal-year partitions) | pinned cleanup below |
 
-On Eric's Mac, `bq` needs `export CLOUDSDK_PYTHON=/opt/homebrew/bin/python3.14`.
+On Eric's Mac, `bq` needs `export CLOUDSDK_PYTHON=/opt/homebrew/bin/python3.14`. Since 2026-11-30 it is set in `~/.zshenv` as well as `~/.zshrc`, so non-interactive shells (agent Bash tools, scripts that shell out to `bq`) get it too. Without it, `bq` falls back to Python 3.9 and the script dies with `TypeError: unsupported operand type(s) for |` before measuring anything.
 
 ### 2a. Apply 1b: the solicitation_identifier May–June dip
 

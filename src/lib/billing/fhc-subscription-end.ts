@@ -16,7 +16,8 @@
  *     loose name words; a refunded or failed row never keeps a flag;
  *   - keep Alert Pro (KV alertpro: + daily frequency) while the person has their own live Alert Pro subscription;
  *   - an Alert Pro subscription ending keeps Alert Pro while another Alert Pro or an FHC subscription is live
- *     (FHC membership includes Alert Pro);
+ *     (FHC membership includes Alert Pro), and also ends the Opportunity Hunter Pro it gave (ospro: +
+ *     access_hunter_pro) unless a purchase or a non-checkout grant also gives it;
  *   - any lookup error keeps access (fail safe: a wrong revoke is worse than a late one); the webhook raises an
  *     ops alert for it, because Stripe will not redeliver a 200.
  */
@@ -113,22 +114,45 @@ export async function planFhcAccessEnd(email: string, endedSub: Stripe.Subscript
 export type AlertProEndPlan =
   | { action: 'not_terminal' }
   | { action: 'kept'; keep: 'other_live_alert_pro_subscription' | 'live_fhc_subscription' | 'check_failed'; detail?: string }
-  | { action: 'revoke' };
+  | { action: 'revoke'; revokeHunterPro: boolean; hunterKeptBy?: 'purchase' | 'kv_grant' };
 
-/** Alert Pro subscription end: FHC membership includes Alert Pro, so a live FHC (or another Alert Pro) sub keeps it. */
+export interface AlertProEndDeps extends FhcEndDeps {
+  /**
+   * The raw `ospro:<email>` KV value. Alert Pro checkout writes the string 'true'; an access-code
+   * purchase or admin grant (src/lib/access-codes.ts) writes an object. Only the subscription's own
+   * 'true' is revoked with the subscription.
+   */
+  readHunterProKv(email: string): Promise<unknown>;
+}
+
+/**
+ * Alert Pro subscription end. Checkout grants three things: KV `alertpro:`, KV `ospro:` and the
+ * `access_hunter_pro` flag (Alert Pro includes Opportunity Hunter Pro). All three end with it, unless
+ * another source grants them:
+ *   - a live FHC (or another Alert Pro) subscription keeps everything (FHC membership includes Alert Pro);
+ *   - a completed Hunter Pro purchase (or a bundle that includes it) keeps `ospro:` + `access_hunter_pro`;
+ *   - an `ospro:` value written by an access-code purchase or admin grant (not the checkout's 'true') keeps them;
+ *   - any lookup error keeps everything (fail safe; the webhook raises an ops alert).
+ */
 export async function planAlertProAccessEnd(
   email: string,
   endedSub: Stripe.Subscription,
-  deps: Pick<FhcEndDeps, 'listSubscriptionsForEmail'>,
+  deps: AlertProEndDeps,
 ): Promise<AlertProEndPlan> {
   if (!isTerminalStatus(endedSub.status)) return { action: 'not_terminal' };
+  const e = email.toLowerCase().trim();
   let subs: Stripe.Subscription[];
+  let purchases: PurchaseRow[];
+  let hunterKv: unknown;
   try {
-    subs = await deps.listSubscriptionsForEmail(email.toLowerCase().trim());
+    [subs, purchases, hunterKv] = await Promise.all([deps.listSubscriptionsForEmail(e), deps.listPurchases(e), deps.readHunterProKv(e)]);
   } catch (err) {
     return { action: 'kept', keep: 'check_failed', detail: err instanceof Error ? err.message : String(err) };
   }
   if (otherLive(subs, endedSub.id, isAlertProSubscription)) return { action: 'kept', keep: 'other_live_alert_pro_subscription' };
   if (otherLive(subs, endedSub.id, isFhcSubscription)) return { action: 'kept', keep: 'live_fhc_subscription' };
-  return { action: 'revoke' };
+  if (purchases.some(purchaseGrantsHunterPro)) return { action: 'revoke', revokeHunterPro: false, hunterKeptBy: 'purchase' };
+  const subscriptionWritten = hunterKv === null || hunterKv === undefined || hunterKv === 'true' || hunterKv === true;
+  if (!subscriptionWritten) return { action: 'revoke', revokeHunterPro: false, hunterKeptBy: 'kv_grant' };
+  return { action: 'revoke', revokeHunterPro: true };
 }

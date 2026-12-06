@@ -69,9 +69,26 @@ describe('competitionPool: rank the whole filtered set on stored signals', () =>
     expect(r.pool!.top_ids[0]).toBe('C99999');
     expect(r.contracts.map((c) => c.contract_id)).toContain('C99999');
     expect(r.contracts.find((c) => c.contract_id === 'C99999')!.set_aside_type).toBe('SDVOSB');
-    const pages = db.calls.filter((c) => c.range);
+    // The primary page is also a range read now (offset paging); pool pages read stored-signal columns only.
+    const pages = db.calls.filter((c) => c.range && !/incumbent_name/.test(c.columns));
     expect(pages.map((c) => c.range![0])).toEqual([0, 1000, 2000]);
+    expect(db.calls.filter((c) => c.range && /incumbent_name/.test(c.columns)).map((c) => c.range)).toEqual([[0, 74]]); // limit 50 + dedupe headroom 25
     expect(pages.every((c) => !/description|incumbent_name/.test(c.columns))).toBe(true); // stored-signal columns only
+  });
+  it('pooled rows join page 1 only and never count toward the page (paging stays exact)', async () => {
+    db.rows = Array.from({ length: 2500 }, (_, i) => mk(i));
+    db.rows.push(mk(99999, { period_of_performance_current_end: '2028-04-30', total_obligation: 10, set_aside_enriched: 'SDVOSB', number_of_offers: 1 }));
+    const p1 = await queryExpiringContracts({ now: NOW, limit: 25, competitionPool: { rank, top: 5 } });
+    expect(p1.contracts.map((c) => c.contract_id)).toContain('C99999');
+    expect(p1.page_returned).toBe(25);
+    expect(p1.contracts.length).toBeGreaterThan(25);
+    db.calls = [];
+    const p2 = await queryExpiringContracts({ now: NOW, limit: 25, offset: 25, competitionPool: { rank, top: 5 } });
+    expect(p2.pool).toBeUndefined();
+    expect(p2.page_returned).toBe(25);
+    expect(p2.contracts).toHaveLength(25);
+    expect(p2.contracts.map((c) => c.contract_id)).not.toContain('C99999');
+    expect(db.calls.filter((c) => c.range && !/incumbent_name/.test(c.columns))).toHaveLength(0); // no pool reads
   });
   it('stops at maxRows and says the ranking was truncated', async () => {
     db.rows = Array.from({ length: 2500 }, (_, i) => mk(i));

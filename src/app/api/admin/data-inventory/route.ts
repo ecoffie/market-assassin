@@ -30,7 +30,7 @@ import { FORECAST_SOURCE_AGENCY_CODES } from '@/lib/forecasts/agency-identity';
 import { CONTACT_KIND_GOVERNMENT, CONTACT_KIND_VENDOR } from '@/lib/gov-contacts/contact-kind';
 import { readAllPages } from '@/lib/paged-read';
 import { CHANGE_FIELD_LABEL, classifyLeaderboardMovement, type RankRow } from '@/lib/data-core/observation';
-import { readUeiCoverage, UEI_COVERAGE_KEYS } from '@/lib/data-core/uei-coverage';
+import { readUeiCoverage, UEI_COVERAGE_BASIS, UEI_COVERAGE_KEYS } from '@/lib/data-core/uei-coverage';
 import { AWARDS_INGEST_STALE_DAYS, classifyFreshness, resolveAwardsIngestClocks } from '@/lib/awards-ingest/clocks';
 import {
   computeTotals,
@@ -1167,7 +1167,7 @@ async function measureObservation(sb: Sb) {
     } : null,
     ueiCoverage: ueiRows ? {
       ...readUeiCoverage(ueiRows),
-      basis: 'Distinct accounts with a well-formed UEI on user_identity_profile, out of pursuit owners (user_pipeline) and active accounts (user_notification_settings.is_active). Snapshotted daily by snapshot-metrics; metrics-excluded accounts removed. The outcome loop can only say "won" for an owner with a UEI.',
+      basis: UEI_COVERAGE_BASIS,
     } : null,
   };
 }

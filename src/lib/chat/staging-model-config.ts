@@ -10,6 +10,8 @@
  * `answerPrimary` deliberately names a model that does not exist, so the provider returns a
  * real error and the route's REAL fallback path is exercised end to end.
  */
+import type { ReasoningEffort } from './planner-config';
+
 export const STAGING_CONFIG_HEADER = 'x-ask-mindy-staging-config';
 export const FORCED_FAILURE_MODEL = 'mindy-staging-forced-failure';
 
@@ -20,7 +22,21 @@ export interface StagingModelConfig {
   answerPrimary?: string;
   /** Treat the request as an over-budget user's (planner + answer = LLM_OPENAI_MODEL || gpt-4o-mini). */
   overBudget?: boolean;
+  /**
+   * Eval (#2970): reasoning effort for the ANSWER step only, on a reasoning-family model. The planner keeps 'none'
+   * (gpt-6-luna function calling on Chat Completions works only with 'none'). Absent = 'none', as in production.
+   */
+  answerReasoningEffort?: ReasoningEffort;
+  /**
+   * Eval (#2970, step 2D caching): skip the per-turn intent filter (filterToolsForTurn) so the planner sees the same
+   * offered tool list, in the same order, on every turn: a stable prompt prefix for provider caching. Policy and
+   * phase filters still apply. Measures cached tokens against the default; never a production behaviour.
+   */
+  fixedToolOrder?: boolean;
 }
+
+/** The eval answer fallback: the code default, so a fallback-answered item is visible (trace_usage.answer.fallback). */
+const EVAL_FALLBACK = 'openai:gpt-4o-mini';
 
 export const STAGING_MODEL_CONFIGS: Readonly<Record<string, StagingModelConfig>> = {
   // Current production model selection (gpt-4o planner + answer), with this branch's default fallback.
@@ -37,6 +53,13 @@ export const STAGING_MODEL_CONFIGS: Readonly<Record<string, StagingModelConfig>>
   'over-budget-terra': { env: { CHAT_OPENAI_MODEL: 'gpt-6.1-terra', CHAT_ANSWER_FALLBACKS: 'openai:gpt-6-luna', CHAT_BUDGET_DOWNGRADE: 'true' }, overBudget: true },
   // Independent-provider fallback: the answer primary fails for real, Groq gpt-oss-120b must answer.
   'fallback-groq': { env: { CHAT_OPENAI_MODEL: 'gpt-6.1-terra', CHAT_ANSWER_FALLBACKS: 'groq:openai/gpt-oss-120b' }, answerPrimary: FORCED_FAILURE_MODEL },
+  // Eval candidates (#2970 step 2A): planner and answer on the named model, planner at reasoning 'none', the answer
+  // step at the named effort. The runner treats any fallback-answered item as invalid for the candidate.
+  'terra-low': { env: { CHAT_OPENAI_MODEL: 'gpt-6.1-terra', CHAT_ANSWER_FALLBACKS: EVAL_FALLBACK }, answerReasoningEffort: 'low' },
+  'luna-low': { env: { CHAT_OPENAI_MODEL: 'gpt-6-luna', CHAT_ANSWER_FALLBACKS: EVAL_FALLBACK }, answerReasoningEffort: 'low' },
+  'luna-medium': { env: { CHAT_OPENAI_MODEL: 'gpt-6-luna', CHAT_ANSWER_FALLBACKS: EVAL_FALLBACK }, answerReasoningEffort: 'medium' },
+  // Eval (#2970 step 2D): the current model selection with a fixed tool list, compared with `current`.
+  'current-fixed-tools': { env: {}, fixedToolOrder: true },
 };
 
 export function stagingModelConfig(headerValue: string | null, traceEnabled: boolean): { name: string; config: StagingModelConfig } | null {
