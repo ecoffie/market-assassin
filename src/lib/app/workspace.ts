@@ -498,6 +498,31 @@ export async function provisionTeamWorkspace(email: string): Promise<{ workspace
 /** Two provisioned teams for one buyer created this close together are a race, not a choice. */
 const RACE_WINDOW_MS = 10 * 60 * 1000;
 
+/**
+ * Every table a team workspace can hold rows in. A duplicate holding ANY of these (a pursuit, partner, target, contact,
+ * contact link, market focus, saved workspace defaults, saved view, comment or activity) has been used and is never folded in.
+ */
+const WORKSPACE_RECORD_TABLES = [
+  'user_pipeline', 'user_teaming_partners', 'user_target_list', 'mi_beta_contacts', 'mi_beta_contact_opportunity_links',
+  'mi_beta_market_focuses', 'mi_beta_workspace_settings', 'pipeline_saved_views', 'mi_beta_comments',
+  // History counts as use: a workspace whose last pursuit was deleted still holds its activity (provisioning logs none).
+  'mi_beta_activity', 'mi_beta_pursuit_activity',
+] as const;
+
+/** True when nobody but the buyer is a member of the workspace and it holds no records. Read failures throw (unknown). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function isEmptySoloTeam(workspaceId: string, normalized: string, supabase: any): Promise<boolean> {
+  const { data: others, error: othersErr } = await supabase.from('mi_beta_team_members').select('id').eq('workspace_id', workspaceId).neq('user_email', normalized).limit(1);
+  if (othersErr) throw new WorkspaceAccessUnknownError();
+  if (others && others.length) return false;
+  for (const table of WORKSPACE_RECORD_TABLES) {
+    const { data: rows, error: rowsErr } = await supabase.from(table).select('id').eq('workspace_id', workspaceId).limit(1);
+    if (rowsErr && rowsErr.code !== '42P01' && rowsErr.code !== '42703') throw new WorkspaceAccessUnknownError(); // missing table/column is not a failure
+    if (!rowsErr && rows && rows.length) return false;
+  }
+  return true;
+}
+
 export async function convergeBuyerTeams(normalized: string, supabase: any): Promise<string | null> {
   const { data: mine, error: mineErr } = await supabase.from('mi_beta_team_members').select('id, workspace_id, created_at, status')
     .eq('user_email', normalized).eq('role', 'owner').eq('status', 'active');
@@ -522,19 +547,23 @@ export async function convergeBuyerTeams(normalized: string, supabase: any): Pro
     // and is never folded in. (A missing timestamp is not evidence of a race: left alone.)
     const loserAt = Date.parse(String(loser.created_at || ''));
     if (!Number.isFinite(winnerAt) || !Number.isFinite(loserAt) || Math.abs(loserAt - winnerAt) > RACE_WINDOW_MS) continue;
-    let hasRecords = false;
-    for (const table of ['user_pipeline', 'user_teaming_partners', 'user_target_list', 'mi_beta_contacts', 'mi_beta_contact_opportunity_links']) {
-      const { data: rows, error: rowsErr } = await supabase.from(table).select('id').eq('workspace_id', loser.workspace_id).limit(1);
-      if (rowsErr && rowsErr.code !== '42P01' && rowsErr.code !== '42703') throw new WorkspaceAccessUnknownError(); // missing table/column is not a failure
-      if (!rowsErr && rows && rows.length) { hasRecords = true; break; }
-    }
-    if (hasRecords) continue;
+    if (!(await isEmptySoloTeam(loser.workspace_id, normalized, supabase))) continue;
     // Repoint the buyer's active-workspace setting off the duplicate, so it never dangles.
     // truncation-ok: the update's returned payload is never read or counted; only its error is checked.
     const { error: settingsErr } = await supabase.from('mi_beta_user_settings').update({ workspace_id: winner.workspace_id }).eq('user_email', normalized).eq('workspace_id', loser.workspace_id);
     if (settingsErr && settingsErr.code !== '42P01' && settingsErr.code !== '42703') throw new WorkspaceAccessUnknownError();
-    const { error: delErr } = await supabase.from('mi_beta_team_members').delete().eq('workspace_id', loser.workspace_id).eq('user_email', normalized);
+    // Race guard (#3105): PostgREST gives no transaction here, so re-check right before the removal, remove with the
+    // rows returned, and re-check after. If a teammate joined or a record was saved in that window, the buyer's
+    // membership row is put back exactly as it was. (The unique index on chore/one-active-owner-team-index, not applied,
+    // would prevent the duplicate outright.) The settings pointer stays on the winner: the buyer is a member of both.
+    if (!(await isEmptySoloTeam(loser.workspace_id, normalized, supabase))) continue;
+    // truncation-ok: deletes the buyer's own membership rows in ONE workspace (one row; never near the row cap).
+    const { data: removed, error: delErr } = await supabase.from('mi_beta_team_members').delete().eq('workspace_id', loser.workspace_id).eq('user_email', normalized).select('*');
     if (delErr) throw new WorkspaceAccessUnknownError();
+    if (!(await isEmptySoloTeam(loser.workspace_id, normalized, supabase).catch(() => false)) && removed && removed.length) {
+      const { error: restoreErr } = await supabase.from('mi_beta_team_members').insert(removed);
+      if (restoreErr) throw new WorkspaceAccessUnknownError();
+    }
   }
   return winner.workspace_id;
 }

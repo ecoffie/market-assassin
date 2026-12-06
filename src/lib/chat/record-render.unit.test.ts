@@ -539,3 +539,33 @@ describe('Data Core PR 3: SBLO email verification is visible in the chat answer'
     expect(legacy.text).toContain('· yadira.beltre@caci.com. Source:');
   });
 });
+
+describe('#3045 item 3: the chat renderer surfaces _meta.near_term (records left out by default)', () => {
+  const nt = (excluded: number | null) => ({ months: 3, excluded_count: excluded, excluded_count_basis: 'records', include_with: 'months_min=0', reason: 'too late to pursue as a recompete' });
+  it('every match ends within 3 months: the answer says how many and how to include them, never "no contracts match"', () => {
+    const r = renderExpiringRecords({ contracts: [], _meta: meta({ grounded: false, total: 0, result_state: 'partial', near_term: nt(7) }) })!;
+    expect(r.text).not.toMatch(/No expiring contracts or task orders match/);
+    expect(r.text).toMatch(/7 matching records? end within 3 months/);
+    expect(r.text).toMatch(/months_min=0|including contracts ending within 3 months/i);
+    expect(r.allowedCounts).toContain(7);
+  });
+  it('an unknown near-term count is said to be unknown, never zero', () => {
+    const r = renderExpiringRecords({ contracts: [], _meta: meta({ grounded: false, total: 0, result_state: 'not_reported', near_term: nt(null) }) })!;
+    expect(r.text).not.toMatch(/No expiring contracts or task orders match/);
+    expect(r.text).toMatch(/not a zero|could not be confirmed|unknown/i);
+  });
+  it('listed records plus a near-term count: the list renders and a line names the near-term records left out', () => {
+    const r = renderExpiringRecords({ contracts: [rec('L1', '2027-06-01')], _meta: meta({ total: 1, near_term: nt(4) }) })!;
+    expect(r.text).toMatch(/1 expiring record match/);
+    expect(r.text).toMatch(/4 more matching records? end within 3 months/);
+  });
+  it('a near-term count of 0 with an empty list is a real none-found', () => {
+    const r = renderExpiringRecords({ contracts: [], _meta: meta({ grounded: false, total: 0, near_term: nt(0) }) })!;
+    expect(r.text).toMatch(/No expiring contracts or task orders match/);
+  });
+  it('an empty list whose own count is unknown (not_reported, no near_term) is never a verified zero', () => {
+    const r = renderExpiringRecords({ contracts: [], _meta: meta({ grounded: false, total: null, result_state: 'not_reported' }) })!;
+    expect(r.text).not.toMatch(/No expiring contracts or task orders match/);
+    expect(r.text).toMatch(/not a (verified )?zero/i);
+  });
+});
