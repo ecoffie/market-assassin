@@ -1,0 +1,101 @@
+[
+ {
+  "shortName": "GPT-6.1 Terra (low)",
+  "intelligenceIndex": 29.4169280792131,
+  "omniscience": 22.933333333333334,
+  "scores": {
+   "omniscience-non-hallucination": 0.5842008573178199
+  },
+  "price1mInputTokens": 1,
+  "price1mOutputTokens": 5,
+  "isOpenWeights": false
+ },
+ {
+  "shortName": "Gemini 4 Neon (medium)",
+  "intelligenceIndex": 54.91279955124,
+  "omniscience": 51.1,
+  "scores": {
+   "omniscience-non-hallucination": 0.8375594294770206
+  },
+  "price1mInputTokens": 3,
+  "price1mOutputTokens": 15,
+  "isOpenWeights": false
+ },
+ {
+  "shortName": "Claude Opus 5.5 (medium)",
+  "intelligenceIndex": 48.2586075465741,
+  "omniscience": 39.766666666666666,
+  "scores": {
+   "omniscience-non-hallucination": 0.33148661126500467
+  },
+  "price1mInputTokens": 4,
+  "price1mOutputTokens": 20,
+  "isOpenWeights": false
+ },
+ {
+  "shortName": "Claude Sonnet 5.5 (medium)",
+  "intelligenceIndex": 30.8700572653482,
+  "omniscience": 18.633333333333333,
+  "scores": {
+   "omniscience-non-hallucination": 0.49969268592501537
+  },
+  "price1mInputTokens": 2,
+  "price1mOutputTokens": 10,
+  "isOpenWeights": false
+ },
+ {
+  "shortName": "Claude Haiku 5.5 (medium)",
+  "intelligenceIndex": 24.6013254343023,
+  "omniscience": 4.166666666666667,
+  "scores": {
+   "omniscience-non-hallucination": 0.59619140625
+  },
+  "price1mInputTokens": 0.1,
+  "price1mOutputTokens": 0.5,
+  "isOpenWeights": false
+ },
+ {
+  "shortName": "GPT-6 Luna (xhigh)",
+  "intelligenceIndex": 23.4508728089378,
+  "omniscience": -12.966666666666667,
+  "scores": {
+   "omniscience-non-hallucination": 0.1601520086862106
+  },
+  "price1mInputTokens": 0.1,
+  "price1mOutputTokens": 0.5,
+  "isOpenWeights": false
+ },
+ {
+  "shortName": "Muse Glimmer (high)",
+  "intelligenceIndex": 6.31022664307401,
+  "omniscience": -32.233333333333334,
+  "scores": {
+   "omniscience-non-hallucination": 0.1642757982415548
+  },
+  "price1mInputTokens": 0.3,
+  "price1mOutputTokens": 1.2,
+  "isOpenWeights": true
+ },
+ {
+  "shortName": "MiMo-V2.6-Flash",
+  "intelligenceIndex": 26.8287082454669,
+  "omniscience": -10.833333333333334,
+  "scores": {
+   "omniscience-non-hallucination": 0.47756410256410253
+  },
+  "price1mInputTokens": 0.14,
+  "price1mOutputTokens": 0.28,
+  "isOpenWeights": true
+ },
+ {
+  "shortName": "Llama 3.3 70B",
+  "intelligenceIndex": null,
+  "omniscience": null,
+  "scores": {
+   "omniscience-non-hallucination": null
+  },
+  "price1mInputTokens": 0.71,
+  "price1mOutputTokens": 0.71,
+  "isOpenWeights": true
+ }
+]

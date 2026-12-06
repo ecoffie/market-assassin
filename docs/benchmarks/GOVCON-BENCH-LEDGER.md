@@ -88,6 +88,12 @@ before it is published as Mindy's score. On 1,451 other sampled records the chec
 - Mindy record checks never overwrite a recorded value: recorded vs likely, side by side, with confidence.
 - Artificial Analysis: we use its PUBLISHED benchmark numbers (no API needed) to shortlist models; Mindy's own tests
   decide what Mindy runs on.
+- AA vs Mindy side by side (2026-12-06): `scripts/benchmarks-dashboard/build-aa-vs-mindy.cjs` (AA snapshot in
+  `runs/2026-12-06/aa-snapshot.json`). Rank agreement (Spearman): GAO 0.4 (5 models, AA's top = our top, Terra),
+  recompete 0.6 (5, Gemini both), record errors -0.8 (4: Opus top on AA, fewest caught; Haiku lowest on AA, most
+  caught). Claim only "held on two tests, reversed on record errors": 4-5 models per test, effort matched to the
+  nearest AA variant (we ran provider defaults). Show as a plain table; revisit with 8+ models per test and the
+  held-out sample. Dataset uploaded (`datasets/aaVsMindy`, blob 2f2f32d8…); page section awaiting Eric's go-ahead.
 - war.gov pages refuse automated requests: never evade. DoD daily contract announcements come by email subscription
   (PR #3056). GAO is never scraped.
 
@@ -111,7 +117,7 @@ before it is published as Mindy's score. On 1,451 other sampled records the chec
 5. DoD announcements vs USAspending: lag in days and field disagreements (once PR #3056 is live).
 6. Ask Mindy end to end: real questions through the chat, every claim graded against tool evidence.
 - Open-weight models (Hugging Face): run as baselines on every test; fine-tune once held-out labelled sets exist.
-- Dashboard: side-by-side of Artificial Analysis scores vs Mindy's own tests (added 2026-12-06).
+- Dashboard: side-by-side of Artificial Analysis scores vs Mindy's own tests: data built, table not yet on the page.
 
 ## Log
 
