@@ -140,7 +140,7 @@ export async function GET(request: NextRequest) {
       if (prior) {
         // Atomically reclaim stale `claimed` or definitively `failed` row via CAS on (status, sent_count=0, created_at).
         const { data: reclaimed, error: reclaimErr } = await db.from('mobile_push_log')
-          .update({ status: 'claimed', error: null, created_at: claimIso })
+          .update({ status: 'claimed', error: null, created_at: claimIso }) // truncation-ok: single-row CAS update keyed by unique (user_email, push_date, push_type)
           .eq('user_email', email)
           .eq('push_date', date)
           .eq('push_type', PUSH_TYPE)
