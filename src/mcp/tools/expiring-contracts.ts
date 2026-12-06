@@ -322,7 +322,12 @@ export interface ExpiringContractsToolResult {
      * or a competition intent (max_offers / competition) applies, which the count cannot apply. Never a guessed 0.
      */
     near_term?: { months: number; excluded_count: number | null; excluded_count_basis: 'records'; include_with: 'months_min=0'; reason: string };
-    result_state?: 'filter_not_applied';
+    /**
+     * Set by the tool when the derived state would mislead: 'filter_not_applied' (an unusable filter); 'partial' when
+     * nothing is listed but near-term matches exist (left out by default); 'not_reported' when nothing is listed and
+     * the near-term count is unknown. An empty list is 'none_found' (a verified zero) only when that count is 0.
+     */
+    result_state?: 'filter_not_applied' | 'partial' | 'not_reported';
     /**
      * Competition lookup coverage (only when the caller asked for it). checked = rows looked up; not_checked = rows
      * past COMPETITION_LOOKUP_CAP (competition: null). unknown = looked up but not established. Offers received is
@@ -408,8 +413,12 @@ export async function expiringContracts(
   // them at the top (reported: a renewal list led by contracts ending tomorrow). With no months_min they are
   // left out of the list and COUNTED in _meta.near_term — never silently dropped. A caller asking only
   // about the near term (months_window <= the threshold) or passing months_min (0 includes them) is obeyed.
+  // The query floors a fractional months_window (3.5 → 3), so compare the floored value: a 3.5-month window is a
+  // near-term question, not a list that would start 3 months out and end at 3 (empty).
   const nearTermDefault = input.months_min === undefined
-    && !(typeof input.months_window === 'number' && input.months_window <= NEAR_TERM_DEFAULT_MONTHS);
+    && !(typeof input.months_window === 'number' && Math.floor(input.months_window) <= NEAR_TERM_DEFAULT_MONTHS);
+  // ONE clock for both queries: two captures on opposite sides of midnight Eastern could list AND count a record.
+  const now = new Date();
   const baseFilters = {
     naicsCodes: naicsArg.codes.length ? naicsArg.codes : undefined,
     agency: input.agency,
@@ -426,12 +435,13 @@ export async function expiringContracts(
       minMonthsWindow: nearTermDefault ? NEAR_TERM_DEFAULT_MONTHS : input.months_min,
       limit: pageLimit,
       offset: pageOffset,
+      now,
       // Search depth: with competition on, rank the WHOLE filtered set on stored signals and bring the top rows in.
       ...(deps.competition ? { competitionPool: { rank: (rows: PoolRow[]) => orderLookupCandidates(rows, input.eligible_set_asides, intentKey), top: COMPETITION_LOOKUP_CAP } } : {}),
     }),
     // The near-term count is a plain COUNT under the same filters (no competition ranking: it lists nothing).
     nearTermDefault
-      ? queryExpiringContracts({ ...baseFilters, monthsWindow: NEAR_TERM_DEFAULT_MONTHS, limit: 1 })
+      ? queryExpiringContracts({ ...baseFilters, monthsWindow: NEAR_TERM_DEFAULT_MONTHS, limit: 1, now })
       : Promise.resolve(null),
   ]);
   // B2 — orders under a vehicle are rolled up, not listed as recompetes. The parent's ordering
@@ -445,6 +455,11 @@ export async function expiringContracts(
   const { standalone, vehicles, unresolved } = rollupOrdersByVehicle(res.contracts, orderingEnds);
 
   const grounded = standalone.length > 0 || vehicles.length > 0 || unresolved.length > 0;
+  // Near-term records left out by default: the RAW count; null = unknown (count failed or not returned, or a
+  // competition intent applies that the count query cannot apply). undefined = no near-term default this call.
+  const nearTermExcluded: number | null | undefined = nearTerm
+    ? (nearTerm.degraded || hasIntent || typeof nearTerm.count !== 'number' ? null : nearTerm.count)
+    : undefined;
   const orderVehicle = new Map<string, VehicleRollup>();
   for (const v of vehicles) for (const o of v.orders) orderVehicle.set(o.contract_id, v);
   const expiringOrders: ExpiringOrderInWindow[] = res.contracts
@@ -590,12 +605,17 @@ export async function expiringContracts(
           months: NEAR_TERM_DEFAULT_MONTHS,
           // The RAW count (null when Supabase returned none: never the page length), and null under a competition intent
           // the count query cannot apply (it would count awards the intent excludes).
-          excluded_count: nearTerm.degraded || hasIntent || typeof nearTerm.count !== 'number' ? null : nearTerm.count,
+          excluded_count: nearTermExcluded ?? null,
           excluded_count_basis: 'records' as const,
           include_with: 'months_min=0' as const,
           reason: `contracts ending within ${NEAR_TERM_DEFAULT_MONTHS} months are too late to pursue as a recompete and are not listed by default`,
         },
       } : {}),
+      // An EMPTY list is a verified zero only when the near-term count is 0: matches left out by default → 'partial';
+      // an unknown near-term count → 'not_reported' (never 'none_found').
+      ...(nearTerm && !grounded && !res.degraded && nearTermExcluded !== 0
+        ? { result_state: (nearTermExcluded === null ? 'not_reported' : 'partial') as 'partial' | 'not_reported', ...(nearTermExcluded ? { incomplete_reason: `${nearTermExcluded} matching record(s) end within ${NEAR_TERM_DEFAULT_MONTHS} months and are not listed by default (months_min=0 includes them)` } : {}) }
+        : {}),
       ...(!res.degraded ? {
         page: { offset: pageOffset, limit: pageLimit, returned: rowsReturned, total: res.total, has_more: hasMore, next_offset: nextOffset },
       } : {}),
@@ -609,7 +629,7 @@ export async function expiringContracts(
         ? 'Recompete lookup errored — retry; do not state there are no expiring contracts.'
         : grounded
         ? `${standalone.length} standalone contract(s) expiring in-window${top ? ` (soonest: ${top.incumbent_name ?? 'incumbent n/a'} @ ${top.awarding_agency ?? 'agency n/a'} ends ${top.period_of_performance_current_end ?? '?'})` : ''}; ${vehicles.length} vehicle(s) with orders flowing under them.`
-        : nearTerm && nearTerm.count !== 0
+        : nearTermExcluded !== undefined && nearTermExcluded !== 0
         // Everything that matched may end within the near-term window, which is left out by default: say so.
         ? `None listed: contracts ending within ${NEAR_TERM_DEFAULT_MONTHS} months are left out by default (see _meta.near_term). Pass months_min=0 to include them, or drop filters.`
         : 'No expiring contracts matched. Widen months_window or drop filters.',

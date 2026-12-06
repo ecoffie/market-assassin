@@ -181,6 +181,37 @@ describe('near-term contracts are counted, not listed first (reported: renewals 
     const r = await expiringContracts({ naics: '561110' }, noLookup);
     expect(r._meta.near_term?.excluded_count).toBeNull();
   });
+  it('an EMPTY list is a verified zero only when the near-term count is 0 (partial / not_reported otherwise)', async () => {
+    const run = async (near: { count: number | null; degraded: boolean }) => {
+      queryMock.mockReset();
+      queryMock.mockImplementation(async (o: { monthsWindow?: number }) =>
+        o.monthsWindow === 3
+          ? { contracts: [], total: near.count ?? 0, count: near.count, duplicates_collapsed: 0, degraded: near.degraded, window: WINDOW }
+          : { contracts: [], total: 0, count: 0, duplicates_collapsed: 0, degraded: false, window: WINDOW });
+      return expiringContracts({ naics: '561110' }, noLookup);
+    };
+    const positive = await run({ count: 5, degraded: false });
+    expect(positive._meta.result_state).toBe('partial');
+    expect(positive._meta.incomplete_reason).toMatch(/5 matching record\(s\) end within 3 months/);
+    expect((await run({ count: null, degraded: false }))._meta.result_state).toBe('not_reported');
+    expect((await run({ count: 0, degraded: true }))._meta.result_state).toBe('not_reported');
+    expect((await run({ count: 0, degraded: false }))._meta.result_state).toBeUndefined(); // derived: none_found
+  });
+  it('a fractional near-term window (3.5) is a near-term question: no default minimum, no empty window', async () => {
+    queryMock.mockReset();
+    queryMock.mockResolvedValue({ contracts: [], total: 0, count: 0, duplicates_collapsed: 0, degraded: false, window: WINDOW });
+    await expiringContracts({ naics: '561110', months_window: 3.5 }, noLookup);
+    expect(queryMock).toHaveBeenCalledTimes(1);
+    expect(queryMock.mock.calls[0][0].minMonthsWindow).toBeUndefined();
+  });
+  it('the list and the near-term count use ONE clock (no record listed and counted across midnight)', async () => {
+    queryMock.mockReset();
+    queryMock.mockResolvedValue({ contracts: [], total: 0, count: 0, duplicates_collapsed: 0, degraded: false, window: WINDOW });
+    await expiringContracts({ naics: '561110' }, noLookup);
+    const [a, b] = queryMock.mock.calls.map((c) => c[0].now);
+    expect(a).toBeInstanceOf(Date);
+    expect(a).toBe(b);
+  });
   it('under a competition intent (max_offers) the near-term count is null: the count cannot apply that filter', async () => {
     queryMock.mockImplementation(async (o: { monthsWindow?: number }) =>
       o.monthsWindow === 3
