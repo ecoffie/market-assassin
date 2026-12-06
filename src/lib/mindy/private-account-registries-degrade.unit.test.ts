@@ -167,7 +167,7 @@ describe('#3093 hardening', () => {
 describe('#3098 review round', () => {
   it('setup-invite preview and nudge execute report UNKNOWN remaining counts on an outage, never 0', () => {
     expect(read('src/app/api/cron/setup-invite-batch/route.ts')).toMatch(/needsSetupRemaining: registryKnown \? queue\.length : null,/);
-    expect(read('src/app/api/cron/zero-alert-nudge/route.ts')).toMatch(/remainingAfter: privateRegistriesAvailable\(\) \? Math\.max\(0, queue\.length - sent\) : null,/);
+    expect(read('src/app/api/cron/zero-alert-nudge/route.ts')).toMatch(/remainingAfter: registryKnownAfter \? Math\.max\(0, queue\.length - sent\) : null,/);
   });
   it('B1: the registry case does not ALSO fire the undeduplicated check-failed alert on each redelivery', () => {
     expect(read('src/app/api/stripe-webhook/route.ts')).toMatch(/\n\s*else if \(memPlan\.action === 'kept' && memPlan\.keep === 'check_failed'\) await alertCheckFailed/);
@@ -179,6 +179,51 @@ describe('#3098 review round', () => {
     const src = read('src/lib/mindy/private-account-registries.ts');
     for (const l of ['advocates:', 'compTestimonial:', 'internalCanaries:']) expect(src).toContain(l);
     expect(src).toMatch(/NON-EMPTY/);
+  });
+});
+
+describe('every campaign-exclusion caller that reports a count says UNKNOWN on an outage', () => {
+  // Any route that filters through isCampaignExcludedEmail and reports a count must check registry availability, or
+  // an outage (which excludes everyone) reads as a confident 0.
+  const CALLERS = [
+    'src/app/api/admin/beta-conversion/route.ts',
+    'src/app/api/cron/bootcamp-lifetime-offer/route.ts',
+    'src/app/api/cron/setup-invite-batch/route.ts',
+    'src/app/api/cron/upgrade-drip/route.ts',
+    'src/app/api/cron/zero-alert-nudge/route.ts',
+  ];
+  it('the list of callers is complete', () => {
+    const found = (function walk(dir: string): string[] {
+      return readdirSync(dir).flatMap((f) => {
+        const p = join(dir, f);
+        if (statSync(p).isDirectory()) return walk(p);
+        return f === 'route.ts' && readFileSync(p, 'utf8').includes('isCampaignExcludedEmail(') ? [p.slice(p.indexOf('src/app/api/'))] : [];
+      });
+    })(join(process.cwd(), 'src', 'app', 'api')).sort();
+    expect(found).toEqual([...CALLERS].sort());
+  });
+  it.each(CALLERS.map((c) => [c]))('%s checks registry availability', (rel) => {
+    expect(read(rel)).toMatch(/privateRegistriesAvailable\(\)/);
+  });
+  it('previews null their counts and execute runs are partial (not success) on an outage', () => {
+    expect(read('src/app/api/cron/upgrade-drip/route.ts')).toMatch(/dueThisRun: registryKnown \? queue\.length : null,/);
+    expect(read('src/app/api/cron/upgrade-drip/route.ts')).toMatch(/success: registryKnown,/);
+    expect(read('src/app/api/cron/bootcamp-lifetime-offer/route.ts')).toMatch(/bootcampLeads: registryKnown \? leads\.size : null,/);
+    expect(read('src/app/api/cron/bootcamp-lifetime-offer/route.ts')).toMatch(/eligibleRemaining: registryKnown \? queue\.length : null,/);
+    expect(read('src/app/api/cron/setup-invite-batch/route.ts')).toMatch(/success: registryKnownAfter,/);
+    expect(read('src/app/api/cron/zero-alert-nudge/route.ts')).toMatch(/success: registryKnownAfter,/);
+  });
+});
+
+describe('public docs carry no person name next to a phone number', () => {
+  it('REPAIR-LEDGER and the contact-quality examples use placeholders', () => {
+    for (const rel of ['docs/REPAIR-LEDGER.md', 'src/lib/gov-contacts/contact-quality.ts', 'src/lib/gov-contacts/contact-quality.unit.test.ts']) {
+      const txt = read(rel);
+      // Placeholders use the reserved 555 exchange (or the all-zero example); anything else next to a name is real.
+      const hits = (txt.match(/\b[A-Z][a-z]+ [A-Z][a-z]+\s*\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}\b/g) ?? [])
+        .filter((h) => !/555[\s.-]?\d{4}\b|0000000000/.test(h.replace(/^\D+/, '')));
+      expect(hits, rel).toEqual([]);
+    }
   });
 });
 

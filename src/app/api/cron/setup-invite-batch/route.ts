@@ -176,12 +176,14 @@ export async function GET(request: NextRequest) {
     await new Promise((r) => setTimeout(r, 120));
   }
 
+  const registryKnownAfter = privateRegistriesAvailable();
   return NextResponse.json({
-    success: true,
+    success: registryKnownAfter,
     mode: 'execute',
     sent,
     failed: failures.length,
-    remainingAfter: Math.max(0, queue.length - sent),
+    remainingAfter: registryKnownAfter ? Math.max(0, queue.length - sent) : null,
+    ...(registryKnownAfter ? {} : { partial: true, unknownReason: 'exclusion_registry_unavailable' }),
     failures: failures.slice(0, 20),
   });
 }

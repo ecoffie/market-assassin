@@ -140,8 +140,8 @@ export function isUsableContactName(fullname: string | null | undefined): boolea
  * intact for provenance and for the person-identity work that will consume it later.
  *
  * SAM frequently concatenates the phone/DSN/email onto the name. Measured 2026-09-15:
- * 25,731 government rows (12.8%) end in a phone number — "Stephen Weaver6142923131",
- * "Jennifer Payne614-692-1629", "Natalya RadykDSN312-850-4033" — and 1,776 embed an address.
+ * 25,731 government rows (12.8%) end in a phone number — "Jane Doe5555550100",
+ * "Jane Doe555-555-0100", "Natalya RadykDSN312-850-4033" — and 1,776 embed an address.
  * Those rendered verbatim as the buyer's name.
  *
  * Recovery is safe here, and that was MEASURED rather than assumed: stripping a trailing digit
@@ -175,7 +175,7 @@ export function displayContactName(fullname: string | null | undefined): string 
         .replace(/[+]?\d[\d\s().+\-]*$/, ' ');           // a trailing phone run, leading "+1" included
 
   // Trailing punctuation is trimmed ONLY when a strip actually happened, so the residue of a
-  // removed phone number goes ("Angela Haden(445)737-4366" -> "Angela Haden(" -> "Angela Haden")
+  // removed phone number goes ("John Roe(555)555-0100" -> "John Roe(" -> "John Roe")
   // while a legitimate parenthetical survives intact. Measured: an unconditional trim turned
   // "HYONTONG YANG (Rio)" into "HYONTONG YANG (Rio" — damaging a real name to tidy a fake one.
   const cleaned = collapse(

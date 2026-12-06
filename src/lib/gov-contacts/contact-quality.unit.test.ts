@@ -64,26 +64,26 @@ describe('real names MUST survive — the half that matters', () => {
     ['Contracting Officer Jane Smith'],   // role words + a real name, not a bare label
     ['April Mailer'],                     // contains "mail"
     ['Sean P. Searcie'],
-    ['M. Shannon Lindsay'],
+    ['M. Pat Coe'],
   ])('keeps %s', (name) => {
     expect(isUsableContactName(name)).toBe(true);
     expect(displayContactName(name)).toBeTruthy();
   });
 });
 
-describe('display cleaning — the Alicia Wargo class (12.8% of rows)', () => {
+describe('display cleaning — the Alex Poe class (12.8% of rows)', () => {
   it.each([
     // the outliers that taught us this, verbatim from the corpus
-    ['Alicia Wargo 771-229-0601', 'Alicia Wargo'],
-    ['Alicia Wargo\r\n771-229-0601\r\nalicia.l.wargo.civ@us.navy.mil', 'Alicia Wargo'],
-    ['Alicia Wargo 771-229-0601 alicia.l.wargo.civ@us.navy.mil', 'Alicia Wargo'],
-    ['Stephen Weaver6142923131', 'Stephen Weaver'],
-    ['Jennifer Payne614-692-1629', 'Jennifer Payne'],
+    ['Alex Poe 555-555-0100', 'Alex Poe'],
+    ['Alex Poe\r\n771-229-0601\r\nalicia.l.wargo.civ@us.navy.mil', 'Alex Poe'],
+    ['Alex Poe 555-555-0100 alicia.l.wargo.civ@us.navy.mil', 'Alex Poe'],
+    ['Jane Doe5555550100', 'Jane Doe'],
+    ['Jane Doe555-555-0100', 'Jane Doe'],
     ['Natalya RadykDSN312-850-4033', 'Natalya Radyk'],     // DSN glued with no space
-    ['Deborah Ferrin(614 693-1652', 'Deborah Ferrin'],      // trailing punctuation residue
-    ['Mary Shannon Lindsay 267-660-8079', 'Mary Shannon Lindsay'],
-    ['Alicia Wargo', 'Alicia Wargo'],                        // already clean → unchanged
-    ['Angela Haden(445)737-4366', 'Angela Haden'],
+    ['Sam Moe(555 555-0100', 'Sam Moe'],      // trailing punctuation residue
+    ['Mary Pat Coe 555-555-0100', 'Mary Pat Coe'],
+    ['Alex Poe', 'Alex Poe'],                        // already clean → unchanged
+    ['John Roe(555)555-0100', 'John Roe'],
     ['Mary Repole+1 445-737-4384', 'Mary Repole'],           // leading "+1" on the phone run
     ['Cheryl BroadieDSN695-5488', 'Cheryl Broadie'],
     ['Charlie  Augustin', 'Charlie Augustin'],               // whitespace collapsed
@@ -111,7 +111,7 @@ describe('display cleaning — the Alicia Wargo class (12.8% of rows)', () => {
     ['Brian Whalen-Crichton@va.gov', 'Brian Whalen-Crichton'],
     // a DOTTED local part is a machine address, not a surname — the whole token goes
     ['Megan Emery\r\nmegan.p.emery.civ@us.navy.mil', 'Megan Emery'],
-    ['Alicia Wargo alicia.l.wargo.civ@us.navy.mil', 'Alicia Wargo'],
+    ['Alex Poe alicia.l.wargo.civ@us.navy.mil', 'Alex Poe'],
   ])('keeps a surname fused to a domain: %s', (raw, expected) => {
     expect(displayContactName(raw)).toBe(expected);
   });
