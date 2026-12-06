@@ -41,7 +41,8 @@ const bypass = arg('bypass', process.env.VERCEL_PROTECTION_BYPASS);
 const configs = (arg('configs', 'current,terra-low,luna-low,luna-medium') ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 const suites = (arg('suites', 'r10,competition') ?? '').split(',').map((s) => s.trim()).filter(Boolean) as SuiteName[];
 // Only known suite names (an unknown --suites value never reaches a manifest or the public history).
-for (const s of suites) if (!['r10', 'competition', 'benchmark'].includes(s)) { console.error(`unknown suite ${s} (known: r10, competition, benchmark)`); process.exit(2); }
+// The bad value is never echoed (it may be a pasted credential headed for CI logs).
+for (const s of suites) if (!['r10', 'competition', 'benchmark'].includes(s)) { console.error('unknown --suites value (known: r10, competition, benchmark)'); process.exit(2); }
 const only = arg('only') ? new Set(arg('only')!.split(',')) : null;
 const budget = Number(arg('budget-usd', '10'));
 const judge = flag('judge');

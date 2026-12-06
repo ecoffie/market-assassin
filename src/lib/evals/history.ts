@@ -11,6 +11,7 @@
  * Unknown is never zero: an unmeasured cost is counted in `unmeasured`, never added as $0; no fingerprint → null.
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import type { SuiteRun } from './types';
 import type { RunFingerprint } from './fingerprint';
@@ -69,7 +70,9 @@ export interface HistoryRow {
  * Settings whose VALUE may be stored: numbers and model ids only. Every other key (host, base, email, token, bypass,
  * profile_trade, any future free-text flag) keeps its PRESENCE only ("[set]" / null). Allowlist, not denylist.
  */
-const PUBLIC_SETTINGS = new Set(['runs_per_case', 'budget_usd', 'judge', 'post_deploy', 'snapshot_sha256', 'classification_sha256', 'profile_trade_sha256']);
+// `judge` is NOT here: no pattern can tell a model id from a credential with a model-like prefix, so history keeps
+// only judge_sha256 (Q15 still sees a change) and "[set]".
+const PUBLIC_SETTINGS = new Set(['runs_per_case', 'budget_usd', 'post_deploy', 'snapshot_sha256', 'classification_sha256', 'profile_trade_sha256', 'judge_sha256']);
 /** A string setting keeps its value only when it is a recognizable model id (a credential in the wrong env var never). */
 const MODEL_ID = /^(?:claude|gpt|o\d|gemini|llama|mistral|grok|deepseek|qwen|openai|anthropic|groq)[\w.:\/-]{0,78}$/i;
 /** A model id as it may be recorded anywhere (manifest, summary, history); anything else is "[set]". */
@@ -85,8 +88,9 @@ const quantile = (xs: number[], q: number): number | null => {
 
 function publicFingerprint(fp: RunFingerprint | null): HistoryRow['fingerprint'] {
   if (!fp) return null;
-  const settings = fp.settings
-    ? Object.fromEntries(Object.entries(fp.settings).map(([k, v]) => [k, PUBLIC_SETTINGS.has(k) && (typeof v === 'number' || typeof v === 'boolean' || v === null || (typeof v === 'string' && (k.endsWith('_sha256') ? /^[0-9a-f]{64}$/.test(v) : MODEL_ID.test(v) && !v.includes('//')))) ? v : (v === null || v === undefined ? null : '[set]')]))
+  const withJudgeHash = fp.settings && typeof fp.settings.judge === 'string' ? { ...fp.settings, judge_sha256: createHash('sha256').update(fp.settings.judge).digest('hex') } : fp.settings;
+  const settings = withJudgeHash
+    ? Object.fromEntries(Object.entries(withJudgeHash).map(([k, v]) => [k, PUBLIC_SETTINGS.has(k) && (typeof v === 'number' || typeof v === 'boolean' || v === null || (typeof v === 'string' && (k.endsWith('_sha256') ? /^[0-9a-f]{64}$/.test(v) : MODEL_ID.test(v) && !v.includes('//')))) ? v : (v === null || v === undefined ? null : '[set]')]))
     : null;
   return {
     id: fp.id, git_sha: fp.git_sha, git_dirty: fp.git_dirty, suite: fp.suite, config: publicConfigName(fp.config, fp.staging_config.name), models: fp.models,

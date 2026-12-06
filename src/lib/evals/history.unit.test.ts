@@ -76,7 +76,8 @@ describe('pre-check @ d0dfe5dd: no free text in settings; cost per RUN; run spen
   it('P0: only allowlisted settings keep their value; profile_trade and any free text become "[set]"', () => {
     const fp2 = buildRunFingerprint({ ...{ git: { sha: 'a'.repeat(40), dirty: false }, suite: 's', config: null, staging: null, models: null, prompts: {}, tools: null, cases: [] }, settings: { runs_per_case: 3, budget_usd: 10, judge: 'claude-opus-5-5', profile_trade: 'janitorial for Acme Holdings in Tampa', token: 'abc', host: 'https://x.vercel.app' } });
     const row = historyRow({ ...run, fingerprint: fp2 });
-    expect(row.fingerprint!.settings).toEqual({ runs_per_case: 3, budget_usd: 10, judge: 'claude-opus-5-5', profile_trade: '[set]', token: '[set]', host: '[set]' });
+    expect(row.fingerprint!.settings).toMatchObject({ runs_per_case: 3, budget_usd: 10, judge: '[set]', profile_trade: '[set]', token: '[set]', host: '[set]' });
+    expect(row.fingerprint!.settings!.judge_sha256).toMatch(/^[0-9a-f]{64}$/);
     expect(JSON.stringify(row)).not.toContain('Acme Holdings');
   });
 
@@ -112,8 +113,9 @@ describe('pre-check @ d0dfe5dd: no free text in settings; cost per RUN; run spen
 describe('pre-check @ 6024deaa: unpriced = unmeasured; spend only when fully measured; judge must be a model id; replay inputs hashed', () => {
   it('P0: a judge value that is not a model id (e.g. a credential in the wrong env var) is never stored', () => {
     const mk = (judge: string) => historyRow({ ...run, fingerprint: buildRunFingerprint({ git: { sha: null, dirty: null }, suite: 's', config: null, staging: null, models: null, prompts: {}, tools: null, cases: [], settings: { judge } }) }).fingerprint!.settings!.judge;
-    expect(mk('claude-opus-5-5')).toBe('claude-opus-5-5');
-    expect(mk('xyzABC123longopaquevalue')).toBe('[set]');
+    // History never publishes the judge value (a credential can look like a model id, e.g. "openai…").
+    expect(mk('claude-opus-5-5')).toBe('[set]');
+    expect(mk('openaiXa9fKq2LmZ7tR4vB9xY')).toBe('[set]');
     expect(mk('sk-ant-api03-SECRET')).toBe('[set]');
   });
 
