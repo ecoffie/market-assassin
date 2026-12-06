@@ -97,6 +97,11 @@ describe('deliverable requests (Agent 4 S3: "offer, then nothing")', () => {
       expect(note, t).not.toMatch(/\(days \d+–\d+\)|It is a \d+-day plan/);
     }
   });
+  it('final pre-check P1s: dated line only for a produced plan; negation stops at "but"; last output format wins', () => {
+    expect(deliverableNote('Draft a checklist for reviewing our 90-day plan', '2030-11-17') ?? '').not.toContain('It is a dated plan');
+    expect(detectDeliverableRequest("Don't write a report, but make me a checklist")).toMatchObject({ wantsFile: false });
+    expect(detectDeliverableRequest('Write a checklist based on instructions in a PDF from SAM and save it as Word')).toMatchObject({ wantsFile: true, format: 'WORD' });
+  });
   it('a negated request produces nothing (Codex): "Do not write a 90-day plan. Just explain what it is."', () => {
     expect(detectDeliverableRequest('Do not write a 90-day plan. Just explain what it is.')).toBeNull();
     expect(detectDeliverableRequest("Don't make a PDF, just tell me the deadline")).toBeNull();

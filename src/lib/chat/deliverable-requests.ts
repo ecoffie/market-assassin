@@ -52,9 +52,12 @@ const ANY_DURATION = /\b(\d{1,3})[\s-]?day\s+(?:action\s+)?(?:plan|road\s*map|ti
 const DAY_OBJECT = new RegExp(`(?:${PRODUCE_SRC}|\\bexport)(?:\\s+(?:me|us))?(?:\\s+(?!(?:for|of|about|on|with|from|in|at|by|and)\\b)(?!\\d{1,3}[\\s-]?day\\b)[\\w'’-]+){0,3}?\\s+\\d{1,3}[\\s-]?day\\s+(?:action\\s+)?(?:plan|road\\s*map|timeline)\\b`, 'i');
 
 // Any plan with a duration, spelled out or not ("thirty-day plan", "90 day roadmap", "a two-week plan").
-const DATED_PLAN = /\b(?:\d{1,3}|[a-z]+(?:-[a-z]+)?)[\s-]?(?:day|week|month)s?\s+(?:action\s+)?(?:plan|road\s*map|timeline)\b/i;
+const DATED_PLAN_SRC = '(?:\\d{1,3}|[a-z]+(?:-[a-z]+)?)[\\s-]?(?:day|week|month)s?\\s+(?:action\\s+)?(?:plan|road\\s*map|timeline)\\b';
+// …and only when that dated plan is what the verb PRODUCES ("a checklist for reviewing our 90-day plan" is not).
+const DATED_OBJECT = new RegExp(`${PRODUCE_SRC}(?:\\s+(?:me|us))?(?:\\s+(?!(?:for|of|about|on|with|from|in|at|by|and)\\b)[\\w'’-]+){0,3}?\\s+${DATED_PLAN_SRC}`, 'i');
 // A negated request ("Do not write a 90-day plan. Just explain what it is.") produces nothing: drop the clause.
-const NEGATED_CLAUSE = /\b(?:do\s+not|don['’]?t|never|no\s+need\s+to)\b[^.?!]*/gi;
+// The negation ends at a comma, semicolon or "but": "Don't write a report, but make me a checklist" keeps the checklist.
+const NEGATED_CLAUSE = /\b(?:do\s+not|don['’]?t|never|no\s+need\s+to)\b(?:(?!\bbut\b)[^.?!,;])*/gi;
 
 export type DeliverableRequest = { wantsFile: boolean; format: string | null; dayPlan: number | null };
 
@@ -82,7 +85,9 @@ export function detectDeliverableRequest(text: string): DeliverableRequest | nul
   for (const m of t.matchAll(/\b(\d{1,3})[\s-]?days?\b/gi)) durations.add(Number(m[1]));
   const dayPlan = durations.size === 1 && DAY_OBJECT.test(t) ? [...durations][0] : null;
   const fmObj = t.match(FORMAT_OBJECT);
-  const fmOut = t.match(FORMAT);
+  // The LAST output phrase is the output: "…instructions in a PDF from SAM and save it as Word" wants Word.
+  const fmOutAll = [...t.matchAll(new RegExp(FORMAT.source, 'gi'))];
+  const fmOut = fmOutAll.length ? fmOutAll[fmOutAll.length - 1] : null;
   const fmText = fmOut?.[0] ?? fmObj?.[0] ?? null;
   // "export" is a production verb ONLY with an explicit format ("Export this plan to Word"); bare "export"
   // ("export control", "export-controlled items") never is.
@@ -107,7 +112,7 @@ export function deliverableNote(text: string, todayIso: string): string | null {
     lines.push('- Write the complete deliverable now. Do NOT describe what you could write or ask whether they want it.');
   }
   lines.push('- Ground it in THIS conversation: name the specific opportunities, agencies, deadlines and contacts already found (by title and solicitation number) instead of generic advice. If nothing has been found yet, run the search first, then build the deliverable on what it returned.');
-  if (req.dayPlan || DATED_PLAN.test(text)) {
+  if (req.dayPlan || DATED_OBJECT.test(String(text || '').replace(NEGATED_CLAUSE, ' '))) {
     // No precomputed phase dates: guessing the duration and start from free text was wrong in a new phrasing every
     // review round (spelled-out numbers, "starting January 1", a second duration). The model gets today's date and
     // the customer's own words, and puts every phase on real calendar dates (Codex pre-checks on #2114).
