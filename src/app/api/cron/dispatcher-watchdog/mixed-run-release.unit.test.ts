@@ -104,6 +104,7 @@ function tableBuilder(table: string) {
     select: (_c?: string, o?: { head?: boolean }) => { if (o?.head) head = true; return b; },
     eq: (c: string, v: unknown) => { filters.push((r) => r[c] === v || String(r[c]) === String(v)); return b; },
     in: (c: string, vs: unknown[]) => { filters.push((r) => vs.includes(r[c])); return b; },
+    not: (c: string, o: string, v: unknown) => { filters.push((r) => !(o === 'is' && v === null && (r[c] ?? null) === null)); return b; },
     gte: (c: string, v: string) => { filters.push((r) => r[c] != null && t(r[c]) >= t(v)); return b; },
     lte: (c: string, v: string) => { filters.push((r) => r[c] != null && t(r[c]) <= t(v)); return b; },
     ilike: (c: string, p: string) => { const re = new RegExp('^' + p.split('%').map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$', 'i'); filters.push((r) => re.test(String(r[c] ?? ''))); return b; },
@@ -124,7 +125,9 @@ vi.mock('@supabase/supabase-js', () => ({
 // The status probes read through getAppSupabase — the same captured state, generic query semantics.
 vi.mock('@/lib/app/workspace', () => ({ getAppSupabase: () => ({ from: (t: string) => tableBuilder(t) }) }));
 // reportCronOutcome → the cron_job_runs row exactly as src/lib/cron-self-report.ts writes it.
-vi.mock('@/lib/cron-self-report', () => ({
+vi.mock('@/lib/cron-self-report', async (importOriginal) => ({
+  // The real HTTP mapping the route answers with (200 / 503 partial / 500).
+  cronOutcomeHttpStatus: (await importOriginal<typeof import('@/lib/cron-self-report')>()).cronOutcomeHttpStatus,
   reportCronOutcome: vi.fn(async (job: string, outcome: string, summary?: string) => {
     (tables.cron_job_runs ||= []).push({
       job_name: job, started_at: clock, finished_at: new Date(Date.parse(clock) + 70_000).toISOString(),
@@ -171,7 +174,9 @@ beforeAll(async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
   ss.searches = [A, B, C, D, E].map((x) => JSON.parse(JSON.stringify(x)));
   ss.open = [{ notice_id: 'N-NEW-1', title: 'IT services', department: 'DEPT OF X', naics_code: '541511', posted_date: '2026-10-02T00:00:00Z' }];
-  tables.cron_jobs = [{ job_name: 'saved-search-alerts', route: '/api/cron/saved-search-alerts?limit=50', cron_expr: '0 11 * * *', enabled: true, last_run_at: '2026-10-04T11:00:28Z', last_status: 'error', locked_at: null, timeout_ms: 290000 }];
+  tables.cron_jobs = [{ job_name: 'saved-search-alerts', route: '/api/cron/saved-search-alerts?limit=50', cron_expr: '0 11 * * *', enabled: true, last_run_at: '2026-10-04T11:00:28Z', last_status: 'error', locked_at: null, timeout_ms: 290000 },
+    // Registry row for the expected-job guard; yearly expr keeps it out of the overdue check.
+    { job_name: 'sync-sam-entities', cron_expr: '0 0 1 1 *', enabled: true, last_run_at: '2026-01-01T00:00:27Z', last_status: 'success', locked_at: null, timeout_ms: 280000 }];
   tables.cron_job_runs = [{ job_name: 'heartbeat', started_at: '2026-10-05T05:59:00Z', status: 'success', error: null }];
   tables.email_suppressions = [{ user_email: 'internal@govconedu.example', reason: 'hard_bounce' }];
 
@@ -201,7 +206,8 @@ describe('mixed run: successful send + malformed search + suppressed recipient +
   it('the job self-reports every class, by name', () => {
     expect(out.runs).toHaveLength(2);
     const last = out.runs.at(-1)!;
-    expect(last.status).toBe('error');
+    // Attributed per-search failures with the rest evaluated (one search really sent) → partial.
+    expect(last.status).toBe('partial');
     expect(String(last.error).split(',').sort()).toEqual(['invalid_saved_filters=1', 'recipient_suppressed=1', 'suppression_lookup_failed=1']);
     // and the valid search really sent on the judged run, through the provider ledger
     expect((tables.email_provider_sends || []).filter((r) => String(r.sent_at).startsWith('2026-10-04')).map((r) => r.user_email)).toEqual(['person@example.com']);

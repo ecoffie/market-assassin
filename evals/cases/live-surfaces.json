@@ -1,0 +1,24 @@
+{
+  "suite": "live-surfaces",
+  "description": "Read-only HTTP checks of a deployment's public surfaces (GET only, no auth, no writes, no model calls): health, MCP OAuth discovery, the MCP auth challenge, and the main public pages. The whole set is the post-deploy subset (gap G1). Expectations were observed on getmindy.ai on 2026-12-05; text markers avoid prices and copy that changes often.",
+  "cases": [
+    { "id": "health", "blocker": true, "path": "/api/health",
+      "expect": { "status": 200, "content_type": "application/json", "json": { "ok": true, "status": "ok" }, "max_ms": 5000 } },
+    { "id": "oauth-authorization-server", "blocker": true, "path": "/.well-known/oauth-authorization-server",
+      "expect": { "status": 200, "content_type": "application/json", "json_keys": ["issuer", "authorization_endpoint", "token_endpoint", "registration_endpoint"], "json": { "code_challenge_methods_supported": ["S256"] } } },
+    { "id": "oauth-protected-resource", "blocker": true, "path": "/.well-known/oauth-protected-resource",
+      "expect": { "status": 200, "content_type": "application/json", "json_keys": ["resource", "authorization_servers"] } },
+    { "id": "mcp-auth-challenge", "blocker": true, "origin": "mcp", "path": "/mcp",
+      "expect": { "status": 401, "header": { "www-authenticate": "resource_metadata=" } } },
+    { "id": "home", "blocker": true, "path": "/",
+      "expect": { "status": 200, "content_type": "text/html", "text": ["Mindy"] } },
+    { "id": "pricing", "path": "/pricing",
+      "expect": { "status": 200, "content_type": "text/html", "text": ["Pricing"] } },
+    { "id": "mcp-page", "path": "/mcp",
+      "expect": { "status": 200, "content_type": "text/html", "text": ["Mindy"] } },
+    { "id": "robots", "path": "/robots.txt",
+      "expect": { "status": 200, "content_type": "text/plain" } },
+    { "id": "sitemap", "path": "/sitemap.xml",
+      "expect": { "status": 200, "content_type": "xml", "text": ["<sitemapindex"] } }
+  ]
+}

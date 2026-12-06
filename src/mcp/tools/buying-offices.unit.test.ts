@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('@/lib/supabase/server-clients', () => ({ getWriteClient: () => ({}), getReadClient: () => ({}) }));
 import { buildBuyingOfficesQuery, getBuyingOffices, piidFromAwardId } from './buying-offices';
 import type { ScopedAggregateDeps } from '@/lib/bigquery/scoped-aggregate';
+import { expandMetroCities, metroCoreStates } from '@/lib/bigquery/award-scope';
 import { annotateResultContract } from '@/lib/mcp/result-contract';
 import { listMcpTools, toolParameters } from '@/lib/mcp/tool-registry';
 import { isPublicMcpTool, listPublicMcpTools } from '@/lib/mcp/public-catalog';
@@ -36,14 +37,14 @@ const NAMES = [
   { code: 'W912EQ', name: 'W07V ENDIST MEMPHIS', agency: 'Department of Defense', sub_agency: 'Department of the Army' },
 ];
 
-function deps(opts: { bytes?: number; fail?: boolean; rows?: unknown[] } = {}) {
+function deps(opts: { bytes?: number; fail?: boolean; rows?: unknown[]; names?: unknown[] } = {}) {
   const calls: Array<{ query: string; params: Record<string, unknown>; cacheKey: string }> = [];
   const d: ScopedAggregateDeps = {
     dryRun: vi.fn(async () => ({ bytesProcessed: opts.bytes ?? 3 * 1024 ** 3 })),
     run: vi.fn(async (o: { cacheKey: string; query: string; params: Record<string, unknown> }) => {
       calls.push(o);
       if (opts.fail) return { rows: [], state: 'failed' as const };
-      if (o.query.includes('ANY_VALUE(awarding_office)')) return { rows: NAMES as never[], state: 'hit' as const };
+      if (o.query.includes('awarding_office AS name')) return { rows: (opts.names ?? NAMES) as never[], state: 'hit' as const };
       if (o.query.includes('ANY_VALUE(funding_agency)')) return { rows: [] as never[], state: 'empty' as const };
       const rows = opts.rows ?? OFFICE_ROWS;
       return { rows: rows as never[], state: rows.length ? ('hit' as const) : ('empty' as const) };
@@ -70,6 +71,8 @@ describe('get_buying_offices', () => {
     expect(r.offices[0].share_pct).toBeCloseTo(89.58, 1);
     expect(r.totals).toMatchObject({ obligated: 65_723_500.81, award_count: 74, office_count: 17 });
     expect(r._meta.as_of).toBe('2026-09-30');
+    // Ported Defense lag: emitted from the tool's own rows (a Navy office is listed), with the evidence named.
+    expect(r._meta.defense_lag).toMatchObject({ applies: true, lag_days: 90, window_end: '2026-09-30', evidence: expect.stringContaining('NAVSUP') });
     expect(r.scope.location_basis).toBe('place_of_performance');
     // Cities are reported both ways: matched, and requested-but-empty.
     expect(r.cities_matched?.map((c) => c.city)).toEqual(['MEMPHIS', 'MILLINGTON']);
@@ -187,6 +190,65 @@ describe('deterministic metro expansion (no dependence on which suburbs a model 
   });
 });
 
+describe('a metro is always pinned to one state (2026-11-15 Birmingham incident)', () => {
+  // Production answer: "Birmingham metro (cities within 30 miles)" with no state ranked offices whose
+  // work was in Leeds MA, Fairfield PA, New Castle DE, Cordova AK and Pelham TN, because the expansion
+  // returned Birmingham AL's suburb NAMES and the query matched those names in every state.
+  const OTHER_STATE_NAMES = ['LEEDS', 'FAIRFIELD', 'PELHAM', 'CORDOVA'];
+
+  it('no state + an ambiguous core city (Birmingham: AL, IA, MI, NJ, OH) does not expand suburbs by bare name', async () => {
+    const { d, calls } = deps();
+    const r = await getBuyingOffices({ city: 'Birmingham', naics: '2362' }, d, NOW);
+    const sent = calls.find((c) => 'cities' in c.params)!.params as Record<string, unknown>;
+    expect(sent.cities).toEqual(['BIRMINGHAM']);
+    for (const n of OTHER_STATE_NAMES) expect(sent.cities).not.toContain(n);
+    expect(r._meta.applied_filters.metro).toBeUndefined();
+    expect(r.notes.join(' ')).toMatch(/BIRMINGHAM is a city name in AL, IA, MI, NJ, OH/);
+    expect(r.notes.join(' ')).toMatch(/City matched in every state/);
+  });
+
+  it('no state + an ambiguous core city with an explicit radius reports the radius as not applied, naming the states', async () => {
+    const { d } = deps();
+    const r = await getBuyingOffices({ city: 'Birmingham', naics: '2362', metro_radius_miles: 30 }, d, NOW);
+    expect(r._meta.applied_filters.metro_radius_miles).toBeUndefined();
+    expect(JSON.stringify(r._meta.ignored_args)).toMatch(/several states \(AL, IA, MI, NJ, OH\)/);
+  });
+
+  it('state AL + Birmingham expands the metro AND filters on AL, so suburb names cannot match other states', async () => {
+    const { d, calls } = deps();
+    const r = await getBuyingOffices({ state: 'AL', city: 'Birmingham', naics: '2362' }, d, NOW);
+    const call = calls.find((c) => 'cities' in c.params)!;
+    expect(call.params.cities).toEqual(expect.arrayContaining(['BIRMINGHAM', 'LEEDS', 'FAIRFIELD', 'PELHAM']));
+    expect(call.params.state).toBe('AL');
+    expect(call.query).toContain('pop_state = @state');
+    expect(r.scope.state).toBe('AL');
+    expect(r._meta.applied_filters.metro).toMatchObject({ core_city: 'BIRMINGHAM', state: 'AL', state_source: 'given' });
+  });
+
+  it('no state + a core city that exists in ONE state pins the metro to that state and says so', async () => {
+    const { d, calls } = deps();
+    const r = await getBuyingOffices({ city: 'Tuscaloosa', naics: '2362' }, d, NOW);
+    const call = calls.find((c) => 'cities' in c.params)!;
+    expect(call.params.state).toBe('AL');
+    expect(call.query).toContain('pop_state = @state');
+    expect(r.scope.state).toBe('AL');
+    expect(r._meta.applied_filters.state).toBe('AL');
+    expect(r._meta.applied_filters.metro).toMatchObject({ core_city: 'TUSCALOOSA', state: 'AL', state_source: 'core_city' });
+    expect(r.notes.join(' ')).toMatch(/No state was given; TUSCALOOSA is only in AL/);
+    expect(r.notes.join(' ')).not.toMatch(/City matched in every state/);
+    expect(call.cacheKey).toContain(':AL:');
+  });
+
+  it('expandMetroCities never returns an unpinned expansion', () => {
+    expect(expandMetroCities('Birmingham', [])).toBeNull();
+    expect(metroCoreStates('Birmingham')).toEqual(['AL', 'IA', 'MI', 'NJ', 'OH']);
+    const al = expandMetroCities('Birmingham', ['AL'])!;
+    expect(al.state).toBe('AL');
+    expect(al.cities).toEqual(expect.arrayContaining(['LEEDS', 'FAIRFIELD', 'PELHAM']));
+    expect(expandMetroCities('Tuscaloosa', [])!.state).toBe('AL');
+  });
+});
+
 describe('acc7 R4: metro radius with one city in `cities`', () => {
   it('expands the metro instead of reporting a radius it did not apply', async () => {
     const { d, calls } = deps();
@@ -203,3 +265,84 @@ describe('acc7 R4: metro radius with one city in `cities`', () => {
     expect(JSON.stringify(r._meta.ignored_args)).toMatch(/metro_radius_miles/);
   });
 });
+
+describe('unresolved offices stay unnamed', () => {
+  it('does not invent a name or a contact for a missing code or a code with no name', async () => {
+    const { d } = deps({
+      rows: [
+        { ...OFFICE_ROWS[0], office_key: '(not reported)' },
+        { ...OFFICE_ROWS[0], office_key: 'ABC123' },
+      ],
+    });
+    const r = await getBuyingOffices({ state: 'TN', naics: '5613' }, d, NOW);
+    expect(r.offices.map((o) => o.name_provenance)).toEqual(['not_reported', 'code_only']);
+    expect(r.offices[0].office_name).toBeNull();
+    expect(r.offices[0].office_code).toBeNull();
+    expect(r.offices[1].office_name).toBeNull();
+    expect(r.offices[1].office_code).toBe('ABC123');
+    expect(r.offices.every((o) => !('email' in o) && !('phone' in o))).toBe(true);
+    expect(r.notes.join(' ')).toMatch(/not filled in/);
+  });
+
+  it('uses a directory name when the award record has only a code', async () => {
+    const { d } = deps({
+      rows: [{ ...OFFICE_ROWS[0], office_key: 'ABC123' }],
+    });
+    const r = await getBuyingOffices({ state: 'TN', naics: '5613' }, d, NOW, {
+      lookup: async () => ({
+        names: new Map([['ABC123', { name: 'NAVSUP FLT LOG CTR NORFOLK', source: 'sam_office_name' as const }]]),
+        failed: false,
+      }),
+    });
+    expect(r.offices[0].name_provenance).toBe('directory_sam');
+    expect(r.offices[0].office_name).toBe('NAVSUP FLT LOG CTR NORFOLK');
+    expect(r.offices[0].office_code).toBe('ABC123');
+    expect(r.notes.join(' ')).toMatch(/buying-office directory/);
+    expect(r.notes.join(' ')).toMatch(/No contact was added/);
+  });
+});
+
+describe('get_buying_offices: window vs warehouse currency (EFS Digital chip, 2026-11-25)', () => {
+  // The chip read "as of 2026-09-30" (FY2026 end, the default window's last FY) while the warehouse held actions
+  // through 2026-11-20. _meta now carries both, and as_of is kept unchanged for existing readers.
+  const coverage = async () => ({ clocks: { sourceActionMax: '2026-11-20' }, lastBuilt: null, freshness: 'fresh' }) as never;
+  it('reports the fiscal-year window and data_current_through separately; as_of unchanged', async () => {
+    const { d } = deps();
+    const r = await getBuyingOffices({ state: 'TN' }, d, NOW, undefined, coverage);
+    expect(r._meta.window).toMatchObject({ fy_from: 2024, fy_to: 2026, defaulted: true });
+    expect(r._meta.window.label).toMatch(/FY2024-FY2026/);
+    expect(r._meta.data_current_through).toBe('2026-11-20');
+    expect('as_of' in r._meta).toBe(true);
+  });
+  it('an unreadable coverage clock is null (unknown), never a guessed date', async () => {
+    const { d } = deps();
+    const r = await getBuyingOffices({ state: 'TN' }, d, NOW, undefined, async () => { throw new Error('kv down'); });
+    expect(r._meta.data_current_through).toBeNull();
+  });
+  it('validation and unavailable results carry the window too', async () => {
+    const { d } = deps({ fail: true });
+    const r = await getBuyingOffices({ state: 'TN' }, d, NOW, undefined, coverage);
+    expect(r._meta.window.fy_to).toBe(2026);
+    expect(r._meta.data_current_through).toBe('2026-11-20');
+  });
+
+  // Codex on #2648: the totals cover every office, the rows only the returned page.
+  it('civilian offices on a PARTIAL page do not rule the Defense lag out (defense_lag dropped -> unknown)', async () => {
+    const civ = [
+      { code: 'N00189', name: 'VA OFFICE A', agency: 'Department of Veterans Affairs', sub_agency: 'Veterans Affairs' },
+      { code: 'W912EQ', name: 'GSA OFFICE B', agency: 'General Services Administration', sub_agency: 'Public Buildings Service' },
+    ];
+    const { d } = deps({ names: civ });
+    const partial = await getBuyingOffices({ state: 'Tennessee' }, d, NOW); // 2 of 17 offices returned
+    expect('defense_lag' in partial._meta).toBe(false);
+    const { lagNoteFor } = await import('@/lib/mcp/lag-note');
+    expect(lagNoteFor('get_buying_offices', partial, {})?.applies).toBe('unknown');
+    // the WHOLE scope returned and all civilian: checked, no Defense -> null kept (applies false)
+    const full = OFFICE_ROWS.map((r) => ({ ...r, total_offices: 2 }));
+    const { d: d2 } = deps({ names: civ, rows: full });
+    const complete = await getBuyingOffices({ state: 'Tennessee' }, d2, NOW);
+    expect(complete._meta.defense_lag).toBeNull();
+    expect(lagNoteFor('get_buying_offices', complete, {})?.applies).toBe(false);
+  });
+});
+

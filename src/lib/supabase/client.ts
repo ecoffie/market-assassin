@@ -1,4 +1,5 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { withRefreshOutageGuard } from './refresh-outage-fetch';
 
 // Supabase client configuration
 // These should be set in your environment variables
@@ -24,7 +25,11 @@ export function getSupabase(): SupabaseClient | null {
     // clients fought over the session token, so a save could send a stale/invalid
     // token and 401 even right after sign-in (Eric QC 2026-06-16: profile wouldn't
     // save). One instance only.
-    supabaseInstance = createClient(supabaseUrl, supabaseAnonKey);
+    // withRefreshOutageGuard: a 5xx/429/408 on the SDK's own token refresh must not delete the
+    // stored session (supabase-js does that for any non-retryable refresh error). See the module.
+    supabaseInstance = createClient(supabaseUrl, supabaseAnonKey, {
+      global: { fetch: withRefreshOutageGuard() },
+    });
   }
 
   return supabaseInstance;

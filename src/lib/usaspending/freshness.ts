@@ -38,7 +38,12 @@ export function isDodAgency(agency: string | undefined | null): boolean {
   const a = String(agency ?? '').trim();
   if (!a) return false;
   if (DOD_SUBTIER_ALIASES.some((x) => x.re.test(a))) return true;
-  return /\b(department of defense|defense|dod|dla|disa|dha|darpa|socom|usace|marine corps)\b/i.test(a);
+  if (/\b(department of defense|defense|dod|dla|disa|dha|darpa|socom|usace|marine corps)\b/i.test(a)) return true;
+  // Widened 2026-11-29 (Reviewer A on #2727): names that missed both lists above and so hid a real Defense delay. The
+  // Department of War name (2025), service and command short names, DoD agencies and field activities.
+  if (/\b(?:DOW|MDA)\b/.test(a)) return true; // short names, upper case only ("Dow", "mda" in prose are not agencies)
+  if (/\b(?:us)?(?:transcom|spacecom|cybercom|socom|northcom|southcom|eucom|indopacom|centcom|africom|stratcom)\b/i.test(a)) return true;
+  return /\b(department of war|dep(?:artmen)?t\.? of war|war department|pentagon|usaf|special operations command|corps of engineers|dcma|dtra|dcsa|dodea|dfas|defense finance|deca|defense commissary|dhra|defense human resources|afcec|air force civil engineer center|transportation command|washington headquarters services|nga|national geospatial|national guard|military sealift command|afrl|air force research laboratory|usuhs|uniformed services university|missile defense|space command|cyber command|space force)\b/i.test(a);
 }
 
 /**
@@ -96,7 +101,46 @@ export function assessPublicationLag(opts: {
   const note =
     `${loaded}contract actions by ${who} are published with a ~${DOD_PUBLICATION_LAG_DAYS}-day delay, so the data is ` +
     `only reliably current through about ${cutoff}. The requested window (through ${windowEnd}) is newer than that: ` +
-    'awards made in it may not be published yet. Treat an empty or thin result as "not yet published", NOT as "no award was made". ' +
+    'awards made in it may not be published yet. Treat an empty or thin result as "may not be published yet", NOT as "no award was made" (and never assert that an award exists). ' +
     'Check SAM.gov award notices or the agency announcement for recent awards.';
   return { ...base, applies: true, note };
+}
+
+export interface WarehouseDefenseLag {
+  applies: true;
+  lag_days: number;
+  dod_complete_through: string;
+  window_end: string;
+  /** What in the tool's own result shows Defense dollars are in scope. */
+  evidence: string;
+  note: string;
+}
+
+/**
+ * Defense publication lag for a fiscal-year window over the BigQuery award warehouse (buying offices,
+ * vehicle mix). Same cutoff as assessPublicationLag, so every tool states one rule.
+ *
+ * Evidence rule (ported from fix/ask-mindy-release-hardening, tightened 2026-11-14): the caveat is
+ * emitted only when the CALLER passes evidence from its own result that Defense dollars are in the
+ * totals (a Defense office in the returned rows, or an explicit Defense agency filter). "Defense could
+ * be in scope" is not evidence. Returns null when there is no evidence or the window ends before the cutoff.
+ */
+export function warehouseDefenseLag(opts: {
+  fyFrom?: number | null; fyTo?: number | null; dateFrom?: string | null; dateTo?: string | null;
+  asOf?: string | null; defenseEvidence: string | null; now?: Date;
+}): WarehouseDefenseLag | null {
+  if (!opts.defenseEvidence) return null;
+  const windowEnd = (opts.dateTo || (opts.fyTo ? `${opts.fyTo}-09-30` : '')).slice(0, 10);
+  if (!windowEnd) return null;
+  const windowStart = (opts.dateFrom || (opts.fyFrom ? `${opts.fyFrom - 1}-10-01` : '')).slice(0, 10) || undefined;
+  const a = assessPublicationLag({ dateFrom: windowStart, dateTo: windowEnd, asOf: opts.asOf, now: opts.now });
+  if (!a.applies) return null;
+  return {
+    applies: true,
+    lag_days: a.lag_days,
+    dod_complete_through: a.dod_complete_through,
+    window_end: windowEnd,
+    evidence: opts.defenseEvidence,
+    note: `Defense (DoD, including Navy, Army and Air Force) contract actions are published with a ~${a.lag_days}-day delay, so Defense dollars after about ${a.dod_complete_through} may not be in these totals yet; the window runs through ${windowEnd}.`,
+  };
 }

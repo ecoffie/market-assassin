@@ -21,10 +21,13 @@
  * Registered in the shared registry for Ask Mindy only. Hidden from the public MCP catalog
  * (public-catalog-config.ts) until an owner review decides otherwise.
  */
+import { voteOfficeIdentity, type OfficeIdentityBasis } from '@/lib/gov-contacts/office-identity';
+import { loadAwardsWarehouseCoverage, type AwardsWarehouseCoverage } from '@/lib/awards-ingest/read-warehouse-coverage';
 import {
   bqDateString,
   normalizeCities,
   expandMetroCities,
+  metroCoreStates,
   DEFAULT_METRO_RADIUS_MILES,
   normalizeNaicsPrefixes,
   normalizePscPrefixes,
@@ -38,6 +41,8 @@ import {
 } from '@/lib/bigquery/award-scope';
 import { runScopedAggregate, type ScopedAggregateDeps } from '@/lib/bigquery/scoped-aggregate';
 import type { IgnoredArg } from '@/lib/mcp/result-contract';
+import { type DirectoryOfficeName } from '@/lib/gov-contacts/directory-office-name';
+import { isDodAgency, warehouseDefenseLag, type WarehouseDefenseLag } from '@/lib/usaspending/freshness';
 
 const AWARDS_TABLE = '`market-assasin.usaspending.awards`';
 const NOT_REPORTED = '(not reported)';
@@ -64,6 +69,13 @@ export interface BuyingOfficesInput {
 export interface BuyingOfficeRow {
   rank: number;
   office_name: string | null;
+  /**
+   * award_record: the warehouse supplied the name.
+   * directory_sam / directory_fpds: dodaac_directory, SAM current name first, else the FPDS historical name.
+   * code_only: a code and no name in either source. not_reported: the award row had no code.
+   * Never invented.
+   */
+  name_provenance: 'award_record' | 'directory_sam' | 'directory_fpds' | 'code_only' | 'not_reported';
   office_code: string | null;
   /** dodaac for Department of Defense awarding offices; agency_office_code otherwise; null for funding offices (the source carries no funding-office code). */
   office_code_type: 'dodaac' | 'agency_office_code' | null;
@@ -107,8 +119,18 @@ export interface BuyingOfficesResult {
     source: string;
     applied_filters: Record<string, unknown>;
     ignored_args: IgnoredArg[];
+    /** Kept for existing readers: the latest action loaded for the LAST fiscal year in the window (FY end once complete). */
     as_of: string | null;
+    /** The fiscal-year window the ranking covers (FY = Oct 1 to Sep 30). as_of is bounded by it. */
+    window: { fy_from: number; fy_to: number; date_from: string | null; date_to: string | null; label: string; defaulted: boolean };
+    /**
+     * How current the award warehouse is (its latest loaded action date), independent of the window. Show THIS as data
+     * freshness; null = the coverage clock could not be read (unknown, not stale).
+     */
+    data_current_through: string | null;
     lag_note: string;
+    /** Defense publication lag, only when a Defense office is in the returned rows; null otherwise. */
+    defense_lag?: WarehouseDefenseLag | null;
     result_state?: 'unavailable' | 'not_reported';
     validation_error?: string;
     incomplete_reason?: string;
@@ -134,7 +156,7 @@ interface Row {
 
 const LAG_NOTE =
   'Source: USASpending contract actions in the Mindy BigQuery warehouse (prime contracts only; ingested weekly). ' +
-  'as_of is the latest action date loaded for the last fiscal year in the window, not today.';
+  'as_of is the latest action date loaded for the last fiscal year in the window, not today; data_current_through is how current the warehouse is.';
 
 /**
  * Office key expressions per ranking role. A fixed whitelist: no user text reaches SQL structure.
@@ -243,11 +265,13 @@ ORDER BY ranked.obligated DESC`;
 
 /** Name lookup for awarding-office codes, one fiscal-year partition per query. */
 export function buildOfficeNameQuery(): string {
-  return `SELECT awarding_office_code AS code, ANY_VALUE(awarding_office) AS name,
-  ANY_VALUE(awarding_agency) AS agency, ANY_VALUE(awarding_sub_agency) AS sub_agency
+  // One row per (code, name, agency, sub_agency) with its row count: the identity is decided by
+  // voteOfficeIdentity, never ANY_VALUE (which mixed agencies across rows — 70B01C read as the FTC).
+  return `SELECT awarding_office_code AS code, awarding_office AS name,
+  awarding_agency AS agency, awarding_sub_agency AS sub_agency, COUNT(*) AS n
 FROM ${AWARDS_TABLE}
 WHERE fiscal_year = @fy AND awarding_office_code IN UNNEST(@codes)
-GROUP BY 1`;
+GROUP BY 1, 2, 3, 4`;
 }
 
 /** Agency lookup for funding-office names, one fiscal-year partition per query. */
@@ -258,7 +282,13 @@ WHERE fiscal_year = @fy AND funding_office IN UNNEST(@names)
 GROUP BY 1`;
 }
 
-interface NameRow { code?: string | null; name: string | null; agency: string | null; sub_agency?: string | null }
+interface NameRow {
+  code?: string | null; name: string | null; agency: string | null; sub_agency?: string | null;
+  /** Office rows only: vote counts per (name, agency, sub_agency). */
+  n?: number | string;
+  identity_basis?: OfficeIdentityBasis;
+  agency_share?: number;
+}
 
 /**
  * Resolve names for a small set of keys, newest partition first, stopping once all are found.
@@ -278,7 +308,7 @@ async function resolveNames(
     const sorted = [...missing].sort();
     const outcome = await runScopedAggregate<NameRow>(
       kind === 'office'
-        ? { cacheKey: `ask:office-names:v1:${fy}:${sorted.join('|')}`, query: buildOfficeNameQuery(), params: { fy, codes: sorted }, tool: 'get_buying_offices', family: 'office_names' }
+        ? { cacheKey: `ask:office-names:v2:${fy}:${sorted.join('|')}`, query: buildOfficeNameQuery(), params: { fy, codes: sorted }, tool: 'get_buying_offices', family: 'office_names' }
         : { cacheKey: `ask:funding-agency:v1:${fy}:${sorted.join('|')}`, query: buildFundingAgencyQuery(), params: { fy, names: sorted }, tool: 'get_buying_offices', family: 'funding_agency' },
       deps,
     );
@@ -286,9 +316,14 @@ async function resolveNames(
       failed = true;
       break;
     }
-    for (const r of outcome.rows) {
-      const k = kind === 'office' ? r.code : r.name;
-      if (k && !map.has(k)) map.set(k, r);
+    if (kind === 'office') {
+      for (const [code, id] of voteOfficeIdentity(outcome.rows.map((r) => ({ code: r.code ?? null, name: r.name, agency: r.agency, sub_agency: r.sub_agency ?? null, n: r.n ?? 1 })))) {
+        if (!map.has(code)) map.set(code, { code, name: id.name, agency: id.agency, sub_agency: id.sub_agency, identity_basis: id.identity_basis, agency_share: id.agency_share });
+      }
+    } else {
+      for (const r of outcome.rows) {
+        if (r.name && !map.has(r.name)) map.set(r.name, r);
+      }
     }
     missing = missing.filter((k) => !map.has(k));
   }
@@ -313,6 +348,10 @@ export async function getBuyingOffices(
   input: BuyingOfficesInput,
   deps?: ScopedAggregateDeps,
   now: Date = new Date(),
+  directory?: {
+    lookup: (codes: string[]) => Promise<{ names: Map<string, DirectoryOfficeName>; failed: boolean }>;
+  },
+  coverage: () => Promise<AwardsWarehouseCoverage | null> = loadAwardsWarehouseCoverage,
 ): Promise<BuyingOfficesResult> {
   const ignored: IgnoredArg[] = [];
   const st = normalizeStateArg(input.state);
@@ -329,6 +368,13 @@ export async function getBuyingOffices(
   const metroCore = coreCities.length === 1 ? coreCities[0]
     : !coreCities.length && explicitCities.length === 1 && input.metro_radius_miles != null ? explicitCities[0] : null;
   const metro = metroCore && radius > 0 ? expandMetroCities(metroCore, st.state ? [st.state] : [], radius) : null;
+  // A metro is always pinned to one state: the expansion returns bare city NAMES, so without a state
+  // filter they matched same-name cities nationwide (2026-11-15: a "Birmingham metro" total included
+  // Leeds MA, Fairfield PA and Cordova AK). With no state given, the core city's only state is used;
+  // an ambiguous core name (Birmingham: AL, IA, MI, NJ, OH) is not expanded at all.
+  const state: string | null = st.state ?? metro?.state ?? null;
+  const metroStatePinned = !st.state && !!metro;
+  const metroAmbiguousStates = metroCore && radius > 0 && !st.state && !metro ? metroCoreStates(metroCore) : [];
   const requestedCities = Array.from(new Set([...coreCities, ...explicitCities]));
   const cities = metro ? Array.from(new Set([...metro.cities, ...requestedCities])) : requestedCities;
   const naics = normalizeNaicsPrefixes(input.naics);
@@ -355,22 +401,24 @@ export async function getBuyingOffices(
   };
   if (fy.window.date_from) applied.date_from = fy.window.date_from;
   if (fy.window.date_to) applied.date_to = fy.window.date_to;
-  if (st.state) applied.state = st.state;
+  if (state) applied.state = state;
   if (cities.length) {
     if (input.city != null) applied.city = coreCities;
     if (input.cities != null) applied.cities = explicitCities;
-    if (metro) applied.metro = { core_city: metroCore, center: metro.center, radius_miles: radius, cities_included: metro.cities.length };
+    if (metro) applied.metro = { core_city: metroCore, center: metro.center, state: metro.state, state_source: metroStatePinned ? 'core_city' : 'given', radius_miles: radius, cities_included: metro.cities.length };
   }
   if (input.metro_radius_miles != null) {
     if (metro || radius === 0) applied.metro_radius_miles = radius;
-    else ignored.push({ arg: 'metro_radius_miles', value: String(input.metro_radius_miles), reason: 'unsupported_value', detail: 'a metro radius applies to one core city; the cities were matched exactly' });
+    else ignored.push({ arg: 'metro_radius_miles', value: String(input.metro_radius_miles), reason: 'unsupported_value', detail: metroAmbiguousStates.length > 1
+      ? `the city name exists in several states (${metroAmbiguousStates.join(', ')}); pass state to expand one metro. The city was matched exactly`
+      : 'a metro radius applies to one core city; the cities were matched exactly' });
   }
   if (naics.codes.length) applied.naics = naics.codes;
   if (psc.codes.length) applied.psc = psc.codes;
 
   const scope: BuyingOfficesResult['scope'] = {
     location_basis: 'place_of_performance',
-    state: st.state,
+    state,
     cities,
     naics: naics.codes,
     psc: psc.codes,
@@ -383,18 +431,30 @@ export async function getBuyingOffices(
       ? 'Ranked by AWARDING (contracting) office. top_funding_offices names the customer organization whose money it was; the two often differ (a regional contracting center buying for a local command).'
       : 'Ranked by FUNDING office (the customer). top_awarding_offices names the contracting offices that bought for it. Funding offices carry no office code in the source.',
     'Dollars are net obligations inside the window (de-obligations subtract), not lifetime award values.',
+    'This ranking does not include people, phone numbers, or email. A missing office name was not in the award record and is not filled in.',
   ];
-  if (cities.length && !st.state) notes.push('City matched in every state because no state was given; pass state to disambiguate.');
+  if (metroStatePinned && metro) notes.push(`No state was given; ${metroCore} is only in ${metro.state} in Mindy's city list, so the metro is ${metro.state} only.`);
+  if (metroAmbiguousStates.length > 1) notes.push(`${metroCore} is a city name in ${metroAmbiguousStates.join(', ')}. No metro was expanded because no state was given; pass state for one metro.`);
+  if (cities.length && !state) notes.push('City matched in every state because no state was given; pass state to disambiguate.');
   if (fy.window.defaulted) notes.push(`No window given: defaulted to the latest three complete fiscal years (${windowLabel(fy.window)}).`);
 
+  // Warehouse freshness, separate from the window (Eric's EFS Digital chip read "as of 2026-09-30" = FY2026's end, while
+  // the warehouse held actions through 2026-11-20). Soft read: an unreadable clock is unknown, never a stale date.
+  const warehouse = await coverage().catch(() => null);
   const baseMeta = {
     source: 'BigQuery usaspending.awards (USASpending contract actions)',
     applied_filters: applied,
     ignored_args: ignored,
+    window: {
+      fy_from: fy.window.fy_from, fy_to: fy.window.fy_to,
+      date_from: fy.window.date_from ?? null, date_to: fy.window.date_to ?? null,
+      label: windowLabel(fy.window), defaulted: !!fy.window.defaulted,
+    },
+    data_current_through: warehouse?.clocks?.sourceActionMax ?? null,
     lag_note: LAG_NOTE,
   };
 
-  if (!st.state && !naics.codes.length && !psc.codes.length) {
+  if (!state && !naics.codes.length && !psc.codes.length) {
     return {
       scope,
       offices: [],
@@ -408,19 +468,19 @@ export async function getBuyingOffices(
 
   const query = buildBuyingOfficesQuery({
     role,
-    hasState: !!st.state,
+    hasState: !!state,
     hasCities: cities.length > 0,
     hasNaics: naics.codes.length > 0,
     hasPsc: psc.codes.length > 0,
     windowSql: windowPredicate(fy.window),
   });
   const params: Record<string, unknown> = { ...windowParams(fy.window), limit };
-  if (st.state) params.state = st.state;
+  if (state) params.state = state;
   if (cities.length) params.cities = cities;
   if (naics.codes.length) params.naics = naics.codes;
   if (psc.codes.length) params.psc = psc.codes;
 
-  const cacheKey = `ask:buying-offices:v1:${role}:${st.state ?? '-'}:${cities.join('|') || '-'}:${naics.codes.join('|') || '-'}:${psc.codes.join('|') || '-'}:${fy.window.fy_from}-${fy.window.fy_to}:${fy.window.date_from ?? ''}:${fy.window.date_to ?? ''}:${limit}`;
+  const cacheKey = `ask:buying-offices:v2:${role}:${state ?? '-'}:${cities.join('|') || '-'}:${naics.codes.join('|') || '-'}:${psc.codes.join('|') || '-'}:${fy.window.fy_from}-${fy.window.fy_to}:${fy.window.date_from ?? ''}:${fy.window.date_to ?? ''}:${limit}`;
   const outcome = await runScopedAggregate<Row>({ cacheKey, query, params, tool: 'get_buying_offices', family: `buying_offices_${role}` }, deps);
 
   if (outcome.status === 'too_broad') {
@@ -455,18 +515,52 @@ export async function getBuyingOffices(
     : { map: new Map<string, NameRow>(), failed: false };
   if (officeNames.failed || fundingAgencies.failed) notes.push('Some office names or agencies could not be looked up; codes and dollars are unaffected.');
 
+  const unnamedCodes = role === 'awarding'
+    ? rows
+      .map((r) => r.office_key)
+      .filter((k): k is string => !!k && k !== NOT_REPORTED && !officeNames.map.get(k)?.name)
+    : [];
+  let directoryNames = new Map<string, DirectoryOfficeName>();
+  if (directory && unnamedCodes.length) {
+    try {
+      const looked = await directory.lookup([...new Set(unnamedCodes.map((c) => c.toUpperCase()))]);
+      directoryNames = looked.names;
+      if (looked.failed) {
+        notes.push('The buying-office directory could not be read. Codes without an award-record name stay unnamed.');
+      }
+    } catch {
+      notes.push('The buying-office directory could not be read. Codes without an award-record name stay unnamed.');
+    }
+  }
+
   const totalObl = first ? num(first.total_obligated) : 0;
   const offices: BuyingOfficeRow[] = rows.map((r, i) => {
     const key = r.office_key === NOT_REPORTED ? null : r.office_key;
     const named = role === 'awarding' && key ? officeNames.map.get(key) : undefined;
     const fundingNamed = role === 'funding' && key ? fundingAgencies.map.get(key) : undefined;
+    const fromDirectory = role === 'awarding' && key ? directoryNames.get(key.toUpperCase()) ?? null : null;
+    const reportedName = role === 'awarding' ? (named?.name ?? fromDirectory?.name ?? null) : key;
+    const nameProvenance: BuyingOfficeRow['name_provenance'] = !key
+      ? 'not_reported'
+      : named?.name
+        ? 'award_record'
+        : fromDirectory?.source === 'sam_office_name'
+          ? 'directory_sam'
+          : fromDirectory?.source === 'fpds_office_name'
+            ? 'directory_fpds'
+            : reportedName
+              ? 'award_record'
+              : 'code_only';
     const row: BuyingOfficeRow = {
       rank: i + 1,
-      office_name: role === 'awarding' ? (named?.name ?? null) : key,
+      office_name: nameProvenance === 'code_only' ? null : reportedName,
+      name_provenance: nameProvenance,
       office_code: role === 'awarding' ? key : null,
       office_code_type: role === 'awarding' && key ? (isDodOffice(named?.agency) ? 'dodaac' : 'agency_office_code') : null,
       agency: role === 'awarding' ? (named?.agency ?? null) : (fundingNamed?.agency ?? null),
       sub_agency: role === 'awarding' ? (named?.sub_agency ?? null) : null,
+      // 'conflicting' = the code's rows name different agencies with no clear majority: agency unknown.
+      ...(role === 'awarding' && named?.identity_basis ? { agency_identity: { basis: named.identity_basis, share: named.agency_share ?? null } } : {}),
       award_count: num(r.award_count),
       transaction_count: num(r.transaction_count),
       obligated: round2(num(r.obligated)),
@@ -485,6 +579,11 @@ export async function getBuyingOffices(
     }
     return row;
   });
+
+  const namedFromDirectory = offices.filter((o) => o.name_provenance === 'directory_sam' || o.name_provenance === 'directory_fpds').length;
+  if (namedFromDirectory > 0) {
+    notes.push(`${namedFromDirectory} office name(s) came from the buying-office directory (SAM current name, otherwise the FPDS historical name). No contact was added.`);
+  }
 
   const result: BuyingOfficesResult = {
     scope,
@@ -505,8 +604,25 @@ export async function getBuyingOffices(
       degraded: false,
       count: offices.length,
       as_of: first ? bqDateString(first.as_of) : null,
+      // Evidence: a Defense office (or a Defense awarding office) in the rows this tool returned.
+      defense_lag: (() => {
+        const dod = offices.find((o) => isDodAgency(o.agency) || isDodAgency(o.sub_agency)
+          || (o.top_awarding_offices ?? []).some((t) => isDodAgency(t.agency)));
+        return warehouseDefenseLag({
+          fyFrom: fy.window.fy_from, fyTo: fy.window.fy_to, dateFrom: fy.window.date_from, dateTo: fy.window.date_to,
+          asOf: first ? bqDateString(first.as_of) : null, now,
+          defenseEvidence: dod ? `Defense office in results: ${dod.office_name || dod.agency || 'unnamed'}` : null,
+        });
+      })(),
     },
   };
+  // The TOTALS cover every office in scope, the rows only the returned page. With no Defense office on a PARTIAL page,
+  // Defense dollars may still be in the totals, so the lag cannot be ruled out: drop defense_lag (=> applies
+  // 'unknown', hedged) instead of a null that reads as "checked, no Defense" (Codex on #2648). Reading the agencies of
+  // the whole scope would add a full awarding_agency column scan to a query near its byte ceiling.
+  if (result._meta.defense_lag === null && first && offices.length < num(first.total_offices)) {
+    delete (result._meta as Record<string, unknown>).defense_lag;
+  }
   if (cities.length) {
     const seen = new Map((first?.scope_cities ?? []).map((c) => [c.city, c]));
     result.cities_matched = cities
