@@ -1,4 +1,7 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { clearStoredSupabaseSession, plannerSupabaseStorageKey } from './stored-session';
+import { withRefreshOutageGuard } from './refresh-outage-fetch';
+import { resolveAuthLock } from './storage-auth-lock';
 
 // Separate Supabase client for the Action Planner
 // Uses its own Supabase project to keep planner data isolated
@@ -20,10 +23,51 @@ export function getPlannerSupabase(): SupabaseClient | null {
   }
 
   if (!plannerInstance) {
-    plannerInstance = createClient(url, key);
+    const lock = resolveAuthLock();
+    plannerInstance = createClient(url, key, {
+      ...(lock ? { auth: { lock } } : {}),
+      global: { fetch: withRefreshOutageGuard() },
+    });
   }
 
   return plannerInstance;
+}
+
+const localSignOutListeners = new Set<() => void>();
+
+/** Subscribe to forced local Planner sign-outs (e.g. when Supabase signOut() fails during an outage; #3082). */
+export function onPlannerLocalSignOut(listener: () => void): () => void {
+  localSignOutListeners.add(listener);
+  return () => { localSignOutListeners.delete(listener); };
+}
+
+/**
+ * Sign out ONLY Action Planner's Supabase session and clear ONLY Planner's storage key.
+ * Never touches Mindy's Supabase session or mi_beta_* credentials when Planner uses its own project (#3082).
+ * Always clears Planner's local storage and notifies mounted AuthProvider listeners even if signOut() fails.
+ */
+export async function signOutPlanner(): Promise<{ success: boolean; error?: string }> {
+  const supabase = getPlannerSupabase();
+  const plannerKey = plannerSupabaseStorageKey();
+
+  if (!supabase) {
+    clearStoredSupabaseSession(undefined, plannerKey);
+    for (const cb of localSignOutListeners) { try { cb(); } catch { /* ignore */ } }
+    return { success: false, error: 'Planner Supabase not configured' };
+  }
+
+  try {
+    const { error } = await supabase.auth.signOut();
+    if (error) {
+      return { success: false, error: error.message };
+    }
+    return { success: true };
+  } catch {
+    return { success: false, error: 'An unexpected error occurred' };
+  } finally {
+    clearStoredSupabaseSession(undefined, plannerKey);
+    for (const cb of localSignOutListeners) { try { cb(); } catch { /* ignore */ } }
+  }
 }
 
 /**
