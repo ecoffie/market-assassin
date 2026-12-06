@@ -1,0 +1,72 @@
+import { describe, it, expect } from 'vitest';
+import { mkdtempSync, readFileSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { historyRow, appendHistory, readHistory, assertPublic, historyPath } from './history';
+import { buildRunFingerprint } from './fingerprint';
+import type { SuiteRun } from './types';
+
+const fp = buildRunFingerprint({
+  git: { sha: 'a'.repeat(40), dirty: false }, suite: 'ask-mindy', config: 'terra-low',
+  staging: { name: 'terra-low', value: { env: { CHAT_OPENAI_MODEL: 'gpt-6.1-terra' } } }, models: ['openai:gpt-6.1-terra'],
+  prompts: { 'case:r10:R1': 'Where should I start?' }, tools: [{ name: 'find_opportunities' }], cases: ['r10:R1', 'r10:R2'],
+  settings: { host: 'https://my-preview.vercel.app', runs_per_case: 3, judge: null, budget_usd: 10 },
+});
+
+const run: SuiteRun = {
+  suite: 'ask-mindy', kind: 'model', config: 'terra-low', sha: 'a'.repeat(40), at: '2030-01-02T03:04:05.000Z', runs_per_case: 3, stopped: null, fingerprint: fp,
+  results: [
+    { id: 'r10:R1', pass: true, score: 2, max: 2, axes: { grounding: true, trajectory: true }, failures: [], cost_usd: 0.01, ttft_ms: 900, latency_ms: 4000, error: null, blocker: true, held_out: false, runs: 3, passes: 3 },
+    { id: 'r10:R2', pass: false, score: 0, max: 2, axes: { grounding: false }, failures: ['answer named a company that is not in the evidence: Acme Corp (acme@example.com)'], cost_usd: null, ttft_ms: 1500, latency_ms: 6000, error: 'HTTP 500 from https://my-preview.vercel.app/api', blocker: true, held_out: false, runs: 3, passes: 1 },
+  ],
+};
+
+describe('eval run history (Q14): one row per run, public data only', () => {
+  it('a row has suite, fingerprint, per-case and per-axis pass, cost and TTFT', () => {
+    const row = historyRow(run);
+    expect(row).toMatchObject({ v: 1, at: '2030-01-02T03:04:05.000Z', suite: 'ask-mindy', config: 'terra-low', kind: 'model', stopped: false, runs_per_case: 3 });
+    expect(row.fingerprint!.id).toBe(fp.id);
+    expect(row.cases).toEqual([
+      { id: 'r10:R1', pass: true, axes: { grounding: true, trajectory: true }, blocker: true },
+      { id: 'r10:R2', pass: false, axes: { grounding: false }, blocker: true },
+    ]);
+    expect(row.totals).toMatchObject({ cases: 2, passed: 1, failed: 1, ungraded: 0 });
+    expect(row.axes).toEqual({ grounding: { passed: 1, total: 2 }, trajectory: { passed: 1, total: 1 } });
+    expect(row.cost).toEqual({ total_usd: 0.01, unmeasured: 1 }); // an unmeasured cost is counted, never $0
+    expect(row.ttft_ms).toEqual({ p50: 900, p95: 1500 });
+  });
+
+  it('PUBLIC ONLY: no answer text, failures, errors, prompt text or host ever reaches the row', () => {
+    const json = JSON.stringify(historyRow(run));
+    for (const leak of ['Acme Corp', 'acme@example.com', 'HTTP 500', 'my-preview.vercel.app', 'Where should I start?']) expect(json).not.toContain(leak);
+    expect(historyRow(run).fingerprint!.settings).toMatchObject({ host: '[set]', runs_per_case: 3, budget_usd: 10 });
+    expect(historyRow(run).fingerprint!.prompts['case:r10:R1']).toMatch(/^[0-9a-f]{64}$/); // hashes only
+  });
+
+  it('assertPublic refuses a row that carries an email, a URL or a token-like secret', () => {
+    const row = historyRow(run);
+    expect(() => assertPublic(row)).not.toThrow();
+    expect(() => assertPublic({ ...row, config: 'a@b.com' })).toThrow(/email/);
+    expect(() => assertPublic({ ...row, config: 'https://x.vercel.app' })).toThrow(/URL/);
+    expect(() => assertPublic({ ...row, config: 'sk-live-ABCDEFGHIJKLMNOP1234' })).toThrow(/secret/);
+  });
+
+  it('two consecutive runs append two rows (JSONL), oldest first; readHistory parses them back', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'eval-history-'));
+    const p = historyPath(dir, 'ask-mindy');
+    expect(existsSync(p)).toBe(false);
+    appendHistory(p, historyRow(run));
+    appendHistory(p, historyRow({ ...run, at: '2030-01-03T00:00:00.000Z', results: run.results.map((r) => ({ ...r, pass: true })) }));
+    const lines = readFileSync(p, 'utf8').trim().split('\n');
+    expect(lines).toHaveLength(2);
+    const rows = readHistory(p);
+    expect(rows.map((r) => r.at)).toEqual(['2030-01-02T03:04:05.000Z', '2030-01-03T00:00:00.000Z']);
+    expect(rows[1].totals.passed).toBe(2);
+  });
+
+  it('a stopped run is recorded as stopped; a run without a fingerprint records null, never an invented id', () => {
+    const row = historyRow({ ...run, stopped: 'budget reached', fingerprint: null });
+    expect(row.stopped).toBe(true);
+    expect(row.fingerprint).toBeNull();
+  });
+});

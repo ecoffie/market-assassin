@@ -1,0 +1,123 @@
+/**
+ * Eval run history (Q14): every run appends ONE row to evals/history/<suite>.jsonl, oldest first, so a result can be
+ * traced over time and Q15's `--explain` can diff the last passing run against the first failing one.
+ *
+ * ⚠️ THIS REPOSITORY IS PUBLIC. A row carries public data only: case ids, pass/fail per case and per axis, counts,
+ * cost and latency numbers, and the run fingerprint (hashes, model ids, the staging config's name + hash). Never an
+ * answer, a failure message, an error string, a prompt's text, a host, an email or a token. historyRow() builds the
+ * row from an allowlist of fields (nothing is copied wholesale), and assertPublic() refuses to write a row that still
+ * looks private.
+ *
+ * Unknown is never zero: an unmeasured cost is counted in `unmeasured`, never added as $0; no fingerprint → null.
+ */
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import type { SuiteRun } from './types';
+import type { RunFingerprint } from './fingerprint';
+
+export const HISTORY_VERSION = 1;
+
+export interface HistoryCase {
+  id: string;
+  /** null = ungraded (unknown is not a pass). */
+  pass: boolean | null;
+  axes?: Record<string, boolean>;
+  blocker: boolean;
+}
+
+export interface HistoryRow {
+  v: typeof HISTORY_VERSION;
+  at: string;
+  suite: string;
+  kind: SuiteRun['kind'];
+  config: string | null;
+  runs_per_case: number;
+  stopped: boolean;
+  fingerprint: (Omit<RunFingerprint, 'settings'> & { settings: Record<string, unknown> | null }) | null;
+  totals: { cases: number; passed: number; failed: number; ungraded: number };
+  axes: Record<string, { passed: number; total: number }>;
+  cost: { total_usd: number | null; unmeasured: number };
+  ttft_ms: { p50: number | null; p95: number | null };
+  cases: HistoryCase[];
+}
+
+/** Settings keys whose VALUE may never be stored (it can identify a deployment or carry a token): presence only. */
+const REDACTED_SETTINGS = new Set(['host', 'base', 'email', 'token', 'bypass']);
+
+const quantile = (xs: number[], q: number): number | null => {
+  if (!xs.length) return null;
+  const s = [...xs].sort((a, b) => a - b);
+  return s[Math.min(s.length - 1, Math.max(0, Math.ceil(q * s.length) - 1))];
+};
+
+function publicFingerprint(fp: RunFingerprint | null): HistoryRow['fingerprint'] {
+  if (!fp) return null;
+  const settings = fp.settings
+    ? Object.fromEntries(Object.entries(fp.settings).map(([k, v]) => [k, REDACTED_SETTINGS.has(k) ? (v === null || v === undefined ? null : '[set]') : v]))
+    : null;
+  return {
+    id: fp.id, git_sha: fp.git_sha, git_dirty: fp.git_dirty, suite: fp.suite, config: fp.config, models: fp.models,
+    prompts: { ...fp.prompts }, tools: fp.tools, staging_config: { ...fp.staging_config }, cases: fp.cases, settings,
+  };
+}
+
+/** One run → one public row. Field by field from an allowlist; free text (answers, failures, errors) never copied. */
+export function historyRow(run: SuiteRun): HistoryRow {
+  const r = run.results;
+  const axes: HistoryRow['axes'] = {};
+  for (const x of r) for (const [k, v] of Object.entries(x.axes ?? {})) { axes[k] ??= { passed: 0, total: 0 }; axes[k].total++; if (v === true) axes[k].passed++; }
+  const costs = r.map((x) => x.cost_usd).filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+  const ttfts = r.map((x) => x.ttft_ms).filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+  return {
+    v: HISTORY_VERSION,
+    at: run.at,
+    suite: run.suite,
+    kind: run.kind,
+    config: run.config,
+    runs_per_case: run.runs_per_case,
+    stopped: !!run.stopped,
+    fingerprint: publicFingerprint(run.fingerprint ?? null),
+    totals: { cases: r.length, passed: r.filter((x) => x.pass === true).length, failed: r.filter((x) => x.pass === false).length, ungraded: r.filter((x) => x.pass === null).length },
+    axes,
+    cost: { total_usd: costs.length ? Number(costs.reduce((a, b) => a + b, 0).toFixed(6)) : null, unmeasured: r.length - costs.length },
+    ttft_ms: { p50: quantile(ttfts, 0.5), p95: quantile(ttfts, 0.95) },
+    cases: r.map((x) => ({ id: x.id, pass: x.pass, ...(x.axes ? { axes: { ...x.axes } } : {}), blocker: !!x.blocker })),
+  };
+}
+
+const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/;
+const URL_RE = /\bhttps?:\/\/|\b[a-z0-9-]+\.vercel\.app\b/i;
+const SECRET = /\b(?:sk|pk|rk|ghp|gho|xox[abp])[-_][A-Za-z0-9_-]{12,}|\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/;
+
+/** Throws when any string in the row looks like an email, a URL or a secret. The last line of defence. */
+export function assertPublic(row: HistoryRow): void {
+  const walk = (v: unknown, path: string): void => {
+    if (typeof v === 'string') {
+      if (EMAIL.test(v)) throw new Error(`history row is not public: email at ${path}`);
+      if (URL_RE.test(v)) throw new Error(`history row is not public: URL at ${path}`);
+      if (SECRET.test(v)) throw new Error(`history row is not public: secret-like value at ${path}`);
+    } else if (Array.isArray(v)) v.forEach((x, i) => walk(x, `${path}[${i}]`));
+    else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) walk(x, `${path}.${k}`);
+  };
+  walk(row, 'row');
+}
+
+export function historyPath(root: string, suite: string): string {
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(suite)) throw new Error(`unsafe suite name for a history file: ${suite}`);
+  return join(root, 'evals', 'history', `${suite}.jsonl`);
+}
+
+/** Append one row (after assertPublic). Creates the directory and file on first use. */
+export function appendHistory(path: string, row: HistoryRow): void {
+  assertPublic(row);
+  mkdirSync(dirname(path), { recursive: true });
+  appendFileSync(path, JSON.stringify(row) + '\n');
+}
+
+/** Every row, oldest first. A malformed line throws (a corrupt history must not be read as a shorter one). */
+export function readHistory(path: string): HistoryRow[] {
+  if (!existsSync(path)) return [];
+  return readFileSync(path, 'utf8').split('\n').filter((l) => l.trim()).map((l, i) => {
+    try { return JSON.parse(l) as HistoryRow; } catch { throw new Error(`${path}: line ${i + 1} is not valid JSON`); }
+  });
+}

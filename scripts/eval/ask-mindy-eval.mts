@@ -25,6 +25,7 @@ import { STAGING_CONFIG_HEADER, STAGING_MODEL_CONFIGS } from '../../src/lib/chat
 import { turnUsage, r10Score, summarize, applyPassRule, comparisonMarkdown, judgeFamilyConflict, type EvalItem, type SuiteName } from '../../src/lib/chat/eval/eval-run';
 import { execSync } from 'node:child_process';
 import { buildRunFingerprint, canonicalJson, safeHost } from '../../src/lib/evals/fingerprint';
+import { historyRow, appendHistory, historyPath } from '../../src/lib/evals/history';
 import { requestedModels } from '../../src/lib/evals/suites/ask-mindy';
 import { RESEARCH_SYSTEM_STATIC } from '../../src/lib/ask-mindy/research-mode';
 import { TIER0_TOOL_DEFS } from '../../src/lib/chat/tier0-tools';
@@ -168,6 +169,19 @@ for (const c of configs) {
   const items = await runConfig(c);
   results.set(c, items);
   writeFileSync(join(outDir, c, 'items.json'), JSON.stringify(items, null, 2));
+  // Q14: one PUBLIC history row per config run (ids, pass, cost, TTFT, fingerprint; never answers). --no-history skips.
+  if (!flag('no-history')) {
+    const hp = historyPath(process.cwd(), 'ask-mindy-eval');
+    appendHistory(hp, historyRow({
+      suite: 'ask-mindy-eval', kind: 'model', config: c, sha: gitSha, at: new Date().toISOString(), runs_per_case: 1, stopped,
+      fingerprint: fingerprints[c] ?? null,
+      results: items.map((i) => ({
+        id: `${i.suite}:${i.id}`, pass: i.error ? null : i.label === 'pass', failures: [], blocker: i.suite === 'r10', held_out: false, runs: 1, passes: i.label === 'pass' ? 1 : 0,
+        cost_usd: i.usage.missing ? null : i.usage.cost_usd, ttft_ms: i.ttft_ms, latency_ms: i.total_ms, error: null,
+      })),
+    }));
+    console.log(`   history: +1 row → ${hp}`);
+  }
   const s = summarize(c, items);
   console.log(`   quality ${s.quality.score}/${s.quality.max} · $${s.cost.per_item_usd ?? '–'}/item · TTFT p50 ${s.ttft_ms.p50 ?? '–'} ms · errors ${s.errors} · fallbacks ${s.fallbacks} · spent so far $${spent.toFixed(4)}`);
   if (stopped) { console.warn(`STOPPED: ${stopped}`); break; }
