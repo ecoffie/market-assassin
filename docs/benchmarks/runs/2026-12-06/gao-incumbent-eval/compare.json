@@ -1,0 +1,30 @@
+{
+  "prompt_version": "gao-incumbent-v1",
+  "baseline": {
+    "issue": "OWN_PROPOSAL",
+    "score": 0.43
+  },
+  "runs": [
+    {
+      "model": "xiaomi/mimo-v2.6-flash",
+      "cases": 100,
+      "answered": 96,
+      "issue_score": 0.56,
+      "issue_exact": 0.47,
+      "outcome_accuracy": 0.84,
+      "sustained_found": 0.36363636363636365,
+      "cost_usd_total": 0.04564994000000001
+    },
+    {
+      "model": "baseline/openai-gpt-4o-mini",
+      "cases": 100,
+      "answered": 100,
+      "issue_score": 0.43,
+      "issue_exact": 0.34,
+      "outcome_accuracy": 0.61,
+      "sustained_found": 0.45454545454545453,
+      "cost_usd_total": 0.027895199999999995
+    }
+  ],
+  "updated_at": "2026-12-06T13:24:24.462Z"
+}

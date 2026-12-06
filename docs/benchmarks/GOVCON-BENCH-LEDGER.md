@@ -26,6 +26,7 @@ lose the most. Focus: recompete defense, with GAO protests alongside. Mindy must
 | T2 | Recompete facts | `scripts/recompete-eval`, `src/lib/evals/recompete` | 60 contracts ending 2027, USAspending frozen 2026-12-06 (`cases.json`) | recompete-facts-v1 | done |
 | T3 | Record errors | `scripts/record-errors-eval`, `src/lib/evals/record-errors` | `labels.json`: 48 records, 28 hand-confirmed errors, 20 clean, 5 excluded | record-errors-v1 | done; fixes in PR #3071 |
 | T4 | Incumbent retention (who keeps the contract) | `scripts/incumbent-eval` | service contracts ended 2024-01..2025-03 + their hand-confirmed follow-on award | incumbent-retention-v1 | run 2026-12-06: 109 scored (72 kept/37 lost); web arm partial (2/5) |
+| T5 | Incumbent GAO losses (what incumbents lose protests over) | `scripts/gao-incumbent-eval`, `src/lib/evals/gao-incumbent` | `labels.json`: 100 hand-verified incumbent-protester cases (85 denied / 11 sustained / 4 dismissed), main issue keyed on GAO's DIGEST; same CC BY dataset @ fc0791030c6b | gao-incumbent-v1 | built 2026-12-06; 2 cheap models run, rest wait for OpenRouter top-up |
 | — | Queue (Eric approved items 1–6, 2026-12-06) | | | | see Next |
 
 All code is on branch `claude/recompete-defense-eval` (not merged).
@@ -141,7 +142,7 @@ before it is published as Mindy's score. On 1,451 other sampled records the chec
 1. Fresh held-out record-error sample (~150 records, hand-labelled) → re-measure Mindy vs raw models.
 2. T4 incumbent retention: did the incumbent keep it, was it bridged/extended, moved to a vehicle/set-aside.
 3. Recompete timing: when the follow-on solicitation posts and in what form (SAM notice history).
-4. GAO incumbent-loss reasons: the main reason GAO gave, graded against GAO's reasoning.
+4. GAO incumbent-loss reasons: the main reason GAO gave, graded against GAO's reasoning. **Built (T5).**
 5. DoD announcements vs USAspending: lag in days and field disagreements (once PR #3056 is live).
 6. Ask Mindy end to end: real questions through the chat, every claim graded against tool evidence.
 - Open-weight models (Hugging Face): run as baselines on every test; fine-tune only under the rule below.
@@ -217,10 +218,34 @@ pilot cases only; scored by `scripts/incumbent-eval/run-followon-any.mts`.
 | Exact follow-on award | 21% (20%) | 55% (49%) |
 | Unknown | 34 (27) | 35 (31) |
 
-Next: the GAO incumbent-loss-reasons test (T5): 148 candidate award protests filed by the incumbent found in the
-pinned CC-BY dataset (126 denied, 15 sustained, 7 dismissed); to hand-check, then key on GAO's DIGEST.
+### T5 incumbent GAO losses (2026-12-06)
+
+Question: when an incumbent loses the recompete and protests, **what does GAO's decision turn on?** The model reads
+the filing-time facts and the incumbent's arguments (DIGEST, reasoning and ruling removed by the T1 leak filter) and
+names the outcome and one main issue from a fixed list of 9. Key = GAO's own DIGEST, labelled by hand.
+
+Cases: 148 candidates found by text rules, every one read; 100 kept (94 full incumbent, 6 incumbent for part),
+48 excluded (22 another firm was the incumbent, 9 the protester was only the incumbent's sub or team member,
+5 affiliate / lease / non-federal, 12 unclear). Decisions 2010-2025: no memory check yet.
+
+**What incumbents lose over (the key itself, first main issue):** their own proposal 37 · the winner's evaluation 15 ·
+past performance 14 · cost/price 13 · procedural 7 · awardee eligibility 5 · solicitation terms 3 · tradeoff 3 ·
+discussions 3. 85 of 100 denied. Being the incumbent did not protect the proposal: the commonest loss is GAO
+upholding weaknesses the agency found in the incumbent's own proposal.
+
+| System | Issue score (1 main / 0.5 related) | Main issue exact | Outcome right | Sustained found (of 11) | Answered | Cost |
+|---|---|---|---|---|---|---|
+| Always OWN_PROPOSAL (no model) | 43% | 38% | — | — | — | $0 |
+| Always "denied" (no model) | — | — | 85% | 0 | — | $0 |
+| MiMo v2.6 Flash | 56% | 47% | 84% | 4 | 96/100 (3 timeouts, 1 malformed, all counted wrong) | $0.05 |
+| GPT-4o mini (baseline) | 43% | 34% | 61% | 5 | 100/100 | $0.03 |
+
+GPT-4o mini answers "tradeoff" 56 times; tradeoff is the main issue in 3. Opus, Terra, Gemini, Sonnet, Haiku and Luna
+wait for the OpenRouter top-up (about $1-3 each). Runs archived in `docs/benchmarks/runs/2026-12-06/gao-incumbent-eval/`.
 
 ## Log
+
+- 2026-12-06: T5 built (100 hand-verified incumbent GAO losses, keyed on GAO's DIGEST); MiMo 56% / GPT-4o mini 43% vs 43% baseline. PR #3071 Codex findings fixed (7E20, place inputs, NAICS without PSC), merged with Reviewer A's concurrent fix.
 
 - 2026-12-06: Mindy follow-on finder scored on T4 (0/37 losses, 18 false keeps); any-winner fix built and pushed (`claude/kind-lovelace-brbw9s`). T5 GAO incumbent-loss candidates found (148).
 - 2026-12-06: T4 full set labelled (212 → 109 scored) and run on 11 models + baseline; web arm partial (2/5); posted to dashboard. BigQuery fixes handed to Builder 2 (`tasks/handoff-bigquery-unknown-not-zero-2026-12-06.md`). OpenRouter key at ~$8.67 of $100.
