@@ -92,7 +92,11 @@ const CHAT_OVERRIDES: Readonly<Record<string, ChatToolPolicy>> = {
   // ── Chat-local static directory (not an MCP tool yet; catalog change deferred) ──
   get_lab_supplier_info: {
     decision: 'allowed_read',
-    reason: 'National-lab supplier directory: static curated file (src/data/national-lab-suppliers.json), official lab/DOE sources only.',
+    reason: 'National-lab and FFRDC supplier directory: static curated file (src/data/national-lab-suppliers.json), official lab/DOE/NSF/operator sources only.',
+  },
+  search_dibbs_rfqs: {
+    decision: 'allowed_read',
+    reason: 'Read-only search of the stored DLA DIBBS RFQs (dibbs_rfqs). The sync is off (Apify cost), so every result says in words that the listings are not being updated; no freshness dates.',
   },
 
   // ── Chat-specific exceptions ──

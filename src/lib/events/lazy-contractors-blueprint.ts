@@ -61,12 +61,16 @@ export function lazyBlueprintZoomEvent(): { kind: 'webinar' | 'meeting'; id: str
 }
 
 /**
- * True once registration has closed (owner, 2026-11-28: "close the registration page" after the
- * live event). The site banner and pop-up hide, the page shows "registration is closed" and the
- * register/started routes refuse new sign-ups. Was midnight ET; the owner closed it at 6:00 PM ET.
+ * Registration closed (owner, 2026-11-28: "close the registration page" after the live event).
+ * Was midnight ET (2026-11-29T05:00Z); the owner closed it at 6:00 PM ET. The site banner and
+ * pop-up hide, the page shows "registration is closed" and the register/started routes refuse
+ * new sign-ups. The browser-side banner expiry (site-nav.ts) reads the same instant.
  */
+export const LAZY_BLUEPRINT_OVER_AT = LAZY_CONTRACTORS_BLUEPRINT.registrationClosesAt;
+
+/** True once registration has closed. */
 export function lazyBlueprintIsOver(now: Date = new Date()): boolean {
-  return now.getTime() >= Date.parse(LAZY_CONTRACTORS_BLUEPRINT.registrationClosesAt);
+  return now.getTime() >= Date.parse(LAZY_BLUEPRINT_OVER_AT);
 }
 
 /** 'before' | 'open' | 'after' for the live credit claim. */

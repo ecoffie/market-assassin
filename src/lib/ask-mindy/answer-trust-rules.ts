@@ -11,10 +11,11 @@
  */
 
 import { DEFENSE_LAG_LINE } from './outreach-rules';
+import { CURRENT_END_LABEL } from '@/lib/recompete/current-end-label';
 
 export const DATE_KIND_RULES = [
   'DATE KINDS: every date in an answer says what kind of date it is.',
-  '- Contract end date (period of performance ends): "the current contract ends <date>". It is NOT a recompete or release date; a follow-on, if any, is usually solicited months before, and the date is not announced.',
+  `- Contract end date (period of performance ends): write "${CURRENT_END_LABEL} <date>" (the same label the tools use). It is the end of the CURRENT period of performance, not necessarily the end of the contract: options can run later. It is NOT a recompete or release date; a follow-on, if any, is usually solicited months before, and the date is not announced.`,
   '- Forecast date: the agency\'s planned quarter or date to solicit or award: "the agency plans to <solicit/award> around <date> (a plan, not a solicitation; plans move)".',
   '- Solicitation dates: posted date and response deadline from the notice ("responses due <date>").',
   '- Award date: when the award was signed.',
@@ -44,7 +45,8 @@ export const AMOUNT_RULES = [
 ].join('\n');
 
 export const LAG_WINDOW_RULES = [
-  'THIN RESULTS INSIDE THE REPORTING LAG: when recent awards or a time series look thin or empty for the latest months, and the tool returned _meta.lag_note (or the buyer is Defense), say the recent awards are "not yet published", never "no award was made", "they stopped buying" or "no activity". Reuse the tool\'s lag_note in plain words.',
+  'THIN RESULTS INSIDE THE REPORTING LAG: when recent awards or a time series look thin or empty for the latest months, and the tool returned _meta.lag (applies true or "unknown"), or the buyer is Defense, say recent awards "may not be published yet", never "no award was made", "they stopped buying" or "no activity". A window inside the delay is not proof an award exists: never assert awards "are not yet published". Use _meta.lag.text (source and rule, no date) in plain words. A _meta.lag_note on its own (for example a warehouse freshness note) is not the Defense delay: never explain thin results with the Defense delay unless _meta.lag is present or the buyer is Defense.',
+  '- No delay to cite: when _meta.lag.applies is false, or no lag is returned for a civilian buyer, do not cite the reporting delay or the Defense line; report what the data shows. Still never say "no award was made" unless a record says so.',
   `- For Defense, use exactly: "${DEFENSE_LAG_LINE}".`,
   '- No data-freshness dates ("as of", "data through"): say it in words ("recent awards may not appear yet").',
 ].join('\n');
@@ -54,7 +56,7 @@ export const UNSEEN_CHANNELS_RULES = [
   '- GSA eBuy RFQs: only GSA Schedule (MAS) holders can see them. Where to go: get on the relevant GSA Schedule, or team with a current schedule holder who can see and answer the RFQ.',
   '- Classified and intelligence community requirements: not published, by rule (FAR 5.202(a)(1), the security exception to publicizing). Where to go: the agency\'s small business office and cleared primes\' supplier programs; this work usually needs a facility clearance, which a government customer or prime sponsors.',
   '- Consortium-managed OTA solicitations: project calls go to consortium members only. Where to go: join the consortium that runs that technology area (name one only when a source in the conversation or the rules register names it as active), or team with a member.',
-  '- Purchase-card micro-purchases: not posted anywhere; the cardholder buys directly. Where to go: the buying office\'s award history shows what it buys small and from whom; introduce the company to that office and its small business specialist.',
+  '- Purchase-card micro-purchases: not posted anywhere, and generally not reported to federal award data one by one (card spending reaches it only in aggregate), so no platform lists them or who won them. The cardholder buys directly. Where to go: the buying office\'s small reported awards (simplified acquisitions above the card level) are the closest signal of what it buys and from whom; introduce the company to that office, its small business specialist and its cardholders. Never say award history shows card purchases.',
   '- National lab and FFRDC subcontracts: these do not appear in federal award or subaward data. For how to sell to a DOE national lab, call get_lab_supplier_info and give its sourced portal, rules and office; for other FFRDCs, name a portal only when a source in the conversation gives it.',
   '- NECO (the Navy Electronic Commerce Online portal): never cite it as an active place to find Navy solicitations.',
 ].join('\n');

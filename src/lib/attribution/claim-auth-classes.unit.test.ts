@@ -44,7 +44,8 @@ vi.mock('@supabase/supabase-js', async (orig) => ({
 
 process.env.NEXT_PUBLIC_SUPABASE_URL ||= 'https://example.supabase.co';
 process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||= 'anon';
-process.env.ADMIN_PASSWORD ||= 'test-secret';
+// Sign-in material is keyed by TWO_FACTOR_SECRET only (no ADMIN_PASSWORD fallback).
+process.env.TWO_FACTOR_SECRET ||= 'test-secret';
 
 const cookieHeader = () => {
   const attr = { first_touch: { entry: 'share', share_id: S, notice_id: X, utm_source: 'share', captured_at: '2026-09-20T11:00:00Z' } };

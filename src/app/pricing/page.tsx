@@ -22,6 +22,7 @@ import { isTeamSeatPricingEnabled } from '@/lib/public-site/team-seat-pricing';
 import { teamSeatPlan } from '@/lib/billing/team-seat-plans';
 import { siteShareImages } from '@/lib/seo/share-image';
 import SimplePricing from '@/components/public-site/pricing/SimplePricing';
+import PricingInAction from '@/components/public-site/pricing/PricingInAction';
 import { appPricingFaqs } from '@/components/public-site/pricing/faqs';
 // Server component, so the credit constants are imported directly — the same values
 // /api/mcp/catalog serves as `tierCredits` and the grant cron actually pays out.
@@ -52,6 +53,10 @@ const creditPlans = SUBSCRIPTION_PLANS.filter((p) => p.id !== 'agency').map((p) 
 const TEAM_FROM_USD = teamSeatPlan(2)?.monthlyUsd ?? 249;
 const TEAM_LD_USD = isTeamSeatPricingEnabled() ? TEAM_FROM_USD : 499;
 
+const PRICING_SHARE_TITLE = 'Mindy Pricing — Pro, Team and Enterprise. 14-day free trial.';
+const PRICING_SHARE_DESCRIPTION =
+  'Same federal market intelligence as the $15K/yr enterprise tools, at a price small business can actually pay.';
+
 export const metadata: Metadata = {
   title: 'Pricing — Pro, Team and Enterprise | Mindy',
   // Search snippet follows what /pricing actually shows: with the Team seat picker on, Team starts
@@ -71,11 +76,17 @@ export const metadata: Metadata = {
     'small business federal contracting tools',
   ],
   openGraph: {
-    title: 'Mindy Pricing — Pro, Team and Enterprise. 14-day free trial.',
-    description:
-      'Same federal market intelligence as the $15K/yr enterprise tools, at a price small business can actually pay.',
+    title: PRICING_SHARE_TITLE,
+    description: PRICING_SHARE_DESCRIPTION,
     type: 'website',
     url: 'https://getmindy.ai/pricing',
+    images: siteShareImages(),
+  },
+  // Own X card: without it the page inherits the root layout's "Meet Mindy." title.
+  twitter: {
+    card: 'summary_large_image',
+    title: PRICING_SHARE_TITLE,
+    description: PRICING_SHARE_DESCRIPTION,
     images: siteShareImages(),
   },
 };
@@ -154,6 +165,7 @@ export default function PricingPage() {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
       <SimplePricing proCredits={PRO_MONTHLY_CREDITS} teamCredits={TEAM_MONTHLY_CREDITS} forecastsLabel={forecastsLabel} faqs={faqs} creditPlans={creditPlans} promoLine={promoLine} />
+      <PricingInAction />
     </>
   );
 }

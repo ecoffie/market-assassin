@@ -2,6 +2,7 @@
  * Semantic embedding engine — OpenAI text-embedding-3-small + in-app cosine.
  * Used by recompete SOW match and (later) "find work like mine".
  */
+import { recordLlmUsage } from '@/lib/llm/usage-cost';
 
 const EMBED_MODEL = 'text-embedding-3-small';
 const EMBED_DIM = 1536;
@@ -60,6 +61,8 @@ export async function embedText(text: string): Promise<number[]> {
     }
 
     const data = await res.json();
+    // Cost attribution (#2970): embeddings logged nothing. One row per request.
+    void recordLlmUsage({ tool: 'embeddings', job: 'embed_text', provider: 'openai', model: EMBED_MODEL, usage: data?.usage });
     const vec = data?.data?.[0]?.embedding as number[] | undefined;
     if (!vec || vec.length !== EMBED_DIM) {
       throw new Error(`unexpected embedding dim: ${vec?.length ?? 0}`);
@@ -98,6 +101,7 @@ export async function embedTexts(texts: string[]): Promise<number[][]> {
         throw new Error(`OpenAI embeddings ${res.status}: ${err.slice(0, 200)}`);
       }
       const data = await res.json();
+      void recordLlmUsage({ tool: 'embeddings', job: 'embed_texts', provider: 'openai', model: EMBED_MODEL, usage: data?.usage });
       const rows = ((data?.data ?? []) as { index: number; embedding: number[] }[])
         .slice()
         .sort((a, b) => a.index - b.index);

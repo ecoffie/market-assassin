@@ -12,7 +12,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { requireMIAuthSession } from '@/lib/two-factor-session';
-import { resolveActiveWorkspace, recordAppActivity, clientNotificationEmail } from '@/lib/app/workspace';
+import { resolveActiveWorkspace, recordAppActivity, clientNotificationEmail, rowsVisibleToCaller, canCallerTouchRow } from '@/lib/app/workspace';
 import { shadowEntitlement } from '@/lib/entitlements/shadow';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -88,7 +88,9 @@ export async function GET(request: NextRequest) {
       query = query.eq('partner_type', type);
     }
 
-    const { data: partners, error } = await query;
+    const { data: rawPartners, error } = await query;
+    // Inside a shared workspace only the caller's own partners and those of members who may share it.
+    const partners = rawPartners ? await rowsVisibleToCaller(rawPartners as Array<{ user_email?: string | null }>, email, workspaceId, { asClient }) : rawPartners;
 
     if (error) {
       if (error.code === '42P01') {
@@ -237,6 +239,9 @@ export async function PATCH(request: NextRequest) {
       updates.last_contact = new Date().toISOString().split('T')[0];
     }
 
+    if (!(await canCallerTouchRow('user_teaming_partners', id, scopedEmail, workspaceId, { asClient }))) {
+      return NextResponse.json({ error: 'Teaming partner not found or access denied' }, { status: 404 });
+    }
     const { data, error } = await getSupabase()
       .from('user_teaming_partners')
       .update(updates)
@@ -290,6 +295,9 @@ export async function DELETE(request: NextRequest) {
     const { workspaceId, asClient } = await resolveActiveWorkspace(user_email, request);
     const scopedEmail = asClient ? clientNotificationEmail(workspaceId) : user_email.toLowerCase();
 
+    if (!(await canCallerTouchRow('user_teaming_partners', id, scopedEmail, workspaceId, { asClient }))) {
+      return NextResponse.json({ error: 'Teaming partner not found or access denied' }, { status: 404 });
+    }
     const { error } = await getSupabase()
       .from('user_teaming_partners')
       .delete()
