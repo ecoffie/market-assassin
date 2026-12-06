@@ -114,7 +114,7 @@ export async function getIdentityByEmail(
 /**
  * PEOPLE for an agency.
  *
- * Defaults to `person` only. A role mailbox is not a person: `dibbsbsm@dla.mil`
+ * Defaults to `person` only. A role mailbox is not a person: `<government contact email>`
  * carries 45,924 upstream slots and its "name" is a paragraph of filing
  * instructions. Pass `includeKinds` to widen deliberately — never by accident.
  */

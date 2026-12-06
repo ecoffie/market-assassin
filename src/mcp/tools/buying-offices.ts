@@ -616,6 +616,13 @@ export async function getBuyingOffices(
       })(),
     },
   };
+  // The TOTALS cover every office in scope, the rows only the returned page. With no Defense office on a PARTIAL page,
+  // Defense dollars may still be in the totals, so the lag cannot be ruled out: drop defense_lag (=> applies
+  // 'unknown', hedged) instead of a null that reads as "checked, no Defense" (Codex on #2648). Reading the agencies of
+  // the whole scope would add a full awarding_agency column scan to a query near its byte ceiling.
+  if (result._meta.defense_lag === null && first && offices.length < num(first.total_offices)) {
+    delete (result._meta as Record<string, unknown>).defense_lag;
+  }
   if (cities.length) {
     const seen = new Map((first?.scope_cities ?? []).map((c) => [c.city, c]));
     result.cities_matched = cities

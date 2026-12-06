@@ -59,7 +59,7 @@ export async function POST(request: NextRequest) {
       used: usage.used,
       limit: usage.limit,
       remaining: usage.remaining,
-      canGenerate: usage.remaining > 0,
+      canGenerate: usage.remaining === null ? null : usage.remaining > 0,
       resetDate: new Date(usage.resetAt * 1000).toISOString(),
     }, { headers: corsHeaders });
   }

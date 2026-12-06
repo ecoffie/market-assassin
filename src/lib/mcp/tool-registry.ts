@@ -18,6 +18,7 @@
  */
 import { getWriteClient } from '@/lib/supabase/server-clients';
 import { annotateResultContract } from '@/lib/mcp/result-contract';
+import { annotateLag } from '@/lib/mcp/lag-note';
 import { parseStageGroup } from '@/lib/opportunities/acquisition-stage';
 import { makeTier1Tools, TIER1_TOOL_DEFS, TIER1_TOOL_NAMES, type Tier1Db } from '@/lib/chat/tier1-tools';
 import { makeTier2Tools, TIER2_TOOL_DEFS, TIER2_TOOL_NAMES } from '@/lib/chat/tier2-tools';
@@ -250,7 +251,9 @@ const GET_BALANCE_TOOL_DEF = {
   type: 'function' as const,
   function: {
     name: 'get_balance',
-    description: 'Return the caller\'s current Mindy MCP credit balance. Free (0 credits).',
+    description:
+      'Return the caller\'s current Mindy MCP credit balance and the signed-in Mindy account (email) ' +
+      'the connector is using. Free (0 credits).',
     parameters: { type: 'object', properties: {} },
   },
 };
@@ -519,7 +522,7 @@ const AGENCY_INTEL_TOOL_DEF = {
       'live federal-account obligations for that word are growing or surging; an empty budget_programs table is ' +
       'unavailable, not zero. Also (when available) live USASpending ' +
       'obligations for the fiscal year with top NAICS. The "size up a buyer before I pursue them" lookup. Pain ' +
-      'points are curated intel, not an official statement. Also returns `legislation`: the NDAA record Mindy ' +
+      'points are only cited GAO / Inspector General findings (report number, date, link); unsourced claims are withheld and counted. Also returns `legislation`: the NDAA record Mindy ' +
       'holds for the department — each bill and version with its stage and law status (enacted law vs House/' +
       'Senate activity vs committee report) and a congress.gov link. Bill text is not held, so it cannot say ' +
       'what a version requires. Returns grounded=false when no agency matches — try the full name or a CGAC ' +
@@ -552,7 +555,7 @@ const GRANTS_TOOL_DEF = {
         keyword: { type: 'string', description: 'Search term, e.g. "broadband" or "veteran health".' },
         agency: { type: 'string', description: 'Top-level agency code, e.g. "DOD" / "HHS" (client-side prefix filter).' },
         category: { type: 'string', description: 'Grants.gov funding category code, e.g. "HL" (health), "ST" (science).' },
-        status: { type: 'string', enum: ['posted', 'forecasted', 'closed', 'archived'], description: 'Opportunity status (default posted).' },
+        status: { type: 'string', enum: ['posted', 'forecasted', 'closed', 'archived'], description: 'Opportunity status. Omit to search posted AND forecasted (forecasted = a planned program, not yet open).' },
         limit: { type: 'number', description: 'Max results (default 25, max 100).' },
       },
     },
@@ -1033,8 +1036,8 @@ const PAST_CONTRACTS_TOOL_DEF = {
       '"business management support"); piid_prefix finds an office\'s awards by contract-number prefix (e.g. ' +
       '"W912EQ" = USACE Memphis District, "N00189" = NAVSUP FLC Norfolk). Only pass the filters the user asked ' +
       'for: do NOT add a state the user did not name. _meta.applied_filters lists every filter applied. When the ' +
-      'date window is recent, _meta.lag_note explains that DoD awards publish with a ~90-day delay: report "not ' +
-      'yet published; recent awards may not appear yet" (in words, no data date), never "no award was made".',
+      'date window is recent, _meta.lag_note explains that DoD awards publish with a ~90-day delay: report "recent ' +
+      'awards may not be published yet" (in words, no data date), never "no award was made".',
     parameters: {
       type: 'object',
       properties: {
@@ -2352,6 +2355,12 @@ export async function runMcpTool(
   } catch (err) {
     console.error('[runMcpTool] result contract annotation failed', name, err);
   }
+  // Structured lag note (source + rule, no data date) on every time-series award result.
+  try {
+    annotateLag(name, run.result, args);
+  } catch (err) {
+    console.error('[runMcpTool] lag annotation failed', name, err);
+  }
   return run;
 }
 
@@ -3140,30 +3149,59 @@ async function dispatchMcpTool(
   }
 
   if (name === 'get_balance') {
+    // Which account is this connector signed into? Only the VERIFIED caller (ctx.userEmail) —
+    // never an arg — so a user can tell a low balance from a wrong-account connection.
+    const signedIn = {
+      account: ctx.userEmail,
+      account_hint:
+        'If this is not the Mindy account you expected: in an AI app, disconnect and reconnect Mindy in its ' +
+        'connector settings while signed into the right Mindy account; with an API key, use a key issued to that account.',
+    };
     // The balance the next call actually spends (credit-account.ts): a pooled Team member's
     // calls bill the TEAM pool and never their personal balance, so reporting the personal
     // balance alone told a funded team "0 credits". Same source as the app's Credits console.
     const account = await creditAccountFor(ctx.userEmail);
     if (!account.pool) {
-      // Unknown is never 0 (#1975): a failed balance read is an error, not "0 credits".
-      if (account.personalBalance === null) {
-        throw new Error('Your credit balance is temporarily unavailable. Please try again in a moment.');
+      // Unknown is never 0 (#1975): a failed balance read reports "unknown", never "0 credits". It still names the
+      // verified account, so a wrong-account connection can be spotted even while the balance read is down.
+      // Keyed on SPENDABLE, not the personal read: when the payer lookup fails (a Team member's pool cannot be
+      // resolved) the personal balance is readable but is NOT what the next call spends, so it must not be shown
+      // as `balance` (Codex round 3 on #2998).
+      if (account.spendable === null || account.personalBalance === null) {
+        // Marked DEGRADED per the registry's result contract (grounded:false + degraded:true → result_state
+        // 'unavailable'), so metering logs a system failure, never a success (Codex on #2998).
+        return {
+          result: {
+            balance: 'unknown',
+            ...signedIn,
+            note: 'Your credit balance is temporarily unavailable. Please try again in a moment.',
+            _meta: { grounded: false, degraded: true, degraded_reason: account.personalBalance === null ? 'balance_read_failed' : 'payer_unresolved', result_state: 'unavailable' },
+          },
+          credits,
+        };
       }
-      // Unchanged shape for everyone not on a Team pool.
-      return { result: { balance: account.personalBalance }, credits };
+      // Same balance shape for everyone not on a Team pool, plus the signed-in account.
+      return { result: { balance: account.personalBalance, ...signedIn }, credits };
     }
+    // A failed pool read is "unknown" (number | "unknown"), never null a client could coerce to 0, and the result is
+    // marked degraded like the personal case (Codex on #2998).
+    const poolUnknown = account.spendable === null;
     return {
       result: {
-        balance: account.spendable,
+        balance: account.spendable ?? 'unknown',
+        ...signedIn,
         billed_to: 'team_pool',
         team: {
           name: account.pool.orgName,
-          balance: account.pool.balance,
+          balance: account.pool.balance ?? 'unknown',
           monthly_credits: account.pool.monthlyCredits,
           seats: account.pool.seatLimit,
         },
-        personal_balance: account.personalBalance,
-        note: 'Your tool calls are billed to your team\'s shared credit pool, not your personal balance.',
+        personal_balance: account.personalBalance ?? 'unknown',
+        note: poolUnknown
+          ? 'Your tool calls are billed to your team\'s shared credit pool, whose balance is temporarily unavailable. Please try again in a moment.'
+          : 'Your tool calls are billed to your team\'s shared credit pool, not your personal balance.',
+        ...(poolUnknown ? { _meta: { grounded: false, degraded: true, degraded_reason: 'pool_balance_read_failed', result_state: 'unavailable' } } : {}),
       },
       credits,
     };
