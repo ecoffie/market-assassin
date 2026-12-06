@@ -8,11 +8,12 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { requireMIAuthSession } from '@/lib/two-factor-session';
+import { canAccessPursuit } from '@/lib/proposal/pursuit-access';
 import {
   ensureAppWorkspaceSchema,
   ensureWorkspaceMember,
   getAppSupabase,
-  normalizeEmail,
+  normalizeEmail, rowsVisibleToCaller,
   recordAppActivity,
   resolveActiveWorkspace,
 } from '@/lib/app/workspace';
@@ -33,10 +34,9 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ success: false, error: schema.error }, { status: 500 });
   }
 
-  const { workspaceId } = await resolveActiveWorkspace(email, request);
   const supabase = getAppSupabase();
 
-  // Verify the user has access to this pipeline item (same workspace)
+  // Verify the user has access to this pipeline item (canAccessPursuit resolves the workspace itself)
   const { data: pipelineItem, error: pipelineItemErr } = await supabase
     .from('user_pipeline')
     .select('id, workspace_id, user_email')
@@ -49,8 +49,8 @@ export async function GET(request: NextRequest) {
   }
 
   // Check access: same workspace OR same user
-  const hasAccess = pipelineItem.workspace_id === workspaceId ||
-                    pipelineItem.user_email === normalizeEmail(email);
+  // Same rule as canAccessPursuit: the author, or a workspace member when the pursuit's author is a real member too.
+  const hasAccess = await canAccessPursuit(pipelineItem, normalizeEmail(email), request);
 
   if (!hasAccess) {
     return NextResponse.json({ success: false, error: 'Access denied' }, { status: 403 });
@@ -71,7 +71,10 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }
 
-  return NextResponse.json({ success: true, comments: comments || [] });
+  // Comments (and their authors' emails) only from the pursuit's owner, the caller, or members who may share the
+  // workspace: never someone the old email-domain auto-join put there.
+  const visible = await rowsVisibleToCaller((comments || []) as Array<{ user_email?: string | null }>, normalizeEmail(email), String(pipelineItem.workspace_id || ''), { alsoAllow: [pipelineItem.user_email] });
+  return NextResponse.json({ success: true, comments: visible });
 }
 
 export async function POST(request: NextRequest) {
@@ -110,8 +113,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: false, error: 'Pursuit not found' }, { status: 404 });
   }
 
-  const hasAccess = pipelineItem.workspace_id === workspaceId ||
-                    pipelineItem.user_email === email;
+  const hasAccess = await canAccessPursuit(pipelineItem, email, request);
 
   if (!hasAccess) {
     return NextResponse.json({ success: false, error: 'Access denied' }, { status: 403 });
