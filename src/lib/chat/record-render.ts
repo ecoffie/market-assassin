@@ -370,11 +370,25 @@ export function renderExpiringRecords(result: Rec, opts: { offset?: number; page
   const lines: string[] = [];
   const filters = filterLine(meta);
   const ignored = ignoredLine(meta);
+  // #3045 item 3: records ending within N months are left out of the list by default and COUNTED in _meta.near_term.
+  // The answer names them (or says their count is unknown); it never reads an empty later window as "none match".
+  const nt = (meta.near_term && typeof meta.near_term === 'object' ? meta.near_term : null) as Rec | null;
+  const ntMonths = nt ? (num(nt.months) ?? 3) : 3;
+  const ntCount = nt ? num(nt.excluded_count) : null;
+  const ntUnknown = !!nt && ntCount === null;
+  const ntHow = `ask to include contracts ending within ${ntMonths} months (months_min=0) to see them`;
+  const ntWhy = `too late to pursue as a recompete, so they are not listed by default`;
 
   if (state === 'unavailable' || meta.degraded === true) {
     lines.push(`Expiring-contract lookup failed (${filters}). This is not a zero: the data could not be retrieved. Try again.`);
   } else if (state === 'filter_not_applied' && retrieved === 0) {
     lines.push(`Expiring-contract search was not run as asked (${filters}).`);
+  } else if (retrieved === 0 && nt && ntCount !== 0) {
+    lines.push(ntUnknown
+      ? `None listed (${filters}). Contracts ending within ${ntMonths} months were left out (${ntWhy}), and how many match could not be confirmed, so this is not a zero: ${ntHow}. Source: Mindy recompete data (USASpending).`
+      : `None listed (${filters}), but ${ntCount} matching record${ntCount === 1 ? '' : 's'} end${ntCount === 1 ? 's' : ''} within ${ntMonths} months (${ntWhy}); ${ntHow}. Source: Mindy recompete data (USASpending).`);
+  } else if (retrieved === 0 && state === 'not_reported') {
+    lines.push(`No expiring records came back (${filters}), but Mindy could not confirm the match count, so this is not a verified zero. Try again or narrow the filters. Source: Mindy recompete data (USASpending).`);
   } else if (retrieved === 0) {
     lines.push(`No expiring contracts or task orders match (${filters}). Source: Mindy recompete data (USASpending).`);
   } else {
@@ -394,6 +408,11 @@ export function renderExpiringRecords(result: Rec, opts: { offset?: number; page
       : exhaustiveNow
         ? `Showing all ${total}, soonest end date first.`
         : `Showing ${from}–${to} of ${total}, soonest end date first.`);
+    if (nt && ntCount !== 0) {
+      lines.push(ntUnknown
+        ? `Contracts ending within ${ntMonths} months were left out (${ntWhy}); how many match could not be confirmed. To see them, ${ntHow}.`
+        : `${ntCount} more matching record${ntCount === 1 ? '' : 's'} end${ntCount === 1 ? 's' : ''} within ${ntMonths} months and ${ntCount === 1 ? 'is' : 'are'} not listed (${ntWhy}); ${ntHow}.`);
+    }
   }
   if (ignored) lines.push(ignored);
   if (page.length) {
@@ -437,7 +456,7 @@ export function renderExpiringRecords(result: Rec, opts: { offset?: number; page
     }
   }
   const ids = [...page, ...offPage.map((x) => x.r)].map((r) => str(r.piid) || str(r.contract_id));
-  const allowedCounts = Array.from(new Set([total, retrieved, page.length, standalone, orders, from, to].filter((n) => n >= 0)));
+  const allowedCounts = Array.from(new Set([total, retrieved, page.length, standalone, orders, from, to, ...(ntCount !== null && ntCount > 0 ? [ntCount] : [])].filter((n) => n >= 0)));
   const regionNotes: Record<string, string> = {};
   for (const r of records) {
     const note = describedPlaceConflict(str(r.description), str(r.place_of_performance_state)) ? null : describedRegionNote(str(r.description), str(r.place_of_performance_state));
