@@ -72,11 +72,13 @@ describe('lookup_govcon_rules', () => {
     expect((m.claims as Array<Record<string, unknown>>)[0]).toMatchObject({ use: 'not_currently_confirmed' });
   });
 
-  it('a not-currently-confirmed claim is sent only as the wording last verified, never as a present-tense claim', async () => {
+  it('a not-currently-confirmed claim is never a present-tense claim: stale = as last verified, never verified = unverified', async () => {
     const r = await makeRulesLookupTool({ db: db([RULE({ status: 'unverified' })]), today: () => '2015-12-01' }).execute({ query: 'Rule of Two' });
     const c = (r.claims as Array<Record<string, unknown>>)[0];
     expect(c.claim).toBeUndefined();
-    expect(c.claim_as_last_verified).toBe('The Rule of Two still decides most set-asides.');
+    expect(c.claim_unverified).toBe('The Rule of Two still decides most set-asides.');
+    const st = await makeRulesLookupTool({ db: db([RULE()]), today: () => '2027-06-01' }).execute({ query: 'Rule of Two' });
+    expect((st.claims as Array<Record<string, unknown>>)[0].claim_as_last_verified).toBe('The Rule of Two still decides most set-asides.');
     const ok = await makeRulesLookupTool({ db: db([RULE()]), today: () => '2015-11-28' }).execute({ query: 'Rule of Two' });
     expect((ok.claims as Array<Record<string, unknown>>)[0].claim).toBe('The Rule of Two still decides most set-asides.');
   });
@@ -119,9 +121,10 @@ describe('lookup_govcon_rules on the real register (Codex on #2683)', async () =
     expect(c.how_to_use).toBeUndefined();
     expect(c.change).toBeUndefined();
     expect(String(c.change_as_last_verified)).toMatch(/\$350,000/);
-    // and when current, the guidance is still there
+    // and when current it is FACT-ONLY: still no "use these figures" advice (Codex P0, round 2)
     const ok = await byId('simplified acquisition threshold', 'KB-6', RULES_KB_CHECKED_ON);
-    expect(String(ok.how_to_use)).toMatch(/Use these figures/);
+    expect(ok.how_to_use).toBeUndefined();
+    expect(ok.fact_only).toBe(true);
   });
 
   it('ERDC has no consortium site on record: the note never sends the customer to one', async () => {
@@ -133,6 +136,48 @@ describe('lookup_govcon_rules on the real register (Codex on #2683)', async () =
     const m = await byId('MTEC medical prototype consortium', 'KB-C7', '2035-01-01'); // past its re-verify date → note
     expect(m.site).toBe('https://www.mtec-sc.org/');
     expect(String(m.use_note)).toMatch(/Send the customer to its site to confirm/);
+  });
+
+  // Codex round 2 on #2683
+  it('P0: thresholds (KB-6) are facts with a caveat, never advice ("first-award lane", "use simplified procedures")', async () => {
+    const c = await byId('simplified acquisition threshold', 'KB-6', RULES_KB_CHECKED_ON);
+    expect(c.use).not.toBe('not_currently_confirmed');
+    expect(c.fact_only).toBe(true);
+    expect(String(c.fact_note)).toMatch(/the contracting officer decides/);
+    expect(c.how_to_use).toBeUndefined();
+    expect(c.common_mistake).toBeUndefined();
+    expect(JSON.stringify(c)).not.toMatch(/first-award lane|use simplified procedures\. That|which is the size a first award usually is/);
+    expect(String(c.change)).toMatch(/\$350,000/); // the figures themselves still travel
+  });
+
+  it('never-verified wording (COBRA, unverified) is claim_unverified, not "as last verified"; stale wording keeps as_last_verified', async () => {
+    const cobra = await byId('COBRA', 'KB-C3', RULES_KB_CHECKED_ON);
+    expect(cobra.use).toBe('not_currently_confirmed');
+    expect(cobra.claim_unverified).toBeTruthy();
+    expect(cobra.claim_as_last_verified).toBeUndefined();
+    const stale = await byId('simplified acquisition threshold', 'KB-6', '2035-01-01');
+    expect(stale.claim_as_last_verified).toBeTruthy();
+    expect(stale.claim_unverified).toBeUndefined();
+  });
+
+  it('"medical prototype consortium" never returns a consortium that only matches the generic words (ERDC)', async () => {
+    const r = await run('medical prototype consortium', RULES_KB_CHECKED_ON);
+    const ids = (r.claims as Array<Record<string, unknown>>).map((c) => c.claim_id);
+    expect(ids).not.toContain('KB-C12');
+    expect(ids).toContain('KB-C7'); // MTEC is medical
+    for (const c of r.claims as Array<Record<string, unknown>>) if (c.kind === 'consortium') expect(JSON.stringify(c).toLowerCase()).toMatch(/medic/);
+  });
+
+  it('a register outage and an empty query are never billed as a success', async () => {
+    const { classifyBillingOutcome } = await import('@/lib/mcp/credit-integrity');
+    const down = await makeRulesLookupTool({ db: () => null }).execute({ query: 'Rule of Two' });
+    expect(classifyBillingOutcome(down)).toBe('nonbillable_system_failure');
+    const failed = await makeRulesLookupTool({ db: db(null, 'boom') }).execute({ query: 'Rule of Two' });
+    expect(classifyBillingOutcome(failed)).toBe('nonbillable_system_failure');
+    const empty = await makeRulesLookupTool({ db: db([]) }).execute({ query: 'Rule of Two' });
+    expect(classifyBillingOutcome(empty)).toBe('nonbillable_system_failure');
+    const invalid = await makeRulesLookupTool({ db: db(rows) }).execute({ query: '' });
+    expect(classifyBillingOutcome(invalid)).toBe('nonbillable_invalid_input');
   });
 });
 
