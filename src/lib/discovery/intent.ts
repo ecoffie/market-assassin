@@ -174,7 +174,7 @@ export function extractStructuredIntent(raw: string): StructuredIntent {
   const out: StructuredIntent = { agencies: [], states: [], setAsides: [], naics: [], psc: [], exclusions: [], horizonHint: null, stripped: [], residual: '' };
 
   // Exclusions first, from the RAW text (normalization would fold '-' into a space).
-  let text = String(raw || '').replace(/(^|\s)-([^\s-][^\s]*)/g, (_m, lead: string, word: string) => {
+  const text = String(raw || '').replace(/(^|\s)-([^\s-][^\s]*)/g, (_m, lead: string, word: string) => {
     const t = fold(word);
     if (t) out.exclusions.push({ term: t });
     return lead;
