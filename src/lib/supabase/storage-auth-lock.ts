@@ -6,12 +6,14 @@
  * refreshes or cross-tab session restores during an outage. This provides:
  * 1. An in-process per-key exclusive lock matching auth-js's `LockFunc` timeout semantics
  *    (`acquireTimeout === 0` fails fast with `isAcquireTimeout: true` when busy; `> 0` bounds total wait).
- * 2. A localStorage-backed lease mutex (`mindy-auth-lock:<name>`) with read-after-write ownership verification,
- *    heartbeat renewal for long operations, and automatic expiry recovery if a tab crashes while holding the lock.
+ * 2. Lamport's fast mutual exclusion algorithm (1987) over localStorage read/write registers
+ *    (`mindy-auth-lock:<name>` for Y, `:x` for X, `:b:<token>` per contender), providing proven cross-tab mutual
+ *    exclusion without hardware CAS, synchronous uncontended acquisition, heartbeat renewal for long operations,
+ *    and automatic lease-expiry recovery if a tab crashes while holding the lock.
  */
 import type { LockFunc } from '@supabase/auth-js';
 
-type LockStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+type LockStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'key' | 'length'>;
 
 interface LockRecord {
   owner: string;
@@ -42,6 +44,34 @@ function parseLockRecord(raw: string | null): LockRecord | null {
   return null;
 }
 
+function hasOtherLiveContender(store: LockStore, bPrefix: string, selfBKey: string, now: number): boolean {
+  const expiredKeys: string[] = [];
+  let found = false;
+  for (let i = 0; i < store.length; i++) {
+    const k = store.key(i);
+    if (!k || !k.startsWith(bPrefix) || k === selfBKey) continue;
+    const rec = parseLockRecord(store.getItem(k));
+    if (rec && rec.expiresAt > now) {
+      found = true;
+    } else {
+      expiredKeys.push(k);
+    }
+  }
+  for (const k of expiredKeys) {
+    try {
+      store.removeItem(k);
+    } catch {
+      /* ignore */
+    }
+  }
+  return found;
+}
+
+function isContenderAlive(store: LockStore, bPrefix: string, owner: string, now: number): boolean {
+  const rec = parseLockRecord(store.getItem(`${bPrefix}${owner}`));
+  return !!rec && rec.expiresAt > now;
+}
+
 function randomOwnerId(): string {
   try {
     if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -57,17 +87,22 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+export type StorageLockStep = 'after_b' | 'after_x' | 'after_y_read' | 'after_y_write' | 'after_x_read';
+
 export interface StorageAuthLockOptions {
   storage?: LockStore | null;
   ownerId?: string;
   leaseMs?: number;
   pollMs?: number;
+  /** Test-only hook to deterministically pause between storage register ops across two contexts. */
+  onStep?: (step: StorageLockStep) => void | Promise<void>;
 }
 
 export function createStorageAuthLock(opts: StorageAuthLockOptions = {}): LockFunc {
   const ownerBase = opts.ownerId ?? randomOwnerId();
   const leaseMs = opts.leaseMs ?? DEFAULT_LEASE_MS;
   const pollMs = opts.pollMs ?? DEFAULT_POLL_MS;
+  const onStep = opts.onStep;
   const inProcessQueues = new Map<string, Promise<unknown>>();
   let seq = 0;
 
@@ -87,6 +122,8 @@ export function createStorageAuthLock(opts: StorageAuthLockOptions = {}): LockFu
     }
 
     const start = Date.now();
+    // Note: acquireTimeout < 0 is bounded to DEFAULT_INDEFINITE_CAP_MS (30s) rather than waiting forever,
+    // so a wedged lock in a legacy browser errors instead of hanging getSession() indefinitely.
     const deadline = acquireTimeout < 0
       ? start + DEFAULT_INDEFINITE_CAP_MS
       : acquireTimeout === 0
@@ -150,37 +187,97 @@ export function createStorageAuthLock(opts: StorageAuthLockOptions = {}): LockFu
       const store = getStore();
       if (!store) return await fn();
 
-      const key = `${LOCK_PREFIX}${name}`;
+      const yKey = `${LOCK_PREFIX}${name}`;
+      const xKey = `${LOCK_PREFIX}${name}:x`;
+      const bPrefix = `${LOCK_PREFIX}${name}:b:`;
       const token = `${ownerBase}:${++seq}`;
+      const bKey = `${bPrefix}${token}`;
       let acquired = false;
-      let contended = false;
+      let holdsB = false;
+      let leaseExpiresAt = 0;
+
+      const writeLease = (k: string, at: number) => {
+        store.setItem(k, JSON.stringify({ owner: token, expiresAt: at + leaseMs }));
+      };
+      const clearB = () => {
+        if (!holdsB) return;
+        holdsB = false;
+        try {
+          store.removeItem(bKey);
+        } catch {
+          /* ignore */
+        }
+      };
 
       while (true) {
         const now = Date.now();
         try {
-          const current = parseLockRecord(store.getItem(key));
-          if (!current || current.expiresAt <= now || current.owner === token) {
-            store.setItem(key, JSON.stringify({ owner: token, expiresAt: now + leaseMs }));
-            if (contended) {
-              // Brief settle window after contention so two tabs waking on the same released/expired lock
-              // detect an overwrite before entering fn(). Uncontended single-tab calls stay synchronous.
-              const settleMs = Math.min(15, Math.max(1, Math.floor(pollMs / 2)));
-              await sleep(settleMs);
-            }
-            const verify = parseLockRecord(store.getItem(key));
-            if (verify?.owner === token) {
+          // Lamport's fast mutual exclusion algorithm (1987) over Storage read/write registers:
+          //   1. b[i] := true
+          //   2. x := i
+          //   3. if y != 0: b[i] := false; await y == 0; retry
+          //   4. y := i
+          //   5. if x != i:
+          //        b[i] := false
+          //        for all live j != i: await !b[j]
+          //        if y != i: await y == 0; retry
+          writeLease(bKey, now);
+          holdsB = true;
+          leaseExpiresAt = now + leaseMs;
+          if (onStep) await onStep('after_b');
+
+          writeLease(xKey, now);
+          if (onStep) await onStep('after_x');
+
+          const y1 = parseLockRecord(store.getItem(yKey));
+          if (onStep) await onStep('after_y_read');
+
+          if (y1 && y1.expiresAt > now && y1.owner !== token) {
+            clearB();
+          } else {
+            writeLease(yKey, now);
+            if (onStep) await onStep('after_y_write');
+
+            const x1 = parseLockRecord(store.getItem(xKey));
+            if (onStep) await onStep('after_x_read');
+
+            if (x1?.owner === token) {
+              // Fast path: uncontended (synchronous when onStep is unset).
               acquired = true;
               break;
             }
-            contended = true;
-          } else {
-            contended = true;
+
+            // Contention detected: release b[i], then wait until every other live contender
+            // finishes its b[j] phase (or expires) before checking whether we still own y.
+            clearB();
+            while (hasOtherLiveContender(store, bPrefix, bKey, Date.now())) {
+              if (Date.now() >= deadline) {
+                throw makeAcquireTimeoutError(name);
+              }
+              const jitter = Math.floor(Math.random() * Math.max(1, Math.floor(pollMs / 2)));
+              await sleep(Math.min(pollMs + jitter, Math.max(1, deadline - Date.now())));
+            }
+
+            const checkNow = Date.now();
+            const y2 = parseLockRecord(store.getItem(yKey));
+            if (y2 && y2.expiresAt > checkNow && y2.owner === token) {
+              // Slow path win: every prior contender cleared b[j] and y === token.
+              writeLease(yKey, checkNow);
+              leaseExpiresAt = checkNow + leaseMs;
+              acquired = true;
+              break;
+            }
           }
-        } catch {
+        } catch (err) {
+          clearB();
+          if (err instanceof Error && (err as { isAcquireTimeout?: boolean }).isAcquireTimeout) {
+            throw err;
+          }
           // Storage blocked (e.g. private browsing quota/security error): run under in-process lock.
           return await fn();
         }
-        if (now >= deadline) {
+        if (Date.now() >= deadline) {
+          clearB();
           throw makeAcquireTimeoutError(name);
         }
         const jitter = Math.floor(Math.random() * Math.max(1, Math.floor(pollMs / 2)));
@@ -190,10 +287,15 @@ export function createStorageAuthLock(opts: StorageAuthLockOptions = {}): LockFu
       const renewIntervalMs = Math.max(50, Math.floor(leaseMs / 2));
       const renewTimer = setInterval(() => {
         try {
-          const current = parseLockRecord(store.getItem(key));
-          if (current?.owner === token) {
-            store.setItem(key, JSON.stringify({ owner: token, expiresAt: Date.now() + leaseMs }));
+          const tickNow = Date.now();
+          if (holdsB) {
+            writeLease(bKey, tickNow);
           }
+          const curY = parseLockRecord(store.getItem(yKey));
+          if (curY?.owner === token) {
+            writeLease(yKey, tickNow);
+          }
+          leaseExpiresAt = tickNow + leaseMs;
         } catch {
           /* ignore */
         }
@@ -205,13 +307,22 @@ export function createStorageAuthLock(opts: StorageAuthLockOptions = {}): LockFu
         clearInterval(renewTimer);
         if (acquired) {
           try {
-            const current = parseLockRecord(store.getItem(key));
-            if (current?.owner === token) {
-              store.removeItem(key);
+            const exitNow = Date.now();
+            const curY = parseLockRecord(store.getItem(yKey));
+            if (curY && curY.expiresAt > exitNow) {
+              // Release y if we own it, OR if we held the fast-path lock within our active lease
+              // and the tab that overwrote y has already cleared its b[j] (so it is waiting on our b[i]).
+              if (
+                curY.owner === token
+                || (holdsB && exitNow < leaseExpiresAt && !isContenderAlive(store, bPrefix, curY.owner, exitNow))
+              ) {
+                store.removeItem(yKey);
+              }
             }
           } catch {
             /* ignore */
           }
+          clearB();
         }
       }
     } finally {

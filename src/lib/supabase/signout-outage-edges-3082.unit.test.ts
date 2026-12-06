@@ -292,8 +292,243 @@ describe('#3082 part 2 — item 4: pre-2022 browsers without Web Locks get a sto
 
     // Stale lease from a crashed tab is recovered immediately.
     localStorage.setItem('mindy-auth-lock:sb-auth-lock', JSON.stringify({ owner: 'dead-tab', expiresAt: Date.now() - 100 }));
+    localStorage.setItem('mindy-auth-lock:sb-auth-lock:b:dead-tab', JSON.stringify({ owner: 'dead-tab', expiresAt: Date.now() - 100 }));
     const res = await lockTabB('sb-auth-lock', 200, async () => 'recovered');
     expect(res).toBe('recovered');
+  });
+
+  it('guarantees mutual exclusion on simultaneous uncontended acquisition across two tabs under deterministic interleavings', async () => {
+    const mod = await import('./storage-auth-lock');
+
+    // Interleaving 1 (Reviewer B scenario): Tab B reads empty lock and pauses; Tab A acquires & enters fn();
+    // Tab B resumes, writes y=B, reads x=A, and MUST block until Tab A exits fn().
+    {
+      localStorage.clear();
+      const order: string[] = [];
+      let active = 0;
+      let maxConcurrent = 0;
+      let bPausedAtYRead!: () => void;
+      const bReachedYRead = new Promise<void>((r) => { bPausedAtYRead = r; });
+      let resumeB!: () => void;
+      const bGate = new Promise<void>((r) => { resumeB = r; });
+      let bPausedOnce = false;
+      let releaseA!: () => void;
+
+      const lockTabA = mod.createStorageAuthLock({ storage: localStorage, ownerId: 'tab-a', leaseMs: 2000, pollMs: 5 });
+      const lockTabB = mod.createStorageAuthLock({
+        storage: localStorage,
+        ownerId: 'tab-b',
+        leaseMs: 2000,
+        pollMs: 5,
+        onStep: async (step) => {
+          if (step === 'after_y_read' && !bPausedOnce) {
+            bPausedOnce = true;
+            bPausedAtYRead();
+            await bGate;
+          }
+        },
+      });
+
+      const pB = lockTabB('sb-race-1', 1000, async () => {
+        active += 1;
+        maxConcurrent = Math.max(maxConcurrent, active);
+        order.push('b-start');
+        await new Promise((r) => setTimeout(r, 5));
+        order.push('b-end');
+        active -= 1;
+        return 'B';
+      });
+      await bReachedYRead;
+
+      let aEntered!: () => void;
+      const waitAEnter = new Promise<void>((r) => { aEntered = r; });
+      const pA = lockTabA('sb-race-1', 1000, async () => {
+        active += 1;
+        maxConcurrent = Math.max(maxConcurrent, active);
+        order.push('a-start');
+        aEntered();
+        await new Promise<void>((r) => { releaseA = r; });
+        order.push('a-end');
+        active -= 1;
+        return 'A';
+      });
+      await waitAEnter;
+
+      // Resume Tab B while Tab A is still inside fn().
+      resumeB();
+      await new Promise((r) => setTimeout(r, 25));
+      expect(maxConcurrent).toBe(1);
+      expect(order).toEqual(['a-start']);
+
+      releaseA();
+      expect(await Promise.all([pA, pB])).toEqual(['A', 'B']);
+      expect(maxConcurrent).toBe(1);
+      expect(order).toEqual(['a-start', 'a-end', 'b-start', 'b-end']);
+    }
+
+    // Interleaving 2: Both tabs write x before either writes y; Tab A sees x=B !== A and waits on b[B] while Tab B wins.
+    {
+      localStorage.clear();
+      const order: string[] = [];
+      let active = 0;
+      let maxConcurrent = 0;
+      let aAtX!: () => void;
+      const waitAAtX = new Promise<void>((r) => { aAtX = r; });
+      let resumeA!: () => void;
+      const aGate = new Promise<void>((r) => { resumeA = r; });
+      let aPaused = false;
+
+      let bAtYRead!: () => void;
+      const waitBAtYRead = new Promise<void>((r) => { bAtYRead = r; });
+      let resumeB!: () => void;
+      const bGate = new Promise<void>((r) => { resumeB = r; });
+      let bPaused = false;
+
+      let releaseB!: () => void;
+      let bEntered!: () => void;
+      const waitBEnter = new Promise<void>((r) => { bEntered = r; });
+
+      const lockTabA = mod.createStorageAuthLock({
+        storage: localStorage,
+        ownerId: 'tab-a',
+        leaseMs: 2000,
+        pollMs: 5,
+        onStep: async (step) => {
+          if (step === 'after_x' && !aPaused) {
+            aPaused = true;
+            aAtX();
+            await aGate;
+          }
+        },
+      });
+      const lockTabB = mod.createStorageAuthLock({
+        storage: localStorage,
+        ownerId: 'tab-b',
+        leaseMs: 2000,
+        pollMs: 5,
+        onStep: async (step) => {
+          if (step === 'after_y_read' && !bPaused) {
+            bPaused = true;
+            bAtYRead();
+            await bGate;
+          }
+        },
+      });
+
+      const pA = lockTabA('sb-race-2', 1000, async () => {
+        active += 1;
+        maxConcurrent = Math.max(maxConcurrent, active);
+        order.push('a-start');
+        order.push('a-end');
+        active -= 1;
+        return 'A';
+      });
+      await waitAAtX;
+
+      const pB = lockTabB('sb-race-2', 1000, async () => {
+        active += 1;
+        maxConcurrent = Math.max(maxConcurrent, active);
+        order.push('b-start');
+        bEntered();
+        await new Promise<void>((r) => { releaseB = r; });
+        order.push('b-end');
+        active -= 1;
+        return 'B';
+      });
+      await waitBAtYRead;
+
+      // Let Tab A write y=A and observe x=B (must block on b[B]); then let Tab B finish and enter fn().
+      resumeA();
+      await new Promise((r) => setTimeout(r, 15));
+      expect(order).toEqual([]);
+
+      resumeB();
+      await waitBEnter;
+      await new Promise((r) => setTimeout(r, 20));
+      expect(maxConcurrent).toBe(1);
+      expect(order).toEqual(['b-start']);
+
+      releaseB();
+      expect(await Promise.all([pA, pB])).toEqual(['A', 'B']);
+      expect(maxConcurrent).toBe(1);
+      expect(order).toEqual(['b-start', 'b-end', 'a-start', 'a-end']);
+    }
+
+    // Interleaving 3 (slow-path handoff): Tab A exits fn() while Tab B already wrote y=B and still holds b[B];
+    // Tab B then wins the slow path cleanly after Tab A has exited.
+    {
+      localStorage.clear();
+      const order: string[] = [];
+      let active = 0;
+      let maxConcurrent = 0;
+      let bAtYRead!: () => void;
+      const waitBAtYRead = new Promise<void>((r) => { bAtYRead = r; });
+      let resumeBRead!: () => void;
+      const bReadGate = new Promise<void>((r) => { resumeBRead = r; });
+
+      let bAtYWrite!: () => void;
+      const waitBAtYWrite = new Promise<void>((r) => { bAtYWrite = r; });
+      let resumeBWrite!: () => void;
+      const bWriteGate = new Promise<void>((r) => { resumeBWrite = r; });
+      let bStepCount = 0;
+
+      let releaseA!: () => void;
+      let aEntered!: () => void;
+      const waitAEnter = new Promise<void>((r) => { aEntered = r; });
+
+      const lockTabA = mod.createStorageAuthLock({ storage: localStorage, ownerId: 'tab-a', leaseMs: 2000, pollMs: 5 });
+      const lockTabB = mod.createStorageAuthLock({
+        storage: localStorage,
+        ownerId: 'tab-b',
+        leaseMs: 2000,
+        pollMs: 5,
+        onStep: async (step) => {
+          if (step === 'after_y_read' && bStepCount === 0) {
+            bStepCount = 1;
+            bAtYRead();
+            await bReadGate;
+          } else if (step === 'after_y_write' && bStepCount === 1) {
+            bStepCount = 2;
+            bAtYWrite();
+            await bWriteGate;
+          }
+        },
+      });
+
+      const pB = lockTabB('sb-race-3', 1000, async () => {
+        active += 1;
+        maxConcurrent = Math.max(maxConcurrent, active);
+        order.push('b-start');
+        order.push('b-end');
+        active -= 1;
+        return 'B';
+      });
+      await waitBAtYRead;
+
+      const pA = lockTabA('sb-race-3', 1000, async () => {
+        active += 1;
+        maxConcurrent = Math.max(maxConcurrent, active);
+        order.push('a-start');
+        aEntered();
+        await new Promise<void>((r) => { releaseA = r; });
+        order.push('a-end');
+        active -= 1;
+        return 'A';
+      });
+      await waitAEnter;
+
+      resumeBRead();
+      await waitBAtYWrite;
+      expect(order).toEqual(['a-start']);
+
+      // Tab A exits before Tab B reads x (so b[B] is still alive); Tab B then wins slow path.
+      releaseA();
+      await pA;
+      resumeBWrite();
+      expect(await pB).toBe('B');
+      expect(maxConcurrent).toBe(1);
+      expect(order).toEqual(['a-start', 'a-end', 'b-start', 'b-end']);
+    }
   });
 
   it('client.ts wires resolveAuthLock into createClient', () => {
