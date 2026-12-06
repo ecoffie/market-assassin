@@ -22,7 +22,7 @@ export async function GET(request: NextRequest) {
     used: usage.used,
     limit: usage.limit,
     remaining: usage.remaining,
-    resetDate: new Date(usage.resetAt * 1000).toISOString(),
+    resetDate: usage.resetAt == null ? null : new Date(usage.resetAt * 1000).toISOString(), // null = unknown / no window
   }, { headers: corsHeaders });
 }
 
@@ -42,6 +42,6 @@ export async function POST(request: NextRequest) {
     used: usage.used,
     limit: usage.limit,
     remaining: usage.remaining,
-    resetDate: new Date(usage.resetAt * 1000).toISOString(),
+    resetDate: usage.resetAt == null ? null : new Date(usage.resetAt * 1000).toISOString(), // null = unknown / no window
   }, { headers: corsHeaders });
 }

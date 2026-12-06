@@ -40,7 +40,7 @@ node scripts/audit-unranged-selects.mjs
 npx vitest run tests/unit/podcast-segments-migration.test.ts tests/unit/podcast-backfill-cli.test.ts
 ```
 
-**STOP — ERIC RUNS**. Eric approves the reviewed HIGH-A head and merges the PR after both independent reviews and the required checks pass. The merge starts the normal `main` deployment.
+**STOP — ERIC RUNS**. Eric approves the exact HIGH-A head in Max’s chat. Max merges after both independent reviews and the required checks pass. The merge starts the normal `main` deployment.
 
 ## Step 2 · Dry-run, snapshot and apply
 
