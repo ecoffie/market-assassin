@@ -12,6 +12,8 @@ import { normalizeUsage } from '@/lib/llm/usage-normalize';
 export type SuiteName = 'r10' | 'competition' | 'benchmark';
 
 export interface TurnUsage {
+  /** Steps that used tokens but priced at $0 (a model missing from the price table): the turn's cost is partial. */
+  unpriced_steps?: number;
   planner_model: string | null;
   answer_model: string | null;
   answer_provider: string | null;
@@ -38,15 +40,21 @@ export function turnUsage(events: ReadonlyArray<Record<string, unknown>>): TurnU
   const empty: TurnUsage = { planner_model: null, answer_model: null, answer_provider: null, fallback: false, prompt_tokens: 0, completion_tokens: 0, cached_tokens: null, reasoning_tokens: null, cost_usd: 0, missing: true };
   if (!e) return empty;
   const steps = [e.planner as StepIn | null, e.answer as StepIn | null].filter((s): s is StepIn => !!s && typeof s === 'object');
-  let cached: number | null = null, reasoning: number | null = null, cost = 0, pIn = 0, pOut = 0;
+  let cached: number | null = null, reasoning: number | null = null, cost = 0, pIn = 0, pOut = 0, unpriced = 0;
+  // Every turn has an answer step; one that is absent from the report (e.g. every answer attempt failed without
+  // reporting usage) leaves the turn's cost partial, never complete.
+  if (!e.answer || typeof e.answer !== 'object') unpriced++;
   for (const s of steps) {
     // The route sends normalized TokenUsage (#2971); normalizeUsage also accepts a raw provider object.
     const u = normalizeUsage(s.usage);
-    if (!u) continue;
+    // A step that ran but reported no usage leaves the turn's cost partial: count it unpriced.
+    if (!u || (u.prompt_tokens || 0) + (u.completion_tokens || 0) === 0) { unpriced++; continue; } // no usage or `usage: {}`
     pIn += u.prompt_tokens || 0; pOut += u.completion_tokens || 0;
     if (has(u.cached_input_tokens)) cached = (cached ?? 0) + u.cached_input_tokens;
     if (has(u.reasoning_tokens)) reasoning = (reasoning ?? 0) + u.reasoning_tokens;
-    cost += costOf(typeof s.model === 'string' ? s.model : undefined, u);
+    const c = costOf(typeof s.model === 'string' ? s.model : undefined, u);
+    if ((u.prompt_tokens || 0) + (u.completion_tokens || 0) > 0 && !(c > 0)) unpriced++;
+    cost += c;
   }
   const planner = e.planner as StepIn | null;
   const answer = e.answer as StepIn | null;
@@ -56,7 +64,7 @@ export function turnUsage(events: ReadonlyArray<Record<string, unknown>>): TurnU
     answer_provider: typeof answer?.provider === 'string' && answer.provider ? answer.provider : null,
     fallback: answer?.fallback === true,
     prompt_tokens: pIn, completion_tokens: pOut, cached_tokens: cached, reasoning_tokens: reasoning,
-    cost_usd: Number(cost.toFixed(6)), missing: false,
+    cost_usd: Number(cost.toFixed(6)), missing: false, unpriced_steps: unpriced,
   };
 }
 

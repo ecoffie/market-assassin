@@ -32,6 +32,24 @@ import { normalizeUsage } from '@/lib/llm/usage-normalize';
 import type { CaseOutcome, EvalCase, Suite, SuiteContext } from '../types';
 import { checkTrajectory, type TrajectoryExpect } from '../trajectory';
 import { allowedEvalHost as allowedHost } from '../hosts';
+import { RESEARCH_SYSTEM_STATIC } from '@/lib/ask-mindy/research-mode';
+import { TIER0_TOOL_DEFS } from '@/lib/chat/tier0-tools';
+import { listMcpTools } from '@/lib/mcp/tool-registry';
+import { safeHost } from '../fingerprint';
+import { isUnmeasuredUsage } from '../history';
+import { createHash } from 'node:crypto';
+
+/**
+ * The model ids a staging config explicitly requests (planner/answer primary, a forced answer primary, answer
+ * fallbacks). null when it requests none: the preview's own env then decides, which the harness cannot see.
+ */
+export function requestedModels(cfg: { env?: Record<string, string | undefined>; answerPrimary?: string }): string[] | null {
+  const out: string[] = [];
+  if (cfg.env?.CHAT_OPENAI_MODEL) out.push(`openai:${cfg.env.CHAT_OPENAI_MODEL}`);
+  if (cfg.answerPrimary) out.push(`answer-primary:${cfg.answerPrimary}`);
+  for (const t of (cfg.env?.CHAT_ANSWER_FALLBACKS ?? '').split(',').map((x) => x.trim()).filter(Boolean)) out.push(`fallback:${t}`);
+  return out.length ? out : null;
+}
 
 export interface AskMindyCase extends EvalCase {
   set: 'r10' | 'comp' | 'bench' | 'traj';
@@ -80,7 +98,8 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
     });
     // An untraced turn spent real money we cannot count: null stops the run before the next paid call.
     const spend = turnUsage(turn.usage);
-    ctx.addSpend(spend.missing ? null : spend.cost_usd);
+    // Same rule as the per-case cost: an unmeasured call stops a budgeted run and blanks the run's published spend.
+    ctx.addSpend(isUnmeasuredUsage(spend) ? null : spend.cost_usd);
     const notices = (turn.usage.at(-1)?.notices as string[] | undefined) ?? [];
     if (!turn.error && !notices.includes(`staging_model_config:${config}`)) turn.error = `staging config ${config} not honored (no staging_model_config notice; is ASK_MINDY_TRACE_EVENTS on for this preview?)`;
     return turn;
@@ -90,8 +109,9 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
     const u = turnUsage(t.usage);
     return {
       id: c.id, error: t.error,
-      // A turn without trace_usage has an unknown cost, never $0.
-      cost_usd: u.missing ? null : u.cost_usd,
+      // A turn without trace_usage, or with a trace but no token counts, has an unknown cost, never $0.
+      // …and tokens priced at $0 (a model missing from the price table) is unmeasured too.
+      cost_usd: isUnmeasuredUsage(u) ? null : u.cost_usd,
       ttft_ms: t.timing?.ttft_ms ?? null, latency_ms: t.timing?.total_ms ?? null,
     };
   };
@@ -101,6 +121,30 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
     kind: 'model',
     description: 'Ask Mindy end to end on a preview (R10, competition, benchmark, P2 trajectory), deterministic grades first, optional cross-family judge.',
     cases: all,
+    // Q13: the staging config (resolved), the models it REQUESTS, the research-mode system prompt and the tool list
+    // of this checkout (chat-private Tier 0 + the MCP catalog the executor offers from, before its policy filter,
+    // which the git SHA pins). The chat route's main system prompt is built inside the route and is pinned by the SHA.
+    // Note the preview may serve another commit than this checkout: the SHA is the harness's, the host is in args.
+    fingerprintInputs(ctx) {
+      const name = ctx.config ?? 'current';
+      const value = Object.prototype.hasOwnProperty.call(STAGING_MODEL_CONFIGS, name) ? STAGING_MODEL_CONFIGS[name] : null;
+      return {
+        staging: value ? { name, value } : null,
+        models: value ? requestedModels(value) : null,
+        prompts: { 'system:research-static': RESEARCH_SYSTEM_STATIC },
+        tools: [...TIER0_TOOL_DEFS, ...listMcpTools()],
+        // The preview serves its own commit (its prompts/tools/models), and the judge can flip a benchmark verdict.
+        settings: {
+          host: safeHost(ctx.args.host),
+          // Same condition runCase uses to judge (any --judge value), so the record matches what ran.
+          // The judge as a HASH only: no pattern can tell a model id from a credential with a provider-like prefix,
+          // and two different judges still get different fingerprints.
+          judge_sha256: ctx.args.judge ? createHash('sha256').update(process.env.ASK_MINDY_BENCHMARK_JUDGE_MODEL ?? JUDGE_MODEL_DEFAULT).digest('hex') : null,
+          // Free text that can describe a customer: its hash only, never the words.
+          profile_trade_sha256: ctx.args['profile-trade'] ? createHash('sha256').update(ctx.args['profile-trade']).digest('hex') : null,
+        },
+      };
+    },
     async runCase(c, ctx) {
       if (c.set === 'traj' && c.traj) {
         const t = await ask(ctx, c.traj.ask, randomUUID());
@@ -125,13 +169,17 @@ export function askMindySuite(root = process.cwd()): Suite<AskMindyCase> {
         const axes: Record<string, boolean> = { deterministic: detPass };
         // Deterministic first: the judge only sees answers the deterministic gates did not already fail.
         if (!detPass) return { ...m, pass: false, axes, failures: row.error ? [row.error] : Object.entries(row.grade?.hard ?? {}).filter(([, d]) => d.verdict === 'worse').map(([k]) => `${k}: worse than the baseline answer`) };
+        // An unmeasured chat turn makes the budget unenforceable: never start a paid judge call after it. A judged case
+        // whose judge could not run is UNGRADED, never a pass on the deterministic gates alone.
+        if (ctx.args.judge && ctx.overBudget()) return { ...m, pass: null, axes, failures: [], error: `judge not run: ${ctx.budgetStopReason?.() ?? 'budget cannot be enforced'}` };
         if (ctx.args.judge) {
           const judgeModel = process.env.ASK_MINDY_BENCHMARK_JUDGE_MODEL ?? JUDGE_MODEL_DEFAULT;
           const clash = judgeFamilyConflict(judgeModel, [u.answer_model]);
           if (clash) return { ...m, pass: null, axes, failures: [], error: clash };
           row = await judgeRow(row, p, { answer: t.answer, evidence: t.evidence }, {
             model: judgeModel, answeringModel: u.answer_model,
-            onUsage: (model, usage) => { const n = normalizeUsage(usage); ctx.addSpend(n ? costOf(model, n) : null); },
+            // An unpriced judge call (tokens but $0) is unmeasured, never $0.
+            onUsage: (model, usage) => { const n = normalizeUsage(usage); const c = n ? costOf(model, n) : null; ctx.addSpend(n && c !== null && c > 0 ? c : null); }, // empty, zero-token or unpriced judge usage = unmeasured
           }, root);
           if (row.error) return { ...m, pass: null, axes, failures: [], error: row.error };
           axes.judge = !row.grade?.blocks_release;

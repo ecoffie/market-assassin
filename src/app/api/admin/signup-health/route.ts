@@ -12,6 +12,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { isReservedTestDomain } from '@/lib/email/reserved-domains';
 import { createClient } from '@supabase/supabase-js';
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
@@ -100,11 +101,11 @@ async function getRecentSignupMetrics(supabase: ReturnType<typeof getSupabase>):
   // A BAD signup day is exactly when this truncates: attempted/completed/failed are
   // all .filter().length over this read, so a spike past 1,000 events would cap the
   // failure count and make the incident look smaller than it is.
-  const { data: events, error } = await readAllRows<{
-    event_type: string; status: string | null; error_type: string | null; created_at: string;
+  let { data: events, error } = await readAllRows<{
+    event_type: string; status: string | null; error_type: string | null; created_at: string; user_email: string | null;
   }>((from, to) => supabase
     .from('signup_events')
-    .select('event_type, status, error_type, created_at')
+    .select('event_type, status, error_type, created_at, user_email')
     .gte('created_at', twentyFourHoursAgo)
     .order('created_at', { ascending: false })
     .order('id', { ascending: false }) // tie-break: equal created_at must not shuffle across pages
@@ -115,6 +116,8 @@ async function getRecentSignupMetrics(supabase: ReturnType<typeof getSupabase>):
     console.error('[signup-health] signup_events read failed:', error.message);
     return { ok: false, error: error.message };
   }
+  // the health check's synthetic signups (reserved test domains) are not customers: keep them out of the rates
+  events = events.filter((e) => !isReservedTestDomain(e.user_email ?? ''));
 
   const attempted = events.filter(e => e.event_type === 'signup_started').length;
   const completed = events.filter(e => e.event_type === 'signup_completed').length;
@@ -137,9 +140,9 @@ async function getFunnelMetrics(
 
   // Bind the error: a renamed column fails the WHOLE PostgREST query, and an empty
   // step-dropoff table is indistinguishable from a broken one at the UI.
-  const { data: events, error: stepError } = await readAllRows<{ event_type: string; step: string | null; created_at: string }>((from, to) => supabase
+  const { data: rawEvents, error: stepError } = await readAllRows<{ event_type: string; step: string | null; created_at: string; user_email: string | null }>((from, to) => supabase
     .from('signup_events')
-    .select('event_type, step, created_at')
+    .select('event_type, step, created_at, user_email')
     .gte('created_at', twentyFourHoursAgo)
     .order('created_at', { ascending: false })
     .order('id', { ascending: false }) // stable pages: an unordered paged read can skip or repeat rows
@@ -150,6 +153,8 @@ async function getFunnelMetrics(
     console.error('[signup-health] step dropoff read failed:', stepError.message);
     return { ok: false, error: stepError.message };
   }
+  // readAllRows always returns an array (a failed read returned above). Exclude synthetic health-check signups.
+  const events = rawEvents.filter((e) => !isReservedTestDomain(e.user_email ?? ''));
 
   // Group by step
   const steps = ['email', 'business_description', 'industries', 'agencies', 'geography', 'delivery'];

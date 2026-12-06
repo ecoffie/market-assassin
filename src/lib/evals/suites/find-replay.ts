@@ -11,6 +11,13 @@
  * No hosted MCP call and no credits. Without --snapshot every case is ungraded.
  */
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+
+/** sha256 of a file's contents; null when no path or unreadable (unknown, never a made-up hash). */
+function fileHash(path: string | undefined): string | null {
+  if (!path) return null;
+  try { return createHash('sha256').update(readFileSync(path)).digest('hex'); } catch { return null; }
+}
 import { MCP_FIXTURES, normalizeFindResult } from '@/lib/discovery/replay-fixtures';
 import { diffReplaySnapshots, type ReplayClassification, type ReplaySnapshot } from '@/lib/discovery/replay-diff';
 import type { FindOpportunitiesInput } from '@/lib/opportunities/find-opportunities';
@@ -40,6 +47,8 @@ export function findReplaySuite(find?: Find): Suite<EvalCase & { input: FindOppo
   const getFind = async (): Promise<Find> => find ?? (await import('@/lib/opportunities/find-opportunities')).findOpportunities;
   return {
     name: 'mcp-find-replay',
+    // The snapshot and the classification decide the verdict: hash their CONTENTS (never the path's other data).
+    fingerprintInputs: (ctx) => ({ settings: { snapshot_sha256: fileHash(ctx.args.snapshot), classification_sha256: fileHash(ctx.args.classification) } }),
     kind: 'db',
     description: 'MCP find_opportunities replay vs a reference snapshot; every changed horizon must be classified.',
     cases: () => MCP_FIXTURES.map((f) => ({ id: f.id, input: f.input })),

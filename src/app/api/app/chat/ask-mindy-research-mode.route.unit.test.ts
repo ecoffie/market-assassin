@@ -377,6 +377,13 @@ describe('research mode in the chat route', () => {
     });
   });
 
+  it('a deliverable request in Research Mode carries the deliver-now rule (Codex pre-check on #2114)', async () => {
+    flagOn();
+    await ask('Give me a 90-day plan as a PDF');
+    const first = h.create.mock.calls[0][0] as { system: unknown };
+    expect(JSON.stringify(first.system)).toContain('DELIVERABLE REQUESTED');
+  });
+
   it('standard answers carry the least-competition / where-to-start method too', async () => {
     await ask('Where can I find opportunities where no one is bidding? I want to sell HVAC where there is the least competition.');
     expect(openaiSystems.join('\n')).toContain('LEAST COMPETITION / WHERE TO START');

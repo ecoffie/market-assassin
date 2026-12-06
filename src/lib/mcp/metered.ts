@@ -79,7 +79,8 @@ export async function runMeteredTool(
   //     Their calls run and are logged like anyone's, with 0 credits charged. Approval lives in the
   //     `ambassadors` table (src/lib/ambassadors/store.ts); a read error bills normally.
   const ambassador = await isApprovedAmbassador(ctx.userEmail);
-  const cost = ambassador || isFreeDocumentContinuation(name, args, ctx.userEmail) ? 0 : creditsFor(name);
+  const basePrice = creditsFor(name);
+  const cost = ambassador || isFreeDocumentContinuation(name, args, ctx.userEmail) ? 0 : basePrice;
 
   // Credit integrity — refuse a call that cannot perform its paid job BEFORE anything
   // else (tier gate, paywall capture, payer lookup): an invalid request is not a sale.
@@ -298,9 +299,17 @@ export async function runMeteredTool(
   // "it didn't throw"). Computed once; written on every row below.
   const telemetry = classifyCallOutcome(result);
 
-  // 3) Free tool → success, no billing. (Free tools never trip auto-recharge.)
+  // 3) Free tool or waived-price call → no billing. (Never trips auto-recharge.)
+  // - Genuinely free tools (basePrice <= 0, e.g. get_balance): log 'failed' when degraded so status-based
+  //   monitoring sees the outage (Codex on #2998).
+  // - Priced tools waived to 0 (approved Ambassadors or free document continuations): log the same status as
+  //   paid callers ('success' when billable, 'uncharged' when degraded+ungrounded / nonbillable) so Ambassador
+  //   telemetry never skews 'failed' rates relative to other callers (#3074).
   if (cost <= 0) {
-    await logCall({ userEmail: ctx.userEmail, toolName: name, status: 'success', creditsCharged: 0, latencyMs, apiKeyId: ctx.apiKeyId, channel: ctx.channel, outcome: telemetry });
+    const freeStatus: CallStatus = basePrice <= 0
+      ? (telemetry.outcome === 'degraded' ? 'failed' : 'success')
+      : (isBillable(classifyBillingOutcome(result)) ? 'success' : 'uncharged');
+    await logCall({ userEmail: ctx.userEmail, toolName: name, status: freeStatus, creditsCharged: 0, latencyMs, apiKeyId: ctx.apiKeyId, channel: ctx.channel, outcome: telemetry });
     return { ok: true, result, creditsCharged: 0, balance: null, needsRecharge: false };
   }
 
