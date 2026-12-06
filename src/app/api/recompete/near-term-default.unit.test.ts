@@ -202,5 +202,15 @@ describe('/api/recompete 3-month near-term default', () => {
     expect(calls[0].filters).toContainEqual(['gt', 'period_of_performance_current_end', addMonthsIso(TODAY, 6)]);
     expect(calls[1].filters).toContainEqual(['lte', 'period_of_performance_current_end', addMonthsIso(TODAY, 6)]);
   });
+
+  it('monthsMin that leaves no window (>= months) is a clear 400, never an empty list', async () => {
+    for (const q of ['months=3&monthsMin=3', 'months=6&monthsMin=6', 'months=6&monthsMin=9']) {
+      calls.length = 0;
+      const res = await GET(new NextRequest(`http://localhost/api/recompete?naics=541512&${q}`));
+      expect(res.status).toBe(400);
+      expect((await res.json()).error).toMatch(/monthsMin must be less than months/);
+      expect(calls).toHaveLength(0);
+    }
+  });
 });
 
