@@ -14,7 +14,7 @@
  */
 import type { HistoryRow } from './history';
 
-export type ChangeKind = 'git' | 'dirty' | 'model' | 'prompt' | 'tools' | 'staging' | 'setting' | 'cases' | 'config';
+export type ChangeKind = 'git' | 'dirty' | 'model' | 'prompt' | 'tools' | 'staging' | 'setting' | 'cases' | 'config' | 'unrecorded';
 
 export interface Change {
   kind: ChangeKind;
@@ -44,19 +44,26 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stri
 
 /** Every part that differs between two run fingerprints. A missing fingerprint on either side is itself reported. */
 export function diffFingerprints(before: HistoryRow['fingerprint'], after: HistoryRow['fingerprint']): Change[] {
-  if (!before || !after) return before === after ? [] : [{ kind: 'git', before: before ? 'recorded' : 'no fingerprint', after: after ? 'recorded' : 'no fingerprint' }];
+  // A run without a fingerprint says nothing about WHAT changed: report it as unrecorded, never as a commit change.
+  if (!before || !after) return before === after ? [] : [{ kind: 'unrecorded', before: before ? 'recorded' : 'no fingerprint', after: after ? 'recorded' : 'no fingerprint' }];
   const out: Change[] = [];
   const b = before as Fp, a = after as Fp;
   if (!same(b.git_sha, a.git_sha)) out.push({ kind: 'git', before: b.git_sha, after: a.git_sha });
   if (!same(b.git_dirty, a.git_dirty)) out.push({ kind: 'dirty', before: b.git_dirty, after: a.git_dirty });
-  if (!same(b.config, a.config)) out.push({ kind: 'config', before: b.config, after: a.config });
-  if (!same(b.models, a.models)) out.push({ kind: 'model', before: b.models, after: a.models });
+  // A config switch also changes its requested models and its resolved staging value: ONE change (one trial), never
+  // three "independent" causes. A same-named config whose resolved value changed (a code edit) is one `staging`
+  // change that carries its models; only a model change with neither is a `model` change.
+  const configChanged = !same(b.config, a.config);
+  const stagingChanged = !same(b.staging_config, a.staging_config);
+  const modelsChanged = !same(b.models, a.models);
+  if (configChanged) out.push({ kind: 'config', before: { config: b.config, models: b.models, staging: b.staging_config }, after: { config: a.config, models: a.models, staging: a.staging_config } });
+  else if (stagingChanged) out.push({ kind: 'staging', before: { staging: b.staging_config, models: b.models }, after: { staging: a.staging_config, models: a.models } });
+  else if (modelsChanged) out.push({ kind: 'model', before: b.models, after: a.models });
   for (const k of [...new Set([...Object.keys(b.prompts ?? {}), ...Object.keys(a.prompts ?? {})])].sort()) {
     // Case inputs are part of the case set, reported once as `cases` when the set changed; here only prompt text.
     if (!same(b.prompts?.[k], a.prompts?.[k])) out.push({ kind: 'prompt', key: k, before: b.prompts?.[k] ?? null, after: a.prompts?.[k] ?? null });
   }
   if (!same(b.tools, a.tools)) out.push({ kind: 'tools', before: b.tools, after: a.tools });
-  if (!same(b.staging_config, a.staging_config)) out.push({ kind: 'staging', before: b.staging_config, after: a.staging_config });
   for (const k of [...new Set([...Object.keys(b.settings ?? {}), ...Object.keys(a.settings ?? {})])].sort()) {
     if (!same(b.settings?.[k], a.settings?.[k])) out.push({ kind: 'setting', key: k, before: b.settings?.[k] ?? null, after: a.settings?.[k] ?? null });
   }
@@ -82,6 +89,8 @@ export interface Isolation {
 
 export async function isolateCause(changes: Change[], runner: IsolationRunner): Promise<Isolation> {
   if (!changes.length) return { method: 'no-change', cause: [], notIsolatable: [], trials: [] };
+  // A missing fingerprint is the absence of evidence, never a cause.
+  if (changes.some((c) => c.kind === 'unrecorded')) return { method: 'inconclusive', cause: [], notIsolatable: changes.filter((c) => c.kind === 'unrecorded'), trials: [] };
   if (changes.length === 1) return { method: 'single-change', cause: [changes[0]], notIsolatable: [], trials: [] };
   const trials: Isolation['trials'] = [];
   for (const change of changes) {

@@ -42,8 +42,31 @@ describe('eval --explain (Q15): last passing run vs first failing run', () => {
       staging: { name: 'terra-low', value: { env: { CHAT_OPENAI_MODEL: 'gpt-6-luna' } } }, settings: { runs_per_case: 1 },
     });
     const kinds = diffFingerprints(historyFp(before), historyFp(after)).map((c) => `${c.kind}:${c.key ?? ''}`).sort();
-    expect(kinds).toEqual(['git:', 'model:', 'prompt:system:research-static', 'setting:runs_per_case', 'staging:', 'tools:'].sort());
+    // Same config name, changed resolved value: ONE `staging` change that carries its models (not model + staging).
+    expect(kinds).toEqual(['git:', 'prompt:system:research-static', 'setting:runs_per_case', 'staging:', 'tools:'].sort());
     expect(diffFingerprints(historyFp(before), historyFp(before))).toEqual([]);
+  });
+
+  it('a config SWITCH is one change (config + its models + its staging value), never three causes', () => {
+    const before = buildRunFingerprint(src);
+    const after = buildRunFingerprint({ ...src, config: 'luna-low', staging: { name: 'luna-low', value: { env: { CHAT_OPENAI_MODEL: 'gpt-6-luna' } } }, models: ['openai:gpt-6-luna'] });
+    const changes = diffFingerprints(historyFp(before), historyFp(after));
+    expect(changes.map((c) => c.kind)).toEqual(['config']);
+  });
+
+  it('a run with no fingerprint is "unrecorded" and never named as the cause (not a commit change)', async () => {
+    const changes = diffFingerprints(historyFp(buildRunFingerprint(src)), null);
+    expect(changes).toEqual([expect.objectContaining({ kind: 'unrecorded' })]);
+    const r = await isolateCause(changes, async () => true);
+    expect(r).toMatchObject({ method: 'inconclusive', cause: [] });
+  });
+
+  it('a pass on one preview and a fail on another shows as a change (host hash), without publishing the host', () => {
+    const a = historyFp(buildRunFingerprint({ ...src, settings: { runs_per_case: 3, host: 'https://a.vercel.app' } }));
+    const b = historyFp(buildRunFingerprint({ ...src, settings: { runs_per_case: 3, host: 'https://b.vercel.app' } }));
+    const changes = diffFingerprints(a, b);
+    expect(changes.map((c) => `${c.kind}:${c.key}`)).toEqual(['setting:host_sha256']);
+    expect(JSON.stringify([a, b])).not.toMatch(/vercel\.app/);
   });
 
   it('ONE change between the runs: --explain names it, with no re-run needed', async () => {

@@ -25,8 +25,10 @@ export async function runExplain(target: string, registry: Record<string, () => 
   if (i <= 0) { console.error('--explain needs <suite>:<case>, e.g. ask-mindy:r10:R1'); return 2; }
   const suiteName = target.slice(0, i);
   const caseId = target.slice(i + 1);
-  const make = registry[suiteName];
-  if (!make) { console.error(`unknown suite ${suiteName} (known: ${Object.keys(registry).join(', ')})`); return 2; }
+  // A suite outside the registry (e.g. `ask-mindy-eval`, written by the standalone runner) is explained from its history
+  // alone: the diff and a single-change cause, but no re-runs.
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(suiteName)) { console.error('--explain: invalid suite name'); return 2; }
+  const make = registry[suiteName] ?? null;
 
   const rows = readHistory(historyPath(process.cwd(), suiteName));
   if (!rows.length) { console.error(`no history for ${suiteName} (evals/history/${suiteName}.jsonl): run the suite first`); return 3; }
@@ -39,20 +41,25 @@ export async function runExplain(target: string, registry: Record<string, () => 
   args.token ??= process.env.MI_AUTH_TOKEN;
   let headSha: string | null = null;
   try { headSha = execSync('git rev-parse HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { headSha = null; }
-  const suite = make();
+  let headDirty: boolean | null = null;
+  try { headDirty = execSync('git status --porcelain --untracked-files=no', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim().length > 0; } catch { headDirty = null; }
+  const suite = make ? make() : null;
   const passFp = flip.lastPass.fingerprint;
   const failFp = flip.firstFail.fingerprint;
-  const budget = Number(args['budget-usd'] ?? (suite.kind === 'model' ? '0' : '0'));
-  const spend = spendTracker(suite.kind, budget);
+  const budget = Number(args['budget-usd'] ?? '0');
+  const spend = spendTracker(suite?.kind ?? 'deterministic', budget);
 
   const runner = async (c: Change): Promise<boolean | null> => {
-    // Only on the passing run's code: otherwise "this change alone" would also carry every code change since.
-    if (!passFp?.git_sha || headSha !== passFp.git_sha) return null;
+    if (!suite) return null; // history-only suite: no re-runs
+    // Only on the passing run's code, CLEAN: otherwise "this change alone" would also carry every code change since,
+    // or an uncommitted edit.
+    if (!passFp?.git_sha || headSha !== passFp.git_sha || headDirty !== false) return null;
     if (suite.kind === 'model' && !(budget > 0)) return null;
     // Start from the passing run's inputs, then apply exactly one change.
     let config: string | null = flip.lastPass.config === '[set]' ? null : flip.lastPass.config;
     let runs = flip.lastPass.runs_per_case;
-    if (c.kind === 'config' || c.kind === 'staging' || c.kind === 'model') {
+    // Only a config SWITCH can be re-applied at run time; a same-named config whose value changed is a code edit.
+    if (c.kind === 'config') {
       const next = flip.firstFail.config;
       if (!next || next === '[set]') return null; // the failing config's name was not publishable: cannot re-apply it
       config = next;
@@ -68,8 +75,9 @@ export async function runExplain(target: string, registry: Record<string, () => 
 
   const iso = await isolateCause(changes, runner);
   console.log(explainMarkdown(suiteName, caseId, flip, changes, iso));
-  if (failFp && passFp && headSha !== passFp.git_sha && iso.method === 'inconclusive') {
-    console.log(`\n(re-runs need this checkout at the passing run's commit ${passFp.git_sha?.slice(0, 12) ?? 'unknown'}; HEAD is ${headSha?.slice(0, 12) ?? 'unknown'})`);
+  if (iso.method === 'inconclusive') {
+    if (!suite) console.log(`\n(${suiteName} is explained from history only: no re-runs)`);
+    else if (failFp && passFp && (headSha !== passFp.git_sha || headDirty !== false)) console.log(`\n(re-runs need a CLEAN checkout at the passing run's commit ${passFp.git_sha?.slice(0, 12) ?? 'unknown'}; HEAD is ${headSha?.slice(0, 12) ?? 'unknown'}${headDirty ? ' (dirty)' : ''})`);
   }
   return 0;
 }
