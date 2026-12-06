@@ -204,6 +204,8 @@ const FUNDING_BASIS_LABEL: Record<DollarSource['fundingBasis'], string> = {
   portfolio: 'Portfolio value',
   statutory_funding: 'Statutory funding',
   threshold: 'Posting threshold',
+  payments: 'Payments or disbursements',
+  awards: 'Award totals',
 };
 
 export function publicFundingBasis(source: DollarSource): string {
