@@ -225,3 +225,10 @@ describe('pre-check @ 1a75529c: an answer step reporting usage {} is unmeasured'
     expect(isUnmeasuredUsage(u)).toBe(true);
   });
 });
+
+describe('pre-check @ a8858e06: the public guard checks object KEYS too', () => {
+  it('a private value in an axis name (a key) is refused', () => {
+    const row = historyRow(run);
+    expect(() => assertPublic({ ...row, axes: { 'leak@example.com': { passed: 1, total: 1 } } })).toThrow(/email/);
+  });
+});

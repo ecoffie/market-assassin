@@ -137,7 +137,8 @@ export function assertPublic(row: HistoryRow): void {
       if (URL_RE.test(v)) throw new Error(`history row is not public: URL at ${path}`);
       if (SECRET.test(v)) throw new Error(`history row is not public: secret-like value at ${path}`);
     } else if (Array.isArray(v)) v.forEach((x, i) => walk(x, `${path}[${i}]`));
-    else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) walk(x, `${path}.${k}`);
+    // Keys too (an axis name or case id is a key): a private value must not hide there.
+    else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { walk(k, `${path}{key}`); walk(x, `${path}.${k}`); }
   };
   walk(row, 'row');
 }
