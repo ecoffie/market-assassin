@@ -215,15 +215,5 @@ describe('every campaign-exclusion caller that reports a count says UNKNOWN on a
   });
 });
 
-describe('public docs carry no person name next to a phone number', () => {
-  it('REPAIR-LEDGER and the contact-quality examples use placeholders', () => {
-    for (const rel of ['docs/REPAIR-LEDGER.md', 'src/lib/gov-contacts/contact-quality.ts', 'src/lib/gov-contacts/contact-quality.unit.test.ts']) {
-      const txt = read(rel);
-      // Placeholders use the reserved 555 exchange (or the all-zero example); anything else next to a name is real.
-      const hits = (txt.match(/\b[A-Z][a-z]+ [A-Z][a-z]+\s*\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}\b/g) ?? [])
-        .filter((h) => !/555[\s.-]?\d{4}\b|0000000000/.test(h.replace(/^\D+/, '')));
-      expect(hits, rel).toEqual([]);
-    }
-  });
-});
+// The repo-wide name+phone guard lives in src/lib/privacy/no-person-phone-in-repo.unit.test.ts.
 

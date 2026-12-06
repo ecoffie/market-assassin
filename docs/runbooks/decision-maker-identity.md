@@ -42,7 +42,7 @@ only stable source-native handle.
 
 **Name is not a key.** Real stored values:
 - `Telephone: 7176053992`
-- `Natalya RadykDSN312-850-4033`
+- `Pat CoeDSN000-000-0000`
 - an entire paragraph of DIBBS filing instructions
 
 Matching on those would merge strangers and split individuals.

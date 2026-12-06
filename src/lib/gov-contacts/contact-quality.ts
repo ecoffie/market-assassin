@@ -141,7 +141,7 @@ export function isUsableContactName(fullname: string | null | undefined): boolea
  *
  * SAM frequently concatenates the phone/DSN/email onto the name. Measured 2026-09-15:
  * 25,731 government rows (12.8%) end in a phone number — "Jane Doe5555550100",
- * "Jane Doe555-555-0100", "Natalya RadykDSN312-850-4033" — and 1,776 embed an address.
+ * "Jane Doe555-555-0100", "Pat CoeDSN000-000-0000" — and 1,776 embed an address.
  * Those rendered verbatim as the buyer's name.
  *
  * Recovery is safe here, and that was MEASURED rather than assumed: stripping a trailing digit
@@ -171,7 +171,7 @@ export function displayContactName(fullname: string | null | undefined): string 
     ? stripAddress(blockCut).replace(/[\r\n]+/g, ' ')
     : stripAddress(blockCut)                             // an embedded address
         .replace(/[\r\n]+/g, ' ')                        // "name\r\nphone\r\nemail"
-        .replace(/DSN[\s:().\-]*\d[\d\s().\-]*$/i, ' ')   // "RadykDSN312-850-4033" (often unspaced)
+        .replace(/DSN[\s:().\-]*\d[\d\s().\-]*$/i, ' ')   // "CoeDSN000-000-0000" (often unspaced)
         .replace(/[+]?\d[\d\s().+\-]*$/, ' ');           // a trailing phone run, leading "+1" included
 
   // Trailing punctuation is trimmed ONLY when a strip actually happened, so the residue of a

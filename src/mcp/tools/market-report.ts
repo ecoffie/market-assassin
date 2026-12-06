@@ -708,8 +708,8 @@ export async function gatherMarketEvidence(input: MarketReportInput): Promise<Ma
   const toPeople = (rows: Awaited<ReturnType<typeof queryFederalContacts>>['contacts']) => rows
     .filter((c) => (c.contact_email || '').includes('@'))
     .map((c) => ({
-      // The roster appends phone/DSN junk to the name on 12.8% of rows ("Stephen
-      // Weaver6142923131", "Natalya RadykDSN312-850-4033"). This cleaner used to live ONLY
+      // The roster appends phone/DSN junk to the name on 12.8% of rows ("Jane
+      // Doe0000000000", "Pat CoeDSN000-000-0000"). This cleaner used to live ONLY
       // here, so the report showed clean names while every other surface showed the raw
       // pollution. It is now the shared contract.
       name: displayContactName(c.contact_fullname) || '',

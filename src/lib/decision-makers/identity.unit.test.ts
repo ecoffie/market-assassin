@@ -23,7 +23,7 @@ const NATALYA = {
   first_seen_posted: '2026-04-14',
   last_seen_posted: '2026-09-19',
   last_observed_at: '2026-09-20T14:00:00Z',
-  latest_observed_name: 'Natalya RadykDSN312-850-4033',
+  latest_observed_name: 'Pat CoeDSN000-000-0000',
   latest_observed_title: null,
 };
 const ROLE_BOX = { ...NATALYA, identity_email: 'mrr-procurement@uscg.mil', identity_kind: 'role_mailbox', observation_count: 313, latest_observed_name: 'MRR Procurement Mailbox' };
