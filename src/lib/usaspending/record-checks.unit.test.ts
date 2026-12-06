@@ -95,3 +95,28 @@ describe('what was checked', () => {
     expect(recordChecksNote(checkAwardRecord(base))).toMatch(/No conflicts found/);
   });
 });
+
+// Rule 5 (unknown is never zero): a field the record does not report cannot have been checked, so it is never listed as
+// checked and a clean result never reads as "no conflicts" for it.
+describe('fields the record does not report are not_checked, never checked-clean', () => {
+  it('lists missing inputs under not_checked, not checked', () => {
+    const c = checkAwardRecord({ ...base, pscCode: null, naicsCode: null, popCity: null, popState: null, offersReceived: null, recipientName: null });
+    expect(c.checked).toEqual([]);
+    expect(c.not_checked).toEqual(['naics', 'psc', 'place_of_performance', 'recipient', 'number_of_offers']);
+    const note = recordChecksNote(c);
+    expect(note).not.toMatch(/No conflicts found/);
+    expect(note).toMatch(/not reported, so not checked: naics, psc, place_of_performance, recipient, number_of_offers/);
+  });
+  it('a complete record lists every field as checked and none as not_checked', () => {
+    const c = checkAwardRecord({ ...base, pscCode: 'R408', naicsCode: '541611', description: 'PROGRAM SUPPORT' });
+    expect(c.checked).toEqual(['naics', 'psc', 'place_of_performance', 'recipient', 'number_of_offers']);
+    expect(c.not_checked).toEqual([]);
+    expect(recordChecksNote(c)).toMatch(/No conflicts found in the checked fields/);
+  });
+  it('a PSC check with no description to compare is not_checked for psc', () => {
+    const c = checkAwardRecord({ ...base, pscCode: 'R408', naicsCode: '541611', description: '' });
+    expect(c.checked).toContain('naics');
+    expect(c.checked).not.toContain('psc');
+    expect(c.not_checked).toContain('psc');
+  });
+});

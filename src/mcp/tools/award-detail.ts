@@ -67,8 +67,10 @@ export interface AwardDetailResult {
 export function recordChecksNote(c: RecordChecks): string {
   const found = c.issues.length
     ? `${c.issues.length} problem${c.issues.length === 1 ? '' : 's'} found in this USAspending record: ${c.issues.map((i) => `${i.field} (${i.status}${i.likely ? `; likely ${i.likely}` : ''})`).join('; ')}. Report each as "the record says X; the evidence points to Y".`
-    : 'No conflicts found in the checked fields.';
-  return `Mindy checked ${c.checked.join(', ')} against the rest of the record. ${found} Shown as reported and NOT verified: ${c.passed_through.join(', ')}. USAspending records contain errors; do not present an unverified field as confirmed.`;
+    : c.checked.length ? 'No conflicts found in the checked fields.' : '';
+  const checked = c.checked.length ? `Mindy checked ${c.checked.join(', ')} against the rest of the record.` : 'Mindy could not check any field against the rest of the record.';
+  const notChecked = c.not_checked?.length ? ` The record does not report enough for these, so they are unknown: not reported, so not checked: ${c.not_checked.join(', ')}.` : '';
+  return `${checked}${found ? ` ${found}` : ''}${notChecked} Shown as reported and NOT verified: ${c.passed_through.join(', ')}. USAspending records contain errors; do not present an unverified field as confirmed.`;
 }
 
 export async function getAwardDetail(

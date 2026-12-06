@@ -47,6 +47,11 @@ export interface RecordChecks {
   version: string;
   /** Fields Mindy compared against other facts in the record. */
   checked: string[];
+  /**
+   * Fields Mindy would check but could not, because the record does not report them (or reports nothing to compare
+   * them with). Unknown, never "checked and clean" (rule 5).
+   */
+  not_checked: string[];
   /** Fields shown exactly as USAspending reports them, not verified. */
   passed_through: string[];
   issues: RecordCheck[];
@@ -225,5 +230,20 @@ export function checkAwardRecord(i: RecordCheckInput): RecordChecks {
     field: 'number_of_offers', status: 'placeholder', rule: 'placeholder_offer_count', recorded: String(i.offersReceived), likely: null, confidence: 'high',
     evidence: `${i.offersReceived} is a filler value, not an offer count; the real number of offers is not reported.`,
   });
-  return { version: RECORD_CHECKS_VERSION, checked: [...CHECKED_FIELDS], passed_through: [...PASSED_THROUGH_FIELDS], issues };
+  const present = (v: string | null | undefined) => !!String(v ?? '').trim();
+  // A field counts as checked only when the record gave the check something to compare. A missing value is unknown.
+  const checkable: Record<(typeof CHECKED_FIELDS)[number], boolean> = {
+    naics: present(i.naicsCode) && (present(i.pscCode) || present(i.description)),
+    psc: present(i.pscCode) && present(i.description),
+    place_of_performance: present(i.popCity),
+    recipient: present(i.recipientName),
+    number_of_offers: i.offersReceived != null,
+  };
+  return {
+    version: RECORD_CHECKS_VERSION,
+    checked: CHECKED_FIELDS.filter((f) => checkable[f]),
+    not_checked: CHECKED_FIELDS.filter((f) => !checkable[f]),
+    passed_through: [...PASSED_THROUGH_FIELDS],
+    issues,
+  };
 }
