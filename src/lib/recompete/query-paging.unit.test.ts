@@ -47,14 +47,16 @@ describe('queryExpiringContracts paging', () => {
     expect(q.some(([m]) => m === 'limit')).toBe(false);
   });
 
-  it('offset moves the window; the page size is unchanged', async () => {
+  it('offset moves the window; the page end moves by the offset and the start looks back for split twins', async () => {
     await queryExpiringContracts({ naics: '561320', limit: 25, now: NOW });
     const first = db.calls[0].calls.find(([m]) => m === 'range')![1] as number[];
     db.calls.length = 0;
     await queryExpiringContracts({ naics: '561320', limit: 25, offset: 50, now: NOW });
     const second = db.calls[0].calls.find(([m]) => m === 'range')![1] as number[];
-    expect(second[0]).toBe(50);
-    expect(second[1] - second[0]).toBe(first[1] - first[0]);
+    // Reviewer B (#2245): a look-back of the dedupe headroom lets a twin whose sibling was on page 1 be dropped.
+    expect(second[0]).toBeLessThan(50);
+    expect(second[0]).toBeGreaterThanOrEqual(0);
+    expect(second[1]).toBe(first[1] + 50);
   });
 
   it('value order keeps the same tie-break', async () => {

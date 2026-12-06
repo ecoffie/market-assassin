@@ -57,6 +57,11 @@ export interface VaultContext {
   capabilities?: Array<Record<string, unknown>>;
   team?: Array<Record<string, unknown>>;
   has_any: boolean;
+  /**
+   * Sections whose query FAILED. Their fields above still read as empty (unchanged behaviour), so a caller
+   * that cares must check this: a listed section is unavailable, not empty (CLAUDE.md rule 5). Absent = none failed.
+   */
+  unavailable?: Array<'identity' | 'past_performance' | 'capabilities' | 'team'>;
 }
 
 export interface AgencyContext {
@@ -152,5 +157,8 @@ export interface DraftResult {
     factGuardRemoved?: string[];
     /** Clearance/cert guard (FM-P02): credentials asserted but not vault-backed, neutralized (capped). */
     credentialsStripped?: string[];
+    /** Set when a past-performance section was NOT drafted because the vault holds none
+     *  ('none_on_file') or could not be read ('unavailable'); the draft is a fill-in template. */
+    pastPerformanceGap?: 'none_on_file' | 'unavailable';
   };
 }

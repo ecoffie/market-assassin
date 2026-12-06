@@ -17,6 +17,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyUserOwnsEmail } from '@/lib/api-auth';
+import { recordLlmUsage, whisperCost } from '@/lib/llm/usage-cost';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -78,7 +79,8 @@ export async function POST(request: NextRequest) {
   const upload = new FormData();
   upload.append('file', file);
   upload.append('model', WHISPER_MODEL);
-  upload.append('response_format', 'text');
+  // verbose_json carries the audio `duration` (seconds), which is what Whisper bills; `text` is the same transcript.
+  upload.append('response_format', 'verbose_json');
   // Light hint to help with federal-contracting jargon recognition.
   upload.append('prompt', 'Federal contracting interview. Possible terms: GSA, NAVFAC, SAM, NAICS, 8(a), HUBZone, sources sought, IDIQ, RFP, contracting officer.');
 
@@ -105,7 +107,15 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const transcript = (await res.text()).trim();
+  const body = (await res.json().catch(() => null)) as { text?: string; duration?: number } | null;
+  const transcript = String(body?.text ?? '').trim();
+  // Cost attribution (#2970): Whisper logged nothing. Billed per minute of audio; an absent duration is an
+  // unknown cost (NULL), never $0.
+  const seconds = typeof body?.duration === 'number' && Number.isFinite(body.duration) ? body.duration : null;
+  void recordLlmUsage({
+    userEmail: auth.email, tool: 'voice_transcribe', provider: 'openai', model: WHISPER_MODEL,
+    ...(seconds != null ? { costUsd: whisperCost(seconds), billedUnits: seconds, billedUnit: 'audio_second' } : {}),
+  });
   if (!transcript || transcript.length < 3) {
     return NextResponse.json(
       { error: "Couldn't hear anything — try again, closer to the mic." },

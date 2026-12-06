@@ -40,7 +40,9 @@ export const MP_AI_MENU: readonly MpAiMenuItem[] = [
     icon: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
   },
   {
-    href: '/mcp',
+    // The step-by-step guide, not /mcp: beginners land on every click for Claude and
+    // ChatGPT. /mcp's quick tabs link back to the matching guide section.
+    href: '/mcp/setup',
     label: 'Connect your AI',
     desc: 'Claude, ChatGPT, Cursor or any MCP agent.',
     icon: '<path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 01-10 0zM12 16v5"/>',
