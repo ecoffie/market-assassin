@@ -120,14 +120,14 @@ describe('buildOpportunityContextBlock — facts only from the record', () => {
     notice_id: NID, title: 'Janitorial Services, Building 12', solicitation_number: 'W912PL26Q0042',
     department: 'DEPT OF DEFENSE', sub_tier: 'DEPT OF THE ARMY', office: 'W071 ENDIST LOS ANGELES',
     notice_type: 'Solicitation', set_aside_description: 'Total Small Business Set-Aside (FAR 19.5)',
-    naics_code: '561720', psc_code: 'S201', posted_date: '2026-11-01', response_deadline: '2026-12-04T17:00:00Z',
+    naics_code: '561720', psc_code: 'S201', posted_date: '2015-11-01', response_deadline: '2015-12-04T17:00:00Z',
     pop_city: null, pop_state: 'CA', description: 'Provide janitorial services for Building 12.',
     sow_text: 'COVER PAGE. ' + 'filler text '.repeat(3000) + ' The contractor shall provide 3 references of similar value within $500,000. ' + 'more filler '.repeat(3000),
     ui_link: 'https://sam.gov/opp/' + NID + '/view', active: true,
   };
   it('carries the record facts and labels the source', () => {
     const { block, source } = buildOpportunityContextBlock(rec, 'How many references do they want?');
-    for (const f of ['W912PL26Q0042', 'DEPT OF THE ARMY', '561720', '2026-12-04T17:00:00Z', 'Total Small Business Set-Aside', 'CA']) expect(block).toContain(f);
+    for (const f of ['W912PL26Q0042', 'DEPT OF THE ARMY', '561720', '2015-12-04T17:00:00Z', 'Total Small Business Set-Aside', 'CA']) expect(block).toContain(f);
     expect(block).toMatch(/not a source of the user|this is a source, not the user's words/);
     expect(source).toEqual({ label: 'SAM.gov notice W912PL26Q0042', url: rec.ui_link });
   });
@@ -169,29 +169,29 @@ describe('buildOpportunityContextBlock — facts only from the record', () => {
 
 describe('describeDeadline — time zones are converted in code, never by the model', () => {
   it('a UTC evening deadline reads as the right Eastern time (the live-check miss: 23:00 UTC is 6:00 PM ET, not 11 PM)', () => {
-    const d = describeDeadline('2026-11-27T23:00:00+00:00')!;
+    const d = describeDeadline('2015-11-27T23:00:00+00:00')!;
     expect(d).toContain('6:00 PM Eastern');
-    expect(d).toContain('2026-11-27 23:00 UTC');
+    expect(d).toContain('2015-11-27 23:00 UTC');
     expect(d).toContain('do not convert time zones yourself');
   });
   it('follows daylight saving (summer is UTC-4)', () => {
     expect(describeDeadline('2026-07-01T16:00:00Z')).toContain('12:00 PM Eastern');
   });
   it('crosses midnight into the previous Eastern day', () => {
-    expect(describeDeadline('2026-12-05T03:30:00Z')).toContain('Dec 4, 2026, 10:30 PM Eastern');
+    expect(describeDeadline('2015-12-05T03:30:00Z')).toContain('Dec 4, 2015, 10:30 PM Eastern');
   });
   it('date-only, unparseable and empty values are not invented', () => {
-    expect(describeDeadline('2026-12-04')).toBe('2026-12-04');
+    expect(describeDeadline('2015-12-04')).toBe('2015-12-04');
     expect(describeDeadline('soon')).toBe('soon');
     expect(describeDeadline(null)).toBeNull();
   });
   it('the context block carries the Eastern reading', () => {
     const { block } = buildOpportunityContextBlock({
       notice_id: NID, title: 't', solicitation_number: 'S1', department: null, sub_tier: null, office: null, notice_type: null,
-      set_aside_description: null, naics_code: null, psc_code: null, posted_date: null, response_deadline: '2026-11-27T23:00:00+00:00',
+      set_aside_description: null, naics_code: null, psc_code: null, posted_date: null, response_deadline: '2015-11-27T23:00:00+00:00',
       pop_city: null, pop_state: null, description: null, sow_text: null, ui_link: null, active: true,
     }, 'when is it due');
-    expect(block).toMatch(/Response deadline: 2026-11-27T23:00:00\+00:00 \(= .*6:00 PM Eastern/);
+    expect(block).toMatch(/Response deadline: 2015-11-27T23:00:00\+00:00 \(= .*6:00 PM Eastern/);
   });
 });
 
