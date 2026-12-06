@@ -5,12 +5,12 @@ errors than the same model with no Mindy data, with no more false alarms.
 
 ## Why
 
-On 49 real USAspending contract records with a hand-made answer key (27 with a confirmed error, 22 clean):
+On 48 real USAspending contract records with a hand-made answer key (28 with a confirmed error, 20 clean):
 
 | System | Errors caught | False alarms on clean records |
 |---|---|---|
-| Haiku 5.5 alone, record only | 17 of 27 | 1 of 22 |
-| Haiku 5.5 + Mindy's `get_award_detail` | **8 of 27** | 1 of 22 |
+| Haiku 5.5 alone, record only | 17 of 28 | 1 of 20 |
+| Haiku 5.5 + Mindy's `get_award_detail` | **8 of 28** | 1 of 20 |
 
 Giving the model Mindy's record made it catch **fewer** errors. `get_award_detail` returns the same codes, place
 and recipient as USAspending, presented as "the record", so the model trusts them. Today Mindy is a wrapper on
@@ -52,12 +52,12 @@ npx tsx --env-file=.env.local scripts/record-errors-eval/run-eval.mts --only "mi
 point it at a local or preview server to test unshipped fixes). Flags on clean records are written to
 `scripts/record-errors-eval/out/adjudicate.md`: check each by hand, relabel real errors in `labels.json`, then
 `npx tsx scripts/record-errors-eval/regrade.mts` re-scores with no new model calls. Do not tune the checks on
-these 49 records alone: hold some out, or mine fresh ones with `scripts/record-errors-eval/mine.mts`.
+these 48 records alone: hold some out, or mine fresh ones with `scripts/record-errors-eval/mine.mts`.
 
-**Done when:** the Mindy arm catches at least the 17 of 27 the bare model catches, names the wrong field, and
-adds no false alarms on the 22 clean records.
+**Done when:** the Mindy arm catches at least the 17 of 28 the bare model catches, names the wrong field, and
+adds no false alarms on the 20 clean records.
 
-## The 27 confirmed errors
+## The 28 confirmed errors
 
 | PIID | Agency | Description | Field / wrong part | Why it is wrong | Should be |
 |---|---|---|---|---|---|
@@ -88,3 +88,4 @@ adds no false alarms on the 22 clean records.
 | 1240BD24F0035 | Agriculture | TREE PLANTING, CEDAR CREEK OKANOGAN-WENATCHEE NATI | codes / psc | Tree planting is coded PSC F014 tree thinning. | PSC F005 forest tree planting |
 | 15BFTD25F00000071 | Justice | CONTRACTOR TO PROVIDE UNARMED GUARD SERVICES FOR F | place_of_performance / pop_city | Guard services for inmates at FCI Fort Dix (office FCI FORT DIX) are recorded as performed in Red Bank, NJ, the vendor's own town. | Fort Dix / Joint Base McGuire-Dix-Lakehurst, NJ |
 | 15B41125F00000045 | Justice | COMPREHENSIVE MEDICAL SERVICES FCI PEKIN, ILLINOIS | place_of_performance / pop_state | Comprehensive medical services for FCI Pekin, Illinois are recorded as performed in Mansfield, TX, the vendor's home. | Pekin, IL |
+| 140P5424F0001 | Interior | HID ENVIRONMENTAL MONITORING & ANALYSIS - FY24 MONI | dates / current_end_date | The award's only transaction (no modifications) states the period as 10/31/2023 - 10/29/2024, yet both end dates read 2025-09-22. A check worth adding: when an award has no modifications, compare the period stated in the description with the end dates. | 2024-10-29 |

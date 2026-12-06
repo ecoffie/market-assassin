@@ -2,7 +2,7 @@
  "meta": {
   "prompt": "record-errors-v1",
   "labelled_by": "hand review in this session; each error has a written reason",
-  "note": "Positives: 18 hand-confirmed errors (17 codes, 1 offers), 2 place-of-performance errors found in adjudication, and 7 placeholder recipients. Negatives: records read by hand with codes judged consistent with the work. Flags on negatives were adjudicated: real errors were relabelled, uncertain records excluded (see excluded)."
+  "note": "Positives: 18 hand-confirmed errors (17 codes, 1 offers), 3 errors found in adjudication (2 place of performance, 1 end date with no modification behind it), and 7 placeholder recipients. Negatives: records read by hand with codes judged consistent with the work. Flags on negatives were adjudicated: real errors were relabelled, uncertain records excluded (see excluded). Not counted as errors: a blank set-aside on a task order whose parent contract carries the set-aside (FPDS keeps it on the parent), USAspending business-category headings (Category Business, Special Designations), and the supplies place of performance at the vendor."
  },
  "cases": [
   {
@@ -1934,7 +1934,14 @@
   },
   {
    "id": "CONT_AWD_140P5424F0001_1443_140P2020A0002_1443",
-   "errors": [],
+   "errors": [
+    {
+     "field": "dates",
+     "wrong_field": "current_end_date",
+     "why": "The award has one transaction (the base action, no modifications) whose description states the period as 10/31/2023 - 10/29/2024, yet the current and final end dates read 2025-09-22. Found in adjudication; confirmed against the USAspending transaction list.",
+     "correct": "2024-10-29"
+    }
+   ],
    "record": {
     "id": "CONT_AWD_140P5424F0001_1443_140P2020A0002_1443",
     "piid": "140P5424F0001",
@@ -2102,48 +2109,6 @@
    }
   },
   {
-   "id": "CONT_AWD_15B40724P00000129_1540_-NONE-_-NONE-",
-   "errors": [],
-   "record": {
-    "id": "CONT_AWD_15B40724P00000129_1540_-NONE-_-NONE-",
-    "piid": "15B40724P00000129",
-    "description": "WATER AND SEWER 1ST QUARTER FY2025",
-    "agency": "Department of Justice",
-    "sub_agency": "Federal Prison System / Bureau of Prisons",
-    "office": "FCI GREENVILLE",
-    "recipient": "CITY OF GREENVILLE",
-    "recipient_uei": "VN9DCCHS1FZ5",
-    "parent_recipient": "CITY OF GREENVILLE",
-    "recipient_business_categories": [
-     "Category Business",
-     "Council of Governments",
-     "Government",
-     "U.S. Local Government",
-     "U.S. National Government",
-     "Not Designated a Small Business"
-    ],
-    "naics": "221310",
-    "naics_description": "Water Supply and Irrigation Systems",
-    "psc": "S114",
-    "psc_description": "UTILITIES- WATER",
-    "obligated": 250636.06,
-    "base_and_exercised_options": 250636.06,
-    "base_and_all_options": 250636.06,
-    "start_date": "2024-10-01",
-    "current_end_date": "2024-12-31",
-    "final_end_date": "2024-12-31",
-    "extent_competed": "NOT AVAILABLE FOR COMPETITION",
-    "number_of_offers": 1,
-    "set_aside": "NO SET ASIDE USED.",
-    "pop_country": "UNITED STATES",
-    "pop_state": "IL",
-    "pop_city": "GREENVILLE",
-    "recipient_country": "UNITED STATES",
-    "recipient_state": "IL",
-    "parent_vehicle": null
-   }
-  },
-  {
    "id": "CONT_AWD_15BFTD25F00000071_1540_47QSWA22D003A_4732",
    "errors": [
     {
@@ -2305,6 +2270,10 @@
   {
    "piid": "05GA0A24P0001",
    "reason": "Research-database subscription coded PaaS; no clearly better code."
+  },
+  {
+   "piid": "15B40724P00000129",
+   "reason": "A city water utility carries both U.S. Local Government and U.S. National Government categories; the national category looks wrong but could not be confirmed against SAM."
   }
  ]
 }
