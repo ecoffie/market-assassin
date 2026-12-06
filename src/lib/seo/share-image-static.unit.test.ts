@@ -40,7 +40,8 @@ const STATIC_METADATA: Array<[string, () => Promise<{ metadata: Metadata }>]> = 
   ['/market-intelligence', () => import('@/app/market-intelligence/layout')],
   ['/roadmap', () => import('@/app/roadmap/page')],
   ['/lifetime', () => import('@/app/lifetime/page')],
-  ['/lazy-contractors-blueprint', () => import('@/app/lazy-contractors-blueprint/page')],
+  // generateMetadata (the copy switches once registration closes); og:image is the same either way.
+  ['/lazy-contractors-blueprint', async () => ({ metadata: (await import('@/app/lazy-contractors-blueprint/page')).generateMetadata() })],
   // 2026-11-23: the remaining 5 of 177 — pages that set their own openGraph without images.
   ['/agencies', () => import('@/app/agencies/page')],
   ['/awards', () => import('@/app/awards/page')],

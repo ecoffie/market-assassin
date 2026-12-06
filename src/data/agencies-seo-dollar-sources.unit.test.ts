@@ -184,6 +184,35 @@ describe('agencies-seo.ts dollar-figure source guard', () => {
     expect(offenders).toEqual([]);
   });
 
+  it('publishes each corrected Batch 1 claim with its reviewed text and source', () => {
+    const audited = new Set<string>(AUDITED_BATCH1_SLUGS);
+    const corrected = registry.entries.filter((entry) => audited.has(entry.slug) && entry.verdict === 'corrected');
+    expect(corrected).toHaveLength(21);
+    for (const entry of corrected) {
+      const agency = AGENCIES_SEO.find((candidate) => candidate.slug === entry.slug);
+      expect(agency, entry.slug).toBeDefined();
+      const values = iterAgencyStrings(agency!)
+        .filter(({ field }) => field.startsWith(`${entry.field}[`))
+        .map(({ text }) => text);
+      expect(values, entry.slug).toContain(entry.emittedText);
+      expect(values, entry.slug).not.toContain(entry.originalText);
+      expect(agency!.dollarSources?.[entry.emittedText!]).toMatchObject({
+        sourceUrl: entry.sourceUrl,
+        fiscalYearOrBasis: entry.fiscalYearOrBasis,
+      });
+    }
+  });
+
+  it('uses the FY2025 requests for PDI and the Space Force service budget', () => {
+    const dod = AGENCIES_SEO.find(({ slug }) => slug === 'department-of-defense')!;
+    const pdi = dod.priorities.find((text) => text.includes('Pacific Deterrence Initiative'))!;
+    const spaceForce = dod.priorities.find((text) => text.includes('U.S. Space Force'))!;
+    expect(pdi).toMatch(/^\$9\.9B requested .* in FY2025/);
+    expect(dod.dollarSources?.[pdi]?.sourceUrl).toMatch(/FY2025_Pacific_Deterrence_Initiative\.pdf#page=4$/);
+    expect(spaceForce).toMatch(/^\$29\.4B requested .* FY2025 service budget proposal/);
+    expect(dod.dollarSources?.[spaceForce]?.sourceUrl).toMatch(/3703322\/daf-releases-2025-budget-proposal\/$/);
+  });
+
   it('pendingBatchSlugs never includes audited Batch 1 slugs or entries slugs and cannot grow past 30', () => {
     const pending = new Set<string>(registry.pendingBatchSlugs ?? []);
     const entrySlugs = new Set<string>(registry.entries.map((e) => e.slug));

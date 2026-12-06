@@ -66,7 +66,7 @@
       ],
       "fiscalYearOrBasis": "FY2025 President's Budget Request (DoD PDI Overview)",
       "sourceName": "DoD Comptroller FY2025 Pacific Deterrence Initiative Overview",
-      "sourceUrl": "https://comptroller.defense.gov/Budget-Materials/Budget2025/",
+      "sourceUrl": "https://comptroller.defense.gov/Portals/45/Documents/defbudget/FY2025/FY2025_Pacific_Deterrence_Initiative.pdf#page=4",
       "notes": "Original cited $9.1B (FY2024 request level); corrected to FY2025 DoD PDI request of $9.9B.",
       "verifiedAt": "2026-12-06"
     },
@@ -90,13 +90,13 @@
         "$30B"
       ],
       "verdict": "corrected",
-      "emittedText": "$29.4B requested for the U.S. Space Force in FY2025, focusing on resilient space architectures, missile warning and tracking, and proliferated constellations.",
+      "emittedText": "$29.4B requested for the U.S. Space Force in the Department of the Air Force’s FY2025 service budget proposal, focusing on resilient space architectures, missile warning and tracking, and proliferated constellations.",
       "verifiedAmounts": [
         "$29.4B"
       ],
-      "fiscalYearOrBasis": "FY2025 President's Budget Request (DAF / DoD Comptroller)",
-      "sourceName": "DoD Comptroller FY2025 Budget Materials (U.S. Space Force)",
-      "sourceUrl": "https://comptroller.defense.gov/Budget-Materials/Budget2025/",
+      "fiscalYearOrBasis": "FY2025 Department of the Air Force service budget proposal",
+      "sourceName": "Department of the Air Force FY2025 budget proposal",
+      "sourceUrl": "https://www.vandenberg.spaceforce.mil/News/Article-Display/Article/3703322/daf-releases-2025-budget-proposal/",
       "notes": "Original rounded to $30B across FY2025-2026; corrected to FY2025 Space Force budget request of $29.4B.",
       "verifiedAt": "2026-12-06"
     },

@@ -84,7 +84,7 @@ export const AGENCIES_SEO: AgencySeo[] = [
       "Hypersonic weapons development across offensive and defensive systems, with RDT&E and procurement opportunities for aerospace and defense contractors.",
       "$9.9B requested for the Pacific Deterrence Initiative (PDI) in FY2025 for Indo-Pacific military posture, Guam defense, infrastructure projects, and readiness.",
       "Combined Joint All-Domain Command and Control (CJADC2) across services for network-centric warfare, with opportunities for IT and communications contractors.",
-      "$29.4B requested for the U.S. Space Force in FY2025, focusing on resilient space architectures, missile warning and tracking, and proliferated constellations.",
+      "$29.4B requested for the U.S. Space Force in the Department of the Air Force\u2019s FY2025 service budget proposal, focusing on resilient space architectures, missile warning and tracking, and proliferated constellations.",
       "$1B planned across FY2024\u2013FY2025 ($500M FY2024 and $500M FY2025 request) for the Replicator Initiative to field attritable autonomous systems at scale."
     ],
     "procurement": {
@@ -139,14 +139,14 @@ export const AGENCIES_SEO: AgencySeo[] = [
     "dollarSources": {
       "$9.9B requested for the Pacific Deterrence Initiative (PDI) in FY2025 for Indo-Pacific military posture, Guam defense, infrastructure projects, and readiness.": {
         "sourceName": "DoD Comptroller FY2025 Pacific Deterrence Initiative Overview",
-        "sourceUrl": "https://comptroller.defense.gov/Budget-Materials/Budget2025/",
+        "sourceUrl": "https://comptroller.defense.gov/Portals/45/Documents/defbudget/FY2025/FY2025_Pacific_Deterrence_Initiative.pdf#page=4",
         "fiscalYearOrBasis": "FY2025 President's Budget Request (DoD PDI Overview)",
         "verifiedAt": "2026-12-06"
       },
-      "$29.4B requested for the U.S. Space Force in FY2025, focusing on resilient space architectures, missile warning and tracking, and proliferated constellations.": {
-        "sourceName": "DoD Comptroller FY2025 Budget Materials (U.S. Space Force)",
-        "sourceUrl": "https://comptroller.defense.gov/Budget-Materials/Budget2025/",
-        "fiscalYearOrBasis": "FY2025 President's Budget Request (DAF / DoD Comptroller)",
+      "$29.4B requested for the U.S. Space Force in the Department of the Air Force\u2019s FY2025 service budget proposal, focusing on resilient space architectures, missile warning and tracking, and proliferated constellations.": {
+        "sourceName": "Department of the Air Force FY2025 budget proposal",
+        "sourceUrl": "https://www.vandenberg.spaceforce.mil/News/Article-Display/Article/3703322/daf-releases-2025-budget-proposal/",
+        "fiscalYearOrBasis": "FY2025 Department of the Air Force service budget proposal",
         "verifiedAt": "2026-12-06"
       },
       "$1B planned across FY2024\u2013FY2025 ($500M FY2024 and $500M FY2025 request) for the Replicator Initiative to field attritable autonomous systems at scale.": {

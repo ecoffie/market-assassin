@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { LAZY_CONTRACTORS_BLUEPRINT as EVENT } from '@/lib/events/lazy-contractors-blueprint';
+import { LAZY_CONTRACTORS_BLUEPRINT as EVENT, lazyBlueprintIsOver } from '@/lib/events/lazy-contractors-blueprint';
 import { registerContactForEvent } from '@/lib/ghl/event-registration';
 import { normalizeAttribution } from '@/lib/mindy/lead-attribution';
 
@@ -16,6 +16,8 @@ const str = (v: unknown, max = 200) => (typeof v === 'string' ? v.trim().slice(0
  * tag. Always answers 200 so it can never get in the way of the form.
  */
 export async function POST(req: NextRequest) {
+  // Registration is closed: never tag anyone for a "finish registering" reminder.
+  if (lazyBlueprintIsOver()) return NextResponse.json({ success: true });
   let body: Record<string, unknown> = {};
   try { body = await req.json(); } catch { /* ignore */ }
   const firstName = str(body.firstName, 80);
