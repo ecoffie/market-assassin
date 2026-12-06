@@ -161,7 +161,11 @@ async function runConfig(config: string): Promise<EvalItem[]> {
     const detPass = !row.error && !!row.grade && !row.grade.blocks_release;
     let judged: EvalItem['judge'] = null;
     // Deterministic first: the judge runs only on items the deterministic gates did not already fail.
-    if (judge && detPass) {
+    // Never start a paid judge call after an unmeasured turn (the budget is no longer enforceable).
+    if (judge && detPass && unmeasuredTurns > 0) {
+      row = { ...row, error: `judge not run: cost unmeasured on ${unmeasuredTurns} turn(s)` };
+      judged = 'error';
+    } else if (judge && detPass) {
       const answerModel = turnUsage(t.usage).answer_model;
       const clash = judgeFamilyConflict(judgeModel, [answerModel]);
       if (clash) fail(clash);
@@ -193,7 +197,8 @@ for (const c of configs) {
       results: items.map((i) => ({
         // A chat or judge error is UNGRADED, never a fail.
         // A fallback-answered item is not the config under test (this runner's pass rule): ungraded, never a pass.
-        id: `${i.suite}:${i.id}`, pass: i.error || i.label === 'error' || i.usage.fallback ? null : i.label === 'pass', failures: [], blocker: i.suite === 'r10', held_out: false, runs: 1, passes: i.label === 'pass' ? 1 : 0,
+        // Same id prefixes as this row's fingerprint (r10 / comp / bench), so results and fingerprint match by id.
+        id: `${({ r10: 'r10', competition: 'comp', benchmark: 'bench' } as const)[i.suite]}:${i.id}`, pass: i.error || i.label === 'error' || i.usage.fallback ? null : i.label === 'pass', failures: [], blocker: i.suite === 'r10', held_out: false, runs: 1, passes: i.label === 'pass' ? 1 : 0,
         // A trace with no token counts is an UNMEASURED cost, not $0.
         // Tokens priced at $0 (an unpriced model) are unmeasured too.
         cost_usd: isUnmeasuredUsage(i.usage) ? null : i.usage.cost_usd, ttft_ms: i.ttft_ms, latency_ms: i.total_ms, error: null,
@@ -213,7 +218,7 @@ const [baselineName] = configs;
 const baseline = results.get(baselineName) ?? [];
 const summaries = [...results.entries()].map(([c, items]) => summarize(c, items));
 const verdicts = [...results.entries()].filter(([c]) => c !== baselineName).map(([c, items]) => applyPassRule(baseline, items, c));
-const md = `# Ask Mindy eval (#2970)\n\nHost ${origin.origin} · baseline \`${baselineName}\` · suites ${suites.join(', ')} · judge ${judge ? 'on' : 'off'} · estimated spend ${unmeasuredTurns ? `unknown ($${spent.toFixed(4)} measured, ${unmeasuredTurns} turn(s) unmeasured)` : `$${spent.toFixed(4)}`}${stopped ? ` · **STOPPED: ${stopped}**` : ''}\n\n${comparisonMarkdown(summaries, verdicts)}\n`;
+const md = `# Ask Mindy eval (#2970)\n\nHost ${origin.origin} · baseline \`${baselineName}\` · suites ${suites.join(', ')} · judge ${judge ? 'on' : 'off'} · estimated spend ${unmeasuredTurns || judge ? `unknown ($${spent.toFixed(4)} measured chat${judge ? ', judge calls not counted' : ''}${unmeasuredTurns ? `, ${unmeasuredTurns} turn(s) unmeasured` : ''})` : `$${spent.toFixed(4)}`}${stopped ? ` · **STOPPED: ${stopped}**` : ''}\n\n${comparisonMarkdown(summaries, verdicts)}\n`;
 writeFileSync(join(outDir, 'report.md'), md);
 // spent_usd is the run's spend only when every turn was measured; otherwise null (unknown), never a partial or $0.
 writeFileSync(join(outDir, 'summary.json'), JSON.stringify({ baseline: baselineName, spent_usd: unmeasuredTurns || judge ? null : spent, judge_calls_excluded: judge, spent_measured_usd: spent, unmeasured_turns: unmeasuredTurns, stopped, summaries, verdicts, fingerprints }, null, 2));

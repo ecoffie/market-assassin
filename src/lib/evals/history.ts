@@ -160,10 +160,22 @@ export function appendHistory(path: string, row: HistoryRow): void {
   appendFileSync(path, JSON.stringify(row) + '\n');
 }
 
-/** Every row, oldest first. A malformed line throws (a corrupt history must not be read as a shorter one). */
+/**
+ * Every row, oldest first. A malformed line throws (a corrupt history must not be read as a shorter one), and so does
+ * valid JSON that is not a row (e.g. `null`). Line numbers are PHYSICAL (blank lines counted).
+ */
 export function readHistory(path: string): HistoryRow[] {
   if (!existsSync(path)) return [];
-  return readFileSync(path, 'utf8').split('\n').filter((l) => l.trim()).map((l, i) => {
-    try { return JSON.parse(l) as HistoryRow; } catch { throw new Error(`${path}: line ${i + 1} is not valid JSON`); }
+  const rows: HistoryRow[] = [];
+  readFileSync(path, 'utf8').split('\n').forEach((l, i) => {
+    if (!l.trim()) return;
+    let v: unknown;
+    try { v = JSON.parse(l); } catch { throw new Error(`${path}: line ${i + 1} is not valid JSON`); }
+    const r = v as Partial<HistoryRow> | null;
+    if (!r || typeof r !== 'object' || r.v !== HISTORY_VERSION || typeof r.suite !== 'string' || !Array.isArray(r.cases)) {
+      throw new Error(`${path}: line ${i + 1} is not a history row (v${HISTORY_VERSION})`);
+    }
+    rows.push(r as HistoryRow);
   });
+  return rows;
 }

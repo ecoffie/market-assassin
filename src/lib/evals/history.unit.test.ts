@@ -65,6 +65,15 @@ describe('eval run history (Q14): one row per run, public data only', () => {
     expect(rows[1].totals.passed).toBe(2);
   });
 
+  it('readHistory refuses valid JSON that is not a row, and reports the PHYSICAL line', async () => {
+    const { writeFileSync } = await import('node:fs');
+    const dir = mkdtempSync(join(tmpdir(), 'eval-history-bad-'));
+    const p = historyPath(dir, 'ask-mindy');
+    appendHistory(p, historyRow(run));
+    writeFileSync(p, readFileSync(p, 'utf8') + '\nnull\n');
+    expect(() => readHistory(p)).toThrow(/line 3 is not a history row/);
+  });
+
   it('a stopped run is recorded as stopped; a run without a fingerprint records null, never an invented id', () => {
     const row = historyRow({ ...run, stopped: 'budget reached', fingerprint: null });
     expect(row.stopped).toBe(true);
