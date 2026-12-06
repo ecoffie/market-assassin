@@ -26,21 +26,30 @@ export function primaryItem<T extends ItemLike>(sub: { items?: { data?: T[] } | 
   return appTierItem(sub) ?? sub.items?.data?.[0] ?? null;
 }
 
-/** Sum of unit_amount × quantity over every item, in cents. null when no item has a known amount. */
+/**
+ * Sum of unit_amount × quantity over every item, in cents.
+ * Returns null when there are no items or when ANY item has an unknown unit_amount
+ * (unknown must never be treated as $0 and understate a multi-item charge).
+ */
 export function subscriptionTotalCents(sub: ItemsLike): number | null {
+  const items = sub.items?.data ?? [];
+  if (items.length === 0) return null;
   let total = 0;
-  let known = false;
-  for (const i of sub.items?.data ?? []) {
+  for (const i of items) {
     const a = unitAmount(i.price);
-    if (a === null) continue;
-    known = true;
+    if (a === null) return null;
     total += a * (i.quantity ?? 1);
   }
-  return known ? total : null;
+  return total;
 }
 
+export type AppTierInvoiceLineShape = {
+  price?: { unit_amount?: number | null; recurring?: { interval?: string | null } | null };
+  plan?: { interval?: string | null };
+};
+
 /** Invoice-line form: the Pro/Team line of an invoice (by price amount), else null. */
-export function appTierInvoiceLine(invoice: Pick<Stripe.Invoice, 'lines'>): { price?: { unit_amount?: number | null } } | null {
-  const lines = (invoice.lines?.data ?? []) as unknown as Array<{ price?: { unit_amount?: number | null } }>;
+export function appTierInvoiceLine(invoice: Pick<Stripe.Invoice, 'lines'>): AppTierInvoiceLineShape | null {
+  const lines = (invoice.lines?.data ?? []) as unknown as AppTierInvoiceLineShape[];
   return lines.find((l) => appTierForAmount(l.price?.unit_amount ?? null) !== null) ?? null;
 }

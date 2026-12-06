@@ -30,6 +30,7 @@
 import type Stripe from 'stripe';
 import {
   findPooledOrgBySubscription, provisionPooledOrg, replenishPool, isPoolSchemaMissing, subscriptionIdFromInvoice,
+  promoPoolCeiling,
 } from './team-pools';
 import { applyCreditOnce } from './credits';
 import { proAllowanceDecision } from './pro-allowance';
@@ -37,10 +38,13 @@ import { PRO_MONTHLY_CREDITS, TEAM_MONTHLY_CREDITS } from './packages';
 import { getStripe } from '@/lib/stripe';
 import { appTierInvoiceLine } from '@/lib/billing/subscription-items';
 import { teamSeatPlanForPriceId } from '@/lib/billing/team-seat-plans';
+import { mindyDayPromoHasStarted, promoMultiplier, type PromoSubscription } from '@/lib/billing/mindy-day-annual-promo';
 
 /** App-tier price amounts (cents). Mirrors grant-mcp-pro-credits so the two agree. */
-const PRO_AMOUNTS = new Set([14900, 149000, 4900]);   // Pro $149/mo · $1,490/yr · $49 grandfathered
-const TEAM_AMOUNTS = new Set([49900, 499000, 402700]);        // Team $499/mo · $4,990/yr · $4,027/yr (current annual)
+export const PRO_AMOUNTS = new Set([14900, 149000, 4900]);   // Pro $149/mo · $1,490/yr · $49 grandfathered
+export const TEAM_AMOUNTS = new Set([49900, 499000, 402700]);        // Team $499/mo · $4,990/yr · $4,027/yr (current annual)
+/** The yearly amounts above — used only when an invoice line carries no billing interval. */
+const ANNUAL_AMOUNTS = new Set([149000, 499000, 402700]);
 
 export interface AppTierInvoiceOutcome {
   handled: boolean;   // false => not an app-tier subscription invoice
@@ -99,9 +103,17 @@ export async function handleAppTierSubscriptionInvoice(
   // Falls back to amount_paid, which is what the cron effectively matches on.
   // A Pro + credit add-on subscription has two lines (2026-11-23): find the Pro/Team line by
   // amount. amount_paid is only a fallback for a one-line invoice (it is the TOTAL of all lines).
+  // Unknown amount stays null (never coerced to 0).
   const lines = invoice.lines?.data ?? [];
-  const line = appTierInvoiceLine(invoice) ?? (lines.length === 1 ? (lines[0] as unknown as { price?: { unit_amount?: number | null } }) : null);
-  const amount = line?.price?.unit_amount ?? (lines.length <= 1 ? invoice.amount_paid : null) ?? 0;
+  const line = appTierInvoiceLine(invoice)
+    ?? (lines.length === 1
+      ? (lines[0] as unknown as {
+          price?: { unit_amount?: number | null; recurring?: { interval?: string | null } | null };
+          plan?: { interval?: string | null };
+        })
+      : null);
+  const rawAmount = line?.price?.unit_amount ?? (lines.length <= 1 ? invoice.amount_paid : null);
+  const amount = typeof rawAmount === 'number' ? rawAmount : null;
   let tier: 'pro' | 'team' | null = null;
   let credits = 0;
   // Team by seats (2026-11-24, held behind Stripe price ids that do not exist yet): matched by
@@ -109,8 +121,8 @@ export async function handleAppTierSubscriptionInvoice(
   const seatLines = (invoice.lines?.data ?? []) as unknown as Array<{ price?: { id?: string } }>;
   const seat = seatLines.map((l) => teamSeatPlanForPriceId(l.price?.id)).find(Boolean) ?? null;
   if (seat) { tier = 'team'; credits = seat.plan.credits; }
-  else if (PRO_AMOUNTS.has(amount)) { tier = 'pro'; credits = PRO_MONTHLY_CREDITS; }
-  else if (TEAM_AMOUNTS.has(amount)) { tier = 'team'; credits = TEAM_MONTHLY_CREDITS; }
+  else if (amount !== null && PRO_AMOUNTS.has(amount)) { tier = 'pro'; credits = PRO_MONTHLY_CREDITS; }
+  else if (amount !== null && TEAM_AMOUNTS.has(amount)) { tier = 'team'; credits = TEAM_MONTHLY_CREDITS; }
   if (!tier || credits <= 0) return { handled: false };
 
   const email = await resolveInvoiceEmail(invoice);
@@ -120,6 +132,29 @@ export async function handleAppTierSubscriptionInvoice(
   }
 
   const month = new Date().toISOString().slice(0, 7); // YYYY-MM
+
+  // MINDY DAY ANNUAL PROMO (src/lib/billing/mindy-day-annual-promo.ts): an annual plan bought
+  // Nov 28 – Dec 5 2026 gets double the allowance every month of its first paid year. The rule
+  // reads the SUBSCRIPTION (interval, current period, trial), so it is re-read from Stripe —
+  // only for an annual line, and only once the window has opened. A failed read grants nothing
+  // here: granting 1x would claim the month at the normal amount and lose the doubling for it;
+  // the daily cron evaluates the same rule and self-heals within a day.
+  let multiplier = 1;
+  const interval = line?.price?.recurring?.interval ?? line?.plan?.interval ?? null;
+  const annualLine = interval === 'year' || (interval == null && ((amount !== null && ANNUAL_AMOUNTS.has(amount)) || seat?.interval === 'year'));
+  if (annualLine && mindyDayPromoHasStarted()) {
+    const subscriptionId = subscriptionIdFromInvoice(invoice);
+    if (subscriptionId) {
+      try {
+        const sub = await getStripe().subscriptions.retrieve(subscriptionId);
+        multiplier = promoMultiplier(sub as unknown as PromoSubscription);
+      } catch (e) {
+        console.error('[app-tier:sub] Mindy Day promo check failed, deferring to cron:', (e as Error).message);
+        return { handled: true, tier, email, error: 'promo_check_failed' };
+      }
+    }
+  }
+  credits *= multiplier;
 
   // TEAM → the organization's POOL (tasks/PRD-pooled-team-credits.md). Provision the
   // pooled org here (idempotent) rather than waiting for checkout provisioning: if this
@@ -140,7 +175,10 @@ export async function handleAppTierSubscriptionInvoice(
           org = await findPooledOrgBySubscription(subscriptionId);
         }
         if (org) {
-          const r = await replenishPool(org, month);
+          // The promo doubles the pool's own allowance, but never tops up a month already
+          // replenished at the normal allowance (promoPoolCeiling).
+          const ceiling = multiplier > 1 ? await promoPoolCeiling(org, month, multiplier) : org.monthlyCredits;
+          const r = await replenishPool(ceiling === org.monthlyCredits ? org : { ...org, monthlyCredits: ceiling }, month);
           console.log(`[app-tier:sub] pool ${org.orgId} +${r.granted} (team, ${reason}, applied=${r.applied}) invoice ${invoice.id}`);
           return { handled: true, applied: r.applied, credits: r.granted, email, tier, newBalance: r.newBalance };
         }
@@ -156,6 +194,18 @@ export async function handleAppTierSubscriptionInvoice(
     }
   }
 
+  return grantPersonalAllowance(email, tier, credits, month, `${reason} invoice ${invoice.id}`);
+}
+
+/**
+ * The personal monthly allowance for one person and one calendar month: the Team-supersedes-Pro
+ * check for Pro, then applyCreditOnce on the cron's own key `pro:<email>:<YYYY-MM>`. Shared by the
+ * $149 Pro invoice path above and the $99 Pro Member plan (handleMembershipProInvoice below), so
+ * no two paths can grant the same month twice.
+ */
+async function grantPersonalAllowance(
+  email: string, tier: 'pro' | 'team', credits: number, month: string, ref: string,
+): Promise<AppTierInvoiceOutcome> {
   // Team supersedes Pro: a Pro allowance for someone whose calls bill a TEAM pool is
   // credit they can never spend. Same rule as the monthly cron (src/lib/mcp/pro-allowance.ts),
   // so the renewal invoice cannot grant what the cron withheld.
@@ -163,17 +213,43 @@ export async function handleAppTierSubscriptionInvoice(
   if (tier === 'pro') {
     const d = await proAllowanceDecision(email);
     if (!d.grant) {
-      console.log(`[app-tier:sub] ${email} Pro allowance NOT granted (${d.reason}: ${d.detail}) invoice ${invoice.id}`);
+      console.log(`[app-tier:sub] ${email} Pro allowance NOT granted (${d.reason}: ${d.detail}) ${ref}`);
       return { handled: true, applied: false, credits: 0, email, tier, skipped: d.reason };
     }
   }
 
   // SAME key shape as the monthly cron — this is what makes the two paths safe
-  // together. See the header note.
+  // together. See the header note. A promo grant uses the same key: a month already claimed
+  // (at any amount) stays claimed, so doubling can never stack on, or top up, a 1x grant.
   const key = `pro:${email}:${month}`;
   const { applied, newBalance } = await applyCreditOnce(key, email, credits, `app_tier_${tier}`);
-  console.log(
-    `[app-tier:sub] ${email} +${credits} (${tier}, ${reason}, applied=${applied}, balance=${newBalance}) invoice ${invoice.id}`,
-  );
+  console.log(`[app-tier:sub] ${email} +${credits} (${tier}, applied=${applied}, balance=${newBalance}) ${ref}`);
   return { handled: true, applied, credits, email, tier, newBalance };
+}
+
+/**
+ * $99 Pro Member plan (src/lib/billing/membership-pro.ts) → the SAME monthly Pro allowance a $149 Pro
+ * subscriber gets (owner decision 2026-12-04: grandfathered members get the full Pro package). The
+ * caller has already established that the subscription is a live membership and the invoice is paid.
+ * This applies the $149 rules unchanged: only a subscription_create / subscription_cycle invoice
+ * grants; PRO_MONTHLY_CREDITS at 1x (the Mindy Day promo is for annual Pro/Team purchases, not
+ * memberships); Team supersedes Pro; and the cron's `pro:<email>:<YYYY-MM>` key, so a renewal, a
+ * replayed invoice, the daily cron or a $149 subscription on the same email never grants a month twice.
+ */
+export async function handleMembershipProInvoice(
+  invoice: Pick<Stripe.Invoice, 'id' | 'billing_reason'>, email: string,
+): Promise<AppTierInvoiceOutcome> {
+  const reason = invoice.billing_reason;
+  if (reason !== 'subscription_create' && reason !== 'subscription_cycle') return { handled: false };
+  return grantMembershipProAllowance(email, `membership ${reason} invoice ${invoice.id}`);
+}
+
+/**
+ * This calendar month's Pro allowance for an ACTIVE $99 Pro Member (the caller has checked that). Used by the
+ * invoice path above and by scripts/backfill-membership-pro.ts; the same key as the daily cron, so all three
+ * together grant a month at most once.
+ */
+export async function grantMembershipProAllowance(email: string, ref: string): Promise<AppTierInvoiceOutcome> {
+  const month = new Date().toISOString().slice(0, 7); // YYYY-MM
+  return grantPersonalAllowance(email.toLowerCase().trim(), 'pro', PRO_MONTHLY_CREDITS, month, ref);
 }

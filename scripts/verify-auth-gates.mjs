@@ -24,7 +24,7 @@ function mint(email) {
 }
 
 const ENDPOINTS = [
-  { name: '/api/recompete', path: '/api/recompete?naics=541512&months=12', rowsAt: (d) => (d.results || d.data || d.contracts || []).length },
+  { name: '/api/recompete', path: '/api/recompete?naics=541512&months=12&monthsMin=0', rowsAt: (d) => (d.results || d.data || d.contracts || []).length },
   { name: '/api/forecasts', path: '/api/forecasts?naics=541512&limit=5', rowsAt: (d) => (d.forecasts || d.results || d.data || []).length },
 ];
 

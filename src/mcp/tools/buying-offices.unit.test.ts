@@ -37,14 +37,14 @@ const NAMES = [
   { code: 'W912EQ', name: 'W07V ENDIST MEMPHIS', agency: 'Department of Defense', sub_agency: 'Department of the Army' },
 ];
 
-function deps(opts: { bytes?: number; fail?: boolean; rows?: unknown[] } = {}) {
+function deps(opts: { bytes?: number; fail?: boolean; rows?: unknown[]; names?: unknown[] } = {}) {
   const calls: Array<{ query: string; params: Record<string, unknown>; cacheKey: string }> = [];
   const d: ScopedAggregateDeps = {
     dryRun: vi.fn(async () => ({ bytesProcessed: opts.bytes ?? 3 * 1024 ** 3 })),
     run: vi.fn(async (o: { cacheKey: string; query: string; params: Record<string, unknown> }) => {
       calls.push(o);
       if (opts.fail) return { rows: [], state: 'failed' as const };
-      if (o.query.includes('ANY_VALUE(awarding_office)')) return { rows: NAMES as never[], state: 'hit' as const };
+      if (o.query.includes('awarding_office AS name')) return { rows: (opts.names ?? NAMES) as never[], state: 'hit' as const };
       if (o.query.includes('ANY_VALUE(funding_agency)')) return { rows: [] as never[], state: 'empty' as const };
       const rows = opts.rows ?? OFFICE_ROWS;
       return { rows: rows as never[], state: rows.length ? ('hit' as const) : ('empty' as const) };
@@ -301,3 +301,61 @@ describe('unresolved offices stay unnamed', () => {
     expect(r.notes.join(' ')).toMatch(/No contact was added/);
   });
 });
+
+describe('get_buying_offices: window vs warehouse currency (EFS Digital chip, 2026-11-25)', () => {
+  // The chip read "as of 2026-09-30" (FY2026 end, the default window's last FY) while the warehouse held actions
+  // through 2026-11-20. _meta now carries both, and as_of is kept unchanged for existing readers.
+  const coverage = async () => ({ clocks: { sourceActionMax: '2026-11-20' }, lastBuilt: null, freshness: 'fresh' }) as never;
+  it('reports the fiscal-year window and data_current_through separately; as_of unchanged', async () => {
+    const { d } = deps();
+    const r = await getBuyingOffices({ state: 'TN' }, d, NOW, undefined, coverage);
+    expect(r._meta.window).toMatchObject({ fy_from: 2024, fy_to: 2026, defaulted: true });
+    expect(r._meta.window.label).toMatch(/FY2024-FY2026/);
+    expect(r._meta.data_current_through).toBe('2026-11-20');
+    expect('as_of' in r._meta).toBe(true);
+  });
+  it('an unreadable coverage clock is null (unknown), never a guessed date', async () => {
+    const { d } = deps();
+    const r = await getBuyingOffices({ state: 'TN' }, d, NOW, undefined, async () => { throw new Error('kv down'); });
+    expect(r._meta.data_current_through).toBeNull();
+  });
+  it('validation and unavailable results carry the window too', async () => {
+    const { d } = deps({ fail: true });
+    const r = await getBuyingOffices({ state: 'TN' }, d, NOW, undefined, coverage);
+    expect(r._meta.window.fy_to).toBe(2026);
+    expect(r._meta.data_current_through).toBe('2026-11-20');
+  });
+
+  // Codex on #2648: the totals cover every office, the rows only the returned page.
+  it('civilian offices on a PARTIAL page do not rule the Defense lag out (defense_lag dropped -> unknown)', async () => {
+    const civ = [
+      { code: 'N00189', name: 'VA OFFICE A', agency: 'Department of Veterans Affairs', sub_agency: 'Veterans Affairs' },
+      { code: 'W912EQ', name: 'GSA OFFICE B', agency: 'General Services Administration', sub_agency: 'Public Buildings Service' },
+    ];
+    const { d } = deps({ names: civ });
+    const partial = await getBuyingOffices({ state: 'Tennessee' }, d, NOW); // 2 of 17 offices returned
+    expect('defense_lag' in partial._meta).toBe(false);
+    const { lagNoteFor } = await import('@/lib/mcp/lag-note');
+    expect(lagNoteFor('get_buying_offices', partial, {})?.applies).toBe('unknown');
+    // the WHOLE scope returned and all civilian: checked, no Defense -> null kept (applies false)
+    const full = OFFICE_ROWS.map((r) => ({ ...r, total_offices: 2 }));
+    const { d: d2 } = deps({ names: civ, rows: full });
+    const complete = await getBuyingOffices({ state: 'Tennessee' }, d2, NOW);
+    expect(complete._meta.defense_lag).toBeNull();
+    expect(lagNoteFor('get_buying_offices', complete, {})?.applies).toBe(false);
+  });
+
+  // #3081 (4): a partial page over a window that ENDS before the delay: false is provable from the dates alone.
+  it('a partial page over an old fiscal year keeps defense_lag null (applies false), not unknown', async () => {
+    const civ = [
+      { code: 'N00189', name: 'VA OFFICE A', agency: 'Department of Veterans Affairs', sub_agency: 'Veterans Affairs' },
+      { code: 'W912EQ', name: 'GSA OFFICE B', agency: 'General Services Administration', sub_agency: 'Public Buildings Service' },
+    ];
+    const { d } = deps({ names: civ });
+    const old = await getBuyingOffices({ state: 'Tennessee', fiscal_year: 2020 }, d, NOW);
+    expect(old._meta.defense_lag).toBeNull();
+    const { lagNoteFor } = await import('@/lib/mcp/lag-note');
+    expect(lagNoteFor('get_buying_offices', old, {})?.applies).toBe(false);
+  });
+});
+

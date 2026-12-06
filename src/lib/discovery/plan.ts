@@ -32,9 +32,16 @@ import type { SurfacePolicy } from './policy';
  * Bump whenever the SAME input can admit different records. v3 (2026-11-14, Agent 3): capability lists tier words by
  * corpus frequency (matcher.ts capabilityListTiers) and one-word buyer aliases inside a buyer's own name are pruned
  * (buyer.ts, PR #2045). v4 (2026-11-14, Agent 3): pronouns never admit or pair (matcher.ts PRONOUNS).
+ * v5 (2026-11-23, Agent 4 decision — RBA benchmark): compound concepts "highway and bridge" / "heavy civil" are
+ * recognized (matcher.ts CONCEPTS, with `implies`), "heavy" / "civil" alone are qualifiers (never admit a list), and a
+ * road/bridge phrase resolves to NAICS 237310 + PSC Y1LB/Z1LB/Z2LB instead of all of Construction (market-interpretation.ts).
+ * v6 (2026-12-06, #3039): the generic pavement forms of "highway and bridge" (pavement repair, paving, resurfacing…)
+ * admit only in a record with no airfield word (matcher.ts CONCEPTS `guarded`), matching Coming back, which leaves
+ * airfield work (Y1BD) out; multi-word concept forms share prefixes in the generated regex so Open/Forecast filters
+ * stay well below PostgREST/undici URL limits.
  * Outputs, golden plans and replays use this stamp to tell plan semantics apart.
  */
-export const DISCOVERY_PLAN_VERSION = 4;
+export const DISCOVERY_PLAN_VERSION = 6;
 export const PIPELINE = ['structured_intent', 'concept_classification', 'eligibility', 'horizon_policy', 'ranking'] as const;
 
 export const OPEN_TEXT_COLS = ['title', 'description', 'sow_text', 'department', 'solicitation_number'] as const;
@@ -133,7 +140,16 @@ export interface DiscoveryPlan {
   notes: string[];
 }
 
-export interface PlanContext { today: string; fiscalYear: number }
+export interface PlanContext {
+  today: string;
+  fiscalYear: number;
+  /**
+   * Open-now text columns. Default OPEN_TEXT_COLS. Set ONLY by FIND's timeout retry (find-opportunities.ts
+   * queryOpenNow): a long query over sow_text exceeds the statement timeout, so the retry searches fewer columns
+   * and says so. Never set on the normal path, so plans (and golden plans) are unchanged.
+   */
+  openTextCols?: readonly string[];
+}
 
 /**
  * Forecast publisher coverage for the requested buyers (Eric, 2026-09-23 — "unavailable ≠ zero").
@@ -271,12 +287,12 @@ export function buildDiscoveryPlan(input: DiscoveryInput, policy: SurfacePolicy,
   if (lexicalPositive) {
     const tn = openRetrievalNaics(cap);
     const tp = openRetrievalPsc(cap);
-    const parts = [textPredicate(matcher, OPEN_TEXT_COLS), ...naicsMatchConds(tn), ...pscMatchConds(tp), ...companyConds].filter(Boolean) as string[];
+    const parts = [textPredicate(matcher, ctx.openTextCols ?? OPEN_TEXT_COLS), ...naicsMatchConds(tn), ...pscMatchConds(tp), ...companyConds].filter(Boolean) as string[];
     oOps.push({ op: 'or', expr: parts.join(',') || 'notice_id.is.null' });
     oVia = tn.length || tp.length ? 'text_or_taxonomy' : 'text';
     if (companyConds.length) oVia += '_or_company_codes';
   }
-  const oEx = exclusionPredicate(matcher, OPEN_TEXT_COLS);
+  const oEx = exclusionPredicate(matcher, ctx.openTextCols ?? OPEN_TEXT_COLS);
   if (oEx) oOps.push({ op: 'or', expr: oEx });
   if (buyerOpen) oOps.push({ op: 'or', expr: buyerOpen });
   for (const k of setAsides) oOps.push({ op: 'or', expr: setAsideOrExpr(k, { codeCol: 'set_aside_code', textCols: ['set_aside_description'] }) || 'notice_id.is.null' });

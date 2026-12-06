@@ -40,7 +40,9 @@ export const MP_AI_MENU: readonly MpAiMenuItem[] = [
     icon: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
   },
   {
-    href: '/mcp',
+    // The step-by-step guide, not /mcp: beginners land on every click for Claude and
+    // ChatGPT. /mcp's quick tabs link back to the matching guide section.
+    href: '/mcp/setup',
     label: 'Connect your AI',
     desc: 'Claude, ChatGPT, Cursor or any MCP agent.',
     icon: '<path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 01-10 0zM12 16v5"/>',
@@ -90,8 +92,12 @@ export const MP_HEADER_ACCOUNT_LINKS: readonly MpChromeLink[] = [
   { href: '/app', label: 'Sign in' },
 ];
 
-/** No free plan for new users (2026-11): the signup CTA is the 14-day trial, chosen on /pricing. */
-export const MP_HEADER_SIGNUP_LINK: MpChromeLink = { href: '/pricing', label: 'Start 14-day free trial' };
+/**
+ * No free plan for new users (2026-11): the signup CTA is the 14-day trial, chosen on /pricing.
+ * It targets the plan cards (`#plans`, SimplePricing) so a click on /pricing itself scrolls to the
+ * plans instead of reloading the page (2026-12-06).
+ */
+export const MP_HEADER_SIGNUP_LINK: MpChromeLink = { href: '/pricing#plans', label: 'Start 14-day free trial' };
 
 export const MP_LOGO_SRC = '/brand/mindy-logo-icon.png';
 

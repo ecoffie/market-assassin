@@ -29,6 +29,8 @@ import {
   getPublicAgencyBySlug,
   listPublicAgencies,
   PUBLIC_PRIORITY_DOLLAR_NOTE,
+  publicCitationHref,
+  publicFundingBasis,
   type PublicPainSection,
 } from '@/lib/seo/public-agency-pages';
 import { cachedAgencyAwards, cachedPublicAgencyIntel } from '@/lib/seo/public-agency-intel-cache';
@@ -45,6 +47,7 @@ import { formatCompanyName as fmtCompanyName } from '@/lib/format-name';
 import { formatMoneyCompact as fmtMoneyCompact } from '@/lib/format-money';
 import { getForecastLinksForAgencySlug, type RelatedForecast } from '@/lib/seo/forecast-pages';
 import { TRIAL_CTA_LABEL } from '@/lib/public-site/trial-cta';
+import { classifyPortal, groupPortals, mindyFeedsFor } from '@/lib/seo/agency-portals';
 
 // Pre-compute the set of NAICS codes we have landing pages for so we
 // can conditionally link rather than 404-ing users.
@@ -438,17 +441,16 @@ function WhereTheyPost({ agency }: { agency: AgencySeo }) {
         </p>
       )}
 
-      {secondarySources.length > 0 && (
-        <div className="mb-4">
+      {/* Grouped by what each entry records (posts / registration / SAM-routed / information): never claim a portal
+          posts opportunities when its entry says it does not. */}
+      {groupPortals(secondarySources).map((g) => (
+        <div key={g.kind} className="mb-4" data-portal-group={g.kind}>
           <h3 className="text-sm font-semibold uppercase tracking-wider text-(--mp-navy) mb-3">
-            Agency-Specific Portals
+            {g.heading}
           </h3>
-          <p className="text-sm text-(--mp-muted) mb-3">
-            These channels post opportunities you won&apos;t find on SAM.gov —
-            most contractors miss them.
-          </p>
+          <p className="text-sm text-(--mp-muted) mb-3">{g.blurb}</p>
           <ul className="space-y-2">
-            {secondarySources.map((s) => (
+            {g.items.map((s) => (
               <li
                 key={s.name + s.url}
                 className="bg-white border border-(--mp-hair) rounded-lg p-4"
@@ -475,7 +477,7 @@ function WhereTheyPost({ agency }: { agency: AgencySeo }) {
             ))}
           </ul>
         </div>
-      )}
+      ))}
 
       {tips && (
         <aside className="bg-(--mp-navy-wash) border border-(--mp-line) rounded-lg p-4 text-sm text-(--mp-body) leading-relaxed">
@@ -487,38 +489,59 @@ function WhereTheyPost({ agency }: { agency: AgencySeo }) {
   );
 }
 
-function PainList({ items, startAt = 1 }: { items: PublicPainSection['cited']; startAt?: number }) {
+function PainList({
+  items,
+  startAt = 1,
+  dollarSources,
+}: {
+  items: PublicPainSection['cited'];
+  startAt?: number;
+  dollarSources?: AgencySeo['dollarSources'];
+}) {
   return (
     <ul className="space-y-2">
-      {items.map((item, i) => (
-        <li
-          key={`${item.kind}-${i}`}
-          className="flex items-start gap-3 bg-white border border-(--mp-hair) rounded-lg p-4"
-        >
-          <span className="flex-shrink-0 w-6 h-6 rounded-full bg-(--mp-navy-wash) border border-(--mp-line) text-(--mp-navy) text-xs font-bold flex items-center justify-center mt-0.5">
-            {startAt + i}
-          </span>
-          <div>
-            <p className="text-(--mp-body) leading-relaxed">{item.claim}</p>
-            {(item.href || item.documentNumber) && (
-              <p className="text-sm text-(--mp-muted) mt-2">
-                {item.href ? (
-                  <a href={item.href} rel="noreferrer" className="text-(--mp-navy) hover:underline">
-                    {item.sourceLabel}
-                    {item.documentNumber ? ` ${item.documentNumber}` : ''}
-                  </a>
-                ) : (
-                  <span>
-                    {item.sourceLabel}
-                    {item.documentNumber ? ` ${item.documentNumber}` : ''}
-                  </span>
-                )}
-                {item.publishedAt ? ` · published ${item.publishedAt}` : ''}
-              </p>
-            )}
-          </div>
-        </li>
-      ))}
+      {items.map((item, i) => {
+        const dollarCite = !item.href && !item.documentNumber ? dollarSources?.[item.claim] : undefined;
+        const dollarHref = dollarCite ? publicCitationHref(dollarCite.sourceUrl) : null;
+        return (
+          <li
+            key={`${item.kind}-${i}`}
+            className="flex items-start gap-3 bg-white border border-(--mp-hair) rounded-lg p-4"
+          >
+            <span className="flex-shrink-0 w-6 h-6 rounded-full bg-(--mp-navy-wash) border border-(--mp-line) text-(--mp-navy) text-xs font-bold flex items-center justify-center mt-0.5">
+              {startAt + i}
+            </span>
+            <div>
+              <p className="text-(--mp-body) leading-relaxed">{item.claim}</p>
+              {(item.href || item.documentNumber) && (
+                <p className="text-sm text-(--mp-muted) mt-2">
+                  {item.href ? (
+                    <a href={item.href} rel="noreferrer" className="text-(--mp-navy) hover:underline">
+                      {item.sourceLabel}
+                      {item.documentNumber ? ` ${item.documentNumber}` : ''}
+                    </a>
+                  ) : (
+                    <span>
+                      {item.sourceLabel}
+                      {item.documentNumber ? ` ${item.documentNumber}` : ''}
+                    </span>
+                  )}
+                  {item.publishedAt ? ` · published ${item.publishedAt}` : ''}
+                </p>
+              )}
+              {dollarCite && dollarHref && (
+                <p className="text-sm text-(--mp-muted) mt-2">
+                  Source:{' '}
+                  <a href={dollarHref} rel="noreferrer" className="text-(--mp-navy) hover:underline">
+                    {dollarCite.sourceName}
+                  </a>{' '}
+                  ({dollarCite.fiscalYearOrBasis}). {publicFundingBasis(dollarCite)}.
+                </p>
+              )}
+            </div>
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -544,7 +567,11 @@ function PainPoints({ agency, section }: { agency: AgencySeo; section: PublicPai
         <div>
           <h3 className="text-lg font-semibold text-(--mp-ink) mb-2">Published snapshot</h3>
           <p className="text-sm text-(--mp-muted) mb-4">{section.unsourcedLabel}</p>
-          <PainList items={section.unsourced} startAt={section.cited.length + 1} />
+          <PainList
+            items={section.unsourced}
+            startAt={section.cited.length + 1}
+            dollarSources={agency.dollarSources}
+          />
         </div>
       )}
     </div>
@@ -553,31 +580,43 @@ function PainPoints({ agency, section }: { agency: AgencySeo; section: PublicPai
 
 function Priorities({ agency }: { agency: AgencySeo }) {
   if (agency.priorities.length === 0) return null;
+  const items = agency.priorities.map((p) => {
+    const line = classifyPublicPriority(p);
+    const cite = agency.dollarSources?.[p];
+    const href = cite ? publicCitationHref(cite.sourceUrl) : null;
+    return { line, cite, href };
+  });
+  const fundingBases = [...new Set(items.flatMap(({ cite, href }) =>
+    cite && href ? [publicFundingBasis(cite).toLowerCase()] : [],
+  ))];
+  const intro = `Published snapshot for ${agency.abbreviation || agency.name}.` +
+    (fundingBases.length ? ` Cited figures are labeled by basis: ${fundingBases.join(', ')}.` : '');
   return (
     <div>
       <h2 className="text-2xl font-bold text-(--mp-ink) mb-4 font-(family-name:--mp-font-serif)">
         FY26 funding priorities
       </h2>
-      <p className="text-(--mp-body) mb-4 leading-relaxed">
-        Published snapshot for {agency.abbreviation || agency.name}. A dollar
-        figure in this list is a curated note. It is not an obligation and not
-        spending.
-      </p>
+      <p className="text-(--mp-body) mb-4 leading-relaxed">{intro}</p>
       <ul className="space-y-3">
-        {agency.priorities.map((p, i) => {
-          const line = classifyPublicPriority(p);
-          return (
-            <li
-              key={i}
-              className="border-l-2 border-(--mp-line) pl-4 py-1 text-(--mp-body) leading-relaxed"
-            >
-              {line.text}
-              {line.unsourcedDollar && (
-                <span className="block text-sm text-(--mp-muted) mt-1">{PUBLIC_PRIORITY_DOLLAR_NOTE}</span>
-              )}
-            </li>
-          );
-        })}
+        {items.map(({ line, cite, href }, i) => (
+          <li
+            key={i}
+            className="border-l-2 border-(--mp-line) pl-4 py-1 text-(--mp-body) leading-relaxed"
+          >
+            {line.text}
+            {cite && href ? (
+              <span className="block text-sm text-(--mp-muted) mt-1">
+                Source:{' '}
+                <a href={href} rel="noreferrer" className="text-(--mp-navy) hover:underline">
+                  {cite.sourceName}
+                </a>{' '}
+                ({cite.fiscalYearOrBasis}). {publicFundingBasis(cite)}.
+              </span>
+            ) : line.unsourcedDollar ? (
+              <span className="block text-sm text-(--mp-muted) mt-1">{PUBLIC_PRIORITY_DOLLAR_NOTE}</span>
+            ) : null}
+          </li>
+        ))}
       </ul>
     </div>
   );
@@ -589,7 +628,7 @@ function SmallBusinessNote({ agency }: { agency: AgencySeo }) {
   // and from a curated list of agencies known to have strong programs.
   const STRONG_SB: Record<string, string> = {
     'department-of-veterans-affairs':
-      'VA is the most SDVOSB-friendly buyer in the federal government — the Vets First contracting program requires SDVOSB consideration before any other socioeconomic category. Get CVE verified and you have a structural advantage.',
+      'VA is the most SDVOSB-friendly buyer in the federal government — the Vets First contracting program requires SDVOSB consideration before any other socioeconomic category. Get certified through SBA’s Veteran Small Business Certification program (VetCert, veterans.certify.sba.gov) and you have a structural advantage.',
     'small-business-administration':
       'SBA sets small business policy and self-imposes high set-aside goals — 8(a), HUBZone, and WOSB awards are heavily concentrated here.',
     'department-of-agriculture':
@@ -599,7 +638,7 @@ function SmallBusinessNote({ agency }: { agency: AgencySeo }) {
     'general-services-administration':
       'GSA Multiple Award Schedule (MAS) is the gateway — once you&apos;re on Schedule, every federal agency can buy from you without re-competing.',
     'national-aeronautics-and-space-administration':
-      'NASA SBIR/STTR program is one of the most accessible R&D entry points in the federal market. Phase I awards are around $150K.',
+      'NASA SBIR/STTR program is one of the most accessible R&D entry points in the federal market.',
   };
 
   const note = STRONG_SB[agency.slug];
@@ -829,14 +868,14 @@ function SubAgencies({ agency, subAgencies }: { agency: AgencySeo; subAgencies: 
 }
 
 function HowMindyTracks({ agency }: { agency: AgencySeo }) {
-  const sources = [
-    'SAM.gov',
-    ...agency.procurement.secondarySources.map((s) => s.name),
-    'agency forecast portals',
-    'recompete signals from expiring contracts',
-  ];
-  // De-dupe + cap at 5 for readability
-  const unique = Array.from(new Set(sources)).slice(0, 5);
+  // Only what Mindy actually ingests for THIS agency (forecasts only where a forecast publisher exists). Directory
+  // portals are "where to look" (listed above), never counted as feeds.
+  const unique = mindyFeedsFor(agency);
+  // Only portals that actually post opportunities are called "where to look" for opportunities.
+  const posting = agency.procurement.secondarySources.filter((s) => classifyPortal(s) === 'posts');
+  const portalCount = posting.length;
+  // Some posting portals let you view openly but need a registration (or an invitation) to bid: say so.
+  const someGated = posting.some((s) => s.access && s.access !== 'public');
 
   return (
     <div className="bg-(--mp-navy-wash) border border-(--mp-line) rounded-lg p-6">
@@ -858,9 +897,16 @@ function HowMindyTracks({ agency }: { agency: AgencySeo }) {
             set-aside eligibility, and location. New opportunities and
             recompete signals land in a single morning email.
           </p>
+          {portalCount > 0 && (
+            <p className="text-(--mp-muted) text-sm mb-2" data-testid="portals-not-monitored">
+              The {portalCount} agency portal{portalCount === 1 ? '' : 's'} above that post{portalCount === 1 ? 's' : ''} opportunities
+              {someGated ? ' (some need a registration to bid)' : ''}
+              {portalCount === 1 ? ' is' : ' are'} where to look; Mindy does not monitor {portalCount === 1 ? 'it' : 'them'}.
+            </p>
+          )}
           <p className="text-(--mp-muted) text-sm">
-            No more checking 12 portals. No more reading 80-page
-            solicitations to figure out if you&apos;re even eligible.
+            No more reading long solicitations to figure out if you&apos;re
+            even eligible.
           </p>
         </div>
       </div>

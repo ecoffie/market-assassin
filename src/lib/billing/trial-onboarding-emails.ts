@@ -15,11 +15,12 @@ import { primaryItem, subscriptionTotalCents } from './subscription-items';
 import { kv } from '@vercel/kv';
 import { sendEmail } from '@/lib/send-email';
 import { appendEmailUtm } from '@/lib/engagement';
+import { MINDY_ALERT_SETTINGS_PATH } from '@/lib/mindy/email-branding';
 
 const LOGO_URL = 'https://getmindy.ai/brand/mindy-logo-3d.png';
 // Map-era destinations only: /app is a legacy surface (src/lib/email/legacy-destination-guard.ts).
 const SITE = 'https://getmindy.ai';
-const ALERT_SETTINGS = `${SITE}/alerts/preferences`;          // keywords + NAICS for daily alerts
+const ALERT_SETTINGS = `${SITE}${MINDY_ALERT_SETTINGS_PATH}`;          // keywords + NAICS for daily alerts
 const RECOMPETES = `${SITE}/opportunity-map?horizon=recompete`;
 const PURSUITS = `${SITE}/opportunity-map/pursuits`;           // the user's pipeline (user_pipeline)
 const SUPPORT_EMAIL = 'admin@getmindy.ai';
@@ -208,8 +209,9 @@ export function trialContextFromSubscription(sub: SubLike, email: string, firstN
   if (sub.status !== 'trialing' || !sub.trial_end || !email) return null;
   // Pro + credit add-on (2026-11-23): the plan is the Pro/Team item, the charge is every item.
   const item = primaryItem(sub);
-  const amount = (subscriptionTotalCents(sub) ?? 0) / 100;
-  if (!(amount > 0)) return null;
+  const totalCents = subscriptionTotalCents(sub);
+  if (totalCents === null || !(totalCents > 0)) return null;
+  const amount = totalCents / 100;
   const tier = sub.metadata?.tier || '';
   const priceId = item?.price?.id || '';
   const team = tier.startsWith('team') || priceId === 'price_1TZxaaK5zyiZ50PBzhQJ1Pk8' || priceId === 'price_1Uaz3WK5zyiZ50PBKQY8W1WX' || priceId === 'price_1TZxcAK5zyiZ50PBcBg0ZvoV';

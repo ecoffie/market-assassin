@@ -25,12 +25,14 @@ export const LAZY_CONTRACTORS_BLUEPRINT = {
   /** Typed a name + email on the form but did not register. A GHL email workflow nudges these
    *  (email only — no text consent was given); removed when they register. */
   startedTag: 'lcb-started-not-registered',
-  /** Live-only form: registered attendees claim extra Mindy credits, granted on submit. */
+  /** Claim form: any signed-in Mindy account claims extra credits, granted on submit. */
   claimPath: '/lazy-contractors-blueprint/claim',
+  /** Registration closed by the owner after the live event (Sat Nov 28, 6:00 PM ET). */
+  registrationClosesAt: '2026-11-28T23:00:00Z',
   claimCredits: 1000,
-  /** Claim window: Sat Nov 28, 11:00 AM – 3:00 PM ET (EST, UTC-5). */
+  /** Claim window: Sat Nov 28, 11:00 AM ET through the end of Mon Nov 30 (owner extended it, 2026-11-28). EST, UTC-5. */
   claimOpensAt: '2026-11-28T16:00:00Z',
-  claimClosesAt: '2026-11-28T20:00:00Z',
+  claimClosesAt: '2026-12-01T05:00:00Z',
   /** Tag written on a successful claim (the dashboard's "Claimed credits" step reads it). */
   claimTag: 'mindy-day-bonus-claimed',
   /** GHL contact field that holds each registrant's personal Zoom link ({{contact.zoom_join_link}}). */
@@ -58,10 +60,17 @@ export function lazyBlueprintZoomEvent(): { kind: 'webinar' | 'meeting'; id: str
   return { kind: process.env.LCB_ZOOM_EVENT_TYPE === 'meeting' ? 'meeting' : 'webinar', id };
 }
 
-/** True once the event day is over (ET). The banner hides itself after this. */
+/**
+ * Registration closed (owner, 2026-11-28: "close the registration page" after the live event).
+ * Was midnight ET (2026-11-29T05:00Z); the owner closed it at 6:00 PM ET. The site banner and
+ * pop-up hide, the page shows "registration is closed" and the register/started routes refuse
+ * new sign-ups. The browser-side banner expiry (site-nav.ts) reads the same instant.
+ */
+export const LAZY_BLUEPRINT_OVER_AT = LAZY_CONTRACTORS_BLUEPRINT.registrationClosesAt;
+
+/** True once registration has closed. */
 export function lazyBlueprintIsOver(now: Date = new Date()): boolean {
-  // Midnight ET at the end of Nov 28 = 2026-11-29T05:00Z (EST, UTC-5).
-  return now.getTime() >= Date.parse('2026-11-29T05:00:00Z');
+  return now.getTime() >= Date.parse(LAZY_BLUEPRINT_OVER_AT);
 }
 
 /** 'before' | 'open' | 'after' for the live credit claim. */

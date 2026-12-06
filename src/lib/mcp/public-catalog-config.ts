@@ -31,6 +31,7 @@ export const PUBLIC_MCP_TOOLS: readonly string[] = [
   'get_agency_spending_detail',
   'get_award_detail',
   'get_balance',
+  'get_company_profile',
   'get_contractor_award_history',
   'get_contractor_profile',
   'get_current_acquisition_intelligence',
@@ -39,13 +40,13 @@ export const PUBLIC_MCP_TOOLS: readonly string[] = [
   'get_keyword_coverage',
   'get_legislation_status',
   'get_market_vocabulary',
+  'get_naics_spending_by_year',
   'get_pricing_intel',
   'get_recipient_annual_obligations',
   'get_sba_goaling_share',
   'get_sblo_contact',
   'get_solicitation_documents',
   'get_solicitation_incumbent',
-  'get_winning_playbook',
   'list_market_schedules',
   'lookup_federal_osbp',
   'lookup_sam_entity',
@@ -53,6 +54,7 @@ export const PUBLIC_MCP_TOOLS: readonly string[] = [
   'match_company_to_pathways',
   'match_recompete_sow',
   'referee_proposal_compliance',
+  'save_past_performance',
   'scan_proposal_compliance',
   'schedule_market_search',
   'search_agency_opps_by_office',
@@ -63,7 +65,6 @@ export const PUBLIC_MCP_TOOLS: readonly string[] = [
   'search_govcon_jobs',
   'search_idv_contracts',
   'search_past_contracts',
-  'search_podcast_lessons',
   'search_sam_opportunities',
   'understand_customer',
   'update_market_schedule',
@@ -71,6 +72,14 @@ export const PUBLIC_MCP_TOOLS: readonly string[] = [
 
 /** Registered but not listed to external MCP hosts. Implementation is kept. */
 export const HIDDEN_FROM_PUBLIC_MCP: Readonly<Record<string, HiddenToolEntry>> = {
+  get_winning_playbook: {
+    decision: 'hide',
+    reason: 'Unused, and built partly from podcast content (Eric, 2026-11-27); Ask Mindy already blocks it.',
+  },
+  search_podcast_lessons: {
+    decision: 'hide',
+    reason: 'Podcast corpus removed from every customer-facing surface (Eric, 2026-11-27); Ask Mindy already blocks it.',
+  },
   verify_m_scale: {
     decision: 'hide',
     reason: 'QA oracle (npm run verify:m-scale), not a customer job.',

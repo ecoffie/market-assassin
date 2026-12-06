@@ -21,6 +21,8 @@
  * Registered in the shared registry for Ask Mindy only. Hidden from the public MCP catalog
  * (public-catalog-config.ts) until an owner review decides otherwise.
  */
+import { voteOfficeIdentity, type OfficeIdentityBasis } from '@/lib/gov-contacts/office-identity';
+import { loadAwardsWarehouseCoverage, type AwardsWarehouseCoverage } from '@/lib/awards-ingest/read-warehouse-coverage';
 import {
   bqDateString,
   normalizeCities,
@@ -40,7 +42,7 @@ import {
 import { runScopedAggregate, type ScopedAggregateDeps } from '@/lib/bigquery/scoped-aggregate';
 import type { IgnoredArg } from '@/lib/mcp/result-contract';
 import { type DirectoryOfficeName } from '@/lib/gov-contacts/directory-office-name';
-import { isDodAgency, warehouseDefenseLag, type WarehouseDefenseLag } from '@/lib/usaspending/freshness';
+import { isDodAgency, warehouseDefenseLag, windowReachesDefenseLag, type WarehouseDefenseLag } from '@/lib/usaspending/freshness';
 
 const AWARDS_TABLE = '`market-assasin.usaspending.awards`';
 const NOT_REPORTED = '(not reported)';
@@ -117,7 +119,15 @@ export interface BuyingOfficesResult {
     source: string;
     applied_filters: Record<string, unknown>;
     ignored_args: IgnoredArg[];
+    /** Kept for existing readers: the latest action loaded for the LAST fiscal year in the window (FY end once complete). */
     as_of: string | null;
+    /** The fiscal-year window the ranking covers (FY = Oct 1 to Sep 30). as_of is bounded by it. */
+    window: { fy_from: number; fy_to: number; date_from: string | null; date_to: string | null; label: string; defaulted: boolean };
+    /**
+     * How current the award warehouse is (its latest loaded action date), independent of the window. Show THIS as data
+     * freshness; null = the coverage clock could not be read (unknown, not stale).
+     */
+    data_current_through: string | null;
     lag_note: string;
     /** Defense publication lag, only when a Defense office is in the returned rows; null otherwise. */
     defense_lag?: WarehouseDefenseLag | null;
@@ -146,7 +156,7 @@ interface Row {
 
 const LAG_NOTE =
   'Source: USASpending contract actions in the Mindy BigQuery warehouse (prime contracts only; ingested weekly). ' +
-  'as_of is the latest action date loaded for the last fiscal year in the window, not today.';
+  'as_of is the latest action date loaded for the last fiscal year in the window, not today; data_current_through is how current the warehouse is.';
 
 /**
  * Office key expressions per ranking role. A fixed whitelist: no user text reaches SQL structure.
@@ -255,11 +265,13 @@ ORDER BY ranked.obligated DESC`;
 
 /** Name lookup for awarding-office codes, one fiscal-year partition per query. */
 export function buildOfficeNameQuery(): string {
-  return `SELECT awarding_office_code AS code, ANY_VALUE(awarding_office) AS name,
-  ANY_VALUE(awarding_agency) AS agency, ANY_VALUE(awarding_sub_agency) AS sub_agency
+  // One row per (code, name, agency, sub_agency) with its row count: the identity is decided by
+  // voteOfficeIdentity, never ANY_VALUE (which mixed agencies across rows — 70B01C read as the FTC).
+  return `SELECT awarding_office_code AS code, awarding_office AS name,
+  awarding_agency AS agency, awarding_sub_agency AS sub_agency, COUNT(*) AS n
 FROM ${AWARDS_TABLE}
 WHERE fiscal_year = @fy AND awarding_office_code IN UNNEST(@codes)
-GROUP BY 1`;
+GROUP BY 1, 2, 3, 4`;
 }
 
 /** Agency lookup for funding-office names, one fiscal-year partition per query. */
@@ -270,7 +282,13 @@ WHERE fiscal_year = @fy AND funding_office IN UNNEST(@names)
 GROUP BY 1`;
 }
 
-interface NameRow { code?: string | null; name: string | null; agency: string | null; sub_agency?: string | null }
+interface NameRow {
+  code?: string | null; name: string | null; agency: string | null; sub_agency?: string | null;
+  /** Office rows only: vote counts per (name, agency, sub_agency). */
+  n?: number | string;
+  identity_basis?: OfficeIdentityBasis;
+  agency_share?: number;
+}
 
 /**
  * Resolve names for a small set of keys, newest partition first, stopping once all are found.
@@ -290,7 +308,7 @@ async function resolveNames(
     const sorted = [...missing].sort();
     const outcome = await runScopedAggregate<NameRow>(
       kind === 'office'
-        ? { cacheKey: `ask:office-names:v1:${fy}:${sorted.join('|')}`, query: buildOfficeNameQuery(), params: { fy, codes: sorted }, tool: 'get_buying_offices', family: 'office_names' }
+        ? { cacheKey: `ask:office-names:v2:${fy}:${sorted.join('|')}`, query: buildOfficeNameQuery(), params: { fy, codes: sorted }, tool: 'get_buying_offices', family: 'office_names' }
         : { cacheKey: `ask:funding-agency:v1:${fy}:${sorted.join('|')}`, query: buildFundingAgencyQuery(), params: { fy, names: sorted }, tool: 'get_buying_offices', family: 'funding_agency' },
       deps,
     );
@@ -298,9 +316,14 @@ async function resolveNames(
       failed = true;
       break;
     }
-    for (const r of outcome.rows) {
-      const k = kind === 'office' ? r.code : r.name;
-      if (k && !map.has(k)) map.set(k, r);
+    if (kind === 'office') {
+      for (const [code, id] of voteOfficeIdentity(outcome.rows.map((r) => ({ code: r.code ?? null, name: r.name, agency: r.agency, sub_agency: r.sub_agency ?? null, n: r.n ?? 1 })))) {
+        if (!map.has(code)) map.set(code, { code, name: id.name, agency: id.agency, sub_agency: id.sub_agency, identity_basis: id.identity_basis, agency_share: id.agency_share });
+      }
+    } else {
+      for (const r of outcome.rows) {
+        if (r.name && !map.has(r.name)) map.set(r.name, r);
+      }
     }
     missing = missing.filter((k) => !map.has(k));
   }
@@ -328,6 +351,7 @@ export async function getBuyingOffices(
   directory?: {
     lookup: (codes: string[]) => Promise<{ names: Map<string, DirectoryOfficeName>; failed: boolean }>;
   },
+  coverage: () => Promise<AwardsWarehouseCoverage | null> = loadAwardsWarehouseCoverage,
 ): Promise<BuyingOfficesResult> {
   const ignored: IgnoredArg[] = [];
   const st = normalizeStateArg(input.state);
@@ -414,10 +438,19 @@ export async function getBuyingOffices(
   if (cities.length && !state) notes.push('City matched in every state because no state was given; pass state to disambiguate.');
   if (fy.window.defaulted) notes.push(`No window given: defaulted to the latest three complete fiscal years (${windowLabel(fy.window)}).`);
 
+  // Warehouse freshness, separate from the window (Eric's EFS Digital chip read "as of 2026-09-30" = FY2026's end, while
+  // the warehouse held actions through 2026-11-20). Soft read: an unreadable clock is unknown, never a stale date.
+  const warehouse = await coverage().catch(() => null);
   const baseMeta = {
     source: 'BigQuery usaspending.awards (USASpending contract actions)',
     applied_filters: applied,
     ignored_args: ignored,
+    window: {
+      fy_from: fy.window.fy_from, fy_to: fy.window.fy_to,
+      date_from: fy.window.date_from ?? null, date_to: fy.window.date_to ?? null,
+      label: windowLabel(fy.window), defaulted: !!fy.window.defaulted,
+    },
+    data_current_through: warehouse?.clocks?.sourceActionMax ?? null,
     lag_note: LAG_NOTE,
   };
 
@@ -526,6 +559,8 @@ export async function getBuyingOffices(
       office_code_type: role === 'awarding' && key ? (isDodOffice(named?.agency) ? 'dodaac' : 'agency_office_code') : null,
       agency: role === 'awarding' ? (named?.agency ?? null) : (fundingNamed?.agency ?? null),
       sub_agency: role === 'awarding' ? (named?.sub_agency ?? null) : null,
+      // 'conflicting' = the code's rows name different agencies with no clear majority: agency unknown.
+      ...(role === 'awarding' && named?.identity_basis ? { agency_identity: { basis: named.identity_basis, share: named.agency_share ?? null } } : {}),
       award_count: num(r.award_count),
       transaction_count: num(r.transaction_count),
       obligated: round2(num(r.obligated)),
@@ -581,6 +616,15 @@ export async function getBuyingOffices(
       })(),
     },
   };
+  // The TOTALS cover every office in scope, the rows only the returned page. With no Defense office on a PARTIAL page,
+  // Defense dollars may still be in the totals, so the lag cannot be ruled out: drop defense_lag (=> applies
+  // 'unknown', hedged) instead of a null that reads as "checked, no Defense" (Codex on #2648). Reading the agencies of
+  // the whole scope would add a full awarding_agency column scan to a query near its byte ceiling.
+  // A window that ends before the delay rules it out from the dates alone, partial page or not (#3081).
+  const windowReachesLag = windowReachesDefenseLag({ fyFrom: fy.window.fy_from, fyTo: fy.window.fy_to, dateFrom: fy.window.date_from, dateTo: fy.window.date_to, now });
+  if (result._meta.defense_lag === null && windowReachesLag && first && offices.length < num(first.total_offices)) {
+    delete (result._meta as Record<string, unknown>).defense_lag;
+  }
   if (cities.length) {
     const seen = new Map((first?.scope_cities ?? []).map((c) => [c.city, c]));
     result.cities_matched = cities

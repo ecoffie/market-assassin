@@ -3,7 +3,7 @@
  * plus population counts for the paid-access defects.
  *
  *   npx tsx --env-file=/tmp/ma-prod.clean.env scripts/repro-paid-surfaces.ts \
- *     --email=adam.sokolowski01@gmail.com
+ *     --email=customer@example.com
  *
  * Never sends mail. Never writes customer rows.
  */

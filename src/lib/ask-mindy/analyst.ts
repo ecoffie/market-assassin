@@ -10,6 +10,8 @@ import Anthropic from '@anthropic-ai/sdk';
 import type { CandidateRecord, RecordCheck } from './evidence-checks';
 
 export const ANALYST_MODEL_DEFAULT = 'claude-opus-5-5';
+/** Per-call ceiling when the caller gives none; the gate always passes the time it has left. */
+const DEFAULT_CALL_TIMEOUT_MS = 120_000;
 
 export interface AnalystInput {
   question: string;
@@ -143,9 +145,19 @@ export function buildAnalystPrompt(input: AnalystInput): string {
       `place of performance ${r.place_of_performance_state || 'not stated'}`,
       `obligated ${money(r.total_obligation)}`,
       `current period ends ${r.period_of_performance_current_end || 'not stated'}`,
+      // Option end: stated when it extends past the current period; otherwise say whether it was read at all.
+      r.period_of_performance_potential_end && r.period_of_performance_potential_end !== r.period_of_performance_current_end
+        ? `options run to ${r.period_of_performance_potential_end} (the current period is not the contract's end)`
+        : r.period_of_performance_potential_end
+          ? ''
+          : r.award_record_checked === true ? 'option end not reported on the award record' : 'option end not checked',
       `set-aside ${r.set_aside_type || 'not stated'}`,
+      // "not reported" only when the award record was read and carried no count; otherwise it was "not checked".
+      r.number_of_offers != null
+        ? `offers ${r.number_of_offers}${r.number_of_offers_source === 'usaspending_parent_idv' ? ' (on the parent vehicle, not this order)' : ''}`
+        : r.award_record_checked === true ? 'offers not reported on the award record' : 'offers not checked',
       r.__yours ? 'incumbent YOUR COMPANY (UEI match)' : `incumbent ${r.incumbent_name || 'not stated'}`,
-        ].join(' · ');
+        ].filter(Boolean).join(' · ');
   const passingText = passing.length
     ? passing
         .map((c) => {
@@ -217,7 +229,7 @@ export function enforceDecision(decision: AnalystDecision, checks: RecordCheck[]
 
 export async function runAnalyst(
   input: AnalystInput,
-  opts: { client?: Anthropic; model?: string } = {},
+  opts: { client?: Anthropic; model?: string; /** Hard limit for this one call (the gate's deadline). */ timeoutMs?: number } = {},
 ): Promise<{ decision: AnalystDecision; dropped: string[]; usage: { input: number; output: number }; model: string }> {
   const client = opts.client ?? new Anthropic();
   const model = opts.model ?? process.env.ASK_MINDY_ANALYST_MODEL ?? ANALYST_MODEL_DEFAULT;
@@ -227,7 +239,7 @@ export async function runAnalyst(
     system: ANALYST_SYSTEM,
     output_config: { effort: 'high', format: { type: 'json_schema', schema: ANALYST_SCHEMA as unknown as Record<string, unknown> } },
     messages: [{ role: 'user', content: buildAnalystPrompt(input) }],
-  });
+  }, { timeout: opts.timeoutMs ?? DEFAULT_CALL_TIMEOUT_MS, maxRetries: 0 });
   if (msg.stop_reason === 'refusal' || msg.stop_reason === 'max_tokens') throw new Error(`analyst stopped: ${msg.stop_reason}`);
   const text = msg.content.filter((b) => b.type === 'text').map((b) => (b as Anthropic.TextBlock).text).join('');
   const parsed = JSON.parse(text) as AnalystDecision;

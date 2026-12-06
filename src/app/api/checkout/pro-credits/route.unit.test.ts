@@ -1,0 +1,148 @@
+/**
+ * /api/checkout/pro-credits — ONE Stripe checkout for Pro + credit add-on.
+ *
+ * Verifies:
+ *   1. GET never creates a Stripe Checkout Session (redirects 303 to /pricing so crawlers/bots
+ *      and link-preview fetchers cannot mint abandoned sessions).
+ *   2. POST resolves the single active $149/mo ($1,490/yr) Pro price on MINDY_APP_PRODUCT,
+ *      creates a two-item subscription Checkout Session on the 14-day trial with Pro first,
+ *      metadata.tier = briefings_monthly / briefings_annual, and redirects 303 to session.url.
+ *   3. Env overrides (STRIPE_PRO_PRICE_MONTHLY / STRIPE_PRO_PRICE_ANNUAL) skip prices.list.
+ *   4. Ambiguous (0 or 2+) Pro prices, unknown add-ons, or Stripe errors fail safe to the plain
+ *      Pro trial link without creating a session.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { NextRequest } from 'next/server';
+import { addonById } from '@/lib/billing/pro-credit-addons';
+import { MINDY_APP_PRODUCT } from '@/lib/billing/app-subscription-end';
+import { PRO_TRIAL_ANNUAL, PRO_TRIAL_MONTHLY } from '@/components/public-site/pricing/app-plan-links';
+
+const h = vi.hoisted(() => ({
+  pricesList: vi.fn(),
+  sessionsCreate: vi.fn(),
+}));
+
+vi.mock('@/lib/stripe', () => ({
+  getStripe: () => ({
+    prices: { list: h.pricesList },
+    checkout: { sessions: { create: h.sessionsCreate } },
+  }),
+}));
+
+beforeEach(() => {
+  vi.resetModules();
+  vi.clearAllMocks();
+  vi.unstubAllEnvs();
+  vi.stubEnv('STRIPE_PRO_PRICE_MONTHLY', '');
+  vi.stubEnv('STRIPE_PRO_PRICE_ANNUAL', '');
+  h.pricesList.mockResolvedValue({
+    data: [
+      { id: 'price_pro_mo', unit_amount: 14900, recurring: { interval: 'month' } },
+      { id: 'price_pro_yr', unit_amount: 149000, recurring: { interval: 'year' } },
+      { id: 'price_team_mo', unit_amount: 49900, recurring: { interval: 'month' } },
+    ],
+  });
+  h.sessionsCreate.mockResolvedValue({ id: 'cs_test_1', url: 'https://checkout.stripe.com/c/pay/cs_test_1' });
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+function formPost(fields: Record<string, string>) {
+  const body = new URLSearchParams(fields).toString();
+  return new NextRequest('https://getmindy.ai/api/checkout/pro-credits', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body,
+  });
+}
+
+describe('/api/checkout/pro-credits', () => {
+  it('GET redirects to /pricing without creating a Stripe Checkout Session', async () => {
+    const { GET } = await import('./route');
+    const res = await GET();
+    expect(res.status).toBe(303);
+    expect(res.headers.get('location')).toBe('https://getmindy.ai/pricing');
+    expect(h.sessionsCreate).not.toHaveBeenCalled();
+    expect(h.pricesList).not.toHaveBeenCalled();
+  });
+
+  it('POST creates one two-item monthly Pro + add-on trial Checkout Session and redirects 303', async () => {
+    const { POST } = await import('./route');
+    const growth = addonById('growth')!;
+    const res = await POST(formPost({ addon: 'growth', billing: 'monthly' }));
+
+    expect(res.status).toBe(303);
+    expect(res.headers.get('location')).toBe('https://checkout.stripe.com/c/pay/cs_test_1');
+    expect(h.pricesList).toHaveBeenCalledWith({
+      product: MINDY_APP_PRODUCT, active: true, type: 'recurring', limit: 100,
+    });
+    expect(h.sessionsCreate).toHaveBeenCalledWith(expect.objectContaining({
+      mode: 'subscription',
+      line_items: [{ price: 'price_pro_mo', quantity: 1 }, { price: growth.monthlyPriceId, quantity: 1 }],
+      subscription_data: {
+        trial_period_days: 14,
+        metadata: { tier: 'briefings_monthly', pro_addon: 'growth', source: 'pricing_pro_card' },
+      },
+      payment_method_collection: 'always',
+      allow_promotion_codes: true,
+      metadata: { tier: 'briefings_monthly', pro_addon: 'growth', source: 'pricing_pro_card' },
+      success_url: 'https://getmindy.ai/app?trial=started',
+      cancel_url: 'https://getmindy.ai/pricing',
+    }));
+  });
+
+  it('POST creates one two-item annual Pro + add-on trial Checkout Session with briefings_annual', async () => {
+    const { POST } = await import('./route');
+    const mid = addonById('mid')!;
+    const res = await POST(formPost({ addon: 'mid', billing: 'annual' }));
+
+    expect(res.status).toBe(303);
+    expect(h.sessionsCreate).toHaveBeenCalledWith(expect.objectContaining({
+      line_items: [{ price: 'price_pro_yr', quantity: 1 }, { price: mid.annualPriceId, quantity: 1 }],
+      metadata: { tier: 'briefings_annual', pro_addon: 'mid', source: 'pricing_pro_card' },
+    }));
+  });
+
+  it('POST uses STRIPE_PRO_PRICE_MONTHLY override when set without calling prices.list', async () => {
+    vi.stubEnv('STRIPE_PRO_PRICE_MONTHLY', 'price_env_pro_mo');
+    const { POST } = await import('./route');
+    const entry = addonById('entry')!;
+    const res = await POST(formPost({ addon: 'entry', billing: 'monthly' }));
+
+    expect(res.status).toBe(303);
+    expect(h.pricesList).not.toHaveBeenCalled();
+    expect(h.sessionsCreate).toHaveBeenCalledWith(expect.objectContaining({
+      line_items: [{ price: 'price_env_pro_mo', quantity: 1 }, { price: entry.monthlyPriceId, quantity: 1 }],
+    }));
+  });
+
+  it('POST fails safe to the plain Pro trial link when Pro price lookup is ambiguous (0 or 2 matches)', async () => {
+    h.pricesList.mockResolvedValueOnce({
+      data: [
+        { id: 'price_pro_1', unit_amount: 14900, recurring: { interval: 'month' } },
+        { id: 'price_pro_2', unit_amount: 14900, recurring: { interval: 'month' } },
+      ],
+    });
+    const { POST } = await import('./route');
+    const res = await POST(formPost({ addon: 'mid', billing: 'monthly' }));
+    expect(res.status).toBe(303);
+    expect(res.headers.get('location')).toBe(PRO_TRIAL_MONTHLY);
+    expect(h.sessionsCreate).not.toHaveBeenCalled();
+
+    h.pricesList.mockResolvedValueOnce({ data: [] });
+    const resAnnual = await POST(formPost({ addon: 'mid', billing: 'annual' }));
+    expect(resAnnual.status).toBe(303);
+    expect(resAnnual.headers.get('location')).toBe(PRO_TRIAL_ANNUAL);
+    expect(h.sessionsCreate).not.toHaveBeenCalled();
+  });
+
+  it('POST fails safe to the plain Pro trial link on an unknown add-on id', async () => {
+    const { POST } = await import('./route');
+    const res = await POST(formPost({ addon: 'agency', billing: 'monthly' }));
+    expect(res.status).toBe(303);
+    expect(res.headers.get('location')).toBe(PRO_TRIAL_MONTHLY);
+    expect(h.sessionsCreate).not.toHaveBeenCalled();
+  });
+});

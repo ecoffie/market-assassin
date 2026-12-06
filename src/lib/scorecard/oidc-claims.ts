@@ -9,6 +9,8 @@ export const SCORECARD_OIDC_ISSUER = 'https://token.actions.githubusercontent.co
 export const SCORECARD_REPOSITORY = 'ecoffie/market-assassin';
 export const SCORECARD_WORKFLOW = '.github/workflows/daily-acquisition-scorecard.yml@refs/heads/main';
 export const SCORECARD_REF = 'refs/heads/main';
+/** The full claim value, compared for equality (never endsWith/substring). Matches the SQL check. */
+export const SCORECARD_WORKFLOW_REF = `${SCORECARD_REPOSITORY}/${SCORECARD_WORKFLOW}`;
 
 const EVENTS = new Set(['schedule', 'workflow_dispatch']);
 
@@ -47,10 +49,10 @@ export function assessScorecardOidcClaims(
   // caller workflow on main rotate the password.
   const workflowRef = payload.workflow_ref;
   const jobWorkflowRef = payload.job_workflow_ref;
-  if (typeof workflowRef !== 'string' || !workflowRef.endsWith(SCORECARD_WORKFLOW)) {
+  if (workflowRef !== SCORECARD_WORKFLOW_REF) {
     return { ok: false, reason: 'oidc workflow rejected' };
   }
-  if (typeof jobWorkflowRef !== 'string' || !jobWorkflowRef.endsWith(SCORECARD_WORKFLOW)) {
+  if (jobWorkflowRef !== SCORECARD_WORKFLOW_REF) {
     return { ok: false, reason: 'oidc workflow rejected' };
   }
   if (typeof payload.jti !== 'string' || payload.jti.length < 8) return { ok: false, reason: 'oidc token rejected' };
@@ -72,7 +74,7 @@ export function assessScorecardOidcClaims(
     actor,
     eventName: payload.event_name,
     repository: payload.repository,
-    workflowRef,
+    workflowRef: SCORECARD_WORKFLOW_REF,
   };
 }
 

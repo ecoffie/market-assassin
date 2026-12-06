@@ -35,4 +35,12 @@ describe('subscriptions with Pro + a credit add-on', () => {
     const ctx = trialContextFromSubscription(sub([pro, mid]), 'a@x.co', 'Al');
     expect(ctx).toMatchObject({ planLabel: 'Mindy Pro', amountUsd: 398, interval: 'month' });
   });
+
+  it('returns null (unknown, never partial or $0) when ANY item has a missing unit_amount', () => {
+    const unknownItem = { price: { id: 'price_unknown', unit_amount: null }, quantity: 1 };
+    expect(subscriptionTotalCents(sub([pro, unknownItem]))).toBeNull();
+    expect(subscriptionTotalCents(sub([unknownItem]))).toBeNull();
+    expect(subscriptionTotalCents(sub([]))).toBeNull();
+    expect(trialContextFromSubscription(sub([pro, unknownItem]), 'a@x.co', 'Al')).toBeNull();
+  });
 });

@@ -35,26 +35,46 @@ export interface McpSubInvoiceOutcome {
   error?: string;
 }
 
+type InvoiceLineLike = {
+  price?: { id?: string; metadata?: Record<string, unknown> };
+  metadata?: Record<string, unknown>;
+  amount?: number;
+  proration?: boolean;
+  parent?: { subscription_item_details?: { proration?: boolean } | null } | null;
+};
+
+function isProrationLine(line: InvoiceLineLike): boolean {
+  return line.proration === true || line.parent?.subscription_item_details?.proration === true;
+}
+
 /**
  * Resolve the credit grant from an invoice's line items. Tries the Stripe price id
  * first (authoritative — matched against SUBSCRIPTION_PLANS, which distinguishes
  * monthly vs annual credits), then price/line `plan`+`interval` metadata as a
  * fallback. Returns null if no line maps to an MCP subscription.
+ *
+ * When `requirePositiveNonProration` is true (used for `subscription_update` invoices,
+ * e.g. ending a Pro + add-on trial early with `trial_end: 'now'`), only a paid
+ * (`amount > 0`), non-proration plan line qualifies — mid-cycle prorations must never
+ * trigger a full period credit grant.
  */
-function grantFromInvoice(invoice: Stripe.Invoice): SubscriptionGrant | null {
+function grantFromInvoice(
+  invoice: Stripe.Invoice,
+  opts: { requirePositiveNonProration?: boolean } = {},
+): SubscriptionGrant | null {
   const lines = invoice.lines?.data ?? [];
   for (const line of lines) {
     // The `price` field is present in API 2025-01-27; guard with `any` so a future
     // rename to `pricing` doesn't break the build (metadata fallback still catches it).
-    const anyLine = line as unknown as {
-      price?: { id?: string; metadata?: Record<string, unknown> };
-      metadata?: Record<string, unknown>;
-      amount?: number;
-    };
+    const anyLine = line as unknown as InvoiceLineLike;
     // A credit add-on bought with a Pro trial (2026-11-23) is on a $0 trial line until the trial
-    // ends: no credits for a line nobody paid for. A discount does not zero the line amount
-    // (discounts are separate), so a coupon never hides a paid plan.
-    if (anyLine.amount === 0) continue;
+    // ends: no credits for a line nobody paid for. Negative proration credit lines also skip.
+    // A discount does not zero the line amount (discounts are separate), so a coupon never hides a paid plan.
+    if (typeof anyLine.amount === 'number' && anyLine.amount <= 0) continue;
+    if (opts.requirePositiveNonProration) {
+      if (isProrationLine(anyLine)) continue;
+      if (typeof anyLine.amount !== 'number' || !(anyLine.amount > 0)) continue;
+    }
     const price = anyLine.price;
     const byId = subscriptionGrantForPriceId(price?.id);
     if (byId) return byId;
@@ -87,15 +107,24 @@ async function resolveInvoiceEmail(invoice: Stripe.Invoice): Promise<string | nu
 }
 
 /**
- * Grant credits IF this paid invoice is for an MCP annual subscription. Returns
+ * Grant credits IF this paid invoice is for an MCP subscription. Returns
  * handled=false for any other invoice so the caller's normal flow is unaffected.
- * Grants on the initial charge and each renewal; idempotent by invoice id.
+ * Grants on the initial charge (`subscription_create`), each renewal (`subscription_cycle`),
+ * and early trial end (`subscription_update` with a paid non-proration plan line);
+ * idempotent by invoice id.
  */
 export async function handleMcpSubscriptionInvoice(invoice: Stripe.Invoice): Promise<McpSubInvoiceOutcome> {
   const reason = invoice.billing_reason;
-  if (reason !== 'subscription_create' && reason !== 'subscription_cycle') return { handled: false };
+  const isUpdate = reason === 'subscription_update';
+  if (reason !== 'subscription_create' && reason !== 'subscription_cycle' && !isUpdate) {
+    return { handled: false };
+  }
+  if (isUpdate) {
+    const amountPaid = (invoice as unknown as { amount_paid?: number | null }).amount_paid;
+    if (typeof amountPaid === 'number' && amountPaid <= 0) return { handled: false };
+  }
 
-  const grant = grantFromInvoice(invoice);
+  const grant = grantFromInvoice(invoice, { requirePositiveNonProration: isUpdate });
   if (!grant) return { handled: false };
 
   const email = await resolveInvoiceEmail(invoice);

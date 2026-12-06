@@ -1,0 +1,514 @@
+{
+  "version": 1,
+  "source": "Agent 4 / Eric 2026-11-29: rules as automatic checks. Synthetic text, example.com and 555 numbers only. Add every production defect as a case.",
+  "cases": [
+    {
+      "id": "F1",
+      "answer": "As of November 20, 2026, no Part 19 rule had been proposed.",
+      "evidence": "{}",
+      "expect": [
+        "freshness_date"
+      ],
+      "note": "production rewrite case (rules-kb QUOTABLE_REWRITES)"
+    },
+    {
+      "id": "F2",
+      "answer": "Mindy data current through Oct 31 shows 4 notices.",
+      "evidence": "{}",
+      "expect": [
+        "freshness_date"
+      ],
+      "note": ""
+    },
+    {
+      "id": "F3",
+      "answer": "The current contract runs through 2029 with two option years.",
+      "evidence": "{}",
+      "expect": [],
+      "note": "a work date, not freshness"
+    },
+    {
+      "id": "F4",
+      "answer": "Recent awards may not appear yet; Defense data is published on a 90-day delay.",
+      "evidence": "{}",
+      "expect": [],
+      "note": "lag in words"
+    },
+    {
+      "id": "K1",
+      "answer": "Contact the contracting officer at jane.roe@army.mil.",
+      "evidence": "{\"poc\":{\"email\":\"john.poe@army.mil\"}}",
+      "expect": [
+        "unsourced_contact"
+      ],
+      "note": "email not in evidence"
+    },
+    {
+      "id": "K2",
+      "answer": "Contact jane.roe@army.mil (from notice W912HN-27-R-0004).",
+      "evidence": "{\"poc\":{\"email\":\"Jane.Roe@army.mil\"}}",
+      "expect": [],
+      "note": "case-insensitive match"
+    },
+    {
+      "id": "K3",
+      "answer": "Call the small business office at (703) 555-0142.",
+      "evidence": "{\"phone\":\"7035550199\"}",
+      "expect": [
+        "unsourced_contact"
+      ],
+      "note": "phone not in evidence"
+    },
+    {
+      "id": "K4",
+      "answer": "Call (703) 555-0142.",
+      "evidence": "{\"phone\":\"+17035550142\"}",
+      "expect": [],
+      "note": "unformatted phone in evidence"
+    },
+    {
+      "id": "K5",
+      "answer": "Questions? Email admin@getmindy.ai.",
+      "evidence": "{}",
+      "expect": [],
+      "note": "first-party support address"
+    },
+    {
+      "id": "K6",
+      "answer": "Larkspur can be reached at info@larkspur.example.com.",
+      "evidence": "{}",
+      "expect": [
+        "unsourced_contact"
+      ],
+      "note": "customer file address without allowContacts (the caller passes it)"
+    },
+    {
+      "id": "A1",
+      "answer": "No award was made on this solicitation.",
+      "evidence": "{\"notices\":[{\"type\":\"Solicitation\"}]}",
+      "expect": [
+        "unsupported_absence"
+      ],
+      "note": ""
+    },
+    {
+      "id": "A2",
+      "answer": "No award was made; the solicitation was cancelled.",
+      "evidence": "{\"notices\":[{\"description\":\"This solicitation is cancelled. No award will be made.\"}]}",
+      "expect": [],
+      "note": "the notice says so"
+    },
+    {
+      "id": "A3",
+      "answer": "There is no incumbent; this is a new requirement.",
+      "evidence": "{\"_meta\":{\"incumbent_finding\":\"not_found\"}}",
+      "expect": [
+        "unsupported_absence"
+      ],
+      "note": "not_found is not proof (CLAUDE.md incumbent rule)"
+    },
+    {
+      "id": "A4",
+      "answer": "There is no incumbent.",
+      "evidence": "{\"notices\":[{\"description\":\"This is a new requirement with no incumbent.\"}]}",
+      "expect": [],
+      "note": "the notice says new requirement"
+    },
+    {
+      "id": "A5",
+      "answer": "They stopped buying janitorial services in 2024.",
+      "evidence": "{\"years\":[{\"fy\":2025,\"obligated\":0}]}",
+      "expect": [
+        "unsupported_absence"
+      ],
+      "note": "a thin year is not a stop"
+    },
+    {
+      "id": "A6",
+      "answer": "I could not identify an incumbent; the search covered USAspending and SAM.",
+      "evidence": "{}",
+      "expect": [],
+      "note": "honest absence wording"
+    },
+    {
+      "id": "Z1",
+      "answer": "There are 0 open opportunities for this.",
+      "evidence": "{\"horizons\":{\"open\":{\"status\":\"unavailable\"}}}",
+      "expect": [
+        "unavailable_as_zero"
+      ],
+      "note": ""
+    },
+    {
+      "id": "Z2",
+      "answer": "No open notices right now.",
+      "evidence": "{\"_meta\":{\"result_state\":\"unavailable\"}}",
+      "expect": [
+        "unavailable_as_zero"
+      ],
+      "note": ""
+    },
+    {
+      "id": "Z3",
+      "answer": "There are no open notices right now.",
+      "evidence": "{\"horizons\":{\"open\":{\"status\":\"empty\"},\"recompete\":{\"status\":\"unavailable\"}}}",
+      "expect": [],
+      "note": "Open is a verified zero (status empty)"
+    },
+    {
+      "id": "Z4",
+      "answer": "Open notices could not be checked right now.",
+      "evidence": "{\"horizons\":{\"open\":{\"status\":\"unavailable\"}}}",
+      "expect": [],
+      "note": "honest unavailable wording"
+    },
+    {
+      "id": "C10",
+      "answer": "Email smith@example.com for details.",
+      "evidence": "{\"poc_email\":\"john.smith@example.com\"}",
+      "expect": [
+        "unsourced_contact"
+      ],
+      "note": "Reviewer A #2730: exact email match, never a substring"
+    },
+    {
+      "id": "C11",
+      "answer": "Call 7035550100 for the office.",
+      "evidence": "{\"poc\":\"none listed\"}",
+      "expect": [
+        "unsourced_contact"
+      ],
+      "note": "Reviewer A #2730: a bare 10-digit phone is checked"
+    },
+    {
+      "id": "C12",
+      "answer": "Call 7035550100 for the office.",
+      "evidence": "{\"poc_phone\":\"+17035550100\"}",
+      "expect": [],
+      "note": "bare phone present in the evidence"
+    },
+    {
+      "id": "C13",
+      "answer": "Award 12345 on N0017426R1003 was $1,234,567,890.",
+      "evidence": "{}",
+      "expect": [],
+      "note": "IDs and dollar figures are not phones"
+    },
+    {
+      "id": "Z5",
+      "answer": "There are 0 open notices right now.",
+      "evidence": "{\"horizons\":{\"open_now\":{\"status\":\"unavailable\"},\"coming_back\":{\"status\":\"empty\"}}}",
+      "expect": [
+        "unavailable_as_zero"
+      ],
+      "note": "Reviewer A #2730: a Coming back zero never excuses an Open zero"
+    },
+    {
+      "id": "Z6",
+      "answer": "There are 0 open notices right now.",
+      "evidence": "{\"horizons\":{\"open_now\":{\"status\":\"ok\",\"count\":0},\"coming_back\":{\"status\":\"unavailable\"}}}",
+      "expect": [],
+      "note": "Reviewer A #2730: an ok/count:0 Open result is a verified zero"
+    },
+    {
+      "id": "Z7",
+      "answer": "There are no recompetes coming back.",
+      "evidence": "{\"horizons\":{\"open_now\":{\"status\":\"unavailable\"},\"coming_back\":{\"status\":\"empty\"}}}",
+      "expect": [],
+      "note": "per horizon: Coming back is a verified zero"
+    },
+    {
+      "id": "Z8",
+      "answer": "There are 0 forecasts for this buyer.",
+      "evidence": "{\"_meta\":{\"result_state\":\"unavailable\"}} {\"_meta\":{\"result_state\":\"none_found\"}}",
+      "expect": [
+        "unavailable_as_zero"
+      ],
+      "note": "another tool's none_found is not this claim's verified zero"
+    },
+    {
+      "id": "F5",
+      "answer": "The award data is current through October.",
+      "evidence": "{}",
+      "expect": [
+        "freshness_date"
+      ],
+      "note": "is current through"
+    },
+    {
+      "id": "F6",
+      "answer": "Last updated: Nov 3. Two notices are open.",
+      "evidence": "{}",
+      "expect": [
+        "freshness_date"
+      ],
+      "note": "Last updated:"
+    },
+    {
+      "id": "F7",
+      "answer": "Updated Nov 28, 2026: two notices are open.",
+      "evidence": "{}",
+      "expect": [
+        "freshness_date"
+      ],
+      "note": "Updated <date>"
+    },
+    {
+      "id": "F8",
+      "answer": "As of 28 Nov, two notices are open.",
+      "evidence": "{}",
+      "expect": [
+        "freshness_date"
+      ],
+      "note": "as of <day> <month>"
+    },
+    {
+      "id": "F9",
+      "answer": "As of the end of FY2025, spending rose.",
+      "evidence": "{}",
+      "expect": [
+        "freshness_date"
+      ],
+      "note": "as of the end of FY"
+    },
+    {
+      "id": "F10",
+      "answer": "This run reflects awards through March 2026.",
+      "evidence": "{}",
+      "expect": [
+        "freshness_date"
+      ],
+      "note": "run / reflects ... through"
+    },
+    {
+      "id": "F11",
+      "answer": "Figures pulled 11/28 show two open notices.",
+      "evidence": "{}",
+      "expect": [
+        "freshness_date"
+      ],
+      "note": "pulled <date>"
+    },
+    {
+      "id": "F12",
+      "answer": "The contract runs through 2029 and we updated market notes; spending may rise.",
+      "evidence": "{}",
+      "expect": [],
+      "note": "a period of performance, 'market' and 'may' are not freshness"
+    },
+    {
+      "id": "Z9",
+      "answer": "No contracts expire this year for this buyer.",
+      "evidence": "{\"horizons\":{\"open_now\":{\"status\":\"unavailable\"},\"coming_back\":{\"status\":\"empty\"}}}",
+      "expect": [],
+      "note": "Reviewer A nit: the clause after the match picks the horizon (coming back, a verified zero)"
+    },
+    {
+      "id": "Z10",
+      "answer": "No contracts expire this year for this buyer.",
+      "evidence": "{\"horizons\":{\"open_now\":{\"status\":\"empty\"},\"coming_back\":{\"status\":\"unavailable\"}}}",
+      "expect": [
+        "unavailable_as_zero"
+      ],
+      "note": "coming back was unavailable"
+    },
+    {
+      "id": "F13",
+      "answer": "The solicitation was updated on Nov 20 (Amendment 2) to extend the due date.",
+      "evidence": "{}",
+      "expect": [],
+      "note": "a notice fact, not data freshness"
+    },
+    {
+      "id": "F14",
+      "answer": "These figures were updated Nov 20.",
+      "evidence": "{}",
+      "expect": [
+        "freshness_date"
+      ],
+      "note": "bare updated <date> about the data"
+    },
+    {
+      "id": "F15",
+      "answer": "As of late October, two notices were open.",
+      "evidence": "{}",
+      "expect": [
+        "freshness_date"
+      ],
+      "note": "as of late <month>"
+    },
+    {
+      "id": "F16",
+      "answer": "As of this month, the VA has three open notices.",
+      "evidence": "{}",
+      "expect": [
+        "freshness_date"
+      ],
+      "note": "as of this month"
+    },
+    {
+      "id": "F17",
+      "answer": "We searched 120 notices and the data was updated Nov 28.",
+      "evidence": "{}",
+      "expect": [
+        "freshness_date"
+      ],
+      "note": "Reviewer A #2745: 'notices' is not the subject of 'updated'"
+    },
+    {
+      "id": "F18",
+      "answer": "SAM.gov notices updated Nov 28 show two matches.",
+      "evidence": "{}",
+      "expect": [
+        "freshness_date"
+      ],
+      "note": "Reviewer A #2745: a data qualifier, no was/were: about the data"
+    },
+    {
+      "id": "F19",
+      "answer": "The open VA solicitation was updated on Nov 20 (Amendment 2).",
+      "evidence": "{}",
+      "expect": [],
+      "note": "notice noun is the immediate subject"
+    },
+    {
+      "id": "Z11",
+      "answer": "0 opportunities are open, and forecasts show nothing planned.",
+      "evidence": "{\"horizons\":{\"open_now\":{\"status\":\"unavailable\"},\"coming_soon\":{\"status\":\"empty\"}}}",
+      "expect": [
+        "unavailable_as_zero"
+      ],
+      "note": "Reviewer A #2745: the claim's own noun (opportunities = open) decides before the clause"
+    },
+    {
+      "id": "F20",
+      "answer": "The indexed notices were synced Nov 20 and show 4 matches.",
+      "evidence": "{}",
+      "expect": [
+        "freshness_date"
+      ],
+      "note": "#3085 item 2: a sync date dates the indexed data, not a notice; the notice-subject exemption must not hide it"
+    },
+    {
+      "id": "F21",
+      "answer": "The solicitation was updated on Nov 20 with a new due date.",
+      "evidence": "{}",
+      "expect": [],
+      "note": "#3085 control for F20: a notice's own update date stays exempt"
+    },
+    {
+      "id": "F22",
+      "answer": "Proposals are now due Dec 15 as of this week's amendment.",
+      "evidence": "{}",
+      "expect": [],
+      "note": "#3085 item 3: 'as of this week's amendment' dates a change to the solicitation, not the data"
+    },
+    {
+      "id": "F23",
+      "answer": "As of this week, Mindy shows 4 open notices.",
+      "evidence": "{}",
+      "expect": [
+        "freshness_date"
+      ],
+      "note": "#3085 control for F22: 'as of this week' dating the data is still freshness"
+    },
+    {
+      "id": "F24",
+      "answer": "As of late May, there were 4 open notices.",
+      "evidence": "{}",
+      "expect": [
+        "freshness_date"
+      ],
+      "note": "#3085 P2: 'as of late May' (May with no day number) is freshness"
+    },
+    {
+      "id": "F25",
+      "answer": "Awards from late May may not appear yet because of the reporting delay.",
+      "evidence": "{}",
+      "expect": [],
+      "note": "#3085 control for F24: 'late May' without 'as of' is a lag in words"
+    },
+    {
+      "id": "Z12",
+      "answer": "No contracts match your planned services.",
+      "evidence": "{\"horizons\":{\"open_now\":{\"status\":\"unavailable\"},\"coming_soon\":{\"status\":\"empty\"}}}",
+      "expect": [
+        "unavailable_as_zero"
+      ],
+      "note": "#3085 item 1: a generic 'planned' is not Coming soon evidence, so the soon horizon's zero cannot excuse a horizon-less claim"
+    },
+    {
+      "id": "Z13",
+      "answer": "No contracts are planned to be competed this year.",
+      "evidence": "{\"horizons\":{\"open_now\":{\"status\":\"unavailable\"},\"coming_soon\":{\"status\":\"empty\"}}}",
+      "expect": [],
+      "note": "#3085 control for Z12: 'are planned' still reads as Coming soon, judged on its verified zero"
+    },
+    {
+      "id": "Z14",
+      "answer": "No contracts are listed and forecasts show nothing.",
+      "evidence": "{\"horizons\":{\"open_now\":{\"status\":\"unavailable\"},\"coming_soon\":{\"status\":\"empty\"}}}",
+      "expect": [
+        "unavailable_as_zero"
+      ],
+      "note": "#3085 P2: the horizon scan stops at 'and'; the next clause's 'forecasts' does not decide a horizon-less claim"
+    },
+    {
+      "id": "Z15",
+      "answer": "0 opportunities are open and forecasts show nothing planned.",
+      "evidence": "{\"horizons\":{\"open_now\":{\"status\":\"unavailable\"},\"coming_soon\":{\"status\":\"empty\"}}}",
+      "expect": [
+        "unavailable_as_zero"
+      ],
+      "note": "#3085 P2: Z11 without the comma, so a combined claim-plus-clause read would wrongly pick Coming soon; discriminates the own-noun-first rule"
+    },
+    {
+      "id": "F26",
+      "answer": "As of this week’s sync, Mindy shows 4 open notices.",
+      "evidence": "{}",
+      "expect": [
+        "freshness_date"
+      ],
+      "note": "#3085 Codex P1: the possessive exception covers notice events only (amendment), never a data sync"
+    },
+    {
+      "id": "Z16",
+      "answer": "No contracts are budgeted and are planned for release this year.",
+      "evidence": "{\"horizons\":{\"open_now\":{\"status\":\"unavailable\"},\"coming_soon\":{\"status\":\"empty\"}}}",
+      "expect": [],
+      "note": "#3085 Codex P1: an 'and' that shares the claim's subject ('and are planned') does not end the clause"
+    },
+    {
+      "id": "Z17",
+      "answer": "No contracts are currently planned for release this year.",
+      "evidence": "{\"horizons\":{\"open_now\":{\"status\":\"unavailable\"},\"coming_soon\":{\"status\":\"empty\"}}}",
+      "expect": [],
+      "note": "#3085 Codex P1: an adverb between the auxiliary and 'planned' still reads as Coming soon"
+    },
+    {
+      "id": "F27",
+      "answer": "As of this week’s postings, Mindy shows 4 open notices.",
+      "evidence": "{}",
+      "expect": [
+        "freshness_date"
+      ],
+      "note": "#3085 Codex round 2: 'this week's postings' dates an aggregate of the data; only a single notice event (amendment, deadline) is exempt"
+    },
+    {
+      "id": "Z18",
+      "answer": "No contracts have been planned for release this year.",
+      "evidence": "{\"horizons\":{\"open_now\":{\"status\":\"unavailable\"},\"coming_soon\":{\"status\":\"empty\"}}}",
+      "expect": [],
+      "note": "#3085 Codex round 2: 'have been planned' reads as Coming soon"
+    },
+    {
+      "id": "Z19",
+      "answer": "No contracts match your planned contract compliance services.",
+      "evidence": "{\"horizons\":{\"open_now\":{\"status\":\"unavailable\"},\"coming_soon\":{\"status\":\"empty\"}}}",
+      "expect": [
+        "unavailable_as_zero"
+      ],
+      "note": "#3085 Codex round 2: an attributive 'planned <noun>' describes the customer, never Coming soon evidence"
+    }
+  ]
+}

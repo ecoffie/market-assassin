@@ -1,5 +1,5 @@
 /**
- * GET /api/checkout/pro-credits?addon=<entry|mid|growth>&billing=<monthly|annual>
+ * POST /api/checkout/pro-credits  (form body or query: addon=<entry|mid|growth>&billing=<monthly|annual>)
  *
  * ONE Stripe checkout for "Pro + extra monthly credits" (owner, 2026-11-23: the Pro card shows
  * $548, so the checkout must show Pro + the add-on together, not Pro alone).
@@ -9,11 +9,15 @@
  * "14 days free, then $548.00 per month". Card required (as the trial links), promotion codes
  * allowed (as the trial links).
  *
+ * POST-only for session creation: GET redirects to /pricing without creating a Stripe session so
+ * crawlers, link-preview bots and prefetchers cannot mint abandoned Checkout Sessions.
+ *
  * What the rest of billing does with that subscription is covered in subscription-items.ts:
  *   - Pro access: checkout.session.completed with metadata.tier (the same tiers the webhook maps).
  *   - Pro's monthly credits: the Pro line, found by amount (app-tier-subscription.ts).
  *   - The add-on's credits: the add-on line, by price id, only once it is PAID — a $0 trial line
- *     grants nothing (stripe-subscription.ts), so they start when the trial converts.
+ *     grants nothing (stripe-subscription.ts), so they start when the trial converts (or on an
+ *     early "Upgrade now" non-proration subscription_update invoice).
  *
  * Fails SAFE: an unknown add-on, a Stripe error or an unresolved Pro price sends the visitor to
  * the plain Pro trial link they would have used before, never to an error page.
@@ -22,14 +26,16 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getStripe } from '@/lib/stripe';
 import { addonById } from '@/lib/billing/pro-credit-addons';
 import { MINDY_APP_PRODUCT } from '@/lib/billing/app-subscription-end';
-import { PRO_TRIAL_ANNUAL, PRO_TRIAL_MONTHLY } from '@/components/public-site/pricing/app-plan-links';
+import {
+  PRO_ANNUAL_USD, PRO_MONTHLY_USD, PRO_TRIAL_ANNUAL, PRO_TRIAL_MONTHLY,
+} from '@/components/public-site/pricing/app-plan-links';
 
 export const dynamic = 'force-dynamic';
 
 const SITE = process.env.NEXT_PUBLIC_SITE_URL || 'https://getmindy.ai';
 const TRIAL_DAYS = 14;
-/** Pro list prices in cents: the Pro price is the Mindy app product's recurring price at this amount. */
-const PRO_CENTS = { month: 14900, year: 149000 } as const;
+/** Derived from app-plan-links.ts so a Pro reprice cannot silently drift out of sync. */
+const PRO_CENTS = { month: PRO_MONTHLY_USD * 100, year: PRO_ANNUAL_USD * 100 } as const;
 
 type Interval = keyof typeof PRO_CENTS;
 const priceCache = new Map<Interval, string>();
@@ -51,11 +57,29 @@ async function proPriceId(interval: Interval): Promise<string | null> {
   return match[0].id;
 }
 
-export async function GET(req: NextRequest) {
-  const annual = req.nextUrl.searchParams.get('billing') === 'annual';
+/** GET never creates a Stripe Checkout Session (prevents crawler/link-preview session spam). */
+export async function GET() {
+  return NextResponse.redirect(`${SITE}/pricing`, 303);
+}
+
+export async function POST(req: NextRequest) {
+  let addonParam = req.nextUrl.searchParams.get('addon');
+  let billingParam = req.nextUrl.searchParams.get('billing');
+  const ct = (req.headers.get('content-type') || '').toLowerCase();
+  if (ct.includes('application/x-www-form-urlencoded') || ct.includes('multipart/form-data')) {
+    try {
+      const form = await req.formData();
+      const formAddon = form.get('addon');
+      const formBilling = form.get('billing');
+      if (typeof formAddon === 'string' && formAddon) addonParam = formAddon;
+      if (typeof formBilling === 'string' && formBilling) billingParam = formBilling;
+    } catch { /* fall back to query params */ }
+  }
+
+  const annual = billingParam === 'annual';
   const interval: Interval = annual ? 'year' : 'month';
   const fallback = annual ? PRO_TRIAL_ANNUAL : PRO_TRIAL_MONTHLY;
-  const addon = addonById(req.nextUrl.searchParams.get('addon'));
+  const addon = addonById(addonParam);
   if (!addon) return NextResponse.redirect(fallback, 303);
 
   try {
