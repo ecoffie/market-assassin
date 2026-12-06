@@ -11016,7 +11016,10 @@ const SEARCH_PANEL_JS = `<script>(function(){
       if(!list.length){ box.innerHTML=''; maybeHint(); return; }
       var h='<div class="zsp-sep"></div><div class="zsp-h">Saved searches</div>';
       // A search with no confirmed count (badge call failed, or the search is missing from it) is UNKNOWN too, never 0.
-      list.slice(0,6).forEach(function(s,i){ var n=Object.prototype.hasOwnProperty.call(counts,s.id)?counts[s.id]:null;
+      // The badge route evaluates OPEN-mode searches only, so a recompete/forecast-mode search is never counted:
+      // it draws nothing (a "?" there would be permanent and false).
+      list.slice(0,6).forEach(function(s,i){ var isOpen=!s.mode||s.mode==='open';
+        var n=!isOpen?0:(Object.prototype.hasOwnProperty.call(counts,s.id)?counts[s.id]:null);
         var bdg=n===null?'<b class="badge unk" title="Couldn&#39;t check this search for new matches">?</b>'
           :(n>0?('<b class="badge" title="'+n+' new match'+(n===1?'':'es')+'">'+(n>99?'99+':n)+'</b>'):'');
         h+='<button class="zsp-row" data-act="saved" data-idx="'+i+'">'+ICON.star+'<span class="nm">'+esc(s.name||'Saved search')+'</span>'+bdg+'</button>'; });
