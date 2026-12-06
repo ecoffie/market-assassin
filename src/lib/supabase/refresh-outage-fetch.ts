@@ -133,7 +133,8 @@ export function withRefreshOutageGuard(
           }
         }
       }
-      throw new SupabaseRefreshUnavailableError(res.status, retryAfterMs);
+      if (retryAfterMs !== undefined) throw new SupabaseRefreshUnavailableError(res.status, retryAfterMs);
+      throw new SupabaseRefreshUnavailableError(res.status);
     }
     // Only clear a Retry-After deadline if this request was issued AFTER the 429 that set it,
     // using a monotonic sequence number so same-millisecond requests cannot erase a newer cooldown (#3082).
