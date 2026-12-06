@@ -1,3 +1,4 @@
+import { TEAM_SEAT_CREDITS_PER_USER } from '@/lib/billing/team-seat-plans';
 /**
  * The FAQ shown on the unified pricing surface (/pricing and /mcp/pricing).
  * /pricing mirrors it into FAQPage JSON-LD, so the visible copy and the schema stay one list.
@@ -49,6 +50,16 @@ export function pricingFaqs(c: { signupCredits: number; proCredits: number; team
   ];
 }
 
+/**
+ * Scope answer for prospects who work state and local (prospect demo 2026-12-02: the site never said).
+ * Every source named here is a federal source Mindy reads (docs/DATA-SOURCES-REGISTRY.md). Mindy has no
+ * state, county or city bid source, so the answer says so plainly. Update this if one is ever added.
+ */
+export const COVERAGE_FAQ: { q: string; a: string } = {
+  q: 'Does Mindy cover state and local contracts?',
+  a: "Not today. Mindy covers federal work: open notices on SAM.gov, agency forecasts, federal contracts that are ending and may be bid again (from USASpending award data), and federal grants on Grants.gov. Bids posted by states, counties and cities are not included.",
+};
+
 /** The /mcp/pricing FAQ — credit plans only (no app trial or app prices). */
 export function mcpPricingFaqs(c: { signupCredits: number; proCredits: number; teamCredits: number }): { q: string; a: string }[] {
   const n = (x: number) => x.toLocaleString('en-US');
@@ -61,6 +72,7 @@ export function mcpPricingFaqs(c: { signupCredits: number; proCredits: number; t
       q: 'Which AI tools does it work with?',
       a: "Claude, ChatGPT, Cursor and any agent that supports MCP. You connect by signing in through your browser — no API key to copy.",
     },
+    COVERAGE_FAQ,
     {
       q: 'How do credits work?',
       a: "Each tool call costs a set number of credits. You're charged when Mindy does the research — even a search that honestly finds nothing. You're not charged for refused requests, failures on our side, or calls stopped before they run.",
@@ -94,19 +106,19 @@ export function appPricingFaqs(c: { proCredits: number; teamCredits: number }): 
   return [
     {
       q: 'How does the 14-day free trial work?',
-      a: "Pick Pro or Team and add a card. You get full access for 14 days and pay nothing. Mindy emails you 3 days before the trial ends. Cancel before then and you're never charged.",
+      a: "Pick Pro, or Team on monthly billing, and add a card. You get full access for 14 days and pay nothing. Mindy emails you 3 days before the trial ends. Cancel before then and you're never charged. Yearly Team plans start right away, with no trial.",
     },
     {
       q: 'Can I switch plans later?',
-      a: 'Yes, anytime. Move from Pro to Team when your second BD person joins. Changes take effect immediately and we pro-rate the difference.',
+      a: 'Yes, anytime. Move from Pro to Team when a second person on your team needs Mindy, and add seats (up to 5) as the team grows. Changes take effect immediately and we pro-rate the difference.',
     },
     {
       q: 'What are credits?',
-      a: `Credits pay for Mindy's research tools when you use them inside Claude, ChatGPT or Cursor. The Mindy app itself is included in your plan. Pro includes ${n(c.proCredits)} a month and Team includes ${n(c.teamCredits)} a month for the team. Need more? Add a top-up or a credit plan anytime.`,
+      a: `Credits pay for Mindy's research tools when you use them inside Claude, ChatGPT or Cursor. The Mindy app itself is included in your plan. Pro includes ${n(c.proCredits)} a month. Team includes ${n(TEAM_SEAT_CREDITS_PER_USER)} a month per user, shared by the team: ${n(2 * TEAM_SEAT_CREDITS_PER_USER)} for 2 users up to ${n(5 * TEAM_SEAT_CREDITS_PER_USER)} for 5. Need more? Add a top-up or a credit plan anytime.`,
     },
     {
       q: 'How much do I save with annual billing?',
-      a: 'Pro is $1,490 a year instead of $1,788 (17% off). Team is $4,027 a year instead of $5,988 (33% off).',
+      a: 'Pro is $1,490 a year instead of $1,788 (17% off). Team is discounted when billed yearly too: choose Annual on the Team card to see the yearly price for your team size.',
     },
     {
       q: 'What is your refund policy?',
@@ -116,5 +128,6 @@ export function appPricingFaqs(c: { proCredits: number; teamCredits: number }): 
       q: 'How do you compare to GovWin or Bloomberg Government?',
       a: "Same public federal data — SAM.gov, USASpending, agency forecasts — matched to your business every day. We skip the enterprise sales process, which is why Pro is $149/mo instead of $15,000+/yr.",
     },
+    COVERAGE_FAQ,
   ];
 }

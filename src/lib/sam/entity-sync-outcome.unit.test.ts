@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import {
   SAM_ENTITY_JOB,
   entityPullStampsDecisionMakers,
+  dedupeEntityRowsByUei,
+  entitySliceCheckpoint,
   entitySyncOutcome,
 } from './entity-sync-outcome';
 
@@ -49,5 +51,50 @@ describe('incremental SAM entity sync', () => {
     expect(sql).not.toMatch(/\bDELETE\s+FROM\b/i);
     expect(sql).not.toMatch(/\bTRUNCATE\b/i);
     expect(sql).not.toMatch(/enabled\s*=\s*true/i);
+  });
+});
+
+describe('a SAM page that lists one UEI twice still lands', () => {
+  // Production 2026-11-30 01:04 UTC: every slice upsert failed with
+  // "ON CONFLICT DO UPDATE command cannot affect row a second time" and
+  // sam_entities.synced_at stayed at 2026-11-27 while the checkpoints looked clean.
+  it('keeps one row per UEI, the later one winning', () => {
+    const rows = dedupeEntityRowsByUei([
+      { uei: 'AAA111', legal_business_name: 'Old' },
+      { uei: 'BBB222', legal_business_name: 'Other' },
+      { uei: 'AAA111', legal_business_name: 'New' },
+      { uei: null, legal_business_name: 'No UEI' },
+    ]);
+    expect(rows.map((r) => r.uei)).toEqual(['AAA111', 'BBB222']);
+    expect(rows.find((r) => r.uei === 'AAA111')?.legal_business_name).toBe('New');
+  });
+
+  it('the route dedupes before the upsert', () => {
+    expect(ROUTE).toMatch(/const rows = dedupeEntityRowsByUei\(result\.entities/);
+  });
+});
+
+describe('a failed slice write is not a clean checkpoint', () => {
+  it('keeps the error and the last page that landed', () => {
+    expect(entitySliceCheckpoint({ done: false, nextPage: 60, sliceError: 'entities 518210 p61: boom' })).toEqual({
+      last_page: 60,
+      status: 'error',
+      last_error: 'entities 518210 p61: boom',
+    });
+  });
+
+  it('a clean slice still advances or completes', () => {
+    expect(entitySliceCheckpoint({ done: false, nextPage: 65, sliceError: null })).toEqual({
+      last_page: 65, status: 'in_progress', last_error: null,
+    });
+    expect(entitySliceCheckpoint({ done: true, nextPage: 65, sliceError: null })).toEqual({
+      last_page: 0, status: 'complete', last_error: null,
+    });
+  });
+
+  it('the route no longer clears last_error after a failed upsert', () => {
+    expect(ROUTE).toContain('entitySliceCheckpoint({ done, nextPage: page - 1, sliceError })');
+    const cp = ROUTE.slice(ROUTE.indexOf('entitySliceCheckpoint({ done'));
+    expect(cp.slice(0, 300)).not.toContain('last_error: null');
   });
 });

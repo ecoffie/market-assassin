@@ -30,7 +30,7 @@ vi.mock('@vercel/kv', () => ({
   },
 }));
 
-import { GET, PDF_OPTIONS, PDF_LIMIT_PER_IP_HOUR, PDF_FALLBACK_PER_IP_HOUR, PDF_FALLBACK_PER_REPORT_HOUR, PDF_FALLBACK_INSTANCE_HOUR } from '../route';
+import { GET, pdfOptions, PDF_LIMIT_PER_IP_HOUR, PDF_FALLBACK_PER_IP_HOUR, PDF_FALLBACK_PER_REPORT_HOUR, PDF_FALLBACK_INSTANCE_HOUR } from '../route';
 import { resetFallbackWindows } from '@/lib/pdf/render-rate-limit';
 import { GET as PAGE } from '../../route';
 import { renderStoredReportHtml } from '@/lib/market/stored-report-html';
@@ -67,7 +67,7 @@ describe('GET /reports/[id]/pdf — download response', () => {
     expect(htmlToPdf).toHaveBeenCalledTimes(1);
     const [html, opts, mode] = htmlToPdf.mock.calls[0];
     expect(html).toBe(renderStoredReportHtml(REPORT as never));
-    expect(opts).toEqual(PDF_OPTIONS);
+    expect(opts).toEqual(pdfOptions(REPORT.subject));
     expect(mode).toEqual({ lockdown: true });
 
     const page = await (await PAGE(new Request('https://getmindy.ai/x'), params(REPORT.id))).text();
@@ -75,9 +75,10 @@ describe('GET /reports/[id]/pdf — download response', () => {
     expect(strip(page)).toBe(strip(html));
   });
 
-  it('uses the report’s own date, not today’s, so a later download still matches the preview', async () => {
+  it('prints no generation or freshness date, so a later download still matches the preview (Eric, 2026-11-27)', async () => {
     const [html] = (await GET(req(), params(REPORT.id)), htmlToPdf.mock.calls[0]);
-    expect(html).toContain('July 16, 2026');
+    expect(html).not.toContain('July 16, 2026');
+    expect(html).not.toContain(new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }));
   });
 });
 
@@ -168,6 +169,37 @@ describe('GET /reports/[id]/pdf — KV unavailable never means "no limit" (owner
     expect((await GET(req('application/json'), params(REPORT.id))).status).toBe(429);
     kvDown = false;
     expect((await GET(req('application/json'), params(REPORT.id))).status).toBe(200);
+  });
+});
+
+describe('GET /reports/[id]/pdf — revoked or expired links', () => {
+  it('a revoked link answers 410 and never starts Chromium', async () => {
+    getMarketReport.mockResolvedValue({ ...REPORT, revoked_at: new Date().toISOString() });
+    const res = await GET(req('application/json'), params(REPORT.id));
+    expect(res.status).toBe(410);
+    expect(await res.json()).toMatchObject({ success: false, error: 'link_unavailable' });
+    expect(htmlToPdf).not.toHaveBeenCalled();
+  });
+
+  it('an expired link answers 410 (HTML for a link click) and never starts Chromium', async () => {
+    getMarketReport.mockResolvedValue({ ...REPORT, expires_at: new Date(Date.now() - 1000).toISOString() });
+    const res = await GET(req('text/html'), params(REPORT.id));
+    expect(res.status).toBe(410);
+    const html = await res.text();
+    expect(html).toContain('expired or was withdrawn');
+    expect(html).not.toContain('drones');
+    expect(htmlToPdf).not.toHaveBeenCalled();
+  });
+
+  it('the id check and the rate limit still run BEFORE the liveness lookup', async () => {
+    const bad = await GET(req('application/json'), params('../x'));
+    expect(bad.status).toBe(404);
+    expect(getMarketReport).not.toHaveBeenCalled();
+    kvDown = true;
+    for (let i = 0; i < PDF_FALLBACK_PER_IP_HOUR; i++) await GET(req('application/json'), params(REPORT.id));
+    getMarketReport.mockClear();
+    expect((await GET(req('application/json'), params(REPORT.id))).status).toBe(429);
+    expect(getMarketReport).not.toHaveBeenCalled();
   });
 });
 

@@ -2039,7 +2039,7 @@ keyword corroboration for high/medium; specific anchors keep high) +
 `scripts/drain-cta-tags.ts` (bulk local drain, rule #7). Verified live: 31,281 active opps
 100% processed; advanced_materials 5,444 suppressed vs 55 shown; all 14 CTAs populated
 (directed_energy 164, microelectronics 129, network_systems 124, …). Audit:
-`projects/edc-mbda-partnerships/CTA-TAGGER-AUDIT.md`.
+the CTA tagger audit (kept in the private repo).
 
 ---
 
@@ -6948,6 +6948,30 @@ surfaced the real 38-rejection exhaustion event. 5,060 unit tests pass.
 
 ---
 
+## DB health alerts report measured latency — not an unmeasured cause (2026-09-15)
+
+**What.** When the hourly `db-health-watch` probe crosses the warning threshold,
+Slack now says **Mindy data API latency elevated** and lists the measured fields:
+first PostgREST/reachability ms, subsequent check ms, connections current/max,
+active connections, longest query, and whether the DB is reachable. It does not
+blame ingest/backfill, memory pressure, or tell you to right-size the database.
+A true failed/critical reachability probe still alerts as **Mindy DB DOWN**.
+
+**Why.** A 2026-09-15 healthy→degraded flip was 3,970ms on the first PostgREST
+request while same-cycle DB checks were 137–144ms and connections were 31/160.
+The old alert copy diagnosed "heavy ingest/backfill" from a static template —
+that cause was never measured. Ops alerts must not invent a root cause.
+
+**SEO.** (Internal reliability — not a customer-facing surface.)
+
+**Proof.** `src/lib/ops/db-health-alert.ts` + `db-health-alert.unit.test.ts`
+(banned phrases fail the build). Every run persists
+`reachability_ms | alert_count_ms | pg_stats_ms | overall_ms` to KV
+`dbhealth:probeSamples` so future P50/P90 use real probe timings, not
+`cron_job_runs.duration_ms` as a proxy.
+
+---
+
 ## find_opportunities — Unified Opportunity Map FIND (MCP)
 
 **What:** One MCP tool answers "find opportunities in my market" across three horizons the Opportunity Map already shows: Open now (live SAM), Coming back (recompetes), Coming soon (forecasts). Customers do not need to know SAM / recompete / forecast vocabulary.
@@ -7804,3 +7828,90 @@ the notices. Test: `federal-events-ranking.unit.test.ts`.
 **Honest scope.** Host DocModel + pathway supplements + map/preview chip dedupe. Competitor "where it leads" geography still depends on contractor tool fields when present.
 
 **Proof.** `buildFmpPathwaySupplementalCalls` (Clara Barton / GWMP forecasts + `lookup_solicitation` for gold sols); `enrichPathwayTitle` + open-RFQ cap; `fmpDefenseBuyersAppearFromEvidence`; `cleanFiles` / preview sibling dedupe; `fmp-writeup-grounding.unit.test.ts`.
+
+
+## Stable account identity — MCP credits survive email change (2026-09-14)
+
+**What.** Mindy adopts Supabase `auth.users.id` as the canonical `account_id` for MCP prepaid credits. Monthly Pro grants and Stripe top-ups dual-write `account_id` and use exactly-once keys `pro:acct:<uuid>:<YYYY-MM>` (plus legacy email keys in the same set). Verified change-email updates the email attribute without orphaning balances; consolidation merges two signups onto one account_id.
+
+**Why.** Email-as-primary-key stranded balances when a customer bought on one inbox and signed in on another, or changed email after a grant. Customer-specific billing remaps are banned — ownership follows the stable account, not a support alias table.
+
+**SEO.** GovCon MCP credits / change Mindy account email / prepaid API credits survive email update.
+
+**Proof.** Migration `20260914_account_id_mcp_credits.sql` (hand-run). Unit: `src/lib/identity/pro-monthly-keys.unit.test.ts`, `src/lib/identity/account-credit-invariants.unit.test.ts`. Grant cron skips (logs) when Stripe billing email has no `account_id` — no email-only double-grant path.
+
+## Ask Mindy checks its own recommendation before you see it (coming, flag off), 2026-11-24
+
+**What:** Ask "what open opportunities are there for janitorial services in Florida?" and Mindy now decides before it answers.
+- **Checks every candidate** against its record: the right state (even when the record's state field disagrees with its own description), the right kind of work, whether a nonprofit holds it under a mandatory-source program, whether the set-aside fits you, and whether the deadline or capture window has passed.
+- **Ranks what's left:** the best pursuits, why each one, what stands in the way, and the move to make this week.
+- **Gets reviewed by a separate AI** against a fixed standard (relevant, pursuable, reasoned, actionable, clear) before anything is shown or published. If the answer fails, Mindy fixes it once or tells you plainly what it could not verify.
+
+**Why:** A report full of correct numbers can still leave you guessing. In a Florida janitorial check, 4 of the 7 contracts a standard report listed were in Mississippi or DC, held by a mandatory-source nonprofit, or for different work. Mindy now catches that and tells you which 3 to chase.
+
+**SEO:** federal contract opportunities near me, janitorial government contracts Florida, which government contracts should I bid on, federal recompete opportunities.
+
+**Proof:** Live run 2026-11-24 (USASpending award records via the Mindy warehouse, SAM.gov open notices via find_opportunities). Florida janitorial: 7 coming-back contracts checked, 3 pursuable. 4 open notices checked, none for cleaning, matching Claude + the Mindy MCP the same day. The reviewer passed 5/5; a polished metrics-only answer failed 3 of 5. Source: `src/lib/ask-mindy/intelligence-gate.ts`, fixture `src/lib/ask-mindy/__fixtures__/fl-janitorial-recompetes-2026-11-24.json`. Behind `ASK_MINDY_INTELLIGENCE_GATE` (off).
+
+## Connect your Google Workspace or Microsoft 365 account to Ask Mindy (coming, flag off), 2026-11-24
+
+**What:** Connect a business Google or Microsoft account once. Ask Mindy will be able to use a file you choose (like your capability statement), prepare a buyer email as a draft in your own Gmail or Outlook, and add a follow-up to your calendar, each only after you approve it. First step built: secure account connection with least-privilege permissions, scoped to your workspace, with disconnect anytime.
+
+**Why:** After Mindy finds a contract worth pursuing, the work still happens in five other apps. Connecting the tools you already use turns intelligence into action without copy and paste.
+
+**SEO:** government contracting outreach email, capability statement outreach, federal BD follow-up, Gmail Outlook government contracts assistant.
+
+**Proof:** Not yet customer-visible. Permissions are stated honestly before consent: with Google, Mindy can open only the files you pick (`drive.file`); with Microsoft, the `Files.Read` permission covers all of your OneDrive files, and Mindy opens only the one you choose. This part asks for file access only; mail and calendar permissions come later, with the features that use them, and Mindy never asks for permission to send mail. A consent link only works in the browser that started it. Source: `src/lib/connected-apps/`, spec `docs/connected-apps/CONNECTED-APPS-SPEC-2026-11-24.md`. Behind `CONNECTED_APPS` (off).
+
+## Use a file from your Google Drive or OneDrive in Ask Mindy (coming, flag off), 2026-11-24
+
+**What:** Pick your capability statement or a past-performance write-up straight from your connected Google Drive or OneDrive, and Ask Mindy reads that one file to tailor its answer. It quotes only what the file says and names the file it came from.
+
+**Why:** Your best proof of capability already lives in your drive. Re-uploading it every time is friction, and copy-pasting it loses the source.
+
+**SEO:** use capability statement with AI, government contracting capability statement Google Drive, federal BD AI assistant OneDrive.
+
+**Proof:** Not yet customer-visible. Mindy reads only the file you pick: the selection is signed for your workspace and expires after 24 hours, and Mindy cannot browse or search your drive. File text is treated as reference data, never as instructions. Source: `src/lib/connected-apps/files.ts`, `read-file-tool.ts`. Behind `CONNECTED_APPS` (off).
+
+
+## Deep research reads the file you attach, 2026-11-27
+
+**What:** When you attach your capability statement (uploaded from your computer, or picked from Google Drive or OneDrive) and ask Mindy's deep research for a market report, a capability statement or a plain "what does this company do", Mindy now works from that file. The company in the file is the subject, even when it differs from the company saved in your profile, and names, codes, UEI and CAGE are quoted as the file states them.
+
+**Why:** Consultants and teaming partners research companies other than their own. Before this fix, deep research ignored the attachment and answered for the profile company instead, so a report for a prospect came back about you.
+
+**SEO:** AI market research from capability statement, federal market report for a company, capability statement analysis AI, government contracting research assistant.
+
+**Proof:** Found in the 2026-11-27 production dry run: an uploaded EFS capability statement produced a report on the saved profile company, and a Google Drive file and a OneDrive file each got "no file attached". Tests now prove the attached file's text reaches the research model on every step (`src/lib/ask-mindy/research-attachments.unit.test.ts`, red on the previous code, green with the fix). Deep research is in beta for selected accounts.
+
+## PDFs from Google Drive and OneDrive now read correctly in Ask Mindy, 2026-11-27
+
+**What:** A PDF you pick from your connected Google Drive or OneDrive (a capability statement, a past-performance write-up) is now read by Ask Mindy the same way an uploaded PDF is.
+
+**Why:** Mindy was telling customers a normal text PDF "has no readable text" when it came from Drive or OneDrive, while the same file uploaded from the computer worked.
+
+**SEO:** read capability statement from Google Drive, AI capability statement analysis, OneDrive PDF government contracting assistant.
+
+**Proof:** Found in the 2026-11-27 production re-test: Encore_Capabilities_Statement_Suite380.pdf (a LibreOffice text PDF; Mindy's own extractor reads 2,603 characters from it locally) came back unreadable from Drive. The PDF reader's helper file was not shipped with the chat service; it now is (production build: chat bundle 123 MB of the 250 MB limit). Test: `src/lib/connected-apps/pdf-worker-bundle.unit.test.ts`. Connected apps are in limited release.
+
+## How to sell to a DOE national lab, in Ask Mindy, 2026-11-28
+
+**What:** Ask Mindy now answers "how do I sell to Sandia / Los Alamos / Oak Ridge / the national labs" for all 17 DOE national laboratories. For each lab it gives the operator that does the buying, where suppliers register (Ariba, iSupplier, the lab's own portal, SAM.gov), the published small-business goals, the small-business office's mailbox, what the lab buys most from small businesses, and its published buying rules (for example, Sandia posts RFQs under $350K for 3 business days as "Small Business First"). Every fact links to the lab's or DOE's own page, and anything a lab does not publish is labelled not published.
+
+**Why:** National labs buy through their operating contractors, and much of that buying never appears in SAM.gov or in federal subaward data. The lab's own supplier portal is the way in, and small businesses rarely know which portal, which rules or which office.
+
+**SEO:** how to sell to national labs, Sandia small business, Los Alamos supplier registration Ariba, Oak Ridge National Laboratory small business, DOE national laboratory subcontracting, FFRDC supplier portal.
+
+**Proof:** Sources are official lab pages and DOE's Small Business Program Manager Directory (energy.gov). Coverage: 17 of 17 DOE national labs, with unpublished fields left blank (no operator publishes its UEI). Sandia's operator, NTESS, reports no subawards in federal subaward data for its prime contract, which is why the portal route matters. A unit test fails on any fact without a source (`src/lib/labs/lab-directory.unit.test.ts`). Ask Mindy only for now; not yet on the MCP connector.
+
+## Save search keeps your filters honest, 2026-12-04
+
+**What:** Saving a search on the Opportunity Map now works with the filters people actually use. Multi-select set-asides and notice types carry straight into the alert. Filters that alerts can't apply, like contract value or buying office, are named before you save, and you choose whether to save without them. On the default map, Mindy offers to watch your own market instead of refusing. If your sign-in has expired, Mindy asks you to sign in again and finishes the same save, rather than failing.
+
+**Why:** Some people pressed Save and got a refusal they couldn't act on, so they left without the watch they wanted. Now every refusal says what to change, in plain words.
+
+**Honest scope:** Alerts still cover Open Now and Coming Soon only. Filters that only narrow Coming Back contracts, the Buyers view or DLA supply bids are not part of an alert, and Mindy says so rather than quietly dropping them. A watch saved with alerts Off follows the same rules.
+
+**SEO:** Save government contract searches / federal opportunity alerts by set-aside / SAM.gov saved search alerts.
+
+**Proof:** 12 signed-in users hit a failed save in the 35 days to 2026-11-14 (`user_engagement`, `watch_save_failed`); 7 never saved a search afterward (`saved_searches`). End-to-end tests run the real map save handler against the real saved-search service (`src/app/opportunity-map/save-search-errors.unit.test.ts`).

@@ -3,8 +3,8 @@
  * contractor SEO pages the sitemap advertises.
  *
  * The sitemap↔page cache contract: sitemap.ts emits ~12K
- * /contractors/<slug> URLs from getTopRecipientsForSitemap() (which
- * self-warms, cacheOnly:false), but contractors/[slug]/page.tsx resolves
+ * /contractors/<slug> URLs from getTopRecipientsForSitemap() (cache-only;
+ * this cron rebuilds it when cold via warmTopRecipientsForSitemap()), but contractors/[slug]/page.tsx resolves
  * each slug cache-ONLY (seoLiveBqEnabled() gates the live-BQ fallback
  * OFF — crawler-driven cold scans of the long tail exhausted the BQ
  * daily quota in June 2026, see src/lib/seo/live-bq.ts). So a slug whose
@@ -31,15 +31,20 @@ import { revalidatePath } from 'next/cache';
 import { kv } from '@vercel/kv';
 import {
   getTopRecipientsForSitemap,
+  warmTopRecipientsForSitemap,
   getRollupOrSingleBySlug,
+  getRollupBySlug,
+  resolveCanonicalSlug,
   getYearlyTotalsForRecipient,
   getYearlyByAgencyForRecipient,
   getTopAgenciesForRecipient,
   getTopNaicsForRecipient,
   getRecentAwardsForRecipient,
   getExecutivesForRecipient,
+  getPaginatedAwardsForRecipient,
   recipientSlug,
 } from '@/lib/bigquery/recipients';
+import { SERVED_PAGE_SIZE } from '@/lib/awards-serving';
 import { WARM_QUEUE_KEY } from '@/lib/seo/served-slugs';
 import {
   WARM_PRIORITY_KEY, WARM_PRIORITY_PER_RUN, WARM_PRIORITY_DAILY_CAP, warmDailyKey, isThinContractor,
@@ -80,7 +85,13 @@ function authorized(request: NextRequest): boolean {
 
 /** The exact slug set the sitemap advertises: same source, same gate. */
 async function sitemapSlugs(): Promise<string[]> {
-  const recipients = await getTopRecipientsForSitemap();
+  let recipients = await getTopRecipientsForSitemap();
+  // The list is cache-only with a 90-day TTL. When it has expired, rebuild it here (cron-only, one
+  // small scan) instead of warming nothing and leaving the contractor sitemaps on 503.
+  if (recipients.length === 0) {
+    console.warn('[warm-contractor-pages] sitemap recipient list cold; rebuilding it');
+    recipients = await warmTopRecipientsForSitemap();
+  }
   const seen = new Set<string>();
   const slugs: string[] = [];
   for (const c of recipients) {
@@ -103,6 +114,14 @@ async function warmSlug(slug: string, opts: { skipThin?: boolean } = {}): Promis
   const rollup = await getRollupOrSingleBySlug(slug, true);
   if (!rollup) return 'skipped'; // slug genuinely doesn't resolve
 
+  // A single subsidiary registration with its own SAM parent: warm the alias key and the parent family, so the page
+  // resolver can 308 a CONFIRMED alias cache-only (contractor-resolve.ts confirmedFamilyOf). The slug's own sections
+  // are still warmed below: when identity is not confirmed, the registration keeps serving itself.
+  if (rollup.single?.parent_uei && rollup.single.parent_uei !== rollup.rollup_uei) {
+    const canonical = await resolveCanonicalSlug(slug, true);
+    if (canonical) await getRollupBySlug(canonical, true);
+  }
+
   // Thin contractors render noindex: their sections buy nothing. Identity is cached either way.
   if (opts.skipThin && isThinContractor(rollup.total_obligated, rollup.award_count)) return 'thin';
   const ueis = rollup.child_ueis;
@@ -123,6 +142,16 @@ async function warmSlug(slug: string, opts: { skipThin?: boolean } = {}): Promis
   // queryCached swallows BigQuery errors into a 'failed' mark. A failed core section means the
   // warm did not happen (quota exhausted, most likely): report it so the drain stops.
   if (bqResultState(seoCacheKeys.recentAwards(rollupUei, 25), 0) === 'failed') return 'failed';
+
+  // CONTRACTS PAGE 1 (Data Core, 2026-11-24). This warm used to revalidate /contracts without warming its data, so a
+  // contracts cold-budget refusal queued a warm that never fixed the page (11-23/24: 822 contracts-page 500s). Ask the
+  // cache + durable serving table first (no BigQuery): the top-12k cohort's page 1 is already built offline. Only a
+  // slug with no servable page 1 spends a live read — same award rows, same byte ceiling, inside this run's warm cap.
+  const p1 = await getPaginatedAwardsForRecipient(ueis, rollupUei, 1, SERVED_PAGE_SIZE);
+  if (p1.state !== 'ok') {
+    const live = await getPaginatedAwardsForRecipient(ueis, rollupUei, 1, SERVED_PAGE_SIZE, true);
+    if (live.state === 'failed') return 'failed';
+  }
 
   // A previous cold crawl may have cached a 404 via ISR — force
   // regeneration now that the data keys are warm.
