@@ -54,6 +54,8 @@ describe('deliverable requests (Agent 4 S3: "offer, then nothing")', () => {
       'Write a 30-day plan and compare it with our old 90-day plan',
       'Write a 30-day plan and tell me whether to replace the old plan with a 90-day plan',
       'Do not write a 90-day plan. Write a 30-day plan instead.',
+      'Replace the 90-day plan with a 30-day version',
+      'Write a 90-day plan with a 14 day turnaround on every task',
     ]) {
       expect(detectDeliverableRequest(t), t).toMatchObject({ dayPlan: null });
       expect(deliverableNote(t, '2030-11-17'), t).not.toMatch(/It is a \d+-day plan/);

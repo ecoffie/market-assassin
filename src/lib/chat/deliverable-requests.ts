@@ -71,7 +71,10 @@ export function detectDeliverableRequest(text: string): DeliverableRequest | nul
   // write a 90-day plan. Write a 30-day plan instead", "replace the 90-day plan with a 7-day one") no dates are
   // prescribed and the model writes the plan from the customer's own words. Picking one by position or grammar was
   // wrong in a new phrasing every review round (Codex pre-checks on #2114); no dates is never a wrong number.
+  // ANY "N-day" mention counts toward "several" ("…with a 30-day version" / "…a 14-day turnaround"), not only
+  // ones followed by a plan noun, so a second duration in any wording disables the dates.
   const durations = new Set([...t.matchAll(ANY_DURATION)].map((m) => Number(m[1])));
+  for (const m of t.matchAll(/\b(\d{1,3})[\s-]?days?\b/gi)) durations.add(Number(m[1]));
   const dayPlan = durations.size === 1 && DAY_OBJECT.test(t) ? [...durations][0] : null;
   const fmObj = t.match(FORMAT_OBJECT);
   const fmOut = t.match(FORMAT);
