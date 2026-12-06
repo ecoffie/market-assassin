@@ -197,6 +197,25 @@ describe('near-term contracts are counted, not listed first (reported: renewals 
     expect((await run({ count: 0, degraded: true }))._meta.result_state).toBe('not_reported');
     expect((await run({ count: 0, degraded: false }))._meta.result_state).toBeUndefined(); // derived: none_found
   });
+  it('with AI hints on, an empty default list with near-term matches never tells the host "none matched"', async () => {
+    const prev = process.env.MCP_ENABLE_AI_HINT;
+    process.env.MCP_ENABLE_AI_HINT = 'true';
+    try {
+      for (const count of [5, null]) {
+        queryMock.mockReset();
+        queryMock.mockImplementation(async (o: { monthsWindow?: number }) =>
+          o.monthsWindow === 3
+            ? { contracts: [], total: count ?? 0, count, duplicates_collapsed: 0, degraded: false, window: WINDOW }
+            : { contracts: [], total: 0, count: 0, duplicates_collapsed: 0, degraded: false, window: WINDOW });
+        const r = await expiringContracts({ naics: '561110' }, noLookup);
+        const hint = JSON.stringify(r._ai_hint);
+        expect(hint).not.toMatch(/say none matched rather than inventing/);
+        expect(hint).toMatch(/months_min=0/);
+      }
+    } finally {
+      if (prev === undefined) delete process.env.MCP_ENABLE_AI_HINT; else process.env.MCP_ENABLE_AI_HINT = prev;
+    }
+  });
   it('a fractional near-term window (3.5) is a near-term question: no default minimum, no empty window', async () => {
     queryMock.mockReset();
     queryMock.mockResolvedValue({ contracts: [], total: 0, count: 0, duplicates_collapsed: 0, degraded: false, window: WINDOW });

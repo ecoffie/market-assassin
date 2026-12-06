@@ -640,6 +640,9 @@ export async function expiringContracts(
           + 'vehicles[] are task/delivery orders grouped by parent vehicle — orders are NOT re-competed on their own; ordering_end_date is the vehicle\'s recompete signal, and null means unknown; ordering_period_status=closed means the vehicle already stopped taking orders (its follow-on is not established here). Present them as "work flowing under <vehicle>", a teaming/sub-under lead, never as recompetes. '
           + 'set_aside_type is the ELIGIBILITY GATE and the first thing to surface for a small business: "SB-Total"/"8(a)"/"SDVOSB"/"WOSB"/"HUBZone" mean the large primes are legally barred from bidding, while "Full & Open" means they are not. '
           + 'A small firm asking "what can I win" wants the set-aside rows, not the biggest dollar rows — a $90M Full & Open recompete held by a top-10 prime is not a target, and listing it as one reads as noise.'
+        : nearTermExcluded !== undefined && nearTermExcluded !== 0
+        // Never "none matched" when matches were left out by default (or their count is unknown).
+        ? `Nothing is LISTED, but ${nearTermExcluded === null ? 'an unknown number of' : nearTermExcluded} matching record(s) end within ${NEAR_TERM_DEFAULT_MONTHS} months and are left out by default (_meta.near_term). Say so, and offer months_min=0 to list them; do not say none matched.`
         : 'No grounded contracts; say none matched rather than inventing one.',
       key_caveats: [
         'vehicles[] groups orders by the parent IDV recorded on each order. Holders of a multiple-award vehicle each hold their own IDV number, so sibling IDVs from one solicitation appear as separate vehicles; holders_in_result lists only holders seen in these rows.',
