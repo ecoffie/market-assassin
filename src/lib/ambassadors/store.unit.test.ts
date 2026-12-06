@@ -16,8 +16,21 @@ vi.mock('@vercel/kv', () => ({
     incrby: vi.fn(async (k: string, n: number) => { const cur = mem.get(k) ?? 0; if (!Number.isInteger(Number(cur))) throw new Error('ERR value is not an integer or out of range'); const v = Number(cur) + n; mem.set(k, v); return v; }),
     decrby: vi.fn(async (k: string, n: number) => { const cur = mem.get(k) ?? 0; if (!Number.isInteger(Number(cur))) throw new Error('ERR value is not an integer or out of range'); const v = Number(cur) - n; mem.set(k, v); return v; }),
     expire: vi.fn(async () => 1),
-    // Emulates END_TERM_IF_UNCHANGED_LUA: set ARGV[2] only if the stored row is approved with decided_at = ARGV[1].
-    eval: vi.fn(async (_script: string, keys: string[], args: string[]) => {
+    // Emulates the Lua scripts in store.ts (END_TERM_IF_UNCHANGED_LUA, RECORD_PENDING_REVOKE_LUA, CLEAR_PENDING_REVOKE_LUA).
+    eval: vi.fn(async (script: string, keys: string[], args: string[]) => {
+      if (script.includes('SADD')) {
+        mem.set(keys[0], JSON.parse(args[0]));
+        if (!sets.has(keys[1])) sets.set(keys[1], new Set());
+        sets.get(keys[1])!.add(args[1]);
+        return 1;
+      }
+      if (script.includes('SREM')) {
+        const cur = mem.get(keys[0]) as { selected_decided_at?: string } | undefined;
+        if (cur && cur.selected_decided_at !== args[0]) return 0;
+        mem.delete(keys[0]);
+        sets.get(keys[1])?.delete(args[1]);
+        return 1;
+      }
       const cur = mem.get(keys[0]) as { status?: string; decided_at?: string } | undefined;
       if (!cur || cur.status !== 'approved' || cur.decided_at !== args[0]) return 0;
       mem.set(keys[0], JSON.parse(args[1]));
@@ -229,13 +242,22 @@ describe('twelve-month term', () => {
   });
 
   describe('pending term-revoke WAL markers (Reviewer B on #2084)', () => {
-    it('records, lists, and clears a pending revoke marker', async () => {
+    it('records, lists, and atomically clears a pending revoke marker only for its own selected_decided_at', async () => {
       await store.recordPendingTermRevoke('Ann@Example.com', '2025-11-15T00:00:00.000Z');
       const list = await store.listPendingTermRevokes();
       expect(list).toHaveLength(1);
       expect(list[0]).toMatchObject({ email: 'ann@example.com', selected_decided_at: '2025-11-15T00:00:00.000Z' });
-      await store.clearPendingTermRevoke('ANN@example.com');
+      // A stale run holding a different selected_decided_at cannot delete or unindex a newer run's marker.
+      expect(await store.clearPendingTermRevoke('ann@example.com', '2024-01-01T00:00:00.000Z')).toBe(false);
+      expect(await store.listPendingTermRevokes()).toHaveLength(1);
+      // The owning run clears both key and index atomically.
+      expect(await store.clearPendingTermRevoke('ANN@example.com', '2025-11-15T00:00:00.000Z')).toBe(true);
       expect(await store.listPendingTermRevokes()).toEqual([]);
+    });
+
+    it('throws (unknown) when an indexed marker is missing or malformed instead of skipping it', async () => {
+      sets.set('ambassador:pending-revokes', new Set(['ann@example.com']));
+      await expect(store.listPendingTermRevokes()).rejects.toThrow(/inconsistent/i);
     });
   });
 });

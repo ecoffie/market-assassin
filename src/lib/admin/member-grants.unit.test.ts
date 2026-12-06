@@ -94,6 +94,10 @@ function fakeClient() {
           return resolve({ data: null, count: db.grants.length, error: null });
         }
         const matched = matchRows();
+        // Match real PostgREST behavior: requesting an offset >= total count on a non-empty result returns PGRST103 (416).
+        if (from > 0 && from >= matched.length) {
+          return resolve({ data: null, count: null, error: { code: 'PGRST103', message: 'Requested range not satisfiable' } });
+        }
         const cap = db.grantPageCap ?? (requestedTo - from + 1);
         const take = Math.min(requestedTo - from + 1, cap);
         const slice = matched.slice(from, from + take);
@@ -315,7 +319,7 @@ describe('liveNonAmbassadorGrants (paginated DB history, Reviewer B on #2084)', 
     await expect(liveNonAmbassadorGrants(EMAIL)).rejects.toThrow(/unknown count/i);
 
     db.grantCountOverride = 10; // DB says 10 rows exist, but only 3 were returned
-    await expect(liveNonAmbassadorGrants(EMAIL)).rejects.toThrow(/incomplete/i);
+    await expect(liveNonAmbassadorGrants(EMAIL)).rejects.toThrow(/incomplete|Requested range not satisfiable/i);
 
     db.grantCountOverride = null;
     db.grantPageCap = 2;

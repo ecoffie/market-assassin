@@ -84,12 +84,25 @@ async function restoreIfReapproved(email: string, selectedDecidedAt: string): Pr
   if (!restore.success) {
     return { status: 'error', error: `${email}: re-approved during the run and the Pro restore FAILED: ${restore.error || restore.message}` };
   }
+  // Re-read after restoring (Codex on #2084): if an admin removed the ambassador while our restore grant was in
+  // flight, undo the restore immediately so a removed ambassador is never left with Pro.
+  let after;
+  try { after = await getAmbassador(email); } catch (err) {
+    return { status: 'error', error: `${email}: restored Pro after renewal, but post-restore read failed: ${(err as Error).message}` };
+  }
+  if (!after || after.status !== 'approved') {
+    const undo = await applyMemberGrant({ targetEmail: email, actorEmail: ACTOR, tier: 'pro', action: 'revoke', sendWelcome: false, note: 'Ambassador removed during renewal recovery' });
+    if (!undo.success) {
+      return { status: 'error', error: `${email}: removed during renewal recovery and undo-revoke FAILED: ${undo.error || undo.message}` };
+    }
+    return { status: 'not_approved', error: null };
+  }
   return { status: 'restored', error: null };
 }
 
-async function clearPendingOrRecordError(email: string, errors: string[]): Promise<void> {
+async function clearPendingOrRecordError(email: string, selectedDecidedAt: string, errors: string[]): Promise<void> {
   try {
-    await clearPendingTermRevoke(email);
+    await clearPendingTermRevoke(email, selectedDecidedAt);
   } catch (err) {
     errors.push(`${email}: pending-revoke clear failed (will retry next tick): ${(err as Error).message}`);
   }
@@ -130,9 +143,9 @@ export async function GET(request: NextRequest) {
       const outcome = await restoreIfReapproved(pending.email, pending.selected_decided_at);
       if (outcome.status === 'restored') {
         restored.push(pending.email);
-        await clearPendingOrRecordError(pending.email, errors);
+        await clearPendingOrRecordError(pending.email, pending.selected_decided_at, errors);
       } else if (outcome.status === 'not_approved') {
-        await clearPendingOrRecordError(pending.email, errors);
+        await clearPendingOrRecordError(pending.email, pending.selected_decided_at, errors);
       } else if (outcome.status === 'error') {
         errors.push(outcome.error);
       }
@@ -187,9 +200,9 @@ export async function GET(request: NextRequest) {
           const outcome = await restoreIfReapproved(row.email, selectedDecidedAt);
           if (outcome.status === 'restored') {
             restored.push(row.email);
-            await clearPendingOrRecordError(row.email, errors);
+            await clearPendingOrRecordError(row.email, selectedDecidedAt, errors);
           } else if (outcome.status === 'not_approved') {
-            await clearPendingOrRecordError(row.email, errors);
+            await clearPendingOrRecordError(row.email, selectedDecidedAt, errors);
           } else if (outcome.status === 'error') {
             errors.push(outcome.error);
           }
@@ -208,9 +221,9 @@ export async function GET(request: NextRequest) {
           const outcome = await restoreIfReapproved(row.email, selectedDecidedAt);
           if (outcome.status === 'restored') {
             restored.push(row.email);
-            await clearPendingOrRecordError(row.email, errors);
+            await clearPendingOrRecordError(row.email, selectedDecidedAt, errors);
           } else if (outcome.status === 'not_approved') {
-            await clearPendingOrRecordError(row.email, errors);
+            await clearPendingOrRecordError(row.email, selectedDecidedAt, errors);
           } else if (outcome.status === 'error') {
             errors.push(outcome.error);
           }
@@ -225,16 +238,16 @@ export async function GET(request: NextRequest) {
             const outcome = await restoreIfReapproved(row.email, selectedDecidedAt);
             if (outcome.status === 'restored') {
               restored.push(row.email);
-              await clearPendingOrRecordError(row.email, errors);
+              await clearPendingOrRecordError(row.email, selectedDecidedAt, errors);
             } else if (outcome.status === 'not_approved') {
-              await clearPendingOrRecordError(row.email, errors);
+              await clearPendingOrRecordError(row.email, selectedDecidedAt, errors);
             } else if (outcome.status === 'error') {
               errors.push(outcome.error);
             }
           }
           continue;
         }
-        if (pendingRecorded) await clearPendingOrRecordError(row.email, errors);
+        if (pendingRecorded) await clearPendingOrRecordError(row.email, selectedDecidedAt, errors);
         ended.push(row.email);
         if (keepsPro) keptPro.push(row.email);
       } catch (err) {
@@ -246,9 +259,9 @@ export async function GET(request: NextRequest) {
           if (outcome.status === 'restored') {
             restored.push(row.email);
             superseded.push(row.email);
-            await clearPendingOrRecordError(row.email, errors);
+            await clearPendingOrRecordError(row.email, selectedDecidedAt, errors);
           } else if (outcome.status === 'not_approved') {
-            await clearPendingOrRecordError(row.email, errors);
+            await clearPendingOrRecordError(row.email, selectedDecidedAt, errors);
           } else if (outcome.status === 'error') {
             errors.push(outcome.error);
           }

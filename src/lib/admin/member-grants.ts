@@ -604,6 +604,11 @@ export async function liveNonAmbassadorGrants(
       allRows.push(raw);
     }
     offset += data.length;
+    // Stop as soon as every counted row has been read so we never issue an out-of-range request
+    // (PostgREST responds HTTP 416 / PGRST103 when `offset >= total` on non-empty tables).
+    if (allRows.length >= expectedCount) {
+      return liveNonAmbassadorGrantsFromLog(allRows);
+    }
   }
 
   throw new Error(`grant log history incomplete (exceeded ${maxPages} pages / ${allRows.length} rows)`);

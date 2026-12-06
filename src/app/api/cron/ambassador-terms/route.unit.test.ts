@@ -21,8 +21,11 @@ vi.mock('@/lib/ambassadors/store', async () => {
       pendingRevokes.set(email, { email, selected_decided_at, started_at: new Date().toISOString() });
     }),
     listPendingTermRevokes: vi.fn(async () => [...pendingRevokes.values()]),
-    clearPendingTermRevoke: vi.fn(async (email: string) => {
+    clearPendingTermRevoke: vi.fn(async (email: string, expectedSelectedDecidedAt: string) => {
+      const cur = pendingRevokes.get(email);
+      if (cur && cur.selected_decided_at !== expectedSelectedDecidedAt) return false;
       pendingRevokes.delete(email);
+      return true;
     }),
   };
 });
@@ -204,10 +207,12 @@ describe('ambassador-terms cron', () => {
 
   it('a re-approval that lands after the revoke fails the compare-and-set and the ambassador grant is restored', async () => {
     rows.push(row('a@x.com', 366));
+    const renewed = { ...rows[0], decided_at: new Date().toISOString() };
     vi.mocked(store.endTermIfUnchanged).mockResolvedValueOnce(null);
     vi.mocked(store.getAmbassador)
       .mockResolvedValueOnce(rows[0] as never) // the re-read before revoking: unchanged
-      .mockResolvedValueOnce({ ...rows[0], decided_at: new Date().toISOString() } as never); // after the lost CAS: renewed
+      .mockResolvedValueOnce(renewed as never) // after the lost CAS: renewed
+      .mockResolvedValueOnce(renewed as never); // post-restore re-read: still approved
     const res = await call();
     expect(res.status).toBe(200);
     expect(vi.mocked(store.setDecision)).not.toHaveBeenCalled();
@@ -239,10 +244,12 @@ describe('ambassador-terms cron', () => {
   // Codex on #2084: a renewal saved during the revoke, then a failed/still-live read-back, used to skip the restore.
   it('a renewal during the revoke is restored even when the read-back fails', async () => {
     rows.push(row('a@x.com', 366));
+    const renewed = { ...rows[0], decided_at: new Date().toISOString() };
     vi.mocked(paidStatus.hasLiveProGrant).mockRejectedValueOnce(new Error('db down'));
     vi.mocked(store.getAmbassador)
       .mockResolvedValueOnce(rows[0] as never)
-      .mockResolvedValueOnce({ ...rows[0], decided_at: new Date().toISOString() } as never);
+      .mockResolvedValueOnce(renewed as never)
+      .mockResolvedValueOnce(renewed as never);
     const res = await call();
     expect(res.status).toBe(500);
     expect(vi.mocked(store.endTermIfUnchanged)).not.toHaveBeenCalled();
@@ -268,11 +275,12 @@ describe('ambassador-terms cron', () => {
   // Reviewer B on #2084 (required item 2): renewal with a throwing CAS, including KV staying unavailable until next tick.
   it('a renewal with a throwing CAS reconciles immediately when KV is readable', async () => {
     rows.push(row('a@x.com', 366));
-    const renewedAt = new Date().toISOString();
+    const renewed = { ...rows[0], decided_at: new Date().toISOString() };
     vi.mocked(store.endTermIfUnchanged).mockRejectedValueOnce(new Error('ambassadors write failed: eval timeout'));
     vi.mocked(store.getAmbassador)
       .mockResolvedValueOnce(rows[0] as never) // pre-revoke re-read: still old term
-      .mockResolvedValueOnce({ ...rows[0], decided_at: renewedAt } as never); // post-throw reconcile: renewed!
+      .mockResolvedValueOnce(renewed as never) // post-throw reconcile: renewed!
+      .mockResolvedValueOnce(renewed as never); // post-restore re-read: still approved
     const res = await call();
     expect(res.status).toBe(500);
     const calls = vi.mocked(grants.applyMemberGrant).mock.calls.map((c) => c[0]);
@@ -280,6 +288,23 @@ describe('ambassador-terms cron', () => {
     expect(calls[1]).toMatchObject({ targetEmail: 'a@x.com', tier: 'pro', action: 'grant', note: 'Mindy Ambassador' });
     const body = await res.json();
     expect(body.data.restored).toEqual(['a@x.com']);
+    expect(pendingRevokes.has('a@x.com')).toBe(false);
+  });
+
+  // Codex pre-check on #2084: if an admin removes the ambassador between recovery's read and restore grant, undo Pro.
+  it('an admin removal landing during renewal recovery undoes the restore so a removed ambassador never keeps Pro', async () => {
+    const oldRow = row('a@x.com', 366);
+    const renewedRow = { ...oldRow, decided_at: new Date().toISOString() };
+    const removedRow = { ...renewedRow, status: 'removed' };
+    pendingRevokes.set('a@x.com', { email: 'a@x.com', selected_decided_at: oldRow.decided_at as string, started_at: new Date().toISOString() });
+    vi.mocked(store.getAmbassador)
+      .mockResolvedValueOnce(renewedRow as never) // initial read sees renewal
+      .mockResolvedValueOnce(removedRow as never); // post-grant re-read sees admin removal
+    const res = await call();
+    expect(res.status).toBe(200);
+    const calls = vi.mocked(grants.applyMemberGrant).mock.calls.map((c) => c[0]);
+    expect(calls.map((c) => c.action)).toEqual(['grant', 'revoke']);
+    expect(calls[1]).toMatchObject({ targetEmail: 'a@x.com', tier: 'pro', action: 'revoke', note: 'Ambassador removed during renewal recovery' });
     expect(pendingRevokes.has('a@x.com')).toBe(false);
   });
 
