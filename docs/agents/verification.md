@@ -45,9 +45,10 @@ changes Ask Mindy answers, the same fixed prompts answered by Claude with the Mi
 **Hard gates** (block release): wrong or invented facts; a fact the baseline found, with tool support, that Ask Mindy
 misses; the dates policy; sourcing and attribution. **Soft signals** (reported, not blocking): structure, tone, length,
 approach. Each run writes `tasks/ask-mindy-vs-claude-mcp-<date>.md` with a learnings section. Design:
-`tasks/claude-mcp-baseline-benchmark-design.md`. **Not built yet** (after Mindy Day): until it is, run
-`verify-ask-mindy` (R1–R10 before/after) and attach a manual side-by-side with a Claude + MCP answer for the changed
-behavior.
+`tasks/claude-mcp-baseline-benchmark-design.md`. **Built** (runner, graders, judge, report: #2636 #2637 #2642 #2655
+#2658): run `--set claude-mcp-baseline` from `verify-ask-mindy` alongside R1–R10. **The operator baseline transcripts
+are not recorded yet**, so until they are, B-prompts are graded absolutely and the missed-facts gate cannot run: also
+attach a manual side-by-side with a Claude + MCP answer for the changed behavior.
 
 **Panel renders what the API returns** (rendered rows == API rows): `/verify-panel <name>`.
 

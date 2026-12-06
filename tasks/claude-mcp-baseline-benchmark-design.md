@@ -1,6 +1,24 @@
-# Claude + Mindy MCP baseline benchmark for Ask Mindy (design, not built)
+# Claude + Mindy MCP baseline benchmark for Ask Mindy
 
-Status: DESIGN ONLY (2026-11-28). No code until after Mindy Day. Owner: Agent 1. Review: Agent 4.
+Status (updated 2026-12-06): **READY — build steps 1–5 are merged on `main`; step 6 (the first operator baseline run)
+is not done yet.** Designed 2026-11-28. Owner: Agent 1. Review: Agent 4.
+
+| Build step | Merged | Where it lives |
+|---|---|---|
+| 1. Prompt set + synthetic files | #2636 (2026-11-28) | `tests/fixtures/claude-mcp-baseline/` (`prompts.json`, `files/`) |
+| 2. Runner `--set claude-mcp-baseline` + attachment upload | #2642 (2026-11-29) | `scripts/ask-mindy-baseline.mts`, `src/lib/chat/eval/benchmark-run.ts` |
+| 3. Deterministic graders | #2637 (2026-11-28) | `src/lib/chat/eval/benchmark-grade.ts` (+ `answer-gates.ts`) |
+| 4. Grader-model checks (missed facts, invented entities) | #2655 (2026-11-29); judge hardened in #2994 (2026-12-05) | `src/lib/chat/eval/benchmark-judge.ts` (`--judge`) |
+| 5. Report writer + `--report` | #2658 (2026-11-29) | `src/lib/chat/eval/benchmark-report.ts` |
+| 6. First operator baseline run + first report | **not done** | `tests/fixtures/claude-mcp-baseline/baseline/` holds only its README |
+
+**Until step 6 lands:** there are no baseline transcripts. Every B-prompt is graded absolutely (any violation is
+`worse`, the same rule as the help prompts), and the "facts the baseline found that Ask Mindy misses" gate cannot run.
+The benchmark is a working fact and dates gate, but not yet a comparison with Claude + MCP.
+
+How to run it: `.claude/skills/verify-ask-mindy/SKILL.md` ("Claude + MCP baseline benchmark"):
+`npx tsx scripts/ask-mindy-baseline.mts --set claude-mcp-baseline --host <preview> --email <TEST account> [--only B1,B4]
+[--judge] [--report tasks/ask-mindy-vs-claude-mcp-<date>.md --commit <sha> --flags A,B]`.
 
 ## Why
 
@@ -22,11 +40,11 @@ missed is a real gap, not a difference of opinion. The release gates are built o
 - `src/lib/ask-mindy/figure-grounding.ts`: deterministic dollar and date tracing (`ungroundedFiguresInText`).
 
 The benchmark adds a **baseline column**, new **dimensions** and a **report**. It reuses the runner, the evidence
-capture and the grader.
+capture and the grader. (All built; see the status table above.)
 
 ## 1. Prompt set (fixed, versioned)
 
-`tests/fixtures/claude-mcp-baseline/prompts.json`. Each entry has an id, the prompt, attachments (synthetic files only),
+`tests/fixtures/claude-mcp-baseline/prompts.json` (version 1, 32 prompts as built). Each entry has an id, the prompt, attachments (synthetic files only),
 the surface (`app` / `map`), the mode (`research` / `standard`) and the dimensions that apply.
 
 | id | Prompt (shape) | Notes |
@@ -38,7 +56,9 @@ the surface (`app` / `map`), the mode (`research` / `standard`) and the dimensio
 | B5 | Capability statement from a UEI or file | Document shape, file claims stated as written |
 | B6 | The SDVOSB question near a named base | FY-aware statutory goal (#2556), set-aside language |
 | B7 | Outreach email to a named office | OUTREACH rules 0–6 |
-| H1–H15 | The help questions in `src/lib/ask-mindy/help-answers.ts` | Judged on routing, links and facts; no baseline comparison (Decision 3) |
+| B4S | B4 in **standard** mode | Decision 2: the over-cap fallback path |
+| H1–H19 | The help questions in `src/lib/ask-mindy/help-answers.ts` (H16–H19: data safety, SOC 2, FedRAMP, CUI) | Judged on routing, links and facts; no baseline comparison (Decision 3) |
+| N1–N5 | Near-miss questions that must NOT route to a help answer (e.g. "Who holds the SOC 2 audit contract at GSA?") | Routing only (`expected_help_id: null`) |
 
 Every attachment is a **synthetic** file (made-up company, made-up figures) committed under
 `tests/fixtures/claude-mcp-baseline/files/`. The repository is public: never a customer's file.
@@ -108,7 +128,7 @@ For any PR that changes Ask Mindy answers (prompts, rules, tools offered, ground
 - SOFT differences are reported in the PR, not blocking;
 - the existing verify-ask-mindy R1–R10 before/after rule still applies alongside.
 
-## 7. Build plan (after Mindy Day)
+## 7. Build plan (steps 1–5 merged; see the status table)
 
 1. Fixtures: the prompt set and synthetic files (B1–B7, H1–H15). One PR.
 2. Runner `--set` flag and attachment upload in the runner (uses `/api/app/chat/documents` on the test session). One PR.
@@ -117,7 +137,9 @@ For any PR that changes Ask Mindy answers (prompts, rules, tools offered, ground
 4. Grader-model rubric for facts present or missing and invented entities, with a fixed rubric and a model other than
    the answering model, following `src/lib/ask-mindy/evaluator.ts`. One PR.
 5. Report writer plus the `--compare-baseline` exit code. One PR.
-6. First operator baseline run and the first report.
+6. First operator baseline run and the first report. **Open.** An operator (Decision 1) records `baseline/<id>.json`
+   for B1–B7 and B4S using the README's schema, in its own PR, then runs the benchmark on a preview and commits the first
+   `tasks/ask-mindy-vs-claude-mcp-<date>.md`.
 
 ## Decisions (Agent 4 reviewer defaults, 2026-11-28; Eric can override)
 
