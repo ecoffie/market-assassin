@@ -42,6 +42,7 @@ const rows = Object.keys(names).filter((id) => F.has(id)).map((id) => {
     answered: f.answered, cases: f.cases,
     cost_usd: fo && f.cost_usd != null ? Math.round(f.cost_usd * 1000) / 1000 : null,
     p50_s: fo && f.p50_s != null ? Math.round(f.p50_s * 10) / 10 : null,
+    id_only_status: id === 'record numbers only (no model)' ? 'not applicable (no model)' : !n ? 'not run' : no ? 'scored' : `not scored (${n.answered}/${n.cases} answered)`,
     id_only_auc: no ? r3(n.auc) : null, id_only_lo: no ? r3(n.auc_lo) : null, id_only_hi: no ? r3(n.auc_hi) : null,
   };
 }).sort((a, b) => (b.auc ?? -1) - (a.auc ?? -1));
@@ -52,6 +53,7 @@ const meta = [
   { label: 'Answer key', value: 'Hand labels from USAspending: KEPT if the follow-on went to the incumbent, its parent company or a joint venture/affiliate it belongs to; LOST if another vendor. scripts/incumbent-eval/labels.json holds the evidence per case.' },
   { label: 'Scores', value: 'AUC: how well the model ranks kept contracts above lost ones (0.5 = chance). Brier skill: probability accuracy against always guessing the keep rate (0 = no better, below 0 = worse). Range = seeded bootstrap 95%.' },
   { label: 'ID-only check', value: 'The same cases with only the contract number, incumbent and end date. A high score here would mean the model remembers the outcome rather than reasoning from the record.' },
+  { label: 'Missing answers', value: 'A call that failed (mostly OpenRouter HTTP 402 when the key ran low on credit) counts as 0.5, never dropped. Cost is shown only when every call reported one.' },
   { label: 'Baseline', value: 'Record numbers only: leave-one-out logistic regression on offers, set-aside, competition type, value and length. No model.' },
   { label: 'Run', value: 'Through OpenRouter, temperature 0, no web search, ' + new Date().toISOString().slice(0, 10) + '. Cost from token counts times listed prices, not a bill.' },
   { label: 'Code', value: 'scripts/incumbent-eval and src/lib/evals/incumbent in the market-assassin repository.' },

@@ -25,7 +25,7 @@ lose the most. Focus: recompete defense, with GAO protests alongside. Mindy must
 | T1 | GAO protest outcome | `scripts/gao-protest-eval`, `src/lib/evals/gao-protest` | 300 GAO decisions (100 sustained/denied/dismissed), KMisener90/GAO-Bid-Protest-Dataset CC BY 4.0 @ fc0791030c6b | gao-protest-v1 | done, memory checks done |
 | T2 | Recompete facts | `scripts/recompete-eval`, `src/lib/evals/recompete` | 60 contracts ending 2027, USAspending frozen 2026-12-06 (`cases.json`) | recompete-facts-v1 | done |
 | T3 | Record errors | `scripts/record-errors-eval`, `src/lib/evals/record-errors` | `labels.json`: 48 records, 28 hand-confirmed errors, 20 clean, 5 excluded | record-errors-v1 | done; fixes in PR #3071 |
-| T4 | Incumbent retention (who keeps the contract) | `scripts/incumbent-eval` | service contracts ended 2024-01..2025-03 + their hand-confirmed follow-on award | incumbent-v1 | pilot labelled (60 → 26 scored); full set next |
+| T4 | Incumbent retention (who keeps the contract) | `scripts/incumbent-eval` | service contracts ended 2024-01..2025-03 + their hand-confirmed follow-on award | incumbent-retention-v1 | run 2026-12-06: 109 scored (72 kept/37 lost); web arm partial (2/5) |
 | — | Queue (Eric approved items 1–6, 2026-12-06) | | | | see Next |
 
 All code is on branch `claude/recompete-defense-eval` (not merged).
@@ -159,8 +159,49 @@ A fine-tune ships only if it beats its own base model AND comes within the agree
 the held-out set, at lower cost per case.
 - Dashboard: side-by-side of Artificial Analysis scores vs Mindy's own tests: table on the page (`#aa-vs-mindy`).
 
+### T4 prediction result (2026-12-06)
+
+212 contracts labelled by hand → KEPT 72, LOST 37, PENDING 6, EXCLUDED 97; 109 scored, keep rate 66%. Prompt
+`incumbent-retention-v1`, temperature 0, no web. AUC with seeded bootstrap 95% range; Brier skill vs the keep rate.
+A failed call counts as 0.5; <90% answered = not scored.
+
+| System | AUC (95%) | Brier skill | Memory check (ID only) | Answered |
+|---|---|---|---|---|
+| Gemini 4 Neon | 0.838 (0.76–0.91) | 0.282 | not run | 109/109 |
+| Record numbers only (no model, LOO logistic) | 0.787 (0.69–0.88) | 0.238 | n/a | 109/109 |
+| GPT-6.1 Terra (Low) | 0.770 (0.67–0.86) | 0.140 | 0.533 | 102/109 |
+| Claude Opus 5.5 (Medium) | 0.753 (0.66–0.85) | 0.071 | 0.591 | 103/109 |
+| GPT-6 Luna (Xhigh) | 0.747 (0.64–0.84) | 0.118 | 0.579 | 103/109 |
+| Claude Sonnet 5.5 (Medium) | 0.728 (0.63–0.82) | -0.054 | not run | 99/109 |
+| MiMo-V2.6-Flash | 0.714 (0.61–0.81) | -0.067 | not scored (0/109) | 109/109 |
+| Muse Glimmer 30B (High) | 0.684 (0.58–0.78) | -0.040 | not scored (12/109) | 109/109 |
+| Claude Haiku 5.5 (Medium) | 0.623 (0.52–0.73) | -0.176 | 0.540 | 109/109 |
+| Llama 3.3 70B (Groq) | 0.532 | -0.103 | 0.511 | 109/109 |
+| Llama 3.1 8B (Groq) | 0.520 | -0.122 | 0.505 | 109/109 |
+| GPT-4o mini | 0.467 | -0.109 | 0.620 | 109/109 |
+
+- Only Gemini 4 Neon beats the no-model baseline, and its range overlaps it; its memory check is still to run, so
+  recall is not ruled out. Every other model is at or below a logistic regression on five record fields.
+- Memory checks that ran sit near 0.5–0.6: little recall of these outcomes.
+- Most failed calls were OpenRouter HTTP 402 when the shared key fell to ~$8.67 of its $100 limit (three runs in
+  parallel). Missing: Gemini and Sonnet memory checks, MiMo/Muse memory checks (402).
+
+### T4 web arm, partial (2026-12-06)
+
+Prompt `incumbent-followon-find-v1` (`src/lib/evals/incumbent/followon-find.ts`), OpenRouter web plugin, same 109.
+
+| System | Kept/lost right | On the 37 lost | Winner right | Award no. exact | Answered | Cost (excl. web fees) |
+|---|---|---|---|---|---|---|
+| Claude Sonnet 5.5 + web | 74% | 84% | 73% | 51% | 107/109 | unknown |
+| Claude Haiku 5.5 + web | 69% | 76% | 71% | 52% | 109/109 | $1.80 |
+
+Opus, GPT-6.1 Terra and Gemini web runs stopped on credit; rerun with `run-find.mts --only <id>` after a top-up.
+Mindy's UEI-anchored finder sees 0 of the 37 losses by design; a web model names the winner of most of them.
+Outputs: `docs/benchmarks/runs/2026-12-06/incumbent-eval/`. Dashboard: `#incumbent` (page v16).
+
 ## Log
 
+- 2026-12-06: T4 full set labelled (212 → 109 scored) and run on 11 models + baseline; web arm partial (2/5); posted to dashboard. BigQuery fixes handed to Builder 2 (`tasks/handoff-bigquery-unknown-not-zero-2026-12-06.md`). OpenRouter key at ~$8.67 of $100.
 - 2026-12-06: T4 pilot built and labelled (16 kept / 10 lost of 26 scored). AA vs Mindy table added to the dashboard.
 - 2026-12-06: T1 memory checks done (Terra 0.631, Luna 0.472). T2 Opus/Sonnet/Gemini added. T3 built, adjudicated
   (28/20), Mindy fixes built (8 → 26 local). PRs #3056, #3071 opened. Ledger and run archive created.

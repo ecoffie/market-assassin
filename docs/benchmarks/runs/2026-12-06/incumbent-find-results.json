@@ -1,0 +1,30 @@
+{
+ "rows": [
+  {
+   "model": "Claude Haiku 5.5 + web",
+   "keep_call": 0.6880733944954128,
+   "keep_call_lost": 0.7567567567567568,
+   "winner": 0.7064220183486238,
+   "piid": 0.5229357798165137,
+   "answered": 109,
+   "cases": 109,
+   "cost_usd": 1.8008216000000001
+  },
+  {
+   "model": "Claude Sonnet 5.5 + web",
+   "keep_call": 0.7431192660550459,
+   "keep_call_lost": 0.8378378378378378,
+   "winner": 0.7339449541284404,
+   "piid": 0.5137614678899083,
+   "answered": 107,
+   "cases": 109,
+   "cost_usd": null
+  }
+ ],
+ "meta": [
+  {
+   "label": "Status",
+   "value": "Partial: 2 of 5 web systems finished before the OpenRouter key ran low on credit. Opus, GPT-6.1 Terra and Gemini web runs are still to do."
+  }
+ ]
+}
