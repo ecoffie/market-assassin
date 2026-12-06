@@ -15,7 +15,7 @@ describe('signalsToInput: only what the owner already gave us', () => {
       .toEqual({ names: [{ value: 'Acme LLC', source: 'vault_legal_name' }, { value: 'Acme', source: 'vault_dba' }], domains: ['acme.com'], state: 'FL' });
   });
   it('ignores personal mail and .gov/.mil; null when nothing to match on', () => {
-    expect(signalsToInput(null, 'jo@gmail.com')).toBeNull();
+    expect(signalsToInput(null, 'uei-fixture-do-not-contact@gmail.com')).toBeNull();
     expect(signalsToInput({}, 'jo@army.mil')).toBeNull();
     expect(signalsToInput(null, 'jo@acme.com')).toEqual({ names: [], domains: ['acme.com'], state: null });
   });
@@ -23,10 +23,10 @@ describe('signalsToInput: only what the owner already gave us', () => {
 
 describe('typed name (chat "we are X") is a user_typed source', () => {
   it('is added first as user_typed; empty, too short or too long is ignored', () => {
-    expect(signalsToInput(null, 'jo@gmail.com', '  Acme   Federal ')).toEqual({ names: [{ value: 'Acme Federal', source: 'user_typed' }], domains: [], state: null });
+    expect(signalsToInput(null, 'uei-fixture-do-not-contact@gmail.com', '  Acme   Federal ')).toEqual({ names: [{ value: 'Acme Federal', source: 'user_typed' }], domains: [], state: null });
     expect(cleanTypedName('ab')).toBe('');
     expect(cleanTypedName('x'.repeat(121))).toBe('');
-    expect(signalsToInput(null, 'jo@gmail.com', '')).toBeNull();
+    expect(signalsToInput(null, 'uei-fixture-do-not-contact@gmail.com', '')).toBeNull();
   });
 });
 

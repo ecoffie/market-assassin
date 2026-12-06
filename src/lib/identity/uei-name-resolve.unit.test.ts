@@ -42,7 +42,7 @@ describe('normalization', () => {
     expect(normalizeCompanyName('The Quillmark Group')).toBe('quillmark group');
   });
   it('drops personal-mail and government domains; keeps a business domain', () => {
-    expect(businessDomain('a@gmail.com')).toBeNull();
+    expect(businessDomain('uei-fixture-do-not-contact@gmail.com')).toBeNull();
     expect(businessDomain('a@agency.gov')).toBeNull();
     expect(businessDomain('a@Zyphra-Test.Example')).toBe('zyphra-test.example');
     expect(businessDomain('not-an-email')).toBeNull();
