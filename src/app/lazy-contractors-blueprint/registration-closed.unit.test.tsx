@@ -30,6 +30,29 @@ describe('Lazy Contractor\'s Blueprint after registration closes', () => {
     expect(html).not.toContain('already registered');
   });
 
+  it('after the credit claim window (Dec 1 05:00Z) the claim button is gone; trial and video stay', async () => {
+    at('2026-12-06T15:00:00Z');
+    const { default: Page } = await import('./page');
+    const html = renderToStaticMarkup(await Page());
+    expect(html).toContain('Registration is closed.');
+    expect(html).not.toContain('href="/lazy-contractors-blueprint/claim"');
+    expect(html).not.toContain('you can still claim');
+    expect(html).toContain('href="/pricing"');
+    expect(html).toContain('youtube-nocookie.com/embed/DxFM8EZBlUI');
+  });
+
+  it('search and share metadata stop advertising a live event once closed', async () => {
+    const { generateMetadata } = await import('./page');
+    at('2026-11-28T14:00:00Z');
+    expect(String(generateMetadata().title)).toContain('Free Live Event');
+    at('2026-12-06T15:00:00Z');
+    const m = generateMetadata();
+    expect(String(m.title)).toContain('Registration Closed');
+    expect(m.description).toContain('Registration is closed');
+    expect(m.description).not.toContain('Live attendees get');
+    expect(m.openGraph?.description).toBe(m.description);
+  });
+
   it('before closing, the page is the normal registration page', async () => {
     at('2026-11-28T14:00:00Z');
     const { default: Page } = await import('./page');

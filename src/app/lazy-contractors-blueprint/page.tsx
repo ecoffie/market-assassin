@@ -10,13 +10,22 @@ const CREDITS = EVENT.claimCredits.toLocaleString('en-US');
 const DESCRIPTION =
   `A free live event with Eric Coffie: how small businesses find and win federal contracts without the busywork, with Mindy doing the heavy lifting. Live attendees get ${CREDITS} free Mindy credits. Saturday, November 28, 2026.`;
 
-export const metadata: Metadata = {
-  title: `${EVENT.title} — Free Live Event | Mindy`,
-  description: DESCRIPTION,
-  alternates: { canonical: URL },
-  openGraph: { title: EVENT.title, description: DESCRIPTION, url: URL, siteName: 'Mindy', type: 'website', images: siteShareImages() },
-  twitter: { card: 'summary_large_image', title: EVENT.title, description: DESCRIPTION, images: siteShareImages() },
-};
+/** After registration closes, search and share cards must not keep advertising a live event. */
+const CLOSED_DESCRIPTION =
+  `${EVENT.title} ran live on Saturday, November 28, 2026. Registration is closed. Watch the Mindy video and start a 14-day free trial.`;
+
+export function generateMetadata(): Metadata {
+  const over = lazyBlueprintIsOver();
+  const title = over ? `${EVENT.title} — Registration Closed | Mindy` : `${EVENT.title} — Free Live Event | Mindy`;
+  const description = over ? CLOSED_DESCRIPTION : DESCRIPTION;
+  return {
+    title,
+    description,
+    alternates: { canonical: URL },
+    openGraph: { title: EVENT.title, description, url: URL, siteName: 'Mindy', type: 'website', images: siteShareImages() },
+    twitter: { card: 'summary_large_image', title: EVENT.title, description, images: siteShareImages() },
+  };
+}
 
 // The registrant count is re-read at most every 5 minutes.
 export const revalidate = 300;
