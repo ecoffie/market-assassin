@@ -542,6 +542,8 @@ export async function resolvePaidStatus(
   // ACCEPTED (#3093 item 5): a comp/testimonial or advocate account whose ONLY paid source is the registry is "not paid"
   // during a registry outage, so paid-only MCP tools refuse it until the registry is back. That is the fail-closed
   // choice for paid access, not a bug: the alternative grants paid tools to anyone while the registry is down.
+  // ACCEPTED (#3093 item 4, Eric 2026-12-06 2:04 PM ET): if the advocate registry is unavailable during the monthly
+  // credit grant cron, skipping that advocate credit month is accepted behavior (no back-fill).
   const isAdvocate = advocateStatus(email) === true;
   const isComp = compStatus(email) === true;
   if (!email) {

@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { readPrivateAccountRegistries } from '@/lib/mindy/private-account-registries';
 import { internalTestEmails } from '@/lib/mindy/campaign-exclusions';
 import { runWithOneRetry } from '@/lib/health/retry-once';
+import { recordCriticalUnknown } from '@/lib/health/critical-unknown';
+import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
 import { FEATURES } from '@/app/api/admin/feature-usage/route';
 import { checkRelations, checkClassifier } from '@/lib/integrity/runtime';
 import { createClient } from '@supabase/supabase-js';
@@ -789,6 +791,8 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
+  const observedAt = Date.now();
+  const trackUnknown = sendEmail && hasValidCronSecret(request);
   console.log('[Health Check] Starting automated health check...');
 
   // Run all tests
@@ -797,6 +801,17 @@ export async function GET(request: NextRequest) {
     const result = await runTest(test.name, test.category, test.fn, !('sendsEmail' in test && test.sendsEmail));
     results.push(result);
     console.log(`[Health Check] ${result.unknown ? '?' : result.passed ? '✓' : '✗'} ${test.name}: ${result.message}`);
+  }
+
+  if (trackUnknown) {
+    const criticalNames = new Set(tests.filter((test) => test.critical).map((test) => test.name));
+    await Promise.all(results.filter((result) => criticalNames.has(result.name)).map(async (result) => {
+      try {
+        await recordCriticalUnknown(result, observedAt);
+      } catch (error) {
+        console.error(`[Health Check] Could not track unknown streak for ${result.name}:`, error);
+      }
+    }));
   }
 
   // Build report

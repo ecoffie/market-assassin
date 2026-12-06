@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { privateAccountConfigCheck } from './route';
 
-const VALID = JSON.stringify({ advocates: [{ email: 'a@example.org' }], compTestimonial: [], internalCanaries: ['canary@example.org'] });
+const VALID = JSON.stringify({ advocates: [{ email: 'a@example.org' }], compTestimonial: ['comp@example.org'], internalCanaries: ['canary@example.org'] });
 afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
 describe('Private Account Config check', () => {

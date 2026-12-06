@@ -66,6 +66,7 @@ export async function GET(request: NextRequest) {
   const url = new URL(request.url);
   const execute = url.searchParams.get('mode') === 'execute';
   const limit = Math.max(1, Math.min(200, Number(url.searchParams.get('limit') || 50)));
+  const supabase = sb();
 
   // QA: ?test=email&password=... sends ONE nudge to that address (verify the email
   // before the real batch). Password-gated so it can't be abused.
@@ -83,18 +84,6 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  // #3093 item 2 (checked before any database work): during a registry outage every address reads "campaign-excluded", so the queue would be empty and
-  // the preview would claim 0 eligible. That is unknown, not zero: say so, and send nothing.
-  if (!privateRegistriesAvailable()) {
-    return NextResponse.json(
-      execute
-        ? { success: false, mode: 'execute', sent: 0, error: 'private account registry unavailable: nothing sent (campaign exclusions unknown)' }
-        : { success: true, mode: 'preview', eligibleZeroAlertPrefilled: null, eligibleUnknownReason: 'private_account_registry_unavailable', skippedRecentlyTouched: null, wouldSendThisRun: 0, limit, sample: [] },
-      { status: execute ? 503 : 200 },
-    );
-  }
-
-  const supabase = sb();
   const sevenDaysAgo = new Date(Date.now() - 7 * 86400_000).toISOString().split('T')[0];
   const fourteenDaysAgoIso = new Date(Date.now() - 14 * 86400_000).toISOString();
 
@@ -164,10 +153,13 @@ export async function GET(request: NextRequest) {
   const slice = queue.slice(0, limit);
 
   if (!execute) {
+    // Registry unavailable: every candidate is excluded (campaign rule), so the count would read 0. It is UNKNOWN.
+    const registryKnown = privateRegistriesAvailable();
     return NextResponse.json({
       success: true,
       mode: 'preview',
-      eligibleZeroAlertPrefilled: queue.length,
+      eligibleZeroAlertPrefilled: registryKnown ? queue.length : null,
+      ...(registryKnown ? {} : { eligibleUnknownReason: 'exclusion_registry_unavailable' }),
       skippedRecentlyTouched: recentlyTouched.size,
       wouldSendThisRun: slice.length,
       limit,
@@ -187,12 +179,15 @@ export async function GET(request: NextRequest) {
     await new Promise((r) => setTimeout(r, 120));
   }
 
+  const registryKnownAfter = privateRegistriesAvailable();
   return NextResponse.json({
-    success: true,
+    success: registryKnownAfter,
     mode: 'execute',
     sent,
     failed: failures.length,
-    remainingAfter: Math.max(0, queue.length - sent),
+    // Unknown (registry unavailable: every candidate was excluded), never a fabricated 0.
+    remainingAfter: registryKnownAfter ? Math.max(0, queue.length - sent) : null,
+    ...(registryKnownAfter ? {} : { partial: true, unknownReason: 'exclusion_registry_unavailable' }),
     failures: failures.slice(0, 20),
   });
 }

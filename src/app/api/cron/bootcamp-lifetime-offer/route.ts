@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { sendEmail } from '@/lib/send-email';
-import { isCampaignExcludedEmail } from '@/lib/mindy/campaign-exclusions';
+import { isCampaignExcludedEmail, privateRegistriesAvailable } from '@/lib/mindy/campaign-exclusions';
 import {
   BOOTCAMP_LIFETIME_EMAIL_TYPE,
   bootcampLifetimeSubject,
@@ -123,13 +123,16 @@ export async function GET(request: NextRequest) {
   const slice = queue.slice(0, limit);
 
   if (!execute) {
+    // Registry unavailable: leads are built through the campaign exclusion, so every count would read 0. Unknown.
+    const registryKnown = privateRegistriesAvailable();
     return NextResponse.json({
       success: true,
       mode: 'preview',
-      bootcampLeads: leads.size,
+      bootcampLeads: registryKnown ? leads.size : null,
+      ...(registryKnown ? {} : { partial: true, unknownReason: 'exclusion_registry_unavailable' }),
       excludedOwners: [...leads].filter((e) => owners.has(e)).length,
       alreadySent: [...leads].filter((e) => sent.has(e)).length,
-      eligibleRemaining: queue.length,
+      eligibleRemaining: registryKnown ? queue.length : null,
       wouldSend: slice.length,
       deadline,
       sampleRecipients: slice.slice(0, 10),
@@ -152,12 +155,14 @@ export async function GET(request: NextRequest) {
     await new Promise((r) => setTimeout(r, 120));
   }
 
+  const registryKnown = privateRegistriesAvailable();
   return NextResponse.json({
-    success: true,
+    success: registryKnown,
     mode: 'execute',
     sent: sentCount,
     failed: failures.length,
-    eligibleRemaining: Math.max(0, queue.length - sentCount),
+    eligibleRemaining: registryKnown ? Math.max(0, queue.length - sentCount) : null,
+    ...(registryKnown ? {} : { partial: true, unknownReason: 'exclusion_registry_unavailable' }),
     failures: failures.slice(0, 10),
   });
 }

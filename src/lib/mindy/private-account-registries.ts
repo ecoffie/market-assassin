@@ -1,3 +1,13 @@
+/**
+ * MINDY_PRIVATE_ACCOUNT_REGISTRIES (server env, Production + Preview): a JSON object with three lists. Values never
+ * live in this public repo. Rules, enforced by the parser (any violation = malformed = UNKNOWN, see callers):
+ *   - advocates:        [{ email, name? }]  NON-EMPTY. Entitling: complimentary Pro, monthly MCP credits, and kept on
+ *                       subscription end. Partner contacts are advocates (one class), so there is no separate list.
+ *   - compTestimonial:  [email]             NON-EMPTY. Complimentary/testimonial accounts: not paid, not customers.
+ *   - internalCanaries: [email]             NON-EMPTY. Internal billing canaries: never counted in MRR or metrics.
+ * Every email is validated and lower-cased. An empty list is rejected because a half-set value would silently stop
+ * excluding the canary from MRR or the advocates from campaigns.
+ */
 type AdvocateAccount = { email: string; name?: string };
 
 type AccountRegistries = {
@@ -35,10 +45,10 @@ function parseRegistries(raw: string): AccountRegistries {
   if (!Array.isArray(advocates) || !Array.isArray(compTestimonial) || !Array.isArray(internalCanaries)) {
     throw new Error('MINDY_PRIVATE_ACCOUNT_REGISTRIES requires advocates, compTestimonial and internalCanaries arrays');
   }
-  // A half-set value must not read as "nobody is an advocate / no canary" (#3093 item 1): the internal billing canary
-  // would be counted in MRR and advocates would get campaigns. Both lists always have members, so empty = malformed.
-  if (advocates.length === 0 || internalCanaries.length === 0) {
-    throw new Error('MINDY_PRIVATE_ACCOUNT_REGISTRIES advocates and internalCanaries must not be empty');
+  // A half-set value (an empty list) would silently stop excluding the billing canary from MRR or the advocates from
+  // campaigns: every list must be non-empty, or the registry is malformed (unknown).
+  if (advocates.length === 0 || compTestimonial.length === 0 || internalCanaries.length === 0) {
+    throw new Error('MINDY_PRIVATE_ACCOUNT_REGISTRIES has an empty list (advocates, compTestimonial and internalCanaries must all be non-empty)');
   }
   // Optional checksum: `counts: { advocates, compTestimonial, internalCanaries }`. When present, every list must have
   // exactly that many entries, so a truncated paste reads as unavailable instead of as a shorter list.

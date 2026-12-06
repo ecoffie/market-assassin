@@ -45,7 +45,8 @@ vi.mock('stripe', () => {
 });
 
 vi.mock('@/lib/api-auth', () => ({ INTERNAL_TEAM_EMAILS: [] }));
-vi.mock('@/lib/mindy/advocate-accounts', () => ({ advocateAccounts: () => [], advocateAccountsOrNull: () => [] }));
+const adv = vi.hoisted(() => ({ list: [] as Array<{ email: string }> | null }));
+vi.mock('@/lib/mindy/advocate-accounts', () => ({ advocateAccounts: () => adv.list ?? [], advocateAccountsOrNull: () => adv.list }));
 vi.mock('@/lib/mcp/sponsor-entitlements', () => ({
   activeSponsorEntitlements: vi.fn(async () => ({ entitlements: [], error: null })),
   topUpToCeiling: vi.fn(),
@@ -82,6 +83,7 @@ beforeEach(() => {
   kvGet.mockClear();
   kvScan.mockClear();
   applyCreditOnce.mockClear();
+  adv.list = [];
 });
 
 async function preview() {
@@ -126,4 +128,16 @@ describe('grant-mcp-pro-credits audience', () => {
     await preview();
     expect(applyCreditOnce).not.toHaveBeenCalled();
   });
+
+  it('registry unavailable: the advocate segment is skipped and the run is PARTIAL (never a healthy run)', async () => {
+    adv.list = null;
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const body = await preview();
+    expect(body).toMatchObject({ partial: true, partialReason: 'advocate_registry_unavailable' });
+    const src = (await import('node:fs')).readFileSync(`${process.cwd()}/src/app/api/cron/grant-mcp-pro-credits/route.ts`, 'utf8');
+    expect(src).toMatch(/success: !advocateRegistryUnavailable,/);
+    expect(src).toMatch(/\}, advocateRegistryUnavailable \? \{ status: 503 \} : undefined\);/);
+    expect(src).toMatch(/dedupe: \{ key, fingerprint \},/);
+  });
 });
+

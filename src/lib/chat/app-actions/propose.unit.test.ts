@@ -161,7 +161,7 @@ describe('chat route wiring (static guard)', () => {
     expect(src).toMatch(/onResult: \(n: string, c: string\) => actions\.observeToolResult\(n, c\)/);
   });
   it('research mode: the actions note rides in the per-turn system part, never the cached static prefix', () => {
-    expect(src).toMatch(/system: RESEARCH_SYSTEM_STATIC,\n\s*systemDynamic: researchSystemDynamic\(\{ today, profileBlock: userProfileBlock(, attachments: \[[^\]]*\])? \}\) \+ \(actions \? `\\n\\n\$\{APP_ACTIONS_NOTE\}` : ''\)( \+ \(fileHint \? `\\n\\n\$\{fileHint\}` : ''\))?,/);
+    expect(src).toMatch(/system: RESEARCH_SYSTEM_STATIC,\n\s*systemDynamic: researchSystemDynamic\(\{ today, profileBlock: userProfileBlock(, attachments: \[[^\]]*\])? \}\) \+ \(actions \? `\\n\\n\$\{APP_ACTIONS_NOTE\}` : ''\)( \+ \(fileHint \? `\\n\\n\$\{fileHint\}` : ''\))?( \+ \(deliverable \? `\\n\\n\$\{deliverable\}` : ''\))?,/);
   });
 });
 
@@ -199,9 +199,10 @@ describe('app actions own saved-search writes (production test 2026-11-28: updat
     expect(APP_ACTIONS_NOTE).toMatch(/Saving a search or changing its alerts goes ONLY through map\.save_search \/ map\.update_alert/);
     expect(APP_ACTIONS_NOTE).toMatch(/daily, weekly or off; say plainly that other schedules, such as certain weekdays, are not available/);
   });
-  it('the route deny-lists them only on a turn that offers actions', () => {
+  it('the route deny-lists them on a turn that offers map actions and on card turns (never on /app)', () => {
     const src = readFileSync(join(process.cwd(), 'src/app/api/app/chat/route.ts'), 'utf8');
-    expect(src).toMatch(/\.\.\.\(actions && actionOwnedWriteToolsFor\(actions\.surface\) \? \{ blockedToolNames: actionOwnedWriteToolsFor\(actions\.surface\)! \} : \{\}\),/);
+    expect(src).toMatch(/const blockedToolNames = cardCtx\s*\?\s*actionOwnedWriteToolsFor\('map'\)\s*:\s*actions\s*\?\s*actionOwnedWriteToolsFor\(actions\.surface\)\s*:\s*null;/);
+    expect(src).toMatch(/\.\.\.\(blockedToolNames \? \{ blockedToolNames \} : \{\}\),/);
   });
 });
 

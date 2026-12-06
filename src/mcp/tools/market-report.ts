@@ -694,7 +694,10 @@ export async function gatherMarketEvidence(input: MarketReportInput): Promise<Ma
    * the cross-listed copies removed above — so it is labelled "records", not listings.
    */
   const recompetesTotal: number | null =
-    recompetesR.status === 'ok' ? (recompetesR.value?._meta?.total ?? null) : recompetesR.status === 'empty' ? 0 : null;
+    recompetesR.status === 'ok' ? (recompetesR.value?._meta?.total ?? null)
+      // An empty list whose own count is unknown (total null, set only with result_state not_reported) is UNKNOWN, never 0 (#3045).
+      : recompetesR.status === 'empty' ? (recompetesR.value?._meta?.total === null ? null : 0)
+      : null;
   const forecastsTotal: number | null =
     forecastsR.status === 'ok' ? (forecastsR.value?._meta?.total ?? null) : forecastsR.status === 'empty' ? 0 : null;
 
@@ -708,8 +711,8 @@ export async function gatherMarketEvidence(input: MarketReportInput): Promise<Ma
   const toPeople = (rows: Awaited<ReturnType<typeof queryFederalContacts>>['contacts']) => rows
     .filter((c) => (c.contact_email || '').includes('@'))
     .map((c) => ({
-      // The roster appends phone/DSN junk to the name on 12.8% of rows ("Stephen
-      // Weaver6142923131", "Natalya RadykDSN312-850-4033"). This cleaner used to live ONLY
+      // The roster appends phone/DSN junk to the name on 12.8% of rows ("Jane
+      // Doe0000000000", "Pat CoeDSN000-000-0000"). This cleaner used to live ONLY
       // here, so the report showed clean names while every other surface showed the raw
       // pollution. It is now the shared contract.
       name: displayContactName(c.contact_fullname) || '',
@@ -1181,7 +1184,7 @@ export function buildHint(r: MarketReportResult): NonNullable<MarketReportResult
   }
   const dollars = r.summary.total_market ? `$${Math.round(r.summary.total_market).toLocaleString()}` : 'an unstated total';
   return {
-    summary: `Market report for "${r.subject}": ${dollars} ${r.summary.total_market_basis?.source === 'psc_term_of_art' && r.summary.top_psc ? `in PSC ${r.summary.top_psc.code} and related facility PSCs` : `across ${r.summary.naics_count ?? 'several'} NAICS`}, ${r.summary.buying_agencies} top buying agencies, ${r.summary.top_contractors} leading contractors, ${r.summary.recompetes} recompetes, ${r.summary.forecasts} forecasts.${
+    summary: `Market report for "${r.subject}": ${dollars} ${r.summary.total_market_basis?.source === 'psc_term_of_art' && r.summary.top_psc ? `in PSC ${r.summary.top_psc.code} and related facility PSCs` : `across ${r.summary.naics_count ?? 'several'} NAICS`}, ${r.summary.buying_agencies} top buying agencies, ${r.summary.top_contractors} leading contractors, ${r.summary.recompetes === 0 && r.summary.recompetes_total === null ? 'recompetes: count unknown' : `${r.summary.recompetes} recompetes`}, ${r.summary.forecasts === 0 && r.summary.forecasts_total === null ? 'forecasts: count unknown' : `${r.summary.forecasts} forecasts`}.${
       r.deliverable.url ? ` Shareable report: ${r.deliverable.url}${linkExpiryNote(r.deliverable.expires_at)}` : ''
     }`,
     how_to_use: r.deliverable.url

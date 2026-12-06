@@ -145,6 +145,18 @@ describe('FHC subscription end (Stripe webhook)', () => {
     expect(h.audits).toHaveLength(1);
   });
 
+  it('registry outage on an FHC/Pro Member cancel: the FHC revocation still runs, the answer is 503 (Stripe retries), ops is alerted; the replay succeeds', async () => {
+    h.advocate = null;
+    const first = await post(event('evt_c3_outage', 'customer.subscription.deleted', 'canceled'));
+    expect(first.status).toBe(503);
+    expect(await first.json()).toMatchObject({ action: 'revoked', revoked: ['access_hunter_pro', 'access_assassin_standard'], retry: 'membership_pro', reason: 'advocate_registry_unavailable' });
+    expect(h.profileUpdates[0]).toMatchObject({ access_hunter_pro: false, access_assassin_standard: false });
+    expect(h.opsAlerts.some((a) => /waiting on the private account registry/.test(String(a.subject)))).toBe(true);
+    h.advocate = false; // registry restored; Stripe redelivers the SAME event
+    const replay = await post(event('evt_c3_outage', 'customer.subscription.deleted', 'canceled'));
+    expect(replay.status).toBe(200);
+  });
+
   it('a REFUNDED Hunter Pro purchase does not keep the flag (completed purchases only)', async () => {
     h.purchases = [{ product_id: 'opportunity-hunter-pro', product_name: 'Opportunity Hunter Pro', tier: 'hunter_pro', status: 'refunded' }];
     const r = await post(event('evt_rf', 'customer.subscription.deleted', 'canceled'));
@@ -210,26 +222,6 @@ describe('FHC subscription end (Stripe webhook)', () => {
     expect(await r.json()).toMatchObject({ action: 'revoked', revoked: ['access_hunter_pro', 'access_assassin_standard'] });
   });
 
-  // #3093 item 3: the Pro Member (FHC) cancel answers 503 during a registry outage BEFORE the independent FHC tool
-  // revocation runs. Prove those flags stay untouched on the 503 and that Stripe's replay of the SAME event revokes them.
-  it('Pro Member cancel during a registry outage: 503 touches no FHC flag; the replay revokes Hunter Pro + Market Assassin + Alert Pro', async () => {
-    h.advocate = null; // outage
-    const first = await post(event('evt_mem_outage', 'customer.subscription.deleted', 'canceled'));
-    expect(first.status).toBe(503);
-    expect(await first.json()).toMatchObject({ received: false, action: 'membership_pro_retry', reason: 'advocate_registry_unavailable' });
-    expect(h.profileUpdates).toEqual([]);
-    expect(h.kvDeleted).toEqual([]);
-    expect(h.audits).toEqual([]);
-
-    h.advocate = false; // registry restored; Stripe redelivers the SAME event
-    const replay = await post(event('evt_mem_outage', 'customer.subscription.deleted', 'canceled'));
-    expect(replay.status).toBe(200);
-    expect(await replay.json()).toMatchObject({ action: 'revoked', revoked: ['access_hunter_pro', 'access_assassin_standard'], kept: [] });
-    expect(h.profileUpdates[0]).toMatchObject({ access_hunter_pro: false, access_assassin_standard: false });
-    expect(h.kvDeleted).toEqual(expect.arrayContaining(['ma:member@example.com', 'ospro:member@example.com', 'alertpro:member@example.com']));
-    expect(h.audits).toHaveLength(1);
-  });
-
   it('more than 100 Stripe customers for one person = check failed: access kept, ops alert', async () => {
     h.customers = Array.from({ length: 101 }, (_, i) => ({ id: `cus_x${i}`, email: 'Member@Example.com' }));
     const r = await post(event('evt_many', 'customer.subscription.deleted', 'canceled'));
@@ -254,6 +246,13 @@ describe('Mindy app subscription end (Stripe webhook): which purchases keep Pro'
     expect(replay.status).toBe(200);
     expect((await replay.json()).result).toMatchObject({ revokedPro: true });
     expect(h.proRevoked).toEqual(['member@example.com']);
+  });
+
+  it('app cancel during a registry outage also alerts ops (Stripe only retries for about 3 days)', async () => {
+    h.advocate = null;
+    const r = await post(appEnd('evt_app_outage_alert'));
+    expect(r.status).toBe(503);
+    expect(h.opsAlerts.some((a) => /Mindy app subscription end is waiting on the private account registry/.test(String(a.subject)))).toBe(true);
   });
 
   it('a completed lifetime bundle purchase keeps Pro', async () => {
