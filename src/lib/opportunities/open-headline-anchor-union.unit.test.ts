@@ -88,3 +88,36 @@ describe('Open headline under a company anchor never shows a split larger than i
   });
 });
 
+// #3083 [blocks flag flip]: with OPEN_EVIDENCE_GROUPS on, the headline's total and its split must cover the SAME row set
+// (the union), or the split must be labelled as covering a different set. Exact scenario: 0 primary matches + 3 base rows.
+describe('#3083: flag-on Open headline under a company anchor (0 primary + 3 base rows)', () => {
+  const prev = process.env.OPEN_EVIDENCE_GROUPS;
+  beforeAll(() => { process.env.OPEN_EVIDENCE_GROUPS = 'true'; });
+  afterAll(() => { if (prev === undefined) delete process.env.OPEN_EVIDENCE_GROUPS; else process.env.OPEN_EVIDENCE_GROUPS = prev; });
+  const THREE = [notice('FA480326B0006'), notice('W911KF-26-S-0023'), notice('FA8517-27-R-0056')];
+
+  it('the total is a floor over the union and the split is labelled as the union rows reviewed; never "0 open now (…)"', async () => {
+    const res = await run(client({ baseRows: THREE })); // primary times out, narrowed retry matches 0, base returns 3
+    const open = res.horizons.open_now;
+    expect(open.items.length).toBe(3);
+    expect(open.matched_count).toBe(3);
+    expect(open.matched_count_floor).toBe(true);
+    const h = res.summary.headline;
+    expect(h).not.toMatch(/^0 open now/);
+    const m = h.match(/^(\d[\d,]*)\+ open now \(split over the (\d+) rows reviewed: (\d+) direct · (\d+) related-market\)/);
+    expect(m, h).not.toBeNull();
+    const [, total, reviewed, direct, related] = m!.map((x) => Number(String(x).replace(/,/g, '')));
+    expect(reviewed).toBe(3); // the split covers exactly the union rows shown
+    expect(total).toBeGreaterThanOrEqual(reviewed); // the total heads the same set, as a floor
+    expect(direct + related).toBeLessThanOrEqual(total);
+    // The structured summary agrees: union totals, never "complete" full-result groups.
+    expect(res.summary.open_now.evidence_totals).toMatchObject({ complete: false, reason: 'company_union' });
+  });
+
+  it('the same scenario with exact union counts (every row from the anchored window) still never reads as complete groups', async () => {
+    const res = await run(client({ timeout: false, anchoredCount: 3, anchoredRows: THREE, baseRows: THREE }));
+    expect(res.horizons.open_now.matched_count_floor).toBeUndefined();
+    expect(res.summary.headline).toMatch(/^3 open now \(split over the 3 rows reviewed: \d+ direct · \d+ related-market\)/);
+  });
+});
+

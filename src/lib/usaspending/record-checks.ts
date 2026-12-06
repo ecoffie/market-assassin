@@ -183,8 +183,8 @@ const STATES: Record<string, string> = {
   OKLAHOMA: 'OK', OREGON: 'OR', PENNSYLVANIA: 'PA', 'RHODE ISLAND': 'RI', 'SOUTH CAROLINA': 'SC', 'SOUTH DAKOTA': 'SD', TENNESSEE: 'TN', TEXAS: 'TX',
   UTAH: 'UT', VERMONT: 'VT', VIRGINIA: 'VA', 'WEST VIRGINIA': 'WV', WISCONSIN: 'WI', WYOMING: 'WY',
 };
-/** Named federal sites in an office or description: prisons, bases, embassies. Returns the place words. */
-const SITE = / (?:FCI|USP|FMC|FDC|MDC|FPC|FCC|MCC|FORT|FT|CAMP|NAS|NSA|AFB|JBSA|VAMC|VA MEDICAL CENTER) ([A-Z]+(?: [A-Z]+)?)/g;
+/** Named federal sites in the work description: prisons, bases, embassies. Returns the place words. */
+const SITE = / (?:(?:FCI|USP|FMC|FDC|MDC|FPC|FCC|MCC)(?: (?:FORT|FT))?|FORT|FT|CAMP|NAS|NSA|AFB|JBSA|VAMC|VA MEDICAL CENTER) ([A-Z]+(?: [A-Z]+)?)/g;
 
 function siteWords(text: string): string[] {
   const out: string[] = [];
@@ -206,15 +206,15 @@ function placeChecks(i: RecordCheckInput): RecordCheck[] {
   const d = up(i.description);
   // Remote or hosted work is legitimately performed in the vendor's town even when a site is named (Codex on #3071).
   if (has(d, REMOTE_WORDS)) return [];
-  const office = up(i.awardingOffice);
-  const named = [...siteWords(office), ...siteWords(d)].filter((w) => !popCity.includes(w));
+  // The awarding office can be in a different city from the work site. Only the work description supports this claim.
+  const named = siteWords(d).filter((w) => !popCity.includes(w));
   const state = Object.entries(STATES).find(([name, code]) => d.includes(` ${name} `) && code !== popState && !(name === 'VIRGINIA' && d.includes(' WEST VIRGINIA ')));
   if (!named.length && !state) return [];
   const where = state ? `${named[0] ? named[0] + ', ' : ''}${state[0]}` : named[0];
   return [{
     field: 'place_of_performance', status: 'conflict', rule: 'pop_is_vendor_town', recorded: `${i.popCity}, ${popState}`,
     likely: where, confidence: state ? 'high' : 'medium',
-    evidence: `The place of performance is the vendor's own ${rcptCity ? `city (${i.recipientCity})` : `state (${rcptState})`}, but the ${state ? 'description' : 'office or description'} names ${where}. For services, the place of performance is where the work is done.`,
+    evidence: `The place of performance is the vendor's own ${rcptCity ? `city (${i.recipientCity})` : `state (${rcptState})`}, but the work description names ${where}. For services, the place of performance is where the work is done.`,
   }];
 }
 
@@ -244,12 +244,12 @@ export function checkAwardRecord(i: RecordCheckInput): RecordChecks {
   const checkable: Record<(typeof CHECKED_FIELDS)[number], boolean> = {
     // Every NAICS check that compares codes needs the PSC (Reviewer A on #3071). The utility checks also run without a
     // PSC and still report a conflict, but naics is listed as checked only when every NAICS check could run.
-    naics: present(i.naicsCode) && present(i.pscCode),
+    naics: present(i.naicsCode) && present(i.pscCode) && present(i.description),
     psc: present(i.pscCode) && present(i.description),
     // The vendor-town check compares the PoP to the recipient's city, or to the recipient's state against the PoP state,
-    // and needs a description or office naming a site. Without those, nothing was compared (Reviewer A, Codex on #3071).
+    // and needs a work description. The awarding office alone does not establish where work occurs.
     place_of_performance: present(i.popCity) && (present(i.recipientCity) || (present(i.recipientState) && present(i.popState)))
-      && (present(i.description) || present(i.awardingOffice)),
+      && present(i.description),
     recipient: present(i.recipientName),
     number_of_offers: i.offersReceived != null,
   };

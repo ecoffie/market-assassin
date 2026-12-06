@@ -147,11 +147,15 @@ export async function getAwardDetail(
   };
 
   if (mcpFlags.aiHint) {
+    const hintedAward = result.award;
+    const holder = hintedAward?.recipientMasked
+      ? `Award ${hintedAward.awardId} has a masked recipient; the actual holder is unknown`
+      : `${hintedAward?.recipientName} holds ${hintedAward?.awardId}`;
     result._ai_hint = {
       summary: degraded
         ? `USASpending could not be reached for ${piid || rawId || 'this award'} (temporary error) — retry; do NOT state the award doesn't exist.`
         : grounded
-        ? `${award!.recipientName} holds ${award!.awardId} — ${award!.ceiling ? `ceiling $${award!.ceiling.toLocaleString()}` : 'ceiling n/a'}${award!.popPotentialEnd ? `, expires ${award!.popPotentialEnd}` : ''}${award!.parentIdvPiid ? `, under vehicle ${award!.parentIdvPiid}` : ''}. Status: ${result.status}${result.days_until_end !== null ? ` (${result.days_until_end} days to end)` : ''}.${successor ? ` Successor probe: ${successor.state}.` : ''}`
+        ? `${holder} — ${award!.ceiling ? `ceiling $${award!.ceiling.toLocaleString()}` : 'ceiling n/a'}${award!.popPotentialEnd ? `, expires ${award!.popPotentialEnd}` : ''}${award!.parentIdvPiid ? `, under vehicle ${award!.parentIdvPiid}` : ''}. Status: ${result.status}${result.days_until_end !== null ? ` (${result.days_until_end} days to end)` : ''}.${successor ? ` Successor probe: ${successor.state}.` : ''}`
         : `No USASpending award matched ${piid || rawId}. Do not invent award figures.`,
       how_to_use: grounded
         ? 'Cite obligated→ceiling as the prize size, the parent IDV as the gate to compete, and popPotentialEnd as the recompete window. All figures trace to the returned award object.'

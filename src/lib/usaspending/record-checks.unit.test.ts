@@ -54,6 +54,11 @@ describe('place of performance', () => {
     expect(c.issues[0].likely).toContain('ILLINOIS');
     expect(rules({ ...svc, pscCode: 'S206', naicsCode: '561612', description: 'UNARMED GUARD SERVICES FOR FCI FT DIX INMATES', awardingOffice: 'FCI FORT DIX', recipientCity: 'RED BANK', recipientState: 'NJ', popCity: 'RED BANK', popState: 'NJ' })).toContain('pop_is_vendor_town');
   });
+  it('does not infer a work site from the awarding office alone', () => {
+    const locations = { awardingOffice: 'FCI PEKIN', recipientCity: 'MANSFIELD', recipientState: 'TX', popCity: 'MANSFIELD', popState: 'TX' };
+    expect(rules({ ...svc, ...locations, description: 'LABORATORY ANALYSIS PERFORMED AT THE VENDOR FACILITY' })).not.toContain('pop_is_vendor_town');
+    expect(checkAwardRecord({ ...base, ...svc, ...locations }).not_checked).toContain('place_of_performance');
+  });
   it('accepts supplies shipped from the vendor, and places that are not the vendor town', () => {
     expect(rules({ pscCode: '6505', naicsCode: '325412', description: 'FY25 B1 MCKESSON REGULAR MEDICATIONS QTR 3', awardingOffice: 'FCI PETERSBURG', recipientCity: 'IRVING', recipientState: 'TX', popCity: 'IRVING', popState: 'TX' })).toEqual([]);
     expect(rules({ ...svc, description: 'MEDICAL SERVICES FCI PEKIN, ILLINOIS', awardingOffice: 'FCI PEKIN', recipientCity: 'MANSFIELD', recipientState: 'TX', popCity: 'PEKIN', popState: 'IL' })).toEqual([]);
@@ -113,11 +118,11 @@ describe('fields the record does not report are not_checked, never checked-clean
     expect(c.not_checked).toEqual([]);
     expect(recordChecksNote(c)).toMatch(/No conflicts found in the checked fields/);
   });
-  it('a PSC check with no description to compare is not_checked for psc', () => {
-    const c = checkAwardRecord({ ...base, pscCode: 'R408', naicsCode: '541611', description: '' });
-    expect(c.checked).toContain('naics');
+  it('keeps PSC and NAICS under not_checked when the work description is missing', () => {
+    const c = checkAwardRecord({ ...base, pscCode: 'S112', naicsCode: '221122', description: '' });
+    expect(c.checked).not.toContain('naics');
     expect(c.checked).not.toContain('psc');
-    expect(c.not_checked).toContain('psc');
+    expect(c.not_checked).toEqual(expect.arrayContaining(['naics', 'psc']));
   });
   // Reviewer A on #3071 @7bfeb0e4: two overclaims.
   it('place_of_performance with no recipient city/state to compare against is not_checked (never "no conflicts")', () => {
@@ -131,7 +136,7 @@ describe('fields the record does not report are not_checked, never checked-clean
     expect(c.not_checked).toContain('place_of_performance');
   });
   it('place_of_performance stays checked when the recipient state and PoP state can be compared', () => {
-    const c = checkAwardRecord({ ...base, recipientCity: null, recipientState: 'CO', popState: 'CO' });
+    const c = checkAwardRecord({ ...base, description: 'MEDICAL SERVICES AT FCI PEKIN, ILLINOIS', recipientCity: null, recipientState: 'CO', popState: 'CO' });
     expect(c.checked).toContain('place_of_performance');
   });
   it('naics with no PSC is not_checked: only the utility check could run, not the PSC/NAICS sector check', () => {
