@@ -102,9 +102,9 @@ import { getLinkedEmails, requestEmailLink, unlinkEmail } from './linked-emails'
 
 beforeEach(() => {
   state.rows = [
-    { owner_email: 'samxlee@example.com', linked_email: 'victim-billing@example.com', verified_at: '2026-10-01T00:00:00Z' },
-    { owner_email: 'sam123lee@example.com', linked_email: 'other-billing@example.com', verified_at: '2026-10-01T00:00:00Z' },
-    { owner_email: 'sam_lee@example.com', linked_email: 'own-billing@example.com', verified_at: '2026-10-01T00:00:00Z' },
+    { owner_email: 'samxlee@example.com', linked_email: 'victim-billing@example.com', verified_at: '2025-01-15T00:00:00Z' },
+    { owner_email: 'sam123lee@example.com', linked_email: 'other-billing@example.com', verified_at: '2025-01-15T00:00:00Z' },
+    { owner_email: 'sam_lee@example.com', linked_email: 'own-billing@example.com', verified_at: '2025-01-15T00:00:00Z' },
   ];
   state.ilikeCalled = false;
   state.countNull = false;
@@ -141,7 +141,7 @@ describe('linked-emails exact owner matching (no SQL wildcard leakage)', () => {
   });
 
   it('getLinkedEmails ignores rows missing owner_email (defense in depth)', async () => {
-    state.rows.push({ owner_email: '', linked_email: 'stranger@example.com', verified_at: '2026-10-01T00:00:00Z' });
+    state.rows.push({ owner_email: '', linked_email: 'stranger@example.com', verified_at: '2025-01-15T00:00:00Z' });
     const emails = await getLinkedEmails('sam_lee@example.com');
     expect(emails).not.toContain('stranger@example.com');
   });
