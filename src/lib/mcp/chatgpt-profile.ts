@@ -112,7 +112,7 @@ export const CHATGPT_TOOL_COPY: Readonly<Record<ChatgptToolName, ChatgptToolCopy
   search_grants: {
     title: 'Search Grants',
     description:
-      'Search federal grant opportunities on Grants.gov by keyword, agency or funding category, for example "rural broadband" or "veteran health". Returns title, agency, status, close date, award ceiling, assistance listing number and a Grants.gov link. Defaults to posted opportunities; forecasted, closed and archived ones are also available. Grants are financial assistance with a different application path from contracts; for contract opportunities, use find_opportunities.',
+      'Search federal grant opportunities on Grants.gov by keyword, agency or funding category, for example "rural broadband" or "veteran health". Returns title, agency, status, close date, award ceiling, assistance listing number and a Grants.gov link. Without a status it searches posted and forecasted programs together, ranked with title matches first; a forecasted program is planned, not yet open. Closed and archived ones are also available. Grants are financial assistance with a different application path from contracts; for contract opportunities, use find_opportunities.',
     openWorldHint: true,
   },
   find_capable_contractors: {
@@ -336,6 +336,8 @@ export const CHATGPT_META_ALLOW: ReadonlySet<string> = new Set([
   'mode', 'source', 'lookup_status', 'match_status', 'reconciliation',
   // get_agency_intel
   'has_spending', 'spending_scope', 'sourced_pain_points', 'legacy_pain_points',
+  // claims withheld for having no GAO / IG citation: a grounding/provenance count, not commerce or diagnostics
+  'withheld_unsourced_pain_points',
   'legislation_status', 'legislative_measures',
   // get_solicitation_documents (paging + completeness disclosures; `source` is dropped
   // for this tool by projectDocuments — it names Mindy's cache path, not a public source)

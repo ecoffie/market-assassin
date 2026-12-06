@@ -6,7 +6,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createHmac } from 'crypto';
 import {
   buildTargetSnapshotPayload, signTargetSnapshot, verifyTargetSnapshot, spendFieldsFromSnapshot,
-  snapshotTokenForRow, rowKeyForTmrRow, targetRowKey, TARGET_SNAPSHOT_TTL_MS, NULL_SPEND_FIELDS,
+  snapshotTokenForRow, snapshotForRow, signTargetUndo, TARGET_UNDO_PURPOSE, rowKeyForTmrRow, targetRowKey, TARGET_SNAPSHOT_TTL_MS, NULL_SPEND_FIELDS,
 } from './target-snapshot';
 
 const NOW = Date.UTC(2026, 11, 5, 12);
@@ -90,11 +90,48 @@ describe('verification', () => {
     });
   });
 
-  it('a snapshot signed under ADMIN_PASSWORD still verifies after TWO_FACTOR_SECRET is pinned', () => {
-    vi.stubEnv('TWO_FACTOR_SECRET', '');
+  // No ADMIN_PASSWORD fallback (Reviewers A + B on #3021; Eric: "drop the fallback").
+  it('a token MACed with ADMIN_PASSWORD never verifies', () => {
+    vi.stubEnv('TWO_FACTOR_SECRET', 'admin-secret'); // simulate a token signed with the admin password value
     const t = tokenFor(rollup);
     vi.stubEnv('TWO_FACTOR_SECRET', 'test-secret-1');
-    expect(verifyTargetSnapshot(t, ctx).ok).toBe(true);
+    expect(verifyTargetSnapshot(t, ctx).ok).toBe(false);
+  });
+
+  it('without TWO_FACTOR_SECRET nothing is signed or verified, even when ADMIN_PASSWORD is set', () => {
+    const t = tokenFor(rollup); // signed with test-secret-1
+    vi.stubEnv('TWO_FACTOR_SECRET', '');
+    expect(snapshotForRow(rollup as never, { email: ctx.email, scopeLabel: SCOPE }).token).toBeNull();
+    expect(verifyTargetSnapshot(t, ctx).ok).toBe(false);
+    expect(() => signTargetSnapshot({ v: 2 } as never)).toThrow(/TWO_FACTOR_SECRET\)/);
+    // A token MACed with the admin-password value must not verify when TWO_FACTOR_SECRET is unset and
+    // ADMIN_PASSWORD holds that value (no legacy password-signed acceptance in that configuration).
+    vi.stubEnv('TWO_FACTOR_SECRET', 'admin-secret');
+    const adminSigned = tokenFor(rollup);
+    vi.stubEnv('TWO_FACTOR_SECRET', '');
+    vi.stubEnv('ADMIN_PASSWORD', 'admin-secret');
+    expect(verifyTargetSnapshot(adminSigned, ctx).ok).toBe(false);
+  });
+
+  it('undo receipts follow the same rule: no ADMIN_PASSWORD fallback for signing or verifying', () => {
+    const deleted = {
+      office_name: rollup.contractingOffice ?? rollup.name, sub_agency_name: rollup.subAgency ?? null,
+      agency_name: rollup.parentAgency ?? null, office_code: (rollup as { officeId?: string }).officeId ?? null,
+      total_spending: 9_000_000, total_spending_window: WINDOW, total_spending_scope: SCOPE, incumbents: [],
+    };
+    // With the real secret a receipt is issued and verifies under the undo purpose.
+    const receipt = signTargetUndo(deleted, { email: ctx.email, now: NOW });
+    expect(receipt).toBeTruthy();
+    // A receipt MACed with the admin-password value never verifies.
+    vi.stubEnv('TWO_FACTOR_SECRET', 'admin-secret');
+    const forged = signTargetUndo(deleted, { email: ctx.email, now: NOW });
+    vi.stubEnv('TWO_FACTOR_SECRET', 'test-secret-1');
+    const undoCtx = { email: ctx.email, rowKey: targetRowKey({ office_name: deleted.office_name, sub_agency_name: deleted.sub_agency_name, agency_name: deleted.agency_name, office_code: deleted.office_code }), now: NOW + 1000, purpose: TARGET_UNDO_PURPOSE };
+    expect(verifyTargetSnapshot(receipt as string, undoCtx).ok).toBe(true);
+    expect(verifyTargetSnapshot(forged as string, undoCtx).ok).toBe(false);
+    // Without TWO_FACTOR_SECRET no receipt is issued, even when ADMIN_PASSWORD is set.
+    vi.stubEnv('TWO_FACTOR_SECRET', '');
+    expect(signTargetUndo(deleted, { email: ctx.email, now: NOW })).toBeNull();
   });
 
   it.each([

@@ -73,3 +73,15 @@ describe('queryExpiringContracts paging', () => {
     expect(db.calls).toHaveLength(1);
   });
 });
+
+describe('near-term split has no gap at month end (Codex pre-check on #2305)', () => {
+  it('on Jan 31, the list lower bound (3 months out) equals the near-term count upper bound — no day in neither', async () => {
+    const JAN31 = new Date('2027-01-31T15:00:00Z');
+    await queryExpiringContracts({ naics: '561110', minMonthsWindow: 3, limit: 25, now: JAN31 });
+    const listGt = db.calls[0].calls.find(([m, a]) => m === 'gt' && a[0] === 'period_of_performance_current_end')![1][1];
+    db.calls.length = 0;
+    await queryExpiringContracts({ naics: '561110', monthsWindow: 3, limit: 1, now: JAN31 });
+    const countLte = db.calls[0].calls.find(([m, a]) => m === 'lte' && a[0] === 'period_of_performance_current_end')![1][1];
+    expect(listGt).toBe(countLte); // list: end > X; count: end <= X — contiguous
+  });
+});

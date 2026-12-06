@@ -6,7 +6,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireMIAuthSession } from '@/lib/two-factor-session';
 import { getAppSupabase, normalizeEmail } from '@/lib/app/workspace';
-import { parseMapFilters, applyMapFilters } from '@/lib/opportunities/map-filters';
+import { parseMapFilters, applyMapFilters, withMergedSetAside, withMergedNoticeType } from '@/lib/opportunities/map-filters';
 import {
   createSavedSearch,
   deleteSavedSearch,
@@ -54,7 +54,7 @@ export async function GET(request: NextRequest) {
       // sapBuyer:true row). Report THAT search as unknown — never 0, which would claim "nothing new".
       let f: ReturnType<typeof parseMapFilters>;
       try {
-        f = parseMapFilters((k) => (sf.filters as Record<string, string>)?.[k] ?? null);
+        f = parseMapFilters(withMergedNoticeType(withMergedSetAside((k) => (sf.filters as Record<string, string>)?.[k] ?? null)));
       } catch {
         perSearch.push({ id: sf.id, count: null, invalidFilters: true });
         continue;
@@ -63,14 +63,24 @@ export async function GET(request: NextRequest) {
       let q = supabase.from('sam_opportunities').select('notice_id').limit(200);
       q = applyMapFilters(q, f);
       const { data: opps, error: qErr } = await q.order('posted_date', { ascending: false });
-      if (qErr) { perSearch.push({ id: sf.id, count: 0 }); continue; }
+      // A failed query is UNKNOWN for this search, never 0 ("nothing new") — Rule #11.
+      if (qErr) { perSearch.push({ id: sf.id, count: null }); continue; }
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const ids = (opps || []).map((o: any) => o.notice_id).filter((x: string) => x && !seen.has(x));
       const n = seen.size ? ids.length : 0;
       ids.forEach((x: string) => n && fresh.add(x));
       perSearch.push({ id: sf.id, count: n });
     }
-    return NextResponse.json({ success: true, count: fresh.size, perSearch });
+    // Unknown is never zero (#3038): if ANY search's count is unknown (failed query or unreadable filters), the
+    // total is unknown too — `count: null`, with the known floor in `knownCount` and how many are unknown.
+    const unknownSearches = perSearch.filter((p) => p.count === null).length;
+    return NextResponse.json({
+      success: true,
+      count: unknownSearches ? null : fresh.size,
+      knownCount: fresh.size,
+      unknownSearches,
+      perSearch,
+    });
   }
 
   // ?id=<uuid> — ONE saved search, for the Map's ?ss= deep link. Owner-scoped: a deleted id and
@@ -137,7 +147,7 @@ export async function POST(request: NextRequest) {
       // interval it never delivered (2026-10-01 sapBuyer:true row). Skip it and report it.
       let f: ReturnType<typeof parseMapFilters>;
       try {
-        f = parseMapFilters((k) => (sf.filters as Record<string, string>)?.[k] ?? null);
+        f = parseMapFilters(withMergedNoticeType(withMergedSetAside((k) => (sf.filters as Record<string, string>)?.[k] ?? null)));
       } catch {
         skipped.push(String(sf.id));
         continue;

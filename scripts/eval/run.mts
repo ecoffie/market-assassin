@@ -10,6 +10,11 @@
  *   npm run eval -- --suite verify-oracles | recompete-parity
  *   npm run eval -- --suite live-surfaces --base https://getmindy.ai --post-deploy     # after a deploy (gap G1)
  *
+ * Every run appends one public row to evals/history/<suite>.jsonl (Q14; --no-history to skip).
+ *
+ *   npm run eval -- --explain <suite>:<case> [suite flags…]   # Q15: last pass vs first fail, what changed, which change
+ *                                                              # flips it (re-runs each runtime-applicable change alone)
+ *
  * --post-deploy runs only the suite's declared no-write subset (Suite.postDeploy), compares it with the committed
  * baseline in strict mode and exits 1 on ANY regression. It is the only mode that accepts a production --base; a suite
  * without a post-deploy subset refuses to run in it.
@@ -24,8 +29,9 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execSync } from 'node:child_process';
 import { suiteRegistry } from '../../src/lib/evals/registry';
-import { runSuite, summarize, summaryMarkdown, toBaseline, compareToBaseline, compareExitCode, compareConfigs, spendTracker } from '../../src/lib/evals/harness';
+import { runSuite, summarize, summaryMarkdown, toBaseline, compareToBaseline, compareExitCode, compareConfigs, spendTracker, suiteRunFingerprint } from '../../src/lib/evals/harness';
 import type { Baseline, SuiteContext, SuiteRun } from '../../src/lib/evals/types';
+import { historyRow, appendHistory, historyPath } from '../../src/lib/evals/history';
 
 const argv = process.argv.slice(2);
 const arg = (k: string, d?: string) => { const i = argv.indexOf(`--${k}`); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : d; };
@@ -33,6 +39,11 @@ const flag = (k: string) => argv.includes(`--${k}`);
 const die = (m: string, code = 2): never => { console.error(m); process.exit(code); };
 
 const registry = suiteRegistry();
+// Q15: --explain <suite>:<case> — why did a case flip from pass to fail? (scripts/eval/explain-cli.ts)
+if (arg('explain')) {
+  const { runExplain } = await import('./explain-cli');
+  process.exit(await runExplain(arg('explain')!, registry, argv));
+}
 if (flag('list')) {
   for (const [n, make] of Object.entries(registry)) { const s = make(); console.log(`${n.padEnd(22)} ${s.kind.padEnd(13)} ${s.cases().filter((c) => !c.retired).length} cases  ${s.description}`); }
   process.exit(0);
@@ -56,6 +67,9 @@ const configs = (arg('configs') ?? arg('config') ?? '').split(',').map((s) => s.
 const runs = arg('runs') ? Number(arg('runs')) : undefined;
 let sha: string | null = null;
 try { sha = execSync('git rev-parse HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { sha = null; }
+// Q13: a dirty tree does not match its SHA. null = could not be read (unknown, never "clean").
+let dirty: boolean | null = null;
+try { dirty = execSync('git status --porcelain --untracked-files=no', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim().length > 0; } catch { dirty = null; }
 const outDir = arg('out', join(tmpdir(), `eval-${name}-${new Date().toISOString().replace(/[:.]/g, '-')}`))!;
 mkdirSync(outDir, { recursive: true });
 if (suite.kind === 'model' && !(budget > 0)) die('a model suite needs --budget-usd > 0');
@@ -73,15 +87,22 @@ const ctxFor = (config: string | null): SuiteContext => ({
   args: suiteArgs,
 });
 
-// Frozen manifest before any case runs.
-writeFileSync(join(outDir, 'manifest.json'), JSON.stringify({ suite: name, kind: suite.kind, sha, at: new Date().toISOString(), configs, runs: runs ?? null, budget_usd: budget, cases: suite.cases().filter((c) => !c.retired && (!only || only.has(c.id))).map((c) => c.id) }, null, 2));
+// Frozen manifest before any case runs, with one run fingerprint per config (Q13): git SHA + dirty, requested model
+// ids, a hash of each prompt, the tool-list hash and the staging config. Built from the same frozen case list.
+const fingerprints = Object.fromEntries((configs.length ? configs : [null]).map((c) => [c ?? 'default', suiteRunFingerprint(suite, ctxFor(c), { git: { sha, dirty }, only, runs, budgetUsd: budget })]));
+writeFileSync(join(outDir, 'manifest.json'), JSON.stringify({ suite: name, kind: suite.kind, sha, git_dirty: dirty, at: new Date().toISOString(), configs, runs: runs ?? null, budget_usd: budget, cases: suite.cases().filter((c) => !c.retired && (!only || only.has(c.id))).map((c) => c.id), fingerprints }, null, 2));
 
 const results: SuiteRun[] = [];
 for (const config of configs.length ? configs : [null]) {
-  const run = await runSuite(suite, ctxFor(config), { runs, only, sha });
+  const spentBefore = spend.spentUsd();
+  const unmeasuredBefore = spend.unmeasuredCalls();
+  const run = await runSuite(suite, ctxFor(config), { runs, only, sha, fingerprint: fingerprints[config ?? 'default'] });
   results.push(run);
   writeFileSync(join(outDir, `run-${config ?? 'default'}.json`), JSON.stringify(run, null, 2));
-  console.log(summaryMarkdown(summarize(run)) + '\n');
+  writeFileSync(join(outDir, `summary-${config ?? 'default'}.json`), JSON.stringify({ ...summarize(run), fingerprint: run.fingerprint }, null, 2));
+  // Q14: every run appends one PUBLIC row to evals/history/<suite>.jsonl (opt out with --no-history).
+  if (!flag('no-history')) { const hp = historyPath(process.cwd(), name); appendHistory(hp, historyRow(run, { runSpendUsd: suite.kind === 'model' && spend.unmeasuredCalls() === unmeasuredBefore ? spend.spentUsd() - spentBefore : null })); console.log(`history: +1 row → ${hp}`); }
+  console.log(summaryMarkdown(summarize(run), run.fingerprint) + '\n');
   if (run.stopped) { console.warn(`STOPPED: ${run.stopped}`); break; }
 }
 if (suite.kind === 'model') console.log(`estimated spend $${spend.spentUsd().toFixed(4)}`);
