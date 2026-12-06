@@ -20,3 +20,5 @@ BEGIN
 END $$;
 
 COMMIT;
+
+NOTIFY pgrst, 'reload schema';
