@@ -11,11 +11,8 @@
  * shortly after the daily alert batch — and alerts ONLY when something is
  * wrong. Silence means healthy.
  *
- * Written 2026-08-04 after <customer email> (Xcelligen — most
- * active user, actively sending feedback) reported that alert opportunities
- * didn't appear in Today's Intel. Root cause was a matching mismatch
- * (mi-dashboard read NAICS only; daily-alerts reads NAICS + PSC + keywords),
- * but the deeper problem was that nothing would have told us. This closes that.
+ * The watchdog was added after a targeting mismatch let daily alerts and
+ * Today's Intel disagree. A per-account check exposes that failure.
  *
  * Checks per account:
  *   1. Today's daily alert actually sent, with a non-zero opportunity count
@@ -60,9 +57,8 @@ interface WatchedAccount {
 
 const WATCHED: WatchedAccount[] = [
   {
-    label: 'Xcelligen (most active user, active feedback)',
-    // Baseline 2026-08-04: 12 NAICS / 24 PSC / 40 keywords.
-    // Floors sit well under baseline so normal editing doesn't page us.
+    label: 'Watched key account',
+    // Floors allow routine targeting edits without triggering an alert.
     minNaics: 4,
     minPsc: 6,
     minKeywords: 8,
