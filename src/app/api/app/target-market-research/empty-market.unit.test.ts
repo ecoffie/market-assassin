@@ -183,7 +183,7 @@ describe('target-market-research — an empty set-aside sample is not an empty m
     expect(xdod.length).toBeGreaterThan(0);
     expect(xdod[0]).not.toBe(plain[0]);
     expect(xdod[0]).toContain('|xdod');
-    expect(plain[0]).toMatch(/\|sv21$/);
+    expect(plain[0]).toMatch(/\|sv23$/);
   });
 
   it('a healthy result is cached (control for the next case)', async () => {

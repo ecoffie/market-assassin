@@ -36,6 +36,7 @@ import { SUBPAGE_APP_SHELL_CSS, applyAppShell, isAppShellRequest } from '../app-
 import { LOGIN_MODAL_CSS, LOGIN_MODAL_HTML, LOGIN_MODAL_JS } from '../login-modal';
 import { MAPS_HOME_PATH } from '@/lib/mindy/maps-home';
 import { ACCOUNT_MENU_CSS, ACCOUNT_MENU_HTML, ACCOUNT_MENU_JS } from '../account-menu';
+import { WATCH_BADGE_LABEL_JS } from '@/lib/saved-searches/badge-label';
 
 export const dynamic = 'force-dynamic';
 
@@ -702,8 +703,8 @@ const PAGE = `<!DOCTYPE html><html lang="en" class="mindy-map"><head>
   // Watchlist (Updates) badge on THIS page's rail.
   fetch('/api/app/saved-searches?badge=1&email='+encodeURIComponent(em),{headers:hdrs()})
     .then(function(r){return r.json();}).then(function(d){
-      var n=(d&&d.success&&d.count)?d.count:0; var b=document.getElementById('savedBadge');
-      if(b){ if(n>0){ b.textContent=n>99?'99+':String(n); b.hidden=false; } else { b.hidden=true; } }
+      var lbl=(${WATCH_BADGE_LABEL_JS})(d); var b=document.getElementById('savedBadge');
+      if(b){ if(lbl){ b.textContent=lbl; b.hidden=false; } else { b.hidden=true; } }
     }).catch(function(){});
 })();
 </script>

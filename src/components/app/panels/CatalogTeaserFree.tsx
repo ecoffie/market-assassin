@@ -55,7 +55,8 @@ const CONFIG: Record<FeatureId, {
       const naics = p.naics[0];
       if (!naics) return null;
       return {
-        url: `/api/recompete?naics=${encodeURIComponent(naics)}&months=18&limit=5&sort=value&order=desc`,
+        // monthsMin=0: the 3-month near-term default is the Recompetes panel's only (#3045); the teaser keeps every date.
+        url: `/api/recompete?naics=${encodeURIComponent(naics)}&months=18&monthsMin=0&limit=5&sort=value&order=desc`,
         countKeys: ['pagination.total', 'summary.vehicleCount'],
         labelKeys: ['description', 'naics_description', 'incumbent_name', 'awarding_agency'],
       };

@@ -45,10 +45,10 @@ function fakeCaller(m: ModelSpec) {
 }
 
 let root: string;
-const setup = (reviewed: boolean, withSnap = true) => {
+const setup = (reviewed: boolean, withSnap = true, modelsPayload: unknown = { note: 'test models', models: MODELS }) => {
   mkdirSync(join(root, 'scripts/extraction-eval/gold'), { recursive: true });
   writeFileSync(join(root, 'scripts/extraction-eval/gold/n1.json'), JSON.stringify(GOLD(reviewed)));
-  writeFileSync(join(root, 'scripts/extraction-eval/models.json'), JSON.stringify(MODELS));
+  writeFileSync(join(root, 'scripts/extraction-eval/models.json'), JSON.stringify(modelsPayload));
   if (withSnap) { mkdirSync(join(root, 'scripts/extraction-eval/out/snapshots'), { recursive: true }); writeFileSync(join(root, 'scripts/extraction-eval/out/snapshots/n1.json'), JSON.stringify(SNAP)); }
 };
 const ctx = (config: string | null, args: Record<string, string> = {}, budget = 1): SuiteContext => ({ config, args, outDir: root, ...spendTracker('model', budget) });
@@ -106,12 +106,28 @@ describe('extraction suite', () => {
     expect(c.overBudget()).toBe(true);
     expect(c.budgetStopReason?.()).toMatch(/cost unmeasured/);
   });
-  it('fingerprint: prompts, the model, thresholds and the gold+snapshot hash', () => {
+  it('reads both { models: [...] } (repo models.json shape) and bare array; fails closed on malformed models file', async () => {
+    setup(true, true, MODELS);
+    expect((await suite().runCase(suite().cases()[0], ctx('test/finder'))).pass).toBe(true);
+    setup(true, true, { note: 'corrupt' });
+    const bad = await suite().runCase(suite().cases()[0], ctx('test/finder'));
+    expect(bad.pass).toBeNull();
+    expect(bad.error).toMatch(/invalid models file/);
+    // Real committed scripts/extraction-eval/models.json parses without throwing.
+    setup(true, true, { note: 'unused' });
+    const realModelsPath = join(process.cwd(), 'scripts/extraction-eval/models.json');
+    const missingKey = await suite({}).runCase(suite({}).cases()[0], ctx('openai/gpt-4o-mini', { models: realModelsPath }));
+    expect(missingKey.pass).toBeNull();
+    expect(missingKey.error).toMatch(/OPENAI_API_KEY is not set/);
+  });
+  it('fingerprint: prompts, the model, thresholds, pipeline version and the gold+snapshot hash', () => {
     setup(true);
     const f = suite().fingerprintInputs!(ctx('test/finder'));
     expect(Object.keys(f.prompts ?? {})).toEqual(['system', 'amendment']);
     expect(f.models).toEqual(['test/finder']);
     expect(f.settings).toMatchObject({ minRecall: EXTRACTION_DEFAULTS.minRecall, maxInvented: EXTRACTION_DEFAULTS.maxInvented, draft: false });
+    expect(typeof f.settings?.extraction_pipeline_version).toBe('string');
+    expect((f.settings?.extraction_pipeline_version as string).length).toBeGreaterThan(0);
     expect(typeof f.settings?.gold_and_snapshots).toBe('string');
   });
 });

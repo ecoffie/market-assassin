@@ -11,6 +11,7 @@ import { verifyOraclesSuite } from './suites/verify-oracles';
 import { liveSurfacesSuite } from './suites/live-surfaces';
 import { searchPlanSuite } from './suites/search-plan';
 import { extractionSuite } from './suites/extraction';
+import { complianceMatrixSuite } from './suites/compliance-matrix';
 
 export function suiteRegistry(root = process.cwd()): Record<string, () => Suite<EvalCase>> {
   return {
@@ -22,5 +23,6 @@ export function suiteRegistry(root = process.cwd()): Record<string, () => Suite<
     'live-surfaces': () => liveSurfacesSuite(root) as unknown as Suite<EvalCase>,
     'search-plan': () => searchPlanSuite(root) as unknown as Suite<EvalCase>,
     extraction: () => extractionSuite({ root }) as unknown as Suite<EvalCase>,
+    'compliance-matrix': () => complianceMatrixSuite(root) as unknown as Suite<EvalCase>,
   };
 }

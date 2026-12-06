@@ -71,7 +71,16 @@ export async function GET(request: NextRequest) {
       ids.forEach((x: string) => n && fresh.add(x));
       perSearch.push({ id: sf.id, count: n });
     }
-    return NextResponse.json({ success: true, count: fresh.size, perSearch });
+    // Unknown is never zero (#3038): if ANY search's count is unknown (failed query or unreadable filters), the
+    // total is unknown too — `count: null`, with the known floor in `knownCount` and how many are unknown.
+    const unknownSearches = perSearch.filter((p) => p.count === null).length;
+    return NextResponse.json({
+      success: true,
+      count: unknownSearches ? null : fresh.size,
+      knownCount: fresh.size,
+      unknownSearches,
+      perSearch,
+    });
   }
 
   // ?id=<uuid> — ONE saved search, for the Map's ?ss= deep link. Owner-scoped: a deleted id and

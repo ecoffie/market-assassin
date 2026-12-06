@@ -146,7 +146,8 @@ describe('/api/pipeline wires the contract on both write verbs', () => {
     expect(ROUTE).toMatch(/result\.kind === 'invalid'[\s\S]{0,300}status: 400/);
   });
   it('PATCH normalizes dates before the update', () => {
-    const patch = ROUTE.slice(ROUTE.indexOf('export async function PATCH'), ROUTE.indexOf('export async function DELETE'));
+    // handlers are wrapped (export const PATCH = withAccessCheck(patchHandler)); slice the handler bodies
+    const patch = ROUTE.slice(ROUTE.indexOf('async function patchHandler'), ROUTE.indexOf('async function deleteHandler'));
     expect(patch.indexOf('normalizePursuitDates(updates)')).toBeGreaterThan(-1);
     expect(patch.indexOf('normalizePursuitDates(updates)')).toBeLessThan(patch.indexOf('runUpdate(updates)'));
   });

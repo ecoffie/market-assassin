@@ -53,14 +53,22 @@ vi.mock('@/components/app/track', () => ({ sendAppEngagement: () => {} }));
 vi.mock('@/lib/supabase/auth', () => ({ signInWithGoogle: async () => {}, signInWithMicrosoft: async () => {} }));
 
 // A live Supabase (OAuth) session for `live.email`, or none.
-const live = vi.hoisted(() => ({ email: null as string | null, fireSignedIn: false, signedInSync: false }));
+const live = vi.hoisted(() => ({ email: null as string | null, fireSignedIn: false, signedInSync: false, onGetSession: null as null | (() => void), outage: false }));
 vi.mock('@/lib/supabase/client', () => ({
   getSupabase: () => ({
     auth: {
-      getSession: async () => ({
-        data: { session: live.email ? { access_token: 'sb-access', user: { email: live.email } } : null },
-        error: null,
-      }),
+      getSession: async () => {
+        // One-shot hook: something another tab does WHILE this tab awaits supabase-js.
+        const hook = live.onGetSession;
+        live.onGetSession = null;
+        if (hook) { await Promise.resolve(); hook(); }
+        // A refresh outage: supabase-js keeps the stored session but returns none, with a retryable error.
+        if (live.outage) return { data: { session: null }, error: { name: 'AuthRetryableFetchError', status: 0, message: 'Failed to fetch' } };
+        return {
+          data: { session: live.email ? { access_token: 'sb-access', user: { email: live.email } } : null },
+          error: null,
+        };
+      },
       // A magic-link landing: Supabase reports SIGNED_IN shortly after the listener attaches.
       onAuthStateChange: (cb: (event: string, session: unknown) => void) => {
         if (live.fireSignedIn && live.email) {
@@ -72,11 +80,14 @@ vi.mock('@/lib/supabase/client', () => ({
         }
         return { data: { subscription: { unsubscribe() {} } } };
       },
-      signOut: async () => ({ error: null }),
+      // An outage: supabase-js returns the refresh error BEFORE removing the stored session.
+      signOut: async () => (live.outage ? { error: { name: 'AuthRetryableFetchError', status: 0, message: 'Failed to fetch' } } : { error: null }),
     },
   }),
 }));
 
+// Mindy's Supabase project: its stored session key is sb-test-auth-token (supabase-js derivation).
+process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://test.supabase.co';
 import AppPage from './page';
 import { AUTH_UNAVAILABLE_EXHAUSTED_MESSAGE, AUTH_UNAVAILABLE_MESSAGE, AUTH_UNAVAILABLE_RELOAD_MESSAGE } from '@/lib/app/session-outage';
 import { PENDING_NEXT_KEY, encodePendingNext } from '@/lib/mindy/sign-in-return';
@@ -124,6 +135,8 @@ beforeEach(() => {
   live.email = null;
   live.fireSignedIn = false;
   live.signedInSync = false;
+  live.onGetSession = null;
+  live.outage = false;
   fetchUrls = [];
   routes = {
     '/api/access/check': () => json(200, { success: true, tier: 'pro', needsOnboarding: false }),
@@ -758,3 +771,98 @@ describe('round 7 (Codex) — a cross-tab token change is re-resolved, never orp
     expect(localStorage.getItem('mi_beta_email')).toBe(OTHER);
   });
 });
+
+describe('Q6 — another tab signing in during the initial session lookup is never wiped (Reviewer B on #3020)', () => {
+  const OTHER = 'other@example.test';
+  it('cached A, live B, and another tab stores B while the lookup awaits → B\'s fresh credential survives', async () => {
+    storeSession(true); // this tab's cache: A (EMAIL)
+    live.email = OTHER; // the live Supabase session is B
+    live.onGetSession = () => {
+      // Another tab finished signing in as B and wrote the shared storage.
+      localStorage.setItem('mi_beta_email', OTHER);
+      localStorage.setItem('mi_beta_auth_token', miToken(OTHER));
+      localStorage.setItem('mi_beta_authenticated_at', new Date().toISOString());
+    };
+    await mount();
+    expect(localStorage.getItem('mi_beta_auth_token')).toBe(miToken(OTHER));
+    expect(localStorage.getItem('mi_beta_email')).toBe(OTHER);
+    // Re-resolved against the new storage: B's cache matches the live session → no clear, no re-mint.
+    expect(calls('/api/auth/mindy-session')).toBe(0);
+  });
+
+  it('another tab SIGNS OUT during the lookup → nothing is re-minted over it from the stale read', async () => {
+    storeSession(true);
+    live.email = OTHER;
+    live.onGetSession = () => {
+      localStorage.removeItem('mi_beta_email');
+      localStorage.removeItem('mi_beta_auth_token');
+      localStorage.removeItem('mi_beta_authenticated_at');
+    };
+    await mount();
+    // The stale "A cached, B live" read must not drive a clear+bootstrap; the re-resolution sees
+    // no cache and bootstraps from the live session exactly once, as a fresh load would.
+    expect(calls('/api/auth/mindy-session')).toBeLessThanOrEqual(1);
+  });
+
+  it('no other tab → the stale-cache rule is unchanged: cached A, live B → A is dropped and B is minted', async () => {
+    storeSession(true);
+    live.email = OTHER;
+    routes['/api/auth/mindy-session'] = () => json(200, { success: true, email: OTHER, sessionToken: miToken(OTHER), authenticatedAt: new Date().toISOString() });
+    await mount();
+    expect(calls('/api/auth/mindy-session')).toBe(1);
+    expect(localStorage.getItem('mi_beta_auth_token')).toBe(miToken(OTHER));
+  });
+});
+
+// Codex on #3059 (P1): a refresh outage hides WHICH account the stored Supabase session is.
+describe('refresh outage with a stored session for ANOTHER account', () => {
+  it('never fast-paths into the cached Mindy credential of a different account', async () => {
+    storeSession(true); // cached Mindy credential: EMAIL (account A), fresh
+    localStorage.setItem('sb-test-auth-token', JSON.stringify({ access_token: 'x', user: { email: 'other@example.test' } }));
+    live.outage = true;
+    await mount();
+    expect(calls('/api/access/check')).toBe(0); // A's profile/access was never loaded
+    expect(localStorage.getItem('mi_beta_auth_token')).toBe(TOKEN); // nothing wiped during the outage
+  });
+  it('the SAME account stored (or none) still fast-paths in during the outage (unchanged)', async () => {
+    storeSession(true);
+    localStorage.setItem('sb-test-auth-token', JSON.stringify({ access_token: 'x', user: { email: EMAIL } }));
+    live.outage = true;
+    await mount();
+    expect(calls('/api/access/check')).toBeGreaterThan(0);
+  });
+});
+
+// Codex round 2 on #3059
+describe('#3059 round 2: sign-out, project scope, renewed timestamp', () => {
+  it('(P0) sign-out during a refresh outage still removes the stored Supabase session on this device', async () => {
+    storeSession(true);
+    localStorage.setItem('sb-test-auth-token', JSON.stringify({ access_token: 'x', user: { email: EMAIL } }));
+    localStorage.setItem('sb-test-auth-token-code-verifier', '"v"');
+    await mount();
+    live.outage = true; // signOut now returns an error before the SDK removes anything
+    const w = window as unknown as { __mindySignOut: () => Promise<void> };
+    await act(async () => { await w.__mindySignOut(); });
+    expect(localStorage.getItem('sb-test-auth-token')).toBeNull();
+    expect(localStorage.getItem('sb-test-auth-token-code-verifier')).toBeNull();
+    expect(localStorage.getItem('mi_beta_auth_token')).toBeNull();
+  });
+  it('(P1) another Supabase project in the browser (Action Planner) is never read as Mindy\'s session', async () => {
+    storeSession(true);
+    localStorage.setItem('sb-planner-auth-token', JSON.stringify({ access_token: 'x', user: { email: 'other@example.test' } }));
+    live.outage = true;
+    await mount();
+    expect(calls('/api/access/check')).toBeGreaterThan(0); // fast path kept: the planner session is not Mindy's
+    expect(localStorage.getItem('sb-planner-auth-token')).not.toBeNull();
+  });
+  it('(P1) a renewal by another tab during the lookup (same token) is honoured, never sent down the no-cache path', async () => {
+    storeSession(false); // stale timestamp when the lookup starts
+    live.onGetSession = () => { localStorage.setItem('mi_beta_authenticated_at', new Date().toISOString()); };
+    routes['/api/auth/mindy-session'] = () => json(503, { success: false, error: 'auth_unavailable', retryable: true });
+    await mount();
+    expect(localStorage.getItem('mi_beta_auth_token')).toBe(TOKEN); // the renewed session is kept
+    expect(calls('/api/auth/mindy-session')).toBe(0); // decided on the RE-READ (fresh) timestamp: fast path
+    expect(calls('/api/access/check')).toBeGreaterThan(0);
+  });
+});
+

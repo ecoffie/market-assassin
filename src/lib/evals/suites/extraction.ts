@@ -15,11 +15,11 @@
  * It calls model providers directly, never a Mindy deployment, so it writes nothing.
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { EXTRACTION_PROMPTS, PACKAGE_DEADLINE_MS, type ExtractionModelCall } from '@/lib/proposal/compliance-matrix';
 import type { GoldFile, PackageSnapshot } from '../extraction/gold';
 import { openAiCompatibleCaller, validateModelSpec, type ModelSpec } from '../extraction/model-client';
-import { runFingerprint, runGoldCase } from '../extraction/run';
+import { EXTRACTION_PIPELINE_FILES, extractionPipelineVersion, runFingerprint, runGoldCase } from '../extraction/run';
 import type { CaseOutcome, EvalCase, Suite, SuiteContext } from '../types';
 
 export interface ExtractionCase extends EvalCase { notice_id: string; reviewed: boolean }
@@ -65,7 +65,30 @@ export function extractionSuite(deps: ExtractionDeps = {}): Suite<ExtractionCase
   const readJson = <T>(p: string) => JSON.parse(readFileSync(p, 'utf8')) as T;
   const golds = (): GoldFile[] => (existsSync(goldDir) ? readdirSync(goldDir).filter((f) => f.endsWith('.json')).sort().map((f) => readJson<GoldFile>(join(goldDir, f))) : []);
   const snapshot = (id: string): PackageSnapshot | null => { const p = join(root, SNAP_DIR, `${id}.json`); return existsSync(p) ? readJson<PackageSnapshot>(p) : null; };
-  const models = (ctx: SuiteContext): ModelSpec[] => { const p = join(root, ctx.args.models ?? MODELS_FILE); return existsSync(p) ? readJson<ModelSpec[]>(p) : []; };
+  const readModels = (ctx: SuiteContext): { ok: true; models: ModelSpec[] } | { ok: false; error: string } => {
+    const rel = ctx.args.models ?? MODELS_FILE;
+    const p = resolve(root, rel);
+    if (!existsSync(p)) return { ok: false, error: `models file missing: ${rel}` };
+    try {
+      const raw = readJson<unknown>(p);
+      if (Array.isArray(raw)) return { ok: true, models: raw as ModelSpec[] };
+      if (raw && typeof raw === 'object' && Array.isArray((raw as { models?: unknown }).models)) {
+        return { ok: true, models: (raw as { models: ModelSpec[] }).models };
+      }
+      return { ok: false, error: `invalid models file ${rel}: expected { models: [...] } or an array` };
+    } catch (err) {
+      return { ok: false, error: `unreadable models file ${rel}: ${(err as Error).message}` };
+    }
+  };
+  const readPipelineVersion = (): string => {
+    const sources: Record<string, string> = {};
+    for (const file of EXTRACTION_PIPELINE_FILES) {
+      const candidate = existsSync(join(root, file)) ? join(root, file) : join(process.cwd(), file);
+      if (!existsSync(candidate)) throw new Error(`extraction pipeline file missing: ${file}`);
+      sources[file] = readFileSync(candidate, 'utf8');
+    }
+    return extractionPipelineVersion(sources);
+  };
   const ungraded = (id: string, error: string): CaseOutcome => ({ id, pass: null, failures: [], error, cost_usd: null });
 
   return {
@@ -80,7 +103,9 @@ export function extractionSuite(deps: ExtractionDeps = {}): Suite<ExtractionCase
       if (!gold) return ungraded(c.id, 'gold file missing');
       if (!gold.reviewed_by && !on(ctx.args.draft)) return ungraded(c.id, 'DRAFT gold (reviewed_by unset): pass --draft to score it as a draft');
       if (!ctx.config) return ungraded(c.id, `no model: pass --config <id> from ${ctx.args.models ?? MODELS_FILE}`);
-      const spec = models(ctx).find((m) => m.id === ctx.config);
+      const loadedModels = readModels(ctx);
+      if (!loadedModels.ok) return ungraded(c.id, loadedModels.error);
+      const spec = loadedModels.models.find((m) => m.id === ctx.config);
       if (!spec) return ungraded(c.id, `unknown model ${ctx.config} in ${ctx.args.models ?? MODELS_FILE}`);
       const bad = validateModelSpec(spec);
       if (bad.length) return ungraded(c.id, bad.join('; '));
@@ -117,6 +142,7 @@ export function extractionSuite(deps: ExtractionDeps = {}): Suite<ExtractionCase
     },
     fingerprintInputs: (ctx) => {
       const g = golds();
+      const pipelineVersion = readPipelineVersion();
       return {
         prompts: { ...EXTRACTION_PROMPTS },
         tools: null,
@@ -124,7 +150,14 @@ export function extractionSuite(deps: ExtractionDeps = {}): Suite<ExtractionCase
         settings: {
           ...extractionThresholds(ctx.args),
           draft: on(ctx.args.draft),
-          gold_and_snapshots: runFingerprint({ gold: g, snapshots: g.map((x) => snapshot(x.notice_id)), limit: null, deadline: on(ctx.args['no-deadline']) ? 'none' : 'production' }),
+          extraction_pipeline_version: pipelineVersion,
+          gold_and_snapshots: runFingerprint({
+            pipelineVersion,
+            gold: g,
+            snapshots: g.map((x) => snapshot(x.notice_id)),
+            limit: null,
+            deadline: on(ctx.args['no-deadline']) ? 'none' : 'production',
+          }),
         },
       };
     },
