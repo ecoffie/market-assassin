@@ -23,7 +23,7 @@ import { listAmbassadors, markTermNoticeSent, setDecision, termStatus } from '@/
 import { sendTermEndingEmail } from '@/lib/ambassadors/emails';
 import { applyMemberGrant } from '@/lib/admin/member-grants';
 import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
-import { resolvePaidStatus, type PaidStatusKind } from '@/lib/entitlements/paid-status';
+import { hasLiveProGrant, resolvePaidStatus, type PaidSource, type PaidStatus, type PaidStatusKind } from '@/lib/entitlements/paid-status';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -33,6 +33,16 @@ const ACTOR = 'ambassador-term-job';
 
 /** Paid-status kinds that mean the account holds Pro from a source other than the ambassador grant. */
 const KEEPS_PRO: ReadonlySet<PaidStatusKind> = new Set<PaidStatusKind>(['active_paid', 'prepaid', 'trial', 'complimentary']);
+/**
+ * The only sources that do NOT carry Pro. The headline `kind` collapses sources by precedence (a trial plus a
+ * credit top-up reads `paid_credits`), so the job also keeps Pro whenever ANY other source is present
+ * (Codex pre-check on #2084). Unlisted or future sources keep Pro: never remove access on a guess.
+ */
+const NON_PRO_SOURCES: ReadonlySet<PaidSource> = new Set<PaidSource>(['credit_purchase', 'promotional_credits', 'expired_subscription']);
+
+function proFromAnotherSource(paid: PaidStatus): boolean {
+  return KEEPS_PRO.has(paid.kind) || paid.sources.some((s) => !NON_PRO_SOURCES.has(s));
+}
 
 export async function GET(request: NextRequest) {
   if (!hasValidCronSecret(request)) {
@@ -63,13 +73,19 @@ export async function GET(request: NextRequest) {
         errors.push(`${row.email}: paid status unknown (${paid.failures.join(', ') || 'unreadable'}), Pro not revoked`);
         continue;
       }
-      const keepsPro = KEEPS_PRO.has(paid.kind);
+      const keepsPro = proFromAnotherSource(paid);
       if (!keepsPro) {
         const grant = await applyMemberGrant({ targetEmail: row.email, actorEmail: ACTOR, tier: 'pro', action: 'revoke', sendWelcome: false, note: 'Ambassador twelve-month term ended' });
         if (!grant.success) { errors.push(`${row.email}: revoke failed: ${grant.error || grant.message}`); continue; }
+        // Read back BOTH gates (KV + profile flag). applyMemberGrant reports success when only the KV delete
+        // landed, and a surviving profile flag still grants Pro; ending the term then would strand it forever
+        // (Codex pre-check on #2084). Still live, or unreadable → leave the row approved for the next run.
+        let stillLive: boolean;
+        try { stillLive = await hasLiveProGrant(row.email); } catch { stillLive = true; }
+        if (stillLive) { errors.push(`${row.email}: Pro still live after revoke, term not ended (retrying next run)`); continue; }
       }
       try {
-        await setDecision(row.email, 'ended', ACTOR, keepsPro ? `Twelve-month term ended; Pro kept (${paid.kind})` : 'Twelve-month term ended');
+        await setDecision(row.email, 'ended', ACTOR, keepsPro ? `Twelve-month term ended; Pro kept (${paid.kind}: ${paid.sources.join(', ')})` : 'Twelve-month term ended');
         ended.push(row.email);
         if (keepsPro) keptPro.push(row.email);
       } catch (err) {

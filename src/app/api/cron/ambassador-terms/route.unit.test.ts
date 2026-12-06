@@ -17,7 +17,10 @@ vi.mock('@/lib/ambassadors/store', async () => {
 });
 vi.mock('@/lib/ambassadors/emails', () => ({ sendTermEndingEmail: vi.fn(async () => true) }));
 vi.mock('@/lib/admin/member-grants', () => ({ applyMemberGrant: vi.fn(async () => ({ success: true })) }));
-vi.mock('@/lib/entitlements/paid-status', () => ({ resolvePaidStatus: vi.fn(async () => ({ kind: 'promotional_only', failures: [] })) }));
+vi.mock('@/lib/entitlements/paid-status', () => ({
+  resolvePaidStatus: vi.fn(async () => ({ kind: 'promotional_only', sources: ['promotional_credits'], failures: [] })),
+  hasLiveProGrant: vi.fn(async () => false),
+}));
 
 const { GET } = await import('./route');
 const store = await import('@/lib/ambassadors/store');
@@ -95,12 +98,47 @@ describe('ambassador-terms cron', () => {
   // Reviewer B on #2084: paid access is never removed without the customer's instruction.
   it.each(['active_paid', 'prepaid', 'trial', 'complimentary'])('an ambassador who also holds Pro (%s) keeps Pro; the term still ends', async (kind) => {
     rows.push(row('a@x.com', 366));
-    vi.mocked(paidStatus.resolvePaidStatus).mockResolvedValueOnce({ kind, failures: [] } as never);
+    vi.mocked(paidStatus.resolvePaidStatus).mockResolvedValueOnce({ kind, sources: [], failures: [] } as never);
     const res = await call();
     expect(res.status).toBe(200);
     expect(vi.mocked(grants.applyMemberGrant)).not.toHaveBeenCalled();
-    expect(vi.mocked(store.setDecision)).toHaveBeenCalledWith('a@x.com', 'ended', 'ambassador-term-job', `Twelve-month term ended; Pro kept (${kind})`);
+    expect(vi.mocked(store.setDecision)).toHaveBeenCalledWith('a@x.com', 'ended', 'ambassador-term-job', `Twelve-month term ended; Pro kept (${kind}: )`);
     expect((await res.json()).data.keptPro).toEqual(['a@x.com']);
+  });
+
+  // Codex pre-check on #2084: the headline kind hides a trial behind a credit top-up (paid_credits wins).
+  it('a trial hidden behind a credit top-up (kind paid_credits, sources include trial) keeps Pro', async () => {
+    rows.push(row('a@x.com', 366));
+    vi.mocked(paidStatus.resolvePaidStatus).mockResolvedValueOnce({ kind: 'paid_credits', sources: ['credit_purchase', 'trial'], failures: [] } as never);
+    const res = await call();
+    expect(res.status).toBe(200);
+    expect(vi.mocked(grants.applyMemberGrant)).not.toHaveBeenCalled();
+    expect((await res.json()).data.keptPro).toEqual(['a@x.com']);
+  });
+
+  it('only credits / promotional / expired sources → Pro is revoked', async () => {
+    rows.push(row('a@x.com', 366));
+    vi.mocked(paidStatus.resolvePaidStatus).mockResolvedValueOnce({ kind: 'paid_credits', sources: ['credit_purchase', 'promotional_credits', 'expired_subscription'], failures: [] } as never);
+    const res = await call();
+    expect(res.status).toBe(200);
+    expect(vi.mocked(grants.applyMemberGrant)).toHaveBeenCalledTimes(1);
+  });
+
+  // Codex pre-check on #2084: KV deleted but the profile flag survived, and the term was marked ended anyway.
+  it('a revoke that leaves Pro live (partial) does not end the term; the next run retries', async () => {
+    rows.push(row('a@x.com', 366));
+    vi.mocked(paidStatus.hasLiveProGrant).mockResolvedValueOnce(true);
+    const res = await call();
+    expect(res.status).toBe(500);
+    expect(vi.mocked(store.setDecision)).not.toHaveBeenCalled();
+  });
+
+  it('an unreadable read-back after revoke does not end the term', async () => {
+    rows.push(row('a@x.com', 366));
+    vi.mocked(paidStatus.hasLiveProGrant).mockRejectedValueOnce(new Error('db down'));
+    const res = await call();
+    expect(res.status).toBe(500);
+    expect(vi.mocked(store.setDecision)).not.toHaveBeenCalled();
   });
 
   it('an unknown paid status revokes nothing, ends nothing, and returns 500 for a retry', async () => {
