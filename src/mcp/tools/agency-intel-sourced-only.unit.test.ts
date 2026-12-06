@@ -111,6 +111,8 @@ describe('a failed reader is unavailable, never legacy text', () => {
     expect(r._meta.degraded).toBe(true);
     expect(r.agency!.painPoints).toEqual([]);
     expect(r.agency!.provenanceNote).toMatch(/unavailable for this call \(not none\)/);
+    // The sourced count is UNKNOWN, never 0 (Codex pre-check on #2249).
+    expect(r._meta.sourced_pain_points).toBeNull();
   });
 
   it('the reader throws → degraded, no pain points (the legacy strings are not served)', async () => {
@@ -119,5 +121,15 @@ describe('a failed reader is unavailable, never legacy text', () => {
     const r = await getAgencyIntel({ agency: 'USCG' });
     expect(r._meta.degraded).toBe(true);
     expect(r.agency!.painPoints).toEqual([]);
+    expect(r._meta.sourced_pain_points).toBeNull();
+  });
+
+  it('a bundle with CITED findings wins over one with only legacy claims, whatever the lookup-name order', async () => {
+    const { getAgencySourcedIntelligence } = await import('@/lib/strategic-intel/sourced-pain-points');
+    // Short name (USCG) → legacy only; full name → the cited finding.
+    vi.mocked(getAgencySourcedIntelligence).mockImplementation(async (name: string) => (name === 'USCG' ? bundleOf([legacy]) : bundleOf([cited])) as never);
+    const r = await getAgencyIntel({ agency: 'USCG' });
+    expect(r.agency!.painPointCitations).toHaveLength(1);
+    expect(r._meta.sourced_pain_points).toBe(1);
   });
 });

@@ -108,7 +108,8 @@ export interface AgencyIntelResult {
     degraded: boolean;
     has_spending: boolean;
     spending_scope: SpendingScope;
-    sourced_pain_points: number;
+    /** Cited findings returned. null = UNKNOWN: the cited-findings read failed this call (never reported as 0). */
+    sourced_pain_points: number | null;
     legacy_pain_points: number;
     /** Claims NOT returned because they carry no GAO / IG citation (legacy static file + unsourced interpretations). */
     withheld_unsourced_pain_points: number;
@@ -173,6 +174,8 @@ export async function getAgencyIntel(input: AgencyIntelInput): Promise<AgencyInt
   // Shared reader is the authority for pain-point provenance — even when identity
   // resolved via hierarchy/alias without JSON coverage.
   let sourcedCount = 0;
+  // The cited-findings read failed this call: the sourced count is UNKNOWN (null), never 0, and the hint says so.
+  let findingsUnavailable = false;
   let legacyCount = 0;
   let painPointCitations: AgencyIntelCitation[] = [];
   let priorityCitations: AgencyIntelCitation[] = [];
@@ -186,15 +189,15 @@ export async function getAgencyIntel(input: AgencyIntelInput): Promise<AgencyInt
 
   if (resolved) {
     try {
-      const lookupNames = [resolved.shortName, resolved.name].filter((n): n is string => !!n);
-      let bundle = await getAgencySourcedIntelligence(resolved.name);
-      for (const lookupName of lookupNames) {
-        const next = await getAgencySourcedIntelligence(lookupName);
-        if (next.painPoints.length || next.priorities.length) {
-          bundle = next;
-          break;
-        }
-      }
+      const lookupNames = [...new Set([resolved.shortName, resolved.name].filter((n): n is string => !!n))];
+      const bundles = await Promise.all(lookupNames.map((n) => getAgencySourcedIntelligence(n)));
+      const hasCited = (b: (typeof bundles)[number]) => b.painPoints.some((p) => isCitedFinding({ provenance: p.provenance, source_url: p.source_url, text: p.pain_point }));
+      // Prefer the name whose bundle carries a CITED finding: a short-name bundle with only legacy claims must not win
+      // over a full-name bundle with cited ones. Otherwise the first non-empty, else the full-name bundle.
+      let bundle = bundles.find(hasCited)
+        ?? bundles.find((b) => b.painPoints.length || b.priorities.length)
+        ?? await getAgencySourcedIntelligence(resolved.name);
+      if (bundles.some((b) => b.meta.sourcedReadFailed) && !hasCited(bundle)) findingsUnavailable = true;
       // Only cited findings are returned: the shared rule (src/lib/agency-intelligence/cited-findings.ts), the same
       // one understand_customer uses.
       const cited = bundle.painPoints.filter((p) => isCitedFinding({ provenance: p.provenance, source_url: p.source_url, text: p.pain_point }));
@@ -206,7 +209,7 @@ export async function getAgencyIntel(input: AgencyIntelInput): Promise<AgencyInt
       sourcedCount = citedRows.length;
       legacyCount = bundle.meta.legacyCount;
       hasSourced = citedRows.length > 0;
-      if (bundle.meta.sourcedReadFailed) degraded = true;
+      if (bundle.meta.sourcedReadFailed) { degraded = true; findingsUnavailable = true; }
       painPointCitations = citedRows.map((r) => r.citation);
       priorityCitations = bundle.priorities.map(toCitation).filter((c) => c.claim.length > 0);
       painPoints = citedRows.map((r) => r.display);
@@ -219,13 +222,14 @@ export async function getAgencyIntel(input: AgencyIntelInput): Promise<AgencyInt
       priorityBasis = bundle.meta.priorityBasis;
       const priorityLabel = priorityBasis ? ` Priorities shown: ${priorityBasis}.` : '';
       const withheldLabel = withheldUnsourced ? ` ${withheldUnsourced} unsourced claim(s) withheld (no GAO or Inspector General citation).` : '';
-      provenanceNote = bundle.meta.sourcedReadFailed
+      provenanceNote = findingsUnavailable
         ? `The cited-findings reader failed, so GAO / Inspector General findings are unavailable for this call (not none).${withheldLabel}${priorityLabel}`
         : hasSourced
           ? `${sourcedCount} cited finding(s) from GAO reports or Inspector General recommendations, each with its source link.${withheldLabel}${priorityLabel}`
           : `No cited GAO or Inspector General finding for this agency.${withheldLabel} Do not state a pain point for it.${priorityLabel}`;
     } catch (err) {
       degraded = true;
+      findingsUnavailable = true;
       console.error('[mcp:get_agency_intel] sourced intel failed:', err);
       painPoints = [];
       painPointCitations = [];
@@ -331,7 +335,7 @@ export async function getAgencyIntel(input: AgencyIntelInput): Promise<AgencyInt
       degraded,
       has_spending: typeof spending?.totalObligations === 'number' && spending.totalObligations > 0,
       spending_scope: spending?.scope ?? grain.spendingScope,
-      sourced_pain_points: sourcedCount,
+      sourced_pain_points: findingsUnavailable ? null : sourcedCount,
       legacy_pain_points: legacyCount,
       withheld_unsourced_pain_points: withheldUnsourced,
       legislation_status: legislation.status,
@@ -345,6 +349,8 @@ export async function getAgencyIntel(input: AgencyIntelInput): Promise<AgencyInt
         ? 'Agency lookup degraded; no grounded identity.'
         : grain.commandSpending === 'NOT_ESTABLISHED' && grounded
           ? `${resolved?.name} identity is established. Command-level spending is NOT_ESTABLISHED.`
+          : findingsUnavailable
+            ? 'Cited GAO / Inspector General findings are UNAVAILABLE for this call (the reader failed), not none: say they could not be checked, and state no pain point.'
           : hasSourced
             ? `Grounded agency intel with ${sourcedCount} cited GAO claim(s).`
             : grounded

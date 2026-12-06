@@ -358,6 +358,8 @@ export interface UnifiedAgencyIntel {
     institute_source_id: string | null;
   }>;
   hasSourcedIntelligence?: boolean;
+  /** The cited-findings (GAO / IG) read FAILED: an empty citation list means unknown, never "none on file". */
+  sourcedReadFailed?: boolean;
 }
 
 /**
@@ -382,6 +384,7 @@ export async function getUnifiedAgencyIntelligence(
   // 1. Shared sourced-first reader (institute_sources + agency_pain_points_db + legacy JSON)
   try {
     const bundle = await getAgencySourcedIntelligence(agencyName);
+    if (bundle.meta.sourcedReadFailed) result.sourcedReadFailed = true;
     if (bundle.painPoints.length > 0 || bundle.priorities.length > 0) {
       result.painPoints = bundle.painPoints.map(formatPainPointForDisplay);
       result.priorities = bundle.priorities.map(formatPainPointForDisplay);
@@ -392,6 +395,7 @@ export async function getUnifiedAgencyIntelligence(
     }
   } catch (err) {
     console.error('[getUnifiedAgencyIntelligence] sourced reader failed:', err);
+    result.sourcedReadFailed = true;
   }
 
   // 2. Fallback: static JSON alone if reader returned nothing

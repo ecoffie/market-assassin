@@ -405,7 +405,22 @@ export async function understandCustomer(
       const withheldUnsourcedNote = findings.withheld_unsourced
         ? ` ${findings.withheld_unsourced} unsourced claim(s) withheld (no GAO or Inspector General citation); do not state them as the buyer's pain points.`
         : '';
-      if (intel && (findings.cited_findings.length || intel.priorities.length)) {
+      if (intel?.sourcedReadFailed && !findings.cited_findings.length) {
+        // The cited-findings read FAILED: no finding is unknown, never "none on file". Priorities still show.
+        degraded = true;
+        agencyBlock = {
+          status: 'unavailable',
+          agency_name: intel.agencyName || researchKey || agencyName,
+          pain_points: [],
+          cited_findings: [],
+          withheld_unsourced: findings.withheld_unsourced,
+          priorities: (intel.priorities || []).slice(0, 8),
+          gao_reports: [],
+          spending_patterns: (intel.spendingPatterns || []).slice(0, 5),
+          sources: intel.sources || [],
+          note: `Cited GAO / Inspector General findings are UNAVAILABLE for this call (the reader failed), not none: say they could not be checked, and state no pain point.${withheldUnsourcedNote}${withheldNote}`,
+        };
+      } else if (intel && (findings.cited_findings.length || intel.priorities.length)) {
         agencyBlock = {
           status: 'grounded',
           agency_name: intel.agencyName || researchKey || agencyName,
