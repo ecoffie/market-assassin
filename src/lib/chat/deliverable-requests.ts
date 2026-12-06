@@ -67,15 +67,6 @@ const NEGATED_CLAUSE = /\b(?:do\s+not|don['’]?t|never|no\s+need\s+to)\b(?:(?!\
 const MARKET_REPORT_ANY = /\bmarket\s+(?:research\s+)?(?:report|analysis|study)\b|\bmarket\s+research\b/i;
 const RETRIEVED_REPORT = /\bthe\s+(?:\w+\s+)?report\s+(?:for|on|from|of)\s+(?:solicitation\s+|notice\s+|contract\s+)?[A-Z0-9][A-Z0-9-]*\d[A-Z0-9-]*\b/i;
 
-// The customer named their own start ("starting January 1", "beginning next month", "from March 3"): no anchor.
-const STATED_START = /\b(?:start(?:s|ing)?|begin(?:s|ning)?|kick(?:s|ing)?\s+off|from)\s+(?:on\s+|in\s+)?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|next|this|\d)/i;
-
-function addDays(isoDate: string, days: number): string {
-  const d = new Date(`${isoDate}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
-
 export type DeliverableRequest = { wantsFile: boolean; format: string | null; dayPlan: number | null };
 
 /** null when the message does not ask Mindy to PRODUCE a deliverable. */
@@ -135,8 +126,6 @@ export function deliverableNote(text: string, todayIso: string): string | null {
     // review round (spelled-out numbers, "starting January 1", a second duration). The model gets today's date and
     // the customer's own words, and puts every phase on real calendar dates (Codex pre-checks on #2114).
     lines.push(`- It is a dated plan. Start on the start date the customer gave; if they gave none, start today (${todayIso}). Use the duration they asked for. Put every phase and action on real calendar dates, and put any response deadline from this conversation's results on its real date.`);
-    // One deterministic anchor (Reviewer B): exactly one numeric duration and no stated start → the plan's last day.
-    if (req.dayPlan && !STATED_START.test(text)) lines.push(`- Starting today, a ${req.dayPlan}-day plan ends ${addDays(todayIso, req.dayPlan - 1)} (day 1 is today).`);
   }
   return lines.join('\n');
 }

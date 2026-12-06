@@ -119,10 +119,10 @@ describe('deliverable requests (Agent 4 S3: "offer, then nothing")', () => {
   it('negation ends at a colon too (Reviewer B fold-in): "Don\'t just outline it: write a 90-day plan"', () => {
     expect(detectDeliverableRequest("Don't just outline it: write a 90-day plan")).toMatchObject({ dayPlan: 90 });
   });
-  it('one numeric duration and no stated start: a single end-date anchor (Reviewer B, optional)', () => {
-    expect(deliverableNote('Write me a 90-day plan', '2030-11-17')).toContain('a 90-day plan ends 2031-02-14 (day 1 is today)');
-    expect(deliverableNote('Write a 90-day plan starting January 1, 2031', '2030-11-17')).not.toContain(' ends ');
-    expect(deliverableNote('Replace the 90-day plan with a 30-day plan', '2030-11-17') ?? '').not.toContain(' ends ');
+  it('no computed end date either: the optional anchor was dropped after it misread "thirty-day" / "starting tomorrow" (Codex P0s)', () => {
+    for (const t of ['Write me a 90-day plan', 'Replace the 90-day plan with a thirty-day plan', 'Write a 90-day plan starting tomorrow']) {
+      expect(deliverableNote(t, '2030-11-17') ?? '', t).not.toMatch(/\bends \d{4}-\d{2}-\d{2}\b|\(days \d+–\d+\)/);
+    }
   });
   it('a negated request produces nothing (Codex): "Do not write a 90-day plan. Just explain what it is."', () => {
     expect(detectDeliverableRequest('Do not write a 90-day plan. Just explain what it is.')).toBeNull();
