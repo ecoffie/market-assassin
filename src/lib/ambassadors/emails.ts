@@ -70,8 +70,8 @@ export function renderTermEnding(name: string, endsAt: Date): { subject: string;
 <h1 style="margin:0 0 12px;font-size:22px;color:#12161d;">Thank you, ${esc(first(name))}.</h1>
 <p style="margin:0 0 14px;">Your twelve months as a Mindy Ambassador end on <strong>${esc(date)}</strong>.</p>
 <p style="margin:0 0 14px;">After that your account moves to Mindy Free, and calls are billed from your credit balance like anyone's.</p>
-<p style="margin:0;">If you want to keep going on Pro at your ambassador discount, reply to this email before ${esc(date)} and we will set it up.</p>`);
-  const text = `Thank you, ${first(name)}.\n\nYour twelve months as a Mindy Ambassador end on ${date}.\n\nAfter that your account moves to Mindy Free, and calls are billed from your credit balance like anyone's.\n\nIf you want to keep going on Pro at your ambassador discount, reply to this email before ${date} and we will set it up.\n\nQuestions? ${SUPPORT_EMAIL}\nGovCon Giants AI · getmindy.ai`;
+<p style="margin:0;">If you want to keep going on Pro, reply to this email before ${esc(date)} and we will set it up.</p>`);
+  const text = `Thank you, ${first(name)}.\n\nYour twelve months as a Mindy Ambassador end on ${date}.\n\nAfter that your account moves to Mindy Free, and calls are billed from your credit balance like anyone's.\n\nIf you want to keep going on Pro, reply to this email before ${date} and we will set it up.\n\nQuestions? ${SUPPORT_EMAIL}\nGovCon Giants AI · getmindy.ai`;
   return { subject, html, text };
 }
 

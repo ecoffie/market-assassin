@@ -394,21 +394,21 @@ export async function applyMemberGrant(opts: {
   try {
     if (opts.tier === 'pro') {
       if (granting) await grantBriefingsAccess(email);
-      else await revokeBriefingsAccess(email);
+      else await revokeBriefingsAccess(email, { throwOnFailure: true });
     } else if (opts.tier === 'team' && granting) {
       await grantBriefingsAccess(email);
     }
     // Team revoke intentionally leaves the briefings KV alone (see updates above).
   } catch (err) {
     kvError = err instanceof Error ? err.message : String(err);
-    console.error('[member-grants] KV briefings grant FAILED (fatal):', err);
+    console.error(`[member-grants] KV briefings ${opts.action} FAILED (fatal):`, err);
   }
 
   if (kvError) {
     const status = await getMemberStatus(email);
     return {
       success: false, email, tier: opts.tier, action: opts.action, status,
-      welcomeEmailSent: false, message: `Failed to grant access: ${kvError}`, error: kvError,
+      welcomeEmailSent: false, message: `Failed to ${opts.action} access: ${kvError}`, error: kvError,
     };
   }
 

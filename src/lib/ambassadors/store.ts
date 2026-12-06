@@ -24,6 +24,7 @@
  * that decision still read.
  */
 import { kv } from '@vercel/kv';
+import { AMBASSADOR_MONTHLY_CREDIT_CAP } from './cap';
 import type { AmbassadorApplication } from './application';
 
 export type AmbassadorStatus = 'pending' | 'approved' | 'rejected' | 'removed' | 'ended';
@@ -201,41 +202,74 @@ export function termStatus(decidedAt: string | null | undefined, now: Date = new
 // An approved ambassador's calls are free until their free usage this UTC month would pass the
 // cap; from then on the call bills normally (their own balance, or the usual "out of credits"
 // refusal). Usage is counted at each tool's list price on successful free calls only.
-export const AMBASSADOR_MONTHLY_CREDIT_CAP = Math.max(0, Number(process.env.AMBASSADOR_MONTHLY_CREDIT_CAP ?? '5000') || 0);
+//
+// RESERVE, THEN REFUND (Reviewer B on #2084, the #3054 pattern). The price is added to the
+// month's counter with one atomic INCRBY BEFORE the call runs; a call that would pass the cap
+// gives its reservation back at once and bills. Parallel calls at cap-1 therefore cannot all go
+// free: each sees the counter after its own reservation. A call that does not succeed refunds
+// its reservation (refundAmbassadorCall), so only successful calls count.
+// FAIL CLOSED: a KV error, or a stored counter that is not a number, means the call is not
+// covered and bills normally. Nothing is ever given away on an unknown counter.
+export { AMBASSADOR_MONTHLY_CREDIT_CAP };
 const USAGE_KEY = (email: string, now: Date) => `ambassador:usage:${norm(email)}:${now.toISOString().slice(0, 7)}`;
 const USAGE_TTL_S = 40 * 86_400; // a month's counter outlives the month, then expires
 
-/** Free credits this ambassador has used this UTC month. Throws on a read error. */
-export async function ambassadorMonthUsage(email: string, now: Date = new Date()): Promise<number> {
+/**
+ * Free credits this ambassador has used this UTC month. `null` when the stored counter is not a
+ * number (unknown, never 0). Throws on a read error.
+ */
+export async function ambassadorMonthUsage(email: string, now: Date = new Date()): Promise<number | null> {
   const v = await kv.get<number | string>(USAGE_KEY(email, now));
-  const n = Number(v ?? 0);
-  return Number.isFinite(n) ? n : 0;
+  if (v === null || v === undefined) return 0;
+  const n = typeof v === 'number' ? v : /^-?\d+$/.test(String(v).trim()) ? Number(v) : NaN;
+  return Number.isFinite(n) ? n : null;
+}
+
+/** A covered call's hold on this month's counter. Refund it when the call does not succeed. */
+export interface AmbassadorReservation { key: string; price: number }
+
+/**
+ * Does the ambassador program cover this call? Reserves the call's list price on this month's
+ * counter and returns the reservation only for an APPROVED ambassador whose usage, including this
+ * call, stays within the cap. Returns null (bill normally) for everyone else, past the cap, on any
+ * KV error, and on a non-numeric counter (Redis INCRBY refuses one).
+ */
+export async function reserveAmbassadorCall(email: string | null | undefined, price: number, now: Date = new Date()): Promise<AmbassadorReservation | null> {
+  if (!email || price <= 0) return null;
+  if (!(await isApprovedAmbassador(email))) return null;
+  const key = USAGE_KEY(email, now);
+  let after: number;
+  try {
+    after = Number(await kv.incrby(key, price));
+  } catch (err) {
+    console.error('[ambassadors] usage reservation failed, billing normally:', (err as Error).message);
+    return null;
+  }
+  if (!Number.isFinite(after)) {
+    console.error('[ambassadors] usage counter is not a number, billing normally');
+    return null;
+  }
+  const reservation = { key, price };
+  try {
+    await kv.expire(key, USAGE_TTL_S);
+  } catch (err) {
+    console.error('[ambassadors] usage counter expiry not set:', (err as Error).message);
+  }
+  if (after > AMBASSADOR_MONTHLY_CREDIT_CAP) {
+    await refundAmbassadorCall(reservation);
+    return null;
+  }
+  return reservation;
 }
 
 /**
- * Does the ambassador program cover this call? True only for an APPROVED ambassador whose free
- * usage this month plus this call's price stays within the cap. Any read error answers false:
- * the call is billed normally, never given away.
+ * Gives a reservation back (the call was refused, failed or degraded, or passed the cap). Never
+ * throws. A failed refund leaves the credits counted, which errs toward billing, never toward free.
  */
-export async function ambassadorCoversCall(email: string | null | undefined, price: number, now: Date = new Date()): Promise<boolean> {
-  if (!email || price <= 0) return false;
-  if (!(await isApprovedAmbassador(email))) return false;
+export async function refundAmbassadorCall(reservation: AmbassadorReservation): Promise<void> {
   try {
-    return (await ambassadorMonthUsage(email, now)) + price <= AMBASSADOR_MONTHLY_CREDIT_CAP;
+    await kv.decrby(reservation.key, reservation.price);
   } catch (err) {
-    console.error('[ambassadors] usage read failed, billing normally:', (err as Error).message);
-    return false;
-  }
-}
-
-/** Add a covered call's list price to this month's counter. Best effort, never throws. */
-export async function recordAmbassadorUsage(email: string, price: number, now: Date = new Date()): Promise<void> {
-  if (!email || price <= 0) return;
-  try {
-    const key = USAGE_KEY(email, now);
-    await kv.incrby(key, price);
-    await kv.expire(key, USAGE_TTL_S);
-  } catch (err) {
-    console.error('[ambassadors] usage write failed:', (err as Error).message);
+    console.error('[ambassadors] usage refund failed (counted, not free):', (err as Error).message);
   }
 }

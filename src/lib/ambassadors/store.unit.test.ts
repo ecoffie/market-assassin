@@ -10,7 +10,9 @@ vi.mock('@vercel/kv', () => ({
     sadd: vi.fn(async (k: string, v: string) => { if (!sets.has(k)) sets.set(k, new Set()); sets.get(k)!.add(v); return 1; }),
     smembers: vi.fn(async (k: string) => [...(sets.get(k) ?? [])]),
     mget: vi.fn(async (...ks: string[]) => ks.map((k) => mem.get(k) ?? null)),
-    incrby: vi.fn(async (k: string, n: number) => { const v = Number(mem.get(k) ?? 0) + n; mem.set(k, v); return v; }),
+    // Like Redis: INCRBY/DECRBY refuse a stored value that is not an integer.
+    incrby: vi.fn(async (k: string, n: number) => { const cur = mem.get(k) ?? 0; if (!Number.isInteger(Number(cur))) throw new Error('ERR value is not an integer or out of range'); const v = Number(cur) + n; mem.set(k, v); return v; }),
+    decrby: vi.fn(async (k: string, n: number) => { const cur = mem.get(k) ?? 0; if (!Number.isInteger(Number(cur))) throw new Error('ERR value is not an integer or out of range'); const v = Number(cur) - n; mem.set(k, v); return v; }),
     expire: vi.fn(async () => 1),
   },
 }));
@@ -77,6 +79,7 @@ describe('monthly cap (5,000 credits)', () => {
     await store.saveApplication(app('ann@example.com'));
     await store.setDecision('ann@example.com', 'approved', 'admin', null);
   };
+  const use = (credits: number, at = now) => mem.set(`ambassador:usage:ann@example.com:${at.toISOString().slice(0, 7)}`, credits);
 
   it('defaults to 5,000', () => {
     expect(store.AMBASSADOR_MONTHLY_CREDIT_CAP).toBe(5000);
@@ -84,30 +87,68 @@ describe('monthly cap (5,000 credits)', () => {
 
   it('covers calls until the next one would pass the cap, then bills', async () => {
     await approve();
-    await store.recordAmbassadorUsage('ann@example.com', 4950, now);
-    expect(await store.ambassadorCoversCall('ann@example.com', 50, now)).toBe(true);   // lands exactly on 5,000
-    await store.recordAmbassadorUsage('ann@example.com', 50, now);
+    use(4950);
+    expect(await store.reserveAmbassadorCall('ann@example.com', 50, now)).not.toBeNull();   // lands exactly on 5,000
     expect(await store.ambassadorMonthUsage('ann@example.com', now)).toBe(5000);
-    expect(await store.ambassadorCoversCall('ann@example.com', 1, now)).toBe(false);
+    expect(await store.reserveAmbassadorCall('ann@example.com', 1, now)).toBeNull();
+    expect(await store.ambassadorMonthUsage('ann@example.com', now)).toBe(5000); // the refused call gave its hold back
+  });
+
+  // Reviewer B on #2084: check-then-record let every parallel call at cap-1 go free.
+  it('parallel calls at the cap cannot all go free: exactly one is covered', async () => {
+    await approve();
+    await store.isApprovedAmbassador('ann@example.com'); // warm the approval cache
+    use(4999);
+    const results = await Promise.all(Array.from({ length: 5 }, () => store.reserveAmbassadorCall('ann@example.com', 1, now)));
+    expect(results.filter(Boolean)).toHaveLength(1);
+    expect(await store.ambassadorMonthUsage('ann@example.com', now)).toBe(5000);
+  });
+
+  it('a refunded reservation gives the credits back', async () => {
+    await approve();
+    const r = await store.reserveAmbassadorCall('ann@example.com', 50, now);
+    expect(await store.ambassadorMonthUsage('ann@example.com', now)).toBe(50);
+    await store.refundAmbassadorCall(r!);
+    expect(await store.ambassadorMonthUsage('ann@example.com', now)).toBe(0);
   });
 
   it('starts fresh each UTC month', async () => {
     await approve();
-    await store.recordAmbassadorUsage('ann@example.com', 5000, now);
-    expect(await store.ambassadorCoversCall('ann@example.com', 10, new Date('2026-12-01T00:00:01Z'))).toBe(true);
+    use(5000);
+    expect(await store.reserveAmbassadorCall('ann@example.com', 10, new Date('2026-12-01T00:00:01Z'))).not.toBeNull();
   });
 
-  it('never covers someone who is not approved', async () => {
+  it('never covers someone who is not approved, and never touches their counter', async () => {
     await store.saveApplication(app('ann@example.com'));
-    expect(await store.ambassadorCoversCall('ann@example.com', 10, now)).toBe(false);
+    expect(await store.reserveAmbassadorCall('ann@example.com', 10, now)).toBeNull();
+    expect(await store.ambassadorMonthUsage('ann@example.com', now)).toBe(0);
   });
 
-  it('a usage read error bills normally', async () => {
+  // Reviewer B on #2084: a failed usage write left the call free and uncounted.
+  it('a KV write failure bills normally (fail closed)', async () => {
     await approve();
-    await store.isApprovedAmbassador('ann@example.com'); // warm the approval cache
+    await store.isApprovedAmbassador('ann@example.com');
     const { kv } = await import('@vercel/kv');
-    vi.mocked(kv.get).mockRejectedValueOnce(new Error('quota'));
-    expect(await store.ambassadorCoversCall('ann@example.com', 10, now)).toBe(false);
+    vi.mocked(kv.incrby).mockRejectedValueOnce(new Error('quota'));
+    expect(await store.reserveAmbassadorCall('ann@example.com', 10, now)).toBeNull();
+  });
+
+  // Reviewer B on #2084: a non-numeric counter read as 0, so every call went free.
+  it('a non-numeric stored counter is unknown, never 0: the call bills', async () => {
+    await approve();
+    mem.set('ambassador:usage:ann@example.com:2026-11', 'garbage');
+    expect(await store.ambassadorMonthUsage('ann@example.com', now)).toBeNull();
+    expect(await store.reserveAmbassadorCall('ann@example.com', 10, now)).toBeNull();
+  });
+});
+
+describe('the cap has one source', () => {
+  it('reads AMBASSADOR_MONTHLY_CREDIT_CAP, defaults to 5,000, and fails closed on a bad value', async () => {
+    const { resolveAmbassadorCap } = await import('./cap');
+    expect(resolveAmbassadorCap(undefined)).toBe(5000);
+    expect(resolveAmbassadorCap('7000')).toBe(7000);
+    expect(resolveAmbassadorCap('nope')).toBe(0);
+    expect(resolveAmbassadorCap('-5')).toBe(0);
   });
 });
 

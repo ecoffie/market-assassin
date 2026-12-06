@@ -17,11 +17,13 @@ vi.mock('@/lib/ambassadors/store', async () => {
 });
 vi.mock('@/lib/ambassadors/emails', () => ({ sendTermEndingEmail: vi.fn(async () => true) }));
 vi.mock('@/lib/admin/member-grants', () => ({ applyMemberGrant: vi.fn(async () => ({ success: true })) }));
+vi.mock('@/lib/entitlements/paid-status', () => ({ resolvePaidStatus: vi.fn(async () => ({ kind: 'promotional_only', failures: [] })) }));
 
 const { GET } = await import('./route');
 const store = await import('@/lib/ambassadors/store');
 const emails = await import('@/lib/ambassadors/emails');
 const grants = await import('@/lib/admin/member-grants');
+const paidStatus = await import('@/lib/entitlements/paid-status');
 
 const daysAgo = (d: number) => new Date(Date.now() - d * 86_400_000 - 60_000).toISOString();
 const row = (email: string, days: number, extra: Record<string, unknown> = {}) => ({ email, name: 'Ann Lee', status: 'approved', decided_at: daysAgo(days), term_notice_sent_at: null, ...extra });
@@ -82,6 +84,31 @@ describe('ambassador-terms cron', () => {
     vi.mocked(grants.applyMemberGrant).mockResolvedValueOnce({ success: false, error: 'boom' } as never);
     const res = await call();
     expect(res.status).toBe(500);
+    expect(vi.mocked(store.setDecision)).not.toHaveBeenCalled();
+    // Tomorrow's run retries the revoke and, once it lands, ends the term.
+    const retry = await call();
+    expect(retry.status).toBe(200);
+    expect(vi.mocked(grants.applyMemberGrant)).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(store.setDecision)).toHaveBeenCalledTimes(1);
+  });
+
+  // Reviewer B on #2084: paid access is never removed without the customer's instruction.
+  it.each(['active_paid', 'prepaid', 'trial', 'complimentary'])('an ambassador who also holds Pro (%s) keeps Pro; the term still ends', async (kind) => {
+    rows.push(row('a@x.com', 366));
+    vi.mocked(paidStatus.resolvePaidStatus).mockResolvedValueOnce({ kind, failures: [] } as never);
+    const res = await call();
+    expect(res.status).toBe(200);
+    expect(vi.mocked(grants.applyMemberGrant)).not.toHaveBeenCalled();
+    expect(vi.mocked(store.setDecision)).toHaveBeenCalledWith('a@x.com', 'ended', 'ambassador-term-job', `Twelve-month term ended; Pro kept (${kind})`);
+    expect((await res.json()).data.keptPro).toEqual(['a@x.com']);
+  });
+
+  it('an unknown paid status revokes nothing, ends nothing, and returns 500 for a retry', async () => {
+    rows.push(row('a@x.com', 366));
+    vi.mocked(paidStatus.resolvePaidStatus).mockResolvedValueOnce({ kind: 'unknown', failures: ['stripe_mirror_truncated'] } as never);
+    const res = await call();
+    expect(res.status).toBe(500);
+    expect(vi.mocked(grants.applyMemberGrant)).not.toHaveBeenCalled();
     expect(vi.mocked(store.setDecision)).not.toHaveBeenCalled();
   });
 

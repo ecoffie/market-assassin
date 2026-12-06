@@ -8,7 +8,7 @@
  *   3. success → atomic debit; failure → debit 0
  * Every outcome writes a mcp_call_log row. Free tools (get_balance) skip billing.
  */
-import { ambassadorCoversCall, recordAmbassadorUsage } from '@/lib/ambassadors/store';
+import { refundAmbassadorCall, reserveAmbassadorCall, type AmbassadorReservation } from '@/lib/ambassadors/store';
 import { creditsFor, isMcpTool, isProprietaryTool, PROPRIETARY_TOOLS, runMcpTool, type McpToolContext } from './tool-registry';
 import { getBalance, debitCredits, logCall, type CallStatus } from './credits';
 import { isFreeDocumentContinuation } from './doc-continuation';
@@ -81,9 +81,26 @@ export async function runMeteredTool(
   //     in Vercel KV (src/lib/ambassadors/store.ts); any read error bills normally.
   const listPrice = creditsFor(name);
   const freeContinuation = isFreeDocumentContinuation(name, args, ctx.userEmail);
-  // A call that is already free never counts against an ambassador's cap.
-  const ambassadorCovered = !freeContinuation && (await ambassadorCoversCall(ctx.userEmail, listPrice));
-  const cost = ambassadorCovered || freeContinuation ? 0 : listPrice;
+  // A call that is already free never counts against an ambassador's cap. A covered call RESERVES
+  // its price on the month's counter now (atomic, so parallel calls cannot overshoot the cap) and
+  // the reservation is refunded below unless the call ends as a successful free call
+  // (Reviewer B on #2084).
+  const reservation = freeContinuation ? null : await reserveAmbassadorCall(ctx.userEmail, listPrice);
+  const usage = { keep: false };
+  try {
+    return await meterCall(name, args, ctx, { cost: reservation || freeContinuation ? 0 : listPrice, reservation, usage });
+  } finally {
+    if (reservation && !usage.keep) await refundAmbassadorCall(reservation);
+  }
+}
+
+async function meterCall(
+  name: string,
+  args: Record<string, unknown>,
+  ctx: MeteredContext,
+  pricing: { cost: number; reservation: AmbassadorReservation | null; usage: { keep: boolean } },
+): Promise<MeteredOutcome> {
+  const { cost, reservation, usage } = pricing;
 
   // Credit integrity — refuse a call that cannot perform its paid job BEFORE anything
   // else (tier gate, paywall capture, payer lookup): an invalid request is not a sale.
@@ -307,9 +324,8 @@ export async function runMeteredTool(
   // monitoring sees the outage; the result (with what could be read) is still returned (Codex on #2998).
   if (cost <= 0) {
     const freeStatus: CallStatus = telemetry.outcome === 'degraded' ? 'failed' : 'success';
-    if (freeStatus === 'success' && ambassadorCovered && ctx.userEmail) {
-      await recordAmbassadorUsage(ctx.userEmail, listPrice);
-    }
+    // Only a successful free call keeps its ambassador reservation; every other exit refunds it.
+    if (freeStatus === 'success' && reservation) usage.keep = true;
     await logCall({ userEmail: ctx.userEmail, toolName: name, status: freeStatus, creditsCharged: 0, latencyMs, apiKeyId: ctx.apiKeyId, channel: ctx.channel, outcome: telemetry });
     return { ok: true, result, creditsCharged: 0, balance: null, needsRecharge: false };
   }

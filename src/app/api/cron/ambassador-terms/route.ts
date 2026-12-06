@@ -8,6 +8,13 @@
  * A failed revoke leaves the row `approved` so tomorrow's run retries it, and the run returns 500
  * so `cron_job_runs.http_status` shows the failure. `?preview=1` reports what it would do.
  *
+ * PAID PRO IS NEVER REMOVED (Reviewer B on #2084; owner rule: entitlements are the union of their
+ * sources and paid access is never removed without the customer's instruction). The ambassador
+ * grant and a paid Pro share the same gate, so before revoking, the job asks resolvePaidStatus
+ * whether the account holds Pro from another source. If it does (a live paid or prepaid plan, a
+ * trial, or complimentary access), the term still ends (the zero-cost calls stop) but the Pro gate
+ * is left alone. If that answer is unknown, nothing is revoked or ended and tomorrow's run retries.
+ *
  * Registered as a `cron_jobs` row (dispatcher), not vercel.json:
  * supabase/migrations/20261116_ambassador_terms_cron.sql.
  */
@@ -16,12 +23,16 @@ import { listAmbassadors, markTermNoticeSent, setDecision, termStatus } from '@/
 import { sendTermEndingEmail } from '@/lib/ambassadors/emails';
 import { applyMemberGrant } from '@/lib/admin/member-grants';
 import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
+import { resolvePaidStatus, type PaidStatusKind } from '@/lib/entitlements/paid-status';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 120;
 
 const ACTOR = 'ambassador-term-job';
+
+/** Paid-status kinds that mean the account holds Pro from a source other than the ambassador grant. */
+const KEEPS_PRO: ReadonlySet<PaidStatusKind> = new Set<PaidStatusKind>(['active_paid', 'prepaid', 'trial', 'complimentary']);
 
 export async function GET(request: NextRequest) {
   if (!hasValidCronSecret(request)) {
@@ -39,6 +50,7 @@ export async function GET(request: NextRequest) {
 
   const noticed: string[] = [];
   const ended: string[] = [];
+  const keptPro: string[] = [];
   const errors: string[] = [];
   for (const row of approved) {
     const t = termStatus(row.decided_at, now);
@@ -46,11 +58,20 @@ export async function GET(request: NextRequest) {
 
     if (t.due === 'end') {
       if (preview) { ended.push(row.email); continue; }
-      const grant = await applyMemberGrant({ targetEmail: row.email, actorEmail: ACTOR, tier: 'pro', action: 'revoke', sendWelcome: false, note: 'Ambassador twelve-month term ended' });
-      if (!grant.success) { errors.push(`${row.email}: revoke failed: ${grant.error || grant.message}`); continue; }
+      const paid = await resolvePaidStatus(row.email);
+      if (paid.kind === 'unknown') {
+        errors.push(`${row.email}: paid status unknown (${paid.failures.join(', ') || 'unreadable'}), Pro not revoked`);
+        continue;
+      }
+      const keepsPro = KEEPS_PRO.has(paid.kind);
+      if (!keepsPro) {
+        const grant = await applyMemberGrant({ targetEmail: row.email, actorEmail: ACTOR, tier: 'pro', action: 'revoke', sendWelcome: false, note: 'Ambassador twelve-month term ended' });
+        if (!grant.success) { errors.push(`${row.email}: revoke failed: ${grant.error || grant.message}`); continue; }
+      }
       try {
-        await setDecision(row.email, 'ended', ACTOR, 'Twelve-month term ended');
+        await setDecision(row.email, 'ended', ACTOR, keepsPro ? `Twelve-month term ended; Pro kept (${paid.kind})` : 'Twelve-month term ended');
         ended.push(row.email);
+        if (keepsPro) keptPro.push(row.email);
       } catch (err) {
         errors.push(`${row.email}: ${(err as Error).message}`);
       }
@@ -73,7 +94,7 @@ export async function GET(request: NextRequest) {
   const body = {
     success: errors.length === 0,
     message: `${preview ? 'Preview: ' : ''}${approved.length} approved · ${noticed.length} term notices · ${ended.length} terms ended${errors.length ? ` · ${errors.length} errors` : ''}`,
-    data: { preview, approved: approved.length, noticed, ended },
+    data: { preview, approved: approved.length, noticed, ended, keptPro },
     errors: errors.length ? errors : undefined,
   };
   return NextResponse.json(body, { status: errors.length ? 500 : 200 });

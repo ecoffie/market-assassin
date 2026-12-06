@@ -23,7 +23,7 @@ vi.mock('./paywall', () => ({
   paywallMessage: vi.fn(() => 'pay'),
   RESUME_BASE: 'https://getmindy.ai/mcp/continue',
 }));
-vi.mock('@/lib/ambassadors/store', () => ({ ambassadorCoversCall: vi.fn(async () => false) }));
+vi.mock('@/lib/ambassadors/store', () => ({ reserveAmbassadorCall: vi.fn(async () => null), refundAmbassadorCall: vi.fn(async () => undefined) }));
 vi.mock('./payer', () => ({
   resolvePayer: vi.fn().mockResolvedValue({ kind: 'personal' }),
   isChargeable: (r: { kind: string }) => r.kind === 'personal' || r.kind === 'pool',

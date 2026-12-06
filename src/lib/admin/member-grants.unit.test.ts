@@ -66,9 +66,12 @@ function fakeClient() {
 }
 
 vi.mock('@supabase/supabase-js', () => ({ createClient: () => fakeClient() }));
-vi.mock('@/lib/briefings/access', () => ({
+// The REAL revokeBriefingsAccess runs against a fake KV, so a KV delete failure reaches applyMemberGrant.
+const kv = vi.hoisted(() => ({ del: vi.fn(async () => 1), get: vi.fn(async () => null), set: vi.fn(async () => 'OK') }));
+vi.mock('@vercel/kv', () => ({ kv }));
+vi.mock('@/lib/briefings/access', async (load) => ({
+  ...(await load<typeof import('@/lib/briefings/access')>()),
   grantBriefingsAccess: vi.fn(async () => undefined),
-  revokeBriefingsAccess: vi.fn(async () => undefined),
 }));
 vi.mock('@/lib/app/workspace', () => ({ provisionTeamWorkspace: vi.fn(async () => undefined) }));
 
@@ -120,5 +123,28 @@ describe('applyMemberGrant — Pro', () => {
     expect(r.warning).toBeUndefined();
     expect(db.profiles[0].access_briefings).toBe(true);
     expect(db.profiles[0].tier).toBe('content-engine');
+  });
+});
+
+// Codex on #2084: the ambassador term job and the admin Remove button trusted a revoke whose KV
+// delete had failed, so expired Pro stayed live and the term was marked ended with no retry.
+describe('applyMemberGrant — Pro revoke', () => {
+  it('reports failure when deleting the Pro entitlement from KV fails', async () => {
+    kv.del.mockRejectedValueOnce(new Error('KV unavailable'));
+    const { applyMemberGrant } = await import('./member-grants');
+    const r = await applyMemberGrant({
+      targetEmail: EMAIL, actorEmail: 'staff@govcongiants.com', tier: 'pro', action: 'revoke', sendWelcome: false,
+    });
+    expect(r).toMatchObject({ success: false, error: 'KV unavailable' });
+    expect(r.message).toMatch(/Failed to revoke access/);
+  });
+
+  it('succeeds when the KV delete succeeds', async () => {
+    const { applyMemberGrant } = await import('./member-grants');
+    const r = await applyMemberGrant({
+      targetEmail: EMAIL, actorEmail: 'staff@govcongiants.com', tier: 'pro', action: 'revoke', sendWelcome: false,
+    });
+    expect(r.success).toBe(true);
+    expect(kv.del).toHaveBeenCalledWith(`briefings:${EMAIL}`);
   });
 });
