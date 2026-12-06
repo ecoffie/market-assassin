@@ -104,7 +104,7 @@ describe('no public-repo or password-grade fallback for sign-in secrets anywhere
     for (const f of files) {
       const src = readFileSync(join(root, f), 'utf8');
       if (/['"]mindy-2fa['"]|['"]mindy-change-email['"]|['"]app-2fa['"]/.test(src)) offenders.push(`${f}: literal secret`);
-      if (/TWO_FACTOR_SECRET\s*\|\|\s*process\.env\.(ADMIN_PASSWORD|SUPABASE_SERVICE_ROLE_KEY)/.test(src) && !f.endsWith('target-list/target-snapshot.ts')) offenders.push(`${f}: weak fallback chain`);
+      if (/TWO_FACTOR_SECRET\s*\|\|\s*process\.env\.(ADMIN_PASSWORD|SUPABASE_SERVICE_ROLE_KEY)/.test(src)) offenders.push(`${f}: weak fallback chain`);
     }
     expect(offenders).toEqual([]);
   });
