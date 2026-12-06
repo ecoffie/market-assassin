@@ -22,6 +22,8 @@ import { useToast } from '../Toast';
 import { useAppTracker } from '../track';
 import SaveContactButton from '../contacts/SaveContactButton';
 import SavedOnMapList from '../saved/SavedOnMapList';
+import TargetSpendIncumbents from './TargetSpendIncumbents';
+import type { TargetIncumbent } from '@/lib/target-list/spend-incumbents';
 import { normalizeOfficeName } from '@/lib/gov-contacts/office-name';
 
 interface TargetRow {
@@ -46,6 +48,11 @@ interface TargetRow {
   // provenance migration or when the user searched without that code.
   source_naics: string | null;
   source_psc: string | null;
+  // Saved when tracked (2026-12-05). NULL = unknown / saved before the columns existed — never $0.
+  total_spending?: number | null;
+  total_spending_window?: string | null;
+  total_spending_scope?: string | null;
+  incumbents?: Array<TargetIncumbent | string> | null;
   added_at: string;
   updated_at: string;
 }
@@ -468,6 +475,10 @@ export default function MyTargetListPanel({
         showToast({ message: data?.error || 'Could not remove', variant: 'error' });
         return;
       }
+      // Server-signed receipt of the deleted row's spend/incumbents (10 min). Undo sends it back; the
+      // POST never trusts reposted plain values for those fields.
+      const deletedJson = await res.json().catch(() => null);
+      const undoReceipt: string | null = typeof deletedJson?.undo_receipt === 'string' ? deletedJson.undo_receipt : null;
       showToast({
         message: `Removed ${original.office_name}`,
         variant: 'info',
@@ -481,12 +492,16 @@ export default function MyTargetListPanel({
               // Strip id + user_email from the captured row — the POST
               // will assign a new id and we set user_email explicitly
               // below (TS complains if we let the spread overwrite).
-              const { id: _omitId, user_email: _omitEmail, ...rest } = original;
-              void _omitId; void _omitEmail;
+              const {
+                id: _omitId, user_email: _omitEmail,
+                total_spending: _ts, total_spending_window: _tw, total_spending_scope: _tsc, incumbents: _inc,
+                ...rest
+              } = original;
+              void _omitId; void _omitEmail; void _ts; void _tw; void _tsc; void _inc;
               const restore = await authedFetch('/api/app/target-list', email, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ ...rest, user_email: email }),
+                body: JSON.stringify({ ...rest, user_email: email, target_undo: undoReceipt }),
               });
               const r = await restore.json();
               if (r?.success) {
@@ -684,6 +699,12 @@ export default function MyTargetListPanel({
                         {t.sub_agency_name || t.agency_name}
                         {t.location && <> · {t.location}</>}
                       </p>
+                      <TargetSpendIncumbents
+                        totalSpending={t.total_spending == null ? null : Number(t.total_spending)}
+                        totalSpendingWindow={t.total_spending_window}
+                        totalSpendingScope={t.total_spending_scope}
+                        incumbents={t.incumbents}
+                      />
 
                       {/* Signal pills */}
                       <div className="flex flex-wrap gap-2 text-[10px]">
