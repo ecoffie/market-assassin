@@ -334,7 +334,8 @@ describe('ambassador-terms cron', () => {
     const oldRow = row('a@x.com', 366);
     const renewedRow = { ...oldRow, decided_at: new Date().toISOString() };
     const removedRow = { ...renewedRow, status: 'removed' };
-    pendingRevokes.set('a@x.com', { email: 'a@x.com', selected_decided_at: oldRow.decided_at as string, run_id: 'run-1', started_at: new Date().toISOString() });
+    const staleAt = Date.now() - store.PENDING_REVOKE_LEASE_MS - 1_000;
+    pendingRevokes.set('a@x.com', { email: 'a@x.com', selected_decided_at: oldRow.decided_at as string, run_id: 'run-1', started_at: new Date(staleAt).toISOString(), started_at_ms: staleAt });
     vi.mocked(store.getAmbassador)
       .mockResolvedValueOnce(renewedRow as never) // initial read sees renewal
       .mockResolvedValueOnce(removedRow as never); // post-grant re-read sees admin removal
@@ -350,7 +351,8 @@ describe('ambassador-terms cron', () => {
     const oldRow = row('a@x.com', 366);
     const renewedRow = { ...oldRow, decided_at: new Date().toISOString() };
     const removedRow = { ...renewedRow, status: 'removed' };
-    pendingRevokes.set('a@x.com', { email: 'a@x.com', selected_decided_at: oldRow.decided_at as string, run_id: 'run-2', started_at: new Date().toISOString() });
+    const staleAt = Date.now() - store.PENDING_REVOKE_LEASE_MS - 1_000;
+    pendingRevokes.set('a@x.com', { email: 'a@x.com', selected_decided_at: oldRow.decided_at as string, run_id: 'run-2', started_at: new Date(staleAt).toISOString(), started_at_ms: staleAt });
     vi.mocked(store.getAmbassador)
       .mockResolvedValueOnce(renewedRow as never)
       .mockResolvedValueOnce(removedRow as never);
@@ -370,7 +372,8 @@ describe('ambassador-terms cron', () => {
     const oldRow = row('a@x.com', 366);
     const renewedRow = { ...oldRow, decided_at: new Date().toISOString() };
     const removedRow = { ...renewedRow, status: 'removed' };
-    pendingRevokes.set('a@x.com', { email: 'a@x.com', selected_decided_at: oldRow.decided_at as string, run_id: 'run-undo', started_at: new Date().toISOString(), phase: 'revoke' });
+    const staleAt = Date.now() - store.PENDING_REVOKE_LEASE_MS - 1_000;
+    pendingRevokes.set('a@x.com', { email: 'a@x.com', selected_decided_at: oldRow.decided_at as string, run_id: 'run-undo', started_at: new Date(staleAt).toISOString(), started_at_ms: staleAt, phase: 'revoke' });
 
     // Tick 1: sees renewed row → persists phase='restore_attempted' → grants Pro → post-restore read sees removal → undo revoke fails.
     vi.mocked(store.getAmbassador)
@@ -407,7 +410,8 @@ describe('ambassador-terms cron', () => {
     const oldRow = row('a@x.com', 366);
     const renewedRow = { ...oldRow, decided_at: new Date().toISOString() };
     const removedRow = { ...renewedRow, status: 'removed' };
-    pendingRevokes.set('a@x.com', { email: 'a@x.com', selected_decided_at: oldRow.decided_at as string, run_id: 'run-ext', started_at: new Date().toISOString(), phase: 'revoke' });
+    const staleAt = Date.now() - store.PENDING_REVOKE_LEASE_MS - 1_000;
+    pendingRevokes.set('a@x.com', { email: 'a@x.com', selected_decided_at: oldRow.decided_at as string, run_id: 'run-ext', started_at: new Date(staleAt).toISOString(), started_at_ms: staleAt, phase: 'revoke' });
 
     // Tick 1: restore lands, post-restore read sees removal, external-Pro check is unknown → keeps marker in restore_attempted.
     vi.mocked(store.getAmbassador)
@@ -443,8 +447,9 @@ describe('ambassador-terms cron', () => {
     expect(pendingRevokes.has('a@x.com')).toBe(true);
     expect(vi.mocked(grants.applyMemberGrant).mock.calls.map((c) => c[0].action)).toEqual(['revoke']);
 
-    // Tick 2: KV is back up. The ambassador's row is now the renewed term (day 0 → due === 'none').
+    // Tick 2: KV is back up after the prior run's lease expired. The ambassador's row is now the renewed term (day 0 → due === 'none').
     // Normal expiry loop skips it, so the WAL recovery pass must restore Pro and clear the marker.
+    vi.advanceTimersByTime(store.PENDING_REVOKE_LEASE_MS);
     rows[0] = renewedRow;
     const tick2 = await call();
     expect(tick2.status).toBe(200);
@@ -465,7 +470,8 @@ describe('ambassador-terms cron', () => {
     expect((await call()).status).toBe(500);
     expect(pendingRevokes.has('a@x.com')).toBe(true);
 
-    // Next tick: row is already ended (not in approved list). Recovery clears WAL without re-granting.
+    // Next tick (after prior run's lease expired): row is already ended (not in approved list). Recovery clears WAL without re-granting.
+    vi.advanceTimersByTime(store.PENDING_REVOKE_LEASE_MS);
     rows.length = 0;
     vi.mocked(store.getAmbassador).mockResolvedValueOnce({ ...oldRow, status: 'ended' } as never);
     const tick2 = await call();
@@ -535,7 +541,8 @@ describe('ambassador-terms cron', () => {
     expect(run1.status).toBe(500);
     expect(pendingRevokes.get('a@x.com')).toMatchObject({ run_id: run1Marker!.run_id, phase: 'restore_attempted' });
 
-    // Tick 3: sees Run 1's surviving restore_attempted marker on the removed row, undoes leaked Pro, clears marker.
+    // Tick 3 (after Run 1's lease expired): sees Run 1's surviving restore_attempted marker on the removed row, undoes leaked Pro, clears marker.
+    vi.advanceTimersByTime(store.PENDING_REVOKE_LEASE_MS);
     rows.length = 0;
     const tick3 = await call();
     expect(tick3.status).toBe(200);
@@ -590,6 +597,49 @@ describe('ambassador-terms cron', () => {
     expect(vi.mocked(grants.applyMemberGrant)).toHaveBeenCalledTimes(1); // ONLY Run B's revoke; Run A never touched the renewed grant!
     expect(vi.mocked(store.endTermIfUnchanged)).toHaveBeenCalledTimes(1);
     expect(pendingRevokes.has('a@x.com')).toBe(false);
+  });
+
+  // Codex pre-check P1 on #2084: if an admin renews while Run A's revoke is already in flight, an overlapping
+  // Run B arriving within Run A's live lease MUST NOT clear Run A's marker; Run A then restores Pro itself.
+  it('an overlapping run within the live lease defers recovery so an in-flight revoke still restores a concurrent renewal', async () => {
+    const oldRow = row('a@x.com', 366);
+    const renewedRow = { ...oldRow, decided_at: new Date().toISOString() };
+    rows.push(oldRow);
+
+    let releaseRevoke!: () => void;
+    let revokeInFlight!: () => void;
+    const revokeStarted = new Promise<void>((resolve) => { revokeInFlight = resolve; });
+    vi.mocked(grants.applyMemberGrant)
+      .mockImplementationOnce(async () => {
+        revokeInFlight();
+        await new Promise<void>((r) => { releaseRevoke = r; });
+        return { success: true } as never; // Run A's revoke lands AFTER admin renewal
+      })
+      .mockResolvedValueOnce({ success: true } as never); // Run A's restore grant succeeds
+    vi.mocked(store.endTermIfUnchanged).mockResolvedValueOnce(null); // CAS rejects newer decided_at
+
+    const runAPromise = call();
+    await revokeStarted;
+    const runAMarker = pendingRevokes.get('a@x.com');
+    expect(runAMarker).toBeDefined();
+
+    // Admin renews while Run A's revoke is mid-flight; Run B overlaps 1 minute later (within Run A's live lease).
+    rows[0] = renewedRow;
+    vi.advanceTimersByTime(60_000);
+    const runB = await call();
+    expect(runB.status).toBe(500);
+    // Run B MUST leave Run A's live marker untouched and MUST NOT restore/clear prematurely.
+    expect(pendingRevokes.get('a@x.com')?.run_id).toBe(runAMarker!.run_id);
+    expect(vi.mocked(grants.applyMemberGrant)).toHaveBeenCalledTimes(1);
+
+    // Run A's revoke finishes, CAS fails, Run A flips its own surviving marker and restores Pro cleanly.
+    releaseRevoke();
+    const runA = await runAPromise;
+    expect(runA.status).toBe(200);
+    const bodyA = await runA.json();
+    expect(bodyA.data.restored).toEqual(['a@x.com']);
+    expect(pendingRevokes.has('a@x.com')).toBe(false);
+    expect(vi.mocked(grants.applyMemberGrant).mock.calls.map((c) => c[0].action)).toEqual(['revoke', 'grant']);
   });
 
   it('preview changes nothing', async () => {

@@ -204,6 +204,12 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ success: false, message: (err as Error).message }, { status: 500 });
     }
     for (const pending of pendingRevokes) {
+      if (!isPendingTermRevokeStale(pending, now.getTime())) {
+        // Owner's lease is still live: do NOT restore, reclaim, or clear its marker while it may still be
+        // revoking Pro (otherwise clearing the marker could strand an in-flight revoke after a renewal).
+        errors.push(`${pending.email}: pending term-revoke still within active lease; deferring recovery`);
+        continue;
+      }
       const phase = pending.phase ?? 'revoke';
       const outcome = await restoreIfReapproved(pending.email, pending.selected_decided_at, pending.run_id, phase);
       if (outcome.status === 'restored') {
@@ -213,13 +219,13 @@ export async function GET(request: NextRequest) {
         await clearPendingOrRecordError(pending.email, pending.run_id, errors);
       } else if (outcome.status === 'error') {
         errors.push(outcome.error);
-      } else if (outcome.status === 'same_term' && phase === 'revoke' && isPendingTermRevokeStale(pending, now.getTime())) {
+      } else if (outcome.status === 'same_term' && phase === 'revoke') {
         reclaimableRevokes.set(pending.email.trim().toLowerCase(), {
           runId: pending.run_id,
           selectedDecidedAt: pending.selected_decided_at,
         });
       }
-      // status === 'same_term': if stale, reclaimable below; if live (within lease), recordPendingTermRevoke refuses takeover.
+      // status === 'same_term': stale revoke marker is reclaimable in the expiry loop below.
     }
   }
 

@@ -116,10 +116,16 @@ if raw then
   end
   local nowMs = tonumber(ARGV[5])
   local leaseMs = tonumber(ARGV[6])
-  if not nowMs or not leaseMs or type(cur.started_at_ms) ~= 'number' then
+  if not nowMs or not leaseMs then
     return 0
   end
-  if cur.phase == 'restore_attempted' or cur.run_id ~= ARGV[3] or cur.selected_decided_at ~= ARGV[4] or (nowMs - cur.started_at_ms) < leaseMs then
+  local stale = false
+  if type(cur.started_at_ms) == 'number' then
+    stale = (nowMs - cur.started_at_ms) >= leaseMs
+  elseif type(cur.started_at) == 'string' and ARGV[7] and ARGV[7] ~= '' then
+    stale = cur.started_at <= ARGV[7]
+  end
+  if cur.phase == 'restore_attempted' or cur.run_id ~= ARGV[3] or cur.selected_decided_at ~= ARGV[4] or not stale then
     return 0
   end
 end
@@ -171,10 +177,11 @@ export async function recordPendingTermRevoke(
     phase: 'revoke',
   };
   try {
+    const cutoffIso = new Date(nowMs - leaseMs).toISOString();
     const claimed = await kv.eval(
       RECORD_PENDING_REVOKE_LUA,
       [PENDING_REVOKE_KEY(e), PENDING_REVOKES_INDEX],
-      [JSON.stringify(rec), e, reclaim?.runId ?? '', reclaim?.selectedDecidedAt ?? '', String(nowMs), String(leaseMs)],
+      [JSON.stringify(rec), e, reclaim?.runId ?? '', reclaim?.selectedDecidedAt ?? '', String(nowMs), String(leaseMs), cutoffIso],
     );
     return Number(claimed) === 1;
   } catch (err) {

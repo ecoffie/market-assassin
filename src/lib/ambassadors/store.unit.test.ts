@@ -19,18 +19,22 @@ vi.mock('@vercel/kv', () => ({
     // Emulates the Lua scripts in store.ts (END_TERM_IF_UNCHANGED_LUA, RECORD_PENDING_REVOKE_LUA, CLEAR_PENDING_REVOKE_LUA).
     eval: vi.fn(async (script: string, keys: string[], args: string[]) => {
       if (script.includes('SADD')) {
-        const cur = mem.get(keys[0]) as { run_id?: string; phase?: string; selected_decided_at?: string; started_at_ms?: number } | undefined;
+        const cur = mem.get(keys[0]) as { run_id?: string; phase?: string; selected_decided_at?: string; started_at?: string; started_at_ms?: number } | undefined;
         if (cur) {
           const expectedRunId = args[2] ?? '';
           const expectedDecidedAt = args[3] ?? '';
           const nowMs = Number(args[4]);
           const leaseMs = Number(args[5]);
-          if (!expectedRunId || !Number.isFinite(nowMs) || !Number.isFinite(leaseMs) || typeof cur.started_at_ms !== 'number') return 0;
+          const cutoffIso = args[6] ?? '';
+          if (!expectedRunId || !Number.isFinite(nowMs) || !Number.isFinite(leaseMs)) return 0;
+          const stale = typeof cur.started_at_ms === 'number'
+            ? nowMs - cur.started_at_ms >= leaseMs
+            : typeof cur.started_at === 'string' && cutoffIso !== '' && cur.started_at <= cutoffIso;
           if (
             cur.phase === 'restore_attempted' ||
             cur.run_id !== expectedRunId ||
             cur.selected_decided_at !== expectedDecidedAt ||
-            nowMs - cur.started_at_ms < leaseMs
+            !stale
           ) {
             return 0;
           }
@@ -327,6 +331,34 @@ describe('twelve-month term', () => {
       expect((await store.listPendingTermRevokes())[0]).toMatchObject({ run_id: 'run-2', phase: 'revoke' });
       expect(await store.ownsPendingTermRevoke('ann@example.com', 'run-1', '2025-11-15T00:00:00.000Z')).toBe(false);
       expect(await store.ownsPendingTermRevoke('ann@example.com', 'run-2', '2025-11-15T00:00:00.000Z')).toBe(true);
+
+      // Legacy marker (ISO started_at without started_at_ms) is also lease-checked and reclaimable once stale.
+      mem.set('ambassador:pending-revoke:legacy@example.com', {
+        email: 'legacy@example.com',
+        selected_decided_at: '2025-11-15T00:00:00.000Z',
+        run_id: 'old-writer',
+        started_at: '2026-11-16T12:00:00.000Z',
+        phase: 'revoke',
+      });
+      sets.get('ambassador:pending-revokes')?.add('legacy@example.com');
+      expect(
+        await store.recordPendingTermRevoke(
+          'legacy@example.com',
+          '2025-11-15T00:00:00.000Z',
+          'run-3',
+          { runId: 'old-writer', selectedDecidedAt: '2025-11-15T00:00:00.000Z' },
+          t0 + store.PENDING_REVOKE_LEASE_MS - 1_000,
+        ),
+      ).toBe(false);
+      expect(
+        await store.recordPendingTermRevoke(
+          'legacy@example.com',
+          '2025-11-15T00:00:00.000Z',
+          'run-3',
+          { runId: 'old-writer', selectedDecidedAt: '2025-11-15T00:00:00.000Z' },
+          t0 + store.PENDING_REVOKE_LEASE_MS + 1_000,
+        ),
+      ).toBe(true);
     });
 
     it('throws (unknown) when an indexed marker is missing or malformed instead of skipping it', async () => {
