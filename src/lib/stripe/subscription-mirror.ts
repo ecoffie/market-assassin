@@ -119,7 +119,9 @@ async function updateBlankCustomerWithMetadataCas(
       if (casMetaSnapshot === null) {
         if (typeof q.is === 'function') q = q.is('metadata', null);
       } else if (casMetaSnapshot !== undefined) {
-        q = q.eq('metadata', casMetaSnapshot);
+        // PostgREST interpolates object values as "[object Object]", which PostgreSQL rejects as
+        // invalid JSONB. Always serialize the JSONB snapshot explicitly (#2526).
+        q = q.eq('metadata', JSON.stringify(casMetaSnapshot));
       }
     }
 

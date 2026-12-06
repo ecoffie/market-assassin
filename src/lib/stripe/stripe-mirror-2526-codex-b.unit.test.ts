@@ -93,7 +93,11 @@ function makeDb() {
               return resolve({ count: 0, error: null });
             }
             if ('metadata' in eqFilters) {
-              if (JSON.stringify(row.metadata) !== JSON.stringify(eqFilters.metadata)) {
+              // Require serialized JSON string (matching PostgREST JSONB eq semantics, never "[object Object]").
+              if (typeof eqFilters.metadata !== 'string') {
+                return resolve({ count: 0, error: { message: 'invalid input syntax for type json: [object Object]' } });
+              }
+              if (JSON.stringify(row.metadata) !== eqFilters.metadata) {
                 return resolve({ count: 0, error: null });
               }
             }
@@ -226,6 +230,35 @@ describe('#2526 Codex B regressions: unverified receipt isolation & CAS metadata
         email_source: 'latest_invoice',
       },
     });
+  });
+
+  it('CAS metadata filter serializes as valid JSON for PostgREST (never eq.[object Object])', async () => {
+    const { PostgrestClient } = await import('@supabase/postgrest-js');
+    const capturedUrls: string[] = [];
+    const client = new PostgrestClient('https://example.supabase.co/rest/v1', {
+      fetch: async (input: RequestInfo | URL) => {
+        const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+        capturedUrls.push(url);
+        if (capturedUrls.length === 1) {
+          return new Response(JSON.stringify({ email: '', metadata: { source: 'mcp_autorecharge' } }), {
+            status: 200,
+            headers: { 'content-type': 'application/vnd.pgrst.object+json' },
+          });
+        }
+        return new Response(null, {
+          status: 204,
+          headers: { 'content-range': '0-0/1' },
+        });
+      },
+    });
+
+    const res = await fillBlankCustomerEmail(client as never, 'cus_pgrst', 'owner@corp.com', 'latest_invoice');
+    expect(res).toEqual({ filled: true });
+    expect(capturedUrls).toHaveLength(2);
+    const updateUrl = capturedUrls[1];
+    expect(updateUrl).not.toContain('%5Bobject+Object%5D');
+    expect(updateUrl).not.toContain('[object Object]');
+    expect(decodeURIComponent(updateUrl)).toContain('metadata=eq.{"source":"mcp_autorecharge"}');
   });
 
   it('fillBlankCustomerEmail stops cleanly without overwriting if another writer fills email during the CAS race', async () => {

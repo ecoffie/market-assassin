@@ -389,7 +389,7 @@ async function backfillSubscriptionsFast(supabase: any, stats: any, errors: stri
   // seconds. (Fixes the residual slowness in the timeout fix.)
   const fullCustomerRows = new Map<string, Record<string, unknown>>();
   const bareCustomerRows = new Map<string, Record<string, unknown>>();
-  const invoiceEmailsForBare = new Map<string, string>();
+  const invoiceEmailsForBare = new Map<string, { email: string; created: number }>();
   const subRows: Record<string, unknown>[] = [];
 
   while (hasMore) {
@@ -419,11 +419,16 @@ async function backfillSubscriptionsFast(supabase: any, stats: any, errors: stri
           if (!bareCustomerRows.has(customerId)) {
             bareCustomerRows.set(customerId, customerMirrorRow(sub.customer));
           }
-          const invEmail = normalizeRecoverableEmail(
-            typeof sub.latest_invoice === 'object' && sub.latest_invoice ? sub.latest_invoice.customer_email : null,
-          );
-          if (invEmail && !invoiceEmailsForBare.has(customerId)) {
-            invoiceEmailsForBare.set(customerId, invEmail);
+          const invObj = typeof sub.latest_invoice === 'object' && sub.latest_invoice ? sub.latest_invoice : null;
+          const invEmail = normalizeRecoverableEmail(invObj ? invObj.customer_email : null);
+          const invCreated = typeof invObj?.created === 'number'
+            ? invObj.created
+            : (typeof sub.created === 'number' ? sub.created : 0);
+          if (invEmail) {
+            const prev = invoiceEmailsForBare.get(customerId);
+            if (!prev || invCreated > prev.created) {
+              invoiceEmailsForBare.set(customerId, { email: invEmail, created: invCreated });
+            }
           }
         }
       }
@@ -474,8 +479,8 @@ async function backfillSubscriptionsFast(supabase: any, stats: any, errors: stri
     const { error } = await supabase.from('stripe_customers').upsert(batch, { onConflict: 'id', ignoreDuplicates: true });
     if (error) errors.push(`Customers (bare fk) batch: ${error.message}`);
   }
-  for (const [custId, invEmail] of invoiceEmailsForBare) {
-    const filled = await fillBlankCustomerEmail(supabase, custId, invEmail, 'latest_invoice');
+  for (const [custId, recovered] of invoiceEmailsForBare) {
+    const filled = await fillBlankCustomerEmail(supabase, custId, recovered.email, 'latest_invoice');
     if (filled.error) errors.push(`Customer email recovery (${custId}): ${filled.error}`);
   }
   for (const batch of chunk(subRows, 500)) {
