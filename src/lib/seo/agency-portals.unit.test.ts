@@ -38,8 +38,17 @@ describe('agency page claims', () => {
     const fn = page.slice(page.indexOf('function HowMindyTracks'), page.indexOf('function InlineCta'));
     expect(fn).toContain('const unique = mindyFeedsFor(agency);');
     expect(fn).not.toMatch(/secondarySources\.map/);
-    expect(fn).toMatch(/secondarySources\.filter\(\(s\) => classifyPortal\(s\) === 'posts'\)\.length/);
+    expect(fn).toMatch(/const posting = agency\.procurement\.secondarySources\.filter\(\(s\) => classifyPortal\(s\) === 'posts'\);/);
     expect(fn).toContain('Mindy does not monitor');
+    // posting portals that need a registration to bid are qualified, never presented as fully open
+    expect(fn).toMatch(/const someGated = posting\.some\(\(s\) => s\.access && s\.access !== 'public'\);/);
+    expect(fn).toContain("(some need a registration to bid)");
+  });
+  it('on the DOE data, some posting portals are registration-gated (so the qualifier shows) and Fermilab is not counted as posting', () => {
+    const doe = AGENCIES_SEO.find((a) => /ENERGY/i.test(a.name))!.procurement.secondarySources;
+    const posting = doe.filter((s) => classifyPortal(s) === 'posts');
+    expect(posting.some((s) => s.access && s.access !== 'public')).toBe(true);
+    expect(posting.some((s) => /Fermilab/.test(s.name))).toBe(false);
   });
   it('the portal list renders by group, not under one "they post opportunities" heading', () => {
     expect(page).toContain('groupPortals(secondarySources).map(');

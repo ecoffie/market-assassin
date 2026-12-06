@@ -833,7 +833,10 @@ function HowMindyTracks({ agency }: { agency: AgencySeo }) {
   // portals are "where to look" (listed above), never counted as feeds.
   const unique = mindyFeedsFor(agency);
   // Only portals that actually post opportunities are called "where to look" for opportunities.
-  const portalCount = agency.procurement.secondarySources.filter((s) => classifyPortal(s) === 'posts').length;
+  const posting = agency.procurement.secondarySources.filter((s) => classifyPortal(s) === 'posts');
+  const portalCount = posting.length;
+  // Some posting portals let you view openly but need a registration (or an invitation) to bid: say so.
+  const someGated = posting.some((s) => s.access && s.access !== 'public');
 
   return (
     <div className="bg-(--mp-navy-wash) border border-(--mp-line) rounded-lg p-6">
@@ -858,6 +861,7 @@ function HowMindyTracks({ agency }: { agency: AgencySeo }) {
           {portalCount > 0 && (
             <p className="text-(--mp-muted) text-sm mb-2" data-testid="portals-not-monitored">
               The {portalCount} agency portal{portalCount === 1 ? '' : 's'} above that post{portalCount === 1 ? 's' : ''} opportunities
+              {someGated ? ' (some need a registration to bid)' : ''}
               {portalCount === 1 ? ' is' : ' are'} where to look; Mindy does not monitor {portalCount === 1 ? 'it' : 'them'}.
             </p>
           )}
