@@ -7,6 +7,7 @@
  * `_ai_hint` OFF by default.
  */
 import { queryExpiringContracts, type ExpiringContract, type PoolRow } from '@/lib/recompete/query';
+import { CURRENT_END_LABEL, CURRENT_END_NOTE, OPTIONS_RUN_TO_RULE } from '@/lib/recompete/current-end-label';
 import {
   resolveVehicleOrderingEnds,
   rollupOrdersByVehicle,
@@ -31,6 +32,15 @@ import {
  * `competition: null` + `_meta.competition.not_checked` — not looked up, never "unknown" or zero.
  */
 export const COMPETITION_LOOKUP_CAP = 50;
+
+/**
+ * Default page size when the caller names no limit (Ask Mindy Backend Spec, Nov 21 2026: "default to a
+ * summary plus the top 25 rows; page the rest"). Measured 2026-11-21 with production-shaped rows: the old
+ * 50-row default returned 74–107K characters of text and limit=200 returned 292–355K (about 1,470 per row),
+ * before the hosted transport repeats the result as structuredContent. An explicit limit (max 200) is
+ * still honoured: Ask Mindy chat fetches the whole matched set on purpose and renders its own pages.
+ */
+export const EXPIRING_DEFAULT_PAGE_SIZE = 25;
 
 /** An order under a vehicle, listed at top level so an in-window order is never only nested. */
 /**
@@ -233,11 +243,25 @@ export interface ExpiringContractsToolInput {
    */
   eligible_set_asides?: string[];
   limit?: number;
+  /** 0-based index of the first matched record (paging). Use _meta.page.next_offset to continue. */
+  offset?: number;
   /** "One or two offers last time": keep contracts whose recorded or looked-up offer count is 1..max_offers. */
   max_offers?: number;
   /** "Sole source / no competition last time": keep contracts recorded or looked up as not competed. */
   competition?: 'not_competed';
 }
+
+/**
+ * period_of_performance_current_end is when the current period ends, not the re-bid date (a reader took it as the
+ * re-solicitation date). Every host shows it under this label with this note; there is no re-solicitation estimate.
+ */
+export const EXPIRING_PRESENTATION = {
+  field_labels: { period_of_performance_current_end: CURRENT_END_LABEL },
+  current_end_note: CURRENT_END_NOTE,
+  host_rules: [
+    `END DATE: show period_of_performance_current_end as "${CURRENT_END_LABEL} <date>" and add once: "${CURRENT_END_NOTE}" ${OPTIONS_RUN_TO_RULE} Never call it the re-bid, recompete or solicitation date, and never estimate one — no field here establishes it.`,
+  ],
+} as const;
 
 export interface ExpiringContractsToolResult {
   queried: Record<string, string | number>;
@@ -259,6 +283,8 @@ export interface ExpiringContractsToolResult {
    * only at contracts[] saw zero while in-window orders sat nested.
    */
   expiring_orders_in_window: ExpiringOrderInWindow[];
+  /** How to label period_of_performance_current_end for a reader (always present on a grounded or empty run). */
+  presentation?: typeof EXPIRING_PRESENTATION;
   _ai_hint?: { summary: string; how_to_use: string; key_caveats: string[] };
   _meta: {
     grounded: boolean;
@@ -284,6 +310,11 @@ export interface ExpiringContractsToolResult {
     window?: { after: string; through: string; as_of: string; months: number };
     /** Set when more rows matched than were returned. */
     incomplete_reason?: string;
+    /**
+     * Paging over the matched DB records (before rollup). `next_offset` is null on the last page.
+     * `total` is the matched count (an upper bound by at most a few collapsed duplicates).
+     */
+    page?: { offset: number; limit: number; returned: number; total: number; has_more: boolean; next_offset: number | null };
     result_state?: 'filter_not_applied';
     /**
      * Competition lookup coverage (only when the caller asked for it). checked = rows looked up; not_checked = rows
@@ -350,6 +381,7 @@ export async function expiringContracts(
   if (naicsUnusable || stateUnusable) {
     return {
       queried, contracts: [], vehicles: [], unresolved_orders: [], expiring_orders_in_window: [],
+      presentation: EXPIRING_PRESENTATION,
       _meta: {
         grounded: false, degraded: false, count: 0, total: 0, vehicle_count: 0, orders_rolled_up: 0,
         vehicles_ordering_end_unknown: 0, orders_parent_unknown: 0, expiring_orders_in_window: 0,
@@ -357,6 +389,8 @@ export async function expiringContracts(
       },
     };
   }
+  const pageLimit = Math.min(Math.max(Math.floor(Number(input.limit) || EXPIRING_DEFAULT_PAGE_SIZE), 1), 200);
+  const pageOffset = Math.max(Math.floor(Number(input.offset) || 0), 0);
   const res = await queryExpiringContracts({
     naicsCodes: naicsArg.codes.length ? naicsArg.codes : undefined,
     agency: input.agency,
@@ -367,7 +401,8 @@ export async function expiringContracts(
     maxValue: input.max_value,
     likelihood: input.likelihood,
     eligibleSetAsides: input.eligible_set_asides,
-    limit: input.limit,
+    limit: pageLimit,
+    offset: pageOffset,
     // Search depth: with competition on, rank the WHOLE filtered set on stored signals and bring the top rows in.
     ...(deps.competition ? { competitionPool: { rank: (rows: PoolRow[]) => orderLookupCandidates(rows, input.eligible_set_asides, intentKey), top: COMPETITION_LOOKUP_CAP } } : {}),
   });
@@ -488,9 +523,15 @@ export async function expiringContracts(
   if (intentFilter.max_offers) applied.max_offers = intentFilter.max_offers;
   if (intentFilter.competition) applied.competition = intentFilter.competition;
   if (input.max_offers !== undefined && !intentFilter.max_offers) ignored.push({ arg: 'max_offers', value: String(input.max_offers), reason: 'invalid_value', detail: 'a whole number from 1 to 10' });
-  const rowsReturned = res.contracts.length;
-  const incomplete = !res.degraded && res.total > rowsReturned
-    ? `returned ${rowsReturned} of ${res.total} matching records (row limit); raise limit (max 200) or narrow the filters before saying this is the full list`
+  // Advance by the rows taken from the requested page; pooled top-ranked rows (page 1 only) are extra.
+  const rowsReturned = res.page_returned ?? res.contracts.length;
+  // Advance by RAW rows consumed (collapsed twins count), never by rows shown: `total` and `offset`
+  // index raw records, so advancing by the deduplicated count would repeat rows on the next page.
+  const rawConsumed = res.page_consumed ?? rowsReturned;
+  const hasMore = !res.degraded && res.total > pageOffset + rawConsumed;
+  const nextOffset = hasMore ? pageOffset + rawConsumed : null;
+  const incomplete = hasMore
+    ? `returned records ${pageOffset + 1}-${pageOffset + rawConsumed} of ${res.total} matching; call again with offset=${nextOffset} for the next page, or narrow the filters, before saying this is the full list`
     : undefined;
   const result: ExpiringContractsToolResult = {
     queried,
@@ -499,6 +540,7 @@ export async function expiringContracts(
     expiring_orders_in_window: ordersOut,
     unresolved_orders: unresolved,
     vehicles,
+    presentation: EXPIRING_PRESENTATION,
     _meta: {
       grounded,
       degraded: res.degraded,
@@ -514,6 +556,9 @@ export async function expiringContracts(
       ignored_args: ignored,
       ...(res.window ? { window: res.window } : {}),
       ...(incomplete ? { incomplete_reason: incomplete } : {}),
+      ...(!res.degraded ? {
+        page: { offset: pageOffset, limit: pageLimit, returned: rowsReturned, total: res.total, has_more: hasMore, next_offset: nextOffset },
+      } : {}),
       ...(competitionMeta ? { competition: competitionMeta } : {}),
     },
   };
@@ -527,7 +572,7 @@ export async function expiringContracts(
         : 'No expiring contracts matched. Widen months_window or drop filters.',
       how_to_use: grounded
         ? 'contracts[] are standalone awards: incumbent_name = who to unseat; period_of_performance_current_end = the current period end (the clock); period_of_performance_potential_end = the end if every option is exercised — a base period ending soon with options running later is not the contract\'s end; total_obligation = dollars obligated to date; potential_total_value = the award ceiling ONLY when a source reported one (ceiling_basis=source_reported) — null with ceiling_basis=not_established means the ceiling is unknown here, never that it equals the obligation; get_award_detail returns the award record\'s ceiling. '
-          + 'capture_start_date is a SUGGESTED capture start derived by rule (capture_start_basis: PoP end − 12 months) — say "Contract ends <end>. Suggested capture start: <date>." Never call it a recompete date. estimated_recompete_date is null: no source establishes when the follow-on will be solicited. '
+          + `capture_start_date is a SUGGESTED capture start derived by rule (capture_start_basis: PoP end − 12 months) — say "${CURRENT_END_LABEL} <end>. Suggested capture start: <date>." Never call either a recompete date. ${CURRENT_END_NOTE} estimated_recompete_date is null: no source establishes when the follow-on will be solicited. `
           + 'unresolved_orders[] are task/delivery orders whose parent vehicle is not recorded (parent_vehicle = UNKNOWN) — not recompetes, and not grouped. '
           + 'vehicles[] are task/delivery orders grouped by parent vehicle — orders are NOT re-competed on their own; ordering_end_date is the vehicle\'s recompete signal, and null means unknown; ordering_period_status=closed means the vehicle already stopped taking orders (its follow-on is not established here). Present them as "work flowing under <vehicle>", a teaming/sub-under lead, never as recompetes. '
           + 'set_aside_type is the ELIGIBILITY GATE and the first thing to surface for a small business: "SB-Total"/"8(a)"/"SDVOSB"/"WOSB"/"HUBZone" mean the large primes are legally barred from bidding, while "Full & Open" means they are not. '
@@ -537,7 +582,7 @@ export async function expiringContracts(
         'vehicles[] groups orders by the parent IDV recorded on each order. Holders of a multiple-award vehicle each hold their own IDV number, so sibling IDVs from one solicitation appear as separate vehicles; holders_in_result lists only holders seen in these rows.',
         'competition.order_competed_among_holders (orders): false = this order was issued under a fair-opportunity exception (competition.order_fair_opportunity names it) even when class=competed (the vehicle was competed); null = not reported.',
         'place_of_performance_state / place_of_performance_city are the place of performance as reported by USASpending (place_of_performance_source=usaspending_award when filled from the award record); null means not reported or not checked.',
-        'recompete_likelihood is an inference; some contracts get extended or not recompeted.',
+        'recompete_likelihood is an inference; some contracts get extended or not recompeted. not_recurring = a one-time construction/alteration project (definitive contract, construction PSC/NAICS; see recompete_likelihood_basis): present it as a finished project, not a recompete target.',
         'competition is read from each award\'s own USASpending record (orders fall back to the parent vehicle, competition.source=usaspending_parent_idv): class competed | not_competed | unknown. set_aside_type / number_of_offers / competition_type are filled from that record when the stored row had none (competition_fields_source). number_of_offers null = NOT REPORTED on the award, never "1 bidder" or zero. competition_status=not_checked = not looked up (past the lookup cap) — say so, never "not established". Cite _meta.competition.coverage_line.',
         // set_aside_type is NULL on ~65% of rows (only PIIDs matched in the BQ awards
         // backfill carry it). NULL means UNKNOWN, never "Full & Open" — do not tell a

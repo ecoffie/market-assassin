@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { buildState, inProdFromCompare, inProdFromProdCompare, nyDayStart, stripEmails, unavailable, validateStatusWrite, type Gathered } from './state';
+import { buildState, openPrPhase, inProdFromCompare, inProdFromProdCompare, nyDayStart, stripEmails, unavailable, validateStatusWrite, type Gathered } from './state';
 
 const NOW = '2026-11-29T12:00:00.000Z';
 const base = (over: Partial<Gathered> = {}): Gathered => ({
@@ -160,5 +160,106 @@ describe('schema facts (tested against the migrations)', () => {
     expect(m).toMatch(/FORCE ROW LEVEL SECURITY/);
     for (const r of ['PUBLIC', 'anon', 'authenticated']) expect(m).toMatch(new RegExp(`REVOKE ALL ON public\\.orbital_status FROM ${r};`));
     expect(m).not.toMatch(/GRANT [^;]* TO (anon|authenticated|PUBLIC)/);
+  });
+});
+
+describe('GitHub-derived stations', () => {
+  it('appear on the board; a newer status row wins; an older one does not', () => {
+    const gs = { design: { state: 'working', job: '#2761 Release train follow-ups', updated: '2026-11-29T11:50:00.000Z', prs: [2761], source: 'github' as const } };
+    expect(buildState(base({ githubStations: gs })).agents.design).toMatchObject({ state: 'working', source: 'github' });
+    const older = { key: 'agent:design', kind: 'agent' as const, state: 'idle', job: 'old', data: {}, updated_at: '2026-11-29T10:00:00.000Z', updated_by: 'admin' };
+    expect(buildState(base({ githubStations: gs, status: [older] })).agents.design).toMatchObject({ state: 'working', source: 'github' });
+    const newer = { ...older, state: 'blocked', job: 'waiting on Eric', updated_at: '2026-11-29T11:55:00.000Z' };
+    expect(buildState(base({ githubStations: gs, status: [newer] })).agents.design).toMatchObject({ state: 'blocked', source: 'status' });
+  });
+  it('unavailable GitHub stations leave stations absent ("No report"), never invented', () => {
+    const a = buildState(base({ githubStations: unavailable('GitHub commits: HTTP 403') })).agents;
+    expect(Object.keys(a).sort()).toEqual(['agent4', 'local', 'reviewerA', 'reviewerB', 'watcher']); // only honest labels
+    for (const k of ['agent4', 'local', 'reviewerA', 'reviewerB', 'watcher']) expect(a[k]).toMatchObject({ state: null, job: 'Work not visible on GitHub \u2014 reported by Release Bay' });
+    // a committing station seen on GitHub keeps its real work, not the label
+    const seen = buildState(base({ githubStations: { agent4: { state: 'working', job: '#1 x', updated: NOW, prs: [1], source: 'github' as const } } })).agents;
+    expect(seen.agent4).toMatchObject({ state: 'working', job: '#1 x' });
+  });
+});
+
+describe('work queue from GitHub (no writer needed)', () => {
+  const op = (n: number, verify: 'success' | 'failure' | 'pending' | 'missing' | 'unknown') => ({ number: n, title: `PR ${n}`, draft: true, head_sha: 'h' + n, verify, updated_at: NOW });
+  it('open PRs become items: checks / review / queue (unknown said so), never "eric" or approved', () => {
+    const s = buildState(base({ open: [op(1, 'success'), op(2, 'failure'), op(3, 'pending'), op(4, 'unknown'), op(5, 'missing')], prStation: { 1: 'design' } }));
+    const by = Object.fromEntries(s.items.map((i) => [i.pr, i]));
+    expect(by['#1']).toMatchObject({ phase: 'review', station: 'design', source: 'github', approve: false });
+    expect(by['#2']!.phase).toBe('checks');
+    expect(by['#3']!.phase).toBe('checks');
+    expect(by['#4']).toMatchObject({ phase: 'queue', why: 'verify not read (anonymous GitHub mode)' });
+    expect(by['#5']).toMatchObject({ phase: 'queue', why: 'no verify run yet' });
+    expect(s.items.some((i) => i.phase === 'eric')).toBe(false);
+    expect(openPrPhase(op(9, 'unknown'), 'token').why).toBe('verify unknown');
+  });
+  it('merged PRs are live when production contains them, release otherwise; a status item for the same PR wins', () => {
+    const s = buildState(base({
+      merged: [{ number: 7, title: 'a', merged_at: NOW, merge_sha: 'm', in_prod: true }, { number: 8, title: 'b', merged_at: NOW, merge_sha: 'n', in_prod: false }],
+      open: [op(9, 'success')],
+      status: [{ key: 'item:pr-9', kind: 'item', state: 'eric', job: 'x', data: { pr: '#9', title: 'x', approve: true, say: 'merge #9' }, updated_at: NOW, updated_by: 'admin' }],
+    }));
+    const by = Object.fromEntries(s.items.map((i) => [i.pr, i]));
+    expect(by['#7']!.phase).toBe('live');
+    expect(by['#8']!.phase).toBe('release');
+    expect(by['#9']).toMatchObject({ phase: 'eric', source: 'status' });
+    expect(s.items.filter((i) => i.pr === '#9')).toHaveLength(1);
+  });
+});
+
+describe('an empty orbital_status never renders 0 or "Nothing waiting"', () => {
+  it('needs_you_reported is false for an empty or missing table and true only with a fresh Release Bay batch row', () => {
+    expect(buildState(base({ status: [] })).needs_you_reported).toBe(false);
+    expect(buildState(base({ status: unavailable('orbital_status table missing') })).needs_you_reported).toBe(false);
+    const batch = (at: string) => ({ key: 'batch', kind: 'batch' as const, state: 'pending', job: 'Morning batch', data: { items: [] }, updated_at: at, updated_by: 'agent4' });
+    expect(buildState(base({ status: [batch('2026-11-29T11:00:00.000Z')] })).needs_you_reported).toBe(true);
+    expect(buildState(base({ status: [batch('2026-11-27T11:00:00.000Z')] })).needs_you_reported).toBe(false); // stale heartbeat
+  });
+  it('the scene guards every "needs you" surface with NEEDS_REPORTED and never prints 0 or "Nothing waiting" unreported', () => {
+    const src = readFileSync(join(__dirname, '../../..', 'src/app/admin/orbital/orbital-scene.js'), 'utf8');
+    expect(src).toMatch(/NEEDS_REPORTED = s\.needs_you_reported === true/);
+    expect(src).toMatch(/gl\.textContent = NA\.plaqueText\(WAITING, batch\)/); // plaque: "Not reported" when unreported (needs-alert.unit.test.ts)
+    expect(src).toMatch(/getElementById\('cEric'\)\.textContent = n == null \? '\\u2014' : String\(n\)/); // header Needs you
+    expect(src).toMatch(/set\('riDesk', NEEDS_REPORTED \?/);
+    expect(src).toMatch(/!NEEDS_REPORTED \? NOT_REPORTED : list\.length/); // approval checkpoint
+    expect(src).not.toMatch(/'No work on the feed\.'/);
+  });
+});
+
+describe('labels show current work and push age, never blank', () => {
+  it('the scene puts short work text plus "pushed N min ago" on the label and the full text on hover; unknown keeps its job text', () => {
+    const src = readFileSync(join(__dirname, '../../..', 'src/app/admin/orbital/orbital-scene.js'), 'utf8');
+    expect(src).toMatch(/const fullJob = st === 'unknown' \? \(\(a && a\.job\) \|\| why \|\| 'No report'\)/);
+    expect(src).toMatch(/' \\u00b7 pushed ' \+ relAgo\(a\.updated\)/);
+    expect(src).toMatch(/fullJob\.length > 44 \? fullJob\.slice\(0, 43\)/);
+    // the age leads the visible line, so a clipped line loses the end of the title, never the age
+    expect(src).toMatch(/\(ago \? relAgo\(a\.updated\) \+ ' \\u00b7 ' : ''\) \+ shortJob/);
+    // the work line is ALWAYS visible under the name (v10 hid .job until hover); compact (narrow) may still hide it
+    expect(src).toMatch(/\.lab3d\.ship \.job\{display:block;flex-basis:100%/);
+    expect(src).toMatch(/\.lab3d\.gate\{transform:translate\(-50%,190%\) !important\}/); // plaque sits below the gate
+    expect(src).toMatch(/lab\.title = agentName\(id\) \+ ': ' \+ fullJob \+ ago/);
+    expect(src).not.toMatch(/\bjobTxt\b/); // the renamed variable must be gone everywhere (it crashed the scene)
+  });
+});
+
+describe('writer-token rows are reported, never verified', () => {
+  const ch = (key: string, kind: 'agent' | 'item' | 'batch', state: string, data: Record<string, unknown> = {}) => ({ key, kind, state, job: 'Reviewing #2778', data, updated_at: NOW, updated_by: 'release-bay-writer' });
+  it('agents and items from the token carry source channel; items say so; the batch heartbeat still flips Needs you', () => {
+    const s = buildState(base({ status: [ch('agent:reviewerB', 'agent', 'working'), ch('item:pr-1', 'item', 'eric', { pr: '#1', title: 'x', approve: true, say: 'merge #1' }), ch('batch', 'batch', 'pending', { items: [] })] }));
+    expect(s.agents.reviewerB).toMatchObject({ state: 'working', source: 'channel' });
+    expect(s.items.find((i) => i.pr === '#1')).toMatchObject({ phase: 'eric', source: 'channel', why: expect.stringMatching(/^Reported via Release Bay channel \(not verified\)/) });
+    expect(s.needs_you_reported).toBe(true);
+    expect(s.batch).toMatchObject({ approved: false });
+  });
+  it('the scene labels channel rows and sends approvals to Release Bay', () => {
+    const src = readFileSync(join(__dirname, '../../..', 'src/app/admin/orbital/orbital-scene.js'), 'utf8');
+    expect(src).toMatch(/via \? 'via Release Bay \\u00b7 ' : ''/);
+    expect(src).toMatch(/reported via Release Bay channel, not verified/);
+    expect(src).toMatch(/NA\.plaqueText\(WAITING, batch\)/); // "N waiting · approve in Release Bay" (needs-alert.js)
+    expect(readFileSync(join(__dirname, '../../..', 'src/app/admin/orbital/needs-alert.js'), 'utf8')).toMatch(/waiting \u00b7 approve in Release Bay/);
+    expect(src).toMatch(/reported for your decision \\u2014 approve in Release Bay/);
+    expect(src).not.toMatch(/need your decision`/);
   });
 });

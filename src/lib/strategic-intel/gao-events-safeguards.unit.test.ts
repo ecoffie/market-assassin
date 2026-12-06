@@ -1,6 +1,6 @@
 /**
  * #2165 safeguards, without the decisions that still need approval.
- * The 278 legacy GAO strings stay served. The 51 replacement candidates are not
+ * The legacy GAO strings stay served (265 since the approved 2026-12-04 retirement of 13 mis-attributed copies; was 278). The 51 replacement candidates are not
  * adopted. The 53 proposed event ids are not deleted.
  */
 import { describe, expect, it } from 'vitest';

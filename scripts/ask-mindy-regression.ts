@@ -20,6 +20,7 @@ config({ path: '.env.local' });
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { regressionPrompts, type RegressionPrompt } from '../src/lib/chat/eval/regression-run';
+import { normalizeRegressionToken, isAuthFailure } from '../src/lib/chat/eval/chat-client';
 import { runPreview, previewTable, allowedPreviewHost, githubGet, prHeadSha, repoDeploymentHosts, type GithubGet } from '../src/lib/chat/eval/preview-run';
 import type { CompetitionPrompt } from '../src/lib/chat/eval/competition-grade';
 import type { BenchmarkPrompt } from '../src/lib/chat/eval/benchmark-run';
@@ -67,7 +68,9 @@ export async function cli(argv: string[], env: Record<string, string | undefined
   if (host.includes('.vercel.app') && !sha) { io.error('✗ a preview host needs --pr <number> or --sha <commit> so it can be checked against this repo\'s deployments'); return 2; }
   if (!allowedPreviewHost(host)) { io.error(`✗ --preview must be https://getmindy.ai or a market-assassin-*-eric-coffies-projects.vercel.app URL (got "${host}")`); return 2; }
   const email = (env.ASK_MINDY_REGRESSION_EMAIL || '').trim();
-  const token = (env.ASK_MINDY_REGRESSION_TOKEN || '').trim();
+  const norm = normalizeRegressionToken(env.ASK_MINDY_REGRESSION_TOKEN);
+  const token = norm.token;
+  if (env.ASK_MINDY_REGRESSION_TOKEN && !norm.valid) { io.error('✗ ASK_MINDY_REGRESSION_TOKEN is malformed (not a token after removing whitespace, literal \\n and quotes)'); return 2; }
   if (!email || !token) { io.error('✗ ASK_MINDY_REGRESSION_EMAIL / ASK_MINDY_REGRESSION_TOKEN not set (.env.local)'); return 2; }
   const set = arg('prompts') ?? 'all';
   if (!['competition', 'baseline', 'all'].includes(set)) { io.error('✗ --prompts must be competition, baseline or all'); return 2; }
@@ -91,6 +94,10 @@ export async function cli(argv: string[], env: Record<string, string | undefined
     let msg = e instanceof Error ? e.message : String(e);
     for (const secret of [token, env.VERCEL_AUTOMATION_BYPASS_SECRET].filter((x): x is string => !!x)) msg = msg.split(secret).join('[redacted]');
     io.error(`✗ ${msg}`);
+    return 2;
+  }
+  if (summary.results.some((r) => isAuthFailure(r.error))) {
+    io.error('✗ authentication failed (HTTP 401/403): the chat route refused the regression account. Check ASK_MINDY_REGRESSION_TOKEN (stray characters, expiry) and the account\'s access.');
     return 2;
   }
   const table = previewTable(summary);

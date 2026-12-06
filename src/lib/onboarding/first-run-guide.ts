@@ -9,7 +9,7 @@
  *
  * Each step links to a page that exists today (no new destinations):
  *   1. /opportunity-map        — type what you sell, then the map's "Save search" button
- *   2. /opportunity-map/saved  — "Updates" in the account menu: saved searches + their new matches
+ *   2. /opportunity-map/saved  — "Watchlist" in the Map rail (the account menu's "Updates" row was removed 2026-12-03): saved searches + their new matches
  *   3. /opportunity-map        — open a listing → "Ask Mindy about this opportunity"
  *
  * State is per-browser localStorage (no per-user server state exists for this). Every access is
@@ -39,9 +39,9 @@ export const FIRST_RUN_STEPS: readonly FirstRunStep[] = [
   {
     id: 'whats-new',
     title: "See what's new for you",
-    detail: 'Updates shows each search you saved and the new opportunities in it.',
+    detail: 'Your Watchlist shows each search you saved and the new opportunities in it.',
     href: '/opportunity-map/saved',
-    cta: 'Open Updates',
+    cta: 'Open Watchlist',
   },
   {
     id: 'ask-mindy',

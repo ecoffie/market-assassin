@@ -81,3 +81,22 @@ describe('cli --pr resolves the PR\'s own Vercel deployment (Release Bay on #273
     expect(c.lines.join('\n')).toMatch(/needs --pr/);
   });
 });
+
+describe('cli: token cleaning and explicit auth failure (2026-11-30)', () => {
+  const host = 'https://getmindy.ai';
+  const io = () => { const lines: string[] = []; return { lines, io: { log: (s: string) => lines.push(s), error: (s: string) => lines.push(s), write: () => {} } }; };
+  const sum = (error: string | null) => ({ host, at: 'now', prompts: 1, pass: 0, fail: 0, ungraded: 1, passed: false, results: [{ set: 'competition', prompt_id: 'C1', pass: null, failed_checks: [], error, engine: null, ms: 1 }] });
+  it('a token ending in a literal "\\n" is sent cleaned', async () => {
+    const { cli } = await import('../../scripts/ask-mindy-regression');
+    let sent = '';
+    await cli(['--preview', host, '--only', 'C1'], { ASK_MINDY_REGRESSION_EMAIL: 'r@example.com', ASK_MINDY_REGRESSION_TOKEN: 'eyJhIjoxfQ.c2ln\\n' }, { ...io().io, run: async (o) => { sent = o.token; return sum(null) as never; } });
+    expect(sent).toBe('eyJhIjoxfQ.c2ln');
+  });
+  it('a 401 result exits 2 with "authentication failed", not a quiet ungraded table', async () => {
+    const { cli } = await import('../../scripts/ask-mindy-regression');
+    const c = io();
+    const code = await cli(['--preview', host, '--only', 'C1'], { ASK_MINDY_REGRESSION_EMAIL: 'r@example.com', ASK_MINDY_REGRESSION_TOKEN: 'eyJhIjoxfQ.c2ln' }, { ...c.io, run: async () => sum('HTTP 401') as never });
+    expect(code).toBe(2);
+    expect(c.lines.join('\n')).toMatch(/authentication failed \(HTTP 401\/403\)/);
+  });
+});
