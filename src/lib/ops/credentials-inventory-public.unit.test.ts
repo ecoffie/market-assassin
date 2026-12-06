@@ -19,4 +19,14 @@ describe('public credentials doc: process only, no inventory', () => {
     expect(doc).not.toMatch(/^\|.*\|\s*$/m);
     expect(doc).not.toMatch(/\b20\d\d-\d\d-\d\d\b/);
   });
+  it('never tells operators to put real dates in the public JSON, keeps secrets out of shell history, and checks webhooks', () => {
+    expect(doc).toMatch(/Record the dates in the private inventory/);
+    expect(doc).toMatch(/leave its\s+`last_rotated` \/ `expires_on` as `null`/);
+    expect(doc).toContain('read -rs V && printf \'%s\' "$V" | vercel env add');
+    expect(doc).not.toMatch(/printf '…'/);
+    expect(doc).toMatch(/signed webhook was received and accepted with the\s+new secret/);
+    const json = readFileSync(join(process.cwd(), 'src', 'lib', 'ops', 'credential-expiry.json'), 'utf8');
+    expect(json).toMatch(/keep every date null/);
+  });
 });
+
