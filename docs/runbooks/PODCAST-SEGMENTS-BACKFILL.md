@@ -56,6 +56,9 @@ A Codex review already ran (read-only, 2026-12-06) and said **hold the rollout**
 8. **Validation:** accept short non-empty transcripts that have segments; reject non-numeric, negative or reversed timestamps.
 9. (minor) Search across segment boundaries: index a 2-segment window or document the limit.
 10. (minor) Make the queue dry-run report match live behaviour.
+11. **Pre-push gate blocker (found 2026-12-06):** `git push` is blocked by the repo gate: "new un-ranged select in a writing script — 1 NEW un-ranged list select(s) under scripts/". Find the new list `.select()` without `.range()`/`.limit()` in the two scripts and bound it. The gate's two oracle FAILs (players, events) are pre-existing and non-blocking; do not touch them. Never use `--no-verify`.
+
+**Note:** the branch is NOT on GitHub yet (every push so far was blocked by the gate). The local commits are the only copy: do not reset or delete the worktree.
 
 Run `node --check` on both scripts and re-test the migration locally if you can (Codex used PGlite before). Then re-review your own diff against the list above.
 
