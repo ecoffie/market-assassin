@@ -3158,11 +3158,14 @@ async function dispatchMcpTool(
       // Unknown is never 0 (#1975): a failed balance read reports "unknown", never "0 credits". It still names the
       // verified account, so a wrong-account connection can be spotted even while the balance read is down.
       if (account.personalBalance === null) {
+        // Marked DEGRADED per the registry's result contract (grounded:false + degraded:true → result_state
+        // 'unavailable'), so metering logs a system failure, never a success (Codex on #2998).
         return {
           result: {
             balance: 'unknown',
             ...signedIn,
             note: 'Your credit balance is temporarily unavailable. Please try again in a moment.',
+            _meta: { grounded: false, degraded: true, degraded_reason: 'balance_read_failed', result_state: 'unavailable' },
           },
           credits,
         };

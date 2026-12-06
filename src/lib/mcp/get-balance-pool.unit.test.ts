@@ -44,6 +44,12 @@ describe('get_balance', () => {
     expect((result as Record<string, unknown>).balance).not.toBe(0);
     expect(JSON.stringify(result)).toMatch(/temporarily unavailable/);
     expect((result as Record<string, unknown>).account).toBe('owner@example.com'); // never the arg
+    // an outage, not a success: degraded per the result contract, and metering classifies it as a system failure
+    expect((result as { _meta?: Record<string, unknown> })._meta).toMatchObject({ grounded: false, degraded: true, result_state: 'unavailable' });
+    const { classifyBillingOutcome } = await import('./credit-integrity');
+    const { classifyCallOutcome } = await import('./call-outcome');
+    expect(classifyBillingOutcome(result)).toBe('nonbillable_system_failure');
+    expect(classifyCallOutcome(result).outcome).toBe('degraded');
   });
 
   // Customer call 2026-12-05: inside Claude nothing showed which Mindy account the connector
