@@ -3173,19 +3173,25 @@ async function dispatchMcpTool(
       // Same balance shape for everyone not on a Team pool, plus the signed-in account.
       return { result: { balance: account.personalBalance, ...signedIn }, credits };
     }
+    // A failed pool read is "unknown" (number | "unknown"), never null a client could coerce to 0, and the result is
+    // marked degraded like the personal case (Codex on #2998).
+    const poolUnknown = account.spendable === null;
     return {
       result: {
-        balance: account.spendable,
+        balance: account.spendable ?? 'unknown',
         ...signedIn,
         billed_to: 'team_pool',
         team: {
           name: account.pool.orgName,
-          balance: account.pool.balance,
+          balance: account.pool.balance ?? 'unknown',
           monthly_credits: account.pool.monthlyCredits,
           seats: account.pool.seatLimit,
         },
-        personal_balance: account.personalBalance,
-        note: 'Your tool calls are billed to your team\'s shared credit pool, not your personal balance.',
+        personal_balance: account.personalBalance ?? 'unknown',
+        note: poolUnknown
+          ? 'Your tool calls are billed to your team\'s shared credit pool, whose balance is temporarily unavailable. Please try again in a moment.'
+          : 'Your tool calls are billed to your team\'s shared credit pool, not your personal balance.',
+        ...(poolUnknown ? { _meta: { grounded: false, degraded: true, degraded_reason: 'pool_balance_read_failed', result_state: 'unavailable' } } : {}),
       },
       credits,
     };

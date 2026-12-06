@@ -77,4 +77,16 @@ describe('get_balance', () => {
     const def = defs.find((t) => t.function.name === 'get_balance');
     expect(def?.function.description).toMatch(/signed-in Mindy account/i);
   });
+
+  it('a failed TEAM-POOL read is "unknown" (never null a client could coerce to 0) and marked degraded', async () => {
+    account = {
+      personalBalance: 0, payer: 'pool', spendable: null,
+      pool: { poolId: 'p1', orgId: 'o1', orgName: 'Acme team', balance: null, monthlyCredits: null, seatLimit: null },
+    };
+    const { result } = await runMcpTool('get_balance', {}, ctx);
+    expect(result).toMatchObject({ balance: 'unknown', account: 'owner@example.com', billed_to: 'team_pool', team: { balance: 'unknown' } });
+    expect(JSON.stringify(result)).not.toMatch(/"balance":null/);
+    expect((result as { _meta?: Record<string, unknown> })._meta).toMatchObject({ degraded: true, result_state: 'unavailable' });
+  });
 });
+
