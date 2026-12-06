@@ -116,12 +116,13 @@ export async function persistChatExchange(
 ): Promise<InsertExchangeResult> {
   const isPrivateDocs = params.trace?.private_docs_read === true;
   let existing: { id: string; user_email?: string | null; message_count: number | null } | null = null;
-  let sessionLookupFailed = false;
   try {
     existing = await deps.findSession(params.sessionId);
   } catch (err) {
-    sessionLookupFailed = true;
-    console.error('[chat] session query error:', err instanceof Error ? err.message : String(err));
+    // Fail closed: never insert messages into a session whose ownership could not be verified.
+    console.error('[chat] session query error; refusing message insert:', err instanceof Error ? err.message : String(err));
+    const fallbackOk = isPrivateDocs ? await writeFallbackMarker(deps.onPrivateDocsMarkerLost) : true;
+    return { messagesPersisted: false, privateDocsMarkerDurable: fallbackOk };
   }
 
   let duplicateCreate = false;
@@ -130,7 +131,7 @@ export async function persistChatExchange(
     const fallbackOk = isPrivateDocs ? await writeFallbackMarker(deps.onPrivateDocsMarkerLost) : true;
     return { messagesPersisted: false, privateDocsMarkerDurable: fallbackOk };
   }
-  if (!existing && !sessionLookupFailed) {
+  if (!existing) {
     try {
       const { error: createErr } = await deps.createSession({
         id: params.sessionId,
@@ -186,23 +187,32 @@ export async function persistChatExchange(
   }
 
   if (result.messagesPersisted) {
-    let nextCount: number | null = null;
-    if (deps.countSessionMessages) {
-      try {
-        nextCount = await deps.countSessionMessages(params.sessionId);
-      } catch (err) {
-        console.error('[chat] session message count query failed:', err instanceof Error ? err.message : String(err));
+    const resolveCount = async (): Promise<number | null> => {
+      let count: number | null = null;
+      if (deps.countSessionMessages) {
+        try {
+          count = await deps.countSessionMessages(params.sessionId);
+        } catch (err) {
+          console.error('[chat] session message count query failed:', err instanceof Error ? err.message : String(err));
+        }
       }
-    }
-    if (nextCount == null && !sessionLookupFailed && !duplicateCreate) {
-      if (existing === null) nextCount = 2;
-      else if (typeof existing.message_count === 'number') nextCount = existing.message_count + 2;
-    }
+      if (count == null && !duplicateCreate) {
+        if (existing === null) count = 2;
+        else if (typeof existing.message_count === 'number') count = existing.message_count + 2;
+      }
+      return count;
+    };
+    let nextCount = await resolveCount();
     if (nextCount != null) {
       let lastErr: unknown = null;
       for (let attempt = 0; attempt < 3; attempt++) {
+        if (attempt > 0) {
+          // Re-read the exact DB count before retrying so a retry never overwrites a concurrent turn's higher count.
+          const refreshed = await resolveCount();
+          if (refreshed != null && refreshed > nextCount) nextCount = refreshed;
+        }
         try {
-          await deps.updateSessionCount(params.sessionId, nextCount, params.nowIso);
+          await deps.updateSessionCount(params.sessionId, nextCount, attempt === 0 ? params.nowIso : new Date().toISOString());
           lastErr = null;
           break;
         } catch (err) {

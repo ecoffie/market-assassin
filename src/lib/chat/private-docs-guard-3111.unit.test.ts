@@ -234,4 +234,45 @@ describe('#3111 item 3: message_count never drifts on a failed message insert', 
     expect(res).toEqual({ messagesPersisted: true, privateDocsMarkerDurable: true });
     expect(updateSessionCount).toHaveBeenCalledWith('s-ok', 14, '2024-01-01T00:00:00.000Z');
   });
+
+  it('fails closed when findSession throws: refuses message insert and writes KV fallback marker for private-docs turns', async () => {
+    const messagesTable = makeTable([null]);
+    const kvLost = vi.fn(async () => 'OK');
+    const res = await persistChatExchange({
+      findSession: vi.fn(async () => { throw new Error('sessions lookup timeout'); }),
+      createSession: vi.fn(async () => ({ error: null })),
+      updateSessionCount: vi.fn(async () => {}),
+      messagesTable,
+      onPrivateDocsMarkerLost: kvLost,
+    }, {
+      email: 'u@x.com', sessionId: 's-err', title: 'Secret', nowIso: '2024-01-01T00:00:00.000Z',
+      userRow: user, assistantRow: assistant, trace: { private_docs_read: true },
+    });
+    expect(res).toEqual({ messagesPersisted: false, privateDocsMarkerDurable: true });
+    expect(messagesTable.insert).not.toHaveBeenCalled();
+    expect(kvLost).toHaveBeenCalledTimes(1);
+  });
+
+  it('updateSessionCount retry re-reads exact DB count so a concurrent turn is never undercounted', async () => {
+    const countSessionMessages = vi.fn<() => Promise<number>>()
+      .mockResolvedValueOnce(2)
+      .mockResolvedValueOnce(4); // concurrent Turn B saved while attempt 1 failed
+    const updateSessionCount = vi.fn<(sid: string, count: number, updatedAt: string) => Promise<void>>()
+      .mockRejectedValueOnce(new Error('transient write error'))
+      .mockResolvedValueOnce(undefined);
+    const res = await persistChatExchange({
+      findSession: vi.fn(async () => null),
+      createSession: vi.fn(async () => ({ error: null })),
+      countSessionMessages,
+      updateSessionCount,
+      messagesTable: makeTable([null]),
+    }, {
+      email: 'u@x.com', sessionId: 's-retry', title: 'Hi', nowIso: '2024-01-01T00:00:00.000Z',
+      userRow: user, assistantRow: assistant, trace: { models: ['x'] },
+    });
+    expect(res).toEqual({ messagesPersisted: true, privateDocsMarkerDurable: true });
+    expect(updateSessionCount).toHaveBeenCalledTimes(2);
+    expect(updateSessionCount.mock.calls[0]?.[1]).toBe(2);
+    expect(updateSessionCount.mock.calls[1]?.[1]).toBe(4);
+  });
 });
