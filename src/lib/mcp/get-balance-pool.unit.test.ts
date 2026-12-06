@@ -37,9 +37,13 @@ describe('get_balance', () => {
     });
   });
 
-  it('an unreadable personal balance is an error, never "balance: 0" (#1975)', async () => {
+  it('an unreadable personal balance is "unknown", never "balance: 0" (#1975), and still names the verified account', async () => {
     account = { personalBalance: null, payer: 'personal', pool: null, spendable: null };
-    await expect(runMcpTool('get_balance', {}, ctx)).rejects.toThrow(/temporarily unavailable/);
+    const { result } = await runMcpTool('get_balance', { email: 'someone-else@example.com' }, ctx);
+    expect(result).toMatchObject({ balance: 'unknown', account: 'owner@example.com' });
+    expect((result as Record<string, unknown>).balance).not.toBe(0);
+    expect(JSON.stringify(result)).toMatch(/temporarily unavailable/);
+    expect((result as Record<string, unknown>).account).toBe('owner@example.com'); // never the arg
   });
 
   // Customer call 2026-12-05: inside Claude nothing showed which Mindy account the connector
