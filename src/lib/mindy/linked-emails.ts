@@ -89,7 +89,10 @@ export async function requestEmailLink(
     .eq('linked_email', target)
     .not('verified_at', 'is', null)
     .maybeSingle();
-  if (claimedErr) return { ok: false, reason: 'error', error: claimedErr.message };
+  if (claimedErr) {
+    console.error('[linked-emails] claimed check failed:', claimedErr.message);
+    return { ok: false, reason: 'error', error: 'Unable to verify email link availability' };
+  }
   if (claimed && normalizeEmail(claimed.owner_email) !== owner) return { ok: false, reason: 'taken' };
 
   const { count, error: countErr } = await db()
@@ -97,7 +100,10 @@ export async function requestEmailLink(
     .select('*', { count: 'exact', head: true })
     .eq('owner_email', owner)
     .not('verified_at', 'is', null);
-  if (countErr || count == null) return { ok: false, reason: 'error', error: countErr?.message || 'link count unknown' };
+  if (countErr || count == null) {
+    if (countErr) console.error('[linked-emails] count check failed:', countErr.message);
+    return { ok: false, reason: 'error', error: 'Unable to verify linked email count' };
+  }
   if (count >= MAX_LINKED_EMAILS) return { ok: false, reason: 'limit' };
 
   // Reuse the two_factor_codes throttle so a user can't spam a stranger's inbox.
@@ -212,7 +218,7 @@ export async function getLinkedEmails(ownerEmail: string): Promise<string[]> {
     return [owner];
   }
   const extra = (data || [])
-    .filter((r: { owner_email?: string; linked_email: string }) => !r.owner_email || normalizeEmail(r.owner_email) === owner)
+    .filter((r: { owner_email?: string; linked_email: string }) => typeof r.owner_email === 'string' && normalizeEmail(r.owner_email) === owner)
     .map((r: { linked_email: string }) => normalizeEmail(r.linked_email))
     .filter(Boolean);
   return [...new Set([owner, ...extra])];

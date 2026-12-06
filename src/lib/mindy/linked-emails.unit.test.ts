@@ -130,10 +130,19 @@ describe('linked-emails exact owner matching (no SQL wildcard leakage)', () => {
     expect(state.ilikeCalled).toBe(false);
   });
 
-  it('requestEmailLink uses exact equality and fails closed when link count is unknown (null)', async () => {
+  it('requestEmailLink uses exact equality and fails closed when link count is unknown (null) without sending OTP', async () => {
+    const { sendEmail } = await import('@/lib/send-email');
+    vi.mocked(sendEmail).mockClear();
     state.countNull = true;
     const res = await requestEmailLink('sam_lee@example.com', 'new-target@example.com');
-    expect(res).toEqual({ ok: false, reason: 'error', error: 'link count unknown' });
+    expect(res).toEqual({ ok: false, reason: 'error', error: 'Unable to verify linked email count' });
+    expect(vi.mocked(sendEmail)).not.toHaveBeenCalled();
     expect(state.ilikeCalled).toBe(false);
+  });
+
+  it('getLinkedEmails ignores rows missing owner_email (defense in depth)', async () => {
+    state.rows.push({ owner_email: '', linked_email: 'stranger@example.com', verified_at: '2026-10-01T00:00:00Z' });
+    const emails = await getLinkedEmails('sam_lee@example.com');
+    expect(emails).not.toContain('stranger@example.com');
   });
 });
