@@ -40,12 +40,19 @@ vi.mock('@/lib/supabase/server-clients', () => ({
           },
         }),
       }),
-      update: (patch: { email: string; metadata: { email_source: string } }) => {
+      update: (patch: { email?: string; metadata: { recovered_contact_email?: string; recovered_contact_source?: string } }) => {
         const f: Record<string, unknown> = {};
         const q = {
           eq: (c: string, v: unknown) => { f[c] = v; return q; },
+          is: (c: string, v: unknown) => { f[c] = v; return q; },
           then: (res: (v: unknown) => void) => {
-            state.fills.push({ id: f.id, email: patch.email, source: patch.metadata.email_source, onlyIfEmail: f.email });
+            state.fills.push({
+              id: f.id,
+              email: patch.email ?? null,
+              source: patch.metadata.recovered_contact_source,
+              onlyIfEmail: f.email,
+              recoveredContact: patch.metadata.recovered_contact_email,
+            } as never);
             return res({ count: 1, error: null });
           },
         };
@@ -217,7 +224,7 @@ describe('syncChargesIncremental', () => {
     expect(fillOnly.rows.map((r) => r.id).sort()).toEqual(['cus_2', 'cus_3']);
   });
 
-  it('a deleted customer gets its email from the charge (billing_details, else receipt_email), into a blank row only', async () => {
+  it('a deleted customer records charge contact email (billing_details, else receipt_email) in reporting metadata only, leaving canonical email blank', async () => {
     seed();
     servePages([
       charge(1, { customer: { id: 'cus_d1', deleted: true }, billing_details: { email: 'Bill@Corp.com' }, receipt_email: 'r@corp.com' }),
@@ -227,8 +234,8 @@ describe('syncChargesIncremental', () => {
     ]);
     await syncChargesIncremental({ deadlineMs: far() });
     expect(state.fills).toEqual([
-      { id: 'cus_d1', email: 'bill@corp.com', source: 'charge_billing_details', onlyIfEmail: '' },
-      { id: 'cus_d2', email: 'only-receipt@corp.com', source: 'charge_receipt_email', onlyIfEmail: '' },
+      { id: 'cus_d1', email: null, recoveredContact: 'bill@corp.com', source: 'charge_billing_details', onlyIfEmail: '' },
+      { id: 'cus_d2', email: null, recoveredContact: 'only-receipt@corp.com', source: 'charge_receipt_email', onlyIfEmail: '' },
     ]);
   });
 });

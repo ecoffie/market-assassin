@@ -71,46 +71,117 @@ export function normalizeRecoverableEmail(email: string | null | undefined): str
   return e && EMAIL_SHAPE.test(e) ? e : null;
 }
 
+const MAX_CAS_ATTEMPTS = 3;
+
+async function updateBlankCustomerWithMetadataCas(
+  db: { from: (t: string) => any }, // eslint-disable-line @typescript-eslint/no-explicit-any
+  customerId: string,
+  opts: {
+    setEmail?: string;
+    metaPatch: Record<string, unknown>;
+    skipIfMetaKey?: string;
+  },
+): Promise<{ updated: boolean; error?: string }> {
+  for (let attempt = 0; attempt < MAX_CAS_ATTEMPTS; attempt++) {
+    let existingMeta: Record<string, unknown> = {};
+    let casMetaSnapshot: unknown = undefined;
+    let hasSelect = false;
+
+    const table = db.from('stripe_customers');
+    if (typeof table.select === 'function') {
+      hasSelect = true;
+      const { data: existing, error: readErr } = await table
+        .select('email, metadata')
+        .eq('id', customerId)
+        .maybeSingle();
+      if (readErr) return { updated: false, error: readErr.message };
+      if (!existing || existing.email !== '') return { updated: false };
+      casMetaSnapshot = existing.metadata;
+      if (existing.metadata && typeof existing.metadata === 'object' && !Array.isArray(existing.metadata)) {
+        existingMeta = existing.metadata as Record<string, unknown>;
+      }
+      if (opts.skipIfMetaKey && existingMeta[opts.skipIfMetaKey]) {
+        return { updated: false };
+      }
+    }
+
+    const patch: Record<string, unknown> = {
+      metadata: { ...existingMeta, ...opts.metaPatch },
+      updated_at: new Date().toISOString(),
+    };
+    if (opts.setEmail !== undefined) patch.email = opts.setEmail;
+
+    let q = db.from('stripe_customers')
+      .update(patch, { count: 'exact' })
+      .eq('id', customerId)
+      .eq('email', '');
+    if (hasSelect) {
+      if (casMetaSnapshot === null) {
+        if (typeof q.is === 'function') q = q.is('metadata', null);
+      } else if (casMetaSnapshot !== undefined) {
+        q = q.eq('metadata', casMetaSnapshot);
+      }
+    }
+
+    const { count, error } = await q;
+    if (error) return { updated: false, error: error.message };
+    if (count == null) return { updated: false, error: 'update count unknown' }; // unknown is not "updated"
+    if (count > 0) return { updated: true };
+    if (!hasSelect) return { updated: false };
+    // count === 0: concurrent writer updated email or metadata between select and update — retry on fresh snapshot.
+  }
+
+  return { updated: false, error: 'concurrent metadata update conflict' };
+}
+
 /**
  * A DELETED Stripe customer has no email left on the customer object, so the mirror used to keep its row with
  * email '' forever — and a cancellation for that customer could never be linked to a Mindy account (36 of 65
- * cancellations unlinkable, Agent 4 2026-11-27). The email survives on the customer's documents: the
- * subscription's latest invoice (`customer_email`) and the charge (`billing_details.email` / `receipt_email`).
+ * cancellations unlinkable, Agent 4 2026-11-27). The customer's canonical email survives on the subscription's
+ * latest invoice (`invoice.customer_email`, stamped directly from the Stripe Customer object at invoice time).
  *
- * fillBlankCustomerEmail writes that email ONLY into a row whose email is blank — it never overwrites a real
- * email — and preserves any existing metadata keys while recording metadata.email_source. A missing email stays
- * blank (unknown), never guessed.
+ * fillBlankCustomerEmail writes that canonical email ONLY into a row whose email is blank — it never overwrites
+ * a real email — and uses a compare-and-set predicate on the observed metadata snapshot with retry so a concurrent
+ * metadata writer is never clobbered. Charge-level emails (`billing_details.email` / `receipt_email`) are NOT
+ * accepted here because they can belong to a third party (AP/cardholder) and must never drive entitlements
+ * (`src/lib/entitlements/paid-status.ts:396`); use `recordRecoveredContactEmail` for those.
  */
 export async function fillBlankCustomerEmail(
   db: { from: (t: string) => any }, // eslint-disable-line @typescript-eslint/no-explicit-any
   customerId: string,
   email: string | null | undefined,
-  source: 'latest_invoice' | 'charge_billing_details' | 'charge_receipt_email',
+  source: 'latest_invoice',
 ): Promise<{ filled: boolean; error?: string }> {
   const e = normalizeRecoverableEmail(email);
   if (!customerId || !e) return { filled: false };
-  let existingMeta: Record<string, unknown> = {};
-  const table = db.from('stripe_customers');
-  if (typeof table.select === 'function') {
-    const { data: existing, error: readErr } = await table
-      .select('email, metadata')
-      .eq('id', customerId)
-      .maybeSingle();
-    if (readErr) return { filled: false, error: readErr.message };
-    if (!existing || existing.email !== '') return { filled: false };
-    if (existing.metadata && typeof existing.metadata === 'object' && !Array.isArray(existing.metadata)) {
-      existingMeta = existing.metadata as Record<string, unknown>;
-    }
-  }
-  const { count, error } = await db.from('stripe_customers')
-    .update(
-      { email: e, metadata: { ...existingMeta, email_source: source }, updated_at: new Date().toISOString() },
-      { count: 'exact' },
-    )
-    .eq('id', customerId).eq('email', '');
-  if (error) return { filled: false, error: error.message };
-  if (count == null) return { filled: false, error: 'update count unknown' }; // unknown is not "filled"
-  return { filled: count > 0 };
+  const res = await updateBlankCustomerWithMetadataCas(db, customerId, {
+    setEmail: e,
+    metaPatch: { email_source: source },
+  });
+  return res.error ? { filled: false, error: res.error } : { filled: res.updated };
+}
+
+/**
+ * Record an unverified charge-level email (`billing_details.email` or `receipt_email`) for a deleted/blank-email
+ * customer into REPORTING-ONLY metadata (`metadata.recovered_contact_email`, `metadata.recovered_contact_source`).
+ *
+ * Canonical `stripe_customers.email` is intentionally left blank (`''`) so entitlement lookups
+ * (`paid-status.ts:396`) never attribute a deleted customer's charges or subscriptions to a third-party cardholder
+ * or AP receipt recipient (#2526).
+ */
+export async function recordRecoveredContactEmail(
+  db: { from: (t: string) => any }, // eslint-disable-line @typescript-eslint/no-explicit-any
+  customerId: string,
+  email: string | null | undefined,
+  source: 'charge_billing_details' | 'charge_receipt_email',
+): Promise<{ recorded: boolean; error?: string }> {
+  const e = normalizeRecoverableEmail(email);
+  if (!customerId || !e) return { recorded: false };
+  const res = await updateBlankCustomerWithMetadataCas(db, customerId, {
+    metaPatch: { recovered_contact_email: e, recovered_contact_source: source },
+    skipIfMetaKey: 'recovered_contact_email',
+  });
+  return res.error ? { recorded: false, error: res.error } : { recorded: res.updated };
 }
 
 export type MirrorResult =

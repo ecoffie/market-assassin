@@ -19,7 +19,7 @@
 import type Stripe from 'stripe';
 import { getStripe } from '@/lib/stripe';
 import { getWriteClient } from '@/lib/supabase/server-clients';
-import { fillBlankCustomerEmail, customerMirrorRow, normalizeRecoverableEmail } from './subscription-mirror';
+import { recordRecoveredContactEmail, customerMirrorRow, normalizeRecoverableEmail } from './subscription-mirror';
 
 export const CHARGE_OVERLAP_DAYS = 30;
 const PAGE_SIZE = 100;
@@ -202,7 +202,9 @@ export async function syncChargesIncremental(opts: {
       if (bare.size) {
         const { error } = await db.from('stripe_customers').upsert([...bare.values()], { onConflict: 'id', ignoreDuplicates: true });
         if (error) return fail(`customer mirror failed: ${error.message}`);
-        // Deleted customers keep no email; the charge still carries it. Fill BLANK rows only (subscription-mirror).
+        // Deleted customers keep no email on Stripe; charge-level emails can belong to a third-party
+        // cardholder/receipt recipient, so record them ONLY in reporting metadata (leaving canonical
+        // stripe_customers.email blank so paid-status.ts never misattributes entitlements, #2526).
         for (const c of chunk) {
           const id = typeof c.customer === 'string' ? c.customer : c.customer?.id;
           if (!id || !bare.has(id)) continue;
@@ -210,14 +212,14 @@ export async function syncChargesIncremental(opts: {
           const receipt = normalizeRecoverableEmail(c.receipt_email);
           const recovered = billing ?? receipt;
           if (!recovered) continue;
-          const filled = await fillBlankCustomerEmail(
+          const recorded = await recordRecoveredContactEmail(
             db,
             id,
             recovered,
             billing ? 'charge_billing_details' : 'charge_receipt_email',
           );
-          if (filled.filled || !filled.error) bare.delete(id); // one check/fill per customer per chunk
-          if (filled.error) console.error('[charge-sync] blank customer email fill failed (non-fatal):', filled.error);
+          if (recorded.recorded || !recorded.error) bare.delete(id); // one check/record per customer per chunk
+          if (recorded.error) console.error('[charge-sync] blank customer contact email record failed (non-fatal):', recorded.error);
         }
       }
 
