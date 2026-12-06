@@ -98,7 +98,7 @@ describe('RecompetesPanel — Ask Mindy on the tab', () => {
     expect($('tab-ask')).toBeNull();
     expect(host.textContent).toContain('Profile recompete: data center support');
     // The profile request is exactly what the panel sent before this feature existed.
-    expect(recompeteRequests()).toEqual(['/api/recompete?naics=541512&months=24&limit=200&sort=value&order=desc']);
+    expect(recompeteRequests()).toEqual(['/api/recompete?naics=541512&months=24&monthsMin=3&limit=200&sort=value&order=desc']);
     const offHtml = host.innerHTML;
     const offRequests = [...requests];
 
@@ -124,7 +124,7 @@ describe('RecompetesPanel — Ask Mindy on the tab', () => {
     await askQuestion('541512 expiring contracts in Virginia, small business');
 
     // Exactly one request, to the tab's existing API, with the tab's existing params.
-    expect(requests).toEqual(['/api/recompete?naics=541512&months=24&state=VA&eligibleFor=SB-Total&limit=200&sort=value&order=desc']);
+    expect(requests).toEqual(['/api/recompete?naics=541512&months=24&monthsMin=3&state=VA&eligibleFor=SB-Total&limit=200&sort=value&order=desc']);
     // Rows render as the tab's normal cards.
     expect(host.textContent).toContain('2 Expiring Awards');
     expect(host.textContent).toContain('Hospital network modernization');
