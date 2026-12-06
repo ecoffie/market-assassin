@@ -22,6 +22,9 @@ import { readNoticeEvent } from '@/lib/events/event-currency';
 import { loadActiveCandidates, loadFamilyPool, loadListedRows, loadNoticesById, type ListedEventRow } from '@/lib/events/event-currency-live';
 import { buildCandidateSet, familiesToLoad, planEvents, planRetirements, pruneMode } from '@/lib/events/extract-run';
 import { reportCronOutcome } from '@/lib/cron-self-report';
+import { EXPIRE_PER_RUN } from '@/lib/events/capture-plan';
+import { extractCapturedLinks, linkColumns, samNoticeSourceUrl } from '@/lib/events/event-links';
+import { collectSbaEvents } from '@/lib/events/sba-calendar';
 import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
 
 export const maxDuration = 300;
@@ -144,8 +147,11 @@ export async function GET(request: NextRequest) {
     event_date: string | null;
     event_location: string | null;
     description: string | null;
+    registration_url: string | null;
+    contact_info: string | null;
     source_notice_type: string;
     solicitation_number: string | null;
+    source: string;
     inferred_dodaac: string | null;
     inferred_office: string | null;
     inferred_subagency: string | null;
@@ -172,7 +178,9 @@ export async function GET(request: NextRequest) {
   for (const { notice, event } of planned) {
     if (event.adoptedFrom) adopted++;
     const fullText = `${notice.title} ${notice.description || ''}`;
-    const location = extractLocation(fullText);
+    const captured = extractCapturedLinks(fullText, samNoticeSourceUrl(notice.notice_id, notice.ui_link));
+    const links = linkColumns(captured);
+    const location = extractLocation(fullText) || captured.location;
     // Resolve the buying office: DoD via the solicitation-number DoDAAC, civilian
     // via SAM's own office/sub_tier columns — so events scope to the real command
     // (GSA/VA/HHS included), not just "DEPT OF DEFENSE" (cached lookup).
@@ -186,7 +194,12 @@ export async function GET(request: NextRequest) {
       event_date: event.date,
       event_location: location,
       description: notice.description?.substring(0, 2000) || null,
+      registration_url: links.registration_url,
+      contact_info: links.contact_info,
       source_notice_type: notice.notice_type,
+      // Explicit, so a batch that also carries SBA rows (source='official_calendar') cannot null it:
+      // PostgREST upserts the union of a batch's keys and writes null where a row lacks one.
+      source: 'sam_gov',
       solicitation_number: notice.solicitation_number || null,
       inferred_dodaac: office.dodaac,
       inferred_office: office.office,
@@ -196,17 +209,49 @@ export async function GET(request: NextRequest) {
     });
   }
 
+  // Official calendar (SBA). A failure here must not fail the SAM extract. No SAM.gov API call.
+  // Already-stored sba: ids are skipped so a later page of new events can use the cap.
+  let knownCalendar = new Set<string>();
+  // If stored ids can't be read, the 15/run cap is applied without knowing which rows are new.
+  // Report that as degraded with an unknown deferred count instead of a clean 'ok'.
+  let knownIdsError: string | null = null;
+  try {
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await getSupabase()
+        .from('sam_events')
+        .select('notice_id')
+        .like('notice_id', 'sba:%')
+        .range(from, from + 999);
+      if (error) throw new Error(error.message);
+      for (const row of data || []) knownCalendar.add(String(row.notice_id));
+      if (!data || data.length < 1000) break;
+    }
+  } catch (e) {
+    knownCalendar = new Set();
+    knownIdsError = e instanceof Error ? e.message : String(e);
+  }
+  const calendar = await collectSbaEvents({ today, runAt, existingIds: knownCalendar }).catch((e: unknown) => ({
+    status: 'unavailable' as const,
+    events: [],
+    relevant: null,
+    deferred: null,
+    error: e instanceof Error ? e.message : String(e),
+  }));
+
+  // Every SAM event is written (no per-run cap, as on main). Only new SBA rows are capped, inside collectSbaEvents.
+  const writes = [...events, ...calendar.events];
+
   // Upsert events in chunks — one statement for thousands of rows is what times out the SAM
   // full sync (audit 2026-11-09 §2.4).
   let upsertedCount = 0;
-  if (!dryRun && events.length > 0) {
-    for (let i = 0; i < events.length; i += UPSERT_CHUNK) {
+  if (!dryRun && writes.length > 0) {
+    for (let i = 0; i < writes.length; i += UPSERT_CHUNK) {
       const { data: upsertData, error: upsertError } = await getSupabase()
         .from('sam_events')
         // The count is only corroborating evidence — the advancement classifier checks it
         // against the destination watermark, so a capped payload cannot fake advancement.
         // truncation-ok: upsert RECEIPT per chunk of UPSERT_CHUNK (500) rows, always < 1,000.
-        .upsert(events.slice(i, i + UPSERT_CHUNK), { onConflict: 'notice_id', ignoreDuplicates: false })
+        .upsert(writes.slice(i, i + UPSERT_CHUNK), { onConflict: 'notice_id', ignoreDuplicates: false })
         .select('id');
 
       if (upsertError) {
@@ -286,6 +331,45 @@ export async function GET(request: NextRequest) {
     }
   }
   if (Date.now() > deadline) truncated = true;
+
+  // Past events stay in the table. This writes expired_at only. SAM_EVENTS_PRUNE is not involved.
+  // The column is added by 20261118_sam_events_expired_at.sql, which is not applied until Eric approves it.
+  // If the column is missing, record the error and continue. Do not fail the SAM extract.
+  // "Today" is the UTC date. Between 00:00 and ~05:00 UTC a US-time event dated the previous day reads as past a few
+  // hours early. Accepted for now: expired_at only marks (nothing is deleted) and no reader uses the column yet.
+  const todayStr = today.toISOString().slice(0, 10);
+  // null = unknown (the candidate read failed or has not run), never 0.
+  let expireWouldMark: number | null = null;
+  let expireMarked: number | null = dryRun ? null : 0;
+  let expireError: string | null = null;
+  try {
+    const { data: past, error: pastErr } = await getSupabase()
+      .from('sam_events')
+      .select('id, event_date')
+      .lt('event_date', todayStr)
+      .is('expired_at', null)
+      .order('event_date', { ascending: true })
+      .limit(EXPIRE_PER_RUN);
+    if (pastErr) throw new Error(pastErr.message);
+    const ids = (past || []).map((r: { id?: string }) => r.id).filter((id: string | undefined): id is string => Boolean(id));
+    expireWouldMark = ids.length;
+    if (!dryRun && ids.length) {
+      // The SAME predicates as the read, inside the UPDATE: an event rescheduled into the future, or already expired by
+      // a concurrent run, between the read and this write is not (re)marked. `marked` is the database's own exact count of
+      // rows this UPDATE changed (not a RETURNING payload, which PostgREST caps); unknown when no count comes back.
+      const { count: markedCount, error: markErr } = await getSupabase().from('sam_events')
+        .update({ expired_at: runAt }, { count: 'exact' })
+        .in('id', ids)
+        .lt('event_date', todayStr)
+        .is('expired_at', null);
+      if (markErr) throw new Error(markErr.message);
+      expireMarked = typeof markedCount === 'number' ? markedCount : null;
+    }
+  } catch (e) {
+    // A failed read leaves wouldMark null (unknown); a failed write keeps the known candidate count.
+    expireError = e instanceof Error ? e.message : String(e);
+    expireMarked = null;
+  }
 
   // Destination watermark AFTER the run.
   const { data: afterRow } = await getSupabase()
@@ -367,6 +451,19 @@ export async function GET(request: NextRequest) {
       recorded: pruneReportRecorded,
       recordError: pruneReportError,
       proposals: retirement.proposals,
+    },
+    capture: {
+      // A failed SBA read is unavailable or degraded with a null count. It is not zero,
+      // and it does not change the SAM extract's HTTP status.
+      calendar: {
+        status: knownIdsError && calendar.status === 'ok' ? 'degraded' : calendar.status,
+        relevant: calendar.relevant,
+        wouldAdd: calendar.status === 'ok' && !knownIdsError ? calendar.events.length : null,
+        deferred: knownIdsError ? null : calendar.deferred,
+        error: calendar.error,
+        knownIdsError,
+      },
+      expire: { wouldMark: expireWouldMark, marked: expireMarked, error: expireError, cap: EXPIRE_PER_RUN },
     },
     eventsByType,
     sampleEvents: events.slice(0, 5).map((e) => ({

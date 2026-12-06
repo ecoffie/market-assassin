@@ -5,6 +5,7 @@
  * so the accounting and the semantic gate can both be inspected before mutation.
  */
 import { applyInsertGuard } from './writer';
+import { forecastMapCoords, forecastMapPatch } from './map-stamp';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { HHS_FORECAST_URL, parseHhsForecast, hhsExternalId, hhsQuarter, hhsFy, hhsValueLabel, type HhsForecastRow } from './hhs-forecast';
 import {
@@ -178,6 +179,9 @@ export async function runHhsIngest(
     const batch = allowedInserts.slice(i, i + 500).map((r) => ({
       ...r,
       ...(derivedById.get(r.external_id) ?? {}),   // INSERT ONLY — never an update
+      // Map coords (map-stamp.ts). HHS publishes no place of performance today, so these are null and the
+      // row does not pin; stamping here means a future place field pins without another change.
+      ...forecastMapCoords(r),
       source_agency: 'HHS', source_type: 'sbcx_api',
       last_synced_at: new Date().toISOString(),
     }));
@@ -188,7 +192,7 @@ export async function runHhsIngest(
   result.updateAttempted = plan.toUpdate.length;
   for (const u of plan.toUpdate) {
     const { count, error } = await sb.from('agency_forecasts')
-      .update({ ...u.patch, last_synced_at: new Date().toISOString() }, { count: 'exact' })
+      .update({ ...u.patch, ...forecastMapPatch(held.get(u.externalId), u.patch, u.externalId), last_synced_at: new Date().toISOString() }, { count: 'exact' })
       .eq('source_agency', 'HHS').eq('external_id', u.externalId);
     if (error) { result.updateFailed++; continue; }
     result.updated += count ?? 0;

@@ -25,6 +25,7 @@ import {
   type Phase1ProgressStage,
 } from '@/lib/mrr/workspace-constants';
 import type { MarketScope, RetrievalManifest } from '@/lib/mrr/market-scope';
+import { WORKSPACE_DEMO_PRESETS } from '@/lib/mrr/workspace-demo-presets';
 
 const PROTOTYPE_BANNER = 'PROTOTYPE — PUBLIC-DATA DEMO — NOT FOR SIGNATURE';
 const RUN_KEY = 'mrr_workspace_run_id';
@@ -71,21 +72,6 @@ const EMPTY_INTAKE: Intake = {
   place_of_performance_state: '',
   installation: '',
   public_data_only_confirmed: false,
-};
-
-const DHA_PRESET: Intake = {
-  ...EMPTY_INTAKE,
-  notice_id: '213a2fe3a447465e8f30699c9f056ec4',
-  solicitation_number: 'DHA_JOMIS_JMP_20260813',
-  title: 'JOMIS Joint Medical Planning, Modeling and Simulation Capabilities',
-  agency: 'Defense Health Agency',
-  sub_agency: 'Department of Defense',
-  office: 'JOMIS Program Management Office',
-  description:
-    'The Defense Health Agency (DHA), Joint Operational Medicine Information Systems (JOMIS) Program Management Office is conducting market research on joint medical planning, modeling and simulation capabilities. Sources sought notice; responses due 2026-09-13.',
-  naics: '541512',
-  psc: 'DA01',
-  keyword: 'modeling and simulation',
 };
 
 type ApiResponse = {
@@ -1150,13 +1136,18 @@ export default function MarketResearchWorkspace() {
                 <h2 className="text-lg font-semibold">Edit research scope</h2>
                 <p className="mt-1 text-sm text-gray-400">Structured fields stay available after Mindy interprets. They are not required for the Ask path.</p>
               </div>
-              <button
-                type="button"
-                onClick={() => setIntake(DHA_PRESET)}
-                className="rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/15"
-              >
-                Load DHA JOMIS demo inputs
-              </button>
+              <div className="flex flex-wrap gap-2">
+                {WORKSPACE_DEMO_PRESETS.map(({ id, label, preset }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setIntake({ ...EMPTY_INTAKE, ...preset })}
+                    className="rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/15"
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="mt-6 grid gap-4 md:grid-cols-2">

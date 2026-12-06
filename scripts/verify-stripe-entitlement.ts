@@ -3,7 +3,7 @@
  * user_profiles does not settle whether the person paid.
  *
  *   npx tsx --env-file=.env.local scripts/verify-stripe-entitlement.ts \
- *     --email=john.k.miley@gmail.com
+ *     --email=customer@example.com
  *
  * Never writes classifications, KV, or credits.
  */
