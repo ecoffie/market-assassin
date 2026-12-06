@@ -928,7 +928,11 @@
       "expect": {
         "rows": {
           "r1": {
-            "bucket": "verified"
+            "bucket": "verified",
+            "found_in": [
+              "doc-rules"
+            ],
+            "source_doc": "Section_H_Special_Requirements.pdf"
           }
         }
       }
@@ -952,7 +956,11 @@
       "expect": {
         "rows": {
           "r1": {
-            "bucket": "verified"
+            "bucket": "verified",
+            "found_in": [
+              "doc-rules"
+            ],
+            "source_doc": "Section_H_Special_Requirements.pdf"
           }
         }
       }
@@ -976,7 +984,11 @@
       "expect": {
         "rows": {
           "r1": {
-            "bucket": "verified"
+            "bucket": "verified",
+            "found_in": [
+              "doc-rules"
+            ],
+            "source_doc": "Section_H_Special_Requirements.pdf"
           }
         }
       }

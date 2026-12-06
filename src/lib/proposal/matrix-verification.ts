@@ -229,18 +229,118 @@ export function unsupportedFigures(requirement: string, evidence: string): strin
 
 /**
  * Mutually exclusive terms: within one class, a requirement that names a member its evidence lacks, while the
- * evidence names a DIFFERENT member, contradicts it ("Monday through Saturday" against "Monday through Friday").
+ * evidence names a DIFFERENT member, contradicts it ("hard copy" against "electronically").
  * Closed lists only, matched as whole words or phrases; a class the evidence never mentions is not a conflict.
+ * Weekdays and time zones are checked separately below so weekday ranges and EST/EDT variants are handled accurately.
  */
 const EXCLUSIVE_CLASSES: string[][][] = [
-  [['monday'], ['tuesday'], ['wednesday'], ['thursday'], ['friday'], ['saturday'], ['sunday']],
-  // Zone names only with "time" ("Pacific Fleet", "central plant", "Eastern Region" are not zones).
-  [['eastern time', 'est', 'edt'], ['central time', 'cst', 'cdt'], ['mountain time', 'mst', 'mdt'], ['pacific time', 'pst', 'pdt'], ['alaska time', 'akst', 'akdt'], ['hawaii time', 'hst']],
   [['including', 'include', 'includes', 'inclusive of'], ['excluding', 'exclude', 'excludes', 'exclusive of']],
   [['electronically', 'electronic', 'email', 'e-mail', 'emailed'], ['hard copy', 'hard copies', 'hardcopy', 'paper copy', 'paper copies', 'mailed']],
   [['minimum'], ['maximum']],
   [['before', 'prior to'], ['after']],
 ];
+const WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] as const;
+const WEEKDAY_RANGE_RE = /\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\s*(?:through|thru|to|-)\s*(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/g;
+
+/** Every weekday named directly OR covered by an "X through Y" / "X-Y" span. */
+function coveredWeekdays(norm: string): Set<string> {
+  const days = new Set<string>();
+  for (const d of WEEKDAYS) if (hasTerm(norm, d)) days.add(d);
+  WEEKDAY_RANGE_RE.lastIndex = 0;
+  let m: RegExpExecArray | null;
+  while ((m = WEEKDAY_RANGE_RE.exec(norm))) {
+    const a = WEEKDAYS.indexOf(m[1] as typeof WEEKDAYS[number]);
+    const b = WEEKDAYS.indexOf(m[2] as typeof WEEKDAYS[number]);
+    if (a < 0 || b < 0) continue;
+    let cur = a;
+    for (let steps = 0; steps < 7; steps++) {
+      days.add(WEEKDAYS[cur]);
+      if (cur === b) break;
+      cur = (cur + 1) % 7;
+    }
+  }
+  return days;
+}
+
+interface TimeZoneMention {
+  region: string;
+  /** 'std' (EST/Standard), 'dst' (EDT/Daylight), or 'generic' (Eastern Time / ET). */
+  variant: 'std' | 'dst' | 'generic';
+  label: string;
+}
+
+const TIME_ZONE_PATTERNS: Array<{ re: RegExp; region: string; variant: 'std' | 'dst' | 'generic'; label: string }> = [
+  { re: /\beastern\s+standard\s+time\b/g, region: 'eastern', variant: 'std', label: 'eastern standard time' },
+  { re: /\beastern\s+daylight\s+time\b/g, region: 'eastern', variant: 'dst', label: 'eastern daylight time' },
+  { re: /\beastern\s+time\b/g, region: 'eastern', variant: 'generic', label: 'eastern time' },
+  { re: /(?:^|[^a-z])est(?![a-z])/g, region: 'eastern', variant: 'std', label: 'est' },
+  { re: /(?:^|[^a-z])edt(?![a-z])/g, region: 'eastern', variant: 'dst', label: 'edt' },
+  { re: /\bcentral\s+standard\s+time\b/g, region: 'central', variant: 'std', label: 'central standard time' },
+  { re: /\bcentral\s+daylight\s+time\b/g, region: 'central', variant: 'dst', label: 'central daylight time' },
+  { re: /\bcentral\s+time\b/g, region: 'central', variant: 'generic', label: 'central time' },
+  { re: /(?:^|[^a-z])cst(?![a-z])/g, region: 'central', variant: 'std', label: 'cst' },
+  { re: /(?:^|[^a-z])cdt(?![a-z])/g, region: 'central', variant: 'dst', label: 'cdt' },
+  { re: /\bmountain\s+standard\s+time\b/g, region: 'mountain', variant: 'std', label: 'mountain standard time' },
+  { re: /\bmountain\s+daylight\s+time\b/g, region: 'mountain', variant: 'dst', label: 'mountain daylight time' },
+  { re: /\bmountain\s+time\b/g, region: 'mountain', variant: 'generic', label: 'mountain time' },
+  { re: /(?:^|[^a-z])mst(?![a-z])/g, region: 'mountain', variant: 'std', label: 'mst' },
+  { re: /(?:^|[^a-z])mdt(?![a-z])/g, region: 'mountain', variant: 'dst', label: 'mdt' },
+  { re: /\bpacific\s+standard\s+time\b/g, region: 'pacific', variant: 'std', label: 'pacific standard time' },
+  { re: /\bpacific\s+daylight\s+time\b/g, region: 'pacific', variant: 'dst', label: 'pacific daylight time' },
+  { re: /\bpacific\s+time\b/g, region: 'pacific', variant: 'generic', label: 'pacific time' },
+  { re: /(?:^|[^a-z])pst(?![a-z])/g, region: 'pacific', variant: 'std', label: 'pst' },
+  { re: /(?:^|[^a-z])pdt(?![a-z])/g, region: 'pacific', variant: 'dst', label: 'pdt' },
+  { re: /\balaska\s+standard\s+time\b/g, region: 'alaska', variant: 'std', label: 'alaska standard time' },
+  { re: /\balaska\s+daylight\s+time\b/g, region: 'alaska', variant: 'dst', label: 'alaska daylight time' },
+  { re: /\balaska\s+time\b/g, region: 'alaska', variant: 'generic', label: 'alaska time' },
+  { re: /(?:^|[^a-z])akst(?![a-z])/g, region: 'alaska', variant: 'std', label: 'akst' },
+  { re: /(?:^|[^a-z])akdt(?![a-z])/g, region: 'alaska', variant: 'dst', label: 'akdt' },
+  { re: /\bhawaii\s+standard\s+time\b/g, region: 'hawaii', variant: 'std', label: 'hawaii standard time' },
+  { re: /\bhawaii\s+time\b/g, region: 'hawaii', variant: 'generic', label: 'hawaii time' },
+  { re: /(?:^|[^a-z])hst(?![a-z])/g, region: 'hawaii', variant: 'std', label: 'hst' },
+  { re: /(?:^|[^a-z])(?:utc|gmt)(?![a-z])/g, region: 'utc', variant: 'std', label: 'utc' },
+];
+
+/** 2-letter generic zone abbreviations only when anchored to a clock time ("2 p.m. ET", "14:00 PT"). */
+const SHORT_TZ_AFTER_TIME_RE = /\b\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?)?\s+(et|ct|mt|pt)\b/g;
+const SHORT_TZ_REGION: Record<string, string> = { et: 'eastern', ct: 'central', mt: 'mountain', pt: 'pacific' };
+
+function extractTimeZones(norm: string): TimeZoneMention[] {
+  const out: TimeZoneMention[] = [];
+  const seen = new Set<string>();
+  const add = (z: TimeZoneMention) => {
+    const k = `${z.region}:${z.variant}`;
+    if (!seen.has(k)) { seen.add(k); out.push(z); }
+  };
+  for (const p of TIME_ZONE_PATTERNS) {
+    p.re.lastIndex = 0;
+    if (p.re.test(norm)) add({ region: p.region, variant: p.variant, label: p.label });
+  }
+  SHORT_TZ_AFTER_TIME_RE.lastIndex = 0;
+  let m: RegExpExecArray | null;
+  while ((m = SHORT_TZ_AFTER_TIME_RE.exec(norm))) {
+    const abbr = m[1];
+    add({ region: SHORT_TZ_REGION[abbr], variant: 'generic', label: abbr });
+  }
+  return out;
+}
+
+/**
+ * Does a requirement time zone agree with an evidence time zone?
+ * Same region is always required; explicit standard vs daylight ("EST" vs "EDT") must agree
+ * (they are 1 hour apart), while generic "ET"/"Eastern Time" matches any Eastern mention.
+ */
+function timeZoneMatches(req: TimeZoneMention, ev: TimeZoneMention): boolean {
+  if (req.region !== ev.region) return false;
+  if (req.variant === 'generic') return true;
+  return ev.variant === req.variant;
+}
+
+const MANDATORY_MODALS = new Set(['shall', 'must', 'will']);
+const PERMISSIVE_MODALS = new Set(['may', 'can', 'should', 'could']);
+const MANDATORY_WORDS = new Set(['required', 'mandatory']);
+const PERMISSIVE_WORDS = new Set(['optional', 'recommended', 'encouraged']);
+const MODAL_AUX = new Set(['have', 'has', 'had']);
 const MODALS = new Set(['shall', 'must', 'will', 'may', 'should', 'can', 'could', 'would', 'do', 'does']);
 const CONTRACTED = new Set(["can't", "won't", "shouldn't", "mustn't", "couldn't", "wouldn't", "don't", "doesn't", 'cannot', 'never']);
 /** Words that carry no polarity of their own (the verb after "shall not" may be a STOP word such as "include"). */
@@ -249,6 +349,44 @@ const POLARITY_SKIP = new Set([...MODALS, 'not', 'the', 'and', 'any', 'all', 'ar
 const hasTerm = (norm: string, t: string) => new RegExp(`(?:^|[^a-z0-9])${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![a-z0-9])`).test(norm);
 const CONDITIONS = new Set(['without', 'unless', 'except', 'until']);
 const isContent = (t: string) => t.length >= 3 && /^[a-z]+$/.test(t) && !POLARITY_SKIP.has(t);
+
+/**
+ * Obligation strength per governed verb (and sentence-level fallback) for affirmative modals
+ * (negated modals like "shall not" are handled by polarity()). Distinguishes mandatory
+ * (shall/must/will/required) from permissive/advisory (may/can/should/could/optional).
+ */
+function obligationStrength(text: string): {
+  mandatoryByVerb: Map<string, { modal: string; verb: string }>;
+  permissiveByVerb: Map<string, { modal: string; verb: string }>;
+  mandatoryModals: string[];
+  permissiveModals: string[];
+} {
+  const toks = normalize(text).split(/[^a-z0-9']+/).filter(Boolean);
+  const mandatoryByVerb = new Map<string, { modal: string; verb: string }>();
+  const permissiveByVerb = new Map<string, { modal: string; verb: string }>();
+  const mandatoryModals: string[] = [];
+  const permissiveModals: string[] = [];
+  toks.forEach((t, i) => {
+    const isMand = MANDATORY_MODALS.has(t);
+    const isPerm = PERMISSIVE_MODALS.has(t);
+    if (isMand || isPerm) {
+      // Negated modals ("shall not", "may not") belong to polarity(), not affirmative strength.
+      if (toks[i + 1] === 'not') return;
+      (isMand ? mandatoryModals : permissiveModals).push(t);
+      const target = isMand ? mandatoryByVerb : permissiveByVerb;
+      for (let j = i + 1; j < Math.min(toks.length, i + 5); j++) {
+        if (!isContent(toks[j]) || MODAL_AUX.has(toks[j])) continue;
+        const k = stem(toks[j]);
+        if (!target.has(k)) target.set(k, { modal: t, verb: toks[j] });
+        break;
+      }
+      return;
+    }
+    if (MANDATORY_WORDS.has(t) && toks[i - 1] !== 'not') mandatoryModals.push(t);
+    else if (PERMISSIVE_WORDS.has(t) && toks[i - 1] !== 'not') permissiveModals.push(t);
+  });
+  return { mandatoryByVerb, permissiveByVerb, mandatoryModals, permissiveModals };
+}
 
 /**
  * Word stems by polarity. Only an obligation's own negation counts: a modal + "not" ("shall not exceed", "do not
@@ -285,16 +423,68 @@ function polarity(text: string): { pos: Map<string, string>; neg: Map<string, st
 const clockTimes = (s: string) => (normalize(s).match(/\b\d{1,2}(?::\d{2})?\s?(?:a\.?m\.?|p\.?m\.?)(?![a-z])/g) || [])
   .map((t) => t.replace(/[\s.]/g, '').replace(/:00/, ''));
 
+const CLAUSE_GENERIC_STEMS = new Set([
+  'due', 'later', 'date', 'time', 'clos', 'deadli', 'betwee', 'from', 'until', 'throug',
+  'before', 'after', 'prior', 'day', 'hour', 'minut', 'easter', 'centra', 'mounta', 'pacifi',
+  'alaska', 'hawaii', 'standa', 'daylig', 'est', 'edt', 'cst', 'cdt', 'mst', 'mdt', 'pst',
+  'pdt', 'akst', 'akdt', 'hst', 'utc', 'gmt', 'monday', 'tuesda', 'wednes', 'thursd', 'friday',
+  'saturd', 'sunday', 'are', 'will', 'must', 'shall', 'may',
+]);
+
+interface TimeClause {
+  times: string[];
+  zones: TimeZoneMention[];
+  subjects: Set<string>;
+}
+
+/**
+ * Split normalized text into deadline clauses while keeping time ranges ("between 6:00 PM and 2:00 AM")
+ * intact inside a single clause. Used to catch swapped deadlines across clauses ("questions due 2 PM and
+ * proposals due 10 AM" against "questions due 10 AM and proposals due 2 PM").
+ */
+function extractTimeClauses(norm: string): TimeClause[] {
+  const sentences = norm.split(/[.;\n]+/).map((s) => s.trim()).filter(Boolean);
+  const rawClauses: string[] = [];
+  for (const sent of sentences) {
+    const parts = sent.split(/(?:,\s*)?\b(?:and|while|whereas)\b\s+/);
+    let buf = parts[0] ?? '';
+    for (let i = 1; i < parts.length; i++) {
+      const next = parts[i];
+      // Do NOT split "between 6:00 pm and 2:00 am" — it is a single time range.
+      const isTimeRangeJoin = /\bbetween\s+\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?)?$/.test(buf.trim());
+      if (!isTimeRangeJoin && clockTimes(buf).length > 0 && clockTimes(next).length > 0) {
+        rawClauses.push(buf);
+        buf = next;
+      } else {
+        buf = `${buf} and ${next}`;
+      }
+    }
+    if (buf) rawClauses.push(buf);
+  }
+  const clauses: TimeClause[] = [];
+  for (const c of rawClauses) {
+    const times = [...new Set(clockTimes(c))];
+    if (!times.length) continue;
+    const subjects = new Set(
+      contentWords(c).filter((w) => !/\d/.test(w) && !CLAUSE_GENERIC_STEMS.has(w)),
+    );
+    clauses.push({ times, zones: extractTimeZones(c), subjects });
+  }
+  return clauses;
+}
+
 /**
  * Words in the requirement that its evidence CONTRADICTS. A requirement may paraphrase; it may not reverse what the
- * evidence says: a dropped or added negation on the same word ("may exceed" against "shall not exceed"), a different
- * member of an exclusive class (weekday, time zone, including/excluding, electronic/hard copy, minimum/maximum,
- * before/after), or a different meridiem ("2:00 AM" against "2:00 PM").
+ * evidence says: a dropped or added negation on the same word ("may exceed" against "shall not exceed"), a plain
+ * modality flip (shall/must/will vs may/can/should), a different member of an exclusive class (weekday outside a
+ * quoted range, time zone including EST vs EDT, including/excluding, electronic/hard copy, minimum/maximum,
+ * before/after), a different meridiem ("2:00 AM" against "2:00 PM"), or swapped clause deadlines.
  */
 export function contradictedTerms(requirement: string, evidence: string): string[] {
   const req = normalize(requirement);
   const ev = normalize(evidence);
   const out: string[] = [];
+
   for (const cls of EXCLUSIVE_CLASSES) {
     const evGroups = cls.filter((g) => g.some((t) => hasTerm(ev, t)));
     if (!evGroups.length) continue;
@@ -304,12 +494,84 @@ export function contradictedTerms(requirement: string, evidence: string): string
       if (t) out.push(t);
     }
   }
+
+  // Weekdays: expand "Monday through Friday" spans in evidence so Tuesday inside it is not a false conflict.
+  const evDays = coveredWeekdays(ev);
+  if (evDays.size > 0) {
+    for (const d of coveredWeekdays(req)) if (!evDays.has(d)) out.push(d);
+  }
+
+  // Time zones: region AND standard/daylight variant ("EST" vs "EDT" are 1 hour apart).
+  const evZones = extractTimeZones(ev);
+  if (evZones.length > 0) {
+    for (const rz of extractTimeZones(req)) {
+      if (!evZones.some((ez) => timeZoneMatches(rz, ez))) out.push(rz.label);
+    }
+  }
+
+  // Negation polarity flips.
   const r = polarity(requirement);
   const e = polarity(evidence);
   for (const [k, w] of r.pos) if (e.neg.has(k) && !e.pos.has(k)) out.push(`${w} (evidence: not ${e.neg.get(k)})`);
   for (const [k, w] of r.neg) if (e.pos.has(k) && !e.neg.has(k)) out.push(`not ${w} (evidence: ${e.pos.get(k)})`);
+
+  // Plain modality flips (mandatory shall/must/will/required vs permissive may/can/should/could/optional).
+  const rm = obligationStrength(requirement);
+  const em = obligationStrength(evidence);
+  let modalityFlagged = false;
+  for (const [k, rv] of rm.permissiveByVerb) {
+    const evMatch = em.mandatoryByVerb.get(k);
+    if (evMatch && !em.permissiveByVerb.has(k)) {
+      out.push(`${rv.modal} ${rv.verb} (evidence: ${evMatch.modal} ${evMatch.verb})`);
+      modalityFlagged = true;
+    }
+  }
+  for (const [k, rv] of rm.mandatoryByVerb) {
+    const evMatch = em.permissiveByVerb.get(k);
+    if (evMatch && !em.mandatoryByVerb.has(k)) {
+      out.push(`${rv.modal} ${rv.verb} (evidence: ${evMatch.modal} ${evMatch.verb})`);
+      modalityFlagged = true;
+    }
+  }
+  if (!modalityFlagged) {
+    const reqOnlyPerm = rm.permissiveModals.length > 0 && rm.mandatoryModals.length === 0;
+    const reqOnlyMand = rm.mandatoryModals.length > 0 && rm.permissiveModals.length === 0;
+    const evOnlyMand = em.mandatoryModals.length > 0 && em.permissiveModals.length === 0;
+    const evOnlyPerm = em.permissiveModals.length > 0 && em.mandatoryModals.length === 0;
+    if (reqOnlyPerm && evOnlyMand) out.push(`${rm.permissiveModals[0]} (evidence: ${em.mandatoryModals[0]})`);
+    if (reqOnlyMand && evOnlyPerm) out.push(`${rm.mandatoryModals[0]} (evidence: ${em.permissiveModals[0]})`);
+  }
+
+  // Clock times (flat check + clause-bound subject check to catch swapped deadlines).
   const evTimes = new Set(clockTimes(evidence));
   for (const t of clockTimes(requirement)) if (evTimes.size && !evTimes.has(t)) out.push(t);
+
+  const evClauses = extractTimeClauses(ev);
+  if (evClauses.length >= 2) {
+    for (const rc of extractTimeClauses(req)) {
+      if (!rc.subjects.size) continue;
+      let bestOverlap = 0;
+      let matched: TimeClause[] = [];
+      for (const ec of evClauses) {
+        let overlap = 0;
+        for (const s of rc.subjects) if (ec.subjects.has(s)) overlap++;
+        if (overlap > bestOverlap) { bestOverlap = overlap; matched = [ec]; }
+        else if (overlap > 0 && overlap === bestOverlap) matched.push(ec);
+      }
+      if (bestOverlap === 0) continue;
+      const matchedTimes = new Set(matched.flatMap((c) => c.times));
+      for (const t of rc.times) {
+        if (!matchedTimes.has(t)) out.push(`${t} (evidence: ${[...matchedTimes].join(', ')})`);
+      }
+      const matchedZones = matched.flatMap((c) => c.zones);
+      if (matchedZones.length > 0) {
+        for (const rz of rc.zones) {
+          if (!matchedZones.some((ez) => timeZoneMatches(rz, ez))) out.push(rz.label);
+        }
+      }
+    }
+  }
+
   return [...new Set(out)];
 }
 

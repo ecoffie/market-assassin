@@ -41,6 +41,52 @@ describe('contradictedTerms', () => {
   it('a class the evidence never mentions is not a conflict', () => {
     expect(contradictedTerms('Perform services on Saturday', 'Services shall be performed on weekends.')).toEqual([]);
   });
+
+  // Reviewer B required: plain modality flips (no "not") in both directions.
+  it('detects plain modality flips (shall/must/will vs may/can/should) in both directions', () => {
+    expect(contradictedTerms('Offerors may submit a sample.', 'Offerors shall submit a sample.').length).toBeGreaterThan(0);
+    expect(contradictedTerms('Offerors shall submit a sample.', 'Offerors may submit a sample.').length).toBeGreaterThan(0);
+    expect(contradictedTerms('The contractor should respond within 2 hours.', 'The contractor shall respond within 2 hours.').length).toBeGreaterThan(0);
+    expect(contradictedTerms('Offerors must include an executive summary.', 'Offerors may include an executive summary.').length).toBeGreaterThan(0);
+    expect(contradictedTerms('Offerors can submit proposals electronically.', 'Offerors will submit proposals electronically.').length).toBeGreaterThan(0);
+  });
+
+  // Codex P0 (a): swapped proposal & questions deadlines must NOT verify.
+  it('detects swapped proposal and questions deadlines (and wrong-subject deadline assignment)', () => {
+    const source = 'Questions are due by 10:00 AM Eastern Time and proposals are due by 2:00 PM Eastern Time.';
+    expect(contradictedTerms(
+      'Questions are due by 2:00 PM Eastern Time and proposals are due by 10:00 AM Eastern Time.',
+      source,
+    ).length).toBeGreaterThan(0);
+    expect(contradictedTerms(
+      'Proposals are due by 10:00 AM Eastern Time.',
+      source,
+    ).length).toBeGreaterThan(0);
+    // Reordered but faithful assignment still verifies.
+    expect(contradictedTerms(
+      'Proposals are due by 2:00 PM Eastern Time; questions are due by 10:00 AM Eastern Time.',
+      source,
+    )).toEqual([]);
+  });
+
+  // Codex P0 (b): EST vs EDT (and any time-zone label mismatch at the same clock time) must NOT verify.
+  it('detects EST vs EDT and any time-zone label mismatch at the same clock time', () => {
+    expect(contradictedTerms('Submit proposals by 2:00 PM EST.', 'Offerors shall submit proposals by 2:00 PM EDT.').length).toBeGreaterThan(0);
+    expect(contradictedTerms('Submit proposals by 2:00 PM EDT.', 'Offerors shall submit proposals by 2:00 PM EST.').length).toBeGreaterThan(0);
+    expect(contradictedTerms('Submit proposals by 2:00 PM CST.', 'Offerors shall submit proposals by 2:00 PM CDT.').length).toBeGreaterThan(0);
+    expect(contradictedTerms('Submit proposals by 2:00 PM PT.', 'Offerors shall submit proposals by 2:00 PM ET.').length).toBeGreaterThan(0);
+    // Faithful equivalences still pass.
+    expect(contradictedTerms('Submit proposals by 2 p.m. ET.', 'Offerors shall submit proposals by 2:00 PM Eastern Time (ET).')).toEqual([]);
+    expect(contradictedTerms('All proposals are due at 10:00 EST.', 'All proposals are due at 10:00EST.')).toEqual([]);
+  });
+
+  // Reviewer B non-blocking: weekday inside a quoted "Monday through Friday" span is not a conflict.
+  it('accepts a weekday that falls inside a quoted weekday range', () => {
+    expect(contradictedTerms('Deliveries may occur on Tuesday.', 'Deliveries are accepted Monday through Friday.')).toEqual([]);
+    expect(contradictedTerms('Deliveries may occur on Wednesday and Thursday.', 'Deliveries are accepted Monday through Friday.')).toEqual([]);
+    // Outside the range is still a conflict.
+    expect(contradictedTerms('Deliveries may occur on Saturday.', 'Deliveries are accepted Monday through Friday.')).toContain('saturday');
+  });
 });
 
 describe('verifyComplianceMatrix withholds a contradicted requirement and says why', () => {
