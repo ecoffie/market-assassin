@@ -15,6 +15,7 @@
  */
 import { fetchAwardDetailChecked, resolvePiidToIdChecked, type AwardDetail } from '@/lib/usaspending/award-detail';
 import { mcpFlags } from '@/lib/mcp/flags';
+import type { RecordChecks } from '@/lib/usaspending/record-checks';
 import {
   computeAwardStatus,
   probeSuccessor,
@@ -48,12 +49,26 @@ export interface AwardDetailResult {
    * not_checked | unavailable (source error, NOT a "none").
    */
   successor: SuccessorProbe | null;
+  /**
+   * What Mindy checked in this record and what it found (record-checks.ts). Always ships with a grounded award:
+   * a host must not present a field listed in passed_through as verified, and must show an issue as
+   * "the record says X; the evidence points to Y", never silently pick one.
+   */
+  record_checks: (RecordChecks & { note: string }) | null;
   _ai_hint?: { summary: string; how_to_use: string; key_caveats: string[] };
   _meta: {
     grounded: boolean; // an award was resolved + fetched
     degraded: boolean; // the wrapper errored (USASpending unreachable) — not a genuine miss
     resolved_id: string | null;
   };
+}
+
+/** One plain sentence for the host: what was checked, what was found, what was only passed through. */
+export function recordChecksNote(c: RecordChecks): string {
+  const found = c.issues.length
+    ? `${c.issues.length} problem${c.issues.length === 1 ? '' : 's'} found in this USAspending record: ${c.issues.map((i) => `${i.field} (${i.status}${i.likely ? `; likely ${i.likely}` : ''})`).join('; ')}. Report each as "the record says X; the evidence points to Y".`
+    : 'No conflicts found in the checked fields.';
+  return `Mindy checked ${c.checked.join(', ')} against the rest of the record. ${found} Shown as reported and NOT verified: ${c.passed_through.join(', ')}. USAspending records contain errors; do not present an unverified field as confirmed.`;
 }
 
 export async function getAwardDetail(
@@ -125,6 +140,7 @@ export async function getAwardDetail(
     days_until_end: statusResult?.days_until_end ?? null,
     status_basis: statusResult?.status_basis ?? null,
     successor,
+    record_checks: award && (award as AwardDetail).recordChecks ? { ...(award as AwardDetail).recordChecks!, note: recordChecksNote((award as AwardDetail).recordChecks!) } : null,
     _meta: { grounded, degraded, resolved_id: id },
   };
 
