@@ -92,8 +92,12 @@ export const MP_HEADER_ACCOUNT_LINKS: readonly MpChromeLink[] = [
   { href: '/app', label: 'Sign in' },
 ];
 
-/** No free plan for new users (2026-11): the signup CTA is the 14-day trial, chosen on /pricing. */
-export const MP_HEADER_SIGNUP_LINK: MpChromeLink = { href: '/pricing', label: 'Start 14-day free trial' };
+/**
+ * No free plan for new users (2026-11): the signup CTA is the 14-day trial, chosen on /pricing.
+ * It targets the plan cards (`#plans`, SimplePricing) so a click on /pricing itself scrolls to the
+ * plans instead of reloading the page (2026-12-06).
+ */
+export const MP_HEADER_SIGNUP_LINK: MpChromeLink = { href: '/pricing#plans', label: 'Start 14-day free trial' };
 
 export const MP_LOGO_SRC = '/brand/mindy-logo-icon.png';
 
