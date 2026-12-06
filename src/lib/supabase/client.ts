@@ -1,5 +1,6 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { withRefreshOutageGuard } from './refresh-outage-fetch';
+import { resolveAuthLock } from './storage-auth-lock';
 
 // Supabase client configuration
 // These should be set in your environment variables
@@ -27,7 +28,9 @@ export function getSupabase(): SupabaseClient | null {
     // save). One instance only.
     // withRefreshOutageGuard: a 5xx/429/408 on the SDK's own token refresh must not delete the
     // stored session (supabase-js does that for any non-retryable refresh error). See the module.
+    const lock = resolveAuthLock();
     supabaseInstance = createClient(supabaseUrl, supabaseAnonKey, {
+      ...(lock ? { auth: { lock } } : {}),
       global: { fetch: withRefreshOutageGuard() },
     });
   }

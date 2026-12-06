@@ -1,0 +1,233 @@
+// @vitest-environment jsdom
+/**
+ * #3082 part 2 (HIGH — #3059 sign-out & outage edges):
+ * 1. Other sign-out entry points: reset-password and oauth/authorize always call clearStoredSupabaseSession()
+ *    after signOut(), even when signOut() fails/throws during a refresh outage.
+ * 2. Planner vs Mindy session isolation: signing out of Action Planner clears Planner's Supabase session
+ *    (NEXT_PUBLIC_PLANNER_SUPABASE_URL) and NEVER clears Mindy's session (NEXT_PUBLIC_SUPABASE_URL), and vice versa.
+ * 3. Honour 429 Retry-After in withRefreshOutageGuard (seconds + HTTP-date; bounded wait or short-circuit without
+ *    hammering the network inside the Retry-After window).
+ * 4. No Web Locks (pre-2022 browsers): localStorage cross-tab auth lock fallback serializes concurrent lock holders
+ *    in-process and across tabs, expires stale leases, and wires into getSupabase() when navigator.locks is absent.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import * as storedMod from './stored-session';
+import * as outageMod from './refresh-outage-fetch';
+
+const MINDY_URL = 'https://mindyproj.supabase.co';
+const PLANNER_URL = 'https://plannerproj.supabase.co';
+const MINDY_KEY = 'sb-mindyproj-auth-token';
+const PLANNER_KEY = 'sb-plannerproj-auth-token';
+
+beforeEach(() => {
+  localStorage.clear();
+  vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', MINDY_URL);
+  vi.stubEnv('NEXT_PUBLIC_PLANNER_SUPABASE_URL', PLANNER_URL);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+});
+
+describe('#3082 part 2 — item 1: reset-password and oauth/authorize call clearStoredSupabaseSession()', () => {
+  it('reset-password clears the stored Supabase session locally after signOut (even if signOut fails)', () => {
+    const src = readFileSync(join(process.cwd(), 'src/app/app/reset-password/page.tsx'), 'utf8');
+    expect(src).toContain('clearStoredSupabaseSession');
+    expect(src).toMatch(/clearStoredSupabaseSession\(\)/);
+    // Must clear in finally (or catch+after) so an outage signOut failure still wipes local session + MI tokens.
+    expect(src).toContain("localStorage.removeItem('mi_beta_auth_token')");
+  });
+
+  it('oauth/authorize switchAccount clears the stored Supabase session locally even when signOut fails', () => {
+    const src = readFileSync(join(process.cwd(), 'src/app/oauth/authorize/page.tsx'), 'utf8');
+    expect(src).toContain('clearStoredSupabaseSession');
+    expect(src).toMatch(/clearStoredSupabaseSession\(\)/);
+  });
+});
+
+describe('#3082 part 2 — item 2: Planner sign-out and Mindy sign-out are isolated', () => {
+  it('plannerSupabaseStorageKey derives Planner project key independently of Mindy', () => {
+    const fn = (storedMod as Record<string, unknown>).plannerSupabaseStorageKey as
+      | ((plannerUrl?: string | null, fallbackUrl?: string | null) => string | null)
+      | undefined;
+    expect(typeof fn).toBe('function');
+    expect(fn!(PLANNER_URL, MINDY_URL)).toBe(PLANNER_KEY);
+    expect(fn!(null, MINDY_URL)).toBe(MINDY_KEY);
+    expect(storedMod.mindySupabaseStorageKey(MINDY_URL)).toBe(MINDY_KEY);
+  });
+
+  it('Action Planner page uses signOutPlanner (not Mindy signOut) so Planner sign-out never clears Mindy', () => {
+    const plannerPage = readFileSync(join(process.cwd(), 'src/app/planner/page.tsx'), 'utf8');
+    expect(plannerPage).toContain('signOutPlanner');
+    expect(plannerPage).not.toMatch(/import\s*\{\s*signOut\s*\}\s*from\s*['"]@\/lib\/supabase\/auth['"]/);
+  });
+
+  it('clearStoredSupabaseSession with Planner key leaves Mindy session intact, and Mindy clear leaves Planner intact', () => {
+    const fn = (storedMod as Record<string, unknown>).plannerSupabaseStorageKey as
+      (plannerUrl?: string, fallbackUrl?: string) => string | null;
+    localStorage.setItem(MINDY_KEY, JSON.stringify({ user: { email: 'mindy@example.test' } }));
+    localStorage.setItem(`${MINDY_KEY}-user`, '{}');
+    localStorage.setItem('mi_beta_auth_token', 'tok');
+    localStorage.setItem(PLANNER_KEY, JSON.stringify({ user: { email: 'planner@example.test' } }));
+    localStorage.setItem(`${PLANNER_KEY}-user`, '{}');
+
+    storedMod.clearStoredSupabaseSession(localStorage, fn(PLANNER_URL, MINDY_URL));
+    expect(localStorage.getItem(PLANNER_KEY)).toBeNull();
+    expect(localStorage.getItem(`${PLANNER_KEY}-user`)).toBeNull();
+    expect(localStorage.getItem(MINDY_KEY)).not.toBeNull();
+    expect(localStorage.getItem('mi_beta_auth_token')).toBe('tok');
+
+    // Now restore Planner and clear Mindy — Planner must survive.
+    localStorage.setItem(PLANNER_KEY, JSON.stringify({ user: { email: 'planner@example.test' } }));
+    storedMod.clearStoredSupabaseSession(localStorage, storedMod.mindySupabaseStorageKey(MINDY_URL));
+    expect(localStorage.getItem(MINDY_KEY)).toBeNull();
+    expect(localStorage.getItem(PLANNER_KEY)).not.toBeNull();
+  });
+
+  it('signOutPlanner clears Planner storage key even when Planner signOut fails, while leaving Mindy keys untouched', async () => {
+    vi.resetModules();
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', MINDY_URL);
+    vi.stubEnv('NEXT_PUBLIC_PLANNER_SUPABASE_URL', PLANNER_URL);
+    vi.stubEnv('NEXT_PUBLIC_PLANNER_SUPABASE_ANON_KEY', 'planner-anon');
+    localStorage.setItem(MINDY_KEY, JSON.stringify({ user: { email: 'mindy@example.test' } }));
+    localStorage.setItem('mi_beta_auth_token', 'mindy-tok');
+    localStorage.setItem(PLANNER_KEY, JSON.stringify({ user: { email: 'planner@example.test' } }));
+    const { getPlannerSupabase, signOutPlanner } = await import('./planner-client');
+    const planner = getPlannerSupabase()!;
+    vi.spyOn(planner.auth, 'signOut').mockRejectedValueOnce(new Error('network down'));
+    const res = await signOutPlanner();
+    expect(res.success).toBe(false);
+    expect(localStorage.getItem(PLANNER_KEY)).toBeNull();
+    expect(localStorage.getItem(MINDY_KEY)).not.toBeNull();
+    expect(localStorage.getItem('mi_beta_auth_token')).toBe('mindy-tok');
+  });
+});
+
+describe('#3082 part 2 — item 3: refresh-outage guard honours 429 Retry-After', () => {
+  it('parseRetryAfterMs parses integer seconds and HTTP-date values, rejecting invalid/past values', () => {
+    const parse = (outageMod as Record<string, unknown>).parseRetryAfterMs as
+      | ((header: string | null, nowMs?: number) => number | null)
+      | undefined;
+    expect(typeof parse).toBe('function');
+    const fixedNow = Date.UTC(2025, 0, 1, 12, 0, 0);
+    expect(parse!('5', fixedNow)).toBe(5000);
+    expect(parse!('0', fixedNow)).toBe(0);
+    expect(parse!('Wed, 01 Jan 2025 12:00:12 GMT', fixedNow)).toBe(12_000);
+    expect(parse!('Wed, 01 Jan 2025 11:59:50 GMT', fixedNow)).toBe(0);
+    expect(parse!(null, fixedNow)).toBeNull();
+    expect(parse!('not-a-date', fixedNow)).toBeNull();
+  });
+
+  it('429 with Retry-After seconds delays the next refresh attempt until the Retry-After window expires', async () => {
+    vi.useFakeTimers();
+    const calls: number[] = [];
+    const base = vi.fn(async () => {
+      calls.push(Date.now());
+      if (calls.length === 1) {
+        return new Response(JSON.stringify({ code: 429 }), {
+          status: 429,
+          headers: { 'content-type': 'application/json', 'retry-after': '3' },
+        });
+      }
+      return new Response(JSON.stringify({ access_token: 'ok' }), { status: 200 });
+    });
+    const guarded = outageMod.withRefreshOutageGuard(base);
+    const refreshUrl = `${MINDY_URL}/auth/v1/token?grant_type=refresh_token`;
+
+    await expect(guarded(refreshUrl, { method: 'POST' })).rejects.toMatchObject({
+      name: 'SupabaseRefreshUnavailableError',
+      status: 429,
+    });
+    expect(calls).toHaveLength(1);
+
+    // Second attempt called immediately after 100ms: must NOT hit network before 3000ms elapses.
+    await vi.advanceTimersByTimeAsync(100);
+    const second = guarded(refreshUrl, { method: 'POST' });
+    await vi.advanceTimersByTimeAsync(2800);
+    expect(calls).toHaveLength(1); // still waiting for Retry-After
+    await vi.advanceTimersByTimeAsync(200);
+    const res = await second;
+    expect(res.status).toBe(200);
+    expect(calls).toHaveLength(2);
+    expect(calls[1] - calls[0]).toBeGreaterThanOrEqual(3000);
+  });
+
+  it('429 with Retry-After beyond the max wait cap fails fast without hammering the network', async () => {
+    vi.useFakeTimers();
+    const base = vi.fn(async () => new Response('{}', { status: 429, headers: { 'retry-after': '120' } }));
+    const guarded = outageMod.withRefreshOutageGuard(base);
+    const refreshUrl = `${MINDY_URL}/auth/v1/token?grant_type=refresh_token`;
+
+    await expect(guarded(refreshUrl, { method: 'POST' })).rejects.toMatchObject({ status: 429 });
+    expect(base).toHaveBeenCalledTimes(1);
+
+    // Immediate retry inside the 120s window: short-circuits with 429 error and sends 0 extra network requests.
+    await vi.advanceTimersByTimeAsync(500);
+    await expect(guarded(refreshUrl, { method: 'POST' })).rejects.toMatchObject({ status: 429 });
+    expect(base).toHaveBeenCalledTimes(1);
+  });
+
+  it('honours AbortSignal while waiting on Retry-After without sending a network call', async () => {
+    vi.useFakeTimers();
+    const base = vi.fn(async () => new Response('{}', { status: 429, headers: { 'retry-after': '5' } }));
+    const guarded = outageMod.withRefreshOutageGuard(base);
+    const refreshUrl = `${MINDY_URL}/auth/v1/token?grant_type=refresh_token`;
+    await expect(guarded(refreshUrl, { method: 'POST' })).rejects.toMatchObject({ status: 429 });
+
+    const ac = new AbortController();
+    const p = guarded(refreshUrl, { method: 'POST', signal: ac.signal });
+    ac.abort(new Error('cancelled'));
+    await expect(p).rejects.toThrow('cancelled');
+    expect(base).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('#3082 part 2 — item 4: pre-2022 browsers without Web Locks get a storage-backed auth lock', () => {
+  it('resolveAuthLock returns undefined when navigator.locks exists, and a LockFunc when absent', async () => {
+    const mod = await import('./storage-auth-lock').catch(() => null);
+    expect(mod).not.toBeNull();
+    expect(typeof mod!.resolveAuthLock).toBe('function');
+    expect(mod!.resolveAuthLock({ hasWebLocks: true })).toBeUndefined();
+    expect(typeof mod!.resolveAuthLock({ hasWebLocks: false })).toBe('function');
+  });
+
+  it('storage lock serializes concurrent callers across two tabs and recovers an expired lease', async () => {
+    const mod = await import('./storage-auth-lock');
+    const lockTabA = mod.createStorageAuthLock({ storage: localStorage, ownerId: 'tab-a', leaseMs: 1000, pollMs: 5 });
+    const lockTabB = mod.createStorageAuthLock({ storage: localStorage, ownerId: 'tab-b', leaseMs: 1000, pollMs: 5 });
+
+    const order: string[] = [];
+    let releaseA!: () => void;
+    const pA = lockTabA('sb-auth-lock', 500, async () => {
+      order.push('a-start');
+      await new Promise<void>((r) => { releaseA = r; });
+      order.push('a-end');
+      return 'A';
+    });
+    // Wait a tick so Tab A definitely holds the lock in localStorage.
+    await new Promise((r) => setTimeout(r, 10));
+    const pB = lockTabB('sb-auth-lock', 500, async () => {
+      order.push('b-start');
+      order.push('b-end');
+      return 'B';
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(order).toEqual(['a-start']); // Tab B is blocked while Tab A holds the lock
+    releaseA();
+    expect(await Promise.all([pA, pB])).toEqual(['A', 'B']);
+    expect(order).toEqual(['a-start', 'a-end', 'b-start', 'b-end']);
+
+    // Stale lease from a crashed tab is recovered immediately.
+    localStorage.setItem('mindy-auth-lock:sb-auth-lock', JSON.stringify({ owner: 'dead-tab', expiresAt: Date.now() - 100 }));
+    const res = await lockTabB('sb-auth-lock', 200, async () => 'recovered');
+    expect(res).toBe('recovered');
+  });
+
+  it('client.ts wires resolveAuthLock into createClient', () => {
+    const src = readFileSync(join(process.cwd(), 'src/lib/supabase/client.ts'), 'utf8');
+    expect(src).toContain('resolveAuthLock');
+  });
+});

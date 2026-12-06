@@ -1,4 +1,5 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { clearStoredSupabaseSession, plannerSupabaseStorageKey } from './stored-session';
 
 // Separate Supabase client for the Action Planner
 // Uses its own Supabase project to keep planner data isolated
@@ -24,6 +25,32 @@ export function getPlannerSupabase(): SupabaseClient | null {
   }
 
   return plannerInstance;
+}
+
+/**
+ * Sign out ONLY Action Planner's Supabase session and clear ONLY Planner's storage key.
+ * Never touches Mindy's Supabase session or mi_beta_* credentials when Planner uses its own project (#3082).
+ */
+export async function signOutPlanner(): Promise<{ success: boolean; error?: string }> {
+  const supabase = getPlannerSupabase();
+  const plannerKey = plannerSupabaseStorageKey();
+
+  if (!supabase) {
+    clearStoredSupabaseSession(undefined, plannerKey);
+    return { success: false, error: 'Planner Supabase not configured' };
+  }
+
+  try {
+    const { error } = await supabase.auth.signOut();
+    if (error) {
+      return { success: false, error: error.message };
+    }
+    return { success: true };
+  } catch {
+    return { success: false, error: 'An unexpected error occurred' };
+  } finally {
+    clearStoredSupabaseSession(undefined, plannerKey);
+  }
 }
 
 /**
