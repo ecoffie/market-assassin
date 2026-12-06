@@ -36,11 +36,11 @@ On the channel PR the whole HIGH tier is called **HIGH-A**.
 
 **Release Bay is the release controller.** Only the session assigned to that role runs trains or merges.
 
-Eric gives release decisions in Max’s Release Bay chat. GitHub `next:*` labels are the work queue. The assigned builder posts the FLIP on the work PR and hands it to `next:max`. Reviewers post their exact-head verdicts on the work PR. Release Bay uses the standing coordination PR #2688 for release summaries and decisions, with links to the work PRs.
+Eric gives release decisions in Max’s Release Bay chat. GitHub `next:*` labels are the work queue. The assigned builder posts the FLIP on the work PR and hands it to `next:max`. Reviewers post their exact-head verdicts on the work PR. Release Bay uses the standing coordination PR #2688 for merge-batch summaries and daily status, with links to the work PRs.
 
 ### Who approves
 
-[Advisory reviewers and read-only executors](advisory-reviewers.md) may report findings to builders. Counting reviews come from the independently assigned Reviewer A and Reviewer B roles, or from Release Bay where the tier permits one independent review. A session that built or pushed to the PR cannot count as a reviewer for it. If Reviewer B (Codex) acts as a builder, Release Bay assigns AG-2 (Gemini) the second review.
+[Advisory reviewers and read-only executors](advisory-reviewers.md) may report findings to builders. Counting reviews come from the independently assigned Reviewer A and Reviewer B roles, or from Release Bay where the tier permits one independent review. A session that built or pushed to the PR, and any reviewer from a model family that helped build it, cannot count. For HIGH PRs built by Gemini (AG-1, AG-2 or AG-3), Reviewer B (Codex) is the second reviewer. While Claude is unavailable, AG-2 (Gemini) is the second reviewer for Builder Codex, mixed Claude and Codex, and Cursor-built HIGH PRs. Reviewer B never reviews Codex-built PRs.
 
 | Release | Who executes | Eric's part |
 |---|---|---|
@@ -51,7 +51,7 @@ Eric gives release decisions in Max’s Release Bay chat. GitHub `next:*` labels
 **HIGH release, in order.** Release Bay merges only when all of these hold at the exact head:
 1. The independent Reviewer A and Reviewer B assigned by Release Bay have each passed it at that head, and no required change is open.
 2. `verify` is green on that head and the PR is mergeable.
-3. Release Bay has posted `READY TO RELEASE (HIGH-A):` on the channel PR naming the exact SHA, both review links and the CI link. That post is void as soon as the PR gets a new commit.
+3. Release Bay has brought the PR to Eric in the Release Bay chat with its number, exact SHA, both review links and the CI link. A new commit voids the request.
 4. Eric has said, in the Release Bay chat, to merge that PR at that SHA. An approval relayed by an agent does not count, and a new commit voids it.
 
 Then Release Bay re-reads the head and checks, merges SHA-guarded, waits for production to serve the merge commit, runs the read-only production check, and posts the result on the PR. It never runs `vercel --prod`, `promote`, `rollback` or `redeploy`, and never applies a migration; a migration needs Eric's separate approval.
