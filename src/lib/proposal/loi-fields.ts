@@ -26,7 +26,7 @@ export interface LoiFields {
 
   // Submittal requirements (the part that lives in the notice body)
   submissionDeadline?: string;     // raw as written: "June 5, 2026 2:00 PM CDT"
-  submissionMethod?: string;       // "Email: jeremy.hendrick@us.af.mil & stephen.shanks.1@us.af.mil"
+  submissionMethod?: string;       // "Email: contracting.officer@agency.example & contract.specialist@agency.example"
   pageLimit?: string;              // "5-page limit" / "10 pages"
   requestedContent?: string[];     // bullet list of what to include in the response
   requiredAttachments?: string[];  // ["Capability statement", "References"]
