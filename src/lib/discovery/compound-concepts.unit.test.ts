@@ -228,3 +228,17 @@ describe('Codex pre-check on the #2377 refresh: road pin needs a NEARBY work wor
     expect(block).not.toMatch(/'access road',/);
   });
 });
+
+describe('road pin veto: "IT" is an acronym, "network" only in its IT sense (Reviewer B on #2377)', () => {
+  it('the pronoun "it" and a ROAD network never veto real road work', async () => {
+    const { namesRoadBridgeWork } = await import('@/lib/opportunities/market-interpretation');
+    expect(namesRoadBridgeWork('we do road repair, can you find it')).toBe(true);
+    expect(namesRoadBridgeWork('road network maintenance')).toBe(true);
+  });
+  it('IT and IT networks still veto', async () => {
+    const { namesRoadBridgeWork } = await import('@/lib/opportunities/market-interpretation');
+    expect(namesRoadBridgeWork('IT support for highway maintenance offices')).toBe(false);
+    expect(namesRoadBridgeWork('highway network security maintenance')).toBe(false);
+    expect(namesRoadBridgeWork('fiber network repair along the highway')).toBe(false);
+  });
+});

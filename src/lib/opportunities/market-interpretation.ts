@@ -136,7 +136,12 @@ const ROAD_SRC = ROAD_WORK_WORD.source, CIVIL_SRC = CIVIL_WORKS_WORD.source;
 const ROAD_NEAR_CIVIL = new RegExp(`${ROAD_SRC}(?:\\W+\\w+){0,2}?\\W+${CIVIL_SRC}|${CIVIL_SRC}(?:\\W+\\w+){0,2}?\\W+${ROAD_SRC}`, 'i');
 // Words that make "maintenance"/"repair" describe a SYSTEM, not pavement: "highway software maintenance",
 // "bridge monitoring system repair". These keep their own market (IT / equipment), never the road pin.
-const NOT_CIVIL_WORKS = /\b(?:software|systems?|data|analytics|applications?|apps?|IT|cyber\w*|network|sensors?|radios?|it\s+support)\b/i;
+const NOT_CIVIL_WORKS_WORDS = /\b(?:software|systems?|data|analytics|applications?|apps?|cyber\w*|sensors?|radios?|it\s+support)\b/i;
+// "IT" only as the ACRONYM (case-sensitive): the pronoun "it" ("we do road repair, can you find it") must not veto.
+const IT_ACRONYM = /\bIT\b/;
+// "network" only in its IT sense: a ROAD network ("road network maintenance") is civil work and keeps the pin.
+const IT_NETWORK = /\bnetwork\s+(?:security|equipment|infrastructure|monitoring|administration|operations|engineering)\b|\b(?:computer|data|IT|wireless|fiber|telecom\w*)\s+networks?\b/i;
+const NOT_CIVIL_WORKS = { test: (s: string) => NOT_CIVIL_WORKS_WORDS.test(s) || IT_ACRONYM.test(s) || IT_NETWORK.test(s) };
 export function namesRoadBridgeWork(phrase: string): boolean {
   const s = phrase.replace(ROAD_AGENCY_NAME, ' ');
   if (NOT_CIVIL_WORKS.test(s)) return false;
