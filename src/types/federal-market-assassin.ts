@@ -19,7 +19,7 @@ export type GoodsOrServices =
 
 // Core 5 Inputs
 export interface CoreInputs {
-  businessType: BusinessType;
+  businessType?: BusinessType;
   naicsCode: string;
   zipCode?: string;
   veteranStatus?: VeteranStatus;

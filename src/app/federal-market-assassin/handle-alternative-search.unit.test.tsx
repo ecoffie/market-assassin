@@ -1,0 +1,287 @@
+// @vitest-environment jsdom
+/**
+ * Federal Market Assassin — handleAlternativeSearch filter-removal tests.
+ *
+ * Renders the REAL FederalMarketAssassinPage in jsdom (fetch mocked) and clicks
+ * real alternative-search options produced by `generateAlternativeSearchOptions`:
+ *   - "Remove Business Type Filter" (`businessType: null, veteranStatus: null`)
+ *     clears businessType + veteranStatus while preserving NAICS, ZIP, and other inputs.
+ *   - "Expand to All Locations" (`zipCode: null`) clears zipCode while preserving other filters.
+ *   - "Keep NAICS Only" clears businessType, veteranStatus, and zipCode while keeping NAICS.
+ *   - "Keep Business Type Only" clears naicsCode + zipCode while keeping businessType + veteranStatus.
+ *   - "Expand to 541xx Industry" replaces naicsCode with "541" while keeping all other filters.
+ */
+import React, { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AlternativeSearchOption, CoreInputs } from '@/types/federal-market-assassin';
+import { generateAlternativeSearchOptions } from '@/lib/utils/usaspending-helpers';
+
+const INITIAL_INPUTS: CoreInputs = {
+  businessType: 'Women Owned',
+  veteranStatus: 'Veteran Owned',
+  naicsCode: '541512',
+  zipCode: '22030',
+  pscCode: 'D302',
+  goodsOrServices: 'Services',
+  excludeDOD: true,
+};
+
+const mockRouter = { replace: vi.fn(), push: vi.fn() };
+const mockSearchParams = new URLSearchParams();
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => mockRouter,
+  useSearchParams: () => mockSearchParams,
+}));
+
+vi.mock('next/link', () => ({
+  default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
+    <a href={href} {...rest}>{children}</a>
+  ),
+}));
+
+vi.mock('@/lib/briefings/capture-search', () => ({
+  captureMarketAssassinSearch: vi.fn(),
+}));
+
+vi.mock('@/components/federal-market-assassin/forms/CoreInputForm', () => ({
+  default: ({ onSubmit }: { onSubmit: (inputs: CoreInputs) => void }) => (
+    <button data-testid="submit-initial" type="button" onClick={() => onSubmit(INITIAL_INPUTS)}>
+      Submit Initial Search
+    </button>
+  ),
+}));
+
+vi.mock('@/components/federal-market-assassin/tables/AgencySelectionTable', () => ({
+  default: ({
+    alternativeSearches,
+    onAlternativeSearch,
+  }: {
+    alternativeSearches?: AlternativeSearchOption[];
+    onAlternativeSearch?: (alt: AlternativeSearchOption) => void;
+  }) => (
+    <div data-testid="agency-table">
+      {(alternativeSearches || []).map((alt, i) => (
+        <button
+          key={alt.label}
+          data-testid={`alt-${i}`}
+          data-label={alt.label}
+          type="button"
+          onClick={() => onAlternativeSearch?.(alt)}
+        >
+          {alt.label}
+        </button>
+      ))}
+    </div>
+  ),
+}));
+
+vi.mock('@/components/federal-market-assassin/reports/ReportsDisplay', () => ({
+  default: () => <div data-testid="reports-display" />,
+}));
+
+vi.mock('@/components/federal-market-assassin/ui/KittLoader', () => ({
+  default: () => <div data-testid="kitt-loader" />,
+}));
+
+import FederalMarketAssassinPage from './page';
+import { applyAlternativeSearchFilters } from './alternative-search';
+
+(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let host: HTMLDivElement;
+let root: Root;
+let findAgencyPayloads: Array<Record<string, unknown>>;
+
+async function mountAndTriggerNoResults(alternatives: AlternativeSearchOption[]) {
+  host = document.createElement('div');
+  document.body.appendChild(host);
+  root = createRoot(host);
+
+  localStorage.setItem(
+    'marketAssassinAccess',
+    JSON.stringify({
+      hasAccess: true,
+      tier: 'premium',
+      expiresAt: Date.now() + 86_400_000,
+      email: 'test-user@invalid.test',
+    }),
+  );
+
+  findAgencyPayloads = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url === '/api/verify-ma-tier') {
+        return new Response(JSON.stringify({ hasAccess: true, tier: 'premium', email: 'test-user@invalid.test' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url === '/api/usaspending/find-agencies') {
+        const body = JSON.parse(String(init?.body || '{}')) as Record<string, unknown>;
+        findAgencyPayloads.push(body);
+        if (findAgencyPayloads.length === 1) {
+          return new Response(
+            JSON.stringify({ agencies: [], alternativeSearches: alternatives }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        return new Response(
+          JSON.stringify({ agencies: [{ id: 'a1', name: 'GSA' }], alternativeSearches: undefined }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    }),
+  );
+
+  await act(async () => {
+    root.render(<FederalMarketAssassinPage />);
+  });
+  await act(async () => {
+    await Promise.resolve();
+  });
+
+  const submitBtn = host.querySelector('[data-testid="submit-initial"]') as HTMLButtonElement | null;
+  expect(submitBtn).not.toBeNull();
+
+  await act(async () => {
+    submitBtn!.click();
+  });
+  await act(async () => {
+    await Promise.resolve();
+  });
+}
+
+async function clickAlternativeByLabel(labelPrefix: string) {
+  const buttons = Array.from(host.querySelectorAll('button[data-label]')) as HTMLButtonElement[];
+  const btn = buttons.find((b) => (b.getAttribute('data-label') || '').startsWith(labelPrefix));
+  expect(btn, `Expected alternative button starting with "${labelPrefix}"`).toBeTruthy();
+  await act(async () => {
+    btn!.click();
+  });
+  await act(async () => {
+    await Promise.resolve();
+  });
+}
+
+describe('FederalMarketAssassinPage — handleAlternativeSearch removes null filters', () => {
+  const realAlternatives = generateAlternativeSearchOptions({
+    businessType: INITIAL_INPUTS.businessType,
+    veteranStatus: INITIAL_INPUTS.veteranStatus,
+    naicsCode: INITIAL_INPUTS.naicsCode,
+    zipCode: INITIAL_INPUTS.zipCode,
+  });
+
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  afterEach(async () => {
+    await act(async () => {
+      root?.unmount();
+    });
+    host?.remove();
+    vi.unstubAllGlobals();
+    localStorage.clear();
+  });
+
+  it('clicking "Remove Business Type Filter" clears businessType and veteranStatus while keeping NAICS and ZIP', async () => {
+    await mountAndTriggerNoResults(realAlternatives);
+    await clickAlternativeByLabel('Remove Business Type Filter');
+
+    expect(findAgencyPayloads).toHaveLength(2);
+    const retry = findAgencyPayloads[1];
+    expect(retry.businessType).toBeUndefined();
+    expect(retry.veteranStatus).toBeUndefined();
+    expect(retry.naicsCode).toBe('541512');
+    expect(retry.zipCode).toBe('22030');
+    expect(retry.pscCode).toBe('D302');
+    expect(retry.goodsOrServices).toBe('Services');
+    expect(retry.excludeDOD).toBe(true);
+  });
+
+  it('clicking "Expand to All Locations" clears zipCode while keeping NAICS and businessType', async () => {
+    await mountAndTriggerNoResults(realAlternatives);
+    await clickAlternativeByLabel('Expand to All Locations');
+
+    expect(findAgencyPayloads).toHaveLength(2);
+    const retry = findAgencyPayloads[1];
+    expect(retry.zipCode).toBeUndefined();
+    expect(retry.naicsCode).toBe('541512');
+    expect(retry.businessType).toBe('Women Owned');
+    expect(retry.veteranStatus).toBe('Veteran Owned');
+  });
+
+  it('clicking "Keep NAICS Only" clears businessType, veteranStatus, and zipCode while keeping NAICS', async () => {
+    await mountAndTriggerNoResults(realAlternatives);
+    await clickAlternativeByLabel('Keep NAICS Only');
+
+    expect(findAgencyPayloads).toHaveLength(2);
+    const retry = findAgencyPayloads[1];
+    expect(retry.naicsCode).toBe('541512');
+    expect(retry.businessType).toBeUndefined();
+    expect(retry.veteranStatus).toBeUndefined();
+    expect(retry.zipCode).toBeUndefined();
+  });
+
+  it('clicking "Keep Business Type Only" clears naicsCode and zipCode while keeping businessType and veteranStatus', async () => {
+    await mountAndTriggerNoResults(realAlternatives);
+    await clickAlternativeByLabel('Keep Business Type Only');
+
+    expect(findAgencyPayloads).toHaveLength(2);
+    const retry = findAgencyPayloads[1];
+    expect(retry.naicsCode).toBe('');
+    expect(retry.zipCode).toBeUndefined();
+    expect(retry.businessType).toBe('Women Owned');
+    expect(retry.veteranStatus).toBe('Veteran Owned');
+  });
+
+  it('clicking "Expand to 541xx Industry" replaces naicsCode and preserves all other filters', async () => {
+    await mountAndTriggerNoResults(realAlternatives);
+    await clickAlternativeByLabel('Expand to 541xx Industry (');
+
+    expect(findAgencyPayloads).toHaveLength(2);
+    const retry = findAgencyPayloads[1];
+    expect(retry.naicsCode).toBe('541');
+    expect(retry.zipCode).toBe('22030');
+    expect(retry.businessType).toBe('Women Owned');
+    expect(retry.veteranStatus).toBe('Veteran Owned');
+  });
+
+  it('clicking "Remove All Filters" clears naicsCode, zipCode, businessType, and veteranStatus', async () => {
+    await mountAndTriggerNoResults(realAlternatives);
+    await clickAlternativeByLabel('Remove All Filters');
+
+    expect(findAgencyPayloads).toHaveLength(2);
+    const retry = findAgencyPayloads[1];
+    expect(retry.naicsCode).toBe('');
+    expect(retry.zipCode).toBeUndefined();
+    expect(retry.businessType).toBeUndefined();
+    expect(retry.veteranStatus).toBeUndefined();
+    expect(retry.pscCode).toBe('D302');
+  });
+});
+
+describe('applyAlternativeSearchFilters — pure edge cases', () => {
+  it('omitted (undefined) keys keep original values while explicit null clears only that filter', () => {
+    const original: CoreInputs = { ...INITIAL_INPUTS };
+    const result = applyAlternativeSearchFilters(original, {
+      label: 'Clear businessType only',
+      description: 'Clears only businessType',
+      filters: { businessType: null },
+    });
+
+    expect(result.businessType).toBeUndefined();
+    expect('businessType' in result).toBe(false);
+    expect(result.veteranStatus).toBe('Veteran Owned');
+    expect(result.naicsCode).toBe('541512');
+    expect(result.zipCode).toBe('22030');
+    expect(result.pscCode).toBe('D302');
+    // Original object is never mutated
+    expect(original.businessType).toBe('Women Owned');
+  });
+});

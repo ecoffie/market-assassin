@@ -48,6 +48,7 @@ import KittLoader from '@/components/federal-market-assassin/ui/KittLoader';
 import { MarketAssassinTier } from '@/lib/access-codes';
 import { captureMarketAssassinSearch } from '@/lib/briefings/capture-search';
 import { getMIApiHeaders } from '@/components/app/authHeaders';
+import { applyAlternativeSearchFilters } from './alternative-search';
 
 export default function FederalMarketAssassinPage() {
   return (
@@ -238,19 +239,9 @@ function FederalMarketAssassinContent() {
     setAlternativeSearches(undefined);
 
     try {
-      // Merge alternative filters with original inputs
-      // Handle null filters by removing them (using original values)
-      const searchInputs: CoreInputs = {
-        ...coreInputs,
-        naicsCode: alternative.filters.naicsCode ?? coreInputs.naicsCode,
-        zipCode: alternative.filters.zipCode ?? coreInputs.zipCode,
-        businessType: alternative.filters.businessType !== null && alternative.filters.businessType !== undefined
-          ? (alternative.filters.businessType as CoreInputs['businessType'])
-          : coreInputs.businessType,
-        veteranStatus: alternative.filters.veteranStatus !== null && alternative.filters.veteranStatus !== undefined
-          ? (alternative.filters.veteranStatus as CoreInputs['veteranStatus'])
-          : coreInputs.veteranStatus,
-      };
+      // Apply alternative search overrides: explicit `null` clears that filter while
+      // omitted (`undefined`) keys keep the original CoreInputs value.
+      const searchInputs = applyAlternativeSearchFilters(coreInputs, alternative);
 
       const response = await fetch('/api/usaspending/find-agencies', {
         method: 'POST',
