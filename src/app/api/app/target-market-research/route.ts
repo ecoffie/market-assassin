@@ -118,6 +118,7 @@ function verifiedSetAsideForAgency(
   setAsideByKey: Record<string, number>,
   entryByKey: Map<string, CategoryRowIdentity>,
   ambiguousKeys: Set<string>,
+  tierEntryByKey: Map<string, CategoryRowIdentity>,
   subAgency?: string,
   parentAgency?: string,
   name?: string,
@@ -131,7 +132,16 @@ function verifiedSetAsideForAgency(
   for (const k of keys) {
     if (ambiguousKeys.has(k)) continue;
     if (!Object.prototype.hasOwnProperty.call(setAsideByKey, k)) continue;
-    if (!tierEntryMatchesRow(entryByKey.get(k), parentAgency)) continue;
+    const setAsideEntry = entryByKey.get(k);
+    if (!tierEntryMatchesRow(setAsideEntry, parentAgency)) continue;
+    // When the total category pass also identified THIS buyer (matching parent), compare
+    // category codes via categoryEntriesMatch so a same-named buyer under the same parent
+    // with a different code cannot supply $0 or spend.
+    const rosterEntry = tierEntryByKey.get(`awarding_subagency|${k}`)
+      ?? (isDeptRow ? tierEntryByKey.get(`awarding_agency|${k}`) : undefined);
+    if (rosterEntry && tierEntryMatchesRow(rosterEntry, parentAgency) && !categoryEntriesMatch(rosterEntry, setAsideEntry)) {
+      continue;
+    }
     const v = setAsideByKey[k];
     best = best === undefined ? v : Math.max(best, v);
   }
@@ -995,10 +1005,11 @@ export async function POST(request: NextRequest) {
             const allDeptRowsValid = catResults.every(
               (r) => Boolean(r && typeof r === 'object' && typeof r.amount === 'number' && Number.isFinite(r.amount)),
             );
-            authoritativeMarketTotal = catResults.reduce(
-              (s, r) => s + (r && typeof r === 'object' && typeof r.amount === 'number' && Number.isFinite(r.amount) ? r.amount : 0),
-              0,
-            );
+            // Discard malformed department aggregates entirely so a partial subtotal is never
+            // promoted as an unqualified Relevant Spending headline.
+            authoritativeMarketTotal = allDeptRowsValid
+              ? catResults.reduce((s, r) => s + r.amount, 0)
+              : 0;
             authoritativeTotalObtained = allDeptRowsValid && authoritativeMarketTotal > 0;
           }
         }
@@ -1469,6 +1480,7 @@ export async function POST(request: NextRequest) {
         setAsideCatByKey,
         setAsideEntryByKey,
         setAsideAmbiguousKeys,
+        tierEntryByKey,
         a.subAgency,
         a.parentAgency,
         a.name,

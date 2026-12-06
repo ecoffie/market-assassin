@@ -65,6 +65,8 @@ export interface TriageAgencyCard {
   sampledTotalSpending?: number | null;
   /** How totalSpending was measured (only 'agency_category' is a complete total). */
   totalSpendingBasis?: 'office_sampled' | 'agency_category' | 'agency_sampled' | null;
+  /** Server-derived scope label (e.g. "NAICS 541512" or "this keyword search"). */
+  spend_scope_label?: string | null;
 }
 
 interface StartTrackingModalProps {
@@ -199,11 +201,19 @@ export default function StartTrackingModal({
   }, [open, submit, onClose]);
 
   const moneyDisplay = useMemo(() => {
-    if (!current) return { total: '—', setAside: '—' };
+    if (!current) return { total: '—', totalLabel: 'Not established in this market', setAside: '—' };
+    const totalAmount = displayTotalSpending(current);
+    const scope = current.spend_scope_label || 'this market';
+    const totalLabel = totalAmount == null
+      ? `Not established in ${scope}`
+      : current.totalSpendingBasis === 'agency_category'
+        ? `All contracts in ${scope}`
+        : `Sampled from awards in ${scope}`;
     return {
       // A rollup shows its tier-specific amount (what Track saves); rejected tier checks show only
       // the row's own sample or "—" (unknown), never the rejected merged category total.
-      total: formatMoney(displayTotalSpending(current)),
+      total: formatMoney(totalAmount),
+      totalLabel,
       setAside: formatMoney(current.setAsideSpending),
     };
   }, [current]);
@@ -302,7 +312,7 @@ export default function StartTrackingModal({
                 <div className="rounded-lg border border-surface bg-ground-deep/50 p-3">
                   <div className="text-[10px] uppercase tracking-wider text-faint">Total Spend</div>
                   <div data-testid="triage-total-spend" className="mt-1 text-xl font-bold text-ink">{moneyDisplay.total}</div>
-                  <div className="mt-0.5 text-[10px] text-faint">All contracts in your NAICS</div>
+                  <div data-testid="triage-total-spend-label" className="mt-0.5 text-[10px] text-faint">{moneyDisplay.totalLabel}</div>
                 </div>
                 <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3">
                   <div className="text-[10px] uppercase tracking-wider text-emerald-300">Set-Aside Spend</div>
