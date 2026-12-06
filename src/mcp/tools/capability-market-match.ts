@@ -558,6 +558,9 @@ async function capabilityMarketMatchInner(
     }
   }
 
+  if (competitorsValue?._meta?.degraded && !sectionsFailed.includes('competitors')) {
+    sectionsFailed.push('competitors');
+  }
   const rawCompetitorRows = competitorsValue?.contractors ?? [];
   const competitorRows = filterCompetitorsFabricatedRelevance(rawCompetitorRows, lead);
   const competitorDerivation = describeCompetitorDerivation({
