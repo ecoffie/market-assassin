@@ -50,6 +50,11 @@ describe('Q10: generateAlternativeSearchOptions does not treat "Not Applicable" 
       businessType: 'Not Applicable',
       veteranStatus: 'Not Applicable',
     })).toEqual([]);
+    // Non-string runtime inputs (e.g. unvalidated JSON boolean) never throw.
+    expect(generateAlternativeSearchOptions({
+      veteranStatus: false as unknown as string,
+      businessType: null as unknown as string,
+    })).toEqual([]);
   });
 
   it('a real set-aside filter (Small Business or SDVOSB) STILL generates the business-type alternatives', () => {

@@ -779,8 +779,9 @@ const NON_FILTER_VALUES = new Set(['not applicable', 'n/a', 'none']);
  * "N/A", "None") and blank strings are treated as unset (`undefined`) rather than
  * an active set-aside or veteran filter.
  */
-export function normalizeActiveFilter(value?: string | null): string | undefined {
-  const trimmed = (value ?? '').trim();
+export function normalizeActiveFilter(value?: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
   if (!trimmed || NON_FILTER_VALUES.has(trimmed.toLowerCase())) return undefined;
   return trimmed;
 }
@@ -797,8 +798,8 @@ export function generateAlternativeSearchOptions(inputs: {
   goodsOrServices?: string;
 }): AlternativeSearchOption[] {
   const alternatives: AlternativeSearchOption[] = [];
-  const naicsCode = (inputs.naicsCode ?? '').trim() || undefined;
-  const zipCode = (inputs.zipCode ?? '').trim() || undefined;
+  const naicsCode = typeof inputs.naicsCode === 'string' ? (inputs.naicsCode.trim() || undefined) : undefined;
+  const zipCode = typeof inputs.zipCode === 'string' ? (inputs.zipCode.trim() || undefined) : undefined;
   const businessType = normalizeActiveFilter(inputs.businessType);
   const veteranStatus = normalizeActiveFilter(inputs.veteranStatus);
   const hasSetAsideFilter = Boolean(businessType || veteranStatus);
@@ -945,11 +946,13 @@ export async function estimateAlternativeSearchResults(
 
     // Add set-aside filter if provided
     const setAsideTypeCodes: string[] = [];
-    if (filters.businessType && setAsideMap[filters.businessType]) {
-      setAsideTypeCodes.push(...setAsideMap[filters.businessType]);
+    const normalizedBusinessType = normalizeActiveFilter(filters.businessType);
+    const normalizedVeteranStatus = normalizeActiveFilter(filters.veteranStatus);
+    if (normalizedBusinessType && setAsideMap[normalizedBusinessType]) {
+      setAsideTypeCodes.push(...setAsideMap[normalizedBusinessType]);
     }
-    if (filters.veteranStatus && veteranMap[filters.veteranStatus]) {
-      setAsideTypeCodes.push(...veteranMap[filters.veteranStatus]);
+    if (normalizedVeteranStatus && veteranMap[normalizedVeteranStatus]) {
+      setAsideTypeCodes.push(...veteranMap[normalizedVeteranStatus]);
     }
     if (setAsideTypeCodes.length > 0) {
       apiFilters.set_aside_type_codes = setAsideTypeCodes;
