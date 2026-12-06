@@ -165,13 +165,29 @@ describe('near-term contracts are counted, not listed first (reported: renewals 
   it('with no months_min the list starts 3 months out and the near-term count is reported', async () => {
     queryMock.mockImplementation(async (o: { monthsWindow?: number; minMonthsWindow?: number }) =>
       o.monthsWindow === 3
-        ? { contracts: [], total: 41, count: 0, duplicates_collapsed: 0, degraded: false, window: WINDOW }
+        ? { contracts: [], total: 41, count: 41, duplicates_collapsed: 0, degraded: false, window: WINDOW }
         : { contracts: [standalone('A')], total: 1, count: 1, duplicates_collapsed: 0, degraded: false, window: WINDOW });
     const r = await expiringContracts({ naics: '561110' }, noLookup);
     const listCall = queryMock.mock.calls.find((c) => c[0].monthsWindow !== 3)![0];
     expect(listCall.minMonthsWindow).toBe(3);
-    expect(r._meta.near_term).toMatchObject({ months: 3, excluded_count: 41, include_with: 'months_min=0' });
+    expect(r._meta.near_term).toMatchObject({ months: 3, excluded_count: 41, excluded_count_basis: 'records', include_with: 'months_min=0' });
     expect(r._meta.applied_filters.months_min).toBe(3);
+  });
+  it('a near-term count Supabase did not return is unknown (null), never the page length or 0', async () => {
+    queryMock.mockImplementation(async (o: { monthsWindow?: number }) =>
+      o.monthsWindow === 3
+        ? { contracts: [], total: 0, count: null, duplicates_collapsed: 0, degraded: false, window: WINDOW }
+        : { contracts: [standalone('A')], total: 1, count: 1, duplicates_collapsed: 0, degraded: false, window: WINDOW });
+    const r = await expiringContracts({ naics: '561110' }, noLookup);
+    expect(r._meta.near_term?.excluded_count).toBeNull();
+  });
+  it('under a competition intent (max_offers) the near-term count is null: the count cannot apply that filter', async () => {
+    queryMock.mockImplementation(async (o: { monthsWindow?: number }) =>
+      o.monthsWindow === 3
+        ? { contracts: [], total: 41, count: 41, duplicates_collapsed: 0, degraded: false, window: WINDOW }
+        : { contracts: [standalone('A')], total: 1, count: 1, duplicates_collapsed: 0, degraded: false, window: WINDOW });
+    const r = await expiringContracts({ naics: '561110', max_offers: 2 }, { ...noLookup, competition: { lookup: async () => null } });
+    expect(r._meta.near_term?.excluded_count).toBeNull();
   });
   it('a failed near-term count is unknown (null), never 0', async () => {
     queryMock.mockImplementation(async (o: { monthsWindow?: number }) =>

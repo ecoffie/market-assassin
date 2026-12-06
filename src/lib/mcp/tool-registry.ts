@@ -881,7 +881,7 @@ const EXPIRING_CONTRACTS_TOOL_DEF = {
         agency: { type: 'string', description: 'Agency name, case-insensitive partial.' },
         state: { type: 'string', description: 'Place-of-performance state: 2-letter code or name; several comma-separated (OR). Example: "TN,MS,AR".' },
         months_window: { type: 'number', description: 'Expiration window in months (default 18, max 60).' },
-        months_min: { type: 'number', description: 'Skip contracts ending sooner than this many months (capture window). Example: months_min=6 with months_window=18. Omit to include the soonest expirations.' },
+        months_min: { type: 'number', description: 'Skip contracts ending sooner than this many months (capture window). Example: months_min=6 with months_window=18. Omit to start 3 months out (nearer ones are counted, not listed); months_min=0 includes the soonest expirations.' },
         min_value: { type: 'number', description: 'Minimum obligated dollars.' },
         max_value: { type: 'number', description: 'Maximum obligated dollars.' },
         likelihood: { type: 'string', enum: ['high', 'medium', 'low'], description: 'Recompete-likelihood filter.' },

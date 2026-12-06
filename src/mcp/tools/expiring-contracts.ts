@@ -317,9 +317,11 @@ export interface ExpiringContractsToolResult {
     page?: { offset: number; limit: number; returned: number; total: number; has_more: boolean; next_offset: number | null };
     /**
      * Present when contracts ending within `months` were left out by default (no months_min given).
-     * excluded_count is an exact count with the same filters; null when that count failed (unknown, not 0).
+     * excluded_count counts matching RECORDS ending within `months` under the same filters (raw rows: duplicate rows
+     * of one award are not collapsed, see excluded_count_basis). null = unknown: the count failed or was not returned,
+     * or a competition intent (max_offers / competition) applies, which the count cannot apply. Never a guessed 0.
      */
-    near_term?: { months: number; excluded_count: number | null; include_with: 'months_min=0'; reason: string };
+    near_term?: { months: number; excluded_count: number | null; excluded_count_basis: 'records'; include_with: 'months_min=0'; reason: string };
     result_state?: 'filter_not_applied';
     /**
      * Competition lookup coverage (only when the caller asked for it). checked = rows looked up; not_checked = rows
@@ -586,7 +588,10 @@ export async function expiringContracts(
       ...(nearTerm ? {
         near_term: {
           months: NEAR_TERM_DEFAULT_MONTHS,
-          excluded_count: nearTerm.degraded ? null : nearTerm.total,
+          // The RAW count (null when Supabase returned none: never the page length), and null under a competition intent
+          // the count query cannot apply (it would count awards the intent excludes).
+          excluded_count: nearTerm.degraded || hasIntent || typeof nearTerm.count !== 'number' ? null : nearTerm.count,
+          excluded_count_basis: 'records' as const,
           include_with: 'months_min=0' as const,
           reason: `contracts ending within ${NEAR_TERM_DEFAULT_MONTHS} months are too late to pursue as a recompete and are not listed by default`,
         },
@@ -604,6 +609,9 @@ export async function expiringContracts(
         ? 'Recompete lookup errored — retry; do not state there are no expiring contracts.'
         : grounded
         ? `${standalone.length} standalone contract(s) expiring in-window${top ? ` (soonest: ${top.incumbent_name ?? 'incumbent n/a'} @ ${top.awarding_agency ?? 'agency n/a'} ends ${top.period_of_performance_current_end ?? '?'})` : ''}; ${vehicles.length} vehicle(s) with orders flowing under them.`
+        : nearTerm && nearTerm.count !== 0
+        // Everything that matched may end within the near-term window, which is left out by default: say so.
+        ? `None listed: contracts ending within ${NEAR_TERM_DEFAULT_MONTHS} months are left out by default (see _meta.near_term). Pass months_min=0 to include them, or drop filters.`
         : 'No expiring contracts matched. Widen months_window or drop filters.',
       how_to_use: grounded
         ? 'contracts[] are standalone awards: incumbent_name = who to unseat; period_of_performance_current_end = the current period end (the clock); period_of_performance_potential_end = the end if every option is exercised — a base period ending soon with options running later is not the contract\'s end; total_obligation = dollars obligated to date; potential_total_value = the award ceiling ONLY when a source reported one (ceiling_basis=source_reported) — null with ceiling_basis=not_established means the ceiling is unknown here, never that it equals the obligation; get_award_detail returns the award record\'s ceiling. '
