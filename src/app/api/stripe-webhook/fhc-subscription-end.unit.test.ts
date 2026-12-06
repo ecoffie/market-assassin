@@ -24,6 +24,7 @@ const h = vi.hoisted(() => ({
   customerEmail: 'Member@Example.com',
   osproKv: null as unknown,
   kvGetFails: false,
+  profileFails: false,
 }));
 
 vi.mock('@vercel/kv', () => ({ kv: { del: vi.fn(async (k: string) => { if (h.kvFails) throw new Error('kv down'); h.kvDeleted.push(k); return 1; }), get: vi.fn(async (k: string) => { if (h.kvGetFails) throw new Error('kv down'); return k.startsWith('ospro:') ? h.osproKv : null; }), set: vi.fn(async () => 'OK') } }));
@@ -79,7 +80,8 @@ vi.mock('@supabase/supabase-js', () => ({
         update: (u: Record<string, unknown>) => {
           if (table === 'user_profiles') h.profileUpdates.push(u);
           if (table === 'user_notification_settings') h.settingsUpdates.push(u);
-          return { eq: async () => ({ error: null }) };
+          const failed = table === 'user_profiles' && h.profileFails;
+          return { eq: async () => ({ error: failed ? { message: 'db down' } : null }) };
         },
       });
       return q;
@@ -104,7 +106,7 @@ beforeEach(() => {
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'k';
   h.kvDeleted = []; h.profileUpdates = []; h.audits = []; h.purchases = []; h.otherSubs = [];
   h.settingsUpdates = []; h.opsAlerts = []; h.listFails = false; h.kvFails = false;
-  h.customers = [{ id: 'cus_1', email: 'Member@Example.com' }]; h.subsByCustomer = {}; h.proRevoked = []; h.customerEmail = 'Member@Example.com'; h.osproKv = null; h.kvGetFails = false;
+  h.customers = [{ id: 'cus_1', email: 'Member@Example.com' }]; h.subsByCustomer = {}; h.proRevoked = []; h.customerEmail = 'Member@Example.com'; h.osproKv = null; h.kvGetFails = false; h.profileFails = false;
 });
 
 describe('FHC subscription end (Stripe webhook)', () => {
@@ -355,5 +357,68 @@ describe('Alert Pro cancellation gaps (replaces #1675/#1676)', () => {
     const r = await post(event('evt_g11', 'customer.subscription.updated', 'past_due', alertProItem, 'sub_ap'));
     expect(await r.json()).toMatchObject({ action: 'subscription_not_ended' });
     expect(h.kvDeleted).toEqual([]);
+  });
+});
+
+describe('a failed profile-flag write during revocation makes Stripe retry (review follow-up on #2981)', () => {
+  it('Alert Pro: a failed access_hunter_pro write returns 500 (it returned 200), and the retry of the same event is processed', async () => {
+    h.profileFails = true;
+    const r1 = await post(event('evt_pf1', 'customer.subscription.deleted', 'canceled', alertProItem, 'sub_ap'));
+    expect(r1.status).toBe(500);
+    expect(await r1.json()).toMatchObject({ action: 'revocation_incomplete', profileFailed: true, kvFailed: false });
+    expect(h.audits[0]).toMatchObject({ wroteProfile: false });
+    h.profileFails = false;
+    const r2 = await post(event('evt_pf1', 'customer.subscription.deleted', 'canceled', alertProItem, 'sub_ap'));
+    expect(r2.status).toBe(200);
+    expect(await r2.json()).toMatchObject({ action: 'alert_pro_revoked', revokedHunterPro: true });
+  });
+
+  it('Alert Pro: when Hunter Pro is kept no profile write happens, so nothing can fail it', async () => {
+    h.profileFails = true;
+    h.purchases = [{ product_id: 'opportunity-hunter-pro', product_name: 'Opportunity Hunter Pro', tier: 'hunter_pro', status: 'completed' }];
+    const r = await post(event('evt_pf2', 'customer.subscription.deleted', 'canceled', alertProItem, 'sub_ap'));
+    expect(r.status).toBe(200);
+    expect(h.profileUpdates).toEqual([]);
+  });
+
+  it('FHC: a failed profile-flag write returns 500 (it returned 200), and the retry is processed', async () => {
+    h.profileFails = true;
+    const r1 = await post(event('evt_pf3', 'customer.subscription.deleted', 'canceled'));
+    expect(r1.status).toBe(500);
+    expect(await r1.json()).toMatchObject({ action: 'revocation_incomplete', profileFailed: true, kvFailed: false });
+    h.profileFails = false;
+    const r2 = await post(event('evt_pf3', 'customer.subscription.deleted', 'canceled'));
+    expect(r2.status).toBe(200);
+    expect(await r2.json()).toMatchObject({ action: 'revoked' });
+  });
+});
+
+describe('a revocation still failing after an hour of Stripe retries alerts ops (Reviewer B follow-up on #2988)', () => {
+  const aged = (e: ReturnType<typeof event>, secondsAgo: number) => ({ ...e, created: Math.floor(Date.now() / 1000) - secondsAgo });
+  const revAlerts = () => h.opsAlerts.filter((a) => a.alertKey === 'stripe_revocation_incomplete');
+
+  it('Alert Pro: a profile write still failing on a 2h-old event sends one gated ops alert and still returns 500', async () => {
+    h.profileFails = true;
+    const r = await post(aged(event('evt_ra1', 'customer.subscription.deleted', 'canceled', alertProItem, 'sub_ap'), 7200));
+    expect(r.status).toBe(500);
+    expect(revAlerts()).toHaveLength(1);
+    expect(revAlerts()[0]).toMatchObject({ dedupe: { key: 'stripe_revocation_incomplete:sub_ap' } });
+    expect(String(revAlerts()[0].html)).toContain('profile write failed');
+  });
+
+  it('FHC: a KV delete still failing on a 2h-old event sends one gated ops alert', async () => {
+    h.kvFails = true;
+    const r = await post(aged(event('evt_ra2', 'customer.subscription.deleted', 'canceled'), 7200));
+    expect(r.status).toBe(500);
+    expect(revAlerts()).toHaveLength(1);
+    expect(revAlerts()[0]).toMatchObject({ dedupe: { key: 'stripe_revocation_incomplete:sub_fhc' } });
+    expect(String(revAlerts()[0].html)).toContain('kv write failed');
+  });
+
+  it('a first-attempt failure (fresh event) does not alert: Stripe retries first', async () => {
+    h.profileFails = true;
+    const r = await post(aged(event('evt_ra3', 'customer.subscription.deleted', 'canceled'), 5));
+    expect(r.status).toBe(500);
+    expect(revAlerts()).toHaveLength(0);
   });
 });

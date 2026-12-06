@@ -44,6 +44,8 @@ const ROUTES: Array<[string, string]> = [
   ['src/app/api/cron/pursuit-changes/route.ts', 'pursuit-changes'],
   ['src/app/api/cron/refresh-bq-rollups/route.ts', 'refresh-bq-rollups'],
   ['src/app/api/cron/sow-catalog/route.ts', 'sow-catalog'],
+  // 2026-12-05: cron_job_runs.http_status stayed null for every fire (03:40/03:50/04:00) — a long job that never self-reported.
+  ['src/app/api/cron/ask-mindy-regression/route.ts', 'ask-mindy-regression'],
 ];
 
 describe('every newly wired long route reports its own outcome', () => {

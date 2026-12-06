@@ -18,6 +18,7 @@ import FirstQuestions from './FirstQuestions';
 import CopyAddressButton from './CopyAddressButton';
 import {
   ANY_ASSISTANT_LINE,
+  BEFORE_YOU_START,
   OTHER_ASSISTANTS,
   CLAUDE_COMPUTER_NOTE,
   CLAUDE_FIRST_ASK,
@@ -146,6 +147,12 @@ export default function McpSetupPage() {
           </p>
           <p className="mt-2 text-[14px] leading-relaxed text-(--mp-muted)">
             {ANY_ASSISTANT_LINE} <a href="#other" className="text-(--mp-navy) underline underline-offset-2">Other assistants</a>
+          </p>
+        </div>
+
+        <div data-testid="setup-before-you-start" className="mt-6 rounded-none border border-(--mp-line) bg-(--mp-surface) px-4 py-3">
+          <p className="text-[14px] leading-relaxed text-(--mp-body)">
+            <span className="font-semibold text-(--mp-ink)">{BEFORE_YOU_START.heading}:</span> {emphasize(BEFORE_YOU_START.body)}
           </p>
         </div>
 
