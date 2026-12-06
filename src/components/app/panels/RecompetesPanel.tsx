@@ -297,7 +297,11 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
   const [includeNearTerm, setIncludeNearTerm] = useState(false);
   const [nearTermExcluded, setNearTermExcluded] = useState<number | null | undefined>(undefined);
   const [nearTermMonths, setNearTermMonths] = useState(3);
-  const [activeAsk, setActiveAsk] = useState<{ state: string; eligibleFor: string[] } | undefined>(undefined);
+  const [lastSubmitted, setLastSubmitted] = useState<{
+    naics: string; months: string; competition: string;
+    defaults: SavedProfileDefaults | null;
+    ask?: { state: string; eligibleFor: string[] };
+  } | null>(null);
   const [summary, setSummary] = useState<ContractSummary | null>(null);
   const [profileDefaults, setProfileDefaults] = useState<SavedProfileDefaults | null>(null);
   const [usingProfileDefaults, setUsingProfileDefaults] = useState(false);
@@ -468,6 +472,7 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
   ): Promise<TabAskCount> => {
     setSearching(true);
     setError(null);
+    setLastSubmitted({ naics, months, competition, defaults: defaults ?? null, ask });
 
     try {
       const params = new URLSearchParams();
@@ -662,7 +667,6 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
   const handleSearch = () => {
     if (awardType === 'task') { fetchIdv(naicsFilter); return; }
     setUsingProfileDefaults(false);
-    setActiveAsk(undefined);
     searchContracts(naicsFilter, monthsFilter, competitionFilter, null);
   };
 
@@ -670,7 +674,6 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
     const profileNaics = profileDefaults?.naicsCodes.join(', ') || '';
     setNaicsFilter(profileNaics);
     setUsingProfileDefaults(true);
-    setActiveAsk(undefined);
     searchContracts(profileNaics, monthsFilter, competitionFilter, profileDefaults);
   };
 
@@ -679,19 +682,25 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
     setMonthsFilter('all');
     setCompetitionFilter('');
     setUsingProfileDefaults(false);
-    setActiveAsk(undefined);
     searchContracts('', 'all', '', null);
   };
 
   const toggleNearTerm = () => {
     const next = !includeNearTerm;
     setIncludeNearTerm(next);
+    const target = lastSubmitted ?? {
+      naics: naicsFilter,
+      months: monthsFilter,
+      competition: competitionFilter,
+      defaults: usingProfileDefaults ? profileDefaults : null,
+      ask: undefined,
+    };
     searchContracts(
-      naicsFilter,
-      monthsFilter,
-      competitionFilter,
-      usingProfileDefaults ? profileDefaults : null,
-      activeAsk,
+      target.naics,
+      target.months,
+      target.competition,
+      target.defaults,
+      target.ask,
       next,
     );
   };
@@ -705,6 +714,7 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
     awardType: 'definitive' | 'task'; contracts: ExpiringContract[]; summary: ContractSummary | null;
     matchTotal: number | null; matchCapped: boolean; degraded: { servedAt: string | null } | null; error: string | null;
     includeNearTerm: boolean; nearTermExcluded: number | null | undefined; nearTermMonths: number;
+    lastSubmitted: typeof lastSubmitted;
   }>(null);
 
   const handleTabAsk = async (p: RecompetesAskParams): Promise<TabAskCount> => {
@@ -712,7 +722,7 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
       setAskSnapshot({
         naics: naicsFilter, usingProfile: usingProfileDefaults, myStatesOnly, eligibleOnly, awardType,
         contracts, summary, matchTotal, matchCapped, degraded, error,
-        includeNearTerm, nearTermExcluded, nearTermMonths,
+        includeNearTerm, nearTermExcluded, nearTermMonths, lastSubmitted,
       });
     }
     // The answer is an expiring-contracts list, shown unnarrowed by the profile-only toggles (the
@@ -723,7 +733,6 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
     setEligibleOnly(false);
     setUsingProfileDefaults(false);
     setNaicsFilter(p.naics);
-    setActiveAsk(ask);
     return searchContracts(p.naics, monthsFilter, competitionFilter, null, ask);
   };
 
@@ -743,7 +752,7 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
     setIncludeNearTerm(askSnapshot.includeNearTerm);
     setNearTermExcluded(askSnapshot.nearTermExcluded);
     setNearTermMonths(askSnapshot.nearTermMonths);
-    setActiveAsk(undefined);
+    setLastSubmitted(askSnapshot.lastSubmitted);
     setAskSnapshot(null);
   };
 
@@ -1209,7 +1218,15 @@ export default function RecompetesPanel({ email, tier }: RecompetesPanelProps) {
           <span>
             {nearTermExcluded === null
               ? `Ending within ${nearTermMonths} months: count unavailable`
-              : `${nearTermExcluded.toLocaleString()} ending within ${nearTermMonths} months${myStatesOnly ? ' (all states)' : ''}`}
+              : `${nearTermExcluded.toLocaleString()} ending within ${nearTermMonths} months${
+                  myStatesOnly && (usingProfileDefaults && (profileDefaults?.agencies.length ?? 0) > 0)
+                    ? ' (records, all states & agencies)'
+                    : myStatesOnly
+                    ? ' (records, all states)'
+                    : usingProfileDefaults && (profileDefaults?.agencies.length ?? 0) > 0
+                    ? ' (records, all agencies)'
+                    : ''
+                }`}
             {' · '}
             <button
               type="button"
