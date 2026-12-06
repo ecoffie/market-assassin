@@ -96,6 +96,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       success: true,
       claimed: r.claimed,
+      alreadyOnAccount: r.alreadyOnAccount,
       alertsEnabled: r.alertsOn > 0,
       alertsOn: r.alertsOn,
       notEmailable: r.notEmailable,
@@ -200,17 +201,23 @@ export async function POST(request: NextRequest) {
 
 export async function GET(request: NextRequest) {
   const email = request.nextUrl.searchParams.get('email');
-  const anonId = request.nextUrl.searchParams.get('anonId');
+  // The anon id is this browser's ownership proof: prefer the x-mindy-anon-id HEADER so it never lands in
+  // a URL (access logs, history, Referer). ?anonId= stays only for older callers.
+  const anonId = request.headers.get('x-mindy-anon-id') || request.nextUrl.searchParams.get('anonId');
   const { owner, refusal } = resolveOwner(request, email, anonId);
   if (refusal) return refusal;
   if (!owner) {
     return NextResponse.json({ success: false, error: 'a verified email or a well-formed anonId is required' }, { status: 400 });
   }
 
-  const { data, error } = await db()
+  // `id` narrows to ONE watch, still scoped to the owner — a watch id never reaches another owner's row.
+  const one = request.nextUrl.searchParams.get('id');
+  let q = db()
     .from('saved_searches')
     .select('id,name,mode,filters,bbox,alerts_enabled,created_at')
-    .eq('user_email', owner)
+    .eq('user_email', owner);
+  if (one) q = q.eq('id', one);
+  const { data, error } = await q
     .order('created_at', { ascending: false })
     .limit(50);
   if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 });

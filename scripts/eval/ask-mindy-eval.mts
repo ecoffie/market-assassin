@@ -14,7 +14,7 @@
  */
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { askChat, type ChatTurn } from '../../src/lib/chat/eval/chat-client';
 import { grade, type Scenario } from '../../src/lib/chat/eval/grade';
@@ -23,6 +23,13 @@ import { loadBenchmarkPrompts, gradeRow, judgeRow, evidenceText } from '../../sr
 import { JUDGE_MODEL_DEFAULT } from '../../src/lib/chat/eval/benchmark-judge';
 import { STAGING_CONFIG_HEADER, STAGING_MODEL_CONFIGS } from '../../src/lib/chat/staging-model-config';
 import { turnUsage, r10Score, summarize, applyPassRule, comparisonMarkdown, judgeFamilyConflict, type EvalItem, type SuiteName } from '../../src/lib/chat/eval/eval-run';
+import { execSync } from 'node:child_process';
+import { buildRunFingerprint, canonicalJson, safeHost } from '../../src/lib/evals/fingerprint';
+import { historyRow, appendHistory, historyPath, isUnmeasuredUsage } from '../../src/lib/evals/history';
+import { requestedModels } from '../../src/lib/evals/suites/ask-mindy';
+import { RESEARCH_SYSTEM_STATIC } from '../../src/lib/ask-mindy/research-mode';
+import { TIER0_TOOL_DEFS } from '../../src/lib/chat/tier0-tools';
+import { listMcpTools } from '../../src/lib/mcp/tool-registry';
 
 const arg = (k: string, d?: string) => { const i = process.argv.indexOf(`--${k}`); return i >= 0 && process.argv[i + 1] && !process.argv[i + 1].startsWith('--') ? process.argv[i + 1] : d; };
 const flag = (k: string) => process.argv.includes(`--${k}`);
@@ -33,6 +40,9 @@ const token = arg('token', process.env.MI_AUTH_TOKEN);
 const bypass = arg('bypass', process.env.VERCEL_PROTECTION_BYPASS);
 const configs = (arg('configs', 'current,terra-low,luna-low,luna-medium') ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 const suites = (arg('suites', 'r10,competition') ?? '').split(',').map((s) => s.trim()).filter(Boolean) as SuiteName[];
+// Only known suite names (an unknown --suites value never reaches a manifest or the public history).
+// The bad value is never echoed (it may be a pasted credential headed for CI logs).
+for (const s of suites) if (!['r10', 'competition', 'benchmark'].includes(s)) { console.error('unknown --suites value (known: r10, competition, benchmark)'); process.exit(2); }
 const only = arg('only') ? new Set(arg('only')!.split(',')) : null;
 const budget = Number(arg('budget-usd', '10'));
 const judge = flag('judge');
@@ -58,12 +68,40 @@ const compChosen = comp.filter((p) => !only || only.has(p.id));
 const compNeed = new Set(compChosen.flatMap((p) => (p.follow_up_of ? [p.follow_up_of, p.id] : [p.id])));
 // Benchmark: standard-engine prompts only (research mode runs a separate model the configs do not change).
 const bench = loadBenchmarkPrompts().prompts.filter((p) => p.mode === 'standard' && (!only || only.has(p.id)));
+// Q13 run fingerprint per config (same shape as the shared harness: src/lib/evals/fingerprint.ts).
+const gitOut = (cmd: string): string | null => { try { return execSync(cmd, { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { return null; } };
+const gitSha = gitOut('git rev-parse HEAD');
+const gitStatus = gitOut('git status --porcelain --untracked-files=no');
+const casePrompts: Record<string, string> = {
+  // The WHOLE case (prompt, surface, grading criteria…), canonical JSON, not only its prompt text.
+  ...(suites.includes('r10') ? Object.fromEntries(r10.map((x) => [`case:r10:${x.id}`, canonicalJson(x)])) : {}),
+  // Every turn that RUNS (a follow-up's parent too) shapes the answers…
+  ...(suites.includes('competition') ? Object.fromEntries(comp.filter((x) => compNeed.has(x.id)).map((x) => [`case:comp:${x.id}`, canonicalJson(x)])) : {}),
+  ...(suites.includes('benchmark') ? Object.fromEntries(bench.map((x) => [`case:bench:${x.id}`, canonicalJson(x)])) : {}),
+};
+const tools = [...TIER0_TOOL_DEFS, ...listMcpTools()];
+const fingerprints = Object.fromEntries(configs.map((c) => [c, buildRunFingerprint({
+  git: { sha: gitSha, dirty: gitStatus === null ? null : gitStatus.length > 0 },
+  suite: `ask-mindy-eval:${suites.join('+')}`, config: c,
+  staging: { name: c, value: STAGING_MODEL_CONFIGS[c] }, models: requestedModels(STAGING_MODEL_CONFIGS[c]),
+  prompts: { ...casePrompts, 'system:research-static': RESEARCH_SYSTEM_STATIC, ...(judge ? { 'judge:model': judgeModel } : {}) },
+  // …but `cases` is the GRADED set: a parent run only as history is not a graded case.
+  tools, cases: [
+    ...(suites.includes('r10') ? r10.map((x) => `r10:${x.id}`) : []),
+    ...(suites.includes('competition') ? compChosen.map((x) => `comp:${x.id}`) : []),
+    ...(suites.includes('benchmark') ? bench.map((x) => `bench:${x.id}`) : []),
+  ],
+  // The judge as a hash only (a credential can look like a model id); different judges still differ.
+  settings: { host: safeHost(origin.origin), judge_sha256: judge ? createHash('sha256').update(judgeModel).digest('hex') : null, profile_trade_sha256: arg('profile-trade') ? createHash('sha256').update(arg('profile-trade')!).digest('hex') : null, budget_usd: budget },
+})]));
 writeFileSync(join(outDir, 'manifest.json'), JSON.stringify({
-  at: new Date().toISOString(), host: origin.origin, configs, suites, budget_usd: budget, judge: judge ? judgeModel : null,
+  // judge on/off only: the model value can be a mis-set credential (its hash is in the fingerprint).
+  at: new Date().toISOString(), host: origin.origin, configs, suites, budget_usd: budget, judge, fingerprints,
   items: { r10: suites.includes('r10') ? r10.map((s) => s.id) : [], competition: suites.includes('competition') ? compChosen.map((p) => p.id) : [], benchmark: suites.includes('benchmark') ? bench.map((p) => p.id) : [] },
 }, null, 2));
 
 let spent = 0;
+let unmeasuredTurns = 0;
 let stopped: string | null = null;
 
 async function ask(config: string, message: string, sessionId: string, extra: { history?: Array<{ role: 'user' | 'assistant'; content: string }>; surface?: 'app' | 'map' } = {}): Promise<ChatTurn> {
@@ -73,6 +111,8 @@ async function ask(config: string, message: string, sessionId: string, extra: { 
   });
   const u = turnUsage(turn.usage);
   spent += u.cost_usd;
+  // Every turn that RUNS counts (a follow-up's ungraded parent too): one unmeasured turn blanks the published spend.
+  if (isUnmeasuredUsage(u)) unmeasuredTurns++;
   // The header is honored only on a traced preview: no staging notice = the config did not apply, so the item is invalid.
   const notices = (turn.usage.at(-1)?.notices as string[] | undefined) ?? [];
   if (!turn.error && !notices.includes(`staging_model_config:${config}`)) turn.error = `staging config ${config} not honored (no staging_model_config notice; ASK_MINDY_TRACE_EVENTS on the preview?)`;
@@ -85,7 +125,12 @@ const base = (id: string, suite: SuiteName, t: ChatTurn): Omit<EvalItem, 'score'
 
 async function runConfig(config: string): Promise<EvalItem[]> {
   const items: EvalItem[] = [];
-  const over = () => { if (spent >= budget) { stopped = `budget $${budget} reached ($${spent.toFixed(4)} estimated) before ${config}`; return true; } return false; };
+  // An unmeasured turn makes the budget unenforceable: stop before the next paid call (like the shared spendTracker).
+  const over = () => {
+    if (unmeasuredTurns > 0) { stopped = `cost unmeasured on ${unmeasuredTurns} turn(s): budget cannot be enforced (before ${config})`; return true; }
+    if (spent >= budget) { stopped = `budget $${budget} reached ($${spent.toFixed(4)} estimated) before ${config}`; return true; }
+    return false;
+  };
   if (suites.includes('r10')) for (const s of r10) {
     if (over()) return items;
     const t = await ask(config, s.prompt, randomUUID());
@@ -116,7 +161,11 @@ async function runConfig(config: string): Promise<EvalItem[]> {
     const detPass = !row.error && !!row.grade && !row.grade.blocks_release;
     let judged: EvalItem['judge'] = null;
     // Deterministic first: the judge runs only on items the deterministic gates did not already fail.
-    if (judge && detPass) {
+    // Never start a paid judge call after an unmeasured turn, or once the chat turns have used up the budget.
+    if (judge && detPass && (unmeasuredTurns > 0 || spent >= budget)) {
+      row = { ...row, error: unmeasuredTurns > 0 ? `judge not run: cost unmeasured on ${unmeasuredTurns} turn(s)` : `judge not run: budget $${budget} reached` };
+      judged = 'error';
+    } else if (judge && detPass) {
       const answerModel = turnUsage(t.usage).answer_model;
       const clash = judgeFamilyConflict(judgeModel, [answerModel]);
       if (clash) fail(clash);
@@ -134,9 +183,32 @@ const results = new Map<string, EvalItem[]>();
 for (const c of configs) {
   mkdirSync(join(outDir, c), { recursive: true });
   console.log(`== ${c}`);
+  const spentBefore = spent;
+  const unmeasuredBefore = unmeasuredTurns;
   const items = await runConfig(c);
   results.set(c, items);
   writeFileSync(join(outDir, c, 'items.json'), JSON.stringify(items, null, 2));
+  // Q14: one PUBLIC history row per config run (ids, pass, cost, TTFT, fingerprint; never answers). --no-history skips.
+  if (!flag('no-history')) {
+    const hp = historyPath(process.cwd(), 'ask-mindy-eval');
+    appendHistory(hp, historyRow({
+      suite: 'ask-mindy-eval', kind: 'model', config: c, sha: gitSha, at: new Date().toISOString(), runs_per_case: 1, stopped,
+      fingerprint: fingerprints[c] ?? null,
+      results: items.map((i) => ({
+        // A chat or judge error is UNGRADED, never a fail.
+        // A fallback-answered item is not the config under test: a FAIL, exactly as the shared ask-mindy suite records it.
+        // Same id prefixes as this row's fingerprint (r10 / comp / bench), so results and fingerprint match by id.
+        id: `${({ r10: 'r10', competition: 'comp', benchmark: 'bench' } as const)[i.suite]}:${i.id}`, pass: i.error || i.label === 'error' ? null : i.usage.fallback ? false : i.label === 'pass', failures: [], blocker: i.suite === 'r10', held_out: false, runs: 1, passes: i.label === 'pass' ? 1 : 0,
+        // A trace with no token counts is an UNMEASURED cost, not $0.
+        // Tokens priced at $0 (an unpriced model) are unmeasured too.
+        cost_usd: isUnmeasuredUsage(i.usage) ? null : i.usage.cost_usd, ttft_ms: i.ttft_ms, latency_ms: i.total_ms, error: null,
+      })),
+    }, {
+      // Spend excludes judge calls and counts an unmeasured turn as $0, so it is published only when neither happened.
+      runSpendUsd: judge || unmeasuredTurns !== unmeasuredBefore ? null : spent - spentBefore,
+    }));
+    console.log(`   history: +1 row → ${hp}`);
+  }
   const s = summarize(c, items);
   console.log(`   quality ${s.quality.score}/${s.quality.max} · $${s.cost.per_item_usd ?? '–'}/item · TTFT p50 ${s.ttft_ms.p50 ?? '–'} ms · errors ${s.errors} · fallbacks ${s.fallbacks} · spent so far $${spent.toFixed(4)}`);
   if (stopped) { console.warn(`STOPPED: ${stopped}`); break; }
@@ -146,8 +218,9 @@ const [baselineName] = configs;
 const baseline = results.get(baselineName) ?? [];
 const summaries = [...results.entries()].map(([c, items]) => summarize(c, items));
 const verdicts = [...results.entries()].filter(([c]) => c !== baselineName).map(([c, items]) => applyPassRule(baseline, items, c));
-const md = `# Ask Mindy eval (#2970)\n\nHost ${origin.origin} · baseline \`${baselineName}\` · suites ${suites.join(', ')} · judge ${judge ? judgeModel : 'off'} · estimated spend $${spent.toFixed(4)}${stopped ? ` · **STOPPED: ${stopped}**` : ''}\n\n${comparisonMarkdown(summaries, verdicts)}\n`;
+const md = `# Ask Mindy eval (#2970)\n\nHost ${origin.origin} · baseline \`${baselineName}\` · suites ${suites.join(', ')} · judge ${judge ? 'on' : 'off'} · estimated spend ${unmeasuredTurns || judge ? `unknown ($${spent.toFixed(4)} measured chat${judge ? ', judge calls not counted' : ''}${unmeasuredTurns ? `, ${unmeasuredTurns} turn(s) unmeasured` : ''})` : `$${spent.toFixed(4)}`}${stopped ? ` · **STOPPED: ${stopped}**` : ''}\n\n${comparisonMarkdown(summaries, verdicts)}\n`;
 writeFileSync(join(outDir, 'report.md'), md);
-writeFileSync(join(outDir, 'summary.json'), JSON.stringify({ baseline: baselineName, spent_usd: spent, stopped, summaries, verdicts }, null, 2));
+// spent_usd is the run's spend only when every turn was measured; otherwise null (unknown), never a partial or $0.
+writeFileSync(join(outDir, 'summary.json'), JSON.stringify({ baseline: baselineName, spent_usd: unmeasuredTurns || judge ? null : spent, judge_calls_excluded: judge, spent_measured_usd: spent, unmeasured_turns: unmeasuredTurns, stopped, summaries, verdicts, fingerprints }, null, 2));
 console.log(`\n${md}\nOutput: ${outDir}`);
 process.exit(stopped ? 3 : 0);

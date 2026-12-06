@@ -1215,6 +1215,7 @@ const ZLAYOUT_CSS = '<style>'
   + '.zsp-row .code{font:600 12px "IBM Plex Mono",monospace;color:#4f46e5;background:#eef2ff;padding:2px 7px;border-radius:5px;flex:none}'
   // Saved-search "N new" match badge (Zillow "Updates N") on a dropdown row.
   + '.zsp-row .badge{margin-left:auto;flex:none;min-width:18px;height:18px;padding:0 6px;border-radius:9px;background:#d92d20;color:#fff;font:700 11px Inter,system-ui,sans-serif;display:inline-flex;align-items:center;justify-content:center;line-height:1}'
+  + '.zsp-row .badge.unk{background:#e5e7eb;color:#4b5563}'
   // Saved-search rows are buttons that APPLY in place — keep the text from being squeezed by the badge.
   + '.zsp-row .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'
   + '.zsp-h{padding:12px 16px 5px;font:700 11px Inter;letter-spacing:.06em;text-transform:uppercase;color:var(--faint)}'
@@ -5965,8 +5966,9 @@ const SAVE_JS = `<script>
   // identifier below is either this block's own or read off window.
   // optInWatchId = the ONE watch the visitor just said yes to alerts for ("Get alerts"). Without it a
   // claim moves this browser's watches onto the account with alerts OFF (option A, 2026-10-10):
-  // signing in, claiming or retrying never subscribes anyone.
-  window.__claimAnonWatches=function(optInWatchId){
+  // signing in, claiming or retrying never subscribes anyone. The server also claims on every verified sign-in.
+  // onOk (optional) runs only after a SUCCESSFUL claim, so a transient failure is retried on the next load.
+  window.__claimAnonWatches=function(optInWatchId,onOk){
     var t=tok(); var em=t?email(t):''; if(!t||!em)return;
     var aid=_anonKey(); if(!aid)return;
     var ui=function(name,arg){ try{ if(typeof window[name]==='function')window[name](arg); }catch(e){} };
@@ -5976,6 +5978,7 @@ const SAVE_JS = `<script>
       headers:{'Content-Type':'application/json','x-mi-auth-token':t,'x-user-email':em},
       body:JSON.stringify(body)})
       .then(function(r){return r.json();}).then(function(c){
+        if(c&&c.success&&typeof onOk==='function'){ try{ onOk(); }catch(e){} }
         // Only a VERIFIED claim counts. A sign-in may already have moved the watch, so an opt-in can
         // turn alerts on with claimed=0: judge by what actually happened.
         var acted=c&&c.success&&(c.claimed>0||c.alertsOn>0||c.notEmailable>0||c.filtersNotHonored>0);
@@ -5988,6 +5991,13 @@ const SAVE_JS = `<script>
           : '\u2713 Saved \u2014 Coming Back isn\u2019t emailed');
       }).catch(function(){ if(optInWatchId) ui('__ssReset'); });
   };
+  // Safety net for sessions that did not pass through a sign-in route this visit: once per browser
+  // session, a signed-in visitor's anonymous watches move to the account — alerts OFF.
+  // Reads the STORED id only — never mints one: a visitor who never saved anything has nothing to claim.
+  try{ (function(){ var t=tok(); var em=t?email(t):''; var aid=''; try{ aid=localStorage.getItem('mindy_anon_id')||''; }catch(e){}
+    if(!t||!em||!aid) return; if(typeof window.__tokenExpired==='function'&&window.__tokenExpired(t)) return;
+    var k='mindy_anon_claimed:'+em; if(sessionStorage.getItem(k)) return;
+    window.__claimAnonWatches(null,function(){ try{ sessionStorage.setItem(k,'1'); }catch(e){} }); })(); }catch(e){}
 
   // ── RESTORE ──────────────────────────────────────────────────────────────
   // Show what this visitor already kept, rather than making them click Save
@@ -10205,7 +10215,35 @@ const BOOT_VIEW_JS = '<script>window.__STATE_CENTROIDS=__STATE_CENTROIDS__;windo
           return failError('not_ready');
         }
         var sess=window.__mapSession();
-        if(!sess){ waitForAuth(); return failSignin(); }
+        // SIGNED OUT: a watch this BROWSER saved opens without signing in (option A). Ownership is the
+        // browser's stored anon id — the watch id in the URL alone can never open someone else's.
+        if(!sess){
+          var aid=''; try{ aid=localStorage.getItem('mindy_anon_id')||''; }catch(e){}
+          if(!/^anon:[0-9a-f-]{36}$/i.test(aid)){ waitForAuth(); return failSignin(); }
+          var adone=false; var asig0=intentSig();
+          fetch('/api/app/map-watch?id='+encodeURIComponent(wantId),{headers:{'x-mindy-anon-id':aid}})
+            .then(function(r){ return r.json().catch(function(){ return null; }); })
+            .then(function(d){
+              if(adone||my!==seq)return; adone=true;
+              // A failed lookup is an ERROR (retryable), not "you don't own this" — only a clean empty answer means sign in.
+              if(!d||!d.success) return failError('anon_lookup');
+              var w=d.watches&&d.watches[0];
+              if(!w||String(w.id)!==wantId){ waitForAuth(); return failSignin(); }
+              clearTimeout(ceiling);   // loaded: the 8s "still restoring" notice must not replace what follows
+              // Same rule as the signed-in path: if the reader changed the map while we waited, ask first.
+              var asigNow=intentSig();
+              if(asig0!=null&&asigNow!=null&&asigNow!==asig0){
+                release();
+                notice({kind:'superseded',icon:'info',title:'Your saved search loaded after you changed the map',
+                  sub:[{t:'\\u201c'+String(w.name||'Untitled').slice(0,80)+'\\u201d is ready. Your current filters haven\\u2019t changed.'}],
+                  actions:[{id:'apply',label:'Apply it',primary:true,fn:function(){ applyNow(w); }},{id:'keep',label:'Keep my changes',fn:keepMine}]});
+                track('superseded'); return;
+              }
+              applyNow(w);
+            })
+            .catch(function(){ if(adone||my!==seq)return; adone=true; failError('network'); });
+          return;
+        }
         if(sess.expired){ waitForAuth(); return failExpired(); }
         var done=false;
         // The market as it stands when we ask. If it differs when the answer lands, the reader has
@@ -10972,11 +11010,16 @@ const SEARCH_PANEL_JS = `<script>(function(){
     Promise.all([pList,pBadge]).then(function(a){
       var d=a[0]||{}, bd=a[1]||{};
       var list=(d&&d.success&&d.searches)?d.searches:[];
-      var counts={}; ((bd&&bd.perSearch)||[]).forEach(function(p){ if(p&&p.id!=null)counts[p.id]=p.count||0; });
+      // Per-search new-match counts. An UNKNOWN count (null: the search's query failed or its filters are unreadable)
+      // is kept as null and drawn as a muted "?", never coerced to 0, which would read as "nothing new" (#3038 follow-up).
+      var counts={}; ((bd&&bd.perSearch)||[]).forEach(function(p){ if(p&&p.id!=null)counts[p.id]=(typeof p.count==='number')?p.count:null; });
       if(!list.length){ box.innerHTML=''; maybeHint(); return; }
       var h='<div class="zsp-sep"></div><div class="zsp-h">Saved searches</div>';
-      list.slice(0,6).forEach(function(s,i){ var n=counts[s.id]||0;
-        h+='<button class="zsp-row" data-act="saved" data-idx="'+i+'">'+ICON.star+'<span class="nm">'+esc(s.name||'Saved search')+'</span>'+(n>0?('<b class="badge" title="'+n+' new match'+(n===1?'':'es')+'">'+(n>99?'99+':n)+'</b>'):'')+'</button>'; });
+      // A search with no confirmed count (badge call failed, or the search is missing from it) is UNKNOWN too, never 0.
+      list.slice(0,6).forEach(function(s,i){ var n=Object.prototype.hasOwnProperty.call(counts,s.id)?counts[s.id]:null;
+        var bdg=n===null?'<b class="badge unk" title="Couldn&#39;t check this search for new matches">?</b>'
+          :(n>0?('<b class="badge" title="'+n+' new match'+(n===1?'':'es')+'">'+(n>99?'99+':n)+'</b>'):'');
+        h+='<button class="zsp-row" data-act="saved" data-idx="'+i+'">'+ICON.star+'<span class="nm">'+esc(s.name||'Saved search')+'</span>'+bdg+'</button>'; });
       box.innerHTML=h; window.__zspSaved=list; maybeHint();
     }).catch(function(){ box.innerHTML=''; maybeHint(); });
   }

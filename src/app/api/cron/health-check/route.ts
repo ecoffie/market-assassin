@@ -28,11 +28,16 @@ function seedEmail(_tag: string): string {
 /** Delete what a synthetic health-check signup created. Only ever touches the exact synthetic address shape. */
 async function cleanupSyntheticSignup(email: string): Promise<void> {
   if (!SYNTHETIC_HEALTH_EMAIL_RE.test(email)) return;
-  for (const table of ['user_notification_settings', 'user_business_profiles']) {
+  for (const table of ['user_notification_settings', 'user_business_profiles', 'signup_events']) {
     const { error } = await getSupabase().from(table).delete({ count: 'exact' }).eq('user_email', email);
     if (error) console.warn(`[Health Check] cleanup ${table} failed for synthetic signup: ${error.message}`);
   }
 }
+
+/** Stated in every report (Reviewer B S3): a green run does not prove these. */
+const COVERAGE_GAPS = [
+  'Real email delivery is not exercised: the signup check uses a reserved test domain (example.com) and sends no mail.',
+];
 
 // Lazy init Supabase
 function getSupabase() {
@@ -61,6 +66,8 @@ interface HealthCheckReport {
   failed: number;
   /** Checks with too little data to judge (not passes, not failures). */
   unknown: number;
+  /** What this health check does NOT exercise, stated in every report so a green run is not over-read. */
+  coverageGaps: string[];
   passRate: string;
   results: TestResult[];
   criticalFailures: TestResult[];
@@ -106,7 +113,7 @@ async function runTest(
 // TEST DEFINITIONS
 // ============================================================
 
-const tests = [
+export const tests = [
   // CRITICAL: User-facing signup flows
   {
     name: 'Alerts Signup (Free)',
@@ -674,17 +681,19 @@ const tests = [
         .eq('event_type', 'page_view')
         .order('created_at', { ascending: false })
         .limit(400);
-      if (error) return { passed: true, message: `sample unavailable: ${error.message}` };
+      // A failed sample read is UNKNOWN, never a pass (the bug this check exists to catch).
+      if (error) return { passed: false, unknown: true, message: `sample unavailable: ${error.message}` };
 
+      // the same fields the feature-usage dashboard reads: surface (the map emits only this), path and panel
       const samples = (data || []).map((r) => {
-        const md = r.metadata as { path?: unknown; panel?: unknown } | null;
-        return [String(md?.path ?? ''), String(md?.panel ?? '')].filter(Boolean).join(' ');
+        const md = r.metadata as { path?: unknown; panel?: unknown; surface?: unknown } | null;
+        return [String(md?.surface ?? ''), String(md?.path ?? ''), String(md?.panel ?? '')].filter(Boolean).join(' ');
       });
       const patterns = Object.fromEntries(
         Object.entries(FEATURES).map(([id, f]) => [id, (f as { patterns: string[] }).patterns]),
       );
       const h = checkClassifier('feature-usage', samples, patterns);
-      return { passed: h.healthy, message: h.detail, unknown: h.unknown && h.sampled > 0 };
+      return { passed: h.healthy, message: h.detail, unknown: h.unknown }; // no classifiable rows is UNKNOWN too, never a PASS
     },
   },
 
@@ -702,14 +711,19 @@ const tests = [
         .in('status', ['pending', 'retrying']);
 
       if (error) {
-        // Table may not exist
+        // A failed read (missing table, timeout, permissions) is UNKNOWN — never "✓ Pass" with a guessed reason.
         return {
-          passed: true,
-          message: 'Dead letter table not found (optional feature)',
+          passed: false,
+          unknown: true,
+          message: `Dead letter queue unreadable: ${error.message}`,
         };
       }
 
-      const pendingCount = data?.length || 0;
+      // No error but no rows array either is UNKNOWN — never "no items" (unknown is never zero).
+      if (!Array.isArray(data)) {
+        return { passed: false, unknown: true, message: 'Dead letter queue read returned no data (unknown)' };
+      }
+      const pendingCount = data.length;
       if (pendingCount === 0) {
         return {
           passed: true,
@@ -729,6 +743,11 @@ const tests = [
 // ============================================================
 // MAIN HANDLER
 // ============================================================
+
+/** A check with too little data is UNKNOWN in every rendering (HTML, alert email/Slack), never a Pass. */
+export function statusLabel(r: { passed: boolean; unknown?: boolean }): string {
+  return r.unknown ? '? Unknown' : r.passed ? '✓ Pass' : '✗ Fail';
+}
 
 export async function GET(request: NextRequest) {
   const authHeader = request.headers.get('authorization');
@@ -760,9 +779,10 @@ export async function GET(request: NextRequest) {
   // UNKNOWN (too little data to judge) is neither a pass nor a failure: counted on its own, out of the pass rate.
   const unknown = results.filter((r) => r.unknown).length;
   const passed = results.filter((r) => r.passed && !r.unknown).length;
-  const failed = results.filter((r) => !r.passed).length;
+  // UNKNOWN is neither a pass nor a failure: it is counted separately and never pages anyone as a failure.
+  const failed = results.filter((r) => !r.passed && !r.unknown).length;
   const criticalFailures = results.filter(
-    (r) => !r.passed && tests.find((t) => t.name === r.name)?.critical
+    (r) => !r.passed && !r.unknown && tests.find((t) => t.name === r.name)?.critical
   );
 
   const report: HealthCheckReport = {
@@ -772,6 +792,7 @@ export async function GET(request: NextRequest) {
     passed,
     failed,
     unknown,
+    coverageGaps: COVERAGE_GAPS,
     passRate: `${((passed / Math.max(1, results.length - unknown)) * 100).toFixed(1)}%`,
     results,
     criticalFailures,
@@ -780,11 +801,12 @@ export async function GET(request: NextRequest) {
   // Send email alert if there are failures
   if (sendEmail && failed > 0) {
     try {
-      const failedTests = results.filter((r) => !r.passed);
+      const failedTests = results.filter((r) => !r.passed && !r.unknown);
       const emailHtml = `
         <h2>🚨 GovCon Giants Health Check Alert</h2>
         <p><strong>Time:</strong> ${report.timestamp}</p>
-        <p><strong>Pass Rate:</strong> ${report.passRate} (${passed}/${results.length})</p>
+        <p><strong>Pass Rate:</strong> ${report.passRate} (${passed}/${results.length - unknown} judged${unknown ? `, ${unknown} unknown` : ''})</p>
+        <p><strong>Not covered:</strong> ${report.coverageGaps.join(' · ')}</p>
         <p><strong>Critical Failures:</strong> ${criticalFailures.length}</p>
 
         <h3>Failed Tests:</h3>
@@ -804,10 +826,10 @@ export async function GET(request: NextRequest) {
           ${results
             .map(
               (r) => `
-            <tr style="background: ${r.passed ? '#e8f5e9' : '#ffebee'};">
+            <tr style="background: ${r.unknown ? '#fff8e1' : r.passed ? '#e8f5e9' : '#ffebee'};">
               <td>${r.name}</td>
               <td>${r.category}</td>
-              <td>${r.passed ? '✓ Pass' : '✗ Fail'}</td>
+              <td>${statusLabel(r)}</td>
               <td>${r.message}</td>
               <td>${r.responseTime}ms</td>
             </tr>
@@ -835,7 +857,8 @@ export async function GET(request: NextRequest) {
 
   // Return response
   if (format === 'html') {
-    const statusColor = failed === 0 ? '#10b981' : criticalFailures.length > 0 ? '#ef4444' : '#f59e0b';
+    // Green only when every check was JUDGED and passed: any UNKNOWN keeps the overall status amber.
+    const statusColor = criticalFailures.length > 0 ? '#ef4444' : failed > 0 || unknown > 0 ? '#f59e0b' : '#10b981';
     const html = `
       <!DOCTYPE html>
       <html>
@@ -854,6 +877,7 @@ export async function GET(request: NextRequest) {
           th { background: #334155; }
           .pass { color: #10b981; }
           .fail { color: #ef4444; }
+          .unknown { color: #b45309; }
         </style>
       </head>
       <body>
@@ -877,10 +901,15 @@ export async function GET(request: NextRequest) {
             <div class="stat-label">Failed</div>
           </div>
           <div class="stat">
+            <div class="stat-value" style="color: ${unknown > 0 ? '#b45309' : '#10b981'};">${unknown}</div>
+            <div class="stat-label">Unknown</div>
+          </div>
+          <div class="stat">
             <div class="stat-value" style="color: ${criticalFailures.length > 0 ? '#ef4444' : '#10b981'};">${criticalFailures.length}</div>
             <div class="stat-label">Critical</div>
           </div>
         </div>
+        <p style="color:#6b7280;font-size:13px">Not covered by this check: ${report.coverageGaps.join(' · ')}</p>
 
         <table>
           <tr>
@@ -896,7 +925,7 @@ export async function GET(request: NextRequest) {
             <tr>
               <td>${r.name}</td>
               <td>${r.category}</td>
-              <td class="${r.passed ? 'pass' : 'fail'}">${r.passed ? '✓ Pass' : '✗ Fail'}</td>
+              <td class="${r.unknown ? 'unknown' : r.passed ? 'pass' : 'fail'}">${statusLabel(r)}</td>
               <td>${r.message}</td>
               <td>${r.responseTime}ms</td>
             </tr>
