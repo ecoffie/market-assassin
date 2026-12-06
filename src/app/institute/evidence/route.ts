@@ -66,11 +66,11 @@ const CLAIMS: Claim[] = [
         cite: 'BBC Research & Consulting, "State of Oregon Disparity Study" (2023)',
         finding: 'Disparity indices (100 = parity): <strong>construction 41, professional services 31, non-professional services / goods 21</strong> — with <strong>landscaping and janitorial named</strong> among the under-utilized commercial trades.',
         why: 'A recent statewide study putting disparity numbers on the exact reachable trades (landscaping, janitorial) that are our sweet spot.',
-        scope: 'Oregon statewide, 2023; disparity/availability framing, not raw bid counts. (Re-extract a specific per-trade index before printing it.)',
+        scope: 'Oregon statewide, 2023; disparity/availability framing, not raw bid counts.',
         status: 'confirmed',
       },
     ],
-    alsoNote: 'Also in file as leads (confirm figures before printing): Vancouver WA 2024 (names janitorial/landscaping/roofing/staffing), Alaska DOT&PF 2021 (<strong>59.55% of capable firms "seldom or never solicited"</strong>), New Jersey 2024 (~240k contracts).',
+    alsoNote: 'Further studies are under review and are not cited here until their figures are verified: Vancouver WA (2024), Alaska DOT&amp;PF (2021) and New Jersey (2024).',
   },
   {
     id: 'a',
@@ -94,7 +94,7 @@ const CLAIMS: Claim[] = [
         status: 'confirmed',
       },
     ],
-    alsoNote: 'Also in file as leads (confirm figures first): Gupta 2002 (US, savings up to ~6–8 bidders), Iimi 2007 (~0.2%/bidder), Tas 2020 (cost-minimizing counts), Kenny & Crisman 2016 (publicity→competition).',
+    alsoNote: 'Further studies are under review and are not cited here until their figures are verified: Gupta (2002), Iimi (2007), Tas (2020) and Kenny &amp; Crisman (2016).',
   },
   {
     id: 'b',
@@ -157,7 +157,7 @@ const CLAIMS: Claim[] = [
         status: 'confirmed',
       },
     ],
-    alsoNote: 'Also in file: Duguay/Rauter/Samuels (JAR 2023, EU open data → more open competitive bidding — direction confirmed, magnitude to verify); OECD (2018) & World Bank (2020) leads (the effect is conditional on institutions — an honest nuance).',
+    alsoNote: 'Further sources under review: Duguay, Rauter &amp; Samuels (JAR 2023), who link EU open data to more open competitive bidding (the size of the effect is not yet verified), and OECD (2018) and World Bank (2020), which find the effect depends on institutions.',
   },
 ];
 
@@ -298,7 +298,7 @@ const BODY = `
 
     <div class="legend">
       <span class="chip ok">&#10003; Confirmed</span> finding read directly off the source
-      <span class="chip lead">&#9650; Lead</span> real source; exact figure to confirm before printing
+      <span class="chip lead">&#9650; Lead</span> real source; its figure is not yet verified against the primary document
     </div>
   </header>
 
@@ -364,7 +364,7 @@ const BODY = `
       <h3>On this document</h3>
       <p>Every source above is real and independently checked. <b>&#10003; Confirmed</b> = the finding
       was read directly off the source or extracted from the primary PDF; <b>&#9650; Lead</b> = the
-      source is real and its figure is to be confirmed before printing in a government-facing document.
+      source is real, but its figure has not yet been verified against the primary document, so nothing here relies on it.
       New sources only — additive to the ${A('/institute', 'Institute white papers', 'meta-link')}.
       Mindy is a product of GovCon Giants AI, an independent platform, not affiliated with or endorsed
       by any government agency. Figures are cited as published; none are modeled except the
