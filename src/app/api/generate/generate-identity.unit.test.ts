@@ -16,6 +16,12 @@ vi.mock('@/lib/rate-limit', () => ({
   rateLimitResponse: () => new Response('limited', { status: 429 }),
 }));
 vi.mock('@/lib/abuse-detection', () => ({ trackGeneration: vi.fn() }));
+// Content Reaper grants (KV `contentgen:{email}`), by verified email. Q4: generation requires one.
+const granted = new Set<string>();
+const grantChecks: string[] = [];
+vi.mock('@/lib/access-codes', () => ({
+  hasContentGeneratorAccess: vi.fn(async (e: string) => { grantChecks.push(e); return granted.has(e.toLowerCase()); }),
+}));
 vi.mock('@/lib/utils/pain-points', () => ({ getPainPointsForAgency: () => [], categorizePainPoints: () => ({}) }));
 vi.mock('@/lib/utils/humanize-post', () => ({ humanizePost: (s: string) => s }));
 vi.mock('@/lib/llm/call-llm', () => ({ callLLM: vi.fn(async () => ({ text: '' })) }));
@@ -34,7 +40,7 @@ beforeAll(async () => {
   tokenFor = (await import('@/lib/two-factor-session')).createMIAuthSessionToken;
   POST = (await import('./route')).POST;
 });
-beforeEach(() => { contentCalls.length = 0; ipCalls.length = 0; });
+beforeEach(() => { contentCalls.length = 0; ipCalls.length = 0; grantChecks.length = 0; granted.clear(); granted.add('me@example.com'); });
 
 const VICTIM = 'victim@example.com';
 const ME = 'me@example.com';
@@ -80,5 +86,39 @@ describe('/api/generate: identity comes only from a verified session', () => {
     const res = await gen({ userEmail: ME.toUpperCase() }, tokenFor(ME));
     expect(res.status).toBe(400);
     expect(contentCalls).toEqual([ME]);
+  });
+});
+
+describe('/api/generate: Q4 requires the Content Reaper grant on the verified account', () => {
+  const FREE = 'free@example.com';
+
+  it('a verified Mindy account WITHOUT Content Reaper is 403 and spends no quota', async () => {
+    const res = await gen({}, tokenFor(FREE));
+    expect(res.status).toBe(403);
+    expect(res.headers.get('access-control-allow-origin')).toBe('*');
+    const body = await res.json();
+    expect(body).toMatchObject({ success: false, entitlement_required: true });
+    expect(body.error).toMatch(/content reaper/i);
+    expect(contentCalls).toEqual([]);
+  });
+
+  it('the grant is looked up for the VERIFIED email, never a claimed one', async () => {
+    granted.add('victim@example.com');
+    const res = await gen({ userEmail: FREE }, tokenFor(FREE));
+    expect(res.status).toBe(403);
+    expect(grantChecks).toEqual([FREE]);
+  });
+
+  it('an account with the grant passes and spends its own content quota', async () => {
+    const res = await gen({}, tokenFor(ME));
+    expect(res.status).toBe(400);
+    expect(grantChecks).toEqual([ME]);
+    expect(contentCalls).toEqual([ME]);
+  });
+
+  it('an unauthenticated request never reaches the grant lookup', async () => {
+    const res = await gen({ userEmail: ME });
+    expect(res.status).toBe(401);
+    expect(grantChecks).toEqual([]);
   });
 });

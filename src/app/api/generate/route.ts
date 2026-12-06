@@ -3,6 +3,7 @@ import { getPainPointsForAgency, categorizePainPoints } from '@/lib/utils/pain-p
 import { checkContentRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import { identityFailureResponse, verifyClaimedIdentity } from '@/lib/api-auth';
 import { trackGeneration } from '@/lib/abuse-detection';
+import { hasContentGeneratorAccess } from '@/lib/access-codes';
 import { humanizePost } from '@/lib/utils/humanize-post';
 import { callLLM } from '@/lib/llm/call-llm';
 
@@ -215,6 +216,19 @@ export async function POST(request: NextRequest) {
       return res;
     }
     const userEmail = identity.email;
+
+    // Q4 (Reviewer A follow-up on #3018): generation needs the Content Reaper grant on the VERIFIED account, the
+    // same KV `contentgen:{email}` grant the AI graphics routes check (src/lib/content-reaper/ai-route-auth.ts).
+    // Without it any signed-in Mindy account, Free included, could generate up to the content quota, because the
+    // page's paywall runs only in the browser. A KV failure reads as "no access" (fails closed), before any quota
+    // is spent or any model is called.
+    if (!(await hasContentGeneratorAccess(userEmail))) {
+      return NextResponse.json({
+        success: false,
+        entitlement_required: true,
+        error: 'Content Reaper access is required. Sign in to Mindy with the email you bought Content Reaper with.',
+      }, { status: 403, headers: corsHeaders });
+    }
 
     // Sanitize previousAngles: cap at 50 entries, strings only
     const previousAngles: string[] = (Array.isArray(rawPreviousAngles) ? rawPreviousAngles : [])

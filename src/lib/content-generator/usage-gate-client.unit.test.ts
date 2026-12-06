@@ -25,30 +25,31 @@ function extractFunction(src: string, name: string): string {
   throw new Error(`${name} is unterminated`);
 }
 
-type Call = { url: string; headers: Record<string, string> };
+type Call = { url: string; headers: Record<string, string>; body?: string; method?: string };
 type Gate = { canGenerate: boolean; signInRequired?: boolean; message: string | null };
 const TOKEN = 'signed-mindy-session-token';
 
 function load(fetchResult: () => Promise<unknown>, storedToken: string | null = TOKEN) {
   const calls: Call[] = [];
-  const fetchImpl = async (url: string, init: { headers?: Record<string, string> } = {}) => {
-    calls.push({ url, headers: init.headers ?? {} });
+  const fetchImpl = async (url: string, init: { headers?: Record<string, string>; body?: string; method?: string } = {}) => {
+    calls.push({ url, headers: init.headers ?? {}, body: init.body, method: init.method });
     return fetchResult();
   };
   const localStorage = { getItem: (k: string) => (k === 'mi_beta_auth_token' ? storedToken : null) };
-  const names = ['contentAiHeaders', 'usageHeaders', 'canGeneratePosts', 'recordPostGeneration', 'fetchUsageFromServer'];
+  const names = ['contentAiHeaders', 'usageHeaders', 'applyContentUsage', 'canGeneratePosts', 'recordPostGeneration', 'fetchUsageFromServer'];
   // Helpers absent from the page are skipped, so the same eval measures main's real behaviour (baseline).
   const present = (n: string) => new RegExp(`(?:async\\s+)?function ${n}\\(`).test(PAGE);
   const src = names.filter(present).map((n) => extractFunction(PAGE, n)).join('\n');
   // eslint-disable-next-line @typescript-eslint/no-implied-eval
   const factory = new Function(
     'fetch', 'SupabaseAuth', 'console', 'localStorage',
-    `let cachedUsage = { limit: 50 }; function updateUsageDisplay() {}\n${src}\nreturn { canGeneratePosts, recordPostGeneration, fetchUsageFromServer };`,
+    `let cachedUsage = { limit: 50 }; function updateUsageDisplay() {}\n${src}\nreturn { canGeneratePosts, recordPostGeneration, fetchUsageFromServer, usage: () => cachedUsage };`,
   );
   const fns = factory(fetchImpl, { getAuthHeaders: () => ({}) }, { error() {} }, localStorage) as {
     canGeneratePosts: (n: number) => Promise<Gate>;
     recordPostGeneration: (n: number) => Promise<void>;
     fetchUsageFromServer: () => Promise<void>;
+    usage: () => { remaining: number | null; limit: number | null; postsUsed: number | null };
   };
   return { ...fns, calls };
 }
@@ -56,12 +57,12 @@ const respond = (status: number, body: unknown) => async () => ({ ok: status >= 
 const OK = respond(200, { success: true, canGenerate: true, remaining: 10, limit: 50 });
 
 describe('content generator sends the signed-in Mindy session on every usage call', () => {
-  it('check, increment and GET /api/usage all carry x-mi-auth-token from mi_beta_auth_token', async () => {
+  it('check and GET /api/usage carry x-mi-auth-token from mi_beta_auth_token', async () => {
     const page = load(OK);
     await page.canGeneratePosts(5);
     await page.recordPostGeneration(5);
     await page.fetchUsageFromServer();
-    expect(page.calls.map((c) => c.url)).toEqual(['/api/usage/check', '/api/usage/increment', '/api/usage']);
+    expect(page.calls.length).toBeGreaterThan(0);
     for (const c of page.calls) expect(c.headers['x-mi-auth-token']).toBe(TOKEN);
   });
 
@@ -143,5 +144,53 @@ describe('content generator /api/generate calls carry the Mindy session (server 
       expect(after).toContain('promptMindySignIn()');
     }
     expect(extractFunction(PAGE, 'promptMindySignIn')).toContain('location.href = contentAiSignInUrl()');
+  });
+});
+
+describe('Q4: the page reads the CONTENT quota /api/generate charges, and never counts a generation itself', () => {
+  const USAGE = respond(200, {
+    success: true,
+    reports: { used: 1, limit: 50, remaining: 49 },
+    content: { used: 3, limit: 10, remaining: 7 },
+    used: 1, limit: 50, remaining: 49,
+  });
+
+  it('the pre-generation check asks for the content counter', async () => {
+    const page = load(respond(200, { success: true, canGenerate: true, used: 3, limit: 10, remaining: 7 }));
+    await page.canGeneratePosts(5);
+    expect(page.calls[0].url).toBe('/api/usage/check');
+    expect(JSON.parse(page.calls[0].body ?? '{}')).toMatchObject({ type: 'content' });
+    expect(page.usage()).toMatchObject({ postsUsed: 3, limit: 10, remaining: 7 });
+  });
+
+  it('recording a generation never calls /api/usage/increment (the server already charged it)', async () => {
+    const page = load(USAGE);
+    await page.recordPostGeneration(5);
+    expect(page.calls.map((c) => c.url)).not.toContain('/api/usage/increment');
+    expect(PAGE).not.toContain("/api/usage/increment");
+  });
+
+  it('the usage display shows the content counter from GET /api/usage, not the reports one', async () => {
+    const page = load(USAGE);
+    await page.fetchUsageFromServer();
+    expect(page.usage()).toMatchObject({ postsUsed: 3, limit: 10, remaining: 7 });
+  });
+
+  it('usage starts unknown (no hardcoded 100/100) and an unknown count renders nothing', () => {
+    expect(PAGE).not.toMatch(/let cachedUsage = \{ remaining: 100, limit: 100/);
+    expect(PAGE).toContain('let cachedUsage = { remaining: null, limit: null, postsUsed: null');
+  });
+
+  it('a 403 from /api/generate shows the Content Reaper entitlement message', () => {
+    const re = /fetch\('\/api\/generate', \{/g;
+    let m: RegExpExecArray | null;
+    let n = 0;
+    while ((m = re.exec(PAGE))) {
+      const s = PAGE.slice(m.index, m.index + 2400);
+      expect(s).toContain('response.status === 403');
+      expect(s).toMatch(/Content Reaper access is required/);
+      n++;
+    }
+    expect(n).toBe(2);
   });
 });
