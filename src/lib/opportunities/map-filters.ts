@@ -3,7 +3,7 @@
  * (`/api/app/opportunity-map`) and the saved-search alert cron, so a saved search
  * re-runs with EXACTLY the same filtering the user saw. One source of truth.
  */
-import { setAsideFilterCodes } from './map-data';
+import { setAsideFilterCodes, SET_GROUPS } from './map-data';
 import { multiAgency, agencyIlikeConds, agencyOrExpr } from './agency-match';
 import { buildSearchOr } from '@/lib/mi-dashboard/search';
 import { resolveQueryIntent, setAsideOrExpr, SET_ASIDE_CODES } from '@/lib/search/query-intent';
@@ -226,8 +226,11 @@ function mergeStoredPair(get: (k: string) => unknown, key: string, multiKey: str
 export function canonicalSetAsideTokens(token: string): string[] {
   const t = token.trim();
   if (!t) return [];
-  const group = SET_GROUPS.find((g) => g.key.toUpperCase() === t.toUpperCase());
-  if (group) return [group.key];
+  // Group keys AND the frozen legacy 'SDVOSB' key (no longer a SET_GROUPS entry since the VOSB split) resolve
+  // through setAsideFilterCodes, so 'sdvosb' means exactly what a stored 'SDVOSB' means.
+  const upper = t.toUpperCase();
+  const group = SET_GROUPS.find((g) => g.key.toUpperCase() === upper)?.key ?? (setAsideFilterCodes(upper) ? upper : null);
+  if (group) return [group];
   const intent = (SET_ASIDE_CODES as Record<string, string[]>)[t.toLowerCase()];
   if (intent && t === t.toLowerCase()) return intent;
   return [t];
