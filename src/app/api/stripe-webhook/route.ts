@@ -31,6 +31,7 @@ import {
 } from '@/lib/billing/membership-pro';
 import { isAlertProSubscription as isAlertProSub, isFhcSubscription, planAlertProAccessEnd, planFhcAccessEnd, type PurchaseRow } from '@/lib/billing/fhc-subscription-end';
 import { sendOpsAlert } from '@/lib/ops-alert';
+import { shouldSendAlert } from '@/lib/ops-alert-dedup';
 import { alertRevocationIncomplete } from '@/lib/billing/revocation-incomplete-alert';
 import { detectDuplicateTrial, withCheckTimeout } from '@/lib/billing/duplicate-trial-guard';
 import { fetchActivePurchases, listSubscriptionsForPerson } from '@/lib/billing/access-end-sources';
@@ -1142,6 +1143,25 @@ export async function POST(request: NextRequest) {
       // The alert is the only signal a person gets (Stripe will not redeliver a 200): log loudly if it reached nobody.
       if (!delivery?.ok) console.error('[stripe-webhook] ops alert NOT delivered (access kept, needs review):', email, delivery);
     };
+    // Registry outage on a subscription end: Stripe will redeliver (503), but only for about 3 days, so a person is told
+    // once a day while it lasts (deduplicated), never left to a silent drop.
+    const alertRegistryRetry = async (kind: string, email: string) => {
+      const key = 'stripe_webhook_registry_unavailable_retry';
+      const fingerprint = new Date().toISOString().slice(0, 10);
+      try {
+        const gate = supabase ? await shouldSendAlert(supabase, key, fingerprint) : { send: true };
+        if (!gate.send) return;
+        const delivery = await sendOpsAlert({
+          subject: `${kind} subscription end is waiting on the private account registry (Stripe is retrying)`,
+          html: `<p>${kind} subscription ${subscription.id} ended for ${email}, but the private account registry (MINDY_PRIVATE_ACCOUNT_REGISTRIES) is missing or malformed, so the advocate check is unknown and access was not revoked. The webhook answered 503, so Stripe is redelivering, for about 3 days only.</p><p>Restore the registry configuration (then a fresh build), or the revocation will be dropped when Stripe stops retrying.</p><p>Event: ${event.id}</p>`,
+          alertKey: key,
+          dedupe: { key, fingerprint },
+        });
+        if (!delivery?.ok) console.error('[stripe-webhook] registry-retry alert NOT delivered:', delivery);
+      } catch (e) {
+        console.error('[stripe-webhook] registry-retry alert failed:', e instanceof Error ? e.message : String(e));
+      }
+    };
     if (isMindyAppSubscription(subscription)) {
       if (!isTerminalStatus(subscription.status)) {
         return NextResponse.json({ received: true, action: 'app_subscription_not_ended' });
@@ -1172,6 +1192,7 @@ export async function POST(request: NextRequest) {
       });
       console.log(`[stripe-webhook] app subscription ${subscription.id} ended for ${appEmail}:`, result);
       if (result.action === 'kept' && result.keep === 'check_failed' && result.detail === ADVOCATE_REGISTRY_UNAVAILABLE) {
+        await alertRegistryRetry('Mindy app', appEmail);
         // Registry outage ONLY (scoped: other event types and other check failures are untouched): non-2xx so Stripe
         // redelivers once the registry is back (the revocation is idempotent). A 200 here would let a non-advocate who
         // cancelled keep paid access forever. Forget the event id so this warm instance does not swallow the retry.
@@ -1335,6 +1356,14 @@ export async function POST(request: NextRequest) {
     const email = customer.email.toLowerCase();
     console.log(`🚫 FHC subscription canceled for: ${email}`);
 
+    // Set when the Pro Member part could not be decided (registry unknown): the FHC part still runs, then the response
+    // is a 503 so Stripe redelivers (both parts are idempotent).
+    let membershipRegistryRetry = false;
+    const fhcResponse = (body: Record<string, unknown>) => {
+      if (!membershipRegistryRetry) return NextResponse.json(body);
+      processedEvents.delete(event.id);
+      return NextResponse.json({ ...body, received: false, retry: 'membership_pro', reason: 'advocate_registry_unavailable' }, { status: 503 });
+    };
     // $99 Pro Member plan ended → end the Mindy Pro it gave, only if this link granted it and nothing else grants
     // Pro (membership-pro.ts). Independent of the FHC tool flags below; a lookup error keeps access and alerts.
     try {
@@ -1362,9 +1391,10 @@ export async function POST(request: NextRequest) {
       });
       console.log(`[stripe-webhook] membership Pro end for ${email}:`, memPlan);
       if (memPlan.action === 'kept' && memPlan.keep === 'check_failed' && memPlan.detail === ADVOCATE_REGISTRY_UNAVAILABLE) {
-        // Same scoped retry as the app path: unknown registry -> Stripe redelivers; never 200-and-forget.
-        processedEvents.delete(event.id);
-        return NextResponse.json({ received: false, action: 'membership_pro_retry', reason: 'advocate_registry_unavailable' }, { status: 503 });
+        // Same scoped retry as the app path, but the INDEPENDENT FHC revocation below still runs now (it does not depend
+        // on the advocate registry); the response becomes 503 at the end so Stripe redelivers for the Pro Member part.
+        membershipRegistryRetry = true;
+        await alertRegistryRetry('Pro Member (Mindy Pro)', email);
       }
       if (memPlan.action === 'kept' && memPlan.keep === 'check_failed') await alertCheckFailed('Pro Member (Mindy Pro)', email, memPlan.detail);
       if (memPlan.action === 'revoke') {
@@ -1399,7 +1429,7 @@ export async function POST(request: NextRequest) {
     console.log(`[stripe-webhook] FHC subscription ${subscription.id} ended for ${email}:`, plan);
     if (plan.action !== 'revoke') {
       if (plan.action === 'kept' && plan.keep === 'check_failed') await alertCheckFailed('FHC', email, plan.detail);
-      return NextResponse.json({ received: true, action: `fhc_access_${plan.action}`, plan });
+      return fhcResponse({ received: true, action: `fhc_access_${plan.action}`, plan });
     }
 
     // KV first, so the audit row records what KV actually did. Only the keys whose access was revoked: a kept
@@ -1470,7 +1500,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ received: false, action: 'revocation_incomplete', revoked: plan.revoke, kvFailed: !wroteKv, profileFailed }, { status: 500 });
     }
 
-    return NextResponse.json({
+    return fhcResponse({
       received: true,
       action: 'revoked',
       email,

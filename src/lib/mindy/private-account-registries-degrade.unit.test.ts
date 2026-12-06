@@ -33,7 +33,8 @@ describe.each([
   ['missing', undefined, 'missing'],
   ['malformed JSON', '{not json', 'malformed'],
   ['wrong shape', JSON.stringify({ advocates: [] }), 'malformed'],
-  ['invalid email', JSON.stringify({ advocates: [{ email: 'nope' }], compTestimonial: [], internalCanaries: [] }), 'malformed'],
+  ['invalid email', JSON.stringify({ advocates: [{ email: 'nope' }], compTestimonial: ['c@example.org'], internalCanaries: ['k@example.org'] }), 'malformed'],
+  ['an empty list (half-set value)', JSON.stringify({ advocates: [{ email: 'a@example.org' }], compTestimonial: ['c@example.org'], internalCanaries: [] }), 'malformed'],
 ])('registry %s (production)', (_label, raw, reason) => {
   it('the safe read never throws and reports the reason; operator scripts still throw', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -142,9 +143,24 @@ describe('admin metrics: UNKNOWN on a registry outage, never a fallback number',
     expect(read('src/app/admin/dashboard/page.tsx')).toMatch(/if \(res\.status === 503\) \{[\s\S]{0,300}setData\(null\);[\s\S]{0,120}setError\(body\.message/);
     expect(read('src/app/admin/launch-command-center/page.tsx')).toContain('setMrrGoalError(data.message || data.error');
   });
-  it('the webhook retries (503) ONLY for the registry-unknown case, on both subscription-end paths', () => {
+  it('the webhook retries (503) ONLY for the registry-unknown case: app path at once, Pro Member path after FHC runs', () => {
     const src = read('src/app/api/stripe-webhook/route.ts');
-    expect(src.match(/detail === ADVOCATE_REGISTRY_UNAVAILABLE\) \{\s*\n(?:\s*\/\/[^\n]*\n)*\s*processedEvents\.delete\(event\.id\);\s*\n\s*return NextResponse\.json\(\{ received: false, action: '(app_access|membership_pro)_retry'/g)?.length).toBe(2);
+    expect(src).toMatch(/detail === ADVOCATE_REGISTRY_UNAVAILABLE\) \{\s*\n\s*await alertRegistryRetry\('Mindy app', appEmail\);[\s\S]{0,600}processedEvents\.delete\(event\.id\);\s*\n\s*return NextResponse\.json\(\{ received: false, action: 'app_access_retry'/);
+    expect(src).toMatch(/membershipRegistryRetry = true;\s*\n\s*await alertRegistryRetry\('Pro Member \(Mindy Pro\)', email\);/);
+    expect(src).toMatch(/return fhcResponse\(\{ received: true, action: `fhc_access_\$\{plan\.action\}`, plan \}\);/);
+  });
+});
+
+describe('#3093 hardening', () => {
+  it('the zero-alert nudge preview reports UNKNOWN (null + reason), never 0, when the registry is unavailable', () => {
+    const src = read('src/app/api/cron/zero-alert-nudge/route.ts');
+    expect(src).toMatch(/eligibleZeroAlertPrefilled: registryKnown \? queue\.length : null,/);
+    expect(src).toMatch(/eligibleUnknownReason: 'exclusion_registry_unavailable'/);
+  });
+  it('the registry-retry alert is deduplicated per day (shouldSendAlert + dedupe), not sent on every Stripe retry', () => {
+    const src = read('src/app/api/stripe-webhook/route.ts');
+    expect(src).toMatch(/const gate = supabase \? await shouldSendAlert\(supabase, key, fingerprint\)/);
+    expect(src).toMatch(/dedupe: \{ key, fingerprint \},/);
   });
 });
 

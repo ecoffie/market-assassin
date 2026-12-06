@@ -35,6 +35,11 @@ function parseRegistries(raw: string): AccountRegistries {
   if (!Array.isArray(advocates) || !Array.isArray(compTestimonial) || !Array.isArray(internalCanaries)) {
     throw new Error('MINDY_PRIVATE_ACCOUNT_REGISTRIES requires advocates, compTestimonial and internalCanaries arrays');
   }
+  // A half-set value (an empty list) would silently stop excluding the billing canary from MRR or the advocates from
+  // campaigns: every list must be non-empty, or the registry is malformed (unknown).
+  if (advocates.length === 0 || compTestimonial.length === 0 || internalCanaries.length === 0) {
+    throw new Error('MINDY_PRIVATE_ACCOUNT_REGISTRIES has an empty list (advocates, compTestimonial and internalCanaries must all be non-empty)');
+  }
   return {
     advocates: advocates.map((account: unknown) => {
       if (!account || typeof account !== 'object' || !('email' in account)) {
