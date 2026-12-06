@@ -55,11 +55,11 @@ async function runInternalBackfill(type: 'customers' | 'subscriptions' | 'subscr
 
 export async function GET(request: NextRequest) {
   const startedAt = Date.now();
-  // Accept either the dispatcher's cron secret OR an explicit admin password (both constant-time, non-empty).
-  const password = request.headers.get('x-admin-password') || request.nextUrl.searchParams.get('password');
+  // Accept the dispatcher's cron secret OR an explicit admin password (header or legacy query, constant-time, non-empty).
   const authed =
     hasValidCronSecret(request) ||
-    matchesSecret(password, process.env.ADMIN_PASSWORD);
+    matchesSecret(request.headers.get('x-admin-password'), process.env.ADMIN_PASSWORD) ||
+    matchesSecret(request.nextUrl.searchParams.get('password'), process.env.ADMIN_PASSWORD);
   if (!authed) {
     return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
   }
@@ -76,7 +76,8 @@ export async function GET(request: NextRequest) {
       const j = await cRes.json();
       results.customers = j?.stats?.customers ?? { error: cRes.status };
       if (!cRes.ok || j?.success === false || j?.totalErrors) {
-        fullFailures.push(`customers: ${j?.totalErrors ? `${j.totalErrors} errors` : `HTTP ${cRes.status}`}`);
+        const detail = j?.totalErrors ? `${j.totalErrors} errors` : (typeof j?.error === 'string' && j.error ? j.error : `HTTP ${cRes.status}`);
+        fullFailures.push(`customers: ${detail}`);
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : 'failed';
@@ -88,7 +89,8 @@ export async function GET(request: NextRequest) {
       const j = await sRes.json();
       results.subscriptions = j?.stats?.subscriptions ?? { error: sRes.status };
       if (!sRes.ok || j?.success === false || j?.totalErrors) {
-        fullFailures.push(`subscriptions: ${j?.totalErrors ? `${j.totalErrors} errors` : `HTTP ${sRes.status}`}`);
+        const detail = j?.totalErrors ? `${j.totalErrors} errors` : (typeof j?.error === 'string' && j.error ? j.error : `HTTP ${sRes.status}`);
+        fullFailures.push(`subscriptions: ${detail}`);
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : 'failed';
@@ -109,7 +111,8 @@ export async function GET(request: NextRequest) {
     results.subscriptions = j?.stats?.subscriptions ?? { error: sRes.status };
     if (j?.totalErrors) results.errors = j.errors;
     if (!sRes.ok || j?.success === false || j?.totalErrors) {
-      failures.push(`subscriptions: ${j?.totalErrors ? `${j.totalErrors} errors` : `HTTP ${sRes.status}`}`);
+      const detail = j?.totalErrors ? `${j.totalErrors} errors` : (typeof j?.error === 'string' && j.error ? j.error : `HTTP ${sRes.status}`);
+      failures.push(`subscriptions: ${detail}`);
     }
   } catch (err) {
     const message = err instanceof Error ? err.message : 'failed';

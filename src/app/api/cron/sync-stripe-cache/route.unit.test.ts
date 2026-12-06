@@ -1,8 +1,10 @@
 /**
- * /api/cron/sync-stripe-cache must NEVER build an outbound URL from the request Host header
- * or pass ADMIN_PASSWORD through any URL query string or Fetch header. It invokes
- * /api/admin/backfill-stripe in-process using a WeakSet-authenticated Request, and fails
- * closed on missing/wrong credentials or failed charge/subscription syncs.
+ * The dispatcher judges a job by its status code alone, so a failure in either half must be
+ * non-2xx. Budget exhaustion with progress is a backlog, not a failure.
+ *
+ * Security invariant: /api/cron/sync-stripe-cache must NEVER build an outbound URL from the
+ * request Host header or pass ADMIN_PASSWORD through any URL query string or Fetch header.
+ * It invokes /api/admin/backfill-stripe in-process using a WeakSet-authenticated Request.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { NextRequest } from 'next/server';
@@ -10,23 +12,19 @@ import { isInternalBackfillRequest } from '@/lib/stripe/internal-backfill-auth';
 
 const h = vi.hoisted(() => ({
   backfillCalls: [] as Array<{ url: string; headerPw: string | null; isInternal: boolean }>,
-  backfillStatus: 200,
-  backfillBody: { success: true, totalErrors: 0, stats: { subscriptions: { fetched: 5, inserted: 5, errors: 0 }, customers: { fetched: 2, inserted: 2, errors: 0 } } } as Record<string, unknown>,
-  chargeSync: vi.fn(async () => ({ ok: true, complete: true, upserted: 0 })),
+  backfillImpl: vi.fn(),
+  chargeSync: vi.fn(),
 }));
 
 vi.mock('@/app/api/admin/backfill-stripe/route', () => ({
-  GET: vi.fn(async (req: Request) => {
+  GET: (req: Request) => {
     h.backfillCalls.push({
       url: req.url,
       headerPw: req.headers.get('x-admin-password'),
       isInternal: isInternalBackfillRequest(req),
     });
-    return new Response(JSON.stringify(h.backfillBody), {
-      status: h.backfillStatus,
-      headers: { 'content-type': 'application/json' },
-    });
-  }),
+    return h.backfillImpl(req);
+  },
 }));
 
 vi.mock('@/lib/stripe/charge-sync', () => ({
@@ -35,15 +33,37 @@ vi.mock('@/lib/stripe/charge-sync', () => ({
 
 import { GET } from './route';
 
+const subsOkResponse = () =>
+  new Response(
+    JSON.stringify({
+      success: true,
+      totalErrors: 0,
+      stats: {
+        subscriptions: { fetched: 5, inserted: 5, errors: 0 },
+        customers: { fetched: 2, inserted: 2, errors: 0 },
+      },
+    }),
+    { status: 200, headers: { 'content-type': 'application/json' } },
+  );
+
+const chargesOk = { ok: true, complete: true, upserted: 3, listed: 3, remaining: 0 };
+
+const call = (query = '') =>
+  GET(
+    new NextRequest(`https://x.test/api/cron/sync-stripe-cache${query}`, {
+      headers: { authorization: 'Bearer test-cron-secret', 'x-cron-dispatch': '1' },
+    }),
+  );
+
 beforeEach(() => {
   h.backfillCalls.length = 0;
-  h.backfillStatus = 200;
-  h.backfillBody = { success: true, totalErrors: 0, stats: { subscriptions: { fetched: 5, inserted: 5, errors: 0 }, customers: { fetched: 2, inserted: 2, errors: 0 } } };
+  h.backfillImpl.mockReset();
+  h.backfillImpl.mockImplementation(async () => subsOkResponse());
   h.chargeSync.mockReset();
-  h.chargeSync.mockResolvedValue({ ok: true, complete: true, upserted: 0 });
+  h.chargeSync.mockResolvedValue(chargesOk);
   vi.stubEnv('ADMIN_PASSWORD', 'secret-admin-pw');
-  vi.stubEnv('CRON_SECRET', 'secret-cron-token');
-  vi.stubEnv('STRIPE_CHARGE_SYNC_ENABLED', 'false');
+  vi.stubEnv('CRON_SECRET', 'test-cron-secret');
+  vi.stubEnv('STRIPE_CHARGE_SYNC_ENABLED', 'true');
 });
 
 afterEach(() => {
@@ -51,15 +71,97 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('GET /api/cron/sync-stripe-cache (no host-header SSRF / no password in URL or header)', () => {
+describe('sync-stripe-cache charge switch', () => {
+  it.each([[undefined], [''], ['false'], ['1'], ['TRUE']])(
+    '%s: charges do not run, subscriptions still sync',
+    async (value) => {
+      vi.stubEnv('STRIPE_CHARGE_SYNC_ENABLED', value as string);
+      const res = await call();
+      const j = await res.json();
+      expect(h.chargeSync).not.toHaveBeenCalled();
+      expect(res.status).toBe(200);
+      expect(j.synced.charges).toEqual({ skipped: 'charge_sync_disabled' });
+      expect(j.synced.subscriptions.fetched).toBe(5);
+    },
+  );
+});
+
+describe('sync-stripe-cache fast path', () => {
+  it('both halves clean: 200 and both reported', async () => {
+    const res = await call();
+    const j = await res.json();
+    expect(res.status).toBe(200);
+    expect(j.success).toBe(true);
+    expect(j.synced.charges.upserted).toBe(3);
+    expect(j.synced.subscriptions.fetched).toBe(5);
+  });
+
+  it('a charge failure is non-2xx, and subscriptions still synced', async () => {
+    h.chargeSync.mockResolvedValue({ ok: false, complete: false, reason: 'failed', error: 'boom', upserted: 0 });
+    const res = await call();
+    const j = await res.json();
+    expect(res.status).toBe(500);
+    expect(j.failures).toEqual(['charges: boom']);
+    expect(j.synced.subscriptions.fetched).toBe(5);
+  });
+
+  it('a subscription failure is non-2xx, and charges still run', async () => {
+    h.backfillImpl.mockRejectedValue(new Error('net'));
+    const res = await call();
+    expect(res.status).toBe(500);
+    expect((await res.json()).failures).toEqual(['subscriptions: net']);
+    expect(h.chargeSync).toHaveBeenCalledOnce();
+  });
+
+  it('row errors reported by the subscription sync are non-2xx, not a 200 with a note', async () => {
+    h.backfillImpl.mockResolvedValue(
+      new Response(JSON.stringify({ success: false, stats: {}, errors: ['x'], totalErrors: 1 }), { status: 200 }),
+    );
+    expect((await call()).status).toBe(500);
+  });
+
+  it('HTTP 200 with success:false and error message returns 500 with the underlying error', async () => {
+    h.backfillImpl.mockResolvedValue(
+      new Response(JSON.stringify({ success: false, error: 'missing table', stats: {} }), { status: 200 }),
+    );
+    const res = await call();
+    const j = await res.json();
+    expect(res.status).toBe(500);
+    expect(j.failures).toEqual(['subscriptions: missing table']);
+  });
+
+  it('out of budget with progress is a backlog: 200, reported', async () => {
+    h.chargeSync.mockResolvedValue({ ok: true, complete: false, reason: 'time_budget', upserted: 200, remaining: 300 });
+    const res = await call();
+    expect(res.status).toBe(200);
+    expect((await res.json()).synced.charges.remaining).toBe(300);
+  });
+
+  it('out of budget with no progress is a failure, or it would stall silently', async () => {
+    h.chargeSync.mockResolvedValue({ ok: true, complete: false, reason: 'time_budget', upserted: 0, remaining: 300 });
+    expect((await call()).status).toBe(500);
+  });
+
+  it('gives charges a deadline inside the dispatcher budget', async () => {
+    const before = Date.now();
+    await call();
+    const { deadlineMs } = h.chargeSync.mock.calls[0][0];
+    expect(deadlineMs - before).toBeLessThanOrEqual(250_000);
+    expect(deadlineMs).toBeGreaterThan(before);
+  });
+});
+
+describe('sync-stripe-cache security and full mode', () => {
   it('never issues an outbound fetch even with an attacker-controlled Host header and passes zero secrets in URL/headers', async () => {
-    const fetchSpy = vi.fn(() => { throw new Error('outbound fetch forbidden'); });
+    const fetchSpy = vi.fn(() => {
+      throw new Error('outbound fetch forbidden');
+    });
     vi.stubGlobal('fetch', fetchSpy);
 
     const req = new NextRequest('https://evil.attacker.test/api/cron/sync-stripe-cache', {
       headers: {
         host: 'evil.attacker.test',
-        authorization: 'Bearer secret-cron-token',
+        authorization: 'Bearer test-cron-secret',
       },
     });
     const res = await GET(req);
@@ -79,48 +181,42 @@ describe('GET /api/cron/sync-stripe-cache (no host-header SSRF / no password in 
     expect((await GET(new NextRequest('https://getmindy.ai/api/cron/sync-stripe-cache'))).status).toBe(401);
 
     vi.stubEnv('ADMIN_PASSWORD', 'secret-admin-pw');
-    vi.stubEnv('CRON_SECRET', 'secret-cron-token');
-    expect((await GET(new NextRequest('https://getmindy.ai/api/cron/sync-stripe-cache?password=wrong'))).status).toBe(401);
+    vi.stubEnv('CRON_SECRET', 'test-cron-secret');
+    expect((await GET(new NextRequest('https://getmindy.ai/api/cron/sync-stripe-cache?password=wrong'))).status).toBe(
+      401,
+    );
     expect(h.backfillCalls).toHaveLength(0);
   });
 
-  it('accepts valid admin password header/query or valid cron bearer even if ADMIN_PASSWORD has unusual characters', async () => {
+  it('accepts valid cron bearer even if ADMIN_PASSWORD has a newline, and stale header does not block valid query password', async () => {
     vi.stubEnv('ADMIN_PASSWORD', 'line1\nline2');
-    const req = new NextRequest('https://getmindy.ai/api/cron/sync-stripe-cache', {
-      headers: { authorization: 'Bearer secret-cron-token' },
-    });
-    const res = await GET(req);
-    expect(res.status).toBe(200);
+    const r1 = await GET(
+      new NextRequest('https://getmindy.ai/api/cron/sync-stripe-cache', {
+        headers: { authorization: 'Bearer test-cron-secret' },
+      }),
+    );
+    expect(r1.status).toBe(200);
     expect(h.backfillCalls[0].isInternal).toBe(true);
+
+    vi.stubEnv('ADMIN_PASSWORD', 'secret-admin-pw');
+    const r2 = await GET(
+      new NextRequest('https://getmindy.ai/api/cron/sync-stripe-cache?password=secret-admin-pw', {
+        headers: { 'x-admin-password': 'stale-old-password' },
+      }),
+    );
+    expect(r2.status).toBe(200);
   });
 
-  it('returns 500 when HTTP 200 backfill reports success:false or charge sync times out with zero progress', async () => {
-    h.backfillStatus = 200;
-    h.backfillBody = { success: false, totalErrors: 0, stats: {} };
-    const r1 = await GET(new NextRequest('https://getmindy.ai/api/cron/sync-stripe-cache', {
-      headers: { authorization: 'Bearer secret-cron-token' },
-    }));
-    expect(r1.status).toBe(500);
-
-    h.backfillBody = { success: true, totalErrors: 0, stats: { subscriptions: { fetched: 1, inserted: 1, errors: 0 } } };
-    vi.stubEnv('STRIPE_CHARGE_SYNC_ENABLED', 'true');
-    h.chargeSync.mockResolvedValue({ ok: true, complete: false, upserted: 0, reason: 'time_budget' } as never);
-    const r2 = await GET(new NextRequest('https://getmindy.ai/api/cron/sync-stripe-cache', {
-      headers: { 'x-admin-password': 'secret-admin-pw' },
-    }));
-    expect(r2.status).toBe(500);
-  });
-
-  it('returns 500 on ?full=1 when an internal backfill step fails instead of returning 200 success:true', async () => {
-    h.backfillStatus = 500;
-    h.backfillBody = { success: false, totalErrors: 2, errors: ['db down'] };
-    const req = new NextRequest('https://getmindy.ai/api/cron/sync-stripe-cache?full=1', {
-      headers: { authorization: 'Bearer secret-cron-token' },
-    });
-    const res = await GET(req);
+  it('returns 500 on ?full=1 when either internal backfill step fails (status 500 or HTTP 200 with row errors)', async () => {
+    h.backfillImpl
+      .mockResolvedValueOnce(subsOkResponse())
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ success: false, totalErrors: 2, errors: ['db down'] }), { status: 200 }),
+      );
+    const res = await call('?full=1');
     const json = await res.json();
     expect(res.status).toBe(500);
     expect(json.success).toBe(false);
-    expect(json.failures).toHaveLength(2);
+    expect(json.failures).toEqual(['subscriptions: 2 errors']);
   });
 });

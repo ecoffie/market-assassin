@@ -23,11 +23,15 @@ function matchesAdminPassword(candidate: string | null | undefined, expected: st
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
-  const password = request.headers.get('x-admin-password') || searchParams.get('password');
+  const headerPw = request.headers.get('x-admin-password');
+  const queryPw = searchParams.get('password');
   const mode = searchParams.get('mode') || 'preview'; // preview | backfill | classify
   const type = searchParams.get('type') || 'all'; // all | customers | charges | subscriptions | classify
 
-  if (!isInternalBackfillRequest(request) && !matchesAdminPassword(password, process.env.ADMIN_PASSWORD)) {
+  const hasValidAdminPw =
+    matchesAdminPassword(headerPw, process.env.ADMIN_PASSWORD) ||
+    matchesAdminPassword(queryPw, process.env.ADMIN_PASSWORD);
+  if (!isInternalBackfillRequest(request) && !hasValidAdminPw) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
