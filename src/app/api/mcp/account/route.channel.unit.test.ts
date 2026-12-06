@@ -74,3 +74,26 @@ describe('/api/mcp/account balance', () => {
     expect(body.balance).toBeNull();
   });
 });
+
+describe('/api/mcp/account balance read error (#1975)', () => {
+  it('an unreadable personal balance is 503, never a 0-credit balance', async () => {
+    db = fakeDb({ mcp_call_log: [] });
+    account = { personalBalance: null, payer: 'personal', pool: null, spendable: null };
+    const res = await GET(new NextRequest('http://localhost/api/mcp/account'));
+    expect(res.status).toBe(503);
+    const body = await res.json();
+    expect(body.success).toBe(false);
+    expect(body).not.toHaveProperty('balance');
+  });
+
+  it('a pooled member whose personal read failed still sees the pool balance', async () => {
+    db = fakeDb({ mcp_call_log: [] });
+    account = {
+      personalBalance: null, payer: 'pool', spendable: 6000,
+      pool: { poolId: 'p1', orgId: 'o1', orgName: 'Acme team', balance: 6000, monthlyCredits: 3000, seatLimit: 2 },
+    };
+    const res = await GET(new NextRequest('http://localhost/api/mcp/account'));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ balance: 6000, personalBalance: null, payer: 'pool' });
+  });
+});

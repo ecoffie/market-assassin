@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { qualifyReferralFromRequest } from '@/lib/mcp/referrals';
-import { verifyUserSession } from '@/lib/api-auth';
+import { verifyUserSession, sessionVerifyFailureResponse } from '@/lib/api-auth';
 import { createMIAuthSessionToken } from '@/lib/two-factor-session';
 import { scheduleAttributionClaim } from '@/lib/attribution/claim-from-request';
 import { scheduleRegistrationGrant } from '@/lib/mcp/registration-grant';
@@ -11,10 +11,9 @@ export async function POST(request: NextRequest) {
     const auth = await verifyUserSession(request);
 
     if (!auth.authenticated || !auth.email) {
-      return NextResponse.json(
-        { success: false, error: auth.error || 'Supabase session required' },
-        { status: 401 }
-      );
+      // 503 auth_unavailable when Supabase could not be reached (the client keeps the user
+      // signed in and retries); 401 only when the Supabase token was actually refused.
+      return sessionVerifyFailureResponse(auth, 'Supabase session required');
     }
 
     // Referral: if this verified user arrived via a ?ref link, credit the referrer (fire-and-forget).

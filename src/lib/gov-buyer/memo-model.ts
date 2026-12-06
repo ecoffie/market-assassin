@@ -119,6 +119,24 @@ function requirementLines(req: RequirementInput): string[] {
  * stated reason instead of appearing empty.
  */
 /**
+ * The Procurement History lead (gov-buyer audit 2026-11-30 #6). The query reads ACTIVE contracts (still in their period
+ * of performance), so they are never called "prior". When the matching total exceeds the rows read, the incumbent count
+ * and combined ceiling describe the rows read, and say so, instead of sitting beside the total as if they covered it.
+ */
+export function historyLead(h: Pick<AcquisitionContext['history'], 'totalMatching' | 'distinctIncumbents' | 'totalValue' | 'aggregateBasis'>): string {
+  const n = h.totalMatching;
+  const head = `${n.toLocaleString()} active contract${n === 1 ? '' : 's'} (still in their period of performance) matching this scope ${n === 1 ? 'was' : 'were'} identified in the federal award record.`;
+  const inc = `${h.distinctIncumbents.toLocaleString()} distinct incumbent${h.distinctIncumbents === 1 ? '' : 's'}`;
+  if (h.aggregateBasis && !h.aggregateBasis.complete) {
+    const r = h.aggregateBasis.rowsRead;
+    return `${head} The ${r.toLocaleString()} ending soonest were read for this memo: they are held by ${inc}` +
+      (h.totalValue !== null ? `, with a combined ceiling of ${usd(h.totalValue)}` : '') +
+      `. These figures cover those ${r.toLocaleString()} contracts, not all ${n.toLocaleString()}.`;
+  }
+  return `${head} They are held by ${inc}.` + (h.totalValue !== null ? ` Combined ceiling value: ${usd(h.totalValue)}.` : '');
+}
+
+/**
  * The Finding's lead, driven by the engine's three-valued ruleOfTwoDetermination, never the deprecated boolean
  * (gov-buyer audit 2026-11-30 #1): `ruleOfTwoMet` is null when the award-history lookup degraded and false when the
  * evaluation was partial, and both used to print "Rule of Two is NOT MET" in a memo a contracting officer files.
@@ -257,12 +275,7 @@ export function buildMemoModel(input: {
     const h = ctx.history;
     sections.push({
       heading: '5. Procurement History',
-      paragraphs: [
-        `${h.totalMatching} prior contract${h.totalMatching === 1 ? '' : 's'} matching this scope ` +
-        `${h.totalMatching === 1 ? 'was' : 'were'} identified in the federal award record, held by ` +
-        `${h.distinctIncumbents} distinct incumbent${h.distinctIncumbents === 1 ? '' : 's'}.` +
-        (h.totalValue !== null ? ` Combined ceiling value: ${usd(h.totalValue)}.` : ''),
-      ],
+      paragraphs: [historyLead(h)],
       table: {
         headers: ['Incumbent', 'Work', 'Ceiling', 'Contract Ends', 'Set-Aside'],
         rows: h.contracts.slice(0, 25).map((c) => [
@@ -278,7 +291,7 @@ export function buildMemoModel(input: {
         'Contract end dates are the current period-of-performance end in the award record. No recompete ' +
         'or solicitation date is estimated from them.',
         `Set-aside is recorded on ${h.setAsideCoverage.withSetAside} of ${h.setAsideCoverage.total} ` +
-        'matched rows. "Not recorded" means the award record does not carry a set-aside value for that ' +
+        `${h.aggregateBasis?.complete === false ? 'rows read' : 'matched rows'}. "Not recorded" means the award record does not carry a set-aside value for that ` +
         'contract — it does not mean the contract was unrestricted.',
         ...(h.note ? [h.note] : []),
       ],

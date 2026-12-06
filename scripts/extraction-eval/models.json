@@ -1,0 +1,32 @@
+{
+  "note": "Candidates for the compliance-matrix extraction eval. Any OpenAI-compatible chat endpoint works (Groq, OpenAI, OpenRouter, Together, Fireworks, a local Ollama or vLLM server). Prices are USD per 1M tokens; null = unknown, which reports cost as unknown. Check prices before trusting cost columns. The first three are today's production extraction chain in src/lib/llm/call-llm.ts (groq8b, then groq70b, then openai).",
+  "models": [
+    {
+      "id": "groq/llama-3.1-8b-instant",
+      "base_url": "https://api.groq.com/openai/v1",
+      "model": "llama-3.1-8b-instant",
+      "api_key_env": "GROQ_API_KEY",
+      "price_in_per_m": 0.05,
+      "price_out_per_m": 0.08,
+      "price_source": "Groq public pricing as last known; verify on groq.com/pricing"
+    },
+    {
+      "id": "groq/llama-3.3-70b-versatile",
+      "base_url": "https://api.groq.com/openai/v1",
+      "model": "llama-3.3-70b-versatile",
+      "api_key_env": "GROQ_API_KEY",
+      "price_in_per_m": 0.59,
+      "price_out_per_m": 0.79,
+      "price_source": "Groq public pricing as last known; verify on groq.com/pricing"
+    },
+    {
+      "id": "openai/gpt-4o-mini",
+      "base_url": "https://api.openai.com/v1",
+      "model": "gpt-4o-mini",
+      "api_key_env": "OPENAI_API_KEY",
+      "price_in_per_m": 0.15,
+      "price_out_per_m": 0.6,
+      "price_source": "OpenAI public pricing as last known; verify on openai.com/api/pricing"
+    }
+  ]
+}

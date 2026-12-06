@@ -35,8 +35,10 @@ describe('each Maps horizon route honors counts=0 without fabricating a number',
   }
   it('opportunity-map skips BOTH whole-corpus counts (paged distinct walk + unmapped head)', () => {
     const src = api('opportunity-map');
-    expect(src).toContain('const totalP = withCounts ? countUniqueListingsForFilters() : Promise.resolve(0);');
-    expect(src).toContain('const unmappedP = withCounts ? countUnmappedForFilters() : Promise.resolve(null);');
+    // One walk now yields both (open-market-count.ts); skipped as a whole, unmapped stays unknown (null).
+    // a pan (withCounts=false) never starts the walk; a failed walk is null (UNKNOWN), never 0
+    expect(src).toMatch(/const marketP[^=]*= withCounts\s*\? countOpenMarket\(db, applyFilters\)\.catch\([\s\S]{0,260}: Promise\.resolve\(null\);/);
+    expect(src).toContain("const unmappedP = marketP.then((c) => (c === 'failed' || !c ? null : c.unmapped));");
     expect(src).toContain('totalForFilters: withCounts || earlyFiltered ?');
   });
   it('recompete-map runs its market counts CONCURRENTLY with the pins (no sequential phase) and skips them on a pan', () => {

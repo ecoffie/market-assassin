@@ -16,6 +16,10 @@ import type { NextRequest } from 'next/server';
  * - Direct cookie set by admin
  */
 
+// Kept local (not imported from api-auth) so the proxy bundle stays free of KV/Supabase imports.
+// Same pattern as EMAIL_SHAPE in src/lib/api-auth.ts.
+const MA_COOKIE_EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 export function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
 
@@ -51,9 +55,13 @@ export function proxy(request: NextRequest) {
     }
   }
 
-  // Protect Federal Market Assassin
+  // Protect Federal Market Assassin. Only an email-shaped cookie passes: every legitimate setter
+  // (/api/ma-access/[token], /api/verify-ma-access, /api/verify-ma-tier, access-cookie.ts) writes
+  // the buyer's email. The retired shared-password route wrote the literal `authorized-user`,
+  // and any non-empty value used to pass. The page's data routes verify access on their own.
   if (pathname === '/federal-market-assassin') {
-    const hasAccess = request.cookies.get('ma_access_email')?.value;
+    const cookie = request.cookies.get('ma_access_email')?.value?.trim() ?? '';
+    const hasAccess = MA_COOKIE_EMAIL_SHAPE.test(cookie);
 
     if (!hasAccess) {
       return NextResponse.redirect(new URL('/market-assassin-locked', request.url));
