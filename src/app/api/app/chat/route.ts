@@ -757,8 +757,8 @@ export async function POST(request: NextRequest) {
         if (clientGone || ended || (turnTimedOut && !fromWatchdog)) return;
         try { controller.enqueue(encoder.encode(sseEvent(obj))); } catch { clientGone = true; }
       };
-      const closeStream = (fromWatchdog = false) => {
-        if (ended || (turnTimedOut && !fromWatchdog)) return;
+      const closeStream = () => {
+        if (ended) return;
         ended = true;
         try { controller.close(); } catch { clientGone = true; }
       };
@@ -795,7 +795,7 @@ export async function POST(request: NextRequest) {
         const finalizeTimeout = () => {
           send({ type: 'error', code: 'turn_timeout', message: customerErrorMessage('turn_timeout') }, true);
           send({ type: 'done' }, true);
-          closeStream(true);
+          closeStream();
         };
         if (privateDocsReadThisTurn) {
           void awaitPrivateDocsMarkerBeforeDone({
@@ -3056,6 +3056,7 @@ export async function POST(request: NextRequest) {
             });
             if (!durable) notifyPrivateDocsMarkerLost();
           }
+          if (turnTimedOut) return;
           send({ type: 'error', code: kind, message: customerErrorMessage(kind) });
           send({ type: 'done' });
           closeStream();
@@ -3176,6 +3177,7 @@ export async function POST(request: NextRequest) {
               });
               if (!durable) notifyPrivateDocsMarkerLost();
             }
+            if (turnTimedOut) { recordAnswerUsage(); return; }
             send({ type: 'error', code: 'answer_unavailable', message: customerErrorMessage('answer_unavailable') });
             send({ type: 'done' });
             closeStream();
@@ -3451,6 +3453,7 @@ export async function POST(request: NextRequest) {
           });
           if (!durable) notifyPrivateDocsMarkerLost();
         }
+        if (turnTimedOut) return;
         send({ type: 'error', code: 'stream_failed', message: customerErrorMessage('stream_failed') });
         send({ type: 'done' });
         closeStream();

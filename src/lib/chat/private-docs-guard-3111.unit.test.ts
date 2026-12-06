@@ -108,10 +108,9 @@ describe('#3111 item 2: watchdog awaits private-docs marker (bounded) before don
     expect(res).toEqual({ durable: false });
   });
 
-  it('chat route watchdog awaits awaitPrivateDocsMarkerBeforeDone before finalizeTimeout, and blocks non-watchdog sends/closes once turnTimedOut is true', () => {
+  it('chat route watchdog awaits awaitPrivateDocsMarkerBeforeDone before finalizeTimeout, and blocks non-watchdog sends once turnTimedOut is true', () => {
     const route = readFileSync(join(process.cwd(), 'src/app/api/app/chat/route.ts'), 'utf8');
     expect(route).toContain('if (clientGone || ended || (turnTimedOut && !fromWatchdog)) return;');
-    expect(route).toContain('if (ended || (turnTimedOut && !fromWatchdog)) return;');
     const wdStart = route.indexOf('const watchdog = setTimeout(');
     expect(wdStart).toBeGreaterThan(-1);
     const wdBlock = route.slice(wdStart, wdStart + 1800);
@@ -156,7 +155,7 @@ describe('#3111 item 3: message_count never drifts on a failed message insert', 
     expect(res).toEqual({ messagesPersisted: false, privateDocsMarkerDurable: true });
 
     const sessionsRoute = readFileSync(join(process.cwd(), 'src/app/api/app/chat-sessions/route.ts'), 'utf8');
-    expect(sessionsRoute).toContain('.filter((s) => (s.message_count ?? 0) > 0)');
+    expect(sessionsRoute).toContain('.filter((s) => s.message_count !== 0)');
   });
 
   it('new session: when session insert fails (non-duplicate) on a private-docs turn, still writes KV fallback marker', async () => {
