@@ -31,11 +31,27 @@ function parseRegistries(raw: string): AccountRegistries {
   if (!value || typeof value !== 'object') {
     throw new Error('Expected an object in MINDY_PRIVATE_ACCOUNT_REGISTRIES');
   }
-  const { advocates, compTestimonial, internalCanaries } = value as Partial<Record<keyof AccountRegistries, unknown>>;
+  const { advocates, compTestimonial, internalCanaries, counts } = value as Partial<Record<keyof AccountRegistries | 'counts', unknown>>;
   if (!Array.isArray(advocates) || !Array.isArray(compTestimonial) || !Array.isArray(internalCanaries)) {
     throw new Error('MINDY_PRIVATE_ACCOUNT_REGISTRIES requires advocates, compTestimonial and internalCanaries arrays');
   }
-  return {
+  // A half-set value must not read as "nobody is an advocate / no canary" (#3093 item 1): the internal billing canary
+  // would be counted in MRR and advocates would get campaigns. Both lists always have members, so empty = malformed.
+  if (advocates.length === 0 || internalCanaries.length === 0) {
+    throw new Error('MINDY_PRIVATE_ACCOUNT_REGISTRIES advocates and internalCanaries must not be empty');
+  }
+  // Optional checksum: `counts: { advocates, compTestimonial, internalCanaries }`. When present, every list must have
+  // exactly that many entries, so a truncated paste reads as unavailable instead of as a shorter list.
+  if (counts !== undefined) {
+    const expected = counts as Partial<Record<keyof AccountRegistries, unknown>> | null;
+    const lists = { advocates, compTestimonial, internalCanaries };
+    for (const key of Object.keys(lists) as Array<keyof typeof lists>) {
+      if (!expected || typeof expected !== 'object' || expected[key] !== lists[key].length) {
+        throw new Error(`MINDY_PRIVATE_ACCOUNT_REGISTRIES counts.${key} does not match the list`);
+      }
+    }
+  }
+  const parsed = {
     advocates: advocates.map((account: unknown) => {
       if (!account || typeof account !== 'object' || !('email' in account)) {
         throw new Error('Invalid advocate in MINDY_PRIVATE_ACCOUNT_REGISTRIES');
@@ -46,8 +62,18 @@ function parseRegistries(raw: string): AccountRegistries {
       }
       return { email: normalizeEmail(account.email), name };
     }),
-    compTestimonial: new Set(compTestimonial.map(normalizeEmail)),
-    internalCanaries: new Set(internalCanaries.map(normalizeEmail)),
+    compTestimonial: compTestimonial.map(normalizeEmail),
+    internalCanaries: internalCanaries.map(normalizeEmail),
+  };
+  // A case/whitespace variant of an address in the same list is a typo that silently drops a protected account
+  // (it would still satisfy the counts checksum). Reject it.
+  for (const [key, emails] of [['advocates', parsed.advocates.map((a) => a.email)], ['compTestimonial', parsed.compTestimonial], ['internalCanaries', parsed.internalCanaries]] as const) {
+    if (new Set(emails).size !== emails.length) throw new Error(`MINDY_PRIVATE_ACCOUNT_REGISTRIES ${key} has a duplicate address`);
+  }
+  return {
+    advocates: parsed.advocates,
+    compTestimonial: new Set(parsed.compTestimonial),
+    internalCanaries: new Set(parsed.internalCanaries),
   };
 }
 

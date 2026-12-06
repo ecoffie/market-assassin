@@ -539,6 +539,9 @@ export async function resolvePaidStatus(
   const reader = opts.reader ?? supabasePaidStatusReader;
   const isStaff = !!email && getStaffRole(email) !== 'none';
   // Registry unknown = not a paid source (never a throw on this path, never a comp grant by default).
+  // ACCEPTED (#3093 item 5): a comp/testimonial or advocate account whose ONLY paid source is the registry is "not paid"
+  // during a registry outage, so paid-only MCP tools refuse it until the registry is back. That is the fail-closed
+  // choice for paid access, not a bug: the alternative grants paid tools to anyone while the registry is down.
   const isAdvocate = advocateStatus(email) === true;
   const isComp = compStatus(email) === true;
   if (!email) {
