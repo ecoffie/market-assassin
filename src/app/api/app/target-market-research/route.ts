@@ -138,6 +138,29 @@ function verifiedSetAsideForAgency(
   return best;
 }
 
+/**
+ * True unless both entries carry a comparable identity field (parent agency or code)
+ * that disagrees — prevents a `cat:` roster buyer under one department from accepting
+ * a same-named buyer's set-aside figure under a different department.
+ */
+function categoryEntriesCompatible(
+  a: CategoryRowIdentity | undefined,
+  b: CategoryRowIdentity | undefined,
+): boolean {
+  if (!a || !b) return true;
+  const parentOf = (e: CategoryRowIdentity) =>
+    agencyIdentity(e.agency_name || '')
+    || agencyIdentity((e.agency_slug || '').replace(/-/g, ' '))
+    || agencyIdentity(e.agency_abbreviation || '');
+  const pA = parentOf(a);
+  const pB = parentOf(b);
+  if (pA && pB && pA !== pB) return false;
+  const cA = (a.code || '').trim().toUpperCase();
+  const cB = (b.code || '').trim().toUpperCase();
+  if (cA && cB && cA !== cB) return false;
+  return true;
+}
+
 // Derive SEARCH KEYWORDS moved to @/lib/market/keyword-coverage (deriveCoverageKeywords).
 
 /**
@@ -953,11 +976,16 @@ export async function POST(request: NextRequest) {
           if (category === 'awarding_agency') {
             // Same raw-row emptiness rule: only explicit finite $0 rows leave it empty.
             departmentOutcome = { count: countCategoryActivityRows(catResults) };
+            // Only mark the department total authoritative when EVERY row had a usable finite
+            // amount; a malformed/null row mixed with valid rows leaves the subtotal partial.
+            const allDeptRowsValid = catResults.every(
+              (r) => Boolean(r && typeof r === 'object' && typeof r.amount === 'number' && Number.isFinite(r.amount)),
+            );
             authoritativeMarketTotal = catResults.reduce(
-              (s, r) => s + (r && typeof r.amount === 'number' && Number.isFinite(r.amount) ? r.amount : 0),
+              (s, r) => s + (r && typeof r === 'object' && typeof r.amount === 'number' && Number.isFinite(r.amount) ? r.amount : 0),
               0,
             );
-            authoritativeTotalObtained = authoritativeMarketTotal > 0;
+            authoritativeTotalObtained = allDeptRowsValid && authoritativeMarketTotal > 0;
           }
         }
 
@@ -1476,16 +1504,14 @@ export async function POST(request: NextRequest) {
       // authoritative per-office set-aside source (FPDS rows carry unfiltered
       // obligations, static-expanded commands are a weighted split, sampled rows may
       // be broadened) so it is NULL = "—", not $0. See resolveTmrSetAside.
-      // Cap set-aside against the reconciled displayed total (tierTotal when established,
-      // else the row's own sampled total when present, never solely the larger merged
-      // department/category total) so Set-Aside Spend can never exceed Total Spend in the drawer.
+      // Cap set-aside against the exact reconciled displayed total (tierTotal when established,
+      // else the row's own sampled total when present, never solely the merged category total)
+      // so Set-Aside Spend matches and never exceeds Total Spend in the drawer/modal.
       const setAsideTotalCap = isOfficeLevel
         ? totalSpending
         : tierTotal !== null
           ? tierTotal
-          : (officeOwnTotal > 0
-            ? (totalSpending > 0 ? Math.min(totalSpending, officeOwnTotal) : officeOwnTotal)
-            : totalSpending);
+          : (officeOwnTotal > 0 ? officeOwnTotal : totalSpending);
       const resolvedSetAside = resolveTmrSetAside({
         isOfficeLevel,
         totalSpending: setAsideTotalCap,
@@ -1631,13 +1657,21 @@ export async function POST(request: NextRequest) {
         : (sb ? { name: sb.name, email: sb.email, phone: sb.phone, address: sb.address } : null);
 
       // Authoritative dollar columns from the extra category passes (deterministic).
+      // Verify the set-aside entry's buyer identity agrees with this roster row so a same-named
+      // sub-agency under another department cannot supply its spend or $0 to this buyer.
+      const rosterEntry = tierEntryByKey.get(`awarding_subagency|${key}`);
+      const setAsideEntry = setAsideEntryByKey.get(key);
+      const rosterUnambiguous = subagencyTierByKey.get(key) != null;
+      const setAsideIdentityOk = rosterUnambiguous
+        && !setAsideAmbiguousKeys.has(key)
+        && categoryEntriesCompatible(rosterEntry, setAsideEntry);
       const setAsideSpending = resolveTmrSetAside({
         isOfficeLevel: false,
         totalSpending: subagencyTierByKey.get(key) ?? amount,
-        categorySetAside: setAsideAmbiguousKeys.has(key) ? undefined : setAsideCatByKey[key],
+        categorySetAside: setAsideIdentityOk ? setAsideCatByKey[key] : undefined,
         passEstablished: setAsidePassEstablished,
         passComplete: setAsidePassComplete,
-        keyIsCategoryKey: !setAsideAmbiguousKeys.has(key), // `key` IS an unambiguous awarding_subagency key
+        keyIsCategoryKey: setAsideIdentityOk, // unambiguous, identity-compatible awarding_subagency key
       });
       const satSpending = satCatByKey[key] || 0;
       // Dollar-based SAT ratio (sample-free): share of this buyer's spend that's
