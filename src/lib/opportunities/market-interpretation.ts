@@ -129,9 +129,15 @@ export const PHYSICAL_SECURITY_RE =
 const ROAD_WORK_WORD = /\b(?:highways?|roadways?|roads?|bridges?|pavements?|paving)\b/i;
 const CIVIL_WORKS_WORD = /\b(?:construction|civil|repairs?|rehabilitation|maintenance|replacement|resurfacing|paving|repaving)\b/i;
 const ROAD_AGENCY_NAME = /\bfederal\s+highway\s+administration\b|\bfhwa\b/gi;
+// The civil-works word must sit NEAR the road word (within two words, either order): "highway repair",
+// "repair of the bridge", "road and bridge construction". Anywhere-in-the-phrase pinned "highway traffic management
+// software maintenance" to road construction (Codex pre-check on the #2377 refresh).
+const ROAD_SRC = ROAD_WORK_WORD.source, CIVIL_SRC = CIVIL_WORKS_WORD.source;
+const ROAD_NEAR_CIVIL = new RegExp(`${ROAD_SRC}(?:\\W+\\w+){0,2}?\\W+${CIVIL_SRC}|${CIVIL_SRC}(?:\\W+\\w+){0,2}?\\W+${ROAD_SRC}`, 'i');
 export function namesRoadBridgeWork(phrase: string): boolean {
   const s = phrase.replace(ROAD_AGENCY_NAME, ' ');
-  return ROAD_WORK_WORD.test(s) && CIVIL_WORKS_WORD.test(s);
+  // 'paving' is both a road word and a work word on its own (unchanged behaviour).
+  return ROAD_WORK_WORD.test(s) && CIVIL_WORKS_WORD.test(s) && (ROAD_NEAR_CIVIL.test(s) || /\bpaving\b/i.test(s));
 }
 
 const PHRASE_PRESET: Array<{

@@ -213,7 +213,8 @@ export const CONCEPTS: ReadonlyArray<{ id: string; forms: string[]; acronyms?: s
       'highway maintenance', 'highway resurfacing', 'highway widening', 'highway paving', 'highway safety improvement',
       'roadway',
       'road construction', 'road reconstruction', 'road repair', 'road rehabilitation', 'road improvement',
-      'road maintenance', 'road resurfacing', 'road widening', 'road paving', 'access road',
+      // NOT 'access road': it is a location ('enter from the access road'), not work; access-road WORK is covered above.
+      'road maintenance', 'road resurfacing', 'road widening', 'road paving',
       'pavement repair', 'pavement rehabilitation', 'pavement preservation', 'pavement replacement',
       'pavement maintenance', 'pavement reconstruction',
       'paving', 'repaving', 'resurfacing',

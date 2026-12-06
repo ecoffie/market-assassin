@@ -212,3 +212,17 @@ describe('road words without civil works do not pin to road construction (Agent 
     expect(namesRoadBridgeWork('bridge contract')).toBe(false);
   });
 });
+
+describe('Codex pre-check on the #2377 refresh: road pin needs a NEARBY work word; "access road" is a place', () => {
+  it('"highway traffic management software maintenance" keeps its own market (no road-construction pin)', async () => {
+    const { namesRoadBridgeWork } = await import('@/lib/opportunities/market-interpretation');
+    expect(namesRoadBridgeWork('highway traffic management software maintenance')).toBe(false);
+    for (const p of ['bridge and highway heavy civil construction', 'repair of the bridge', 'highway repair', 'road and bridge construction', 'paving'])
+      expect(namesRoadBridgeWork(p)).toBe(true);
+  });
+  it('a janitorial notice mentioning the "access road" is not road work', async () => {
+    const src = (await import('fs')).readFileSync((await import('path')).join(process.cwd(), 'src/lib/discovery/matcher.ts'), 'utf8');
+    const block = src.slice(src.indexOf("id: 'highway and bridge'"), src.indexOf('names:', src.indexOf("id: 'highway and bridge'")));
+    expect(block).not.toMatch(/'access road',/);
+  });
+});
