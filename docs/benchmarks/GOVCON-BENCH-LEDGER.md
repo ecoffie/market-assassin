@@ -25,7 +25,7 @@ lose the most. Focus: recompete defense, with GAO protests alongside. Mindy must
 | T1 | GAO protest outcome | `scripts/gao-protest-eval`, `src/lib/evals/gao-protest` | 300 GAO decisions (100 sustained/denied/dismissed), KMisener90/GAO-Bid-Protest-Dataset CC BY 4.0 @ fc0791030c6b | gao-protest-v1 | done, memory checks done |
 | T2 | Recompete facts | `scripts/recompete-eval`, `src/lib/evals/recompete` | 60 contracts ending 2027, USAspending frozen 2026-12-06 (`cases.json`) | recompete-facts-v1 | done |
 | T3 | Record errors | `scripts/record-errors-eval`, `src/lib/evals/record-errors` | `labels.json`: 48 records, 28 hand-confirmed errors, 20 clean, 5 excluded | record-errors-v1 | done; fixes in PR #3071 |
-| T4 | Incumbent retention (who keeps the contract) | `scripts/incumbent-eval` (planned) | contracts ended 2024–25 + their follow-on award | — | started 2026-12-06 |
+| T4 | Incumbent retention (who keeps the contract) | `scripts/incumbent-eval` | service contracts ended 2024-01..2025-03 + their hand-confirmed follow-on award | incumbent-v1 | pilot labelled (60 → 26 scored); full set next |
 | — | Queue (Eric approved items 1–6, 2026-12-06) | | | | see Next |
 
 All code is on branch `claude/recompete-defense-eval` (not merged).
@@ -76,6 +76,34 @@ Caveat: Mindy's data and the key are both USAspending, so this shows retrieval, 
 Caveat on 26/28: rules were partly written while looking at these records. Needs a fresh held-out sample (Next #1)
 before it is published as Mindy's score. On 1,451 other sampled records the checks flag 29, read by hand.
 
+### T4 Incumbent retention — design (2026-12-06)
+
+- Question each system answers: given what was public about 6 months before the contract ended (incumbent, value,
+  length, competition, offers, set-aside, buyer, description), the chance the incumbent wins the follow-on.
+  Graded like T1: AUC and Brier against the hand-confirmed outcome. Baseline = always predict the sample's keep rate.
+- Parents: type D service contracts (no construction Y/Z, no R&D A), $2M–$200M, signed 2017–2023, ended in the
+  window; seeded sample, max 8 per sub-agency.
+- Follow-ons are NOT linked in USAspending. Candidates = same sub-agency + PSC awards signed end−12mo..end+9mo, plus
+  the incumbent's own later awards there. Every case is read by hand. Labels: KEPT (same UEI or same parent UEI),
+  LOST (another vendor), and attributes BRIDGE (short incumbent award before the follow-on), VEHICLE (follow-on is a
+  task order), SET_ASIDE_CHANGE. No follow-on found = EXCLUDED and counted, never scored as a loss.
+- Known Mindy gap this tests: `src/lib/recompete/find-followon.ts` anchors on the incumbent's UEI, so it can only
+  find follow-ons the incumbent WON; a loss reads as "not recompeted yet".
+
+### T4 pilot result (2026-12-06)
+
+60 competed service contracts → KEPT 16, LOST 10, PENDING (bridges only) 2, EXCLUDED 32. Labels:
+`scripts/incumbent-eval/labels.json` (evidence + confidence per case). Keep rate in the scored 26: 62%.
+- Exclusions: 16 USAID (agency closed 2025), 4 one-time work (ship availabilities, charter, COVID program), 1 requirement
+  ended (gasoline reserve sold), 11 follow-on not found even by keyword.
+- `lookup.mts` (keyword search by program name) found 4 follow-ons the PSC search missed (BioWatch, SMAS III, SOF
+  TEAMS IV; one stayed unclear) — follow-ons often change PSC or move to a task order.
+- 4 of the 10 losses and 6 of 16 keeps were on a different vehicle or split; 3 keeps went to an affiliate or parent
+  company (G4S JV, Amentum for PAE), so the key matches on corporate family, not only UEI.
+- Mindy's UEI-anchored follow-on finder would see 13 of 16 keeps and 0 of 10 losses.
+- Sampler now drops USAID and PSC J9xx/V1xx. Next: full set (~280 parents → ~150 scored), then the prediction run
+  (facts as of 6 months before end → P(keep)), graded by AUC/Brier against the 62%-style base rate.
+
 ## Decisions and adjudication rules
 
 - A flag on a clean record is checked by hand against USAspending; real errors are relabelled, uncertain records excluded.
@@ -121,5 +149,6 @@ before it is published as Mindy's score. On 1,451 other sampled records the chec
 
 ## Log
 
+- 2026-12-06: T4 pilot built and labelled (16 kept / 10 lost of 26 scored). AA vs Mindy table added to the dashboard.
 - 2026-12-06: T1 memory checks done (Terra 0.631, Luna 0.472). T2 Opus/Sonnet/Gemini added. T3 built, adjudicated
   (28/20), Mindy fixes built (8 → 26 local). PRs #3056, #3071 opened. Ledger and run archive created.
