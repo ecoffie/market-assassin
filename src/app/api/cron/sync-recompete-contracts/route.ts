@@ -42,6 +42,11 @@ import { reportCronOutcome } from '@/lib/cron-self-report';
 import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
 
 const RECOMPETE_JOB = 'sync-recompete-contracts';
+const SYNC_BUDGET_MS = 240_000;
+const FOLLOWON_DEADLINE_MS = 260_000;
+const FOLLOWON_ATTEMPT_MS = 8_000;
+const FOLLOWON_CAP = 5;
+const FOLLOWON_PENDING = 'expired_followon_pending';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -149,7 +154,8 @@ export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const mode = searchParams.get('mode') === 'execute' ? 'execute' : 'preview';
   const limit = Number.parseInt(searchParams.get('limit') || '40', 10);
-  const budgetMs = Number.parseInt(searchParams.get('budgetMs') || '240000', 10);
+  const requestedBudget = Number.parseInt(searchParams.get('budgetMs') || '', 10);
+  const budgetMs = requestedBudget > 0 ? Math.min(requestedBudget, SYNC_BUDGET_MS) : SYNC_BUDGET_MS;
   const months = Number.parseInt(searchParams.get('months') || '18', 10);
   const minValue = Number.parseFloat(searchParams.get('minValue') || '100000');
 
@@ -297,70 +303,77 @@ export async function GET(request: NextRequest) {
   // (18), so a long follow-on (e.g. a 5-yr award ending 2030) won't enter the table for years, while
   // the expired parent lingers from when IT was in-window. We FLAG rather than DELETE (reversible,
   // matches the table's `grouped_synthetic` convention; the map + Layer-1 view filter both key on
-  // quality_flag IS NULL, so flagging removes it from every surface at once). Cheap single UPDATE
-  // per run → the table stays self-pruning and never re-accumulates dead rows.
+  // quality_flag IS NULL, so flagging removes it from live results). Follow-on completion
+  // is batched separately so the runtime limit cannot discard queued candidates.
   let expiredPruned = 0;
   let followOnsCaptured = 0;
   let followOnLookupsFailed = 0;
-  if (mode === 'execute') {
+  if (mode === 'execute' && Date.now() < started + FOLLOWON_DEADLINE_MS) {
     const todayStr = new Date().toISOString().slice(0, 10);
-
-    // FOLLOW-ON CAPTURE (Eric 2026-07-27) — BEFORE flagging, grab the newly-expired rows' identity
-    // (UEI + NAICS + expiry) and look up each one's already-awarded successor via USASpending,
-    // anchored on the exact recipient UEI (the ONLY safe key — phrase matching returns garbage).
-    // The sync's 18-month window means a long follow-on (ending years out) never enters on its own,
-    // so this is how the winner of a just-recompeted contract becomes visible. Bounded per run
-    // (FOLLOWON_CAP) so ~1 USASpending call each stays inside the budget. Fail-soft throughout: any
-    // error (incl. the predecessor_piid columns not existing yet) is caught and never blocks pruning.
-    const FOLLOWON_CAP = 25;
+    const deadline = started + FOLLOWON_DEADLINE_MS;
+    const batchSignal = AbortSignal.timeout(Math.max(0, deadline - Date.now()));
     try {
-      const { data: expiring, error: expErr } = await supabase
+      // Hide every newly expired row immediately. The pending flag keeps unattempted rows in the
+      // next run's queue without exposing them on quality_flag IS NULL read surfaces.
+      const { count: prunedCount, error: pruneErr } = await supabase
         .from('recompete_opportunities')
-        .select('piid, incumbent_name, incumbent_uei, naics_code, psc_code, awarding_agency, awarding_sub_agency, awarding_office, description, place_of_performance_state, period_of_performance_current_end')
+        .update({ quality_flag: FOLLOWON_PENDING }, { count: 'exact' })
         .is('quality_flag', null)
         .lt('period_of_performance_current_end', todayStr)
-        .limit(FOLLOWON_CAP);
-      if (expErr) throw expErr;                    // surface, don't swallow (silent-failure gate)
-      // Any winner, not only the incumbent (src/lib/recompete/followon-match.ts): the UEI-anchored finder could never
-      // see a loss and took the incumbent's award at ANOTHER site as the follow-on (18 of 37 labelled losses).
+        .abortSignal(batchSignal);
+      if (pruneErr) {
+        failed['__prune_expired__'] = pruneErr.message;
+      } else if (prunedCount === null) {
+        failed['__prune_expired__'] = 'prune ran but the affected-row count was unavailable';
+      } else {
+        expiredPruned = prunedCount;
+      }
+
+      const { data: expiring, error: expErr } = await supabase
+        .from('recompete_opportunities')
+        .select('contract_id, piid, incumbent_name, incumbent_uei, naics_code, psc_code, awarding_agency, awarding_sub_agency, awarding_office, description, place_of_performance_state, period_of_performance_current_end')
+        .eq('quality_flag', FOLLOWON_PENDING)
+        .lt('period_of_performance_current_end', todayStr)
+        .order('period_of_performance_current_end')
+        .order('contract_id')
+        .limit(FOLLOWON_CAP)
+        .abortSignal(batchSignal);
+      if (expErr) throw expErr;
       for (const parent of expiring ?? []) {
-        try {
-          const found = await findFollowOnAnyWinner(parent);
-          if (found.status === 'failed') { followOnLookupsFailed += 1; continue; }
+        // Up to 3 searches and 1 recipient request per parent share one 8s ceiling.
+        // Reserve the last 40s of the function for shutdown and cron reporting.
+        if (deadline - Date.now() <= FOLLOWON_ATTEMPT_MS) break;
+        const found = await findFollowOnAnyWinner(parent, {
+          signal: AbortSignal.any([batchSignal, AbortSignal.timeout(FOLLOWON_ATTEMPT_MS)]),
+        });
+        if (batchSignal.aborted) break;
+        if (found.status === 'failed') {
+          followOnLookupsFailed += 1;
+        } else {
           const followOn = followOnRow(parent, found, new Date().toISOString());
-          if (!followOn) continue;
-          const { error: upErr } = await supabase
-            .from('recompete_opportunities')
-            .upsert(followOn, { onConflict: 'contract_id' });
-          // A column-missing error (migration not run yet) lands here → counted as not-captured,
-          // never fatal. Once the migration is live, these upserts succeed.
-          if (!upErr) followOnsCaptured += 1;
-        } catch {
-          /* per-row failure is non-fatal — the badge is a bonus, the prune is the job */
+          if (followOn) {
+            const { error: upErr } = await supabase
+              .from('recompete_opportunities')
+              .upsert(followOn, { onConflict: 'contract_id' })
+              .abortSignal(batchSignal);
+            if (upErr) throw upErr;
+            followOnsCaptured += 1;
+          }
         }
+
+        // A completed attempt (including unavailable upstream data) leaves the queue.
+        // A deadline or interrupted write leaves the pending row available for replay.
+        const { error: completeErr } = await supabase
+          .from('recompete_opportunities')
+          .update({ quality_flag: 'expired' })
+          .eq('contract_id', parent.contract_id)
+          .eq('quality_flag', FOLLOWON_PENDING)
+          .lt('period_of_performance_current_end', todayStr)
+          .abortSignal(batchSignal);
+        if (completeErr) throw completeErr;
       }
     } catch (e) {
       failed['__followon_capture__'] = (e as Error).message;
-    }
-
-    // The UPDATE is never capped — Postgres updates every matching row. What IS capped is the
-    // RETURNING payload: `.select()` returns at most 1,000 rows, so on a large prune
-    // `expiredPruned` under-reported the work actually done. The candidate set
-    // (quality_flag IS NULL) is 137,186 rows, so a backlog prune can exceed 1,000 easily.
-    // We only ever needed the NUMBER — ask for an exact affected-row count instead.
-    const { count: prunedCount, error: pruneErr } = await supabase
-      .from('recompete_opportunities')
-      .update({ quality_flag: 'expired' }, { count: 'exact' })
-      .is('quality_flag', null)
-      .lt('period_of_performance_current_end', todayStr);
-    if (pruneErr) {
-      // Surface, never swallow — a silent prune failure lets dead rows accumulate again.
-      failed['__prune_expired__'] = pruneErr.message;
-    } else if (prunedCount === null) {
-      // null = affected-row count unknown; never report 0 pruned as if it were measured.
-      failed['__prune_expired__'] = 'prune ran but the affected-row count was unavailable';
-    } else {
-      expiredPruned = prunedCount;
     }
   }
 

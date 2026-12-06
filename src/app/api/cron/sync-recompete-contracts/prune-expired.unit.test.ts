@@ -54,7 +54,7 @@ describe('sync-recompete cron captures follow-ons for expiring contracts', () =>
     // the whole capture block is wrapped so a column-missing / network error can't kill the cron
     expect(route).toContain("failed['__followon_capture__']");
   });
-  it('bounds the number of lookups per run (USASpending is ~1 call each)', () => {
+  it('bounds follow-on attempts per run', () => {
     expect(route).toContain('FOLLOWON_CAP');
   });
 });

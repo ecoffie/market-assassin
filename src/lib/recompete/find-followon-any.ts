@@ -14,7 +14,7 @@ const SEARCH = 'https://api.usaspending.gov/api/v2/search/spending_by_award/';
 const RECIPIENT = 'https://api.usaspending.gov/api/v2/recipient/';
 const SEARCH_LIMIT = 100;
 
-export interface FindAnyOptions { fetchImpl?: typeof fetch }
+export interface FindAnyOptions { fetchImpl?: typeof fetch; signal?: AbortSignal }
 export type FindAnyResult = (FollowOnMatch & { status: 'ok' }) | { status: 'failed'; error: string };
 
 const FIELDS = [
@@ -51,6 +51,7 @@ const toCandidate = (r: Row): FollowOnCandidate & { recipient_id: string | null 
 
 export async function findFollowOnAnyWinner(p: FollowOnParentRecord, opts: FindAnyOptions = {}): Promise<FindAnyResult> {
   const f = opts.fetchImpl ?? fetch;
+  const signal = opts.signal ?? AbortSignal.timeout(8_000);
   const end = p.period_of_performance_current_end;
   if (!end) return { status: 'ok', outcome: 'unknown', award: null, similarity: null, family: null, reasons: ['parent has no end date'], runner_up: null };
   const window = [{ start_date: shiftMonths(end, -9), end_date: shiftMonths(end, 18), date_type: 'new_awards_only' }];
@@ -67,7 +68,8 @@ export async function findFollowOnAnyWinner(p: FollowOnParentRecord, opts: FindA
   for (const filters of queries) {
     let res: Response;
     try {
-      res = await f(SEARCH, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ filters, fields: FIELDS, sort: 'Award Amount', order: 'desc', limit: SEARCH_LIMIT, page: 1 }) });
+      signal.throwIfAborted();
+      res = await f(SEARCH, { signal, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ filters, fields: FIELDS, sort: 'Award Amount', order: 'desc', limit: SEARCH_LIMIT, page: 1 }) });
     } catch (err) {
       return { status: 'failed', error: `USAspending search: ${(err as Error).message}` };
     }
@@ -86,7 +88,8 @@ export async function findFollowOnAnyWinner(p: FollowOnParentRecord, opts: FindA
     const rid = pool.find((c) => c.piid === m.award!.piid)?.recipient_id;
     if (rid) {
       try {
-        const r = await f(`${RECIPIENT}${encodeURIComponent(rid)}/`);
+        signal.throwIfAborted();
+        const r = await f(`${RECIPIENT}${encodeURIComponent(rid)}/`, { signal });
         if (r.ok) {
           const j = (await r.json()) as { parent_uei?: string | null };
           const withParent = { ...m.award, recipient_parent_uei: j.parent_uei ?? null };

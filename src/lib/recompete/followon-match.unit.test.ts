@@ -77,6 +77,18 @@ describe('findFollowOnAnyWinner', () => {
     expect((await findFollowOnAnyWinner(parent, { fetchImpl: throws })).status).toBe('failed');
   });
 
+  it('makes no USAspending request after its shared deadline aborts', async () => {
+    const controller = new AbortController();
+    const fetchImpl = vi.fn(async (_url, options: RequestInit) => {
+      expect(options.signal).toBe(controller.signal);
+      controller.abort(new Error('attempt deadline'));
+      return Response.json({ results: [], page_metadata: { hasNext: false } });
+    });
+    expect(await findFollowOnAnyWinner(parent, { fetchImpl, signal: controller.signal }))
+      .toMatchObject({ status: 'failed', error: expect.stringContaining('attempt deadline') });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
   it('reports an incomplete candidate search before ranking a partial pool', async () => {
     const fetchImpl = vi.fn(async () => Response.json({
       results: [],
