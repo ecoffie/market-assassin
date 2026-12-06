@@ -11,12 +11,19 @@ vi.mock('@/lib/ambassadors/store', async () => {
   return {
     termStatus: real.termStatus,
     listAmbassadors: vi.fn(async () => rows),
+    // The run re-reads each due row before acting (Release Bay on #2084); by default nothing changed since the list.
+    getAmbassador: vi.fn(async (email: string) => rows.find((r) => r.email === email) ?? null),
+    endTermIfUnchanged: vi.fn(async () => ({})),
     setDecision: vi.fn(async () => ({})),
     markTermNoticeSent: vi.fn(async () => undefined),
   };
 });
 vi.mock('@/lib/ambassadors/emails', () => ({ sendTermEndingEmail: vi.fn(async () => true) }));
-vi.mock('@/lib/admin/member-grants', () => ({ applyMemberGrant: vi.fn(async () => ({ success: true })) }));
+vi.mock('@/lib/admin/member-grants', () => ({
+  AMBASSADOR_GRANT_NOTE: 'Mindy Ambassador',
+  applyMemberGrant: vi.fn(async () => ({ success: true })),
+  liveNonAmbassadorGrants: vi.fn(async () => []),
+}));
 vi.mock('@/lib/entitlements/paid-status', () => ({
   resolvePaidStatus: vi.fn(async () => ({ kind: 'promotional_only', sources: ['promotional_credits'], failures: [] })),
   hasLiveProGrant: vi.fn(async () => false),
@@ -79,7 +86,7 @@ describe('ambassador-terms cron', () => {
     const res = await call();
     expect(res.status).toBe(200);
     expect(vi.mocked(grants.applyMemberGrant).mock.calls[0][0]).toMatchObject({ targetEmail: 'a@x.com', tier: 'pro', action: 'revoke' });
-    expect(vi.mocked(store.setDecision)).toHaveBeenCalledWith('a@x.com', 'ended', 'ambassador-term-job', 'Twelve-month term ended');
+    expect(vi.mocked(store.endTermIfUnchanged)).toHaveBeenCalledWith('a@x.com', rows[0].decided_at, 'ambassador-term-job', 'Twelve-month term ended');
   });
 
   it('a failed revoke leaves the row approved (retried tomorrow) and returns 500', async () => {
@@ -87,12 +94,12 @@ describe('ambassador-terms cron', () => {
     vi.mocked(grants.applyMemberGrant).mockResolvedValueOnce({ success: false, error: 'boom' } as never);
     const res = await call();
     expect(res.status).toBe(500);
-    expect(vi.mocked(store.setDecision)).not.toHaveBeenCalled();
+    expect(vi.mocked(store.endTermIfUnchanged)).not.toHaveBeenCalled();
     // Tomorrow's run retries the revoke and, once it lands, ends the term.
     const retry = await call();
     expect(retry.status).toBe(200);
     expect(vi.mocked(grants.applyMemberGrant)).toHaveBeenCalledTimes(2);
-    expect(vi.mocked(store.setDecision)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(store.endTermIfUnchanged)).toHaveBeenCalledTimes(1);
   });
 
   // Reviewer B on #2084: paid access is never removed without the customer's instruction.
@@ -102,7 +109,7 @@ describe('ambassador-terms cron', () => {
     const res = await call();
     expect(res.status).toBe(200);
     expect(vi.mocked(grants.applyMemberGrant)).not.toHaveBeenCalled();
-    expect(vi.mocked(store.setDecision)).toHaveBeenCalledWith('a@x.com', 'ended', 'ambassador-term-job', `Twelve-month term ended; Pro kept (${kind}: )`);
+    expect(vi.mocked(store.endTermIfUnchanged)).toHaveBeenCalledWith('a@x.com', rows[0].decided_at, 'ambassador-term-job', `Twelve-month term ended; Pro kept (${kind}: )`);
     expect((await res.json()).data.keptPro).toEqual(['a@x.com']);
   });
 
@@ -130,7 +137,7 @@ describe('ambassador-terms cron', () => {
     vi.mocked(paidStatus.hasLiveProGrant).mockResolvedValueOnce(true);
     const res = await call();
     expect(res.status).toBe(500);
-    expect(vi.mocked(store.setDecision)).not.toHaveBeenCalled();
+    expect(vi.mocked(store.endTermIfUnchanged)).not.toHaveBeenCalled();
   });
 
   it('an unreadable read-back after revoke does not end the term', async () => {
@@ -138,7 +145,7 @@ describe('ambassador-terms cron', () => {
     vi.mocked(paidStatus.hasLiveProGrant).mockRejectedValueOnce(new Error('db down'));
     const res = await call();
     expect(res.status).toBe(500);
-    expect(vi.mocked(store.setDecision)).not.toHaveBeenCalled();
+    expect(vi.mocked(store.endTermIfUnchanged)).not.toHaveBeenCalled();
   });
 
   it('an unknown paid status revokes nothing, ends nothing, and returns 500 for a retry', async () => {
@@ -147,7 +154,68 @@ describe('ambassador-terms cron', () => {
     const res = await call();
     expect(res.status).toBe(500);
     expect(vi.mocked(grants.applyMemberGrant)).not.toHaveBeenCalled();
+    expect(vi.mocked(store.endTermIfUnchanged)).not.toHaveBeenCalled();
+  });
+
+  // Release Bay on #2084 (P1): term expiry must revoke ONLY the term's own grant.
+  it('a staff/manual Pro grant still live in the grant log keeps Pro; the term ends without a revoke', async () => {
+    rows.push(row('a@x.com', 366));
+    vi.mocked(grants.liveNonAmbassadorGrants).mockResolvedValueOnce([
+      { action: 'grant', tier: 'pro', created_at: daysAgo(30), note: 'Staff comp', grant_source: 'comp', actor_email: 'staff@govcongiants.com' },
+    ] as never);
+    const res = await call();
+    expect(res.status).toBe(200);
+    expect(vi.mocked(grants.applyMemberGrant)).not.toHaveBeenCalled();
+    const body = await res.json();
+    expect(body.data.keptPro).toEqual(['a@x.com']);
+    expect(vi.mocked(store.endTermIfUnchanged).mock.calls[0][3]).toContain('pro grant comp by staff@govcongiants.com');
+  });
+
+  it('an unreadable grant log revokes nothing, ends nothing, and returns 500 for a retry', async () => {
+    rows.push(row('a@x.com', 366));
+    vi.mocked(grants.liveNonAmbassadorGrants).mockRejectedValueOnce(new Error('grant log read failed: timeout'));
+    const res = await call();
+    expect(res.status).toBe(500);
+    expect(vi.mocked(grants.applyMemberGrant)).not.toHaveBeenCalled();
+    expect(vi.mocked(store.endTermIfUnchanged)).not.toHaveBeenCalled();
     expect(vi.mocked(store.setDecision)).not.toHaveBeenCalled();
+  });
+
+  // Release Bay on #2084 (P1): a re-approval during the run must win.
+  it('a re-approval seen on the re-read (new decided_at) revokes nothing and ends nothing', async () => {
+    rows.push(row('a@x.com', 366));
+    vi.mocked(store.getAmbassador).mockResolvedValueOnce({ ...rows[0], decided_at: new Date().toISOString() } as never);
+    const res = await call();
+    expect(res.status).toBe(200);
+    expect(vi.mocked(grants.applyMemberGrant)).not.toHaveBeenCalled();
+    expect(vi.mocked(store.endTermIfUnchanged)).not.toHaveBeenCalled();
+    expect(vi.mocked(store.setDecision)).not.toHaveBeenCalled();
+    expect((await res.json()).data.superseded).toEqual(['a@x.com']);
+  });
+
+  it('a re-approval that lands after the revoke fails the compare-and-set and the ambassador grant is restored', async () => {
+    rows.push(row('a@x.com', 366));
+    vi.mocked(store.endTermIfUnchanged).mockResolvedValueOnce(null);
+    const res = await call();
+    expect(res.status).toBe(200);
+    expect(vi.mocked(store.setDecision)).not.toHaveBeenCalled();
+    const calls = vi.mocked(grants.applyMemberGrant).mock.calls.map((c) => c[0]);
+    expect(calls).toHaveLength(2);
+    expect(calls[0]).toMatchObject({ action: 'revoke' });
+    expect(calls[1]).toMatchObject({ targetEmail: 'a@x.com', tier: 'pro', action: 'grant', note: 'Mindy Ambassador' });
+    const body = await res.json();
+    expect(body.data.ended).toEqual([]);
+    expect(body.data.superseded).toEqual(['a@x.com']);
+  });
+
+  it('a failed restore after a lost compare-and-set returns 500', async () => {
+    rows.push(row('a@x.com', 366));
+    vi.mocked(store.endTermIfUnchanged).mockResolvedValueOnce(null);
+    vi.mocked(grants.applyMemberGrant)
+      .mockResolvedValueOnce({ success: true } as never)
+      .mockResolvedValueOnce({ success: false, error: 'kv down' } as never);
+    const res = await call();
+    expect(res.status).toBe(500);
   });
 
   it('preview changes nothing', async () => {

@@ -14,7 +14,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyAdminPassword } from '@/lib/admin-auth';
 import { AMBASSADOR_MONTHLY_CREDIT_CAP, TERM_DAYS, termStatus, getAmbassador, listAmbassadors, setDecision, type AmbassadorRow, type AmbassadorStatus } from '@/lib/ambassadors/store';
-import { applyMemberGrant } from '@/lib/admin/member-grants';
+import { AMBASSADOR_GRANT_NOTE, applyMemberGrant } from '@/lib/admin/member-grants';
 import { sendApprovedEmail } from '@/lib/ambassadors/emails';
 
 export const dynamic = 'force-dynamic';
@@ -64,7 +64,7 @@ export async function POST(req: NextRequest) {
     }
 
     // approve
-    const grant = await applyMemberGrant({ targetEmail: email, actorEmail: actor, tier: 'pro', action: 'grant', sendWelcome: false, grantSource: 'comp', note: 'Mindy Ambassador' });
+    const grant = await applyMemberGrant({ targetEmail: email, actorEmail: actor, tier: 'pro', action: 'grant', sendWelcome: false, grantSource: 'comp', note: AMBASSADOR_GRANT_NOTE });
     if (!grant.success) {
       return NextResponse.json({ success: false, message: `Pro grant failed, nothing changed: ${grant.error || grant.message}` }, { status: 502 });
     }

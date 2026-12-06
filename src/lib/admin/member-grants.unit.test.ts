@@ -148,3 +148,33 @@ describe('applyMemberGrant — Pro revoke', () => {
     expect(kv.del).toHaveBeenCalledWith(`briefings:${EMAIL}`);
   });
 });
+
+describe('liveNonAmbassadorGrantsFromLog (term job revokes only its own grant, Release Bay on #2084)', () => {
+  const g = (action: 'grant' | 'revoke', created_at: string, note: string | null = null, tier: 'pro' | 'team' = 'pro') =>
+    ({ action, tier, created_at, note, grant_source: null, actor_email: 'staff@example.com' });
+
+  it('only the ambassador grant → nothing else live', async () => {
+    const { liveNonAmbassadorGrantsFromLog, AMBASSADOR_GRANT_NOTE } = await import('./member-grants');
+    expect(liveNonAmbassadorGrantsFromLog([g('grant', '2026-01-01', AMBASSADOR_GRANT_NOTE)])).toEqual([]);
+  });
+
+  it('a staff grant after the ambassador grant stays live', async () => {
+    const { liveNonAmbassadorGrantsFromLog, AMBASSADOR_GRANT_NOTE } = await import('./member-grants');
+    const live = liveNonAmbassadorGrantsFromLog([g('grant', '2026-03-01', 'Staff comp'), g('grant', '2026-01-01', AMBASSADOR_GRANT_NOTE)]);
+    expect(live.map((e) => e.note)).toEqual(['Staff comp']);
+  });
+
+  it('a manual grant before the ambassador grant (no revoke between) stays live', async () => {
+    const { liveNonAmbassadorGrantsFromLog, AMBASSADOR_GRANT_NOTE } = await import('./member-grants');
+    expect(liveNonAmbassadorGrantsFromLog([g('grant', '2025-06-01', 'Bootcamp'), g('grant', '2026-01-01', AMBASSADOR_GRANT_NOTE)])).toHaveLength(1);
+  });
+
+  it('a revoke clears every earlier grant, either tier', async () => {
+    const { liveNonAmbassadorGrantsFromLog, AMBASSADOR_GRANT_NOTE } = await import('./member-grants');
+    expect(liveNonAmbassadorGrantsFromLog([
+      g('grant', '2025-06-01', 'Team seat', 'team'),
+      g('revoke', '2025-09-01', null, 'team'),
+      g('grant', '2026-01-01', AMBASSADOR_GRANT_NOTE),
+    ])).toEqual([]);
+  });
+});

@@ -148,6 +148,36 @@ export async function setDecision(email: string, status: Exclude<AmbassadorStatu
   return next;
 }
 
+/**
+ * Compare-and-set for the term job: atomically mark the row `ended` ONLY if it is still `approved` with the
+ * `decided_at` the run selected. A re-approval during the run changes `decided_at`, so it wins and this
+ * returns null (nothing written). One Lua script, so no write can land between the check and the set.
+ */
+const END_TERM_IF_UNCHANGED_LUA = `
+local raw = redis.call('GET', KEYS[1])
+if not raw then return 0 end
+local ok, row = pcall(cjson.decode, raw)
+if not ok or type(row) ~= 'table' then return 0 end
+if row.status ~= 'approved' or row.decided_at ~= ARGV[1] then return 0 end
+redis.call('SET', KEYS[1], ARGV[2])
+return 1
+`;
+
+export async function endTermIfUnchanged(email: string, expectedDecidedAt: string, by: string, note: string | null): Promise<AmbassadorRow | null> {
+  const row = await getAmbassador(email);
+  if (!row || row.status !== 'approved' || row.decided_at !== expectedDecidedAt) return null;
+  const now = new Date().toISOString();
+  const next: AmbassadorRow = { ...row, status: 'ended', decided_at: now, decided_by: by, decision_note: note, updated_at: now };
+  let swapped: unknown;
+  try {
+    swapped = await kv.eval(END_TERM_IF_UNCHANGED_LUA, [KEY(row.email)], [expectedDecidedAt, JSON.stringify(next)]);
+  } catch (err) {
+    throw new Error(`ambassadors write failed: ${(err as Error).message}`);
+  }
+  ambassadorCache.delete(row.email);
+  return Number(swapped) === 1 ? next : null;
+}
+
 // ── Is this caller an approved ambassador? (read on every metered MCP call) ────────────────
 // Cached per instance for 60s so the billing path adds at most one small read a minute per user.
 // On a read error it answers false (cached too): the call is billed normally, never given away.

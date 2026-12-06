@@ -518,6 +518,42 @@ export async function applyMemberGrant(opts: {
   };
 }
 
+/** The audit note the ambassador approval writes on its Pro grant. The term job revokes ONLY a grant with this note. */
+export const AMBASSADOR_GRANT_NOTE = 'Mindy Ambassador';
+
+type GrantLogRow = Pick<GrantLogEntry, 'action' | 'tier' | 'created_at' | 'note' | 'grant_source' | 'actor_email'>;
+
+/**
+ * Walk an account's grant log oldest → newest and return the grants still live that are NOT the ambassador grant.
+ * Pro and Team share one gate, so a revoke (of either tier) clears every grant before it.
+ * Example: ambassador grant, then a staff grant, no revoke since → the staff grant is live and the term must not revoke.
+ */
+export function liveNonAmbassadorGrantsFromLog(entries: GrantLogRow[]): GrantLogRow[] {
+  let live: GrantLogRow[] = [];
+  const ordered = [...entries].sort((a, b) => (a.created_at || '').localeCompare(b.created_at || ''));
+  for (const e of ordered) {
+    if (e.action === 'revoke') { live = []; continue; }
+    if (e.action === 'grant' && e.note !== AMBASSADOR_GRANT_NOTE) live.push(e);
+  }
+  return live;
+}
+
+/**
+ * The account's live grants from a source other than the ambassador term (staff, manual, comp, paid, bundle…).
+ * THROWS when the log can't be read: the caller must treat that as unknown and revoke nothing.
+ */
+export async function liveNonAmbassadorGrants(email: string): Promise<GrantLogRow[]> {
+  const supabase = getSupabase();
+  if (!supabase) throw new Error('grant log unavailable (no database client)');
+  const { data, error } = await supabase
+    .from('mi_admin_grants')
+    .select('action, tier, created_at, note, grant_source, actor_email')
+    .eq('target_email', normalize(email))
+    .order('created_at', { ascending: true });
+  if (error) throw new Error(`grant log read failed: ${error.message}`);
+  return liveNonAmbassadorGrantsFromLog((data || []) as GrantLogRow[]);
+}
+
 /** Recent grant/revoke activity for the audit panel. */
 export async function getRecentGrants(limit = 25): Promise<GrantLogEntry[]> {
   const supabase = getSupabase();

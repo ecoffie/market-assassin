@@ -15,13 +15,21 @@
  * trial, or complimentary access), the term still ends (the zero-cost calls stop) but the Pro gate
  * is left alone. If that answer is unknown, nothing is revoked or ended and tomorrow's run retries.
  *
+ * ONLY THE TERM'S OWN GRANT IS REVOKED (Release Bay on #2084). Paid status says whether the shared gate is live,
+ * not which grant keeps it live, so the job also reads the grant audit log (liveNonAmbassadorGrants): a staff,
+ * manual, comp or paid grant still live since the last revoke keeps Pro. An unreadable log revokes nothing.
+ *
+ * A RE-APPROVAL DURING THE RUN WINS (Release Bay on #2084). The job re-reads the row before revoking and ends it
+ * with an atomic compare-and-set on (status, decided_at). If a re-approval lands after the revoke, the CAS fails
+ * and the job restores the ambassador grant it just removed.
+ *
  * Registered as a `cron_jobs` row (dispatcher), not vercel.json:
  * supabase/migrations/20261116_ambassador_terms_cron.sql.
  */
 import { NextRequest, NextResponse } from 'next/server';
-import { listAmbassadors, markTermNoticeSent, setDecision, termStatus } from '@/lib/ambassadors/store';
+import { endTermIfUnchanged, getAmbassador, listAmbassadors, markTermNoticeSent, termStatus } from '@/lib/ambassadors/store';
 import { sendTermEndingEmail } from '@/lib/ambassadors/emails';
-import { applyMemberGrant } from '@/lib/admin/member-grants';
+import { AMBASSADOR_GRANT_NOTE, applyMemberGrant, liveNonAmbassadorGrants } from '@/lib/admin/member-grants';
 import { hasValidCronSecret } from '@/lib/cron/cron-request-auth';
 import { hasLiveProGrant, resolvePaidStatus, type PaidSource, type PaidStatus, type PaidStatusKind } from '@/lib/entitlements/paid-status';
 
@@ -61,6 +69,7 @@ export async function GET(request: NextRequest) {
   const noticed: string[] = [];
   const ended: string[] = [];
   const keptPro: string[] = [];
+  const superseded: string[] = [];
   const errors: string[] = [];
   for (const row of approved) {
     const t = termStatus(row.decided_at, now);
@@ -68,15 +77,32 @@ export async function GET(request: NextRequest) {
 
     if (t.due === 'end') {
       if (preview) { ended.push(row.email); continue; }
+      const selectedDecidedAt = row.decided_at as string;
+      // Re-read before touching access: a re-approval or removal since the list was read wins.
+      let fresh;
+      try { fresh = await getAmbassador(row.email); } catch (err) { errors.push(`${row.email}: ${(err as Error).message}`); continue; }
+      if (!fresh || fresh.status !== 'approved' || fresh.decided_at !== selectedDecidedAt) { superseded.push(row.email); continue; }
+
       const paid = await resolvePaidStatus(row.email);
       if (paid.kind === 'unknown') {
         errors.push(`${row.email}: paid status unknown (${paid.failures.join(', ') || 'unreadable'}), Pro not revoked`);
         continue;
       }
-      const keepsPro = proFromAnotherSource(paid);
+      let otherGrants;
+      try { otherGrants = await liveNonAmbassadorGrants(row.email); } catch (err) {
+        errors.push(`${row.email}: ${(err as Error).message}, Pro not revoked`);
+        continue;
+      }
+      const keepReasons = [
+        ...(proFromAnotherSource(paid) ? [`${paid.kind}: ${paid.sources.join(', ')}`] : []),
+        ...otherGrants.map((g) => `${g.tier} grant ${g.grant_source || 'manual'} by ${g.actor_email || 'unknown'}`),
+      ];
+      const keepsPro = keepReasons.length > 0;
+      let revoked = false;
       if (!keepsPro) {
         const grant = await applyMemberGrant({ targetEmail: row.email, actorEmail: ACTOR, tier: 'pro', action: 'revoke', sendWelcome: false, note: 'Ambassador twelve-month term ended' });
         if (!grant.success) { errors.push(`${row.email}: revoke failed: ${grant.error || grant.message}`); continue; }
+        revoked = true;
         // Read back BOTH gates (KV + profile flag). applyMemberGrant reports success when only the KV delete
         // landed, and a surviving profile flag still grants Pro; ending the term then would strand it forever
         // (Codex pre-check on #2084). Still live, or unreadable → leave the row approved for the next run.
@@ -85,7 +111,16 @@ export async function GET(request: NextRequest) {
         if (stillLive) { errors.push(`${row.email}: Pro still live after revoke, term not ended (retrying next run)`); continue; }
       }
       try {
-        await setDecision(row.email, 'ended', ACTOR, keepsPro ? `Twelve-month term ended; Pro kept (${paid.kind}: ${paid.sources.join(', ')})` : 'Twelve-month term ended');
+        const done = await endTermIfUnchanged(row.email, selectedDecidedAt, ACTOR, keepsPro ? `Twelve-month term ended; Pro kept (${keepReasons.join('; ')})` : 'Twelve-month term ended');
+        if (!done) {
+          superseded.push(row.email);
+          if (revoked) {
+            // The re-approval granted Pro before our revoke removed it. Give the ambassador grant back.
+            const restore = await applyMemberGrant({ targetEmail: row.email, actorEmail: ACTOR, tier: 'pro', action: 'grant', sendWelcome: false, grantSource: 'comp', note: AMBASSADOR_GRANT_NOTE });
+            if (!restore.success) errors.push(`${row.email}: re-approved during the run and the Pro restore FAILED: ${restore.error || restore.message}`);
+          }
+          continue;
+        }
         ended.push(row.email);
         if (keepsPro) keptPro.push(row.email);
       } catch (err) {
@@ -110,7 +145,7 @@ export async function GET(request: NextRequest) {
   const body = {
     success: errors.length === 0,
     message: `${preview ? 'Preview: ' : ''}${approved.length} approved · ${noticed.length} term notices · ${ended.length} terms ended${errors.length ? ` · ${errors.length} errors` : ''}`,
-    data: { preview, approved: approved.length, noticed, ended, keptPro },
+    data: { preview, approved: approved.length, noticed, ended, keptPro, superseded },
     errors: errors.length ? errors : undefined,
   };
   return NextResponse.json(body, { status: errors.length ? 500 : 200 });

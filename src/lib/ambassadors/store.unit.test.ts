@@ -14,6 +14,13 @@ vi.mock('@vercel/kv', () => ({
     incrby: vi.fn(async (k: string, n: number) => { const cur = mem.get(k) ?? 0; if (!Number.isInteger(Number(cur))) throw new Error('ERR value is not an integer or out of range'); const v = Number(cur) + n; mem.set(k, v); return v; }),
     decrby: vi.fn(async (k: string, n: number) => { const cur = mem.get(k) ?? 0; if (!Number.isInteger(Number(cur))) throw new Error('ERR value is not an integer or out of range'); const v = Number(cur) - n; mem.set(k, v); return v; }),
     expire: vi.fn(async () => 1),
+    // Emulates END_TERM_IF_UNCHANGED_LUA: set ARGV[2] only if the stored row is approved with decided_at = ARGV[1].
+    eval: vi.fn(async (_script: string, keys: string[], args: string[]) => {
+      const cur = mem.get(keys[0]) as { status?: string; decided_at?: string } | undefined;
+      if (!cur || cur.status !== 'approved' || cur.decided_at !== args[0]) return 0;
+      mem.set(keys[0], JSON.parse(args[1]));
+      return 1;
+    }),
   },
 }));
 
@@ -179,5 +186,43 @@ describe('twelve-month term', () => {
     await store.setDecision('ann@example.com', 'ended', 'job', null);
     await store.setDecision('ann@example.com', 'approved', 'admin', null);
     expect((await store.getAmbassador('ann@example.com'))?.term_notice_sent_at).toBeNull();
+  });
+
+  describe('endTermIfUnchanged (term-job compare-and-set, Release Bay on #2084)', () => {
+    it('ends an approved row whose decided_at matches', async () => {
+      await store.saveApplication(app('ann@example.com'));
+      const approved = await store.setDecision('ann@example.com', 'approved', 'admin', null);
+      const done = await store.endTermIfUnchanged('ann@example.com', approved.decided_at!, 'ambassador-term-job', 'Twelve-month term ended');
+      expect(done?.status).toBe('ended');
+      expect((await store.getAmbassador('ann@example.com'))?.status).toBe('ended');
+      expect(await store.isApprovedAmbassador('ann@example.com')).toBe(false);
+    });
+
+    it('a re-approval (new decided_at) wins: nothing is written', async () => {
+      await store.saveApplication(app('ann@example.com'));
+      const first = await store.setDecision('ann@example.com', 'approved', 'admin', null);
+      vi.setSystemTime(new Date(Date.parse(first.decided_at!) + 1000));
+      const renewed = await store.setDecision('ann@example.com', 'approved', 'admin', 'renewed');
+      vi.useRealTimers();
+      const done = await store.endTermIfUnchanged('ann@example.com', first.decided_at!, 'ambassador-term-job', null);
+      expect(done).toBeNull();
+      expect(await store.getAmbassador('ann@example.com')).toMatchObject({ status: 'approved', decided_at: renewed.decided_at });
+    });
+
+    it('a re-approval that lands between the read and the write still wins (the atomic script refuses)', async () => {
+      await store.saveApplication(app('ann@example.com'));
+      const first = await store.setDecision('ann@example.com', 'approved', 'admin', null);
+      const { kv } = await import('@vercel/kv');
+      const key = 'ambassador:app:ann@example.com';
+      // The re-approval is written right after endTermIfUnchanged's own read, before its script runs.
+      vi.mocked(kv.get).mockImplementationOnce(async (k: string) => {
+        const snapshot = mem.get(k);
+        mem.set(key, { ...(snapshot as object), decided_at: '2099-01-01T00:00:00.000Z' });
+        return snapshot ?? null;
+      });
+      const done = await store.endTermIfUnchanged('ann@example.com', first.decided_at!, 'ambassador-term-job', null);
+      expect(done).toBeNull();
+      expect(await store.getAmbassador('ann@example.com')).toMatchObject({ status: 'approved', decided_at: '2099-01-01T00:00:00.000Z' });
+    });
   });
 });
