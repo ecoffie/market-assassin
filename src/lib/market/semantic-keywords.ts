@@ -21,7 +21,7 @@
 import { embedText, cosineSimilarity } from './embeddings';
 
 // Words that carry no search signal in GovCon scope text.
-const STOP = new Set([
+export const STOP = new Set([
   'the', 'and', 'for', 'with', 'this', 'that', 'shall', 'will', 'are', 'was', 'has',
   'have', 'all', 'any', 'other', 'including', 'such', 'per', 'each', 'from', 'into',
   'their', 'these', 'those', 'which', 'under', 'over', 'within', 'between', 'provide',
@@ -34,7 +34,7 @@ const STOP = new Set([
   // MARKETING VERBS + AUDIENCE NOUNS. The list already had provide/provides/providing
   // but not their synonyms, so a capability paragraph produced stitched fragments:
   // "offers engineering", "clients engineering", "perform engineering",
-  // "evolution llc offers" (master3861@gmail.com, 2026-07-30 — 10 of 11 keywords
+  // "evolution llc offers" (<customer email>, 2026-07-30 — 10 of 11 keywords
   // were this shape). These words describe the ACT of selling, never the capability
   // being sold, so they carry no search signal and a buyer never writes them in a
   // solicitation. Dropping them is what makes "engineering consulting" survive while
@@ -80,7 +80,7 @@ function edgesAreSignal(tokens: string[]): boolean {
 }
 
 /** Extract candidate keyword phrases (1-3 word, signal-bearing) from text. */
-function candidatePhrases(text: string): string[] {
+export function candidatePhrases(text: string): string[] {
   const words = clean(text).split(' ').filter(Boolean);
   const out = new Set<string>();
 

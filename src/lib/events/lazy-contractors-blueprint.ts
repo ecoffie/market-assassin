@@ -22,14 +22,19 @@ export const LAZY_CONTRACTORS_BLUEPRINT = {
   ghlTag: 'MD Lazy Contractors Blueprint',
   /** Extra tag when the registrant checks the SMS consent box. */
   smsOptInTag: 'sms-opt-in',
-  /** Interest form for the New Year program (shown after the Mindy sign-up). */
-  programPath: '/lazy-contractors-blueprint/program',
-  programName: 'Lazy Contractor First Contract Program',
-  programStartLabel: 'January 2027',
-  /** Everyone who fills in the interest form. */
-  programInterestTag: 'MD LCB Program Interest',
-  /** Added when they say they are ready to start in January. */
-  programHotTag: 'MD LCB Program Hot',
+  /** Typed a name + email on the form but did not register. A GHL email workflow nudges these
+   *  (email only — no text consent was given); removed when they register. */
+  startedTag: 'lcb-started-not-registered',
+  /** Claim form: any signed-in Mindy account claims extra credits, granted on submit. */
+  claimPath: '/lazy-contractors-blueprint/claim',
+  /** Registration closed by the owner after the live event (Sat Nov 28, 6:00 PM ET). */
+  registrationClosesAt: '2026-11-28T23:00:00Z',
+  claimCredits: 1000,
+  /** Claim window: Sat Nov 28, 11:00 AM ET through the end of Mon Nov 30 (owner extended it, 2026-11-28). EST, UTC-5. */
+  claimOpensAt: '2026-11-28T16:00:00Z',
+  claimClosesAt: '2026-12-01T05:00:00Z',
+  /** Tag written on a successful claim (the dashboard's "Claimed credits" step reads it). */
+  claimTag: 'mindy-day-bonus-claimed',
   /** GHL contact field that holds each registrant's personal Zoom link ({{contact.zoom_join_link}}). */
   ghlZoomFieldId: 'Gis0uE1EkzuqDwcl2Gdo',
   ghlZoomFieldKey: 'zoom_join_link',
@@ -55,8 +60,62 @@ export function lazyBlueprintZoomEvent(): { kind: 'webinar' | 'meeting'; id: str
   return { kind: process.env.LCB_ZOOM_EVENT_TYPE === 'meeting' ? 'meeting' : 'webinar', id };
 }
 
-/** True once the event day is over (ET). The banner hides itself after this. */
+/**
+ * Registration closed (owner, 2026-11-28: "close the registration page" after the live event).
+ * Was midnight ET (2026-11-29T05:00Z); the owner closed it at 6:00 PM ET. The site banner and
+ * pop-up hide, the page shows "registration is closed" and the register/started routes refuse
+ * new sign-ups. The browser-side banner expiry (site-nav.ts) reads the same instant.
+ */
+export const LAZY_BLUEPRINT_OVER_AT = LAZY_CONTRACTORS_BLUEPRINT.registrationClosesAt;
+
+/** True once registration has closed. */
 export function lazyBlueprintIsOver(now: Date = new Date()): boolean {
-  // Midnight ET at the end of Nov 28 = 2026-11-29T05:00Z (EST, UTC-5).
-  return now.getTime() >= Date.parse('2026-11-29T05:00:00Z');
+  return now.getTime() >= Date.parse(LAZY_BLUEPRINT_OVER_AT);
 }
+
+/** 'before' | 'open' | 'after' for the live credit claim. */
+export function lazyBlueprintClaimState(now: Date = new Date()): 'before' | 'open' | 'after' {
+  const t = now.getTime();
+  if (t < Date.parse(LAZY_CONTRACTORS_BLUEPRINT.claimOpensAt)) return 'before';
+  if (t >= Date.parse(LAZY_CONTRACTORS_BLUEPRINT.claimClosesAt)) return 'after';
+  return 'open';
+}
+
+/**
+ * Claim-form questions. Option values for revenue and support are EXACTLY the picklist values
+ * of the existing GHL contact fields (ids below), so the answers land in those fields.
+ */
+export const LCB_CLAIM_QUESTIONS = {
+  years: ['Not started yet', 'Less than 1 year', '1–3 years', '3–10 years', '10+ years'],
+  revenue: ['$0 - $249k', '$250k - $499k', '$500k - $999k', '$1M - $5M', '$5M+'],
+  certifications: ['8(a)', 'WOSB / EDWOSB', 'SDVOSB / VOSB', 'HUBZone', 'None yet', 'Not sure'],
+  sam: ['Yes', 'No', 'Not sure'],
+  bids: ['Never', '1–2', '3–10', 'More than 10'],
+  challenge: [
+    'Finding the right opportunities',
+    'Getting registered (SAM.gov, certifications)',
+    'Writing proposals',
+    'Pricing my bid',
+    'Knowing who to talk to at the agency',
+    'Finding teaming partners',
+  ],
+  /**
+   * "Which of these sounds most like you?" Reads as a self-description; each answer carries a
+   * monthly budget band (shown in the GHL note) and maps to the existing GHL support field.
+   */
+  stage: [
+    { value: 'testing', label: "I'm testing the waters and want to keep costs close to zero", budget: '$0 (free tools only)', support: 'Self Paced: Do it yourself ($0 - $1k)' },
+    { value: 'tool', label: "I'd pay for a good tool that saves me hours each week", budget: 'Under $150/month', support: 'Self Paced: Do it yourself ($0 - $1k)' },
+    { value: 'coaching', label: "I'd invest in training or coaching so I get it right the first time", budget: '$150–$500/month', support: 'Technical Support: Done with you ($2k - $5k)' },
+    { value: 'handson', label: "I'd invest in hands-on help to win my first contract faster", budget: '$500–$2,000/month', support: 'Technical Support: Done with you ($2k - $5k)' },
+    { value: 'team', label: "I want a team doing this for me, and I'll budget for it", budget: '$2,000+/month', support: 'Business Development: Done for you ($8k+' },
+  ],
+  call: ['Yes', 'No'],
+} as const;
+
+/** Existing GHL contact fields the claim answers fill. */
+export const LCB_GHL_FIELDS = {
+  industry: 'KkcWt0NPAzlbF1BtTIzV',
+  revenue: 'ksuw8aXHyIEALTtVHeu2',
+  support: 'woFckg0BhEIEK20DqJL8',
+} as const;

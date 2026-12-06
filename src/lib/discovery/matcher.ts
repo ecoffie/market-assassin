@@ -26,6 +26,7 @@ import { termOfArtSynonyms } from '@/lib/market/sector-expansions';
 import { GENERIC_SINGLE_WORDS, looksLikeRealWord } from '@/lib/market/keyword-sanitize';
 import { COMMON_TERM_WEIGHT, queryWords } from '@/lib/mi-dashboard/search';
 import { SHORT_DOMAIN_TOKENS, MODIFIER_TERMS, CONTEXT_TERMS } from '@/lib/beginner/activity';
+import corpusWordDf from './corpus-word-df.json';
 
 export type ConceptClass = 'distinctive' | 'qualifier' | 'supporting';
 export type Inflect = 'none' | 'plural' | 'full';
@@ -55,6 +56,11 @@ export interface Concept {
    * plain-word meaning, kept so recognizing a concept only ever ADDS forms (never narrows).
    */
   cooccur?: Concept[];
+  /**
+   * Forms that establish this concept only when NONE of `veto` appears anywhere in the record (#3039). For words that
+   * are this concept's work in one setting and another market's in a second ("pavement repair" on a road vs a runway).
+   */
+  guarded?: { forms: string[]; veto: string[] };
 }
 
 export interface Alternative {
@@ -63,6 +69,12 @@ export interface Alternative {
   eligibility: 'all' | 'any';
   eligible: Concept[];
   rankOnly: Concept[];
+  /**
+   * Capability lists only: labels of eligible concepts that may NOT admit a record on their own. Each needs a
+   * second concept from this list in the same record (a rare eligible concept still admits alone). See
+   * `capabilityListTiers`. Absent = every eligible concept admits on its own (the previous behaviour).
+   */
+  partnerRequired?: string[];
 }
 
 export interface TextMatcher {
@@ -90,7 +102,53 @@ export const DISCOVERY_SUPPORTING: ReadonlySet<string> = new Set([
  * "market research" (measured 2026-09-22, was 40) — so it may never admit by itself in a list,
  * but inside a short query it is part of what was asked.
  */
-export const DISCOVERY_QUALIFIERS: ReadonlySet<string> = new Set(['market']);
+export const DISCOVERY_QUALIFIERS: ReadonlySet<string> = new Set([
+  'market',
+  // Size / sector qualifiers of civil works (Agent 4, 2026-11-23). Corpus df < 1%, so as "distinctive" words each one
+  // ADMITTED a capability list on its own: "bridge and highway heavy civil construction" (RBA benchmark, VA/MD/DC)
+  // returned a DDG-1000 warship "Heavy Lift" RFI as Open #1 and USCG "Office of Civil Engineering" program support as
+  // a direct match. They are broad but meaningful: required inside a short query ("heavy lift", "civil engineering"),
+  // rank only in a list. Their compound "heavy civil" is a recognized concept (CONCEPTS).
+  'heavy', 'civil',
+]);
+
+/**
+ * Pronouns never name a market and never establish eligibility (Agent 3, 2026-11-14). They still COUNT toward the
+ * query's shape (a typed sentence stays the capability list it was), but they are moved to rank-only, so they can
+ * neither admit a record nor be required as a partner. Live defect this closes: "We provide security guards." made
+ * "we" (2.9% of notices) a partner word, so the trade word needed "we" in the same notice and 0 of 13 open guard
+ * notices (561612) came back, while Navy parts notices containing "we" and "Coast Guard" did.
+ */
+export const PRONOUNS: ReadonlySet<string> = new Set([
+  'i', 'me', 'my', 'mine', 'we', 'us', 'our', 'ours', 'you', 'your', 'yours', 'he', 'him', 'his', 'she', 'her', 'hers',
+  'they', 'them', 'their', 'theirs', 'itself', 'ourselves', 'themselves',
+]);
+
+/**
+ * CLOSED-CLASS English function words (pronouns, determiners, prepositions, conjunctions, auxiliaries / modals,
+ * wh-words, function adverbs). Same treatment as pronouns: they count toward shape, never admit, never pair. Agent 1
+ * (2026-11-14): the capability-list tiers exposed every unlisted function word at 1–5% of notices as a PARTNER word
+ * ("so", "into", "about", "between", "while", "both", "every", "some", "same", "how", "was", "were" …), the same
+ * failure as "we". Open-class verbs ("make", "offer", "serve") are sentence handling (C3) and are NOT listed here.
+ * "it" is excluded on purpose: it is matched only as the upper-case acronym IT (TOKEN_ACRONYMS).
+ */
+export const FUNCTION_WORDS: ReadonlySet<string> = new Set([
+  ...PRONOUNS,
+  // determiners / quantifiers
+  'this', 'that', 'these', 'those', 'each', 'every', 'either', 'neither', 'both', 'some', 'many', 'much', 'more', 'most',
+  'few', 'several', 'such', 'same', 'own', 'no', 'its', 'whose', 'which', 'what', 'who', 'whom',
+  // prepositions
+  'at', 'by', 'from', 'into', 'onto', 'over', 'under', 'about', 'above', 'below', 'between', 'among', 'through', 'during',
+  'before', 'after', 'since', 'until', 'while', 'within', 'without', 'against', 'per', 'via', 'as', 'than', 'upon',
+  // conjunctions
+  'but', 'nor', 'so', 'yet', 'if', 'then', 'because', 'although', 'though', 'whether',
+  // auxiliaries / modals
+  'am', 'was', 'were', 'be', 'been', 'being', 'had', 'having', 'do', 'does', 'did', 'doing', 'can', 'could', 'will',
+  'would', 'shall', 'should', 'may', 'might', 'must',
+  // wh-words and function adverbs
+  'where', 'when', 'why', 'how', 'also', 'too', 'very', 'just', 'only', 'even', 'still', 'already', 'again', 'ever',
+  'never', 'not', 'yes', 'here', 'there', 'etc',
+]);
 
 /**
  * Recognized concepts — ONE unit whose forms are interchangeable. `acronyms` match case-sensitively.
@@ -98,7 +156,7 @@ export const DISCOVERY_QUALIFIERS: ReadonlySet<string> = new Set(['market']);
  * alone, "cyber" stopped matching "cybersecurity" — 249 active notices say cybersecurity, 25 say cyber
  * (measured 2026-09-22) — so a "cyber" search would have lost ~90% of its market.
  */
-export const CONCEPTS: ReadonlyArray<{ id: string; forms: string[]; acronyms?: string[]; cooccur?: string[]; names?: string[] }> = [
+export const CONCEPTS: ReadonlyArray<{ id: string; forms: string[]; acronyms?: string[]; cooccur?: string[]; names?: string[]; implies?: string[]; guarded?: { forms: string[]; veto: string[] } }> = [
   { id: 'artificial intelligence', forms: ['artificial intelligence'], acronyms: ['AI'] },
   { id: 'machine learning', forms: ['machine learning'], acronyms: ['ML'] },
   { id: 'information technology', forms: ['information technology'], acronyms: ['IT'] },
@@ -129,7 +187,75 @@ export const CONCEPTS: ReadonlyArray<{ id: string; forms: string[]; acronyms?: s
     // measured (+6,632 recompetes for "license renewal") and is not what those users asked for.
     names: ['software license'],
   },
+  /**
+   * HIGHWAY AND BRIDGE (Agent 4, 2026-11-23 — RBA benchmark "bridge and highway heavy civil construction").
+   * Recognized ONLY from a compound that names road/bridge work; a bare "bridge" ("bridge contract") or "road" in a
+   * query keeps its plain-word meaning. Once recognized, the concept is satisfied by any of the words agencies use for
+   * that work: forecasts say "road", "roadway", "pavement" or "paving" far more often than "bridge and highway".
+   * `implies`: the sector words the user typed around it ("construction", "heavy civil") are already MEANT by this
+   * concept, so they rank only. Without that, the query became bridge ∧ highway ∧ heavy civil ∧ construction (or, as
+   * shipped, ANY of bridge · highway · heavy · civil) — the first starves recall, the second admitted warships.
+   * Taxonomy for the same intent (NAICS 237310 + PSC Y1LB/Z1LB/Z2LB) lives in market-interpretation.ts PHRASE_PRESET.
+   * Not a form, on purpose: bare "lane" (swim lane, street names) and "street" (every postal address).
+   * ⚠️ Nor bare "road" / "pavement" (Claude Local live replay 2026-11-24, #2377): "road" admitted every notice set
+   * in "Hampton Roads, Virginia" — BOP Residential Reentry Services (623990) and Norfolk Harbor maintenance
+   * dredging — plus an MCC consulting study in Zambia whose title merely ends "… Roads". A road word counts only
+   * inside a road-WORK phrase (construction / repair / rehabilitation / improvement / maintenance / resurfacing /
+   * widening / paving, "access road"), and pavement only as pavement repair/rehabilitation/preservation/…;
+   * "roadway", "paving", "repaving" and "resurfacing" are work words on their own.
+   * ⚠️ The same holds for "bridge" and "highway" (Agent 4, 2026-11-24): bridge/highway WORK phrases only, because
+   * the Open DIRECT check reads descriptions too ("Hampton Roads Bridge-Tunnel", "located off Interstate highway").
+   */
+  {
+    id: 'highway and bridge',
+    forms: [
+      // Bare "bridge"/"highway" are NOT forms (Agent 4 trace 2026-11-24, #2377 item 2): the Open DIRECT check reads
+      // descriptions, so "Hampton Roads Bridge-Tunnel" or a passing "near the highway" admitted. Only work phrases.
+      'bridge construction', 'bridge reconstruction', 'bridge repair', 'bridge rehabilitation', 'bridge replacement',
+      'bridge maintenance', 'bridge inspection', 'bridge painting', 'bridge improvement', 'bridge widening', 'bridge deck',
+      'bridge preservation', 'bridge demolition', 'bridge scour', 'bridge rail',
+      'highway construction', 'highway reconstruction', 'highway repair', 'highway rehabilitation', 'highway improvement',
+      'highway maintenance', 'highway resurfacing', 'highway widening', 'highway paving', 'highway safety improvement',
+      'roadway',
+      'road construction', 'road reconstruction', 'road repair', 'road rehabilitation', 'road improvement',
+      // NOT 'access road': it is a location ('enter from the access road'), not work; access-road WORK is covered above.
+      'road maintenance', 'road resurfacing', 'road widening', 'road paving',
+    ],
+    // ⚠️ #3039 (Codex on #2377): the generic pavement words describe runways as often as roads. Coming back leaves
+    // airfield work out on purpose (Y1BD is excluded from the road/bridge preset, market-interpretation.ts), so these
+    // admit only in a record with no airfield word. A road/bridge WORK phrase above still admits a mixed record
+    // ("airfield and access road repair"), so the veto never removes real road work.
+    guarded: {
+      forms: [
+        'pavement repair', 'pavement rehabilitation', 'pavement preservation', 'pavement replacement',
+        'pavement maintenance', 'pavement reconstruction',
+        'paving', 'repaving', 'resurfacing',
+      ],
+      // Bare "apron" is omitted on purpose: civil paving SOWs routinely name "concrete aprons" at entrances/driveways
+      // (measured live 2026-12-06: bare "apron" falsely dropped 6 SEPA Parking Lot Repaving notices). Airfield aprons
+      // either name "aircraft/airport apron" or already carry runway/taxiway/airfield/flightline.
+      veto: ['runway', 'taxiway', 'airfield', 'flightline', 'flight line', 'airstrip', 'helipad', 'hardstand', 'aircraft apron', 'airport apron'],
+    },
+    names: [
+      'bridge and highway', 'bridges and highways', 'highway and bridge', 'highways and bridges',
+      'bridge & highway', 'highway & bridge', 'road and bridge', 'roads and bridges', 'bridge and road', 'bridges and roads',
+      'highway bridge',
+    ],
+    implies: ['construction', 'heavy civil', 'heavy', 'civil'],
+  },
+  /** HEAVY CIVIL — the trade name of NAICS 237 ("Heavy and Civil Engineering Construction"). The phrase only. */
+  { id: 'heavy civil', forms: ['heavy civil', 'heavy and civil'] },
 ];
+
+/** Labels a recognized concept already means (CONCEPTS[].implies). Those concepts rank only, beside it. */
+function impliedLabels(concepts: Concept[]): Set<string> {
+  const out = new Set<string>();
+  for (const c of concepts) {
+    if (c.basis !== 'recognized_concept') continue;
+    for (const l of CONCEPTS.find((x) => x.id === c.label)?.implies || []) if (l !== c.label) out.add(l);
+  }
+  return out;
+}
 
 /** User-typed domain acronyms (the /try SHORT_DOMAIN_TOKENS) — matched case-sensitively in upper case. */
 const TOKEN_ACRONYMS: ReadonlySet<string> = new Set([...SHORT_DOMAIN_TOKENS]);
@@ -192,6 +318,7 @@ function conceptsOf(text: string): Concept[] {
       label: c.id, cls: 'distinctive', basis: 'recognized_concept', forms: [...c.forms], aliases: [], inflect: 'full', weight: 1,
       ...(c.acronyms ? { acronyms: [...c.acronyms] } : {}),
       ...(c.cooccur ? { cooccur: c.cooccur.map(wordConcept) } : {}),
+      ...(c.guarded ? { guarded: { forms: [...c.guarded.forms], veto: [...c.guarded.veto] } } : {}),
     });
   }
   t = t.replace(/ ([a-z0-9]+(?:-[a-z0-9]+)+)(?= )/g, (_m, comp: string) => {
@@ -211,8 +338,85 @@ function conceptsOf(text: string): Concept[] {
   return out;
 }
 
+/**
+ * Corpus document frequency of a plain query word: the share of active SAM notices whose title or description
+ * contains it (src/lib/discovery/corpus-word-df.json, built by scripts/build-corpus-word-df.ts; words under 1% are
+ * not listed and read as 0). The matcher treats a word and its singular as the same word, so the lookup takes the
+ * higher of the two ("grounds" reads as "ground"). Phrases and recognized concepts are never looked up.
+ */
+const CORPUS_DF: Readonly<Record<string, number>> = (corpusWordDf as { df: Record<string, number> }).df;
+export const COMMON_WORD_DF = 0.05;
+export const PARTNER_WORD_DF = 0.01;
+export const MAX_PARTNER_WORDS = 6;
+/** The frequency table must be rebuilt (scripts/build-corpus-word-df.ts) before it is this old; a test enforces it. */
+export const CORPUS_DF_MAX_AGE_DAYS = 180;
+export function corpusDf(label: string): number {
+  if (!label || label.includes(' ')) return 0;
+  return Math.max(0, ...bases(label).map((w) => CORPUS_DF[w] ?? 0));
+}
+
+/**
+ * CAPABILITY-LIST TIERS (Agent 3, 2026-11-14; blind-labeled eval in tasks/anyword-matching-2026-11-14.md).
+ * A capability list used to admit a record on ANY one distinctive word. Words that are common across all notices
+ * ("provide" 19%, "access" 9%, "air" 6%, "removal" 2%, "digital" 1%) then admitted thousands of unrelated notices:
+ * "armed and unarmed security guards patrol and access control services" returned 2,580 notices, almost all on
+ * "access". Same rule as the documented COMMON_TERM_WEIGHT ("df >= ~5% of the corpus => common"), measured per word:
+ *   df >= 5%      common   → rank only (never admits)
+ *   1% <= df < 5% partner  → admits only together with another listed word in the same record
+ *   df < 1%       rare     → admits on its own (unchanged)
+ * Recognized concepts and hyphenated compounds are never tiered. A list with one partner word and no rare word keeps
+ * that word admitting alone (otherwise it could never match). A list whose words are ALL common falls through to the
+ * existing fail-narrow rule (all required). Short queries (<= 3 meaningful concepts) are untouched.
+ */
+function capabilityListTiers(distinctive: Concept[]): { common: Concept[]; admit: Concept[]; partnerRequired: string[] } {
+  const dfOf = (c: Concept) => (c.basis === 'recognized_concept' || c.basis === 'hyphenated_compound' ? 0 : corpusDf(c.label));
+  const common = distinctive.filter((c) => dfOf(c) >= COMMON_WORD_DF);
+  const admit = distinctive.filter((c) => dfOf(c) < COMMON_WORD_DF);
+  // Pairs grow quadratically; keep the MAX_PARTNER_WORDS rarest partner words (at most 15 pairs) and let the rest rank
+  // only, so a long list can never push the PostgREST URL past its limit. Narrowing only.
+  const partnerAll = admit.filter((c) => dfOf(c) >= PARTNER_WORD_DF).sort((x, y) => dfOf(x) - dfOf(y));
+  const partner = partnerAll.slice(0, MAX_PARTNER_WORDS);
+  const overflow = partnerAll.slice(MAX_PARTNER_WORDS);
+  const rare = admit.filter((c) => dfOf(c) < PARTNER_WORD_DF);
+  const kept = admit.filter((c) => !overflow.includes(c));
+  const partnerRequired = rare.length || partner.length > 1 ? partner.map((c) => c.label) : [];
+  return { common: [...common, ...overflow], admit: kept, partnerRequired };
+}
+
 function alternativeOf(text: string): Alternative | null {
-  const concepts = conceptsOf(text);
+  const found = conceptsOf(text);
+  if (!found.length) return null;
+  // Concepts another recognized concept already means never shape, admit or pair; they rank only.
+  const implied = impliedLabels(found);
+  const all = found.filter((c) => !implied.has(c.label));
+  const redundant = found.filter((c) => implied.has(c.label));
+  const alt = alternativeOfCore(all);
+  return alt && redundant.length ? { ...alt, rankOnly: [...alt.rankOnly, ...redundant] } : alt;
+}
+
+function alternativeOfCore(all: Concept[]): Alternative | null {
+  if (!all.length) return null;
+  const pronouns = all.filter((c) => FUNCTION_WORDS.has(c.label));
+  // Shape is decided on every concept (unchanged); pronouns are then removed from eligibility and only rank.
+  const alt = alternativeOfConcepts(all);
+  if (!alt || !pronouns.length) return alt;
+  const isPronoun = (c: Concept) => FUNCTION_WORDS.has(c.label);
+  const eligible = alt.eligible.filter((c) => !isPronoun(c));
+  if (!eligible.length) {
+    // Only a pronoun could admit: decide on the other words alone (fail-narrow if they are all broad); a query made
+    // of nothing but pronouns keeps its own words.
+    const rest = all.filter((c) => !isPronoun(c));
+    return rest.length ? alternativeOfConcepts(rest) : alt;
+  }
+  const partnerRequired = (alt.partnerRequired || []).filter((l) => !FUNCTION_WORDS.has(l));
+  const solo = eligible.filter((c) => !partnerRequired.includes(c.label));
+  // A partner word that lost its only partner (the pronoun) admits alone again, as a lone partner word always does.
+  const keepPartners = solo.length || partnerRequired.length > 1 ? partnerRequired : [];
+  const { partnerRequired: _drop, ...rest } = alt;
+  return { ...rest, eligible, rankOnly: [...alt.rankOnly, ...alt.eligible.filter(isPronoun)], ...(keepPartners.length ? { partnerRequired: keepPartners } : {}) };
+}
+
+function alternativeOfConcepts(concepts: Concept[]): Alternative | null {
   if (!concepts.length) return null;
   const distinctive = concepts.filter((c) => c.cls === 'distinctive');
   const qualifiers = concepts.filter((c) => c.cls === 'qualifier');
@@ -225,11 +429,15 @@ function alternativeOf(text: string): Alternative | null {
   if (meaningful.length <= CONCEPT_QUERY_MAX) {
     return { shape: 'concept_query', eligibility: 'all', eligible: meaningful, rankOnly: supporting };
   }
-  if (distinctive.length) {
-    return { shape: 'capability_list', eligibility: 'any', eligible: distinctive, rankOnly: [...qualifiers, ...supporting] };
+  const tiers = capabilityListTiers(distinctive);
+  if (tiers.admit.length) {
+    return {
+      shape: 'capability_list', eligibility: 'any', eligible: tiers.admit, rankOnly: [...tiers.common, ...qualifiers, ...supporting],
+      ...(tiers.partnerRequired.length ? { partnerRequired: tiers.partnerRequired } : {}),
+    };
   }
-  // A long list of only broad words: fail NARROW (all required) rather than admit on any one.
-  return { shape: 'capability_list', eligibility: 'all', eligible: qualifiers, rankOnly: supporting };
+  // A long list of only broad (or only corpus-common) words: fail NARROW (all required) rather than admit on any one.
+  return { shape: 'capability_list', eligibility: 'all', eligible: [...tiers.common, ...qualifiers], rankOnly: supporting };
 }
 
 /**
@@ -238,8 +446,10 @@ function alternativeOf(text: string): Alternative | null {
  */
 export function buildTextMatcher(residual: string, exclusions: string[] = []): TextMatcher {
   const trimmed = String(residual || '').trim();
-  // An exclusion removes the NAMED forms only — never the co-occurrence of two ordinary words.
-  const excluded = exclusions.flatMap((e) => conceptsOf(e)).map(({ cooccur: _drop, ...c }) => c);
+  // An exclusion removes every named form (including guarded forms, without the veto), never plain-word co-occurrence.
+  const excluded = exclusions.flatMap((e) => conceptsOf(e)).map(({ cooccur: _drop, guarded, ...c }) => (
+    guarded ? { ...c, forms: [...c.forms, ...guarded.forms] } : c
+  ));
   if (!trimmed) return { mode: 'none', normalized: '', phrase: null, alternatives: [], excluded };
 
   if (isCodeLike(trimmed)) return { mode: 'code', normalized: trimmed.toLowerCase(), phrase: trimmed, alternatives: [], excluded };
@@ -252,7 +462,11 @@ export function buildTextMatcher(residual: string, exclusions: string[] = []): T
 
   const normalized = normalizeQuery(trimmed);
   const parts = trimmed.split(/\s*[,;]\s*|\s+or\s+/i).map((s) => s.trim()).filter(Boolean);
-  const alternatives = parts.map(alternativeOf).filter(Boolean) as Alternative[];
+  const built = parts.map(alternativeOf).filter(Boolean) as Alternative[];
+  // A comma-separated part made ONLY of function words ("…, so that is what we do.") names no market: drop it when the
+  // query has another part, so it can never admit on "so" / "that" / "we". A query with nothing else keeps its words.
+  const marketParts = built.filter((a) => !a.eligible.every((c) => FUNCTION_WORDS.has(c.label)));
+  const alternatives = marketParts.length ? marketParts : built;
   if (!alternatives.length) return { mode: 'none', normalized, phrase: null, alternatives: [], excluded };
   return { mode: 'lexical', normalized, phrase: null, alternatives, excluded };
 }
@@ -288,15 +502,94 @@ function formAlt(form: string, inflect: Inflect): string {
 }
 
 /**
+ * Factor a list of words that share the same inflection rule into equivalent, shorter regex branches.
+ * Matches the exact same strings as `words.map((w) => wordAlt(w, inflect))`.
+ */
+function compactWordAlts(words: string[], inflect: Inflect): string[] {
+  const uniq = [...new Set(words)];
+  if (uniq.length <= 1) return uniq.map((w) => wordAlt(w, inflect));
+  if (inflect === 'none') return uniq.map(reEscape);
+  if (inflect === 'plural') return [`(${uniq.map(reEscape).join('|')})s?`];
+  const simple: string[] = [];
+  const other: string[] = [];
+  for (const w of uniq) {
+    if (bases(w).length === 1 && !(w.endsWith('e') && w.length > 3)) simple.push(reEscape(w));
+    else other.push(wordAlt(w, 'full'));
+  }
+  const out: string[] = [];
+  if (simple.length >= 2) out.push(`(${simple.join('|')})(s|es|ing|ed)?`);
+  else for (const s of simple) out.push(`${s}(s|es|ing|ed)?`);
+  out.push(...other);
+  return out;
+}
+
+/**
+ * Factor multi-word forms that share a prefix ("bridge (construction|repair|…)") into equivalent, shorter regex
+ * branches (#3039: keeps the RBA Open and Forecast PostgREST filters well below HTTP/undici URL limits).
+ * Single-word forms stay untouched unless `factorSingles` is true, so unrelated concepts remain byte-identical.
+ */
+function compactFormAlts(
+  forms: string[],
+  inflect: Inflect,
+  opts: { factorSingles?: boolean; multiWordTailInflect?: Inflect } = {},
+): string[] {
+  const { factorSingles = false, multiWordTailInflect = 'full' } = opts;
+  const groups = new Map<string, string[]>();
+  const order: Array<{ kind: 'single'; word: string } | { kind: 'group'; head: string }> = [];
+  const seenHead = new Set<string>();
+  const singles: string[] = [];
+
+  for (const f of forms) {
+    const words = f.split(' ').filter(Boolean);
+    if (!words.length) continue;
+    if (words.length === 1) {
+      if (factorSingles) singles.push(words[0]);
+      else order.push({ kind: 'single', word: words[0] });
+      continue;
+    }
+    const head = words.slice(0, -1).join(' ');
+    const last = words[words.length - 1];
+    if (!seenHead.has(head)) {
+      seenHead.add(head);
+      order.push({ kind: 'group', head });
+    }
+    groups.set(head, [...(groups.get(head) || []), last]);
+  }
+
+  const out: string[] = [];
+  if (factorSingles && singles.length) out.push(...compactWordAlts(singles, inflect));
+  for (const entry of order) {
+    if (entry.kind === 'single') {
+      out.push(wordAlt(entry.word, inflect));
+      continue;
+    }
+    const prefix = entry.head.split(' ').map((w) => wordAlt(w, 'none')).join('[-\\s]+');
+    const tails = compactWordAlts(groups.get(entry.head) || [], multiWordTailInflect);
+    out.push(`${prefix}[-\\s]+${tails.length === 1 ? tails[0] : `(${tails.join('|')})`}`);
+  }
+  return [...new Set(out)];
+}
+
+/**
  * A concept's regexes: `ci` (case-insensitive, imatch) for words/phrases/aliases and `cs`
  * (case-SENSITIVE, match) for its upper-case acronyms. Either may be null; never both.
  */
 export function conceptRegexes(c: Concept): { ci: string | null; cs: string | null } {
-  const alts = [...new Set([...c.forms.map((f) => formAlt(f, c.inflect)), ...c.aliases.map((a) => formAlt(a, 'full'))])];
+  const alts = [...new Set([...compactFormAlts(c.forms, c.inflect), ...compactFormAlts(c.aliases, 'full')])];
   const ci = alts.length ? `\\m${alts.length === 1 ? alts[0] : `(${alts.join('|')})`}\\M` : null;
   const acr = [...new Set(c.acronyms || [])].map((a) => `${reEscape(a)}s?`);
   const cs = acr.length ? `\\m${acr.length === 1 ? acr[0] : `(${acr.join('|')})`}\\M` : null;
   return { ci, cs };
+}
+
+/** A guarded concept's two regexes: its guarded forms, and the veto words that cancel them (#3039). */
+export function guardedRegexes(c: Concept): { forms: string; veto: string } | null {
+  if (!c.guarded?.forms.length || !c.guarded.veto.length) return null;
+  const wrap = (alts: string[]) => `\\m${alts.length === 1 ? alts[0] : `(${alts.join('|')})`}\\M`;
+  const formAlts = compactFormAlts(c.guarded.forms, 'full', { factorSingles: true, multiWordTailInflect: 'full' });
+  // Veto words are nouns: singular/plural only (including multi-word veto nouns like "flight line").
+  const vetoAlts = compactFormAlts(c.guarded.veto, 'plural', { factorSingles: true, multiWordTailInflect: 'plural' });
+  return { forms: wrap(formAlts), veto: wrap(vetoAlts) };
 }
 
 /** One ordinary word as a whole-word, fully inflected regex — the same shape the text matcher builds. */
@@ -341,6 +634,12 @@ function conceptUnit(c: Concept, cols: readonly string[]): string {
     if (cs) parts.push(matchClause(col, cs));
   }
   if (c.cooccur?.length) parts.push(`and(${c.cooccur.map((w) => `or(${conceptUnit(w, cols)})`).join(',')})`);
+  const g = guardedRegexes(c);
+  if (g) {
+    // A guarded form in ANY column, and the veto in NO column (NULL-safe), the same record-wide rule as conceptHit.
+    const veto = cols.map((col) => `or(${col}.is.null,${col}.not.imatch.${quote(g.veto)})`);
+    parts.push(`and(or(${cols.map((col) => imatchClause(col, g.forms)).join(',')}),${veto.join(',')})`);
+  }
   return parts.join(',');
 }
 
@@ -354,6 +653,16 @@ export function textPredicate(m: TextMatcher, cols: readonly string[]): string |
   if (m.mode === 'exact_phrase') return unit(phraseRegex(m.phrase || ''), cols);
   if (m.mode !== 'lexical') return null;
   const blocks = m.alternatives.map((a) => {
+    if (a.eligibility === 'any' && a.partnerRequired?.length) {
+      const needs = new Set(a.partnerRequired);
+      const solo = a.eligible.filter((c) => !needs.has(c.label)).map((c) => conceptUnit(c, cols));
+      const partner = a.eligible.filter((c) => needs.has(c.label));
+      const pairs: string[] = [];
+      for (let i = 0; i < partner.length; i++) for (let j = i + 1; j < partner.length; j++) {
+        pairs.push(`and(or(${conceptUnit(partner[i], cols)}),or(${conceptUnit(partner[j], cols)}))`);
+      }
+      return [...solo, ...pairs].join(',');
+    }
     if (a.eligibility === 'any' || a.eligible.length === 1) {
       return a.eligible.map((c) => conceptUnit(c, cols)).join(',');
     }
@@ -383,19 +692,25 @@ export function jsRegex(pgRegex: string, caseSensitive = false): RegExp {
   return new RegExp(pgRegex.replace(/\\m/g, '\\b').replace(/\\M/g, '\\b'), caseSensitive ? '' : 'i');
 }
 
-export function conceptHit(c: Concept, text: string): boolean {
+export function conceptHit(c: Concept, text: string, recordText: string = text): boolean {
   const { ci, cs } = conceptRegexes(c);
+  const g = guardedRegexes(c);
   return (!!ci && jsRegex(ci).test(text)) || (!!cs && jsRegex(cs, true).test(text))
-    || (!!c.cooccur?.length && c.cooccur.every((w) => conceptHit(w, text)));
+    || (!!c.cooccur?.length && c.cooccur.every((w) => conceptHit(w, text, recordText)))
+    || (!!g && jsRegex(g.forms).test(text) && !jsRegex(g.veto).test(recordText));
 }
 
 export function matchesText(m: TextMatcher, texts: Array<string | null | undefined>): boolean {
-  const blob = texts.map((t) => String(t || '')).join(' \n ');
+  // Non-whitespace, non-hyphen separator so multi-word phrases and vetoes never span across separate fields (SQL parity).
+  const blob = texts.map((t) => String(t || '')).join(' | ');
   if (m.excluded.some((c) => conceptHit(c, blob))) return false;
   if (m.mode === 'code') return jsRegex(codeRegex(m.phrase || '')).test(blob);
   if (m.mode === 'exact_phrase') return jsRegex(phraseRegex(m.phrase || '')).test(blob);
   if (m.mode !== 'lexical') return m.excluded.length > 0;
-  return m.alternatives.some((a) => (a.eligibility === 'all'
-    ? a.eligible.every((c) => conceptHit(c, blob))
-    : a.eligible.some((c) => conceptHit(c, blob))));
+  return m.alternatives.some((a) => {
+    if (a.eligibility === 'all') return a.eligible.every((c) => conceptHit(c, blob));
+    const needs = new Set(a.partnerRequired || []);
+    if (a.eligible.some((c) => !needs.has(c.label) && conceptHit(c, blob))) return true;
+    return a.eligible.filter((c) => needs.has(c.label) && conceptHit(c, blob)).length >= 2;
+  });
 }

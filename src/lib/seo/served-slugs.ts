@@ -22,6 +22,7 @@
  */
 import { kv } from '@vercel/kv';
 import { DATA_VERSION } from '@/lib/bigquery/cache';
+import { WARM_PRIORITY_KEY } from '@/lib/seo/warm-priority';
 
 /** Mirrors the cacheKey in getRollupBySlug(). Keep them identical. */
 function profileKey(slug: string): string {
@@ -35,7 +36,24 @@ const KEYS_PER_MGET = 200;
  * Order is not preserved; callers use the returned Set as a membership test.
  */
 export async function getServeableSlugs(slugs: string[]): Promise<Set<string>> {
-  const out = new Set<string>();
+  return new Set((await getServeableProfiles(slugs)).profiles.keys());
+}
+
+export interface ServeableProfiles {
+  /** slug → the cached record's last_action_date (a DATA date: the latest award action). */
+  profiles: Map<string, { lastActionDate: string | null }>;
+  /** KV batches that could not be read. Non-zero means "unknown", not "not serveable". */
+  failedBatches: number;
+}
+
+/**
+ * Same KV read as getServeableSlugs, also returning what the sitemap needs for lastmod and what a
+ * caller needs to tell "not serveable" apart from "could not check". Zero extra reads: the
+ * profile record is already in hand.
+ */
+export async function getServeableProfiles(slugs: string[]): Promise<ServeableProfiles> {
+  const profiles = new Map<string, { lastActionDate: string | null }>();
+  let failedBatches = 0;
   for (let i = 0; i < slugs.length; i += KEYS_PER_MGET) {
     const part = slugs.slice(i, i + KEYS_PER_MGET);
     try {
@@ -45,9 +63,13 @@ export async function getServeableSlugs(slugs: string[]): Promise<Set<string>> {
         // queryCached stores an ARRAY of rows. An empty array is a cached
         // "no rows" — real knowledge, but not a renderable page, so it does
         // not count as serveable.
-        if (Array.isArray(v) ? v.length > 0 : v != null) out.add(slug);
+        const row = Array.isArray(v) ? v[0] : v;
+        if (row == null) return;
+        const last = (row as { last_action_date?: unknown }).last_action_date;
+        profiles.set(slug, { lastActionDate: typeof last === 'string' ? last : null });
       });
     } catch (err) {
+      failedBatches++;
       console.error(
         `[served-slugs] KV mget failed at offset ${i} — omitting this batch:`,
         err instanceof Error ? err.message : err,
@@ -55,13 +77,15 @@ export async function getServeableSlugs(slugs: string[]): Promise<Set<string>> {
       // fail closed: omit, never assume serveable
     }
   }
-  return out;
+  return { profiles, failedBatches };
 }
 
 /**
- * Record a slug whose page cache missed, so a later bounded warm job can pick
- * it up. This is the ONLY thing a cache miss is allowed to do — never a
- * synchronous BigQuery query on a public request path.
+ * Record a slug whose page cache missed, so the hourly warm cron
+ * (/api/cron/warm-contractor-pages) drains it into KV. Every 5xx a contractor page
+ * answers for cold data queues its slug here; the drain is what makes that 5xx
+ * temporary. A synchronous BigQuery read on a public request is allowed only under
+ * the fail-closed daily budget in src/lib/seo/seo-unavailable.ts.
  *
  * Best-effort and non-blocking by contract: a failure here must never change
  * what the page returns to the visitor.
@@ -71,6 +95,9 @@ export const WARM_QUEUE_KEY = 'seo:warm:queue:contractor-slugs';
 export async function recordWarmMiss(slug: string): Promise<void> {
   try {
     await kv.sadd(WARM_QUEUE_KEY, slug);
+    // Request frequency feeds the priority queue: each miss adds 1 to the slug's score
+    // (src/lib/seo/warm-priority.ts). Thin contractors get filtered out when the warm resolves them.
+    await kv.zincrby(WARM_PRIORITY_KEY, 1, slug);
   } catch {
     // Intentionally silent. The queue is an optimization, not a guarantee;
     // GSC and the sitemap diff both rediscover misses independently.

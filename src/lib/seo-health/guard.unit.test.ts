@@ -24,6 +24,10 @@ vi.mock('next/cache', () => { throw new Error('seo-health reached next/cache (re
 const SRC = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const ROUTES = [join(SRC, 'app/api/cron/seo-health/route.ts'), join(SRC, 'app/api/cron/seo-health-watchdog/route.ts')];
 const ALLOWED_TABLES = new Set(['seo_health_runs', 'seo_health_url_checks', 'seo_health_cursors', 'seo_health_stratum_daily']);
+// Ops alert bookkeeping (2026-11-29): sendOpsAlert records each alert it posts (ops_alert_fires) and commits dedupe state
+// (ops_alert_state). Allowed ONLY in lib/ops-alert.ts — it is ops observability, never SEO content, pages or caches.
+const OPS_ALERT_FILE = 'lib/ops-alert.ts';
+const OPS_ALERT_TABLES = new Set(['ops_alert_fires', 'ops_alert_state']);
 
 function resolveImport(from: string, spec: string): string | null {
   let base: string;
@@ -96,7 +100,8 @@ describe('seo-health import graph (static): the job AND its watchdog', () => {
   it('touches no Supabase table other than the four seo_health_* tables', () => {
     for (const f of graph.files) {
       for (const m of readFileSync(f, 'utf8').matchAll(/\.from\(\s*['"`]([a-z0-9_]+)['"`]/g)) {
-        expect({ file: relative(SRC, f), table: m[1], allowed: ALLOWED_TABLES.has(m[1]) }).toEqual({ file: relative(SRC, f), table: m[1], allowed: true });
+        const allowed = ALLOWED_TABLES.has(m[1]) || (relative(SRC, f) === OPS_ALERT_FILE && OPS_ALERT_TABLES.has(m[1]));
+        expect({ file: relative(SRC, f), table: m[1], allowed }).toEqual({ file: relative(SRC, f), table: m[1], allowed: true });
       }
     }
   });

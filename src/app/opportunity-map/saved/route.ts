@@ -22,14 +22,19 @@
  * Keep them in sync. All data via /api/app/watchlist-brief + /api/app/saved-searches
  * (MI-token authed, read client-side from localStorage — same as the map).
  */
+import { STATE_BLOCK_CSS, signedOutStateHtml } from '@/lib/design/state-block';
 import { NextResponse } from 'next/server';
+import { SUBPAGE_APP_SHELL_CSS, applyAppShell, isAppShellRequest } from '../app-shell';
 import { LOGIN_MODAL_CSS, LOGIN_MODAL_HTML, LOGIN_MODAL_JS } from '../login-modal';
 import { MAPS_HOME_PATH } from '@/lib/mindy/maps-home';
 import { ACCOUNT_MENU_CSS, ACCOUNT_MENU_HTML, ACCOUNT_MENU_JS } from '../account-menu';
+import { MAP_DIALOG_SCRIPT } from '../map-dialog';
+import { isTabAskEnabled } from '@/lib/app/tab-ask';
+import { applyWatchlistTabAsk } from './tab-ask-bridge';
 
 export const dynamic = 'force-dynamic';
 
-const PAGE = `<!DOCTYPE html><html lang="en"><head>
+const PAGE = `<!DOCTYPE html><html lang="en" class="mindy-map"><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Watchlist — Mindy</title>
 <style>
@@ -192,7 +197,7 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
   .errline{text-align:center;padding:60px 20px;color:var(--sub)}
   .errline h3{font-size:18px;color:var(--ink);margin-bottom:6px}
   ${ACCOUNT_MENU_CSS}
-</style><style>${LOGIN_MODAL_CSS}</style></head><body>
+</style><style>${LOGIN_MODAL_CSS}</style><style>${STATE_BLOCK_CSS}</style></head><body>
 <header class="zhead">
   <nav class="zh-left">
     <a href="/opportunity-map">Opportunities</a>
@@ -213,6 +218,7 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
   <a class="on" href="/opportunity-map/saved" title="Watchlist — saved searches &amp; new matches"><svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9z"/><path d="M13.7 21a2 2 0 01-3.4 0"/></svg><span>Watchlist</span></a>
   <a href="/opportunity-map/favorites" title="Saved — opportunities you hearted"><svg viewBox="0 0 24 24"><path d="M12 21C5.6 16.5 3 12.9 3 9.1A5 5 0 0112 6a5 5 0 019 3.1c0 3.8-2.6 7.4-9 11.9z"/></svg><span>Saved</span></a>
   <a href="/opportunity-map/pursuits" title="Pursuits — opportunities you are actively working"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="9"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg><span>Pursuits</span></a>
+  <a href="/app?panel=dashboard" title="Mindy app — briefings, alerts, research and settings"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>App</span></a>
 </nav>
 <div class="main">
 <div class="wrap">
@@ -235,7 +241,28 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
   function h(s){ return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
   function esc(s){ return h(s); }
 
-  if(!t||!em){ bodyEl.innerHTML='<div class="signin" style="text-align:center;padding:70px 20px">Please <a href="#" onclick="return window.__mapsSignIn()">sign in</a> to see your Morning Brief.</div>'; return; }
+  if(!t||!em){
+    var SIGNIN=${JSON.stringify(signedOutStateHtml({ title: 'Sign in to see your Morning Brief', body: 'See what is new in the markets you watch, and manage the searches that feed it.' }))};
+    // SIGNED OUT (option A, 2026-10-10): show the watches THIS BROWSER saved, so a declined alerts
+    // offer never loses them. Ownership = the stored anon id; nothing here can subscribe to email.
+    var aid=''; try{ aid=localStorage.getItem('mindy_anon_id')||''; }catch(e){ aid=''; }
+    if(!/^anon:[0-9a-f-]{36}$/i.test(aid)){ bodyEl.innerHTML=SIGNIN; return; }
+    fetch('/api/app/map-watch',{headers:{'x-mindy-anon-id':aid}}).then(function(r){ return r.json(); }).then(function(d){
+      // A refusal or server error is a FAILURE, not "nothing saved" — never show the empty sign-in state for it.
+      if(!d||!d.success) throw new Error('watch list failed');
+      var ws=d.watches||[];
+      if(!ws.length){ bodyEl.innerHTML=SIGNIN; return; }
+      var hz=function(f){ var h=(f&&f.horizons)||null; if(!h) return ''; var on=[]; if(h.open!==false)on.push('Open Now'); if(h.recompete)on.push('Coming Back'); if(h.forecast)on.push('Coming Soon'); return on.join(' \u00b7 '); };
+      bodyEl.innerHTML='<div class="anonwatch" style="max-width:720px;margin:28px auto;padding:0 16px">'
+        +'<h2 style="font-size:20px;margin:0 0 6px">Saved on this browser</h2>'
+        +'<p style="color:#5b6672;margin:0 0 14px;font-size:14.5px">Alerts are off. <a href="#" onclick="return window.__mapsSignIn()">Sign in</a> to keep these on your account \u2014 they move over with alerts still off, and you choose which ones email you.</p>'
+        +ws.map(function(w){ return '<div class="aw" style="border:1px solid #e6eaef;border-radius:10px;padding:12px 14px;margin:8px 0;display:flex;justify-content:space-between;gap:12px;align-items:center">'
+          +'<div><div style="font-weight:600">'+esc(w.name||'Saved search')+'</div><div style="color:#6b7787;font-size:13px">'+esc(hz(w.filters))+(hz(w.filters)?' \u00b7 ':'')+'Alerts off</div></div>'
+          +'<a href="/opportunity-map?ss='+encodeURIComponent(w.id)+'" style="white-space:nowrap;font-weight:600">Open on map \u2192</a></div>'; }).join('')
+        +'<p style="color:#6b7787;margin:14px 0 0;font-size:13px">These are kept only for this browser. If this browser\u2019s data is cleared before you sign in, Mindy can\u2019t tell they were yours and can\u2019t recover them.</p></div>';
+    }).catch(function(){ bodyEl.innerHTML='<div class="signin" style="text-align:center;padding:70px 20px">Couldn\u2019t load the searches saved on this browser. <a href="#" onclick="location.reload();return false">Try again</a> or <a href="#" onclick="return window.__mapsSignIn()">sign in</a>.</div>'; });
+    return;
+  }
   function hdrs(){ return {'Content-Type':'application/json','x-mi-auth-token':t,'x-user-email':em}; }
 
   // Friendly first-name greeting derived SAFELY from the email local-part (never a hardcoded name).
@@ -371,6 +398,7 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
       +   '<div class="rname">'+h(cleanName(r.name,agg))
       +     (nc>0?'<span class="badge" title="'+nc+' new since you last looked">'+(nc>99?'99+':nc)+' new</span>':'')+'</div>'
       +   '<div class="rmeta">'+metaFor(r,agg)+'</div>'
+      +   (r.alert_block?'<div class="rptwarn" role="status">\\u26a0 '+h(r.alert_block)+'</div>':'')
       +   valLine(agg)
       +   storyHtml(agg)
       +   '<div class="rcta"><a class="view" href="'+h(href)+'">'+ctaTxt+' <svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div>'
@@ -471,10 +499,11 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
       var edit=menu&&menu.querySelector('[data-act="edit"]');
       if(edit)edit.onclick=function(){ closeMenus();
         var cur=(r&&r.name)||'';
-        var nn=prompt('Rename this saved search:',cur);
-        if(nn==null)return; nn=String(nn).trim(); if(!nn||nn===cur)return;
-        fetch('/api/app/saved-searches',{method:'PATCH',headers:hdrs(),body:JSON.stringify({email:em,id:id,name:nn})})
-          .then(function(res){return res.json();}).then(function(d){ if(d&&d.success){ if(r)r.name=nn; renderRows(); } }).catch(function(){});
+        window.__mdDialog({title:'Rename saved search',input:{label:'Name',value:cur,maxLength:80},okLabel:'Save',cancelLabel:'Cancel'},function(res){
+          if(!res)return; var nn=String(res.value||'').trim(); if(!nn||nn===cur)return;
+          fetch('/api/app/saved-searches',{method:'PATCH',headers:hdrs(),body:JSON.stringify({email:em,id:id,name:nn})})
+            .then(function(res){return res.json();}).then(function(d){ if(d&&d.success){ if(r)r.name=nn; renderRows(); } }).catch(function(){});
+        });
       };
       // Run market report → generate the whole-market report for THIS saved search, inline (the PEEK).
       var report=menu&&menu.querySelector('[data-act="report"]'), box=row.querySelector('.rptbox');
@@ -495,9 +524,11 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
       // Delete → DELETE /api/app/saved-searches
       var del=menu&&menu.querySelector('[data-act="delete"]');
       if(del)del.onclick=function(){ closeMenus();
-        if(!confirm('Delete this saved search?'))return;
-        fetch('/api/app/saved-searches?email='+encodeURIComponent(em)+'&id='+encodeURIComponent(id),{method:'DELETE',headers:hdrs()})
-          .then(function(){ SEARCHES=SEARCHES.filter(function(x){return String(x.id)!==id;}); delete BRIEF[id]; renderRows(); }).catch(function(){});
+        window.__mdDialog({title:'Delete this saved search?',message:'You will stop getting alerts for '+((r&&r.name)?('\u201c'+r.name+'\u201d'):'this search')+'. This cannot be undone.',okLabel:'Delete',cancelLabel:'Keep it',danger:true},function(ok){
+          if(!ok)return;
+          fetch('/api/app/saved-searches?email='+encodeURIComponent(em)+'&id='+encodeURIComponent(id),{method:'DELETE',headers:hdrs()})
+            .then(function(){ SEARCHES=SEARCHES.filter(function(x){return String(x.id)!==id;}); delete BRIEF[id]; renderRows(); }).catch(function(){});
+        });
       };
     });
   }
@@ -607,8 +638,17 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head>
 })();
 </script>
 ${ACCOUNT_MENU_JS}
+${MAP_DIALOG_SCRIPT}
 ${LOGIN_MODAL_HTML}${LOGIN_MODAL_JS}${'<script>'}window.__mapsSignIn=function(){var stale=false;try{stale=!!localStorage.getItem('mi_beta_email')&&!localStorage.getItem('mi_beta_auth_token');}catch(e){}var phrase=stale?'continue where you left off':'see your Morning Brief';if(typeof window.openSignInModal==='function'){window.openSignInModal(phrase,function(){location.reload();});}else{location.href='/app?next='+encodeURIComponent('/opportunity-map/saved');}return false;};${'</script>'}</body></html>`;
 
-export async function GET() {
-  return new NextResponse(PAGE, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
+export async function GET(request?: Request) {
+  // ?shell=app — shown inside the signed-in app (/app?panel=watchlist|saved): hides only .zhead/.zrail.
+  const shell = request ? isAppShellRequest(new URL(request.url)) : false;
+  const html = shell ? applyAppShell(PAGE, SUBPAGE_APP_SHELL_CSS) : PAGE;
+  // Ask Mindy on this tab (NEXT_PUBLIC_TAB_ASK, default off): only inside the app, where the box lives.
+  // Off — or outside the app shell — the page is served exactly as before.
+  if (shell && isTabAskEnabled()) {
+    return new NextResponse(applyWatchlistTabAsk(html), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
+  }
+  return new NextResponse(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
 }

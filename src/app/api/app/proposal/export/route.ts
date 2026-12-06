@@ -17,6 +17,7 @@ import {
   TabStopType,
 } from 'docx';
 import { requireMIAuthSession } from '@/lib/two-factor-session';
+import { isProEmail, proRequiredResponse } from '@/lib/access/require-pro';
 import { resolveActiveWorkspace, clientNotificationEmail } from '@/lib/app/workspace';
 import { createClient } from '@supabase/supabase-js';
 import type { LoiFields } from '@/lib/proposal/loi-fields';
@@ -26,6 +27,7 @@ import { assembleRfpResponse } from '@/lib/proposal/rfp-response';
 import { normalizeCategory, type ComplianceReq } from '@/lib/proposal/section-alignment';
 import type { VaultContext } from '@/lib/proposal/types';
 import { shadowEntitlement } from '@/lib/entitlements/shadow';
+import { dropPlaceholderRecipients } from '@/lib/proposal/loi-fields';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -725,6 +727,8 @@ export async function POST(request: NextRequest) {
 
   const authSession = requireMIAuthSession(request, email);
   if (!authSession.ok) return authSession.response;
+  // The proposal workspace is a Pro feature (owner decision 2026-11-13).
+  if (!(await isProEmail(authSession.session.email))) return proRequiredResponse();
   shadowEntitlement({ route: 'app/proposal/export POST', capability: 'proposal.export', email: email, identityVerified: true, currentAllow: true });
 
   // Coach Mode: pre-fill the export from the ACTIVE CLIENT's vault/identity, not
@@ -738,6 +742,9 @@ export async function POST(request: NextRequest) {
   } catch {
     return NextResponse.json({ success: false, error: 'Invalid JSON body' }, { status: 400 });
   }
+  // A placeholder recipient (.example, echoed by the extractor before the guard, or saved since) must never print as
+  // the submission destination in the exported letter.
+  if (body.loiFields) body.loiFields = dropPlaceholderRecipients(body.loiFields as Record<string, unknown>) as LoiFields;
 
   const fileNameBase = (body.fileName || 'proposal-package').replace(/[^a-z0-9-_.]/gi, '_');
   const drafts = body.drafts || {};

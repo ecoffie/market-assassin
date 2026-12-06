@@ -3,18 +3,26 @@
 import { useEffect, useState, useCallback } from 'react';
 import { IdCard, Trophy, Wrench, User, FileText, BookOpen, FolderArchive, Zap, Check, PenLine, type LucideIcon } from 'lucide-react';
 import type { AppTier } from '../UnifiedSidebar';
+import { useVaultCapabilities } from '../chat/useVaultCapabilities';
 import { authedFetch } from '../authHeaders';
 import { NaicsPicker } from '@/components/codes/NaicsPicker';
 import { NaicsAutocompleteInput } from '@/components/codes/NaicsAutocompleteInput';
 import { NaicsBadgeList } from '@/components/codes/NaicsBadge';
 import LibraryPanel from './LibraryPanel';
 import CertificationPicker, { splitCertifications } from '@/components/app/CertificationPicker';
+import { fileMetaLine } from '@/lib/vault/file-display';
+import { confirmDialog, noticeDialog } from '@/components/app/ConfirmDialog';
+import { CapstatRebuild } from '@/components/app/capstat/CapstatRebuild';
+import { ClientPackageBuilder } from '@/components/app/client-package/ClientPackageBuilder';
+import { activeWorkspaceFor, getActiveWorkspaceName } from '../activeWorkspace';
 
 interface Props {
   email: string | null;
   tier: AppTier;
   /** Open straight to a section (e.g. the old /library deep link → 'generated'). */
   initialSection?: VaultSection;
+  /** The navigation context that carried initialSection; a new object re-applies it. */
+  sectionRequest?: unknown;
 }
 
 type VaultSection = 'identity' | 'past_performance' | 'capabilities' | 'team' | 'documents' | 'generated';
@@ -94,7 +102,11 @@ interface TeamMember {
 interface BoilerplateDoc {
   id: string;
   doc_type: string;
+  /** Present when the grouped Documents view is on (migration 20261117_vault_doc_class.sql). NULL = company. */
+  doc_class?: 'company' | 'reference' | 'generated' | null;
+  version?: number | null;
   original_filename: string;
+  mime_type?: string | null;
   size_bytes?: number | null;
   page_count?: number | null;
   parse_status: string;
@@ -113,8 +125,15 @@ const SECTIONS: { id: VaultSection; label: string; icon: LucideIcon; blurb: stri
   { id: 'generated', label: 'Generated', icon: BookOpen, blurb: 'Everything Mindy has drafted for you', proOnly: true },
 ];
 
-export default function VaultPanel({ email, tier, initialSection }: Props) {
+export default function VaultPanel({ email, tier, initialSection, sectionRequest }: Props) {
   const [section, setSection] = useState<VaultSection>(initialSection || 'identity');
+  // A deep link (e.g. the map's /app?panel=vault&section=documents) can arrive after mount —
+  // follow it when it changes, but never override the user's own tab clicks otherwise.
+  // sectionRequest changes on every navigation that carries a section, so a repeat request (My Documents clicked
+  // while on another Vault tab) is followed too.
+  useEffect(() => {
+    if (initialSection) setSection(initialSection);
+  }, [initialSection, sectionRequest]);
   const [identity, setIdentity] = useState<IdentityProfile | null>(null);
   const [pastPerf, setPastPerf] = useState<PastPerf[]>([]);
   const [capabilities, setCapabilities] = useState<Capability[]>([]);
@@ -239,7 +258,7 @@ export default function VaultPanel({ email, tier, initialSection }: Props) {
             </button>
           )}
           <span className="text-slate-700">·</span>
-          <a href="/app/trust" className="underline underline-offset-2 hover:text-ink-soft">
+          <a href="/trust" className="underline underline-offset-2 hover:text-ink-soft">
             How your data is protected
           </a>
         </div>
@@ -393,7 +412,7 @@ export default function VaultPanel({ email, tier, initialSection }: Props) {
           <TeamSection email={email} items={team} onChanged={load} />
         )}
         {section === 'documents' && (
-          <DocumentsSection email={email} items={docs} onChanged={load} />
+          <DocumentsSection email={email} items={docs} onChanged={load} defaultUei={identity?.uei ?? null} />
         )}
         {section === 'generated' && (
           // Folded-in My Library — Mindy's generated outputs archive.
@@ -475,7 +494,7 @@ function IdentitySection({ email, data, onSaved }: { email: string; data: Identi
       setSavedAt(new Date().toLocaleTimeString());
       onSaved();
     } catch (e) {
-      alert(`Save failed: ${e instanceof Error ? e.message : String(e)}`);
+      void noticeDialog({ title: 'Couldn’t save', message: e instanceof Error ? e.message : String(e) });
     } finally {
       setSaving(false);
     }
@@ -502,6 +521,7 @@ function IdentitySection({ email, data, onSaved }: { email: string; data: Identi
                 </span>
               </p>
               <button
+                data-tip="vault-autofill"
                 onClick={() => setShowAutoFill(true)}
                 className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-medium rounded transition"
               >
@@ -741,7 +761,7 @@ function PastPerfRow({ p, email, onChanged }: { p: PastPerf; email: string; onCh
               >Edit</button>
               <button
                 onClick={async () => {
-                  if (!confirm('Archive this past performance?')) return;
+                  if (!(await confirmDialog({ title: 'Archive this past performance?', confirmLabel: 'Archive', cancelLabel: 'Keep it', danger: true }))) return;
                   await authedFetch(`/api/app/vault/past-performance?id=${p.id}&email=${encodeURIComponent(email)}`, email, {
                     method: 'DELETE',
                   });
@@ -778,7 +798,7 @@ function PastPerfForm({ email, initial, editId, onSaved, onCancel }: { email: st
 
   const save = async () => {
     if (!form.contract_title.trim() || !form.agency.trim()) {
-      alert('Contract title and agency are required.');
+      void noticeDialog({ title: 'Add a contract title and agency', message: 'Both are required to save this past performance.' });
       return;
     }
     setSaving(true);
@@ -984,7 +1004,7 @@ function CapabilityRow({ c, email, onChanged }: { c: Capability; email: string; 
               >Edit</button>
               <button
                 onClick={async () => {
-                  if (!confirm('Archive this capability?')) return;
+                  if (!(await confirmDialog({ title: 'Archive this capability?', confirmLabel: 'Archive', cancelLabel: 'Keep it', danger: true }))) return;
                   await authedFetch(`/api/app/vault/capabilities?id=${c.id}&email=${encodeURIComponent(email)}`, email, {
                     method: 'DELETE',
                   });
@@ -1209,7 +1229,7 @@ function TeamRow({ m, email, onChanged }: { m: TeamMember; email: string; onChan
               >Edit</button>
               <button
                 onClick={async () => {
-                  if (!confirm('Archive this person?')) return;
+                  if (!(await confirmDialog({ title: 'Archive this person?', confirmLabel: 'Archive', cancelLabel: 'Keep it', danger: true }))) return;
                   await authedFetch(`/api/app/vault/team?id=${m.id}&email=${encodeURIComponent(email)}`, email, {
                     method: 'DELETE',
                   });
@@ -1271,7 +1291,41 @@ const IDENTITY_LABELS: { key: keyof ParsedIdentityFields; label: string }[] = [
 // src/lib/vault/normalize.ts (used by /api/app/vault/documents/commit). The client
 // no longer maps parser output → columns — it just sends the kept selections.
 
-function DocumentsSection({ email, items, onChanged }: { email: string; items: BoilerplateDoc[]; onChanged: () => void }) {
+const DOC_GROUPS: Array<{ key: 'company' | 'reference' | 'generated'; label: string; blurb: string; empty: string }> = [
+  { key: 'company', label: 'Company', blurb: 'Your own material: capability statements, past performance, boilerplate. Only these can be pulled into your Vault facts.', empty: 'No company documents yet.' },
+  { key: 'reference', label: 'Reference', blurb: 'Files you attached in Ask Mindy to ask about (an RFP, a SOW). Saved privately; not treated as facts about your company.', empty: 'No reference files yet.' },
+  { key: 'generated', label: 'Generated', blurb: 'Files Mindy made for you. Each revision is kept as its own version.', empty: 'Nothing generated yet.' },
+];
+function docClassOf(d: BoilerplateDoc): 'company' | 'reference' | 'generated' {
+  return d.doc_class === 'reference' || d.doc_class === 'generated' ? d.doc_class : 'company';
+}
+
+function DocumentsSection({ email, items, onChanged, defaultUei }: { email: string; items: BoilerplateDoc[]; onChanged: () => void; defaultUei?: string | null }) {
+  // Grouped view (Company / Reference / Generated) + private download: shown only when the SERVER says
+  // this account may use the Vault document features (allowlist or global flag) — not a build flag.
+  const caps = useVaultCapabilities(email);
+  const grouped = caps.uploads || caps.generate;
+  // Capability Statement Rebuild v1: only where create_document is enabled for this account (the route's own gate).
+  const [rebuild, setRebuild] = useState<{ documentId: string | null; name: string | null } | null>(null);
+  // Client Package v1: only while a coach is acting for a client (files land in that client's My Documents).
+  const actingForClient = !!activeWorkspaceFor(email);
+  const [packageOpen, setPackageOpen] = useState(false);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+  const downloadDoc = async (id: string) => {
+    setDownloadError(null);
+    setDownloadingId(id);
+    try {
+      const res = await authedFetch(`/api/app/vault/documents/download?email=${encodeURIComponent(email)}&id=${encodeURIComponent(id)}`, email);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.url) { setDownloadError('That document could not be downloaded. Refresh and try again.'); return; }
+      window.location.assign(String(data.url));
+    } catch {
+      setDownloadError('That document could not be downloaded. Refresh and try again.');
+    } finally {
+      setDownloadingId(null);
+    }
+  };
   const [uploading, setUploading] = useState(false);
   const [parsing, setParsing] = useState(false);
   // The parse→review modal state. `review` holds the parsed sections awaiting confirm.
@@ -1298,7 +1352,7 @@ function DocumentsSection({ email, items, onChanged }: { email: string; items: B
       onChanged();
       return (data?.document as BoilerplateDoc) || null;
     } catch (e) {
-      alert(`Upload failed: ${e instanceof Error ? e.message : String(e)}`);
+      void noticeDialog({ title: 'Upload failed', message: e instanceof Error ? e.message : String(e) });
       return null;
     } finally {
       setUploading(false);
@@ -1320,12 +1374,12 @@ function DocumentsSection({ email, items, onChanged }: { email: string; items: B
         throw new Error(data?.error || `HTTP ${res.status}`);
       }
       if (!data.counts?.total) {
-        alert('Mindy stored the document, but found nothing structured to pull out. You can add sections manually.');
+        void noticeDialog({ title: 'Nothing to pull out', message: 'Mindy stored the document, but found nothing structured in it. You can add sections manually.' });
         return;
       }
       setReview({ parsed: data.parsed as ParsedDoc, filename: data.filename || filename, documentId });
     } catch (e) {
-      alert(`Couldn't parse into sections: ${e instanceof Error ? e.message : String(e)}\n\nThe document is still saved as reference material.`);
+      void noticeDialog({ title: 'Couldn’t split it into sections', message: `${e instanceof Error ? e.message : String(e)}\n\nThe document is still saved as reference material.` });
     } finally {
       setParsing(false);
     }
@@ -1341,7 +1395,7 @@ function DocumentsSection({ email, items, onChanged }: { email: string; items: B
   // those live independently once saved.
   const [removingId, setRemovingId] = useState<string | null>(null);
   const removeDoc = async (documentId: string, filename: string) => {
-    if (!confirm(`Remove "${filename}" from your Vault?\n\nThis only removes the uploaded file — any sections you already saved to your Vault stay.`)) return;
+    if (!(await confirmDialog({ title: `Remove "${filename}" from your Vault?`, message: 'This only removes the uploaded file. Any sections you already saved to your Vault stay.', confirmLabel: 'Remove', cancelLabel: 'Keep it', danger: true }))) return;
     setRemovingId(documentId);
     try {
       const res = await authedFetch(`/api/app/vault/documents?id=${encodeURIComponent(documentId)}&email=${encodeURIComponent(email)}`, email, {
@@ -1353,7 +1407,7 @@ function DocumentsSection({ email, items, onChanged }: { email: string; items: B
       }
       onChanged();
     } catch (e) {
-      alert(`Couldn't remove the document: ${e instanceof Error ? e.message : String(e)}`);
+      void noticeDialog({ title: 'Couldn’t remove the document', message: e instanceof Error ? e.message : String(e) });
     } finally {
       setRemovingId(null);
     }
@@ -1361,18 +1415,40 @@ function DocumentsSection({ email, items, onChanged }: { email: string; items: B
 
   return (
     <div>
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+      {caps.generate && (
+        <div className="mb-4" data-testid="capstat-entry">
+          {rebuild ? (
+            <CapstatRebuild key={rebuild.documentId ?? 'new'} email={email} documentId={rebuild.documentId} documentName={rebuild.name} defaultUei={defaultUei} onSaved={onChanged} onClose={() => setRebuild(null)} />
+          ) : (
+            <button type="button" onClick={() => setRebuild({ documentId: null, name: null })} className="text-xs px-3 py-1.5 rounded border border-emerald-700/60 text-emerald-300 hover:bg-emerald-900/30" data-testid="capstat-open">
+              Rebuild a capability statement
+            </button>
+          )}
+          {actingForClient && (
+            <div className="mt-2" data-testid="client-package-entry">
+              {packageOpen ? (
+                <ClientPackageBuilder email={email} clientName={getActiveWorkspaceName() || 'this client'} defaultUei={defaultUei} onSaved={onChanged} onClose={() => setPackageOpen(false)} />
+              ) : (
+                <button type="button" onClick={() => setPackageOpen(true)} className="text-xs px-3 py-1.5 rounded border border-emerald-700/60 text-emerald-300 hover:bg-emerald-900/30" data-testid="client-package-open">
+                  Build client package
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6" data-tip="vault-upload">
         <UploadCard
           title="Upload Capability Statement"
           body="PDF or Word. Mindy reads it and pulls out your Overview, Past Performance, and Capabilities into editable Vault sections — you review each before it's saved."
-          accept=".pdf,.docx,.doc"
+          accept=".pdf,.docx"
           disabled={uploading || parsing}
           onFile={onCapStatement}
         />
         <UploadCard
           title="Upload Company Overview / Other"
           body="Any boilerplate doc — company overview, cover letter template, past perf table. Mindy extracts the text and uses it as reference material."
-          accept=".pdf,.docx,.doc,.txt"
+          accept=".pdf,.docx,.txt"
           disabled={uploading || parsing}
           onFile={(f) => upload(f, 'other')}
         />
@@ -1392,14 +1468,27 @@ function DocumentsSection({ email, items, onChanged }: { email: string; items: B
           body="Upload your existing capability statement to get started. Mindy pulls it apart into structured sections you can review, edit, and reuse."
         />
       ) : (
-        <div className="space-y-2">
-          <h2 className="text-sm font-medium text-ink-soft mb-3">Uploaded documents</h2>
-          {items.map((d) => (
+        grouped ? (
+          <div className="space-y-6" data-testid="vault-docs-grouped">
+            {DOC_GROUPS.map((g) => {
+              const list = items.filter((d) => docClassOf(d) === g.key);
+              return (
+                <section key={g.key} data-testid={`vault-docs-${g.key}`}>
+                  <h2 className="text-sm font-medium text-ink-soft">{g.label} <span className="text-faint">({list.length})</span></h2>
+                  <p className="mb-2 text-xs text-faint">{g.blurb}</p>
+                  {list.length === 0 ? (
+                    <p className="text-xs text-faint italic">{g.empty}</p>
+                  ) : (
+                    <div className="space-y-2">
+                      {list.map((d) => (
             <div key={d.id} className="flex justify-between items-center border border-surface rounded-lg p-3 bg-ground/40">
               <div className="flex-1 min-w-0">
                 <p className="text-white text-sm truncate">{d.original_filename}</p>
                 <p className="text-xs text-muted">
-                  {d.doc_type} · {d.page_count ? `${d.page_count} pages · ` : ''}{d.size_bytes ? `${Math.round(d.size_bytes / 1024)} KB · ` : ''}
+                  {(() => {
+                    const m = fileMetaLine(d, { showVersion: !!grouped });
+                    return [m.version, m.type, m.pages, m.size].filter(Boolean).join(' · ') + (m.parse ? ' · ' : '');
+                  })()}
                   <span className={d.parse_status === 'parsed' ? 'text-emerald-400' : d.parse_status === 'failed' ? 'text-rose-400' : 'text-amber-400'}>
                     {d.parse_status}
                   </span>
@@ -1410,13 +1499,91 @@ function DocumentsSection({ email, items, onChanged }: { email: string; items: B
                     routinely upload a cap statement through the "Other" card;
                     gating on doc_type left those docs stuck with no way to pull.
                     The parser runs on the extracted text regardless of the tag. */}
-                {d.parse_status === 'parsed' && (
+                {d.parse_status === 'parsed' && (!grouped || docClassOf(d) === 'company') && (
                   <button
                     onClick={() => parseDoc(d.id, d.original_filename)}
                     disabled={parsing}
                     className="text-xs px-2.5 py-1 rounded border border-emerald-700/60 text-emerald-300 hover:bg-emerald-900/30 disabled:opacity-50"
                   >
                     Pull into sections
+                  </button>
+                )}
+                {caps.generate && docClassOf(d) === 'company' && (
+                  <button
+                    onClick={() => { setRebuild({ documentId: d.id, name: d.original_filename }); requestAnimationFrame(() => document.querySelector('[data-testid="capstat-entry"]')?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' })); }}
+                    className="text-xs px-2.5 py-1 rounded border border-emerald-700/60 text-emerald-300 hover:bg-emerald-900/30"
+                    data-testid="capstat-rebuild-doc"
+                  >
+                    Rebuild this statement
+                  </button>
+                )}
+                {grouped && (
+                  <button
+                    onClick={() => downloadDoc(d.id)}
+                    disabled={downloadingId === d.id}
+                    title="Download this document (private, link expires in a minute)"
+                    className="text-xs px-2 py-1 rounded border border-hairline text-ink-soft hover:bg-surface disabled:opacity-50"
+                  >
+                    {downloadingId === d.id ? 'Preparing…' : 'Download'}
+                  </button>
+                )}
+                <button
+                  onClick={() => removeDoc(d.id, d.original_filename)}
+                  disabled={removingId === d.id}
+                  title="Remove this document"
+                  className="text-xs px-2 py-1 rounded text-faint hover:text-rose-400 hover:bg-rose-950/30 disabled:opacity-50"
+                >
+                  {removingId === d.id ? 'Removing…' : 'Remove'}
+                </button>
+              </div>
+            </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+              );
+            })}
+            {downloadError && <p role="alert" className="text-xs text-rose-400">{downloadError}</p>}
+          </div>
+        ) : (
+        <div className="space-y-2">
+          <h2 className="text-sm font-medium text-ink-soft mb-3">Uploaded documents</h2>
+          {items.map((d) => (
+            <div key={d.id} className="flex justify-between items-center border border-surface rounded-lg p-3 bg-ground/40">
+              <div className="flex-1 min-w-0">
+                <p className="text-white text-sm truncate">{d.original_filename}</p>
+                <p className="text-xs text-muted">
+                  {(() => {
+                    const m = fileMetaLine(d, { showVersion: !!grouped });
+                    return [m.version, m.type, m.pages, m.size].filter(Boolean).join(' · ') + (m.parse ? ' · ' : '');
+                  })()}
+                  <span className={d.parse_status === 'parsed' ? 'text-emerald-400' : d.parse_status === 'failed' ? 'text-rose-400' : 'text-amber-400'}>
+                    {d.parse_status}
+                  </span>
+                </p>
+              </div>
+              <div className="ml-3 shrink-0 flex items-center gap-2">
+                {/* Pull ANY parsed doc into sections — not just cap_stmt. Users
+                    routinely upload a cap statement through the "Other" card;
+                    gating on doc_type left those docs stuck with no way to pull.
+                    The parser runs on the extracted text regardless of the tag. */}
+                {d.parse_status === 'parsed' && (!grouped || docClassOf(d) === 'company') && (
+                  <button
+                    onClick={() => parseDoc(d.id, d.original_filename)}
+                    disabled={parsing}
+                    className="text-xs px-2.5 py-1 rounded border border-emerald-700/60 text-emerald-300 hover:bg-emerald-900/30 disabled:opacity-50"
+                  >
+                    Pull into sections
+                  </button>
+                )}
+                {grouped && (
+                  <button
+                    onClick={() => downloadDoc(d.id)}
+                    disabled={downloadingId === d.id}
+                    title="Download this document (private, link expires in a minute)"
+                    className="text-xs px-2 py-1 rounded border border-hairline text-ink-soft hover:bg-surface disabled:opacity-50"
+                  >
+                    {downloadingId === d.id ? 'Preparing…' : 'Download'}
                   </button>
                 )}
                 <button
@@ -1431,6 +1598,7 @@ function DocumentsSection({ email, items, onChanged }: { email: string; items: B
             </div>
           ))}
         </div>
+        )
       )}
 
       {review && (
@@ -1536,11 +1704,10 @@ function ParsedDocReview({
       if (skipped.length) {
         // Loud + specific — a partial save is never invisible again.
         setResult(`Saved ${total}. ${skipped.length} skipped.`);
-        alert(
-          `Saved ${total} item${total === 1 ? '' : 's'} to your Vault.\n\n` +
-          `${skipped.length} couldn't be saved:\n` +
-          skipped.map((s) => `• ${s.item} (${s.reason})`).join('\n'),
-        );
+        void noticeDialog({
+          title: `Saved ${total} item${total === 1 ? '' : 's'} to your Vault`,
+          message: `${skipped.length} couldn't be saved:\n` + skipped.map((s) => `• ${s.item} (${s.reason})`).join('\n'),
+        });
         onSaved(); // refresh + close so the saved ones show
       } else {
         onSaved();
@@ -1548,7 +1715,7 @@ function ParsedDocReview({
       }
     } catch (e) {
       setResult(`Save failed: ${e instanceof Error ? e.message : String(e)}`);
-      alert(`Couldn't save to your Vault: ${e instanceof Error ? e.message : String(e)}`);
+      void noticeDialog({ title: 'Couldn’t save to your Vault', message: e instanceof Error ? e.message : String(e) });
     } finally {
       setSaving(false);
     }
@@ -1803,6 +1970,7 @@ interface PrefillResponse {
   summary?: {
     sam_registration_status?: string;
     sam_active?: boolean;
+    sam_registration_purpose?: { contract_awards?: 'registered' | 'not_registered' | 'unknown'; warning?: string };
     contracts_found?: number;
     capabilities_drafted?: number;
     sample_pp_drafted?: number;
@@ -1968,6 +2136,12 @@ function AutoFillModal({ email, onClose, onApplied }: { email: string; onClose: 
                 </span>
               )}
             </div>
+
+            {summary?.sam_registration_purpose?.warning && (
+              <p role="alert" className="text-xs rounded px-3 py-2 bg-amber-900/40 text-amber-200 border border-amber-800">
+                {summary.sam_registration_purpose.warning}
+              </p>
+            )}
 
             {/* Identity */}
             {preview.identity && (

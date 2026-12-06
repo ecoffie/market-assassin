@@ -81,7 +81,7 @@ describe('the screens carry no legacy destinations', () => {
   });
 
   // The ONE permitted route through /app is the sign-in ACTION on a 401 save (2026-10-25,
-  // Joseph Boyd): /app is Mindy's only sign-in surface and it returns to `next` = this page.
+  // a customer report): /app is Mindy's only sign-in surface and it returns to `next` = this page.
   // It must go through the shared signInHref (safeNext-guarded), never a hand-written '/app'.
   it('sign-in on a 401 goes through signInHref and returns to this page', () => {
     expect(uiCode).toContain("import { signInHref } from '@/lib/mindy/sign-in-return';");

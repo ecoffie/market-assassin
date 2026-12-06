@@ -71,7 +71,7 @@ vi.mock('@supabase/supabase-js', () => ({
   }),
 }));
 vi.mock('@/lib/signup-events', () => ({
-  logSignupEvent: async () => {}, logSignupCompleted: async () => {}, logSignupFailed: async () => {},
+  logSignupEvent: async () => {}, logSignupCompleted: async () => {}, logSignupFailed: async (...a: unknown[]) => { failedLogs.push(a); }, logExistingAccountRedirect: async () => {},
   SignupEventType: { SIGNUP_STARTED: 'signup_started' }, SignupStep: { EMAIL: 'email', DELIVERY: 'delivery' },
   extractIpAddress: () => null, extractUserAgent: () => null,
 }));
@@ -80,9 +80,11 @@ vi.mock('@/lib/briefings/pipelines/sam-gov', () => ({ fetchSamOpportunitiesFromC
 vi.mock('@/lib/briefings/access', () => ({ grantBriefingsAccess: async (e: string) => { grants.push(e); } }));
 vi.mock('@/lib/mindy/apply-partner-referral', () => ({
   // SEC-5d: the grant helper no longer exists; save-profile only labels attribution.
-  partnerReferralSourceLabel: () => null,
+  partnerReferralSourceLabel: () => { if (crashEarly) throw new Error('boom'); return null; },
 }));
 
+const failedLogs: unknown[][] = [];
+let crashEarly = false;
 const A = 'alice@example.com';
 const B = 'bob@example.com';
 const STAFF = 'someone@govcongiants.com';
@@ -358,5 +360,17 @@ describe('an anonymous signup cannot grant a Pro trial via a partner referral', 
     expect(r.status).toBe(200);
     expect(db.settings.get(A)?.trial_ends_at).toBeUndefined();
     expect(db.settings.get(A)?.trial_source).toBeUndefined();
+  });
+});
+
+describe('catch-all failure log carries the request email (health-check cleanup + filter can see it)', () => {
+  it('an unexpected crash logs the failure WITH the address being signed up, never email-less', async () => {
+    failedLogs.length = 0; crashEarly = true;
+    try {
+      const r = await call('POST', { email: ' Probe-Run@Health.Test ', naicsCodes: ['541511'] });
+      expect(r.status).toBe(500);
+    } finally { crashEarly = false; }
+    expect(failedLogs).toHaveLength(1);
+    expect(failedLogs[0][2]).toBe('probe-run@health.test');
   });
 });

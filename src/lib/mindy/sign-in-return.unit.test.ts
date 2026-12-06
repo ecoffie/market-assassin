@@ -38,8 +38,18 @@ describe('oauthOnboardingRedirect — Google/Microsoft carry next only when safe
 describe('/app wires the return for every sign-in method', () => {
   const src = readFileSync(join(process.cwd(), 'src/app/app/page.tsx'), 'utf8');
   it('password sign-in and the email-code (2FA) verify both return to next after loading the profile', () => {
-    const hits = src.match(/await loadUserProfile\(normalizedEmail\);\n\s*returnToNextAfterSignIn\(\);/g) || [];
-    expect(hits.length).toBe(2);
+    // Since the auth-outage work (2026-12-05) each handler's profile load carries the sign-in
+    // generation and the return is skipped only when a NEWER sign-in/out superseded the load.
+    const afterLoad = /if \(await loadUserProfile\(normalizedEmail, \{ generation: authGenerationRef\.current \}\) === 'superseded'\) return;\n\s*returnToNextAfterSignIn\(\);/g;
+    expect((src.match(afterLoad) || []).length).toBe(2);
+    // ...and it is exactly one in EACH handler, not two in one of them.
+    const password = src.slice(src.indexOf('const loginWithPassword = useCallback('), src.indexOf('const verifyTwoFactorCode = async'));
+    const twoFactorStart = src.indexOf('const verifyTwoFactorCode = async');
+    const twoFactor = src.slice(twoFactorStart, src.indexOf('\n  };\n', twoFactorStart));
+    expect(password.length).toBeGreaterThan(0);
+    expect(twoFactor.length).toBeGreaterThan(0);
+    expect((password.match(afterLoad) || []).length).toBe(1);
+    expect((twoFactor.match(afterLoad) || []).length).toBe(1);
   });
   it('the onboarding redirect wins over next', () => {
     expect(src).toMatch(/leavingForOnboardingRef\.current = true;\n\s*window\.location\.href = onboardingRedirectPath\(returnPath\);/);
@@ -99,8 +109,21 @@ describe('magic link: destination remembered in this browser only', () => {
   it('/app stores it when the link is requested and only the magic-link landing reads it', () => {
     const src = readFileSync(join(process.cwd(), 'src/app/app/page.tsx'), 'utf8');
     expect(src).toContain('localStorage.setItem(PENDING_NEXT_KEY, pendingNext)');
-    expect(src).toMatch(/window\.history\.replaceState\(null, '', `\$\{window\.location\.pathname\}\$\{window\.location\.search\}`\);\n\s*returnToNextAfterSignIn\(\{ fromMagicLink: true \}\);/);
-    expect((src.match(/fromMagicLink: true/g) || []).length).toBe(1);
+    // The ONE place that asks for the remembered destination is the magic-link completion step,
+    // and it bails unless the sign-in is a magic-link landing. Since the auth-outage work it is a
+    // function (completeSignIn) shared by the mount bootstrap and the SIGNED_IN callback.
+    expect(src).toMatch(/const completeSignIn = \(ctx: SignInContext\) => \{\n\s*if \(!ctx\.fromMagicLink \|\| typeof window === 'undefined'\) return;\n\s*window\.history\.replaceState\(null, '', `\$\{window\.location\.pathname\}\$\{window\.location\.search\}`\);\n\s*returnToNextAfterSignIn\(\{ fromMagicLink: true \}\);/);
+    expect((src.match(/returnToNextAfterSignIn\(\{ fromMagicLink: true \}\)/g) || []).length).toBe(1);
+    // Every other return (password, 2FA) asks WITHOUT the magic-link flag.
+    const calls = src.match(/returnToNextAfterSignIn\([^)]*\)/g) || [];
+    expect(calls.filter((c) => c !== 'returnToNextAfterSignIn()' && c !== 'returnToNextAfterSignIn({ fromMagicLink: true })')).toEqual([]);
+    // The read itself is gated on that flag.
+    expect(src).toContain('pending = opts.fromMagicLink ? readPendingNext(localStorage.getItem(PENDING_NEXT_KEY), Date.now()) : null;');
+    // Only magic-link landings carry the flag into completeSignIn: the #access_token landing
+    // (decided once from the URL) and the Supabase SIGNED_IN callback.
+    expect(src).toContain("const magicLinkLanding = typeof window !== 'undefined' && window.location.hash.includes('access_token');");
+    expect((src.match(/fromMagicLink: true/g) || []).length).toBe(2); // completeSignIn + the SIGNED_IN callback
+    expect(src).toMatch(/bumpAuthGeneration\(\);\n\s*await guardedBootstrap\(\{ fromMagicLink: true \}\);/);
     expect(src).toContain('localStorage.removeItem(PENDING_NEXT_KEY)');
   });
 });

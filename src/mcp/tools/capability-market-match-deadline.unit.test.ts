@@ -231,6 +231,8 @@ describe('capability_market_match budget + charging contract', () => {
     expect(result._meta.degraded).toBe(false);
     expect(result.market).not.toBeNull();
     expect(result._meta.sections_omitted).toContain('competitors');
+    // The full market, near-term included: removing the months_min override fails here (#3045 item 6).
+    expect(expiringMock).toHaveBeenCalledWith(expect.objectContaining({ months_min: 0 }));
     expect(result.competitors).toEqual([]);
     expect(result._meta.sections.competitors).toEqual({ shown: 0, available: 0 });
     // Billable: grounded and NOT (degraded && !grounded)
