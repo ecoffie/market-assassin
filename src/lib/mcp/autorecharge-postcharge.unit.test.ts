@@ -128,6 +128,29 @@ describe('maybeAutoRecharge post-charge failure isolation', () => {
     expect(h.sendEmail.mock.calls[0][0].subject).toMatch(/paused/i);
   });
 
+  it('does not mark card declined or pause on ambiguous StripeConnectionError / StripeAPIError', async () => {
+    const netErr = Object.assign(new Error('socket hang up'), { type: 'StripeConnectionError' });
+    h.createPI.mockRejectedValue(netErr);
+
+    const res = await maybeAutoRecharge('buyer@example.com');
+
+    expect(res).toEqual({ charged: false, reason: 'stripe_error' });
+    expect(h.updates.some((u) => u.payload.paused === true)).toBe(false);
+    expect(h.sendEmail).not.toHaveBeenCalled();
+  });
+
+  it('still succeeds cleanly when markSuccess returns a Supabase error after charge + grant', async () => {
+    h.createPI.mockResolvedValue({ id: 'pi_charged_3', status: 'succeeded' });
+    h.applyCreditOnce.mockResolvedValue({ applied: true, newBalance: 1020 });
+    h.updateError = { message: 'transient update error' };
+
+    const res = await maybeAutoRecharge('buyer@example.com');
+
+    expect(res).toEqual({ charged: true, credits: expect.any(Number), newBalance: 1020 });
+    expect(h.sendEmail).not.toHaveBeenCalled();
+    expect(h.updates.some((u) => u.payload.paused === true)).toBe(false);
+  });
+
   it('fails closed with claim_error without calling Stripe when mcp_autorecharge_claim RPC errors', async () => {
     h.rpcResult = { data: null, error: { message: 'db lock timeout' } };
 

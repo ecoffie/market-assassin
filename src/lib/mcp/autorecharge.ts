@@ -293,10 +293,13 @@ export interface RechargeOutcome {
 }
 
 async function markSuccess(email: string): Promise<void> {
-  await getWriteClient()
+  const { error } = await getWriteClient()
     .from('mcp_autorecharge')
     .update({ last_recharge_at: new Date().toISOString(), consecutive_failures: 0, updated_at: new Date().toISOString() })
     .eq('user_email', email.toLowerCase());
+  if (error) {
+    console.error(`[mcp:autorecharge] markSuccess DB update failed for ${email}:`, error.message);
+  }
 }
 
 async function markFailure(email: string, settings: AutoRechargeSettings, detail: string): Promise<void> {
@@ -380,6 +383,18 @@ export async function maybeAutoRecharge(email: string): Promise<RechargeOutcome>
       });
     } catch (err) {
       const detail = err instanceof Error ? err.message : String(err);
+      const stripeErrType = typeof err === 'object' && err !== null && 'type' in err ? String((err as { type?: unknown }).type) : '';
+      // Transient Stripe transport/5xx errors have an UNKNOWN charge outcome (the payment may
+      // have succeeded on Stripe's side). Never mark the card declined, pause auto-recharge, or
+      // send a "card declined" email on an ambiguous network/API error.
+      if (
+        stripeErrType === 'StripeConnectionError' ||
+        stripeErrType === 'StripeAPIError' ||
+        stripeErrType === 'StripeRateLimitError'
+      ) {
+        console.error(`[mcp:autorecharge] ambiguous Stripe ${stripeErrType} for ${user} (not marking declined): ${detail}`);
+        return { charged: false, reason: 'stripe_error' };
+      }
       await markFailure(user, settings, detail);
       return { charged: false, reason: 'declined' };
     }
