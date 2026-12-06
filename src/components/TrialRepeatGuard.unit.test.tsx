@@ -79,4 +79,36 @@ describe('TrialRepeatGuard', () => {
     expect(ev.defaultPrevented).toBe(false);
     expect(trialNav.go).not.toHaveBeenCalled();
   });
+
+  it('records the trial on /app?trial=started (Pro + add-on return page)', async () => {
+    await mountAt('/app?trial=started');
+    expect(Number(window.localStorage.getItem(TRIAL_STARTED_KEY))).toBeGreaterThan(0);
+  });
+
+  it('intercepts a repeat Pro + add-on POST form submission and sends to account setup', async () => {
+    window.localStorage.setItem(TRIAL_STARTED_KEY, String(Date.now() - 60_000));
+    await mountAt('/pricing');
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = '/api/checkout/pro-credits?addon=mid&billing=monthly';
+    document.body.append(form);
+    const ev = new Event('submit', { bubbles: true, cancelable: true });
+    form.dispatchEvent(ev);
+    form.remove();
+    expect(ev.defaultPrevented).toBe(true);
+    expect(trialNav.go).toHaveBeenCalledWith(TRIAL_AGAIN_URL);
+  });
+
+  it('lets a first-time Pro + add-on POST form submission through', async () => {
+    await mountAt('/pricing');
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = '/api/checkout/pro-credits?addon=mid&billing=monthly';
+    document.body.append(form);
+    const ev = new Event('submit', { bubbles: true, cancelable: true });
+    form.dispatchEvent(ev);
+    form.remove();
+    expect(ev.defaultPrevented).toBe(false);
+    expect(trialNav.go).not.toHaveBeenCalled();
+  });
 });

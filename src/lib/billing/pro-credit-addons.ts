@@ -3,11 +3,13 @@
  * Pro plan", shown as a picker on the Pro card (Zapier / Clay style) and as "more credits every
  * month" inside the app.
  *
- * An add-on IS one of the existing Entry / Mid / Growth credit subscriptions, bought through its
- * existing Stripe checkout link. Nothing new is created in Stripe and the webhook is unchanged:
- * the add-on is its own subscription, its credits are granted by the existing invoice path
- * (handleMcpSubscriptionInvoice, by price id) into the same per-account balance Pro fills. So
- * Pro + "+3,000" = 1,500 + 3,000 credits a month, on two subscriptions.
+ * Two purchase shapes use the same existing Entry / Mid / Growth Stripe prices:
+ *   - Public /pricing (new visitors): ONE combined checkout (/api/checkout/pro-credits, POST)
+ *     creates a single two-item Stripe subscription (Pro + add-on, both on the 14-day trial);
+ *     add-on credits grant only on a paid line (conversion or early upgrade, never on the $0 trial).
+ *   - In-app (Settings → Billing & credits) / signed-in Pro members: the add-on is bought via its
+ *     existing Stripe checkout link as a separate subscription; its credits are granted by the
+ *     existing invoice path (handleMcpSubscriptionInvoice, by price id) into the same balance.
  *
  * Prices and credits are read from SUBSCRIPTION_PLANS (packages.ts is the pricing authority), so
  * this file can never drift from what Stripe charges.

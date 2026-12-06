@@ -23,6 +23,7 @@ import {
   TEAM_ANNUAL_PER_MONTH, TEAM_ANNUAL_USD, TEAM_MONTHLY_USD, TEAM_TRIAL_ANNUAL, TEAM_TRIAL_MONTHLY, pctOff,
 } from './app-plan-links';
 import { PRO_CREDIT_ADDONS, PENDING_ADDON_KEY, addonCheckoutHref, addonPrice, proWithAddonCheckoutHref, type ProCreditAddon } from '@/lib/billing/pro-credit-addons';
+import { TRIAL_AGAIN_URL, trialNav, trialStartedRecently } from '@/lib/billing/trial-repeat-guard';
 // Team seat card (owner mockup 2026-11-25) — DISPLAY ONLY, PROPOSED, off unless
 // NEXT_PUBLIC_TEAM_SEAT_PRICING === 'on'. Never reads billing; see team-seat-pricing.ts.
 import {
@@ -165,25 +166,76 @@ export default function SimplePricing({ proCredits, teamCredits, forecastsLabel,
   const [seatId, setSeatId] = useState<TeamSeatOptionId>(TEAM_SEAT_PRICING.defaultOption);
   const seatOpt = seatOn ? teamSeatOption(seatId) : null;
   // Same token every Mindy page sends; /api/app/me verifies it server-side. Any failure leaves the
-  // public page as is (never guesses a plan).
+  // public page as is (never guesses a plan), while marking eligibility unreadable for add-on trial forms.
   const [me, setMe] = useState<MePlan | null>(null);
   const [meEmail, setMeEmail] = useState<string | null>(null);
+  const [meToken, setMeToken] = useState<string | null>(null);
+  const [meStatus, setMeStatus] = useState<'anonymous' | 'loading' | 'known' | 'unreadable'>('anonymous');
+  const [trialBlockNotice, setTrialBlockNotice] = useState<string | null>(null);
   useEffect(() => {
     let t: string | null = null;
     try { t = localStorage.getItem('mi_beta_auth_token'); } catch { /* private mode */ }
     if (!t) return;
     const token = t;
+    setMeToken(token);
+    setMeStatus('loading');
     let live = true;
     fetch('/api/app/me', { headers: { 'x-mi-auth-token': token }, credentials: 'same-origin' })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (!live || !d?.email || !d.plan || !(d.plan in PLAN_NAME)) return;
+      .then(async (r) => {
+        if (!live) return;
+        if (r.status === 401) {
+          setMeToken(null);
+          setMeStatus('anonymous');
+          return;
+        }
+        if (!r.ok) {
+          setMeStatus('unreadable');
+          return;
+        }
+        const d = await r.json().catch(() => null);
+        if (!live) return;
+        if (!d?.email || !d.plan || !(d.plan in PLAN_NAME)) {
+          setMeStatus('unreadable');
+          return;
+        }
         setMe(d.plan as MePlan);
         setMeEmail(String(d.email));
+        setMeStatus('known');
       })
-      .catch(() => {});
+      .catch(() => {
+        if (live) setMeStatus('unreadable');
+      });
     return () => { live = false; };
   }, []);
+
+  /**
+   * Repeat-trial + unreadable-eligibility guard for Pro + add-on POST forms (desktop & mobile).
+   * Matches TrialRepeatGuard on trial links, and fails closed when a signed-in user's plan could
+   * not be verified so they cannot reach a duplicate 14-day trial.
+   */
+  const handleAddonTrialSubmit = (
+    e: React.FormEvent<HTMLFormElement>,
+    picked: ProCreditAddon,
+    source: 'card' | 'table',
+  ) => {
+    let recentTrial = false;
+    try { recentTrial = trialStartedRecently(window.localStorage); } catch { recentTrial = false; }
+    if (recentTrial) {
+      e.preventDefault();
+      e.stopPropagation();
+      trialNav.go(TRIAL_AGAIN_URL);
+      return;
+    }
+    if (meStatus === 'unreadable' || meStatus === 'loading') {
+      e.preventDefault();
+      e.stopPropagation();
+      setTrialBlockNotice('We could not verify your current plan. Open Billing to manage your plan or try again.');
+      return;
+    }
+    setTrialBlockNotice(null);
+    trackTrialClick('pro', annual ? 'annual' : 'monthly', source);
+    rememberAddon(picked);
+  };
   const maxPct = pctOff(TEAM_ANNUAL_USD, TEAM_MONTHLY_USD);
   // Seat plan for the chosen Team size (annual prices + Stripe ids live in team-seat-plans.ts).
   const seatPlan = seatOpt ? teamSeatPlan(seatOpt.seats) : null;
@@ -397,12 +449,10 @@ export default function SimplePricing({ proCredits, teamCredits, forecastsLabel,
               ? <span className="cta is-current" aria-current="true">Current plan</span>
               : p.name === 'Pro' && addon && p.trial
                 ? (
-                  <form method="POST" action={proWithAddonCheckoutHref(addon, annual)} onSubmit={() => {
-                    trackTrialClick('pro', annual ? 'annual' : 'monthly', 'card');
-                    rememberAddon(addon);
-                  }}>
+                  <form method="POST" action={proWithAddonCheckoutHref(addon, annual)} onSubmit={(e) => handleAddonTrialSubmit(e, addon, 'card')}>
                     <input type="hidden" name="addon" value={addon.id} />
                     <input type="hidden" name="billing" value={annual ? 'annual' : 'monthly'} />
+                    {meToken && <input type="hidden" name="mi_token" value={meToken} />}
                     <button type="submit" className="cta">{p.cta}</button>
                   </form>
                 )
@@ -410,6 +460,9 @@ export default function SimplePricing({ proCredits, teamCredits, forecastsLabel,
                     trackTrialClick(p.name === 'Team' ? 'team' : 'pro', annual ? 'annual' : 'monthly', 'card');
                     if (p.name === 'Pro') rememberAddon(addon);
                   } : undefined}>{p.cta}</a>}
+            {p.name === 'Pro' && addon && !p.current && p.trial && trialBlockNotice && (
+              <p className="addon-note" role="alert">{trialBlockNotice} <a href={BILLING_URL}>Manage billing</a></p>
+            )}
             {p.name === 'Pro' && addon && !p.current && p.trial && (
               <p className="addon-note">Pro and your extra {fmt(addon.credits)} credits are both free for 14 days, then ${fmt((annual ? Math.round(PRO_ANNUAL_USD / 12) : PRO_MONTHLY_USD) + addonPrice(addon, annual))}/mo. The extra credits start when the trial ends.</p>
             )}
@@ -473,14 +526,17 @@ export default function SimplePricing({ proCredits, teamCredits, forecastsLabel,
                         ? <span className="cta is-current" aria-current="true">Current plan</span>
                         : n === 'Pro' && addon && p.trial
                           ? (
-                            <form method="POST" action={proWithAddonCheckoutHref(addon, annual)} onSubmit={() => {
-                              trackTrialClick('pro', annual ? 'annual' : 'monthly', 'table');
-                              rememberAddon(addon);
-                            }}>
-                              <input type="hidden" name="addon" value={addon.id} />
-                              <input type="hidden" name="billing" value={annual ? 'annual' : 'monthly'} />
-                              <button type="submit" className="cta">{p.cta}</button>
-                            </form>
+                            <>
+                              <form method="POST" action={proWithAddonCheckoutHref(addon, annual)} onSubmit={(e) => handleAddonTrialSubmit(e, addon, 'table')}>
+                                <input type="hidden" name="addon" value={addon.id} />
+                                <input type="hidden" name="billing" value={annual ? 'annual' : 'monthly'} />
+                                {meToken && <input type="hidden" name="mi_token" value={meToken} />}
+                                <button type="submit" className="cta">{p.cta}</button>
+                              </form>
+                              {trialBlockNotice && (
+                                <p className="addon-note" role="alert">{trialBlockNotice} <a href={BILLING_URL}>Manage billing</a></p>
+                              )}
+                            </>
                           )
                           : <a className={`cta ${p.outline ? 'outline' : ''}`} href={p.href} onClick={p.trial ? () => trackTrialClick(n === 'Team' ? 'team' : 'pro', annual ? 'annual' : 'monthly', 'table') : undefined}>{p.cta}</a>}
                       {(p.trial || (p.takesPayment && !p.current)) && <NoRefundNote />}

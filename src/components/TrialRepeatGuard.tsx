@@ -34,8 +34,24 @@ export default function TrialRepeatGuard() {
       e.stopPropagation();
       trialNav.go(TRIAL_AGAIN_URL);
     };
+    const onSubmit = (e: SubmitEvent) => {
+      if (e.defaultPrevented) return;
+      const form = (e.target as Element | null)?.closest?.('form') as HTMLFormElement | null;
+      const action = form?.getAttribute('action') || form?.action;
+      if (!form || !isTrialCheckoutHref(action)) return;
+      let started = false;
+      try { started = trialStartedRecently(window.localStorage); } catch { started = false; }
+      if (!started) return;
+      e.preventDefault();
+      e.stopPropagation();
+      trialNav.go(TRIAL_AGAIN_URL);
+    };
     document.addEventListener('click', onClick, true);
-    return () => document.removeEventListener('click', onClick, true);
+    document.addEventListener('submit', onSubmit, true);
+    return () => {
+      document.removeEventListener('click', onClick, true);
+      document.removeEventListener('submit', onSubmit, true);
+    };
   }, []);
 
   return null;

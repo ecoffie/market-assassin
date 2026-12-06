@@ -23,9 +23,15 @@
  * the plain Pro trial link they would have used before, never to an error page.
  */
 import { NextRequest, NextResponse } from 'next/server';
+import type Stripe from 'stripe';
 import { getStripe } from '@/lib/stripe';
 import { addonById } from '@/lib/billing/pro-credit-addons';
-import { MINDY_APP_PRODUCT } from '@/lib/billing/app-subscription-end';
+import { isMindyAppSubscription, MINDY_APP_PRODUCT } from '@/lib/billing/app-subscription-end';
+import { TRIAL_AGAIN_URL } from '@/lib/billing/trial-repeat-guard';
+import { resolvePlan } from '@/lib/access/current-plan';
+import { verifyUserSession } from '@/lib/api-auth';
+import { getLinkedEmails } from '@/lib/mindy/linked-emails';
+import { getTwoFactorTokenFromRequest, verifyTwoFactorSessionToken } from '@/lib/two-factor-session';
 import {
   PRO_ANNUAL_USD, PRO_MONTHLY_USD, PRO_TRIAL_ANNUAL, PRO_TRIAL_MONTHLY,
 } from '@/components/public-site/pricing/app-plan-links';
@@ -33,12 +39,137 @@ import {
 export const dynamic = 'force-dynamic';
 
 const SITE = process.env.NEXT_PUBLIC_SITE_URL || 'https://getmindy.ai';
+const BILLING_URL = `${SITE}/app?panel=settings&section=credits&tab=billing`;
+const TRIAL_UNAVAILABLE_URL = `${SITE}/pricing?trial_check=unavailable`;
 const TRIAL_DAYS = 14;
+const MAX_STRIPE_PAGES = 20;
+const LIVE_APP_STATUSES = new Set(['active', 'trialing', 'past_due']);
 /** Derived from app-plan-links.ts so a Pro reprice cannot silently drift out of sync. */
 const PRO_CENTS = { month: PRO_MONTHLY_USD * 100, year: PRO_ANNUAL_USD * 100 } as const;
 
 type Interval = keyof typeof PRO_CENTS;
 const priceCache = new Map<Interval, string>();
+
+type EligibilityResult =
+  | { status: 'anonymous' }
+  | { status: 'eligible'; email: string }
+  | { status: 'ineligible'; redirectTo: string; reason: string }
+  | { status: 'unreadable'; reason: string };
+
+/**
+ * When caller identity is known (verified MI HMAC session token or Supabase session), verify
+ * trial eligibility before creating another 14-day trial Checkout Session. Any unreadable check
+ * fails closed (never creates a second trial or falls back to a trial Payment Link).
+ */
+async function checkCallerTrialEligibility(
+  req: NextRequest,
+  formMiToken: string | null,
+): Promise<EligibilityResult> {
+  let callerEmail: string | null = null;
+  const miToken = formMiToken || getTwoFactorTokenFromRequest(req);
+  if (miToken) {
+    const tfa = verifyTwoFactorSessionToken(miToken);
+    if (tfa.valid && tfa.email) {
+      callerEmail = tfa.email.toLowerCase().trim();
+    }
+  }
+  if (!callerEmail) {
+    try {
+      const supa = await verifyUserSession(req);
+      if (supa.authenticated && supa.email) {
+        callerEmail = supa.email.toLowerCase().trim();
+      } else if (supa.reason === 'unavailable') {
+        return { status: 'unreadable', reason: 'auth_unavailable' };
+      }
+    } catch (e) {
+      console.error('[checkout:pro-credits] session verification threw:', e);
+      return { status: 'unreadable', reason: 'auth_error' };
+    }
+  }
+  if (!callerEmail) return { status: 'anonymous' };
+
+  // 1) Check Mindy plan state — Pro / Team / Enterprise members are never eligible for a new trial.
+  try {
+    const plan = await resolvePlan(callerEmail);
+    if (plan !== 'free') {
+      return { status: 'ineligible', redirectTo: BILLING_URL, reason: `plan_${plan}` };
+    }
+  } catch (e) {
+    console.error('[checkout:pro-credits] resolvePlan failed; failing closed:', e);
+    return { status: 'unreadable', reason: 'plan_lookup_failed' };
+  }
+
+  // 2) Check Stripe subscriptions across the caller's verified email + verified linked emails.
+  try {
+    const stripe = getStripe();
+    const emails = await getLinkedEmails(callerEmail);
+    const uniqueEmails = Array.from(new Set([callerEmail, ...emails].map((e) => e.toLowerCase().trim()).filter(Boolean)));
+    const seenCustomerIds = new Set<string>();
+
+    for (const email of uniqueEmails) {
+      let custCursor: string | undefined;
+      let custComplete = false;
+      for (let page = 0; page < MAX_STRIPE_PAGES; page++) {
+        const custPage = await stripe.customers.list({
+          email,
+          limit: 100,
+          ...(custCursor ? { starting_after: custCursor } : {}),
+        });
+        const customers = custPage.data ?? [];
+        for (const c of customers) {
+          if (c.deleted || seenCustomerIds.has(c.id)) continue;
+          seenCustomerIds.add(c.id);
+
+          let subCursor: string | undefined;
+          let subComplete = false;
+          for (let sp = 0; sp < MAX_STRIPE_PAGES; sp++) {
+            const subPage = await stripe.subscriptions.list({
+              customer: c.id,
+              status: 'all',
+              limit: 100,
+              ...(subCursor ? { starting_after: subCursor } : {}),
+            });
+            const subs = (subPage.data ?? []) as Stripe.Subscription[];
+            for (const sub of subs) {
+              if (!isMindyAppSubscription(sub)) continue;
+              if (sub.status === 'trialing') {
+                return { status: 'ineligible', redirectTo: `${SITE}${TRIAL_AGAIN_URL}`, reason: 'active_trial' };
+              }
+              if (LIVE_APP_STATUSES.has(sub.status) || Boolean(sub.trial_start || sub.trial_end)) {
+                return { status: 'ineligible', redirectTo: BILLING_URL, reason: 'existing_or_prior_trial' };
+              }
+            }
+            if (!subPage.has_more) {
+              subComplete = true;
+              break;
+            }
+            const lastSubId = subs[subs.length - 1]?.id;
+            if (!lastSubId || lastSubId === subCursor) break;
+            subCursor = lastSubId;
+          }
+          if (!subComplete) {
+            return { status: 'unreadable', reason: 'stripe_subscriptions_incomplete' };
+          }
+        }
+        if (!custPage.has_more) {
+          custComplete = true;
+          break;
+        }
+        const lastCustId = customers[customers.length - 1]?.id;
+        if (!lastCustId || lastCustId === custCursor) break;
+        custCursor = lastCustId;
+      }
+      if (!custComplete) {
+        return { status: 'unreadable', reason: 'stripe_customers_incomplete' };
+      }
+    }
+  } catch (e) {
+    console.error('[checkout:pro-credits] Stripe trial eligibility check failed; failing closed:', e);
+    return { status: 'unreadable', reason: 'stripe_lookup_failed' };
+  }
+
+  return { status: 'eligible', email: callerEmail };
+}
 
 /** The live Pro price id: env override first, else the Mindy app product's active price at the Pro amount. */
 async function proPriceId(interval: Interval): Promise<string | null> {
@@ -65,15 +196,26 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   let addonParam = req.nextUrl.searchParams.get('addon');
   let billingParam = req.nextUrl.searchParams.get('billing');
+  let formMiToken: string | null = null;
   const ct = (req.headers.get('content-type') || '').toLowerCase();
   if (ct.includes('application/x-www-form-urlencoded') || ct.includes('multipart/form-data')) {
     try {
       const form = await req.formData();
       const formAddon = form.get('addon');
       const formBilling = form.get('billing');
+      const rawToken = form.get('mi_token');
       if (typeof formAddon === 'string' && formAddon) addonParam = formAddon;
       if (typeof formBilling === 'string' && formBilling) billingParam = formBilling;
+      if (typeof rawToken === 'string' && rawToken.trim()) formMiToken = rawToken.trim();
     } catch { /* fall back to query params */ }
+  }
+
+  const eligibility = await checkCallerTrialEligibility(req, formMiToken);
+  if (eligibility.status === 'ineligible') {
+    return NextResponse.redirect(eligibility.redirectTo, 303);
+  }
+  if (eligibility.status === 'unreadable') {
+    return NextResponse.redirect(TRIAL_UNAVAILABLE_URL, 303);
   }
 
   const annual = billingParam === 'annual';
@@ -96,6 +238,7 @@ export async function POST(req: NextRequest) {
       payment_method_collection: 'always',
       allow_promotion_codes: true,
       metadata,
+      ...(eligibility.status === 'eligible' ? { customer_email: eligibility.email } : {}),
       success_url: `${SITE}/app?trial=started`,
       cancel_url: `${SITE}/pricing`,
     });
