@@ -25,7 +25,8 @@ vi.mock('@/lib/mindy/free-profile', () => ({ ensureMindyFreeProfile: vi.fn(async
 
 process.env.NEXT_PUBLIC_SUPABASE_URL ||= 'https://example.supabase.co';
 process.env.SUPABASE_SERVICE_ROLE_KEY ||= 'service-role';
-process.env.ADMIN_PASSWORD ||= 'test-secret';
+// Sign-in material is keyed by TWO_FACTOR_SECRET only (no ADMIN_PASSWORD fallback).
+process.env.TWO_FACTOR_SECRET ||= 'test-secret';
 
 import { verifyUserSession } from '@/lib/api-auth';
 import { POST as miSession } from './route';
