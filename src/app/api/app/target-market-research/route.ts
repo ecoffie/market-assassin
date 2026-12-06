@@ -139,24 +139,26 @@ function verifiedSetAsideForAgency(
 }
 
 /**
- * True unless both entries carry a comparable identity field (parent agency or code)
- * that disagrees — prevents a `cat:` roster buyer under one department from accepting
- * a same-named buyer's set-aside figure under a different department.
+ * Verify a returned set-aside category entry agrees with a `cat:` roster entry:
+ * if either carries a parent agency, BOTH must carry the same parent (an uncorroborated
+ * name-only entry cannot attach a confirmed $0 or spend to a parent-scoped buyer), and
+ * if both carry codes they must agree. When `setAsideEntry` is absent (`undefined`),
+ * absence semantics remain controlled by `passComplete && rosterUnambiguous`.
  */
-function categoryEntriesCompatible(
-  a: CategoryRowIdentity | undefined,
-  b: CategoryRowIdentity | undefined,
+function categoryEntriesMatch(
+  rosterEntry: CategoryRowIdentity | undefined,
+  setAsideEntry: CategoryRowIdentity | undefined,
 ): boolean {
-  if (!a || !b) return true;
+  if (!rosterEntry || !setAsideEntry) return true;
   const parentOf = (e: CategoryRowIdentity) =>
     agencyIdentity(e.agency_name || '')
     || agencyIdentity((e.agency_slug || '').replace(/-/g, ' '))
     || agencyIdentity(e.agency_abbreviation || '');
-  const pA = parentOf(a);
-  const pB = parentOf(b);
-  if (pA && pB && pA !== pB) return false;
-  const cA = (a.code || '').trim().toUpperCase();
-  const cB = (b.code || '').trim().toUpperCase();
+  const pA = parentOf(rosterEntry);
+  const pB = parentOf(setAsideEntry);
+  if ((pA || pB) && (!pA || !pB || pA !== pB)) return false;
+  const cA = (rosterEntry.code || '').trim().toUpperCase();
+  const cB = (setAsideEntry.code || '').trim().toUpperCase();
   if (cA && cB && cA !== cB) return false;
   return true;
 }
@@ -1504,14 +1506,14 @@ export async function POST(request: NextRequest) {
       // authoritative per-office set-aside source (FPDS rows carry unfiltered
       // obligations, static-expanded commands are a weighted split, sampled rows may
       // be broadened) so it is NULL = "—", not $0. See resolveTmrSetAside.
-      // Cap set-aside against the exact reconciled displayed total (tierTotal when established,
-      // else the row's own sampled total when present, never solely the merged category total)
-      // so Set-Aside Spend matches and never exceeds Total Spend in the drawer/modal.
+      // Cap set-aside against the tier-specific total when established (never solely the
+      // larger merged department/category total), so Set-Aside Spend can never exceed the
+      // tier-specific Total Spend displayed in the drawer/modal. When no tier total is
+      // established, do NOT cap the verified aggregate down to an incomplete award sample
+      // (that would understate Set-Aside ranking).
       const setAsideTotalCap = isOfficeLevel
         ? totalSpending
-        : tierTotal !== null
-          ? tierTotal
-          : (officeOwnTotal > 0 ? officeOwnTotal : totalSpending);
+        : (tierTotal !== null ? tierTotal : totalSpending);
       const resolvedSetAside = resolveTmrSetAside({
         isOfficeLevel,
         totalSpending: setAsideTotalCap,
@@ -1664,7 +1666,7 @@ export async function POST(request: NextRequest) {
       const rosterUnambiguous = subagencyTierByKey.get(key) != null;
       const setAsideIdentityOk = rosterUnambiguous
         && !setAsideAmbiguousKeys.has(key)
-        && categoryEntriesCompatible(rosterEntry, setAsideEntry);
+        && categoryEntriesMatch(rosterEntry, setAsideEntry);
       const setAsideSpending = resolveTmrSetAside({
         isOfficeLevel: false,
         totalSpending: subagencyTierByKey.get(key) ?? amount,

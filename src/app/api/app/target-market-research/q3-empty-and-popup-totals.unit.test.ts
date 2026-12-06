@@ -227,8 +227,8 @@ describe('Q3b: pop-up/drawer totals reconcile with their source and set-aside ca
     expect(row.totalSpendingBasis).toBe('agency_sampled');
     // Drawer must show the row's own sample ($1.5M), never the rejected $50M merged category total.
     expect(displayTotalSpending(row)).toBe(1_500_000);
-    // And set-aside cannot exceed the displayed total ($1.5M).
-    expect(row.setAsideSpending).toBeLessThanOrEqual(1_500_000);
+    // Verified set-aside aggregate ($5M) stays intact for ranking rather than being truncated to the partial award sample.
+    expect(row.setAsideSpending).toBe(5_000_000);
   });
 
   it('a same-named buyer under a different department in the set-aside pass never establishes $0 or spend for this row', async () => {
