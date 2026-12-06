@@ -12,8 +12,26 @@ import {
 } from '@/lib/proposal/compliance-matrix';
 import { verifyComplianceMatrix, type MatrixSourceDoc } from '@/lib/proposal/matrix-verification';
 import { mergeVerifiedByEvidence } from '@/lib/proposal/matrix-merge';
+import { buildRunFingerprint, canonicalJson } from '../fingerprint';
 import { sha256, validateGold, type GoldFile, type PackageSnapshot } from './gold';
 import { scoreCase, type CallStat, type CaseScore } from './score';
+
+// Prompt text is embedded in the extraction implementation, so these hashes cover both.
+export const EXTRACTION_PIPELINE_FILES = [
+  'src/lib/proposal/compliance-matrix.ts',
+  'src/lib/proposal/matrix-source-coverage.ts',
+  'src/lib/proposal/section-alignment.ts',
+  'src/lib/proposal/matrix-verification.ts',
+  'src/lib/proposal/matrix-merge.ts',
+  'src/lib/evals/extraction/gold.ts',
+  'src/lib/evals/extraction/run.ts',
+  'src/lib/evals/extraction/score.ts',
+  'src/lib/evals/extraction/model-client.ts',
+] as const;
+
+export function extractionPipelineVersion(sources: Record<string, string>): string {
+  return sha256(canonicalJson(sources));
+}
 
 export interface RunCaseOptions {
   /** Extraction deadline. Default: the production value, so slow models lose windows as they would live. */
@@ -95,6 +113,7 @@ export interface FingerprintInput {
   snapshots: Array<PackageSnapshot | null>;
   limit: number | null;
   deadline: 'production' | 'none';
+  pipelineVersion: string;
 }
 
 /**
@@ -115,5 +134,21 @@ export function runFingerprint(f: FingerprintInput): string {
       };
     })
     .sort((a, b) => (a.notice_id < b.notice_id ? -1 : a.notice_id > b.notice_id ? 1 : 0));
-  return sha256(JSON.stringify({ cases, limit: f.limit, deadline: f.deadline }));
+  return buildRunFingerprint({
+    // Comparing different models remains valid across unrelated commits.
+    git: { sha: null, dirty: null },
+    suite: 'extraction',
+    config: null,
+    staging: null,
+    models: null,
+    tools: null,
+    prompts: {},
+    cases: cases.map((entry) => entry.notice_id),
+    settings: {
+      corpus: sha256(canonicalJson(cases)),
+      limit: f.limit,
+      deadline: f.deadline,
+      extraction_pipeline_version: f.pipelineVersion,
+    },
+  }).id;
 }
