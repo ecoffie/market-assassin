@@ -34,7 +34,7 @@ export const STOP = new Set([
   // MARKETING VERBS + AUDIENCE NOUNS. The list already had provide/provides/providing
   // but not their synonyms, so a capability paragraph produced stitched fragments:
   // "offers engineering", "clients engineering", "perform engineering",
-  // "evolution llc offers" (master3861@gmail.com, 2026-07-30 — 10 of 11 keywords
+  // "evolution llc offers" (<customer email>, 2026-07-30 — 10 of 11 keywords
   // were this shape). These words describe the ACT of selling, never the capability
   // being sold, so they carry no search signal and a buyer never writes them in a
   // solicitation. Dropping them is what makes "engineering consulting" survive while

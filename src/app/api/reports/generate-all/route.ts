@@ -14,6 +14,7 @@ import { fetchPricingIntel } from '@/lib/utils/calc-rates';
 import { checkReportRateLimit, checkUnauthenticatedIPRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit';
 import { getEmailFromRequest, verifyMIAccess, getVerifiedIdentity, type MIAccessTier } from '@/lib/api-auth';
 import { validateReportInputs } from '@/lib/validate';
+import { createPriorityRelevanceAssessor } from './priority-relevance';
 import { trackGeneration, isUserBlocked } from '@/lib/abuse-detection';
 import { getMarketAssassinTier } from '@/lib/access-codes';
 import { buildReportAlertProfileBody } from '@/lib/alerts/report-alert-profile-body';
@@ -367,44 +368,10 @@ export async function POST(request: NextRequest) {
       x => `${x.agency}|${x.priority}`
     );
 
-    // NAICS-to-keyword mapping for relevance scoring
-    const naicsKeywords: Record<string, string[]> = {
-      '54': ['consulting', 'professional', 'engineering', 'technical', 'IT', 'software', 'cyber', 'data', 'analytics', 'AI', 'cloud', 'digital', 'moderniz'],
-      '541': ['consulting', 'professional', 'engineering', 'technical', 'IT', 'software', 'cyber', 'data', 'analytics', 'AI', 'cloud', 'digital', 'moderniz'],
-      '23': ['construction', 'building', 'infrastructure', 'facility', 'renovation', 'HVAC', 'base infrastructure', 'energy'],
-      '236': ['construction', 'building', 'renovation', 'facility'],
-      '237': ['heavy construction', 'infrastructure', 'highway', 'bridge', 'utility'],
-      '238': ['specialty trade', 'electrical', 'plumbing', 'HVAC', 'mechanical'],
-      '56': ['administrative', 'facility support', 'security', 'janitorial', 'maintenance'],
-      '561': ['administrative', 'facility support', 'security', 'guard', 'staffing'],
-      '81': ['repair', 'maintenance', 'equipment'],
-      '811': ['repair', 'maintenance', 'equipment', 'vehicle'],
-      '518': ['hosting', 'cloud', 'data processing', 'data center'],
-      '336': ['manufacturing', 'aircraft', 'ship', 'vehicle', 'defense'],
-      '611': ['training', 'education', 'simulation'],
-      '621': ['health', 'medical', 'clinical'],
-      '622': ['hospital', 'health care'],
-    };
-
-    // Get keywords for user's NAICS
-    const userNaics = inputs.naicsCode || '';
-    const userKeywords: string[] = [];
-    // Check full code, 3-digit prefix, 2-digit sector
-    for (const prefix of [userNaics, userNaics.substring(0, 3), userNaics.substring(0, 2)]) {
-      if (naicsKeywords[prefix]) {
-        userKeywords.push(...naicsKeywords[prefix]);
-      }
-    }
-
-    // Score priority NAICS relevance
-    const scorePriorityRelevance = (priorityText: string): 'high' | 'medium' | 'low' => {
-      if (userKeywords.length === 0) return 'medium';
-      const lower = priorityText.toLowerCase();
-      const matchCount = userKeywords.filter(kw => lower.includes(kw.toLowerCase())).length;
-      if (matchCount >= 2) return 'high';
-      if (matchCount >= 1) return 'medium';
-      return 'low';
-    };
+    // Assess priority/pain-point NAICS relevance — when no NAICS was supplied (e.g., after
+    // "Keep Business Type Only" or "Remove All Filters"), mark relevance as
+    // "not assessed (no NAICS)" and summary.naicsRelevantPriorities as null (never "low" or 0).
+    const relevanceAssessor = createPriorityRelevanceAssessor(inputs.naicsCode);
 
     // Cross-reference: find areas where agency has BOTH a pain point AND a spending priority
     const CROSS_REF_AREAS = [
@@ -426,7 +393,7 @@ export async function POST(request: NextRequest) {
       matchingPriority: string;
       area: string;
       fundingStatus: 'funded' | 'planned';
-      naicsRelevant: boolean;
+      naicsRelevant: boolean | null;
     }> = [];
 
     for (const agencyData of agenciesWithPainPoints) {
@@ -446,7 +413,7 @@ export async function POST(request: NextRequest) {
         if (matchingPainPoints.length > 0 && matchingPriorities.length > 0) {
           const priority = matchingPriorities[0];
           const isFunded = /\$[\d.]+[BMK]/i.test(priority);
-          const isNaicsRelevant = scorePriorityRelevance(priority) !== 'low';
+          const isNaicsRelevant = relevanceAssessor.isRelevant(priority);
 
           highOpportunityMatches.push({
             agency: agencyData.name,
@@ -466,24 +433,18 @@ export async function POST(request: NextRequest) {
       const bBudget = getBudgetForAgency(b.agency);
       const aBudgetGrowing = aBudget && aBudget.change.percent > 1 ? 3 : 0;
       const bBudgetGrowing = bBudget && bBudget.change.percent > 1 ? 3 : 0;
-      const aScore = (a.naicsRelevant ? 4 : 0) + (a.fundingStatus === 'funded' ? 2 : 0) + aBudgetGrowing;
-      const bScore = (b.naicsRelevant ? 4 : 0) + (b.fundingStatus === 'funded' ? 2 : 0) + bBudgetGrowing;
+      const aScore = (a.naicsRelevant === true ? 4 : 0) + (a.fundingStatus === 'funded' ? 2 : 0) + aBudgetGrowing;
+      const bScore = (b.naicsRelevant === true ? 4 : 0) + (b.fundingStatus === 'funded' ? 2 : 0) + bBudgetGrowing;
       return bScore - aScore;
     });
 
-    const naicsRelevantPriorities = allPriorities.filter(pr =>
-      scorePriorityRelevance(pr.priority) !== 'low'
-    );
+    const naicsRelevantPrioritiesCount = relevanceAssessor.countRelevantPriorities(allPriorities);
 
     const agencyPainPoints = {
       painPoints: allPainPoints.slice(0, 20).map(({ agency, painPoint }) => ({
         agency,
         painPoint,
-        opportunityMatch: scorePriorityRelevance(painPoint) === 'high'
-          ? `Strong NAICS ${userNaics} alignment — directly relevant to your capabilities`
-          : scorePriorityRelevance(painPoint) === 'medium'
-          ? `Moderate alignment with NAICS ${userNaics} capabilities`
-          : 'Your capabilities may address this agency challenge',
+        opportunityMatch: relevanceAssessor.opportunityMatchLabel(painPoint),
         solutionPositioning: `Position your solutions to address: ${painPoint}`,
         priority: painPoint.toLowerCase().includes('ndaa') || painPoint.toLowerCase().includes('critical')
           ? 'high'
@@ -493,12 +454,8 @@ export async function POST(request: NextRequest) {
         agency,
         priority,
         fundingStatus: (/\$[\d.]+[BMK]/i.test(priority) ? 'funded' : 'planned') as 'funded' | 'planned',
-        actionItem: scorePriorityRelevance(priority) === 'high'
-          ? `High relevance to NAICS ${userNaics} — pursue actively`
-          : scorePriorityRelevance(priority) === 'medium'
-          ? `Moderate relevance — explore alignment with your capabilities`
-          : `Monitor for opportunities as they develop`,
-        naicsRelevance: scorePriorityRelevance(priority),
+        actionItem: relevanceAssessor.actionItemLabel(priority),
+        naicsRelevance: relevanceAssessor.score(priority),
       })),
       highOpportunityMatches: highOpportunityMatches.slice(0, 15),
       summary: {
@@ -512,15 +469,13 @@ export async function POST(request: NextRequest) {
           /\$[\d.]+[BMK]/i.test(pr.priority)
         ).length,
         highOpportunityMatches: highOpportunityMatches.length,
-        naicsRelevantPriorities: naicsRelevantPriorities.length,
+        naicsRelevantPriorities: naicsRelevantPrioritiesCount,
       },
       recommendations: [
         highOpportunityMatches.length > 0
           ? `${highOpportunityMatches.length} high-opportunity matches found — agencies with BOTH a problem AND a funded priority in the same area`
           : 'Cross-reference pain points with spending priorities to find funded opportunities',
-        naicsRelevantPriorities.length > 0
-          ? `${naicsRelevantPriorities.length} spending priorities align with your NAICS ${userNaics} capabilities`
-          : 'Review spending priorities for alignment with your capabilities',
+        relevanceAssessor.prioritiesRecommendation(naicsRelevantPrioritiesCount),
         'Target funded priorities (marked with $) — these have allocated budgets ready to spend',
         'Reference pain points in capability statements and SBLO conversations',
         'Highlight NDAA-related items for strategic positioning in proposals',
@@ -799,7 +754,7 @@ export async function POST(request: NextRequest) {
               urgencyNote,
               'Focus on opportunities with high unobligated balances',
               'Prepare quick-turnaround capability statements',
-              'Emphasize your set-aside certifications for fast-track opportunities',
+              ...(inputs.businessType ? ['Emphasize your set-aside certifications for fast-track opportunities'] : []),
               'Request 15-minute intro calls this week',
               'Monitor SAM.gov daily for new postings',
             ];

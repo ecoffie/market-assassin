@@ -31,6 +31,8 @@ vi.mock('@/lib/rag/retrieve', () => ({ retrieveRagContext: async () => [], forma
 vi.mock('@/lib/proposal/select-relevant', () => ({ selectRelevantRfp: () => '' }));
 vi.mock('@/lib/app/workspace', () => ({
   resolveActiveWorkspace: async () => ({ workspaceId: state.workspace, asClient: false }),
+  // The pursuit's author is a real (invited / team) member of its workspace in these scenarios.
+  isUsableMemberOf: async () => true,
 }));
 vi.mock('@supabase/supabase-js', () => ({
   createClient: () => ({

@@ -3,7 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "engines": {
-    "node": "24.x"
+    "node": "24.x",
+    "npm": ">=11.19.0"
   },
   "scripts": {
     "dev": "next dev",
@@ -95,7 +96,8 @@
     "verify:maps-account": "node scripts/verify-maps-account.mjs",
     "verify:gateway-exports": "npx tsx scripts/verify-gateway-exports.ts",
     "ingest:gateway-csv:dry": "npx tsx scripts/ingest-gateway-csv.ts",
-    "retention:cohorts": "npx tsx scripts/retention-cohorts.ts"
+    "retention:cohorts": "npx tsx scripts/retention-cohorts.ts",
+    "eval": "npx tsx --tsconfig tsconfig.json scripts/eval/run.mts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.80.0",

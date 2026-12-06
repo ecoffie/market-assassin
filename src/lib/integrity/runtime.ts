@@ -1,3 +1,4 @@
+import { matchesFeaturePattern } from '@/lib/analytics/feature-match';
 /**
  * INTEGRITY OS — runtime controls for INT-003 and INT-006.
  *
@@ -208,7 +209,7 @@ export function checkClassifier(
   for (const s of classifiable) {
     let any = false;
     for (const p of allPatterns) {
-      if (s.includes(p)) { hit.add(p); any = true; }
+      if (matchesFeaturePattern(s, p)) { hit.add(p); any = true; }
     }
     if (any) matched++;
   }
