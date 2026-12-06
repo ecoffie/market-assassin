@@ -87,6 +87,9 @@ export async function listCustomerSubscriptions(
       if (opts.stopWhen?.(sub)) return out;
     }
     if (!res.has_more || batch.length === 0) break;
+    if (page === maxPages - 1) {
+      throw new Error(`listCustomerSubscriptions(${customerId}): exceeded ${maxPages} pages (truncated)`);
+    }
     startingAfter = batch[batch.length - 1].id;
   }
   return out;
