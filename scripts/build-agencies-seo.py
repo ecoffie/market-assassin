@@ -28,9 +28,9 @@ SEO_EXCLUDED = {
 }
 
 DOLLAR_RE = re.compile(
-    r'\$\s*[\d,]+(?:\.\d+)?\s*(?:(?:trillion|billion|million|thousand)|[TtBbMmKk])?\+?'
-    r'|\b(?:USD|US\$)\s*[\d,]+'
-    r'|\$\d',
+    r'[\$\uFF04\uFE69]\s*(?:[\d,]+(?:\.\d+)?|\.\d+)\s*(?:(?:trillion|billion|million|thousand)|[TtBbMmKk])?\+?'
+    r'|\b(?:USD|US\$)\s*(?:[\d,]+(?:\.\d+)?|\.\d+)'
+    r'|[\$\uFF04\uFE69]\d',
     re.IGNORECASE,
 )
 
@@ -112,7 +112,15 @@ def load_dollar_sources(path: str) -> tuple[dict[tuple[str, str, str], dict], se
     with open(path) as f:
         doc = json.load(f)
 
-    pending = set(doc.get('pendingBatchSlugs') or [])
+    raw_pending = doc.get('pendingBatchSlugs')
+    if raw_pending is None:
+        raw_pending = []
+    if not isinstance(raw_pending, list) or not all(isinstance(s, str) and s.strip() for s in raw_pending):
+        sys.exit(f'build-agencies-seo: {path} pendingBatchSlugs must be a list of non-empty strings')
+    pending = set(raw_pending)
+    excluded_overlap = sorted(pending & set(SEO_EXCLUDED))
+    if excluded_overlap:
+        sys.exit(f'build-agencies-seo: pendingBatchSlugs contains excluded slugs: {excluded_overlap}')
     entries = doc.get('entries')
     if not isinstance(entries, list):
         sys.exit(f'build-agencies-seo: {path} must contain an "entries" array')
@@ -194,6 +202,11 @@ def load_dollar_sources(path: str) -> tuple[dict[tuple[str, str, str], dict], se
 
         by_key[key] = entry
 
+    audited_slugs = {slug for (slug, _, _) in by_key}
+    overlap = sorted(pending & audited_slugs)
+    if overlap:
+        errors.append(f'pendingBatchSlugs overlaps with audited entries: {overlap}')
+
     if errors:
         msg = 'build-agencies-seo: invalid dollar source registry:\n  - ' + '\n  - '.join(errors)
         sys.exit(msg)
@@ -226,9 +239,14 @@ def iter_record_strings(rec: dict):
                     yield f'procurement.secondarySources[{i}].{k}', s[k]
     for i, v in enumerate(proc.get('topVehicles') or []):
         if isinstance(v, dict):
-            for k in ('name', 'manager'):
-                if isinstance(v.get(k), str):
-                    yield f'procurement.topVehicles[{i}].{k}', v[k]
+            for k, val in v.items():
+                if isinstance(val, str):
+                    yield f'procurement.topVehicles[{i}].{k}', val
+    patterns = proc.get('spendingPatterns')
+    if isinstance(patterns, dict):
+        for k, val in patterns.items():
+            if isinstance(val, str):
+                yield f'procurement.spendingPatterns.{k}', val
 
 
 def validate_records_no_unsourced_dollars(

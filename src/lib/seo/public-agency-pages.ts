@@ -184,7 +184,8 @@ export interface PublicPainSection {
   checkedAt: string | null;
 }
 
-const DOLLAR_AMOUNT = /\$[\d,]+(?:\.\d+)?\s*(?:[BbMmKk](?:illion)?)?\b/;
+const DOLLAR_AMOUNT =
+  /[\$\uFF04\uFE69]\s*(?:[\d,]+(?:\.\d+)?|\.\d+)\s*(?:(?:trillion|billion|million|thousand)|[TtBbMmKk])?\+?|\b(?:USD|US\$)\s*(?:[\d,]+(?:\.\d+)?|\.\d+)/i;
 
 /** A curated priority line. Dollar text stays; it is not relabeled as an obligation or as spending. */
 export interface PublicPriorityLine {

@@ -579,43 +579,46 @@ function PainPoints({ agency, section }: { agency: AgencySeo; section: PublicPai
 
 function Priorities({ agency }: { agency: AgencySeo }) {
   if (agency.priorities.length === 0) return null;
+  const items = agency.priorities.map((p) => {
+    const line = classifyPublicPriority(p);
+    const cite = agency.dollarSources?.[p];
+    const href = cite ? publicCitationHref(cite.sourceUrl) : null;
+    return { line, cite, href };
+  });
+  const anyCited = items.some((x) => Boolean(x.cite && x.href));
+  const anyUncited = items.some((x) => x.line.unsourcedDollar && !(x.cite && x.href));
+  const intro =
+    anyCited && !anyUncited
+      ? `Published snapshot for ${agency.abbreviation || agency.name}. Budget and statutory figures below cite their official source. They are not obligations and not spending.`
+      : anyUncited
+        ? `Published snapshot for ${agency.abbreviation || agency.name}. Curated figures below are from the published snapshot and are not obligations or spending.`
+        : `Published snapshot for ${agency.abbreviation || agency.name}. Strategic priorities — not obligations and not spending.`;
   return (
     <div>
       <h2 className="text-2xl font-bold text-(--mp-ink) mb-4 font-(family-name:--mp-font-serif)">
         FY26 funding priorities
       </h2>
-      <p className="text-(--mp-body) mb-4 leading-relaxed">
-        Published snapshot for {agency.abbreviation || agency.name}. Budget and
-        statutory figures below cite their official source. They are not
-        obligations and not spending.
-      </p>
+      <p className="text-(--mp-body) mb-4 leading-relaxed">{intro}</p>
       <ul className="space-y-3">
-        {agency.priorities.map((p, i) => {
-          const line = classifyPublicPriority(p);
-          const cite = agency.dollarSources?.[p];
-          const href = cite ? publicCitationHref(cite.sourceUrl) : null;
-          return (
-            <li
-              key={i}
-              className="border-l-2 border-(--mp-line) pl-4 py-1 text-(--mp-body) leading-relaxed"
-            >
-              {line.text}
-              {line.unsourcedDollar && (
-                cite && href ? (
-                  <span className="block text-sm text-(--mp-muted) mt-1">
-                    Source:{' '}
-                    <a href={href} rel="noreferrer" className="text-(--mp-navy) hover:underline">
-                      {cite.sourceName}
-                    </a>{' '}
-                    ({cite.fiscalYearOrBasis}). Not an obligation and not spending.
-                  </span>
-                ) : (
-                  <span className="block text-sm text-(--mp-muted) mt-1">{PUBLIC_PRIORITY_DOLLAR_NOTE}</span>
-                )
-              )}
-            </li>
-          );
-        })}
+        {items.map(({ line, cite, href }, i) => (
+          <li
+            key={i}
+            className="border-l-2 border-(--mp-line) pl-4 py-1 text-(--mp-body) leading-relaxed"
+          >
+            {line.text}
+            {cite && href ? (
+              <span className="block text-sm text-(--mp-muted) mt-1">
+                Source:{' '}
+                <a href={href} rel="noreferrer" className="text-(--mp-navy) hover:underline">
+                  {cite.sourceName}
+                </a>{' '}
+                ({cite.fiscalYearOrBasis}). Not an obligation and not spending.
+              </span>
+            ) : line.unsourcedDollar ? (
+              <span className="block text-sm text-(--mp-muted) mt-1">{PUBLIC_PRIORITY_DOLLAR_NOTE}</span>
+            ) : null}
+          </li>
+        ))}
       </ul>
     </div>
   );

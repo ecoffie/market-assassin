@@ -15,7 +15,20 @@ import { AGENCIES_SEO, type AgencySeo } from '@/data/agencies-seo';
 import registry from '@/data/agencies-seo-dollar-sources.json';
 
 const DOLLAR_RE =
-  /\$\s*[\d,]+(?:\.\d+)?\s*(?:(?:trillion|billion|million|thousand)|[TtBbMmKk])?\+?|\b(?:USD|US\$)\s*[\d,]+|\$\d/i;
+  /[\$\uFF04\uFE69]\s*(?:[\d,]+(?:\.\d+)?|\.\d+)\s*(?:(?:trillion|billion|million|thousand)|[TtBbMmKk])?\+?|\b(?:USD|US\$)\s*(?:[\d,]+(?:\.\d+)?|\.\d+)|[\$\uFF04\uFE69]\d/i;
+
+const AUDITED_BATCH1_SLUGS = [
+  'department-of-defense',
+  'department-of-veterans-affairs',
+  'department-of-homeland-security',
+  'department-of-health-and-human-services',
+  'department-of-education',
+  'department-of-energy',
+  'department-of-housing-and-urban-development',
+  'department-of-justice',
+  'department-of-transportation',
+  'department-of-agriculture',
+] as const;
 
 const run = (cmd: string, args: string[]) =>
   new Promise<{ code: number; stdout: string; stderr: string }>((resolve) => {
@@ -73,6 +86,7 @@ function writeFixtureDir(
     tips: string;
     secondaryNote: string;
     entries: unknown[];
+    pendingBatchSlugs: string[];
     budgetSourceUrl: string;
   }>,
 ): string {
@@ -140,7 +154,7 @@ function writeFixtureDir(
     JSON.stringify({
       version: 1,
       verifiedAt: '2025-01-15',
-      pendingBatchSlugs: [],
+      pendingBatchSlugs: overrides?.pendingBatchSlugs ?? [],
       entries: overrides?.entries ?? [],
     }),
   );
@@ -170,9 +184,23 @@ describe('agencies-seo.ts dollar-figure source guard', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('generator FAILS if an unsourced $ figure appears in priorities, painPoints, tips, or secondarySources.notes', async () => {
+  it('pendingBatchSlugs never includes audited Batch 1 slugs or entries slugs and cannot grow past 30', () => {
+    const pending = new Set<string>(registry.pendingBatchSlugs ?? []);
+    const entrySlugs = new Set<string>(registry.entries.map((e) => e.slug));
+    for (const slug of AUDITED_BATCH1_SLUGS) {
+      expect(pending.has(slug), `audited Batch 1 slug ${slug} must not be pending`).toBe(false);
+    }
+    for (const slug of entrySlugs) {
+      expect(pending.has(slug), `entries slug ${slug} must not also be in pendingBatchSlugs`).toBe(false);
+    }
+    expect(pending.size).toBeLessThanOrEqual(30);
+  });
+
+  it('generator FAILS if an unsourced $ figure appears in priorities, painPoints, tips, or secondarySources.notes (including $.5B and Unicode ＄)', async () => {
     const cases = [
       { label: 'priorities', overrides: { priorities: ['$999M for unverified widgets in FY2025'] } },
+      { label: 'leading decimal', overrides: { priorities: ['$.5B for unverified widgets in FY2025'] } },
+      { label: 'unicode fullwidth dollar', overrides: { priorities: ['\uFF045B for unverified widgets'] } },
       { label: 'painPoints', overrides: { painPoints: ['Managing $4.2B in unverified backlog'] } },
       { label: 'tips', overrides: { tips: 'Look for task orders above $5M on GWACs' } },
       { label: 'secondarySources.notes', overrides: { secondaryNote: 'Awards over $100K posted here' } },
@@ -225,6 +253,40 @@ describe('agencies-seo.ts dollar-figure source guard', () => {
       ]);
       expect(res.code).not.toBe(0);
       expect(res.stderr).toMatch(/sourceUrl must be https \.gov\/\.mil/i);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('generator FAILS if pendingBatchSlugs overlaps with an audited entry slug', async () => {
+    const dir = writeFixtureDir({
+      priorities: ['$2B for Example Program in FY2025'],
+      pendingBatchSlugs: ['department-of-example'],
+      entries: [
+        {
+          slug: 'department-of-example',
+          field: 'priorities',
+          originalText: '$2B for Example Program in FY2025',
+          originalAmounts: ['$2B'],
+          verdict: 'verified',
+          emittedText: '$2B for Example Program in FY2025',
+          verifiedAmounts: ['$2B'],
+          fiscalYearOrBasis: 'FY2025 Budget',
+          sourceName: 'Example Department FY2025 Budget Justification',
+          sourceUrl: 'https://www.example.gov/budget/fy2025',
+          verifiedAt: '2025-01-15',
+        },
+      ],
+    });
+    try {
+      const res = await run('python3', [
+        '-I',
+        'scripts/build-agencies-seo.py',
+        '--base-dir',
+        dir,
+      ]);
+      expect(res.code).not.toBe(0);
+      expect(res.stderr).toMatch(/pendingBatchSlugs overlaps with audited entries/i);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
